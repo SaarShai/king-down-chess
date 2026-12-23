@@ -210,7 +210,7 @@ function warmPixel() {
   if (boardStyle !== 'pixel') return;
   navigator.serviceWorker?.controller?.postMessage({ type: 'kingdown-keep-pixel' });
   void import('../../render/pixel/PixelBoard').then(m => m.warmPixelBoard()).catch(() => {});
-  void import('../../render/papercraft/PixelFigures').catch(() => {});
+  if (hasWebGL2()) void import('../../render/papercraft/PixelFigures').catch(() => {});
 }
 // The board code (the renderer and the sounds) loads when a game starts or continues, or in idle time after home
 // shows (launch decision 45): home does not wait for it.
@@ -1580,7 +1580,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   const mounted = boardStyle, view = keep ?? boardCode!.mountBoard(host, square => { if (!pieceHeld(square)) tap(square); }, {
     liveInput: true, quiet: true, plainMarks: true, daylight: true, initialBoardArt: skinUrl, progressiveArt, prepareDrag: preparePieceDrag,
     soloResult: () => !onlineActive && ended && !gauntletPrompt,
-    engine: ({ paper: 'papercraft', classic: 'painted', pixel: 'pixel' } as const)[mounted], onEngineFallback: () => boardEngineFailed(mounted),
+    engine: ({ paper: 'papercraft', classic: 'painted', pixel: 'pixel' } as const)[mounted],
+    onEngineFallback: () => { if (host === boardHost) boardEngineFailed(boardStyle); },
     onArtError: progressiveArt ? undefined : onArtError,
     sceneHooks: {
       hold,

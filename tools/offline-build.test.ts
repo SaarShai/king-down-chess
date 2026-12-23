@@ -131,10 +131,11 @@ it('F7: the offline install does not fetch optional clip sheets', () => {
 
 it('caches the pixel board style only on first use: a player who does not choose it does not install it', () => {
   const { bundle, files } = fixture();
-  const own = ['assets/PixelBoard.js', 'assets/atlas.webp'], still = 'ui/pixel/knight-w.webp';
+  const own = ['assets/PixelBoard.js', 'assets/PixelFigures.js', 'assets/atlas.webp'], still = 'ui/pixel/knight-w.webp';
   bundle['assets/PixelBoard.js'] = chunk('assets/PixelBoard.js', join(root, 'src/render/pixel/PixelBoard.ts'), [], [], [], ['assets/atlas.webp']);
+  bundle['assets/PixelFigures.js'] = chunk('assets/PixelFigures.js', join(root, 'src/render/papercraft/PixelFigures.ts'), ['assets/PixelBoard.js']);
   bundle['assets/atlas.webp'] = asset('assets/atlas.webp'); files.push(...own, still);
-  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push('assets/PixelBoard.js');
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push('assets/PixelBoard.js', 'assets/PixelFigures.js');
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
   for (const file of [...own, still]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
 });

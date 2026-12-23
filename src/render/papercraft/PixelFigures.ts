@@ -96,7 +96,7 @@ class PixelFigures implements PixelStage {
   beat = 0;
   zoom = 1;
 
-  constructor(readonly scene: PaperBoardScene, cache: SpriteTextureCache, art: HTMLImageElement, active: () => boolean) {
+  constructor(readonly scene: PaperBoardScene, private readonly cache: SpriteTextureCache, art: HTMLImageElement, active: () => boolean) {
     const entry = cache.get(sheet) ?? cache.add(sheet, art, { deferUpload: true });
     const tex = this.texture = entry.texture;
     tex.flipY = tex.generateMipmaps = tex.premultiplyAlpha = false;
@@ -104,6 +104,9 @@ class PixelFigures implements PixelStage {
     tex.minFilter = tex.magFilter = THREE.NearestFilter;
     tex.anisotropy = 1;
     scene.renderer.initTexture(tex);
+    // Symbols can replace every card at once. Keep the sheet resident until
+    // this table actually switches back to Paper or closes.
+    cache.pin(sheet);
     this.timer = window.setInterval(() => {
       if (!active() || scene.paused || !this.figures.size) return;
       this.beat = (this.beat + 1) % 4;
@@ -179,6 +182,7 @@ class PixelFigures implements PixelStage {
   dispose() {
     window.clearInterval(this.timer);
     for (const prop of this.props) prop.dispose();
+    this.cache.unpin(sheet);
   }
 
   // Use the real lens for the anchor. Only measure the grid on layout changes.

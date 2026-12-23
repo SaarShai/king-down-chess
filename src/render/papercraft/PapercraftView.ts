@@ -320,7 +320,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     container: element, profile: detectDeviceProfile(), reducedMotion: reduced, fit: boardFitOf(),
     frameless: framelessOf(), pieceScale: pieceScaleOf(), cardLean: cardLeanOf(), yScale: yScaleOf(),
     onContextLost: () => { contextLost = true; finish(); reportLost(); },
-    onContextRestored: () => { contextLost = false; clearTimeout(lostTimer); rebuild(); },
+    onContextRestored: () => { contextLost = false; clearTimeout(lostTimer); rebuild(); pixels?.prepare(marks); },
   });
   element.dataset.engine = 'papercraft';
   scene.canvas.classList.add('kd-paper-board');
@@ -656,7 +656,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         // Play may finish while the pictures decode, including a promotion.
         for (;;) {
           const before = position;
-          const urls = new Set([...cards.values()].map(c => stillBankOf(c.character, c.army).frames[0].url));
+          // During a live move the board already knows the result, while the
+          // cards may still include the pawn or a piece on its way offstage.
+          const urls = new Set<string>();
+          for (const code of before?.board ?? []) {
+            if (code) urls.add(stillBankOf(characterOf(code, kings), armyOf(code)).frames[0].url);
+          }
           const pending = [...urls].filter(url => !pins.has(url));
           await Promise.allSettled(pending.map(async url => {
             await cache.load(url);
@@ -1397,7 +1402,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
 
   function finish() {
-    pixels?.cancel();
+    if (busy) pixels?.cancel();
     aim.cancel();
     setHover(null);
     if (busy || !ready) clearSelectionLift();
