@@ -37,7 +37,7 @@ export function visor(king: KingName, dark: boolean, frame: number) {
 
 /** Lift the painted points off the helm along with the gold. Preserve the
  * rounded rim of the helmet, catching light on the newly exposed edge. */
-export function uncrown(canvas: HTMLCanvasElement, king: KingName, dark: boolean, frame: number) {
+export function uncrown(canvas: HTMLCanvasElement, king: KingName, dark: boolean, frame: number, painted = false) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const { x, y, angle } = visor(king, dark, frame);
@@ -57,6 +57,7 @@ export function uncrown(canvas: HTMLCanvasElement, king: KingName, dark: boolean
   ctx.closePath();
   ctx.globalCompositeOperation = 'destination-out';
   ctx.fill();
+  if (painted) { ctx.restore(); return; }
   // Round the helmet along the newly exposed edge and cover any flecks of gold.
   const earth = king === 'Mud';
   const r = king === 'Spirit' || earth ? 18 : 15;
