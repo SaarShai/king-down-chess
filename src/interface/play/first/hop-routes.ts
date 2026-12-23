@@ -1,5 +1,5 @@
 import type { Game } from '../../../game';
-import type { Point } from '../board-cursor';
+import { stillRect, type Point } from '../board-cursor';
 import { onDrama } from '../drama';
 import { cardArt } from '../piece-art';
 import { blockArrow } from '../pixel-marks';
@@ -52,10 +52,10 @@ export function showHops(screen: HTMLElement, routes: ReturnType<typeof hopOptio
   const stage = onDrama('cardPlayed', e => { if (e.staged && e.name === 'Vault') select(e.to); });
   const undo = onDrama('undo', () => select());
   const resize = new ResizeObserver(() => {
-    const rect = board.getBoundingClientRect();
+    const rect = stillRect(board);
     if (!rect.width || !actor.isConnected) return;
     const centre = (at: number) => {
-      const box = cell(at).getBoundingClientRect();
+      const box = stillRect(cell(at));
       return { x: box.left - rect.left + box.width / 2, y: box.top - rect.top + box.height / 2 };
     };
     aim.replaceChildren(...routes.map(({ from, over, to }) => {

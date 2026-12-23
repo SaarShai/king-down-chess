@@ -2,7 +2,7 @@ import { onDrama, type Stood } from '../drama';
 import { pieceArt } from '../piece-art';
 import { reducedMotion } from '../fx';
 import type { SealRound } from '../seals';
-import type { Point } from '../board-cursor';
+import { stillRect, type Point } from '../board-cursor';
 import { blockArrow } from '../pixel-marks';
 import { flightGuides } from '../../../render/papercraft/vfx/Arrow';
 import { bendSide, bowFlight, shotCurve } from './flight';
@@ -55,10 +55,10 @@ export function showShot(screen: HTMLElement, round: SealRound) {
   const actor = cell(round.cursor), targets = options.map(cell);
   let victim: Stood | undefined;
   const align = () => {
-    const box = board.getBoundingClientRect();
+    const box = stillRect(board);
     if (!box.width || !actor.isConnected) return;
     const centre = (element: HTMLElement) => {
-      const rect = element.getBoundingClientRect();
+      const rect = stillRect(element);
       return { x: rect.x - box.left + rect.width * .5, y: rect.y - box.top + rect.height * .35 };
     };
     const a = centre(actor);

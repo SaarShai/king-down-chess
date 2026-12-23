@@ -4,7 +4,7 @@ import { parseSq as sq } from '../../rules/engine';
 import { POWERS_BALANCED } from '../../rules/rules';
 import { DraftTurn, isDirect } from './turn';
 import { showGuides, turnGuides } from './turn-guides';
-import { placePaperGrid } from './board-cursor';
+import { guideBounds, placePaperGrid, stillRect } from './board-cursor';
 import { armedCost, targetCue } from './texts';
 
 const position = (fen: string) => {
@@ -36,6 +36,27 @@ it('reuses the board bounds after contact but projects from the resized canvas o
     }
     expect(canvas.getBoundingClientRect).toHaveBeenCalledTimes(2);
     expect(host.getBoundingClientRect).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
+it('keeps the bounds of the board at rest while the close-up of an ending moves it', () => {
+  // The board is 400 px wide at (10, 100). The close-up scales it 1.25 times around its centre and moves it by (-20, 30).
+  const scale = 1.25, still = { left:10, top:100, width:400, height:400 };
+  const live = (r: typeof still) => ({ left: 210 - 20 + (r.left - 210) * scale, top: 300 + 30 + (r.top - 300) * scale, width: r.width * scale, height: r.height * scale });
+  const board = { getBoundingClientRect: () => live(still) };
+  const part = (r: typeof still) => ({ getBoundingClientRect: () => live(r), closest: () => board });
+  const view = { left:-24, top:80, width:492, height:556 }, canvas = part(view), host = { dataset: { engine:'papercraft' }, querySelector: () => canvas };
+  const grid = { ...part(still), isConnected:true, previousElementSibling:host, querySelectorAll:() => [] };
+  vi.stubGlobal('getComputedStyle', () => ({ transform:`matrix(${scale}, 0, 0, ${scale}, -20, 30)`, transformOrigin:'200px 200px' }));
+  vi.stubGlobal('DOMMatrix', class { a = scale; d = scale; e = -20; f = 30; });
+  vi.stubGlobal('DOMRect', class { constructor(public left: number, public top: number, public width: number, public height: number) {} });
+  vi.stubGlobal('__kdPaperBoard', { screenOf: () => ({ x:0, y:0 }) });
+  try {
+    placePaperGrid(grid as unknown as HTMLElement);
+    const bounds = guideBounds.get(canvas as unknown as Element)!;
+    expect(bounds.canvas).toEqual(view);
+    expect(bounds.grid).toEqual(still);
+    vi.stubGlobal('getComputedStyle', () => ({ transform:'none' }));
+    expect(stillRect(grid as unknown as Element)).toEqual(live(still));
   } finally { vi.unstubAllGlobals(); }
 });
 it('projects the next capture before attaching the guide layer', () => {
