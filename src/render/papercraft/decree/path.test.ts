@@ -18,6 +18,17 @@ it('the fire starts at the painting and reaches the piece in either orientation'
   }
 });
 
+it('ends Frost at the marked piece and reverses the ice path for the far army', () => {
+  const move={from:35,to:35,captures:[]};
+  expect(decreeOf({...move,power:'freeze'})).toBe('Freeze');
+  expect(decreeOf({...move,power:'ward'})).toBe('IceWall');
+  expect(decreeOf({...move,power:'freeze',pass:true})).toBeUndefined();
+  const white=seams(4,35,false,true), black=seams(4,35,true,true);
+  expect(white.at(-1)).toEqual({x:-.5,y:.5});
+  expect(black.map(p => [p.x+0,p.y+0])).toEqual(white.map(p => [0-p.x,0-p.y]));
+  expect(seams(4,4,false,true)).toEqual([{x:.5,y:-3.5}]);
+});
+
 it('traces both edges of the joint from the king on e1 to the Beast on c3', () => {
   expect(seams(4,18,false,true)).toEqual([
     {x:.5,y:-3.5}, {x:0,y:-3}, {x:-1,y:-3}, {x:-1,y:-2}, {x:-1.5,y:-1.5},
