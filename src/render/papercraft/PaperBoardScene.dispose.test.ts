@@ -27,6 +27,8 @@ vi.mock('three', async (original) => {
   }
   return { ...T, WebGLRenderer: FakeRenderer };
 });
+const landing = vi.hoisted(() => ({ pave: vi.fn(), release: vi.fn() }));
+vi.mock('./Landscape', () => ({ pave: landing.pave.mockReturnValue(landing.release) }));
 const { PaperBoardScene } = await import('./PaperBoardScene');
 
 function stubCanvas() {
@@ -72,5 +74,16 @@ describe('PaperBoardScene dispose', () => {
     scene.dispose();
     expect(calls).toEqual(['renderLists.dispose', 'dispose']);
     expect(own.removed).toBe(false);
+  });
+
+  it('lays no landing for a board that went during the download, and takes back the landing of the others', async () => {
+    const container = { clientWidth: 960, clientHeight: 1020, appendChild() {} } as unknown as HTMLElement;
+    // One after the other: of two imports at once, the mock serves only the first.
+    const gone = new PaperBoardScene({ profile, container }); gone.dispose();
+    await vi.dynamicImportSettled(); expect(landing.pave).not.toHaveBeenCalled();
+    const stays = new PaperBoardScene({ profile, container });
+    await vi.dynamicImportSettled(); expect(landing.pave.mock.calls.map(([canvas]) => canvas)).toEqual([stays.canvas]);
+    expect(landing.release).not.toHaveBeenCalled();
+    stays.dispose(); expect(landing.release).toHaveBeenCalledOnce();
   });
 });

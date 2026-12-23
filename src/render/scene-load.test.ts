@@ -934,3 +934,14 @@ it.each([undefined, false, true])('ends a swap at arrival only with the named op
   await vi.advanceTimersByTimeAsync(400);
   expect(done).toHaveBeenCalledOnce();
 });
+
+it('leaves no idle timer behind a board that went', async () => {
+  const b = board(true); void scene.load(); b.decodeBoard(); scene.setLively({ ambient: true, idle: true });
+  await vi.advanceTimersByTimeAsync(2000);
+  const timers = vi.spyOn(globalThis, 'setTimeout');
+  for (let i = 0; i < 400 && ![33, 250].includes(timers.mock.lastCall?.[1] ?? 0); i++) await vi.advanceTimersByTimeAsync(1);
+  expect([33, 250]).toContain(timers.mock.lastCall?.[1]);   // it waits between two ambient frames
+  timers.mockRestore();
+  scene.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});

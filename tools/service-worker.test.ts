@@ -69,10 +69,13 @@ function worker(caches = storage(), build = version, buildFiles = files, registr
   const claim = vi.fn(async () => {}), skipWaiting = vi.fn(async () => {});
   const timerStarted = deferred();
   const timers = new Map<number, () => void>();
+  // The oldest supported browsers (vite.config.ts buildTarget) have a URL with no canParse. The live worker still needs it.
+  class FloorURL extends URL {}
+  Object.defineProperty(FloorURL, 'canParse', { value: undefined });
   const saved = { 'kingdown.save': 'saved move', 'kingdown.lessons': 'lesson progress', 'kingdown.workshop': 'design', 'kingdown.sync': 'cloud stamp' };
   const storageAccess = vi.fn(() => { throw new Error('Other storage must stay closed'); });
   runInNewContext(script, {
-    Request, Response, URL, caches, fetch,
+    Request, Response, URL: source === liveTemplate ? URL : FloorURL, caches, fetch,
     self: { location: new URL(`${origin}/sw.js`), registration, clients: { claim }, skipWaiting, addEventListener: (type: string, listener: (event: any) => void) => listeners.set(type, listener) },
     localStorage: { ...saved, clear: storageAccess, removeItem: storageAccess, setItem: storageAccess },
     sessionStorage: { clear: storageAccess }, indexedDB: { deleteDatabase: storageAccess, open: storageAccess },
@@ -801,6 +804,11 @@ it('fault 6: a failed character sound does not stop the install, the activation 
   const later = w.request('audio/armour/a.wav'); await later.done();
   expect(cache.entries.has(url('/audio/armour/a.wav'))).toBe(true);
   const proof = w.message(); await proof.done(); expect(proof.postMessage).toHaveBeenCalledOnce();
+});
+
+it.each(['', 'not a url', 'https://other.test/'])('ignores a message from a window at %j', async from => {
+  const w = worker(), proof = w.message({ source: { type: 'window', url: from } }); await proof.done();
+  expect(proof.waits).toHaveLength(0); expect(proof.postMessage).not.toHaveBeenCalled();
 });
 
 it('keeps the Pixel files of its own build when a page asks, and no other file', async () => {

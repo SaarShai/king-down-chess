@@ -580,6 +580,18 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
       await vi.advanceTimersByTimeAsync(300); await still; await flush(); scene.tick();
       expect(king.currentBank!.id).toBe('fallen-spirit-0');
       expect(Math.abs(king.leanAngle - FLAT_LEAN)).toBeLessThan(1e-6);
+      // Rematches later the shared cache has let his cut-out go. The next fall cuts it again: it is no file to download.
+      board.setPosition(undone, plain); await flush(); scene.tick();
+      const cache = sharedSpriteCache(scene.renderer), url = 'fallen:spirit:0', budget = cache.budgetBytes;
+      cache.budgetBytes = 0; cache.add('filler', { width: 1, height: 1 }); cache.budgetBytes = budget;
+      expect(cache.has(url)).toBe(false);
+      const load = vi.spyOn(cache, 'load');
+      board.setPosition(mate, plain);
+      const again = board.play({ kind: 'fall', square: 4 });
+      await vi.advanceTimersByTimeAsync(300); await again; await flush(); scene.tick();
+      expect(load.mock.calls.map(([asked]) => asked)).not.toContain(url);
+      expect(cache.has(url)).toBe(true);
+      expect(king.currentBank!.id).toBe('fallen-spirit-0');
       board.dispose();
     } finally {
       (page as { createElement: unknown }).createElement = make;

@@ -233,6 +233,7 @@ export class PaperBoardScene implements PaperSceneHost {
   private readonly lights: PaperLightRig;
   private post: PaperPost | null = null;
   private readonly paving = new THREE.Texture();
+  private unpave?: () => void;
   /** Foot contact shade for every standee: one instanced draw, synced from the pieces in draw(). */
   private readonly footAo: THREE.InstancedMesh;
   private drawn: DrawnBoard | null = null;
@@ -345,12 +346,14 @@ export class PaperBoardScene implements PaperSceneHost {
     this.boardGroup.add(this.trim);
     // Reuse the stone at the foot of the painted steps. The untextured landing also works offline.
     if (o.container) {
-      void import('./Landscape').then(m => m.pave(this.canvas, image => {
+      void import('./Landscape').then(m => {
         if (this.disposed) return;
-        this.paving.image = image;
-        this.paving.needsUpdate = true;
-        this.requestRender();
-      }), () => {});  // The local game still works on a first offline visit.
+        this.unpave = m.pave(this.canvas, image => {
+          this.paving.image = image;
+          this.paving.needsUpdate = true;
+          this.requestRender();
+        });
+      }, () => {});  // The local game still works on a first offline visit.
     }
     this.buildPage();
     this.buildBoard();
@@ -748,6 +751,7 @@ export class PaperBoardScene implements PaperSceneHost {
     this.camKicking = false; this.camKick.reset(0);
     this.tileDip.clear();
     this.resizeObserver?.disconnect();
+    this.unpave?.();
     globalThis.window?.removeEventListener('resize', this.onViewportResize);
     this.canvas.removeEventListener('webglcontextlost', this.handleLost);
     this.canvas.removeEventListener('webglcontextrestored', this.handleRestored);
