@@ -310,3 +310,34 @@
 :root .play-game .play-result[data-crowned] .play-result-body:has(h3[data-unavailable]) > .play-result-seal { display: grid; }
 :root .play-game .play-result[data-crowned] .play-result-body h3.crown-crest[data-unavailable] { aspect-ratio: auto; }
 :root .play-game .play-result .crown-crest[data-unavailable] > span { position: static; font-size: inherit; }
+
+/* The Share picture arrives after the card, so its room is there from the first fit (`data-print`, crown/share.ts).
+ * Keep the middle total, cause and crest on a single axis, with the same margin on both sides. */
+.play-result-body[data-print] {
+  position: relative;
+  --print-width: clamp(45px, 14cqw, 62px);
+  --print-space: calc(var(--print-width) + 6px);
+}
+.play-result:not([data-crowned]) .play-result-body[data-print] { padding-inline-end: var(--print-space); }
+.play-result[data-crowned] .crown-print { grid-column: 1 / -1; grid-row: 1 / 2; }
+/* On a short screen the crest row can be lower than the print: keep the print's head inside the scroll box. */
+.play-game[data-short=true] .play-result[data-crowned] .crown-print { align-self: start; margin-block: 0; }
+.play-result[data-crowned] .play-result-body[data-print] { --beside: var(--print-space); }
+/* With room, the picture stands beside the cause. */
+@media (orientation: landscape) and (min-height: 671px), (orientation: portrait) and (min-width: 375px) and (min-height: 636px) {
+  .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body[data-print]:has(.play-result-numbers) { --beside: 0px; }
+  .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body:has(.play-result-numbers) .crown-print { grid-row: 2 / 4; }
+  .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body:has(.play-result-numbers):has(.rival-score) .crown-print {
+    grid-row-end: 5;
+  }
+  .play-game .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body[data-print]:has(.play-result-numbers) > :is(.play-result-numbers,.play-result-cause) {
+    max-width: calc(100% - 2 * var(--print-space));
+  }
+}
+:root .play-game .play-result[data-crowned] .play-result-body[data-print] h3.crown-crest:not([data-unavailable]) {
+  --room: calc(100% - 2 * var(--beside));
+  max-width: var(--room);
+  margin-block: max(0px, (var(--crest-width) - var(--room)) / 4);
+}
+/* Two pixels less between the words and the buttons: a cause of two lines fits the smallest phone. */
+.play-game[data-form=compact]:not([data-online]) .play-result:not([data-crowned]) { gap: 2px; }
