@@ -2025,12 +2025,20 @@ function key(event: KeyboardEvent) {
   }
 }
 function clearChoice() { choice = []; choiceBox.replaceChildren(); }
+/** How the match ended, with the reason in it. The plain words wait for a card with no room (fitResult). */
+function causeLine(full: string, plain: string) {
+  const line = el('p', 'play-result-cause', full);
+  if (full !== plain) { line.dataset.full = full; line.dataset.plain = plain; }
+  return line;
+}
 function fitResult() {
   const card = detail?.querySelector<HTMLElement>('.play-result'), row = card?.querySelector('.play-result-actions');
   if (!card || !row) return;
   // Trim decoration before match details. Keep the cause and all actions in view.
   // The controls stay inside the gilt frame: above the bottom padding of the card.
   card.dataset.fit = '';
+  const cause = card.querySelector<HTMLElement>('.play-result-cause[data-plain]');
+  if (cause) cause.textContent = cause.dataset.full!;
   // The card can have a fixed height (the paper skin): its controls must also stay above its bottom padding and frame.
   const edge = () => Math.min(detail.getBoundingClientRect().bottom, card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom));
   // The What If line goes first, so the card without it is the card as it was (whatIfResult).
@@ -2038,6 +2046,8 @@ function fitResult() {
     if (row.getBoundingClientRect().bottom <= edge() + 1) break;
     card.dataset.fit += ` ${part}`;
   }
+  // On a small phone the reason can still push the buttons out. The plain words then stand alone.
+  if (cause && row.getBoundingClientRect().bottom > edge() + 1) cause.textContent = cause.dataset.plain!;
   if (!onlineActive || reading !== 'result') return;
   const body = card.querySelector<HTMLElement>('.play-result-body');
   if (!body) return;
@@ -2045,6 +2055,8 @@ function fitResult() {
   if (body.scrollHeight > body.clientHeight + 1) body.tabIndex = 0;
   else body.removeAttribute('tabindex');
 }
+/** The picture lands on the card after the first fit. The scene of a mate fits the card at its end. */
+function refit() { if (screen.dataset.finale !== 'play') fitResult(); }
 const preparePieceDrag: PreparePieceDrag = from => {
   const turn = draft, position = draft.now, armed = draft.armed, count = draft.length, view = board;
   const usable = () => board === view && draft === turn && draft.now === position && draft.armed === armed && draft.length === count
@@ -3237,7 +3249,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const why = winner != null && state.view && (ends || reason === 'checkmate')
       ? resultReason(game, state.view.seat, { resigned: ends ? (winner ^ 1) as Color : null, timedOut: reason === 'timeout' }) : null;
     const said = why && (reason === 'checkmate' || why.kind === 'time') ? why.text : [cause, why?.text].filter(Boolean).join(' ');
-    if (said) body.append(el('p', 'play-result-cause', said));
+    if (said) body.append(causeLine(said, cause || said));
     block.toggleAttribute('data-why', !!why);
     const rematch = state.view ? rematchLine(state.rematch, state.view.seat) : '';
     if (rematch) body.append(el('p', 'play-result-facts', rematch));
@@ -3272,7 +3284,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     if (state.view?.status === 'finished' && state.view.result && state.rematch !== 'theirs') {
       const summary = summaryOfGame(game, state.view.seat, { opponent: state.view.kind === 'solo' ? 'computer' : 'person',
         king: game.rules.kings[state.view.seat], result: state.view.result });
-      if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce, body));
+      if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce, body, refit));
     }
     finishActions(actions);
     block.append(body, actions); detail.append(block); void document.fonts.ready.then(fitResult); return;
@@ -3287,6 +3299,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const reason = resigned == null ? mercyMate(game) : '', why = whyResult(), fight = gauntletActive ? undefined : battleAt(game);
     if (reason) result.cause += ' ' + reason;
     // The title and the board say how it ended; the line says why. A clock, a crown and a last piece keep their own words.
+    const plain = result.cause;
     if (why) result.cause = resigned === cpu() || timedOutGame && why.kind !== 'time' || game.status === 'drawMaterial' ? `${result.cause} ${why.text}` : why.text;
     screen.querySelector<HTMLElement>('.play-opp .play-seat-ring')!.dataset.outcome = won ? 'loss' : lost ? 'win' : 'draw';
     const card = el('section', 'play-result'), body = el('div', 'play-result-body'), seal = sealOf(outcome), numbers = el('div', 'play-result-numbers');
@@ -3295,7 +3308,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     card.toggleAttribute('data-mercy', !!reason);
     const sheet = resultSheet(gameFacts(game, elapsedGame()), player, gauntletBoss?.tier ?? text[gameLevel], rivalName());
     for (const [value, label] of sheet.facts) { const cell = el('p'); cell.append(el('strong', '', value), ' ', el('small', '', label)); numbers.append(cell); }
-    body.append(seal, el('h3', '', result.title), el('p', 'play-result-cause', result.cause));
+    body.append(seal, el('h3', '', result.title), causeLine(result.cause, plain));
     card.toggleAttribute('data-why', !!why);
     if (resultScore) {
       const { you, king } = resultScore, name = rivalName();
@@ -3323,7 +3336,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     actions.append(...gauntletActive ? [] : [rematch, ...offers], button('Home', { onPress: () => home() }));
     if (game.history.length) actions.append(reviewLastMove([result.title, result.cause].filter(Boolean).join(' · ')));
     const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });
-    if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body, fight && won ? 'Send' : undefined));
+    if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body, refit, fight && won ? 'Send' : undefined));
     finishActions(actions);
     card.append(body, actions);
     if (fallen() && boardStyle !== 'pixel') crownResult(card, won, lastKings(), screen.dataset.finale === 'play');

@@ -11,3 +11,5 @@
 /* The reason takes the whole card, clear of the picture, and never more than two lines. */
 .play-game .play-result[data-why] .play-result-cause { text-wrap: balance; }
 .battle-line { text-wrap: balance; }
+/* A solved exercise and the last words of a match keep clear of the frame of the wood panel. */
+.play-game[data-layout=portrait][data-form=tall][data-reading=normal][data-state=result] > .play-reader:not([data-floating=true]) { margin-top: 14px; }

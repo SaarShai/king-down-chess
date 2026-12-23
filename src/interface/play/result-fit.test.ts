@@ -41,3 +41,18 @@ it('the What If line goes first: the card without it is the card as it was', () 
   expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 810, line: true })).toBe('');
   expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 930, line: true })).toBe('whatif figures seal numbers');
 });
+
+it('gives up the reason last, for the plain words, and brings it back when there is room', () => {
+  const cause = { textContent: '', dataset: { full: 'You resigned. The Archer shot your Queen on move 17.', plain: 'You resigned.' } };
+  let bottom = 640;
+  const row = { getBoundingClientRect: () => ({ bottom: 650 - (cause.textContent === cause.dataset.plain ? 20 : 0) }) };
+  const card = { dataset: { fit: '' }, getBoundingClientRect: () => ({ bottom }),
+    querySelector: (selector: string) => selector === '.play-result-actions' ? row : selector === '.play-result-cause[data-plain]' ? cause : null };
+  const scope: Record<string, unknown> = { detail: { querySelector: () => card, getBoundingClientRect: () => ({ bottom }) }, onlineActive: false, reading: 'result', getComputedStyle: () => ({ paddingBottom: '0px' }) };
+  runInNewContext(transformSync('main.ts', source('fitResult')).code, scope);
+  (scope.fitResult as () => void)();
+  expect([cause.textContent, card.dataset.fit]).toEqual(['You resigned.', ' figures seal numbers']);
+  bottom = 700;
+  (scope.fitResult as () => void)();
+  expect([cause.textContent, card.dataset.fit]).toEqual([cause.dataset.full, '']);
+});
