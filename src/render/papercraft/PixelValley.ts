@@ -15,7 +15,7 @@ const painting = (name: Name) => paintings.get(name) ?? paintings.set(name, new 
   image.src = `/ui/papercraft/${name}.webp`;
 })).get(name)!;
 
-/** One painting in whole art pixels and palette colours. */
+/** One painting in whole blocks and palette colours. */
 function draw(image: HTMLImageElement, width: number, height: number): HTMLCanvasElement | undefined {
   const canvas = document.createElement('canvas');
   canvas.width = width; canvas.height = height;
@@ -32,8 +32,8 @@ function draw(image: HTMLImageElement, width: number, height: number): HTMLCanva
 const drawn = new Map<Name, { width: number; url: string }>();
 let turn = 0;
 
-/** Bring the paintings behind the board to the figures' pixels. Landscape.css then shows these in their
- * place. `grain` is the size of one art pixel in CSS pixels. The latest board on the page decides. */
+/** Bring the paintings behind the board to the board's blocks. Landscape.css then shows these in their
+ * place. `grain` is the side of one block in CSS pixels. The latest board on the page decides. */
 export async function drawValley(host: HTMLElement, grain: number): Promise<void> {
   const own = ++turn, root = document.documentElement, game = host.closest('.play-game');
   root.style.setProperty('--art-pixel', grain + 'px');

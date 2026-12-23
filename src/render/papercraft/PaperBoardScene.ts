@@ -910,8 +910,9 @@ export class PaperBoardScene implements PaperSceneHost {
   private buildTrim(): void {
     for (const obj of this.trim.children) {
       const m = obj as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
-      if (m === this.coords || m === this.corners) m.material.map?.dispose();
-      m.geometry.dispose(); m.material.dispose();
+      const material: THREE.MeshLambertMaterial = m.userData.ink ?? m.material;
+      if (m === this.coords || m === this.corners) material.map?.dispose();
+      m.geometry.dispose(); material.dispose();
     }
     this.trim.clear();
     this.coords = this.corners = null;
@@ -1022,7 +1023,7 @@ export class PaperBoardScene implements PaperSceneHost {
     if (!atlas) return;
     atlas.anisotropy = this.maxAniso();
     const rim = d.frame + d.rimOffset - d.grout, offset = d.grout + rim / 2;
-    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [], middle: number[] = [];
     for (let i = 0; i < 16; i++) {
       // slots 0-7: files under columns 0-7; slots 8-15: ranks beside rows 0-7 (row 0 is the far edge)
       // The compact rail leaves less room beside a rook. Keep the entire digit on the rail.
@@ -1031,16 +1032,19 @@ export class PaperBoardScene implements PaperSceneHost {
       const hw = rim * (file ? .48 : compactRim ? .408 : .44), hh = rim * (compactRim && !file ? 0.57 : 0.48);
       pos.push(x - hw, y, z + hh, x + hw, y, z + hh, x + hw, y, z - hh, x - hw, y, z - hh);
       uv.push(0, 0, 0, 0, 0, 0, 0, 0);
+      for (let j = 0; j < 4; j++) middle.push(file ? x : -offset, y, z);
       idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 64 }, () => [0, 1, 0]).flat(), 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('middle', new THREE.Float32BufferAttribute(middle, 3));
     geo.setIndex(idx);
     const mat = paperMaterial({ color: '#ffffff', map: atlas, normalMap: this.paper.normalMap, normalScale: 0.2 });
     Object.assign(mat, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.coords = new THREE.Mesh(geo, mat);
+    this.coords.userData.ink = mat;
     this.coords.name = 'kd-board-coords'; this.coords.receiveShadow = true; this.coords.renderOrder = 1; this.coords.raycast = noRaycast;
     this.coords.visible = this.coordsShown;
     this.trim.add(this.coords);
@@ -1185,9 +1189,11 @@ export class PaperBoardScene implements PaperSceneHost {
   }
 
   private stones: readonly THREE.Texture[] | null = null;
-  /** Six drawn faces, three light and three dark, or null for the printed stone. */
-  setStones(stones: readonly THREE.Texture[] | null): void {
+  private railInk: THREE.Material | null = null;
+  /** Six drawn faces, three light and three dark, or null for the printed stone. `railInk` draws the letters. */
+  setStones(stones: readonly THREE.Texture[] | null, railInk: THREE.Material | null = null): void {
     this.stones = stones;
+    this.railInk = railInk;
     this.tileMats.forEach((m, i) => {
       const { base, stone } = m.userData as { base: string; stone: THREE.Texture | null };
       m.map = stones?.[i] ?? this.skin ?? stone ?? this.paper.map;
@@ -1200,6 +1206,7 @@ export class PaperBoardScene implements PaperSceneHost {
 
   /** Paper fibre would break up the flat tones of a drawn board. */
   private layGrain(): void {
+    if (this.coords) this.coords.material = this.railInk ?? this.coords.userData.ink;
     this.scene.traverse(o => {
       const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
       if (!m?.normalMap || m.normalMap !== this.paper.normalMap) return;

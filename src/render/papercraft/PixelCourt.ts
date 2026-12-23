@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import type { PaperBoardScene } from './PaperBoardScene';
 import { BAYER, CUBE, paletteCube } from './PixelPalette';
+import { railInk } from './PixelRail';
 import { drawValley } from './PixelValley';
 
-const SIDE = 64;
-const RAMPS = [['#6d5647', '#8e7460', '#ab8f76', '#c0a588', '#d9c09c'], ['#22333f', '#31485a', '#40606f', '#507486', '#6d93a0']] as const;
+/** One block of the board is this many art pixels of a figure. */
+const BLOCK = 2;
+const SIDE = 32;
+const RAMPS = [['#6d5647', '#8e7460', '#ab8f76', '#b89d81', '#d9c09c'], ['#22333f', '#31485a', '#40606f', '#507486', '#6d93a0']] as const;
 
 /** One stone face, drawn in five tones of its ramp: worn patches, pits, a crack and cut edges. */
 function drawStone(index: number): THREE.CanvasTexture | null {
@@ -18,34 +21,34 @@ function drawStone(index: number): THREE.CanvasTexture | null {
   const block = (x: number, y: number, w: number, h: number, tone: number) => { g.fillStyle = ramp[tone]; g.fillRect(x, y, w, h); };
   block(0, 0, SIDE, SIDE, 2);
   // Worn patches are wider than tall, so they lie flat on the tilted board.
-  for (let i = 0; i < 5; i++) {
-    let x = 5 + upTo(42), w = 5 + upTo(9);
-    const y = 7 + upTo(46), tone = random() < .5 ? 3 : 1, rows = 2 + upTo(3);
+  for (let i = 0; i < 4; i++) {
+    let x = 3 + upTo(20), w = 4 + upTo(4);
+    const y = 4 + upTo(22), tone = i % 2 ? 1 : 3, rows = 2 + upTo(2);
     for (let j = 0; j < rows; j++) {
-      block(x, y + 2 * j, Math.min(w, SIDE - 5 - x), 2, tone);
-      x = Math.max(4, x + upTo(5) - 2);
-      w = Math.max(3, w + upTo(6) - 3);
+      block(x, y + j, Math.min(w, SIDE - 3 - x), 1, tone);
+      x = Math.max(3, x + upTo(4) - 1);
+      w = Math.max(2, w + upTo(4) - 2);
     }
   }
   // The low sun lights the near lip of each pit.
-  for (let i = 0; i < 5; i++) {
-    const x = 6 + upTo(50), y = 7 + upTo(48);
-    block(x, y, 2, 2, 0);
-    block(x, y + 2, 2, 2, 3);
+  for (let i = 0; i < 3; i++) {
+    const x = 4 + upTo(23), y = 4 + upTo(22);
+    block(x, y, 2, 1, 0);
+    block(x, y + 1, 2, 1, 3);
   }
   if (index % 3) {
     const way = index % 2 ? 1 : -1;
-    let x = way > 0 ? 6 : 55, y = 12 + upTo(14);
-    for (let i = 0; i < 9; i++, x += way * 3) {
-      block(x, y, 3, 2, 0);
-      block(x, y + 2, 3, 2, 3);
-      if (random() < .55) y += 2;
+    let x = way > 0 ? 4 : 26, y = 7 + upTo(8);
+    for (let i = 0; i < 7; i++, x += way * 2) {
+      block(x, y, 2, 1, 0);
+      block(x, y + 1, 2, 1, 3);
+      if (random() < .55) y++;
     }
   }
   // Cut edges. The sun is behind the far right corner.
-  block(0, 0, SIDE, 3, 4); block(SIDE - 3, 0, 3, SIDE, 4);
-  block(0, SIDE - 3, SIDE, 3, 1); block(0, 0, 3, SIDE, 1);
-  block(0, SIDE - 2, SIDE, 2, 0); block(SIDE - 3, SIDE - 3, 3, 3, 2); block(0, 0, 3, 3, 2);
+  block(0, 0, SIDE, 2, 4); block(SIDE - 2, 0, 2, SIDE, 4);
+  block(0, SIDE - 2, SIDE, 2, 1); block(0, 0, 2, SIDE, 1);
+  block(0, SIDE - 1, SIDE, 1, 0); block(SIDE - 2, SIDE - 2, 2, 2, 2); block(0, 0, 2, 2, 2);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.magFilter = map.minFilter = THREE.NearestFilter;
@@ -53,7 +56,7 @@ function drawStone(index: number): THREE.CanvasTexture | null {
   return map;
 }
 
-/** Brings the finished stone board to the figures' own pixels, in one palette. It draws after every
+/** Brings the finished stone board to blocks of two art pixels, in one palette. It draws after every
  * mark on the ground and before the figures, so the approved figures keep each of their texels. */
 export class PixelCourt {
   private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -62,6 +65,8 @@ export class PixelCourt {
   private ground?: THREE.FramebufferTexture;
   private valley = 0;
   private readonly uniforms = { ground: { value: null as THREE.Texture | null }, palette: { value: this.palette }, size: { value: new THREE.Vector2() }, zoom: { value: 1 } };
+
+  private readonly ink = railInk(this.uniforms);
 
   constructor(private readonly scene: PaperBoardScene, zoom: () => number) {
     for (let i = 0; i < 6; i++) { const stone = drawStone(i); if (stone) this.stones.push(stone); }
@@ -106,9 +111,9 @@ export class PixelCourt {
         this.uniforms.size.value.set(width, height);
         window.clearTimeout(this.valley);
         const { canvas } = scene, host = canvas.parentElement;
-        if (host) this.valley = window.setTimeout(() => void drawValley(host, zoom() * canvas.clientWidth / canvas.width), 60);
+        if (host) this.valley = window.setTimeout(() => void drawValley(host, zoom() * BLOCK * canvas.clientWidth / canvas.width), 60);
       }
-      this.uniforms.zoom.value = zoom();
+      this.uniforms.zoom.value = zoom() * BLOCK;
       renderer.copyFramebufferToTexture(this.ground);
     };
   }
@@ -118,7 +123,7 @@ export class PixelCourt {
     const host = this.scene.canvas.parentElement;
     if (on) host?.setAttribute('data-court', 'pixel'); else host?.removeAttribute('data-court');
     if (on) this.scene.scene.add(this.mesh); else this.mesh.removeFromParent();
-    this.scene.setStones(on && this.stones.length ? this.stones : null);
+    this.scene.setStones(on && this.stones.length ? this.stones : null, on ? this.ink : null);
   }
 
   dispose(): void {
@@ -127,6 +132,7 @@ export class PixelCourt {
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
     this.palette.dispose();
+    this.ink.dispose();
     this.ground?.dispose();
     for (const stone of this.stones) stone.dispose();
   }
