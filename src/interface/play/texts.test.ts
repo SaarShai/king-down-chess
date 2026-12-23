@@ -5,7 +5,7 @@ import { POWERS_BALANCED } from '../../rules/rules';
 import { A, O, P, parseSq } from '../../rules/engine';
 import { DraftTurn } from './turn';
 import { previewMarks } from './marks';
-import { armedCost, costTag, cardCondition, effectLines, kingLabel, kingWords, opponentLines, rematchLine, resultSheet, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
+import { armedCost, costTag, cardCondition, effectLines, kingLabel, kingWords, theirWords, opponentLines, rematchLine, resultSheet, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
 
 it('reads the turn cost from the legal actions, including a mixed Mirror hand and whole-turn marks', () => {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['MirrorB', 'Freeze', 'Haste'], []] });
@@ -264,6 +264,13 @@ it('keeps each MVP piece, king power and fair-band card line short, plain and in
   for (const line of [...lines, ...Object.values(opponentLines)]) {
     expect(line, line).not.toMatch(/\b(Vault|[Cc]omputer|takes?|taken|adjacent|own type)\b/);
   }
+});
+
+it('says "their" in a puzzle, where no king has a name', () => {
+  expect(theirWords('Check: Bot Brain’s Queen on d3 attacks your King on b3.')).toBe('Check: their Queen on d3 attacks your King on b3.');
+  expect(theirWords('Your Pawn moves. Bot Brain’s Rook captures.')).toBe('Your Pawn moves. Their Rook captures.');
+  expect(theirWords('It looked safe, but Bot Brain had a card for it.')).toBe('It looked safe, but the opponent had a card for it.');
+  for (const line of Object.values(opponentLines)) expect(theirWords(line)).toMatch(/^(The opponent|Their|Pieces next to their)\b/);
 });
 
 it('names the king across the board in every line of a match', () => {
