@@ -40,7 +40,7 @@ import { boardFitOf } from './BoardFit';
 import { kneelingPose } from './PaperKneel';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
 import { PaperStates } from './PaperStates';
-import { readyLibrary, type readyTrack } from './ReadyPose';
+import type { readyTrack } from './ReadyPose';
 import { PaperPicker } from './PaperPicker';
 import { PaperVfx, checkmateTimeline, timelineLeadMs, type PaperTimelineSpec, type PaperVfxPlayOptions, type ResolvedPaperTimeline } from './vfx/PaperVfx';
 import { CARD_PAPER_TIMELINE, resolveActionVfxId } from './vfx/paper-cards';
@@ -654,7 +654,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     try { list = boardStates(rules, shown); } catch { list = []; }
     states.sync(list, { animate: animate && !stillBoard() });
   }
-  const poses = readyLibrary();
+  const poses = import('./ReadyPose').then(m => m.readyLibrary(), () => () => []);
   let ready: { card: Card; last?: RuntimeBank; request: AbortController } | null = null;
   function releasePose() {
     if (!ready) return;
@@ -703,7 +703,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       card.piece.setReady(true);
       element.dataset.readyPiece = card.army;
       scene.focusTile(square, card.army === 'black');
-      void poses(card.character, card.army, banksOf(card.character, card.army), request.signal)
+      void poses.then(select => select(card.character, card.army, banksOf(card.character, card.army), request.signal))
         .then(track => preparePose(card, track, request)).catch(() => {});
     }
     void loadBanks(card.character, card.army).then(all => {
