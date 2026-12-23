@@ -29,6 +29,11 @@ The two sets have separate progress and share numbers.
 The original key `kingdown.dailyPuzzles.v1` stays readable by older tabs. Save its progress before changing the active number.
 Each set has a separate local record under `kingdown.dailyPuzzles.v2.<number>`. The legacy record preserves the last completed number and streak.
 The old game did not store individual seals or hearts for sets before its active one. Never invent those scores.
+A date already credited by v1 counts once, even if its old set had a lower number.
+Keep the older tab's new solves without erasing existing seals or restoring spent hearts.
+
+If a write fails, keep progress in this tab through Home. Retry when the player opens the set again.
+Reloading or closing the tab loses any progress the device still refuses to save.
 
 Home reads just the save helper. The puzzle controller loads the [Season 1 pack](../../daily-puzzles-v2/ticket.md) on demand.
 Previews with `set`, `puzzle` or `id` stay in memory. A dated Gauntlet link still opens the Gauntlet.

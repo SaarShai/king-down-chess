@@ -117,6 +117,21 @@ it('shows the Daily tick and partial seal for their local date only', async () =
   expect(await storedDailyProgress(midnight)).toBeUndefined();
 });
 
+it.each([false, true])('keeps the Daily progress on Home if the device refuses writes (reads blocked: %s)', async blocked => {
+  const { storedDailyProgress } = await import('./home');
+  const { dailyHistory } = await import('../../puzzles/daily-history');
+  const date = new Date(2026, 11, 22, 23, 59), midnight = new Date(2026, 11, 23);
+  const refuse = () => { throw new Error('storage refused'); };
+  vi.stubGlobal('localStorage', { getItem: blocked ? refuse : () => null, setItem: refuse });
+  const history = dailyHistory();
+  const first = recordSolve(history.open(date), date);
+  history.save(first);
+  expect(await storedDailyProgress(date)).toEqual({ label: 'Seal 2 of 3' });
+  history.save(recordSolve(recordSolve(first, date), date));
+  expect(await storedDailyProgress(date)).toEqual({ until: midnight.getTime() });
+  expect(await storedDailyProgress(midnight)).toBeUndefined();
+});
+
 it('keeps the valley edges covered at the limits of pointer travel and tilt', async () => {
   const { lean } = await import('./title/wind');
   expect(lean(0, 0).west).toBe(-lean(0, 0).east);
