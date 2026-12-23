@@ -204,6 +204,38 @@ describe('board geometry', () => {
       p.cardMesh.localToWorld(new THREE.Vector3().fromBufferAttribute(vertices, i)).project(s.camera));
   }
 
+  it.each([390, 1280])('recedes from the player through a turn without moving a foot or a square at %i px', viewport => {
+    const s = makeScene({ fit: 2 }, viewport);
+    const near = standee(s, 0, R), far = standee(s, 63, R, true);
+    const picker = new PaperPicker(s);
+    const feet = [near, far].map(p => p.root.position.clone());
+    advance(200);
+    const k = far.root.scale.x;
+    expect(k).toBeGreaterThan(.93);
+    expect(k).toBeLessThan(.98);
+    expect(far.root.scale.y).toBeCloseTo(k);
+    expect(near.root.scale.x).toBe(1);
+    expect([near, far].map(p => p.root.position)).toEqual(feet);
+    for (const flipped of [true, false]) {
+      s.flip(flipped, false);
+      advance(200);
+      expect(near.root.scale.x).toBeCloseTo(flipped ? k : 1);
+      expect(far.root.scale.x).toBeCloseTo(flipped ? 1 : k);
+      for (let sq = 0; sq < 64; sq++) {
+        const { x, z } = squareToWorld(sq, flipped);
+        const pt = new THREE.Vector3(x, 0, z).project(s.camera);
+        expect(picker.pickNdc(pt.x, pt.y).square).toBe(sq);
+      }
+    }
+    const draws = s.stats.draws;
+    advance(500);
+    expect(s.stats.draws).toBe(draws);
+    s.removePiece(far);
+    expect(far.root.scale.toArray()).toEqual([1, 1, 1]);
+    far.dispose();
+    s.dispose();
+  });
+
   it.each([[320, 304, 326], [390, 386, 414], [768, 614, 658], [1440, 960, 900]])('leaves a gap between adjacent rooks and ogres at %i px', (viewport, w, h) => {
     const s = makeScene(viewport > 1024 ? {} : { fit: 2 }, viewport);
     s.resize(w, h);
