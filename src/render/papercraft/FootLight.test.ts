@@ -45,6 +45,36 @@ describe('standee grounding', () => {
     expect(airborne).toHaveLength(1);
     expect(airborne[0][13]).toBeCloseTo(0.126);
   });
+  it('fades the contact pool with a collapsing figure and leaves no ghost under the wings', () => {
+    const piece = { root:new Group(), hingeGroup:new Group(), height:TILE_SIZE } as GroundedPiece;
+    const color = new Color();
+    light.count = 0;
+    addFootLight(light,{ ...piece, footOpacity:.5 },1,0);
+    light.getColorAt(0,color);
+    expect(color.r).toBeCloseTo(.29);
+    light.count = 0;
+    addFootLight(light,{ ...piece, footOpacity:0 },1,0);
+    expect(light.count).toBe(0);
+  });
+  it('moves the contact shade with the lunging foot without moving the square', () => {
+    const root = new Group(), yaw = new Group(), hingeGroup = new Group();
+    root.add(yaw); yaw.add(hingeGroup);
+    const p = { root, hingeGroup, height: TILE_SIZE } as GroundedPiece;
+    const centre = () => {
+      light.count = 0;
+      addFootLight(light, p, 1, 0);
+      const m = new Matrix4();
+      light.getMatrixAt(0, m);
+      return m.elements[14];
+    };
+    const rest = centre();
+    yaw.rotation.y = Math.PI / 2;
+    hingeGroup.position.x = .55 * TILE_SIZE;
+    expect(centre()).toBeCloseTo(rest - .55 * TILE_SIZE);
+    expect(root.position.lengthSq()).toBe(0);
+    hingeGroup.position.x = 0;
+    expect(centre()).toBeCloseTo(rest);
+  });
   it('separates the two touching paws within one footprint without splitting the pool', () => {
     print('beast');
     const c = new Color();

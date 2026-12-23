@@ -26,10 +26,14 @@ export function squareQuad(square: number, screenOf: ScreenOf): Point[] {
 
 /** The live papercraft board's projection. PapercraftView publishes it with its diagnostics handle and removes it
  *  when the board goes; read it at each use. The owner of main.ts can pass `board.screenOf` instead. */
-export function paperProjection(): ScreenOf | undefined {
-  const handle = (globalThis as { __kdPaperBoard?: { screenOf?: (square: number) => Point } }).__kdPaperBoard;
-  return handle?.screenOf ? square => handle.screenOf!(square) : undefined;
+export function paperProjection(canvas?: DOMRect): ScreenOf | undefined {
+  const handle = (globalThis as { __kdPaperBoard?: { screenOf?: (square: number, up?: number, canvas?: DOMRect) => Point } }).__kdPaperBoard;
+  return handle?.screenOf ? square => handle.screenOf!(square, 0, canvas) : undefined;
 }
+
+// Read these together when the board fits or resizes. A capture only needs their
+// relative offset. The camera still projects every point at the current zoom.
+export const guideBounds = new WeakMap<Element, { grid: DOMRect; canvas: DOMRect }>();
 
 // The keyboard, pointer and screen reader must agree about every square. In perspective
 // each rank spans a different width. Use the live projection, including after a rotation.
@@ -38,6 +42,8 @@ export function placePaperGrid(grid: HTMLElement) {
   if (!project || !grid.isConnected || (grid.previousElementSibling as HTMLElement)?.dataset.engine !== 'papercraft') return;
   const box = grid.getBoundingClientRect();
   if (!box.width || !box.height) return;
+  const canvas = grid.previousElementSibling?.querySelector?.('canvas');
+  if (canvas) guideBounds.set(canvas, { grid: box, canvas: canvas.getBoundingClientRect() });
   const ranks = [...grid.querySelectorAll<HTMLElement>('.play-grid-row')].map(row => {
     const first = project(Number((row.firstElementChild as HTMLElement).dataset.square));
     const last = project(Number((row.lastElementChild as HTMLElement).dataset.square));

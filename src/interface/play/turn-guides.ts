@@ -1,5 +1,5 @@
 import { S, typeOf, type Color, type Move, type Position } from '../../rules/engine';
-import { paperProjection, squareQuad, type Point, type ScreenOf } from './board-cursor';
+import { guideBounds, paperProjection, squareQuad, type Point, type ScreenOf } from './board-cursor';
 import type { Label } from './piece-names';
 import type { MarkAction } from './marks';
 import { targetOf } from './turn';
@@ -59,8 +59,10 @@ const between = (p: Point, q: Point, t: number) => ({ x: p.x + (q.x - p.x) * t, 
 export function showGuides(host: HTMLElement, player: Color, info: Guides | null, labels: readonly Label[] = [], pickNames = false) {
   let layer = host.querySelector<SVGSVGElement>(':scope > .turn-guides');
   if (!info || !(info.squares.size || info.routes.length || info.previous.length || labels.length)) { layer?.remove(); return; }
-  const box = host.getBoundingClientRect();
-  const paper = host.querySelector('[data-engine=papercraft]') ? paperProjection() : null;
+  const board = host.querySelector('[data-engine=papercraft]');
+  const canvas = board?.querySelector?.('canvas'), bounds = canvas && guideBounds.get(canvas);
+  const box = bounds?.grid ?? host.getBoundingClientRect();
+  const paper = board ? paperProjection(bounds?.canvas) : null;
   const cache = new Map<number, Point>();
   const at: ScreenOf = s => {
     const seen = cache.get(s);
