@@ -112,6 +112,13 @@ it('keeps the next Beast capture available after reading a different enemy', () 
   expect(at.draft.canFinish).toBe(true);
 });
 
+it('announces check and both choices without declaring a win before End turn', () => {
+  const announce = vi.fn();
+  const { move } = match('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 9', { known: { announce } });
+  move('a1', 'a8');
+  expect(announce).toHaveBeenLastCalledWith('Check. End turn, or undo.');
+});
+
 it('tells a real match against the Bot in order, from the start to checkmate', async () => {
   const { at, move, turn, take, events } = match('3r3k/p5pp/8/8/8/8/P4PPP/1R1Q2K1 w - - 0 20', { replies: ['d8-d1', 'a7-a6'] });
   at.mount();

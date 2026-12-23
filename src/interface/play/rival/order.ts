@@ -1,19 +1,27 @@
 /** Screen positions in the table, in CSS pixels. */
 export interface Point { x: number; y: number }
 
+/** A long approach starts at once. Give the order while the piece still stands on its square. */
+export function cue(from: number, to: number, victim: number) {
+  const distance = Math.max(Math.abs((from & 7) - (victim & 7)), Math.abs((from >> 3) - (victim >> 3)));
+  return from !== to && distance > 1 ? { start: 20, end: 108 } : { start: 113, end: 233 };
+}
+
 /** Pivot, arm length and pointing angle come from the two paintings. Mirror the phone art for the far files. */
-export function aim(box: Point & { width: number; height: number }, target: Point, wide: boolean) {
+export function aim(box: Point & { width: number; height: number }, target: Point, wide: boolean, ivory = false) {
   const mirror = !wide && target.x > box.x + box.width / 2;
-  const shoulder = { x: box.x + (wide ? .175 : mirror ? .68 : .32) * box.width,
-    y: box.y + (wide ? .52 : .37 * 277 / 288) * box.height };
+  const pivot = ivory ? .30 : .32, height = ivory ? 281 : 277;
+  const shoulder = { x: box.x + (wide ? .175 : mirror ? 1 - pivot : pivot) * box.width,
+    y: box.y + (wide ? .52 : .37 * height / 288) * box.height };
   const x = target.x - shoulder.x, y = target.y - shoulder.y;
-  const tilt = wide ? -Math.atan2(y, -x) - .064 : Math.atan2(mirror ? x : -x, y);
+  const tilt = wide ? -Math.atan2(y, -x) - (ivory ? .087 : .064) : Math.atan2(mirror ? x : -x, y);
   // Leave room for the fingertip above the brass rule when he points almost straight down.
   const distance = Math.hypot(x, y);
   const reach = Math.min(box.width * .56, distance * .84, (.96 * box.height + box.y - shoulder.y) * distance / Math.max(y, 1));
   const ratio = reach / Math.max(1, distance);
   const tip = { x: shoulder.x + x * ratio, y: shoulder.y + y * ratio };
-  return { mirror, shoulder, tip, tilt, scale: reach / (box.width * .56) };
+  const length = ivory ? wide ? .556 : .563 : .56;
+  return { mirror, shoulder, tip, tilt, scale: reach / (box.width * length) };
 }
 
 export function orderFlight(start: Point, end: Point, lift: number, sideways = 0) {
@@ -42,7 +50,7 @@ function thread(tip: Point, end: Point, cell: number, wide: boolean, mirror: boo
   return 'M' + [...edge(-1), ...edge(1).reverse()].join('L') + 'Z';
 }
 
-export function command(table: HTMLElement, root: HTMLElement, stance: HTMLElement, eyes: HTMLElement, pace: () => number) {
+export function command(table: HTMLElement, root: HTMLElement, stance: HTMLElement, eyes: HTMLElement, pace: () => number, ivory: boolean) {
   const pose = document.createElement('span');
   pose.className = 'rival-command';
   root.append(pose);
@@ -62,7 +70,7 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
   art.alt = ''; art.draggable = false;
   const arm = art.cloneNode() as HTMLImageElement;
   const visor = eyes.cloneNode(true) as HTMLElement;
-  const label = table.querySelector<HTMLElement>('.play-opponent-group > strong');
+  const labels = table.querySelectorAll<HTMLElement>('.play-opponent-group > :is(strong,.play-power)');
   pose.append(art, arm, visor);
   const actions: Animation[] = [];
   const trail: Animation[] = [];
@@ -80,7 +88,8 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     if (next === wide && art.src) return;
     clear();
     wide = next;
-    arm.src = art.src = wide ? '/ui/rival/point.webp' : '/ui/rival/reach.webp';
+    const file = ivory ? wide ? 'summon' : 'beckon' : wide ? 'point' : 'reach';
+    arm.src = art.src = '/ui/rival/' + file + '.webp';
     void art.decode().catch(() => {});
   };
   const observer = new MutationObserver(fit);
@@ -89,7 +98,7 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
   document.addEventListener('visibilitychange', fit);
   fit();
 
-  function order(square: number, victim = square) {
+  function order(square: number, victim: number, to: number) {
     const rate = pace();
     if (!rate || !art.complete || !art.naturalWidth) return false;
     const cell = table.querySelector<HTMLElement>(`.play-square[data-square="${square}"]`);
@@ -98,39 +107,41 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     const box = root.getBoundingClientRect(), field = table.getBoundingClientRect(), piece = cell.getBoundingClientRect();
     const x = piece.left + piece.width / 2 - field.left, y = piece.top + piece.height * .35 - field.top;
     const bounds = { x: box.left - field.left, y: box.top - field.top, width: box.width, height: box.height };
-    const { mirror, tip, tilt, scale } = aim(bounds, { x, y }, wide);
+    const { mirror, tip, tilt, scale } = aim(bounds, { x, y }, wide, ivory);
     const mark = table.querySelector<HTMLElement>(`.play-square[data-square="${victim}"]`)?.getBoundingClientRect();
-    const follow = mark && aim(bounds, { x: mark.left + mark.width / 2 - field.left, y: mark.top + mark.height * .35 - field.top }, wide);
+    const follow = mark && aim(bounds, { x: mark.left + mark.width / 2 - field.left, y: mark.top + mark.height * .35 - field.top }, wide, ivory);
     // Follow the blow with the same arm. Never swap hands midway across the board.
     const finish = follow && follow.mirror === mirror ? follow : { tilt, scale };
     pose.toggleAttribute('data-right', mirror);
     const duration = 710 * rate;
+    const { start, end } = cue(square, to, victim), rush = start < 100;
+    const raised = start / 710, sweep = end / 710;
     const aimAt = `rotate(${tilt}rad) scale(${scale})`;
     const meet = wide ? 'translate(-2%, 0)' : 'translate(-8%, 0)';
     // Set the pointing pose before the light joins the two ends. Neither end moves during the stroke.
     actions.push(pose.animate([
       { opacity: 1, transform: meet },
-      { transform: 'translate(2%, -2%) scale(.96)', offset: .066 },
-      { transform: 'none', offset: .16 }, { transform: 'none', offset: .33 },
+      { transform: rush ? meet : 'translate(2%, -2%) scale(.96)', offset: raised * .41 },
+      { transform: 'none', offset: raised }, { transform: 'none', offset: sweep },
       { transform: 'translateY(2%) scale(1.035)', offset: .61 },
       { transform: 'none', offset: .86 },
       { opacity: 1, transform: meet },
     ], duration), arm.animate([
-      { transform: 'rotate(-18deg) scale(.54)' },
-      { transform: 'rotate(16deg) scale(.85)', offset: .066 },
-      { transform: aimAt, offset: .16 }, { transform: aimAt, offset: .33 },
+      { transform: rush ? aimAt : 'rotate(-18deg) scale(.54)' },
+      { transform: rush ? aimAt : 'rotate(16deg) scale(.85)', offset: raised * .41 },
+      { transform: aimAt, offset: raised }, { transform: aimAt, offset: sweep },
       { transform: `rotate(${finish.tilt}rad) scale(${finish.scale})`, offset: .58 },
       { transform: `rotate(${finish.tilt}rad) scale(${finish.scale})`, offset: .78 },
       { transform: 'rotate(-15deg) scale(.55)' },
     ], duration), stance.animate([{ opacity: 0 }, { opacity: 0 }], duration),
     visor.animate([{ transform: 'scaleY(.32)' }, { transform: 'scale(1.12,1.45)', offset: .135 },
       { transform: 'none', offset: .3 }, { transform: 'scaleY(.45)', offset: .76 }, { transform: 'none' }], duration));
-    if (wide && label) actions.push(label.animate([{ opacity: 1 }, { opacity: 0, offset: .1 },
+    if (wide) for (const label of labels) actions.push(label.animate([{ opacity: 1 }, { opacity: 0, offset: .1 },
       { opacity: 0, offset: .87 }, { opacity: 1 }], duration));
     const ray = thread(tip, { x, y }, piece.width, wide, mirror);
     glow.setAttribute('d', ray); stroke.setAttribute('d', ray);
     gleam.style.left = x + 'px'; gleam.style.top = y + 'px';
-    const timing = { duration: 120 * rate, delay: 113 * rate };
+    const timing = { duration: (end - start) * rate, delay: start * rate };
     trail.push(spark.animate([{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .64 }, { opacity: 0 }], timing),
       gleam.animate([{ transform: 'scale(.5)' }, { transform: 'scale(1.15)', offset: .48 }, { transform: 'scale(.72)' }], timing));
     return true;

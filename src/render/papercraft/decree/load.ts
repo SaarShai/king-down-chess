@@ -1,4 +1,5 @@
 import type { GameRules } from '../../../game-rules';
+import { hasDecree } from '../../../interface/play/cast';
 import type { Position } from '../../../rules/engine';
 import type { PaperBoardScene } from '../PaperBoardScene';
 import type { Stage } from './Stage';
@@ -12,7 +13,8 @@ export function prepareDecrees(scene: PaperBoardScene) {
     position(rules: GameRules, pos: Position) {
       context = rules; at = pos;
       if (stage) { stage.position(rules, pos); return; }
-      if (loading || !rules.rules.hands.some(h => h.includes('Burn'))) return;
+      const { hands, kings } = rules.rules;
+      if (loading || !(hands.some(h => h.some(hasDecree)) || kings.some(k => k && hasDecree(k.power)))) return;
       loading = true;
       void import('./Stage').then(m => {
         if (disposed) return;

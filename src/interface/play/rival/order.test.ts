@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
-import { aim, orderFlight } from './order';
+import { aim, cue, orderFlight } from './order';
+
+it('lights long approaches before the attacker leaves, and waits for a stationary shot or a close blow', () => {
+  expect(cue(3, 59, 59).end).toBeLessThan(110);
+  expect(cue(23, 24, 24).end).toBeLessThan(110);
+  expect(cue(3, 3, 59).start).toBeGreaterThan(110);
+  expect(cue(43, 34, 34).start).toBeGreaterThan(110);
+});
 
 it('the command leaves his finger and reaches the attacking piece on either layout', () => {
   for (const [start, end] of [[{ x: 830, y: 120 }, { x: 350, y: 260 }], [{ x: 167, y: 92 }, { x: 153, y: 235 }]]) {
@@ -41,5 +48,19 @@ it('leaves the helmets in a phone file clear and bends back to the attacker', ()
     expect(beam.at(-1)).toMatchObject(end);
     expect(beam[6].x).toBe(178.5 + bend);
     expect(beam.slice(1).every((p, i) => p.y > beam[i].y && Math.abs(p.angle - beam[i].angle) < Math.PI / 2)).toBe(true);
+  }
+});
+
+it('anchors the line to the star on the Spirit King’s glove across all files', () => {
+  for (const wide of [true, false]) for (let i = 0; i < 64; i++) {
+    const box = wide ? { x: 929, y: 20, width: 211, height: 211 } : { x: 147, y: 9, width: 95, height: 95 };
+    const target = wide ? { x: 110 + i % 8 * 82, y: 110 + (i >> 3) * 74 } : { x: 48 + i % 8 * 42, y: 145 + (i >> 3) * 41 };
+    const { shoulder, tip, tilt, scale, mirror } = aim(box, target, wide, true);
+    const dx = wide ? (26 - .41 * 636) / 424 : (86 - .30 * 288) / 288;
+    const dy = wide ? (196 - .51 * 424) / 424 : (266 - .37 * 281) / 288;
+    const x = shoulder.x + (dx * Math.cos(tilt) - dy * Math.sin(tilt)) * scale * box.width * (mirror ? -1 : 1);
+    const y = shoulder.y + (dx * Math.sin(tilt) + dy * Math.cos(tilt)) * scale * box.width;
+    expect(Math.hypot(tip.x - x, tip.y - y)).toBeLessThan(1);
+    expect(tip.y).toBeLessThan(box.y + box.height);
   }
 });

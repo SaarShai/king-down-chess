@@ -57,6 +57,15 @@ it('Haste: a first move that checks the side that does not move draws its line i
   expect(marks.at(-1)?.check).toBe(parseSq('e8'));
 });
 
+it.each(['5ppp', '5p1p'])('gives the same check cue before End turn with %s on the seventh rank', rank => {
+  const before = rules.fromFen(`6k1/${rank}/8/8/8/8/5PPP/R5K1 w - - 0 9`);
+  const move = rules.legalMoves(before).find(m => m.from === parseSq('a1') && m.to === parseSq('a8'))!;
+  const after = rules.makeMove(before, move), { scope, checks } = screen(before);
+  Object.assign(scope.draft as object, { length: 1, now: after, position: after, legal: rules.legalMoves(after) });
+  void (scope.animate as (b: Position, m: Move, a: Position) => Promise<unknown>)(before, move, after);
+  expect(checks).toEqual(['cue 1']);
+});
+
 it('a move that gives check and passes the turn reads the legal list that the page keeps for that position', () => {
   const before = rules.fromFen('7k/8/6K1/8/8/8/8/Q7 w - - 0 1');
   const move = rules.legalMoves(before).find(m => m.from === parseSq('a1') && m.to === parseSq('a8'))!, after = rules.makeMove(before, move);
