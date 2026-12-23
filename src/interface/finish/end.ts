@@ -1,9 +1,10 @@
 import { mark } from '../play/insignia';
+import { pieceArt } from '../play/piece-art';
 import { sceneURL } from './route';
 import { SCENES, TRY_PIECES, type TryPiece } from './scenes';
 import { sendScene } from './send';
 
-export function face(piece: TryPiece) { return '/ui/pieces/' + piece + '-w.webp'; }
+export function face(piece: TryPiece) { return pieceArt(piece + '-w'); }
 
 export function action(text: string, run: () => void, primary = false) {
   const button = document.createElement('button');

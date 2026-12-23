@@ -1,5 +1,6 @@
 import type { Game } from '../../../game';
 import { A, K, NAMES, PLAIN_KINGS, S, typeOf } from '../../../rules/engine';
+import { pieceArt } from '../piece-art';
 
 /** Read the actual first deal, including the selected King. This never draws another army. */
 export function backRank(game: Game) {
@@ -21,7 +22,7 @@ export function ranks(game: Game) {
   row.append(label);
   for (const { file, familiar } of order) {
     const slot = document.createElement('div'), figure = document.createElement('img');
-    figure.src = '/ui/pieces/' + file + '.webp';
+    figure.src = pieceArt(file);
     figure.alt = '';
     slot.toggleAttribute('data-familiar', familiar);
     slot.append(figure);

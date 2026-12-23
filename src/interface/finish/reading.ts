@@ -1,5 +1,6 @@
 import { A, G, K, N, NAMES, P, PLAIN_KINGS, R, sqName, typeOf, type PieceType } from '../../rules/engine';
 import { pieces } from '../play/texts';
+import { pieceArt } from '../play/piece-art';
 import type { DraftTurn } from '../play/turn';
 import { SCENES, type TryPiece } from './scenes';
 
@@ -21,7 +22,7 @@ export function showActors(screen: HTMLElement, piece: keyof typeof actors) {
   for (const [type, side] of [[SCENES[piece].type, 0] as const, ...actors[piece]]) {
     const figure = document.createElement('div'), image = document.createElement('img');
     const name = type === K ? 'king-' + PLAIN_KINGS[side].toLowerCase() : NAMES[type];
-    image.src = '/ui/pieces/' + name + (side ? '-b' : '-w') + '.webp';
+    image.src = pieceArt(name + (side ? '-b' : '-w'));
     image.alt = '';
     figure.dataset.army = side ? 'black' : 'white';
     figure.append(image, pieces[type].name);

@@ -3,7 +3,19 @@ import { colorOf, typeOf } from '../../rules/engine';
 import { createTryPieceDraft } from '../play/try-piece';
 import { DraftTurn } from '../play/turn';
 import { actors, actionLine } from './reading';
-import { SCENES } from './scenes';
+import { SCENES, TRY_PIECES } from './scenes';
+import { face } from './end';
+import { pixelArt, setPixelArt } from '../play/piece-art';
+
+it('opens each link with the matching portrait after a board style change', () => {
+  const initial = pixelArt();
+  try {
+    for (const pixel of [true, false]) {
+      setPixelArt(pixel);
+      for (const piece of TRY_PIECES) expect(face(piece)).toBe('/ui/' + (pixel ? 'pixel' : 'pieces') + '/' + piece + '-w.webp');
+    }
+  } finally { setPixelArt(initial); }
+});
 
 const words = {
   archer: 'Archer shoots the Rook.',
