@@ -168,7 +168,7 @@ describe('the run on the game page', () => {
     [14, 1, ['Sf8-g7'], 'Their Beast can capture on g7.'],
     [1, 3, ['Sf6-g6', 'Sg6-g7'], 'Their Ogre can capture on g7.'],
     [10, 2, ['Mc8-b8'], 'Their king can escape to a6.'],
-    [32, 2, ['Od4-c4'], 'Their Guard can block on e5.'],
+    [83, 2, ['Od4-c4'], 'Their Guard can block on e5.'],
     [62, 2, ['Sb3-b2'], 'Their Maester can swap with the King.'],
     [5, 2, ['Ab6*d6'], 'That move gives stalemate.'],
     [1, 3, ['Sf6-e6'], WRONG_MOVE],

@@ -24,7 +24,13 @@ const memory = () => { const m = new Map<string, string>(); return { getItem: (k
 
 describe('daily sets: the table', () => {
   it('has the 83 sets of Season 1, and each puzzle is in one set only', () => {
-    expect(DAILY_SETS).toBe(SEASON_1_SETS);
+    // The certified sets with the launch-week swaps: the same puzzles, each on the same seal.
+    for (const seal of [0, 1, 2]) expect(DAILY_SETS.map(set => set[seal]).sort()).toEqual(SEASON_1_SETS.map(set => set[seal]).sort());
+    const moved = DAILY_SETS.flatMap((set, i) => set.join() === SEASON_1_SETS[i].join() ? [] : [i + 1]);
+    expect(Math.min(...moved), 'no set of today or before changes').toBe(27);
+    for (const [i, set] of DAILY_SETS.slice(26, 35).entries()) {
+      for (const id of set) expect(seasonPuzzle(id)!.rules, `set ${i + 27}: ${id} has no card or power`).toEqual({});
+    }
     expect(DAILY_SETS).toHaveLength(83);
     const ids = DAILY_SETS.flat();
     expect(ids).toHaveLength(249);
