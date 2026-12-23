@@ -59,12 +59,12 @@ export function mountBoard(element: HTMLElement, onSquare: (square: number) => v
   const fallback = (error: unknown) => { element.replaceChildren(); delete element.dataset.engine; try { options.onEngineFallback?.(error); } catch { /* the page keeps the painted board */ } return painted(); };
   if (options.engine !== 'papercraft' && options.engine !== 'pixel') return deferBoard(painted, undefined, 'painted');
   let pixel = options.engine === 'pixel';
-  const flat = async (error: unknown) => {
-    if (!pixel) return fallback(error);
+  const flatPixel = async () => {
     const { mountPixelBoard } = await import('../render/pixel/PixelBoard');
     element.nextElementSibling?.removeAttribute('data-projected');
     return mountPixelBoard(element, onSquare, options);
   };
+  if (pixel && typeof globalThis.WebGL2RenderingContext !== 'function') return deferBoard(flatPixel, undefined, 'pixel');
   return deferBoard(
     lost => import('../render/papercraft/PapercraftView').then(async m => m.mountPapercraftBoard(element, onSquare, {
       ...options, figures: pixel ? await m.pixelFactory() : undefined,
@@ -74,6 +74,6 @@ export function mountBoard(element: HTMLElement, onSquare: (square: number) => v
         else options.onArtError?.(url);
       },
     })),
-    flat, 'papercraft', () => pixel ? 'pixel' : 'painted',
+    error => pixel ? flatPixel() : fallback(error), 'papercraft', () => pixel ? 'pixel' : 'painted',
   );
 }

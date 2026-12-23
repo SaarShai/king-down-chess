@@ -31,7 +31,7 @@ const faceFragment = /* glsl */ `
 uniform sampler2D sheet;
 uniform vec4 cell, pin, pivot;
 uniform float uReady, uFlash, uTintAmount, opacity;
-uniform vec3 uFlashColor, uTint;
+uniform vec3 uFlashColor, uTint, rim;
 float sky(vec2 t) {
   if (t.x < 0. || t.x >= cell.z || t.y < 0.) return 1.;
   return 1.-texelFetch(sheet,ivec2(cell.xy + t),0).a;
@@ -49,7 +49,7 @@ void main() {
   // Only the existing upper-right edge catches sunlight. Keep the dark outer ink.
   vec2 toSun = vec2(pin.w,-1.);
   float glint = sky(t + toSun*2.) * (1. - sky(t + toSun)) * smoothstep(-.22,.74,sun);
-  lit += vec3(.245,.139,.035)*glint;
+  lit += rim * glint;
   lit = mix(lit, uTint, uTintAmount);
   lit = mix(lit, uFlashColor, clamp(uFlash*.62,0.,.72));
   gl_FragColor = vec4(lit * (1. + .1*uReady), opacity);
@@ -96,7 +96,7 @@ class PixelFigures implements PixelStage {
   beat = 0;
   zoom = 1;
 
-  constructor(readonly scene: PaperBoardScene, cache: SpriteTextureCache, art: HTMLImageElement, active: () => boolean) {
+  constructor(readonly scene: PaperBoardScene, private readonly cache: SpriteTextureCache, art: HTMLImageElement, active: () => boolean) {
     const entry = cache.get(sheet) ?? cache.add(sheet, art, { deferUpload: true });
     const tex = this.texture = entry.texture;
     tex.flipY = tex.generateMipmaps = tex.premultiplyAlpha = false;
@@ -104,6 +104,9 @@ class PixelFigures implements PixelStage {
     tex.minFilter = tex.magFilter = THREE.NearestFilter;
     tex.anisotropy = 1;
     scene.renderer.initTexture(tex);
+    // Symbols can replace every card at once. Keep the sheet resident until
+    // this table actually switches back to Paper or closes.
+    cache.pin(sheet);
     this.timer = window.setInterval(() => {
       if (!active() || scene.paused || !this.figures.size) return;
       this.beat = (this.beat + 1) % 4;
@@ -179,6 +182,7 @@ class PixelFigures implements PixelStage {
   dispose() {
     window.clearInterval(this.timer);
     for (const prop of this.props) prop.dispose();
+    this.cache.unpin(sheet);
   }
 
   // Use the real lens for the anchor. Only measure the grid on layout changes.
@@ -268,7 +272,8 @@ class Figure extends AnimatedPaperPiece {
     super({ ...o, unitsPerBoardPx: TILE_SIZE / pitch, yScale: 1, frameless: true, castShadow: false });
     this.index = stage.figures.size;
     for (const m of this.cardMats) m.visible = false;
-    const uniforms = { ...this.U, ...this.uniforms, sheet: { value: stage.texture } };
+    const rim = o.bank.army === 'black' ? new THREE.Vector3(.55,.32,.08) : new THREE.Vector3(.245,.139,.035);
+    const uniforms = { ...this.U, ...this.uniforms, sheet: { value: stage.texture }, rim: { value: rim } };
     // Limbs may extend below the planted pivot. The stone depth at that row
     // would slice through a hand reaching toward the camera. Keep the whole
     // drawing over the ground, and still write depth for sparks and debris.

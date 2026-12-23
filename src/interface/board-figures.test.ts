@@ -1,0 +1,54 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { mountBoard } from './board-api';
+import { startPosition } from '../rules/setup';
+
+const engines = vi.hoisted(() => ({
+  stone: vi.fn(), figures: vi.fn(async () => 'pixel'), flat: vi.fn(), painted: vi.fn(),
+}));
+vi.mock('../render/papercraft/PapercraftView', () => ({ mountPapercraftBoard: engines.stone, pixelFactory: engines.figures }));
+vi.mock('../render/pixel/PixelBoard', () => ({ mountPixelBoard: engines.flat }));
+vi.mock('./painted-board', () => ({ mountPaintedBoard: engines.painted }));
+const renderer = () => ({ ready: async () => {}, dispose: vi.fn(), setPosition: vi.fn(), select: vi.fn() });
+const host = () => ({ dataset: {}, replaceChildren() {}, nextElementSibling: { removeAttribute: vi.fn() } }) as unknown as HTMLElement;
+
+afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
+
+it('starts Pixel directly on its flat board when the browser has no WebGL2 API', async () => {
+  vi.stubGlobal('WebGL2RenderingContext', undefined);
+  const flat = renderer(), node = host();
+  engines.flat.mockReturnValue(flat);
+  const board = mountBoard(node, undefined, { engine: 'pixel' });
+  board.setPosition(startPosition());
+  await board.ready();
+  expect(engines.figures).not.toHaveBeenCalled();
+  expect(engines.stone).not.toHaveBeenCalled();
+  expect(engines.painted).not.toHaveBeenCalled();
+  expect(flat.setPosition).toHaveBeenCalledOnce();
+  expect(node.nextElementSibling?.removeAttribute).toHaveBeenCalledWith('data-projected');
+  board.dispose();
+});
+
+it.each(['pixel', 'papercraft'] as const)('uses the current figures after context loss, even if the table opened as %s', async engine => {
+  vi.stubGlobal('WebGL2RenderingContext', class {});
+  const stone = renderer(), flat = renderer(), painted = renderer(), fallback = vi.fn();
+  engines.flat.mockReturnValue(flat);
+  engines.painted.mockReturnValue(painted);
+  engines.stone.mockReturnValue(stone);
+  const board = mountBoard(host(), undefined, { engine, onEngineFallback: fallback });
+  const position = startPosition();
+  board.setPosition(position);
+  board.select(12, [20, 28]);
+  await board.ready();
+  const options = engines.stone.mock.calls[0][2];
+  const pixel = engine === 'papercraft';
+  expect(options.figures).toBe(pixel ? undefined : 'pixel');
+  options.onFiguresChanged(pixel);
+  options.onArtError('webgl-context-lost');
+  const next = pixel ? flat : painted;
+  await vi.waitFor(() => expect(next.select).toHaveBeenCalledWith(12, [20, 28], undefined));
+  expect(next.setPosition).toHaveBeenCalledWith(position, undefined);
+  expect(stone.dispose).toHaveBeenCalledOnce();
+  expect(fallback).toHaveBeenCalledTimes(pixel ? 0 : 1);
+  expect((pixel ? painted : flat).setPosition).not.toHaveBeenCalled();
+  board.dispose();
+});

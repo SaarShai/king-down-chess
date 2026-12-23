@@ -46,9 +46,12 @@ export function fitRanks(rows: number[], width: number) {
     }
   }
   const whole = Math.floor(limit / height);
-  // When the next whole block would cover a neighbour, keep every edge on a
-  // device pixel. Sample nearest about the pivot so the same foot never crawls.
-  const size = whole > 0 && whole * height >= .82 * limit ? whole * height : Math.max(1, Math.floor(limit));
+  // Check the largest (nearest) square too. Otherwise a 2x phone gets the
+  // desktop's 66 rows on an 85-row tile. Give every rank the same extra rows,
+  // sampled nearest about the pivot so the pattern never crawls on a push.
+  const near = rows.at(-1)! - rows.at(-2)!;
+  const size = whole > 0 && whole * height >= Math.max(.82 * limit, .8 * near)
+    ? whole * height : Math.max(1, Math.floor(limit));
   const step = size + gap;
   const feet = rows.map((y, i) => {
     let lower = y, upper = y;

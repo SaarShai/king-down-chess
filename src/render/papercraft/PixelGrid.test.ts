@@ -35,7 +35,7 @@ it('keeps the tallest figures apart on the foreshortened ranks at one scale', ()
   const desk = [156,218,282,348,417,488,562,639];
   const phone = [161,234,309,385,464,544,627,712];
   for (const [rows, width, zoom] of [
-    [desk, 71, 1], [phone, 81, 1], [desk.map(y => 2*y), 142, 2], [phone.map(y => 1.5*y), 122, 117/66],
+    [desk, 71, 1], [phone, 81, 78/66], [desk.map(y => 2*y), 142, 2], [phone.map(y => 1.5*y), 122, 117/66],
   ] as const) {
     const grid = fitRanks(rows, width);
     expect(grid.zoom).toBe(zoom);
