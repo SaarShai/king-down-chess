@@ -9,7 +9,7 @@ import { Spring } from './lib/paper-motion.js';
 import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
 import { CARD_THICKNESS, DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, FOOT_OFFSET_Z, sharedSpriteCache, UNITS_PER_BOARD_PX, type SpriteTextureCache } from './AnimatedPaperPiece';
 import { inlay, landing } from './Stonework';
-import { evenLight, sunset } from './Sunset';
+import { sunset } from './Sunset';
 import { footLight, addFootLight, type GroundedPiece } from './FootLight';
 import type { BoardFit } from './BoardFit';
 import { CAMERA_PITCH_DEG, DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE, Y_SCALE_RANGE } from './CardPose';
@@ -130,6 +130,17 @@ interface ScenePiece extends GroundedPiece {
   setReducedMotion?(on: boolean): void;
 }
 
+/** The drawn stones of the pixel board, in place of the printed ones (PixelCourt.ts). */
+export interface DrawnBoard {
+  readonly slab: THREE.BufferGeometry;
+  readonly tiles: readonly THREE.Material[];
+  readonly letters: THREE.Material;
+  readonly shade: THREE.Material;
+  readonly caster: THREE.Material;
+  /** The parts that turn with the board, and the landing below it. `top` is the foot of the tiles. */
+  trim(d: { grout: number; frame: number; mat: number; rimOffset: number; corners: boolean }, top: number): { board: THREE.Mesh[]; landing: THREE.Mesh };
+}
+
 export type Tick = (dt: number) => boolean | void;
 
 export interface PaperBoardSceneOptions {
@@ -224,6 +235,7 @@ export class PaperBoardScene implements PaperSceneHost {
   private readonly paving = new THREE.Texture();
   /** Foot contact shade for every standee: one instanced draw, synced from the pieces in draw(). */
   private readonly footAo: THREE.InstancedMesh;
+  private drawn: DrawnBoard | null = null;
   private bases?: THREE.InstancedMesh;
   private readonly baseSquares: number[] = [];
   private coords: THREE.Mesh | null = null;
@@ -698,7 +710,8 @@ export class PaperBoardScene implements PaperSceneHost {
     if (dims.tileFace !== this.dims.tileFace) {
       const geo = roundedSlab(dims.tileFace, TILE_THICKNESS, 0.088 * S, 0.065 * S);
       this.tiles[0].geometry.dispose();
-      for (const tile of [...this.tiles, ...this.tileRuns]) tile.geometry = geo;
+      for (const tile of this.tiles) tile.geometry = geo;
+      this.layStones();
     }
     this.dims = dims;
     this.buildTrim();
@@ -924,19 +937,25 @@ export class PaperBoardScene implements PaperSceneHost {
       this.trim.add(m);
     };
     const d = this.dims;
-    sheet(d.grout * 2, 0.2 * S, '#212433', top - 0.1 * S, 'kd-board-grout');           // its top meets the tiles' feet
-    sheet(d.mat * 2, 0.7 * S, '#554135', top - 0.55 * S, 'kd-board-mat', d.rimOffset);
-    // the slate rail on the mat, round the grout: on the classic frame the a-h / 1-8 coordinates are inked on it
-    const fGeo = frameSlab(d.frame, d.grout + 0.004, 0.08 * S, 0.25 * S, 0.06 * S, 0.02 * S, d.rimOffset);
-    const frame = new THREE.Mesh(fGeo, paperMaterial({ color: RAIL, map: this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.35 }));
-    sunset(frame.material, 'frame');
-    frame.position.y = top - 0.2 * S + 0.04 * S; frame.castShadow = frame.receiveShadow = true; frame.name = 'kd-board-frame';
-    this.trim.add(frame, inlay(d, top - 0.12 * S, this.paper));
     const old = this.scene.getObjectByName('kd-stone-landing') as THREE.Mesh<THREE.BufferGeometry, THREE.Material> | undefined;
     if (old) { this.scene.remove(old); old.geometry.dispose(); old.material.dispose(); }
-    this.scene.add(landing(d, top - 0.9 * S, this.paper, this.paving));
+    if (this.drawn) {
+      const { board, landing } = this.drawn.trim(d, top);
+      this.trim.add(...board);
+      this.scene.add(landing);
+    } else {
+      sheet(d.grout * 2, 0.2 * S, '#212433', top - 0.1 * S, 'kd-board-grout');           // its top meets the tiles' feet
+      sheet(d.mat * 2, 0.7 * S, '#554135', top - 0.55 * S, 'kd-board-mat', d.rimOffset);
+      // the slate rail on the mat, round the grout: on the classic frame the a-h / 1-8 coordinates are inked on it
+      const fGeo = frameSlab(d.frame, d.grout + 0.004, 0.08 * S, 0.25 * S, 0.06 * S, 0.02 * S, d.rimOffset);
+      const frame = new THREE.Mesh(fGeo, paperMaterial({ color: RAIL, map: this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.35 }));
+      sunset(frame.material, 'frame');
+      frame.position.y = top - 0.2 * S + 0.04 * S; frame.castShadow = frame.receiveShadow = true; frame.name = 'kd-board-frame';
+      this.trim.add(frame, inlay(d, top - 0.12 * S, this.paper));
+      this.scene.add(landing(d, top - 0.9 * S, this.paper, this.paving));
+    }
     if (d.corners) this.buildCorners(); else this.buildCoords(top - 0.12 * S + 0.003);
-    if (this.stones) this.layGrain();
+    if (this.drawn) this.layGrain();
   }
 
   private buildBoard(): void {
@@ -970,7 +989,7 @@ export class PaperBoardScene implements PaperSceneHost {
       const tile = new THREE.Mesh(geo, this.tileMats[index]);
       tile.userData.run = index;
       tile.userData.slot = this.tileRuns[index].count++;
-      tile.rotation.y = (rand() - 0.5) * 0.012;                  // hand-laid: never quite square
+      tile.userData.turn = (rand() - 0.5) * 0.012;               // hand-laid: never quite square
       tile.name = `kd-tile-${sq}`; tile.userData.square = sq;
       this.tiles.push(tile);
       stones.add(tile);
@@ -1000,6 +1019,7 @@ export class PaperBoardScene implements PaperSceneHost {
       t.position.set(x, -TILE_THICKNESS / 2 + this.getTileLift(sq) + this.arriveOffset(sq), z);
       const u = this.arriveProgress(sq);
       t.scale.setScalar(0.9 + 0.1 * u);
+      t.rotation.y = this.drawn ? 0 : t.userData.turn;
       t.visible = u > 0.001;
       this.syncTile(t);
     }
@@ -1188,30 +1208,38 @@ export class PaperBoardScene implements PaperSceneHost {
     }
   }
 
-  private stones: readonly THREE.Texture[] | null = null;
-  private railInk: THREE.Material | null = null;
-  /** Six drawn faces, three light and three dark, or null for the printed stone. `railInk` draws the letters. */
-  setStones(stones: readonly THREE.Texture[] | null, railInk: THREE.Material | null = null): void {
-    this.stones = stones;
-    this.railInk = railInk;
-    this.tileMats.forEach((m, i) => {
-      const { base, stone } = m.userData as { base: string; stone: THREE.Texture | null };
-      m.map = stones?.[i] ?? this.skin ?? stone ?? this.paper.map;
-      m.color.set(stones || stone ? '#ffffff' : base);
-      evenLight(m).value = Number(!!stones);
-    });
+  /** Lay the drawn stones of the pixel board, or null for the printed board. */
+  setDrawn(drawn: DrawnBoard | null): void {
+    this.drawn = drawn;
+    const printed: THREE.Material = this.footAo.userData.printed ??= this.footAo.material;
+    this.footAo.material = drawn?.shade ?? printed;
+    this.footAo.castShadow = !!drawn;
+    this.footAo.customDepthMaterial = drawn?.caster;
+    const under = this.boardGroup.getObjectByName('kd-board-drop-shade');
+    if (under) under.visible = !drawn;
+    this.layStones();
+    this.layoutTiles();
+    this.buildTrim();
     this.layGrain();
+    this.markShadowsDirty();
     this.requestRender();
+  }
+
+  private layStones(): void {
+    this.tileRuns.forEach((run, i) => {
+      run.geometry = this.drawn?.slab ?? this.tiles[0].geometry;
+      run.material = this.drawn?.tiles[i] ?? this.tileMats[i];
+    });
   }
 
   /** Paper fibre would break up the flat tones of a drawn board. */
   private layGrain(): void {
-    if (this.coords) this.coords.material = this.railInk ?? this.coords.userData.ink;
+    if (this.coords) this.coords.material = this.drawn?.letters ?? this.coords.userData.ink;
     this.scene.traverse(o => {
       const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
       if (!m?.normalMap || m.normalMap !== this.paper.normalMap) return;
       const grain: number = m.userData.grain ??= m.normalScale.x;
-      m.normalScale.setScalar(this.stones ? 0 : grain);
+      m.normalScale.setScalar(this.drawn ? 0 : grain);
     });
   }
 

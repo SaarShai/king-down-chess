@@ -4,11 +4,11 @@ import { paperMaterial, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { sunset } from './Sunset';
 
 type Point = [x: number, y: number, z: number];
-type Border = { mat: number; frame: number; grout: number; rimOffset: number; corners: boolean };
+export type Border = { mat: number; frame: number; grout: number; rimOffset: number; corners: boolean };
 const BRONZE = '#c08543', GOLD = '#f3c368', SHALE = '#394952', SHADOW = '#192232';
 
 // All the courses share one draw call. Flat normals let each cut catch its own strip of light.
-class Masonry {
+export class Masonry {
   private readonly xyz: number[] = [];
   private readonly tint: number[] = [];
   private readonly uv: number[] = [];
@@ -44,7 +44,7 @@ class Masonry {
       [sides[i], sides[(i + 1) % 4], [x, y + Math.min(w, d) * .51, z]]);
   }
 
-  mesh(paper: PaperTextureSet, name: string, base?: Border, paving?: THREE.Texture): THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> {
+  mesh(paper: PaperTextureSet, name: string, base?: Border, paving?: THREE.Texture): THREE.Mesh {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.xyz, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.tint, 3));
@@ -86,8 +86,8 @@ export function inlay(d: Border, y: number, paper: PaperTextureSet): THREE.Mesh 
 }
 
 /** A stone landing independent of the turning game board. Its top meets the bottom of the plinth. */
-export function landing(d: Border, y: number, paper: PaperTextureSet, paving: THREE.Texture): THREE.Mesh {
-  const m = new Masonry(), edge = d.mat, width = edge + 1.8, gap = .034;
+export function landing(d: Border, y: number, paper: PaperTextureSet, paving: THREE.Texture, m = new Masonry()): THREE.Mesh {
+  const edge = d.mat, width = edge + 1.8, gap = .034;
   const colors = ['#495861', '#526471', '#475b6c', '#555e6c', '#546472'];
   const count = 14, step = width * 2 / count;
   for (let i = 0; i < count; i++) {

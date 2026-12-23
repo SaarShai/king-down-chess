@@ -94,7 +94,8 @@ export function setFootprints(mesh: THREE.InstancedMesh): void {
   const ink = new THREE.DataTexture(footprints.data, footprints.width, footprints.height, THREE.RedFormat);
   ink.minFilter = ink.magFilter = THREE.LinearFilter;
   ink.needsUpdate = true;
-  const { uniforms } = mesh.material as THREE.ShaderMaterial;
+  // The pixel board may already show its own shade in place of this one.
+  const { uniforms } = (mesh.userData.printed ?? mesh.material) as THREE.ShaderMaterial;
   uniforms.ink.value = ink;
   uniforms.bands.value = 1 / footprints.count;
   mesh.userData.white = white;
