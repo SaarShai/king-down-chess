@@ -76,6 +76,9 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
   };
 }
 
+/** The game pages without their source notes: HTML comments, and script lines that hold only a comment. */
+export const pageWithoutNotes = (html: string) => html.replace(/^[ \t]*<!--[\s\S]*?-->[ \t]*\n|<!--[\s\S]*?-->/gm, '').replace(/^[ \t]*\/\/.*\n/gm, '');
+
 /** Copy public files and set the exact offline lists and content version. */
 function offlineBuild(): Plugin {
   let publicDir = '', outDir = '', root = '';
@@ -111,6 +114,8 @@ function offlineBuild(): Plugin {
       // The source notes of the piece icons stay in the repository; the offline install carries the drawing only.
       const icons = join(outDir, 'ui/icons');
       if (existsSync(icons)) for (const path of walk(icons).filter(path => path.endsWith('.svg'))) writeFileSync(path, readFileSync(path, 'utf8').replace(/<!--[\s\S]*?-->/g, '').replace(/>\s+</g, '><').trim());
+      // The same for the two pages of the offline install; next.html counts two times, as its own name and as './'.
+      for (const page of ['index.html', 'next.html'].map(file => join(outDir, file)).filter(existsSync)) writeFileSync(page, pageWithoutNotes(readFileSync(page, 'utf8')));
       // The beam is the only effect that reads metadata at runtime.
       const effects = join(outDir, 'character-runtime/effects');
       if (existsSync(effects)) for (const path of walk(effects).filter(path => path.endsWith('/effect.json'))) {

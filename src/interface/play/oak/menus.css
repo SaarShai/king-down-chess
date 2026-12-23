@@ -134,7 +134,7 @@
   @media (max-width: 365px) { .setup-table .setup-controls::before { inset-block-start: -8px; } }
 
   /* two columns: the panel is a board of its own beside the kings; Start stands on the scenery, like PLAY */
-  @media (min-width: 930px) and (min-height: 560px), (min-width: 600px) and (max-height: 540px) {
+  @media (min-width: 930px) and (min-height: 560px), (min-width: 600px) and (max-height: 540px), (min-aspect-ratio: 5/4) and (max-height: 580px) {
     .setup-table .setup-foot {
       background: none; box-shadow: none;
     }
@@ -161,7 +161,8 @@
   .play-game .play-result .play-result-numbers strong, .play-game .play-result .play-result-cause {
     color: var(--g-cream);
   }
-  .kd-gauntlet-start .kd-gauntlet-seal {
+  /* The Daily seals keep their own colours: they show which puzzle is solved. */
+  .kd-gauntlet-start .kd-gauntlet-seal:not(.kd-daily-trail-seal) {
     background: radial-gradient(circle at 40% 30%, #4a3f38, #1f1814); color: var(--g-gold);
   }
 
@@ -292,7 +293,7 @@
       width: min(93vw, 540px);
     }
   }
-  @media (min-width: 600px) and (max-height: 540px) {
+  @media (min-width: 600px) and (max-height: 540px), (min-aspect-ratio: 5/4) and (max-height: 580px) {
     .setup-table .setup-controls::before {
       inset: -3px -12px -3px;
     }

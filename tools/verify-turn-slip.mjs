@@ -18,7 +18,7 @@ try {
     await page.evaluate(deal => sessionStorage.setItem('kingdown.new-game-return', JSON.stringify({
       setup: 'both', level: 'casual', sideChoice: 'light', opponent: 'computer', options: { speed: 'fast' }, deal,
     })), deal);
-    await page.getByRole('button', { name: 'New game', exact: true }).click();
+    await page.getByRole('button', { name: /^New game/ }).click();
     await page.getByRole('button', { name: 'Start game', exact: true }).click();
     const screen = page.locator('.play-game'), buttons = screen.locator('.play-turn-buttons');
     const slip = screen.locator('.play-turn-slip');
@@ -55,10 +55,14 @@ try {
           actions: actions.length, actionWidth: Math.min(guide.width, end.width, ...actions.map(r => r.width)),
           actionHeight: Math.min(guide.height, end.height, ...actions.map(r => r.height)),
           actionBottom: Math.max(...actions.map(r => r.bottom)), board: box('.play-board').width,
-          overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth, game.scrollWidth - game.clientWidth),
+          // The painted valley runs past the screen edges and is clipped there: ask whether the screen can pan, and whether a control leaves it.
+          overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth, (game.scrollLeft = 1e4, game.scrollLeft),
+            ...[...game.querySelectorAll('button, .play-board, .play-card, .play-turn-slip, .play-reader')].map(node => node.getBoundingClientRect())
+              .filter(r => r.width && r.height).map(r => Math.round(Math.max(-r.left, r.right - innerWidth)))),
           cards: cards.length, hitTitles, covers, reserved: guide.top - footer.top, slipHeight: slip.height,
           slipGap: slip.height ? guide.top - slip.bottom : null,
-          cardGap: (slip.height ? slip.top : footer.top) - Math.max(...boxes.map(r => r.bottom)),
+          // On phones the hand-cards grow into the idle slip row, down to the buttons (the Oak Gate look, approved 2026-12-23).
+          cardGap: (slip.height ? slip.top : guide.top) - Math.max(...boxes.map(r => r.bottom)),
           overlap: Math.max(...boxes.map(overlap)), readerGap: box('.play-own').top - box('.play-reader').bottom };
       });
       readings.push({ state, ...sample });
@@ -88,7 +92,7 @@ try {
     if (width === 1440) assert.equal(readings[0].readerGap, 12, 'no opening History allowance in the wide rail');
     const hand = screen.locator('.play-hand');
     await hand.getByRole('button', { name: 'Burn', exact: true }).click();
-    await slip.filter({ hasText: 'Needs a new capture on d4, e4, d5 or e5.' }).waitFor();
+    await slip.filter({ hasText: 'No enemy stands on those squares.' }).waitFor();
     await measure('Burn');
     await square('e2').click();
     await screen.locator('.play-square[aria-selected="true"][aria-label^="e2 "]').waitFor();

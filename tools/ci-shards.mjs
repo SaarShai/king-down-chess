@@ -68,11 +68,13 @@ export function checkShards({ registry = checks, selection = { mode: 'full', tes
   // Share the short app job with the desktop scenes. Keep the same number of runners.
   const desktop = selected.filter(check => check.name === 'play-scenes' && check.ciParts?.includes('3'));
   add('test (app)', 'chromium', [app], desktop, desktop.length ? '3' : '');
+  // The two game-screen sizes share the second test job, so the matrix needs no further runner.
+  const games = selected.filter(check => check.name === 'play-scenes' && check.ciParts?.includes('4'));
   const ordinary = files.filter(file => file !== app && !boardFiles.includes(file));
   // Pay for the test database and Python installation only once across these two shards.
   const provisioned = ordinary.filter(file => needsPython(file) || needsDatabase(file));
   balance(ordinary.filter(file => !provisioned.includes(file)), 2, file => testSeconds.get(file) ?? 3, provisioned)
-    .forEach((group, i) => add(`test (${i + 1})`, 'chromium', group));
+    .forEach((group, i) => add(`test (${i + 1})`, 'chromium', group, i === 1 ? games : [], i === 1 && games.length ? '4' : ''));
   add('verify', 'chromium', [boardFiles[0], boardFiles[2]]);
 
   const webkit = selected.filter(check => check.webkit);
@@ -93,7 +95,7 @@ export function checkShards({ registry = checks, selection = { mode: 'full', tes
   for (const check of selected.filter(check => check.ci === 'standalone')) {
     const browser = check.ciBrowsers?.[0] ?? check.channel ?? 'chromium';
     if (check.ciParts) check.ciParts.forEach(part => {
-      if (part === '3' && desktop.includes(check)) return;
+      if (part === '3' && desktop.includes(check) || part === '4' && games.includes(check)) return;
       add(`${check.name} (${part})`, browser, [], [check], part);
     });
     else add(check.name, browser, [], [check]);
