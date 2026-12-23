@@ -2006,7 +2006,7 @@ function stage(move: Move) {
   coach?.interact(); skipBoard();
   const card = armedResource(), before = draft.position; draft.stage(move);
   // A played card travels to its square; the card in the hand shows it as spent.
-  if (card?.card != null && !(boardStyle === 'paper' && decreeOf(move))) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
+  if (card?.card != null && !(boardStyle === 'paper' && pieceView !== 'symbols' && decreeOf(move))) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
   afterStage(before, move);
 }
 // Wait for the account lock before presenting a draft or a completed Undo. Leaving the
@@ -2103,7 +2103,7 @@ function playReply(steps: readonly ReplayStep[], view: Board, live = false) {
 /** A card's finale where it changed the board, for both players (cast.ts); none on a hidden page or after the game end. */
 function castBeat(move: Move, before: Position) {
   casting?.cancel();
-  const cast = document.hidden || ended || (boardStyle === 'paper' && decreeOf(move)) ? undefined : castOf(move, before);
+  const cast = document.hidden || ended || (boardStyle === 'paper' && pieceView !== 'symbols' && decreeOf(move)) ? undefined : castOf(move, before);
   casting = cast && castIn(cast.family, cast.squares.map(square => cells[square]), () => [...detail.querySelectorAll('.play-turn-state'), nodes.title]);
 }
 /** A page that becomes hidden ends the beat: a quick tab switch does not resume it part drawn. */
