@@ -100,6 +100,8 @@ export const landingText = {
 export const guestText = {
   play: 'Join as guest', noAccount: 'No account needed. Play in this browser.', signIn: 'Sign in instead',
   unsaved: 'Your seat stays for this visit. It cannot save on this device.',
+  accountNeeded: 'This game needs an account. Sign in to join.',
+  otherBrowser: 'Do you play this game already? Open the link in the browser where you joined.',
   gameLimit: 'You have 3 games with no account. Finish one, or sign in to play more.',
   keep: 'Rejoin in this browser.', keepAction: 'Keep this game',
   saving: 'Saving your seat…', saved: 'Your seat is saved to your account.',
