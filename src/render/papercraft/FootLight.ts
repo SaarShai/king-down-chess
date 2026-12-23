@@ -91,12 +91,12 @@ export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand:
   // During a strike the hinge steps away from the root while its logical square stays put.
   planted.copy(p.hingeGroup.position);
   if (planted.lengthSq() && p.hingeGroup.parent) planted.applyQuaternion(p.hingeGroup.parent.quaternion);
-  const { x, y, z } = planted.add(p.root.position);
+  const { x, y, z } = planted.multiplyScalar(p.root.scale.x).add(p.root.position);
   const bank = p.currentBank;
   const black = bank?.army === 'black' && bank.character !== 'symbol';
   const feet = bank?.planted || (black && BLACK_FEET[bank.character]) || FEET[bank?.character ?? ''] || CENTRE;
   const hop = Math.min(1, Math.max(0, (y - ground) / (0.35 * TILE_SIZE)));
-  const unit = p.height * p.hingeGroup.scale.x / (p.yScale ?? 1) / 100;
+  const unit = p.height * p.root.scale.x * p.hingeGroup.scale.x / (p.yScale ?? 1) / 100;
   const left = feet[0][0], right = feet[feet.length - 1][1];
   const span = (right - left) * unit;
   const shade = stand * (1 - hop * 0.65);
