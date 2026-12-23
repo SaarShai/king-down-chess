@@ -10,6 +10,7 @@ import { uncrown } from './visor';
 import { layer, type Animate } from './camera';
 import type { KingName } from '../../rules/engine';
 export { fallScore } from './score';
+export { settle } from './landing';
 
 const loadBow = createArtLoader();
 const light: Record<KingName, string> = {

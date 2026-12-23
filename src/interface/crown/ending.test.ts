@@ -24,11 +24,13 @@ vi.mock('../play/fx', () => ({ pulse: vi.fn(), sound: vi.fn(), reducedMotion: vi
 vi.mock('./camera', () => ({ layer: () => new Stage(), followCheck: vi.fn() }));
 vi.mock('./swell', () => ({ prepareSwell: async () => {} }));
 vi.mock('../../render/sfx', () => ({ playEndingCue: vi.fn() }));
-vi.mock('./fall', async () => ({ fallScene: vi.fn(), returnLight: vi.fn(), fallScore: (await import('./score')).fallScore }));
+vi.mock('./fall', async () => ({
+  fallScene: vi.fn(), returnLight: vi.fn(), fallScore: (await import('./score')).fallScore,
+  settle: (_root: Stage, _card: Stage, _plate: Stage, ms: number, done: () => void) => setTimeout(done, ms),
+}));
 vi.mock('./crest', () => ({
   crownResult: vi.fn(),
   trophy: () => ({ prize: new Stage(), jewel: new Stage(), plate: new Stage() }),
-  settle: (_root: Stage, _card: Stage, _plate: Stage, ms: number, done: () => void) => setTimeout(done, ms),
 }));
 
 beforeEach(() => {
@@ -58,6 +60,7 @@ function play(showMate: typeof import('./ending').showMate, won = true) {
 it('shortens the second full ending in the same visit, including the return to the board', async () => {
   const { showMate } = await import('./ending');
   const first = play(showMate);
+  await vi.dynamicImportSettled();
   first.reveal(true);
   vi.advanceTimersByTime(3600);
   expect(first.screen.dataset.finale).toBe('play');
@@ -65,6 +68,7 @@ it('shortens the second full ending in the same visit, including the return to t
   expect(first.screen.dataset.finale).toBeUndefined();
   expect(getEventListeners(first.screen, 'click')).toHaveLength(0);
   const second = play(showMate);
+  await vi.dynamicImportSettled();
   second.reveal(true);
   vi.advanceTimersByTime(3000);
   expect(second.screen.dataset.finale).toBe('play');

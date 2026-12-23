@@ -2,7 +2,7 @@ import type { Checker } from '../../move-text';
 import { pulse, reducedMotion } from '../play/fx';
 import { followCheck, layer, type Animate } from './camera';
 import { endingPace, impact, shower, title } from './beats';
-import { settle, trophy, type Monarchs } from './crest';
+import { trophy, type Monarchs } from './crest';
 import { salute } from './check';
 import { prepareSwell } from './swell';
 import './ending.css';
@@ -99,17 +99,26 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
     after(1110, () => push?.cancel());
   });
   // The camera is available offline. Only start the cut if a king can appear on time.
-  void import('./fall').then(({ fallScene, fallScore, returnLight }) => {
+  let award: HTMLElement | undefined;
+  void import('./fall').then(({ fallScene, fallScore, returnLight, settle }) => {
     if (signal.aborted) return;
     after(115, () => fallScene(root, king, dark, plain, animate, start, pace, signal));
     after(2980, () => returnLight(root, won, animate));
     fallScore(won, pace, signal, after);
+    after(4100, () => {
+      // Puzzles supply their own controls and have no result card to land on.
+      if (!ready) { dismiss(); return; }
+      const card = screen.querySelector<HTMLElement>('.play-result[data-crowned]');
+      if (!card || !award || reducedMotion()) { clear(); return; }
+      screen.dataset.finale = 'land';
+      const timer = settle(root, card, award, 640 * pace, () => clear(true), signal);
+      if (timer != null) timers.push(timer);
+    });
   }).catch(dismiss);
   after(670, () => { if (!root.querySelector('.crown-focus[data-painted], .crown-portrait[data-ready]')) dismiss(); });
   after(1150, () => { if (!root.querySelector('.crown-focus[data-painted] .crown-diadem[data-ready]')) dismiss(); });
   after(impact, () => pulse('heavy'));
   after(title, () => pulse(won ? 'success' : 'error'));
-  let award: HTMLElement | undefined;
   after(2530, () => {
     const { prize, jewel, plate } = trophy(won, { king, dark, winner });
     award = plate;
@@ -140,15 +149,6 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
     root.append(prize);
   });
 
-  after(4100, () => {
-    // Puzzles supply their own controls and have no result card to land on.
-    if (!ready) { dismiss(); return; }
-    const card = screen.querySelector<HTMLElement>('.play-result[data-crowned]');
-    if (!card || !award || reducedMotion()) { clear(); return; }
-    screen.dataset.finale = 'land';
-    const timer = settle(root, card, award, 640 * pace, () => clear(true), signal);
-    if (timer != null) timers.push(timer);
-  });
   return (land: boolean) => {
     ready = true;
     if (!land || reducedMotion() || document.hidden || !root.isConnected) clear();

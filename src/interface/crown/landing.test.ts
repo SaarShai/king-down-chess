@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { settle } from './crest';
+import { settle } from './landing';
 
 const tally = vi.hoisted(() => vi.fn());
 vi.mock('../play/fx', () => ({ reducedMotion: () => false, tween: tally }));
