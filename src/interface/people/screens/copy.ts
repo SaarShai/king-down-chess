@@ -65,6 +65,7 @@ export const personText = {
   share: (you: string, link: string) => `${you || 'A friend'} invites you to a game of King Down.\n${link}`,
   linkTitle: 'Invite link', shareLink: 'Share link', copy: 'Copy link',
   linkReady: 'You can return to this game from Home.', linkCopied: 'Invite link copied. Send it to your friend.',
+  noNextGame: 'No other game waits for you now.',
   inviteSent: (name: string) => `Invite sent. ${name} can accept on Home.`,
   openLimit: 'You have 2 open links. Cancel one in Your games first.',
   inviteLimit: (name: string) => `You sent ${name} 2 invites. Wait until ${name} accepts one.`,
@@ -74,7 +75,7 @@ export const personText = {
 } as const;
 /** A sent invite or link: Home shows it as a short status line, not as a note that stays (main.ts toast). */
 export const passingNote = (message: string) => message === personText.linkCopied || message === personText.linkReady
-  || message === 'Invite declined.' || /^Invite sent\. .+ can accept on Home\.$/.test(message);
+  || message === personText.noNextGame || message === 'Invite declined.' || /^Invite sent\. .+ can accept on Home\.$/.test(message);
 /** "{result}, {when}" of a Play again row, for example "You win, 2 days ago". */
 export function againLine(name: string, result: 'won' | 'lost' | 'drawn' | null, ago: number | null): string {
   const words = result === 'won' ? 'You win' : result === 'lost' ? `${name} wins` : result === 'drawn' ? 'Draw' : '';

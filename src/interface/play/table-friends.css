@@ -93,7 +93,6 @@
   width: 44px; height: 44px; border-radius: 50%; background: #ebd8b2; color: #2b230e;
 }
 :is(.people-sheet,.setup-sheet) .people-row .kd-button { color: var(--honey); }
-:is(.people-sheet,.setup-sheet) .people-main { background: #0d2b31; border-color: var(--hairline); }
 @media (max-height: 620px) and (orientation: portrait) {
   .people-landing:has(.people-letter) { gap: 10px; }
   .people-letter { gap: 7px; }

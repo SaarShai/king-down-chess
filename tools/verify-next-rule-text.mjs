@@ -40,7 +40,7 @@ try {
     const { page, context } = await open(390, 844, 'pieces');
     const driver = releaseDriver(page, NEXT);
     await driver.openHome(); await driver.openSoloSetup();
-    await page.getByRole('button', { name: /^Your king(?:\. Choose power)?$/ }).click();
+    await page.getByRole('button', { name: /^You · White\. Change king$/ }).click();
     const note = page.locator('dialog[open] .power-rule');
     await note.waitFor();
     // New Game says capture, never take (setup-table.ts sentence): the line of the rules with the owner's words.

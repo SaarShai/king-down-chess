@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { firstState, isComplete, recordSolve, toLearnState } from '../../puzzles/campaign-store';
 import { CAMPAIGN, CAMPAIGN_ACTS } from '../../puzzles/campaign';
-import { creditBeast, actTrail, nextOpeningPuzzle, isOpen, puzzleOrder, puzzleScore, mapTarget } from './trail';
+import { creditBeast, firstActSolved, actTrail, nextOpeningPuzzle, isOpen, puzzleOrder, puzzleScore, mapTarget } from './trail';
 
 it('credits only the exact Beast mate and keeps the Archer puzzle open', () => {
   const now = new Date(0), state = firstState();
@@ -46,6 +46,17 @@ it.each([0, 1, 2, 3])('keeps all unique wins through saves with %i opening seals
   expect(nextOpeningPuzzle(state, earned)).toBe(earned === 0 ? 0 : earned === 3 ? null : 2);
   expect(puzzleScore(state, 3)).toEqual({ wins: 22, total: 22, tag: '22/22' });
   expect(puzzleScore(state)).toEqual({ wins: 20, total: 20, tag: '20/20' });
+});
+
+it('the first act is solved only with its three opening boards and all its campaign puzzles', () => {
+  let state = firstState();
+  expect(firstActSolved(3, null)).toBe(false);
+  for (let i = CAMPAIGN_ACTS[0].first; i <= CAMPAIGN_ACTS[0].last; i++) {
+    expect(firstActSolved(3, state)).toBe(false);
+    state = recordSolve(state, CAMPAIGN[i].puzzle.id, new Date(0));
+  }
+  expect(firstActSolved(3, state)).toBe(true);
+  expect(firstActSolved(2, state)).toBe(false);
 });
 
 it('introduces the Ogre after three seals and keeps the diagonal Archer mate for the end of the act', () => {

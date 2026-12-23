@@ -45,7 +45,7 @@ export async function checkDaylightSetup(browser, origin) {
     assert.equal(await level.getByRole('radio', { name: 'Fierce' }).getAttribute('aria-checked'), 'true');
     await level.getByRole('radio', { checked: true }).press('Home');
     assert.equal(await level.getByRole('radio', { name: 'Friendly' }).getAttribute('aria-checked'), 'true');
-    await setup.getByRole('button', { name: /^Your king(?:\. Choose power)?$/ }).click();
+    await setup.getByRole('button', { name: /^You · White\. Change king$/ }).click();
     const shadow = setup.locator('[data-focus="opponent"] .setup-figure img');
     // With Powers on, the Bot's seat shows its random king; a change of your king leaves it.
     await setup.locator('[data-king="Flame"]').click();
@@ -57,7 +57,7 @@ export async function checkDaylightSetup(browser, origin) {
     // The Cards box opens the card pool; the popup switch turns cards on.
     await setup.getByRole('button', { name: 'Edit cards', exact: true }).click();
     await setup.locator('[data-focus="cards-sheet-switch"]').click();
-    assert.match(await setup.locator('.king-change').innerText(), /Spirit · Mercy replaces Frost · Freeze/);
+    assert.match(await setup.locator('.king-change').innerText(), /Spirit King · Mercy replaces Frost King · Freeze/);
     assert.equal(await setup.locator('.panel-card').count(), 21);
     const freeze = setup.getByRole('button', { name: 'Freeze', exact: true });
     assert.equal(await freeze.getAttribute('aria-pressed'), 'true');

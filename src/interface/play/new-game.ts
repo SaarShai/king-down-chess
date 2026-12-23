@@ -7,6 +7,7 @@ import { A, G, K, L, M, O, P, S, colorOf, typeOf, type Color, type PieceType, ty
 import { FAIR_BAND_CARDS } from '../../content/cards';
 import { DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS } from '../../match/setup';
 import type { CardName, KingChoice } from '../../rules/rules';
+import { FIRST_DEAL } from '../../first-deal';
 import { PLAY_CONFIG, hasCards, hasPowers, rulesOf, type BoardStyle, type GameType, type Level } from './saved';
 import { resolveSide, type SideChoice } from './sides';
 import { isSpeedPreset, type SpeedPreset } from './solo-clock';
@@ -241,6 +242,12 @@ export function quickDraft(candidate: NewGameDraft, custom = customSetupEnabled(
   const options = mvpOptions(candidate.options, custom);
   const draft = changeDraft(candidate, { options, sideChoice: 'light' });
   return draft.options.opponentKing ? draft : rollBotKing(draft);
+}
+/** A new player's first Bot game deals the army that Home teaches. Later games draw at random, and so does a pool that the player changed. */
+export function firstArmy(draft: NewGameDraft, first: boolean, random: () => number = Math.random): NewGameDraft {
+  const { pool, seconds } = draft.options, whole = poolLetters(pool, seconds) === poolLetters(POOL_KINDS);
+  const back = first && whole ? FIRST_DEAL : draft.back === FIRST_DEAL ? dealArmy(pool, random, seconds) : draft.back;
+  return back === draft.back ? draft : { ...draft, back, game: new Game(back, draft.rules) };
 }
 /** The live game of an accepted candidate: the same army, kings and hands, in a new Game. */
 export const startOf = (draft: NewGameDraft): Game => new Game(draft.back, draft.rules);

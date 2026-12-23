@@ -61,9 +61,9 @@ async function checkKingCapture(reducedMotion) {
       localStorage.setItem('kingdown.save', JSON.stringify({ ...save, back: '', fen: 'k7/6pp/8/8/8/R7/8/6MK w - - 0 1', moves: [] }));
     });
     await page.locator('.home-resume').click();
-    await square('a3 Light Rook').click();
-    await square('a8 Dark King').click();
-    await square('a8 Light Rook').waitFor();
+    await square('a3 White Rook').click();
+    await square('a8 Black King').click();
+    await square('a8 White Rook').waitFor();
     const end = page.locator('.play-turn button').filter({ has: page.getByText('End turn', { exact: true }) });
     const endActive = async () => await end.isVisible() && await end.isEnabled();
     const card = page.locator('.play-result[data-outcome="win"]');
@@ -85,6 +85,60 @@ async function checkKingCapture(reducedMotion) {
     assert(!await endActive(), 'End turn stays inactive after the result');
     assertNoErrors(errors);
     await shot(page, `king-capture-${reducedMotion}`);
+  } finally { await page.close(); }
+}
+
+/** A slow press on an empty square plays the move, and the keyboard keeps its place on the board after Undo and Send. */
+async function checkBoardInput() {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  const errors = trapErrors(page);
+  const square = name => page.getByRole('gridcell', { name, exact: true });
+  const focus = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName);
+  try {
+    page.setDefaultTimeout(10_000);
+    await openScene(page, 'home-saved');
+    // The first turn of the game: no reply to replay, so Undo leaves the page.
+    await page.evaluate(() => localStorage.setItem('kingdown.save', JSON.stringify({ ...JSON.parse(localStorage.getItem('kingdown.save')),
+      back: '', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1', moves: [] })));
+    await page.locator('.home-resume').click();
+    await square('e2 White Pawn').click();
+    const at = await square('e4 empty').boundingBox();
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up();
+    await square('e4 White Pawn').waitFor();
+    assert.equal(await page.locator('dialog[open]').count(), 0, 'A slow press on an empty square opens no Guide');
+    const undo = page.locator('.play-step-back');
+    await undo.focus(); await page.keyboard.press('Enter');
+    await square('e4 empty').waitFor();
+    assert.match(await focus(), /^[a-h][1-8] /, 'Undo with no turn to replay gives the focus to the board');
+
+    // The scene answers the page. This wrapper holds the answer to one sent turn.
+    await page.addInitScript(() => {
+      let send = window.fetch;
+      const json = body => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+      Object.defineProperty(window, 'fetch', { configurable: true, set(next) { send = next; }, get: () => async (input, init) => {
+        const path = String(input);
+        if (!/\/(?:commands|preview)$/.test(path)) return window.sentView && /\/api\/games\/[^/]+$/.test(path) ? json(window.sentView) : send(input, init);
+        const view = await (await send(path.replace(/\/\w+$/, ''), { method: 'GET' })).json();
+        if (path.endsWith('/preview')) return json({ revision: view.revision, legal: [] });
+        await new Promise(done => { window.answerTurn = done; });
+        return json(window.sentView = { ...view, revision: view.revision + 1, turn: 1, action: 'waiting', draw_offer: null, fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1' });
+      } });
+    });
+    await openScene(page, 'online-your-move');
+    await square('e2 White Pawn').click(); await square('e4 empty').click(); await square('e4 White Pawn').waitFor();
+    await undo.focus(); await page.keyboard.press('Enter');
+    await square('e4 empty').waitFor();
+    assert.match(await focus(), /^[a-h][1-8] /, 'Undo in an online game gives the focus to the board');
+    await square('e2 White Pawn').click(); await square('e4 empty').click(); await square('e4 White Pawn').waitFor();
+    const finish = page.getByRole('button', { name: /^Send/ });
+    await finish.focus(); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.answerTurn);
+    assert.equal(await page.locator('.play-game[data-confirming]').count(), 1, 'The turn waits for its answer');
+    await page.evaluate(() => window.answerTurn());
+    await page.waitForFunction(() => !document.querySelector('.play-game[data-confirming]'));
+    assert.match(await focus(), /^[a-h][1-8] /, 'Send gives the focus back to the board');
+    assertNoErrors(errors);
   } finally { await page.close(); }
 }
 
@@ -165,8 +219,8 @@ try {
             try { await target.click({ trial: true, timeout: 1500 }); }
             catch (error) { found.push(`${label} takes no tap: ${/intercepts pointer events/.test(error.message) ? `${error.message.match(/<\w+[^>]*>/g)?.at(-1) ?? 'an element'} covers it` : error.message.split('\n')[0]}`); }
           }
-          // Last: it writes other names and counts in the page.
-          found.push(...await page.evaluate(counterFaults), ...await page.evaluate(cutText), ...await page.evaluate(coveredCards));
+          // Last: it writes other names in the page.
+          found.push(...await page.evaluate(handFaults), ...await page.evaluate(cutText), ...await page.evaluate(coveredCards));
         } catch (error) { found.push(error.message.split('\n')[0]); }
         const after = await state?.(false);
         if (state && (after !== before || !after.includes(SENTINEL))) found.push(`the origin's caches and service workers change: ${before} before, ${after} after`);
@@ -207,6 +261,11 @@ try {
     }
     if (heights['online-loss'] !== heights['online-loss-offer']) faults.push(`online-loss-offer ${width}x${height} ${scale}%: a rematch offer changes the card height from ${heights['online-loss']} to ${heights['online-loss-offer']} px`);
     await context.close();
+  }
+  if (!part || part === '2') {
+    cases++;
+    try { await checkBoardInput(); console.log('ok board input: a slow press plays, and the keyboard keeps its place after Undo and Send'); }
+    catch (error) { faults.push(`board input: ${error.message}`); }
   }
   for (const motion of part && part !== '2' ? [] : ['no-preference', 'reduce']) {
     cases++;
@@ -374,11 +433,11 @@ function layoutFaults(roles) {
     for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) {
       const a = group[i], b = group[j];
       if (a.node.contains(b.node) || b.node.contains(a.node)) continue;
-      // On a compact board the turn headline sits in the clear top padding of
-      // Moves. Both lines open the move list. Check the text rows separately.
+      // On a compact board the turn headline and your time sit in the clear top
+      // padding of Moves. Both lines open the move list. Check the text rows separately.
       const moves = a.node.matches?.('.play-history-toggle') ? a : b.node.matches?.('.play-history-toggle') ? b : null;
       const headline = (moves === a ? b : a).node;
-      if (moves && headline.nodeType === Node.TEXT_NODE && headline.parentElement.closest('.play-headline')
+      if (moves && headline.nodeType === Node.TEXT_NODE && headline.parentElement.closest('.play-headline, .turn-clock')
         && moves.node.closest('.play-reader')?.contains(headline)) {
         const bottom = moves.boxes[0].top + parseFloat(getComputedStyle(moves.node).paddingTop);
         if ((moves === a ? b : a).boxes.every(box => box.bottom <= bottom + 1)) continue;
@@ -394,34 +453,24 @@ function layoutFaults(roles) {
   return out;
 }
 
-/** In the page: your capture counter at 1 and 12 captures, with each power name, clears the name, the mark, the notches, the line under the name and the cards. Each card stays on the screen and takes a tap on 44 px. */
-function counterFaults() {
-  const own = document.querySelector('.play-own'), store = own?.querySelector('.play-store'), range = document.createRange(), out = [];
+/** In the page: with each power name, each card in your hand stays on the screen and takes a tap on 44 px. */
+function handFaults() {
+  const own = document.querySelector('.play-own'), out = [];
   if (!own?.checkVisibility({ visibilityProperty: true })) return out;
   const label = own.querySelector('.play-power [data-button-label]');
-  const text = node => { range.selectNodeContents(node); return range.getBoundingClientRect(); };
-  for (const name of label ? ['Freeze', 'Ice Wall', 'Strike', 'Haste', 'Flight', 'Sacrifice', 'March', 'Leap', 'Holy Light', 'Mercy', 'Death Touch', 'Darkness'] : ['']) for (const count of [1, 12]) {
+  for (const name of label ? ['Freeze', 'Ice Wall', 'Strike', 'Haste', 'Flight', 'Sacrifice', 'March', 'Leap', 'Holy Light', 'Mercy', 'Death Touch', 'Darkness'] : ['']) {
     if (label) label.textContent = name;
-    store.dataset.empty = 'false'; store.textContent = String(count);
-    const box = store.getBoundingClientRect(), small = own.querySelector('.play-power small');
-    const parts = [['mark', '.play-seat-ring'], ['notch', '.play-power-notch'], ['card', '.play-card']].flatMap(([part, selector]) => [...own.querySelectorAll(selector)].map(node => [part, node.getBoundingClientRect()]));
-    // A row with no room draws the coin only: the copy is for screen readers.
-    if (label && getComputedStyle(own.querySelector('.play-power-copy')).clipPath !== 'inset(50%)') {
-      parts.push(['name', text(label)]);
-      if (small && getComputedStyle(small).clipPath !== 'inset(50%)') parts.push(['line', text(small)]);
-    }
-    const at = `at counter "${count}"${name && ` with ${name}`}`;
-    for (const [part, other] of parts) if (Math.min(box.right, other.right) - Math.max(box.left, other.left) > .5 && Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > .5) out.push(`the counter "${count}" covers the ${part}${name && ` of ${name}`}`);
+    const at = name && ` with ${name}`;
     if (own.closest('[inert]') || window.playSceneModal()) continue;
     for (const card of own.querySelectorAll('.play-card')) {
       const edge = card.getBoundingClientRect();
       if (!edge.width) continue;
       const called = `card "${card.querySelector('[data-button-label]')?.textContent.trim()}"`;
-      if (edge.left < -.5 || edge.right > innerWidth + .5) out.push(`${called} passes the screen edge ${at}`);
+      if (edge.left < -.5 || edge.right > innerWidth + .5) out.push(`${called} passes the screen edge${at}`);
       // The hit test can start up to 1 px outside the box.
       let tap = 0;
       for (let x = edge.left - 1; x < edge.right + 1; x += .5) if (document.elementFromPoint(x, edge.top + edge.height / 2)?.closest('.play-card') === card) tap += .5;
-      if (tap < 44) out.push(`${called} takes a tap on ${tap} px ${at}`);
+      if (tap < 44) out.push(`${called} takes a tap on ${tap} px${at}`);
     }
   }
   return out;

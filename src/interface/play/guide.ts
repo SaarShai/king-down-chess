@@ -131,8 +131,12 @@ function restore(page: HTMLElement, target: HTMLElement | null, block: ScrollLog
 }
 export interface GuideOptions {
   focused?: boolean;
+  /** The player asked about a King on the board: its power leads with the King's own rule. */
+  king?: boolean;
   custom?: boolean;
   match?: {
+    /** The normal chess game, with castling and en passant. */
+    classic?: boolean;
     pieces: string[]; cards: string[]; powers: string[];
     rule(id: string): string | undefined;
     example(id: string): string | undefined;
@@ -141,6 +145,8 @@ export interface GuideOptions {
   };
   backLabel?: string;
   onBack?: () => void;
+  /** Play the intro film. The Guide of a match has no film. */
+  onIntro?: () => void;
 }
 
 export function guidePage(

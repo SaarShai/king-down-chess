@@ -42,13 +42,12 @@ body[data-page=game] #app { background: var(--night); }
 .play-own:not(:has(.play-hand)) .play-player-name { margin-left: 4px; }
 .play-seat-ring[data-turn=true] { box-shadow: 0 0 0 2px #0c242b, 0 0 0 4px #f9c977, 0 0 16px #ffb86159; }
 .play-seat-ring[data-check=true] { box-shadow: 0 0 0 3px #ff987a,0 0 18px #ff634cad; }
-.play-store:not([data-empty=true]) { background: #122e34; border-radius: 9px; color: var(--parchment); box-shadow: var(--table-glaze); }
-.play-opp .play-menu-button.kd-icon-button {
+:is(.play-opp,.kd-daily-task) .play-menu-button.kd-icon-button {
   background: #0b252b; color: var(--parchment); box-shadow: var(--table-glaze); border: none; border-radius: 50%;
   width: 44px; height: 44px; padding: 8px;
 }
-.play-opp .play-menu-button .kd-icon { color: var(--parchment); filter: none; }
-.play-opp .play-menu-button::before, .play-opp .play-menu-button::after { content: none; }
+:is(.play-opp,.kd-daily-task) .play-menu-button .kd-icon { color: var(--parchment); filter: none; }
+:is(.play-opp,.kd-daily-task) .play-menu-button::before, :is(.play-opp,.kd-daily-task) .play-menu-button::after { content: none; }
 .play-opp .play-rival-count {
   border-radius: 50%; background: var(--honey); color: #192523; border: 1px solid var(--night);
   font: 700 14px/1 var(--font-reading); box-shadow: none;
@@ -90,8 +89,7 @@ body[data-page=game] #app { background: var(--night); }
 }
 .play-game .play-own .play-card > img {
   position: absolute; padding: 0; mix-blend-mode: normal; filter: none;
-  top: 3px; left: 3px; width: calc(100% - 6px); height: calc(100% - 26px); margin: 0;
-  border-radius: 7px 7px 2px 2px; object-fit: cover; border: none; box-shadow: none;
+  top: 3px; left: 3px; width: calc(100% - 6px); height: calc(100% - 26px); margin: 0; object-fit: cover; border: none; box-shadow: none;
 }
 .play-own .play-card [data-button-label] {
   position: absolute; bottom: 1px; left: 1px; right: 1px; width: auto; min-height: 21px;
@@ -133,7 +131,37 @@ body[data-page=game] #app { background: var(--night); }
 .play-game .play-narr-copy > :is(p,div):not(.play-headline) {
   font: 400 1.05rem/1.14 var(--font-reading); color: var(--silver);
 }
-.play-game .play-narrator :is(.play-check,.play-notice,.play-refusal) { color: #ffb8a0; }
+.play-game .play-narrator :is(.play-check,.play-notice) { color: #ffb8a0; }
+/* Your time in a game against a person. The turn message or the rule runs around it. */
+.turn-clock {
+  float: right; margin-left: 10px; display: grid; grid-template-columns: auto auto; align-items: center; justify-content: end; column-gap: 5px;
+  color: var(--ivory); font: 700 1.05rem/1.1 var(--font-reading); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.turn-clock[hidden] { display: none; }
+.turn-clock .table-icon { width: 17px; height: 17px; stroke-width: 2; }
+.turn-clock small { grid-column: 1/-1; justify-self: end; color: var(--silver); font: 700 .86em/1.1 var(--font-reading); }
+.turn-clock[data-soon=true] { color: var(--danger); }
+:is(.play-head-tools, .play-bhead-tools) > .turn-clock { float: none; margin: 0 6px 0 0; }
+.play-game .online-status:has(> .turn-clock:not([hidden])) { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+.online-status > .turn-clock { grid-area: 1 / 2; }
+.online-status > .online-actions { grid-column: 1/-1; }
+/* The shortest phones have one line for the turn and the time. */
+.play-game[data-form=compact] .play-reader[data-has-live-info=false] .turn-clock { display: flex; }
+.play-game[data-form=compact] .turn-clock { font-size: min(1rem, 17px); }
+.play-game[data-form=compact] .online-status .turn-clock-left { display: none; }
+.play-game[data-form=compact] .online-status:has(> .turn-clock:not([hidden])) .play-turn-state { font-size: min(1rem, 19px); }
+@media (max-width: 360px) { .turn-clock-left { display: none; } }
+/* A short phone: the hand keeps one place just above the slip row, at its art height, so a rule of three lines fits and nothing jumps when that row fills. */
+.play-game[data-layout=portrait][data-form=compact]:not([data-reading=result],[data-online-action=true]):has(.play-hand) {
+  & :is(.play-reader,.play-own) { --hand-y: calc(var(--tray-y) + 10px); }
+  & .play-own { height: calc(var(--own) - 11px); }
+  &:not([data-history-open=true],[data-state=choice]) .play-reader[data-has-live-info=true]:not([data-floating=true]) {
+    top: calc(var(--board-y) + var(--board) + 2px);
+    max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - 4px);
+  }
+}
+.play-quiet-count { margin: 0; color: var(--silver); font: 400 1rem/1.15 var(--font-reading); }
+.play-quiet-count b { display: inline-block; color: var(--honey); font-weight: 700; }
 .play-narr-tools .kd-button, .play-choice-cancel, .play-choices .kd-button,
 .play-reader .online-actions .kd-button, .play-scroll-panel .kd-button {
   min-height: 44px; padding: 6px 11px; background: var(--tide); color: var(--honey);
@@ -166,7 +194,7 @@ body[data-page=game] #app { background: var(--night); }
   background: var(--tide); color: var(--parchment); border: 0; box-shadow: var(--table-glaze); padding: 4px;
   display: inline-flex; flex: none; align-items: center; justify-content: center; flex-direction: column;
   font: 700 1rem/1 var(--font-reading); letter-spacing: 0; text-transform: none;
-  min-width: var(--fin); width: auto; height: 100%; gap: 2px; border-radius: 13px;
+  min-width: var(--fin); width: auto; height: 100%; gap: 2px;
 }
 .play-turn-buttons .kd-button::before, .play-turn-buttons .kd-button::after { content: none; }
 .play-turn-buttons .table-icon { width: 21px; height: 21px; }
@@ -302,7 +330,6 @@ body[data-page=game] #app { background: var(--night); }
   stroke-linecap: round; stroke-linejoin: round; fill: none; stroke: currentColor; stroke-width: 2.2;
 }
 .turn-guides .guide-edge { stroke: #132428; stroke-width: 4.3; }
-.turn-guides .guide-previous { fill: #505bb22c; stroke: #4d588e; stroke-width: 1.35; }
 .turn-guides :is(.guide-actor, .guide-staged, .guide-route) { color: #ffcf5a; }
 .play-game[data-trace-reply] .turn-guides :is(.guide-staged, .guide-route) { color: #8bfff4; }
 .turn-guides .guide-route circle { stroke: #173739; stroke-width: 1.8; fill: currentColor; }
@@ -361,15 +388,15 @@ body[data-page=game] #app { background: var(--night); }
 }
 .play-game[data-clock] .play-turn-buttons,
 .play-game[data-form=compact] .play-turn-buttons { --tool: clamp(50px, 15vw, 64px); }
-.play-game[data-layout][data-form] .play-turn-buttons > .kd-button:is(.play-book,.play-step-back) {
+.play-game[data-layout][data-form] .play-turn-buttons > .kd-button:is(.play-book,.play-step-back,.play-home-tool) {
   flex: none; min-width: 0; width: var(--tool); gap: 5px; padding: 4px 2px;
   flex-direction: row; font: 700 1.04rem/1 var(--font-reading);
 }
-.play-game .play-turn-buttons :is(.play-book,.play-step-back) :is(.play-turn-action-label,[data-button-label]) {
+.play-game .play-turn-buttons :is(.play-book,.play-step-back,.play-home-tool) :is(.play-turn-action-label,[data-button-label]) {
   font: inherit; color: inherit; letter-spacing: 0; text-transform: none;
 }
-.play-game .play-turn-buttons :is(.play-book,.play-step-back) .table-icon { color: var(--honey); }
-.play-game[data-layout]:is([data-clock],[data-form=compact]) .play-turn-buttons > .kd-button:is(.play-book,.play-step-back) {
+.play-game .play-turn-buttons :is(.play-book,.play-step-back,.play-home-tool) .table-icon { color: var(--honey); }
+.play-game[data-layout]:is([data-clock],[data-form=compact]) .play-turn-buttons > .kd-button:is(.play-book,.play-step-back,.play-home-tool) {
   flex-direction: column; font-size: .92rem; gap: 2px;
 }
 .play-game[data-layout][data-form]:not([data-watching]):not(:has(.play-turn-slip:not([hidden]) .play-cancel-armed)) .play-turn-buttons:has(.play-step-back[aria-disabled=true]) > .kd-button.play-book {
@@ -382,13 +409,18 @@ body[data-page=game] #app { background: var(--night); }
   display: inline-flex; flex: 1; min-width: 44px; gap: 7px; color: var(--ivory);
   font: 700 1.1rem/1 var(--font-reading); flex-direction: row;
 }
+/* Another game waits: it takes the main place, and Home becomes a tool. A long name ends in "…"; the button's name holds it in full. */
+.play-game .play-turn-buttons > .play-next-game[hidden] { display: none; }
+.play-game[data-watching] .play-turn-buttons > .play-next-game:not([hidden]) { display: inline-flex; flex: 1; min-width: 0; gap: 8px; padding-inline: 12px; }
+.play-next-game [data-button-label] { min-width: 0; }
+.play-game .play-turn-buttons .play-next-game .next-name { display: block; color: #4a2f12; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 .88rem/1.1 var(--font-reading); }
 .play-game .play-turn-buttons .play-book { touch-action: manipulation; -webkit-touch-callout: none; }
 .play-game .play-turn-buttons .play-book[data-labels=true] { background: var(--lake); }
 .play-game .play-turn-buttons .kd-button[data-turn-state=dormant] {
   box-shadow: inset 0 0 0 1px #f6eacf36; background: transparent; color: #acc4bf;
 }
 @media (max-width: 385px), (max-height: 550px) {
-  .play-game[data-layout][data-form] .play-turn-buttons > .kd-button:is(.play-book,.play-step-back) {
+  .play-game[data-layout][data-form] .play-turn-buttons > .kd-button:is(.play-book,.play-step-back,.play-home-tool) {
     flex-direction: column; font-size: .92rem; gap: 2px;
   }
 }
@@ -548,6 +580,8 @@ body[data-page=game] #app { background: var(--night); }
 .play-game[data-form=compact] .play-reader:has(.play-narrator) { container: explanation / inline-size; }
 .play-game[data-form=compact] .play-reader .play-narrator { min-height: 0; align-items: safe center; }
 .play-game[data-form=compact] .play-narrator .play-title { font: inherit; }
+/* A short screen has room for a power's rule, or for what stops the power now. */
+.play-game[data-form=compact] .play-narr-copy > :is(.learn-owner, .play-notice ~ .learn-short) { display: none; }
 .play-game[data-form=compact] .play-narrator .play-headline { font-size: 1.1rem; line-height: 1.07; }
 .play-game[data-form=compact] .play-narr-copy > :is(p,div):not(.play-headline) { font-size: clamp(15px, 5.45cqw, 1rem); line-height: 1.12; }
 @container explanation (width < 18em) {
@@ -695,7 +729,7 @@ body[data-page=game] #app { background: var(--night); }
 .play-game[data-guide-index] :is(.play-turn-buttons button,.play-reader,.play-turn-slip,.piece-finder,.play-tip,.play-menu-button) {
   visibility: hidden;
 }
-.play-game[data-guide-index] .play-opp :is(.play-store,.play-rival-cards) { opacity: .32; }
+.play-game[data-guide-index] .play-opp .play-rival-cards { opacity: .32; }
 .play-game[data-guide-index] .play-board { filter: drop-shadow(0 1px 8px #ecbc6226); }
 .guide-dialog[data-index] :is(.index-caption,.index-actions,.index-hit) { position: absolute; }
 .guide-dialog[data-index] .index-hit {
@@ -735,7 +769,6 @@ body[data-page=game] #app { background: var(--night); }
 }
 .play-game .online-actions .kd-button[data-kind=main] { font: 700 1.1rem/1.15 var(--font-reading); text-transform: none; letter-spacing: 0; }
 .play-game .play-card[data-cost=free] { --cost: 'Free'; }
-.play-game[data-puzzle] .play-store { display: none; }
 .play-game[data-puzzle] .play-player-name, .play-game[data-puzzle] .play-own:not(:has(.play-hand,.play-power)) { visibility: hidden; }
 
 /* The selected card hands its cost to the footer. Locked cards still show their cost. */
@@ -769,8 +802,9 @@ body[data-page=game] #app { background: var(--night); }
 :root .play-game .play-reader > .guest-keep .kd-button::after { inset: -12px -2px; }
 
 /* Fit the text to the column beside the board. Leave the tap targets at full size. */
+@container turn-bar (max-width: 21em) { .play-game .play-turn-buttons .play-next-game .table-icon { display: none; } }
 @container turn-bar (max-width: 17em) {
-  .play-game[data-layout][data-form] .play-turn-buttons > .kd-button:is(.play-book,.play-step-back) {
+  .play-game[data-layout][data-form] .play-turn-buttons > .kd-button:is(.play-book,.play-step-back,.play-home-tool) {
     font-size: min(1rem, 5.1cqw); white-space: nowrap;
   }
   .play-game .play-turn-buttons .kd-button[data-kind=main] { font-size: min(1.2rem, 7.4cqw); gap: 4px; }
@@ -792,23 +826,22 @@ body[data-page=game] #app { background: var(--night); }
   .play-game[data-online] .play-opponent-group > .play-seat-ring { display: none; }
   .play-game[data-online] .play-opp .play-opponent-name { font-size: 14px; letter-spacing: -.02em; }
 }
-@container (max-width: 300px) {
-  .play-game[data-form][data-layout=wide] .play-own:has(.play-hand) > .play-power { justify-content: flex-end; }
-  .play-game[data-layout=wide] .play-own:has(.play-hand) > .play-store {
-    width: 20px; height: 20px; min-height: 20px; min-width: 20px; left: 12px; top: 0;
-  }
-}
 .play-game .online-actions { container: online-buttons / inline-size; width: 100%; }
 @container online-buttons (max-width: 18em) {
   .play-game .online-actions .kd-button { font-size: min(1.02rem, 6.75cqw); padding-inline: 4px; }
   .play-game .online-status .online-actions .kd-button[data-kind=main] { font-size: min(1.1rem, 7cqw); line-height: 1.1; }
 }
-/* The cards can take the unused move summary row while the player answers an offer. */
-.play-game[data-layout=wide][data-form=compact][data-online-action=true]:has(.play-turn-slip[hidden]) {
-  & .play-reader:not([data-floating=true]) { height: calc(var(--action-y) - 62px - var(--reader-y)); }
-  & .play-own { top: calc(var(--action-y) - 57px); height: 50px; }
-  & .play-turn { pointer-events: none; }
-  & .play-turn > * { pointer-events: auto; }
+/* On the shortest screens the cards take the unused move summary row while the player answers an offer. Taller ones have room above the hand, so it stays. */
+@media (max-height: 340px) {
+  .play-game[data-layout=wide][data-form=compact][data-online-action=true]:has(.play-turn-slip[hidden]) {
+    & .play-reader:not([data-floating=true]) { height: calc(var(--action-y) - 62px - var(--reader-y)); }
+    & .play-own { top: calc(var(--action-y) - 57px); height: 50px; }
+  }
+}
+/* The hand reaches into the empty row above the turn buttons: only the buttons and the slip take a tap there, also with a card open. */
+.play-game[data-form=compact][data-online-action=true] .play-turn {
+  pointer-events: none;
+  & > * { pointer-events: auto; }
 }
 
 /* After a Daily solve, the outcome replaces the goal. Use the empty hand space

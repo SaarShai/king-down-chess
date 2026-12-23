@@ -17,6 +17,7 @@ import { clearDeletedAccount, deletedAccountKey } from '../../../account/local';
 import { peopleController, type PeopleController, type PeopleState } from '../controller';
 import { ObsoleteAction, peopleServer, type InviteKey, type PeopleServer } from '../server';
 import { bindSeatKing, preferredKing, seatKingKey } from '../seat-king';
+import { waitingGames } from './games';
 import { receiptKey, parseReceipt } from '../receipt';
 import { guestSeats, visitStorage, type GuestSeat } from '../guest-seat';
 import type { ClaimOutcome } from '../guest';
@@ -122,19 +123,26 @@ export function onlineHost(options: HostOptions) {
     });
     return client;
   }, error => { authPromise = undefined; throw error; });
-  const api = onlineClient({ origin: apiOrigin, fetch: options.fetch, token: async () => {
+  // Each account session has one signal for all its calls. Every end of a session calls closeSafety, and so ends them.
+  let calls = new AbortController();
+  safetyListeners.add(() => { calls.abort(new ObsoleteAction()); calls = new AbortController(); loading = undefined; });
+  /** A signed-out read has no account to lose: it goes on through a sign-in. */
+  const accountCalls = () => session ? calls.signal : undefined;
+  const api = onlineClient({ origin: apiOrigin, fetch: options.fetch, session: accountCalls, token: async () => {
     const current = await (await auth()).readSession();
-    return current && current.userId === session?.userId ? current.accessToken : null;
+    return current && session && current.userId === session.userId && sessionKey(current) === sessionKey(session) ? current.accessToken : null;
   } });
+  /** The sheets of one account (report, block, claim, deletion) know a change of account by this answer. */
+  const asUnauthenticated = (error: unknown): never => { throw error instanceof ObsoleteAction ? new OnlineError('UNAUTHENTICATED', 401, error.message) : error; };
   function accountSafety() {
-    const expectedUser = session?.userId, mark = epoch;
+    const expectedUser = session?.userId, mark = epoch, signal = accountCalls();
     const current = async () => {
       const value = await (await auth()).readSession();
       return expectedUser && value?.userId === expectedUser && session?.userId === expectedUser && mark === epoch ? value : null;
     };
-    const scoped = onlineClient({ origin: apiOrigin, fetch: options.fetch, token: async () => (await current())?.accessToken ?? null });
+    const scoped = onlineClient({ origin: apiOrigin, fetch: options.fetch, session: () => signal, token: async () => (await current())?.accessToken ?? null });
     async function checked<T>(reply: Promise<T>): Promise<T> {
-      const value = await reply;
+      const value = await reply.catch(asUnauthenticated);
       if (!await current()) throw new OnlineError('UNAUTHENTICATED', 401, 'The account changes.');
       return value;
     }
@@ -343,7 +351,7 @@ export function onlineHost(options: HostOptions) {
           if (!live || live.userId !== current.userId || sessionKey(live) !== sessionKey(current) || mark !== epoch) throw new AccountDataClosed();
           profile = settings.me; writer = ready;
         });
-      } catch (error) { if (!(error instanceof AccountDataClosed)) throw error; }
+      } catch (error) { if (!(error instanceof AccountDataClosed || error instanceof ObsoleteAction)) throw error; }
     } else profile = null;
     options.changed();
     return current;
@@ -362,7 +370,7 @@ export function onlineHost(options: HostOptions) {
     const accept = async (view: View, king: ReturnType<typeof preferredKing>) => {
       let failed = false;
       if (!gate) throw new ObsoleteAction();
-      try { await bindSeatKing(storage, account.userId, view, king, () => { failed = true; }, gate); }
+      try { await bindSeatKing(storage, account.userId, view, king, () => { failed = true; }, gate, current); }
       catch (error) { if (error instanceof AccountDataClosed) throw new ObsoleteAction(); throw error; }
       current();
       const notice = failed ? 'Your king stays for this visit. It cannot save on this device.' : undefined;
@@ -382,13 +390,24 @@ export function onlineHost(options: HostOptions) {
   // A missing Create reply may still mean the invitation exists. Keep the command for
   // the same request only, including a manual retry after the connection returns.
   async function startInvite(input: CreateOptions, accept: ReturnType<typeof seatReply>) {
-    const key = JSON.stringify(input);
-    const request = retryStart?.input === key ? retryStart : { input: key, command: crypto.randomUUID() };
+    const key = JSON.stringify(input), receipt = receiptKey(session!.userId);
+    let reused = retryStart?.input === key;
+    let request = reused ? retryStart! : { input: key, command: crypto.randomUUID() };
     retryStart = request;
     const clear = () => { if (retryStart === request) retryStart = undefined; };
     for (let attempt = 0; ; attempt++) {
       try {
         const reply = await api.create(input, request.command);
+        // A kept command answers with its first game. When that game takes no new invitation, start one more, once.
+        const { status, game_id: id } = reply.view, saved = reused && parseReceipt(storage.getItem(receipt));
+        // Its link is out, or its cancel is saved and only waits for the connection.
+        const taken = links.has(id) || !!saved && saved !== 'unreadable' && saved.name === 'kingdown_abort' && saved.args.game_id === id;
+        if (reused && (taken || (input.open_link ? status !== 'waiting' : status === 'aborted' || status === 'finished'))) {
+          await accept.current();
+          reused = false; attempt = -1;
+          retryStart = request = { input: key, command: crypto.randomUUID() };
+          continue;
+        }
         return { ...reply, clear };
       } catch (error) {
         if (error instanceof OnlineError && error.status < 500) { clear(); return accept.failed(error); }
@@ -413,7 +432,7 @@ export function onlineHost(options: HostOptions) {
     }
     const recent = poll && fullList?.epoch === epoch && Date.now() - fullList.at < 15_000;
     checkingInbox = recent;
-    loading = (async () => {
+    const reading = (async () => {
       try {
         const [listed, history] = await Promise.all([api.invitations({ limit: 50 }), recent ? undefined : api.record()]);
         if (mark !== epoch) return;
@@ -462,8 +481,8 @@ export function onlineHost(options: HostOptions) {
       } catch {
         if (mark === epoch && !recent) options.toast('Your online games cannot load. Check your connection and try again.');
       }
-    })().finally(() => { loading = undefined; checkingInbox = false; });
-    return loading;
+    })().finally(() => { if (loading === reading) { loading = undefined; checkingInbox = false; } });
+    return loading = reading;
   }
   const host: PersonHost & LandingHost = {
     photo: true, pictureFor: name => profilePortrait(name, user?.avatar),
@@ -515,7 +534,7 @@ export function onlineHost(options: HostOptions) {
       if (clean.length < 2) return [];
       if (!cachedKnown.length && session) {
         try { cachedKnown = (await api.friends({ limit: 50 })).friends.map(friend => ({ handle: friend.handle, icon: friend.icon, avatar: knownAvatar(friend.handle) })); }
-        catch { /* Exact handle search below still runs when handle format is valid. */ }
+        catch (error) { if (error instanceof ObsoleteAction) throw error; /* Exact handle search below still runs when handle format is valid. */ }
       }
       const matches = cachedKnown.filter(player => player.handle.startsWith(clean)).map(player => ({ ...player, avatar: knownAvatar(player.handle) ?? player.avatar ?? null }));
       if (handleProblem(clean) !== null) return matches;
@@ -586,6 +605,8 @@ export function onlineHost(options: HostOptions) {
       await controller?.refresh();
     },
     api, host, get safety() { return accountSafety(); }, get user() { return user; }, get userId() { return session?.userId; }, get views() { return views; }, get incomingInvites() { return incomingInvites; }, get inviteUpdates() { return inviteUpdates; }, get controller() { return controller; }, get signedIn() { return !!session; },
+    /** This build has an account service, so Home can offer sign-in. */
+    get canSignIn() { try { return !!options.auth || !!publicAccountConfig(import.meta.env); } catch { return false; } },
     async acceptInvite(invite: InvitationRow) {
       const accept = seatReply(true), king = preferredKing(storage);
       const view = await api.redeem({ invite_id: invite.invite_id }).catch(accept.failed);
@@ -626,6 +647,12 @@ export function onlineHost(options: HostOptions) {
       return { allowed: profile.challenge_from === 'everyone', set: async (allowed: boolean) => { await account.setGuests(allowed); } };
     },
     signIn, refresh, pollHome, stopGame, claimSeat,
+    /** The account games that wait for this player now, without the open one. It reads the list only, not each board. */
+    async waitingGames(except: string) {
+      if (!session) return [];
+      const mark = epoch, listed = await api.invitations({ limit: 1 });
+      return mark === epoch ? waitingGames(Array.isArray(listed) ? listed : listed.games ?? [], except) : [];
+    },
     /** The claim answer of a provider return, one time. */
     takeClaim() { const value = pendingClaim; pendingClaim = undefined; return value; },
     /** The last known join switch (false before any read; always false in the iOS app). */
@@ -717,7 +744,7 @@ export function onlineHost(options: HostOptions) {
       catch { options.toast('This device cannot save your unsent turn. Send it before you close the page.'); return false; }
     },
     get deletion() {
-      const opening = session, mark = epoch, gate = writer;
+      const opening = session, mark = epoch, gate = writer, signal = accountCalls();
       let expectedSignOut = false;
       const listeners = new Set<() => void>();
       const keys = ['kingdown.email-code', 'kingdown.account-page.' + opening?.userId, 'kingdown.account-signin'];
@@ -737,8 +764,8 @@ export function onlineHost(options: HostOptions) {
           return () => { listeners.delete(close); safetyListeners.delete(changed); };
         },
         async remove() {
-          const scoped = onlineClient({ origin: apiOrigin, fetch: options.fetch, token: async () => (await current()).accessToken });
-          const result = await scoped.requestDeletion();
+          const scoped = onlineClient({ origin: apiOrigin, fetch: options.fetch, session: () => signal, token: async () => (await current()).accessToken });
+          const result = await scoped.requestDeletion().catch(asUnauthenticated);
           if (!result.deletion || !Number.isFinite(Date.parse(result.deletion.run_after))) throw new Error('No deletion receipt');
           let localCleared = true;
           try {
@@ -761,7 +788,8 @@ export function onlineHost(options: HostOptions) {
       };
     },
     async signOut() {
-      stopGame();
+      // The account goes now, not after the auth reply. If that reply fails, new calls of the same session still work.
+      stopGame(); epoch++; closeSafety();
       const client = await auth(), expected = session;
       if (!expected) { await client.signOut(); reset(); return; }
       // Bind to the shown session: another tab, or this page, can sign in while the reply waits.

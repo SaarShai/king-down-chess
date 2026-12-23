@@ -320,17 +320,6 @@
   box-shadow: var(--hud-lvl1-kraft);
 }
 
-/* Capture store: small kraft chit disc (keeps [data-empty='true'] display:none untouched) */
-:root[data-skin='paper'] .play-game .play-store {
-  border: 0;
-  border-radius: 50%;
-  background: var(--hud-kraft-bg);
-  color: var(--kd-ink);
-  font: italic 700 12px/1 var(--font-reading);
-  font-variant-numeric: tabular-nums;
-  box-shadow: var(--hud-lvl1-kraft);
-}
-
 /* Menu button: transparent 44x44 target; active/hover reveals level-1 kraft disc */
 :root[data-skin='paper'] .play-game .play-menu-button {
   border: 0;
@@ -630,7 +619,7 @@
   border-top: 1px solid rgb(163 125 53 / .55);
   border-radius: 0;
   background: transparent;
-  color: var(--kd-ink);
+  color: var(--ivory);
   box-shadow: none;
   padding: 8px 2px 4px;
 }
@@ -674,11 +663,11 @@
   font: 600 17px/1.2 var(--font-title);
   letter-spacing: .1em;
   text-transform: uppercase;
-  color: var(--kd-ink);
+  color: var(--ivory);
 }
 
 :root[data-skin='paper'] .play-game .play-panel-body {
-  color: var(--kd-ink);
+  color: var(--ivory);
 }
 
 :root[data-skin='paper'] .play-game .play-panel-body p {
@@ -759,20 +748,11 @@
   text-shadow: 1px 1px 0 rgb(251 246 234 / .48);
 }
 
-/* A row up to 300 px (320 px portrait): the power name takes Cinzel's own small capitals, so the counter has room. */
+/* A row up to 300 px (320 px portrait): the power name takes Cinzel's own small capitals, so the cards have room. */
 @container (max-width: 300px) {
   :root[data-skin='paper'] .play-game .play-own .play-power [data-button-label] {
     letter-spacing: 0;
     text-transform: none;
-  }
-}
-
-/* A row up to 340 px with your counter (a phone): the cards do not fan, so the counter stays clear of the first card
-   and each card takes a tap on its whole 44 px with each power name. */
-@container (max-width: 340px) {
-  :root[data-skin='paper'] .play-game[data-hand='hand'] .play-own:has(> .play-store[data-empty='false']) .play-card {
-    --fan-angle: 0deg !important;
-    --fan-drop: 0px !important;
   }
 }
 
@@ -1546,9 +1526,6 @@
 }
 
 /* The tracking follows the winner's size: a long name that reading-b.css makes smaller stays inside the card. */
-:root[data-skin='paper'] .play-game .play-result-winner {
-  letter-spacing: .06em;
-}
 
 :root[data-skin='paper'] .play-game .play-result-cause {
   color: var(--kd-ink-2);
@@ -1559,7 +1536,6 @@
   color: var(--kd-ink-3);
 }
 
-:root[data-skin='paper'] .play-game .play-result-players,
 :root[data-skin='paper'] .play-game .play-result-facts {
   color: var(--kd-ink-3);
 }
@@ -1939,18 +1915,6 @@
   letter-spacing: .06em;
 }
 
-/* Rematch beside "Try Powers + Cards" takes half the row: the same size of type, so "Play Dark" stays inside it. */
-:root[data-skin='paper'] .play-game .play-result-solo:has(> .play-result-try) > .kd-button[data-kind='main'] {
-  font: 600 13.5px/1.15 var(--font-title);
-  letter-spacing: .06em;
-}
-
-/* A short landscape phone: both half buttons take a smaller size. */
-:root[data-skin='paper'] .play-game[data-form='compact'] .play-result-solo:has(> .play-result-try) > .kd-button {
-  font-size: 12px;
-  letter-spacing: .03em;
-}
-
 :root[data-skin='paper'] .play-game .play-result-actions .kd-button:not([data-kind='main'])[aria-pressed='true'] {
   background: var(--hud-page-bg);
   box-shadow: var(--kd-cut), var(--kd-edge-page), var(--kd-contact), var(--kd-cast-small);
@@ -2039,7 +2003,7 @@
 
 /* ================================================================== FORCED COLORS ACCESSIBILITY */
 @media (forced-colors: active) {
-  :root[data-skin='paper'] .play-game :is(.play-reader, .play-scroll-panel, .play-history-strip, .play-hand, .play-own .play-card, .play-opp .play-power, .play-rival-count, .play-store, .play-choices .kd-button, .play-turn .kd-button, .play-result, .play-toast, .play-board > .play-fault) {
+  :root[data-skin='paper'] .play-game :is(.play-reader, .play-scroll-panel, .play-history-strip, .play-hand, .play-own .play-card, .play-opp .play-power, .play-rival-count, .play-choices .kd-button, .play-turn .kd-button, .play-result, .play-toast, .play-board > .play-fault) {
     border: 1px solid CanvasText;
   }
 
