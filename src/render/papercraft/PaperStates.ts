@@ -333,7 +333,7 @@ export class PaperStates {
       const pip = new THREE.Group(); pip.name = 'mercy-pawn-pip';
       const notchMat = new THREE.MeshBasicMaterial({ color: '#f6ecd6', transparent: true, opacity: 0, depthWrite: false });
       const inkMat = new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0, depthWrite: false });
-      const s = 0.24 * K, pawnShape = new THREE.Shape();
+      const s = 0.345 * K, pawnShape = new THREE.Shape();
       pawnShape.moveTo(-0.62 * s, 0); pawnShape.lineTo(0.62 * s, 0); pawnShape.lineTo(0.42 * s, 0.22 * s); pawnShape.lineTo(0.2 * s, 0.3 * s);
       pawnShape.lineTo(0.24 * s, 0.78 * s); pawnShape.lineTo(-0.24 * s, 0.78 * s); pawnShape.lineTo(-0.2 * s, 0.3 * s); pawnShape.lineTo(-0.42 * s, 0.22 * s); pawnShape.lineTo(-0.62 * s, 0);
       const notch = new THREE.Mesh(new THREE.CircleGeometry(0.95 * s * 1.25, 24), notchMat);
@@ -343,8 +343,8 @@ export class PaperStates {
       body.position.y = -0.55 * s; head.position.y = 0.42 * s;
       notch.position.z = ring.position.z = 0; body.position.z = head.position.z = 0.001;
       pip.add(notch, ring, body, head);
-      // flat on the tile, at the front (toward the camera) of the disc
-      pip.rotation.x = -Math.PI / 2; pip.position.set(0, BOARD_Y + 0.012, R * 0.92); pip.renderOrder = 2;
+      // Leave the pawn on the front right arc, clear of the next rank and the Spirit King's shield.
+      pip.rotation.x = -Math.PI / 2; pip.position.set(R * 0.71, BOARD_Y + 0.012, R * 0.49); pip.renderOrder = 2;
       grp.add(pip); pipMats = [notchMat, inkMat];
     }
     let on = 0;
