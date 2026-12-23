@@ -3,7 +3,7 @@ import { Game } from '../../../game';
 import { parseSq } from '../../../rules/engine';
 import type { DramaMove } from '../drama';
 import { sentence } from '../texts';
-import { arc, castFlight, defend, signal, source } from './element';
+import { arc, castFlight, defend, release, signal, source } from './element';
 import { costume } from './gaze';
 
 const freeze: DramaMove = { yours: false, by: 0, from: 34, to: 34, piece: 'queen',
@@ -65,6 +65,14 @@ it('makes a distinct gesture for each public action without echoing a card or th
   expect(signal(step, true)).toBe('advance');
   expect(signal({ ...step, piece: null }, true)).toBeNull();
   expect(signal({ ...step, captured: [{ square: 42, side: 1, piece: 'pawn' }] }, false)).toBe('attack');
+});
+
+it('holds an open hand through a long cast at both speeds, without holding ordinary moves', () => {
+  for (const rate of [.5, 1]) {
+    expect(release('cast', rate)).toEqual({ duration: 900 * rate, fill: 'forwards' });
+    expect(release('attack', rate).fill).toBe('none');
+    expect(release('advance', rate).fill).toBe('none');
+  }
 });
 
 it('hands Leap and Freeze to their on-board kings and a plain order to the piece', () => {

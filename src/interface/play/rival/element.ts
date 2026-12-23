@@ -18,6 +18,12 @@ export function signal(move: DramaMove, earth: boolean) {
   return earth && move.piece && move.from !== move.to ? 'advance' : null;
 }
 
+/** The next action or handover lowers a casting arm. Other gestures end on their own. */
+export function release(kind: NonNullable<ReturnType<typeof signal>>, rate: number) {
+  if (kind === 'cast') return { duration: 900 * rate, fill: 'forwards' } as const;
+  return { duration: (kind === 'attack' ? 690 : 365) * rate, fill: 'none' } as const;
+}
+
 /** A king who stands up on the board receives his own cue before he sends the piece. */
 export function source(move: DramaMove) {
   return move.cast?.kind === 'power' && hasDecree(move.cast.name)
@@ -133,18 +139,18 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
     const earth = art.charge === null, fire = art.charge === 'fire', sky = art.charge === 'wings';
     const rate = pace(), kind = signal(move, earth);
     if (!rate || !kind || !body.naturalWidth) return false;
-    const duration = (kind === 'cast' ? 900 : kind === 'attack' ? 690 : 365) * rate;
+    const beat = release(kind, rate);
     const cueTime = kind === 'attack' ? cue(move.from, move.to, move.captured[0].square)
       : earth && kind === 'cast' ? { start: 30, end: 136 } : null;
     const begin = sky ? 'translateY(7%) scale(.66,1)' : fire ? 'translateY(5%) scale(.77,.94)' :
       earth ? 'translate(7%,-6%) rotate(10deg) scale(.84)' : 'translate(5%,-7%) scale(.88)';
     const full = fire || sky ? 'translateY(-2%) scaleX(1.04)' : earth ? 'translateY(1%) scale(1.025)' : 'translateY(2%) scale(1.02)';
-    const raised = cueTime ? cueTime.start * rate / duration : .18;
+    const raised = cueTime ? cueTime.start * rate / beat.duration : .18;
     // Cut only the arms. The crown, gaze and collar stay in place while the hands open.
-    actions.push(armour.animate([{ opacity: 0 }, { opacity: 0 }], duration),
+    actions.push(armour.animate([{ opacity: 0 }, { opacity: 0 }], beat),
       body.animate([{ opacity: 1, transform: begin }, { transform: full, offset: raised },
         { transform: 'none', offset: .39 }, { transform: 'none', offset: .82 },
-        { transform: begin, opacity: 1 }], duration));
+        { transform: kind === 'cast' ? 'none' : begin, opacity: 1 }], beat));
     if (kind === 'advance') return true;
     const cell = table.querySelector<HTMLElement>(source(move));
     const box = root.getBoundingClientRect(), field = table.getBoundingClientRect();
