@@ -489,6 +489,17 @@
   mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent),
     linear-gradient(transparent, #000 7%, #000 34%, transparent 49%);
 }
+/* Continue the sunlit top tread back to the landing. Use the stone between the leaves,
+   then blend out before the gold nosing. The plinth casts a short shadow on this face. */
+.kd-tread {
+  position: absolute;
+  inset: 0 0 72%;
+  background: linear-gradient(#050716ba 38%, #07091a77 49%, transparent 62%),
+    url('/ui/papercraft/landing.webp') 47% 19% / 145% 1020% no-repeat;
+  mask-image: linear-gradient(90deg, transparent 23.7%, #000 25.5%, #000 74.5%, transparent 76.3%),
+    linear-gradient(#000 71%, transparent 90%);
+  mask-composite: intersect;
+}
 .kd-cliff::before, .kd-cliff::after {
   content: '';
   position: absolute;
