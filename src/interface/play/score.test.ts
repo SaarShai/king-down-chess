@@ -20,7 +20,7 @@ function screen(search = '') {
   getSharedAudioContext();
   return { doc, storage };
 }
-afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); resetSharedAudioContextForTest(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks(); resetSharedAudioContextForTest(); });
 
 it('waits for a gesture, remembers Music independently and follows the master mute', async () => {
   const { storage } = screen();
@@ -70,4 +70,36 @@ it('reads only the committed board, defers a remote reveal and stops on hide or 
   expect(calls.stop).toHaveBeenCalledTimes(2);
   score.home();
   expect(calls.play).toHaveBeenLastCalledWith('menu');
+});
+
+it('keeps Learn on the menu score and switches to match music on a Practice or Daily board', async () => {
+  screen('?music=1');
+  const game = new Game(), score = soundtrack(true, () => game);
+  score.gesture();
+  await vi.dynamicImportSettled();
+  score.enter(false);
+  score.ready(true);
+  expect(calls.play).toHaveBeenLastCalledWith('menu');
+  expect(score.handover([], true)).toBeUndefined();
+  expect(calls.open).not.toHaveBeenCalled();
+  score.enter(false);
+  score.ready(false);
+  expect(calls.play).toHaveBeenLastCalledWith('match');
+  expect(calls.open).toHaveBeenCalledOnce();
+});
+
+it('plays a menu opened from a result and leaves the result quiet when the menu closes', async () => {
+  screen('?music=1');
+  const score = soundtrack(true);
+  score.gesture();
+  await vi.dynamicImportSettled();
+  vi.useFakeTimers();
+  score.end();
+  expect(calls.stop).toHaveBeenCalledOnce();
+  calls.play.mockClear();
+  score.overlay(true);
+  expect(calls.play).toHaveBeenCalledWith('menu');
+  score.overlay(false);
+  vi.advanceTimersByTime(125);
+  expect(calls.stop).toHaveBeenCalledTimes(2);
 });

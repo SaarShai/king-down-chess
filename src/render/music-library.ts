@@ -74,7 +74,7 @@ export class Library {
     this.keeping?.abort();
     const request = this.keeping = new AbortController();
     for (const path of [import.meta.url, ...Array.from(this.requested, url)]) {
-      if (request.signal.aborted) throw new Error('Music request cancelled');
+      if (request.signal.aborted) return;
       await fetch(path, { signal: request.signal }).then(r => r.body?.cancel()).catch(() => {});
     }
   }

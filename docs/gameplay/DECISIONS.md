@@ -49,7 +49,7 @@ Earlier sets keep their progress. Playing through that list never changes the st
 ## KD-2026-12-23-KEEP-SEATS
 
 **23 December 2026 · Lead, reported · Try.** “Keep the king who stands there. If his powers do not allow it, choose another and say why.”
-This replaces the unseen random Bot choice when a player adds powers to a fresh setup.
+**Replaces:** the unseen random Bot choice when a player adds powers to a fresh setup.
 The host keeps the Black seat in the Friend preview. Players can still choose the same king for both sides.
 The trial changes local setup choices only. [Branch and test](https://github.com/SaarShai/king-down-chess/blob/thousand/rival/src/interface/play/rival/setup.test.ts).
 

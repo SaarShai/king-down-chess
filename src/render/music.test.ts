@@ -7,6 +7,14 @@ import { Music } from './music';
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+// Keep timing tests independent of the selected number of instruments, filters and answer clips.
+const quartet: Score = {
+  bpm: 105, beats: 4, bars: 16, rate: 24000, guard: .25,
+  parts: ['a', 'b', 'c', 'd'].map((file, i) => ({
+    file, lufs: -20, mix: [i === 0 ? -32 : null, i === 1 ? -30 : null, i === 2 ? -28 : null, i === 3 ? -26 : null],
+  })),
+};
+
 it('keeps each simultaneous mix below the phone limits and records the source of every file', () => {
   const ledger = readFileSync('docs/sounds/LICENSES.md', 'utf8');
   let bytes = 0, decoded = 0;
@@ -23,7 +31,7 @@ it('keeps each simultaneous mix below the phone limits and records the source of
 });
 
 it('uses the same bar across the seam and handles both trimmed and padded MPEG frames', () => {
-  const s = scores.match, { loop, beat, bar } = grid(s);
+  const s = quartet, { loop, beat, bar } = grid(s);
   expect(beat * s.beats).toBeCloseTo(bar);
   expect(lineAfter(0, bar, loop - .6)).toBeCloseTo(loop);
   expect(lineAfter(0, bar, loop + .02)).toBeCloseTo(loop + bar);
@@ -32,7 +40,7 @@ it('uses the same bar across the seam and handles both trimmed and padded MPEG f
   expect(loopStart(s, base + 1358)).toBeCloseTo(s.guard + 576 / s.rate);
 });
 
-function audioHarness() {
+function audioHarness(score = quartet) {
   const params: { value: number; cancelScheduledValues: ReturnType<typeof vi.fn>; linearRampToValueAtTime: ReturnType<typeof vi.fn>; setValueAtTime: ReturnType<typeof vi.fn> }[] = [];
   function param() {
     const p = { value: 1, cancelScheduledValues: vi.fn(), linearRampToValueAtTime: vi.fn(), setValueAtTime: vi.fn() };
@@ -49,7 +57,6 @@ function audioHarness() {
     createBiquadFilter: () => ({ ...node(), type: '', Q: { value: 0 }, frequency: param() }),
   };
   const ctx = clock as unknown as AudioContext;
-  const score = scores.match;
   const audio = { length: Math.round((grid(score).loop + score.guard * 2) * score.rate) } as AudioBuffer;
   const buffers = new Map(score.parts.map(p => [p.file, audio]));
   return { ctx, clock, buffers, params, sources, score, audio, param };
@@ -128,9 +135,26 @@ it('decodes in series, skips a cancelled download and refuses an oversized track
   expect(library.buffers.size).toBe(0);
 });
 
+it('ends the first offline cache update quietly if the page hides between files', async () => {
+  const load = vi.fn().mockResolvedValueOnce({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })
+    .mockImplementation((_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('hidden')));
+    }));
+  vi.stubGlobal('fetch', load);
+  vi.stubGlobal('OfflineAudioContext', class {
+    decodeAudioData = async () => ({ length: 2_016_000, sampleRate: 24000, numberOfChannels: 2, duration: 84 });
+  });
+  const library = new Library();
+  await library.prepare({ ...quartet, parts: quartet.parts.slice(0, 1) });
+  const update = library.keep();
+  library.cancel();
+  await expect(update).resolves.toBeUndefined();
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
 it('rests after 45 seconds, leaves all stems running, and yields to a match ending', async () => {
   vi.useFakeTimers();
-  const { ctx, clock, sources, buffers } = audioHarness();
+  const { ctx, clock, sources, buffers, score } = audioHarness(scores.match);
   const log: { cue: string; volume: number }[] = [];
   vi.stubGlobal('__kdAudioLog', log);
   vi.spyOn(Library.prototype, 'prepare').mockImplementation(async function (this: Library) {
@@ -150,7 +174,7 @@ it('rests after 45 seconds, leaves all stems running, and yields to a match endi
   expect(log[1]).toMatchObject({ cue: 'mix-calm', volume: 2 });
   music.turn(board, { captures: 1, cast: false });
   expect(log[2].cue).toBe('mix-battle');
-  expect(sources).toHaveLength(4);
+  expect(sources.filter(s => s.loop)).toHaveLength(score.parts.length);
   music.stop();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(log.map(e => e.cue)).toEqual(['match-battle', 'mix-calm', 'mix-battle', 'stop']);

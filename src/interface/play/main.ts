@@ -1217,12 +1217,14 @@ function openNewGame(source: HTMLElement, opts: { opponent?: 'computer' | 'perso
     const controls = ['home-side-new', 'home-hero-new', 'home-summary', 'home-quick', 'home-friend'];
     const opener = controls.find(name => source.classList.contains(name));
     panel.element.addEventListener('close', () => {
+      if (opts.fromResult) arena.menu(false);
       panel.element.remove();
       if (source.isConnected || shell.route !== startRoute) return;
       if (opts.fromResult) screen.querySelector<HTMLElement>('.play-result-new')?.focus({ preventScroll: true });
       else if (opener) [opener, ...controls].map(name => root.querySelector<HTMLElement>(`.${name}`)).find(control => control?.getClientRects().length)?.focus({ preventScroll: true });
     });
     document.body.append(panel.element); panel.open(source); shell.openLayer(panel.close, panel.element, panel.back);
+    if (opts.fromResult) arena.menu(true);
   });
 }
 /**
@@ -1384,6 +1386,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (draft.steps.length) lastActions = [...draft.steps];
   }
   const practice = gauntletPrompt ? shell.route.practice : undefined;
+  const inLearn = !!gauntletPrompt && (practice === 'learn' || (!practice && learnLink() && !puzzleLink()));
   shell.go(onlineActive ? { place: 'online', entry: onlineState!.view!.game_id } : practice ? { place: 'game', practice } : { place: 'game' }, false, replaceRoute || !!practice);
   leaveHome();
   document.body.dataset.page = 'game';
@@ -1395,7 +1398,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (pieceView === 'symbols') applyPieceView();
     update(); drama.start(game, draft.position, player, 'puzzle', false, false);
     moveCursor(cursor);
-    arena.boardReady();
+    arena.boardReady(inLearn);
     enteredAt = performance.now();
     return;
   }
@@ -1680,7 +1683,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   });
   // The engine worker loads when the board can draw, so it does not hold the first frame (decision 44).
   void loaded.catch(() => {}).then(() => {
-    boardDrawn = true; boardStands(); if (own === generation) arena.boardReady();
+    boardDrawn = true; boardStands(); if (own === generation) arena.boardReady(inLearn);
     warmArmourIdle();
     // Both puzzle modes play written replies. Neither needs to load a search worker.
     if (own !== generation || onlineActive || gauntletPrompt) return;
