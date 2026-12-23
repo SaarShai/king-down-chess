@@ -7,6 +7,8 @@ import { warmCaptureMasks } from '../PaperCombat';
 import type { BoardState } from '../../effects/states';
 import { squareToWorld, TILE_SIZE, type PaperPieceHandle } from '../types';
 import { FIRE, brand, impactFire, openBurn, painting } from './Fire';
+import { fireStarter, SPARK } from './FireStarter';
+import { GLASS, reflect } from './Mirror';
 import { Caster } from './Crown';
 import { FLAME, forge, ignite } from './Flame';
 import { FROST, RIME, freeze, shell } from './Frost';
@@ -74,6 +76,7 @@ function mantle(art: string) {
 /** Lead into the normal impact clock, in milliseconds at full speed. */
 function gesture(c: Cast) {
   if (c.march) return 0;
+  if (c.name==='FireStarter') return SPARK;
   if (c.name==='Curse') return 459;
   if (c.name==='MorphP') return 349;
   if (c.name==='Rally') return c.first==null ? 323 : 246;
@@ -145,7 +148,9 @@ export class Stage {
         }, ()=>!document.hidden && this.context===context && !this.active && !this.scene.pixels);
       }
       this.recalls=hands.some(hand=>hand.some(id=>id==='Sacrifice'||id==='Salvation')) || kings.some(k=>k?.power==='Sacrifice');
-      for (const hand of hands) for (const name of hand) if (hasDecree(name)) {
+      for (const hand of hands) for (const name of hand) {
+        if (name==='MirrorB' || name==='Mirror') this.paint.load(painting('MirrorB'));
+        if (!hasDecree(name)) continue;
         const art=atlas(name,true);
         this.paint.load(art,art===BASTION ? this.guardReady : undefined);
         this.paint.load(painting(name));
@@ -211,7 +216,7 @@ export class Stage {
     this.shown.add(move);
     this.seen = this.animated = true;
     const art=this.material(name,before);
-    const cast: Cast = { move, name, art, target, ply: before.ply+1, actor: this.scene.getPiece(move.from), routes: [], pace, time: 0 };
+    const cast: Cast = { move, name, art, target, ply: before.ply+1, actor: this.scene.getPiece(move.from), routes: [], pace, time: move.via ? -GLASS : 0 };
     if (art===ECHO) cast.loan=borrow(this.context,before,move);
     if (art===DAWN) cast.returning=returning(before,move);
     if (name==='MorphP') cast.returning=choice(before,move);
@@ -242,7 +247,7 @@ export class Stage {
     this.active = cast;
     this.scene.requestRender();
     return {
-      lead: gesture(cast)*pace,
+      lead: (gesture(cast)-cast.time)*pace,
       pace,
       fixed: name==='DeathTouch',
       // Begin the standing prism during the crest so it grows straight out of the advancing ice.
@@ -367,7 +372,11 @@ export class Stage {
   private draw(cast: Cast) {
     const p = this.paint, {move,actor,time,impact,king} = cast;
     p.start(p.get(cast.art),king ? p.get(king.art) : null);
-    if (cast.march) {
+    if (time<0) {
+      reflect(p,move.from,move.to,cast.name,time+GLASS);
+    } else if (cast.name==='FireStarter') {
+      fireStarter(p,actor,move.from,move.to,time,impact);
+    } else if (cast.march) {
       march(p,king,cast.march,actor,move,time);
     } else if (cast.art===SNARE) {
       bind(p,actor,move.from,move.to,time,impact);
@@ -401,6 +410,8 @@ export class Stage {
       else openBurn(p,actor,move.from,move.to,time,cast.name);
     } else if (move.captures.length) impactFire(p,move.from,move.to,time-impact);
     else forge(p,move.from,move.to,time-impact);
+    // Keep the reflection over the first frames of the copied painting as it opens.
+    if (move.via && time>=0 && time<120 && !cast.loan) reflect(p,move.from,move.to,cast.name,time+GLASS);
     p.finish();
   }
 
