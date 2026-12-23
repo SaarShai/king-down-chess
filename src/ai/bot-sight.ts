@@ -30,24 +30,34 @@ export const FINISH_DEPTH = 6;
  * kinder mistake than a piece thrown away, and it looks like one that a person makes. A Pawn or more ahead he
  * relaxes: `ahead` multiplies both chances.
  */
-export const SIGHT = Object.freeze({ plain: 0.35, hard: 0.2, ahead: 0.3 });
+export const SIGHT = Object.freeze({ plain: 0.25, hard: 0.15, ahead: 0.1 });
 
 /**
- * The legal moves that Friendly sees, or undefined for all of them. He always sees a recapture on the square where
- * the player just captured, the capture of a piece that attacks his Queen or a Rook or of a Pawn about to
- * promote, each move out of check, and mate. Cards and powers are never hidden.
+ * A moment that nobody misses: the player just captured and the Bot can take back, or the Bot's Queen is attacked.
+ * Then he makes no gentle mistake (`GENTLE_PROFILE`, `seenMoves`).
+ */
+export function alarmed(game: Game): boolean {
+  const { pos, context } = game, last = game.history.at(-1)?.move;
+  if (last?.captures.length && game.legal.some(m => m.captures.includes(last.to))) return true;
+  return context.legalMoves({ ...pos, turn: (pos.turn ^ 1) as Color }).some(r => r.captures.some(sq => typeOf(pos.board[sq]) === Q));
+}
+
+/**
+ * The legal moves that Friendly sees, or undefined for all of them. He always sees each move out of check, mate, and
+ * the capture of a loud piece: one that attacks a Rook or can capture with check, or a Pawn within two steps of
+ * its last rank. Cards and powers are never hidden.
  */
 export function seenMoves(game: Game, seed: number): Move[] | undefined {
   if (game.inCheck) return;
-  const { pos, context } = game, last = game.history.at(-1)?.move, rng = mulberry32((seed ^ 0x6a09e667) >>> 0);
+  const { pos, context } = game, rng = mulberry32((seed ^ 0x6a09e667) >>> 0);
   const ease = materialLead(pos, pos.turn) >= 100 ? SIGHT.ahead : 1;
   const roll = Array.from({ length: 64 }, rng);
-  const threats = new Set(context.legalMoves({ ...pos, turn: (pos.turn ^ 1) as Color })
-    .filter(r => r.captures.some(sq => { const kind = typeOf(pos.board[sq]); return kind === Q || kind === R; })).map(r => r.from));
-  // A pawn one step from its last rank is as loud as an attack on the Queen.
-  const loud = (sq: number) => threats.has(sq) || (typeOf(pos.board[sq]) === P && sq >> 3 === (pos.turn ? 6 : 1));
+  const theirs = { ...pos, turn: (pos.turn ^ 1) as Color };
+  const threats = new Set(context.legalMoves(theirs).filter(r => r.captures.length &&
+    (r.captures.some(sq => typeOf(pos.board[sq]) === R) || context.inCheck(context.makeMove(theirs, r)))).map(r => r.from));
+  const loud = (sq: number) => threats.has(sq) || (typeOf(pos.board[sq]) === P && (pos.turn ? sq >> 3 >= 5 : sq >> 3 <= 2));
   const seen = game.legal.filter(m => {
-    if (!m.captures.length || m.power || m.captures.some(loud) || (last?.captures.length && m.captures.includes(last.to))) return true;
+    if (!m.captures.length || m.power || m.captures.some(loud)) return true;
     const chance = (moveMotif(pos, m) ? SIGHT.hard : SIGHT.plain) * ease;
     return m.captures.some(sq => roll[sq] < chance) || context.status(context.makeMove(pos, m)) === 'checkmate';
   });

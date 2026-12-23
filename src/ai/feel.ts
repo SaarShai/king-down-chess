@@ -101,7 +101,7 @@ export const FEEL_PROFILES: Readonly<Record<SkillName, Readonly<FeelProfile>>> =
  * The Gauntlet and the match server keep `FEEL_PROFILES.beginner`.
  */
 export const GENTLE_PROFILE: Readonly<FeelProfile> = Object.freeze({
-  ...FEEL_PROFILES.beginner, slip: 0.45, slipMax: 350, slipSpread: true,
+  ...FEEL_PROFILES.beginner, slip: 0.65, slipMax: 350, slipSpread: true,
 });
 
 export type FeelReason = 'best' | 'forcedMate' | 'softmax' | 'slip' | 'styleTie' | 'blindSpot';

@@ -5,11 +5,11 @@ import { mulberry32 } from '../gauntlet/rng';
 import { P, typeOf } from '../rules/engine';
 import { DEFAULT_RULES, setRules, type Rules } from '../rules/rules';
 import { botSearchOptions, gameBotOptions, legalBotMove } from './bot-policy';
-import { FINISH_DEPTH, FINISH_LEAD, materialLead, seenMoves, SIGHT } from './bot-sight';
+import { alarmed, FINISH_DEPTH, FINISH_LEAD, materialLead, seenMoves, SIGHT } from './bot-sight';
 import { FEEL_PROFILES, GENTLE_PROFILE } from './feel';
 import { moveMotif, threatMotif } from './perception';
 import { SHIPPED_VALUES } from './piece-values';
-import { resetSearchState, search, type SearchOptions } from './search';
+import { resetSearchState, search, searchOwned, type SearchOptions } from './search';
 
 afterEach(() => setRules());
 const PLAIN: Rules = { ...DEFAULT_RULES, kings: [null, null], hands: [[], []] };
@@ -43,25 +43,36 @@ describe('what the Bot of an ordinary match sees', () => {
     expect(seen / 2000).toBeLessThan(0.5);
   });
 
-  it('always sees a piece that attacks his Queen, and a Pawn about to promote', () => {
-    // The Pawn on b7 attacks the Queen on a8, and she can take it.
-    const game = at('q3k3/1P3ppp/8/8/8/8/5PPP/6K1 b - - 0 20');
-    for (let seed = 0; seed < 300; seed++) expect(lans(game, seenMoves(game, seed))).toContain('Qa8xb7');
-    const pawn = at('4k3/2P3pp/3b4/8/8/8/5PPP/6K1 b - - 0 20');
-    for (let seed = 0; seed < 300; seed++) expect(lans(pawn, seenMoves(pawn, seed))).toContain('Bd6xc7');
+  it('always sees a loud piece: it attacks a Rook, can capture with check, or is a Pawn about to promote', () => {
+    const sure = (fen: string, lan: string) => {
+      const game = at(fen);
+      for (let seed = 0; seed < 300; seed++) expect(lans(game, seenMoves(game, seed)), fen).toContain(lan);
+    };
+    sure('r3k3/1P3ppp/8/8/8/8/5PPP/6K1 b - - 0 20', 'Ra8xb7');
+    sure('4k3/2P3pp/3b4/8/8/8/5PPP/6K1 b - - 0 20', 'Bd6xc7');
+    sure('4k3/1p1p2pp/2P5/8/8/8/5PPP/6K1 b - - 0 20', 'b7xc6');
+    // Recorded match 1273: the Knight on b5 is about to fork on c7.
+    sure('qr1akbbs/ppppp3/3n2pp/1N3p2/8/1P1P4/P1P1PPPP/QR1AKBBS b - - 1 5', 'Nd6xb5');
   });
 
-  it('always sees a recapture, each move out of check, and mate', () => {
-    const recapture = at('4k3/5ppp/p7/1n6/8/3B4/5PPP/6K1 w - - 0 20', 'Bd3xb5');
-    const check = at('4k3/4Q3/8/8/8/8/8/6K1 b - - 0 20');
-    const mate = at('6k1/r4ppp/8/8/8/8/5PPP/R5K1 b - - 0 20', 'Ra7xa1');
-    expect(mate.status).toBe('checkmate');
-    const mateNext = at('6k1/r4ppp/8/8/8/8/5PPP/R5K1 b - - 0 20');
+  it('always sees each move out of check, and mate', () => {
+    const check = at('4k3/4Q3/8/8/8/8/8/6K1 b - - 0 20'), mateNext = at('6k1/r4ppp/8/8/8/8/5PPP/R5K1 b - - 0 20');
     for (let seed = 0; seed < 300; seed++) {
-      expect(lans(recapture, seenMoves(recapture, seed))).toContain('a6xb5');
       expect(seenMoves(check, seed)).toBeUndefined();
       expect(lans(mateNext, seenMoves(mateNext, seed))).toContain('Ra7xa1');
     }
+  });
+
+  it('makes no gentle mistake when he can take back, or when his Queen is attacked', () => {
+    const recapture = at('4k3/5ppp/p7/1n6/8/3B4/5PPP/6K1 w - - 0 20', 'Bd3xb5'), queen = at('q3k3/5ppp/8/8/8/5B2/5PPP/6K1 b - - 0 20');
+    const calm = at('4k3/5ppp/p7/8/8/3B4/5PPP/6K1 b - - 0 20');
+    expect([recapture, queen, calm].map(alarmed)).toEqual([true, true, false]);
+    for (const game of [recapture, queen]) {
+      const options = gameBotOptions(game, 'beginner');
+      expect(options.candidates?.gentle).toBeUndefined();
+      expect(options.rootMoves).toBeUndefined();
+    }
+    expect(gameBotOptions(calm, 'beginner').candidates?.gentle).toBe(true);
   });
 });
 
@@ -127,6 +138,20 @@ describe('the king hunt', () => {
     const total = (finish: boolean) => WON.reduce((sum, fen) => sum + turns(fen, finish), 0);
     expect(total(true)).toBeLessThan(0.8 * total(false));
   }, 60_000);
+
+  it('leaves nothing behind for the next plain search of the same game', () => {
+    const game = at(AHEAD), owner = {}, plan = { maxDepth: 4 };
+    const run = (finish: boolean, own: object = owner) => {
+      const { move, score } = searchOwned(own, game.rules, game.pos, { ...plan, ...(finish && { finish }) });
+      return { move, score };
+    };
+    resetSearchState();
+    const fresh = run(false, {});
+    run(false);
+    const hunted = run(true);
+    expect(hunted.score).not.toBe(fresh.score);
+    expect(run(false)).toEqual(fresh);
+  });
 
   it('changes no search that does not ask for it', () => {
     const { pos } = at('3qk3/r4ppp/8/8/8/8/3BRPPP/6K1 b - - 0 20'), run = (options: SearchOptions) => { resetSearchState(); const { score, nodes, move } = search(pos, { maxDepth: 3, ...options }); return { score, nodes, move }; };

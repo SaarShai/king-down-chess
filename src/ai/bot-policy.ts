@@ -3,7 +3,7 @@ import type { BossArchetypeId, GauntletMode } from '../gauntlet/types';
 import type { Color, Move, Position, Rules } from '../rules/engine';
 import { KINGS, PLAIN_KINGS, type KingName, type PowerName } from '../rules/rules';
 import type { Game } from '../game';
-import { FINISH_DEPTH, FINISH_LEAD, materialLead, seenMoves } from './bot-sight';
+import { alarmed, FINISH_DEPTH, FINISH_LEAD, materialLead, seenMoves } from './bot-sight';
 import { FEEL_PROFILES, GENTLE_PROFILE } from './feel';
 import type { SearchOptions } from './search';
 import type { SkillName } from './skill';
@@ -185,7 +185,7 @@ export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, bo
     const { candidates: _candidates, ...clean } = plan;
     return { ...clean, maxDepth: FINISH_DEPTH, finish: true };
   }
-  if (skill === 'casual') return plan;
+  if (skill === 'casual' || alarmed(game)) return plan;
   const rootMoves = seenMoves(game, seed);
   return { ...plan, candidates: Object.freeze({ ...plan.candidates!, margin: GENTLE_PROFILE.slipMax, gentle: true as const }), ...(rootMoves && { rootMoves }) };
 }

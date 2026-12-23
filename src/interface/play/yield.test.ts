@@ -46,6 +46,17 @@ describe('the Bot king offers his crown', () => {
     expect(crownOffer(walk(BEATEN, 11), ask())).toBe(11);
   });
 
+  it('asks with White too', () => {
+    // The same match with the colours changed: the Bot is White, on the move.
+    const game = new Game('RNBQKBNR', { ...PLAIN, threefold: false, fiftyMove: false });
+    game.load(game.context.fromFen('6k1/3q1ppp/8/8/8/8/5PPP/6K1 w - - 0 30'));
+    for (let turn = 1; turn < 10; turn++) {
+      expect(crownOffer(game, ask({ bot: 0 }))).toBeNull();
+      expect(game.playLan(turn % 2 ? ['Kg1-h1', 'Kg8-h8'] : ['Kh1-g1', 'Kh8-g8'])).toBe(2);
+    }
+    expect(crownOffer(game, ask({ bot: 0 }))).toBe(10);
+  });
+
   it('gives the same answer after a reload', () => {
     const game = walk(BEATEN, 12), again = new Game('RNBQKBNR', game.rules);
     again.load(again.context.fromFen(BEATEN));
