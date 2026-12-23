@@ -51,8 +51,10 @@ describe('the final seat of the Bot king', () => {
 
   it('shows the losing Shadow bareheaded and restores the correct colour on either side', () => {
     expect(opponentPose(undefined, 1, true)).toMatchObject({ view: 'guard', file: 'at-rest' });
-    expect(opponentPose('Shadow', 0, true).file).toBe('bow-shadow-w');
-    expect(opponentPose(undefined, 0, true).file).toBe('bow-spirit-w');
+    expect(opponentPose('Shadow', 0, true).file).toBe('at-rest-shadow-w');
+    expect(opponentPose(undefined, 0, true).file).toBe('at-rest-spirit-w');
+    expect(opponentPose('Shadow', 0, true, true).file).toBe('bow-shadow-w');
+    expect(opponentPose(undefined, 0, true, true).file).toBe('bow-spirit-w');
   });
 
   it('uses only the unbroken portrait for a win, and only the kneeling part of a bow for a loss', () => {
@@ -63,12 +65,11 @@ describe('the final seat of the Bot king', () => {
         expect(standing.view).toBe('crowned');
         expect(standing.file).toBe(suit);
         const down = opponentPose(king, side, true);
-        if (suit === 'shadow-b' || ['Frost', 'Mud', 'Flame', 'Stratus'].includes(king)) {
-          expect(down.view).toBe('guard');
-          expect(down.file).toBe(suit === 'shadow-b' ? 'at-rest' : 'at-rest-' + suit);
-          expect(down.crop).toEqual({});
-        } else expect(down.file).toBe('bow-' + suit);
+        expect(down.view).toBe('guard');
+        expect(down.file).toBe(suit === 'shadow-b' ? 'at-rest' : 'at-rest-' + suit);
+        expect(down.crop).toEqual({});
         const fallback = opponentPose(king, side, true, true);
+        expect(fallback.view).toBe('bow');
         expect(fallback.file).toBe('bow-' + suit);
         const w = parseFloat(fallback.crop.width!), x = parseFloat(fallback.crop.left!);
         expect(-x / w).toBeGreaterThan(keyPose(king, !!side, true).split);
