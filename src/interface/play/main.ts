@@ -1257,7 +1257,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   gameHelp?.close(); closeGuidePanel();
   endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; const own = generation; engine.cancel(); stopCoach(); endEntry(); endCardFlight(); cancelCheckPulse(); endReply = null;
   // A rematch keeps the board and its loaded art: no new load, so no empty frame.
-  const keep = fromHome || freshDraft || gauntletActive && !screen?.dataset.seal ? undefined : board;
+  const keep = fromHome || freshDraft || gauntletActive && !screen?.dataset.seal && screen?.dataset.trap !== 'opening' ? undefined : board;
   const sameSeat = keep && gauntletPrompt && screen.dataset.seal && resumed?.player === player && !scrollOpen;
   if (sameSeat) cells[cursor].tabIndex = -1;
   if (!keep) { board?.dispose(); board = undefined; }
@@ -4209,6 +4209,7 @@ function mountLinkedPuzzle(route: Route): boolean {
     wait.close();
     gauntletRun = mountDailyPuzzles({
       play: playDailyPuzzle,
+      trap: () => board && { screen, board, animate, skip: skipBoard, rewind: rewindStep, draw: drawMarks },
       notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true }); else announce(line); },
       // A solve plays the board's win moment (puzzleWin), as in Learn. The controller plays no win cue.
       solved: (line, more) => {
