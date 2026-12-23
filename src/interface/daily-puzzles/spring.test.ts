@@ -27,6 +27,8 @@ it('only shows a legal response to a completed planted mistake throughout the se
   for (const puzzle of SEASON_1) {
     const game = puzzleGame(puzzle), trap = puzzle.trap!;
     expect(game.playLan([trap.lan]), puzzle.id).toBe(1);
+    expect(trap.why.trim(), puzzle.id).not.toBe('');
+    expect(judgeTurn(puzzle, game), puzzle.id).toEqual({ kind: 'wrong', trapWhy: trap.why });
     const response = trapReply(game, trap.reply);
     if (!trap.reply || game.pos.turn === game.history[0].pos.turn) {
       expect(response, puzzle.id).toBeUndefined();
