@@ -1,5 +1,5 @@
 import type { Checker } from '../../move-text';
-import { pulse, reducedMotion } from '../play/fx';
+import { later, pulse, reducedMotion } from '../play/fx';
 import { followCheck, layer, type Animate } from './camera';
 import { endingPace, impact, shower, title } from './beats';
 import { trophy, type Monarchs } from './crest';
@@ -10,6 +10,27 @@ import './ending.css';
 export { crownResult, quietResult } from './crest';
 
 let seenMate = false;
+
+/** Give the score, the board and the controls separate frames under the close-up.
+ * All three cues use the game clock, so a skip can cancel them together. */
+export function behindPortrait(score: () => void, kneel: () => void, show: () => void) {
+  return [later(200, score), later(275, kneel), later(360, show)];
+}
+
+export function afterLayout(element: HTMLElement, action: () => void) {
+  requestAnimationFrame(() => { if (element.isConnected) action(); });
+}
+
+/** The board already has the staged check. Load the styles and scene code
+ * in the idle time before confirmation. Never advance a clock or show a result. */
+export function prepareMate(stillMated: () => boolean) {
+  const prepare = () => {
+    if (document.hidden || reducedMotion() || !stillMated()) return;
+    void Promise.all([import('./fall'), import('./court'), import('./preview')]).catch(() => {});
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(prepare, { timeout: 240 });
+  else setTimeout(prepare, 64);
+}
 
 /** On a board without a film, a tap beside the board ends the short hold too. */
 export function skipHold(screen: HTMLElement, show: () => void) {
@@ -44,7 +65,7 @@ interface Mate extends Monarchs {
 /** The game owns the fall and the result deadline. This layer can leave at any point.
  * Once the card is ready, the last beat plays over it and never delays a game action. */
 export function showMate({ screen, board, cells, square, army, threats = [], king, dark, winner, won, plain, fast, skip }: Mate) {
-  const root = layer(screen, 'ending');
+  const root = layer(null, 'ending');
   root.setAttribute('aria-hidden', 'true');
   root.dataset.outcome = won ? 'win' : 'loss';
   const scope = new AbortController(), { signal } = scope, start = performance.now();
@@ -59,6 +80,8 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
   };
   function clear(landed = false) {
     if (signal.aborted) return;
+    screen.removeEventListener('click', tap, { capture: true });
+    screen.removeEventListener('keydown', key, { capture: true });
     scope.abort(landed ? 'landed' : 'skipped');
     for (const id of timers) clearTimeout(id);
     for (const a of animations) a.cancel();
@@ -67,7 +90,7 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
   }
   let ready = false;
   const dismiss = () => { if (!signal.aborted && !ready) skip(); clear(); };
-  screen.addEventListener('click', e => {
+  function tap(e: MouseEvent) {
     // Only visible controls receive taps. A tap on the film cannot start a rematch.
     const target = e.target instanceof Element ? e.target : null;
     const landing = root.hasAttribute('data-settling');
@@ -77,27 +100,35 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
       if (ready) screen.querySelector<HTMLButtonElement>('.play-result-actions button')?.focus({ preventScroll: true });
     }
     dismiss();
-  }, { signal, capture: true, once: true });
-  screen.addEventListener('keydown', e => {
+  }
+  function key(e: KeyboardEvent) {
     if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') {
       e.preventDefault(); e.stopImmediatePropagation(); dismiss();
     } else if (e.key === 'Tab') dismiss();
-  }, { signal, capture: true });
+  }
+  screen.addEventListener('click', tap, { capture: true, once: true });
+  screen.addEventListener('keydown', key, { capture: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) dismiss(); }, { signal });
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', e => { if (e.matches) dismiss(); }, { signal });
   window.addEventListener('resize', dismiss, { signal });
   window.addEventListener('pagehide', dismiss, { signal });
   window.addEventListener('popstate', dismiss, { signal });
+  let mounted = false;
+  const mount = () => {
+    if (mounted || signal.aborted || !screen.isConnected) return;
+    mounted = true;
+    const push = followCheck(screen, root, board, cells, square, threats, animate);
+    screen.dataset.finale = 'play';
+    screen.append(root);
+    after(1110, () => push?.cancel());
+  };
   const after = (ms: number, fn: () => void) => timers.push(window.setTimeout(() => {
+    mount();
     if (root.isConnected) fn(); else clear();
   }, Math.max(0, start + ms * pace - performance.now())));
 
-  screen.dataset.finale = 'play';
-  // Let the move and its marks paint before measuring the camera path.
-  after(20, () => {
-    const push = followCheck(root, board, cells, square, threats, animate);
-    after(1110, () => push?.cancel());
-  });
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(mount);
+  else mount();
   // The camera is available offline. Only start the cut if a king can appear on time.
   let award: HTMLElement | undefined;
   void import('./fall').then(({ fallScene, fallScore, returnLight, settle }) => {
