@@ -6,6 +6,7 @@ import './sides.css';
 import './menus.css';
 import './reading-b.css';
 import './table.css';
+import './rivals.css';
 import '../../render/papercraft/Preview.css';
 import { crownResult, quietResult, showMate, skipHold } from '../crown/ending';
 import { flashCheck, survivors } from '../crown/check';
@@ -79,10 +80,11 @@ import { playScreen, showFilm, statusParts, type Art } from './home';
 import { openGate } from './title/gate';
 import { handOffPlay } from './title/opening';
 import { clearResult, markedResult, markResult } from './result-mark';
+import { countRival, rivalEnding, rivalScore } from './rivals';
 import { newGamePanel } from './setup-table';
 import { SoloClock, clockFace, clockWords, incrementFlash, lowTimeMs, newClock, type SoloClockState } from './solo-clock';
 import { dismissSheet, gameMenu, settingsSheet, swipeSheet, switchSetting, type Settings } from './menus';
-import { createTryPieceDraft, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
+import { createTryPieceDraft, isTryScene, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { createCoachHost, whatIfLine, type CoachHost } from './what-if';
 import { allowedAvatarUrl } from '../../account/public-config';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
@@ -257,6 +259,7 @@ let trySpotlight: TrySpotlight | null = null, cheered: TrySpotlight | null = nul
 let beforeTry: Choices | null = null;
 let playedOptions = options;
 let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
+let resultSeen = false, resultScore: ReturnType<typeof rivalScore>;
 // The Solo Gauntlet loads for a Gauntlet link or a saved run. A battle in play writes its run, never the saved game.
 let gauntletPolicy: BossPolicy | undefined;
 let gauntletActive = false, gauntletSkill: SkillName | null = null, gauntletBoss: { title: string; tier: string; portrait: string } | null = null;
@@ -1250,7 +1253,7 @@ function resumeGame(source: HTMLButtonElement, memory: boolean) {
 const inMemory = () => liveGame && writer.lost && !writer.blocked && (game.history.length > 0 || draft.length > 0 || !!arrangement || game.backRank === '');
 function endEntry() { starting = 0; endVersus?.(); endVersus = null; drama.left(); }
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
-async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute }: { quick?: boolean; replaceRoute?: boolean } = {}) {
+async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; finished?: { resigned: Color | null; at: number } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute }: { quick?: boolean; replaceRoute?: boolean } = {}) {
   if (starting && !(gauntletPrompt && screen?.dataset.seal && resumed)) return;
   const battle = gauntletActive ? gauntletOpen : -1;
   if (battle < 0) gauntletPolicy = undefined;
@@ -1343,6 +1346,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   enteredAt = undefined;
   freshLine = newLine();
   resources = []; shown = null; replySteps = []; resigned = finished?.resigned ?? null; liveGame = !finished;
+  resultSeen = !!finished;
+  resultScore = finished ? rivalScore(finished.at, rivalName()) : undefined;
   ended = !!finished; fault = null; thinking = arrangement || finished ? false : onlineActive ? !onlineState?.draft : game.pos.turn === cpu() && game.status === 'playing'; cursor = arrangement ? player ? 63 : 0 : firstSquare(game.pos.board, player);
   // A try link selects its piece at once: its moves show, and one tap plays the signature move.
   selected = trySpotlight ? trySpotlight.square : null; inspected = null; choice = []; reading = finished ? 'result' : 'normal'; last = ''; lastActions = []; playingAction = null; beat?.cancel(); casting?.cancel(); markFocus = undefined; nextMarksAt = 0; notice = ''; resultCause = finished ? resultLine() : '';
@@ -2455,13 +2460,24 @@ function buildClock(): HTMLElement {
   node.append(el('span', 'play-clock-owner', text.clockLabel), row, cap, say);
   return node;
 }
+/** A reload can interrupt the final animation before the result card is drawn. */
+function rememberSoloResult() {
+  if (onlineActive || gauntletActive) return;
+  const record = snapshot(draft, resigned, player), at = markResult(record);
+  if (at === undefined || trySpotlight || isTryScene(record.fen)) return;
+  const end = rivalEnding(game, player, resigned, timedOutGame);
+  if (end) resultScore = countRival(at, rivalName(), end);
+}
 /** The player's side ends the game: Resign, or a clock with no time left (`onTime`: the result reads "Out of time."). */
 function concede(onTime: boolean) {
   gameHelp?.close(); generation++; engine.cancel(); holdCoach(false); board?.skip(); thinking = false;
   if (onTime) { casting?.cancel(); clearChoice(); selected = inspected = null; }
   while (draft.length) draft.undo(); draft.armed = null; shown = null; board?.setPosition(game.pos, game.context);
   arrangement = undefined;
-  ended = true; resigned = player; timedOutGame = onTime; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules)); if (save(true)) store(ARRANGE_KEY, 'null'); resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
+  ended = true; resigned = player; timedOutGame = onTime; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules));
+  if (save(true)) store(ARRANGE_KEY, 'null');
+  rememberSoloResult();
+  resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
   drama.ended(game, onTime ? 'timeout' : 'resignation');
 }
 let clearGlint: (() => void) | undefined;
@@ -2546,6 +2562,7 @@ function lastKings() {
 function showResult(deadline = armResult()) {
   gameHelp?.close(); closeStaleDialogs();
   ended = true; thinking = false; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules));
+  rememberSoloResult();
   drama.ended(game);
   const status: Status = game.status;
   const won = game.pos.turn === cpu();
@@ -2931,7 +2948,8 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     block.append(body, actions); detail.append(block); void document.fonts.ready.then(fitResult); return;
   }
   if (reading === 'result') {
-    const back = gauntletActive || markResult(snapshot(draft, resigned, player));
+    const back = gauntletActive || resultSeen;
+    resultSeen = true;
     const won = game.status === 'checkmate' && game.pos.turn === cpu(), lost = resigned != null || (game.status === 'checkmate' && !won);
     const outcome = won ? 'win' : lost ? 'loss' : 'draw';
     const result = resultText(game.status, resigned != null, game.pos.turn, player, timedOutGame, rivalName());
@@ -2944,6 +2962,13 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const sheet = resultSheet(gameFacts(game, elapsedGame()), player, gauntletBoss?.tier ?? text[gameLevel], rivalName());
     for (const [value, label] of sheet.facts) { const cell = el('p'); cell.append(el('strong', '', value), ' ', el('small', '', label)); numbers.append(cell); }
     body.append(seal, el('h3', '', result.title), el('p', 'play-result-cause', result.cause));
+    if (resultScore) {
+      const { you, king } = resultScore, name = rivalName();
+      const line = el('p', 'rival-score'), visible = el('span', '', `You ${you} · ${name} ${king}`);
+      visible.setAttribute('aria-hidden', 'true');
+      line.append(visible, el('span', 'kd-sr', `You have won ${you} ${you === 1 ? 'game' : 'games'}. The ${name} has won ${king}.`));
+      body.append(line);
+    }
     const what = whatIfResult(outcome);
     if (what) Object.assign(card.dataset, { whatifGraded: String(what.graded), whatifPlies: String(what.plies), whatifRevealMs: what.ms.toFixed(1) });
     if (what?.line) { const line = el('p', 'play-result-whatif', what.line); line.dataset.revealMs = what.ms.toFixed(1); body.append(line); }

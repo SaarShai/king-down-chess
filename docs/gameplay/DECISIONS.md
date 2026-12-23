@@ -5,6 +5,21 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-23-MEMORY
+
+**23 December 2026 · Saar, reported by the lead · Ship.** “yes, build the shadow king's memory”
+
+After a Bot match, the result shows your wins and the opposing king’s wins on this device.
+Each king keeps one score across both colours. Draws leave the two numbers unchanged.
+When no match waits, Home recalls the last counted result in one line below Play.
+
+Checkmate, time loss, draws and resignations after your first completed turn count once.
+Online games, puzzles, practice, teaching positions, the Gauntlet and piece trials stay out.
+The record stays separate from accounts and saved games.
+
+**Replaces:** showing only the individual match result and leaving Home without a record of it.
+[Branch and tests](https://github.com/SaarShai/king-down-chess/blob/thousand/memory/src/interface/play/rivals.test.ts).
+
 ## KD-2026-12-23-PIXEL-BOARD
 
 **23 December 2026 · Saar, reported by the lead · Ship.** “bring it all over. let's have the option to toggle (a picker) between paper and pixel art in the settings.”
