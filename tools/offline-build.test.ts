@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import type { OutputAsset, OutputBundle, OutputChunk } from 'rolldown';
 import { build, loadConfigFromFile, mergeConfig } from 'vite';
 import { expect, it } from 'vitest';
-import { offlineCacheFiles } from '../vite.config';
+import { offlineCacheFiles, pageWithoutNotes } from '../vite.config';
 import { isCharacterRuntimePublic } from './lib/character-runtime-public.mjs';
 import { privateRuntimeData, validateManifest, validateRuntimeImage } from './lib/character-runtime-guard.mjs';
 
@@ -809,4 +809,17 @@ it('adds both public pages and the interface graph', () => {
     expect(allowlist, file).toContain(file); expect(precache, file).toContain(file);
   }
   for (const file of ['assets/account.js', 'assets/private-runtime.js', 'auth/callback.html']) expect(allowlist).not.toContain(file);
+});
+
+it('takes only the source notes out of a game page', () => {
+  expect(pageWithoutNotes("<head>\n  <!-- A note\n  on two lines. -->\n  <a href=\"https://a.test//b\">x</a><!-- end -->\n<script>\n  // A note.\n  const url = 'https://a.test'; // stays\n</script>\n"))
+    .toBe("<head>\n  <a href=\"https://a.test//b\">x</a>\n<script>\n  const url = 'https://a.test'; // stays\n</script>\n");
+  for (const page of ['index.html', 'next.html']) {
+    const source = readFileSync(page, 'utf8'), out = pageWithoutNotes(source), code = (html: string) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
+    expect(out).not.toMatch(/<!--|^\s*\/\//m);
+    expect(code(out)).toHaveLength(code(source).length);
+    for (const script of code(out)) expect(() => new Function(script)).not.toThrow();
+    const kept = source.split('\n').filter(line => out.includes(line)).length;
+    expect(kept).toBeGreaterThan(source.split('\n').length - 30);
+  }
 });
