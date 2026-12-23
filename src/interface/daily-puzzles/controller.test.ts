@@ -220,8 +220,12 @@ describe('the run on the game page', () => {
     expect(h.calls.notice).toEqual([`${ownerWords(puzzle.trap!.why)} You can keep trying at zero hearts.`]);
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 0, missed: true, puzzleIndex: 0 });
     expect(doc.body.querySelector('.kd-gauntlet-hearts')!.getAttribute('aria-label')).toMatch(/keep trying at zero hearts/);
-    solve(h.boards[1], 0);
+    h.boards[1].playLan([puzzle.trap!.lan]);
     expect(run.turnDone(h.boards[1])).toBe(true);
+    await flush();
+    expect(h.calls.notice[1]).toBe(ownerWords(puzzle.trap!.why));
+    solve(h.boards[2], 0);
+    expect(run.turnDone(h.boards[2])).toBe(true);
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 0, results: ['retry'], puzzleIndex: 1 });
   });
 
