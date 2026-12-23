@@ -1198,3 +1198,8 @@ it('tells each player who stopped the game, only with a recorded decision', () =
   expect(ended(0)).toBe('You ended the game. No result.');
   expect(ended(null)).toBe('The game ends with no result.');
 });
+
+it('keeps hyphenated player names in an announcement', () => {
+  expect(personWords('The bot plays chess-bot.')).toBe('The opponent plays chess-bot.');
+  expect(personWords("chess-bot's turn. bot-chess selected End turn.")).toBe("chess-bot's turn. bot-chess selected Send.");
+});
