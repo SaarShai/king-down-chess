@@ -9,7 +9,7 @@ import { SAVE_KEY } from '../../screen/save';
 import { DEFAULT_OPTIONS } from './new-game';
 import { gameKeyOf, readStored, rulesOf, snapshot } from './saved';
 import { text } from './texts';
-import { TRY_PIECES, createTryPieceDraft, parseTryPiece, signatureDone, spotlightOf, tryDraftFromSearch, tryGame, trySignature, type TryPiece } from './try-piece';
+import { TRY_PIECES, createTryPieceDraft, isTryScene, parseTryPiece, signatureDone, spotlightOf, tryDraftFromSearch, tryGame, trySignature, type TryPiece } from './try-piece';
 import { DraftTurn } from './turn';
 
 const scene = (piece: TryPiece): Game => tryGame(createTryPieceDraft(piece));
@@ -45,6 +45,7 @@ describe('try scenes', () => {
       expect(draft).toMatchObject({ setup: 'pieces', level: 'casual', sideChoice: 'light', player: 0 });
       expect(draft.rules.kings).toEqual([null, null]);
       expect(toFen(game.pos)).toBe(draft.fen);
+      expect(isTryScene(snapshot(new DraftTurn(game)).fen)).toBe(true);
       // The preview is the scene, so the first frame preloads the right art.
       expect(toFen(draft.game.pos)).toBe(draft.fen);
       expect(game.status).toBe('playing');

@@ -6,7 +6,7 @@ import { GameRules } from '../../game-rules';
 import { pieceGuide } from '../../read';
 import type { PieceType } from '../../rules/engine';
 import type { Move, Position } from '../board-api';
-import { sqName, typeOf, colorOf, isMarkTag, moveNumber, returnable, TAG_POWER, followSq, type Color, A, B, G, K, L, M, N, O, P, Q, R, S } from '../../rules/engine';
+import { sqName, typeOf, colorOf, isMarkTag, moveNumber, returnable, TAG_POWER, followSq, type Color, A, B, CAPITAL, G, K, L, M, N, O, P, Q, R, S } from '../../rules/engine';
 import type { DraftTurn } from './turn';
 import type { Rematch } from '../people/controller';
 import type { CardName, KingName } from '../../rules/rules';
@@ -141,10 +141,14 @@ export function armedCost(moves: readonly Move[], rules: GameRules['rules']): st
 }
 
 /** Position-specific reasons supplement the board's check, spent-card and wrong-turn messages. */
-export function cardCondition(draft: DraftTurn, id: CardName): string {
+export function cardCondition(draft: DraftTurn, id: CardName, online = false): string {
   const { rules } = draft.game, pos = draft.now, side = pos.turn;
   const first = rules.fromMove[id];
   if (first && moveNumber(pos) < first) return `Available from move ${first}.`;
+  if (id === 'Burn' && !online) {
+    const occupied = CAPITAL.some(sq => pos.board[sq] && colorOf(pos.board[sq]) !== side);
+    return occupied ? 'Burn adds no legal capture there.' : 'No enemy stands on those squares.';
+  }
   if (id === 'Sacrifice' || id === 'Salvation') {
     const reserve = pos.lost?.slice(side * 16, side * 16 + 16);
     if (!reserve?.some(count => count > 0)) return 'Needs a captured ally.';
@@ -386,8 +390,8 @@ export const panelText = {
   randomLine: 'The pieces on the back rank start in a random order.',
   manualLine: 'Arrange your pieces on the board before the first move.',
   yourKing: 'Your king', power: 'King power', unavailable: "With cards, this king's powers come as cards.",
-  changedKing: (from: string, to: string) => `With cards, ${to} replaces ${from}. Turn cards off to restore it.`,
-  changedKings: (own: string, bot: string) => `With cards, your king is ${own} and Bot Brain’s is ${bot}. Turn cards off to restore your choices.`,
+  changedKing: (from: string, to: string) => `With cards, kings need an always-on power. ${to} replaces ${from}. Turn cards off to restore it.`,
+  changedKings: (own: string, bot: string) => `With cards, your king is ${own} and Bot Brain’s is ${bot}. Both need always-on powers. Turn cards off to restore your choices.`,
   cardLine: (names: readonly string[]) => names.length === 4 ? `Your 4 cards: ${names.slice(0, 3).join(', ')} and ${names[3]}.` : 'Randomized 4 cards hand.',
   needFour: 'You must select at least 4 cards',
   opponentKing: 'Opponent king', randomKing: 'Random king', locked: 'Locked',

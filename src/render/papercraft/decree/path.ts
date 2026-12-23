@@ -75,7 +75,7 @@ export function arc(a: Point, b: Point, bend: number, t: number) {
   return { x: t===1 ? b.x : a.x+x*t-y*u, y: t===1 ? b.y : a.y+y*t+x*u, dx: x-y*v, dy: y+x*v };
 }
 
-export interface Scar { square: number; ply: number; from?: number; art?: string; pair?: boolean }
+export interface Scar { square: number; ply: number; from?: number; art?: string; pair?: boolean; control?: boolean }
 
 /** A scorch stays through the reply. Going back to the unplayed position removes it. */
 export function visibleScars(scars: readonly Scar[], ply: number) {
