@@ -1341,8 +1341,9 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     }
     if (starting || shell.route !== route) return;
     // A Gauntlet battle or puzzle that the player left (or that a newer one replaced) in the wait does not open.
+    if (battle >= 0 && (!gauntletActive || battle !== gauntletOpen)) return;
     // Nor does a match when a puzzle has opened in the wait: it would play under the puzzle's title with no save.
-    if (battle !== (gauntletActive ? gauntletOpen : -1)) return;
+    if (battle < 0 && gauntletActive) return;
   }
   if (!resumed) {
     const current = readSave();
