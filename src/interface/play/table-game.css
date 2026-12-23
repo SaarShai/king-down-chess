@@ -910,6 +910,10 @@ body[data-page=game] #app { background: var(--night); }
 :root .play-game[data-puzzle-cheer=true][data-layout=portrait] > .play-reader[data-has-live-info=true]:not([data-floating=true]) {
   max-height: calc(var(--turn-top, var(--commit-y)) - var(--board-y) - var(--board) - 14px);
 }
+/* The explanation starts at the top of the tray, so it starts under the beam of the frame (--drop to the beam, --c its size). */
+:root .play-game[data-puzzle-cheer=true][data-layout=portrait] > .play-reader:not([data-floating=true]) {
+  padding-top: max(2px, calc(var(--drop, 0px) + var(--c, 0px) - 5px));
+}
 .play-game[data-puzzle-cheer=true][data-form=compact][data-layout=portrait] > .play-reader:not([data-floating=true]) {
   left: 12px; width: calc(100% - 24px);
 }
