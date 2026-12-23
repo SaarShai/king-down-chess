@@ -2829,7 +2829,7 @@ function whatIfResult(outcome: 'win' | 'loss' | 'draw') {
   whatIf = { identity: game.identity, line: whatIfLine(report, game.history, cards(player), outcome), ms: report.revealedInMs, graded: report.gradedPlayerPlies, plies: report.totalPlayerPlies };
   return whatIf;
 }
-// Preparing the result picture is expensive. It is only needed when a player opens Menu.
+// Menu keeps its full preview when the result also offers a single press.
 const shareFor = new WeakMap<HTMLElement, () => HTMLButtonElement>();
 function renderReader(actions?: HTMLElement, looking?: number) {
   if (!detail) return;
@@ -2882,7 +2882,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     if (state.view?.status === 'finished' && state.view.result && state.rematch !== 'theirs') {
       const summary = summaryOfGame(game, state.view.seat, { opponent: state.view.kind === 'solo' ? 'computer' : 'person',
         king: game.rules.kings[state.view.seat], result: state.view.result });
-      if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce));
+      if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce, body));
     }
     finishActions(actions);
     block.append(body, actions); detail.append(block); void document.fonts.ready.then(fitResult); return;
@@ -2913,7 +2913,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     actions.append(...gauntletActive ? [] : [rematch, ...resultOffers(lost)], button('Home', { onPress: () => home() }));
     if (game.history.length) actions.append(reviewLastMove([result.title, result.cause].filter(Boolean).join(' · ')));
     const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });
-    if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce));
+    if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body));
     finishActions(actions);
     card.append(body, actions);
     if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(card, won, lastKings());

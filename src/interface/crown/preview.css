@@ -23,3 +23,69 @@
   .crown-preview > canvas { max-width: calc((100dvh - 121px) * 1.90476); grid-row: 1 / span 2; }
   .crown-preview > div { display: flex; flex-direction: column-reverse; }
 }
+
+/* This sits inside the existing score, outside the action rows. */
+.play-result-body:has(.crown-print) {
+  position: relative;
+  --print-width: clamp(74px, 25cqw, 116px);
+}
+.play-game button.crown-print {
+  box-sizing: border-box; appearance: none; cursor: pointer; touch-action: manipulation;
+  position: absolute; inset: 0 0 0 auto; height: fit-content; align-self: center; margin: auto 0;
+  width: var(--print-width); min-width: 44px; min-height: 44px; padding: 3px;
+  display: grid; align-items: center; justify-items: center; gap: 3px;
+  color: #ffe7af; font: 700 1rem/1 var(--font-reading);
+  background: linear-gradient(170deg,#354f4a,#0d292f 55%) padding-box,
+    linear-gradient(135deg,#fff1b2,#a96b22 17%,#ebb75f 45%,#fff1ab 75%,#956029) border-box; border: 1px solid transparent;
+  border-radius: 6px; corner-shape: bevel; box-shadow: inset 0 0 0 1px #101e25, 0 2px 4px #020a0e6b;
+}
+.crown-print[data-shape=wide] { grid-template-columns: 1fr 2fr; }
+.crown-print[data-shape=wide] .table-icon { justify-self: end; width: 15px; height: 15px; color: #ffe7af; }
+.crown-print[data-shape=wide] span { justify-self: start; }
+.crown-print canvas { grid-column: 1/-1; display: block; width: 100%; height: auto; border-radius: 2px; }
+.play-game button.crown-print:hover { color: #fff; filter: brightness(1.17); }
+.play-game button.crown-print:focus-visible { outline: 2px solid #ffdf7b; outline-offset: 2px; }
+.play-game button.crown-print:active { filter: brightness(1.2); }
+.play-game[data-finale] .crown-print, .play-result[data-presenting] .crown-print { visibility: hidden; }
+
+.play-result-body:has(.crown-print[data-shape=tall]) { --print-width: clamp(49px, 15.4cqw, 62px); }
+.play-game button.crown-print[data-shape=tall] { font-size: .94rem; padding: 2px; gap: 2px; }
+.play-result:not([data-crowned]) .play-result-body:has(.crown-print) {
+  padding-inline-end: calc(var(--print-width) + 8px);
+}
+
+/* On a wide screen the numbers and print share a row. If there are no
+ * numbers, or on a phone, keep the full row height while making room
+ * beside the crest. A late image never shifts the buttons below. */
+.play-result[data-crowned] .play-result-body:has(.crown-print) {
+  --beside: calc(var(--print-width) + 10px);
+  --print-row: 1 / 2;
+  --score-width: min(100%, 320px);
+  --score-edge: center;
+}
+@media (orientation: landscape) and (min-height: 671px) {
+  .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body:has(.play-result-numbers):has(.crown-print) {
+    --beside: 0px;
+    --print-row: 2 / 4;
+    --score-width: calc(100% - var(--print-width) - 12px);
+    --score-edge: start;
+  }
+}
+.play-result[data-crowned] .crown-print { grid-column: 1 / -1; grid-row: var(--print-row); }
+.play-game .play-result[data-crowned]:has(.crown-print) .play-result-body > :is(.play-result-numbers,.play-result-cause) {
+  justify-self: var(--score-edge); width: var(--score-width);
+}
+:root .play-game .play-result[data-crowned] .play-result-body:has(.crown-print) h3.crown-crest:not([data-unavailable]) {
+  --room: calc(100% - var(--beside));
+  max-width: var(--room);
+  margin-inline-end: max(var(--beside), (100% - var(--crest-width)) / 2);
+  margin-block: max(0px, (var(--crest-width) - var(--room)) / 4);
+}
+@container result (width < 325px) {
+  .play-result-body:has(.crown-print[data-shape=tall]) { --print-width: 47px; }
+}
+@media (max-height: 345px), (max-height: 535px) and (orientation: portrait) {
+  .play-result-body:has(.crown-print[data-shape=tall]) { --print-width: 79px; }
+  .play-game button.crown-print[data-shape=tall] { grid-template-columns: 30px 1fr; }
+  .crown-print[data-shape=tall] canvas { grid-column: 1; }
+}

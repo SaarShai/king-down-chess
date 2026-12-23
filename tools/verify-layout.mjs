@@ -40,7 +40,10 @@ try {
       if (mode === 'result') {
         localStorage.setItem('kingdown.solo-launch-seen', '1');
         Object.defineProperty(navigator, 'canShare', { value: data => data.files?.length === 1 && data.files[0].type === 'image/png' });
-        Object.defineProperty(navigator, 'share', { value: async data => { window.resultShared = data.text; window.resultFile = [data.files[0].name, data.files[0].size]; } });
+        Object.defineProperty(navigator, 'share', { value: async data => {
+          window.resultShared = data.text; window.resultFile = [data.files[0].name, data.files[0].size];
+          window.resultLink = data.url; window.resultBlob = data.files[0];
+        } });
       }
       localStorage.setItem('kingdown.save', JSON.stringify({ back: mode === 'result' ? '' : 'RNBQKBNR', fen, moves: [], white: 'human', black: mode === 'result' ? 'ai' : 'human', sound: false, pace: 'off' }));
     }, mode);
@@ -62,6 +65,8 @@ try {
       await page.evaluate(() => document.fonts.ready);
       const crest = card.locator('h3.crown-crest > img:not(.crown-victor)');
       await crest.evaluate(image => image.decode());
+      const share = button(card, 'Share');
+      await share.waitFor();
       assert.equal(await page.locator('.crown-ending').count(), 0, 'reduced motion skips the cinematic');
       assert.equal(await card.evaluate(el => el.getAnimations({ subtree: true }).length), 0, 'the result holds still');
       check(await card.count() === 1 && await card.getByRole('heading', { name: 'You win', exact: true }).isVisible(), `${width}×${height}: one card shows the win`);
@@ -69,7 +74,7 @@ try {
       const layout = await card.evaluate(card => {
         const box = node => node.getBoundingClientRect().toJSON();
         const emblems = [...card.querySelectorAll('.play-result-seal, .kd-paper-diorama, h3.crown-crest > img:not(.crown-victor)')].filter(n => n.checkVisibility());
-        const content = card.querySelectorAll('h3, .play-result-cause, .play-result-numbers p, .play-result-actions button');
+        const content = card.querySelectorAll('h3, .play-result-cause, .play-result-numbers p, .crown-print, .play-result-actions button');
         return { card: box(card), reader: box(card.closest('.play-reader')), emblems: emblems.length,
           parts: [...emblems, ...content].map(node => ({ label: node.textContent.trim() || 'emblem', visible: node.checkVisibility(), box: box(node) })) };
       });
@@ -83,12 +88,23 @@ try {
       for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
       const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
       // This first win offers powers. The menu keeps New game and Share result within reach.
-      assert.deepEqual(names, ['Rematch', 'Home', 'Review game', 'Try powers & cards'], `${width}×${height} first win`);
+      assert.deepEqual(names, ['Share', 'Rematch', 'Home', 'Review game', 'Try powers & cards'], `${width}×${height} first win`);
       const cut = await page.evaluate(cutText);
       check(!cut.length, `${width}×${height}: ${cut.join(', ')}`);
-      await noOverlap(page, '.play-result :is(h3, .play-result-cause, .play-result-numbers p, .play-result-actions button)');
+      await noOverlap(page, '.play-result :is(h3, .play-result-cause, .play-result-numbers p, .crown-print, .play-result-actions button)');
       await insideViewport(page, '.play-result');
       await noSidewaysScroll(page);
+      const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
+      assert.equal(await page.evaluate(() => window.resultBlob), undefined);
+      await share.click();
+      assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/');
+      assert.deepEqual(await page.evaluate(async () => {
+        const pic = await createImageBitmap(window.resultBlob);
+        const dims = [pic.width, pic.height];
+        pic.close(); delete window.resultBlob; delete window.resultLink; delete window.resultFile;
+        return dims;
+      }), Math.min(width, height) < 600 ? [1080, 1350] : [1200, 630]);
+      assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
       await button(page, 'Menu').click();
       const menu = page.locator('dialog.game-menu-dialog[open]');
       await button(menu, 'New game').waitFor();
@@ -96,10 +112,12 @@ try {
       const picture = menu.locator('.crown-preview canvas');
       await picture.waitFor();
       assert.equal(await page.evaluate(() => window.resultShared), undefined);
+      assert.equal(await page.evaluate(() => window.resultBlob), undefined);
       const bytes = await picture.evaluate(c => new Promise(resolve => c.toBlob(blob => resolve(blob.size))));
       assert.deepEqual(await picture.evaluate(c => [c.width, c.height]), [1200, 630]);
       await button(menu, 'Share picture').click();
       await menu.getByText('Shared', { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/');
       assert.match(await page.evaluate(() => window.resultShared), /^King Down · I won by checkmate/);
       assert.equal(await page.evaluate(() => window.resultShared), 'King Down · I won by checkmate in 1 turn.');
       assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.png', bytes]);
