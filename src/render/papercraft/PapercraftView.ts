@@ -359,12 +359,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const dying = new Set<AnimatedPaperPiece>();
   const skips = new Set<() => void>();
   const effects = new Map<number, { kind: 'frozen' | 'protected'; turns: number }>();
-  const cues = boardSounds(), { move: moveSound, stop: stopCues } = cues;
+  const cues = boardSounds(), { move: moveSound } = cues;
   // A Beast chain over the moves of one turn (nextBeastChain): each bite strikes one tier harder.
   let beastChain: BeastChain | null = null;
   // Paper foley: soft card sounds under the board sounds (a quiet board too), muted for Sound off, pace off and symbols.
   const foleyOn = () => isSoundEnabled() && pace !== 'off' && !symbols;
   const foley = createPaperFoley({ enabled: foleyOn(), reducedMotion: reduced });
+  const stopCues = () => { cues.stop(); foley.stopClatter(); };
   const syncFoley = () => { foley.setEnabled(foleyOn()); foley.setReducedMotion(reduced); };
   const offSound = onSoundChange(syncFoley);
 
@@ -1256,6 +1257,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
               if (b === 'leap' && live()) cues.windUp(id, combo + i);
               if (b === 'release' && archer && live()) { cues.archerRelease(); pixels?.contact(mover.piece); }
               if (b === contactBeat) { strike(); hitBeat(); }
+              if (b === 'clatter' && victim && armour && live() && fx()) foley.clatter(typeOf(victim.piece.pieceCode) === R);
             } });
             if (pixels && victim) {
               const drawnBeat = archer ? effect.beatDelayMs('release') : null;

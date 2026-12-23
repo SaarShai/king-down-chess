@@ -18,11 +18,18 @@ export class Flinch {
     this.distance = Math.hypot(dx,dy);
   }
 
-  update(ms: number, power: number, floor: Brush, tint?: string): void {
+  update(ms: number, power: number, floor: Brush, tint?: string, echo = 0, glow?: string): void {
     const p = this.piece;
     const hit = power * recoilAt(ms,this.distance) / this.distance;
     const side = this.dx || .54*this.dy;
-    if (tint) p.setFlash(.25 * Math.max(0, hit), tint);
+    if (tint) {
+      // Light arrives before the physical flinch. Warm the facing edge without
+      // bleaching the whole piece or making it look like another target.
+      const face = -Math.sign(side);
+      const flash = Math.max(0,1-ms/174);
+      const rim = Math.min(.84,(echo ? .49*echo : .59*flash)*power/this.distance);
+      p.setFlash(.072*Math.max(0,hit)+.036*rim,echo ? glow : tint,face*rim);
+    }
     const angle = -side*.18*hit;
     p.hingeGroup.rotation.z += angle - this.tilt;
     this.tilt = angle;
