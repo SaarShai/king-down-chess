@@ -39,7 +39,8 @@ const sentence = (rule: string) => {
 };
 // One distinguishing effect per seat; a new line gives a second half. The picker gives the full rule and its exceptions.
 const seatEffect: Record<PowerName, string> = {
-  Mercy: 'King steps 1–2 squares.', Darkness: 'King moves 1–2 squares.\nPawns also step diagonally.',
+  Mercy: 'King steps 1–2 squares.\nIt captures only pawns and Guards.',
+  Darkness: 'King steps 1–2 squares.\nPawns can step diagonally but capture straight ahead.',
   March: 'Double-step any pawn.', Leap: 'Jump your own pawns.',
   HolyLight: 'Shield four neighbours.', DeathTouch: 'King captures in place.',
   Freeze: 'Freeze an enemy piece.', IceWall: 'Shield a friendly piece.',
