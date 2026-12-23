@@ -1,4 +1,4 @@
-import { SealRound, saveSeals, sealsEarned } from '../seals';
+import { SealRound, saveSeals, sealsEarned, trapPrompt } from '../seals';
 import { pieceArt } from '../piece-art';
 import { guideFlight, showShot } from './shot';
 import { wall } from './wall';
@@ -182,7 +182,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
     get sealCursor() { return extra?.archer ?? round.cursor; },
     sealLine(turn: DraftTurn, square: number | null): [string, string] | undefined {
       if (round.index === 2 && !round.replyPlayed && !error && !turn.length && square == null) {
-        return ['Play Black.', round.instruction.replace(/^Play Black\. /, '')];
+        return [...trapPrompt];
       }
       if (!extra) return sealLine(round, turn, square);
       if (!turn.length && square == null && !error) return ['Checkmate in one.', extra.puzzle.prompt.replace(/^Mate in 1\. /, '')];
