@@ -18,6 +18,9 @@ The two sets have separate progress and share numbers.
 
 ## Playing and returning
 
+When a puzzle uses a card, the opening tip explains its rule without giving away the winning square.
+For Salvation and Sacrifice, it names the pieces that can return.
+
 - Home ticks the set of the local date. The start and result screens offer **Earlier sets**, newest first.
 - At midnight a new Daily opens. Keep a set in play under the player's fingers until they finish or leave.
 - Each set has three seals and two hearts. A wrong move costs one heart. The player can keep trying at zero.
