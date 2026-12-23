@@ -25,7 +25,6 @@
   background: radial-gradient(#fffbd5 8%,#ffd876cf 27%,transparent 70%);
 }
 .first-glint.first-steel::before { inset: 5%; }
-.play-game[data-seal=wall] .first-wall { justify-content: end; }
 .play-game[data-seal=wall] .first-wall button { background: none; border-color: transparent; color: var(--silver); }
 .play-game[data-seal=wall] .turn-guides:not(:has(.name-square)) .guide-name { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .first-relay, .first-light, .first-glint { display: none; } }

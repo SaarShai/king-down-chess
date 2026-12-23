@@ -2,8 +2,18 @@ import { expect, it } from 'vitest';
 import { parseSq } from '../../../rules/engine';
 import { SealRound } from '../seals';
 import { DraftTurn } from '../turn';
-import { judgeSeal } from './sequence';
+import { afterWin, judgeSeal } from './sequence';
 import { sealLine } from './reading';
+
+it('allows two seconds to read the first shot and never takes a checkmate away on a timer', () => {
+  expect(afterWin(0, false, false)).toBeGreaterThanOrEqual(2000);
+  expect(afterWin(0, false, true)).toBeLessThan(1000);
+  expect(afterWin(0, true, true)).toBeUndefined();
+  for (const practice of [true, false]) {
+    expect(afterWin(1, false, practice)).toBeUndefined();
+    expect(afterWin(2, false, practice)).toBeUndefined();
+  }
+});
 
 it('keeps Black on the solver side and retries the correct turn after an extra capture', () => {
   const round = new SealRound(2), { game } = round;

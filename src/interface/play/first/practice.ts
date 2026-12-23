@@ -7,7 +7,7 @@ import { sealLine } from './reading';
 import type { DraftTurn } from '../turn';
 import { onDrama } from '../drama';
 import { showChain } from './chain';
-import { judgeSeal } from './sequence';
+import { afterWin, changeFormation, judgeSeal, readShot } from './sequence';
 import { rememberPlay } from './visit';
 import { ranks } from './army';
 import { storedTrail } from '../../learn/trail';
@@ -43,31 +43,23 @@ function medal(piece: string, title: string) {
   trophy.append(face, mark('tick'));
   return trophy;
 }
-function trophyRow(screen: HTMLElement, next: HTMLButtonElement, line: string) {
-  next.className = 'table-secondary';
-  const track = document.createElement('div');
-  track.className = 'first-chain first-wall';
-  const title = document.createElement('strong');
-  title.textContent = line;
-  track.append(medal('queen-b', 'Queen captured'), title, next);
-  screen.append(track);
-  return track;
-}
 
 export function practice(index: number, host: Host, origin: 'play' | 'practice' | 'learn' = 'practice') {
   const initial = sealsEarned();
   let round = new SealRound(index), extra: ReturnType<typeof wall> | undefined;
-  let timer: number | undefined, error = '';
+  let error = '', hold: AbortController | undefined;
   let arc: ReturnType<typeof lastArc>;
   let screen: HTMLElement | null = null, clear: (() => void) | undefined, closed = false;
-  function cancelAdvance() {
-    clearTimeout(timer);
-    screen?.removeEventListener('puzzle-fall', afterFall);
+  function readFor(ms: number, then?: () => void) {
+    hold?.abort();
+    const pause = hold = new AbortController();
+    const timer = window.setTimeout(() => { pause.abort(); then?.(); }, ms);
+    pause.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+    return pause;
   }
-  function afterFall() { timer = window.setTimeout(advance, 880); }
   function advance() {
     if (closed) return;
-    cancelAdvance();
+    hold?.abort();
     if (round.index === 2) { host.next(); return; }
     const familiar = !round.index && initial < 2 && origin !== 'play' && storedTrail(1)?.beast;
     round = new SealRound(familiar ? 2 : round.index + 1);
@@ -76,9 +68,18 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
   }
   const next = action('Next puzzle', advance, true);
   next.append(mark('next'));
+  function secondShot() {
+    if (closed || !screen?.isConnected) return;
+    hold?.abort();
+    if (origin !== 'practice') { advance(); return; }
+    extra = wall();
+    arc = lastArc(screen, extra.archer);
+    void open();
+  }
   const mount = onDrama('matchStart', ({ mode }) => {
     if (mode !== 'puzzle') return;
     if (!screen && origin === 'play') rememberPlay();
+    hold?.abort();
     clear?.();
     screen = document.querySelector<HTMLElement>('.play-game[data-puzzle]')!;
     screen.querySelectorAll('.first-home, .first-wall, .first-actions').forEach(el => el.remove());
@@ -96,7 +97,19 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
     if (extra) {
       const flight = guideFlight(screen), row = document.createElement('div');
       row.className = 'first-chain first-wall';
+      next.className = 'table-secondary';
       row.append(next); screen.append(row);
+      if (!error) {
+        const sentence = document.createElement('p');
+        sentence.className = 'first-answer';
+        sentence.textContent = round.seal.reward;
+        const reader = screen.querySelector('.play-reader')!;
+        reader.append(sentence);
+        const prompt = extra.puzzle.prompt;
+        const pause = readFor(readShot - changeFormation, () => host.announce(prompt));
+        for (const event of ['pointerdown', 'keydown']) screen.addEventListener(event, () => pause.abort(), { capture: true, signal: pause.signal });
+        pause.signal.addEventListener('abort', () => sentence.remove(), { once: true });
+      }
       const finish = arrive(screen, extra.archer, arc, extra.helmets);
       arc = undefined;
       clear = () => { finish?.(); flight(); row.remove(); };
@@ -112,12 +125,26 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
       boss: { title, tier: 'Practice', portrait: portrait() } }, !!screen);
     if (closed) return;
     if (reply) host.replay();
-    host.announce(prompt);
+    if (!extra || miss) host.announce(prompt);
   }
   function won(reward: string) {
-    if (!round.index && !extra && screen) {
-      screen.querySelector('.first-flight')?.remove();
-      trophyRow(screen, next, round.goal);
+    const delay = afterWin(round.index, !!extra, origin === 'practice');
+    if (delay && screen) {
+      const { signal } = readFor(delay, secondShot);
+      const skip = (e: Event) => {
+        if (e instanceof KeyboardEvent && (e.repeat || !['Enter', ' '].includes(e.key))) return;
+        if (!(e.target as Element).closest('.play-board, .play-reader')) return;
+        e.preventDefault(); e.stopPropagation();
+        secondShot();
+      };
+      for (const event of ['click', 'keydown']) screen.addEventListener(event, skip, { signal, capture: true });
+      // The solved grid becomes inert. Keep Enter on the explanation until the new grid takes focus.
+      if (document.documentElement.hasAttribute('data-keys')) {
+        const reader = screen.querySelector<HTMLElement>('.play-reader')!;
+        reader.tabIndex = -1;
+        signal.addEventListener('abort', () => reader.removeAttribute('tabindex'), { once: true });
+        reader.focus({ preventScroll: true });
+      }
     } else {
       const buttons = document.createElement('div');
       buttons.className = 'first-actions';
@@ -137,14 +164,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
       screen?.append(buttons);
     }
     host.solved(reward);
-    if (extra || round.index === 1) {
-      if (screen?.dataset.finale) screen.addEventListener('puzzle-fall', afterFall, { once: true });
-      else timer = window.setTimeout(advance, 1600);
-    }
-    // The first shot advances on its own. Only keyboard users need focus on the brief shortcut.
-    if (!screen?.dataset.finale && (round.index || extra || document.documentElement.hasAttribute('data-keys'))) {
-      (screen?.querySelector<HTMLElement>('.first-actions .table-primary') ?? next).focus({ preventScroll: true });
-    }
+    if (!screen?.dataset.finale && !delay) screen?.querySelector<HTMLElement>('.first-actions .table-primary')?.focus({ preventScroll: true });
     host.announce(reward);
   }
   function retry(miss: string) {
@@ -180,19 +200,10 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
       const title = screen?.querySelector('.play-opponent-name');
       if (title) title.textContent = round.index ? round.goal : 'Queen captured';
       won(round.seal.reward);
-      if (!round.index) {
-        timer = window.setTimeout(() => {
-          if (closed || !screen?.isConnected) return;
-          if (origin !== 'practice') { advance(); return; }
-          extra = wall();
-          arc = lastArc(screen, extra.archer);
-          void open();
-        }, 560);
-      }
       return true;
     },
     leave() {
-      closed = true; cancelAdvance(); mount(); clear?.();
+      closed = true; hold?.abort(); mount(); clear?.();
       if (screen) {
         delete screen.dataset.seal;
         screen.querySelectorAll('.first-home, .first-wall, .first-actions, .first-awards, .first-army').forEach(node => node.remove());
