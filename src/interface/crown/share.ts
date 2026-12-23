@@ -23,8 +23,12 @@ export function pictureOf({ outcome, ending, turns, scene }: Score, player: Colo
   };
 }
 
-/** The one line sent with the picture: what happened, then a dare that the linked scene answers. */
-export function captionOf({ outcome, ending, turns, king }: Picture) {
+/** The picture and the words go to people who do not know the game: both say what it is. */
+export const GAME_LINE = 'Chess with monsters.';
+
+/** The words sent with the picture: what happened, a dare that the linked scene answers, and what the game is. */
+export const captionOf = (card: Picture) => storyOf(card) + ' ' + GAME_LINE;
+function storyOf({ outcome, ending, turns, king }: Picture) {
   const after = turns ? `after ${movesWord(turns)}` : 'before the first move';
   if (outcome === 'draw') return `${turns ? movesWord(turns) : 'No moves'} and both Kings still stand. Can you end a King in one move?`;
   const name = kingDisplayName(king);

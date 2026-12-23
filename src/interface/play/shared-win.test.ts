@@ -31,8 +31,12 @@ describe('any other ending opens the Beast', () => {
 });
 
 describe('the one line sent with the picture', () => {
-  const line = (outcome: 'win' | 'loss' | 'draw', ending: 'checkmate' | 'resign' | 'timeout' | 'stalemate', turns: number) =>
-    captionOf(pictureOf({ outcome, ending, turns }, 0, [null, null]));
+  const line = (outcome: 'win' | 'loss' | 'draw', ending: 'checkmate' | 'resign' | 'timeout' | 'stalemate', turns: number) => {
+    // The reader may not know the game: every line ends with what it is.
+    const [, story, game] = captionOf(pictureOf({ outcome, ending, turns }, 0, [null, null])).match(/^(.*) (Chess with monsters\.)$/)!;
+    expect(game).toBe('Chess with monsters.');
+    return story;
+  };
 
   it('tells what happened and dares the reader', () => {
     expect(line('win', 'checkmate', 14)).toBe('I brought down the Shadow King in 14 moves. Can you end him in one?');

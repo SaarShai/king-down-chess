@@ -34,7 +34,7 @@ it('White mates with his fourth own move: every place says move 4', () => {
   const game = match(null, 'e2-e4 e7-e5 Qd1-h5 Nb8-c6 Bf1-c4 Ng8-f6 Qh5xf7');
   expect(game.status).toBe('checkmate');
   expect(shown(game)).toEqual({ reason: 'Your Queen gave checkmate on move 4.', line: 'I won by checkmate in 4 moves.',
-    picture: 'I brought down the Shadow King in 4 moves. Can you end him in one?', review: 'Move 4 / 4', film: 4, log: '4' });
+    picture: 'I brought down the Shadow King in 4 moves. Can you end him in one? Chess with monsters.', review: 'Move 4 / 4', film: 4, log: '4' });
 });
 
 it('both actions of Haste, and Black’s answer, stay inside one move', () => {
