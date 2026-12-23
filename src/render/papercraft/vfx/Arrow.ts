@@ -210,7 +210,8 @@ export class Arrow {
     const guide = flightGuides.get(env.host.renderer.domElement);
     const bank = archer.currentBank;
     const socket = bank?.kind === 'attack' && bank.effectAnchors?.[ms+lead<144 ? 0 : 1]?.point;
-    const hand = !guide && bank && socket
+    // The guided arc starts on the same painted hand as an ordinary shot.
+    const hand = bank && socket
       ? face(archer,(bank.pivot[1]-socket[1])/bank.registrationHeightPx,this.hand,(socket[0]-bank.pivot[0])/bank.registrationHeightPx)
       : face(archer,guide ? .59 : .845,this.hand,guide ? 0 : -.318);
     // A still card recoils as one rigid panel. Only the painted sequence
