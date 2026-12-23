@@ -375,7 +375,7 @@
 /* Portrait expanded: keep only the active top line above the hand, then Undo & End turn, then the open turns list cleanly below.
    The own row is 50 px high here, so its parts tuck into it: a card shows its name and a strip of its art, the power shows
    its coin, and the cards do not fan. Thus the turn row covers no name, and the list keeps its place on a small phone. */
-.play-game[data-history-open='true'] { overflow-y: auto; --history-start: calc(var(--board-y) + var(--board)); }
+.play-game[data-layout='portrait'][data-history-open='true'] { overflow-y: auto; --history-start: calc(var(--board-y) + var(--board)); }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-reader:not([data-floating='true']) { top: calc(var(--history-start) + 6px); max-height: 42px; overflow: hidden; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-history-strip { display: none; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-own { top: calc(var(--history-start) + 52px); height: 50px; align-items: center; }

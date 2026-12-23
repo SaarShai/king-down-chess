@@ -212,6 +212,31 @@ afterEach(() => { vi.useRealTimers(); hoisted.bankSet = null; vi.restoreAllMocks
 
 // ---------------------------------------------------------------------------------------------------------------
 describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
+  it('replaces letter discs when their icons arrive and ignores a stale decode after switching back', async () => {
+    const { board, scene } = mount();
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    let src = 'letter';
+    const icon = () => Object.assign(new StubImage(), { src, complete: src !== 'slow', decode: () => pending }) as unknown as HTMLImageElement;
+    const showing = () => [...scene.pieces].map(p => p.currentBank!.frames[0].url);
+    board.setSymbols(icon);
+    board.setPosition(positionAfter(0), rules);
+    await flush();
+    expect(showing()).toHaveLength(32);
+    expect(showing().every(u => u.endsWith('letter'))).toBe(true);
+    src = 'glyph';
+    board.setSymbols(icon);
+    await flush();
+    expect(showing().every(u => u.endsWith('glyph'))).toBe(true);
+    src = 'slow';
+    board.setSymbols(icon);
+    board.setSymbols(undefined);
+    finish();
+    await flush();
+    expect(showing().some(u => u.startsWith('symbol:'))).toBe(false);
+    board.dispose();
+  });
+
   it('stops the two brazier lights when hidden, still or unmounted', () => {
     const { board, element } = mount();
     expect(element.append).toHaveBeenCalledWith(expect.objectContaining({ className: 'kd-cliff' }));
