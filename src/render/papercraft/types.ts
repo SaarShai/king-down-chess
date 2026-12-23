@@ -67,7 +67,7 @@ export interface PaperPieceHandle {
    * Infinity past `reach`. A handle without it has no clear frame: its whole card is the figure.
    */
   figureGap?(uv: THREE.Vector2, reach: number): number;
-  setFlash(amount: number, color?: string): void;
+  setFlash(amount: number, color?: string, rim?: number): void;
   setTint(color: string | null, amount?: number): void;
   setLift(worldUnits: number): void;
   setLean(rx: number, rz?: number): void;

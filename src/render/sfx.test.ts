@@ -308,7 +308,7 @@ function foleyAudio(fetchOk: boolean) {
     createBuffer() { return { getChannelData: () => new Float32Array(8) }; }
     createBufferSource() {
       const source = { buffer: null as unknown, playbackRate: { value: 1 }, connect: (node: AudioNode) => node, disconnect() {}, stop() {},
-        start() { start(); buffers.push(source.buffer); rates.push(source.playbackRate.value); } };
+        start(at?: number) { start(at); buffers.push(source.buffer); rates.push(source.playbackRate.value); } };
       return source;
     }
     createBiquadFilter() { return { frequency, Q: param(), connect() {} }; }
@@ -317,6 +317,51 @@ function foleyAudio(fetchOk: boolean) {
   vi.stubGlobal('fetch', fetcher);
   return { start, frequency, output, buffers, rates, fetcher };
 }
+
+it('warms one room outside the gesture while the first hit can still use it immediately', async () => {
+  vi.resetModules();
+  const work: (() => void)[] = [];
+  vi.stubGlobal('requestIdleCallback', (run: () => void) => work.push(run));
+  foleyAudio(true);
+  try {
+    const { unlockSound, setSound } = await import('./sfx');
+    const gain = vi.spyOn(AudioContext.prototype,'createGain');
+    setSound(true);
+    unlockSound(false); unlockSound(false);
+    expect(work).toHaveLength(1);
+    expect(gain).not.toHaveBeenCalled();
+    work.shift()!();
+    expect(gain).toHaveBeenCalled();
+    unlockSound(false);
+    expect(work).toHaveLength(0);
+    gain.mockRestore();
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('starts the short body of a cut on the same clock tick as steel and keeps it silent on mute', async () => {
+  vi.resetModules();
+  const { start, frequency, buffers } = foleyAudio(true);
+  try {
+    const { unlockSound, preloadFoley, isFoleyReady, setSound, signature } = await import('./sfx');
+    vi.stubGlobal('requestIdleCallback',(run: () => void) => run());
+    setSound(true);
+    unlockSound(false);
+    expect(start.mock.calls).toEqual([[0]]); // The one-sample unlock plays before any attack.
+    start.mockClear();
+    buffers.length = 0;
+    preloadFoley();
+    await vi.waitFor(() => expect(isFoleyReady('sword-cleave')).toBe(true));
+    signature.cutSteel();
+    expect(buffers).toHaveLength(2);
+    expect(start.mock.calls).toEqual([[1],[1]]);
+    expect(frequency.setValueAtTime).not.toHaveBeenCalled();
+    signature.cutSteel();
+    expect(buffers[3]).toBe(buffers[1]);
+    setSound(false);
+    signature.cutSteel();
+    expect(start).toHaveBeenCalledTimes(4);
+  } finally { vi.unstubAllGlobals(); }
+});
 
 it('plays every Daylight foley cue at once as a warm synth while its file is not decoded, also offline', async () => {
   vi.resetModules();

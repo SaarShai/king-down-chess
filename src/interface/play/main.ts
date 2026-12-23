@@ -1334,6 +1334,11 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   // The papercraft board takes a tap at pointerup; the click of the same tap must not count again. The event stamp
   // holds when the pointerup handler is slow (an Ice Wall mark takes about 0.7 s with software WebGL), the clock does not.
   let lastBoardPointerUp = 0, lastBoardPointerUpStamp = -Infinity;
+  // A touch hits the 3D picker. Focusing the flat button underneath can select a
+  // different square for the keyboard and force two full style passes on release.
+  grid.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch' && event.isPrimary && host.dataset.engine === 'papercraft') event.preventDefault();
+  });
   boardBox.addEventListener('pointerup', event => { lastBoardPointerUp = performance.now(); lastBoardPointerUpStamp = event.timeStamp; }, true);
   cells = Array.from({ length: 64 }, (_, square) => {
     const cell = el('button', 'play-square'); cell.type = 'button'; cell.tabIndex = square === cursor ? 0 : -1;
@@ -2454,6 +2459,8 @@ function update() {
   const rewind = undoReplayState(draft.length, replySteps.length, thinking || ended || !!fault);
   rewindAction(rewind.replay);
   controls.update({ sent: !fault && (net ? net.phase === 'sending' || net.phase === 'checking' : thinking), staged, silent: silentStage, state: ended ? resultCause : fault ? fault === 'art' ? sideText.artFailed : sideText.computerFailed : net && personTurn(net) || (thinking ? text.thinking : choice.length ? choicePrompt(choice) : draft.armed ? armedStep(draft.armedMoves, draft.now, selected, player) : checked ? text.check : free || (draft.length ? draft.canFinish ? text.draft : text.mustContinue : fresh() && !replySteps.length && !code && !player ? text.first : text.ready)), help,
+    // Keep the turn confirmation behind the weapon while the attack is still winding up.
+    clinkVolume: staged && boardHost.dataset.engine === 'papercraft' && playingAction?.move.captures.length ? .29 : 1,
     undoReason: saveBlocked() ? writer.warning : rewind.enabled ? '' : text.noStep,
     finishReason: saveBlocked() ? writer.warning : ended ? text.final : fault ? fault === 'art' ? sideText.artFailed : sideText.computerFailed : net?.connection === 'auth' ? personTurn(net) ?? 'Sign in to send your turn.' : thinking ? net ? personTurn(net) ?? text.wait : text.wait : choice.length ? text.choiceFirst : (net?.canSend ?? draft.canFinish) ? '' : draft.length ? text.mustContinue : text.needMove });
   if (rewind.enabled && !saveBlocked()) controls.undo.title = rewind.replay ? 'Watch the last reply again.' : 'Undo your last step.';
