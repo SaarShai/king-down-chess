@@ -2530,9 +2530,14 @@ function cancelCheckPulse() { checkFrame?.cancel(); checkFrame = undefined; chec
 let checkShown = false;
 function finalCheckCue(pos: Position) {
   checkShown = true;
+  cue('check', { volume: .69 }); pulse('warn');
+  // One Hop's portrait is the player's Queen. Mark the checked King on the board
+  // before changing the sentence, without shaking the Queen or measuring her seat.
+  if (gauntletRun?.fromResult) {
+    drawCheckIn(pos); renderReader(); riseNarrator(); return;
+  }
   const ring = seatRings[pos.turn === player ? 0 : 1];
   ring.dataset.check = 'true';
-  cue('check', { volume: .69 }); pulse('warn');
   update();
   riseNarrator();
   if (pos.turn === player || !screen.dataset.rival) {
@@ -2849,7 +2854,8 @@ function update() {
   // After the end the power and card row and the finish row are inert; the result card keeps its actions (reading decision 21).
   screen.querySelectorAll<HTMLElement>('.play-own, .play-turn, .play-opp .play-power, .play-opp .play-rival-cards').forEach(part => part.toggleAttribute('inert', ended || saveBlocked() || confirming));
   const hand = screen.querySelector('.play-hand');
-  const cardPositions = hand && !ended && !reducedMotion() ? [...hand.children].map(card => ({ card: card as HTMLElement, x: card.getBoundingClientRect().left })) : [];
+  // A lone card has no neighbours to shift. Let its label and board marks share one layout.
+  const cardPositions = hand && hand.childElementCount > 1 && !ended && !reducedMotion() ? [...hand.children].map(card => ({ card: card as HTMLElement, x: card.getBoundingClientRect().left })) : [];
   let handChanged = false;
   for (const res of resources) {
     const coin = res.card == null ? coinState(draft.position, res.side, game.context.rules, game.history, res.side === player && draft.armed === res.key) : null, left = coin?.left ?? null;

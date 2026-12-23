@@ -136,6 +136,25 @@ describe('a try link and the saved game (main.ts boot)', () => {
   ].join('\n')).code;
   afterEach(() => vi.unstubAllGlobals());
 
+  it('marks the checked King without striking the lesson portrait of the player’s Queen', () => {
+    const cue = cut(body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'finalCheckCue'));
+    const code = transformSync(filename.pathname, cue).code;
+    const drawCheckIn = vi.fn(), renderReader = vi.fn(), update = vi.fn(), shake = vi.fn();
+    const gauntletRun = { fromResult: true }, pos = { turn: 1 };
+    const check = runInNewContext(code + '\nfinalCheckCue', {
+      gauntletRun, player: 0, screen: { dataset: {} }, seatRings: [{}, { dataset: {} }],
+      checkShown: false, drawCheckIn, renderReader, update, shake, cue() {}, pulse() {}, riseNarrator() {}, at() {}, burst() {},
+    });
+    check(pos);
+    expect(drawCheckIn).toHaveBeenCalledExactlyOnceWith(pos);
+    expect(renderReader).toHaveBeenCalledOnce();
+    expect(shake).not.toHaveBeenCalled();
+    gauntletRun.fromResult = false;
+    check(pos);
+    expect(shake).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledOnce();
+  });
+
   it('skips a slow card lesson once and protects a game started in another tab', async () => {
     const offer = cut(body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'tryAll'));
     const code = transformSync(filename.pathname, offer.replace("import('./first/hop')", 'download')).code;
