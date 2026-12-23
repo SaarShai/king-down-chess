@@ -4,6 +4,7 @@
  */
 import './learn.css';
 import { puzzleSheet, routePin, vignette } from '../play/journey';
+import { pieceArt } from '../play/piece-art';
 import { button } from '../ui/kit.js';
 import { el, ownerWords, trapTab, viewId, type BattleStatus } from '../gauntlet/view-types';
 import { CAMPAIGN, CAMPAIGN_ACTS, actOf } from '../../puzzles/campaign';
@@ -147,7 +148,7 @@ export function renderMap(s: LearnState, actions: { earned?: number; onPlay(inde
         if (node.status === 'current') seal.setAttribute('aria-current', 'step');
         if (warm) {
           const figure = el('img', 'way-piece');
-          figure.alt = ''; figure.src = stop === 'queen' ? '/ui/pieces/archer-w.webp' : '/ui/pieces/beast-b.webp';
+          figure.alt = ''; figure.src = pieceArt(stop === 'queen' ? 'archer-w' : 'beast-b');
           seal.append(figure); seal.dataset.seal = String(step + 1);
         } else seal.append(vignette(CAMPAIGN[stop].puzzle));
         seal.title = node.label;

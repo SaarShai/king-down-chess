@@ -1,3 +1,4 @@
+import { pieceArt } from '../piece-art';
 import { onDrama } from '../drama';
 import { reducedMotion } from '../fx';
 import { chainTally } from './tally';
@@ -52,7 +53,7 @@ export function showChain(screen: HTMLElement, round: ChainStart) {
       }
       if (socket.firstElementChild) return;
       const image = document.createElement('img');
-      image.src = '/ui/pieces/' + victim.piece + (victim.side ? '-b' : '-w') + '.webp';
+      image.src = pieceArt(victim.piece + (victim.side ? '-b' : '-w'));
       image.alt = victim.piece;
       socket.replaceChildren(image);
       if (!reducedMotion()) socket.animate([

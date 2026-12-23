@@ -1,6 +1,7 @@
 import type { TacticPuzzle } from '../../puzzles/types';
 import { RELEASED_CARDS } from '../../content/cards';
 import { cardPicture } from './card-picture';
+import { pieceArt } from './piece-art';
 import './table-journey.css';
 
 /** A spot on the road. Each pair is a point in the printed landscape, in per cent. */
@@ -28,7 +29,7 @@ export function vignetteSource(puzzle: TacticPuzzle, daily: boolean): string {
   }
   const king = !daily && puzzle.rules.kings?.[0]?.king;
   const name = puzzle.category === 'king' ? 'king-' + (king || 'spirit').toLowerCase() : puzzle.category;
-  return '/ui/pieces/' + name + '-w.webp';
+  return pieceArt(name + '-w');
 }
 
 export function vignette(puzzle: TacticPuzzle, daily = false) {

@@ -1,4 +1,5 @@
 import { SealRound, saveSeals, sealsEarned } from '../seals';
+import { pieceArt } from '../piece-art';
 import { guideFlight, showShot } from './shot';
 import { wall } from './wall';
 import { arrive, lastArc } from './relay';
@@ -37,7 +38,7 @@ function action(title: string, onPress: () => void, primary = false) {
 
 function medal(piece: string, title: string) {
   const trophy = document.createElement('span'), face = document.createElement('img');
-  face.src = '/ui/pieces/' + piece + '.webp';
+  face.src = pieceArt(piece);
   face.alt = title;
   trophy.append(face, mark('tick'));
   return trophy;
@@ -102,7 +103,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
     } else if (!round.index) clear = showShot(screen, round);
     else clear = round.index === 1 ? showChain(screen, round) : undefined;
   });
-  function portrait() { return '/ui/pieces/' + ['archer-w', 'beast-w', 'beast-b'][round.index] + '.webp'; }
+  function portrait() { return pieceArt(['archer-w', 'beast-w', 'beast-b'][round.index]); }
   async function open(miss = '', reply = false) {
     error = miss;
     const prompt = miss || extra?.puzzle.prompt || round.instruction;

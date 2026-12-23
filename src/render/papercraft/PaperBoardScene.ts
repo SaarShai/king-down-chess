@@ -180,6 +180,7 @@ const LENS = {
 };
 
 export class PaperBoardScene implements PaperSceneHost {
+  pixels?: import('./PixelStage').PixelStage;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;
@@ -706,6 +707,17 @@ export class PaperBoardScene implements PaperSceneHost {
   /** The current viewport in CSS px. */
   get size(): { width: number; height: number } { return { width: this.width, height: this.height }; }
 
+  /** Measure the table without a transient push or thump, even when rotating the device during a move. */
+  restingCamera(): THREE.PerspectiveCamera {
+    const camera = this.camera.clone();
+    camera.position.copy(this.baseCamPos);
+    camera.quaternion.copy(this.baseCamQuat);
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    return camera;
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -1141,8 +1153,9 @@ export class PaperBoardScene implements PaperSceneHost {
       const k = 1 - far * (this.compact ? .05 : .08);
       if (p.currentBank?.character === 'symbol') p.root.scale.setScalar(1);
       else p.root.scale.set(k, k, k * (this.compact ? COMPACT_DEPTH : STANDEE_DEPTH));
+      const stamp = p.projectFeet?.();
       if (stand < 0.05) continue;
-      addFootLight(ao, p, stand, BOARD_Y + this.getTileLift(p.square), sin, cos);
+      addFootLight(ao, p, stand, BOARD_Y + this.getTileLift(p.square), sin, cos, stamp);
       if (bases && stand >= 0.5 && p.square >= 0 && p.square < 64) {
         this.baseSquares[baseCount] = p.square;
         o.position.copy(p.root.position);
