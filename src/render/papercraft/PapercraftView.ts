@@ -768,6 +768,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   function drawMarks() {
     const shown = Object.keys(lit).length ? mergeMarks(plain, lit) : plain;
     marks.setMarks(busy && !stillBoard() && shown ? fightingMarks(shown,activeCaptures) : shown);
+    if (busy && decrees.stage?.acting) scene.setTileLift(null); // Keep the origin ring, but never lift a stone through its moving rider.
   }
   function syncEffects(animate = true) {
     if (!position) return;
@@ -953,7 +954,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (skipped || disposed) return;
     }
     // No painted route (a symbol, a one-still piece): the card shows its still at once.
-    const pace = factor();
+    const pace = decrees.stage?.walkPace ?? factor();
     await wait(card.piece.turn(route, after ?? (route?.length ? null : stillFor(card)), { pace }), turnCeiling(route, pace));
   }
   async function turnBack(card: Card, facing: string): Promise<void> {
@@ -967,7 +968,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       await wait(card.piece.preload(rev.map(r => r.bank)), 240);
       if (skipped || disposed) return;
     }
-    const pace = factor();
+    const pace = decrees.stage?.walkPace ?? factor();
     await wait(card.piece.turn(rev, still, { pace }), turnCeiling(rev, pace));
   }
   /** Walk or leap a card (PIECE_CHOREOGRAPHY: its leap arc and stride); stopShort in world units. */
@@ -980,11 +981,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const hopRatio = c.hopRatio || (bank?.kind === 'movement' ? 0.55 : 0);
     let ms = opts?.overrideMs ?? (hopRatio > 0 ? c.leapMs ?? TIMING.leap : (TIMING.walkBase + TIMING.walkPerSquare * dist) / c.strideScale);
     if (opts?.overrideMs == null && bank?.kind === 'move' && bank.strideSquares) ms = (dist / Math.max(0.2, walkStride(bank))) * bank.durationMs / c.strideScale;
-    ms = Math.min(TIMING.walkMax, Math.max(opts?.overrideMs != null ? 0 : TIMING.walkMin, ms)) * factor();
+    const stepPace=decrees.stage?.walkPace;
+    ms = Math.min(TIMING.walkMax, Math.max(opts?.overrideMs != null ? 0 : TIMING.walkMin, ms)) * (stepPace ?? factor());
     if (!motionOn()) ms = 0;
     await turnToward(card, facing, bank, fromFacing);
     if (skipped || disposed) return;
-    if (bank && motionOn() && !reduced) card.piece.play(bank, bank.kind === 'movement' ? { durationMs: ms } : { loop: true });
+    if (bank && motionOn() && !reduced) card.piece.play(bank, bank.kind === 'movement' ? { durationMs: ms }
+      : { loop: true, durationMs: stepPace && bank.durationMs * stepPace });
     if (ms) opts?.stride?.(ms);
     const arcRatio = ms && opts?.lift ? opts.lift(ms) : hopRatio || c.walkHop || 0;
     await glide(card.piece, from, to, ms, arcRatio > 0 && !reduced ? TILE_SIZE * arcRatio * hopScale : 0, stopShort, 0, opts?.curve ?? ease);
