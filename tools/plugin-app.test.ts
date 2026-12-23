@@ -2404,7 +2404,8 @@ it('keeps a failed read board locked until a good read, and offers Try again aft
     await frame.locator('html').evaluate(async () => { await (window as any).harnessApp.call('kingdown_create', {kind:'solo',colour:'white',options:{fairy:false,pool:[],arrangement:false,classic:true,cards:false,cardPool:[],kingPowers:false}}); });
     await frame.locator('#status').filter({hasText:'Your move'}).waitFor();
     const before = await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.fen);
-    await page.evaluate(() => { (window as any).rejectNextGet = true; });
+    // Each read fails until the test presses Try again: on a slow machine, a good poll read would take that button away first.
+    await page.evaluate(() => { Object.defineProperty(window, 'rejectNextGet', { configurable: true, get: () => true, set() {} }); });
     await frame.locator('html').evaluate(async () => { await (window as any).harnessApp.call('kingdown_get', {}); });
     await frame.locator('#status').filter({hasText:'Not current'}).waitFor();
     expect(await frame.locator('#board canvas').isVisible()).toBe(true);
@@ -2427,6 +2428,7 @@ it('keeps a failed read board locked until a good read, and offers Try again aft
     expect(await page.evaluate(() => (window as any).harnessCalls.length)).toBe(sends);
     await page.keyboard.press('Escape');
     expect(await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.fen)).toBe(before);
+    await page.evaluate(() => { delete (window as any).rejectNextGet; });
     await frame.locator('#retry').click();
     await frame.locator('#status').filter({hasText:'Your move'}).waitFor();
     expect(await frame.locator('#retry').isVisible()).toBe(false);

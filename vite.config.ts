@@ -27,7 +27,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 // Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
 // The old title keeps its still kings when their motion is not cached (src/ui/title.ts).
-const firstUse = /\/src\/(?:(?:interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/field-guide\/page|interface\/people\/screens\/landing|ai\/what-if-coach)\.ts|render\/painted\/title-kings\.mjs)$/;
+const firstUse = /\/src\/(?:(?:interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/field-guide\/page|interface\/people\/screens\/landing|ai\/what-if-coach|render\/pixel\/PixelBoard)\.ts|render\/painted\/title-kings\.mjs)$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|foley\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
 const launchPublic = /^(?:ui\/(?:(?:pieces|marks|card-faces)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;

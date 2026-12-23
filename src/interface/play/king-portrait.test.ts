@@ -21,6 +21,9 @@ it('the frame table measures every king portrait file', async () => {
     expect(Math.abs(KING_FRAME[name].foot - (1 - bottom)), name).toBeLessThan(.002);
   }
 });
+it('a pixel king fills its file from the crown to the feet', async () => {
+  for (const file of readdirSync('public/ui/pixel').filter(f => f.startsWith('king-'))) expect(await painted(`public/ui/pixel/${file}`), file).toEqual({ top: 0, bottom: 1 });
+});
 it('all 6 kings, Light and Dark, Powers on and off, have one painted height and one ground line', async () => {
   // The CSS: image height = H / --fill, moved down by --foot of its height. Use the true painted rows of each file.
   const H = 300, heights: number[] = [], grounds: number[] = [];

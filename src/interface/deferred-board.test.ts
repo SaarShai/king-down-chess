@@ -53,6 +53,15 @@ describe('deferBoard', () => {
     expect(log).toEqual(['painted.setPosition:"pos"']);
   });
 
+  it('names the pixel board as its engine, and the painted board after a failed load', async () => {
+    const drawn = deferBoard(async () => fake([], 'pixel'), () => fake([], 'painted'), 'pixel');
+    await drawn.ready();
+    expect(drawn.engine).toBe('pixel');
+    const failed = deferBoard(async () => fake([], 'pixel', true), () => fake([], 'painted'), 'pixel');
+    await failed.ready();
+    expect(failed.engine).toBe('painted');
+  });
+
   it('falls back when the paper board cannot draw its first frame', async () => {
     const log: string[] = [];
     const board = deferBoard(async () => fake(log, 'paper', true), () => fake(log, 'painted'));

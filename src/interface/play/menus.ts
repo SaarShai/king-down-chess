@@ -42,7 +42,7 @@ export const aboutLinks = () => ['Privacy', 'Terms', 'Support'].map(name => ({ n
 const changed = (node: HTMLElement, handle: (value: string) => void) => { node.addEventListener('kd-change', event => handle((event as CustomEvent).detail.value)); return node; };
 
 export interface Settings {
-  /** 'paper' (Papercraft, the default) or 'classic' (the painted board). Home settings only: a running game keeps its board. */
+  /** 'paper' (Papercraft, the default), 'classic' (the painted board) or 'pixel' (the pixel board). Home settings only: a running game keeps its board. */
   boardStyle: string;
   pieceView: string; coords: boolean; sound: boolean; vibration: boolean; motion: string;
   /** The think pause of Friendly and Focused (ai/pace.ts). Off by default. */
@@ -52,7 +52,7 @@ export interface Settings {
 const speeds = () => ['normal', 'fast', 'off'].map(value => ({ value, label: text[value as 'normal' | 'fast' | 'off'] }));
 function controls(s: Settings, inGame = false): HTMLElement[] {
   const all: Record<Setting, HTMLElement> = {
-    board: changed(segmented(text.boardStyle, [{ value: 'paper', label: text.papercraft }, { value: 'classic', label: text.painted }], s.boardStyle, true), s.setBoardStyle),
+    board: changed(segmented(text.boardStyle, [{ value: 'paper', label: text.papercraft }, { value: 'classic', label: text.painted }, { value: 'pixel', label: text.pixel }], s.boardStyle, true), s.setBoardStyle),
     pieces: changed(segmented(text.pieceView, [{ value: 'figures', label: text.figures }, { value: 'symbols', label: text.symbols }], s.pieceView, true), s.setPieceView),
     coords: switchSetting(text.coordinates, s.coords, s.setCoords),
     sound: switchSetting(text.sound, s.sound, s.setSound),

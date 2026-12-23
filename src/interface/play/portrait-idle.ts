@@ -1,9 +1,9 @@
 import { createCharacterRuntime } from '../../render/painted/character-runtime.mjs';
 import { PIECE_STILLS } from '../../render/painted/piece-stills.mjs';
 
-/** Play the figure's first idle clip one time, `delay` ms from now, over its still picture. Without the figure package the still stays. */
+/** Play the figure's first idle clip one time, `delay` ms from now, over its still picture. Without the figure package, and for a pixel picture, the still stays. */
 export function portraitIdle(image: HTMLImageElement, calm: () => boolean, delay: number): () => void {
-  const match = image.getAttribute('src')?.match(/\/([^/]+)-([wb])\.webp$/);
+  const match = image.getAttribute('src')?.match(/\/ui\/pieces\/([^/]+)-([wb])\.webp$/);
   if (!match || calm()) return () => {};
   const character = match[1], army = match[2] === 'w' ? 'white' : 'black';
   const still = PIECE_STILLS[character]?.[army];

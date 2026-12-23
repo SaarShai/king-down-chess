@@ -24,22 +24,20 @@ export const gauntletEnabled = (search = globalThis.location?.search ?? ''): boo
 export const whatIfEnabled = (search = globalThis.location?.search ?? ''): boolean =>
   new URLSearchParams(search).get('whatif') === '1';
 
-/** The board style that the URL forces: ?board=paper, or ?board=painted / ?board=classic. Null: no override. */
+/** The board style that the URL forces: ?board=paper, ?board=pixel, or ?board=painted / ?board=classic. Null: no override. */
 export const boardOverride = (search = globalThis.location?.search ?? ''): BoardStyle | null => {
   const value = new URLSearchParams(search).get('board');
-  return value === 'paper' ? 'paper' : value === 'painted' || value === 'classic' ? 'classic' : null;
+  return value === 'paper' || value === 'pixel' ? value : value === 'painted' || value === 'classic' ? 'classic' : null;
 };
 /** True when the browser has the WebGL2 API (the papercraft board needs it). A failed context still falls back to the painted board. */
 export const hasWebGL2 = (): boolean => typeof globalThis.WebGL2RenderingContext === 'function';
 /**
- * The papercraft board and skin are the default. ?board=paper forces them on; ?board=painted (or classic) and the
- * Classic board style turn them off; without WebGL2 the painted board draws. next.html applies the same rule before the first paint.
+ * The board style that the page shows: the ?board= override, else the stored style. The papercraft board and skin are the
+ * default; without WebGL2 the painted board draws in their place. The pixel board needs no WebGL2. next.html applies the
+ * same rule before the first paint.
  */
-export const papercraftBoardEnabled = (search = globalThis.location?.search ?? '', style: BoardStyle = 'paper', webgl2 = true): boolean => {
-  const forced = boardOverride(search);
-  if (forced) return forced === 'paper';
-  return style !== 'classic' && webgl2;
-};
+export const shownBoardStyle = (search = globalThis.location?.search ?? '', style: BoardStyle = 'paper', webgl2 = true): BoardStyle =>
+  boardOverride(search) ?? (style === 'paper' && !webgl2 ? 'classic' : style);
 
 /** The stored options of the next game (main.ts). */
 export const OPTIONS_KEY = 'kingdown.game-options';
