@@ -46,7 +46,8 @@ export function recordSolve(s: DailyPuzzleState, now: Date, earlier = false): Da
   // A board kept open past midnight belongs to its opening date. Only a visit through Earlier sets is practice.
   const completedOnDate = earlier ? dayKey(now) : dateOfSet(s.activeSetNumber);
   const consecutive = s.completedOnDate === dateOfSet(s.activeSetNumber - 1);
-  const streak = earlier ? 0 : consecutive ? s.streak + 1 : 1;
+  const sameDate = s.completedOnDate === completedOnDate;
+  const streak = earlier ? 0 : consecutive ? s.streak + 1 : sameDate ? Math.max(1, s.streak) : 1;
   return { ...s, results, missed: false, completedSetNumber: s.activeSetNumber, completedOnDate, streak };
 }
 
