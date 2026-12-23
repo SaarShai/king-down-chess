@@ -41,6 +41,12 @@ it('opens the Flame King on his spent power and leaves the second Haste action a
   expect(decreeOf(move)).toBeUndefined();
 });
 
+it('uncovers the previous mark if the reply on that same square is undone', () => {
+  const marks = [{square:18,ply:36,art:'stone'},{square:18,ply:37,art:'ash'}];
+  expect(visibleScars(marks,36)).toEqual([marks[0]]);
+  expect(visibleScars(marks,38)).toEqual([marks[1]]);
+});
+
 it('keeps the burned stone for one reply and erases only the undone cast', () => {
   const first = { square: 36, ply: 17 }, reply = { square: 27, ply: 18 };
   const marks = [first, reply];
