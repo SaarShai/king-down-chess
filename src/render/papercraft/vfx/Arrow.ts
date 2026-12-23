@@ -203,11 +203,11 @@ export class Arrow {
     const alpha = smooth((ms+lead)/90)*(1-smooth((ms-247)/100));
     const fall = smooth((ms-108)/244), phase = 1+ms/lead;
     const guide = flightGuides.get(env.host.renderer.domElement);
-    if (guide) archer.cardMesh.localToWorld(this.world.set(0,.59*archer.height/(archer.cardMesh.parent?.scale.y || 1),0));
-    else if (!figurePoint(archer,'hand',phase,0,this.world,ms+lead)) fallbackPoint(archer,'paper-shot',0,this.world);
+    // A guided shot follows the same bow hand as an ordinary shot, on both sets of figures.
+    if (!figurePoint(archer,'hand',phase,0,this.world,ms+lead)) fallbackPoint(archer,'paper-shot',0,this.world);
     const hand = air.project(env.layer.worldToLocal(this.world),this.hand);
     const tip = this.point.set(0,0);
-    if (inst.victim && ms>=0 && figurePoint(inst.victim,'chest',phase,0,this.world,ms))
+    if (inst.victim && (ms>=0 || guide) && figurePoint(inst.victim,'chest',phase,0,this.world,ms))
       air.project(env.layer.worldToLocal(this.world),tip);
     const line = arrowPath(hand,tip,flight,draw);
     const path = guide?.trace(air,hand,tip,ms,flight,draw) ?? line;

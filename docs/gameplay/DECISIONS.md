@@ -30,9 +30,9 @@ A switch to or from Painted waits for the next match. The menu says when it appl
 Saved `pixel` choices use the new board. If WebGL2 fails, Pixel keeps its figures on the flat board.
 The choice affects presentation only. Game rules, balance and saved moves stay the same.
 
-This replaces the separate Pixel table in [the Pixel trial](#kd-2026-12-22-pixel) and the Home-only choice of board.
+**Replaces:** the separate table in [the Pixel trial](#kd-2026-12-22-pixel) and the Home-only choice of board.
 It reopens [the renderer](#kd-2026-12-13-paper) for shared use. The approved Paper figures stay unchanged.
-See the [shared board](https://github.com/SaarShai/king-down-chess/commit/3ef13e57b) and [picker](https://github.com/SaarShai/king-down-chess/commit/603b4db5c8b32bb59df6f01aa8ced7c507943915).
+See the [shared board](https://github.com/SaarShai/king-down-chess/commit/3ef13e57b84d3f6275f2f12b23ce7cba26607341) and [picker](https://github.com/SaarShai/king-down-chess/commit/603b4db5c8b32bb59df6f01aa8ced7c507943915).
 
 ## KD-2026-12-23-DAILY
 

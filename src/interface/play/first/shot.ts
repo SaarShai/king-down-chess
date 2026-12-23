@@ -4,7 +4,7 @@ import { reducedMotion } from '../fx';
 import type { SealRound } from '../seals';
 import type { Point } from '../board-cursor';
 import { flightGuides } from '../../../render/papercraft/vfx/Arrow';
-import { firstFlight, shotCurve } from './flight';
+import { bowFlight, shotCurve } from './flight';
 import { captureMarks } from './targets';
 import './shot.css';
 
@@ -17,16 +17,18 @@ export function shots(round: SealRound) {
 }
 
 /** The second shot has the same flight, with no forecast on the resting board. */
-export function guideFlight(screen: HTMLElement) {
+export function guideFlight(screen: HTMLElement, onLit?: () => void) {
   let canvas: HTMLCanvasElement | null = null;
+  let guide: ReturnType<typeof bowFlight> | undefined;
   const off = onDrama('moveStaged', move => {
     if (move.piece !== 'archer' || !move.captured.length) return;
     canvas = screen.querySelector('[data-engine=papercraft] canvas');
-    if (canvas) flightGuides.set(canvas, firstFlight);
+    guide = bowFlight(onLit);
+    if (canvas) flightGuides.set(canvas, guide);
   });
   return () => {
     off();
-    if (canvas && flightGuides.get(canvas) === firstFlight) flightGuides.delete(canvas);
+    if (canvas && flightGuides.get(canvas) === guide) flightGuides.delete(canvas);
   };
 }
 
@@ -48,7 +50,7 @@ export function showShot(screen: HTMLElement, round: SealRound) {
   aim.setAttribute('class', 'first-aim');
   aim.setAttribute('aria-hidden', 'true');
   const cell = (s: number) => board.querySelector<HTMLElement>('.play-square[data-square="' + s + '"]')!;
-  const options = shots(round), marks = captureMarks(screen, options);
+  const options = shots(round), marks = captureMarks(screen, options, aim);
   const actor = cell(round.cursor), targets = options.map(cell);
   let victim: Stood | undefined;
   const align = () => {
@@ -108,7 +110,7 @@ export function showShot(screen: HTMLElement, round: SealRound) {
     ], { duration: 300, easing: 'ease-out' });
   }
   const stop = [
-    guideFlight(screen),
+    guideFlight(screen, () => { aim.dataset.lit = ''; }),
     onDrama('moveStaged', move => {
       victim = move.piece === 'archer' ? move.captured[0] : undefined;
       aim.toggleAttribute('hidden', !victim);
@@ -123,7 +125,7 @@ export function showShot(screen: HTMLElement, round: SealRound) {
     onDrama('contact', e => { if (e.captured.square === victim?.square) land(); }),
     onDrama('moveCommitted', () => { land(); aim.dataset.committed = ''; }),
     onDrama('undo', () => {
-      victim = undefined; marks.select(); delete aim.dataset.drawn;
+      victim = undefined; marks.select(); delete aim.dataset.drawn; delete aim.dataset.lit;
       aimAtVictim();
       delete aim.dataset.hit; delete strip.dataset.clear;
       aim.removeAttribute('hidden');

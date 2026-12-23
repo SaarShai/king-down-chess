@@ -8,9 +8,15 @@ import { ownerWords } from '../../gauntlet/view-types';
 export function wall() {
   const { puzzle, trap } = CAMPAIGN.find(s => s.puzzle.id === 'tc-a1-archer-arrow-over-the-wall')!;
   const game = puzzleGame(puzzle);
+  const archer = game.pos.board.findIndex(p => typeOf(p) === A && colorOf(p) === game.pos.turn);
+  // Catch the light on the two helmets a stationary shot passes. Never read the solution.
+  const helmets = game.legal.flatMap(move => {
+    if (move.from !== archer || move.to !== archer || !move.captures.length) return [];
+    const end = move.captures[0], middle = (archer + end) / 2;
+    return game.pos.board[middle] ? [middle, end] : [];
+  });
   return {
-    puzzle, game,
-    archer: game.pos.board.findIndex(p => typeOf(p) === A && colorOf(p) === game.pos.turn),
+    puzzle, game, archer, helmets,
     finish() {
       const verdict = judgeTurn(puzzle, game, trap);
       if (verdict.kind === 'solved') return '';

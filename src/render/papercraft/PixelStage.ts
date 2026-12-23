@@ -31,6 +31,8 @@ export interface PixelStage {
   strike(id: string, striker: PaperPieceHandle, victim: PaperPieceHandle | undefined, flight: number): DrawnStrike | undefined;
   /** The dust of a landing or a push, at a foot on the board. Undefined for every other effect. */
   dust(id: string, foot: Vector3 | undefined): DrawnStrike | undefined;
+  /** The side of one block of the stone board, in CSS pixels. */
+  readonly block: number;
   /** Show or remove the drawn stone board. */
   court(on: boolean): void;
   /** After the figures have found their places in this frame. */

@@ -377,7 +377,7 @@ export class PaperBoardScene implements PaperSceneHost {
 
   private get isMobileTier(): boolean { return this.profile.tier !== 'desktop'; }
   private maxAniso(): number { return this.renderer.capabilities.getMaxAnisotropy(); }
-  private markShadowsDirty(): void { this.shadowsDirty = true; }
+  markShadowsDirty(): void { this.shadowsDirty = true; }
 
   /** Shade only the stone under the ready piece. The slot follows its square through a board flip. */
   focusTile(square: number | null, black = false): void {

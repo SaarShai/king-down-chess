@@ -4,8 +4,10 @@ import { BAYER, CUBE, paletteCube } from './PixelPalette';
 import { railInk } from './PixelRail';
 import { drawValley } from './PixelValley';
 
-/** One block of the board is this many art pixels of a figure. */
-const BLOCK = 2;
+/** One block of the board, in device pixels, from the zoom of the figures: two of their art pixels,
+ * rounded so that every block on the screen has the same size. A 2x phone rounds up: its letters
+ * need the room. */
+export const blockOf = (zoom: number) => Math.max(1, Math.round(2 * zoom + .2));
 const SIDE = 32;
 const RAMPS = [['#6d5647', '#8e7460', '#ab8f76', '#b89d81', '#d9c09c'], ['#22333f', '#31485a', '#40606f', '#507486', '#6d93a0']] as const;
 
@@ -109,11 +111,14 @@ export class PixelCourt {
         this.uniforms.ground.value = this.ground = new THREE.FramebufferTexture(width, height);
         this.ground.minFilter = this.ground.magFilter = THREE.LinearFilter;
         this.uniforms.size.value.set(width, height);
+        // The letters and the cast shadows came before this pass, at the old size.
+        scene.markShadowsDirty();
+        scene.requestRender();
         window.clearTimeout(this.valley);
         const { canvas } = scene, host = canvas.parentElement;
-        if (host) this.valley = window.setTimeout(() => void drawValley(host, zoom() * BLOCK * canvas.clientWidth / canvas.width), 60);
+        if (host) this.valley = window.setTimeout(() => void drawValley(host, blockOf(zoom()) * canvas.clientWidth / canvas.width), 60);
       }
-      this.uniforms.zoom.value = zoom() * BLOCK;
+      this.uniforms.zoom.value = blockOf(zoom());
       renderer.copyFramebufferToTexture(this.ground);
     };
   }

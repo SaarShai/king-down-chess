@@ -8,7 +8,7 @@ import type { Sole } from './FootLight';
 import { TILE_SIZE, type PaperPieceHandle } from './types';
 import type { DrawnStrike, PixelPart, PixelPose, PixelSprite, PixelStage } from './PixelStage';
 import { PIECE_CHOREOGRAPHY } from './PaperCombat';
-import { PixelCourt } from './PixelCourt';
+import { blockOf, PixelCourt } from './PixelCourt';
 import { PixelInk } from './PixelInk';
 import { PixelDust, PixelStrike, type Fighter } from './PixelStrike';
 import { atlasPoint } from './PixelPoints';
@@ -115,7 +115,7 @@ class PixelFigures implements PixelStage {
   private readonly strikes = new Set<PixelStrike>();
   private readonly dusts = new Set<PixelDust>();
 
-  constructor(readonly scene: PaperBoardScene, cache: SpriteTextureCache, art: HTMLImageElement, active: () => boolean) {
+  constructor(readonly scene: PaperBoardScene, private readonly cache: SpriteTextureCache, art: HTMLImageElement, active: () => boolean) {
     const entry = cache.get(sheet) ?? cache.add(sheet, art, { deferUpload: true });
     const tex = this.texture = entry.texture;
     tex.flipY = tex.generateMipmaps = tex.premultiplyAlpha = false;
@@ -123,6 +123,9 @@ class PixelFigures implements PixelStage {
     tex.minFilter = tex.magFilter = THREE.NearestFilter;
     tex.anisotropy = 1;
     scene.renderer.initTexture(tex);
+    // Symbols can replace every card at once. Keep the sheet resident until
+    // this table actually switches back to Paper or closes.
+    cache.pin(sheet);
     this.ink = new PixelInk(tex, scene.canvas);
     scene.scene.add(this.ink.mesh);
     this.stone = new PixelCourt(scene, () => { this.project(); return this.zoom; });
@@ -217,6 +220,7 @@ class PixelFigures implements PixelStage {
     for (const strike of this.strikes) strike.paint(this.ink);
     this.ink.finish();
   }
+  get block() { this.project(); return blockOf(this.zoom) / this.scene.renderer.getPixelRatio(); }
   court(on: boolean) { this.stone.show(on); }
   cancel() {
     for (const p of this.figures) {
@@ -236,12 +240,13 @@ class PixelFigures implements PixelStage {
     for (const prop of this.props) prop.dispose();
     this.ink.dispose();
     this.stone.dispose();
+    this.cache.unpin(sheet);
   }
 
   // Use the real lens for the anchor. Only measure the grid on layout changes.
   project() {
     const { camera, boardGroup, canvas, stats } = this.scene;
-    if (this.rendered === stats.draws) return;
+    if (this.rendered === stats.draws && this.width === canvas.width && this.height === canvas.height) return;
     this.rendered = stats.draws;
     camera.updateMatrixWorld();
     boardGroup.updateWorldMatrix(true, false);
@@ -258,7 +263,7 @@ class PixelFigures implements PixelStage {
       const z = (i - 3.5)*TILE_SIZE + FOOT_OFFSET_Z;
       rows.push((1 - this.scratch.set(0,0,z).project(base).y)*this.height/2);
     }
-    const { zoom, feet } = fitRanks(rows, width);
+    const { zoom, feet } = fitRanks(rows, width, this.scene.isPhone);
     this.zoom = zoom;
     this.offsets = feet.map((py,i) => (py - rows[i]) * TILE_SIZE /
       (i < 7 ? rows[i+1] - rows[i] : rows[i] - rows[i-1]));
