@@ -124,22 +124,25 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     void art.decode().catch(() => {});
   }
 
-  function prepare(square: number) {
+  function prepare(square: number, other?: number) {
     const rate = pace();
     if (!rate || !art.complete || !art.naturalWidth) return;
     const cell = table.querySelector<HTMLElement>(`.play-square[data-square="${square}"]`);
     if (!cell) return;
     clear();
+    // Read both ranks before turning the shoulder or starting the arm animations.
     const box = root.getBoundingClientRect(), field = table.getBoundingClientRect(), piece = cell.getBoundingClientRect();
+    const mark = other == null ? undefined : other === square ? piece
+      : table.querySelector<HTMLElement>(`.play-square[data-square="${other}"]`)?.getBoundingClientRect();
     const x = piece.left + piece.width / 2 - field.left, y = piece.top + piece.height * .35 - field.top;
     const bounds = { x: box.left - field.left, y: box.top - field.top, width: box.width, height: box.height };
     const reach = aim(bounds, { x, y }, wide, ivory, suit.phone);
     pose.toggleAttribute('data-right', reach.mirror);
-    return { rate, field, bounds, piece, x, y, ...reach };
+    return { rate, field, bounds, piece, mark, x, y, ...reach };
   }
 
   function point(square: number, from?: number) {
-    const reach = prepare(square);
+    const reach = prepare(square, quill.naturalWidth ? from : undefined);
     if (!reach) return;
     const { rate, tilt, scale } = reach;
     const beat = { duration: 292 * rate, fill: 'forwards' as const, easing: 'ease-out' };
@@ -149,10 +152,8 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
         { transform: 'translateY(2%) scale(1.035)', offset: .58 }, { opacity: 1, transform: 'none' }], beat),
       arm.animate([{ transform: 'rotate(9deg) scale(.78)' }, { transform: aimAt, offset: .65 }, { transform: aimAt }], beat),
       visor.animate([{ transform: 'scaleY(.32)' }, { transform: 'scaleY(1.2)', offset: .45 }, { transform: 'scaleY(.72)' }], beat));
-    if (from != null && quill.naturalWidth) {
-      const { tip, x, y, piece, field, bounds } = reach;
-      const cell = table.querySelector<HTMLElement>(`.play-square[data-square="${from}"]`)?.getBoundingClientRect();
-      if (!cell) return clear;
+    if (reach.mark) {
+      const { tip, x, y, piece, mark: cell, field, bounds } = reach;
       const actor = { x: cell.left + cell.width / 2 - field.left, y: cell.top + cell.height * .25 - field.top };
       const end = { x, y: y - piece.height * .1 };
       const path = stroke(tip, end, actor, piece.width, wide, bounds.x + bounds.width / 2);
@@ -169,10 +170,9 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
   }
 
   function order(square: number, victim: number, to: number) {
-    const reach = prepare(square);
+    const reach = prepare(square, victim);
     if (!reach) return false;
-    const { rate, field, bounds, piece, x, y, mirror, tip, tilt, scale } = reach;
-    const mark = table.querySelector<HTMLElement>(`.play-square[data-square="${victim}"]`)?.getBoundingClientRect();
+    const { rate, field, bounds, piece, mark, x, y, mirror, tip, tilt, scale } = reach;
     const follow = mark && aim(bounds, { x: mark.left + mark.width / 2 - field.left, y: mark.top + mark.height * .35 - field.top }, wide, ivory, suit.phone);
     // Follow the blow with the same arm. Never swap hands midway across the board.
     const finish = follow && follow.mirror === mirror ? follow : { tilt, scale };

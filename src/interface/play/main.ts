@@ -2764,7 +2764,13 @@ function update() {
   delete screen.dataset.traceReply;
   // The result replaces the turn history. Keep the board still during the camera move.
   const betweenShots = ended && screen.dataset.seal === 'shot';
-  if (!screen.dataset.finale && !betweenShots && screen.dataset.hasHistory !== String(!!game.history.length)) layout();
+  if (!screen.dataset.finale && !betweenShots && screen.dataset.hasHistory !== String(!!game.history.length)) {
+    // The first Bot turn only moves the reader. Measuring the board again stalls the card leaving his hand.
+    if (firstTurnY && screen.dataset.hasHistory === 'false') {
+      screen.dataset.hasHistory = 'true';
+      screen.style.setProperty('--reader-y', firstTurnY);
+    } else layout();
+  }
   clockFrame();
   const net = onlineActive ? people?.controller?.state() ?? onlineState : undefined;
   if (onlineActive && onlineState) {
@@ -2928,7 +2934,9 @@ function passTurn(out: boolean, sealed = false) {
     return;
   }
   if (out) edgeLight(from, { width: 2.4, ms: 420 });
-  later(out ? 60 : 0, () => {
+  // On return, sample the rings on the next paint. The player already has the turn.
+  const returning = onlineActive || gauntletActive || trySpotlight ? 0 : 1;
+  later(out ? 60 : returning, () => {
     if (!from.isConnected) return;
     cue('pass', { pitch: out ? 1 : .82 });
     streak(at(from), at(to), { width: out ? 6 : 8, ms: out ? 340 : 360, onArrive: () => {
@@ -3727,6 +3735,7 @@ startFx((name, options) => {
 });
 setFxVibration(vibration);
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { setMotion(); paperSkin.setReducedMotion(reducedMotion()); }); setMotion();
+let firstTurnY: string | undefined;
 /** The layout classes of decision 34 (layout.ts). The game box is the viewport after the safe areas, so its size is W and H. */
 function layout() {
   if (!boardBox?.isConnected) return;
@@ -3741,6 +3750,8 @@ function layout() {
   keepRow = keepRoom();
   const hasHistory = game.history.length > 0;
   const l = gameLayout(screen.clientWidth, screen.clientHeight, gameType(game.context.rules), fit, keepRow, hasHistory, !!dailyBar), changed = form !== l.form;
+  firstTurnY = !hasHistory && !onlineActive && !gauntletActive && !trySpotlight
+    ? gameLayout(l.W, l.H, gameType(game.context.rules), fit, keepRow, true).readerY + 'px' : undefined;
   form = l.form;
   Object.assign(screen.dataset, { layout: l.kind === 'rail' ? 'wide' : 'portrait', form: l.form, short: String(l.form === 'compact'), hasHistory: String(hasHistory) });
   if (phoneFit) screen.dataset.boardfit = String(fit); else delete screen.dataset.boardfit;

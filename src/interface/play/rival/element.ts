@@ -135,8 +135,8 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
     return clear;
   }
 
+  const earth = art.charge === null, fire = art.charge === 'fire', sky = art.charge === 'wings';
   function order(move: DramaMove) {
-    const earth = art.charge === null, fire = art.charge === 'fire', sky = art.charge === 'wings';
     const rate = pace(), kind = signal(move, earth);
     if (!rate || !kind || !body.naturalWidth) return false;
     const beat = release(kind, rate);
@@ -146,17 +146,21 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
       earth ? 'translate(7%,-6%) rotate(10deg) scale(.84)' : 'translate(5%,-7%) scale(.88)';
     const full = fire || sky ? 'translateY(-2%) scaleX(1.04)' : earth ? 'translateY(1%) scale(1.025)' : 'translateY(2%) scale(1.02)';
     const raised = cueTime ? cueTime.start * rate / beat.duration : .18;
+    // Measure the outstretched hand before the first keyframe folds it in.
+    if (kind !== 'advance') launch(move, rate, cueTime);
     // Cut only the arms. The crown, gaze and collar stay in place while the hands open.
     actions.push(armour.animate([{ opacity: 0 }, { opacity: 0 }], beat),
       body.animate([{ opacity: 1, transform: begin }, { transform: full, offset: raised },
         { transform: 'none', offset: .39 }, { transform: 'none', offset: .82 },
         { transform: kind === 'cast' ? 'none' : begin, opacity: 1 }], beat));
-    if (kind === 'advance') return true;
-    const cell = table.querySelector<HTMLElement>(source(move));
+    return true;
+  }
+
+  function launch(move: DramaMove, rate: number, cueTime: ReturnType<typeof cue> | null) {
+    const piece = table.querySelector<HTMLElement>(source(move))?.getBoundingClientRect();
+    if (!piece) return;
     const box = root.getBoundingClientRect(), field = table.getBoundingClientRect();
-    const piece = cell?.getBoundingClientRect();
     const row = root.parentElement!.getBoundingClientRect();
-    if (!piece) return true;
     const aim = { x: piece.left - field.left + piece.width / 2, y: piece.top - field.top + piece.height * .35 };
     const below = cueTime && !sky;
     const rail = table.dataset.form === 'wide' ? { x: row.left - field.left, y: (below ? row.bottom : row.top) - field.top } : undefined;
@@ -169,16 +173,15 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
         : { x: box.left - field.left + box.width * (earth ? -.05 : .06), y: box.top - field.top + box.height * .94 };
       const { start, end } = cueTime;
       flight.push(...spark.show(arc(from, aim, rail, !sky), { duration: (end - start) * rate, delay: start * rate }));
-      return true;
+      return;
     }
     const gem = charge.getBoundingClientRect();
-    if (!gem.width) return true;
+    if (!gem.width) return;
     const from = { x: gem.left - field.left + gem.width / 2, y: gem.top - field.top + gem.height / 2 };
     const { travel, trail } = castFlight(from, aim, rail);
     light.style.width = gem.width + 'px'; light.style.height = gem.height + 'px';
     const timing = { duration: (fire ? 197 : sky ? 159 : 143) * rate };
     flight.push(light.animate(travel, timing), tail.animate(trail, timing));
-    return true;
   }
   return { point, order, brace, ready, clear, extinguish, leave() {
     clear(); spark.remove(); light.remove(); body.remove();
