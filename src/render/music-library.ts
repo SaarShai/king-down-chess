@@ -24,7 +24,7 @@ export class Library {
     if (batch !== this.batch || this.buffers.has(file)) return;
     this.requested.add(file);
     const request = this.request = new AbortController();
-    const timer = setTimeout(() => request.abort(), 12000);
+    const timer = setTimeout(() => request.abort(), 25000);
     try {
       const response = await fetch(url(file), { signal: request.signal });
       if (!response.ok) throw new Error('Missing music');
@@ -62,8 +62,10 @@ export class Library {
     if (batch !== this.batch) return false;
     // Optional answers never postpone the main score.
     void (async () => {
-      for (const clip of Object.values(score.answers ?? {})) {
-        if (clip) await this.load(clip.file, score, batch, false).catch(() => {});
+      const { answers } = score;
+      for (let i = 0; answers && i < 3 && batch === this.batch && !this.buffers.has(answers.file); i++) {
+        if (i) await new Promise(next => setTimeout(next, 8000 * i));
+        await this.load(answers.file, score, batch, false).catch(() => {});
       }
     })();
     return true;

@@ -1,7 +1,7 @@
 import { colorOf, K, NAMES, typeOf, type Color, type KingName } from '../rules/engine';
 import type { DramaMove, PieceName } from '../interface/play/drama';
 import { getSharedAudioContext, traceAudio } from './audio-context';
-import { isSoundEnabled, onAccent, soundOutput, stopSelection } from './sfx';
+import { isSoundEnabled, onAccent, soundOutput, stopSelection, tellSpeech } from './sfx';
 import { SPECIAL, VOICE_LINES, type Special, type VoiceMoment } from './voice-lines';
 
 const file = (id: string) => '/audio/cast/' + id + '.mp3';
@@ -66,7 +66,7 @@ export class Greetings {
 const clips = new Map<string, AudioBuffer>();
 const unavailable = new Set<string>();
 let loading: AbortController | undefined;
-let active: { gain: GainNode; source: AudioBufferSourceNode; again?: () => void } | undefined;
+let active: { gain: GainNode; source: AudioBufferSourceNode } | undefined;
 let busyUntil = 0;
 let greetings = new Greetings();
 
@@ -109,13 +109,14 @@ function start(id: string) {
   try {
     const source = ctx.createBufferSource(), gain = ctx.createGain();
     source.buffer = buffer;
-    gain.gain.value = .88;
+    gain.gain.value = SPOKEN;
     source.connect(gain).connect(soundOutput(ctx));
     source.onended = () => { if (active?.source === source) active = undefined; gain.disconnect(); };
     stopSelection();
     source.start();
     active = { gain, source };
     spokeAt = performance.now();
+    tellSpeech(buffer.duration);
     traceAudio('voice', id, file(id), 1, gain.gain.value);
     return true;
   } catch { return false; }
@@ -137,7 +138,9 @@ const WEIGHT: VoiceMoment[] = ['move', 'take', 'fall', 'again', 'leave', ...SPEC
 const PAUSE: Partial<Record<VoiceMoment, number>> = { move: 120, power: 350, 'swap-king': 650, 'swap-guard': 650, 'swap-pawn': 650, 'swap-friend': 650, swapped: 650, leave: 900, check: 1300, win: 1600, lose: 1600 };
 /** The silence that a line needs after the last blow. A king speaks when the mate's own blows, and the bell of a defeat, are over. */
 const QUIET: Partial<Record<VoiceMoment, number>> = { check: 450, win: 1500, lose: 2800 };
-const AFTER_BLOW = 260, AFTER_HORN = 750, AFTER_CROWN = 2150, TOO_LATE = 2000, WALK_GAP = 14_000, CUT_SHORT = 600;
+const AFTER_BLOW = 260, AFTER_HORN = 750, AFTER_CROWN = 2150, TOO_LATE = 2000, WALK_GAP = 14_000;
+/** How far a line steps back while a blow lands. No word is cut. */
+const SPOKEN = .88, UNDER_BLOW = SPOKEN * .6;
 let waiting: { moment: VoiceMoment; timer: ReturnType<typeof setTimeout> } | undefined;
 let accentAt = -Infinity, spokeAt = -Infinity;
 let turns = new Map<string, number>();
@@ -163,7 +166,7 @@ export function say(piece: PieceName | null, king: KingName, moment: VoiceMoment
     waiting = undefined;
     if (at - now > pause + quiet + TOO_LATE) return;
     if (active || at - accentAt < quiet) { waiting = { moment, timer: setTimeout(attempt, 60) }; return; }
-    if (start(id)) { if (special(moment) && turns.get(key) !== said + 1) owed++; turns.set(key, said + 1); active!.again = () => { waiting = { moment, timer: setTimeout(attempt, quiet) }; }; }
+    if (start(id)) { if (special(moment) && turns.get(key) !== said + 1) owed++; turns.set(key, said + 1); }
   };
   waiting = { moment, timer: setTimeout(attempt, pause) };
   return true;
@@ -176,16 +179,23 @@ export function fade() {
   if (!active) return;
   const { source, gain } = active, now = source.context.currentTime;
   gain.gain.setValueAtTime(gain.gain.value, now);
-  gain.gain.linearRampToValueAtTime(0, now + .02);
-  source.stop(now + .02);
+  gain.gain.linearRampToValueAtTime(0, now + .06);
+  source.stop(now + .06);
   active = undefined;
+  tellSpeech(0);
 }
-onAccent(duration => {
-  accentAt = performance.now();
-  busyUntil = Math.max(busyUntil, accentAt + duration * 1000);
-  const again = accentAt - spokeAt < CUT_SHORT ? active?.again : undefined; // a blow at the first word: say it after the blow
-  fade();
-  if (!waiting) again?.();
+onAccent((duration, cue) => {
+  const now = performance.now();
+  busyUntil = Math.max(busyUntil, now + duration * 1000);
+  // The flourish of a win plays to its end, and then the winner speaks.
+  accentAt = cue === 'kingDown' ? now + duration * 1000 + 120 - QUIET.win! : now;
+  if (!active) return;
+  const { source, gain } = active, at = source.context.currentTime;
+  gain.gain.cancelScheduledValues(at);
+  gain.gain.setValueAtTime(gain.gain.value, at);
+  gain.gain.linearRampToValueAtTime(UNDER_BLOW, at + .03);
+  gain.gain.setValueAtTime(UNDER_BLOW, at + .25);
+  gain.gain.linearRampToValueAtTime(SPOKEN, at + .45);
 });
 
 export function target(square?: number) { greetings.change(square); }

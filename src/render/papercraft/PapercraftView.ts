@@ -18,6 +18,7 @@
 // - Sound: King Down's board sounds, and a soft paper foley under them (PaperFoley; off for Sound off, pace off and
 //   symbols; a quiet board still plays it, as the play screen plays its move sounds itself).
 import './Court.css';
+import { stages, type Stage } from './Muster';
 import './vfx/Seat.css';
 import { colorOf, K, A, N, L, S, O, M, P, Q, B, R, G, typeOf, type Color, type Move, type Position } from '../../rules/engine';
 import { GameRules } from '../../game-rules';
@@ -688,6 +689,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         }
       }
       if (!current()) return false;
+      muster.finish?.();
       if (busy) finish();
       endIntro();
       releasePose();
@@ -1016,6 +1018,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const next = makeCard(square, value, true);
     placeAt(next.piece, square);
     cards.set(square, next);
+    if (!reveal) cues.promote();
     if (reveal) reveal();
     else vfx.play(PROMOTE_STAR.id, { toSquare: square, victim: next.piece, delayMs: Math.max(0, TIMING.promotePop * speed - 260) });
     await wait(TIMING.promotePop * speed);
@@ -1064,7 +1067,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       // The knight's own armour landing plays already.
       if (thump && j.thump && !(name === 'knight' && armour)) cues.landThump();
     };
-    // Each King power and card on its own paper timeline (plus MirrorB shards when mirrored); a plain strike on the piece's own.
+    // Each King power and card on its own paper timeline (the old Mirror shards remain for boards without a stage); a plain strike on the piece's own.
     // A follow-up uses the piece's own walk or strike. The card opened on the first step.
     const powerVfxs = decrees.stage && !action.power && (tag === 'Firewall' || tag === 'Haste') ? [] : actionVfxList(rules, before, action, design);
     const mirrorVfx = powerVfxs.find(id => id === 'card-mirrorb') ?? null;
@@ -1080,7 +1083,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (cast.lead) await wait(cast.lead);
       if (!live()) return;
     }
-    const playMirror = () => { if (mirrorVfx && !mirrorShown && fx()) { mirrorShown = true; vfx.play(mirrorVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
+    const playMirror = () => { if (!cast && mirrorVfx && !mirrorShown && fx()) { mirrorShown = true; vfx.play(mirrorVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
     const burst = () => {
       cast?.hit(action.to);
       playMirror();
@@ -1133,7 +1136,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         if (rook) {
           rook.piece.square = step.rook.to;
           const rookFacing = facingFor(step.rook.from, step.rook.to, scene.flipped);
-          others.push(travel(rook, step.rook.from, step.rook.to, rookFacing).then(() => { land(rook, step.rook.to, 'rook', false); return live() ? turnBack(rook, rookFacing) : undefined; }));
+          others.push(travel(rook, step.rook.from, step.rook.to, rookFacing).then(() => { land(rook, step.rook.to, 'rook', false); if (live()) cues.castle(); return live() ? turnBack(rook, rookFacing) : undefined; }));
         }
         mover.piece.square = action.to;
         await travel(mover, action.from, action.to, facing);
@@ -1448,7 +1451,27 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     });
   }
 
+  const muster: Stage = {
+    scene, cards,
+    begin() {
+      if (disposed || contextLost || busy || symbols || !position) return false;
+      endIntro();
+      return true;
+    },
+    extra: (square, code) => makeCard(square, code, false),
+    drop: dropCard,
+    rest: stillFor,
+    async walk({ character, army }, dx, dz) {
+      return travelBankOf(await loadBanks(character, army), character, facingOf(dx, dz));
+    },
+    stride: (piece, dx, steps, u) => pixels?.stride(piece, dx, steps, u),
+    dust: square => juice('landing-dust', { toSquare: square }),
+    clear() { vfx.clear(); scene.requestRender(); },
+  };
+  stages.set(element, muster);
+
   function finish() {
+    muster.finish?.();
     if (busy) pixels?.cancel();
     aim.cancel();
     setHover(null);
@@ -1484,6 +1507,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
     setPosition(next, context = rules) {
+      muster.finish?.();
       // The local tap has just skipped playback. An unchanged view only
       // needs to put the selected card down. Leave the other tracks alone.
       if (skipped && ready && selection[2].length && context===rules && !busy && !fallen && !intro && !introArmed &&
@@ -1512,6 +1536,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       holdIntro();
     },
     async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
+      muster.finish?.();
       if (!position) throw new Error('Set a position before playback.');
       if (busy) throw new Error('The board already plays an action.');
       setHover(null);
@@ -1588,6 +1613,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     pause() { scene.setPaused(true); },
     resume() { scene.setPaused(false); scene.requestRender(); },
     setSymbols(next) {
+      muster.finish?.();
       releasePose();
       symbols = next && symbolSet(next);
       scene.pixels = symbols ? undefined : pixels;
@@ -1621,6 +1647,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     dispose() {
       if (disposed) return;
+      muster.finish?.();
+      stages.delete(element);
       setHover(null);
       endIntro();
       releasePose();
@@ -1644,6 +1672,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     flip(black) {
       if (black === scene.flipped) return;
+      muster.finish?.();
       setHover(null);
       if (intro) endIntro();
       const smooth = scene.stats.draws > 0 && !reduced && pace !== 'off';   // the first flip, before any frame, is instant

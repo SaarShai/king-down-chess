@@ -42,27 +42,27 @@ The 34 files in `public/audio/foley/` come from the foley passes of 2026-11-29 (
 | --- | --- | --- |
 | `move-card-a.mp3` | "Paper_1.wav" by deleted_user_2104797 ([source](https://freesound.org/people/deleted_user_2104797/sounds/164678)); "Balsa hit 0" by LloydEvans09 ([source](https://freesound.org/people/LloydEvans09/sounds/185840)). | CC0 1.0 |
 | `move-card-b.mp3` | "Piece Slide.mp3" by el_boss ([source](https://freesound.org/people/el_boss/sounds/546118)); "Piece Placement.mp3" by el_boss ([source](https://freesound.org/people/el_boss/sounds/546119)). | CC0 1.0 |
-| `capture-heavy-a.mp3` | "Sword_Clash (4).wav" by JohnBuhr ([source](https://freesound.org/people/JohnBuhr/sounds/326849)); "hit - wooden 07.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406275)); "Cardboard Rip 2" by piedoom ([source](https://freesound.org/people/piedoom/sounds/234222)). | CC0 1.0 |
-| `capture-heavy-b.mp3` | "Sword_Clash (50).wav" by JohnBuhr ([source](https://freesound.org/people/JohnBuhr/sounds/326800)); "hit - wooden 04.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406270)); "Cardboard Rip 1" by piedoom ([source](https://freesound.org/people/piedoom/sounds/234223)). | CC0 1.0 |
+| `capture-heavy-a.mp3` | "Sword_Clash (4).wav" by JohnBuhr ([source](https://freesound.org/people/JohnBuhr/sounds/326849)); "hit - wooden 07.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406275)); "Cardboard Rip 2" by piedoom ([source](https://freesound.org/people/piedoom/sounds/234222)). Layers: `bookClose` (Kenney RPG Audio), `impactPlank_medium_000` (Kenney Impact Sounds), own synthesis. | CC0 1.0 |
+| `capture-heavy-b.mp3` | "Sword_Clash (50).wav" by JohnBuhr ([source](https://freesound.org/people/JohnBuhr/sounds/326800)); "hit - wooden 04.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406270)); "Cardboard Rip 1" by piedoom ([source](https://freesound.org/people/piedoom/sounds/234223)). Layers: `bookPlace3` (Kenney RPG Audio), `impactWood_medium_002` (Kenney Impact Sounds), own synthesis. | CC0 1.0 |
 | `shove-stone.mp3` | "Stone,Block,Drag,Wood,Grind.wav" by Mediaman57 ([source](https://freesound.org/people/Mediaman57/sounds/347149)); "Thud1.wav" by JWMalahy ([source](https://freesound.org/people/JWMalahy/sounds/146981)); "Big Pillow Hit.wav" by saturdaysoundguy ([source](https://freesound.org/people/saturdaysoundguy/sounds/388021)). | CC0 1.0 |
 | `swap-whoosh.mp3` | "Woosh 1" by mateusboga ([source](https://freesound.org/people/mateusboga/sounds/614084)); "Woosh 3" by mateusboga ([source](https://freesound.org/people/mateusboga/sounds/614086)); "Card Deck Zip Sound" by el_boss ([source](https://freesound.org/people/el_boss/sounds/677852)). | CC0 1.0 |
 | `chain-slash.mp3` | "FX - Swoosh - Knife (High Pitch)" by bolkmar ([source](https://freesound.org/people/bolkmar/sounds/475136)); "creatures-scratchy.wav" by MinigunFiend ([source](https://freesound.org/people/MinigunFiend/sounds/175216)); "FX - Swoosh - normal (for swords, sticks, punches, etc)" by bolkmar ([source](https://freesound.org/people/bolkmar/sounds/451127)); "Metallic Sound Pack 21.wav" by soniktec ([source](https://freesound.org/people/soniktec/sounds/164262)). | CC0 1.0 |
 | `land-thump.mp3` | "Thud1.wav" by JWMalahy ([source](https://freesound.org/people/JWMalahy/sounds/146981)); "Balsa hit 0" by LloydEvans09 ([source](https://freesound.org/people/LloydEvans09/sounds/185840)); "cardsound32562" by memes_hodachy ([source](https://freesound.org/people/memes_hodachy/sounds/554208)). | CC0 1.0 |
 | `archer-draw.mp3` | "Bow Drawn" by Paveroux ([source](https://freesound.org/people/Paveroux/sounds/490556)); "FX_bow&arrow2.wav" by Lydmakeren ([source](https://freesound.org/people/Lydmakeren/sounds/511489)). | CC0 1.0 |
-| `archer-release.mp3` | "Longbow Release 1.wav" by saturdaysoundguy ([source](https://freesound.org/people/saturdaysoundguy/sounds/394178)); "FX_bow&arrow2.wav" by Lydmakeren ([source](https://freesound.org/people/Lydmakeren/sounds/511489)). | CC0 1.0 |
+| `archer-release.mp3` | "Longbow Release 1.wav" by saturdaysoundguy ([source](https://freesound.org/people/saturdaysoundguy/sounds/394178)); "FX_bow&arrow2.wav" by Lydmakeren ([source](https://freesound.org/people/Lydmakeren/sounds/511489)). Layer: own synthesis. | CC0 1.0 |
 | `archer-hit.mp3` | "Arrow Impact 4" by Ali_6868 ([source](https://freesound.org/people/Ali_6868/sounds/384911)); "Arrow strike.mp3" by plantmonkey ([source](https://freesound.org/people/plantmonkey/sounds/410751)); "hit - wooden 07.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406275)); "Thud1.wav" by JWMalahy ([source](https://freesound.org/people/JWMalahy/sounds/146981)). | CC0 1.0 |
 | `paladin-sacrifice.mp3` | "17.wav" by adcbicycle ([source](https://freesound.org/people/adcbicycle/sounds/13945)); "Metallic Sound Pack 4.wav" by soniktec ([source](https://freesound.org/people/soniktec/sounds/164265)); "Bell chord1.wav" by pac007 ([source](https://freesound.org/people/pac007/sounds/331570)); "Viking Horn in D.wav" by roemergruft ([source](https://freesound.org/people/roemergruft/sounds/704440)); "Trumpet - sustain - F#4 (Sum_SHTrumpet_sus_G3_v3_rr1.wav)" by sgossner ([source](https://freesound.org/people/sgossner/sounds/374162)); "trombone pitches" by PhonosUPF ([source](https://freesound.org/people/PhonosUPF/sounds/487409)). | CC0 1.0 |
 | `ogre-slam.mp3` | "Doorslam.wav" by CastIronCarousel ([source](https://freesound.org/people/CastIronCarousel/sounds/216872)); "Thud1.wav" by JWMalahy ([source](https://freesound.org/people/JWMalahy/sounds/146981)); "hit - wooden 07.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406275)); "Big Pillow Hit.wav" by saturdaysoundguy ([source](https://freesound.org/people/saturdaysoundguy/sounds/388021)); "Chess Pieces hitting wooden board.wav" by XfiXy8 ([source](https://freesound.org/people/XfiXy8/sounds/467282)). | CC0 1.0 |
-| `beast-snarl.mp3` | "Monster Growl" by Kurlyjoe ([source](https://freesound.org/people/Kurlyjoe/sounds/476947)); "creatures-scratchy.wav" by MinigunFiend ([source](https://freesound.org/people/MinigunFiend/sounds/175216)). | CC0 1.0 |
+| `beast-snarl.mp3` | "Monster Growl" by Kurlyjoe ([source](https://freesound.org/people/Kurlyjoe/sounds/476947)); "creatures-scratchy.wav" by MinigunFiend ([source](https://freesound.org/people/MinigunFiend/sounds/175216)). Layer: own synthesis. | CC0 1.0 |
 | `check-horn.mp3` | "Viking Horn in D.wav" by roemergruft ([source](https://freesound.org/people/roemergruft/sounds/704440)); "Tuba - sustain - E#2 (Tuba3_sus_F1_v3_rr1_Mid.wav)" by Samulis ([source](https://freesound.org/people/Samulis/sounds/374270)). | CC0 1.0 |
 | `king-topple.mp3` | "Forcefully knocking over chess piece, with roll FINAL.wav" by mht23SD ([source](https://freesound.org/people/mht23SD/sounds/707342)); "Coin_Drop_01" by Valenspire ([source](https://freesound.org/people/Valenspire/sounds/699496)); "hit - wooden 07.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406275)); "Thud1.wav" by JWMalahy ([source](https://freesound.org/people/JWMalahy/sounds/146981)). | CC0 1.0 |
-| `victory-fanfare.mp3` | "trumpet-E4" by germanio ([source](https://freesound.org/people/germanio/sounds/369912)); "Trumpet - sustain - F#4 (Sum_SHTrumpet_sus_G3_v3_rr1.wav)" by sgossner ([source](https://freesound.org/people/sgossner/sounds/374162)); "trombone pitches" by PhonosUPF ([source](https://freesound.org/people/PhonosUPF/sounds/487409)); "Viking Horn in D.wav" by roemergruft ([source](https://freesound.org/people/roemergruft/sounds/704440)); "Trumpet - sustain - F#4 (Sum_SHTrumpet_sus_G3_v3_rr1.wav)" by sgossner ([source](https://freesound.org/people/sgossner/sounds/374162)); "trombone pitches" by PhonosUPF ([source](https://freesound.org/people/PhonosUPF/sounds/487409)); "Bell chord1.wav" by pac007 ([source](https://freesound.org/people/pac007/sounds/331570)); "Sword_Clash (4).wav" by JohnBuhr ([source](https://freesound.org/people/JohnBuhr/sounds/326849)). | CC0 1.0 |
+| `promote-crown.mp3` | `bookFlip2` and `bookFlip3` (Kenney RPG Audio, kenney.nl); own synthesis. | CC0 1.0 and original work |
 | `defeat-toll.mp3` | "Old Church Bell (no noise)" by igroglaz ([source](https://freesound.org/people/igroglaz/sounds/633208)); "Tuba - sustain - E#2 (Tuba3_sus_F1_v3_rr1_Mid.wav)" by Samulis ([source](https://freesound.org/people/Samulis/sounds/374270)); "Page Turn 04.wav" by MATRIXXX_ ([source](https://freesound.org/people/MATRIXXX_/sounds/397551)). | CC0 1.0 |
 | `sword-draw.mp3` | "unsheath_sword.wav" by Qat ([source](https://freesound.org/people/Qat/sounds/107589)). | CC0 1.0 |
 | `sword-whoosh.mp3` | "FX - Swoosh - normal (for swords, sticks, punches, etc)" by bolkmar ([source](https://freesound.org/people/bolkmar/sounds/451127)); "Swing 1_5" by Joao_Janz ([source](https://freesound.org/people/Joao_Janz/sounds/485250)). | CC0 1.0 |
-| `sword-cleave.mp3` | "Sword_Clash (12).wav" by JohnBuhr ([source](https://freesound.org/people/JohnBuhr/sounds/326782)); "16.wav" by adcbicycle ([source](https://freesound.org/people/adcbicycle/sounds/13944)); "1.wav" by adcbicycle ([source](https://freesound.org/people/adcbicycle/sounds/13929)); "hit - wooden 07.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406275)). | CC0 1.0 |
-| `elem-flame.mp3` | "swish/whoosh" by JSilverSound ([source](https://freesound.org/people/JSilverSound/sounds/568834)); "Fire Crackling" by StevenMyat_ ([source](https://freesound.org/people/StevenMyat_/sounds/676385)); "FX - Swoosh - Oil boiling" by bolkmar ([source](https://freesound.org/people/bolkmar/sounds/475138)). | CC0 1.0 |
-| `elem-frost.mp3` | "Ice Crack 1" by j_p_higgins ([source](https://freesound.org/people/j_p_higgins/sounds/262635)); "Soleri Windbell" by stomachache ([source](https://freesound.org/people/stomachache/sounds/181973)). | CC0 1.0 |
+| `sword-cleave.mp3` | "Sword_Clash (12).wav" by JohnBuhr ([source](https://freesound.org/people/JohnBuhr/sounds/326782)); "16.wav" by adcbicycle ([source](https://freesound.org/people/adcbicycle/sounds/13944)); "1.wav" by adcbicycle ([source](https://freesound.org/people/adcbicycle/sounds/13929)); "hit - wooden 07.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406275)). Layers: `impactPlate_heavy_000` (Kenney Impact Sounds), own synthesis. | CC0 1.0 |
+| `elem-flame.mp3` | "swish/whoosh" by JSilverSound ([source](https://freesound.org/people/JSilverSound/sounds/568834)); "Fire Crackling" by StevenMyat_ ([source](https://freesound.org/people/StevenMyat_/sounds/676385)); "FX - Swoosh - Oil boiling" by bolkmar ([source](https://freesound.org/people/bolkmar/sounds/475138)). Layer: own synthesis. | CC0 1.0 |
+| `elem-frost.mp3` | "Ice Crack 1" by j_p_higgins ([source](https://freesound.org/people/j_p_higgins/sounds/262635)); "Soleri Windbell" by stomachache ([source](https://freesound.org/people/stomachache/sounds/181973)). Layers: `impactGlass_medium_004` (Kenney Impact Sounds), own synthesis. | CC0 1.0 |
 | `elem-mud.mp3` | "SFX_SQUELCH_slayer_08.wav" by MrFossy ([source](https://freesound.org/people/MrFossy/sounds/589629)); "Lettuce Hit 2.wav" by saturdaysoundguy ([source](https://freesound.org/people/saturdaysoundguy/sounds/388028)); "Big Pillow Hit.wav" by saturdaysoundguy ([source](https://freesound.org/people/saturdaysoundguy/sounds/388021)). | CC0 1.0 |
 | `elem-stratus.mp3` | "Wind Gust" by crashoverride6 ([source](https://freesound.org/people/crashoverride6/sounds/146932)); "Rustling Paper" by HarpyHarpHarp ([source](https://freesound.org/people/HarpyHarpHarp/sounds/449127)). | CC0 1.0 |
 | `elem-spirit.mp3` | "Soleri Windbell" by stomachache ([source](https://freesound.org/people/stomachache/sounds/181973)); "Page Turn" by davidbain ([source](https://freesound.org/people/davidbain/sounds/136778)); 1 original tone layer. | CC0 1.0 and original work |
@@ -70,8 +70,10 @@ The 34 files in `public/audio/foley/` come from the foley passes of 2026-11-29 (
 | `ui-tick.mp3` | "hit - wooden 04.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406270)); "Paper_1.wav" by deleted_user_2104797 ([source](https://freesound.org/people/deleted_user_2104797/sounds/164678)). | CC0 1.0 |
 | `ui-press.mp3` | "Balsa hit 0" by LloydEvans09 ([source](https://freesound.org/people/LloydEvans09/sounds/185840)); "Paper_1.wav" by deleted_user_2104797 ([source](https://freesound.org/people/deleted_user_2104797/sounds/164678)). | CC0 1.0 |
 | `ui-ting.mp3` | "1.wav" by adcbicycle ([source](https://freesound.org/people/adcbicycle/sounds/13929)); 1 original tone layer. | CC0 1.0 and original work |
-| `ui-clink.mp3` | "Coin_Misc_04" by Valenspire ([source](https://freesound.org/people/Valenspire/sounds/699533)). | CC0 1.0 |
-| `ui-pass.mp3` | "Page Turn" by davidbain ([source](https://freesound.org/people/davidbain/sounds/136778)). | CC0 1.0 |
+| `ui-clink.mp3` | "Coin_Misc_04" by Valenspire ([source](https://freesound.org/people/Valenspire/sounds/699533)). Layer: `impactMetal_light_002` (Kenney Impact Sounds). | CC0 1.0 |
+| `ui-clink-b.mp3` | "Coin_Misc_04" by Valenspire ([source](https://freesound.org/people/Valenspire/sounds/699533)). Layer: `impactMetal_light_003` (Kenney Impact Sounds). | CC0 1.0 |
+| `ui-pass.mp3` | "Page Turn" by davidbain ([source](https://freesound.org/people/davidbain/sounds/136778)). Layer: `bookFlip1` (Kenney RPG Audio). | CC0 1.0 |
+| `ui-pass-b.mp3` | "Page Turn" by davidbain ([source](https://freesound.org/people/davidbain/sounds/136778)). Layer: `bookFlip2` (Kenney RPG Audio). | CC0 1.0 |
 | `ui-arrive.mp3` | "hit - wooden 04.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406270)); "hit - wooden 04.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406270)); 1 original tone layer. | CC0 1.0 and original work |
 | `ui-rewind.mp3` | "Card Deck Zip Sound" by el_boss ([source](https://freesound.org/people/el_boss/sounds/677852)); "Page Turn (2)" by OwlStorm ([source](https://freesound.org/people/OwlStorm/sounds/151221)). | CC0 1.0 |
 
@@ -113,6 +115,11 @@ The handclaps combine original percussion with [Kenney RPG Audio](https://kenney
 The game uses original English lines for 17 figures. Both armies share the 193 files in `public/audio/cast/`.
 Each scene was made as a short video in Google Flow on the owner's subscription. Only its cleaned and cut sound ships; the pictures do not.
 The owner decided on 23 December 2026 to ship these voices, on from the start. The Google Flow terms that we found have no clear line about sound taken from a video; this table records the source.
+Google's help page for [Google Flow](https://support.google.com/flow/answer/16353333), read on 23 December 2026, answers the question of
+commercial use with the [Terms of Service](https://policies.google.com/terms) (effective 30 July 2026): Google does not claim ownership of
+the original content. It names no ban on commercial use and no credit line. **Weaker than the music:** the page does not list commercial use
+as a right of the plan, and it says nothing about using only the sound. Generated video always carries an invisible mark.
+Do not present the voices as recorded actors.
 The production record is `lanes/sound-lead` of the owner's thousand run.
 
 | File | Line | Source |
@@ -313,13 +320,31 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 
 ## Music for the board
 
-The composer supplied these project masters for the listening trial. The game uses stereo MP3s with loop handles.
-Each file keeps the timing and notes of its source. The original recording's release terms still need confirmation.
+**First Take** is the source recording of the match music: "The Crown Holds", made on 1 December 2026 in Google Flow Music
+(then Producer.ai) at the owner's request. It is a generated recording; no person plays on it. How we know:
+- The master (`runs/ambience-music-options/banked/the-crown-holds-first-take.wav`, not in the repository) carries a signed origin record
+  (C2PA) from Producer.ai that marks it as generated audio, plus the date 2026-12-01 and the name of the owner's account.
+- On that day the owner asked for music with the credits of his Google AI Ultra subscription.
+- On 23 December 2026 the owner's signed-in Flow Music page showed the same account with the badge of the Member plan.
+
+What Google publishes, read on 23 December 2026:
+- [Google AI Ultra benefits](https://support.google.com/googleone/answer/16286513?hl=en): Ultra members get the Member plan of Flow Music.
+  Commercial use rights are in its list of benefits. The page names no credit line and no limit for games.
+- [Flow Music pricing, FAQ](https://www.flowmusic.app/pricing): Google does not claim ownership of the original content. The user answers
+  for the law and for the rights of others.
+- [Google Terms of Service](https://policies.google.com/terms), effective 30 July 2026, and the
+  [Generative AI Prohibited Use Policy](https://policies.google.com/terms/generative-ai/use-policy) apply. Do not present generated
+  content as made by a person.
+
+So the four match files may be public in the game, also in a commercial one. Google states the right as a plan benefit, not as a
+detailed licence: it does not say what happens to a song after the plan ends, and it promises no exclusive right to the tune.
+**The West Gate** and the answers hold no part of the recording and no samples: our own code makes every sound.
 
 | File in `public/audio/music/` | Source | Use |
 | --- | --- | --- |
-| `gate.mp3` | The West Gate, original menu score and local instruments, 92 BPM. | Project audition |
-| `tune-calm.mp3` | First Take, bars 27–42, Calm arrangement, 105 BPM. | Project audition |
-| `tune-tense.mp3` | First Take, bars 27–42, Tense arrangement, 105 BPM. | Project audition |
-| `tune-battle.mp3` | First Take, bars 27–42, Battle arrangement, 105 BPM. | Project audition |
-| `tune-last.mp3` | First Take, bars 27–42, Last stand arrangement, 105 BPM. | Project audition |
+| `gate.mp3` | The West Gate: own score and own synthesis, 92 BPM, 23 December 2026. No recording, no samples. | Original work |
+| `tune-calm.mp3` | The tune and chords of First Take, bars 27–42, on own string models, 105 BPM. Holds no audio of the recording. | Google AI Ultra plan, commercial use rights |
+| `tune-tense.mp3` | As Calm, with a second own part. Holds no audio of the recording. | Google AI Ultra plan, commercial use rights |
+| `tune-battle.mp3` | The First Take recording itself, bars 27–42, with own strings under it. | Google AI Ultra plan, commercial use rights |
+| `tune-last.mp3` | The First Take recording itself, bars 27–42, with own strings and a higher own part. | Google AI Ultra plan, commercial use rights |
+| `answers.mp3` | Twenty short answers to a capture, a loss, a check and a power in five chords, original phrases on own string and mallet models, 105 BPM. | Original work |

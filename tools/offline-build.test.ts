@@ -70,6 +70,16 @@ it('installs the small card art and leaves the hand pictures and full detail for
   }
 });
 
+it('loads the March drum and the full card paintings on demand', () => {
+  const { bundle, files } = fixture();
+  const art = ['ui/decree/drum.webp', 'ui/decree/embers.webp', 'ui/cards/march.webp', 'ui/cards/firestarter.webp', 'ui/cards/mirrorb.webp'];
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...art]);
+  for (const file of art) {
+    expect(allowlist).toContain(file);
+    expect(precache).not.toContain(file);
+  }
+});
+
 it('leaves the Guide clip code and what only it needs out of the install', () => {
   const { bundle, files } = fixture();
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);

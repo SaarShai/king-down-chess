@@ -7,6 +7,7 @@ import type { PaperBoardScene } from '../PaperBoardScene';
 import { squareToWorld, TILE_SIZE } from '../types';
 import { prepareDecrees } from './load';
 import { Paint, Prints } from './Paint';
+import { GLASS } from './Mirror';
 import { Stage } from './Stage';
 import { BASTION } from './Firewall';
 import { boardStates } from '../../effects/states';
@@ -157,4 +158,44 @@ it('paces both parts of Rally and releases the stride immediately on Undo',()=>{
   } finally {
     stage.dispose(); load.mockRestore();
   }
+});
+
+it('opens the reflection only for Mirror, then gives the copied card its own gesture',()=>{
+  const context=new GameRules({...POWERS_BALANCED,kings:[null,null],hands:[['MirrorB','Freeze','March','FireStarter'],[]]});
+  const before=context.fromFen('r1bqk2r/pp1o1ppp/4p3/3pn3/P2P4/2N1P3/PPO2PPP/R2QK2R w - - 0 9');
+  const legal=context.legalMoves(before);
+  const load=vi.spyOn(Paint.prototype,'load').mockImplementation(()=>{});
+  const glass=vi.spyOn(Prints.prototype,'reflection');
+  const scene=fixture();
+  let tick=(_dt:number)=>false;
+  Object.assign(scene,{setTileLift:vi.fn(),registerTick:(fn:typeof tick)=>{tick=fn;return ()=>{};}});
+  try {
+    for (const power of ['freeze','march','firestarter']) {
+      const move=legal.find(m=>m.power===power && !m.via)!;
+      const copy=legal.find(m=>m.power===power && m.via==='mirrorb' && m.from===move.from && m.to===move.to)!;
+      expect(copy,power).toBeDefined();
+      const start=(action:typeof move)=>{
+        const stage=new Stage(scene);
+        try {
+          stage.position(context,before);
+          const cast=stage.begin(before,action,1)!;
+          expect(!!cast.stride).toBe(power==='march');
+          tick(.21);
+          stage.skip();
+          expect(stage.acting).toBe(false);
+          return cast.lead;
+        } finally {stage.dispose();}
+      };
+      glass.mockClear();
+      const lead=start(move);
+      expect(glass).not.toHaveBeenCalled();
+      if (power==='march') expect(lead).toBe(0);
+      else expect(lead).toBeGreaterThan(0);
+      expect(start(copy)).toBe(lead+GLASS);
+      expect(glass).toHaveBeenCalledOnce();
+    }
+    expect(load).toHaveBeenCalledWith('/ui/cards/mirrorb.webp');
+    expect(load).toHaveBeenCalledWith('/ui/cards/firestarter.webp');
+    expect(load).not.toHaveBeenCalledWith('/ui/decree/dawn.webp',undefined);
+  } finally {load.mockRestore();glass.mockRestore();}
 });

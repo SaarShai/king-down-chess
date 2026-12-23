@@ -510,6 +510,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     }
     if (!calm() && !symbols) {
       const powers = powersOf(own, cue), power = powers.nameOf(before, move);
+      if (move.power && !move.via) sounds.kingElement(kingOf(before.turn));
       if (power?.mirror) { await powers.mirror(move, before, own); if (own !== generation) return; }
       if (move.power === 'freeze' && me) return freeze(me, cell(move.from), own);
       if (move.power === 'burn' && me && move.captures.length === 1) { await burn(me, at(move.captures[0]), move, own, cue); if (own === generation && move.selfRemove) await leave(me, own); return; }
@@ -556,7 +557,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     if (me.x !== end.x || me.y !== end.y) { me.dx = me.dy = 0; if (!await (dress.carry && !move.captures.length ? dress.carry(me, end) : travel(me, end, own, jump && !move.captures.length))) return; if (jump && !calm()) dust(me, own); } // also a figure that took from afar and goes back
     me.flip = false; me.crouch = undefined;
     const now = after.board[move.to];
-    if (now && now !== me.code && now !== before.board[move.from] && colorOf(now) === colorOf(me.code)) await run(420, own, t => { if (t > .35) me.code = now; me.look = !calm() && Math.floor(t * 7) % 2 === 0 ? 'white' : 'plain'; }); // promotion
+    if (now && now !== me.code && now !== before.board[move.from] && colorOf(now) === colorOf(me.code)) { if (!move.power) sounds.promote(); await run(420, own, t => { if (t > .35) me.code = now; me.look = !calm() && Math.floor(t * 7) % 2 === 0 ? 'white' : 'plain'; }); } // promotion
     me.look = 'plain';
   }
   async function kingFalls(sq: number, own: number): Promise<void> {
