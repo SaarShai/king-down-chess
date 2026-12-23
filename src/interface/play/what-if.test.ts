@@ -334,7 +334,8 @@ describe('plainBotScore', () => {
     expect(plainBotScore({}, result({ score: Number.NaN }))).toBeNull();
     expect(plainBotScore({}, result({ score: Infinity }))).toBeNull();
   });
-  it('gives null for rootMoves and for powerPlies', () => {
+  it('gives null for a king hunt, for rootMoves and for powerPlies', () => {
+    expect(plainBotScore({ finish: true }, result())).toBeNull();
     expect(plainBotScore({ rootMoves: [] }, result())).toBeNull();
     expect(plainBotScore({ powerPlies: 0 }, result())).toBeNull();
     expect(plainBotScore({ powerPlies: 2 }, result())).toBeNull();
