@@ -173,12 +173,14 @@ describe('the run on the game page', () => {
     [10, 2, ['Mc8-b8'], 'Their king can escape to a6.'],
     [83, 2, ['Od4-c4'], 'Their Guard can block on e5.'],
     [62, 2, ['Sb3-b2'], 'Their Maester can swap with the King.'],
-    [5, 2, ['Ab6*d6'], 'Stalemate: he has no move, so it is a draw.'],
+    [5, 2, ['Ab6*d6'], 'Stalemate: their King has no move, so it is a draw.'],
     [1, 3, ['Sf6-e6'], WRONG_MOVE],
     // A first turn of a longer puzzle names only what the board proves: how the game ended, or a mate against the player.
-    [31, 3, ['a7-a8=Q'], 'Stalemate: he has no move, so it is a draw.'],
-    [28, 2, ['Ag6*e8'], 'Stalemate: he has no move, so it is a draw.'],
-    [29, 3, ['Sa4-b4'], 'Their Ogre can give checkmate now.'],
+    [31, 3, ['a7-a8=Q'], 'Stalemate: their King has no move, so it is a draw.'],
+    [28, 2, ['Ag6*e8'], 'Stalemate: their King has no move, so it is a draw.'],
+    [34, 2, ['Ke1-f1'], 'Stalemate: they have no move, so it is a draw.'],
+    [29, 2, ['Ka8-a7'], 'After that move, their Queen can give checkmate.'],
+    [29, 3, ['Sa4-b4'], 'After that move, their Ogre can give checkmate.'],
   ] as const)('set %i puzzle %i explains a wrong move with a fact of the board', async (set, index, moves, why) => {
     location.href = `https://kingdown.dev/?daily=1&set=${set}&puzzle=${index}`;
     const h = host(), run = mountDailyPuzzles(h, () => day);
@@ -198,7 +200,7 @@ describe('the run on the game page', () => {
     h.boards[0].playLan(['a7-a8=Q']);
     expect(run.turnDone(h.boards[0])).toBe(true);
     await flush();
-    const why = 'Stalemate: he has no move, so it is a draw.';
+    const why = 'Stalemate: their King has no move, so it is a draw.';
     expect(fx.hold.mock.calls).toEqual([[field, why]]);
     expect(h.calls.announce).toEqual([why]);
     expect(h.calls.notice).toEqual([]);

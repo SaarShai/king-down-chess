@@ -1,5 +1,5 @@
 import type { Game } from '../../game';
-import { K, LETTERS, sqName, typeOf } from '../../rules/engine';
+import { K, LETTERS, colorOf, sqName, typeOf } from '../../rules/engine';
 import { pieceName } from '../gauntlet/view-types';
 
 /**
@@ -9,7 +9,10 @@ import { pieceName } from '../gauntlet/view-types';
  */
 export function wrongReason(game: Game, mateDue: boolean): string | undefined {
   if (game.pos.turn === game.history[0]?.pos.turn || game.status === 'checkmate') return;
-  if (game.status === 'stalemate') return 'Stalemate: he has no move, so it is a draw.';
+  if (game.status === 'stalemate') {
+    const otherPiece = game.pos.board.some(p => p !== 0 && colorOf(p) === game.pos.turn && typeOf(p) !== K);
+    return otherPiece ? 'Stalemate: they have no move, so it is a draw.' : 'Stalemate: their King has no move, so it is a draw.';
+  }
   if (game.status !== 'playing') return 'That move ends in a draw.';
   const nameAt = (square: number) => pieceName(LETTERS[typeOf(game.pos.board[square])]);
   if (!mateDue) {
@@ -17,7 +20,7 @@ export function wrongReason(game: Game, mateDue: boolean): string | undefined {
       const next = game.context.makeMove(game.pos, m);
       return next.turn !== game.pos.turn && game.context.status(next) === 'checkmate';
     });
-    return mate && !mate.power && !mate.drop && !mate.pass ? `Their ${nameAt(mate.from)} can give checkmate now.` : undefined;
+    return mate && !mate.power && !mate.drop && !mate.pass ? `After that move, their ${nameAt(mate.from)} can give checkmate.` : undefined;
   }
   if (!game.inCheck) return 'Their king is not in check.';
 
