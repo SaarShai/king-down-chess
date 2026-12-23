@@ -9,7 +9,7 @@ import { VOICE_LINES } from './voice-lines';
 afterEach(() => { stop(); vi.restoreAllMocks(); vi.unstubAllGlobals(); resetSharedAudioContextForTest(); });
 
 it('greets each figure once, rotates lines, spaces the army and follows a moving figure', () => {
-  const book = new Greetings(), speak = vi.fn(() => true);
+  const book = new Greetings(), speak = vi.fn((_line: string) => true);
   vi.spyOn(Math, 'random').mockReturnValue(.8);
   expect(book.tap(8, 'pawn', 0, speak)).toBe(true);
   expect(book.tap(9, 'pawn', 1000, speak)).toBe(false);
@@ -21,7 +21,7 @@ it('greets each figure once, rotates lines, spaces the army and follows a moving
   expect(book.tap(8, 'pawn', 8500, speak)).toBe(true);
   vi.mocked(Math.random).mockReturnValue(.2);
   expect(book.tap(16, 'pawn', 13000, speak)).toBe(true);
-  expect(speak.mock.calls.flat()).toEqual(['pawn-tap-1', 'pawn-tap-2', 'pawn-tap-3', 'pawn-tap-1']);
+  expect(speak.mock.calls.map(call => call[0])).toEqual(['pawn-tap-1', 'pawn-tap-2', 'pawn-tap-3', 'pawn-tap-1']);
 });
 
 it('tells each joke of a figure once, on a real fifth tap or the next free tap, with no delayed speech', () => {
@@ -37,14 +37,14 @@ it('tells each joke of a figure once, on a real fifth tap or the next free tap, 
 });
 
 it('ignores slow taps, resets at a different target and does not spend a missed greeting', () => {
-  const book = new Greetings(), speak = vi.fn(() => false);
+  const book = new Greetings(), speak = vi.fn((_line: string) => false);
   book.tap(1, 'archer', 0, speak);
   speak.mockReturnValue(true);
   for (let i = 1; i <= 7; i++) book.tap(1, 'archer', i * 1000, speak);
   expect(speak).toHaveBeenCalledOnce();
   book.change(25);
   for (let i = 0; i < 4; i++) book.tap(1, 'archer', 7400 + i * 90, speak);
-  expect(speak.mock.calls.flat()).toEqual(['archer-tap-1', 'archer-tap-1']);
+  expect(speak.mock.calls.map(call => call[0])).toEqual(['archer-tap-1', 'archer-tap-1']);
 });
 
 it('loads only this side’s cast, skips a missing recording and cancels outstanding work on mute', async () => {
