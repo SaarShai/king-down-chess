@@ -1,13 +1,13 @@
 import { clamp, smoothstep } from '../../lib/math';
 import type { GameRules } from '../../game-rules';
-import { colorOf, typeOf, K, P, type Move, type Position } from '../../rules/engine';
+import { colorOf, type Move, type Position } from '../../rules/engine';
 import type { PaintedScene, SceneEffect } from '../painted/scene.mjs';
 import { HEROES, drawFreezeCast, drawHero, quakeJolt } from './card-hero';
 import { AIR_IDS, AIR_LANDS, AIR_SETTLED, MOVEMENT_IDS, MOVEMENT_DURATIONS, airPose, drawMovement } from './card-movement';
 import { SPELL_DURATIONS, drawRising, drawSpell } from './card-spell';
 import { DARK_LEAVES, DARK_SINK_MS, drawDarkSink } from './dark-gate';
 import { drawFreeze, drawIceWall, drawFirewall } from './materials';
-import { cardAction } from './card-action';
+import { cardAction, cardLender } from './card-action';
 export { cardAction, keepsLiveStates, walkAction } from './card-action';
 import type { CardFrame, CardLayer } from './card-types';
 
@@ -30,19 +30,7 @@ function movingUnits(before: Position, move: Move): Unit[] {
   return steps.map(step => ({ ...step, value: before.board[step.from] }));
 }
 
-export function cardLender(context: GameRules, before: Position, move: Move): number | undefined {
-  if (move.power !== 'control' && move.power !== 'mimic') return;
-  const own = before.board[move.from];
-  for (let sq = 0; sq < 64; sq++) {
-    const value = before.board[sq];
-    if (!value || colorOf(value) !== before.turn || [K, P, typeOf(own)].includes(typeOf(value))) continue;
-    if (move.power === 'control' && Math.max(Math.abs((sq & 7) - (move.from & 7)), Math.abs((sq >> 3) - (move.from >> 3))) !== 1) continue;
-    const board = new Uint8Array(before.board), borrowed: Move[] = [];
-    board[move.from] = value;
-    context.genPiece(board, move.from, 'all', borrowed);
-    if (borrowed.some(m => m.to === move.to && m.captures.length === move.captures.length && m.captures.every((s, i) => s === move.captures[i]))) return sq;
-  }
-}
+
 
 /** Height above the foot that an air move turns about: the middle of a figure's body. */
 const BODY_PIVOT = 52;
