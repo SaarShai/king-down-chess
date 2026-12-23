@@ -113,12 +113,12 @@
     isolation: isolate; position: relative;
   }
   .setup-table .setup-controls::before {
-    content: ''; position: absolute; z-index: -1; inset: -14px calc(50% - 50vw - 1px) -200px; border: 5px solid transparent;
-    border-image: var(--g-frame) / 25px; background: url('./wood.webp') 50% 0 / 352px 704px padding-box; border-radius: 8px;
+    content: ''; position: absolute; z-index: -1; inset: -14px calc(50% - 50vw - 1px) -2px; border: 5px solid transparent; border-block-end-width: 0;
+    border-image: var(--g-frame) / 25px; background: url('./wood.webp') 50% 0 / 352px 704px padding-box; border-radius: 8px; border-image-width: 25px 25px 0;
   }
   .setup-table .setup-foot {
     background: linear-gradient(#1b0b03, #1b0b03) 0 0 / 100% 1px no-repeat, linear-gradient(#0d040033, #0d0400aa), url('./wood.webp') 50% 0 / 352px 704px;
-    border: 0; box-shadow: 0 -4px 9px #0006;
+    border: 0; box-shadow: 0 -2px #1b0b03, 0 -4px 9px #0006;
   }
   .setup-table .setup-controls :is(legend, .speed-label, .setup-more) {
     color: var(--g-cream);
@@ -130,13 +130,15 @@
     color: var(--g-tan);
   }
 
+  @media (max-width: 365px) { .setup-table .setup-controls::before { inset-block-start: -8px; } }
+
   /* two columns: the panel is a board of its own beside the kings; Start stands on the scenery, like PLAY */
   @media (min-width: 930px) and (min-height: 560px), (min-width: 600px) and (max-height: 540px) {
     .setup-table .setup-foot {
       background: none; box-shadow: none;
     }
     .setup-table .setup-controls::before {
-      inset: -12px -18px -4px; background: var(--g-oak); background-clip: padding-box;
+      inset: -12px -18px -4px; border-block-end-width: 5px; border-image-width: 25px; background: var(--g-oak); background-clip: padding-box;
     }
   }
   @media (min-width: 930px) and (min-height: 560px) {
@@ -317,5 +319,35 @@
   }
   @media (max-height: 680px) {
     :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head) { padding-block-start: 7px; }
+  }
+
+  /* Home with more than one game: each game lies on its own plank, invitations on another */
+  :is(.home-strip-card, .home-game-list) {
+    background: linear-gradient(#1f0d0466, #1f0d0466), url('./wood.webp') 50% 0 / 352px 704px; border: 0; border-radius: 9px;
+    box-shadow: 0 0 0 2px #2a1a12, 0 0 0 3px #8a6334, 0 5px 9px #000a; color: var(--g-cream); --silver: var(--g-tan);
+  }
+  .home-game-list .kd-button, .home-strip-head .table-secondary, .home-start .all-games {
+    background: none; border: 0 solid transparent; border-image: var(--g-plate); box-shadow: none; clip-path: none; color: var(--g-cream);
+    text-shadow: 0 -1px 1px #000a; filter: drop-shadow(0 2px 3px #0b0300b0);
+  }
+  .home-strip-head .table-secondary { border-image: none; background: var(--g-disc); border-radius: 50%; }
+  :is(.home-strip-head .table-secondary, .home-game-list .kd-button)::before, :is(.home-strip-head .table-secondary, .home-game-list .kd-button)::after { content: none; }
+
+  /* Online: the answers to an offer */
+  .play-game .online-actions .kd-button {
+    background: none; border: 0 solid transparent; border-image: var(--g-plate); box-shadow: none; clip-path: none; color: var(--g-cream);
+    text-shadow: 0 -1px 1px #000a; filter: drop-shadow(0 2px 3px #0b0300b0);
+  }
+  .play-game .online-actions .kd-button[data-kind=main], .play-game .online-actions[data-claim=win] .kd-button { border-image: var(--g-bar); color: #2c1a0a; text-shadow: 0 1px 0 #ffe79ab0; }
+  .play-game .online-actions .kd-button::before, .play-game .online-actions .kd-button::after { content: none; }
+
+  /* Large text turns the difficulty row into a list and hides the sliding tab: the brass goes on the chosen row */
+  @container setup-controls (max-width: 15rem) {
+    .level-pill .kd-segment[aria-checked=true] { background: none; box-shadow: none; border-image: var(--g-tab); }
+  }
+
+  /* A button that stays on turns to brass, like the chosen part of a row */
+  :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button[aria-pressed=true]:not(.panel-card, .king-choice, .kd-segment, .kd-icon-button) {
+    border-image: var(--g-tab); color: #2c1a0a; text-shadow: 0 1px 0 #ffe79a90;
   }
 } }
