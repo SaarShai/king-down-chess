@@ -1354,6 +1354,14 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       options.sceneHooks?.onKingImpact?.(square, false);
       return;
     }
+    const drawn = card.symbol ? undefined : pixels?.topple(card.piece, factor(), () => {
+      if (!live()) return;
+      options.sceneHooks?.onKingImpact?.(square, true);
+      scene.kickCamera(KING_LAND.thump);
+      scene.pulseTileDip(square, KING_LAND.dip);
+      vfx.play('landing-dust', { toSquare: square, victim: card.piece });
+    });
+    if (drawn) return drawn;
     const crownPos = card.piece.crownWorldPosition();
     const w = squareToWorld(square, scene.flipped), body = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + 0.05, w.z));
     // The timeline runs on the scene clock, as the card: a pace other than normal plays a copy with its beats scaled.

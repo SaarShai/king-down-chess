@@ -2690,7 +2690,7 @@ function showResult(deadline = armResult()) {
       cues.push(tween(won ? 700 : 900, t => resultLight(won, t), { curve: won ? ease.lin : ease.out2 }));
     }));
     cues.push(later(won ? 260 : 300, () => {
-      if (won) { cue('victory'); pulse('success'); burst('sparks', at(cells[square]), { count: 12, ms: 700 }); }
+      if (won) { cue('victory'); pulse('success'); if (boardStyle !== 'pixel') burst('sparks', at(cells[square]), { count: 12, ms: 700 }); }
       else { cue('defeat'); pulse('error'); }
     }));
     void Promise.resolve(playback).catch(() => {}).then(() => finish(true, true));
