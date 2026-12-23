@@ -392,7 +392,7 @@ it('late recent rows keep the visible action in the same place', async () => {
 
 // The demo host can offer email, GitHub, Google and Facebook. "subset" answers with two of them; "fail" rejects twice.
 for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
-  it(`provider responses keep the sign-in controls stable on success and shrink the error sheet at ${size.width}x${size.height}`, async () => {
+  it(`provider responses keep the sign-in controls stable on success and on failure at ${size.width}x${size.height}`, async () => {
     for (const [name, query] of [['equal', ''], ['subset', '?ways=google,email'], ['fail', '']] as const) {
       const page = await open('', query, size), at = `${name} ${size.width}x${size.height}`;
       try {
@@ -418,7 +418,9 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
         else await sheet(page).locator('.people-ways button').first().waitFor();
         await page.clock.fastForward(150);
         if (name === 'fail') {
-          expect.soft((await panel.boundingBox())!.height, `${at}: error sheet height`).toBeLessThan(before.height);
+          // The error keeps the frame of the ways, so a press on Close cannot land on another control.
+          expect.soft(Math.abs((await panel.boundingBox())!.height - before.height), `${at}: error sheet height`).toBeLessThanOrEqual(1);
+          expect.soft(Math.abs((await box(close))!.y - closeBefore!.y), `${at}: Close moves`).toBeLessThanOrEqual(1);
         } else {
           expect.soft(Math.abs((await box(close))!.y - closeBefore!.y), `${at}: Close moves`).toBeLessThanOrEqual(1);
           expect.soft(notNowBefore && Math.abs((await box(notNow))!.y - notNowBefore.y), `${at}: Not now moves`).toBeLessThanOrEqual(1);

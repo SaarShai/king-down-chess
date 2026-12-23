@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { gameLayout, historyPanelBox, panelBox } from './layout';
+import { dailyBarRoom, gameLayout, historyPanelBox, panelBox } from './layout';
 
 const sizes = [[390, 844], [360, 640], [844, 390], [820, 1180], [1280, 800], [1440, 900], [812, 752], [1024, 768]] as const;
 
@@ -70,13 +70,34 @@ it('keeps the phone and short landscape places', () => {
   expect(gameLayout(360, 640, 'both')).toEqual({ kind: 'stack', form: 'compact', W: 360, H: 640, board: 352, col: 336, gap: 0, opp: 48, reader: 60, own: 90, fin: 48, railTop: 2, railH: 640, boardX: 4, boardY: 67, readerY: 425, handY: 488, actionY: 586 });
 });
 
+it('keeps the board of a Daily puzzle in its place under a longer header', () => {
+  // The box below the whole header: 390x844 and 320x568, a one-line goal (114 px) and a two-line goal with the count (146 px).
+  for (const [w, h] of [[390, 844], [820, 1180]]) for (const full of [80, 114, 146]) expect(dailyBarRoom(full, w, h - full)).toBe(82);
+  for (const full of [80, 114, 144]) expect(dailyBarRoom(full, 320, 568 - full)).toBe(82);
+  // The board box starts below the header: at most the 12 px above the drawn board are shared.
+  const full = 144, bar = dailyBarRoom(full, 320, 568 - full), l = gameLayout(320, 568 - bar, 'pieces', 2, 0, false, true);
+  expect(bar + l.boardY).toBeGreaterThanOrEqual(full - 12);
+  // An opponent with a power or cards keeps the 44 px of that row below the header.
+  for (const [w, h] of [[390, 844], [320, 568]]) for (const header of [98, 114, 146]) {
+    const room = dailyBarRoom(header, w, h - header, true), game = gameLayout(w, h - room, 'powers', 2);
+    expect(room + game.railTop + game.opp - 44, `${w}x${h} ${header}`).toBeGreaterThanOrEqual(header - 2);
+  }
+  // Large text: a header past the row moves the game down. A rail has its header above the whole game.
+  expect(dailyBarRoom(260, 390, 844 - 260)).toBe(198);
+  expect(dailyBarRoom(56, 1440, 844)).toBe(56);
+});
+
 it('places the phone History list below the turn row at any scroll of the game box', () => {
   // 320x568, a game with powers and cards: the turn row ends at 501 px, the list starts 8 px below it.
-  expect(historyPanelBox(568, 501, 0)).toEqual({ top: 509, height: 132 });
+  expect(historyPanelBox(568, 501, 0)).toEqual({ top: 509, height: 176 });
   // The same screen scrolled 73 px: the turn row shows at 428 px, and the list keeps its place below it.
-  expect(historyPanelBox(568, 428, 73)).toEqual({ top: 509, height: 132 });
-  // 390x844: the turn row ends at 669 px; the list takes the room down to 10 px above the bottom.
-  expect(historyPanelBox(844, 669, 0)).toEqual({ top: 677, height: 157 });
+  expect(historyPanelBox(568, 428, 73)).toEqual({ top: 509, height: 176 });
+  // 390x844: the turn row ends at 669 px; the list keeps its least height, and the screen scrolls to it.
+  expect(historyPanelBox(844, 669, 0)).toEqual({ top: 677, height: 176 });
+  // With more room the list goes down to 10 px above the bottom.
+  expect(historyPanelBox(932, 669, 0)).toEqual({ top: 677, height: 245 });
+  // 1280x800: the wide form holds the first move on one line, so the list fits and the screen has no scroll.
+  expect(historyPanelBox(800, 644, 0, true)).toEqual({ top: 652, height: 138 });
 });
 
 it('opens a panel below its control when 220 px fit above the floor, else above it', () => {

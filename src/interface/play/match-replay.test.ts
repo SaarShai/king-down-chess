@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { Game } from '../../game';
 import { POWERS_BALANCED } from '../../rules/rules';
@@ -40,4 +41,10 @@ it('links each line to its position after the step, including a free action in t
   expect(stopText(replay.frame(3), () => '')).toBe('End of turn');
   expect(replay.frame(2).position).toBe(game.history[2].pos);
 
+});
+
+it('the review names a new run from the first move, and the open list names the way back to the board', () => {
+  const source = readFileSync('src/interface/play/match-replay.ts', 'utf8');
+  expect(source).toContain("running ? 'Pause' : index === length ? 'Play from start' : 'Play'");
+  expect(source).toContain("open ? 'Back to review' : 'Moves'");
 });

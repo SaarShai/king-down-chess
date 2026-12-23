@@ -58,6 +58,7 @@ class MockNode {
   constructor(tag = 'div') { this.tagName = tag.toUpperCase(); }
   get childElementCount() { return this.children.length; }
   get firstElementChild() { return this.children[0] ?? null; }
+  get lastElementChild(): MockNode | null { return this.children.at(-1) ?? null; }
   setAttribute(k: string, v: string) {
     this.attrs.set(k, String(v));
     if (k === 'class') this.className = String(v);
@@ -382,4 +383,34 @@ it('does not leak pendingBack after a swipe dismiss under reduced motion', async
   expect(sheetEl.style.opacity).toBe('');
   expect(scrimEl.style.opacity).toBe('');
   panelHead.dispatchEvent({ type: 'pointerup', pointerId: 9, clientY: 100, timeStamp: 4020 });
+});
+
+it('the setup table names each seat, says which row both sides get, and says when cards change a chosen king', async () => {
+  const { createDraft } = await import('./new-game');
+  const { FIRST_DEAL } = await import('../../first-deal');
+  const { DEFAULT_OPTIONS, firstArmy } = await import('./new-game');
+  const frost = { king: 'Frost', power: 'Freeze' } as const;
+  const next = createDraft({ setup: 'powers', level: 'casual', sideChoice: 'light', options: { ...DEFAULT_OPTIONS, king: { king: 'Spirit', power: 'Mercy' }, opponentKing: frost } });
+  vi.stubGlobal('location', { search: '?custom=1', href: 'https://kingdown.test/next.html?custom=1' });
+  const { panel, root } = await makePanel({ opponent: 'computer', next });
+  panel.open(new MockNode('button') as any);
+  const summary = root.querySelector('.setup-summary')!, change = root.querySelector('.king-change')!;
+  expect(root.querySelector('[data-focus="king"]')!.getAttribute('aria-label')).toBe('You · White. Change king');
+  expect(root.querySelector('[data-focus="opponent"]')!.getAttribute('aria-label')).toBe('Bot Brain · Black. Change king');
+  expect(root.querySelector('[data-focus="cards"]')!.getAttribute('aria-label')).toBe('Edit cards');
+  expect(summary.textContent).toBe('Same random back row');
+  expect(change.textContent).toBe('');
+  const cards = () => root.querySelector('[data-focus="cards-switch"]')!.click();
+  cards();
+  expect(change.textContent).toMatch(/^With cards, .+ replaces Frost King · Freeze\. Turn cards off to restore it\.$/);
+  cards();
+  expect(change.textContent).toBe('');
+
+  // Both choices can go at one time. The taught first army is not random.
+  const both = firstArmy(createDraft({ setup: 'both', level: 'casual', sideChoice: 'light', options: { ...DEFAULT_OPTIONS, king: frost, opponentKing: frost } }), true);
+  expect(both.back).toBe(FIRST_DEAL);
+  const taught = await makePanel({ opponent: 'computer', next: both }), second = taught.root;
+  taught.panel.open(new MockNode('button') as any);
+  expect(second.querySelector('.setup-summary')!.textContent).toBe('Same back row');
+  expect(second.querySelector('.king-change')!.textContent).toMatch(/^With cards, your king is .+ and Bot Brain’s is .+\. Turn cards off to restore your choices\.$/);
 });

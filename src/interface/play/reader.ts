@@ -23,6 +23,8 @@ export interface ReaderModel {
   primary: HTMLElement[];
   /** Secondary text: it scrolls inside its own box. */
   secondary: HTMLElement[];
+  /** The count to a draw, below the one narrator line. */
+  note?: HTMLElement;
   /** Show again, or the choices of one square. */
   tools: HTMLElement[];
   /** The effects summary control, or nothing. */
@@ -109,7 +111,9 @@ export function fitReader(box: HTMLElement, m: ReaderModel) {
 export function narratorView(m: ReaderModel, nodes: ReaderNodes): HTMLElement {
   const title = m.title || m.state;
   nodes.title.textContent = title;
-  const line = m.primary[0] ?? m.secondary[0];
+  // A power reads what stops it now, or whose it is, then its rule. Everything else reads one line.
+  const [owner, rule] = m.secondary, line = m.primary[0] ?? owner;
+  const power = owner?.matches('.learn-owner') && line?.matches('.learn-owner, .play-notice');
   const tools = div('play-narr-tools', ...m.headTools);
-  return div('play-narrator', subjectArt(m.named ? m.art : undefined, nodes), div('play-narr-copy', title ? headline({ ...m, isNew: false }, nodes) : null, line), tools);
+  return div('play-narrator', subjectArt(m.named ? m.art : undefined, nodes), div('play-narr-copy', title ? headline({ ...m, isNew: false }, nodes) : null, line, power ? rule : undefined, ...(m.note ? [m.note] : [])), tools);
 }

@@ -193,6 +193,22 @@ suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () 
   expect((await rows('select used_by from public.game_invites where game_id=$1', [made.view.game_id]))[0].used_by).toBeNull();
  }, 60_000);
 
+ it('refuses a named invitation for any other signed-in account, and keeps it for the invited player', async () => {
+  const [host, alice, bob] = [await player('named-host'), await player('named-alice'), await player('named-bob')];
+  const { view, invite } = await host.api.create({ kind: 'friend', recipient_handle: alice.handle, options: CLASSIC_OPTIONS, colour: 'black' });
+  const invite_id = view.invite_id!, stored = () => rows('select state,used_by,recipient_id from public.game_invites where game_id=$1', [view.game_id]);
+  const seats = async () => (await rows('select user_id from public.game_players where game_id=$1 and user_id is not null', [view.game_id])).map(row => row.user_id);
+  for (const key of [{ invite_id }, { token: invite!.token }, { code: invite!.code }]) {
+   await expect(bob.api.preview(key)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE', status: 404 });
+   await expect(bob.api.redeem(key)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE', status: 404 });
+  }
+  await expect(bob.api.declineInvite(invite_id)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE', status: 404 });
+  expect((await bob.api.invitations()).invitations).toEqual([]);
+  expect(await stored()).toEqual([{ state: 'open', used_by: null, recipient_id: alice.id }]); expect(await seats()).toEqual([host.id]);
+  expect((await alice.api.redeem({ invite_id })).game_id).toBe(view.game_id);
+  expect((await seats()).sort()).toEqual([host.id, alice.id].sort());
+ }, 60_000);
+
  it('shares actor-only notice pages between the private HTTP and MCP profile reads', async () => {
   const actor = await player('notice-owner'), other = await player('notice-other');
   await admin.query(`insert into public.notifications(user_id,kind,payload) select $1,'moderation',$2 from generate_series(1,23)`, [actor.id, { action_id: 7, action: 'warning', statement: 'Private decision text.', ends_at: null, report_id: 88, evidence: 'private evidence', private_mark: 'private mark', user_id: other.id }]);

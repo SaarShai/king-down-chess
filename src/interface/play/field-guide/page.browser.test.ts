@@ -20,6 +20,7 @@ test('the Guide separates its axes and tabs from Limit to Watch demo to one grid
         <body><script type="module">
           import { fieldGuide } from '/src/interface/play/field-guide/page.ts';
           document.body.append(fieldGuide(undefined, undefined, () => {}));
+          window.fieldGuide = fieldGuide;
         </script>` }));
       await page.goto(url);
 
@@ -70,6 +71,17 @@ test('the Guide separates its axes and tabs from Limit to Watch demo to one grid
         expect(await grid.getAttribute('data-frame')).toBe('1');
         expect(await tabStop.evaluate(button => document.activeElement === button)).toBe(true);
       }
+
+      expect(await page.getByRole('button', { name: 'Watch the intro' }).count(), 'no film without a host for it').toBe(0);
+      const films = await page.evaluate(() => {
+        const { fieldGuide } = window as unknown as typeof import('./page');
+        let played = 0;
+        const book = (focused: boolean) => fieldGuide('piece', 'piece/K', () => {}, () => {}, { focused, onIntro: () => { played++; } });
+        const intro = book(false).querySelector<HTMLButtonElement>('.fg-intro')!;
+        intro.click();
+        return { played, label: intro.getAttribute('aria-label'), words: intro.textContent, focused: book(true).querySelectorAll('.fg-intro').length };
+      });
+      expect(films).toEqual({ played: 1, label: 'Watch the intro', words: 'Intro', focused: 0 });
 
       const labels = page.locator('.fg-rail[data-section="piece"] strong');
       expect((await labels.allTextContents()).sort()).toEqual(['Archer', 'Beast', 'Bishop', 'Guard', 'King', 'Knight', 'Maester', 'Ogre', 'Paladin', 'Pawn', 'Queen', 'Rook']);

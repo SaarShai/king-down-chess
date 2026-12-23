@@ -67,7 +67,7 @@ await run('random-bot-king', 1440, 900, async page => {
   await open(page); await powersOn(page);
   const seat = panel(page).locator('[data-focus="opponent"]');
   assert.equal(await seat.getAttribute('aria-haspopup'), 'dialog');
-  assert.match(await seat.innerText(), /Bot Brain’s king/);
+  assert.match(await seat.innerText(), /Bot Brain · Black[\s\S]*Change king/);
   await shot(page, '01-new-game-random-opponent-1440.png');
   // Cards on: a random Bot king that cards rule out gives way to Earth, Spirit or Shadow; cards off again keeps it.
   await panel(page).locator('[data-focus="cards-switch"]').click(); await settled(page);
@@ -152,7 +152,7 @@ await run('cards-popup-phone', 390, 844, async page => {
   assert.equal(await flight.getAttribute('aria-expanded'), 'true');
   await shot(page, '05-cards-popup-phone-390.png');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await panel(page).getByRole('button', { name: 'Your king', exact: true }).click(); await sheet(page).waitFor(); await settled(page);
+  await panel(page).getByRole('button', { name: 'You · White. Change king', exact: true }).click(); await sheet(page).waitFor(); await settled(page);
   assert.match(await sheet(page).locator('.setup-intro').innerText(), /Each king plays with one power/);
   await shot(page, 'extra-powers-popup-phone-390.png');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);

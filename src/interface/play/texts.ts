@@ -29,12 +29,12 @@ export const pieces: Record<number, { name: string; short: string; full: string 
   [R]: piece(R, 'Rook', 'Move straight. Pieces block the path.'),
   [Q]: piece(Q, 'Queen', 'Move straight or diagonally. Pieces block it.'),
   [K]: piece(K, 'King', 'Move one safe square. Only a king can capture a Guard.'),
-  [A]: piece(A, 'Archer', 'Shoot without moving. Aim 2 straight or 2 diagonally ahead.'),
+  [A]: piece(A, 'Archer', 'Step one square. Or stay and shoot over pieces: 2 straight, or 2 diagonally ahead.'),
   [S]: piece(S, 'Beast', 'Step one square, or capture next to it up to 3 times.'),
   [G]: piece(G, 'Guard', 'Step one square, never capture. Only a king can capture it.'),
-  [M]: piece(M, 'Maester', 'Step one square or swap with an ally next to it.'),
-  [O]: piece(O, 'Ogre', 'Push a neighbour one square away (not a king). Step in.'),
-  [L]: piece(L, 'Paladin', 'Queen moves over own pieces. Non-pawn captures remove both.'),
+  [M]: piece(M, 'Maester', 'Step, capture or swap one square.'),
+  [O]: piece(O, 'Ogre', 'Step, capture, or push a neighbour (not a king) one square into empty space and follow.'),
+  [L]: piece(L, 'Paladin', 'Queen moves, also over your pieces. Never checks. Leaves after a non-pawn capture.'),
 };
 /** Short lines of the powers and cards, by engine ID. The Vault card shows as "Hop" (cardName). */
 export const powerLines: Partial<Record<CardName, string>> = {
@@ -43,7 +43,7 @@ export const powerLines: Partial<Record<CardName, string>> = {
   Flight: 'Move any piece but the king to an empty square in your half.', Sacrifice: 'Turn one of your pawns into a piece you lost (not a Guard).',
   March: 'Pawns can move 2 squares from any rank; both must be empty.', Leap: 'Your Rook, Bishop and Queen can jump over your own pawns.',
   HolyLight: 'Pieces next to your king (not diagonal) cannot be captured.', Mercy: 'King moves 1–2 squares; only pawns capture its neighbours.',
-  DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back.', Darkness: 'Pawns also step diagonally, but capture only straight ahead.',
+  DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back.', Darkness: 'King moves 1–2 squares. Pawns step diagonally ahead, capture straight.',
   Salvation: 'Return a lost piece (not a pawn or Guard) to your back rank.', MirrorB: 'Copy another card in your hand; that card stays.',
   Firewall: 'Protect your pieces for the next enemy turn; a push works.', EarthQuake: 'Push pieces away; kings and blocked or edge pieces stay.',
   Burn: 'Capture like a queen on d4, e4, d5 or e5; no pawn or king.', FireStarter: 'Capture on the enemy back rank; no pawn or king can act.',
@@ -67,17 +67,16 @@ export const text = {
   rematchHint: 'Select Rematch to play at the same level.', casual: 'Friendly', clever: 'Focused', club: 'Fierce', computerFailed: 'Bot Brain cannot play. Open Menu and select Home.', title: 'King Down', intro: 'Chess with new pieces. Checkmate wins.', army: 'This game’s army', level: 'Bot Brain level', playBot: 'Play Bot Brain', pieces: 'Pieces', computer: 'Bot Brain', you: 'You', menu: 'Menu', undo: 'Undo', replay: 'Replay', finish: 'End turn', send: 'Send turn', close: 'Close',
   setup: 'Game', withPowers: 'With powers', withCards: 'With cards', withBoth: 'With powers and cards',
   noPowers: 'Kings have no powers. Players have no cards.', powersNote: 'Each king has one power. Players have no cards.', cardsNote: 'Both players get the same four cards. Kings have no powers.', bothNote: 'Each king has an always-on power. Both players get the same four cards.',
-  ready: 'Your turn.', first: 'Your turn. · You move first', firstMinute: 'Tap a piece to see how it moves.', draft: '', notFinal: '', check: 'Check. · Your king is attacked', thinking: 'Bot Brain is thinking…', choose: 'Choose a piece, then a marked square.', staged: 'Your move is ready. Tap End turn, or Undo to change it.', continue: 'Capture again, or select End turn.', endChain: 'Select End turn.', mustContinue: 'Capture again to keep your king safe.', noStep: 'No step to undo.', needMove: 'Complete a legal move first.', choiceFirst: 'Choose an action, or cancel.', choosePiece: 'Choose a piece to read its rule.', wait: 'Bot Brain is choosing its action.', sent: 'This turn is final. Bot Brain now plays.', invalid: 'Select one of your pieces first.', final: 'The game is over.', cancel: 'Cancel', take: 'Capture', push: 'Push', promote: 'Promote to', coordinates: 'Coordinates', sound: 'Sound', on: 'On', motion: 'Motion speed', thinkPause: 'Pause before bot moves', normal: 'Normal', fast: 'Fast', off: 'Off', home: 'Back to home', resign: 'Resign', resignTitle: 'Resign this game?', resignCause: 'Bot Brain wins.', resignStaged: 'Bot Brain wins. Your unfinished move will be discarded.', keepPlaying: 'Keep playing', rematch: 'Rematch', newGame: 'New game', result: 'Game result', win: 'You win. Checkmate.', loss: 'Bot Brain wins. Checkmate.', resigned: 'Bot Brain wins. You resign.', outOfTime: 'Bot Brain wins. Out of time.', clockLabel: 'Your clock', clockCap: 'Your time', clockFree: 'First turn free', clockPaused: 'Paused', stalemate: 'Draw. No legal action and no check.', draw50: 'Draw. No progress for 100 actions.', drawRepetition: 'Draw. The same position occurs three times.', drawMaterial: 'Draw. Neither side can checkmate.', noMoves: 'This piece has no legal action.', undone: 'Last step removed.', loading: 'Loading the board.', loadFailed: 'The board cannot load. Reload the page.', last: 'Last action', steps: 'Turn steps', shortcuts: 'On the board, arrows move and Enter selects. Shift+Enter commits a staged turn. On the board and turn controls, Z undoes or replays and M toggles sound. Escape clears.', commitHint: 'Shift+Enter to end your turn.', sendHint: 'Shift+Enter to send your turn.', openBoard: 'Open board', small: 'This view is too small for the board.',
-  symbolsHint: 'Hard to tell the figures apart? Open Menu and choose Symbols.',
+  ready: 'Your turn.', first: 'Your turn. · You move first', firstMinute: 'Tap a piece to see how it moves.', draft: '', notFinal: '', check: 'Check. · Your king is attacked', thinking: 'Bot Brain is thinking…', choose: 'Choose a piece, then a marked square.', staged: 'Your move is ready. Tap End turn, or Undo to change it.', continue: 'Capture again, or select End turn.', endChain: 'Select End turn.', mustContinue: 'Capture again to keep your king safe.', noStep: 'No step to undo.', needMove: 'Complete a legal move first.', choiceFirst: 'Choose an action, or cancel.', wait: 'Bot Brain is choosing its action.', sent: 'This turn is final. Bot Brain now plays.', invalid: 'Select one of your pieces first.', final: 'The game is over.', cancel: 'Cancel', take: 'Capture', push: 'Push', promote: 'Promote to', coordinates: 'Coordinates', sound: 'Sound', on: 'On', motion: 'Motion speed', thinkPause: 'Pause before bot moves', normal: 'Normal', fast: 'Fast', off: 'Off', home: 'Back to home', resign: 'Resign', resignTitle: 'Resign this game?', resignCause: 'Bot Brain wins.', resignStaged: 'Bot Brain wins. Your unfinished move will be discarded.', keepPlaying: 'Keep playing', rematch: 'Rematch', newGame: 'New game', result: 'Game result', win: 'You win. Checkmate.', loss: 'Bot Brain wins. Checkmate.', resigned: 'Bot Brain wins. You resign.', outOfTime: 'Bot Brain wins. Out of time.', clockLabel: 'Your clock', clockFree: 'First turn free', clockPaused: 'Paused', stalemate: 'Draw. No legal action and no check.', draw50: 'Draw. No progress for 100 actions.', drawRepetition: 'Draw. The same position occurs three times.', drawMaterial: 'Draw. Neither side can checkmate.', noMoves: 'This piece has no legal action.', blocked: 'Blocked for now', kingSwap: 'Step, capture or swap one square. Or swap with your King along the back row.', undone: 'Last step removed.', loading: 'Loading the board.', loadFailed: 'The board cannot load. Reload the page.', last: 'Last action', steps: 'Turn steps', shortcuts: 'On the board, arrows move and Enter selects. Shift+Enter commits a staged turn. On the board and turn controls, Z undoes or replays and M toggles sound. Escape clears.', commitHint: 'Shift+Enter to end your turn.', sendHint: 'Shift+Enter to send your turn.', openBoard: 'Open board', small: 'This view is too small for the board.',
   pieceView: 'Pieces', figures: 'Figures', symbols: 'Symbols',
   boardStyle: 'Board style', papercraft: 'Papercraft', painted: 'Painted', pixel: 'Pixel',
-  handView: 'Powers and cards', hand: 'Hand', ribbon: 'Ribbon', power: 'power', card: 'card', alwaysOnShort: 'Always on',
+  hand: 'Hand', ribbon: 'Ribbon', power: 'power', card: 'card', alwaysOnShort: 'Always on',
   versus: 'VS', king: 'King',
   resume: 'Continue', newTitle: 'Start a new game?', newCause: 'Your saved game ends.', keepGame: 'Keep my game',
   kept: 'A game from the earlier version cannot open here yet. It is kept.', cannotSave: 'This device cannot save the game.',
   otherTab: 'Your saved game changed in another tab. Load the newer game to continue.',
   keptFull: 'This game cannot open here. Another kept game uses the copy space. Both games stay saved.',
-  armed: 'Choose a target.', disarmed: 'You cancel the power.', disarmedCard: 'You cancel the card.', spent: 'You used this. It has no use left.', alwaysOn: 'Always on. It needs no tap.', left: 'left', noTarget: 'No legal target now.', notYet: 'You cannot use it at this step.', computerOwns: 'Bot Brain has this.', again: 'Move it again, or select End turn.', another: 'Move another piece, or select End turn.', after: 'Now make your move.', effects: 'Effects', history: 'Move history', noHistory: 'No action yet.', stagedTurn: 'This turn', useSymbols: 'Use symbols', useRibbon: 'Use ribbon',
+  armed: 'Choose a target.', spent: 'You used this. It has no use left.', alwaysOn: 'Always on. It needs no tap.', left: 'left', noTarget: 'No legal target now.', notYet: 'You cannot use it at this step.', again: 'Move it again, or select End turn.', another: 'Move another piece, or select End turn.', after: 'Now make your move.', effects: 'Effects', history: 'Move history', noHistory: 'No action yet.', stagedTurn: 'This turn', 
 };
 
 export const guideTabLabels = [text.pieces, text.kings, text.cards, text.rules] as const;
@@ -221,7 +220,7 @@ export function effectEndLines(rules: GameRules, before: Position, move: Move, a
   }
   return [...groups.values()].map(g => g.lines.length === 1 ? g.lines[0] : `${g.effect} ends for ${g.lines.length} of ${g.whose} pieces.`);
 }
-export const squareLabel = (pos: Position, square: number) => `${sqName(square)}${pos.board[square] ? ` ${colorOf(pos.board[square]) ? 'Dark' : 'Light'} ${pieces[typeOf(pos.board[square])].name}` : ' empty'}`;
+export const squareLabel = (pos: Position, square: number) => `${sqName(square)}${pos.board[square] ? ` ${colorOf(pos.board[square]) ? 'Black' : 'White'} ${pieces[typeOf(pos.board[square])].name}` : ' empty'}`;
 /** The player side names the owner. The turn side keeps the duration of a staged effect. */
 export function stateDescriptions(rules: GameRules, pos: Position, player: Color = 0, turn: Color = pos.turn): { squares: number[]; line: string }[] {
   const at = (sq: number) => `${colorOf(pos.board[sq]) !== player ? 'Bot Brain’s' : 'your'} ${nameOf(pos.board[sq])} on ${sqName(sq)}`;
@@ -352,8 +351,8 @@ export const opponentLines: Partial<Record<PowerName, string>> = {
   Strike: 'Bot Brain can move any piece but a pawn or king like a queen; no capture.', Haste: 'Bot Brain can move one piece up to twice; neither move captures.',
   Flight: 'Bot Brain can move any piece but the king to an empty square in its half.', Sacrifice: 'Bot Brain can turn one of its pawns into a piece it lost (not a Guard).',
   March: 'Bot Brain’s pawns can move 2 squares from any rank; both must be empty.', Leap: 'Bot Brain’s Rook, Bishop and Queen can jump over its own pawns.',
-  HolyLight: 'Pieces next to Bot Brain’s king (not diagonal) cannot be captured.', Mercy: 'Bot Brain’s king moves 1–2 squares; only pawns capture its neighbours. The king captures only a pawn or Guard next to it.',
-  DeathTouch: 'Bot Brain’s king captures without moving: 1 away, or 2 ahead or back.', Darkness: 'Bot Brain’s pawns also step diagonally, but capture only straight ahead.',
+  HolyLight: 'Pieces next to Bot Brain’s king (not diagonal) cannot be captured.', Mercy: 'Bot Brain’s king moves 1–2 squares; only pawns capture its neighbours.',
+  DeathTouch: 'Bot Brain’s king captures without moving: 1 away, or 2 ahead or back.', Darkness: 'King moves 1–2 squares. Pawns step diagonally ahead, capture straight.',
 } satisfies Record<PowerName, string>;
 /** A short label for one choice of several actions at one square. */
 export function choiceLabel(before: Position, move: Move, card = false): string {
@@ -384,18 +383,18 @@ export const panelText = {
   manualLine: 'Arrange your pieces on the board before the first move.',
   yourKing: 'Your king', power: 'King power', unavailable: "With cards, this king's powers come as cards.",
   changedKing: (from: string, to: string) => `With cards, ${to} replaces ${from}. Turn cards off to restore it.`,
+  changedKings: (own: string, bot: string) => `With cards, your king is ${own} and Bot Brain’s is ${bot}. Turn cards off to restore your choices.`,
   cardLine: (names: readonly string[]) => names.length === 4 ? `Your 4 cards: ${names.slice(0, 3).join(', ')} and ${names[3]}.` : 'Randomized 4 cards hand.',
   needFour: 'You must select at least 4 cards',
   opponentKing: 'Opponent king', randomKing: 'Random king', locked: 'Locked',
   botKing: 'Bot Brain’s king', cardsOn: 'Play with cards',
   // The one line at the top of each popup (docs/RULES.md §4 and §5). The New game screen itself has no such line.
-  powersIntro: 'Each king plays with one power: pick a king, then its power.',
   cardsIntro: 'You both draw the same four cards from this deck. Use each once.',
   cardPoolLine: (names: readonly string[]) => names.length === 4
     ? `Both players get ${names.slice(0, 3).join(', ')} and ${names[3]}.`
     : `${names.length} cards in the deck.`,
   cardPoolLock: 'Add a card before you remove a locked card.',
-  send: 'Send link', byName: 'Invite by name', back: 'Back', closeRule: 'Back to cards', loading: 'Opening online play…', onlineFailed: 'Online play cannot load. Check your connection and try again.',
+  send: 'Send link', byName: 'Invite by name', back: 'Back', loading: 'Opening online play…', onlineFailed: 'Online play cannot load. Check your connection and try again.',
 } as const;
 /** The same board step for a solo game and each online seat (owner playtest 90). */
 export const arrangeText = {
