@@ -89,7 +89,7 @@ it('keeps the first lesson available when the player goes offline before opening
   for (const file of [page.fileName, 'assets/learn.css']) expect(selected.precache).toContain(file);
 });
 
-it.each(['interface/play/field-guide/page.ts', 'interface/people/screens/landing.ts', 'interface/daily-puzzles/controller.ts', 'interface/play/title/sky.ts', 'interface/play/title/wind.ts', 'render/painted/title-kings.mjs'])('caches %s on first use and keeps it out of the Home install', path => {
+it.each(['interface/play/field-guide/page.ts', 'interface/people/screens/landing.ts', 'interface/daily-puzzles/controller.ts', 'puzzles/daily-save.ts', 'interface/play/title/sky.ts', 'interface/play/title/wind.ts', 'render/painted/title-kings.mjs'])('caches %s on first use and keeps it out of the Home install', path => {
   const { bundle, files } = fixture();
   const page = chunk('assets/page.js', join(root, `src/${path}`), [], [], ['assets/page.css']);
   bundle[page.fileName] = page;

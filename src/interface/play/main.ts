@@ -54,6 +54,7 @@ import { powerMark } from './power-mark';
 import { DraftTurn, isDirect, armKey } from './turn';
 import { Arrangement, ARRANGE_KEY } from './arrange';
 import { PLAIN, type PlainMarks } from '../../render/plain-marks';
+import { afterStrikeFrame } from '../../render/papercraft/vfx/FirstFrame';
 import { boardFitOf } from '../../render/papercraft/BoardFit';
 import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
 import { castOf, decreeOf } from './cast';
@@ -2041,11 +2042,19 @@ function afterStage(before: Position, move: Move) {
   drama.staged(game.context, before, move, draft.position);
   showSavedEdit(() => {
     const after = draft.position;
-    void animate(before, move, after, !onlineActive); update();
-    const hint = keyed && draft.canFinish ? onlineActive ? text.sendHint : text.commitHint : '';
-    const state = !onlineActive && after.turn !== player && game.context.inCheck(after) && draft.canFinish
-      ? 'Check. End turn, or undo.' : controls.state.textContent;
-    announce([stepLines().at(-1), state, hint].filter(Boolean).join(' '));
+    void animate(before, move, after, !onlineActive);
+    const action = playingAction;
+    const panel = () => {
+      update();
+      const hint = keyed && draft.canFinish ? onlineActive ? text.sendHint : text.commitHint : '';
+      const state = !onlineActive && after.turn !== player && game.context.inCheck(after) && draft.canFinish
+        ? 'Check. End turn, or undo.' : controls.state.textContent;
+      announce([stepLines().at(-1), state, hint].filter(Boolean).join(' '));
+    };
+    if (!onlineActive && action && boardStyle === 'paper' && move.captures.length && !keyed && replyMotion()) {
+      board?.mark({ rings: [], paths: [], steps: [] });
+      afterStrikeFrame(boardBox, () => { if (playingAction === action && staged) panel(); });
+    } else panel();
   });
 }
 /** Play one action on the board. Resolves when its playback ends (a board tap ends it at once). */
@@ -2070,7 +2079,7 @@ function animate(before: Position, move: Move, after: Position, marksInUpdate = 
       drawMarks();
     }
   });
-  // A local tap calls update in this same frame. Only project its attack marks once.
+  // A local tap updates the turn panel with its own marks. Only project them once.
   if (!marksInUpdate) drawMarks();
   return done;
 }

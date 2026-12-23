@@ -3,6 +3,7 @@
 // The browser proof of a whole run is tools/verify-daily-puzzles.mjs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { firstState, recordMiss, recordSolve, setPuzzles, type DailyPuzzleState } from '../../puzzles/daily';
+import { dailyHistory } from '../../puzzles/daily-history';
 import { solutionTurns } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
 import type { Game } from '../../game';
@@ -70,7 +71,7 @@ let doc: { body: StubNode; documentElement: { dataset: Record<string, string> };
 const key = (name: string) => { const e = event('keydown', { key: name }); for (const fn of doc.listeners.get('keydown') ?? []) fn(e); return e; };
 const buttonNamed = (name: string) => doc.body.querySelectorAll('button').find(b => b.querySelector('[data-button-label]')?.textContent === name);
 
-const day = new Date(Date.UTC(2026, 10, 30, 12));
+const day = new Date(2026, 10, 30, 12);
 let store: Map<string, string>;
 beforeEach(() => {
   vi.useFakeTimers();
@@ -124,7 +125,7 @@ describe('the run on the game page', () => {
   it.each([[1, ['Now mate in 1.']], [7, ['Now mate in 2.', 'Now mate in 1.']]] as const)('set %i: the Crown counts down after each Bot reply, then solves', async (activeSetNumber, countdown) => {
     const state = { ...firstState(), activeSetNumber, puzzleIndex: 2, results: ['clean', 'clean'] };
     store.set('kingdown.dailyPuzzles.v1', JSON.stringify(state));
-    const h = host(), run = mountDailyPuzzles(h, () => day);
+    const h = host(), run = mountDailyPuzzles(h, () => new Date(2026, 10, 29 + activeSetNumber, 12));
     buttonNamed('Continue · Puzzle 3')!.click();
     const board = h.boards[0], puzzle = setPuzzles(activeSetNumber)[2];
     expect(puzzle.turns).toBe(countdown.length + 1);
@@ -416,6 +417,209 @@ describe('the run on the game page', () => {
     expect(doc.activeElement).toBe(back);
     key('Tab');
     expect(doc.activeElement).toBe(begin);
+  });
+});
+
+describe('a Daily left open across local midnight', () => {
+  const before = () => new Date(2026, 10, 30, 23, 59, 59, 900);
+  const tick = () => vi.advanceTimersByTime(100);
+  const saved = () => JSON.parse(store.get('kingdown.dailyPuzzles.v1')!);
+
+  it.each([0, 1, 3])('refreshes the sheet with %i seals and removes its listener on exit', solved => {
+    vi.setSystemTime(before());
+    let seed = firstState();
+    for (let i = 0; i < solved; i++) seed = recordSolve(seed, day);
+    dailyHistory().save(seed);
+    const run = mountDailyPuzzles(host());
+    vi.advanceTimersByTime(99);
+    expect(saved().activeSetNumber).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(saved().activeSetNumber).toBe(2);
+    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toBe('Set 2');
+    expect(doc.body.querySelector('.kd-daily-hud')).toBeNull();
+    expect(doc.activeElement).toBe(buttonNamed('Start'));
+    expect(dailyHistory().read(1)).toEqual(seed);
+    run.leave();
+    expect(doc.listeners.get('visibilitychange')).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps the board, its Next puzzle pause and the result for their original number', async () => {
+    vi.setSystemTime(before());
+    const h = host(), run = mountDailyPuzzles(h);
+    buttonNamed('Start')!.click();
+    solve(h.boards[0], 0);
+    run.turnDone(h.boards[0]);
+    tick();
+    expect(doc.activeElement).toBe(buttonNamed('Next puzzle'));
+    expect(h.boards).toHaveLength(1);
+    buttonNamed('Next puzzle')!.click();
+    solve(h.boards[1], 1);
+    run.turnDone(h.boards[1]);
+    buttonNamed('Next puzzle')!.click();
+    const board = h.boards[2];
+    for (let i = 0; i < 2; i++) {
+      treeTurn(board, setPuzzles(1)[2]);
+      run.turnDone(board);
+      await flush();
+    }
+    vi.advanceTimersByTime(SOLVED_PAUSE_MS);
+    const result = doc.body.querySelector('.kd-daily-chronicle')!;
+    expect(result.textContent).toContain('Daily #1');
+    expect(result.textContent).not.toContain('tomorrow');
+    expect(dailyHistory().read(1)).toMatchObject({ completedOnDate: '2026-11-30', streak: 1 });
+    buttonNamed('Open Daily #2')!.click();
+    expect(saved()).toMatchObject({ activeSetNumber: 2, puzzleIndex: 0, streak: 1 });
+    expect(doc.body.querySelector('.kd-daily-hud')).toBeNull();
+    run.leave();
+  });
+
+  it('does not switch a puzzle under a player and leaves a later tab on the new set', () => {
+    vi.setSystemTime(before());
+    const h = host(), run = mountDailyPuzzles(h);
+    buttonNamed('Start')!.click();
+    tick();
+    expect(h.boards).toHaveLength(1);
+    expect(doc.body.querySelector('.kd-daily-start')).toBeNull();
+    const other = dailyHistory();
+    other.save(recordMiss(other.open(new Date())));
+    solve(h.boards[0], 0);
+    run.turnDone(h.boards[0]);
+    expect(saved()).toMatchObject({ activeSetNumber: 2, heartsLeft: 1 });
+    expect(dailyHistory().read(1)?.results).toEqual(['clean']);
+    run.leave();
+  });
+
+  it('refreshes a sleeping page after travel and follows a clock moved back', () => {
+    const wake = () => { for (const fn of doc.listeners.get('visibilitychange') ?? []) fn(event('visibilitychange')); };
+    vi.setSystemTime(day);
+    mountDailyPuzzles(host());
+    vi.setSystemTime(new Date(2026, 11, 4));
+    wake();
+    expect(saved().activeSetNumber).toBe(5);
+    buttonNamed('Earlier sets')!.click();
+    vi.setSystemTime(new Date(2026, 11, 5));
+    wake();
+    expect(doc.body.querySelectorAll('.kd-daily-date')).toHaveLength(5);
+    vi.setSystemTime(day);
+    wake();
+    expect(saved().activeSetNumber).toBe(1);
+    expect(buttonNamed('Earlier sets')).toBeUndefined();
+  });
+
+  it('does not turn an owner preview into a stored Daily at midnight', () => {
+    vi.setSystemTime(before());
+    location.href = 'https://kingdown.dev/?daily=1&set=7';
+    mountDailyPuzzles(host());
+    tick();
+    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toBe('Set 7');
+    expect(store.size).toBe(0);
+  });
+});
+
+describe('earlier Daily sets', () => {
+  const date = new Date(2026, 11, 4, 19);
+  const rows = () => doc.body.querySelectorAll('.kd-daily-date');
+  const done = () => recordSolve(recordSolve(recordSolve(firstState(), day), day), day);
+
+  it('opens a short list from Start, marks only progress and returns to the same set', () => {
+    const history = dailyHistory();
+    history.save(done());
+    history.save(recordMiss(recordSolve(firstState(3), date)));
+    history.save(recordMiss(firstState(4)));
+    mountDailyPuzzles(host(), () => date);
+    expect(buttonNamed('Start')).toBe(doc.activeElement);
+    key('Tab');
+    expect(buttonNamed('Earlier sets')).toBe(doc.activeElement);
+    buttonNamed('Earlier sets')!.click();
+    expect(rows().map(row => row.dataset.number)).toEqual(['4', '3', '2', '1']);
+    expect(rows().map(row => row.getAttribute('aria-label'))).toEqual([
+      'Daily #4, 3 Dec 2026, continue puzzle 1',
+      'Daily #3, 2 Dec 2026, continue puzzle 2',
+      'Daily #2, 1 Dec 2026',
+      'Daily #1, 30 Nov 2026, solved',
+    ]);
+    expect(rows()[1].querySelectorAll('.kd-daily-small-seal')).toHaveLength(3);
+    expect(rows()[2].textContent).not.toMatch(/[×✓]/);
+    expect(rows()[3].textContent).toContain('✓');
+    rows()[1].click();
+    expect(buttonNamed('Continue · Puzzle 2')).toBe(doc.activeElement);
+    expect(doc.body.querySelector('.kd-daily-hearts-line')?.textContent).toContain('1 of 2');
+    key('Escape');
+    expect(doc.activeElement).toBe(rows()[1]);
+    key('Escape');
+    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toContain('Set 5');
+    expect(doc.listeners.get('keydown')).toHaveLength(1);
+  });
+
+  it('resumes an old set from a completed Daily without changing its result, share or streak', async () => {
+    const history = dailyHistory(), partial = recordMiss(recordSolve(firstState(), day));
+    history.save(partial);
+    let fifth = history.open(date);
+    for (let i = 0; i < 3; i++) fifth = recordSolve(fifth, date);
+    history.save(fifth);
+    const before = store.get('kingdown.dailyPuzzles.v1');
+    const h = host(), run = mountDailyPuzzles(h, () => date);
+    expect(doc.body.querySelector('.kd-daily-chronicle')).toBeTruthy();
+    buttonNamed('Earlier sets')!.click();
+    rows().at(-1)!.click();
+    buttonNamed('Continue · Puzzle 2')!.click();
+    solve(h.boards[0], 1);
+    expect(run.turnDone(h.boards[0])).toBe(true);
+    expect(dailyHistory().read(1)).toMatchObject({ puzzleIndex: 2, results: ['clean', 'retry'], heartsLeft: 1 });
+    buttonNamed('Next puzzle')!.click();
+    const board = h.boards.at(-1)!;
+    for (let i = 0; i < 2; i++) {
+      treeTurn(board, setPuzzles(1)[2]);
+      expect(run.turnDone(board)).toBe(true);
+      await flush();
+    }
+    vi.advanceTimersByTime(SOLVED_PAUSE_MS);
+    expect(doc.body.querySelector('.kd-daily-chronicle')!.textContent).toContain('30 Nov 2026');
+    expect(doc.body.querySelector('.kd-daily-chronicle')!.textContent).not.toMatch(/tomorrow|streak/i);
+    expect(dailyHistory().read(1)).toMatchObject({ results: ['clean', 'retry', 'clean'], heartsLeft: 1, streak: 0 });
+    expect(store.get('kingdown.dailyPuzzles.v1')).toBe(before);
+    buttonNamed('Earlier sets')!.click();
+    buttonNamed('Back to Daily')!.click();
+    expect(doc.body.querySelector('.kd-daily-chronicle')!.textContent).toContain('Daily #5');
+    expect(dailyHistory().open(date)).toEqual(fifth);
+  });
+
+  it('lets a player replay a solved earlier set without replacing the original score', async () => {
+    dailyHistory().save(done());
+    const h = host(), run = mountDailyPuzzles(h, () => date);
+    buttonNamed('Earlier sets')!.click();
+    rows()[3].click();
+    buttonNamed('Play again')!.click();
+    await flush();
+    expect(h.boards[0].playLan(['Ae2-d2'])).toBe(1);
+    run.turnDone(h.boards[0]);
+    expect(dailyHistory().read(1)).toEqual(done());
+    run.leave();
+    expect(doc.listeners.get('keydown')).toEqual([]);
+  });
+
+  it('can reach set one in another month and returns focus to that same row', () => {
+    mountDailyPuzzles(host(), () => new Date(2027, 1, 21));
+    buttonNamed('Earlier sets')!.click();
+    expect(rows()).toHaveLength(31);
+    buttonNamed('Show more')!.click();
+    buttonNamed('Show more')!.click();
+    expect(rows()).toHaveLength(83);
+    expect(buttonNamed('Show more')).toBeUndefined();
+    rows()[82].click();
+    expect(doc.body.querySelector('.kd-gauntlet-title')?.textContent).toBe('Daily #1');
+    key('Escape');
+    expect(doc.activeElement?.dataset.number).toBe('1');
+  });
+
+  it('keeps day one and the in-memory preview free of the earlier list', () => {
+    const first = mountDailyPuzzles(host(), () => day);
+    expect(buttonNamed('Earlier sets')).toBeUndefined();
+    first.leave();
+    location.href = 'https://kingdown.dev/?daily=1&set=3';
+    mountDailyPuzzles(host(), () => date);
+    expect(buttonNamed('Earlier sets')).toBeUndefined();
   });
 });
 
