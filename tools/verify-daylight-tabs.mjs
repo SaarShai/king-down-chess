@@ -144,13 +144,9 @@ for (const channel of ['webkit', 'chromium']) {
         const title = await bounds('.table-title img');
         assert(title && title.width && title.height, 'the title is visible');
         const occupied = [['title', title]];
-        // On a wide phone, the board and its instructions can sit on opposite sides of an action.
-        for (const part of ['seal-board', 'seal-report']) {
-          const box = await bounds('.' + part);
-          if (height >= 568) assert(box && box.width && box.height, part + ' is visible');
-          if (box?.height) occupied.push([part, box]);
-        }
-        for (const name of ['film', 'settings-btn', 'quick', 'hero-new', 'friend', 'daily-btn', 'learn', 'guide']) {
+        // Practice opens its puzzle from its own button, so the cover holds no puzzle board (b49b576da).
+        assert.equal(await home(page).locator('.seal-board').count(), 0, 'the cover shows no puzzle board');
+        for (const name of ['film', 'settings-btn', 'quick', 'hero-new', 'friend', 'daily-btn', 'practice', 'learn', 'guide']) {
           const box = await bounds('.home-' + name);
           assert(box && box.height >= 44 && box.width >= 44 && box.x >= 0 && box.y >= 0 &&
             box.x + box.width <= width + 1 && box.y + box.height <= height + 1, `${name} fits ${width}×${height}`);

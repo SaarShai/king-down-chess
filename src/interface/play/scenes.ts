@@ -37,6 +37,8 @@ const WITH_HAND = `${BOARD}:has(.play-hand > .play-card:nth-child(4):last-child)
 const knight = { control: '.play-square[data-square="6"]' };
 // The saved game's card on Home is the Continue button; its name also holds the opponent and the state.
 const resume = { control: '.home-resume[data-saved="computer"]' };
+// By its place: with no saved game the control's name also says the Bot and who starts.
+const NEW_GAME = { control: '.home-hero-new, .home-side-new' };
 // The Guide opens from Home. A section or entry change draws a new book; the
 // old one leaves with .shell-departing.
 const FIELD_GUIDE = [text.guide], BOOK = '.field-guide:not(.shell-departing)';
@@ -95,12 +97,12 @@ const SCENES: Record<string, Scene> = {
     ready: `${WITH_HAND}[data-state="draft"] .play-turn:has(button:first-child:not([aria-disabled="true"]):not([data-mode="replay"])) [data-turn-state="ready"]`,
     readyText: text.finish },
   'solo-power-armed': { save: SOLO_POWERS, steps: [resume, { control: '.play-own .play-power' }],
-    ready: `${BOARD}[data-armed="freeze"] .play-reader .play-title`, readyText: 'Choose an enemy to freeze. It still attacks.' },
+    ready: `${BOARD}[data-armed="freeze"] .play-reader .play-title`, readyText: 'Stop an enemy except the king. It still attacks.' },
   'menu': { save: SOLO, steps: [resume, text.menu], ready: 'dialog.game-menu-dialog[open]' },
   // Play on a fresh Home opens New Game (owner, 2026-12-04). A guest with a saved game has only the Continue card.
-  'new-game': { steps: [text.newGame], ready: 'dialog.new-game-panel[open]' },
-  'setup-powers': { steps: [text.newGame, { control: '[data-focus=king]' }], ready: '.setup-overlay:not([hidden]) [data-choice="king"]' },
-  'setup-cards': { steps: [text.newGame, { control: '.setup-feature-edit' }], ready: '.setup-overlay:not([hidden]) [data-choice="cards"]' },
+  'new-game': { steps: [NEW_GAME], ready: 'dialog.new-game-panel[open]' },
+  'setup-powers': { steps: [NEW_GAME, { control: '[data-focus=king]' }], ready: '.setup-overlay:not([hidden]) [data-choice="king"]' },
+  'setup-cards': { steps: [NEW_GAME, { control: '.setup-feature-edit' }], ready: '.setup-overlay:not([hidden]) [data-choice="cards"]' },
   'home-signed-out': { ready: '.play-home[data-state="new"] .home-settings-btn' },
   'home-saved': { save: SOLO, ready: '.play-home[data-state="saved"] .home-resume[data-saved="computer"]' },
   // Signed in, with person games: each running game is a card in one strip (owner, 2026-12-04); long names in the cards.
@@ -122,10 +124,10 @@ const SCENES: Record<string, Scene> = {
   // The same games with no saved computer game: the claim game is the first card of the strip, and its status has two parts.
   'home-claim': { games: RESULT_GAMES, invitations: [INVITATION],
     ready: `.play-home:has(.home-invite-row):has(.home-game-row[data-game="${ROW_D}"]) .home-resume[data-game] .home-state strong > .text-part` },
-  'setup-more': { steps: [text.newGame, panelText.more], ready: '.setup-overlay:not([hidden]) [data-choice="more"]' },
-  'setup-piece-pool': { steps: [text.newGame, panelText.more, panelText.pool],
+  'setup-more': { steps: [NEW_GAME, panelText.more], ready: '.setup-overlay:not([hidden]) [data-choice="more"]' },
+  'setup-piece-pool': { steps: [NEW_GAME, panelText.more, panelText.pool],
     ready: '.setup-overlay:not([hidden]) .pool-list .pool-row' },
-  'setup-friend': { steps: [text.newGame, 'Friend'], ready: 'dialog.new-game-panel[open] .setup-friend-foot:not([hidden])' },
+  'setup-friend': { steps: [NEW_GAME, 'Friend'], ready: 'dialog.new-game-panel[open] .setup-friend-foot:not([hidden])' },
   // Home has its own "Sign in", so this step names the one in Settings.
   'sign-in-home': { steps: [text.settingsLabel, { control: '.settings-account [aria-haspopup="dialog"]' }], ready: 'dialog.account-sign-in:modal .people-ways button:nth-child(2)' },
   // The three sections of the Guide. New pieces and The six Kings show an entry; Live cards shows the list first.

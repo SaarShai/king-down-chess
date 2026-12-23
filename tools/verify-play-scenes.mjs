@@ -442,6 +442,13 @@ function layoutFaults(roles) {
         const bottom = moves.boxes[0].top + parseFloat(getComputedStyle(moves.node).paddingTop);
         if ((moves === a ? b : a).boxes.every(box => box.bottom <= bottom + 1)) continue;
       }
+      // A king's name sits in the clear top of his power's tap area (rival/seat.css): the two texts must stay apart.
+      const power = [a, b].find(item => item.node.matches?.('.play-opp .play-power'));
+      const king = power && (power === a ? b : a);
+      if (king?.node.nodeType === Node.TEXT_NODE && king.node.parentElement.closest('.play-opponent-name')) {
+        const top = power.node.querySelector('[data-button-label]').getBoundingClientRect().top;
+        if (king.boxes.every(box => box.bottom <= top)) continue;
+      }
       // The painted cards fan out: their button boxes can overlap. Their labels and tap targets still have checks.
       if (a.card && b.card && a.card !== b.card && (a.node === a.card || b.node === b.card)) continue;
       if (!a.boxes.some(box => b.boxes.some(other => overlaps(box, other)))) continue;
