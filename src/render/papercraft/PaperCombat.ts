@@ -17,15 +17,46 @@ export type PieceName = 'king' | 'queen' | 'rook' | 'bishop' | 'knight' | 'pawn'
 
 /** Read one likely target per idle slice, well before a tap can need the mask.
  * No rendering, and no work once selection changes. Picking itself stays synchronous. */
-export function warmCaptureMasks(squares: readonly number[], find: (sq: number) => { prepareMask(): unknown } | undefined, valid: () => boolean) {
+export function warmCaptureMasks(squares: readonly number[], find: (sq: number) => { prepareMask(): unknown } | undefined, valid: () => boolean,
+                                 prepare?: (sq: number) => void) {
   if (!squares.length || !globalThis.requestIdleCallback) return;
   let index = 0;
   const next = () => {
     if (!valid()) return;
-    find(squares[index++])?.prepareMask();
+    const square = squares[index++];
+    find(square)?.prepareMask();
+    prepare?.(square);
     if (index < squares.length) requestIdleCallback(next);
   };
   requestIdleCallback(next);
+}
+
+/** A plain capture's beats depend only on the attacker, endpoints and board
+ * orientation. Keep one selection. Always plan compound moves on their own. */
+export class CapturePlans {
+  private readonly plans = new Map<number, { move: Move; sheet: MoveBeatSheet }>();
+  private code = 0;
+  private flipped = false;
+  private from = -1;
+
+  prepare(before: Position, from: number, target: number, flipped: boolean, kings: readonly [string,string]) {
+    const code = before.board[from];
+    if (!code || typeOf(code) === K) return;
+    if (this.from !== from || this.code !== code || this.flipped !== flipped) {
+      this.plans.clear();
+      this.from = from; this.code = code; this.flipped = flipped;
+    }
+    if (this.plans.has(target)) return;
+    const move = { from, to: typeOf(code) === A ? from : target, captures:[target] };
+    this.plans.set(target,{ move, sheet: planMoveBeatSheet(before,move,flipped,kings) });
+  }
+
+  read(before: Position, move: Move, flipped: boolean) {
+    if (this.from !== move.from || this.code !== before.board[move.from] || this.flipped !== flipped ||
+        move.captures.length !== 1 || Object.keys(move).length !== 3) return;
+    const plan = this.plans.get(move.captures[0]);
+    return plan?.move.to === move.to ? plan.sheet : undefined;
+  }
 }
 export const PIECE_NAMES: readonly PieceName[] = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn', 'archer', 'beast', 'paladin', 'ogre', 'maester', 'guard'];
 
@@ -75,7 +106,8 @@ export const PIECE_CHOREOGRAPHY: Readonly<Record<PieceName, Readonly<PieceChoreo
   knight:  { hopRatio: KN.hopRatio, strideScale: 1, stopShortRatio: 0.95, strikeVfx: 'knight-impact', landingDust: true, recoilKick: 0.08, hitStopMs: KN.hitStopMs, cameraThump: KN.cameraThump,
     stepInMs: KN.stepInMs, followMs: KN.followMs, settleStrength: KN.settleStrength },
   pawn:    { hopRatio: 0,    strideScale: 0.85, stopShortRatio: 0.95, strikeVfx: 'paper-lunge',   landingDust: false, recoilKick: 0.03, hitStopMs: 0,  cameraThump: 0.15 },
-  archer:  { hopRatio: 0,    strideScale: 0.95, stopShortRatio: 0,    strikeVfx: 'paper-shot',    landingDust: false, recoilKick: 0.02, hitStopMs: AR.hitStopMs, cameraThump: AR.cameraThump, ranged: true },
+  // Lower the bow during the collapse, still facing the falling figure.
+  archer:  { hopRatio: 0,    strideScale: 0.95, stopShortRatio: 0,    strikeVfx: 'paper-shot',    landingDust: false, recoilKick: 0.02, hitStopMs: AR.hitStopMs, cameraThump: AR.cameraThump, ranged: true, followMs: 392 },
   beast:   { hopRatio: 0.48, strideScale: 1.2,  stopShortRatio: 0.9,  strikeVfx: 'beast-maul',    landingDust: true,  recoilKick: 0.07, hitStopMs: 55, cameraThump: 0.55 },
   paladin: { hopRatio: PA.hopRatio, strideScale: 1, stopShortRatio: 0.95, strikeVfx: 'paladin-lance', landingDust: true, recoilKick: 0.1, hitStopMs: PA.hitStopMs, cameraThump: PA.cameraThump,
     leapMs: PA.leapMs, followMs: PA.followMs },

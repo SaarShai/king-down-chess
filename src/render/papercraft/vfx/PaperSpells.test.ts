@@ -14,6 +14,7 @@ import {
   type PaperPrimitive, type PaperPrimitiveBuilder, type PaperTrackType, type ResolvedPaperTimeline,
 } from './PaperVfx';
 import { CARD_PAPER_TIMELINE, PAPER_CARD_TIMELINES, resolveActionVfxId } from './paper-cards';
+import { powerArc } from './Elements';
 import {
   KING_DESIGN_TIMELINE, KING_POWER_TIMELINE, PIECE_CAPTURE_SKINS, PIECE_CAPTURE_TIMELINE, POWER_MOMENT_TIMELINE,
 } from './paper-king-powers';
@@ -118,6 +119,44 @@ describe('the 21 released cards', () => {
 });
 
 describe('the six King powers, the power moments and the piece captures', () => {
+  it('casts every King power in the two warm capture buffers and clears the last light', () => {
+    const host = mockHost(), vfx = new PaperVfx(host), layers = [...vfx.layer.children];
+    host.camera.position.set(0,12,12); host.camera.updateMatrixWorld();
+    for (const id of [...KING_IDS,...POWER_IDS]) {
+      const h = vfx.play(id,{ toSquare:35, fromSquare:19, victim:mockPiece(35,1,-1) });
+      runUntilRest(vfx);
+      expect(h.done,id).toBe(true);
+      expect(vfx.layer.children,id).toEqual(layers);
+      expect(layers.some(l => l.visible),id).toBe(false);
+    }
+    vfx.dispose();
+  });
+
+  it('rides the actual flight clock at either pace and gives the camera back on a tap', () => {
+    const host = mockHost(), vfx = new PaperVfx(host);
+    host.camera.position.set(0,12,12); host.camera.updateMatrixWorld();
+    const original = host.camera.projectionMatrix.clone();
+    for (const id of ['card-leap','card-strike','card-flight']) {
+      const arc = powerArc(id,0,24,false)!;
+      expect(powerArc(id,63,39,true)).toEqual(arc);
+      for (const pace of [.5,1]) {
+        const beats: string[] = [], rideMs = arc.ms*pace;
+        const h = vfx.play(id,{ actor:mockPiece(0,-3,3), toSquare:24, pace, rideMs, onBeat:b=>beats.push(b) });
+        expect(h.beatDelayMs('impact')).toBeCloseTo(rideMs);
+        for (let i=0;i<9;i++) vfx.update(rideMs/10000);
+        expect(beats).toEqual(['cast']);
+        vfx.update(rideMs/9000);
+        expect(beats).toEqual(['cast','impact']);
+        h.cancel();
+        expect(host.camera.projectionMatrix).toEqual(original);
+        expect(vfx.layer.children.some(l => l.visible)).toBe(false);
+        runUntilRest(vfx);
+      }
+    }
+    expect(powerArc('card-freeze',0,24,false)).toBeNull();
+    vfx.dispose();
+  });
+
   it('covers every King design and every power', () => {
     expect(Object.keys(KING_DESIGN_TIMELINE).sort()).toEqual(Object.keys(KINGS).map((k) => k.toLowerCase()).sort());
     const powers = Object.values(KINGS).flat() as PowerName[];

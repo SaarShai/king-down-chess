@@ -25,6 +25,7 @@ import { DuelLens } from './Duel';
 import { flightMs } from './Arrow';
 import { skidMarks } from './Stone';
 import { frostCast, frostTimeline } from './Ice';
+import { castElement, elementInk } from './Elements';
 import { grace, ASCENT_MS } from './Grace';
 import { PAPER_SPELLS } from './paper-spells';
 import { PAPER_KING_POWERS } from './paper-king-powers';
@@ -593,6 +594,11 @@ export const PAPER_PRIMITIVES: Readonly<Record<PaperTrackType, PaperPrimitiveBui
           piece?.setFlash(.16*k,'#ffad37',k);
           return;
         }
+        if (elementInk(inst.timeline.id)) {
+          const k = done ? 0 : (t.flash ?? .6)*(1-u)**2;
+          piece?.setFlash(.22*k,t.colour,k);
+          return;
+        }
         if (inst.shared.strike || inst.timeline.id === 'ogre-shove') {
           const id = inst.timeline.id;
           if (!['ogre-slam','ogre-shove','guard-bash','rook-ram'].includes(id))
@@ -710,6 +716,8 @@ export interface PaperVfxPlayOptions {
   striker?: PaperPieceHandle;
   flank?: number;
   pace?: number;
+  /** A power carrying the actor lands when its board glide ends. */
+  rideMs?: number;
   actor?: PaperPieceHandle;
   victim?: PaperPieceHandle;
   /** Squares for anchors when a piece is not there (king powers, cards). */
@@ -725,6 +733,8 @@ export interface PaperVfxHandle {
   readonly done: boolean;
   /** Resolves when the timeline ends or is cancelled. */
   readonly finished: Promise<void>;
+  /** Time since play() on the board clock, including the delay and excluding pauses. */
+  elapsedMs(): number;
   /** ms from play() to the beat (null for an event beat not fired yet). */
   beatDelayMs(beat: string): number | null;
   /** Start an event beat now. */
@@ -734,7 +744,7 @@ export interface PaperVfxHandle {
 
 interface TrackState { t0: number; t1: number; prim?: PaperPrimitive; finished: boolean }
 interface Running {
-  strike?: Strike; pace: number;
+  strike?: Strike; pace: number; riding: boolean;
   inst: PaperVfxInstance; startedAt: number; events: Record<string, number>; firedBeats: Set<string>;
   tracks: TrackState[]; timedEnd: number; done: boolean; resolve: () => void; onBeat?: (beat: string) => void;
   /** The one frame object this run hands its primitives, rewritten each update. */
@@ -822,8 +832,10 @@ export class PaperVfx {
 
   /** Register (or replace) a timeline spec; returns it resolved. Throws if its extends chain is broken. */
   register(spec: PaperTimelineSpec): ResolvedPaperTimeline {
+    // Replacing a base invalidates its skins. Adding a new name cannot
+    // change a previously resolved chain. Keep the work from board setup.
+    if (this.specs.has(spec.id)) this.resolved.clear();
     this.specs.set(spec.id, spec);
-    this.resolved.clear();   // a changed base changes its skins
     return this.timeline(spec.id);
   }
 
@@ -839,6 +851,7 @@ export class PaperVfx {
   }
 
   get timelineIds(): string[] { return [...this.specs.keys()]; }
+  readonly hasTimeline = (id: string) => this.specs.has(id);
 
   /** True while any timeline, particle or board kick moves. */
   get active(): boolean {
@@ -847,9 +860,7 @@ export class PaperVfx {
     return false;
   }
 
-  play(id: string, o: PaperVfxPlayOptions = {}): PaperVfxHandle {
-    if (this.disposed) throw new Error('PaperVfx is disposed');
-    const timeline = this.timeline(id);
+  private instance(timeline: ResolvedPaperTimeline, o: PaperVfxPlayOptions): PaperVfxInstance {
     this.layer.updateWorldMatrix(true, false);   // fresh board matrix (it may be mid-recoil)
     const worldAnchors: Record<string, THREE.Vector3> = { ...derivePaperAnchors(this.host, o) };
     if (o.striker) {
@@ -862,12 +873,32 @@ export class PaperVfx {
     worldAnchors.target ??= worldAnchors.impact; worldAnchors.impact ??= worldAnchors.target;
     for (const k of Object.keys(worldAnchors)) if (!worldAnchors[k]) delete worldAnchors[k];
     for (const t of timeline.tracks) for (const name of [t.anchor, t.type === 'bolt' ? (t.to ?? 'impact') : undefined])
-      if (name && !worldAnchors[name]) throw new Error(`Paper timeline "${id}" track "${t.id}" needs anchor "${name}"`);
+      if (name && !worldAnchors[name]) throw new Error(`Paper timeline "${timeline.id}" track "${t.id}" needs anchor "${name}"`);
     const anchors = Object.fromEntries(Object.entries(worldAnchors).map(([k, v]) => [k, this.layer.worldToLocal(v.clone())]));
-    const inst: PaperVfxInstance = { timeline, anchors, worldAnchors, actor: o.actor, victim: o.victim, shared: { strike: !!o.striker } };
+    return { timeline, anchors, worldAnchors, actor: o.actor, victim: o.victim, shared: { strike: !!o.striker } };
+  }
+
+  // The browser compiles the stance and camera maths lazily. Sample a single
+  // wind-up in the selection's idle slice, off the board and off the clock.
+  private primed = false;
+  prepareStrike(id: string, striker: PaperPieceHandle, toSquare: number) {
+    if (this.primed || this.reducedMotion || this.disposed || this.active) return;
+    const timeline = this.timeline(id);
+    if (timeline.beats.contact == null) return;
+    const fromSquare = striker.square;
+    const inst = this.instance(timeline,{striker,fromSquare,toSquare});
+    const lead = timelineLeadMs(timeline)+timeline.beats.contact;
+    new Strike(this.env, inst, striker, lead, fromSquare, toSquare, undefined, new THREE.Group()).update(-lead+1);
+    this.primed = true;
+  }
+
+  play(id: string, o: PaperVfxPlayOptions = {}): PaperVfxHandle {
+    if (this.disposed) throw new Error('PaperVfx is disposed');
+    const timeline = this.timeline(id);
+    const inst = this.instance(timeline,o);
 
     const pace = o.pace ?? 1;
-    const startedAt = this.time + (o.delayMs ?? 0) / 1000;
+    const now = this.time, startedAt = now + (o.delayMs ?? 0) / 1000;
     // Shorten only the gathering time of a jab or chained bite. Contact still drives
     // the sound, hold, fall and next step from one clock.
     const rush = o.striker && !this.reducedMotion ? (id==='beast-maul-3' ? 78 : id==='beast-maul-2' ? 39 : id==='paper-lunge' ? 64 : 0) : 0;
@@ -875,6 +906,8 @@ export class PaperVfx {
     const events: Record<string, number> = {};
     for (const [b, ms] of Object.entries(timeline.beats)) events[b] = zero + ms * pace / 1000;
     if (rush) events.leap = Math.max(startedAt, events.leap);
+    const riding = !!o.rideMs && !!o.actor && events.impact != null && !this.reducedMotion;
+    if (riding) events.impact = startedAt + o.rideMs! / 1000;
     // In a real shot spend some of the draw on the visible flight. Keep contact and landing at their beats.
     if (o.striker && id === 'paper-shot' && o.fromSquare != null && o.toSquare != null)
       events.release = events.contact - flightMs(o.fromSquare, o.toSquare, this.env.host.renderer.domElement) * pace / 1000;
@@ -883,7 +916,7 @@ export class PaperVfx {
     const run: Running = {
       strike: o.striker && o.toSquare != null && o.fromSquare != null && !this.reducedMotion && events.contact != null
         ? new Strike(this.env, inst, o.striker, (events.contact - this.time) * 1000 / pace, o.fromSquare, o.toSquare, o.flank) : undefined,
-      inst, pace, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat,
+      inst, pace, riding, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat,
       frame: { inst, time: 0, u: 0, first: false, done: false, since: 0 },
     };
     this.schedule(run);
@@ -892,6 +925,7 @@ export class PaperVfx {
     return {
       timeline, finished,
       get done() { return run.done; },
+      elapsedMs: () => (this.time - now) * 1000,
       beatDelayMs: (b) => (run.events[b] == null ? null : (run.events[b] - startedAt) * 1000),
       fire: (b) => { if (!run.done && run.events[b] == null) { run.events[b] = this.time; this.schedule(run); this.host.requestRender(); } },
       cancel: () => {
@@ -907,6 +941,8 @@ export class PaperVfx {
     const tl = run.inst.timeline;
     run.tracks = tl.tracks.map((t, i) => {
       const prev = run.tracks[i]; if (prev && prev.t0 !== Infinity) return prev;
+      if (run.riding && (t.id==='gather' || t.id==='gust' || t.id==='ribbon'))
+        return { t0: run.startedAt, t1: run.events.impact, finished: false };
       const b = run.events[t.beat], w = trackWindowMs(t, tl);
       return b == null ? { t0: Infinity, t1: Infinity, finished: false } : { t0: b + w.fromMs * run.pace / 1000, t1: b + w.toMs * run.pace / 1000, finished: false };
     });
@@ -923,7 +959,8 @@ export class PaperVfx {
       (t.type==='stack' || t.type==='bits' || t.type==='star' || t.type==='shock');
     const gift = builder === PAPER_PRIMITIVES[t.type] && tl.id === 'paladin-sacrifice' &&
       (t.type==='stack' || t.type==='bits' || t.type==='star' || t.type==='shock');
-    const build = gift ? grace : frost ? frostCast : impact && tl.id === 'ogre-shove' && t.type === 'stack' ? skidMarks
+    const element = builder === PAPER_PRIMITIVES[t.type] && elementInk(tl.id,t.type);
+    const build = element ? castElement : gift ? grace : frost ? frostCast : impact && tl.id === 'ogre-shove' && t.type === 'stack' ? skidMarks
       : impact && t.type === 'shock' ? drawWave
       : impact && (t.type === 'bits' || t.type === 'puffs') ? drawDebris : builder;
     const made = build(t, this.env);

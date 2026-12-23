@@ -135,6 +135,8 @@ export interface Blow {
   arrow?: boolean;
   /** A diving spear or swinging hammer can send the crushed card sideways. */
   swing?: boolean;
+  /** There is no stone beyond the last rank for a sliding landing. */
+  endRank?: boolean;
 }
 
 /** These attacks finish in loose shards. The remaining falls hold their painted last frame. */
@@ -142,7 +144,7 @@ export const breaksApart = (hit?: Blow): boolean => hit?.mode==='cut' || !!hit?.
 
 /** Signed space for a fall on screen. A free diagonal wins, a crowded file gets a shorter recoil.
  * Read the position once on approach, before a capture removes the card or advances the attacker. */
-export function fallSpace(board: ArrayLike<number>, target: number, flipped: boolean, dir: { x: number; z: number }): number {
+export function fallSpace(board: ArrayLike<number>, target: number, flipped: boolean, dir: { x: number; z: number }, swing = false): number {
   const sign = flipped ? -1 : 1, x = target & 7, y = target >> 3;
   const forward = -sign * Math.sign(dir.z);
   const room = (side: number) => {
@@ -153,11 +155,23 @@ export function fallSpace(board: ArrayLike<number>, target: number, flipped: boo
     const clear = row >= 0 && row <= 7 && !board[8 * row + file];
     return (across ? 0.55 : 0.15) + (clear ? 0.45 : 0);
   };
-  if (Math.abs(dir.x) > 0.51) {
+  // At the rim the hammer comes from the open side. Fold there instead
+  // of throwing the card back behind its attacker. A dive follows its file.
+  if (swing && !dir.x && (x===0 || x===7)) return sign * (x===0 ? -.15 : .15);
+  if (Math.abs(dir.x) > 0.51 || swing && dir.x) {
     const side = Math.sign(dir.x);
     return side * Math.max(0.18, room(side));
   }
   const left = room(-1), right = room(1);
+  if (swing) {
+    // For a vertical hammer blow the Paladin winds up on the opposite
+    // side of the fall. Prefer a free shoulder and a full square inside the rim.
+    const windUp = (side: number) => {
+      const file = x + sign*side, row = y - forward;
+      return (board[8*row+file] ? 0 : .49) + (file>0 && file<7 ? .28 : 0);
+    };
+    return left+windUp(1) > right+windUp(-1) ? -left : right;
+  }
   return left > right ? -left : right;
 }
 
@@ -176,7 +190,11 @@ export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
   const reach = tossed ? .63 : bitten ? .14-.32*carry : cut ? .52 : blow.arrow ? .99 : blow.swing ? .54 : .35;
   const drift = TILE_SIZE * size * carry * reach;
   const slip = flank * Math.abs(z) ** 3 * (cut ? .57 : tossed ? .48 : bitten ? .06 : blow.swing ? .58 : .19);
-  const lift = tossed ? .54 : blow.arrow ? .35 : blow.swing ? heavy ? .19 : .29 : cut ? .22 : heavy ? 0 : .09;
+  // Follow the weapon past the shoulder only when both the adjacent tile
+  // and its diagonal are open. Otherwise the defender folds in place.
+  const clear = blow.swing && Math.abs(flank) > .6 ? 1 : 0;
+  const fling = clear * side * (.51 + .08*Math.abs(x));
+  const lift = tossed ? .54 : blow.arrow ? .35 : blow.swing ? (heavy ? .19 : .29) + .11*clear : cut ? .22 : heavy ? 0 : .09;
   // At a rim or an occupied square, fold in place. Only the Beast can pull the card back in.
   const space = Math.min(1, Math.abs(flank) * 1.4);
   const room = cut ? space * space : space;
@@ -184,8 +202,10 @@ export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
   // Keep the split open until the panels turn into fragments at the floor beat.
   const rip = cut ? easeOut((t - .14) / .24) : 0;
   const crumble = cut ? clamp((t - .53) / .23, 0, 1) : breaksApart(blow) ? easeOut((t-.55)/.26) : 0;
+  const back = blow.endRank && drift>0 ? Math.min(drift,TILE_SIZE*.09) : drift;
   return {
-    x: x*drift*(drift < 0 ? 1 : room) + TILE_SIZE*carry*slip, y: TILE_SIZE*lift*4*carry*(1-carry), z: z*drift,
+    x: x*drift*(drift < 0 ? 1 : room) + TILE_SIZE*carry*(slip+fling),
+    y: TILE_SIZE*lift*(blow.endRank ? 2.4 : 4)*carry*(1-carry), z: z*back,
     lean: -z * jolt * 0.18, rock: -roll * (jolt - .38*winded) * size - (tossed ? side * carry * 0.69 * room : 0),
     sx: 1 + (heavy ? 0.22 : cut ? 0.04 : -0.05) * jolt,
     sy: 1 + (heavy ? -0.39 : bitten ? -0.14 : 0.06) * jolt - .176*brace - (heavy ? .04 : .19)*winded,

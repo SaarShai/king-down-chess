@@ -33,6 +33,19 @@ it('puts both Sky Lift stones back and restores the scale of a rider when interr
   expect(a.hingeGroup.scale.toArray()).toEqual([1.1,.91,1]);
 });
 
+it('hands a lifted attacker back to the strike at touchdown, before contact', () => {
+  const lift=new Lift('Leap',0,24,{} as PaperBoardScene,1,()=>{});
+  const rook=unit(0), scale=rook.hingeGroup.scale;
+  scale.setScalar(.6);
+  lift.u=.5; lift.accent(rook);
+  expect(scale.x).toBeGreaterThan(.6);
+  lift.u=1; lift.accent(rook);
+  expect(scale.x).toBe(.6);
+  scale.set(.81,.69,1);
+  lift.accent(rook); lift.settle();
+  expect(scale.toArray()).toEqual([.81,.69,1]);
+});
+
 it('returns a blocker to its exact footing and preserves the approach clock on a Hop capture', async () => {
   const pawn=unit(8), rook=unit(0);
   pawn.hingeGroup.position.y=.05;

@@ -82,20 +82,21 @@ export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand:
   const layout: Layout = black ? mesh.userData.black : mesh.userData.white;
   const feet = bank?.planted || layout[bank?.character ?? ''] || CENTRE;
   const hop = Math.min(1, Math.max(0, (y - ground) / (0.35 * TILE_SIZE)));
-  const unit = p.height * p.root.scale.x * p.hingeGroup.scale.x / (p.yScale ?? 1) / 100;
+  const stride = p.height * p.root.scale.x * p.hingeGroup.scale.x / (p.yScale ?? 1) / 100;
+  const unit = Math.abs(stride); // A mirrored fighter moves its soles, never the width of their shadows.
   const left = feet[0][0], right = feet[feet.length - 1][1];
   const span = (right - left) * unit;
   const atRest = bank?.kind === 'still' || bank?.kind === 'idle';
   const registered = atRest && feet[0][3];
   const shade = stand * (1 - hop * 0.65);
   // Offset in light space, even as the board underneath turns.
-  print(mesh, x + (right + left) * 0.5 * unit - (.048 * cos + .026 * sin) * TILE_SIZE,
+  print(mesh, x + (right + left) * 0.5 * stride - (.048 * cos + .026 * sin) * TILE_SIZE,
     ground, z + (.026 * cos - .048 * sin) * TILE_SIZE,
     (span + (registered ? .39 : .53) * TILE_SIZE) * (1 + hop * .25), TILE_SIZE * ((registered ? .33 : .40) + hop * .13), 0.58 * shade);
   if (hop >= 1) return;
   // As a pose turns, use one softer shade under the shifting weight instead of stamping the idle feet.
   for (const [a, b, lift, band] of atRest ? feet : CENTRE) {
-    print(mesh, x + (a + b) * 0.5 * unit, ground, z - lift * unit * (black ? 1.2 : 1),
+    print(mesh, x + (a + b) * 0.5 * stride, ground, z - lift * unit * (black ? 1.2 : 1),
       (b - a) * unit * 1.53 + TILE_SIZE * 0.115, TILE_SIZE * (0.158 + hop * 0.12),
       (1 - hop) * stand, atRest && bank.character === 'beast' && !black ? .225 : 0, band);
   }
