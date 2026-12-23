@@ -32,6 +32,10 @@ it('keeps the ground out of the figures\' pass, and keeps its picture while only
     frame(); expect(renderer.render).toHaveBeenCalledTimes(3);
     court.breathe(); renderer.shadowMap.needsUpdate = true; frame(); expect(renderer.render).toHaveBeenCalledTimes(4);
     renderer.shadowMap.needsUpdate = false; court.breathe(); host.canvas.width = 600; frame(); expect(renderer.render).toHaveBeenCalledTimes(5);
-    court.show(false); renderer.render.mockClear(); frame(); expect(renderer.render).not.toHaveBeenCalled();
+    // The next figures come before the old ones go (a new board after lost graphics): the old one leaves the new one alone.
+    const next = new PixelCourt(host as unknown as PaperBoardScene, () => 2);
+    court.show(false); next.show(true); court.dispose(); renderer.render.mockClear();
+    expect(frame()).toEqual([false, true]); expect(renderer.render).toHaveBeenCalledTimes(1);
+    next.show(false); renderer.render.mockClear(); frame(); expect(renderer.render).not.toHaveBeenCalled();
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });
