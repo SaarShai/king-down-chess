@@ -9,6 +9,7 @@ import type { storedTrail } from '../learn/trail';
 import { SEAL_COUNT, sealsEarned } from './seals';
 import { loadProgress } from './progress';
 import { sealTable } from './seal-table';
+import { watchDailyProgress } from '../daily-puzzles/home-progress';
 import { valley } from './title/valley';
 import { mark } from './insignia';
 import { SPEED_TIMES, type SpeedPreset } from './solo-clock';
@@ -17,6 +18,8 @@ import { revealPoster, revealVariant, revealVideo } from './home-reveal';
 import { RELEASED_CARDS } from '../../content/cards';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
 import { cardOrder, deadlineLine, gameOrder, type HomeInvite, type PersonGame } from '../people/host/games';
+
+export { storedDailyProgress } from '../daily-puzzles/home-progress';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;
@@ -195,25 +198,15 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
   const dock = el('div', 'home-stage');
   home.append(horizon, dock);
   const stopValley = valley(home);
-  let midnight: number | undefined;
+  let stopDaily: (() => void) | undefined;
   // Preserve a half-played seal when a background account refresh replaces the buttons.
   let table: ReturnType<typeof sealTable> | undefined;
   let readTrail: typeof storedTrail | undefined;
   return { element: home, focus: () => title.focus({ preventScroll: true }), dock,
-    dispose() { stopValley(); clearTimeout(midnight); },
-    dailyTick(modes: HTMLElement, button: HTMLButtonElement, description: HTMLElement, until: number) {
-      if (!modes.isConnected || until <= Date.now()) return;
-      clearTimeout(midnight);
-      const note = el('span', 'home-tomorrow', 'New Daily puzzles tomorrow.');
-      const tick = el('span', 'home-daily-tick', '✓');
-      tick.setAttribute('aria-hidden', 'true');
-      button.append(tick);
-      modes.append(note);
-      const original = description.textContent;
-      description.textContent = 'Daily puzzles complete. ' + note.textContent;
-      midnight = window.setTimeout(() => {
-        tick.remove(); note.remove(); description.textContent = original;
-      }, until - Date.now());
+    dispose() { stopValley(); stopDaily?.(); },
+    daily(...args: Parameters<typeof watchDailyProgress>) {
+      stopDaily?.();
+      stopDaily = watchDailyProgress(...args);
     },
     challenge(modes: HTMLElement, bar: HTMLElement, seal?: PlayData['onSeal']) {
       const earned = sealsEarned();
@@ -274,18 +267,6 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
   };
 }
 
-export async function storedDailyProgress(now = new Date()) {
-  try {
-    // Only load the Daily save reader when this device has a save.
-    if (!localStorage.getItem('kingdown.dailyPuzzles.v1')) return;
-    const { readDailySet, isComplete, PUZZLES_PER_SET, dailyNumber, nextMidnight } = await import('../../puzzles/daily-save');
-    const run = readDailySet(dailyNumber(now));
-    if (!run) return;
-    if (isComplete(run)) return { until: nextMidnight(now) };
-    if (run.puzzleIndex > 0 || run.missed) return { label: `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}` };
-  } catch { /* An unreadable save leaves the button with its usual label. */ }
-}
-
 export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof createHome>) {
   const games = [...d.people].sort(gameOrder);
   const signedIn = !!d.account?.signedIn;
@@ -313,18 +294,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   dailyDescription.id = 'home-daily-description'; dailyDescription.hidden = true;
   dailyBtn.append(dailyDescription);
   dailyBtn.setAttribute('aria-describedby', dailyDescription.id);
-  const showDailyResume = (label?: string) => {
-    if (!label) return;
-    const progress = el('span', 'home-daily-progress', label);
-    progress.id = 'home-daily-progress'; progress.setAttribute('aria-hidden', 'true');
-    dailyBtn.append(progress);
-    dailyBtn.setAttribute('aria-describedby', `${dailyDescription.id} ${progress.id}`);
-  };
-  if (d.dailyResumeLabel === undefined) void storedDailyProgress().then(progress => {
-    if (progress?.until) view.dailyTick(modes, dailyBtn, dailyDescription, progress.until);
-    else showDailyResume(progress?.label);
-  });
-  else showDailyResume(d.dailyResumeLabel);
+  view.daily(modes, dailyBtn, dailyDescription, d.dailyResumeLabel);
   const gauntletBtn = button('Gauntlet', { onPress: () => d.onGauntlet(gauntletBtn) });
   gauntletBtn.classList.add('home-top-btn', 'home-gauntlet-btn');
   const resumeRun = typeof d.resumeGauntlet === 'boolean'

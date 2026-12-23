@@ -56,7 +56,9 @@ export function dailyHistory(store: DailyStore | null = dailyStore()) {
     const other = loadDailyPuzzles(store);
     const inherited = !legacy || !!loadDailyPuzzles(store, LEGACY) || saveDailyPuzzles(legacy, store, LEGACY);
     const captured = !other || other.activeSetNumber === s.activeSetNumber || keep(other);
-    if (keep(s) && mirror && captured && inherited) saveDailyPuzzles(memory.get(s.activeSetNumber)!, store);
+    // A board spanning midnight must not replace a newer tab's active set.
+    const active = mirror || other?.activeSetNumber === s.activeSetNumber;
+    if (keep(s) && active && captured && inherited) saveDailyPuzzles(memory.get(s.activeSetNumber)!, store);
   }
 
   return {

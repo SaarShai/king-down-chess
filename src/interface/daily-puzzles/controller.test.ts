@@ -420,6 +420,103 @@ describe('the run on the game page', () => {
   });
 });
 
+describe('a Daily left open across local midnight', () => {
+  const before = () => new Date(2026, 10, 30, 23, 59, 59, 900);
+  const tick = () => vi.advanceTimersByTime(100);
+  const saved = () => JSON.parse(store.get('kingdown.dailyPuzzles.v1')!);
+
+  it.each([0, 1, 3])('refreshes the sheet with %i seals and removes its listener on exit', solved => {
+    vi.setSystemTime(before());
+    let seed = firstState();
+    for (let i = 0; i < solved; i++) seed = recordSolve(seed, day);
+    dailyHistory().save(seed);
+    const run = mountDailyPuzzles(host());
+    vi.advanceTimersByTime(99);
+    expect(saved().activeSetNumber).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(saved().activeSetNumber).toBe(2);
+    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toBe('Set 2');
+    expect(doc.body.querySelector('.kd-daily-hud')).toBeNull();
+    expect(doc.activeElement).toBe(buttonNamed('Start'));
+    expect(dailyHistory().read(1)).toEqual(seed);
+    run.leave();
+    expect(doc.listeners.get('visibilitychange')).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps the board, its Next puzzle pause and the result for their original number', async () => {
+    vi.setSystemTime(before());
+    const h = host(), run = mountDailyPuzzles(h);
+    buttonNamed('Start')!.click();
+    solve(h.boards[0], 0);
+    run.turnDone(h.boards[0]);
+    tick();
+    expect(doc.activeElement).toBe(buttonNamed('Next puzzle'));
+    expect(h.boards).toHaveLength(1);
+    buttonNamed('Next puzzle')!.click();
+    solve(h.boards[1], 1);
+    run.turnDone(h.boards[1]);
+    buttonNamed('Next puzzle')!.click();
+    const board = h.boards[2];
+    for (let i = 0; i < 2; i++) {
+      treeTurn(board, setPuzzles(1)[2]);
+      run.turnDone(board);
+      await flush();
+    }
+    vi.advanceTimersByTime(SOLVED_PAUSE_MS);
+    const result = doc.body.querySelector('.kd-daily-chronicle')!;
+    expect(result.textContent).toContain('Daily #1');
+    expect(result.textContent).not.toContain('tomorrow');
+    expect(dailyHistory().read(1)).toMatchObject({ completedOnDate: '2026-11-30', streak: 1 });
+    buttonNamed('Open Daily #2')!.click();
+    expect(saved()).toMatchObject({ activeSetNumber: 2, puzzleIndex: 0, streak: 1 });
+    expect(doc.body.querySelector('.kd-daily-hud')).toBeNull();
+    run.leave();
+  });
+
+  it('does not switch a puzzle under a player and leaves a later tab on the new set', () => {
+    vi.setSystemTime(before());
+    const h = host(), run = mountDailyPuzzles(h);
+    buttonNamed('Start')!.click();
+    tick();
+    expect(h.boards).toHaveLength(1);
+    expect(doc.body.querySelector('.kd-daily-start')).toBeNull();
+    const other = dailyHistory();
+    other.save(recordMiss(other.open(new Date())));
+    solve(h.boards[0], 0);
+    run.turnDone(h.boards[0]);
+    expect(saved()).toMatchObject({ activeSetNumber: 2, heartsLeft: 1 });
+    expect(dailyHistory().read(1)?.results).toEqual(['clean']);
+    run.leave();
+  });
+
+  it('refreshes a sleeping page after travel and follows a clock moved back', () => {
+    const wake = () => { for (const fn of doc.listeners.get('visibilitychange') ?? []) fn(event('visibilitychange')); };
+    vi.setSystemTime(day);
+    mountDailyPuzzles(host());
+    vi.setSystemTime(new Date(2026, 11, 4));
+    wake();
+    expect(saved().activeSetNumber).toBe(5);
+    buttonNamed('Earlier sets')!.click();
+    vi.setSystemTime(new Date(2026, 11, 5));
+    wake();
+    expect(doc.body.querySelectorAll('.kd-daily-date')).toHaveLength(5);
+    vi.setSystemTime(day);
+    wake();
+    expect(saved().activeSetNumber).toBe(1);
+    expect(buttonNamed('Earlier sets')).toBeUndefined();
+  });
+
+  it('does not turn an owner preview into a stored Daily at midnight', () => {
+    vi.setSystemTime(before());
+    location.href = 'https://kingdown.dev/?daily=1&set=7';
+    mountDailyPuzzles(host());
+    tick();
+    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toBe('Set 7');
+    expect(store.size).toBe(0);
+  });
+});
+
 describe('earlier Daily sets', () => {
   const date = new Date(2026, 11, 4, 19);
   const rows = () => doc.body.querySelectorAll('.kd-daily-date');
