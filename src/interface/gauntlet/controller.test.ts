@@ -18,8 +18,8 @@ describe('the Gauntlet seams of main.ts', () => {
     expect(main).toMatch(/if \(gauntletActive\) return; \/\/ a Gauntlet battle keeps the settings/);
     expect(main).toMatch(/const back = gauntletActive \|\| markResult\(/);
     expect(main).toMatch(/gameBotOptions\(current, gauntletSkill \?\? SKILLS\[gameLevel\]/);
-    // Only the short lessons, which carry data-seal, keep the board between two positions.
-    expect(main).toMatch(/const keep = fromHome \|\| freshDraft \|\| gauntletActive && !screen\?\.dataset\.seal \? undefined : board;/);
+    // Only the short lessons, which carry data-seal, and the Daily trap keep the board between two positions.
+    expect(main).toMatch(/const keep = fromHome \|\| freshDraft \|\| gauntletActive && !screen\?\.dataset\.seal && !trap \? undefined : board;/);
   });
   it('the link test matches the run parser', () => {
     const link = new RegExp(/\/(\[\?&\]\(\?:daily\|gauntlet\|gauntletTest\|puzzles\)=[^/]+)\/\.test\(location\.search\)/.exec(main)![1]);
