@@ -63,12 +63,33 @@ describe('the final seat of the Bot king', () => {
         expect(standing.view).toBe('crowned');
         expect(standing.file).toBe(suit);
         const down = opponentPose(king, side, true);
-        if (down.view === 'guard') continue;
-        expect(down.file).toBe('bow-' + suit);
-        const w = parseFloat(down.crop.width!), x = parseFloat(down.crop.left!);
+        if (suit === 'shadow-b' || king === 'Frost' || king === 'Mud') {
+          expect(down.view).toBe('guard');
+          expect(down.file).toBe(suit === 'shadow-b' ? 'at-rest' : 'at-rest-' + suit);
+          expect(down.crop).toEqual({});
+        } else expect(down.file).toBe('bow-' + suit);
+        const fallback = opponentPose(king, side, true, true);
+        expect(fallback.file).toBe('bow-' + suit);
+        const w = parseFloat(fallback.crop.width!), x = parseFloat(fallback.crop.left!);
         expect(-x / w).toBeGreaterThan(keyPose(king, !!side, true).split);
         expect((100 - x) / w).toBeLessThan(1);
       }
     }
+  });
+
+  it('falls back to the right half of the same king when the new painting is offline', async () => {
+    const { card, row, seated } = table();
+    const requested: string[] = [];
+    const image = { style: {}, src: '', async decode() {
+      requested.push(this.src);
+      if (requested.length === 1) throw new Error('not cached');
+    } };
+    vi.stubGlobal('Image', class { constructor() { return image; } });
+    vi.stubGlobal('document', { createElement: () => ({ setAttribute() {}, style: { setProperty() {} }, append() {} }) });
+    await atTable(card, 'Frost', 0, true);
+    expect(requested).toEqual(['/ui/crown/at-rest-frost-w.webp', '/ui/crown/bow-frost-w.webp']);
+    expect(row.dataset.court).toBe('bow');
+    expect(seated.remove).toHaveBeenCalledOnce();
+    expect(image.style).toEqual(opponentPose('Frost', 0, true, true).crop);
   });
 });

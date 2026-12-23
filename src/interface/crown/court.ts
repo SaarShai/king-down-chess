@@ -2,8 +2,8 @@ import { PLAIN_KINGS, type Color, type KingName } from '../../rules/engine';
 import { kingLabel } from '../play/texts';
 import './court.css';
 
-// Centre the bare helmet and the hands in the kneeling half of the
-// 1280px paintings. A seated Shadow has his own frontal view at the table.
+// If a new portrait is unavailable, crop the kneeling half of the 1280px
+// sheet already used in the fall. The bare helmet and hands stay in view.
 const shoulders: Record<KingName, [centre: number, top: number, size: number, light: string]> = {
   Shadow: [945, 265, 390, '#c773ff'],
   Flame: [971, 275, 366, '#ff7932'],
@@ -13,11 +13,12 @@ const shoulders: Record<KingName, [centre: number, top: number, size: number, li
   Stratus: [973, 259, 408, '#5caaff'],
 };
 
-export function opponentPose(choice: KingName | undefined, side: Color, bowed: boolean) {
+export function opponentPose(choice: KingName | undefined, side: Color, bowed: boolean, fallback = false) {
   const king = choice ?? PLAIN_KINGS[side];
   const [centre, top, size, light] = shoulders[king];
-  const front = bowed && side === 1 && king === 'Shadow';
-  const file = front ? 'at-rest' : (bowed ? 'bow-' : '') + king.toLowerCase() + (side ? '-b' : '-w');
+  const suit = king.toLowerCase() + (side ? '-b' : '-w');
+  const front = bowed && !fallback && (suit === 'shadow-b' || king === 'Frost' || king === 'Mud');
+  const file = front ? suit === 'shadow-b' ? 'at-rest' : 'at-rest-' + suit : (bowed ? 'bow-' : '') + suit;
   const crop = bowed && !front ? {
     width: 1280 / size * 100 + '%', left: (0.5 - centre / size) * 100 + '%', top: -top / size * 100 + '%',
   } : {};
@@ -39,16 +40,23 @@ export async function atTable(card: HTMLElement, choice: KingName | undefined, s
     row.dataset.court = 'seated';
     return;
   }
-  const pose = opponentPose(choice, side, bowed);
+  let pose = opponentPose(choice, side, bowed);
   const painting = new Image();
   painting.alt = ''; painting.draggable = false;
   painting.src = '/ui/crown/' + pose.file + '.webp';
+  try { await painting.decode(); }
+  catch {
+    if (pose.view !== 'guard' || !card.isConnected || !row.isConnected) return;
+    pose = opponentPose(choice, side, bowed, true);
+    painting.src = '/ui/crown/' + pose.file + '.webp';
+    await painting.decode();
+  }
   Object.assign(painting.style, pose.crop);
-  await painting.decode();
   if (!card.isConnected || !row.isConnected || row.hasAttribute('data-court')) return;
   if (game.hasAttribute('data-rival') && !seated?.isConnected) return;
   const bust = document.createElement('div');
   bust.className = 'crown-bust';
+  if (pose.view === 'guard' && choice === 'Mud') bust.classList.add('crown-braced');
   bust.setAttribute('aria-hidden', 'true');
   bust.style.setProperty('--glow', pose.light);
   bust.append(painting);

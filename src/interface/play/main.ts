@@ -2553,7 +2553,10 @@ function showResult(deadline = armResult()) {
   // The skip covers the board only: Menu and Back to home stay free.
   boardBox.append(skip);
   screen.dataset.moment = won ? 'win' : 'loss'; screen.dataset.state = 'result';
-  if (!tracking) drawMarks(); // The camera paints the check until the card restores the board marks.
+  // Clear the staged path. If End turn beat the check, the camera draws
+  // its line immediately while the card prepares the permanent board marks.
+  if (!tracking || checkShown) drawMarks();
+  else { showGuides(boardBox, player, null); board?.mark({ rings: [], paths: [], steps: [] }); }
   const cues: Effect[] = [];
   let falling = false;
   const kneel = () => {
