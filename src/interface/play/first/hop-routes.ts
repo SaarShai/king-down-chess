@@ -1,6 +1,8 @@
 import type { Game } from '../../../game';
 import type { Point } from '../board-cursor';
 import { onDrama } from '../drama';
+import { cardArt } from '../piece-art';
+import { blockArrow } from '../pixel-marks';
 
 /** The Queen has two legal hops. Use the board, never the solution, to find what she clears. */
 export function hopOptions(game: Game) {
@@ -34,7 +36,7 @@ export function showHops(screen: HTMLElement, routes: ReturnType<typeof hopOptio
   const face = card.querySelector('img')!;
   const thumbnail = face.src;
   face.addEventListener('error', () => { face.src = thumbnail; }, { once: true });
-  face.src = '/ui/cards/vault.webp';
+  face.src = cardArt('/ui/cards/vault.webp');
   const cell = (at: number) => board.querySelector<HTMLElement>('.play-square[data-square="' + at + '"]')!;
   const actor = cell(routes[0].from);
   const aim = document.createElementNS(ns, 'svg');
@@ -58,7 +60,17 @@ export function showHops(screen: HTMLElement, routes: ReturnType<typeof hopOptio
     };
     aim.replaceChildren(...routes.map(({ from, over, to }) => {
       const a = centre(from), b = centre(over), c = centre(to);
-      return arch(a, b, c, Math.hypot(c.x - b.x, c.y - b.y));
+      const unit = Math.hypot(c.x - b.x, c.y - b.y), group = document.createElementNS(ns, 'g');
+      group.append(arch(a, b, c, unit));
+      const angle = Math.atan2(c.y - a.y, c.x - a.x), cos = Math.cos(angle) * unit, sin = Math.sin(angle) * unit;
+      const side = Math.abs(c.x - a.x) > Math.abs(c.y - a.y) ? 1 : -1, first = .73 - Math.hypot(b.x - a.x, b.y - a.y) / unit;
+      const put = (u: number, v: number) => ({ x: b.x + u * cos - v * side * sin, y: b.y + u * sin + v * side * cos });
+      const bend = (t: number, p: number[]) => (1 - t) ** 3 * p[0] + 3 * t * (1 - t) ** 2 * p[1] + 3 * t * t * (1 - t) * p[2] + t ** 3 * p[3];
+      const at = (n: number) => n < .3 ? put(first + (-.84 - first) * n / .3, 0)
+        : n < .65 ? put(bend((n - .3) / .35, [-.84, -.44, -.56, 0]), bend((n - .3) / .35, [0, 0, .77, .77]))
+        : put(bend((n - .65) / .35, [0, .56, .56, .88]), bend((n - .65) / .35, [.77, .77, .08, 0]));
+      blockArrow(group, board, at, [[put(.88, 0), put(.66, -.06)], [put(.88, 0), put(.84, .23)]]);
+      return group;
     }));
     select(chosen);
   });

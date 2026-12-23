@@ -38,7 +38,17 @@
   background-color: #aba493;
   box-shadow: inset 0 0 0 .5px #2f302b99, inset 0 2px 0 #faf9e632, inset 0 -2px #01090229;
 }
-:root[data-board-style=pixel] img[src^="/ui/pixel/"] { image-rendering: pixelated; }
+:root[data-board-style=pixel] :is(img[src^="/ui/pixel"], .play-rival-mark) { image-rendering: pixelated; }
+:root[data-board-style=pixel] .play-rival-mark { background-image: url('/ui/pixel-art/card-back.webp') !important; }
+:root[data-board-style=pixel] .rival-card::before, :root[data-board-style=pixel] .rival-card span { background-image: url('/ui/pixel-art/card-back.webp'); image-rendering: pixelated; }
+/* The curved arrows of the lessons, in blocks of the board. */
+.guide-px:is(.px-dots, .px-line) { stroke: none !important; }
+[data-blocks] :not(.guide-px) { stroke: none !important; fill: none !important; }
+.guide-px.px-dots, .guide-px.px-line { fill: var(--arrow, #ffdb7d) !important; }
+.guide-px.guide-edge.px-dots, .guide-px.guide-edge.px-line { fill: #2b1a2c !important; }
+svg:not([data-hit], [data-chosen]) > [data-blocks] > .px-line, svg:is([data-hit], [data-chosen]) > [data-blocks] > .px-dots { display: none; }
+.first-aim[data-hit] { --arrow: #9cf8ef; }
+.first-aim:has([data-blocks]) { filter: none; }
 :root[data-board-style=pixel] :where(.stone-tile) { background-color: #c7a789; }
 :root[data-board-style=pixel] :where(.stone-tile[data-dark=true]) { background-color: #314f67; }
 :root[data-board-style=pixel] .fg-board [data-dark=true] .fg-coord { color: #fff0cf; }

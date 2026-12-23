@@ -1,4 +1,4 @@
-import type { Point } from './board-cursor';
+import { guideBounds, paperBlock, type Point } from './board-cursor';
 
 /** The block grid of the pixel board: the side of a block, one of its corners and the thickness of a line in blocks. */
 export type Grid = Point & { grain: number; line: number };
@@ -27,4 +27,23 @@ export function blocks(strokes: readonly (readonly [Point, Point])[], wide: numb
     for (const [row, [from, to]] of rows) d += `M${at(from, x)} ${at(row, y)}h${at(to - from + 1)}v${at(1)}H${at(from, x)}z`;
   }
   return d;
+}
+
+/** A lesson's curved arrow in blocks of the board: dots, and the whole line for a chosen route. The smooth paths
+ * stay in the group for their length and their states; CSS hides them. The paper board gets nothing. */
+export function blockArrow(group: SVGGElement, board: HTMLElement, at: (t: number) => Point, head: readonly (readonly [Point, Point])[]) {
+  const canvas = board.querySelector('[data-engine=papercraft] canvas'), bounds = canvas && guideBounds.get(canvas), grain = paperBlock();
+  if (!grain || !bounds) return;
+  const box = board.getBoundingClientRect(), grid = { grain, x: bounds.canvas.left - box.left, y: bounds.canvas.bottom - box.top };
+  const points = Array.from({ length: 65 }, (_, i) => at(i / 64)), line = points.slice(1).map((p, i) => [points[i], p] as const);
+  const wide = Math.max(2, Math.round(box.width / 8 * .05 / grain)), gap = wide * 2.6 * grain, dots: [Point, Point][] = [];
+  let run = gap;
+  for (const [a, b] of line) if ((run += Math.hypot(b.x - a.x, b.y - a.y)) >= gap) { dots.push([b, b]); run = 0; }
+  const add = (strokes: readonly (readonly [Point, Point])[], thick: number, name: string) => {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('class', 'guide-px ' + name); path.setAttribute('d', blocks(strokes, thick, grid)); group.append(path);
+  };
+  group.dataset.blocks = '';
+  add([...dots, ...head], wide + 2, 'guide-edge px-dots'); add([...dots, ...head], wide, 'px-dots');
+  add([...line, ...head], wide + 2, 'guide-edge px-line'); add([...line, ...head], wide, 'px-line');
 }

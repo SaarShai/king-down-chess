@@ -4,6 +4,7 @@
  */
 import './daily-puzzles.css';
 import { puzzleSheet, vignette } from '../play/journey';
+import { cardArt } from '../play/piece-art';
 import { button, setButtonState } from '../ui/kit.js';
 import { SHARE_DONE } from '../gauntlet/chronicle';
 import { el, heartsLabel, trapTab, viewId, type BattleStatus, type GauntletView, type ShareOutcome } from '../gauntlet/view-types';
@@ -173,7 +174,7 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: DailyLinks &
       if (next.puzzles[i].category === 'card') {
         const small = piece.src;
         piece.addEventListener('error', () => { piece.src = small; }, { once: true });
-        piece.src = '/ui/cards/back.webp';
+        piece.src = cardArt('/ui/cards/back.webp');
       }
       const subject = el('span', 'kd-gauntlet-trail-title', stop.element);
       if (actions.onPick) {

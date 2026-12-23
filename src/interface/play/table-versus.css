@@ -8,6 +8,10 @@
   background: linear-gradient(#071c22e6, #071c224d 35%, #071c2266 50%, #071c22ec 75%, var(--night)),
     var(--vista) center 54% / cover no-repeat var(--night);
 }
+/* Pixel: the valley in blocks, and a crown that falls on each bare head. */
+:root[data-board-style=pixel] .play-versus { --vista: url('/ui/pixel-art/dusk.webp'); }
+@media (max-width: 640px) { :root[data-board-style=pixel] .play-versus { --vista: url('/ui/pixel-art/dusk-phone.webp'); } }
+:root[data-board-style=pixel] .play-versus::before { image-rendering: pixelated; }
 .vs-stage {
   --fig: min(48dvh, 57vw, 420px);
   --seal: clamp(42px, 12vw, 68px);

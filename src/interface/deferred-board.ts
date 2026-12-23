@@ -21,6 +21,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
   let symbols: [((piece: number) => HTMLImageElement) | undefined] | undefined, highlights: Highlights | undefined, marks: PlainMarks | undefined;
   let selection: [number | null, number[] | undefined, number[] | undefined] | undefined, arrival: [Map<number, number>, number | undefined, number | undefined] | undefined;
   let paused = false, coordinates: boolean | undefined;
+  let yielded: number | undefined;
   const effects = new Map<number, [kind: 'frozen' | 'protected', turns: number]>();
 
   function replay(b: Board) {
@@ -30,6 +31,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     if (skin) void b.setSkin(skin).catch(() => {});
     if (position) b.setPosition(position[0], position[1] ?? rules);
     for (const [square, [kind, turns]] of effects) { try { b.showEffect(kind, square, turns); } catch { /* the piece left */ } }
+    if (yielded !== undefined) b.crown?.(yielded, 'yield', true);
     if (symbols) b.setSymbols(...symbols);
     if (highlights) b.highlight(highlights);
     if (marks) b.mark(marks);
@@ -95,7 +97,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     setPosition(next, context) {
       if (context) rules = context;
       position = [structuredClone(next), context ?? rules];
-      effects.clear(); highlights = undefined; selection = undefined;
+      effects.clear(); highlights = undefined; selection = undefined; yielded = undefined;
       inner?.setPosition(next, context);
     },
     async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
@@ -104,6 +106,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
       if (after && !('kind' in action)) position = [structuredClone(after), rules];
       return b.play(action, after, onStand);
     },
+    crown(square, act, still) { if (act === 'yield') yielded = square; inner?.crown?.(square, act, still); },
     showEffect(kind, square, turns = 1) {
       if (inner) {
         const visible = inner.showEffect(kind, square, turns);
