@@ -136,7 +136,7 @@ describe('a try link and the saved game (main.ts boot)', () => {
   ].join('\n')).code;
   afterEach(() => vi.unstubAllGlobals());
 
-  it('only carries a puzzle renderer across a fresh start from inside that puzzle', () => {
+  it('keeps a board for a puzzle transition or a first offer on a result', () => {
     const keep = cut(body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'retainedBoard'));
     const code = transformSync(filename.pathname, keep).code;
     const screen = { dataset: {} as Record<string, string> }, board = {};
@@ -144,6 +144,11 @@ describe('a try link and the saved game (main.ts boot)', () => {
     const retain = (home: boolean, fresh: boolean, first: boolean) => choose(home, fresh, first).keep;
     expect(retain(false, false, false)).toBeUndefined(); // normal Gauntlet battle
     expect(retain(false, true, true)).toBeUndefined();
+    screen.dataset.state = 'result';
+    expect(retain(false, false, true)).toBe(board); // card offer
+    expect(retain(false, false, false)).toBeUndefined();
+    expect(retain(true, false, true)).toBeUndefined();
+    delete screen.dataset.state;
     screen.dataset.trap = 'opening';
     expect(retain(false, false, false)).toBeUndefined(); // never carry a normal battle
     screen.dataset.puzzle = 'daily';
