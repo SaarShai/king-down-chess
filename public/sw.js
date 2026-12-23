@@ -125,14 +125,18 @@ async function keepPixel() {
   await Promise.all(PIXEL.map(file => asset(new Request(new URL(file, START))).catch(() => {})));
 }
 
+/** A bad address throws here. The static check for one is newer than the oldest supported browsers (Safari 16.4). */
+function ownPage(source) {
+  try { return source?.type === 'window' && new URL(source.url).origin === self.location.origin; } catch { return false; }
+}
+
 self.addEventListener('message', event => {
   const { data, source, ports } = event;
-  if (data?.type === 'kingdown-keep-pixel' && source?.type === 'window' && URL.canParse(source.url) && new URL(source.url).origin === self.location.origin) {
+  if (data?.type === 'kingdown-keep-pixel' && ownPage(source)) {
     event.waitUntil(keepPixel()); return;
   }
   if (data?.type !== 'kingdown-cache-policy' || typeof data.requestId !== 'string' || !data.requestId
-    || source?.type !== 'window' || !URL.canParse(source.url) || new URL(source.url).origin !== self.location.origin
-    || ports.length !== 1 || typeof ports[0]?.postMessage !== 'function') return;
+    || !ownPage(source) || ports.length !== 1 || typeof ports[0]?.postMessage !== 'function') return;
   event.waitUntil((async () => {
     if (data.installing === true) {
       // All writes use cacheable(); missing public files do not make private traffic unsafe.
