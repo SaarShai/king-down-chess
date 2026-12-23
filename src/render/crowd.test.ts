@@ -3,6 +3,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { DramaEvents, PieceName } from '../interface/play/drama';
 import { getSharedAudioContext, resetSharedAudioContextForTest } from './audio-context';
 import { reaction, reset, turn, end, stop } from './crowd';
+import { playEndingCue } from './sfx';
+
+vi.mock('./sfx-endings', async original => ({
+  ...await original<typeof import('./sfx-endings')>(), renderWarmEnding: vi.fn(),
+}));
 
 const move = (yours: boolean, ...pieces: PieceName[]) => ({
   yours, captured: pieces.map((piece, square) => ({ piece, square, side: (yours ? 1 : 0) as 0 | 1 })),
@@ -80,10 +85,24 @@ it('hushes only after mate, then greets the result once', async () => {
   end('win', true);
   await vi.advanceTimersByTimeAsync(400);
   expect(log.map(x => x.cue)).toEqual(['hush']);
-  await vi.advanceTimersByTimeAsync(700);
+  await vi.advanceTimersByTimeAsync(750);
+  expect(log.map(x => x.cue)).toEqual(['hush']);
+  playEndingCue('mateImpact');
+  await vi.advanceTimersByTimeAsync(250);
   end('loss', false);
   await vi.advanceTimersByTimeAsync(300);
   end('draw', false);
   await vi.advanceTimersByTimeAsync(300);
-  expect(log.map(x => x.cue)).toEqual(['hush', 'cheer', 'sigh', 'claps']);
+  expect(log.map(x => x.cue)).toEqual(['hush', 'mateImpact', 'cheer', 'sigh', 'claps']);
+});
+
+it('still reacts once if the final blow was skipped, and never after leaving a match', async () => {
+  const { log } = listen();
+  end('loss', true);
+  await vi.advanceTimersByTimeAsync(3200);
+  expect(log.map(x => x.cue)).toEqual(['hush', 'sigh']);
+  end('win', true);
+  reset();
+  await vi.advanceTimersByTimeAsync(3600);
+  expect(log.map(x => x.cue)).toEqual(['hush', 'sigh']);
 });

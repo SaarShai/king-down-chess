@@ -107,3 +107,32 @@ The handclaps combine original percussion with [Kenney RPG Audio](https://kenney
 | `claps-a.mp3` | Scattered handclaps, original handclaps with Kenney `cloth2` and `dropLeather`. | CC0 1.0 and original work |
 | `claps-b.mp3` | Scattered handclaps, original handclaps with Kenney `cloth3` and `dropLeather`. | CC0 1.0 and original work |
 | `claps-c.mp3` | Scattered handclaps, original handclaps with Kenney `cloth4` and `dropLeather`. | CC0 1.0 and original work |
+
+## Piece voices
+
+The game uses original English lines and locally generated performances. Both armies share the same files in `public/audio/voices/`.
+The speech engine, weights and English voice assets use [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+Only the rendered recordings ship. The production record holds the tool licences and source revisions.
+
+| File | Line | Source |
+| --- | --- | --- |
+| `archer-joke-1.mp3` | That's my elbow. | Original, Apache 2.0 tools and voices |
+| `archer-joke-2.mp3` | I aim between taps. | Original, Apache 2.0 tools and voices |
+| `archer-tap-1.mp3` | I shoot from here. | Original, Apache 2.0 tools and voices |
+| `archer-tap-2.mp3` | Steady hands. | Original, Apache 2.0 tools and voices |
+| `archer-tap-3.mp3` | I hear the wind. | Original, Apache 2.0 tools and voices |
+| `ogre-joke-1.mp3` | That's my belly. | Original, Apache 2.0 tools and voices |
+| `ogre-joke-2.mp3` | You woke the soup. | Original, Apache 2.0 tools and voices |
+| `ogre-tap-1.mp3` | Need a push? | Original, Apache 2.0 tools and voices |
+| `ogre-tap-2.mp3` | Both hands ready. | Original, Apache 2.0 tools and voices |
+| `ogre-tap-3.mp3` | I can be gentle. | Original, Apache 2.0 tools and voices |
+| `pawn-joke-1.mp3` | It echoes in here! | Original, Apache 2.0 tools and voices |
+| `pawn-joke-2.mp3` | My helmet says hello. | Original, Apache 2.0 tools and voices |
+| `pawn-tap-1.mp3` | You picked me? | Original, Apache 2.0 tools and voices |
+| `pawn-tap-2.mp3` | Spear ready! | Original, Apache 2.0 tools and voices |
+| `pawn-tap-3.mp3` | I feel tall. | Original, Apache 2.0 tools and voices |
+| `shadow-king-joke-1.mp3` | Who's afraid of the dark? | Original, Apache 2.0 tools and voices |
+| `shadow-king-joke-2.mp3` | Leave one candle on. | Original, Apache 2.0 tools and voices |
+| `shadow-king-tap-1.mp3` | I heard you think. | Original, Apache 2.0 tools and voices |
+| `shadow-king-tap-2.mp3` | The dark listens. | Original, Apache 2.0 tools and voices |
+| `shadow-king-tap-3.mp3` | Good evening. | Original, Apache 2.0 tools and voices |

@@ -9,12 +9,22 @@ const crowd = vi.hoisted(() => ({ warm: vi.fn(), turn: vi.fn(), end: vi.fn(), st
 vi.mock('../../render/crowd', () => crowd);
 afterEach(() => { drama.left(); vi.unstubAllGlobals(); resetSharedAudioContextForTest(); });
 
+it('keeps the crowd unavailable even with a stored preference and leaves voices off until selected', () => {
+  vi.stubGlobal('document', new EventTarget());
+  vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'kingdown.crowd' ? 'on' : null, setItem: vi.fn() });
+  const audio = arenaAudio(true);
+  expect(audio.voices).toBe(false);
+  audio.setCrowd(true);
+  expect(audio.crowd).toBeUndefined();
+  expect(localStorage.setItem).not.toHaveBeenCalled();
+});
+
 it('ignores staged captures, undone moves, thought, restored turns, replay and hidden boards', async () => {
   const doc = Object.assign(new EventTarget(), { hidden: false });
   vi.stubGlobal('document', doc);
   vi.stubGlobal('AudioContext', class { state = 'running'; });
   getSharedAudioContext();
-  const audio = arenaAudio(true), game = new Game();
+  const audio = arenaAudio(true, undefined, true), game = new Game();
   game.load(game.context.fromFen('4k3/pp3ppp/8/8/3b4/8/PP1Q1PPP/4K3 w - - 0 9'));
   const move = game.legal.find(m => m.captures.length)!;
   const draft = new DraftTurn(game);
