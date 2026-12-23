@@ -956,12 +956,16 @@ export class PaperBoardScene implements PaperSceneHost {
   }
 
   /** Sky Lift moves the drawn slab only. Picking and the resting layout stay on the square. */
-  carryTile(square: number, at?: THREE.Vector3): void { this.syncTile(this.tiles[square], at); }
+  carryTile(square: number, at?: THREE.Vector3, depth = 0): void { this.syncTile(this.tiles[square], at, depth); }
 
-  private syncTile(tile: THREE.Mesh, at?: THREE.Vector3): void {
+  private syncTile(tile: THREE.Mesh, at?: THREE.Vector3, depth = 0): void {
     const run = this.tileRuns[tile.userData.run];
     tile.updateMatrix();
-    if (at) tile.matrix.setPosition(at.x, at.y - TILE_THICKNESS / 2, at.z);
+    if (at) {
+      // A ridge pulls up the stone under the surface. The top stays level with the rider.
+      tile.matrix.elements[5] *= 1 + depth / TILE_THICKNESS;
+      tile.matrix.setPosition(at.x, at.y - (TILE_THICKNESS + depth) / 2, at.z);
+    }
     run.setMatrixAt(tile.userData.slot, tile.visible ? tile.matrix : HIDDEN_TILE);
     run.instanceMatrix.needsUpdate = true;
   }

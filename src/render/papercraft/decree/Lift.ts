@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { FOOT_OFFSET_Z } from '../AnimatedPaperPiece';
 import type { PaperBoardScene } from '../PaperBoardScene';
+import type { Paint } from './Paint';
 import { squareToWorld, TILE_SIZE, type PaperPieceHandle } from '../types';
 import { flightPath, ramp, type Launch } from './path';
 
@@ -78,7 +79,7 @@ export class Lift {
 
   /** Raise the actual intervening tiles in turn. A blocker rides its tile straight up
    * and back, without changing its square, its animation or its selection spring. */
-  wave(from: number, to: number, t: number) {
+  wave(from: number, to: number, t: number, paint?: Paint) {
     const dx=(to&7)-(from&7), dy=(to>>3)-(from>>3), n=Math.max(Math.abs(dx),Math.abs(dy));
     for (let i=1;i<n;i++) {
       const u=i/n, sq=from+Math.round(dx*u)+8*Math.round(dy*u);
@@ -93,9 +94,14 @@ export class Lift {
         this.raised.set(sq,{piece,y:piece?.hingeGroup.position.y??0});
       }
       const {piece,y}=this.raised.get(sq)!;
-      const rise=TILE_SIZE*(piece ? .36 : .55)*Math.sin(age*Math.PI);
+      const force=Math.sin(age*Math.PI);
+      const rise=TILE_SIZE*(piece ? .27 : .42)*force;
       if (piece) piece.hingeGroup.position.y=y+rise/piece.root.scale.y;
-      this.scene.carryTile(sq,this.stone.set(x,this.scene.getTileLift(sq)+rise,z));
+      this.scene.carryTile(sq,this.stone.set(x,this.scene.getTileLift(sq)+rise,z),rise*.94);
+      if (paint) {
+        paint.ink.floor.tile(x,z).spot(-.17,.04,.93,.82,0x140d0d,.94*force,1,1.6);
+        paint.terrain.plane(this.stone.y/TILE_SIZE).print(3,x/TILE_SIZE,-z/TILE_SIZE,1.19,1.16,sq*.62,force*.96);
+      }
     }
   }
 

@@ -1,4 +1,4 @@
-import { tween, reducedMotion } from '../play/fx';
+import { reducedMotion } from '../play/fx';
 import type { KingName } from '../../rules/engine';
 import { keyPose } from './pose';
 import { layer } from './camera';
@@ -74,42 +74,6 @@ export function quietResult(screen: HTMLElement, board: HTMLElement, card: HTMLE
     clearTimeout(deadline);
     present(screen, board, card, title, kind, fast, finish, signal);
   }).catch(finish);
-}
-
-/** Keep the real values in the accessibility tree and count only whole numbers. */
-function tally(card: HTMLElement, signal: AbortSignal) {
-  if (reducedMotion()) return;
-  for (const number of card.querySelectorAll<HTMLElement>('.play-result-numbers strong')) {
-    const total = Number(number.textContent);
-    if (!Number.isInteger(total) || total < 2) continue;
-    const digits = document.createElement('span');
-    digits.setAttribute('aria-hidden', 'true');
-    const value = document.createElement('span');
-    value.className = 'crown-total'; value.textContent = String(total);
-    number.replaceChildren(value, digits);
-    const count = tween(420, t => { digits.textContent = String(Math.floor(total * t)); }, { done: () => { number.textContent = String(total); } });
-    signal.addEventListener('abort', count.finish, { once: true });
-  }
-}
-
-/** Bring the same enamel plate from the centre of the screen into the result. */
-export function settle(root: HTMLElement, card: HTMLElement, plate: HTMLElement, ms: number, done: () => void, signal: AbortSignal) {
-  const title = card.querySelector<HTMLElement>('.crown-crest');
-  if (!title?.offsetWidth || !plate.offsetWidth) { done(); return; }
-  const a = plate.getBoundingClientRect(), b = title.getBoundingClientRect();
-  const x = b.left + b.width / 2 - a.left - a.width / 2;
-  const y = b.top + b.height / 2 - a.top - a.height / 2;
-  const move = `translate(${x}px,${y}px) scale(${b.width / a.width})`;
-  root.dataset.settling = '';
-  plate.animate([{ transform: 'none' }, { transform: move }], { duration: ms, fill: 'forwards', easing: 'cubic-bezier(.52,0,.22,1)' });
-  for (const veil of root.querySelectorAll('.crown-dawn, .crown-rays')) {
-    veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
-  }
-  if (!root.dataset.quiet) {
-    plate.parentElement!.animate([{ backgroundColor: '#010b16af' }, { backgroundColor: 'transparent' }], { duration: ms, fill: 'forwards' });
-    tally(card, signal);
-  }
-  return window.setTimeout(done, ms);
 }
 
 export function trophy(won: boolean, kings: Monarchs) {

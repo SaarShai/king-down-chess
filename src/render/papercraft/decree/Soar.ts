@@ -187,12 +187,13 @@ function split(p: Paint, fist: Point, target: Point, shock: number) {
 }
 
 /** An advancing line of broken stones. Each slab rises from its own position in the board plane. */
-function heave(p: Paint, from: number, to: number, t: number, size: number) {
+function heave(p: Paint, from: number, to: number, t: number, size: number, leading = false) {
   const a=squareToWorld(from,p.scene.flipped), b=squareToWorld(to,p.scene.flipped);
   const count=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/TILE_SIZE));
   const sign=Math.sign(b.x-a.x)||1;
   for (let i=0;i<count;i++) {
     const u=i/count, age=(t-u)*1.41;
+    if (leading && (1-u)*Math.hypot(b.x-a.x,b.z-a.z)<1.31*TILE_SIZE) continue;
     if (age<=0 || age>=1) continue;
     const x=a.x+(b.x-a.x)*u, z=a.z+(b.z-a.z)*u;
     const k=ramp(age/.21)*(1-ramp((age-.34)/.66))*(1-ramp((t-.97)/.26));
@@ -212,15 +213,15 @@ export function ridge(p: Paint, lift: Lift, piece: PaperPieceHandle | undefined,
   lift.accent(piece);
   if (king) {
     const {x,foot,chest,amount,sign:face,size}=king.show(p,a,ms,ms>=208,1.25-.22*ramp((ms-170)/72),b);
-    const aim=ramp((ms-310)/243);
+    const aim=ramp((ms-274)/210);
     focus={x:chest.x+(at.x-chest.x)*aim,y:chest.y+(at.y-chest.y)*aim};
     const impact=ramp((ms-184)/56)*(1-ramp((ms-278)/214));
     f.spot(x,foot+.03,2.27,.95,0xaacf37,amount*impact*.86);
     p.front.print(1,x,foot+.09,3.11,1.07,-.08,impact*.66);
     const shock=(ms-195)/231;
-    split(p,{x:x+face*.21*size,y:foot+.13},{x:a.x,y:a.y-.13},shock);
-    lift.wave(king.square,lift.from,shock);
-    heave(p,king.square,lift.from,shock,1.23);
+    split(p,{x:x+face*.21*size,y:foot+.13},{x:a.x-face*.25,y:a.y-.28},shock);
+    lift.wave(king.square,lift.from,shock,p);
+    heave(p,king.square,lift.from,shock,1.02,true);
   } else {
     const source=opening(p,lift,ms), sweep=ramp((ms-102)/230);
     const catchAt={x:at.x+sign*(1+.39*height),y:at.y+.57};
@@ -239,14 +240,14 @@ export function ridge(p: Paint, lift: Lift, piece: PaperPieceHandle | undefined,
     p.front.print(1,deer.x-sign*.83,deer.y-.54,.95,.66,.44,opacity*.62);
     f.spot(deer.x,deer.y,1.31,1.07,0xc7d043,.18*opacity);
   }
-  const wide=king ? ramp((ms-246)/151)*(1-ramp((ms-430)/166)) : 0;
-  f.vignette(focus.x,focus.y,(.78-.25*wide)*ramp(ms/134)*(1-.46*ramp((u-.69)/.31)));
+  const wide=king ? ramp((ms-218)/125)*(1-ramp((ms-430)/166)) : 0;
+  f.vignette(focus.x,focus.y,(.78-.34*wide)*ramp(ms/134)*(1-.46*ramp((u-.69)/.31)));
   const launch=ramp((ms-(king ? 352 : 266))/119);
   destination(p,lift.to,0xc7e34a,launch);
   if (!launch) return;
-  lift.wave(lift.from,lift.to,u*1.42);
-  heave(p,lift.from,lift.to,Math.max(u*1.23,.24*launch),1.21);
-  const kick=launch*(1-ramp((u-.09)/.52));
+  lift.wave(lift.from,lift.to,u*1.42,p);
+  heave(p,lift.from,lift.to,u*1.23,1.21);
+  const kick=ramp(u/.13)*(1-ramp((u-.17)/.49));
   const s=p.at(lift.from);
   p.back.plane(s.z-.03).print(0,s.x,s.y+.43*kick,1.85*sign,1.37*kick,-sign*.11,kick);
   if (height>0) {

@@ -1,11 +1,12 @@
-import { A, B, G, K, L, M, N, O, P, Q, R, S, colorOf, piece, rank, typeOf, type Color, type Move } from '../../../rules/engine';
+import { A, B, G, K, L, M, N, O, P, Q, R, S, colorOf, file, piece, rank, sqName, typeOf, type Color, type Move } from '../../../rules/engine';
 import { boardStates } from '../../../render/effects/states';
 import { armKey, targetOf, type DraftTurn } from '../turn';
-import { text } from '../texts';
+import { pieces, text } from '../texts';
 
 const lines = {
   frozen: 'Frozen for its next turn.',
   'no-moves': 'No move now',
+  path: 'This piece cannot move there.',
   'in-check': 'Choose a move that keeps your king safe.',
   'not-yours': 'Tap a piece of yours.',
   guard: 'Only a king can capture a Guard.',
@@ -72,6 +73,25 @@ export function blockedReason(draft: DraftTurn, square: number): string {
   return shut[type] ?? general;
 }
 
+/** An empty destination was refused. Explain that path without ruling out the piece's other moves. */
+function pathReason(draft: DraftTurn, from: number, to: number) {
+  const { board, turn } = draft.now, { rules } = draft.game.context;
+  const type = typeOf(board[from]);
+  if (type !== B && type !== R && type !== Q) return;
+  const dx = file(to) - file(from), dy = rank(to) - rank(from);
+  const diagonal = Math.abs(dx) === Math.abs(dy), straight = !dx || !dy;
+  if (type === B && !diagonal) return 'The Bishop moves diagonally.';
+  if (type === R && !straight) return 'The Rook moves along a row or column.';
+  if (!diagonal && !straight) return 'The Queen moves straight or diagonally.';
+  const step = Math.sign(dx) + 8 * Math.sign(dy);
+  const leap = rules.kings[turn]?.power === 'Leap' && rules.leapUses === 0;
+  for (let at = from + step; at !== to; at += step) {
+    const code = board[at];
+    if (!code || (leap && code === piece(P, turn))) continue;
+    return `${colorOf(code) === turn ? 'Your' : 'Their'} ${pieces[typeOf(code)].name} on ${sqName(at)} blocks the path.`;
+  }
+}
+
 /** Call before the tap changes the draft. A preview restriction is optional. */
 export function refusalReason(
   { draft, player, inputLocked, previewBlocked, lockedLine }: { draft: DraftTurn; player: Color; inputLocked?: boolean; previewBlocked?: boolean; lockedLine?: string },
@@ -135,5 +155,8 @@ export function refusalReason(
     return reason('in-check');
   }
   if (enemy) return reason('not-yours');
+  if (!target && source != null && !draft.chain && !draft.armed && pos.haste === undefined) {
+    return reason('path', pathReason(draft, source, square));
+  }
   return actor != null || draft.armed ? reason('no-moves') : null;
 }
