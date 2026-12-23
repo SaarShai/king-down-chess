@@ -110,6 +110,16 @@
   }
 
   /* New game: the kings stand in the valley, the choices lie on oak */
+
+  /* they stand in a pool of evening light. It is the background of the caption row, which starts just above their soles:
+     the figure itself draws no layer and no picture (next-menus, friend_side) */
+  .setup-table .setup-seat-copy {
+    --under: 25px; --gap: 5px; margin-block-start: calc(var(--under) * -1); padding-block-start: calc(var(--under) + var(--gap));
+    background:
+      radial-gradient(closest-side, #04090b 25%, #04090bb0 55%, #04090b00) 50% 8px / min(66%, 170px) 13px no-repeat,
+      radial-gradient(closest-side, #ffd894e6, #eeb161a6 38%, #d9924340 72%, #d9924300) 50% 0 / min(100%, 260px) 30px no-repeat;
+  }
+  @media (max-height: 500px) and (orientation: landscape), (max-height: 480px) and (max-width: 599px) { .setup-table .setup-seat-copy { --gap: 2px; } }
   .setup-table .setup-controls {
     isolation: isolate; position: relative;
   }
