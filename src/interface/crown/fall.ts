@@ -4,8 +4,8 @@ import { strike, impact, shower } from './beats';
 import './fall.css';
 import { houseFall } from './houses';
 import { posePicture } from './pose';
-import { portrait } from './portrait';
-import { uncrown, visor } from './visor';
+import { portrait, releasePose, sparks } from './portrait';
+import { uncrown } from './visor';
 import { layer, type Animate } from './camera';
 import type { KingName } from '../../rules/engine';
 export { fallScore } from './score';
@@ -82,24 +82,20 @@ function kneel(figure: HTMLElement, king: KingName, dark: boolean, start: number
   signal.addEventListener('abort', () => clearTimeout(land), { once: true });
 }
 
-function looseCrown(parent: HTMLElement, king: KingName, dark: boolean, animate: Animate) {
+function looseCrown(parent: HTMLElement, head: ReturnType<typeof releasePose>['head'], animate: Animate) {
   const crown = layer(parent, 'diadem');
   const gold = new Image();
   gold.src = '/ui/crown/coronet.webp';
   void gold.decode().then(() => { crown.dataset.ready = ''; }).catch(() => {});
-  const band = visor(king, dark, 0);
-  // Painted poses register to a common foot point, including the hovering Sky king.
-  const body = { Flame: 324.5, Shadow: 322, Spirit: 306, Frost: 293, Stratus: 267, Mud: 319.5 }[king];
-  const feet = king === 'Frost' || king === 'Stratus' ? 345 : 350;
-  const head = { x: (band.x - 192) / body, y: .5 + (band.y - feet) / body - .045, angle: band.angle };
   const keyframes = Array.from({ length: 25 }, (_, i) => {
     const t = i / 24;
     const { x, y, angle } = crownFlight(t, head);
     return { transform: `translate(${x * 100}%,${y * 100}%) rotate(${angle}deg) scale(${1 + t * .43})` };
   });
   animate(crown, keyframes, strike, impact - strike);
+  const rim = layer(crown, 'rim');
   for (const sign of [-1, 1]) {
-    const half = layer(crown, 'half');
+    const half = layer(rim, 'half');
     animate(half, [
       { transform: 'none' },
       { transform: 'translateY(43%)', offset: .16 },
@@ -110,7 +106,7 @@ function looseCrown(parent: HTMLElement, king: KingName, dark: boolean, animate:
     ], impact - 76, 476);
   }
   // The heavier central point drops towards the camera, bounces and catches on its gem.
-  const point = layer(crown, 'half');
+  const point = layer(rim, 'half');
   point.classList.add('crown-point');
   animate(point, [
     { transform: 'none' },
@@ -121,6 +117,11 @@ function looseCrown(parent: HTMLElement, king: KingName, dark: boolean, animate:
     { transform: 'translate(1%,124%) rotate(-84deg) scale(1.15)', offset: .91 },
     { transform: 'translate(2%,120%) rotate(-81deg) scale(1.15)' },
   ], impact - 76, 635);
+  animate(layer(crown, 'glint'), [
+    { opacity: 0, transform: 'rotate(-28deg) scale(.14)' },
+    { opacity: .95, transform: 'rotate(2deg) scale(1)', offset: .39 },
+    { opacity: 0, transform: 'rotate(25deg) scale(.3)' },
+  ], strike + 62, 293);
 }
 
 export function fallScene(root: HTMLElement, king: KingName, dark: boolean, plain: boolean, animate: Animate, start: number, pace: number, signal: AbortSignal) {
@@ -137,13 +138,15 @@ export function fallScene(root: HTMLElement, king: KingName, dark: boolean, plai
     { opacity: 0 }, { opacity: .78, offset: .31 }, { opacity: .94, offset: .63 }, { opacity: 0 },
   ], 1550, 840);
   const focus = layer(scene, 'focus');
+  const { lift, zoom, head, top } = releasePose(king, dark);
   const shaft = layer(focus, 'shaft');
   houseFall(focus, king, plain, animate, impact);
+  sparks(focus, top, animate);
   const figure = layer(focus, 'king');
   kneel(figure, king, dark, start + strike * pace, pace, signal);
   const ground = layer(focus, 'ground');
   animate(ground, [{ opacity: 0 }, { opacity: 1 }], impact - 126, 130);
-  looseCrown(focus, king, dark, animate);
+  looseCrown(focus, head, animate);
   const spray = layer(focus, 'impact');
   const shock = layer(spray, 'shock');
   const roll = layer(scene, 'roll');
@@ -163,11 +166,12 @@ export function fallScene(root: HTMLElement, king: KingName, dark: boolean, plai
   const type = layer(stamp, 'wordmark');
   animate(type, [{ opacity: 1 }, { opacity: 0 }], 3200, 120);
   const move = narrow ? 'translate(0,5dvh)' : 'translate(-16vw,-7dvh)';
+  const high = `translateY(${lift * 100}%)`;
   animate(scene, [{ opacity: 0 }, { opacity: 1, offset: .012 }, { opacity: 1, offset: .98 }, { opacity: 0 }], 706, 2630);
   animate(focus, [
     { transform: 'scale(1.25)' },
-    { transform: 'scale(1.4)', offset: .14, easing: 'ease-out' },
-    { transform: 'scale(1.36)', offset: .24, easing: 'cubic-bezier(.4,0,.14,1)' },
+    { transform: high + ` scale(${zoom + .03})`, offset: .22 },
+    { transform: high + ` scale(${zoom})`, offset: .28, easing: 'cubic-bezier(.4,0,.22,1)' },
     { transform: 'scale(1.06)', offset: .39, easing: 'cubic-bezier(.45,0,.21,1)' },
     { transform: move + ' scale(1.16)', offset: .54 },
     { transform: move + ' scale(1.18)', offset: .575 },
