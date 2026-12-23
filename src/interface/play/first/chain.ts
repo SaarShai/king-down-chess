@@ -28,6 +28,8 @@ function guardLine(screen: HTMLElement, from: number, to: number) {
   board.append(ray);
   const resize = new ResizeObserver(align);
   resize.observe(board);
+  // The squares move one frame after the board.
+  resize.observe(board.querySelector(`.play-square[data-square="${to}"]`)!);
   return () => { resize.disconnect(); ray.remove(); };
 }
 
