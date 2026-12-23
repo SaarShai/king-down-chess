@@ -900,12 +900,13 @@ const cases = {
       return { ...snapshot(new DraftTurn(game), resigned, player, 125000), skill: 'casual', sound: true, pace: 'normal', gameAt: 500 };
     };
     const MATE = '7k/6pp/8/8/8/R7/8/6K1 w - - 0 1', KEY = 'kingdown.result';
+    // The card names the winner as the painted rival at the table: the king of the Bot's side (crown/court.ts).
     const ends = [
       ['win', ended(MATE, [['a3', 'a8']]), 'You win', 'Checkmate.'],
-      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'Bot Brain wins', 'Checkmate.'],
+      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'Spirit King wins', 'Checkmate.'],
       ['draw', ended('k7/8/8/8/8/8/1p6/K7 w - - 0 1', [['a1', 'b2']]), 'Draw', 'Neither side can checkmate.'],
-      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'Bot Brain wins', 'You resign.'],
-      ['resign before a move', ended(null, [], { resigned: 0 }), 'Bot Brain wins', 'You resign.'],
+      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'Shadow King wins', 'You resigned.'],
+      ['resign before a move', ended(null, [], { resigned: 0 }), 'Shadow King wins', 'You resigned.'],
     ];
     const markOf = save => `${save.gameAt}|${gameJSON(save)}`;
     await context.addInitScript(() => {
@@ -964,7 +965,9 @@ const cases = {
     const entries = await page.evaluate(() => history.length);
     await page.reload(); await card();
     check(await page.evaluate(() => history.length) === entries, 'a reload adds no history entry');
-    await press(page.locator('.play-result-new')); await page.waitForSelector('dialog.new-game-panel[open]');
+    // The card offers a game with powers and cards, so New game is in Menu (DESIGN.md).
+    await page.getByRole('button', { name: text.menu, exact: true }).click();
+    await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: text.newGame, exact: true }).click(); await page.waitForSelector('dialog.new-game-panel[open]');
     await page.keyboard.press('Escape'); await page.waitForSelector('dialog[open]', { state: 'detached' });
     await page.goBack(); await home('Back from the restored card opens Home');
     if (size !== '1280x720') return;
