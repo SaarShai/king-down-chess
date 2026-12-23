@@ -1,0 +1,66 @@
+/* Earth strikes with his claw. Frost closes his hand on the piece he binds. */
+.rival-seat .rival-guard { opacity: 0; transform-origin: 50% 74%; }
+.rival-seat[data-pose=earth] .rival-guard { inset: -3% auto auto -3%; width: 101%; }
+.rival-seat .rival-claw {
+  z-index: 1;
+  clip-path: polygon(0 0, 52% 0, 51% 8%, 46% 10%, 44% 14%, 48% 16%, 48% 20%, 45% 23%, 48% 26%, 48% 29%, 34% 55%, 0 60%);
+}
+.rival-seat[data-pose=frost] .rival-guard {
+  inset: -7% auto auto -1%; width: 109%; height: 110%; mask-image: linear-gradient(#000 79%, transparent 99%);
+}
+.rival-seat[data-pose=earth] .rival-armour { inset: 21% 0 auto; aspect-ratio: 480 / 392; mask-image: none; }
+.rival-seat[data-pose=earth] .rival-grip {
+  clip-path: polygon(25% 67%, 60% 52%, 72% 57%, 77% 72%, 48% 81%, 29% 94%); transform-origin: 31% 82%;
+}
+.rival-seat[data-pose=earth] .rival-neck {
+  inset: 1% auto auto 33.5%; width: 34%; aspect-ratio: 176 / 238;
+}
+.rival-seat[data-pose=earth] .rival-eyes { inset: 55.6% 21% 37.4%; }
+.rival-seat[data-pose=earth] .rival-release {
+  inset: 22% auto auto -6.5%; width: 103%; height: 74%; opacity: 0; transform-origin: 55% 22%;
+  mask-image: linear-gradient(#000 80%, transparent 100%), radial-gradient(ellipse 18% 56% at 1% 91%, #000 12%, transparent 100%);
+}
+.play-game[data-rival=mud] { --power-light: #ffaa4a; }
+.rival-seat[data-pose=frost] .rival-armour { inset: 22% 0 auto; aspect-ratio: 480 / 375; mask-image: none; }
+.rival-seat[data-pose=frost] .rival-grip {
+  clip-path: polygon(62% 52%, 78% 53%, 82% 81%, 72% 90%, 61% 81%); transform-origin: 71% 78%;
+}
+.rival-seat[data-pose=frost] .rival-neck {
+  inset: 1% auto auto 31%; width: 38%; aspect-ratio: 190 / 235;
+}
+.rival-seat[data-pose=frost] .rival-eyes { inset: 56.5% 25% 36.5%; }
+.rival-seat:is([data-pose=earth], [data-pose=frost]) .rival-flare { inset: 58% -25% 35%; }
+.rival-seat[data-pose=frost] .rival-release {
+  inset: 23% auto auto -10%; width: 110%; height: 76%; opacity: 0; transform-origin: 55% 24%;
+  mask-image: linear-gradient(#000 72%, transparent 90%), linear-gradient(90deg, #000 40%, transparent 53%);
+}
+.play-game[data-rival=frost] { --power-light: #54eaff; }
+.rival-seat[data-pose=frost] .rival-charge { inset: auto auto 23% 22%; width: 19%; aspect-ratio: 124 / 175; }
+.play-opp:has(.play-power[data-spent=true]) .rival-charge { display: none; }
+.rival-charge::before, .rival-flight::before {
+  content: ''; position: absolute; inset: -24% -47% -36%;
+  background: radial-gradient(closest-side, #fffad8 5%, var(--power-light) 34%, transparent);
+}
+.rival-charge img { animation: rival-lift 2.2s ease-in-out infinite alternate; }
+@keyframes rival-lift { from { transform: translateY(-2%); } to { transform: translateY(-11%) scale(1.06); } }
+.play-game > .rival-flight {
+  position: absolute; left: 0; top: 0; opacity: 0; z-index: 5; pointer-events: none;
+  translate: -50% -50%;
+}
+.rival-flight img { position: relative; width: 100%; height: 100%; }
+.rival-flight i {
+  position: absolute; top: 31%; right: 50%; width: 168px; height: 38%; transform-origin: right;
+  background: linear-gradient(transparent, var(--power-light) 28%, #fffadd 50%, var(--power-light) 72%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 94%);
+  clip-path: polygon(0 50%, 100% 0, 94% 50%, 100% 100%);
+}
+.play-game:is([data-rival=mud], [data-rival=frost]) .rival-order path { fill: #fffde6; }
+.play-game:is([data-rival=mud], [data-rival=frost]) .rival-order path:first-child {
+  fill: none; stroke: var(--power-light); stroke-opacity: .32;
+}
+.play-game:is([data-rival=mud], [data-rival=frost]) .rival-order span {
+  background: radial-gradient(closest-side, white 3%, #fffae6 12%, var(--power-light) 27%, transparent);
+}
+.rival-seat:is([data-hidden], [data-check=player]) .rival-charge img { animation-play-state: paused; }
+:is([data-board-style=pixel],[data-symbols],[data-motion=reduce]) .rival-charge img { animation: none; }
+@media (prefers-reduced-motion: reduce) { .rival-charge img { animation: none; } }

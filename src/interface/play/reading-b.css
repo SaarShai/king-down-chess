@@ -383,6 +383,20 @@
 .play-game[data-layout='portrait'][data-history-open='true'] .play-own .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .play-game[data-layout='portrait'][data-history-open='true'][data-hand='hand'] .play-own .play-card { height: 46px; --fan-angle: 0deg !important; --fan-drop: 0px !important; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-turn { top: calc(var(--history-start) + 108px); }
+/* An idle History needs neither the turn reminder nor space for a staged move.
+   Leave the hand and clock in reach, with at least one full entry below them. */
+.play-game[data-layout='portrait'][data-history-open='true']:not([data-online]):has(> .play-reader[data-has-live-info='false']) {
+  & > .play-reader { visibility: hidden; }
+  & > .play-own { top: calc(var(--history-start) + 6px); }
+  & > .play-turn { top: calc(var(--history-start) + 62px); }
+  & > .play-turn:has(.play-turn-slip[hidden]) { --slip-size: 0px; row-gap: 0; }
+  &:not(:has(.play-own :is(.play-hand, .play-power))) {
+    & > .play-own { display: none; }
+    & > .play-turn { top: calc(var(--history-start) + 6px); }
+  }
+  & .play-scroll-panel[data-kind='history'] { max-height: max(146px, calc(100% - var(--panel-top) - 8px)); }
+  & .play-panel-body h4 { margin-bottom: 2px; }
+}
 /* The result keeps its full rail height: its bottom is the board's bottom, not the raised tray. */
 .play-game[data-layout='wide'][data-form='wide'][data-reading='result'] .play-reader { --action-y: calc(var(--rail-top) + var(--rail-h) - var(--fin)); }
 .play-game[data-layout] .play-reader:not([data-floating='true']):has(.play-b, .online-status) {

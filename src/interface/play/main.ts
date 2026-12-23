@@ -2192,7 +2192,7 @@ function stepLines(): string[] {
 }
 function recordLine(before: Position, move: Move, computer: boolean) {
   const hand = cards(computer ? cpu() : player);
-  const named = !!move.power && hand && computer && !onlineActive && !gauntletActive && !trySpotlight;
+  const named = !!move.power && computer && !onlineActive && !gauntletActive && !trySpotlight;
   return sentence(before, move, computer, hand, named, named ? rivalName() : undefined);
 }
 /** The sentence of a whole turn from history entry `start`: each step, with no pass. */
@@ -2281,7 +2281,7 @@ async function reply() {
       } else played = animate(before, m, game.pos);
       // The computer acts: the reading area follows the step that plays (design section 4).
       if (!m.pass) {
-        const hand = cards(cpu()), actor = m.power && hand && !gauntletSkill ? rivalName() : undefined;
+        const hand = cards(cpu()), actor = m.power && !gauntletSkill ? rivalName() : undefined;
         acting = [...effectEndLines(game.context, before, m, game.pos, player), sentence(before, m, true, hand, !gauntletSkill, actor)].join(' '); update();
       }
     }
@@ -3590,7 +3590,11 @@ const fit = new ResizeObserver(() => {
   layout();
   if (board && boardBox?.querySelector('.turn-guides')) requestAnimationFrame(() => drawMarks());
 });
-window.addEventListener('resize', () => { layout(); placeFloating(); });
+window.addEventListener('resize', () => {
+  layout(); placeFloating();
+  // Leaving the side panel resets the phone's scroll. Keep the first entry in view after rotation.
+  if (scrollOpen && !onlineActive && screen.dataset.layout === 'portrait') scrollPanel.scrollIntoView?.({ block: 'nearest' });
+});
 function drawMarks(looking?: number) {
   if (!board) return;
   if (arrangement && !ended) { board.select(arrangement.selected); board.mark(arrangement.marks()); return; }
