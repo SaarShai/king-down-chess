@@ -1,6 +1,5 @@
 /**
- * The Daily Puzzles on the game page. main.ts loads this module only for a `?daily=1` or `?puzzles=1` link, so
- * the default page has no puzzle code, node or storage key.
+ * The Daily Puzzles on the game page. Home reads progress. Opening Daily loads this controller and the pack.
  *
  * The controller owns the run (`src/puzzles/daily-history.ts`) and its screens. The game page
  * owns the board: `host.play` opens a puzzle on it, and `turnDone` judges each turn that the player ends. The
@@ -31,12 +30,13 @@ import { renderDailyShareCard, shareDailyResult } from './share';
 import type { GauntletView } from '../gauntlet/view-types';
 import { spring, trapReply, type TrapBoard } from './spring';
 import { missedMate } from './missed-mate';
+import { dailyCardRule } from './card-rule';
 
 /** The game page side (main.ts). */
 export interface PuzzleHost {
   trap?(): TrapBoard | undefined;
   /** Open a puzzle on the game screen. The narrator shows `prompt` while the player chooses. */
-  play(round: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }): Promise<void>;
+  play(round: { game: Game; prompt: string; cardRule?: string; boss: { title: string; tier: string; portrait: string } }): Promise<void>;
   /** A short message over the board. */
   notice(line: string): void;
   /**
@@ -232,7 +232,8 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     on();
     // After the Bot's reply, a mate goal counts down: "Force mate within three turns." becomes "Now mate in 2.".
     const prompt = game ? countdownPrompt(puzzlePrompt(puzzle), puzzle.goal, remainingTurns) : puzzlePrompt(puzzle);
-    await host.play({ game: board, prompt, boss: { title: puzzle.title, tier: sealName(index), portrait: vignetteSource(puzzle, true) } });
+    const cardRule = game ? undefined : dailyCardRule(board);
+    await host.play({ game: board, prompt, cardRule, boss: { title: puzzle.title, tier: sealName(index), portrait: vignetteSource(puzzle, true) } });
   }
 
   /** The Chronicle. `cheer`: the line of the last puzzle, when the run completes now. */

@@ -794,9 +794,25 @@ try {
     await puzzleOn(page, 1, 'Checkmate in 1');
     assert.equal(await flipped(page), true, 'the Black card puzzle turns the board');
     for (const card of ['Salvation', 'Strike']) assert.ok(await page.locator('.play-card').filter({ hasText: card }).count() > 0, `the Black hand shows ${card}`);
+    const rule = page.getByText('Tap a card to read its rule.', { exact: true });
+    assert.ok(await rule.isVisible(), 'the tip names neither card before the choice');
     await noFaults(page, 'the Black card puzzle at 390');
     await shot(page, 'review-04-daily-black-to-move-390.png');
     note('390x844, Daily #2 Seal II: Black to move on a turned board, with the Black hand (Salvation, Strike)');
+    await context.close();
+  }
+
+  // A check and a card rule share the same short space on a phone.
+  for (const [width, height] of [[320, 568], [390, 844]]) {
+    const { context, page } = await open({ width, height }, at(5), { phone: true, text: 1.5 });
+    await page.goto(`${origin}/?daily=1&set=6&puzzle=1`);
+    await puzzleOn(page, 0, 'Find the only move that holds the draw.');
+    const reader = page.locator('.play-game .play-narr-copy');
+    assert.match(await reader.innerText(), /Check[\s\S]*Burn .*capture/i);
+    const bottom = await reader.evaluate(node => node.getBoundingClientRect().bottom);
+    const hand = await page.locator('.play-card:visible').first().boundingBox();
+    assert.ok(bottom <= hand.y, 'the first card stays below the check and the whole rule');
+    note(`${width}x${height} with larger text: a check and the opening card rule stay above the hand`);
     await context.close();
   }
 

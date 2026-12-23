@@ -99,7 +99,7 @@ function host() {
   const calls = { notice: [] as string[], solved: [] as string[], announce: [] as string[], home: 0 };
   return {
     boards, calls,
-    play: vi.fn(async ({ game }: { game: Game; prompt: string }) => { boards.push(game); }),
+    play: vi.fn(async ({ game }: { game: Game; prompt: string; cardRule?: string }) => { boards.push(game); }),
     notice: (line: string) => { calls.notice.push(line); },
     solved: (line: string, more?: string) => { calls.solved.push(more ? `${line} | ${more}` : line); },
     announce: (line: string) => { calls.announce.push(line); },
@@ -348,6 +348,44 @@ describe('the run on the game page', () => {
     expect([1, 7, 83].map(n => previewSet(`?daily=1&set=${n}`))).toEqual([1, 7, 83]);
     for (const value of ['0', '84', '07', '-1', '2.5', 'x', '']) expect(previewSet(`?daily=1&set=${value}`), value).toBeNull();
     expect(previewSet('?daily=1')).toBeNull();
+  });
+
+  it.each([
+    ['same-address', /^Tap a card to read its rule\.$/],
+    ['a-place-in-line', /^Sacrifice .*pawn.*Beast/],
+    ['in-passing', /^Sacrifice .*pawn.*Archer or Paladin/],
+    ['negative-space', /^Control .*capture/i],
+    ['a-place-for-each', /^Hop .*one piece/],
+    ['table-for-two', /^Tap a card to read its rule\.$/],
+  ] as const)('opens %s with a card rule and no winning card or square', (id, line) => {
+    location.href = 'https://kingdown.dev/?daily=1&id=' + id;
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    const { cardRule, game } = h.play.mock.calls[0][0];
+    expect(cardRule).toMatch(line);
+    expect(cardRule).not.toMatch(/\b[a-h][1-8]\b/);
+    expect(game.history).toHaveLength(0);
+    run.leave();
+  });
+
+  it('offers a rule for every hand in the pack without naming target squares', async () => {
+    const { SEASON_1 } = await import('../../puzzles/season-1');
+    const { puzzleGame } = await import('../../puzzles/play');
+    const { dailyCardRule } = await import('./card-rule');
+    for (const p of SEASON_1) {
+      const game = puzzleGame(p);
+      const tip = dailyCardRule(game), hand = game.rules.hands[game.pos.turn];
+      expect(!!tip, p.id).toBe(!!hand.length);
+      // The choice between two cards is part of the puzzle.
+      if (hand.length > 1) expect(tip, p.id).toBe('Tap a card to read its rule.');
+      if (tip) expect(tip, p.id).not.toMatch(/\b[a-h][1-8]\b|Hop · Hop/i);
+    }
+  });
+
+  it('keeps ordinary opening guidance when the solver has no cards', () => {
+    location.href = 'https://kingdown.dev/?daily=1&id=glass-needle';
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    expect(h.play.mock.calls[0][0].cardRule).toBeFalsy();
+    run.leave();
   });
 
   it('a ?id= link opens that single puzzle at once (including the reserve) without touching storage', async () => {

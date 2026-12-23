@@ -268,7 +268,7 @@ let gauntletPrompt: string | null = null;
 // Learn the pieces (a ?learn= link) uses the same seams; its hint marks squares and the card or power to press.
 let puzzleHint: { squares: number[]; card?: string; power?: boolean } | null = null;
 // A solved Daily Puzzle: the explanation under the solve line in the narrator, for the pause before the next puzzle.
-let puzzleCheer = '';
+let puzzleCheer = '', puzzleCardRule = '';
 let gauntletKeep: { setup: Setup; level: Level } | null = null;
 // Each Gauntlet battle or puzzle that opens, and each Leave, adds 1. A start that waits for the board code checks it,
 // so a Leave (or a newer puzzle) in that wait never opens the old board as a normal game that writes kingdown.save.
@@ -918,7 +918,7 @@ function leaveHome() {
 function leaveGauntlet() {
   if (gauntletActive) {
     gauntletOpen++; // a battle that still waits for the board code does not open (start)
-    gauntletActive = false; gauntletSkill = gauntletBoss = gauntletPrompt = puzzleHint = null; puzzleCheer = ''; liveGame = false;
+    gauntletActive = false; gauntletSkill = gauntletBoss = gauntletPrompt = puzzleHint = null; puzzleCheer = puzzleCardRule = ''; liveGame = false;
     if (gauntletKeep) ({ setup, level } = gauntletKeep);
     gauntletKeep = null;
   }
@@ -944,9 +944,9 @@ function playGauntlet({ game: battle, skill, boss, staged, policy }: { game: Gam
  * Black puzzle turns the board.
  */
 let finale: typeof import('./first/finale') | undefined;
-function playPuzzle({ game: puzzle, prompt, boss }: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }, replaceRoute = false) {
+function playPuzzle({ game: puzzle, prompt, cardRule = '', boss }: { game: Game; prompt: string; cardRule?: string; boss: { title: string; tier: string; portrait: string } }, replaceRoute = false) {
   preparePuzzleEnd(puzzle);
-  gauntletPrompt = prompt; puzzleHint = null; puzzleCheer = '';
+  gauntletPrompt = prompt; puzzleCardRule = cardRule; puzzleHint = null; puzzleCheer = '';
   return playGauntlet({ game: puzzle, skill: 'club', boss, staged: [] }, replaceRoute, puzzle.history[0]?.pos.turn ?? puzzle.pos.turn);
 }
 function preparePuzzleEnd(puzzle: Game) {
@@ -3236,6 +3236,12 @@ function readerModel(looking?: number): ReaderModel {
   else if (thinking) {
     // The computer chooses: the state alone. The computer acts: the sentence of the step that plays.
     const [first = '', ...rest] = sentences(acting); Object.assign(m, { title: notice || first, secondary: (notice && first ? [first, ...rest] : rest).map(t => line('play-last', t)), art: playedCard(cpu(), playingAction?.move) });
+  } else if (puzzleCardRule && !notice) {
+    // A phone fits the check and rule in one paragraph. The board marks the attacker.
+    const warning = check.mine && form !== 'wide' ? 'Check. ' : '';
+    m.state = '';
+    m.primary = warning ? checks.slice(1) : checks;
+    m.secondary = [line('play-instruction play-daily-rule', warning + puzzleCardRule)];
   } else {
     const idle = selected == null && inspected == null && !draft.armed && !notice && !check.mine && (gauntletActive || !writer.warning);
     // A puzzle keeps its goal in view also when the player is in check (Learn puzzle 5 starts in check).
