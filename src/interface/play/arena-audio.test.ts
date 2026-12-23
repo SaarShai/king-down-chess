@@ -2,18 +2,20 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Game } from '../../game';
 import { drama } from './drama';
 import { DraftTurn } from './turn';
-import { arenaAudio } from './arena-audio';
+import { arenaAudio, special } from './arena-audio';
 import { getSharedAudioContext, resetSharedAudioContextForTest } from '../../render/audio-context';
 
 const crowd = vi.hoisted(() => ({ warm: vi.fn(), turn: vi.fn(), end: vi.fn(), stop: vi.fn(), reset: vi.fn() }));
 vi.mock('../../render/crowd', () => crowd);
+const voices = vi.hoisted(() => ({ warm: vi.fn(), say: vi.fn(), has: vi.fn(() => true), move: vi.fn(), target: vi.fn(), tap: vi.fn(), fade: vi.fn(), stop: vi.fn(), reset: vi.fn() }));
+vi.mock('../../render/voices', () => voices);
 afterEach(() => { drama.left(); vi.unstubAllGlobals(); resetSharedAudioContextForTest(); });
 
-it('keeps the crowd unavailable even with a stored preference and leaves voices off until selected', () => {
+it('keeps the crowd unavailable even with a stored preference and lets the figures speak from the start', () => {
   vi.stubGlobal('document', new EventTarget());
   vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'kingdown.crowd' ? 'on' : null, setItem: vi.fn() });
   const audio = arenaAudio(true);
-  expect(audio.voices).toBe(false);
+  expect(audio.voices).toBe(true);
   audio.setCrowd(true);
   expect(audio.crowd).toBeUndefined();
   expect(localStorage.setItem).not.toHaveBeenCalled();
@@ -65,4 +67,50 @@ it('ignores staged captures, undone moves, thought, restored turns, replay and h
   audio.revealed();
   expect(crowd.stop).toHaveBeenCalled();
   expect(crowd.end).not.toHaveBeenCalled();
+});
+
+it('lets your own figures speak at a blow, a fall and the end, and keeps the other army and a muted game silent', async () => {
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
+  vi.stubGlobal('AudioContext', class { state = 'running'; });
+  getSharedAudioContext();
+  const game = new Game(), audio = arenaAudio(true, () => game);
+  game.load(game.context.fromFen('4k3/pp3ppp/8/8/3b4/8/PP1Q1PPP/4K3 w - - 0 9'));
+  const move = game.legal.find(m => m.captures.length)!, king = game.context.rules.kings[0]?.king;
+  drama.start(game, game.pos, 0, 'bot', false, false);
+  audio.boardReady();
+  await vi.dynamicImportSettled();
+  voices.say.mockClear();
+  drama.contact({ before: game.pos, move }, move.captures[0], true);
+  expect(voices.say.mock.calls.map(call => [call[0], call[2]])).toEqual([['queen', 'take']]);
+  if (king) expect(voices.say.mock.calls[0][1]).toBe(king);
+  voices.say.mockClear();
+  drama.start(game, game.pos, 1, 'bot', false, false);
+  drama.contact({ before: game.pos, move }, move.captures[0], true);
+  expect(voices.say.mock.calls.map(call => [call[0], call[2]])).toEqual([['bishop', 'fall']]);
+  voices.say.mockClear();
+  drama.ended(game, 'resignation');
+  expect(voices.say).toHaveBeenCalledOnce();
+  expect(['win', 'lose']).toContain(voices.say.mock.calls[0][2]);
+  drama.start(game, game.pos, 0, 'bot', false, false);
+  audio.setVoices(false);
+  voices.say.mockClear();
+  drama.contact({ before: game.pos, move }, move.captures[0], true);
+  expect(voices.say).not.toHaveBeenCalled();
+});
+
+it('gives a special move to the figure that has something to say about it', () => {
+  const at = (piece: string, side = 0) => ({ piece, side, square: 9 }) as never;
+  const who = (facts: object) => special({ by: 0, yours: true, piece: 'ogre', from: 1, to: 2, captured: [], cast: null, check: null, ...facts } as never).map(line => line.join(' '));
+  const card = (name: string) => ({ kind: 'card', name, via: null });
+  expect(who({ pushed: at('pawn') })).toEqual(['pawn pushed', 'ogre shove']);
+  expect(who({ pushed: at('rook') })).toEqual(['rook pushed', 'ogre heave', 'ogre shove']);
+  expect(who({ pushed: at('rook', 1) })).toEqual(['ogre shoo']);
+  expect(who({ piece: 'maester', swapped: at('king') })).toEqual(['maester swap-king', 'king swapped']);
+  expect(who({ piece: 'bishop', swapped: at('king'), cast: card('SkyLift') })).toEqual([]);
+  expect(who({ piece: 'knight', cast: card('Salvation') })).toEqual(['knight back']);
+  expect(who({ piece: 'pawn', promo: 'queen', cast: card('Sacrifice') })).toEqual(['queen back', 'pawn given']);
+  expect(who({ piece: 'pawn', promo: 'queen' })).toEqual(['pawn promote']);
+  expect(who({ piece: 'bishop', leapt: true, cast: card('Vault') })).toEqual(['bishop leap']);
+  expect(who({ piece: 'king', castled: true })).toEqual(['rook castle']);
+  expect(who({})).toEqual([]);
 });
