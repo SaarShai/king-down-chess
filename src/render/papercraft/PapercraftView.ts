@@ -338,7 +338,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   // before the effect projects the spear, even across a long frame.
   let advanceDive: ((dt:number) => void) | undefined;
   const offVfx = scene.registerTick(dt => { advanceDive?.(dt); return vfx.update(dt); });
-  const decrees = prepareDecrees(scene);
+  const decrees = prepareDecrees(scene, list => states.sync(list, { animate: false }));
   const cache = sharedSpriteCache(scene.renderer, scene.profile.tier !== 'desktop');
   const runtime = createCharacterRuntime({ wake: () => {} });
   const bankCache = new Map<string, RuntimeBank[]>();
@@ -760,6 +760,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   function drawMarks() {
     const shown = Object.keys(lit).length ? mergeMarks(plain, lit) : plain;
     marks.setMarks(busy && !stillBoard() && shown ? fightingMarks(shown,activeCaptures) : shown);
+    if (busy && decrees.stage?.acting) scene.setTileLift(null); // Keep the origin ring, but never lift a stone through its moving rider.
   }
   function syncEffects(animate = true) {
     if (!position) return;
@@ -774,8 +775,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     }
     let list: ReturnType<typeof boardStates> = [];
     try { list = boardStates(rules, shown); } catch { list = []; }
-    states.sync(list, { animate: animate && !stillBoard() });
-    decrees.states(symbols ? [] : list);
+    const paper = decrees.states(symbols ? [] : list);
+    states.sync(symbols ? list : paper, { animate: animate && !stillBoard() });
   }
   const plans = new CapturePlans();
   const aim = new StrikePoses(cache), poses = import('./ReadyPose').then(m => m.readyLibrary(aim.remember), () => () => []);
@@ -945,7 +946,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (skipped || disposed) return;
     }
     // No painted route (a symbol, a one-still piece): the card shows its still at once.
-    const pace = factor();
+    const pace = decrees.stage?.walkPace ?? factor();
     await wait(card.piece.turn(route, after ?? (route?.length ? null : stillFor(card)), { pace }), turnCeiling(route, pace));
   }
   async function turnBack(card: Card, facing: string): Promise<void> {
@@ -959,7 +960,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       await wait(card.piece.preload(rev.map(r => r.bank)), 240);
       if (skipped || disposed) return;
     }
-    const pace = factor();
+    const pace = decrees.stage?.walkPace ?? factor();
     await wait(card.piece.turn(rev, still, { pace }), turnCeiling(rev, pace));
   }
   /** Walk or leap a card (PIECE_CHOREOGRAPHY: its leap arc and stride); stopShort in world units. */
@@ -972,11 +973,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const hopRatio = c.hopRatio || (bank?.kind === 'movement' ? 0.55 : 0);
     let ms = opts?.overrideMs ?? (hopRatio > 0 ? c.leapMs ?? TIMING.leap : (TIMING.walkBase + TIMING.walkPerSquare * dist) / c.strideScale);
     if (opts?.overrideMs == null && bank?.kind === 'move' && bank.strideSquares) ms = (dist / Math.max(0.2, walkStride(bank))) * bank.durationMs / c.strideScale;
-    ms = Math.min(TIMING.walkMax, Math.max(opts?.overrideMs != null ? 0 : TIMING.walkMin, ms)) * factor();
+    const stepPace=decrees.stage?.walkPace;
+    ms = Math.min(TIMING.walkMax, Math.max(opts?.overrideMs != null ? 0 : TIMING.walkMin, ms)) * (stepPace ?? factor());
     if (!motionOn()) ms = 0;
     await turnToward(card, facing, bank, fromFacing);
     if (skipped || disposed) return;
-    if (bank && motionOn() && !reduced) card.piece.play(bank, bank.kind === 'movement' ? { durationMs: ms } : { loop: true });
+    if (bank && motionOn() && !reduced) card.piece.play(bank, bank.kind === 'movement' ? { durationMs: ms }
+      : { loop: true, durationMs: stepPace && bank.durationMs * stepPace });
     if (ms) opts?.stride?.(ms);
     const arcRatio = ms && opts?.lift ? opts.lift(ms) : hopRatio || c.walkHop || 0;
     await glide(card.piece, from, to, ms, arcRatio > 0 && !reduced ? TILE_SIZE * arcRatio * hopScale : 0, stopShort, 0, opts?.curve ?? ease);
@@ -998,13 +1001,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
 
   /** The 3-beat accordion: the card folds, its art changes to the new piece at the fold, it pops open with a gold burst. */
-  async function promote(card: Card | undefined, square: number, value: number, live: () => boolean): Promise<void> {
+  async function promote(card: Card | undefined, square: number, value: number, live: () => boolean, reveal?: () => void, speed = factor()): Promise<void> {
     if (!card || !motionOn() || reduced || !live()) return;
     card.piece.setLean(0.95, 0); card.piece.setLift(TILE_SIZE * 0.12);
-    await wait(TIMING.promoteFold * factor());
+    await wait(TIMING.promoteFold * speed);
     if (!live()) return;
     card.piece.setLean(1.1, 0);
-    await wait(TIMING.promoteSwap * factor());
+    await wait(TIMING.promoteSwap * speed);
     if (!live() || !value) return;
     // The art swap: the new piece's card replaces the folded one on its square, and pops open on its hinge.
     for (const [sq, c] of cards) if (c === card) cards.delete(sq);
@@ -1012,8 +1015,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const next = makeCard(square, value, true);
     placeAt(next.piece, square);
     cards.set(square, next);
-    vfx.play(PROMOTE_STAR.id, { toSquare: square, victim: next.piece, delayMs: Math.max(0, TIMING.promotePop * factor() - 260) });
-    await wait(TIMING.promotePop * factor());
+    if (reveal) reveal();
+    else vfx.play(PROMOTE_STAR.id, { toSquare: square, victim: next.piece, delayMs: Math.max(0, TIMING.promotePop * speed - 260) });
+    await wait(TIMING.promotePop * speed);
   }
 
   /** A painted collapse's lengths at the pace (Fast: 0.55). */
@@ -1060,7 +1064,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (thump && j.thump && !(name === 'knight' && armour)) cues.landThump();
     };
     // Each King power and card on its own paper timeline (plus MirrorB shards when mirrored); a plain strike on the piece's own.
-    const powerVfxs = actionVfxList(rules, before, action, design);
+    // The free step already carries its shield on the paper figure.
+    const powerVfxs = decrees.stage && !action.power && tag === 'Firewall' ? [] : actionVfxList(rules, before, action, design);
     const mirrorVfx = powerVfxs.find(id => id === 'card-mirrorb') ?? null;
     const powerVfx = powerVfxs.find(id => id !== 'card-mirrorb') ?? mirrorVfx;
     const kingPower = playsElementCue(action, powerVfx, mirrorVfx);
@@ -1084,7 +1089,11 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     // A guard or a card's piece enters from beside the board: the final sync raises it. A quake may pick an empty square.
     if (action.drop !== undefined || !mover && !action.pushes?.length) { burst(); return; }
     // A transform on its square (Sacrifice, Morph): the accordion promotion in place.
-    if (sheet.kind === 'promote' && action.from === action.to) { burst(); await promote(mover, action.to, promoted(), live); return; }
+    if (sheet.kind === 'promote' && action.from === action.to) {
+      if (!cast) burst();
+      await promote(mover, action.to, promoted(), live, cast && burst, cast?.pace);
+      return;
+    }
     // A power that changes no square (Freeze, Ice Wall, a card on the king): the burst only.
     if (sheet.kind === 'power-burst') { burst(); await wait(fx() ? (cast?.hold ?? TIMING.burst * factor()) : 0); return; }
 
@@ -1101,8 +1110,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const c = cards.get(slide.from);
           if (!c) continue;
           c.piece.square = slide.to;
-          const ms = motionOn() ? TIMING.push * factor() : 0;
-          others.push(slide.delayMs && ms ? wait(slide.delayMs * factor()).then(() => glide(c.piece, slide.from, slide.to, ms)) : glide(c.piece, slide.from, slide.to, ms));
+          const wave = cast?.quake?.launch(slide.from), pace = wave && cast ? cast.pace : factor();
+          const ms = motionOn() ? TIMING.push * pace : 0, delay = (wave?.delay ?? slide.delayMs) * pace;
+          const push = () => glide(c.piece, slide.from, slide.to, ms, wave?.hop);
+          others.push(delay && ms ? wait(delay).then(() => live() && motionOn() ? push() : undefined) : push());
         }
         continue;
       }

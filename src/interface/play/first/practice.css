@@ -44,7 +44,7 @@
   .play-game[data-seal] .play-opp .play-seat-ring { display: none; }
 }
 .play-game[data-seal] .play-opp :is(.study-goal, .opponent-clock),
-.play-game[data-seal] .play-turn-slip { visibility: hidden; display: none; }
+.play-game[data-seal]:not([data-seal=hop]) .play-turn-slip { visibility: hidden; display: none; }
 .play-game[data-seal] .play-opp .play-opponent-name {
   font: 700 clamp(1rem, 4.6vw, 1.4rem)/1.1 var(--font-title); text-wrap: balance; color: var(--ivory);
 }
