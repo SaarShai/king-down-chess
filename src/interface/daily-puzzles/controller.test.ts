@@ -207,6 +207,37 @@ describe('the run on the game page', () => {
     expect(h.calls.notice).toEqual([]);
   });
 
+  it.each(['finish', 'skip', 'leave'])('the last solve follows the actual checkmate scene on %s', async action => {
+    const screen = new StubNode('section'); screen.className = 'play-game';
+    doc.body.append(screen);
+    let changed = () => {};
+    const disconnect = vi.fn();
+    vi.stubGlobal('MutationObserver', class {
+      constructor(callback: () => void) { changed = callback; }
+      observe = vi.fn();
+      disconnect = disconnect;
+    });
+    location.href = 'https://kingdown.dev/?daily=1&set=1&puzzle=3';
+    const h = host();
+    h.solved = () => screen.setAttribute('data-finale', 'play');
+    const run = mountDailyPuzzles(h);
+    const board = h.boards[0];
+    for (let turn = 0; turn < 2; turn++) {
+      treeTurn(board, setPuzzles(1)[2]);
+      run.turnDone(board);
+      await flush();
+    }
+    vi.advanceTimersByTime(action === 'finish' ? 4380 : 100);
+    expect(doc.body.querySelector('.kd-daily-chronicle')).toBeNull();
+    if (action === 'leave') run.leave();
+    screen.removeAttribute('data-finale');
+    changed();
+    expect(disconnect).toHaveBeenCalled();
+    expect(doc.body.querySelectorAll('.kd-daily-chronicle')).toHaveLength(action === 'leave' ? 0 : 1);
+    vi.advanceTimersByTime(10_000);
+    expect(fx.sound.mock.calls).toEqual(action === 'leave' ? [] : [['streakClear']]);
+  });
+
   it('the last solve puts its cheer on the Chronicle, and no message stays under it', async () => {
     let s: DailyPuzzleState = recordSolve(recordSolve(firstState(), day), day);
     store.set('kingdown.dailyPuzzles.v1', JSON.stringify(s));

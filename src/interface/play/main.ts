@@ -55,7 +55,7 @@ import { Arrangement, ARRANGE_KEY } from './arrange';
 import { PLAIN, type PlainMarks } from '../../render/plain-marks';
 import { boardFitOf } from '../../render/papercraft/BoardFit';
 import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
-import { castOf } from './cast';
+import { castOf, decreeOf } from './cast';
 import { drama } from './drama';
 import './rival';
 import { armedCost, costTag, targetCue, cardCondition, cardLine, chainPrompt, pieces, powerLines, slipMove, stagedSlip, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, rematchLine, resultSheet, resultText } from './texts';
@@ -69,7 +69,6 @@ import { arrowStep, fileLabelRow, firstSquare, rankLabelColumn, sideText, SIDE_K
 import { countGame, loadProgress, markTried, notePlayed, noteSetup, resultOffer } from './progress';
 import { SEAL_COUNT, sealsEarned } from './seals';
 import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, rollBotKing, quickDraft, rulesFor, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
-import { practiceTable } from './seal-table';
 import { pieceArt, setPixelArt } from './piece-art';
 import { playScreen, showFilm, statusParts, type Art } from './home';
 import { openGate } from './title/gate';
@@ -1076,25 +1075,34 @@ function quickBot(source: HTMLButtonElement) {
     if (shell.route.place !== 'play' || !source.isConnected || starting || document.querySelector('dialog[open]')) return;
     // Never replace a save or discard a setup restored from sign-in in a shortcut.
     if (replacement() || sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
+    if (root.hasAttribute('data-new-player') && newPlayer(readStored().kind)) { void openSeal(0, 'play'); return; }
     next = quickDraft(next);
     void start(undefined, source, next, { quick: true });
   });
 }
 
-async function openSeal(index: number) {
+function practiceBot() {
+  // Skip is live during the Home fade. A new start supersedes that board generation.
+  if (gauntletPrompt) starting = 0;
+  leaveGauntlet();
+  if (replacement() || sessionPanel()) { home(); return; }
+  next = firstArmy(quickDraft(next), newPlayer(readStored().kind));
+  void start(undefined, undefined, next, { quick: true, replaceRoute: true });
+}
+function replayPuzzleReply() { if (!draft.length) undoOrReplay(); }
+async function openSeal(index: number, origin: 'play' | 'practice' = 'practice') {
   const route = shell.route;
   const first = await import('./first/practice').catch(() => null);
   if (!first) { announce(text.loadFailed); return; }
   if (shell.route !== route || starting || gauntletRun || document.querySelector('dialog[open]')) return;
-  const onward = (selector: string) => {
-    endGauntletAtHome();
-    shell.settled(() => root.querySelector<HTMLButtonElement>(selector)?.click());
-  };
+  delete root.dataset.newPlayer;
   gauntletRun = first.practice(index, {
     play: playPuzzle, home: endGauntletAtHome, announce,
-    bot: () => onward('.home-quick, .home-side-new'), next: () => onward('.home-practice'),
+    bot: replacement() || sessionPanel() ? undefined : practiceBot,
+    replay: replayPuzzleReply,
+    next: () => { endGauntletAtHome(); shell.settled(() => shell.go({ place: 'play', practice: 'learn', afterWarmup: true })); },
     solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleWin(); },
-  });
+  }, origin);
 }
 
 function sessionPanel() {
@@ -1201,7 +1209,7 @@ const inMemory = () => liveGame && writer.lost && !writer.blocked && (game.histo
 function endEntry() { starting = 0; endVersus?.(); endVersus = null; drama.left(); }
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
 async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute }: { quick?: boolean; replaceRoute?: boolean } = {}) {
-  if (starting) return;
+  if (starting && !(gauntletPrompt && screen?.dataset.seal && resumed)) return;
   const battle = gauntletActive ? gauntletOpen : -1;
   if (battle < 0) gauntletPolicy = undefined;
   const progressiveArt = !inApp && (!onlineActive || !!freshDraft);
@@ -1257,6 +1265,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   trySpotlight = freshDraft && 'spotlight' in freshDraft ? freshDraft.spotlight : null;
   if (resumed) { if (!memory) beforeTry = null; ({ game, draft } = resumed); level = gameLevel = resumed.level; setup = gameType(game.rules); player = resumed.player; }
   else if (freshDraft) {
+    delete root.dataset.newPlayer;
     beforeTry = 'spotlight' in freshDraft ? accepted() : null;
     ({ setup, level, sideChoice, options, player } = freshDraft);
     game = 'spotlight' in freshDraft ? tryGame(freshDraft) : startOf(freshDraft); draft = new DraftTurn(game); gameLevel = level;
@@ -1966,7 +1975,7 @@ function stage(move: Move) {
   coach?.interact(); skipBoard();
   const card = armedResource(), before = draft.position; draft.stage(move);
   // A played card travels to its square; the card in the hand shows it as spent.
-  if (card?.card != null) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
+  if (card?.card != null && !(boardStyle === 'paper' && decreeOf(move))) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
   afterStage(before, move);
 }
 // Wait for the account lock before presenting a draft or a completed Undo. Leaving the
@@ -4219,12 +4228,14 @@ function mountLinkedPuzzle(route: Route): boolean {
       announce,
     });
   }).catch(fail);
-  else void import('../learn/controller').then(({ mountLearn }) => {
+  else void import('../learn/controller').then(async ({ mountLearn }) => {
+    const { withPractice } = await import('./first/book');
     if (!stillHere()) return;
     wait.close();
     // The opening puzzle after a loss opens once. Without this, the map's own entry would open it again on Back.
     if (route.afterWarmup) shell.go({ place: 'play', practice: 'learn' }, false, true);
-    gauntletRun = mountLearn({
+    delete root.dataset.newPlayer;
+    gauntletRun = withPractice(mountLearn, replayPuzzleReply)({
       afterWarmup: route.afterWarmup,
       bot: replacement() || sessionPanel() ? undefined : () => {
         endGauntletAtHome();
@@ -4238,7 +4249,6 @@ function mountLinkedPuzzle(route: Route): boolean {
         shell.settled(() => shell.go({ place: 'play', practice: 'daily' }));
       },
       play: (round, replaceRoute) => { if (!replaceRoute) leaveMap(); return playPuzzle(round, replaceRoute); },
-      practice: (back, replay, next, beast) => { leaveMap(); return practiceTable(art, back, replay, next, beast); },
       toMap: () => {
         // A reload of a puzzle draws the map on the puzzle's entry. Then only the history goes back.
         const drawn = shell.route.place === 'play';

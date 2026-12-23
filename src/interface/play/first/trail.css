@@ -1,0 +1,8 @@
+.first-trail { position: absolute; z-index: 5; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.first-trail g[hidden], .play-board:has(.play-square[aria-selected=true]:not([data-chainer])) .first-trail { display: none; }
+.first-trail path { fill: #ffe18c; stroke: #50280f; stroke-width: 1.6; stroke-linejoin: round; paint-order: stroke; }
+.first-trail circle { fill: #14232a; stroke: #ffdf88; stroke-width: 1.8; }
+.first-trail text { font: 700 16px var(--font-reading); fill: #ffecad; text-anchor: middle; }
+.first-trail [data-next] path { fill: #fff6b5; stroke-width: 3; filter: drop-shadow(0 0 3px #ff9305); }
+.first-trail [data-next] circle { fill: #ffcf68; stroke: #512705; }
+.first-trail [data-next] text { fill: #341608; }
