@@ -53,7 +53,7 @@
 .play-game[data-form=wide] .crown-bust {
   width: min(52cqw, 260px, var(--rail-top) + var(--opp) - 3px); bottom: -12px;
 }
-/* Earth rests his hands on the rail. Preserve the three tips of his glove. */
+/* Keep Earth's fingertips and Frost's broken circlet on the rail. */
 .play-game .crown-bust.crown-braced {
   bottom: 0; mask-image: none; filter: drop-shadow(0 2px 2px #020b12aa);
 }

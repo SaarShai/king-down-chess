@@ -2607,10 +2607,10 @@ function showResult(deadline = armResult()) {
     boardBox.append(skip);
     screen.dataset.moment = moment;
     screen.dataset.state = 'result';
-    // Clear the staged path. If End turn beat the check, the camera draws
-    // its line immediately while the card prepares the permanent board marks.
+    // A quick End turn can beat the check. Keep its red corners under
+    // the camera's line while clearing the staged move and its arrow.
     if (!tracking || checkShown) drawMarks();
-    else { showGuides(boardBox, player, null); board?.mark({ rings: [], paths: [], steps: [] }); }
+    else { showGuides(boardBox, player, null); board?.mark({ check: square, rings: [], paths: [], steps: [] }); }
     if (scene) afterLayout(skip, () => skip.focus({ preventScroll: true }));
     else skip.focus({ preventScroll: true });
   };

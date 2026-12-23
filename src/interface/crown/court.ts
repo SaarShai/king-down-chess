@@ -56,7 +56,7 @@ export async function atTable(card: HTMLElement, choice: KingName | undefined, s
   if (game.hasAttribute('data-rival') && !seated?.isConnected) return;
   const bust = document.createElement('div');
   bust.className = 'crown-bust';
-  if (pose.view === 'guard' && choice === 'Mud') bust.classList.add('crown-braced');
+  if (pose.view === 'guard' && (choice === 'Mud' || choice === 'Frost')) bust.classList.add('crown-braced');
   bust.setAttribute('aria-hidden', 'true');
   bust.style.setProperty('--glow', pose.light);
   bust.append(painting);
