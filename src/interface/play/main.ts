@@ -2226,7 +2226,7 @@ function finalCheckCue(pos: Position) {
   checkShown = true;
   const ring = seatRings[pos.turn === player ? 0 : 1];
   ring.dataset.check = 'true';
-  cue('check'); pulse('warn');
+  cue('check', { volume: .69 }); pulse('warn');
   update();
   riseNarrator();
   shake(ring, { amplitude: 5, ms: 340 }); burst('sparks', at(ring), { count: 8, ms: 400 });
@@ -2249,7 +2249,7 @@ function drawCheckIn(pos: Position) {
  */
 function holdMate(square: number, then: () => void, tracking = false): Effect {
   const reduce = reducedMotion(), beat = reduce || tracking ? undefined : closeIn(cells[square].getBoundingClientRect());
-  if (!reduce) cue('check');
+  if (!reduce) cue('check', { volume: .37, pitch: .96 });
   const end = () => { clearTimeout(timer); beat?.cancel(); if (mateHold === hold) mateHold = undefined; };
   const timer = setTimeout(() => hold.finish(), reduce ? 300 : 600);
   const hold: Effect = mateHold = { cancel: end, finish: () => { end(); then(); } };

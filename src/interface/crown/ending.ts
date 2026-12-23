@@ -1,7 +1,7 @@
 import type { Checker } from '../../move-text';
-import { pulse, reducedMotion, sound } from '../play/fx';
+import { pulse, reducedMotion } from '../play/fx';
 import { followCheck, layer, type Animate } from './camera';
-import { bounce, endingPace, impact, shower, strike } from './beats';
+import { endingPace, impact, shower, title } from './beats';
 import { settle, trophy, type Monarchs } from './crest';
 import { salute } from './check';
 import { prepareSwell } from './swell';
@@ -57,9 +57,9 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
     animations.push(a);
     return a;
   };
-  function clear() {
+  function clear(landed = false) {
     if (signal.aborted) return;
-    scope.abort();
+    scope.abort(landed ? 'landed' : 'skipped');
     for (const id of timers) clearTimeout(id);
     for (const a of animations) a.cancel();
     root.remove();
@@ -77,7 +77,7 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
       if (ready) screen.querySelector<HTMLButtonElement>('.play-result-actions button')?.focus({ preventScroll: true });
     }
     dismiss();
-  }, { signal, capture: true });
+  }, { signal, capture: true, once: true });
   screen.addEventListener('keydown', e => {
     if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') {
       e.preventDefault(); e.stopImmediatePropagation(); dismiss();
@@ -99,15 +99,15 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
     after(1110, () => push?.cancel());
   });
   // The camera is available offline. Only start the cut if a king can appear on time.
-  void import('./fall').then(({ fallScene }) => {
-    if (!signal.aborted) after(115, () => fallScene(root, king, dark, plain, animate, start, pace, signal));
+  void import('./fall').then(({ fallScene, fallScore }) => {
+    if (signal.aborted) return;
+    after(115, () => fallScene(root, king, dark, plain, animate, start, pace, signal));
+    fallScore(won, pace, signal, after);
   }).catch(dismiss);
   after(670, () => { if (!root.querySelector('.crown-focus[data-painted], .crown-portrait[data-ready]')) dismiss(); });
   after(1150, () => { if (!root.querySelector('.crown-focus[data-painted] .crown-diadem[data-ready]')) dismiss(); });
-  after(strike - 150, () => sound('swordWhoosh', { volume: .62 }));
-  after(impact, () => { sound('mateImpact'); pulse('heavy'); });
-  after(bounce, () => sound('clink', { pitch: .86 }));
-  after(3370, () => { sound(won ? 'victory' : 'defeat'); pulse(won ? 'success' : 'error'); });
+  after(impact, () => pulse('heavy'));
+  after(title, () => pulse(won ? 'success' : 'error'));
   let award: HTMLElement | undefined;
   after(2530, () => {
     const { prize, jewel, plate } = trophy(won, { king, dark, winner });
@@ -149,7 +149,7 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
     const card = screen.querySelector<HTMLElement>('.play-result[data-crowned]');
     if (!card || !award || reducedMotion()) { clear(); return; }
     screen.dataset.finale = 'land';
-    const timer = settle(root, card, award, 360 * pace, clear, signal);
+    const timer = settle(root, card, award, 360 * pace, () => clear(true), signal);
     if (timer != null) timers.push(timer);
   });
   return (land: boolean) => {

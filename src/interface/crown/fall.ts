@@ -8,6 +8,7 @@ import { portrait } from './portrait';
 import { uncrown, visor } from './visor';
 import { layer, type Animate } from './camera';
 import type { KingName } from '../../rules/engine';
+export { fallScore } from './score';
 
 const loadBow = createArtLoader();
 const light: Record<KingName, string> = {

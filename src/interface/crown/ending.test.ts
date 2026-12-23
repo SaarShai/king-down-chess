@@ -1,5 +1,7 @@
+import { getEventListeners } from 'node:events';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { sound } from '../play/fx';
+import { playEndingCue } from '../../render/sfx';
 
 // Use the real timeline, event listeners and teardown with a small stage in place of painted art.
 class Stage extends EventTarget {
@@ -21,7 +23,8 @@ class Stage extends EventTarget {
 vi.mock('../play/fx', () => ({ pulse: vi.fn(), sound: vi.fn(), reducedMotion: vi.fn(() => false) }));
 vi.mock('./camera', () => ({ layer: () => new Stage(), followCheck: vi.fn() }));
 vi.mock('./swell', () => ({ prepareSwell: async () => {} }));
-vi.mock('./fall', () => ({ fallScene: vi.fn() }));
+vi.mock('../../render/sfx', () => ({ playEndingCue: vi.fn() }));
+vi.mock('./fall', async () => ({ fallScene: vi.fn(), fallScore: (await import('./score')).fallScore }));
 vi.mock('./crest', () => ({
   crownResult: vi.fn(),
   trophy: () => ({ prize: new Stage(), jewel: new Stage(), plate: new Stage() }),
@@ -60,6 +63,7 @@ it('shortens the second full ending in the same visit, including the return to t
   expect(first.screen.dataset.finale).toBe('play');
   vi.advanceTimersByTime(1140);
   expect(first.screen.dataset.finale).toBeUndefined();
+  expect(getEventListeners(first.screen, 'click')).toHaveLength(0);
   const second = play(showMate);
   second.reveal(true);
   vi.advanceTimersByTime(3000);
@@ -67,12 +71,14 @@ it('shortens the second full ending in the same visit, including the return to t
   vi.advanceTimersByTime(600);
   expect(second.screen.dataset.finale).toBeUndefined();
   expect(second.skip).not.toHaveBeenCalled();
+  expect(getEventListeners(second.screen, 'click')).toHaveLength(0);
   expect(vi.getTimerCount()).toBe(0);
 });
 
 it.each([1, 420, 810, 1300, 2250, 2570, 3370, 4400])('a tap at %i ms ends the film and cancels later sounds', async ms => {
   const { showMate } = await import('./ending');
   const { screen, skip, reveal } = play(showMate);
+  await vi.dynamicImportSettled();
   if (ms >= 880) {
     vi.advanceTimersByTime(880);
     reveal(true);
@@ -81,14 +87,18 @@ it.each([1, 420, 810, 1300, 2250, 2570, 3370, 4400])('a tap at %i ms ends the fi
   expect(screen.dataset.finale).toBeDefined();
   const tap = new Event('click', { cancelable: true });
   const count = vi.mocked(sound).mock.calls.length;
+  const notes = vi.mocked(playEndingCue).mock.calls.length;
+  expect(notes).toBe(ms >= 3370 ? 2 : ms >= 2250 ? 1 : 0);
   screen.dispatchEvent(tap);
   expect(tap.defaultPrevented).toBe(true);
   expect(screen.dataset.finale).toBeUndefined();
   expect(skip).toHaveBeenCalledTimes(ms < 880 ? 1 : 0);
   expect(screen.focus).toHaveBeenCalledTimes(ms < 880 ? 0 : 1);
+  expect(getEventListeners(screen, 'click')).toHaveLength(0);
   expect(screen.dispatchEvent(new Event('click', { cancelable: true }))).toBe(true);
   vi.runAllTimers();
   expect(sound).toHaveBeenCalledTimes(count);
+  expect(playEndingCue).toHaveBeenCalledTimes(notes);
   expect(vi.getTimerCount()).toBe(0);
 });
 
