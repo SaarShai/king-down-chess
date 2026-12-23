@@ -1,6 +1,6 @@
 import { sealsEarned, SEAL_COUNT } from '../seals';
 
-// Visiting Home dismisses the old launch notice. Only a successful Play spends this opening.
+// Play opens the first exercise that is not solved until the player presses Skip. Older versions set this mark on the first Play.
 const played = 'kingdown.first-play';
 // A browser that blocks storage keeps the mark for this visit only.
 let playedNow = false;

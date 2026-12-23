@@ -7,7 +7,7 @@ import { SAVE_KEY } from '../../../screen/save';
 import { NOTICE_KEY, startPlatform } from '../../platform';
 import { openingAtPlay, rememberPlay, storageBlocked } from './visit';
 import { GAME_KEY, SaveWriter, beforeNewGame, readStored, snapshot } from '../saved';
-import { saveSeals } from '../seals';
+import { saveSeals, sealsEarned } from '../seals';
 import { playOpens } from './path';
 import { DraftTurn } from '../turn';
 
@@ -34,10 +34,11 @@ function device() {
   };
 }
 
-it('still opens Capture the Queen after Home loads twice, then remembers Play without a save', async () => {
+it('still opens Capture the Queen after every load, until Skip is remembered without a save', async () => {
   const load = device();
   expect(await load()).toBe(0);
   expect(localStorage.getItem(NOTICE_KEY)).toBe('1');
+  expect(await load()).toBe(0);
   expect(await load()).toBe(0);
   rememberPlay();
   expect(await load()).toBeUndefined();
@@ -100,10 +101,12 @@ it('opens the first exercise after a setting is changed, but not for a match tha
 });
 
 // Keep last: the mark of a blocked visit stays in the module.
-it('opens the first exercise once a visit when the browser blocks storage', () => {
+it('goes on from exercise to exercise in one visit when the browser blocks storage', () => {
   const refuse = () => { throw new Error('SecurityError'); };
   vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse });
   expect([storageBlocked(), openingAtPlay()]).toEqual([true, 0]);
+  saveSeals(1);
+  expect([sealsEarned(), openingAtPlay()]).toEqual([1, 1]);
   rememberPlay();
   expect(openingAtPlay()).toBeUndefined();
 });

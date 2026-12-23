@@ -16,14 +16,17 @@ export const SEAL_COUNT = seals.length;
 // This exact position and winning line are shared with the second puzzle in Learn.
 export const beastSeal = seals[1];
 const progressKey = 'kingdown.three-seals.v1';
+// A browser that keeps nothing counts them for this visit.
+let solvedNow = 0;
 export function sealsEarned(): number {
   try {
     const i = Number(localStorage.getItem(progressKey));
-    return Number.isInteger(i) && i >= 0 && i <= SEAL_COUNT ? i : 0;
-  } catch { return 0; }
+    return Math.max(solvedNow, Number.isInteger(i) && i >= 0 && i <= SEAL_COUNT ? i : 0);
+  } catch { return solvedNow; }
 }
 export function saveSeals(n: number) {
-  try { localStorage.setItem(progressKey, String(Math.max(sealsEarned(), n))); } catch { /* Keep playing in memory. */ }
+  const earned = Math.max(sealsEarned(), n);
+  try { localStorage.setItem(progressKey, String(earned)); } catch { solvedNow = earned; }
 }
 
 export class SealRound {
