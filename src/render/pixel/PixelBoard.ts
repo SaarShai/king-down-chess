@@ -54,6 +54,9 @@ export interface Prop { y: number; draw: Spark; front?: boolean }
 /** The picture sheet. It loads one time; a failed load can run again. */
 export const loadPixelArt = (() => { let art: Promise<HTMLImageElement> | undefined; return () => art ??= new Promise((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => { art = undefined; reject(new Error('The pixel art did not load.')); }; image.src = atlasUrl; }); })();
 
+/** The crown offer comes with the board's own file, so that it is there without a connection too. */
+export { pixelOfferPortrait } from './PixelOffer';
+
 /** Fetch the board's files and each still picture, so that Pixel also works without a connection. A new offline worker starts with an empty cache: fetch them again then. */
 export async function warmPixelBoard(): Promise<void> {
   await loadPixelArt();

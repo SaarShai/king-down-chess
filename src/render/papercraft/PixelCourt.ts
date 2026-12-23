@@ -32,6 +32,7 @@ const shade = (casts: boolean) => new THREE.ShaderMaterial({
  * It lies over every mark on the ground and under the figures, which keep each of their texels.
  * The ground is drawn before the figures' pass and stays out of it. Its picture is kept while only the figures breathe. */
 export class PixelCourt {
+  private shown = false;
   private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly stones = new PixelStones(.16 * S);
   private readonly ground = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8' });
@@ -138,6 +139,8 @@ export class PixelCourt {
 
   /** Letters and symbols keep the printed board. The page follows the board through `data-court`. */
   show(on: boolean): void {
+    if (on === this.shown) return; // the next court can already stand here when this one goes
+    this.shown = on;
     const host = this.scene.canvas.parentElement;
     if (on) host?.setAttribute('data-court', 'pixel'); else host?.removeAttribute('data-court');
     const { scene } = this, world = scene.scene, still = () => {};
