@@ -55,7 +55,9 @@ function portrait(table: HTMLElement, match: Match) {
   }).catch(() => { if (root.isConnected) leave(); });
 
   const animations = new Map<HTMLElement, Animation>();
+  let dim: number | undefined;
   function settle() {
+    clearTimeout(dim);
     orders.clear();
     for (const anim of animations.values()) anim.cancel();
     animations.clear();
@@ -85,12 +87,18 @@ function portrait(table: HTMLElement, match: Match) {
   function watch(move: DramaMove) {
     settle();
     const { across, down } = gaze(move, match.you === 1, table.dataset.form === 'wide');
-    neck.style.setProperty('--look', String(across));
-    neck.style.setProperty('--dip', String(down));
-    danger(move.check);
-    if (move.yours && move.captured.some(victim => victim.side !== match.you)) {
-      gesture(shade, [{ opacity: 0 }, { opacity: 1, offset: .18 }, { opacity: 1, offset: .55 }, { opacity: 0 }], move.piece === 'paladin' ? 1470 : 940);
+    function follow() {
+      neck.style.setProperty('--look', String(across));
+      neck.style.setProperty('--dip', String(down));
     }
+    danger(move.check);
+    const rate = pace();
+    if (!rate || !move.yours || !move.captured.some(victim => victim.side !== match.you)) { follow(); return; }
+    // Let the board paint the first frame before we move the helmet or composite the shade.
+    dim = window.setTimeout(() => {
+      follow();
+      gesture(shade, [{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .52 }, { opacity: 0 }], move.piece === 'paladin' ? 1400 : 870);
+    }, 70 * rate);
   }
   function answer(move: DramaMove) {
     watch(move);
