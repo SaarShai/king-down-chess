@@ -338,7 +338,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   // before the effect projects the spear, even across a long frame.
   let advanceDive: ((dt:number) => void) | undefined;
   const offVfx = scene.registerTick(dt => { advanceDive?.(dt); return vfx.update(dt); });
-  const decrees = prepareDecrees(scene);
+  const decrees = prepareDecrees(scene, list => states.sync(list, { animate: false }));
   const cache = sharedSpriteCache(scene.renderer, scene.profile.tier !== 'desktop');
   const runtime = createCharacterRuntime({ wake: () => {} });
   const bankCache = new Map<string, RuntimeBank[]>();
@@ -774,8 +774,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     }
     let list: ReturnType<typeof boardStates> = [];
     try { list = boardStates(rules, shown); } catch { list = []; }
-    states.sync(list, { animate: animate && !stillBoard() });
-    decrees.states(symbols ? [] : list);
+    const paper = decrees.states(symbols ? [] : list);
+    states.sync(symbols ? list : paper, { animate: animate && !stillBoard() });
   }
   const plans = new CapturePlans();
   const aim = new StrikePoses(cache), poses = import('./ReadyPose').then(m => m.readyLibrary(aim.remember), () => () => []);
@@ -1061,7 +1061,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (thump && j.thump && !(name === 'knight' && armour)) cues.landThump();
     };
     // Each King power and card on its own paper timeline (plus MirrorB shards when mirrored); a plain strike on the piece's own.
-    const powerVfxs = actionVfxList(rules, before, action, design);
+    // The free step already carries its shield on the paper figure.
+    const powerVfxs = decrees.stage && !action.power && tag === 'Firewall' ? [] : actionVfxList(rules, before, action, design);
     const mirrorVfx = powerVfxs.find(id => id === 'card-mirrorb') ?? null;
     const powerVfx = powerVfxs.find(id => id !== 'card-mirrorb') ?? mirrorVfx;
     const kingPower = playsElementCue(action, powerVfx, mirrorVfx);
@@ -1106,8 +1107,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const c = cards.get(slide.from);
           if (!c) continue;
           c.piece.square = slide.to;
-          const ms = motionOn() ? TIMING.push * factor() : 0;
-          others.push(slide.delayMs && ms ? wait(slide.delayMs * factor()).then(() => glide(c.piece, slide.from, slide.to, ms)) : glide(c.piece, slide.from, slide.to, ms));
+          const wave = cast?.quake?.launch(slide.from), pace = wave && cast ? cast.pace : factor();
+          const ms = motionOn() ? TIMING.push * pace : 0, delay = (wave?.delay ?? slide.delayMs) * pace;
+          const push = () => glide(c.piece, slide.from, slide.to, ms, wave?.hop);
+          others.push(delay && ms ? wait(delay).then(() => live() && motionOn() ? push() : undefined) : push());
         }
         continue;
       }

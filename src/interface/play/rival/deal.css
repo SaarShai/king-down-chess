@@ -1,5 +1,6 @@
 .rival-seat img.rival-deal {
   inset: 1% auto auto -44%; width: 150%; opacity: 0; transform-origin: 65% 90%;
+  mask-image: linear-gradient(#000 86%, transparent 99%);
 }
 .rival-card {
   position: absolute; z-index: 11; pointer-events: none; user-select: none;

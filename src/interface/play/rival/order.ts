@@ -1,3 +1,11 @@
+import { follow, stroke } from './quill';
+import type { costume } from './gaze';
+
+type Commander = Extract<ReturnType<typeof costume>, { pose: 'shadow' | 'ivory' }>;
+
+// Measured from the upper left of each 288px painting.
+const glints = { reach: [92, 263], 'reach-w': [94, 262], beckon: [86, 266], 'beckon-b': [89, 267] } as const;
+
 /** Screen positions in the table, in CSS pixels. */
 export interface Point { x: number; y: number }
 
@@ -8,19 +16,21 @@ export function cue(from: number, to: number, victim: number) {
 }
 
 /** Pivot, arm length and pointing angle come from the two paintings. Mirror the phone art for the far files. */
-export function aim(box: Point & { width: number; height: number }, target: Point, wide: boolean, ivory = false) {
+export function aim(box: Point & { width: number; height: number }, target: Point, wide: boolean, ivory = false, phone?: Commander['phone']) {
   const mirror = !wide && target.x > box.x + box.width / 2;
   const pivot = ivory ? .30 : .32, height = ivory ? 281 : 277;
   const shoulder = { x: box.x + (wide ? .175 : mirror ? 1 - pivot : pivot) * box.width,
     y: box.y + (wide ? .52 : .37 * height / 288) * box.height };
   const x = target.x - shoulder.x, y = target.y - shoulder.y;
-  const tilt = wide ? -Math.atan2(y, -x) - (ivory ? .087 : .064) : Math.atan2(mirror ? x : -x, y);
+  const [u, v] = glints[phone ?? (ivory ? 'beckon' : 'reach')];
+  const dx = u - 288 * pivot, dy = v - .37 * height;
+  const tilt = wide ? -Math.atan2(y, -x) - (ivory ? .087 : .064) : Math.atan2(mirror ? x : -x, y) + Math.atan2(dx, dy);
   // Leave room for the fingertip above the brass rule when he points almost straight down.
   const distance = Math.hypot(x, y);
   const reach = Math.min(box.width * .56, distance * .84, (.96 * box.height + box.y - shoulder.y) * distance / Math.max(y, 1));
   const ratio = reach / Math.max(1, distance);
   const tip = { x: shoulder.x + x * ratio, y: shoulder.y + y * ratio };
-  const length = ivory ? wide ? .556 : .563 : .56;
+  const length = wide ? ivory ? .556 : .56 : Math.hypot(dx, dy) / 288;
   return { mirror, shoulder, tip, tilt, scale: reach / (box.width * length) };
 }
 
@@ -69,11 +79,17 @@ export function orderLight(table: HTMLElement) {
   return { show, remove: () => spark.remove() };
 }
 
-export function command(table: HTMLElement, root: HTMLElement, stance: HTMLElement, eyes: HTMLElement, pace: () => number, ivory: boolean) {
+export function command(table: HTMLElement, root: HTMLElement, stance: HTMLElement, eyes: HTMLElement, pace: () => number, suit: Commander) {
+  const ivory = suit.pose === 'ivory';
   const pose = document.createElement('span');
   pose.className = 'rival-command';
   root.append(pose);
   const spark = orderLight(table);
+  const quill = new Image();
+  quill.alt = ''; quill.className = 'rival-quill'; quill.draggable = false;
+  const layer = document.createElement('span');
+  layer.className = 'rival-pin';
+  let unpin: (() => void) | undefined;
   // The arm reaches sideways on the desk and down over the phone. Only decode the pose in use.
   const art = new Image();
   art.alt = ''; art.draggable = false;
@@ -84,6 +100,7 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
   const actions: Animation[] = [];
   const trail: Animation[] = [];
   function extinguish() {
+    unpin?.(); unpin = undefined;
     for (const action of trail.splice(0)) action.cancel();
   }
   function clear() {
@@ -91,37 +108,74 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     for (const action of actions.splice(0)) action.cancel();
   }
   let wide = false;
-  const fit = () => {
+  function ready() {
     const next = table.dataset.form === 'wide';
-    if (!pace()) { clear(); return; }
     if (next === wide && art.src) return;
     clear();
+    if (ivory && !quill.src && table.querySelector('.play-rival-cards')) {
+      quill.src = '/ui/rival/quill.webp';
+      layer.append(quill);
+      table.append(layer);
+      void quill.decode().catch(() => {});
+    }
     wide = next;
-    const file = ivory ? wide ? 'summon' : 'beckon' : wide ? 'point' : 'reach';
+    const file = wide ? suit.desk : suit.phone;
     arm.src = art.src = '/ui/rival/' + file + '.webp';
     void art.decode().catch(() => {});
-  };
-  const observer = new MutationObserver(fit);
-  observer.observe(table, { attributeFilter: ['data-form', 'data-symbols'] });
-  observer.observe(document.documentElement, { attributeFilter: ['data-board-style', 'data-motion'] });
-  document.addEventListener('visibilitychange', fit);
-  fit();
+  }
 
-  function order(square: number, victim: number, to: number) {
+  function prepare(square: number, other?: number) {
     const rate = pace();
-    if (!rate || !art.complete || !art.naturalWidth) return false;
+    if (!rate || !art.complete || !art.naturalWidth) return;
     const cell = table.querySelector<HTMLElement>(`.play-square[data-square="${square}"]`);
-    if (!cell) return false;
+    if (!cell) return;
     clear();
+    // Read both ranks before turning the shoulder or starting the arm animations.
     const box = root.getBoundingClientRect(), field = table.getBoundingClientRect(), piece = cell.getBoundingClientRect();
+    const mark = other == null ? undefined : other === square ? piece
+      : table.querySelector<HTMLElement>(`.play-square[data-square="${other}"]`)?.getBoundingClientRect();
     const x = piece.left + piece.width / 2 - field.left, y = piece.top + piece.height * .35 - field.top;
     const bounds = { x: box.left - field.left, y: box.top - field.top, width: box.width, height: box.height };
-    const { mirror, tip, tilt, scale } = aim(bounds, { x, y }, wide, ivory);
-    const mark = table.querySelector<HTMLElement>(`.play-square[data-square="${victim}"]`)?.getBoundingClientRect();
-    const follow = mark && aim(bounds, { x: mark.left + mark.width / 2 - field.left, y: mark.top + mark.height * .35 - field.top }, wide, ivory);
+    const reach = aim(bounds, { x, y }, wide, ivory, suit.phone);
+    pose.toggleAttribute('data-right', reach.mirror);
+    return { rate, field, bounds, piece, mark, x, y, ...reach };
+  }
+
+  function point(square: number, from?: number) {
+    const reach = prepare(square, quill.naturalWidth ? from : undefined);
+    if (!reach) return;
+    const { rate, tilt, scale } = reach;
+    const beat = { duration: 292 * rate, fill: 'forwards' as const, easing: 'ease-out' };
+    const aimAt = `rotate(${tilt}rad) scale(${scale})`;
+    actions.push(stance.animate([{ opacity: 0 }, { opacity: 0 }], beat),
+      pose.animate([{ opacity: 1, transform: 'translate(3%, -2%) scale(.96)' },
+        { transform: 'translateY(2%) scale(1.035)', offset: .58 }, { opacity: 1, transform: 'none' }], beat),
+      arm.animate([{ transform: 'rotate(9deg) scale(.78)' }, { transform: aimAt, offset: .65 }, { transform: aimAt }], beat),
+      visor.animate([{ transform: 'scaleY(.32)' }, { transform: 'scaleY(1.2)', offset: .45 }, { transform: 'scaleY(.72)' }], beat));
+    if (reach.mark) {
+      const { tip, x, y, piece, mark: cell, field, bounds } = reach;
+      const actor = { x: cell.left + cell.width / 2 - field.left, y: cell.top + cell.height * .25 - field.top };
+      const end = { x, y: y - piece.height * .1 };
+      const path = stroke(tip, end, actor, piece.width, wide, bounds.x + bounds.width / 2);
+      if (path) {
+        quill.style.width = path.width + 'px';
+        quill.style.height = path.height + 'px';
+        // Card playback already runs the strike at fast speed in both motion settings.
+        const flight = quill.animate(path.keys, { delay: 112 * rate, duration: path.duration });
+        trail.push(flight);
+        unpin = follow(table, layer, flight, square, field, tip, end, wide);
+      }
+    }
+    return clear;
+  }
+
+  function order(square: number, victim: number, to: number) {
+    const reach = prepare(square, victim);
+    if (!reach) return false;
+    const { rate, field, bounds, piece, mark, x, y, mirror, tip, tilt, scale } = reach;
+    const follow = mark && aim(bounds, { x: mark.left + mark.width / 2 - field.left, y: mark.top + mark.height * .35 - field.top }, wide, ivory, suit.phone);
     // Follow the blow with the same arm. Never swap hands midway across the board.
     const finish = follow && follow.mirror === mirror ? follow : { tilt, scale };
-    pose.toggleAttribute('data-right', mirror);
     const duration = 710 * rate;
     const { start, end } = cue(square, to, victim), rush = start < 100;
     const raised = start / 710, sweep = end / 710;
@@ -154,8 +208,7 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     trail.push(...spark.show(curve, timing));
     return true;
   }
-  return { order, clear, extinguish, leave() {
-    clear(); observer.disconnect(); document.removeEventListener('visibilitychange', fit);
-    spark.remove(); pose.remove();
+  return { point, order, ready, clear, extinguish, leave() {
+    clear(); spark.remove(); pose.remove(); layer.remove();
   } };
 }

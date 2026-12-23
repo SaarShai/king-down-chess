@@ -1,0 +1,50 @@
+/* An opening in the empty ranks. Never intercept a press, including one on a pawn behind the painting. */
+.rival-opening {
+  position: absolute; z-index: 6; pointer-events: none; user-select: none; container-type: inline-size;
+}
+.rival-opening span, .rival-opening img { display: block; position: absolute; }
+.rival-opening img { width: 100%; height: 100%; }
+.rival-opening .rival-dusk {
+  inset: -23% -6%;
+  background: radial-gradient(ellipse closest-side, #03080bf5 15%, #010b18b8 55%, transparent);
+}
+.rival-opening .rival-pass { inset: -8% 0 -6%; }
+.rival-opening :is(.rival-east,.rival-west) img {
+  object-fit: contain; mask-image: linear-gradient(#000 62%, #000e 71%, transparent 96%);
+}
+.rival-opening .rival-east img { scale: -1 1; }
+.rival-opening .rival-sight {
+  left: -20%; width: 120%; top: 12%; height: 15%; opacity: 0;
+  background: radial-gradient(ellipse 48% 6%, #fff 3%, #ed94ffbf 34%, transparent 93%),
+    radial-gradient(ellipse 21% 48%, #fff 2%, #de76ffae 34%, transparent 90%);
+}
+.rival-opening .rival-legend, .rival-opening .rival-caption {
+  left: 50%; translate: -50% 0; width: max-content;
+  color: #ffecbd; font: 700 4.1cqw/1.1 var(--font-title); letter-spacing: .015em;
+  bottom: 7%; text-shadow: 0 .3cqw .35cqw #150908, 0 0 1cqw #0d0606, 0 0 2cqw #0a0507;
+}
+.rival-opening .rival-east .rival-legend { color: #f6defe; }
+.rival-opening .rival-dawn {
+  inset: 14% 4% 4%; background: radial-gradient(ellipse 48% 2%, #fffee9 5%, #ffac4e80 65%, transparent),
+    radial-gradient(ellipse 24% 50%, #fffdd9 1%, #ff9b36b3 28%, transparent);
+}
+.rival-opening .rival-versus {
+  left: 50%; top: 42%; translate: -50% -50%;
+  color: #fff8dc; font: 800 7.6cqw/1 var(--font-title); letter-spacing: -.05em;
+  text-shadow: 0 .32cqw 0 #a35117, 0 .6cqw 0 #583314, 0 0 .6cqw #28140f, 0 .7cqw 1.2cqw #442313;
+}
+.rival-opening .rival-caption::before {
+  content: ''; position: absolute; left: -10%; width: 120%; bottom: 74%; height: 250%;
+  background: radial-gradient(ellipse 51% 5% at 50% 74%, #ffdf88, #ffc44f63 59%, transparent),
+    radial-gradient(ellipse closest-side, #ffe1a640, transparent);
+}
+.rival-opening .rival-champion img { inset: 0 0 auto; object-fit: contain; object-position: center bottom; }
+.rival-opening .rival-caption { font: 700 3.35cqw/1.15 var(--font-reading); color: #fff7e1; bottom: 0; }
+.rival-opening[data-small-army] .rival-caption { font-size: 4cqw; }
+[data-meeting] .rival-seat { opacity: 0; }
+[data-meeting] .piece-finder { opacity: .72; }
+[data-rival] .rival-seat { transition: opacity .18s; }
+@media (prefers-reduced-motion: reduce) {
+  .rival-opening { display: none; }
+  [data-rival] .rival-seat { transition: none; }
+}
