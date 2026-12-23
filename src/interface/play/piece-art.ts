@@ -5,7 +5,7 @@
  * the choice with the board style.
  */
 let pixel = false;
-const PAINTED_CARD = /\/ui\/(?:cards|card-faces)\/([a-z]+)\.webp/, PIXEL_CARD = /\/ui\/pixel-art\/card-([a-z]+)\.webp/;
+const PAINTED_CARD = /\/ui\/(?:cards|card-faces|hand)\/([a-z]+)\.webp/, PIXEL_CARD = /\/ui\/pixel-art\/card-([a-z]+)\.webp/;
 export function setPixelArt(on: boolean): void {
   if (on === pixel) return;
   pixel = on;
@@ -20,12 +20,15 @@ export function setPixelArt(on: boolean): void {
     image.src = part === 'lose' ? kneelArt(art) : part ? poseArt(part === 'win' ? 'cheer' : 'greet', art) : art;
   }
   if (!on) for (const image of document.querySelectorAll<HTMLImageElement>('img[class*=kd-paper-diorama]')) image.src = image.getAttribute('src')!.replace(/\/ui\/pixel-art\/(?:knee|cheer|greet)-/, '/ui/pieces/');
-  for (const image of document.querySelectorAll<HTMLImageElement>('img[src^="/ui/card"], img[src^="/ui/pixel-art/card-"]')) image.src = cardArt(image.getAttribute('src')!);
+  for (const image of document.querySelectorAll<HTMLImageElement>('img[src^="/ui/card"], img[src^="/ui/hand/"], img[src^="/ui/pixel-art/card-"]')) {
+    const file = cardArt(image.getAttribute('src')!);
+    image.src = image.closest('.play-hand') ? file.replace('/card-faces/', '/hand/') : file; // the hand has its own crop
+  }
   for (const image of document.querySelectorAll<HTMLImageElement>('img[src^="/interface/computer-king-"], img[src^="/ui/pixel-art/bot-"]')) image.src = botArt(image.getAttribute('src')!);
   for (const mark of document.querySelectorAll<HTMLElement>('.play-rival-mark')) mark.style.backgroundImage = cardArt(mark.style.backgroundImage);
 }
 /** The picture of a card in the current board style, from either file (or a CSS value that holds one). */
-export const cardArt = (file: string): string => pixel ? file.replace(PAINTED_CARD, '/ui/pixel-art/card-$1.webp') : file.replace(PIXEL_CARD, '/ui/cards/$1.webp');
+export const cardArt = (file: string): string => pixel ? file.replace(PAINTED_CARD, '/ui/pixel-art/card-$1.webp') : file.replace(PIXEL_CARD, '/ui/card-faces/$1.webp');
 /** The winner with his arm up, or a king of a draw with his crown in his hand. Both files leave room above the head. */
 export const poseArt = (pose: 'cheer' | 'greet', file: string): string => file.replace(/^\/ui\/pixel\/(?=king-[a-z]+-[wb]\.webp)/, `/ui/pixel-art/${pose}-`);
 /** The small face of a Bot, from either file. */

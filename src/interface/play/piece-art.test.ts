@@ -48,7 +48,8 @@ it('has a pixel picture for every released card, every king of both armies and e
   for (const src of files) { expect(src).toMatch(/^\/ui\/pixel-art\//); expect(existsSync(`public${src}`), src).toBe(true); }
   expect(readdirSync('public/ui/pixel-art').length).toBe(new Set(files).size);
   // Paper gets its own files back from a pixel path.
+  expect(cardArt('/ui/hand/burn.webp')).toBe('/ui/pixel-art/card-burn.webp');
   const pixelCards = cardFiles.map(cardArt), pixelBots = bots.map(botArt);
   setPixelArt(false);
-  expect(pixelCards.map(cardArt)).toEqual(cardFiles); expect(pixelBots.map(botArt)).toEqual(bots);
+  expect(pixelCards.map(cardArt)).toEqual(cardFiles.map(file => file.replace('/cards/', '/card-faces/'))); expect(pixelBots.map(botArt)).toEqual(bots);
 });
