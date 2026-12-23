@@ -230,10 +230,10 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     group.querySelectorAll<HTMLElement>('[role="radio"]').forEach((radio, i) => keyed(radio, label + values[i].value));
     return group;
   }
-  function setFeature(name: 'powers' | 'cards', on: boolean) {
-    const powers = name === 'powers', before = shownKing(draft.setup, draft.options.king);
-    if (!powers && on) setOptions({ cardPool: custom ? DEAL_CARDS : FAIR_BAND_CARDS });
-    edit({ setup: typeOfFlags(powers ? on : hasPowers(draft.setup), powers ? hasCards(draft.setup) : on) });
+  function setFeatures(names: readonly ('powers' | 'cards')[], on: boolean) {
+    const powers = names.includes('powers'), cards = names.includes('cards'), before = shownKing(draft.setup, draft.options.king);
+    const options = cards && on ? { ...draft.options, cardPool: custom ? DEAL_CARDS : FAIR_BAND_CARDS } : draft.options;
+    edit({ options, setup: typeOfFlags(powers ? on : hasPowers(draft.setup), cards ? on : hasCards(draft.setup)) });
     // A random Bot king that cards rule out (Frost, Flame, Sky) gives way to a new random king that cards allow.
     const bot = draft.options.opponentKing;
     if (botRandom && bot && !kingChoices(hasCards(draft.setup) ? 'both' : 'powers').some(c => c.king === bot.king && c.power === bot.power)) draft = rollBotKing(draft);
@@ -241,7 +241,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     if (!on) return;
     const after = shownKing(draft.setup, draft.options.king);
     if (powers || hasPowers(draft.setup) && (before.king !== after.king || before.power !== after.power)) stampKing(after.king);
-    if (!powers) dealCards();
+    if (cards) dealCards();
   }
   function feature(name: 'powers' | 'cards', on: boolean) {
     const powers = name === 'powers', label = powers ? 'Powers' : text.cards, box = el('section', 'setup-feature');
@@ -253,7 +253,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       picture.append(...(cards.length ? cards.slice(0, 2).map(card => RELEASED_CARDS.findIndex(c => c.id === card)) : [0, 1]).map(art.card));
     }
     const toggle = keyed(switchRow(label, '', on), `${name}-switch`);
-    toggle.addEventListener('kd-change', event => setFeature(name, (event as CustomEvent<{ checked: boolean }>).detail.checked));
+    toggle.addEventListener('kd-change', event => setFeatures([name], (event as CustomEvent<{ checked: boolean }>).detail.checked));
     if (powers) toggle.prepend(picture);
     else {
       // The switch has the name for a screen reader.
@@ -270,7 +270,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   function moreToggle(inside: readonly ('powers' | 'cards')[]) {
     const label = inside.length === 2 ? 'Add powers & cards' : inside[0] === 'powers' ? 'Add powers' : 'Add cards';
     const toggle = keyed(button(label, { icon: 'down', onPress: () => {
-      unfolded = true; draw();
+      unfolded = true; setFeatures(inside, true);
       table.querySelector<HTMLElement>(`[data-focus="${inside[0]}-switch"]`)?.focus({ preventScroll: true });
       features.scrollIntoView({ block: 'nearest' });
     } }), 'fold');
@@ -566,7 +566,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   function cards() {
     const box = el('div', 'panel-section'), on = hasCards(draft.setup);
     const toggle = keyed(switchRow(panelText.cardsOn, '', on), 'cards-sheet-switch');
-    toggle.addEventListener('kd-change', event => { setFeature('cards', (event as CustomEvent<{ checked: boolean }>).detail.checked); redrawChoice(); });
+    toggle.addEventListener('kd-change', event => { setFeatures(['cards'], (event as CustomEvent<{ checked: boolean }>).detail.checked); redrawChoice(); });
     box.append(el('p', 'panel-note setup-intro', on ? panelText.cardsIntro : custom ? 'Cards are off. Edit the deck for later.' : 'Cards are off. Tap a card to see what it does.'), toggle);
     box.append(custom ? cardPool() : cardGallery());
     return box;
