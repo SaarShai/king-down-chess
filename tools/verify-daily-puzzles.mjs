@@ -739,6 +739,20 @@ try {
   /** A stored run at set `set`, puzzle `index` (0-based), with the earlier puzzles of the set solved clean. */
   const seedAt = (set, index) => JSON.stringify({ ...JSON.parse(completed), activeSetNumber: set, puzzleIndex: index, results: Array(index).fill('clean'), missed: false, heartsLeft: 2 });
 
+  // A short phone has room for a match board and the complete power and turn labels.
+  {
+    const { context, page } = await open({ width: 375, height: 553 }, at(23), { phone: true });
+    await page.goto(`${origin}/?daily=1&set=24&puzzle=1`);
+    await puzzleOn(page, 0);
+    await noHudOverlap(page, 24);
+    await noFaults(page, '375x553 with Freeze');
+    assert.ok((await page.locator('.play-grid').boundingBox()).width >= 265, 'the power leaves a match-sized board');
+    const power = await page.locator('.play-own .play-power-copy').boundingBox();
+    assert.ok(power && power.width > 1, 'the power has its name beside the coin');
+    await shot(page, 'daily-short-phone.png');
+    await context.close();
+  }
+
   // 9. Set 7, the Crown in three turns: Black, the Shadow King's Death Touch, and the countdown after each Bot reply.
   {
     const { context, page } = await open({ width: 390, height: 844 }, at(6), { phone: true, seed: seedAt(7, 2) });
