@@ -3,11 +3,12 @@ import { captureMarks } from './targets';
 import { reducedMotion } from '../fx';
 import './trail.css';
 
+export type ChainStart = Pick<SealRound, 'index' | 'cursor' | 'turn'>;
 const ns = 'http://www.w3.org/2000/svg';
 
 /** Only the three-capture exercise forecasts a route. Stop wherever the legal paths fork.
  * An adjacent enemy can be captured now. A later victim must never look tappable yet. */
-export function chainPath(round: SealRound): number[] {
+export function chainPath(round: ChainStart): number[] {
   if (round.index !== 1) return [];
   const paths = round.turn.options(round.cursor).map(m => m.captures);
   const common: number[] = [];
@@ -21,15 +22,17 @@ export function chainPath(round: SealRound): number[] {
 
 /** A numbered trail leads to the next capture and matches the three empty sockets.
  * At impact the number moves off the board and the next legal bracket closes. */
-export function biteTrail(screen: HTMLElement, round: SealRound) {
+export function biteTrail(screen: HTMLElement, round: ChainStart) {
   const steps = chainPath(round);
   const board = screen.querySelector<HTMLElement>('.play-board')!;
-  const marks = captureMarks(screen, steps);
+  const path = document.createElementNS(ns, 'g');
+  const marks = captureMarks(screen, steps, path);
   const cells = [round.cursor, ...steps].map(s => board.querySelector<HTMLElement>('.play-square[data-square="' + s + '"]')!);
   cells[0].dataset.chainer = '';
   const links = document.createElementNS(ns, 'svg');
   links.setAttribute('class', 'first-trail');
   links.setAttribute('aria-hidden', 'true');
+  links.append(path);
   board.append(links);
   const legs = steps.map((_, i) => {
     const leg = document.createElementNS(ns, 'g'), arrow = document.createElementNS(ns, 'path');
@@ -39,7 +42,7 @@ export function biteTrail(screen: HTMLElement, round: SealRound) {
     const label = document.createElementNS(ns, 'text');
     label.setAttribute('y', '5');
     label.textContent = String(i + 1);
-    coin.append(rim, label); leg.append(arrow, coin); links.append(leg);
+    coin.append(rim, label); leg.append(arrow, coin); path.append(leg);
     return { leg, arrow, coin, label };
   });
   const align = () => {
@@ -59,6 +62,7 @@ export function biteTrail(screen: HTMLElement, round: SealRound) {
   const resize = new ResizeObserver(align);
   resize.observe(board); cells.forEach(cell => resize.observe(cell));
   function show(n: number, active = true) {
+    links.removeAttribute('data-bite');
     marks.select(active && n > 0 ? steps[n] : undefined);
     legs.forEach(({ leg, arrow }, i) => {
       leg.toggleAttribute('hidden', !active || i < n);
@@ -70,7 +74,7 @@ export function biteTrail(screen: HTMLElement, round: SealRound) {
   show(0);
   return {
     show,
-    strike(square: number) { marks.select(square); },
+    strike(square: number) { links.dataset.bite = ''; marks.select(square); },
     dispose() { marks.dispose(); resize.disconnect(); links.remove(); delete cells[0].dataset.chainer; },
   };
 }

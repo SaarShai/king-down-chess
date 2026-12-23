@@ -4,5 +4,7 @@
 .first-trail circle { fill: #14232a; stroke: #ffdf88; stroke-width: 1.8; }
 .first-trail text { font: 700 16px var(--font-reading); fill: #ffecad; text-anchor: middle; }
 .first-trail [data-next] path { fill: #fff6b5; stroke-width: 3; filter: drop-shadow(0 0 3px #ff9305); }
+/* Keep the numbered target, but leave the space between the fighters to the Beast. */
+.first-trail[data-bite] [data-next] path { visibility: hidden; }
 .first-trail [data-next] circle { fill: #ffcf68; stroke: #512705; }
 .first-trail [data-next] text { fill: #341608; }

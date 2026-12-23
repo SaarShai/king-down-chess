@@ -3,12 +3,11 @@ import { runInNewContext } from 'node:vm';
 import { parseSync, transformSync } from 'rolldown/utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Game } from '../../game';
-import { A, G, K, M, N, O, P, colorOf, sqName, typeOf } from '../../rules/engine';
+import { A, G, K, M, N, O, P, R, colorOf, sqName, typeOf } from '../../rules/engine';
 import { toFen } from '../../rules/setup';
 import { SAVE_KEY } from '../../screen/save';
 import { DEFAULT_OPTIONS } from './new-game';
-import { gameKeyOf, readStored, rulesOf, snapshot } from './saved';
-import { text } from './texts';
+import { readStored, rulesOf, snapshot } from './saved';
 import { TRY_PIECES, createTryPieceDraft, isTryScene, parseTryPiece, signatureDone, spotlightOf, tryDraftFromSearch, tryGame, trySignature, type TryPiece } from './try-piece';
 import { DraftTurn } from './turn';
 
@@ -59,7 +58,7 @@ describe('try scenes', () => {
       expect(game.legal.filter(m => m.from === spotlight.square).length).toBeGreaterThan(0);
       expect(game.playLan([trySignature(piece)])).toBe(1);
       expect(game.history[0].move.from).toBe(spotlight.square);
-      expect(game.status).toBe('playing');
+      expect(game.status).toBe('checkmate');
       expect(signatureDone(spotlight, game.pos)).toBe(true);
       expect(signatureDone(spotlight, game.history[0].pos)).toBe(false);
     });
@@ -67,9 +66,11 @@ describe('try scenes', () => {
 
   it('each signature move shows its mechanic', () => {
     const at = (g: Game, square: string) => g.pos.board.findIndex((_, i) => sqName(i) === square);
-    // Archer: a shot over its own pawn, and it stays on its square.
-    { const { g, m } = signature('archer'); expect(m.to).toBe(m.from); expect(m.captures.map(sqName)).toEqual(['d5']);
-      expect(typeOf(g.pos.board[at(g, 'd4')])).toBe(P); expect(colorOf(g.pos.board[at(g, 'd4')])).toBe(0); }
+    // The stationary shot removes Black's shield and leaves White's Rook in place.
+    { const { g, m } = signature('archer'); expect(m.to).toBe(m.from); expect(m.captures.map(sqName)).toEqual(['f8']);
+      expect(typeOf(g.pos.board[at(g, 'f8')])).toBe(R); expect(colorOf(g.pos.board[at(g, 'f8')])).toBe(1);
+      g.play(m); expect(g.pos.board[at(g, 'f8')]).toBe(0); expect(typeOf(g.pos.board[m.from])).toBe(A);
+      expect(typeOf(g.pos.board[at(g, 'a8')])).toBe(R); }
     // Beast: three captures in one turn, and the board turn (DraftTurn) offers each next bite.
     { const { g, m } = signature('beast'); expect(m.captures).toHaveLength(3);
       const draft = new DraftTurn(g), from = spotlightOf('beast').square;
@@ -79,13 +80,17 @@ describe('try scenes', () => {
     // Ogre: a shove, no capture; the open file checks the enemy King.
     { const { g, m } = signature('ogre'); expect(m.shove).toBeDefined(); expect(m.captures).toEqual([]);
       expect(typeOf(g.pos.board[m.shove!.from])).toBe(G); g.play(m); expect(g.inCheck).toBe(true); }
-    // Paladin: it jumps its own pawn, takes the Queen and leaves the board.
-    { const { g, m } = signature('paladin'); expect(m.selfRemove).toBe(true); expect(sqName(m.to)).toBe('d4');
-      expect(typeOf(g.pos.board[at(g, 'd2')])).toBe(P); g.play(m); expect(g.pos.board.some(c => c && typeOf(c) === spotlightOf('paladin').type && colorOf(c) === 0)).toBe(false); }
-    // Knight: a fork, check and an attack on the Queen.
-    { const { g, m } = signature('knight'); g.play(m); expect(g.inCheck).toBe(true); expect(typeOf(g.history[0].pos.board[at(g, 'c8')])).toBe(5); expect(typeOf(g.pos.board[m.to])).toBe(N); }
-    // Maester: in check, a swap with the King ends the check.
-    { const { g, m } = signature('maester'); expect(g.inCheck).toBe(true); expect(m.swap).toBe(true); expect(typeOf(g.pos.board[m.to])).toBe(K); g.play(m); expect(g.context.inCheck({ ...g.pos, turn: 0 })).toBe(false); expect(typeOf(g.pos.board[m.from])).toBe(K); expect(typeOf(g.pos.board[m.to])).toBe(M); }
+    // Paladin and Knight both fall. The Rook behind them can see the King.
+    { const { g, m } = signature('paladin'); expect(m.selfRemove).toBe(true); expect(sqName(m.to)).toBe('e7');
+      expect(typeOf(g.pos.board[m.to])).toBe(N); g.play(m); expect(g.pos.board[m.to]).toBe(0);
+      expect(g.pos.board.some(c => c && typeOf(c) === spotlightOf('paladin').type && colorOf(c) === 0)).toBe(false); }
+    // A Knight lands outside the pawn wall and attacks the King behind it.
+    { const { g, m } = signature('knight'); g.play(m); expect(g.inCheck).toBe(true); expect(sqName(m.to)).toBe('f7');
+      expect(typeOf(g.pos.board[at(g, 'g7')])).toBe(P); expect(typeOf(g.pos.board[m.to])).toBe(N); }
+    // The Maester exchanges places with the friendly Rook.
+    { const { g, m } = signature('maester'); expect(m.swap).toBe(true); expect(typeOf(g.pos.board[m.to])).toBe(R);
+      g.play(m); expect(g.context.inCheck({ ...g.pos, turn: 0 })).toBe(false);
+      expect(typeOf(g.pos.board[m.from])).toBe(R); expect(typeOf(g.pos.board[m.to])).toBe(M); }
     // Guard: in check, a block that the Rook cannot capture.
     { const { g, m } = signature('guard'); expect(g.inCheck).toBe(true); expect(m.captures).toEqual([]); g.play(m);
       expect(g.legal.some(r => r.captures.includes(m.to))).toBe(false); expect(typeOf(g.pos.board[m.to])).toBe(G); }
@@ -131,23 +136,63 @@ describe('a try link and the saved game (main.ts boot)', () => {
   ].join('\n')).code;
   afterEach(() => vi.unstubAllGlobals());
 
-  /** Opens `/?try=ogre` on the stored data `save`, with the real stored-game guard, a recording `start` and a recording dialog. */
-  function boot(save: object | null) {
+  it('only carries a puzzle renderer across a fresh start from inside that puzzle', () => {
+    const keep = cut(body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'retainedBoard'));
+    const code = transformSync(filename.pathname, keep).code;
+    const screen = { dataset: {} as Record<string, string> }, board = {};
+    const choose = runInNewContext(code + '\nretainedBoard', { gauntletActive: true, screen, board });
+    const retain = (home: boolean, fresh: boolean, first: boolean) => choose(home, fresh, first).keep;
+    expect(retain(false, false, false)).toBeUndefined(); // normal Gauntlet battle
+    expect(retain(false, true, true)).toBeUndefined();
+    screen.dataset.trap = 'opening';
+    expect(retain(false, false, false)).toBeUndefined(); // never carry a normal battle
+    screen.dataset.puzzle = 'daily';
+    expect(choose(false, false, false)).toEqual({ trap: true, keep: board });
+    expect(retain(false, true, true)).toBeUndefined();
+    expect(retain(true, false, false)).toBeUndefined();
+    screen.dataset.trap = 'retry';
+    expect(retain(false, false, false)).toBeUndefined();
+    delete screen.dataset.trap;
+    expect(retain(false, false, false)).toBeUndefined();
+    screen.dataset.puzzle = 'learn';
+    screen.dataset.seal = 'trap';
+    screen.dataset.trap = 'opening';
+    expect(choose(false, false, false)).toEqual({ trap: true, keep: board });
+    delete screen.dataset.trap;
+    expect(choose(false, false, false)).toEqual({ trap: false, keep: board });
+    screen.dataset.seal = 'finish';
+    expect(retain(false, false, false)).toBe(board); // another face
+    delete screen.dataset.seal; // leaving the exercise clears its marks
+    expect(retain(false, true, true)).toBe(board); // first Bot game
+    expect(retain(false, true, false)).toBeUndefined();
+    expect(retain(true, true, true)).toBeUndefined();
+  });
+
+  async function boot(save: object | null, navigate = false) {
     const store = new Map<string, string>();
-    if (save) store.set(SAVE_KEY, JSON.stringify(save));
-    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => store.delete(k) });
-    const start = vi.fn(async () => {}), home = vi.fn(), open = vi.fn(), replaceState = vi.fn();
-    const asked: { title: string; consequence: string; action: string; cancel?: string; onConfirm(): void }[] = [];
-    const tried = createTryPieceDraft('ogre');
-    runInNewContext(page, {
-      tried, start, home, text, announce: () => {}, shell: { route: { place: 'play' } },
-      URL, location: { href: 'https://kingdown.test/?try=ogre' }, history: { state: null, replaceState },
-      replacement: () => gameKeyOf(readStored()),
-      confirmDialog: (options: typeof asked[number]) => { asked.push(options); return { element: { addEventListener: () => {}, remove: () => {} }, open }; },
-      root: { querySelector: () => null }, document: { body: { append: () => {} } },
+    const bytes = save ? JSON.stringify(save) : undefined;
+    if (bytes) store.set(SAVE_KEY, bytes);
+    const setItem = vi.fn(), removeItem = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem, removeItem });
+    const playPuzzle = vi.fn(), start = vi.fn(), confirmDialog = vi.fn(), replaceState = vi.fn();
+    const tried = createTryPieceDraft('ogre'), shell = { route: { place: 'play' } };
+    const mountFinish = vi.fn((draft: typeof tried, host: { play: typeof playPuzzle }) => ({
+      open: () => host.play(draft.game),
+    }));
+    const opening = runInNewContext(page, {
+      tried, start, confirmDialog, shell, loadFinish: async () => ({ mountFinish }), playPuzzle,
+      starting: 0, gauntletRun: null, onlineActive: false, endGauntletAtHome: vi.fn(), announce: vi.fn(), practiceBot: vi.fn(),
+      URL, location: { href: 'https://kingdown.test/?try=ogre&board=classic#here' }, history: { state: null, replaceState },
     });
-    expect(String(replaceState.mock.calls[0][2])).toBe('https://kingdown.test/');
-    return { store, start, home, open, asked, tried };
+    if (navigate) shell.route = { place: 'game' };
+    await opening;
+    expect(String(replaceState.mock.calls[0][2])).toBe('https://kingdown.test/?board=classic#here');
+    expect(confirmDialog).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+    expect(setItem).not.toHaveBeenCalled();
+    expect(removeItem).not.toHaveBeenCalled();
+    expect(store.get(SAVE_KEY)).toBe(bytes);
+    return { playPuzzle, tried, mountFinish };
   }
   /** A solo game of this page with one handed-over move: Continue opens it. */
   function savedSolo(): object {
@@ -156,30 +201,46 @@ describe('a try link and the saved game (main.ts boot)', () => {
     return { ...snapshot(new DraftTurn(game)), skill: 'club', coords: true, sound: true, pace: 'normal', gameAt: 500 };
   }
 
-  it('asks before it replaces a game that can continue, and writes nothing until the answer', () => {
-    const { store, start, open, asked, tried } = boot(savedSolo()), bytes = store.get(SAVE_KEY);
-    expect(readStored().kind).toBe('resume');
-    expect(start).not.toHaveBeenCalled();
-    expect(open).toHaveBeenCalledOnce();
-    expect(asked).toHaveLength(1);
-    expect(asked[0]).toMatchObject({ title: text.newTitle, consequence: text.newCause, action: text.newGame, cancel: text.keepGame });
-    expect(store.get(SAVE_KEY)).toBe(bytes); // Keep my game: the dialog closes and the stored game stays
-    asked[0].onConfirm();
-    expect(start).toHaveBeenCalledExactlyOnceWith(undefined, undefined, tried);
-    // Another tab changed the game while the question was open: Home shows the new data and no game starts.
-    const other = boot(savedSolo());
-    other.store.set(SAVE_KEY, JSON.stringify({ ...savedSolo(), resigned: 0 }));
-    other.asked[0].onConfirm();
-    expect(other.start).not.toHaveBeenCalled();
-    expect(other.home).toHaveBeenCalledOnce();
+  it('excludes every old link after Continue, but counts a normal Bot game', () => {
+    const resume = (save: object) => {
+      vi.stubGlobal('localStorage', { getItem: (key: string) => key === SAVE_KEY ? JSON.stringify(save) : null });
+      const stored = readStored();
+      expect(stored.kind).toBe('resume');
+      return stored.resume!.draft;
+    };
+    expect(isTryScene(snapshot(resume(savedSolo())).fen)).toBe(false);
+    for (const [fen, move] of [
+      ['6k1/5ppp/8/3q4/3P4/2PAP3/5PPP/6K1 w - - 0 12', 'Ad3*d5'],
+      ['6k1/r4ppp/1b6/2n5/3S4/8/5PPP/6K1 w - - 0 12', 'Sd4xc5xb6xa7'],
+      ['4k3/3p1ppp/8/8/3gO3/8/5PPP/4R1K1 w - - 0 12', 'Oe4>d4-c4'],
+      ['6k1/5ppp/8/8/3q4/8/2PPPPPP/3L2K1 w - - 0 12', 'Ld1xd4'],
+      ['2q3k1/5ppp/3pp3/3N4/8/8/5PPP/6K1 w - - 0 12', 'Nd5-e7'],
+      ['4r1k1/5ppp/8/8/8/8/3M1PPP/4K3 w - - 0 12', 'Md2<>e1'],
+      ['4r1k1/5ppp/8/8/8/8/3G1PPP/4K3 w - - 0 12', 'Gd2-e2'],
+    ]) {
+      const game = tryGame({ fen, rules: rulesOf('pieces', [null, null], [[], []]) });
+      expect(game.playLan([move])).toBe(1);
+      const restored = resume({ ...savedSolo(), ...snapshot(new DraftTurn(game)) });
+      expect(toFen(restored.game.pos)).not.toBe(fen);
+      expect(isTryScene(snapshot(restored).fen)).toBe(true);
+    }
   });
 
-  it('starts at once when no game can continue', () => {
+  it('opens only a puzzle and never asks to discard a saved match', async () => {
+    const { playPuzzle, tried } = await boot(savedSolo());
+    expect(readStored().kind).toBe('resume');
+    expect(playPuzzle).toHaveBeenCalledExactlyOnceWith(tried.game);
+  });
+
+  it('starts the puzzle at once when no match can continue', async () => {
     for (const save of [null, { ...savedSolo(), resigned: 0 }]) {
-      const { start, open, asked, tried } = boot(save);
-      expect(asked).toHaveLength(0);
-      expect(open).not.toHaveBeenCalled();
-      expect(start).toHaveBeenCalledExactlyOnceWith(undefined, undefined, tried);
+      const { playPuzzle, tried } = await boot(save);
+      expect(playPuzzle).toHaveBeenCalledExactlyOnceWith(tried.game);
     }
+  });
+
+  it('never opens a stale link after the player has gone elsewhere', async () => {
+    const { mountFinish } = await boot(savedSolo(), true);
+    expect(mountFinish).not.toHaveBeenCalled();
   });
 });

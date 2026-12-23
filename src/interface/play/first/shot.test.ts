@@ -3,6 +3,17 @@ import { parseSq } from '../../../rules/engine';
 import { SealRound } from '../seals';
 import { sealLine } from './reading';
 import { shots } from './shot';
+import { bowAnchor } from './relay';
+
+it('keeps the light at the feet of the new Archer when the projected board changes size or seat', () => {
+  const at = (x: number, y: number, width = 0, height = 0) => ({ x, y, width, height }) as DOMRect;
+  const phone = bowAnchor(at(2, 120), at(232, 296, 42, 40));
+  expect(phone).toEqual({ x: 251, y: 203.6, unit: 42 });
+  expect(bowAnchor(at(14, 10), at(244, 186, 42, 40))).toEqual(phone);
+  const wide = bowAnchor(at(14, 10), at(222, 164, 38, 36));
+  expect(wide.x).toBe(227);
+  expect(wide.y).toBeCloseTo(178.84);
+});
 
 it('shows both legal shots and lets the player undo either without moving the Archer', () => {
   const round = new SealRound(0), origin = round.cursor;

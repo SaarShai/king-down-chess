@@ -1,8 +1,39 @@
 import { it, expect } from 'vitest';
 import { flightGuides, flightMs } from '../../../render/papercraft/vfx/Arrow';
-import { firstFlight, shotCurve } from './flight';
+import { bowFlight, shotCurve } from './flight';
+
+it('meets a moving target without a jump, then lets the victim carry the arrow away from its trail', () => {
+  const bow = bowFlight(), hand = { x: 0, y: -2 };
+  const tip = { x: .14, y: -.55 };
+  const spots: number[][] = [];
+  const air = { spot(x: number, y: number) { spots.push([x, y]); }, quad() {}, streak() {} };
+  bow.trace(air, hand, { x: .1, y: -.1 }, -80, .8, 1);
+  const before = bow.trace(air, hand, tip, -.01, 1, 1);
+  expect(before.x).toBeCloseTo(tip.x);
+  expect(before.y).toBeCloseTo(tip.y);
+  const after = bow.trace(air, hand, { x: .6, y: .3 }, 38, 1, 1);
+  expect(after).toMatchObject({ x: .6, y: .3 });
+  expect(spots.at(-1)![0]).toBeCloseTo(tip.x);
+  expect(spots.at(-1)![1]).toBeCloseTo(tip.y);
+});
+
+it('hands the dotted path to the moving bow once, only when its dots are visible', () => {
+  let dots = 0, handovers = 0;
+  const bow = bowFlight(() => handovers++);
+  const air = { spot() { dots++; }, quad() {}, streak() {} };
+  const frame = (ms: number) => bow.trace(air, { x: 0, y: -2 }, { x: 0, y: 0 }, ms, 0, 1);
+  frame(-480);
+  expect([dots, handovers]).toEqual([0, 0]);
+  frame(-434);
+  expect(dots).toBeGreaterThan(0);
+  expect(handovers).toBe(0);
+  frame(-410);
+  frame(-320);
+  expect(handovers).toBe(1);
+});
 
 it('keeps the match release unchanged and shares the same timing with the lesson bow and its cue', () => {
+  const firstFlight = bowFlight();
   const lesson = {} as HTMLCanvasElement, game = {} as HTMLCanvasElement;
   flightGuides.set(lesson, firstFlight);
   expect(flightMs(35, 51, lesson)).toBe(firstFlight.duration);
