@@ -1119,8 +1119,9 @@ function quickBot(source: HTMLButtonElement, fromLearn = false) {
     if (shell.route.place !== 'play' || !source.isConnected || starting || document.querySelector('dialog[open]')) return;
     // Never replace a save or discard a setup restored from sign-in in a shortcut.
     if (replacement() || sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
-    const opening = fromLearn ? undefined : openingAtPlay(), saved = readStored().kind;
-    if (opening != null && saved === 'none' && newPlayer(saved)) {
+    const opening = fromLearn ? undefined : openingAtPlay(), saved = readStored();
+    // A setting changed before the first Play writes a save with game time 0. A match that has started has its time.
+    if (opening != null && (saved.kind === 'none' || saved.save?.gameAt === 0) && newPlayer(saved.kind)) {
       setButtonState(source, { busy: true }); void openSeal(opening, 'play'); return;
     }
     next = quickDraft(next);
