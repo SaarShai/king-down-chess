@@ -53,6 +53,7 @@ export function worldToSquare(x: number, z: number, flipped: boolean): number | 
 
 /** Read-only view of a standee piece exposed to PaperPicker, PaperMarks, PaperStates, and PaperVfx. */
 export interface PaperPieceHandle {
+  readonly pixel?: import('./PixelStage').PixelPose;
   square: number;
   pieceCode: number;
   readonly root: THREE.Group;
@@ -87,6 +88,7 @@ export interface PaperPieceHandle {
 
 /** Minimal board-scene surface shared by PaperMarks, PaperStates, PaperPicker, and PaperVfx. */
 export interface PaperSceneHost {
+  readonly pixels?: import('./PixelStage').PixelStage;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;

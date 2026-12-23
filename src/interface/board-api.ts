@@ -12,6 +12,8 @@ export { GameRules };
 export type BoardAction = Move | { kind: 'check' | 'fall'; square: number };
 export interface Playback { durationMs: number; blockedMs: number; skipped: boolean }
 export interface Board {
+  /** Keep the same table and the complete live position. False leaves the current figures in place. */
+  setFigures?(style: 'paper' | 'pixel'): Promise<boolean>;
   /** Wait for the first board frame. Without progressive art, reject on an art error. */
   ready(): Promise<void>;
   /** Swap board art without changing square geometry. */
@@ -50,18 +52,28 @@ export interface Board {
 }
 /** Mount one board. The callback receives a1=0 through h8=63. With liveInput, a board tap can end playback. */
 /** `onArtError`: a rest still of a figure cannot load (no default: the old fallback stays). */
-/** `engine: 'papercraft'` (the default board style) and `'pixel'`: the board loads as a lazy chunk; without WebGL2 (papercraft only) or without its files the painted board draws and `onEngineFallback` runs.
- *  A WebGL context that stays lost goes to `onArtError` ('webgl-context-lost') when the host gives one; else the painted board takes over in the same way. */
+/** Paper and Pixel share one stone board. Without WebGL2 each retains its own flat fallback. */
 export interface MountOptions { liveInput?: boolean; quiet?: boolean; daylight?: boolean; sceneHooks?: DaylightSceneHooks; plainMarks?: boolean; initialBoardArt?: string; progressiveArt?: boolean; armourSounds?: boolean; onArtError?: (url: string) => void; engine?: 'painted' | 'papercraft' | 'pixel'; onEngineFallback?: (error: unknown) => void; prepareDrag?: PreparePieceDrag; soloResult?: () => boolean }
 export function mountBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: MountOptions = {}): Board {
   const painted = () => import('./painted-board').then(m => m.mountPaintedBoard(element, onSquare, options));
   const fallback = (error: unknown) => { element.replaceChildren(); delete element.dataset.engine; try { options.onEngineFallback?.(error); } catch { /* the page keeps the painted board */ } return painted(); };
-  if (options.engine === 'pixel') return deferBoard(() => import('../render/pixel/PixelBoard').then(m => m.mountPixelBoard(element, onSquare, options)), fallback, 'pixel');
-  if (options.engine !== 'papercraft') return deferBoard(painted, undefined, 'painted');
+  if (options.engine !== 'papercraft' && options.engine !== 'pixel') return deferBoard(painted, undefined, 'painted');
+  let pixel = options.engine === 'pixel';
+  const flat = async (error: unknown) => {
+    if (!pixel) return fallback(error);
+    const { mountPixelBoard } = await import('../render/pixel/PixelBoard');
+    element.nextElementSibling?.removeAttribute('data-projected');
+    return mountPixelBoard(element, onSquare, options);
+  };
   return deferBoard(
-    lost => import('../render/papercraft/PapercraftView').then(m => m.mountPapercraftBoard(element, onSquare, {
-      ...options, onArtError: options.onArtError ?? (url => { if (url === 'webgl-context-lost') lost(new Error('The WebGL context stays lost.')); }),
+    lost => import('../render/papercraft/PapercraftView').then(async m => m.mountPapercraftBoard(element, onSquare, {
+      ...options, figures: pixel ? await m.pixelFactory() : undefined,
+      onFiguresChanged: isPixel => { pixel = isPixel; },
+      onArtError: url => {
+        if (url === 'webgl-context-lost' && (pixel || !options.onArtError)) lost(new Error('The WebGL context stays lost.'));
+        else options.onArtError?.(url);
+      },
     })),
-    fallback,
+    flat, 'papercraft', () => pixel ? 'pixel' : 'painted',
   );
 }
