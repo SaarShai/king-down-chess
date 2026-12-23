@@ -1,0 +1,72 @@
+import { reducedMotion } from '../fx';
+import { onDrama } from '../drama';
+import { placePaperGrid } from '../board-cursor';
+import './relay.css';
+
+const ns = 'http://www.w3.org/2000/svg';
+
+/** Measure the actual, projected shot before the old grid leaves the screen. */
+export function lastArc(screen: HTMLElement) {
+  if (reducedMotion() || document.hidden) return;
+  const path = screen.querySelector<SVGPathElement>('.first-aim[data-hit] g:not([hidden]) path');
+  if (!path) return;
+  const length = path.getTotalLength();
+  return { d: path.getAttribute('d'), length, tip: path.getPointAtLength(length) };
+}
+
+/** The light from the previous shot lands at the next actor. It points to no target. */
+export function arrive(screen: HTMLElement, square: number, arc: ReturnType<typeof lastArc>) {
+  const board = screen.querySelector<HTMLElement>('.play-board')!;
+  const cell = board.querySelector<HTMLElement>('.play-square[data-square="' + square + '"]');
+  if (!cell || !arc) return;
+  const grid = board.querySelector<HTMLElement>('.play-grid')!;
+  if (!grid.hasAttribute('data-projected')) placePaperGrid(grid);
+  const box = board.getBoundingClientRect(), rect = cell.getBoundingClientRect();
+  const unit = rect.width, x = rect.x - box.x + unit * .5, y = rect.y - box.y + rect.height * .69;
+  const trail = document.createElementNS(ns, 'svg'), line = document.createElementNS(ns, 'path');
+  trail.setAttribute('class', 'first-relay');
+  trail.setAttribute('aria-hidden', 'true');
+  line.setAttribute('d', arc.d + ' C' + (arc.tip.x + unit) + ' ' + (arc.tip.y - unit*.6)
+    + ' ' + (x - unit*1.5) + ' ' + (y + unit*.5) + ' ' + x + ' ' + y);
+  trail.append(line);
+  board.append(trail);
+  const length = line.getTotalLength();
+  line.setAttribute('stroke-dasharray', arc.length + ' ' + length);
+  const fire = line.cloneNode() as SVGPathElement;
+  trail.prepend(fire);
+  const full = length - arc.length;
+  const easing = 'cubic-bezier(.35,0,.34,1)';
+  for (const path of [fire, line]) path.animate([
+    { strokeDashoffset: '0' }, { strokeDashoffset: -full + 'px', offset: .69 }, { strokeDashoffset: -length + 'px' },
+  ], { duration: 525, easing, fill: 'both' });
+  // Carry a single point of light along the extension. Compute its path once, off the frame loop.
+  const spark = document.createElementNS(ns, 'path');
+  spark.setAttribute('d', 'M0 -9L2 -2L9 0L2 2L0 9L-2 2L-9 0L-2 -2Z');
+  trail.append(spark);
+  spark.animate(Array.from({ length: 21 }, (_, i) => {
+    const t = i / 20, p = line.getPointAtLength(arc.length + full * Math.min(1, t / .69));
+    return { transform: 'translate(' + p.x + 'px,' + p.y + 'px) scale(' + Math.min(1, (1-t)*3) + ')' };
+  }), { duration: 525, easing, fill: 'both' });
+
+  const light = document.createElement('span'), glint = document.createElement('span');
+  light.className = 'first-light'; glint.className = 'first-glint';
+  light.setAttribute('aria-hidden', 'true');
+  light.append(glint);
+  cell.append(light);
+  light.animate([{ opacity: 0 }, { opacity: 1, offset: .22 }, { opacity: 1, offset: .66 }, { opacity: 0 }],
+    { duration: 1870, delay: 205, fill: 'both' });
+  glint.animate([{ transform: 'scale(0) rotate(-25deg)' }, { transform: 'scale(1.15)', offset: .36 }, { transform: 'scale(0) rotate(45deg)' }],
+    { duration: 635, delay: 275, fill: 'both' });
+  const endTrail = window.setTimeout(() => trail.remove(), 550);
+  const end = window.setTimeout(stop, 2100);
+  const off = onDrama('moveStaged', stop);
+  board.addEventListener('pointerdown', stop, { once: true, capture: true });
+  board.addEventListener('keydown', stop, { once: true });
+  function stop() {
+    clearTimeout(endTrail); clearTimeout(end);
+    off(); trail.remove(); light.remove();
+    board.removeEventListener('pointerdown', stop, true);
+    board.removeEventListener('keydown', stop);
+  }
+  return stop;
+}

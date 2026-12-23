@@ -1,4 +1,5 @@
 import { CAMPAIGN } from '../../../puzzles/campaign';
+import { A, colorOf, typeOf } from '../../../rules/engine';
 import { judgeTurn, puzzleGame } from '../../../puzzles/play';
 import { ownerWords } from '../../gauntlet/view-types';
 
@@ -9,6 +10,7 @@ export function wall() {
   const game = puzzleGame(puzzle);
   return {
     puzzle, game,
+    archer: game.pos.board.findIndex(p => typeOf(p) === A && colorOf(p) === game.pos.turn),
     finish() {
       const verdict = judgeTurn(puzzle, game, trap);
       if (verdict.kind === 'solved') return '';

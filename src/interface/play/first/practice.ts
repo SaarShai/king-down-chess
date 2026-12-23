@@ -1,6 +1,7 @@
 import { SealRound, saveSeals } from '../seals';
 import { guideFlight, showShot } from './shot';
 import { wall } from './wall';
+import { arrive, lastArc } from './relay';
 import { sealLine } from './reading';
 import type { DraftTurn } from '../turn';
 import { onDrama } from '../drama';
@@ -111,6 +112,7 @@ function trophyRow(screen: HTMLElement, next: HTMLButtonElement, line: string) {
 export function practice(index: number, host: Host) {
   let round = new SealRound(index), extra: ReturnType<typeof wall> | undefined;
   let timer: number | undefined, error = '';
+  let arc: ReturnType<typeof lastArc>;
   let screen: HTMLElement | null = null, clear: (() => void) | undefined, closed = false;
   function advance() {
     if (closed) return;
@@ -126,6 +128,11 @@ export function practice(index: number, host: Host) {
     if (mode !== 'puzzle') return;
     clear?.();
     screen = document.querySelector<HTMLElement>('.play-game[data-puzzle]')!;
+    screen.querySelectorAll('.first-home, .first-wall, .first-actions').forEach(el => el.remove());
+    const name = screen.querySelector<HTMLElement>('.play-opponent-name')!;
+    name.textContent = extra?.puzzle.title ?? round.seal.goal;
+    name.parentElement!.title = error || extra?.puzzle.prompt || round.instruction;
+    screen.querySelector<HTMLImageElement>('.play-opp .profile-portrait')!.src = portrait();
     screen.dataset.seal = extra ? 'wall' : round.index ? 'chain' : 'shot';
     const back = action('Home', host.home);
     back.className = 'first-home';
@@ -133,15 +140,18 @@ export function practice(index: number, host: Host) {
     screen.querySelector('.play-opp')?.prepend(back);
     if (extra) {
       const flight = guideFlight(screen), row = trophyRow(screen, next, error ? 'Queen captured' : round.goal);
-      clear = () => { flight(); row.remove(); };
+      const finish = arrive(screen, extra.archer, arc);
+      arc = undefined;
+      clear = () => { finish?.(); flight(); row.remove(); };
     } else clear = round.index ? showChain(screen) : showShot(screen, round);
   });
+  function portrait() { return '/ui/pieces/' + (round.index ? 'beast' : 'archer') + '-w.webp'; }
   async function open(miss = '') {
     error = miss;
     const prompt = miss || extra?.puzzle.prompt || round.instruction;
     const title = extra?.puzzle.title ?? round.seal.goal;
     await host.play({ game: extra?.game ?? round.game, prompt,
-      boss: { title, tier: 'Practice', portrait: '/ui/pieces/' + (round.index ? 'beast' : 'archer') + '-w.webp' } }, !!screen);
+      boss: { title, tier: 'Practice', portrait: portrait() } }, !!screen);
     if (!closed) host.announce(prompt);
   }
   function won(reward: string) {
@@ -192,12 +202,12 @@ export function practice(index: number, host: Host) {
       if (title) title.textContent = round.index ? round.goal : 'Queen captured';
       won(round.seal.reward);
       if (!round.index) {
-        if (!reducedMotion()) screen?.querySelector('.first-aim')?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 430, fill: 'forwards' });
         timer = window.setTimeout(() => {
           if (closed || !screen?.isConnected) return;
+          arc = lastArc(screen);
           extra = wall();
           void open();
-        }, 460);
+        }, 560);
       }
       return true;
     },
