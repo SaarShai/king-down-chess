@@ -1,0 +1,47 @@
+import { Group, Vector3 } from 'three';
+import { expect, it, vi } from 'vitest';
+import type { PaperBoardScene } from '../PaperBoardScene';
+import type { PaperPieceHandle } from '../types';
+import { Lift } from './Lift';
+
+function unit(square: number) {
+  return {square,root:new Group(),hingeGroup:new Group()} as PaperPieceHandle;
+}
+
+it('puts both Sky Lift stones back and restores the scale of a rider when interrupted', async () => {
+  const carryTile=vi.fn(), follow=vi.fn();
+  const scene={flipped:false,carryTile} as unknown as PaperBoardScene;
+  const lift=new Lift('SkyLift',0,18,scene,1,follow);
+  const a=unit(0), b=unit(18);
+  a.hingeGroup.scale.set(1.1,.91,1);
+  const glide=vi.fn(async (_p: PaperPieceHandle, _a: number, _b: number, _ms: number, _hop: number, _stop: number,
+    _bow: {x:number;z:number}, curve: (t: number)=>number) => { curve(.5); });
+  await lift.carry(glide,a,b);
+  expect(glide.mock.calls.map(args=>args.slice(1,4))).toEqual([[0,18,658],[18,0,658]]);
+  expect(follow).toHaveBeenCalledOnce();
+  lift.accent(a);
+  lift.stoneUnder(a,0);
+  lift.stoneUnder(b,18);
+  expect(a.hingeGroup.scale.y).toBeGreaterThan(1);
+  expect(carryTile).toHaveBeenCalledWith(18,expect.any(Vector3));
+  lift.settle(); lift.settle();
+  expect(carryTile.mock.calls.slice(2)).toEqual([[0],[18]]);
+  expect(a.hingeGroup.scale.toArray()).toEqual([1.1,.91,1]);
+});
+
+it('returns a blocker to its exact footing and preserves the approach clock on a Hop capture', async () => {
+  const pawn=unit(8), rook=unit(0);
+  pawn.hingeGroup.position.y=.05;
+  const carryTile=vi.fn();
+  const scene={flipped:false,carryTile,getPiece:(s:number)=>s===8 ? pawn : undefined,getTileLift:()=>0} as unknown as PaperBoardScene;
+  const lift=new Lift('Vault',0,16,scene,.6,()=>{});
+  lift.wave(0,16,.73);
+  expect(pawn.hingeGroup.position.y).toBeGreaterThan(.25);
+  expect(pawn.square).toBe(8);
+  const glide=vi.fn(async()=>{});
+  await lift.approach(glide,rook,215,.95);
+  expect(glide).toHaveBeenCalledWith(rook,0,16,215,expect.any(Number),expect.any(Number),expect.any(Object),expect.any(Function));
+  lift.settle();
+  expect(pawn.hingeGroup.position.y).toBe(.05);
+  expect(carryTile).toHaveBeenLastCalledWith(8);
+});

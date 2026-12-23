@@ -2,7 +2,8 @@ import { colorOf, TAG_POWER, type Move, type Position } from '../../rules/engine
 import type { CardName } from '../../rules/rules';
 
 export function hasDecree(name: string) {
-  return name === 'Burn' || name === 'Strike' || name === 'Haste';
+  return name === 'Burn' || name === 'Strike' || name === 'Haste'
+    || name === 'Flight' || name === 'SkyLift' || name === 'Vault' || name === 'Leap';
 }
 
 /** Papercraft opens the painting or the king on the board and supplies the landing beat. */

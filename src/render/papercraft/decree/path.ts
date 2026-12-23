@@ -6,6 +6,45 @@ export function ramp(v: number) {
 
 export interface Point { x: number; y: number }
 
+export type Launch = 'Flight' | 'SkyLift' | 'Leap' | 'Vault';
+
+/** Find the nearest place the mantle can open without hiding either end of the move. */
+export function mantleCentre(king: Point, actor: Point, end: Point) {
+  const floor=Math.min(king.y, .94);
+  const limit=2.72, reach=1.64;
+  const near=[actor,end].filter(p => p.y>floor-.69 && p.y<floor+3.52);
+  const x=[king.x,-limit,limit,...near.flatMap(p=>[p.x-reach,p.x+reach])];
+  let best=0, min=Infinity;
+  for (const v of x) {
+    const centre=Math.max(-limit,Math.min(limit,v));
+    const cost=Math.abs(centre-king.x)+near.reduce((d,p)=>d+8*Math.max(0,reach-Math.abs(centre-p.x)),0);
+    if (cost<min) { min=cost; best=centre; }
+  }
+  return best;
+}
+
+/** Offset at the crest, in squares. Curves at the far edge bend downstage to
+ * leave room for the wings under the phone header. A swap keeps the same
+ * separation when both paths have to move inward together. */
+export function flightPath(name: Launch, from: number, to: number, flipped: boolean) {
+  const sign=flipped ? -1 : 1;
+  const dx=((to&7)-(from&7))*sign, dz=((from>>3)-(to>>3))*sign;
+  const x=((from&7)-3.5)*sign+dx/2, z=(3.5-(from>>3))*sign+dz/2;
+  const len=Math.hypot(dx,dz)||1, swap=name==='SkyLift', wings=name==='Flight';
+  const side=dx ? -Math.sign(dx) : Math.sign(dz*x)||1;
+  const bow=swap ? side*.99 : wings ? side*.49 : (Math.sign(x*dz-z*dx)||1)*(.37+.41*Math.abs(x)/3.5);
+  const bx=-dz/len*bow, bz=dx/len*bow;
+  const rx=swap ? 3.51-Math.abs(bx) : wings ? 2.33 : 3.03;
+  const near=swap ? 3.37-Math.abs(bz) : 3.51;
+  const far=swap ? -2.04+Math.abs(bz) : wings ? -1.24 : -1.97;
+  const cx=Math.max(-rx,Math.min(rx,swap ? x : x+bx))-x;
+  const cz=Math.max(far,Math.min(near,swap ? z : z+bz))-z;
+  const main={x:cx+(swap ? bx : 0),z:cz+(swap ? bz : 0)};
+  const second={x:cx-bx,z:cz-bz};
+  const height=(swap ? 2.21 : wings ? 2.04 : 1.87)-.51*ramp((-z-1.24)/1.8);
+  return {main,second,height};
+}
+
 /** Meet the nearest corner of each stone. Between them, follow only seams on the board.
  * A tie can travel round either side of a tile, so the advancing front forks and rejoins. */
 export function seams(from: number, to: number, flipped: boolean, across: boolean): Point[] {
