@@ -1,0 +1,101 @@
+import { readFileSync } from 'node:fs';
+import { parseSync, transformSync } from 'rolldown/utils';
+import { expect, it } from 'vitest';
+
+// A ?try link opens its puzzle by itself behind a Home that takes taps. The page's real functions run here, with the
+// puzzle code, the board code and the pictures held until the test lets them in. Any other name takes any call.
+const file = new URL('./main.ts', import.meta.url), source = readFileSync(file, 'utf8');
+const names = ['start', 'openTry', 'resumeGame', 'endOpening', 'playPuzzle', 'playGauntlet', 'leaveGauntlet', 'endEntry', 'retainedBoard'];
+const functions = parseSync(file.pathname, source).program.body
+  .filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end));
+const homeTap = source.match(/play\.element\.addEventListener\('click', (event => \{[\s\S]+?\n {4}\}), true\)/)![1];
+const code = transformSync(file.pathname, `${functions.join('\n')}\nconst homeTap = ${homeTap};`).code;
+const soft: any = new Proxy(function () {}, {
+  get: (_, key) => key === 'then' ? undefined : key === Symbol.toPrimitive ? () => '' : key === Symbol.iterator ? () => [][Symbol.iterator]() : soft,
+  set: () => true, apply: () => soft, construct: () => soft,
+});
+const node = (own: object = {}): any => new Proxy({ dataset: {}, style: {}, ...own } as Record<PropertyKey, any>, { get: (at, key) => key in at ? at[key] : soft });
+const gate = () => { let open!: () => void; const wait = new Promise<void>(done => { open = done; }); return { open, wait }; };
+const settle = () => new Promise(done => setTimeout(done));
+const newGame = () => ({ history: [], status: 'playing', backRank: 'RNBQKBNR', pos: { turn: 0, board: [] }, context: { rules: { kings: [null, null] } }, rules: { kings: [null, null] } });
+
+function page() {
+  const puzzleCode = gate(), boardCode = gate(), pictures = gate();
+  const match = newGame(), puzzle = newGame(), fresh = newGame();
+  const home = node({ remove() { on.home = null; } }), on: { home: any } = { home };
+  const at: any = {
+    starting: 0, generation: 0, gauntletActive: false, gauntletPrompt: null, gauntletOpen: 0, gauntletRun: null, gauntletKeep: null, openingPractice: undefined,
+    liveGame: false, inMemory: () => at.liveGame, onlineActive: false, trySpotlight: null, thinking: false, ended: false, setup: 'pieces', level: 'club', player: 0, coords: true, inApp: false,
+    boardStyle: 'paper', pieceView: 'figures', cursor: 0, board: undefined, boardCode: undefined, screen: undefined, game: newGame(), draft: soft,
+    document: { body: { dataset: { page: 'home' } }, querySelector: () => null }, location: { href: 'https://kingdown.test/' }, history: { state: null, replaceState() {} },
+    shell: { route: { place: 'play' }, go(next: { place: string }) { this.route = next; } },
+    root: { querySelector: (name: string) => name === '.play-home' ? on.home : null, querySelectorAll: () => [], append() {}, replaceChildren() { on.home = null; } },
+    el: () => node(), DraftTurn: class { legal = []; steps = []; position = { board: [], turn: 0 }; }, startOf: () => fresh, firstSquare: () => 0, cpu: () => 1, cards: () => false,
+    readSave: () => ({ save: null }), gameJSON: () => 'same', readStored: () => ({ save: { skill: 'club' }, resume: { game: match, draft: new at.DraftTurn(), player: 0 } }),
+    writer: node({ blocked: false, load() {} }), saves: 0, save() { if (!at.gauntletActive) at.saves++; },
+    loadBoardCode: () => boardCode.wait.then(() => { at.boardCode = { mountBoard: () => node({ ready: () => pictures.wait }) }; }),
+    loadFinish: () => puzzleCode.wait.then(() => ({ mountFinish: (_: unknown, host: any) => ({ leave() {}, open: () => host.play({ game: puzzle, prompt: 'Checkmate in one.', boss: soft }, false) }) })),
+    // The puzzle's own marks go on the new screen when the match starts (finish/run.ts).
+    drama: node({ start() { if (at.gauntletPrompt) at.screen.dataset.seal = 'finish'; } }), screenChange: async () => {}, homeLoadFault() { throw new Error('no fault here'); },
+  };
+  const scope = new Proxy(at, {
+    has: (own, key) => typeof key === 'string' && (key in own || !(key in globalThis)),
+    get: (own, key) => key === Symbol.unscopables ? undefined : key in own ? own[key as string] : soft,
+  });
+  const real = new Function('page', `with (page) { ${code}; return { start, openTry, resumeGame, playPuzzle, homeTap }; }`)(scope);
+  const button = node(), press = { target: { closest: () => button } };
+  const taps = {
+    Continue(memory = false) { real.homeTap(press); real.resumeGame(button, memory); return match; },
+    Play() { real.homeTap(press); void real.start(undefined, button, { ...newGame(), setup: 'pieces', level: 'club', sideChoice: 'light', options: {}, player: 0 }, { quick: true }); return fresh; },
+  };
+  /** One board stands, Home has gone, and the puzzle's title and its missing save never meet a match. */
+  const stands = (game: object) => {
+    expect(at.game === match ? 'the match' : at.game === fresh ? 'a new game' : at.game === puzzle ? 'the puzzle' : 'nothing').toBe(game === match ? 'the match' : game === fresh ? 'a new game' : 'the puzzle');
+    expect({ home: !!on.home, starting: at.starting, puzzle: at.gauntletActive, title: at.gauntletPrompt, seal: at.screen.dataset.seal, page: at.document.body.dataset.page, route: at.shell.route })
+      .toEqual({ home: false, starting: 0, puzzle: game === puzzle, title: game === puzzle ? 'Checkmate in one.' : null, seal: game === puzzle ? 'finish' : undefined, page: 'game', route: { place: 'game' } });
+  };
+  return { at, real, taps, stands, puzzle, puzzleCode, boardCode, pictures };
+}
+
+const steps = ['puzzleCode', 'boardCode', 'pictures'] as const;
+for (const [first, second] of [['puzzleCode', 'boardCode'], ['boardCode', 'puzzleCode']] as const) for (const tap of ['Continue', 'Play'] as const) {
+  it.each([0, 1, 2])(`${tap} on Home wins over a link that still loads: ${first} first, tap after %i of 3 loads`, async loaded => {
+    const p = page(), order = [first, second, steps[2]];
+    void p.real.openTry(soft);
+    for (const step of order.slice(0, loaded)) { p[step].open(); await settle(); }
+    const game = p.taps[tap]();
+    await settle();
+    for (const step of order.slice(loaded)) { p[step].open(); await settle(); }
+    p.stands(game);
+  });
+}
+
+it('opens the puzzle of a link when nobody taps, and gives a second tap on Continue one match', async () => {
+  const p = page();
+  void p.real.openTry(soft);
+  for (const step of steps) { p[step].open(); await settle(); }
+  p.stands(p.puzzle);
+  const twice = page();
+  void twice.real.openTry(soft);
+  const match = twice.taps.Continue(); twice.taps.Continue();
+  for (const step of steps) { twice[step].open(); await settle(); }
+  twice.stands(match);
+});
+
+it('never continues the puzzle as the match that Home kept in memory', async () => {
+  const p = page();
+  void p.real.openTry(soft);
+  p.puzzleCode.open(); p.boardCode.open(); await settle();
+  const match = p.taps.Continue(true); // The puzzle has taken the place of that match, so the stored one opens.
+  p.pictures.open(); await settle();
+  p.stands(match);
+});
+
+it('lets one board stand when the player presses an exercise and Continue', async () => {
+  const open = (p: ReturnType<typeof page>) => void p.real.playPuzzle({ game: p.puzzle, prompt: 'Checkmate in one.', boss: soft });
+  const before = page(); // Continue waits for the board code when the exercise opens.
+  before.taps.Continue(); open(before);
+  const after = page(); // The exercise has the page, and its pictures still load.
+  open(after); after.boardCode.open(); await settle(); after.taps.Continue();
+  for (const p of [before, after]) { p.boardCode.open(); await settle(); p.pictures.open(); await settle(); p.stands(p.puzzle); }
+});

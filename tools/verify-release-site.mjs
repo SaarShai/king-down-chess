@@ -48,7 +48,8 @@ await withReleaseSite(origin, async url => {
         await picture('5-friend-signin');
         ok('setup stays after Not now', await driver.closeFriendSignIn());
         await driver.openHome();
-        ok('Play Bot Brain opens a board of 64 squares directly', await driver.startGame());
+        ok('the first Play opens the exercise on a board of 64 squares, with Skip', await driver.openFirstExercise());
+        ok('Skip opens the match on a board of 64 squares', await driver.skipToMatch());
         ok('Guide opens from the board and closes', await driver.openBoardGuide());
         ok('Menu offers Piece names before a move', await driver.openMenu(true));
         await page.keyboard.press('Escape');

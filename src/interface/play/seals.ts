@@ -1,5 +1,6 @@
 import { Game } from '../../game';
-import { A, S, colorOf, parseSq, typeOf, type Move } from '../../rules/engine';
+import { A, S, colorOf, parseSq, typeOf, type Move, type Position } from '../../rules/engine';
+import { pieces } from './texts';
 import { DraftTurn } from './turn';
 
 /** Three Seals, from prototypes/try-king-down/games/start.html. The engine, not the artwork, decides legality. */
@@ -103,9 +104,14 @@ export class SealRound {
     if (this.turn.length) this.turn.undo();
     else this.selected = -1;
   }
-  miss(move: Move) {
+  /** `answer`: the reply that the board shows after this try. A capture is its own reason; do not call it an escape. */
+  miss(move: Move, answer?: { before: Position; move: Move }) {
     if (this.index === 0) return move.captures.length ? 'That was a pawn. Look for the Queen’s crown.' : 'A step moves the Archer. A shot leaves it in place.';
     if (this.index === 1) return move.captures.length ? 'You stopped early. A capture can lead to another.' : 'A step ends the turn. A capture can start a chain.';
+    if (!this.replyPlayed && answer?.move.captures.length) {
+      const name = (sq: number) => pieces[typeOf(answer.before.board[sq])].name;
+      return `The ${name(answer.move.from)} captures your ${name(answer.move.captures[0])}. Can a step threaten the King?`;
+    }
     if (!this.replyPlayed) return move.captures.length ? 'The King escapes the chain. Can you threaten it with a step?' : 'The King escapes. Try a different step.';
     return move.captures.length > 2 ? 'The Beast went too far. You can stop after a capture.' : 'The King can still escape. Try the last turn again.';
   }

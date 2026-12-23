@@ -1,10 +1,14 @@
 import type { Brush } from '../../../render/papercraft/vfx/StrikeInk';
 import type { Point } from '../board-cursor';
 
+/** The side of the bend: around the soldier on a file, the other side on a rank or a diagonal. Only the two squares
+ * choose it. The hand steps aside and the victim recoils, so a distance measured in flight can change its side. */
+export const bendSide = (from: number, to: number) => (from & 7) === (to & 7) ? -1 : 1;
+
 /** One quadratic in tile units, mirrored between the SVG (down) and the paper lens (up). */
-export function shotCurve(a: Point, b: Point, tile: number, up = false) {
+export function shotCurve(a: Point, b: Point, tile: number, side: number, up = false) {
   const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy) || 1;
-  const bend = (Math.abs(dx) > tile ? 1 : -1) * (up ? -1 : 1) * tile * 1.25 / length;
+  const bend = side * (up ? -1 : 1) * tile * 1.25 / length;
   const bx = -dy * bend, by = dx * bend;
   return {
     x: (t: number) => a.x + t*dx + 2*t*(1-t)*bx,
@@ -17,14 +21,15 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
 /** Draw into the match's warm strike buffer. Let the shaft turn with its tail on the curve.
  * Leave light on the original route when the victim recoils with the arrow still lodged. */
-export function bowFlight(onLit?: () => void) {
+export function bowFlight(side: number, onLit?: () => void) {
   // A Pixel sprite keeps its screen size during the push in. Its chest moves
   // relative to the impact point, even while its feet stay on the same tile.
   const target = { x: 0, y: 0 };
   return { duration: 304, trace };
   function trace(air: Pick<Brush, 'spot' | 'quad' | 'streak'>, hand: Point, tip: Point, ms: number, flight: number, draw: number) {
-    if (ms <= 0) { target.x = tip.x; target.y = tip.y; }
-    const curve = shotCurve(hand, target, 1, true);
+    // At 0 the chest already recoils. The route keeps the point that the arrow flew to.
+    if (ms < 0) { target.x = tip.x; target.y = tip.y; }
+    const curve = shotCurve(hand, target, 1, side, true);
     const end = .235 + .765*flight + (1-draw)*.09;
     const x = curve.x(end), y = curve.y(end);
     const angle = curve.angle(end - .1175);
