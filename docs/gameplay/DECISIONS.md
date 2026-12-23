@@ -13,18 +13,20 @@ This covers ordinary Bot matches on the website. The Gauntlet, the match server 
 
 - **Crown offer:** On his tenth turn or later, the Bot offers his crown after four turns in a row at least six points behind. His search must also see him eight points behind. The player needs a Queen, Rook or Pawn, and the Bot must have no mate, draw or won piece at hand. After “Play on” he waits ten turns.
 - **Finish:** Five points ahead, Friendly and Focused search up to six plies and drive the king to the edge. Focused changes nothing else. Fierce and Sovereign Boss choose the same moves as before.
-- **Friendly:** He overlooks more of his own captures and more often plays a second-best move. A slip costs less than a Rook and never puts a piece where a plain capture takes it.
+- **Friendly:** He overlooks more of his own captures and more often plays a second-best move. A slip costs less than a Rook and never puts a piece where a plain capture takes it. He always takes back and always sees an attack on his Queen.
 
-Scripted players on the first army measured it. Each cell gives wins by mate, then wins with accepted offers. Friendly has 300 matches per row.
+Scripted players on the first army measured it, 300 matches per row. The newcomer script overlooks some replies.
 
-| Player against Friendly | Before | After | Median turns, before → after |
-|---|---|---|---|
-| Greedy script | 0% | 0% · 3% | 24 → 21 |
-| Newcomer script | 0% | 6% · 16% | 30 → 29 |
-| Careful script | 1% | 23% · 48% | 32 → 29 |
-| Two-ply club player | 87% | 99% · 99% | 57 → 21 |
+| Player against Friendly | Won before | Won by mate now | Won now, accepted offers included | Median turns before | Median turns now, offers accepted |
+|---|---|---|---|---|---|
+| Greedy script | 0% | 2% | 3% | 24 | 21 |
+| Newcomer script | 0% | 5% | 17% | 30 | 26 |
+| Careful script | 1% | 27% | 50% | 32 | 30 |
+| Two-ply club player | 87% | 98% | 99% | 57 | 20 |
 
-The greedy script misses its target of 25 to 40%. The careful script beats it 95 to 4, so one level cannot meet both targets.
+- **Missed target:** Greedy stays below its 25 to 40%. The careful script beats it 95 to 4, so one level cannot meet both targets.
+- **Finish:** Once six points ahead for good, Friendly mates the greedy script in 6 turns at the median and 12 at the 90th percentile, from 15 and 27. Focused needs 8 and 14, from 15 and 27.
+- **Offers given away:** When the player went on, Friendly still won or drew 4 of 289 matches against the club player, and Focused 2 of 118. The weak scripts often fail to finish: careful missed the win in 71 of 140.
 
 **Replaces:** Friendly’s web choices under [the perception dial](../specs/perception-skill-dial/spec.md), and matches that end only by mate, draw, time or resignation.
 [Branch and tests](https://github.com/SaarShai/king-down-chess/blob/launch/bot/src/interface/play/yield.test.ts).
