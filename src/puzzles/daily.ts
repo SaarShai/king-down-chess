@@ -43,10 +43,10 @@ export function recordSolve(s: DailyPuzzleState, now: Date, earlier = false): Da
   if (isComplete(s)) return s;
   const results = [...s.results, s.missed ? 'retry' : 'clean'] as SealResult[];
   if (s.puzzleIndex < 2) return { ...s, results, puzzleIndex: (s.puzzleIndex + 1) as 1 | 2, missed: false };
-  const completedOnDate = dayKey(now);
-  const onTime = !earlier && completedOnDate === dateOfSet(s.activeSetNumber);
+  // A board kept open past midnight belongs to its opening date. Only a visit through Earlier sets is practice.
+  const completedOnDate = earlier ? dayKey(now) : dateOfSet(s.activeSetNumber);
   const consecutive = s.completedOnDate === dateOfSet(s.activeSetNumber - 1);
-  const streak = onTime ? (consecutive ? s.streak + 1 : 1) : 0;
+  const streak = earlier ? 0 : consecutive ? s.streak + 1 : 1;
   return { ...s, results, missed: false, completedSetNumber: s.activeSetNumber, completedOnDate, streak };
 }
 

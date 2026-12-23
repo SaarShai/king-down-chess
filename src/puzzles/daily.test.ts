@@ -103,11 +103,11 @@ describe('daily puzzles: the same three puzzles on the same local date', () => {
     expect(openState(s, on(3)).activeSetNumber).toBe(4);
   });
 
-  it('a board solved past midnight keeps its number but earns no day', () => {
+  it('a board kept open across midnight earns the original date only', () => {
     const s = finishSet(firstState(), on(1));
-    expect(s).toMatchObject({ completedSetNumber: 1, streak: 0 });
-    expect(dailyShareText(s)).not.toContain('Streak');
+    expect(s).toMatchObject({ completedSetNumber: 1, completedOnDate: '2026-11-30', streak: 1 });
     expect(openState(s, on(1))).toMatchObject({ activeSetNumber: 2, results: [] });
+    expect(finishSet(openState(s, on(1)), on(1)).streak).toBe(2);
   });
 });
 

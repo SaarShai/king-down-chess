@@ -3,8 +3,8 @@ import { DAILY_PUZZLES_KEY, firstState, isDailyPuzzleState, loadDailyPuzzles, re
 import { dailyHistory } from './daily-history';
 
 const on = (n: number) => new Date(2026, 10, 29 + n, 12);
-const finish = (s: DailyPuzzleState, date = on(s.activeSetNumber)) => {
-  for (let i = 0; i < 3; i++) s = recordSolve(s, date);
+const finish = (s: DailyPuzzleState, date = on(s.activeSetNumber), earlier = false) => {
+  for (let i = 0; i < 3; i++) s = recordSolve(s, date, earlier);
   return s;
 };
 function memory() {
@@ -51,12 +51,27 @@ describe('the Daily history on this device', () => {
     history.save(finish(history.open(on(5))));
     const active = recordMiss(history.open(on(6)));
     history.save(active);
-    history.save(finish(history.open(on(2)), on(6)), false);
+    history.save(finish(history.earlier(2), on(6), true), false);
     expect(history.open(on(6))).toEqual(active);
     expect(history.read(2)).toMatchObject({ activeSetNumber: 2, streak: 0 });
     history.save(finish(active, on(7)));
     expect(history.solved(6)).toBe(true);
-    expect(finish(history.open(on(7))).streak).toBe(1);
+    expect(history.read(6)).toMatchObject({ completedOnDate: '2026-12-05', streak: 2 });
+    expect(finish(history.open(on(7))).streak).toBe(3);
+  });
+
+  it('keeps a three-day run through an earlier solve in the morning, then earns day four', () => {
+    const store = memory(), history = dailyHistory(store);
+    for (const n of [8, 9, 10]) history.save(finish(history.open(on(n))));
+    const next = history.open(on(11));
+    expect(next.streak).toBe(3);
+    history.save(next);
+    const morning = new Date(2026, 11, 10, 8);
+    history.save(finish(history.earlier(2), morning, true), false);
+    expect(history.read(2)?.streak).toBe(0);
+    expect(loadDailyPuzzles(store)).toEqual(next);
+    const reopened = dailyHistory(store).open(on(11));
+    expect(finish(reopened).streak).toBe(4);
   });
 
   it('restores the same date after travel and counts dates in calendar order once', () => {

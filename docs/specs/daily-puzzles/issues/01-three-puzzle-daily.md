@@ -21,7 +21,7 @@ The two sets have separate progress and share numbers.
 - Home ticks the set of the local date. The start and result screens offer **Earlier sets**, newest first.
 - At midnight a new Daily opens. Keep a set in play under the player's fingers until they finish or leave.
 - Each set has three seals and two hearts. A wrong move costs one heart. The player can keep trying at zero.
-- Count consecutive dates when the player finished that date's set on that date. Earlier play never changes this count.
+- Count consecutive completed Daily dates. An uninterrupted board still earns its original date after midnight. Playing from Earlier sets earns no day.
 - A share gives the set number and seals without showing a position or a move.
 
 ## Storage and links

@@ -62,6 +62,6 @@ export function dailyHistory(store: DailyStore | null = dailyStore()) {
   return {
     open, read, save,
     earlier: (n: number) => read(n) ?? firstState(n),
-    solved: (n: number) => n <= (legacy?.completedSetNumber ?? 0) || read(n)?.results.length === 3,
+    solved: (n: number, state = read(n)) => n <= (legacy?.completedSetNumber ?? 0) || !!state && isComplete(state),
   };
 }
