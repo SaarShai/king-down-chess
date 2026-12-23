@@ -40,16 +40,20 @@
 .play-rival-mark[data-spent='true'] { filter: grayscale(1); opacity: .45; }
 .play-rival-count { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; min-width: 22px; height: 22px; border-radius: 11px; background: var(--text); color: var(--surface-raised); font: 650 14px/1 var(--font-reading); }
 .play-rival-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-/* The compact body has 86 px: the four rows go in one line of 44 px, and a long name takes two lines. */
-.play-b[data-form='compact'] .play-rival-rows { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.play-game .play-b[data-form='compact'] .play-rival-rows .kd-button { flex-direction: column; justify-content: center; align-items: center; gap: 0; padding-inline: 4px; font-size: 14px; line-height: 14px; text-align: center; white-space: normal; }
-.play-game .play-b[data-form='compact'] .play-rival-row small { line-height: 14px; }
 /* No text under 14 px (decision 34): the New tag of a name and the square names of a rule diagram. */
 .play-game .learn-new { font-size: 14px; }
 .play-game .learn-coordinate { font-size: 14px; }
 .play-game .kd-switch-state { font-size: 14px; }
-.play-rival-row.kd-button { min-height: 44px; height: 44px; padding: 0 8px; justify-content: space-between; font-size: 14px; line-height: 16px; overflow-wrap: normal; }
-.play-rival-row small { font-size: 14px; }
+.play-game .play-b .play-rival-row.kd-button {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 7px; min-height: 56px; padding: 4px 6px;
+  font-size: 16px; line-height: 16px; white-space: normal; text-align: start; overflow-wrap: normal;
+}
+.play-rival-row > img { grid-row: 1 / 3; width: 36px; height: 46px; border-radius: 3px; object-fit: cover; }
+.play-rival-row [data-button-label] { grid-row: 1 / 3; justify-self: start; }
+.play-rival-row[data-spent=true] { filter: grayscale(1); }
+.play-rival-row[data-spent=true] > img { opacity: .62; }
+.play-rival-row[data-spent=true] [data-button-label] { grid-row: 1; align-self: end; }
+.play-game .play-rival-row small { font-size: 14px; font-weight: 500; color: inherit; align-self: start; }
 
 /* The B reading area. The state line of play.css stays for the result; the normal reader has its own places. */
 .play-game[data-reading='normal'] .play-state-line { display: none; }
