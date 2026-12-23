@@ -1291,13 +1291,14 @@ async function openTry(tried: TryPieceDraft, replace = false) {
 let heldLink: (() => void) | undefined;
 function endOpening(hold = false) {
   heldLink?.(); heldLink = undefined;
+  if (!hold) clearTry(); // Also when Settings holds the link: a match from this Home must not carry the scene's address.
   // Learn and Daily that Home opened have a place of their own. Until a puzzle starts, a change of place ends them.
   if (!openingPractice || shell.route.practice && !gauntletActive) return;
   const opened = gauntletActive;
   openingPractice.close(); openingPractice = undefined;
   if (!hold) {
     const url = new URL(location.href);
-    for (const key of ['daily', 'puzzles', 'learn', 'try']) url.searchParams.delete(key);
+    for (const key of ['daily', 'puzzles', 'learn']) url.searchParams.delete(key);
     history.replaceState(history.state, '', url);
   }
   leaveGauntlet();

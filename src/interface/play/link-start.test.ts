@@ -33,7 +33,7 @@ function page() {
     el: () => node(), DraftTurn: class { legal = []; steps = []; position = { board: [], turn: 0 }; }, startOf: () => fresh, firstSquare: () => 0, cpu: () => 1, cards: () => false,
     readSave: () => ({ save: null }), gameJSON: () => 'same', readStored: () => ({ save: { skill: 'club' }, resume: { game: match, draft: new at.DraftTurn(), player: 0 } }),
     writer: node({ blocked: false, load() {} }), saves: 0, save() { if (!at.gauntletActive) at.saves++; },
-    homeView: home, leaveHome() { at.homeView = undefined; }, STAYS: 'stays', SHEETS: 'sheets',
+    homeView: home, leaveHome() { at.homeView = undefined; }, scene: true, clearTry() { at.scene = false; }, STAYS: 'stays', SHEETS: 'sheets',
     afterSheets: (_: unknown, ready: () => void) => { at.sheetClosed = ready; return () => { at.sheetClosed = undefined; }; }, tryDraftFromSearch: () => soft,
     loadBoardCode: () => boardCode.wait.then(() => { at.boardCode = { mountBoard: () => node({ ready: () => pictures.wait }) }; }),
     loadFinish: () => puzzleCode.wait.then(() => ({ mountFinish: (_: unknown, host: any) => ({ leave() {}, open: () => host.play({ game: puzzle, prompt: 'Checkmate in one.', boss: soft }, false) }) })),
@@ -104,8 +104,10 @@ it('forgets the scene when the player closes Settings and starts a match', async
   const p = page();
   void p.real.openTry(soft);
   p.taps.Settings();
+  expect(p.at.scene).toBe(true); // A reload opens it.
   const match = p.taps.Continue();
   expect(p.at.sheetClosed).toBeUndefined();
+  expect(p.at.scene).toBe(false);
   for (const step of steps) { p[step].open(); await settle(); }
   p.stands(match);
 });
