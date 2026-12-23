@@ -519,14 +519,13 @@ const cases = {
     // A tint layer paints its full box on each frame of a sheet slide (WebKit CI, no GPU): no tint, no layer.
     const tintLayers = await setup.locator('.setup-figures').evaluate(node => ['::before', '::after'].map(part => getComputedStyle(node, part).content).join() + ' ' + getComputedStyle(node).isolation);
     check(tintLayers === 'none,none auto', `no tint draws no tint layer: ${tintLayers}`);
-    // Each extra layer under the slide costs the same CPU-only WebKit (signin-speed measures it). Each king has two on
-    // purpose, a gold glow and a contact shadow (table-setup.css): there is no third, the row and the crest draw none, and
-    // both keep still, with no blend and no filter, so that a slide only copies them.
-    const stone = await setup.locator('.setup-figures, .setup-figure, .setup-vs').evaluateAll(nodes => nodes.map(node => [getComputedStyle(node).position, ...['::before', '::after'].map(part => getComputedStyle(node, part).content)].join(' ')).join());
-    check(stone === 'static none none,relative "" "",static none none,relative "" ""', `each king has one glow and one contact shadow, the row and the crest draw no layer: ${stone}`);
+    // Each extra layer under the slide costs the same CPU-only WebKit: the contact shadow and crest are backgrounds, the row is static.
+    const stone = await setup.locator('.setup-figures, .setup-figure, .setup-vs').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).position + ' ' + getComputedStyle(node, '::before').content).join());
+    check(stone === 'static none,relative none,static none,relative none', `the contact shadow and crest draw no layer: ${stone}`);
+    // A layer that a king has must at least keep still: a slide then only copies it.
     const layers = await setup.locator('.setup-figure').evaluateAll(nodes => nodes.flatMap(node => ['::before', '::after'].map(part => { const css = getComputedStyle(node, part);
       return [css.animationName, css.transitionDuration, css.mixBlendMode, css.filter, css.backdropFilter, css.willChange].join(' '); })));
-    check(layers.every(layer => layer === 'none 0s normal none none auto'), `the glow and the contact shadow keep still: ${[...new Set(layers)]}`);
+    check(layers.every(layer => layer === 'none 0s normal none none auto'), `a layer behind a king keeps still: ${[...new Set(layers)]}`);
     check(/^0s/.test(await tintTime(setup)), 'reduced motion: the tint has no transition');
     check(await feetLevel(setup), 'both kings share one ground line');
     // At 150% text a caption can wrap in one seat only: the kings still share one ground line. The figure box itself has no
