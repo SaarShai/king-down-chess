@@ -1,7 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { parseSync, transformSync } from 'rolldown/utils';
 import { afterEach, expect, it, vi } from 'vitest';
+import { Game } from '../../../game';
+import { SAVE_KEY } from '../../../screen/save';
 import { NOTICE_KEY, startPlatform } from '../../platform';
 import { openingAtPlay, rememberPlay } from './visit';
+import { GAME_KEY, SaveWriter, beforeNewGame, readStored, snapshot } from '../saved';
 import { saveSeals } from '../seals';
+import { DraftTurn } from '../turn';
 
 vi.mock('../../ui/kit.js', () => ({ button: () => {} }));
 vi.mock('../main', () => ({}));
@@ -47,4 +54,39 @@ it('resumes the next unfinished exercise and goes straight to the Bot after all 
   expect(await load()).toBe(2);
   saveSeals(3);
   expect(await load()).toBeUndefined();
+});
+
+it('opens the first exercise after a setting is changed, but not for a match that has started', async () => {
+  // The real Play button of main.ts, and the save that the page itself writes.
+  const file = new URL('../main.ts', import.meta.url), source = readFileSync(file, 'utf8');
+  const code = transformSync(file.pathname, parseSync(file.pathname, source).program.body
+    .filter(node => node.type === 'FunctionDeclaration' && ['quickBot', 'newPlayer'].includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
+  const play = (fromLearn = false) => {
+    const openSeal = vi.fn(), start = vi.fn();
+    runInNewContext(code + '\nquickBot', {
+      openSeal, start, openingAtPlay, readStored, GAME_KEY, localStorage, loadProgress: () => ({ games: 0 }), people: undefined, next: {}, quickDraft: (next: object) => next,
+      shell: { route: { place: 'play' }, settled: (run: () => void) => run() }, starting: 0, document: { querySelector: () => null }, replacement: () => '', sessionPanel: () => null, setButtonState() {},
+    })({ isConnected: true }, fromLearn);
+    expect(openSeal.mock.calls.length + start.mock.calls.length).toBe(1);
+    return openSeal.mock.calls.length ? 'exercise ' + openSeal.mock.calls[0][0] : 'match';
+  };
+  const prefs = { skill: 'casual', coords: false, sound: true, vibration: true, pace: 'normal' } as const;
+  const board = () => snapshot(new DraftTurn(new Game('RNBQKBNR')), null, 0);
+  const setting = (coords: boolean) => new SaveWriter(() => {}).settings({ ...prefs, coords }, board);
+  const load = device();
+  await load();
+  expect([readStored().kind, play(), play(true)]).toEqual(['none', 'exercise 0', 'match']);
+  setting(false); setting(true);
+  expect([readStored().kind, play()]).toEqual(['empty', 'exercise 0']);
+  rememberPlay();
+  expect(play()).toBe('match');
+  // A started match with no move yet. Its type key can be missing when the save came from an older page or an account.
+  await device()();
+  const writer = new SaveWriter(() => {});
+  beforeNewGame(writer); writer.game(board(), prefs, true);
+  expect([readStored().kind, play()]).toEqual(['empty', 'match']);
+  const { gameAt, ...older } = JSON.parse(localStorage.getItem(SAVE_KEY)!);
+  expect(gameAt).toBeGreaterThan(0);
+  localStorage.setItem(SAVE_KEY, JSON.stringify(older));
+  expect([readStored().kind, play()]).toEqual(['empty', 'match']);
 });

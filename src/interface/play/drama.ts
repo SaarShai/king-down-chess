@@ -23,7 +23,7 @@
  * - A puzzle opens its board again after a written reply or a wrong move: that comes as matchLeft and matchStart, with no replyMove.
  * - A Replay sends nothing.
  */
-import { colorOf, NAMES, PLAIN_KINGS, TAG_POWER, typeOf, type CardName, type Color, type KingName, type Move, type PieceType, type Position, type Status } from '../../rules/engine';
+import { B, colorOf, NAMES, PLAIN_KINGS, Q, R, TAG_POWER, typeOf, type CardName, type Color, type KingName, type Move, type PieceType, type Position, type Status } from '../../rules/engine';
 import type { Game } from '../../game';
 import type { GameRules } from '../../game-rules';
 import type { EndReason, View } from '../../match/protocol';
@@ -50,6 +50,16 @@ export interface DramaMove extends Actor {
   readonly cast: Cast | null;
   /** The side whose king stands in check now. */
   readonly check: Color | null;
+  /** The piece that an Ogre pushes, on the square that it leaves. */
+  readonly pushed?: Stood;
+  /** The piece that trades places with the mover, on the square that it leaves. */
+  readonly swapped?: Stood;
+  /** What a pawn becomes, or the piece that comes back in its place (Sacrifice). */
+  readonly promo?: PieceName;
+  /** The king castles. */
+  readonly castled?: boolean;
+  /** A bishop, rook or queen passes over a piece. */
+  readonly leapt?: boolean;
 }
 /** Only moves that have entered the game can tell checkmate. */
 interface PlayedMove extends DramaMove {
@@ -140,6 +150,15 @@ const actorOf = (before: Position, move: Move): Color => move.power || !before.b
 const taken = (before: Position, move: Move): Stood[] => move.captures
   .filter(square => before.board[square] && colorOf(before.board[square]) !== actorOf(before, move))
   .map(square => ({ piece: pieceAt(before, square)!, side: colorOf(before.board[square]), square }));
+const stood = (pos: Position, square: number): Stood => ({ piece: pieceAt(pos, square)!, side: colorOf(pos.board[square]), square });
+/** A bishop, rook or queen that passes over a piece (Leap, Hop). */
+function leaps({ board }: Position, { from, to, castle }: Move): boolean {
+  const piece = typeOf(board[from]), files = (to & 7) - (from & 7), ranks = (to >> 3) - (from >> 3);
+  if (castle || piece !== B && piece !== R && piece !== Q || files && ranks && Math.abs(files) !== Math.abs(ranks)) return false;
+  const step = Math.sign(files) + 8 * Math.sign(ranks);
+  for (let square = from + step; step && square !== to; square += step) if (board[square]) return true;
+  return false;
+}
 function castFor(rules: GameRules, before: Position, move: Move): Cast | null {
   return move.power ? { kind: rules.rules.hands[before.turn].length ? 'card' : 'power', name: TAG_POWER[move.power],
     via: move.via === 'mirror' ? 'Mirror' : move.via === 'mirrorb' ? 'MirrorB' : null } : null;
@@ -148,6 +167,8 @@ function castFor(rules: GameRules, before: Position, move: Move): Cast | null {
 const factsOf = (rules: GameRules, before: Position, move: Move, now: Position): DramaMove => ({
   ...actor(actorOf(before, move)), piece: pieceAt(before, move.from) ?? (move.drop ? NAMES[move.drop as PieceType] as PieceName : null), from: move.from, to: move.to,
   captured: taken(before, move), cast: castFor(rules, before, move), check: danger(rules, now)?.side ?? null,
+  ...move.shove && { pushed: stood(before, move.shove.from) }, ...move.swap && before.board[move.to] && { swapped: stood(before, move.to) },
+  ...move.promo && { promo: NAMES[move.promo] as PieceName }, ...move.castle && { castled: true }, ...leaps(before, move) && { leapt: true },
 });
 const played = (rules: GameRules, before: Position, move: Move, after: Position): PlayedMove => ({
   ...factsOf(rules, before, move, after), mate: rules.status(after) === 'checkmate',

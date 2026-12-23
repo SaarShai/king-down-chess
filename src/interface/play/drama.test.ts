@@ -130,6 +130,25 @@ it('reads an enemy beyond the selected piece’s reach and still stages legal ca
   expect(refuse).not.toHaveBeenCalled();
 });
 
+it.each(['symbols', 'figures'])('updates the turn panel after a capture on the Paper board with %s', async pieceView => {
+  const frames: (() => void)[] = [];
+  let panel = 0, land = () => {};
+  const { at, move } = match('4k3/8/8/8/3p4/1N6/8/4K3 w - - 0 9', { known: {
+    pieceView, boardHost: { dataset: { engine: 'papercraft' } }, boardStyle: 'paper', update: () => { panel = at.draft.length; },
+    afterStrikeFrame: (_: unknown, paint: () => void) => { frames.push(paint); },
+    // Figures travel to the capture. Symbols have no travel, so their play ends at once.
+    board: { setPosition() {}, skip() {}, mark() {}, play: () => pieceView === 'symbols' ? Promise.resolve() : new Promise<void>(done => { land = done; }) },
+  } });
+  move('b3', 'd4');
+  expect(at.draft.length).toBe(1);
+  await new Promise(done => setTimeout(done));
+  // Only a strike that travels may hold the panel, and only until its first frame.
+  expect(panel).toBe(pieceView === 'symbols' ? 1 : 0);
+  frames.forEach(paint => paint());
+  expect(panel).toBe(1);
+  land();
+});
+
 it('speaks the checked King rule without ending the active Beast chain', () => {
   const announce = vi.fn();
   const { at, move } = match('2s5/KPk5/1N6/2N5/1P6/8/8/8 b - - 0 1', {
@@ -377,4 +396,25 @@ it('starts a reused practice board only after the new position and before the pl
   expect(start.match(/drama\.start\(/g)).toHaveLength(2);
   expect(reuse).toMatch(/keep\.setPosition\(draft\.position, game\.context\);[\s\S]*update\(\);\s+drama\.start\(game, draft\.position, player, 'puzzle', false, false\);\s+moveCursor\(cursor\);/);
   expect(reuse).not.toContain('await ');
+});
+
+it('tells a push, a swap, castling, a promotion and a leap, and nothing about them on a plain move', () => {
+  const { events } = hear(), facts = (fen: string, from: string, to: string, rules: Partial<Rules> = {}) => {
+    const game = new Game(undefined, rules);
+    game.load(game.context.fromFen(fen));
+    const move = game.legal.find(m => m.from === square(from) && (m.shove?.from ?? m.to) === square(to) && (m.shove || !m.captures.length))!;
+    drama.start(game, game.pos, 0, 'bot', false, false);
+    events.length = 0;
+    drama.staged(game.context, game.pos, move, game.pos);
+    expect(structuredClone(events)).toEqual(events);
+    const { pushed, swapped, promo, castled, leapt } = events[0] as DramaEvents['moveStaged'];
+    return { pushed, swapped, promo, castled, leapt };
+  };
+  const none = { pushed: undefined, swapped: undefined, promo: undefined, castled: undefined, leapt: undefined };
+  expect(facts('4k3/8/8/8/3P4/3O4/8/4K3 w - - 0 9', 'd3', 'd4')).toEqual({ ...none, pushed: { piece: 'pawn', side: 0, square: square('d4') } });
+  expect(facts('4k3/8/8/8/3r4/3O4/8/4K3 w - - 0 9', 'd3', 'd4')).toEqual({ ...none, pushed: { piece: 'rook', side: 1, square: square('d4') } });
+  expect(facts('4k3/8/8/8/8/8/8/M3K3 w - - 0 9', 'a1', 'e1')).toEqual({ ...none, swapped: { piece: 'king', side: 0, square: square('e1') } });
+  expect(facts('4k3/P7/8/8/8/8/8/4K3 w - - 0 9', 'a7', 'a8').promo).toBeTruthy();
+  expect(facts('4k3/8/8/8/8/8/8/4K2R w K - 0 9', 'e1', 'g1', { classicChess: true })).toEqual({ ...none, castled: true });
+  expect(facts('4k3/8/8/8/8/P7/8/R3K3 w - - 0 9', 'a1', 'a2')).toEqual(none);
 });

@@ -92,6 +92,7 @@ import { dismissSheet, gameMenu, settingsSheet, swipeSheet, switchSetting, type 
 import { createTryPieceDraft, isTryScene, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { createCoachHost, whatIfLine, type CoachHost } from './what-if';
 import { allowedAvatarUrl } from '../../account/public-config';
+import { AUTH_KEY } from '../../account/session';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
 import type { OnlineHost } from '../people/host/index';
 import { ObsoleteAction } from '../people/server';
@@ -559,8 +560,11 @@ async function loadPeople() {
     throw error;
   });
 }
-/** A stored session reads as signed out until the account answers: Home waits for that before it offers Sign in. */
-const canSignIn = () => peopleStatus === 'ready' && !!people?.canSignIn && !people.signedIn;
+const storedSession = () => { try { return !!localStorage.getItem(AUTH_KEY); } catch { return false; } };
+/** A stored session reads as signed out until the account answers: Home waits for that before it offers Sign in.
+ *  If the account code cannot load, Home offers it only with no stored session. A press loads the code again. */
+const canSignIn = () => peopleStatus === 'ready' ? !!people?.canSignIn && !people.signedIn
+  : peopleStatus === 'failed' && !!import.meta.env.VITE_SUPABASE_URL && !storedSession();
 const homeSettingsButton = () => root.querySelector<HTMLButtonElement>('.play-home:not(.shell-departing) .home-settings-btn');
 
 function accountSignIn(source: HTMLButtonElement) {
@@ -1109,7 +1113,7 @@ function home(newArmy = false) {
   if (hadInviteLinkStatus) play.element.querySelector('.home-start')!.prepend(inviteLinkStatus);
   if (!play.element.isConnected) {
     play.element.addEventListener('click', event => {
-      if ((event.target as Element).closest('button, a')) clearInviteLinkStatus();
+      if ((event.target as Element).closest('button, a')) { clearInviteLinkStatus(); endOpening(); }
     }, true);
     root.replaceChildren(play.element, ...(old ? [old] : []));
   }
@@ -1123,8 +1127,9 @@ function quickBot(source: HTMLButtonElement, fromLearn = false) {
     if (shell.route.place !== 'play' || !source.isConnected || starting || document.querySelector('dialog[open]')) return;
     // Never replace a save or discard a setup restored from sign-in in a shortcut.
     if (replacement() || sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
-    const opening = fromLearn ? undefined : openingAtPlay(), saved = readStored().kind;
-    if (opening != null && saved === 'none' && newPlayer(saved)) {
+    const opening = fromLearn ? undefined : openingAtPlay(), saved = readStored();
+    // A setting changed before the first Play writes a save with game time 0. A match that has started has its time.
+    if (opening != null && (saved.kind === 'none' || saved.save?.gameAt === 0) && newPlayer(saved.kind)) {
       setButtonState(source, { busy: true }); void openSeal(opening, 'play'); return;
     }
     next = quickDraft(next);
@@ -1256,7 +1261,10 @@ const loadFinish = () => import('../finish/run');
 /** A link borrows the puzzle board. The saved match and setup stay on Home. */
 async function openTry(tried: TryPieceDraft) {
   const route = shell.route;
+  openingPractice?.close();
+  const link = openingPractice = { failed() {}, close() {} };
   const puzzle = await loadFinish().catch(() => null);
+  if (openingPractice !== link) return;
   if (!puzzle) { homeLoadFault(); return; }
   if (shell.route !== route || starting || gauntletRun || onlineActive || route.place !== 'play') return;
   const run = puzzle.mountFinish(tried, {
@@ -1266,9 +1274,28 @@ async function openTry(tried: TryPieceDraft) {
   gauntletRun = run;
   await run.open();
 }
+/**
+ * A link, Learn or Daily opens its puzzle behind a Home that still takes taps. The player's tap wins: the puzzle does
+ * not open, and one that already waits for its board gives the page back to Home.
+ */
+function endOpening() {
+  // Learn and Daily that Home opened have a place of their own. Until a puzzle starts, a change of place ends them.
+  if (!openingPractice || shell.route.practice && !gauntletActive) return;
+  const opened = gauntletActive;
+  openingPractice.close(); openingPractice = undefined;
+  const url = new URL(location.href);
+  for (const key of ['daily', 'puzzles', 'learn']) url.searchParams.delete(key);
+  history.replaceState(history.state, '', url);
+  leaveGauntlet();
+  if (opened && document.body.dataset.page === 'game') {
+    generation++; endEntry(); board?.dispose(); board = undefined; screen.remove();
+    document.body.dataset.page = 'home';
+  }
+  if (opened && shell.route.place !== 'play') shell.go({ place: 'play' }, false, true);
+}
 /** Continue: the game in memory, or the stored game read again at the press. A save that cannot open stays on the home screen. */
 function resumeGame(source: HTMLButtonElement, memory: boolean) {
-  if (memory) { void start({ game, draft, level: gameLevel, player }, source); return; }
+  if (memory && inMemory()) { void start({ game, draft, level: gameLevel, player }, source); return; }
   const now = readStored();
   if (!now.resume) { home(); return; }
   writer.load(now.save);
@@ -1285,7 +1312,8 @@ function retainedBoard(fromHome: boolean, freshDraft: boolean, firstGame: boolea
 }
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
 async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; finished?: { resigned: Color | null; at: number } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute, keepBoard }: { quick?: boolean; replaceRoute?: boolean; keepBoard?: boolean } = {}) {
-  if (starting && !(gauntletPrompt && screen?.dataset.seal && resumed)) return;
+  // Only the next step of an exercise may pass a start that still runs. It never comes from a button on Home.
+  if (starting && (from || !(gauntletPrompt && screen?.dataset.seal && resumed))) return;
   const battle = gauntletActive ? gauntletOpen : -1;
   if (battle < 0) gauntletPolicy = undefined;
   const progressiveArt = !inApp && (!onlineActive || !!freshDraft);
@@ -1318,6 +1346,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (starting || shell.route !== route) return;
     // A Gauntlet battle or puzzle that the player left (or that a newer one replaced) in the wait does not open.
     if (battle >= 0 && (!gauntletActive || battle !== gauntletOpen)) return;
+    // Nor does a match when a puzzle has opened in the wait: it would play under the puzzle's title with no save.
+    if (battle < 0 && gauntletActive) return;
   }
   if (!resumed) {
     const current = readSave();
@@ -2111,8 +2141,8 @@ function afterStage(before: Position, move: Move) {
       const reason = !onlineActive && move.power === 'control' && controlReason(game.context, before, move);
       announce([stepLines().at(-1), state, reason, hint].filter(Boolean).join(' '));
     };
-    if (!onlineActive && action && boardHost.dataset.engine === 'papercraft' && !keyed && replyMotion()
-      && (move.captures.length || boardStyle === 'paper' && pieceView !== 'symbols' && decreeOf(move))) {
+    if (!onlineActive && action && boardHost.dataset.engine === 'papercraft' && !keyed && replyMotion() && pieceView !== 'symbols'
+      && (move.captures.length || boardStyle === 'paper' && decreeOf(move))) {
       board?.mark({ rings: [], paths: [], steps: [] });
       afterStrikeFrame(boardBox, () => { if (playingAction === action && staged) panel(); });
     } else panel();
