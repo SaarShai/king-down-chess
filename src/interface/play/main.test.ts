@@ -6,7 +6,9 @@ import { Game } from '../../game';
 import { colorOf, parseSq } from '../../rules/engine';
 import { POWERS_BALANCED } from '../../rules/rules';
 import { armKey, DraftTurn, isDirect } from './turn';
-import { cardCondition, cardLine, readingText, text } from './texts';
+import { hasPowerReply, replyCheck } from './reply-effect';
+import { mercyCheck, mercyLimit } from './power-refusal';
+import { checkLines, cardCondition, cardLine, readingText, text } from './texts';
 import { ObsoleteAction } from '../people/server';
 
 const file = new URL('./main.ts', import.meta.url);
@@ -364,4 +366,25 @@ it('a second cancel asks about the saved one, and says when there is still no an
 it('gives the focus back to the Home button that opened the New game panel', () => {
   const list = source.match(/const controls = (\[[^\]]*\]);\n\s*const opener/)![1];
   for (const name of ['home-quick', 'home-friend']) expect(list).toContain(`'${name}'`);
+});
+
+it.each([null, { king: 'Spirit', power: 'Mercy' }] as const)('names both checks opened by Flight with %j', king => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [king, null], hands: [[], ['Flight']] });
+  game.load(game.context.fromFen('4r1k1/5ppp/4b3/8/4K3/8/8/8 b - - 0 1'));
+  expect(game.playLan(['Be6~d5'])).toBe(1);
+  const scope = {
+    game, draft: new DraftTurn(game), player: 0, form: 'wide', shown: null, thinking: false, onlineActive: false,
+    ended: false, arrangement: null, writer: { warning: '' }, quietLine: () => undefined, notice: '',
+    selected: null, inspected: null, gauntletActive: false, gauntletRun: null, gauntletPrompt: '', puzzleCardRule: '',
+    trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: {} },
+    armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
+    controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
+    checkLines, hasPowerReply, replyCheck, mercyCheck, mercyLimit,
+  };
+  bind(['readerModel'], scope);
+  const { title, primary } = (scope as typeof scope & { readerModel(): { title: string; primary: string[] } }).readerModel();
+  const words = [title, ...primary].join(' ');
+  expect(words).toContain('Bishop on d5');
+  expect(words).toContain('Rook on e8');
+  if (king) expect(words).toContain('Mercy');
 });

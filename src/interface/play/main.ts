@@ -88,7 +88,7 @@ import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy,
 import { powersIntro } from './rival/draft';
 import { botArt, crownArt, pieceArt, pixelArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
-import { mercyCheck } from './power-refusal';
+import { mercyCheck, mercyLimit } from './power-refusal';
 import { replyEffect, replyCheck, hasPowerReply } from './reply-effect';
 import { controlReason, enemyRule, mercyMate } from './rule-reasons';
 import { playScreen, showFilm, statusParts, type Art } from './home';
@@ -3679,8 +3679,10 @@ function readerModel(looking?: number): ReaderModel {
     // Use the first quiet turn for either side. A check, puzzle or connection warning takes priority.
     const fight = idle && !gauntletActive && !onlineActive && !game.history.length ? battleAt(game) : undefined;
     if (reply) {
-      if (check.mine && check.lines[1] === mercyCheck) m.title = 'Check! Mercy bars this capture.';
-      else if (check.mine) m.title = form === 'wide' ? gameWords(check.lines[0]) : replyCheck(game.context, draft.position);
+      if (check.mine) {
+        m.title = form === 'wide' && check.lines.length === 1 ? gameWords(check.lines[0]) : replyCheck(game.context, draft.position);
+        if (check.lines.includes(mercyCheck)) m.primary = [line('play-check', mercyLimit)];
+      }
     } else if (fight) {
       m.state = ''; m.title = fight.title + '.';
       m.secondary = [line('play-instruction play-goal battle-line', `“${fight.line}”`)];
