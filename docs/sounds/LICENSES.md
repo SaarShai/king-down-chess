@@ -112,13 +112,17 @@ The handclaps combine original percussion with [Kenney RPG Audio](https://kenney
 
 ## Piece voices
 
-The game uses original English lines for 17 figures. Both armies share the 193 files in `public/audio/cast/`.
-Each scene was made as a short video in Google Flow on the owner's subscription. Only its cleaned and cut sound ships; the pictures do not.
+The game uses original English lines for 17 figures. Both armies share the 205 files in `public/audio/cast/`.
+Each scene was made as a short video in Google Flow on the owner's subscription, except the Flame King's, which came from Google's paid video API on the credits of the same plans. Only its cleaned and cut sound ships; the pictures do not.
 The owner decided on 23 December 2026 to ship these voices, on from the start. The Google Flow terms that we found have no clear line about sound taken from a video; this table records the source.
 Google's help page for [Google Flow](https://support.google.com/flow/answer/16353333), read on 23 December 2026, answers the question of
 commercial use with the [Terms of Service](https://policies.google.com/terms) (effective 30 July 2026): Google does not claim ownership of
 the original content. It names no ban on commercial use and no credit line. **Weaker than the music:** the page does not list commercial use
 as a right of the plan, and it says nothing about using only the sound. Generated video always carries an invisible mark.
+The [terms of Google's API](https://aistudio.google.com/docs/terms) (effective 23 March 2026, read on 23 December 2026) say that Google does not claim
+ownership of the content. They do not name sound taken from a video, and they neither grant nor ban shipping it in so many words. They forbid use of the API
+in a client aimed at people under 18; the game ships finished files and never calls the API.
+The fire in the Flame King's voice is original synthesis, shaped by his speech.
 Do not present the voices as recorded actors.
 The production record is `lanes/sound-lead` of the owner's thousand run.
 
@@ -176,10 +180,22 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `king-earth-poke-2.mp3` | Easy. I'm growing moss. | Original script, Google Flow scene ce58d008 |
 | `king-earth-tap-1.mp3` | [yawn] Still Tuesday? | Original script, Google Flow scene 4563680b |
 | `king-earth-tap-2.mp3` | Mmm... what's the rush? | Original script, Google Flow scene 4563680b |
-| `king-flame-poke-1.mp3` | I am. A quiet. LAKE! | Original script, Google Flow scene afd45467 |
-| `king-flame-poke-2.mp3` | Eight... nine... | Original script, Google Flow scene afd45467 |
-| `king-flame-tap-1.mp3` | Good. Morning. See? Nice. | Original script, Google Flow scene fe4848fb |
-| `king-flame-tap-2.mp3` | Is something burning? Me. | Original script, Google Flow scene fe4848fb |
+| `king-flame-check-1.mp3` | WHO! Who did that, please? | Original script, Google video API scene kf103; made fire added |
+| `king-flame-check-2.mp3` | Tea, anyone? | Original script, Google video API scene kf103; made fire added |
+| `king-flame-lose-1.mp3` | Listen. It's so quiet. | Original script, Google video API scene kf105; made fire added |
+| `king-flame-move-1.mp3` | Walking it OFF. | Original script, Google video API scene kf102; made fire added |
+| `king-flame-poke-1.mp3` | I am. A quiet. LAKE! | Original script, Google video API scene kf110; made fire added |
+| `king-flame-poke-2.mp3` | Eight... nine... | Original script, Google video API scene kf110; made fire added |
+| `king-flame-poke-3.mp3` | Ow! No, YOU'LL BURN YOURSELF! | Original script, Google video API scene kf108; made fire added |
+| `king-flame-power-1.mp3` | GO! If it suits you. | Original script, Google video API scene kf42; made fire added |
+| `king-flame-power-2.mp3` | Run! Your boots are smoking! | Original script, Google video API scene kf42; made fire added |
+| `king-flame-take-1.mp3` | Is your hat smoking? | Original script, Google video API scene kf108; made fire added |
+| `king-flame-take-2.mp3` | [roar] Ahh. Better. | Original script, Google video API scene kf102; made fire added |
+| `king-flame-tap-1.mp3` | Good. Morning. See? Nice. | Original script, Google video API scene kf109; made fire added |
+| `king-flame-tap-2.mp3` | Is something burning? Me. | Original script, Google video API scene kf109; made fire added |
+| `king-flame-tap-3.mp3` | This is my CALM voice. | Original script, Google video API scene kf101; made fire added |
+| `king-flame-tap-4.mp3` | Count to three... yes? | Original script, Google video API scene kf107; made fire added |
+| `king-flame-win-1.mp3` | I stayed calm! I STAYED CALM! | Original script, Google video API scene kf105; made fire added |
 | `king-frost-check-1.mp3` | Nobody breathe on me. | Original script, Google Flow scene 0e8e5b69 |
 | `king-frost-check-2.mp3` | Don't push! It's slippery! | Original script, Google Flow scene 0e8e5b69 |
 | `king-frost-lose-1.mp3` | How strange. Warm toes. | Original script, Google Flow scene acc51294 |

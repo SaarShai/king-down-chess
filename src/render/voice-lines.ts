@@ -22,7 +22,7 @@ export const VOICE_LINES: Readonly<Record<string, Readonly<Partial<Record<VoiceM
   'maester': { tap: 3, poke: 2, move: 2, take: 4, fall: 1, 'swap-king': 2, 'swap-friend': 1, 'swap-guard': 1, 'swap-pawn': 1 },
   'beast': { tap: 3, poke: 2, move: 2, take: 2, again: 2 },
   'king-frost': { tap: 2, poke: 2, move: 1, take: 1, check: 2, power: 2, win: 1, lose: 1, swapped: 1 },
-  'king-flame': { tap: 2, poke: 2 },
+  'king-flame': { tap: 4, poke: 3, move: 1, take: 2, check: 2, power: 2, win: 1, lose: 1 },
   'king-sky': { tap: 2, poke: 2 },
   'king-earth': { tap: 2, poke: 2 },
   'king-spirit': { tap: 2, poke: 2 },
