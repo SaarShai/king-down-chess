@@ -74,7 +74,7 @@ export function readyTrack(banks: readonly RuntimeBank[]) {
 
 // A missing or cold animation index need not hold up a tap. The split package also
 // publishes each character separately. Keep just its ready frames, local to this board.
-export function readyLibrary() {
+export function readyLibrary(onLoad?: (banks: readonly RuntimeBank[]) => void) {
   const tracks = new Map<string, ReturnType<typeof readyTrack>>();
   return async (character: string, army: string, banks: readonly RuntimeBank[], signal: AbortSignal) => {
     if (signal.aborted) return [];
@@ -87,6 +87,7 @@ export function readyLibrary() {
       const part = await r.json();
       if (Array.isArray(part?.banks)) banks = part.banks.filter((b: RuntimeBank) => b.character === character && b.army === army);
     }
+    if (character === 'archer' || character === 'beast') onLoad?.(banks);
     const track = readyTrack(banks);
     if (track.length) tracks.set(key, track);
     return track;

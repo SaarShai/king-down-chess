@@ -1,14 +1,15 @@
 // A cut travels through the target. The wind-up, planted contact and spray all use the same direction
 // and the same scene clock, including the held frame. No timers or separate animation loop.
 import * as THREE from 'three';
+import type { RuntimeBank } from '../../painted/character-runtime.mjs';
 import { TILE_SIZE, type PaperPieceHandle } from '../types';
 import type { PaperPrimitiveBuilder, PaperTrackType, PaperVfxEnv, PaperVfxInstance } from './PaperVfx';
 import type { Brush } from './StrikeInk';
 import { drawSabre, followCut } from './Sabre';
 import { Flinch, tileGlints } from './Backwash';
-import { closeIn, Stance } from './Duel';
+import { closeIn, facingScale, Stance } from './Duel';
 import { stoneImpact } from './Stone';
-import { clawCut } from './Tear';
+import { biteCarry, clawCut, fangs } from './Tear';
 import { silverWake } from './Silver';
 import { Arrow, flightMs } from './Arrow';
 import { dive } from './Dive';
@@ -68,10 +69,11 @@ export class Strike {
   private readonly wrist = new THREE.Vector3();
   private readonly grip = new THREE.Vector2();
   private readonly neighbours: Flinch[] = [];
+  private mirror = 1;
   private posed = true;
   private lit = true;
 
-  constructor(private readonly env: PaperVfxEnv, private readonly inst: PaperVfxInstance, private readonly striker: PaperPieceHandle,
+  constructor(private readonly env: PaperVfxEnv, private readonly inst: PaperVfxInstance, private readonly striker: PaperPieceHandle & { currentBank?: RuntimeBank | null },
               private readonly lead: number, from: number, private readonly to: number, flank?: number) {
     const sign = env.host.flipped ? -1 : 1;
     const dx = sign * ((to & 7) - (from & 7)), dy = sign * ((to >> 3) - (from >> 3));
@@ -92,8 +94,8 @@ export class Strike {
     this.stance = new Stance(striker.hingeGroup);
     if (inst.victim) this.target = new Stance(inst.victim.hingeGroup);
     this.center = inst.anchors.impact.clone();
-    this.focus = this.queen || this.paladin ? 1 : this.heavy || this.knight || this.bow ? .84 : this.beast ? .57 + .16*this.tier : id==='paper-lunge' ? .12 : .6;
-    this.power = this.beast ? 0.84 + this.tier * 0.25 : this.rook ? 1.27 : this.heavy ? 1.14 : this.knight ? .92 : this.bow ? .79 : id === 'paper-lunge' ? 0.65 : 1;
+    this.focus = this.queen || this.paladin || this.bow ? 1 : this.heavy || this.knight ? .84 : this.beast ? .57 + .16*this.tier : id==='paper-lunge' ? .12 : .6;
+    this.power = this.beast ? 0.84 + this.tier * 0.25 : this.rook ? 1.27 : this.heavy ? 1.14 : this.knight ? .92 : id === 'paper-lunge' ? 0.65 : 1;
     for (const p of env.host.allPieces()) {
       if (p === inst.victim || p === striker || p.square < 0) continue;
       const x = sign*((p.square & 7)-(to & 7)), y = sign*((p.square >> 3)-(to >> 3));
@@ -115,16 +117,35 @@ export class Strike {
     if (ms >= (this.queen ? 490 : this.tier===2 ? 545 : this.knight || this.bow ? 440 : 370)) { this.relax(); return; }
     const { load, hit } = this.bow ? pressure(ms + this.bow.flight, this.lead - this.bow.flight) : pressure(ms, this.lead);
     const g = this.striker.hingeGroup, side = this.side;
+    this.mirror = facingScale(this.striker.currentBank, this.x || (this.queen ? side : 0));
     const weight = this.heavy || this.knight;
     const across = this.x * (this.queen ? .38 : .29) + side * Math.abs(this.y) * (this.queen ? .46 : weight ? -.23 : .28);
     const reach = this.beast ? .38 + .056 * this.tier : this.rook ? .39 : weight ? .25 : this.queen ? .16 - .36 * Math.abs(this.y) : .14;
-    const lunge = this.bow ? -.08 * load : -(this.queen ? .22 : .14) * load + reach * hit;
+    const foot = this.inst.anchors.foot, at = this.striker.root.position;
+    const bite = this.beast ? Math.max(hit, biteCarry(ms, Math.hypot(at.x-foot.x,at.z-foot.z)/TILE_SIZE)) : hit;
+    const lunge = this.bow ? -.08 * load : -(this.queen ? .22 : .14) * load + reach * bite;
     const height = this.rook ? .71*load : this.beast ? hit*(.21 + .032*this.tier) : this.bow ? .069*load + .029*hit : hit*.05;
     g.position.x = TILE_SIZE * (lunge * this.x - side * load * (this.queen ? .1 : .055));
     g.position.z = -TILE_SIZE * lunge * this.y;
     g.position.y = TILE_SIZE * height;
     g.rotation.z = across * (load - hit * (this.bow ? .28 : this.queen ? .28 : .85));
     const drive = this.queen ? followCut(ms) : 0;
+    if (this.beast) {
+      const pounce = bite * Math.max(0,-this.y);
+      const up = bite * Math.max(0,this.y);
+      const stretch = up * (1-.18*this.tier);
+      g.rotation.z += Math.sign(this.x || 1)*(.82*up - .86*pounce);
+      g.position.y += TILE_SIZE*.14*up;
+      g.position.z += TILE_SIZE*(.55*pounce-.26*stretch);
+      g.position.x += TILE_SIZE*this.x*(.51*stretch-.23*pounce);
+    }
+    if (this.bow) {
+      // Step to the open side of the firing line, keeping the intervening soldier readable.
+      const brace = smooth((ms+this.lead)/168)*(1-smooth((ms-111)/235));
+      g.position.x -= TILE_SIZE * (.32*this.y*brace + this.x*.13*load);
+      g.rotation.z = (.16*this.y+.34*this.x)*load - .089*this.x*hit;
+      g.position.z += TILE_SIZE*.084*this.y*brace;
+    }
     if (this.queen) {
       const plant = hit + (1-hit)*drive;
       g.position.x -= TILE_SIZE*(this.x*.075*drive + side*(.409*plant + .183*hit)*Math.abs(this.y));
@@ -141,26 +162,30 @@ export class Strike {
       const jab = Math.max(hit,smooth((ms-12)/36)*(1-smooth((ms-150)/182)));
       g.position.x += TILE_SIZE*this.x*.61*jab;
       g.position.z -= TILE_SIZE*this.y*.45*jab;
-      g.rotation.z = -.19*load + (this.x>0 ? .94*this.y : .46)*hit;
+      g.rotation.z = this.mirror*(-.19*load + .94*this.y*hit);
     }
     if (this.paladin) {
-      g.rotation.z = .79*load + .24*hit;
+      g.rotation.z = this.mirror*(.79*load + .24*hit);
       const swing = smooth((ms-20)/91)*(1-smooth((ms-104)/156));
-      g.position.x += TILE_SIZE*(.18*load + (.32*this.x-.61)*hit - .21*swing);
-      g.rotation.z -= .17*swing;
+      // A diagonal lunge starts farther to the side than a straight one.
+      // Register the hammer's head at the chest on either side of the board.
+      const target = this.inst.anchors.victimFoot;
+      const across = (target.x-foot.x)/(TILE_SIZE*this.striker.root.scale.x);
+      g.position.x += TILE_SIZE*(this.mirror*(.18*load - .61*hit - .21*swing) + (across - .14*this.x)*hit);
+      g.rotation.z -= this.mirror*.17*swing;
       g.position.y += TILE_SIZE*(.16*load + .14*hit);
       g.position.z -= TILE_SIZE*.39*this.y*hit;
     }
     const crouch = this.rook ? hit*.21 : this.knight ? .15*hit - .13*load : (this.beast ? .16 + .035*this.tier : this.heavy ? .24 : .14) * load;
     const push = closeIn(ms,this.lead)*focus;
-    const size = 1 + (this.queen ? .39 : this.beast ? .45 : .31)*focus + (this.queen ? .205 : .091)*push;
+    const size = 1 + (this.queen ? .39 : this.beast ? .45 : this.bow ? .38 : .31)*focus + (this.queen ? .205 : .091)*push;
     const rearUp = this.tier===2 ? smooth((ms-178)/126)*(1-smooth((ms-384)/157)) : 0;
-    this.stance.set(size*(1+crouch*.33-hit*.035+.13*rearUp),size*(1-crouch+hit*.055-.073*drive+.32*rearUp));
-    const rear = 1 + (this.queen ? .46 : .31)*focus + (this.queen ? .18 : .093)*push;
+    this.stance.set(this.mirror*size*(1+crouch*.33-hit*.035+.13*rearUp),size*(1-crouch+hit*.055-.073*drive+.32*rearUp));
+    const rear = 1 + (this.queen || this.bow ? .46 : .31)*focus + (this.queen || this.bow ? .18 : .093)*push;
     this.target?.set(rear, rear);
     // Keep the blow at chest height while the defender braces, then let the figure escape it.
     const { impact, victimFoot } = this.inst.anchors;
-    if (ms < 0) impact.lerpVectors(victimFoot, this.center, this.paladin ? rear*.77 : this.queen || this.knight || this.bow || this.arm && this.arm!=='paper-lunge' ? rear*.87 : rear);
+    if (ms < 0) impact.lerpVectors(victimFoot, this.center, this.paladin ? rear*.77 : this.bow ? rear*.96 : this.queen || this.knight || this.arm && this.arm!=='paper-lunge' ? rear*.87 : rear);
   }
 
   private relax(): void {
@@ -176,14 +201,14 @@ export class Strike {
     const cool = this.queen && ms < -70 ? .105 * pressure(ms,this.lead).load : 0;
     if (this.queen) {
       const reflected = smooth((ms+85)/87)*(1-smooth((ms-32)/257));
-      this.striker.setFlash(.044*k+cool, '#29c9ff', this.side*reflected*.68);
+      this.striker.setFlash(.044*k+cool, '#29c9ff', this.side*this.mirror*reflected*.68);
       this.inst.victim?.setFlash(.027*k, '#28c1ff', -this.side*reflected*.84);
     } else if (this.arm || this.paladin || this.knight || this.bow) {
       const edge = smooth((ms+83)/83)*(1-smooth(ms/(this.arm ? 177 : 246)));
-      const side = this.paladin ? 1 : this.side;
+      const side = this.paladin ? this.mirror : this.bow ? Math.sign(this.x || -this.y) : this.side;
       const cast = this.bow ? smooth((ms+this.bow.flight+146)/146)*(1-smooth((ms+this.bow.flight)/100)) : edge;
-      this.striker.setFlash(this.bow ? 0 : .046*k,this.palette.tint,side*cast*.72);
-      this.inst.victim?.setFlash(.06*k,this.palette.tint,-side*edge);
+      this.striker.setFlash(this.bow ? 0 : .046*k,this.palette.tint,side*this.mirror*cast*(this.bow ? .44 : .72));
+      this.inst.victim?.setFlash(.06*k,this.palette.tint,-side*edge*(this.bow ? .63 : 1));
     } else if (!this.heavy && ms<240) this.striker.setFlash(.15*k*this.power, this.palette.tint);
     if (ms >= 330) { this.extinguish(); return; }
     if (ms > 32) for (const n of this.neighbours)
@@ -205,12 +230,14 @@ export class Strike {
       : this.knight || this.bow ? smooth((ms-195)/245) : smooth((ms - 126)/244);
     const k = smooth((ms + this.lead) / this.lead) * (1 - out) * this.focus;
     const { air, floor } = this.env.ink, { victimFoot: foot, impact, foot: start } = this.inst.anchors;
-    const push = closeIn(ms,this.lead)*(1-out)*this.focus;
-    this.env.lens.lean(push, this.inst.worldAnchors.bow, this.inst.worldAnchors.impact);
+    const flight = this.bow ? smooth(1+ms/this.bow.flight) : 0;
+    const push = (this.bow ? .42*smooth(1+ms/this.lead) + .58*flight : closeIn(ms,this.lead))*(1-out)*this.focus;
+    this.env.lens.lean(push, this.inst.worldAnchors.bow, this.inst.worldAnchors.impact, this.bow ? .21+.56*flight : .63);
     this.pose(ms,k); this.light(ms);
     if (k) {
       floor.shade(foot.x*.65+start.x*.35, foot.z*.65+start.z*.35, .49*k);
-      air.at(impact.x, impact.y, impact.z).vignette(-this.x*.38, -this.y*.38, .39*k+.18*push);
+      const center = this.bow ? 1.33 - .91*flight : .38;
+      air.at(impact.x, impact.y, impact.z).vignette(-this.x*center, -this.y*center, .39*k+(this.bow ? .27 : .18)*push);
     }
     if (ms >= 0 && !this.quake) {
       this.quake = true;
@@ -221,11 +248,16 @@ export class Strike {
       stoneImpact(this.env.ink, start, foot, ms, pressure(ms,this.lead).load, this.x, this.y, this.rook, this.power);
       return;
     }
-    if (this.beast) clawCut(this.env.ink, impact, foot, ms, this.x, this.y, this.tier);
+    if (this.beast) {
+      this.wrist.set(.34*TILE_SIZE,this.striker.height*.58,0);
+      this.env.layer.worldToLocal(this.striker.hingeGroup.localToWorld(this.wrist));
+      air.at(impact.x,impact.y,impact.z).project(this.wrist,this.grip);
+      fangs(air,this.grip,ms,this.lead,this.tier);
+      clawCut(this.env.ink, impact, foot, ms, this.x, this.y, this.tier);
+    }
     if ((this.arm || this.paladin) && ms<310) {
       const pawn = this.arm==='paper-lunge';
-      const side = this.x<0 ? -1 : 1;
-      const hand = this.paladin ? .638 : pawn ? side>0 ? .664 : -.21 : this.arm==='maester-chime' ? .095 : side*.17;
+      const hand = this.paladin ? .638 : pawn ? .664 : this.arm==='maester-chime' ? .095 : .17;
       this.wrist.set(hand*TILE_SIZE,this.striker.height*(this.arm==='maester-chime' ? .93 : pawn ? .54 : .57),0);
       this.env.layer.worldToLocal(this.striker.hingeGroup.localToWorld(this.wrist));
       air.at(impact.x,impact.y,impact.z).project(this.wrist,this.grip);
@@ -234,7 +266,7 @@ export class Strike {
     }
     if (this.knight) {
       const p = this.striker.root.position;
-      this.wrist.set(-this.side*.18*TILE_SIZE,this.striker.height*.55,0);
+      this.wrist.set(-this.side*this.mirror*.18*TILE_SIZE,this.striker.height*.55,0);
       this.env.layer.worldToLocal(this.striker.hingeGroup.localToWorld(this.wrist));
       air.at(impact.x,impact.y,impact.z).project(this.wrist,this.grip);
       dive(this.env.ink,ms,this.lead,this.side,this.grip,p,foot);
@@ -246,7 +278,7 @@ export class Strike {
     }
     if (this.queen && ms < 390) {
       const h = this.striker.hingeGroup;
-      this.wrist.set(this.side*.202*TILE_SIZE, this.striker.height*.636, 0);
+      this.wrist.set(this.side*this.mirror*.202*TILE_SIZE, this.striker.height*.636, 0);
       this.env.layer.worldToLocal(h.localToWorld(this.wrist));
       air.at(impact.x, impact.y, impact.z).project(this.wrist, this.grip);
       drawSabre(air, ms, this.lead, this.x, this.y, -this.side, this.grip);
@@ -256,14 +288,12 @@ export class Strike {
       const k = (load + hit * 0.7);
       floor.tile(start.x, start.z).spot(0, 0.25, 1.65, 1.6, 0x152546, k * 0.4, 1);
       floor.spot(0, 0.25, 1.2, 0.88, this.beast ? 0xdf1122 : this.palette.pool, k * 0.65);
-      if (this.queen || this.paladin || this.arm) return;
+      if (this.queen || this.paladin || this.arm || this.beast) return;
       const side = this.x < 0 ? -1 : 1;
       const a = this.inst.anchors.bow;
       air.at(a.x, a.y, a.z);
       const x = -side * (0.42 + 0.24 * load), y = 0.03 + 0.12 * load;
-      const ink = this.beast ? 0xff1f32 : this.palette.edge;
-      air.spot(x, y, 0.59, 0.54, ink, k * 0.51);
-      if (this.beast) return;
+      air.spot(x, y, 0.59, 0.54, this.palette.edge, k * 0.51);
       air.streak(x-0.24, y, 0.43, 0, 0.016, WHITE, load);
       air.streak(x, y-0.11, 0, 0.34, 0.022, WHITE, load);
       return;
@@ -276,13 +306,15 @@ export class Strike {
     const size = power * (1.8 + 0.45 * (1 - hot));
     floor.tile(foot.x, foot.z);
     floor.spot(0,.26,size,size,pool,light*(this.beast || this.arm ? .69 : .84),this.beast ? .57 : 0);
-    floor.spot(0,.18,size*.55,size*.42,edge,(light+hot)*(this.beast || this.arm ? .28 : .41));
+    floor.spot(0,.18,size*.55,size*.42,edge,(light+hot)*(this.beast || this.bow || this.arm ? .28 : .41));
     floor.spot(0,-.05,size*.25,size*.7,edge,light*.33);
     if (ms>0 && ms<290) tileGlints(floor,foot,ms,edge,power,this.queen ? .84*this.side : this.x,this.y);
     air.at(impact.x,impact.y,impact.z);
-    air.spot(0,0,.82*power,.65*power,pool,hot*.25);
-    air.spot(0,0,.35*power,.33*power,edge,hot*(this.beast ? .49 : .26));
-    air.spot(0,0,.14,.132,core,hot*(this.beast ? .93 : .44));
+    if (!this.bow) {
+      air.spot(0,0,.82*power,.65*power,pool,hot*.25);
+      air.spot(0,0,.35*power,.33*power,edge,hot*(this.beast ? .49 : .26));
+      air.spot(0,0,.14,.132,core,hot*(this.beast ? .93 : .44));
+    }
     if (this.queen) {
       silverWake(this.env.ink, foot, this.inst.victim?.root.position ?? foot, ms, this.x, this.y, this.side);
       return;
@@ -302,20 +334,21 @@ export class Strike {
     }
     // Spray past the opponent's feet. The brightest flecks move ahead of the fallen silhouette.
     const angle = Math.atan2(this.y,this.x) + (this.beast ? 1.18*this.side : 0);
-    for (let i = 0; i < Math.floor((this.beast ? 32 : this.arm ? 27 : 44)*power); i++) {
+    for (let i = 0; i < Math.floor((this.bow ? 64 : this.beast ? 32 : this.arm ? 27 : 44)*power); i++) {
       const p = chips[i], dt = t + .035 - p.delay * (i % 3 ? .59 : 1);
       if (dt <= 0) continue;
-      const a = angle + p.angle * (i % 4 ? .61 : 3.3);
+      const a = angle + p.angle * (i % 4 ? this.bow ? .93 : .61 : 3.3);
       const f = 1 - clamp(dt / (0.24 + 0.32 * p.heat));
       if (!f) continue;
-      const d = (0.19 + 1.08 * (1 - Math.exp(-dt * 7.1))) * power * p.speed;
+      const d = (this.bow ? .46 + 1.04 * (1 - Math.exp(-dt * 7.3)) : 0.19 + 1.08 * (1 - Math.exp(-dt * 7.1))) * power * p.speed;
       const vx = Math.cos(a), vy = Math.sin(a), x = vx*d, y = vy*d + dt * (1.08 - 3.95*dt);
       if (i % (this.beast ? 2 : 5) === 0 && t > 0.035) {
         scrap(air, x, y, p.twist * dt * 2, 0.128 * p.width * Math.sqrt(f), f, this.beast ? 0xac142d : edge);
       } else {
-        const length = (.07 + .21*hot + .145*light) * p.width * f * (this.beast || this.arm ? .66 : 1);
-        air.spot(x, y, 0.135 * f, 0.135 * f, pool, f * .46);
-        air.streak(x-vx*length, y-vy*length, vx*length, vy*length, (0.012 + 0.014*hot) * p.width, p.heat > 0.45 ? core : edge, f);
+        const length = (.07 + .21*hot + .145*light) * p.width * f * (this.beast || this.arm ? .66 : this.bow ? .77 : 1);
+        const gold = this.bow && i%3 === 0;
+        air.spot(x, y, 0.135 * f, 0.135 * f, gold ? 0xff9723 : pool, f * .46);
+        air.streak(x-vx*length, y-vy*length, vx*length, vy*length, (0.012 + 0.014*hot) * p.width, gold ? 0xffcc4b : p.heat > 0.45 ? core : edge, f);
       }
     }
   }

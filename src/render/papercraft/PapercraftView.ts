@@ -46,6 +46,7 @@ import { PaperVfx, checkmateTimeline, timelineLeadMs, type PaperTimelineSpec, ty
 import { CARD_PAPER_TIMELINE, resolveActionVfxId } from './vfx/paper-cards';
 import { knightArc } from './vfx/Dive';
 import { clearBehind } from './vfx/Arrow';
+import { StrikePoses } from './vfx/Aim';
 import { fightingMarks } from './vfx/Duel';
 import { SACRIFICE_PACE } from './vfx/Grace';
 import { PIECE_CHOREOGRAPHY, TIMING, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
@@ -654,7 +655,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     try { list = boardStates(rules, shown); } catch { list = []; }
     states.sync(list, { animate: animate && !stillBoard() });
   }
-  const poses = import('./ReadyPose').then(m => m.readyLibrary(), () => () => []);
+  const aim = new StrikePoses(cache), poses = import('./ReadyPose').then(m => m.readyLibrary(aim.remember), () => () => []);
   let ready: { card: Card; last?: RuntimeBank; request: AbortController } | null = null;
   function releasePose() {
     if (!ready) return;
@@ -671,7 +672,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (!last || request.signal.aborted) return;
     // Never delay the input or play an incomplete gesture. A failed load keeps the lit still.
     const animate = motionOn();
-    await card.piece.preload(animate ? track.map(c => c.bank) : [last]);
+    const lifting = card.piece.preload(animate ? track.map(c => c.bank) : [last]);
+    if (animate) aim.prepare(card.army, selection[2].map(t => facingFor(card.piece.square,t,scene.flipped)), card.character);
+    await lifting;
     if (ready?.request !== request || disposed || busy || !card.piece.visible) return;
     ready.last = last;
     if (!animate || !motionOn()) void card.piece.play(last);
@@ -997,14 +1000,14 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         let curFacing: string | undefined;
         for (const [i, victimSq] of victims.entries()) {
           const f = facingFor(at, victimSq, scene.flipped), victim = cards.get(victimSq);
-          if (!mover.symbol && !banksOf(mover.character, mover.army).length) await wait(loadBanks(mover.character, mover.army), 350);
-          const attack = attackBankOf(banksOf(mover.character, mover.army), f);
+          if (!archer && !mover.symbol && !banksOf(mover.character, mover.army).length) await wait(loadBanks(mover.character, mover.army), 350);
+          const attack = archer ? aim.ready(mover.army, f) : attackBankOf(banksOf(mover.character, mover.army), f);
           const dist = Math.max(Math.abs((victimSq & 7) - (at & 7)), Math.abs((victimSq >> 3) - (at >> 3)));
           const timing = captureTiming(piece, dist);
           const dive = piece === 'knight' && !powerVfx && !ranged && dist > 1 && fx() && knightArc(at, victimSq, scene.flipped);
           // A melee striker walks (or leaps) up to its stop-short point before its victim.
           if (!ranged && !dive && dist > 1 && live()) await travel(mover, at, victimSq, f, 1, TILE_SIZE * chore.stopShortRatio, curFacing, { overrideMs: timing.approach, curve: moveCurve });
-          else await turnToward(mover, f, null, curFacing);
+          else if (!archer) await turnToward(mover, f, null, curFacing);
           curFacing = f;
           if (!live()) break;
           const contactMs = (attack?.contactMs ?? (attack ? attack.durationMs * 0.5 : 300)) * factor();
@@ -1041,6 +1044,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const strike = () => {
             if (landed || !live()) return;
             landed = true;
+            const bite = tier && !attack && fx() && aim.bite(mover.army);
+            if (bite) void mover.piece.play(bite, { durationMs: bite.durationMs * factor() });
             if (archer) cues.archerHit();
             if (fx()) held = impact(hit.hitStopMs, hit.thump, hit.dir);
             defeat();
@@ -1102,7 +1107,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           land(mover, action.to);
           curFacing = stepFacing;
         }
-        if (live() && !sacrifices) await turnBack(mover, curFacing ?? facing);
+        if (live() && !sacrifices) {
+          if (archer) void mover.piece.play(stillFor(mover, mover.piece.pieceCode));
+          else await turnBack(mover, curFacing ?? facing);
+        }
       } else if (step.kind === 'quiet-move') {
         mover.piece.square = action.to;
         await travel(mover, action.from, action.to, facing, 1, 0, undefined, { curve: moveCurve });
@@ -1271,7 +1279,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       releasePose();
       const own = generation, before = position, start = performance.now();
       busy = true; skipped = false;
-      activeCaptures = 'kind' in action ? [] : action.captures;
+      activeCaptures = 'kind' in action ? [] : action.shove ? [action.shove.from] : action.captures;
       // Only the computer (or a replay) plays during the pop-up (a tap ends it): its move waits for the cards to stand.
       if (intro) { const left = intro.plan.uprightS - intro.t; if (left > 0) await wait(left * 1000, left * 1000); }
       endIntro();
