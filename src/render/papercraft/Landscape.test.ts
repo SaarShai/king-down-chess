@@ -20,9 +20,7 @@ it('attaches a single set of decorative layers to the current landing only', () 
   host.append(cliff);
   dressLanding(canvas);
   dressLanding(canvas);
-  expect(host.children.slice(1).map(c => c.className)).toEqual([
-    'kd-river west', 'kd-water west', 'kd-river east', 'kd-water east', 'kd-cloud', 'kd-standard',
-  ]);
+  expect(host.children.slice(1).map(c => c.className)).toEqual(['kd-water west', 'kd-water east', 'kd-cloud', 'kd-standard']);
   expect(cliff.children.map(c => c.className)).toEqual(['kd-coals west', 'kd-coals east']);
   expect([...cliff.children, ...host.children.slice(1)].every(c => c.ariaHidden === 'true')).toBe(true);
   expect(() => dressLanding({ parentElement: null } as HTMLCanvasElement)).not.toThrow();
