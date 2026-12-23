@@ -186,7 +186,15 @@ async function asset(request) {
   // Module requests carry Origin; install requests do not. Ignore only Vary.
   const hit = await cache?.match(request, { ignoreVary: true }).catch(() => undefined);
   if (hit) return hit;
-  const response = await fetch(request);
+  let response;
+  try { response = await fetch(request); }
+  catch (error) {
+    // Offline, a hand card that was never drawn shows the small picture from the install.
+    const small = new URL(request.url).pathname.includes('/ui/hand/')
+      && await cache?.match(request.url.replace('/ui/hand/', '/ui/card-faces/'), { ignoreVary: true }).catch(() => undefined);
+    if (small) return small;
+    throw error;
+  }
   if (cache && cacheable(request, response)) {
     try { await cache.put(publicKey(request), response.clone()); } catch { /* Keep the network response. */ }
   }

@@ -59,12 +59,12 @@ it('selects the local loader, static and dynamic graph, AI worker, CSS and asset
   expect(precache.every(file => allowlist.includes(file))).toBe(true);
 });
 
-it('installs the small hand art and leaves full detail for the reader', () => {
+it('installs the small card art and leaves the hand pictures and full detail for first use', () => {
   const { bundle, files } = fixture();
-  const thumb = 'ui/card-faces/freeze.webp', face = 'ui/cards/freeze.webp';
-  const selected = offlineCacheFiles(bundle, root, [...files, thumb, face, 'icons/crown-512.png']);
+  const thumb = 'ui/card-faces/freeze.webp', face = 'ui/cards/freeze.webp', hand = 'ui/hand/freeze.webp';
+  const selected = offlineCacheFiles(bundle, root, [...files, thumb, face, hand, 'icons/crown-512.png']);
   expect(selected.precache).toContain(thumb);
-  for (const file of [face, 'icons/crown-512.png']) {
+  for (const file of [face, hand, 'icons/crown-512.png']) {
     expect(selected.allowlist).toContain(file);
     expect(selected.precache).not.toContain(file);
   }
