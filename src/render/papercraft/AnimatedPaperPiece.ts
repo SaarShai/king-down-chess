@@ -132,7 +132,7 @@ const defaultLoad = async (url: string, mobile: boolean, again = false): Promise
   img.crossOrigin = 'anonymous';
   if (url.startsWith('/ui/pieces/')) img.fetchPriority = 'high';
   if (!again) { img.src = url; await img.decode(); return img; }
-  // WebKit keeps a failed image in its memory cache: a new try needs a new request.
+  // A new Image may get the old answer from the memory of the page: a new try makes a new request.
   const response = await fetch(url, { cache: 'reload' });
   if (!response.ok) throw new Error(`${response.status} ${url}`);
   const local = URL.createObjectURL(await response.blob());
