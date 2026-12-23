@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
-import { countGame, folded, loadProgress, markTried, NO_PROGRESS, notePlayed, noteSetup, PROGRESS_KEY, readProgress, resultOffer, showNudge } from './progress';
+import { FIRST_DEAL } from '../../first-deal';
+import { countGame, folded, loadProgress, markTried, newArmyIsNews, NO_PROGRESS, notePlayed, noteSetup, PROGRESS_KEY, readProgress, resultOffer, showNudge } from './progress';
 
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }; };
 const source = (name: string) => readFileSync(`src/interface/play/${name}`, 'utf8');
@@ -107,4 +108,23 @@ it('New Game starts the player as Light and reveals folded features on request',
   expect(setup).toContain('const inMore = custom || unfolded ? [] : folded(loadProgress(), draft.setup);');
   expect(setup).toContain("toggle.setAttribute('aria-expanded', 'false');");
   expect(source('main.ts')).toContain("let sideChoice: SideChoice = 'light'");
+});
+
+it('says once that the army is new: on the first drawn army, not on the taught one, a set position or an own arrangement', async () => {
+  const kept = new Map<string, string>(), store = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value); } };
+  const drawn = { back: 'RNBQKBNR', options: {} };
+  expect(newArmyIsNews({ ...drawn, back: FIRST_DEAL }, store)).toBe(false);
+  expect(newArmyIsNews({ ...drawn, fen: '4k3/8/8/8/8/8/8/4K3 w - - 0 1' }, store)).toBe(false);
+  expect(newArmyIsNews({ ...drawn, options: { arrangement: 'manual' } }, store)).toBe(false);
+  expect(kept.size).toBe(0);
+  expect(newArmyIsNews(drawn, store)).toBe(true);
+  expect(newArmyIsNews(drawn, store)).toBe(false);
+  // After a reload the stored mark answers. A browser that keeps nothing says it once for each visit.
+  vi.resetModules();
+  const later = await import('./progress');
+  expect(later.newArmyIsNews(drawn, store)).toBe(false);
+  vi.resetModules();
+  const blocked = await import('./progress'), none = { getItem: () => { throw Error('blocked'); }, setItem: () => { throw Error('blocked'); } };
+  expect(blocked.newArmyIsNews(drawn, none)).toBe(true);
+  expect(blocked.newArmyIsNews(drawn, none)).toBe(false);
 });

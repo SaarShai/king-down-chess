@@ -80,7 +80,7 @@ import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, 
 import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, firstSquare, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
 import { movesPlayed } from './move-count';
-import { countGame, loadProgress, markTried, notePlayed, noteSetup, resultOffer } from './progress';
+import { countGame, loadProgress, markTried, newArmyIsNews, notePlayed, noteSetup, resultOffer } from './progress';
 import { SEAL_COUNT, sealsEarned } from './seals';
 import { openingAtPlay, storageBlocked } from './first/visit';
 import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesFor, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
@@ -273,6 +273,8 @@ let arrangement: Arrangement | undefined, arrangementGame = '';
 let trySpotlight: TrySpotlight | null = null, cheered: TrySpotlight | null = null;
 // The choices from before a try link: a try scene plays its own, and the next full game takes these back.
 let beforeTry: Choices | null = null;
+/** The opening help of this match says that the army is new (progress.ts). */
+let armyNews = false;
 let playedOptions = options;
 let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
 let resultSeen = false, resultScore: ReturnType<typeof rivalScore>;
@@ -1477,6 +1479,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   trySpotlight = freshDraft && 'spotlight' in freshDraft ? freshDraft.spotlight : null;
   // The battle has its own level, side and army. The choices of the player's next match stay.
   const fight = gauntletActive || onlineActive ? undefined : battleAt((resumed ?? freshDraft)?.game ?? game);
+  if (!memory) armyNews = !!freshDraft && !fight && !('spotlight' in freshDraft) && newArmyIsNews(freshDraft);
   if (resumed) {
     if (!memory) beforeTry = null;
     ({ game, draft } = resumed); level = resumed.level; gameLevel = fight ? BATTLE_LEVEL : level; player = resumed.player;
@@ -3528,7 +3531,7 @@ function declinedByMove(state: PeopleState) {
 }
 /** Announce the goal only when it is the active instruction. */
 function turnWords(state: string | null) {
-  return detail.querySelector('.play-goal') ? `${text.openingGoal}. ${text.goalHelp}` : state;
+  return detail.querySelector('.play-goal') ? `${text.openingGoal}. ${armyNews ? text.newArmy : text.goalHelp}` : state;
 }
 /** The small turn state of the B reader (design section 4, column "Turn state"). */
 function turnState(mine: boolean, code: number): string {
@@ -3668,7 +3671,7 @@ function readerModel(looking?: number): ReaderModel {
       m.secondary = [line('play-instruction play-goal battle-line', `“${fight.line}”`)];
     } else if (idle && !gauntletActive && !trySpotlight && m.state === text.ready && fresh()) {
       m.title = text.openingGoal;
-      m.secondary = [line('play-instruction play-goal', text.goalHelp)];
+      m.secondary = [line('play-instruction play-goal', armyNews ? text.newArmy : text.goalHelp)];
     } else {
       const opening = form === 'wide' ? 'Select a piece for moves. Hold it for its rule.'
         : 'Tap for moves. Hold a piece for its rule.';

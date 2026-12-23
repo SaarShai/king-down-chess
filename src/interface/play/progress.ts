@@ -3,6 +3,7 @@
  * with Powers or Cards, and the answer to the "Try Powers + Cards" offer. New Game folds Powers and Cards into "More"
  * until the player knows them; the result card offers both for the first 5 games. No DOM.
  */
+import { FIRST_DEAL } from '../../first-deal';
 import { hasCards, hasPowers, type GameType } from './saved';
 
 export const PROGRESS_KEY = 'kingdown.progress';
@@ -83,3 +84,13 @@ export const showNudge = (p: Progress, setup: GameType): boolean =>
 /** The offer beside Review game. After a loss, the next puzzle comes first until the first act of Learn is solved. */
 export const resultOffer = (p: Progress, setup: GameType, lost: boolean, firstActOpen: () => boolean): 'puzzle' | 'powers' | undefined =>
   !showNudge(p, setup) ? undefined : lost && firstActOpen() ? 'puzzle' : 'powers';
+
+const ARMY_KEY = 'kingdown.drawn-army';
+let armyTold = false;
+/** The first match deals the army that Home teaches, and the next ones draw. True once, for the first drawn army of a player. */
+export function newArmyIsNews(draft: { back: string; fen?: string; options: { arrangement?: string } }, store = local()): boolean {
+  if (armyTold || draft.fen || draft.back === FIRST_DEAL || draft.options.arrangement === 'manual') return false;
+  armyTold = true;
+  try { if (store?.getItem(ARMY_KEY)) return false; store?.setItem(ARMY_KEY, '1'); } catch { /* This visit remembers it. */ }
+  return true;
+}
