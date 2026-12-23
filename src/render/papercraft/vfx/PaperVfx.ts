@@ -890,6 +890,7 @@ export class PaperVfx {
     const timeline = this.timeline(id);
     if (timeline.beats.contact == null) return;
     this.env.lens.prepare();
+    this.env.ink.prepare();
     const fromSquare = striker.square;
     const inst = this.instance(timeline,{striker,fromSquare,toSquare});
     const lead = timelineLeadMs(timeline)+timeline.beats.contact;

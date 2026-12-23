@@ -123,6 +123,9 @@ export class Strike {
 
   /** These silhouettes live in the two warm ink draws. Do not build a second card on top of them. */
   draws(type: PaperTrackType): boolean {
+    // The board already advances a melee attacker. There is no actor for the
+    // generic hop or lean, but both would still need a timer and a primitive.
+    if (!this.inst.actor && (type==='hop' || type==='lean')) return true;
     if (this.arm) return type === 'slash' || type === 'star' || type === 'victim' || type === 'shock';
     if (type==='victim' && (this.queen || this.paladin || this.knight || this.bow)) return true;
     if (this.paladin) return type === 'star' || type === 'slash';

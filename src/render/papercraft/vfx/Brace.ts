@@ -57,7 +57,7 @@ export class Brace {
 
   /** The knees stay still. Turn above the belt, then let the outside fold
    * trail the shoulders. A small turn in depth shortens the far edge. */
-  fold(p: Vector3) {
+  fold(p: Vector3, c = Math.cos(this.angle), s = Math.sin(this.angle)) {
     const h = this.height, x = p.x / h, y = p.y / h;
     if (y<=.1) return;
     const side = Math.sign(this.angle);
@@ -65,7 +65,6 @@ export class Brace {
     const belt = mix((y-.1)/.35);
     // Rigid shoulders above a short flexible join. The outside strip turns
     // on its own line from the foot so a long weapon stays straight.
-    const c = Math.cos(this.angle), s = Math.sin(this.angle);
     const rise = y-.29;
     const dx = x*(c-1)+rise*s;
     const dy = rise*(c-1)-x*s;
@@ -100,11 +99,14 @@ export class Brace {
 
   private write() {
     this.drawn = this.angle;
-    const p = this.front.attributes.position;
+    const p = this.front.attributes.position, xyz = p.array;
+    const c = Math.cos(this.angle), s = Math.sin(this.angle);
     for (let i=0; i<p.count; i++) {
       this.temp.set(this.rest[2*i],this.rest[2*i+1],0);
-      this.fold(this.temp);
-      p.setXYZ(i,this.temp.x,this.temp.y,this.temp.z);
+      this.fold(this.temp,c,s);
+      xyz[i*3] = this.temp.x;
+      xyz[i*3+1] = this.temp.y;
+      xyz[i*3+2] = this.temp.z;
     }
     p.needsUpdate = true;
   }

@@ -488,7 +488,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (action.selfRemove && own) keys.add(own);
     try {
       const next = after ?? rules.makeMove(before, action), king = next.board.findIndex(v => !!v && typeOf(v) === K && colorOf(v) === next.turn);
-      if (king >= 0 && !rules.legalMoves(next).length) keys.add(bowKey(kingDesignOf(rules, next.turn), next.turn ? 'black' : 'white'));
+      // The bow only needs to know whether a reply exists. Stop at the first legal one.
+      if (king >= 0 && ['checkmate','stalemate'].includes(rules.status(next))) keys.add(bowKey(kingDesignOf(rules, next.turn), next.turn ? 'black' : 'white'));
     } catch { /* an odd position: no bow to load */ }
     return [...keys];
   }
@@ -1449,10 +1450,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       decrees.position(context, next);
       movableCache = { pos: null, squares: new Set() };
       kings = [kingDesignOf(rules, 0), kingDesignOf(rules, 1)];
+      const highlights = Object.keys(lit).length;
       lit = {};
       shownSelection = JSON.stringify([null, [], []]); selection = [null, [], []];
       if (intro || !introArmed) endIntro();   // a pop-up that runs ends; one that waits for its first frame waits on
-      syncPieces(!keep); syncEffects(false); applySelection(true);
+      if (!keep) syncPieces(true);
+      else if (highlights) drawMarks();
+      syncEffects(false); applySelection(true);
       holdIntro();
     },
     async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
