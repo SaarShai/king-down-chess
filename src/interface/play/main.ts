@@ -420,7 +420,8 @@ function refuse(message: string, square?: number, reason?: Refusal | null) {
   if (square != null && !freezeArmed()) cue('no');
   if (square != null) { const cell = cells[square]; cell.classList.remove('square-error'); void cell.offsetWidth; cell.classList.add('square-error'); }
   update();
-  if (reason && square != null) gameHelp?.showRefusal(reason, cells[square], helpAvoid());
+  // The reader already names a blocked path. Leave the intervening pieces visible.
+  if (reason && square != null && (reason.code !== 'path' || draft.length)) gameHelp?.showRefusal(reason, cells[square], helpAvoid());
   announce(message);
 }
 /** The choices that the person accepted: the stored setup and side choice, and the level of the saved game. */
