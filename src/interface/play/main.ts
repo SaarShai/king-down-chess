@@ -2030,9 +2030,12 @@ function afterStage(before: Position, move: Move) {
   staged = true; silentStage = move.power === 'freeze';
   drama.staged(game.context, before, move, draft.position);
   showSavedEdit(() => {
-    void animate(before, move, draft.position, !onlineActive); update();
+    const after = draft.position;
+    void animate(before, move, after, !onlineActive); update();
     const hint = keyed && draft.canFinish ? onlineActive ? text.sendHint : text.commitHint : '';
-    announce([stepLines().at(-1), controls.state.textContent, hint].filter(Boolean).join(' '));
+    const state = !onlineActive && after.turn !== player && game.context.inCheck(after) && draft.canFinish
+      ? 'Check. End turn, or undo.' : controls.state.textContent;
+    announce([stepLines().at(-1), state, hint].filter(Boolean).join(' '));
   });
 }
 /** Play one action on the board. Resolves when its playback ends (a board tap ends it at once). */
@@ -2045,7 +2048,9 @@ function animate(before: Position, move: Move, after: Position, marksInUpdate = 
   const turned = !move.pass && before.turn !== after.turn && game.context.inCheck(after);
   // The list of the position that the page already keeps (the game's, or the staged turn's) is not built again.
   const replies = () => after === game.pos ? game.legal : after === draft.now ? draft.legal : game.context.legalMoves(after);
-  const checkCue = turned ? replies().length > 0 ? finalCheckCue : drawCheckIn : !move.pass && newCheck(before, after) ? drawCheckIn : undefined;
+  // A staged check gets the same cue even when there is no reply. Only a committed mate goes straight to the result.
+  const checkCue = turned ? (draft.length || replies().length ? finalCheckCue : drawCheckIn)
+    : !move.pass && newCheck(before, after) ? drawCheckIn : undefined;
   // The marks follow the landed move: a check that ends or starts shows at the landing.
   const done = board.play(move, after, () => { action.landed = after; checkCue?.(after); drawMarks(); if (playingAction === action) castBeat(move, before); }).catch(error => { refuse(String(error)); }).finally(() => {
     if (playingAction === action) {
