@@ -533,7 +533,7 @@ const cases = {
     // A tint layer paints its full box on each frame of a sheet slide (WebKit CI, no GPU): no tint, no layer.
     const tintLayers = await setup.locator('.setup-figures').evaluate(node => ['::before', '::after'].map(part => getComputedStyle(node, part).content).join() + ' ' + getComputedStyle(node).isolation);
     check(tintLayers === 'none,none auto', `no tint draws no tint layer: ${tintLayers}`);
-    // Each extra layer under the slide costs the same CPU-only WebKit: the contact shadow and crest are backgrounds, the row is static.
+    // Each extra layer under the slide costs the same CPU-only WebKit: the kings and the crest draw none, the row is static.
     const stone = await setup.locator('.setup-figures, .setup-figure, .setup-vs').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).position + ' ' + getComputedStyle(node, '::before').content).join());
     check(stone === 'static none,relative none,static none,relative none', `the contact shadow and crest draw no layer: ${stone}`);
     // A layer that a king has must at least keep still: a slide then only copies it.

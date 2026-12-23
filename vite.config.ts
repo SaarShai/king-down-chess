@@ -305,7 +305,7 @@ export default defineConfig(({ command }) => {
       const { dest, status } = siteRoute(host, path, path === '/join.html' || existsSync(resolve(site, '.' + path)));
       if (dest === '/join.html') { res.setHeader('Content-Type', 'text/html'); res.end(JOIN_PAGE); return; }
       if (!status && dest === path) return next();
-      if (!status && ['/index.html', '/next.html'].includes(dest)) { req.url = dest; return next(); }
+      if (!status && (['/index.html', '/next.html'].includes(dest) || existsSync(resolve(site, '.' + dest)))) { req.url = dest; return next(); }
       res.statusCode = 404; res.setHeader('Content-Type', 'text/html');
       res.end(readFileSync(resolve(site, 'next.html')));
     });

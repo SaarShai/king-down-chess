@@ -40,7 +40,7 @@ export const scores: Record<Place, Score> = {
       file: 'answers', slot: 2.4, chords: 5,
       // Fm 0, Eb 1, Db 2, C 3, Bbm 4
       bars: [0, 0, 0, 1, 2, 2, 2, 1, 0, 3, 0, 1, 4, 2, 2, 1],
-      events: { capture: { row: 0, lufs: -21.7, level: -19.5 }, loss: { row: 1, lufs: -22.6, level: -19.5 }, check: { row: 2, lufs: -23.6, level: -19.5 }, power: { row: 3, lufs: -22.6, level: -20 } },
+      events: { capture: { row: 0, lufs: -21.7, level: -19.5 }, loss: { row: 1, lufs: -23, level: -19.5 }, check: { row: 2, lufs: -23.6, level: -19.5 }, power: { row: 3, lufs: -22.6, level: -20 } },
     },
   },
 };
