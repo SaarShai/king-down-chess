@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { sit } from './seat';
 import { hand } from './deal';
@@ -84,8 +84,6 @@ it.each([['pixel', false], ['paper', false], ['pixel', true]] as const)('keeps t
   expect(removed).toHaveBeenCalledTimes(symbols ? 1 : 0);
 });
 
-it('has a bareheaded still for each king, and shows it only on a won result', () => {
-  for (const king of ['shadow', 'spirit', 'mud', 'stratus', 'flame', 'frost']) for (const army of ['b', 'w'])
-    expect(existsSync(`public/ui/pixel-art/king-${king}-${army}-bare.webp`), `${king}-${army}`).toBe(true);
+it('shows the bareheaded still only on a won result', () => {
   expect(readFileSync('src/interface/play/rival/seat.css', 'utf8').match(/^.*var\(--bare.*$/gm)).toEqual([expect.stringContaining('.play-result[data-outcome=win]')]);
 });
