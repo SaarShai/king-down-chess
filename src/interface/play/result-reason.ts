@@ -132,10 +132,10 @@ function wasFrozen(game: Match, turns: readonly Turn[], index: number, square: n
 
 /** The blow of the winner that moved the match most and stayed. */
 function bestBlow(game: Match, turns: readonly Turn[], winner: Color, mine: boolean, enough: number): (Clause & { turn: number }) | null {
-  // Only a capture, a promotion or a power changes the material, so most turns keep the lead of the turn before.
+  // Only a capture, a promotion, a power or a piece that leaves changes the material, so most turns keep the lead of the turn before.
   const leads: number[] = [];
   turns.forEach((turn, i) => {
-    const quiet = i > 0 && game.history.slice(turns[i - 1].start, turn.start).every(({ move }) => !move.captures.length && !move.promo && !move.power);
+    const quiet = i > 0 && game.history.slice(turns[i - 1].start, turn.start).every(({ move }) => !move.captures.length && !move.promo && !move.power && !move.selfRemove);
     leads.push(quiet ? leads[i - 1] : leadOf(game.history[turn.start].pos, winner));
   });
   leads.push(leadOf(game.pos, winner));
