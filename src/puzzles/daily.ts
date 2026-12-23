@@ -46,7 +46,8 @@ export function recordSolve(s: DailyPuzzleState, now: Date, earlier = false): Da
   // A board kept open past midnight belongs to its opening date. Only a visit through Earlier sets is practice.
   const completedOnDate = earlier ? dayKey(now) : dateOfSet(s.activeSetNumber);
   const consecutive = s.completedOnDate === dateOfSet(s.activeSetNumber - 1);
-  const streak = earlier ? 0 : consecutive ? s.streak + 1 : 1;
+  const sameDate = s.completedOnDate === completedOnDate;
+  const streak = earlier ? 0 : consecutive ? s.streak + 1 : sameDate ? Math.max(1, s.streak) : 1;
   return { ...s, results, missed: false, completedSetNumber: s.activeSetNumber, completedOnDate, streak };
 }
 
@@ -65,10 +66,14 @@ export const DAILY_PUZZLES_SITE = 'https://kingdown.dev/?daily=1';
 export const sealGrid = (results: readonly SealResult[]): string =>
   Array.from({ length: PUZZLES_PER_SET }, (_, i) => results[i] === 'clean' ? '🥇' : results[i] === 'retry' ? '🥈' : '⬜').join('');
 
+const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+export const setDateLabel = (n: number) => dateFormat.format(new Date(dateOfSet(n)));
+export const streakLabel = (s: DailyPuzzleState) => isComplete(s) && s.streak > 0 ? `${s.streak}-day streak` : null;
+
 /** The share text: no board, no move, no square. "⚔️ King Down Daily #1 · 3/3 · 🥇🥇🥈". */
 export function dailyShareText(s: DailyPuzzleState): string {
   const lines = [`⚔️ King Down Daily #${s.activeSetNumber} · ${s.results.length}/${PUZZLES_PER_SET} · ${sealGrid(s.results)}`];
-  if (s.streak > 0 && isComplete(s)) lines.push(`🔥 Streak: ${s.streak}`);
+  lines.push([setDateLabel(s.activeSetNumber), streakLabel(s)].filter(Boolean).join(' · '));
   lines.push(DAILY_PUZZLES_SITE);
   return lines.join('\n');
 }

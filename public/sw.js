@@ -118,7 +118,7 @@ self.addEventListener('activate', event => {
 });
 
 /** The files of the Pixel board style in this build. The install leaves them out; a player who chose Pixel asks for them. */
-const PIXEL = ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|atlas)[\w-]*\.(?:js|webp)|ui\/pixel\/[\w-]+\.webp)$/.test(file));
+const PIXEL = ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp)|ui\/pixel\/[\w-]+\.webp)$/.test(file));
 async function keepPixel() {
   // The request can come before the activate event ends. It only adds files, as a fetch does, so it needs no active-worker check.
   // One failed file does not stop the others: it can enter the cache on use.

@@ -64,25 +64,28 @@ function print(mesh: THREE.InstancedMesh, x: number, y: number, z: number, w: nu
   mesh.setColorAt(mesh.count++, weight.setRGB(opacity, pair, row));
 }
 
+export interface SoleProjection { foot: THREE.Vector3; stride: number }
 export interface GroundedPiece extends PaperPieceHandle {
+  /** A screen-aligned figure supplies its projected sole and world units per hundredth of height. */
+  projectFeet?(): SoleProjection;
   readonly currentBank?: (RuntimeBank & { planted?: readonly Sole[] }) | null;
   readonly footOpacity?: number;
   readonly yScale?: number;
 }
 
-export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand: number, ground: number, sin = 0, cos = 1): void {
+export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand: number, ground: number, sin = 0, cos = 1, stamp?: SoleProjection): void {
   stand *= p.footOpacity ?? 1;
   if (!stand) return;
   // During a strike the hinge steps away from the root while its logical square stays put.
   planted.copy(p.hingeGroup.position);
   if (planted.lengthSq() && p.hingeGroup.parent) planted.applyQuaternion(p.hingeGroup.parent.quaternion);
-  const { x, y, z } = planted.multiplyScalar(p.root.scale.x).add(p.root.position);
+  const { x, y, z } = stamp?.foot ?? planted.multiplyScalar(p.root.scale.x).add(p.root.position);
   const bank = p.currentBank;
   const black = bank?.army === 'black' && bank.character !== 'symbol';
   const layout: Layout = black ? mesh.userData.black : mesh.userData.white;
   const feet = bank?.planted || layout[bank?.character ?? ''] || CENTRE;
   const hop = Math.min(1, Math.max(0, (y - ground) / (0.35 * TILE_SIZE)));
-  const stride = p.height * p.root.scale.x * p.hingeGroup.scale.x / (p.yScale ?? 1) / 100;
+  const stride = stamp?.stride ?? p.height * p.root.scale.x * p.hingeGroup.scale.x / (p.yScale ?? 1) / 100;
   const unit = Math.abs(stride); // A mirrored fighter moves its soles, never the width of their shadows.
   const left = feet[0][0], right = feet[feet.length - 1][1];
   const span = (right - left) * unit;

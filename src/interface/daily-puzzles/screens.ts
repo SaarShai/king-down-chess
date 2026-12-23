@@ -7,8 +7,7 @@ import { puzzleSheet, vignette } from '../play/journey';
 import { button, setButtonState } from '../ui/kit.js';
 import { SHARE_DONE } from '../gauntlet/chronicle';
 import { el, heartsLabel, trapTab, viewId, type BattleStatus, type GauntletView, type ShareOutcome } from '../gauntlet/view-types';
-import { dateOfSet } from '../../puzzles/daily-calendar';
-import { SEAL_NUMERALS, SEAL_TITLES, SET_HEARTS, isComplete, type DailyPuzzleState } from '../../puzzles/daily';
+import { SEAL_NUMERALS, SEAL_TITLES, SET_HEARTS, isComplete, setDateLabel, streakLabel, type DailyPuzzleState } from '../../puzzles/daily';
 import type { PuzzleCategory, TacticPuzzle } from '../../puzzles';
 
 /** The element of each puzzle, as the Start folio names it: no square, no move. */
@@ -21,7 +20,7 @@ export const sealName = (index: number): string => `Seal ${SEAL_NUMERALS[index]}
 export const RETRY_AT_ZERO = 'You can keep trying at zero hearts.';
 
 export interface SealNode { index: number; status: BattleStatus; label: string }
-/** The three seals: gold for a clean solve, crimson after a retry, a ring for the puzzle in play. */
+/** The three seals: gold for a clean solve, teal after a retry, a ring for the puzzle in play. */
 export function sealNodes(s: DailyPuzzleState): SealNode[] {
   const done = isComplete(s);
   return [0, 1, 2].map(index => {
@@ -105,9 +104,6 @@ export function renderPuzzleNext(onNext: () => void): GauntletView<never> {
   return { element: next, update() {}, focus: () => next.focus({ preventScroll: true }), dispose: () => next.remove() };
 }
 
-const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-export const setDate = (n: number) => dateFormat.format(new Date(dateOfSet(n)));
-
 type NextSet = { label: string; open(): void };
 
 interface DailyLinks {
@@ -160,7 +156,7 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: DailyLinks &
     const title = el('h2', 'kd-gauntlet-title', actions.earlier ? 'Daily #' + next.state.activeSetNumber : view.heading);
     title.id = titleId;
     title.tabIndex = -1;
-    head.append(title, el('span', 'kd-gauntlet-tag', actions.earlier ? setDate(next.state.activeSetNumber) : view.tag));
+    head.append(title, el('span', 'kd-gauntlet-tag', actions.earlier ? setDateLabel(next.state.activeSetNumber) : view.tag));
     const trail = el('ol', `kd-gauntlet-trail kd-daily-trail ${actions.onPick ? 'kd-daily-trail-preview' : 'kd-daily-trail-progress'}`);
     trail.setAttribute('aria-label', 'The three puzzles');
     const picks: HTMLButtonElement[] = [];
@@ -235,10 +231,10 @@ export function puzzleChronicleView(s: DailyPuzzleState): PuzzleChronicleView {
   const clean = s.results.filter(r => r === 'clean').length;
   return {
     heading: `Daily #${s.activeSetNumber} Complete!`,
-    tag: setDate(s.activeSetNumber),
+    tag: setDateLabel(s.activeSetNumber),
     cleared: `${s.results.length}/3 puzzles`,
     clean: `${clean} of 3 clean`,
-    streak: s.streak > 0 ? `Daily streak: ${s.streak}` : null,
+    streak: streakLabel(s),
     next: 'Three new puzzles tomorrow.',
     stats: [
       { term: 'Puzzles', value: `${s.results.length}/3`, label: `${s.results.length} of 3 puzzles solved` },

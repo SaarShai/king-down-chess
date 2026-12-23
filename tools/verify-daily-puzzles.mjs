@@ -362,8 +362,14 @@ try {
     const first = page.getByRole('button', { name: 'Daily #1, 30 Nov 2026, continue puzzle 2' });
     assert.equal(await first.locator('[data-status=clean]').count(), 1, 'the list shows the first seal');
     await noFaults(page, 'the list of earlier sets at 375', { fit: true });
+    const colours = seals => seals.evaluateAll(items => items.slice(0, 2).map(item => {
+      const style = getComputedStyle(item);
+      return [style.color, style.backgroundImage, style.backgroundColor];
+    }));
+    const miniature = await colours(first.locator('.kd-daily-small-seal'));
     await first.click();
     await page.getByRole('button', { name: 'Continue · Puzzle 2', exact: true }).waitFor();
+    assert.deepEqual(await colours(page.locator('.kd-daily-trail-seal')), miniature, 'the seals keep their colours on Start');
     await page.keyboard.press('Escape');
     assert.equal(await first.evaluate(button => button === document.activeElement), true, 'Escape returns focus to the earlier set');
     await page.getByRole('button', { name: 'Back to Daily', exact: true }).click();
@@ -429,7 +435,7 @@ try {
     assert.equal(await page.locator('.play-toast').count(), 0, 'no message over puzzle 2');
     note('1280x800: the cheer of puzzle 1 shows in the narrator of the solved board; puzzle 2 opens with no message on it');
     assert.deepEqual(await seals(page), ['won-retry', 'current', 'locked']);
-    note('1280x800: puzzle 1 solved after the retry: a crimson retry seal');
+    note('1280x800: puzzle 1 solved after the retry: a teal seal');
     await shot(page, '03-puzzle2-desktop-1280.png');
     await play(page, SET_ONE[1].steps);
     // The only save: the Guard blocks at the hundredth half-move, and the 50-move draw solves the puzzle.
@@ -462,6 +468,7 @@ try {
     if (engine(browser) === 'chromium') {
       const text = await page.evaluate(() => navigator.clipboard.readText());
       assert.equal(text.split('\n')[0], '⚔️ King Down Daily #1 · 3/3 · 🥈🥇🥇');
+      assert.equal(text.split('\n')[1], '30 Nov 2026 · 1-day streak');
       assert.ok(!/today/i.test(text), 'the share text has no parked word');
       note(`share: a 1200x630 PNG and the text "${text.split('\n').join(' / ')}"`);
       assert.equal(await page.locator('.kd-daily-share-status').innerText(), 'Picture saved. Result copied.');

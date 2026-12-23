@@ -72,7 +72,7 @@
       // until the paper styles load (play/main.ts removes data-skin-pending; at most 2.5 s), so Daylight does not flash.
       (function () {
         var root = document.documentElement, board = null, style = null, failed = false;
-        try { board = new URLSearchParams(location.search).get('board'); } catch (e) {}
+        try { var query = new URLSearchParams(location.search); board = query.get('board') || (query.get('figures') === 'pixel' ? 'pixel' : null); } catch (e) {}
         try { style = localStorage.getItem('kingdown.board-style'); } catch (e) {}
         try { failed = sessionStorage.getItem('kingdown.paper-failed') === '1'; } catch (e) {}
         var paper = board === 'paper' || board === 'pixel' || (board !== 'painted' && board !== 'classic' && (style === 'pixel' || (style !== 'classic' && !failed && typeof WebGL2RenderingContext === 'function')));
