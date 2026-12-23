@@ -70,3 +70,17 @@ export function needsPower(context: GameRules, before: Position, move: Move): bo
   plainGame(context).genPiece(before.board as Uint8Array, move.from, 'all', moves);
   return !moves.some(m => m.to === move.to && m.captures.length === move.captures.length && m.captures.every((sq, i) => sq === move.captures[i]));
 }
+/** Control and Mimic: the friendly piece whose movement this move borrows. */
+export function cardLender(context: GameRules, before: Position, move: Move): number | undefined {
+  if (move.power !== 'control' && move.power !== 'mimic') return;
+  const own = before.board[move.from];
+  for (let sq = 0; sq < 64; sq++) {
+    const value = before.board[sq];
+    if (!value || colorOf(value) !== before.turn || [K, P, typeOf(own)].includes(typeOf(value))) continue;
+    if (move.power === 'control' && Math.max(Math.abs((sq & 7) - (move.from & 7)), Math.abs((sq >> 3) - (move.from >> 3))) !== 1) continue;
+    const board = new Uint8Array(before.board), borrowed: Move[] = [];
+    board[move.from] = value;
+    context.genPiece(board, move.from, 'all', borrowed);
+    if (borrowed.some(m => m.to === move.to && m.captures.length === move.captures.length && m.captures.every((s, i) => s === move.captures[i]))) return sq;
+  }
+}
