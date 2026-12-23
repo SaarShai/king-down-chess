@@ -77,32 +77,33 @@ The 34 files in `public/audio/foley/` come from the foley passes of 2026-11-29 (
 
 # Spectators
 
-The 24 files in `public/audio/crowd/` combine original wordless synthesis and room reflections with [Kenney RPG Audio](https://kenney.nl/assets/rpg-audio) by Kenney Vleugels.
-Each row identifies the recorded layers. The voices and handclaps use generated air, pulses and resonance, without speech or music samples.
+The 24 clips in `public/audio/crowd/` use original, wordless arrangements. Only finished audio ships with the game.
+The local speech tool and its English voice weights use [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). The table distinguishes that source licence from the finished recordings.
+The handclaps combine original percussion with [Kenney RPG Audio](https://kenney.nl/assets/rpg-audio) by Kenney Vleugels under CC0 1.0.
 
-| File | Original synthesis and recorded layers | Licence |
+| File | Source | Source terms |
 | --- | --- | --- |
-| `ooh-a.mp3` | Low falling voices with Kenney `cloth2`. | CC0 1.0 and original work |
-| `ooh-b.mp3` | Low falling voices with Kenney `cloth3`. | CC0 1.0 and original work |
-| `ooh-c.mp3` | Low falling voices with Kenney `cloth4`. | CC0 1.0 and original work |
-| `murmur-a.mp3` | Rising murmur with Kenney `cloth2`. | CC0 1.0 and original work |
-| `murmur-b.mp3` | Rising murmur with Kenney `cloth3`. | CC0 1.0 and original work |
-| `murmur-c.mp3` | Rising murmur with Kenney `cloth4`. | CC0 1.0 and original work |
-| `breath-a.mp3` | Short intake of breath with Kenney `cloth2`. | CC0 1.0 and original work |
-| `breath-b.mp3` | Short intake of breath with Kenney `cloth3`. | CC0 1.0 and original work |
-| `breath-c.mp3` | Short intake of breath with Kenney `cloth4`. | CC0 1.0 and original work |
-| `whoa-a.mp3` | Surprised voices with Kenney `cloth2`. | CC0 1.0 and original work |
-| `whoa-b.mp3` | Surprised voices with Kenney `cloth3`. | CC0 1.0 and original work |
-| `whoa-c.mp3` | Surprised voices with Kenney `cloth4`. | CC0 1.0 and original work |
-| `hush-a.mp3` | Quick hush with Kenney `cloth2`. | CC0 1.0 and original work |
-| `hush-b.mp3` | Quick hush with Kenney `cloth3`. | CC0 1.0 and original work |
-| `hush-c.mp3` | Quick hush with Kenney `cloth4`. | CC0 1.0 and original work |
-| `cheer-a.mp3` | Cheer and handclaps with Kenney `cloth2` and `dropLeather`. | CC0 1.0 and original work |
-| `cheer-b.mp3` | Cheer and handclaps with Kenney `cloth3` and `dropLeather`. | CC0 1.0 and original work |
-| `cheer-c.mp3` | Cheer and handclaps with Kenney `cloth4` and `dropLeather`. | CC0 1.0 and original work |
-| `sigh-a.mp3` | Falling sigh with Kenney `cloth2`. | CC0 1.0 and original work |
-| `sigh-b.mp3` | Falling sigh with Kenney `cloth3`. | CC0 1.0 and original work |
-| `sigh-c.mp3` | Falling sigh with Kenney `cloth4`. | CC0 1.0 and original work |
-| `claps-a.mp3` | Scattered handclaps with Kenney `cloth2` and `dropLeather`. | CC0 1.0 and original work |
-| `claps-b.mp3` | Scattered handclaps with Kenney `cloth3` and `dropLeather`. | CC0 1.0 and original work |
-| `claps-c.mp3` | Scattered handclaps with Kenney `cloth4` and `dropLeather`. | CC0 1.0 and original work |
+| `ooh-a.mp3` | Falling vowels, 8 local vocal layers. | Apache 2.0 tools and weights |
+| `ooh-b.mp3` | Falling vowels, 12 local vocal layers. | Apache 2.0 tools and weights |
+| `ooh-c.mp3` | Falling vowels, 16 local vocal layers. | Apache 2.0 tools and weights |
+| `murmur-a.mp3` | Rising murmur, 8 local vocal layers. | Apache 2.0 tools and weights |
+| `murmur-b.mp3` | Rising murmur, 12 local vocal layers. | Apache 2.0 tools and weights |
+| `murmur-c.mp3` | Rising murmur, 16 local vocal layers. | Apache 2.0 tools and weights |
+| `breath-a.mp3` | Short intake of breath, 8 local vocal layers. | Apache 2.0 tools and weights |
+| `breath-b.mp3` | Short intake of breath, 12 local vocal layers. | Apache 2.0 tools and weights |
+| `breath-c.mp3` | Short intake of breath, 16 local vocal layers. | Apache 2.0 tools and weights |
+| `whoa-a.mp3` | Surprised voices, 8 local vocal layers. | Apache 2.0 tools and weights |
+| `whoa-b.mp3` | Surprised voices, 12 local vocal layers. | Apache 2.0 tools and weights |
+| `whoa-c.mp3` | Surprised voices, 16 local vocal layers. | Apache 2.0 tools and weights |
+| `hush-a.mp3` | Quick hush, 8 local vocal layers. | Apache 2.0 tools and weights |
+| `hush-b.mp3` | Quick hush, 12 local vocal layers. | Apache 2.0 tools and weights |
+| `hush-c.mp3` | Quick hush, 16 local vocal layers. | Apache 2.0 tools and weights |
+| `cheer-a.mp3` | Cheer, 17 local vocal layers, original handclaps with Kenney `cloth2` and `dropLeather`. | Apache 2.0 tools and weights plus CC0 1.0 and original work |
+| `cheer-b.mp3` | Cheer, 21 local vocal layers, original handclaps with Kenney `cloth3` and `dropLeather`. | Apache 2.0 tools and weights plus CC0 1.0 and original work |
+| `cheer-c.mp3` | Cheer, 24 local vocal layers, original handclaps with Kenney `cloth4` and `dropLeather`. | Apache 2.0 tools and weights plus CC0 1.0 and original work |
+| `sigh-a.mp3` | Falling sigh, 8 local vocal layers. | Apache 2.0 tools and weights |
+| `sigh-b.mp3` | Falling sigh, 12 local vocal layers. | Apache 2.0 tools and weights |
+| `sigh-c.mp3` | Falling sigh, 16 local vocal layers. | Apache 2.0 tools and weights |
+| `claps-a.mp3` | Scattered handclaps, original handclaps with Kenney `cloth2` and `dropLeather`. | CC0 1.0 and original work |
+| `claps-b.mp3` | Scattered handclaps, original handclaps with Kenney `cloth3` and `dropLeather`. | CC0 1.0 and original work |
+| `claps-c.mp3` | Scattered handclaps, original handclaps with Kenney `cloth4` and `dropLeather`. | CC0 1.0 and original work |

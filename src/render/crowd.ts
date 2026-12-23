@@ -68,8 +68,8 @@ function say(voice: Voice, strong: boolean, delay: number) {
       const source = ctx.createBufferSource(), gain = ctx.createGain();
       source.buffer = buffer;
       source.playbackRate.value = .978 + Math.random() * .044;
-      // Loudest 400 ms of each take is -21.4 LUFS in stereo before this trim.
-      gain.gain.value = voice === 'hush' ? .135 : strong ? .30 : .215;
+      // The voices peak near -20 LUFS over 400 ms before the trim and master bus.
+      gain.gain.value = voice === 'hush' ? .25 : strong ? .47 : .39;
       source.connect(gain).connect(soundOutput(ctx));
       source.onended = () => { active.delete(source); gain.disconnect(); };
       source.start();
