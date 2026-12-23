@@ -112,7 +112,7 @@ The handclaps combine original percussion with [Kenney RPG Audio](https://kenney
 
 The game uses original English lines for 17 figures. Both armies share the 193 files in `public/audio/cast/`.
 Each scene was made as a short video in Google Flow on the owner's subscription. Only its cleaned and cut sound ships; the pictures do not.
-**Open before a public release:** nobody has read the terms of Google Flow for sound in a released game. This table records the source, not a permission.
+The owner decided on 23 December 2026 to ship these voices, on from the start. The Google Flow terms that we found have no clear line about sound taken from a video; this table records the source.
 The production record is `lanes/sound-lead` of the owner's thousand run.
 
 | File | Line | Source |
