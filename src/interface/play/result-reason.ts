@@ -2,8 +2,8 @@
  * The one line of the result that says WHY the match went the way it did: "The Archer shot your Queen on move 9."
  * It reads the committed history only: piece values and board differences, no search, no evaluation, no net.
  *
- * No line is better than a wrong line. Each word of a line is a fact of one recorded step, and the step is named
- * only when its gain stayed: a trade, or a piece that the other side won back two turns later, is no reason.
+ * A loss names the most valuable piece lost outside an even trade. A win favours a lasting gain.
+ * Each line is a fact of one recorded step.
  */
 import type { Game } from '../../game';
 import { SHIPPED_VALUES } from '../../ai/piece-values';
@@ -34,7 +34,7 @@ interface Turn { side: Color; start: number; end: number }
 /** A gain below this is no reason: less than the smallest officer. */
 const SMALLEST = 250;
 /**
- * A loss names the blow that moved the match most (`chance`). A win names the one to be proud of, so there the size of
+ * When no capture explains a loss, consider other lasting gains. For a win the size of
  * the catch counts more, and a plain Bishop is a smaller story than the checkmate; a crown that the Bot gave up has no
  * checkmate to tell. Under the limit the ending is the reason.
  */
@@ -106,7 +106,7 @@ function clausesOf(game: Match, turns: readonly Turn[], index: number, mine: boo
     if (taken.length && name(code)) {
       const whom = victims(pos, taken, mine, type), value = taken.reduce((sum, victim) => sum + worth(victim), 0);
       const still = move.from === move.to, clause = { step, value };
-      if (move.power) out.push({ ...clause, kind: 'power', weight: 1.2, words: `${who} captured ${whom} with ${move.via ? 'Mirror' : spentName(move)}` });
+      if (move.power) out.push({ ...clause, kind: 'power', weight: 1.2, words: `${who} captured ${whom} with ${spentName(move)}` });
       else if (type === K && still) out.push({ ...clause, kind: 'power', weight: 1.2, words: `${mine ? 'Your ' : ''}Death Touch captured ${whom}` });
       else if (type === A && still) out.push({ ...clause, kind: 'shot', weight: 1.2, words: `${who} shot ${whom}` });
       else if (taken.length > 1) out.push({ ...clause, kind: 'chain', weight: 1.2, words: `${who} captured ${whom}` });
@@ -127,6 +127,32 @@ function wasFrozen(game: Match, turns: readonly Turn[], index: number, square: n
   const mark = before?.marks?.[side];
   return !!before && !!mark && mark.sq === square && before.board[square] === now.board[square]
     && game.context.markKind(before.turn, side, mark.ward) === 'frozen';
+}
+
+// Rank individual victims before the score for the whole turn. A small recapture or a large
+// starting advantage must not hide a Queen. Pair equal exchanges once, including delayed replies.
+function biggestLoss(game: Match, turns: readonly Turn[], winner: Color) {
+  const losses = turns.flatMap(({ side, start, end }, turn) => {
+    const victims = [];
+    for (let step = start; step < end; step++) {
+      const { pos, move } = game.history[step];
+      for (const sq of move.captures) {
+        const code = pos.board[sq];
+        if (code && colorOf(code) !== side) victims.push({ side, step, turn, value: worth(code) });
+      }
+    }
+    return victims;
+  });
+  const theirs = losses.filter(v => v.side !== winner);
+  const ours = losses.filter(v => v.side === winner);
+  for (const reply of theirs) {
+    const i = ours.findIndex(v => v.value === reply.value && Math.abs(v.turn - reply.turn) <= ANSWER);
+    if (i >= 0) ours.splice(i, 1);
+  }
+  const biggest = ours.sort((a, b) => b.value - a.value || b.turn - a.turn)[0];
+  if (!biggest) return null;
+  const clause = clausesOf(game, turns, biggest.turn, false).find(c => c.step === biggest.step);
+  return clause && { ...clause, turn: biggest.turn };
 }
 
 /** The blow of the winner that moved the match most and stayed. */
@@ -218,8 +244,8 @@ export function resultReason(game: Match, player: Color, { resigned = null, time
   const winner = (resigned !== null ? resigned ^ 1 : pos.turn ^ 1) as Color, mine = winner === player;
   const ahead = mine ? final : -final;
   if (timedOut && ahead < CLEARLY) return !mine && final >= CLEARLY ? line('You were ahead when your time ran out.', end - 1, 'time', lastTurn()) : null;
-  // A side that ends the match well behind did not win it with its captures.
-  const blow = ahead > -AHEAD ? bestBlow(game, turns, winner, mine, !mine ? ENOUGH.loss : resigned === null ? ENOUGH.win : ENOUGH.crown) : null;
+  const loss = !mine && !timedOut ? biggestLoss(game, turns, winner) : null;
+  const blow = loss ?? (ahead > -AHEAD ? bestBlow(game, turns, winner, mine, !mine ? ENOUGH.loss : resigned === null ? ENOUGH.win : ENOUGH.crown) : null);
   if (blow) return line(`${blow.words} on move ${moveOf(history, blow.step)}.`, blow.step, blow.kind, mine ? null : restart(blow.turn, BEFORE_BLOW));
   if (resigned !== null) return null;
   const by = mater(game, mine);
