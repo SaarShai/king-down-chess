@@ -25,9 +25,12 @@ export const captionOf = (score: Score) => score.ending === 'checkmate'
   ? `King Down · I ${score.outcome === 'win' ? 'won' : 'lost'} by checkmate in ${turnLabel(score.turns)}.`
   : `King Down · ${headlineOf(score)} · ${turnLabel(score.turns)}.`;
 
-/** Bind this result before the board changes. Only a second press can share its file. */
-export function pictureButton(score: Score, player: Color, kings: Rules['kings'], announce: (s: string) => void) {
+/** The result shows a ready-to-share print. Menu still offers the full preview. */
+export function pictureButton(score: Score, player: Color, kings: Rules['kings'], announce: (s: string) => void, body: HTMLElement) {
   const card = pictureOf(score, player, kings);
+  if (score.outcome !== 'draw') {
+    void import('./preview').then(({ thumbnail }) => thumbnail(body, card, announce)).catch(() => {});
+  }
   return () => menuButton(card, announce);
 }
 
