@@ -13,7 +13,7 @@ import type { CardContext } from '../play/result-share';
 
 const findModelNames = findNames as (text: string) => { word: string }[];
 const main = readFileSync('src/interface/play/main.ts', 'utf8');
-const day = new Date(Date.UTC(2026, 10, 30, 12));
+const day = new Date(2026, 10, 30, 12);
 const complete = (misses: number[]): DailyPuzzleState => {
   let s = firstState();
   for (const n of misses) { for (let i = 0; i < n; i++) s = recordMiss(s); s = recordSolve(s, day); }

@@ -53,16 +53,16 @@
 //    scroll, and no cover. Then, from a new open, a scroll and a resize keep the list in its place.
 //    Each scroll must move the screen where the screen can scroll. Where it cannot (desktop, phone 390x844), the scroll
 //    cases prove nothing, and their ok lines say so; on the small phone that is a fault.
-// UI_SWEEP_PARTS (resign, pick, offer, flows, sheets, coords, firstopen, clock, history; default all) and UI_SWEEP_SIZES (desktop,
+// UI_SWEEP_PARTS (resign, pick, offer, flows, sheets, coords, firstopen, clock, history, actions; default all) and UI_SWEEP_SIZES (desktop,
 // phone, small-phone; default all) select parts. The small phone (320x568, touch) runs only the parts that name it.
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
 import { DARK_ROOK_CASES, DARK_ROOK_SAVE } from '../src/render/papercraft/pick-fixtures.mjs';
 
-const SIZES = [{ name: 'desktop', width: 1280, height: 800, touch: false }, { name: 'phone', width: 390, height: 844, touch: true }, { name: 'small-phone', width: 320, height: 568, touch: true, only: ['history', 'sheets'] }];
+const SIZES = [{ name: 'desktop', width: 1280, height: 800, touch: false }, { name: 'phone', width: 390, height: 844, touch: true }, { name: 'small-phone', width: 320, height: 568, touch: true, only: ['history', 'sheets', 'actions'] }];
 const only = (name, all) => (process.env[name] ? process.env[name].split(',') : all);
-const parts = only('UI_SWEEP_PARTS', ['resign', 'pick', 'offer', 'flows', 'sheets', 'coords', 'firstopen', 'clock', 'history']), sizes = SIZES.filter(s => only('UI_SWEEP_SIZES', SIZES.map(s => s.name)).includes(s.name));
+const parts = only('UI_SWEEP_PARTS', ['resign', 'pick', 'offer', 'flows', 'sheets', 'coords', 'firstopen', 'clock', 'history', 'actions']), sizes = SIZES.filter(s => only('UI_SWEEP_SIZES', SIZES.map(s => s.name)).includes(s.name));
 const DELAYS = [0, 16, 50, 100, 200];
 const faults = [], say = line => console.log(line);
 const fault = line => { faults.push(line); say(`FAULT ${line}`); };
@@ -87,7 +87,11 @@ async function open(size, both = false, speed, saved = {}) {
     await panel.getByRole('button', { name: 'Add powers & cards', exact: true }).click();
     for (const key of ['powers', 'cards']) assert.equal(await panel.locator(`[data-focus="${key}-switch"]`).getAttribute('aria-checked'), 'true');
   }
-  if (speed) { const choice = panel.locator(`[data-focus="speed-${speed}"]`); await choice.scrollIntoViewIfNeeded(); await choice.click(); await panel.locator(`[data-focus="speed-${speed}"][aria-checked="true"]`).waitFor(); }
+  if (speed) {
+    await panel.locator('.setup-speed:not([open]) summary').click();
+    const choice = panel.locator(`[data-focus="speed-${speed}"]`); await choice.click();
+    await panel.locator(`[data-focus="speed-${speed}"][aria-checked="true"]`).waitFor();
+  }
   await panel.getByRole('button', { name: 'Start game', exact: true }).click();
   await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
   assert.equal(await page.locator('.play-board-host').getAttribute('data-engine'), 'papercraft', `${size.name}: the board is the papercraft board`);
@@ -1278,6 +1282,28 @@ async function historyPart(size) {
   assertNoErrors(errors); await context.close();
 }
 
+// A narrow rail used to give Guide two full buttons and wrap the primary action.
+async function actionsPart(size, speed) {
+  const { context, page, errors } = await open(size, false, speed);
+  for (const [width, height] of size.touch ? [[size.width, size.height]] : [[1211, 908], [1024, 768], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const result = await page.evaluate(() => {
+      const end = document.querySelector('.play-turn-buttons [data-turn-state]');
+      const lines = el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set([...range.getClientRects()].map(rect => rect.top)).size;
+      };
+      return { end: end.offsetWidth, guide: document.querySelector('.play-book').offsetWidth,
+        label: lines(end.querySelector('[data-button-label]')), king: lines(document.querySelector('.play-opponent-name')) };
+    });
+    if (result.end < result.guide || result.label !== 1 || result.king !== 1) fault(`${width}×${height} turn controls (${speed ?? 'no clock'}): ${JSON.stringify(result)}`);
+  }
+  assertNoErrors(errors); await context.close();
+}
+
 let ran = 0;
 try {
   for (const size of sizes) {
@@ -1291,10 +1317,11 @@ try {
     if (runs('firstopen')) await firstOpenPart(size);
     if (runs('clock')) await clockPart(size);
     if (runs('history')) await historyPart(size);
+    if (runs('actions')) for (const speed of [undefined, 'fast']) await actionsPart(size, speed);
   }
 } finally { await browser.close(); }
 assert.equal(faults.length, 0, `${faults.length} fault(s):\n  ${faults.join('\n  ')}`);
-// A selection that runs no part proves nothing: small-phone runs only the History part and the late ways case.
+// A selection that runs no part proves nothing: small-phone runs only History, the late ways case and the turn controls.
 assert.ok(ran > 0, `no part ran for UI_SWEEP_PARTS=${parts} at UI_SWEEP_SIZES=${sizes.map(s => s.name)}`);
 if (process.env.UI_SWEEP_PARTS || process.env.UI_SWEEP_SIZES) say(`ok ui-sweep: the selected parts hold (${ran} runs: ${parts} at ${sizes.map(s => s.name)})`);
 else say('ok ui-sweep: the Resign confirm, the board picks, the result-card offer, the repaired flows, the sheet presses, the Coordinates switch, the first open of the card choice, the paused clock, the low clock and the History list hold');
