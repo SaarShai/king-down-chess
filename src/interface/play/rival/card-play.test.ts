@@ -20,7 +20,7 @@ it('keeps the card above the board and to the left of his face, including on a s
     const box = displayBox(king, { ...king, x: rail }, !!edge);
     expect(box.x).toBeGreaterThan(edge);
     expect(box.y).toBeGreaterThanOrEqual(4);
-    expect(box.width).toBeGreaterThanOrEqual(60);
+    expect(box.width).toBeGreaterThanOrEqual(130);
     expect(box.x + box.width).toBeLessThan(x + width * .3);
     expect(box.y + box.height).toBeCloseTo(y + width * .77);
   }

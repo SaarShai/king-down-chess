@@ -38,10 +38,12 @@ export function hand(table: HTMLElement) {
     item.setAttribute('aria-hidden', 'true');
     const image = document.createElement('span'), title = document.createElement('b');
     image.style.backgroundImage = 'url("/' + card.art + '"),url("' + picture + '")';
-    title.textContent = card.title;
+    const short = box.width < 120 || box.height < 55;
+    if (short || card.title.length > 12) item.dataset.short = '';
+    title.textContent = short && play.via ? 'Mirror' : card.title;
     item.append(image, title);
     Object.assign(item.style, { left: box.x - field.x + 'px', top: box.y - field.y + 'px',
-      width: box.width + 'px', height: box.height + 'px', fontSize: Math.min(25, Math.max(13, box.width / Math.max(7, card.title.length * .78))) + 'px' });
+      width: box.width + 'px', height: box.height + 'px', fontSize: short ? '15px' : Math.min(25, Math.max(14, box.width / Math.max(7, card.title.length * .84))) + 'px' });
     const square = (s: number) => table.querySelector<HTMLElement>(`.play-square[data-square="${s}"]`)?.getBoundingClientRect();
     const actor = square(play.from), target = square(play.targets[0] ?? play.to);
     const board = table.querySelector<HTMLElement>('.play-board')!.getBoundingClientRect();
@@ -79,7 +81,7 @@ export function hand(table: HTMLElement) {
       gesture(palm, [
         { opacity: 1, transform: 'translate(4%, 12%) scale(.94)' },
         { transform: 'none', offset: .103 },
-        { transform: 'rotate(1deg) scale(1.014)', offset: hold / duration },
+        { transform: 'none', offset: hold / duration },
         { transform: 'translate(-3%, 4%) rotate(-5deg) scale(1.045)', offset: .69 },
         { opacity: 1, transform: 'none' },
       ]);

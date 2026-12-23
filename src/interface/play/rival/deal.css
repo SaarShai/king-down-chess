@@ -21,6 +21,14 @@
   padding: 0 0 .25em; background: linear-gradient(transparent 42%, #0a181fc7 83%, #071824f5);
   font: 700 1em/1.1 var(--font-title); color: #fff2c8; text-shadow: 0 1px 3px #07151a; white-space: nowrap;
 }
+.rival-card[data-short] span { background-size: 48% auto; background-position: left center; }
+.rival-card[data-short] b {
+  background: linear-gradient(to right, transparent 12%, #09212af2 41%, #071a21 100%);
+  align-content: center; padding: 0 6% 0 35%; text-align: center; white-space: normal; font: 750 1em/1 var(--font-reading);
+}
+.play-game[data-rival][data-form=wide] .play-opp:has(.play-rival-cards[aria-expanded=true]) .opponent-clock {
+  visibility: hidden;
+}
 .play-game:has(> .rival-card[data-still]) .play-opponent-group > :is(strong,.play-power) { opacity: 0; }
 .play-game[data-rival] .play-rival-mark { width: 20px; height: 30px; border: 1px solid #f4cb86; }
 .play-game[data-rival] .play-rival-mark:nth-child(1) { left: -6px; transform: rotate(-22deg); }

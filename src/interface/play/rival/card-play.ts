@@ -14,8 +14,9 @@ export function displayBox(king: Box, rail: Box, wide: boolean) {
   const palm = king.y + king.height * .77;
   const right = king.x + king.width * .26;
   const left = Math.max(5, rail.x - (wide ? 32 : 6));
-  const height = Math.min(palm - 4, (right - left) * .61, king.height * .7);
-  const width = Math.min(right - left, height * 2.18);
+  const height = Math.min(palm - 4, (right - left) * .61, king.height * (king.height < 72 ? .86 : .7));
+  // A landscape phone or a short portrait has room for the name beside the painting.
+  const width = Math.min(right - left, Math.max(154, height * 2.18));
   return { x: right - width, y: palm - height, width, height };
 }
 
