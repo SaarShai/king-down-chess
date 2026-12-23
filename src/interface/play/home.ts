@@ -17,8 +17,9 @@ import { SPEED_TIMES, type SpeedPreset } from './solo-clock';
 import { reducedMotion } from './fx';
 import { revealPoster, revealVariant, revealVideo } from './home-reveal';
 import { RELEASED_CARDS } from '../../content/cards';
-import { computerPortrait, profilePortrait } from '../people/host/portrait';
-import { botArt } from './piece-art';
+import { profilePortrait } from '../people/host/portrait';
+import { pieceArt } from './piece-art';
+import { PLAIN_KINGS } from '../../rules/rules';
 import { cardOrder, deadlineLine, gameOrder, type HomeInvite, type PersonGame } from '../people/host/games';
 
 export { storedDailyProgress } from '../daily-puzzles/home-progress';
@@ -362,7 +363,10 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     const local = game ? null : d.resume!, preview = local ? savedPreview(local.draft, local.player) : game!.preview!;
     const side: Color = local?.player ? 0 : 1, name = local ? kingLabel(local.draft.game.rules.kings[side]?.king, side) : game!.name;
     const face = local ? el('img', 'profile-portrait') : profilePortrait(name, game!.avatar);
-    if (face instanceof HTMLImageElement && local) { face.src = botArt(computerPortrait(local.level)); face.alt = ''; }
+    if (face instanceof HTMLImageElement && local) {
+      const king = local.draft.game.rules.kings[side]?.king ?? PLAIN_KINGS[side];
+      face.classList.add('home-king-face'); face.src = pieceArt(`king-${king.toLowerCase()}-${side ? 'b' : 'w'}`); face.alt = '';
+    }
     const seat = el('span', 'home-seat'), copy = el('span', 'home-game-copy'), state = el('span', 'home-state');
     const seatName = el('strong', 'home-seat-name', name);
     // Keep long handles whole when the card is wide. Offer a balanced break
