@@ -1,6 +1,6 @@
 import type { Color, KingName } from '../../rules/engine';
 import atlas from './atlas.json';
-import { loadPixelArt } from './PixelBoard';
+import { loadPixelArt } from './PixelBoardSheet';
 
 type Frame = [x: number, y: number, w: number, h: number, pivot: number];
 const FRAMES = atlas.frames as unknown as Record<string, Frame>;

@@ -12,7 +12,7 @@ import { HIT_RING, PLAIN, emptyMarks, outlineLastMove, type PlainMarks, type Pla
 import type { Pace } from '../PaintedView';
 import type { Board, BoardAction, MountOptions, Playback } from '../../interface/board-api';
 import { pixelPowers, type Cover, type Dress } from './powers';
-import atlasUrl from './atlas.webp';
+import { atlasUrl, loadPixelArt, pixelSheet, type Sheet } from './PixelBoardSheet';
 import atlas from './atlas.json';
 
 const NAME: Record<number, string> = { [S]: 'beast', [Q]: 'queen', [L]: 'paladin', [M]: 'maester', [P]: 'pawn', [A]: 'archer', [O]: 'ogre', [N]: 'knight', [B]: 'bishop', [R]: 'rook', [G]: 'guard' };
@@ -51,9 +51,6 @@ export type Spark = (ctx: CanvasRenderingContext2D) => void;
 /** A piece of a power's effect that stands among the figures. y is its row: a little more or less puts it before or behind the figure there. */
 export interface Prop { y: number; draw: Spark; front?: boolean }
 
-/** The picture sheet. It loads one time; a failed load can run again. */
-export const loadPixelArt = (() => { let art: Promise<HTMLImageElement> | undefined; return () => art ??= new Promise((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => { art = undefined; reject(new Error('The pixel art did not load.')); }; image.src = atlasUrl; }); })();
-
 /** The crown offer comes with the board's own file, so that it is there without a connection too. */
 export { pixelOfferPortrait } from './PixelOffer';
 
@@ -71,7 +68,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   element.dataset.engine = 'pixel'; element.append(canvas);
   const sounds = boardSounds(), hooks = options.sceneHooks;
 
-  let art: HTMLImageElement | null = null, disposed = false, flipped = false, pace: Pace = 'normal', reduced = false, paused = false, coordinates = true;
+  let art: Sheet | null = null, disposed = false, flipped = false, pace: Pace = 'normal', reduced = false, paused = false, coordinates = true;
   let rules = new GameRules(), position: Position | null = null, generation = 0, busy = false, skipped = false, releaseHold = () => {};
   let marks: PlainMarks = emptyMarks(), selected: number | null = null, symbols: ((piece: number) => HTMLImageElement) | undefined;
   let actors: Actor[] = [], sparks: Spark[] = [], props: Prop[] = [], ground: Spark[] = [], shake = { x: 0, y: 0 }, beat = 0, frame = 0, breathTimer = 0, dragGrid: HTMLElement | null = null, pointer: ReturnType<typeof listenBoardPointer> | undefined;
@@ -595,7 +592,10 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   const hide = () => { if (document.hidden) { sounds.stop(); finish(); } };
   document.addEventListener('visibilitychange', hide);
 
-  const ready = loadPixelArt().then(image => { art = image; if (disposed) return; measure(); render(); canvas.style.visibility = ''; breathe(); });
+  const ready = pixelSheet().then(({ sheet, late }) => {
+    art = sheet; if (disposed) return; measure(); render(); canvas.style.visibility = ''; breathe();
+    void late?.then(image => { if (disposed) return; art = image; cache.clear(); render(); });
+  });
   ready.catch(() => {});
   const fit = () => { if (art) { measure(); render(); } }, resize = new ResizeObserver(fit); resize.observe(element);
   window.addEventListener('resize', fit); // another pixel ratio keeps the element's size
