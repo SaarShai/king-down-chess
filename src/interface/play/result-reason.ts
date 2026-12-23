@@ -132,7 +132,13 @@ function wasFrozen(game: Match, turns: readonly Turn[], index: number, square: n
 
 /** The blow of the winner that moved the match most and stayed. */
 function bestBlow(game: Match, turns: readonly Turn[], winner: Color, mine: boolean, enough: number): (Clause & { turn: number }) | null {
-  const leads = [...turns.map(turn => leadOf(game.history[turn.start].pos, winner)), leadOf(game.pos, winner)];
+  // Only a capture, a promotion or a power changes the material, so most turns keep the lead of the turn before.
+  const leads: number[] = [];
+  turns.forEach((turn, i) => {
+    const quiet = i > 0 && game.history.slice(turns[i - 1].start, turn.start).every(({ move }) => !move.captures.length && !move.promo && !move.power);
+    leads.push(quiet ? leads[i - 1] : leadOf(game.history[turn.start].pos, winner));
+  });
+  leads.push(leadOf(game.pos, winner));
   const steps = turns.map((turn, i) => ({ turn: i, blow: turn.side === winner, left: leads[i + 1] - leads[i] }));
   const blows = steps.filter(step => step.blow && step.left > 0), answers = steps.filter(step => step.left < 0);
   // Each loss of the winner answers the nearest blow of about its own size: a trade cancels, the rest is the gain.
