@@ -18,6 +18,7 @@
 // - Sound: King Down's board sounds, and a soft paper foley under them (PaperFoley; off for Sound off, pace off and
 //   symbols; a quiet board still plays it, as the play screen plays its move sounds itself).
 import './Court.css';
+import './vfx/Seat.css';
 import { colorOf, K, A, N, L, S, O, M, P, Q, B, R, G, typeOf, type Color, type Move, type Position } from '../../rules/engine';
 import { GameRules } from '../../game-rules';
 import { PLAIN_KINGS } from '../../rules/rules';
@@ -51,7 +52,7 @@ import { chargeTurn, playSwing, StrikePoses } from './vfx/Aim';
 import { fightingMarks } from './vfx/Duel';
 import { prepareDecrees } from './decree/load';
 import { SACRIFICE_PACE } from './vfx/Grace';
-import { PIECE_CHOREOGRAPHY, TIMING, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
+import { PIECE_CHOREOGRAPHY, TIMING, CapturePlans, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
@@ -690,6 +691,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     try { list = boardStates(rules, shown); } catch { list = []; }
     states.sync(list, { animate: animate && !stillBoard() });
   }
+  const plans = new CapturePlans();
   const aim = new StrikePoses(cache), poses = import('./ReadyPose').then(m => m.readyLibrary(aim.remember), () => () => []);
   let ready: { card: Card; last?: RuntimeBank; request: AbortController } | null = null;
   function releasePose() {
@@ -734,7 +736,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (ready && ready.card !== card) releasePose();
     if (!card || card.symbol || symbols) return;
     warmCaptureMasks(captures, sq => cards.get(sq)?.piece,
-      () => !disposed && !busy && !document.hidden && shownSelection === k);
+      () => !disposed && !busy && !document.hidden && shownSelection === k,
+      target => { if (position && motionOn()) plans.prepare(position,card.piece.square,target,scene.flipped,kings); });
     if (!ready) {
       const request = new AbortController();
       ready = { card, request };
@@ -944,7 +947,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const mover = cards.get(action.from);
     sound.start?.();
     const design = kingDesignOf(rules, actorOf(before, action));
-    const sheet = planMoveBeatSheet(before, action, scene.flipped, kings);
+    const sheet = plans.read(before,action,scene.flipped) ?? planMoveBeatSheet(before, action, scene.flipped, kings);
     const piece: PieceName = sheet.piece, chore = PIECE_CHOREOGRAPHY[piece];
     const moveCurve = action.power ? feelEase(FEEL['power-spirit'].moveEase)
       : piece === 'paladin' ? feelEase(FEEL.paladin.travelEase)
@@ -967,7 +970,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const mirrorVfx = powerVfxs.find(id => id === 'card-mirrorb') ?? null;
     const powerVfx = powerVfxs.find(id => id !== 'card-mirrorb') ?? mirrorVfx;
     const kingPower = playsElementCue(action, powerVfx, mirrorVfx);
-    const strikeVfx = resolveStrikeVfx(piece, vfx.timelineIds);
+    const strikeVfx = resolveStrikeVfx(piece, vfx.hasTimeline);
     let burstShown = false, mirrorShown = false;
     // A spent power (a King power or a card) or a King-design timeline plays the element's cue with it.
     const showPower = () => { burstShown = true; if (kingPower) cues.kingElement(design); };
@@ -1136,7 +1139,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           let contact: Promise<void>;
           if (fx()) {
             // The power or card wins the contact (once); else the piece's own strike (the archer's golden arrow, the Beast's tier).
-            const id = powerVfx && !burstShown && !ranged ? powerVfx : tier && vfx.timelineIds.includes(tier.vfx) ? tier.vfx : strikeVfx;
+            const id = powerVfx && !burstShown && !ranged ? powerVfx : tier && vfx.hasTimeline(tier.vfx) ? tier.vfx : strikeVfx;
             // A Knight arrives on the very tick his steel lands. His approach is the attack.
             if (dive) others.push(glide(mover.piece, at, victimSq, Math.max(contactMs, leadOf(id)*factor()),
               TILE_SIZE*dive.height, TILE_SIZE*chore.stopShortRatio, TILE_SIZE*dive.bow));

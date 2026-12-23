@@ -832,8 +832,10 @@ export class PaperVfx {
 
   /** Register (or replace) a timeline spec; returns it resolved. Throws if its extends chain is broken. */
   register(spec: PaperTimelineSpec): ResolvedPaperTimeline {
+    // Replacing a base invalidates its skins. Adding a new name cannot
+    // change a previously resolved chain. Keep the work from board setup.
+    if (this.specs.has(spec.id)) this.resolved.clear();
     this.specs.set(spec.id, spec);
-    this.resolved.clear();   // a changed base changes its skins
     return this.timeline(spec.id);
   }
 
@@ -849,6 +851,7 @@ export class PaperVfx {
   }
 
   get timelineIds(): string[] { return [...this.specs.keys()]; }
+  readonly hasTimeline = (id: string) => this.specs.has(id);
 
   /** True while any timeline, particle or board kick moves. */
   get active(): boolean {

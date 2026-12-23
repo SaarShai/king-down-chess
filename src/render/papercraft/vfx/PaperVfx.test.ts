@@ -148,6 +148,16 @@ describe('interrupting a capture', () => {
 });
 
 describe('resolvePaperTimeline', () => {
+  it('keeps resolved timings through later additions and recomputes a skin if its base changes', () => {
+    const vfx = new PaperVfx(mockHost());
+    const first = vfx.timeline('beast-maul');
+    vfx.register({ id:'other', beats:{ contact:0 }, tracks:[] });
+    expect(vfx.timeline('beast-maul')).toBe(first);
+    const base = registry.get('paper-lunge')!;
+    vfx.register({ ...base, beats:{ ...base.beats, contact:123 } });
+    expect(vfx.timeline('beast-maul').beats.contact).toBe(123);
+    vfx.dispose();
+  });
   it('merges the flame skin onto the shot by track id', () => {
     const flame = resolvePaperTimeline('paper-flame', registry);
     expect(flame.id).toBe('paper-flame');
