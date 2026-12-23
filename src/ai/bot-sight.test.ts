@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FIRST_DEAL } from '../first-deal';
 import { Game } from '../game';
 import { mulberry32 } from '../gauntlet/rng';
@@ -102,12 +102,15 @@ describe('the plan of an ordinary match', () => {
       expect(plain(at(LEVEL), skill).plan.finish).toBeUndefined();
     }
     const { plan, before } = plain(at(LEVEL), 'casual');
-    expect(plan).toEqual(before);
-    expect(gameBotOptions(at(LEVEL), 'beginner').candidates).toMatchObject({ gentle: true, skill: 'beginner', margin: GENTLE_PROFILE.slipMax });
+    expect(plan).toEqual({ ...before, candidates: { ...before.candidates, steady: true } });
+    expect(gameBotOptions(at(LEVEL), 'beginner').candidates).toMatchObject({ gentle: true, steady: true, skill: 'beginner', margin: GENTLE_PROFILE.slipMax });
   });
 
-  it('refuses the gentle profile for another level', () => {
+  it('refuses the gentle profile and the steady choice for another level', () => {
     const { pos } = at(LEVEL);
+    for (const skill of ['club', 'strong'] as const) {
+      expect(() => search(pos, { maxDepth: 1, candidates: { k: 6, margin: 75, skill, seed: 1, steady: true } })).toThrow('Invalid search candidate request');
+    }
     expect(() => search(pos, { maxDepth: 1, candidates: { k: 6, margin: 300, skill: 'club', seed: 1, gentle: true } })).toThrow('Invalid search candidate request');
   });
 });
@@ -182,3 +185,46 @@ it('Friendly slips by less than a Rook, and never puts a piece where a plain cap
   }
   expect(slips).toBeGreaterThan(5);
 }, 60_000);
+
+describe('the human choice on a slow phone', () => {
+  /** Matches of random White moves: each reply of the Bot, with the page's own options, on a clock that `read` drives; undefined: no clock. */
+  function replies(skill: 'beginner' | 'casual', read?: (reads: number) => number) {
+    const rows: { move: string; best: string; ms: number }[] = [];
+    let reads = 0;
+    const clock = read && vi.spyOn(performance, 'now').mockImplementation(() => read(reads++));
+    try {
+      for (let seed = 1; seed <= 3; seed++) {
+        const game = new Game(FIRST_DEAL, PLAIN), rng = mulberry32(seed);
+        while (game.status === 'playing' && game.history.length < 24) {
+          if (game.pos.turn === 0) { game.play(game.legal[Math.floor(rng() * game.legal.length)]); continue; }
+          const options = gameBotOptions(game, skill), plan = { ...options, workClock: true };
+          if (options.finish) break; // the king hunt has no human choice
+          resetSearchState();
+          const free = clock ? undefined : unclocked(plan);
+          reads = 0;
+          const result = search(game.pos, free ?? plan), ms = read ? read(reads) : 0;
+          rows.push({ move: game.context.toLan(game.pos, result.move!), best: game.context.toLan(game.pos, result.shortlist?.principalMove ?? result.move!), ms });
+          // Both runs go on with the move of the fast one, so each reply has the same position.
+          resetSearchState();
+          clock?.mockImplementation(() => 0);
+          game.play(legalBotMove(game, search(game.pos, unclocked(options)).move)!);
+          clock?.mockImplementation(() => read!(reads++));
+        }
+      }
+    } finally { clock?.mockRestore(); }
+    return rows;
+  }
+
+  it.each(['beginner', 'casual'] as const)('%s makes the same choice as on a fast laptop, inside his clock', skill => {
+    // A read each 0.6 ms: the stage of the human choice needs far more than 24 ms, and the whole reply less than the clock of the level.
+    const fast = replies(skill), slow = replies(skill, reads => reads * 0.6);
+    expect(fast.filter(row => row.move !== row.best).length).toBeGreaterThan(skill === 'beginner' ? 10 : 3);
+    expect(slow.map(row => row.move)).toEqual(fast.map(row => row.move));
+    expect(Math.max(...slow.map(row => row.ms))).toBeLessThan(FEEL_PROFILES[skill].timeCapMs);
+  }, 60_000);
+
+  it('still answers inside the clock of the level when the phone is far too slow', () => {
+    const crawl = replies('beginner', reads => reads * 8);
+    expect(Math.max(...crawl.map(row => row.ms))).toBeLessThan(FEEL_PROFILES.beginner.timeCapMs + 100);
+  }, 60_000);
+});
