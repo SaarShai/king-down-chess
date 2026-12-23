@@ -57,7 +57,7 @@ import { boardFitOf } from '../../render/papercraft/BoardFit';
 import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
 import { castOf, decreeOf } from './cast';
 import { drama } from './drama';
-import './rival';
+import { rivalCard } from './rival';
 import { armedCost, costTag, targetCue, cardCondition, cardLine, chainPrompt, pieces, powerLines, slipMove, stagedSlip, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, rematchLine, resultSheet, resultText } from './texts';
 import { readingText, checkLines, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText, panelText } from './texts';
 import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheetMotion, trackCard, time } from './motion';
@@ -2190,8 +2190,13 @@ function showChoice(square: number, options: Move[]) {
 function stepLines(): string[] {
   return draftSentences(draft, cards(player));
 }
+function recordLine(before: Position, move: Move, computer: boolean) {
+  const hand = cards(computer ? cpu() : player);
+  const named = !!move.power && hand && computer && !onlineActive && !gauntletActive && !trySpotlight;
+  return sentence(before, move, computer, hand, named, named ? rivalName() : undefined);
+}
 /** The sentence of a whole turn from history entry `start`: each step, with no pass. */
-const turnText = (start: number, computer: boolean) => game.history.slice(start).filter(h => !h.move.pass).map(h => sentence(h.pos, h.move, computer, cards(computer ? cpu() : player))).join(' ');
+const turnText = (start: number, computer: boolean) => game.history.slice(start).filter(h => !h.move.pass).map(h => recordLine(h.pos, h.move, computer)).join(' ');
 const turnActions = (start: number): MarkAction[] => game.history.slice(start).filter(h => !h.move.pass).map(h => ({ before: h.pos, move: h.move }));
 async function sendOnline(sealed: boolean) {
   selected = inspected = null; casting?.cancel(); playingAction = null;
@@ -2263,10 +2268,22 @@ async function reply() {
       // The whole reply is saved before its playback ends: a reload then shows it as done.
       if (game.pos.turn !== cpu() || game.status !== 'playing') save(false);
       drama.replied(current.context, before, m, game.pos);
+      const card = m.power && !calm() && rivalCard();
       // A pass changes no square: show its end of marks at once.
-      if (m.pass) { casting?.cancel(); board?.setPosition(game.pos, game.context); played = Promise.resolve(); } else played = animate(before, m, game.pos);
+      if (m.pass) { casting?.cancel(); board?.setPosition(game.pos, game.context); played = Promise.resolve(); }
+      else if (card && board) {
+        checkShown = false; playingAction = { before, move: m };
+        const view = board, after = game.pos;
+        const flight = card(view, () => own === generation && board === view, skipBoard,
+          () => animate(before, m, after), () => view.setPosition(after, current.context));
+        endCardFlight = flight.skip;
+        played = flight.done.finally(() => { if (endCardFlight === flight.skip) endCardFlight = () => {}; });
+      } else played = animate(before, m, game.pos);
       // The computer acts: the reading area follows the step that plays (design section 4).
-      if (!m.pass) { acting = [...effectEndLines(game.context, before, m, game.pos, player), sentence(before, m, true, cards(cpu()), !gauntletSkill)].join(' '); update(); }
+      if (!m.pass) {
+        const hand = cards(cpu()), actor = m.power && hand && !gauntletSkill ? rivalName() : undefined;
+        acting = [...effectEndLines(game.context, before, m, game.pos, player), sentence(before, m, true, hand, !gauntletSkill, actor)].join(' '); update();
+      }
     }
     if (own !== generation) return;
     // The think loop ends here: the coach grades the player's last turn while the board plays the reply.
@@ -2279,7 +2296,7 @@ async function reply() {
       if (game.status !== 'playing') { showResult(deadline); return; }
       passTurn(false); update(); announce(`${replyText()} ${turnWords(game.inCheck ? text.check : text.ready)}`);
     };
-    await played; endReply?.();
+    await played; if (own === generation) endReply?.();
   } catch {
     // The computer keeps its turn: the player cannot move for it. The last save stays (launch decision 12).
     if (own !== generation) return;
@@ -3192,7 +3209,7 @@ function toggleScroll(kind: 'history', source: HTMLElement) {
 }
 const rivalName = () => gauntletActive || trySpotlight ? text.computer : kingLabel(game.rules.kings[cpu()]?.king, cpu());
 function currentHistory() {
-  return historyGroups(game.history, [], (before, move) => gameWords(sentence(before, move, before.turn !== player, cards(before.turn))),
+  return historyGroups(game.history, [], (before, move) => gameWords(recordLine(before, move, before.turn !== player)),
     (turn, side) => `${Math.ceil(turn / 2)} · ${side === player ? text.you : onlineActive ? 'Opponent' : rivalName()}`, text.stagedTurn);
 }
 function copyMovesButton() {
@@ -3371,7 +3388,7 @@ function helpAvoid() {
   return [reader, ...screen.querySelectorAll('.play-opp, .play-own, .play-turn')].map(node => node.getBoundingClientRect());
 }
 
-const replyText = () => [...replySteps.flatMap(step => effectEndLines(game.context, step.before, step.move, step.after, player)), ...replySteps.map(step => sentence(step.before, step.move, true, cards(cpu()))).filter(Boolean)].join(' ');
+const replyText = () => [...replySteps.flatMap(step => effectEndLines(game.context, step.before, step.move, step.after, player)), ...replySteps.map(step => recordLine(step.before, step.move, true)).filter(Boolean)].join(' ');
 const cardArt = (side: Color, k: number) => { const id = game.context.rules.hands[side][k], art = RELEASED_CARDS.find(c => c.id === id)?.art; return cardPicture(art); };
 /** The power as an enamel object: its name and its uses left. The computer's power only reads. */
 function addPower(side: Color, parent: HTMLElement) {
@@ -3410,10 +3427,11 @@ function addCards(parent: HTMLElement) {
   });
 }
 /** The accessible name of the computer's card group: each name and its used state (design section 5, b1). */
-const rivalLine = (used: number) => `${readingBText.rivalCards}: ${game.context.rules.hands[cpu()].map((id, k) => `${cardName(id)}${used >> k & 1 ? `, ${readingBText.used.toLowerCase()}` : ''}`).join('; ')}.`;
+const handName = () => onlineActive || gauntletActive || trySpotlight ? gameWords(readingBText.rivalCards) : `${rivalName()}’s cards`;
+const rivalLine = (used: number) => `${handName()}: ${game.context.rules.hands[cpu()].map((id, k) => `${cardName(id)}${used >> k & 1 ? `, ${readingBText.used.toLowerCase()}` : ''}`).join('; ')}.`;
 /** The computer's four cards as one group in its strip (option b1): four small marks in the dealt order and one 44 px target. */
 function addRivalCards(parent: HTMLElement): Resource {
-  const res: Resource = { subject: { kind: 'card', id: game.context.rules.hands[cpu()][0] }, side: cpu(), key: null, name: gameWords(readingBText.rivalCards), short: '', card: -1, control: button(gameWords(readingBText.rivalCards), { onPress: () => {
+  const res: Resource = { subject: { kind: 'card', id: game.context.rules.hands[cpu()][0] }, side: cpu(), key: null, name: handName(), short: '', card: -1, control: button(handName(), { onPress: () => {
     if (shown === res) { closeFloating(); return; } // the second press closes the panel, as aria-expanded says
     res.short = rivalLine((thinking ? game.pos : draft.position).used?.[cpu()] ?? 0); pressResource(res);
   } }) };
