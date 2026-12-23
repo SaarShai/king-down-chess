@@ -59,7 +59,6 @@ import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
 import { cardLeanOf, yScaleOf } from './CardPose';
-import { closeOn } from './PixelClose';
 import { KNEEL_MS, type CrownAct } from './PixelKneel';
 import { DEFEAT_LIFE_MS, FALLEN_CELL, SELF_REMOVAL_MS, defeatModeOf, fallSpace, fallenArtOf, kingFallAt, kingFallPlan } from './PaperDefeat';
 import { BOARD_Y, squareToWorld, TILE_SIZE } from './types';
@@ -1419,8 +1418,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       options.sceneHooks?.onKingImpact?.(square, false);
       return;
     }
-    // The end of a solo game shows him from near, and a little slower: the whole of it stays under the result's 3 s.
-    const near = pixels && !card.symbol && options.soloResult?.(), slow = factor() * (near ? 1.35 : 1);
+    // A win over the Bot shows its king from near, and a little slower. The whole of it stays under the result's 3 s. A loss
+    // has less time (the 3 s start with the Bot's move), so it stays small.
+    const near = pixels && !card.symbol && side !== (scene.flipped ? 1 : 0) && options.soloResult?.(), slow = factor() * (near ? 1.2 : 1);
     const drawn = card.symbol ? undefined : pixels?.topple(card.piece, slow, () => {
       if (!live()) return;
       options.sceneHooks?.onKingImpact?.(square, true);
@@ -1431,7 +1431,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (drawn) {
       // The winner waits for the knee to meet the stone.
       const king = [...cards].find(([, c]) => typeOf(c.piece.pieceCode) === K && colorOf(c.piece.pieceCode) !== side)?.[0];
-      const close = near ? closeOn(element, square, factor()) : undefined;
+      const close = near ? pixels?.closeOn(element, square, factor()) : undefined;
       if (!close) {
         if (king != null) crown(king, 'cheer', KNEEL_MS + 160);
         return drawn;
@@ -1439,12 +1439,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const end = () => { skips.delete(end); close.end(); };
       skips.add(end);
       await drawn;
-      if (live()) await wait(140 * factor());
+      if (live()) await wait(80 * factor());
       if (!live()) { end(); return; }
       // The board steps back to the winner, who raises his arms.
       const back = close.back();
-      if (king != null) crown(king, 'cheer', back);
-      await wait(back + 480 * factor());
+      if (king != null) crown(king, 'cheer');
+      await wait(back + 610 * factor()); // both pumps of his arms, before the card draws the eye
       end();
       return;
     }

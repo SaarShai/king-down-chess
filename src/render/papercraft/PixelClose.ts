@@ -20,7 +20,14 @@ export function closeOn(host: HTMLElement, square: number, pace: number): Close 
   if (!a.width || !a.height) return;
   // He stands taller than his square, so the middle of his body lies near its upper edge.
   const x = k.x + k.width / 2 - a.x, y = k.y + k.height * .2 - a.y, step = STEP_MS * pace;
-  const parts = [...board.children].filter((part): part is HTMLElement => part.matches('.play-board-host, .play-grid, svg'));
+  // The valley behind the board belongs to the page. A copy of it steps closer with the board.
+  const far = getComputedStyle(game, '::before'), sky = document.createElement('div');
+  sky.setAttribute('aria-hidden', 'true');
+  sky.style.cssText = `position:absolute;z-index:-1;pointer-events:none;image-rendering:pixelated;left:${g.x + parseFloat(far.left) - outer.x}px;top:${g.y + parseFloat(far.top) - outer.y}px;width:${far.width};height:${far.height};`;
+  sky.style.backgroundImage = far.backgroundImage; sky.style.backgroundSize = far.backgroundSize; sky.style.backgroundPosition = far.backgroundPosition;
+  sky.style.transform = far.transform; sky.style.translate = far.translate;
+  board.prepend(sky);
+  const parts = [...board.children].filter((part): part is HTMLElement => part === sky || part.matches('.play-board-host, .play-grid, svg'));
   const at = (part: HTMLElement, scale: number) => {
     const r = part.getBoundingClientRect(), [sx, sy] = closeShift(x, y, a.width, a.height, scale);
     return `translate(${sx + (scale - 1) * (r.x - a.x)}px, ${sy + (scale - 1) * (r.y - a.y)}px) scale(${scale})`;
@@ -39,7 +46,7 @@ export function closeOn(host: HTMLElement, square: number, pace: number): Close 
     if (over) return;
     over = true;
     for (const move of moves) move.cancel();
-    frame.remove(); board.style.clipPath = clip; canvas.style.imageRendering = drawn;
+    frame.remove(); sky.remove(); board.style.clipPath = clip; canvas.style.imageRendering = drawn;
   };
   return {
     end,
