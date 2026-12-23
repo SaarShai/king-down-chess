@@ -91,7 +91,7 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
   document.addEventListener('visibilitychange', () => document.hidden ? stop() : warm());
   return {
     revealed,
-    boardReady() { ready = true; warm(); score.ready(); },
+    boardReady(inLearn = false) { ready = true; warm(); score.ready(inLearn); },
     unlock() { score.gesture(); warm(); },
     menu: score.overlay,
     get music() { return score.enabled; },
