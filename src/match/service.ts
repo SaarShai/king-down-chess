@@ -880,7 +880,7 @@ export class GameService {
   const inviteMeta = game.kind === 'friend' && me.user_id ? await this.invitationRow(db, me.user_id, game.id, true) : null;
   const invitation = game.kind === 'friend' ? { invite_id: inviteMeta?.invite_id ?? null } : {};
   const vacant = !opponent.user_id && !opponent.guest_id && !opponent.computer && !opponent.handle_at_start && !await this.store.hasJoined(game.id, db);
-  const rating = rules && opponent.user_id ? await opponentRating(db, opponent.user_id) : undefined;
+  const rating = rules && me.user_id && opponent.user_id ? await opponentRating(db, opponent.user_id) : undefined;
   const outcome = rules && game.status === 'finished' ? me.user_id ? await gameOutcome(db, me.user_id, game.id) : { rating_before: null, rating: null, provisional: true, badges: [] } : undefined;
   return {
    ...invitation, ...(inviteMeta && { invitation: inviteMeta }),
