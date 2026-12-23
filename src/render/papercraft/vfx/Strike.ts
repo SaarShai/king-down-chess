@@ -12,7 +12,7 @@ import { clawCut } from './Tear';
 import { silverWake } from './Silver';
 import { Arrow, flightMs } from './Arrow';
 import { dive } from './Dive';
-import { hammer } from './Grace';
+import { feather, hammer } from './Grace';
 import { arms, weapon, type Arm } from './Weapons';
 
 const clamp = (v: number) => Math.max(0, Math.min(v, 1));
@@ -92,8 +92,8 @@ export class Strike {
     this.stance = new Stance(striker.hingeGroup);
     if (inst.victim) this.target = new Stance(inst.victim.hingeGroup);
     this.center = inst.anchors.impact.clone();
-    this.focus = this.queen ? 1 : this.heavy || this.knight ? .84 : this.beast ? .57 + .16*this.tier : id==='paper-lunge' ? .12 : .6;
-    this.power = this.beast ? 0.84 + this.tier * 0.25 : this.rook ? 1.27 : this.heavy ? 1.14 : this.knight ? .76 : this.bow ? .68 : id === 'paper-lunge' ? 0.65 : 1;
+    this.focus = this.queen || this.paladin ? 1 : this.heavy || this.knight || this.bow ? .84 : this.beast ? .57 + .16*this.tier : id==='paper-lunge' ? .12 : .6;
+    this.power = this.beast ? 0.84 + this.tier * 0.25 : this.rook ? 1.27 : this.heavy ? 1.14 : this.knight ? .92 : this.bow ? .79 : id === 'paper-lunge' ? 0.65 : 1;
     for (const p of env.host.allPieces()) {
       if (p === inst.victim || p === striker || p.square < 0) continue;
       const x = sign*((p.square & 7)-(to & 7)), y = sign*((p.square >> 3)-(to >> 3));
@@ -104,7 +104,7 @@ export class Strike {
   /** These silhouettes live in the two warm ink draws. Do not build a second card on top of them. */
   draws(type: PaperTrackType): boolean {
     if (this.arm) return type === 'slash' || type === 'star' || type === 'victim' || type === 'shock';
-    if (this.queen && type==='victim') return true;
+    if (type==='victim' && (this.queen || this.paladin || this.knight || this.bow)) return true;
     if (this.paladin) return type === 'star' || type === 'slash';
     if (this.bow) return type === 'bolt' || type === 'star' || type === 'ribbon' || type === 'stack' || type === 'lean' || type === 'bits';
     return this.beast && type === 'star';
@@ -112,7 +112,7 @@ export class Strike {
 
   private pose(ms: number, focus: number): void {
     if (!this.posed) return;
-    if (ms >= (this.queen ? 490 : this.tier===2 ? 545 : 370)) { this.relax(); return; }
+    if (ms >= (this.queen ? 490 : this.tier===2 ? 545 : this.knight || this.bow ? 440 : 370)) { this.relax(); return; }
     const { load, hit } = this.bow ? pressure(ms + this.bow.flight, this.lead - this.bow.flight) : pressure(ms, this.lead);
     const g = this.striker.hingeGroup, side = this.side;
     const weight = this.heavy || this.knight;
@@ -132,8 +132,10 @@ export class Strike {
       g.position.y += TILE_SIZE*.078*drive;
     }
     if (this.knight) {
-      g.rotation.z = side*(.14*load - .57*hit);
-      g.position.x -= TILE_SIZE * side * .31*hit*Math.abs(this.y);
+      // Leave a sliver of sky between the crests until the point meets the chest.
+      const drop = smooth((ms+138)/76)*(1-smooth((ms+69)/70));
+      g.rotation.z = side*(.14*load - .48*hit);
+      g.position.x -= TILE_SIZE * side * (.57*hit*Math.abs(this.y) + .38*drop);
     }
     if (this.arm==='paper-lunge') {
       const jab = Math.max(hit,smooth((ms-12)/36)*(1-smooth((ms-150)/182)));
@@ -143,7 +145,9 @@ export class Strike {
     }
     if (this.paladin) {
       g.rotation.z = .79*load + .24*hit;
-      g.position.x += TILE_SIZE*(.18*load + (.32*this.x-.61)*hit);
+      const swing = smooth((ms-20)/91)*(1-smooth((ms-104)/156));
+      g.position.x += TILE_SIZE*(.18*load + (.32*this.x-.61)*hit - .21*swing);
+      g.rotation.z -= .17*swing;
       g.position.y += TILE_SIZE*(.16*load + .14*hit);
       g.position.z -= TILE_SIZE*.39*this.y*hit;
     }
@@ -156,7 +160,7 @@ export class Strike {
     this.target?.set(rear, rear);
     // Keep the blow at chest height while the defender braces, then let the figure escape it.
     const { impact, victimFoot } = this.inst.anchors;
-    if (ms < 0) impact.lerpVectors(victimFoot, this.center, this.queen || this.arm && this.arm!=='paper-lunge' ? rear * .87 : rear);
+    if (ms < 0) impact.lerpVectors(victimFoot, this.center, this.paladin ? rear*.77 : this.queen || this.knight || this.bow || this.arm && this.arm!=='paper-lunge' ? rear*.87 : rear);
   }
 
   private relax(): void {
@@ -174,10 +178,12 @@ export class Strike {
       const reflected = smooth((ms+85)/87)*(1-smooth((ms-32)/257));
       this.striker.setFlash(.044*k+cool, '#29c9ff', this.side*reflected*.68);
       this.inst.victim?.setFlash(.027*k, '#28c1ff', -this.side*reflected*.84);
-    } else if (this.arm) {
-      const edge = smooth((ms+83)/83)*(1-smooth(ms/177));
-      this.striker.setFlash(.046*k,this.palette.tint,this.side*edge*.72);
-      this.inst.victim?.setFlash(.06*k,this.palette.tint,-this.side*edge);
+    } else if (this.arm || this.paladin || this.knight || this.bow) {
+      const edge = smooth((ms+83)/83)*(1-smooth(ms/(this.arm ? 177 : 246)));
+      const side = this.paladin ? 1 : this.side;
+      const cast = this.bow ? smooth((ms+this.bow.flight+146)/146)*(1-smooth((ms+this.bow.flight)/100)) : edge;
+      this.striker.setFlash(this.bow ? 0 : .046*k,this.palette.tint,side*cast*.72);
+      this.inst.victim?.setFlash(.06*k,this.palette.tint,-side*edge);
     } else if (!this.heavy && ms<240) this.striker.setFlash(.15*k*this.power, this.palette.tint);
     if (ms >= 330) { this.extinguish(); return; }
     if (ms > 32) for (const n of this.neighbours)
@@ -188,14 +194,15 @@ export class Strike {
     if (!this.lit) return;
     this.lit = false;
     if (!this.heavy) this.striker.setFlash(0);
-    if (this.queen || this.arm) this.inst.victim?.setFlash(0);
+    if (this.queen || this.arm || this.knight || this.bow || this.paladin) this.inst.victim?.setFlash(0);
     for (const n of this.neighbours) n.reset(!this.heavy);
   }
 
   update(ms: number): void {
     if (ms < -this.lead) return;
     if (!this.contact && ms >= 0) { this.contact = true; ms = 0; }
-    const out = this.queen ? smooth((ms - 242)/248) : this.tier===2 ? smooth((ms-301)/241) : smooth((ms - 126)/244);
+    const out = this.queen ? smooth((ms - 242)/248) : this.tier===2 ? smooth((ms-301)/241)
+      : this.knight || this.bow ? smooth((ms-195)/245) : smooth((ms - 126)/244);
     const k = smooth((ms + this.lead) / this.lead) * (1 - out) * this.focus;
     const { air, floor } = this.env.ink, { victimFoot: foot, impact, foot: start } = this.inst.anchors;
     const push = closeIn(ms,this.lead)*(1-out)*this.focus;
@@ -274,11 +281,24 @@ export class Strike {
     if (ms>0 && ms<290) tileGlints(floor,foot,ms,edge,power,this.queen ? .84*this.side : this.x,this.y);
     air.at(impact.x,impact.y,impact.z);
     air.spot(0,0,.82*power,.65*power,pool,hot*.25);
-    air.spot(0,0,.35*power,.33*power,edge,hot*(this.queen || this.arm ? .26 : .49));
-    air.spot(0,0,.14,.132,core,hot*(this.bow || this.queen || this.arm ? .44 : .93));
+    air.spot(0,0,.35*power,.33*power,edge,hot*(this.beast ? .49 : .26));
+    air.spot(0,0,.14,.132,core,hot*(this.beast ? .93 : .44));
     if (this.queen) {
       silverWake(this.env.ink, foot, this.inst.victim?.root.position ?? foot, ms, this.x, this.y, this.side);
       return;
+    }
+    const body = this.inst.victim?.root.position;
+    if (body && (this.knight || this.bow || this.paladin)) {
+      // The second impulse comes from the moving body rather than the now empty square.
+      const trail = smooth(ms/161)*(1-smooth((ms-213)/235));
+      floor.tile(body.x,body.z);
+      floor.spot(0,.56,1.19,1.13,pool,trail*.81);
+      floor.spot(0,.39,.67,.55,edge,trail*.74);
+      if (ms>196) {
+        air.at(body.x,body.y,body.z);
+        scatter(air,floor,t-.196,this.x,this.y,edge,this.paladin,!!this.bow);
+        air.at(impact.x,impact.y,impact.z);
+      }
     }
     // Spray past the opponent's feet. The brightest flecks move ahead of the fallen silhouette.
     const angle = Math.atan2(this.y,this.x) + (this.beast ? 1.18*this.side : 0);
@@ -301,6 +321,33 @@ export class Strike {
   }
 
   end(): void { this.relax(); this.extinguish(); }
+}
+
+/** A few bright-edged pieces hold the colour and direction of the blow as they land.
+ * The arrow sheds fletching. Steel skitters along the tiles. Only gold drifts upward. */
+function scatter(air: Brush, floor: Brush, t: number, dx: number, dy: number, c: number, gold: boolean, shot: boolean) {
+  const angle = Math.atan2(dy,dx);
+  for (let i=0;i<38;i++) {
+    const p = chips[i+24], u = (t-p.delay)/(.21+.17*p.heat);
+    if (u<=0 || u>=1) continue;
+    const a = angle + p.angle*(shot && i%4 ? .73 : 3.18);
+    const vx = Math.cos(a), vy = Math.sin(a);
+    const k = 1-(1-u)**3, r = k*p.speed*(shot ? .79 : gold ? .73 : 1.06);
+    const x = vx*r + p.angle*.24, y = vy*r*.73;
+    const h = gold ? .27+u*1.42 : .27*(1-u)+4*u*(1-u)*.45*p.heat;
+    const opacity = smooth(u*5)*(1-smooth((u-.46)/.54));
+    const w = (.06+.051*(1-u))*p.width;
+    if (i%3===0) {
+      if (gold) feather(air,x,y+h,w*Math.sin(p.twist+u*6),w*1.74,w*.31,opacity);
+      else scrap(air,x,y+h,a+u*p.twist,w,opacity,c);
+      floor.spot(x,y,.21,.1,0x0c0b22,opacity*.5,1);
+    } else {
+      const len = w*(shot ? 3.2 : 1.65);
+      air.spot(x,y+h,.159,.146,c,opacity*.48);
+      air.streak(x-vx*len,y+h-vy*len,vx*len,vy*len,.014,WHITE,opacity);
+      floor.streak(x,y,vx*.18,vy*.18,.026,c,opacity*.64);
+    }
+  }
 }
 
 function scrap(b: Brush, x: number, y: number, a: number, length: number, f: number, color: number) {

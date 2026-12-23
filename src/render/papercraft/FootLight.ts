@@ -81,10 +81,13 @@ function print(mesh: THREE.InstancedMesh, x: number, y: number, z: number, w: nu
 
 export interface GroundedPiece extends PaperPieceHandle {
   readonly currentBank?: RuntimeBank | null;
+  readonly footOpacity?: number;
   readonly yScale?: number;
 }
 
 export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand: number, ground: number): void {
+  stand *= p.footOpacity ?? 1;
+  if (!stand) return;
   // During a strike the hinge steps away from the root while its logical square stays put.
   planted.copy(p.hingeGroup.position);
   if (planted.lengthSq() && p.hingeGroup.parent) planted.applyQuaternion(p.hingeGroup.parent.quaternion);

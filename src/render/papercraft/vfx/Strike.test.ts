@@ -191,6 +191,21 @@ describe('capture contact', () => {
     expect(Math.abs(fallSpace(board, d4, false, { x: 0, z: -1 }))).toBeLessThan(0.3);
   });
 
+  it('braces, flies and sheds the whole painting before the next beat', () => {
+    const hit: Blow = { x:0, z:-1, mode:'impale', force:1 };
+    for (const blow of [{ ...hit, arrow:true }, { ...hit, arrow:false }, { ...hit, swing:true }, { ...hit, swing:true, mode:'crush' as const }]) {
+      const brace = recoilFrame(blow,0);
+      expect(brace.sy).toBeLessThan(.9);
+      expect(brace.y).toBe(0);
+      const flight = recoilFrame(blow,.41);
+      expect(flight.y).toBeGreaterThan(0);
+      expect(flight.opacity).toBe(1);
+      expect(recoilFrame(blow,.7).opacity).toBeLessThan(.55);
+      expect(recoilFrame(blow,.9).opacity).toBe(0);
+    }
+    expect(recoilFrame(hit,.9).opacity).toBe(1);
+  });
+
   it('reuses both draws, clears the last stroke, and releases the buffers', () => {
     const layer = new Group(), ink = new StrikeInk(layer, new PerspectiveCamera());
     expect(layer.children).toHaveLength(2);

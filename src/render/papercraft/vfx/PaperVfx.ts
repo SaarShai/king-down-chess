@@ -588,6 +588,11 @@ export const PAPER_PRIMITIVES: Readonly<Record<PaperTrackType, PaperPrimitiveBui
           piece?.setFlash(done ? 0 : .22*(1-u)**2, '#89ebff');
           return;
         }
+        if (inst.timeline.id === 'paladin-sacrifice') {
+          const k = done ? 0 : (t.flash ?? .45)*(1-u)**2;
+          piece?.setFlash(.16*k,'#ffad37',k);
+          return;
+        }
         if (inst.shared.strike || inst.timeline.id === 'ogre-shove') {
           const id = inst.timeline.id;
           if (!['ogre-slam','ogre-shove','guard-bash','rook-ram'].includes(id))

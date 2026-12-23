@@ -15,7 +15,7 @@ import { FEEL_PORT } from './feel-mix';
 import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
 import { DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE } from './CardPose';
 import { decodeCollapse } from './vfx/CollapseSheet';
-import { DEFEAT_LIFE_MS, defeatFrame, recoilFrame, type Blow, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
+import { DEFEAT_LIFE_MS, defeatFrame, recoilFrame, breaksApart, type Blow, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
 import { impactRim } from './vfx/Rim';
 import { cellUv, COLLAPSE_FADE_MS, COLLAPSE_FLOOR, COLLAPSE_HOLD_MS, COLLAPSE_MS, isMomentBank, type MomentBank } from './MomentSheets';
 
@@ -1001,7 +1001,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
           if (!frame.opacity && this.visual) this.hide();
         }, undefined, 'defeat');
       } else if (flash) this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
-      const hold = blow?.mode === 'cut' ? 0.32 : blow?.mode === 'thrown' ? 0.26 : 0;
+      const hold = blow?.mode === 'cut' ? .32 : blow?.mode === 'thrown' || blow?.arrow != null ? .26 : blow?.swing ? .23 : 0;
       if (hold) this.playTrack([
         { bank: stillOf(bank), reverse: false, loop: false, durationMs: play * hold * 1000 },
         { bank, reverse: false, loop: false, durationMs: play * (1-hold) * 1000 },
@@ -1010,7 +1010,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       if (onFloor) this.tween(t + play * (hold + (1-hold) * COLLAPSE_FLOOR), 0, () => {}, onFloor, 'defeat');
       this.tween(t, play, () => {}, () => onDown?.(), 'defeat');
       // Cut paper is already in fragments. A new fade would bring the whole painting back.
-      if (blow?.mode === 'cut') this.tween(t + play, 0, () => {}, done, 'defeat');
+      if (breaksApart(blow)) this.tween(t + play, 0, () => {}, done, 'defeat');
       else fade(t + play + Math.max(0, holdMs) / 1000);
     });
   }
@@ -1171,6 +1171,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   /** The sheet cell shown (a painted moment), or -1 for a whole frame. */
   get currentCell(): number { const i = this.frameKey?.lastIndexOf('#') ?? -1; return this.frameKey && i >= 0 && this.frameKey !== this.frameUrl ? Number(this.frameKey.slice(i + 1)) : -1; }
   get currentBank(): RuntimeBank | null { return this.bank; }
+  /** The cutout vanishes at its alpha test. Its footprint must leave on that same frame. */
+  get footOpacity(): number { return Math.max(0, (this.mFront.opacity - ALPHA_TEST) / (1 - ALPHA_TEST)); }
   get hingeP(): number { return this.flap.p; }
   get foldAmount(): number { return this.fold; }
   get visible(): boolean { return this.visual; }
@@ -1359,7 +1361,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
 
   private setOpacity(a: number): void {
     for (const m of this.cardMats) m.opacity = a;
-    for (const m of this.shadowCasters) m.castShadow = a > 0.15;
+    for (const m of this.shadowCasters) m.castShadow = a > ALPHA_TEST;
     if (this.blot) (this.blot.material as THREE.MeshBasicMaterial).opacity = a;
     this.requestRender();
   }

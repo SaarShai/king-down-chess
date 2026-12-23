@@ -43,6 +43,7 @@ export function boardSounds() {
     meleeHit(piece: string) {
       switch (piece) {
         case 'queen': return signature.cutSteel;
+        case 'knight': return signature.plunge;
         case 'ogre': return signature.ogreShove;
         case 'pawn': return signature.jab;
         case 'bishop': return signature.glass;

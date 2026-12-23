@@ -45,6 +45,17 @@ describe('standee grounding', () => {
     expect(airborne).toHaveLength(1);
     expect(airborne[0][13]).toBeCloseTo(0.126);
   });
+  it('fades the contact pool with a collapsing figure and leaves no ghost under the wings', () => {
+    const piece = { root:new Group(), hingeGroup:new Group(), height:TILE_SIZE } as GroundedPiece;
+    const color = new Color();
+    light.count = 0;
+    addFootLight(light,{ ...piece, footOpacity:.5 },1,0);
+    light.getColorAt(0,color);
+    expect(color.r).toBeCloseTo(.29);
+    light.count = 0;
+    addFootLight(light,{ ...piece, footOpacity:0 },1,0);
+    expect(light.count).toBe(0);
+  });
   it('moves the contact shade with the lunging foot without moving the square', () => {
     const root = new Group(), yaw = new Group(), hingeGroup = new Group();
     root.add(yaw); yaw.add(hingeGroup);

@@ -658,6 +658,7 @@ export const signature = {
   drawSteel: () => playDaylightSound('swordDraw', { volume: .48, pitch: 1.15 }),
   swingHammer: () => playDaylightSound('swordWhoosh', { volume: .59, pitch: .77 }),
   cutSteel: () => playFoley({ ...daylightSounds.swordCleave as Foley, body: 1 }, { volume: .94, pitch: .92 }),
+  plunge: () => playFoley({ ...boardFoley.capture, body: 1 }, { pitch: .93, volume: 1.08 }),
   jab: () => playFoley({ ...boardFoley.capture, body: .52 }, { volume: .82, pitch: 1.26 }),
   chime: () => playFoley({ cue: 'elem-spirit', fallback: FALLBACK.spirit, exact: true, body: .91 }, { volume: .71, pitch: 1.26 }),
   glass: () => playFoley({ cue: 'elem-frost', fallback: FALLBACK.frost, exact: true, body: .95 }, { volume: .65, pitch: .75 }),
