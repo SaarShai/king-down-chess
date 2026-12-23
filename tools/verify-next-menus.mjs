@@ -620,7 +620,7 @@ const cases = {
     const invites = [invite('i1', 'ada')];
     await signedIn(context, invites);
     await page.goto(NEXT); await page.waitForSelector('.home-invite-row');
-    const reveal = await page.locator('.home-reveal-video').elementHandle();
+    const scene = await page.locator('.play-home .title-valley').elementHandle(), brand = await page.locator('.play-home .horizon').elementHandle();
     const opener = openSetup(page), openerClass = await opener.evaluate(node => node.classList.contains('home-hero-new') ? 'home-hero-new' : 'home-side-new');
     await opener.click(); await page.waitForSelector('dialog.new-game-panel[open]');
     const level = page.getByRole('radiogroup', { name: 'Difficulty', exact: true });
@@ -628,7 +628,7 @@ const cases = {
     invites.push(invite('i2', 'bo'));
     const refreshed = await page.waitForFunction(() => document.querySelectorAll('.home-invite-row').length === 2, null, { timeout: 15000 }).then(() => true, () => false);
     check(refreshed, 'a new invite redraws Play while the panel is open');
-    check(await reveal.evaluate(node => node === document.querySelector('.home-reveal-video')), 'the Home film stays in place after the refresh');
+    check(await scene.evaluate(node => node === document.querySelector('.play-home .title-valley')) && await brand.evaluate(node => node === document.querySelector('.play-home .horizon')), 'the Home painting and title stay in place after the refresh');
     check(await page.locator('dialog.new-game-panel[open]').count() === 1, 'the panel stays open after the refresh');
     check(await level.getByRole('radio', { name: text.club, exact: true }).getAttribute('aria-checked') === 'true', 'the draft choice stays after the refresh');
     check(await page.evaluate(() => !!document.activeElement?.closest('dialog.new-game-panel')), 'the focus stays in the panel after the refresh');
