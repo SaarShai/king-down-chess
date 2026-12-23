@@ -70,6 +70,26 @@ describe('deferBoard', () => {
     expect(log).toContain('paper.dispose');
   });
 
+  it('changes figures on the same table and keeps its state on the flat Pixel fallback', async () => {
+    let lost!: (error: unknown) => void;
+    const calls: string[] = [];
+    const stone = fake(calls, 'stone'), flat = fake(calls, 'flat');
+    const changed = vi.fn(async () => true), marked = vi.spyOn(flat, 'showEffect');
+    stone.setFigures = changed;
+    const board = deferBoard(async fail => { lost = fail; return stone; }, () => flat, 'papercraft', () => 'pixel');
+    board.flip(true); board.setPosition(startPosition(), new GameRules());
+    expect(await board.setFigures!('pixel')).toBe(true);
+    expect(changed).toHaveBeenCalledExactlyOnceWith('pixel');
+    board.select(12, [28]); board.showEffect('frozen', 12, 2);
+    expect(calls).toEqual(['stone.flip:true', 'stone.setPosition:"pos"', 'stone.select:12']);
+    lost(new Error('WebGL context lost'));
+    expect(board.engine).toBe('pixel');
+    expect(calls.slice(3)).toEqual(['stone.dispose', 'flat.flip:true', 'flat.setPosition:"pos"', 'flat.select:12']);
+    expect(marked).toHaveBeenCalledExactlyOnceWith('frozen', 12, 2);
+    expect(await board.setFigures!('pixel')).toBe(true);
+    expect(await board.setFigures!('paper')).toBe(false);
+  });
+
   it('a loaded board that loses its renderer for good gives way to the painted board with the same state', async () => {
     const log: string[] = [];
     let lost!: (error: unknown) => void;

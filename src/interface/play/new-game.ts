@@ -24,9 +24,10 @@ export const gauntletEnabled = (search = globalThis.location?.search ?? ''): boo
 export const whatIfEnabled = (search = globalThis.location?.search ?? ''): boolean =>
   new URLSearchParams(search).get('whatif') === '1';
 
-/** The board style that the URL forces: ?board=paper, ?board=pixel, or ?board=painted / ?board=classic. Null: no override. */
+/** An explicit board takes priority over the older ?figures=pixel preview link. */
 export const boardOverride = (search = globalThis.location?.search ?? ''): BoardStyle | null => {
-  const value = new URLSearchParams(search).get('board');
+  const query = new URLSearchParams(search);
+  const value = query.get('board') ?? (query.get('figures') === 'pixel' ? 'pixel' : null);
   return value === 'paper' || value === 'pixel' ? value : value === 'painted' || value === 'classic' ? 'classic' : null;
 };
 /** True when the browser has the WebGL2 API (the papercraft board needs it). A failed context still falls back to the painted board. */

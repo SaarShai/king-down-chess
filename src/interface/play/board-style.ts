@@ -1,0 +1,41 @@
+import type { Board } from '../board-api';
+import type { BoardStyle } from './saved';
+
+/** Only Painted needs a different table. All other changes keep the mounted board. */
+export function nextMatchOnly(current: string, chosen: string) {
+  return (current === 'classic') !== (chosen === 'classic');
+}
+
+export function boardPicker(active: () => BoardStyle, table: () => Pick<Board, 'setFigures'> | undefined,
+    apply: (value: BoardStyle) => void, remember: (value: BoardStyle) => void) {
+  let pending: BoardStyle | undefined, revision = 0;
+  return {
+    get choice() { return pending ?? active(); },
+    async choose(style: BoardStyle): Promise<boolean> {
+      const view = table(), current = active(), request = ++revision;
+      const later = view && nextMatchOnly(current, style);
+      if (view && current !== 'classic') {
+        // Asking for the current figures also cancels a slower, superseded load.
+        const figures = style === 'classic' ? current : style;
+        const ready = await view.setFigures?.(figures).catch(() => false);
+        if (view !== table() || request !== revision || (!ready && figures !== current)) return false;
+      }
+      if (later) {
+        pending = style;
+        remember(style);
+      } else {
+        pending = undefined;
+        apply(style);
+      }
+      return true;
+    },
+    /** Called when leaving the table or creating a different match, never while reviewing a move. */
+    next() {
+      ++revision;
+      if (!pending) return false;
+      apply(pending);
+      pending = undefined;
+      return true;
+    },
+  };
+}

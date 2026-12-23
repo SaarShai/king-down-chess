@@ -26,7 +26,7 @@ function screen({ hidden = false } = {}) {
   const castIn = vi.fn(() => ({ cancel, finish: noop }));
   const draft = { length: 1, steps: [{ before, move: lift }], previewMove: undefined, chain: false, open: false, now: before, position: before, undo: noop };
   const scope: Record<string, unknown> = {
-    boardStyle: 'classic', pieceView: 'figures', decreeOf,
+    boardStyle: 'classic', boardHost: {dataset: {}}, pieceView: 'figures', decreeOf,
     document: { hidden }, castIn, castOf, cells, detail: { querySelector: () => null, querySelectorAll: () => [] }, nodes: { title: {} }, casting: undefined,
     board: { setPosition: noop, skip: noop, play: (_m: Move, _a: Position, land?: () => void) => { land?.(); return new Promise<void>(() => {}); } },
     game: { context: { inCheck: () => false } }, newCheck: () => false, nextMarksAt: 0, checkShown: false, cancelCheckPulse: noop, playingAction: null,
@@ -87,12 +87,13 @@ it('Undo of a card clears its beat and plays none', () => {
   expect(castIn).toHaveBeenCalledOnce();
 });
 
-it('only the painted paper figures replace the Haste landing with the king’s own cast', () => {
-  for (const [boardStyle,pieceView] of [['classic','figures'],['pixel','figures'],['paper','symbols'],['paper','figures']]) {
+it('uses the stone board cast for either army and keeps the landing on both flat boards and Symbols', () => {
+  for (const [boardStyle,engine,pieceView] of [['classic','','figures'],['pixel','pixel','figures'],['paper','papercraft','symbols'],
+    ['paper','papercraft','figures'],['pixel','papercraft','figures'],['pixel','papercraft','symbols']]) {
     const { scope, animate, castIn } = screen();
-    Object.assign(scope,{ boardStyle, pieceView });
+    Object.assign(scope,{ boardStyle, pieceView, boardHost: { dataset: { engine } } });
     animate(haste);
-    expect(castIn).toHaveBeenCalledTimes(boardStyle === 'paper' && pieceView === 'figures' ? 0 : 1);
+    expect(castIn).toHaveBeenCalledTimes(engine === 'papercraft' && pieceView === 'figures' ? 0 : 1);
   }
 });
 
