@@ -22,6 +22,8 @@ Each side starts with eight pawns on its second rank. Draw seven pieces from the
 
 The first Bot game of a new player on the website does not draw. It uses the back rank QRNAKBBS, which holds the Archer and the Beast that Home has just taught. Every later new game draws, and so does a game with a changed pool. A rematch keeps the army of the game before it.
 
+The one-time **Try powers & cards** offer after a Bot game starts you as White against the Shadow King with Darkness. New Game keeps its own king choices.
+
 | Setting | Current game |
 | --- | --- |
 | Random army pool | QOLRRBBNNAAGMMS |

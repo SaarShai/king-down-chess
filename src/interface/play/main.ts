@@ -39,7 +39,6 @@ import type { SkillName } from '../../ai/skill';
 import { gameBotOptions, legalBotMove, type BossPolicy } from '../../ai/bot-policy';
 import { botPaceMs, PACE_KEY, paceWaitMs, thinkPauseOn } from '../../ai/pace';
 import { learningEntry, firstMinute, stepLine, subjectKey, type LearnSubject } from './learning';
-import { alwaysOnLabel } from './help/content';
 import { createGameHelp } from './help/panel';
 import { blockedReason, refusalReason, type Refusal } from './help/reasons';
 import { markHintSeen, readHints } from './hints';
@@ -69,7 +68,8 @@ import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, ke
 import { arrowStep, fileLabelRow, firstSquare, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
 import { countGame, loadProgress, markTried, notePlayed, noteSetup, resultOffer } from './progress';
 import { SEAL_COUNT, sealsEarned } from './seals';
-import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, rollBotKing, quickDraft, rulesFor, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
+import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesFor, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
+import { powersIntro } from './rival/draft';
 import { pieceArt, setPixelArt } from './piece-art';
 import { playScreen, showFilm, statusParts, type Art } from './home';
 import { openGate } from './title/gate';
@@ -2006,7 +2006,7 @@ function stage(move: Move) {
   coach?.interact(); skipBoard();
   const card = armedResource(), before = draft.position; draft.stage(move);
   // A played card travels to its square; the card in the hand shows it as spent.
-  if (card?.card != null && !(boardStyle === 'paper' && decreeOf(move))) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
+  if (card?.card != null && !(boardStyle === 'paper' && pieceView !== 'symbols' && decreeOf(move))) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
   afterStage(before, move);
 }
 // Wait for the account lock before presenting a draft or a completed Undo. Leaving the
@@ -2029,9 +2029,12 @@ function afterStage(before: Position, move: Move) {
   staged = true; silentStage = move.power === 'freeze';
   drama.staged(game.context, before, move, draft.position);
   showSavedEdit(() => {
-    void animate(before, move, draft.position, !onlineActive); update();
+    const after = draft.position;
+    void animate(before, move, after, !onlineActive); update();
     const hint = keyed && draft.canFinish ? onlineActive ? text.sendHint : text.commitHint : '';
-    announce([stepLines().at(-1), controls.state.textContent, hint].filter(Boolean).join(' '));
+    const state = !onlineActive && after.turn !== player && game.context.inCheck(after) && draft.canFinish
+      ? 'Check. End turn, or undo.' : controls.state.textContent;
+    announce([stepLines().at(-1), state, hint].filter(Boolean).join(' '));
   });
 }
 /** Play one action on the board. Resolves when its playback ends (a board tap ends it at once). */
@@ -2044,7 +2047,9 @@ function animate(before: Position, move: Move, after: Position, marksInUpdate = 
   const turned = !move.pass && before.turn !== after.turn && game.context.inCheck(after);
   // The list of the position that the page already keeps (the game's, or the staged turn's) is not built again.
   const replies = () => after === game.pos ? game.legal : after === draft.now ? draft.legal : game.context.legalMoves(after);
-  const checkCue = turned ? replies().length > 0 ? finalCheckCue : drawCheckIn : !move.pass && newCheck(before, after) ? drawCheckIn : undefined;
+  // A staged check gets the same cue even when there is no reply. Only a committed mate goes straight to the result.
+  const checkCue = turned ? (draft.length || replies().length ? finalCheckCue : drawCheckIn)
+    : !move.pass && newCheck(before, after) ? drawCheckIn : undefined;
   // The marks follow the landed move: a check that ends or starts shows at the landing.
   const done = board.play(move, after, () => { action.landed = after; checkCue?.(after); drawMarks(); if (playingAction === action) castBeat(move, before); }).catch(error => { refuse(String(error)); }).finally(() => {
     if (playingAction === action) {
@@ -2103,7 +2108,7 @@ function playReply(steps: readonly ReplayStep[], view: Board, live = false) {
 /** A card's finale where it changed the board, for both players (cast.ts); none on a hidden page or after the game end. */
 function castBeat(move: Move, before: Position) {
   casting?.cancel();
-  const cast = document.hidden || ended ? undefined : castOf(move, before);
+  const cast = document.hidden || ended || (boardStyle === 'paper' && pieceView !== 'symbols' && decreeOf(move)) ? undefined : castOf(move, before);
   casting = cast && castIn(cast.family, cast.squares.map(square => cells[square]), () => [...detail.querySelectorAll('.play-turn-state'), nodes.title]);
 }
 /** A page that becomes hidden ends the beat: a quick tab switch does not resume it part drawn. */
@@ -2983,10 +2988,7 @@ function resultOffers(lost: boolean): HTMLButtonElement[] {
 function tryAll(): HTMLButtonElement {
   const offer: HTMLButtonElement = button(panelText.tryAll, { onPress: () => {
     markTried();
-    // One press starts the game that Start game gives in the panel with both on: the panel's options, Light and a new
-    // Bot king. There is no stop at New Game.
-    const both = changeDraft(next, { setup: 'both', options: mvpOptions(next.options), sideChoice: 'light' });
-    void start(undefined, offer, both.options.opponentKing ? both : rollBotKing(both));
+    void start(undefined, offer, powersIntro(next));
   } });
   offer.classList.add('play-result-try');
   return offer;
@@ -3046,7 +3048,9 @@ function readerModel(looking?: number): ReaderModel {
     secondary: [], tools: [], summary: null };
 
   const active = armedResource(), res = shown ?? active, square = looking ?? inspected ?? selected, code = draft.position.board[square ?? -1];
-  const check = choice.length || playingAction && !checkShown ? { mine: false, lines: [] as string[] } : checkLines(game.context, draft.position, player), checks = check.lines.map(t => line('play-check', t));
+  const check = choice.length || playingAction && !checkShown ? { mine: false, lines: [] as string[] }
+    : checkLines(game.context, draft.position, player, onlineActive || gauntletActive || trySpotlight ? undefined : rivalName());
+  const checks = res?.subject.kind === 'power' && check.lines.length ? [line('play-check', 'Check.')] : check.lines.map(t => line('play-check', t));
   const help = controls.help.textContent ?? '', notices = notice ? [line('play-notice', notice)] : [];
   const m: ReaderModel = { state: turnState(check.mine, code), title: '', named: false, headTools: [], primary: [], secondary: [], tools: [], summary: null };
   const enemy = code && colorOf(code) !== player && square !== selected && !ended && !shown && !notice && !choice.length && !saveBlocked();
@@ -3084,8 +3088,7 @@ function readerModel(looking?: number): ReaderModel {
     if (active && res !== active) {
       m.title = `${active.name} armed`;
       m.art = undefined;
-      const rule = form === 'compact' && !res.key && res.subject.kind === 'power' ? alwaysOnLabel(res.subject.id) : parts.short.textContent;
-      m.primary = [line('play-step', `${res.name} · ${notice || rule}`)];
+      m.primary = [line(res.subject.kind === 'power' ? 'learn-short' : 'play-step', `${res.name} · ${notice || parts.short.textContent}`)];
     } else {
       m.primary = [...notices, ...(active && active.subject.kind !== 'piece' ? [line('play-step', targetCue(active.subject.id, draft.armedMoves, draft.now, selected, player))] : []), ...(active && res.hint && selected == null && !notice && active.subject.kind !== 'piece' && !['Freeze', 'IceWall', 'Haste'].includes(active.subject.id) ? [line('play-first-step', res.hint)] : []), ...checks];
     }
@@ -3093,9 +3096,10 @@ function readerModel(looking?: number): ReaderModel {
     // The selected power already shows its name and crest below the board.
     if (res === active && res.subject.kind === 'power' && !notice && m.primary[0]) {
       m.art = undefined;
-      m.title = m.primary[0].textContent ?? res.name;
-      m.primary = m.primary.slice(1);
-      m.secondary = [];
+      m.title = (selected == null ? parts.short : m.primary[0]).textContent ?? res.name;
+      // On short screens the first-use instructions can repeat the rule for two more lines.
+      m.primary = form === 'compact' ? checks : m.primary.slice(1);
+      if (selected == null) m.secondary = [];
     }
   } else if (draft.length) {
     m.state ||= text.ready;
@@ -3327,14 +3331,20 @@ document.addEventListener('click', event => {
   outsidePanel(event);
 }, true);
 
-/** The computer's cards (option b1): four named rows; a row opens its rule and arms nothing. */
+/** The opponent's cards stay readable after use. A tap opens the rule without arming a card. */
 function rivalCardsModel(m: ReaderModel, res: Resource) {
   const used = (thinking ? game.pos : draft.position).used?.[cpu()] ?? 0;
   const rows = game.context.rules.hands[cpu()].map((id, k) => {
     const row = button(cardName(id), { onPress: () => {
       openGameGuide(row, { kind: 'card', id });
     } });
-    row.classList.add('play-rival-row'); if (used >> k & 1) row.append(' ', el('small', '', readingBText.used)); return row;
+    row.classList.add('play-rival-row');
+    row.prepend(decorativeImage(el('img'), cardArt(cpu(), k)));
+    if (used >> k & 1) {
+      row.dataset.spent = 'true';
+      row.append(el('small', '', readingBText.used));
+    }
+    return row;
   });
   const close = closeX(`Close ${res.name}`, () => { shown = null; notice = ''; update(); res.control.focus({ preventScroll: true }); });
   const list = el('div', 'play-rival-rows'); list.append(...rows);

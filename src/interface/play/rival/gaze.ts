@@ -1,5 +1,14 @@
 import type { DramaEvents, DramaMove } from '../drama';
 
+/** The portrait follows the same side and king as the public piece on the board. */
+export function costume({ kings, you }: Pick<DramaEvents['matchStart'], 'kings' | 'you'>) {
+  const side = you ? 0 : 1, king = kings[side];
+  const suit = king.toLowerCase() + (side ? '-b' : '-w');
+  if (suit === 'shadow-b') return { king, side, body: 'guard', head: 'helm', pose: 'shadow' } as const;
+  if (suit === 'spirit-w') return { king, side, body: 'mantle', head: 'beard', pose: 'ivory' } as const;
+  return { king, side, body: null, head: suit, pose: 'bust' } as const;
+}
+
 /** Look at the changed square, including the mark of an Archer who never leaves his square. */
 export function gaze(move: DramaMove, flipped: boolean, wide = false) {
   const square = move.captured.at(-1)?.square ?? move.to;

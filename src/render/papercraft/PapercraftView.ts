@@ -958,12 +958,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const showPower = () => { burstShown = true; if (kingPower) cues.kingElement(design); };
     const cast = decrees.stage?.begin(before, action, factor());
     if (cast) {
-      showPower(); // The painting opens before the piece's own strike clock.
+      showPower(); // The king or card acts before the piece's own strike clock.
       await wait(cast.lead);
       if (!live()) return;
     }
     const playMirror = () => { if (mirrorVfx && !mirrorShown && fx()) { mirrorShown = true; vfx.play(mirrorVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
     const burst = () => {
+      cast?.hit(action.to);
       playMirror();
       if (powerVfx && powerVfx !== mirrorVfx && !burstShown && fx()) { showPower(); vfx.play(powerVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); }
     };
@@ -1143,6 +1144,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       } else if (step.kind === 'quiet-move') {
         mover.piece.square = action.to;
         await travel(mover, action.from, action.to, facing, 1, 0, undefined, { curve: moveCurve });
+        if (live()) cast?.hit(action.to);
         land(mover, action.to);
         if (live()) await turnBack(mover, facing);
       } else if (step.kind === 'promote') {

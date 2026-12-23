@@ -22,7 +22,7 @@ const { outputFiles: [copy] } = await build({
       export { signInText, WAYS } from './src/interface/people/screens/copy.ts';
       export { P, R, parseSq } from './src/rules/engine.ts';`,
   },
-  bundle: true, platform: 'node', format: 'esm', write: false, loader: { '.svg': 'text' },
+  bundle: true, platform: 'node', format: 'esm', write: false, loader: { '.svg': 'text', '.webp': 'text', '.css': 'empty' },
 });
 const { text, panelText, squareLabel, homeText, stateText, kingDisplayName, signInText, WAYS, P, R, parseSq } =
   await import('data:text/javascript;base64,' + Buffer.from(copy.contents).toString('base64'));
@@ -132,7 +132,7 @@ export function releaseDriver(page, url, touch = false) {
     async redesignedHome() {
       await play.waitFor();
       return !await page.locator('.shell-nav').count() && !await button(home, 'Gauntlet').count() &&
-        (await Promise.all([text.newGame, 'Play a friend', 'Daily Puzzles', /^Learn\b/, text.guide, text.settingsLabel]
+        (await Promise.all([/^New game\b/, 'Play a friend', 'Daily Puzzles', /^Learn\b/, text.guide, text.settingsLabel]
           .map(name => button(home, name).isVisible()))).every(Boolean);
     },
     async openSignIn() {
