@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { GameRules } from '../../game-rules';
 import { parseSq, type Move, type Position } from '../../rules/engine';
 import { POWERS_BALANCED } from '../../rules/rules';
-import { castOf } from './cast';
+import { castOf, decreeOf } from './cast';
 
 const noop = () => {};
 
@@ -26,6 +26,7 @@ function screen({ hidden = false } = {}) {
   const castIn = vi.fn(() => ({ cancel, finish: noop }));
   const draft = { length: 1, steps: [{ before, move: lift }], previewMove: undefined, chain: false, open: false, now: before, position: before, undo: noop };
   const scope: Record<string, unknown> = {
+    boardStyle: 'classic', pieceView: 'figures', decreeOf,
     document: { hidden }, castIn, castOf, cells, detail: { querySelector: () => null, querySelectorAll: () => [] }, nodes: { title: {} }, casting: undefined,
     board: { setPosition: noop, skip: noop, play: (_m: Move, _a: Position, land?: () => void) => { land?.(); return new Promise<void>(() => {}); } },
     game: { context: { inCheck: () => false } }, newCheck: () => false, nextMarksAt: 0, checkShown: false, cancelCheckPulse: noop, playingAction: null,
@@ -84,6 +85,15 @@ it('Undo of a card clears its beat and plays none', () => {
   (scope.undo as () => void)();
   expect(cancel).toHaveBeenCalledOnce();
   expect(castIn).toHaveBeenCalledOnce();
+});
+
+it('only the painted paper figures replace the Haste landing with the king’s own cast', () => {
+  for (const [boardStyle,pieceView] of [['classic','figures'],['pixel','figures'],['paper','symbols'],['paper','figures']]) {
+    const { scope, animate, castIn } = screen();
+    Object.assign(scope,{ boardStyle, pieceView });
+    animate(haste);
+    expect(castIn).toHaveBeenCalledTimes(boardStyle === 'paper' && pieceView === 'figures' ? 0 : 1);
+  }
 });
 
 it('a hidden page plays no beat', () => {

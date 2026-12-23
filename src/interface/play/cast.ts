@@ -1,11 +1,15 @@
 import { colorOf, TAG_POWER, type Move, type Position } from '../../rules/engine';
 import type { CardName } from '../../rules/rules';
 
-/** Papercraft opens these paintings on the board, in place of the small flying copy. */
+export function hasDecree(name: string) {
+  return name === 'Burn' || name === 'Strike' || name === 'Haste';
+}
+
+/** Papercraft opens the painting or the king on the board and supplies the landing beat. */
 export function decreeOf(move: Move) {
   if (!move.power || move.pass) return;
   const name = TAG_POWER[move.power];
-  if (name === 'Burn') return name;
+  if (hasDecree(name)) return name;
 }
 
 /**
