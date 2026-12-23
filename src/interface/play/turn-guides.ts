@@ -86,7 +86,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
   const box = bounds?.grid ?? host.getBoundingClientRect();
   const paper = board ? paperProjection(bounds?.canvas) : null;
   // The pixel board gives its marks the size of one art pixel (PixelValley.ts).
-  const grain = board?.getAttribute?.('data-figures') === 'pixel' ? parseFloat(document.documentElement.style.getPropertyValue('--art-pixel')) || 0 : 0;
+  const grain = board?.getAttribute?.('data-court') === 'pixel' ? parseFloat(document.documentElement.style.getPropertyValue('--art-pixel')) || 0 : 0;
   const cache = new Map<number, Point>();
   const at: ScreenOf = s => {
     const seen = cache.get(s);

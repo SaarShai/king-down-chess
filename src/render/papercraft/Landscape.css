@@ -550,7 +550,7 @@
 
 /* Pixel: the same valley on the figures' own grid (PixelValley.ts). Soft light has no place there,
    so the mist and the glow go, and each glint is a hard block that steps from frame to frame. */
-.play-game:has(.play-board-host[data-figures=pixel]) {
+.play-game:has(.play-board-host[data-court=pixel]) {
   --art-valley: var(--pixel-valley);
   --art-crossing: var(--pixel-crossing);
   --art-river: var(--pixel-river);

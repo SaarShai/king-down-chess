@@ -113,7 +113,10 @@ export class PixelCourt {
     };
   }
 
+  /** Letters and symbols keep the printed board. The page follows the board through `data-court`. */
   show(on: boolean): void {
+    const host = this.scene.canvas.parentElement;
+    if (on) host?.setAttribute('data-court', 'pixel'); else host?.removeAttribute('data-court');
     if (on) this.scene.scene.add(this.mesh); else this.mesh.removeFromParent();
     this.scene.setStones(on && this.stones.length ? this.stones : null);
   }

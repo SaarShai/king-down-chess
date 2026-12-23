@@ -922,10 +922,10 @@ export class PaperVfx {
     let resolve!: () => void;
     const finished = new Promise<void>((r) => { resolve = r; });
     const run: Running = {
-      strike: o.striker && o.toSquare != null && o.fromSquare != null && !this.reducedMotion && events.contact != null
+      strike: o.striker && o.toSquare != null && o.fromSquare != null && events.contact != null
         ? this.host.pixels?.strike(id, o.striker, o.victim, events.release == null ? 0 : (events.contact - events.release) * 1000 / pace)
-          ?? new Strike(this.env, inst, o.striker, (events.contact - this.time) * 1000 / pace, o.fromSquare, o.toSquare, o.flank, rehearsal)
-        : this.reducedMotion ? undefined : this.host.pixels?.dust(id, inst.anchors.victimFoot),
+          ?? (this.reducedMotion ? undefined : new Strike(this.env, inst, o.striker, (events.contact - this.time) * 1000 / pace, o.fromSquare, o.toSquare, o.flank, rehearsal))
+        : this.host.pixels?.dust(id, inst.anchors.victimFoot),
       inst, pace, riding, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat,
       frame: { inst, time: 0, u: 0, first: false, done: false, since: 0 },
     };
@@ -1019,7 +1019,8 @@ export class PaperVfx {
       for (const b in run.events) if (time >= run.events[b] && !run.firedBeats.has(b)) { run.firedBeats.add(b); run.onBeat?.(b); }
       if (run.done) continue;
       const tl = run.inst.timeline, frame = run.frame;
-      if (run.strike && !this.reducedMotion) run.strike.update((time - (run.events.contact ?? run.startedAt)) * 1000 / run.pace);
+      // A drawn arrow and its star stay in reduced motion, as the painted ones do. The painted swing does not.
+      if (run.strike && (!this.reducedMotion || 'busy' in run.strike)) run.strike.update((time - (run.events.contact ?? run.startedAt)) * 1000 / run.pace);
       let pending = !!run.strike && 'busy' in run.strike && !!run.strike.busy, waiting = false;
       for (let i = 0; i < tl.tracks.length; i++) {
         const s = run.tracks[i];

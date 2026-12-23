@@ -8,7 +8,7 @@
   mask-composite: intersect;
 }
 /* The pixel board breaks up its own edge into the valley, pixel by pixel. */
-.play-game .play-board .play-board-host[data-engine=papercraft][data-figures=pixel] canvas.kd-paper-board {
+.play-game .play-board .play-board-host[data-engine=papercraft][data-court=pixel] canvas.kd-paper-board {
   mask-image: none;
 }
 /* The selected corners are in the stone, behind the figure and its weapon. Keep full touch targets. */
