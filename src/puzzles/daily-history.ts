@@ -1,48 +1,94 @@
 import { dailyNumber, dateOfSet } from './daily-calendar';
 import { firstState, openState } from './daily';
-import { further, isComplete, loadDailyPuzzles, readDailySet, saveDailyPuzzles, type DailyPuzzleState } from './daily-save';
+import { DAILY_PUZZLES_KEY, further, isComplete, isDailyPuzzleState, loadDailyPuzzles, readDailySet, saveDailyPuzzles, type DailyPuzzleState } from './daily-save';
 import { dailySetKey, dailyStore, pendingDaily, type DailyStore } from './daily-storage';
 
-const LEGACY = 'kingdown.dailyPuzzles.v2.legacy';
+/**
+ * The runs of the version before dated sets, oldest first. That version solved its sets one after the other, from
+ * `from` (1 when absent) to `completedSetNumber`, and only kept the seals of its active set. A player has one such run
+ * from before dated sets, and one more after each undo of a release.
+ */
+type OldRun = DailyPuzzleState & { from?: number };
+const OLD_RUNS = 'kingdown.dailyPuzzles.v2.legacy';
 
-/** A v1 run knew the last set and streak, but only kept the seals of the active set. */
+function storedRuns(store: DailyStore | null): OldRun[] {
+  try {
+    // An earlier build kept the first run alone, with no list.
+    const value: unknown = JSON.parse(store?.getItem(OLD_RUNS) ?? '[]');
+    return [value].flat().filter(isDailyPuzzleState);
+  } catch { return []; }
+}
+
+/** The run in v1 that only the older version can have written, or null. */
+function newOldRun(store: DailyStore | null, runs: OldRun[]): OldRun | null {
+  const v1 = loadDailyPuzzles(store), last = v1?.completedSetNumber;
+  if (!store || !v1 || !last) return null;
+  // This version writes the dated record first, then the same bytes to v1.
+  if (store.getItem(DAILY_PUZZLES_KEY) === store.getItem(dailySetKey(v1.activeSetNumber))) return null;
+  const known = (s: DailyPuzzleState | null) => s?.completedSetNumber === last && s.completedOnDate === v1.completedOnDate && s.streak >= v1.streak;
+  if (known(loadDailyPuzzles(store, dailySetKey(last))) || runs.some(known)) return null;
+  // After an undo the older version goes on from the last dated record. With no record, its run began at set 1.
+  let from = last;
+  while (from > 1 && !loadDailyPuzzles(store, dailySetKey(from))) from--;
+  return { ...v1, from };
+}
+
 export function dailyHistory(store: DailyStore | null = dailyStore()) {
   const pending = pendingDaily(store);
-  const initial = loadDailyPuzzles(store);
-  const legacy = loadDailyPuzzles(store, LEGACY)
-    ?? (initial && !loadDailyPuzzles(store, dailySetKey(initial.activeSetNumber)) ? initial : null);
+  let runs: OldRun[] = [];
+
+  /** Read the runs again: another tab, or an older one, can write at any time. True when v1 holds a new run. */
+  function readRuns(): boolean {
+    runs = storedRuns(store);
+    const found = newOldRun(store, runs);
+    if (found) runs.push(found);
+    return !!found;
+  }
+  function keepRuns(): boolean {
+    if (!readRuns()) return true;
+    try { store!.setItem(OLD_RUNS, JSON.stringify(runs)); return true; } catch { return false; }
+  }
+  readRuns();
+  const endedOn = (date: string) => runs.filter(run => run.completedOnDate === date).sort((a, b) => b.streak - a.streak)[0];
+  /** The older run that reaches date `n`. Its dates are UTC: east of UTC, an early solve has the date of the day before. */
+  const oldRun = (n: number) => endedOn(dateOfSet(n))
+    ?? (new Date(dateOfSet(n)).getTimezoneOffset() < 0 ? endedOn(dateOfSet(n - 1)) : undefined);
 
   const read = (n: number) => readDailySet(n, store);
 
   /** Count consecutive dates, even when travel put them in a different order. */
   function streakThrough(n: number): number {
-    let days = 0;
+    let days = 0, best = 0;
     for (let i = n; i > 0; i--) {
-      const date = dateOfSet(i);
-      if (legacy?.completedOnDate === date) return days + legacy.streak;
       const s = read(i);
-      if (!s || !isComplete(s) || !s.streak || s.completedOnDate !== date) break;
-      days++;
+      best = Math.max(best, days + (oldRun(i)?.streak ?? 0));
+      if (!s || !isComplete(s) || !s.streak || s.completedOnDate !== dateOfSet(i)) break;
+      best = Math.max(best, ++days);
     }
-    return days;
+    return best;
+  }
+
+  /** Give a set in play the last result and the streak that its date continues. */
+  function credited(state: DailyPuzzleState): DailyPuzzleState {
+    readRuns();
+    const n = state.activeSetNumber, today = endedOn(dateOfSet(n)), streak = streakThrough(n - 1);
+    // The older version may already have credited this date for a lower set number.
+    if (today && today.completedSetNumber !== n && today.streak > streak) {
+      const { completedSetNumber, completedOnDate, streak } = today;
+      return { ...state, completedSetNumber, completedOnDate, streak };
+    }
+    if (!streak) return state;
+    return { ...state, completedSetNumber: oldRun(n - 1)?.completedSetNumber ?? n - 1, completedOnDate: dateOfSet(n - 1), streak };
   }
 
   function open(now: Date): DailyPuzzleState {
+    readRuns();
     const n = dailyNumber(now), saved = read(n);
     if (saved && isComplete(saved)) {
       return saved.streak ? { ...saved, streak: Math.max(saved.streak, streakThrough(n)) } : saved;
     }
     const previous = n > 1 ? read(n - 1) : null;
-    const state = saved ?? openState(previous ?? legacy, now);
-    // v1 may already have credited this date for a lower set number.
-    if (legacy?.completedOnDate === dateOfSet(n) && legacy.streak && legacy.completedSetNumber !== n) {
-      const { completedSetNumber, completedOnDate, streak } = legacy;
-      return { ...state, completedSetNumber, completedOnDate, streak };
-    }
-    const streak = streakThrough(n - 1);
-    if (!streak) return state;
-    const date = dateOfSet(n - 1);
-    return { ...state, completedSetNumber: legacy?.completedOnDate === date ? legacy.completedSetNumber : n - 1, completedOnDate: date, streak };
+    return credited(saved ?? openState(previous ?? runs.at(-1) ?? null, now));
   }
 
   function keep(s: DailyPuzzleState) {
@@ -59,17 +105,16 @@ export function dailyHistory(store: DailyStore | null = dailyStore()) {
   /** Write the date first. On quota errors keep the only copy of an older run intact. */
   function save(s: DailyPuzzleState, mirror = true) {
     const other = loadDailyPuzzles(store);
-    const inherited = !legacy || !!loadDailyPuzzles(store, LEGACY) || saveDailyPuzzles(legacy, store, LEGACY);
-    const captured = !other || other.activeSetNumber === s.activeSetNumber || keep(other);
+    const captured = keepRuns() && (!other || other.activeSetNumber === s.activeSetNumber || !!keep(other));
     // A board spanning midnight must not replace a newer tab's active set.
     const active = mirror || other?.activeSetNumber === s.activeSetNumber;
     const saved = keep(s);
-    if (saved && active && captured && inherited) saveDailyPuzzles(saved, store);
+    if (saved && active && captured) saveDailyPuzzles(saved, store);
   }
 
   return {
-    open, read, save,
+    open, read, save, credited,
     earlier: (n: number) => read(n) ?? firstState(n),
-    solved: (n: number, state = read(n)) => n <= (legacy?.completedSetNumber ?? 0) || !!state && isComplete(state),
+    solved: (n: number, state = read(n)) => runs.some(run => (run.from ?? 1) <= n && n <= run.completedSetNumber!) || !!state && isComplete(state),
   };
 }
