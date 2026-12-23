@@ -604,6 +604,28 @@ try {
     await seeded.context.close();
   }
 
+  // On the smallest screen, system text enlargement must leave the number, seals and way back visible.
+  {
+    const saved = JSON.stringify({ ...JSON.parse(completed), activeSetNumber: 23, puzzleIndex: 2, results: ['retry', 'clean'] });
+    const { context, page } = await open({ width: 320, height: 568 }, at(23), { phone: true, text: 1.5, seed: saved });
+    await page.goto(`${origin}/?daily=1`);
+    const folio = page.locator('.kd-daily-scrim .kd-gauntlet-folio');
+    const fits = async screen => {
+      await page.evaluate(() => document.fonts.ready);
+      await noFaults(page, screen, { fit: true });
+      assert.equal(await folio.evaluate(el => el.scrollHeight - el.clientHeight), 0, screen + ' fits without scrolling the whole sheet');
+    };
+    await page.locator('.kd-daily-start').waitFor();
+    await fits('Daily #24, 320x568 at 150%');
+    await page.getByRole('button', { name: 'Earlier sets' }).click();
+    await fits('Earlier sets, 320x568 at 150%');
+    await page.getByRole('button', { name: 'Daily #23, 22 Dec 2026, continue puzzle 3' }).click();
+    await fits('Daily #23, 320x568 at 150%');
+    await page.getByRole('button', { name: 'Continue · Puzzle 3' }).waitFor();
+    await context.close();
+    note('320x568 at 150%: Start, Earlier sets and a resumed set keep their title and actions in view');
+  }
+
   // 6. WebKit at 390x844: the strip, the Chronicle and the share PNG.
   let safari = null;
   try { safari = await webkit.launch(); } catch (error) { console.log(`--  WebKit is not installed here (${error.message.split('\n')[0]}): step 6 does not run`); }

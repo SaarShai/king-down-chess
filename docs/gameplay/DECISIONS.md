@@ -28,13 +28,13 @@ At midnight the next set opens. A board already in play keeps its number until t
 The lead clarified that finishing without leaving the board still credits the original date, even after midnight.
 Earlier sets keep their progress. Playing through that list never changes the streak.
 
-This replaces the unfinished set that waited indefinitely and the UTC rule in [PR 495](https://github.com/SaarShai/king-down-chess/pull/495).
+**Replaces:** the unfinished set that waited indefinitely and the UTC rule in [PR 495](https://github.com/SaarShai/king-down-chess/pull/495).
 [Calendar and tests](https://github.com/SaarShai/king-down-chess/tree/thousand/daily/src/puzzles) · [Daily spec](../specs/daily-puzzles/issues/01-three-puzzle-daily.md).
 
 ## KD-2026-12-23-TRY-SHADOW
 
 **23 December 2026 · Lead, reported · Try.** “Take the Shadow King as the enemy in the first match from "Try powers & cards".”
-The one-time offer uses the existing Black seat preset, Shadow with Darkness. It replaces a fresh random king only for this offer.
+The one-time offer uses the existing Black seat preset, Shadow with Darkness. **Replaces:** a fresh random king only for this offer.
 New Game and custom choices stay intact. [Branch and test](https://github.com/SaarShai/king-down-chess/blob/thousand/rival/src/interface/play/rival/draft.test.ts).
 
 ## KD-2026-12-22-PIXEL
