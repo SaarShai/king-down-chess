@@ -2,14 +2,28 @@ import type { KingName } from '../../rules/engine';
 import { CARD_HEIGHT as H, CARD_WIDTH as W, CARD_FONTS, headlineOf, loadCardFonts } from '../play/result-share';
 import { keyPose } from './pose';
 import { turnLabel, type Picture } from './share';
+import { pngOf } from './encode';
 
 type Paint = CanvasRenderingContext2D;
-type Art = HTMLImageElement | null;
+type Art = HTMLImageElement | ImageBitmap | null;
+const widthOf = (image: NonNullable<Art>) => 'naturalWidth' in image ? image.naturalWidth : image.width;
 const cell: Record<KingName, number> = { Flame: 0, Frost: 1, Mud: 2, Shadow: 3, Spirit: 4, Stratus: 5 };
 const path = (file: string) => '/ui/crown/' + file + '.webp';
 
-async function load(url?: string): Promise<Art> {
+async function load(signal: AbortSignal, url?: string): Promise<Art> {
   if (!url) return null;
+  // An img can decode again synchronously at toBlob. Give the painter
+  // decoded pixels for the big sheets, and keep the vector title sharp.
+  if (url.endsWith('.webp') && typeof createImageBitmap === 'function') {
+    try {
+      const file = await fetch(url, { cache: 'force-cache', signal });
+      if (!file.ok) return null;
+      const image = await createImageBitmap(await file.blob());
+      if (!signal.aborted) return image;
+      image.close();
+      return null;
+    } catch { if (signal.aborted) return null; }
+  }
   const image = new Image();
   image.decoding = 'async';
   image.src = url;
@@ -43,7 +57,7 @@ function omen(g: Paint, card: Picture, art: Art, motes: Art, tall: boolean) {
   const k = card.king, i = cell[k];
   const stamp = (sheet: Art, x: number, y: number, size: number, turn = 0, flip = false) => {
     if (!sheet) return;
-    const s = sheet.naturalWidth / 3;
+    const s = widthOf(sheet) / 3;
     g.save(); g.translate(x, y); g.rotate(turn); if (flip) g.scale(-1, 1);
     g.drawImage(sheet, (i % 3) * s, Math.floor(i / 3) * s, s, s, -size / 2, -size / 2, size, size);
     g.restore();
@@ -73,7 +87,7 @@ function figure(g: Paint, sheet: Art, king: KingName, dark: boolean, kneel: bool
     g.restore(); return;
   }
   const pose = keyPose(king, dark, kneel);
-  const width = sheet.naturalWidth, height = sheet.naturalHeight;
+  const width = widthOf(sheet), height = 'naturalHeight' in sheet ? sheet.naturalHeight : sheet.height;
   const left = kneel ? pose.split : 0, portion = kneel ? 1 - left : pose.split;
   const w = size * 1.5 * portion;
   g.save(); g.translate(x, base);
@@ -141,7 +155,7 @@ function lettering(g: Paint, title: Art, card: Picture, tall: boolean) {
 }
 
 /** All artwork is first-use and optional. A failed request leaves a readable, spoiler-free picture. */
-export async function drawPicture(canvas: HTMLCanvasElement, card: Picture, tall = false): Promise<Blob | null> {
+export async function drawPicture(canvas: HTMLCanvasElement, card: Picture, tall = false, encode = pngOf): Promise<Blob | null> {
   canvas.width = tall ? 1080 : W; canvas.height = tall ? 1350 : H;
   const g = canvas.getContext('2d');
   if (!g) return null;
@@ -150,13 +164,15 @@ export async function drawPicture(canvas: HTMLCanvasElement, card: Picture, tall
   let id = 0;
   const fallback = new Promise<null>(resolve => { id = window.setTimeout(() => resolve(null), 3500); });
   // A single stalled file should never cost the player the rest of the painting.
-  const art = (url?: string) => Promise.race([load(url), fallback]);
-  const [sky, title, player, other, aura, motes] = await Promise.all([
+  const scope = new AbortController();
+  const art = (url?: string) => Promise.race([load(scope.signal, url), fallback]);
+  const layers = await Promise.all([
     art(path('causeway')), art('/interface/title.svg'), art(bow(card.king, card.dark)),
     art(card.peer ? bow(card.peer, true) : path('coronet')),
     art(magic ? path('omens') : undefined), art(magic ? path('relics') : undefined),
     Promise.race([loadCardFonts(), fallback]),
-  ] as const).finally(() => clearTimeout(id));
+  ] as const).finally(() => { clearTimeout(id); scope.abort(); });
+  const [sky, title, player, other, aura, motes] = layers;
   if (tall) {
     // Keep the sun just off the king's shoulder. The top and bottom of the
     // sky fade under the title and result, leaving the knee and stone lit.
@@ -180,5 +196,7 @@ export async function drawPicture(canvas: HTMLCanvasElement, card: Picture, tall
   }
   if (tall) g.restore();
   lettering(g, title, card, tall);
-  return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  return encode(canvas).finally(() => {
+    for (const layer of layers) if (layer && 'close' in layer) layer.close();
+  });
 }

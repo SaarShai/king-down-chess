@@ -11,8 +11,9 @@ export function layer(parent: HTMLElement | null, name: string) {
 
 /** Paint the falloff and the whole attack on one surface. The light travels on top of it.
  * The board and this surface make the same camera move, so the line never slips off the pieces. */
-export function followCheck(root: HTMLElement, board: HTMLElement, cells: HTMLElement[], square: number, threats: readonly Checker[], animate: Animate) {
-  const { width, height, left, top } = root.getBoundingClientRect(), box = board.getBoundingClientRect();
+export function followCheck(screen: HTMLElement, root: HTMLElement, board: HTMLElement, cells: HTMLElement[], square: number, threats: readonly Checker[], animate: Animate) {
+  // Read the existing play surface before inserting the camera and the skip control.
+  const { width, height, left, top } = screen.getBoundingClientRect(), box = board.getBoundingClientRect();
   const tile = cells[square].getBoundingClientRect().width;
   const point = (sq: number) => {
     const r = cells[sq].getBoundingClientRect();

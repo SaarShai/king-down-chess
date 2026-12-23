@@ -8,7 +8,7 @@ import './reading-b.css';
 import './table.css';
 import './rivals.css';
 import '../../render/papercraft/Preview.css';
-import { crownResult, quietResult, showMate, skipHold } from '../crown/ending';
+import { crownResult, quietResult, showMate, skipHold, prepareMate, behindPortrait, afterLayout } from '../crown/ending';
 import { flashCheck, survivors } from '../crown/check';
 import { mark as tableMark } from './insignia';
 import { kingPortrait } from './king-portrait';
@@ -1530,11 +1530,13 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     onSheetOpen: sheet => sheetMotion(sheet, true, () => gameHelp?.close()),
     onSheetClose: (sheet, bounds) => sheetMotion(sheet, false, undefined, bounds),
   } }); // the choice box shows in the reading area
+  const finalCheck = () => !onlineActive && !draft.chain && draft.now.turn !== player && game.context.inCheck(draft.now) && !draft.legal.length;
   controls = turnControls(onlineActive ? { ...text, finish: text.send } : text, {
     undo: undoOrReplay,
     finish: () => {
       if (draft.canFinish && !choice.length && !thinking && !ended && !saveBlocked() && !arrangement) {
-        paperSkin.playFlap('turn-commit');
+        // Mate has its own downbeat. A paper turn here would synthesize over the check horn.
+        if (!finalCheck()) paperSkin.playFlap('turn-commit');
       }
       void finish();
     },
@@ -1576,6 +1578,9 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     controls.buttons.insertBefore(onward, controls.finish);
   }
   controls.finish.prepend(tableMark('crown'));
+  // Move focus straight from the board to Skip. Focusing End turn for one
+  // frame would make the browser recalculate the entire table twice.
+  controls.finish.addEventListener('mousedown', e => { if (draft.canFinish && finalCheck()) e.preventDefault(); });
   controls.finish.querySelector<HTMLElement>('[data-button-label]')!.dataset.commitKey = 'Shift+Enter';
   clockNode = clock ? buildClock() : null; screen.toggleAttribute('data-clock', !!clock);
   if (clockNode) {
@@ -2092,8 +2097,11 @@ function afterStage(before: Position, move: Move) {
     const panel = () => {
       update();
       const hint = keyed && draft.canFinish ? onlineActive ? text.sendHint : text.commitHint : '';
-      const state = !onlineActive && after.turn !== player && game.context.inCheck(after) && draft.canFinish
-        ? 'Check. End turn, or undo.' : controls.state.textContent;
+      const checking = !onlineActive && after.turn !== player && game.context.inCheck(after) && draft.canFinish;
+      if (checking && boardStyle === 'paper' && pieceView !== 'symbols') {
+        prepareMate(() => !ended && draft.now === after && !draft.legal.length);
+      }
+      const state = checking ? 'Check. End turn, or undo.' : controls.state.textContent;
       const reason = !onlineActive && move.power === 'control' && controlReason(game.context, before, move);
       announce([stepLines().at(-1), state, reason, hint].filter(Boolean).join(' '));
     };
@@ -2359,6 +2367,7 @@ async function reply() {
     // The think loop ends here: the coach grades the player's last turn while the board plays the reply.
     holdCoach(false);
     const deadline = game.status !== 'playing' ? armResult(() => { if (own === generation) endReply?.(); }) : undefined;
+    if (game.status === 'checkmate' && screen.isConnected && boardStyle === 'paper' && pieceView !== 'symbols') prepareMate(() => own === generation && !ended);
     // The status changes when the board has shown the reply, not before (fault C2). A board tap ends both at once.
     endReply = () => {
       endReply = null; if (own !== generation) return;
@@ -2603,28 +2612,39 @@ function showResult(deadline = armResult()) {
   const status: Status = game.status;
   const won = game.pos.turn === cpu();
   resultCause = resultLine();
-  board?.skip(); board?.setPosition(game.pos, game.context); shown = null;
+  const standing = status === 'checkmate' ? findKing(game.pos.board, game.pos.turn) : -1;
+  const tracking = screen.isConnected && standing >= 0 && pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion() && !document.hidden && !deadline.late;
+  // The live board already holds the staged move, even on an early commit.
+  if (!tracking || !won) { board?.skip(); board?.setPosition(game.pos, game.context); }
+  shown = null;
   const show = () => {
-    reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
+    reading = 'result'; update();
+    if (screen.dataset.finale) afterLayout(detail, focusResult); else focusResult();
+    announce(`${replyText()} ${resultCause}`);
     if (gauntletActive) gauntletRun?.ended(status === 'checkmate' ? won ? 'win' : 'loss' : 'draw');
   };
   if (status !== 'checkmate') { deadline.stop(); cue('arrive'); pulse('light'); show(); return; }
-  const title = detail.querySelector('.play-narrator .play-title');
-  if (title) { title.textContent = 'Checkmate.'; detail.querySelector('.play-narrator .play-step')?.remove(); riseNarrator(); }
-  const standing = findKing(game.pos.board, game.pos.turn), square = standing >= 0 ? standing : kingSquare(game.history, game.pos.turn);
+  const square = standing >= 0 ? standing : kingSquare(game.history, game.pos.turn);
   const view = board, skip = button('Skip result animation', { onPress: () => finish(true) });
   skip.classList.add('play-sequence-skip');
   skip.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(true); } });
-  // The skip covers the board only: Menu and Back to home stay free.
-  boardBox.append(skip);
-  screen.dataset.moment = won ? 'win' : 'loss'; screen.dataset.state = 'result';
-  drawMarks(); // End turn can skip the move before its checking line was painted.
+  const moment = won ? 'win' : 'loss';
   const cues: Effect[] = [];
   let falling = false;
+  const kneel = () => {
+    if (falling || standing < 0) return;
+    falling = true;
+    void view?.play({ kind: 'fall', square }).catch(() => {});
+    view?.skip();
+  };
   const finish = (showCard: boolean, settled = false) => {
     if (endResult !== cancel) return;
     endResult = undefined;
-    if (showCard && !falling && standing >= 0) void view?.play({ kind: 'fall', square }).catch(() => {});
+    if (showCard) {
+      // A tap can beat the camera's first paint.
+      if (screen.dataset.moment !== moment) screen.dataset.moment = moment;
+      kneel();
+    }
     cues.forEach(effect => effect.cancel()); skip.remove(); view?.skip();
     resultLight(won, 1);
     if (showCard) show();
@@ -2632,15 +2652,35 @@ function showResult(deadline = armResult()) {
   };
   const cancel = () => finish(false);
   endResult = cancel;
-  const scene = screen.isConnected && standing >= 0 && pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion() && !document.hidden && !deadline.late
+  const scene = tracking
     ? showMate({ screen, board: boardBox, cells, square, threats: stateMarks(game.context, game.pos).threats, won,
       ...lastKings(), army: won ? survivors(game.pos) : [], plain: !game.rules.kings[game.pos.turn], fast: motion === 'fast', skip: () => finish(true) }) : null;
   if (screen.isConnected && !scene) cues.push(skipHold(screen, () => finish(true)));
-  skip.focus({ preventScroll: true });
+  // The capture listener already takes skips. Commit the table changes in
+  // the same paint as the camera, after the camera has read the board.
+  const begin = () => {
+    if (endResult !== cancel) return;
+    const title = detail.querySelector('.play-narrator .play-title');
+    if (title) { title.textContent = 'Checkmate.'; detail.querySelector('.play-narrator .play-step')?.remove(); if (!tracking) riseNarrator(); }
+    // The skip covers the board only: Menu and Back to home stay free.
+    boardBox.append(skip);
+    screen.dataset.moment = moment;
+    screen.dataset.state = 'result';
+    // A quick End turn can beat the check. Keep its red corners under
+    // the camera's line while clearing the staged move and its arrow.
+    if (!tracking || checkShown) drawMarks();
+    else { showGuides(boardBox, player, null); board?.mark({ check: square, rings: [], paths: [], steps: [] }); }
+    if (scene) afterLayout(skip, () => skip.focus({ preventScroll: true }));
+    else skip.focus({ preventScroll: true });
+  };
+  if (scene) requestAnimationFrame(begin); else begin();
   const fall = () => {
     // Once the close-up covers the board, skip straight to its kneeling pose.
     // This avoids a second, invisible fall and leaves the result ready for a tap.
-    if (scene) { cues.push(later(280, () => finish(true, true))); return; }
+    if (scene) {
+      cues.push(...behindPortrait(() => { reading = 'result'; screen.dataset.reading = reading; renderReader(); }, kneel, () => finish(true, true)));
+      return;
+    }
     falling = true;
     cue('mateImpact'); pulse('heavy'); hold(90);
     shake(boardBox, { amplitude: 2.5, ms: 240 });
@@ -2809,7 +2849,7 @@ function update() {
   // After the end the power and card row and the finish row are inert; the result card keeps its actions (reading decision 21).
   screen.querySelectorAll<HTMLElement>('.play-own, .play-turn, .play-opp .play-power, .play-opp .play-rival-cards').forEach(part => part.toggleAttribute('inert', ended || saveBlocked() || confirming));
   const hand = screen.querySelector('.play-hand');
-  const cardPositions = hand && !reducedMotion() ? [...hand.children].map(card => ({ card: card as HTMLElement, x: card.getBoundingClientRect().left })) : [];
+  const cardPositions = hand && !ended && !reducedMotion() ? [...hand.children].map(card => ({ card: card as HTMLElement, x: card.getBoundingClientRect().left })) : [];
   let handChanged = false;
   for (const res of resources) {
     const coin = res.card == null ? coinState(draft.position, res.side, game.context.rules, game.history, res.side === player && draft.armed === res.key) : null, left = coin?.left ?? null;
@@ -2864,7 +2904,9 @@ function update() {
   // While a notice waits with a control, the hand keeps the place that the notice needs, also under an open reader (reading-b.css).
   screen.dataset.onlineAction = String(!!actions?.querySelector('.kd-button'));
   screen.dataset.readerActive = String(!!(selected != null || !draft.length && inspected != null || draft.armed || choice.length || notice || actions?.childElementCount));
-  renderReader(actions); placeKeepLine(); renderHistory(); placeFloating(); fitResult();
+  renderReader(actions); placeKeepLine(); renderHistory(); placeFloating();
+  if (screen.dataset.finale === 'play' && reading === 'result') afterLayout(detail, fitResult);
+  else fitResult();
   drawMarks();
 }
 /** End the commit seal: its marks and the brass plate go, and the plate shows its true state on the next frame. */
@@ -3030,7 +3072,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body));
     finishActions(actions);
     card.append(body, actions);
-    if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(card, won, lastKings());
+    if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(card, won, lastKings(), screen.dataset.finale === 'play');
     else if (!gauntletActive && !timedOutGame && boardStyle !== 'pixel' && (resigned != null || outcome === 'draw'))
       quietResult(screen, boardBox, card, resigned != null ? 'resign' : 'draw', !back && pieceView !== 'symbols', motion === 'fast');
     detail.append(card);
@@ -4040,6 +4082,7 @@ function menuFor(state?: PeopleState) {
   const result = ended && detail.querySelector<HTMLElement>('.play-result');
   if (result) {
     const share = shareFor.get(result);
+    actions.classList.toggle('menu-with-share', !!share);
     if (share) actions.append(share());
     if (result.querySelector('.play-result-try')) {
       const another = button(text.newGame, { onPress: () => closeMenu(() => openNewGame(menuButton, { fromResult: true })) });

@@ -254,6 +254,25 @@ describe('PaperMarks', () => {
     });
   }
 
+  it('prepares the first check with the capture shader without adding a draw or asking for a frame', () => {
+    const { host: h } = host({ layout }), marks = new PaperMarks(h, { createCanvas });
+    const frame = marks.root.getObjectByName('check-brackets') as THREE.InstancedMesh;
+    expect(h.requestRender).not.toHaveBeenCalled();
+    expect(marks.drawCalls()).toBe(0);
+    marks.setMarks(null);
+    const rings = marks.root.getObjectByName('capture-rings') as THREE.InstancedMesh;
+    expect(frame.isInstancedMesh).toBe(true);
+    expect(frame.material).toBe(rings.material);
+    marks.setMarks({ check: sq('e8'), rings: [], paths: [], steps: [] });
+    expect(frame.count).toBe(1);
+    expect(frame.visible).toBe(true);
+    marks.setMarks(null);
+    expect(marks.drawCalls()).toBe(0);
+    const released = vi.spyOn(frame, 'dispose');
+    marks.dispose();
+    expect(released).toHaveBeenCalledOnce();
+  });
+
   it('lifts the selected tile, pins and trembles the focused target behind the tall Knight', () => {
     const { host: h, pieces } = host({ layout }), marks = new PaperMarks(h, { createCanvas });
     expect(marks.band(sq('f7'))).toBeLessThan(0.35 * (TILE_SIZE / 4) + TUNE.ringR * 0.75);

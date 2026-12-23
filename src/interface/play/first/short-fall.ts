@@ -22,7 +22,7 @@ export function shortFall(
     running.push(a);
     return a;
   };
-  followCheck(root, board, cells, square, threats, animate);
+  followCheck(screen, root, board, cells, square, threats, animate);
   const banner = document.createElement('div');
   banner.className = 'first-sunset';
   root.append(banner);

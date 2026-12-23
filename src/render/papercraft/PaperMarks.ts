@@ -351,7 +351,7 @@ export class PaperMarks {
   private caps?: THREE.InstancedMesh;
   private capsPhone = -1;
   private beads?: THREE.InstancedMesh;
-  private brackets?: THREE.Mesh;
+  private readonly brackets: THREE.InstancedMesh;
   private gold?: THREE.Mesh;
   private hoverMesh?: THREE.Mesh;
   private hovered: number | null = null;
@@ -370,6 +370,11 @@ export class PaperMarks {
     this.createCanvas = options.createCanvas ?? ((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
     this.root.name = 'paper-marks';
     this.vcMat = this.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }));
+    // One instance lets check share the capture rings' warm shader.
+    // The first mate can beat the staged check even on the first turn.
+    const g = bracketGeometry(); this.geos.push(g);
+    this.brackets = this.instanced(g, this.vcMat, 1, 'check-brackets');
+    this.brackets.count = 1; this.brackets.visible = false;
     host.boardGroup.add(this.root);
   }
 
@@ -537,9 +542,8 @@ export class PaperMarks {
 
     // check: embossed corner brackets
     if (plan.check != null) {
-      if (!this.brackets) { const g = bracketGeometry(); this.geos.push(g); this.brackets = new THREE.Mesh(g, this.vcMat); this.brackets.name = 'check-brackets'; this.root.add(this.brackets); }
       const p = squareToWorld(plan.check, host.flipped); this.brackets.position.set(p.x, BOARD_Y, p.z); this.brackets.visible = true;
-    } else if (this.brackets) this.brackets.visible = false;
+    } else this.brackets.visible = false;
 
     // per-mark cards: lob ribbons, step chits, target pins (few; rebuilt only when they change)
     const cardKey = JSON.stringify([plan.lobs, plan.chits, plan.pins, host.isPhone]);
@@ -712,6 +716,7 @@ export class PaperMarks {
     for (const p of this.trembling) p.triggerTremble(false);
     this.trembling = []; this.lifted = null; this.hovered = null;
     this.caps?.geometry.dispose(); this.caps?.dispose(); this.dots?.dispose(); this.beads?.dispose();
+    this.brackets.dispose();
     for (const g of this.geos) g.dispose();
     for (const m of this.mats) m.dispose();
     for (const t of this.texs) t.dispose();
