@@ -29,7 +29,7 @@ const { text, panelText, pieces, homeText, sideText, SETTING_ORDER, POWER_NAME, 
 const browser = await launch(), out = env('PLAYABLE_OUT');
 mkdirSync(out, { recursive: true });
 const sizes = (process.env.MENUS_SIZES || '360x640,375x667,390x844,430x932,667x375,844x390,932x430,768x1024,820x1180,1024x768,1180x820,1366x1024,1280x720,1440x900,1920x1080,2560x1440,320x568').split(',');
-const NEXT = new URL('next.html', env('PLAYABLE_URL')).href, MAIN = '.play-home .kd-button[data-kind="main"]';
+const NEXT = new URL('next.html', env('PLAYABLE_URL')).href;
 const results = [];
 const ready = page => page.waitForFunction(() => { const g = document.querySelector('.play-game'); return g?.style.visibility !== 'hidden' && g?.dataset.state === 'ready' && !document.querySelector('.play-home, .play-versus'); });
 const saved = page => page.evaluate(() => localStorage.getItem('kingdown.save'));
@@ -74,9 +74,12 @@ async function signedIn(context, invites, redeem, polls = {}) {
 // the app has handled the late invite reply: only that reply can remove the invite row. The route must wait for the
 // Back. `preload` starts a local game first, so a faulty local start fails at once instead of after a slow import.
 // `reopen` presses New game again while the Back is held: the panel waits, and the game route goes first.
-// The New Game control of Home (owner, 2026-12-04): Play on a fresh Home, "+ New game" below the games of a signed-in player.
+// The New Game control of Home: below Play on a fresh Home, "New game" below the games of a saved or signed-in player.
 const NEW_GAME = '.home-hero-new, .home-side-new';
 const openSetup = page => page.locator('.play-home').locator(NEW_GAME).locator('visible=true').first();
+// Play starts the default Bot game in one tap (DESIGN.md); New game opens the panel, and Start game starts its game.
+const QUICK = '.play-home .home-quick';
+const startFromPanel = async page => { await openSetup(page).click(); await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: homeText.startGame, exact: true }).click(); };
 // The first-visit control enables the options it reveals.
 const unfold = async setup => { const fold = setup.locator('[data-focus="fold"]'); if (await fold.count()) await fold.click(); };
 // The static check site has no /api: this is the answer of the status read of a guest (src/online/client.ts, `status`) when the service is closed.
@@ -161,13 +164,17 @@ const cases = {
   async code_fault(page, context, check) {
     const pattern = /\/assets\/board-api-[\w-]+\.js$/;
     await context.route(pattern, r => r.abort());
-    await page.goto(NEXT); await page.locator(MAIN).click(); if (await page.locator('dialog.new-game-panel[open]').count()) await page.getByRole('button', { name: homeText.startGame, exact: true }).click();
-    await page.waitForFunction(() => document.querySelector('body > .kd-sr')?.textContent.includes('The board cannot load.'));
-    check(await page.locator('.home-load-fault').isVisible(), 'the board-code fault has a visible line');
-    check(await page.locator('.home-load-fault').textContent().catch(() => '') === text.loadFailed, 'the visible line names the safe step');
-    check(await saved(page) === null, 'the failed load writes no game');
+    // Home has two ways into a game: Play, and Start game in the New game panel. Each one shows the fault.
+    for (const [way, press] of [['Play', () => page.locator(QUICK).click()], ['Start game', () => startFromPanel(page)]]) {
+      await page.goto(NEXT); await press();
+      await page.waitForFunction(() => document.querySelector('body > .kd-sr')?.textContent.includes('The board cannot load.'));
+      check(await page.locator('.home-load-fault').isVisible(), `${way}: the board-code fault has a visible line`);
+      check(await page.locator('.home-load-fault').textContent().catch(() => '') === text.loadFailed, `${way}: the visible line names the safe step`);
+      check(await saved(page) === null, `${way}: the failed load writes no game`);
+      check(await page.locator(QUICK).getAttribute('aria-busy') !== 'true', `${way}: Play takes a new press after the fault`);
+    }
     await shot(page, 'code-fault');
-    await context.unroute(pattern); await page.locator(MAIN).click(); if (await page.locator('dialog.new-game-panel[open]').count()) await page.getByRole('button', { name: homeText.startGame, exact: true }).click(); await ready(page);
+    await context.unroute(pattern); await startFromPanel(page); await ready(page);
     check(await page.locator('.home-load-fault').count() === 0, 'a new press clears the fault and opens the game');
     // A reload on an open result card: Home opens when the board code cannot load.
     await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
@@ -840,9 +847,11 @@ const cases = {
     await second.close();
   },
   async menu(page, context, check, size) {
-    await page.goto(NEXT); await page.locator(MAIN).click(); if (await page.locator('dialog.new-game-panel[open]').count()) await page.getByRole('button', { name: homeText.startGame, exact: true }).click(); await ready(page);
+    await page.goto(NEXT); await startFromPanel(page); await ready(page);
     const before = await saved(page);
     await page.getByRole('button', { name: text.menu, exact: true }).click();
+    // The game actions come first: the settings open below them.
+    await page.locator('.menu-preferences summary').click();
     const settings = (await order(page)).join(',');
     check(settings === SETTING_ORDER.join(','), `settings keep one order: ${settings}`);
     check(await page.locator('.menu-note').count() === 0, 'a healthy save shows no warning note in Menu');
@@ -858,7 +867,7 @@ const cases = {
     await page.waitForTimeout(200); await shot(page, 'safe-menu');
     await page.getByRole('button', { name: text.homeLabel, exact: true }).click(); await page.waitForSelector('.play-home');
     check(sameSave(await saved(page), before), 'an immediate Menu exit keeps the save');
-    await page.locator(MAIN).click(); if (await page.locator('dialog.new-game-panel[open]').count()) await page.getByRole('button', { name: homeText.startGame, exact: true }).click(); await ready(page);
+    await startFromPanel(page); await ready(page);
     await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
     await page.locator('dialog[open]').getByRole('button', { name: text.resign, exact: true }).click();
     await page.waitForSelector('.play-result', { state: 'attached' });
@@ -992,18 +1001,20 @@ const cases = {
     // (main.ts), so it needs the other still of each king. Two equal kings have both stills from the first game, and
     // then no request is sure: the Bot gets a king that is not the player's king.
     await context.addInitScript(() => localStorage.setItem('kingdown.setup', 'powers'));
-    await page.goto(NEXT); await page.locator(MAIN).click();
+    await page.goto(NEXT); await openSetup(page).click();
     const setup = page.locator('dialog.new-game-panel[open]');
     await setup.locator('.setup-seat[data-focus="opponent"]').click();
     const own = await setup.locator('.setup-figures').getAttribute('data-own');
     await setup.locator(`.king-choice[data-king="${own === 'shadow' ? 'Frost' : 'Shadow'}"]`).click();
+    // The king choice keeps its sheet open for the power line: Done returns to Start game.
+    await setup.getByRole('button', { name: 'Done', exact: true }).click();
     await setup.getByRole('button', { name: homeText.startGame, exact: true }).click(); await ready(page);
     await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
     await page.locator('dialog[open]').getByRole('button', { name: text.resign, exact: true }).click();
     await page.waitForSelector('.play-result', { state: 'attached' });
     let failed = 0; await context.route('**/ui/pieces/*.webp', r => { failed++; return r.abort(); });
     // The base result layout has no height at 667x375. This case tests the retained board callback only.
-    const rematch = page.locator('.play-result-actions button').first();
+    const rematch = page.locator('.play-result-actions').locator('button', { hasText: text.rematch });
     if (await rematch.isVisible()) await rematch.click(); else await rematch.evaluate(n => n.click());
     await ready(page);
     check(failed > 0, 'the rematch asks for a new still');
