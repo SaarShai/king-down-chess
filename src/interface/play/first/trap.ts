@@ -39,6 +39,8 @@ export function trapScene(screen: HTMLElement, move: Move, why: string, cost: bo
   const cell = (n: number) => paper.querySelector<HTMLElement>('.play-square[data-square="' + n + '"]');
   const target = cell(targetOf(move)), from = cell(move.from) ?? target;
   const ray = svg('svg', { class: 'trap-ray', 'aria-hidden': 'true' });
+  const step = screen.dataset.seal === 'trap' && !move.captures.length;
+  if (step) ray.setAttribute('data-step', '');
   const line = svg('path', { class: 'trap-route' }), aim = svg('g', { class: 'trap-end' });
   const corners = svg('path', { d: 'M-49 -21V-46H-22M22 -46H49V-21M49 21V46H22M-22 46H-49V21' });
   const split = heart();
@@ -61,7 +63,8 @@ export function trapScene(screen: HTMLElement, move: Move, why: string, cost: bo
   whole.append(svg('path', { d: 'M18 5C7 -6 -2 4 2 14Q4 21 18 31Q32 21 34 14C39 4 29 -6 18 5Z' }));
   icon.append(cost ? whole : undo);
   label.append(icon, reason(why, move));
-  reader.append(label);
+  // In Trap the King the existing puzzle prompt already carries this sentence.
+  if (screen.dataset.seal !== 'trap') reader.append(label);
   function project() {
     if (!from || !target || !paper.isConnected) return;
     const box = paper.getBoundingClientRect();
@@ -78,9 +81,11 @@ export function trapScene(screen: HTMLElement, move: Move, why: string, cost: bo
       const length = (distance - start - b.unit*.32) / k;
       line.setAttribute('transform', 'translate(' + (a.x + start*dx/distance) + ' ' + (a.y + start*dy/distance) +
         ') rotate(' + Math.atan2(dy,dx)*180/Math.PI + ') scale(' + k + ')');
-      line.setAttribute('d', 'M0 -4H' + (length-15) + 'v-9l22 13-22 13v-9H0Z');
+      // The King fills a whole square. Leave the direction on the vacated square after he steps.
+      line.setAttribute('d', step && screen.dataset.trap === 'hit' ? footprint : 'M0 -4H' + (length-15) + 'v-9l22 13-22 13v-9H0Z');
     }
   }
+  const footprint = 'M-50 -5H-29v-10l23 15-23 15v-10H-50Z';
   const resize = new ResizeObserver(project);
   resize.observe(paper);
   if (target) resize.observe(target);
@@ -89,6 +94,7 @@ export function trapScene(screen: HTMLElement, move: Move, why: string, cost: bo
   function hit() {
     if (screen.dataset.trap !== 'strike') return;
     screen.dataset.trap = 'hit';
+    if (step) line.setAttribute('d', footprint);
     if (!cost) return;
     spent = true;
     icon.replaceChildren(heart());

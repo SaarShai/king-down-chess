@@ -1134,6 +1134,11 @@ function practiceBot() {
   void start(undefined, undefined, next, { quick: true, replaceRoute: true, keepBoard });
 }
 function replayPuzzleReply() { if (!draft.length) undoOrReplay(); }
+function puzzleBoard() {
+  // The previous turn's marks belong on the restored puzzle, not on the escape being replayed.
+  const draw = (at?: Position) => at ? board?.mark(stateMarks(game.context, at)) : drawMarks();
+  return board && { screen, board, animate, skip: skipBoard, rewind: rewindStep, draw };
+}
 /** Home stays usable after a failed download: the note shows, and Play can be pressed again. */
 function homeLoadFault() {
   const quick = root.querySelector<HTMLButtonElement>('.home-quick[aria-busy=true]');
@@ -1151,7 +1156,7 @@ async function openSeal(index: number, origin: 'play' | 'practice' = 'practice')
     play: playPuzzle, home: endGauntletAtHome, announce,
     army: newPlayer(readStored().kind) ? next.game : undefined,
     bot: replacement() || sessionPanel() ? undefined : practiceBot,
-    replay: replayPuzzleReply,
+    replay: replayPuzzleReply, trap: puzzleBoard,
     next: () => { endGauntletAtHome(); shell.settled(() => shell.go({ place: 'play', practice: 'learn', afterWarmup: true })); },
     solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleWin(); },
   }, origin);
@@ -1264,7 +1269,7 @@ function endEntry() { starting = 0; endVersus?.(); endVersus = null; drama.left(
 /** A rematch or short exercise keeps the renderer. Only an open puzzle can carry
  * its board into a trap replay or the first Bot game. Other Gauntlet battles reset. */
 function retainedBoard(fromHome: boolean, freshDraft: boolean, firstGame: boolean) {
-  const trap = screen?.dataset.puzzle === 'daily' && screen.dataset.trap === 'opening';
+  const trap = (screen?.dataset.puzzle === 'daily' || screen?.dataset.seal === 'trap') && screen.dataset.trap === 'opening';
   const keep = fromHome || freshDraft || gauntletActive && !screen?.dataset.seal && !trap ? undefined : board;
   return { trap, keep: !fromHome && firstGame && screen?.dataset.puzzle === 'learn' ? board : keep };
 }
@@ -4357,7 +4362,7 @@ function mountLinkedPuzzle(route: Route): boolean {
     wait.close();
     gauntletRun = mountDailyPuzzles({
       play: playDailyPuzzle,
-      trap: () => board && { screen, board, animate, skip: skipBoard, rewind: rewindStep, draw: drawMarks },
+      trap: puzzleBoard,
       notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true }); else announce(line); },
       // A solve plays the board's win moment (puzzleWin), as in Learn. The controller plays no win cue.
       solved: (line, more) => {
@@ -4380,7 +4385,7 @@ function mountLinkedPuzzle(route: Route): boolean {
     wait.close();
     // The opening puzzle after a loss opens once. Without this, the map's own entry would open it again on Back.
     if (route.afterWarmup) shell.go({ place: 'play', practice: 'learn' }, false, true);
-    gauntletRun = withPractice(mountLearn, replayPuzzleReply)({
+    gauntletRun = withPractice(mountLearn, replayPuzzleReply, puzzleBoard)({
       afterWarmup: route.afterWarmup,
       bot: replacement() || sessionPanel() ? undefined : () => {
         endGauntletAtHome();

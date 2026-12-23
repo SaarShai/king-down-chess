@@ -11,6 +11,7 @@ import { afterWin, changeFormation, judgeSeal, readShot } from './sequence';
 import { rememberPlay } from './visit';
 import { ranks } from './army';
 import { storedTrail } from '../../learn/trail';
+import { spring, type PuzzleReply, type TrapBoard } from '../../daily-puzzles/spring';
 import { mark } from '../insignia';
 import { pulse, sound } from '../fx';
 import type { Game } from '../../../game';
@@ -23,6 +24,7 @@ interface Host {
   announce(line: string): void;
   home(): void;
   replay(): void;
+  trap(): TrapBoard | undefined;
   bot?(): void;
   next(): void;
 }
@@ -167,9 +169,14 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
     if (!screen?.dataset.finale && !delay) screen?.querySelector<HTMLElement>('.first-actions .table-primary')?.focus({ preventScroll: true });
     host.announce(reward);
   }
-  function retry(miss: string) {
+  function retry(miss: string, escape?: PuzzleReply) {
     sound('no'); pulse('refuse');
-    void open(miss);
+    if (screen && escape) screen.dataset.trap = 'opening';
+    void open(miss).then(() => {
+      if (closed || !escape) return;
+      const field = host.trap();
+      if (field) spring(field, escape, miss, false);
+    });
   }
   // Let Play or Learn attach its turn reader before the first frame, even on a warm board.
   queueMicrotask(() => { if (!closed) void open(); });
@@ -194,7 +201,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
       }
       const verdict = judgeSeal(round);
       if (verdict.kind === 'idle') return true;
-      if (verdict.kind === 'miss') { retry(verdict.line); return true; }
+      if (verdict.kind === 'miss') { retry(verdict.line, verdict.escape); return true; }
       if (verdict.kind === 'reply') { void open('', true); return true; }
       saveSeals(round.index + 1);
       const title = screen?.querySelector('.play-opponent-name');

@@ -154,6 +154,11 @@ describe('a try link and the saved game (main.ts boot)', () => {
     delete screen.dataset.trap;
     expect(retain(false, false, false)).toBeUndefined();
     screen.dataset.puzzle = 'learn';
+    screen.dataset.seal = 'trap';
+    screen.dataset.trap = 'opening';
+    expect(choose(false, false, false)).toEqual({ trap: true, keep: board });
+    delete screen.dataset.trap;
+    expect(choose(false, false, false)).toEqual({ trap: false, keep: board });
     screen.dataset.seal = 'finish';
     expect(retain(false, false, false)).toBe(board); // another face
     delete screen.dataset.seal; // leaving the exercise clears its marks

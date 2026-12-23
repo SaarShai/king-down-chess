@@ -4,6 +4,11 @@
 }
 .trap-route { fill: #ff7350; stroke: #4b1414; stroke-width: 2; stroke-linejoin: round; }
 .trap-end > path { fill: none; stroke: #ff593e; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.play-game[data-seal=trap][data-trap] .turn-guides:not(:has(.name-square)) .guide-name { visibility: hidden; }
+.play-game[data-seal=trap][data-trap]:not([data-trap=retry]) .play-history-strip { visibility: hidden; }
+.play-game[data-seal=trap][data-trap=hit] .trap-ray:not([data-step]) { opacity: .24; }
+.play-game[data-seal=trap] .trap-ray[data-step] .trap-route { fill: #fff3b0; stroke: #553813; }
+.play-game[data-seal=trap] .trap-ray[data-step] .trap-end > path { stroke: #ffdc73; }
 .trap-heart { overflow: visible; fill: #ff6448; stroke: #541523; stroke-width: 1.1; }
 .trap-heart path + path { fill: #d83229; }
 .trap-end > .trap-heart { filter: drop-shadow(0 0 9px #ff552599); }
