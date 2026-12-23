@@ -40,6 +40,8 @@ const sameSave = (a, b) => {
   return JSON.stringify(x) === JSON.stringify(y);
 };
 const order = page => page.locator('[data-setting]').evaluateAll(nodes => nodes.map(n => n.dataset.setting));
+// The crowd sound is parked (CROWD_AVAILABLE, arena-audio.ts), and its row stays away with it. Every other row must show.
+const SETTINGS = SETTING_ORDER.filter(name => name !== 'crowd').join();
 const shot = async (page, name) => {
   await page.waitForTimeout(650); // Capture the settled page, after the sheet and dialog departure.
   return page.screenshot({ path: join(out, `${page.viewportSize().width}x${page.viewportSize().height}-${name}.png`) });
@@ -707,7 +709,7 @@ const cases = {
   async you(page, context, check) {
     await page.goto(`${NEXT}#you`); await page.waitForSelector('dialog.settings-sheet[open]');
     const settings = (await order(page)).join(',');
-    check(settings === SETTING_ORDER.join(','), `settings keep one order: ${settings}`);
+    check(settings === SETTINGS, `settings keep one order: ${settings}`);
     check(await unbroken(page, '[data-setting="motion"] [role="radio"]'), 'Motion speed keeps each word on one line');
     check(await page.locator('[role="switch"]').evaluateAll(nodes => nodes.every(n => !n.hasAttribute('aria-describedby') && n.querySelectorAll('.kd-switch-copy > span').length === 0)), 'an empty switch description creates no empty note');
     // Sound is on by default (54ff36db6): each press changes the value, and the state word follows it.
@@ -853,7 +855,7 @@ const cases = {
     // The game actions come first: the settings open below them.
     await page.locator('.menu-preferences summary').click();
     const settings = (await order(page)).join(',');
-    check(settings === SETTING_ORDER.join(','), `settings keep one order: ${settings}`);
+    check(settings === SETTINGS, `settings keep one order: ${settings}`);
     check(await page.locator('.menu-note').count() === 0, 'a healthy save shows no warning note in Menu');
     check(await page.locator('.menu-settings').evaluate(n => n.clientHeight >= 44), 'at least one whole setting row fits');
     check(await unbroken(page, '.menu-settings [role="switch"]'), 'Menu labels keep each word on one line');
