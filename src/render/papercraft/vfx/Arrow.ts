@@ -29,15 +29,17 @@ export function clearBehind(board: ArrayLike<number>, from: number, to: number):
 export function drawStep(from: number, dy: number, flipped: boolean, pieces: Iterable<{square:number}>) {
   if (!dy) return 0;
   const file = flipped ? 7-(from&7) : from&7;
-  let left = file>0, right = file<7;
+  let left = file>0, right = file<7, crosses = false;
   const step = flipped ? -1 : 1;
   for (const p of pieces) {
+    if (p.square===from+step*Math.sign(dy)*8) crosses = true;
     if (p.square===from-step) left = false;
     if (p.square===from+step) right = false;
   }
   const preferred = dy>0 ? -1 : 1;
   const side = file===0 ? 1 : file===7 ? -1 : left===right ? preferred : left ? -1 : 1;
-  return side*Math.abs(dy)*(left || right ? .438 : .235);
+  const stride = crosses && Math.abs(dy)===1 ? .71 : .438;
+  return side*Math.abs(dy)*(left || right ? stride : .235);
 }
 
 function feather(air: Brush, x: number, y: number, u: number, v: number, alpha: number, lodged: boolean): void {

@@ -6,12 +6,12 @@ export function ramp(v: number) {
 
 export interface Point { x: number; y: number }
 
-export type Launch = 'Flight' | 'SkyLift' | 'Leap' | 'Vault';
+export type Launch = 'Flight' | 'SkyLift' | 'Leap' | 'Vault' | 'Mercy';
 
 /** Find the nearest place the mantle can open without hiding either end of the move. */
-export function mantleCentre(king: Point, actor: Point, end: Point) {
+export function mantleCentre(king: Point, actor: Point, end: Point, reach=1.64) {
   const floor=Math.min(king.y, .94);
-  const limit=2.72, reach=1.64;
+  const limit=2.72;
   const near=[actor,end].filter(p => p.y>floor-.69 && p.y<floor+3.52);
   const x=[king.x,-limit,limit,...near.flatMap(p=>[p.x-reach,p.x+reach])];
   let best=0, min=Infinity;

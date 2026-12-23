@@ -1,8 +1,8 @@
 import type { Vector3 } from 'three';
-import { colorOf } from '../../../rules/engine';
+import { colorOf, typeOf, R } from '../../../rules/engine';
 import { COLLAPSE_MS } from '../MomentSheets';
 import { BOARD_Y, TILE_SIZE } from '../types';
-import type { StrikeInk } from './StrikeInk';
+import type { Brush, StrikeInk } from './StrikeInk';
 
 const clamp = (t: number) => Math.max(0,Math.min(t,1));
 const seed = (n: number) => {
@@ -25,16 +25,48 @@ export function paperHeight(t: number, height: number) {
   return .29*bounce*(1-bounce);
 }
 
+// Three folds make a curved, banded plate. The bend comes into silhouette
+// when it turns edge-on. Stone chips show the unpolished face instead.
+function plate(air: Brush, a: number, r: number, spin: number, flat: number, alpha: number,
+               dark: boolean, stone: boolean, light: number, taper: number) {
+  const cs = Math.cos(a)*r, sn = Math.sin(a)*r;
+  const pitch = Math.cos(spin), turn = Math.sin(spin);
+  const w = (.52+.24*taper)*(pitch*(1-flat)+flat);
+  const up = 1-.54*flat;
+  const x = (u: number, v: number) => u*cs-sn*(v*w-.37*(1-Math.abs(v))*turn);
+  const y = (u: number, v: number) => (u*sn+cs*(v*w-.37*(1-Math.abs(v))*turn))*up;
+  const broken = (v: number) => 1-(v>0 ? .24 : .83)*Math.abs(v)+taper*v*.4;
+  const band = (s: number, t: number, color: number) => {
+    const b = broken(s), c = broken(t);
+    const a = -.82-.23*s, d = -.82-.23*t;
+    air.quad(x(a,s),y(a,s), x(b,s),y(b,s), x(c,t),y(c,t), x(d,t),y(d,t),color,alpha);
+  };
+  const black = dark ? 0x110f20 : 0x734026;
+  const face = dark ? 0x43415a : 0xffebc1;
+  const shade = dark ? 0x231d34 : 0xbc8d64;
+  band(-1,0,black);
+  band(0,1,pitch>0 ? shade : black);
+  band(-.82,-.05,pitch>0 ? face : shade);
+  band(.08,.72,pitch>0 ? 0x726977 : face);
+  if (!stone) {
+    band(.68,.83,0xd2954d);
+    band(.82,.9,0xffdfa3);
+    air.spot(x(-.62,.46),y(-.62,.46),r*.115,r*.115,0xffdf8d,alpha,.88,1);
+  }
+  air.streak(x(-.82,0),y(-.82,0),1.82*cs,1.82*sn*up,.011,light,alpha*(.4+.6*Math.abs(turn)));
+}
+
 /** When a card breaks, carry the two faces of the printed paper out of the
  * silhouette. Keep the shadows on the board as the creases catch the light. */
 export function fragments({air,floor}: StrikeInk, at: Vector3, ms: number, code: number,
                           dx: number, dy: number, light: number) {
   const age = ms-COLLAPSE_MS*.49;
   if (age<0 || age>410) return;
-  const dark = colorOf(code);
+  const dark = !!colorOf(code), stone = typeOf(code)===R;
   floor.tile(at.x,at.z);
   for (let i=0;i<scraps.length;i++) {
-    const p = scraps[i], t = (age-p.lag)/p.life;
+    const p = scraps[i], broad = i%6===0;
+    const t = (age-p.lag)/(p.life+(broad ? 21 : 0));
     if (t<=0 || t>=1) continue;
     const out = 1-(1-t)**2;
     const h = paperHeight(t,p.height);
@@ -52,6 +84,14 @@ export function fragments({air,floor}: StrikeInk, at: Vector3, ms: number, code:
     const a = .32*u-w*v, b = .32*v+w*u;
     const c = -.61*u+w*v, d = -.61*v-w*u;
     air.at(at.x+TILE_SIZE*x,BOARD_Y+TILE_SIZE*h,at.z-TILE_SIZE*z);
+    if (broad) {
+      const length = (.046+p.length*1.22)*(1-.28*flat);
+      plate(air,angle,length,angle*1.87,flat,alpha,dark,stone,light,p.y);
+      floor.spot(x,z,.33,.16,0x0b0c23,alpha*(.35+.48*flat),1);
+      const bounce = clamp(1-Math.abs(t-.67)/.09);
+      floor.spot(x,z,.39,.26,light,alpha*bounce*.65);
+      continue;
+    }
     air.quad(-u,-v,a,b,u,v,c,d,back,alpha);
     air.quad(-u,-v,a,b,u,v,-u*.31,-v*.31,front,alpha);
     air.streak(-u,-v,u*2,v*2,.011,i%3 ? 0xffc778 : light,alpha*(.46+heat));
