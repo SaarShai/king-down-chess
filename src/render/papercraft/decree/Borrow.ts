@@ -63,6 +63,18 @@ export function gallery(points: Point[]) {
   return best;
 }
 
+/** Hold the lender's portrait at its opening screen size when a strike fills the frame. */
+export function frameEcho(at: Point, size: number, screen: ReturnType<Paint['frame']>, figures: Point[]) {
+  const width=size/Math.max(1,screen.zoom);
+  const fit=(v:number,c:number,span:number)=>{
+    const extent=Math.max(0,span*.9-width*.64);
+    return Math.max(c-extent,Math.min(c+extent,v));
+  };
+  const centre={x:fit(at.x,screen.x,screen.w),y:fit(at.y,screen.y,screen.h)};
+  const clearance=Math.min(...figures.map(f=>gap(centre,f)));
+  return {centre,width:Math.max(0,Math.min(width,(clearance-.48)*1.64))};
+}
+
 function thread(p: Paint, from: Point, to: Point, curve: number, start: number, end: number, control: boolean, amount: number, width: number, time: number) {
   if (end<=start || amount<=.004) return;
   const f=p.ink.air, color=control ? 0x41ffab : 0xd58aff;
@@ -112,11 +124,12 @@ export function lend(p: Paint, loan: Loan | undefined, actor: PaperPieceHandle |
   const open=ramp((ms-164)/153), hand=ramp((ms-303)/230);
   const scale=control ? 1.67 : 1.94;
   const shrink=1-ramp(t/260);
-  const width=scale*open*(.61+.39*shrink);
+  const size=scale*open*(.61+.39*shrink);
   const away=Math.sign(source.x-from.x) || Math.sign(from.x-to.x) || 1;
   const {start, end:finish}=loan.orbit ??= orbit(gift,{x:from.x,y:from.y+.32},{x:to.x,y:to.y+.32},control);
   const carry=hand*clamp(gap(from,at)/(gap(from,to)||1));
-  const centre={x:lerp(start.x,finish.x,carry),y:lerp(start.y,finish.y,carry)};
+  const path={x:lerp(start.x,finish.x,carry),y:lerp(start.y,finish.y,carry)};
+  const {centre,width}=frameEcho(path,size,p.frame(),[moveAt,gift,{x:to.x,y:to.y+.32}]);
   const shade=open*shrink, figureArt=p.get(loan.portrait);
   // The image rises off its owner's stone, while both standing figures keep their original colours.
   const anchor=centre;

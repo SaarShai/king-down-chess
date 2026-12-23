@@ -100,6 +100,13 @@ export class Paint {
     return point.sub(this.eye).multiplyScalar(scale).add(this.eye);
   }
 
+  /** DuelLens pans and magnifies the projection itself. Read its live frame without a layout query. */
+  frame() {
+    const camera=this.scene.camera, m=camera.projectionMatrix.elements;
+    const w=this.eye.z/m[0], h=this.eye.z/m[5];
+    return { x:this.eye.x+m[8]*w, y:this.eye.y+m[9]*h, w, h, zoom:m[5]*Math.tan(camera.fov*Math.PI/360) };
+  }
+
   at(square: number) {
     const { x,z } = squareToWorld(square, this.scene.flipped);
     return this.point(x, this.scene.getTileLift(square), z);

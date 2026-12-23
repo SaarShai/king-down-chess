@@ -55,6 +55,7 @@ export class Stage {
   private scars: Scar[] = [];
   private frost: BoardState[] = [];
   private seen = false;
+  private readonly shown = new WeakSet<Move>();
   private animated = false;
 
   constructor(private readonly scene: PaperBoardScene) {
@@ -105,7 +106,9 @@ export class Stage {
     const name=decreeOf(move);
     if (!name) return;
     this.skip();
-    const pace = speed*(this.seen ? .6 : 1);
+    // Manual Replay plays the same history entry. Give it the full opening again.
+    const pace = speed*(this.seen && !this.shown.has(move) ? .6 : 1);
+    this.shown.add(move);
     this.seen = this.animated = true;
     const art=this.material(name,before);
     const cast: Cast = { move, name, art, ply: before.ply+1, actor: this.scene.getPiece(move.from), routes: [], pace, time: 0 };

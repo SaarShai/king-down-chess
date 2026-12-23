@@ -6,7 +6,7 @@ import { POWERS_BALANCED } from '../../../rules/rules';
 import { planMoveBeatSheet } from '../PaperCombat';
 import { TILE_SIZE } from '../types';
 import { Strike } from '../vfx/Strike';
-import { borrow, gallery, orbit } from './Borrow';
+import { borrow, frameEcho, gallery, orbit } from './Borrow';
 
 const context=new GameRules({ ...POWERS_BALANCED,kings:[null,null],hands:[['Mimic','Control'],['Mimic','Control']] });
 
@@ -27,6 +27,16 @@ it('reads the actual ally on the other side and skips an ordinary move', () => {
   const move=context.legalMoves(pos).find(m=>m.power==='control' && m.from===parseSq('f6') && m.to===parseSq('d4'))!;
   expect(borrow(context,pos,move)?.portrait).toBe('/ui/pieces/bishop-b.webp');
   expect(borrow(context,pos,{...move,power:undefined})).toBeUndefined();
+});
+
+it('keeps the d8 Queen in view when a Rook borrows her diagonal to capture on f5',()=>{
+  const pos=context.fromFen('2rq3k/6pp/8/5Q2/8/7P/5PP1/6K1 b - - 0 22');
+  const move=context.legalMoves(pos).find(m=>m.power==='control' && m.from===parseSq('c8') && m.to===parseSq('f5'))!;
+  expect(borrow(context,pos,move)).toEqual({square:parseSq('d8'),portrait:'/ui/pieces/queen-b.webp',control:true});
+  const lens={x:1.5,y:1,w:2.3,h:2.3,zoom:2};
+  const {centre,width}=frameEcho({x:1.1,y:3.12},1.67,lens,[{x:1.5,y:.8}]);
+  expect(width).toBeCloseTo(.835);
+  expect(centre.y+width*.6).toBeLessThan(lens.y+lens.h);
 });
 
 it('keeps a Knight that borrows an Archer shot on its stone throughout the capture', () => {
