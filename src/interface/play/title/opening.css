@@ -53,6 +53,7 @@ body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::before {
   --rise: calc(env(safe-area-inset-top, 0px) + var(--crown-top) - var(--arrival-lift, 0px));
   background: url('/interface/title.svg') center var(--rise) / var(--arrival-width, var(--crown-width)) auto no-repeat,
     var(--foothills), var(--vista) center var(--pass-top) / var(--pass-width) var(--pass-height) no-repeat,
+    linear-gradient(#0b2d36, #0b2d3600) center var(--pass-top) / var(--pass-width) calc(var(--pass-height) * .3) no-repeat,
     var(--vista-low) center var(--pass-top) / var(--pass-width) var(--pass-height) no-repeat, var(--upper-sky);
 }
 @media (prefers-reduced-motion: no-preference) {
