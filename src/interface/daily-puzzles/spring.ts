@@ -4,7 +4,8 @@ import type { ReplayStep } from '../play/replay';
 import { onDrama } from '../play/drama';
 import { reducedMotion } from '../play/fx';
 import { targetOf } from '../play/turn';
-import { trapScene } from '../play/first/trap';
+import { trapLabel, trapScene } from '../play/first/trap';
+import { mark } from '../play/insignia';
 
 export interface TrapBoard {
   screen: HTMLElement;
@@ -28,6 +29,28 @@ export function trapReply(game: Game, reply?: string): PuzzleReply | undefined {
   if (!move || move.pass) return;
   const answer: ReplayStep = { before, move, after: game.context.makeMove(before, move) };
   return { first, answer };
+}
+
+/** Calls `retry` on the next touch or key. The longest explanations can scroll at large text sizes: that does not dismiss them. */
+function onNextInput(retry: () => void, signal: AbortSignal) {
+  document.addEventListener('pointerdown', event => {
+    if (!(event.target as Element).closest('.trap-why')) retry();
+  }, { capture: true, signal });
+  for (const event of ['keydown', 'click']) document.addEventListener(event, retry, { capture: true, signal });
+}
+
+/** A proved reason with no written reply. It has no timer: it stays until the player touches the board again. */
+export function hold({ screen }: Pick<TrapBoard, 'screen'>, why: string) {
+  const scope = new AbortController(), { label } = trapLabel(why, mark('undo'));
+  label.classList.remove('play-toast');
+  screen.querySelector('.play-reader')!.append(label);
+  screen.dataset.trap = 'retry';
+  const clear = () => {
+    if (scope.signal.aborted) return;
+    scope.abort(); leave(); label.remove(); delete screen.dataset.trap;
+  };
+  const leave = onDrama('matchLeft', clear);
+  onNextInput(clear, scope.signal);
 }
 
 /** The playable board has already reset. Only its renderer visits the failed line.
@@ -63,11 +86,7 @@ export function spring(field: TrapBoard, { first, answer }: PuzzleReply, why: st
     if (event.captured.square === targetOf(move)) scene.hit();
   });
   const retry = () => cleanup(true);
-  // The longest explanations can scroll at large text sizes. A tap still dismisses them.
-  document.addEventListener('pointerdown', event => {
-    if (!(event.target as Element).closest('.trap-why')) retry();
-  }, { capture: true, signal });
-  for (const event of ['keydown', 'click']) document.addEventListener(event, retry, { capture: true, signal });
+  onNextInput(retry, signal);
   document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); }, { signal });
   board.setPosition(before);
   field.draw(before);
