@@ -128,7 +128,7 @@ const first = readStored(), kept = first.settings;
 let level: Level = first.save || kept.skill !== undefined ? levelOf(kept.skill) : 'casual';
 let motion: Pace = kept.pace === 'normal' || kept.pace === 'fast' || kept.pace === 'off' ? kept.pace : matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'normal';
 let coords = typeof kept.coords === 'boolean' ? kept.coords : true, sound = typeof kept.sound === 'boolean' ? kept.sound : true;
-const arena = arenaAudio(sound, () => game.pos.board);
+const arena = arenaAudio(sound, () => game);
 let vibration = storedVibration();
 let thinkPause = stored(PACE_KEY, ['off', 'on']) === 'on';
 let paperSkinHandle: PaperSkinHandle | null = null;
@@ -246,7 +246,7 @@ const loadBoardCode = () => { if (boardStyle === 'classic' && !skinLoad) { skinL
   .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => { paperSkin.setSound(on); arena.sound(on); }); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
 // Sound unlocks synchronously inside the user gesture (even before sfx loads), and recovers after iOS Safari audio interruption.
 // Defer bulk WAV preload until after the board draws its first frame so audio never blocks mobile first paint.
-const unlock = () => { if (!sound) return; unlockSharedAudioContext(); arena.warm(); if (sfx) sfx.unlockSound(boardDrawn); };
+const unlock = () => { if (!sound) return; unlockSharedAudioContext(); arena.unlock(); if (sfx) sfx.unlockSound(boardDrawn); };
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown'] as const) document.addEventListener(ev, unlock, { capture: true, passive: true });
 // `next` is the next game (its army, kings, cards and side, launch decision 26); `game` stays the live game, so
 // Continue can open it when it could not save.
@@ -3780,11 +3780,12 @@ function settings(): Settings {
     pieceView, coords, sound, vibration, motion, thinkPause, boardStyle: styles.choice,
     currentBoardStyle: () => boardStyle,
     setBoardStyle: value => styles.choose(value === 'classic' || value === 'pixel' ? value : 'paper'),
+    music: arena.music, setMusic: arena.setMusic,
     crowd: arena.crowd, setCrowd: arena.setCrowd,
     voices: arena.voices, setVoices: arena.setVoices,
     setPieceView: value => { pieceView = value; store('kingdown.piece-view', pieceView); applyPieceView(); },
     setCoords: on => { coords = on; if (screen) screen.dataset.coords = String(coords); board?.setCoordinates(coords); write(); },
-    setSound: on => { sound = on; if (sound) unlockSharedAudioContext(); if (sfx) sfx.setSound(sound); else arena.sound(sound); if (sound) sfx?.unlockSound(); paperSkin.setSound(sound); write(); },
+    setSound: on => { sound = on; if (sound) { unlockSharedAudioContext(); arena.unlock(); } sfx?.setSound(sound); if (!soundBound) arena.sound(sound); if (sound) sfx?.unlockSound(); paperSkin.setSound(sound); write(); },
     setVibration: on => { vibration = on; setFxVibration(on); storeVibration(prefs()); },
     setMotion: value => { motion = value as Pace; setMotion(); paperSkin.setReducedMotion(reducedMotion()); write(); },
     setThinkPause: on => { thinkPause = on; store(PACE_KEY, on ? 'on' : 'off'); },
@@ -3876,6 +3877,7 @@ function showAccount() {
 let gameDialog: HTMLDialogElement | undefined, gameDialogOpener: HTMLElement | undefined;
 function showGameDialog(dialog: HTMLDialogElement, back?: () => boolean, source?: HTMLElement) {
   gameDialog = dialog;
+  arena.menu(dialog.matches('.game-menu-dialog, .guide-dialog'));
   gameDialogOpener = source;
   document.body.append(dialog);
   dismissSheet(dialog, closeGameDialog);
@@ -3887,6 +3889,7 @@ function shutGameDialog(history: boolean) {
   const dialog = gameDialog;
   if (!dialog) return;
   gameDialog = undefined;
+  arena.menu(false);
   if (dialog.hasAttribute('data-index')) {
     screen.removeAttribute('data-guide-index'); names?.hide();
   }
