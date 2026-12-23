@@ -4,7 +4,7 @@ import type { Label } from './piece-names';
 import type { MarkAction } from './marks';
 import { targetOf } from './turn';
 
-type Cue = 'inspect' | 'actor' | 'move' | 'capture' | 'special' | 'both';
+type Cue = 'inspect' | 'attack' | 'actor' | 'move' | 'capture' | 'special' | 'both';
 export interface Guides {
   squares: Map<number, Cue>;
   routes: number[][];
@@ -115,7 +115,16 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
   }
   for (const [s, kind] of info.squares) {
     const { x, y } = at(s);
-    if (kind === 'move') {
+    if (kind === 'attack') {
+      // Keep the dashed line at the foot of the square, clear of the figures on either side of it.
+      const corners = squareQuad(s, at).map(p => between({ x, y }, p, .87));
+      const [a, b] = player ? corners.slice(2) : corners;
+      const d = `M${point(between(a, b, .19))}L${point(between(b, a, .19))}`;
+      const mark = svg('g', { class: 'guide-attack', 'data-cell': s });
+      mark.append(svg('polygon', { points: corners.map(point).join(' ') }),
+        svg('path', { d, pathLength: 13 }), svg('path', { d, pathLength: 13 }));
+      art.append(mark);
+    } else if (kind === 'move') {
       const dot = svg('g', { class: 'guide-move', 'data-cell': s });
       dot.append(svg('circle', { cx: x, cy: y, r: unit * .158 }), svg('circle', { cx: x, cy: y, r: unit * .085 }));
       art.append(dot);
