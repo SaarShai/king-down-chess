@@ -9,6 +9,7 @@
  * Each character of the package has one per army: the pieces and each king design (king-<design>-<w|b>.webp).
  * It writes the pictures (each rest frame cut to its painted pixels) and src/render/painted/piece-stills.mjs (where
  * each picture sits in its frame). Run it again after a change to a rest frame; piece-stills.test.mjs fails until then.
+ * Then run tools/build-small-figures.mjs: the board shows those small copies while a still is on its way.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
