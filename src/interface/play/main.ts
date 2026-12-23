@@ -3173,22 +3173,22 @@ function resultOffers(lost: boolean): HTMLButtonElement[] {
 /** "Try Powers + Cards" beside Rematch: the first 5 finished games without both (progress.ts). One press ends the offer. */
 function tryAll(): HTMLButtonElement {
   // Fetch the exercise beside the offer. A second press can skip even a slow download.
-  const lesson = !onlineActive && firstActOpen ? import('./first/hop').catch(() => null) : null;
+  const hopModule = !onlineActive && firstActOpen ? import('./first/hop').catch(() => null) : null;
   let pending: NewGameDraft | undefined;
-  function playDeal(match: NewGameDraft, fromLesson = false) {
+  function playDeal(match: NewGameDraft, fromHop = false) {
     pending = undefined;
     // Another tab can start a game during the download as well as during the exercise.
-    if (lesson && replacement()) { shell.go({ place: 'play' }); return; }
-    if (fromLesson) leaveGauntlet();
-    void start(undefined, fromLesson ? undefined : offer, match, fromLesson ? { keepBoard: boardDrawn, replaceRoute: true } : {});
+    if (hopModule && replacement()) { shell.go({ place: 'play' }); return; }
+    if (fromHop) leaveGauntlet();
+    void start(undefined, fromHop ? undefined : offer, match, fromHop ? { keepBoard: boardDrawn, replaceRoute: true } : {});
   }
   const offer: HTMLButtonElement = button(panelText.tryAll, { onPress: () => {
     markTried();
     const match = pending ?? powersIntro(next), route = shell.route;
-    if (!lesson || pending) { playDeal(match); return; }
+    if (!hopModule || pending) { playDeal(match); return; }
     pending = match;
     setButtonState(offer, { label: 'Skip to game' });
-    void lesson.then(intro => {
+    void hopModule.then(intro => {
       if (pending !== match || route !== shell.route || !offer.isConnected || starting || gauntletRun) return;
       if (!intro) { playDeal(match); return; }
       const run = intro.mountHop({
@@ -3201,7 +3201,7 @@ function tryAll(): HTMLButtonElement {
     });
   } });
   offer.classList.add('play-result-try');
-  if (lesson) offer.setAttribute('aria-description', 'Try one card first, or skip to the Bot game.');
+  if (hopModule) offer.setAttribute('aria-description', 'Try one card first, or skip to the Bot game.');
   return offer;
 }
 /** "Challenge a friend": the plate of the person-game card in the slot of "New game" (same class, so focus comes back to it). */
