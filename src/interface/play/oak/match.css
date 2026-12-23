@@ -263,7 +263,7 @@
   @container (max-width: 49px) {
     .play-game .play-own .play-card[data-cost]:not([data-spent=true],[aria-pressed=true])::before { font-size: 12px; line-height: .95; letter-spacing: 0; padding-inline: 4px; }
     .play-game .play-own .play-card[data-cost=turn]:not([data-spent=true],[aria-pressed=true])::before { inset: auto auto 22px calc(var(--in) + 5px); width: min-content; white-space: normal; text-align: start; padding: 3px 5px 2px; }
-    .play-game .play-own .play-card [data-button-label]:has(span:nth-child(2)) { inset-inline: 4px; background: #ecd9b0; border-radius: 2px; }
+    .play-game .play-own .play-card [data-button-label]:has(span:nth-child(2)) { inset-inline: 4px; min-height: 27px; align-content: center; background: #ecd9b0; border-radius: 2px; }
     .play-game .play-own .play-card[data-cost]:has([data-button-label] span:nth-child(2)):not([data-spent=true],[aria-pressed=true])::before { bottom: 30px; }
   }
 
@@ -276,4 +276,5 @@
   .play-game[data-layout=portrait] .play-own .play-power-copy { width: 62px; }
   .play-game[data-layout=portrait] .play-own .play-power-copy small { white-space: normal; line-height: 1.05; font-size: min(.86rem, 1.15em, 18px); }
   .play-game[data-form=compact] .play-history-record { font-size: min(.94rem, 18px); }
+  .play-game[data-layout=portrait] .play-opp .play-power-copy small { font-size: min(.82rem, 1em, 17px); }
 } }

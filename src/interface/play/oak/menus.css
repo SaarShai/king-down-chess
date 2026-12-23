@@ -405,5 +405,5 @@
 
   /* power discs are struck coins */
   .king-choice img[src*='/powers/'], .fg-power-tabs img { border-radius: 50%; box-shadow: 0 0 0 1.5px #c98f3c, 0 0 0 2.5px #24130a, 0 3px 4px #000a; }
-  .play-home .home-seat-turn svg, .play-home [class*=home-seat] .table-icon { color: var(--g-gold); }
+  .play-home .home-state-line > .kd-icon { color: var(--g-gold); }
 } }
