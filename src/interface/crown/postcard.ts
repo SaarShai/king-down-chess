@@ -1,7 +1,8 @@
 import type { KingName } from '../../rules/engine';
 import { CARD_HEIGHT as H, CARD_WIDTH as W, CARD_FONTS, headlineOf, loadCardFonts } from '../play/result-share';
 import { keyPose } from './pose';
-import { turnLabel, type Picture } from './share';
+import type { Picture } from './share';
+import { movesWord } from '../play/move-count';
 import { jpegOf } from './encode';
 import { pixelArt } from '../play/piece-art';
 
@@ -157,7 +158,7 @@ function lettering(g: Paint, title: Art, card: Picture, tall: boolean) {
   g.fillText(headlineOf(card).toUpperCase(), x, 460, 506);
   g.fillStyle = '#fff3d8'; g.font = '700 38px ' + CARD_FONTS.reading;
   const end = endingOf(card);
-  g.fillText([end, turnLabel(card.turns)].filter(Boolean).join('  ·  '), x, 517, 512);
+  g.fillText([end, movesWord(card.turns)].filter(Boolean).join('  ·  '), x, 517, 512);
   // The address, as an inscription under the result: a picture that is posted again still leads here.
   g.shadowBlur = 9; g.shadowOffsetY = 3;
   g.fillStyle = '#ffd98a'; g.font = '700 33px ' + CARD_FONTS.title;

@@ -41,7 +41,7 @@ export function statusParts<T extends HTMLElement>(node: T, parts: readonly stri
   return node;
 }
 export const homeText = {
-  yourGame: 'Your game', turn: 'Turn',
+  yourGame: 'Your game', move: 'Move',
   types: { pieces: text.noPowers, powers: text.powersNote, cards: text.cardsNote, both: text.bothNote },
   startGame: 'Start game', side: 'Your side',
   // Launch decision 46: the levels stay; each line is true (runs/launch/opponent/report.md).
@@ -104,7 +104,7 @@ export interface PlayData {
   previews: Map<string, string>;
 }
 /** The name of the preview card, which continues the game: the action, the opponent, the state and the turn. */
-export const resumeLabel = (name: string, status: string, turn: number) => `${text.resume}: ${name} · ${status} · ${homeText.turn} ${turn}`;
+export const resumeLabel = (name: string, status: string, move: number) => `${text.resume}: ${name} · ${status} · ${homeText.move} ${move}`;
 /** Show three quiet rows until the player asks for the rest. */
 export const gamesListView = (count: number, expanded: boolean) => ({ collapsed: count > 3 && !expanded, shown: expanded ? count : Math.min(3, count) });
 
@@ -380,13 +380,13 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     // The chevron after the state says that the card opens the game, as on the game rows.
     const line = el('span', 'home-state-line'); line.append(status, icon('next'));
     const left = game?.mine && game.state === 'playing' ? deadlineLine(game.deadline) : '';
-    state.append(line, el('span', '', left ? left + ' left' : `${homeText.turn} ${preview.turn}`));
+    state.append(line, el('span', '', left ? left + ' left' : `${homeText.move} ${preview.move}`));
     seat.append(face, copy, state);
     // Keep symbols in the compact multi-game strip, where a square can be 12px.
     const rest = wide && art.figures && art.rest ? (code: number) => art.rest!(code, preview.kings) : undefined;
     const board = miniBoard(preview, art.symbol, rest);
     const resume = el('button', 'home-card home-resume'); resume.type = 'button';
-    resume.setAttribute('aria-label', resumeLabel(name, statusText, preview.turn) + (left ? ', ' + left + ' left' : ''));
+    resume.setAttribute('aria-label', resumeLabel(name, statusText, preview.move) + (left ? ', ' + left + ' left' : ''));
     if (local) resume.dataset.saved = 'computer';
     else resume.dataset.game = game!.id;
     if (game?.offer) resume.dataset.offer = game.offer;

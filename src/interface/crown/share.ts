@@ -1,5 +1,6 @@
 import { PLAIN_KINGS, type Color, type KingName, type Rules } from '../../rules/engine';
 import { button, setButtonState } from '../ui/kit.js';
+import { movesWord } from '../play/move-count';
 import type { ResultShareSummary } from '../play/result-share';
 import { kingDisplayName } from '../../king-label';
 import { sceneURL } from '../finish/route';
@@ -22,21 +23,19 @@ export function pictureOf({ outcome, ending, turns, scene }: Score, player: Colo
   };
 }
 
-export const turnLabel = (count: number) => `${count} ${count === 1 ? 'turn' : 'turns'}`;
-
 /** The one line sent with the picture: what happened, then a dare that the linked scene answers. */
 export function captionOf({ outcome, ending, turns, king }: Picture) {
-  const after = turns ? `after ${turnLabel(turns)}` : 'before the first move';
-  if (outcome === 'draw') return `${turns ? turnLabel(turns) : 'No turns'} and both Kings still stand. Can you end a King in one turn?`;
+  const after = turns ? `after ${movesWord(turns)}` : 'before the first move';
+  if (outcome === 'draw') return `${turns ? movesWord(turns) : 'No moves'} and both Kings still stand. Can you end a King in one move?`;
   const name = kingDisplayName(king);
   if (outcome === 'win') {
-    const how = ending === 'checkmate' ? `I brought down the ${name} King in ${turnLabel(turns)}.`
+    const how = ending === 'checkmate' ? `I brought down the ${name} King in ${movesWord(turns)}.`
       : ending === 'timeout' ? `The ${name} King ran out of time ${after}.` : `The ${name} King gave up ${after}.`;
     return how + ' Can you end him in one?';
   }
-  const how = ending === 'checkmate' ? `My King lasted ${turnLabel(turns)}. He had such big plans.`
+  const how = ending === 'checkmate' ? `My King lasted ${movesWord(turns)}. He had such big plans.`
     : ending === 'timeout' ? 'My clock ran out before my ideas did.' : `I gave up my King ${after}. He is not speaking to me.`;
-  return how + ' Can you end a King in one turn?';
+  return how + ' Can you end a King in one move?';
 }
 
 /** The link that goes with the picture: a playable scene, never the bare Home. */

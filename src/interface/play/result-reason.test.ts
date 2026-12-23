@@ -3,7 +3,8 @@ vi.mock('./motion', () => ({ calm: () => true, ms: () => 0, token: () => '' }));
 import { Game } from '../../game';
 import { colorOf, parseSq, typeOf, type Color } from '../../rules/engine';
 import { DEFAULT_RULES, POWERS_BALANCED, type Rules } from '../../rules/rules';
-import { resultReason, reviewTurn } from './result-reason';
+import { stopMove } from './match-replay';
+import { resultReason } from './result-reason';
 
 const PLAIN: Partial<Rules> = { ...DEFAULT_RULES, kings: [null, null], hands: [[], []] };
 function match(fen: string, lans: string, rules: Partial<Rules> = PLAIN) {
@@ -16,13 +17,13 @@ function match(fen: string, lans: string, rules: Partial<Rules> = PLAIN) {
 const text = (game: Game, player: Color, ending = {}) => resultReason(game, player, ending)?.text ?? null;
 const lost = { resigned: 0 as Color }, crown = { resigned: 1 as Color };
 
-it('names a shot from both seats, with the number of the step in Review game', () => {
+it('names a shot from both seats, with the move that Review game shows for the step', () => {
   const game = match('r5k1/5ppp/3a4/8/8/8/5PPP/R2Q2K1 w - - 0 1', 'h2-h3 h7-h6 g2-g3 g7-g6 Qd1-d4 Ad6*d4 g3-g4 Kg8-g7');
-  expect(resultReason(game, 0, lost)).toMatchObject({ text: 'The Archer shot your Queen on move 6.', turn: 6, kind: 'shot' });
-  expect(text(game, 1, lost)).toBe('Your Archer shot the Queen on move 6.');
+  expect(resultReason(game, 0, lost)).toMatchObject({ text: 'The Archer shot your Queen on move 3.', move: 3, kind: 'shot' });
+  expect(text(game, 1, lost)).toBe('Your Archer shot the Queen on move 3.');
   const { pos, move } = game.history[6 - 1];
   expect([typeOf(pos.board[move.from]), move.captures.map(square => colorOf(pos.board[square]))]).toEqual([7, [0]]);
-  expect(reviewTurn(5)).toBe(6);
+  expect(stopMove(game, 6).short).toBe('Move 3 / 4');
 });
 
 it('starts "Play from here" at the player’s own turn, before the blow, and only where the match was level', () => {
@@ -60,8 +61,8 @@ it('tells two alike pieces apart: "a Rook" of two, "the enemy Queen captured you
 it('names a King by the seat, and a promotion', () => {
   expect(text(match('8/8/8/8/3k4/3Q4/8/5K2 b - - 0 1', 'Kd4xd3'), 0, lost)).toBe('The Shadow King captured your Queen on move 1.');
   const game = match('6k1/3P1ppp/8/8/8/8/5PPP/6K1 w - - 0 1', 'h2-h3 h7-h6 d7-d8=Q');
-  expect(text(game, 0, crown)).toBe('Your Pawn became a Queen on move 3.');
-  expect(text(game, 1, crown)).toBe('An enemy Pawn became a Queen on move 3.');
+  expect(text(game, 0, crown)).toBe('Your Pawn became a Queen on move 2.');
+  expect(text(game, 1, crown)).toBe('An enemy Pawn became a Queen on move 2.');
 });
 
 const powers = (white: string, black: string, hands: Rules['hands'] = [[], []]): Partial<Rules> => ({ ...POWERS_BALANCED, hands,
@@ -83,8 +84,8 @@ it('says that a piece was frozen only when this side’s Freeze held it the turn
   act(game, 'freeze', 'd2');
   if (game.pos.turn === 1) game.playLan(['h7-h6']); // a free mark, then the move
   game.playLan(['h2-h3', 'Rd8xd2']);
-  expect(text(game, 0, lost)).toBe(`The Rook captured your frozen Queen on move ${game.history.length}.`);
-  expect(text(game, 1, lost)).toBe(`Your Rook captured the frozen Queen on move ${game.history.length}.`);
+  expect(text(game, 0, lost)).toBe('The Rook captured your frozen Queen on move 2.');
+  expect(text(game, 1, lost)).toBe('Your Rook captured the frozen Queen on move 2.');
   expect(text(match('3r2k1/5ppp/8/8/8/8/3Q1PPP/6K1 b - - 0 1', 'Rd8xd2', powers('Mercy', 'Freeze')), 0, lost)).toBe('The Rook captured your Queen on move 1.');
 });
 

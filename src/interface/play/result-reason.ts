@@ -1,5 +1,5 @@
 /**
- * The one line of the result that says WHY the match went the way it did: "The Archer shot your Queen on move 17."
+ * The one line of the result that says WHY the match went the way it did: "The Archer shot your Queen on move 9."
  * It reads the committed history only: piece values and board differences, no search, no evaluation, no net.
  *
  * No line is better than a wrong line. Each word of a line is a fact of one recorded step, and the step is named
@@ -8,6 +8,7 @@
 import type { Game } from '../../game';
 import { SHIPPED_VALUES } from '../../ai/piece-values';
 import { checkersOf } from '../../move-text';
+import { moveOf } from './move-count';
 import { A, K, P, colorOf, typeOf, type Color, type Move, type Position } from '../../rules/engine';
 import { kingLabel, pieces, spentName } from './texts';
 
@@ -16,9 +17,8 @@ export type ReasonKind = 'capture' | 'shot' | 'chain' | 'power' | 'promotion' | 
 export interface ReasonEnding { resigned?: Color | null; timedOut?: boolean }
 export interface ResultReason {
   text: string;
-  /** The number that Review game shows for the step ("17 / 46"): `history[turn - 1]`. The line calls it a move, as the
-   * card counts moves; a turn on Home and on the shared picture is one move of each side. */
-  turn: number;
+  /** The move of the line, as the card, the picture and Review game number it (move-count.ts). */
+  move: number;
   kind: ReasonKind;
   /**
    * "Play from here": the number of recorded steps to keep, so `game.positionAfter(from)` is the position, and the
@@ -57,8 +57,6 @@ const FAIR = -60, BEFORE_BLOW = [2, 3], BEFORE_MATE = [3];
 const worth = (code: number): number => SHIPPED_VALUES[typeOf(code)] ?? 0;
 /** The first officer that a side wins changes a match more than the fifth. */
 const chance = (lead: number): number => Math.tanh(lead / 900);
-/** The number of a recorded step as the player meets it in Review game. */
-export const reviewTurn = (step: number): number => step + 1;
 
 /** Material of `side` less that of the other side, by the shipped piece values. */
 function leadOf(pos: Position, side: Color): number {
@@ -209,7 +207,7 @@ export function resultReason(game: Match, player: Color, { resigned = null, time
   const { history, status, pos } = game;
   if (!history.length || history[0].pos.board.some(code => code && !name(code))) return null; // a piece that this page cannot name
   const turns = turnsOf(history), end = history.length, final = leadOf(pos, player);
-  const line = (text: string, step: number, kind: ReasonKind, from: number | null = null): ResultReason => ({ text, turn: reviewTurn(step), kind, from });
+  const line = (text: string, step: number, kind: ReasonKind, from: number | null = null): ResultReason => ({ text, move: moveOf(history, step), kind, from });
   /** The start of the player's last turn, or the end of the match when the player is to move, if there is a choice of moves. */
   const lastTurn = () => {
     const start = pos.turn === player && status === 'playing' ? turns.at(-1)!.side === player ? turns.at(-1)!.start : end : turns.filter(turn => turn.side === player).at(-1)?.start;
@@ -222,13 +220,13 @@ export function resultReason(game: Match, player: Color, { resigned = null, time
   if (timedOut && ahead < CLEARLY) return !mine && final >= CLEARLY ? line('You were ahead when your time ran out.', end - 1, 'time', lastTurn()) : null;
   // A side that ends the match well behind did not win it with its captures.
   const blow = ahead > -AHEAD ? bestBlow(game, turns, winner, mine, !mine ? ENOUGH.loss : resigned === null ? ENOUGH.win : ENOUGH.crown) : null;
-  if (blow) return line(`${blow.words} on move ${reviewTurn(blow.step)}.`, blow.step, blow.kind, mine ? null : restart(blow.turn, BEFORE_BLOW));
+  if (blow) return line(`${blow.words} on move ${moveOf(history, blow.step)}.`, blow.step, blow.kind, mine ? null : restart(blow.turn, BEFORE_BLOW));
   if (resigned !== null) return null;
   const by = mater(game, mine);
   if (!by) return null;
   if (!mine && final >= AHEAD) return line(`You were ahead when ${inside(by.who)} gave checkmate.`, end - 1, 'mate', restart(turns.length, BEFORE_MATE));
   if (mine && final <= -AHEAD) return line(`You were behind until ${inside(by.who)} gave checkmate.`, end - 1, 'mate');
-  return line(`${by.who} ${by.how} on move ${reviewTurn(end - 1)}.`, end - 1, 'mate', mine ? null : restart(turns.length, BEFORE_MATE));
+  return line(`${by.who} ${by.how} on move ${moveOf(history, end - 1)}.`, end - 1, 'mate', mine ? null : restart(turns.length, BEFORE_MATE));
 
   /** The latest fair start among the player's turns before `turn`: `backs` says how many of his turns before, in order. */
   function restart(turn: number, backs: readonly number[]): number | null {
@@ -243,18 +241,18 @@ export function resultReason(game: Match, player: Color, { resigned = null, time
   function drawReason(): ResultReason | null {
     const last = history[end - 1], rival = (player ^ 1) as Color;
     if (status === 'stalemate') {
-      if (pos.turn === rival) return final >= AHEAD ? line(`The ${kingLabel(game.rules.kings[rival]?.king, rival)} had no move left after move ${reviewTurn(end - 1)}.`, end - 1, 'draw', lastTurn()) : null;
+      if (pos.turn === rival) return final >= AHEAD ? line(`The ${kingLabel(game.rules.kings[rival]?.king, rival)} had no move left after move ${moveOf(history, end - 1)}.`, end - 1, 'draw', lastTurn()) : null;
       return final <= -AHEAD ? line('You had no move left, and that saved you.', end - 1, 'draw') : null;
     }
     if (status === 'drawMaterial') {
       const victim = last.move.captures.length === 1 ? last.pos.board[last.move.captures[0]] : 0;
       if (!victim || colorOf(victim) !== player || pos.board.includes(victim)) return null;
       const code = last.pos.board[last.move.from], type = typeOf(code);
-      return line(`The ${type === K ? kingLabel(game.rules.kings[rival]?.king, rival) : name(code)} captured your last ${name(victim)} on move ${reviewTurn(end - 1)}.`, end - 1, 'draw', restart(turns.length, BEFORE_BLOW));
+      return line(`The ${type === K ? kingLabel(game.rules.kings[rival]?.king, rival) : name(code)} captured your last ${name(victim)} on move ${moveOf(history, end - 1)}.`, end - 1, 'draw', restart(turns.length, BEFORE_BLOW));
     }
     if (final < CLEARLY) return null;
     if (status === 'drawRepetition') return line('You were ahead when the moves repeated.', end - 1, 'draw', lastTurn());
-    if (status === 'draw50') return line('You were ahead, but 100 turns passed quietly.', end - 1, 'draw');
+    if (status === 'draw50') return line('You were ahead, but 100 quiet actions passed.', end - 1, 'draw');
     return null;
   }
 }

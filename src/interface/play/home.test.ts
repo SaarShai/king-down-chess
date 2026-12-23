@@ -59,8 +59,8 @@ it('names the bot and shows the chosen powers and clock under Play, including th
 });
 
 it('the preview card is the Continue button: its name says the action, the opponent, the state and the turn', () => {
-  expect(resumeLabel(text.computer, 'Your turn', 4)).toBe(`${text.resume}: ${text.computer} · Your turn · Turn 4`);
-  expect(resumeLabel('Ada', 'Their turn · 2 days', 11)).toBe(`${text.resume}: Ada · Their turn · 2 days · Turn 11`);
+  expect(resumeLabel(text.computer, 'Your turn', 4)).toBe(`${text.resume}: ${text.computer} · Your turn · Move 4`);
+  expect(resumeLabel('Ada', 'Their turn · 2 days', 11)).toBe(`${text.resume}: Ada · Their turn · 2 days · Move 11`);
   // One control: the card is a real button with the game on it; there is no separate Continue button.
   expect(source).toMatch(/el\('button', 'home-card home-resume'\); resume\.type = 'button';/);
   expect(source).not.toMatch(/home-continue|button\(text\.resume/);

@@ -10,7 +10,8 @@ import { checkersOf } from '../../move-text';
 import { SCENES, TRY_PIECES, type TryPiece } from '../finish/scenes';
 import { kingDisplayName } from '../../king-label';
 import { POWER_NAME } from '../../powers-ui';
-import { A, B, G, K, L, LETTERS, M, N, O, P, Q, R, S, colorOf, moveNumber, typeOf, type Color, type KingChoice, type Move, type PieceType, type Position, type Status } from '../../rules/engine';
+import { A, B, G, K, L, LETTERS, M, N, O, P, Q, R, S, colorOf, typeOf, type Color, type KingChoice, type Move, type PieceType, type Position, type Status } from '../../rules/engine';
+import { movesPlayed, movesWord } from './move-count';
 import type { Level } from './saved';
 import type { EndReason } from '../../match/protocol';
 
@@ -26,7 +27,7 @@ export interface ResultShareSummary {
   /** The result for the person who shares. */
   outcome: ShareOutcome;
   ending: ShareEnding;
-  /** The move number of the last action, or zero before any action. */
+  /** The number of the last move (move-count.ts), or zero before any action. */
   turns: number;
   /** The back rank of the game, file a to file h. Both sides use it. */
   army: string;
@@ -66,7 +67,6 @@ export function armyLine(army: string): string {
   return list ? (classic ? `${list}, with classic pieces` : list) : 'Classic pieces';
 }
 
-const turnsWord = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`;
 const DRAW_REASON: Readonly<Partial<Record<ShareEnding, string>>> = {
   stalemate: 'by stalemate', draw50: 'with no progress', drawRepetition: 'by repetition', drawMaterial: 'with too few pieces', agreement: 'by agreement',
 };
@@ -76,7 +76,7 @@ export const headlineOf = (s: Pick<ResultShareSummary, 'outcome'>): string => s.
 
 /** One sentence: how the game ended, from the view of the person who shares. No moves, so no spoiler. */
 export function resultLine(s: Pick<ResultShareSummary, 'outcome' | 'ending' | 'turns' | 'opponent'>): string {
-  const turns = turnsWord(Math.max(1, Math.round(s.turns)));
+  const turns = movesWord(Math.max(1, Math.round(s.turns)));
   const them = s.opponent === 'person' ? 'My opponent' : 'Bot Brain';
   const reason = DRAW_REASON[s.ending];
   if (s.outcome === 'draw') return `Draw ${reason ? reason + ' ' : ''}after ${turns}.`;
@@ -146,9 +146,8 @@ export function summaryOfGame(game: FinishedGame, player: Color, extra: { resign
   const resigned = extra.resigned ?? null;
   const result = extra.result;
   if (result?.reason === 'abort' || result?.reason === 'no_start' || !result && resigned === null && game.status === 'playing') return null;
-  const last = game.history[game.history.length - 1]?.pos;
   const army = game.backRank || game.history[0] && backOf(game.history[0].pos) || backOf(game.pos);
-  const base = { turns: last ? moveNumber(last) : 0, army, king: extra.king ?? null, signature: signatureOf(game.history, player), level: extra.level, opponent: extra.opponent ?? 'computer' } as const;
+  const base = { turns: movesPlayed(game.history), army, king: extra.king ?? null, signature: signatureOf(game.history, player), level: extra.level, opponent: extra.opponent ?? 'computer' } as const;
   if (result) {
     const ending = result.reason === 'resignation' ? 'resign' : result.reason === 'history' ? 'other' : result.reason;
     return { ...base, outcome: result.winner == null ? 'draw' : result.winner === player ? 'win' : 'loss', ending, scene: ending === 'checkmate' ? sceneOf(game) : 'beast' };
