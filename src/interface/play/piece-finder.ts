@@ -105,6 +105,7 @@ export function pieceFinder({ side, opening, image, label, preview, choose }: Fi
         if (!key) {
           key = document.createElement('button');
           key.type = 'button'; key.dataset.piece = String(type);
+          key.dataset.origins = squares.join(' ');
           const figure = image(type), caption = document.createElement('span');
           figure.alt = ''; figure.draggable = false;
           caption.textContent = label(type);

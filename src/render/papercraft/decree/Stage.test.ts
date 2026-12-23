@@ -8,6 +8,8 @@ import { squareToWorld, TILE_SIZE } from '../types';
 import { prepareDecrees } from './load';
 import { Paint, Prints } from './Paint';
 import { Stage } from './Stage';
+import { BASTION } from './Firewall';
+import { boardStates } from '../../effects/states';
 
 const rules=new GameRules({...POWERS_BALANCED,kings:[{king:'Shadow',power:'DeathTouch'},null]});
 const pos=rules.fromFen('4k3/8/8/8/8/4n3/8/4K3 w - - 0 9');
@@ -73,5 +75,86 @@ it('releases the Paper cast on a switch of figures and resumes only for Paper',a
     await vi.waitFor(()=>expect(board.stage).toBeDefined());
   } finally {
     board.dispose(); load.mockRestore();
+  }
+});
+
+it.each([true,false])('replaces the fallback on a restored Firewall only if the mark still applies (%s)', async active=>{
+  const context=new GameRules({...POWERS_BALANCED,kings:[null,null],hands:[['Firewall'],['Firewall']]});
+  const before=context.fromFen('4k3/7p/8/8/8/8/P7/4K3 w - - 0 9');
+  const move=context.legalMoves(before).find(m=>m.power==='firewall')!;
+  const after=context.makeMove(before,move);
+  const marks=boardStates(context,after);
+  expect(marks.map(m=>m.kind)).toEqual(['firewall','firewall']);
+  const scene=fixture(), refresh=vi.fn(), board=prepareDecrees(scene,refresh);
+  const tex=new Texture();
+  let uploaded:(()=>void)|undefined;
+  const load=vi.spyOn(Paint.prototype,'load').mockImplementation((url,cb)=>{if (url===BASTION) uploaded=cb;});
+  const get=vi.spyOn(Paint.prototype,'get').mockReturnValue(null);
+  try {
+    board.position(context,after);
+    expect(board.states(marks)).toBe(marks);
+    await vi.waitFor(()=>expect(uploaded).toBeDefined());
+    if (!active) board.states([]);
+    expect(refresh).not.toHaveBeenCalled();
+    get.mockReturnValue(tex);
+    uploaded!();
+    if (active) expect(refresh).toHaveBeenCalledWith([]);
+    else expect(refresh).not.toHaveBeenCalled();
+  } finally {
+    board.dispose(); tex.dispose(); load.mockRestore(); get.mockRestore();
+  }
+});
+
+it('reads one resting outline per side and type for direct taps, without starting recoil or drawing',()=>{
+  const context=new GameRules({...POWERS_BALANCED,kings:[null,null],hands:[['EarthQuake'],['Firewall']]});
+  const before=context.fromFen('4k3/6pp/8/8/8/8/PP6/4K3 w - - 0 9');
+  const scene=fixture(), queue:Array<()=>void>=[], read:number[]=[], recoil=vi.fn();
+  const load=vi.spyOn(Paint.prototype,'load').mockImplementation(()=>{});
+  vi.stubGlobal('requestIdleCallback',(callback:()=>void)=>queue.push(callback));
+  vi.stubGlobal('document',{hidden:false});
+  Object.assign(scene,{isPhone:true,getPiece:(sq:number)=>({
+    prepareMask(){read.push(before.board[sq]);},prepareRecoil:recoil,
+  })});
+  const stage=new Stage(scene);
+  try {
+    stage.position(context,before);
+    stage.position(context,before);
+    expect(queue).toHaveLength(1);
+    const draws=vi.mocked(scene.requestRender).mock.calls.length;
+    while (queue.length) queue.shift()!();
+    expect(read).toHaveLength(4);
+    expect(new Set(read)).toEqual(new Set(before.board.filter(Boolean)));
+    expect(recoil).not.toHaveBeenCalled();
+    expect(scene.requestRender).toHaveBeenCalledTimes(draws);
+  } finally {
+    stage.dispose(); load.mockRestore(); vi.unstubAllGlobals();
+  }
+});
+
+it('paces both parts of Rally and releases the stride immediately on Undo',()=>{
+  const context=new GameRules({...POWERS_BALANCED,kings:[null,null],hands:[['Rally'],['Rally']]});
+  const before=context.fromFen('4k3/6pp/8/8/8/8/PP6/4K3 w - - 0 9');
+  const first=context.legalMoves(before).find(m=>m.power==='rally' && m.from===sq('a2'))!;
+  const next=context.makeMove(before,first);
+  const second=context.legalMoves(next).find(m=>m.from===sq('b2'))!;
+  const scene=fixture();
+  const load=vi.spyOn(Paint.prototype,'load').mockImplementation(()=>{});
+  const stage=new Stage(scene);
+  try {
+    stage.position(context,before);
+    expect(stage.walkPace).toBeUndefined();
+    const firstBeat=stage.begin(before,first,1)!;
+    const walk=stage.walkPace!;
+    expect(walk).toBeGreaterThan(0);
+    expect(walk).toBeLessThan(1);
+    stage.position(context,next);
+    const handoff=stage.begin(next,second,1)!;
+    expect(handoff.lead).toBeLessThan(firstBeat.lead*.6);
+    expect(stage.walkPace).toBeCloseTo(walk*.6);
+    stage.position(context,next);
+    expect(stage.walkPace).toBeUndefined();
+    expect(stage.acting).toBe(false);
+  } finally {
+    stage.dispose(); load.mockRestore();
   }
 });

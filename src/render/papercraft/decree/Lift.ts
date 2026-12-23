@@ -6,6 +6,8 @@ import { squareToWorld, TILE_SIZE, type PaperPieceHandle } from '../types';
 import { flightPath, ramp, type Launch } from './path';
 
 type Offset = { x: number; z: number };
+/** A short tug, a pause under tension, then one hard pull. */
+export const drag=(t:number)=>.24*ramp(t/.27)+.76*ramp((t-.4)/.6);
 const world = (o: Offset) => ({x:o.x*TILE_SIZE,z:o.z*TILE_SIZE});
 type Glide<P> = (piece: P, from: number, to: number, ms: number, hop: number, short: number, bow: Offset, curve: (u: number)=>number, flank?: number) => Promise<void>;
 
@@ -27,7 +29,7 @@ export class Lift {
   carry<P extends PaperPieceHandle>(glide: Glide<P>, piece: P, other?: P) {
     const swap = this.name==='SkyLift', wind = this.name==='Flight';
     const {main,second,height}=flightPath(this.name,this.from,this.to,this.scene.flipped);
-    const ms=(swap ? 658 : wind ? 635 : this.name==='Darkness' ? 418 : 498)*this.pace;
+    const ms=(swap ? 658 : wind ? 635 : this.name==='Curse' ? 402 : this.name==='Darkness' ? 418 : 498)*this.pace;
     piece.square=this.to;
     const flights=[glide(piece,this.from,this.to,ms,height*TILE_SIZE,0,world(main),this.curve)];
     if (other) {
@@ -42,6 +44,7 @@ export class Lift {
 
   private readonly curve = (u: number) => {
     this.u=u;
+    if (this.name==='Curse') return drag(u);
     if (this.name==='Darkness') return ramp((u-.31)/.38);
     return ramp(u);
   };

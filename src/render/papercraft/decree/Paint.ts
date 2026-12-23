@@ -16,6 +16,8 @@ export class Paint {
   readonly echo: Prints;
   readonly frost: Prints;
   readonly seals: Prints;
+  readonly guard: Prints;
+  readonly standard: Prints;
   readonly halo: Prints;
   readonly stones: Prints[];
   readonly terrain: Prints;
@@ -46,6 +48,8 @@ export class Paint {
     this.echo = new Prints(this.screen, 27, false);
     this.frost = new Prints(this.screen, 21, false);
     this.seals = new Prints(this.screen, 21, false);
+    this.guard = new Prints(this.screen, 21, false);
+    this.standard = new Prints(this.screen, 21, false);
     this.halo = new Prints(this.screen, 22, false);
     // One print per ply. The reply may lay a different material beside the first.
     const ground = () => {
@@ -60,7 +64,7 @@ export class Paint {
     scene.requestRender();
   }
 
-  load(url: string) {
+  load(url: string, uploaded?: () => void) {
     if (this.textures.has(url)) return;
     const texture = new T.Texture(), image = new Image();
     this.textures.set(url, texture);
@@ -71,6 +75,7 @@ export class Paint {
       texture.image = image;
       texture.needsUpdate = true;
       this.scene.renderer.initTexture(texture);
+      uploaded?.();
       this.scene.requestRender();
     }, () => this.textures.delete(url));
   }
@@ -145,6 +150,8 @@ export class Paint {
     this.terrain.dispose();
     this.frost.dispose();
     this.seals.dispose();
+    this.guard.dispose();
+    this.standard.dispose();
     this.halo.dispose();
     this.echo.dispose();
     this.front.dispose(); this.back.dispose(); this.portrait.dispose(); this.mural.dispose();
@@ -232,6 +239,21 @@ export class Prints {
     this.point(x-ux+vx,y-uy+vy,u,v+span,a);
   }
 
+  /** Join strips on either side of a painted fracture. Coordinates run from the top in cell pixels. */
+  split(x:number, y:number, h:number, side:number, angle:number, alpha:number, edge:readonly (readonly [number,number])[]) {
+    if (alpha<=.001 || this.n+24*(edge.length-1)>this.data.length) return;
+    const c=h*Math.cos(angle), s=h*Math.sin(angle);
+    const point=(index:number,outer:boolean)=>{
+      const [px,py]=edge[index];
+      const u=outer ? (side>0 ? 1 : 0) : px/384, v=py/384;
+      const dx=u-.5-.25*side,dy=.5-v;
+      this.point(x+c*dx-s*dy,y+s*dx+c*dy,.003+.494*u,.997-.494*v,alpha);
+    };
+    for (let i=1;i<edge.length;i++) {
+      point(i-1,true); point(i-1,false); point(i,false); point(i,true);
+    }
+  }
+
   /** Four rigid leaves share three alternating creases. The whole folded print tips on its foot. */
   fold(x:number,y:number,w:number,h:number,t:number) {
     const angle=t*1.487, pitch=t*t*1.39;
@@ -315,9 +337,9 @@ class Focus {
     this.screen.onAfterRender=()=>{if (!this.material.uniforms.opacity.value) this.hide();};
     group.add(this.screen);
   }
-  show(a:Point,b:Point,c:Point,opacity:number) {
+  show(a:Point,b:Point,c:Point,opacity:number,zoom=1) {
     const u=this.material.uniforms;
-    u.a.value.set(a.x,a.y,1.22); u.b.value.set(b.x,b.y,.81); u.c.value.set(c.x,c.y,1.05);
+    u.a.value.set(a.x,a.y,1.22*zoom); u.b.value.set(b.x,b.y,.81*zoom); u.c.value.set(c.x,c.y,1.05*zoom);
     u.opacity.value=opacity;
     this.screen.visible=opacity>.001;
   }
