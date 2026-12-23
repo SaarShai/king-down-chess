@@ -16,7 +16,7 @@ const pieceLimit: Record<number, RegExp> = {
   [P]: /last rank/, [N]: /jump over pieces/, [B]: /block the path/, [R]: /block the path/, [Q]: /block it/,
   [K]: /safe.*Only a king.*Guard/, [A]: /Step one square.*stay and shoot over pieces.*2 straight.*2 diagonally ahead/,
   [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /Step, capture or swap one square/,
-  [O]: /push a neighbour \(not a king\) one square into empty space/, [L]: /over your pieces.*Never checks.*Leaves after a non-pawn capture/,
+  [O]: /push a neighbour \(not a king\) one square into empty space/, [L]: /even over allies.*Never checks.*Leaves after a non-pawn capture/,
 };
 const resourceLimit: Record<string, RegExp> = {
   Freeze: /(not|except) the king.*(able to attack|still attacks)/, IceWall: /not the king.*push still works/,
