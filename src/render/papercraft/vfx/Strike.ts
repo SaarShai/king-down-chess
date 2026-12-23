@@ -16,6 +16,7 @@ import { castingPoint, weaponPoint } from './Aim';
 import { dive } from './Dive';
 import { feather, hammer } from './Grace';
 import { arms, weapon, type Arm } from './Weapons';
+import { fragments } from './Fragments';
 
 const clamp = (v: number) => Math.max(0, Math.min(v, 1));
 const smooth = (v: number) => { const t = clamp(v); return t*t*(3-2*t); };
@@ -311,11 +312,11 @@ export class Strike {
     this.env.lens.lean(push, this.inst.worldAnchors.bow, this.inst.worldAnchors.impact, this.bow ? .1+.74*flight : .63);
     this.pose(ms,k); this.light(ms);
     if (k) {
-      floor.shade(foot.x*.65+start.x*.35, foot.z*.65+start.z*.35, .49*k);
+      floor.shade(foot.x*.65+start.x*.35, foot.z*.65+start.z*.35, (this.bow ? .38 : .49)*k);
       const center = this.bow ? 1.33 - .91*flight : .38;
       const isolate = this.bow || this.paladin || this.knight;
       air.at(impact.x, impact.y, impact.z).vignette(-this.x*center, -this.y*center,
-        .39*k+(this.bow ? .35 : isolate ? .275 : .18)*push, isolate ? push : 0);
+        .39*k+(isolate ? .275 : .18)*push, isolate ? push : 0);
     }
     if (ms >= 0 && !this.quake) {
       this.quake = true;
@@ -450,6 +451,7 @@ export class Strike {
     if (this.bow || this.paladin || this.knight) {
       const a = this.bow ? angle : Math.atan2(-.85,(this.paladin ? this.mirror : this.side)*.64);
       hotSparks(air,t,a,edge,pool);
+      if (body && this.inst.victim) fragments(this.env.ink,body,ms,this.inst.victim.pieceCode,this.x,this.y,edge);
     }
   }
 
@@ -483,7 +485,8 @@ function hotSparks(air: Brush, t: number, angle: number, edge: number, pool: num
  * The arrow sheds fletching. Steel skitters along the tiles. Only gold drifts upward. */
 function scatter(air: Brush, floor: Brush, t: number, dx: number, dy: number, c: number, gold: boolean, shot: boolean) {
   const angle = Math.atan2(dy,dx);
-  for (let i=0;i<38;i++) {
+  // Leave room for both the falling armour and the Paladin's wings.
+  for (let i=0;i<(gold ? 30 : shot ? 26 : 32);i++) {
     const p = chips[i+24], u = (t-p.delay)/(.21+.17*p.heat);
     if (u<=0 || u>=1) continue;
     const a = angle + p.angle*(shot && i%4 ? .73 : 3.18);

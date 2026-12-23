@@ -13,8 +13,21 @@ import { pressure } from './Strike';
 import { reach } from './Weapons';
 import { StrikeInk } from './StrikeInk';
 import { decodeCollapse } from './CollapseSheet';
+import { paperHeight } from './Fragments';
 
 describe('capture contact', () => {
+  it('releases armour from the figure, bounces at the tile and settles before the fade', () => {
+    for (const height of [.17,.5,.96]) {
+      expect(paperHeight(0,height)).toBe(height);
+      expect(paperHeight(.13,height)).toBeGreaterThan(height);
+      expect(paperHeight(.67,height)).toBe(0);
+      expect(paperHeight(.74,height)).toBeGreaterThan(0);
+      expect(paperHeight(.74,height)).toBeLessThan(.08);
+      expect(paperHeight(.89,height)).toBe(0);
+      expect(paperHeight(1,height)).toBe(0);
+    }
+  });
+
   it('accelerates into contact and only lets the spear carry through the target', () => {
     for (const thrust of [true,false]) {
       expect(reach(-240,thrust)).toBe(0);
