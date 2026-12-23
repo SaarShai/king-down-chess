@@ -19,3 +19,16 @@
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
+
+/* Scenery and pennant recede during a close view. The board and controls keep their own light. */
+.kd-duel-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(#030b1be0, #050c1dc7 70%, transparent);
+}
+.play-game[data-layout=portrait] > .kd-duel-shade {
+  background: linear-gradient(#030b1bef, #050c1de0 var(--board-y), transparent calc(var(--board-y) + var(--board)));
+}
