@@ -48,6 +48,13 @@ export class Lift {
   accent(piece?: PaperPieceHandle) {
     if (!piece) return;
     const scale=piece.hingeGroup.scale;
+    // A lifted capture has a wind-up between landing and impact.
+    // Give its stance back once, before it starts the swing.
+    if (this.u>=1) {
+      const base=this.riders.get(piece);
+      if (base) { scale.copy(base); this.riders.delete(piece); }
+      return;
+    }
     if (!this.riders.has(piece)) this.riders.set(piece,scale.clone());
     const k=this.name==='SkyLift' ? .18 : .48;
     scale.copy(this.riders.get(piece)!).multiplyScalar(1+k*4*this.u*(1-this.u));
