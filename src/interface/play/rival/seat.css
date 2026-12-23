@@ -45,9 +45,11 @@
   --size: min(31cqw, 126px, var(--rail-top) + var(--opp) - 6px);
   --shine: #ce63ff;
   position: absolute; bottom: -3px; left: 50%; translate: -50% 0;
-  clip-path: inset(-30% -64% 0);
-  mask-image: linear-gradient(#000 90%, transparent 100%);
-  mask-clip: no-clip; mask-size: 240% 140%; mask-position: bottom center; mask-repeat: no-repeat;
+  /* The clear border gives the smoke and the aura their room inside the mask: Safari has no `mask-clip: no-clip` and cut
+     them at the king's own box. The parts sit in the padding box, so their places do not change. */
+  box-sizing: content-box; border: solid transparent; border-width: calc(var(--size) * .3) calc(var(--size) * .64) 0;
+  clip-path: inset(0);
+  mask-image: linear-gradient(#000 calc(100% - var(--size) * .1), transparent);
   width: var(--size); height: var(--size); z-index: -1; pointer-events: none; user-select: none;
 }
 [data-form=wide] .rival-seat {

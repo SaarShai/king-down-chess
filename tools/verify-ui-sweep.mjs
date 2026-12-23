@@ -1315,7 +1315,8 @@ async function actionsPart(size, speed) {
       if (!fits) fault(`${width}×${height}: at 150% the first army's names must fit inside their own buttons`);
       const clear = await page.locator('.play-opponent-name').evaluate(name => {
         const range = document.createRange(); range.selectNodeContents(name);
-        return range.getBoundingClientRect().right <= document.querySelector('.rival-seat').getBoundingClientRect().left;
+        const seat = document.querySelector('.rival-seat'); // Its clear border holds only smoke.
+        return range.getBoundingClientRect().right <= seat.getBoundingClientRect().left + seat.clientLeft;
       });
       if (!clear) fault(`${width}×${height}: at 150% the king's name crosses his portrait`);
     }
