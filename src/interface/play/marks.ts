@@ -65,18 +65,20 @@ export function actorMarks(pos: Position, moves: readonly Move[], focus?: number
   return out;
 }
 
-/** Past actions leave soft brass below the figures. The final target is strongest. */
+/** Past actions leave amber below the figures. A piece that captures and stays on its square also marks the square it hit. */
 export function resultMarks(_pos: Position, actions: readonly MarkAction[]): PlainMarks {
-  const out = emptyMarks(), squares = new Set<number>();
+  const out = emptyMarks(), squares = new Set<number>(), hits = new Set<number>();
   let final: number[] = [];
   for (const { before, move: m } of actions) {
     if (m.pass) continue;
     const changed = [m.from, m.to, ...m.captures, ...(m.shove ? [m.shove.from, m.shove.to] : []), ...(m.castle ? [m.castle.from, m.castle.to] : []), ...(m.pushes ?? []).flatMap(p => [p.from, p.to])];
     if (m.power === 'firewall') before.board.forEach((code, sq) => { if (code && colorOf(code) === before.turn) changed.push(sq); });
     for (const square of changed) squares.add(square);
+    if (m.from === m.to) for (const square of m.captures) hits.add(square);
     final = m.power === 'firewall' ? changed : m.pushes?.length ? m.pushes.map(p => p.to) : [m.shove?.to ?? targetOf(m)];
   }
   if (squares.size) out.shadows = [...squares].map(square => ({ square, opacity: final.includes(square) ? .24 : .12 }));
+  if (hits.size) out.hits = [...hits];
   return out;
 }
 
@@ -101,11 +103,11 @@ export function stateMarks(rules: GameRules, pos: Position): PlainMarks {
 export function mergeMarks(...marks: PlainMarks[]): PlainMarks {
   const rings = marks.flatMap(m => m.rings);
   const check = marks.find(m => m.check != null)?.check, threats = marks.find(m => m.threats)?.threats;
-  const shadows = marks.flatMap(m => m.shadows ?? []);
+  const shadows = marks.flatMap(m => m.shadows ?? []), hits = marks.flatMap(m => m.hits ?? []);
   // The selected mark stays over a protection ring on the same square.
   return {
     rings: [...rings.filter(r => r.role !== 'actor'), ...rings.filter(r => r.role === 'actor')],
     paths: marks.flatMap(m => m.paths), steps: marks.flatMap(m => m.steps),
-    ...(shadows.length > 0 && { shadows }), ...(check != null && { check }), ...(threats && { threats }),
+    ...(shadows.length > 0 && { shadows }), ...(hits.length > 0 && { hits }), ...(check != null && { check }), ...(threats && { threats }),
   };
 }

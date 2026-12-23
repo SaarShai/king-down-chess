@@ -17,15 +17,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Highlights } from '../marks';
-import { PLAIN as C, type PlainMarks, type PlainRing } from '../plain-marks';
+import { HIT_RING, PLAIN as C, outlineLastMove, type PlainMarks, type PlainRing } from '../plain-marks';
 import { BOARD_SIZE, BOARD_Y, TILE_SIZE, squareToWorld, worldToSquare, type PaperPieceHandle, type PaperSceneHost } from './types';
 
 /** Prototype units: 1 square = 4. Every size below is in those units times K. */
 const K = TILE_SIZE / 4;
 const INK = '#3a291c', UMBER = 'rgba(78,56,21,0.88)', CREAM = '#f4ead6', CORE = '#fbf6ea', EDGE = '#d9c49a';
 const WAX = '#b8322a', WAX_DEEP = '#7e1f18', VERMILION = '#c8382a', CRIMSON = '#8c231b', GOLD = '#e2ad45';
-/** Last move: an antique ochre glaze (a deeper brass on light stone), framed by inked corner ticks. */
-const BRASS = '#c99a3c', BRASS_INK = '#5e4113';
+/** Last move: one clear amber fill, deeper on light stone. */
+const AMBER = '#e9a52f';
 
 /** The sizes of every mark. A review changes them here only. */
 export const TUNE = {
@@ -35,10 +35,10 @@ export const TUNE = {
   lift: 0.35,
   /** The gold ring's height over the lifted tile's live top. */
   ringGap: 0.015,
-  /** Last-move wash alpha over the 2D value: dark stone, and light stone (Gate #1: deeper, so e2-e4 reads at 390 px). */
-  washDark: 2.4, washLight: 2.9,
+  /** Last-move wash alpha over the 2D value: dark stone and light stone. */
+  washDark: 2.9, washLight: 3,
   /** The least wash alpha, so the from-square (the 2D value's half opacity) still reads; and the most. */
-  washFloor: 0.45, washMax: 0.78,
+  washFloor: 0.62, washMax: 0.78,
   /** Phone boosts (Gate #0). */
   phoneDot: 1.3, phoneRing: 1.3, phoneChit: 1.25, phoneInk: 1.5,
 } as const;
@@ -108,15 +108,7 @@ function tornRect(g: CanvasRenderingContext2D, x: number, y: number, s: number, 
 export function lastMoveWash(square: number, opacity: number): { fill: string; alpha: number } {
   const light = isLightSquare(square);
   const alpha = Math.min(TUNE.washMax, Math.max(TUNE.washFloor, opacity * (light ? TUNE.washLight : TUNE.washDark)));
-  return { fill: light ? shade(BRASS, -0.35) : shade(BRASS, 0.12), alpha };
-}
-
-/** Hand-inked corner ticks just inside a square's torn edge (canvas px): the frame that names the last move's squares. */
-function cornerTicks(g: CanvasRenderingContext2D, x: number, y: number, s: number, r: Rng, w: number, alpha: number): void {
-  const i = s * 0.1, L = s * 0.2;
-  for (const [cx, cy, sx, sy] of [[x + i, y + i, 1, 1], [x + s - i, y + i, -1, 1], [x + s - i, y + s - i, -1, -1], [x + i, y + s - i, 1, -1]]) {
-    inkPath(g, [[cx + sx * L, cy], [cx, cy], [cx, cy + sy * L]], w, r, BRASS_INK, { bleed: false, alpha });
-  }
+  return { fill: light ? shade(AMBER, -0.28) : shade(AMBER, 0.02), alpha };
 }
 
 // ---- Highlights -> PlainMarks -----------------------------------------------------------------------------------
@@ -211,26 +203,30 @@ export function planMarks(marks: PlainMarks, o: MarkPlanOptions): MarkPlan {
   // the sheet holds washes, slide dashes, diamonds, plain rings, check wash and threat lines; checkProgress is left out
   // on purpose: in 3D the check is embossed cards, so the 2k sheet never re-uploads per frame
   const slides = marks.paths.filter(p => !p.arc && p.squares.length >= 2), inkRings = marks.rings.filter(isSheetRing);
-  plan.sheetInk = !!(marks.shadows?.length || marks.check != null || marks.threats?.length || slides.length || inkRings.length);
-  plan.sheetKey = JSON.stringify([o.flipped, o.isPhone, marks.shadows ?? [], marks.check ?? null, marks.threats ?? [], slides,
+  plan.sheetInk = !!(marks.shadows?.length || marks.hits?.length || marks.check != null || marks.threats?.length || slides.length || inkRings.length);
+  plan.sheetKey = JSON.stringify([o.flipped, o.isPhone, marks.shadows ?? [], marks.hits ?? [], !!marks.shadows?.length && outlineLastMove(), marks.check ?? null, marks.threats ?? [], slides,
     inkRings.map(r => [r.square, r.color, r.shape ?? '', r.dash ? 1 : 0])]);
   return plan;
 }
 
 /** Draw the flat ink of a mark set on the board sheet (canvas px; 1 square = pxPerTile). */
-export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, flipped: boolean, isPhone: boolean): void {
+export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, flipped: boolean, isPhone: boolean, outline = outlineLastMove()): void {
   const { pxPerTile, ppu: P, sheetPx, px } = sheetDims(isPhone);
   const r = rng(17), inkW = TUNE.inkW * P * (isPhone ? TUNE.phoneInk : 1);
   const at = (sq: number, lz = 0, lx = 0): Pt => { const p = squareToWorld(sq, flipped); return [px(p.x + lx), px(p.z + lz)]; };
   const corner = (sq: number) => at(sq, -TILE_SIZE / 2, -TILE_SIZE / 2);
   g.clearRect(0, 0, sheetPx, sheetPx);
-  // 1. last move: a torn-edge ochre glaze, deeper on light stone so it reads there as on dark, and inked corner ticks
-  //    (crisp at 390 px; the to-square's are darker than the from-square's)
-  const shadows = marks.shadows ?? [], top = Math.max(0, ...shadows.map(s => s.opacity));
-  for (const { square, opacity } of shadows) {
+  // 1. last move: a torn-edge amber fill, deeper on light stone so it reads there as on dark; an outline with it where
+  //    the player asks for more contrast; and a red ring on each square that a shot hit
+  for (const { square, opacity } of marks.shadows ?? []) {
     const [x, y] = corner(square), wash = lastMoveWash(square, opacity), s = 0.94 * pxPerTile;
     tornRect(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, s, r, wash.fill, wash.alpha);
-    cornerTicks(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, s, r, inkW * 0.75, opacity >= top ? 0.85 : 0.6);
+    if (outline) { g.strokeStyle = INK; g.lineWidth = inkW; g.strokeRect(x + 0.06 * pxPerTile, y + 0.06 * pxPerTile, 0.88 * pxPerTile, 0.88 * pxPerTile); }
+  }
+  for (const square of marks.hits ?? []) {
+    const [cx, cy] = at(square);
+    g.beginPath(); g.arc(cx, cy, HIT_RING.radius * pxPerTile, 0, Math.PI * 2);
+    g.strokeStyle = HIT_RING.color; g.lineWidth = HIT_RING.width * pxPerTile; g.stroke();
   }
   // 2. check: a wax wash (the brackets are cards)
   if (marks.check != null) { const [x, y] = corner(marks.check); tornRect(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, 0.94 * pxPerTile, r, WAX, 0.26); }

@@ -27,7 +27,7 @@
   all: revert; box-sizing: border-box; position: absolute; z-index: 4; inset: calc(var(--safe-top) + 3px) max(12px, var(--safe-right)) auto max(12px, var(--safe-left));
   display: flex; gap: 6px; justify-content: space-between; align-items: center;
 }
-.home-topbar-end { display: flex; gap: 4px; align-items: center; }
+.home-topbar-end { display: flex; gap: 4px; align-items: center; margin-inline-start: auto; }
 .home-topbar .kd-button, .home-topbar-modes .kd-button, .film-back {
   all: revert; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: row; gap: 6px;
   align-items: center; justify-content: center; padding: 4px 9px; min-width: 44px; min-height: 44px;
@@ -38,6 +38,8 @@
 .home-topbar .kd-button::before, .home-topbar-modes .kd-button::before { content: none; }
 .home-topbar .home-film { color: var(--silver); }
 .home-topbar .home-film .table-icon { width: 20px; }
+.home-topbar .home-signin { font-size: 1.05rem; color: var(--ivory); }
+.play-home:has(.seal-pause:not([hidden])) .home-signin { display: none; }
 .home-topbar .home-settings-btn { width: 44px; padding: 0; }
 .home-topbar .profile-portrait { width: 34px; height: 34px; }
 .home-stage {
@@ -50,6 +52,10 @@
 .home-quick .table-icon { grid-row: 1/-1; width: 30px; height: 30px; }
 .home-quick [data-button-label] { font: 700 1.31rem/1.1 var(--font-reading); text-transform: none; letter-spacing: 0; }
 .home-quick small { font: 400 .95rem/1.1 var(--font-reading); color: #4c361c; text-align: left; }
+/* While a puzzle step is the gold headline, the Bot game waits in the quiet style. */
+.play-home:has(.seal-table:not([data-phase=parked])) .home-quick.table-primary { color: #fff1d4; background: var(--table-quiet); box-shadow: var(--table-rim); }
+.play-home:has(.seal-table:not([data-phase=parked])) .home-quick .table-icon { color: var(--honey); }
+.play-home:has(.seal-table:not([data-phase=parked])) .home-quick small { color: var(--silver); }
 .home-hero-new.table-secondary { flex-direction: column; gap: 3px; font-size: 1rem; padding: 5px; }
 .home-hero-new .table-icon { color: var(--honey); }
 .home-topbar-modes {
@@ -214,6 +220,15 @@
 }
 .home-game-list { margin: 0; padding: 0 10px; background: var(--tide); border: none; border-radius: 12px; box-shadow: var(--table-glaze); }
 .home-game-row { color: var(--parchment); background: transparent; padding-inline: 3px; }
+.home-game-row[data-offer=rematch] { grid-template-columns: auto minmax(0, 1fr) minmax(min-content, 1fr) auto; }
+.home-game-row[data-offer=rematch] .text-part:last-child { color: var(--honey); font-weight: 700; white-space: nowrap; }
+.home-game-row[data-offer=rematch] > .kd-icon { color: var(--honey); }
+/* "Your turn · Draw offered" and the time left share one line on the narrowest phones. */
+@media (max-width: 340px) {
+  .home-strip-card[data-offer] .home-state-line > .kd-icon { display: none; }
+  .home-game-row[data-offer=rematch] { gap: 4px; }
+  .home-game-row[data-offer=rematch] > strong { margin-inline-start: 4px; }
+}
 .home-game-list .kd-button { background: #215059; }
 .home-game-list .kd-button:first-child { color: var(--honey); }
 .home-invite-row .profile-portrait, .home-invite-row .home-game-copy > strong { color: var(--parchment); }
@@ -242,7 +257,6 @@
   .seal-commit, .home-play-actions { margin: 0; }
   .seal-commit, .home-start { grid-area: 2/2; }
   .home-topbar-modes { grid-area: 3/2; }
-  .seal-title { font-size: 1.04rem; }
   .play-home[data-table=return] .home-stage { width: min(93vw, 690px); display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-block: auto; align-items: center; }
   .home-stage .home-resume-wide { grid-template-columns: auto auto; }
   .home-resume-wide .mini-board { --preview: min(13vw,29dvh); }
@@ -255,6 +269,8 @@
   .play-home:has(.seal-table:not([data-seal='1'])) .horizon { min-height: 14.5dvh; }
   .play-home:has(.seal-table:not([data-seal='1'])) .table-title { padding-top: 6px; width: 31vw; }
   .play-home:has(.seal-table:not([data-seal='1'])) .table-title img { margin: auto; width: min(95px, 15dvh); }
+  /* A paused puzzle shows "Sign in" again, so the title goes below the bar. */
+  .play-home:has(.seal-table[data-phase=parked]:not([data-seal='1'])) .table-title { padding-top: 46px; }
 }
 @media (orientation: landscape) and (max-height: 610px) and (min-width: 535px) {
   .seal-table .seal-board { margin-bottom: 0; }

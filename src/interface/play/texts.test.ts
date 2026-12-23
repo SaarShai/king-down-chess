@@ -252,8 +252,10 @@ it('keeps each MVP piece, king power and fair-band card line short, plain and in
   const darkPawn = learningEntry({ kind: 'piece', type: P }, new GameRules({ ...POWERS_BALANCED, kings: [{ king: 'Shadow', power: 'Darkness' }, null] })).short;
   const lines = [...Object.values(pieces).map(p => p.short), ...Object.values(KINGS).flat().map(id => powerLines[id]!), ...fairBand.map(cardLine), darkPawn];
   for (const line of lines) {
-    expect(line.length, line).toBeLessThanOrEqual(60);
-    expect(line.split(/\s+/).length, line).toBeLessThanOrEqual(14);
+    // A piece has two lines of the reader on a 320 px phone. A power or a card shares them with Close.
+    const own = Object.values(pieces).some(p => p.short === line);
+    expect(line.length, line).toBeLessThanOrEqual(own ? 87 : 70);
+    expect(line.split(/\s+/).length, line).toBeLessThanOrEqual(own ? 16 : 14);
     expect(line, line).toMatch(/^[A-Z].*\.$/);
   }
   for (const line of [...lines, ...Object.values(opponentLines)]) {

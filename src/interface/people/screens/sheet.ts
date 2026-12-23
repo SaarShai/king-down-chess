@@ -22,7 +22,8 @@ export function statusLine(): HTMLParagraphElement {
 }
 export function say(line: HTMLElement, text = '') { line.textContent = text; }
 
-export interface SheetView { title: string; body: HTMLElement[]; back?: () => void }
+/** `keepHeight`: the view keeps at least the height of the view that it replaces, so Close does not move. */
+export interface SheetView { title: string; body: HTMLElement[]; back?: () => void; keepHeight?: boolean }
 let ids = 0;
 
 /** `source` gets the focus back on close (a tap on a phone does not focus a button, so the caller names it). */
@@ -56,7 +57,9 @@ export function peopleSheet(source: HTMLElement | null = document.activeElement 
       if (!dialog.isConnected) document.body.append(dialog);
       if (!dialog.open) dialog.showModal();
       if (opener) setButtonState(opener, {});
+      const held = view.keepHeight ? body.offsetHeight : 0;
       title.textContent = view.title; close.setAttribute('aria-label', `Close ${view.title.toLowerCase()}`); body.replaceChildren(...view.body);
+      body.style.minBlockSize = held ? `${held}px` : '';
       for (const control of body.querySelectorAll<HTMLButtonElement>('.kd-button')) if (control.querySelector('[data-button-label]')?.textContent === 'Cancel') asCloseX(control, `Cancel ${view.title.toLowerCase().replace(/\?$/, '')}`); backTo = view.back; back.hidden = !view.back;
       body.scrollTop = 0; title.focus();
     },

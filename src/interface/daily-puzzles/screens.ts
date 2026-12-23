@@ -60,13 +60,14 @@ function heartRow(left: number): HTMLElement {
 
 // ---------------------------------------------------------------- the strip
 
-/** The strip: DAILY #N, the three seals, the hearts, the seal title and Leave. */
+/** The strip: DAILY #N, the three seals, the hearts and Leave. Below them, the game page puts the goal and Menu in `.kd-daily-task`. */
 export function renderPuzzleHud(initial: DailyPuzzleState, actions: { onLeave(): void }): GauntletView<DailyPuzzleState> {
   const bar = el('div', 'kd-gauntlet-hud kd-daily-hud');
   bar.setAttribute('role', 'region');
   bar.setAttribute('aria-label', 'Daily puzzles progress');
   const leave = button('Home', { kind: 'quiet', onPress: () => actions.onLeave() });
   leave.classList.add('kd-gauntlet-leave');
+  const task = el('div', 'kd-daily-task');
   let before: BattleStatus[] = [];
   const draw = (s: DailyPuzzleState) => {
     const at = s.puzzleIndex, done = isComplete(s);
@@ -74,13 +75,9 @@ export function renderPuzzleHud(initial: DailyPuzzleState, actions: { onLeave():
     // A seal that turns to wax now stamps once (CSS, no motion in reduced motion).
     nodes.forEach((node, i) => { if (before.length && before[i] !== node.status && node.status.startsWith('won')) (seals.children[i] as HTMLElement).dataset.fresh = ''; });
     before = nodes.map(node => node.status);
-    const title = el('span', 'kd-gauntlet-hud-boss kd-daily-hud-title');
-    title.append(el('b', 'kd-gauntlet-hud-tier', `Seal ${SEAL_NUMERALS[at]}`), el('span', 'kd-daily-hud-name', done ? 'Complete' : SEAL_TITLES[at]));
     bar.dataset.status = done ? 'won' : 'playing';
     bar.title = `Daily #${s.activeSetNumber}. Puzzle ${at + 1} of 3: ${SEAL_TITLES[at]}. ${heartsLabel(s.heartsLeft, SET_HEARTS)}.`;
-    // Keep the objective and the board in place while the player reviews the solution.
-    const goal = bar.querySelector('.play-daily-goal');
-    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', `Daily #${s.activeSetNumber}`), seals, heartRow(s.heartsLeft), title, leave, ...(goal ? [goal] : []));
+    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', `Daily #${s.activeSetNumber}`), seals, heartRow(s.heartsLeft), leave, task);
   };
   draw(initial);
   return { element: bar, update: draw, focus: () => leave.focus(), dispose: () => bar.remove() };

@@ -29,6 +29,8 @@ export interface ClientOptions {
   token: () => Promise<string | null>;
   /** The guest seat key: it goes only on a seat route and only with no account token, so a request never has both. */
   seat?: () => string | null;
+  /** The signal of the account session. Each call reads it once, at its start: the end of that session ends the call. */
+  session?: () => AbortSignal | undefined;
   /** '' on kingdown.dev itself. */
   origin?: string;
   fetch?: typeof fetch;
@@ -40,51 +42,53 @@ export interface ClientOptions {
 const retryable = (error: unknown) => !(error instanceof OnlineError) || error.status >= 500;
 const REQUEST_TIMEOUT_MS = 12_000;
 
-function requestSignal(signal?: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): { signal: AbortSignal; cleanup: () => void } {
+function requestSignal(owners: AbortSignal[], timeoutMs = REQUEST_TIMEOUT_MS): { signal: AbortSignal; cleanup: () => void } {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new DOMException('Request timed out', 'TimeoutError')), timeoutMs);
   const cleanup = () => clearTimeout(timer);
-  if (!signal) return { signal: controller.signal, cleanup };
+  if (!owners.length) return { signal: controller.signal, cleanup };
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
     try {
-      return { signal: AbortSignal.any([signal, controller.signal]), cleanup };
+      return { signal: AbortSignal.any([...owners, controller.signal]), cleanup };
     } catch {
       // Safari before 17.4 has no working AbortSignal.any; fall back to manual listener forwarding.
     }
   }
-  const onAbort = () => controller.abort(signal.reason);
-  if (signal.aborted) onAbort();
-  else signal.addEventListener('abort', onAbort, { once: true });
+  const onAbort = () => controller.abort(owners.find(owner => owner.aborted)?.reason);
+  if (owners.some(owner => owner.aborted)) onAbort();
+  else for (const owner of owners) owner.addEventListener('abort', onAbort, { once: true });
   return {
     signal: controller.signal,
-    cleanup: () => { clearTimeout(timer); signal.removeEventListener('abort', onAbort); },
+    cleanup: () => { clearTimeout(timer); for (const owner of owners) owner.removeEventListener('abort', onAbort); },
   };
 }
 
-export function onlineClient({ token, seat, origin = '', fetch: send = (input, init) => fetch(input, init), tries = 4, wait = ms => new Promise(done => setTimeout(done, ms)) }: ClientOptions) {
-  async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-    signal?.throwIfAborted();
+export function onlineClient({ token, seat, session, origin = '', fetch: send = (input, init) => fetch(input, init), tries = 4, wait = ms => new Promise(done => setTimeout(done, ms)) }: ClientOptions) {
+  async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, account = session?.()): Promise<T> {
+    const owners = [signal, account].filter(owner => owner !== undefined);
+    const live = () => { for (const owner of owners) owner.throwIfAborted(); };
+    live();
     const bearer = await token();
-    signal?.throwIfAborted();
+    live();
     const key = !bearer && seat && seatRoute(method, path) ? seat() : null;
     if (!bearer && !key) throw new OnlineError('UNAUTHENTICATED', 401, 'Sign in to play online');
     const credential: Record<string, string> = bearer ? { Authorization: `Bearer ${bearer}` } : { [SEAT_HEADER]: key! };
     let cleanup = () => {};
     try {
       const response = await withPrivateCachePolicy(() => {
-        signal?.throwIfAborted();
-        const bound = requestSignal(signal);
+        live();
+        const bound = requestSignal(owners);
         cleanup = bound.cleanup;
         return send(origin + path, { method, signal: bound.signal, cache: 'no-store', headers: { ...credential, ...(body !== undefined && { 'Content-Type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
       }).catch(error => {
-        signal?.throwIfAborted();
+        live();
         if (error instanceof CachePolicyUnavailable) throw new OnlineError('UNAVAILABLE', 503, error.message);
         throw error;
       });
-      signal?.throwIfAborted();
+      live();
       if (response.status === 204) return undefined as T;
       const value = await response.json().catch(() => null);
-      signal?.throwIfAborted();
+      live();
       if (!response.ok) throw new OnlineError(value?.code ?? 'UNAVAILABLE', response.status, value?.message ?? `Request failed (${response.status})`);
       return value as T;
     } finally {
@@ -94,7 +98,7 @@ export function onlineClient({ token, seat, origin = '', fetch: send = (input, i
   return {
     /** The service state with `guest_join` and `guest_counts` (no credential). A failed read gives both false. */
     async status(signal?: AbortSignal): Promise<StatusReply> {
-      const bound = requestSignal(signal);
+      const bound = requestSignal(signal ? [signal] : []);
       try {
         const response = await send(origin + '/api/status?guest=1', { method: 'GET', signal: bound.signal, cache: 'no-store', credentials: 'omit' });
         const value = response.ok ? await response.json().catch(() => null) : null;
@@ -127,10 +131,11 @@ export function onlineClient({ token, seat, origin = '', fetch: send = (input, i
     seen: (gameId: string, signal?: AbortSignal) => call<void>('POST', `/api/games/${encodeURIComponent(gameId)}/seen`, undefined, signal),
     /** One command; a lost reply sends it again with the same command_id, and the server applies it once. */
     async command(gameId: string, expected_revision: number, action: Action, command_id: string = crypto.randomUUID(), signal?: AbortSignal): Promise<Extract<Reply, { type: 'ack' }>> {
+      const account = session?.();
       for (let attempt = 1; ; attempt++) {
         signal?.throwIfAborted();
-        try { return await call('POST', `/api/games/${encodeURIComponent(gameId)}/commands`, { command_id, expected_revision, action }, signal); }
-        catch (error) { signal?.throwIfAborted(); if (attempt >= tries || !retryable(error)) throw error; await wait(250 * 2 ** attempt); }
+        try { return await call('POST', `/api/games/${encodeURIComponent(gameId)}/commands`, { command_id, expected_revision, action }, signal, account); }
+        catch (error) { signal?.throwIfAborted(); account?.throwIfAborted(); if (attempt >= tries || !retryable(error)) throw error; await wait(250 * 2 ** attempt); }
       }
     },
     /** A new invitation; the old one ends. */

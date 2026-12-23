@@ -133,7 +133,7 @@ export function serviceDown(sheet: PeopleSheet, host: SignInHost, retry: () => v
   const retryFirst = !offline && (intent === 'account' || intent === 'join');
   const again = button(recoveryText.tryAgain, { kind: retryFirst ? 'main' : 'quiet', onPress: retry });
   const bot = button(recoveryText.computer, { kind: retryFirst ? 'quiet' : 'main', onPress: () => { sheet.close(); host.playComputer(); } });
-  sheet.show({ title: recoveryText.downTitle, body: [node('p', '', offline ? recoveryText.offline : recoveryText.downLine),
+  sheet.show({ title: recoveryText.downTitle, keepHeight: true, body: [node('p', '', offline ? recoveryText.offline : recoveryText.downLine),
     ...(retryFirst ? [again, bot] : [bot, again])] });
 }
 

@@ -43,7 +43,7 @@ try {
     // A fresh device: With powers (in the New game panel, launch decision 26), a step, Undo, a step, End turn and the reply.
     const { page, context, driver } = await open();
     await driver.openSoloSetup();
-    await button(page, /^Your king(?:\. Choose power)?$/).click();
+    await button(page, /^You · White\. Change king$/).click();
     await button(page, kingDisplayName('Spirit')).click();
     await driver.goBack(0);
     await driver.startFromSetup(); await ready(page);

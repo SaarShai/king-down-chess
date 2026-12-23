@@ -190,7 +190,7 @@ export function stripView(index: number): StripView {
   return { tag: 'Learn', step: 'Act ' + ROMAN[act.n - 1], act: act.title, label: `Learn. Puzzle ${index + 1} of ${TOTAL}. Act ${ROMAN[act.n - 1]}: ${act.title}.` };
 }
 
-export interface StripActions { onHint?(): void; onLeave(): void; progress?(): LearnState; earned?: number }
+export interface StripActions { onHint?(): void; onLeave(): void; /** The puzzle came from the map, so it goes back there. */ toMap?: boolean; progress?(): LearnState; earned?: number }
 export function renderStrip(index: number, actions: StripActions): LearnView<number> {
   const bar = el('div', 'kd-gauntlet-hud kd-learn-hud');
   bar.setAttribute('role', 'region');
@@ -199,7 +199,7 @@ export function renderStrip(index: number, actions: StripActions): LearnView<num
   const hint = onHint && button('Hint', { kind: 'quiet', onPress: () => onHint() });
   hint?.classList.add('kd-gauntlet-leave', 'kd-learn-hint');
   hint?.setAttribute('aria-label', 'Show a hint');
-  const leave = button('Home', { kind: 'quiet', onPress: () => actions.onLeave() });
+  const leave = button(actions.toMap ? 'Learn map' : 'Home', { kind: 'quiet', onPress: () => actions.onLeave() });
   leave.classList.add('kd-gauntlet-leave');
   const draw = (at: number) => {
     const view = stripView(at);
