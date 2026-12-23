@@ -210,7 +210,7 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
       button.append(tick);
       modes.append(note);
       const original = description.textContent;
-      description.textContent = 'Today’s puzzles complete. ' + note.textContent;
+      description.textContent = 'Daily puzzles complete. ' + note.textContent;
       midnight = window.setTimeout(() => {
         tick.remove(); note.remove(); description.textContent = original;
       }, until - Date.now());

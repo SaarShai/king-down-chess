@@ -181,6 +181,18 @@ function setBoardStyle(style: BoardStyle) {
   applyBoardStyle();
   warmPixel();
 }
+/** The still figures of a position load beside the board code, so that they do not queue behind it. The paper board asks for the same pictures in the same mode. */
+const firstFigures = new Map<string, HTMLImageElement>();
+function warmFigures(of: Game) {
+  if (boardStyle !== 'paper' || pieceView === 'symbols') return;
+  for (const code of new Set(of.pos.board)) {
+    if (!code) continue;
+    const src = art.rest!(code, of.context.rules.kings);
+    if (firstFigures.has(src)) continue;
+    const image = new Image(); image.crossOrigin = 'anonymous'; image.fetchPriority = 'high'; image.src = src;
+    firstFigures.set(src, image);
+  }
+}
 /** Load the pixel board and its pictures for a player who chose it, so the first game opens at once and also without a connection.
  *  The offline worker keeps the files of its own build: after a release an open page knows only the old names. */
 function warmPixel() {
@@ -200,7 +212,10 @@ let skinLoad: HTMLImageElement | undefined;
 // cache across a reload (the boot fault of next.html does the same).
 let codeFailed = false;
 const refetchCode = () => Promise.race([Promise.all([...document.querySelectorAll<HTMLLinkElement>('link[rel=modulepreload]')].map(link => fetch(link.href, { cache: 'reload' }).catch(() => {}))), new Promise(done => setTimeout(done, 4000))]);
-let soundBound = false, boardDrawn = false, armourWarmed = false;
+let soundBound = false, boardDrawn = false, armourWarmed = false, boardAsked = false;
+// Pictures for later moments wait here until the first board stands.
+let boardStands!: () => void;
+const firstBoard = new Promise<void>(done => { boardStands = done; });
 const warmArmourIdle = () => {
   if (armourWarmed || !sound || !sfx) return;
   armourWarmed = true;
@@ -211,7 +226,8 @@ const warmArmourIdle = () => {
   }, 4000);
 };
 const loadBoardCode = () => { if (boardStyle === 'classic' && !skinLoad) { skinLoad = new Image(); skinLoad.fetchPriority = 'high'; skinLoad.src = SKIN; } return codeLoad ??= (codeFailed ? refetchCode() : Promise.resolve())
-  .then(() => Promise.all([import('../board-api'), import('../../render/sfx')]))
+  // The paper board's own code comes in the same trip. If it fails, the board falls back as before.
+  .then(() => Promise.all([import('../board-api'), import('../../render/sfx'), boardStyle === 'paper' ? import('../../render/papercraft/PapercraftView').catch(() => {}) : undefined]))
   .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => paperSkin.setSound(on)); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
 // Sound unlocks synchronously inside the user gesture (even before sfx loads), and recovers after iOS Safari audio interruption.
 // Defer bulk WAV preload until after the board draws its first frame so audio never blocks mobile first paint.
@@ -913,7 +929,7 @@ let finale: typeof import('./first/finale') | undefined;
 function playPuzzle({ game: puzzle, prompt, boss }: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }, replaceRoute = false) {
   if (pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion()) {
     const art = kingFile(((puzzle.history[0]?.pos.turn ?? puzzle.pos.turn) ^ 1) as Color, puzzle.rules);
-    void import('./first/finale').then(module => { finale = module; module.prepareFall(art); }).catch(() => {});
+    void import('./first/finale').then(async module => { finale = module; await firstBoard; module.prepareFall(art); }).catch(() => {});
   }
   gauntletPrompt = prompt; puzzleHint = null; puzzleCheer = '';
   return playGauntlet({ game: puzzle, skill: 'club', boss, staged: [] }, replaceRoute, puzzle.history[0]?.pos.turn ?? puzzle.pos.turn);
@@ -1075,7 +1091,7 @@ function quickBot(source: HTMLButtonElement) {
     if (shell.route.place !== 'play' || !source.isConnected || starting || document.querySelector('dialog[open]')) return;
     // Never replace a save or discard a setup restored from sign-in in a shortcut.
     if (replacement() || sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
-    if (root.hasAttribute('data-new-player') && newPlayer(readStored().kind)) { void openSeal(0, 'play'); return; }
+    if (root.hasAttribute('data-new-player') && newPlayer(readStored().kind)) { setButtonState(source, { busy: true }); void openSeal(0, 'play'); return; }
     next = quickDraft(next);
     void start(undefined, source, next, { quick: true });
   });
@@ -1090,10 +1106,18 @@ function practiceBot() {
   void start(undefined, undefined, next, { quick: true, replaceRoute: true });
 }
 function replayPuzzleReply() { if (!draft.length) undoOrReplay(); }
+/** Home stays usable after a failed download: the note shows, and Play can be pressed again. */
+function homeLoadFault() {
+  const quick = root.querySelector<HTMLButtonElement>('.home-quick[aria-busy=true]');
+  if (quick) setButtonState(quick, { busy: false });
+  root.querySelector('.home-load-fault')?.remove();
+  root.querySelector('.home-start')?.prepend(el('p', 'home-note home-load-fault', text.loadFailed));
+  announce(text.loadFailed);
+}
 async function openSeal(index: number, origin: 'play' | 'practice' = 'practice') {
   const route = shell.route;
   const first = await import('./first/practice').catch(() => null);
-  if (!first) { announce(text.loadFailed); return; }
+  if (!first) { homeLoadFault(); return; }
   if (shell.route !== route || starting || gauntletRun || document.querySelector('dialog[open]')) return;
   delete root.dataset.newPlayer;
   gauntletRun = first.practice(index, {
@@ -1215,6 +1239,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   const progressiveArt = !inApp && (!onlineActive || !!freshDraft);
   // Keep the accepted game identity through the code load. Settings alone do not need a new choice.
   const acceptedSave = readSave(), identity = acceptedSave.unreadable ? acceptedSave.raw : gameJSON(acceptedSave.save);
+  boardAsked = true;
+  if (!boardCode && progressiveArt) warmFigures(resumed?.game ?? freshDraft?.game ?? game);
   if (!boardCode && !progressiveArt) {
     // Start the first frame's images beside the board code, in the scene's image modes.
     const position = resumed?.draft.position ?? freshDraft?.game.pos ?? game.pos, rules = resumed?.game.context.rules ?? freshDraft?.game.context.rules ?? game.context.rules;
@@ -1232,9 +1258,10 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (from) setButtonState(from, { busy: true });
     try { await loadBoardCode(); } catch {
       if (from) setButtonState(from, { busy: false });
-      const home = root.querySelector('.home-start');
-      if (home && shell.route === route) home.prepend(el('p', 'home-note home-load-fault', text.loadFailed));
-      announce(text.loadFailed); return;
+      // An opening exercise that could not open must not hold the next press.
+      if (gauntletPrompt && document.body.dataset.page === 'home') leaveGauntlet();
+      if (shell.route === route) homeLoadFault(); else announce(text.loadFailed);
+      return;
     }
     if (starting || shell.route !== route) return;
     // A Gauntlet battle or puzzle that the player left (or that a newer one replaced) in the wait does not open.
@@ -1597,7 +1624,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   });
   // The engine worker loads when the board can draw, so it does not hold the first frame (decision 44).
   void loaded.catch(() => {}).then(() => {
-    boardDrawn = true;
+    boardDrawn = true; boardStands();
     warmArmourIdle();
     // Both puzzle modes play written replies. Neither needs to load a search worker.
     if (own !== generation || onlineActive || gauntletPrompt) return;
@@ -3474,7 +3501,7 @@ startFx((name, options) => {
   if (!sound) return;
   if (sfx) { sfx.playDaylightSound(name, options); return; }
   const asked = performance.now();
-  sfxLoad ??= import('../../render/sfx').then(audio => { sfx ??= audio; audio.setSound(sound); if (sound) audio.preloadFoley(); return audio; });
+  sfxLoad ??= import('../../render/sfx').then(audio => { sfx ??= audio; audio.setSound(sound); if (sound && boardDrawn) audio.preloadFoley(); return audio; });
   sfxLoad.then(audio => { if (sound && performance.now() - asked < LATE_SOUND_MS) audio.playDaylightSound(name, options); }, () => { sfxLoad = undefined; });
 });
 setFxVibration(vibration);
@@ -4290,7 +4317,7 @@ homePoll = runPoll(() => document.body.dataset.page === 'home' && shell.route.pl
       read: () => people!.pollHome(), fastStart: true, maxMs: Date.now() - enteredHomeAt < 60_000 ? 3000 : 15_000 }
   : undefined);
 const idle = (task: () => void) => 'requestIdleCallback' in window ? requestIdleCallback(task, { timeout: 2000 }) : setTimeout(task, 1000);
-idle(() => { loadBoardCode().catch(() => {}); void loadPeople().catch(() => {}); warmPixel(); });
+idle(() => { loadBoardCode().then(() => boardAsked ? firstBoard : undefined).then(() => warmFigures(next.game), () => {}); void loadPeople().catch(() => {}); warmPixel(); });
 // Each deploy brings a new offline worker with an empty cache.
 navigator.serviceWorker?.addEventListener('controllerchange', warmPixel);
 setInterval(() => { if (onlineActive && onlineState) update(); }, 30_000);
