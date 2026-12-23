@@ -185,9 +185,11 @@ export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, bo
     const { candidates: _candidates, ...clean } = plan;
     return { ...clean, maxDepth: FINISH_DEPTH, finish: true };
   }
-  if (skill === 'casual' || alarmed(game)) return plan;
+  // `steady`: the same human choice on a slow phone and on a fast laptop.
+  const candidates = { ...plan.candidates!, steady: true as const };
+  if (skill === 'casual' || alarmed(game)) return { ...plan, candidates: Object.freeze(candidates) };
   const rootMoves = seenMoves(game, seed);
-  return { ...plan, candidates: Object.freeze({ ...plan.candidates!, margin: GENTLE_PROFILE.slipMax, gentle: true as const }), ...(rootMoves && { rootMoves }) };
+  return { ...plan, candidates: Object.freeze({ ...candidates, margin: GENTLE_PROFILE.slipMax, gentle: true as const }), ...(rootMoves && { rootMoves }) };
 }
 
 export function legalBotMove(game: Game, move: Move | null): Move | undefined {
