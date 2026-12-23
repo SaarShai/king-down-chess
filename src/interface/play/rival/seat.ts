@@ -2,7 +2,9 @@ import { onDrama, type DramaEvents, type DramaMove } from '../drama';
 import { kingLabel } from '../texts';
 import { costume, gaze, recoil } from './gaze';
 import { command } from './order';
+import { caster } from './element';
 import './seat.css';
+import './element.css';
 
 type Match = DramaEvents['matchStart'];
 type Seat = ReturnType<typeof portrait>;
@@ -30,6 +32,7 @@ function portrait(table: HTMLElement, match: Match) {
   root.setAttribute('aria-hidden', 'true');
   const suit = costume(match);
   root.dataset.pose = suit.pose;
+  if (suit.deal) root.dataset.deal = suit.deal;
   const shade = part(table, 'shade');
   shade.setAttribute('aria-hidden', 'true');
   const light = part(root, 'aura'), smoke = part(root, 'smoke');
@@ -37,8 +40,8 @@ function portrait(table: HTMLElement, match: Match) {
   const stance = part(root, 'stance'), breath = part(stance, 'breath');
   const images: HTMLImageElement[] = [];
   let hands: HTMLElement | undefined;
-  if (suit.body) {
-    const armour = part(breath, 'armour');
+  const armour = suit.body ? part(breath, 'armour') : null;
+  if (suit.body && armour) {
     images.push(paint(armour, suit.body));
     hands = part(armour, 'grip');
     paint(hands, suit.body);
@@ -53,7 +56,9 @@ function portrait(table: HTMLElement, match: Match) {
     if (document.hidden || table.hasAttribute('data-symbols') || style.boardStyle === 'pixel' || style.motion === 'reduce') return 0;
     return style.motion === 'fast' ? .5 : 1;
   }
-  const orders = suit.body ? command(table, root, stance, eyes, pace, suit.pose === 'ivory') : null;
+  const orders = suit.pose === 'ivory' || suit.pose === 'shadow'
+    ? command(table, root, stance, eyes, pace, suit.pose === 'ivory') : null;
+  const magic = suit.release && armour ? caster(table, root, armour, suit, pace) : null;
 
   void Promise.all(images.map(image => image.decode())).then(() => {
     if (!root.isConnected) return;
@@ -67,6 +72,7 @@ function portrait(table: HTMLElement, match: Match) {
   function settle() {
     clearTimeout(dim); sawCapture = false;
     orders?.clear();
+    magic?.clear();
     for (const anim of animations.values()) anim.cancel();
     animations.clear();
   }
@@ -109,6 +115,15 @@ function portrait(table: HTMLElement, match: Match) {
     // His order stays warm until the checking move has finished on the board.
     danger(move.yours ? move.check : null);
     const rate = pace();
+    const brace = magic?.brace(move);
+    if (brace) {
+      gesture(stance, [{ transform: 'none' }, { transform: 'translateY(5%) scale(.94) rotate(3deg)', offset: .23 },
+        { transform: 'translateY(4%) scale(.95)', offset: .58 }, { transform: 'none' }], brace, 100);
+      gesture(head, [{ transform: 'none' }, { transform: 'translate(5%,10%) rotate(-7deg)', offset: .2 },
+        { transform: 'translateY(7%) rotate(-4deg)', offset: .6 }, { transform: 'none' }], brace, 100);
+      gesture(eyes, [{ transform: 'none' }, { transform: 'scaleY(.21)', offset: .2 },
+        { transform: 'scaleY(.42)', offset: .57 }, { transform: 'none' }], brace, 100);
+    }
     if (!rate || !move.yours || !move.captured.some(victim => victim.side !== match.you)) { follow(); return; }
     // Let the board paint the first frame before we move the helmet or composite the shade.
     dim = window.setTimeout(() => {
@@ -122,6 +137,13 @@ function portrait(table: HTMLElement, match: Match) {
     const attack = move.captured.length > 0;
     gesture(light, [{ opacity: 0 }, { opacity: .35, offset: .45 }, { opacity: 0 }], 210);
     if (attack && !move.cast && orders?.order(move.from, move.captured[0].square, move.to)) return;
+    if (magic?.order(move)) {
+      const drive = attack || move.cast;
+      gesture(head, [{ transform: 'translateY(7%)' }, { transform: 'translateY(-3%) rotate(-4deg)', offset: .24 },
+        { transform: 'translateY(4%) rotate(-2deg)', offset: .78 }, { transform: 'none' }], drive ? 730 : 370);
+      gesture(eyes, [{ transform: 'scaleY(.4)' }, { transform: 'scaleY(1.55)', offset: .2 }, { transform: 'none' }], 310);
+      return;
+    }
     gesture(stance, [
       { transform: 'none' }, { transform: 'translateY(4%) scale(.94)', offset: .17 },
       { transform: attack ? 'translate(-1%, 13%) rotate(-4deg) scale(1.16)' : 'translate(-1%, 6%) scale(1.07)', offset: .62 },
@@ -132,6 +154,7 @@ function portrait(table: HTMLElement, match: Match) {
   }
   function blow(hit: DramaEvents['contact']) {
     orders?.extinguish();
+    magic?.extinguish();
     animations.get(light)?.cancel();
     animations.get(flare)?.cancel();
     if (!hit.animated) { settle(); return; }
@@ -154,6 +177,7 @@ function portrait(table: HTMLElement, match: Match) {
     table.removeEventListener('keydown', settle, true);
     settle();
     orders?.leave();
+    magic?.leave();
     root.remove(); shade.remove(); delete table.dataset.rival;
     title.textContent = was; level.textContent = difficulty;
   }
@@ -171,7 +195,7 @@ export function sit(table: HTMLElement, match: Match) {
 onDrama('matchLeft', leave);
 onDrama('matchEnd', leave);
 onDrama('moveStaged', move => seat?.watch(move));
-onDrama('undo', move => seat?.watch({ ...move, to: move.from, captured: [] }));
+onDrama('undo', move => seat?.watch({ ...move, to: move.from, cast: null, captured: [] }));
 onDrama('handOver', ({ yours, check }) => { seat?.danger(check); seat?.turn(yours); });
 onDrama('botThinking', () => seat?.turn(false));
 onDrama('replyMove', move => move.mate ? leave() : seat?.answer(move));
