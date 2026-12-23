@@ -2288,6 +2288,8 @@ async function reply() {
       if (game.history.length > start && !calm() && pieceView !== 'symbols') await new Promise<void>(resolve => { later(260, resolve); });
       if (own !== generation || game !== current || game.pos !== before) return;
       game.play(m); last = turnText(start, true); lastActions = turnActions(start);
+      // A capture or displacement ends the inspection. Never select the replacement.
+      if (inspected != null && before.board[inspected] !== game.pos.board[inspected]) inspected = null;
       // The whole reply is saved before its playback ends: a reload then shows it as done.
       if (game.pos.turn !== cpu() || game.status !== 'playing') save(false);
       drama.replied(current.context, before, m, game.pos);
@@ -2317,6 +2319,8 @@ async function reply() {
       endReply = null; if (own !== generation) return;
       thinking = false; acting = ''; notice = ''; draft = new DraftTurn(game); replySteps = lastReplySteps(game, cpu());
       if (game.status !== 'playing') { showResult(deadline); return; }
+      // A tap during the search chooses a piece, never a move. The new draft supplies its legal targets.
+      if (inspected != null && colorOf(game.pos.board[inspected]) === player) selected = inspected;
       passTurn(false); update(); announce(`${replyText()} ${turnWords(game.inCheck ? text.check : text.ready)}`);
     };
     await played; if (own === generation) endReply?.();
