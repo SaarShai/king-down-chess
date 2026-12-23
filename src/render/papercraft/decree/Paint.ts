@@ -14,6 +14,7 @@ export class Paint {
   readonly back: Prints;
   readonly portrait: Prints;
   readonly stones: Prints[];
+  readonly terrain: Prints;
   readonly mural: Mural;
   private readonly vec = new T.Vector3();
   private readonly inverse = new T.Quaternion();
@@ -31,13 +32,15 @@ export class Paint {
     this.back = new Prints(this.screen, 3, true);
     this.portrait = new Prints(this.screen, 23, false);
     // One print per ply. The reply may lay a different material beside the first.
-    this.stones = [0,1].map(() => {
+    const ground = () => {
       const stone = new Prints(this.layer, 1, true);
       stone.mesh.rotation.x = -Math.PI/2;
       stone.mesh.scale.setScalar(TILE_SIZE);
       stone.mesh.position.y = .026;
       return stone;
-    });
+    };
+    this.stones = [ground(),ground()];
+    this.terrain = ground();
     scene.requestRender();
   }
 
@@ -69,6 +72,7 @@ export class Paint {
     this.eye.copy(this.scene.camera.position).sub(this.layer.getWorldPosition(this.vec))
       .applyQuaternion(this.view.copy(this.scene.camera.quaternion).invert()).divideScalar(TILE_SIZE);
     this.front.start(atlas); this.back.start(atlas);
+    this.terrain.start(atlas);
     this.portrait.start(portrait);
     this.mural.hide();
   }
@@ -91,17 +95,20 @@ export class Paint {
 
   finish() {
     this.ink.finish();
+    this.terrain.finish();
     this.front.finish(); this.back.finish(); this.portrait.finish();
     this.scene.requestRender();
   }
 
   clear() {
+    this.terrain.hide();
     this.ink.clear(); this.front.hide(); this.back.hide(); this.portrait.hide(); this.mural.hide();
     this.scene.requestRender();
   }
 
   dispose() {
     this.layer.removeFromParent();
+    this.terrain.dispose();
     this.front.dispose(); this.back.dispose(); this.portrait.dispose(); this.mural.dispose();
     this.stones.forEach(s => s.dispose());
     this.ink.dispose();
