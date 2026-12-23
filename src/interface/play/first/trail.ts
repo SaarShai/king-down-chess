@@ -1,4 +1,5 @@
 import type { SealRound } from '../seals';
+import { stillRect } from '../board-cursor';
 import { captureMarks } from './targets';
 import { reducedMotion } from '../fx';
 import './trail.css';
@@ -47,9 +48,9 @@ export function biteTrail(screen: HTMLElement, round: ChainStart) {
   });
   const align = () => {
     if (!board.isConnected) return;
-    const box = board.getBoundingClientRect();
+    const box = stillRect(board);
     const points = cells.map(cell => {
-      const rect = cell.getBoundingClientRect();
+      const rect = stillRect(cell);
       return { x: rect.left - box.left + rect.width/2, y: rect.top - box.top + rect.height*.56, w: rect.width };
     });
     legs.forEach(({ arrow, coin }, i) => {

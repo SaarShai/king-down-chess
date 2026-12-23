@@ -3,6 +3,7 @@ import { targetOf } from '../turn';
 import { sqName } from '../../../rules/engine';
 import { mark } from '../insignia';
 import { reducedMotion } from '../fx';
+import { stillRect } from '../board-cursor';
 import { followCrop } from './crop';
 import './trap.css';
 
@@ -67,9 +68,9 @@ export function trapScene(screen: HTMLElement, move: Move, why: string, cost: bo
   if (screen.dataset.seal !== 'trap') reader.append(label);
   function project() {
     if (!from || !target || !paper.isConnected) return;
-    const box = paper.getBoundingClientRect();
+    const box = stillRect(paper);
     const at = (node: Element) => {
-      const r = node.getBoundingClientRect();
+      const r = stillRect(node);
       return { x: r.x - box.x + r.width/2, y: r.y - box.y + r.height*.54, unit: r.width };
     };
     const a = at(from), b = at(target), k = b.unit / 100;

@@ -1,4 +1,4 @@
-import { guideBounds, paperBlock, type Point } from './board-cursor';
+import { guideBounds, paperBlock, stillRect, type Point } from './board-cursor';
 
 /** The block grid of the pixel board: the side of a block, one of its corners and the thickness of a line in blocks. */
 export type Grid = Point & { grain: number; line: number };
@@ -34,7 +34,7 @@ export function blocks(strokes: readonly (readonly [Point, Point])[], wide: numb
 export function blockArrow(group: SVGGElement, board: HTMLElement, at: (t: number) => Point, head: readonly (readonly [Point, Point])[]) {
   const canvas = board.querySelector('[data-engine=papercraft] canvas'), bounds = canvas && guideBounds.get(canvas), grain = paperBlock();
   if (!grain || !bounds) return;
-  const box = board.getBoundingClientRect(), grid = { grain, x: bounds.canvas.left - box.left, y: bounds.canvas.bottom - box.top };
+  const box = stillRect(board), grid = { grain, x: bounds.canvas.left - box.left, y: bounds.canvas.bottom - box.top };
   const points = Array.from({ length: 65 }, (_, i) => at(i / 64)), line = points.slice(1).map((p, i) => [points[i], p] as const);
   const wide = Math.max(2, Math.round(box.width / 8 * .05 / grain)), gap = wide * 2.6 * grain, dots: [Point, Point][] = [];
   let run = gap;
