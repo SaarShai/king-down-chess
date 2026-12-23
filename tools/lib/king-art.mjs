@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { env, shot } from './checks.mjs';
 
-// The crown badge and foot shadow survive a missing WebGL texture. Check only the body between them.
-async function checkBodies(page, name) {
+/** The crown badge and foot shadow survive a missing WebGL texture. Check only the body between them. */
+export async function checkBodies(page, name) {
   const kings = await page.locator('.play-square[aria-label*=" King"]').evaluateAll(nodes => nodes.map(node => {
     const { x, y, width, height } = node.getBoundingClientRect();
     const px = value => Math.round(value * devicePixelRatio);

@@ -235,7 +235,7 @@ describe('a try link and the saved game (main.ts boot)', () => {
     }));
     const opening = runInNewContext(page, {
       tried, start, confirmDialog, shell, loadFinish: async () => ({ mountFinish }), playPuzzle,
-      starting: 0, gauntletRun: null, onlineActive: false, endGauntletAtHome: vi.fn(), announce: vi.fn(), practiceBot: vi.fn(),
+      starting: 0, gauntletRun: null, openingPractice: undefined, onlineActive: false, endGauntletAtHome: vi.fn(), announce: vi.fn(), practiceBot: vi.fn(),
       URL, location: { href: 'https://kingdown.test/?try=ogre&board=classic#here' }, history: { state: null, replaceState },
     });
     if (navigate) shell.route = { place: 'game' };

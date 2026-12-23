@@ -21,11 +21,11 @@ function screen({ online = false, free = false, end = 'playing', clock = null as
     screen: { dataset: {} }, beat: undefined, casting: undefined, generation: 0, boardReplay: { play: () => Promise.resolve() }, gameDialog: undefined, resignDialog: undefined, decision: undefined, seatRings: [{}, {}], nodes: { state: {}, title: {} },
     onlineActive: online, onlineState: undefined, people: { controller: { send: async () => true } },
     gameHelp: undefined, arrangement: undefined, ended: false, thinking: false, choice: [], writer: { blocked: false }, saveBlocked: () => false, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, playingAction: null, fault: null,
-    clock, timeOut, flashGain, trySpotlight: null, performance: { now: () => 1000 },
+    clock, timeOut, flashGain, performance: { now: () => 1000 },
     freeText: () => free ? 'Haste is spent. Move again, or End turn.' : '',
     draft: { canFinish: true, position: {}, commit: () => { game.status = end; return [{}]; } },
     drama: { committed: noop, handOver: noop },
-    game, board: undefined, skipBoard: noop, turnText: noop, turnActions: noop, clearChoice: noop, save: noop,
+    game, board: undefined, trySpotlight: null, skipBoard: noop, turnText: noop, turnActions: noop, clearChoice: noop, save: noop,
     showResult: noop, finalCheckCue: noop, reply: async () => {}, announce: noop, text: { sent: '' }, coach: null,
   };
   runInNewContext(page, scope, { filename: filename.pathname });

@@ -50,4 +50,19 @@ describe('Board style', () => {
     expect(picker.choice).toBe('paper');
     expect(apply).toHaveBeenCalledExactlyOnceWith('paper');
   });
+
+  it('keeps a choice that is still loading when the next match keeps the board, and drops it with the board', async () => {
+    for (const kept of [true, false]) {
+      let current: BoardStyle = 'paper', finish!: (ok: boolean) => void;
+      const first = { setFigures: () => new Promise<boolean>(resolve => { finish = resolve; }) };
+      let table = first;
+      const picker = boardPicker(() => current, () => table, value => { current = value; }, () => {});
+      const slow = picker.choose('pixel');
+      expect(picker.next()).toBe(false); // Skip, a rematch or Home
+      if (!kept) table = { ...first };
+      finish(true); // the first board shows the Pixel figures now
+      expect(await slow).toBe(kept);
+      expect([current, picker.choice]).toEqual(kept ? ['pixel', 'pixel'] : ['paper', 'paper']);
+    }
+  });
 });
