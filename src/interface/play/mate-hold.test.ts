@@ -27,7 +27,7 @@ function screen({ reduce = false, hidden = false, taken = false, start = true } 
     play() { game.status = 'checkmate'; game.pos = { board: [], turn: 0, ply: 1 }; },
   };
   const scope: Record<string, unknown> = {
-    saveBlocked: () => false, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gauntletPrompt: null,
+    saveBlocked: () => false, quietLine: () => undefined, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gauntletPrompt: null,
     gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, countGame: noop, gameType: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
     drama: { ended: noop, thinking: noop, replied: noop },
     game, cpu: () => 1, text: { win: 'You win', loss: 'You lose' },

@@ -16,7 +16,9 @@
 //    b. with the Rook selected, a press where the lifted Rook now covers a part of the pawn that showed at rest
 //    deselects the Rook ('selected': its own figure). At 1280x800 the lift must cover such a part; with touch it can
 //    cover none. c. A press on the part of the pawn that still shows selects the pawn ('piece').
-// 3. Result card: "Try Powers + Cards" starts a game with powers and cards, with no stop at the New Game panel.
+// 3. Result card after a loss: "Next puzzle" opens an opening puzzle while the first act of Learn has one left. Map, Escape
+//    and browser Back then go to the Learn map, and the puzzle does not open again. With the
+//    act solved, "Try powers & cards" starts a game with powers and cards, with no stop at the New Game panel.
 // 4. Flows, in a game with powers and cards: the Bot's cards button closes its panel on the second press and no tile
 //    edge is cut; with History open no control covers a card or the power of the own row, no part of the list covers End
 //    turn, the power or a hand card, and the list stands whole on the screen; in the Field Guide each row of the card list has the height of its content, and no point of a row
@@ -70,15 +72,16 @@ const press = (page, size, x, y) => size.touch ? page.touchscreen.tap(x, y) : pa
 /** The board stands, the pop-up is over, and the turn is the player's. */
 const ready = page => page.waitForFunction(() => {
   const board = globalThis.__kdPaperBoard, screen = document.querySelector('.play-game');
-  return board && !board.intro.running() && !board.busy() && screen?.dataset.state === 'ready' && !document.querySelector('.play-grid')?.inert && !document.querySelector('dialog[open]');
+  return board && !board.intro.running() && !board.busy() && screen?.dataset.state === 'ready' && !document.querySelector('.play-grid')?.inert && !document.querySelector('dialog[open], .play-versus, .home-reveal-still');
 }, null, { timeout: 120000 });
 /** A new page with a started game against the Bot: pieces only, or with powers and cards; `speed` picks a Speed Play choice (fast). */
-async function open(size, both = false, speed) {
+async function open(size, both = false, speed, saved = {}) {
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, serviceWorkers: 'block' });
+  await context.addInitScript(values => { for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value); }, saved);
   const page = await context.newPage(); page.setDefaultTimeout(20000);
   const errors = trapErrors(page);
   await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'New game', exact: true }).click();
   const panel = page.locator('dialog.new-game-panel[open]');
   if (both) {
     await panel.locator('.setup-more').click();
@@ -277,7 +280,7 @@ const tapText = tap => `tap ${JSON.stringify(tap)}`;
 async function pressPawns(page, size, side, visible) {
   await watchTaps(page);
   const flipped = await page.evaluate(() => globalThis.__kdPaperBoard.scene.flipped), rank = flipped ? 6 : 1;
-  // Only the own pawns, by the cell's label ("a7 Dark Pawn"): the Bot's first move can take a pawn of that row (a Paladin
+  // Only the own pawns, by the cell's label ("a7 Black Pawn"): the Bot's first move can take a pawn of that row (a Paladin
   // that ends on a7), and a press on the Bot's piece correctly selects nothing.
   const labels = await page.locator('.play-square').evaluateAll(nodes => Object.fromEntries(nodes.map(n => [n.dataset.square, n.getAttribute('aria-label')])));
   const pawns = [...visible.keys()].filter(square => square >> 3 === rank && visible.get(square).length && labels[square] === `${name(square)} ${side} Pawn`);
@@ -386,13 +389,13 @@ async function forcedPick(size) {
 async function pickPart(size) {
   await forcedPick(size);
   const { context, page, errors } = await open(size);
-  let withFront = await pressPawns(page, size, 'Light', await scanBoard(page, size, 'Light'));
+  let withFront = await pressPawns(page, size, 'White', await scanBoard(page, size, 'White'));
   await shot(page, `${size.name}-board-light`);
   // Rematch gives the other side: the board turns, and the Bot moves first.
   await openResign(page); await confirmDialog(page).evaluate(node => Promise.all(node.getAnimations().map(a => a.finished)));
   await confirmDialog(page).locator('.kd-row button').click(); await page.locator('.play-result').waitFor(); await rematch(page);
   assert.equal(await page.evaluate(() => globalThis.__kdPaperBoard.scene.flipped), true, `${size.name}: the rematch plays Dark`);
-  withFront += await pressPawns(page, size, 'Dark', await scanBoard(page, size, 'Dark'));
+  withFront += await pressPawns(page, size, 'Black', await scanBoard(page, size, 'Black'));
   // A piece in front of a pawn that has no move (so no mark) is there in a start position of some side.
   assert.ok(withFront > 0, `${size.name} press: the case "a press on a pawn with the piece in front selected" ran`);
   await shot(page, `${size.name}-board-dark`);
@@ -400,18 +403,22 @@ async function pickPart(size) {
 }
 
 // ----- 3. The offer on the result card -------------------------------------------------------------------------------
+const FIRST_ACT = ['tc-a1-archer-arrow-over-the-wall', 'tc-a2-beast-three-in-a-row', 'tc-a3-ogre-the-push', 'tc-a4-paladin-the-last-ride', 'tc-a5-guard-the-shield-that-stays', 'tc-a6-maester-trade-places'];
+// The welcome-back notice of a returning player is already read.
+const FIRST_ACT_SOLVED = { 'kingdown.solo-launch-seen': '1', 'kingdown.three-seals.v1': '3', 'kingdown.learn.v1': JSON.stringify({ version: 1, solved: FIRST_ACT, current: 0, misses: {}, hintsUsed: {}, completedAt: null }) };
+const resignGame = async page => { await openResign(page); await confirmDialog(page).evaluate(node => Promise.all(node.getAnimations().map(a => a.finished))); await confirmDialog(page).locator('.kd-row button').click(); await page.locator('.play-result').waitFor(); };
 async function offerPart(size) {
-  const { context, page, errors } = await open(size);
+  for (const leave of ['Map', 'Escape', 'browser Back']) await puzzleOfferPart(size, leave);
+  const { context, page, errors } = await open(size, false, undefined, FIRST_ACT_SOLVED);
   assert.equal(await page.locator('.play-power-coin, .play-hand').count(), 0, `${size.name}: the first game has no powers and no cards`);
-  const resign = async () => { await openResign(page); await confirmDialog(page).evaluate(node => Promise.all(node.getAnimations().map(a => a.finished))); await confirmDialog(page).locator('.kd-row button').click(); await page.locator('.play-result').waitFor(); };
-  await resign();
-  const offer = page.locator('.play-result').getByRole('button', { name: 'Try Powers + Cards', exact: true });
+  await resignGame(page);
+  const offer = page.locator('.play-result').getByRole('button', { name: 'Try powers & cards', exact: true });
   await offer.waitFor(); await page.evaluate(() => document.fonts.ready); await shot(page, `${size.name}-result-offer`);
   const box = await offer.boundingBox();
   await press(page, size, box.x + box.width / 2, box.y + box.height / 2);
   const started = await page.locator('.play-result').waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false);
   const panel = await page.locator('dialog.new-game-panel[open]').count();
-  if (!started || panel) fault(`${size.name} offer: "Try Powers + Cards" starts no game (result card gone = ${started}, New Game panel open = ${!!panel})`);
+  if (!started || panel) fault(`${size.name} offer: "Try powers & cards" starts no game (result card gone = ${started}, New Game panel open = ${!!panel})`);
   else {
     await ready(page);
     const state = await page.evaluate(() => ({ coin: document.querySelectorAll('.play-game .play-power-coin').length, hand: document.querySelectorAll('.play-game .play-hand').length, type: localStorage.getItem('kingdown.game-type'), place: location.hash, flipped: globalThis.__kdPaperBoard.scene.flipped }));
@@ -419,9 +426,31 @@ async function offerPart(size) {
     else say(`ok ${size.name} offer: one press starts a game with powers and cards (${JSON.stringify(state)})`);
     await shot(page, `${size.name}-offer-game`);
     // The offer does not come back after the game that it started.
-    await resign();
+    await resignGame(page);
     if (await page.locator('.play-result .play-result-try').count()) fault(`${size.name} offer: the offer shows again after its game`);
   }
+  assertNoErrors(errors); await context.close();
+}
+/** A new player who loses goes to the opening puzzle, and New game stays on the card. Each way back goes to the Learn map, not to the puzzle again. */
+async function puzzleOfferPart(size, leave = 'Map') {
+  const { context, page, errors } = await open(size);
+  await resignGame(page);
+  const card = page.locator('.play-result'), next = card.getByRole('button', { name: 'Next puzzle', exact: true });
+  await next.waitFor(); await page.evaluate(() => document.fonts.ready); await shot(page, `${size.name}-result-puzzle`);
+  if (!await card.getByRole('button', { name: 'New game', exact: true }).isVisible() || await card.locator('.play-result-try').count()) fault(`${size.name} offer: beside "Next puzzle" New game is missing, or the powers offer shows too`);
+  const box = await next.boundingBox();
+  await press(page, size, box.x + box.width / 2, box.y + box.height / 2);
+  if (await page.locator('dialog[open] .seal-table').waitFor({ timeout: 10000 }).then(() => true, () => false)) say(`ok ${size.name} offer: after a loss "Next puzzle" opens the opening puzzle`);
+  else fault(`${size.name} offer: "Next puzzle" opens no opening puzzle`);
+  await shot(page, `${size.name}-offer-puzzle`);
+  await page.waitForTimeout(400);
+  if (leave === 'Map') await page.locator('dialog[open]').getByRole('button', { name: 'Map', exact: true }).click();
+  else if (leave === 'Escape') await page.keyboard.press('Escape');
+  else await page.goBack();
+  const map = await page.locator('.kd-learn-map').waitFor({ timeout: 5000 }).then(() => true, () => false);
+  await page.waitForTimeout(600); // a second opening of the puzzle would show by now
+  if (!map || await page.locator('dialog[open] .seal-table').count()) fault(`${size.name} offer: ${leave} from the opening puzzle does not stay on the Learn map`);
+  else say(`ok ${size.name} offer: ${leave} from the opening puzzle goes to the Learn map and stays there`);
   assertNoErrors(errors); await context.close();
 }
 
@@ -433,14 +462,8 @@ const settle = async page => {
 };
 /** A pawn move and End turn, the Bot's reply, then History open. */
 async function oneTurnThenHistory(page, size) {
-  let moved = false;
-  for (const from of [12, 11, 13, 10]) {
-    await page.locator(`.play-square[data-square="${from}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150);
-    const to = await page.evaluate(() => [...globalThis.__kdPaperBoard.marks.markedSquares][0] ?? null);
-    if (to == null) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); continue; }
-    await page.locator(`.play-square[data-square="${to}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); moved = true; break;
-  }
-  assert.ok(moved, `${size.name}: a pawn has a move`);
+  // The first step of the e-pawn is free in every first turn.
+  for (const square of [12, 20]) { await page.locator(`.play-square[data-square="${square}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150); }
   await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
   await page.locator('.play-history-toggle').waitFor(); await ready(page);
   await page.locator('.play-history-toggle').click(); await page.locator('.play-scroll-panel[data-kind="history"]').waitFor(); await settle(page);
@@ -516,10 +539,10 @@ async function flowsPart(size) {
   const buttons = await page.locator('.play-own button').count();
   if (covered.length || buttons < 5) fault(`${size.name} flows: with History open a control covers the own row (${buttons} buttons): ${covered.join('; ')}`);
   else say(`ok ${size.name} flows: with History open no control covers the power or a card of the own row`);
-  // The list is on the screen with its heading and Collapse: the own row takes no height from it.
+  // The list is on the screen with its heading and Collapse, after its own scroll on a phone. A desktop has no scroll.
   const view = await historyView(page);
   if (view.missing) fault(`${size.name} flows: with History open there is no ${view.missing.join(', ')}, so the cover test proves nothing`);
-  else if (view.list[0] < view.turn[1] || view.list[1] > view.height || view.collapse[1] > view.height || view.list[1] - view.list[0] < 132 || view.scroll) fault(`${size.name} flows: with History open the list is not whole on the screen below the turn row: ${JSON.stringify(view)}`);
+  else if (view.list[0] < view.turn[1] || view.list[1] > view.height || view.collapse[1] > view.height || view.list[1] - view.list[0] < (size.touch ? 176 : 132) || (!size.touch && view.scroll)) fault(`${size.name} flows: with History open the list is not whole on the screen below the turn row: ${JSON.stringify(view)}`);
   else if (view.covered.length) fault(`${size.name} flows: with History open a part of the list covers End turn, the power or a hand card: ${view.covered.join('; ')}`);
   else say(`ok ${size.name} flows: with History open the list stands whole below the turn row (${view.list.join(' to ')} of ${view.height}), and no part of it covers End turn, the power or a hand card (${view.controls} controls, 5 points each)`);
   await shot(page, `${size.name}-history-open`);
@@ -664,7 +687,7 @@ async function lateWays(size) {
   const handle = route => { if (mode === 'hold') held.push(route); else answer(route); };
   await watchClicks(page);
   await page.route(WAYS, handle);
-  const SIGN_IN = '.play-home:not(.shell-departing) .home-sign-in:not([hidden])';
+  const SIGN_IN = '.play-home:not(.shell-departing) .home-signin:not([hidden])';
   /** Home with no open dialog: Escape closes a sheet; a press that left Home (a game, a sign-in) loads the page again. */
   const home = async () => {
     for (let i = 0; i < 3 && await page.locator('dialog[open]').count().catch(() => 0); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
@@ -774,13 +797,13 @@ async function sheetsPart(size) {
   const closePeople = async () => { await shutPeople(); assert.equal(await page.locator('dialog.people-sheet').count(), 0, `${size.name} sheets: the People sheet closes`); };
   await page.route(WAYS, hold);
   await sheetCase(page, size, { name: 'People', sheet: PEOPLE, key: '^Close ', still: '.people-sheet-panel', steady: ':is(.people-sheet-body, .people-ways) > p[role="status"]:only-child', reset: closePeople,
-    open: () => page.locator('.play-home:not(.shell-departing) .home-sign-in:not([hidden])').click() });
+    open: () => page.locator('.play-home:not(.shell-departing) .home-signin:not([hidden])').click() });
   // A stopped case can leave the sheet open: close it with no assert, so the Play press below finds no modal dialog.
   await shutPeople();
   // Answer the held requests before the unroute: an unroute sends them to the network, and a failed name lookup logs console errors.
   for (const route of held.splice(0)) await route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ external: { google: true, github: true } }) }).catch(() => {});
   await page.unroute(WAYS, hold);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'New game', exact: true }).click();
   const panel = page.locator('dialog.new-game-panel[open]'), CHOICE = 'dialog.new-game-panel[open] .setup-sheet';
   await panel.locator('.setup-more').click();
   for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
@@ -888,7 +911,7 @@ async function coordsPart(size) {
   // A page load with the switch off: a new game shows a board with no labels, and the switch shows them.
   await setCoords(false);
   await page.reload();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'New game', exact: true }).click();
   await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
   await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
   const meshLoad = await labels(), loaded = await still(); await shot(page, `${size.name}-coords-off-after-load`);
@@ -938,7 +961,7 @@ async function cardsTable(size, fail = []) {
     const response = await route.fetch(); await gate; await route.fulfill({ response });
   });
   await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'New game', exact: true }).click();
   const panel = page.locator('dialog.new-game-panel[open]');
   await panel.locator('.setup-more').click();
   for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
@@ -1093,15 +1116,9 @@ const clockAt = (page, want) => page.evaluate(want => new Promise((resolve, reje
   };
   step();
 }), want);
-/** A move of a front pawn (squares 12, 11, 13, 10 in turn), by presses on the board. */
-async function clockMove(page, size) {
-  for (const from of [12, 11, 13, 10]) {
-    await page.locator(`.play-square[data-square="${from}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150);
-    const to = await page.evaluate(() => [...globalThis.__kdPaperBoard.marks.markedSquares][0] ?? null);
-    if (to == null) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); continue; }
-    await page.locator(`.play-square[data-square="${to}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); return;
-  }
-  assert.fail(`${size.name} clock: no front pawn has a move`);
+/** The first step of the e-pawn, by presses on the board. */
+async function clockMove(page) {
+  for (const square of [12, 20]) { await page.locator(`.play-square[data-square="${square}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150); }
 }
 async function clockPart(size) {
   const { context, page, errors } = await open(size, false, 'fast');
@@ -1115,9 +1132,9 @@ async function clockPart(size) {
     return reads;
   };
   await read('first', clockAt(page, 'first')); await shot(page, `${size.name}-clock-paused`);
-  await clockMove(page, size); const [bot] = await endTurn('bot'); await read('bot', bot); await ready(page);
+  await clockMove(page); const [bot] = await endTurn('bot'); await read('bot', bot); await ready(page);
   await read('running', clockAt(page, 'running')); await shot(page, `${size.name}-clock-running`);
-  await clockMove(page, size); const [gain, after] = await endTurn('gain', 'after'); await read('gain', gain); await read('after', after); await ready(page);
+  await clockMove(page); const [gain, after] = await endTurn('gain', 'after'); await read('gain', gain); await read('after', after); await ready(page);
   const paused = ['first', 'bot', 'gain', 'after'].filter(name => states[name]);
   for (const name of paused) for (const part of ['cap', 'time']) {
     const { text, ratio, ink, ground } = states[name][part];
@@ -1171,7 +1188,7 @@ async function lowClockPart(size, save) {
   else say(`ok ${name}: the running clock goes ${start.face} to ${low.face} in ${Math.round(elapsed)} ms of real time and turns low`);
   const running = await clockAt(page, 'low-running').catch(error => { fault(`${name}: the running low state gives no read: ${error.message.split('\n')[0]}`); });
   await shot(page, `${size.name}-clock-low-running`);
-  await clockMove(page, size);
+  await clockMove(page);
   await page.waitForFunction(at => { const c = document.querySelector('.play-clock'), [m, s] = c.querySelector('.play-clock-time').textContent.split(':'); return (Number(m) * 60 + Number(s)) * 1000 <= at; }, LOW_AT_END_TURN, { timeout: 15000 });
   const reads = [clockAt(page, 'low-paused')]; reads[0].catch(() => {});
   await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
@@ -1208,8 +1225,8 @@ async function historyPart(size) {
   const first = await historyView(page);
   await shot(page, `${size.name}-history-first`);
   if (first.missing) { fault(`${name}: at the first open there is no ${first.missing.join(', ')}, so the part proves nothing`); await context.close(); return; }
-  if (first.list[0] < first.turn[1] || first.list[1] - first.list[0] < 132 || first.scroll || first.covered.length) fault(`${name}: at the first open the list is not below the turn row, the screen is scrolled, or a part of the list covers End turn, the power or a hand card: ${JSON.stringify(first)}`);
-  else say(`ok ${name}: at the first open the list stands below the turn row (${first.list.join(' to ')} of ${first.height}, screen at its top), and no part of it covers End turn, the power or a hand card (${first.controls} controls, 5 points each)`);
+  if (first.list[0] < first.turn[1] || first.list[1] - first.list[0] < 132 || (size.touch ? first.list[1] > first.height : first.scroll) || first.covered.length) fault(`${name}: at the first open the list is not whole on the screen below the turn row, a desktop is scrolled, or a part of the list covers End turn, the power or a hand card: ${JSON.stringify(first)}`);
+  else say(`ok ${name}: at the first open the list stands below the turn row (${first.list.join(' to ')} of ${first.height}, scroll ${first.scroll} px), and no part of it covers End turn, the power or a hand card (${first.controls} controls, 5 points each)`);
   if (size.only && !first.overflow) fault(`${name}: the screen does not scroll at the first open, so this size proves nothing`);
   const vacuous = first.overflow ? '' : '; this proves nothing at this size: the screen does not scroll';
   // a. A scroll, Collapse and a second open give the first open again.

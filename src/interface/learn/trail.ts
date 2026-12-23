@@ -44,6 +44,11 @@ export function nextOpeningPuzzle(s: LearnState, earned: number) {
   return earned < SEAL_COUNT ? 2 : null;
 }
 
+/** The first act has no puzzle left on its path: the three opening boards and its campaign puzzles. */
+export function firstActSolved(earned: number, s = loadLearn()) {
+  return earned === SEAL_COUNT && !!s && actTrail(CAMPAIGN_ACTS[0]).every(i => typeof i !== 'number' || s.solved.includes(CAMPAIGN[i].puzzle.id));
+}
+
 /** Credit a completed seal only while the campaign still uses the same puzzle and solution. */
 export function creditBeast(state: LearnState, earned: number, now: Date) {
   const p = CAMPAIGN[1]?.puzzle;

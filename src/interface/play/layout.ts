@@ -68,12 +68,27 @@ export function gameLayout(W: number, H: number, setup: Setup, fit = 1, line = 0
     railTop: boardY, railH: board, boardX, boardY, readerY, handY, actionY };
 }
 
+/** The Daily header with a one-line goal takes this room above the game. */
+const DAILY_BAR = 82;
+/**
+ * The room above a Daily puzzle. `full` is the header and its gap; W and H are the game box below all of it. In a stacked game the
+ * header also covers the opponent's row, so a longer goal does not move the board. `rival`: the row holds a power or cards,
+ * and keeps its 44px. A rail stands beside the board, so nothing is covered there.
+ */
+export function dailyBarRoom(full: number, W: number, H: number, rival = false): number {
+  if (W >= H * 1.25) return full;
+  const room = (covered: number) => Math.max(DAILY_BAR, full - covered);
+  const tall = room(rival ? 22 : 74);
+  return H + full - tall >= 760 ? tall : room(rival ? 6 : 62);
+}
+
 /** The phone History list below the turn row, in the coordinates of the game box content. `turnBottom` is the bottom of
  *  the turn row on the screen, relative to the top of the game box; `scrollTop` is the scroll of the game box. The list
- *  keeps its place at any scroll: a scrolled box does not move it up over the turn row. */
-export function historyPanelBox(boxHeight: number, turnBottom: number, scrollTop: number) {
+ *  keeps its place at any scroll: a scrolled box does not move it up over the turn row. The least height holds the
+ *  heading and a first move of three lines on a phone, and of one line in the wide form. */
+export function historyPanelBox(boxHeight: number, turnBottom: number, scrollTop: number, wide = false) {
   const top = Math.round(turnBottom + scrollTop + 8);
-  return { top, height: Math.max(132, Math.round(boxHeight - top - 10)) };
+  return { top, height: Math.max(wide ? 132 : 176, Math.round(boxHeight - top - 10)) };
 }
 
 /** A panel's top and height in the game box: below its control when 220 px fit above the floor, else above it. */

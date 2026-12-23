@@ -194,7 +194,7 @@ const cases = {
     // The load fault is announced (body > .kd-sr); a failed check waits for it, so a route that blocks nothing fails.
     check(await page.waitForFunction(() => document.querySelector('body > .kd-sr')?.textContent.includes('Online play cannot load')).then(() => true, () => false), 'the account load fails');
     await page.waitForTimeout(250);
-    check(await page.locator('.play-home .home-sign-in:not([hidden])').count() === 0, 'no Sign in while the account cannot load');
+    check(await page.locator('.play-home .home-signin:not([hidden])').count() === 0, 'no Sign in while the account cannot load');
     check(await page.locator('.play-home .home-note:visible', { hasText: 'Online play cannot load' }).count() === 1, 'Home shows the load note');
     check(await page.locator('.play-home .home-settings-btn:visible').count() === 1, 'the settings button shows');
     await shot(page, 'offline-sign-in');
@@ -207,7 +207,7 @@ const cases = {
     await context.route(/\/assets\/host-[\w-]+\.js$/, async r => { const reply = await r.fetch(); return (await reply.text()).includes('kingdown.people-seen') ? r.abort('internetdisconnected') : r.fulfill({ response: reply }); });
     await page.goto(NEXT); await page.waitForSelector('.play-home');
     check(await page.waitForFunction(() => document.querySelector('body > .kd-sr')?.textContent.includes('Online play cannot load')).then(() => true, () => false), 'the account load fails');
-    check(await page.locator('.play-home .home-sign-in:not([hidden])').count() === 1, 'Sign in shows with no stored session');
+    check(await page.locator('.play-home .home-signin:not([hidden])').count() === 1, 'Sign in shows with no stored session');
     await shot(page, 'offline-signed-out');
   },
   async join_loading(page, context, check, size) {
@@ -782,6 +782,16 @@ const cases = {
     await page.locator('.play-square[data-square="6"]').click();
     await page.locator('.online-status .online-actions .kd-button', { hasText: 'Decline draw' }).waitFor();
     check(await handTop(page) === before, 'the hand stays in place when the reader closes');
+    // A card opens beside the offer: the hand stays, and a tap in the middle of the next card still reaches that card.
+    const cards = page.locator('.play-hand > .play-card:not([aria-disabled="true"])');
+    for (const at of [1, 0]) {
+      const box = await cards.nth(at).boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      check(await page.waitForFunction(at => document.querySelectorAll('.play-hand > .play-card:not([aria-disabled="true"])')[at]?.getAttribute('aria-pressed') === 'true', at, { timeout: 3000 }).then(() => true, () => false), `a tap opens card ${at + 1} beside a draw offer`);
+      check(await handTop(page) === before, 'the hand stays in place under an open card');
+    }
+    await page.keyboard.press('Escape');
+    await page.locator('.online-status .online-actions .kd-button', { hasText: 'Decline draw' }).waitFor();
     if (size === '390x844') {
       await page.getByRole('button', { name: text.menu, exact: true }).click();
       const control = page.locator('dialog.game-menu-dialog[open] .online-menu-actions .kd-button').last();

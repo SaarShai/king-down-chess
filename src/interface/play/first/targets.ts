@@ -27,7 +27,7 @@ export function captureMarks(screen: HTMLElement, squares: readonly number[]) {
     if (paper && !grid.hasAttribute('data-projected')) placePaperGrid(grid);
     // Paper needs an ancestor of its own canvas. The other boards use the layer's bounds.
     const host = paper ? screen : layer;
-    showGuides(host, 0, { squares: new Map(squares.map(n => [n, 'capture'])), routes: [], previous: [] });
+    showGuides(host, 0, { squares: new Map(squares.map(n => [n, 'capture'])), routes: [] });
     const painted = host.querySelector(':scope > .turn-guides');
     if (painted && paper) layer.replaceChildren(painted);
     select(current);

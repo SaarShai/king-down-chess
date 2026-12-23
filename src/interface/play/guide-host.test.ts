@@ -99,3 +99,21 @@ it('keeps a usable Back button while loading and when the Guide chunk fails offl
   await waitTick();
   expect(host.replacedWith).toBe(realPage);
 });
+
+it('the offline Guide gives the rules of the game that is played, not old numbers', async () => {
+  vi.doMock('./field-guide/page', () => Promise.reject(new Error('offline')));
+  vi.stubGlobal('navigator', { onLine: false });
+  const [{ guidePage }, { learningEntry }, { GameRules }, { gameConfig }, { KINGS }] = await Promise.all([
+    import('./guide-host'), import('./learning'), import('../../game-rules'), import('../../rules/game-config'), import('../../rules/engine')]);
+  const play = new GameRules(gameConfig('play').rules('both', [null, null], [[], []]));
+  const host = guidePage(undefined, undefined, () => {}, () => {}, { backLabel: 'Home' }) as unknown as MockNode;
+  await waitTick();
+  const picker = host.findAll(n => n.attrs.get('aria-label') === 'Guide topic')[0] as MockNode & { value: string };
+  const line = host.findAll(n => n.attrs.get('aria-live') === 'polite')[0], kind = host.findAll(n => /Always|use|King|Power|Card/.test(n.textContent) && !n.children.length);
+  expect(picker).toBeTruthy(); expect(kind.length).toBeGreaterThan(0);
+  for (const id of Object.values(KINGS).flat()) {
+    picker.value = 'power/' + id;
+    for (const change of picker.listeners.get('change')!) change({});
+    expect(line.textContent, id).toBe(learningEntry({ kind: 'power', id }, play).full);
+  }
+});

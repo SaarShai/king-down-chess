@@ -145,6 +145,9 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
   return {
     moved() {}, ended() {},
     sealLine(turn: DraftTurn, square: number | null): [string, string] | undefined {
+      if (round.index === 2 && !round.replyPlayed && !error && !turn.length && square == null) {
+        return ['Play Black.', round.instruction.replace(/^Play Black\. /, '')];
+      }
       if (!extra) return sealLine(round, turn, square);
       if (!turn.length && square == null && !error) return ['Checkmate in one.', extra.puzzle.prompt.replace(/^Mate in 1\. /, '')];
       if (turn.length && turn.steps[0].move.from === turn.steps[0].move.to) return ['The Archer stays put.', 'Shot ready. End turn to confirm.'];
