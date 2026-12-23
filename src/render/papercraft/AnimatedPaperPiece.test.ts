@@ -333,6 +333,18 @@ describe('AnimatedPaperPiece', () => {
     p.dispose();
   });
 
+  it('switches a prepared attack and its return before the next facing calculation', async () => {
+    const { p } = piece();
+    await p.preload([IDLE,ATTACK]);
+    void p.play(ATTACK,{elapsedMs:170,immediate:true});
+    expect(p.currentBank).toBe(ATTACK);
+    expect(p.currentFrameUrl).toBe('/character-runtime/assets/attack-E-3.webp');
+    void p.play(IDLE,{immediate:true});
+    expect(p.currentBank).toBe(IDLE);
+    expect(p.currentFrameUrl).toBe('/character-runtime/assets/idle-0.webp');
+    p.dispose();
+  });
+
   it('joins a swing at the board clock without shifting the end of the attack', async () => {
     const { p } = piece();
     await p.preload([ATTACK]);

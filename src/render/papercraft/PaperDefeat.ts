@@ -188,7 +188,11 @@ export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
   const reach = tossed ? .63 : bitten ? .14-.32*carry : cut ? .52 : blow.arrow ? .99 : blow.swing ? .54 : .35;
   const drift = TILE_SIZE * size * carry * reach;
   const slip = flank * Math.abs(z) ** 3 * (cut ? .57 : tossed ? .48 : bitten ? .06 : blow.swing ? .58 : .19);
-  const lift = tossed ? .54 : blow.arrow ? .35 : blow.swing ? heavy ? .19 : .29 : cut ? .22 : heavy ? 0 : .09;
+  // Follow the weapon past the shoulder only when both the adjacent tile
+  // and its diagonal are open. Otherwise the defender folds in place.
+  const clear = blow.swing && Math.abs(flank) > .6 ? 1 : 0;
+  const fling = clear * side * (.51 + .08*Math.abs(x));
+  const lift = tossed ? .54 : blow.arrow ? .35 : blow.swing ? (heavy ? .19 : .29) + .11*clear : cut ? .22 : heavy ? 0 : .09;
   // At a rim or an occupied square, fold in place. Only the Beast can pull the card back in.
   const space = Math.min(1, Math.abs(flank) * 1.4);
   const room = cut ? space * space : space;
@@ -197,7 +201,7 @@ export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
   const rip = cut ? easeOut((t - .14) / .24) : 0;
   const crumble = cut ? clamp((t - .53) / .23, 0, 1) : breaksApart(blow) ? easeOut((t-.55)/.26) : 0;
   return {
-    x: x*drift*(drift < 0 ? 1 : room) + TILE_SIZE*carry*slip, y: TILE_SIZE*lift*4*carry*(1-carry), z: z*drift,
+    x: x*drift*(drift < 0 ? 1 : room) + TILE_SIZE*carry*(slip+fling), y: TILE_SIZE*lift*4*carry*(1-carry), z: z*drift,
     lean: -z * jolt * 0.18, rock: -roll * (jolt - .38*winded) * size - (tossed ? side * carry * 0.69 * room : 0),
     sx: 1 + (heavy ? 0.22 : cut ? 0.04 : -0.05) * jolt,
     sy: 1 + (heavy ? -0.39 : bitten ? -0.14 : 0.06) * jolt - .176*brace - (heavy ? .04 : .19)*winded,

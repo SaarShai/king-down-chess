@@ -1077,7 +1077,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             approaching = false;
           }
           if (!live()) break;
-          if (piece==='paladin' && !(armed && gesture())) void mover.piece.play(stillFor(mover));
+          if (piece==='paladin' && !(armed && gesture())) void mover.piece.play(stillFor(mover),{ immediate:true });
           const contactMs = (archer ? FEEL.archer.leadMs : 300) * factor();
           // The blow: the beat's held frame and thump; a Beast bite by its place in the chain (tiers 1, 2, 3).
           const beat = contacts[i], tier = piece === 'beast' && step.kind !== 'shove' ? beastComboChoreography(combo + i) : null;
@@ -1114,7 +1114,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             if (landed || !live()) return;
             landed = true;
             const bite = tier && fx() && aim.bite(army);
-            if (bite) void mover.piece.play(bite, { durationMs: bite.durationMs * factor() });
+            if (bite) void mover.piece.play(bite, { durationMs: bite.durationMs * factor(), immediate:true });
             cast?.hit(victimSq);
             if (archer) cues.archerHit();
             if (fx()) held = impact(hit.hitStopMs, hit.thump, hit.dir);
@@ -1179,7 +1179,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           await advance(action.to,captureTiming(piece,1).step,piece==='knight' ? 0 : TIMING.settleHop*(chore.hopRatio || chore.walkHop || 0));
           land(mover, action.to);
         }
-        if (live() && !sacrifices) void mover.piece.play(stillFor(mover));
+        if (live() && !sacrifices) void mover.piece.play(stillFor(mover),{ immediate:true });
       } else if (step.kind === 'quiet-move') {
         mover.piece.square = action.to;
         const arc = fx() && !burstShown && powerArc(powerVfx,action.from,action.to,scene.flipped);

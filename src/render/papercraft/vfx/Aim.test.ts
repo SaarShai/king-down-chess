@@ -65,7 +65,7 @@ describe('painted weapons', () => {
       let ready = false;
       const loading = Promise.resolve().then(() => {ready=true;});
       await playSwing({play},{elapsedMs:()=>ms,done},460,()=>ready ? bank : null,loading);
-      if (ms===142) expect(play).toHaveBeenCalledWith(bank,{elapsedMs:142,durationMs:bank.durationMs});
+      if (ms===142) expect(play).toHaveBeenCalledWith(bank,{elapsedMs:142,durationMs:bank.durationMs,immediate:true});
       else expect(play).not.toHaveBeenCalled();
     }
   });

@@ -1071,9 +1071,13 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
 
   // ----- animation -------------------------------------------------------------------------------------------------
   /** Play one bank (replaces the track). Resolves at its end (a loop never ends: resolves at once). */
-  play(bank: RuntimeBank, { reverse = false, loop = false, durationMs = bank.durationMs, elapsedMs = 0 }: { reverse?: boolean; loop?: boolean; durationMs?: number; elapsedMs?: number } = {}): Promise<void> {
+  play(bank: RuntimeBank, { reverse = false, loop = false, durationMs = bank.durationMs, elapsedMs = 0, immediate = false }:
+      { reverse?: boolean; loop?: boolean; durationMs?: number; elapsedMs?: number; immediate?: boolean } = {}): Promise<void> {
     const end = this.playTrack([{ bank, reverse, loop, durationMs }]);
     this.trackStart -= elapsedMs / 1000;
+    // A strike reads the painted hand and facing before the next piece tick.
+    // Show its prepared pose now, without stepping springs or advancing time.
+    if (immediate) { this.sampleTrack(); if (this.applyWanted()) this.place(); }
     return end;
   }
   /** Play banks one after another; the last loops when it is an idle. */

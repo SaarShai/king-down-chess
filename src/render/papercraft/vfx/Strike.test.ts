@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Group, PerspectiveCamera, Vector3 } from 'three';
 import type { PaperSceneHost } from '../types';
+import { TILE_SIZE } from '../types';
 import { emptyMarks } from '../../plain-marks';
 import { captureTiming, warmCaptureMasks } from '../PaperCombat';
 import { fallSpace, recoilFrame, type Blow } from '../PaperDefeat';
@@ -144,6 +145,25 @@ describe('capture contact', () => {
       expect(pose.x * dir.x).toBeGreaterThan(0);
       expect(Math.abs(pose.x)).toBeLessThan(0.72);
       expect(Math.abs(pose.rock)).toBeLessThan(0.5);
+    }
+  });
+
+  it('carries an open swing clear of the shoulder without throwing the card onto a neighbour', () => {
+    const board = new Uint8Array(64);
+    for (const side of [-1,1]) for (const x of [0,side/Math.sqrt(5),side*2/Math.sqrt(5)]) {
+      const dir = {x,z:-Math.sqrt(1-x*x)};
+      const blow: Blow = { ...dir, mode:x ? 'impale' : 'crush', force:1, swing:true };
+      board.fill(0);
+      const distance = () => {
+        const flank = fallSpace(board,35,false,dir,true);
+        return Math.abs(recoilFrame({...blow,flank},.52).x)/TILE_SIZE;
+      };
+      expect(distance()).toBeGreaterThan(.83);
+      board[34]=board[36]=1;
+      expect(distance()).toBeLessThan(.61);
+      board.fill(0);
+      board[42]=board[44]=1;
+      expect(distance()).toBeLessThan(.61);
     }
   });
 

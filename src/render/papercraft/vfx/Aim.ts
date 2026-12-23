@@ -114,7 +114,7 @@ export async function playSwing(piece: Pick<AnimatedPaperPiece,'play'>, effect: 
     if (effect.done || effect.elapsedMs()>=lead*.42) return;
     bank = lookup();
   }
-  if (bank?.contactMs) void piece.play(bank, { durationMs:lead*bank.durationMs/bank.contactMs, elapsedMs:effect.elapsedMs() });
+  if (bank?.contactMs) void piece.play(bank, { durationMs:lead*bank.durationMs/bank.contactMs, elapsedMs:effect.elapsedMs(), immediate:true });
 }
 
 // The selection already reads the split character file. Keep only the gesture,

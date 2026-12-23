@@ -243,7 +243,7 @@ export class Strike {
       // Keep the feet where the weapon struck as the root finishes its
       // glide. Land once, after the opponent has cleared the square.
       const scale = this.striker.root.scale;
-      const land = smooth((ms-85)/(this.knight ? 173 : 235));
+      const land = this.knight || this.paladin ? smooth((ms-121)/196) : smooth((ms-85)/235);
       this.wrist.lerpVectors(this.planted,victimFoot,land).sub(at).divide(scale);
       const weight = 1-smooth((ms-275)/79);
       g.position.x += (this.wrist.x-g.position.x)*weight;
