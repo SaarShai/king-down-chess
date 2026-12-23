@@ -136,7 +136,56 @@ describe('a try link and the saved game (main.ts boot)', () => {
   ].join('\n')).code;
   afterEach(() => vi.unstubAllGlobals());
 
-  it('only carries a puzzle renderer across a fresh start from inside that puzzle', () => {
+  it('marks the checked King without striking the lesson portrait of the player’s Queen', () => {
+    const cue = cut(body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'finalCheckCue'));
+    const code = transformSync(filename.pathname, cue).code;
+    const drawCheckIn = vi.fn(), renderReader = vi.fn(), update = vi.fn(), shake = vi.fn();
+    const gauntletRun = { fromResult: true }, pos = { turn: 1 };
+    const check = runInNewContext(code + '\nfinalCheckCue', {
+      gauntletRun, player: 0, screen: { dataset: {} }, seatRings: [{}, { dataset: {} }],
+      checkShown: false, drawCheckIn, renderReader, update, shake, cue() {}, pulse() {}, riseNarrator() {}, at() {}, burst() {},
+    });
+    check(pos);
+    expect(drawCheckIn).toHaveBeenCalledExactlyOnceWith(pos);
+    expect(renderReader).toHaveBeenCalledOnce();
+    expect(shake).not.toHaveBeenCalled();
+    gauntletRun.fromResult = false;
+    check(pos);
+    expect(shake).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledOnce();
+  });
+
+  it('skips a slow card lesson once and protects a game started in another tab', async () => {
+    const offer = cut(body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'tryAll'));
+    const code = transformSync(filename.pathname, offer.replace("import('./first/hop')", 'download')).code;
+    for (const changed of [false, true]) {
+      let finish!: () => void;
+      const mountHop = vi.fn(), start = vi.fn(), go = vi.fn(), deal = {}, powersIntro = vi.fn(() => deal);
+      const download = new Promise(resolve => { finish = () => resolve({ mountHop }); });
+      const button = (_: string, { onPress }: { onPress(): void }) =>
+        ({ onPress, classList: { add() {} }, setAttribute() {}, isConnected: true });
+      const card = runInNewContext(code + '\ntryAll()', {
+        button, download, powersIntro, start, shell: { go, route: {} }, replacement: () => changed,
+        panelText: {}, markTried() {}, setButtonState() {}, next: {}, gauntletRun: null,
+        firstActOpen: true, starting: 0, onlineActive: false,
+      });
+      card.onPress();
+      expect(start).not.toHaveBeenCalled();
+      card.onPress(); // Skip to game before the module arrives.
+      finish(); await download; await Promise.resolve();
+      expect(powersIntro).toHaveBeenCalledTimes(1);
+      expect(mountHop).not.toHaveBeenCalled();
+      if (changed) {
+        expect(go).toHaveBeenCalledWith({ place: 'play' });
+        expect(start).not.toHaveBeenCalled();
+      } else {
+        expect(start).toHaveBeenCalledTimes(1);
+        expect(start.mock.calls[0][2]).toBe(deal);
+      }
+    }
+  });
+
+  it('keeps a board for a puzzle transition or a first offer on a result', () => {
     const keep = cut(body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'retainedBoard'));
     const code = transformSync(filename.pathname, keep).code;
     const screen = { dataset: {} as Record<string, string> }, board = {};
@@ -144,6 +193,11 @@ describe('a try link and the saved game (main.ts boot)', () => {
     const retain = (home: boolean, fresh: boolean, first: boolean) => choose(home, fresh, first).keep;
     expect(retain(false, false, false)).toBeUndefined(); // normal Gauntlet battle
     expect(retain(false, true, true)).toBeUndefined();
+    screen.dataset.state = 'result';
+    expect(retain(false, false, true)).toBe(board); // card offer
+    expect(retain(false, false, false)).toBeUndefined();
+    expect(retain(true, false, true)).toBeUndefined();
+    delete screen.dataset.state;
     screen.dataset.trap = 'opening';
     expect(retain(false, false, false)).toBeUndefined(); // never carry a normal battle
     screen.dataset.puzzle = 'daily';
