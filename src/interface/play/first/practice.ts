@@ -10,7 +10,6 @@ import { showChain } from './chain';
 import { afterWin, changeFormation, judgeSeal, readShot } from './sequence';
 import { rememberPlay } from './visit';
 import { ranks } from './army';
-import { action } from './action';
 import { storedTrail } from '../../learn/trail';
 import { spring, type PuzzleReply, type TrapBoard } from '../../daily-puzzles/spring';
 import { mark } from '../insignia';
@@ -28,6 +27,15 @@ interface Host {
   trap(): TrapBoard | undefined;
   bot?(): void;
   next(): void;
+}
+
+function action(title: string, onPress: () => void, primary = false) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = primary ? 'table-primary' : 'table-secondary';
+  button.textContent = title;
+  button.addEventListener('click', onPress);
+  return button;
 }
 
 function medal(piece: string, title: string) {

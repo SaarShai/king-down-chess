@@ -1328,7 +1328,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   const nextStyle = (!board || resumed?.game !== game) && styles.next();
   const { keep, trap } = retainedBoard(fromHome || nextStyle, !!freshDraft, !!keepBoard);
   const changeSeat = keep && (keepBoard || gauntletPrompt) && player !== (resumed ?? freshDraft)?.player;
-  const sameSeat = keep && gauntletPrompt && (screen.dataset.seal || trap) && !resources.length && resumed?.player === player && !scrollOpen;
+  const sameSeat = keep && gauntletPrompt && (screen.dataset.seal || trap && !resources.length) && resumed?.player === player && !scrollOpen;
   if (sameSeat) cells[cursor].tabIndex = -1;
   if (!keep) { board?.dispose(); board = undefined; }
   const memory = resumed?.game === game && liveGame;
@@ -3076,25 +3076,9 @@ function resultOffers(lost: boolean): HTMLButtonElement[] {
 }
 /** "Try Powers + Cards" beside Rematch: the first 5 finished games without both (progress.ts). One press ends the offer. */
 function tryAll(): HTMLButtonElement {
-  const offer: HTMLButtonElement = button(panelText.tryAll, { onPress: async () => {
+  const offer: HTMLButtonElement = button(panelText.tryAll, { onPress: () => {
     markTried();
-    const match = powersIntro(next), route = shell.route;
-    if (onlineActive || !firstActOpen) { void start(undefined, offer, match); return; }
-    setButtonState(offer, { busy: true });
-    const intro = await import('./first/hop').catch(() => null);
-    if (route !== shell.route || !offer.isConnected || starting || gauntletRun) return;
-    if (!intro) { void start(undefined, offer, match); return; }
-    const run = intro.mountHop({
-      hand: match.game.rules.hands[0], play: playPuzzle, home: endGauntletAtHome, announce,
-      bot: () => {
-        leaveGauntlet();
-        if (replacement()) { home(); return; }
-        void start(undefined, undefined, match, { keepBoard: boardDrawn, replaceRoute: true });
-      },
-      solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleWin(); },
-    });
-    gauntletRun = run;
-    await run.open();
+    void start(undefined, offer, powersIntro(next));
   } });
   offer.classList.add('play-result-try');
   return offer;

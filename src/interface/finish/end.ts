@@ -3,9 +3,17 @@ import { pieceArt } from '../play/piece-art';
 import { sceneURL } from './route';
 import { SCENES, TRY_PIECES, type TryPiece } from './scenes';
 import { sendScene } from './send';
-import { action } from '../play/first/action';
 
 export function face(piece: TryPiece) { return pieceArt(piece + '-w'); }
+
+export function action(text: string, run: () => void, primary = false) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = primary ? 'table-primary' : 'table-secondary';
+  button.textContent = text;
+  button.addEventListener('click', run);
+  return button;
+}
 
 /** Keep the board and its last move visible. A portrait always opens a fresh position. */
 export function finishScreen(screen: HTMLElement, piece: TryPiece, played: ReadonlySet<TryPiece>, play: () => void, open: (piece: TryPiece) => void) {
