@@ -390,24 +390,27 @@ class Figure extends AnimatedPaperPiece {
     }
     const world = stage.unit(foot) * zoom;
     const [,,w,h,pivot,below = 0] = cells[this.frame];
-    const down = fall && fall.ms > 168 ? fall.side : this.down || this.lyingFaceDown ? 1 : 0;
+    const down = fall && fall.ms > 168 ? fall.side : this.down ? 1 : 0;
     const stand = THREE.MathUtils.clamp(this.hingeP,0,1);
+    // A paper card starts a game face down on its tile. A drawn figure has no back,
+    // so it comes up through the stone, upright. Its foot line hides what is still below.
+    const rising = this.lyingFaceDown, sunk = rising ? Math.round(h*(1-stand)*zoom) : 0;
     const anchor = scratch.copy(foot).applyMatrix4(scene.boardGroup.matrixWorld);
     u.origin.value.set(anchor.x,anchor.y,anchor.z,world);
     const heavy = /^(rook|ogre|guard|beast)$/.test(bank.character);
     u.source.value.set(side, down ? .12 : (heavy ? 1.14 : bank.character === 'pawn' ? .84 : .95)*stand,0,0);
-    u.opacity.value = THREE.MathUtils.clamp(this.cardMats[0].opacity * stand,0,1);
-    this.cardMesh.castShadow = u.opacity.value > .45;
+    u.opacity.value = THREE.MathUtils.clamp(this.cardMats[0].opacity * (rising ? 1 : stand),0,1);
+    this.cardMesh.castShadow = u.opacity.value > .45 && stand > 0;
     const p = scratch.copy(foot).applyMatrix4(stage.transform);
     const x = Math.round((p.x+1)*width/2), y = Math.round((p.y+1)*height/2);
     const px = down ? h/2 : side < 0 ? w-pivot : pivot;
     const left = x-Math.round(px*zoom), bottom = y-Math.round((down ? 0 : below)*zoom);
     const right = x+Math.round(((down ? h : w)-px)*zoom);
-    const top = y+Math.round((down ? w : h-below)*zoom);
+    const top = Math.max(bottom, y+Math.round((down ? w : h-below)*zoom)-sunk);
     u.rect.value.set(2*left/width-1,2*bottom/height-1,2*(right-left)/width,2*(top-bottom)/height);
     this.cardMesh.renderOrder = swing ? 3.5 : 3;
     u.depth.value = p.z - (swing ? .0015 : .00055);
-    u.pin.value.set(x,y,zoom,side);
+    u.pin.value.set(x,y-sunk,zoom,side);
     u.pivot.value.set(down ? (down > 0 ? w : 0) : pivot,h-below,down,down ? h/2 : 0);
     stamp.stride = world * bank.bodyHeightPx * side / 100;
     return stamp;
