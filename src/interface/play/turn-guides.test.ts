@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { Game } from '../../game';
 import { parseSq as sq } from '../../rules/engine';
@@ -59,6 +60,22 @@ it('keeps the bounds of the board at rest while the close-up of an ending moves 
     expect(bounds.grid).toEqual(still);
     vi.stubGlobal('getComputedStyle', () => ({ transform:'none' }));
     expect(stillRect(grid as unknown as Element)).toEqual(live(still));
+  } finally { vi.unstubAllGlobals(); }
+});
+it('places the squares for Black while the board still turns, for a Rematch after a match as White', () => {
+  // A kept board turns for 0.75 s. In the middle of the turn a rank runs from right to left, and the page places its squares once.
+  const view = readFileSync(new URL('../../render/papercraft/PapercraftView.ts', import.meta.url), 'utf8');
+  expect(view).toMatch(/const v = \(still \? at : scene\.boardGroup\.localToWorld\(at\)\)\.project\(scene\.camera\);/);
+  const rows = Array.from({ length: 8 }, (_, rank) => ({ style: { setProperty: vi.fn() },
+    firstElementChild: { dataset: { square: String(rank * 8 + 7) } }, lastElementChild: { dataset: { square: String(rank * 8) } } }));
+  const box = () => ({ left: 0, top: 0, width: 400, height: 400 });
+  const grid = { isConnected: true, previousElementSibling: { dataset: { engine: 'papercraft' } }, getBoundingClientRect: box, querySelectorAll: () => rows, setAttribute: vi.fn() };
+  const black = (s: number) => ({ x: (7 - s % 8) * 50 + 25, y: (s >> 3) * 50 + 25 });
+  vi.stubGlobal('__kdPaperBoard', { screenOf: (s: number, _up: number, _view: DOMRect, still: boolean) => { const p = black(s); return still ? p : { x: 400 - p.x, y: 400 - p.y }; } });
+  try {
+    placePaperGrid(grid as unknown as HTMLElement);
+    expect(grid.setAttribute).toHaveBeenCalledWith('data-projected', '');
+    expect(rows[0].style.setProperty).toHaveBeenCalledWith('--rank-x', '0%');
   } finally { vi.unstubAllGlobals(); }
 });
 it('projects the next capture before attaching the guide layer', () => {
