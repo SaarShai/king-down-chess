@@ -4320,6 +4320,8 @@ function reviewLastMove(verdict: string) {
     if (gameDialog || !view || !ended || reading !== 'result' || !recording.history.length) return;
     openRecording({
       game: recording, board: view, anchor: detail, verdict,
+      fall: recording.status === 'checkmate' && (!onlineActive || onlineState?.view?.result?.reason === 'checkmate')
+        ? { screen, board: boardBox, cells, ...lastKings(), won: recording.pos.turn !== player, fast: motion === 'fast' } : undefined,
       current: () => board === view && game === recording && ended && reading === 'result',
       reduced: () => !replyMotion(),
       describe: (before, move) => gameWords(sentence(before, move, before.turn !== player, cards(before.turn))),
@@ -4329,7 +4331,7 @@ function reviewLastMove(verdict: string) {
         drawMarks();
         if (game.status === 'checkmate') {
           const square = findKing(game.pos.board, game.pos.turn);
-          if (square >= 0) void view.play({ kind: 'fall', square }).then(() => drawMarks()).catch(() => {});
+          if (square >= 0) void view.play({ kind: 'fall', square, still: true }).then(() => drawMarks()).catch(() => {});
         }
       },
     });

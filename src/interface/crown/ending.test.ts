@@ -140,6 +140,39 @@ it('shortens the second full ending in the same visit, including the return to t
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it('returns a full review to the timeline once and leaves the first real ending at full length', async () => {
+  const { replayMate, showMate } = await import('./ending');
+  const screen = new Stage() as unknown as HTMLElement;
+  const scene = { screen, board: screen, square: 63, army: [], cells: [], won: true,
+    king: 'Frost' as const, winner: 'king-flame-w', dark: true, plain: false, fast: false };
+  const review = { kneel: vi.fn(), land: vi.fn(), done: vi.fn() };
+  const stop = replayMate(scene, review);
+  await vi.dynamicImportSettled();
+  vi.advanceTimersByTime(1039);
+  expect(review.kneel).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(3440);
+  expect(review.kneel).toHaveBeenCalledOnce();
+  expect(review.land).toHaveBeenCalledOnce();
+  expect(review.done).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  stop();
+  expect(review.done).toHaveBeenCalledExactlyOnceWith('landed');
+  expect(screen.dataset.finale).toBeUndefined();
+  const game = play(showMate);
+  await vi.dynamicImportSettled();
+  game.reveal(true);
+  vi.advanceTimersByTime(3600);
+  expect(game.screen.dataset.finale).toBe('play');
+  vi.runAllTimers();
+  const skip = replayMate(scene, review);
+  await vi.dynamicImportSettled();
+  vi.advanceTimersByTime(400);
+  skip();
+  expect(review.done).toHaveBeenLastCalledWith('skipped');
+  expect(review.kneel).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 it.each([1, 420, 810, 1300, 2250, 2570, 3370, 4400])('a tap at %i ms ends the film and cancels later sounds', async ms => {
   const { showMate } = await import('./ending');
   const { screen, skip, reveal } = play(showMate);

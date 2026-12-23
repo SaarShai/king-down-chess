@@ -59,18 +59,33 @@ interface Mate extends Monarchs {
   won: boolean;
   plain: boolean;
   fast: boolean;
-  skip(): void;
 }
 
 /** The game owns the fall and the result deadline. This layer can leave at any point.
  * Once the card is ready, the last beat plays over it and never delays a game action. */
-export function showMate({ screen, board, cells, square, army, threats = [], king, dark, winner, won, plain, fast, skip }: Mate) {
+export function showMate(scene: Mate & { skip(): void }) {
+  return film(scene, scene.skip);
+}
+
+type Review = {
+  kneel(): void;
+  land(plate: HTMLElement, animate: Animate): void;
+  done(reason: 'landed' | 'skipped' | 'unavailable'): void;
+};
+export function replayMate(scene: Mate, review: Review) {
+  const finish = film(scene, undefined, review);
+  return () => finish(false);
+}
+
+function film({ screen, board, cells, square, army, threats = [], king, dark, winner, won, plain, fast }: Mate, skip?: () => void, review?: Review) {
   const root = layer(null, 'ending');
   root.setAttribute('aria-hidden', 'true');
   root.dataset.outcome = won ? 'win' : 'loss';
   const scope = new AbortController(), { signal } = scope, start = performance.now();
-  const pace = endingPace(won, fast, seenMate);
-  seenMate = true;
+  // An explicit replay gets the full cut at the player's speed. It does
+  // not consume the first live ending of a visit to an old game.
+  const pace = endingPace(won, fast, !review && seenMate);
+  if (!review) seenMate = true;
   void prepareSwell(won, signal).catch(() => {});
   const animations: Animation[] = [], timers: number[] = [];
   const animate: Animate = (node, keys, delay, duration, easing = 'linear') => {
@@ -78,7 +93,7 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
     animations.push(a);
     return a;
   };
-  function clear(landed = false) {
+  function clear(landed = false, missingArt = false) {
     if (signal.aborted) return;
     screen.removeEventListener('click', tap, { capture: true });
     screen.removeEventListener('keydown', key, { capture: true });
@@ -87,9 +102,11 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
     for (const a of animations) a.cancel();
     root.remove();
     delete screen.dataset.finale;
+    review?.done(missingArt ? 'unavailable' : landed ? 'landed' : 'skipped');
   }
   let ready = false;
-  const dismiss = () => { if (!signal.aborted && !ready) skip(); clear(); };
+  const dismiss = () => { if (!signal.aborted && !ready) skip?.(); clear(); };
+  const unavailable = () => review ? clear(false, true) : dismiss();
   function tap(e: MouseEvent) {
     // Only visible controls receive taps. A tap on the film cannot start a rematch.
     const target = e.target instanceof Element ? e.target : null;
@@ -106,8 +123,10 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
       e.preventDefault(); e.stopImmediatePropagation(); dismiss();
     } else if (e.key === 'Tab') dismiss();
   }
-  screen.addEventListener('click', tap, { capture: true, once: true });
-  screen.addEventListener('keydown', key, { capture: true });
+  if (!review) {
+    screen.addEventListener('click', tap, { capture: true, once: true });
+    screen.addEventListener('keydown', key, { capture: true });
+  }
   document.addEventListener('visibilitychange', () => { if (document.hidden) dismiss(); }, { signal });
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', e => { if (e.matches) dismiss(); }, { signal });
   window.addEventListener('resize', dismiss, { signal });
@@ -136,6 +155,13 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
     after(115, () => fallScene(root, king, dark, plain, animate, start, pace, signal, after));
     after(2980, () => returnLight(root, won, animate));
     fallScore(won, pace, signal, after);
+    if (review) {
+      // Return to the timeline without landing on, or counting up, the score again.
+      after(1040, review.kneel);
+      animate(root, [{ opacity: 1 }, { opacity: 0 }], 4100, 380, 'ease-in');
+      after(4480, () => clear(true));
+      return;
+    }
     after(4100, () => {
       // Puzzles supply their own controls and have no result card to land on.
       if (!ready) { dismiss(); return; }
@@ -145,14 +171,15 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
       const timer = settle(root, card, award, 640 * pace, () => clear(true), signal);
       if (timer != null) timers.push(timer);
     });
-  }).catch(dismiss);
-  after(670, () => { if (!root.querySelector('.crown-focus[data-painted], .crown-portrait[data-ready]')) dismiss(); });
-  after(1150, () => { if (!root.querySelector('.crown-focus[data-painted] .crown-diadem[data-ready]')) dismiss(); });
+  }).catch(unavailable);
+  after(670, () => { if (!root.querySelector('.crown-focus[data-painted], .crown-portrait[data-ready]')) unavailable(); });
+  after(1150, () => { if (!root.querySelector('.crown-focus[data-painted] .crown-diadem[data-ready]')) unavailable(); });
   after(impact, () => pulse('heavy'));
   after(title, () => pulse(won ? 'success' : 'error'));
   after(2530, () => {
     const { prize, jewel, plate } = trophy(won, { king, dark, winner });
     award = plate;
+    if (review) review.land(plate, animate);
     animate(prize, [{ opacity: 0 }, { opacity: 1 }], 3240, 105);
     animate(jewel, [
       { transform: won ? 'scale(1.38)' : 'scale(1.13) translateY(-10%)', opacity: 0, easing: 'ease-out' },
