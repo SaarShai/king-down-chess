@@ -494,7 +494,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
       this.crownKey = '';
       return;
     }
-    const { character, army } = this.currentBank!, at = crownFall(beaten), key = `${character}-crown-${at.turn}-${army}`;
+    const { character, army } = this.currentBank!, at = crownFall(character, beaten), key = `${character}-crown-${at.turn}-${army}`;
     const point = stage.scratch.set((x + Math.round(at.x*zoom))*2/scene.canvas.width-1, (y + Math.round(at.y*zoom))*2/scene.canvas.height-1, depth).unproject(scene.camera);
     // A resting crown must not ask for another frame.
     if (key === this.crownKey && point.distanceToSquared(this.crownAt) < 1e-10) return;
