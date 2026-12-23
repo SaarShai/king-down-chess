@@ -39,7 +39,8 @@ try {
       const fen = mode === 'result' ? '7k/6pp/8/8/8/R7/8/6MK w - - 0 1' : 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
       if (mode === 'result') {
         localStorage.setItem('kingdown.solo-launch-seen', '1');
-        Object.defineProperty(navigator, 'share', { value: async data => { window.resultShared = data.text; } });
+        Object.defineProperty(navigator, 'canShare', { value: data => data.files?.length === 1 && data.files[0].type === 'image/png' });
+        Object.defineProperty(navigator, 'share', { value: async data => { window.resultShared = data.text; window.resultFile = [data.files[0].name, data.files[0].size]; } });
       }
       localStorage.setItem('kingdown.save', JSON.stringify({ back: mode === 'result' ? '' : 'RNBQKBNR', fen, moves: [], white: 'human', black: mode === 'result' ? 'ai' : 'human', sound: false, pace: 'off' }));
     }, mode);
@@ -59,11 +60,15 @@ try {
         return result && getComputedStyle(result).opacity === '1';
       }, null, { timeout: 5000 });
       await page.evaluate(() => document.fonts.ready);
+      const crest = card.locator('h3.crown-crest > img:not(.crown-victor)');
+      await crest.evaluate(image => image.decode());
+      assert.equal(await page.locator('.crown-ending').count(), 0, 'reduced motion skips the cinematic');
+      assert.equal(await card.evaluate(el => el.getAnimations({ subtree: true }).length), 0, 'the result holds still');
       check(await card.count() === 1 && await card.getByRole('heading', { name: 'You win', exact: true }).isVisible(), `${width}×${height}: one card shows the win`);
       check(await button(card, 'Rematch').evaluate(node => node === document.activeElement), `${width}×${height}: Rematch takes focus`);
       const layout = await card.evaluate(card => {
         const box = node => node.getBoundingClientRect().toJSON();
-        const emblems = [...card.querySelectorAll('.play-result-seal, .kd-paper-diorama')].filter(n => n.checkVisibility());
+        const emblems = [...card.querySelectorAll('.play-result-seal, .kd-paper-diorama, h3.crown-crest > img:not(.crown-victor)')].filter(n => n.checkVisibility());
         const content = card.querySelectorAll('h3, .play-result-cause, .play-result-numbers p, .play-result-actions button');
         return { card: box(card), reader: box(card.closest('.play-reader')), emblems: emblems.length,
           parts: [...emblems, ...content].map(node => ({ label: node.textContent.trim() || 'emblem', visible: node.checkVisibility(), box: box(node) })) };
@@ -74,7 +79,7 @@ try {
       if (width === 768 && height === 1024) check(layout.card.height <= layout.reader.height,
         'the tablet result needs no scrolling for the last pixel');
       check(inside(layout.card, layout.reader), `${width}×${height}: the chronicle card fits in the reader`);
-      check(layout.emblems === (height >= 760 && width >= 370 ? 1 : 0), `${width}×${height}: one emblem where it fits`);
+      check(layout.emblems === 1, `${width}×${height}: exactly one emblem even on a small phone`);
       for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
       const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
       // This first win offers powers. The menu keeps New game and Share result within reach.
@@ -88,8 +93,16 @@ try {
       const menu = page.locator('dialog.game-menu-dialog[open]');
       await button(menu, 'New game').waitFor();
       await button(menu, 'Share result').click();
+      const picture = menu.locator('.crown-preview canvas');
+      await picture.waitFor();
+      assert.equal(await page.evaluate(() => window.resultShared), undefined);
+      const bytes = await picture.evaluate(c => new Promise(resolve => c.toBlob(blob => resolve(blob.size))));
+      assert.deepEqual(await picture.evaluate(c => [c.width, c.height]), [1200, 630]);
+      await button(menu, 'Share picture').click();
       await menu.getByText('Shared', { exact: true }).waitFor();
       assert.match(await page.evaluate(() => window.resultShared), /^King Down · I won by checkmate/);
+      assert.equal(await page.evaluate(() => window.resultShared), 'King Down · I won by checkmate in 1 turn.');
+      assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.png', bytes]);
       assertNoErrors(errors);
       evidence.push({ width, height, ...layout });
       await context.close();
