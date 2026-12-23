@@ -62,8 +62,10 @@ import { BOARD_Y, squareToWorld, TILE_SIZE } from './types';
 import { FEEL, FEEL_PORT, feelEase } from './feel-mix';
 import type { PreparePieceDrag } from '../tap';
 
+export const pixelFactory = () => import('./PixelFigures').then(m => m.loadFigures());
 export interface PapercraftBoardOptions {
-  figures?: Awaited<ReturnType<typeof import('./PixelFigures').loadFigures>>;
+  figures?: Awaited<ReturnType<typeof pixelFactory>>;
+  onFiguresChanged?: (pixel: boolean) => void;
   soloResult?: () => boolean;
   liveInput?: boolean;
   prepareDrag?: PreparePieceDrag;
@@ -349,7 +351,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   let movableCache: { pos: Position | null; squares: Set<number> } = { pos: null, squares: new Set() };
   const HOVER_LIFT = TILE_SIZE * 0.045;
   const cards = new Map<number, Card>();
-  const pixels = options.figures?.(scene, cache, () => !busy && !disposed && motionOn());
+  const breathing = () => !busy && !disposed && motionOn();
+  let pixels = options.figures?.(scene, cache, breathing);
   scene.pixels = pixels;
   element.dataset.figures = pixels ? 'pixel' : 'paper';
   const dying = new Set<AnimatedPaperPiece>();
@@ -632,6 +635,52 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     return p;
   }
   function rebuild() { setHover(null); for (const card of cards.values()) dropCard(card); cards.clear(); syncPieces(true); syncEffects(); applySelection(true); }
+
+  // Prepare the incoming army while the old one is still visible. The scene, picker,
+  // clock, position, selection and marks stay alive. Only the latest choice may commit.
+  let change = 0;
+  async function setFigures(style: 'paper' | 'pixel'): Promise<boolean> {
+    const own = ++change;
+    const current = () => !disposed && !contextLost && own === change;
+    if (!current()) return false;
+    if (!!pixels === (style === 'pixel')) return true;
+    const pins = new Set<string>();
+    try {
+      const make = style === 'pixel' ? await pixelFactory() : undefined;
+      if (!make) {
+        // Play may finish while the pictures decode, including a promotion.
+        for (;;) {
+          const before = position;
+          const urls = new Set([...cards.values()].map(c => stillBankOf(c.character, c.army).frames[0].url));
+          const pending = [...urls].filter(url => !pins.has(url));
+          await Promise.allSettled(pending.map(async url => {
+            await cache.load(url);
+            cache.pin(url);
+            pins.add(url);
+          }));
+          if (!current() || pending.some(url => !pins.has(url))) return false;
+          if (before === position) break;
+        }
+      }
+      if (!current()) return false;
+      if (busy) finish();
+      endIntro();
+      releasePose();
+      clearSelectionLift();
+      const previous = pixels;
+      pixels = make?.(scene, cache, breathing);
+      scene.pixels = symbols ? undefined : pixels;
+      element.dataset.figures = style;
+      options.onFiguresChanged?.(!!pixels);
+      if (!pixels) void moments.load();
+      rebuild();
+      previous?.dispose();
+      scene.requestRender();
+      return true;
+    } finally {
+      for (const url of pins) cache.unpin(url);
+    }
+  }
 
   // ----- hover, marks, states, selection -------------------------------------------------------------------------
   function movableSquares(): Set<number> {
@@ -1360,6 +1409,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   page.addEventListener('visibilitychange', hideMovement);
 
   const board: Board = {
+    setFigures,
     async ready() {
       const urls = [...cards.values()].map(c => c.piece.currentBank?.frames[0].url).filter((u): u is string => !!u && !u.startsWith('symbol:'));
       await wait(Promise.allSettled(urls.map(u => cache.load(u))), 5000);
