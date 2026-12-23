@@ -22,18 +22,59 @@
   }
 }
 @media (max-width: 500px) {
-  /* On phones the board fills the width. Place the sun from the cached title art above the
-     parapet and let the clouds fade behind the opponent's name. */
-  .play-game[data-layout=portrait]:has(.play-board-host[data-engine=papercraft] > .kd-paper-board)::before {
-    width: calc(var(--board) * 1.8);
-    height: calc(var(--board) * 1.2);
-    inset: calc(var(--board-y) - var(--board) * .754) auto auto calc(var(--board-x) - var(--board) * .175);
-    background: linear-gradient(90deg, #032338eb 5%, #03273ca6 28%, transparent 49%, #06293894 68%),
-      var(--vista) center / 100% 100% no-repeat;
-    opacity: 1;
-    mask-image: linear-gradient(90deg, transparent, #000 10%, #000 80%, transparent),
-      linear-gradient(transparent 28%, #0005 48%, #0007 55%, #000 61%, #000 67%, transparent 94%);
-    mask-composite: intersect;
+  /* The whole drop fits above the parapet on phones. The sun is at 73%, the village at 39%. */
+  .play-game[data-layout=portrait]:has(.play-board-host[data-engine=papercraft] > .kd-paper-board) {
+    /* Separate the two banks at the dark ridge below the sun. Keep both behind the
+       opponent and menu even on a short screen where these overlap the horizon. */
+    &::before, &::after {
+      width: calc(var(--board) * 1.2);
+      height: calc(var(--board) * .4);
+      inset: calc(var(--board-y) - var(--board) * .33) auto auto calc(var(--board-x) - var(--board) * .14);
+      background: linear-gradient(90deg, #02202d77 17%, transparent 32%, transparent 78%, #041e2d91),
+        url('/ui/papercraft/crossing.webp') center / 100% 100% no-repeat;
+      opacity: 1;
+      mask-image: linear-gradient(90deg, transparent, #000 10%, #000 94%, transparent),
+        linear-gradient(transparent, #0007 38%, #000 64%, #000 96%, transparent);
+      mask-composite: intersect;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      &::after {
+        content: '';
+        position: absolute;
+        pointer-events: none;
+        z-index: -1;
+        mask-image: linear-gradient(90deg, transparent, #000 10%, #000 94%, transparent),
+          linear-gradient(transparent 69%, #000 75%, #000 96%, transparent);
+      }
+    }
+  }
+}
+
+/* The camera stays locked to the playing surface. Look past it down the ravine as a
+   turn passes. Explicit transition-property: none also ends a shift already in flight. */
+.play-game:has(.play-board-host > .kd-river) {
+  &::before, &[data-layout=portrait]::after, & .play-board-host::before, & :is(.kd-water, .kd-river, .kd-cliff) {
+    transition: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .play-game:has(.play-board-host[data-calm=false] > .kd-river) {
+    /* Whole pixels at rest keep the spire and the fine gold treads in focus. */
+    --glance: 1px;
+    @media (max-width: 500px), (max-height: 516px) { --glance: .5px; }
+    &:not(:has(.play-board[data-steady])) {
+      &::before, &[data-layout=portrait]::after, & .play-board-host::before, & :is(.kd-water, .kd-river, .kd-cliff) {
+        transition: translate 620ms cubic-bezier(.3, .06, .15, 1);
+      }
+    }
+    &:is([data-state=thinking], [data-watching]) {
+      &::before { translate: calc(-2 * var(--glance)) calc(-2 * var(--glance)); }
+      & .play-board-host::before, & .kd-water {
+        translate: calc(-4 * var(--glance)) calc(-3 * var(--glance));
+      }
+      &[data-layout=portrait]::after, & .kd-river { translate: calc(-12 * var(--glance)) calc(-6 * var(--glance)); }
+      & .kd-cliff { translate: calc(2 * var(--glance)) var(--glance); }
+    }
   }
 }
 
@@ -186,9 +227,143 @@
   100% { opacity: 0; transform: translateX(110%); }
 }
 
+/* The water meets the valley floor well below the court. Align each pool with its
+   falls at 16% of the painting. Only the east bend shows the island and village. */
+.kd-river {
+  position: absolute;
+  pointer-events: none;
+  z-index: -2;
+  background: url('/ui/papercraft/river.webp') center / 100% 100% no-repeat;
+  opacity: .9;
+}
+.kd-river.west {
+  --span: calc(var(--board) * .72);
+  width: var(--span);
+  aspect-ratio: 2.5;
+  right: calc(103% - var(--span) * .16);
+  top: calc(var(--horizon) + var(--board) * .65);
+  transform: scaleX(-1);
+  mask-image: linear-gradient(90deg, transparent, #000 13%, #000 40%, transparent 56%),
+    linear-gradient(transparent, #000 32%, #000 61%, transparent 95%);
+  mask-composite: intersect;
+}
+.play-game[data-form=wide] .play-board-host[data-engine=papercraft] {
+  --sill: calc(var(--rail-top) + var(--rail-h) + 32px);
+  --room: max(0px, 100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - var(--sill));
+  --channel: calc(var(--gap) - 24px);
+  --bank: calc(var(--sill) + var(--board) / 14 - var(--board-y));
+}
+/* The east cascade passes through the narrow gap next to the panel. Carry a thread
+   of water into the pool and fade out the flying spray before it reaches the brass. */
+.play-game[data-form=wide] .play-board-host[data-engine=papercraft]:has(> .kd-river)::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: -2;
+  top: 54%;
+  left: 100%;
+  width: var(--channel);
+  height: calc(var(--bank) + var(--room) * .19 - 54%);
+  background:
+    radial-gradient(ellipse 80% 9% at 52% 94%, #c4f0ed8f, transparent),
+    url('/ui/papercraft/river.webp') calc(var(--channel) * .63 - var(--board) * .101) top / calc(var(--board) * .7) 296% no-repeat;
+  mask-image: linear-gradient(transparent, #000 48%, #000 92%, transparent),
+    linear-gradient(90deg, transparent, #000 32%, #000 73%, transparent);
+  mask-composite: intersect;
+  opacity: .39;
+}
+.play-game[data-form=wide] .kd-water.east {
+  --edge: max(0px, var(--board) * .061 - var(--channel));
+  mask-image: linear-gradient(90deg, transparent var(--edge), #000 calc(var(--edge) + 8px));
+}
+.play-game[data-form=wide] .kd-river.east {
+  /* Centre the bend in the free space under the controls, keeping the whole panel clear. */
+  --span: clamp(var(--board) * .8, var(--rail) * 1.5, var(--board) * 1.08);
+  --depth: min(var(--span) * .4, var(--room) * 1.86);
+  --cut: max(0px, (var(--depth) - var(--room)) / 2);
+  width: var(--span);
+  height: var(--depth);
+  left: calc(103.25% - var(--span) * .16);
+  top: calc(var(--bank) - var(--cut));
+  background-image:
+    radial-gradient(ellipse .78% 2% at 66.1% 43%, #ffffd3 12%, #ffb332b3 32%, transparent),
+    radial-gradient(ellipse 1.3% 3% at 61.8% 50.8%, #fffbc2 7%, #ffb332a8 26%, transparent),
+    radial-gradient(ellipse 1% 2.4% at 59.6% 50.1%, #ffec9b 11%, #ffb332a8 29%, transparent),
+    url('/ui/papercraft/river.webp');
+  mask-image: linear-gradient(90deg, transparent, #000 16%, #000 82%, transparent),
+    linear-gradient(transparent var(--cut), #000 calc(var(--cut) + 15%), #000 76%, transparent);
+  mask-composite: intersect;
+}
+.play-game[data-layout=wide]:not([data-form=wide]) .kd-river.east { display: none; }
+@media (min-width: 501px) {
+  .play-game[data-layout=portrait] .kd-river.east {
+    left: 94.3%;
+    top: 72%;
+    width: 56%;
+    aspect-ratio: 2.5;
+    mask-image: linear-gradient(90deg, transparent, #000 14%, #000 82%, transparent),
+      linear-gradient(transparent, #000 34%, #000 67%, transparent);
+    mask-composite: intersect;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .play-board-host[data-calm=false] > .kd-river::before,
+  .play-board-host[data-calm=false] > .kd-river::after {
+    content: '';
+    position: absolute;
+    inset: 37% 44% 30% 30%;
+    background:
+      radial-gradient(ellipse 6% 4% at 11% 16%, #fffde1 28%, #ffe48296 47%, transparent),
+      radial-gradient(ellipse 3% 5% at 20% 13%, #ffffe9 48%, transparent),
+      radial-gradient(ellipse 7% 5% at 36% 17%, #fffed2 42%, transparent),
+      radial-gradient(ellipse 4% 4% at 39% 24%, #fff 40%, transparent),
+      radial-gradient(ellipse 4% 6% at 53% 34%, #fffdeb 42%, transparent),
+      radial-gradient(ellipse 7% 3% at 61% 52%, #fffde7 49%, transparent),
+      radial-gradient(ellipse 4% 5% at 57% 59%, #fff8b0 48%, transparent),
+      radial-gradient(ellipse 7% 4% at 72% 72%, #fffed6 43%, transparent),
+      radial-gradient(ellipse 4% 5% at 85% 86%, #fff 37%, transparent),
+      radial-gradient(ellipse 8% 3% at 94% 93%, #fff6ac 42%, transparent),
+      radial-gradient(ellipse 23% 19% at 36% 19%, #ffda7299, transparent),
+      radial-gradient(ellipse 14% 24% at 57% 55%, #ffcb5b91, transparent);
+    animation: kd-ripples 1.97s -.28s linear infinite;
+  }
+  .play-board-host[data-calm=false] > .kd-river::after {
+    inset: 39% 42% 27% 34%;
+    animation-duration: 1.37s;
+    animation-delay: -1.02s;
+  }
+  .play-board-host[data-calm=false] > .kd-river.west::before {
+    inset: 27% 71% 46% 5%;
+    background:
+      radial-gradient(ellipse 17% 4% at 48% 28%, #fffee8 27%, transparent),
+      radial-gradient(ellipse 7% 5% at 57% 33%, #fffbc9 31%, transparent),
+      radial-gradient(ellipse 10% 6% at 33% 38%, #d9ffff 42%, transparent),
+      radial-gradient(ellipse 30% 41% at 48% 28%, #cafcfff2, transparent);
+  }
+  .play-board-host[data-calm=false] > .kd-river.west::after {
+    inset: 12% 68% 51% 3%;
+    background: radial-gradient(ellipse closest-side, #dcffff85, #8cdcec4d 46%, transparent);
+    animation: kd-mist 4.2s -2s ease-in-out infinite;
+  }
+}
+@keyframes kd-ripples {
+  0%, 39%, 100% { opacity: 0; }
+  13%, 58%, 78% { opacity: 1; }
+  31%, 69%, 92% { opacity: .41; }
+  0% { transform: var(--start-ripple, translate(-5%,-4%) scaleX(.86)); }
+  100% { transform: var(--end-ripple, translate(7%,8%) scaleX(1.07)); }
+}
+@keyframes kd-mist {
+  0%, 100% { opacity: 0; }
+  30%, 64% { opacity: .73; }
+  0% { transform: translate(2%,14%) scale(.68); }
+  100% { transform: translate(18%,-16%) scale(1.25); }
+}
+
 /* Water follows the sharp arc over each cliff, spreading into spray lower in the gorge. */
 @media (min-width: 501px) and (prefers-reduced-motion: no-preference) {
   .play-board-host[data-calm=false] > .kd-water {
+    --bend: 48%;
     display: block;
     width: 6%;
     height: 42%;
@@ -197,11 +372,15 @@
     background: radial-gradient(ellipse 50% 10% at 55% 10%, #ffffc438, transparent);
   }
   .play-board-host[data-calm=false] > .kd-water.east {
+    --bend: 20%;
     left: 100.1%;
     top: calc(var(--horizon) + var(--board) * .497);
     scale: -1 1;
     height: 32%;
     opacity: .87;
+  }
+  .play-game[data-form=wide] .play-board-host[data-calm=false] > .kd-water.east {
+    height: max(32%, var(--bank) + var(--room) * .19 - var(--horizon) - var(--board) * .497);
   }
   .kd-spray {
     position: absolute;
@@ -213,34 +392,68 @@
       radial-gradient(ellipse 9% 3% at 40% 38%, #fff7dc 52%, transparent),
       radial-gradient(ellipse 4% 4% at 48% 66%, #fff4bb 39%, transparent),
       radial-gradient(ellipse 21% 10% at 40% 38%, #fff9ce99, transparent);
-    animation: kd-glitter 2.9s -.84s linear infinite;
+    animation: kd-glitter 2.09s -.84s linear infinite;
   }
-  .east > .kd-spray { animation-duration: 3.2s; animation-delay: -1.8s; }
+  .east > .kd-spray { animation-duration: 2.47s; animation-delay: -1.8s; }
   .kd-water::before, .kd-water::after {
     content: '';
     position: absolute;
     inset: 0 0 71%;
     background:
       radial-gradient(ellipse 7% 12% at 44% 31%, #fffcdd 25%, transparent 78%),
-      radial-gradient(ellipse 5% 7% at 68% 46%, #ffffef 40%, transparent),
-      radial-gradient(ellipse 6% 33% at 73% 70%, #d7faff 18%, transparent),
-      radial-gradient(ellipse 5% 16% at 32% 62%, #fff8e7 21%, transparent),
-      radial-gradient(ellipse 10% 41% at 46% 52%, #bdedf6b8, transparent),
-      radial-gradient(ellipse 50% 50%, #b5e8ff96, transparent);
-    animation: kd-falls 2.3s -.89s linear infinite;
+      radial-gradient(ellipse 4% 6% at 68% 46%, #ffffef 40%, transparent),
+      radial-gradient(ellipse 5% 28% at 69% 70%, #dcfaff 22%, transparent),
+      radial-gradient(ellipse 4% 17% at 32% 62%, #fff8e7 23%, transparent),
+      radial-gradient(ellipse 3% 23% at 39% 74%, #ecffff 31%, transparent),
+      radial-gradient(ellipse 3% 24% at 55% 26%, #fffbd5 21%, transparent),
+      radial-gradient(ellipse 11% 47% at 49% 52%, #bcf6ffca, transparent),
+      radial-gradient(ellipse 45% 50%, #b5e8ff96, transparent);
+    animation: kd-falls 1.78s -.89s linear infinite;
   }
-  .kd-water::after { animation-duration: 1.85s; animation-delay: -1.65s; margin-left: 13%; }
-  .kd-water.east::before { animation-duration: 1.9s; animation-delay: -.45s; }
-  .kd-water.east::after { animation-delay: -1.26s; animation-duration: 2.25s; }
+  .kd-water::after { animation-duration: 1.53s; animation-delay: -1.48s; margin-left: 19%; }
+  .kd-water.east::before { animation-duration: 1.71s; animation-delay: -.45s; }
+  .kd-water.east::after { animation-delay: -1.26s; animation-duration: 1.98s; }
 }
 @media (max-width: 500px) and (orientation: portrait) {
-  .play-board-host[data-calm=false] .kd-cloud {
-    background-image: var(--vista);
-    background-size: 460% auto;
-    background-position: 40% 48%;
-    top: 2%;
-    height: 6%;
+  .kd-river.west { display: none; }
+  .kd-river.east {
+    /* The bright bend spans x=53–75% and y=72–86% of the crossing painting. */
+    top: calc(var(--board) / 14 - var(--board) * .042);
+    left: 49.6%;
+    width: 26.4%;
+    height: calc(var(--board) * .056);
+    background: none;
   }
+  .play-board-host[data-calm=false] > .kd-river.east::before,
+  .play-board-host[data-calm=false] > .kd-river.east::after {
+    --start-ripple: translate(1%, -1%);
+    --end-ripple: translate(-2%, 2%);
+    inset: 0;
+    background:
+      radial-gradient(ellipse 7% 6% at 88% 18%, #ffffea 47%, transparent),
+      radial-gradient(ellipse 4% 6% at 72% 38%, #fff9d7 46%, transparent),
+      radial-gradient(ellipse 5% 7% at 82% 55%, #fffdeb 47%, transparent),
+      radial-gradient(ellipse 5% 5% at 51% 69%, #fff7c6 43%, transparent),
+      radial-gradient(ellipse 5% 6% at 32% 80%, #fffed8 46%, transparent),
+      radial-gradient(ellipse 29% 31% at 76% 42%, #ffdc5980, transparent);
+  }
+  .play-board-host[data-calm=false] .kd-cloud {
+    background-image: url('/ui/papercraft/crossing.webp');
+    background-size: 630% auto;
+    background-position: 62% 52%;
+    left: 62%;
+    width: 19%;
+    top: -3.8%;
+    height: 4.8%;
+    animation-name: kd-haze;
+    animation-duration: 10s;
+    animation-direction: alternate;
+  }
+}
+@keyframes kd-haze {
+  0% { opacity: .09; transform: translateX(-2%); }
+  65% { opacity: .44; }
+  100% { opacity: .19; transform: translateX(14%); }
 }
 @keyframes kd-glitter {
   0%, 35%, 67%, 100% { opacity: 0; }
@@ -253,10 +466,11 @@
 }
 @keyframes kd-falls {
   0% { opacity: 0; transform: translate(-6%, -32%) rotate(-22deg) scaleY(.26); }
-  13% { opacity: .79; transform: translate(12%, -19%) rotate(-16deg) scaleY(.44); }
-  34% { opacity: .62; transform: translate(37%, 14%) rotate(-7deg) scaleY(.7); }
-  68% { opacity: .42; transform: translate(52%, 111%) rotate(-3deg) scaleY(1.2); }
-  100% { opacity: 0; transform: translate(67%, 238%) scaleY(1.55); }
+  13% { opacity: .89; transform: translate(calc(var(--bend) * .25), -19%) rotate(-16deg) scaleY(.44); }
+  34% { opacity: .72; transform: translate(calc(var(--bend) * .74), 14%) rotate(-7deg) scaleY(.7); }
+  60% { opacity: .65; transform: translate(var(--bend), 89%) rotate(-2deg) scaleY(1.18); }
+  84% { opacity: .48; transform: translate(var(--bend), 184%) scaleY(1.55); }
+  100% { opacity: 0; transform: translate(calc(var(--bend) * .82), 259%) scaleY(1.1); }
 }
 
 /* The front tread continues from the 3D plinth out to the cliff. Keep the ledge behind the input area. */
@@ -295,11 +509,34 @@
 }
 .kd-cliff::after { left: 74.1%; }
 @media (prefers-reduced-motion: no-preference) {
+  .play-board-host[data-calm=false] .kd-mist::before,
+  .play-board-host[data-calm=false] .kd-mist::after {
+    content: '';
+    position: absolute;
+    inset: 21% 67% 32% -8%;
+    background:
+      radial-gradient(ellipse 43% 31% at 57% 61%, #8dc8db63, transparent),
+      radial-gradient(ellipse 45% 27% at 34% 44%, #c0f0fca8, transparent),
+      radial-gradient(ellipse 24% 42% at 33% 46%, #6badca91, transparent);
+    animation: kd-drift 8.4s -2.4s ease-in-out infinite;
+  }
+  .play-board-host[data-calm=false] .kd-mist::after {
+    inset-inline: 67% -8%;
+    scale: -1 1;
+    animation-duration: 6.8s;
+    animation-delay: -5.2s;
+  }
   .play-board-host[data-calm=false] > .kd-cliff::before,
   .play-board-host[data-calm=false] > .kd-cliff::after {
     animation: kd-brazier 3.8s ease-in-out infinite alternate;
   }
   .play-board-host[data-calm=false] > .kd-cliff::after { animation-delay: -2.7s; animation-duration: 4.6s; }
+}
+@keyframes kd-drift {
+  0% { opacity: 0; transform: translate(-18%, 21%); }
+  34% { opacity: .44; }
+  64% { opacity: .19; }
+  100% { opacity: 0; transform: translate(41%, -8%); }
 }
 @keyframes kd-brazier {
   0%, 55%, 100% { opacity: .29; transform: scale(.9); }

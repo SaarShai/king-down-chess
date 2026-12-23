@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { dressLanding } from './Landscape';
+import { dressLanding, steadyOnPress } from './Landscape';
 
 // CSS supplies all movement. Loading the scenery installs only decorative layers.
 class Layer {
@@ -20,8 +20,27 @@ it('attaches a single set of decorative layers to the current landing only', () 
   host.append(cliff);
   dressLanding(canvas);
   dressLanding(canvas);
-  expect(host.children.slice(1).map(c => c.className)).toEqual(['kd-water west', 'kd-water east', 'kd-cloud', 'kd-standard']);
-  expect(cliff.children.map(c => c.className)).toEqual(['kd-coals west', 'kd-coals east']);
+  expect(host.children.slice(1).map(c => c.className)).toEqual([
+    'kd-river west', 'kd-water west', 'kd-river east', 'kd-water east', 'kd-cloud', 'kd-standard',
+  ]);
+  expect(cliff.children.map(c => c.className)).toEqual(['kd-coals west', 'kd-coals east', 'kd-mist']);
   expect([...cliff.children, ...host.children.slice(1)].every(c => c.ariaHidden === 'true')).toBe(true);
   expect(() => dressLanding({ parentElement: null } as HTMLCanvasElement)).not.toThrow();
+});
+
+it('settles the view for the aiming finger and releases on lift, cancellation or a hidden page', () => {
+  const doc = Object.assign(new EventTarget(), { defaultView: new EventTarget() });
+  let held = false;
+  const board = {
+    ownerDocument: doc, querySelector: () => ({}),
+    setAttribute: () => { held = true; }, removeAttribute: () => { held = false; },
+  };
+  const down = { isPrimary: true, pointerId: 4, target: { closest: () => board } } as unknown as PointerEvent;
+  for (const type of ['pointerup', 'pointercancel', 'visibilitychange', 'blur']) {
+    steadyOnPress(down);
+    doc.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 5 }));
+    expect(held).toBe(true);
+    (type === 'blur' ? doc.defaultView : doc).dispatchEvent(Object.assign(new Event(type), { pointerId: 4 }));
+    expect(held).toBe(false);
+  }
 });
