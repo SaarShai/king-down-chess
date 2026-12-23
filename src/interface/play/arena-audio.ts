@@ -1,10 +1,12 @@
-import { onDrama, type DramaEvents } from './drama';
+import { colorOf, G, typeOf } from '../../rules/engine';
+import { onDrama, type DramaEvents, type PieceName } from './drama';
 import { storedChoice, storeChoice } from './saved';
 import { hasSharedAudioContext, useAmbientAudio } from '../../render/audio-context';
+import type { VoiceMoment } from '../../render/voice-lines';
 import { soundtrack, type ReadBoard } from './score';
 
 const KEY = 'kingdown.crowd', VOICES = 'kingdown.voices';
-const VOICES_DEFAULT = false;
+const VOICES_DEFAULT = true;
 const CROWD_AVAILABLE = false;
 
 /** The public event stream has no search data. Only count a turn once the board hands it over. */
@@ -61,16 +63,38 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     online = mode === 'online';
     match = !over;
     moves = [];
+    bites = 0; mated = false;
     audience?.reset();
     warm();
   });
+  // The figures speak for themselves: yours when they walk, strike, fall or stand in check. The other army stays silent.
+  let bites = 0, mated = false, horn = false;
+  const say = (piece: PieceName | null, moment: VoiceMoment, nth?: number) => {
+    if (canSpeak() && cast) voices?.say(piece, cast.kings[cast.you], moment, { nth, horn });
+  };
   const yieldToHit = (move: DramaEvents['moveStaged']) => { if (move.captured.length || move.cast) voices?.fade(); };
-  onDrama('moveStaged', yieldToHit);
-  onDrama('replyMove', yieldToHit);
+  onDrama('moveStaged', move => {
+    horn = move.check !== null;
+    yieldToHit(move);
+    if (move.yours && !move.cast && !move.captured.length) say(move.piece, 'move');
+  });
+  onDrama('replyMove', move => { mated = move.mate; horn = move.check !== null; yieldToHit(move); });
+  onDrama('undo', move => { if (move.captured.length) bites = Math.max(0, bites - 1); });
+  onDrama('contact', ({ yours, piece, captured }) => {
+    if (!cast) return;
+    if (!yours) { if (captured.side === cast.you) say(captured.piece, 'fall'); return; }
+    if (captured.side === cast.you) return;
+    bites++;
+    if (piece === 'beast' && bites > 1) { if (bites < 4) say(piece, 'again', bites - 2); }
+    else say(piece, piece === 'paladin' && captured.piece !== 'pawn' ? 'leave' : 'take');
+  });
+  onDrama('powerCast', ({ yours }) => { if (yours) say('king', 'power'); });
+  onDrama('check', ({ yours }) => { if (yours && !mated) seen(() => say('king', 'check')); });
   onDrama('moveCommitted', remember);
   onDrama('replyMove', remember);
   onDrama('handOver', ({ check }) => {
     voices?.target();
+    bites = 0;
     const turn = moves;
     moves = [];
     const update = score.handover(turn, check !== null);
@@ -81,8 +105,13 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     seen(() => {
       score.end();
       if (audible()) audience?.end(result, how === 'checkmate');
-      match = false;
       voices?.stop();
+      if (result !== 'draw') {
+        const won = result === 'win', name = cast && voices?.has(cast.kings[cast.you], won ? 'win' : 'lose') ? 'king' : 'guard';
+        const you = cast?.you;
+        if (name === 'king' || game?.().pos.board.some(code => code && colorOf(code) === you && typeOf(code) === G)) say(name, won ? 'win' : 'lose');
+      }
+      match = false;
     });
     moves = [];
   });

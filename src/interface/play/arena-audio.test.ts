@@ -7,13 +7,15 @@ import { getSharedAudioContext, resetSharedAudioContextForTest } from '../../ren
 
 const crowd = vi.hoisted(() => ({ warm: vi.fn(), turn: vi.fn(), end: vi.fn(), stop: vi.fn(), reset: vi.fn() }));
 vi.mock('../../render/crowd', () => crowd);
+const voices = vi.hoisted(() => ({ warm: vi.fn(), say: vi.fn(), has: vi.fn(() => true), move: vi.fn(), target: vi.fn(), tap: vi.fn(), fade: vi.fn(), stop: vi.fn(), reset: vi.fn() }));
+vi.mock('../../render/voices', () => voices);
 afterEach(() => { drama.left(); vi.unstubAllGlobals(); resetSharedAudioContextForTest(); });
 
-it('keeps the crowd unavailable even with a stored preference and leaves voices off until selected', () => {
+it('keeps the crowd unavailable even with a stored preference and lets the figures speak from the start', () => {
   vi.stubGlobal('document', new EventTarget());
   vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'kingdown.crowd' ? 'on' : null, setItem: vi.fn() });
   const audio = arenaAudio(true);
-  expect(audio.voices).toBe(false);
+  expect(audio.voices).toBe(true);
   audio.setCrowd(true);
   expect(audio.crowd).toBeUndefined();
   expect(localStorage.setItem).not.toHaveBeenCalled();
@@ -65,4 +67,33 @@ it('ignores staged captures, undone moves, thought, restored turns, replay and h
   audio.revealed();
   expect(crowd.stop).toHaveBeenCalled();
   expect(crowd.end).not.toHaveBeenCalled();
+});
+
+it('lets your own figures speak at a blow, a fall and the end, and keeps the other army and a muted game silent', async () => {
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
+  vi.stubGlobal('AudioContext', class { state = 'running'; });
+  getSharedAudioContext();
+  const game = new Game(), audio = arenaAudio(true, () => game);
+  game.load(game.context.fromFen('4k3/pp3ppp/8/8/3b4/8/PP1Q1PPP/4K3 w - - 0 9'));
+  const move = game.legal.find(m => m.captures.length)!, king = game.context.rules.kings[0]?.king;
+  drama.start(game, game.pos, 0, 'bot', false, false);
+  audio.boardReady();
+  await vi.dynamicImportSettled();
+  voices.say.mockClear();
+  drama.contact({ before: game.pos, move }, move.captures[0], true);
+  expect(voices.say.mock.calls.map(call => [call[0], call[2]])).toEqual([['queen', 'take']]);
+  if (king) expect(voices.say.mock.calls[0][1]).toBe(king);
+  voices.say.mockClear();
+  drama.start(game, game.pos, 1, 'bot', false, false);
+  drama.contact({ before: game.pos, move }, move.captures[0], true);
+  expect(voices.say.mock.calls.map(call => [call[0], call[2]])).toEqual([['bishop', 'fall']]);
+  voices.say.mockClear();
+  drama.ended(game, 'resignation');
+  expect(voices.say).toHaveBeenCalledOnce();
+  expect(['win', 'lose']).toContain(voices.say.mock.calls[0][2]);
+  drama.start(game, game.pos, 0, 'bot', false, false);
+  audio.setVoices(false);
+  voices.say.mockClear();
+  drama.contact({ before: game.pos, move }, move.captures[0], true);
+  expect(voices.say).not.toHaveBeenCalled();
 });
