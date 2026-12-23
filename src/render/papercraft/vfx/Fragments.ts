@@ -15,13 +15,20 @@ const scraps = Array.from({length:22},(_,i) => ({
   range: .48+seed(i+131)*.77,
 }));
 
+export const SHATTER_MS = COLLAPSE_MS*.49;
+const GROUND = .67;
+const plateLife = 21;
+/** The leading plate touching the tile sets the start of the clatter. */
+export const CLATTER_MS = SHATTER_MS + Math.min(...scraps.filter((_,i)=>i%6===0)
+  .map(p=>p.lag+GROUND*(p.life+plateLife)));
+
 /** Start at the fold, rebound once at the stone and lie flat for the fade. */
 export function paperHeight(t: number, height: number) {
-  if (t < .67) {
-    const k = clamp(t/.67);
+  if (t < GROUND) {
+    const k = clamp(t/GROUND);
     return (1-k)*(height+1.62*k);
   }
-  const bounce = clamp((t-.67)/.21);
+  const bounce = clamp((t-GROUND)/.21);
   return .29*bounce*(1-bounce);
 }
 
@@ -60,13 +67,13 @@ function plate(air: Brush, a: number, r: number, spin: number, flat: number, alp
  * silhouette. Keep the shadows on the board as the creases catch the light. */
 export function fragments({air,floor}: StrikeInk, at: Vector3, ms: number, code: number,
                           dx: number, dy: number, light: number) {
-  const age = ms-COLLAPSE_MS*.49;
+  const age = ms-SHATTER_MS;
   if (age<0 || age>410) return;
   const dark = !!colorOf(code), stone = typeOf(code)===R;
   floor.tile(at.x,at.z);
   for (let i=0;i<scraps.length;i++) {
     const p = scraps[i], broad = i%6===0;
-    const t = (age-p.lag)/(p.life+(broad ? 21 : 0));
+    const t = (age-p.lag)/(p.life+(broad ? plateLife : 0));
     if (t<=0 || t>=1) continue;
     const out = 1-(1-t)**2;
     const h = paperHeight(t,p.height);
@@ -88,7 +95,7 @@ export function fragments({air,floor}: StrikeInk, at: Vector3, ms: number, code:
       const length = (.046+p.length*1.22)*(1-.28*flat);
       plate(air,angle,length,angle*1.87,flat,alpha,dark,stone,light,p.y);
       floor.spot(x,z,.33,.16,0x0b0c23,alpha*(.35+.48*flat),1);
-      const bounce = clamp(1-Math.abs(t-.67)/.09);
+      const bounce = clamp(1-Math.abs(t-GROUND)/.09);
       floor.spot(x,z,.39,.26,light,alpha*bounce*.65);
       continue;
     }

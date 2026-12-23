@@ -1022,8 +1022,12 @@ export class PaperVfx {
       for (const b in run.events) if (time >= run.events[b] && !run.firedBeats.has(b)) { run.firedBeats.add(b); run.onBeat?.(b); }
       if (run.done) continue;
       const tl = run.inst.timeline, frame = run.frame;
-      if (run.strike && !this.reducedMotion) run.strike.update((time - run.events.contact) * 1000 / run.pace);
       let pending = false, waiting = false;
+      if (run.strike && !this.reducedMotion) {
+        const age = (time-run.events.contact)*1000/run.pace;
+        run.strike.update(age);
+        pending = run.strike.cooling(age);
+      }
       for (let i = 0; i < tl.tracks.length; i++) {
         const s = run.tracks[i];
         const type = tl.tracks[i].type;

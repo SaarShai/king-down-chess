@@ -16,6 +16,7 @@ import { dive } from './Dive';
 import { feather, hammer } from './Grace';
 import { arms, weapon, type Arm } from './Weapons';
 import { fragments } from './Fragments';
+import { COOL_MS, Embers, flare, temper } from './Embers';
 
 const clamp = (v: number) => Math.max(0, Math.min(v, 1));
 const smooth = (v: number) => { const t = clamp(v); return t*t*(3-2*t); };
@@ -74,6 +75,7 @@ export class Strike {
   private readonly raised = new THREE.Vector2();
   private planted?: THREE.Vector3;
   private readonly neighbours: Flinch[] = [];
+  private readonly embers?: Embers;
   private mirror = 1;
   private posed = true;
   private lit = true;
@@ -113,6 +115,8 @@ export class Strike {
       this.beast ? .83 + .1*this.tier : id==='paper-lunge' ? .245 : this.heavy ? 1.13 : 1.32;
     this.depth = rehearsal ? 0 : emphasis*env.lens.history.take(id);
     if (rehearsal) return;
+    const tint = temper(id);
+    if (inst.victim && tint) this.embers = new Embers(tint,this.bow ? 28 : this.knight ? 23 : this.queen ? 17 : 13);
     if (inst.victim) this.target = new Stance(inst.victim.hingeGroup);
     for (const p of env.host.allPieces()) {
       if (p === inst.victim || p === striker || p.square < 0) continue;
@@ -302,9 +306,10 @@ export class Strike {
       this.striker.setFlash(this.bow ? 0 : .046*k,this.palette.tint,side*this.mirror*cast*(this.bow ? .44 : .72));
       this.inst.victim?.setFlash(.06*k,this.palette.tint,-side*edge*(this.bow ? .63 : 1));
     } else if (!this.heavy && ms<240) this.striker.setFlash(.15*k*this.power, this.palette.tint);
-    if (ms >= 330) { this.extinguish(); return; }
-    if (ms > 32) for (const n of this.neighbours)
-      n.update(ms,this.power,this.env.ink.floor,this.heavy ? undefined : this.palette.tint);
+    if (ms >= (this.embers ? 451 : 330)) { this.extinguish(); return; }
+    const echo = this.embers && ms>180 ? flare(ms) : 0;
+    if (ms>=0) for (const n of this.neighbours)
+      n.update(ms,this.power,this.env.ink.floor,this.heavy ? undefined : this.palette.tint,echo,this.embers?.light.tint);
   }
 
   private extinguish(): void {
@@ -315,8 +320,19 @@ export class Strike {
     for (const n of this.neighbours) n.reset(!this.heavy);
   }
 
+  cooling(ms: number): boolean {
+    return !!this.embers && ms<COOL_MS;
+  }
+
   update(ms: number): void {
     if (ms < -this.lead) return;
+    if (ms>=0 && this.embers && this.inst.victim) {
+      const a = this.bow?.bearing;
+      const dx = a!=null ? Math.cos(a) : this.queen ? this.side : this.x;
+      const dy = a!=null ? Math.sin(a) : this.queen ? this.y*.41 : this.y;
+      this.embers.draw(this.env.ink,this.inst.victim.root.position,ms,dx,dy);
+    }
+    if (ms>620 && !this.heavy && !this.posed && !this.lit) return;
     if (!this.contact && ms >= 0) { this.contact = true; ms = 0; }
     const out = this.queen ? smooth((ms - 242)/248) : this.tier===2 ? smooth((ms-301)/241)
       : this.knight || this.bow ? smooth((ms-195)/245) : smooth((ms - 126)/244);
@@ -428,7 +444,7 @@ export class Strike {
     const body = this.inst.victim?.root.position;
     if (body && (this.knight || this.bow || this.paladin)) {
       // The second impulse comes from the moving body rather than the now empty square.
-      const trail = smooth(ms/161)*(1-smooth((ms-213)/235));
+      const trail = smooth(ms/161)*(1-smooth((ms-185)/198));
       floor.tile(body.x,body.z);
       floor.spot(0,.56,1.19,1.13,pool,trail*(this.bow ? .57 : .81));
       floor.spot(0,.39,.67,.55,edge,trail*(this.bow ? .39 : .74));
