@@ -1,9 +1,19 @@
 import { expect, it } from 'vitest';
 import type { DramaMove } from '../drama';
-import { gaze, recoil } from './gaze';
+import { costume, gaze, recoil } from './gaze';
 
 const shot: DramaMove = { by: 0, yours: true, from: 40, to: 40, piece: 'archer',
   captured: [{ piece: 'rook', side: 1, square: 56 }], cast: null, check: null };
+
+it('seats the actual opposing king in his army colours after a rematch or a custom deal', () => {
+  const kings = ['Spirit', 'Shadow'] as const;
+  expect(costume({ kings, you: 1 })).toMatchObject({ side: 0, king: 'Spirit', pose: 'ivory' });
+  expect(costume({ kings, you: 0 })).toMatchObject({ side: 1, king: 'Shadow', pose: 'shadow' });
+  expect(costume({ kings: ['Shadow', 'Spirit'], you: 1 }).head).toBe('shadow-w');
+  expect(costume({ kings: ['Shadow', 'Spirit'], you: 0 }).head).toBe('spirit-b');
+  expect(costume({ kings: ['Mud', 'Stratus'], you: 0 }).head).toBe('stratus-b');
+  expect(costume({ kings: ['Flame', 'Frost'], you: 1 }).head).toBe('flame-w');
+});
 
 it('the visor follows the last capture, with the board turned for Black', () => {
   expect(gaze(shot, false)).toEqual({ across: -1, down: 0 });
