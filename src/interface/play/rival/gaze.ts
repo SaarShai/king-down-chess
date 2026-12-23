@@ -4,17 +4,18 @@ import type { DramaEvents, DramaMove } from '../drama';
 export function costume({ kings, you }: Pick<DramaEvents['matchStart'], 'kings' | 'you'>) {
   const side = you ? 0 : 1, king = kings[side];
   const team = side ? '-b' : '-w', suit = king.toLowerCase() + team;
-  if (suit === 'shadow-b') return { king, side, body: 'guard', head: 'helm', pose: 'shadow', deal: 'deal-b' } as const;
-  if (suit === 'spirit-w') return { king, side, body: 'mantle', head: 'beard', pose: 'ivory', deal: 'deal-w' } as const;
+  if (king === 'Shadow') return { king, side, pose: 'shadow', body: side ? 'guard' : 'guard-w', head: side ? 'helm' : suit,
+    desk: side ? 'point' : 'point-w', phone: side ? 'reach' : 'reach-w', deal: side ? 'deal-b' : 'deal-shadow-w' } as const;
+  if (king === 'Spirit') return { king, side, pose: 'ivory', body: side ? 'mantle-b' : 'mantle', head: side ? suit : 'beard',
+    desk: side ? 'summon-b' : 'summon', phone: side ? 'beckon-b' : 'beckon', deal: side ? 'deal-spirit-b' : 'deal-w' } as const;
   if (king === 'Mud') return { king, side, body: 'earth' + team, head: suit, pose: 'earth',
     release: 'hammer' + team, guard: 'brace' + team, charge: null, deal: 'deal-earth' + team } as const;
   if (king === 'Frost') return { king, side, body: 'glacier' + team, head: suit, pose: 'frost',
     release: 'bind' + team, guard: 'salute' + team, charge: 'shard' } as const;
   if (king === 'Flame') return { king, side, body: 'embers' + team, head: suit, pose: 'flame',
     release: 'flare' + team, guard: 'parry' + team, charge: 'fire' } as const;
-  if (king === 'Stratus') return { king, side, body: 'horizon' + team, head: suit, pose: 'sky',
+  return { king, side, body: 'horizon' + team, head: suit, pose: 'sky',
     release: 'soar' + team, guard: 'shelter' + team, charge: 'wings' } as const;
-  return { king, side, body: null, head: suit, pose: 'bust' } as const;
 }
 
 /** Look at the changed square, including the mark of an Archer who never leaves his square. */

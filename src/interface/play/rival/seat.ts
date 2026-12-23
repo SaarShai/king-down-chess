@@ -16,9 +16,9 @@ function part(parent: HTMLElement, name: string) {
   parent.append(el);
   return el;
 }
-function paint(parent: HTMLElement, file: string, folder = 'rival') {
+function paint(parent: HTMLElement, file: string) {
   const image = new Image();
-  image.alt = ''; image.draggable = false; image.src = '/ui/' + folder + '/' + file + '.webp';
+  image.alt = ''; image.draggable = false; image.src = '/ui/rival/' + file + '.webp';
   parent.append(image);
   return image;
 }
@@ -38,27 +38,22 @@ function portrait(table: HTMLElement, match: Match) {
   const light = part(root, 'aura'), smoke = part(root, 'smoke');
   part(smoke, 'mist'); part(smoke, 'mist');
   const stance = part(root, 'stance'), breath = part(stance, 'breath');
-  const images: HTMLImageElement[] = [];
-  let hands: HTMLElement | undefined;
-  const armour = suit.body ? part(breath, 'armour') : null;
-  if (suit.body && armour) {
-    images.push(paint(armour, suit.body));
-    hands = part(armour, 'grip');
-    paint(hands, suit.body);
-  }
+  const armour = part(breath, 'armour');
+  const images = [paint(armour, suit.body)];
+  const hands = part(armour, 'grip');
+  paint(hands, suit.body);
   const neck = part(breath, 'neck'), head = part(neck, 'face');
-  images.push(paint(head, suit.head, suit.body ? 'rival' : 'crown'));
+  images.push(paint(head, suit.head));
   const eyes = part(head, 'eyes');
-  if (suit.body) { part(eyes, 'eye'); part(eyes, 'eye'); }
+  part(eyes, 'eye'); part(eyes, 'eye');
   const flare = part(head, 'flare');
   function pace() {
     const style = document.documentElement.dataset;
     if (document.hidden || table.hasAttribute('data-symbols') || style.boardStyle === 'pixel' || style.motion === 'reduce') return 0;
     return style.motion === 'fast' ? .5 : 1;
   }
-  const orders = suit.pose === 'ivory' || suit.pose === 'shadow'
-    ? command(table, root, stance, eyes, pace, suit.pose === 'ivory') : null;
-  const magic = suit.release && armour ? caster(table, root, armour, suit, pace) : null;
+  const orders = suit.desk ? command(table, root, stance, eyes, pace, suit) : null;
+  const magic = suit.release ? caster(table, root, armour, suit, pace) : null;
 
   void Promise.all(images.map(image => image.decode())).then(() => {
     if (!root.isConnected) return;
@@ -169,7 +164,7 @@ function portrait(table: HTMLElement, match: Match) {
       { transform: 'translateY(8%) rotate(-4deg)', offset: .62 }, { transform: 'none' }], 760, delay);
     gesture(eyes, [{ transform: 'none' }, { transform: 'scaleY(.23)', opacity: .14, offset: .19 },
       { transform: 'scaleY(.55)', opacity: .38, offset: .67 }, { transform: 'none' }], 850, delay);
-    if (hands) gesture(hands, [{ transform: 'none' }, { transform: 'translateY(-2%) rotate(-2deg) scale(1.04)', offset: .26 }, { transform: 'none' }], 650, delay);
+    gesture(hands, [{ transform: 'none' }, { transform: 'translateY(-2%) rotate(-2deg) scale(1.04)', offset: .26 }, { transform: 'none' }], 650, delay);
     gesture(smoke, [{ transform: 'none' }, { transform: 'translateY(5%) scaleX(.55)', opacity: .05, offset: .28 }, { transform: 'none' }], 930, delay);
   }
   function leave(mate = false) {

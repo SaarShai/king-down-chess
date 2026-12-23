@@ -1,4 +1,10 @@
 import { stroke } from './quill';
+import type { costume } from './gaze';
+
+type Commander = Extract<ReturnType<typeof costume>, { pose: 'shadow' | 'ivory' }>;
+
+// Measured from the upper left of each 288px painting.
+const glints = { reach: [92, 263], 'reach-w': [94, 262], beckon: [86, 266], 'beckon-b': [89, 267] } as const;
 
 /** Screen positions in the table, in CSS pixels. */
 export interface Point { x: number; y: number }
@@ -10,19 +16,21 @@ export function cue(from: number, to: number, victim: number) {
 }
 
 /** Pivot, arm length and pointing angle come from the two paintings. Mirror the phone art for the far files. */
-export function aim(box: Point & { width: number; height: number }, target: Point, wide: boolean, ivory = false) {
+export function aim(box: Point & { width: number; height: number }, target: Point, wide: boolean, ivory = false, phone?: Commander['phone']) {
   const mirror = !wide && target.x > box.x + box.width / 2;
   const pivot = ivory ? .30 : .32, height = ivory ? 281 : 277;
   const shoulder = { x: box.x + (wide ? .175 : mirror ? 1 - pivot : pivot) * box.width,
     y: box.y + (wide ? .52 : .37 * height / 288) * box.height };
   const x = target.x - shoulder.x, y = target.y - shoulder.y;
-  const tilt = wide ? -Math.atan2(y, -x) - (ivory ? .087 : .064) : Math.atan2(mirror ? x : -x, y);
+  const [u, v] = glints[phone ?? (ivory ? 'beckon' : 'reach')];
+  const dx = u - 288 * pivot, dy = v - .37 * height;
+  const tilt = wide ? -Math.atan2(y, -x) - (ivory ? .087 : .064) : Math.atan2(mirror ? x : -x, y) + Math.atan2(dx, dy);
   // Leave room for the fingertip above the brass rule when he points almost straight down.
   const distance = Math.hypot(x, y);
   const reach = Math.min(box.width * .56, distance * .84, (.96 * box.height + box.y - shoulder.y) * distance / Math.max(y, 1));
   const ratio = reach / Math.max(1, distance);
   const tip = { x: shoulder.x + x * ratio, y: shoulder.y + y * ratio };
-  const length = ivory ? wide ? .556 : .563 : .56;
+  const length = wide ? ivory ? .556 : .56 : Math.hypot(dx, dy) / 288;
   return { mirror, shoulder, tip, tilt, scale: reach / (box.width * length) };
 }
 
@@ -71,7 +79,8 @@ export function orderLight(table: HTMLElement) {
   return { show, remove: () => spark.remove() };
 }
 
-export function command(table: HTMLElement, root: HTMLElement, stance: HTMLElement, eyes: HTMLElement, pace: () => number, ivory: boolean) {
+export function command(table: HTMLElement, root: HTMLElement, stance: HTMLElement, eyes: HTMLElement, pace: () => number, suit: Commander) {
+  const ivory = suit.pose === 'ivory';
   const pose = document.createElement('span');
   pose.className = 'rival-command';
   root.append(pose);
@@ -106,7 +115,7 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     if (next === wide && art.src) return;
     clear();
     wide = next;
-    const file = ivory ? wide ? 'summon' : 'beckon' : wide ? 'point' : 'reach';
+    const file = wide ? suit.desk : suit.phone;
     arm.src = art.src = '/ui/rival/' + file + '.webp';
     void art.decode().catch(() => {});
   };
@@ -125,7 +134,7 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     const box = root.getBoundingClientRect(), field = table.getBoundingClientRect(), piece = cell.getBoundingClientRect();
     const x = piece.left + piece.width / 2 - field.left, y = piece.top + piece.height * .35 - field.top;
     const bounds = { x: box.left - field.left, y: box.top - field.top, width: box.width, height: box.height };
-    const reach = aim(bounds, { x, y }, wide, ivory);
+    const reach = aim(bounds, { x, y }, wide, ivory, suit.phone);
     pose.toggleAttribute('data-right', reach.mirror);
     return { rate, field, bounds, piece, x, y, ...reach };
   }
@@ -161,7 +170,7 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     if (!reach) return false;
     const { rate, field, bounds, piece, x, y, mirror, tip, tilt, scale } = reach;
     const mark = table.querySelector<HTMLElement>(`.play-square[data-square="${victim}"]`)?.getBoundingClientRect();
-    const follow = mark && aim(bounds, { x: mark.left + mark.width / 2 - field.left, y: mark.top + mark.height * .35 - field.top }, wide, ivory);
+    const follow = mark && aim(bounds, { x: mark.left + mark.width / 2 - field.left, y: mark.top + mark.height * .35 - field.top }, wide, ivory, suit.phone);
     // Follow the blow with the same arm. Never swap hands midway across the board.
     const finish = follow && follow.mirror === mirror ? follow : { tilt, scale };
     const duration = 710 * rate;

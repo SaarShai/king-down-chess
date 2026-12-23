@@ -204,11 +204,6 @@
 [data-rival=spirit] .rival-order path:first-child { fill: none; stroke: #ffa22463; }
 [data-rival=spirit] .rival-order span { background: radial-gradient(closest-side, white 3%, #fff3ae 12%, #ff992ba8 42%, transparent); }
 
-/* The other power choices use their existing royal portraits, facing in towards the board. */
-.rival-seat[data-pose=bust] .rival-neck { inset: 0 2% auto; width: 96%; aspect-ratio: 770 / 961; }
-.rival-seat[data-pose=bust] .rival-face img { scale: -1 1; }
-.rival-seat[data-pose=bust] .rival-flare { inset: 17% 16% 78% 2%; }
-
 /* A king's power belongs under his name. Preserve the original button and the space for his cards. */
 .play-game[data-rival] .play-opponent-group:has(.play-power) > strong {
   position: absolute; bottom: 44px; left: 0; width: max-content;
