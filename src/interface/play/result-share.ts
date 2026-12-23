@@ -445,8 +445,12 @@ export const resultShareEnvironment = (card?: Blob | null): ShareEnv => {
  * else download the picture or copy the text. A closed share sheet is 'cancelled'. Never throws.
  */
 export async function shareMatchResult(summary: ResultShareSummary, env: ShareEnv = resultShareEnvironment()): Promise<ShareResult> {
-  const text = buildResultShareText(summary), title = 'King Down';
-  const name = `king-down-${summary.outcome}.png`;
+  return sharePayload(summary.outcome, buildResultShareText(summary), env);
+}
+
+/** A preview can hand off exactly the words and file the player saw. */
+export async function sharePayload(outcome: ShareOutcome, text: string, env: ShareEnv): Promise<ShareResult> {
+  const title = 'King Down', name = `king-down-${outcome}.png`;
   let blob: Blob | null | undefined;
   try { blob = await env.card; } catch { /* Share without a picture. */ }
   if (env.share) {

@@ -12,13 +12,18 @@ import { FEEL_PORT, type FeelEndingCue } from './papercraft/feel-mix';
 
 export type EndingCue = FeelEndingCue;
 
-export interface EndingOptions {
+interface VoiceOptions {
   /** Pitch multiplier (default 1, or the beat's pitchStep for streakClear). */
   pitch?: number;
   /** Swell duration in seconds (kingDown clamps to 1.2..2.8). */
   dur?: number;
   /** Impact weight 0..1 (used by mateImpact). */
   weight?: number;
+}
+
+export interface EndingOptions extends VoiceOptions {
+  /** A scene can shape one voice on the existing sound bus, including its release on a skip. */
+  mix?: (c: BaseAudioContext, out: AudioNode, t: number) => AudioNode;
 }
 
 const D2 = 73.42, A2 = 110, D3 = 146.83, F3 = 174.61, A3 = 220, D4 = 293.66, FS4 = 369.99, A4 = 440,
@@ -355,7 +360,7 @@ function hall(c: BaseAudioContext, out: AudioNode, { len = 2.8, wet = 0.3 } = {}
   } catch { return out; }
 }
 
-type VoiceFn = (c: BaseAudioContext, out: AudioNode, t: number, o: Required<EndingOptions>) => void;
+type VoiceFn = (c: BaseAudioContext, out: AudioNode, t: number, o: Required<VoiceOptions>) => void;
 
 export const WARM_ENDING_VOICES: Readonly<Record<EndingCue, VoiceFn>> = {
   /** The final blow of checkmate: timpani, folio burst, short warm brass chord and low celesta ring. */
@@ -449,7 +454,7 @@ export const WARM_ENDING_VOICES: Readonly<Record<EndingCue, VoiceFn>> = {
 };
 
 /** Default options for each ending cue from the locked mix. */
-export const ENDING_DEFAULTS: Readonly<Record<EndingCue, Required<EndingOptions> & { volume: number }>> = {
+export const ENDING_DEFAULTS: Readonly<Record<EndingCue, Required<VoiceOptions> & { volume: number }>> = {
   mateImpact: { pitch: 1, dur: 1.2, weight: FEEL_PORT.endings.mateImpact.weight, volume: FEEL_PORT.endings.mateImpact.volume },
   kingDown: { pitch: 1, dur: FEEL_PORT.endings.kingDown.dur, weight: 0.5, volume: FEEL_PORT.endings.kingDown.volume },
   streakClear: { pitch: FEEL_PORT.endings.streakClear.pitch, dur: 1.8, weight: 0.5, volume: FEEL_PORT.endings.streakClear.volume },
@@ -462,7 +467,7 @@ export function renderWarmEnding(c: BaseAudioContext, out: AudioNode, t: number,
   const def = ENDING_DEFAULTS[cue];
   const g = c.createGain();
   g.gain.value = ENDING_TRIM[cue];
-  g.connect(out);
+  g.connect(options.mix?.(c, out, t) ?? out);
   WARM_ENDING_VOICES[cue](c, g, t, {
     pitch: options.pitch ?? def.pitch,
     dur: options.dur ?? def.dur,

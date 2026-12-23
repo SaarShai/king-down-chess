@@ -7,7 +7,7 @@ import './menus.css';
 import './reading-b.css';
 import './table.css';
 import '../../render/papercraft/Preview.css';
-import { crownResult, showMate } from '../crown/ending';
+import { crownResult, quietResult, showMate, skipHold } from '../crown/ending';
 import { flashCheck, survivors } from '../crown/check';
 import { mark as tableMark } from './insignia';
 import { openRecording } from './match-replay';
@@ -22,7 +22,7 @@ import { boardGuide } from './board-guide';
 import type { PaperFlapKind, PaperSkinHandle } from './paper-skin';
 import { historyGroups, moveTranscript, newLine } from './history';
 import { summaryOfGame } from './result-share';
-import { resultShareControl } from './result-share-control';
+import { pictureButton } from '../crown/share';
 import { copyText } from '../../clipboard';
 import { mountShell, type Route } from './shell';
 import { pageWait } from './page-wait';
@@ -2411,7 +2411,7 @@ function finalCheckCue(pos: Position) {
   checkShown = true;
   const ring = seatRings[pos.turn === player ? 0 : 1];
   ring.dataset.check = 'true';
-  cue('check'); pulse('warn');
+  cue('check', { volume: .69 }); pulse('warn');
   update();
   riseNarrator();
   shake(ring, { amplitude: 5, ms: 340 }); burst('sparks', at(ring), { count: 8, ms: 400 });
@@ -2434,7 +2434,7 @@ function drawCheckIn(pos: Position) {
  */
 function holdMate(square: number, then: () => void, tracking = false): Effect {
   const reduce = reducedMotion(), beat = reduce || tracking ? undefined : closeIn(cells[square].getBoundingClientRect());
-  if (!reduce) cue('check');
+  if (!reduce) cue('check', { volume: .37, pitch: .96 });
   const end = () => { clearTimeout(timer); beat?.cancel(); if (mateHold === hold) mateHold = undefined; };
   const timer = setTimeout(() => hold.finish(), reduce ? 300 : 600);
   const hold: Effect = mateHold = { cancel: end, finish: () => { end(); then(); } };
@@ -2507,7 +2507,7 @@ function showResult(deadline = armResult()) {
   const finish = (showCard: boolean, settled = false) => {
     if (endResult !== cancel) return;
     endResult = undefined;
-    if (showCard && !falling && standing >= 0 && !reducedMotion()) void view?.play({ kind: 'fall', square }).catch(() => {});
+    if (showCard && !falling && standing >= 0) void view?.play({ kind: 'fall', square }).catch(() => {});
     cues.forEach(effect => effect.cancel()); skip.remove(); view?.skip();
     resultLight(won, 1);
     if (showCard) show();
@@ -2518,6 +2518,7 @@ function showResult(deadline = armResult()) {
   const scene = screen.isConnected && standing >= 0 && pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion() && !document.hidden && !deadline.late
     ? showMate({ screen, board: boardBox, cells, square, threats: stateMarks(game.context, game.pos).threats, won,
       ...lastKings(), army: won ? survivors(game.pos) : [], plain: !game.rules.kings[game.pos.turn], fast: motion === 'fast', skip: () => finish(true) }) : null;
+  if (screen.isConnected && !scene) cues.push(skipHold(screen, () => finish(true)));
   skip.focus({ preventScroll: true });
   const fall = () => {
     // Once the close-up covers the board, skip straight to its kneeling pose.
@@ -2543,7 +2544,7 @@ function showResult(deadline = armResult()) {
   if (document.hidden || deadline.late) finish(true);
   // A mate (not a taken king, which has its own moment) holds first. Reduced motion: the board lays the King down in
   // the same call, with no motion, and the card comes at once.
-  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? (view?.play({ kind: 'fall', square }).catch(() => {}), finish(true)) : fall(), !!scene));
+  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? finish(true) : fall(), !!scene));
   else if (reducedMotion()) finish(true);
   else fall();
 }
@@ -2853,7 +2854,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     if (state.view?.status === 'finished' && state.view.result && state.rematch !== 'theirs') {
       const summary = summaryOfGame(game, state.view.seat, { opponent: state.view.kind === 'solo' ? 'computer' : 'person',
         king: game.rules.kings[state.view.seat], result: state.view.result });
-      if (summary) shareFor.set(block, () => resultShareControl(summary, announce));
+      if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce));
     }
     finishActions(actions);
     block.append(body, actions); detail.append(block); void document.fonts.ready.then(fitResult); return;
@@ -2884,10 +2885,12 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     actions.append(...gauntletActive ? [] : [rematch, ...resultOffers(lost)], button('Home', { onPress: () => home() }));
     if (game.history.length) actions.append(reviewLastMove([result.title, result.cause].filter(Boolean).join(' · ')));
     const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });
-    if (summary && !gauntletActive) shareFor.set(card, () => resultShareControl(summary, announce));
+    if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce));
     finishActions(actions);
     card.append(body, actions);
     if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(card, won, lastKings());
+    else if (!gauntletActive && !timedOutGame && boardStyle !== 'pixel' && (resigned != null || outcome === 'draw'))
+      quietResult(screen, boardBox, card, resigned != null ? 'resign' : 'draw', !back && pieceView !== 'symbols', motion === 'fast');
     detail.append(card);
     if (!screen.dataset.finale || document.fonts.status === 'loading') void document.fonts.ready.then(fitResult);
     if (back || reducedMotion() || card.hasAttribute('data-crowned')) return;
