@@ -8,7 +8,7 @@ import { cardArt } from '../play/piece-art';
 import { button, setButtonState } from '../ui/kit.js';
 import { SHARE_DONE } from '../gauntlet/chronicle';
 import { el, heartsLabel, trapTab, viewId, type BattleStatus, type GauntletView, type ShareOutcome } from '../gauntlet/view-types';
-import { SEAL_NUMERALS, SEAL_TITLES, SET_HEARTS, isComplete, setDateLabel, streakLabel, type DailyPuzzleState } from '../../puzzles/daily';
+import { SEAL_NUMERALS, SEAL_TITLES, SET_HEARTS, isComplete, setDateLabel, setDayLabel, streakLabel, type DailyPuzzleState } from '../../puzzles/daily';
 import type { PuzzleCategory, TacticPuzzle } from '../../puzzles';
 
 /** The element of each puzzle, as the Start folio names it: no square, no move. */
@@ -131,7 +131,7 @@ function links(foot: HTMLElement, primary: HTMLButtonElement, home: () => void, 
 // ---------------------------------------------------------------- the Start folio
 
 export interface PuzzleStartModel { state: DailyPuzzleState; puzzles: readonly TacticPuzzle[] }
-export interface PuzzleStartView { heading: string; tag: string; guidance: string; action: string; stops: { seal: string; element: string; status: BattleStatus }[] }
+export interface PuzzleStartView { heading: string; tag: string; guidance: string; action: string; day: string; stops: { seal: string; element: string; name: string; status: BattleStatus }[] }
 
 export function puzzleStartView({ state, puzzles }: PuzzleStartModel): PuzzleStartView {
   const begun = state.puzzleIndex > 0 || state.missed;
@@ -139,9 +139,10 @@ export function puzzleStartView({ state, puzzles }: PuzzleStartModel): PuzzleSta
   return {
     heading: 'Daily Puzzles',
     tag: 'Set ' + state.activeSetNumber,
+    day: setDayLabel(state.activeSetNumber),
     guidance: `A wrong move costs a heart. ${RETRY_AT_ZERO}`,
     action: begun ? `Continue · Puzzle ${state.puzzleIndex + 1}` : 'Start',
-    stops: puzzles.map((p, i) => ({ seal: sealName(i), element: elementOf(p), status: nodes[i].status })),
+    stops: puzzles.map((p, i) => ({ seal: sealName(i), element: elementOf(p), name: p.title, status: nodes[i].status })),
   };
 }
 
@@ -158,6 +159,7 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: DailyLinks &
     title.id = titleId;
     title.tabIndex = -1;
     head.append(title, el('span', 'kd-gauntlet-tag', actions.earlier ? setDateLabel(next.state.activeSetNumber) : view.tag));
+    if (!actions.earlier) head.append(el('span', 'kd-daily-day', view.day));
     const trail = el('ol', `kd-gauntlet-trail kd-daily-trail ${actions.onPick ? 'kd-daily-trail-preview' : 'kd-daily-trail-progress'}`);
     trail.setAttribute('aria-label', 'The three puzzles');
     const picks: HTMLButtonElement[] = [];
@@ -176,19 +178,19 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: DailyLinks &
         piece.addEventListener('error', () => { piece.src = small; }, { once: true });
         piece.src = cardArt('/ui/cards/back.webp');
       }
-      const subject = el('span', 'kd-gauntlet-trail-title', stop.element);
+      const subject = el('span', 'kd-gauntlet-trail-title', stop.element), name = el('span', 'kd-daily-trail-name', stop.name);
       if (actions.onPick) {
         const pick = el('button', 'kd-daily-trail-pick');
         pick.type = 'button';
-        pick.setAttribute('aria-label', `Open ${stop.seal}: ${stop.element}`);
+        pick.setAttribute('aria-label', `Open ${stop.seal}: ${stop.element}, ${stop.name}`);
         pick.addEventListener('click', () => actions.onPick!(i as 0 | 1 | 2));
-        pick.append(seal, piece, tier, subject);
+        pick.append(seal, piece, tier, subject, name);
         item.append(pick);
         picks.push(pick);
       } else {
         if (stop.status === 'current') item.setAttribute('aria-current', 'step');
-        item.setAttribute('aria-label', sealNodes(next.state)[i].label + ', ' + stop.element);
-        item.append(seal, piece, tier, subject);
+        item.setAttribute('aria-label', sealNodes(next.state)[i].label + ', ' + stop.element + ', ' + stop.name);
+        item.append(seal, piece, tier, subject, name);
       }
       trail.append(item);
     });
