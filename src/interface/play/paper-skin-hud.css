@@ -1346,77 +1346,6 @@
 }
 
 /* ================================================================== 7. VERSUS & GAME-OVER RESULT */
-/* Versus opening: folded warm linen/vellum diorama sheet */
-:root[data-skin='paper'] .play-game .play-versus {
-  color: var(--kd-ink);
-}
-
-:root[data-skin='paper'] .play-game .play-versus::before {
-  background-color: var(--kd-vellum);
-  background-image:
-    linear-gradient(to bottom, transparent 49.3%, rgb(var(--kd-shadow) / .09) 50%, rgb(251 246 234 / .42) 50.35%, rgb(var(--kd-shadow) / .04) 51.5%, transparent 53.6%),
-    radial-gradient(ellipse 85% 36% at 50% 0%, rgb(243 236 220 / .90), rgb(243 236 220 / 0) 72%),
-    var(--kd-wash-page),
-    var(--paper-vellum);
-}
-
-:root[data-skin='paper'] .play-game .play-versus::after {
-  content: '';
-  position: absolute;
-  inset: 12px;
-  z-index: 0;
-  border-radius: 2px;
-  border: 1px solid rgb(163 125 53 / .72);
-  box-shadow: inset 0 0 0 3px var(--kd-vellum), inset 0 0 0 4px rgb(163 125 53 / .28);
-  opacity: var(--versus-ground, 1);
-  pointer-events: none;
-}
-
-:root[data-skin='paper'] .play-game .play-versus .vs-fig {
-  filter:
-    drop-shadow(2px 3px 1.5px rgb(var(--kd-shadow) / .42))
-    drop-shadow(8px 12px 10px rgb(var(--kd-shadow) / .22));
-}
-
-:root[data-skin='paper'] .play-game .play-versus .vs-mark {
-  padding: 8px 14px;
-  border-radius: var(--radius-chip);
-  background: var(--paper-fallback), var(--kd-brass);
-  color: var(--kd-ink);
-  text-shadow: 1px 1px 0 rgb(251 246 234 / .36);
-  box-shadow:
-    inset 1px 1px 0 rgb(251 246 234 / .55),
-    0 0 0 1px rgb(var(--kd-shadow) / .82),
-    1px 2px 0 1px var(--kd-brass-deep),
-    2px 4px 0 2px var(--kd-kraft),
-    2px 4px 0 3px rgb(var(--kd-shadow) / .72),
-    var(--kd-contact),
-    var(--kd-cast);
-}
-
-:root[data-skin='paper'] .play-game .play-versus .vs-rule {
-  background: linear-gradient(transparent, rgb(163 125 53 / .78), transparent);
-}
-
-:root[data-skin='paper'] .play-game .play-versus .vs-ground {
-  background: linear-gradient(90deg, transparent, rgb(92 70 50 / .52) 20%, rgb(163 125 53 / .82) 50%, rgb(92 70 50 / .52) 80%, transparent);
-}
-
-:root[data-skin='paper'] .play-game .play-versus .vs-king {
-  color: var(--kd-ink);
-  font-weight: 700;
-  text-shadow: 1px 1px 0 rgb(251 246 234 / .55);
-}
-
-:root[data-skin='paper'] .play-game .play-versus .vs-power {
-  color: var(--kd-teal-ink);
-  font-weight: 600;
-}
-
-:root[data-skin='paper'] .play-game .play-versus .vs-who {
-  color: var(--kd-ink-3);
-}
-
 :root[data-skin='paper'] .play-game .play-sequence-skip [data-button-label] {
   border-radius: var(--radius-chip);
   background: var(--hud-kraft-bg);
@@ -1760,9 +1689,10 @@
   animation-delay: var(--kd-dur-versus-stagger, 90ms);
 }
 
+/* Release opacity after the entrance so the emblem fades before the board appears. */
 :root[data-skin='paper'] .play-game .play-versus .vs-mark {
   animation:
-    kd-paper-versus-crest var(--kd-dur-versus-crest, 360ms) var(--kd-ease-versus-crest, var(--paper-pop)) var(--kd-dur-versus-crest-delay, 280ms) both;
+    kd-paper-versus-crest var(--kd-dur-versus-crest, 360ms) var(--kd-ease-versus-crest, var(--paper-pop)) var(--kd-dur-versus-crest-delay, 280ms) backwards;
 }
 
 :root[data-skin='paper'] .play-game .play-result .play-result-seal {
@@ -2010,8 +1940,7 @@
   :root[data-skin='paper'] .play-game .play-own .play-power .play-seat-ring::before,
   :root[data-skin='paper'] .play-game .play-own .play-power-coin::after,
   :root[data-skin='paper'] .play-game .play-own .play-card::after,
-  :root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main']::before,
-  :root[data-skin='paper'] .play-game .play-versus::after {
+  :root[data-skin='paper'] .play-game .play-turn .kd-button[data-kind='main']::before {
     display: none;
   }
 

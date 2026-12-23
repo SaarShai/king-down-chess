@@ -273,6 +273,14 @@ describe('paper-skin activation & lifecycle', () => {
 });
 
 describe('paper-skin CSS static audit', () => {
+  it('keeps the New game sunset behind Versus and lets the seal fade with the scene', () => {
+    const stage = readFileSync(new URL('./table-versus.css', import.meta.url), 'utf8');
+    const hud = readFileSync(new URL('./paper-skin-hud.css', import.meta.url), 'utf8');
+    expect(stage).toMatch(/\.play-versus::before\s*\{[^}]*var\(--vista\)[^}]*var\(--night\)/);
+    expect(hud).not.toMatch(/\.play-versus::before\s*\{[^}]*vellum/);
+    expect(hud).toMatch(/kd-paper-versus-crest [^;]+ backwards;/);
+  });
+
   const tokensPath = new URL('./paper-skin-tokens.css', import.meta.url);
   const rootCssPath = new URL('./paper-skin.css', import.meta.url);
   const cssFiles = ['paper-skin-tokens.css', 'paper-skin.css', 'paper-skin-hud.css', 'paper-skin-screens.css'];
