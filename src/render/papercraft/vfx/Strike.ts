@@ -217,7 +217,11 @@ export class Strike {
     this.target?.set(rear, rear);
     // Keep the blow at chest height while the defender braces, then let the figure escape it.
     const { impact, victimFoot } = this.inst.anchors;
-    if (ms < 0) impact.lerpVectors(victimFoot, this.center, this.paladin ? rear*.77 : this.bow ? rear*.96 : this.queen || this.knight || this.arm && this.arm!=='paper-lunge' ? rear*.87 : rear);
+    // A figure with its own chest position already accounts for the pose and lens.
+    const victim: StrikeFigure | undefined = this.inst.victim;
+    if (ms<=0 && victim?.strikePoint && figurePoint(victim,'chest',1+ms/this.lead,0,this.wrist))
+      impact.copy(this.env.layer.worldToLocal(this.wrist));
+    else if (ms < 0) impact.lerpVectors(victimFoot, this.center, this.paladin ? rear*.77 : this.bow ? rear*.96 : this.queen || this.knight || this.arm && this.arm!=='paper-lunge' ? rear*.87 : rear);
     if (this.queen && this.x && ms<275) {
       // In profile the outstretched glove reaches a full square beyond the
       // skirt. Keep it behind the point, even as the shoulder follows through.
