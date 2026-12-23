@@ -1433,9 +1433,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
     setPosition(next, context = rules) {
-      // A capture starts by restating the selected board. Avoid restarting every idle card’s track.
-      const keep = ready && selection[2].length && context===rules && !busy && !fallen && !intro &&
-        !dying.size && sameLineup(position,next);
+      // The local tap has just skipped playback. An unchanged view only
+      // needs to put the selected card down. Leave the other tracks alone.
+      if (skipped && ready && selection[2].length && context===rules && !busy && !fallen && !intro && !introArmed &&
+          !dying.size && !effects.size && !Object.keys(lit).length && !vfx.active && sameLineup(position,next)) {
+        selection = [null, [], []]; applySelection(true);
+        return;
+      }
       pixels?.cancel();
       picker.cancelDrag();
       syncPickTarget();
@@ -1450,13 +1454,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       decrees.position(context, next);
       movableCache = { pos: null, squares: new Set() };
       kings = [kingDesignOf(rules, 0), kingDesignOf(rules, 1)];
-      const highlights = Object.keys(lit).length;
       lit = {};
       shownSelection = JSON.stringify([null, [], []]); selection = [null, [], []];
       if (intro || !introArmed) endIntro();   // a pop-up that runs ends; one that waits for its first frame waits on
-      if (!keep) syncPieces(true);
-      else if (highlights) drawMarks();
-      syncEffects(false); applySelection(true);
+      syncPieces(true); syncEffects(false); applySelection(true);
       holdIntro();
     },
     async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {

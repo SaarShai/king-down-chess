@@ -33,9 +33,12 @@ export function warmCaptureMasks(squares: readonly number[], find: (sq: number) 
   requestIdleCallback(next);
 }
 
-/** Only the figure placement is reusable. Re-read states, marks and rules on every sync. */
+/** Reuse a selected view only for an exact repeat. The same army can have
+ * different marks, spent powers or an unfinished chain on the same ply. */
 export function sameLineup(a: Position | null, b: Position): boolean {
-  return !!a && a.turn===b.turn && a.ply===b.ply && a.board.every((code,i)=>code===b.board[i]);
+  if (!a || a.turn!==b.turn || a.ply!==b.ply || !a.board.every((code,i)=>code===b.board[i])) return false;
+  const {board: _a, ...first} = a, {board: _b, ...second} = b;
+  return JSON.stringify(first) === JSON.stringify(second);
 }
 
 /** A plain capture's beats depend only on the attacker, endpoints and board

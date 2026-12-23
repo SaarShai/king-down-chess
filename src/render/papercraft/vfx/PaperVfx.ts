@@ -782,6 +782,7 @@ export class PaperVfx {
   private readonly built: PaperPrimitive[] = [];
   private readonly running: Running[] = [];
   private readonly stepping: Running[] = [];
+  private readonly layerInverse = new THREE.Matrix4();
   private readonly builders: Record<PaperTrackType, PaperPrimitiveBuilder>;
   private readonly kickX = new KickSpring(9, 0.3);
   private readonly kickZ = new KickSpring(9, 0.3);
@@ -878,7 +879,9 @@ export class PaperVfx {
     for (const k of Object.keys(worldAnchors)) if (!worldAnchors[k]) delete worldAnchors[k];
     for (const t of timeline.tracks) for (const name of [t.anchor, t.type === 'bolt' ? (t.to ?? 'impact') : undefined])
       if (name && !worldAnchors[name]) throw new Error(`Paper timeline "${timeline.id}" track "${t.id}" needs anchor "${name}"`);
-    const anchors = Object.fromEntries(Object.entries(worldAnchors).map(([k, v]) => [k, this.layer.worldToLocal(v.clone())]));
+    const anchors: Record<string, THREE.Vector3> = {};
+    this.layerInverse.copy(this.layer.matrixWorld).invert();
+    for (const name in worldAnchors) anchors[name] = worldAnchors[name].clone().applyMatrix4(this.layerInverse);
     return { timeline, anchors, worldAnchors, actor: o.actor, victim: o.victim, shared: { strike: !!o.striker } };
   }
 
@@ -892,16 +895,14 @@ export class PaperVfx {
     this.env.lens.prepare();
     this.env.ink.prepare();
     const fromSquare = striker.square;
-    const inst = this.instance(timeline,{striker,fromSquare,toSquare});
-    const lead = timelineLeadMs(timeline)+timeline.beats.contact;
-    new Strike(this.env, inst, striker, lead, fromSquare, toSquare, undefined, new THREE.Group()).update(-lead+1);
+    const { run: plan } = this.plan(timeline,{striker,fromSquare,toSquare},new THREE.Group());
+    plan.strike?.update((this.time - plan.events.contact)*1000 + 1);
+    plan.resolve();
     this.primed = true;
   }
 
-  play(id: string, o: PaperVfxPlayOptions = {}): PaperVfxHandle {
-    if (this.disposed) throw new Error('PaperVfx is disposed');
-    const timeline = this.timeline(id);
-    const inst = this.instance(timeline,o);
+  private plan(timeline: ResolvedPaperTimeline, o: PaperVfxPlayOptions, rehearsal?: THREE.Group) {
+    const id = timeline.id, inst = this.instance(timeline,o);
 
     const pace = o.pace ?? 1;
     const now = this.time, startedAt = now + (o.delayMs ?? 0) / 1000;
@@ -921,11 +922,19 @@ export class PaperVfx {
     const finished = new Promise<void>((r) => { resolve = r; });
     const run: Running = {
       strike: o.striker && o.toSquare != null && o.fromSquare != null && !this.reducedMotion && events.contact != null
-        ? new Strike(this.env, inst, o.striker, (events.contact - this.time) * 1000 / pace, o.fromSquare, o.toSquare, o.flank) : undefined,
+        ? new Strike(this.env, inst, o.striker, (events.contact - this.time) * 1000 / pace, o.fromSquare, o.toSquare, o.flank, rehearsal) : undefined,
       inst, pace, riding, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat,
       frame: { inst, time: 0, u: 0, first: false, done: false, since: 0 },
     };
     this.schedule(run);
+    return { run, finished };
+  }
+
+  play(id: string, o: PaperVfxPlayOptions = {}): PaperVfxHandle {
+    if (this.disposed) throw new Error('PaperVfx is disposed');
+    const timeline = this.timeline(id), now = this.time;
+    const { run, finished } = this.plan(timeline,o);
+    const { startedAt } = run;
     this.running.push(run);
     this.host.requestRender();
     return {

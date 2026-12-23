@@ -21,6 +21,9 @@ it('only reuses the figures of an unchanged position on the same turn', () => {
   expect(sameLineup(a,structuredClone(a))).toBe(true);
   expect(sameLineup(a,{...a,ply:2})).toBe(false);
   expect(sameLineup(a,{...a,turn:1})).toBe(false);
+  expect(sameLineup(a,{...a,marks:[{sq:27,left:1},undefined]})).toBe(false);
+  expect(sameLineup(a,{...a,used:[1,0]})).toBe(false);
+  expect(sameLineup(a,{...a,beastRun:{sq:27,count:1}})).toBe(false);
   expect(sameLineup(a,position({ d4:white(S), e5:black(B) }))).toBe(false);
 });
 const mv = (from: string, to: string, extra: Partial<Move> = {}): Move => ({ from: sq(from), to: sq(to), captures: [], ...extra });
