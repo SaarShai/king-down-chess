@@ -23,6 +23,11 @@
   background: linear-gradient(90deg, #e6d6a917, #f5c682a6 40%, transparent 41% 59%, #f5c682a6 60%, #e6d6a917);
 }
 .play-game:not([data-rival]) .rival-seat { visibility: hidden; }
+/* A narrow rail can leave just 76px for the Bot's turn. Keep the word whole. */
+.play-game[data-rival] .play-turn-buttons [data-turn-state=wait] { container: rival-wait / inline-size; }
+@container rival-wait (width < 5em) {
+  .play-game[data-rival] .play-turn [data-turn-state=wait] .play-wait-dots[data-step] { display: none; }
+}
 
 /* The piece receives the light. Fade only the rail beyond the board, never the board or its sun. */
 .play-game > .rival-shade {
@@ -145,6 +150,9 @@
   clip-path: polygon(0 0, 100% 0, 100% 82%, 36% 83%, 23% 65%, 0 63%); }
 .rival-seat .rival-command .rival-eyes { inset: 31% 31% 65.5% 49%; translate: none; }
 [data-form=wide] .rival-seat .rival-command .rival-eyes { inset: 28.6% 31.5% 67.9% 55.5%; rotate: 9deg; }
+.rival-pin, .rival-quill { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; }
+.rival-pin { z-index: 5; width: 1px; height: 1px; }
+.rival-quill { opacity: 0; }
 .rival-order {
   position: absolute; pointer-events: none; z-index: 4; left: 0; top: 0;
   width: 1px; height: 1px; opacity: 0;
@@ -167,7 +175,8 @@
 [data-rival=spirit] .rival-seat { --shine: #ffab37; }
 [data-rival=flame] .rival-seat { --shine: #ff6336; }
 [data-rival=mud] .rival-seat { --shine: #f9af6d; }
-:is([data-rival=frost], [data-rival=stratus]) .rival-seat { --shine: #6adfff; }
+[data-rival=frost] .rival-seat { --shine: #6adfff; }
+[data-rival=stratus] .rival-seat { --shine: #ffb634; }
 .play-game[data-rival]:not([data-rival=shadow]) .rival-seat::before {
   background: radial-gradient(ellipse closest-side at 50% 55%, var(--shine), transparent 92%); opacity: .4;
 }
@@ -203,11 +212,6 @@
 [data-rival=spirit] .rival-order path:first-child { fill: none; stroke: #ffa22463; }
 [data-rival=spirit] .rival-order span { background: radial-gradient(closest-side, white 3%, #fff3ae 12%, #ff992ba8 42%, transparent); }
 
-/* The other power choices use their existing royal portraits, facing in towards the board. */
-.rival-seat[data-pose=bust] .rival-neck { inset: 0 2% auto; width: 96%; aspect-ratio: 770 / 961; }
-.rival-seat[data-pose=bust] .rival-face img { scale: -1 1; }
-.rival-seat[data-pose=bust] .rival-flare { inset: 17% 16% 78% 2%; }
-
 /* A king's power belongs under his name. Preserve the original button and the space for his cards. */
 .play-game[data-rival] .play-opponent-group:has(.play-power) > strong {
   position: absolute; bottom: 44px; left: 0; width: max-content;
@@ -227,9 +231,15 @@
 .play-game[data-rival] .play-opp .play-power [data-button-label] { font-size: 15px; }
 .play-game[data-rival] .play-opp .play-rival-cards { margin-left: auto; }
 .play-game[data-rival][data-form=wide] .play-opponent-group:has(.play-power) .play-opponent-name {
-  font-size: clamp(14px, 3.55cqw, 18px);
+  font: 700 clamp(14px, 4.1cqw, 18px)/1.1 var(--font-reading);
 }
 .play-game[data-rival][data-form=wide] .play-opp:has(.play-power) .rival-seat { left: 52%; }
+/* Reserve the width of Death Touch or Holy Light beside the shoulder, even on a tall desk. */
+@container opponent (width >= 345px) {
+  .play-game:is([data-rival=shadow],[data-rival=spirit])[data-form=wide] .play-opp:has(.play-power) .rival-seat {
+    left: clamp(52%, 27.5cqw + 111px, 59%);
+  }
+}
 .play-game[data-rival][data-form=wide] .play-opp .play-power-coin { width: 22px; height: 22px; }
 .play-game[data-rival][data-form=tall] .play-opponent-group:has(.play-power) > strong { bottom: 40px; }
 /* The board can leave just six pixels above the row. Show difficulty only when a whole line fits. */

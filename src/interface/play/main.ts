@@ -62,6 +62,7 @@ import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMar
 import { castOf, decreeOf, showReserve } from './cast';
 import { drama } from './drama';
 import { rivalCard } from './rival';
+import { cardUsed, handShifts } from './rival/hand';
 import { armedCost, costTag, targetCue, cardCondition, cardLine, chainPrompt, pieces, powerLines, slipMove, stagedSlip, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, rematchLine, resultSheet, resultText } from './texts';
 import { readingText, checkLines, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText, panelText } from './texts';
 import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheetMotion, trackCard, time } from './motion';
@@ -1405,6 +1406,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   }
   screen = el('section', 'play-game');
   readFirstAct(); // Before a result needs it.
+  // Even a zero-move Continue has a fresh board. Only Play introduces the armies here.
+  if (quick && !clock) screen.dataset.quick = '';
   screen.toggleAttribute('data-online', onlineActive);
   if (gauntletPrompt) screen.dataset.puzzle = document.querySelector('.kd-daily-hud') ? 'daily' : 'learn';
   screen.dataset.hand = 'hand'; screen.dataset.coords = String(coords);
@@ -2768,12 +2771,18 @@ function update() {
   pointNote?.clear();
   if (!board || !controls) return;
   delete screen.dataset.traceReply;
-  // Measure before changing the turn panel. A lone card has no neighbours to shift.
-  const hand = screen.querySelector('.play-hand');
-  const cardPositions = hand && hand.childElementCount > 1 && !ended && !reducedMotion() ? [...hand.children].map(card => ({ card: card as HTMLElement, x: card.getBoundingClientRect().left })) : [];
+  // Measure before changing the turn panel, and only when a card leaves or returns to the hand.
+  const hand = !ended && handShifts(resources, draft.position.used) && screen.querySelector('.play-hand');
+  const cardPositions = hand && hand.childElementCount > 1 && !reducedMotion() ? [...hand.children].map(card => ({ card: card as HTMLElement, x: card.getBoundingClientRect().left })) : [];
   // The result replaces the turn history. Keep the board still during the camera move.
   const betweenShots = ended && screen.dataset.seal === 'shot';
-  if (!screen.dataset.finale && !betweenShots && screen.dataset.hasHistory !== String(!!game.history.length)) layout();
+  if (!screen.dataset.finale && !betweenShots && screen.dataset.hasHistory !== String(!!game.history.length)) {
+    // The first Bot turn only moves the reader. Measuring the board again stalls the card leaving his hand.
+    if (firstTurnY && screen.dataset.hasHistory === 'false') {
+      screen.dataset.hasHistory = 'true';
+      screen.style.setProperty('--reader-y', firstTurnY);
+    } else layout();
+  }
   clockFrame();
   const net = onlineActive ? people?.controller?.state() ?? onlineState : undefined;
   if (onlineActive && onlineState) {
@@ -2858,10 +2867,9 @@ function update() {
   screen.dataset.armed = draft.armed ?? ''; screen.dataset.fault = fault ?? '';
   // After the end the power and card row and the finish row are inert; the result card keeps its actions (reading decision 21).
   screen.querySelectorAll<HTMLElement>('.play-own, .play-turn, .play-opp .play-power, .play-opp .play-rival-cards').forEach(part => part.toggleAttribute('inert', ended || saveBlocked() || confirming));
-  let handChanged = false;
   for (const res of resources) {
     const coin = res.card == null ? coinState(draft.position, res.side, game.context.rules, game.history, res.side === player && draft.armed === res.key) : null, left = coin?.left ?? null;
-    const spent = res.card == null ? left === 0 : !!((draft.position.used?.[res.side] ?? 0) >> res.card & 1);
+    const spent = res.card == null ? left === 0 : cardUsed(pos.used, res.side, res.card);
     if (coin) {
       res.control.dataset.coin = coin.state;
       const count = left == null ? text.unlimited : `${left} left`;
@@ -2870,7 +2878,6 @@ function update() {
       res.control.querySelector('small')!.textContent = coin.state === 'always' ? text.alwaysOnShort : cost ? `${cost} · ${count}` : count;
       markUses(res.control, left, spentNow);
     } else {
-      handChanged ||= res.control.dataset.spent !== undefined && res.control.dataset.spent !== String(spent);
       res.control.querySelector('.play-card-state')!.textContent = spent ? readingBText.used : '';
     }
     // A card or power that cannot act at this step shows "Not now" (design section 6); a tap still gives its reason.
@@ -2897,7 +2904,7 @@ function update() {
     }
   }
   updateTurnSlip();
-  if (handChanged) for (const { card, x } of cardPositions) {
+  for (const { card, x } of cardPositions) {
     if (card.dataset.spent === 'true' || !x) continue;
     const gap = x - card.getBoundingClientRect().left;
     if (gap) tween(300, t => { card.style.translate = `${gap * (1 - t)}px`; }, { curve: ease.EASE, done: () => { card.style.translate = ''; } });
@@ -2938,7 +2945,9 @@ function passTurn(out: boolean, sealed = false) {
     return;
   }
   if (out) edgeLight(from, { width: 2.4, ms: 420 });
-  later(out ? 60 : 0, () => {
+  // On return, sample the rings on the next paint. The player already has the turn.
+  const returning = onlineActive || gauntletActive || trySpotlight ? 0 : 1;
+  later(out ? 60 : returning, () => {
     if (!from.isConnected) return;
     cue('pass', { pitch: out ? 1 : .82 });
     streak(at(from), at(to), { width: out ? 6 : 8, ms: out ? 340 : 360, onArrive: () => {
@@ -3762,6 +3771,7 @@ startFx((name, options) => {
 });
 setFxVibration(vibration);
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { setMotion(); paperSkin.setReducedMotion(reducedMotion()); }); setMotion();
+let firstTurnY: string | undefined;
 /** The layout classes of decision 34 (layout.ts). The game box is the viewport after the safe areas, so its size is W and H. */
 function layout() {
   if (!boardBox?.isConnected) return;
@@ -3776,6 +3786,8 @@ function layout() {
   keepRow = keepRoom();
   const hasHistory = game.history.length > 0;
   const l = gameLayout(screen.clientWidth, screen.clientHeight, gameType(game.context.rules), fit, keepRow, hasHistory, !!dailyBar), changed = form !== l.form;
+  firstTurnY = !hasHistory && !onlineActive && !gauntletActive && !trySpotlight
+    ? gameLayout(l.W, l.H, gameType(game.context.rules), fit, keepRow, true).readerY + 'px' : undefined;
   form = l.form;
   Object.assign(screen.dataset, { layout: l.kind === 'rail' ? 'wide' : 'portrait', form: l.form, short: String(l.form === 'compact'), hasHistory: String(hasHistory) });
   if (phoneFit) screen.dataset.boardfit = String(fit); else delete screen.dataset.boardfit;
