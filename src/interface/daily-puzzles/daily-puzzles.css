@@ -1,19 +1,32 @@
 /* King Down · Daily Puzzles. The Gauntlet folio styles (gauntlet.css) with three seals in place of five.
    Gold wax is a clean solve, crimson wax a solve after a retry. */
 
-/* The strip: the seal title takes the free room; the hearts stay at their size.
-   The title is one 32 px row that wraps: a word that does not fit goes to a hidden second row. So the strip
-   shows "Seal I Warm-up", then "Seal I", then nothing as the room gets less (large text, 375 px). It never
-   shows a cut word. The opponent strip under it also names the seal. */
-.kd-gauntlet-hud.kd-daily-hud .kd-daily-hud-title {
-  display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 5px;
-  height: 32px; overflow: hidden; text-overflow: clip;
-  font: 600 12px/1 var(--font-title, Cinzel, Georgia, serif);
+/* One header: the run above, the goal below it, and Menu beside the goal (main.ts fills .kd-daily-task).
+   It also covers the opponent's row of a phone board (dailyBarRoom in layout.ts), so the board does not move. */
+.kd-gauntlet-hud.kd-daily-hud { flex-wrap: wrap; }
+.kd-daily-task {
+  position: relative; flex: 0 0 100%; box-sizing: border-box; min-height: 67px; padding: 4px 58px 8px 0;
+  display: flex; flex-direction: column; justify-content: center; gap: 3px; white-space: normal;
 }
-/* Each word box is 32 px high and centres its text. A line height in px is not used: a phone that enlarges
-   text (text-size-adjust) enlarges a px line height too, and the text then sits low in the strip. */
-.kd-gauntlet-hud.kd-daily-hud .kd-daily-hud-title > * { flex: none; display: inline-flex; align-items: center; height: 32px; margin: 0; line-height: 1; }
-.kd-daily-hud-name { font: 400 13px/1 var(--font-reading, Alegreya, Georgia, serif); letter-spacing: 0; }
+.kd-daily-hud[data-rival] .kd-daily-task { min-height: 52px; }
+.kd-daily-task > p { margin: 0; text-wrap: balance; }
+.kd-daily-task > .play-menu-button { position: absolute; right: 7px; top: calc(50% - 26px); }
+@media (max-width: 379px) {
+  .kd-daily-task { padding-block: 0 2px; gap: 2px; }
+  .kd-daily-hud[data-rival] .kd-daily-task { min-height: 46px; }
+  /* The opponent's row needs this height, or the squares become too small. A screen reader still reads the words. */
+  .kd-daily-hud[data-rival] .play-quiet-reset { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* A goal of two lines and the count: three lines take almost the height of two, so the board keeps its size. */
+  .kd-daily-hud[data-rival] .kd-daily-task:has(> .play-quiet-count:not([hidden])) {
+    padding-block: 0; gap: 0;
+    & > p { font-size: .95rem; line-height: 1.05; }
+  }
+}
+/* Beside the board there is room for one row. */
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) {
+  .kd-gauntlet-hud.kd-daily-hud { flex-wrap: nowrap; }
+  .kd-daily-hud .kd-daily-task { order: 1; flex: 1 1 0; min-width: 0; min-height: 52px; padding-block: 4px; }
+}
 /* Leave: on a phone the strip touches the top edge, so the 44 px hit area grows down, not up off the screen. */
 .kd-gauntlet-hud.kd-daily-hud .kd-button.kd-gauntlet-leave::before { inset: -3px -4px -15px; }
 @media (min-aspect-ratio: 5/4) and (min-height: 640px) {

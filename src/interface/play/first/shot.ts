@@ -4,6 +4,7 @@ import type { SealRound } from '../seals';
 import type { Point } from '../board-cursor';
 import { flightGuides } from '../../../render/papercraft/vfx/Arrow';
 import { firstFlight, shotCurve } from './flight';
+import { captureMarks } from './targets';
 import './shot.css';
 
 const ns = 'http://www.w3.org/2000/svg';
@@ -46,7 +47,8 @@ export function showShot(screen: HTMLElement, round: SealRound) {
   aim.setAttribute('class', 'first-aim');
   aim.setAttribute('aria-hidden', 'true');
   const cell = (s: number) => board.querySelector<HTMLElement>('.play-square[data-square="' + s + '"]')!;
-  const actor = cell(round.cursor), targets = shots(round).map(cell);
+  const options = shots(round), marks = captureMarks(screen, options);
+  const actor = cell(round.cursor), targets = options.map(cell);
   let victim: Stood | undefined;
   const align = () => {
     const box = board.getBoundingClientRect();
@@ -96,6 +98,7 @@ export function showShot(screen: HTMLElement, round: SealRound) {
   screen.append(strip);
   function land() {
     if (!victim || strip.hasAttribute('data-hit')) return;
+    marks.select();
     strip.dataset.hit = '';
     aim.dataset.hit = '';
     aim.removeAttribute('hidden');
@@ -106,8 +109,10 @@ export function showShot(screen: HTMLElement, round: SealRound) {
   const stop = [
     guideFlight(screen),
     onDrama('moveStaged', move => {
-      aim.setAttribute('hidden', '');
       victim = move.piece === 'archer' ? move.captured[0] : undefined;
+      aim.toggleAttribute('hidden', !victim);
+      aim.toggleAttribute('data-drawn', !!victim);
+      marks.select(victim?.square);
       aimAtVictim();
       if (victim) portrait.src = '/ui/pieces/' + victim.piece + '-b.webp';
       strip.toggleAttribute('data-clear', !!victim && !round.game.pos.board[(round.cursor + victim.square) / 2]);
@@ -117,7 +122,7 @@ export function showShot(screen: HTMLElement, round: SealRound) {
     onDrama('contact', e => { if (e.captured.square === victim?.square) land(); }),
     onDrama('moveCommitted', () => { land(); aim.dataset.committed = ''; }),
     onDrama('undo', () => {
-      victim = undefined;
+      victim = undefined; marks.select(); delete aim.dataset.drawn;
       aimAtVictim();
       delete aim.dataset.hit; delete strip.dataset.clear;
       aim.removeAttribute('hidden');
@@ -126,7 +131,7 @@ export function showShot(screen: HTMLElement, round: SealRound) {
     }),
   ];
   return () => {
-    resize.disconnect(); aim.remove(); strip.remove(); delete actor.dataset.archer;
+    marks.dispose(); resize.disconnect(); aim.remove(); strip.remove(); delete actor.dataset.archer;
     stop.forEach(dispose => dispose());
   };
 }

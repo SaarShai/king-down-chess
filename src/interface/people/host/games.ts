@@ -1,4 +1,4 @@
-import type { InvitationRow, View } from '../../../match/protocol';
+import type { InboxEntry, InvitationRow, View } from '../../../match/protocol';
 import { DraftTurn } from '../../play/turn';
 import { savedPreview, type SavedPreview } from '../../play/mini-board';
 import { replicaOf, positionOf } from '../replica';
@@ -8,6 +8,8 @@ import type { PeopleState } from '../controller';
 export interface PersonGame {
   id: string; name: string; avatar: string | null; mine: boolean; deadline: string | null;
   state: 'playing' | 'finished' | 'waiting' | 'setup'; status: string; preview: SavedPreview | null;
+  /** The opponent's open offer. */
+  offer?: 'draw' | 'rematch';
   /** Server fields stay available for the home and later views. */
   view: View;
 }
@@ -28,24 +30,42 @@ export function closedGameLine(view: Pick<View, 'invitation' | 'seat' | 'opponen
   }
   return 'The game ends with no result.';
 }
+/** Whether a game waits for this player. A list row has the same fields as a full view. */
+function turnState(view: Pick<View, 'status' | 'kind' | 'deadline_at' | 'turn' | 'seat' | 'action'>) {
+  // A missed move stays 'playing' until the server's next command or sweep; it is not your move.
+  const late = view.status === 'playing' && view.kind !== 'solo' && !!view.deadline_at && Date.parse(view.deadline_at) <= Date.now();
+  // The other player's move time ran out: this player can claim the win, or end the game while abort is open (`boardActions`).
+  const claim = late && view.turn !== view.seat;
+  return { late, claim, mine: view.status === 'playing' && (view.action === 'ready' && !late || claim) };
+}
+/** The other games that wait for this player, in the order of the cards on Home. */
+export function waitingGames(rows: InboxEntry[], except: string): { id: string; name: string }[] {
+  const games = rows.filter(row => row.game_id !== except)
+    .map(row => ({ id: row.game_id, name: row.opponent?.deleted ? 'Deleted player' : row.opponent?.computer ? 'Bot Brain' : row.opponent?.handle ?? 'A player',
+      mine: turnState(row).mine, ready: row.action === 'ready', deadline: row.deadline_at, state: row.status }))
+    .filter(row => row.mine || row.state === 'setup' && row.ready)
+    .sort(gameOrder);
+  return cardOrder(games, false).flatMap(game => game ? [{ id: game.id, name: game.name }] : []);
+}
 export function personGame(view: View): PersonGame {
   const game = replicaOf(view) ?? positionOf(view), opponent = view.opponent;
   const invited = view.status === 'waiting' && view.invitation?.direction === 'outgoing' ? view.invitation.player : null;
   const name = opponent?.deleted ? 'Deleted player' : opponent?.handle ?? invited?.handle ?? (view.status === 'waiting' ? 'Invite link' : 'A player');
   const avatar = opponent && !opponent.computer && !opponent.deleted ? opponent.avatar ?? null : invited?.avatar ?? null;
-  // A missed move stays 'playing' until the server's next command or sweep; it is not your move.
-  const late = view.status === 'playing' && view.kind !== 'solo' && !!view.deadline_at && Date.parse(view.deadline_at) <= Date.now();
-  // The other player's move time ran out: this player can claim the win, or end the game while abort is open (`boardActions`).
-  const claim = late && view.turn !== view.seat;
-  const mine = view.status === 'playing' && (view.action === 'ready' && !late || claim);
+  const { late, claim, mine } = turnState(view);
   const state = view.status === 'aborted' ? 'finished' : view.status;
+  const theirs = (seat: View['draw_offer'] | undefined) => seat != null && seat !== view.seat;
+  // The same terms as the game page (controller `rematch`).
+  const offer = view.status === 'playing' && !late && theirs(view.draw_offer) ? 'draw'
+    : view.status === 'finished' && theirs(view.rematch_offer) && !view.rematch_game_id && view.rematch_allowed !== false && !opponent?.deleted ? 'rematch' : undefined;
   const status = view.status === 'aborted' ? closedGameLine(view) : state === 'waiting'
     ? invited ? 'Invite sent' : 'Waiting for a player'
     : state === 'setup' ? 'Getting the game ready'
+    : offer === 'rematch' ? `${view.result?.winner == null ? 'Draw' : view.result.winner === view.seat ? 'You won' : 'They won'} · Wants a rematch`
     : state === 'finished' ? view.result?.winner == null ? 'Draw' : view.result.winner === view.seat ? 'You win' : 'They win'
     : claim ? `Time is up · ${view.abort_open ? 'end the game' : 'claim the win'}`
-    : mine ? 'Your turn' : late && view.action === 'ready' ? 'Time is up' : 'Their turn';
-  return { id: view.game_id, name, avatar, mine, deadline: view.deadline_at, state, status, preview: game ? savedPreview(new DraftTurn(game), view.seat) : null, view };
+    : (mine ? 'Your turn' : late && view.action === 'ready' ? 'Time is up' : 'Their turn') + (offer === 'draw' ? ' · Draw offered' : '');
+  return { ...(offer && { offer }), id: view.game_id, name, avatar, mine, deadline: view.deadline_at, state, status, preview: game ? savedPreview(new DraftTurn(game), view.seat) : null, view };
 }
 export function homeInvite(invitation: InvitationRow, now = Date.now()): HomeInvite {
   const name = invitation.player?.handle ?? 'A player', avatar = invitation.player?.avatar ?? null;
@@ -60,6 +80,12 @@ type Ordered = Pick<PersonGame, 'mine' | 'deadline' | 'state'> & { invite?: bool
 export function gameOrder(a: Ordered, b: Ordered): number {
   const rank = (game: Ordered) => game.mine || game.state === 'setup' ? 0 : game.invite ? 1 : game.state === 'playing' ? 2 : game.state === 'finished' ? 3 : 4;
   return rank(a) - rank(b) || (a.deadline ? Date.parse(a.deadline) : Infinity) - (b.deadline ? Date.parse(b.deadline) : Infinity) || 0;
+}
+/** The game cards of Home, from games in `gameOrder`: a turn that can run out, a win to claim, Bot Brain (undefined), then the rest. */
+export function cardOrder<T extends Pick<PersonGame, 'mine' | 'deadline'>>(games: readonly T[], bot: boolean, now = Date.now()): (T | undefined)[] {
+  const group = (game: T) => !game.mine || !game.deadline ? 'rest' : Date.parse(game.deadline) > now ? 'turn' : 'claim';
+  const of = (name: string) => games.filter(game => group(game) === name);
+  return [...of('turn'), ...of('claim'), ...(bot ? [undefined] : []), ...of('rest')];
 }
 export function deadlineLine(deadline: string | null, now = Date.now()) {
   // No time left once the move time ran out (the status says "Time is up").

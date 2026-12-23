@@ -30,7 +30,7 @@ it('reuses the board bounds after contact but projects from the resized canvas o
     for (width of [410,685]) {
       frames.length = 0;
       placePaperGrid(grid as unknown as HTMLElement);
-      showGuides(host as unknown as HTMLElement,0,{squares:new Map([[36,'capture']]),routes:[],previous:[]});
+      showGuides(host as unknown as HTMLElement,0,{squares:new Map([[36,'capture']]),routes:[]});
       expect(frames.length).toBeGreaterThan(3);
       expect(new Set(frames)).toEqual(new Set([width]));
     }
@@ -49,7 +49,7 @@ it('projects the next capture before attaching the guide layer', () => {
     append: () => order.push('attach'),
   };
   try {
-    showGuides(host as unknown as HTMLElement,0,{squares:new Map([[36,'capture']]),routes:[],previous:[]});
+    showGuides(host as unknown as HTMLElement,0,{squares:new Map([[36,'capture']]),routes:[]});
     expect(order.length).toBeGreaterThan(3);
     expect(order.at(-1)).toBe('attach');
     expect(order.slice(0,-1).every(e => e==='project')).toBe(true);
@@ -59,35 +59,17 @@ it('projects the next capture before attaching the guide layer', () => {
 const choose = (turn: DraftTurn, name: string) => {
   const from = sq(name);
   const pending = turn.previewMove ? [{ before: turn.now, move: turn.previewMove }] : turn.steps;
-  const { squares, routes } = turnGuides(turn.now, from, turn.options(from), false, turn.captures, pending, []);
+  const { squares, routes } = turnGuides(turn.now, from, turn.options(from), false, turn.captures, pending);
   const targets = [...squares.keys()].filter(square => squares.get(square) !== 'actor');
   expect(targets.sort()).toEqual(turn.targets(from).sort());
   return { squares, routes };
 };
 
-it('keeps the last reply in sight while the player chooses and stages a move', () => {
-  const turn = position('4k3/4p3/8/8/8/8/8/4K1N1 b - - 0 1');
-  const reply = turn.at(sq('e7'), sq('e5'))[0];
-  const past = [{ before: turn.now, move: reply }];
-  turn.stage(reply);
-  turn.commit();
-  const start = sq('g1');
-  const play = new DraftTurn(turn.game);
-  const selected = turnGuides(play.now, start, play.options(start), false, [], [], past);
-  expect(selected.previous).toEqual([sq('e7'), sq('e5')]);
-  expect(selected.squares.has(sq('e5'))).toBe(false);
-  play.stage(play.at(start, sq('f3'))[0]);
-  const ready = turnGuides(play.now, null, [], false, [], play.steps, past);
-  expect(ready.routes).toEqual([[start, sq('f3')]]);
-  expect(ready.previous).toEqual(selected.previous);
-  expect(turnGuides(play.now, null, [], false, [], past, past).previous).toEqual([]);
-});
-
 it('keeps an Archer at the source of a shot and points to the square that lost a piece', () => {
   const turn = position('7k/7p/8/8/3p4/3P4/3A4/K7 w - - 0 1');
   expect(choose(turn, 'd2').squares.get(sq('d4'))).toBe('capture');
   turn.stage(turn.at(sq('d2'), sq('d4'))[0]);
-  const pending = turnGuides(turn.now, null, [], false, [], turn.steps, []);
+  const pending = turnGuides(turn.now, null, [], false, [], turn.steps);
   expect(pending.routes).toEqual([[sq('d2'), sq('d4')]]);
   turn.undo();
   expect(choose(turn, 'd2').routes).toEqual([]);
@@ -111,7 +93,7 @@ it.each([['Freeze', 'freeze', 'enemy'], ['IceWall', 'ward', 'protect']] as const
   const draft = new DraftTurn(game);
   draft.arm(key);
   const moves = draft.armedMoves;
-  const options = turnGuides(draft.now, null, moves, !moves.every(isDirect), [], [], []);
+  const options = turnGuides(draft.now, null, moves, !moves.every(isDirect), [], []);
   expect([...options.squares.keys()].sort()).toEqual([...new Set(moves.map(move => move.from))].sort());
   expect(targetCue(id, moves, draft.now, null, 0)).toContain(cue);
   expect(armedCost(moves, game.rules)).toBe('Free + move');

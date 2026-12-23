@@ -367,8 +367,8 @@ describe('paper-skin CSS static audit', () => {
   it('uses the darker caption ink on both Home surfaces and gates paper hover feedback by pointer precision', () => {
     const base = readFileSync(new URL('./menus.css', import.meta.url), 'utf8');
     const screens = readFileSync(new URL('./paper-skin-screens.css', import.meta.url), 'utf8');
-    expect(base).toMatch(/\.home-welcome \.home-intro\s*\{[^}]*color: #5c4632/);
-    expect(screens).toMatch(/\.home-welcome \.home-intro\s*\{[^}]*color: var\(--kd-ink-2, #5c4632\)/);
+    expect(base).toMatch(/\.home-secondary-actions \.kd-button\s*\{[^}]*color: #5c4632/);
+    expect(screens).toMatch(/\.home-secondary-actions \.kd-button\s*\{[^}]*color: var\(--kd-ink-2, #5c4632\)/);
     expect(readFileSync(tokensPath, 'utf8')).toContain('--kd-ink-2: #5c4632');
     for (const query of screens.matchAll(/@media ([^{]*\(hover: hover\)[^{]*)\{/g)) {
       expect(query[1]).toContain('(pointer: fine)');

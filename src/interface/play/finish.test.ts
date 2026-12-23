@@ -14,16 +14,16 @@ import { markHintSeen, readHints, resetHints } from './hints';
 const context = new GameRules(POWERS_BALANCED);
 const pieceLimit: Record<number, RegExp> = {
   [P]: /last rank/, [N]: /jump over pieces/, [B]: /block the path/, [R]: /block the path/, [Q]: /block it/,
-  [K]: /safe.*Only a king.*Guard/, [A]: /without moving.*2 straight.*2 diagonally ahead/,
-  [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /swap with an ally next to it/,
-  [O]: /Push a neighbour one square away.*not a king/, [L]: /over own pieces.*[Nn]on-pawn captures remove both/,
+  [K]: /safe.*Only a king.*Guard/, [A]: /Step one square.*stay and shoot over pieces.*2 straight.*2 diagonally ahead/,
+  [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /Step, capture or swap one square/,
+  [O]: /push a neighbour \(not a king\) one square into empty space/, [L]: /over your pieces.*Never checks.*Leaves after a non-pawn capture/,
 };
 const resourceLimit: Record<string, RegExp> = {
   Freeze: /(not|except) the king.*(able to attack|still attacks)/, IceWall: /not the king.*push still works/,
   Strike: /but a pawn or king like a queen.*no capture/, Haste: /neither move captures/, Flight: /but the king to an empty square in (your|its) half/,
   Sacrifice: /pawns into a piece (you|it) lost \(not a Guard\)/, March: /2 squares from any rank.*both must be empty/, Leap: /Rook, Bishop and Queen can jump over (your|its) own pawns/,
   HolyLight: /next to (your|Bot Brain’s) king \(not diagonal\) cannot be captured/, Mercy: /1–2 squares.*only pawns capture its neighbours/,
-  DeathTouch: /captures without moving.*2 ahead or back/, Darkness: /capture only straight ahead/,
+  DeathTouch: /captures without moving.*2 ahead or back/, Darkness: /King moves 1–2 squares.*diagonally ahead, capture straight/,
   Salvation: /lost piece \(not a pawn or Guard\).*back rank/, MirrorB: /that card stays/,
   Firewall: /your pieces.*next enemy turn.*push works/, EarthQuake: /kings and blocked or edge pieces stay/,
   Burn: /like a queen on d4, e4, d5 or e5.*no pawn or king/, FireStarter: /enemy back rank.*no pawn or king/,

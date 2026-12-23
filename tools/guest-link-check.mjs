@@ -240,7 +240,7 @@ try {
     await page.waitForLoadState('networkidle');
     // Both devices are signed out. Check the account state before comparing their Home screens.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor({ timeout: 30_000 * STEP });
+    await page.locator('dialog[open]').getByRole('button', { name: 'Sign in', exact: true }).waitFor({ timeout: 30_000 * STEP });
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
     await page.locator('dialog[open]').waitFor({ state: 'hidden' });
     return page.evaluate(() => [...document.querySelectorAll('button, a[href], [role="button"]')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
@@ -473,12 +473,14 @@ try {
       await actions.waitFor();
       await page.locator('.play-result-actions [data-guest="challenge"]').waitFor();
       const labels = await actions.locator('button [data-button-label]').allTextContents();
-      assert.deepEqual(labels, ['Rematch', 'Home', 'Review game', 'Report or block', 'Challenge a friend']);
+      assert.deepEqual(labels, ['Rematch', 'Home', 'Review game', 'Challenge a friend']);
       row.result_plates = labels;
       await shot(page, `guest-result-card-${viewport.name}`);
       await page.getByRole('button', { name: 'Menu', exact: true }).click();
       const menu = page.locator('dialog.game-menu-dialog[open]');
       await menu.getByRole('button', { name: 'Share result', exact: true }).waitFor();
+      // The card has no Report or block: Menu holds both for this opponent.
+      for (const name of [/^Report/, /^Block/]) await menu.getByRole('button', { name }).waitFor();
       await page.keyboard.press('Escape');
       await menu.waitFor({ state: 'hidden' });
       // Challenge a friend for an account: the present send-link flow makes a link at once.

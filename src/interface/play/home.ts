@@ -7,6 +7,7 @@ import { gauntletEnabled, type NewGameDraft } from './new-game';
 import { typeName, type GameType, type Level } from './saved';
 import type { storedTrail } from '../learn/trail';
 import { SEAL_COUNT, sealsEarned } from './seals';
+import { loadProgress } from './progress';
 import { sealTable } from './seal-table';
 import { valley } from './title/valley';
 import { mark } from './insignia';
@@ -15,7 +16,7 @@ import { reducedMotion } from './fx';
 import { revealPoster, revealVariant, revealVideo } from './home-reveal';
 import { RELEASED_CARDS } from '../../content/cards';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
-import { deadlineLine, gameOrder, type HomeInvite, type PersonGame } from '../people/host/games';
+import { cardOrder, deadlineLine, gameOrder, type HomeInvite, type PersonGame } from '../people/host/games';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;
@@ -92,7 +93,9 @@ export interface PlayData {
   onDaily(source: HTMLButtonElement): void;
   onGauntlet(source: HTMLButtonElement): void;
   onSettings(source: HTMLButtonElement): void;
-  account?: { signedIn: boolean; name?: string; avatar?: string | null };
+  /** `canSignIn`: the player is signed out, and this build has sign-in. */
+  account?: { signedIn: boolean; canSignIn?: boolean; name?: string; avatar?: string | null };
+  onSignIn?(source: HTMLButtonElement): void;
   previews: Map<string, string>;
 }
 /** The name of the preview card, which continues the game: the action, the opponent, the state and the turn. */
@@ -144,15 +147,25 @@ function activeShelf(cards: HTMLButtonElement[], previous: HTMLElement | null) {
   }, { passive: true });
   // A background refresh keeps the first visible match, even if a new match enters ahead of it.
   const active = previous && [...previous.children].find(child => Math.abs((child as HTMLElement).offsetLeft - previous.scrollLeft) < previous.clientWidth / 2);
-  const id = (active?.firstElementChild as HTMLElement | null)?.dataset.game;
-  const at = id ? Math.max(0, cards.findIndex(card => card.dataset.game === id)) : 0;
+  const idOf = (card?: Element | null) => (card as HTMLElement | null)?.dataset.game ?? (card as HTMLElement | null)?.dataset.saved;
+  const id = idOf(active?.firstElementChild);
+  const at = id ? Math.max(0, cards.findIndex(card => idOf(card) === id)) : 0;
   sync(Math.floor(at / 3));
   if (page) requestAnimationFrame(() => { if (shelf.isConnected) shelf.scrollLeft = pages[page].offsetLeft; });
   return [header, shelf];
 }
 
+const FILM_KEY = 'kingdown.film-seen';
+let filmSeen = false;
+/** Home offers the film until the player has seen or skipped it, or has any saved progress. */
+export function introDone(d: Pick<PlayData, 'resume' | 'people'>): boolean {
+  if (filmSeen || d.resume || d.people.length || sealsEarned() || loadProgress().games) return true;
+  try { return [FILM_KEY, 'kingdown.learn.v1', 'kingdown.dailyPuzzles.v1', 'kingdown.gauntlet.run.v1'].some(key => localStorage.getItem(key) !== null); }
+  catch { return false; }
+}
+
 /** The film is a choice. Opening a board never competes with a movie download. */
-function showFilm() {
+export function showFilm() {
   const dialog = el('dialog', 'table-film'), video = el('video');
   dialog.setAttribute('aria-label', 'Meet the pieces');
   const shape = revealVariant(innerWidth, innerHeight);
@@ -162,9 +175,14 @@ function showFilm() {
   close.addEventListener('click', () => dialog.close());
   const status = el('p', 'film-notice');
   video.addEventListener('error', () => { status.textContent = 'The film is unavailable. You can still play.'; });
-  dialog.addEventListener('close', () => { video.pause(); dialog.remove(); }, { once: true });
+  dialog.addEventListener('close', () => {
+    // A film that did not load is not seen: Home offers it again.
+    if (!video.error) { filmSeen = true; try { localStorage.setItem(FILM_KEY, '1'); } catch { /* This page remembers. */ } }
+    video.pause(); dialog.remove();
+  }, { once: true });
   dialog.append(video, status, close); document.body.append(dialog); dialog.showModal();
   void video.play().catch(() => {});
+  return dialog;
 }
 
 function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
@@ -188,7 +206,7 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
       }
       const ongoing = table && dock.contains(table.element);
       const open = () => {
-        if (seal && (!earned || earned === 1 && !readTrail?.(earned)?.beast)) { seal(earned); return; }
+        if (seal && earned < SEAL_COUNT) { seal(earned === 1 && readTrail?.(earned)?.beast ? 2 : earned); return; }
         if (!table) {
           table = sealTable(art, learn, quick);
           if (readTrail) table.setTrail(readTrail);
@@ -298,7 +316,10 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   settingsBtn.setAttribute('aria-haspopup', 'dialog');
   settingsBtn.replaceChildren(d.account?.signedIn ? profilePortrait(d.account.name ?? 'Player', d.account.avatar ?? null) : mark('settings'));
   if (d.account?.signedIn) settingsBtn.append(mark('settings'));
-  end.append(settingsBtn); topbar.append(intro, end);
+  const signIn = button(text.signIn, { onPress: () => d.onSignIn?.(signIn) });
+  signIn.classList.add('home-signin'); signIn.setAttribute('aria-haspopup', 'dialog');
+  signIn.hidden = !d.account?.canSignIn;
+  end.append(signIn, settingsBtn); topbar.append(...introDone(d) ? [] : [intro], end);
   home.querySelector('.home-topbar')?.remove();
   home.prepend(topbar);
 
@@ -308,6 +329,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   for (const game of games) {
     if (game === primary || inStrip.has(game.id)) continue;
     const row = el('button', 'home-game-row'); row.type = 'button'; row.dataset.game = game.id; row.dataset.mine = String(game.mine);
+    if (game.offer) row.dataset.offer = game.offer;
     const left = game.state === 'playing' ? deadlineLine(game.deadline) : '';
     const name = el('strong', '', game.name); name.title = game.name;
     row.append(profilePortrait(game.name, game.avatar), name, statusParts(el('span'), [game.status, left]), icon('next'));
@@ -369,6 +391,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     resume.setAttribute('aria-label', resumeLabel(name, statusText, preview.turn) + (left ? ', ' + left + ' left' : ''));
     if (local) resume.dataset.saved = 'computer';
     else resume.dataset.game = game!.id;
+    if (game?.offer) resume.dataset.offer = game.offer;
     resume.addEventListener('click', () => {
       if (local) d.onContinue(resume); else d.onPersonGame(game!.id);
     });
@@ -383,7 +406,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   };
   if (strip) {
     const full = running.length + Number(!!d.resume) === 1 && !rows.length;
-    const cards = [...d.resume ? [gameCard(undefined, full)] : [], ...running.map(game => gameCard(game, full))];
+    const cards = cardOrder(running, !!d.resume).map(game => gameCard(game, full));
     for (const card of cards) card.classList.add(full ? 'home-resume-wide' : 'home-strip-card');
     const live = el('div', 'home-live');
     live.append(...activeShelf(cards, view.dock.querySelector('.home-strip')));

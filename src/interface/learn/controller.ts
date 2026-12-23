@@ -28,7 +28,7 @@ export interface BoardHint { squares: string[]; card?: string; power?: boolean }
 
 /** The game page side (main.ts). */
 export interface LearnHost {
-  /** On a completed warm-up, continue with the first challenge the player has yet to solve. */
+  /** Continue with the first challenge the player has yet to solve: an opening board, then the campaign. */
   afterWarmup?: boolean;
   /** Start a normal Bot game only when this does not displace another game. */
   bot?(): void;
@@ -41,6 +41,8 @@ export interface LearnHost {
   solved(line: string): void;
   /** Go to Home. The game page then calls `leave`. */
   home(): void;
+  /** The map takes its place in the history. True: the page goes back to the map that opened this puzzle, and opens it again. */
+  toMap?(): boolean;
   practice?(back: () => void, replay?: 0 | 2, next?: () => void, beast?: boolean): LearnView;
   announce(line: string): void;
   /** The open turn on the board: the steps that the player staged and did not end yet. */
@@ -140,7 +142,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
   let state: LearnState = openState(env.load());
   let earned = env.seals?.() ?? 0;
   let closed = false, playing: { index: number; game: Game } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
-  let strip: LearnView<number> | null = null, sheet: LearnView<unknown> | null = null, hintLevel: 0 | 1 | 2 = 0;
+  let strip: LearnView<number> | null = null, sheet: LearnView<unknown> | null = null, hintLevel: 0 | 1 | 2 = 0, fromMap = false;
 
   const keep = (next: LearnState) => { state = next; env.save(next); };
   const show = <M>(view: LearnView<M>) => { sheet?.dispose(); sheet = view as LearnView<unknown>; view.focus(); };
@@ -149,7 +151,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
   const stripOn = (index: number) => {
     screens.frame(true);
     if (strip) strip.update(index);
-    else strip = screens.strip(index, { ...(hints && { onHint: hint }), onLeave: exit, progress: () => state, earned: host.practice ? earned : undefined });
+    else strip = screens.strip(index, { ...(hints && { onHint: hint }), onLeave: fromMap ? map : exit, toMap: fromMap, progress: () => state, earned: host.practice ? earned : undefined });
   };
   const stripOff = () => { strip?.dispose(); strip = null; };
 
@@ -181,7 +183,9 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
   }
 
   function map() {
-    clearTimeout(pause); playing = null; clearHint(); stripOff();
+    clearTimeout(pause); playing = null; clearHint();
+    if (host.toMap?.()) return;
+    stripOff(); fromMap = true;
     const practice = host.practice;
     show(screens.map(state, { earned: practice ? earned : undefined, onPlay: index => { void open(index); }, onBack: exit,
       onPractice: practice ? opening : undefined,
@@ -258,6 +262,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
   carry();
   // A direct link opens before the player acts, so it uses the entry of the link.
   if (asked !== null && asked > 0) void open(asked, { direct: true, replaceRoute: true });
+  else if (host.afterWarmup && host.practice && nextOpeningPuzzle(state, earned) !== null) opening();
   else if (host.afterWarmup && !isComplete(state)) void open(mapTarget(state, earned), { replaceRoute: true });
   else map();
 
