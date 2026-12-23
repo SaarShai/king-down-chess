@@ -13,7 +13,7 @@ export class Caster {
     private readonly piece?: PaperPieceHandle,
   ) {}
 
-  show(p: Paint, target: Point, ms: number, open: boolean, scale = 1, landing?: Point) {
+  show(p: Paint, target: Point, ms: number, open: boolean, scale = 1, landing?: Point, blade = false) {
     const { x: px, y: py, z: pz } = this.piece?.root.position ?? {x:0,y:0,z:0};
     const at = p.project(this.piece ? p.point(px,py,pz) : p.at(this.square));
     const sign = Math.sign(target.x-at.x) || (this.side ? -1 : 1);
@@ -29,7 +29,8 @@ export class Caster {
     // Make room for the piece receiving the order, even if it stands beside the king.
     const space = Math.abs(at.x-target.x);
     const offset = Math.max(0,1.76-space)*ramp((target.y-at.y+1.05)/.94)*ramp((3.13-target.y+at.y)/.85);
-    const delta = landing ? mantleCentre(at,target,landing)-at.x : dx-sign*offset*.83;
+    const centre = blade ? { x:at.x-sign*size*(open ? .26 : .15), y:at.y } : at;
+    const delta = landing ? mantleCentre(centre,target,landing)-at.x : dx-sign*offset*.83;
     const x = at.x+Math.max(-room-at.x,Math.min(room-at.x,delta))*amount;
     const foot = at.y-Math.max(0,at.y+size-4.58+.57*far)*amount;
     const chest = { x:x-sign*.02*size, y:foot+(open ? .64 : .59)*size };
@@ -40,7 +41,7 @@ export class Caster {
       }
       const cell = this.side*2+(open?1:0);
       const centre = foot+(this.side ? .458 : .471)*size;
-      p.portrait.print(cell,x,centre,sign*size,size,0,1);
+      p.portrait.print(cell,x,centre,sign*size,size,0,1,blade ? -.055 : 0);
     } else this.restore();
     return { at, x, foot, chest, size, sign, amount, light };
   }
