@@ -1175,16 +1175,23 @@ function startBattle(from?: HTMLButtonElement, battle: Battle = FIRST_BATTLE, op
 function battleSkip() {
   const skip: HTMLButtonElement = button('Skip', { onPress: () => {
     if (starting || ended) return;
-    if (game.history.length || draft.length) ask.open(skip); else wholeArmy();
+    if (game.history.length || draft.length) ask.open(skip); else startOver(skip, wholeArmy);
   } });
   skip.classList.add('battle-skip'); skip.setAttribute('aria-label', 'Skip to a full match'); skip.append(tableMark('next'));
-  const ask = confirmDialog({ title: 'Skip this battle?', consequence: 'A full match starts. This battle does not count.', action: 'Skip', cancel: 'Keep fighting', fallback: skip, onConfirm: () => wholeArmy() });
+  const ask = confirmDialog({ title: 'Skip this battle?', consequence: 'A full match starts. This battle does not count.', action: 'Skip', cancel: 'Keep fighting', fallback: skip, onConfirm: () => startOver(skip, wholeArmy) });
   return [skip, ask.element];
 }
+/** A start that would end a match of another tab asks first. A result card can stand here while another tab plays. */
+function startOver(source: HTMLElement, run: () => void) {
+  if (!(onlineActive || writer.changed) || !replacement()) { run(); return; }
+  const ask = confirmDialog({ title: text.newTitle, consequence: text.newCause, action: 'Start a new game', cancel: text.keepGame, fallback: source, onConfirm: run });
+  ask.element.addEventListener('close', () => ask.element.remove());
+  screen.append(ask.element); ask.open(source);
+}
 /** From the battle to a full match: the whole army marches in from where the battle ended. */
-function wholeArmy(from?: HTMLButtonElement) {
+function wholeArmy() {
   next = firstArmy(quickDraft(next), firstMatch());
-  void start(undefined, from, next, { quick: true, keepBoard: boardDrawn, arrival: { from: game.pos, player } });
+  void start(undefined, undefined, next, { quick: true, keepBoard: boardDrawn, arrival: { from: game.pos, player } });
 }
 
 function practiceBot(battle = false) {
@@ -3337,13 +3344,13 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const actions = el('div', 'play-result-actions play-result-solo');
     // The battle leads to the full match when it is won, and to itself until then.
     const again = () => startBattle(undefined, battleAgain(fight!, won), { keepBoard: boardDrawn, arrival: won ? undefined : 'short' });
-    const rematch = !fight ? button(text.rematch, { kind: 'main', onPress: () => { void start(); } })
-      : won ? button('Bring your whole army', { kind: 'main', onPress: () => wholeArmy() }) : button('Try again', { kind: 'main', onPress: again });
+    const starter = (label: string, run: () => void, kind?: 'main') => { const control: HTMLButtonElement = button(label, { kind, onPress: () => startOver(control, run) }); return control; };
+    const rematch = !fight ? starter(text.rematch, () => { void start(); }, 'main') : won ? starter('Bring your whole army', wholeArmy, 'main') : starter('Try again', again, 'main');
     // The side shows on the plate; the name stays "Rematch" and the side is its description.
     const side = el('span', 'play-result-side'); side.append(el('span', 'play-result-dot', ' · '), sheet.next);
     side.id = 'play-result-side'; side.setAttribute('aria-hidden', 'true');
     if (!fight) { rematch.querySelector('[data-button-label]')!.append(side); rematch.setAttribute('aria-describedby', side.id); }
-    const offers = !fight ? resultOffers(lost) : [won ? button('New battle', { onPress: again }) : button('Full match', { onPress: () => wholeArmy() })];
+    const offers = !fight ? resultOffers(lost) : [won ? starter('New battle', again) : starter('Full match', wholeArmy)];
     actions.append(...gauntletActive ? [] : [rematch, ...offers], button('Home', { onPress: () => home() }));
     if (game.history.length) actions.append(reviewLastMove([result.title, result.cause].filter(Boolean).join(' · ')));
     const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });
@@ -3391,7 +3398,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   if (trySpotlight && !onlineActive && !game.history.length && draft.length && !choice.length && !thinking && !ended && signatureDone(trySpotlight, draft.position)) {
     // The 2-second hook lands: one cheer, then End turn plays on, or one tap to a full game or to the next piece.
     const next = trySpotlight.next, status = el('section', 'online-status try-cheer'), actions = el('section', 'online-actions');
-    const full = button('Play a full game', { kind: 'main', onPress: () => { void start(undefined, full, firstArmy(createDraft(accepted()), newPlayer(readStored().kind))); } });
+    const full: HTMLButtonElement = button('Play a full game', { kind: 'main', onPress: () => startOver(full, () => { void start(undefined, full, firstArmy(createDraft(accepted()), taughtArmy(readStored()))); }) });
     const another = button('Try another piece', { onPress: () => { void start(undefined, another, createTryPieceDraft(next, { options })); } });
     actions.append(full, another);
     status.append(el('p', 'try-cheer-line', trySpotlight.cheer), actions); detail.append(status);
@@ -3450,9 +3457,10 @@ function tryAll(covered = false): HTMLButtonElement {
   function playDeal(match: NewGameDraft, fromHop = false) {
     pending = undefined;
     // Another tab can start a game during the download as well as during the exercise.
-    if (hopModule && replacement()) { shell.go({ place: 'play' }); return; }
-    if (fromHop) leaveGauntlet();
-    void start(undefined, fromHop ? undefined : offer, match, fromHop ? { keepBoard: boardDrawn, replaceRoute: true } : {});
+    if (!fromHop) { startOver(offer, () => { void start(undefined, offer, match); }); return; }
+    if (replacement()) { shell.go({ place: 'play' }); return; }
+    leaveGauntlet();
+    void start(undefined, undefined, match, { keepBoard: boardDrawn, replaceRoute: true });
   }
   const offer: HTMLButtonElement = button(panelText.tryAll, { onPress: () => {
     markTried();
@@ -4729,7 +4737,8 @@ function renderPlace(route: Route) {
     if (mountLinkedPuzzle(route)) return;
     const scene = inMemory() ? null : tryDraftFromSearch(location.search, { options });
     if (scene) { shell.go({ place: 'play' }, false, true); home(); void openTry(scene, true); return; }
-    if (liveGame && !ended) { void start({ game, draft, level: ownLevel(), player }); return; }
+    // The match that this page left. If another tab has played since then, the stored match opens.
+    if (liveGame && !ended && (inMemory() || !writer.changed)) { void start({ game, draft, level: ownLevel(), player }); return; }
     if (gauntletActive || gauntletLink()) { shell.go({ place: 'play' }, false, true); home(); return; }
     const now = readStored();
     if (now.resume) { writer.load(now.save); void start({ ...now.resume, level: levelOf(now.save!.skill), playedMs: savedPlayTime(now.save) }); return; }
@@ -4872,6 +4881,8 @@ shell.start();
 window.addEventListener('kingdown-interface-ready', handOffPlay, { once: true });
 // A dated Daily Gauntlet or ?gauntlet= link loads the Solo Gauntlet.
 if (!mountLinkedPuzzle(shell.route) && gauntletLink()) void import('../gauntlet/controller').then(({ mountGauntlet }) => {
+  // On a slow line the player can already be in a match or a scene, or on another page.
+  if (starting || gauntletRun || liveGame || onlineActive || !['play', 'game'].includes(shell.route.place)) return;
   gauntletRun = mountGauntlet({
     play: playGauntlet,
     stop: () => { generation++; engine.cancel(); stopCoach(); endResult?.(); endReply = null; board?.skip(); thinking = false; ended = true; liveGame = false; stopGameTime(); if (screen) screen.inert = true; },
@@ -4898,5 +4909,7 @@ setInterval(() => { if (onlineActive && onlineState) update(); }, 30_000);
 addEventListener('pagehide', event => { if (!event.persisted) people?.stopGame(); });
 document.addEventListener('visibilitychange', castHidden);
 // Speed Play: a hidden page pauses the clock at once; a hidden or closing page saves it, so a reload gives back the exact time.
-document.addEventListener('visibilitychange', () => { if (!clock) return; clockFrame(); if (document.hidden && liveGame && !ended && !onlineActive) save(false); });
-addEventListener('pagehide', () => { if (clock && liveGame && !ended && !onlineActive) { clockFrame(); save(false); } });
+// Only the board does this. On Home the match is saved, and another tab can play it on.
+const clockShown = () => !!clock && shell.route.place === 'game';
+document.addEventListener('visibilitychange', () => { if (!clockShown()) return; clockFrame(); if (document.hidden && liveGame && !ended && !onlineActive) save(false); });
+addEventListener('pagehide', () => { if (clockShown() && liveGame && !ended && !onlineActive) { clockFrame(); save(false); } });

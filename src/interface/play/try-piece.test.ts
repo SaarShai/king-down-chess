@@ -160,12 +160,12 @@ describe('a try link and the saved game (main.ts boot)', () => {
     const code = transformSync(filename.pathname, offer.replace("import('./first/hop')", 'download')).code;
     for (const changed of [false, true]) {
       let finish!: () => void;
-      const mountHop = vi.fn(), start = vi.fn(), go = vi.fn(), deal = {}, powersIntro = vi.fn(() => deal);
+      const mountHop = vi.fn(), start = vi.fn(), go = vi.fn(), startOver = vi.fn((source: unknown, run: () => void) => { expect(source).toBe(card); if (!changed) run(); }), deal = {}, powersIntro = vi.fn(() => deal);
       const download = new Promise(resolve => { finish = () => resolve({ mountHop }); });
       const button = (_: string, { onPress }: { onPress(): void }) =>
         ({ onPress, classList: { add() {} }, setAttribute() {}, isConnected: true });
       const card = runInNewContext(code + '\ntryAll()', {
-        button, download, powersIntro, start, shell: { go, route: {} }, replacement: () => changed,
+        button, download, powersIntro, start, shell: { go, route: {} }, startOver,
         panelText: {}, markTried() {}, setButtonState() {}, next: {}, gauntletRun: null,
         firstActOpen: true, starting: 0, onlineActive: false,
       });
@@ -175,10 +175,10 @@ describe('a try link and the saved game (main.ts boot)', () => {
       finish(); await download; await Promise.resolve();
       expect(powersIntro).toHaveBeenCalledTimes(1);
       expect(mountHop).not.toHaveBeenCalled();
-      if (changed) {
-        expect(go).toHaveBeenCalledWith({ place: 'play' });
-        expect(start).not.toHaveBeenCalled();
-      } else {
+      // startOver asks first when another tab has a match (tabs.test.ts).
+      expect(startOver).toHaveBeenCalledOnce();
+      if (changed) expect(start).not.toHaveBeenCalled();
+      else {
         expect(start).toHaveBeenCalledTimes(1);
         expect(start.mock.calls[0][2]).toBe(deal);
       }
