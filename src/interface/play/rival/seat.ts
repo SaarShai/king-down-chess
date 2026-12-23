@@ -65,9 +65,9 @@ function portrait(table: HTMLElement, match: Match) {
   });
 
   const animations = new Map<HTMLElement, Animation>();
-  let dim: number | undefined, sawCapture = false, cardFrom: number | undefined;
+  let dim: number | undefined, flinch: number | undefined, sawCapture = false, cardFrom: number | undefined;
   function settle() {
-    clearTimeout(dim); sawCapture = false; cardFrom = undefined;
+    clearTimeout(dim); clearTimeout(flinch); sawCapture = false; cardFrom = undefined;
     orders?.clear();
     magic?.clear();
     for (const anim of animations.values()) anim.cancel();
@@ -99,7 +99,8 @@ function portrait(table: HTMLElement, match: Match) {
     animations.set(node, anim);
   }
   function danger(check: Match['check']) {
-    root.dataset.check = check == null ? '' : check === match.you ? 'player' : 'rival';
+    const next = check == null ? '' : check === match.you ? 'player' : 'rival';
+    if (root.dataset.check !== next) root.dataset.check = next;
   }
   function turn(yours: boolean) {
     const nod = yours && sawCapture && !root.dataset.check;
@@ -132,11 +133,11 @@ function portrait(table: HTMLElement, match: Match) {
         { transform: 'scaleY(.42)', offset: .57 }, { transform: 'none' }], brace, 100);
     }
     if (!rate || !move.yours || !move.captured.some(victim => victim.side !== match.you)) { follow(); return; }
-    // Let the board paint the first frame before we move the helmet or composite the shade.
+    // Leave the opening frame and the following turn panel update to the board.
     dim = window.setTimeout(() => {
       follow();
       gesture(shade, [{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .52 }, { opacity: 0 }], move.piece === 'paladin' ? 1400 : 870);
-    }, 70 * rate);
+    }, 120 * rate);
   }
   function answer(move: DramaMove) {
     watch(move);
@@ -169,15 +170,21 @@ function portrait(table: HTMLElement, match: Match) {
     if (!hit.yours && hit.captured.side === match.you) sawCapture = true;
     const loss = recoil(hit);
     if (!loss) return;
-    const { delay, heavy } = loss;
+    const rate = pace();
+    if (!rate) return;
+    // Creating five delayed animations at contact still charges the impact frame for them.
+    clearTimeout(flinch);
+    flinch = window.setTimeout(() => react(loss.heavy), loss.delay * rate);
+  }
+  function react(heavy: boolean) {
     gesture(stance, [{ transform: 'none' }, { transform: heavy ? 'translate(2%, -2%) rotate(4deg) scale(.93)' : 'rotate(2deg) scale(.97)', offset: .21 },
-      { transform: 'translateY(2%) rotate(-1deg)', offset: .58 }, { transform: 'none' }], heavy ? 780 : 510, delay);
+      { transform: 'translateY(2%) rotate(-1deg)', offset: .58 }, { transform: 'none' }], heavy ? 780 : 510);
     gesture(head, [{ transform: 'none' }, { transform: 'translate(4%, -2%) rotate(6deg)', offset: .21 },
-      { transform: 'translateY(8%) rotate(-4deg)', offset: .62 }, { transform: 'none' }], 760, delay);
+      { transform: 'translateY(8%) rotate(-4deg)', offset: .62 }, { transform: 'none' }], 760);
     gesture(eyes, [{ transform: 'none' }, { transform: 'scaleY(.23)', opacity: .14, offset: .19 },
-      { transform: 'scaleY(.55)', opacity: .38, offset: .67 }, { transform: 'none' }], 850, delay);
-    gesture(hands, [{ transform: 'none' }, { transform: 'translateY(-2%) rotate(-2deg) scale(1.04)', offset: .26 }, { transform: 'none' }], 650, delay);
-    gesture(smoke, [{ transform: 'none' }, { transform: 'translateY(5%) scaleX(.55)', opacity: .05, offset: .28 }, { transform: 'none' }], 930, delay);
+      { transform: 'scaleY(.55)', opacity: .38, offset: .67 }, { transform: 'none' }], 850);
+    gesture(hands, [{ transform: 'none' }, { transform: 'translateY(-2%) rotate(-2deg) scale(1.04)', offset: .26 }, { transform: 'none' }], 650);
+    gesture(smoke, [{ transform: 'none' }, { transform: 'translateY(5%) scaleX(.55)', opacity: .05, offset: .28 }, { transform: 'none' }], 930);
   }
   function leave(keepPortrait = false) {
     observer.disconnect();
