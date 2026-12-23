@@ -167,6 +167,7 @@ export function fallScene(root: HTMLElement, king: KingName, dark: boolean, plai
   after(250, () => houseFall(house, king, plain, animate, impact));
   after(375, () => sparks(gilt, top, animate));
   const figure = layer(focus, 'king');
+  figure.dataset.house = king;
   kneel(figure, king, dark, start + strike * pace, pace, signal);
   const ground = layer(focus, 'ground');
   animate(ground, [{ opacity: 0 }, { opacity: 1 }], impact - 126, 130);
