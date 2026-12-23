@@ -268,12 +268,13 @@ const cases = {
     check(await page.title() === 'King Down', 'the document title names the page on load');
     await page.keyboard.press('Tab');
     check(await page.locator('.shell-skip').evaluate(node => node === document.activeElement && node.matches(':focus-visible') && getComputedStyle(node).transform === 'none'), 'the first Tab on Home focuses and shows the skip link');
-    // A route change in the app still moves the focus to the title. The Field Guide opens from Account & settings
-    // (owner, 2026-12-04). The shown skip link covers the top bar on a phone: blur it first.
-    await page.evaluate(() => document.activeElement?.blur()); await page.locator('.home-settings-btn').click();
-    await page.locator('dialog.settings-sheet[open]').getByRole('button', { name: 'Field Guide', exact: true }).click(); await page.waitForSelector('.field-guide');
+    // A route change in the app still moves the focus: to the title of the new page, and Back returns it to the control
+    // that opened the page (shell.ts). The one Guide is on Home (DESIGN.md). The shown skip link covers the top bar on a
+    // phone: blur it first.
+    await page.evaluate(() => document.activeElement?.blur()); await page.locator('.home-guide').click(); await page.waitForSelector('.field-guide');
+    check(await page.waitForFunction(() => document.activeElement?.matches('.field-guide h1'), null, { timeout: 3000 }).then(() => true, () => false), `the Guide moves the focus to its title: ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
     await page.goBack(); await page.waitForSelector('.play-home .home-topbar');
-    check(await page.evaluate(() => document.activeElement?.matches('.play-home h1')), 'Back to Home moves the focus to the title');
+    check(await page.evaluate(() => document.activeElement?.matches('.play-home .home-guide')), `Back to Home moves the focus to the Guide button: ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
   },
   async home_art(page, context, check) {
     await context.route('**/ui/pieces/*.webp', r => r.abort());
@@ -734,14 +735,14 @@ const cases = {
     const w = Number(size.split('x')[0]), narrow = w <= 736; // page.css: at 46em and below, the Cards section shows its list or one card
     await page.goto(`${NEXT}#guide`); await page.waitForSelector('.field-guide'); await page.evaluate(() => document.fonts.ready);
     // A section or entry change draws a new book; the old one leaves with .shell-departing.
-    const book = page.locator(BOOK), sections = book.locator('nav.fg-tabs button'), rail = book.locator('nav.fg-rail'), folio = book.locator('.fg-folio');
-    const bar = (await sections.evaluateAll(nodes => nodes.map(n => `${n.getAttribute('aria-label')}${n.getAttribute('aria-current') === 'page' ? '*' : ''}`))).join();
-    check(bar === 'New pieces*,The six Kings,Live cards', `the Field Guide opens on New pieces, with three sections: ${bar}`);
+    const book = page.locator(BOOK), sections = book.getByRole('toolbar', { name: 'Guide sections', exact: true }).getByRole('button'), rail = book.locator('nav.fg-rail'), folio = book.locator('.fg-folio');
+    const bar = (await sections.evaluateAll(nodes => nodes.map(n => `${n.getAttribute('aria-label') ?? n.innerText.trim()}${n.getAttribute('aria-current') === 'page' ? '*' : ''}`))).join();
+    check(bar === 'Pieces*,Kings,Cards', `the Guide opens on Pieces, with three sections: ${bar}`);
     const fills = () => book.evaluate(node => { const r = node.getBoundingClientRect(), root = document.documentElement; return Math.abs(r.width - innerWidth) < 1 && Math.abs(r.height - innerHeight) < 1 && root.scrollWidth <= innerWidth && root.scrollHeight <= innerHeight; });
     check(await fills(), 'the book fills the window, and the page does not scroll');
     await rail.getByRole('button', { name: pieces[M].name, exact: true }).click();
     await book.getByRole('heading', { level: 2, name: pieces[M].name, exact: true }).waitFor();
-    check(await book.locator('nav.fg-rail[aria-label="New pieces"]').count() === 1, 'the named entry list is navigation');
+    check(await book.locator('nav.fg-rail[aria-label="Pieces"]').count() === 1, 'the named entry list is navigation');
     check(await rail.locator('button[aria-current="true"]').getAttribute('aria-label') === pieces[M].name, 'the entry list marks the open entry');
     check(await unbroken(page, book.locator('.fg-folio').locator('h2, .fg-headline, .fg-notes dt, .fg-notes dd, .fg-watch p')), 'entry text keeps each word on one line');
     await sections.nth(2).click(); await book.locator('nav.fg-rail[data-section="card"]').waitFor();
@@ -767,7 +768,7 @@ const cases = {
     await heading.waitFor();
     await page.reload();
     check(await heading.waitFor().then(() => true, () => false), 'the Maester entry stays open after a reload');
-    check(await book.locator('nav.fg-tabs button[aria-current="page"]').getAttribute('aria-label') === 'New pieces' && await book.locator('nav.fg-rail button[aria-current="true"]').getAttribute('aria-label') === pieces[M].name, 'the section bar and the entry list mark the open entry after a reload');
+    check(await book.getByRole('toolbar', { name: 'Guide sections', exact: true }).getByRole('button', { name: 'Pieces', exact: true }).getAttribute('aria-current') === 'page' && await book.locator('nav.fg-rail button[aria-current="true"]').getAttribute('aria-label') === pieces[M].name, 'the section bar and the entry list mark the open entry after a reload');
   },
   async home_piece_close(page, context, check) {
     // The card pool editor is a customizer (?custom=1); the default New Game shows the card gallery.
