@@ -7,7 +7,7 @@ import { salute } from './check';
 import { prepareSwell } from './swell';
 import './ending.css';
 
-export { crownResult } from './crest';
+export { crownResult, quietResult } from './crest';
 
 let seenMate = false;
 

@@ -7,7 +7,7 @@ import './menus.css';
 import './reading-b.css';
 import './table.css';
 import '../../render/papercraft/Preview.css';
-import { crownResult, showMate, skipHold } from '../crown/ending';
+import { crownResult, quietResult, showMate, skipHold } from '../crown/ending';
 import { flashCheck, survivors } from '../crown/check';
 import { mark as tableMark } from './insignia';
 import { openRecording } from './match-replay';
@@ -2723,6 +2723,8 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     finishActions(actions);
     card.append(body, actions);
     if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(card, won, lastKings());
+    else if (!gauntletActive && !timedOutGame && boardStyle !== 'pixel' && (resigned != null || outcome === 'draw'))
+      quietResult(screen, boardBox, card, resigned != null ? 'resign' : 'draw', !back && pieceView !== 'symbols', motion === 'fast');
     detail.append(card);
     if (!screen.dataset.finale || document.fonts.status === 'loading') void document.fonts.ready.then(fitResult);
     if (back || reducedMotion() || card.hasAttribute('data-crowned')) return;
