@@ -21,7 +21,7 @@ it('keeps the loser on his knee and gives every other king his standing picture 
     const end = crownPose(act, king, 'white', ACT_MS[act], drawn);
     if (HELD.has(act)) expect(end?.frame).toBe(`${king}-kneel-white`); else expect(end).toBeUndefined();
   }
-  expect(crownPose('yield', 'king-frost', 'white', ACT_MS.yield, drawn)?.crown).toEqual({ x: 28, y: 0, turn: 0 });
+  expect(crownPose('yield', 'king-frost', 'white', ACT_MS.yield, drawn)?.crown).toEqual({ x: 30, y: 0, turn: 0 });
   expect(crownPose('fall', 'king-frost', 'white', FALLEN_MS, drawn)).toMatchObject({ frame: kneelFrame('king-frost', 'white', FALLEN_MS), crown: crownFall('king-frost', FALLEN_MS) });
 });
 

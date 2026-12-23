@@ -815,5 +815,5 @@ it('keeps the Pixel files of its own build when a page asks, and no other file',
   own.registration.active = { scriptURL: url('/sw.js'), state: 'activating' }; // the page asks before the activate event
   await own.fire('message', { data: { type: 'kingdown-keep-pixel' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
   expect(own.fetch.mock.calls.map(([request]) => request.url).sort()).toEqual(pixel.map(url).sort());
-  expect([...own.caches.entries.get(current)!.entries.keys()].sort()).toEqual(pixel.slice(0, 2).map(url).sort());
+  expect([...own.caches.entries.get(current)!.entries.keys()].sort()).toEqual(pixel.filter(file => !file.endsWith('ogre-w.webp')).map(url).sort());
 });

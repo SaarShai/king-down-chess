@@ -45,7 +45,7 @@ export function crownFall(character: string, ms: number) {
  * raising his arm (the winner) and being crowned (the start of a game). */
 export type CrownAct = 'fall' | 'yield' | 'salute' | 'cheer' | 'crowned';
 export interface CrownPose { frame: string; crown?: { x: number; y: number; turn: number }; white?: boolean }
-export const ACT_MS: Readonly<Record<CrownAct, number>> = { fall: FALLEN_MS, yield: 1300, salute: 1400, cheer: 1500, crowned: 620 };
+export const ACT_MS: Readonly<Record<CrownAct, number>> = { fall: FALLEN_MS, yield: 1300, salute: 1900, cheer: 3000, crowned: 620 };
 /** The loser stays down. Every other act ends with the king as he stood. */
 export const HELD: ReadonlySet<CrownAct> = new Set(['fall', 'yield']);
 
@@ -61,13 +61,16 @@ export function crownPose(act: CrownAct, character: string, army: string, ms: nu
     const lift = ease(part(ms, 120, 380)), down = ease(part(ms, 480, 1060));
     return {
       frame: ms < 600 ? bare : ms < 820 ? `${character}-buckle-${army}` : `${character}-kneel-${army}`,
-      crown: { x: Math.round(x + (28 - x) * down), y: Math.round((y + 6 * lift) * (1 - down)), turn: 0 },
+      crown: { x: Math.round(x + (30 - x) * down), y: Math.round((y + 6 * lift) * (1 - down)), turn: 0 },
     };
   }
   if (act === 'salute') {
     // Both kings raise their crowns to each other and put them on again.
-    if (ms < 120 || ms >= 1240) return;
-    const up = ease(part(ms, 120, 400)) * (1 - ease(part(ms, 920, 1160))), set = ms >= 1160 && ms < 1200 ? 1 : 0;
+    if (ms < 120 || ms >= 1740) return;
+    const up = ease(part(ms, 120, 400)) * (1 - ease(part(ms, 1420, 1660))), set = ms >= 1660 && ms < 1700 ? 1 : 0;
+    // The hand with the crown is drawn: it takes over from the lift and gives the crown back at the same height.
+    const greet = `${character}-greet-${army}`;
+    if (drawn(greet) && ms >= 260 && ms < 1540) return { frame: greet };
     return { frame: bare, crown: { x, y: y + Math.round(9 * up) + set, turn: 0 } };
   }
   if (act === 'crowned') {
@@ -77,7 +80,7 @@ export function crownPose(act: CrownAct, character: string, army: string, ms: nu
     return { frame: bare, crown: ms < 0 ? undefined : { x, y: y + Math.round(34 * (1 - t * t)) + bounce, turn: 0 } };
   }
   const cheer = `${character}-cheer-${army}`;
-  if (!drawn(cheer) || ms >= 1420) return;
-  // Up, a beat lower, and up again: the drawn arm pumps twice.
-  return { frame: ms < 90 || ms >= 560 && ms < 660 || ms >= 1330 ? `${character}-${army}-1` : cheer };
+  if (!drawn(cheer) || ms >= 2900) return;
+  // Up, a beat lower, and up again: the drawn arm pumps twice, then holds while the result comes in.
+  return { frame: ms < 90 || ms >= 560 && ms < 660 || ms >= 2810 ? `${character}-${army}-1` : cheer };
 }

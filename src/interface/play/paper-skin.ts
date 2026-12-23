@@ -1,7 +1,7 @@
 import './paper-skin.css';
 import type { PaperSound } from '../../render/papercraft/lib/paper-sound.js';
 import { installBoardCursor } from './board-cursor';
-import { kneelArt, pieceArt } from './piece-art';
+import { kneelArt, pieceArt, poseArt } from './piece-art';
 import { unlockSharedAudioContext } from '../../render/audio-context';
 
 export type PaperFlapKind = 'sheet-open' | 'sheet-close' | 'card-arm' | 'turn-commit';
@@ -380,11 +380,11 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
     };
 
     if (outcome === 'win') {
-      diorama.append(base, makeKing('kd-paper-diorama-win', ownSrc), makeKing('kd-paper-diorama-lose', kneelArt(oppSrc)));
+      diorama.append(base, makeKing('kd-paper-diorama-win', poseArt('cheer', ownSrc)), makeKing('kd-paper-diorama-lose', kneelArt(oppSrc)));
     } else if (outcome === 'loss') {
-      diorama.append(base, makeKing('kd-paper-diorama-lose', kneelArt(ownSrc)), makeKing('kd-paper-diorama-win', oppSrc));
+      diorama.append(base, makeKing('kd-paper-diorama-lose', kneelArt(ownSrc)), makeKing('kd-paper-diorama-win', poseArt('cheer', oppSrc)));
     } else {
-      diorama.append(base, makeKing('kd-paper-diorama-draw-own', ownSrc), makeKing('kd-paper-diorama-draw-opp', oppSrc));
+      diorama.append(base, makeKing('kd-paper-diorama-draw-own', poseArt('greet', ownSrc)), makeKing('kd-paper-diorama-draw-opp', poseArt('greet', oppSrc)));
     }
     const numbers = body.querySelector('.play-result-numbers');
     if (numbers) body.insertBefore(diorama, numbers);

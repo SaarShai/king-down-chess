@@ -16,15 +16,18 @@ export function setPixelArt(on: boolean): void {
     const name = image.getAttribute('src')!.slice(from.length, -'.webp'.length);
     if (!/^[a-z-]+-[wb]$/.test(name)) continue;
     image.style.visibility = '';
-    image.src = image.classList.contains('kd-paper-diorama-lose') ? kneelArt(pieceArt(name)) : pieceArt(name);
+    const part = /kd-paper-diorama-(win|lose|draw)/.exec(image.className)?.[1], art = pieceArt(name);
+    image.src = part === 'lose' ? kneelArt(art) : part ? poseArt(part === 'win' ? 'cheer' : 'greet', art) : art;
   }
-  if (!on) for (const image of document.querySelectorAll<HTMLImageElement>('img[src^="/ui/pixel-art/knee-"]')) image.src = image.getAttribute('src')!.replace('/ui/pixel-art/knee-', '/ui/pieces/');
+  if (!on) for (const image of document.querySelectorAll<HTMLImageElement>('img[class*=kd-paper-diorama]')) image.src = image.getAttribute('src')!.replace(/\/ui\/pixel-art\/(?:knee|cheer|greet)-/, '/ui/pieces/');
   for (const image of document.querySelectorAll<HTMLImageElement>('img[src^="/ui/card"], img[src^="/ui/pixel-art/card-"]')) image.src = cardArt(image.getAttribute('src')!);
   for (const image of document.querySelectorAll<HTMLImageElement>('img[src^="/interface/computer-king-"], img[src^="/ui/pixel-art/bot-"]')) image.src = botArt(image.getAttribute('src')!);
   for (const mark of document.querySelectorAll<HTMLElement>('.play-rival-mark')) mark.style.backgroundImage = cardArt(mark.style.backgroundImage);
 }
 /** The picture of a card in the current board style, from either file (or a CSS value that holds one). */
 export const cardArt = (file: string): string => pixel ? file.replace(PAINTED_CARD, '/ui/pixel-art/card-$1.webp') : file.replace(PIXEL_CARD, '/ui/cards/$1.webp');
+/** The winner with his arm up, or a king of a draw with his crown in his hand. Both files leave room above the head. */
+export const poseArt = (pose: 'cheer' | 'greet', file: string): string => file.replace(/^\/ui\/pixel\/(?=king-[a-z]+-[wb]\.webp)/, `/ui/pixel-art/${pose}-`);
 /** The small face of a Bot, from either file. */
 export const botArt = (file: string): string => pixel ? file.replace(/^\/interface\/computer-king-(\d)-\d+/, '/ui/pixel-art/bot-$1') : file.replace(/^\/ui\/pixel-art\/bot-(\d)/, '/interface/computer-king-$1-96');
 /** The beaten king of a result: the pixel king kneels beside his crown. */
