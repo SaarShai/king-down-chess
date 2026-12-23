@@ -1352,7 +1352,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
    * dust veil and his own flourish), rebounds and rests. Behind the thick veil his card becomes his painted lying figure.
    * Every beat runs in the card's own tick, so the slam, the sound and the dust share one frame. He stays down (layFallen).
    */
-  async function layKing(square: number, animated: boolean, own: number): Promise<void> {
+  async function layKing(square: number, animated: boolean, own: number, still = false): Promise<void> {
     const live = () => own === generation && !skipped && !disposed;
     const card = cards.get(square);
     if (!card || !live()) return;
@@ -1369,6 +1369,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       }).catch(() => {});
       return;
     }
+    if (still) { layFallen(); return; } // Review restores the last pose, without another blow or cue.
     // His painted bow: its sheet loads with the mating move (movesSheets); a late one waits a little here.
     if (!card.symbol && !momentFor(card, key)) await wait(loadSheet(key), 400);
     if (!live() || cards.get(square) !== card) return;
@@ -1527,7 +1528,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       try {
         if ('kind' in action) {
           if (action.kind === 'check') { lit = { check: action.square }; drawMarks(); snd.check(); }
-          else await layKing(action.square, motionOn() && !reduced, own);
+          else await layKing(action.square, motionOn() && !reduced, own, action.still);
         } else {
           const silent = action.power === 'freeze';
           const chain = nextBeastChain(beastChain, before, action);

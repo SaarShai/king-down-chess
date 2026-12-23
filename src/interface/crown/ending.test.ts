@@ -101,6 +101,29 @@ it('checks that a staged mate still stands in the idle slice and ignores a hidde
   expect(stillMated).toHaveBeenCalledOnce();
 });
 
+it.each([true, false])('warms a lesson only after the film leaves and while its offer remains (%s)', async here => {
+  const { afterFall } = await import('./ending');
+  let changed!: () => void;
+  const observe = vi.fn(), disconnect = vi.fn(), load = vi.fn();
+  vi.stubGlobal('MutationObserver', class {
+    constructor(callback: () => void) { changed = callback; }
+    observe = observe;
+    disconnect = disconnect;
+  });
+  const screen = new Stage(), offer = new Stage();
+  screen.dataset.finale = 'play';
+  afterFall(screen as unknown as HTMLElement, offer as unknown as HTMLElement, load);
+  expect(observe).toHaveBeenCalledWith(screen, { attributes: true, attributeFilter: ['data-finale'] });
+  screen.dataset.finale = 'land';
+  changed();
+  expect(load).not.toHaveBeenCalled();
+  if (!here) offer.remove();
+  delete screen.dataset.finale;
+  changed();
+  expect(disconnect).toHaveBeenCalledOnce();
+  expect(load).toHaveBeenCalledTimes(here ? 1 : 0);
+});
+
 it('spreads the result over three beats and cancels any work after a skip', async () => {
   const { behindPortrait } = await import('./ending');
   const steps: number[] = [];
@@ -137,6 +160,39 @@ it('shortens the second full ending in the same visit, including the return to t
   expect(second.screen.dataset.finale).toBeUndefined();
   expect(second.skip).not.toHaveBeenCalled();
   expect(getEventListeners(second.screen, 'click')).toHaveLength(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('returns a full review to the timeline once and leaves the first real ending at full length', async () => {
+  const { replayMate, showMate } = await import('./ending');
+  const screen = new Stage() as unknown as HTMLElement;
+  const scene = { screen, board: screen, square: 63, army: [], cells: [], won: true,
+    king: 'Frost' as const, winner: 'king-flame-w', dark: true, plain: false, fast: false };
+  const review = { kneel: vi.fn(), land: vi.fn(), done: vi.fn() };
+  const stop = replayMate(scene, review);
+  await vi.dynamicImportSettled();
+  vi.advanceTimersByTime(1039);
+  expect(review.kneel).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(3440);
+  expect(review.kneel).toHaveBeenCalledOnce();
+  expect(review.land).toHaveBeenCalledOnce();
+  expect(review.done).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  stop();
+  expect(review.done).toHaveBeenCalledExactlyOnceWith('landed');
+  expect(screen.dataset.finale).toBeUndefined();
+  const game = play(showMate);
+  await vi.dynamicImportSettled();
+  game.reveal(true);
+  vi.advanceTimersByTime(3600);
+  expect(game.screen.dataset.finale).toBe('play');
+  vi.runAllTimers();
+  const skip = replayMate(scene, review);
+  await vi.dynamicImportSettled();
+  vi.advanceTimersByTime(400);
+  skip();
+  expect(review.done).toHaveBeenLastCalledWith('skipped');
+  expect(review.kneel).toHaveBeenCalledOnce();
   expect(vi.getTimerCount()).toBe(0);
 });
 

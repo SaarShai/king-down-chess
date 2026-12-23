@@ -24,7 +24,7 @@ img { display: block; }
 .play-detail { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 6px 0 4px; scrollbar-width: thin;
   /* A soft shade at the lower edge shows more text below; it goes at the end. */
   background: linear-gradient(transparent, var(--surface-page) 70%) 0 100% / 100% 22px no-repeat local, radial-gradient(farthest-side at 50% 100%, #05171d8c, transparent) 0 100% / 100% 10px no-repeat scroll; }
-.play-detail > * + * { margin-top: 8px; }
+.play-detail > :where(:not(:first-child)) { margin-top: 8px; }
 .play-detail p, .play-detail li { font-size: var(--type-small); line-height: 1.45; }
 .play-detail .play-last { font-size: 1.0625rem; line-height: 1.45; }
 .play-detail h3 { font-size: 1.0625rem; line-height: 1.3; }

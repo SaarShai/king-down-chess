@@ -858,6 +858,14 @@ describe('painted collapses and bows (mounted, the real painted.json)', () => {
     board.setPosition(undone, plain); await settle(scene);
     expect(king.currentBank!.id).toBe(standing);
     expect(king.currentCell).toBe(-1);
+    // Returning from Review restores the last cell without another blow or sound.
+    board.setPosition(mate, plain);
+    const restored = board.play({ kind: 'fall', square: 4, still: true });
+    await vi.advanceTimersByTimeAsync(50); await restored; await flush(); scene.tick();
+    kneels();
+    expect(onKingImpact).toHaveBeenCalledOnce();
+    expect(scene.tick()).toBe(false);
+    board.setPosition(undone, plain); await settle(scene);
     // Reduced motion: the last bowed frame at once, with no motion.
     board.setPosition(mate, plain);
     expect(king.currentBank!.id).toBe(standing);

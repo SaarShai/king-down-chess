@@ -296,13 +296,16 @@ body[data-page=game] #app { background: var(--night); }
 .play-game[data-form=compact] .play-history-record:not([data-depth='0']) { display: none; }
 .play-game .play-card[data-spent=true] .play-card-state { position: absolute; top: 4px; left: 3px; right: 3px; height: 17px; border-radius: 5px; background: #0a252cd9; color: var(--silver); }
 
-/* Reserve a constant place for the hand. Swapping a sentence for a rule never moves a target. */
-.play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true],[data-state=result]) {
+/* Keep the inherited measurements through the fall. Switching them at mate
+   also restyles the board just as the camera starts tracking the blow. */
+.play-game[data-layout=portrait][data-form=tall]:is([data-reading=normal],[data-reading=result]):not([data-history-open=true]) {
   --reader-start: calc(var(--board-y) + var(--board) + 6px);
   --hand-clearance: 7px;
   --turn-top: min(var(--commit-y), calc(var(--reader-start) + var(--reader) + var(--tray-height) + 68px));
   --rack-height: clamp(66px, calc(var(--hand-bottom) - var(--reader-start) - 112px), 106px);
   --rack-start: calc(var(--hand-bottom) - var(--rack-height));
+}
+.play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true],[data-state=result]) {
   display: block; padding: 0;
 }
 .play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true],[data-state=result]) > .play-reader:not([data-floating=true]) {
