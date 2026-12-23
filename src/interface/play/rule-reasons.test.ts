@@ -27,6 +27,12 @@ it('explains check without giving away when to stop the Beast in Trap the King',
   expect(rule()).toBe('Move one safe square.');
 });
 
+it('says how many pieces an enemy Beast can capture in one turn, in place of its rule', () => {
+  const rule = (fen: string) => { const game = new Game(); game.load(game.context.fromFen(fen + ' w - - 0 9')); return enemyRule(game.context, game.pos, parseSq('d3'), 'Its rule.'); };
+  expect(rule('6k1/8/4P3/3B4/3N4/3s4/8/6K1')).toBe('Their Beast can capture 3 of your pieces in one turn.');
+  expect(rule('6k1/8/8/8/3N4/3s4/8/6K1')).toBe('Its rule.');
+});
+
 it('explains Control with the friendly piece that matches the actual capture', () => {
   const game = position('1nrq3k/6pp/8/5Q2/8/7P/5PP1/6K1 b - - 0 9');
   const move = game.legal.find(m => m.power === 'control' && m.from === parseSq('c8') && m.to === parseSq('f5'))!;
