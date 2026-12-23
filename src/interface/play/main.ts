@@ -3173,8 +3173,8 @@ function update() {
     const used = (thinking ? game.pos : draft.position).used?.[cpu()] ?? 0;
     rivalGroup.control.querySelectorAll<HTMLElement>('.play-rival-mark').forEach((mark, k) => { mark.dataset.spent = String(!!(used >> k & 1)); });
     const left = game.context.rules.hands[cpu()].filter((_, k) => !(used >> k & 1)).length;
-    rivalGroup.control.querySelector('.play-rival-count')!.textContent = String(left);
-    rivalGroup.control.setAttribute('aria-label', `${text.cardsLeft(left)}. ${gameWords(rivalLine(used))}`); rivalGroup.control.setAttribute('aria-expanded', String(shown === rivalGroup));
+    nameHand(rivalGroup.control, left, used);
+    rivalGroup.control.setAttribute('aria-expanded', String(shown === rivalGroup));
   }
   screen.dataset.reading = reading; screen.dataset.borrow = 'false';
   const actions = net ? onlineActions(net) : undefined;
@@ -3959,6 +3959,13 @@ function addCards(parent: HTMLElement) {
 /** The accessible name of the computer's card group: each name and its used state (design section 5, b1). */
 const handName = () => onlineActive || gauntletActive || trySpotlight ? gameWords(readingBText.rivalCards) : `${rivalName()}’s cards`;
 const rivalLine = (used: number) => `${handName()}: ${game.context.rules.hands[cpu()].map((id, k) => `${cardName(id)}${used >> k & 1 ? `, ${readingBText.used.toLowerCase()}` : ''}`).join('; ')}.`;
+function nameHand(control: HTMLElement, left: number, used: number) {
+  const count = control.querySelector<HTMLElement>('.play-rival-count')!;
+  count.textContent = String(left);
+  count.dataset.unit = left === 1 ? 'card' : 'cards';
+  control.setAttribute('aria-label', `${handName()}: ${text.cardsLeft(left)}`);
+  control.setAttribute('aria-description', gameWords(rivalLine(used)));
+}
 /** The computer's four cards as one group in its strip (option b1): four small marks in the dealt order and one 44 px target. */
 function addRivalCards(parent: HTMLElement): Resource {
   const res: Resource = { subject: { kind: 'card', id: game.context.rules.hands[cpu()][0] }, side: cpu(), key: null, name: handName(), short: '', card: -1, control: button(handName(), { onPress: () => {
@@ -3966,8 +3973,8 @@ function addRivalCards(parent: HTMLElement): Resource {
     res.short = rivalLine((thinking ? game.pos : draft.position).used?.[cpu()] ?? 0); pressResource(res);
   } }) };
   res.control.classList.add('play-rival-cards');
-  res.control.append(el('span', 'play-rival-count', String(game.context.rules.hands[cpu()].length)));
-  res.control.setAttribute('aria-label', `${text.cardsLeft(game.context.rules.hands[cpu()].length)}. ${gameWords(rivalLine(0))}`);
+  res.control.append(el('span', 'play-rival-count'));
+  nameHand(res.control, game.context.rules.hands[cpu()].length, 0);
   res.control.prepend(...game.context.rules.hands[cpu()].map((_, k) => { const mark = el('span', 'play-rival-mark'); mark.style.backgroundImage = `url('${cardArt(cpu(), k)}')`; return mark; }));
   parent.append(res.control); return res;
 }

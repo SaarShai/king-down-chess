@@ -933,3 +933,10 @@ body[data-page=game] #app { background: var(--night); }
   & .play-history-toggle.kd-button { height: 100%; padding: 19px 2px 0; }
   & .play-history-record[data-effect] { font-size: 15px; line-height: 1.05; }
 }
+
+/* The count sits on the lower edge of the fan, inside the existing button. */
+:root:not(#_) .play-game .play-opp .play-rival-count {
+  display: flex; align-items: center; gap: 3px; white-space: nowrap; bottom: 0;
+  width: max-content; padding: 0 5px; height: 18px; border-radius: 9px; font-size: 13px;
+}
+.play-rival-count::after { content: attr(data-unit); }
