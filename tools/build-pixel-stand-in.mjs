@@ -1,10 +1,10 @@
 /**
  * The standing Pixel figures (src/render/pixel/stand-in.webp), cut from atlas.webp at full size, side by side in the
- * order of `standing` below. The board shows them while the whole sheet is on its way (src/render/pixel/sheet.ts).
+ * order of `standing` below. The board shows them while the whole sheet is on its way (src/render/pixel/PixelBoardSheet.ts).
  *
  *   node tools/build-pixel-stand-in.mjs
  *
- * Run it again after a change to atlas.webp or atlas.json; src/render/pixel/sheet.test.ts fails until then.
+ * Run it again after a change to atlas.webp or atlas.json; src/render/pixel/PixelBoardSheet.test.ts fails until then.
  */
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';

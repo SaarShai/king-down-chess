@@ -12,7 +12,7 @@ import { HIT_RING, PLAIN, emptyMarks, outlineLastMove, type PlainMarks, type Pla
 import type { Pace } from '../PaintedView';
 import type { Board, BoardAction, MountOptions, Playback } from '../../interface/board-api';
 import { pixelPowers, type Cover, type Dress } from './powers';
-import { atlasUrl, loadPixelArt, pixelSheet, type Sheet } from './sheet';
+import { atlasUrl, loadPixelArt, pixelSheet, type Sheet } from './PixelBoardSheet';
 import atlas from './atlas.json';
 
 const NAME: Record<number, string> = { [S]: 'beast', [Q]: 'queen', [L]: 'paladin', [M]: 'maester', [P]: 'pawn', [A]: 'archer', [O]: 'ogre', [N]: 'knight', [B]: 'bishop', [R]: 'rook', [G]: 'guard' };

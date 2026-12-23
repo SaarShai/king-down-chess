@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { RuntimeBank } from '../painted/character-runtime.mjs';
-import { pixelSheet, type Sheet } from '../pixel/sheet';
+import { pixelSheet, type Sheet } from '../pixel/PixelBoardSheet';
 import { AnimatedPaperPiece, FOOT_OFFSET_Z, maskGap, type AnimatedPaperPieceOptions, type PickMask, type SpriteTextureCache } from './AnimatedPaperPiece';
 import type { PaperBoardScene } from './PaperBoardScene';
 import type { PaperMarks } from './PaperMarks';
@@ -23,7 +23,7 @@ const own = new Set([...Object.values(PIECE_CHOREOGRAPHY).map(c => c.strikeVfx a
 const FLASH_MS = 90, BREAK_MS = 300;
 type Still = RuntimeBank & { planted?: Sole[] };
 
-/** Load the approved sheet only when the player chooses Pixel. A late or lost one never holds the board: see sheet.ts. */
+/** Load the approved sheet only when the player chooses Pixel. A late or lost one never holds the board: see PixelBoardSheet.ts. */
 export async function loadFigures() {
   const { sheet: art, late } = await pixelSheet();
   return (scene: PaperBoardScene, cache: SpriteTextureCache, active: () => boolean) => new PixelFigures(scene, cache, art, active, late);

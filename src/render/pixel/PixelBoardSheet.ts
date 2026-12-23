@@ -1,3 +1,4 @@
+// The build gives this file its own chunk. Its name starts with PixelBoard, so that public/sw.js keeps it for offline play.
 import atlasUrl from './atlas.webp';
 import atlas from './atlas.json';
 import standInUrl from './stand-in.webp?inline';

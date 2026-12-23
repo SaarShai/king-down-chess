@@ -20,12 +20,12 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it('waits for no stand-in when the sheet is there', async () => {
-  answers = [true]; const { pixelSheet } = await import('./sheet'), { sheet, late } = await pixelSheet();
+  answers = [true]; const { pixelSheet } = await import('./PixelBoardSheet'), { sheet, late } = await pixelSheet();
   expect(sheet).toBeInstanceOf(Image); expect(late).toBeUndefined(); expect(drawn).toHaveLength(0);
 });
 
 it('opens with the stand-in when the sheet is lost, and brings the real sheet when the line is back', async () => {
-  answers = [false, false, false, true]; const { pixelSheet, loadPixelArt } = await import('./sheet'), opening = pixelSheet();
+  answers = [false, false, false, true]; const { pixelSheet, loadPixelArt } = await import('./PixelBoardSheet'), opening = pixelSheet();
   await vi.advanceTimersByTimeAsync(150); const { sheet, late } = await opening;
   expect([sheet.width, sheet.height]).toEqual([atlas.width, atlas.height]); expect(drawn.length).toBeGreaterThan(600);
   let came = false; void late!.then(() => { came = true; });
@@ -35,19 +35,19 @@ it('opens with the stand-in when the sheet is lost, and brings the real sheet wh
 });
 
 it('never holds a match for a sheet that does not answer', async () => {
-  const { pixelSheet } = await import('./sheet'), opening = pixelSheet(); await vi.advanceTimersByTimeAsync(200);
+  const { pixelSheet } = await import('./PixelBoardSheet'), opening = pixelSheet(); await vi.advanceTimersByTimeAsync(200);
   expect((await opening).late).toBeInstanceOf(Promise);
 });
 
 it('has a standing figure for every frame but the effects and the loose crowns', async () => {
-  const { standing } = await import('./sheet');
+  const { standing } = await import('./PixelBoardSheet');
   const without = Object.keys(atlas.frames).filter(key => !standing(key));
   expect(without.filter(key => !key.startsWith('fx-') && !key.includes('-crown-'))).toEqual([]);
   expect(standing('archer-attack-white-3')).toBe('archer-white-0'); expect(standing('king-mud-kneel-black')).toBe('king-mud-black-0');
 });
 
 it('keeps the stand-in picture and the size in atlas.json up to date with the sheet', async () => {
-  const { standInCells } = await import('./sheet'), { keys, image } = await standInPixels();
+  const { standInCells } = await import('./PixelBoardSheet'), { keys, image } = await standInPixels();
   const { width, height } = await sharp(at('./atlas.webp')).metadata(); expect([atlas.width, atlas.height]).toEqual([width, height]);
   expect([...standInCells().keys()]).toEqual(keys);
   const [made, kept] = await Promise.all([image.png().toBuffer().then((png: Buffer) => sharp(png).ensureAlpha().raw().toBuffer()), sharp(at('./stand-in.webp')).ensureAlpha().raw().toBuffer()]);
