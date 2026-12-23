@@ -67,30 +67,6 @@ void main() {
   if (white > .5 && dot(texel.rgb,vec3(.3,.59,.11)) > .17) lit = vec3(1.,.98,.925);
   gl_FragColor = vec4(lit, opacity);
 }`;
-const shadeVertex = /* glsl */ `
-uniform vec4 source, origin, cell, pivot;
-varying vec2 pos;
-void main() {
-  pos = vec2(uv.x, 1.-uv.y)*cell.zw;
-  vec2 foot = (pos-pivot.xy)*origin.w;
-  vec2 ray = -normalize(vec2(viewMatrix[0].z,viewMatrix[2].z));
-  if (pivot.z != 0.) foot = vec2(-pivot.z*(foot.y + pivot.w*origin.w),foot.x*pivot.z);
-  vec3 base = origin.xyz + vec3(foot.x*source.x, 0., 0.);
-  vec3 shade = mat3(viewMatrix)*vec3(ray.x*.44, 0., ray.y*.44);
-  shade.z += .58;
-  vec4 point = viewMatrix * vec4(base,1.);
-  point.xyz -= foot.y * shade * source.y;
-  gl_Position = projectionMatrix * point;
-}`;
-const shadeFragment = /* glsl */ `
-#include <packing>
-uniform sampler2D sheet;
-uniform vec4 cell;
-varying vec2 pos;
-void main() {
-  if (texelFetch(sheet, ivec2(cell.xy+floor(pos)),0).a < .5) discard;
-  gl_FragColor = packDepthToRGBA(gl_FragCoord.z);
-}`;
 
 class PixelFigures implements PixelStage {
   private readonly props = new Set<PixelSprite>();
@@ -289,11 +265,10 @@ interface Swing {
 
 class Figure extends AnimatedPaperPiece implements Fighter {
   private readonly face: THREE.ShaderMaterial;
-  private readonly caster: THREE.ShaderMaterial;
   private readonly stamp = { foot: new THREE.Vector3(), stride: 0 };
   private readonly uniforms = {
     cell: { value: new THREE.Vector4() }, pin: { value: new THREE.Vector4() }, pivot: { value: new THREE.Vector4() },
-    origin: { value: new THREE.Vector4() }, source: { value: new THREE.Vector4() }, rect: { value: new THREE.Vector4() },
+    origin: { value: new THREE.Vector4() }, rect: { value: new THREE.Vector4() },
     depth: { value: 0 }, opacity: { value: 1 }, white: { value: 0 }, gone: { value: 0 },
   };
   frame = '';
@@ -339,13 +314,11 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     // drawing over the ground, and still write depth for sparks and debris.
     this.face = new THREE.ShaderMaterial({ uniforms, vertexShader: faceVertex, fragmentShader: faceFragment,
       side: THREE.DoubleSide, transparent: true, forceSinglePass: true, depthFunc: THREE.AlwaysDepth });
-    this.caster = new THREE.ShaderMaterial({ uniforms, vertexShader: shadeVertex, fragmentShader: shadeFragment, side: THREE.DoubleSide });
     const mesh = this.cardMesh;
     mesh.material = this.face;
     mesh.renderOrder = 3; // The two ground passes finish before the boots. Airborne sparks pass in front.
-    mesh.customDepthMaterial = this.caster;
     mesh.frustumCulled = false;
-    mesh.castShadow = true;
+    mesh.castShadow = false; // The flat disc of the drawn board is the whole shadow of a figure.
     mesh.raycast = (ray, hits) => {
       const { rect } = this.uniforms;
       const p = ray.ray.at(1, stage.scratch).project(stage.scene.camera);
@@ -470,12 +443,11 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     const rising = this.lyingFaceDown, sunk = rising ? Math.round(h*(1-stand)*zoom) : 0;
     const anchor = scratch.copy(foot).applyMatrix4(scene.boardGroup.matrixWorld);
     u.origin.value.set(anchor.x,anchor.y,anchor.z,world);
-    const heavy = /^(rook|ogre|guard|beast)$/.test(bank.character);
-    u.source.value.set(side, down ? .12 : (heavy ? 1.14 : bank.character === 'pawn' ? .84 : .95)*stand,0,0);
     u.opacity.value = THREE.MathUtils.clamp(fall ? Number(broken < 1) : this.cardMats[0].opacity * (rising ? 1 : stand),0,1);
-    this.cardMesh.castShadow = u.opacity.value > .45 && stand > 0 && broken < .5;
     const p = scratch.copy(foot).applyMatrix4(stage.transform);
-    let x = Math.round((p.x+1)*width/2), y = Math.round((p.y+1)*height/2);
+    // Whole art pixels share the lattice of the drawn ground, which counts from the lower left corner.
+    const cell = Number.isInteger(zoom) ? zoom : 1;
+    let x = Math.round((p.x+1)*width/2/cell)*cell, y = Math.round((p.y+1)*height/2/cell)*cell;
     if (fall) { x += Math.round((5*flash + 4*broken)*fall.x*zoom); y += Math.round((3*flash*fall.y + 3*broken)*zoom); }
     const px = down ? h/2 : side < 0 ? w-pivot : pivot;
     const left = x-Math.round(px*zoom), bottom = y-Math.round((down ? 0 : below)*zoom);
@@ -493,7 +465,6 @@ class Figure extends AnimatedPaperPiece implements Fighter {
   override dispose() {
     this.stage.figures.delete(this);
     this.face.dispose();
-    this.caster.dispose();
     super.dispose();
   }
 }
