@@ -177,7 +177,7 @@ try {
       await button(menu, 'Share picture').click();
       await menu.getByText('Shared', { exact: true }).waitFor();
       assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/beast.html');
-      assert.equal(await page.evaluate(() => window.resultShared), 'I brought down the Shadow King in 1 move. Can you end him in one?');
+      assert.equal(await page.evaluate(() => window.resultShared), 'I brought down the Shadow King in 1 move. Can you end him in one? Chess with monsters.');
       assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.jpg', bytes]);
       assertNoErrors(errors);
       evidence.push({ width, height, ...layout });
