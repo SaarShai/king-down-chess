@@ -15,16 +15,16 @@ export function shots(round: SealRound) {
 }
 
 /** The second shot has the same flight, with no forecast on the resting board. */
-export function guideFlight(screen: HTMLElement, guide = firstFlight) {
+export function guideFlight(screen: HTMLElement) {
   let canvas: HTMLCanvasElement | null = null;
   const off = onDrama('moveStaged', move => {
     if (move.piece !== 'archer' || !move.captured.length) return;
     canvas = screen.querySelector('[data-engine=papercraft] canvas');
-    if (canvas) flightGuides.set(canvas, guide);
+    if (canvas) flightGuides.set(canvas, firstFlight);
   });
   return () => {
     off();
-    if (canvas && flightGuides.get(canvas) === guide) flightGuides.delete(canvas);
+    if (canvas && flightGuides.get(canvas) === firstFlight) flightGuides.delete(canvas);
   };
 }
 
@@ -92,24 +92,8 @@ export function showShot(screen: HTMLElement, round: SealRound) {
   const trail = document.createElementNS(ns, 'path'), point = document.createElementNS(ns, 'path');
   trail.setAttribute('d', 'M66 57Q150 -24 234 57');
   point.setAttribute('d', 'M237 60L213 52L224 49L228 36Z');
-  const spark = document.createElementNS(ns, 'path');
-  spark.setAttribute('d', 'M14 0L-5 -6L-2 -1H-25L-32 -5L-30 0L-32 5L-25 1H-2L-5 6Z');
-  const streak = trail.cloneNode() as SVGPathElement;
-  streak.setAttribute('pathLength', '1');
-  bow.append(trail, point, streak, spark); strip.append(bow);
+  bow.append(trail, point); strip.append(bow);
   screen.append(strip);
-  const guide = {
-    duration: firstFlight.duration,
-    trace(...args: Parameters<typeof firstFlight.trace>) {
-      const t = args[4];
-      if (t > 0 && t < 1) {
-        const angle = Math.atan2(162*(2*t-1),168) * 180/Math.PI;
-        spark.setAttribute('transform', 'translate(' + (66+168*t) + ' ' + (57-162*t*(1-t)) + ') rotate(' + angle + ')');
-        streak.style.strokeDashoffset = String(1-t);
-      }
-      return firstFlight.trace(...args);
-    },
-  };
   function land() {
     if (!victim || strip.hasAttribute('data-hit')) return;
     strip.dataset.hit = '';
@@ -120,7 +104,7 @@ export function showShot(screen: HTMLElement, round: SealRound) {
     ], { duration: 300, easing: 'ease-out' });
   }
   const stop = [
-    guideFlight(screen, guide),
+    guideFlight(screen),
     onDrama('moveStaged', move => {
       aim.setAttribute('hidden', '');
       victim = move.piece === 'archer' ? move.captured[0] : undefined;
@@ -136,7 +120,6 @@ export function showShot(screen: HTMLElement, round: SealRound) {
       victim = undefined;
       aimAtVictim();
       delete aim.dataset.hit; delete strip.dataset.clear;
-      spark.removeAttribute('transform'); streak.style.strokeDashoffset = '';
       aim.removeAttribute('hidden');
       strip.removeAttribute('data-shot'); strip.removeAttribute('data-step'); strip.removeAttribute('data-hit');
       portrait.src = '/ui/pieces/queen-b.webp';
