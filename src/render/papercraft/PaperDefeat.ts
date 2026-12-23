@@ -129,7 +129,16 @@ export const KING_FLOURISH: Readonly<Record<KingDesign, string>> = {
 
 /** The first frames of a painted fall need the direction of the blow. Keep the feet on the square
  * until the shoulders give, then carry the painting away from the advancing attacker. */
-export interface Blow { x: number; z: number; mode: DefeatMode; force: number; flank?: number; arrow?: boolean }
+export interface Blow {
+  x: number; z: number; mode: DefeatMode; force: number; flank?: number;
+  /** A shot. True allows carry onto a free tile, false pins the paper in place. */
+  arrow?: boolean;
+  /** A diving spear or swinging hammer can send the crushed card sideways. */
+  swing?: boolean;
+}
+
+/** These attacks finish in loose shards. The remaining falls hold their painted last frame. */
+export const breaksApart = (hit?: Blow): boolean => hit?.mode==='cut' || !!hit?.swing || hit?.arrow != null;
 
 /** Signed space for a fall on screen. A free diagonal wins, a crowded file gets a shorter recoil.
  * Read the position once on approach, before a capture removes the card or advances the attacker. */
@@ -157,27 +166,32 @@ export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
   const t = clamp(elapsed, 0, 1), flank = blow.flank ?? (x < 0 ? -1 : 1), side = Math.sign(flank);
   const heavy = mode === 'crush', bitten = mode === 'bite', tossed = mode === 'thrown', cut = mode === 'cut';
   const settle = clamp((t - 0.47) / 0.47, 0, 1);
-  const jolt = (0.65 + 0.35 * easeOut(t / 0.16)) * (1 - settle * settle * (3 - 2 * settle));
-  const carry = easeOut((t - 0.11) / 0.73);
+  // The blade stops against the waist. Bend the two panels towards each other,
+  // hold the planted boots, then uncoil into the flight as the panels part.
+  const brace = cut ? 1 - easeOut((t - .045) / .159) : 0;
+  const winded = !cut && breaksApart(blow) ? 1 - easeOut((t-.033)/.153) : 0;
+  const jolt = (0.65 + 0.35 * easeOut(t / 0.16) - .412*brace) * (1 - settle * settle * (3 - 2 * settle));
+  const carry = cut ? easeOut((t - .156) / .65) : easeOut((t - .11) / .73);
   const size = Math.min(1.42, force);
-  const drift = TILE_SIZE * size * carry * (tossed ? 0.63 : bitten ? 0.14 - 0.32 * carry : cut ? 0.52 : blow.arrow ? .71 : 0.35);
-  const slip = flank * Math.abs(z) ** 3 * (cut ? 0.57 : tossed ? 0.48 : bitten ? 0.06 : 0.19);
-  const lift = tossed ? 0.54 : cut || blow.arrow ? 0.22 : heavy ? 0 : 0.09;
+  const reach = tossed ? .63 : bitten ? .14-.32*carry : cut ? .52 : blow.arrow ? .99 : blow.swing ? .54 : .35;
+  const drift = TILE_SIZE * size * carry * reach;
+  const slip = flank * Math.abs(z) ** 3 * (cut ? .57 : tossed ? .48 : bitten ? .06 : blow.swing ? .58 : .19);
+  const lift = tossed ? .54 : blow.arrow ? .35 : blow.swing ? heavy ? .19 : .29 : cut ? .22 : heavy ? 0 : .09;
   // At a rim or an occupied square, fold in place. Only the Beast can pull the card back in.
   const space = Math.min(1, Math.abs(flank) * 1.4);
   const room = cut ? space * space : space;
   const roll = side * (cut ? .67*(.19 + .81*room) : (tossed ? .65 : bitten ? .64 : .54)*(.38 + .62*room));
   // Keep the split open until the panels turn into fragments at the floor beat.
   const rip = cut ? easeOut((t - .14) / .24) : 0;
-  const crumble = cut ? clamp((t - .53) / .23, 0, 1) : 0;
+  const crumble = cut ? clamp((t - .53) / .23, 0, 1) : breaksApart(blow) ? easeOut((t-.55)/.26) : 0;
   return {
     x: x*drift*(drift < 0 ? 1 : room) + TILE_SIZE*carry*slip, y: TILE_SIZE*lift*4*carry*(1-carry), z: z*drift,
-    lean: -z * jolt * 0.18, rock: -roll * jolt * size - (tossed ? side * carry * 0.69 * room : 0),
+    lean: -z * jolt * 0.18, rock: -roll * (jolt - .38*winded) * size - (tossed ? side * carry * 0.69 * room : 0),
     sx: 1 + (heavy ? 0.22 : cut ? 0.04 : -0.05) * jolt,
-    sy: 1 + (heavy ? -0.39 : bitten ? -0.14 : 0.06) * jolt,
-    opacity: 1 - crumble*crumble, split: rip ? {
-      x: side * TILE_SIZE * (.157 + .21*crumble) * rip * room, y: TILE_SIZE * .072 * rip,
-      tilt: -.2 * side * rip, lowTilt: .084 * side * rip,
+    sy: 1 + (heavy ? -0.39 : bitten ? -0.14 : 0.06) * jolt - .176*brace - (heavy ? .04 : .19)*winded,
+    opacity: 1 - crumble*crumble, split: rip || brace ? {
+      x: side * TILE_SIZE * ((.157 + .21*crumble) * rip * room + .087*brace), y: TILE_SIZE * (.072*rip-.024*brace),
+      tilt: side*(.54*brace-.2*rip), lowTilt: side*(.084*rip-.17*brace),
     } : null,
   };
 }

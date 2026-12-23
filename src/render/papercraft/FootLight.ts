@@ -4,7 +4,7 @@ import { TILE_SIZE, type PaperPieceHandle } from './types';
 
 // Outer edges of the planted soles (or hem) and their heights above the pivot. Measured in hundredths
 // of the painted body height, before the camera projects the figure.
-type Sole = readonly [left: number, right: number, lift: number];
+export type Sole = readonly [left: number, right: number, lift: number];
 const FEET: Record<string, readonly Sole[]> = {
   archer: [[-12, 3, 0], [6, 12, 4]],
   beast: [[-18, 16, 0]],
@@ -72,6 +72,7 @@ export function footLight(): THREE.InstancedMesh {
   return mesh;
 }
 const matrix = new THREE.Matrix4(), weight = new THREE.Color();
+const planted = new THREE.Vector3();
 function print(mesh: THREE.InstancedMesh, x: number, y: number, z: number, w: number, d: number, opacity: number, pair = 0): void {
   matrix.makeScale(w, 1, d).setPosition(x, y + 0.006, z);
   mesh.setMatrixAt(mesh.count, matrix);
@@ -79,15 +80,21 @@ function print(mesh: THREE.InstancedMesh, x: number, y: number, z: number, w: nu
 }
 
 export interface GroundedPiece extends PaperPieceHandle {
-  readonly currentBank?: RuntimeBank | null;
+  readonly currentBank?: (RuntimeBank & { planted?: readonly Sole[] }) | null;
+  readonly footOpacity?: number;
   readonly yScale?: number;
 }
 
 export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand: number, ground: number): void {
-  const { x, y, z } = p.root.position;
+  stand *= p.footOpacity ?? 1;
+  if (!stand) return;
+  // During a strike the hinge steps away from the root while its logical square stays put.
+  planted.copy(p.hingeGroup.position);
+  if (planted.lengthSq() && p.hingeGroup.parent) planted.applyQuaternion(p.hingeGroup.parent.quaternion);
+  const { x, y, z } = planted.add(p.root.position);
   const bank = p.currentBank;
   const black = bank?.army === 'black' && bank.character !== 'symbol';
-  const feet = (black && BLACK_FEET[bank.character]) || FEET[bank?.character ?? ''] || CENTRE;
+  const feet = bank?.planted || (black && BLACK_FEET[bank.character]) || FEET[bank?.character ?? ''] || CENTRE;
   const hop = Math.min(1, Math.max(0, (y - ground) / (0.35 * TILE_SIZE)));
   const unit = p.height * p.hingeGroup.scale.x / (p.yScale ?? 1) / 100;
   const left = feet[0][0], right = feet[feet.length - 1][1];

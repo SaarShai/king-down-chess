@@ -40,7 +40,7 @@ import { boardFitOf } from './BoardFit';
 import { kneelingPose } from './PaperKneel';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
 import { PaperStates } from './PaperStates';
-import { readyLibrary, type readyTrack } from './ReadyPose';
+import type { readyTrack } from './ReadyPose';
 import { PaperPicker } from './PaperPicker';
 import { PaperVfx, checkmateTimeline, timelineLeadMs, type PaperTimelineSpec, type PaperVfxPlayOptions, type ResolvedPaperTimeline } from './vfx/PaperVfx';
 import { CARD_PAPER_TIMELINE, resolveActionVfxId } from './vfx/paper-cards';
@@ -654,7 +654,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     try { list = boardStates(rules, shown); } catch { list = []; }
     states.sync(list, { animate: animate && !stillBoard() });
   }
-  const poses = readyLibrary();
+  const poses = import('./ReadyPose').then(m => m.readyLibrary(), () => () => []);
   let ready: { card: Card; last?: RuntimeBank; request: AbortController } | null = null;
   function releasePose() {
     if (!ready) return;
@@ -703,7 +703,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       card.piece.setReady(true);
       element.dataset.readyPiece = card.army;
       scene.focusTile(square, card.army === 'black');
-      void poses(card.character, card.army, banksOf(card.character, card.army), request.signal)
+      void poses.then(select => select(card.character, card.army, banksOf(card.character, card.army), request.signal))
         .then(track => preparePose(card, track, request)).catch(() => {});
     }
     void loadBanks(card.character, card.army).then(all => {
@@ -1028,7 +1028,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
               const isDown = new Promise<void>(r => { down = r; });
               const floor = () => { if (live() && fx()) juice('landing-dust', { toSquare: victimSq, victim: victim.piece }); };
               const blow = hit.dir && { ...hit.dir, flank, mode: defeatModeOf(piece), force: tier?.recoilScale ?? 1,
-                arrow: archer && clearBehind(before.board,at,victimSq) };
+                arrow: archer ? clearBehind(before.board,at,victimSq) : undefined, swing: piece==='knight' || piece==='paladin' };
               void victim.piece.triggerCollapse(painted, { ...collapsePace(), blow, onFloor: floor, onDown: down }).then(() => { down(); gone(); });
               others.push(wait(isDown, 1800));
               return;
@@ -1414,9 +1414,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       end: () => endIntro(),
     },
     /** Client px of a square's centre on the tiles, or `up` world units above it (a card's body). */
-    screenOf(square: number, up = 0) {
+    screenOf(square: number, up = 0, viewport?: DOMRect) {
       const w = squareToWorld(square, scene.flipped), v = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + up, w.z)).project(scene.camera);
-      const r = scene.canvas.getBoundingClientRect();
+      const r = viewport ?? scene.canvas.getBoundingClientRect();
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
     },
   };

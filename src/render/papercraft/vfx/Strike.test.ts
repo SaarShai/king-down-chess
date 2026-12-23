@@ -10,10 +10,20 @@ import { closeIn, DuelLens, fightingMarks, Stance } from './Duel';
 import { knightArc } from './Dive';
 import { clearBehind, flightMs } from './Arrow';
 import { pressure } from './Strike';
+import { reach } from './Weapons';
 import { StrikeInk } from './StrikeInk';
 import { decodeCollapse } from './CollapseSheet';
 
 describe('capture contact', () => {
+  it('accelerates into contact and only lets the spear carry through the target', () => {
+    for (const thrust of [true,false]) {
+      expect(reach(-240,thrust)).toBe(0);
+      expect(reach(-75,thrust)).toBeLessThan(.3);
+      expect(reach(0,thrust)).toBe(1);
+    }
+    expect(reach(68,false)).toBe(1);
+    expect(reach(68,true)).toBeGreaterThan(1);
+  });
   it('reserves the push for the swing and keeps taps in register through contact and cancellation', () => {
     const camera = new PerspectiveCamera(52,1,.1,200);
     camera.position.set(0,33,26);
@@ -92,6 +102,11 @@ describe('capture contact', () => {
   it('keeps the feet planted through recoil and carries the fall away on either orientation', () => {
     for (const z of [-1, 1]) {
       const blow: Blow = { mode: 'cut', x: 0, z, force: 1 };
+      const brace = recoilFrame(blow, 0);
+      expect(brace.sy).toBeLessThan(.9);
+      expect(brace.split!.tilt * brace.split!.lowTilt).toBeLessThan(0);
+      expect(Math.abs(brace.rock)).toBeLessThan(.2);
+      expect(recoilFrame(blow,.27).split!.tilt).toBeLessThan(0);
       const recoil = recoilFrame(blow, 0.1);
       expect(Math.hypot(recoil.x, recoil.y, recoil.z)).toBe(0);
       expect(Math.abs(recoil.rock)).toBeGreaterThan(0.3);
@@ -176,6 +191,21 @@ describe('capture contact', () => {
     expect(Math.abs(fallSpace(board, d4, false, { x: 0, z: -1 }))).toBeLessThan(0.3);
   });
 
+  it('braces, flies and sheds the whole painting before the next beat', () => {
+    const hit: Blow = { x:0, z:-1, mode:'impale', force:1 };
+    for (const blow of [{ ...hit, arrow:true }, { ...hit, arrow:false }, { ...hit, swing:true }, { ...hit, swing:true, mode:'crush' as const }]) {
+      const brace = recoilFrame(blow,0);
+      expect(brace.sy).toBeLessThan(.9);
+      expect(brace.y).toBe(0);
+      const flight = recoilFrame(blow,.41);
+      expect(flight.y).toBeGreaterThan(0);
+      expect(flight.opacity).toBe(1);
+      expect(recoilFrame(blow,.7).opacity).toBeLessThan(.55);
+      expect(recoilFrame(blow,.9).opacity).toBe(0);
+    }
+    expect(recoilFrame(hit,.9).opacity).toBe(1);
+  });
+
   it('reuses both draws, clears the last stroke, and releases the buffers', () => {
     const layer = new Group(), ink = new StrikeInk(layer, new PerspectiveCamera());
     expect(layer.children).toHaveLength(2);
@@ -187,6 +217,15 @@ describe('capture contact', () => {
     expect(meshes.every(m => m.visible)).toBe(true);
     for (const m of meshes) (m.onAfterRender as () => void)();
     ink.start(); ink.finish();
+    expect(meshes.every(m => !m.visible)).toBe(true);
+    ink.start();
+    ink.air.spot(0,0,1,1,0xffc842,.9);
+    ink.finish();
+    expect(meshes.some(m => m.visible)).toBe(true);
+    const transform = vi.spyOn(layer,'getWorldQuaternion');
+    ink.clear();
+    expect(transform).not.toHaveBeenCalled();
+    transform.mockRestore();
     expect(meshes.every(m => !m.visible)).toBe(true);
     ink.dispose(); expect(layer.children).toHaveLength(0);
   });
