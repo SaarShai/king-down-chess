@@ -32,7 +32,7 @@ export class Paint {
     // A drop can be the first move with any ink on the board. Prime its hidden ground sheet too.
     const ink=scene.boardGroup.getObjectByName('ink-sheet') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial> | undefined;
     if (ink?.material.map) {
-      scene.renderer.compile(ink,scene.camera,scene.scene);
+      scene.renderer.compile?.(ink,scene.camera,scene.scene);
       scene.renderer.initTexture(ink.material.map);
     }
     this.ink = new StrikeInk(this.layer, scene.camera);
