@@ -1,11 +1,12 @@
 import type { Game } from '../../game';
 import { getSharedAudioContext, hasSharedAudioContext } from '../../render/audio-context';
 import type { Music, VisibleBoard } from '../../render/music';
+import type { Answer } from '../../render/music-score';
 import type { DramaMove } from './drama';
 import { storedChoice, storeChoice } from './saved';
 
 const KEY = 'kingdown.music';
-const MUSIC_DEFAULT = false;
+const MUSIC_DEFAULT = true;
 export type ReadBoard = () => Pick<Game, 'pos' | 'context' | 'inCheck'>;
 
 /** Keep music out of the startup graph. A menu can start on a gesture. The score needs a visible board. */
@@ -69,6 +70,8 @@ export function soundtrack(sound: boolean, game?: ReadBoard) {
       const facts = { captures: moves.reduce((n, move) => n + move.captured.length, 0), cast: moves.some(move => move.cast !== null) };
       return () => { if (page === 'match' && audible()) music?.turn(board, facts); };
     },
+    /** A capture, a loss, a check or a power: the music answers it at once, on its own beat. */
+    answer(event: Answer) { if (page === 'match' && audible()) music?.answer(event); },
     end() { page = 'result'; menu(false); sync(); },
     home() { page = 'home'; menu(false); sync(); },
   };

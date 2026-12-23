@@ -1,6 +1,6 @@
 import { traceAudio } from './audio-context';
 import type { Heat } from './music-heat';
-import { grid, level, lineAfter, loopStart, setting, type Answer, type Place, type Score } from './music-score';
+import { answerAt, grid, level, lineAfter, loopStart, setting, type Answer, type Place, type Score } from './music-score';
 
 /** Keep the slope up to the requested boundary when another turn arrives during a crossfade.
  * Web Audio's .value describes now, not the value that will be reached at the next bar. */
@@ -86,21 +86,21 @@ export class Band {
     traceAudio('music', 'mix-' + heat, undefined, this.score.bpm, bars);
   }
 
-  /** Optional, already decoded one-shots answer a committed event on the next beat. Never queue. */
-  answer(event: Answer) {
-    const clip = this.score.answers?.[event], buffer = clip && this.buffers.get(clip.file);
-    const now = this.ctx.currentTime;
-    if (!clip || !buffer || this.phrase || now < this.since || now < this.nextAnswer) return;
-    const at = lineAfter(this.origin, this.clock.beat, now);
-    const source = this.ctx.createBufferSource(), gain = this.ctx.createGain();
-    gain.gain.value = level(clip.level, clip.lufs);
+  /** An already decoded phrase answers a blow on a beat, `delay` seconds after it at the earliest. Never queue. */
+  answer(event: Answer, delay = 0) {
+    const set = this.score.answers, buffer = set && this.buffers.get(set.file), now = this.ctx.currentTime;
+    if (!set || !buffer || this.phrase || now < this.since) return;
+    const { at, offset, duration } = answerAt(this.score, event, this.origin, now + delay, buffer.length);
+    if (at < this.nextAnswer) return;
+    const source = this.ctx.createBufferSource(), gain = this.ctx.createGain(), { level: target, lufs } = set.events[event];
+    gain.gain.value = level(target, lufs);
     source.buffer = buffer;
     source.connect(gain).connect(this.output);
     source.onended = () => { this.phrase = undefined; gain.disconnect(); };
-    source.start(at);
+    source.start(at, offset, duration);
     this.phrase = source;
     this.nextAnswer = at + this.clock.bar;
-    traceAudio('music', 'answer-' + event, clip.file, this.score.bpm, gain.gain.value);
+    traceAudio('music', 'answer-' + event, set.file, this.score.bpm, gain.gain.value);
   }
 
   stop(fade = 0) {

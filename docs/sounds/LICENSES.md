@@ -323,3 +323,4 @@ Each file keeps the timing and notes of its source. The original recording's rel
 | `tune-tense.mp3` | First Take, bars 27–42, Tense arrangement, 105 BPM. | Project audition |
 | `tune-battle.mp3` | First Take, bars 27–42, Battle arrangement, 105 BPM. | Project audition |
 | `tune-last.mp3` | First Take, bars 27–42, Last stand arrangement, 105 BPM. | Project audition |
+| `answers.mp3` | Twenty short answers to a capture, a loss, a check and a power in five chords, original phrases on own string and mallet models, 105 BPM. | Original work |

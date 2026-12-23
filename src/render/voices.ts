@@ -1,7 +1,7 @@
 import { colorOf, K, NAMES, typeOf, type Color, type KingName } from '../rules/engine';
 import type { DramaMove, PieceName } from '../interface/play/drama';
 import { getSharedAudioContext, traceAudio } from './audio-context';
-import { isSoundEnabled, onAccent, soundOutput, stopSelection } from './sfx';
+import { isSoundEnabled, onAccent, soundOutput, stopSelection, tellSpeech } from './sfx';
 import { SPECIAL, VOICE_LINES, type Special, type VoiceMoment } from './voice-lines';
 
 const file = (id: string) => '/audio/cast/' + id + '.mp3';
@@ -116,6 +116,7 @@ function start(id: string) {
     source.start();
     active = { gain, source };
     spokeAt = performance.now();
+    tellSpeech(buffer.duration);
     traceAudio('voice', id, file(id), 1, gain.gain.value);
     return true;
   } catch { return false; }

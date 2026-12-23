@@ -1,9 +1,9 @@
 import { traceAudio } from './audio-context';
-import { onAccent, soundOutput } from './sfx';
+import { onAccent, onSpeech, soundOutput } from './sfx';
 import { Band } from './music-band';
 import { Library } from './music-library';
 import { boardPressure, musicHeat, opening, type Heat, type PublicTurn } from './music-heat';
-import { scores, type Place } from './music-score';
+import { scores, type Answer, type Place } from './music-score';
 
 type Pressure = Parameters<typeof boardPressure>;
 export interface VisibleBoard {
@@ -12,7 +12,7 @@ export interface VisibleBoard {
   check: boolean;
 }
 
-const THINK_MS = 45_000;
+const THINK_MS = 45_000, AFTER_BLOW = .28;
 
 /** The live sound clock schedules every beat. Timers only release silent sources and detect long pauses. */
 export class Music {
@@ -28,11 +28,17 @@ export class Music {
   private idle?: ReturnType<typeof setTimeout>;
   private expires = 0;
   private quiet = false;
+  private low = 0;
 
   constructor(readonly ctx: AudioContext) {
     this.output = ctx.createGain();
     this.output.connect(soundOutput(ctx));
-    this.unsubscribe = onAccent(seconds => this.duck(seconds));
+    const blows = onAccent((seconds, cue) => {
+      this.duck(Math.min(.85, Math.max(.19, seconds * .62)));
+      if (cue === 'check-horn') this.answer('check');
+    });
+    const words = onSpeech(seconds => this.duck(seconds));
+    this.unsubscribe = () => { blows(); words(); };
   }
   private unsubscribe: () => void;
   dispose() { this.stop(); this.unsubscribe(); this.output.disconnect(); }
@@ -50,8 +56,11 @@ export class Music {
     const match = this.incoming ?? this.band;
     if (match?.place !== 'match') return;
     match.mix(this.state.heat);
-    const answer = facts.cast ? 'power' : check ? 'check' : facts.captures ? 'capture' : undefined;
-    if (answer) match.answer(answer);
+  }
+
+  /** The music answers a moment on the board: after its blow, on the beat, in the chord of the bar. */
+  answer(event: Answer) {
+    if (this.requested === 'match' && this.band?.place === 'match' && !this.incoming) this.band.answer(event, AFTER_BLOW);
   }
 
   private thinking() {
@@ -70,10 +79,11 @@ export class Music {
     }, Math.max(0, this.expires - performance.now()));
   }
 
+  /** Step back for a blow or a voice. The longer of two overlapping reasons wins. */
   private duck(seconds: number) {
     if (!this.band || this.requested !== 'match') return;
     const gain = this.output.gain, now = this.ctx.currentTime;
-    const current = gain.value, release = now + Math.min(.85, Math.max(.19, seconds * .62));
+    const current = gain.value, release = this.low = Math.max(this.low, now + seconds);
     gain.cancelScheduledValues(now);
     gain.setValueAtTime(current, now);
     gain.linearRampToValueAtTime(.59, now + .032);

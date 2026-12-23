@@ -16,6 +16,10 @@ const playingSamples = new Set<AudioBufferSourceNode>();
 const accents = new Set<(seconds: number, cue: FoleyCue | 'mateImpact') => void>();
 /** Speech and music yield to a blow, check or power when it sounds. */
 export function onAccent(fn: (seconds: number, cue: FoleyCue | 'mateImpact') => void) { accents.add(fn); return () => accents.delete(fn); }
+const speeches = new Set<(seconds: number) => void>();
+/** A figure starts to speak: the music steps back until it has finished. */
+export function onSpeech(fn: (seconds: number) => void) { speeches.add(fn); return () => speeches.delete(fn); }
+export function tellSpeech(seconds: number) { for (const fn of speeches) fn(seconds); }
 const soundListeners = new Set<(on: boolean) => void>();
 
 export function setSound(on: boolean): void {

@@ -2,7 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Band, Fader } from './music-band';
 import { Library } from './music-library';
-import { scores, grid, lineAfter, loopStart, setting, type Score } from './music-score';
+import { answerAt, scores, grid, lineAfter, loopStart, setting, type Score } from './music-score';
 import { Music } from './music';
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -19,11 +19,18 @@ it('keeps each simultaneous mix below the phone limits and records the source of
   const ledger = readFileSync('docs/sounds/LICENSES.md', 'utf8');
   let bytes = 0, decoded = 0;
   for (const score of Object.values(scores)) {
-    for (const clip of [...score.parts, ...Object.values(score.answers ?? {})]) {
-      if (!clip) continue;
+    for (const clip of score.parts) {
       expect(ledger).toContain('`' + clip.file + '.mp3`');
       bytes += statSync('public/audio/music/' + clip.file + '.mp3').size;
       decoded += (Math.ceil((grid(score).loop + score.guard * 2) * score.rate) + 2304) * 2 * 4;
+    }
+    if (score.answers) {
+      const { file, slot, chords, events, bars } = score.answers;
+      expect(ledger).toContain('`' + file + '.mp3`');
+      bytes += statSync('public/audio/music/' + file + '.mp3').size;
+      decoded += ((slot * chords * Object.keys(events).length + score.guard * 2) * score.rate + 2304) * 4;
+      expect(bars).toHaveLength(score.bars);
+      expect(Math.max(...bars)).toBeLessThan(chords);
     }
   }
   expect(bytes).toBeLessThan(3_500_000);
@@ -89,7 +96,8 @@ it('can change one instrumental track with a filter and add a single answer on t
   const { ctx, clock, buffers, sources, params, audio } = audioHarness();
   const score: Score = { bpm: 120, beats: 3, bars: 8, rate: 24000, guard: .25,
     parts: [{ file: 'strings', lufs: -20, mix: [{ level: -32, lowpass: 1200 }, -30, { level: -25, lowpass: 8500 }, -23] }],
-    answers: { power: { file: 'phrase', level: -26, lufs: -20 } } };
+    answers: { file: 'phrase', slot: 2, chords: 2, bars: [0, 1, 0, 1, 0, 1, 0, 1], events: {
+      capture: { row: 0, lufs: -20, level: -26 }, loss: { row: 1, lufs: -20, level: -26 }, check: { row: 2, lufs: -20, level: -26 }, power: { row: 3, lufs: -20, level: -26 } } } };
   buffers.set('strings', audio);
   buffers.set('phrase', audio);
   expect(setting(score.parts[0], 'calm', 48000).cutoff).toBe(1200);
@@ -97,11 +105,9 @@ it('can change one instrumental track with a filter and add a single answer on t
   clock.currentTime = 2.2;
   b.mix('battle');
   expect(params[2].linearRampToValueAtTime).toHaveBeenLastCalledWith(8500, 5);
-  b.answer('capture');
-  expect(sources).toHaveLength(1);
   b.answer('power'); b.answer('power');
   expect(sources).toHaveLength(2);
-  expect(sources[1].start).toHaveBeenCalledWith(2.5);
+  expect(sources[1].start).toHaveBeenCalledWith(2.5, expect.closeTo(.25 + 3 * 2 * 2, 1), 2); // the fourth event, first chord
   expect(sources[1].loop).toBe(false);
 });
 
@@ -180,4 +186,15 @@ it('rests after 45 seconds, leaves all stems running, and yields to a match endi
   expect(log.map(e => e.cue)).toEqual(['match-battle', 'mix-calm', 'mix-battle', 'stop']);
   for (const s of sources) expect(s.stop).toHaveBeenCalledOnce();
   music.dispose();
+});
+
+it('answers in the chord of the bar, and holds a slow answer back from the last beat', () => {
+  const s = scores.match, { beat, bar, loop } = grid(s), set = s.answers!, size = Math.round((set.slot * 20 + .5) * s.rate);
+  const chord = (at: ReturnType<typeof answerAt>, row: number) => (at.offset - s.guard) / set.slot - row * set.chords;
+  const third = answerAt(s, 'capture', 10, 10 + 3 * bar + .1, size); // bar 4 is E flat
+  expect(third.at).toBeCloseTo(10 + 3 * bar + beat);
+  expect(chord(third, 0)).toBeCloseTo(1);
+  expect(answerAt(s, 'capture', 10, 10 + 2.5 * beat, size).at).toBeCloseTo(10 + 3 * beat);
+  expect(answerAt(s, 'loss', 10, 10 + 2.5 * beat, size).at).toBeCloseTo(10 + 4 * beat);
+  expect(chord(answerAt(s, 'check', 10, 10 + loop + 9 * bar + .1, size), 2)).toBeCloseTo(3); // round the loop, bar 10 is C
 });

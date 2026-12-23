@@ -62,9 +62,7 @@ export class Library {
     if (batch !== this.batch) return false;
     // Optional answers never postpone the main score.
     void (async () => {
-      for (const clip of Object.values(score.answers ?? {})) {
-        if (clip) await this.load(clip.file, score, batch, false).catch(() => {});
-      }
+      if (score.answers) await this.load(score.answers.file, score, batch, false).catch(() => {});
     })();
     return true;
   }

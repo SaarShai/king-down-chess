@@ -97,6 +97,7 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
   onDrama('replyMove', move => { mated = move.mate; horn = move.check !== null; yieldToHit(move); });
   onDrama('undo', move => { if (move.captured.length) bites = Math.max(0, bites - 1); });
   onDrama('contact', ({ yours, piece, captured }) => {
+    if (!horn) score.answer(yours ? 'capture' : 'loss'); // a check has its horn, and the music answers that
     if (!cast) return;
     if (!yours) { if (captured.side === cast.you) say(captured.piece, 'fall'); return; }
     if (captured.side === cast.you) return;
@@ -105,7 +106,8 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     if (piece === 'beast' && bites > 1) { if (bites < 4) say(piece, 'again', bites - 2); }
     else say(piece, piece === 'paladin' && captured.piece !== 'pawn' ? 'leave' : 'take');
   });
-  onDrama('powerCast', ({ yours }) => { if (yours) say('king', 'power'); });
+  onDrama('cardPlayed', () => score.answer('power'));
+  onDrama('powerCast', ({ yours }) => { score.answer('power'); if (yours) say('king', 'power'); });
   onDrama('check', ({ yours }) => { if (yours && !mated) seen(() => say('king', 'check')); });
   onDrama('moveCommitted', remember);
   onDrama('replyMove', remember);
