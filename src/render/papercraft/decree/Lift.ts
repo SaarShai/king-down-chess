@@ -6,7 +6,7 @@ import { flightPath, ramp, type Launch } from './path';
 
 type Offset = { x: number; z: number };
 const world = (o: Offset) => ({x:o.x*TILE_SIZE,z:o.z*TILE_SIZE});
-type Glide<P> = (piece: P, from: number, to: number, ms: number, hop: number, short: number, bow: Offset, curve: (u: number)=>number) => Promise<void>;
+type Glide<P> = (piece: P, from: number, to: number, ms: number, hop: number, short: number, bow: Offset, curve: (u: number)=>number, flank?: number) => Promise<void>;
 
 /** Use the board's own cancellable glide. Both stones take off together and bow in
  * opposite directions: reversing the journey already reverses the normal. */
@@ -55,10 +55,14 @@ export class Lift {
 
   approach<P extends PaperPieceHandle>(glide: Glide<P>, piece: P, ms: number, short: number) {
     const {main,height}=flightPath(this.name,this.from,this.to,this.scene.flipped);
-    const step=Math.sign((this.to&7)-(this.from&7))+8*Math.sign((this.to>>3)-(this.from>>3));
+    const dx=Math.sign((this.to&7)-(this.from&7)), dz=Math.sign((this.from>>3)-(this.to>>3));
+    const step=dx-8*dz;
     // A capture immediately past the blocker must not park the attacker on top of it.
-    const gap=this.scene.getPiece(this.to-step) ? Math.min(short,.43) : short;
-    const flight=glide(piece,this.from,this.to,ms,height*TILE_SIZE,gap*TILE_SIZE,world(main),this.curve);
+    const blocked=this.scene.getPiece(this.to-step);
+    const a=squareToWorld(this.from,false);
+    const gap=blocked ? Math.min(short,.66) : short;
+    const flank=blocked ? (Math.sign(a.x*dz-a.z*dx)||1)*.61*TILE_SIZE : 0;
+    const flight=glide(piece,this.from,this.to,ms,height*TILE_SIZE,gap*TILE_SIZE,world(main),this.curve,flank);
     this.follow();
     return flight;
   }

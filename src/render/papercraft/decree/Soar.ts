@@ -52,7 +52,7 @@ function gust(p: Paint, a: Point, b: Point, bend: number, t: number) {
   bend*=ramp(Math.hypot(a.x-b.x,a.y-b.y)/3.4);
   const h=arc(a,b,bend,end), opacity=ramp(t*5)*(1-ramp((t-1.07)/.46));
   p.front.jet(a,b,bend,start,end,.38,opacity);
-  p.ink.air.spot(h.x,h.y,.75,.77,0x7abbff,.65*opacity);
+  p.ink.air.spot(h.x,h.y,.72,.74,0x7abbff,.37*opacity);
   for (let i=0;i<9;i++) {
     const u=(i*.39+t*.67)%1, at=arc(a,b,bend,start+(end-start)*u);
     p.front.print(3,at.x+.33*Math.sin(i*17),at.y+.32*Math.sin(i*62),.25,.19,Math.atan2(at.dy,at.dx)-.81,opacity*.92);
@@ -63,16 +63,20 @@ function gust(p: Paint, a: Point, b: Point, bend: number, t: number) {
 function silk(p: Paint, a: Point, b: Point, ms: number, opacity: number) {
   const side=Math.sign(b.x-a.x)||1;
   const end={x:b.x-side*.24,y:b.y+.14};
-  for (let i=0,x=0,y=0,r=0;i<=26;i++) {
+  let ax=0,ay=0,bx=0,by=0;
+  for (let i=0;i<=26;i++) {
     const t=i/26;
     const q=arc(a,end,-side*.54,t);
-    const sag=.19*Math.sin(t*10-ms*.023)*Math.sin(Math.PI*t);
-    const width=.086*t*(.75+.24*Math.cos(t*20-ms*.013));
+    const len=Math.hypot(q.dx,q.dy)||1, nx=-q.dy/len, ny=q.dx/len;
+    const sag=.137*Math.sin(t*10-ms*.023)*Math.sin(Math.PI*t);
+    const width=(.013+.111*Math.sqrt(t))*(.75+.24*Math.cos(t*20-ms*.013));
+    const cx=q.x+nx*(sag-width),cy=q.y+ny*(sag-width);
+    const dx=q.x+nx*(sag+width),dy=q.y+ny*(sag+width);
     if (i) {
-      p.ink.air.quad(x,y-r,q.x,q.y+sag-width,q.x,q.y+sag+width,x,y+r,i%7<3 ? 0xbd2127 : 0x8c151c,opacity);
-      p.ink.air.streak(x,y+r,q.x-x,q.y+sag+width-y-r,.014,0xffb572,opacity);
+      p.ink.air.quad(ax,ay,cx,cy,dx,dy,bx,by,i%7<3 ? 0xc32927 : 0x8c151c,opacity);
+      p.ink.air.streak(bx,by,dx-bx,dy-by,.014,0xffb572,opacity);
     }
-    x=q.x; y=q.y+sag; r=width;
+    ax=cx; ay=cy; bx=dx; by=dy;
   }
 }
 
@@ -87,20 +91,28 @@ export function sky(p: Paint, lift: Lift, piece: PaperPieceHandle | undefined, k
     const {x,foot,chest,size,sign,amount}=king.show(p,a,ms,ms>=159,1.08,b);
     const unfurl=ramp((ms-111)/177), far=ramp((a.y-1)/1.6);
     p.back.plane(p.at(king.square).z+.54);
-    wings(p,x,foot+.62*size,1.34+1.59*unfurl-.5*far,-.81+.87*unfurl-.37*far,amount);
+    const shoulder=foot+.62*size;
+    const lower=ramp((b.y-shoulder-.27)/.74)*ramp((2.83-Math.abs(b.x-x))/.74);
+    wings(p,x,shoulder,1.34+1.59*unfurl-.5*far,-.81+.87*unfurl-.37*far-.45*lower,amount);
     const point={x:x+sign*.305*size,y:foot+.825*size};
-    f.spot(point.x,point.y,.8,.85,0xbddaff,.74*amount);
+    f.spot(point.x,point.y,.8,.85,0xbddaff,.49*amount);
     f.spot(x,foot+.2,1.8,1.31,0x446fff,.58*amount);
-    const aim=ramp((ms-268)/232);
+    const aim=ramp((ms-319)/266);
     focus={x:chest.x+(at.x-chest.x)*aim,y:chest.y+(at.y-chest.y)*aim};
-    gust(p,point,{x:at.x,y:at.y+.19},sign*(.94-1.84*far),(ms-172)/238);
+    gust(p,point,{x:at.x-sign*.43,y:at.y+.19},sign*(.94-1.84*far),(ms-172)/238);
   } else {
     const source=opening(p,lift,ms);
     gust(p,source,{x:at.x,y:at.y+.06},.74,(ms-99)/236);
-    if (swap) gust(p,source,b,-.82,(ms-99)/236);
+    if (swap) {
+      gust(p,source,b,-.82,(ms-99)/236);
+      const partner=lift.other?.root.position;
+      const mate=partner ? p.project(p.point(partner.x,partner.y,partner.z)) : b;
+      focus={x:(at.x+mate.x)/2,y:(at.y+mate.y)/2};
+    }
     if (!swap && u>0) silk(p,a,at,ms,ramp(u*8)*(1-ramp((u-.72)/.28)));
   }
-  f.vignette(focus.x,focus.y+.35,.77*ramp(ms/119)*(1-.44*ramp((u-.7)/.3)));
+  const wide=king ? ramp((ms-251)/156)*(1-ramp((ms-450)/197)) : swap ? .71 : 0;
+  f.vignette(focus.x,focus.y+.35,(.77-.28*wide)*ramp(ms/119)*(1-.44*ramp((u-.7)/.3)));
   destination(p,lift.to,0x64caff,caught);
   if (swap) destination(p,lift.from,0x64caff,caught);
   if (!caught) return;
@@ -122,7 +134,8 @@ export function sky(p: Paint, lift: Lift, piece: PaperPieceHandle | undefined, k
   }
   const beat=Math.cos(u*Math.PI*4+.13), high=ramp((at.y-1.5)/1.21);
   p.back.plane(actor.z-.15);
-  wings(p,actor.x,actor.y+.41+.12*height,1.06+height*.92-.24*high,-.38+.51*beat-.46*high,caught*(1-ramp((u-.9)/.1)));
+  const room=Math.max(.77,4.19-Math.abs(at.x));
+  wings(p,actor.x,actor.y+.41+.12*height,Math.min(room,1.06+height*.92-.24*high),-.38+.51*beat-.46*high,caught*(1-ramp((u-.9)/.1)));
   if (u>0) {
     const wake={x:at.x,y:at.y+.02};
     const toward=a.y>wake.y-.18;
@@ -136,7 +149,36 @@ export function sky(p: Paint, lift: Lift, piece: PaperPieceHandle | undefined, k
       }
     }
   }
-  f.spot(at.x,at.y-.04,1.48,1.08,0x66beff,.46*caught);
+  f.spot(at.x,at.y-.12,1.37,.92,0x66beff,.29*caught);
+}
+
+/** The force starts at the fist. A dark split with a lit face branches across the rock. */
+function split(p: Paint, fist: Point, target: Point, shock: number) {
+  const head=ramp(shock), light=1-ramp((shock-.87)/.85);
+  if (head<=0 || light<=0) return;
+  const dx=target.x-fist.x, dy=target.y-fist.y;
+  const len=Math.hypot(dx,dy)||1, count=Math.ceil(len*5);
+  const ink=p.ink.air;
+  let x=fist.x, y=fist.y;
+  for (let i=1;i<=count;i++) {
+    const u=Math.min((i===count ? i : i+.31*Math.cos(i*49))/count,head);
+    const r=(.09*Math.sin(i*5.41)+.11*Math.sin(i*11.7))*Math.sin(Math.PI*u);
+    const ex=fist.x+dx*u-dy/len*r, ey=fist.y+dy*u+dx/len*r;
+    const half=.07+.033*Math.cos(i*13.9);
+    const line=(w: number, color: number) => {
+      const sx=w*dy/len, sy=-w*dx/len;
+      ink.quad(x+sx,y+sy,ex+sx,ey+sy,ex-sx,ey-sy,x-sx,y-sy,color,light);
+    };
+    line(half,0x29190f); line(half*.58,0x92702e); line(half*.27,0xecff8e);
+    if (i%3===1) {
+      const branch=i%2 ? .31 : -.44;
+      ink.streak(x,y,(.13*dx-branch*dy)/len,(.13*dy+branch*dx)/len,.037,0x321804,light,.94);
+      ink.spot(ex,ey,.48,.45,0xcdd229,.34*light);
+    }
+    x=ex; y=ey;
+    if (u===head) break;
+  }
+  ink.spot(x,y,.94,.56,0xdede59,.64*light);
 }
 
 /** An advancing line of broken stones. Each slab rises from its own position in the board plane. */
@@ -148,12 +190,12 @@ function heave(p: Paint, from: number, to: number, t: number, size: number) {
     const u=i/count, age=(t-u)*1.41;
     if (age<=0 || age>=1) continue;
     const x=a.x+(b.x-a.x)*u, z=a.z+(b.z-a.z)*u;
-    const k=ramp(age/.21)*(1-ramp((age-.34)/.66))*(1-ramp((t-.91)/.29));
+    const k=ramp(age/.21)*(1-ramp((age-.34)/.66))*(1-ramp((t-.97)/.26));
     const height=k*size*(1.16+.26*Math.cos(i*23));
-    const at=p.point(x,0,z);
+    const at=p.point(x,.29*k*TILE_SIZE,z);
     p.ink.floor.tile(x,z).spot(0,0,.69,.59,0x26160a,.84*k,1);
     p.back.plane(at.z+.07).print(0,at.x,at.y+height*.38,sign*1.40*size,height,.09*Math.sin(i*21),k);
-    p.back.print(1,at.x,at.y+.46*height,1.61*size,height,age*.56,.68*k);
+    p.back.print(1,at.x,at.y+.42*height,1.74*size,height,age*.56,.34*k);
   }
 }
 
@@ -164,13 +206,14 @@ export function ridge(p: Paint, lift: Lift, piece: PaperPieceHandle | undefined,
   let focus: Point=at;
   lift.accent(piece);
   if (king) {
-    const {x,foot,chest,amount}=king.show(p,a,ms,ms>=208,1.25-.22*ramp((ms-170)/72),b);
-    const aim=ramp((ms-254)/238);
+    const {x,foot,chest,amount,sign:face,size}=king.show(p,a,ms,ms>=208,1.25-.22*ramp((ms-170)/72),b);
+    const aim=ramp((ms-310)/243);
     focus={x:chest.x+(at.x-chest.x)*aim,y:chest.y+(at.y-chest.y)*aim};
     const impact=ramp((ms-184)/56)*(1-ramp((ms-278)/214));
     f.spot(x,foot+.03,2.27,.95,0xaacf37,amount*impact*.86);
     p.front.print(1,x,foot+.09,3.11,1.07,-.08,impact*.66);
     const shock=(ms-195)/231;
+    split(p,{x:x+face*.21*size,y:foot+.13},{x:a.x,y:a.y-.13},shock);
     lift.wave(king.square,lift.from,shock);
     heave(p,king.square,lift.from,shock,1.23);
   } else {
@@ -178,11 +221,21 @@ export function ridge(p: Paint, lift: Lift, piece: PaperPieceHandle | undefined,
     const catchAt={x:at.x+sign*(1+.39*height),y:at.y+.57};
     const deer=arc(source,catchAt,sign*.65,sweep);
     const size=(1.35+.55*sweep+.51*height), opacity=ramp((ms-91)/102)*(1-ramp((u-.51)/.39));
+    const wake=opacity*(1-ramp((ms-282)/153));
+    for (let i=0;i<41 && wake>0;i++) {
+      const t=i/41, q=arc(source,catchAt,sign*.65,t*sweep);
+      const x=q.x+.27*Math.sin(i*7.8+ms*.006), y=q.y+.24*Math.cos(i*5.87);
+      const bright=Math.sin(t*Math.PI)*wake;
+      f.streak(q.x,q.y,q.dx*.039,q.dy*.039,.024,0xffea93,bright);
+      f.streak(x,y,q.dx*.023,q.dy*.023,.024*(1+Math.sin(i*26)),i%2 ? 0xffdb49 : 0xa7c823,bright,.45);
+      if (i%7===1) p.front.print(1,x,y,.33,.28,ms*.007+i,bright);
+    }
     p.front.print(2,deer.x,deer.y,sign*size,size,-sign*.43*(1-sweep),opacity);
     p.front.print(1,deer.x-sign*.83,deer.y-.54,.95,.66,.44,opacity*.62);
     f.spot(deer.x,deer.y,1.31,1.07,0xc7d043,.18*opacity);
   }
-  f.vignette(focus.x,focus.y,.78*ramp(ms/134)*(1-.56*ramp((u-.69)/.31)));
+  const wide=king ? ramp((ms-246)/151)*(1-ramp((ms-430)/166)) : 0;
+  f.vignette(focus.x,focus.y,(.78-.25*wide)*ramp(ms/134)*(1-.46*ramp((u-.69)/.31)));
   const launch=ramp((ms-(king ? 352 : 266))/119);
   destination(p,lift.to,0xc7e34a,launch);
   if (!launch) return;
@@ -219,9 +272,10 @@ export function landing(p: Paint, lift: Lift, ms: number) {
       }
     } else {
       for (const side of [-1,1]) {
-        const h=(.38+1.08*surge)*k;
-        p.back.plane(foot.z-.16).print(0,foot.x+side*(.38+.34*surge),foot.y+.19*h,side*1.13,h,-side*.47,k);
-        p.front.print(1,at.x+side*(.59+surge*.79),at.y-.18+t*(1-t)*2.5,side*1.36,1.65*surge,-side*t*.67,k);
+        const inside=side*at.x<=0, h=(.64+surge*(inside ? 1.79 : .84))*k;
+        const dx=side*(.43+.21*surge);
+        p.back.plane(foot.z-.07).print(0,foot.x+dx,foot.y+.33*h,side*(inside ? 1.69 : 1.07),h,side*(inside ? .19 : -.21),k);
+        p.front.print(1,at.x+side*(.63+surge*(inside ? .83 : .34)),at.y-.18+t*(1-t)*2.9,side*1.37,1.73*surge,-side*t*.67,k*.89);
       }
       for (let i=0;i<16;i++) {
         const a=i*2.4, r=.39+surge*(.83+.39*Math.sin(i*57)), x=Math.cos(a), y=Math.sin(a);

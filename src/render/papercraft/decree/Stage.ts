@@ -117,7 +117,7 @@ export class Stage {
         cast.impact = cast.time;
         cast.king?.restore();
         cast.lift?.settle();
-        this.mark(square,cast.ply,cast.art,move.from);
+        this.mark(square,cast.ply,cast.art,move.from,name==='SkyLift');
         this.scene.pulseTileDip(square);
         if (!move.captures.length) {
           const from=squareToWorld(move.from,this.scene.flipped), to=squareToWorld(square,this.scene.flipped);
@@ -131,19 +131,22 @@ export class Stage {
   still(before: Position, move: Move) {
     this.animated = false;
     const name=decreeOf(move);
-    if (name) this.mark(move.to,before.ply+1,this.material(name,before),move.from);
+    if (name) this.mark(move.to,before.ply+1,this.material(name,before),move.from,name==='SkyLift');
   }
 
-  private mark(square: number, ply: number, art: string, from: number) {
+  private mark(square: number, ply: number, art: string, from: number, pair: boolean) {
     this.scars = visibleScars(this.scars,ply).filter(s => s.ply!==ply);
-    this.scars.push({ square,ply,art,from });
+    this.scars.push({ square,ply,art,from,pair });
     this.stones();
   }
 
   private stones() {
     this.paint.stones.forEach((p,i) => {
       const mark=this.scars[i];
-      if (!mark || this.scars[i+1]?.square===mark.square) { p.hide(); return; }
+      if (!mark) { p.hide(); return; }
+      const reply=this.scars[i+1];
+      const covered=(s:number) => reply?.square===s || (reply?.pair && reply.from===s);
+      if (!mark.pair && covered(mark.square)) { p.hide(); return; }
       const {square,art,from}=mark;
       p.start(this.paint.get(art??FIRE));
       const {x,z} = squareToWorld(square,this.scene.flipped);
@@ -151,10 +154,17 @@ export class Stage {
       p.plane(this.scene.getTileLift(square)/TILE_SIZE);
       if (art===RIDGE) {
         p.print(3,u,v,1.38,1.35,.04,.98);
-        p.print(1,u,v,1.68,1.32,-.56,.77);
+        p.print(1,u,v,1.81,1.44,-.56,.38);
       } else if (art===GALE) {
-        p.print(3,u+.23,v-.19,.65,.54,-1.11,.98);
-        p.print(3,u-.32,v+.1,-.35,.34,-.63,.93);
+        if (!covered(square)) {
+          p.print(3,u+.34,v-.27,.71,.65,-1.11,.98);
+          p.print(3,u-.4,v+.14,-.45,.45,-.66,.93);
+        }
+        if (mark.pair && from!=null && !covered(from)) {
+          const a=squareToWorld(from,this.scene.flipped);
+          p.plane(this.scene.getTileLift(from)/TILE_SIZE);
+          p.print(3,a.x/TILE_SIZE-.32,-a.z/TILE_SIZE-.29,-.74,.64,1.01,.98);
+        }
       } else if (art===LANCE && from!=null) {
         const origin=squareToWorld(from,this.scene.flipped);
         const heading=Math.atan2(origin.z-z,x-origin.x);
@@ -200,8 +210,13 @@ export class Stage {
     }
     const c = this.active;
     if (!c) return false;
+    const stamp=c.art===RIDGE && c.time<208 ? c.king : undefined;
     c.time += ms/c.pace;
-    if (c.time > (c.impact==null ? 3000 : c.impact+625)) { this.skip(); return false; }
+    if (stamp && c.time>=208) {
+      this.scene.kickCamera(.47,0,-1);
+      this.scene.pulseTileDip(stamp.square);
+    }
+    if (c.time > (c.impact==null ? 3000 : c.impact+(c.lift ? 431 : 625))) { this.skip(); return false; }
     this.draw(c);
     return true;
   }
@@ -211,7 +226,7 @@ export class Stage {
     const c=this.active;
     c?.king?.restore();
     c?.lift?.settle();
-    if (c && c.impact==null) this.mark(c.move.to,c.ply,c.art,c.move.from);
+    if (c && c.impact==null) this.mark(c.move.to,c.ply,c.art,c.move.from,c.name==='SkyLift');
     this.active = this.pulse = undefined;
     this.paint.clear();
   }

@@ -40,7 +40,8 @@ it('returns a blocker to its exact footing and preserves the approach clock on a
   expect(pawn.square).toBe(8);
   const glide=vi.fn(async()=>{});
   await lift.approach(glide,rook,215,.95);
-  expect(glide).toHaveBeenCalledWith(rook,0,16,215,expect.any(Number),expect.any(Number),expect.any(Object),expect.any(Function));
+  expect(glide).toHaveBeenCalledWith(rook,0,16,215,expect.any(Number),expect.any(Number),expect.any(Object),expect.any(Function),expect.any(Number));
+  expect(glide.mock.calls[0].at(-1)).toBeGreaterThan(1);
   lift.settle();
   expect(pawn.hingeGroup.position.y).toBe(.05);
   expect(carryTile).toHaveBeenLastCalledWith(8);
