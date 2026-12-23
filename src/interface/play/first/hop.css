@@ -1,0 +1,65 @@
+/* One card, with the same controls and cost as the coming hand. */
+.play-game[data-seal=hop] .play-own > .play-seat-ring { display: none; }
+.play-game[data-seal=hop] .play-hand::before { display: none; }
+.play-game[data-seal=hop][data-hand] .play-own .play-card {
+  max-width: min(85%, clamp(192px, calc(var(--own) * 1.8), 260px));
+}
+.play-game[data-seal=hop][data-form=compact][data-layout=portrait] .play-own {
+  top: calc(var(--reader-y) + 57px);
+  min-height: clamp(44px, calc(var(--commit-y) - var(--reader-y) - 70px), 96px);
+  z-index: 3;
+}
+.play-game[data-seal=hop][data-form=compact] .play-own .play-card {
+  min-height: clamp(44px, calc(var(--commit-y) - var(--reader-y) - 73px), 90px);
+}
+.play-game[data-seal=hop][data-hand] .play-own .play-card > img { object-position: center 33%; }
+.play-game[data-seal=hop] .play-own .play-card[data-cost]:not([data-spent=true],[aria-pressed=true])::before {
+  inset: auto 4px 3px auto; padding: 0 6px; line-height: 1.15; border-radius: 4px;
+}
+.play-game[data-seal=hop] .play-card[data-cost]:not([data-spent=true],[aria-pressed=true]) [data-button-label] {
+  justify-content: start; padding-left: 12px;
+}
+.play-game[data-seal=hop][data-hand] .play-own .play-card[data-spent=true] { display: block; }
+.play-game[data-seal=hop] .play-own .play-card-state:not(:empty) {
+  position: absolute; inset: 3px auto auto 3px; padding: 2px 6px; border-radius: 6px 0;
+}
+.hop-routes {
+  display: none; position: absolute; inset: 0; width: 100%; height: 100%;
+  z-index: 4; pointer-events: none; overflow: visible; filter: drop-shadow(0 1px 1px #061a21);
+}
+.play-game[data-armed=vault] .play-board:has(.play-square[aria-selected=true]) .hop-routes,
+.play-board:has(.guide-route) .hop-routes[data-chosen] { display: block; }
+.play-board:has(.hop-routes[data-chosen]) .guide-route, .hop-routes g[hidden] { display: none; }
+.hop-routes path { fill: none; stroke: #ffe093; stroke-width: .078; stroke-linecap: round; stroke-linejoin: round; }
+.hop-routes path:first-child { stroke: #96f9f2; stroke-dasharray: .06 .15; stroke-width: .064; }
+.hop-routes[data-chosen] path:first-child { stroke: #ffe093; stroke-dasharray: none; }
+
+.play-game[data-seal=hop] > .first-home {
+  position: absolute; top: 8px; left: 8px; z-index: 61;
+  padding-inline: 12px; border-radius: 12px; background: var(--tide); box-shadow: var(--table-rim);
+}
+.play-game[data-seal=hop]:has(.first-skip) :is(.play-opp,.first-actions,.hop-hand) { visibility: hidden; }
+.play-game[data-seal=hop] .hop-hand {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px;
+  height: clamp(52px,10vh,92px); top: auto;
+  bottom: calc(var(--usable-height) - var(--turn-top, var(--commit-y)) + clamp(12px,3vh,34px));
+}
+.hop-hand::before { content: none; }
+.hop-hand strong {
+  position: absolute; bottom: calc(100% + 9px); left: 0; right: 0; text-align: center; color: var(--honey);
+  font: 700 1rem/1.1 var(--font-title);
+}
+.hop-hand > div {
+  position: relative; height: 100%; display: grid; align-items: end; border: 1px solid var(--honey);
+  border-radius: 10px; overflow: hidden; background: var(--night); container-type: inline-size;
+}
+.hop-hand > div img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hop-hand b {
+  position: relative; text-align: center; padding: 9px 0 2px;
+  font: 700 min(.95rem, 22cqi)/1.08 var(--font-reading);
+  background: linear-gradient(transparent,#081719 40%); color: var(--parchment);
+}
+@media (max-height: 660px) {
+  .play-game[data-seal=hop] .hop-hand { height: clamp(50px, calc(var(--commit-y) - var(--reader-y) - 80px), 74px); bottom: calc(var(--usable-height) - var(--turn-top,var(--commit-y)) + 10px); }
+  .hop-hand strong { font-size: .86rem; }
+}
