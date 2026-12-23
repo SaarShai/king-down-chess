@@ -62,7 +62,7 @@ function cornerMark(points: Point[], kind: string, wash: boolean, only?: number,
   if (grid) {
     const strokes = points.flatMap((p, i) => only !== undefined && i !== only ? [] :
       [[p, between(p, points[(i + 3) % 4], .22)], [p, between(p, points[(i + 1) % 4], .22)]] as [Point, Point][]);
-    group.append(drawn(strokes, 3, grid, 'guide-edge'), drawn(strokes, 1, grid));
+    group.append(drawn(strokes, grid.line + 2, grid, 'guide-edge'), drawn(strokes, grid.line, grid));
     return group;
   }
   const d = points.map((p, i) => only !== undefined && i !== only ? '' :
@@ -87,7 +87,8 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
   const paper = board ? paperProjection(bounds?.canvas) : null;
   // The marks share the blocks of the pixel board (PixelCourt.ts), which count from the canvas's lower left corner.
   const grain = board ? paperBlock() : 0;
-  const grid = grain && bounds ? { grain, x: bounds.canvas.left - box.left, y: bounds.canvas.bottom - box.top } : undefined;
+  const unit = box.width / 8, line = Math.max(1, Math.round(unit * .028 / grain));
+  const grid = grain && bounds ? { grain, line, x: bounds.canvas.left - box.left, y: bounds.canvas.bottom - box.top } : undefined;
   const cache = new Map<number, Point>();
   const at: ScreenOf = s => {
     const seen = cache.get(s);
@@ -111,7 +112,6 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
     group.setAttribute('data-cell', String(square));
     art.append(group);
   }
-  const unit = box.width / 8;
   for (const route of info.routes) {
     const stop = route.at(-1)!;
     for (let i = 1; i < route.length; i++) {
@@ -120,9 +120,9 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
       if (length < 1) continue;
       if (grid) {
         const reach = 1 - unit * .31 / length, tip = between(a, b, reach), tick = unit * .12, ux = (b.x - a.x) / length * tick, uy = (b.y - a.y) / length * tick;
-        const line: [Point, Point][] = [[a, tip], [tip, { x: tip.x - ux + uy, y: tip.y - uy - ux }], [tip, { x: tip.x - ux - uy, y: tip.y - uy + ux }]];
-        const start: [Point, Point][] = [[a, a]], mark = svg('g', { class: 'guide-route' }), wide = 2 * Math.max(3.5, unit * .095) / grain;
-        mark.append(drawn(line, 3, grid, 'guide-edge'), drawn(start, wide + 2, grid, 'guide-edge'), drawn(line, 1, grid), drawn(start, wide, grid));
+        const arrow: [Point, Point][] = [[a, tip], [tip, { x: tip.x - ux + uy, y: tip.y - uy - ux }], [tip, { x: tip.x - ux - uy, y: tip.y - uy + ux }]];
+        const start: [Point, Point][] = [[a, a]], mark = svg('g', { class: 'guide-route' }), wide = Math.round(2 * Math.max(3.5, unit * .095) / grain);
+        mark.append(drawn(arrow, line + 2, grid, 'guide-edge'), drawn(start, wide + 2, grid, 'guide-edge'), drawn(arrow, line, grid), drawn(start, wide, grid));
         art.append(mark);
         continue;
       }
@@ -146,13 +146,13 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
       mark.append(svg('polygon', { points: corners.map(point).join(' ') }));
       if (grid) {
         const from = between(a, b, .19), to = between(b, a, .19), dashes = [0, 5, 10].map(n => [between(from, to, n / 13), between(from, to, (n + 3) / 13)] as const);
-        mark.append(drawn(dashes, 3, grid, '', '#302950'), drawn(dashes, 1, grid, '', '#e1d8ff'));
+        mark.append(drawn(dashes, line + 2, grid, '', '#302950'), drawn(dashes, line, grid, '', '#e1d8ff'));
       } else mark.append(svg('path', { d, pathLength: 13 }), svg('path', { d, pathLength: 13 }));
       art.append(mark);
     } else if (kind === 'move') {
       const dot = svg('g', { class: 'guide-move', 'data-cell': s });
       if (grid) {
-        const here = [[{ x, y }, { x, y }]] as const, wide = unit * .25 / grain, core = unit * .14 / grain;
+        const here = [[{ x, y }, { x, y }]] as const, wide = Math.round(unit * .25 / grain), core = wide - 2 * Math.round(unit * .055 / grain);
         dot.append(drawn(here, wide + 2, grid, '', '#102d34'), drawn(here, wide, grid, '', '#e8e6bd'), drawn(here, core, grid, '', '#166268'));
       } else dot.append(svg('circle', { cx: x, cy: y, r: unit * .158 }), svg('circle', { cx: x, cy: y, r: unit * .085 }));
       art.append(dot);

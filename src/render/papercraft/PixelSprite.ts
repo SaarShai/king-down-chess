@@ -43,7 +43,7 @@ export function atlasSprite(scene: PaperBoardScene, texture: THREE.Texture, scal
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), material);
   mesh.name = 'kd-pixel-prop';
   mesh.frustumCulled = mesh.visible = false;
-  mesh.renderOrder = layer === 'ground' ? 2 : 20;
+  mesh.renderOrder = layer === 'ground' ? 2.95 : 20; // on the drawn ground, below the figures
   mesh.onBeforeRender = () => {
     view.set(scene.canvas.width, scene.canvas.height);
     uniforms.zoom.value = scale();

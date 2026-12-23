@@ -41,7 +41,7 @@
 }
 /* On results without a score, Share needs 2.32em inside the print's padding and border. */
 .crown-print [data-button-label] { font-size: min(1em, (var(--print-width) - 6px) / 2.4); }
-.crown-print canvas { display: block; width: 100%; height: auto; border-radius: 3px; }
+.crown-print :is(img, canvas) { display: block; width: 100%; height: auto; border-radius: 3px; }
 .play-game button.crown-print:is(:hover,:focus-visible) { color: #ffe6ad; border-color: #f3ca83; }
 .play-game button.crown-print:focus-visible { outline: 2px solid #ffdf7b; outline-offset: 2px; }
 .play-game button.crown-print:active { filter: brightness(1.2); }

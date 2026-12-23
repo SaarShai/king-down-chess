@@ -60,6 +60,15 @@
 .play-game[data-form=wide] .crown-bust.crown-braced { bottom: -14px; }
 /* Fade the cropped cloth beyond the shoulder, keeping the hand intact. */
 .crown-bust .crown-cloak { mask-image: linear-gradient(to right, transparent, black 3% 91%, transparent); }
+.crown-bust .crown-mantle {
+  mask-image: linear-gradient(to right, transparent, black 7% 88%, transparent);
+}
+.crown-bust .crown-hilt { top: 6%; }
+/* The frost blade trails into the panel. Keep the broken gem beside it lit. */
+.crown-bust .crown-blade {
+  mask-image: radial-gradient(ellipse 15% 9% at 9% 92%, black 37%, transparent),
+    linear-gradient(black 77%, #000a 89%, transparent 99%);
+}
 @container opponent (width < 345px) {
   .play-game[data-form=compact] .play-opp[data-court] .play-opponent-group > strong { max-width: 38cqw; }
   .play-game .play-opp[data-court] .play-opponent-name { font: 700 min(1.02rem, 6cqw, 18px)/1 var(--font-reading); }
