@@ -613,6 +613,8 @@ export interface AnimatedPaperPieceOptions {
   pieceCode: number;
   /** The bank the card shows first (an idle loops; others hold their first frame). */
   bank: RuntimeBank;
+  /** An immediately drawable frame for one missing still. */
+  standIn?: { url: string; frame(): RuntimeBank };
   paper: PaperTextureSet;
   cache?: SpriteTextureCache;
   /** Wakes the render-on-demand loop (PaperBoardScene.requestRender). */
@@ -659,6 +661,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   requestRender: () => void;
 
   private readonly cache: SpriteTextureCache;
+  private readonly standIn?: AnimatedPaperPieceOptions['standIn'];
   private readonly frameBase: string;
   private readonly upb: number;
   /** The upright lean back from vertical (rad) and the height stretch about the foot (CardPose.ts). */
@@ -730,6 +733,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   constructor(o: AnimatedPaperPieceOptions) {
     this.square = o.square; this.pieceCode = o.pieceCode;
     this.cache = o.cache ?? sharedSpriteCache();
+    this.standIn = o.standIn;
     this.requestRender = o.requestRender ?? (() => {});
     this.reducedMotion = !!o.reducedMotion;
     this.stepFps = o.stepFps ?? 0;
@@ -1277,29 +1281,47 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       this.useBank(w.bank);                                    // same framing (a still of a bank): keep the geometry
     }
     const cell = isMomentBank(w.bank) ? (w.frame as MomentBank['frames'][number]).cell ?? 0 : -1, fkey = cell < 0 ? url : `${url}#${cell}`;
-    if (fkey === this.frameKey || this.failedUrls.has(url)) { this.wanted = null; return false; }
+    const standIn = this.standIn?.url === url ? this.standIn : null;
+    if (fkey === this.frameKey) { this.wanted = null; return false; }
     const e = this.cache.get(url);
     if (!e) {
-      if (this.loadingUrl === url) return false;
-      this.loadingUrl = url;
-      this.loading++;
-      this.cache.load(url).then(
-        () => { this.loading--; if (this.loadingUrl === url) this.loadingUrl = null; if (!this.disposed) this.requestRender(); },
-        () => { this.loading--; if (this.loadingUrl === url) this.loadingUrl = null; this.failedUrls.add(url); if (this.wanted && this.urlOf(this.wanted.frame) === url) this.wanted = null; },
-      );
-      return false;
+      const failed = this.failedUrls.has(url);
+      if (failed && !standIn) { this.wanted = null; return false; }
+      if (!failed && this.loadingUrl !== url) {
+        this.loadingUrl = url;
+        // A visible substitute can sleep until the decode wakes it.
+        if (!standIn) this.loading++;
+        const finish = () => {
+          if (!standIn) this.loading--;
+          if (this.loadingUrl === url) this.loadingUrl = null;
+        };
+        this.cache.load(url).then(
+          () => { finish(); if (!this.disposed) this.requestRender(); },
+          () => {
+            finish(); this.failedUrls.add(url);
+            if (!standIn && this.wanted && this.urlOf(this.wanted.frame) === url) this.wanted = null;
+          },
+        );
+      }
+      if (!standIn) return false;
+      const bank = standIn.frame(), key = bank.frames[0].url;
+      return key !== this.frameKey && this.showFrame(bank, this.cache.get(key)!, key, -1);
     }
-    if (w.bank !== this.bank) this.applyBank(w.bank);
-    this.cache.pin(url);
+    this.wanted = null;
+    return this.showFrame(w.bank, e, fkey, cell);
+  }
+
+  private showFrame(bank: RuntimeBank, e: SpriteEntry, fkey: string, cell: number): boolean {
+    if (bank !== this.bank) this.applyBank(bank);
+    this.cache.pin(e.url);
     if (this.frameUrl) this.cache.unpin(this.frameUrl);
-    this.frameUrl = url; this.frameKey = fkey;
+    this.frameUrl = e.url; this.frameKey = fkey;
     for (const m of this.cardMats) m.map = e.texture;
     this.depth.map = e.texture;
     (this.U.uTexel.value as THREE.Vector2).set(1 / e.width, 1 / e.height);
-    const sheet = (w.bank as MomentBank).sheet;
+    const sheet = (bank as MomentBank).sheet;
     const sourceWidth = cell >= 0 && flippedBitmaps.has(e.texture.image as SpriteImage) ? sheet.size * sheet.columns : e.width;
     (this.U.uCell.value as THREE.Vector4).fromArray(cell < 0 ? [0, 0, 1, 1] : cellUv(sheet, cell, sourceWidth, e.height * sourceWidth / e.width));
-    this.wanted = null;
     return true;
   }
 

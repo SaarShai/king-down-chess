@@ -39,6 +39,7 @@ import { AnimatedPaperPiece, framelessOf, leanSpringOf, pieceScaleOf, sharedSpri
 import { BOW_KNEEL, COLLAPSE_FADE_MS, COLLAPSE_HOLD_MS, COLLAPSE_MS, COLLAPSE_PIECES, boardHeightOf, bowKey, collapseKey, createMomentIndex, momentBank, type MomentBank, type MomentIndex } from './MomentSheets';
 import { boardFitOf } from './BoardFit';
 import { kneelingPose } from './PaperKneel';
+import { kingRest } from './KingRest';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
 import { PaperStates } from './PaperStates';
 import type { readyTrack } from './ReadyPose';
@@ -302,7 +303,7 @@ export function webgl2Available(doc: Document | undefined = globalThis.document)
 // ---------------------------------------------------------------------------------------------------------------
 // the board
 // ---------------------------------------------------------------------------------------------------------------
-interface Card { piece: AnimatedPaperPiece; character: string; army: 'white' | 'black'; symbol?: RuntimeBank }
+interface Card { piece: AnimatedPaperPiece; character: string; army: 'white' | 'black'; symbol?: RuntimeBank; standIn?: ReturnType<typeof kingRest> }
 
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 /** No legal move: the side to move is mated (or stalemated), so a king that fell there stays down. */
@@ -538,19 +539,31 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   function seat() {
     if (seated || disposed) return;
     seated = true;
-    for (const card of cards.values()) if (!card.symbol) void loadBanks(card.character, card.army);
+    for (const card of cards.values()) warmCard(card);
+  }
+  function warmCard({ piece, character, army, symbol, standIn }: Card) {
+    if (symbol) return;
+    const loading = loadBanks(character, army);
+    if (standIn) void loading.then(all => {
+      if (disposed || cache.has(standIn.url) || cards.get(piece.square)?.piece !== piece) return;
+      const rest = restBankOf(all);
+      if (rest) { standIn.use(stillOf(rest), runtime.rest(character, army)); scene.requestRender(); }
+    });
   }
   function makeCard(square: number, value: number, rise: boolean): Card {
     const character = characterOf(value, kings), army = armyOf(value), symbol = symbols?.(value);
-    const settings = { ...scene.pieceOptions(!!symbol), reducedMotion: stillBoard(), square, pieceCode: value, bank: stillFor({ character, army, symbol }) };
+    const bank = stillFor({ character, army, symbol });
+    const standIn = !pixels && !symbol && typeOf(value) === K ? kingRest(bank, cache) : undefined;
+    const settings = { ...scene.pieceOptions(!!symbol), reducedMotion: stillBoard(), square, pieceCode: value, bank, standIn };
     const piece = pixels && !symbol ? pixels.make(settings) : new AnimatedPaperPiece(settings);
     scene.addPiece(piece);
     if (rise && !stillBoard()) {
       if (pixels && !symbol) piece.triggerLandingSettle();
       else piece.rise(0);
     }
-    if (!symbol && seated) void loadBanks(character, army);
-    return { piece, character, army, symbol };
+    const card = { piece, character, army, symbol, standIn };
+    if (seated) warmCard(card);
+    return card;
   }
   function dropCard(card: Card) { if (ready?.card === card) releasePose(); scene.removePiece(card.piece); card.piece.dispose(); }
   // Where each card's foot is now (board x, z): a glide starts there, not at its square (a strike stops short).
@@ -1440,7 +1453,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const board: Board = {
     setFigures,
     async ready() {
-      const urls = [...cards.values()].map(c => c.piece.currentBank?.frames[0].url).filter((u): u is string => !!u && !u.startsWith('symbol:'));
+      const urls = [...cards.values()].map(c => c.standIn?.url ?? c.piece.currentBank?.frames[0].url).filter((u): u is string => !!u && !u.startsWith('symbol:'));
       await wait(Promise.allSettled(urls.map(u => cache.load(u))), 5000);
       if (disposed || contextLost) throw new Error('WebGL context lost before first papercraft frame.');
       scene.requestRender();
