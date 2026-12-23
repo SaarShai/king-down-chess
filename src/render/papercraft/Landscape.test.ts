@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { dressLanding, steadyOnPress } from './Landscape';
 
-// CSS supplies all movement. Loading the scenery installs only decorative layers.
-class Layer {
+// CSS supplies all movement. Transition events tell us when a tap can cut it short.
+class Layer extends EventTarget {
   ownerDocument = { createElement: () => new Layer() };
   children: Layer[] = [];
   get childElementCount() { return this.children.length; }
@@ -32,7 +32,7 @@ it('settles the view for the aiming finger and releases on lift, cancellation or
   const doc = Object.assign(new EventTarget(), { defaultView: new EventTarget() });
   let held = false;
   const board = {
-    ownerDocument: doc, querySelector: () => ({}),
+    ownerDocument: doc, querySelector: () => ({}), closest: () => ({}),
     setAttribute: () => { held = true; }, removeAttribute: () => { held = false; },
   };
   const down = { isPrimary: true, pointerId: 4, target: { closest: () => board } } as unknown as PointerEvent;
@@ -43,4 +43,33 @@ it('settles the view for the aiming finger and releases on lift, cancellation or
     (type === 'blur' ? doc.defaultView : doc).dispatchEvent(Object.assign(new Event(type), { pointerId: 4 }));
     expect(held).toBe(false);
   }
+});
+
+it('leaves layout untouched on normal taps and cuts the returning view short only during travel', () => {
+  const host = new Layer(), cliff = new Layer();
+  cliff.className = 'kd-cliff';
+  host.append(cliff);
+  dressLanding({ parentElement: host } as unknown as HTMLCanvasElement);
+  const doc = new EventTarget();
+  let writes = 0;
+  const board = {
+    ownerDocument: doc, querySelector: () => cliff, closest: () => null,
+    setAttribute: () => writes++, removeAttribute: () => writes++,
+  };
+  const tap = () => {
+    steadyOnPress({ isPrimary: true, target: { closest: () => board } } as unknown as PointerEvent);
+    doc.dispatchEvent(new Event('pointerup'));
+  };
+  const shift = (type: string) => cliff.dispatchEvent(Object.assign(new Event(type), { propertyName: 'translate' }));
+  tap();
+  expect(writes).toBe(0);
+  shift('transitionrun');
+  tap();
+  expect(writes).toBe(2);
+  shift('transitioncancel');
+  tap();
+  shift('transitionrun');
+  shift('transitionend');
+  tap();
+  expect(writes).toBe(2);
 });

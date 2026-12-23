@@ -1,12 +1,25 @@
 import './Landscape.css';
 
+// Every plane moves for the same interval. Track one, without reading computed
+// styles or changing the DOM on ordinary taps (the picker needs a clean layout).
+const shifting = new WeakSet<Element>();
+function trackShift(event: TransitionEvent) {
+  if (event.target !== event.currentTarget || event.propertyName !== 'translate') return;
+  const cliff = event.currentTarget as Element;
+  if (event.type === 'transitionrun') shifting.add(cliff);
+  else shifting.delete(cliff);
+}
+
 // Touches on the grid suppress :active. A rematch can move this host into a new
 // board, so delegate once per document and keep no reference past the gesture.
 export function steadyOnPress(event: PointerEvent): void {
   if (!event.isPrimary) return;
   const target = event.target as Element | null;
   const board = target?.closest?.('.play-board');
-  if (!board?.querySelector('.play-board-host[data-calm=false] > .kd-river')) return;
+  const cliff = board?.querySelector('.play-board-host[data-calm=false] > .kd-cliff');
+  if (!board || !cliff) return;
+  // A turn can also come back to us while the finger is already down.
+  if (!shifting.has(cliff) && !board.closest('.play-game:is([data-state=thinking], [data-watching])')) return;
   const doc = board.ownerDocument;
   const press = new AbortController();
   const options = { signal: press.signal, capture: true, passive: true };
@@ -36,6 +49,9 @@ export function dressLanding(canvas: HTMLCanvasElement): void {
   const host = canvas.parentElement;
   const cliff = host?.querySelector<HTMLElement>(':scope > .kd-cliff');
   if (!host || !cliff || cliff.childElementCount) return;
+  cliff.addEventListener('transitionrun', trackShift);
+  cliff.addEventListener('transitionend', trackShift);
+  cliff.addEventListener('transitioncancel', trackShift);
   for (const side of ['west', 'east']) {
     layer(cliff, 'kd-coals ' + side);
     layer(host, 'kd-river ' + side);
@@ -53,7 +69,7 @@ export function dressLanding(canvas: HTMLCanvasElement): void {
 export function pave(canvas: HTMLCanvasElement, ready: (image: HTMLImageElement) => void): void {
   if (typeof Image === 'undefined') return;
   dressLanding(canvas);
-  canvas.ownerDocument.addEventListener('pointerdown', steadyOnPress, { capture: true, passive: true });
+  canvas.ownerDocument.addEventListener('pointerdown', steadyOnPress, { passive: true });
   const image = new Image();
   image.onload = () => ready(image);
   image.src = '/ui/papercraft/landing.webp';
