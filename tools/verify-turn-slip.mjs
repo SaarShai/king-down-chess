@@ -61,7 +61,8 @@ try {
               .filter(r => r.width && r.height).map(r => Math.round(Math.max(-r.left, r.right - innerWidth)))),
           cards: cards.length, hitTitles, covers, reserved: guide.top - footer.top, slipHeight: slip.height,
           slipGap: slip.height ? guide.top - slip.bottom : null,
-          cardGap: (slip.height ? slip.top : footer.top) - Math.max(...boxes.map(r => r.bottom)),
+          // On phones the hand-cards grow into the idle slip row, down to the buttons (the Oak Gate look, approved 2026-12-23).
+          cardGap: (slip.height ? slip.top : guide.top) - Math.max(...boxes.map(r => r.bottom)),
           overlap: Math.max(...boxes.map(overlap)), readerGap: box('.play-own').top - box('.play-reader').bottom };
       });
       readings.push({ state, ...sample });

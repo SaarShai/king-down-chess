@@ -243,6 +243,11 @@
     }
   }
 
+  /* A slip in the row under the hand says why a card waits: the cards give the row back while it shows, so their names stay clear. */
+  .play-game[data-layout=portrait]:not([data-state=choice]):has(.play-turn-slip:not([hidden])):not(:has(.play-cancel-armed)) .play-own .play-card {
+    height: 100%; margin-block-end: 0;
+  }
+
   /* sharp card pictures, cut from the game's own paintings */
 
   /* the button row lies over the foot of the cards: only the buttons themselves catch the finger */
