@@ -218,6 +218,11 @@
           play.setAttribute('aria-label', 'Starting game');
           play.lastElementChild.textContent = 'Starting…';
         };
+        // Home has a line about the Daily puzzles for a player who comes back. Keep its place, so that Play does not move.
+        try {
+          if (localStorage.getItem('kingdown.three-seals.v1') > 0 || JSON.parse(localStorage.getItem('kingdown.progress') || '{}').games > 0 ||
+              Object.keys(localStorage).some(function (key) { return key.startsWith('kingdown.daily'); })) document.documentElement.setAttribute('data-daily-line', '');
+        } catch (_) { /* Home decides alone. */ }
         opening.hidden = false;
       })();
     </script>
