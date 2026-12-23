@@ -2,6 +2,7 @@ import './ui/tokens.css';
 import './ui/components.css';
 import './platform.css';
 import { button } from './ui/kit.js';
+import { whenAtRest } from './at-rest';
 
 import { RETURN_NOTICE, OLD_LINK_TITLE } from '../content/launch';
 export { RETURN_NOTICE };
@@ -46,5 +47,6 @@ export async function startPlatform() {
     observer.observe(root, { childList: true });
   });
   dispatchEvent(new Event('kingdown-interface-ready'));
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
+  // The offline install waits for the first board: it shares the line with it.
+  if ('serviceWorker' in navigator) whenAtRest(() => { navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {}); });
 }
