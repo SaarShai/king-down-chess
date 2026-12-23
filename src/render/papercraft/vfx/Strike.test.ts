@@ -77,17 +77,18 @@ describe('capture contact', () => {
   });
 
   it('prepares capture masks one at a time and abandons a stale selection', () => {
-    const idle: (() => void)[] = [], warmed: number[] = [];
+    const idle: (() => void)[] = [], warmed: number[] = [], bends: number[] = [];
     vi.stubGlobal('requestIdleCallback',(f: () => void) => idle.push(f));
     let active = true;
     try {
-      warmCaptureMasks([36,45],square => ({ prepareMask: () => warmed.push(square) }),() => active);
+      warmCaptureMasks([36,45],square => ({ prepareMask: () => warmed.push(square), prepareRecoil: () => bends.push(square) }),() => active);
       expect(warmed).toEqual([]);
       idle.shift()!();
       expect(warmed).toEqual([36]);
       active = false;
       idle.shift()!();
       expect(warmed).toEqual([36]);
+      expect(bends).toEqual([36]);
       expect(idle).toHaveLength(0);
     } finally { vi.unstubAllGlobals(); }
   });
