@@ -57,17 +57,12 @@ const LINK_KEYS = ['daily', 'puzzles', 'set', 'puzzle', 'id'];
 /** Leave the solved board visible briefly when there is no checkmate scene. */
 export const SOLVED_PAUSE_MS = 900;
 
-/** The scene clears data-finale on both its last frame and a skip. Its duration varies with motion and repeat visits. */
+/** Practice and Daily share the same scene. It signals both the last frame and a skip with puzzle-fall. */
 function afterLastSolve(reveal: () => void) {
   const screen = document.body.querySelector('.play-game');
   if (screen?.hasAttribute('data-finale')) {
-    const scene = new MutationObserver(() => {
-      if (screen.hasAttribute('data-finale')) return;
-      scene.disconnect();
-      reveal();
-    });
-    scene.observe(screen, { attributeFilter: ['data-finale'] });
-    return () => scene.disconnect();
+    screen.addEventListener('puzzle-fall', reveal, { once: true });
+    return () => screen.removeEventListener('puzzle-fall', reveal);
   }
   const finish = () => { cancel(); reveal(); };
   const pause = setTimeout(finish, SOLVED_PAUSE_MS);

@@ -154,6 +154,7 @@ describe('the run', () => {
     const h = harness({ warm: 3, afterWarmup: true });
     await vi.advanceTimersByTimeAsync(0);
     expect(h.log).not.toContain('map');
+    expect(h.strip?.actions.toMap).toBe(true);
     expect(h.board().pos).toEqual(puzzleGame(CAMPAIGN[2].puzzle).pos);
     expect(h.state!.solved).toEqual([CAMPAIGN[1].puzzle.id]);
     const game = h.board();

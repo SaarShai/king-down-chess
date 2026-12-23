@@ -50,6 +50,7 @@ class StubNode {
   hasAttribute(name: string) { return this.attributes.has(name); }
   removeAttribute(name: string) { this.attributes.delete(name); }
   addEventListener(type: string, fn: Listener) { this.listeners.set(type, [...this.listeners.get(type) ?? [], fn]); }
+  removeEventListener(type: string, fn: Listener) { this.listeners.set(type, (this.listeners.get(type) ?? []).filter(f => f !== fn)); }
   open = false;
   showModal() { this.open = true; }
   close() { this.open = false; }
@@ -210,13 +211,6 @@ describe('the run on the game page', () => {
   it.each(['finish', 'skip', 'leave'])('the last solve follows the actual checkmate scene on %s', async action => {
     const screen = new StubNode('section'); screen.className = 'play-game';
     doc.body.append(screen);
-    let changed = () => {};
-    const disconnect = vi.fn();
-    vi.stubGlobal('MutationObserver', class {
-      constructor(callback: () => void) { changed = callback; }
-      observe = vi.fn();
-      disconnect = disconnect;
-    });
     location.href = 'https://kingdown.dev/?daily=1&set=1&puzzle=3';
     const h = host();
     h.solved = () => screen.setAttribute('data-finale', 'play');
@@ -231,8 +225,7 @@ describe('the run on the game page', () => {
     expect(doc.body.querySelector('.kd-daily-chronicle')).toBeNull();
     if (action === 'leave') run.leave();
     screen.removeAttribute('data-finale');
-    changed();
-    expect(disconnect).toHaveBeenCalled();
+    for (const fn of screen.listeners.get('puzzle-fall') ?? []) fn(event('puzzle-fall'));
     expect(doc.body.querySelectorAll('.kd-daily-chronicle')).toHaveLength(action === 'leave' ? 0 : 1);
     vi.advanceTimersByTime(10_000);
     expect(fx.sound.mock.calls).toEqual(action === 'leave' ? [] : [['streakClear']]);
