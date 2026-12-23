@@ -36,7 +36,7 @@ The owner accepted the model licence. On 2026-11-17 the owner decided that the C
 
 # Foley sources
 
-The 34 files in `public/audio/foley/` come from the foley passes of 2026-11-29 (`tools/audio/curate-foley.mjs`, cues in `tools/audio/foley-manifest.json`). Each recorded layer is CC0 1.0 (public domain dedication), found through Openverse. A tone layer is original work of the curation tool. No attribution is required; the table gives it as a courtesy.
+The 36 files in `public/audio/foley/` come from the foley passes of 2026-11-29 (`tools/audio/curate-foley.mjs`, cues in `tools/audio/foley-manifest.json`). Each recorded layer is CC0 1.0 (public domain dedication), found through Openverse. A tone layer is original work of the curation tool. No attribution is required; the table gives it as a courtesy.
 
 | File | Recorded layers (title, creator, source) | Licence |
 | --- | --- | --- |
