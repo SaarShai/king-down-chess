@@ -1,7 +1,6 @@
 import { Vector2, Vector3 } from 'three';
-import type { RuntimeBank } from '../../painted/character-runtime.mjs';
-import { isMomentBank } from '../MomentSheets';
-import { TILE_SIZE, type PaperPieceHandle } from '../types';
+import { fallbackPoint, figurePoint, type StrikeFigure } from './FigurePoints';
+import { TILE_SIZE } from '../types';
 import type { PaperVfxEnv, PaperVfxInstance } from './PaperVfx';
 import type { Brush } from './StrikeInk';
 
@@ -191,7 +190,7 @@ export class Arrow {
 
   constructor(readonly flight: number, readonly step: number) {}
 
-  draw(env: PaperVfxEnv, inst: PaperVfxInstance, archer: PaperPieceHandle & { currentBank?: RuntimeBank | null },
+  draw(env: PaperVfxEnv, inst: PaperVfxInstance, archer: StrikeFigure,
        ms: number, lead: number, dx: number): void {
     if (ms >= 360) return;
     const { impact, foot, victimFoot } = inst.anchors;
@@ -200,24 +199,14 @@ export class Arrow {
     const since = ms + this.flight, flight = clamp(since/this.flight);
     const draw = smooth((ms+lead)/(lead-this.flight));
     const alpha = smooth((ms+lead)/90)*(1-smooth((ms-247)/100));
-    const hit = inst.victim as (PaperPieceHandle & { currentBank?: RuntimeBank | null }) | undefined;
-    const fall = smooth((ms-108)/244);
-    const face = (piece: PaperPieceHandle, height: number, out: Vector2, across = 0) => {
-      const unit = piece.height/(piece.cardMesh.parent?.scale.y || 1);
-      this.world.set(unit*across,unit*height,0);
-      return air.project(env.layer.worldToLocal(piece.cardMesh.localToWorld(this.world)),out);
-    };
+    const fall = smooth((ms-108)/244), phase = 1+ms/lead;
     const guide = flightGuides.get(env.host.renderer.domElement);
-    const bank = archer.currentBank;
-    const socket = bank?.kind === 'attack' && bank.effectAnchors?.[ms+lead<144 ? 0 : 1]?.point;
-    // The guided arc starts on the same painted hand as an ordinary shot.
-    const hand = bank && socket
-      ? face(archer,(bank.pivot[1]-socket[1])/bank.registrationHeightPx,this.hand,(socket[0]-bank.pivot[0])/bank.registrationHeightPx)
-      : face(archer,guide ? .59 : .845,this.hand,guide ? 0 : -.318);
-    // A still card recoils as one rigid panel. Only the painted sequence
-    // lowers the chest within that panel when the knees give way.
-    const chest = isMomentBank(hit?.currentBank) ? .52-.36*fall : .52;
-    const tip = hit && ms>=0 ? face(hit,chest,this.point) : this.point.set(0,0);
+    // A guided shot follows the same bow hand as an ordinary shot, on both sets of figures.
+    if (!figurePoint(archer,'hand',phase,0,this.world,ms+lead)) fallbackPoint(archer,'paper-shot',0,this.world);
+    const hand = air.project(env.layer.worldToLocal(this.world),this.hand);
+    const tip = this.point.set(0,0);
+    if (inst.victim && ms>=0 && figurePoint(inst.victim,'chest',phase,0,this.world,ms))
+      air.project(env.layer.worldToLocal(this.world),tip);
     const line = arrowPath(hand,tip,flight,draw);
     const path = guide?.trace(air,hand,tip,ms,flight,draw) ?? line;
     if (ms<=0) this.bearing = path.angle;

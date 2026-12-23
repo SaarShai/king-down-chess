@@ -480,6 +480,11 @@ try {
     assert.equal(await page.getByRole('button', { name: 'Start', exact: true }).count(), 0);
     note('A reload later on the same local date shows the Chronicle again, with no new set');
     await page.clock.setFixedTime(new Date(Date.UTC(2026, 11, 1, 0, 5)));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('.kd-daily-start').waitFor();
+    assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Set 2/i);
+    assert.equal(await page.locator('.kd-daily-hud').count(), 0, 'the old strip goes with the result');
+    note('Returning to the same open tab after midnight offers Daily #2 without a reload');
     await settle(page);
     await page.reload();
     await page.locator('.kd-daily-start').waitFor();

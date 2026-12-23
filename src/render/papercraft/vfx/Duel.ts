@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { BOARD_HALF, TILE_SIZE } from '../types';
+import { TILE_SIZE } from '../types';
+import { COLLAPSE_MS } from '../MomentSheets';
 import type { PaperSceneHost } from '../types';
 import type { PlainMarks } from '../../plain-marks';
 import type { RuntimeBank } from '../../painted/character-runtime.mjs';
@@ -38,57 +39,120 @@ export function closeIn(ms: number, lead: number): number {
   return .22*ramp(1+ms/lead)+.78*ramp(1+ms/Math.min(158,lead));
 }
 
-/** One short optical push. Keep the outside files in view on the narrowest phones.
- * The scene still places the camera, fits it on a resize, and drives the physical thump.
- * Compose with that public projection and give picking the matching inverse. */
+/** The shot follows the wind-up, holds while the defender resists, and opens
+ * as the paper comes apart. All times use the strike clock including hit-stop. */
+export function shotWeight(ms: number, lead: number, depth: number): number {
+  const inTime = Math.max(1, lead);
+  const gather = ramp(1+ms/inTime);
+  const close = ramp(1+ms/Math.min(213,inTime));
+  const open = ramp((ms-COLLAPSE_MS*.51)/(depth<.5 ? 194 : 268));
+  return (.69*gather+.31*close)*(1-open);
+}
+
+export class AttackHistory {
+  private readonly seen = new Map<string,number>();
+
+  take(id: string): number {
+    const kind = id.startsWith('beast-maul') ? 'beast-maul' : id;
+    const times = this.seen.get(kind) ?? 0;
+    this.seen.set(kind,times+1);
+    return times<2 ? 1 : .36;
+  }
+
+  clear(): void { this.seen.clear(); }
+}
+
+/** The sky is outside WebGL. Put shade behind the canvas, keeping the faces,
+ * move panel and buttons above it. No layout reads or additional scene draws. */
+class Dusk {
+  private veil?: HTMLDivElement;
+  private pennant?: HTMLElement | null;
+
+  prepare(canvas?: HTMLCanvasElement) {
+    if (!this.veil?.isConnected) {
+      const host = canvas?.parentElement;
+      const game = host?.closest?.('.play-game');
+      if (!host || !game) return;
+      this.veil ??= host.ownerDocument.createElement('div');
+      this.veil.className = 'kd-duel-shade';
+      this.veil.ariaHidden = 'true';
+      game.append(this.veil);
+      this.pennant = host.querySelector<HTMLElement>('.kd-standard');
+    }
+  }
+
+  set(canvas: HTMLCanvasElement | undefined, strength: number) {
+    if (strength>.012) this.prepare(canvas);
+    if (!this.veil) return;
+    this.veil.style.opacity = String(Math.min(1,strength*1.38));
+    if (this.pennant) this.pennant.style.opacity = strength ? String(1-ramp(strength*4)) : '';
+  }
+
+  dispose() { this.veil?.remove(); }
+}
+
+/** Compose an off-axis crop with the stage's current camera. The board owns
+ * pitch, recoil, aspect, fit and resize. The inverse follows on the same tick. */
 export class DuelLens {
+  readonly history = new AttackHistory();
   private readonly focus = new THREE.Vector3();
-  private readonly corner = new THREE.Vector3();
+  private readonly offset = new THREE.Vector3();
   private readonly scale = new THREE.Matrix4();
+  private readonly dusk = new Dusk();
   private strength = 0;
-  private margin = 0;
+  private depth = 0;
   private active = false;
 
   constructor(private readonly host: PaperSceneHost) {}
 
-  start(): void { this.strength = 0; }
+  prepare(): void { this.dusk.prepare(this.host.renderer?.domElement); }
 
+  start(): void { this.strength = 0; this.depth = 0; }
+
+  // Spells and the kneel keep their broad framing.
   lean(strength: number, a: THREE.Vector3, b: THREE.Vector3, along = .63): void {
-    if (strength <= this.strength) return;
+    if (this.depth || strength <= this.strength) return;
     this.strength = strength;
-    this.focus.lerpVectors(a, b, along);
+    this.focus.lerpVectors(a,b,along);
+  }
+
+  track(amount: number, a: THREE.Vector3, b: THREE.Vector3, along: number, across: number, rise: number, depth: number) {
+    if (amount<=0 || amount*depth<=this.strength*this.depth) return;
+    this.strength = amount;
+    this.depth = depth;
+    this.offset.set(across*TILE_SIZE,rise*TILE_SIZE,0).applyQuaternion(this.host.camera.quaternion);
+    this.focus.lerpVectors(a,b,along).add(this.offset);
   }
 
   finish(): void {
     const c = this.host.camera;
-    if (!this.strength) { this.reset(); return; }
+    if (!this.strength || this.host.reducedMotion) { this.reset(); return; }
     c.updateProjectionMatrix();
-    if (!this.active) {
-      // At the nearest corners use the full square for a broad piece. Else the
-      // outer bevel can just leave frame. Never crop a file or move the page.
-      this.margin = .036;
-      for (const p of this.host.allPieces()) {
-        const { x, z } = p.root.position;
-        if (Math.abs(x)>3*TILE_SIZE && z>3*TILE_SIZE) { this.margin = 0; break; }
-      }
-    }
     this.active = true;
     this.focus.project(c);
-    const edge = this.corner.set(BOARD_HALF, 0, BOARD_HALF).project(c);
-    const dx = THREE.MathUtils.clamp(this.focus.x, -0.31, 0.31);
-    const dy = THREE.MathUtils.clamp(this.focus.y, -0.4, 0.4);
-    const room = Math.max(0, .998 + this.margin - Math.abs(edge.x));
-    const push = this.strength * Math.min(this.host.isPhone ? .084 : .166, room / (Math.abs(edge.x) + Math.abs(dx)));
-    this.scale.makeScale(1 + push, 1 + push, 1).setPosition(-dx*push, -dy*push, 0);
+    const {x,y} = this.focus;
+    const travel = this.strength*this.depth;
+    // At the edge use some of the rail as breathing room behind the defender.
+    // A second, smaller push always leads back to the same point, without drift.
+    const edge = ramp((Math.max(Math.abs(x),Math.abs(y))-.32)/.55);
+    const push = this.depth ? travel*(1-.12*edge) : this.strength * (this.host.isPhone ? .065 : .12);
+    const pan = this.depth ? push + Math.min(.86,this.depth)*this.strength*(.93-.22*edge) : push;
+    this.scale.makeScale(1 + push, 1 + push, 1).setPosition(-x*pan,-y*pan,0);
     c.projectionMatrix.premultiply(this.scale);
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    this.dusk.set(this.host.renderer?.domElement,this.strength*Math.min(1,this.depth*1.4));
   }
 
   reset(): void {
-    this.strength = 0;
-    if (this.active) this.host.camera.updateProjectionMatrix();
+    this.start();
+    if (this.active) {
+      this.host.camera.updateProjectionMatrix();
+      this.dusk.set(this.host.renderer?.domElement,0);
+    }
     this.active = false;
   }
+
+  dispose(): void { this.reset(); this.dusk.dispose(); }
 }
 
 /** Preserve the scale chosen by the board, even if a viewport change updates it during the fight. */

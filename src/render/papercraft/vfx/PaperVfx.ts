@@ -11,7 +11,8 @@
 // Render on demand: update(dt) returns false at calm rest, so an idle board draws 0 frames.
 import * as THREE from 'three';
 import { StrikeInk } from './StrikeInk';
-import { Strike, chest, drawCut, drawWave, drawDebris } from './Strike';
+import { impactPoint, releasePoint } from './FigurePoints';
+import { Strike, drawCut, drawWave, drawDebris } from './Strike';
 import { makeCard, extrudedLayerStack, paperMaterial } from '../lib/paperkit-3d.js';
 import { createLife } from '../lib/paper-life.js';
 import { BOARD_Y, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from '../types';
@@ -815,6 +816,9 @@ export class PaperVfx {
     };
   }
 
+  /** A rematch can reuse the same board and already warm figures. */
+  newMatch(): void { this.env.lens.history.clear(); }
+
   /** Update reduced-motion filtering at runtime and stop active recoil if enabled. */
   setReducedMotion(on: boolean): void {
     if (this.reducedMotion === on) return;
@@ -865,8 +869,8 @@ export class PaperVfx {
     const worldAnchors: Record<string, THREE.Vector3> = { ...derivePaperAnchors(this.host, o) };
     if (o.striker) {
       worldAnchors.foot = o.striker.root.getWorldPosition(new THREE.Vector3());
-      worldAnchors.bow = chest(o.striker, 0.61);
-      if (o.victim) worldAnchors.impact = chest(o.victim);
+      worldAnchors.bow = releasePoint(o.striker);
+      if (o.victim) worldAnchors.impact = impactPoint(o.victim);
     }
     for (const [k, v] of Object.entries(o.anchors ?? {})) worldAnchors[k] = v.clone();
     worldAnchors.caster ??= worldAnchors.bow; worldAnchors.bow ??= worldAnchors.caster;
@@ -885,6 +889,7 @@ export class PaperVfx {
     if (this.primed || this.reducedMotion || this.disposed || this.active) return;
     const timeline = this.timeline(id);
     if (timeline.beats.contact == null) return;
+    this.env.lens.prepare();
     const fromSquare = striker.square;
     const inst = this.instance(timeline,{striker,fromSquare,toSquare});
     const lead = timelineLeadMs(timeline)+timeline.beats.contact;
@@ -1054,6 +1059,7 @@ export class PaperVfx {
     for (const p of this.built) p.dispose();
     this.built.length = 0; this.pools.clear(); this.burstMeshes.length = 0;
     if (this.life) { disposePaperObject(this.life.group, new Set([this.host.paper.map, this.host.paper.normalMap])); this.life = null; }
+    this.env.lens.dispose();
     this.env.ink.dispose();
     this.puffTex?.dispose(); this.puffTex = null;
     this.layer.removeFromParent();
