@@ -25,6 +25,7 @@ import { vignetteSource } from '../play/journey';
 import { ownerWords } from '../gauntlet/view-types';
 import { pulse, sound } from '../play/fx';
 import { RETRY_AT_ZERO, renderPuzzleChronicle, renderPuzzleHud, renderPuzzleNext, renderPuzzleStart, sealName, type ShareReport } from './screens';
+import { watchDailyDate } from './day-change';
 import { renderEarlierSets } from './earlier';
 import { renderDailyShareCard, shareDailyResult } from './share';
 import type { GauntletView } from '../gauntlet/view-types';
@@ -132,12 +133,20 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
   // A preview keeps its run in memory: the stored run and the streak stay as they are.
   const progress = preview ? null : dailyHistory();
   let earlier = false, replay = false;
-  const persist = (s: DailyPuzzleState) => { if (!replay) progress?.save(s, !earlier); };
+  let view: 'sheet' | 'list' | 'board' = 'sheet';
+  const persist = (s: DailyPuzzleState) => {
+    if (!replay) progress?.save(s, !earlier && s.activeSetNumber === dailyNumber(now()));
+  };
   let state: DailyPuzzleState = preview ? previewState(preview.set, preview.index) : progress!.open(now());
   persist(state);
   let closed = false, playing: { puzzle: TacticPuzzle; game: Game; mateDue: boolean } | null = null, cancelReveal: (() => void) | undefined;
   let hud: GauntletView<DailyPuzzleState> | null = null, sheet: GauntletView<unknown> | null = null;
 
+  // The board includes the pause between puzzles, the Bot reply and the checkmate scene.
+  const stopClock = preview ? undefined : watchDailyDate(now, () => {
+    if (view === 'list') earlierSets();
+    else if (view === 'sheet') currentSet();
+  });
   const keep = (next: DailyPuzzleState) => { state = next; persist(next); hud?.update(next); };
   const show = (view: GauntletView<never>, parent: HTMLElement = document.body) => { sheet?.dispose(); sheet = view as GauntletView<unknown>; parent.append(view.element); view.focus(); };
   const closeSheet = () => { sheet?.dispose(); sheet = null; };
@@ -154,7 +163,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
   /** The screens go and the link loses its puzzle values. The run stays saved. */
   function cleanup() {
     if (closed) return;
-    closed = true; playing = null; cancelReveal?.();
+    closed = true; playing = null; cancelReveal?.(); stopClock?.();
     closeSheet(); removeHud();
     const url = new URL(location.href);
     if (url.search !== search) return;
@@ -167,6 +176,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
   function currentSet() {
     if (!progress || closed) return;
     earlier = replay = false;
+    removeHud();
     state = progress.open(now());
     persist(state);
     if (isComplete(state)) chronicle(); else startFolio();
@@ -177,8 +187,11 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     const current = dailyNumber(now());
     if (current === 1) return currentSet();
     removeHud();
-    show(renderEarlierSets(progress, current, earlier ? state.activeSetNumber : undefined, {
+    const selected = view === 'sheet' && earlier ? state.activeSetNumber : undefined;
+    view = 'list';
+    show(renderEarlierSets(progress, current, selected, {
       onPick: number => {
+        if (number >= dailyNumber(now())) return currentSet();
         earlier = true; replay = false;
         state = progress.earlier(number);
         if (isComplete(state)) chronicle(); else startFolio();
@@ -192,9 +205,13 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
   }
 
   function startFolio() {
+    view = 'sheet';
     show(renderPuzzleStart({ state, puzzles: setPuzzles(state.activeSetNumber) }, {
       ...navigation(),
-      onBegin: () => { closeSheet(); void open(); },
+      onBegin: () => {
+        if (!earlier && progress && state.activeSetNumber !== dailyNumber(now())) return currentSet();
+        closeSheet(); void open();
+      },
       onBack: exit,
       onPick: preview ? index => { state = previewState(preview.set, index); closeSheet(); on(); void open(); } : undefined,
     }) as GauntletView<never>);
@@ -206,6 +223,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
    */
   async function open(game?: Game, remainingTurns = 0) {
     if (closed || isComplete(state)) return;
+    view = 'board';
     const index = state.puzzleIndex;
     const puzzle = preview?.single && index === preview.index ? preview.single : setPuzzles(state.activeSetNumber)[index];
     const board = game ?? puzzleGame(puzzle);
@@ -220,17 +238,20 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
   /** The Chronicle. `cheer`: the line of the last puzzle, when the run completes now. */
   function chronicle(cheer?: string) {
     if (!isComplete(state)) return;
+    view = 'sheet';
     on();
     // A board message (the cheer of puzzle 2) does not stay under the sheet: with reduced motion it has no timer.
     document.querySelectorAll('.play-toast').forEach(node => node.remove());
-    const result = state, card = renderDailyShareCard(result);
+    const result = state, card = renderDailyShareCard(result), current = dailyNumber(now());
+    function playAgain() {
+      replay = true;
+      state = firstState(result.activeSetNumber);
+      closeSheet(); void open();
+    }
+    const next = earlier ? { label: 'Play again', open: playAgain }
+      : !preview && result.activeSetNumber !== current ? { label: 'Open Daily #' + current, open: currentSet } : undefined;
     show(renderPuzzleChronicle(result, {
-      ...navigation(),
-      onReplay: earlier ? () => {
-        replay = true;
-        state = firstState(result.activeSetNumber);
-        closeSheet(); void open();
-      } : undefined,
+      ...navigation(), next,
       onShare: async () => {
         const legs = { copied: false, saved: false };
         const done = await shareDailyResult(result, card, defaultShareEnv(legs));

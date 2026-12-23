@@ -108,15 +108,17 @@ export function renderPuzzleNext(onNext: () => void): GauntletView<never> {
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 export const setDate = (n: number) => dateFormat.format(new Date(dateOfSet(n)));
 
+type NextSet = { label: string; open(): void };
+
 interface DailyLinks {
   onEarlier?: () => void;
   earlier?: boolean;
 }
 
-function links(foot: HTMLElement, primary: HTMLButtonElement, home: () => void, earlier?: () => void, replay?: () => void) {
+function links(foot: HTMLElement, primary: HTMLButtonElement, home: () => void, earlier?: () => void, next?: NextSet) {
   const controls = [primary];
-  if (replay) {
-    const again = button('Play again', { onPress: replay });
+  if (next) {
+    const again = button(next.label, { onPress: next.open });
     again.classList.add('kd-daily-replay');
     controls.push(again);
   }
@@ -251,7 +253,7 @@ export function puzzleChronicleView(s: DailyPuzzleState): PuzzleChronicleView {
  * The Chronicle. `cheer` is the line of the last puzzle when the run completes now: the Chronicle shows it, so no
  * toast stays under the sheet. A Chronicle that opens again later has no cheer.
  */
-export function renderPuzzleChronicle(s: DailyPuzzleState, actions: DailyLinks & { onShare(): Promise<ShareReport | void>; onHome(): void; onReplay?: () => void }, cheer?: string): GauntletView<DailyPuzzleState> {
+export function renderPuzzleChronicle(s: DailyPuzzleState, actions: DailyLinks & { onShare(): Promise<ShareReport | void>; onHome(): void; next?: NextSet }, cheer?: string): GauntletView<DailyPuzzleState> {
   const scrim = el('dialog', 'kd-gauntlet-scrim kd-daily-scrim');
   const sheet = el('div', 'kd-gauntlet-chronicle kd-gauntlet-folio kd-daily-chronicle');
   const titleId = viewId('kd-daily-chronicle-title');
@@ -306,12 +308,13 @@ export function renderPuzzleChronicle(s: DailyPuzzleState, actions: DailyLinks &
     const foot = el('footer', 'kd-gauntlet-actions');
     share = button('Share result', { kind: 'main', onPress: () => { void runShare(); } });
     share.classList.add('kd-gauntlet-primary');
-    controls = links(foot, share, actions.onHome, actions.onEarlier, actions.onReplay);
+    controls = links(foot, share, actions.onHome, actions.onEarlier, actions.next);
     status.textContent = '';
     const parts: HTMLElement[] = [el('p', 'kd-gauntlet-tag', view.tag), title];
     if (cheer) parts.push(el('p', 'kd-daily-cheer', cheer));
     parts.push(seals, stats);
-    if (!actions.earlier) parts.push(extras, el('p', 'kd-gauntlet-lead kd-daily-next', view.next));
+    if (!actions.earlier && view.streak) parts.push(extras);
+    if (!actions.next) parts.push(el('p', 'kd-gauntlet-lead kd-daily-next', view.next));
     sheet.replaceChildren(...parts, foot, status);
   };
   const back = actions.earlier && actions.onEarlier || actions.onHome;
