@@ -7,6 +7,7 @@ import type { DraftTurn } from '../turn';
 import { onDrama } from '../drama';
 import { showChain } from './chain';
 import { judgeSeal } from './sequence';
+import { ranks } from './army';
 import { storedTrail } from '../../learn/trail';
 import { mark } from '../insignia';
 import { pulse, sound } from '../fx';
@@ -14,6 +15,7 @@ import type { Game } from '../../../game';
 import './practice.css';
 
 interface Host {
+  army?: Game;
   play(board: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }, replace: boolean): Promise<void>;
   solved(line: string): void;
   announce(line: string): void;
@@ -89,8 +91,10 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
     else back.prepend(mark('back'));
     screen.querySelector('.play-opp')?.prepend(back);
     if (extra) {
-      const flight = guideFlight(screen), row = trophyRow(screen, next, error ? 'Queen captured' : round.goal);
-      const finish = arrive(screen, extra.archer, arc);
+      const flight = guideFlight(screen), row = document.createElement('div');
+      row.className = 'first-chain first-wall';
+      row.append(next); screen.append(row);
+      const finish = arrive(screen, extra.archer, arc, extra.helmets);
       arc = undefined;
       clear = () => { finish?.(); flight(); row.remove(); };
     } else if (!round.index) clear = showShot(screen, round);
@@ -120,7 +124,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
         const medals = document.createElement('div');
         medals.className = 'first-chain first-awards';
         medals.append(medal('archer-w', 'Queen captured'), medal('beast-w', 'Three in a row'), medal('beast-b', 'King trapped'));
-        screen?.append(medals);
+        screen?.append(host.bot && host.army ? ranks(host.army) : medals);
         buttons.append(action(origin === 'learn' ? 'Map' : 'Home', host.home));
         buttons.append(host.bot && origin !== 'learn' ? action('Play Bot', host.bot, true) : next);
       } else {
@@ -141,7 +145,8 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
     sound('no'); pulse('refuse');
     void open(miss);
   }
-  void open();
+  // Let Play or Learn attach its turn reader before the first frame, even on a warm board.
+  queueMicrotask(() => { if (!closed) void open(); });
   return {
     moved() {}, ended() {},
     sealLine(turn: DraftTurn, square: number | null): [string, string] | undefined {
@@ -183,7 +188,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
       closed = true; cancelAdvance(); mount(); clear?.();
       if (screen) {
         delete screen.dataset.seal;
-        screen.querySelectorAll('.first-home, .first-wall, .first-actions, .first-awards').forEach(node => node.remove());
+        screen.querySelectorAll('.first-home, .first-wall, .first-actions, .first-awards, .first-army').forEach(node => node.remove());
       }
     },
   };

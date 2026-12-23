@@ -90,3 +90,33 @@
 .first-targets .guide-capture { transform-box: fill-box; transform-origin: center; }
 .first-targets .guide-capture[hidden], .play-board:has(> .turn-guides .guide-capture) .first-targets { visibility: hidden; }
 .first-targets .guide-capture polygon { fill-opacity: .045; }
+
+/* The first match has its own back rank. Keep the two familiar figures in gold. */
+.play-game[data-seal] .first-army {
+  display: grid; grid-template-columns: repeat(8, 1fr); gap: 0; align-items: end;
+  top: auto; bottom: calc(var(--usable-height) - var(--turn-top, var(--commit-y)) + 24px);
+  height: clamp(36px, 6.5vh, 58px);
+  border-bottom: 2px solid #ba9158; background: linear-gradient(transparent,#162a2d66 70%,#13252a);
+}
+.play-game[data-seal] .first-army::before { content: none; }
+.first-army strong {
+  position: absolute; bottom: calc(100% + 9px); left: 0; right: 0; text-align: center; color: #ffdc97;
+  font: 700 1rem/1.1 var(--font-title);
+}
+.first-army > div { position: relative; height: 100%; border-bottom: 5px solid #b09466; }
+.first-army > div:nth-child(2n) { border-color: #4a5b65; }
+.first-army > div[data-familiar] {
+  border-color: #ffcc5a; background: radial-gradient(ellipse at 50% 80%,#ffbb4577,transparent 75%);
+}
+.first-army > div[data-familiar] img { filter: drop-shadow(0 0 4px #ffbf4a9e); }
+.first-army > div img { bottom: 1px; left: 3%; width: 94%; height: 100%; object-position: center bottom; }
+:root:not([data-motion=reduce]) .play-game[data-seal]:not([data-finale]) .first-army > div {
+  animation: first-stand 270ms ease-out both;
+}
+@keyframes first-stand {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@media (max-height: 660px) {
+  .play-game[data-seal] .first-army { bottom: calc(var(--usable-height) - var(--turn-top,var(--commit-y)) + 12px); }
+  .first-army strong { display: none; }
+}

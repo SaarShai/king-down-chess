@@ -15,7 +15,7 @@ export function lastArc(screen: HTMLElement) {
 }
 
 /** The light from the previous shot lands at the next actor. It points to no target. */
-export function arrive(screen: HTMLElement, square: number, arc: ReturnType<typeof lastArc>) {
+export function arrive(screen: HTMLElement, square: number, arc: ReturnType<typeof lastArc>, helmets: number[]) {
   const board = screen.querySelector<HTMLElement>('.play-board')!;
   const cell = board.querySelector<HTMLElement>('.play-square[data-square="' + square + '"]');
   if (!cell || !arc) return;
@@ -57,6 +57,20 @@ export function arrive(screen: HTMLElement, square: number, arc: ReturnType<type
     { duration: 1870, delay: 205, fill: 'both' });
   glint.animate([{ transform: 'scale(0) rotate(-25deg)' }, { transform: 'scale(1.15)', offset: .36 }, { transform: 'scale(0) rotate(45deg)' }],
     { duration: 635, delay: 275, fill: 'both' });
+  // The same flash catches the figures as they enter. There are no marks at rest.
+  const gleams = helmets.map((square, index) => {
+    const steel = document.createElement('span');
+    steel.className = 'first-glint first-steel';
+    steel.setAttribute('aria-hidden', 'true');
+    board.querySelector('.play-square[data-square="' + square + '"]')?.append(steel);
+    steel.animate([
+      { opacity: 0, transform: 'scale(.1) rotate(-30deg)' },
+      { opacity: 1, transform: 'scale(1.14) rotate(0deg)', offset: .38 },
+      { opacity: .85, transform: 'scale(.83) rotate(18deg)', offset: .66 },
+      { opacity: 0, transform: 'scale(.2) rotate(45deg)' },
+    ], { duration: 610, delay: 660 + index * 625, fill: 'both' });
+    return steel;
+  });
   const endTrail = window.setTimeout(() => trail.remove(), 550);
   const end = window.setTimeout(stop, 2100);
   const off = onDrama('moveStaged', stop);
@@ -64,7 +78,7 @@ export function arrive(screen: HTMLElement, square: number, arc: ReturnType<type
   board.addEventListener('keydown', stop, { once: true });
   function stop() {
     clearTimeout(endTrail); clearTimeout(end);
-    off(); trail.remove(); light.remove();
+    off(); trail.remove(); light.remove(); gleams.forEach(gleam => gleam.remove());
     board.removeEventListener('pointerdown', stop, true);
     board.removeEventListener('keydown', stop);
   }

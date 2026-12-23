@@ -20,9 +20,11 @@
   content: ''; position: absolute; inset: 9%; background: white;
   clip-path: polygon(50% 0, 59% 37%, 100% 49%, 61% 57%, 50% 100%, 40% 58%, 0 50%, 40% 41%);
 }
-.play-game[data-seal=wall] .first-wall span:has(img) {
-  box-shadow: inset 0 0 0 2px #664525; border-color: #ac925c; background: radial-gradient(#ceb383, #745435);
+.first-glint.first-steel {
+  left: 25%; bottom: 49%; width: 62%;
+  background: radial-gradient(#fffbd5 8%,#ffd876a6 25%,transparent 68%);
 }
-.play-game[data-seal=wall] .first-wall strong { color: #dacdaa; }
+.play-game[data-seal=wall] .first-wall { justify-content: end; }
+.play-game[data-seal=wall] .first-wall button { background: none; border-color: transparent; color: var(--silver); }
 .play-game[data-seal=wall] .turn-guides:not(:has(.name-square)) .guide-name { visibility: hidden; }
-@media (prefers-reduced-motion: reduce) { .first-relay, .first-light { display: none; } }
+@media (prefers-reduced-motion: reduce) { .first-relay, .first-light, .first-glint { display: none; } }

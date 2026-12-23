@@ -1101,11 +1101,12 @@ function quickBot(source: HTMLButtonElement) {
 
 function practiceBot() {
   // Skip is live during the Home fade. A new start supersedes that board generation.
+  const keepBoard = !starting && boardDrawn;
   if (gauntletPrompt) starting = 0;
   leaveGauntlet();
   if (replacement() || sessionPanel()) { home(); return; }
   next = firstArmy(quickDraft(next), newPlayer(readStored().kind));
-  void start(undefined, undefined, next, { quick: true, replaceRoute: true });
+  void start(undefined, undefined, next, { quick: true, replaceRoute: true, keepBoard });
 }
 function replayPuzzleReply() { if (!draft.length) undoOrReplay(); }
 /** Home stays usable after a failed download: the note shows, and Play can be pressed again. */
@@ -1124,6 +1125,7 @@ async function openSeal(index: number, origin: 'play' | 'practice' = 'practice')
   delete root.dataset.newPlayer;
   gauntletRun = first.practice(index, {
     play: playPuzzle, home: endGauntletAtHome, announce,
+    army: newPlayer(readStored().kind) ? next.game : undefined,
     bot: replacement() || sessionPanel() ? undefined : practiceBot,
     replay: replayPuzzleReply,
     next: () => { endGauntletAtHome(); shell.settled(() => shell.go({ place: 'play', practice: 'learn', afterWarmup: true })); },
@@ -1236,7 +1238,7 @@ function resumeGame(source: HTMLButtonElement, memory: boolean) {
 const inMemory = () => liveGame && writer.lost && !writer.blocked && (game.history.length > 0 || draft.length > 0 || !!arrangement || game.backRank === '');
 function endEntry() { starting = 0; endVersus?.(); endVersus = null; drama.left(); }
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
-async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute }: { quick?: boolean; replaceRoute?: boolean } = {}) {
+async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute, keepBoard }: { quick?: boolean; replaceRoute?: boolean; keepBoard?: boolean } = {}) {
   if (starting && !(gauntletPrompt && screen?.dataset.seal && resumed)) return;
   const battle = gauntletActive ? gauntletOpen : -1;
   if (battle < 0) gauntletPolicy = undefined;
@@ -1289,7 +1291,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; const own = generation; engine.cancel(); stopCoach(); endEntry(); endCardFlight(); cancelCheckPulse(); endReply = null;
   // A rematch keeps the board and its loaded art: no new load, so no empty frame.
   const trap = screen?.dataset.trap === 'opening';
-  const keep = fromHome || freshDraft || gauntletActive && !screen?.dataset.seal && !trap ? undefined : board;
+  const keep = fromHome || freshDraft && !keepBoard || gauntletActive && !screen?.dataset.seal && !trap ? undefined : board;
+  const changeSeat = keep && (keepBoard || gauntletPrompt) && player !== (resumed ?? freshDraft)?.player;
   const sameSeat = keep && gauntletPrompt && (screen.dataset.seal || trap && !resources.length) && resumed?.player === player && !scrollOpen;
   if (sameSeat) cells[cursor].tabIndex = -1;
   if (!keep) { board?.dispose(); board = undefined; }
@@ -1600,12 +1603,14 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (board !== view) return;
     if (paused) view.pause(); else view.resume();
   });
+  // Fit the touch grid to the new seat immediately. applyPieceView restores the player's pace below.
+  if (changeSeat) board.setMotion('off');
   board.flip(player === 1);
   board.setCoordinates(coords);
   if (progressiveArt) applyPieceView();
   board.setPosition(draft.position, game.context);
   // A retained puzzle board learns the symbol codes for the new army from its new position.
-  if (!progressiveArt || (keep && gauntletPrompt && pieceView === 'symbols')) applyPieceView();
+  if (!progressiveArt || (keep && (gauntletPrompt || keepBoard) && pieceView === 'symbols')) applyPieceView();
   if (finished && game.status === 'checkmate') { screen.dataset.moment = game.pos.turn === cpu() ? 'win' : 'loss'; resultLight(game.pos.turn === cpu(), 1); }
   layout(); update();
   drama.start(game, draft.position, player, onlineActive ? 'online' : gauntletPrompt ? 'puzzle' : gauntletActive ? 'gauntlet' : trySpotlight ? 'try' : 'bot', ended, !!arrangement);
