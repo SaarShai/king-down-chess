@@ -97,7 +97,7 @@ export function landing(d: Border, y: number, paper: PaperTextureSet, paving: TH
   // The stairs arrive at the projecting centre course. Recess the joints over a dark foundation,
   // then return the two ends along the sides of the board. The braziers sit below the two wings.
   const lip = edge + (d.rimOffset || d.corners ? .49 : .78);
-  const stair = edge * .59, wing = edge + 1.03;
+  const stair = edge * .621, wing = edge + 1.03;
   m.block(0, y - .11, edge - .75, wing * 2, .73, (lip - edge + .51) * 2, SHADOW);
   // The same line of hammered bronze and diamond keystones as the steps below.
   const band = lip - .128;

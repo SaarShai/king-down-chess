@@ -71,22 +71,22 @@ const frame = /* glsl */ `
 
 // Continue the cracked flagstones around the corners. The front edge shades the top of the landing.
 const landing = frame + /* glsl */ `
-  vec2 offset = vCourt * ${BOARD_HALF.toFixed(4)} - uDais.xy;
-  vec2 wall = abs(offset);
-  float distanceToRim = max(wall.x, wall.y) - uDais.z;
-  float along = .23 + abs(fract((offset.y + .5 * offset.x) * .085) - .5) * .55;
-  float across = .5 + offset.x * .024;
-  vec2 uv = vec2(mix(along, across, step(wall.x,offset.y)), clamp(.234 - .19 * distanceToRim, .01, .248));
-  vec4 paving = texture2D(uPaving, uv);
-  vec3 wear = clamp((paving.rgb - .09) * 4. + .14, .22, 1.96);
-  float brass = smoothstep(.065, .24, vColor.r - vColor.b);
-  float front = smoothstep(.76, 1., p.y);
-  float contact = smoothstep(-.036, .42 + .18 * front, distanceToRim);
-  vec2 bowl = vec2(wall.x - .74 * uDais.z, wall.y - uDais.z - 1.13);
-  float ember = front * max(0., 1. - dot(bowl, bowl * vec2(.21,.23)));
-  outgoingLight *= mix(vec3(1.), wear, paving.a * (1. - brass));
-  outgoingLight += vec3(.52,.138,.022) * ember * ember * (.78 + normal.x);
-  outgoingLight *= mix(.082 + .918 * contact, 1., brass * .53);
+  vec2 at = p*${BOARD_HALF.toFixed(1)} - uDais.xy;
+  vec2 wall = abs(at)-uDais.zz;
+  float rim = max(wall.x,wall.y);
+  float face = smoothstep(.28,.77,-normal.y);
+  float u = at.y >= abs(at.x) ? .5+at.x*.024 : .23+abs(fract((at.y+.5*at.x)*.085)-.5)*.55;
+  float v = clamp(.234-.19*rim,.01,.248)+face*.14*fract(vMapUv.y);
+  vec4 paving = texture2D(uPaving,vec2(u,v));
+  vec3 wear = clamp(paving.rgb*4.-.22,.22,1.96);
+  float brass = smoothstep(.065,.24,vColor.r-vColor.b);
+  float front = smoothstep(.76,1.,p.y);
+  float contact = smoothstep(-.036,.42+.18*front,rim);
+  vec2 bowl = wall+vec2(.25*uDais.z,-1.4);
+  float ember = front*max(0.,1.-dot(bowl,bowl*vec2(.21,.23)));
+  outgoingLight *= mix(vec3(1.),wear,paving.a*(1.-brass));
+  outgoingLight += vec3(.84,.185,.025)*ember*ember*(.54+face+normal.x)*(.58+wear*.41);
+  outgoingLight *= mix(.082+.918*contact,1.,brass*.53);
 `;
 
 export function sunset(material: MeshLambertMaterial, ...[surface, dais, paving]: ['figure' | 'stone' | 'frame'] | ['landing', [number, number, number], Texture]): void {

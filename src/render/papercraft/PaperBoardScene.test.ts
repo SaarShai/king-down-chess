@@ -153,6 +153,28 @@ describe('PaperBoardScene.setCoordinates', () => {
 });
 
 describe('board geometry', () => {
+  it.each([[390, 386, .957], [480, 422, .9445], [844, 374, .952], [1280, 728, .952]])(
+    'joins the slab to the painted stair at %i px', (viewport, width, lip) => {
+      const s = makeScene({ canvas: undefined, fit: 2 }, viewport);
+      s.resize(width, Math.round(width * 960 / 896));
+      const landing = s.scene.getObjectByName('kd-stone-landing') as THREE.Mesh;
+      const v = landing.geometry.getAttribute('position');
+      // Landscape.css places a 116% painting behind the host. Its inside plinth edges
+      // are 23.6% and 76.4% across the image. Measure the corresponding 3D tread.
+      const corners = Array.from({ length: v.count }, (_, i) =>
+        landing.localToWorld(new THREE.Vector3().fromBufferAttribute(v, i)).project(s.camera));
+      // Exclude the two projecting corner piers. Use the camera aspect to include the
+      // horizontal overscan of the canvas on desktop, independent of its pixel ratio.
+      const ratio = s.camera.aspect * s.size.height / width;
+      const tread = corners.filter(p => Math.abs(p.x * ratio) < .8);
+      const bottom = Math.min(...tread.map(p => p.y));
+      expect(Math.abs((1 - bottom) / 2 - lip)).toBeLessThan(.002);
+      const reach = tread.filter(p => Math.abs(p.y - bottom) < .0001).map(p => p.x * ratio);
+      expect(Math.abs(Math.max(...reach) - .528 * 1.16)).toBeLessThan(.025);
+      expect(Math.abs(Math.min(...reach) + .528 * 1.16)).toBeLessThan(.025);
+      s.dispose();
+    });
+
   it.each([390, 465, 1280])('keeps the landing under the plinth and out of picking during a turn at %i px', width => {
     const s = makeScene({ fit: 2 }, width);
     const floor = s.scene.getObjectByName('kd-stone-landing') as THREE.Mesh;
