@@ -4,6 +4,8 @@ import { introDone, playDetail, resumeLabel } from './home';
 import { meetPiece, ruleTop } from './title/gate';
 import { A, G, L, M, O, P, S } from '../../rules/engine';
 import { text } from './texts';
+import { storedTrail } from '../learn/trail';
+import { firstState, recordSolve } from '../../puzzles/daily';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -87,10 +89,31 @@ it('keeps Daily Puzzles and Gauntlet in the utilities and the signed-in games in
   expect(menus).not.toMatch(/settings-learn|Field Guide/);
   expect(source).toContain('modes.append(friend, dailyBtn, learn, guide, gauntletBtn)');
   expect(source).toContain("button('Guide', { onPress: d.onGuide })");
-  expect(source).toContain("button('Learn', { onPress: () => d.onLearn() })");
+  expect(source).toContain("button('Learn', { onPress: () => d.onLearn(sealsEarned() === SEAL_COUNT) })");
   const fg = readFileSync(new URL('./field-guide/page.ts', import.meta.url), 'utf8');
   expect(fg).toContain("const short = ['Pieces', 'Kings', 'Cards'];");
   expect(fg).not.toContain("'Start'");
+});
+
+it('shows Practice progress even before the first Learn visit without writing a campaign save', () => {
+  const setItem = vi.fn();
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem });
+  expect(storedTrail(0)).toBeUndefined();
+  expect([1, 2, 3].map(n => storedTrail(n)?.tag)).toEqual(['1/22', '2/22', '3/22']);
+  expect(setItem).not.toHaveBeenCalled();
+});
+
+it('shows the Daily tick for the completed UTC day only, keeping partial sets across midnight', async () => {
+  const { storedDailyProgress } = await import('./home');
+  const today = new Date('2026-12-22T23:59:00Z'), tomorrow = new Date('2026-12-23T00:00:00Z');
+  let run = firstState();
+  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(run) });
+  expect(await storedDailyProgress(today)).toBeUndefined();
+  run = recordSolve(run, today);
+  expect(await storedDailyProgress(tomorrow)).toEqual({ label: 'Seal 2 of 3' });
+  run = recordSolve(recordSolve(run, today), today);
+  expect(await storedDailyProgress(today)).toEqual({ until: tomorrow.getTime() });
+  expect(await storedDailyProgress(tomorrow)).toBeUndefined();
 });
 
 it('keeps the valley edges covered at the limits of pointer travel and tilt', async () => {
