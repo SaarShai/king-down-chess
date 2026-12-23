@@ -14,9 +14,12 @@ export class Paint {
   readonly back: Prints;
   readonly portrait: Prints;
   readonly frost: Prints;
+  readonly seals: Prints;
+  readonly halo: Prints;
   readonly stones: Prints[];
   readonly terrain: Prints;
   readonly mural: Mural;
+  readonly focus: Focus;
   private readonly vec = new T.Vector3();
   private readonly inverse = new T.Quaternion();
   private readonly view = new T.Quaternion();
@@ -29,10 +32,13 @@ export class Paint {
     this.layer.add(this.screen);
     this.screen.scale.setScalar(TILE_SIZE);
     this.mural = new Mural(this.screen);
+    this.focus = new Focus(this.screen);
     this.front = new Prints(this.screen, 26, false);
     this.back = new Prints(this.screen, 3, true);
     this.portrait = new Prints(this.screen, 23, false);
     this.frost = new Prints(this.screen, 21, false);
+    this.seals = new Prints(this.screen, 21, false);
+    this.halo = new Prints(this.screen, 22, false);
     // One print per ply. The reply may lay a different material beside the first.
     const ground = () => {
       const stone = new Prints(this.layer, 1, true);
@@ -72,8 +78,10 @@ export class Paint {
     this.orient();
     this.front.start(atlas); this.back.start(atlas);
     this.terrain.start(atlas);
+    this.halo.start(atlas);
     this.portrait.start(portrait);
     this.mural.hide();
+    this.focus.hide();
   }
 
   orient() {
@@ -102,20 +110,26 @@ export class Paint {
   finish() {
     this.ink.finish();
     this.terrain.finish();
+    this.halo.finish();
     this.front.finish(); this.back.finish(); this.portrait.finish();
     this.scene.requestRender();
   }
 
   clear() {
+    this.focus.hide();
     this.terrain.hide();
+    this.halo.hide();
     this.ink.clear(); this.front.hide(); this.back.hide(); this.portrait.hide(); this.mural.hide();
     this.scene.requestRender();
   }
 
   dispose() {
     this.layer.removeFromParent();
+    this.focus.dispose();
     this.terrain.dispose();
     this.frost.dispose();
+    this.seals.dispose();
+    this.halo.dispose();
     this.front.dispose(); this.back.dispose(); this.portrait.dispose(); this.mural.dispose();
     this.stones.forEach(s => s.dispose());
     this.ink.dispose();
@@ -233,6 +247,47 @@ export class Prints {
   }
 
   dispose() { this.mat.dispose(); this.geo.dispose(); }
+}
+
+/** Light the king, his halo and the tile receiving the blessing in one pass. */
+class Focus {
+  private readonly material=new T.ShaderMaterial({
+    uniforms: { a:{value:new T.Vector3()}, b:{value:new T.Vector3()}, c:{value:new T.Vector3()}, opacity:{value:0} },
+    transparent:true, depthTest:false, depthWrite:false,
+    vertexShader:`
+      varying vec2 at;
+      void main() {
+        at=position.xy;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 at;
+      uniform vec3 a,b,c;
+      uniform float opacity;
+      float edge(vec3 centre){
+        vec2 d=(at-centre.xy)*centre.z;
+        return smoothstep(.19,3.6,dot(d,d));
+      }
+      void main() {
+        gl_FragColor=sRGBTransferEOTF(vec4(.016,.051,.132,1.));
+        #include <colorspace_fragment>
+        gl_FragColor.a=opacity*min(edge(a),min(edge(b),edge(c)));
+      }`,
+  });
+  private readonly screen=new T.Mesh(new T.PlaneGeometry(24,24),this.material);
+  constructor(group:T.Group) {
+    this.screen.renderOrder=20;
+    this.screen.onAfterRender=()=>{if (!this.material.uniforms.opacity.value) this.hide();};
+    group.add(this.screen);
+  }
+  show(a:Point,b:Point,c:Point,opacity:number) {
+    const u=this.material.uniforms;
+    u.a.value.set(a.x,a.y,1.22); u.b.value.set(b.x,b.y,.81); u.c.value.set(c.x,c.y,1.05);
+    u.opacity.value=opacity;
+    this.screen.visible=opacity>.001;
+  }
+  hide() { this.screen.visible=false; }
+  dispose() { this.screen.geometry.dispose(); this.material.dispose(); }
 }
 
 /** The card opens like gilded paper. Heat eats into its edge as the painting empties. */
