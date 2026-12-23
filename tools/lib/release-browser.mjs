@@ -114,6 +114,7 @@ export function releaseDriver(page, url, touch = false) {
   const home = page.locator('.play-home:not(.shell-departing)');
   const play = button(home, new RegExp(`^${text.playBot}\\b`));
   const newGame = home.locator(':is(.home-hero-new, .home-side-new)');
+  const skip = button(page, 'Skip to Bot game');
   const waitHome = () => home.locator(':is(.home-hero-new, .home-side-new, .home-resume)').first().waitFor();
   const guide = page.locator('.field-guide:not(.shell-departing)');
   const sections = guide.getByRole('toolbar', { name: 'Guide sections', exact: true });
@@ -193,6 +194,18 @@ export function releaseDriver(page, url, touch = false) {
       const squares = grid.getByRole('gridcell');
       await squares.nth(63).waitFor();
       return await squares.count() === 64;
+    },
+    // The first Play of a new player opens an exercise on the match board. Skip goes on to the match.
+    async openFirstExercise() {
+      await action(play);
+      await skip.waitFor();
+      await square('d7 Black Queen').waitFor();
+      return await grid.getByRole('gridcell').count() === 64;
+    },
+    async skipToMatch() {
+      await action(skip);
+      await square('e2 White Pawn').waitFor();
+      return !await skip.count() && await grid.getByRole('gridcell').count() === 64;
     },
     async openSoloSetup() {
       await action(newGame); await setup.waitFor();

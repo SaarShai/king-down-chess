@@ -5,7 +5,7 @@ import type { SealRound } from '../seals';
 import type { Point } from '../board-cursor';
 import { blockArrow } from '../pixel-marks';
 import { flightGuides } from '../../../render/papercraft/vfx/Arrow';
-import { bowFlight, shotCurve } from './flight';
+import { bendSide, bowFlight, shotCurve } from './flight';
 import { captureMarks } from './targets';
 import './shot.css';
 
@@ -24,7 +24,7 @@ export function guideFlight(screen: HTMLElement, onLit?: () => void) {
   const off = onDrama('moveStaged', move => {
     if (move.piece !== 'archer' || !move.captured.length) return;
     canvas = screen.querySelector('[data-engine=papercraft] canvas');
-    guide = bowFlight(onLit);
+    guide = bowFlight(bendSide(move.from, move.captured[0].square), onLit);
     if (canvas) flightGuides.set(canvas, guide);
   });
   return () => {
@@ -34,8 +34,8 @@ export function guideFlight(screen: HTMLElement, onLit?: () => void) {
 }
 
 /** Put the arc just outside the file of the piece it clears. Stop at the target's edge. */
-function arc(a: Point, b: Point, unit: number) {
-  const curve = shotCurve(a, b, unit);
+function arc(a: Point, b: Point, unit: number, side: number) {
+  const curve = shotCurve(a, b, unit, side);
   const q = (t: number) => ({ x: curve.x(t), y: curve.y(t) });
   const start = q(.14), end = q(.86), mid = q(.5);
   const x = end.x - q(.81).x, y = end.y - q(.81).y, k = unit * .16 / Math.hypot(x, y);
@@ -65,10 +65,10 @@ export function showShot(screen: HTMLElement, round: SealRound) {
     const arcs = targets.map(t => {
       const group = document.createElementNS(ns, 'g');
       group.dataset.square = t.dataset.square;
-      const b = centre(t), unit = box.width / 8, curve = shotCurve(a, b, unit);
+      const b = centre(t), unit = box.width / 8, bend = bendSide(round.cursor, Number(t.dataset.square)), curve = shotCurve(a, b, unit, bend);
       const q = (n: number) => ({ x: curve.x(n), y: curve.y(n) }), end = q(.86), back = q(.78), k = unit * .16 / Math.hypot(end.x - back.x, end.y - back.y);
       const x = (end.x - back.x) * k, y = (end.y - back.y) * k;
-      group.append(...arc(a, b, unit));
+      group.append(...arc(a, b, unit, bend));
       blockArrow(group, board, n => q(.14 + .72 * n), [[end, { x: end.x - x - y * .75, y: end.y - y + x * .75 }], [end, { x: end.x - x + y * .75, y: end.y - y - x * .75 }]]);
       return group;
     });

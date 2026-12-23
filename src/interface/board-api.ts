@@ -9,7 +9,7 @@ import type { PreparePieceDrag } from '../render/tap';
 
 export type { Move, Position, Pace, DaylightSceneHooks };
 export { GameRules };
-export type BoardAction = Move | { kind: 'check' | 'fall'; square: number };
+export type BoardAction = Move | { kind: 'check'; square: number } | { kind: 'fall'; square: number; still?: boolean };
 export interface Playback { durationMs: number; blockedMs: number; skipped: boolean }
 export interface Board {
   /** Keep the same table and the complete live position. False leaves the current figures in place. */

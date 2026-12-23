@@ -7,9 +7,11 @@ import './menus.css';
 import './reading-b.css';
 import './table.css';
 import './rivals.css';
+import './oak/match.css';
+import './oak/menus.css';
 import '../../render/papercraft/Preview.css';
 import '../../render/papercraft/decree/reserve.css';
-import { crownResult, quietResult, showMate, skipHold, prepareMate, behindPortrait, afterLayout } from '../crown/ending';
+import { crownResult, quietResult, showMate, skipHold, prepareMate, behindPortrait, afterLayout, afterFall } from '../crown/ending';
 import { flashCheck, survivors } from '../crown/check';
 import { mark as tableMark } from './insignia';
 import { kingPortrait } from './king-portrait';
@@ -90,6 +92,7 @@ import { dismissSheet, gameMenu, settingsSheet, swipeSheet, switchSetting, type 
 import { createTryPieceDraft, isTryScene, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { createCoachHost, whatIfLine, type CoachHost } from './what-if';
 import { allowedAvatarUrl } from '../../account/public-config';
+import { AUTH_KEY } from '../../account/session';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
 import type { OnlineHost } from '../people/host/index';
 import { ObsoleteAction } from '../people/server';
@@ -557,8 +560,11 @@ async function loadPeople() {
     throw error;
   });
 }
-/** A stored session reads as signed out until the account answers: Home waits for that before it offers Sign in. */
-const canSignIn = () => peopleStatus === 'ready' && !!people?.canSignIn && !people.signedIn;
+const storedSession = () => { try { return !!localStorage.getItem(AUTH_KEY); } catch { return false; } };
+/** A stored session reads as signed out until the account answers: Home waits for that before it offers Sign in.
+ *  If the account code cannot load, Home offers it only with no stored session. A press loads the code again. */
+const canSignIn = () => peopleStatus === 'ready' ? !!people?.canSignIn && !people.signedIn
+  : peopleStatus === 'failed' && !!import.meta.env.VITE_SUPABASE_URL && !storedSession();
 const homeSettingsButton = () => root.querySelector<HTMLButtonElement>('.play-home:not(.shell-departing) .home-settings-btn');
 
 function accountSignIn(source: HTMLButtonElement) {
@@ -1107,7 +1113,7 @@ function home(newArmy = false) {
   if (hadInviteLinkStatus) play.element.querySelector('.home-start')!.prepend(inviteLinkStatus);
   if (!play.element.isConnected) {
     play.element.addEventListener('click', event => {
-      if ((event.target as Element).closest('button, a')) clearInviteLinkStatus();
+      if ((event.target as Element).closest('button, a')) { clearInviteLinkStatus(); endOpening(); }
     }, true);
     root.replaceChildren(play.element, ...(old ? [old] : []));
   }
@@ -1121,8 +1127,9 @@ function quickBot(source: HTMLButtonElement, fromLearn = false) {
     if (shell.route.place !== 'play' || !source.isConnected || starting || document.querySelector('dialog[open]')) return;
     // Never replace a save or discard a setup restored from sign-in in a shortcut.
     if (replacement() || sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
-    const opening = fromLearn ? undefined : openingAtPlay(), saved = readStored().kind;
-    if (opening != null && saved === 'none' && newPlayer(saved)) {
+    const opening = fromLearn ? undefined : openingAtPlay(), saved = readStored();
+    // A setting changed before the first Play writes a save with game time 0. A match that has started has its time.
+    if (opening != null && (saved.kind === 'none' || saved.save?.gameAt === 0) && newPlayer(saved.kind)) {
       setButtonState(source, { busy: true }); void openSeal(opening, 'play'); return;
     }
     next = quickDraft(next);
@@ -1254,7 +1261,10 @@ const loadFinish = () => import('../finish/run');
 /** A link borrows the puzzle board. The saved match and setup stay on Home. */
 async function openTry(tried: TryPieceDraft) {
   const route = shell.route;
+  openingPractice?.close();
+  const link = openingPractice = { failed() {}, close() {} };
   const puzzle = await loadFinish().catch(() => null);
+  if (openingPractice !== link) return;
   if (!puzzle) { homeLoadFault(); return; }
   if (shell.route !== route || starting || gauntletRun || onlineActive || route.place !== 'play') return;
   const run = puzzle.mountFinish(tried, {
@@ -1264,9 +1274,28 @@ async function openTry(tried: TryPieceDraft) {
   gauntletRun = run;
   await run.open();
 }
+/**
+ * A link, Learn or Daily opens its puzzle behind a Home that still takes taps. The player's tap wins: the puzzle does
+ * not open, and one that already waits for its board gives the page back to Home.
+ */
+function endOpening() {
+  // Learn and Daily that Home opened have a place of their own. Until a puzzle starts, a change of place ends them.
+  if (!openingPractice || shell.route.practice && !gauntletActive) return;
+  const opened = gauntletActive;
+  openingPractice.close(); openingPractice = undefined;
+  const url = new URL(location.href);
+  for (const key of ['daily', 'puzzles', 'learn']) url.searchParams.delete(key);
+  history.replaceState(history.state, '', url);
+  leaveGauntlet();
+  if (opened && document.body.dataset.page === 'game') {
+    generation++; endEntry(); board?.dispose(); board = undefined; screen.remove();
+    document.body.dataset.page = 'home';
+  }
+  if (opened && shell.route.place !== 'play') shell.go({ place: 'play' }, false, true);
+}
 /** Continue: the game in memory, or the stored game read again at the press. A save that cannot open stays on the home screen. */
 function resumeGame(source: HTMLButtonElement, memory: boolean) {
-  if (memory) { void start({ game, draft, level: gameLevel, player }, source); return; }
+  if (memory && inMemory()) { void start({ game, draft, level: gameLevel, player }, source); return; }
   const now = readStored();
   if (!now.resume) { home(); return; }
   writer.load(now.save);
@@ -1283,7 +1312,8 @@ function retainedBoard(fromHome: boolean, freshDraft: boolean, firstGame: boolea
 }
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
 async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; finished?: { resigned: Color | null; at: number } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute, keepBoard }: { quick?: boolean; replaceRoute?: boolean; keepBoard?: boolean } = {}) {
-  if (starting && !(gauntletPrompt && screen?.dataset.seal && resumed)) return;
+  // Only the next step of an exercise may pass a start that still runs. It never comes from a button on Home.
+  if (starting && (from || !(gauntletPrompt && screen?.dataset.seal && resumed))) return;
   const battle = gauntletActive ? gauntletOpen : -1;
   if (battle < 0) gauntletPolicy = undefined;
   const progressiveArt = !inApp && (!onlineActive || !!freshDraft);
@@ -1316,6 +1346,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (starting || shell.route !== route) return;
     // A Gauntlet battle or puzzle that the player left (or that a newer one replaced) in the wait does not open.
     if (battle >= 0 && (!gauntletActive || battle !== gauntletOpen)) return;
+    // Nor does a match when a puzzle has opened in the wait: it would play under the puzzle's title with no save.
+    if (battle < 0 && gauntletActive) return;
   }
   if (!resumed) {
     const current = readSave();
@@ -2118,8 +2150,8 @@ function afterStage(before: Position, move: Move) {
       const reason = !onlineActive && move.power === 'control' && controlReason(game.context, before, move);
       announce([stepLines().at(-1), state, reason, hint].filter(Boolean).join(' '));
     };
-    if (!onlineActive && action && boardHost.dataset.engine === 'papercraft' && !keyed && replyMotion()
-      && (move.captures.length || boardStyle === 'paper' && pieceView !== 'symbols' && decreeOf(move))) {
+    if (!onlineActive && action && boardHost.dataset.engine === 'papercraft' && !keyed && replyMotion() && pieceView !== 'symbols'
+      && (move.captures.length || boardStyle === 'paper' && decreeOf(move))) {
       board?.mark({ rings: [], paths: [], steps: [] });
       afterStrikeFrame(boardBox, () => { if (playingAction === action && staged) panel(); });
     } else panel();
@@ -2537,6 +2569,7 @@ function concede(onTime: boolean) {
   if (save(true)) store(ARRANGE_KEY, 'null');
   if (normalBotMatch()) rememberSoloResult();
   resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
+  cue('defeat');
   drama.ended(game, onTime ? 'timeout' : 'resignation');
 }
 let clearGlint: (() => void) | undefined;
@@ -2720,7 +2753,7 @@ function showResult(deadline = armResult()) {
   if (document.hidden || deadline.late) finish(true);
   // A mate (not a taken king, which has its own moment) holds first. Reduced motion: the board lays the King down in
   // the same call, with no motion, and the card comes at once.
-  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? finish(true) : fall(), !!scene, won && checkShown));
+  else if (standing >= 0) cues.push(holdMate(square, () => { if (reducedMotion()) { cue(won ? 'victory' : 'defeat'); finish(true); } else fall(); }, !!scene, won && checkShown));
   else if (reducedMotion()) finish(true);
   else fall();
 }
@@ -2736,6 +2769,8 @@ let crownedGame = '';
 function playOnlineKingResult() {
   const view = board;
   if (!view) return;
+  const won = game.pos.turn !== player;
+  cue('mateImpact'); later(won ? 260 : 300, () => cue(won ? 'victory' : 'defeat'));
   const lifetime = new AbortController();
   if (!reducedMotion() && pieceView !== 'symbols' && !document.hidden) {
     screen.addEventListener('click', event => {
@@ -2953,12 +2988,13 @@ function passTurn(out: boolean, sealed = false) {
   if (!onlineActive) drama.handOver(out, game);
   const from = out ? controls.finish : seatRings[1], to = seatRings[out ? 1 : 0];
   endSeal();
-  if (out) { cue('ting'); pulse('medium'); }
+  // One quiet sound when the turn goes, one chime when it comes back.
+  if (out) pulse('medium');
   // The own End turn is one moment: a seal on the plate, then a brass line to the turn text (gui-commit).
   if (sealed) {
     later(60, () => cue('pass')); from.dataset.sealed = '';
     // The turn text is in the online status panel when it shows (a draw offer), else in the reader.
-    sealing = [seal(from, () => [...detail.querySelectorAll('.play-turn-state'), nodes.title], { onArrive: () => cue('arrive') }),
+    sealing = [seal(from, () => [...detail.querySelectorAll('.play-turn-state'), nodes.title]),
       tween(SEAL_MS, (_, p) => { from.style.setProperty('--wait-shade', String(ease.out2(Math.max(0, p * SEAL_MS - 300) / 120))); }, { done: endSeal })];
     return;
   }
@@ -2967,10 +3003,11 @@ function passTurn(out: boolean, sealed = false) {
   const returning = onlineActive || gauntletActive || trySpotlight ? 0 : 1;
   later(out ? 60 : returning, () => {
     if (!from.isConnected) return;
-    cue('pass', { pitch: out ? 1 : .82 });
+    if (out) cue('pass');
     streak(at(from), at(to), { width: out ? 6 : 8, ms: out ? 340 : 360, onArrive: () => {
       if (!to.isConnected) return;
-      cue('arrive'); pulse(out ? 'tick' : 'light');
+      if (!out) cue('arrive');
+      pulse(out ? 'tick' : 'light');
       const pop = new Spring(0, 420, 16); pop.v = out ? 1.6 : 2.6;
       onFrame(dt => { to.style.scale = String(1 + pop.step(dt)); if (pop.still) return false; }, () => { to.style.scale = ''; });
     } });
@@ -3203,16 +3240,16 @@ function readFirstAct() {
 /** Beside Review game: New game, or the offer that suits the result (progress.ts). Next puzzle leaves New game in the row. */
 function resultOffers(lost: boolean): HTMLButtonElement[] {
   const offer = resultOffer(loadProgress(), gameType(game.rules), lost, readFirstAct);
-  if (offer === 'powers') return [tryAll()];
+  if (offer === 'powers') return [tryAll(screen.dataset.finale === 'play')];
   if (!offer) return [resultNewGame()];
   const puzzle = button('Next puzzle', { onPress: () => shell.go({ place: 'play', practice: 'learn', afterWarmup: true }) });
   puzzle.classList.add('play-result-puzzle');
   return [puzzle, resultNewGame()];
 }
 /** "Try Powers + Cards" beside Rematch: the first 5 finished games without both (progress.ts). One press ends the offer. */
-function tryAll(): HTMLButtonElement {
+function tryAll(covered = false): HTMLButtonElement {
   // Fetch the exercise beside the offer. A second press can skip even a slow download.
-  const hopModule = !onlineActive && firstActOpen ? import('./first/hop').catch(() => null) : null;
+  const hopModule = !onlineActive && firstActOpen ? () => import('./first/hop').catch(() => null) : null;
   let pending: NewGameDraft | undefined;
   function playDeal(match: NewGameDraft, fromHop = false) {
     pending = undefined;
@@ -3227,7 +3264,7 @@ function tryAll(): HTMLButtonElement {
     if (!hopModule || pending) { playDeal(match); return; }
     pending = match;
     setButtonState(offer, { label: 'Skip to game' });
-    void hopModule.then(intro => {
+    void hopModule().then(intro => {
       if (pending !== match || route !== shell.route || !offer.isConnected || starting || gauntletRun) return;
       if (!intro) { playDeal(match); return; }
       const run = intro.mountHop({
@@ -3240,7 +3277,11 @@ function tryAll(): HTMLButtonElement {
     });
   } });
   offer.classList.add('play-result-try');
-  if (hopModule) offer.setAttribute('aria-description', 'Try one card first, or skip to the Bot game.');
+  if (hopModule) {
+    offer.setAttribute('aria-description', 'Try one card first, or skip to the Bot game.');
+    if (covered) afterFall(screen, offer, hopModule);
+    else void hopModule();
+  }
   return offer;
 }
 /** "Challenge a friend": the plate of the person-game card in the slot of "New game" (same class, so focus comes back to it). */
@@ -3664,7 +3705,7 @@ function addCards(parent: HTMLElement) {
     // Show the real cost of each card on the hand, even before it is selected.
     const atNoCost = key === 'growthb' || game.rules.markFree && key !== 'mirrorb' && isMarkTag(key ?? undefined);
     res.control.dataset.cost = card === 'MirrorB' ? 'copy' : atNoCost ? 'free' : 'turn';
-    res.control.prepend(decorativeImage(el('img'), cardArt(player, k))); res.control.append(el('small', 'play-card-state'));
+    res.control.prepend(decorativeImage(el('img'), cardArt(player, k).replace('/card-faces/', '/hand/'))); res.control.append(el('small', 'play-card-state'));
     const unavailable = el('i', 'play-card-unavailable');
     unavailable.setAttribute('aria-hidden', 'true');
     unavailable.append(tableMark('lock')); res.control.append(unavailable);
@@ -4393,6 +4434,8 @@ function reviewLastMove(verdict: string) {
     if (gameDialog || !view || !ended || reading !== 'result' || !recording.history.length) return;
     openRecording({
       game: recording, board: view, anchor: detail, verdict,
+      fall: recording.status === 'checkmate' && (!onlineActive || onlineState?.view?.result?.reason === 'checkmate')
+        ? { screen, board: boardBox, cells, ...lastKings(), won: recording.pos.turn !== player, fast: motion === 'fast' } : undefined,
       current: () => board === view && game === recording && ended && reading === 'result',
       reduced: () => !replyMotion(),
       describe: (before, move) => gameWords(sentence(before, move, before.turn !== player, cards(before.turn))),
@@ -4402,7 +4445,7 @@ function reviewLastMove(verdict: string) {
         drawMarks();
         if (game.status === 'checkmate') {
           const square = findKing(game.pos.board, game.pos.turn);
-          if (square >= 0) void view.play({ kind: 'fall', square }).then(() => drawMarks()).catch(() => {});
+          if (square >= 0) void view.play({ kind: 'fall', square, still: true }).then(() => drawMarks()).catch(() => {});
         }
       },
     });

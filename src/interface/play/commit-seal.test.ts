@@ -25,7 +25,7 @@ function screen({ online = false, free = false, end = 'playing', clock = null as
     freeText: () => free ? 'Haste is spent. Move again, or End turn.' : '',
     draft: { canFinish: true, position: {}, commit: () => { game.status = end; return [{}]; } },
     drama: { committed: noop, handOver: noop },
-    game, board: undefined, skipBoard: noop, turnText: noop, turnActions: noop, clearChoice: noop, save: noop,
+    game, board: undefined, trySpotlight: null, skipBoard: noop, turnText: noop, turnActions: noop, clearChoice: noop, save: noop,
     showResult: noop, finalCheckCue: noop, reply: async () => {}, announce: noop, text: { sent: '' }, coach: null,
   };
   runInNewContext(page, scope, { filename: filename.pathname });
@@ -53,6 +53,16 @@ it('does not seal the turn that comes back from the opponent', () => {
   const { passTurn, seal } = screen();
   passTurn(false);
   expect(seal).not.toHaveBeenCalled();
+});
+
+it('only waits for the next paint when returning to an ordinary Bot game', () => {
+  const { scope, passTurn } = screen();
+  const later = vi.fn();
+  scope.later = later;
+  passTurn(false);
+  scope.trySpotlight = {};
+  passTurn(false);
+  expect(later.mock.calls.map(([ms]) => ms)).toEqual([1, 0]);
 });
 
 it('clears the seal, its line and the plate shade when a reply plays or the turn comes back before 420 ms', async () => {

@@ -102,10 +102,31 @@
   position: absolute; max-width: none; width: 150%; height: 100%; visibility: hidden;
 }
 .crown-king[data-stance=upright] .crown-upright, .crown-king[data-stance=kneeling] .crown-kneeling { visibility: visible; }
+/* The sun is behind his right shoulder. Keep contact tight at each sole,
+   then let the shadow spread toward us across the seams in the stone. */
 .crown-king::before {
-  content: ''; position: absolute; inset: 94.5% 3% -4% -2%;
-  background: radial-gradient(ellipse 45% 18%, #040511da 20%, #08061c75 70%, transparent 96%),
-    radial-gradient(ellipse, #060515eb 0%, #050313a6 32%, transparent 72%);
+  content: ''; position: absolute; inset: 94% 0 -10%;
+  transform: skewX(-53deg); transform-origin: 50% 37.5%;
+  background:
+    radial-gradient(ellipse 13% 9% at var(--near, 37% 38%), #090412e6 31%, transparent),
+    radial-gradient(ellipse 14% 9% at var(--far, 58% 31%), var(--contact, #140914df) 24%, transparent),
+    radial-gradient(ellipse 36% 23% at 42% 37%, #13071cbe 14%, transparent),
+    radial-gradient(ellipse 40% 44% at 41% 51%, #0d0921a3 4%, transparent);
+}
+.crown-king[data-house=Flame][data-stance=upright] { --far: 58% 22%; }
+.crown-king[data-house=Mud] { --near: 44% 38%; --far: 49% 19%; }
+.crown-king[data-house=Stratus]:not([data-stance=kneeling])::before { opacity: .58; }
+.crown-king[data-stance=bow]::before { --near: 32% 37%; --far: 61% 30%; }
+.crown-king[data-stance=bow]:is([data-house=Mud],[data-house=Shadow])::before {
+  --near: 45% 37%; --far: 29% 22%; --contact: #1409144d;
+}
+.crown-king[data-stance=bow][data-house=Frost]::before { --far: 56% 22%; }
+.crown-king[data-stance=bow][data-house=Spirit]::before { --near: 26% 37%; }
+.crown-king[data-stance=kneeling]::before {
+  background:
+    radial-gradient(ellipse 31% 13% at 34% 37%, #080610eb 35%, transparent),
+    radial-gradient(ellipse 15% 10% at 66% 33%, #110615b8 21%, transparent),
+    radial-gradient(ellipse 48% 36% at 42% 43%, #090419c7 12%, transparent);
 }
 .crown-king > img:not([class]) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .crown-diadem { position: absolute; inset: 0; }
