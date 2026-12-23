@@ -342,6 +342,9 @@ body[data-page=game] #app { background: var(--night); }
 .turn-guides .guide-move circle:first-child { stroke: #14373f; stroke-width: 1.5; fill: #fff9d9; }
 .turn-guides .guide-move circle:last-child { stroke: #14373f; stroke-width: 1; fill: #11636a; }
 .turn-guides polygon { fill: currentColor; fill-opacity: .13; stroke: none; }
+.turn-guides .guide-attack polygon { fill: #b4a3ff; fill-opacity: .23; }
+.turn-guides .guide-attack path { stroke: #302950; stroke-width: 3.6; stroke-dasharray: 3 2; }
+.turn-guides .guide-attack path:last-child { stroke: #e1d8ff; stroke-width: 1.8; }
 :root:not([data-keys]) .play-result-actions button:focus-visible { outline: none; }
 :root:not([data-keys]) .play-result-actions .kd-button[data-kind=main]:focus-visible { box-shadow: var(--table-rise); }
 

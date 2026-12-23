@@ -1,6 +1,6 @@
 import { layer, type Animate } from './camera';
 
-export const strike = 1300, impact = 2250, bounce = impact - 76 + 635 * .62;
+export const strike = 1300, impact = 2250, bounce = impact - 76 + 635 * .62, title = 3370;
 
 /** A second mate in this visit plays a shorter reprise. No saved state. */
 export function endingPace(won: boolean, fast: boolean, repeat: boolean) {
