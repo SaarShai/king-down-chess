@@ -19,7 +19,7 @@ export async function storedDailyProgress(now = new Date()) {
   if (run.puzzleIndex > 0 || run.missed) return { label: `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}` };
 }
 
-/** The days in a row that end today or yesterday, from the saved sets. Opening a set carries the count over. */
+/** The days in a row up to this day or the day before, from the saved sets. Opening a set carries the count over. */
 export function storedDailyStreak(now = new Date()): number {
   const number = dailyNumber(now), live = [dateOfSet(number), dateOfSet(number - 1)];
   return Math.max(0, ...[loadDailyPuzzles(), readDailySet(number), number > 1 ? readDailySet(number - 1) : null]
