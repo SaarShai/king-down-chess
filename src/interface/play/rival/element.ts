@@ -2,7 +2,7 @@ import type { DramaMove } from '../drama';
 import { hasDecree } from '../cast';
 import { cue, orderFlight, orderLight, type Point } from './order';
 
-interface Paintings { release: string; guard?: string; charge: string | null }
+interface Paintings { release: string; guard: string; charge: 'shard' | 'fire' | 'wings' | null }
 
 /** Captures already have an impact reaction. A power without a capture gets a raised guard. */
 export function defend(move: DramaMove) {
@@ -70,7 +70,7 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
   if (art.charge && power && power.dataset.spent !== 'true') {
     const image = new Image();
     image.alt = ''; image.draggable = false;
-    image.src = '/ui/rival/' + art.charge + '.webp';
+    image.src = art.charge === 'wings' ? '/ui/emblems/stratus.webp' : '/ui/rival/' + art.charge + '.webp';
     charge.append(image);
     armour.append(charge);
   }
@@ -95,7 +95,7 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
       body.src = '/ui/rival/' + art.release + '.webp';
       void body.decode().catch(() => {});
     }
-    if (art.guard && !guard.src && table.querySelector('.play-own [data-uses=true][data-spent=false]')) {
+    if (!guard.src && table.querySelector('.play-own [data-uses=true][data-spent=false]')) {
       guard.src = '/ui/rival/' + art.guard + '.webp';
       if (claw) claw.src = guard.src;
       void guard.decode().catch(() => {});
@@ -136,15 +136,15 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
   }
 
   function order(move: DramaMove) {
-    const earth = art.charge === null, fire = art.charge === 'fire';
+    const earth = art.charge === null, fire = art.charge === 'fire', sky = art.charge === 'wings';
     const rate = pace(), kind = signal(move, earth);
     if (!rate || !kind || !body.naturalWidth) return false;
     const duration = (kind === 'cast' ? 900 : kind === 'attack' ? 690 : 365) * rate;
     const cueTime = kind === 'attack' ? cue(move.from, move.to, move.captured[0].square)
       : earth && kind === 'cast' ? { start: 30, end: 136 } : null;
-    const begin = fire ? 'translateY(5%) scale(.77,.94)' :
+    const begin = sky ? 'translateY(7%) scale(.66,1)' : fire ? 'translateY(5%) scale(.77,.94)' :
       earth ? 'translate(7%,-6%) rotate(10deg) scale(.84)' : 'translate(5%,-7%) scale(.88)';
-    const full = fire ? 'translateY(-2%) scaleX(1.04)' : earth ? 'translateY(1%) scale(1.025)' : 'translateY(2%) scale(1.02)';
+    const full = fire || sky ? 'translateY(-2%) scaleX(1.04)' : earth ? 'translateY(1%) scale(1.025)' : 'translateY(2%) scale(1.02)';
     const raised = cueTime ? cueTime.start * rate / duration : .18;
     // Cut only the arms. The crown, gaze and collar stay in place while the hands open.
     actions.push(armour.animate([{ opacity: 0 }, { opacity: 0 }], duration),
@@ -158,13 +158,17 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
     const row = root.parentElement!.getBoundingClientRect();
     if (!piece) return true;
     const aim = { x: piece.left - field.left + piece.width / 2, y: piece.top - field.top + piece.height * .35 };
-    const rail = table.dataset.form === 'wide' ? { x: row.left - field.left, y: (cueTime ? row.bottom : row.top) - field.top } : undefined;
+    const below = cueTime && !sky;
+    const rail = table.dataset.form === 'wide' ? { x: row.left - field.left, y: (below ? row.bottom : row.top) - field.top } : undefined;
     if (cueTime) {
-      const from = fire
+      const arms = sky ? body.getBoundingClientRect() : null;
+      const from = arms
+        ? { x: arms.left - field.left + arms.width * .06, y: arms.top - field.top + arms.height * .2 }
+        : fire
         ? { x: box.left - field.left + box.width * .09, y: box.top - field.top + box.height * .69 }
         : { x: box.left - field.left + box.width * (earth ? -.05 : .06), y: box.top - field.top + box.height * .94 };
       const { start, end } = cueTime;
-      flight.push(...spark.show(arc(from, aim, rail, true), { duration: (end - start) * rate, delay: start * rate }));
+      flight.push(...spark.show(arc(from, aim, rail, !sky), { duration: (end - start) * rate, delay: start * rate }));
       return true;
     }
     const gem = charge.getBoundingClientRect();
@@ -172,7 +176,7 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
     const from = { x: gem.left - field.left + gem.width / 2, y: gem.top - field.top + gem.height / 2 };
     const { travel, trail } = castFlight(from, aim, rail);
     light.style.width = gem.width + 'px'; light.style.height = gem.height + 'px';
-    const timing = { duration: (fire ? 197 : 143) * rate };
+    const timing = { duration: (fire ? 197 : sky ? 159 : 143) * rate };
     flight.push(light.animate(travel, timing), tail.animate(trail, timing));
     return true;
   }

@@ -12,6 +12,8 @@ export function costume({ kings, you }: Pick<DramaEvents['matchStart'], 'kings' 
     release: 'bind' + team, guard: 'salute' + team, charge: 'shard' } as const;
   if (king === 'Flame') return { king, side, body: 'embers' + team, head: suit, pose: 'flame',
     release: 'flare' + team, guard: 'parry' + team, charge: 'fire' } as const;
+  if (king === 'Stratus') return { king, side, body: 'horizon' + team, head: suit, pose: 'sky',
+    release: 'soar' + team, guard: 'shelter' + team, charge: 'wings' } as const;
   return { king, side, body: null, head: suit, pose: 'bust' } as const;
 }
 

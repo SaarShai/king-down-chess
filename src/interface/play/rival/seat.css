@@ -167,7 +167,8 @@
 [data-rival=spirit] .rival-seat { --shine: #ffab37; }
 [data-rival=flame] .rival-seat { --shine: #ff6336; }
 [data-rival=mud] .rival-seat { --shine: #f9af6d; }
-:is([data-rival=frost], [data-rival=stratus]) .rival-seat { --shine: #6adfff; }
+[data-rival=frost] .rival-seat { --shine: #6adfff; }
+[data-rival=stratus] .rival-seat { --shine: #ffb634; }
 .play-game[data-rival]:not([data-rival=shadow]) .rival-seat::before {
   background: radial-gradient(ellipse closest-side at 50% 55%, var(--shine), transparent 92%); opacity: .4;
 }

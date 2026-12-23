@@ -44,6 +44,18 @@ it('keeps the Flame King’s fire for his power and sends both fire powers to th
   }
 });
 
+it('carries Flight to the Sky King and Sacrifice to the Pawn that brings a lost piece back', () => {
+  for (const you of [0, 1] as const) {
+    const team = you ? '-w' : '-b';
+    expect(costume({ kings: ['Stratus', 'Stratus'], you }))
+      .toMatchObject({ body: 'horizon' + team, head: 'stratus' + team, release: 'soar' + team,
+        guard: 'shelter' + team, charge: 'wings' });
+    const move = { ...freeze, by: you ? 0 as const : 1 as const, piece: 'pawn' as const, from: you ? 9 : 49 };
+    expect(source({ ...move, cast: { ...freeze.cast!, name: 'Flight' } })).toContain(you ? ' White King"' : ' Black King"');
+    expect(source({ ...move, cast: { ...freeze.cast!, name: 'Sacrifice' } })).toContain('data-square="' + move.from + '"');
+  }
+});
+
 it('makes a distinct gesture for each public action without echoing a card or the player', () => {
   expect(signal(freeze, false)).toBe('cast');
   expect(signal({ ...freeze, yours: true }, false)).toBeNull();
