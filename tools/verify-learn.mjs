@@ -265,6 +265,8 @@ async function stripFits(page, step, { hints = true } = {}) {
   const [hud, opp] = await Promise.all([box(page, '.kd-learn-hud'), box(page, '.play-opp')]);
   assert.ok(hud && opp, 'the strip and the opponent strip show');
   assert.equal(overlap(hud, opp), 0, `the strip (${JSON.stringify(hud)}) covers the opponent strip (${JSON.stringify(opp)})`);
+  const title = await box(page, '.play-opp .play-opponent-name');
+  assert.ok(title && !overlap(hud, title), `the Learn strip leaves the puzzle title visible (${JSON.stringify(title)})`);
   assert.ok(hud.height >= 44, 'the strip leaves room for a full tap target');
   assert.equal(await page.locator('.kd-learn-trail [data-status="current"]').count(), 1);
   const text = (await page.locator('.kd-learn-hud').innerText()).replace(/\s+/g, ' ');

@@ -457,6 +457,10 @@ body:has(> .kd-learn-cheer) .play-game[data-puzzle=learn] :is(.play-reader,.play
   to { transform: none; opacity: 1; }
 }
 
+/* The Learn strip and the first rank leave room for the title and goal on short phones. */
+.play-game[data-puzzle=learn][data-form=compact][data-layout=portrait] .play-opp .play-opponent-name {
+  font-size: clamp(min(1.05rem, 18px), 4.55vw, 18px);
+}
 .play-game[data-puzzle=learn] .play-opp .study-goal {
   display: block; font: 700 1.01rem/1.1 var(--font-reading); color: var(--honey); margin-top: 3px;
 }

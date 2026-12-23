@@ -16,20 +16,20 @@
 //    b. with the Rook selected, a press where the lifted Rook now covers a part of the pawn that showed at rest
 //    deselects the Rook ('selected': its own figure). At 1280x800 the lift must cover such a part; with touch it can
 //    cover none. c. A press on the part of the pawn that still shows selects the pawn ('piece').
-// 3. Result card after a loss: "Next puzzle" opens an opening puzzle while the first act of Learn has one left. Map, Escape
-//    and browser Back then go to the Learn map, and the puzzle does not open again. With the
+// 3. Result card after a loss: "Next puzzle" opens an opening puzzle while the first act of Learn has one left. Escape clears
+//    the selected Archer. Map and browser Back go to Learn without reopening the puzzle. With the
 //    act solved, "Try powers & cards" starts a game with powers and cards, with no stop at the New Game panel.
 // 4. Flows, in a game with powers and cards: the Bot's cards button closes its panel on the second press and no tile
 //    edge is cut. History fits above End turn on desktop and below it on phones. Check the hand with History open
 //    on phones and after it closes on desktop. In the Field Guide each row of the card list has the height of its content, and no point of a row
 //    belongs to another row.
-// 5. Sheets: the People sheet of Home, the Menu sheet, the Rule sheet and the king and card choice sheets of New Game take a
+// 5. Sheets: the People sheet of Home, the Menu sheet, the promotion sheet and the king and card choice sheets of New Game take a
 //    press on a control at its final place from the first frame. Presses go to that place 0, 16, 50 and 100 ms after the
 //    sheet opens; the click must land on the control, and the control must stand at its final place at the press. The
 //    People sheet also starts no CSS animation that moves it (paper skin only; a unit test guards the classic rule).
 //    Then the sign-in ways (or a failed request) come about 60 ms after the People sheet opens. Close and "Not now" move
 //    1 px or less from the first frame until rest. A press at the first-frame place of Close, 100 ms after the answer,
-//    lands on Close. Escape closes the Rule sheet: its close copy plays no CSS animation, and its opacity only falls.
+//    lands on Close. Escape closes the promotion sheet: its close copy plays no CSS animation, and its opacity only falls.
 // 6. Coordinates: the Coordinates switch of the Menu hides and shows a-h and 1-8 on the papercraft board (by pixels), and
 //    a new game after a page load with the switch off shows a board with no labels.
 // 7. First open: the card choice sheet of New Game, opened for the first time in a new context (no cache), holds each
@@ -151,7 +151,16 @@ function gridIn(changed, w, h, clip, step = 4, margin = 3) {
   return points;
 }
 const name = square => 'abcdefgh'[square % 8] + (1 + (square >> 3));
-const boardClip = page => page.evaluate(() => { const r = globalThis.__kdPaperBoard.scene.canvas.getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.floor(Math.min(innerWidth, r.right) - Math.max(0, r.x)), height: Math.floor(Math.min(innerHeight, r.bottom) - Math.max(0, r.y)) }; });
+// The canvas extends into the moving scenery. Compare the playing surface including the coordinate rails.
+// The outer files on the near rank are furthest apart. The far pieces stand a little above their squares.
+const boardClip = page => page.evaluate(() => {
+  const board = globalThis.__kdPaperBoard;
+  const corners = [0, 7, 56, 63].map(s => board.screenOf(s)).sort((a, b) => a.y - b.y);
+  const [far, , a, b] = corners;
+  const tile = Math.abs(b.x - a.x) / 7, margin = tile * .8;
+  const x = Math.max(0, Math.floor(Math.min(a.x, b.x) - margin)), y = Math.max(0, Math.floor(far.y - margin));
+  return { x, y, width: Math.min(innerWidth, Math.ceil(Math.max(a.x, b.x) + margin)) - x, height: Math.min(innerHeight, Math.ceil(a.y + tile * .9)) - y };
+});
 /** A full tint on one piece (magenta, or `color`), or off: the piece gets back the tint that it had (a state can tint a piece). */
 const tintPiece = (page, square, on, color = '#ff00ff') => page.evaluate(([square, on, color]) => new Promise(done => {
   const piece = globalThis.__kdPaperBoard.scene.getPiece(square), U = piece.U;
@@ -412,7 +421,7 @@ const FIRST_ACT = ['tc-a1-archer-arrow-over-the-wall', 'tc-a2-beast-three-in-a-r
 const FIRST_ACT_SOLVED = { 'kingdown.solo-launch-seen': '1', 'kingdown.three-seals.v1': '3', 'kingdown.learn.v1': JSON.stringify({ version: 1, solved: FIRST_ACT, current: 0, misses: {}, hintsUsed: {}, completedAt: null }) };
 const resignGame = async page => { await openResign(page); await confirmDialog(page).evaluate(node => Promise.all(node.getAnimations().map(a => a.finished))); await confirmDialog(page).locator('.kd-row button').click(); await page.locator('.play-result').waitFor(); };
 async function offerPart(size) {
-  for (const leave of ['Map', 'Escape', 'browser Back']) await puzzleOfferPart(size, leave);
+  for (const leave of ['Map', 'Escape then Map', 'browser Back']) await puzzleOfferPart(size, leave);
   const { context, page, errors } = await open(size, false, undefined, FIRST_ACT_SOLVED);
   assert.equal(await page.locator('.play-power-coin, .play-hand').count(), 0, `${size.name}: the first game has no powers and no cards`);
   await resignGame(page);
@@ -444,16 +453,25 @@ async function puzzleOfferPart(size, leave = 'Map') {
   if (!await card.getByRole('button', { name: 'New game', exact: true }).isVisible() || await card.locator('.play-result-try').count()) fault(`${size.name} offer: beside "Next puzzle" New game is missing, or the powers offer shows too`);
   const box = await next.boundingBox();
   await press(page, size, box.x + box.width / 2, box.y + box.height / 2);
-  if (await page.locator('dialog[open] .seal-table').waitFor({ timeout: 10000 }).then(() => true, () => false)) say(`ok ${size.name} offer: after a loss "Next puzzle" opens the opening puzzle`);
+  const exercise = page.locator('.play-game[data-seal="shot"][data-state="ready"]');
+  if (await exercise.waitFor({ timeout: 10000 }).then(() => true, () => false)) say(`ok ${size.name} offer: after a loss "Next puzzle" opens the opening puzzle`);
   else fault(`${size.name} offer: "Next puzzle" opens no opening puzzle`);
+  await ready(page);
   await shot(page, `${size.name}-offer-puzzle`);
-  await page.waitForTimeout(400);
-  if (leave === 'Map') await page.locator('dialog[open]').getByRole('button', { name: 'Map', exact: true }).click();
-  else if (leave === 'Escape') await page.keyboard.press('Escape');
-  else await page.goBack();
+  if (leave === 'browser Back') await page.goBack();
+  else {
+    if (leave === 'Escape then Map') {
+      const archer = exercise.locator('.play-square[data-archer]');
+      await archer.click();
+      assert.equal(await archer.getAttribute('aria-selected'), 'true', 'the Archer is selected');
+      await page.keyboard.press('Escape');
+      assert.equal(await archer.getAttribute('aria-selected'), 'false', 'Escape clears the selection on the board');
+    }
+    await exercise.getByRole('button', { name: 'Map', exact: true }).click();
+  }
   const map = await page.locator('.kd-learn-map').waitFor({ timeout: 5000 }).then(() => true, () => false);
   await page.waitForTimeout(600); // a second opening of the puzzle would show by now
-  if (!map || await page.locator('dialog[open] .seal-table').count()) fault(`${size.name} offer: ${leave} from the opening puzzle does not stay on the Learn map`);
+  if (!map || await exercise.count()) fault(`${size.name} offer: ${leave} from the opening puzzle does not stay on the Learn map`);
   else say(`ok ${size.name} offer: ${leave} from the opening puzzle goes to the Learn map and stays there`);
   assertNoErrors(errors); await context.close();
 }
@@ -823,7 +841,7 @@ async function sheetsPart(size) {
   // Answer the held requests before the unroute: an unroute sends them to the network, and a failed name lookup logs console errors.
   for (const route of held.splice(0)) await route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ external: { google: true, github: true } }) }).catch(() => {});
   await page.unroute(WAYS, hold);
-  await page.getByRole('button', { name: 'New game', exact: true }).click();
+  await page.getByRole('button', { name: /^New game\b/ }).click();
   const panel = page.locator('dialog.new-game-panel[open]'), CHOICE = 'dialog.new-game-panel[open] .setup-sheet';
   await panel.locator('.setup-more').click();
   for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
@@ -842,33 +860,44 @@ async function sheetsPart(size) {
   await sheetCase(page, size, { name: 'Menu', sheet: 'dialog.game-menu-dialog[open]', key: '^Resign$', reset: closeDialogs,
     open: () => page.locator('.play-game').getByRole('button', { name: 'Menu', exact: true }).click(),
     took: () => confirmDialog(page).waitFor({ timeout: 3000 }).then(() => true, () => false) });
-  // d. The Rule sheet of a pawn: its only control is Close. A missed press closes the sheet too (the shade takes it), so the click target counts.
-  const RULE = '.daylight-help-sheet';
-  const closeRule = async () => {
-    // Escape closes the sheet. When a late press closed it first, Escape clears the selection, and the next open selects again.
-    if (await page.locator(RULE).count()) { await page.keyboard.press('Escape'); await page.locator(RULE).waitFor({ state: 'detached' }); }
+  // d. The pawn rule now appears inline. Promotion still uses the help sheet and its close animation.
+  await page.locator('.play-square[data-square="12"]').click();
+  await page.locator('.play-square[data-square="12"][aria-selected="true"]').waitFor();
+  await page.getByText('Pawn', { exact: true }).first().waitFor();
+  await shot(page, `${size.name}-pawn-rule`);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await selected(page), [], 'Escape clears the selected pawn');
+
+  await page.addInitScript(() => {
+    localStorage.setItem('kingdown.save', JSON.stringify({
+      back: '', fen: '7k/P7/8/8/8/8/8/K7 w - - 0 1', moves: [], white: 'human', black: 'ai', sound: false,
+      rules: { kings: [null, null], hands: [[], []] },
+    }));
+  });
+  await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
+  await page.locator('.home-resume[data-saved="computer"]').click();
+  const sheet = '.daylight-help-sheet';
+  const closePromotion = async () => {
+    if (await page.locator(`${sheet}:not([aria-hidden="true"])`).count()) await page.keyboard.press('Escape');
+    await page.locator(sheet).waitFor({ state: 'detached' });
     await page.waitForTimeout(400);
   };
-  const openRule = async () => {
+  const openPromotion = async () => {
     await ready(page);
-    const selected = await page.locator('.play-square[aria-selected="true"]').evaluateAll(nodes => nodes.map(n => Number(n.dataset.square)));
-    if (selected.length !== 1 || selected[0] !== 12) {
-      if (selected.length) { await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('.play-square[aria-selected="true"]')); }
-      await page.locator('.play-square[data-square="12"]').click(); await page.locator('.play-square[data-square="12"][aria-selected="true"]').waitFor();
-    }
-    await page.locator('.daylight-help-info').click();
+    await page.locator('.play-square[data-square="48"]').click();
+    await page.locator('.play-square[data-square="56"]').click();
   };
-  await sheetCase(page, size, { name: 'Rule', sheet: RULE, key: '^Close ', open: openRule, reset: closeRule });
-  await ruleGhost(page, size, openRule);
+  await sheetCase(page, size, { name: 'Promotion', sheet, key: '^Close ', open: openPromotion, reset: closePromotion });
+  await promotionGhost(page, size, openPromotion);
   assertNoErrors(errors); await context.close();
   await lateWays(size);
 }
 
 /**
- * g. Escape closes the Rule sheet: the close ghost (a copy of the sheet) slides down and fades out. It plays no CSS
+ * g. Escape closes the promotion sheet: the close ghost (a copy of the sheet) slides down and fades out. It plays no CSS
  * animation (the paper open fade would run again on the copy), and its opacity only falls on each frame until removal.
  */
-async function ruleGhost(page, size, openRule) {
+async function promotionGhost(page, size, openPromotion) {
   // The recorder starts before the open, so a copy that comes early is seen too. Its first read is in the observer, at
   // insertion: a slow renderer can give the 180 ms close only one frame.
   await page.evaluate(() => {
@@ -883,12 +912,12 @@ async function ruleGhost(page, size, openRule) {
     };
     requestAnimationFrame(step);
   });
-  await openRule(); await page.locator('.daylight-help-sheet').waitFor();
+  await openPromotion(); await page.locator('.daylight-help-sheet').waitFor();
   await page.locator('.daylight-help-sheet').evaluate(sheet => Promise.all(sheet.getAnimations().map(a => a.finished.catch(() => {}))));
   const before = await page.evaluate(() => ({ open: !!document.querySelector('.daylight-help-sheet:not([aria-hidden="true"])'), born: globalThis.__kdRuleGhost.born, at: performance.now() }));
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => globalThis.__kdRuleGhost.gone, null, { timeout: 3000 }).catch(() => {});
-  const { frames, born, gone } = await page.evaluate(() => globalThis.__kdRuleGhost), name = `${size.name} sheets: the Rule close ghost`;
+  const { frames, born, gone } = await page.evaluate(() => globalThis.__kdRuleGhost), name = `${size.name} sheets: the promotion close ghost`;
   const rises = frames.filter((f, i) => i && f.opacity > frames[i - 1].opacity + .01).length, played = frames.filter(f => f.animation !== 'none').length;
   if (!before.open || before.born !== null) fault(`${name}: the sheet is not open at the Escape press (open ${before.open}, copy before ${before.born !== null}), so the case proves nothing`);
   else if (born === null || !gone) fault(`${name} gives no read (${born === null ? 'no copy seen' : 'not removed in 3 s'}, ${frames.length} frames)`);
@@ -900,7 +929,7 @@ async function ruleGhost(page, size, openRule) {
 // ----- 6. The Coordinates switch -------------------------------------------------------------------------------------------
 async function coordsPart(size) {
   const { context, page, errors } = await open(size);
-  const clip = await page.evaluate(() => { const r = globalThis.__kdPaperBoard.scene.canvas.getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.floor(Math.min(innerWidth, r.right) - Math.max(0, r.x)), height: Math.floor(Math.min(innerHeight, r.bottom) - Math.max(0, r.y)) }; });
+  const clip = await boardClip(page);
   /** The board at rest: two pictures in a row are equal. */
   const still = async () => { let last = await pixels(page, clip); for (let turn = 0; turn < 30; turn++) { await page.waitForTimeout(200); const now = await pixels(page, clip); if (now.data.equals(last.data)) return now; last = now; } assert.fail(`${size.name} coords: the board comes to rest`); };
   /** How many pixels differ between two pictures, and the box of those pixels. */
@@ -910,6 +939,7 @@ async function coordsPart(size) {
     await ready(page);
     await page.locator('.play-game').getByRole('button', { name: 'Menu', exact: true }).click();
     const menu = page.locator('dialog.game-menu-dialog[open]'), toggle = menu.getByRole('switch', { name: 'Coordinates' });
+    await menu.locator('.menu-preferences > summary').click();
     await toggle.waitFor(); await menu.evaluate(dialog => Promise.all(dialog.getAnimations().map(a => a.finished)));
     if (await toggle.getAttribute('aria-checked') !== String(on)) await toggle.click();
     assert.equal(await toggle.getAttribute('aria-checked'), String(on), `${size.name} coords: the switch is ${on ? 'on' : 'off'}`);
@@ -931,7 +961,7 @@ async function coordsPart(size) {
   // A page load with the switch off: a new game shows a board with no labels, and the switch shows them.
   await setCoords(false);
   await page.reload();
-  await page.getByRole('button', { name: 'New game', exact: true }).click();
+  await page.getByRole('button', { name: /^New game\b/ }).click();
   await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
   await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
   const meshLoad = await labels(), loaded = await still(); await shot(page, `${size.name}-coords-off-after-load`);
@@ -975,13 +1005,13 @@ async function cardsTable(size, fail = []) {
       }) };
   }; });
   let armed = false, release; const gate = new Promise(done => { release = done; });
-  await page.route(/\/ui\/cards\/[^/?]+\.webp(\?.*)?$/, async route => {
-    if (fail.some(file => route.request().url().includes(`/ui/cards/${file}.webp`))) { await route.abort(); return; }
+  await page.route(/\/ui\/card-faces\/[^/?]+\.webp(\?.*)?$/, async route => {
+    if (fail.some(file => route.request().url().includes(`/ui/card-faces/${file}.webp`))) { await route.abort(); return; }
     if (!armed) { await route.continue(); return; }
     const response = await route.fetch(); await gate; await route.fulfill({ response });
   });
   await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
-  await page.getByRole('button', { name: 'New game', exact: true }).click();
+  await page.getByRole('button', { name: /^New game\b/ }).click();
   const panel = page.locator('dialog.new-game-panel[open]');
   await panel.locator('.setup-more').click();
   for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
@@ -1026,7 +1056,7 @@ async function firstOpenPart(size) {
   await rest.open();
   await rest.page.waitForFunction(sheet => { const images = [...document.querySelectorAll(`${sheet} img`)]; return images.length && images.every(img => img.complete && img.naturalWidth); }, CARDS_SHEET, { timeout: 30000 });
   await rest.page.evaluate(sheet => Promise.all([...document.querySelectorAll(`${sheet} img`)].map(img => img.decode().catch(() => 0))), CARDS_SHEET);
-  assert.ok(await atRest(rest.page, CARDS_SHEET, '^Close'), `${size.name} firstopen: the card choice sheet comes to rest`);
+  assert.ok(await atRest(rest.page, CARDS_SHEET, '^Done$'), `${size.name} firstopen: the card choice sheet comes to rest`);
   const loaded = await rest.page.evaluate(sheet => globalThis.__kdSweepSheet(sheet), CARDS_SHEET);
   assert.ok(loaded.tiles.length >= 4 && loaded.tiles.every(tile => tile.loaded), `${size.name} firstopen: the loaded sheet shows its card tiles`);
   await shot(rest.page, `${size.name}-firstopen-rest`);
@@ -1136,9 +1166,9 @@ const clockAt = (page, want) => page.evaluate(want => new Promise((resolve, reje
   };
   step();
 }), want);
-/** The first step of the e-pawn, by presses on the board. */
-async function clockMove(page) {
-  for (const square of [12, 20]) { await page.locator(`.play-square[data-square="${square}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150); }
+/** Move a fresh pawn one square on each turn, including after the low clock reload. */
+async function clockMove(page, from) {
+  for (const square of [from, from + 8]) { await page.locator(`.play-square[data-square="${square}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150); }
 }
 async function clockPart(size) {
   const { context, page, errors } = await open(size, false, 'fast');
@@ -1152,9 +1182,9 @@ async function clockPart(size) {
     return reads;
   };
   await read('first', clockAt(page, 'first')); await shot(page, `${size.name}-clock-paused`);
-  await clockMove(page); const [bot] = await endTurn('bot'); await read('bot', bot); await ready(page);
+  await clockMove(page, 12); const [bot] = await endTurn('bot'); await read('bot', bot); await ready(page);
   await read('running', clockAt(page, 'running')); await shot(page, `${size.name}-clock-running`);
-  await clockMove(page); const [gain, after] = await endTurn('gain', 'after'); await read('gain', gain); await read('after', after); await ready(page);
+  await clockMove(page, 11); const [gain, after] = await endTurn('gain', 'after'); await read('gain', gain); await read('after', after); await ready(page);
   const paused = ['first', 'bot', 'gain', 'after'].filter(name => states[name]);
   for (const name of paused) for (const part of ['cap', 'time']) {
     const { text, ratio, ink, ground } = states[name][part];
@@ -1208,7 +1238,7 @@ async function lowClockPart(size, save) {
   else say(`ok ${name}: the running clock goes ${start.face} to ${low.face} in ${Math.round(elapsed)} ms of real time and turns low`);
   const running = await clockAt(page, 'low-running').catch(error => { fault(`${name}: the running low state gives no read: ${error.message.split('\n')[0]}`); });
   await shot(page, `${size.name}-clock-low-running`);
-  await clockMove(page);
+  await clockMove(page, 10);
   await page.waitForFunction(at => { const c = document.querySelector('.play-clock'), [m, s] = c.querySelector('.play-clock-time').textContent.split(':'); return (Number(m) * 60 + Number(s)) * 1000 <= at; }, LOW_AT_END_TURN, { timeout: 15000 });
   const reads = [clockAt(page, 'low-paused')]; reads[0].catch(() => {});
   await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
