@@ -11,7 +11,7 @@ it('the knee meets the stone on the board\'s own impact, and the crown lies stil
 });
 
 it('the crown leaves the head, stays above the ground, moves in whole art pixels and ends on his own square', () => {
-  expect(crownFall(CROWN_OFF_MS)).toMatchObject({ x: 0, turn: 0 });
+  expect(crownFall(CROWN_OFF_MS)).toMatchObject({ x: 3, turn: 0 });
   for (let ms = CROWN_OFF_MS; ms <= FALLEN_MS; ms++) {
     const { x, y, turn } = crownFall(ms);
     expect([x, y, turn].every(Number.isInteger)).toBe(true);
@@ -23,7 +23,7 @@ it('the crown leaves the head, stays above the ground, moves in whole art pixels
 
 it('a king with a drawn fall has every frame of it in both armies', () => {
   const kings = [...new Set(Object.keys(cells).filter(key => key.includes('-kneel-')).map(key => key.split('-kneel-')[0]))];
-  expect(kings.length).toBeGreaterThan(0);
+  expect(kings.length).toBe(6);
   for (const king of kings) for (const army of ['white', 'black']) {
     for (let ms = 0; ms <= FALLEN_MS; ms += 5) {
       expect(cells[kneelFrame(king, army, ms)], `${king} ${army} ${ms}`).toBeDefined();

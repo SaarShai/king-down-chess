@@ -13,7 +13,7 @@ export function kneelFrame(character: string, army: string, ms: number) {
 
 // Each hop: from and to in time, along the ground and in height, and the rise above the line between them.
 const hops = [
-  { from: CROWN_OFF_MS, to: 520, x: [0, 21], y: [52, 0], rise: 38 },
+  { from: CROWN_OFF_MS, to: 520, x: [3, 21], y: [53, 0], rise: 38 },
   { from: 520, to: 700, x: [21, 26], y: [0, 0], rise: 9 },
   { from: 700, to: 790, x: [26, 27], y: [0, 0], rise: 2 },
 ] as const;
