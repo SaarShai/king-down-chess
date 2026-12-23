@@ -55,7 +55,6 @@ export function closeOn(host: HTMLElement, square: number, pace: number): Close 
       const old = moves, duration = step * (SCALE - 1);
       moves = parts.map((part, i) => part.animate([...poses[i]].reverse(), { duration, fill: 'both' }));
       for (const move of old) move.cancel();
-      frame.animate([{ opacity: 1 }, { opacity: 0 }], { duration, fill: 'both' });
       void moves[0]?.finished.then(end, () => {});
       return duration;
     },
