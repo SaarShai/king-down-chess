@@ -29,7 +29,7 @@ export function blocks(strokes: readonly (readonly [Point, Point])[], wide: numb
   return d;
 }
 
-/** A lesson's curved arrow in blocks of the board: dots, and the whole line for a chosen route. The smooth paths
+/** An exercise's curved arrow in blocks of the board: dots, and the whole line for a chosen route. The smooth paths
  * stay in the group for their length and their states; CSS hides them. The paper board gets nothing. */
 export function blockArrow(group: SVGGElement, board: HTMLElement, at: (t: number) => Point, head: readonly (readonly [Point, Point])[]) {
   const canvas = board.querySelector('[data-engine=papercraft] canvas'), bounds = canvas && guideBounds.get(canvas), grain = paperBlock();
