@@ -1,5 +1,5 @@
 /**
- * The way of a new player: two exercises, the short battle, then full matches (KD-2026-12-23-FIRST-PATH).
+ * The way of a new player: two exercises, the short battle, then full matches (KD-2026-12-23-FIRST-BATTLE).
  * No DOM and no storage: main.ts reads both and asks here.
  */
 import type { Save } from '../../../screen/save';

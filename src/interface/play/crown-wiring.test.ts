@@ -94,3 +94,18 @@ it('keeps the offer out of the identity of the game and gives it back with the s
   expect(readStored().resume?.crown).toBeUndefined();
   vi.unstubAllGlobals();
 });
+
+it('gives one large next step on each result: the whole army after a won battle, the same battle after a lost one', () => {
+  const from = source.indexOf('    const again = () => startBattle('), to = source.indexOf('    actions.append(...gauntletActive', from);
+  const buttons = (fight: object | undefined, won: boolean) => {
+    const calls: unknown[] = [], node = () => ({ append: noop, setAttribute: noop, querySelector: node, id: '' }) as any;
+    const scope: any = { fight, won, lost: !won, boardDrawn: true, sheet: { next: 'Play Black' }, text: { rematch: 'Rematch' }, el: node, start: () => calls.push('full'), wholeArmy: () => calls.push('army'),
+      battleAgain: (_: unknown, win: boolean) => win ? 'next battle' : 'same battle', startBattle: (_: unknown, battle: string) => calls.push(battle), resultOffers: () => [],
+      button: (label: string, { kind, onPress }: any) => ({ ...node(), label, main: kind === 'main', onPress }) };
+    const all = runInNewContext(transformSync('main.ts', `(() => {${source.slice(from, to)} return [rematch, ...offers]; })()`).code, scope) as any[];
+    return all.map(each => { each.onPress(); return [each.label, each.main, calls.at(-1)]; });
+  };
+  expect(buttons({}, true)).toEqual([['Bring your whole army', true, 'army'], ['New battle', false, 'next battle']]);
+  expect(buttons({}, false)).toEqual([['Try again', true, 'same battle'], ['Full match', false, 'army']]);
+  expect(buttons(undefined, true)).toEqual([['Rematch', true, 'full']]);
+});

@@ -41,6 +41,8 @@ Scripted players on the first army measured it, 300 matches per row. The newcome
 - **After it:** A win leads to the whole army. A loss or a draw starts the same battle again. “New battle” after a win gives another start position.
 - **Returning player:** Play gives him what it gave before. “Short battle” in New game opens the battle.
 
+[Implementation](https://github.com/SaarShai/king-down-chess/commit/9d2912d6ac09adb8a02aade26341539799f4d503).
+
 ## KD-2026-12-23-MEMORY
 
 **23 December 2026 · Saar, reported by the lead · Ship.** “yes, build the shadow king's memory”
