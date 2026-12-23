@@ -238,7 +238,9 @@
   width: var(--crest-width); height: auto; margin: 0 auto; padding: 0;
 }
 :root .play-game .play-result[data-fit~='figures'] .play-result-body h3.crown-crest { --crest-width: min(92%, 32dvh); }
-:root .play-game .play-result[data-outcome=loss] .crown-crest > span { font-size: 8.2cqw; letter-spacing: .015em; }
+:root .play-game .play-result[data-outcome=loss] .crown-crest > span {
+  text-transform: none; font-size: 8.05cqw; letter-spacing: .012em;
+}
 :root .play-game .play-result[data-crowned] .play-result-body .play-result-numbers { margin: 3px 0; padding-block: 8px; }
 :root .play-game .play-result[data-crowned] { gap: 8px; animation: none; }
 :root[data-motion='reduce'] .play-game .play-result { animation: none; }

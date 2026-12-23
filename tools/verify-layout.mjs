@@ -85,6 +85,17 @@ try {
         'the tablet result needs no scrolling for the last pixel');
       check(inside(layout.card, layout.reader), `${width}×${height}: the chronicle card fits in the reader`);
       check(layout.emblems === 1, `${width}×${height}: exactly one emblem even on a small phone`);
+      // In the short portrait layout the cause shares a line with the totals.
+      if (width > height || height > 635) {
+        const drift = await card.evaluate(card => {
+          const middle = selector => {
+            const box = card.querySelector(selector).getBoundingClientRect();
+            return box.left + box.width / 2;
+          };
+          return Math.max(...['.play-result-cause', '.play-result-numbers p:nth-child(2)'].map(s => Math.abs(middle(s) - middle('h3'))));
+        });
+        check(drift < 1, `${width}×${height}: Checkmate and the middle total stay under the crown`);
+      }
       for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
       const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
       // This first win offers powers. The menu keeps New game and Share result within reach.

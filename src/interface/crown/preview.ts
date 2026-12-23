@@ -1,6 +1,5 @@
 import { button } from '../ui/kit.js';
 import { kingDisplayName } from '../../king-label';
-import { mark } from '../play/insignia';
 import { resultShareEnvironment, sharePayload } from '../play/result-share';
 import { shareAction } from '../play/result-share-control';
 import { captionOf, type Picture } from './share';
@@ -17,12 +16,15 @@ export async function thumbnail(body: HTMLElement, card: Picture, announce: (lin
   const png = await drawPicture(source, card, tall);
   if (!png || !body.isConnected) return;
   const print = document.createElement('canvas');
-  print.width = tall ? 144 : 240;
-  print.height = tall ? 180 : 126;
+  print.width = 144;
+  print.height = 108;
   const brush = print.getContext('2d');
   if (!brush) return;
   brush.imageSmoothingQuality = 'high';
-  brush.drawImage(source, 0, 0, print.width, print.height);
+  // Show the kneeling king against the sky. Lettering on a 48px print
+  // would be unreadable. The sheet still receives the whole painting.
+  if (tall) brush.drawImage(source, 0, 325, 1000, 750, 0, 0, 144, 108);
+  else brush.drawImage(source, 0, 106, 640, 480, 0, 0, 144, 108);
   source.width = 0;
   print.setAttribute('aria-hidden', 'true');
 
@@ -39,7 +41,6 @@ export async function thumbnail(body: HTMLElement, card: Picture, announce: (lin
   share.className = 'crown-print';
   share.dataset.shape = tall ? 'tall' : 'wide';
   share.title = transfer.native ? 'Share picture and game link' : 'Save picture';
-  if (!tall) share.prepend(mark('share'));
   share.prepend(print);
   body.append(share);
 }
