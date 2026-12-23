@@ -1,13 +1,14 @@
 import { dailyNumber, nextMidnight } from '../../puzzles/daily-calendar';
+import { DAILY_PUZZLES_KEY, dailySetKey, dailyStore, pendingDaily } from '../../puzzles/daily-storage';
 import { watchDailyDate } from './day-change';
 
 export async function storedDailyProgress(now = new Date()) {
   try {
-    const n = dailyNumber(now);
+    const n = dailyNumber(now), store = dailyStore();
     // A fresh Home never needs the save reader or the pack.
-    if (!localStorage.getItem('kingdown.dailyPuzzles.v1') && !localStorage.getItem('kingdown.dailyPuzzles.v2.' + n)) return;
+    if (!pendingDaily(store).has(n) && !store?.getItem(DAILY_PUZZLES_KEY) && !store?.getItem(dailySetKey(n))) return;
     const { readDailySet, isComplete, PUZZLES_PER_SET } = await import('../../puzzles/daily-save');
-    const run = readDailySet(n);
+    const run = readDailySet(n, store);
     if (!run) return;
     if (isComplete(run)) return { until: nextMidnight(now) };
     if (run.puzzleIndex > 0 || run.missed) return { label: `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}` };

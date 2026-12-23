@@ -84,6 +84,7 @@ describe('the Daily history on this device', () => {
     history.save(finish(history.open(on(2))));
     expect(history.open(on(3))).toMatchObject({ activeSetNumber: 3, streak: 3 });
     history.save(history.open(on(3)));
+    expect(loadDailyPuzzles(store)?.streak).toBe(3);
     expect(finish(dailyHistory(store).open(on(4))).streak).toBe(4);
     expect(history.open(on(84))).toMatchObject({ activeSetNumber: 84, heartsLeft: 2, results: [] });
     expect(history.solved(1)).toBe(true);
@@ -120,6 +121,57 @@ describe('the Daily history on this device', () => {
     for (const [key, value] of store.data) if (value.includes('"activeSetNumber":2')) store.setItem(key, '{');
     expect(dailyHistory(store).read(2)).toBeNull();
     expect(dailyHistory(store).solved(1)).toBe(true);
+  });
+
+  it('keeps a v1 streak earned on the upgrade date without counting that date twice', () => {
+    const store = memory();
+    const old = { ...finish(firstState(7)), completedOnDate: '2026-12-23', streak: 5 };
+    store.setItem(DAILY_PUZZLES_KEY, JSON.stringify(old));
+    const history = dailyHistory(store);
+    const current = history.open(on(24));
+    history.save(current);
+    expect(dailyHistory(store).read(7)).toEqual(old);
+    const result = finish(dailyHistory(store).open(on(24)));
+    expect(result.streak).toBe(5);
+    history.save(result);
+    expect(loadDailyPuzzles(store)).toEqual(result);
+    expect(finish(dailyHistory(store).open(on(25))).streak).toBe(6);
+  });
+
+  it('keeps a spent heart when an older tab solves from its stale board', () => {
+    const store = memory(), history = dailyHistory(store);
+    const start = history.open(on(4));
+    history.save(recordMiss(start));
+    store.setItem(DAILY_PUZZLES_KEY, JSON.stringify(recordSolve(start, on(4))));
+    const second = dailyHistory(store).open(on(4));
+    expect(second).toMatchObject({ puzzleIndex: 1, heartsLeft: 1, results: ['retry'] });
+    history.save(second);
+    const done = finish(second);
+    history.save(done);
+    store.setItem(DAILY_PUZZLES_KEY, JSON.stringify(finish(start)));
+    expect(dailyHistory(store).open(on(4))).toEqual(done);
+  });
+
+  it('retains refused writes across Home and retries storage when the player returns', () => {
+    const store = memory();
+    let refused = true;
+    const writable = store.setItem;
+    store.setItem = (key, raw) => {
+      if (refused) throw new Error('full');
+      writable(key, raw);
+    };
+    const history = dailyHistory(store);
+    const second = recordMiss(recordSolve(history.open(on(12)), on(12)));
+    history.save(second);
+    expect(store.data.size).toBe(0);
+    expect(dailyHistory(store).open(on(12))).toEqual(second);
+    expect(dailyHistory(memory()).read(12)).toBeNull();
+    refused = false;
+    const resumed = dailyHistory(store);
+    resumed.save(resumed.open(on(12)));
+    expect(loadDailyPuzzles(store)).toEqual(second);
+    store.data.clear();
+    expect(dailyHistory(store).read(12)).toBeNull();
   });
 
   it('never overwrites the only v1 copy when the archive cannot be written', () => {
