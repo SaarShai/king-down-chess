@@ -26,7 +26,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 
 // Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
-const firstUse = /\/src\/(?:(?:interface\/crown\/fall|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:practice|finale)|field-guide\/page|rival\/(?:seat|opening)|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/pixel\/PixelBoard|render\/papercraft\/Landscape)\.ts|render\/papercraft\/lib\/paper-post\.js)$/;
+const firstUse = /\/src\/(?:(?:interface\/crown\/fall|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:practice|finale)|field-guide\/page|rival\/seat|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/pixel\/PixelBoard|render\/papercraft\/Landscape)\.ts|render\/papercraft\/lib\/paper-post\.js)$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 // /index.html uses these textures. Painted on the current page uses stone-refined-light.
 // Match sources because the small board and the old full board share a filename.
