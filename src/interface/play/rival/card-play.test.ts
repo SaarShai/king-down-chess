@@ -29,12 +29,12 @@ it('keeps the card above the board and to the left of his face, including on a s
 function deal() {
   vi.useFakeTimers();
   const state = { current: true, normal: true };
-  const setMotion = vi.fn(), land = vi.fn(), clear = vi.fn();
+  const setMotion = vi.fn(), land = vi.fn(), clear = vi.fn(), point = vi.fn();
   let stand = () => {};
   const play = vi.fn(() => new Promise<void>(resolve => { stand = resolve; }));
-  const flight = present(timing(true, false).boardAt, () => state.normal, clear, () => {})(
+  const flight = present(timing(true, false).boardAt, () => state.normal, clear, () => {}, point)(
     { setMotion }, () => state.current, () => {}, play, land);
-  return { ...flight, setMotion, clear, play, state, land, finish: () => stand() };
+  return { ...flight, setMotion, clear, play, point, state, land, finish: () => stand() };
 }
 afterEach(() => vi.useRealTimers());
 
@@ -45,8 +45,24 @@ it('a tap during the reveal lands immediately and cannot start a second playback
   expect(f.land).toHaveBeenCalledOnce();
   await vi.runAllTimersAsync(); await f.done;
   expect(f.play).not.toHaveBeenCalled();
+  expect(f.point).not.toHaveBeenCalled();
   expect(f.clear).toHaveBeenCalledOnce();
   expect(f.setMotion).not.toHaveBeenCalled();
+});
+
+it('points as the card lands and holds through the full strike until the board finishes', async () => {
+  const f = deal();
+  const { boardAt, duration } = timing(true, false);
+  await vi.advanceTimersByTimeAsync(boardAt - 1);
+  expect(f.point).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(f.point).toHaveBeenCalledOnce();
+  expect(f.play).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(duration + 510);
+  expect(f.clear).not.toHaveBeenCalled();
+  f.finish(); await f.done;
+  expect(f.clear).toHaveBeenCalledOnce();
+  expect(f.setMotion.mock.calls).toEqual([['fast'], ['normal']]);
 });
 
 it('the card turns into one board effect and a second tap cannot change the next move’s pace', async () => {

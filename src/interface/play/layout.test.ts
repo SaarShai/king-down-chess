@@ -3,6 +3,16 @@ import { dailyBarRoom, gameLayout, historyPanelBox, panelBox } from './layout';
 
 const sizes = [[390, 844], [360, 640], [844, 390], [820, 1180], [1280, 800], [1440, 900], [812, 752], [1024, 768]] as const;
 
+it('only needs a new reader position for the first Bot turn, even after rotating the board', () => {
+  for (const [w, h] of sizes) for (const setup of ['pieces', 'powers', 'cards', 'both'] as const) {
+    for (const fit of [1, 2]) {
+      const opening = gameLayout(w, h, setup, fit, 0, false);
+      const played = gameLayout(w, h, setup, fit, 0, true);
+      expect({ ...opening, readerY: played.readerY }).toEqual(played);
+    }
+  }
+});
+
 it.each(sizes)('keeps the board and the dock fixed at %s by %s', (w, h) => {
   const l = gameLayout(w, h, 'both');
   expect(gameLayout(w, h, 'pieces')).toEqual(l);
