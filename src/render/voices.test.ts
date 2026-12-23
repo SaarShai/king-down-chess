@@ -140,9 +140,11 @@ it('lets the flourish of a win end before the winner speaks', async () => {
 it('waits for the mate and the flourish of the paper board, and still lets the winner speak', async () => {
   const { said } = await speaking();
   say('king', 'Shadow', 'win');
-  vi.advanceTimersByTime(2250);
+  vi.advanceTimersByTime(1300);
+  signature.cutSteel();
+  vi.advanceTimersByTime(950);
   playEndingCue('mateImpact');
-  vi.advanceTimersByTime(1150);
+  vi.advanceTimersByTime(1120);
   playEndingCue('kingDown', { dur: 1.95 });
   vi.advanceTimersByTime(1950);
   expect(said()).toEqual([]);
