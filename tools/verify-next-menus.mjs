@@ -277,17 +277,26 @@ const cases = {
     check(await page.evaluate(() => document.activeElement?.matches('.play-home .home-guide')), `Back to Home moves the focus to the Guide button: ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
   },
   async home_art(page, context, check) {
-    await context.route('**/ui/pieces/*.webp', r => r.abort());
+    let blocked = 0; const films = [];
+    await context.route('**/ui/pieces/*.webp', r => { blocked++; return r.abort(); });
+    page.on('request', r => { if (/\.mp4$/.test(new URL(r.url()).pathname)) films.push(r.url()); });
     await page.goto(NEXT); await page.waitForSelector('.play-home');
-    const video = page.locator('.home-reveal-video[data-ready]');
-    await video.waitFor();
-    check(await page.locator('.home-brand').evaluate(node => Number(getComputedStyle(node).opacity) === 0),
-      'the Home title clears the film lettering while it plays');
-    check(await video.evaluate(node => {
-      if (getComputedStyle(node).objectFit !== 'contain') return true;
-      const filmHeight = Math.min(node.parentElement.clientHeight, node.clientWidth * node.videoHeight / node.videoWidth);
-      return Math.abs(node.clientHeight - filmHeight) <= 1;
-    }), 'the wide bottom feather meets the film edge');
+    // Intro loads the film on demand (DESIGN.md): it plays in its own layer over Home, whole, in the shape of the window.
+    await page.waitForTimeout(1500);
+    check(!films.length && await page.locator('video').count() === 0, `Home loads no film before Intro: ${films}`);
+    const intro = page.locator('.home-film'), film = page.locator('dialog.table-film[open] video');
+    await intro.click();
+    await page.waitForFunction(() => { const v = document.querySelector('dialog.table-film[open] video'); return v?.readyState >= 2 && v.currentTime > 0; });
+    const { width, height } = page.viewportSize(), shape = width / height <= .78 ? 'portrait' : width / height <= 1.25 ? 'square' : 'wide';
+    check(await film.evaluate((v, shape) => new RegExp(`${shape}[^/]*\\.mp4$`).test(v.src) && new RegExp(`${shape}[^/]*\\.webp$`).test(v.poster), shape), `the film and its still have the ${shape} shape of the window: ${await film.evaluate(v => `${v.src} ${v.poster}`)}`);
+    check(await film.evaluate(v => { const r = v.getBoundingClientRect(); return getComputedStyle(v).objectFit === 'contain' && Math.abs(r.width - innerWidth) <= 1 && Math.abs(r.height - innerHeight) <= 1; }), 'the film shows whole, with no cut edge');
+    // The Home title does not cover the film lettering: each point of the title box is film.
+    check(await page.evaluate(() => { const r = document.querySelector('.play-home h1').getBoundingClientRect(); return [.1, .5, .9].every(x => [.2, .5, .8].every(y => document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)?.closest('dialog.table-film'))); }), 'the Home title clears the film lettering while it plays');
+    const back = page.locator('.film-back');
+    check(await back.evaluate(n => { const r = n.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }), 'Back is a 44 px target over the film');
+    await shot(page, 'home-film');
+    await back.click(); await film.waitFor({ state: 'detached' });
+    check(await page.locator(QUICK).isVisible(), 'Back closes the film and Home stays');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForTimeout(250);
     check(await page.locator('.home-army-block').count() === 0, 'the removed next-army block stays absent');
@@ -297,6 +306,7 @@ const cases = {
     await page.getByRole('radio', { name: panelText.pool, exact: true }).click();
     check(await page.locator('.pool-row').evaluateAll(rows => rows.length === 15 && rows.every(row => row.textContent.trim())), 'each piece option keeps its name when art fails');
     check(await unbroken(page, '.pool-row > span'), 'piece names keep whole words');
+    check(blocked > 0, 'the piece art is blocked');
     await shot(page, 'home-art');
   },
   async home_wide(page, context, check, size) {
