@@ -31,21 +31,34 @@ export async function atTable(card: HTMLElement, choice: KingName | undefined, s
   const row = game?.querySelector<HTMLElement>('.play-opp');
   const name = row?.querySelector('.play-opponent-name');
   const rank = row?.querySelector('.opponent-clock');
-  if (!game || !row || !name || !rank || !card.isConnected) return;
+  if (!game || !row || !name || !rank || !card.isConnected || row.hasAttribute('data-court')) return;
+  // A victorious rival keeps his actual armour and face. A restored game
+  // has no live portrait, so use the king from its existing rules.
+  const seated = row.querySelector('.rival-seat[data-finished]');
+  if (seated && !bowed) {
+    row.dataset.court = 'seated';
+    return;
+  }
   const pose = opponentPose(choice, side, bowed);
   const painting = new Image();
   painting.alt = ''; painting.draggable = false;
   painting.src = '/ui/crown/' + pose.file + '.webp';
   Object.assign(painting.style, pose.crop);
   await painting.decode();
-  if (!card.isConnected || !row.isConnected || game.hasAttribute('data-rival') || row.hasAttribute('data-court')) return;
+  if (!card.isConnected || !row.isConnected || row.hasAttribute('data-court')) return;
+  if (game.hasAttribute('data-rival') && !seated?.isConnected) return;
   const bust = document.createElement('div');
   bust.className = 'crown-bust';
   bust.setAttribute('aria-hidden', 'true');
   bust.style.setProperty('--glow', pose.light);
   bust.append(painting);
-  name.textContent = kingLabel(choice, side);
-  rank.textContent += ' Bot';
+  if (seated) {
+    seated.remove();
+    delete game.dataset.rival;
+  } else {
+    name.textContent = kingLabel(choice, side);
+    rank.textContent += ' Bot';
+  }
   row.dataset.court = pose.view;
   row.append(bust);
 }
