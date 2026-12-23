@@ -186,7 +186,7 @@ export class Stage {
         const origin=squareToWorld(from,this.scene.flipped);
         const cell=mark.control ? 3 : 2;
         const donor={x:origin.x/TILE_SIZE,y:-origin.z/TILE_SIZE};
-        if (!covered(square) && !covered(from)) p.jet(donor,{x:u,y:v},.19,-.17,.985,.156,.84,mark.control ? 1 : 0);
+        if (!covered(square) && !covered(from)) p.jet(donor,{x:u,y:v},.19,0,1,.156,.84,mark.control ? 1 : 0);
         if (!covered(square)) p.print(cell,u,v-.11,1.08,.94,0,.83);
         if (!covered(from)) p.plane(this.scene.getTileLift(from)/TILE_SIZE)
           .print(cell,donor.x,donor.y-.11,1.08,.94,0,.92);
