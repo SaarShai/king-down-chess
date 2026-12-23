@@ -17,13 +17,16 @@ export function prepareDecrees(scene: PaperBoardScene) {
       stage?.states(list);
     },
     position(rules: GameRules, pos: Position) {
+      // The other board owns its figures, poses and power effects.
+      if (scene.pixels) { stage?.dispose(); stage=undefined; return; }
       context = rules; at = pos;
       if (stage) { stage.position(rules, pos); return; }
       const { hands, kings } = rules.rules;
       if (loading || !(hands.some(h => h.some(hasDecree)) || kings.some(k => k && hasDecree(k.power)))) return;
       loading = true;
       void import('./Stage').then(m => {
-        if (disposed) return;
+        loading = false;
+        if (disposed || scene.pixels) return;
         stage = new m.Stage(scene);
         stage.position(context, at);
         stage.states(states);

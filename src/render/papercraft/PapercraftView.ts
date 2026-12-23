@@ -685,6 +685,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       element.dataset.figures = style;
       options.onFiguresChanged?.(!!pixels);
       if (!pixels) void moments.load();
+      if (position) decrees.position(rules, position);
       rebuild();
       pixels?.prepare(marks);
       previous?.dispose();
@@ -1150,7 +1151,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const armed = !pixels && (!powerVfx || !!cast || archer);
           const warming = fx() && armed && !(piece==='beast' ? aim.bite(mover.army) : gesture())
             ? aim.warm(army,f,character,async signal => (await poses)(character,army,banksOf(character,army),signal)) : null;
-          const stands = !!powerVfx && action.from === action.to;
+          const stands = cast?.fixed || (!!powerVfx && action.from === action.to);
           const dive = piece === 'knight' && !cast?.lift && (!powerVfx || cast) && !ranged && dist > 1 && fx() && knightArc(at, victimSq, scene.flipped);
           // A melee striker walks (or leaps) up to its stop-short point before its victim.
           const hop = chore.hopRatio || chore.walkHop || 0;
@@ -1218,7 +1219,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           };
           if (archer && fx()) cues.archerDraw();
           let contact: Promise<void>;
-          if (fx()) {
+          if (cast?.fixed && fx()) {
+            // Death Touch closes the king's hand on the same contact clock as the old strike.
+            contact = wait(Math.max(contactMs,leadOf(powerVfx ?? strikeVfx)*factor()));
+          } else if (fx()) {
             // The power or card wins the contact (once); else the piece's own strike (the archer's golden arrow, the Beast's tier).
             const id = powerVfx && !burstShown && !ranged ? powerVfx : tier && vfx.hasTimeline(tier.vfx) ? tier.vfx : strikeVfx;
             // A Knight arrives on the very tick his steel lands. His approach is the attack.
