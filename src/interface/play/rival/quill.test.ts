@@ -1,0 +1,25 @@
+import { expect, it } from 'vitest';
+import { stroke } from './quill';
+
+it('touches the capture square and disappears before the king folds his hands', () => {
+  const target = { x: 435, y: 376 }, actor = { x: 435, y: 126 };
+  const start = { x: 860, y: 182 };
+  const shot = stroke(start, target, actor, 78, true, 1034)!;
+  expect(shot.width).toBeCloseTo(Math.hypot(425, 194));
+  expect(shot.keys[0].opacity).toBe(0);
+  expect(shot.keys[8].transform).toContain('translate(435px,376px)');
+  expect(shot.keys.at(-1)?.opacity).toBe(0);
+  expect(stroke(start, target, { x: 652, y: 376 }, 78, true, 1034)).toBeUndefined();
+  expect(stroke(start, target, target, 78, true, 1034)).toBeUndefined();
+});
+
+it('passes beside the moving piece on a phone and omits the quill when their paths coincide', () => {
+  const start = { x: 215, y: 94 }, end = { x: 221, y: 303 };
+  const shot = stroke(start, end, { x: 221, y: 149 }, 42, false, 195)!;
+  expect(shot.width).toBeLessThan(87);
+  expect(shot.keys[8].transform).toContain('translate(221px,303px)');
+  const curve = shot.keys.slice(2, 6).map(k => Number(k.transform.match(/translate\(([\d.]+)px/)![1]));
+  expect(Math.min(...curve)).toBeLessThan(200);
+  expect(Math.max(...curve)).toBeLessThan(215);
+  expect(stroke(start, end, { x: 58, y: 147 }, 42, false, 195)).toBeUndefined();
+});

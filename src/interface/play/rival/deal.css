@@ -1,6 +1,10 @@
 .rival-seat img.rival-deal {
   inset: 1% auto auto -44%; width: 150%; opacity: 0; transform-origin: 65% 90%;
 }
+.play-game > .rival-quill {
+  position: absolute; inset: 0 auto auto 0; opacity: 0; z-index: 5; pointer-events: none;
+  transform-origin: 0 0;
+}
 .rival-card {
   position: absolute; z-index: 11; pointer-events: none; user-select: none;
   --corner: min(9px, 9%);

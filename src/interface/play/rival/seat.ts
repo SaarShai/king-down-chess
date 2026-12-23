@@ -68,9 +68,9 @@ function portrait(table: HTMLElement, match: Match) {
   }).catch(() => { if (root.isConnected) leave(); });
 
   const animations = new Map<HTMLElement, Animation>();
-  let dim: number | undefined, sawCapture = false;
+  let dim: number | undefined, sawCapture = false, cardFrom: number | undefined;
   function settle() {
-    clearTimeout(dim); sawCapture = false;
+    clearTimeout(dim); sawCapture = false; cardFrom = undefined;
     orders?.clear();
     magic?.clear();
     for (const anim of animations.values()) anim.cancel();
@@ -135,6 +135,7 @@ function portrait(table: HTMLElement, match: Match) {
     watch(move);
     root.setAttribute('data-active', '');
     const attack = move.captured.length > 0;
+    if (attack && move.cast?.kind === 'card') cardFrom = move.from;
     gesture(light, [{ opacity: 0 }, { opacity: .35, offset: .45 }, { opacity: 0 }], 210);
     if (attack && !move.cast && orders?.order(move.from, move.captured[0].square, move.to)) return;
     if (magic?.order(move)) {
@@ -190,7 +191,7 @@ function portrait(table: HTMLElement, match: Match) {
   }
   danger(match.check);
   turn(match.turn === match.you);
-  const point = (square: number) => orders?.point(square) ?? magic?.point();
+  const point = (square: number) => orders?.point(square, cardFrom) ?? magic?.point();
   return { leave, turn, danger, watch, answer, blow, point };
 }
 

@@ -1,3 +1,5 @@
+import { stroke } from './quill';
+
 /** Screen positions in the table, in CSS pixels. */
 export interface Point { x: number; y: number }
 
@@ -74,6 +76,13 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
   pose.className = 'rival-command';
   root.append(pose);
   const spark = orderLight(table);
+  const quill = new Image();
+  quill.alt = ''; quill.className = 'rival-quill'; quill.draggable = false;
+  if (ivory && pace() && table.querySelector('.play-rival-cards')) {
+    quill.src = '/ui/rival/quill.webp';
+    table.append(quill);
+    void quill.decode().catch(() => {});
+  }
   // The arm reaches sideways on the desk and down over the phone. Only decode the pose in use.
   const art = new Image();
   art.alt = ''; art.draggable = false;
@@ -121,7 +130,7 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     return { rate, field, bounds, piece, x, y, ...reach };
   }
 
-  function point(square: number) {
+  function point(square: number, from?: number) {
     const reach = prepare(square);
     if (!reach) return;
     const { rate, tilt, scale } = reach;
@@ -132,6 +141,18 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
         { transform: 'translateY(2%) scale(1.035)', offset: .58 }, { opacity: 1, transform: 'none' }], beat),
       arm.animate([{ transform: 'rotate(9deg) scale(.78)' }, { transform: aimAt, offset: .65 }, { transform: aimAt }], beat),
       visor.animate([{ transform: 'scaleY(.32)' }, { transform: 'scaleY(1.2)', offset: .45 }, { transform: 'scaleY(.72)' }], beat));
+    if (from != null && quill.naturalWidth) {
+      const { tip, x, y, piece, field, bounds } = reach;
+      const cell = table.querySelector<HTMLElement>(`.play-square[data-square="${from}"]`)?.getBoundingClientRect();
+      if (!cell) return clear;
+      const actor = { x: cell.left + cell.width / 2 - field.left, y: cell.top + cell.height * .25 - field.top };
+      const path = stroke(tip, { x, y: y - piece.height * .1 }, actor, piece.width, wide, bounds.x + bounds.width / 2);
+      if (path) {
+        quill.style.width = path.width + 'px';
+        quill.style.height = path.height + 'px';
+        trail.push(quill.animate(path.keys, { delay: 112 * rate, duration: 362 * rate }));
+      }
+    }
     return clear;
   }
 
@@ -177,6 +198,6 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
   }
   return { point, order, clear, extinguish, leave() {
     clear(); observer.disconnect(); document.removeEventListener('visibilitychange', fit);
-    spark.remove(); pose.remove();
+    spark.remove(); pose.remove(); quill.remove();
   } };
 }
