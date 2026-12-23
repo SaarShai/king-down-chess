@@ -110,6 +110,24 @@ try {
       assert.equal(await page.evaluate(() => window.resultBlob), undefined);
       await share.click();
       assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/');
+      const matchesPrint = await share.evaluate(async button => {
+        const paint = document.createElement('canvas');
+        paint.width = 144; paint.height = 108;
+        const ctx = paint.getContext('2d', { willReadFrequently: true });
+        const img = button.querySelector('img, canvas');
+        if (!img?.checkVisibility()) return false;
+        ctx.drawImage(img, 0, 0, 144, 108);
+        const small = ctx.getImageData(0, 0, 144, 108).data;
+        const file = await createImageBitmap(window.resultBlob);
+        const [y, w, h] = file.height > file.width ? [325, 1000, 750] : [106, 640, 480];
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(file, 0, y, w, h, 0, 0, 144, 108);
+        file.close();
+        const crop = ctx.getImageData(0, 0, 144, 108).data;
+        const error = crop.reduce((sum, channel, i) => sum + Math.abs(channel - small[i]), 0) / crop.length;
+        return new Set(new Uint32Array(small.buffer)).size > 256 && error < 12;
+      });
+      check(matchesPrint, `${width}×${height}: Share shows the kneeling king from the file`);
       assert.deepEqual(await page.evaluate(async () => {
         const pic = await createImageBitmap(window.resultBlob);
         const dims = [pic.width, pic.height];
