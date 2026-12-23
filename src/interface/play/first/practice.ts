@@ -138,7 +138,10 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
       if (screen?.dataset.finale) screen.addEventListener('puzzle-fall', afterFall, { once: true });
       else timer = window.setTimeout(advance, 1600);
     }
-    if (!screen?.dataset.finale) (screen?.querySelector<HTMLElement>('.first-actions .table-primary') ?? next).focus({ preventScroll: true });
+    // The first shot advances on its own. Only keyboard users need focus on the brief shortcut.
+    if (!screen?.dataset.finale && (round.index || extra || document.documentElement.hasAttribute('data-keys'))) {
+      (screen?.querySelector<HTMLElement>('.first-actions .table-primary') ?? next).focus({ preventScroll: true });
+    }
     host.announce(reward);
   }
   function retry(miss: string) {
@@ -149,6 +152,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
   queueMicrotask(() => { if (!closed) void open(); });
   return {
     moved() {}, ended() {},
+    get sealCursor() { return extra?.archer ?? round.cursor; },
     sealLine(turn: DraftTurn, square: number | null): [string, string] | undefined {
       if (round.index === 2 && !round.replyPlayed && !error && !turn.length && square == null) {
         return ['Play Black.', round.instruction.replace(/^Play Black\. /, '')];
@@ -177,8 +181,8 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
         timer = window.setTimeout(() => {
           if (closed || !screen?.isConnected) return;
           if (origin !== 'practice') { advance(); return; }
-          arc = lastArc(screen);
           extra = wall();
+          arc = lastArc(screen, extra.archer);
           void open();
         }, 560);
       }

@@ -12,13 +12,16 @@ it('keeps Black on the solver side and retries the correct turn after an extra c
     return judgeSeal(round);
   };
   expect(judgeSeal(round)).toEqual({ kind: 'idle' });
+  expect(round.cursor).toBe(parseSq('c8'));
   expect(play('Sc8xb7')).toMatchObject({ kind: 'miss', line: expect.stringContaining('step') });
   expect(game.history).toHaveLength(0);
   expect(play('Sc8-b8')).toEqual({ kind: 'reply' });
+  expect(round.cursor).toBe(parseSq('b8'));
   expect(game.history.map(m => m.lan)).toEqual(['Sc8-b8', 'Ka7-a6']);
   const after = game.pos.board.slice();
   expect(play('Sb8xb7xb6xc5')).toMatchObject({ kind: 'miss', line: expect.stringContaining('too far') });
   expect(game.pos.board).toEqual(after);
+  expect(round.cursor).toBe(parseSq('b8'));
   expect(game.pos.turn).toBe(1);
   const turn = new DraftTurn(game);
   turn.bite(round.cursor, parseSq('b7'));

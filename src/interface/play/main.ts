@@ -248,7 +248,7 @@ let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
 let gauntletPolicy: BossPolicy | undefined;
 let gauntletActive = false, gauntletSkill: SkillName | null = null, gauntletBoss: { title: string; tier: string; portrait: string } | null = null;
 let gauntletRun: { moved(game: Game, draft: DraftTurn): void; ended(outcome: 'win' | 'loss' | 'draw'): void; leave(): void; turnDone?(game: Game): boolean;
-  readonly lead?: number; sealLine?(draft: DraftTurn, square: number | null): [string, string] | undefined } | null = null;
+  readonly lead?: number; readonly sealCursor?: number; sealLine?(draft: DraftTurn, square: number | null): [string, string] | undefined } | null = null;
 // The Daily Puzzles (a ?daily=1 or ?puzzles=1 link) use the Gauntlet seams; the narrator shows the puzzle's prompt.
 let gauntletPrompt: string | null = null;
 // Learn the pieces (a ?learn= link) uses the same seams; its hint marks squares and the card or power to press.
@@ -1338,8 +1338,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   freshLine = newLine();
   resources = []; shown = null; replySteps = []; resigned = finished?.resigned ?? null; liveGame = !finished;
   ended = !!finished; fault = null; thinking = arrangement || finished ? false : onlineActive ? !onlineState?.draft : game.pos.turn === cpu() && game.status === 'playing'; cursor = arrangement ? player ? 63 : 0 : firstSquare(game.pos.board, player);
-  // A try link selects its piece at once: its moves show, and one tap plays the signature move.
-  if (gauntletRun?.lead != null) cursor = gauntletRun.lead;
+  // Practice starts keyboard focus on its actor. Only a try link selects its piece.
+  cursor = gauntletRun?.lead ?? gauntletRun?.sealCursor ?? cursor;
   selected = trySpotlight?.square ?? gauntletRun?.lead ?? null; inspected = null; choice = []; reading = finished ? 'result' : 'normal'; last = ''; lastActions = []; playingAction = null; beat?.cancel(); casting?.cancel(); markFocus = undefined; nextMarksAt = 0; notice = ''; resultCause = finished ? resultLine() : '';
   if (resumed) {
     // The last handed-over turn shows in the reading area and in the marks.
@@ -1360,7 +1360,10 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (!trap) keep.setPosition(draft.position, game.context);
     if (pieceView === 'symbols') applyPieceView();
     update(); drama.start(game, draft.position, player, 'puzzle', false, false);
-    moveCursor(cursor); enteredAt = performance.now();
+    // A pointer needs a new tab stop, without moving focus twice during an automatic board change.
+    if (keyed || trap || !screen.dataset.seal) moveCursor(cursor);
+    else cells[cursor].tabIndex = 0;
+    enteredAt = performance.now();
     return;
   }
   screen = el('section', 'play-game');
@@ -2639,7 +2642,8 @@ function update() {
   if (!board || !controls) return;
   delete screen.dataset.traceReply;
   // The result replaces the turn history. Keep the board still during the camera move.
-  if (!screen.dataset.finale && screen.dataset.hasHistory !== String(!!game.history.length)) layout();
+  const betweenShots = ended && screen.dataset.seal === 'shot';
+  if (!screen.dataset.finale && !betweenShots && screen.dataset.hasHistory !== String(!!game.history.length)) layout();
   clockFrame();
   const net = onlineActive ? people?.controller?.state() ?? onlineState : undefined;
   if (onlineActive && onlineState) {
