@@ -89,7 +89,16 @@ it('keeps the first lesson available when the player goes offline before opening
   for (const file of [page.fileName, 'assets/learn.css']) expect(selected.precache).toContain(file);
 });
 
-it.each(['interface/play/field-guide/page.ts', 'interface/people/screens/landing.ts', 'interface/daily-puzzles/controller.ts', 'puzzles/daily-save.ts', 'interface/play/title/sky.ts', 'interface/play/title/wind.ts', 'render/painted/title-kings.mjs'])('caches %s on first use and keeps it out of the Home install', path => {
+it('keeps the Daily progress reader in the install even if Home loads it separately', () => {
+  const { bundle, files } = fixture();
+  const reader = chunk('assets/daily-save.js', join(root, 'src/puzzles/daily-save.ts'));
+  bundle[reader.fileName] = reader;
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(reader.fileName);
+  const { precache } = offlineCacheFiles(bundle, root, [...files, reader.fileName]);
+  expect(precache).toContain(reader.fileName);
+});
+
+it.each(['interface/play/field-guide/page.ts', 'interface/people/screens/landing.ts', 'interface/daily-puzzles/controller.ts', 'interface/play/title/sky.ts', 'interface/play/title/wind.ts', 'render/painted/title-kings.mjs'])('caches %s on first use and keeps it out of the Home install', path => {
   const { bundle, files } = fixture();
   const page = chunk('assets/page.js', join(root, `src/${path}`), [], [], ['assets/page.css']);
   bundle[page.fileName] = page;
