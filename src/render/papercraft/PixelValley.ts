@@ -15,8 +15,25 @@ const painting = (name: Name) => paintings.get(name) ?? paintings.set(name, new 
   image.src = `/ui/papercraft/${name}.webp`;
 })).get(name)!;
 
+/** Give each stray pixel the colour that most of its neighbours have, so that the colours lie in clean shapes. */
+function tidy(out: Uint32Array, width: number): void {
+  const near = [-width - 1, -width, -width + 1, -1, 1, width - 1, width, width + 1], from = out.slice();
+  for (let j = width + 1; j < out.length - width - 1; j++) {
+    const own = from[j];
+    let alike = 0;
+    for (let k = 0; k < 8 && alike < 2; k++) if (from[j + near[k]] === own) alike++;
+    if (alike > 1) continue;
+    let most = alike;
+    for (const d of near) {
+      let count = 0;
+      for (const e of near) if (from[j + e] === from[j + d]) count++;
+      if (count > most) { most = count; out[j] = from[j + d]; }
+    }
+  }
+}
+
 /** One painting in whole blocks and palette colours. */
-function draw(image: HTMLImageElement, width: number, height: number): HTMLCanvasElement | undefined {
+function draw(image: HTMLImageElement, width: number, height: number, clean: boolean): HTMLCanvasElement | undefined {
   const canvas = document.createElement('canvas');
   canvas.width = width; canvas.height = height;
   const g = canvas.getContext('2d', { willReadFrequently: true });
@@ -25,6 +42,7 @@ function draw(image: HTMLImageElement, width: number, height: number): HTMLCanva
   g.drawImage(image, 0, 0, width, height);
   const picture = g.getImageData(0, 0, width, height), { data } = picture, inks = new Uint32Array(paletteCube().buffer), out = new Uint32Array(data.buffer);
   for (let i = 0, j = 0; j < out.length; i += 4, j++) out[j] = data[i + 3] < 128 ? 0 : inks[cubeAt(data[i], data[i + 1], data[i + 2]) >> 2];
+  if (clean) tidy(out, width);
   g.putImageData(picture, 0, 0);
   return canvas;
 }
@@ -50,7 +68,7 @@ export async function drawValley(host: HTMLElement, grain: number): Promise<void
       if (own !== turn || !(wide > 1)) return;
       const width = Math.round(wide / grain), height = Math.max(1, Math.round(name === 'landing' || pseudo ? parseFloat(style.height) * tall / grain : width * image.naturalHeight / image.naturalWidth));
       if (drawn.get(name)?.width === width) continue;
-      const canvas = draw(image, width, height);
+      const canvas = draw(image, width, height, name !== 'standard');
       const blob = canvas && await new Promise<Blob | null>(done => canvas.toBlob(done));
       if (!blob || own !== turn) return;
       const old = drawn.get(name)?.url, url = URL.createObjectURL(blob);
