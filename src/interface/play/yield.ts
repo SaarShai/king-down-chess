@@ -1,6 +1,6 @@
 import type { SearchResult } from '../../ai/search';
 import type { Game } from '../../game';
-import { typeOf, type Color, type Position } from '../../rules/engine';
+import { colorOf, P, Q, R, typeOf, type Color, type Position } from '../../rules/engine';
 import { materialLead } from '../../ai/bot-sight';
 import { SHIPPED_VALUES } from '../../ai/piece-values';
 
@@ -14,8 +14,10 @@ import { SHIPPED_VALUES } from '../../ai/piece-values';
  */
 export type MatchKind = 'bot' | 'person' | 'puzzle' | 'exercise' | 'gauntlet';
 
-/** He is this far behind, in centipawns, on the board and by his own search. */
+/** He is this far behind on the board, in centipawns. */
 export const YIELD_BEHIND = 600;
+/** And his own search sees no way back to less than this. At 600 Focused still saved 8.7% of the matches he offered. */
+export const YIELD_SCORE = 800;
 /** For this many of his turns in a row. */
 export const YIELD_TURNS = 4;
 /** Not before this turn of his. */
@@ -43,6 +45,10 @@ function turnStarts(game: Game, side: Color): Position[] {
   const all = [...game.history.map(h => h.pos), game.pos];
   return all.filter((pos, i) => pos.turn === side && (i === 0 || all[i - 1].turn !== side));
 }
+
+/** Has the player a Queen, a Rook or a Pawn to finish with? Minor pieces alone often end in a draw. */
+const canFinish = (pos: Position, player: Color): boolean =>
+  pos.board.some(pc => pc && colorOf(pc) === player && (typeOf(pc) === Q || typeOf(pc) === R || typeOf(pc) === P));
 
 /** Can the Bot mate, or win a piece, with one move? A capture that costs him as much as it wins is no win. */
 function hasHope(game: Game): boolean {
@@ -73,7 +79,7 @@ export function crownOffer(game: Game, ask: CrownAsk): number | null {
   while (behind < turn && materialLead(starts[turn - 1 - behind], bot) <= -YIELD_BEHIND) behind++;
   if (behind < YIELD_TURNS) return null;
   const score = thought.shortlist?.principalScore ?? thought.score;
-  if (score > -YIELD_BEHIND) return null;
+  if (score > -YIELD_SCORE || !canFinish(starts[turn - 1], (bot ^ 1) as Color)) return null;
   // The player is about to mate him: that ending is better than an offer.
   if (score <= -MATE && behind < YIELD_PATIENCE) return null;
   return hasHope(game) ? null : turn;

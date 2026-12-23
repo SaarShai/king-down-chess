@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { SearchResult } from '../../ai/search';
+import { gameBotOptions } from '../../ai/bot-policy';
+import { useBrowserNet } from '../../ai/browser-net';
+import { setEvalParams } from '../../ai/eval';
+import { resetSearchState, search, type SearchResult } from '../../ai/search';
 import { Game } from '../../game';
 import { DEFAULT_RULES, setRules, type Rules } from '../../rules/rules';
+import { FIRST_DEAL } from '../../first-deal';
+import matches from './crown-matches.json';
 import { crownOffer, YIELD_AGAIN, YIELD_FROM, YIELD_PATIENCE, YIELD_TURNS, type CrownAsk } from './yield';
 
-afterEach(() => setRules());
+afterEach(() => { setRules(); setEvalParams(); });
 const PLAIN: Rules = { ...DEFAULT_RULES, kings: [null, null], hands: [[], []] };
 const thought = (score: number) => ({ score }) as Pick<SearchResult, 'score' | 'shortlist'>;
 const LOST = thought(-900);
@@ -67,7 +72,7 @@ describe('the Bot king offers his crown', () => {
 
   it('plays on while the board or his own search gives him hope', () => {
     expect(crownOffer(walk(CLOSE, 12), ask())).toBeNull();
-    for (const score of [0, -300, -599, 99_990]) expect(crownOffer(walk(BEATEN, 12), ask({ thought: thought(score) })), String(score)).toBeNull();
+    for (const score of [0, -300, -799, 99_990]) expect(crownOffer(walk(BEATEN, 12), ask({ thought: thought(score) })), String(score)).toBeNull();
     // The score of his best move counts, not that of a slip.
     const slip = { score: -900, shortlist: { principalScore: -200 } } as unknown as CrownAsk['thought'];
     expect(crownOffer(walk(BEATEN, 12), ask({ thought: slip }))).toBeNull();
@@ -81,6 +86,12 @@ describe('the Bot king offers his crown', () => {
     expect(crownOffer(free, ask())).toBeNull();
   });
 
+  it('does not ask a player who has only minor pieces left', () => {
+    // Bishop, Knight and Archer against a lone king: far ahead, but the match often ends in a draw.
+    expect(crownOffer(walk('6k1/8/8/8/8/8/2BNA3/6K1 b - - 0 30', 12), ask())).toBeNull();
+    expect(crownOffer(walk('6k1/8/8/8/8/8/2BNA1P1/6K1 b - - 0 30', 12), ask())).toBe(12);
+  });
+
   it('leaves the player a mate that is on the board, but not for ever', () => {
     const mated = ask({ thought: thought(-99_998) }), take = { lan: 'Qd2xa5', before: 10 };
     const after = (behind: number) => walk('6k1/5ppp/8/q7/8/8/3Q1PPP/6K1 b - - 0 30', take.before + behind - 1, take);
@@ -90,4 +101,34 @@ describe('the Bot king offers his crown', () => {
     expect(crownOffer(after(YIELD_PATIENCE - 1), mated)).toBeNull();
     expect(crownOffer(after(YIELD_PATIENCE), mated)).toBe(17);
   });
+});
+
+/**
+ * Matches recorded on 23 December 2026: Friendly, with Black, against a two-ply club player, Focused and Friendly.
+ * They are the first 30 matches of the club player and six in which the Bot fell six points behind and still won or
+ * drew. The player always played on, so each match also shows what an offer would have given away.
+ */
+describe('the crown offer in recorded matches', () => {
+  it('comes on the recorded turn, and gives away at most one match in twenty that he won or drew', () => {
+    useBrowserNet();
+    let offers = 0, wrong = 0;
+    for (const { player, seed, offer, moves } of matches) {
+      const game = new Game(FIRST_DEAL, PLAIN);
+      let first: number | null = null;
+      for (const lan of ['', ...moves.split(' ')]) {
+        if (lan) expect(game.playLan([lan])).toBe(1);
+        // The search is slow: ask first whether the board alone rules an offer out.
+        if (first !== null || crownOffer(game, ask()) === null) continue;
+        const { timeMs: _clock, ...options } = gameBotOptions(game, 'beginner');
+        resetSearchState();
+        first = crownOffer(game, ask({ thought: search(game.pos, options) }));
+      }
+      expect(first, `${player} ${seed}`).toBe(offer);
+      if (first === null) continue;
+      offers++;
+      if (game.status !== 'checkmate' || game.pos.turn !== 1) wrong++;
+    }
+    expect(offers).toBeGreaterThan(20);
+    expect(wrong / offers).toBeLessThanOrEqual(0.05);
+  }, 60_000);
 });
