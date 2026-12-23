@@ -409,15 +409,15 @@ const CELL_VERT = (s: string): string => s
 const SPRITE_VERT = (s: string): string => CELL_VERT(s)
   .replace('#include <common>', '#include <common>\nvarying vec2 vCardUv;')
   .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCardUv = uv;');
+// The silhouette dilates the painted alpha by uDieCut texels. KdCardAlpha needs map and UV as arguments
+// because this chunk precedes their declarations. Eight softly filtered taps close small gaps.
 const SPRITE_FRAG_PARS = /* glsl */ `
 varying vec2 vCardUv;
 uniform vec2 uTexel; uniform vec2 uEdge; uniform vec2 uLightDir; uniform sampler2D uFibre; uniform vec2 uFibreScale; uniform float uTooth;
 uniform vec3 uDark; uniform vec3 uLit; uniform vec2 uCanvas; uniform vec2 uFoot; uniform float uContact;
-uniform float uCharcoal; uniform float uReady; uniform float uRim;
+uniform float uCharcoal; uniform float uBeast; uniform vec4 uCell; uniform float uReady; uniform float uRim;
 uniform float uFlash; uniform vec3 uFlashColor; uniform vec3 uTint; uniform float uTintAmount;
 uniform float uDieCut; uniform vec3 uCream; uniform vec3 uCut;
-// the card's silhouette: the painted alpha dilated by uDieCut texels (8 taps, a little blurred so they close up)
-// (map and vMapUv are declared after this chunk, so they come in as arguments)
 float kdCardAlpha( sampler2D tex, vec2 uv, float a ) {
   float halo = a;
   for ( int i = 0; i < 8; i ++ ) { float an = float( i ) * 0.78539816 + 0.39269908; halo = max( halo, texture2D( tex, uv + vec2( cos( an ), sin( an ) ) * uDieCut * uTexel, 1.5 ).a ); }
@@ -425,44 +425,47 @@ float kdCardAlpha( sampler2D tex, vec2 uv, float a ) {
 }
 `;
 // colours blend in display space, as the kit's Canvas2D stamp does (a linear blend gives a white sticker halo)
+// Undo premultiplication before grading. Soft texels below the alpha cut stay cream on framed cards.
 const FRONT_SAMPLE = /* glsl */ `
   vec4 spr = texture2D( map, vMapUv );
-  float inside = smoothstep( 0.42, 0.72, spr.a );       // from the old alpha-test cut: stray soft texels stay cream
-  // the upload is premultiplied: back to straight colour in display space
+  float inside = smoothstep( 0.42, 0.72, spr.a );
   vec3 col = min( pow( spr.rgb, vec3( 1.0 / 2.2 ) ) / max( spr.a, 1e-3 ), vec3( 1.0 ) );
 `;
+// A cold glaze colours the existing ink, leaving the darks under ice.
 const FRONT_FINISH = /* glsl */ `
   col *= mix( vec3( 1.0 ), pow( texture2D( uFibre, vCardUv * uFibreScale ).rgb, vec3( 1.0 / 2.2 ) ), uTooth );
   float above = ( uFoot.x - ( 1.0 - vCardUv.y ) * uCanvas.y ) / uFoot.y;
   col = mix( col, vec3( 52.0, 30.0, 14.0 ) / 255.0, uContact * ( 1.0 - smoothstep( 0.0, 0.18, above ) ) );
-  // A cold glaze colours the existing ink. The dark army keeps its darks under ice.
   vec3 tint = uTint.b > uTint.r ? col * ( uTint + vec3( 0.17 ) ) : uTint;
   col = mix( col, tint, uTintAmount * step( 0.5, card ) );
   diffuseColor *= vec4( pow( col, vec3( 2.2 ) ), card );
 `;
+// Soft coverage keeps the printed cut line continuous at 1x DPR. Two inks separate the margin and cut edge.
 const FRONT_MAP = FRONT_SAMPLE + /* glsl */ `
-  // soft coverage of slightly blurred taps, not step(): the printed cut line is continuous, with no stair steps at 1x DPR
   float outN = 0.0;
   for ( int i = 0; i < 8; i ++ ) { float an = float( i ) * 0.78539816; outN = max( outN, 1.0 - smoothstep( 0.2, 0.8, texture2D( map, vMapUv + vec2( cos( an ), sin( an ) ) * uEdge.x * uTexel, 0.75 ).a ) ); }
   float lit = ( 1.0 - outN ) * 0.5 * ( 1.0 - smoothstep( 0.25, 0.75, texture2D( map, vMapUv + uLightDir * ( uEdge.x + uEdge.y * 0.5 ) * uTexel ).a )
                                      + 1.0 - smoothstep( 0.25, 0.75, texture2D( map, vMapUv + uLightDir * ( uEdge.x + uEdge.y ) * uTexel ).a ) );
   col = mix( col, uLit, lit * 0.5 * inside );
   col = mix( col, uDark, outN * 0.6 * inside );
-  // the die-cut margin: cream cardstock outside the paint, a warm cut edge where the card ends
   float card = kdCardAlpha( map, vMapUv, spr.a );
   col = mix( mix( uCut, uCream, smoothstep( 0.45, 0.95, card ) ), col, inside );
 ` + FRONT_FINISH;
+// Keep the colours of the heraldry. Sunlight runs across the high edges of the steel and misses the soles.
+// Cool sky comes from the other side. The offset sample follows the proportions of the original painting,
+// including frames packed into a sheet. The change in value across the Beast's hide catches the sky along
+// its bent limbs. At full draw, light both halves of the fine string from the bow tips to the archer's cheek.
 const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
-    // One dark painted outline. The light cuts into the paint on the right shoulder and reflects blue on the left.
     vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
     vec2 edge = uCharcoal > 0. ? dx * .49 + dy * .87 : dx * uLightDir.x + dy * uLightDir.y;
     vec2 glintOffset = edge * max(1.54, uEdge.y * uTexel.y / max(length(dy), .00001) * 1.26);
     float lit = 1. - smoothstep(.18, .94, texture2D(map, vMapUv + glintOffset, .6).a);
     float sky = 1. - smoothstep(.18, .94, texture2D(map, vMapUv - glintOffset, .6).a);
-    float outN = 1. - smoothstep(.27,.98, min(spr.a, texture2D( map, vMapUv, 1.05 ).a));
-    float ink = smoothstep(.25, .72, dot(col, vec3(.22, .66, .12)));
+    vec4 body = texture2D(map,vMapUv,1.05);
+    float outN = 1. - smoothstep(.27,.98,min(spr.a,body.a));
+    float tone = dot(col, vec3(.22, .66, .12));
+    float ink = smoothstep(.25, .72, tone);
     if (uCharcoal > 0.) {
-      // Darken the broad planes of steel. Leave the coloured leather, eyes and heraldry legible.
       float steel = 1. - smoothstep(.08, .31, max(col.r,col.b) - min(col.r,col.b));
       float level = (uFoot.x - (1. - vCardUv.y) * uCanvas.y) / uFoot.y;
       float high = smoothstep(.15, .72, level);
@@ -471,8 +474,11 @@ const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
       col += vec3(.35,.235,.10) * high * ink * ink;
       col = mix(col, min(col,vec3(.18,.185,.21) + .12 * col), greave * steel);
       col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
-      // The sunset grazes the top of a curved plate before it glints at the edge.
-      // Suppress the return edge on thin spears and the underside of every boot.
+      vec4 neighbour = texture2D(map, vMapUv+vec2(-.039,.045)*uCell.zw*uFoot.y/uCanvas,1.05);
+      float bounce = smoothstep(.08,.33,tone)*(1.-ink)*steel*(1.-greave)*smoothstep(.01,.16,level);
+      float ridge = smoothstep(-.003,.029,body.g-neighbour.g);
+      float skyLight = max(.84-neighbour.a,ridge*uBeast)*(1.-.74*smoothstep(.70,.88,level)*uBeast);
+      col += vec3(.27,.342,.42)*bounce*skyLight*(1.-lit);
       float arc = 1. - texture2D(map, vMapUv + dy * 3.8, 1.45).a;
       float sunward = (1. - .93 * sky) * smoothstep(.39,.81,spr.a) * (.31 + .69 * high) * (1. - .89 * greave);
       col += vec3(.66,.36,.175) * arc * sunward * (.62 + .38 * ink);
@@ -483,15 +489,12 @@ const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
       col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
     }
     if (uReady > 0.) {
-      // Pick out the raised hand and the weapon against the shaded stone. Keep dark mail dark.
       float edgeLight = max(lit, .30 * sky);
       col *= 1. + .064 * ink;
       col = mix(col, vec3(1.20, .98, .59), edgeLight * (.70 - .30 * ink) * inside);
     }
     ${impactRim}
     float card = spr.a;
-    // At full draw the fine string is narrower than a pixel. Catch the sunlight on
-    // the two strands from the steel tips to the archer's cheek in the held painting.
     if (uReady > 1.5) {
       vec2 p = vec2(vCardUv.x,1.-vCardUv.y)*uCanvas - vec2(161.,62.);
       float dist = min(abs(p.y - p.x*.49), abs(p.y + p.x*.62));
@@ -509,6 +512,9 @@ export function frontMap(sh: Sharpness, frameless = false): string {
   if (sh.mode === 'a') return base;
   const bias = sh.lodBias ? `, ${f(sh.lodBias)}` : '';
   // the taps are one screen pixel apart in uv: the filters sharpen the image as the screen shows it, at any mip
+  // Only sharpen solid paint. Dividing the premultiplied taps by their alpha keeps the background out
+  // of the mean. Increase local contrast in the near ranks and lift crushed shadows in perceptual luma.
+  // Scaling RGB by the luma ratio preserves hue and saturation.
   const pass = /* glsl */ `
   {
     vec2 kdX = dFdx( vMapUv ), kdY = dFdy( vMapUv );
@@ -520,19 +526,15 @@ export function frontMap(sh: Sharpness, frameless = false): string {
     vec3 amp = sqrt( clamp( min( mn, 1.0 - mx ) / max( mx, vec3( 1e-4 ) ), 0.0, 1.0 ) );
     vec3 wgt = amp * ( -1.0 / mix( 8.0, 5.0, ${f(sh.cas)} ) );
     vec3 casCol = clamp( ( col + ( cN + cS + cE + cW ) * wgt ) / ( 1.0 + 4.0 * wgt ), 0.0, 1.0 );
-    // only on solid paint: no ring at the silhouette, the die cut stays clean
     float solid = smoothstep( 0.85, 1.0, min( min( tN.a, tS.a ), min( tE.a, tW.a ) ) );
     col = mix( col, casCol, step( 0.5, inside ) * solid );
-    // local contrast on perceptual luma (~L*), weighted to the midtones, and a lift of crushed shadows. The upload is
-    // premultiplied, so rgb / a of the taps and of a coarser mip is the mean colour of the paint alone: the transparent
-    // ground pulls no halo into the edge. RGB scales by the luma ratio, so hue and saturation hold.
     const vec3 kdLum = vec3( 0.2126, 0.7152, 0.0722 );
     float y = pow( max( dot( pow( col, vec3( 2.2 ) ), kdLum ), 1e-5 ), 1.0 / 3.0 );
     float tA = tN.a + tS.a + tE.a + tW.a;
     float fine = tA > 1e-3 ? pow( max( dot( tN.rgb + tS.rgb + tE.rgb + tW.rgb, kdLum ) / tA, 1e-5 ), 1.0 / 3.0 ) : y;
     vec4 tB = texture2D( map, vMapUv, ${f(sh.wideBias)} );
     float wide = tB.a > 1e-3 ? pow( max( dot( tB.rgb, kdLum ) / tB.a, 1e-5 ), 1.0 / 3.0 ) : y;
-    float y2 = y + 4.0 * y * ( 1.0 - y ) * ( ${f(sh.fine)} * ( y - fine ) + ${f(sh.wide)} * ( y - wide ) );
+    float y2 = y + ${frameless ? '(4.+1.05*smoothstep(.0,.8,vCourt.y))' : '4.0'} * y * ( 1.0 - y ) * ( ${f(sh.fine)} * ( y - fine ) + ${f(sh.wide)} * ( y - wide ) );
     y2 += ( 1.0 - smoothstep( 0.12, ${f(sh.liftTop)}, y ) ) * ( pow( max( y2, 0.0 ), 0.82 ) - y2 ) * ${f(sh.lift)};
     col = mix( col, min( col * pow( clamp( y2, 0.0, 1.0 ) / y, 3.0 / 2.2 ), vec3( 1.0 ) ), inside );
   }`;
@@ -737,7 +739,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uFibre: { value: o.paper.map }, uFibreScale: { value: new THREE.Vector2() }, uTooth: { value: TOOTH },
       uDark: { value: displayColor(DARK_HEX) }, uLit: { value: displayColor(LIT_HEX) }, uCanvas: { value: new THREE.Vector2() }, uFoot: { value: new THREE.Vector2(1, 1) },
       uContact: { value: CONTACT }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(FLASH_HEX) },
-      uCharcoal: { value: 0 }, uReady: { value: 0 }, uRim: { value: 0 },
+      uCharcoal: { value: 0 }, uBeast: { value: 0 }, uReady: { value: 0 }, uRim: { value: 0 },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
       uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector4(0, 0, 1, 1) },
@@ -816,7 +818,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   figureGap(uv: THREE.Vector2, reach: number): number {
     const mask = this.prepareMask();
     if (!mask || !this.bank) return 0;
-    const unit = this.width / mask.w, rim = this.frameless ? 0 : dieCutTexels(this.bank) * mask.w / this.bank.canvasSize[0];
+    const unit = this.width * this.root.scale.x / mask.w, rim = this.frameless ? 0 : dieCutTexels(this.bank) * mask.w / this.bank.canvasSize[0];
     return maskGap(mask, uv.x * mask.w, (1 - uv.y) * mask.h, reach / unit, rim) * unit;
   }
   /** The checkmate burst starts on the upper part of the card face. */
@@ -1278,6 +1280,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.bank = bank;
     if (this.U.uReady.value) this.U.uReady.value = bank.id === 'ready-taut' ? 2 : 1;
     this.U.uCharcoal.value = bank.army !== 'black' || bank.character === 'symbol' ? 0 : bank.character === 'pawn' ? .51 : .29;
+    this.U.uBeast.value = bank.character === 'beast' ? 1 : 0;
   }
 
   private applyBank(bank: RuntimeBank): void {
