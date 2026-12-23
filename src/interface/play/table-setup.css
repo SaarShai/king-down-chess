@@ -82,7 +82,6 @@
 .speed-label svg { color: var(--honey); transition: rotate .19s var(--glide); }
 .setup-speed[open] .speed-label svg { rotate: 180deg; }
 .speed-line { text-align: center; }
-.speed-choices legend { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .speed-choices .speed-time { font-size: .93rem; color: inherit; }
 .setup-features { gap: 0; }
 .setup-features .setup-more, .setup-body .setup-feature-edit, .setup-links .kd-button { background: transparent; border: 0; color: var(--honey); font: 700 1.08rem/1.12 var(--font-reading); box-shadow: none; }

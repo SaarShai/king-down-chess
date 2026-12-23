@@ -161,6 +161,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   const speedWords = (value: SpeedPreset) => value === 'off' ? panelText.speedOff : speedSentence(value);
   const speedChoices = choiceGroup(panelText.speed, SPEED_PRESETS.map(value => ({ value, label: value === 'off' ? text.off : SPEED_TIMES[value].label })), draft.options.speed ?? 'off');
   speedChoices.classList.add('speed-choices');
+  speedChoices.querySelector('legend')!.classList.add('kd-sr');
   speedChoices.addEventListener('kd-change', event => {
     const value = (event as CustomEvent<{ value: unknown }>).detail.value;
     if (!isSpeedPreset(value)) return;
