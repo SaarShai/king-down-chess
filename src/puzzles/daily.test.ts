@@ -31,6 +31,8 @@ describe('daily sets: the table', () => {
     for (const [i, set] of DAILY_SETS.slice(26, 35).entries()) {
       for (const id of set) expect(seasonPuzzle(id)!.rules, `set ${i + 27}: ${id} has no card or power`).toEqual({});
     }
+    // 27 December (launch day) and 28 December.
+    for (const set of [28, 29]) expect(seasonPuzzle(DAILY_SETS[set - 1][0])!.goal, `set ${set} warm-up`).toBe('mate-in-1');
     expect(DAILY_SETS).toHaveLength(83);
     const ids = DAILY_SETS.flat();
     expect(ids).toHaveLength(249);
