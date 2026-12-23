@@ -28,7 +28,7 @@ export function judgeSeal(round: SealRound) {
   if (played.lan !== seal.turns[game.history.length - 1]) {
     const answer = wayOut(round);
     game.undo();
-    return { kind: 'miss', line: round.miss(played.move), escape: answer && { first: played, answer } } as const;
+    return { kind: 'miss', line: round.miss(played.move, answer), escape: answer && { first: played, answer } } as const;
   }
   const reply = seal.turns[game.history.length];
   if (reply) {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { parseSq } from '../../../rules/engine';
+import { NAMES, parseSq, typeOf } from '../../../rules/engine';
 import { SealRound } from '../seals';
 import { DraftTurn } from '../turn';
 import { afterWin, judgeSeal } from './sequence';
@@ -66,6 +66,13 @@ it('shows a legal King escape or the forced Knight rescue for every wrong turn, 
       expect(answer.before).toBe(before);
       expect(replies).toContainEqual(answer.move);
       expect(answer.after.turn).toBe(from.turn);
+      // The sentence stands beside this answer. It names the piece that captures, and calls only a King's step an escape.
+      const actor = NAMES[typeOf(before.board[answer.move.from])], taken = answer.move.captures.map(sq => NAMES[typeOf(before.board[sq])]);
+      if (taken.length) expect(verdict.line.toLowerCase()).toContain(`the ${actor} captures your ${taken[0]}.`);
+      else expect(verdict.line).not.toMatch(/captures/);
+      if (/escape/.test(verdict.line)) expect([actor, taken]).toEqual(['king', []]);
+      // Two rows on a phone 320 pixels wide, like the longest line for an escape.
+      expect(verdict.line.length).toBeLessThanOrEqual(62);
       const reply = game.context.toLan(before, answer.move);
       if (lan === 'Sc8xb7') {
         expect(replies).toHaveLength(1);
