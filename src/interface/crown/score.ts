@@ -1,6 +1,6 @@
 import { playEndingCue, type EndingOptions } from '../../render/sfx';
 import { sound } from '../play/fx';
-import { bounce, impact, strike, title } from './beats';
+import { bounce, echoes, impact, strike, title } from './beats';
 
 type Mix = NonNullable<EndingOptions['mix']>;
 type Schedule = (ms: number, action: () => void) => unknown;
@@ -74,9 +74,9 @@ export function stageVoice(hit: boolean, pace: number, signal: AbortSignal): Mix
 export function fallScore(won: boolean, pace: number, signal: AbortSignal, after: Schedule) {
   after(strike - 240, () => sound('swordWhoosh', { volume: .72, pitch: .7 / pace }));
   after(strike, () => sound('swordCleave', { volume: 1.06, pitch: .86 / Math.sqrt(pace) }));
-  after(impact, () => playEndingCue('mateImpact', { mix: stageVoice(true, pace, signal) }));
+  after(impact, () => playEndingCue('mateImpact', { mix: stageVoice(true, pace, signal), echoSeconds: echoes.impact }));
   after(title, () => {
-    if (won) playEndingCue('kingDown', { dur: 1.95 * pace, mix: stageVoice(false, pace, signal) });
+    if (won) playEndingCue('kingDown', { dur: 1.95 * pace, mix: stageVoice(false, pace, signal), echoSeconds: echoes.victory });
     else sound('defeat', { volume: .86, pitch: .88 });
   });
 }
