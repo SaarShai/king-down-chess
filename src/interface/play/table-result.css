@@ -246,6 +246,9 @@
 :root[data-motion='reduce'] .play-game .play-result { animation: none; }
 /* Keep the score under the emblem when the board leaves a shallow strip. */
 :root .play-game .play-result[data-crowned][data-fit~='seal'] .play-result-body h3.crown-crest { --crest-width: min(86%, 26dvh, 236px); }
+/* The Mercy explanation needs a second line. Keep all four actions in reach on short phones. */
+.play-result[data-mercy] .play-result-cause { text-wrap: balance; }
+:root .play-game .play-result[data-mercy][data-fit~='numbers'] .play-result-body h3.crown-crest { --crest-width: min(86%, 22dvh, 216px); }
 :root .play-game .play-result[data-crowned][data-fit~='seal'] .play-result-body .play-result-numbers {
   margin: 0; padding-block: 4px 0;
 }
