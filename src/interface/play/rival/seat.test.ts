@@ -83,3 +83,7 @@ it.each([['pixel', false], ['paper', false], ['pixel', true]] as const)('keeps t
   style.boardStyle = boardStyle; await rival.seated; rival.leave(true);
   expect(removed).toHaveBeenCalledTimes(symbols ? 1 : 0);
 });
+
+it('shows the bareheaded still only on a won result', () => {
+  expect(readFileSync('src/interface/play/rival/seat.css', 'utf8').match(/^.*var\(--bare.*$/gm)).toEqual([expect.stringContaining('.play-result[data-outcome=win]')]);
+});
