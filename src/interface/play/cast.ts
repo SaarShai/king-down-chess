@@ -3,7 +3,9 @@ import type { CardName } from '../../rules/rules';
 
 export function hasDecree(name: string) {
   return name === 'Burn' || name === 'Strike' || name === 'Haste'
+    || name === 'HolyLight' || name === 'Mercy'
     || name === 'Freeze' || name === 'IceWall'
+    || name === 'Mimic' || name === 'Control'
     || name === 'Flight' || name === 'SkyLift' || name === 'Vault' || name === 'Leap';
 }
 

@@ -6,12 +6,12 @@ export function ramp(v: number) {
 
 export interface Point { x: number; y: number }
 
-export type Launch = 'Flight' | 'SkyLift' | 'Leap' | 'Vault';
+export type Launch = 'Flight' | 'SkyLift' | 'Leap' | 'Vault' | 'Mercy';
 
 /** Find the nearest place the mantle can open without hiding either end of the move. */
-export function mantleCentre(king: Point, actor: Point, end: Point) {
+export function mantleCentre(king: Point, actor: Point, end: Point, reach=1.64) {
   const floor=Math.min(king.y, .94);
-  const limit=2.72, reach=1.64;
+  const limit=2.72;
   const near=[actor,end].filter(p => p.y>floor-.69 && p.y<floor+3.52);
   const x=[king.x,-limit,limit,...near.flatMap(p=>[p.x-reach,p.x+reach])];
   let best=0, min=Infinity;
@@ -75,7 +75,7 @@ export function arc(a: Point, b: Point, bend: number, t: number) {
   return { x: t===1 ? b.x : a.x+x*t-y*u, y: t===1 ? b.y : a.y+y*t+x*u, dx: x-y*v, dy: y+x*v };
 }
 
-export interface Scar { square: number; ply: number; from?: number; art?: string; pair?: boolean }
+export interface Scar { square: number; ply: number; from?: number; art?: string; pair?: boolean; control?: boolean }
 
 /** A scorch stays through the reply. Going back to the unplayed position removes it. */
 export function visibleScars(scars: readonly Scar[], ply: number) {

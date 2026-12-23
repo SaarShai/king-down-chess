@@ -87,6 +87,9 @@ export interface TrySpotlight {
 
 export interface TryPieceDraft extends NewGameDraft { spotlight: TrySpotlight; fen: string }
 
+/** Continue restores a try board without the original link or its spotlight. */
+export const isTryScene = (fen: string) => TRY_PIECES.some(piece => SCENES[piece].fen === fen);
+
 /** The defaults of a try link: pieces only (no powers, no cards), the Friendly level, the player is Light. */
 export const TRY_CHOICES: Readonly<Choices> = Object.freeze({ setup: 'pieces', level: 'casual', sideChoice: 'light' });
 

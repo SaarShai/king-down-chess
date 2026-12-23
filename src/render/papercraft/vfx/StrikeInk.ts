@@ -146,6 +146,11 @@ export class Brush {
     this.quad(x, y, x+dx*0.7+u, y+dy*0.7+v, x+dx, y+dy, x+dx*0.7-u, y+dy*0.7-v, color, alpha, cover);
   }
 
+  discard(): void {
+    this.data.fill(0,0,4*STRIDE);
+    this.n = 0;
+  }
+
   finish(): void {
     this.mesh.visible = this.priming || this.n > 0;
     if (!this.n) return;
@@ -173,6 +178,18 @@ export class StrikeInk {
     this.air = new Brush(layer, false, 512);
     // The kneel overlaps both landing clouds, the impact and fourteen folded vanes.
     this.floor = new Brush(layer, true, 384);
+  }
+
+  /** Exercise the brush data path once, before a player can strike. Keep
+   * the priming quad degenerate even if preparation precedes the first draw. */
+  prepare(): void {
+    this.start();
+    this.floor.shade(0,0,.5);
+    this.floor.spot(0,0,1,1,0xd86523,.7);
+    this.air.vignette(0,0,.8);
+    this.air.streak(0,0,.1,.2,.01,0xffddb2,.6);
+    this.air.discard();
+    this.floor.discard();
   }
 
   start(): void {

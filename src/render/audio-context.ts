@@ -1,6 +1,9 @@
 /** One audio context for the page. No imports: Home loads this with the paper skin, before the board code. */
 let shared: AudioContext | null = null;
 const primed = new WeakSet<AudioContext>();
+let ambient = false;
+/** The play page shares the device's silent state and lets other apps keep their music. */
+export function useAmbientAudio() { ambient = true; }
 
 /** The page's audio context. It makes one when the page has Web Audio, and a new one only after a close. */
 export function getSharedAudioContext(): AudioContext | null {
@@ -18,7 +21,8 @@ export function getSharedAudioContext(): AudioContext | null {
 export function unlockSharedAudioContext(): AudioContext | null {
   try {
     const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { audioSession?: { type: string } }) : undefined;
-    if (nav?.audioSession) nav.audioSession.type = 'playback';
+    const category = ambient ? 'ambient' : 'playback';
+    if (nav?.audioSession && nav.audioSession.type !== category) nav.audioSession.type = category;
   } catch { /* audioSession is iOS 17+ Safari only */ }
   const c = getSharedAudioContext();
   if (c && (c.state as string) !== 'running' && c.state !== undefined && typeof c.resume === 'function') {
@@ -42,7 +46,7 @@ export function unlockSharedAudioContext(): AudioContext | null {
 export const hasSharedAudioContext = (): boolean => !!shared && shared.state !== 'closed';
 
 /** Forget the context, for test isolation only. */
-export function resetSharedAudioContextForTest(): void { shared = null; }
+export function resetSharedAudioContextForTest(): void { shared = null; ambient = false; }
 
 /** The dev capture harness sets `globalThis.__kdAudioLog` to an array; each cue then adds one entry. */
 export function traceAudio(kind: string, cue: string, file: string | undefined, pitch: number, volume: number): void {

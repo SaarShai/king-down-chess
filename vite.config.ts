@@ -27,13 +27,13 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 // Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
 // The old title keeps its still kings when their motion is not cached (src/ui/title.ts).
-const firstUse = /\/src\/(?:(?:puzzles\/daily-save|interface\/crown\/(?:fall|preview|quiet|court)|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:practice|finale|book)|field-guide\/page|rival\/(?:seat|deal)|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/pixel\/PixelBoard|render\/papercraft\/(?:Footprints|Landscape|ReadyPose|PixelFigures|decree\/Stage))\.ts|render\/papercraft\/lib\/paper-post\.js|render\/painted\/title-kings\.mjs)$/;
+const firstUse = /\/src\/(?:(?:interface\/crown\/(?:fall|preview|quiet|court)|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:practice|finale|book)|field-guide\/page|rival\/(?:seat|deal)|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/(?:crowd|voices|music)|render\/pixel\/PixelBoard|render\/papercraft\/(?:Footprints|Landscape|ReadyPose|PixelFigures|decree\/Stage))\.ts|render\/papercraft\/lib\/paper-post\.js|render\/painted\/title-kings\.mjs)$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 // /index.html uses these textures. Painted on the current page uses stone-refined-light.
 // Match sources because the small board and the old full board share a filename.
 const legacyStone = (file: OutputBundle[string]) => file.type === 'asset' && file.originalFileNames?.some(path =>
   path === 'docs/2d-first-pieces/board-art/stone-board.webp' || path === 'src/plugin/assets/stone-control.webp');
-const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|foley\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
+const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|(?:foley|crowd|voices|music)\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
 const launchPublic = /^(?:ui\/(?:(?:pieces|marks|card-faces)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
 // Old custom-piece saves still load their figures from ui/workshop. They use the runtime cache.
 const excludedPublic = /^(?:review\/king-down-demo\.mp4|interface\/(?:home-hero-[\w-]+|computer-king-[123]-(?:192|384))\.webp)$/;

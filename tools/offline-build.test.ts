@@ -89,7 +89,16 @@ it('keeps the first lesson available when the player goes offline before opening
   for (const file of [page.fileName, 'assets/learn.css']) expect(selected.precache).toContain(file);
 });
 
-it.each(['interface/play/field-guide/page.ts', 'interface/people/screens/landing.ts', 'interface/daily-puzzles/controller.ts', 'puzzles/daily-save.ts', 'interface/play/title/sky.ts', 'interface/play/title/wind.ts', 'render/painted/title-kings.mjs'])('caches %s on first use and keeps it out of the Home install', path => {
+it('keeps the Daily progress reader in the install even if Home loads it separately', () => {
+  const { bundle, files } = fixture();
+  const reader = chunk('assets/daily-save.js', join(root, 'src/puzzles/daily-save.ts'));
+  bundle[reader.fileName] = reader;
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(reader.fileName);
+  const { precache } = offlineCacheFiles(bundle, root, [...files, reader.fileName]);
+  expect(precache).toContain(reader.fileName);
+});
+
+it.each(['interface/play/field-guide/page.ts', 'interface/people/screens/landing.ts', 'interface/daily-puzzles/controller.ts', 'interface/play/title/sky.ts', 'interface/play/title/wind.ts', 'render/painted/title-kings.mjs'])('caches %s on first use and keeps it out of the Home install', path => {
   const { bundle, files } = fixture();
   const page = chunk('assets/page.js', join(root, `src/${path}`), [], [], ['assets/page.css']);
   bundle[page.fileName] = page;
@@ -172,6 +181,21 @@ it('loads the selection gestures with the match and each bow drawing on demand',
   bundle[code] = chunk(code, join(root, 'src/render/papercraft/ReadyPose.ts'));
   const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, code, ...frames]);
   for (const file of [code, ...frames]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+});
+
+it('defers the score, voices and spectators until their first use', () => {
+  const { bundle, files } = fixture();
+  const examples = { music: 'tune-tense', voices: 'ogre-tap-1', crowd: 'murmur-b' };
+  const audio: string[] = [];
+  for (const [name, sample] of Object.entries(examples)) {
+    const code = 'assets/' + name + '.js';
+    (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(code);
+    bundle[code] = chunk(code, join(root, 'src/render/' + name + '.ts'));
+    audio.push(code, 'audio/' + name + '/' + sample + '.mp3');
+  }
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...audio, 'audio/music/notes.json']);
+  for (const file of audio) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+  expect(allowlist).not.toContain('audio/music/notes.json');
 });
 
 it('caches released character sounds and foley only on first use', () => {

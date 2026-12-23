@@ -46,13 +46,13 @@ import { PaperPicker } from './PaperPicker';
 import { PaperVfx, checkmateTimeline, timelineLeadMs, type PaperTimelineSpec, type PaperVfxPlayOptions, type ResolvedPaperTimeline } from './vfx/PaperVfx';
 import { CARD_PAPER_TIMELINE, resolveActionVfxId } from './vfx/paper-cards';
 import { knightArc } from './vfx/Dive';
-import { powerArc } from './vfx/Elements';
+import { isPowerStep, powerArc } from './vfx/Elements';
 import { clearBehind } from './vfx/Arrow';
 import { chargeTurn, playSwing, StrikePoses } from './vfx/Aim';
 import { fightingMarks } from './vfx/Duel';
 import { prepareDecrees } from './decree/load';
 import { SACRIFICE_PACE } from './vfx/Grace';
-import { PIECE_CHOREOGRAPHY, TIMING, CapturePlans, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
+import { PIECE_CHOREOGRAPHY, TIMING, CapturePlans, sameLineup, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
@@ -488,7 +488,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (action.selfRemove && own) keys.add(own);
     try {
       const next = after ?? rules.makeMove(before, action), king = next.board.findIndex(v => !!v && typeOf(v) === K && colorOf(v) === next.turn);
-      if (king >= 0 && !rules.legalMoves(next).length) keys.add(bowKey(kingDesignOf(rules, next.turn), next.turn ? 'black' : 'white'));
+      // The bow only needs to know whether a reply exists. Stop at the first legal one.
+      if (king >= 0 && ['checkmate','stalemate'].includes(rules.status(next))) keys.add(bowKey(kingDesignOf(rules, next.turn), next.turn ? 'black' : 'white'));
     } catch { /* an odd position: no bow to load */ }
     return [...keys];
   }
@@ -947,7 +948,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     await wait(card.piece.turn(rev, still, { pace }), turnCeiling(rev, pace));
   }
   /** Walk or leap a card (PIECE_CHOREOGRAPHY: its leap arc and stride); stopShort in world units. */
-  async function travel(card: Card, from: number, to: number, facing: string, hopScale = 1, stopShort = 0, fromFacing?: string, opts?: { overrideMs?: number; curve?: (u: number) => number; lift?: (ms: number) => number }): Promise<void> {
+  async function travel(card: Card, from: number, to: number, facing: string, hopScale = 1, stopShort = 0, fromFacing?: string, opts?: { overrideMs?: number; curve?: (u: number) => number; lift?: (ms: number) => number; stride?: (ms: number) => void }): Promise<void> {
     if (!card.symbol && !banksOf(card.character, card.army).length) await wait(loadBanks(card.character, card.army), 350);
     if (skipped || disposed) return;
     const bank = travelBankOf(banksOf(card.character, card.army), card.character, facing);
@@ -961,6 +962,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     await turnToward(card, facing, bank, fromFacing);
     if (skipped || disposed) return;
     if (bank && motionOn() && !reduced) card.piece.play(bank, bank.kind === 'movement' ? { durationMs: ms } : { loop: true });
+    if (ms) opts?.stride?.(ms);
     const arcRatio = ms && opts?.lift ? opts.lift(ms) : hopRatio || c.walkHop || 0;
     await glide(card.piece, from, to, ms, arcRatio > 0 && !reduced ? TILE_SIZE * arcRatio * hopScale : 0, stopShort, 0, opts?.curve ?? ease);
   }
@@ -1047,7 +1049,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const mirrorVfx = powerVfxs.find(id => id === 'card-mirrorb') ?? null;
     const powerVfx = powerVfxs.find(id => id !== 'card-mirrorb') ?? mirrorVfx;
     const kingPower = playsElementCue(action, powerVfx, mirrorVfx);
-    const strikeVfx = resolveStrikeVfx(piece, vfx.hasTimeline);
+    const strikeVfx = resolveStrikeVfx(sheet.kind === 'ranged-capture' ? 'archer' : piece, vfx.hasTimeline);
     let burstShown = false, mirrorShown = false;
     // A spent power (a King power or a card) or a King-design timeline plays the element's cue with it.
     const showPower = () => { burstShown = true; if (kingPower) cues.kingElement(design); };
@@ -1171,7 +1173,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           if (piece==='paladin' && !(armed && gesture())) void mover.piece.play(stillFor(mover),{ immediate:true });
           const contactMs = (archer ? FEEL.archer.leadMs : 300) * factor();
           // The blow: the beat's held frame and thump; a Beast bite by its place in the chain (tiers 1, 2, 3).
-          const beat = contacts[i], tier = piece === 'beast' && step.kind !== 'shove' ? beastComboChoreography(combo + i) : null;
+          const beat = contacts[i], tier = piece === 'beast' && !ranged && step.kind !== 'shove' ? beastComboChoreography(combo + i) : null;
           const hit = { hitStopMs: tier?.hitStopMs ?? beat?.hitStopMs ?? chore.hitStopMs, thump: tier?.cameraThump ?? beat?.thump ?? chore.cameraThump, dir: beat?.dir };
           const swing = piece==='knight' || piece==='paladin';
           const flank = hit.dir && fallSpace(before.board, victimSq, scene.flipped, hit.dir, swing);
@@ -1289,7 +1291,11 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
               onBeat: b => { if (live() && b === (arc.earth ? 'impact' : 'cast')) showPower(); } });
             return arc.height;
           },
-        } : { curve: moveCurve });
+        } : { curve: moveCurve, stride(rideMs) {
+          if (burstShown || !fx() || !isPowerStep(powerVfx)) return;
+          playMirror(); showPower();
+          vfx.play(powerVfx, { actor: mover.piece, toSquare: action.to, rideMs });
+        } });
         if (live()) cast?.hit(action.to);
         land(mover, action.to);
         if (live()) await turnBack(mover, facing);
@@ -1437,6 +1443,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
     setPosition(next, context = rules) {
+      // The local tap has just skipped playback. An unchanged view only
+      // needs to put the selected card down. Leave the other tracks alone.
+      if (skipped && ready && selection[2].length && context===rules && !busy && !fallen && !intro && !introArmed &&
+          !dying.size && !effects.size && !Object.keys(lit).length && !vfx.active && sameLineup(position,next)) {
+        selection = [null, [], []]; applySelection(true);
+        return;
+      }
       pixels?.cancel();
       picker.cancelDrag();
       syncPickTarget();

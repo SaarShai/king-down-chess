@@ -13,6 +13,7 @@ import { lastTurnOf } from '../people/replica';
 import { peopleServer } from '../people/server';
 import { drama, onDrama, type DramaEvents, type DramaName } from './drama';
 import { lastReplySteps, replayController, undoReplayState } from './replay';
+import { enemyRule } from './rule-reasons';
 import { DraftTurn, isDirect } from './turn';
 
 // The play page's real functions run here with the real event bus, game and draft. A name that a test does not give is
@@ -73,7 +74,7 @@ function match(fen: string, { you = 0 as Color, rules = {} as Partial<Rules>, re
     boardReplay: replayController(), replyMotion: () => true, cells: Array.from({ length: 64 }, () => soft), sealing: [], resources: [], choice: [], lastActions: [], replySteps: [], detail: { querySelectorAll: () => [], querySelector: () => null },
     selected: null, inspected: null, thinking: false, ended: false, fault: null, arrangement: undefined, clock: null, coach: null, playingAction: null, endReply: null, endResult: undefined, checkShown: false, keyed: false,
     onlineActive: false, gauntletActive: false, gauntletPrompt: null, gauntletRun: null, gauntletSkill: null, trySpotlight: null, generation: 1, gameLevel: 0, SKILLS: ['casual'],
-    learningEntry: () => ({ short: '' }), stepLines: () => [], effectEndLines: () => [], turnActions: () => [],
+    enemyRule, learningEntry: () => ({ short: '' }), stepLines: () => [], effectEndLines: () => [], turnActions: () => [],
     engine: { cancel() {}, think: async () => ({ move: pick(replies.shift()!), score: 271828, depth: 9, pv: ['271828'] }) }, gameBotOptions: () => ({}), legalBotMove: (_: Game, move: Move) => move, document: { hidden: false },
     later: (_: number, run: () => void) => { run(); }, armResult: () => ({ stop() {}, late: false }), button: () => soft, reducedMotion: () => true, holdMate: () => soft,
     board: { setPosition() {}, skip() {}, play: async (move: Move & { kind?: string }, _after: Position, land?: () => void) => { if (!move.kind) move.captures.forEach(sq => at.onCaptureContact(sq, true)); land?.(); } },
@@ -127,6 +128,17 @@ it('reads an enemy beyond the selected piece’s reach and still stages legal ca
   move('d5');
   expect([at.inspected, at.draft.canFinish]).toEqual([square('d5'), true]);
   expect(refuse).not.toHaveBeenCalled();
+});
+
+it('speaks the checked King rule without ending the active Beast chain', () => {
+  const announce = vi.fn();
+  const { at, move } = match('2s5/KPk5/1N6/2N5/1P6/8/8/8 b - - 0 1', {
+    you: 1, known: { announce, nameOf: () => 'King', sqName, learningEntry: () => ({ short: 'Move one safe square.' }) },
+  });
+  move('c8', 'b7', 'a7');
+  expect(announce).toHaveBeenLastCalledWith('King a7. You never capture the King. Trap him.');
+  move('b6');
+  expect(at.draft.captures).toEqual([square('b7'), square('b6')]);
 });
 
 it('keeps the next Beast capture available after reading a different enemy', () => {

@@ -28,9 +28,9 @@ function screen({ reduce = false, hidden = false, taken = false, start = true, c
   };
   const scope: Record<string, unknown> = {
     saveBlocked: () => false, quietLine: () => undefined, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gauntletPrompt: null,
-    gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, countGame: noop, gameType: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
+    gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, countGame: noop, rememberSoloResult: vi.fn(), gameType: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
     drama: { ended: noop, thinking: noop, replied: noop },
-    game, cpu: () => 1, text: { win: 'You win', loss: 'You lose' },
+    game, onlineActive: false, mercyMate: () => '', cpu: () => 1, text: { win: 'You win', loss: 'You lose' },
     board: { skip: noop, setPosition: noop, play, setMotion: noop }, detail: { querySelector: (selector: string) => narrator[selector] ?? null },
     findKing: () => taken ? -1 : 60, kingSquare: () => 60,
     button: () => { const skip = { classList: { add: noop }, addEventListener: noop, focus: noop, remove: noop }; skips.push(skip); return skip; },
@@ -59,7 +59,7 @@ interface Model { title: string; primary: string[]; secondary: string[] }
 const model = ({ ended, length, canFinish }: { ended: unknown; length: number; canFinish: boolean }) => ({
   trySpotlight: null, rivalName: () => 'Shadow King',
   ended, thinking: false, arrangement: undefined, choice: [], playingAction: null, notice: '', selected: null, inspected: null, shown: null, form: 'tall', onlineActive: false, last: 'Your Rook moves from a3 to a8.',
-  draft: { length, canFinish, position: { board: [] }, armed: null }, armedResource: () => undefined, controls: { help: { textContent: '' } }, writer: { blocked: false, warning: '' },
+  draft: { length, canFinish, steps: [], position: { board: [] }, armed: null }, armedResource: () => undefined, controls: { help: { textContent: '' } }, writer: { blocked: false, warning: '' },
   checkLines: () => ({ mine: false, lines: ['Check: your Rook on a8 attacks Bot Brain’s King on h8.'] }), turnState: () => 'Your turn.', freeText: () => '', stepLines: () => ['Your Rook moves from a3 to a8.'],
   line: (_: string, words: string) => words, text: { win: 'You win', loss: 'You lose', finish: 'End turn', ready: 'Your turn.' },
 });
@@ -73,6 +73,7 @@ it('sounds the horn on a quick End turn only if the staged move has not sounded 
 
 it('holds a checkmate 600 ms with the threat lines and one beat on the mated king, then the fall; the card comes even if the fall never ends', () => {
   const { scope, play, closeIn, card } = screen();
+  expect(scope.rememberSoloResult).toHaveBeenCalledOnce();
   expect(scope.mateHold).toBeDefined();
   expect(closeIn).toHaveBeenCalledOnce();
   vi.advanceTimersByTime(599);
@@ -85,6 +86,7 @@ it('holds a checkmate 600 ms with the threat lines and one beat on the mated kin
   expect(card()).toBe(false);
   vi.advanceTimersByTime(1);
   expect(card()).toBe(true);
+  expect(scope.rememberSoloResult).toHaveBeenCalledOnce();
 });
 
 it('reduced motion: no beat, a plain 300 ms pause with the lines, then the King lies down at once and the card comes', () => {

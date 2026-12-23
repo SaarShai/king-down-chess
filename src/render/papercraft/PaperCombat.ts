@@ -17,18 +17,28 @@ export type PieceName = 'king' | 'queen' | 'rook' | 'bishop' | 'knight' | 'pawn'
 
 /** Read one likely target per idle slice, well before a tap can need the mask.
  * No rendering, and no work once selection changes. Picking itself stays synchronous. */
-export function warmCaptureMasks(squares: readonly number[], find: (sq: number) => { prepareMask(): unknown } | undefined, valid: () => boolean,
+export function warmCaptureMasks(squares: readonly number[], find: (sq: number) => { prepareMask(): unknown; prepareRecoil?(): void } | undefined, valid: () => boolean,
                                  prepare?: (sq: number) => void) {
   if (!squares.length || !globalThis.requestIdleCallback) return;
   let index = 0;
   const next = () => {
     if (!valid()) return;
     const square = squares[index++];
-    find(square)?.prepareMask();
+    const target = find(square);
+    target?.prepareMask();
+    target?.prepareRecoil?.();
     prepare?.(square);
     if (index < squares.length) requestIdleCallback(next);
   };
   requestIdleCallback(next);
+}
+
+/** Reuse a selected view only for an exact repeat. The same army can have
+ * different marks, spent powers or an unfinished chain on the same ply. */
+export function sameLineup(a: Position | null, b: Position): boolean {
+  if (!a || a.turn!==b.turn || a.ply!==b.ply || !a.board.every((code,i)=>code===b.board[i])) return false;
+  const {board: _a, ...first} = a, {board: _b, ...second} = b;
+  return JSON.stringify(first) === JSON.stringify(second);
 }
 
 /** A plain capture's beats depend only on the attacker, endpoints and board
@@ -344,7 +354,8 @@ export function planMoveBeatSheet(before: Position, move: Move, flipped: boolean
     k.add('turn-back', TIMING.turn);
     push({ kind: 'shove', from: move.from, victim: { ...victim }, vfx: c.strikeVfx, recoil: c.recoilKick, advance, atMs: t, durMs: k.end - t, beats: k.beats });
   } else if (move.captures.length) {
-    if (move.from === move.to && c.ranged) push(rangedStep(t, move, piece, flipped));
+    // A Control shot borrows the Archer's action. The real mover stays on its own square.
+    if (move.from === move.to && (c.ranged || (move.power==='control' && move.captures.length===1))) push(rangedStep(t, move, 'archer', flipped));
     else if (move.captures.length > 1) push(chainStep(t, move, piece, flipped));
     else push(meleeStep(t, move, piece, flipped));
   } else if (!move.pushes?.length || move.from !== move.to) {
