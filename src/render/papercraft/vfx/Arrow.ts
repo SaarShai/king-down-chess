@@ -205,7 +205,7 @@ export class Arrow {
     if (!figurePoint(archer,'hand',phase,0,this.world,ms+lead)) fallbackPoint(archer,'paper-shot',0,this.world);
     const hand = air.project(env.layer.worldToLocal(this.world),this.hand);
     const tip = this.point.set(0,0);
-    if (inst.victim && ms>=0 && figurePoint(inst.victim,'chest',phase,0,this.world,ms))
+    if (inst.victim && (ms>=0 || guide) && figurePoint(inst.victim,'chest',phase,0,this.world,ms))
       air.project(env.layer.worldToLocal(this.world),tip);
     const line = arrowPath(hand,tip,flight,draw);
     const path = guide?.trace(air,hand,tip,ms,flight,draw) ?? line;

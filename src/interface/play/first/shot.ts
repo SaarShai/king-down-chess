@@ -4,7 +4,7 @@ import { reducedMotion } from '../fx';
 import type { SealRound } from '../seals';
 import type { Point } from '../board-cursor';
 import { flightGuides } from '../../../render/papercraft/vfx/Arrow';
-import { bowFlight, firstFlight, shotCurve } from './flight';
+import { bowFlight, shotCurve } from './flight';
 import { captureMarks } from './targets';
 import './shot.css';
 
@@ -19,11 +19,11 @@ export function shots(round: SealRound) {
 /** The second shot has the same flight, with no forecast on the resting board. */
 export function guideFlight(screen: HTMLElement, onLit?: () => void) {
   let canvas: HTMLCanvasElement | null = null;
-  let guide = firstFlight;
+  let guide: ReturnType<typeof bowFlight> | undefined;
   const off = onDrama('moveStaged', move => {
     if (move.piece !== 'archer' || !move.captured.length) return;
     canvas = screen.querySelector('[data-engine=papercraft] canvas');
-    guide = onLit ? bowFlight(onLit) : firstFlight;
+    guide = bowFlight(onLit);
     if (canvas) flightGuides.set(canvas, guide);
   });
   return () => {
