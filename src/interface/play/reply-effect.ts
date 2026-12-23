@@ -1,0 +1,82 @@
+import { checkersOf } from '../../move-text';
+import type { GameRules } from '../../game-rules';
+import { cardLender } from '../../render/effects/card-action';
+import { file, followSq, rank, sqName, typeOf, type Move, type Position } from '../../rules/engine';
+import { pieces, spentName } from './texts';
+
+type Step = { pos: Position; move: Move };
+const name = (pos: Position, sq: number) => pieces[typeOf(pos.board[sq])]?.name;
+const article = (word: string) => (/^[aeiou]/i.test(word) ? 'an ' : 'a ') + word;
+
+/** The blockers on the recorded Hop or Leap ray, before the capture. */
+function jumped({ pos, move: { from, to } }: Step) {
+  const dx = file(to) - file(from), dy = rank(to) - rank(from);
+  const stride = Math.sign(dx) + 8 * Math.sign(dy);
+  const blockers: string[] = [];
+  for (let i = 1; i < Math.max(Math.abs(dx), Math.abs(dy)); i++) {
+    const piece = name(pos, from + i * stride);
+    if (piece) blockers.push(piece.toLowerCase());
+  }
+  return blockers.length === 1 ? article(blockers[0]) : `${blockers.length} pawns`;
+}
+
+/** One committed opponent turn in play order. A free mark can move or disappear before handover. */
+export function replyEffect(rules: GameRules, steps: readonly Step[]): string {
+  const index = steps.findIndex(step => step.move.power);
+  if (index < 0) return '';
+  const step = steps[index], { pos, move } = step, { from, to, captures, promo } = move;
+  const next = steps[index + 1]?.move;
+  const follow = next && !next.pass ? next : undefined;
+  const title = spentName(move), piece = name(pos, from), end = sqName(to);
+  const target = captures.length ? `your ${name(pos, captures[0])} on ${sqName(captures[0])}` : '';
+  switch (move.power) {
+    case 'burn': case 'firestarter': return `${title} captured ${target}.`;
+    case 'vault': case 'leap':
+      return `${title}: the ${piece} jumped ${jumped(step)} ${target ? 'and captured ' + target : 'to ' + end}.`;
+    case 'freeze': case 'ward': {
+      const sq = follow ? followSq(follow, to) : to;
+      if (sq < 0) return `${title} marked the ${piece} on ${end}, which then left the board.`;
+      const what = follow?.from === to && follow.promo ? pieces[follow.promo].name : piece;
+      return move.power === 'freeze' ? `${title}: your ${what} on ${sqName(sq)} cannot move this turn.`
+        : `${title} protects the ${what} on ${sqName(sq)} from capture this turn.`;
+    }
+    case 'firewall': return `${title} prevents you from capturing this turn.`;
+    case 'strike': return `${title}: the ${piece} moved like a Queen to ${end}.`;
+    case 'flight': return `${title}: the ${piece} flew from ${sqName(from)} to ${end}.`;
+    case 'march': return `${title}: a pawn moved two squares to ${end}${promo ? ' and became a ' + pieces[promo].name : ''}.`;
+    case 'haste': return `${title}: the ${piece} moved to ${end}${follow ? ', then to ' + sqName(follow.to) : ''}.`;
+    case 'rally': return `${title} moved the ${piece} to ${end}${follow ? ' and the ' + name(steps[index + 1].pos, follow.from) + ' to ' + sqName(follow.to) : ''}.`;
+    case 'sacrifice': return `${title}: the ${pieces[promo!].name} returned in place of a pawn on ${end}.`;
+    case 'salvation': return `${title} brought back the ${pieces[move.drop!].name} on ${end}.`;
+    case 'morphp': return `${title}: the pawn on ${end} became a ${pieces[promo!].name}.`;
+    case 'curse': return `${title} moved your ${piece} from ${sqName(from)} to ${end}.`;
+    case 'skylift': return `${title} swapped the ${piece} on ${sqName(from)} with the ${name(pos, to)} on ${end}.`;
+    case 'quake': {
+      const count = move.pushes!.length;
+      return `${title} pushed ${count} ${count === 1 ? 'piece' : 'pieces'} away from ${end}.`;
+    }
+    case 'mimic': case 'control': {
+      // Several allies may match. Describe the movement without claiming which one was chosen.
+      const lender = cardLender(rules, pos, move);
+      const like = lender == null ? 'another piece' : article(name(pos, lender));
+      if (captures.length > 1) return `${title}: the ${piece} captured ${captures.length} pieces like a Beast.`;
+      if (target) return `${title}: the ${piece} captured ${target} like ${like}.`;
+      return `${title}: the ${piece} moved like ${like} to ${end}.`;
+    }
+    default: return '';
+  }
+}
+
+export function hasPowerReply(history: readonly Step[], player: number) {
+  for (let i = history.length - 1; i >= 0 && history[i].pos.turn !== player; i--) {
+    if (history[i].move.power) return true;
+  }
+  return false;
+}
+
+export function replyCheck(rules: GameRules, pos: Position) {
+  const attacks = checkersOf(rules, pos);
+  if (attacks.length !== 1) return attacks.length ? 'Double check!' : 'Check!';
+  const { sq } = attacks[0];
+  return `Check from the ${name(pos, sq)} on ${sqName(sq)}.`;
+}

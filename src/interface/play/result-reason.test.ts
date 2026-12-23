@@ -138,3 +138,18 @@ it('reads a long match without changing it', () => {
   expect(resultReason(game, 1, { resigned: 1 })).toBeNull();
   expect([JSON.stringify(game.history.map(h => h.lan)) === before, game.pos === pos, game.history.length]).toEqual([true, true, 300]);
 });
+
+it('names the Queen lost to Burn even after a recapture and a later Beast loss', () => {
+  const game = match('6k1/5ppp/1r6/b7/1S1Q4/8/5PPP/R2R2K1 b - - 0 1', '', powers('Mercy', 'Darkness', [[], ['Burn']]));
+  act(game, 'burn', 'd4');
+  expect(game.playLan(['Rd1xd4', 'Ba5xb4'])).toBe(2);
+  expect(text(game, 0, lost)).toBe('The Rook captured your Queen with Burn on move 1.');
+});
+
+it('keeps the Queen capture as the reason after checkmate', () => {
+  const game = match('6k1/5ppp/1r6/8/3Q4/8/P4PPP/6K1 b - - 0 1', '', { ...PLAIN, hands: [[], ['Burn']] });
+  act(game, 'burn', 'd4');
+  expect(game.playLan(['a2-a3', 'Rd4-d1'])).toBe(2);
+  expect(game.status).toBe('checkmate');
+  expect(text(game, 0)).toBe('The Rook captured your Queen with Burn on move 1.');
+});

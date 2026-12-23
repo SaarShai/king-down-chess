@@ -362,7 +362,7 @@ try {
     note(`default / at ${viewport.width}x${viewport.height}: 0 Learn nodes, 0 controller chunk loads, 0 ${KEY} writes`);
     if (viewport.width === 1280) {
       await hit44(page, '.home-learn', 'Home Learn');
-      await hit44(page, '.home-quick', 'Play Bot Brain');
+      await hit44(page, '.home-quick', 'Play the Archer exercise');
       await hit44(page, '.home-practice', 'Home Practice');
       // Learn opens the map while an opening puzzle is still to do.
       await page.locator('.home-learn').click();

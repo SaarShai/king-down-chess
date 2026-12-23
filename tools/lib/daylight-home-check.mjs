@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { minTarget, noSidewaysScroll, trapErrors, assertNoErrors } from './checks.mjs';
 
-// New game opens setup. Play Bot Brain starts immediately.
+// New game opens setup. Play starts immediately.
 export const newGame = page => page.locator('.play-home:not(.shell-departing) :is(.home-hero-new, .home-side-new)');
 export const setupTable = page => page.locator('dialog.new-game-panel[open]');
 /** Check that the Friend shortcut opens setup with the right opponent. */

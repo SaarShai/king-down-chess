@@ -131,11 +131,11 @@ try {
     for (const [save, kept] of cases) {
       const { page, context, driver } = await open(save, kept);
       assert.equal(await button(page, text.resume).count(), 0, 'no Continue row');
-      assert.equal(await button(page, /^Play Bot Brain\b/).count(), 1, 'the main action starts a new game');
+      assert.equal(await button(page, text.playBot).count(), 1, 'the main action starts a new game');
       await page.getByText(text.kept, { exact: true }).waitFor();
       const stored = await page.evaluate(() => [localStorage.getItem('kingdown.save'), localStorage.getItem('kingdown.save.kept')]);
       assert.equal(stored[1], stored[0], 'the copy holds the newest bytes');
-      assert.ok(await driver.startGame(), 'Play Bot Brain opens the full board'); await ready(page);
+      assert.ok(await driver.startGame(), 'Play against the Bot opens the full board'); await ready(page);
       assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save.kept')), stored[0], 'a new game keeps the rejected bytes');
       await context.close();
     }

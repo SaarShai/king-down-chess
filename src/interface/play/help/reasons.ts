@@ -1,9 +1,11 @@
 import { A, B, G, K, L, M, N, O, P, Q, R, S, colorOf, file, piece, rank, sqName, typeOf, type Color, type Move } from '../../../rules/engine';
 import { boardStates } from '../../../render/effects/states';
 import { armKey, targetOf, type DraftTurn } from '../turn';
+import { powerRefusal } from '../power-refusal';
 import { pieces, text } from '../texts';
 
 const lines = {
+  power: 'A power prevents that move.',
   frozen: 'Frozen for its next turn.',
   'no-moves': 'No move now',
   path: 'This piece cannot move there.',
@@ -144,6 +146,8 @@ export function refusalReason(
   const type = source == null ? null : typeOf(pos.board[source]);
   if (enemy && type != null && type !== K && typeOf(target) === G && context.rules.guardImmune) return reason('guard');
 
+  const power = source != null && (enemy || !target) && powerRefusal(draft, source, square);
+  if (power) return reason('power', power);
   const matches = (move: Move) => !move.pass && move.from === actor && armKey(move) === draft.armed
     && (actor !== source || (draft.chain
       ? draft.captures.every((sq, i) => move.captures[i] === sq) && move.captures[draft.captures.length] === square

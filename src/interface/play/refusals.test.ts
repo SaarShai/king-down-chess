@@ -1,3 +1,7 @@
+import { refusalReason } from './help/reasons';
+import { checkLines } from './texts';
+import type { PowerName } from '../../rules/engine';
+
 import { expect, it } from 'vitest';
 import { Game } from '../../game';
 import { POWERS_BALANCED } from '../../rules/rules';
@@ -52,4 +56,37 @@ it('Burn and Mirror do not use an Archer shooting refusal', () => {
 it('a wrong next bite keeps the chain and its legal continuation', () => {
  const draft=fixture('7k/7p/5p2/4p3/3S4/8/8/K7 w - - 0 1');draft.bite(parseSq('d4'),parseSq('e5'));
  const before=structuredClone(draft.position);expect(refusalForTap(draft,parseSq('d4'),parseSq('g5'))).toBe('Capture a ringed enemy next to the Beast. Up to 3 captures per turn.');expect(draft.position).toEqual(before);expect(draft.targets(parseSq('d4'))).toContain(parseSq('f6'));
+});
+
+function powered(fen: string, white: PowerName, black: PowerName) {
+  const seat = (power: PowerName) => ({ king: power === 'Mercy' || power === 'HolyLight' ? 'Spirit' as const : 'Shadow' as const, power });
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [seat(white), seat(black)] });
+  game.load(game.context.fromFen(fen + ' w - - 0 1'));
+  return new DraftTurn(game);
+}
+
+it.each([
+  ['8/8/8/8/8/8/4k3/R3K3', 'Mercy', 'Darkness', 'e1', 'e2', 'With Mercy, your King captures only pawns and Guards.'],
+  ['7k/8/8/8/8/8/4r3/R3K3', 'Mercy', 'Darkness', 'e1', 'e2', 'With Mercy, your King captures only pawns and Guards.'],
+  ['4k3/4n3/8/8/8/8/8/K3R3', 'Darkness', 'HolyLight', 'e1', 'e7', 'Holy Light protects that piece from capture.'],
+  ['8/8/8/8/8/4k3/3P4/K7', 'Mercy', 'HolyLight', 'd2', 'e3', 'Holy Light protects the enemy King from pawns.'],
+  ['7k/8/8/8/8/4n3/3P4/K7', 'Darkness', 'Mercy', 'd2', 'e3', 'With Darkness, your pawns capture only straight ahead.'],
+  ['7k/8/8/8/8/4n3/8/R3K3', 'Darkness', 'Mercy', 'e1', 'e3', 'With Darkness, your King needs two empty squares to move two steps.'],
+  ['7k/8/8/8/8/4n3/4P3/R3K3', 'DeathTouch', 'Mercy', 'e1', 'e3', 'Death Touch needs an empty square between your King and its target.'],
+  ['7k/8/8/8/8/8/8/R3K1n1', 'DeathTouch', 'Mercy', 'e1', 'g1', 'Death Touch reaches two squares only straight ahead or back.'],
+] as const)('names the power on an illegal tap %s', (fen, white, black, from, to, line) => {
+  const draft = powered(fen, white, black), source = parseSq(from), square = parseSq(to);
+  expect(draft.at(source, square)).toEqual([]);
+  expect(refusalForTap(draft, source, square)).toBe(line);
+  expect(refusalReason({ draft, player: 0 }, { kind: 'board', source, square })).toEqual({ code: 'power', line });
+});
+
+it('explains adjacent Mercy checks and two-square Death Touch, and leaves pawn captures legal', () => {
+  const lines = (d: DraftTurn) => checkLines(d.game.context, d.position).lines.join(' ');
+  expect(lines(powered('8/8/8/8/8/8/4k3/R3K3', 'Mercy', 'Darkness'))).toBe('Check from the King on e2. With Mercy, your King cannot capture it.');
+  expect(lines(powered('8/8/8/8/8/4k3/8/R3K3', 'Mercy', 'DeathTouch'))).toContain('Death Touch');
+  const pawn = powered('7k/8/8/8/8/8/4p3/R3K3', 'Mercy', 'Darkness');
+  expect(lines(pawn)).toContain('Darkness');
+  expect(lines(pawn)).not.toContain('Mercy');
+  expect(pawn.at(parseSq('e1'), parseSq('e2'))).toHaveLength(1);
 });
