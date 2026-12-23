@@ -1,0 +1,29 @@
+.rival-seat img.rival-deal {
+  inset: 1% auto auto -44%; width: 150%; opacity: 0; transform-origin: 65% 90%;
+}
+.rival-card {
+  position: absolute; z-index: 11; pointer-events: none; user-select: none;
+  --corner: min(9px, 9%);
+  --cut: polygon(var(--corner) 0, calc(100% - var(--corner)) 0, 100% var(--corner), 100% calc(100% - var(--corner)),
+    calc(100% - var(--corner)) 100%, var(--corner) 100%, 0 calc(100% - var(--corner)), 0 var(--corner));
+  background: linear-gradient(135deg, #ffc561, #fff3bd, #bd8030, #ffd67d 77%, #a45e1f);
+  clip-path: var(--cut); isolation: isolate;
+}
+.rival-card::before, .rival-card span {
+  content: ''; position: absolute; inset: 2px; clip-path: var(--cut);
+  background: #082128 url('/ui/cards/back.webp') center / cover no-repeat;
+}
+.rival-card span {
+  background-color: #082128; box-shadow: inset 0 0 0 1.5px #2f1d0c, inset 0 0 12px #1f0e08ce;
+}
+.rival-card b {
+  position: absolute; inset: 2px; display: grid; align-content: end; justify-content: center; clip-path: var(--cut);
+  padding: 0 0 .25em; background: linear-gradient(transparent 42%, #0a181fc7 83%, #071824f5);
+  font: 700 1em/1.1 var(--font-title); color: #fff2c8; text-shadow: 0 1px 3px #07151a; white-space: nowrap;
+}
+.play-game:has(> .rival-card[data-still]) .play-opponent-group > :is(strong,.play-power) { opacity: 0; }
+.play-game[data-rival] .play-rival-mark { width: 20px; height: 30px; border: 1px solid #f4cb86; }
+.play-game[data-rival] .play-rival-mark:nth-child(1) { left: -6px; transform: rotate(-22deg); }
+.play-game[data-rival] .play-rival-mark:nth-child(2) { left: 3px; transform: translateY(-3px) rotate(-6deg); }
+.play-game[data-rival] .play-rival-mark:nth-child(3) { left: 12px; transform: translateY(-3px) rotate(8deg); }
+.play-game[data-rival] .play-rival-mark:nth-child(4) { left: 21px; transform: rotate(22deg); }
