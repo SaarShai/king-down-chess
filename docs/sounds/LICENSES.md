@@ -115,6 +115,11 @@ The handclaps combine original percussion with [Kenney RPG Audio](https://kenney
 The game uses original English lines for 17 figures. Both armies share the 193 files in `public/audio/cast/`.
 Each scene was made as a short video in Google Flow on the owner's subscription. Only its cleaned and cut sound ships; the pictures do not.
 The owner decided on 23 December 2026 to ship these voices, on from the start. The Google Flow terms that we found have no clear line about sound taken from a video; this table records the source.
+Google's help page for [Google Flow](https://support.google.com/flow/answer/16353333), read on 23 December 2026, answers the question of
+commercial use with the [Terms of Service](https://policies.google.com/terms) (effective 30 July 2026): Google does not claim ownership of
+the original content. It names no ban on commercial use and no credit line. **Weaker than the music:** the page does not list commercial use
+as a right of the plan, and it says nothing about using only the sound. Generated video always carries an invisible mark.
+Do not present the voices as recorded actors.
 The production record is `lanes/sound-lead` of the owner's thousand run.
 
 | File | Line | Source |
@@ -315,14 +320,31 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 
 ## Music for the board
 
-The composer supplied these project masters for the listening trial. The game uses stereo MP3s with loop handles.
-Each file keeps the timing and notes of its source. The original recording's release terms still need confirmation.
+**First Take** is the source recording of the match music: "The Crown Holds", made on 1 December 2026 in Google Flow Music
+(then Producer.ai) at the owner's request. It is a generated recording; no person plays on it. How we know:
+- The master (`runs/ambience-music-options/banked/the-crown-holds-first-take.wav`, not in the repository) carries a signed origin record
+  (C2PA) from Producer.ai that marks it as generated audio, plus the date 2026-12-01 and the name of the owner's account.
+- On that day the owner asked for music with the credits of his Google AI Ultra subscription.
+- On 23 December 2026 the owner's signed-in Flow Music page showed the same account with the badge of the Member plan.
+
+What Google publishes, read on 23 December 2026:
+- [Google AI Ultra benefits](https://support.google.com/googleone/answer/16286513?hl=en): Ultra members get the Member plan of Flow Music.
+  Commercial use rights are in its list of benefits. The page names no credit line and no limit for games.
+- [Flow Music pricing, FAQ](https://www.flowmusic.app/pricing): Google does not claim ownership of the original content. The user answers
+  for the law and for the rights of others.
+- [Google Terms of Service](https://policies.google.com/terms), effective 30 July 2026, and the
+  [Generative AI Prohibited Use Policy](https://policies.google.com/terms/generative-ai/use-policy) apply. Do not present generated
+  content as made by a person.
+
+So the four match files may be public in the game, also in a commercial one. Google states the right as a plan benefit, not as a
+detailed licence: it does not say what happens to a song after the plan ends, and it promises no exclusive right to the tune.
+**The West Gate** and the answers hold no part of the recording and no samples: our own code makes every sound.
 
 | File in `public/audio/music/` | Source | Use |
 | --- | --- | --- |
-| `gate.mp3` | The West Gate, original menu score and local instruments, 92 BPM. | Project audition |
-| `tune-calm.mp3` | First Take, bars 27–42, Calm arrangement, 105 BPM. | Project audition |
-| `tune-tense.mp3` | First Take, bars 27–42, Tense arrangement, 105 BPM. | Project audition |
-| `tune-battle.mp3` | First Take, bars 27–42, Battle arrangement, 105 BPM. | Project audition |
-| `tune-last.mp3` | First Take, bars 27–42, Last stand arrangement, 105 BPM. | Project audition |
+| `gate.mp3` | The West Gate: own score and own synthesis, 92 BPM, 23 December 2026. No recording, no samples. | Original work |
+| `tune-calm.mp3` | The tune and chords of First Take, bars 27–42, on own string models, 105 BPM. Holds no audio of the recording. | Google AI Ultra plan, commercial use rights |
+| `tune-tense.mp3` | As Calm, with a second own part. Holds no audio of the recording. | Google AI Ultra plan, commercial use rights |
+| `tune-battle.mp3` | The First Take recording itself, bars 27–42, with own strings under it. | Google AI Ultra plan, commercial use rights |
+| `tune-last.mp3` | The First Take recording itself, bars 27–42, with own strings and a higher own part. | Google AI Ultra plan, commercial use rights |
 | `answers.mp3` | Twenty short answers to a capture, a loss, a check and a power in five chords, original phrases on own string and mallet models, 105 BPM. | Original work |
