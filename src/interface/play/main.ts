@@ -2609,7 +2609,7 @@ function drawCheckIn(pos: Position) {
  */
 function holdMate(square: number, then: () => void, tracking = false, heardCheck = false): Effect {
   const reduce = reducedMotion(), beat = reduce || tracking ? undefined : closeIn(cells[square].getBoundingClientRect());
-  if (!reduce && !heardCheck) cue('check', { volume: .37, pitch: .96 });
+  if (!reduce && !heardCheck) cue('check', { volume: .37 });
   const end = () => { clearTimeout(timer); beat?.cancel(); if (mateHold === hold) mateHold = undefined; };
   const timer = setTimeout(() => hold.finish(), reduce ? 300 : 600);
   const hold: Effect = mateHold = { cancel: end, finish: () => { end(); then(); } };

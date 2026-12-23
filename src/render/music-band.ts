@@ -1,5 +1,5 @@
 import { traceAudio } from './audio-context';
-import type { Heat } from './music-heat';
+import { HEATS, type Heat } from './music-heat';
 import { answerAt, grid, level, lineAfter, loopStart, setting, type Answer, type Place, type Score } from './music-score';
 
 /** Keep the slope up to the requested boundary when another turn arrives during a crossfade.
@@ -73,7 +73,8 @@ export class Band {
   position(at: number) { return (Math.max(at, this.since) - this.origin) % this.clock.loop; }
   nextBar() { return lineAfter(this.origin, this.clock.bar, this.ctx.currentTime); }
 
-  mix(heat: Heat, bars = 1) {
+  /** A jump over a mood takes two bars. */
+  mix(heat: Heat, bars = Math.abs(HEATS.indexOf(heat) - HEATS.indexOf(this.heat)) > 1 ? 2 : 1) {
     if (heat === this.heat) return;
     const at = this.ctx.currentTime < this.since ? this.since : this.nextBar();
     const seconds = this.clock.bar * bars;
