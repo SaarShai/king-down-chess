@@ -1,0 +1,76 @@
+import atlas from '../pixel/atlas.json';
+import type { Sole } from './FootLight';
+
+type Cell = readonly [x: number, y: number, width: number, height: number, pivot: number, below?: number];
+export const cells = atlas.frames as unknown as Record<string, Cell>;
+export const attacks = atlas.attacks as Record<string, { ms: number[]; hit: number; reach: number; up: number; shot?: string }>;
+export const height = atlas.foot;
+export const pitch = atlas.square;
+export const breathMs = 340;
+export const breath = (beat: number, index: number) => Number((beat + index * 3) % 4 > 1);
+
+/** Fit all eight ranks together. A king needs 66 rows, even behind another king.
+ * Each foot may slide within the bottom part of its own tile. Only the viewport
+ * changes this grid. Camera recoil and travel never change the pixel pattern. */
+export function fitRanks(rows: number[], width: number) {
+  const gap = Math.max(1, Math.round(width * .026));
+  const room = width * .115;
+  let limit = width - gap;
+  for (let i = 0; i < rows.length; i++) {
+    for (let j = i + 1; j < rows.length; j++) {
+      limit = Math.min(limit, (rows[j] - rows[i] + 2 * room) / (j - i) - gap);
+    }
+  }
+  const whole = Math.floor(limit / height);
+  // When the next whole block would cover a neighbour, keep every edge on a
+  // device pixel. Sample nearest about the pivot so the same foot never crawls.
+  const size = whole > 0 && whole * height >= .82 * limit ? whole * height : Math.max(1, Math.floor(limit));
+  const step = size + gap;
+  const feet = rows.map((y, i) => {
+    let lower = y, upper = y;
+    for (let j = 0; j < i; j++) lower = Math.max(lower, rows[j] + (i - j) * step);
+    for (let j = i + 1; j < rows.length; j++) upper = Math.min(upper, rows[j] - (j - i) * step);
+    return (lower + upper) / 2;
+  });
+  return { zoom: size / height, feet };
+}
+
+/** The two darkest strips of the drawn soles, expressed in hundredths of body height. */
+export function soles(alpha: Uint8ClampedArray, w: number, h: number, pivot: number): Sole[] {
+  const runs: [number, number][] = [];
+  for (let x = 0; x < w; x++) {
+    if (!alpha[(h - 1) * w + x] && !alpha[(h - 2) * w + x]) continue;
+    const prev = runs.at(-1);
+    if (prev && x - prev[1] < 3) prev[1] = x + 1;
+    else runs.push([x, x + 1]);
+  }
+  if (!runs.length) return [[-15, 15, 0]];
+  // A paw can end in several toes. Keep the largest separation.
+  while (runs.length > 2) {
+    let at = 1;
+    for (let i = 2; i < runs.length; i++) if (runs[i][0] - runs[i-1][1] < runs[at][0] - runs[at-1][1]) at = i;
+    runs[at-1][1] = runs[at][1];
+    runs.splice(at, 1);
+  }
+  return runs.map(([a,b]) => [(a - pivot) * 100 / h, (b - pivot) * 100 / h, 0]);
+}
+
+/** Preserve the drawn timing either side of the game's actual contact beat.
+ * Holding the beat freezes the first contact drawing with the blow. */
+export function swingFrame(key: string, elapsed: number, span: number, landed: boolean): number {
+  const { ms, hit } = attacks[key];
+  const start = landed ? hit : 0, end = landed ? ms.length : hit;
+  let duration = 0;
+  for (let i = start; i < end; i++) duration += ms[i];
+  let time = duration * Math.max(0, elapsed) / Math.max(1, span);
+  for (let i = start; i < end; i++) {
+    if (time < ms[i]) return i;
+    time -= ms[i];
+  }
+  return end - 1;
+}
+
+export function attackSide(fromX: number, toX: number, left: boolean) {
+  const side = Math.sign(toX - fromX) || (left ? -1 : 1);
+  return Math.abs(toX - side) > 3.7 ? -side : side;
+}

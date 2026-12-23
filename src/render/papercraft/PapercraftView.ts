@@ -63,6 +63,7 @@ import { FEEL, FEEL_PORT, feelEase } from './feel-mix';
 import type { PreparePieceDrag } from '../tap';
 
 export interface PapercraftBoardOptions {
+  figures?: Awaited<ReturnType<typeof import('./PixelFigures').loadFigures>>;
   soloResult?: () => boolean;
   liveInput?: boolean;
   prepareDrag?: PreparePieceDrag;
@@ -348,6 +349,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   let movableCache: { pos: Position | null; squares: Set<number> } = { pos: null, squares: new Set() };
   const HOVER_LIFT = TILE_SIZE * 0.045;
   const cards = new Map<number, Card>();
+  const pixels = options.figures?.(scene, cache, () => !busy && !disposed && motionOn());
   const dying = new Set<AnimatedPaperPiece>();
   const skips = new Set<() => void>();
   const effects = new Map<number, { kind: 'frozen' | 'protected'; turns: number }>();
@@ -426,6 +428,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const key = (c: string, a: string) => `${c}:${a}`;
   function banksOf(character: string, army: string): readonly RuntimeBank[] { return bankCache.get(key(character, army)) ?? []; }
   function loadBanks(character: string, army: string): Promise<RuntimeBank[]> {
+    if (pixels) return Promise.resolve([]);
     const k = key(character, army);
     const have = bankCache.get(k);
     if (have) return Promise.resolve(have);
@@ -448,10 +451,11 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   // selected card can make, a played move's victims, and the King that the move mates. A move pins its sheets until it
   // ends; a card that shows a sheet pins it itself. A sheet that is not in the cache at the contact keeps the old death.
   const moments = options.moments ?? createMomentIndex();
-  void moments.load();
+  if (!pixels) void moments.load();
   const sheetUrl = (key: string) => { const pack = moments.pack(key); return pack ? moments.base + pack.image : null; };
   /** Load a pack's sheet into the sprite cache. True when it is there. */
   async function loadSheet(key: string): Promise<boolean> {
+    if (pixels) return false;
     await moments.load();
     const url = sheetUrl(key);
     if (!url || disposed) return false;
@@ -464,6 +468,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
   /** The card bank of a pack whose sheet is in the cache, at the board height of the bank the card shows (no size jump). */
   function momentFor(card: Card, key: string | null): MomentBank | null {
+    if (pixels) return null;
     const pack = key ? moments.pack(key) : undefined, url = key && sheetUrl(key), shown = card.piece.currentBank;
     if (!pack || !url || !shown || card.symbol || !cache.has(url)) return null;
     // the lying figure is not his standing height: his still is
@@ -492,7 +497,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
 
   // ----- cards ---------------------------------------------------------------------------------------------------
   function stillFor(card: Pick<Card, 'character' | 'army' | 'symbol'>): RuntimeBank {
-    return card.symbol ?? stillBankOf(card.character, card.army);
+    return card.symbol ?? pixels?.still(card.character, card.army) ?? stillBankOf(card.character, card.army);
   }
   // The same source first supplies a letter, then the illustrated icon. Cache by image
   // and resolve codes as they appear, including a promotion or a later position.
@@ -531,7 +536,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
   function makeCard(square: number, value: number, rise: boolean): Card {
     const character = characterOf(value, kings), army = armyOf(value), symbol = symbols?.(value);
-    const piece = new AnimatedPaperPiece({ ...scene.pieceOptions(!!symbol), reducedMotion: stillBoard(), square, pieceCode: value, bank: stillFor({ character, army, symbol }) });
+    const settings = { ...scene.pieceOptions(!!symbol), reducedMotion: stillBoard(), square, pieceCode: value, bank: stillFor({ character, army, symbol }) };
+    const piece = pixels && !symbol ? pixels.make(settings) : new AnimatedPaperPiece(settings);
     scene.addPiece(piece);
     if (rise && !stillBoard()) piece.rise(0);
     if (!symbol && seated) void loadBanks(character, army);
@@ -592,6 +598,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   // One card bank for each King's lying figure and army: his cell of fallen.webp, cut out once into the sprite cache.
   const fallenBanks = new Map<string, RuntimeBank>(), fallenLoads = new Map<string, Promise<void>>();
   function loadFallen(design: string, side: number): Promise<void> {
+    if (pixels) return Promise.resolve();
     const key = `${design}:${side}`, src = fallenArtOf(design);
     if (!src || fallenBanks.has(key)) return Promise.resolve();
     let p = fallenLoads.get(key);
@@ -749,6 +756,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       card.piece.setReady(true);
       element.dataset.readyPiece = card.army;
       scene.focusTile(square, card.army === 'black');
+      if (pixels) return;
       void poses.then(select => select(card.character, card.army, banksOf(card.character, card.army), request.signal))
         .then(track => preparePose(card, track, request)).catch(() => {});
     }
@@ -1072,7 +1080,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const timing = captureTiming(piece, dist);
           const { character, army } = mover;
           const gesture = () => archer ? aim.ready(army,f) : aim.melee(character,army,f);
-          const armed = !powerVfx || !!cast || archer;
+          const armed = !pixels && (!powerVfx || !!cast || archer);
           const warming = fx() && armed && !(piece==='beast' ? aim.bite(mover.army) : gesture())
             ? aim.warm(army,f,character,async signal => (await poses)(character,army,banksOf(character,army),signal)) : null;
           const stands = !!powerVfx && action.from === action.to;
@@ -1133,7 +1141,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const strike = () => {
             if (landed || !live()) return;
             landed = true;
-            const bite = tier && fx() && aim.bite(army);
+            pixels?.contact(mover.piece);
+            const bite = !pixels && tier && fx() && aim.bite(army);
             if (bite) void mover.piece.play(bite, { durationMs: bite.durationMs * factor(), immediate:true });
             cast?.hit(victimSq);
             if (archer) cues.archerHit();
@@ -1160,7 +1169,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
               if (b === 'release' && archer && live()) cues.archerRelease();
               if (b === contactBeat) { strike(); hitBeat(); }
             } });
-            if (armed && !tier) {
+            if (pixels && victim && !powerVfx && step.kind !== 'shove') {
+              pixels.swing(mover.piece, victim.piece, delayMs + (effect.beatDelayMs(contactBeat) ?? contactMs),
+                (timing.follow + timing.step) * factor(), ranged);
+            } else if (armed && !tier) {
               const lead = delayMs + (effect.beatDelayMs(contactBeat) ?? contactMs);
               void playSwing(mover.piece,effect,lead,() => live() && fx() && !landed ? gesture() : null,warming);
             }
@@ -1245,7 +1257,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const bow = planCheckmateBow(design, scene.cardLean), plan = kingFallPlan(design), key = bowKey(design, card.army);
     const down = fallen = { square, code: card.piece.pieceCode, angle: bow.fallAngle, roll: bow.roll, design, side, swapped: false, key, bow: null as MomentBank | null };
     // The solo result owns the moving close-up. Keep its final pose on the board, including a restored result.
-    if (!card.symbol && options.soloResult?.()) {
+    if (!pixels && !card.symbol && options.soloResult?.()) {
       const current = () => !disposed && fallen === down && cards.get(square) === card && !card.symbol;
       const king = rules.rules.kings[side]?.king ?? PLAIN_KINGS[side];
       layFallen();
@@ -1325,6 +1337,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
 
   function finish() {
+    pixels?.cancel();
     aim.cancel();
     setHover(null);
     if (busy || !ready) clearSelectionLift();
@@ -1357,6 +1370,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
     setPosition(next, context = rules) {
+      pixels?.cancel();
       picker.cancelDrag();
       syncPickTarget();
       setHover(null);
@@ -1387,7 +1401,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (intro) { const left = intro.plan.uprightS - intro.t; if (left > 0) await wait(left * 1000, left * 1000); }
       endIntro();
       if (!('kind' in action)) fallen = null;
-      const releaseSheets = !('kind' in action) && motionOn() ? holdSheets(movesSheets(before, action, after)) : () => {};
+      const releaseSheets = !pixels && !('kind' in action) && motionOn() ? holdSheets(movesSheets(before, action, after)) : () => {};
       if (options.liveInput && !('kind' in action)) position = structuredClone(after ?? rules.makeMove(before, action));
       try {
         if ('kind' in action) {
@@ -1467,7 +1481,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const immovableTap = isNew && targets.length === 0 && captures.length === 0 && cards.has(square!) && !isArrangementRing && (!position || !movableSquares().has(square!));
       if (isNew && cards.has(square!)) foley.select();
       // The painted collapses its captures would play load now (a Paladin that may give itself up: its own too).
-      if (isNew && motionOn()) {
+      if (!pixels && isNew && motionOn()) {
         const keys = new Set(captures.map(sq => cards.get(sq)).map(c => c && collapseOf(c)));
         const self = cards.get(square!);
         if (self && captures.length && pieceNameOf(self.piece.pieceCode) === 'paladin') keys.add(collapseOf(self));
@@ -1492,6 +1506,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       stopCues(); for (const end of [...skips]) end(); skips.clear(); clearTimeout(lostTimer); scene.clearHitStop();
       page.removeEventListener('visibilitychange', hideMovement);
       offStates(); offVfx(); offSound(); foley.dispose();
+      pixels?.dispose();
       decrees.dispose(); picker.dispose(); marks.dispose(); states.dispose(); vfx.dispose();
       for (const p of dying) p.dispose();
       dying.clear(); cards.clear();

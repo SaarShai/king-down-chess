@@ -59,7 +59,9 @@ export function mountBoard(element: HTMLElement, onSquare: (square: number) => v
   if (options.engine === 'pixel') return deferBoard(() => import('../render/pixel/PixelBoard').then(m => m.mountPixelBoard(element, onSquare, options)), fallback, 'pixel');
   if (options.engine !== 'papercraft') return deferBoard(painted, undefined, 'painted');
   return deferBoard(
-    lost => import('../render/papercraft/PapercraftView').then(m => m.mountPapercraftBoard(element, onSquare, {
+    lost => import('../render/papercraft/PapercraftView').then(async m => m.mountPapercraftBoard(element, onSquare, {
+      figures: new URLSearchParams(globalThis.location?.search).get('figures') === 'pixel'
+        ? await import('../render/papercraft/PixelFigures').then(p => p.loadFigures()) : undefined,
       ...options, onArtError: options.onArtError ?? (url => { if (url === 'webgl-context-lost') lost(new Error('The WebGL context stays lost.')); }),
     })),
     fallback,

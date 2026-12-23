@@ -1,0 +1,346 @@
+import * as THREE from 'three';
+import type { RuntimeBank } from '../painted/character-runtime.mjs';
+import { loadPixelArt } from '../pixel/PixelBoard';
+import { AnimatedPaperPiece, FOOT_OFFSET_Z, maskGap, type AnimatedPaperPieceOptions, type PickMask, type SpriteTextureCache } from './AnimatedPaperPiece';
+import type { PaperBoardScene } from './PaperBoardScene';
+import type { Sole } from './FootLight';
+import { TILE_SIZE } from './types';
+import { attackSide, attacks, breath, breathMs, cells, fitRanks, pitch, soles, swingFrame } from './PixelGrid';
+
+const sheet = 'pixel:figures';
+type Still = RuntimeBank & { planted?: Sole[] };
+
+/** Load the same drawing once. This module is reached only from the Papercraft query. */
+export async function loadFigures() {
+  const art = await loadPixelArt();
+  return (scene: PaperBoardScene, cache: SpriteTextureCache, active: () => boolean) => new PixelFigures(scene, cache, art, active);
+}
+
+// The face is a camera-facing rectangle on integral device-pixel boundaries.
+// Texel addresses are measured from the planted pivot, never from a moving UV.
+// The shadow is a second view of the same atlas cell, in the evening sun's space.
+const faceVertex = /* glsl */ `
+uniform vec4 rect;
+uniform float depth;
+void main() { gl_Position = vec4(rect.xy + uv * rect.zw, depth, 1.); }`;
+const faceFragment = /* glsl */ `
+uniform sampler2D sheet;
+uniform vec4 cell, pin, pivot;
+uniform float uReady, uFlash, uTintAmount, opacity;
+uniform vec3 uFlashColor, uTint;
+float sky(vec2 t) {
+  if (t.x < 0. || t.x >= cell.z || t.y < 0.) return 1.;
+  return 1.-texelFetch(sheet,ivec2(cell.xy + t),0).a;
+}
+void main() {
+  vec2 q = (gl_FragCoord.xy - pin.xy) / pin.z;
+  if (pivot.z != 0.) q = vec2(-pivot.z*q.y, pivot.z*q.x + pivot.w);
+  // Break exact half-pixel ties in one direction on every GPU.
+  vec2 t = floor(vec2(q.x * pin.w, -q.y) + pivot.xy + .0001);
+  if (any(lessThan(t,vec2(0.))) || any(greaterThanEqual(t,cell.zw))) discard;
+  vec4 texel = texelFetch(sheet, ivec2(cell.xy + t), 0);
+  if (texel.a < .5) discard;
+  float sun = (t.x/cell.z - .5)*pin.w + .5 - t.y/cell.w*.43;
+  vec3 lit = texel.rgb * mix(vec3(.934,.958,1.),vec3(1.07,1.016,.957),clamp(sun+.19,0.,1.));
+  // Only the existing upper-right edge catches sunlight. Keep the dark outer ink.
+  vec2 toSun = vec2(pin.w,-1.);
+  float glint = sky(t + toSun*2.) * (1. - sky(t + toSun)) * smoothstep(-.22,.74,sun);
+  lit += vec3(.245,.139,.035)*glint;
+  lit = mix(lit, uTint, uTintAmount);
+  lit = mix(lit, uFlashColor, clamp(uFlash*.62,0.,.72));
+  gl_FragColor = vec4(lit * (1. + .1*uReady), opacity);
+}`;
+const shadeVertex = /* glsl */ `
+uniform vec4 source, origin, cell, pivot;
+varying vec2 pos;
+void main() {
+  pos = vec2(uv.x, 1.-uv.y)*cell.zw;
+  vec2 foot = (pos-pivot.xy)*origin.w;
+  vec2 ray = -normalize(vec2(viewMatrix[0].z,viewMatrix[2].z));
+  if (pivot.z != 0.) foot = vec2(-pivot.z*(foot.y + pivot.w*origin.w),foot.x*pivot.z);
+  vec3 base = origin.xyz + vec3(foot.x*source.x, 0., 0.);
+  vec3 shade = mat3(viewMatrix)*vec3(ray.x*.44, 0., ray.y*.44);
+  shade.z += .58;
+  vec4 point = viewMatrix * vec4(base,1.);
+  point.xyz -= foot.y * shade * source.y;
+  gl_Position = projectionMatrix * point;
+}`;
+const shadeFragment = /* glsl */ `
+#include <packing>
+uniform sampler2D sheet;
+uniform vec4 cell;
+varying vec2 pos;
+void main() {
+  if (texelFetch(sheet, ivec2(cell.xy+floor(pos)),0).a < .5) discard;
+  gl_FragColor = packDepthToRGBA(gl_FragCoord.z);
+}`;
+
+class PixelFigures {
+  readonly texture: THREE.Texture;
+  readonly masks = new Map<string, PickMask>();
+  readonly figures = new Set<Figure>();
+  readonly transform = new THREE.Matrix4();
+  readonly view = new THREE.Matrix4();
+  readonly scratch = new THREE.Vector3();
+  private width = 0;
+  private height = 0;
+  private rendered = -1;
+  private offsets: number[] = [];
+  private timer: number;
+  beat = 0;
+  zoom = 1;
+
+  constructor(readonly scene: PaperBoardScene, cache: SpriteTextureCache, art: HTMLImageElement, active: () => boolean) {
+    const entry = cache.get(sheet) ?? cache.add(sheet, art, { deferUpload: true });
+    const tex = this.texture = entry.texture;
+    tex.flipY = tex.generateMipmaps = tex.premultiplyAlpha = false;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.minFilter = tex.magFilter = THREE.NearestFilter;
+    tex.anisotropy = 1;
+    scene.renderer.initTexture(tex);
+    this.timer = window.setInterval(() => {
+      if (!active() || scene.paused || !this.figures.size) return;
+      this.beat = (this.beat + 1) % 4;
+      scene.requestRender();
+    }, breathMs);
+  }
+
+  still(character: string, army: string): Still {
+    const [,,w,h,pivot] = cells[`${character}-${army}-0`];
+    return {
+      id: 'pixel-' + character, character, army, kind: 'still', facing: 'SE', from: 'SE', to: 'SE',
+      durationMs: 1, frames: [{ url: sheet, timeMs: 0 }], pivot: [pivot,h], canvasSize: [w,h],
+      registrationHeightPx: h, bodyHeightPx: h, boardScale: 1,
+    };
+  }
+
+  make(o: AnimatedPaperPieceOptions) {
+    const figure = new Figure(o, this);
+    this.figures.add(figure);
+    return figure;
+  }
+
+  swing(p: AnimatedPaperPiece, target: AnimatedPaperPiece, lead: number, follow: number, ranged: boolean) {
+    if (!(p instanceof Figure)) return;
+    const bank = p.currentBank!;
+    const key = bank.character + (ranged && attacks[bank.character + '-cast'] ? '-cast' : '');
+    if (!attacks[key]) return;
+    const to = target.root.position.clone();
+    const side = attackSide(p.root.position.x / TILE_SIZE, to.x / TILE_SIZE, /^(archer|maester)$/.test(key));
+    p.swing = { key, side, to, ranged, lead, follow, landed: false, time: 0 };
+    p.requestRender();
+  }
+  contact(p: AnimatedPaperPiece) {
+    if (p instanceof Figure && p.swing) {
+      p.swing.landed = true;
+      p.swing.time = 0;
+      p.requestRender();
+    }
+  }
+  cancel() {
+    for (const p of this.figures) if (p.swing) { p.swing = undefined; p.requestRender(); }
+  }
+  dispose() { window.clearInterval(this.timer); }
+
+  // Use the real lens for the anchor. Only measure the grid on layout changes.
+  project() {
+    const { camera, boardGroup, canvas, stats } = this.scene;
+    if (this.rendered === stats.draws) return;
+    this.rendered = stats.draws;
+    camera.updateMatrixWorld();
+    boardGroup.updateWorldMatrix(true, false);
+    this.view.multiplyMatrices(camera.matrixWorldInverse, boardGroup.matrixWorld);
+    this.transform.multiplyMatrices(camera.projectionMatrix, this.view);
+    if (this.width === canvas.width && this.height === canvas.height) return;
+    this.width = canvas.width;
+    this.height = canvas.height;
+    const base = this.scene.restingCamera();
+    const first = this.scratch.set(0,0,-3.5*TILE_SIZE + FOOT_OFFSET_Z);
+    const width = TILE_SIZE*this.width*base.projectionMatrix.elements[0] / (-2*first.applyMatrix4(base.matrixWorldInverse).z);
+    const rows: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      const z = (i - 3.5)*TILE_SIZE + FOOT_OFFSET_Z;
+      rows.push((1 - this.scratch.set(0,0,z).project(base).y)*this.height/2);
+    }
+    const { zoom, feet } = fitRanks(rows, width);
+    this.zoom = zoom;
+    this.offsets = feet.map((py,i) => (py - rows[i]) * TILE_SIZE /
+      (i < 7 ? rows[i+1] - rows[i] : rows[i] - rows[i-1]));
+  }
+
+  shift(z: number) {
+    const row = THREE.MathUtils.clamp((z - FOOT_OFFSET_Z) / TILE_SIZE + 3.5, 0, 7);
+    const i = Math.floor(row);
+    return this.offsets[i] + (row - i)*((this.offsets[i+1] ?? 0) - this.offsets[i]);
+  }
+
+  /** World length of one horizontal device pixel at this foot's depth. */
+  unit(p: THREE.Vector3) {
+    const v = this.view.elements;
+    return -2*(v[2]*p.x+v[6]*p.y+v[10]*p.z+v[14]) / (this.width*this.scene.camera.projectionMatrix.elements[0]);
+  }
+}
+
+interface Swing {
+  key: string; side: number; to: THREE.Vector3; ranged: boolean;
+  lead: number; follow: number; landed: boolean; time: number;
+}
+
+class Figure extends AnimatedPaperPiece {
+  private readonly face: THREE.ShaderMaterial;
+  private readonly caster: THREE.ShaderMaterial;
+  private readonly stamp = { foot: new THREE.Vector3(), stride: 0 };
+  private readonly uniforms = {
+    cell: { value: new THREE.Vector4() }, pin: { value: new THREE.Vector4() }, pivot: { value: new THREE.Vector4() },
+    origin: { value: new THREE.Vector4() }, source: { value: new THREE.Vector4() }, rect: { value: new THREE.Vector4() },
+    depth: { value: 0 }, opacity: { value: 1 },
+  };
+  private frame = '';
+  private readonly index: number;
+  private fall?: { ms: number; side: number };
+  swing?: Swing;
+
+  constructor(o: AnimatedPaperPieceOptions, readonly stage: PixelFigures) {
+    super({ ...o, unitsPerBoardPx: TILE_SIZE / pitch, yScale: 1, frameless: true, castShadow: false });
+    this.index = stage.figures.size;
+    for (const m of this.cardMats) m.visible = false;
+    const uniforms = { ...this.U, ...this.uniforms, sheet: { value: stage.texture } };
+    this.face = new THREE.ShaderMaterial({ uniforms, vertexShader: faceVertex, fragmentShader: faceFragment,
+      side: THREE.DoubleSide, transparent: true, forceSinglePass: true });
+    this.caster = new THREE.ShaderMaterial({ uniforms, vertexShader: shadeVertex, fragmentShader: shadeFragment, side: THREE.DoubleSide });
+    const mesh = this.cardMesh;
+    mesh.material = this.face;
+    mesh.renderOrder = 3; // The two ground passes finish before the boots. Airborne sparks pass in front.
+    mesh.customDepthMaterial = this.caster;
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.raycast = (ray, hits) => {
+      const { rect } = this.uniforms;
+      const p = ray.ray.at(1, stage.scratch).project(stage.scene.camera);
+      const x = (p.x - rect.value.x) / rect.value.z, y = (p.y - rect.value.y) / rect.value.w;
+      if (x < 0 || x >= 1 || y < 0 || y >= 1) return;
+      const point = p.setZ(this.uniforms.depth.value).unproject(stage.scene.camera).clone();
+      hits.push({ distance: point.distanceTo(ray.ray.origin), point, object: mesh, uv: new THREE.Vector2(x,y) });
+    };
+    this.show(`${o.bank.character}-${o.bank.army}-1`);
+    this.prepareMask();
+    this.show(`${o.bank.character}-${o.bank.army}-0`);
+    const mask = this.prepareMask();
+    if (mask) (o.bank as Still).planted = soles(mask.a, mask.w, mask.h, o.bank.pivot[0]);
+  }
+
+  private show(frame: string) {
+    if (this.frame === frame) return;
+    this.frame = frame;
+    const [x,y,w,h] = cells[frame], { width, height } = this.stage.texture.image as HTMLImageElement;
+    this.uniforms.cell.value.set(x,y,w,h);
+    this.U.uCell.value.set(x/width,1-(y+h)/height,w/width,h/height);
+  }
+
+  override prepareMask() {
+    let mask = this.stage.masks.get(this.frame);
+    if (!mask) {
+      const read = super.prepareMask();
+      if (!read) return null;
+      this.stage.masks.set(this.frame, mask = read);
+    }
+    return mask;
+  }
+
+  override figureGap(uv: THREE.Vector2, reach: number) {
+    const mask = this.prepareMask();
+    if (!mask) return 0;
+    const unit = Math.abs(this.stamp.stride)*100 / this.currentBank!.bodyHeightPx;
+    return maskGap(mask, uv.x * mask.w, (1 - uv.y) * mask.h, reach / unit) * unit;
+  }
+
+  override setReady(ready: boolean) {
+    this.U.uReady.value = Number(ready);
+    this.requestRender();
+  }
+
+  override triggerDefeat(...args: Parameters<AnimatedPaperPiece['triggerDefeat']>) {
+    if (!this.reducedMotion) this.fall = { ms: 0, side: Math.sign(args[1]) || 1 };
+    return super.triggerDefeat(...args);
+  }
+
+  override update(dt: number) {
+    const moving = super.update(dt);
+    if (this.fall) this.fall.ms += dt * 1000;
+    const swing = this.swing;
+    if (!swing) return moving;
+    swing.time += dt * 1000;
+    if (swing.landed && swing.time >= swing.follow) this.swing = undefined;
+    this.requestRender();
+    return true;
+  }
+
+  projectFeet() {
+    const { stage, stamp, uniforms: u, swing, fall } = this;
+    stage.project();
+    const { scene, zoom, scratch } = stage, { width, height } = scene.canvas;
+    const bank = this.currentBank!;
+    const foot = stamp.foot.copy(this.root.position);
+    let side = 1;
+    if (swing) {
+      const { key, landed, time, lead, follow, to } = swing;
+      const span = landed ? follow : lead;
+      const frame = swingFrame(key, time, span, landed);
+      this.show(`${key}-attack-${bank.army}-${frame}`);
+      side = swing.side;
+      if (!swing.ranged) {
+        const t = time / span;
+        const reach = attacks[key].reach * zoom * stage.unit(to);
+        const step = landed ? THREE.MathUtils.smoothstep(t,.32,1) : 0;
+        scratch.copy(to);
+        scratch.x -= side * reach * (1-step);
+        scratch.y = foot.y;
+        foot.lerp(scratch, landed ? 1 : THREE.MathUtils.smoothstep(t,.1,.98));
+      }
+    } else {
+      const low = this.reducedMotion || fall ? 0 : breath(stage.beat, this.index);
+      this.show(`${bank.character}-${bank.army}-${low}`);
+      scratch.copy(this.hingeGroup.position).applyQuaternion(this.hingeGroup.parent!.quaternion);
+      foot.addScaledVector(scratch, this.root.scale.x);
+    }
+    foot.z += stage.shift(foot.z);
+    // The selected tile rises. Keep its rider in the same screen row, including
+    // at the peak of the spring, so a crown cannot cover the hem behind it.
+    if (this.lift.x && !swing && !fall) {
+      const m = stage.transform.elements;
+      const y = scratch.copy(foot).setY(foot.y - this.lift.x).applyMatrix4(stage.transform).y;
+      const dz = m[9] - y*m[11];
+      if (Math.abs(dz) > .005) foot.z -= this.lift.x*(m[5] - y*m[7])/dz;
+    }
+    const world = stage.unit(foot) * zoom;
+    const [,,w,h,pivot,below = 0] = cells[this.frame];
+    const down = fall && fall.ms > 168 ? fall.side : this.lyingFaceDown ? 1 : 0;
+    const stand = THREE.MathUtils.clamp(this.hingeP,0,1);
+    const anchor = scratch.copy(foot).applyMatrix4(scene.boardGroup.matrixWorld);
+    u.origin.value.set(anchor.x,anchor.y,anchor.z,world);
+    const heavy = /^(rook|ogre|guard|beast)$/.test(bank.character);
+    u.source.value.set(side, down ? .12 : (heavy ? 1.14 : bank.character === 'pawn' ? .84 : .95)*stand,0,0);
+    u.opacity.value = THREE.MathUtils.clamp(this.cardMats[0].opacity * stand,0,1);
+    this.cardMesh.castShadow = u.opacity.value > .45;
+    const p = scratch.copy(foot).applyMatrix4(stage.transform);
+    const x = Math.round((p.x+1)*width/2), y = Math.round((p.y+1)*height/2);
+    const px = down ? h/2 : side < 0 ? w-pivot : pivot;
+    const left = x-Math.round(px*zoom), bottom = y-Math.round((down ? 0 : below)*zoom);
+    const right = x+Math.round(((down ? h : w)-px)*zoom);
+    const top = y+Math.round((down ? w : h-below)*zoom);
+    u.rect.value.set(2*left/width-1,2*bottom/height-1,2*(right-left)/width,2*(top-bottom)/height);
+    // Leave enough depth for the bottom row's sub-samples after rounding a foot.
+    u.depth.value = p.z - (swing ? .0015 : .00055);
+    u.pin.value.set(x,y,zoom,side);
+    u.pivot.value.set(down ? (down > 0 ? w : 0) : pivot,h-below,down,down ? h/2 : 0);
+    stamp.stride = world * bank.bodyHeightPx * side / 100;
+    return stamp;
+  }
+
+  override dispose() {
+    this.stage.figures.delete(this);
+    this.face.dispose();
+    this.caster.dispose();
+    super.dispose();
+  }
+}
