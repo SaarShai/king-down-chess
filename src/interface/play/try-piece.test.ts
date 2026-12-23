@@ -136,6 +136,36 @@ describe('a try link and the saved game (main.ts boot)', () => {
   ].join('\n')).code;
   afterEach(() => vi.unstubAllGlobals());
 
+  it('skips a slow card lesson once and protects a game started in another tab', async () => {
+    const offer = cut(body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'tryAll'));
+    const code = transformSync(filename.pathname, offer.replace("import('./first/hop')", 'download')).code;
+    for (const changed of [false, true]) {
+      let finish!: () => void;
+      const mountHop = vi.fn(), start = vi.fn(), go = vi.fn(), deal = {}, powersIntro = vi.fn(() => deal);
+      const download = new Promise(resolve => { finish = () => resolve({ mountHop }); });
+      const button = (_: string, { onPress }: { onPress(): void }) =>
+        ({ onPress, classList: { add() {} }, setAttribute() {}, isConnected: true });
+      const card = runInNewContext(code + '\ntryAll()', {
+        button, download, powersIntro, start, shell: { go, route: {} }, replacement: () => changed,
+        panelText: {}, markTried() {}, setButtonState() {}, next: {}, gauntletRun: null,
+        firstActOpen: true, starting: 0, onlineActive: false,
+      });
+      card.onPress();
+      expect(start).not.toHaveBeenCalled();
+      card.onPress(); // Skip to game before the module arrives.
+      finish(); await download; await Promise.resolve();
+      expect(powersIntro).toHaveBeenCalledTimes(1);
+      expect(mountHop).not.toHaveBeenCalled();
+      if (changed) {
+        expect(go).toHaveBeenCalledWith({ place: 'play' });
+        expect(start).not.toHaveBeenCalled();
+      } else {
+        expect(start).toHaveBeenCalledTimes(1);
+        expect(start.mock.calls[0][2]).toBe(deal);
+      }
+    }
+  });
+
   it('keeps a board for a puzzle transition or a first offer on a result', () => {
     const keep = cut(body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'retainedBoard'));
     const code = transformSync(filename.pathname, keep).code;

@@ -3169,22 +3169,25 @@ function tryAll(): HTMLButtonElement {
   // Fetch the exercise beside the offer. A second press can skip even a slow download.
   const lesson = !onlineActive && firstActOpen ? import('./first/hop').catch(() => null) : null;
   let pending: NewGameDraft | undefined;
+  function playDeal(match: NewGameDraft, fromLesson = false) {
+    pending = undefined;
+    // Another tab can start a game during the download as well as during the exercise.
+    if (lesson && replacement()) { shell.go({ place: 'play' }); return; }
+    if (fromLesson) leaveGauntlet();
+    void start(undefined, fromLesson ? undefined : offer, match, fromLesson ? { keepBoard: boardDrawn, replaceRoute: true } : {});
+  }
   const offer: HTMLButtonElement = button(panelText.tryAll, { onPress: () => {
     markTried();
     const match = pending ?? powersIntro(next), route = shell.route;
-    if (!lesson || pending) { pending = undefined; void start(undefined, offer, match); return; }
+    if (!lesson || pending) { playDeal(match); return; }
     pending = match;
     setButtonState(offer, { label: 'Skip to game' });
     void lesson.then(intro => {
       if (pending !== match || route !== shell.route || !offer.isConnected || starting || gauntletRun) return;
-      if (!intro) { void start(undefined, offer, match); return; }
+      if (!intro) { playDeal(match); return; }
       const run = intro.mountHop({
         hand: match.game.rules.hands[0], play: playPuzzle, home: () => shell.go({ place: 'play' }), announce,
-        bot: () => {
-          leaveGauntlet();
-          if (replacement()) { home(); return; }
-          void start(undefined, undefined, match, { keepBoard: boardDrawn, replaceRoute: true });
-        },
+        bot: () => playDeal(match, true),
         solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleWin(); },
       });
       gauntletRun = run;
