@@ -64,9 +64,9 @@
 .rival-seat[data-active] .rival-stance { transform: translateY(2%) scale(1.04); }
 .rival-seat .rival-mist {
   inset: 8% auto auto -37%; width: 89%; height: 86%; transform-origin: 91% 86%;
-  background: url('/ui/rival/wisp.webp') 50% 50% / contain no-repeat;
   animation: rival-drift 6.2s ease-in-out infinite alternate;
 }
+.rival-seat[data-pose=shadow] .rival-mist { background: url('/ui/rival/wisp.webp') 50% 50% / contain no-repeat; }
 .rival-seat .rival-mist + .rival-mist {
   inset: 18% -30% auto auto; scale: -1 1; transform-origin: 50% 85%;
   width: 74%; height: 81%; animation-delay: -4.5s; animation-duration: 7.3s;
@@ -223,6 +223,7 @@
   position: static; display: grid; justify-items: start; width: auto; height: auto; overflow: visible; clip-path: none;
 }
 .play-game[data-rival] .play-opp .play-power-coin { display: grid; width: 24px; height: 24px; }
+.play-game[data-rival] .play-opp .play-power-coin:has(.play-power-notch:nth-child(3)) { margin-right: 8px; }
 .play-game[data-rival] .play-opp .play-power [data-button-label] { font-size: 15px; }
 .play-game[data-rival] .play-opp .play-rival-cards { margin-left: auto; }
 .play-game[data-rival][data-form=wide] .play-opponent-group:has(.play-power) .play-opponent-name {
