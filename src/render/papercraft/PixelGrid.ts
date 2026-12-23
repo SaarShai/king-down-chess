@@ -8,6 +8,30 @@ export const height = atlas.foot;
 export const pitch = atlas.square;
 export const breathMs = 340;
 export const breath = (beat: number, index: number) => Number((beat + index * 3) % 4 > 1);
+export const facing = (name: string) => name === 'archer' || name === 'maester' ? -1 : 1;
+
+/** A poised drawing must still fit between two neighbours. Wide weapon arcs
+ * belong to the attack itself. Keep the braced breathing pose in that case. */
+export function stance(name: string, army: string) {
+  const key = `${name}-attack-${army}-1`, cell = cells[key];
+  if (cell) {
+    const [,,w,h,pivot] = cell;
+    if (Math.max(pivot, w-pivot) <= pitch/2 && h <= height) return key;
+  }
+  return `${name}-${army}-1`;
+}
+
+/** The Ogre reaches in the direction of the push, including after a board flip.
+ * Artwork direction and attack direction differ for two left-facing characters. */
+export function attackPose(name: string, fromX: number, toX: number, dz: number, stationary: boolean, push: boolean) {
+  const dx = toX - fromX;
+  const key = push ? name + (Math.abs(dx) > .05 ? '-side' : dz < 0 ? '-up' : '-down')
+    : stationary && attacks[name + '-cast'] ? name + '-cast' : name;
+  if (!attacks[key]) return;
+  const side = stationary || push ? Math.sign(dx) || (push ? 1 : fromX > 3 ? -1 : fromX < -3 ? 1 : facing(name))
+    : attackSide(fromX, toX, facing(name) < 0);
+  return { key, side, mirror: side * facing(name), offsetZ: push ? -Math.sign(dz) * (key.endsWith('-side') ? .35 : .85) : 0 };
+}
 
 /** Fit all eight ranks together. A king needs 66 rows, even behind another king.
  * Each foot may slide within the bottom part of its own tile. Only the viewport

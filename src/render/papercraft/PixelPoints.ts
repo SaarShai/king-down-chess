@@ -1,6 +1,6 @@
 import type { Vector3 } from 'three';
 import type { PixelPart } from './PixelStage';
-import { attacks, cells } from './PixelGrid';
+import { attacks, cells, facing } from './PixelGrid';
 
 // Offsets from the atlas pivot, in the original drawing. A weapon may be on
 // either side of the body. The rest poses have the same soles on both beats.
@@ -33,6 +33,6 @@ export function atlasPoint(frame: string, character: string, part: PixelPart, ou
   const stretch = Math.max(0, Math.min(1, i - plan.hit + 2, (plan.ms.length-1-i)/2));
   const x = hit?.[index] ?? (part === 'tip' ? plan.tip?.[0] ?? plan.reach : part === 'hand' ? 25 : 8);
   const y = hit?.[index+1] ?? (part === 'tip' ? plan.tip?.[1] ?? plan.up : part === 'hand' ? plan.up : a[5]);
-  const dx = a[index] + (x-a[index])*stretch, dy = a[index+1] + (y-a[index+1])*stretch;
+  const dx = a[index] + (x*facing(character)-a[index])*stretch, dy = a[index+1] + (y-a[index+1])*stretch;
   return out.set(Math.min(w-pivot,Math.max(-pivot,dx)), Math.min(h-below,Math.max(-below,dy)),0);
 }

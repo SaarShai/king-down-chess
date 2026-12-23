@@ -8,12 +8,12 @@ import { TILE_SIZE } from './types';
 import type { PixelPart, PixelPose, PixelSprite, PixelStage } from './PixelStage';
 import { atlasPoint } from './PixelPoints';
 import { atlasSprite } from './PixelSprite';
-import { attackSide, attacks, breath, breathMs, cells, fitRanks, pitch, soles, swingFrame } from './PixelGrid';
+import { attackPose, attacks, breath, breathMs, cells, facing, fitRanks, pitch, soles, stance, swingFrame } from './PixelGrid';
 
 const sheet = 'pixel:figures';
 type Still = RuntimeBank & { planted?: Sole[] };
 
-/** Load the same drawing once. This module is reached only from the Papercraft query. */
+/** Load the approved sheet only when the player chooses Pixel. */
 export async function loadFigures() {
   const art = await loadPixelArt();
   return (scene: PaperBoardScene, cache: SpriteTextureCache, active: () => boolean) => new PixelFigures(scene, cache, art, active);
@@ -82,6 +82,7 @@ class PixelFigures implements PixelStage {
   private readonly props = new Set<PixelSprite>();
   readonly texture: THREE.Texture;
   readonly masks = new Map<string, PickMask>();
+  private readonly banks = new Map<string, Still>();
   readonly figures = new Set<Figure>();
   readonly transform = new THREE.Matrix4();
   readonly view = new THREE.Matrix4();
@@ -110,12 +111,16 @@ class PixelFigures implements PixelStage {
   }
 
   still(character: string, army: string): Still {
-    const [,,w,h,pivot] = cells[`${character}-${army}-0`];
-    return {
+    const key = `${character}-${army}-0`, existing = this.banks.get(key);
+    if (existing) return existing;
+    const [,,w,h,pivot] = cells[key];
+    const bank: Still = {
       id: 'pixel-' + character, character, army, kind: 'still', facing: 'SE', from: 'SE', to: 'SE',
       durationMs: 1, frames: [{ url: sheet, timeMs: 0 }], pivot: [pivot,h], canvasSize: [w,h],
       registrationHeightPx: h, bodyHeightPx: h, boardScale: 1,
     };
+    this.banks.set(key, bank);
+    return bank;
   }
 
   make(o: AnimatedPaperPieceOptions) {
@@ -124,25 +129,38 @@ class PixelFigures implements PixelStage {
     return figure;
   }
 
-  swing(p: AnimatedPaperPiece, target: AnimatedPaperPiece, lead: number, follow: number, ranged: boolean) {
+  swing(p: AnimatedPaperPiece, target: AnimatedPaperPiece, lead: number, follow: number, stationary: boolean, push: boolean) {
     if (!(p instanceof Figure)) return;
-    const bank = p.currentBank!;
-    const key = bank.character + (ranged && attacks[bank.character + '-cast'] ? '-cast' : '');
-    if (!attacks[key]) return;
-    const to = target.root.position.clone();
-    const side = attackSide(p.root.position.x / TILE_SIZE, to.x / TILE_SIZE, /^(archer|maester)$/.test(key));
-    p.swing = { key, side, to, ranged, lead, follow, landed: false, time: 0 };
+    const to = target.root.position.clone(), from = p.root.position;
+    const pose = attackPose(p.currentBank!.character, from.x / TILE_SIZE, to.x / TILE_SIZE, to.z - from.z, stationary, push);
+    if (!pose) return;
+    p.swing = { ...pose, to, stationary: stationary && !push, lead, follow, landed: false, time: 0 };
     p.requestRender();
   }
+  stride(p: AnimatedPaperPiece, dx: number, steps: number, progress: number) {
+    if (!(p instanceof Figure)) return;
+    p.direction = progress < 1 ? Math.sign(dx) * facing(p.currentBank!.character) || 1 : 1;
+    p.stepping = progress < 1 ? Number(Math.abs(Math.sin(Math.PI * steps * progress)) < .3) : undefined;
+  }
+  fallen(p: AnimatedPaperPiece) {
+    if (p instanceof Figure) { p.down = true; p.requestRender(); }
+  }
   contact(p: AnimatedPaperPiece) {
-    if (p instanceof Figure && p.swing) {
+    if (p instanceof Figure && p.swing && !p.swing.landed) {
       p.swing.landed = true;
       p.swing.time = 0;
       p.requestRender();
     }
   }
   cancel() {
-    for (const p of this.figures) if (p.swing) { p.swing = undefined; p.requestRender(); }
+    for (const p of this.figures) {
+      p.down = false;
+      p.swing = undefined;
+      p.stepping = undefined;
+      p.direction = 1;
+      p.settle = 0;
+      p.requestRender();
+    }
   }
   sprite(layer: 'ground' | 'air' = 'air') {
     return atlasSprite(this.scene, this.texture, () => this.zoom, layer, this.props);
@@ -192,7 +210,7 @@ class PixelFigures implements PixelStage {
 }
 
 interface Swing {
-  key: string; side: number; to: THREE.Vector3; ranged: boolean;
+  key: string; side: number; mirror: number; offsetZ: number; to: THREE.Vector3; stationary: boolean;
   lead: number; follow: number; landed: boolean; time: number;
 }
 
@@ -209,6 +227,11 @@ class Figure extends AnimatedPaperPiece {
   private readonly index: number;
   private fall?: { ms: number; side: number };
   swing?: Swing;
+  stepping?: number;
+  direction = 1;
+  settle = 0;
+  down = false;
+  private readonly poised: string;
 
   get pixel(): PixelPose { return this; }
   get flip() { return this.uniforms.pin.value.w < 0; }
@@ -233,8 +256,11 @@ class Figure extends AnimatedPaperPiece {
     this.index = stage.figures.size;
     for (const m of this.cardMats) m.visible = false;
     const uniforms = { ...this.U, ...this.uniforms, sheet: { value: stage.texture } };
+    // Limbs may extend below the planted pivot. The stone depth at that row
+    // would slice through a hand reaching toward the camera. Keep the whole
+    // drawing over the ground, and still write depth for sparks and debris.
     this.face = new THREE.ShaderMaterial({ uniforms, vertexShader: faceVertex, fragmentShader: faceFragment,
-      side: THREE.DoubleSide, transparent: true, forceSinglePass: true });
+      side: THREE.DoubleSide, transparent: true, forceSinglePass: true, depthFunc: THREE.AlwaysDepth });
     this.caster = new THREE.ShaderMaterial({ uniforms, vertexShader: shadeVertex, fragmentShader: shadeFragment, side: THREE.DoubleSide });
     const mesh = this.cardMesh;
     mesh.material = this.face;
@@ -250,11 +276,14 @@ class Figure extends AnimatedPaperPiece {
       const point = p.setZ(this.uniforms.depth.value).unproject(stage.scene.camera).clone();
       hits.push({ distance: point.distanceTo(ray.ray.origin), point, object: mesh, uv: new THREE.Vector2(x,y) });
     };
+    this.poised = stance(o.bank.character, o.bank.army);
+    this.show(this.poised);
+    this.prepareMask();
     this.show(`${o.bank.character}-${o.bank.army}-1`);
     this.prepareMask();
     this.show(`${o.bank.character}-${o.bank.army}-0`);
     const mask = this.prepareMask();
-    if (mask) (o.bank as Still).planted = soles(mask.a, mask.w, mask.h, o.bank.pivot[0]);
+    if (mask) (o.bank as Still).planted ??= soles(mask.a, mask.w, mask.h, o.bank.pivot[0]);
   }
 
   private show(frame: string) {
@@ -279,12 +308,16 @@ class Figure extends AnimatedPaperPiece {
     const mask = this.prepareMask();
     if (!mask) return 0;
     const unit = Math.abs(this.stamp.stride)*100 / this.currentBank!.bodyHeightPx;
-    return maskGap(mask, uv.x * mask.w, (1 - uv.y) * mask.h, reach / unit) * unit;
+    return maskGap(mask, (this.flip ? 1-uv.x : uv.x) * mask.w, (1 - uv.y) * mask.h, reach / unit) * unit;
   }
 
   override setReady(ready: boolean) {
     this.U.uReady.value = Number(ready);
     this.requestRender();
+  }
+
+  override triggerLandingSettle(strength = 1) {
+    if (!this.reducedMotion) { this.settle = 90 + 28 * strength; this.requestRender(); }
   }
 
   override triggerDefeat(...args: Parameters<AnimatedPaperPiece['triggerDefeat']>) {
@@ -294,9 +327,10 @@ class Figure extends AnimatedPaperPiece {
 
   override update(dt: number) {
     const moving = super.update(dt);
+    if (this.settle > 0) this.settle = Math.max(0, this.settle - dt * 1000);
     if (this.fall) this.fall.ms += dt * 1000;
     const swing = this.swing;
-    if (!swing) return moving;
+    if (!swing) return moving || this.settle > 0;
     swing.time += dt * 1000;
     if (swing.landed && swing.time >= swing.follow) this.swing = undefined;
     this.requestRender();
@@ -309,25 +343,26 @@ class Figure extends AnimatedPaperPiece {
     const { scene, zoom, scratch } = stage, { width, height } = scene.canvas;
     const bank = this.currentBank!;
     const foot = stamp.foot.copy(this.root.position);
-    let side = 1;
+    let side = this.direction;
     if (swing) {
       const { key, landed, time, lead, follow, to } = swing;
       const span = landed ? follow : lead;
       const frame = swingFrame(key, time, span, landed);
       this.show(`${key}-attack-${bank.army}-${frame}`);
-      side = swing.side;
-      if (!swing.ranged) {
-        const t = time / span;
+      side = swing.mirror;
+      if (!swing.stationary) {
+        const t = time / Math.max(1, span);
         const reach = attacks[key].reach * zoom * stage.unit(to);
         const step = landed ? THREE.MathUtils.smoothstep(t,.32,1) : 0;
         scratch.copy(to);
-        scratch.x -= side * reach * (1-step);
+        scratch.x -= swing.side * reach * (1-step);
+        scratch.z += swing.offsetZ * TILE_SIZE * (1-step);
         scratch.y = foot.y;
         foot.lerp(scratch, landed ? 1 : THREE.MathUtils.smoothstep(t,.1,.98));
       }
     } else {
-      const low = this.reducedMotion || fall ? 0 : breath(stage.beat, this.index);
-      this.show(`${bank.character}-${bank.army}-${low}`);
+      const low = this.reducedMotion || fall || this.down ? 0 : this.stepping ?? (this.settle ? 1 : breath(stage.beat, this.index));
+      this.show(this.U.uReady.value && !fall && !this.down ? this.poised : `${bank.character}-${bank.army}-${low}`);
       scratch.copy(this.hingeGroup.position).applyQuaternion(this.hingeGroup.parent!.quaternion);
       foot.addScaledVector(scratch, this.root.scale.x);
     }
@@ -342,7 +377,7 @@ class Figure extends AnimatedPaperPiece {
     }
     const world = stage.unit(foot) * zoom;
     const [,,w,h,pivot,below = 0] = cells[this.frame];
-    const down = fall && fall.ms > 168 ? fall.side : this.lyingFaceDown ? 1 : 0;
+    const down = fall && fall.ms > 168 ? fall.side : this.down || this.lyingFaceDown ? 1 : 0;
     const stand = THREE.MathUtils.clamp(this.hingeP,0,1);
     const anchor = scratch.copy(foot).applyMatrix4(scene.boardGroup.matrixWorld);
     u.origin.value.set(anchor.x,anchor.y,anchor.z,world);
@@ -357,7 +392,7 @@ class Figure extends AnimatedPaperPiece {
     const right = x+Math.round(((down ? h : w)-px)*zoom);
     const top = y+Math.round((down ? w : h-below)*zoom);
     u.rect.value.set(2*left/width-1,2*bottom/height-1,2*(right-left)/width,2*(top-bottom)/height);
-    // Leave enough depth for the bottom row's sub-samples after rounding a foot.
+    this.cardMesh.renderOrder = swing ? 3.5 : 3;
     u.depth.value = p.z - (swing ? .0015 : .00055);
     u.pin.value.set(x,y,zoom,side);
     u.pivot.value.set(down ? (down > 0 ? w : 0) : pivot,h-below,down,down ? h/2 : 0);

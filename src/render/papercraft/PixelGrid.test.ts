@@ -1,7 +1,35 @@
 import { expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { atlasPoint } from './PixelPoints';
-import { attackSide, attacks, breath, cells, fitRanks, height, soles, swingFrame } from './PixelGrid';
+import { attackPose, attackSide, attacks, breath, cells, fitRanks, height, pitch, soles, stance, swingFrame } from './PixelGrid';
+
+it('keeps all 17 characters of each army inside their own rank when selected', () => {
+  for (const team of ['white','black']) {
+    const suffix = '-' + team + '-0';
+    const stills = Object.keys(cells).filter(k => k.endsWith(suffix) && !k.includes('-attack-') && !k.startsWith('fx-'));
+    expect(stills).toHaveLength(17);
+    for (const still of stills) {
+      expect(cells[still.slice(0,-1) + '1']).toBeDefined();
+      const name = still.slice(0, -suffix.length);
+      const [,,w,h,pivot] = cells[stance(name,team)];
+      expect(Math.max(w-pivot,pivot)).toBeLessThanOrEqual(pitch/2);
+      expect(h).toBeLessThanOrEqual(height);
+      expect(!!attackPose(name,0,1,0,false,false)).toBe(name !== 'guard');
+    }
+  }
+});
+
+it('turns the left-facing figures and points open hands along the push after a flip', () => {
+  for (const side of [-1,1]) {
+    expect(attackPose('archer',0,side,0,true,false)?.mirror).toBe(-side);
+    expect(attackPose('maester',0,side,0,false,false)?.mirror).toBe(-side);
+    expect(attackPose('ogre',0,side,0,false,true)).toMatchObject({ key: 'ogre-side', mirror: side });
+    expect(attackPose('ogre',0,0,side,false,true)?.key).toBe(side < 0 ? 'ogre-up' : 'ogre-down');
+    expect(attackPose('ogre',0,side,0,false,false)?.key).toBe('ogre');
+    expect(attackPose('king-shadow',0,side,0,true,false)?.key).toBe('king-shadow-cast');
+    expect(attackPose('king-shadow',0,side,0,false,false)?.key).toBe('king-shadow');
+  }
+});
 
 it('keeps the tallest figures apart on the foreshortened ranks at one scale', () => {
   const desk = [156,218,282,348,417,488,562,639];

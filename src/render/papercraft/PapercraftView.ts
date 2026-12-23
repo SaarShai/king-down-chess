@@ -431,7 +431,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
 
   // ----- banks ---------------------------------------------------------------------------------------------------
   const key = (c: string, a: string) => `${c}:${a}`;
-  function banksOf(character: string, army: string): readonly RuntimeBank[] { return bankCache.get(key(character, army)) ?? []; }
+  function banksOf(character: string, army: string): readonly RuntimeBank[] { return pixels ? [] : bankCache.get(key(character, army)) ?? []; }
   function loadBanks(character: string, army: string): Promise<RuntimeBank[]> {
     if (pixels) return Promise.resolve([]);
     const k = key(character, army);
@@ -580,6 +580,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   function layFallen() {
     const card = fallen && cards.get(fallen.square);
     if (!fallen || !card || card.piece.pieceCode !== fallen.code) return;
+    if (pixels && !card.symbol) { pixels.fallen(card.piece); return; }
     if (!card.symbol) fallen.bow ??= momentFor(card, fallen.key);
     const bow = card.symbol ? null : fallen.bow;
     card.piece.setLean(bow ? 0 : fallen.angle, bow ? 0 : fallen.roll); card.piece.setReducedMotion(true); card.piece.setReducedMotion(stillBoard());
@@ -596,6 +597,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   /** The fallen King's card shows his painted lying figure (when its art has loaded; a symbol card keeps its symbol). */
   function showFallen() {
     const card = fallen?.swapped ? cards.get(fallen.square) : undefined;
+    if (pixels && card && !card.symbol) { pixels.fallen(card.piece); return; }
     if (!fallen || !card || card.symbol || fallen.bow || card.piece.pieceCode !== fallen.code) return;
     const bank = fallenBanks.get(`${fallen.design}:${fallen.side}`);
     if (bank) card.piece.play(bank);   // also over a still that a sync asked for in the same tick
@@ -878,6 +880,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const len = Math.hypot(b.x - a.x, b.z - a.z), k = len > 0 ? Math.max(0, 1 - stopShort / len) : 1;
     const side = typeof bow === 'object' ? bow : len > 0 ? { x: -(b.z - a.z) / len * bow, z: (b.x - a.x) / len * bow } : { x: 0, z: 0 };
     const end = { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
+    const steps = hop > .25 * TILE_SIZE ? 1 : Math.max(1, Math.round(Math.max(Math.abs(b.x-a.x), Math.abs(b.z-a.z))/TILE_SIZE));
     if (flank && len) { end.x -= (b.z - a.z) * flank / len; end.z += (b.x - a.x) * flank / len; }
     if (ms <= 0 || skipped) { setPos(piece, end.x, BOARD_Y, end.z); return Promise.resolve(); }
     return new Promise<void>(resolve => {
@@ -889,6 +892,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const step = (dt: number) => {
         t += dt * 1000;
         const u = Math.min(1, t / ms), e = curve(u), arc = 4 * u * (1 - u);
+        pixels?.stride(piece, b.x-a.x, steps, u);
         setPos(piece, a.x + (end.x - a.x) * e + side.x * arc, BOARD_Y + hop * arc, a.z + (end.z - a.z) * e + side.z * arc);
         if (u >= 1) { stop(); return false; }
         return true;
@@ -1217,12 +1221,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             const delayMs = Math.max(0, contactMs - leadOf(id)*factor());
             const effect = vfx.play(id, { striker: mover.piece, flank, pace: factor(), actor: ranged ? mover.piece : undefined, victim: victim?.piece, fromSquare: at, toSquare: victimSq, delayMs, onBeat: b => {
               if (b === 'leap' && live()) cues.windUp(id, combo + i);
-              if (b === 'release' && archer && live()) cues.archerRelease();
+              if (b === 'release' && archer && live()) { cues.archerRelease(); pixels?.contact(mover.piece); }
               if (b === contactBeat) { strike(); hitBeat(); }
             } });
-            if (pixels && victim && !powerVfx && step.kind !== 'shove') {
-              pixels.swing(mover.piece, victim.piece, delayMs + (effect.beatDelayMs(contactBeat) ?? contactMs),
-                (timing.follow + timing.step) * factor(), ranged);
+            if (pixels && victim) {
+              const drawnBeat = archer ? effect.beatDelayMs('release') : null;
+              pixels.swing(mover.piece, victim.piece, delayMs + (drawnBeat ?? effect.beatDelayMs(contactBeat) ?? contactMs),
+                (timing.follow + timing.step) * factor(), ranged || stands, step.kind === 'shove');
             } else if (armed && !tier) {
               const lead = delayMs + (effect.beatDelayMs(contactBeat) ?? contactMs);
               void playSwing(mover.piece,effect,lead,() => live() && fx() && !landed ? gesture() : null,warming);
