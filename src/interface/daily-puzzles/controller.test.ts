@@ -153,14 +153,35 @@ describe('the run on the game page', () => {
     await flush();
     const board = h.boards[0];
     expect(fx.sound).not.toHaveBeenCalled();
-    board.playLan([plainWrong(board, setPuzzles(1)[0])]);
+    board.playLan(['Ae2-d2']);
     expect(run.turnDone(board)).toBe(true);
     expect(fx.sound.mock.calls).toEqual([['no']]);
     expect(fx.pulse.mock.calls).toEqual([['refuse']]);
     await flush();
     expect(h.boards).toHaveLength(2);
-    expect(h.calls.notice).toEqual([WRONG_MOVE]);
+    expect(h.calls.notice).toEqual(['Their king is not in check.']);
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 1, missed: true, puzzleIndex: 0 });
+  });
+
+  it.each([
+    [14, 1, ['Sf8-g7'], 'Their Beast can capture on g7.'],
+    [1, 3, ['Sf6-g6', 'Sg6-g7'], 'Their Ogre can capture on g7.'],
+    [10, 2, ['Mc8-b8'], 'Their king can escape to a6.'],
+    [32, 2, ['Od4-c4'], 'Their Guard can block on e5.'],
+    [62, 2, ['Sb3-b2'], 'Their Maester can swap with the King.'],
+    [5, 2, ['Ab6*d6'], 'That move gives stalemate.'],
+    [1, 3, ['Sf6-e6'], WRONG_MOVE],
+  ] as const)('set %i puzzle %i explains a defence only when mate is due', async (set, index, moves, why) => {
+    location.href = `https://kingdown.dev/?daily=1&set=${set}&puzzle=${index}`;
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    const board = h.boards[0];
+    for (const move of moves) {
+      expect(board.playLan([move])).toBe(1);
+      expect(run.turnDone(board)).toBe(true);
+      await flush();
+    }
+    expect(h.calls.notice).toEqual([why]);
+    expect(h.boards.at(-1)!.history).toHaveLength(0);
   });
 
   it('zero hearts explains accuracy and leaves the puzzle open for more attempts', async () => {

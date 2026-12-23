@@ -167,14 +167,14 @@ export function cardCondition(draft: DraftTurn, id: CardName): string {
   return conditions[id] ?? 'No legal target for this card.';
 }
 /** One sentence for one engine action, after the copy table. `card`: the side spends cards, not a king power. */
-export function sentence(before: Position, move: Move, computer = false, card = false, compact = false): string {
+export function sentence(before: Position, move: Move, computer = false, card = false, compact = false, rival = 'The opponent'): string {
   if (move.pass) return '';
   const piece = nameOf(before.board[move.from]);
   const at = (square: number) => `${nameOf(before.board[square])} on ${sqName(square)}`;
   const actor = computer ? `The opponent's ${piece}` : `Your ${piece}`;
   const own = computer ? "the opponent's" : 'your';
   if (move.power) {
-    const who = computer ? `The opponent ${card ? 'plays' : 'uses'} ${spentName(move)}` : `You ${card ? 'play' : 'use'} ${spentName(move)}`;
+    const who = computer ? `${rival} ${card ? 'plays' : 'uses'} ${spentName(move)}` : `You ${card ? 'play' : 'use'} ${spentName(move)}`;
     switch (move.power) {
       case 'freeze': return `${who}. ${computer ? 'Your' : 'The'} ${at(move.from)} cannot move on ${computer ? 'your next turn' : 'its next turn'}; it still attacks.`;
       case 'ward': return `${who}. ${computer ? "The opponent's" : 'Your'} ${at(move.from)} cannot be captured on ${computer ? 'your' : 'the opponent’s'} next turn.`;
@@ -185,7 +185,7 @@ export function sentence(before: Position, move: Move, computer = false, card = 
       case 'morphp': case 'morph': case 'morphb': return `${who}. The ${at(move.from)} becomes ${article(pieces[move.promo!].name)} ${pieces[move.promo!].name} and stays on ${sqName(move.to)}.`;
       case 'curse': return `${who}. ${computer ? 'Your' : "The opponent's"} ${piece} moves from ${sqName(move.from)} to ${sqName(move.to)}.`;
     }
-    return `${who}. ${sentence(before, { ...move, power: undefined, via: undefined }, computer)}`;
+    return `${who}. ${sentence(before, { ...move, power: undefined, via: undefined }, computer, false, compact)}`;
   }
   if (move.shove) return `The ${nameOf(before.board[move.shove.from])} moves to ${sqName(move.shove.to)} and ${own} Ogre ends on ${sqName(move.to)}.`;
   if (move.swap) return `${actor} ends on ${sqName(move.to)} and ${own} ${nameOf(before.board[move.to])} ends on ${sqName(move.from)}.`;
@@ -243,7 +243,7 @@ export function routeLine(marks: PlainMarks): string {
 }
 /** The Versus card for a screen reader: each king and its power. */
 export const versusLine = (you: string, youPower: string, rival: string, rivalPower: string) =>
-  `Your ${you} ${youPower ? `has ${youPower}` : 'has no power'}. Bot Brain’s ${rival} ${rivalPower ? `has ${rivalPower}` : 'has no power'}.`;
+  `Your ${you}${youPower ? ` with ${youPower}` : ''} faces Bot Brain’s ${rival}${rivalPower ? ` with ${rivalPower}` : ''}.`;
 
 export const kingLabel = (name: KingName | undefined, side: Color) =>
   name ? `${kingDisplayName(name)} King` : side ? 'Shadow King' : 'Spirit King';

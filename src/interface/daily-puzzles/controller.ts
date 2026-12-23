@@ -26,6 +26,7 @@ import { RETRY_AT_ZERO, renderPuzzleChronicle, renderPuzzleHud, renderPuzzleNext
 import { renderDailyShareCard, shareDailyResult } from './share';
 import type { GauntletView } from '../gauntlet/view-types';
 import { spring, trapReply, type TrapBoard } from './spring';
+import { missedMate } from './missed-mate';
 
 /** The game page side (main.ts). */
 export interface PuzzleHost {
@@ -129,7 +130,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
   const persist = (s: DailyPuzzleState) => { if (!preview) saveDailyPuzzles(s); };
   let state: DailyPuzzleState = preview ? previewState(preview.set, preview.index) : openState(loadDailyPuzzles(), now());
   persist(state);
-  let closed = false, playing: { puzzle: TacticPuzzle; game: Game } | null = null, cancelReveal: (() => void) | undefined;
+  let closed = false, playing: { puzzle: TacticPuzzle; game: Game; mateDue: boolean } | null = null, cancelReveal: (() => void) | undefined;
   let hud: GauntletView<DailyPuzzleState> | null = null, sheet: GauntletView<unknown> | null = null;
 
   const keep = (next: DailyPuzzleState) => { state = next; persist(next); hud?.update(next); };
@@ -172,7 +173,8 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     const index = state.puzzleIndex;
     const puzzle = preview?.single && index === preview.index ? preview.single : setPuzzles(state.activeSetNumber)[index];
     const board = game ?? puzzleGame(puzzle);
-    playing = { puzzle, game: board };
+    const mateDue = puzzle.goal === 'mate-in-1' || puzzle.goal === 'card-mate' || (remainingTurns === 1 && puzzle.goal.startsWith('mate-in-'));
+    playing = { puzzle, game: board, mateDue };
     on();
     // After the Bot's reply, a mate goal counts down: "Force mate within three turns." becomes "Now mate in 2.".
     const prompt = game ? countdownPrompt(puzzlePrompt(puzzle), puzzle.goal, remainingTurns) : puzzlePrompt(puzzle);
@@ -208,10 +210,10 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         sound('no'); pulse('refuse');
         const cost = state.heartsLeft > 0;
         keep(recordMiss(state));
-        // The planted trap tells why it fails; any other wrong move gives the general line.
-        const why = verdict.trapWhy ? ownerWords(verdict.trapWhy) : null;
+        // Only a planted mistake belongs to the written replay.
+        const why = verdict.trapWhy ? ownerWords(verdict.trapWhy) : playing.mateDue ? missedMate(game) : undefined;
         const line = state.heartsLeft === 0 ? `${why ?? `${WRONG_MOVE}.`} ${RETRY_AT_ZERO}` : why ?? WRONG_MOVE;
-        const reply = why && host.trap && trapReply(game, puzzle.trap?.reply);
+        const reply = verdict.trapWhy && host.trap && trapReply(game, puzzle.trap?.reply);
         if (reply) host.trap?.()?.screen.setAttribute('data-trap', 'opening');
         void open().then(() => {
           if (closed) return;
