@@ -43,9 +43,6 @@
   color: var(--silver); box-shadow: inset 0 0 0 1px var(--hairline);
   font: 700 11px/1 var(--font-title);
 }
-.kd-daily-small-seal[data-status='clean'] { background: var(--table-fill); color: #382108; }
-.kd-daily-small-seal[data-status='retry'] { background: #29685b; color: var(--ivory); }
-.kd-daily-small-seal[data-status='current'] { color: var(--honey); box-shadow: inset 0 0 0 1px currentColor; }
 @media (max-height: 610px) {
   .kd-daily-earlier .kd-daily-dates { max-height: min(61dvh, 319px); }
 }
