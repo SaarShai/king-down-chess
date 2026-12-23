@@ -551,6 +551,24 @@ describe('AnimatedPaperPiece', () => {
     cut.dispose();
   });
 
+  it('carries the arrow victim on the same arc when the painted fall has not loaded', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    p.setWorldPos(0, 0, 0);
+    await run(p, .05);
+    const flash = vi.spyOn(p, 'setFlash');
+    const start = p.root.position.clone();
+    const done = p.triggerDefeat('impale', 0, -1, 420, { mode: 'impale', x: 0, z: -1, force: 1, arrow: true });
+    await run(p, .16);
+    expect(p.root.position.z - start.z).toBeLessThan(-1.5);
+    expect(p.root.position.y - start.y).toBeGreaterThan(.8);
+    expect(flash).not.toHaveBeenCalled();
+    await run(p, .2);
+    expect(p.visible).toBe(false);
+    await run(p, .1); await done;
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+  });
+
   it('under reduced motion every death is a plain fade, no flash and no move', async () => {
     const { p } = piece({ reducedMotion: true, bank: stillOf(IDLE) });
     await run(p, 0.05);

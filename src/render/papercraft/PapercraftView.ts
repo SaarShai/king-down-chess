@@ -1105,19 +1105,20 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             cards.delete(victimSq); victim.piece.square = -1; dying.add(victim.piece);
             const gone = () => { if (dying.delete(victim.piece)) { scene.removePiece(victim.piece); victim.piece.dispose(); } };
             // Its painted collapse (collapse/<piece>/<army>): the move waits until the figure is down, not for its fade.
-            const painted = momentFor(victim, collapseOf(victim));
+            const key = collapseOf(victim), painted = momentFor(victim, key);
+            const mode = defeatModeOf(piece);
+            const blow = key && hit.dir ? { ...hit.dir, flank, mode, force: tier?.recoilScale ?? 1, endRank:victimSq<8 || victimSq>=56,
+              arrow: archer ? clearBehind(before.board,at,victimSq) : undefined, swing } : undefined;
             if (painted) {
               let down!: () => void;
               const isDown = new Promise<void>(r => { down = r; });
               const floor = () => { if (live() && fx()) juice('landing-dust', { toSquare: victimSq, victim: victim.piece }); };
-              const blow = hit.dir && { ...hit.dir, flank, mode: defeatModeOf(piece), force: tier?.recoilScale ?? 1, endRank:victimSq<8 || victimSq>=56,
-                arrow: archer ? clearBehind(before.board,at,victimSq) : undefined, swing };
               void victim.piece.triggerCollapse(painted, { ...collapsePace(), blow, onFloor: floor, onDown: down }).then(() => { down(); gone(); });
               others.push(wait(isDown, 1800));
               return;
             }
-            const w0 = squareToWorld(at, scene.flipped), w1 = squareToWorld(victimSq, scene.flipped), mode = defeatModeOf(piece);
-            const fall = victim.piece.triggerDefeat(mode, w1.x - w0.x, w1.z - w0.z, Math.min(420, DEFEAT_LIFE_MS[mode]) * factor()).then(gone);
+            const w0 = squareToWorld(at, scene.flipped), w1 = squareToWorld(victimSq, scene.flipped);
+            const fall = victim.piece.triggerDefeat(mode, w1.x - w0.x, w1.z - w0.z, Math.min(COLLAPSE_MS, DEFEAT_LIFE_MS[mode]) * factor(), blow).then(gone);
             others.push(wait(fall, 1800));
           };
           // The contact: the held frame, the thump, the hit sound and the death start in one tick (the contact beat's).

@@ -968,14 +968,20 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
    * contact: a hit flash, then the painted curve frame by frame until the card is gone (lifeMs, the view scales it for
    * the pace). (dirX, dirZ): from the captor to this card. Reduced motion: a plain fade. Resolves when the card is hidden.
    */
-  triggerDefeat(mode: DefeatMode, dirX: number, dirZ: number, lifeMs: number = DEFEAT_LIFE_MS[mode]): Promise<void> {
+  triggerDefeat(mode: DefeatMode, dirX: number, dirZ: number, lifeMs: number = DEFEAT_LIFE_MS[mode], blow?: Blow): Promise<void> {
     this.cancelShudder(); this.cancelSkid();
     return this.promise((done) => {
       const t = this.time;
       this.transparent();
       if (this.reducedMotion) { this.tween(t, 0.3, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }); return; }
+      // A late sheet mustn't change the trajectory of the lodged arrow or the
+      // split paper. The strike already lights this card at the contact beat.
+      if (blow && breaksApart(blow)) {
+        this.recoil(blow, Math.max(1, lifeMs) / 1000, done);
+        return;
+      }
       this.floorClearance = mode === 'impale';
-      this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
+      if (!blow) this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
       // the curve keeps its painted shape; lifeMs only stretches it (the pace)
       const life = DEFEAT_LIFE_MS[mode];
       this.tween(t, Math.max(1, lifeMs) / 1000, (u) => this.pose(defeatFrame(mode, u * life, life, dirX, dirZ, this.cardLean)), () => { this.hide(); done(); }, 'defeat');
@@ -1018,14 +1024,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       const fade = (from: number) => this.tween(from, Math.max(1, fadeMs) / 1000, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }, 'defeat');
       if (this.reducedMotion) { this.play(stillOf(bank, true)); onDown?.(); fade(t); return; }
       const play = Math.max(1, playMs) / 1000;
-      if (blow) {
-        this.pose(recoilFrame(blow, 0)); this.place();
-        this.tween(t, play, u => {
-          const frame = recoilFrame(blow, u);
-          this.pose(frame);
-          if (!frame.opacity && this.visual) this.hide();
-        }, undefined, 'defeat');
-      } else if (flash) this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
+      if (blow) this.recoil(blow, play);
+      else if (flash) this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
       const hold = blow?.mode === 'cut' ? .32 : blow?.mode === 'thrown' || blow?.arrow != null ? .26 : blow?.swing ? .23 : 0;
       if (hold) this.playTrack([
         { bank: stillOf(bank), reverse: false, loop: false, durationMs: play * hold * 1000 },
@@ -1384,6 +1384,14 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   }
   /** Pin a spring at a value (a curve drives it, not the spring). */
   private holdSpring(s: Spring, x: number): void { s.x = s.target = x; s.v = 0; }
+  private recoil(blow: Blow, play: number, done?: () => void): void {
+    this.pose(recoilFrame(blow, 0)); this.place();
+    this.tween(this.time, play, u => {
+      const frame = recoilFrame(blow, u);
+      this.pose(frame);
+      if (!frame.opacity && this.visual) this.hide();
+    }, done, 'defeat');
+  }
   /** One frame of a death: the springs pinned, the offset, the squash, the split and the fade. */
   private pose(f: DefeatFrame): void {
     this.holdSpring(this.lean, f.lean); this.holdSpring(this.rock, f.rock);
