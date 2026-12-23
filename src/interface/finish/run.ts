@@ -9,6 +9,7 @@ import { guideFlight } from '../play/first/shot';
 import { action } from '../play/first/action';
 import { face, finishScreen } from './end';
 import { actionLine, showActors } from './reading';
+import { noteTry } from './route';
 import type { TryPiece } from './scenes';
 import '../play/first/practice.css';
 import './finish.css';
@@ -47,6 +48,7 @@ export function mountFinish(initial: TryPieceDraft, host: Host) {
     screen.dataset.seal = 'finish';
     const { piece, name, hint, square } = scene.spotlight;
     screen.dataset.pieceLink = piece;
+    noteTry(piece);
     const label = screen.querySelector<HTMLElement>('.play-opponent-name')!;
     label.textContent = name;
     label.parentElement!.title = hint;

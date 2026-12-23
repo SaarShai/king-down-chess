@@ -302,6 +302,29 @@ it('leaves Learn for Home from a puzzle entry past its map', async () => {
   expect(shell.route).toEqual({ place: 'play' });
 });
 
+it('steps back from a scene to Home, so no entry behind Home opens a match', async () => {
+  const { shell, history, visit } = await historyShell();
+  shell.go({ place: 'game' }, false);
+  shell.closeReading();
+  expect(history.back).toHaveBeenCalledOnce();
+  visit(0);
+  expect(shell.route).toEqual({ place: 'play' });
+});
+
+it('gives the entry of a scene that went back to Home to the next place, with no Back that does nothing', async () => {
+  const { shell, history, visit } = await historyShell();
+  shell.go({ place: 'game' }, false);
+  shell.go({ place: 'play' }, false, true); // a tap on Home while the scene waits for its pictures
+  const pushed = vi.spyOn(history, 'pushState');
+  shell.go({ place: 'game' }, false);
+  expect(pushed).not.toHaveBeenCalled();
+  expect(shell.route).toEqual({ place: 'game' });
+  visit(0);
+  expect(shell.route).toEqual({ place: 'play' });
+  shell.go({ place: 'game' }, false);
+  expect(pushed, 'the first Home keeps its entry').toHaveBeenCalledOnce();
+});
+
 it('does not send a puzzle without a map behind it to the map', async () => {
   const { shell, history } = await historyShell();
   shell.go({ place: 'play', practice: 'learn' });
