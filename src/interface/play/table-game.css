@@ -365,6 +365,7 @@ body[data-page=game] #app { background: var(--night); }
 .play-game .play-b :is(.play-headline,.play-title) {
   color: var(--parchment); font: 700 1.14rem/1.1 var(--font-reading); letter-spacing: 0; text-shadow: none; text-transform: none;
 }
+.play-game .play-reader[data-floating=true] .play-b :is(.play-headline,.play-title) { color: inherit; }
 .play-game .play-b .play-turn-state { color: var(--honey); font: 700 1rem/1.05 var(--font-reading); letter-spacing: 0; text-transform: none; }
 .play-game[data-state=choice] .play-b { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto; height: auto; gap: 4px; margin: 0; padding: 0; }
 .play-game[data-state=choice] .play-b:not([data-form=compact]) { grid-template-columns: auto minmax(0,1fr); align-items: center; column-gap: 8px; }
@@ -583,8 +584,9 @@ body[data-page=game] #app { background: var(--night); }
 .play-game[data-form=compact] .play-reader:has(.play-narrator) { container: explanation / inline-size; }
 .play-game[data-form=compact] .play-reader .play-narrator { min-height: 0; align-items: safe center; }
 .play-game[data-form=compact] .play-narrator .play-title { font: inherit; }
-/* A short screen has room for a power's rule, or for what stops the power now. */
-.play-game[data-form=compact] .play-narr-copy > :is(.learn-owner, .play-notice ~ .learn-short) { display: none; }
+/* Keep the power's rule beside the reason it cannot be used. */
+.play-game[data-form=compact] .play-narr-copy > .learn-owner { display: none; }
+.play-game[data-form=compact] .play-narr-copy > :is(.play-notice,.play-check):has(~ .learn-short) { display: inline; margin-inline-end: 5px; }
 .play-game[data-form=compact] .play-narrator .play-headline { font-size: 1.1rem; line-height: 1.07; }
 .play-game[data-form=compact] .play-narr-copy > :is(p,div):not(.play-headline) { font-size: clamp(15px, 5.45cqw, 1rem); line-height: 1.12; }
 @container explanation (width < 18em) {
