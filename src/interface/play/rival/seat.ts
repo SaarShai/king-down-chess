@@ -176,9 +176,11 @@ function portrait(table: HTMLElement, match: Match) {
     table.removeEventListener('pointerdown', settle, true);
     table.removeEventListener('keydown', settle, true);
     settle();
-    orders?.leave();
-    magic?.leave();
-    shade.remove();
+    const release = () => { orders?.leave(); magic?.leave(); shade.remove(); };
+    // Settle immediately. Let the camera read the table before removing
+    // hidden props, so its first frame only needs one layout.
+    if (keepPortrait && table.isConnected && !document.hidden) queueMicrotask(() => requestAnimationFrame(release));
+    else release();
     if (keepPortrait && table.dataset.rival && !table.hasAttribute('data-symbols') && document.documentElement.dataset.boardStyle !== 'pixel') {
       // Leave only the still portrait for the result, with no listeners or moving parts.
       root.dataset.hidden = ''; root.dataset.finished = '';

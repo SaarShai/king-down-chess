@@ -2544,19 +2544,11 @@ function showResult(deadline = armResult()) {
     if (gauntletActive) gauntletRun?.ended(status === 'checkmate' ? won ? 'win' : 'loss' : 'draw');
   };
   if (status !== 'checkmate') { deadline.stop(); cue('arrive'); pulse('light'); show(); return; }
-  const title = detail.querySelector('.play-narrator .play-title');
-  if (title) { title.textContent = 'Checkmate.'; detail.querySelector('.play-narrator .play-step')?.remove(); if (!tracking) riseNarrator(); }
   const square = standing >= 0 ? standing : kingSquare(game.history, game.pos.turn);
   const view = board, skip = button('Skip result animation', { onPress: () => finish(true) });
   skip.classList.add('play-sequence-skip');
   skip.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(true); } });
-  // The skip covers the board only: Menu and Back to home stay free.
-  boardBox.append(skip);
-  screen.dataset.moment = won ? 'win' : 'loss'; screen.dataset.state = 'result';
-  // Clear the staged path. If End turn beat the check, the camera draws
-  // its line immediately while the card prepares the permanent board marks.
-  if (!tracking || checkShown) drawMarks();
-  else { showGuides(boardBox, player, null); board?.mark({ rings: [], paths: [], steps: [] }); }
+  screen.dataset.moment = won ? 'win' : 'loss';
   const cues: Effect[] = [];
   let falling = false;
   const kneel = () => {
@@ -2580,10 +2572,23 @@ function showResult(deadline = armResult()) {
     ? showMate({ screen, board: boardBox, cells, square, threats: stateMarks(game.context, game.pos).threats, won,
       ...lastKings(), army: won ? survivors(game.pos) : [], plain: !game.rules.kings[game.pos.turn], fast: motion === 'fast', skip: () => finish(true) }) : null;
   if (screen.isConnected && !scene) cues.push(skipHold(screen, () => finish(true)));
-  // The capture listener already takes skips. Give the camera one paint
-  // before moving focus, which otherwise lays out the entire table again.
-  if (scene) requestAnimationFrame(() => afterLayout(skip, () => skip.focus({ preventScroll: true })));
-  else skip.focus({ preventScroll: true });
+  // The capture listener already takes skips. Commit the table changes in
+  // the same paint as the camera, after the camera has read the board.
+  const begin = () => {
+    if (endResult !== cancel) return;
+    const title = detail.querySelector('.play-narrator .play-title');
+    if (title) { title.textContent = 'Checkmate.'; detail.querySelector('.play-narrator .play-step')?.remove(); if (!tracking) riseNarrator(); }
+    // The skip covers the board only: Menu and Back to home stay free.
+    boardBox.append(skip);
+    screen.dataset.state = 'result';
+    // Clear the staged path. If End turn beat the check, the camera draws
+    // its line immediately while the card prepares the permanent board marks.
+    if (!tracking || checkShown) drawMarks();
+    else { showGuides(boardBox, player, null); board?.mark({ rings: [], paths: [], steps: [] }); }
+    if (scene) afterLayout(skip, () => skip.focus({ preventScroll: true }));
+    else skip.focus({ preventScroll: true });
+  };
+  if (scene) requestAnimationFrame(begin); else begin();
   const fall = () => {
     // Once the close-up covers the board, skip straight to its kneeling pose.
     // This avoids a second, invisible fall and leaves the result ready for a tap.
@@ -2964,7 +2969,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body));
     finishActions(actions);
     card.append(body, actions);
-    if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(card, won, lastKings());
+    if (game.status === 'checkmate' && boardStyle !== 'pixel') crownResult(card, won, lastKings(), screen.dataset.finale === 'play');
     else if (!gauntletActive && !timedOutGame && boardStyle !== 'pixel' && (resigned != null || outcome === 'draw'))
       quietResult(screen, boardBox, card, resigned != null ? 'resign' : 'draw', !back && pieceView !== 'symbols', motion === 'fast');
     detail.append(card);
