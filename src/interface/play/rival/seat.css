@@ -101,10 +101,8 @@
   inset: 55.4% -48% 37.4%; opacity: 0;
   background: radial-gradient(ellipse closest-side, white 3%, var(--shine) 25%, transparent 100%);
 }
-.rival-seat[data-check=player] { --shine: #a2f7ff; }
 .rival-seat[data-check=player] .rival-face { transform: translateY(-5%); }
 .rival-seat[data-check=player] .rival-eye { height: 30%; }
-.rival-seat[data-check=rival] { --shine: #ff6e57; }
 .rival-seat[data-check=rival] .rival-aura { opacity: .08; }
 .rival-seat:is([data-hidden], [data-check=player]) span { animation-play-state: paused; }
 @keyframes rival-breathe { from { transform: scale(1); } to { transform: scale(1.013, 1.027); } }
@@ -163,4 +161,79 @@
   content: ''; position: absolute; inset: 13%;
   clip-path: polygon(50% 0, 56% 43%, 97% 50%, 56% 57%, 50% 100%, 44% 57%, 3% 50%, 44% 43%);
   background: #fff5ff;
+}
+
+/* The Spirit King folds his hands under his beard. Keep his gaze inside the black opening. */
+[data-rival=spirit] .rival-seat { --shine: #ffab37; }
+[data-rival=flame] .rival-seat { --shine: #ff6336; }
+[data-rival=mud] .rival-seat { --shine: #f9af6d; }
+:is([data-rival=frost], [data-rival=stratus]) .rival-seat { --shine: #6adfff; }
+.play-game[data-rival]:not([data-rival=shadow]) .rival-seat::before {
+  background: radial-gradient(ellipse closest-side at 50% 55%, var(--shine), transparent 92%); opacity: .4;
+}
+.play-game[data-rival]:not([data-rival=shadow]) .rival-mist {
+  inset: -43% -44% -15%; width: auto; height: auto; transform-origin: center;
+  background: repeating-conic-gradient(from -32deg, transparent 0deg 6deg, var(--shine) 9deg, transparent 13deg 24deg);
+  mask-image: radial-gradient(closest-side, #000 30%, transparent);
+}
+.play-game[data-rival]:not([data-rival=shadow]) .rival-mist + .rival-mist { display: none; }
+.play-game[data-rival] .rival-seat[data-check=player] { --shine: #a2f7ff; }
+.play-game[data-rival] .rival-seat[data-check=rival] { --shine: #ff6e57; }
+.rival-seat[data-pose=ivory] .rival-armour {
+  inset: 23% 0 auto; aspect-ratio: 480 / 378; mask-image: none;
+}
+.rival-seat[data-pose=ivory] .rival-grip {
+  clip-path: polygon(27% 100%, 34% 70%, 66% 70%, 74% 100%); transform-origin: 50% 100%;
+}
+.rival-seat[data-pose=ivory] .rival-neck { inset: -1% auto auto 32.8%; width: 34.4%; aspect-ratio: 164 / 410; transform-origin: 50% 42%; }
+.rival-seat[data-pose=ivory] .rival-face { transform-origin: 50% 40%; }
+.rival-seat[data-pose=ivory] .rival-eyes { inset: 28.9% 32.5% 68.2%; }
+.rival-seat[data-pose=ivory] .rival-flare { inset: 28% -28% 67%; }
+.rival-seat[data-pose=ivory] .rival-eye { rotate: 14deg; }
+.rival-seat[data-pose=ivory] .rival-eye + .rival-eye { rotate: -14deg; }
+.rival-seat[data-pose=ivory] .rival-command .rival-eyes { inset: 31% 33% 65% 55.6%; rotate: 4deg; }
+[data-form=wide] .rival-seat[data-pose=ivory] .rival-command .rival-eyes { inset: 28.3% 34% 68.9% 58.4%; rotate: 7deg; }
+[data-form=wide] .rival-seat[data-pose=ivory] .rival-command img + img {
+  mask-image: linear-gradient(90deg, #000 34%, transparent 46%), linear-gradient(#000 55%, transparent 78%);
+  mask-composite: intersect; clip-path: none;
+}
+.play-game:not([data-form=wide]) .rival-seat[data-pose=ivory] .rival-command { aspect-ratio: 288 / 281; }
+.play-game:not([data-form=wide]) .rival-seat[data-pose=ivory] .rival-command img + img { transform-origin: 30% 37%; }
+[data-rival=spirit] .rival-order path { fill: #fff7c5; }
+[data-rival=spirit] .rival-order path:first-child { fill: none; stroke: #ffa22463; }
+[data-rival=spirit] .rival-order span { background: radial-gradient(closest-side, white 3%, #fff3ae 12%, #ff992ba8 42%, transparent); }
+
+/* The other power choices use their existing royal portraits, facing in towards the board. */
+.rival-seat[data-pose=bust] .rival-neck { inset: 0 2% auto; width: 96%; aspect-ratio: 770 / 961; }
+.rival-seat[data-pose=bust] .rival-face img { scale: -1 1; }
+.rival-seat[data-pose=bust] .rival-flare { inset: 17% 16% 78% 2%; }
+
+/* A king's power belongs under his name. Preserve the original button and the space for his cards. */
+.play-game[data-rival] .play-opponent-group:has(.play-power) > strong {
+  position: absolute; bottom: 44px; left: 0; width: max-content;
+}
+.play-game[data-rival] .play-opponent-group:has(.play-power) .play-opponent-name {
+  width: max-content; font-size: clamp(15px, 4.1cqw, 17px); white-space: nowrap;
+}
+.play-game[data-rival] .play-opp .play-power {
+  position: absolute; bottom: 0; left: 0; padding: 0; gap: 5px;
+  justify-content: start; text-align: left; min-height: 44px;
+}
+.play-game[data-rival] .play-opp .play-power-copy {
+  position: static; display: grid; justify-items: start; width: auto; height: auto; overflow: visible; clip-path: none;
+}
+.play-game[data-rival] .play-opp .play-power-coin { display: grid; width: 24px; height: 24px; }
+.play-game[data-rival] .play-opp .play-power [data-button-label] { font-size: 15px; }
+.play-game[data-rival] .play-opp .play-rival-cards { margin-left: auto; }
+.play-game[data-rival][data-form=wide] .play-opponent-group:has(.play-power) .play-opponent-name {
+  font-size: clamp(14px, 3.55cqw, 18px);
+}
+.play-game[data-rival][data-form=wide] .play-opp:has(.play-power) .rival-seat { left: 52%; }
+.play-game[data-rival][data-form=wide] .play-opp .play-power-coin { width: 22px; height: 22px; }
+.play-game[data-rival][data-form=compact] .play-opponent-group:has(.play-power) > strong { bottom: 30px; }
+.play-game[data-rival][data-form=compact] .play-opponent-group:has(.play-power) .opponent-clock { display: none; }
+.play-game[data-rival][data-form=compact] .play-opp .play-power { align-items: end; }
+.play-game[data-rival][data-form=compact] .play-opp .play-power-copy > * { line-height: 1; font-size: 14px; }
+@container opponent (width < 345px) {
+  .play-game[data-rival] .play-opp .play-power-coin { display: none; }
 }

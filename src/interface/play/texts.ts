@@ -198,7 +198,7 @@ export function sentence(before: Position, move: Move, computer = false, card = 
     if (compact && computer && move.captures.at(-1) === move.to) return `${piece} captures the ${victims}${promo}.`;
     return `${actor} captures the ${victims} and ends on ${sqName(move.to)}${promo}.`;
   }
-  return `${actor} moves from ${sqName(move.from)} to ${sqName(move.to)}${promo}.`;
+  return `${compact && computer ? piece : actor} moves from ${sqName(move.from)} to ${sqName(move.to)}${promo}.`;
 }
 export const biteLine = (_before: Position, square: number, optional = false) => `Your Beast captures on ${sqName(square)}${optional ? '; another adjacent capture is optional' : ''}.`;
 /** The latest capture offers a continuation only when both the stop and the next capture are legal. */
@@ -285,8 +285,12 @@ export function effectGroups(rules: GameRules, pos: Position, turn: Color = pos.
   return out;
 }
 /** Each check in the position, for either king, with its attacker and king squares. `mine`: the viewer's king is attacked. */
-export function checkLines(rules: GameRules, pos: Position, viewer: Color = 0): { mine: boolean; lines: string[] } {
-  const at = (sq: number) => `${colorOf(pos.board[sq]) === viewer ? 'your' : 'Bot Brain’s'} ${nameOf(pos.board[sq])} on ${sqName(sq)}`;
+export function checkLines(rules: GameRules, pos: Position, viewer: Color = 0, rival?: string): { mine: boolean; lines: string[] } {
+  const at = (sq: number) => {
+    const piece = nameOf(pos.board[sq]);
+    const theirs = rival && piece === 'King' ? rival : `${rival ?? 'Bot Brain'}’s ${piece}`;
+    return `${colorOf(pos.board[sq]) === viewer ? 'your ' + piece : theirs} on ${sqName(sq)}`;
+  };
   const lines = ([viewer, viewer ^ 1] as Color[]).flatMap(side => rules.inCheck({ ...pos, turn: side }) ? checkersOf(rules, { ...pos, turn: side }).map(c => `Check: ${at(c.sq)} attacks ${at(c.king)}.`) : []);
   return { mine: rules.inCheck({ ...pos, turn: viewer }), lines };
 }
