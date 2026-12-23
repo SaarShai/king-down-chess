@@ -1,6 +1,13 @@
 import { colorOf, TAG_POWER, type Move, type Position } from '../../rules/engine';
 import type { CardName } from '../../rules/rules';
 
+/** Papercraft opens these paintings on the board, in place of the small flying copy. */
+export function decreeOf(move: Move) {
+  if (!move.power || move.pass) return;
+  const name = TAG_POWER[move.power];
+  if (name === 'Burn') return name;
+}
+
 /**
  * The card families by what a card does to the board; each has one cast beat on the effect layer (`castIn`):
  * shift, a piece moves in a new way; trade, two pieces change squares; ward, a mark binds or guards a piece;

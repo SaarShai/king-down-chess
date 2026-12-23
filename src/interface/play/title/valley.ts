@@ -46,7 +46,8 @@ export function valley(home: HTMLElement) {
     if (cover && !document.hidden && !opening) {
       opening = true;
       void import('./sky').then(({ unveil }) => {
-        if (!ended) return unveil(scene);
+        // After a press the board needs the connection: the sky stays painted.
+        if (!ended && !home.querySelector('.home-quick[aria-busy=true], .home-quick .play-loading')) return unveil(scene);
       }).then(() => { if (!ended) sync(); }).catch(() => { /* Keep the complete dusk painting offline. */ });
     }
     if (running && scene.hasAttribute('data-sky') && !loading) {
