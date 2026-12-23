@@ -92,8 +92,8 @@ export interface SpriteEntry { readonly url: string; readonly texture: THREE.Tex
 export interface SpriteCacheOptions {
   /** Most decoded GPU bytes to keep (pinned frames can go over it). Default 48 MiB. */
   budgetBytes?: number;
-  /** Fetch and decode one frame. Default: an Image with crossOrigin 'anonymous' and decode(). */
-  load?: (url: string) => Promise<SpriteImage>;
+  /** Fetch and decode one frame. Default: an Image with crossOrigin 'anonymous' and decode(). `again`: the last try failed. */
+  load?: (url: string, again?: boolean) => Promise<SpriteImage>;
   /** Upload each new texture at once (renderer.initTexture), not in the first draw that uses it. */
   renderer?: THREE.WebGLRenderer | null;
   anisotropy?: number;
@@ -111,7 +111,7 @@ const flippedBitmaps = new WeakSet<SpriteImage>();
 function closeSheet(image: SpriteImage): void {
   if (flippedBitmaps.delete(image)) (image as ImageBitmap).close();
 }
-const defaultLoad = async (url: string, mobile: boolean): Promise<SpriteImage> => {
+const defaultLoad = async (url: string, mobile: boolean, again = false): Promise<SpriteImage> => {
   const collapse = url.includes('/moments/painted/collapse-');
   // Premultiply the selected poses before WebGL sees them. Keep the native
   // pixels for the soles, pick mask and weapon sockets on either screen.
@@ -130,10 +130,17 @@ const defaultLoad = async (url: string, mobile: boolean): Promise<SpriteImage> =
   }
   const img = new Image();
   img.crossOrigin = 'anonymous';
-  img.src = url;
-  await img.decode();
+  if (url.startsWith('/ui/pieces/')) img.fetchPriority = 'high';
+  if (!again) { img.src = url; await img.decode(); return img; }
+  // A new Image may get the old answer from the memory of the page: a new try makes a new request.
+  const response = await fetch(url, { cache: 'reload' });
+  if (!response.ok) throw new Error(`${response.status} ${url}`);
+  const local = URL.createObjectURL(await response.blob());
+  try { img.src = local; await img.decode(); } finally { URL.revokeObjectURL(local); }
   return img;
 };
+
+interface LoadTask { url: string; gen: number; background: boolean; again?: boolean; resolve: (e: SpriteEntry) => void; reject: (err: unknown) => void }
 
 export class SpriteTextureCache {
   budgetBytes: number;
@@ -145,16 +152,16 @@ export class SpriteTextureCache {
   readonly sharp: Sharpness;
   private readonly entries = new Map<string, SpriteEntry>();
   private readonly inflight = new Map<string, Promise<SpriteEntry>>();
-  private readonly loadQueue: { url: string; gen: number; background: boolean; resolve: (e: SpriteEntry) => void; reject: (err: unknown) => void }[] = [];
+  private readonly loadQueue: LoadTask[] = [];
   private activeLoads = 0;
   private readonly maxConcurrent: number;
-  private readonly loader: (url: string) => Promise<SpriteImage>;
+  private readonly loader: (url: string, again?: boolean) => Promise<SpriteImage>;
   private readonly anisotropy: number;
   private total = 0;
   private generation = 0;
 
   constructor({ budgetBytes = DEFAULT_SPRITE_BUDGET, load, renderer = null, anisotropy = 8, sharp = resolveSharpness(), mobile = false, maxConcurrent = 3 }: SpriteCacheOptions = {}) {
-    this.budgetBytes = budgetBytes; this.loader = load ?? (url => defaultLoad(url, this.mobile)); this.renderer = renderer; this.anisotropy = anisotropy; this.sharp = sharp; this.mobile = mobile; this.maxConcurrent = Math.max(1, maxConcurrent);
+    this.budgetBytes = budgetBytes; this.loader = load ?? ((url, again) => defaultLoad(url, this.mobile, again)); this.renderer = renderer; this.anisotropy = anisotropy; this.sharp = sharp; this.mobile = mobile; this.maxConcurrent = Math.max(1, maxConcurrent);
   }
   get bytes(): number { return this.total; }
   get size(): number { return this.entries.size; }
@@ -199,8 +206,9 @@ export class SpriteTextureCache {
     return e;
   }
 
-  /** The cached frame, or fetch + decode + upload it once (parallel calls share one load, throttled by maxConcurrent). */
-  load(url: string, opts?: { background?: boolean }): Promise<SpriteEntry> {
+  /** The cached frame, or fetch + decode + upload it once (parallel calls share one load, throttled by maxConcurrent).
+   *  `figure`: a still that a square waits for. All of them start at once, past the queue of the moving frames. */
+  load(url: string, opts?: { background?: boolean; figure?: boolean; again?: boolean }): Promise<SpriteEntry> {
     const hit = this.entries.get(url);
     if (hit) return Promise.resolve(this.get(url)!);
     let p = this.inflight.get(url);
@@ -208,7 +216,8 @@ export class SpriteTextureCache {
     const gen = this.generation;
     const background = !!opts?.background;
     p = new Promise<SpriteEntry>((resolve, reject) => {
-      const task = { url, gen, background, resolve, reject };
+      const task: LoadTask = { url, gen, background, again: opts?.again, resolve, reject };
+      if (opts?.figure) { this.start(task); return; }
       if (!background) {
         const bgIdx = this.loadQueue.findIndex(q => q.background);
         if (bgIdx >= 0) this.loadQueue.splice(bgIdx, 0, task);
@@ -231,24 +240,26 @@ export class SpriteTextureCache {
         continue;
       }
       this.activeLoads++;
-      this.stats.loads++;
-      this.loader(task.url).then(
-        (img) => {
-          this.activeLoads--;
-          this.inflight.delete(task.url);
-          if (task.gen !== this.generation) { closeSheet(img); task.reject(new Error('sprite cache cleared during load')); }
-          else { task.resolve(this.add(task.url, img, { deferUpload: this.mobile && task.background })); }
-          this.pumpLoads();
-        },
-        (err) => {
-          this.activeLoads--;
-          this.inflight.delete(task.url);
-          this.stats.failures++;
-          task.reject(err);
-          this.pumpLoads();
-        },
-      );
+      this.start(task, () => { this.activeLoads--; this.pumpLoads(); });
     }
+  }
+
+  private start(task: LoadTask, done?: () => void): void {
+    this.stats.loads++;
+    this.loader(task.url, task.again).then(
+      (img) => {
+        this.inflight.delete(task.url);
+        if (task.gen !== this.generation) { closeSheet(img); task.reject(new Error('sprite cache cleared during load')); }
+        else { task.resolve(this.add(task.url, img, { deferUpload: this.mobile && task.background })); }
+        done?.();
+      },
+      (err) => {
+        this.inflight.delete(task.url);
+        this.stats.failures++;
+        task.reject(err);
+        done?.();
+      },
+    );
   }
 
   /** Keep a frame that a card shows: eviction skips pinned entries. */
@@ -613,8 +624,9 @@ export interface AnimatedPaperPieceOptions {
   pieceCode: number;
   /** The bank the card shows first (an idle loops; others hold their first frame). */
   bank: RuntimeBank;
-  /** An immediately drawable frame for one missing still. */
-  standIn?: { url: string; frame(): RuntimeBank };
+  /** What stands there for one missing still. ask(): load it, and wake the board when it is there. frame(held): a frame
+   *  that is ready to draw; a card that already holds a pose of its own gets only one as good as the still, or null. */
+  standIn?: { url: string; ask(): void; frame(held: boolean): RuntimeBank | null };
   paper: PaperTextureSet;
   cache?: SpriteTextureCache;
   /** Wakes the render-on-demand loop (PaperBoardScene.requestRender). */
@@ -712,6 +724,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private loading = 0;
   private loadingUrl: string | null = null;
   private readonly failedUrls = new Set<string>();
+  /** The card shows its stand-in, not a frame of its own. */
+  private standing = false;
   private footW = 0;
   private hiY = 0;
   private planes!: CardGeometry;
@@ -1281,33 +1295,33 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       this.useBank(w.bank);                                    // same framing (a still of a bank): keep the geometry
     }
     const cell = isMomentBank(w.bank) ? (w.frame as MomentBank['frames'][number]).cell ?? 0 : -1, fkey = cell < 0 ? url : `${url}#${cell}`;
-    const standIn = this.standIn?.url === url ? this.standIn : null;
     if (fkey === this.frameKey) { this.wanted = null; return false; }
     const e = this.cache.get(url);
+    if (!e && this.standIn?.url === url) {
+      this.standIn.ask();
+      const bank = this.standIn.frame(!!this.frameUrl && !this.standing), key = bank?.frames[0].url;
+      if (!bank || key === this.frameKey) return false;
+      this.standing = true;
+      return this.showFrame(bank, this.cache.get(key!)!, key!, -1);
+    }
     if (!e) {
-      const failed = this.failedUrls.has(url);
-      if (failed && !standIn) { this.wanted = null; return false; }
-      if (!failed && this.loadingUrl !== url) {
+      if (this.failedUrls.has(url)) { this.wanted = null; return false; }
+      if (this.loadingUrl !== url) {
         this.loadingUrl = url;
-        // A visible substitute can sleep until the decode wakes it.
-        if (!standIn) this.loading++;
-        const finish = () => {
-          if (!standIn) this.loading--;
-          if (this.loadingUrl === url) this.loadingUrl = null;
-        };
+        this.loading++;
+        const finish = () => { this.loading--; if (this.loadingUrl === url) this.loadingUrl = null; };
         this.cache.load(url).then(
           () => { finish(); if (!this.disposed) this.requestRender(); },
           () => {
             finish(); this.failedUrls.add(url);
-            if (!standIn && this.wanted && this.urlOf(this.wanted.frame) === url) this.wanted = null;
+            if (this.wanted && this.urlOf(this.wanted.frame) === url) this.wanted = null;
           },
         );
       }
-      if (!standIn) return false;
-      const bank = standIn.frame(), key = bank.frames[0].url;
-      return key !== this.frameKey && this.showFrame(bank, this.cache.get(key)!, key, -1);
+      return false;
     }
     this.wanted = null;
+    this.standing = false;
     return this.showFrame(w.bank, e, fkey, cell);
   }
 
@@ -1318,7 +1332,9 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.frameUrl = e.url; this.frameKey = fkey;
     for (const m of this.cardMats) m.map = e.texture;
     this.depth.map = e.texture;
-    (this.U.uTexel.value as THREE.Vector2).set(1 / e.width, 1 / e.height);
+    // The rim light and the ink keep the width that they have on the still.
+    const [tw, th] = this.standing ? bank.canvasSize : [e.width, e.height];
+    (this.U.uTexel.value as THREE.Vector2).set(1 / tw, 1 / th);
     const sheet = (bank as MomentBank).sheet;
     const sourceWidth = cell >= 0 && flippedBitmaps.has(e.texture.image as SpriteImage) ? sheet.size * sheet.columns : e.width;
     (this.U.uCell.value as THREE.Vector4).fromArray(cell < 0 ? [0, 0, 1, 1] : cellUv(sheet, cell, sourceWidth, e.height * sourceWidth / e.width));
