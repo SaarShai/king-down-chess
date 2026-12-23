@@ -25,6 +25,7 @@ import { DuelLens } from './Duel';
 import { flightMs } from './Arrow';
 import { skidMarks } from './Stone';
 import { frostCast, frostTimeline } from './Ice';
+import { castElement, elementInk } from './Elements';
 import { grace, ASCENT_MS } from './Grace';
 import { PAPER_SPELLS } from './paper-spells';
 import { PAPER_KING_POWERS } from './paper-king-powers';
@@ -593,6 +594,11 @@ export const PAPER_PRIMITIVES: Readonly<Record<PaperTrackType, PaperPrimitiveBui
           piece?.setFlash(.16*k,'#ffad37',k);
           return;
         }
+        if (elementInk(inst.timeline.id)) {
+          const k = done ? 0 : (t.flash ?? .6)*(1-u)**2;
+          piece?.setFlash(.22*k,t.colour,k);
+          return;
+        }
         if (inst.shared.strike || inst.timeline.id === 'ogre-shove') {
           const id = inst.timeline.id;
           if (!['ogre-slam','ogre-shove','guard-bash','rook-ram'].includes(id))
@@ -710,6 +716,8 @@ export interface PaperVfxPlayOptions {
   striker?: PaperPieceHandle;
   flank?: number;
   pace?: number;
+  /** A power carrying the actor lands when its board glide ends. */
+  rideMs?: number;
   actor?: PaperPieceHandle;
   victim?: PaperPieceHandle;
   /** Squares for anchors when a piece is not there (king powers, cards). */
@@ -734,7 +742,7 @@ export interface PaperVfxHandle {
 
 interface TrackState { t0: number; t1: number; prim?: PaperPrimitive; finished: boolean }
 interface Running {
-  strike?: Strike; pace: number;
+  strike?: Strike; pace: number; riding: boolean;
   inst: PaperVfxInstance; startedAt: number; events: Record<string, number>; firedBeats: Set<string>;
   tracks: TrackState[]; timedEnd: number; done: boolean; resolve: () => void; onBeat?: (beat: string) => void;
   /** The one frame object this run hands its primitives, rewritten each update. */
@@ -875,6 +883,8 @@ export class PaperVfx {
     const events: Record<string, number> = {};
     for (const [b, ms] of Object.entries(timeline.beats)) events[b] = zero + ms * pace / 1000;
     if (rush) events.leap = Math.max(startedAt, events.leap);
+    const riding = !!o.rideMs && !!o.actor && events.impact != null && !this.reducedMotion;
+    if (riding) events.impact = startedAt + o.rideMs! / 1000;
     // In a real shot spend some of the draw on the visible flight. Keep contact and landing at their beats.
     if (o.striker && id === 'paper-shot' && o.fromSquare != null && o.toSquare != null)
       events.release = events.contact - flightMs(o.fromSquare, o.toSquare, this.env.host.renderer.domElement) * pace / 1000;
@@ -883,7 +893,7 @@ export class PaperVfx {
     const run: Running = {
       strike: o.striker && o.toSquare != null && o.fromSquare != null && !this.reducedMotion && events.contact != null
         ? new Strike(this.env, inst, o.striker, (events.contact - this.time) * 1000 / pace, o.fromSquare, o.toSquare, o.flank) : undefined,
-      inst, pace, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat,
+      inst, pace, riding, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat,
       frame: { inst, time: 0, u: 0, first: false, done: false, since: 0 },
     };
     this.schedule(run);
@@ -907,6 +917,8 @@ export class PaperVfx {
     const tl = run.inst.timeline;
     run.tracks = tl.tracks.map((t, i) => {
       const prev = run.tracks[i]; if (prev && prev.t0 !== Infinity) return prev;
+      if (run.riding && (t.id==='gather' || t.id==='gust' || t.id==='ribbon'))
+        return { t0: run.startedAt, t1: run.events.impact, finished: false };
       const b = run.events[t.beat], w = trackWindowMs(t, tl);
       return b == null ? { t0: Infinity, t1: Infinity, finished: false } : { t0: b + w.fromMs * run.pace / 1000, t1: b + w.toMs * run.pace / 1000, finished: false };
     });
@@ -923,7 +935,8 @@ export class PaperVfx {
       (t.type==='stack' || t.type==='bits' || t.type==='star' || t.type==='shock');
     const gift = builder === PAPER_PRIMITIVES[t.type] && tl.id === 'paladin-sacrifice' &&
       (t.type==='stack' || t.type==='bits' || t.type==='star' || t.type==='shock');
-    const build = gift ? grace : frost ? frostCast : impact && tl.id === 'ogre-shove' && t.type === 'stack' ? skidMarks
+    const element = builder === PAPER_PRIMITIVES[t.type] && elementInk(tl.id,t.type);
+    const build = element ? castElement : gift ? grace : frost ? frostCast : impact && tl.id === 'ogre-shove' && t.type === 'stack' ? skidMarks
       : impact && t.type === 'shock' ? drawWave
       : impact && (t.type === 'bits' || t.type === 'puffs') ? drawDebris : builder;
     const made = build(t, this.env);
