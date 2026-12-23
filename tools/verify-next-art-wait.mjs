@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { assertNoErrors, env, trapErrors } from './lib/checks.mjs';
+import { checkRematchKings } from './lib/king-art.mjs';
 import { P, R, parseSq, releaseContext, releaseDriver, squareLabel, text } from './lib/release-browser.mjs';
 
 const out = env('PLAYABLE_OUT');
@@ -140,6 +141,8 @@ for (const [name, engine, device] of [
   const browser = await engine.launch();
   try {
     if (name === 'desktop') await checkStreamedRook(browser, device);
+    // Run Paper in Chromium at both sizes so the check exercises WebGL.
+    if (name === 'desktop') for (const viewport of [{ width: 390, height: 844 }, device.viewport]) await checkRematchKings(browser, viewport);
     for (const cards of ['Off', 'On']) for (const pieces of ['figures', 'symbols']) for (const fault of ['delay', 'failure']) {
       const reducedMotion = cards === 'On' && pieces === 'figures' && fault === 'delay' ? 'no-preference' : 'reduce';
       const context = await releaseContext(browser, home, { ...device, colorScheme: 'light', reducedMotion });
