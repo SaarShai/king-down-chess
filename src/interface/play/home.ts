@@ -465,7 +465,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   }
   home.dataset.state = main === newGame ? 'new' : 'saved';
   const { dock } = view;
-  const cover = !hasGame && !rows.length && !offer && !d.status;
+  const cover = !hasGame && !rows.length && !offer;
   home.dataset.table = cover ? 'cover' : rows.length || strip && !main.classList.contains('home-resume-wide') ? 'games' : 'return';
   if (cover && dock.querySelector('.seal-table')) {
     dock.querySelector('.home-start')?.remove(); dock.querySelector('.home-topbar-modes')?.remove();
