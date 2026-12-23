@@ -139,4 +139,7 @@ test('the published policy covers the guest credential, seat expiry and daily in
  for (const words of ['/api/f', 'kingdown.funnel.v1', 'anonymous daily totals', 'at most once a day', 'That list stays on your device.']) {
   expect(counts).toContain(words);
  }
+ // The landing sends its beacon only when the status reply says counting is on (main.ts, route 'join': guest.counts()).
+ expect(counts).toContain('While counting is on and you open a friend link on the website, the browser sends a short message');
+ expect(counts).not.toContain('while counting is off');
 });
