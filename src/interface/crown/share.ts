@@ -43,10 +43,10 @@ export function captionOf({ outcome, ending, turns, king }: Picture) {
 export const linkOf = ({ scene }: Picture) => sceneURL(scene ?? 'beast');
 
 /** The result shows a ready-to-share print. Menu still offers the full preview. */
-export function pictureButton(score: Score, player: Color, kings: Rules['kings'], announce: (s: string) => void, body: HTMLElement) {
+export function pictureButton(score: Score, player: Color, kings: Rules['kings'], announce: (s: string) => void, body: HTMLElement, word = 'Share') {
   const card = pictureOf(score, player, kings);
   if (score.outcome !== 'draw') {
-    void import('./preview').then(({ thumbnail }) => thumbnail(body, card, announce)).catch(() => {});
+    void import('./preview').then(({ thumbnail }) => thumbnail(body, card, announce, word)).catch(() => {});
   }
   return () => menuButton(card, announce);
 }

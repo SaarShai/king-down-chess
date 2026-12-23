@@ -8,6 +8,7 @@ import { NOTICE_KEY, startPlatform } from '../../platform';
 import { openingAtPlay, rememberPlay, storageBlocked } from './visit';
 import { GAME_KEY, SaveWriter, beforeNewGame, readStored, snapshot } from '../saved';
 import { saveSeals } from '../seals';
+import { playOpens } from './path';
 import { DraftTurn } from '../turn';
 
 vi.mock('../../ui/kit.js', () => ({ button: () => {} }));
@@ -60,15 +61,15 @@ it('opens the first exercise after a setting is changed, but not for a match tha
   // The real Play button of main.ts, and the save that the page itself writes.
   const file = new URL('../main.ts', import.meta.url), source = readFileSync(file, 'utf8');
   const code = transformSync(file.pathname, parseSync(file.pathname, source).program.body
-    .filter(node => node.type === 'FunctionDeclaration' && ['quickBot', 'newPlayer'].includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
-  const play = (fromLearn = false) => {
-    const openSeal = vi.fn(), start = vi.fn();
+    .filter(node => node.type === 'FunctionDeclaration' && ['quickBot', 'newPlayer', 'firstMatch'].includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
+  const play = (fromLearn = false, fought = false) => {
+    const openSeal = vi.fn(), start = vi.fn(), startBattle = vi.fn();
     runInNewContext(code + '\nquickBot', {
-      openSeal, start, openingAtPlay, storageBlocked, readStored, GAME_KEY, localStorage, loadProgress: () => ({ games: 0 }), people: undefined, next: {}, quickDraft: (next: object) => next,
+      openSeal, start, startBattle, fought, playOpens, openingAtPlay, storageBlocked, readStored, GAME_KEY, localStorage, loadProgress: () => ({ games: 0 }), people: undefined, next: {}, quickDraft: (next: object) => next,
       shell: { route: { place: 'play' }, settled: (run: () => void) => run() }, starting: 0, document: { querySelector: () => null }, replacement: () => '', sessionPanel: () => null, setButtonState() {},
     })({ isConnected: true }, fromLearn);
-    expect(openSeal.mock.calls.length + start.mock.calls.length).toBe(1);
-    return openSeal.mock.calls.length ? 'exercise ' + openSeal.mock.calls[0][0] : 'match';
+    expect(openSeal.mock.calls.length + start.mock.calls.length + startBattle.mock.calls.length).toBe(1);
+    return startBattle.mock.calls.length ? 'battle' : openSeal.mock.calls.length ? 'exercise ' + openSeal.mock.calls[0][0] : 'match';
   };
   const prefs = { skill: 'casual', coords: false, sound: true, vibration: true, pace: 'normal' } as const;
   const board = () => snapshot(new DraftTurn(new Game('RNBQKBNR')), null, 0);
@@ -78,8 +79,15 @@ it('opens the first exercise after a setting is changed, but not for a match tha
   expect([readStored().kind, play(), play(true)]).toEqual(['none', 'exercise 0', 'match']);
   setting(false); setting(true);
   expect([readStored().kind, play()]).toEqual(['empty', 'exercise 0']);
+  // The first two exercises come from Play. The third stays in Learn, and the battle takes its place.
+  saveSeals(1);
+  expect(play()).toBe('exercise 1');
+  saveSeals(2);
+  expect(play()).toBe('battle');
   rememberPlay();
-  expect(play()).toBe('match');
+  expect(play()).toBe('battle');
+  // A browser that keeps nothing remembers the battle for this visit.
+  expect(play(false, true)).toBe('match');
   // A started match with no move yet. Its type key can be missing when the save came from an older page or an account.
   await device()();
   const writer = new SaveWriter(() => {});

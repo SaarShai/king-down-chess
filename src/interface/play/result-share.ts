@@ -83,7 +83,8 @@ export function resultLine(s: Pick<ResultShareSummary, 'outcome' | 'ending' | 't
   if (s.ending === 'timeout') return `${s.outcome === 'win' ? them + ' ran' : 'I ran'} out of time after ${turns}.`;
   if (s.ending === 'resign') {
     if (s.turns === 0) return `${s.outcome === 'win' ? them : 'I'} resigned before the first move.`;
-    return s.outcome === 'win' ? `I won in ${turns}. ${them} resigned.` : `I resigned after ${turns}.`;
+    // A Bot never resigns: its king gives up his crown.
+    return s.outcome === 'win' ? `I won in ${turns}. ${s.opponent === 'person' ? them + ' resigned' : 'The enemy king gave up his crown'}.` : `I resigned after ${turns}.`;
   }
   if (s.ending !== 'checkmate') return `I ${s.outcome === 'win' ? 'won' : 'lost'} in ${turns}.`;
   return s.outcome === 'win' ? `I won by checkmate in ${turns}.` : `I lost by checkmate in ${turns}.`;
