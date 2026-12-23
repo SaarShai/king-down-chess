@@ -21,16 +21,29 @@ function heart() {
   return icon;
 }
 
-function reason(line: string, move: Move) {
+function reason(line: string, move?: Move) {
   const text = document.createElement('span');
   for (const word of line.split(/(\b[a-h][1-8]\b)/g)) {
-    if (word === sqName(targetOf(move)) || word === sqName(move.from)) {
+    if (move && (word === sqName(targetOf(move)) || word === sqName(move.from))) {
       const square = document.createElement('b');
       square.textContent = word;
       text.append(square);
     } else text.append(word);
   }
   return text;
+}
+
+/** The sentence about a mistake, in the place of the prompt, with its round mark. */
+export function trapLabel(why: string, sign: Element, move?: Move) {
+  const label = document.createElement('div');
+  label.className = 'trap-why play-toast';
+  label.toggleAttribute('data-long', why.length > 90);
+  const icon = document.createElement('div');
+  icon.className = 'trap-medal';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.append(sign);
+  label.append(icon, reason(why, move));
+  return { label, icon };
 }
 
 /** Show only the mistake just played. Both ends of the line come from the actual reply. */
@@ -53,17 +66,10 @@ export function trapScene(screen: HTMLElement, move: Move, why: string, cost: bo
   const canvas = paper.querySelector<HTMLCanvasElement>('[data-engine=papercraft] canvas');
   const detach = canvas && followCrop(canvas, path);
   screen.dataset.trap = 'aim';
-  const label = document.createElement('div');
-  label.className = 'trap-why play-toast';
-  label.toggleAttribute('data-long', why.length > 90);
-  const icon = document.createElement('div');
-  icon.className = 'trap-medal';
-  icon.setAttribute('aria-hidden', 'true');
   const undo = mark('undo');
   const whole = svg('svg', { class: 'trap-heart', viewBox: '-1 -2 38 37', 'aria-hidden': 'true' });
   whole.append(svg('path', { d: 'M18 5C7 -6 -2 4 2 14Q4 21 18 31Q32 21 34 14C39 4 29 -6 18 5Z' }));
-  icon.append(cost ? whole : undo);
-  label.append(icon, reason(why, move));
+  const { label, icon } = trapLabel(why, cost ? whole : undo, move);
   // In Trap the King the existing puzzle prompt already carries this sentence.
   if (screen.dataset.seal !== 'trap') reader.append(label);
   function project() {

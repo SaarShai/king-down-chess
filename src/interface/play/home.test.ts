@@ -153,6 +153,19 @@ it('counts the days in a row that end today or yesterday, and none after a misse
   expect(storedDailyStreak(day(30))).toBe(0);
 });
 
+it('says the streak in words, asks to keep it before the set is done, and is silent without one', async () => {
+  const { dailyLine } = await import('../daily-puzzles/home-progress');
+  expect(dailyLine(2, { ready: true })).toEqual({ streak: 'Keep your 2-day streak.', puzzles: 'Three new puzzles.' });
+  expect(dailyLine(5, undefined)).toEqual({ streak: 'Keep your 5-day streak.', puzzles: '' });
+  expect(dailyLine(5, { label: 'Seal 2 of 3' })).toEqual({ streak: 'Keep your 5-day streak.', puzzles: '' });
+  expect(dailyLine(3, { until: 1 })).toEqual({ streak: '3-day streak.', puzzles: 'New Daily puzzles tomorrow.' });
+  for (const streak of [0, 1]) {
+    expect(dailyLine(streak, { ready: true })).toEqual({ streak: '', puzzles: 'Three new puzzles are ready.' });
+    expect(dailyLine(streak, { until: 1 })).toEqual({ streak: '', puzzles: 'New Daily puzzles tomorrow.' });
+    expect(dailyLine(streak, undefined)).toEqual({ streak: '', puzzles: '' });
+  }
+});
+
 it('does not infer a Daily visit from damaged storage', async () => {
   const { storedDailyProgress } = await import('./home');
   vi.stubGlobal('localStorage', { getItem: () => '{' });

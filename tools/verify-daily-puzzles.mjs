@@ -419,7 +419,8 @@ try {
     // Rule C: a wrong move gives the message and the start position again, and costs one heart.
     const before = await labelOf(page, 'e2');
     await play(page, PLAIN_WRONG.steps);
-    await page.locator('.play-toast', { hasText: PLAIN_WRONG.why }).waitFor({ timeout: 10_000 });
+    // The reason stays in the narrator until the next touch.
+    await page.locator('.play-reader .trap-why', { hasText: PLAIN_WRONG.why }).waitFor({ timeout: 10_000 });
     await puzzleOn(page, 0);
     assert.equal(await labelOf(page, 'e2'), before, 'the Archer is back on e2');
     assert.doesNotMatch(await labelOf(page, 'd2'), /Archer/i, 'd2 is empty again');
