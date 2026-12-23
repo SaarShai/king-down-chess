@@ -13,10 +13,12 @@ export class Paint {
   readonly front: Prints;
   readonly back: Prints;
   readonly portrait: Prints;
+  readonly echo: Prints;
   readonly frost: Prints;
   readonly stones: Prints[];
   readonly terrain: Prints;
   readonly mural: Mural;
+  readonly focus: Focus;
   private readonly vec = new T.Vector3();
   private readonly inverse = new T.Quaternion();
   private readonly view = new T.Quaternion();
@@ -29,9 +31,11 @@ export class Paint {
     this.layer.add(this.screen);
     this.screen.scale.setScalar(TILE_SIZE);
     this.mural = new Mural(this.screen);
+    this.focus = new Focus(this.screen);
     this.front = new Prints(this.screen, 26, false);
     this.back = new Prints(this.screen, 3, true);
     this.portrait = new Prints(this.screen, 23, false);
+    this.echo = new Prints(this.screen, 27, false);
     this.frost = new Prints(this.screen, 21, false);
     // One print per ply. The reply may lay a different material beside the first.
     const ground = () => {
@@ -73,7 +77,9 @@ export class Paint {
     this.front.start(atlas); this.back.start(atlas);
     this.terrain.start(atlas);
     this.portrait.start(portrait);
+    this.echo.start(null);
     this.mural.hide();
+    this.focus.hide();
   }
 
   orient() {
@@ -102,20 +108,23 @@ export class Paint {
   finish() {
     this.ink.finish();
     this.terrain.finish();
-    this.front.finish(); this.back.finish(); this.portrait.finish();
+    this.front.finish(); this.back.finish(); this.portrait.finish(); this.echo.finish();
     this.scene.requestRender();
   }
 
   clear() {
+    this.focus.hide();
     this.terrain.hide();
-    this.ink.clear(); this.front.hide(); this.back.hide(); this.portrait.hide(); this.mural.hide();
+    this.ink.clear(); this.front.hide(); this.back.hide(); this.portrait.hide(); this.echo.hide(); this.mural.hide();
     this.scene.requestRender();
   }
 
   dispose() {
     this.layer.removeFromParent();
+    this.focus.dispose();
     this.terrain.dispose();
     this.frost.dispose();
+    this.echo.dispose();
     this.front.dispose(); this.back.dispose(); this.portrait.dispose(); this.mural.dispose();
     this.stones.forEach(s => s.dispose());
     this.ink.dispose();
@@ -192,12 +201,13 @@ export class Prints {
   print(cell: number, x: number, y: number, w: number, h: number, angle: number, a: number, shiftU = 0) {
     if (a<=.001 || this.n+24>this.data.length) return;
     const c = Math.cos(angle)*.5, s = Math.sin(angle)*.5;
-    const u = (cell%2)*.5+.003+shiftU, v = cell<2 ? .503 : .003;
+    const u = cell<0 ? 0 : (cell%2)*.5+.003+shiftU, v = cell<0 ? 0 : cell<2 ? .503 : .003;
+    const span=cell<0 ? 1 : .494;
     const ux = c*w, uy = s*w, vx = -s*h, vy = c*h;
     this.point(x-ux-vx,y-uy-vy,u,v,a);
-    this.point(x+ux-vx,y+uy-vy,u+.494,v,a);
-    this.point(x+ux+vx,y+uy+vy,u+.494,v+.494,a);
-    this.point(x-ux+vx,y-uy+vy,u,v+.494,a);
+    this.point(x+ux-vx,y+uy-vy,u+span,v,a);
+    this.point(x+ux+vx,y+uy+vy,u+span,v+span,a);
+    this.point(x-ux+vx,y-uy+vy,u,v+span,a);
   }
 
   jet(from: Point, to: Point, bend: number, start: number, end: number, width: number, alpha: number, cell = 1) {
@@ -233,6 +243,47 @@ export class Prints {
   }
 
   dispose() { this.mat.dispose(); this.geo.dispose(); }
+}
+
+/** Separate pools keep the lender, the moving figure and a distant victim in the light together. */
+class Focus {
+  private readonly material=new T.ShaderMaterial({
+    uniforms: { a:{value:new T.Vector3()}, b:{value:new T.Vector3()}, c:{value:new T.Vector3()}, opacity:{value:0} },
+    transparent:true, depthTest:false, depthWrite:false,
+    vertexShader:`
+      varying vec2 at;
+      void main() {
+        at=position.xy;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 at;
+      uniform vec3 a,b,c;
+      uniform float opacity;
+      float edge(vec3 centre){
+        vec2 d=(at-centre.xy)*centre.z;
+        return smoothstep(.19,3.6,dot(d,d));
+      }
+      void main() {
+        gl_FragColor=sRGBTransferEOTF(vec4(.016,.051,.132,1.));
+        #include <colorspace_fragment>
+        gl_FragColor.a=opacity*min(edge(a),min(edge(b),edge(c)));
+      }`,
+  });
+  private readonly screen=new T.Mesh(new T.PlaneGeometry(24,24),this.material);
+  constructor(group:T.Group) {
+    this.screen.renderOrder=20;
+    this.screen.onAfterRender=()=>{if (!this.material.uniforms.opacity.value) this.hide();};
+    group.add(this.screen);
+  }
+  show(a:Point,b:Point,c:Point,opacity:number) {
+    const u=this.material.uniforms;
+    u.a.value.set(a.x,a.y,1.22); u.b.value.set(b.x,b.y,.81); u.c.value.set(c.x,c.y,1.05);
+    u.opacity.value=opacity;
+    this.screen.visible=opacity>.001;
+  }
+  hide() { this.screen.visible=false; }
+  dispose() { this.screen.geometry.dispose(); this.material.dispose(); }
 }
 
 /** The card opens like gilded paper. Heat eats into its edge as the painting empties. */

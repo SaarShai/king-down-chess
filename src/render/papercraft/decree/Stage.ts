@@ -9,6 +9,7 @@ import { FIRE, brand, impactFire, openBurn, painting } from './Fire';
 import { Caster } from './Crown';
 import { FLAME, forge, ignite } from './Flame';
 import { FROST, RIME, freeze, shell } from './Frost';
+import { ECHO, borrow, lend, prepareLenders, type Loan } from './Borrow';
 import { LANCE, plough, ride } from './Lance';
 import { Lift } from './Lift';
 import { GALE, RIDGE, sky, ridge, landing } from './Soar';
@@ -21,6 +22,7 @@ interface Cast {
   art: string;
   king?: Caster;
   lift?: Lift;
+  loan?: Loan;
   routes: Point[][];
   ply: number;
   actor?: PaperPieceHandle;
@@ -30,6 +32,7 @@ interface Cast {
 }
 
 function atlas(name: string, card: boolean) {
+  if (name==='Mimic' || name==='Control') return ECHO;
   if (name==='Freeze' || name==='IceWall') return RIME;
   if (name==='Flight' || name==='SkyLift') return GALE;
   if (name==='Leap' || name==='Vault') return RIDGE;
@@ -48,7 +51,7 @@ export class Stage {
   private readonly stop: (() => void)[];
   private stopDrawing: () => void;
   private active?: Cast;
-  private pulse?: { square: number; ms: number; art: string };
+  private pulse?: { square: number; ms: number; art: string; control: boolean };
   private scars: Scar[] = [];
   private frost: BoardState[] = [];
   private seen = false;
@@ -60,7 +63,7 @@ export class Stage {
     this.stop = [
       onDrama('moveCommitted', e => {
         if (this.animated && e.cast && hasDecree(e.cast.name) && !scene.reducedMotion && !document.hidden) {
-          this.pulse = { square: e.to, ms: 0, art: atlas(e.cast.name,true) };
+          this.pulse = { square: e.to, ms: 0, art: atlas(e.cast.name,true), control: e.cast.name==='Control' };
           scene.requestRender();
         }
       }),
@@ -82,6 +85,7 @@ export class Stage {
         this.paint.load(art); this.paint.load(mantle(art));
       }
     }
+    if (context.rules.hands.some(hand=>hand.some(card=>card==='Mimic' || card==='Control'))) prepareLenders(this.paint,pos);
     this.scars = visibleScars(this.scars,pos.ply);
     this.stones();
   }
@@ -97,6 +101,7 @@ export class Stage {
   }
 
   begin(before: Position, move: Move, speed: number) {
+    this.clearLoans();
     const name=decreeOf(move);
     if (!name) return;
     this.skip();
@@ -104,6 +109,7 @@ export class Stage {
     this.seen = this.animated = true;
     const art=this.material(name,before);
     const cast: Cast = { move, name, art, ply: before.ply+1, actor: this.scene.getPiece(move.from), routes: [], pace, time: 0 };
+    if (art===ECHO) cast.loan=borrow(this.context,before,move);
     if (name==='Flight' || name==='SkyLift' || name==='Leap' || name==='Vault') {
       cast.lift = new Lift(name,move.from,move.to,this.scene,pace,() => {
         // Draw after both glides have placed their riders, even at the fastest speed.
@@ -121,7 +127,7 @@ export class Stage {
     this.active = cast;
     this.scene.requestRender();
     return {
-      lead: (art===RIME ? (cast.king ? 585 : 435) : cast.king ? 419 : cast.lift ? 349 : art===LANCE ? 354 : 290)*pace,
+      lead: (art===ECHO ? (move.captures.length ? 398 : 504) : art===RIME ? (cast.king ? 585 : 435) : cast.king ? 419 : cast.lift ? 349 : art===LANCE ? 354 : 290)*pace,
       // Begin the standing prism during the crest so it grows straight out of the advancing ice.
       hold: art===RIME ? 55*pace : undefined,
       lift: cast.lift,
@@ -130,7 +136,7 @@ export class Stage {
         cast.impact = cast.time;
         cast.king?.restore();
         cast.lift?.settle();
-        this.mark(square,cast.ply,cast.art,move.from,name==='SkyLift');
+        this.mark(cast.loan ? move.to : square,cast.ply,cast.art,move.from,name==='SkyLift',cast.loan);
         this.scene.pulseTileDip(square);
         if (!move.captures.length) {
           const from=squareToWorld(move.from,this.scene.flipped), to=squareToWorld(square,this.scene.flipped);
@@ -142,15 +148,24 @@ export class Stage {
   }
 
   still(before: Position, move: Move) {
+    this.clearLoans();
     this.animated = false;
     const name=decreeOf(move);
-    if (name) this.mark(move.to,before.ply+1,this.material(name,before),move.from,name==='SkyLift');
+    if (name) this.mark(move.to,before.ply+1,this.material(name,before),move.from,name==='SkyLift',borrow(this.context,before,move));
   }
 
-  private mark(square: number, ply: number, art: string, from: number, pair: boolean) {
+  /** The two linked stones describe one move, never a lasting ability of either figure. */
+  private clearLoans() {
+    if (!this.scars.some(s=>s.art===ECHO)) return;
+    this.scars=this.scars.filter(s=>s.art!==ECHO);
+    this.stones();
+  }
+
+  private mark(square: number, ply: number, art: string, from: number, pair: boolean, loan?: Loan) {
     if (art===RIME) return;
+    if (art===ECHO && !loan) return;
     this.scars = visibleScars(this.scars,ply).filter(s => s.ply!==ply);
-    this.scars.push({ square,ply,art,from,pair });
+    this.scars.push({ square,ply,art,from:loan?.square ?? from,pair:pair || !!loan,control:loan?.control });
     this.stones();
   }
 
@@ -166,7 +181,16 @@ export class Stage {
       const {x,z} = squareToWorld(square,this.scene.flipped);
       const u=x/TILE_SIZE, v=-z/TILE_SIZE;
       p.plane(this.scene.getTileLift(square)/TILE_SIZE);
-      if (art===RIDGE) {
+      if (art===ECHO && from!=null) {
+        // Paired seals for the lender and borrower, also visible with motion off.
+        const origin=squareToWorld(from,this.scene.flipped);
+        const cell=mark.control ? 3 : 2;
+        const donor={x:origin.x/TILE_SIZE,y:-origin.z/TILE_SIZE};
+        if (!covered(square) && !covered(from)) p.jet(donor,{x:u,y:v},.19,-.17,.985,.156,.84,mark.control ? 1 : 0);
+        if (!covered(square)) p.print(cell,u,v-.11,1.08,.94,0,.83);
+        if (!covered(from)) p.plane(this.scene.getTileLift(from)/TILE_SIZE)
+          .print(cell,donor.x,donor.y-.11,1.08,.94,0,.92);
+      } else if (art===RIDGE) {
         p.print(3,u,v,1.38,1.35,.04,.98);
         p.print(1,u,v,1.81,1.44,-.56,.38);
       } else if (art===GALE) {
@@ -195,7 +219,9 @@ export class Stage {
   private draw(cast: Cast) {
     const p = this.paint, {move,actor,time,impact,king} = cast;
     p.start(p.get(cast.art),king ? p.get(king.art) : null);
-    if (cast.art===RIME) {
+    if (cast.art===ECHO) {
+      lend(p,cast.loan,actor,move,time,impact);
+    } else if (cast.art===RIME) {
       freeze(p,king,cast.routes,move.to,cast.name==='IceWall',time,impact);
     } else if (cast.lift) {
       if (impact!=null) landing(p,cast.lift,time-impact);
@@ -221,7 +247,8 @@ export class Stage {
       if (this.pulse.ms>=200) { this.skip(); return false; }
       this.paint.start(null);
       const art=this.pulse.art;
-      brand(this.paint,this.pulse.square,this.pulse.ms/200,art===GALE || art===RIME ? 0x72cfff : art===RIDGE ? 0xc3da55 : undefined);
+      const ink=art===ECHO ? (this.pulse.control ? 0x69ffbf : 0xc483ff) : undefined;
+      brand(this.paint,this.pulse.square,this.pulse.ms/200,art===GALE || art===RIME ? 0x72cfff : art===RIDGE ? 0xc3da55 : ink);
       this.paint.finish();
       return true;
     }
@@ -244,7 +271,7 @@ export class Stage {
     const c=this.active;
     c?.king?.restore();
     c?.lift?.settle();
-    if (c && c.impact==null) this.mark(c.move.to,c.ply,c.art,c.move.from,c.name==='SkyLift');
+    if (c && c.impact==null) this.mark(c.move.to,c.ply,c.art,c.move.from,c.name==='SkyLift',c.loan);
     this.active = this.pulse = undefined;
     this.paint.clear();
   }

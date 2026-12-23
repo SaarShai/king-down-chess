@@ -312,7 +312,8 @@ export function planMoveBeatSheet(before: Position, move: Move, flipped: boolean
     k.add('turn-back', TIMING.turn);
     push({ kind: 'shove', from: move.from, victim: { ...victim }, vfx: c.strikeVfx, recoil: c.recoilKick, advance, atMs: t, durMs: k.end - t, beats: k.beats });
   } else if (move.captures.length) {
-    if (move.from === move.to && c.ranged) push(rangedStep(t, move, piece, flipped));
+    // A Control shot borrows the Archer's action. The real mover stays on its own square.
+    if (move.from === move.to && (c.ranged || (move.power==='control' && move.captures.length===1))) push(rangedStep(t, move, 'archer', flipped));
     else if (move.captures.length > 1) push(chainStep(t, move, piece, flipped));
     else push(meleeStep(t, move, piece, flipped));
   } else if (!move.pushes?.length || move.from !== move.to) {

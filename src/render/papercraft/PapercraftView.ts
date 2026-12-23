@@ -954,7 +954,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const mirrorVfx = powerVfxs.find(id => id === 'card-mirrorb') ?? null;
     const powerVfx = powerVfxs.find(id => id !== 'card-mirrorb') ?? mirrorVfx;
     const kingPower = playsElementCue(action, powerVfx, mirrorVfx);
-    const strikeVfx = resolveStrikeVfx(piece, vfx.timelineIds);
+    const strikeVfx = resolveStrikeVfx(sheet.kind==='ranged-capture' ? 'archer' : piece, vfx.timelineIds);
     let burstShown = false, mirrorShown = false;
     // A spent power (a King power or a card) or a King-design timeline plays the element's cue with it.
     const showPower = () => { burstShown = true; if (kingPower) cues.kingElement(design); };

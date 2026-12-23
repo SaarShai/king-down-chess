@@ -1,0 +1,49 @@
+import { expect, it } from 'vitest';
+import { GameRules } from '../../../game-rules';
+import { parseSq } from '../../../rules/engine';
+import { POWERS_BALANCED } from '../../../rules/rules';
+import { planMoveBeatSheet } from '../PaperCombat';
+import { borrow, gallery, orbit } from './Borrow';
+
+const context=new GameRules({ ...POWERS_BALANCED,kings:[null,null],hands:[['Mimic','Control'],['Mimic','Control']] });
+
+it('shows an allied Rook over a Beast and the adjacent Queen for the Ogre capture', () => {
+  const before=context.fromFen('r1bqk2r/pp1o1ppp/2n1p3/3p4/3P4/2S1P3/PPO2PPP/R2QK2R w - - 0 9');
+  const board=before.board.slice();
+  const moves=context.legalMoves(before);
+  const mimic=moves.find(m=>m.power==='mimic' && m.from===parseSq('c3') && m.to===parseSq('c5'))!;
+  const control=moves.find(m=>m.power==='control' && m.from===parseSq('c2') && m.to===parseSq('h7'))!;
+  expect(borrow(context,before,mimic)).toEqual({square:parseSq('a1'),portrait:'/ui/pieces/rook-w.webp',control:false});
+  expect(borrow(context,before,control)).toEqual({square:parseSq('d1'),portrait:'/ui/pieces/queen-w.webp',control:true});
+  expect(borrow(context,before,{...mimic,power:'control'})).toBeUndefined();
+  expect(before.board).toEqual(board);
+});
+
+it('reads the actual ally on the other side and skips an ordinary move', () => {
+  const pos=context.fromFen('4k3/6b1/5r2/8/8/8/8/4K3 b - - 0 9');
+  const move=context.legalMoves(pos).find(m=>m.power==='control' && m.from===parseSq('f6') && m.to===parseSq('d4'))!;
+  expect(borrow(context,pos,move)?.portrait).toBe('/ui/pieces/bishop-b.webp');
+  expect(borrow(context,pos,{...move,power:undefined})).toBeUndefined();
+});
+
+it('keeps a Knight that borrows an Archer shot on its stone throughout the capture', () => {
+  const pos=context.fromFen('4k3/8/8/8/8/2pp4/2p5/AN2K3 w - - 0 1');
+  const shot=context.legalMoves(pos).find(m=>m.power==='control' && m.from===m.to && m.from===parseSq('b1'))!;
+  expect(borrow(context,pos,shot)?.square).toBe(parseSq('a1'));
+  const sheet=planMoveBeatSheet(pos,shot,false,['spirit','shadow']);
+  expect(sheet.piece).toBe('knight');
+  expect(sheet.steps).toMatchObject([{kind:'ranged-capture',victim:parseSq('d3'),vfx:'paper-shot'}]);
+  expect(sheet.steps[0].beats.some(b=>b.name==='travel' || b.name==='leap')).toBe(false);
+});
+
+it('keeps the copy away from the real donor and both ends of the move',()=>{
+  const points=[{x:-3.5,y:-3.1},{x:-1.5,y:-1.2},{x:-1.5,y:.9}];
+  const {x,y,w}=gallery(points);
+  for (const at of points) expect(Math.abs(at.x-x)>w/2+.4 || Math.abs(at.y-y)>w*.255+.53).toBe(true);
+  const copy=orbit(points[0],points[1],points[2],false);
+  for (const c of [copy.start,copy.end]) {
+    for (const p of points) expect(Math.hypot(c.x-p.x,c.y-p.y)).toBeGreaterThan(1.41);
+  }
+  const link=orbit(points[0],points[1],points[2],true);
+  expect(link.end).toEqual(link.start);
+});
