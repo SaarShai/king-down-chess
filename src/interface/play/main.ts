@@ -3583,7 +3583,11 @@ const fit = new ResizeObserver(() => {
   layout();
   if (board && boardBox?.querySelector('.turn-guides')) requestAnimationFrame(() => drawMarks());
 });
-window.addEventListener('resize', () => { layout(); placeFloating(); });
+window.addEventListener('resize', () => {
+  layout(); placeFloating();
+  // Leaving the side panel resets the phone's scroll. Keep the first entry in view after rotation.
+  if (scrollOpen && !onlineActive && screen.dataset.layout === 'portrait') scrollPanel.scrollIntoView?.({ block: 'nearest' });
+});
 function drawMarks(looking?: number) {
   if (!board) return;
   if (arrangement && !ended) { board.select(arrangement.selected); board.mark(arrangement.marks()); return; }
