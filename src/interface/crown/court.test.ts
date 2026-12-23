@@ -63,7 +63,7 @@ describe('the final seat of the Bot king', () => {
         expect(standing.view).toBe('crowned');
         expect(standing.file).toBe(suit);
         const down = opponentPose(king, side, true);
-        if (suit === 'shadow-b' || king === 'Frost' || king === 'Mud') {
+        if (suit === 'shadow-b' || ['Frost', 'Mud', 'Flame', 'Stratus'].includes(king)) {
           expect(down.view).toBe('guard');
           expect(down.file).toBe(suit === 'shadow-b' ? 'at-rest' : 'at-rest-' + suit);
           expect(down.crop).toEqual({});

@@ -17,7 +17,7 @@ export function opponentPose(choice: KingName | undefined, side: Color, bowed: b
   const king = choice ?? PLAIN_KINGS[side];
   const [centre, top, size, light] = shoulders[king];
   const suit = king.toLowerCase() + (side ? '-b' : '-w');
-  const front = bowed && !fallback && (suit === 'shadow-b' || king === 'Frost' || king === 'Mud');
+  const front = bowed && !fallback && (suit === 'shadow-b' || (king !== 'Spirit' && king !== 'Shadow'));
   const file = front ? suit === 'shadow-b' ? 'at-rest' : 'at-rest-' + suit : (bowed ? 'bow-' : '') + suit;
   const crop = bowed && !front ? {
     width: 1280 / size * 100 + '%', left: (0.5 - centre / size) * 100 + '%', top: -top / size * 100 + '%',
@@ -56,7 +56,8 @@ export async function atTable(card: HTMLElement, choice: KingName | undefined, s
   if (game.hasAttribute('data-rival') && !seated?.isConnected) return;
   const bust = document.createElement('div');
   bust.className = 'crown-bust';
-  if (pose.view === 'guard' && (choice === 'Mud' || choice === 'Frost')) bust.classList.add('crown-braced');
+  if (pose.view === 'guard' && pose.file !== 'at-rest') bust.classList.add('crown-braced');
+  if (pose.view === 'guard' && (choice === 'Stratus' || choice === 'Flame')) painting.className = 'crown-cloak';
   bust.setAttribute('aria-hidden', 'true');
   bust.style.setProperty('--glow', pose.light);
   bust.append(painting);

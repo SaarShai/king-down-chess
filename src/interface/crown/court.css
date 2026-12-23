@@ -58,6 +58,8 @@
   bottom: 0; mask-image: none; filter: drop-shadow(0 2px 2px #020b12aa);
 }
 .play-game[data-form=wide] .crown-bust.crown-braced { bottom: -14px; }
+/* Fade the cropped cloth beyond the shoulder, keeping the hand intact. */
+.crown-bust .crown-cloak { mask-image: linear-gradient(to right, transparent, black 3% 91%, transparent); }
 @container opponent (width < 345px) {
   .play-game .play-opp[data-court] .play-opponent-name { font: 700 1.02rem/1 var(--font-reading); }
   .play-game .play-opp[data-court] .opponent-clock { font-size: .92rem; }
