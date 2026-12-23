@@ -13,6 +13,9 @@ import { ECHO, borrow, lend, prepareLenders, type Loan } from './Borrow';
 import { PEARL, SPIRIT, bless, blessing, shelter, shields, type Blessing } from './Spirit';
 import { GLOOM, SHADOW, shadowOf, eclipse } from './Shadow';
 import { DAWN, prepareLost, returning, restore, reveal, type Return } from './Return';
+import { SNARE, bind } from './Curse';
+import { HERALD, relay, rally } from './Rally';
+import { choice, hatch, shells } from './Morph';
 import { DROP, FAULT, Quake, rupture } from './Quake';
 import { BASTION, KINDLE, garrison, kindle, wall } from './Firewall';
 import { LANCE, plough, ride } from './Lance';
@@ -31,6 +34,7 @@ interface Cast {
   loan?: Loan;
   blessing?: Blessing;
   returning?: Return;
+  first?: number;
   quake?: Quake;
   army?: ReturnType<typeof garrison>;
   routes: Point[][];
@@ -42,6 +46,8 @@ interface Cast {
 }
 
 function atlas(name: string, card: boolean) {
+  if (name==='Curse') return SNARE;
+  if (name==='Rally' || name==='MorphP') return HERALD;
   if (name==='EarthQuake') return FAULT;
   if (name==='Firewall') return BASTION;
   if (name==='Sacrifice' || name==='Salvation') return DAWN;
@@ -63,6 +69,9 @@ function mantle(art: string) {
 
 /** Lead into the normal impact clock, in milliseconds at full speed. */
 function gesture(c: Cast) {
+  if (c.name==='Curse') return 459;
+  if (c.name==='MorphP') return 349;
+  if (c.name==='Rally') return c.first==null ? 323 : 162;
   if (c.quake) return DROP;
   if (c.army) return KINDLE;
   if (c.returning) return c.returning.fold ? 386 : 907;
@@ -120,6 +129,7 @@ export class Stage {
       this.recalls=hands.some(hand=>hand.some(id=>id==='Sacrifice'||id==='Salvation')) || kings.some(k=>k?.power==='Sacrifice');
       for (const hand of hands) for (const name of hand) if (hasDecree(name)) {
         this.paint.load(atlas(name,true)); this.paint.load(painting(name));
+        if (name==='MorphP') shells(this.paint);
       }
       for (const k of kings) if (k && hasDecree(k.power)) {
         const art=atlas(k.power,false);
@@ -153,7 +163,8 @@ export class Stage {
     if (this.recalls) prepareLost(this.paint,before,move);
     const gift=blessing(this.context,before,move);
     const shadow=shadowOf(this.context,before,move);
-    const name=decreeOf(move) ?? gift?.name ?? shadow?.name;
+    const first=relay(before,move);
+    const name=decreeOf(move) ?? (first!=null ? 'Rally' : gift?.name ?? shadow?.name);
     const target=shadow?.target ?? move.to;
     this.passive=name && (gift || shadow) ? {name,from:move.from,to:move.to,target} : undefined;
     if (!name) return;
@@ -166,10 +177,12 @@ export class Stage {
     const cast: Cast = { move, name, art, target, ply: before.ply+1, actor: this.scene.getPiece(move.from), routes: [], pace, time: 0 };
     if (art===ECHO) cast.loan=borrow(this.context,before,move);
     if (art===DAWN) cast.returning=returning(before,move);
+    if (name==='MorphP') cast.returning=choice(before,move);
+    cast.first=first;
     if (art===FAULT) cast.quake=new Quake(this.scene,move);
     if (art===BASTION) cast.army=garrison(before,move.from);
     cast.blessing=gift;
-    if (name==='Flight' || name==='SkyLift' || name==='Leap' || name==='Vault' || (name==='Mercy' && gift?.hop)
+    if (name==='Curse' || name==='Flight' || name==='SkyLift' || name==='Leap' || name==='Vault' || (name==='Mercy' && gift?.hop)
       || (name==='Darkness' && !move.captures.length && !move.promo)) {
       cast.lift = new Lift(name,move.from,move.to,this.scene,pace,() => {
         // Draw after both glides have placed their riders, even at the fastest speed.
@@ -199,7 +212,7 @@ export class Stage {
         cast.impact = cast.time;
         cast.king?.restore();
         cast.lift?.settle();
-        this.mark(cast.loan ? move.to : square,cast.ply,cast.art,move,name==='SkyLift',cast.loan);
+        this.mark(cast.loan ? move.to : square,cast.ply,cast.art,move,name==='SkyLift',cast.loan,cast.first);
         this.scene.pulseTileDip(square);
         if (!move.captures.length) {
           const from=squareToWorld(move.from,this.scene.flipped), to=squareToWorld(square,this.scene.flipped);
@@ -214,8 +227,9 @@ export class Stage {
     this.clearLoans();
     this.animated = false;
     const shadow=shadowOf(this.context,before,move);
-    const name=decreeOf(move) ?? shadow?.name;
-    if (name) this.mark(shadow?.target ?? move.to,before.ply+1,this.material(name,before),move,name==='SkyLift',borrow(this.context,before,move));
+    const first=relay(before,move);
+    const name=decreeOf(move) ?? (first!=null ? 'Rally' : shadow?.name);
+    if (name) this.mark(shadow?.target ?? move.to,before.ply+1,this.material(name,before),move,name==='SkyLift',borrow(this.context,before,move),first);
   }
 
   /** The two linked stones describe one move, never a lasting ability of either figure. */
@@ -225,11 +239,12 @@ export class Stage {
     this.stones();
   }
 
-  private mark(square: number, ply: number, art: string, move: Move, pair: boolean, loan?: Loan) {
+  private mark(square: number, ply: number, art: string, move: Move, pair: boolean, loan?: Loan, first?: number) {
     if (art===RIME || art===PEARL || art===BASTION) return;
     if (art===ECHO && !loan) return;
     this.scars = visibleScars(this.scars,ply).filter(s => s.ply!==ply);
-    this.scars.push({ square,ply,art,from:loan?.square ?? move.from,pair:pair || !!loan,control:loan?.control,pushes:move.pushes });
+    this.scars.push({ square,ply,art,from:first ?? loan?.square ?? move.from,pair:pair || !!loan || first!=null,
+      standard:art===HERALD && move.power!=='morphp',control:loan?.control,pushes:move.pushes });
     this.stones();
   }
 
@@ -245,7 +260,19 @@ export class Stage {
       const {x,z} = squareToWorld(square,this.scene.flipped);
       const u=x/TILE_SIZE, v=-z/TILE_SIZE;
       p.plane(this.scene.getTileLift(square)/TILE_SIZE);
-      if (art===FAULT) {
+      if (art===SNARE) {
+        p.print(2,u,v-.11,1.06,.81,.26,.88);
+        p.print(3,u,v-.32,.69,.4,0,.92);
+      } else if (art===HERALD) {
+        if (mark.standard) {
+          if (!covered(square)) p.print(3,u,v-.26,.74,.86,-1.28,.96);
+          if (mark.pair && from!=null && !covered(from)) {
+            const origin=squareToWorld(from,this.scene.flipped);
+            p.plane(this.scene.getTileLift(from)/TILE_SIZE)
+              .print(3,origin.x/TILE_SIZE,-origin.z/TILE_SIZE-.21,.74,.86,-1.28,.96);
+          }
+        } else for (const side of [-1,1]) p.print(1,u+.32*side,v-.24,.29,.31,side*1.41,.95);
+      } else if (art===FAULT) {
         rupture(this.scene,p,square,mark.pushes ?? []);
       } else if (art===ECHO && from!=null) {
         // Paired seals for the lender and borrower, also visible with motion off.
@@ -289,7 +316,13 @@ export class Stage {
   private draw(cast: Cast) {
     const p = this.paint, {move,actor,time,impact,king} = cast;
     p.start(p.get(cast.art),king ? p.get(king.art) : null);
-    if (cast.army) {
+    if (cast.art===SNARE) {
+      bind(p,actor,move.from,move.to,time,impact);
+    } else if (cast.name==='Rally') {
+      rally(p,actor,move,cast.first,time,impact);
+    } else if (cast.name==='MorphP' && cast.returning) {
+      hatch(p,cast.returning,move.to,time,impact);
+    } else if (cast.army) {
       kindle(p,move.from,cast.army,time,impact);
     } else if (cast.quake) {
       cast.quake.draw(p,time,impact);
@@ -332,7 +365,7 @@ export class Stage {
       if (this.pulse.ms>=200) { this.skip(); return false; }
       this.paint.start(null);
       const art=this.pulse.art;
-      const ink=art===DAWN ? 0xb9fcff : art===GLOOM ? 0xb087ff : art===PEARL ? 0xffeaff : art===ECHO ? (this.pulse.control ? 0x69ffbf : 0xc483ff) : undefined;
+      const ink=art===SNARE ? 0xb356ff : art===HERALD ? 0xffad73 : art===DAWN ? 0xb9fcff : art===GLOOM ? 0xb087ff : art===PEARL ? 0xffeaff : art===ECHO ? (this.pulse.control ? 0x69ffbf : 0xc483ff) : undefined;
       brand(this.paint,this.pulse.square,this.pulse.ms/200,art===GALE || art===RIME ? 0x72cfff : art===RIDGE ? 0xc3da55 : ink);
       this.paint.finish();
       return true;
@@ -358,7 +391,7 @@ export class Stage {
     c?.king?.restore();
     c?.lift?.settle();
     c?.quake?.settle();
-    if (c && c.impact==null) this.mark(c.target,c.ply,c.art,c.move,c.name==='SkyLift',c.loan);
+    if (c && c.impact==null) this.mark(c.target,c.ply,c.art,c.move,c.name==='SkyLift',c.loan,c.first);
     this.active = this.pulse = undefined;
     this.paint.clear();
   }

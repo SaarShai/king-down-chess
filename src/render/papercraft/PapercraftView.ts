@@ -741,6 +741,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   function drawMarks() {
     const shown = Object.keys(lit).length ? mergeMarks(plain, lit) : plain;
     marks.setMarks(busy && !stillBoard() && shown ? fightingMarks(shown,activeCaptures) : shown);
+    if (busy) scene.setTileLift(null); // Keep the origin ring, but never lift a stone through its moving rider.
   }
   function syncEffects(animate = true) {
     if (!position) return;

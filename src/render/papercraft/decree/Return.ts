@@ -40,7 +40,7 @@ export function reveal(guest?:Return) {
   }
 }
 
-function replace(p:Paint, guest:Return, square:number) {
+export function replace(p:Paint, guest:Return, square:number) {
   const actor=p.scene.getPiece(square);
   if (guest.hidden!==actor) reveal(guest);
   if (actor?.hingeGroup.visible) {
