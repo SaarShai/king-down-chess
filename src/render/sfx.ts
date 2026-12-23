@@ -13,6 +13,9 @@ let soundGeneration = 0;
 let synthOutput: GainNode | null = null;
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 const playingSamples = new Set<AudioBufferSourceNode>();
+const accents = new Set<(seconds: number, cue: FoleyCue | 'mateImpact') => void>();
+/** Speech and music yield to a blow, check or power when it sounds. */
+export function onAccent(fn: (seconds: number, cue: FoleyCue | 'mateImpact') => void) { accents.add(fn); return () => accents.delete(fn); }
 const soundListeners = new Set<(on: boolean) => void>();
 
 export function setSound(on: boolean): void {
@@ -55,7 +58,7 @@ export function unlockSound(preload = true): void {
   }
 }
 
-interface Bus { master: AudioNode; fx: AudioNode }
+interface Bus { master: AudioNode; fx: AudioNode; steps?: GainNode; buttons?: GainNode }
 const buses = new WeakMap<BaseAudioContext, Bus>();
 const warming = new WeakSet<BaseAudioContext>();
 const knocks = new WeakMap<BaseAudioContext, AudioBuffer>();
@@ -101,11 +104,29 @@ function bus(c: AudioContext): Bus {
       room.normalize = true; room.buffer = roomImpulse(c); wet.gain.value = .07;
       master.connect(limiter); limiter.connect(c.destination);
       fx.connect(master); fx.connect(room); room.connect(wet); wet.connect(master);
-      b = { master, fx };
+      const steps = c.createGain(), buttons = c.createGain();
+      steps.connect(master); buttons.connect(fx);
+      b = { master, fx, steps, buttons };
     } catch { b = { master: c.destination, fx: c.destination }; }
     buses.set(c, b);
   }
   return b;
+}
+
+/** Optional layers share the same limiter as the board. */
+export const soundOutput = (c: AudioContext) => bus(c).master;
+
+/** Make room between the blow and the next move. Never attenuate strikes, checks or powers. */
+export function makeRoomForCrowd(c: AudioContext, seconds: number) {
+  const { steps, buttons } = bus(c), t = c.currentTime, until = t + Math.min(1.15, seconds * .72);
+  for (const node of [steps, buttons]) if (node) {
+    const gain = node.gain;
+    gain.cancelScheduledValues(t);
+    gain.setValueAtTime(gain.value, t);
+    gain.linearRampToValueAtTime(.29, t + .055);
+    gain.setValueAtTime(.29, until);
+    gain.linearRampToValueAtTime(1, until + .32);
+  }
 }
 
 const samples = {
@@ -234,10 +255,11 @@ export function playArmour(name: Sample, loop = false, { pitch = 1, volume = 1 }
     const exact = name === 'rookMove' || name === 'guardSelect' || name === 'guardMove' || name === 'maesterMove' || name === 'ogreMove' || name.includes('King');
     source.playbackRate.value = pitch * (exact ? 1 : 1 + (Math.random() - .5) * .06);
     const level = volume * (name === 'knightLandA' || name === 'knightLandB' ? FEEL_PORT.knight.landVolume : 1);
+    const out = bus(c).steps ?? bus(c).master;
     if ((loop || name === 'bishopMove' || level !== 1) && typeof c.createGain === 'function') {
-      gain = c.createGain(); gain.gain.value = level; gain.connect(bus(c).master);
+      gain = c.createGain(); gain.gain.value = level; gain.connect(out);
     }
-    source.connect(gain ?? bus(c).master);
+    source.connect(gain ?? out);
     traceAudio('armour', name, samples[name], source.playbackRate.value, level);
     const active = source; source.onended = () => { playingSamples.delete(active); gain?.disconnect?.(); resolveDone(); };
     source.start(); playingSamples.add(source);
@@ -445,6 +467,9 @@ function playFoley(f: Foley, { pitch = 1, volume = 1 }: { pitch?: number; volume
   const cue = typeof f.cue === 'function' ? f.cue() : f.cue;
   const rate = pitch * (f.pitch ?? 1) * (f.exact ? 1 : cents(70)), level = volume * (f.gain ?? 1);
   const buffer = foleyBuffers.get(cue);
+  if (/^(capture-heavy-|chain-slash|archer-hit|ogre-slam|sword-cleave|paladin-sacrifice|check-horn|elem-|king-topple)/.test(cue)) {
+    for (const fn of accents) fn(buffer ? buffer.duration / rate : .35, cue);
+  }
   if (!buffer) {
     void loadFoley(c, cue);
     if (f.fallback) { play(f.fallback, rate, level * (f.synthGain ?? 1)); traceAudio('synth', cue, undefined, rate, level); }
@@ -455,7 +480,8 @@ function playFoley(f: Foley, { pitch = 1, volume = 1 }: { pitch?: number; volume
     try {
       source = c.createBufferSource(); source.buffer = buffer; source.playbackRate.value = rate;
       gain = c.createGain(); gain.gain.value = level;
-      source.connect(gain); gain.connect(bus(c).fx);
+      const quiet = /^(ui-|move-card-|land-thump)/.test(cue);
+      source.connect(gain); gain.connect(quiet ? bus(c).buttons ?? bus(c).fx : bus(c).fx);
       const active = source, out = gain;
       source.onended = () => { playingSamples.delete(active); out.disconnect(); };
       const at = c.currentTime;
@@ -643,6 +669,7 @@ export function playEndingCue(cue: EndingCue, options: EndingOptions & { volume?
   const volume = (options.volume ?? 1) * def.volume;
   const pitch = options.pitch ?? def.pitch;
   if (!enabled || volume <= 0 || hidden()) return;
+  if (cue === 'mateImpact') for (const fn of accents) fn(.65, cue);
   play((c, out, t, p) => renderWarmEnding(c, out, t, cue, { ...options, pitch: p }), pitch, volume);
   traceAudio('ending', cue, undefined, pitch, volume);
 }

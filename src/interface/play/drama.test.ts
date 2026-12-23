@@ -84,6 +84,33 @@ function match(fen: string, { you = 0 as Color, rules = {} as Partial<Rules>, re
   return { at, game, move, turn, ...heard };
 }
 
+it('selects the piece tapped while the Bot thinks, using only the new position', async () => {
+  const { at, move, turn } = match('7k/8/8/8/6p1/8/P6P/K7 w - - 0 9', { replies: ['g4-g3'] });
+  move('a2', 'a3');
+  const reply = turn();
+  move('h2');
+  expect([at.thinking, at.inspected, at.selected]).toEqual([true, square('h2'), null]);
+  await reply;
+  expect(at.selected).toBe(square('h2'));
+  expect(at.draft.targets(at.selected).sort()).toEqual(['g3', 'h3', 'h4'].map(square).sort());
+  expect(at.draft.length).toBe(0);
+  move('h4');
+  expect(at.draft.canFinish).toBe(true);
+});
+
+it.each([
+  ['a captured piece', 'h3-h2', ['h2'], null],
+  ['an enemy', 'h3-h4', ['h8'], 'h8'],
+  ['a cancelled choice', 'h3-h4', ['h2', 'h2'], null],
+] as const)('does not select %s when the turn returns', async (_, action, taps, reading) => {
+  const { at, move, turn } = match('7k/8/8/8/8/7r/P6P/K7 w - - 0 9', { replies: [action] });
+  move('a2', 'a3');
+  const reply = turn();
+  move(...taps);
+  await reply;
+  expect([at.selected, at.inspected, at.draft.length]).toEqual([null, reading && square(reading), 0]);
+});
+
 it('reads an enemy beyond the selected piece’s reach and still stages legal captures', () => {
   const refuse = vi.fn(), announce = vi.fn();
   const { at, move } = match('4k3/6pp/8/3a4/3p4/1N6/4P2P/R3K3 w - - 0 9', {
