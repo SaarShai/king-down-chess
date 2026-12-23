@@ -232,7 +232,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     on();
     // After the Bot's reply, a mate goal counts down: "Force mate within three turns." becomes "Now mate in 2.".
     const prompt = game ? countdownPrompt(puzzlePrompt(puzzle), puzzle.goal, remainingTurns) : puzzlePrompt(puzzle);
-    const cardRule = game ? undefined : dailyCardRule(board, puzzle.solutionLans[0]);
+    const cardRule = game ? undefined : dailyCardRule(board);
     await host.play({ game: board, prompt, cardRule, boss: { title: puzzle.title, tier: sealName(index), portrait: vignetteSource(puzzle, true) } });
   }
 

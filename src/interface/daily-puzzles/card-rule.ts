@@ -3,12 +3,12 @@ import { cardName } from '../../powers-ui';
 import { TAG_POWER } from '../../rules/engine';
 import { cardLine, pieces } from '../play/texts';
 
-/** A hand can include a second card. Name the relevant rule without showing a move or choosing a target. */
-export function dailyCardRule(game: Game, firstAction: string): string | undefined {
+/** Name the rule of a lone card without showing a move. With two cards, the choice is part of the puzzle: name neither. */
+export function dailyCardRule(game: Game): string | undefined {
   const hand = game.rules.hands[game.pos.turn];
   if (!hand.length) return;
-  const tag = hand.length > 1 ? game.legal.find(m => m.power && game.context.toLan(game.pos, m) === firstAction)?.power : undefined;
-  const card = tag && hand.includes(TAG_POWER[tag]) ? TAG_POWER[tag] : hand[0];
+  if (hand.length > 1) return 'Tap a card to read its rule.';
+  const card = hand[0];
 
   if (card === 'Salvation' || card === 'Sacrifice') {
     // Name every available return, even when only one of the choices wins.

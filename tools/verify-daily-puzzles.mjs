@@ -794,7 +794,7 @@ try {
     await puzzleOn(page, 1, 'Checkmate in 1');
     assert.equal(await flipped(page), true, 'the Black card puzzle turns the board');
     for (const card of ['Salvation', 'Strike']) assert.ok(await page.locator('.play-card').filter({ hasText: card }).count() > 0, `the Black hand shows ${card}`);
-    const rule = page.getByText('Salvation returns your Maester to your back rank.', { exact: true });
+    const rule = page.getByText('Tap a card to read its rule.', { exact: true });
     assert.ok(await rule.isVisible(), 'the card rule names the returning piece before any tap');
     await noFaults(page, 'the Black card puzzle at 390');
     await shot(page, 'review-04-daily-black-to-move-390.png');

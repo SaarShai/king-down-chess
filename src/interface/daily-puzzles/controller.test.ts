@@ -351,13 +351,13 @@ describe('the run on the game page', () => {
   });
 
   it.each([
-    ['same-address', /^Salvation returns your Maester to your back rank\.$/],
+    ['same-address', /^Tap a card to read its rule\.$/],
     ['a-place-in-line', /^Sacrifice .*pawn.*Beast/],
     ['in-passing', /^Sacrifice .*pawn.*Archer or Paladin/],
     ['negative-space', /^Control .*capture/i],
     ['a-place-for-each', /^Hop .*one piece/],
-    ['table-for-two', /^Sky Lift .*swap/i],
-  ] as const)('opens %s with the relevant card rule and no winning square', (id, line) => {
+    ['table-for-two', /^Tap a card to read its rule\.$/],
+  ] as const)('opens %s with a card rule and no winning card or square', (id, line) => {
     location.href = 'https://kingdown.dev/?daily=1&id=' + id;
     const h = host(), run = mountDailyPuzzles(h, () => day);
     const { cardRule, game } = h.play.mock.calls[0][0];
@@ -373,8 +373,10 @@ describe('the run on the game page', () => {
     const { dailyCardRule } = await import('./card-rule');
     for (const p of SEASON_1) {
       const game = puzzleGame(p);
-      const tip = dailyCardRule(game, p.solutionLans[0]);
-      expect(!!tip, p.id).toBe(!!game.rules.hands[game.pos.turn].length);
+      const tip = dailyCardRule(game), hand = game.rules.hands[game.pos.turn];
+      expect(!!tip, p.id).toBe(!!hand.length);
+      // The choice between two cards is part of the puzzle.
+      if (hand.length > 1) expect(tip, p.id).toBe('Tap a card to read its rule.');
       if (tip) expect(tip, p.id).not.toMatch(/\b[a-h][1-8]\b|Hop · Hop/i);
     }
   });
