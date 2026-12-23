@@ -13,7 +13,7 @@ import type { CardContext } from '../play/result-share';
 
 const findModelNames = findNames as (text: string) => { word: string }[];
 const main = readFileSync('src/interface/play/main.ts', 'utf8');
-const day = new Date(Date.UTC(2026, 10, 30, 12));
+const day = new Date(2026, 10, 30, 12);
 const complete = (misses: number[]): DailyPuzzleState => {
   let s = firstState();
   for (const n of misses) { for (let i = 0; i < n; i++) s = recordMiss(s); s = recordSolve(s, day); }
@@ -41,7 +41,7 @@ describe('the Daily Puzzles seams of main.ts', () => {
 });
 
 describe('the screens', () => {
-  it('the strip seals: gold for clean, crimson for retry, a ring for the puzzle in play', () => {
+  it('the strip seals: gold for clean, teal for retry, a ring for the puzzle in play', () => {
     let s = recordSolve(firstState(), day);
     s = recordSolve(recordMiss(s), day);
     expect(sealNodes(s).map(n => n.status)).toEqual(['won-clean', 'won-retry', 'current']);
@@ -64,6 +64,7 @@ describe('the screens', () => {
     expect(view.next).toBe('Three new puzzles tomorrow.');
     expect(view.seals.map(seal => seal.result)).toEqual(['First try', 'Solved', 'First try']);
     expect(view.clean).toBe('2 of 3 clean');
+    expect(view.streak).toBe('1-day streak');
   });
   it('every word a player sees: owner vocabulary, no parked word, no model name', () => {
     const texts = [WRONG_MOVE, ...DAILY_SETS.flatMap((_, i) => setPuzzles(i + 1).flatMap(p => [puzzlePrompt(p), p.explanation])),
@@ -77,15 +78,23 @@ describe('the screens', () => {
 
 describe('the share card', () => {
   it('draws on a 1200x630 context with no error and names the file by set', () => {
-    const calls: string[] = [];
+    const calls: string[] = [], words: string[] = [];
     const ctx = new Proxy({} as Record<string | symbol, unknown>, {
-      get: (target, key) => key in target ? target[key] : key === 'measureText' ? () => ({ width: 10 }) : key === 'createLinearGradient' || key === 'createRadialGradient' ? () => ({ addColorStop() {} }) : (...args: unknown[]) => { calls.push(String(key)); void args; },
+      get: (target, key) => key in target ? target[key] : key === 'measureText' ? () => ({ width: 10 }) : key === 'createLinearGradient' || key === 'createRadialGradient' ? () => ({ addColorStop() {} }) : (...args: unknown[]) => { calls.push(String(key)); if (key === 'fillText') words.push(String(args[0])); },
       set: (target, key, value) => { target[key] = value; return true; },
     }) as unknown as CardContext;
     const s = complete([0, 2, 0]);
     drawDailyShareCard(s, ctx);
     expect(calls.filter(c => c === 'fillText').length).toBeGreaterThan(10);
     expect(dailyShareFilename(s)).toBe('king-down-daily-1.png');
+    const printed = words.join('');
+    for (const text of ['DAILY PUZZLES #1', '30 NOV 2026', 'FIRST TRY', 'SOLVED']) expect(printed).toContain(text);
+    expect(printed).not.toContain('RETRY');
+    words.length = 0;
+    drawDailyShareCard({ ...s, activeSetNumber: 84, completedSetNumber: 84, streak: 0 }, ctx);
+    expect(words.join('')).toContain('DAILY PUZZLES #84');
+    expect(words.join('')).toContain('21 FEB 2027');
+    expect(words.join('')).not.toContain('STREAK');
   });
   it('prints the link in its true case, so a typed link opens the puzzles', () => {
     expect(cardLink()).toBe('kingdown.dev/?daily=1');

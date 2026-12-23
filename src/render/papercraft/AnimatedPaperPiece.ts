@@ -670,12 +670,12 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly hi = new THREE.Group();
   private readonly meshes: THREE.Mesh[] = [];
   private readonly shadowCasters: THREE.Mesh[] = [];
-  private readonly U: SpriteUniforms;
+  protected readonly U: SpriteUniforms;
   private readonly nrm: THREE.Texture;
   private readonly mFront: THREE.MeshLambertMaterial;
   private readonly mBack: THREE.MeshLambertMaterial;
   private readonly mCore: THREE.MeshLambertMaterial | null;
-  private readonly cardMats: THREE.MeshLambertMaterial[];
+  protected readonly cardMats: THREE.MeshLambertMaterial[];
   private readonly depth: THREE.MeshDepthMaterial;
   private readonly pickMat = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
   /** The card has no die-cut rim: the drawn figure is the painted alpha alone. */
@@ -686,7 +686,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly flap: FlapSpring;
   private readonly lean = new Spring({ hz: DEFAULT_LEAN_SPRING.hz, zeta: DEFAULT_LEAN_SPRING.zeta });
   private readonly rock = new Spring({ hz: 5, zeta: 0.4 });
-  private readonly lift = new Spring({ hz: 3.4, zeta: 0.5 });
+  protected readonly lift = new Spring({ hz: 3.4, zeta: 0.5 });
   private readonly stance = new Spring({ hz: 4.8, zeta: .83 });
   private hingeOpen = 1;
   private hingeWait = 0;

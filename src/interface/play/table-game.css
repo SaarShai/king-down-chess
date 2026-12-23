@@ -217,7 +217,7 @@ body[data-page=game] #app { background: var(--night); }
 .play-game .play-turn-buttons .kd-button[data-turn-state=wait] .table-icon { display: none; }
 .play-game .play-turn-buttons .kd-button .table-icon { position: static; color: inherit; }
 .play-game .play-turn-buttons .kd-button[data-kind=main] [data-button-label] {
-  font: inherit; text-transform: none; letter-spacing: 0; color: inherit;
+  font: inherit; text-transform: none; letter-spacing: 0; color: inherit; white-space: nowrap;
 }
 :root:not([data-keys]) .play-turn [data-commit-key]::after { content: none; }
 .play-game .play-clock :is(.play-clock-time,.play-clock-cap,.play-clock-owner) { color: var(--parchment); }
@@ -388,10 +388,17 @@ body[data-page=game] #app { background: var(--night); }
 /* The book and the last action stay under the same thumb throughout a turn. */
 .play-game .play-turn-buttons {
   container: turn-bar / inline-size;
-  --tool: clamp(76px, 22vw, 100px);
+  --tool: min(21%, 100px);
 }
-.play-game[data-clock] .play-turn-buttons,
-.play-game[data-form=compact] .play-turn-buttons { --tool: clamp(50px, 15vw, 64px); }
+.play-game[data-form=compact] .play-turn-buttons { --tool: clamp(48px, min(21%, 15vw), 64px); }
+/* Share the space after the clock equally between Guide + Undo and End turn. */
+.play-game[data-clock] .play-turn-buttons {
+  --clock-width: clamp(64px, 4.5rem, 25%);
+  --button-gap: clamp(4px, 10% - 22px, 10px);
+  --tool: clamp(44px, (100% - var(--clock-width)) / 4 - var(--button-gap), 64px);
+}
+.play-game[data-clock] .play-turn-buttons .play-clock { inline-size: var(--clock-width); }
+.play-game[data-clock] .play-turn-buttons .play-book { max-width: calc((100% - var(--clock-width)) / 2 - var(--button-gap)); }
 .play-game[data-layout][data-form] .play-turn-buttons > .kd-button:is(.play-book,.play-step-back,.play-home-tool) {
   flex: none; min-width: 0; width: var(--tool); gap: 5px; padding: 4px 2px;
   flex-direction: row; font: 700 1.04rem/1 var(--font-reading);
@@ -511,6 +518,14 @@ body[data-page=game] #app { background: var(--night); }
   .play-game .play-narrator .play-narr-copy > p.play-goal { font-size: min(1.05rem, 7.65cqi, 27px); }
 }
 .play-game[data-form=wide] .play-opponent-name { font-size: min(1.27rem, 4.85cqw); }
+.play-game[data-rival][data-form=wide] .play-opp .play-opponent-group:not(:has(.play-power)) .play-opponent-name {
+  width: max-content; white-space: nowrap; font: 700 clamp(14px, 4.1cqw, 18px)/1.1 var(--font-reading);
+}
+.play-game[data-rival][data-form=compact] .play-opp .play-opponent-name { font-size: min(1.04rem, 6cqw, 18px); }
+.play-game[data-rival][data-form=compact] .play-opp .opponent-clock { font-size: min(.94rem, 6cqw, 16px); }
+@container opponent (width < 21rem) {
+  .play-game[data-rival][data-form=tall] .play-opp .play-opponent-name { font-size: clamp(15px, 4.55cqw, 20px); }
+}
 .play-game[data-form=wide] .play-card { max-width: 90px; }
 .play-game[data-form=wide] .play-hand { width: 100%; }
 @media (max-height: 685px) {
@@ -628,7 +643,6 @@ body[data-page=game] #app { background: var(--night); }
   .play-game[data-layout=wide] .play-turn-buttons { --button-gap: 5px; gap: var(--button-gap); }
   .play-game[data-layout=wide] .play-turn-buttons .kd-button [data-button-label] { white-space: nowrap; }
   .play-game[data-layout=wide] .play-clock { min-width: 62px; inline-size: 64px; padding: 0; }
-  .play-game[data-layout=wide][data-clock] .play-turn-buttons .play-clock-cap { font-size: .69rem; }
   .play-game[data-layout=wide][data-state=ready][data-can-finish=false] .play-turn-slip:has(.play-cancel-armed) {
     grid-row: 1 / 3; display: grid; grid-template-columns: minmax(0,1fr) auto;
     grid-template-rows: 44px 48px; gap: 2px; margin: 0; pointer-events: none;
@@ -651,18 +665,21 @@ body[data-page=game] #app { background: var(--night); }
 /* The second portrait row occupies the empty move slip on small landscape screens. */
 .play-game[data-layout=wide] .play-own:has(.piece-finder:not([inert])) { z-index: 3; }
 .piece-finder {
-  --portrait: clamp(46px, 16cqw, 80px);
+  --portrait: clamp(max(46px, 3rem), 16cqw, 80px);
   display: flex; gap: clamp(2px, 1cqw, 6px); flex: 1; align-self: stretch; justify-content: end; align-items: center;
   min-width: 0; touch-action: none; -webkit-touch-callout: none;
 }
 .piece-finder[hidden] { display: none; }
 .piece-finder button {
+  container-type: inline-size; grid-template-columns: minmax(0, 1fr);
   display: grid; position: relative; place-items: center; grid-template-rows: minmax(0, 1fr) auto; gap: 2px;
   flex: 0 1 var(--portrait); min-width: 0; height: clamp(44px, 100%, 91px); min-height: 44px;
   appearance: none; background: transparent; padding: 2px 0; border: none; border-radius: 7px; color: var(--silver);
   font: 700 clamp(.73rem, 3.9cqw, 1rem)/1.1 var(--font-reading); text-transform: none; letter-spacing: 0; cursor: pointer;
   touch-action: none; -webkit-user-select: none; user-select: none; transition: background .14s, color .14s;
 }
+/* Leave room for the longest name, Maester, even when six portraits share the row. */
+.piece-finder button span { font-size: min(1em, 29cqw); white-space: nowrap; }
 .piece-finder img {
   width: 100%; height: 100%; min-height: 0; object-fit: contain; pointer-events: none;
   filter: drop-shadow(0 3px 2px #0017); transition: translate .2s var(--glide);
@@ -683,7 +700,7 @@ body[data-page=game] #app { background: var(--night); }
 @container army (width < 464px) {
   .piece-finder[data-size='6'] button { font-size: .88rem; }
 }
-@container army (width < 410px) {
+@container army (width < max(410px, 22rem)) {
   .play-player-name:has(~ .piece-finder:is([data-size='5'],[data-size='6'])) { display: none; }
 }
 @container army (width < 350px) {
@@ -699,6 +716,7 @@ body[data-page=game] #app { background: var(--night); }
 }
 
 @container army (width < 280px) {
+  .play-player-name:has(~ .piece-finder[data-size='3']) { display: none; }
   .play-game[data-layout=wide] .piece-finder[data-size='6']:not([inert]) {
     display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2px; height: 90px;
     align-self: flex-start;
@@ -733,7 +751,7 @@ body[data-page=game] #app { background: var(--night); }
 }
 @media (hover:hover) and (pointer:fine) and (min-width: 1024px) {
   .play-game[data-form=wide]:has(.play-grid:focus-within) .play-turn [data-turn-state=ready] [data-commit-key]::after {
-    display: block; content: attr(data-commit-key) / ''; font: 700 .84rem/1 var(--font-reading);
+    display: block; content: attr(data-commit-key) / ''; font: 700 min(.84rem, 16px)/1 var(--font-reading);
     letter-spacing: 0; text-transform: none; margin-top: 2px;
   }
 }
@@ -829,12 +847,22 @@ body[data-page=game] #app { background: var(--night); }
 :root .play-game .play-reader > .guest-keep .kd-button::after { inset: -12px -2px; }
 
 /* Fit the text to the column beside the board. Leave the tap targets at full size. */
+@container turn-bar (max-width: 22em) {
+  .play-game[data-layout][data-form] .play-turn-buttons > .kd-button:is(.play-book,.play-step-back,.play-home-tool) {
+    flex-direction: column; font-size: .92rem; gap: 2px;
+  }
+  .play-game[data-clock] .play-turn-buttons .kd-button[data-kind=main] .table-icon { display: none; }
+  .play-game .play-turn-buttons .play-clock-time { font-size: min(1.0625rem, 18px); }
+  .play-game .play-turn-buttons .play-clock-owner { font-size: min(.75rem, 13px); }
+  .play-game .play-turn-buttons .play-clock-cap { font-size: min(.6875rem, 11px); }
+}
 @container turn-bar (max-width: 21em) { .play-game .play-turn-buttons .play-next-game .table-icon { display: none; } }
 @container turn-bar (max-width: 17em) {
   .play-game[data-layout][data-form] .play-turn-buttons > .kd-button:is(.play-book,.play-step-back,.play-home-tool) {
     font-size: min(1rem, 5.1cqw); white-space: nowrap;
   }
   .play-game .play-turn-buttons .kd-button[data-kind=main] { font-size: min(1.2rem, 7.4cqw); gap: 4px; }
+  .play-game[data-clock] .play-turn-buttons .kd-button[data-kind=main] { font-size: min(1.2rem, 6.4cqw); }
   .play-game .play-turn-buttons .kd-button[data-kind=main] .table-icon { display: none; }
 }
 @container opponent (max-width: 17em) {

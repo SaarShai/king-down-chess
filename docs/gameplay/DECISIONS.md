@@ -5,13 +5,41 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-23-PIXEL-BOARD
+
+**23 December 2026 · Saar, reported by the lead · Ship.** “bring it all over. let's have the option to toggle (a picker) between paper and pixel art in the settings.”
+
+Settings offers Paper, Pixel and Painted on Home and during a match. Paper remains the default.
+Paper and Pixel share the stone board, lights, shadows, camera, marks and controls. Changing figures keeps the position, selection and staged move.
+A switch to or from Painted waits for the next match. The menu says when it applies.
+Saved `pixel` choices use the new board. If WebGL2 fails, Pixel keeps its figures on the flat board.
+The choice affects presentation only. Game rules, balance and saved moves stay the same.
+
+This replaces the separate Pixel table in [the Pixel trial](#kd-2026-12-22-pixel) and the Home-only choice of board.
+It reopens [the renderer](#kd-2026-12-13-paper) for shared use. The approved Paper figures stay unchanged.
+See the [shared board](https://github.com/SaarShai/king-down-chess/commit/3ef13e57b) and [picker](https://github.com/SaarShai/king-down-chess/commit/603b4db5c8b32bb59df6f01aa8ced7c507943915).
+
+## KD-2026-12-23-DAILY
+
+**23 December 2026 · Saar, reported · Ship · owner's decision.** “daily puzzles - yes to your suggestion.”
+
+Everyone gets the same three puzzles and share number for a given local date, starting on 30 November 2026.
+At midnight the next set opens. A board already in play keeps its number until the player finishes or leaves.
+The lead clarified that finishing without leaving the board still credits the original date, even after midnight.
+Earlier sets keep their progress. Playing through that list never changes the streak.
+
+**Replaces:** the unfinished set that waited indefinitely and the UTC rule in [PR 495](https://github.com/SaarShai/king-down-chess/pull/495).
+[Calendar and tests](https://github.com/SaarShai/king-down-chess/tree/thousand/daily/src/puzzles) · [Daily spec](../specs/daily-puzzles/issues/01-three-puzzle-daily.md).
+
 ## KD-2026-12-23-TRY-SHADOW
 
 **23 December 2026 · Lead, reported · Try.** “Take the Shadow King as the enemy in the first match from "Try powers & cards".”
-The one-time offer uses the existing Black seat preset, Shadow with Darkness. It replaces a fresh random king only for this offer.
+The one-time offer uses the existing Black seat preset, Shadow with Darkness. **Replaces:** a fresh random king only for this offer.
 New Game and custom choices stay intact. [Branch and test](https://github.com/SaarShai/king-down-chess/blob/thousand/rival/src/interface/play/rival/draft.test.ts).
 
 ## KD-2026-12-22-PIXEL
+
+[KD-2026-12-23-PIXEL-BOARD](#kd-2026-12-23-pixel-board) replaces the trial's board and picker. The approvals for the drawings still apply.
 
 **22 December 2026 · Saar · Try** — “Build the switch”, then “Open the pull request”.
 
@@ -37,11 +65,13 @@ Players see no hints or clues. The Learn campaign has no Hint button and its end
 
 ## KD-2026-12-13-PAPER
 
+[KD-2026-12-23-PIXEL-BOARD](#kd-2026-12-23-pixel-board) reopens work on the renderer for both figure styles. The illustrated pieces remain parked.
+
 **13 December 2026, 05:48 London · Saar via CEOE · Ship (park)** — “yeah, i was worried about that. let's take the paper engine and park it”, replying to the play-test finding that the illustrated pieces are hard to tell apart. At 05:51 Saar clarified, as reported by CEOE, that “paper engine” means both the current illustrated art and the way pieces and boards are rendered (the Papercraft renderer).
 
 No new work on the illustrated piece and board art or on the Papercraft renderer. Players keep seeing both exactly as now; nothing is deleted. This leaves room for the pixel art project to propose a new way to draw and render pieces and boards.
 
-**Replaces:** the open Papercraft polish work that followed [PR 492](https://github.com/SaarShai/king-down-chess/pull/492) and [PR 520](https://github.com/SaarShai/king-down-chess/pull/520). Reopen through [PAPER-ART and PAPER-RENDER](../QUEUE.md#parked-or-retired).
+**Replaces:** the open Papercraft polish work that followed [PR 492](https://github.com/SaarShai/king-down-chess/pull/492) and [PR 520](https://github.com/SaarShai/king-down-chess/pull/520). See [PAPER-ART](../QUEUE.md#parked-or-retired) and [PAPER-RENDER](../QUEUE.md#in-progress).
 
 ## KD-2026-12-13-EDGES
 

@@ -3,11 +3,11 @@
 // so the next-day rules run in seconds.
 //   1. The default page (/) at 375x667 and 1280x800: no puzzle node, chunk or storage key, no error.
 //   2. 375x667: ?daily=1, Begin, the strip with no overlap on the opponent strip, puzzle 1 (Black to move: the board
-//      turns) solved by real clicks, and Rule A: three days later the same set waits at puzzle 2.
+//      turns) solved by real clicks, and three days later the new set opens with the earlier seals preserved.
 //   3. 1280x800: the Start folio, a wrong move (Rule C: the message, the start position again, one heart less), the
 //      three puzzles of Season 1 set 1 solved by real clicks (a Black mate, the only save by the 50-move draw, and the
 //      Crown in two turns: the Bot replies and the narrator counts down), the Chronicle, the 1200x630 share PNG, the
-//      Chronicle again on the same day, and Rule B: the next UTC day opens set 2. ?puzzles=1 opens the same run.
+//      Chronicle again on the same day, and the next local date opens set 2. ?puzzles=1 opens the same run.
 //   4. 390x844 (a phone): the Start folio, the planted trap (its own reason, not the general line) and a solve. No part
 //      of the strip, the sheets or the message overlaps another, every action is 44 px or more to a finger, the page
 //      does not scroll sideways. The browser Back button on a puzzle board goes to Home. Forward opens the saved run
@@ -89,9 +89,9 @@ const engine = use => use.browserType().name();
 const MAIN = process.env.PLAYABLE_BROWSER === 'webkit' ? webkit : chromium;
 
 /** A context with a fixed clock that records each storage write (key only) and keeps every console and page error. */
-async function open(viewport, time, { noShare = false, use = browser, phone = false, text = 1, seed = null, adjustOnly = false } = {}) {
+async function open(viewport, time, { noShare = false, use = browser, timezoneId = 'UTC', phone = false, text = 1, seed = null, adjustOnly = false } = {}) {
   const chromeOnly = engine(use) === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'], isMobile: phone } : {};
-  const context = await use.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce', acceptDownloads: true, hasTouch: phone, ...chromeOnly });
+  const context = await use.newContext({ viewport, timezoneId, deviceScaleFactor: 1, reducedMotion: 'reduce', acceptDownloads: true, hasTouch: phone, ...chromeOnly });
   await silence(context);
   await context.addInitScript(({ noShare, text, seed, key, adjustOnly }) => {
     localStorage.setItem('kingdown.solo-launch-seen', '1');
@@ -314,7 +314,18 @@ try {
   }
   assert.deepEqual(errors, [], 'the default page has no console or page error');
 
-  // 2. The phone: puzzle 1 by real clicks, then Rule A three days later.
+  // Local dates on either side of the date line agree, even though these instants are 24 hours apart.
+  for (const [timezoneId, midnight] of [['Pacific/Honolulu', '2026-12-23T10:00:00Z'], ['Pacific/Kiritimati', '2026-12-22T10:00:00Z']]) {
+    const { context, page } = await open({ width: 320, height: 568 }, new Date(midnight), { timezoneId, phone: true });
+    await page.goto(`${origin}/?daily=1`);
+    await page.locator('.kd-daily-start').waitFor();
+    assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.results]), [24, []]);
+    await noFaults(page, 'Daily #24 at local midnight in ' + timezoneId, { fit: true });
+    note(timezoneId + ': 23 December at local midnight opens Daily #24');
+    await context.close();
+  }
+
+  // 2. The phone: puzzle 1 by real clicks, then a three-day gap and a return to the original date.
   {
     const { context, page } = await open({ width: 375, height: 667 }, at(0));
     await page.goto(`${origin}/?daily=1`);
@@ -342,10 +353,34 @@ try {
     await page.clock.setFixedTime(at(3));
     await page.reload();
     await page.locator('.kd-daily-start').waitFor();
+    assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Set 4/i);
+    await page.getByRole('button', { name: 'Start', exact: true }).waitFor();
+    assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.puzzleIndex]), [4, 0]);
+    const earlier = page.getByRole('button', { name: 'Earlier sets', exact: true });
+    await earlier.click();
+    assert.deepEqual(await page.locator('.kd-daily-date').evaluateAll(rows => rows.map(row => row.dataset.number)), ['3', '2', '1']);
+    const first = page.getByRole('button', { name: 'Daily #1, 30 Nov 2026, continue puzzle 2' });
+    assert.equal(await first.locator('[data-status=clean]').count(), 1, 'the list shows the first seal');
+    await noFaults(page, 'the list of earlier sets at 375', { fit: true });
+    const colours = seals => seals.evaluateAll(items => items.slice(0, 2).map(item => {
+      const style = getComputedStyle(item);
+      return [style.color, style.backgroundImage, style.backgroundColor];
+    }));
+    const miniature = await colours(first.locator('.kd-daily-small-seal'));
+    await first.click();
+    await page.getByRole('button', { name: 'Continue · Puzzle 2', exact: true }).waitFor();
+    assert.deepEqual(await colours(page.locator('.kd-daily-trail-seal')), miniature, 'the seals keep their colours on Start');
+    await page.keyboard.press('Escape');
+    assert.equal(await first.evaluate(button => button === document.activeElement), true, 'Escape returns focus to the earlier set');
+    await page.getByRole('button', { name: 'Back to Daily', exact: true }).click();
+    assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Set 4/i);
+    note('Earlier sets lists three dates in order, restores the saved seal and returns to Daily #4');
+    await page.clock.setFixedTime(at(0));
+    await page.reload();
     assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Set 1/i);
     await page.getByRole('button', { name: 'Continue · Puzzle 2', exact: true }).waitFor();
     assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.puzzleIndex]), [1, 1]);
-    note('Rule A in the page: three days later the same set (Daily #1) waits at puzzle 2, with Continue · Puzzle 2');
+    note('A three-day break opens Daily #4. Returning to the first date restores the saved seal in Daily #1.');
     await page.getByRole('button', { name: 'Continue · Puzzle 2', exact: true }).click();
     await puzzleOn(page, 1);
     await page.goBack();
@@ -365,7 +400,7 @@ try {
     await context.close();
   }
 
-  // 3. The desktop: the whole set, the Chronicle, the share PNG, and Rule B.
+  // 3. The desktop: the whole set, the Chronicle, the share PNG, and the next date.
   {
     const { context, page } = await open({ width: 1280, height: 800 }, at(0), { noShare: true });
     await page.goto(`${origin}/?daily=1`);
@@ -400,7 +435,7 @@ try {
     assert.equal(await page.locator('.play-toast').count(), 0, 'no message over puzzle 2');
     note('1280x800: the cheer of puzzle 1 shows in the narrator of the solved board; puzzle 2 opens with no message on it');
     assert.deepEqual(await seals(page), ['won-retry', 'current', 'locked']);
-    note('1280x800: puzzle 1 solved after the retry: a crimson retry seal');
+    note('1280x800: puzzle 1 solved after the retry: a teal seal');
     await shot(page, '03-puzzle2-desktop-1280.png');
     await play(page, SET_ONE[1].steps);
     // The only save: the Guard blocks at the hundredth half-move, and the 50-move draw solves the puzzle.
@@ -433,6 +468,7 @@ try {
     if (engine(browser) === 'chromium') {
       const text = await page.evaluate(() => navigator.clipboard.readText());
       assert.equal(text.split('\n')[0], '⚔️ King Down Daily #1 · 3/3 · 🥈🥇🥇');
+      assert.equal(text.split('\n')[1], '30 Nov 2026 · 1-day streak');
       assert.ok(!/today/i.test(text), 'the share text has no parked word');
       note(`share: a 1200x630 PNG and the text "${text.split('\n').join(' / ')}"`);
       assert.equal(await page.locator('.kd-daily-share-status').innerText(), 'Picture saved. Result copied.');
@@ -442,22 +478,27 @@ try {
       assert.match(await page.locator('.kd-daily-share-status').innerText(), /^Picture saved\./);
       console.log(`--  ${engine(browser)}: the clipboard text is not read (no clipboard permission); the PNG and "Picture saved." are checked`);
     }
-    // Rule B: the same day shows the Chronicle again; the next UTC day opens set 2.
+    // The same local date shows the Chronicle again. The next date opens set 2.
     await page.clock.setFixedTime(at(0.5));
     await settle(page);
     await page.reload();
     await page.locator('.kd-daily-chronicle').waitFor();
     assert.equal(await page.locator('.kd-daily-start').count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Start', exact: true }).count(), 0);
-    note('Rule B in the page: a reload later on the same UTC day shows the Chronicle again, with no new set');
+    note('A reload later on the same local date shows the Chronicle again, with no new set');
     await page.clock.setFixedTime(new Date(Date.UTC(2026, 11, 1, 0, 5)));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('.kd-daily-start').waitFor();
+    assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Set 2/i);
+    assert.equal(await page.locator('.kd-daily-hud').count(), 0, 'the old strip goes with the result');
+    note('Returning to the same open tab after midnight offers Daily #2 without a reload');
     await settle(page);
     await page.reload();
     await page.locator('.kd-daily-start').waitFor();
     assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Set 2/i);
     await page.getByRole('button', { name: 'Start', exact: true }).waitFor();
     assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.puzzleIndex, s.results, s.completedSetNumber]), [2, 0, [], 1]);
-    note('Rule B in the page: at 00:05 UTC on the next day, Daily #2 opens with Start');
+    note('At 00:05 on the next day, Daily #2 opens with Start');
     await settle(page);
     await page.goto(`${origin}/?puzzles=1`);
     await page.locator('.kd-daily-start').waitFor();
@@ -563,6 +604,28 @@ try {
     await seeded.context.close();
   }
 
+  // On the smallest screen, system text enlargement must leave the number, seals and way back visible.
+  {
+    const saved = JSON.stringify({ ...JSON.parse(completed), activeSetNumber: 23, puzzleIndex: 2, results: ['retry', 'clean'] });
+    const { context, page } = await open({ width: 320, height: 568 }, at(23), { phone: true, text: 1.5, seed: saved });
+    await page.goto(`${origin}/?daily=1`);
+    const folio = page.locator('.kd-daily-scrim .kd-gauntlet-folio');
+    const fits = async screen => {
+      await page.evaluate(() => document.fonts.ready);
+      await noFaults(page, screen, { fit: true });
+      assert.equal(await folio.evaluate(el => el.scrollHeight - el.clientHeight), 0, screen + ' fits without scrolling the whole sheet');
+    };
+    await page.locator('.kd-daily-start').waitFor();
+    await fits('Daily #24, 320x568 at 150%');
+    await page.getByRole('button', { name: 'Earlier sets' }).click();
+    await fits('Earlier sets, 320x568 at 150%');
+    await page.getByRole('button', { name: 'Daily #23, 22 Dec 2026, continue puzzle 3' }).click();
+    await fits('Daily #23, 320x568 at 150%');
+    await page.getByRole('button', { name: 'Continue · Puzzle 3' }).waitFor();
+    await context.close();
+    note('320x568 at 150%: Start, Earlier sets and a resumed set keep their title and actions in view');
+  }
+
   // 6. WebKit at 390x844: the strip, the Chronicle and the share PNG.
   let safari = null;
   try { safari = await webkit.launch(); } catch (error) { console.log(`--  WebKit is not installed here (${error.message.split('\n')[0]}): step 6 does not run`); }
@@ -660,7 +723,7 @@ try {
 
   // 9. Set 7, the Crown in three turns: Black, the Shadow King's Death Touch, and the countdown after each Bot reply.
   {
-    const { context, page } = await open({ width: 390, height: 844 }, at(0), { phone: true, seed: seedAt(7, 2) });
+    const { context, page } = await open({ width: 390, height: 844 }, at(6), { phone: true, seed: seedAt(7, 2) });
     await page.goto(`${origin}/?daily=1`);
     await page.getByRole('button', { name: 'Continue · Puzzle 3', exact: true }).click();
     await puzzleOn(page, 2, 'Checkmate in 3');
@@ -709,7 +772,7 @@ try {
 
   // 11. A Black puzzle with cards (set 2, Seal II): the board turns and the Black hand shows its cards.
   {
-    const { context, page } = await open({ width: 390, height: 844 }, at(0), { phone: true, seed: seedAt(2, 1) });
+    const { context, page } = await open({ width: 390, height: 844 }, at(1), { phone: true, seed: seedAt(2, 1) });
     await page.goto(`${origin}/?daily=1`);
     await page.getByRole('button', { name: 'Continue · Puzzle 2', exact: true }).click();
     await puzzleOn(page, 1, 'Checkmate in 1');
@@ -723,7 +786,7 @@ try {
 
   // 12. The desktop Crown of set 24 (a Hall of Fame board).
   {
-    const { context, page } = await open({ width: 1280, height: 800 }, at(0), { seed: seedAt(24, 2) });
+    const { context, page } = await open({ width: 1280, height: 800 }, at(23), { seed: seedAt(24, 2) });
     await page.goto(`${origin}/?daily=1`);
     await page.getByRole('button', { name: 'Continue · Puzzle 3', exact: true }).click();
     await puzzleOn(page, 2, 'Checkmate in 2');

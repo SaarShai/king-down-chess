@@ -1,4 +1,5 @@
 import { onDrama, type Stood } from '../drama';
+import { pieceArt } from '../piece-art';
 import { reducedMotion } from '../fx';
 import type { SealRound } from '../seals';
 import type { Point } from '../board-cursor';
@@ -82,7 +83,7 @@ export function showShot(screen: HTMLElement, round: SealRound) {
   strip.setAttribute('aria-hidden', 'true');
   const disc = (piece: string) => {
     const host = document.createElement('span'), picture = document.createElement('img');
-    picture.src = '/ui/pieces/' + piece + '.webp';
+    picture.src = pieceArt(piece);
     picture.alt = '';
     host.append(picture); strip.append(host);
     return host;
@@ -114,7 +115,7 @@ export function showShot(screen: HTMLElement, round: SealRound) {
       aim.toggleAttribute('data-drawn', !!victim);
       marks.select(victim?.square);
       aimAtVictim();
-      if (victim) portrait.src = '/ui/pieces/' + victim.piece + '-b.webp';
+      if (victim) portrait.src = pieceArt(victim.piece + '-b');
       strip.toggleAttribute('data-clear', !!victim && !round.game.pos.board[(round.cursor + victim.square) / 2]);
       strip.toggleAttribute('data-shot', !!victim);
       strip.toggleAttribute('data-step', !victim);
@@ -127,7 +128,7 @@ export function showShot(screen: HTMLElement, round: SealRound) {
       delete aim.dataset.hit; delete strip.dataset.clear;
       aim.removeAttribute('hidden');
       strip.removeAttribute('data-shot'); strip.removeAttribute('data-step'); strip.removeAttribute('data-hit');
-      portrait.src = '/ui/pieces/queen-b.webp';
+      portrait.src = pieceArt('queen-b');
     }),
   ];
   return () => {
