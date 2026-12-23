@@ -20,9 +20,10 @@ const SENTINEL = 'kingdown-scene-sentinel';
 const groups = {
   1: ['320x568', '360x640', '1024x768', '1440x900'],
   2: ['390x844', '568x320', '844x390'],
-  3: ['1280x800', '667x375'],
-  // The two game-screen sizes: parts 1 and 2 came too near the job's time limit with them.
-  4: ['736x414', '900x600'],
+  3: ['1280x800'],
+  // The two game-screen sizes: parts 1 and 2 came too near the job's time limit with them. 667x375 joined them:
+  // on the runner the 1280x800 cases take far longer, and part 3 used 741 of its 840 seconds with both.
+  4: ['736x414', '900x600', '667x375'],
 };
 const part = process.env.KINGDOWN_CHECK_PART || '';
 if (part && !Object.hasOwn(groups, part)) throw new Error(`Unknown KINGDOWN_CHECK_PART: ${part}`);
