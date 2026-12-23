@@ -11,6 +11,7 @@ import { learningNotes } from '../learning-content';
 import { stoneTile } from '../stone-tiles';
 import { missingChessRule } from './chess-rule';
 import { demonstrate } from './movement';
+import { repeatDemo, stillDemo } from './playback';
 import { practiceOn, type Trial } from './practice';
 import { pieceArt, pixelArt } from '../piece-art';
 import './page.css';
@@ -110,29 +111,38 @@ function demoBook(e: Entry) {
   board.setAttribute('aria-label', e.name + ' board');
   info.setAttribute('aria-live', 'polite');
   const turn = node('strong', 'fg-turn'), meta = node('small', 'fg-meta');
-  let mode = 0, at = 0, selected = '', tabStop = 0, timer: ReturnType<typeof setTimeout> | undefined;
+  let mode = 0, at = 0, selected = '', tabStop = 0, cancel: (() => void) | undefined;
   const demo = () => e.demos[mode], frame = () => demo().frames[at];
-  const stop = () => clearTimeout(timer);
+  const stop = () => { cancel?.(); cancel = undefined; info.setAttribute('aria-live', 'polite'); };
   let attempt: Trial | undefined;
-  let position: ReturnType<typeof frame> | undefined, practice: ReturnType<typeof practiceOn> | undefined;
+  const positions = new Map<ReturnType<typeof frame>, ReturnType<typeof practiceOn>>();
   function setTabStop(index: number) {
     squares[tabStop].tabIndex = -1;
     squares[index].tabIndex = 0;
     tabStop = index;
   }
+  function show(index: number) {
+    const before = frame();
+    at = index; selected = ''; draw();
+    if (index) demonstrate(board, before, frame(), e.icons, true);
+  }
+  function reset() { stop(); if (box.isConnected) show(0); }
   const play = button('Watch demo', () => {
-    stop();
     if (attempt) { attempt = undefined; draw(); return; }
-    if (frame().nextFrame == null) at = 0;
-    const advance = () => {
-      if (!box.isConnected) return;
-      const before = frame(), next = before.nextFrame;
-      if (next == null) return;
-      at = next; selected = ''; draw();
-      demonstrate(board, before, frame(), e.icons);
-      if (frame().nextFrame != null) timer = setTimeout(advance, 2000);
-    };
-    advance();
+    if (cancel) { reset(); return; }
+    if (stillDemo() || (at && frame().nextFrame != null)) {
+      // Without travel the reader can step through each caption at their own pace.
+      show(frame().nextFrame ?? 0);
+    } else {
+      // Warm the match effect during the opening hold.
+      if (e.id === 'card/Burn' || e.id === 'card/FireStarter') image('/ui/decree/embers.webp');
+      cancel = repeatDemo(board, demo().frames.length, index => {
+        // Announce each caption on the first pass only.
+        if (!index) info.setAttribute('aria-live', 'off');
+        show(index);
+      }, reset);
+      show(0);
+    }
     // Keep the controls and the action together if the page scrolls on a short phone.
     box.scrollIntoView?.({ block: 'nearest' });
   }, 'fg-play');
@@ -140,8 +150,9 @@ function demoBook(e: Entry) {
     const f = frame();
     modeButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === mode)));
     const source = selected || (f.marker?.type === 'tap' ? f.marker.square : '');
-    if (position !== f) { position = f; practice = practiceOn(e, f); }
-    const choices = !attempt && source ? practice!(source) : undefined;
+    const practice = positions.get(f) ?? practiceOn(e, f);
+    positions.set(f, practice);
+    const choices = !attempt && source ? practice(source) : undefined;
     const targets = choices?.destinations ?? [];
     board.toggleAttribute('data-trying', !!attempt);
     const view = attempt ?? f;
@@ -157,7 +168,7 @@ function demoBook(e: Entry) {
       const name = [sq, piece ? piece.label : 'empty', ...cell.marks, mark === 'cross' ? 'blocked' : mark, targets.includes(sq) ? 'legal square' : ''].filter(Boolean).join(', ');
       b.setAttribute('aria-label', name);
       if (piece) b.append(image(pieceArt(piece.image.slice('/ui/pieces/'.length, -'.webp'.length))));
-      if (mark) b.append(node('span', 'fg-marker ' + mark, mark === 'tap' ? (window.matchMedia('(hover: hover) and (pointer: fine)').matches ? 'Click' : 'Tap') : '×'));
+      if (mark && !(cancel && mark === 'tap')) b.append(node('span', 'fg-marker ' + mark, mark === 'tap' ? (window.matchMedia('(hover: hover) and (pointer: fine)').matches ? 'Click' : 'Tap') : '×'));
       if (cell.marks.length) b.append(node('span', 'fg-seal', ({ ward: 'Ward', freeze: 'Ice', firewall: 'Wall' })[cell.marks[0]]));
       const firstColumn = i % width === 0, lastRow = i >= width * (width - 1);
       if (firstColumn) b.append(node('small', 'fg-coord fg-rank', sq[1]));
@@ -166,7 +177,7 @@ function demoBook(e: Entry) {
         setTabStop(i);
         stop();
         if (attempt) { attempt = undefined; draw(); return; }
-        if (f.nextFrame != null && (mark || !selected && sq === demo().tap && at === 0)) { play.click(); return; }
+        if (f.nextFrame != null && (mark || !selected && sq === demo().tap && at === 0)) { show(f.nextFrame); return; }
         const preview = choices?.play(sq);
         if (preview) {
           attempt = preview;
@@ -174,19 +185,23 @@ function demoBook(e: Entry) {
           demonstrate(board, { ...f, transition: 'play' }, preview, preview.icons);
           return;
         }
-        selected = piece && selected !== sq && practice!(sq).destinations.length ? sq : '';
+        selected = piece && selected !== sq && practice(sq).destinations.length ? sq : '';
         draw();
       };
     });
     const outside = choices?.outside ?? 0;
     turn.textContent = 'Practice · ' + (f.turn === 'white' ? 'White' : 'Black');
     const count = targets.length + outside;
-    info.textContent = attempt?.caption ?? (selected ? selected + ' · ' + count + (count === 1 ? ' legal square.' : ' legal squares.')
+    note.toggleAttribute('data-playing', !!cancel);
+    const caption = cancel ? (f.caption === 'Select the marked square.' ? demo().frames[at + 1].caption : f.caption)
+      : attempt?.caption ?? (selected ? selected + ' · ' + count + (count === 1 ? ' legal square.' : ' legal squares.')
       : !at && f.marker?.type === 'tap' && targets.length ? 'Try a marked square.' : f.caption);
+    if (info.textContent !== caption) info.textContent = caption;
     info.hidden = !attempt && !selected && info.textContent === 'Select the marked square.';
     meta.textContent = outside ? outside + (outside === 1 ? ' square' : ' squares') + ' outside this view.' : '';
     play.toggleAttribute('data-undo', !!attempt);
-    play.textContent = attempt ? 'Undo' : f.nextFrame == null ? 'Replay' : at ? 'Next step' : 'Watch demo';
+    play.toggleAttribute('data-playing', !!cancel);
+    play.textContent = attempt ? 'Undo' : cancel ? 'Stop demo' : f.nextFrame == null ? 'Replay' : at ? 'Next step' : 'Watch demo';
   }
   for (let row = 0; row < width; row++) {
     const line = node('div', 'fg-board-row');
