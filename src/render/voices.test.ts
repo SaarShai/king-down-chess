@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Greetings, reset, say, warm, stop, tap } from './voices';
 import { resetSharedAudioContextForTest } from './audio-context';
-import { playEndingCue, setSound } from './sfx';
+import { playEndingCue, setSound, signature } from './sfx';
 import { A, K, N, NAMES, O, P } from '../rules/engine';
 import { VOICE_LINES } from './voice-lines';
 
@@ -135,6 +135,30 @@ it('lets the flourish of a win end before the winner speaks', async () => {
   expect(said()).toEqual([]);
   vi.advanceTimersByTime(200);
   expect(said()).toEqual(['king-shadow-win-1']);
+});
+
+it('waits for the mate and the flourish of the paper board, and still lets the winner speak', async () => {
+  const { said } = await speaking();
+  say('king', 'Shadow', 'win');
+  vi.advanceTimersByTime(2250);
+  playEndingCue('mateImpact');
+  vi.advanceTimersByTime(1150);
+  playEndingCue('kingDown', { dur: 1.95 });
+  vi.advanceTimersByTime(1950);
+  expect(said()).toEqual([]);
+  vi.advanceTimersByTime(300);
+  expect(said()).toEqual(['king-shadow-win-1']);
+});
+
+it('starts no line on top of the check horn', async () => {
+  const { said } = await speaking();
+  say('pawn', 'Shadow', 'take', { horn: true });
+  vi.advanceTimersByTime(700);
+  signature.kingTopple(); // any accent stands in for the horn here
+  vi.advanceTimersByTime(450);
+  expect(said()).toEqual([]);
+  vi.advanceTimersByTime(150);
+  expect(said()).toEqual(['pawn-take-1']);
 });
 
 it('has no line for a figure without one', async () => {

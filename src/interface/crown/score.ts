@@ -8,7 +8,7 @@ type Schedule = (ms: number, action: () => void) => unknown;
 // Round just the highest peaks of the drum and brass. Leave the master and other moves alone.
 const drive = (strength: number, level: number) => Float32Array.from({ length: 2049 }, (_, i) =>
   level * Math.tanh(strength * (i / 1024 - 1)));
-const drum = drive(5.72, .89), brass = drive(3.45, .8);
+const drum = drive(5.72, .62), brass = drive(3.45, .8);
 
 /** A broken rim has several inharmonic modes. The loose centre stone answers it at a higher pitch. */
 function ring(c: BaseAudioContext, out: AudioNode, t: number, pitch: number, gain: number, length: number) {
@@ -77,6 +77,6 @@ export function fallScore(won: boolean, pace: number, signal: AbortSignal, after
   after(impact, () => playEndingCue('mateImpact', { mix: stageVoice(true, pace, signal), echoSeconds: echoes.impact }));
   after(title, () => {
     if (won) playEndingCue('kingDown', { dur: 1.95 * pace, mix: stageVoice(false, pace, signal), echoSeconds: echoes.victory });
-    else sound('defeat', { volume: .86, pitch: .88 });
+    else sound('defeat', { volume: .86 });
   });
 }

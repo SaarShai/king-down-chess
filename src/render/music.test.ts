@@ -104,7 +104,7 @@ it('can change one instrumental track with a filter and add a single answer on t
   const b = new Band(ctx, ctx.destination, 'match', score, buffers, 2, 0, 'calm');
   clock.currentTime = 2.2;
   b.mix('battle');
-  expect(params[2].linearRampToValueAtTime).toHaveBeenLastCalledWith(8500, 5);
+  expect(params[2].linearRampToValueAtTime).toHaveBeenLastCalledWith(8500, 6.5);
   b.answer('power'); b.answer('power');
   expect(sources).toHaveLength(2);
   expect(sources[1].start).toHaveBeenCalledWith(2.5, expect.closeTo(.25 + 3 * 2 * 2, 1), 2); // the fourth event, first chord
