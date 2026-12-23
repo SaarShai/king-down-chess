@@ -70,7 +70,8 @@ export function mountBoard(element: HTMLElement, onSquare: (square: number) => v
       ...options, figures: pixel ? await m.pixelFactory() : undefined,
       onFiguresChanged: isPixel => { pixel = isPixel; },
       onArtError: url => {
-        if (url === 'webgl-context-lost' && (pixel || !options.onArtError)) lost(new Error('The WebGL context stays lost.'));
+        // Every page falls back to the flat board. Try again would only open the same renderer on a device that lost it.
+        if (url === 'webgl-context-lost') lost(new Error('The WebGL context stays lost.'));
         else options.onArtError?.(url);
       },
     })),
