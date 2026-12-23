@@ -23,7 +23,7 @@ const resourceLimit: Record<string, RegExp> = {
   Strike: /but a pawn or king like a queen.*no capture/, Haste: /neither move captures/, Flight: /but the king to an empty square in (your|its) half/,
   Sacrifice: /pawns into a piece (you|it) lost \(not a Guard\)/, March: /2 squares from any rank.*both must be empty/, Leap: /Rook, Bishop and Queen can jump over (your|its) own pawns/,
   HolyLight: /next to (your|Bot Brain’s) king \(not diagonal\) cannot be captured/, Mercy: /1–2 squares.*only pawns capture its neighbours/,
-  DeathTouch: /captures without moving.*2 ahead or back/, Darkness: /King moves 1–2 squares.*diagonally ahead, capture straight/,
+  DeathTouch: /captures without moving.*2 ahead or back/, Darkness: /[Kk]ing moves 1–2.*also step diagonally ahead, capture straight/,
   Salvation: /lost piece \(not a pawn or Guard\).*back rank/, MirrorB: /that card stays/,
   Firewall: /your pieces.*next enemy turn.*push works/, EarthQuake: /kings and blocked or edge pieces stay/,
   Burn: /like a queen on d4, e4, d5 or e5.*no pawn or king/, FireStarter: /enemy back rank.*no pawn or king/,
