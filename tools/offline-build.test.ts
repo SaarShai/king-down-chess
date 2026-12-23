@@ -141,14 +141,15 @@ it('caches the pixel board style only on first use: a player who does not choose
 
 it('installs the board and caches the optional lens and landscape on first use', () => {
   const { bundle, files } = fixture();
-  const board = 'assets/board.js', lens = 'assets/paper-post.js';
+  const board = 'assets/board.js', lens = 'assets/paper-post.js', feet = 'assets/Footprints.js';
   const art = ['landing', 'valley', 'standard', 'river', 'crossing'].map(name => `ui/papercraft/${name}.webp`);
   (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(board);
-  bundle[board] = chunk(board, join(root, 'src/render/papercraft/PapercraftView.ts'), [], [lens]);
+  bundle[board] = chunk(board, join(root, 'src/render/papercraft/PapercraftView.ts'), [], [lens, feet]);
+  bundle[feet] = chunk(feet, join(root, 'src/render/papercraft/Footprints.ts'));
   bundle[lens] = chunk(lens, join(root, 'src/render/papercraft/lib/paper-post.js'));
-  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, board, lens, ...art]);
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, board, lens, feet, ...art]);
   expect(precache).toContain(board);
-  for (const file of [lens, ...art]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+  for (const file of [lens, feet, ...art]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
 });
 
 it('loads the court scenery and its styles with the first match', () => {
