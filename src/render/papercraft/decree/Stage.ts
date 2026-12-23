@@ -12,6 +12,7 @@ import { FROST, RIME, freeze, shell } from './Frost';
 import { ECHO, borrow, lend, prepareLenders, type Loan } from './Borrow';
 import { PEARL, SPIRIT, bless, blessing, shelter, shields, type Blessing } from './Spirit';
 import { GLOOM, SHADOW, shadowOf, eclipse } from './Shadow';
+import { DAWN, prepareLost, returning, restore, reveal, type Return } from './Return';
 import { LANCE, plough, ride } from './Lance';
 import { Lift } from './Lift';
 import { GALE, RIDGE, sky, ridge, landing } from './Soar';
@@ -27,6 +28,7 @@ interface Cast {
   lift?: Lift;
   loan?: Loan;
   blessing?: Blessing;
+  returning?: Return;
   routes: Point[][];
   ply: number;
   actor?: PaperPieceHandle;
@@ -36,6 +38,7 @@ interface Cast {
 }
 
 function atlas(name: string, card: boolean) {
+  if (name==='Sacrifice' || name==='Salvation') return DAWN;
   if (name==='DeathTouch' || name==='Darkness') return GLOOM;
   if (name==='HolyLight' || name==='Mercy') return PEARL;
   if (name==='Mimic' || name==='Control') return ECHO;
@@ -49,11 +52,12 @@ function mantle(art: string) {
   if (art===GLOOM) return SHADOW;
   if (art===PEARL) return SPIRIT;
   if (art===RIME) return FROST;
-  return art===GALE ? '/ui/decree/stratus.webp' : art===RIDGE ? '/ui/decree/mud.webp' : FLAME;
+  return art===GALE || art===DAWN ? '/ui/decree/stratus.webp' : art===RIDGE ? '/ui/decree/mud.webp' : FLAME;
 }
 
 /** Lead into the normal impact clock, in milliseconds at full speed. */
 function gesture(c: Cast) {
+  if (c.returning) return c.returning.fold ? 386 : 907;
   if (c.art===GLOOM) return c.name==='DeathTouch' ? 367 : 437;
   if (c.blessing) return 452;
   if (c.art===ECHO) return c.move.captures.length ? 398 : 504;
@@ -78,6 +82,7 @@ export class Stage {
   private seen = false;
   private readonly shown = new WeakSet<Move>();
   private animated = false;
+  private recalls = false;
 
   constructor(private readonly scene: PaperBoardScene) {
     this.paint = new Paint(scene);
@@ -103,6 +108,7 @@ export class Stage {
       this.reset();
       this.context = context;
       const {hands,kings}=context.rules;
+      this.recalls=hands.some(hand=>hand.some(id=>id==='Sacrifice'||id==='Salvation')) || kings.some(k=>k?.power==='Sacrifice');
       for (const hand of hands) for (const name of hand) if (hasDecree(name)) {
         this.paint.load(atlas(name,true)); this.paint.load(painting(name));
       }
@@ -111,6 +117,7 @@ export class Stage {
         this.paint.load(art); this.paint.load(mantle(art));
       }
     }
+    if (this.recalls) prepareLost(this.paint,pos);
     if (context.rules.hands.some(hand=>hand.some(card=>card==='Mimic' || card==='Control'))) prepareLenders(this.paint,pos);
     this.scars = visibleScars(this.scars,pos.ply);
     this.stones();
@@ -131,6 +138,7 @@ export class Stage {
 
   begin(before: Position, move: Move, speed: number) {
     this.clearLoans();
+    if (this.recalls) prepareLost(this.paint,before,move);
     const gift=blessing(this.context,before,move);
     const shadow=shadowOf(this.context,before,move);
     const name=decreeOf(move) ?? gift?.name ?? shadow?.name;
@@ -145,6 +153,7 @@ export class Stage {
     const art=this.material(name,before);
     const cast: Cast = { move, name, art, target, ply: before.ply+1, actor: this.scene.getPiece(move.from), routes: [], pace, time: 0 };
     if (art===ECHO) cast.loan=borrow(this.context,before,move);
+    if (art===DAWN) cast.returning=returning(before,move);
     cast.blessing=gift;
     if (name==='Flight' || name==='SkyLift' || name==='Leap' || name==='Vault' || (name==='Mercy' && gift?.hop)
       || (name==='Darkness' && !move.captures.length && !move.promo)) {
@@ -165,6 +174,7 @@ export class Stage {
     this.scene.requestRender();
     return {
       lead: gesture(cast)*pace,
+      pace,
       fixed: name==='DeathTouch',
       // Begin the standing prism during the crest so it grows straight out of the advancing ice.
       hold: art===RIME ? 55*pace : undefined,
@@ -230,6 +240,8 @@ export class Stage {
         if (!covered(square)) p.print(cell,u,v-.11,1.08,.94,0,.83);
         if (!covered(from)) p.plane(this.scene.getTileLift(from)/TILE_SIZE)
           .print(cell,donor.x,donor.y-.11,1.08,.94,0,.92);
+      } else if (art===DAWN) {
+        p.print(2,u,v,1.06,1.03,0,.85);
       } else if (art===GLOOM) {
         p.print(3,u,v-.04,1.16,1.12,-.36,.84);
       } else if (art===RIDGE) {
@@ -261,7 +273,9 @@ export class Stage {
   private draw(cast: Cast) {
     const p = this.paint, {move,actor,time,impact,king} = cast;
     p.start(p.get(cast.art),king ? p.get(king.art) : null);
-    if (cast.art===GLOOM && king) {
+    if (cast.returning) {
+      restore(p,king,cast.returning,move.to,time,impact);
+    } else if (cast.art===GLOOM && king) {
       eclipse(p,king,move.from,cast.target,cast.name==='DeathTouch',time,impact,cast.lift?.u);
     } else if (cast.blessing && king) {
       bless(p,king,cast.blessing,actor,move.to,time,impact);
@@ -297,7 +311,7 @@ export class Stage {
       if (this.pulse.ms>=200) { this.skip(); return false; }
       this.paint.start(null);
       const art=this.pulse.art;
-      const ink=art===GLOOM ? 0xb087ff : art===PEARL ? 0xffeaff : art===ECHO ? (this.pulse.control ? 0x69ffbf : 0xc483ff) : undefined;
+      const ink=art===DAWN ? 0xb9fcff : art===GLOOM ? 0xb087ff : art===PEARL ? 0xffeaff : art===ECHO ? (this.pulse.control ? 0x69ffbf : 0xc483ff) : undefined;
       brand(this.paint,this.pulse.square,this.pulse.ms/200,art===GALE || art===RIME ? 0x72cfff : art===RIDGE ? 0xc3da55 : ink);
       this.paint.finish();
       return true;
@@ -319,6 +333,7 @@ export class Stage {
   skip() {
     if (!this.active && !this.pulse) return;
     const c=this.active;
+    reveal(c?.returning);
     c?.king?.restore();
     c?.lift?.settle();
     if (c && c.impact==null) this.mark(c.target,c.ply,c.art,c.move.from,c.name==='SkyLift',c.loan);
@@ -334,6 +349,7 @@ export class Stage {
   }
 
   dispose() {
+    reveal(this.active?.returning);
     this.active?.king?.restore();
     this.active?.lift?.settle();
     this.stopDrawing();
