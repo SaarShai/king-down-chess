@@ -24,6 +24,8 @@ interface VoiceOptions {
 export interface EndingOptions extends VoiceOptions {
   /** A scene can shape one voice on the existing sound bus, including its release on a skip. */
   mix?: (c: BaseAudioContext, out: AudioNode, t: number) => AudioNode;
+  /** Stop calculating reflections beyond the scene's final fade. */
+  echoSeconds?: number;
 }
 
 const D2 = 73.42, A2 = 110, D3 = 146.83, F3 = 174.61, A3 = 220, D4 = 293.66, FS4 = 369.99, A4 = 440,
@@ -308,14 +310,15 @@ function strings(
 /** Damped concert hall impulse: early reflections followed by a darkening diffuse tail. */
 const IRS = new WeakMap<BaseAudioContext, Record<string, AudioBuffer>>();
 /** Checkmate can prepare the same impulse in small slices before a cue. */
-export function* prepareHall(c: BaseAudioContext, len: number) {
+export function* prepareHall(c: BaseAudioContext, len: number, echoSeconds = len) {
   if (typeof c.createConvolver !== 'function') return null;
   try {
     let m = IRS.get(c);
     if (!m) { m = {}; IRS.set(c, m); }
-    const key = len.toFixed(2);
+    const span = clamp(echoSeconds, .1, len);
+    const key = len + '/' + span;
     if (!m[key]) {
-      const sr = c.sampleRate, n = Math.max(8, Math.round(sr * len)), ir = c.createBuffer(2, n, sr);
+      const sr = c.sampleRate, n = Math.max(8, Math.round(sr * span)), ir = c.createBuffer(2, n, sr);
       for (let ch = 0; ch < 2; ch++) {
         const d = ir.getChannelData(ch);
         let seed = 11 + ch * 7, lp = 0;
@@ -346,26 +349,27 @@ export function prepareEcho(c: BaseAudioContext, impulse: AudioBuffer) {
   node.normalize = true; node.buffer = impulse;
   prepared.set(impulse, node);
 }
-function hall(c: BaseAudioContext, out: AudioNode, { len = 2.8, wet = 0.3 } = {}): AudioNode {
+function hall(c: BaseAudioContext, out: AudioNode, { len, wet, echoSeconds = len }: { len: number; wet: number; echoSeconds?: number }): AudioNode {
   try {
-    const prepare = prepareHall(c, len);
+    const prepare = prepareHall(c, len, echoSeconds);
     let step = prepare.next();
     while (!step.done) step = prepare.next();
     if (!step.value) return out;
     prepareEcho(c, step.value);
     const inp = c.createGain(), cv = prepared.get(step.value)!, wg = c.createGain();
-    prepared.delete(step.value); wg.gain.value = wet;
+    // The convolver normalizes by mean power. Compensate for the shorter averaging window.
+    prepared.delete(step.value); wg.gain.value = wet * Math.sqrt(len / clamp(echoSeconds, .1, len));
     inp.connect(out); inp.connect(cv); cv.connect(wg); wg.connect(out);
     return inp;
   } catch { return out; }
 }
 
-type VoiceFn = (c: BaseAudioContext, out: AudioNode, t: number, o: Required<VoiceOptions>) => void;
+type VoiceFn = (c: BaseAudioContext, out: AudioNode, t: number, o: Required<VoiceOptions> & Pick<EndingOptions, 'echoSeconds'>) => void;
 
 export const WARM_ENDING_VOICES: Readonly<Record<EndingCue, VoiceFn>> = {
   /** The final blow of checkmate: timpani, folio burst, short warm brass chord and low celesta ring. */
   mateImpact: (c, out, t, o) => {
-    const p = o.pitch, bus = hall(c, warm(c, out), { len: 2.4, wet: 0.28 });
+    const p = o.pitch, bus = hall(c, warm(c, out), { len: 2.4, wet: 0.28, echoSeconds: o.echoSeconds });
     timp(c, bus, t, { f: D2 * p, g: 0.32 + 0.1 * o.weight, dur: 1.2 });
     paper(c, out, t + 0.003, { size: 1, up: false, bright: p, g: 0.42, seed: 67 });
     noise(c, out, t, { type: 'bandpass', f: 1500 * p, q: 2, dur: 0.05, g: 0.16, a: 0.002 });
@@ -377,7 +381,7 @@ export const WARM_ENDING_VOICES: Readonly<Record<EndingCue, VoiceFn>> = {
   /** Checkmate win swell: timpani, folio burst, trumpet+marimba fanfare D F# A, held D major brass/strings and celesta. */
   kingDown: (c, out, t, o) => {
     const p = o.pitch, T = clamp(o.dur, 1.2, 2.8), u = T / 2.4, h = 0.5 * u;
-    const bus = hall(c, warm(c, out), { len: 3.2, wet: 0.32 });
+    const bus = hall(c, warm(c, out), { len: 3.2, wet: 0.32, echoSeconds: o.echoSeconds });
     timp(c, bus, t, { f: D2 * p, g: 0.24, dur: 1.0 });
     paper(c, out, t, { size: 0.9, up: true, bright: 1.1, g: 0.3, seed: 71 });
     [D4, FS4, A4].forEach((f, i) => {
@@ -472,5 +476,6 @@ export function renderWarmEnding(c: BaseAudioContext, out: AudioNode, t: number,
     pitch: options.pitch ?? def.pitch,
     dur: options.dur ?? def.dur,
     weight: options.weight ?? def.weight,
+    echoSeconds: options.echoSeconds,
   });
 }

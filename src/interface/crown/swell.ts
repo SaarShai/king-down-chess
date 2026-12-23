@@ -1,4 +1,5 @@
 import { getSharedAudioContext, hasSharedAudioContext } from '../../render/audio-context';
+import { echoes } from './beats';
 
 /** Build the echoes while the camera travels. Never unlock audio or play a silent cue. */
 export async function prepareSwell(won: boolean, signal: AbortSignal) {
@@ -9,8 +10,8 @@ export async function prepareSwell(won: boolean, signal: AbortSignal) {
   if (!isSoundEnabled() || signal.aborted) return;
   const c = getSharedAudioContext();
   if (!c) return;
-  const rooms = [prepareHall(c, 2.4)];
-  if (won) rooms.push(prepareHall(c, 3.2));
+  const rooms = [prepareHall(c, 2.4, echoes.impact)];
+  if (won) rooms.push(prepareHall(c, 3.2, echoes.victory));
   let frame: number;
   const advance = () => {
     if (signal.aborted || !isSoundEnabled() || document.hidden) return;
