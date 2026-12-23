@@ -144,16 +144,19 @@ export function refusalReason(
   const actor = enemy || !target || draft.chain ? source : square;
   if (actor != null && !draft.chain && frozen(actor)) return reason('frozen');
   const type = source == null ? null : typeOf(pos.board[source]);
-  if (enemy && type != null && type !== K && typeOf(target) === G && context.rules.guardImmune) return reason('guard');
-
-  const power = source != null && (enemy || !target) && powerRefusal(draft, source, square);
-  if (power) return reason('power', power);
   const matches = (move: Move) => !move.pass && move.from === actor && armKey(move) === draft.armed
     && (actor !== source || (draft.chain
       ? draft.captures.every((sq, i) => move.captures[i] === sq) && move.captures[draft.captures.length] === square
       : (type === S && move.captures.length ? move.captures[0] : targetOf(move)) === square));
-  if (actor != null && (checked() || context.pseudoMoves(pos).some(move => matches(move)
-    && context.inCheck({ ...context.makeMove(pos, move), turn: pos.turn })))) {
+  // A push can expose the King even when its target is protected from capture.
+  const unsafe = actor != null && context.pseudoMoves(pos).some(move => matches(move)
+    && context.inCheck({ ...context.makeMove(pos, move), turn: pos.turn }));
+  if (unsafe && actor !== square) return reason('in-check');
+  if (enemy && type != null && type !== K && typeOf(target) === G && context.rules.guardImmune) return reason('guard');
+
+  const power = source != null && (enemy || !target) && powerRefusal(draft, source, square);
+  if (power) return reason('power', power);
+  if (actor != null && (checked() || unsafe)) {
     if (actor === square && !draft.chain && !draft.armed && pos.board[actor]
       && !context.legalMoves(pos).some(move => move.from === actor)) return reason('in-check', blockedReason(draft, actor));
     return reason('in-check');
