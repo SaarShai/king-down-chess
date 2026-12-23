@@ -112,7 +112,7 @@ The handclaps combine original percussion with [Kenney RPG Audio](https://kenney
 
 ## Piece voices
 
-The game uses original English lines for 17 figures. Both armies share the 239 files in `public/audio/cast/`.
+The game uses original English lines for 17 figures. Both armies share the 241 files in `public/audio/cast/`.
 Each scene was made as a short video in Google Flow on the owner's subscription, except those of the Flame, Sky, Earth and Spirit Kings, which came from Google's paid video API on the credits of the same plans. Only its cleaned and cut sound ships; the pictures do not.
 The owner decided on 23 December 2026 to ship these voices, on from the start. The Google Flow terms that we found have no clear line about sound taken from a video; this table records the source.
 Google's help page for [Google Flow](https://support.google.com/flow/answer/16353333), read on 23 December 2026, answers the question of
@@ -183,6 +183,8 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `king-earth-move-2.mp3` | Big steps, sprouts! Big steps! | Original script, Google video API scene kearth42; made stone sound added |
 | `king-earth-move-3.mp3` | Duck, sprouts! Big one coming! | Original script, Google video API scene kearth42; made stone sound added |
 | `king-earth-poke-1.mp3` | Careful. There's a worm asleep in there. | Original script, Google video API scene kearth107; made stone sound added |
+| `king-earth-poke-2.mp3` | I'm not a potato. Stop digging. | Original script, Google Flow scene ce58d008; made stone sound added |
+| `king-earth-poke-3.mp3` | Easy. I'm growing moss. | Original script, Google Flow scene ce58d008; made stone sound added |
 | `king-earth-take-1.mp3` | In you go. Grow nicely. | Original script, Google video API scene kearth107; made stone sound added |
 | `king-earth-take-2.mp3` | That's good compost. | Original script, Google video API scene kearth104; made stone sound added |
 | `king-earth-tap-1.mp3` | [yawn] Still Tuesday? | Original script, Google video API scene kearth101; made stone sound added |
