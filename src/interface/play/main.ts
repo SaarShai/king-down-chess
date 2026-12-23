@@ -9,7 +9,7 @@ import './table.css';
 import './rivals.css';
 import '../../render/papercraft/Preview.css';
 import '../../render/papercraft/decree/reserve.css';
-import { crownResult, quietResult, showMate, skipHold, prepareMate, behindPortrait, afterLayout } from '../crown/ending';
+import { crownResult, quietResult, showMate, skipHold, prepareMate, behindPortrait, afterLayout, afterFall } from '../crown/ending';
 import { flashCheck, survivors } from '../crown/check';
 import { mark as tableMark } from './insignia';
 import { kingPortrait } from './king-portrait';
@@ -3207,16 +3207,16 @@ function readFirstAct() {
 /** Beside Review game: New game, or the offer that suits the result (progress.ts). Next puzzle leaves New game in the row. */
 function resultOffers(lost: boolean): HTMLButtonElement[] {
   const offer = resultOffer(loadProgress(), gameType(game.rules), lost, readFirstAct);
-  if (offer === 'powers') return [tryAll()];
+  if (offer === 'powers') return [tryAll(screen.dataset.finale === 'play')];
   if (!offer) return [resultNewGame()];
   const puzzle = button('Next puzzle', { onPress: () => shell.go({ place: 'play', practice: 'learn', afterWarmup: true }) });
   puzzle.classList.add('play-result-puzzle');
   return [puzzle, resultNewGame()];
 }
 /** "Try Powers + Cards" beside Rematch: the first 5 finished games without both (progress.ts). One press ends the offer. */
-function tryAll(): HTMLButtonElement {
+function tryAll(covered = false): HTMLButtonElement {
   // Fetch the exercise beside the offer. A second press can skip even a slow download.
-  const hopModule = !onlineActive && firstActOpen ? import('./first/hop').catch(() => null) : null;
+  const hopModule = !onlineActive && firstActOpen ? () => import('./first/hop').catch(() => null) : null;
   let pending: NewGameDraft | undefined;
   function playDeal(match: NewGameDraft, fromHop = false) {
     pending = undefined;
@@ -3231,7 +3231,7 @@ function tryAll(): HTMLButtonElement {
     if (!hopModule || pending) { playDeal(match); return; }
     pending = match;
     setButtonState(offer, { label: 'Skip to game' });
-    void hopModule.then(intro => {
+    void hopModule().then(intro => {
       if (pending !== match || route !== shell.route || !offer.isConnected || starting || gauntletRun) return;
       if (!intro) { playDeal(match); return; }
       const run = intro.mountHop({
@@ -3244,7 +3244,11 @@ function tryAll(): HTMLButtonElement {
     });
   } });
   offer.classList.add('play-result-try');
-  if (hopModule) offer.setAttribute('aria-description', 'Try one card first, or skip to the Bot game.');
+  if (hopModule) {
+    offer.setAttribute('aria-description', 'Try one card first, or skip to the Bot game.');
+    if (covered) afterFall(screen, offer, hopModule);
+    else void hopModule();
+  }
   return offer;
 }
 /** "Challenge a friend": the plate of the person-game card in the slot of "New game" (same class, so focus comes back to it). */
@@ -4397,6 +4401,8 @@ function reviewLastMove(verdict: string) {
     if (gameDialog || !view || !ended || reading !== 'result' || !recording.history.length) return;
     openRecording({
       game: recording, board: view, anchor: detail, verdict,
+      fall: recording.status === 'checkmate' && (!onlineActive || onlineState?.view?.result?.reason === 'checkmate')
+        ? { screen, board: boardBox, cells, ...lastKings(), won: recording.pos.turn !== player, fast: motion === 'fast' } : undefined,
       current: () => board === view && game === recording && ended && reading === 'result',
       reduced: () => !replyMotion(),
       describe: (before, move) => gameWords(sentence(before, move, before.turn !== player, cards(before.turn))),
@@ -4406,7 +4412,7 @@ function reviewLastMove(verdict: string) {
         drawMarks();
         if (game.status === 'checkmate') {
           const square = findKing(game.pos.board, game.pos.turn);
-          if (square >= 0) void view.play({ kind: 'fall', square }).then(() => drawMarks()).catch(() => {});
+          if (square >= 0) void view.play({ kind: 'fall', square, still: true }).then(() => drawMarks()).catch(() => {});
         }
       },
     });
