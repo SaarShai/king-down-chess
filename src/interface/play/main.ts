@@ -1203,7 +1203,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   gameHelp?.close(); closeGuidePanel();
   endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; const own = generation; engine.cancel(); stopCoach(); endEntry(); endCardFlight(); cancelCheckPulse(); endReply = null;
   // A rematch keeps the board and its loaded art: no new load, so no empty frame.
-  const keep = fromHome || freshDraft || gauntletActive ? undefined : board;
+  const keep = fromHome || freshDraft || gauntletActive && !screen?.dataset.seal ? undefined : board;
   if (!keep) { board?.dispose(); board = undefined; }
   const memory = resumed?.game === game && liveGame;
   trySpotlight = freshDraft && 'spotlight' in freshDraft ? freshDraft.spotlight : null;
@@ -1491,7 +1491,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   board.setCoordinates(coords);
   if (progressiveArt) applyPieceView();
   board.setPosition(draft.position, game.context);
-  if (!progressiveArt) applyPieceView();
+  // A retained puzzle board learns the symbol codes for the new army from its new position.
+  if (!progressiveArt || (keep && gauntletPrompt && pieceView === 'symbols')) applyPieceView();
   if (finished && game.status === 'checkmate') { screen.dataset.moment = game.pos.turn === cpu() ? 'win' : 'loss'; resultLight(game.pos.turn === cpu(), 1); }
   layout(); update();
   drama.start(game, draft.position, player, onlineActive ? 'online' : gauntletPrompt ? 'puzzle' : gauntletActive ? 'gauntlet' : trySpotlight ? 'try' : 'bot', ended, !!arrangement);

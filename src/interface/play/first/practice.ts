@@ -1,5 +1,6 @@
 import { SealRound, saveSeals } from '../seals';
-import { showShot } from './shot';
+import { guideFlight, showShot } from './shot';
+import { wall } from './wall';
 import { sealLine } from './reading';
 import type { DraftTurn } from '../turn';
 import { onDrama } from '../drama';
@@ -93,54 +94,113 @@ function showChain(screen: HTMLElement) {
   return () => { stop.forEach(dispose => dispose()); track.remove(); clearRay?.(); };
 }
 
+function trophyRow(screen: HTMLElement, next: HTMLButtonElement, line: string) {
+  next.className = 'table-secondary';
+  const track = document.createElement('div'), trophy = document.createElement('span'), queen = document.createElement('img');
+  track.className = 'first-chain first-wall';
+  queen.src = '/ui/pieces/queen-b.webp';
+  queen.alt = 'Queen captured';
+  trophy.append(queen, mark('tick'));
+  const title = document.createElement('strong');
+  title.textContent = line;
+  track.append(trophy, title, next);
+  screen.append(track);
+  return track;
+}
+
 export function practice(index: number, host: Host) {
-  const round = new SealRound(index);
+  let round = new SealRound(index), extra: ReturnType<typeof wall> | undefined;
+  let timer: number | undefined, error = '';
   let screen: HTMLElement | null = null, clear: (() => void) | undefined, closed = false;
+  function advance() {
+    if (closed) return;
+    clearTimeout(timer);
+    if (round.index) { host.next(); return; }
+    round = new SealRound(1);
+    extra = undefined;
+    void open();
+  }
+  const next = action('Next puzzle', advance, true);
+  next.append(mark('next'));
   const mount = onDrama('matchStart', ({ mode }) => {
     if (mode !== 'puzzle') return;
     clear?.();
     screen = document.querySelector<HTMLElement>('.play-game[data-puzzle]')!;
-    screen.dataset.seal = index ? 'chain' : 'shot';
+    screen.dataset.seal = extra ? 'wall' : round.index ? 'chain' : 'shot';
     const back = action('Home', host.home);
     back.className = 'first-home';
     back.prepend(mark('back'));
     screen.querySelector('.play-opp')?.prepend(back);
-    clear = index ? showChain(screen) : showShot(screen, round);
+    if (extra) {
+      const flight = guideFlight(screen), row = trophyRow(screen, next, error ? 'Queen captured' : round.goal);
+      clear = () => { flight(); row.remove(); };
+    } else clear = round.index ? showChain(screen) : showShot(screen, round);
   });
   async function open(miss = '') {
-    const prompt = miss || round.instruction;
-    await host.play({ game: round.game, prompt,
-      boss: { title: round.seal.goal, tier: 'Practice', portrait: '/ui/pieces/' + (index ? 'beast' : 'archer') + '-w.webp' } }, !!miss);
+    error = miss;
+    const prompt = miss || extra?.puzzle.prompt || round.instruction;
+    const title = extra?.puzzle.title ?? round.seal.goal;
+    await host.play({ game: extra?.game ?? round.game, prompt,
+      boss: { title, tier: 'Practice', portrait: '/ui/pieces/' + (round.index ? 'beast' : 'archer') + '-w.webp' } }, !!screen);
     if (!closed) host.announce(prompt);
+  }
+  function won(reward: string) {
+    if (!round.index && !extra && screen) {
+      screen.querySelector('.first-flight')?.remove();
+      trophyRow(screen, next, round.goal);
+    } else {
+      const buttons = document.createElement('div');
+      buttons.className = 'first-actions';
+      next.className = 'table-primary';
+      buttons.append(action('Play Bot', host.bot), next);
+      screen?.append(buttons);
+    }
+    host.solved(reward);
+    if (!screen?.dataset.finale) next.focus({ preventScroll: true });
+    host.announce(reward);
+  }
+  function retry(miss: string) {
+    sound('no'); pulse('refuse');
+    void open(miss);
   }
   void open();
   return {
     moved() {}, ended() {},
-    sealLine: (turn: DraftTurn, square: number | null) => sealLine(round, turn, square),
+    sealLine(turn: DraftTurn, square: number | null): [string, string] | undefined {
+      if (!extra) return sealLine(round, turn, square);
+      if (!turn.length && square == null && !error) return ['Checkmate in one.', extra.puzzle.prompt.replace(/^Mate in 1\. /, '')];
+      if (turn.length && turn.steps[0].move.from === turn.steps[0].move.to) return ['The Archer stays put.', 'Shot ready. End turn to confirm.'];
+    },
     turnDone(game: Game) {
-      if (closed || game !== round.game || round.solved) return false;
+      if (closed || game !== (extra?.game ?? round.game)) return false;
+      if (extra) {
+        const miss = extra.finish();
+        if (miss) retry(miss);
+        else { clear?.(); won(extra.puzzle.explanation); }
+        return true;
+      }
+      if (round.solved) return true;
       const played = game.history.at(-1)!;
       if (played.lan !== round.seal.turns[0]) {
         game.undo();
-        sound('no'); pulse('refuse');
-        void open(round.miss(played.move));
+        retry(round.miss(played.move));
         return true;
       }
       round.solved = true;
-      saveSeals(index + 1);
+      saveSeals(round.index + 1);
       const title = screen?.querySelector('.play-opponent-name');
-      if (title) title.textContent = round.goal;
-      const buttons = document.createElement('div');
-      buttons.className = 'first-actions';
-      const next = action('Next puzzle', host.next, true);
-      next.append(mark('next'));
-      buttons.append(action('Play Bot', host.bot), next);
-      screen?.append(buttons);
-      host.solved(round.seal.reward);
-      if (!screen?.dataset.finale) next.focus({ preventScroll: true });
-      host.announce(round.seal.reward);
+      if (title) title.textContent = round.index ? round.goal : 'Queen captured';
+      won(round.seal.reward);
+      if (!round.index) {
+        if (!reducedMotion()) screen?.querySelector('.first-aim')?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 430, fill: 'forwards' });
+        timer = window.setTimeout(() => {
+          if (closed || !screen?.isConnected) return;
+          extra = wall();
+          void open();
+        }, 460);
+      }
       return true;
     },
-    leave() { closed = true; mount(); clear?.(); },
+    leave() { closed = true; clearTimeout(timer); mount(); clear?.(); },
   };
 }
