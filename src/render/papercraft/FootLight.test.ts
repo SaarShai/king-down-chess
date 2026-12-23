@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { Color, Group, Matrix4 } from 'three';
+import { Color, Group, Matrix4, type ShaderMaterial, type DataTexture } from 'three';
 import { addFootLight, footLight, type GroundedPiece } from './FootLight';
+import { setFootprints, footprints } from './Footprints';
 import { TILE_SIZE } from './types';
 
 describe('standee grounding', () => {
   const light = footLight();
+  setFootprints(light);
   function print(character: string, hop = 0, army = 'white') {
     const root = new Group();
     root.position.set(3, 0.12 + hop, 4);
@@ -97,5 +99,68 @@ describe('standee grounding', () => {
     expect(c.g).toBeGreaterThan(0);
     expect(c.g).toBeLessThan(.3);
     expect(c.r).toBe(1);
+  });
+
+  it('seats the rear foot behind the stone knuckles and leaves air beyond the planted paws', () => {
+    const { data, width, height, count, rows } = footprints;
+    const h = height / count;
+    const at = (band: number, x: number, y: number) => data[
+      ((band - 1) * h + Math.floor((y + 1) * h / 2)) * width + Math.floor((x + 1) * width / 2)
+    ];
+    expect(at(rows.fist, 0, 0)).toBeGreaterThan(225);
+    expect(at(rows.fist, .65, -.77)).toBeGreaterThan(225);
+    expect(at(rows.fist, .65, 0)).toBeLessThan(15);
+    expect(at(rows.fist, -.56, .45)).toBeGreaterThan(at(rows.fist, .56, .45));
+    expect(at(rows.paw, .8, 0)).toBe(0);
+    expect(at(rows.paw, -.25, 0)).toBeGreaterThan(215);
+    expect(at(rows.paw, .28, -.29)).toBeGreaterThan(215);
+    for (let i = 0; i < height; i++) {
+      if (i % h === 0 || i % h === h - 1) expect(data.subarray(i * width, (i + 1) * width).some(Boolean)).toBe(false);
+    }
+  });
+
+  it('reuses the same stamps in both armies and preserves the original broad Ogre contacts', () => {
+    const { rows } = footprints, c = new Color();
+    const bands = (name: string, army: string) => print(name, 0, army).slice(1).map((_, i) => {
+      light.getColorAt(i + 1, c);
+      return c.b;
+    });
+    for (const army of ['white', 'black']) {
+      expect(bands('rook', army)).toEqual([rows.fist, rows.sole]);
+      expect(bands('guard', army)).toEqual([rows.boot, rows.toe]);
+      expect(bands('queen', army)).toEqual([rows.hem]);
+      expect(bands('king-spirit', army)).toEqual([rows.robe, rows.train]);
+      expect(bands('ogre', army)).toEqual([0, 0]);
+      for (const king of ['mud', 'stratus', 'shadow', 'flame', 'frost']) {
+        const marks = bands('king-' + king, army);
+        expect(marks).toHaveLength(2);
+        expect(marks.every(n => n > 0 && n <= footprints.count)).toBe(true);
+      }
+    }
+  });
+
+  it('keeps the wide base offline, uploads one shared strip and releases it with the board', () => {
+    const ao = footLight(), root = new Group(), hingeGroup = new Group();
+    const piece = { root, hingeGroup, height: TILE_SIZE, currentBank: { character: 'rook', kind: 'still' } } as GroundedPiece;
+    addFootLight(ao, piece, 1, 0);
+    expect(ao.count).toBe(3);
+    const { ink } = (ao.material as ShaderMaterial).uniforms;
+    expect(ink.value).toBeNull();
+    setFootprints(ao);
+    const strip = ink.value as DataTexture, version = strip.version;
+    expect(strip.image.data).toBe(footprints.data);
+    expect(version).toBeGreaterThan(0);
+    for (let i = 0; i < 64; i++) {
+      root.position.x = i / 64;
+      ao.count = 0;
+      addFootLight(ao, piece, 1, 0);
+      expect(ao.count).toBe(3);
+      expect(ink.value).toBe(strip);
+      expect(strip.version).toBe(version);
+    }
+    let released = false;
+    strip.addEventListener('dispose', () => { released = true; });
+    ao.dispose();
+    expect(released).toBe(true);
   });
 });
