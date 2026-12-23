@@ -23,7 +23,7 @@ import { placePaperGrid } from './board-cursor';
 import { pointRule, type PointRule } from './point-rule';
 import { bindNameSquares, namesControl, pieceLabels } from './piece-names';
 import { showGuides, turnGuides, type Guides } from './turn-guides';
-import { attackSquares } from './attacks';
+import { reachMarks } from './attacks';
 import { boardGuide } from './board-guide';
 import type { PaperFlapKind, PaperSkinHandle } from './paper-skin';
 import { historyGroups, moveTranscript, newLine } from './history';
@@ -4128,7 +4128,7 @@ function drawMarks(looking?: number) {
   const route = routeLine(preview), states = stateDescriptions(game.context, pos, player);
   const enemy = cells.length && inspected != null && inspected !== selected && looking == null && pos.board[inspected]
     && colorOf(pos.board[inspected]) !== player && !shown && !notice && !choice.length && !playingAction && !ended && !fault ? inspected : null;
-  const attacks = enemy == null ? null : attackSquares(game.context, pos.board, enemy);
+  const attacks = enemy == null ? null : reachMarks(game.context, pos, enemy);
   const line = detail.querySelector<HTMLElement>('.play-mark-line');
   if (line) {
     const height = line.getBoundingClientRect().height;
@@ -4140,7 +4140,8 @@ function drawMarks(looking?: number) {
   if (!playingAction) for (const cell of cells) {
     const square = Number(cell.dataset.square), moves = picked ? draft.at(source, square) : options.filter(m => m.from === square);
     const descriptions = states.filter(state => state.squares.includes(square)).map(state => state.line);
-    if (enemy != null && attacks?.has(square)) descriptions.push(`Attacked by the ${nameOf(pos.board[enemy])} on ${sqName(enemy)}.`);
+    if (enemy != null && attacks?.has(square)) descriptions.push(attacks.get(square) === 'capture'
+      ? `The ${nameOf(pos.board[enemy])} on ${sqName(enemy)} can capture this piece.` : `Attacked by the ${nameOf(pos.board[enemy])} on ${sqName(enemy)}.`);
     if (moves.length) descriptions.push(chooseActor ? `Choose this piece for ${armedResource()?.name}.` : `${readingText.possible} ${moves.map(m => sentence(draft.now, m, false, cards(player))).join(' ')}`);
     if (route && preview.steps.some(step => step.square === square)) descriptions.push(route);
     if (descriptions.length) cell.setAttribute('aria-description', gameWords(descriptions.join(' ')));
@@ -4162,7 +4163,7 @@ function drawMarks(looking?: number) {
     cued = guides?.squares;
     if (guides) {
       if (readingPiece != null) guides.squares.set(readingPiece, 'inspect');
-      attacks?.forEach(sq => { if (!guides.squares.has(sq)) guides.squares.set(sq, 'attack'); });
+      attacks?.forEach((cue, sq) => { if (!guides.squares.has(sq)) guides.squares.set(sq, cue); });
       preview.rings = preview.rings.filter(ring => !guides.squares.has(ring.square) || ring.role === 'landing');
       if (markFocus === undefined && !draft.chain && !preview.steps.length && !options.some(m => m.shove || m.swap)) preview.paths = [];
     }
