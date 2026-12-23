@@ -2439,7 +2439,9 @@ function finalCheckCue(pos: Position) {
   cue('check', { volume: .69 }); pulse('warn');
   update();
   riseNarrator();
-  shake(ring, { amplitude: 5, ms: 340 }); burst('sparks', at(ring), { count: 8, ms: 400 });
+  if (pos.turn === player || !screen.dataset.rival) {
+    shake(ring, { amplitude: 5, ms: 340 }); burst('sparks', at(ring), { count: 8, ms: 400 });
+  }
   drawCheckIn(pos);
 }
 /** The check mark and its threat lines draw in (200 ms; at once in reduced motion). */
@@ -2623,7 +2625,8 @@ function update() {
   pointNote?.clear();
   if (!board || !controls) return;
   delete screen.dataset.traceReply;
-  if (screen.dataset.hasHistory !== String(!!game.history.length)) layout();
+  // The result replaces the turn history. Keep the board still during the camera move.
+  if (!screen.dataset.finale && screen.dataset.hasHistory !== String(!!game.history.length)) layout();
   clockFrame();
   const net = onlineActive ? people?.controller?.state() ?? onlineState : undefined;
   if (onlineActive && onlineState) {
