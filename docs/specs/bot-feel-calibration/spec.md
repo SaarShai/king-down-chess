@@ -35,6 +35,8 @@ Club and Strong both play the best move after the opening, so at 800 ms they are
 
 ### Profiles (`FEEL_PROFILES`)
 
+Since 2026-12-23 ordinary web matches give Friendly `GENTLE_PROFILE` instead: [KD-2026-12-23-MATCH-END](../../gameplay/DECISIONS.md#kd-2026-12-23-match-end).
+
 | level | name | lab depth | live depth cap | time cap | T (opening T) | max loss | slip | slip loss (cp) |
 |---|---|---|---|---|---|---|---|---|
 | beginner | Friendly | 2 | 2 | 700 ms | 60 (60) | 180 | 15% | 75 < loss < 300 |
