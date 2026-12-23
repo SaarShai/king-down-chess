@@ -12,6 +12,7 @@ import { stoneImpact } from './Stone';
 import { biteCarry, clawCut, fangs } from './Tear';
 import { silverWake } from './Silver';
 import { Arrow, flightMs } from './Arrow';
+import { castingPoint, weaponPoint } from './Aim';
 import { dive } from './Dive';
 import { feather, hammer } from './Grace';
 import { arms, weapon, type Arm } from './Weapons';
@@ -66,8 +67,12 @@ export class Strike {
   private quake = false;
   private contact = false;
   private readonly side: number;
+  private readonly leftRim: boolean;
+  private readonly farRank: boolean;
   private readonly wrist = new THREE.Vector3();
   private readonly grip = new THREE.Vector2();
+  private readonly boots = new THREE.Vector2();
+  private planted?: THREE.Vector3;
   private readonly neighbours: Flinch[] = [];
   private mirror = 1;
   private posed = true;
@@ -76,6 +81,8 @@ export class Strike {
   constructor(private readonly env: PaperVfxEnv, private readonly inst: PaperVfxInstance, private readonly striker: PaperPieceHandle & { currentBank?: RuntimeBank | null },
               private readonly lead: number, from: number, private readonly to: number, flank?: number) {
     const sign = env.host.flipped ? -1 : 1;
+    this.leftRim = (to & 7) === (env.host.flipped ? 7 : 0);
+    this.farRank = (to >> 3) === (env.host.flipped ? 0 : 7);
     const dx = sign * ((to & 7) - (from & 7)), dy = sign * ((to >> 3) - (from >> 3));
     const len = Math.hypot(dx, dy) || 1;
     this.x = dx / len; this.y = dy / len;
@@ -117,7 +124,10 @@ export class Strike {
     if (ms >= (this.queen ? 490 : this.tier===2 ? 545 : this.knight || this.bow ? 440 : 370)) { this.relax(); return; }
     const { load, hit } = this.bow ? pressure(ms + this.bow.flight, this.lead - this.bow.flight) : pressure(ms, this.lead);
     const g = this.striker.hingeGroup, side = this.side;
-    this.mirror = facingScale(this.striker.currentBank, this.x || (this.queen ? side : 0));
+    const tip = weaponPoint(this.striker.currentBank);
+    const swing = tip && this.striker.currentBank?.kind==='attack';
+    this.mirror = swing && this.knight ? -side : facingScale(this.striker.currentBank, this.x || (this.queen ? side : 0));
+    if (this.paladin || swing && this.arm==='paper-lunge') this.mirror = Math.sign(this.x) || (this.leftRim ? -1 : side);
     const weight = this.heavy || this.knight;
     const across = this.x * (this.queen ? .38 : .29) + side * Math.abs(this.y) * (this.queen ? .46 : weight ? -.23 : .28);
     const reach = this.beast ? .38 + .056 * this.tier : this.rook ? .39 : weight ? .25 : this.queen ? .16 - .36 * Math.abs(this.y) : .14;
@@ -150,29 +160,31 @@ export class Strike {
       const plant = hit + (1-hit)*drive;
       g.position.x -= TILE_SIZE*(this.x*.075*drive + side*(.409*plant + .183*hit)*Math.abs(this.y));
       g.rotation.z -= side*.45*drive;
+      if (this.x && !this.y) g.rotation.z *= .62;
       g.position.y += TILE_SIZE*.078*drive;
     }
     if (this.knight) {
       // Leave a sliver of sky between the crests until the point meets the chest.
       const drop = smooth((ms+138)/76)*(1-smooth((ms+69)/70));
-      g.rotation.z = side*(.14*load - .48*hit);
+      g.rotation.z = side*(.14*load - (swing ? .17 : .69)*hit);
       g.position.x -= TILE_SIZE * side * (.57*hit*Math.abs(this.y) + .38*drop);
     }
     if (this.arm==='paper-lunge') {
       const jab = Math.max(hit,smooth((ms-12)/36)*(1-smooth((ms-150)/182)));
       g.position.x += TILE_SIZE*this.x*.61*jab;
       g.position.z -= TILE_SIZE*this.y*.45*jab;
-      g.rotation.z = this.mirror*(-.19*load + .94*this.y*hit);
+      g.rotation.z = this.mirror*(-.19*load + .45*this.y*hit);
     }
     if (this.paladin) {
-      g.rotation.z = this.mirror*(.79*load + .24*hit);
-      const swing = smooth((ms-20)/91)*(1-smooth((ms-104)/156));
+      g.rotation.z = this.mirror*(swing ? .12*load + .47*hit : .79*load + .24*hit);
+      const follow = smooth((ms-20)/91)*(1-smooth((ms-104)/156));
       // A diagonal lunge starts farther to the side than a straight one.
       // Register the hammer's head at the chest on either side of the board.
       const target = this.inst.anchors.victimFoot;
       const across = (target.x-foot.x)/(TILE_SIZE*this.striker.root.scale.x);
-      g.position.x += TILE_SIZE*(this.mirror*(.18*load - .61*hit - .21*swing) + (across - .14*this.x)*hit);
-      g.rotation.z -= this.mirror*.17*swing;
+      const wind = swing ? -.79*load : .18*load;
+      g.position.x += TILE_SIZE*(this.mirror*(wind - .61*hit - .21*follow) + (across - .14*this.x)*hit);
+      g.rotation.z -= this.mirror*.17*follow;
       g.position.y += TILE_SIZE*(.16*load + .14*hit);
       g.position.z -= TILE_SIZE*.39*this.y*hit;
     }
@@ -186,6 +198,59 @@ export class Strike {
     // Keep the blow at chest height while the defender braces, then let the figure escape it.
     const { impact, victimFoot } = this.inst.anchors;
     if (ms < 0) impact.lerpVectors(victimFoot, this.center, this.paladin ? rear*.77 : this.bow ? rear*.96 : this.queen || this.knight || this.arm && this.arm!=='paper-lunge' ? rear*.87 : rear);
+    if (this.queen && this.x && ms<275) {
+      // In profile the outstretched glove reaches a full square beyond the
+      // skirt. Keep it behind the point, even as the shoulder follows through.
+      const hand = castingPoint(this.striker.currentBank,1,side);
+      if (hand) {
+        this.point(hand);
+        const d = Math.max(0,.48+this.grip.x*this.x+this.grip.y*this.y);
+        const press = smooth((ms+194)/161)*(1-smooth((ms-53)/222));
+        this.grip.set(this.x*d,this.y*d);
+        this.env.ink.air.slide(this.grip);
+        g.position.x += this.grip.x*press/this.striker.root.scale.x;
+        g.position.z += this.grip.y*press/this.striker.root.scale.z;
+      }
+    }
+    if (tip && hit && ms <= 0) {
+      // Slide the last part of the swing into the opponent. Use the terminal
+      // pose throughout the approach so a new painting cannot jerk the feet.
+      this.point(tip,this.knight && !swing ? .46 : 0);
+      this.env.ink.air.slide(this.grip);
+      const scale = this.striker.root.scale;
+      g.position.x += this.grip.x * hit / scale.x;
+      g.position.z += this.grip.y * hit / scale.z;
+      if (ms === 0) this.planted = g.position.clone().multiply(scale).add(at);
+    }
+    if (tip && this.knight && ms < 0) {
+      const fall = smooth((ms+163)/75) * (1-smooth((ms+64)/64));
+      g.position.x -= TILE_SIZE * side * .46 * fall;
+      g.position.z -= TILE_SIZE * (this.farRank ? .21 : swing ? .79 : .35) * fall;
+    }
+    if (this.planted && ms>0 && ms<354) {
+      // Keep the feet where the weapon struck as the root finishes its
+      // glide. Land once, after the opponent has cleared the square.
+      const scale = this.striker.root.scale;
+      const land = smooth((ms-85)/(this.knight ? 173 : 235));
+      this.wrist.lerpVectors(this.planted,victimFoot,land).sub(at).divide(scale);
+      const weight = 1-smooth((ms-275)/79);
+      g.position.x += (this.wrist.x-g.position.x)*weight;
+      g.position.z += (this.wrist.z-g.position.z)*weight;
+    }
+    // Keep the skirt inside the frame on the two outside files.
+    if (this.queen) {
+      const scale = this.striker.root.scale.x;
+      const room = TILE_SIZE * (3.8 - .1*focus);
+      g.position.x = (THREE.MathUtils.clamp(at.x+g.position.x*scale,-room,room)-at.x)/scale;
+    }
+  }
+
+  private point(tip: [number, number], extension = 0): void {
+    const p = this.striker, bank = p.currentBank!, hit = this.inst.anchors.impact;
+    this.wrist.set((tip[0]-bank.pivot[0])*p.width/bank.canvasSize[0],
+      ((bank.pivot[1]-tip[1])/bank.registrationHeightPx + extension)*p.height, 0);
+    this.env.layer.worldToLocal(p.hingeGroup.localToWorld(this.wrist));
+    this.env.ink.air.at(hit.x,hit.y,hit.z).project(this.wrist,this.grip);
   }
 
   private relax(): void {
@@ -255,7 +320,13 @@ export class Strike {
       fangs(air,this.grip,ms,this.lead,this.tier);
       clawCut(this.env.ink, impact, foot, ms, this.x, this.y, this.tier);
     }
-    if ((this.arm || this.paladin) && ms<310) {
+    const phase = 1+ms/this.lead;
+    const tip = ms < 310 && (this.paladin || this.knight || this.arm==='paper-lunge'
+      ? weaponPoint(this.striker.currentBank,phase) : this.arm && castingPoint(this.striker.currentBank,phase,this.side));
+    if (tip) this.point(tip);
+    if (tip && this.paladin) hammer(this.env.ink,this.grip,foot,ms,this.lead);
+    else if (tip && this.arm) weapon(air,this.arm,this.grip,ms,this.lead);
+    else if ((this.arm || this.paladin) && ms<310) {
       const pawn = this.arm==='paper-lunge';
       const hand = this.paladin ? .638 : pawn ? .664 : this.arm==='maester-chime' ? .095 : .17;
       this.wrist.set(hand*TILE_SIZE,this.striker.height*(this.arm==='maester-chime' ? .93 : pawn ? .54 : .57),0);
@@ -264,12 +335,13 @@ export class Strike {
       if (this.arm) weapon(air,this.arm,this.grip,ms,this.lead);
       else hammer(this.env.ink,this.grip,foot,ms,this.lead);
     }
-    if (this.knight) {
+    if (this.knight && ms<262) {
       const p = this.striker.root.position;
-      this.wrist.set(-this.side*this.mirror*.18*TILE_SIZE,this.striker.height*.55,0);
+      this.wrist.set(0,0,0);
       this.env.layer.worldToLocal(this.striker.hingeGroup.localToWorld(this.wrist));
-      air.at(impact.x,impact.y,impact.z).project(this.wrist,this.grip);
-      dive(this.env.ink,ms,this.lead,this.side,this.grip,p,foot);
+      air.at(impact.x,impact.y,impact.z).project(this.wrist,this.boots);
+      if (!tip) this.grip.set(0,0);
+      dive(this.env.ink,ms,this.lead,this.side,this.grip,this.boots,p,foot,this.striker.currentBank?.kind==='still');
       if (ms<0) return;
     }
     if (this.bow) {
@@ -277,10 +349,13 @@ export class Strike {
       if (ms < 0) return;
     }
     if (this.queen && ms < 390) {
-      const h = this.striker.hingeGroup;
-      this.wrist.set(this.side*this.mirror*.202*TILE_SIZE, this.striker.height*.636, 0);
-      this.env.layer.worldToLocal(h.localToWorld(this.wrist));
-      air.at(impact.x, impact.y, impact.z).project(this.wrist, this.grip);
+      const hand = castingPoint(this.striker.currentBank,phase,this.side);
+      if (hand) this.point(hand);
+      else {
+        this.wrist.set(this.side*this.mirror*.202*TILE_SIZE, this.striker.height*.636, 0);
+        this.env.layer.worldToLocal(this.striker.hingeGroup.localToWorld(this.wrist));
+        air.at(impact.x, impact.y, impact.z).project(this.wrist, this.grip);
+      }
       drawSabre(air, ms, this.lead, this.x, this.y, -this.side, this.grip);
     }
     if (ms < 0) {

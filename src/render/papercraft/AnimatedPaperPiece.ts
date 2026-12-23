@@ -104,23 +104,26 @@ export interface SpriteCacheOptions {
   maxConcurrent?: number;
 }
 
-// A phone shows a collapse cell at about 120 device pixels. Resample the whole atlas on
-// a flipped, premultiplied bitmap before upload. Keep its original grid so even the last row samples correctly.
-const phoneSheets = new WeakSet<SpriteImage>();
+// A Paladin needs two collapse sheets plus its swing in 48 MiB. Use 256 px
+// cells on desktop and 192 px on a phone, preserving the whole painted grid.
+const flippedBitmaps = new WeakSet<SpriteImage>();
 function closeSheet(image: SpriteImage): void {
-  if (phoneSheets.delete(image)) (image as ImageBitmap).close();
+  if (flippedBitmaps.delete(image)) (image as ImageBitmap).close();
 }
 const defaultLoad = async (url: string, mobile: boolean): Promise<SpriteImage> => {
   const collapse = url.includes('/moments/painted/collapse-');
-  if ((collapse || mobile && url.includes('/moments/painted/')) && typeof createImageBitmap === 'function') {
+  // Premultiply the selected poses before WebGL sees them. Keep the native
+  // pixels for the soles, pick mask and weapon sockets on either screen.
+  const pose = url.includes('/character-runtime/assets/') || url.startsWith('/ui/papercraft/');
+  if ((pose || collapse || mobile && url.includes('/moments/painted/')) && typeof createImageBitmap === 'function') {
     try {
       const data = await (await fetch(url)).blob();
       const decode = collapse ? decodeCollapse : createImageBitmap;
       const bitmap = await decode(data, {
         imageOrientation: 'flipY', premultiplyAlpha: 'premultiply',
-        ...(mobile && { resizeWidth: 768, resizeQuality: 'medium' as const }),
+        ...(!pose && { resizeWidth: mobile ? 768 : 1024, resizeQuality: 'medium' as const }),
       });
-      phoneSheets.add(bitmap);
+      flippedBitmaps.add(bitmap);
       return bitmap;
     } catch { /* Full-resolution Image on browsers without bitmap resampling. */ }
   }
@@ -362,7 +365,7 @@ function pickMask(image: SpriteImage, x: number, y: number, width: number, heigh
     const k = Math.min(1, MASK_SIDE / Math.max(width, height)), w = Math.max(1, Math.round(width * k)), h = Math.max(1, Math.round(height * k));
     const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-    if (phoneSheets.has(image)) {
+    if (flippedBitmaps.has(image)) {
       ctx.translate(0, h);
       ctx.scale(1, -1);
       y = image.height - y - height;
@@ -1270,7 +1273,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.depth.map = e.texture;
     (this.U.uTexel.value as THREE.Vector2).set(1 / e.width, 1 / e.height);
     const sheet = (w.bank as MomentBank).sheet;
-    const sourceWidth = cell >= 0 && phoneSheets.has(e.texture.image as SpriteImage) ? sheet.size * sheet.columns : e.width;
+    const sourceWidth = cell >= 0 && flippedBitmaps.has(e.texture.image as SpriteImage) ? sheet.size * sheet.columns : e.width;
     (this.U.uCell.value as THREE.Vector4).fromArray(cell < 0 ? [0, 0, 1, 1] : cellUv(sheet, cell, sourceWidth, e.height * sourceWidth / e.width));
     this.wanted = null;
     return true;

@@ -87,7 +87,7 @@ export function readyLibrary(onLoad?: (banks: readonly RuntimeBank[]) => void) {
       const part = await r.json();
       if (Array.isArray(part?.banks)) banks = part.banks.filter((b: RuntimeBank) => b.character === character && b.army === army);
     }
-    if (character === 'archer' || character === 'beast') onLoad?.(banks);
+    onLoad?.(banks);
     const track = readyTrack(banks);
     if (track.length) tracks.set(key, track);
     return track;

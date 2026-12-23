@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Vector2 } from 'three';
+import { Group, PerspectiveCamera, Vector2, Vector3 } from 'three';
 import type { RuntimeBank } from '../../painted/character-runtime.mjs';
-import { StrikePoses, drawBow } from './Aim';
+import { StrikePoses, castingPoint, chargeTurn, drawBow, weaponPoint } from './Aim';
+import { StrikeInk } from './StrikeInk';
 import { arrowPath } from './Arrow';
 import { facingScale } from './Duel';
 import { biteCarry } from './Tear';
@@ -43,6 +44,96 @@ function attack(army: string, facing: string): RuntimeBank {
     frames: [255,365,442].map(timeMs => ({ timeMs, url: army+facing+timeMs })),
   };
 }
+
+describe('painted weapons', () => {
+  const bank = (character: string, facing: string, army='white') => ({
+    ...attack(army,facing), character, contactMs:410,
+    frames:[120,216,270,345,370,410,566].map(timeMs => ({ timeMs,url:facing+timeMs })),
+  });
+
+  it('allocates one contact per direction and does not decode on a cold tap', () => {
+    const seen = new Set<string>();
+    const load = vi.fn(async (url: string) => { seen.add(url); });
+    const aim = new StrikePoses({ load,has:url=>seen.has(url) });
+    const dirs = ['N','NE','E','SE','S','SW','W','NW'];
+    aim.remember(dirs.map(f=>bank('queen',f)));
+    expect(aim.melee('queen','white','E')).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+    aim.prepare('white',dirs,'queen');
+    expect(seen.size).toBe(8);
+    for (const dir of dirs) expect(aim.melee('queen','white',dir)?.frames[0]).toMatchObject({timeMs:0,url:dir+'410'});
+    aim.prepare('white',['NE'],'queen');
+    expect(aim.melee('queen','white','NE')?.frames.map(f=>f.url)).toEqual(['NE120','NE270','NE345','NE410','NE566']);
+    seen.delete('/character-runtime/NE410');
+    expect(aim.melee('queen','white','NE')).toBeNull();
+    expect(weaponPoint(aim.melee('queen','white','N'))).toBeNull();
+  });
+
+  it.each(['white','black'])('uses one %s overhead swing, including the return to the planted stance', army => {
+    const load = vi.fn(async (_url: string) => {});
+    const aim = new StrikePoses({ load,has:()=>true });
+    aim.remember([bank('paladin','SE',army),bank('paladin','NW',army)]);
+    aim.prepare(army,['N','NW','S','E'],'paladin');
+    expect(load).toHaveBeenCalledTimes(5);
+    const clip = aim.melee('paladin',army,'NW')!;
+    expect(weaponPoint(clip,.47)![1]).toBeLessThan(210);
+    expect(weaponPoint(clip,1)).toEqual([army==='black' ? 660 : 686,435]);
+    expect(weaponPoint(clip,1.4)![1]).toBeGreaterThan(435);
+    expect(weaponPoint(clip,1.8)).toEqual(weaponPoint(clip,0));
+    expect(weaponPoint({ ...clip, id:army+'-still', character:'knight', kind:'still' })).toBeTruthy();
+  });
+
+  it('uses the same spear point on either diagonal, with a fallback on an immediate tap', () => {
+    const aim = new StrikePoses({ load:async()=>{},has:()=>true });
+    aim.remember([{ ...bank('pawn','E'),contactMs:340,
+      frames:[120,210,300,340,450].map(timeMs=>({timeMs,url:'jab'+timeMs})) }]);
+    for (const dir of ['NW','NE','SW','SE']) {
+      const clip = aim.melee('pawn','white',dir)!;
+      expect(weaponPoint(clip,.2)).toEqual([420,299]);
+      expect(weaponPoint(clip,1)).toEqual([446,310]);
+      expect(weaponPoint({ ...clip, kind:'still',id:'white-still' })).toEqual([280,123]);
+    }
+  });
+
+  it('keeps the hilt on the same painted hand even when only the contact is loaded', () => {
+    const aim = new StrikePoses({ load:async()=>{},has:url=>url.endsWith('410') });
+    aim.remember([{ ...bank('queen','N'), effectAnchors:[
+      {id:'far-palm',timeMs:410,point:[432,161]}, {id:'near-palm',timeMs:410,point:[338,163]},
+    ] }]);
+    const clip = aim.melee('queen','white','N');
+    expect(castingPoint(clip,0,1)).toEqual([432,161]);
+    expect(castingPoint(clip,.6,-1)).toEqual([338,163]);
+    expect(castingPoint(clip,1.41,1)).toEqual([432,161]);
+    expect(castingPoint(null,1,1)).toBeUndefined();
+  });
+
+  it('turns through the compass in flight including a reversed bank', () => {
+    const start = { ...bank('paladin','SE'),kind:'idle' };
+    const right = { ...bank('paladin','SE'),kind:'turn',from:'E',to:'SE' };
+    const up = { ...bank('paladin','NE'),kind:'turn',from:'E',to:'NE' };
+    const path = chargeTurn([start,right,up],'NE',282);
+    expect(path.map(s=>s.bank.frames[0].url)).toEqual(['SE120','NE566']);
+    expect(path.reduce((t,s)=>t+s.bank.durationMs,0)).toBe(282);
+    expect(chargeTurn([],'N',282)).toEqual([]);
+  });
+
+  it('puts a weapon point on the chest without lifting the feet for different camera angles', () => {
+    const camera = new PerspectiveCamera(), layer = new Group();
+    const ink = new StrikeInk(layer,camera);
+    for (const angle of [.61,.92,1.23]) {
+      camera.rotation.x = -angle;
+      layer.rotation.y = angle*.29;
+      ink.start();
+      const p = new Vector3(-3,.92,1.4), delta = new Vector2();
+      const brush = ink.air.at(1,1.2,2);
+      brush.slide(brush.project(p,delta));
+      p.x += delta.x;
+      p.z += delta.y;
+      expect(brush.project(p,delta).length()).toBeLessThan(1e-8);
+    }
+    ink.dispose();
+  });
+});
 
 describe('the painted bow', () => {
   it.each(['white','black'])('keeps the %s hand and socket together and never waits for a missing decode', army => {

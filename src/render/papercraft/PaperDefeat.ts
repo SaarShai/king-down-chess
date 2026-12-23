@@ -142,7 +142,7 @@ export const breaksApart = (hit?: Blow): boolean => hit?.mode==='cut' || !!hit?.
 
 /** Signed space for a fall on screen. A free diagonal wins, a crowded file gets a shorter recoil.
  * Read the position once on approach, before a capture removes the card or advances the attacker. */
-export function fallSpace(board: ArrayLike<number>, target: number, flipped: boolean, dir: { x: number; z: number }): number {
+export function fallSpace(board: ArrayLike<number>, target: number, flipped: boolean, dir: { x: number; z: number }, swing = false): number {
   const sign = flipped ? -1 : 1, x = target & 7, y = target >> 3;
   const forward = -sign * Math.sign(dir.z);
   const room = (side: number) => {
@@ -153,7 +153,10 @@ export function fallSpace(board: ArrayLike<number>, target: number, flipped: boo
     const clear = row >= 0 && row <= 7 && !board[8 * row + file];
     return (across ? 0.55 : 0.15) + (clear ? 0.45 : 0);
   };
-  if (Math.abs(dir.x) > 0.51) {
+  // At the rim the hammer comes from the open side. Fold there instead
+  // of throwing the card back behind its attacker. A dive follows its file.
+  if (swing && !dir.x && (x===0 || x===7)) return sign * (x===0 ? -.15 : .15);
+  if (Math.abs(dir.x) > 0.51 || swing && dir.x) {
     const side = Math.sign(dir.x);
     return side * Math.max(0.18, room(side));
   }

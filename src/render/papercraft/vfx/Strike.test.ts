@@ -134,6 +134,19 @@ describe('capture contact', () => {
     }
   });
 
+  it('folds away from a hammer or a dive when the border is the only space behind the defender', () => {
+    for (const flipped of [true,false]) for (const side of [-1,1]) {
+      const file = (side<0)!==flipped ? 0 : 7;
+      for (const x of [0,.447*side]) {
+        const dir = {x,z:-Math.sqrt(1-x*x)};
+        const flank = fallSpace(new Uint8Array(64),40+file,flipped,dir,true);
+        const pose = recoilFrame({...dir,flank,swing:true,mode:'crush',force:1},.4);
+        expect(pose.x*side).toBeGreaterThan(0);
+        expect(Math.abs(pose.x)).toBeLessThan(.65);
+      }
+    }
+  });
+
   it('keeps the stage scale across repeated poses and an intervening resize', () => {
     const group = new Group();
     group.scale.set(0.83, 0.87, 0.5);

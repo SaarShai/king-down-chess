@@ -949,6 +949,40 @@ describe('painted moments on the card (sprite-sheet cells)', () => {
     return front;
   };
 
+  it('prepares painted attack frames at their native size before the first upload', async () => {
+    const bitmap = { width: 512, height: 448, close: vi.fn() };
+    const decode = vi.fn(async (_blob: Blob, _options: ImageBitmapOptions) => bitmap);
+    vi.stubGlobal('createImageBitmap', decode);
+    vi.stubGlobal('fetch', async () => ({ blob: async () => new Blob() }));
+    const cache = new SpriteTextureCache({ mobile:true });
+    try {
+      const frame = await cache.load('/character-runtime/assets/draw.webp');
+      expect(decode.mock.calls[0][1]).toEqual({ imageOrientation:'flipY', premultiplyAlpha:'premultiply' });
+      expect([frame.width,frame.height]).toEqual([512,448]);
+      cache.clear();
+      expect(bitmap.close).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('keeps both painted falls and nine Paladin poses in the desktop cache at once', async () => {
+    vi.stubGlobal('createImageBitmap', async (blob: Blob, options: ImageBitmapOptions) => {
+      const width = options.resizeWidth ?? 896;
+      const height = options.resizeWidth ? width / 4 * Number(await blob.text()) : 640;
+      return { width,height,close:vi.fn() };
+    });
+    vi.stubGlobal('fetch', async (url:string) => ({ blob: async () => new Blob([url.includes('knight') ? '7' : '5']) }));
+    const cache = new SpriteTextureCache();
+    try {
+      for (const name of ['knight-black','paladin-white']) {
+        const fall = await cache.load('/moments/painted/collapse-'+name+'.webp');
+        expect(fall.width).toBe(1024);
+      }
+      for (let i=0;i<9;i++) await cache.load('/character-runtime/assets/hammer-'+i+'.webp');
+      expect(cache.stats.evictions).toBe(0);
+      expect(cache.bytes).toBeLessThan(cache.budgetBytes);
+    } finally { cache.clear(); vi.unstubAllGlobals(); }
+  });
+
   it('prepares the phone atlas at half size, preserving every row and releasing it only on eviction', async () => {
     const bitmap = { width: 768, height: 384, close: vi.fn() };
     const decode = vi.fn(async () => bitmap);
