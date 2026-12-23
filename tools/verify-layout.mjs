@@ -7,6 +7,7 @@ import { cutText } from './lib/cut-text.mjs';
 
 const mode = process.argv[2];
 const sizes = [[375, 812], [320, 568], [852, 393], [768, 1024], [1280, 800], [320, 200]];
+if (mode === 'result') sizes.push([1024, 768], [1366, 700]);
 // Title measurements after removal of the local-play note. The piece widths follow the pictures of c28aea3a7.
 const phonePieces = [[55.11, 47.36], [31.77, 50.55], [25.27, 55.67], [56.05, 61.44], [33.69, 50.55], [35.78, 51.83], [26.28, 46.08], [54.31, 55.03], [41.39, 49.91], [29.36, 42.23], [49.52, 55.67]];
 const titleLayout = {
@@ -74,7 +75,7 @@ try {
       const layout = await card.evaluate(card => {
         const box = node => node.getBoundingClientRect().toJSON();
         const emblems = [...card.querySelectorAll('.play-result-seal, .kd-paper-diorama, h3.crown-crest > img:not(.crown-victor)')].filter(n => n.checkVisibility());
-        const content = card.querySelectorAll('h3, .play-result-cause, .play-result-numbers p, .crown-print, .play-result-actions button');
+        const content = card.querySelectorAll('h3, .play-result-cause, .rival-score, .play-result-numbers p, .crown-print, .play-result-actions button');
         return { card: box(card), reader: box(card.closest('.play-reader')), emblems: emblems.length,
           parts: [...emblems, ...content].map(node => ({ label: node.textContent.trim() || 'emblem', visible: node.checkVisibility(), box: box(node) })) };
       });
@@ -102,7 +103,7 @@ try {
       assert.deepEqual(names, ['Share', 'Rematch', 'Home', 'Review game', 'Try powers & cards'], `${width}×${height} first win`);
       const cut = await page.evaluate(cutText);
       check(!cut.length, `${width}×${height}: ${cut.join(', ')}`);
-      await noOverlap(page, '.play-result :is(h3, .play-result-cause, .play-result-numbers p, .crown-print, .play-result-actions button)');
+      await noOverlap(page, '.play-result :is(h3, .play-result-cause, .rival-score, .play-result-numbers p, .crown-print, .play-result-actions button)');
       await insideViewport(page, '.play-result');
       await noSidewaysScroll(page);
       const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
