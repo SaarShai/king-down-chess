@@ -41,19 +41,13 @@ export function orderFlight(start: Point, end: Point, lift: number, sideways = 0
 }
 
 /** A single tapered stroke between two fixed points. A moving spark can light the wrong piece. */
-function thread(tip: Point, end: Point, cell: number, wide: boolean, mirror: boolean) {
-  // Let a vertical order curve around the helmets in its file.
-  const arc = Math.min(cell * .5, Math.hypot(end.x - tip.x, end.y - tip.y) * .146);
-  const curve = orderFlight(tip, end, wide ? arc : 0, wide ? 0 : mirror ? -arc : arc);
+function thread(curve: ReturnType<typeof orderFlight>) {
   const edge = (side: number) => curve.map(({ x, y, angle, length }) =>
     (x + side * length * Math.sin(angle)).toFixed(1) + ' ' + (y - side * length * Math.cos(angle)).toFixed(1));
   return 'M' + [...edge(-1), ...edge(1).reverse()].join('L') + 'Z';
 }
 
-export function command(table: HTMLElement, root: HTMLElement, stance: HTMLElement, eyes: HTMLElement, pace: () => number, ivory: boolean) {
-  const pose = document.createElement('span');
-  pose.className = 'rival-command';
-  root.append(pose);
+export function orderLight(table: HTMLElement) {
   const spark = document.createElement('span');
   spark.className = 'rival-order';
   spark.setAttribute('aria-hidden', 'true');
@@ -64,7 +58,22 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
   line.append(glow, stroke);
   spark.append(line, gleam);
   table.append(spark);
+  function show(curve: ReturnType<typeof orderFlight>, timing: KeyframeAnimationOptions) {
+    const { x, y } = curve.at(-1)!;
+    const ray = thread(curve);
+    glow.setAttribute('d', ray); stroke.setAttribute('d', ray);
+    gleam.style.left = x + 'px'; gleam.style.top = y + 'px';
+    return [spark.animate([{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .64 }, { opacity: 0 }], timing),
+      gleam.animate([{ transform: 'scale(.5)' }, { transform: 'scale(1.15)', offset: .48 }, { transform: 'scale(.72)' }], timing)];
+  }
+  return { show, remove: () => spark.remove() };
+}
 
+export function command(table: HTMLElement, root: HTMLElement, stance: HTMLElement, eyes: HTMLElement, pace: () => number, ivory: boolean) {
+  const pose = document.createElement('span');
+  pose.className = 'rival-command';
+  root.append(pose);
+  const spark = orderLight(table);
   // The arm reaches sideways on the desk and down over the phone. Only decode the pose in use.
   const art = new Image();
   art.alt = ''; art.draggable = false;
@@ -138,12 +147,11 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
       { transform: 'none', offset: .3 }, { transform: 'scaleY(.45)', offset: .76 }, { transform: 'none' }], duration));
     if (wide) for (const label of labels) actions.push(label.animate([{ opacity: 1 }, { opacity: 0, offset: .1 },
       { opacity: 0, offset: .87 }, { opacity: 1 }], duration));
-    const ray = thread(tip, { x, y }, piece.width, wide, mirror);
-    glow.setAttribute('d', ray); stroke.setAttribute('d', ray);
-    gleam.style.left = x + 'px'; gleam.style.top = y + 'px';
+    // Let a vertical order curve around the helmets in its file.
+    const arc = Math.min(piece.width * .5, Math.hypot(x - tip.x, y - tip.y) * .146);
+    const curve = orderFlight(tip, { x, y }, wide ? arc : 0, wide ? 0 : mirror ? -arc : arc);
     const timing = { duration: (end - start) * rate, delay: start * rate };
-    trail.push(spark.animate([{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .64 }, { opacity: 0 }], timing),
-      gleam.animate([{ transform: 'scale(.5)' }, { transform: 'scale(1.15)', offset: .48 }, { transform: 'scale(.72)' }], timing));
+    trail.push(...spark.show(curve, timing));
     return true;
   }
   return { order, clear, extinguish, leave() {

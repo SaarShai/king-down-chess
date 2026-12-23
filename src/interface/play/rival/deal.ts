@@ -15,8 +15,9 @@ export function hand(table: HTMLElement) {
   const quiet = () => style.motion === 'reduce' || table.hasAttribute('data-symbols') || style.boardStyle === 'pixel';
   const palm = new Image();
   palm.alt = ''; palm.className = 'rival-deal';
-  if (root.dataset.pose !== 'bust' && !quiet()) {
-    palm.src = '/ui/rival/deal-' + (root.dataset.pose === 'ivory' ? 'w' : 'b') + '.webp';
+  const deal = root.dataset.deal;
+  if (deal && !quiet()) {
+    palm.src = '/ui/rival/' + deal + '.webp';
     root.append(palm);
     void palm.decode().catch(() => {});
   }
