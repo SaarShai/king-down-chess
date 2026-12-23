@@ -75,6 +75,11 @@
   .play-game .play-turn-buttons > .kd-button .table-icon {
     filter: drop-shadow(0 -1px 0 #000c) drop-shadow(0 1px 0 #fff3);
   }
+  @media (min-width: 366px) and (max-width: 500px) {
+    .play-game .play-turn-buttons > .kd-button:not([data-kind=main]) { gap: 3px; }
+    .play-game .play-turn-buttons > .kd-button:not([data-kind=main]) .table-icon { width: 17px; height: 17px; }
+    .play-game .play-turn-buttons > .kd-button:not([data-kind=main])::before { border-image-width: 11px; }
+  }
   .play-game .play-turn-buttons > .kd-button[data-kind=main]:not([aria-disabled=true]) {
     text-shadow: 0 1px 0 #ffe79ab0;
   }

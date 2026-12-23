@@ -47,7 +47,7 @@
     background: none; box-shadow: none; border: 0 solid transparent; color: var(--g-tan); corner-shape: round;
   }
   :is(.kd-segments:not(:has(.level-thumb)) .kd-segment[aria-checked=true], .level-thumb) {
-    background: none; box-shadow: none; border: 0 solid transparent; border-image: var(--g-tab); clip-path: none; corner-shape: round;
+    background: linear-gradient(#d29a2c, #b9761a) 50% / calc(100% - 4px) calc(100% - 4px) no-repeat; border-radius: 10px; /* brass behind the joins of the sliced picture */ box-shadow: none; border: 0 solid transparent; border-image: var(--g-tab); clip-path: none; corner-shape: round;
   }
   .level-thumb::before, .level-thumb::after {
     content: none;
@@ -83,7 +83,8 @@
     background: none; display: block; width: auto; height: auto; opacity: 1; mask: none;
   }
   :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) {
-    background: none; border: 0; box-shadow: 0 1px 0 #1b0b03, 0 2px 0 #a8642a55;
+    border: 0; box-shadow: none;
+    background: linear-gradient(#1b0b03 50%, #a8642a55 50%) 50% 100% / calc(100% - 24px) 2px no-repeat;
   }
   :is(.sheet-dialog .sheet-body, .setup-sheet .panel-body, .people-sheet-body) {
     background: none;
