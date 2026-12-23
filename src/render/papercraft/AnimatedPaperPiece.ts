@@ -413,11 +413,11 @@ const SPRITE_VERT = (s: string): string => CELL_VERT(s)
 // because this chunk precedes their declarations. Eight softly filtered taps close small gaps.
 const SPRITE_FRAG_PARS = /* glsl */ `
 varying vec2 vCardUv;
-uniform vec2 uTexel; uniform vec2 uEdge; uniform vec2 uLightDir; uniform sampler2D uFibre; uniform vec2 uFibreScale; uniform float uTooth;
-uniform vec3 uDark; uniform vec3 uLit; uniform vec2 uCanvas; uniform vec2 uFoot; uniform float uContact;
-uniform float uCharcoal; uniform float uBeast; uniform vec4 uCell; uniform float uReady; uniform float uRim;
-uniform float uFlash; uniform vec3 uFlashColor; uniform vec3 uTint; uniform float uTintAmount;
-uniform float uDieCut; uniform vec3 uCream; uniform vec3 uCut;
+uniform vec2 uTexel,uEdge,uLightDir,uFibreScale,uCanvas,uFoot;
+uniform sampler2D uFibre;
+uniform vec3 uDark,uLit,uFlashColor,uTint,uCream,uCut;
+uniform vec4 uCell;
+uniform float uTooth,uContact,uCharcoal,uBeast,uReady,uRim,uFlash,uTintAmount,uDieCut;
 float kdCardAlpha( sampler2D tex, vec2 uv, float a ) {
   float halo = a;
   for ( int i = 0; i < 8; i ++ ) { float an = float( i ) * 0.78539816 + 0.39269908; halo = max( halo, texture2D( tex, uv + vec2( cos( an ), sin( an ) ) * uDieCut * uTexel, 1.5 ).a ); }
@@ -474,12 +474,14 @@ const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
       col += vec3(.35,.235,.10) * high * ink * ink;
       col = mix(col, min(col,vec3(.18,.185,.21) + .12 * col), greave * steel);
       col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
-      vec4 neighbour = texture2D(map, vMapUv+vec2(-.039,.045)*uCell.zw*uFoot.y/uCanvas,1.05);
+      vec2 stepUV = uCell.zw*uFoot.y/uCanvas;
+      vec4 neighbour = texture2D(map,vMapUv+vec2(-.039,.045)*stepUV,1.05);
       float bounce = smoothstep(.08,.33,tone)*(1.-ink)*steel*(1.-greave)*smoothstep(.01,.16,level);
       float ridge = smoothstep(-.003,.029,body.g-neighbour.g);
-      float skyLight = max(.84-neighbour.a,ridge*uBeast)*(1.-.74*smoothstep(.70,.88,level)*uBeast);
+      float skyLight = max(.84-neighbour.a,ridge*uBeast)*(1.-.72*smoothstep(.63,.89,level));
       col += vec3(.27,.342,.42)*bounce*skyLight*(1.-lit);
-      float arc = 1. - texture2D(map, vMapUv + dy * 3.8, 1.45).a;
+      vec4 aboveRight = texture2D(map,vMapUv+vec2(.028,.036)*stepUV,1.17);
+      float arc = 1.-aboveRight.a+.48*steel*aboveRight.a*smoothstep(.012,.095,body.g-aboveRight.g);
       float sunward = (1. - .93 * sky) * smoothstep(.39,.81,spr.a) * (.31 + .69 * high) * (1. - .89 * greave);
       col += vec3(.66,.36,.175) * arc * sunward * (.62 + .38 * ink);
       col = mix(col, vec3(1.21,.91,.50), .96 * lit * sunward);
@@ -754,21 +756,24 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.cardMats = this.mCore ? [this.mFront, this.mBack, this.mCore] : [this.mFront, this.mBack];
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t0, alphaTest: ALPHA_TEST });
     // In the light's view, replace the leaning card's up axis with the ground projection of
-    // the painted body. Only depth changes along the light ray. Both halves keep their own
-    // UVs, foot, width and any lift, so the outline follows the living pose on either tier.
+    // the painted body. The light camera's third row points towards the sun. Limit
+    // the length but preserve the azimuth, even while a card and the board are turning.
+    // Displace along the ray to grow the penumbra from the sole to the head.
     this.depth.onBeforeCompile = (shader) => {
       shader.uniforms.uCell = this.U.uCell;
       shader.uniforms.uShadowFold = this.U.uShadowFold;
+      shader.uniforms.uReady = this.U.uReady;
       shader.vertexShader = CELL_VERT(shader.vertexShader)
-        .replace('#include <common>', '#include <common>\nuniform vec4 uShadowFold;')
+        .replace('#include <common>', '#include <common>\nuniform vec4 uShadowFold; uniform float uReady;')
         .replace('#include <project_vertex>', /* glsl */ `
-          vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.);
-          vec3 up = modelViewMatrix[1].xyz;
-          float above = (uShadowFold.x + uv.y * uShadowFold.y) * uShadowFold.z;
-          vec3 groundRay = mat3(viewMatrix) * vec3(-.575, 0., -.54);
-          groundRay.z += .48;
-          mvPosition.xyz += (groundRay * (length(up) * uShadowFold.w) - up) * above;
-          gl_Position = projectionMatrix * mvPosition;
+          vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
+          vec3 up=modelViewMatrix[1].xyz;
+          float above=(uShadowFold.x+uv.y*uShadowFold.y)*uShadowFold.z;
+          vec2 ray=-normalize(vec2(viewMatrix[0].z,viewMatrix[2].z))*(uReady>0. ? .27 : .44);
+          vec3 shade=mat3(viewMatrix)*vec3(ray.x,0.,ray.y);
+          shade.z+=.58;
+          mvPosition.xyz+=(shade*(length(up)*uShadowFold.w)-up)*above;
+          gl_Position=projectionMatrix*mvPosition;
         `);
     };
     this.depth.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-depth`;
@@ -784,9 +789,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
         m.userData = { half, back }; g.add(m); this.meshes.push(m);
         if (casts) this.shadowCasters.push(m);
       };
-      // the back face casts the silhouette: three draws a FrontSide material's far side into the shadow map, so the front
-      // (lit from the camera side) would write nothing. Double-sided, the back casts from any light, and it sits behind the
-      // front face, so the figure never shadows itself.
+      // The back alone casts a double-sided silhouette, including on a turn or a fold.
       add(this.mFront, zHalf, false, false); add(this.mBack, -zHalf, true, cast);
       if (this.mCore) { add(this.mCore, T * 0.35, false, false); add(this.mCore, -T * 0.35, false, false); }   // the kraft core: no self-shadow
     }

@@ -388,6 +388,9 @@ describe('board geometry', () => {
     const rook = standee(s, 0, R), pawn = standee(s, 8, P);
     const key = s.scene.children.find(o => o instanceof THREE.DirectionalLight && o.castShadow) as THREE.DirectionalLight;
     const sun = key.position.clone();
+    // The sun sits beyond the far right parapet. Every caster projects towards the near left.
+    expect(sun.x).toBeGreaterThan(0);
+    expect(sun.z).toBeLessThan(0);
     const reach = () => Math.hypot(key.position.x, key.position.z) / key.position.y;
     const wideReach = reach();
     const cross = (viewport: number) => { vi.stubGlobal('innerWidth', viewport); win.dispatchEvent(new Event('resize')); };
@@ -406,6 +409,8 @@ describe('board geometry', () => {
     expect(rook.hingeGroup.scale.y).toBe(0.736);
     expect(pawn.hingeGroup.scale.y).toBe(1);
     expect(reach() / wideReach).toBeCloseTo(0.76 / 3.2, 8);
+    expect(key.position.z).toBeLessThan(0);
+    expect(key.position.z / key.position.x).toBeCloseTo(sun.z / sun.x, 8);
     expect(s.boardGroup.getObjectByName('kd-board-coords')?.visible).toBe(false);
     expect(tile.geometry).toBe(slimGeo);
     expect(s.camera.position.x).toBeLessThan(phone.p.x);

@@ -1,0 +1,66 @@
+.trap-ray {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none;
+  filter: drop-shadow(0 1px 2px #37121c);
+}
+.trap-route { fill: #ff7350; stroke: #4b1414; stroke-width: 2; stroke-linejoin: round; }
+.trap-end > path { fill: none; stroke: #ff593e; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.trap-heart { overflow: visible; fill: #ff6448; stroke: #541523; stroke-width: 1.1; }
+.trap-heart path + path { fill: #d83229; }
+.trap-end > .trap-heart { filter: drop-shadow(0 0 9px #ff552599); }
+.play-game[data-trap=strike] .trap-route { opacity: .15; }
+.play-game[data-trap=retry] .trap-ray { opacity: .54; }
+.play-game[data-trap=retry] .trap-end > .trap-heart { transform: scale(.73); }
+.play-game[data-trap=reverse]:has([data-engine=papercraft]) .play-rewind {
+  scale: .55; translate: -50% -59%;
+}
+.play-game[data-trap=reverse] .trap-ray { opacity: .42; }
+.play-game[data-trap=reverse] .trap-end > path { stroke: #6dfcf7; }
+.play-game[data-trap=reverse] .trap-route { display: none; }
+.play-game[data-trap] .play-reader:has(.trap-why) > :not(.trap-why) { visibility: hidden; }
+:root .play-game[data-puzzle=daily][data-trap][data-layout=portrait][data-reading=normal]:not(:has(.play-own :is(.play-hand,.play-power))) > .play-reader:has(.trap-why) {
+  --room: calc(var(--turn-top,var(--commit-y)) - var(--board-y) - var(--board) - 16px);
+  height: min(var(--room), max(6.5rem, var(--reader))); max-height: var(--room); min-height: 0;
+}
+:root .play-game[data-puzzle=daily][data-trap][data-layout=portrait][data-reading=normal][data-form=compact]:has(.play-own :is(.play-hand,.play-power)) > .play-reader:has(.trap-why) {
+  height: calc(var(--hand-y) - var(--board-y) - var(--board) - 6px); max-height: none; min-height: 0;
+}
+:root .play-game[data-puzzle=daily][data-trap] .play-reader .trap-why {
+  position: absolute; inset: 0; translate: none; width: auto; max-width: none; height: auto; padding: 3px 5px;
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+  overflow: auto; pointer-events: auto; touch-action: pan-y; display: flex; gap: 14px; color: var(--parchment); align-items: safe center;
+  font: 700 clamp(1rem,4.7vw,1.27rem)/1.18 var(--font-reading); text-wrap: pretty;
+}
+.trap-medal {
+  box-sizing: border-box; flex: none; display: grid; place-items: center;
+  width: clamp(36px, calc(var(--reader) * .56), 56px); aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(#a52b1d,#461921 78%); border: 1px solid #ffa273;
+  box-shadow: inset 0 0 0 3px #301821, 0 0 13px #ff450045;
+}
+.trap-medal svg { width: 65%; height: auto; }
+.trap-medal path { transform-origin: center; transform-box: fill-box; }
+.trap-why b { color: #ffb28d; }
+@media (max-width: 370px) {
+  :root .play-game[data-puzzle=daily][data-trap] .play-reader .trap-why { gap: 9px; padding-inline: 2px; }
+  :root .play-game[data-puzzle=daily][data-trap][data-form=compact] .play-reader .trap-why[data-long] {
+    font-size: .95rem; line-height: 1.1; padding-block: 0; text-wrap: wrap;
+  }
+  .play-game[data-form=compact]:has(.play-own :is(.play-hand,.play-power)) .trap-why[data-long] .trap-medal { display: none; }
+}
+.play-game:is([data-trap=reverse],[data-trap=retry]) .trap-medal {
+  color: #acf9e4; background: radial-gradient(#226f70,#0e393c); border-color: #8ce4d8;
+  box-shadow: inset 0 0 0 3px #05262b, 0 0 10px #1aeed833;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .play-game:not([data-symbols]) {
+    &[data-trap=aim] .trap-route { animation: trap-aim 220ms ease-out both; }
+    &[data-trap=hit] .trap-end .trap-heart { animation: trap-cost 560ms cubic-bezier(.15,.88,.28,1) both; }
+    &[data-trap=hit] .trap-heart path:first-child { animation: trap-left 420ms ease-out both; }
+    &[data-trap=hit] .trap-heart path:last-child { animation: trap-right 420ms ease-out both; }
+    &[data-trap=reverse] .trap-medal svg { animation: trap-back 320ms ease-out; }
+  }
+}
+@keyframes trap-aim { from { opacity: .3; } }
+@keyframes trap-cost { 0%,28% { opacity: 0; } 55% { opacity: 1; } }
+@keyframes trap-left { 45% { transform: translateX(-5px) rotate(-16deg); } }
+@keyframes trap-right { 45% { transform: translateX(5px) rotate(16deg); } }
+@keyframes trap-back { from { transform: rotate(260deg); } }
