@@ -4,7 +4,7 @@ import type { DramaCast } from '../drama';
 import { displayBox, face, present, timing, type Offer } from './card-play';
 import './deal.css';
 
-export function hand(table: HTMLElement) {
+export function hand(table: HTMLElement, point: (square: number) => (() => void) | undefined) {
   const root = table.querySelector<HTMLElement>('.rival-seat')!;
   const stance = root.querySelector<HTMLElement>('.rival-stance')!;
   const fan = table.querySelector<HTMLElement>('.play-rival-cards')!;
@@ -52,11 +52,13 @@ export function hand(table: HTMLElement) {
     const rate = style.motion === 'fast';
     const { boardAt, hold, landing, duration } = timing(painting, rate);
     const actions: Animation[] = [];
+    let fold: (() => void) | undefined;
     const stop = new AbortController();
     const still = quiet();
     const expiry = still ? window.setTimeout(() => clear(), 1120) : undefined;
     clear = () => {
       offer = undefined;
+      fold?.();
       clearTimeout(expiry);
       stop.abort();
       for (const action of actions.splice(0)) action.cancel();
@@ -77,18 +79,23 @@ export function hand(table: HTMLElement) {
       return;
     }
     item.style.opacity = '0';
-    const gesture = (el: Element, keys: Keyframe[]) => actions.push(el.animate(keys, duration));
+    const gesture = (el: Element, keys: Keyframe[], fill: FillMode = 'none') => {
+      const action = el.animate(keys, { duration, fill });
+      actions.push(action);
+      return action;
+    };
+    let hand: Animation | undefined, cover: Animation | undefined;
     if (palm.naturalWidth) {
-      gesture(palm, [
+      hand = gesture(palm, [
         { opacity: 1, transform: 'translate(4%, 12%) scale(.94)' },
         { transform: 'none', offset: .103 },
         { transform: 'none', offset: hold / duration },
         { transform: 'translate(-3%, 4%) rotate(-5deg) scale(1.045)', offset: .69 },
         { opacity: 1, transform: 'none' },
-      ]);
-      gesture(stance, [{ opacity: 0 }, { opacity: 0 }]);
+      ], 'forwards');
+      cover = gesture(stance, [{ opacity: 0 }, { opacity: 0 }], 'forwards');
     }
-    for (const el of labels) gesture(el, [{ opacity: 1 }, { opacity: 0, offset: .06 }, { opacity: 0, offset: .84 }, { opacity: 1 }]);
+    for (const el of labels) gesture(el, [{ opacity: 1 }, { opacity: 0, offset: .06 }, { opacity: 0, offset: .84 }, { opacity: wide ? 0 : 1 }], 'forwards');
     const startX = from.x + from.width / 2 - x, startY = from.y + from.height / 2 - y;
     const mid = board.y + board.height / 2;
     const endX = (painting ? board.x + board.width / 2 : target ? target.x + target.width / 2 : x) - x;
@@ -111,7 +118,11 @@ export function hand(table: HTMLElement) {
     ]);
     gesture(image, [{ opacity: 0 }, { opacity: 0, offset: .044 }, { opacity: 1, offset: .046 }, { opacity: 1 }]);
     gesture(title, [{ opacity: 0 }, { opacity: 0, offset: .044 }, { opacity: 1, offset: .06 }, { opacity: 1, offset: hold / duration }, { opacity: 0, offset: away }, { opacity: 0 }]);
-    offer = present(boardAt, () => style.motion === 'normal' && !quiet(), clear, listen);
+    // The board owns the end of the gesture, even for a long strike or an interrupted cast.
+    offer = present(boardAt, () => style.motion === 'normal' && !quiet(), clear, listen, () => {
+      fold = point(play.targets[0] ?? play.to);
+      if (fold) { hand?.cancel(); cover?.cancel(); }
+    });
   }
   return { show, take() { const next = offer; offer = undefined; return next; }, leave() { clear(); palm.remove(); } };
 }

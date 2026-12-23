@@ -190,7 +190,8 @@ function portrait(table: HTMLElement, match: Match) {
   }
   danger(match.check);
   turn(match.turn === match.you);
-  return { leave, turn, danger, watch, answer, blow };
+  const point = (square: number) => orders?.point(square) ?? magic?.point();
+  return { leave, turn, danger, watch, answer, blow, point };
 }
 
 function leave() { seat?.leave(); seat = undefined; }
@@ -198,6 +199,7 @@ function mate() { seat?.leave(true); seat = undefined; }
 export function sit(table: HTMLElement, match: Match) {
   leave();
   seat = portrait(table, match);
+  return seat;
 }
 
 onDrama('matchLeft', leave);

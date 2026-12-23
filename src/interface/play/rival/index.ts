@@ -11,10 +11,10 @@ onDrama('matchStart', async match => {
   // A cold offline launch still has the normal opponent row. Never hold up the board for a portrait.
   const seat = await import('./seat').catch(() => null);
   if (!seat || current !== match || !table.isConnected) return;
-  seat.sit(table, match);
+  const rival = seat.sit(table, match);
   if (!table.querySelector('.play-rival-cards')) return;
   const deck = await import('./deal').catch(() => null);
-  if (current === match && table.isConnected) cards = deck?.hand(table);
+  if (current === match && table.isConnected) cards = deck?.hand(table, rival.point);
 });
 onDrama('cardPlayed', event => { if (!event.yours && !event.staged) cards?.show(event); });
 export const rivalCard = () => cards?.take();

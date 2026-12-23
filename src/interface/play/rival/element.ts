@@ -120,6 +120,17 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
     return beat;
   }
 
+  // Earth lowers the claw over the board after the card leaves his palm.
+  function point() {
+    const rate = pace();
+    if (!rate || !body.naturalWidth || art.charge !== null) return;
+    const beat = { duration: 260 * rate, fill: 'forwards' as const, easing: 'ease-out' };
+    actions.push(armour.animate([{ opacity: 0 }, { opacity: 0 }], beat),
+      body.animate([{ opacity: 1, transform: 'translate(7%,-6%) rotate(10deg) scale(.84)' },
+        { transform: 'translateY(1%) scale(1.025)', offset: .57 }, { opacity: 1, transform: 'none' }], beat));
+    return clear;
+  }
+
   function order(move: DramaMove) {
     const earth = art.charge === null;
     const rate = pace(), kind = signal(move, earth);
@@ -158,7 +169,7 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
     flight.push(light.animate(travel, timing), tail.animate(trail, timing));
     return true;
   }
-  return { order, brace, clear, extinguish, leave() {
+  return { point, order, brace, clear, extinguish, leave() {
     clear(); observer.disconnect(); document.removeEventListener('visibilitychange', ready);
     spark.remove(); light.remove(); body.remove();
   } };
