@@ -7,6 +7,7 @@ import { DraftTurn } from '../play/turn';
 import { showChain } from '../play/first/chain';
 import { guideFlight } from '../play/first/shot';
 import { action, face, finishScreen } from './end';
+import { actionLine, showActors } from './reading';
 import type { TryPiece } from './scenes';
 import '../play/first/practice.css';
 import './finish.css';
@@ -54,7 +55,11 @@ export function mountFinish(initial: TryPieceDraft, host: Host) {
     home.prepend(mark('back'));
     screen.querySelector('.play-opp')!.prepend(home);
     if (piece === 'beast') clearMarks = showChain(screen, { index: 1, cursor: square, turn: new DraftTurn(board) });
-    if (piece === 'archer') clearMarks = guideFlight(screen);
+    else {
+      const clearNames = showActors(screen, piece);
+      const clearFlight = piece === 'archer' ? guideFlight(screen) : undefined;
+      clearMarks = () => { clearNames(); clearFlight?.(); };
+    }
   });
   async function open(piece?: TryPiece) {
     if (closed) return;
@@ -74,7 +79,8 @@ export function mountFinish(initial: TryPieceDraft, host: Host) {
       const spot = scene.spotlight;
       if (turn.length) {
         if (turn.chain) return [turn.captures.length + ' of 3 captured.', turn.captures.length < 3 ? 'Again, or End turn.' : 'End turn or undo.'];
-        return;
+        const line = actionLine(turn);
+        return line ? [line, 'End turn or undo.'] : undefined;
       }
       if (square != null && square !== spot.square) return;
       return miss ? [escapeLine, spot.hint] : [spot.hint, 'Checkmate in one turn.'];
