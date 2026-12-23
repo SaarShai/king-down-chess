@@ -3881,7 +3881,10 @@ function addCards(parent: HTMLElement) {
     // Show the real cost of each card on the hand, even before it is selected.
     const atNoCost = key === 'growthb' || game.rules.markFree && key !== 'mirrorb' && isMarkTag(key ?? undefined);
     res.control.dataset.cost = card === 'MirrorB' ? 'copy' : atNoCost ? 'free' : 'turn';
-    res.control.prepend(decorativeImage(el('img'), cardArt(player, k).replace('/card-faces/', '/hand/'))); res.control.append(el('small', 'play-card-state'));
+    const face = cardArt(player, k), picture = decorativeImage(el('img'), face.replace('/card-faces/', '/hand/'));
+    // The hand crop is not in the offline install. The small face is.
+    picture.addEventListener('error', () => { picture.style.visibility = ''; decorativeImage(picture, face); }, { once: true });
+    res.control.prepend(picture); res.control.append(el('small', 'play-card-state'));
     const unavailable = el('i', 'play-card-unavailable');
     unavailable.setAttribute('aria-hidden', 'true');
     unavailable.append(tableMark('lock')); res.control.append(unavailable);

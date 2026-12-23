@@ -61,13 +61,23 @@ it('selects the local loader, static and dynamic graph, AI worker, CSS and asset
 
 it('installs the small hand art and leaves full detail for the reader', () => {
   const { bundle, files } = fixture();
-  const thumb = 'ui/card-faces/freeze.webp', face = 'ui/cards/freeze.webp';
-  const selected = offlineCacheFiles(bundle, root, [...files, thumb, face, 'icons/crown-512.png']);
+  const thumb = 'ui/card-faces/freeze.webp', face = 'ui/cards/freeze.webp', hand = 'ui/hand/freeze.webp';
+  const selected = offlineCacheFiles(bundle, root, [...files, thumb, face, hand, 'icons/crown-512.png']);
   expect(selected.precache).toContain(thumb);
-  for (const file of [face, 'icons/crown-512.png']) {
+  for (const file of [face, hand, 'icons/crown-512.png']) {
     expect(selected.allowlist).toContain(file);
     expect(selected.precache).not.toContain(file);
   }
+});
+
+it('installs the first exercises and their map, so that Play and Learn open offline', () => {
+  const { bundle, files } = fixture();
+  const parts = ['practice', 'book', 'finale'].map(name => `assets/${name}.js`);
+  for (const name of ['practice', 'book', 'finale']) bundle[`assets/${name}.js`] = chunk(`assets/${name}.js`, join(root, `src/interface/play/first/${name}.ts`));
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(...parts);
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...parts]);
+  expect(parts.map(file => precache.includes(file))).toEqual([true, true, false]);
+  expect(parts.every(file => allowlist.includes(file))).toBe(true);
 });
 
 it('loads the March drum and the full card paintings on demand', () => {

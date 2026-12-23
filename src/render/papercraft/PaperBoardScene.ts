@@ -353,7 +353,9 @@ export class PaperBoardScene implements PaperSceneHost {
           this.paving.needsUpdate = true;
           this.requestRender();
         });
-      }, () => {});  // The local game still works on a first offline visit.
+      // The local game still works on a first offline visit. The build waits for the style file outside then(), so
+      // only a catch at the end holds its failure.
+      }).catch(() => {});
     }
     this.buildPage();
     this.buildBoard();

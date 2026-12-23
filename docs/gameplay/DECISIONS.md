@@ -31,6 +31,16 @@ Scripted players on the first army measured it, 300 matches per row. The newcome
 **Replaces:** Friendly’s web choices under [the perception dial](../specs/perception-skill-dial/spec.md), and matches that end only by mate, draw, time or resignation.
 [Branch and tests](https://github.com/SaarShai/king-down-chess/blob/feat/thousand/src/interface/play/yield.test.ts).
 
+## KD-2026-12-23-FIRST-BATTLE
+
+**23 December 2026 · Saar, reported · Ship.** A new player gets one short battle after the first two exercises, then full matches. There is no ladder of six kings. **Replaces:** the third exercise in that path. It stays in Learn. The team made the choices below.
+
+- **Path:** Play opens Capture the Queen, then Capture three pieces, then the battle “Strike First”. Skip in an exercise opens the battle. Skip in the battle opens a full match, and nothing counts.
+- **Battle:** It always uses Friendly, and the player is White. The player's own level, side and options do not change. The result counts in the score against the Shadow King.
+- **Crown:** In a battle the Bot holds his crown back until his turn 14. An accepted crown is a win for the player.
+- **After it:** A win leads to the whole army. A loss or a draw starts the same battle again. “New battle” after a win gives another start position.
+- **Returning player:** Play gives him what it gave before. “Short battle” in New game opens the battle.
+
 ## KD-2026-12-23-MEMORY
 
 **23 December 2026 · Saar, reported by the lead · Ship.** “yes, build the shadow king's memory”

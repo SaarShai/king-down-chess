@@ -1,5 +1,5 @@
 /**
- * The one line of the result that says WHY the match went the way it did: "The Archer shot your Queen on turn 17."
+ * The one line of the result that says WHY the match went the way it did: "The Archer shot your Queen on move 17."
  * It reads the committed history only: piece values and board differences, no search, no evaluation, no net.
  *
  * No line is better than a wrong line. Each word of a line is a fact of one recorded step, and the step is named
@@ -16,7 +16,8 @@ export type ReasonKind = 'capture' | 'shot' | 'chain' | 'power' | 'promotion' | 
 export interface ReasonEnding { resigned?: Color | null; timedOut?: boolean }
 export interface ResultReason {
   text: string;
-  /** The number that Review game shows for the step ("17 / 46"): `history[turn - 1]`. */
+  /** The number that Review game shows for the step ("17 / 46"): `history[turn - 1]`. The line calls it a move, as the
+   * card counts moves; a turn on Home and on the shared picture is one move of each side. */
   turn: number;
   kind: ReasonKind;
   /**
@@ -221,13 +222,13 @@ export function resultReason(game: Match, player: Color, { resigned = null, time
   if (timedOut && ahead < CLEARLY) return !mine && final >= CLEARLY ? line('You were ahead when your time ran out.', end - 1, 'time', lastTurn()) : null;
   // A side that ends the match well behind did not win it with its captures.
   const blow = ahead > -AHEAD ? bestBlow(game, turns, winner, mine, !mine ? ENOUGH.loss : resigned === null ? ENOUGH.win : ENOUGH.crown) : null;
-  if (blow) return line(`${blow.words} on turn ${reviewTurn(blow.step)}.`, blow.step, blow.kind, mine ? null : restart(blow.turn, BEFORE_BLOW));
+  if (blow) return line(`${blow.words} on move ${reviewTurn(blow.step)}.`, blow.step, blow.kind, mine ? null : restart(blow.turn, BEFORE_BLOW));
   if (resigned !== null) return null;
   const by = mater(game, mine);
   if (!by) return null;
   if (!mine && final >= AHEAD) return line(`You were ahead when ${inside(by.who)} gave checkmate.`, end - 1, 'mate', restart(turns.length, BEFORE_MATE));
   if (mine && final <= -AHEAD) return line(`You were behind until ${inside(by.who)} gave checkmate.`, end - 1, 'mate');
-  return line(`${by.who} ${by.how} on turn ${reviewTurn(end - 1)}.`, end - 1, 'mate', mine ? null : restart(turns.length, BEFORE_MATE));
+  return line(`${by.who} ${by.how} on move ${reviewTurn(end - 1)}.`, end - 1, 'mate', mine ? null : restart(turns.length, BEFORE_MATE));
 
   /** The latest fair start among the player's turns before `turn`: `backs` says how many of his turns before, in order. */
   function restart(turn: number, backs: readonly number[]): number | null {
@@ -242,14 +243,14 @@ export function resultReason(game: Match, player: Color, { resigned = null, time
   function drawReason(): ResultReason | null {
     const last = history[end - 1], rival = (player ^ 1) as Color;
     if (status === 'stalemate') {
-      if (pos.turn === rival) return final >= AHEAD ? line(`The ${kingLabel(game.rules.kings[rival]?.king, rival)} had no move left on turn ${reviewTurn(end - 1)}.`, end - 1, 'draw', lastTurn()) : null;
+      if (pos.turn === rival) return final >= AHEAD ? line(`The ${kingLabel(game.rules.kings[rival]?.king, rival)} had no move left after move ${reviewTurn(end - 1)}.`, end - 1, 'draw', lastTurn()) : null;
       return final <= -AHEAD ? line('You had no move left, and that saved you.', end - 1, 'draw') : null;
     }
     if (status === 'drawMaterial') {
       const victim = last.move.captures.length === 1 ? last.pos.board[last.move.captures[0]] : 0;
       if (!victim || colorOf(victim) !== player || pos.board.includes(victim)) return null;
       const code = last.pos.board[last.move.from], type = typeOf(code);
-      return line(`The ${type === K ? kingLabel(game.rules.kings[rival]?.king, rival) : name(code)} captured your last ${name(victim)} on turn ${reviewTurn(end - 1)}.`, end - 1, 'draw', restart(turns.length, BEFORE_BLOW));
+      return line(`The ${type === K ? kingLabel(game.rules.kings[rival]?.king, rival) : name(code)} captured your last ${name(victim)} on move ${reviewTurn(end - 1)}.`, end - 1, 'draw', restart(turns.length, BEFORE_BLOW));
     }
     if (final < CLEARLY) return null;
     if (status === 'drawRepetition') return line('You were ahead when the moves repeated.', end - 1, 'draw', lastTurn());
