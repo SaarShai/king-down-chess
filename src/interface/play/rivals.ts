@@ -18,6 +18,8 @@ interface Rivals {
 /** Only committed moves enter history. A staged move or the Bot's opening turn cannot qualify a resignation. */
 export function rivalEnding(game: Pick<Game, 'history' | 'pos' | 'status'>, player: Color, resigned: Color | null, timedOut: boolean): Ending | undefined {
   if (timedOut) return 'time';
+  // The Bot king gave up his crown (yield.ts).
+  if (resigned !== null && resigned !== player) return 'win';
   if (resigned !== null) return game.history.some(h => h.pos.turn === player) ? 'resign' : undefined;
   if (game.status === 'checkmate') return game.pos.turn === player ? 'mate' : 'win';
   if (game.status !== 'playing') return 'draw';

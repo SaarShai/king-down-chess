@@ -56,6 +56,8 @@ it('only a handed-over player turn permits a resignation, even for Black', () =>
   game.playLan(['h7-h6']);
   expect(rivalEnding(game, 1, 1, false)).toBe('resign');
   expect(rivalEnding(game, 0, 0, true)).toBe('time');
+  // The Bot king gave up his crown: the player wins.
+  expect(rivalEnding(game, 0, 1, false)).toBe('win');
   const board = { pos: game.pos, history: game.history };
   expect(rivalEnding({ ...board, status: 'checkmate' }, 0, null, false)).toBe('mate');
   expect(rivalEnding({ ...board, status: 'checkmate' }, 1, null, false)).toBe('win');
