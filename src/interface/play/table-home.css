@@ -1,4 +1,5 @@
 @import './title/cover.css';
+@import './title/progress.css';
 
 /* The highest point of the crowns stays below the controls on a phone. */
 .play-home {
@@ -356,9 +357,9 @@
   .play-home[data-table=games] .horizon { min-height: min(17dvh, 70px); }
 }
 
-.home-learn[data-complete] { position: relative; }
-.home-learn[data-complete]::after {
-  content: '✓'; position: absolute; top: 0; left: calc(50% + 6px);
+.home-learn[data-complete] .home-learn-count { position: relative; }
+.home-learn[data-complete] .home-learn-count::after {
+  content: '✓'; position: absolute; top: -4px; left: -8px;
   width: 1.05rem; height: 1.05rem; background: var(--honey); color: var(--night);
   display: grid; place-items: center; border-radius: 50%; font-weight: 700;
 }

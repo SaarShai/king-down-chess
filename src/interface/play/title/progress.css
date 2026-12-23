@@ -1,0 +1,19 @@
+/* Keep all the mode icons in one row even on a short Home with a saved match. */
+.home-topbar-modes:has(.home-tomorrow) { padding-bottom: 1.45rem; }
+.home-tomorrow {
+  position: absolute; bottom: 0; inset-inline: 0; text-align: center;
+  font: 400 .94rem/1.15 var(--font-reading); color: var(--silver);
+}
+.home-daily-tick {
+  position: absolute; bottom: calc(50% + 9px); left: calc(50% + 5px);
+  display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+  color: var(--night); background: #87e9d5; font: 700 12px/1 system-ui;
+}
+.home-learn-count {
+  display: inline-flex; align-items: center; gap: 3px; color: #87e9d5;
+  font: 700 .88rem/1 var(--font-reading); font-variant-numeric: tabular-nums;
+}
+.home-learn-count .table-icon { flex-shrink: 1; }
+@media (max-width: 360px) {
+  .home-learn-count { gap: 2px; font-size: .82rem; }
+}

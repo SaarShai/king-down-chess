@@ -1,5 +1,5 @@
 import { CAMPAIGN, CAMPAIGN_ACTS } from '../../puzzles/campaign';
-import { isComplete, loadLearn, nextIndex, recordSolve, type LearnState } from '../../puzzles/campaign-store';
+import { firstState, isComplete, loadLearn, nextIndex, recordSolve, type LearnState } from '../../puzzles/campaign-store';
 import { beastSeal, SEAL_COUNT } from '../play/seals';
 
 export const TOTAL = CAMPAIGN.length;
@@ -59,8 +59,8 @@ export function creditBeast(state: LearnState, earned: number, now: Date) {
 }
 
 export function storedTrail(earned: number) {
-  const state = loadLearn();
-  if (!state?.solved.length) return;
+  const state = loadLearn() ?? firstState();
+  if (!earned && !state.solved.length) return;
   const progress = creditBeast(state, earned, new Date());
   return { ...puzzleScore(progress, earned), done: earned === SEAL_COUNT && isComplete(progress),
     beast: progress.solved.includes(CAMPAIGN[1].puzzle.id) };

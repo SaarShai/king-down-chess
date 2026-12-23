@@ -194,11 +194,27 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
   horizon.append(title);
   const dock = el('div', 'home-stage');
   home.append(horizon, dock);
-  const dispose = valley(home);
+  const stopValley = valley(home);
+  let midnight: number | undefined;
   // Preserve a half-played seal when a background account refresh replaces the buttons.
   let table: ReturnType<typeof sealTable> | undefined;
   let readTrail: typeof storedTrail | undefined;
-  return { element: home, focus: () => title.focus({ preventScroll: true }), dock, dispose,
+  return { element: home, focus: () => title.focus({ preventScroll: true }), dock,
+    dispose() { stopValley(); clearTimeout(midnight); },
+    dailyTick(modes: HTMLElement, button: HTMLButtonElement, description: HTMLElement, until: number) {
+      if (!modes.isConnected || until <= Date.now()) return;
+      clearTimeout(midnight);
+      const note = el('span', 'home-tomorrow', 'New Daily puzzles tomorrow.');
+      const tick = el('span', 'home-daily-tick', '✓');
+      tick.setAttribute('aria-hidden', 'true');
+      button.append(tick);
+      modes.append(note);
+      const original = description.textContent;
+      description.textContent = 'Daily puzzles complete. ' + note.textContent;
+      midnight = window.setTimeout(() => {
+        tick.remove(); note.remove(); description.textContent = original;
+      }, until - Date.now());
+    },
     challenge(modes: HTMLElement, bar: HTMLElement, seal?: PlayData['onSeal']) {
       const earned = sealsEarned();
       if (table && earned > Number(table.element.dataset.earned)) {
@@ -233,14 +249,19 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
     async showTrail(button: HTMLButtonElement) {
       try {
         // New players do not load the campaign to render the cover.
-        if (!localStorage.getItem('kingdown.learn.v1')) return;
+        if (!sealsEarned() && !localStorage.getItem('kingdown.learn.v1')) return;
         const { storedTrail } = await import('../learn/trail');
         if (!home.contains(button)) return;
         const read = (earned: number) => {
           const progress = storedTrail(earned);
           if (progress) {
-            button.title = progress.done ? `All ${progress.total} solved!` : `${progress.tag} solved`;
-            button.setAttribute('aria-label', 'Learn, ' + button.title);
+            const resume = earned === SEAL_COUNT && !progress.done;
+            button.title = progress.done ? `All ${progress.total} solved!` : `${progress.tag} solved${resume ? '. Continue in Learn.' : ''}`;
+            button.setAttribute('aria-label', 'Learn, ' + button.title.replace('/', ' of '));
+            const score = button.querySelector('.home-learn-count') ?? el('span', 'home-learn-count');
+            score.replaceChildren(button.querySelector('.table-icon')!, progress.tag);
+            button.prepend(score);
+            button.querySelector('[data-button-label]')!.textContent = resume ? 'Learn →' : 'Learn';
             if (progress.done) button.dataset.complete = 'true';
           }
           return progress;
@@ -253,13 +274,16 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
   };
 }
 
-async function storedDailyResumeLabel(): Promise<string | undefined> {
+export async function storedDailyProgress(now = new Date()) {
   try {
     // Only load the Daily save reader when this device has a save.
     if (!localStorage.getItem('kingdown.dailyPuzzles.v1')) return;
     const { loadDailyPuzzles, isComplete, PUZZLES_PER_SET } = await import('../../puzzles/daily-save');
     const run = loadDailyPuzzles();
-    if (run && !isComplete(run) && (run.puzzleIndex > 0 || run.missed)) return `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}`;
+    if (!run) return;
+    if (isComplete(run)) {
+      if (run.completedOnDate === now.toISOString().slice(0, 10)) return { until: new Date(now).setUTCHours(24, 0, 0, 0) };
+    } else if (run.puzzleIndex > 0 || run.missed) return { label: `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}` };
   } catch { /* An unreadable save leaves the button with its usual label. */ }
 }
 
@@ -281,7 +305,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   friend.setAttribute('aria-label', 'Play a friend');
   friend.setAttribute('aria-haspopup', 'dialog');
   friend.classList.add('home-friend'); friend.prepend(mark('duel'));
-  const learn = button('Learn', { onPress: () => d.onLearn() }); learn.classList.add('home-learn'); learn.prepend(mark('crown'));
+  const learn = button('Learn', { onPress: () => d.onLearn(sealsEarned() === SEAL_COUNT) }); learn.classList.add('home-learn'); learn.prepend(mark('crown'));
   const guide = button('Guide', { onPress: d.onGuide }); guide.classList.add('home-guide'); guide.prepend(mark('guide'));
   guide.setAttribute('aria-label', 'Guide');
   const dailyBtn = button('Daily Puzzles', { onPress: () => d.onDaily(dailyBtn) });
@@ -297,7 +321,10 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     dailyBtn.append(progress);
     dailyBtn.setAttribute('aria-describedby', `${dailyDescription.id} ${progress.id}`);
   };
-  if (d.dailyResumeLabel === undefined) void storedDailyResumeLabel().then(showDailyResume);
+  if (d.dailyResumeLabel === undefined) void storedDailyProgress().then(progress => {
+    if (progress?.until) view.dailyTick(modes, dailyBtn, dailyDescription, progress.until);
+    else showDailyResume(progress?.label);
+  });
   else showDailyResume(d.dailyResumeLabel);
   const gauntletBtn = button('Gauntlet', { onPress: () => d.onGauntlet(gauntletBtn) });
   gauntletBtn.classList.add('home-top-btn', 'home-gauntlet-btn');
