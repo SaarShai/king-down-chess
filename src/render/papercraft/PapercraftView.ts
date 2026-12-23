@@ -18,6 +18,7 @@
 // - Sound: King Down's board sounds, and a soft paper foley under them (PaperFoley; off for Sound off, pace off and
 //   symbols; a quiet board still plays it, as the play screen plays its move sounds itself).
 import './Court.css';
+import './vfx/Seat.css';
 import { colorOf, K, A, N, L, S, O, M, P, Q, B, R, G, typeOf, type Color, type Move, type Position } from '../../rules/engine';
 import { GameRules } from '../../game-rules';
 import { PLAIN_KINGS } from '../../rules/rules';
@@ -45,11 +46,13 @@ import { PaperPicker } from './PaperPicker';
 import { PaperVfx, checkmateTimeline, timelineLeadMs, type PaperTimelineSpec, type PaperVfxPlayOptions, type ResolvedPaperTimeline } from './vfx/PaperVfx';
 import { CARD_PAPER_TIMELINE, resolveActionVfxId } from './vfx/paper-cards';
 import { knightArc } from './vfx/Dive';
+import { powerArc } from './vfx/Elements';
 import { clearBehind } from './vfx/Arrow';
+import { chargeTurn, playSwing, StrikePoses } from './vfx/Aim';
 import { fightingMarks } from './vfx/Duel';
 import { prepareDecrees } from './decree/load';
 import { SACRIFICE_PACE } from './vfx/Grace';
-import { PIECE_CHOREOGRAPHY, TIMING, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
+import { PIECE_CHOREOGRAPHY, TIMING, CapturePlans, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
@@ -227,10 +230,11 @@ export function landingOf(piece: PieceName, tag?: string | null): { dust: boolea
   return { dust: thump || c.landingDust, thump };
 }
 
-/** The scene plays the move's launch beat itself (the archer's draw and release, the swap's whoosh). */
+/** The scene owns the bow, the swap and the sound of a power leaving the caster's hand. */
 export function sceneOwnsLaunch(before: Position, move: Move): boolean {
   const value = before.board[move.from];
-  return !!move.swap || (!!value && typeOf(value) === A && move.from === move.to && move.captures.length > 0 && !move.shove);
+  return !!move.swap || move.power === 'strike' ||
+    (!!value && (typeOf(value) === A || typeOf(value) === K) && move.from === move.to && move.captures.length > 0 && !move.shove);
 }
 
 /**
@@ -326,7 +330,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const marks = new PaperMarks(scene), states = new PaperStates(scene), picker = new PaperPicker(scene);
   const vfx = new PaperVfx(scene, { reducedMotion: reduced, timelines: [PROMOTE_STAR] });
   const offStates = scene.registerTick(dt => states.step(dt));
-  const offVfx = scene.registerTick(dt => vfx.update(dt));
+  // A diving Knight moves during the strike. Put his feet on this frame
+  // before the effect projects the spear, even across a long frame.
+  let advanceDive: ((dt:number) => void) | undefined;
+  const offVfx = scene.registerTick(dt => { advanceDive?.(dt); return vfx.update(dt); });
   const decrees = prepareDecrees(scene);
   const cache = sharedSpriteCache(scene.renderer, scene.profile.tier !== 'desktop');
   const runtime = createCharacterRuntime({ wake: () => {} });
@@ -685,7 +692,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     states.sync(list, { animate: animate && !stillBoard() });
     decrees.states(symbols ? [] : list);
   }
-  const poses = import('./ReadyPose').then(m => m.readyLibrary(), () => () => []);
+  const plans = new CapturePlans();
+  const aim = new StrikePoses(cache), poses = import('./ReadyPose').then(m => m.readyLibrary(aim.remember), () => () => []);
   let ready: { card: Card; last?: RuntimeBank; request: AbortController } | null = null;
   function releasePose() {
     if (!ready) return;
@@ -702,7 +710,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (!last || request.signal.aborted) return;
     // Never delay the input or play an incomplete gesture. A failed load keeps the lit still.
     const animate = motionOn();
-    await card.piece.preload(animate ? track.map(c => c.bank) : [last]);
+    const lifting = card.piece.preload(animate ? track.map(c => c.bank) : [last]);
+    if (animate) void aim.prepare(card.army, selection[2].map(t => facingFor(card.piece.square,t,scene.flipped)), card.character);
+    await lifting;
     if (ready?.request !== request || disposed || busy || !card.piece.visible) return;
     ready.last = last;
     if (!animate || !motionOn()) void card.piece.play(last);
@@ -727,7 +737,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (ready && ready.card !== card) releasePose();
     if (!card || card.symbol || symbols) return;
     warmCaptureMasks(captures, sq => cards.get(sq)?.piece,
-      () => !disposed && !busy && !document.hidden && shownSelection === k);
+      () => !disposed && !busy && !document.hidden && shownSelection === k,
+      target => {
+        if (!position || !motionOn()) return;
+        plans.prepare(position,card.piece.square,target,scene.flipped,kings);
+        vfx.prepareStrike(resolveStrikeVfx(pieceNameOf(card.piece.pieceCode),vfx.hasTimeline),card.piece,target);
+      });
     if (!ready) {
       const request = new AbortController();
       ready = { card, request };
@@ -740,7 +755,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     void loadBanks(card.character, card.army).then(all => {
       if (disposed || cards.get(square!) !== card || JSON.stringify(selection) !== k || busy) return;
       const preloadCap = scene.isPhone || scene.profile.tier !== 'desktop' ? MOBILE_SELECTION_PRELOAD_CAP : SELECTION_PRELOAD_CAP;
-      void card.piece.preload(selectionBanks(all, card.character, square!, targets, captures, scene.flipped, preloadCap), { background: true }).catch(() => {});
+      // Long walk banks evict the prepared attacks and even the collapse
+      // sheet. A quiet choice still loads its own route on demand.
+      if (!captures.length) void card.piece.preload(selectionBanks(all, card.character, square!, targets, [], scene.flipped, preloadCap), { background: true }).catch(() => {});
     });
   }
 
@@ -810,13 +827,17 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const timer = setTimeout(() => stop(), ms + 1000);
       const stop = () => { clearTimeout(timer); off(); skips.delete(stop); setPos(piece, end.x, BOARD_Y, end.z); resolve(); };
       skips.add(stop);
-      off = scene.registerTick(dt => {
+      const step = (dt: number) => {
         t += dt * 1000;
         const u = Math.min(1, t / ms), e = curve(u), arc = 4 * u * (1 - u);
         setPos(piece, a.x + (end.x - a.x) * e + side.x * arc, BOARD_Y + hop * arc, a.z + (end.z - a.z) * e + side.z * arc);
         if (u >= 1) { stop(); return false; }
         return true;
-      });
+      };
+      if (typeof bow === 'number' && bow && stopShort) {
+        advanceDive = step;
+        off = () => { advanceDive = undefined; };
+      } else off = scene.registerTick(step);
     });
   }
   /** The longest a wait holds for a painted turn: its banks at pace, plus a margin for a late frame. */
@@ -854,14 +875,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     await wait(card.piece.turn(rev, still, { pace }), turnCeiling(rev, pace));
   }
   /** Walk or leap a card (PIECE_CHOREOGRAPHY: its leap arc and stride); stopShort in world units. */
-  async function travel(card: Card, from: number, to: number, facing: string, hopScale = 1, stopShort = 0, fromFacing?: string, opts?: { overrideMs?: number; curve?: (u: number) => number }): Promise<void> {
+  async function travel(card: Card, from: number, to: number, facing: string, hopScale = 1, stopShort = 0, fromFacing?: string, opts?: { overrideMs?: number; curve?: (u: number) => number; lift?: (ms: number) => number }): Promise<void> {
     if (!card.symbol && !banksOf(card.character, card.army).length) await wait(loadBanks(card.character, card.army), 350);
     if (skipped || disposed) return;
     const bank = travelBankOf(banksOf(card.character, card.army), card.character, facing);
     const c = PIECE_CHOREOGRAPHY[pieceNameOf(card.piece.pieceCode)];
     const dist = Math.hypot((to & 7) - (from & 7), (to >> 3) - (from >> 3));
     const hopRatio = c.hopRatio || (bank?.kind === 'movement' ? 0.55 : 0);
-    const arcRatio = hopRatio || c.walkHop || 0;
     let ms = opts?.overrideMs ?? (hopRatio > 0 ? c.leapMs ?? TIMING.leap : (TIMING.walkBase + TIMING.walkPerSquare * dist) / c.strideScale);
     if (opts?.overrideMs == null && bank?.kind === 'move' && bank.strideSquares) ms = (dist / Math.max(0.2, walkStride(bank))) * bank.durationMs / c.strideScale;
     ms = Math.min(TIMING.walkMax, Math.max(opts?.overrideMs != null ? 0 : TIMING.walkMin, ms)) * factor();
@@ -869,6 +889,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     await turnToward(card, facing, bank, fromFacing);
     if (skipped || disposed) return;
     if (bank && motionOn() && !reduced) card.piece.play(bank, bank.kind === 'movement' ? { durationMs: ms } : { loop: true });
+    const arcRatio = ms && opts?.lift ? opts.lift(ms) : hopRatio || c.walkHop || 0;
     await glide(card.piece, from, to, ms, arcRatio > 0 && !reduced ? TILE_SIZE * arcRatio * hopScale : 0, stopShort, 0, opts?.curve ?? ease);
   }
 
@@ -931,7 +952,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const mover = cards.get(action.from);
     sound.start?.();
     const design = kingDesignOf(rules, actorOf(before, action));
-    const sheet = planMoveBeatSheet(before, action, scene.flipped, kings);
+    const sheet = plans.read(before,action,scene.flipped) ?? planMoveBeatSheet(before, action, scene.flipped, kings);
     const piece: PieceName = sheet.piece, chore = PIECE_CHOREOGRAPHY[piece];
     const moveCurve = action.power ? feelEase(FEEL['power-spirit'].moveEase)
       : piece === 'paladin' ? feelEase(FEEL.paladin.travelEase)
@@ -954,7 +975,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const mirrorVfx = powerVfxs.find(id => id === 'card-mirrorb') ?? null;
     const powerVfx = powerVfxs.find(id => id !== 'card-mirrorb') ?? mirrorVfx;
     const kingPower = playsElementCue(action, powerVfx, mirrorVfx);
-    const strikeVfx = resolveStrikeVfx(piece, vfx.timelineIds);
+    const strikeVfx = resolveStrikeVfx(piece, vfx.hasTimeline);
     let burstShown = false, mirrorShown = false;
     // A spent power (a King power or a card) or a King-design timeline plays the element's cue with it.
     const showPower = () => { burstShown = true; if (kingPower) cues.kingElement(design); };
@@ -1038,30 +1059,50 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         if (leaps) land(mover, action.to);
         if (live()) await turnBack(mover, moverFacing);
       } else if (step.kind === 'shove' || step.kind === 'ranged-capture' || step.kind === 'multi-capture' || step.kind === 'melee-capture') {
-        const ranged = step.kind === 'ranged-capture', archer = ranged && piece === 'archer';
+        const ranged = step.kind === 'ranged-capture' && action.power !== 'strike', archer = ranged && piece === 'archer';
         const victims = step.kind === 'shove' ? [step.victim.from] : step.kind === 'multi-capture' ? step.victims : [step.victim];
         let at = action.from;
-        let curFacing: string | undefined;
+        // The gesture faces the defender. Turn during a leap and keep the
+        // approach and recovery independent of the sprite loading time.
+        const advance = (to: number, ms: number, hop: number, stop = 0) =>
+          glide(mover.piece, at, to, motionOn() ? ms*factor() : 0, TILE_SIZE*hop, stop, 0, moveCurve);
         for (const [i, victimSq] of victims.entries()) {
           const f = facingFor(at, victimSq, scene.flipped), victim = cards.get(victimSq);
-          if (!mover.symbol && !banksOf(mover.character, mover.army).length) await wait(loadBanks(mover.character, mover.army), 350);
-          const attack = attackBankOf(banksOf(mover.character, mover.army), f);
           const dist = Math.max(Math.abs((victimSq & 7) - (at & 7)), Math.abs((victimSq >> 3) - (at >> 3)));
           const timing = captureTiming(piece, dist);
-          const dive = piece === 'knight' && (!powerVfx || cast) && !ranged && dist > 1 && fx() && knightArc(at, victimSq, scene.flipped);
+          const { character, army } = mover;
+          const gesture = () => archer ? aim.ready(army,f) : aim.melee(character,army,f);
+          const armed = !powerVfx || !!cast || archer;
+          const warming = fx() && armed && !(piece==='beast' ? aim.bite(mover.army) : gesture())
+            ? aim.warm(army,f,character,async signal => (await poses)(character,army,banksOf(character,army),signal)) : null;
+          const stands = !!powerVfx && action.from === action.to;
+          const dive = piece === 'knight' && !cast?.lift && (!powerVfx || cast) && !ranged && dist > 1 && fx() && knightArc(at, victimSq, scene.flipped);
           // A melee striker walks (or leaps) up to its stop-short point before its victim.
+          const hop = chore.hopRatio || chore.walkHop || 0;
           if (cast?.lift && !ranged && dist > 1 && live()) {
-            await turnToward(mover, f, null, curFacing);
-            if (live()) await cast.lift.approach(glide, mover.piece, timing.approach * factor(), chore.stopShortRatio);
-          } else if (!ranged && !dive && dist > 1 && live()) await travel(mover, at, victimSq, f, 1, TILE_SIZE * chore.stopShortRatio, curFacing, { overrideMs: timing.approach, curve: moveCurve });
-          else await turnToward(mover, f, null, curFacing);
-          curFacing = f;
+            await cast.lift.approach(glide,mover.piece,timing.approach*factor(),chore.stopShortRatio);
+          } else if (!stands && !ranged && !dive && dist > 1 && live()) {
+            let approaching = true;
+            if (piece==='paladin' && fx() && !mover.symbol) {
+              // A reply can arrive before the board has warmed its movement data.
+              // Turn in flight only. A late load must never replace the swing.
+              void loadBanks(mover.character,mover.army).then(banks => {
+                if (!approaching || !live() || !fx()) return;
+                const path = chargeTurn(banks,f,timing.approach);
+                if (path.length) void mover.piece.turn(path,null,{pace:factor()});
+              });
+            }
+            await advance(victimSq,timing.approach,hop,TILE_SIZE*chore.stopShortRatio);
+            approaching = false;
+          }
           if (!live()) break;
-          const contactMs = (attack?.contactMs ?? (attack ? attack.durationMs * 0.5 : 300)) * factor();
+          if (piece==='paladin' && !(armed && gesture())) void mover.piece.play(stillFor(mover),{ immediate:true });
+          const contactMs = (archer ? FEEL.archer.leadMs : 300) * factor();
           // The blow: the beat's held frame and thump; a Beast bite by its place in the chain (tiers 1, 2, 3).
           const beat = contacts[i], tier = piece === 'beast' && step.kind !== 'shove' ? beastComboChoreography(combo + i) : null;
           const hit = { hitStopMs: tier?.hitStopMs ?? beat?.hitStopMs ?? chore.hitStopMs, thump: tier?.cameraThump ?? beat?.thump ?? chore.cameraThump, dir: beat?.dir };
-          const flank = hit.dir && fallSpace(before.board, victimSq, scene.flipped, hit.dir);
+          const swing = piece==='knight' || piece==='paladin';
+          const flank = hit.dir && fallSpace(before.board, victimSq, scene.flipped, hit.dir, swing);
           let held = 0, landed = false;
           // The victim's hit sound and its death (PaperDefeat: crush, impale, thrown, bite or cut, by the captor).
           const defeat = () => {
@@ -1072,36 +1113,38 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             cards.delete(victimSq); victim.piece.square = -1; dying.add(victim.piece);
             const gone = () => { if (dying.delete(victim.piece)) { scene.removePiece(victim.piece); victim.piece.dispose(); } };
             // Its painted collapse (collapse/<piece>/<army>): the move waits until the figure is down, not for its fade.
-            const painted = momentFor(victim, collapseOf(victim));
+            const key = collapseOf(victim), painted = momentFor(victim, key);
+            const mode = defeatModeOf(piece);
+            const blow = key && hit.dir ? { ...hit.dir, flank, mode, force: tier?.recoilScale ?? 1, endRank:victimSq<8 || victimSq>=56,
+              arrow: archer ? clearBehind(before.board,at,victimSq) : undefined, swing } : undefined;
             if (painted) {
               let down!: () => void;
               const isDown = new Promise<void>(r => { down = r; });
               const floor = () => { if (live() && fx()) juice('landing-dust', { toSquare: victimSq, victim: victim.piece }); };
-              const blow = hit.dir && { ...hit.dir, flank, mode: defeatModeOf(piece), force: tier?.recoilScale ?? 1,
-                arrow: archer ? clearBehind(before.board,at,victimSq) : undefined, swing: piece==='knight' || piece==='paladin' };
               void victim.piece.triggerCollapse(painted, { ...collapsePace(), blow, onFloor: floor, onDown: down }).then(() => { down(); gone(); });
               others.push(wait(isDown, 1800));
               return;
             }
-            const w0 = squareToWorld(at, scene.flipped), w1 = squareToWorld(victimSq, scene.flipped), mode = defeatModeOf(piece);
-            const fall = victim.piece.triggerDefeat(mode, w1.x - w0.x, w1.z - w0.z, Math.min(420, DEFEAT_LIFE_MS[mode]) * factor()).then(gone);
+            const w0 = squareToWorld(at, scene.flipped), w1 = squareToWorld(victimSq, scene.flipped);
+            const fall = victim.piece.triggerDefeat(mode, w1.x - w0.x, w1.z - w0.z, Math.min(COLLAPSE_MS, DEFEAT_LIFE_MS[mode]) * factor(), blow).then(gone);
             others.push(wait(fall, 1800));
           };
           // The contact: the held frame, the thump, the hit sound and the death start in one tick (the contact beat's).
           const strike = () => {
             if (landed || !live()) return;
             landed = true;
+            const bite = tier && fx() && aim.bite(army);
+            if (bite) void mover.piece.play(bite, { durationMs: bite.durationMs * factor(), immediate:true });
             cast?.hit(victimSq);
             if (archer) cues.archerHit();
             if (fx()) held = impact(hit.hitStopMs, hit.thump, hit.dir);
             defeat();
           };
           if (archer && fx()) cues.archerDraw();
-          if (attack && fx()) mover.piece.play(attack, { durationMs: attack.durationMs * factor() });
           let contact: Promise<void>;
           if (fx()) {
             // The power or card wins the contact (once); else the piece's own strike (the archer's golden arrow, the Beast's tier).
-            const id = powerVfx && !burstShown && !ranged ? powerVfx : tier && vfx.timelineIds.includes(tier.vfx) ? tier.vfx : strikeVfx;
+            const id = powerVfx && !burstShown && !ranged ? powerVfx : tier && vfx.hasTimeline(tier.vfx) ? tier.vfx : strikeVfx;
             // A Knight arrives on the very tick his steel lands. His approach is the attack.
             if (dive) others.push(glide(mover.piece, at, victimSq, Math.max(contactMs, leadOf(id)*factor()),
               TILE_SIZE*dive.height, TILE_SIZE*chore.stopShortRatio, TILE_SIZE*dive.bow));
@@ -1111,11 +1154,16 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             let hitBeat!: () => void;
             const struck = new Promise<void>(r => { hitBeat = r; });
             // The hit-stop starts in the tick of the contact beat, so the held frame is the contact frame.
-            vfx.play(id, { striker: mover.piece, flank, pace: factor(), actor: ranged ? mover.piece : undefined, victim: victim?.piece, fromSquare: at, toSquare: victimSq, delayMs: Math.max(0, contactMs - leadOf(id) * factor()), onBeat: b => {
+            const delayMs = Math.max(0, contactMs - leadOf(id)*factor());
+            const effect = vfx.play(id, { striker: mover.piece, flank, pace: factor(), actor: ranged ? mover.piece : undefined, victim: victim?.piece, fromSquare: at, toSquare: victimSq, delayMs, onBeat: b => {
               if (b === 'leap' && live()) cues.windUp(id, combo + i);
               if (b === 'release' && archer && live()) cues.archerRelease();
               if (b === contactBeat) { strike(); hitBeat(); }
             } });
+            if (armed && !tier) {
+              const lead = delayMs + (effect.beatDelayMs(contactBeat) ?? contactMs);
+              void playSwing(mover.piece,effect,lead,() => live() && fx() && !landed ? gesture() : null,warming);
+            }
             // The timeline's contact beat leads; the wall clock only backs it up (a beat that never comes).
             contact = wait(struck, contactMs + (ranged ? 1200 : 400));
           } else {
@@ -1147,16 +1195,24 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           if (!ranged && i < victims.length - 1) { mover.piece.square = victimSq; await glide(mover.piece, at, victimSq, motionOn() ? TIMING.chainGlide * factor() : 0, reduced ? 0 : TILE_SIZE * FEEL_PORT.beast.glideHop, 0, 0, feelEase(FEEL.beast.travelEase)); at = victimSq; }
         }
         if (live() && action.to !== at) {
-          const stepFacing = facingFor(at, action.to, scene.flipped);
           mover.piece.square = action.to;
-          await travel(mover, at, action.to, stepFacing, piece === 'knight' ? 0 : TIMING.settleHop, 0, curFacing, { overrideMs: captureTiming(piece, 1).step, curve: piece === 'knight' ? feelEase(FEEL.capture.travelEase) : moveCurve });
+          await advance(action.to,captureTiming(piece,1).step,piece==='knight' ? 0 : TIMING.settleHop*(chore.hopRatio || chore.walkHop || 0));
           land(mover, action.to);
-          curFacing = stepFacing;
         }
-        if (live() && !sacrifices) await turnBack(mover, curFacing ?? facing);
+        if (live() && !sacrifices) void mover.piece.play(stillFor(mover),{ immediate:true });
       } else if (step.kind === 'quiet-move') {
         mover.piece.square = action.to;
-        await travel(mover, action.from, action.to, facing, 1, 0, undefined, { curve: moveCurve });
+        const arc = fx() && !burstShown && powerArc(powerVfx,action.from,action.to,scene.flipped);
+        await travel(mover, action.from, action.to, facing, 1, 0, undefined, arc ? {
+          overrideMs: arc.ms, curve: feelEase('smooth'),
+          lift(rideMs) {
+            playMirror();
+            burstShown = true;
+            vfx.play(arc.id, { actor: mover.piece, toSquare: action.to, rideMs, pace: factor(),
+              onBeat: b => { if (live() && b === (arc.earth ? 'impact' : 'cast')) showPower(); } });
+            return arc.height;
+          },
+        } : { curve: moveCurve });
         if (live()) cast?.hit(action.to);
         land(mover, action.to);
         if (live()) await turnBack(mover, facing);
@@ -1269,6 +1325,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
 
   function finish() {
+    aim.cancel();
     setHover(null);
     if (busy || !ready) clearSelectionLift();
     if (ready?.last) void ready.card.piece.play(ready.last);
@@ -1325,7 +1382,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       releasePose();
       const own = generation, before = position, start = performance.now();
       busy = true; skipped = false;
-      activeCaptures = 'kind' in action ? [] : action.captures;
+      activeCaptures = 'kind' in action ? [] : action.shove ? [action.shove.from] : action.captures;
       // Only the computer (or a replay) plays during the pop-up (a tap ends it): its move waits for the cards to stand.
       if (intro) { const left = intro.plan.uprightS - intro.t; if (left > 0) await wait(left * 1000, left * 1000); }
       endIntro();
@@ -1340,7 +1397,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const silent = action.power === 'freeze';
           const chain = nextBeastChain(beastChain, before, action);
           beastChain = chain.chain;
-          const sound = moveSound(before, action, rules, pace !== 'off' && !symbols, () => own === generation, options.armourSounds !== false, silent, motionOn() && sceneOwnsLaunch(before, action));
+          // With no travel, keep the element with the result. A stationary cast
+          // must not fall back to the generic ranged sound (the Archer's bow).
+          const instant = (reduced || pace === 'off') && !symbols && !page.hidden && !contextLost && kingDesignOf(rules,actorOf(before,action));
+          const cast = instant && playsElementCue(action,actionVfxOf(rules,before,action,instant),'card-mirrorb');
+          if (instant && cast) cues.kingElement(instant);
+          const sound = moveSound(before, action, rules, pace !== 'off' && !symbols, () => own === generation, options.armourSounds !== false, silent, !!(motionOn() || cast) && sceneOwnsLaunch(before, action));
           let handled = false;
           try {
             if (motionOn()) { await animate(before, action, sound, own, chain.combo); if (own === generation && !skipped) foley.place(); }
@@ -1425,6 +1487,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       setHover(null);
       endIntro();
       releasePose();
+      aim.cancel();
       disposed = true; generation++; busy = false;
       stopCues(); for (const end of [...skips]) end(); skips.clear(); clearTimeout(lostTimer); scene.clearHitStop();
       page.removeEventListener('visibilitychange', hideMovement);

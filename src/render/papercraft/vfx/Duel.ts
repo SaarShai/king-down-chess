@@ -2,6 +2,17 @@ import * as THREE from 'three';
 import { BOARD_HALF, TILE_SIZE } from '../types';
 import type { PaperSceneHost } from '../types';
 import type { PlainMarks } from '../../plain-marks';
+import type { RuntimeBank } from '../../painted/character-runtime.mjs';
+
+// An authored turn or attack already faces the target. Only turn a standing
+// cutout, including when the art is cold, the opponent moves or the board flips.
+export function facingScale(bank: Pick<RuntimeBank,'character'|'kind'> | null | undefined, x: number) {
+  if (!bank || bank.kind !== 'still' || !x) return 1;
+  const name = bank.character;
+  if (name === 'king-spirit' || name === 'guard' || name === 'symbol') return 1;
+  const left = name === 'archer' || name === 'maester' || name === 'rook';
+  return (x < 0) === left ? 1 : -1;
+}
 
 // An actor ring lifts its tile. Release it with the fighter's feet, or the stone
 // hides the Archer's legs as she draws. Keep legal targets, check and shove landings.
@@ -42,10 +53,10 @@ export class DuelLens {
 
   start(): void { this.strength = 0; }
 
-  lean(strength: number, a: THREE.Vector3, b: THREE.Vector3): void {
+  lean(strength: number, a: THREE.Vector3, b: THREE.Vector3, along = .63): void {
     if (strength <= this.strength) return;
     this.strength = strength;
-    this.focus.lerpVectors(a, b, 0.63);
+    this.focus.lerpVectors(a, b, along);
   }
 
   finish(): void {

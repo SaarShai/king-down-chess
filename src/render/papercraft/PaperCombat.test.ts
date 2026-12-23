@@ -3,7 +3,7 @@ import { A, B, G, K, L, M, N, O, P, Q, R, S, T, type Move, type PieceType, type 
 import { DEFAULT_PAPER_TIMELINES } from './vfx/PaperVfx';
 import { FEEL, FEEL_PORT } from './feel-mix';
 import {
-  CHECKMATE_DESIGNS, FLAT_LEAN, KING_FALL_MS, PIECE_CHOREOGRAPHY, PIECE_NAMES, SWAP_ARC, TIMING, beastComboChoreography, checkmateVfxId, facingFor, pieceNameOf, planCheckmateBow, planMoveBeatSheet,
+  CapturePlans, CHECKMATE_DESIGNS, FLAT_LEAN, KING_FALL_MS, PIECE_CHOREOGRAPHY, PIECE_NAMES, SWAP_ARC, TIMING, beastComboChoreography, checkmateVfxId, facingFor, pieceNameOf, planCheckmateBow, planMoveBeatSheet,
   resolveStrikeVfx, type BeatName, type BeatStep, type MoveBeatSheet, type PieceName,
 } from './PaperCombat';
 
@@ -31,6 +31,26 @@ function wellTimed(s: MoveBeatSheet) {
 }
 
 const CODES: Record<PieceName, PieceType> = { king: K, queen: Q, rook: R, bishop: B, knight: N, pawn: P, archer: A, beast: S, paladin: L, ogre: O, maester: M, guard: G };
+
+describe('preparing captures', () => {
+  it('reuses only the selected attack and direction, never the extra beats of a power or a chain', () => {
+    const prepared = new CapturePlans();
+    for (const code of [white(S), black(A), white(Q)]) {
+      const before = position({ d4:code, e5:code === black(A) ? white(P) : black(P) });
+      const move = mv('d4',code === black(A) ? 'd4' : 'e5',{captures:[sq('e5')]});
+      expect(prepared.read(before,move,false)).toBeUndefined();
+      prepared.prepare(before,move.from,sq('e5'),false,KINGS);
+      const sheet = prepared.read(before,move,false);
+      expect(sheet).toEqual(plan(before,move));
+      expect(prepared.read(before,move,false)).toBe(sheet);
+      expect(prepared.read(before,move,true)).toBeUndefined();
+      expect(prepared.read(before,{ ...move, power:'strike' },false)).toBeUndefined();
+      expect(prepared.read(before,{ ...move, selfRemove:true },false)).toBeUndefined();
+      expect(prepared.read(before,{ ...move, captures:[sq('e5'),sq('f6')] },false)).toBeUndefined();
+      expect(prepared.read(before,{ ...move, to:sq('a4') },false)).toBeUndefined();
+    }
+  });
+});
 
 describe('PIECE_CHOREOGRAPHY', () => {
   it('covers all twelve pieces', () => {

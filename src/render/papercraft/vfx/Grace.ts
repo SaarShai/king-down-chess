@@ -24,13 +24,29 @@ export function feather(b: Brush, x: number, y: number, dx: number, dy: number, 
 }
 
 /** Gold first gathers on the painted hammer, then races down the seams of the stone. */
-export function hammer(ink: StrikeInk, p: Vector2, foot: Vector3, ms: number, lead: number) {
+export function hammer(ink: StrikeInk, p: Vector2, foot: Vector3, ms: number, lead: number, raised?: Vector2) {
   const { air, floor } = ink;
   const glow = smooth(1+ms/lead)*(1-smooth(ms/152));
   air.spot(p.x,p.y,.67,.64,gold,glow*.58);
   air.spot(p.x,p.y,.32,.33,cream,glow*.4);
   air.streak(p.x-.52,p.y,1.03,0,.017,white,glow);
   air.streak(p.x,p.y-.38,0,.76,.023,white,glow);
+  if (raised && raised.y>.32 && ms>-.06*lead && ms<95) {
+    // The head sweeps almost a square between two paintings. Trace its
+    // curved path into the blow, and leave the victim clear on the rebound.
+    const fade = 1-smooth(ms/95);
+    const side = raised.x<0 ? 1 : -1;
+    for (const w of [.135,.044]) {
+      let ax = raised.x, ay = raised.y, bx = ax, by = ay;
+      for (let i=1;i<=12;i++) {
+        const u = i/12, k = 1-(1-u)**2, wide = w*Math.sin(u*Math.PI);
+        const x = raised.x+(p.x-raised.x)*k, y = raised.y+(p.y-raised.y)*u*u;
+        const a = side*wide*u, b = wide*(1-u);
+        air.quad(ax,ay,bx,by,x-a,y-b,x+a,y+b,w>.1 ? brass : cream,fade*(.16+.57*u),.1);
+        ax=x+a; ay=y+b; bx=x-a; by=y-b;
+      }
+    }
+  }
   floor.tile(foot.x,foot.z);
   if (ms<0) {
     const k = glow * smooth(1+ms/136);
