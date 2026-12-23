@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { Game } from '../../game';
 import { parseSq } from '../../rules/engine';
 import { rulesOf } from './saved';
-import { controlReason, mercyMate, mercyShield } from './rule-reasons';
+import { controlReason, enemyRule, mercyMate, mercyShield } from './rule-reasons';
+import { DraftTurn } from './turn';
 
 function position(fen: string, power: 'DeathTouch' | 'Darkness' = 'DeathTouch') {
   const game = new Game('RNBQKBNR', rulesOf('both', [
@@ -11,6 +12,20 @@ function position(fen: string, power: 'DeathTouch' | 'Darkness' = 'DeathTouch') 
   game.load(game.context.fromFen(fen));
   return game;
 }
+
+it('explains check without giving away when to stop the Beast in Trap the King', () => {
+  const game = new Game();
+  game.load(game.context.fromFen('2s5/KPk5/1N6/2N5/1P6/8/8/8 b - - 0 1'));
+  const turn = new DraftTurn(game), beast = parseSq('c8'), king = parseSq('a7');
+  const rule = () => enemyRule(game.context, turn.position, king, 'Move one safe square.');
+  expect(rule()).toBe('Move one safe square.');
+  turn.bite(beast, parseSq('b7'));
+  expect(turn.at(beast, king)).toHaveLength(0);
+  expect(rule()).toBe('You never capture the King. Trap him.');
+  expect(turn.targets(beast)).toContain(parseSq('b6'));
+  turn.undo();
+  expect(rule()).toBe('Move one safe square.');
+});
 
 it('explains Control with the friendly piece that matches the actual capture', () => {
   const game = position('1nrq3k/6pp/8/5Q2/8/7P/5PP1/6K1 b - - 0 9');

@@ -27,7 +27,7 @@ import { DuelLens } from './Duel';
 import { flightMs } from './Arrow';
 import { skidMarks } from './Stone';
 import { frostCast, frostTimeline } from './Ice';
-import { castElement, elementInk } from './Elements';
+import { castElement, elementInk, isPowerStep } from './Elements';
 import { grace, ASCENT_MS } from './Grace';
 import { PAPER_SPELLS } from './paper-spells';
 import { PAPER_KING_POWERS } from './paper-king-powers';
@@ -935,7 +935,13 @@ export class PaperVfx {
 
   play(id: string, o: PaperVfxPlayOptions = {}): PaperVfxHandle {
     if (this.disposed) throw new Error('PaperVfx is disposed');
-    const timeline = this.timeline(id), now = this.time;
+    const now = this.time;
+    let timeline = this.timeline(id);
+    // A walking power borrows the glide clock. It has no delayed cast, lens or board recoil.
+    if (o.rideMs && o.actor && isPowerStep(id)) {
+      const impact = o.rideMs / (o.pace ?? 1);
+      timeline = { ...timeline, beats: { cast:0, impact }, tracks: [{ id:'stride', type:'shock', beat:'cast', toMs:impact }] };
+    }
     const { run, finished } = this.plan(timeline,o);
     const { startedAt } = run;
     this.running.push(run);
