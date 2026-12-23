@@ -980,9 +980,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (skipped || disposed) return;
     if (bank && motionOn() && !reduced) card.piece.play(bank, bank.kind === 'movement' ? { durationMs: ms }
       : { loop: true, durationMs: stepPace && bank.durationMs * stepPace });
-    if (ms) opts?.stride?.(ms);
     const arcRatio = ms && opts?.lift ? opts.lift(ms) : hopRatio || c.walkHop || 0;
-    await glide(card.piece, from, to, ms, arcRatio > 0 && !reduced ? TILE_SIZE * arcRatio * hopScale : 0, stopShort, 0, opts?.curve ?? ease);
+    const walk = glide(card.piece, from, to, ms, arcRatio > 0 && !reduced ? TILE_SIZE * arcRatio * hopScale : 0, stopShort, 0, opts?.curve ?? ease);
+    if (ms) opts?.stride?.(ms);
+    await walk;
   }
 
   /** A timeline's delay so its contact lands at contactMs (contactLeadMs: the lunge skins and the Beast tiers 550, the shot 650). */
@@ -1064,8 +1065,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (thump && j.thump && !(name === 'knight' && armour)) cues.landThump();
     };
     // Each King power and card on its own paper timeline (plus MirrorB shards when mirrored); a plain strike on the piece's own.
-    // The free step already carries its shield on the paper figure.
-    const powerVfxs = decrees.stage && !action.power && tag === 'Firewall' ? [] : actionVfxList(rules, before, action, design);
+    // A follow-up uses the piece's own walk or strike. The card opened on the first step.
+    const powerVfxs = decrees.stage && !action.power && (tag === 'Firewall' || tag === 'Haste') ? [] : actionVfxList(rules, before, action, design);
     const mirrorVfx = powerVfxs.find(id => id === 'card-mirrorb') ?? null;
     const powerVfx = powerVfxs.find(id => id !== 'card-mirrorb') ?? mirrorVfx;
     const kingPower = playsElementCue(action, powerVfx, mirrorVfx);
@@ -1075,8 +1076,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const showPower = () => { burstShown = true; if (kingPower) cues.kingElement(design); };
     const cast = decrees.stage?.begin(before, action, factor());
     if (cast) {
-      showPower(); // The king or card acts before the piece's own strike clock.
-      await wait(cast.lead);
+      if (!cast.stride) showPower(); // March keeps its cue on the first step.
+      if (cast.lead) await wait(cast.lead);
       if (!live()) return;
     }
     const playMirror = () => { if (mirrorVfx && !mirrorShown && fx()) { mirrorShown = true; vfx.play(mirrorVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
@@ -1322,6 +1323,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             return arc.height;
           },
         } : { curve: moveCurve, stride(rideMs) {
+          if (cast?.stride) { showPower(); cast.stride(rideMs, () => where.get(mover.piece)?.z); return; }
           if (burstShown || !fx() || !isPowerStep(powerVfx)) return;
           playMirror(); showPower();
           vfx.play(powerVfx, { actor: mover.piece, toSquare: action.to, rideMs });
@@ -1350,7 +1352,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
    * dust veil and his own flourish), rebounds and rests. Behind the thick veil his card becomes his painted lying figure.
    * Every beat runs in the card's own tick, so the slam, the sound and the dust share one frame. He stays down (layFallen).
    */
-  async function layKing(square: number, animated: boolean, own: number): Promise<void> {
+  async function layKing(square: number, animated: boolean, own: number, still = false): Promise<void> {
     const live = () => own === generation && !skipped && !disposed;
     const card = cards.get(square);
     if (!card || !live()) return;
@@ -1367,6 +1369,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       }).catch(() => {});
       return;
     }
+    if (still) { layFallen(); return; } // Review restores the last pose, without another blow or cue.
     // His painted bow: its sheet loads with the mating move (movesSheets); a late one waits a little here.
     if (!card.symbol && !momentFor(card, key)) await wait(loadSheet(key), 400);
     if (!live() || cards.get(square) !== card) return;
@@ -1525,7 +1528,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       try {
         if ('kind' in action) {
           if (action.kind === 'check') { lit = { check: action.square }; drawMarks(); snd.check(); }
-          else await layKing(action.square, motionOn() && !reduced, own);
+          else await layKing(action.square, motionOn() && !reduced, own, action.still);
         } else {
           const silent = action.power === 'freeze';
           const chain = nextBeastChain(beastChain, before, action);

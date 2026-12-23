@@ -71,8 +71,9 @@
   position: absolute; width: 46%; height: 46%; bottom: -4%; right: -8%; border-radius: 50%; color: #162525;
   background: #fff4b8; border: 1px solid #613d19; stroke-width: 3;
 }
-.play-game[data-seal=wall] .play-reader:has(.first-answer) > :not(.first-answer) { visibility: hidden; }
+.play-game[data-seal=wall] .play-reader:has(.first-answer) { visibility: hidden; }
 .first-answer {
+  visibility: visible;
   position: absolute; inset: 0 5px; display: grid; align-content: safe center; margin: 0; color: var(--parchment);
   font: 700 clamp(1rem, 4.7vw, 1.25rem)/1.18 var(--font-reading); text-wrap: balance;
 }

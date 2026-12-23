@@ -1,5 +1,6 @@
 import type { Game } from '../../game';
 import type { Board, Move, Position } from '../board-api';
+import type { ReviewTable } from '../crown/replay';
 import { button, closeX } from '../ui/kit.js';
 import { mark } from './insignia';
 import { mergeMarks, resultMarks, stateMarks } from './marks';
@@ -32,6 +33,7 @@ export function stopText(frame: ReturnType<ReturnType<typeof recording>['frame']
 
 type ReplayOptions = {
   game: Game; board: Board; anchor: HTMLElement; verdict: string;
+  fall?: ReviewTable;
   reduced(): boolean; current(): boolean; restore(): void;
   describe(pos: Position, move: Move): string;
   show(dialog: HTMLDialogElement): void; close(): void;
@@ -182,4 +184,8 @@ export function openRecording(o: ReplayOptions) {
   document.addEventListener('visibilitychange', visibility);
   if (o.reduced()) draw(length);
   else { index = ending; play(); }
+  const { fall } = o;
+  if (fall) void import('../crown/replay').then(({ offerFall }) => {
+    if (active()) offerFall(dialog, strip, fall, { game, view: board, active, pause, restore: () => draw(index) });
+  }).catch(() => {}); // The recorded moves work offline, even before the first film.
 }
