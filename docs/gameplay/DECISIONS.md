@@ -12,7 +12,7 @@ Neither is a release receipt. A merge does not tell us which build a player has.
 This covers ordinary Bot matches on the website. The Gauntlet, the match server and the plugin keep their Bot.
 
 - **Crown offer:** On his tenth turn or later, the Bot offers his crown after four turns in a row at least six points behind. His search must also see him eight points behind. The player needs a Queen, Rook or Pawn, and the Bot must have no mate, draw or won piece at hand. After “Play on” he waits ten turns.
-- **Finish:** Five points ahead, Friendly and Focused search up to six plies and drive the king to the edge. Focused changes nothing else. Fierce and Sovereign Boss choose the same moves as before.
+- **Finish:** Five points ahead, Friendly and Focused search up to six plies and drive the king to the edge. On a slow phone, both now make the same human choice as on a fast one. Fierce and Sovereign Boss choose the same moves as before.
 - **Friendly:** He overlooks more of his own captures and more often plays a second-best move. A slip costs less than a Rook and never puts a piece where a plain capture takes it. He always takes back and always sees an attack on his Queen.
 
 Scripted players on the first army measured it, 300 matches per row. The newcomer script overlooks some replies.
