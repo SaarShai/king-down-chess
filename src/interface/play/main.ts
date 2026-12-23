@@ -1299,8 +1299,10 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; const own = generation; engine.cancel(); stopCoach(); endEntry(); endCardFlight(); cancelCheckPulse(); endReply = null;
   // A rematch keeps the board and its loaded art: no new load, so no empty frame.
   const trap = screen?.dataset.trap === 'opening';
-  const nextStyle = (!board || resumed?.game !== game) && styles.next();
-  const keep = nextStyle || fromHome || freshDraft || gauntletActive && !screen?.dataset.seal && !trap ? undefined : board;
+  // A pending change to or from Painted needs a new renderer before we
+  // decide whether a rematch or a lesson can reuse the current table.
+  if ((!board || resumed?.game !== game) && styles.next()) { board?.dispose(); board = undefined; }
+  const keep = fromHome || freshDraft || gauntletActive && !screen?.dataset.seal && !trap ? undefined : board;
   const sameSeat = keep && gauntletPrompt && (screen.dataset.seal || trap && !resources.length) && resumed?.player === player && !scrollOpen;
   if (sameSeat) cells[cursor].tabIndex = -1;
   if (!keep) { board?.dispose(); board = undefined; }
