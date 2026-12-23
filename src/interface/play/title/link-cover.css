@@ -1,0 +1,49 @@
+/* The cover of a piece link (next.html): the piece, the line of its share card and a quiet loading mark, until the
+   scene stands. Home waits behind it, out of sight and out of reach, so that no Home shows first. */
+/* The same face as ui/tokens.css, declared here so that the cover's text does not change its letters later. */
+@font-face { font-family: 'Alegreya Sans'; src: url('/fonts/alegreya-sans-regular-latin.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+#link-cover[hidden] { display: none; }
+/* The painting of the opening lies under the cover: it need not load first. */
+html body:has(> #link-cover:not([hidden]))::before { content: none !important; }
+#link-cover:not([hidden]) {
+  position: fixed; z-index: 100; inset: 0; box-sizing: border-box; overflow: auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: clamp(8px, 2dvh, 18px);
+  padding: max(16px, env(safe-area-inset-top, 0px)) 20px max(16px, env(safe-area-inset-bottom, 0px));
+  background: radial-gradient(ellipse at 50% 42%, #19434a, #071c22 73%);
+  color: #fff4dd; text-align: center; font: 400 1.05rem/1.35 var(--font-reading, 'Alegreya Sans', system-ui, sans-serif);
+}
+body:has(.platform-message) #link-cover:not([hidden]) { display: none; }
+body:has(> #link-cover:not([hidden])) .play-home { visibility: hidden; }
+.link-title { width: min(40vw, 20dvh, 200px); aspect-ratio: 398 / 219; object-fit: contain; }
+.link-piece {
+  width: min(70vw, 300px); height: min(34dvh, 300px); object-fit: contain; object-position: bottom;
+  filter: drop-shadow(0 10px 14px #02101499);
+}
+.link-piece.pixel { image-rendering: pixelated; }
+.link-line {
+  margin: 0; max-width: 18ch; text-wrap: balance;
+  font: 700 clamp(1.4rem, 6.4vw, 2rem)/1.22 Cinzel, 'Trajan Pro', 'Times New Roman', serif;
+}
+.link-state { margin: 0; color: #c4d5d2; }
+.link-mark { display: flex; gap: 12px; margin: 0; height: 9px; align-items: center; }
+.link-mark i { width: 7px; height: 7px; rotate: 45deg; background: #e8c078; opacity: .35; animation: link-wait 1.2s ease-in-out infinite; }
+.link-mark i:nth-child(2) { animation-delay: .2s; }
+.link-mark i:nth-child(3) { animation-delay: .4s; }
+@keyframes link-wait { 40% { opacity: 1; } }
+.link-stopped .link-mark { visibility: hidden; }
+.link-again[hidden] { display: none; }
+.link-again {
+  min-height: 48px; padding: 0 28px; cursor: pointer; touch-action: manipulation;
+  font: 700 1.1rem/1 var(--font-reading, 'Alegreya Sans', system-ui, sans-serif); color: #2a2622;
+  border: 1px solid #604a2b; border-radius: 999px; background: linear-gradient(180deg, #efd18a, #ebcb80 18%, #c9973f);
+}
+.link-home { display: inline-grid; place-items: center; min-width: 88px; min-height: 44px; color: #fff4dd; text-underline-offset: 4px; }
+.link-again:focus-visible, .link-home:focus-visible { outline: 3px solid #fff9ee; outline-offset: 3px; }
+@media (max-height: 510px) and (orientation: landscape) {
+  .link-title { display: none; }
+  .link-piece { height: 28dvh; }
+  #link-cover:not([hidden]) { gap: 6px; }
+}
+.link-gone { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { .link-gone { transition: opacity .2s ease-out; } }
+@media (prefers-reduced-motion: reduce) { .link-mark i { animation: none; opacity: .8; } }

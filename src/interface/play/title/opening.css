@@ -13,9 +13,13 @@
     linear-gradient(#011e27, #113a43 33%, #051d23 73%, #04151b);
   --foothills: linear-gradient(transparent 64%, #04161c4a 71%, #03141be6 89%, #03141b);
   --vista: url('/interface/dusk.webp');
+  /* A blurred copy of each painting, 48 px wide, inside this first stylesheet. It stands at the first paint in the
+     painting's own place, so the painting only sharpens it: nothing flashes or moves. */
+  --vista-low: url('data:image/webp;base64,UklGRvABAABXRUJQVlA4IOQBAACwCgCdASogABUAPhUIg0EhBgGABABRLYATplCOBvGPyA5ZLZrwA9TXiAbgD9h/1Vyx30AOkw/bn0gLlz+EvVXeAfY3KGZFS4SLx/Y/uR4TQ1dCHK3LS8ygeutz8vzAAP7/dQf+OfJ1zcV//x2vPucO042YgeQQ7aDTSlYC40v8u+DzP8dmScZSY+kUa3fP+O+KJB6Yg3rV0EjqNse/UH+80ulq/M/w5gZY3PhqdCgNDMvAAGoAKyssx/+Q8vlwn8f8wDxdD6suJ4nDA3uv9cH84aAl0IDDr/rtvm/r/xfzbLrKqgKuB+OW9zh8wKZX56daGBjzsNIj2S/QOkWZPsmQee6T1/4qR6szPpTDr7WjbIoFswMf+4W7+4E3iML4joel8Ea8D+jh1s/CHvO6BLwX79M/98xA2YR6eKd1hgl89vRakNeh+ccLd9TyFauh8+YZDnrMOyRJPve3/2Fz4Uu6k0NaYNsv8TJe0SoLlHZr176J1QYruouiXjBomAH+5wyhlG3gETXzu1+diWg2AiwuO9acvtgmb3ddngDEwkt3gFW2f+Pg5xsHlS9brHEUgmG3wt//TVRIpcwsu21U0It765+ihee/ka67s0fh4f40zntNBB5Lef+Xf+K+HW3YvWboAAAA');
 }
 @media (max-width: 640px) {
-  :root { --cloud-scale: 1.42; --vista: url('/interface/dusk-phone.webp'); }
+  :root { --cloud-scale: 1.42; --vista: url('/interface/dusk-phone.webp');
+    --vista-low: url('data:image/webp;base64,UklGRv4BAABXRUJQVlA4IPIBAACQCgCdASogABUAPhUIg0EhBgGABABRLYATplCOvPHfxg5ZLZq+Af27dAfaBli28Xfsx+xXtAXZ99A59/zseufgPEBawzegQj8dDKjOp08DEPGQMNabdCjsGE/cvwAA/vEi1binbnoOp8qk0qm9wg4Ae1JUr2o6STy6IMXP+ZfRBpgxREkB+iXY4SFPEj/GKNuD6M+WjD1yuYrDsnpPfFdvdGsPW7F1B78R4ZS7goSSGiiLsq8I7CE8bL+d//Y1vKIdHsKl7Pk6l6Tyld/0yGbSvUVchP/7C499WSOv6VbsGrweFnAItglS+u/1tO39xSSo+oBj8XZplNU+XfOu7oG+AYVkS00/1+UxO++ufk93pl83MdGgx+bYKXt9Nv/+sAN7IHj8DprOxhaGo7B4rIE0OIcf4eoxD4ThxtzWK/7T12ZaiNNWQuj7l6m6lydt/aPzWg/nGkTpyg1drDGY5cub5bNWRknf/67s/Ex7C642txaNmNf+JUfnIataW1e/bpxlxkXLeVH90h3VNgzY3F/GEIEb4sGGChBojoA05/i0Xa9Gc/aoxj+ss49gAgc65qDx/gqQZ/COvrJkSendlk67eosTjNNASGumOhxrFeOd1fSxQFjYJf7ZeLpuczI5e9sqn9kr+tf8DJmQ3Ya/OnyiAAA='); }
 }
 @media (max-aspect-ratio: 11/10) {
   :root {
@@ -37,8 +41,7 @@
   :root { --pass-height: calc(145dvh - 225px); --pass-width: min(100vw, 151dvh); }
 }
 
-/* Leave recovery messages alone.
-   The opaque dusk image doubles as a mask until the entire painting arrives. */
+/* Leave recovery messages alone. */
 body:has(> #app:empty), html[data-skin-pending] body:has(> #app > .play-home) {
   --show-opening: '';
 }
@@ -49,12 +52,9 @@ body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::before {
   content: var(--show-opening, none); position: fixed; inset: 0; pointer-events: none;
   --rise: calc(env(safe-area-inset-top, 0px) + var(--crown-top) - var(--arrival-lift, 0px));
   background: url('/interface/title.svg') center var(--rise) / var(--arrival-width, var(--crown-width)) auto no-repeat,
-    var(--foothills), var(--vista) center var(--pass-top) / var(--pass-width) var(--pass-height) no-repeat, var(--upper-sky);
+    var(--foothills), var(--vista) center var(--pass-top) / var(--pass-width) var(--pass-height) no-repeat,
+    var(--vista-low) center var(--pass-top) / var(--pass-width) var(--pass-height) no-repeat, var(--upper-sky);
 }
-/* Present the painting and the invitation together. Always acknowledge a keyboard
-   press or tap even if the image has not arrived. */
-body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::before,
-#opening:not(:focus-within):not(:has(:disabled)) { mask: var(--vista) center / 100% 100% no-repeat; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduce]) body::before {
     /* Match the wordmark at the first instant of crown-arrival (398 × 219). */
