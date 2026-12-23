@@ -88,6 +88,7 @@ import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy,
 import { powersIntro } from './rival/draft';
 import { botArt, crownArt, pieceArt, pixelArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
+import { mercyLimit } from './power-refusal';
 import { replyEffect, replyCheck, hasPowerReply } from './reply-effect';
 import { controlReason, enemyRule, mercyMate } from './rule-reasons';
 import { playScreen, showFilm, statusParts, type Art } from './home';
@@ -2246,6 +2247,7 @@ function tap(square: number, deliberate = true) {
       if (options.length > 1) { showChoice(square, options); return; }
       stage(options[0]); return;
     }
+    if (reason?.code === 'power') { refuseAt(reason.line); return; }
     if (draft.chain && !enemy) { refuseAt(refusalForTap(draft, source, square)); return; }
   }
   const own = draft.chain ? [] : draft.options(square);
@@ -3675,7 +3677,8 @@ function readerModel(looking?: number): ReaderModel {
     // Use the first quiet turn for either side. A check, puzzle or connection warning takes priority.
     const fight = idle && !gauntletActive && !onlineActive && !game.history.length ? battleAt(game) : undefined;
     if (reply) {
-      if (check.mine) m.title = form === 'wide' ? gameWords(check.lines[0]) : replyCheck(game.context, draft.position);
+      if (check.mine && check.lines[1] === mercyLimit) m.title = 'Check! Mercy bars this capture.';
+      else if (check.mine) m.title = form === 'wide' ? gameWords(check.lines[0]) : replyCheck(game.context, draft.position);
     } else if (fight) {
       m.state = ''; m.title = fight.title + '.';
       m.secondary = [line('play-instruction play-goal battle-line', `“${fight.line}”`)];

@@ -1,4 +1,5 @@
 import { kingDisplayName } from '../../king-label';
+import { adjacent, mercyLimit } from './power-refusal';
 import { checkersOf } from '../../move-text';
 import { boardStates } from '../../render/effects/states';
 import type { PlainMarks } from '../../render/plain-marks';
@@ -305,7 +306,25 @@ export function checkLines(rules: GameRules, pos: Position, viewer: Color = 0, r
     const theirs = rival && piece === 'King' ? rival : `${rival ?? 'Bot Brain'}’s ${piece}`;
     return `${colorOf(pos.board[sq]) === viewer ? 'your ' + piece : theirs} on ${sqName(sq)}`;
   };
-  const lines = ([viewer, viewer ^ 1] as Color[]).flatMap(side => rules.inCheck({ ...pos, turn: side }) ? checkersOf(rules, { ...pos, turn: side }).map(c => `Check: ${at(c.sq)} attacks ${at(c.king)}.`) : []);
+  const lines = ([viewer, viewer ^ 1] as Color[]).flatMap(side => {
+    const checked = { ...pos, turn: side };
+    if (!rules.inCheck(checked)) return [];
+    const attackers = checkersOf(rules, checked), power = rules.rules.kings[side ^ 1]?.power;
+    const mercy = side === viewer && rules.rules.kings[side]?.power === 'Mercy' && !rules.rules.mercyCaptures
+      && attackers.find(({ sq, king }) => adjacent(sq, king) && ![P, G].includes(typeOf(pos.board[sq])));
+    const lines = attackers.map(({ sq, king }) => {
+      const type = typeOf(pos.board[sq]);
+      if (side === viewer && power === 'DeathTouch' && type === K) return `Check: Death Touch from ${sqName(sq)} reaches your King on ${sqName(king)}.`;
+      if (side === viewer && power === 'Darkness' && type === P && rules.rules.darknessMoves) return `Check: the pawn on ${sqName(sq)} attacks straight ahead with Darkness.`;
+      return `Check: ${at(sq)} attacks ${at(king)}.`;
+    });
+    if (mercy) {
+      const index = attackers.indexOf(mercy);
+      lines.splice(index, 1);
+      lines.unshift(`Check from the ${nameOf(pos.board[mercy.sq])} on ${sqName(mercy.sq)}.`, mercyLimit);
+    }
+    return lines;
+  });
   return { mine: rules.inCheck({ ...pos, turn: viewer }), lines };
 }
 const passive: Partial<Record<string, { types: number[]; line: string }>> = {
