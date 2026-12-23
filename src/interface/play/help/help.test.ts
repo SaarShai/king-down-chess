@@ -118,6 +118,20 @@ describe('Refused taps', () => {
     expect(refusalReason({ draft, player: 0 }, { kind: 'end' })).toBeNull();
   });
 
+  it('names the first blocker on a refused line and keeps the other moves available', () => {
+    const game = draftAt('2n1k1bs/p2pap1p/8/4p1P1/8/3PPK2/2r3SP/5B2 w - - 1 21');
+    expect(board(game, 'h3', 'f1')).toEqual({ code: 'path', line: 'Your Beast on g2 blocks the path.' });
+    expect(board(game, 'e2', 'f1')).toBeNull();
+    expect(board(game, 'f2', 'f1')?.line).toBe('The Bishop moves diagonally.');
+    const file = draftAt('4k3/8/8/8/n7/P7/8/R3K3 w - - 0 1', {
+      ...POWERS_BALANCED, kings: [{ king: 'Mud', power: 'Leap' }, null], leapUses: 0,
+    });
+    expect(board(file, 'a4', 'a1')).toBeNull();
+    expect(board(file, 'a5', 'a1')?.line).toBe('Their Knight on a4 blocks the path.');
+    const rank = draftAt('3k4/8/8/8/8/8/2p1Q3/7K w - - 0 1');
+    expect(board(rank, 'a2', 'e2')?.line).toBe('Their Pawn on c2 blocks the path.');
+  });
+
   it('leaves a legal check reply alone and refuses Freeze and unsafe moves', () => {
     const draft = draftAt('k3r3/8/8/8/8/8/P7/4K3 w - - 0 5', { ...POWERS_BALANCED, hands: [['Freeze'], []] });
     expect(draft.game.inCheck).toBe(true);

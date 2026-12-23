@@ -140,3 +140,19 @@
   .crown-focus { left: 48.75%; top: 50%; width: min(60dvh, 82vw); }
   .crown-horizon { background-position: center, center, center 70%, center; }
 }
+
+.crown-flare {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+  width: min(122vw, 150dvh); aspect-ratio: 1.4;
+  background:
+    radial-gradient(ellipse 50% .76%, white 11%, #fff0b1d1 38%, transparent),
+    radial-gradient(ellipse .53% 49%, #fffff9 8%, #fff9e0de 50%, transparent),
+    radial-gradient(ellipse 50% 9%, white 4%, #fff7ce 10%, rgb(var(--fire) / .66) 38%, transparent),
+    radial-gradient(ellipse 11% 50%, white 4%, #fff7cee3 13%, rgb(var(--fire) / .67) 35%, transparent),
+    radial-gradient(ellipse closest-side, #fffdea 3%, rgb(var(--fire) / .72) 23%, transparent);
+}
+.crown-flare::before, .crown-flare::after {
+  content: ''; position: absolute; inset: 0; rotate: 41deg;
+  background: radial-gradient(ellipse 40% 1.5%, #fffefcda 6%, #fff4c36d 31%, transparent);
+}
+.crown-flare::after { rotate: -52deg; }
