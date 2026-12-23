@@ -800,6 +800,7 @@ export class PaperBoardScene implements PaperSceneHost {
     this.dirty = false;
     this.stats.draws++;
     this.syncFootAo();
+    this.pixels?.paint();
     if (this.shadowsDirty && this.renderer.shadowMap.enabled) {
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowsDirty = false;
