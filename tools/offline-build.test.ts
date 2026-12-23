@@ -185,13 +185,12 @@ it('loads the selection gestures with the match and each bow drawing on demand',
 
 it('defers the score, voices and spectators until their first use', () => {
   const { bundle, files } = fixture();
-  const examples = { music: 'tune-tense', voices: 'ogre-tap-1', crowd: 'murmur-b' };
   const audio: string[] = [];
-  for (const [name, sample] of Object.entries(examples)) {
+  for (const [name, folder, sample] of [['music', 'music', 'tune-tense'], ['voices', 'cast', 'ogre-tap-1'], ['crowd', 'crowd', 'murmur-b']]) {
     const code = 'assets/' + name + '.js';
     (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(code);
     bundle[code] = chunk(code, join(root, 'src/render/' + name + '.ts'));
-    audio.push(code, 'audio/' + name + '/' + sample + '.mp3');
+    audio.push(code, 'audio/' + folder + '/' + sample + '.mp3');
   }
   const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...audio, 'audio/music/notes.json']);
   for (const file of audio) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
