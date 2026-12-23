@@ -30,6 +30,20 @@ it('braces for a visible spell and leaves a capture to the impact reaction', () 
   expect(defend({ ...mine, captured: [{ square: 42, side: 1, piece: 'pawn' }] })).toBe(0);
 });
 
+it('keeps the Flame King’s fire for his power and sends both fire powers to the king', () => {
+  for (const you of [0, 1] as const) {
+    const team = you ? '-w' : '-b';
+    expect(costume({ kings: ['Flame', 'Flame'], you }))
+      .toMatchObject({ body: 'embers' + team, head: 'flame' + team, release: 'flare' + team, guard: 'parry' + team, charge: 'fire' });
+    for (const name of ['Strike', 'Haste'] as const) {
+      const cast = { ...freeze, by: you ? 0 as const : 1 as const, cast: { ...freeze.cast!, name } };
+      expect(source(cast)).toContain(you ? ' White King"' : ' Black King"');
+      expect(signal(cast, false)).toBe('cast');
+      expect(signal({ ...cast, cast: null }, false)).toBeNull();
+    }
+  }
+});
+
 it('makes a distinct gesture for each public action without echoing a card or the player', () => {
   expect(signal(freeze, false)).toBe('cast');
   expect(signal({ ...freeze, yours: true }, false)).toBeNull();

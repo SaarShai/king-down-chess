@@ -29,13 +29,28 @@
   inset: 1% auto auto 31%; width: 38%; aspect-ratio: 190 / 235;
 }
 .rival-seat[data-pose=frost] .rival-eyes { inset: 56.5% 25% 36.5%; }
-.rival-seat:is([data-pose=earth], [data-pose=frost]) .rival-flare { inset: 58% -25% 35%; }
+.rival-seat:is([data-pose=earth], [data-pose=frost], [data-pose=flame]) .rival-flare { inset: 58% -25% 35%; }
 .rival-seat[data-pose=frost] .rival-release {
   inset: 23% auto auto -10%; width: 110%; height: 76%; opacity: 0; transform-origin: 55% 24%;
   mask-image: linear-gradient(#000 72%, transparent 90%), linear-gradient(90deg, #000 40%, transparent 53%);
 }
 .play-game[data-rival=frost] { --power-light: #54eaff; }
 .rival-seat[data-pose=frost] .rival-charge { inset: auto auto 23% 22%; width: 19%; aspect-ratio: 124 / 175; }
+.rival-seat[data-pose=flame] .rival-armour { inset: 25% 0 auto; aspect-ratio: 480 / 368; mask-image: none; }
+.rival-seat[data-pose=flame] .rival-grip {
+  clip-path: polygon(25% 86%, 25% 69%, 73% 69%, 74% 100%, 25% 100%); transform-origin: 50% 90%;
+}
+.rival-seat[data-pose=flame] .rival-neck { inset: 2% auto auto 30%; width: 40%; aspect-ratio: 198 / 232; }
+.rival-seat[data-pose=flame] .rival-eyes { inset: 59% 21% 34%; }
+.rival-seat[data-pose=flame] .rival-eye { width: 44%; rotate: 16deg; }
+.rival-seat[data-pose=flame] .rival-eye + .rival-eye { rotate: -16deg; }
+.rival-seat[data-pose=flame] .rival-release {
+  inset: 26% auto auto 50%; translate: -50% 0; width: 145%; height: 70%; transform-origin: 50% 36%; opacity: 0;
+}
+[data-form=wide] .rival-seat[data-pose=flame] .rival-release { width: min(145%, 56cqw); }
+.play-game[data-form=wide][data-rival=flame] .play-opp:has(.play-power) .rival-seat { left: 54%; }
+.play-game[data-rival=flame] { --power-light: #ff6e12; }
+.rival-seat[data-pose=flame] .rival-charge { inset: auto auto 14% 36%; width: 28%; aspect-ratio: 144 / 182; }
 .play-opp:has(.play-power[data-spent=true]) .rival-charge { display: none; }
 .rival-charge::before, .rival-flight::before {
   content: ''; position: absolute; inset: -24% -47% -36%;
@@ -54,11 +69,11 @@
   mask-image: linear-gradient(90deg, transparent, #000 94%);
   clip-path: polygon(0 50%, 100% 0, 94% 50%, 100% 100%);
 }
-.play-game:is([data-rival=mud], [data-rival=frost]) .rival-order path { fill: #fffde6; }
-.play-game:is([data-rival=mud], [data-rival=frost]) .rival-order path:first-child {
+.play-game:is([data-rival=mud], [data-rival=frost], [data-rival=flame]) .rival-order path { fill: #fffde6; }
+.play-game:is([data-rival=mud], [data-rival=frost], [data-rival=flame]) .rival-order path:first-child {
   fill: none; stroke: var(--power-light); stroke-opacity: .32;
 }
-.play-game:is([data-rival=mud], [data-rival=frost]) .rival-order span {
+.play-game:is([data-rival=mud], [data-rival=frost], [data-rival=flame]) .rival-order span {
   background: radial-gradient(closest-side, white 3%, #fffae6 12%, var(--power-light) 27%, transparent);
 }
 .rival-seat:is([data-hidden], [data-check=player]) .rival-charge img { animation-play-state: paused; }
