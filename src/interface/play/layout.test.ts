@@ -96,8 +96,10 @@ it('places the phone History list below the turn row at any scroll of the game b
   expect(historyPanelBox(844, 669, 0)).toEqual({ top: 677, height: 176 });
   // With more room the list goes down to 10 px above the bottom.
   expect(historyPanelBox(932, 669, 0)).toEqual({ top: 677, height: 245 });
-  // 1280x800: the wide form holds the first move on one line, so the list fits and the screen has no scroll.
-  expect(historyPanelBox(800, 644, 0, true)).toEqual({ top: 652, height: 138 });
+});
+
+it('keeps History inside the rail after a scrolled phone rotates', () => {
+  expect(historyPanelBox(390, 386, 73, { top: 12, turnTop: 294 })).toEqual({ top: 12, height: 274 });
 });
 
 it('opens a panel below its control when 220 px fit above the floor, else above it', () => {

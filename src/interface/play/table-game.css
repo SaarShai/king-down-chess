@@ -479,6 +479,28 @@ body[data-page=game] #app { background: var(--night); }
   max-height: none; justify-content: center; gap: 6px;
 }
 .play-game[data-form=wide] .play-own:has(.play-hand) { gap: 8px; }
+/* On a side-by-side board, only the list scrolls. The board and turn controls keep their places. */
+.play-game[data-layout=wide][data-history-open=true] {
+  overflow: clip;
+  & > :is(.play-opp,.play-reader,.play-own) { visibility: hidden; }
+  & .play-scroll-panel[data-kind=history] {
+    height: var(--panel-height); padding: 0; border: 0; color: var(--ivory); container: history / inline-size;
+  }
+  &[data-form=compact] .play-scroll-panel[data-kind=history] {
+    padding: 8px 10px; border-radius: 12px; background: var(--night); box-shadow: var(--table-glaze);
+  }
+  & .play-panel-head { flex: none; min-height: 48px; border-bottom: 1px solid #efca8866; padding-bottom: 6px; }
+  & .play-panel-head h3 { letter-spacing: .04em; }
+  & .play-panel-body { flex: 1; padding: 12px 8px 6px; }
+  & .play-panel-body:focus-visible { outline: 2px solid var(--honey); outline-offset: -2px; }
+  & .play-panel-body h4 { color: var(--silver); font-size: 1rem; margin-bottom: 2px; }
+  & .play-panel-body p { font: 400 1.06rem/1.22 var(--font-reading); color: var(--ivory); padding: 0; border: 0; }
+  & .play-history-turn + .play-history-turn { margin-top: 10px; padding-top: 10px; border-color: #bad0cf38; }
+}
+@container history (width < 350px) {
+  .play-scroll-panel .play-panel-head { flex-wrap: wrap; }
+  .play-scroll-panel .play-panel-head h3 { flex-basis: 100%; }
+}
 .play-game[data-form=wide] .play-own:has(.play-hand) .play-power { min-width: 64px; padding-inline: 0; }
 .play-game[data-form=wide] .play-narrator .play-headline { font-size: 1.48rem; }
 .play-game[data-form=wide] .play-narr-copy > :is(p,div):not(.play-headline) { font-size: 1.14rem; }
