@@ -539,7 +539,7 @@ export class PaperBoardScene implements PaperSceneHost {
     if (!this.pieces.delete(p)) return;
     this.pieceTicks.get(p)?.(); this.pieceTicks.delete(p);
     p.root.removeFromParent();
-    p.root.scale.z = 1;
+    p.root.scale.setScalar(1);
     p.hingeGroup.scale.x = p.hingeGroup.scale.y = 1;
     this.markShadowsDirty();
     this.requestRender();
@@ -1111,10 +1111,18 @@ export class PaperBoardScene implements PaperSceneHost {
     const bases = this.compact ? this.bases ??= this.buildBases() : undefined;
     ao.count = 0;
     let baseCount = 0;
+    const turn = this.boardGroup.rotation.y, sin = Math.sin(turn), cos = Math.cos(turn);
     for (const p of this.pieces) {
       if (ao.count > 64 * 3 - 3 || baseCount >= 64) break;
       const stand = Math.min(1, Math.max(0, p.hingeP ?? 1));
-      if (!p.root.visible || stand < 0.05) continue;
+      if (!p.root.visible) continue;
+      // A little extra perspective on the far half. Scale about the foot, with its
+      // hit mesh and caster, continuously through glides and turns of the board.
+      const { x, z } = p.root.position;
+      const far = clampTo((x * sin - z * cos) / BOARD_HALF, 0, 1);
+      const k = 1 - far * (this.compact ? .05 : .08);
+      p.root.scale.set(k, k, k * (this.compact ? COMPACT_DEPTH : STANDEE_DEPTH));
+      if (stand < 0.05) continue;
       addFootLight(ao, p, stand, BOARD_Y + this.getTileLift(p.square));
       if (bases && stand >= 0.5 && p.square >= 0 && p.square < 64) {
         this.baseSquares[baseCount] = p.square;
