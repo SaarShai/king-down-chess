@@ -229,9 +229,11 @@ it('the New game card line names the shown cards in pool order at four', async (
   expect(cardSummary(['SkyLift', 'EarthQuake', 'Haste', 'IceWall'])).toBe('Both players get Ice Wall, Haste, Earth Quake and Sky Lift.');
 });
 
-it('announces Versus when the kings have no powers', async () => {
+it('introduces both kings and names only the powers in play', async () => {
   const { versusLine } = await import('./texts');
-  expect(versusLine('Spirit King', '', 'Shadow King', '')).toBe('Your Spirit King has no power. Bot Brain’s Shadow King has no power.');
+  expect(versusLine('Spirit King', '', 'Shadow King', '')).toBe('Your Spirit King faces Bot Brain’s Shadow King.');
+  expect(versusLine('Spirit King', 'Mercy', 'Earth King', 'March')).toBe('Your Spirit King with Mercy faces Bot Brain’s Earth King with March.');
+  expect(versusLine('Shadow King', '', 'Frost King', 'Freeze')).toBe('Your Shadow King faces Bot Brain’s Frost King with Freeze.');
 });
 
 it('names the next side of a rematch and replies to a decline', () => {

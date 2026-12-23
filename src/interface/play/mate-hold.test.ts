@@ -11,7 +11,7 @@ const declarations = parseSync(filename.pathname, source).program.body
 const page = transformSync(filename.pathname, declarations.map(node => source.slice(node.start, node.end)).join('\n')).code;
 afterEach(() => { vi.useRealTimers(); });
 
-function screen({ reduce = false, hidden = false, taken = false, start = true } = {}) {
+function screen({ reduce = false, hidden = false, taken = false, start = true, checkShown = false } = {}) {
   vi.useFakeTimers();
   const noop = () => {}, effect = () => ({ cancel: noop, finish: noop }), motion = { reduce };
   const play = vi.fn(() => new Promise<void>(() => {})), closeIn = vi.fn(effect);
@@ -35,7 +35,7 @@ function screen({ reduce = false, hidden = false, taken = false, start = true } 
     findKing: () => taken ? -1 : 60, kingSquare: () => 60,
     button: () => { const skip = { classList: { add: noop }, addEventListener: noop, focus: noop, remove: noop }; skips.push(skip); return skip; },
     screen: { append: vi.fn(), dataset: {}, isConnected: false }, boardBox: { append: vi.fn(), style: { setProperty: noop } },
-    cue: noop, pulse: noop, riseNarrator: noop, hold: noop, ease: { lin: (t: number) => t, out2: (t: number) => t }, shake: effect, burst: effect, at: noop, tween: effect,
+    checkShown, cue: vi.fn(), pulse: noop, riseNarrator: noop, hold: noop, ease: { lin: (t: number) => t, out2: (t: number) => t }, shake: effect, burst: effect, at: noop, tween: effect,
     later: (ms: number, run: () => void) => { const timer = setTimeout(run, ms); return { cancel: () => clearTimeout(timer), finish: noop }; },
     cells: Array.from({ length: 64 }, () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 80, height: 80 }) })),
     closeIn, reducedMotion: () => motion.reduce, document, AbortController,
@@ -62,6 +62,13 @@ const model = ({ ended, length, canFinish }: { ended: unknown; length: number; c
   draft: { length, canFinish, position: { board: [] }, armed: null }, armedResource: () => undefined, controls: { help: { textContent: '' } }, writer: { blocked: false, warning: '' },
   checkLines: () => ({ mine: false, lines: ['Check: your Rook on a8 attacks Bot Brain’s King on h8.'] }), turnState: () => 'Your turn.', freeText: () => '', stepLines: () => ['Your Rook moves from a3 to a8.'],
   line: (_: string, words: string) => words, text: { win: 'You win', loss: 'You lose', finish: 'End turn', ready: 'Your turn.' },
+});
+
+it('sounds the horn on a quick End turn only if the staged move has not sounded it', () => {
+  expect(screen({ checkShown: true }).scope.cue).not.toHaveBeenCalled();
+  const quick = screen().scope.cue;
+  expect(quick).toHaveBeenCalledExactlyOnceWith('check', expect.any(Object));
+  expect(screen({ reduce: true }).scope.cue).not.toHaveBeenCalled();
 });
 
 it('holds a checkmate 600 ms with the threat lines and one beat on the mated king, then the fall; the card comes even if the fall never ends', () => {

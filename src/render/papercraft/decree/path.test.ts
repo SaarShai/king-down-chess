@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { decreeOf } from '../../../interface/play/cast';
-import { arc, seams, visibleScars } from './path';
+import { arc, flightPath, mantleCentre, seams, visibleScars } from './path';
 
 it('opens the Burn painting on a capture and leaves a plain capture alone', () => {
   const move = { from: 18, to: 36, captures: [36] };
@@ -55,4 +55,34 @@ it('keeps the burned stone for one reply and erases only the undone cast', () =>
   expect(visibleScars(marks, 18)).toEqual(marks);
   expect(visibleScars(marks, 19)).toEqual([reply]);
   expect(visibleScars(marks, 20)).toEqual([]);
+});
+
+it('gives Flight, Sky Lift and both jumps a trajectory, including a Hop capture', () => {
+  const move={from:0,to:24,captures:[]};
+  expect(decreeOf({...move,power:'flight'})).toBe('Flight');
+  expect(decreeOf({...move,power:'skylift',to:18})).toBe('SkyLift');
+  expect(decreeOf({...move,power:'leap'})).toBe('Leap');
+  expect(decreeOf({...move,power:'vault',to:48,captures:[48]})).toBe('Vault');
+  expect(decreeOf({...move,power:'mimic'})).toBeUndefined();
+});
+
+it('separates both Sky Lift stones at the crossing and keeps their centres on the board', () => {
+  for (const from of [0, 1, 7, 18, 28, 47, 63]) for (let to=0;to<64;to++) {
+    if (to===from) continue;
+    const {main,second,height}=flightPath('SkyLift',from,to,false);
+    const x=((from&7)+(to&7)-7)/2, z=(7-(from>>3)-(to>>3))/2;
+    expect(Math.hypot(main.x-second.x,main.z-second.z)).toBeCloseTo(1.98);
+    expect(height).toBeGreaterThan(1.28);
+    for (const off of [main,second]) expect(Math.max(Math.abs(x+off.x),Math.abs(z+off.z))).toBeLessThan(3.52);
+  }
+});
+
+it('brings flights under the far phone header on either side and avoids a landing beside the caster', () => {
+  const far=flightPath('Flight',56,60,false);
+  expect(far.main.z).toBeGreaterThan(2);
+  expect(flightPath('Flight',7,3,true)).toEqual(far);
+  expect(flightPath('Leap',0,24,false).main.x).toBeGreaterThan(.65);
+  const actor={x:-3.5,y:3}, end={x:.5,y:2};
+  const x=mantleCentre({x:.5,y:3},actor,end);
+  for (const p of [actor,end]) expect(Math.abs(p.x-x)).toBeGreaterThan(1.54);
 });

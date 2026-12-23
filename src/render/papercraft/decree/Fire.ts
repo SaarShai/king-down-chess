@@ -113,12 +113,12 @@ export function impactFire(p: Paint, from: number, to: number, ms: number) {
   }
 }
 
-export function brand(p: Paint, square: number, u: number) {
+export function brand(p: Paint, square: number, u: number, color?: number) {
   const {x,z}=squareToWorld(square,p.scene.flipped);
   const stone=p.ink.floor.tile(x,z), k=Math.sin(Math.PI*u);
-  stone.spot(0,0,1.04,.96,0xff5e08,k*.74);
+  stone.spot(0,0,1.04,.96,color??0xff5e08,k*.74);
   for (let i=0;i<4;i++) {
     const a=i*Math.PI/2, dx=Math.cos(a)*.45, dy=Math.sin(a)*.45;
-    stone.streak(dx-dy,dy+dx,dy*2,-dx*2,.054,0xffc15d,k);
+    stone.streak(dx-dy,dy+dx,dy*2,-dx*2,.054,color??0xffc15d,k);
   }
 }

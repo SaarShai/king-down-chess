@@ -10,6 +10,7 @@ import '../../render/papercraft/Preview.css';
 import { crownResult, quietResult, showMate, skipHold } from '../crown/ending';
 import { flashCheck, survivors } from '../crown/check';
 import { mark as tableMark } from './insignia';
+import { kingPortrait } from './king-portrait';
 import { openRecording } from './match-replay';
 import { armyGroups, pieceFinder } from './piece-finder';
 import { watchPieceHold } from './piece-hold';
@@ -419,7 +420,8 @@ function refuse(message: string, square?: number, reason?: Refusal | null) {
   if (square != null && !freezeArmed()) cue('no');
   if (square != null) { const cell = cells[square]; cell.classList.remove('square-error'); void cell.offsetWidth; cell.classList.add('square-error'); }
   update();
-  if (reason && square != null) gameHelp?.showRefusal(reason, cells[square], helpAvoid());
+  // The reader already names a blocked path. Leave the intervening pieces visible.
+  if (reason && square != null && (reason.code !== 'path' || draft.length)) gameHelp?.showRefusal(reason, cells[square], helpAvoid());
   announce(message);
 }
 /** The choices that the person accepted: the stored setup and side choice, and the level of the saved game. */
@@ -1685,16 +1687,15 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
   const skip = button('Skip Versus', { onPress: () => leave(true) });
   skip.classList.add('play-sequence-skip');
   const side = (s: Color) => {
-    const king = game.context.rules.kings[s], box = el('div', 'vs-side'), portrait = figure(kingFile(s));
-    portrait.classList.add('vs-fig');
-    box.append(portrait, el('strong', 'vs-king', kingLabel(king?.king, s)),
-      el('b', 'vs-power', king ? POWER_NAME[king.power] : 'No power'));
-    box.append(el('small', 'vs-who', s !== player ? `${text.computer} · ${text[gameLevel]}` : ''));
+    const king = game.context.rules.kings[s], box = el('div', 'vs-side'), portrait = el('div', 'vs-fig setup-figure');
+    portrait.append(kingPortrait(king?.king, s));
+    box.append(portrait, el('strong', 'vs-king', kingLabel(king?.king, s)));
+    if (king) box.append(el('b', 'vs-power', POWER_NAME[king.power]));
+    box.append(el('small', 'vs-who', s !== player ? `${text.computer} · ${text[gameLevel]}` : `${text.you} · ${s ? 'Black' : 'White'}`));
     return box;
   };
-  const you = side(player), rival = side(cpu()), word = el('span', 'vs-mark', text.versus);
-  const rule = el('span', 'vs-rule'), ground = el('span', 'vs-ground');
-  stage.append(you, word, rule, rival, ground); card.append(stage, skip); screen.append(card);
+  const you = side(player), rival = side(cpu()), word = el('span', 'vs-mark setup-vs', text.versus);
+  stage.append(you, word, rival); card.append(stage, skip); screen.append(card);
   card.tabIndex = -1; card.focus({ preventScroll: true });
   const [k0, k1] = [game.context.rules.kings[player], game.context.rules.kings[cpu()]];
   announce(versusLine(kingLabel(k0?.king, player), k0 ? POWER_NAME[k0.power] : '',
@@ -1718,10 +1719,11 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
     leaving = true;
     cue('arrive'); pulse('light');
     const figures = [you, rival].map(box => box.querySelector<HTMLElement>('.vs-fig')!);
+    const labels = [word, ...stage.querySelectorAll<HTMLElement>('.vs-king, .vs-power, .vs-who')];
     const paths = figures.map((figure, i) => ({ from: at(figure), to: at(seatRings[i]) }));
     draw(360, t => {
       card.style.setProperty('--versus-ground', String(1 - t));
-      for (const part of [word, rule, ground, ...stage.querySelectorAll<HTMLElement>('.vs-king, .vs-power, .vs-who')]) part.style.opacity = String(Math.max(0, 1 - 3 * t));
+      for (const part of labels) part.style.opacity = String(Math.max(0, 1 - 3 * t));
       figures.forEach((figure, i) => {
         const { from, to } = paths[i];
         figure.style.transform = `translate(${(to.x - from.x) * t}px, ${(to.y - from.y) * t}px) scale(${1 - .86 * t})`;
@@ -1742,9 +1744,7 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
   if (reducedMotion()) { clear(); return loaded.then(() => {}, () => {}); }
   show(you, 0, 280, t => `translateX(${-40 * (1 - t)}px)`);
   show(rival, 90, 280, t => `translateX(${40 * (1 - t)}px)`);
-  show(ground, 0, 380, t => `scaleX(${t})`);
   show(word, 420, 150, t => `scale(${1.3 - .3 * t})`, ease.in3);
-  show(rule, 570, 260, t => `scaleY(${t})`);
   stage.querySelectorAll<HTMLElement>('.vs-king, .vs-power, .vs-who').forEach((node, i) =>
     show(node, 640 + i * 36, 220, t => `translateY(${8 * (1 - t)}px)`));
   schedule(280, () => { cue('knock', { volume: .6 }); pulse('medium'); });
@@ -2439,7 +2439,9 @@ function finalCheckCue(pos: Position) {
   cue('check', { volume: .69 }); pulse('warn');
   update();
   riseNarrator();
-  shake(ring, { amplitude: 5, ms: 340 }); burst('sparks', at(ring), { count: 8, ms: 400 });
+  if (pos.turn === player || !screen.dataset.rival) {
+    shake(ring, { amplitude: 5, ms: 340 }); burst('sparks', at(ring), { count: 8, ms: 400 });
+  }
   drawCheckIn(pos);
 }
 /** The check mark and its threat lines draw in (200 ms; at once in reduced motion). */
@@ -2457,9 +2459,9 @@ function drawCheckIn(pos: Position) {
  * The checkmate hold: the threat lines stand and the mated king takes one beat, then `then` runs (600 ms; reduced
  * motion: a plain 300 ms pause). A timer, not the effect clock, ends it: it also ends on a hidden page.
  */
-function holdMate(square: number, then: () => void, tracking = false): Effect {
+function holdMate(square: number, then: () => void, tracking = false, heardCheck = false): Effect {
   const reduce = reducedMotion(), beat = reduce || tracking ? undefined : closeIn(cells[square].getBoundingClientRect());
-  if (!reduce) cue('check', { volume: .37, pitch: .96 });
+  if (!reduce && !heardCheck) cue('check', { volume: .37, pitch: .96 });
   const end = () => { clearTimeout(timer); beat?.cancel(); if (mateHold === hold) mateHold = undefined; };
   const timer = setTimeout(() => hold.finish(), reduce ? 300 : 600);
   const hold: Effect = mateHold = { cancel: end, finish: () => { end(); then(); } };
@@ -2569,7 +2571,7 @@ function showResult(deadline = armResult()) {
   if (document.hidden || deadline.late) finish(true);
   // A mate (not a taken king, which has its own moment) holds first. Reduced motion: the board lays the King down in
   // the same call, with no motion, and the card comes at once.
-  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? finish(true) : fall(), !!scene));
+  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? finish(true) : fall(), !!scene, won && checkShown));
   else if (reducedMotion()) finish(true);
   else fall();
 }
@@ -2623,7 +2625,8 @@ function update() {
   pointNote?.clear();
   if (!board || !controls) return;
   delete screen.dataset.traceReply;
-  if (screen.dataset.hasHistory !== String(!!game.history.length)) layout();
+  // The result replaces the turn history. Keep the board still during the camera move.
+  if (!screen.dataset.finale && screen.dataset.hasHistory !== String(!!game.history.length)) layout();
   clockFrame();
   const net = onlineActive ? people?.controller?.state() ?? onlineState : undefined;
   if (onlineActive && onlineState) {
@@ -2917,6 +2920,10 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     else if (!gauntletActive && !timedOutGame && boardStyle !== 'pixel' && (resigned != null || outcome === 'draw'))
       quietResult(screen, boardBox, card, resigned != null ? 'resign' : 'draw', !back && pieceView !== 'symbols', motion === 'fast');
     detail.append(card);
+    if (!gauntletActive && game.status === 'checkmate' && boardStyle !== 'pixel' && pieceView !== 'symbols') {
+      const side = cpu(), king = game.rules.kings[side]?.king;
+      void import('../crown/court').then(({ atTable }) => atTable(card, king, side, won)).catch(() => {});
+    }
     if (!screen.dataset.finale || document.fonts.status === 'loading') void document.fonts.ready.then(fitResult);
     if (back || reducedMotion() || card.hasAttribute('data-crowned')) return;
     // The seal presses into the sheet once, then the light runs along Rematch.

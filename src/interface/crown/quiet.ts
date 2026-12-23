@@ -1,5 +1,5 @@
 import { layer } from './camera';
-import { settle } from './crest';
+import { settle } from './landing';
 import './quiet.css';
 
 /** Hold the crowns level on a draw. On resignation, lower the sword onto its cloth. */
