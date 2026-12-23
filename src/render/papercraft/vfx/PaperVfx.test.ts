@@ -115,6 +115,9 @@ describe('interrupting a capture', () => {
     const shot = vfx.play('paper-shot', { striker: archer, actor: archer, victim, fromSquare: 19, toSquare: 35 });
     expect(shot.beatDelayMs('release')).toBeCloseTo(276);
     expect(shot.beatDelayMs('contact')).toBeCloseTo(460);
+    expect(shot.elapsedMs()).toBe(0);
+    vfx.update(.08);
+    expect(shot.elapsedMs()).toBeCloseTo(80);
     runUntilRest(vfx);
     expect(vfx.layer.children).toEqual(children);
     expect(vfx.layer.children.every(o => !o.visible)).toBe(true);

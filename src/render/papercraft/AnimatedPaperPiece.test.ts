@@ -333,6 +333,19 @@ describe('AnimatedPaperPiece', () => {
     p.dispose();
   });
 
+  it('joins a swing at the board clock without shifting the end of the attack', async () => {
+    const { p } = piece();
+    await p.preload([ATTACK]);
+    let done = false;
+    p.play(ATTACK,{elapsedMs:150}).then(() => {done=true;});
+    await run(p,.3);
+    expect(p.currentFrameUrl).toBe('/character-runtime/assets/attack-E-6.webp');
+    expect(done).toBe(false);
+    await run(p,.42);
+    expect(done).toBe(true);
+    p.dispose();
+  });
+
   it('holds the last attack frame and resolves at the end of the clip', async () => {
     const { p } = piece({ bank: ATTACK });
     let done = false;

@@ -1,5 +1,7 @@
 import { frameAt, restBankOf, turnRoute, type RuntimeBank, type RuntimeFrame } from '../../painted/character-runtime.mjs';
 import { FEEL } from '../feel-mix';
+import type { AnimatedPaperPiece } from '../AnimatedPaperPiece';
+import type { PaperVfxHandle } from './PaperVfx';
 import { gripOf } from './Grip';
 
 // Reuse the painted lift after release. With room for the recovery poses,
@@ -102,13 +104,39 @@ export function weaponPoint(bank?: RuntimeBank | null, fraction?: number) {
   return (frameAt(clip, fraction*clip.contactMs!) as Gesture).tip ?? clip.strike.tip;
 }
 
+/** A cold reply can join the lift. Use the board clock to keep its contact
+ * frame in sync. After release, even the arrow's tail needs a steady hand. */
+export async function playSwing(piece: Pick<AnimatedPaperPiece,'play'>, effect: Pick<PaperVfxHandle,'done'|'elapsedMs'>,
+                                lead: number, lookup: () => RuntimeBank | null, warming: Promise<void> | null) {
+  let bank = lookup();
+  if (!bank && warming) {
+    await warming;
+    if (effect.done || effect.elapsedMs()>=lead*.42) return;
+    bank = lookup();
+  }
+  if (bank?.contactMs) void piece.play(bank, { durationMs:lead*bank.durationMs/bank.contactMs, elapsedMs:effect.elapsedMs() });
+}
+
 // The selection already reads the split character file. Keep only the gesture,
 // fetch only playable directions and never queue a decode on the capture tap.
 export class StrikePoses {
   private readonly shots = new Map<string, RuntimeBank>();
   private readonly bites = new Map<string, RuntimeBank>();
   private readonly strikes = new Map<string, Swing>();
+  private request?: AbortController;
   constructor(private readonly cache: { load(url:string): Promise<unknown>; has(url:string): boolean }) {}
+
+  cancel() { this.request?.abort(); }
+
+  // A reply, a replay or a quick tap may have no selection to prepare its gesture.
+  async warm(army: string, dir: string, character: string, read: (signal: AbortSignal) => Promise<unknown>) {
+    this.cancel();
+    const request = this.request = new AbortController();
+    try {
+      await read(request.signal);
+      if (!request.signal.aborted) await this.prepare(army,[dir],character);
+    } catch { /* The standing card has its own weapon and recoil. */ }
+  }
 
   remember = (banks: readonly RuntimeBank[]) => {
     for (const source of banks) {
@@ -119,8 +147,8 @@ export class StrikePoses {
         if (clip) this.strikes.set(source.character+source.army+source.facing,clip);
       }
       if (source.character === 'beast' && source.kind === 'attack' && source.facing === 'E') {
-        // The standing Beast and selection already give us the two open poses.
-        // Only the tooth-to-tooth painting is new. Let the hold keep it shut.
+        // The selection usually supplies the open pose. A reply without
+        // a selection needs both. Let the hold keep the jaws shut.
         const shut = source.frames.find(f => f.timeMs === source.contactMs);
         const open = source.frames.find(f => f.timeMs === 240);
         if (shut && open) this.bites.set(source.army, {
@@ -131,12 +159,12 @@ export class StrikePoses {
     }
   };
 
-  prepare(army: string, directions: string[], character: string): void {
+  async prepare(army: string, directions: string[], character: string) {
+    const urls = new Set<string>();
     if (character === 'beast' && directions.length) {
       const bite = this.bites.get(army);
-      if (bite) void this.cache.load('/character-runtime/' + bite.frames[0].url).catch(() => {});
+      if (bite) for (const f of bite.frames) urls.add(f.url);
     }
-    if (character === 'beast') return;
     const dirs = new Set(directions.map(d => direction(character,d)));
     // At most six uploads for the Archer and at most one per compass
     // direction for a Queen surrounded on every side.
@@ -145,17 +173,15 @@ export class StrikePoses {
         const bank = this.strikes.get(character+army+dir);
         if (!bank) continue;
         const budget = Math.max(1,Math.floor(6/dirs.size));
-        const urls = new Set(bank.frames.filter(f => f.priority<=budget).map(f => f.url));
-        for (const url of urls) void this.cache.load('/character-runtime/'+url).catch(() => {});
+        for (const f of bank.frames) if (f.priority<=budget) urls.add(f.url);
         continue;
       }
       const shot = this.shots.get(army + dir);
       if (!shot) continue;
       const order = [shot.frames[1],shot.frames[0],...shot.frames.slice(3)];
-      for (const f of order.slice(0,Math.max(1,Math.floor(6/dirs.size)))) {
-        void this.cache.load('/character-runtime/'+f.url).catch(() => {});
-      }
+      for (const f of order.slice(0,Math.max(1,Math.floor(6/dirs.size)))) urls.add(f.url);
     }
+    await Promise.allSettled([...urls].map(url => this.cache.load('/character-runtime/'+url)));
   }
 
   melee(character: string, army: string, dir: string): RuntimeBank | null {

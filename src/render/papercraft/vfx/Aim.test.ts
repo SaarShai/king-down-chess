@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Group, PerspectiveCamera, Vector2, Vector3 } from 'three';
 import type { RuntimeBank } from '../../painted/character-runtime.mjs';
-import { StrikePoses, castingPoint, chargeTurn, drawBow, weaponPoint } from './Aim';
+import { StrikePoses, castingPoint, chargeTurn, drawBow, playSwing, weaponPoint } from './Aim';
 import { StrikeInk } from './StrikeInk';
 import { arrowPath, drawStep } from './Arrow';
 import { facingScale } from './Duel';
@@ -34,6 +34,17 @@ describe('a bite from the other side', () => {
     expect(poses.bite('white')?.frames.map(f=>f.url)).toEqual(['shut','open']);
     expect(poses.bite('black')).toBeNull();
   });
+
+  it('prepares both jaws for an unselected reply, leaving the other army cold', () => {
+    const seen = new Set<string>();
+    const poses = new StrikePoses({ has: url => seen.has(url), load: async url => { seen.add(url); } });
+    poses.remember([{ ...attack('black','E'), character:'beast', contactMs:330,
+      frames:[{ url:'open',timeMs:240 },{ url:'shut',timeMs:330 }] }]);
+    poses.prepare('black',['SW'],'beast');
+    expect(poses.bite('black')?.frames.map(f=>f.url)).toEqual(['shut','open']);
+    expect(poses.bite('white')).toBeNull();
+    expect(seen.size).toBe(2);
+  });
 });
 
 function attack(army: string, facing: string): RuntimeBank {
@@ -47,6 +58,27 @@ function attack(army: string, facing: string): RuntimeBank {
 }
 
 describe('painted weapons', () => {
+  it('joins the early draw at its current frame and keeps late art out of the shot', async () => {
+    const bank = drawBow(attack('black','S'))!;
+    for (const [ms,done] of [[142,false],[200,false],[83,true]] as const) {
+      const play = vi.fn(async () => {});
+      let ready = false;
+      const loading = Promise.resolve().then(() => {ready=true;});
+      await playSwing({play},{elapsedMs:()=>ms,done},460,()=>ready ? bank : null,loading);
+      if (ms===142) expect(play).toHaveBeenCalledWith(bank,{elapsedMs:142,durationMs:bank.durationMs});
+      else expect(play).not.toHaveBeenCalled();
+    }
+  });
+
+  it('leaves the frames cold if a tap cancels the reply before the index arrives', async () => {
+    const load = vi.fn(async () => {});
+    const aim = new StrikePoses({load,has:()=>false});
+    const pending = aim.warm('white','S','archer',async () => aim.remember([attack('white','S')]));
+    aim.cancel();
+    await pending;
+    expect(load).not.toHaveBeenCalled();
+  });
+
   const bank = (character: string, facing: string, army='white') => ({
     ...attack(army,facing), character, contactMs:410,
     frames:[120,216,270,345,370,410,566].map(timeMs => ({ timeMs,url:facing+timeMs })),

@@ -733,6 +733,8 @@ export interface PaperVfxHandle {
   readonly done: boolean;
   /** Resolves when the timeline ends or is cancelled. */
   readonly finished: Promise<void>;
+  /** Time since play() on the board clock, including the delay and excluding pauses. */
+  elapsedMs(): number;
   /** ms from play() to the beat (null for an event beat not fired yet). */
   beatDelayMs(beat: string): number | null;
   /** Start an event beat now. */
@@ -875,7 +877,7 @@ export class PaperVfx {
     const inst: PaperVfxInstance = { timeline, anchors, worldAnchors, actor: o.actor, victim: o.victim, shared: { strike: !!o.striker } };
 
     const pace = o.pace ?? 1;
-    const startedAt = this.time + (o.delayMs ?? 0) / 1000;
+    const now = this.time, startedAt = now + (o.delayMs ?? 0) / 1000;
     // Shorten only the gathering time of a jab or chained bite. Contact still drives
     // the sound, hold, fall and next step from one clock.
     const rush = o.striker && !this.reducedMotion ? (id==='beast-maul-3' ? 78 : id==='beast-maul-2' ? 39 : id==='paper-lunge' ? 64 : 0) : 0;
@@ -902,6 +904,7 @@ export class PaperVfx {
     return {
       timeline, finished,
       get done() { return run.done; },
+      elapsedMs: () => (this.time - now) * 1000,
       beatDelayMs: (b) => (run.events[b] == null ? null : (run.events[b] - startedAt) * 1000),
       fire: (b) => { if (!run.done && run.events[b] == null) { run.events[b] = this.time; this.schedule(run); this.host.requestRender(); } },
       cancel: () => {

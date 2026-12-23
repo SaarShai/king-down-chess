@@ -1071,8 +1071,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
 
   // ----- animation -------------------------------------------------------------------------------------------------
   /** Play one bank (replaces the track). Resolves at its end (a loop never ends: resolves at once). */
-  play(bank: RuntimeBank, { reverse = false, loop = false, durationMs = bank.durationMs }: { reverse?: boolean; loop?: boolean; durationMs?: number } = {}): Promise<void> {
-    return this.playTrack([{ bank, reverse, loop, durationMs }]);
+  play(bank: RuntimeBank, { reverse = false, loop = false, durationMs = bank.durationMs, elapsedMs = 0 }: { reverse?: boolean; loop?: boolean; durationMs?: number; elapsedMs?: number } = {}): Promise<void> {
+    const end = this.playTrack([{ bank, reverse, loop, durationMs }]);
+    this.trackStart -= elapsedMs / 1000;
+    return end;
   }
   /** Play banks one after another; the last loops when it is an idle. */
   playTrack(clips: Clip[]): Promise<void> {
