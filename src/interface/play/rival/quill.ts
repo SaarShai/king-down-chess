@@ -1,4 +1,42 @@
 import type { Point } from './order';
+import { guideBounds, paperProjection } from '../board-cursor';
+
+/** The camera moves the nib. Keep the other end in the glove on desk, let it fly free on phone. */
+export function pin(grip: Point, end: Point, next: Point, wide: boolean) {
+  const dx = next.x - end.x, dy = next.y - end.y;
+  if (!wide) return [1, 0, 0, 1, dx, dy];
+  const x = end.x - grip.x, y = end.y - grip.y;
+  const d = x * x + y * y;
+  const a = 1 + (x * dx + y * dy) / d, b = (x * dy - y * dx) / d;
+  return [a, b, -b, a, (1 - a) * grip.x + b * grip.y, (1 - a) * grip.y - b * grip.x];
+}
+
+/** Project the marked square during the close-up. No layout reads in the frame loop. */
+export function follow(table: HTMLElement, layer: HTMLElement, flight: Animation, square: number,
+  field: DOMRect, tip: Point, end: Point, wide: boolean) {
+  const canvas = table.querySelector<HTMLCanvasElement>('.play-board-host[data-engine=papercraft] canvas');
+  if (!canvas) return;
+  const project = paperProjection(guideBounds.get(canvas)?.canvas ?? canvas.getBoundingClientRect());
+  if (!project) return;
+  let frame = 0, last = '';
+  function move() {
+    if (flight.playState === 'idle' || flight.playState === 'finished') return;
+    const p = project!(square);
+    const rise = Math.abs(p.y - project!(square ^ 8).y) / 4;
+    const next = { x: p.x - field.left, y: p.y - rise - field.top };
+    const matrix = pin(tip, end, next, wide).join(',');
+    if (matrix !== last) layer.style.transform = 'matrix(' + matrix + ')';
+    last = matrix;
+    frame = requestAnimationFrame(move);
+  }
+  // Let the board schedule its own camera tick first.
+  const launch = window.setTimeout(move, 112);
+  return () => {
+    clearTimeout(launch);
+    cancelAnimationFrame(frame);
+    layer.style.transform = '';
+  };
+}
 
 /** The nib touches the named piece. On a phone the king lets go so it can pass beside the moving piece. */
 export function stroke(start: Point, end: Point, actor: Point, width: number, wide: boolean, middle: number) {

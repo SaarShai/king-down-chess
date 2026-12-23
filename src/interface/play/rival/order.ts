@@ -1,4 +1,4 @@
-import { stroke } from './quill';
+import { follow, stroke } from './quill';
 import type { costume } from './gaze';
 
 type Commander = Extract<ReturnType<typeof costume>, { pose: 'shadow' | 'ivory' }>;
@@ -87,6 +87,9 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
   const spark = orderLight(table);
   const quill = new Image();
   quill.alt = ''; quill.className = 'rival-quill'; quill.draggable = false;
+  const layer = document.createElement('span');
+  layer.className = 'rival-pin';
+  let unpin: (() => void) | undefined;
   // The arm reaches sideways on the desk and down over the phone. Only decode the pose in use.
   const art = new Image();
   art.alt = ''; art.draggable = false;
@@ -97,6 +100,7 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
   const actions: Animation[] = [];
   const trail: Animation[] = [];
   function extinguish() {
+    unpin?.(); unpin = undefined;
     for (const action of trail.splice(0)) action.cancel();
   }
   function clear() {
@@ -110,7 +114,8 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     clear();
     if (ivory && !quill.src && table.querySelector('.play-rival-cards')) {
       quill.src = '/ui/rival/quill.webp';
-      table.append(quill);
+      layer.append(quill);
+      table.append(layer);
       void quill.decode().catch(() => {});
     }
     wide = next;
@@ -149,12 +154,15 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
       const cell = table.querySelector<HTMLElement>(`.play-square[data-square="${from}"]`)?.getBoundingClientRect();
       if (!cell) return clear;
       const actor = { x: cell.left + cell.width / 2 - field.left, y: cell.top + cell.height * .25 - field.top };
-      const path = stroke(tip, { x, y: y - piece.height * .1 }, actor, piece.width, wide, bounds.x + bounds.width / 2);
+      const end = { x, y: y - piece.height * .1 };
+      const path = stroke(tip, end, actor, piece.width, wide, bounds.x + bounds.width / 2);
       if (path) {
         quill.style.width = path.width + 'px';
         quill.style.height = path.height + 'px';
         // Card playback already runs the strike at fast speed in both motion settings.
-        trail.push(quill.animate(path.keys, { delay: 112 * rate, duration: path.duration }));
+        const flight = quill.animate(path.keys, { delay: 112 * rate, duration: path.duration });
+        trail.push(flight);
+        unpin = follow(table, layer, flight, square, field, tip, end, wide);
       }
     }
     return clear;
@@ -201,6 +209,6 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     return true;
   }
   return { point, order, ready, clear, extinguish, leave() {
-    clear(); spark.remove(); pose.remove(); quill.remove();
+    clear(); spark.remove(); pose.remove(); layer.remove();
   } };
 }

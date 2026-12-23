@@ -1,5 +1,16 @@
 import { expect, it } from 'vitest';
-import { stroke } from './quill';
+import { pin, stroke } from './quill';
+
+it('follows the marked square into a close-up with one end in the glove only on desk', () => {
+  const tip = { x: 860, y: 182 }, before = { x: 438, y: 380 }, after = { x: 408, y: 484 };
+  for (const wide of [true, false]) {
+    const [a, b, c, d, e, f] = pin(tip, before, after, wide);
+    expect(a * before.x + c * before.y + e).toBeCloseTo(after.x);
+    expect(b * before.x + d * before.y + f).toBeCloseTo(after.y);
+    expect(a * tip.x + c * tip.y + e).toBeCloseTo(wide ? tip.x : tip.x - 30);
+    expect(b * tip.x + d * tip.y + f).toBeCloseTo(wide ? tip.y : tip.y + 104);
+  }
+});
 
 it('touches the capture square and disappears before the king folds his hands', () => {
   const target = { x: 435, y: 376 }, actor = { x: 435, y: 126 };
