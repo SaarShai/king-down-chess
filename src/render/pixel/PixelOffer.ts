@@ -8,8 +8,8 @@ const FRAMES = atlas.frames as unknown as Record<string, Frame>;
 const PALMS: Record<string, readonly [number, number]> = { stratus: [56, 38], flame: [44, 31], frost: [53, 34], mud: [52, 38], shadow: [48, 41], spirit: [47, 36] };
 /** The sword that he lays on the floor before he kneels; the other kings carry none. */
 const SWORDS: Record<string, readonly string[]> = {
-  shadow: ['...oo.........................', '.ooogo.oooooooooooooooooo.....', 'ogggggoovvvvvvvvvvvvvvvvvoo...', '.ooogo.opppppppppppppppppppoo.', '...oo...oooooooooooooooooooo..'],
-  frost: ['....oo........................', '.oooiwo.ooooooooooooooooooo...', 'owwwwwioowwwwwwwwwwwwwwwwwwoo.', '.oooiwo.occccccccccccccccccoo.', '....oo...ooooooooooooooooooo..'],
+  shadow: ['....oo.......................', '.ooogoooooooooooooooooooo....', 'oggggggvvvvvvvvvvvvvvvvvvoo..', '.ooogopppppppppppppppppppppo.', '....oooooooooooooooooooooooo.'],
+  frost: ['....oo.......................', '.oooiooooooooooooooooooooo...', 'owwwwwiwwwwwwwwwwwwwwwwwwwoo.', '.oooiocccccccccccccccccccccco', '....oooooooooooooooooooooooo.'],
 };
 const METAL: Record<string, string> = { o: '#1b1024', g: '#f5b838', v: '#a98be0', p: '#6d4bb0', w: '#e8f7fd', i: '#a9cfe4', c: '#41d5e6' };
 /** The scene behind him: the row where he stands, and the last painted row of the floor. */
