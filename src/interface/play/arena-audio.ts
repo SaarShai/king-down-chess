@@ -127,7 +127,7 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     seen(() => {
       score.end();
       if (audible()) audience?.end(result, how === 'checkmate' || how === 'crown');
-      voices?.stop();
+      voices?.stop(false);
       if (result !== 'draw') {
         const won = result === 'win', name = cast && voices?.has(cast.kings[cast.you], won ? 'win' : 'lose') ? 'king' : 'guard';
         const you = cast?.you;

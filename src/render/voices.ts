@@ -65,14 +65,17 @@ export class Greetings {
 
 const clips = new Map<string, AudioBuffer>();
 const unavailable = new Set<string>();
-let loading: AbortController | undefined;
+/** The batch that loads now. `ended`: a new match or the end of one; the clip that loads still arrives, then the batch stops. */
+let loading: { cancel: AbortController; ended: boolean } | undefined;
+/** The next cast's batch, which starts when the ended batch has its last clip. */
+let queued: (() => void) | undefined;
 let active: { gain: GainNode; source: AudioBufferSourceNode } | undefined;
 let busyUntil = 0;
 let greetings = new Greetings();
 
 /** Fetch one clip at a time. */
 export function warm(board: Uint8Array, you: Color, king: KingName) {
-  if (loading || !isSoundEnabled() || document.hidden) return;
+  if (loading && !loading.ended || !isSoundEnabled() || document.hidden) return;
   const ctx = getSharedAudioContext();
   if (!ctx) return;
   const cast = new Set<string>();
@@ -81,24 +84,35 @@ export function warm(board: Uint8Array, you: Color, king: KingName) {
     if (name) cast.add(name);
   }
   const script = scriptOf(cast);
-  if (script.every(id => clips.has(id) || unavailable.has(id))) return;
-  const batch = loading = new AbortController();
+  if (loading) { queued = () => load(ctx, script); return; }
+  load(ctx, script);
+}
+
+function load(ctx: BaseAudioContext, script: string[]) {
+  if (loading || !isSoundEnabled() || document.hidden || script.every(id => clips.has(id) || unavailable.has(id))) return;
+  const batch = loading = { cancel: new AbortController(), ended: false };
   void (async () => {
     for (const id of script) {
-      if (batch.signal.aborted || !isSoundEnabled() || document.hidden) return;
+      if (batch.ended || batch.cancel.signal.aborted || !isSoundEnabled() || document.hidden) return;
       if (clips.has(id) || unavailable.has(id)) continue;
       const request = new AbortController(), cancel = () => request.abort();
       const timer = setTimeout(cancel, 6000);
-      batch.signal.addEventListener('abort', cancel);
+      batch.cancel.signal.addEventListener('abort', cancel);
       try {
         const response = await fetch(file(id), { signal: request.signal });
         if (!response.ok) { if (response.status === 404) unavailable.add(id); continue; }
         const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
-        if (!batch.signal.aborted) clips.set(id, buffer);
+        if (!batch.cancel.signal.aborted) clips.set(id, buffer);
       } catch { /* Keep the ordinary selection cue. Never wait to play a late line. */ }
-      finally { clearTimeout(timer); batch.signal.removeEventListener('abort', cancel); }
+      finally { clearTimeout(timer); batch.cancel.signal.removeEventListener('abort', cancel); }
     }
-  })().finally(() => { if (loading === batch) loading = undefined; });
+  })().finally(() => {
+    if (loading !== batch) return;
+    loading = undefined;
+    const next = queued;
+    queued = undefined;
+    next?.();
+  });
 }
 
 function start(id: string) {
@@ -201,5 +215,12 @@ onAccent((duration, cue) => {
 
 export function target(square?: number) { greetings.change(square); }
 export function move(action: DramaMove) { greetings.move(action); }
-export function stop() { loading?.abort(); loading = undefined; hush(); fade(); target(); }
-export function reset() { stop(); greetings = new Greetings(); turns = new Map(); busyUntil = owed = 0; accentAt = spokeAt = -Infinity; }
+/** Silence now. `cancel` also drops the clip that loads: sound or voices off, or a hidden page. A new match or the end of
+ * one passes false: that clip still arrives (the next match may need it, and WebKit reports each cancelled load), and no
+ * further clip of this batch loads. */
+export function stop(cancel = true) {
+  if (cancel) { loading?.cancel.abort(); loading = queued = undefined; }
+  else if (loading) loading.ended = true;
+  hush(); fade(); target();
+}
+export function reset() { stop(false); greetings = new Greetings(); turns = new Map(); busyUntil = owed = 0; accentAt = spokeAt = -Infinity; }

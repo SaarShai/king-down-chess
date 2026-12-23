@@ -67,6 +67,41 @@ it('loads only this side’s cast, skips a missing recording and cancels outstan
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
+it('lets the clip that loads arrive when a new match starts, then loads the next cast without fetching it again', async () => {
+  vi.stubGlobal('document', { hidden: false });
+  vi.stubGlobal('AudioContext', class { state = 'running'; decodeAudioData = async () => ({ duration: 1 }); });
+  setSound(true);
+  const signals: AbortSignal[] = [], answers: (() => void)[] = [];
+  const fetch = vi.fn((_url: string, { signal }: { signal: AbortSignal }) => {
+    signals.push(signal);
+    return new Promise(done => answers.push(() => done({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })));
+  });
+  vi.stubGlobal('fetch', fetch);
+  const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  warm(new Uint8Array([P, K]), 0, 'Stratus');
+  await settle();
+  expect(fetch.mock.calls.map(call => call[0])).toEqual(['/audio/cast/pawn-tap-1.mp3']);
+  // The exercise gives way to the battle, then to the full match: each start resets the voices and warms them again.
+  for (let i = 0; i < 2; i++) { reset(); warm(new Uint8Array([P, K, A]), 0, 'Stratus'); }
+  await settle();
+  expect(signals[0].aborted).toBe(false);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  answers[0]();
+  await settle();
+  expect(fetch.mock.calls.map(call => call[0])).toEqual(['/audio/cast/pawn-tap-1.mp3', '/audio/cast/king-sky-tap-1.mp3']);
+  // The end of a match lets its clip arrive too; sound off still cancels the clip that loads.
+  stop(false);
+  expect(signals[1].aborted).toBe(false);
+  answers[1]();
+  await settle();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  warm(new Uint8Array([P, K, A]), 0, 'Stratus');
+  await settle();
+  expect(fetch).toHaveBeenCalledTimes(3);
+  stop();
+  expect(signals[2].aborted).toBe(true);
+});
+
 it('has a recording for every line, a line for every recording, and a voice for every figure', () => {
   const lines = Object.entries(VOICE_LINES).flatMap(([name, moments]) => Object.entries(moments).flatMap(([moment, n]) => Array.from({ length: n }, (_, i) => `${name}-${moment}-${i + 1}.mp3`)));
   expect(readdirSync('public/audio/cast').sort()).toEqual(lines.sort());
