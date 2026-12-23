@@ -401,7 +401,7 @@
   .fg-demo-choices button:not(.fg-play):is([aria-pressed=true], [aria-selected=true], [aria-checked=true]) { background: #ecd9ab; box-shadow: inset 0 0 0 2px #a8742a; }
 
   /* the word Tap stands over the square, not over the king's face */
-  .fg-marker.tap { inset: auto auto calc(100% - 1px) 50%; translate: -50% 0; z-index: 3; }
+  .fg-marker.tap { inset: auto auto calc(100% - 1px) 50%; translate: -50% 0; z-index: 3; pointer-events: none; }
 
   /* power discs are struck coins */
   .king-choice img[src*='/powers/'], .fg-power-tabs img { border-radius: 50%; box-shadow: 0 0 0 1.5px #c98f3c, 0 0 0 2.5px #24130a, 0 3px 4px #000a; }
