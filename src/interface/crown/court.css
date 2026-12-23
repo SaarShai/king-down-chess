@@ -54,8 +54,9 @@
   width: min(52cqw, 260px, var(--rail-top) + var(--opp) - 3px); bottom: -12px;
 }
 @container opponent (width < 345px) {
-  .play-game .play-opp[data-court] .play-opponent-name { font: 700 1.02rem/1 var(--font-reading); }
-  .play-game .play-opp[data-court] .opponent-clock { font-size: .92rem; }
+  .play-game[data-form=compact] .play-opp[data-court] .play-opponent-group > strong { max-width: 38cqw; }
+  .play-game .play-opp[data-court] .play-opponent-name { font: 700 min(1.02rem, 6cqw, 18px)/1 var(--font-reading); }
+  .play-game .play-opp[data-court] .opponent-clock { font-size: min(.92rem, 6cqw, 16px); }
 }
 .play-game:not([data-form=wide]) .play-opp[data-court]::after {
   content: ''; position: absolute; bottom: 1px; left: 30%; right: 30%; height: 1px;
