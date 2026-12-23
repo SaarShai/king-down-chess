@@ -115,11 +115,11 @@
       display: block;
       z-index: auto;
       width: 7%;
-      height: 15%;
-      left: 14.6%;
-      top: 14%;
+      height: 27%;
+      left: 14.15%;
+      top: 5%;
     }
-    .kd-coals.east { left: 78.6%; }
+    .kd-coals.east { left: 79%; }
     .kd-coals::before, .kd-coals::after {
       content: '';
       position: absolute;
@@ -241,61 +241,46 @@
   position: absolute;
   z-index: -1;
   pointer-events: none;
-  /* Bind the painting to the projected front edge of the last stone course.
-     Preserve the bowl proportions and crop the lower steps on short screens. */
-  --lip: calc(16.6% - var(--return, 0%));
-  inset: 95.2% -8% auto;
-  transform: translateY(calc(-1 * var(--lip)));
-  aspect-ratio: 3;
-  background: linear-gradient(#030815 calc(var(--lip) - 3%), #04081791 calc(var(--lip) + 1%), transparent calc(var(--lip) + 7%)),
-    url('/ui/papercraft/landing.webp') center / 100% 100% no-repeat;
+  inset: 93% -8% auto;
+  height: 17%;
+  background: linear-gradient(#070b18ed, #070c1944 13%, transparent 22%), url('/ui/papercraft/landing.webp') center top / 100% 114% no-repeat;
   mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent),
     linear-gradient(transparent, #000 7%, #000 81%, transparent);
   mask-composite: intersect;
 }
-@media (451px <= width <= 500px) {
-  .play-board-host[data-engine=papercraft] > .kd-cliff { top: 94.45%; --return: 3.1%; }
-}
-@media (max-width: 450px) {
-  .play-board-host[data-engine=papercraft] > .kd-cliff { top: 95.7%; --return: 3.1%; }
+.play-game[data-layout=wide] .play-board-host[data-engine=papercraft] > .kd-cliff {
+  height: clamp(17%, calc(100dvh - var(--board-y) - var(--board) * .88), 31%);
 }
 .play-game[data-layout=portrait] .play-board-host[data-engine=papercraft] > .kd-cliff {
   /* The reader can use every line below the host. Keep the flames and fade out the last step. */
   mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent),
-    linear-gradient(transparent, #000 7%, #000 31%, transparent 43%);
+    linear-gradient(transparent, #000 7%, #000 41%, transparent 63%);
 }
 .play-game[data-layout=portrait][data-form=compact] .play-board-host[data-engine=papercraft] > .kd-cliff {
-  --lip: calc(22.5% - var(--return, 0%));
   mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent),
-    linear-gradient(transparent, #000 7%, #000 28%, transparent 34.5%);
+    linear-gradient(transparent, #000 7%, #000 34%, transparent 49%);
 }
-.play-game[data-layout=wide]:not([data-form=wide]) .kd-cliff { --lip: 19%; }
 .kd-cliff::before, .kd-cliff::after {
   content: '';
   position: absolute;
   width: 17%;
-  height: 43%;
-  left: 9.55%;
-  top: 5%;
-  transform-origin: 50% 62%;
-  background:
-    radial-gradient(ellipse 5% 21% at 50% 39%, #fffbc9, #ffb21aaa 55%, transparent),
-    radial-gradient(ellipse 4% 13% at 56% 45%, #fff8a9, #ff841b66 60%, transparent),
-    radial-gradient(ellipse closest-side, #fff6bd7c, #ffac3558 33%, #ff6d1638 58%, transparent);
+  height: 68%;
+  left: 9.15%;
+  top: -6.1%;
+  background: radial-gradient(ellipse closest-side, #fff6bdac, #ffac3566 33%, #ff6d163e 58%, transparent);
   opacity: .46;
 }
-.kd-cliff::after { left: 73.55%; }
+.kd-cliff::after { left: 74.1%; }
 @media (prefers-reduced-motion: no-preference) {
   .play-board-host[data-calm=false] > .kd-cliff::before,
   .play-board-host[data-calm=false] > .kd-cliff::after {
-    animation: kd-brazier 1.9s ease-in-out infinite alternate;
+    animation: kd-brazier 3.8s ease-in-out infinite alternate;
   }
-  .play-board-host[data-calm=false] > .kd-cliff::after { animation-delay: -1.7s; animation-duration: 2.2s; }
+  .play-board-host[data-calm=false] > .kd-cliff::after { animation-delay: -2.7s; animation-duration: 4.6s; }
 }
 @keyframes kd-brazier {
-  0%, 54%, 100% { opacity: .32; transform: rotate(17deg) scale(.89,.68); }
-  13%, 63% { opacity: .97; transform: rotate(28deg) scale(1.07,1.19); }
-  21%, 74% { opacity: .54; transform: rotate(11deg) scale(.96,.87); }
-  31%, 88% { opacity: .84; transform: rotate(21deg) scale(1.02,1.23); }
-  37%, 95% { opacity: .68; transform: rotate(31deg) scale(1.08,1.05); }
+  0%, 55%, 100% { opacity: .29; transform: scale(.9); }
+  18%, 68% { opacity: .8; transform: scale(1.13) translateY(-4%); }
+  38%, 80% { opacity: .49; transform: scale(1.04); }
+  45%, 87% { opacity: .7; transform: scale(1.08) translateY(-2%); }
 }
