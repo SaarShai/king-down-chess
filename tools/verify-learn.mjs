@@ -530,9 +530,9 @@ try {
     assert.equal(done.solved.length, 20);
     assert.ok(done.completedAt, 'completedAt is set');
     assert.match(await page.locator('.kd-learn-complete').innerText(), /All 22 solved!/i);
-    for (const name of ['Play Bot Brain', 'Review puzzles', 'Daily Puzzles', 'Home']) await page.getByRole('button', { name, exact: true }).waitFor();
-    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Play Bot Brain', 'the focus is on Play Bot Brain');
-    note('1280x800: the end screen shows "All 22 solved!", the three acts, Play Bot Brain, Review puzzles, Daily Puzzles and Home');
+    for (const name of ['Play Bot', 'Review puzzles', 'Daily Puzzles', 'Home']) await page.getByRole('button', { name, exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Play Bot', 'the focus is on Play Bot');
+    note('1280x800: the end screen shows "All 22 solved!", the three acts, Play Bot, Review puzzles, Daily Puzzles and Home');
     await shot(page, '09-complete-1280.png');
     await page.getByRole('button', { name: 'Review puzzles', exact: true }).click();
     await exerciseOn(page, 'shot');

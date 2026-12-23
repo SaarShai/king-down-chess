@@ -88,7 +88,7 @@ import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy,
 import { powersIntro } from './rival/draft';
 import { botArt, crownArt, pieceArt, pixelArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
-import { mercyCheck } from './power-refusal';
+import { mercyCheck, mercyLimit } from './power-refusal';
 import { replyEffect, replyCheck, hasPowerReply } from './reply-effect';
 import { controlReason, enemyRule, mercyMate } from './rule-reasons';
 import { playScreen, showFilm, statusParts, type Art } from './home';
@@ -1570,14 +1570,13 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (gauntletPrompt) screen.dataset.puzzle = document.querySelector('.kd-daily-hud') ? 'daily' : 'learn';
   screen.dataset.hand = 'hand'; screen.dataset.coords = String(coords);
   // Opponent strip: name and level, the opponent's power with its uses, Menu.
-  // The name has two lines, Computer and the level; the computer's four cards are one group (option b1).
   // The Daily header names the task, so this row shows only what the opponent can use.
   const dailyHeader = screen.dataset.puzzle === 'daily' && document.querySelector<HTMLElement>('.kd-daily-hud');
-  const oppName = onlineActive ? onlineState?.opponent?.deleted ? 'Deleted player' : onlineState?.opponent?.handle ?? 'A player' : dailyHeader ? text.computer : gauntletBoss?.title ?? rivalName();
+  const oppName = onlineActive ? onlineState?.opponent?.deleted ? 'Deleted player' : onlineState?.opponent?.handle ?? 'A player' : dailyHeader ? rivalName() : gauntletBoss?.title ?? rivalName();
   const oppAvatar = onlineActive && onlineState?.opponent && !onlineState.opponent.computer && !onlineState.opponent.deleted ? onlineState.opponent.avatar ?? null : null;
   const opponent = el('div', 'play-opp'), who = el('strong');
   who.append(el('span', 'play-opponent-name', oppName));
-  who.append(el('small', 'opponent-clock', onlineActive ? '' : gauntletBoss?.tier ?? text[gameLevel] + (gauntletActive || trySpotlight ? '' : ' Bot')));
+  who.append(el('small', 'opponent-clock', onlineActive || dailyHeader ? '' : gauntletBoss?.tier ?? text[gameLevel]));
   const face = onlineActive ? profilePortrait(oppName, oppAvatar) : el('img', 'profile-portrait');
   if (face instanceof HTMLImageElement) decorativeImage(face, botArt(gauntletBoss?.portrait ?? computerPortrait(gameLevel)));
   if (gauntletPrompt) {
@@ -1936,7 +1935,7 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
     }
     box.append(portrait, el('strong', 'vs-king', kingLabel(king?.king, s)));
     if (king) box.append(el('b', 'vs-power', POWER_NAME[king.power]));
-    box.append(el('small', 'vs-who', s !== player ? `${text[gameLevel]} Bot` : `${text.you} · ${s ? 'Black' : 'White'}`));
+    box.append(el('small', 'vs-who', s !== player ? text[gameLevel] : `${text.you} · ${s ? 'Black' : 'White'}`));
     return box;
   };
   const crowns: HTMLElement[] = [];
@@ -3265,7 +3264,10 @@ function whyResult(): ResultReason | null {
   return why.reason;
 }
 /** What a listener hears: the end, then the reason. */
-function spokenResult() { return [resultCause, whyResult()?.text].filter(Boolean).join(' '); }
+function spokenResult() {
+  const why = whyResult();
+  return [resultCause, why?.text.replace(/^Checkmate\. /, '')].filter(Boolean).join(' ');
+}
 function renderReader(actions?: HTMLElement, looking?: number) {
   if (!detail) return;
   if (detail.childElementCount && detail.dataset.mode === 'result' && reading === 'result') return;
@@ -3673,12 +3675,14 @@ function readerModel(looking?: number): ReaderModel {
       ? gauntletPrompt.replace(studyPrefix, '') || 'Find the winning move.' : '';
     // Frameless turns log: when history already lists the newest move directly below, do not duplicate it here.
     const quietIdle = idle && game.history.length > 0 && !puzzlePrompt && !notice && !check.mine;
-    const reply = !gauntletActive && !notice && hasPowerReply(game.history, player);
+    const reply = !gauntletPrompt && !notice && hasPowerReply(game.history, player);
     // Use the first quiet turn for either side. A check, puzzle or connection warning takes priority.
     const fight = idle && !gauntletActive && !onlineActive && !game.history.length ? battleAt(game) : undefined;
     if (reply) {
-      if (check.mine && check.lines[1] === mercyCheck) m.title = 'Check! Mercy bars this capture.';
-      else if (check.mine) m.title = form === 'wide' ? gameWords(check.lines[0]) : replyCheck(game.context, draft.position);
+      if (check.mine) {
+        m.title = form === 'wide' && check.lines.length === 1 ? gameWords(check.lines[0]) : replyCheck(game.context, draft.position);
+        if (check.lines.includes(mercyCheck)) m.primary = [line('play-check', mercyLimit)];
+      }
     } else if (fight) {
       m.state = ''; m.title = fight.title + '.';
       m.secondary = [line('play-instruction play-goal battle-line', `“${fight.line}”`)];
@@ -3731,7 +3735,7 @@ function toggleScroll(kind: 'history', source: HTMLElement) {
   if (open && screen.dataset.layout === 'portrait') scrollPanel.scrollIntoView?.({ block: 'nearest' });
   (open ? scrollPanel.querySelector<HTMLButtonElement>('.play-scroll-collapse') : source)?.focus({ preventScroll: true });
 }
-const rivalName = () => gauntletActive || trySpotlight ? text.computer : kingLabel(game.rules.kings[cpu()]?.king, cpu());
+const rivalName = () => (gauntletActive && screen.dataset.puzzle !== 'daily') || trySpotlight ? text.computer : kingLabel(game.rules.kings[cpu()]?.king, cpu());
 function currentHistory() {
   return historyGroups(game.history, [], (before, move) => gameWords(recordLine(before, move, before.turn !== player)),
     (move, side) => `${move} · ${side === player ? text.you : onlineActive ? 'Opponent' : rivalName()}`, text.stagedTurn);
@@ -3789,7 +3793,7 @@ function renderHistory() {
     const steps = lines.map(line => game.history[Number(line.key.slice(1))]).filter(step => step?.move && !step.move.pass);
     const actor = steps.length && (steps[0].pos.turn === player ? 'You' : onlineActive ? 'Opponent' : rivalName());
     const short = actor ? actor + ' · ' + steps.map(step => slipMove(step.pos, step.move)).join(' + ') : item.line;
-    const effect = depth === 0 && steps.length && steps[0].pos.turn !== player && steps.some(s => s.move.power)
+    const effect = depth === 0 && hasPowerReply(steps, player)
       ? replyEffect(game.context, steps) : '';
     const record = el('span', 'play-history-record', effect || short);
     if (effect) record.dataset.effect = '';

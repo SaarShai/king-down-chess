@@ -76,7 +76,7 @@ export function hasPowerReply(history: readonly Step[], player: number) {
 
 export function replyCheck(rules: GameRules, pos: Position) {
   const attacks = checkersOf(rules, pos);
-  if (attacks.length !== 1) return attacks.length ? 'Double check!' : 'Check!';
-  const { sq } = attacks[0];
-  return `Check from the ${name(pos, sq)} on ${sqName(sq)}.`;
+  if (!attacks.length) return 'Check!';
+  const sources = attacks.map(({ sq }) => `the ${name(pos, sq)} on ${sqName(sq)}`);
+  return `${sources.length > 1 ? 'Double check' : 'Check'} from ${sources.join(' and ')}.`;
 }

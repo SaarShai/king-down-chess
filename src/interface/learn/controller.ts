@@ -89,7 +89,7 @@ export const HINT_UNDO = 'Undo your move. Then ask for a hint.';
 /** Hints are parked (KD-2026-12-13-HINTS). Set true, or open a link with `hints=on`, to bring them back unchanged. */
 export const HINTS_ON = false;
 export function hintsOn(search: string): boolean { return HINTS_ON || new URLSearchParams(search).get('hints') === 'on'; }
-export const BOT_REPLIES = 'Bot Brain replies. Your turn.';
+export const BOT_REPLIES = 'Bot replies. Your turn.';
 export const LINK_KEY = 'learn';
 /** The pause after a solve, so the board shows the win first. */
 export const SOLVED_PAUSE_MS = 900;

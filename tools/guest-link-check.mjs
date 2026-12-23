@@ -512,7 +512,7 @@ try {
         await play.click();
         await late.locator(`.people-landing[data-state="${state}"]`).waitFor();
         assert.deepEqual(await Promise.all(refusals.splice(0)), [[true, state === 'bad' ? 404 : 409, 'INVITE_UNAVAILABLE']]);
-        assert(await late.getByRole('button', { name: 'Play Bot Brain', exact: true }).isVisible(), `The ${state} line has the Bot button`);
+        assert(await late.getByRole('button', { name: 'Play Bot', exact: true }).isVisible(), `The ${state} line has the Bot button`);
         await shot(late, `guest-${state}-${viewport.name}-${url === game.url ? 'used' : 'other'}`);
       };
       await dead(game.url, 'ended', false);
@@ -524,7 +524,7 @@ try {
       await dead(`${origin}/j#${randomBytes(32).toString('base64url')}`, 'bad', true);
       const lateSeat = await storedSeat(late);
       if (lateSeat?.key) seatKeys.add(lateSeat.key);
-      await late.getByRole('button', { name: 'Play Bot Brain', exact: true }).click();
+      await late.getByRole('button', { name: 'Play Bot', exact: true }).click();
       await late.waitForFunction(() => !location.hash.startsWith('#join='));
       await other.close(); assertNoErrors(lateErrors);
       assert.equal(refusals.length, 0, 'No other request failed');

@@ -929,9 +929,11 @@ body[data-page=game] #app { background: var(--night); }
 :root:not(#_) .play-game[data-form=compact][data-layout=portrait][data-reader-active=false][data-reading=normal]:not([data-history-open=true],[data-state=draft])
   .play-reader[data-floating=false]:has(.play-history-record[data-effect]):not(:has(.guest-keep,.online-status,.play-b)) {
   top: calc(var(--board-y) + var(--board) + 2px);
-  height: 54px; max-height: 54px; justify-content: flex-start;
-  & .play-history-strip { display: block; position: absolute; inset: 0; height: 100%; margin: 0; }
-  & .play-history-toggle.kd-button { height: 100%; padding: 19px 2px 0; }
+  height: 54px; max-height: 54px; justify-content: flex-start; gap: 0; overflow-y: auto;
+  /* Follow the full check, even if it wraps. Only the button's empty padding overlaps it. */
+  & .play-detail { flex: none; max-height: none; }
+  & .play-history-strip { display: block; position: static; flex: none; height: auto; margin: -19px 0 0; }
+  & .play-history-toggle.kd-button { height: auto; padding: 21px 2px 0; }
   & .play-history-record[data-effect] { font-size: 15px; line-height: 1.05; }
 }
 

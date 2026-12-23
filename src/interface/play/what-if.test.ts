@@ -67,7 +67,7 @@ describe('the What If line (one case for each row of the copy table)', () => {
 
   it('allowed mate (proven)', () => {
     expect(say(report(point(grade(game, 2, { mateKind: 'allowedMate' }), 'allowedMate', 'Proven'))))
-      .toBe('What if? Move 2: Your Pawn moves from h2 to h3. Bot Brain then had a forced checkmate. Better: Your Pawn moves from g2 to g3.');
+      .toBe('What if? Move 2: Your Pawn moves from h2 to h3. Bot then had a forced checkmate. Better: Your Pawn moves from g2 to g3.');
   });
   it('missed mate (proven)', () => {
     expect(say(report(point(grade(game, 0, { mateKind: 'missedMate' }), 'missedMate', 'Proven'))))
@@ -109,7 +109,7 @@ describe('the What If line (one case for each row of the copy table)', () => {
     expect(whatIfLine(report(blunder, true), h)).toBe('What if? Move 1 turned the game: Your Knight moves from h5 to f4. Better: Your Pawn moves from g2 to g3.');
     expect(whatIfLine(report(blunder, false), h)).toBeNull();
     expect(whatIfLine(report(point(grade(game, 2, { mateKind: 'allowedMate' }), 'allowedMate', 'Proven'), false), h))
-      .toBe('What if? Move 2: Your Pawn moves from h2 to h3. Bot Brain then had a forced checkmate. Better: Your Pawn moves from g2 to g3.');
+      .toBe('What if? Move 2: Your Pawn moves from h2 to h3. Bot then had a forced checkmate. Better: Your Pawn moves from g2 to g3.');
   });
   it('clean and complete', () => {
     expect(say(report(clean('Clear')))).toBe('What if? No single move turned the game.');
@@ -161,7 +161,7 @@ describe('the coach host', () => {
     const host = createCoachHost(game, 0, { think: vi.fn() }, () => loaded.then(() => ({
       warmCoachSearch: vi.fn(), coachConfirmDepth: () => 4, createBrowserCoachSeam: () => seam, createEngineCoachRunner: vi.fn(() => ({ search: vi.fn() })),
     })) as never);
-    host.hold(true); // Bot Brain thinks before the coach module has loaded
+    host.hold(true); // Bot thinks before the coach module has loaded
     host.committed();
     resolve(undefined); await loaded; await Promise.resolve(); await Promise.resolve();
     expect(seam.hold).toHaveBeenCalledWith(true);
@@ -203,8 +203,8 @@ const trapOf = (replyKind: TrapReply | null, more: Partial<TrapMeter> = {}): Tra
 });
 
 const TRAP_LINES: Record<'card' | 'kingPower' | 'newPiece' | 'capture' | 'quiet', string> = {
-  card: 'It looked safe, but Bot Brain had a card for it.',
-  kingPower: 'It looked safe, but Bot Brain had its king power.',
+  card: 'It looked safe, but Bot had a card for it.',
+  kingPower: 'It looked safe, but Bot had its king power.',
   newPiece: 'It looked safe, but one of the new pieces could answer.',
   capture: 'It looked safe, but it allowed a capture.',
   quiet: 'It looked safe, but the danger was a few moves deep.',
@@ -356,7 +356,7 @@ describe('plainBotScore', () => {
   });
 });
 
-describe('the coach host and Bot Brain thoughts', () => {
+describe('the coach host and Bot thoughts', () => {
   async function started() {
     const seam = { hold: vi.fn(), onMoveCommitted: vi.fn(), onPlayerInteract: vi.fn(), onBotThink: vi.fn(), reveal: vi.fn(), dispose: vi.fn() };
     const createSeam = vi.fn(() => seam);

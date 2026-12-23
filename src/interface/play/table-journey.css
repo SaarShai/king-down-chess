@@ -307,6 +307,10 @@ body:has(.kd-daily-chronicle) .kd-daily-hud { visibility: hidden; }
 body:has(.kd-daily-hud:not([data-rival])) .play-opponent-group { display: none; }
 body:has(.kd-daily-hud:not([data-rival])) .play-game .play-opp::before, body:has(.kd-daily-hud:not([data-rival])) .play-game .play-opp::after { content: none; }
 .play-game[data-puzzle] .play-opp .opponent-clock { display: none; }
+/* After a Daily reply, give the check and named move the space of the empty turn summary. */
+.play-game[data-puzzle=daily][data-layout=portrait][data-form=tall][data-has-history=true]:has(.play-turn-slip[hidden]):has(.play-reader[data-has-live-info=true]) {
+  --rack-start: calc(var(--turn-top) - var(--hand-clearance) - var(--rack-height));
+}
 .play-game[data-puzzle] .play-reader .play-instruction { font-weight: 700; color: var(--parchment); }
 .play-game[data-puzzle] .play-toast {
   background: #2c2720; border: 1px solid #f8c67888; border-radius: 13px; box-shadow: 0 6px 16px #00101485; color: var(--parchment);
@@ -332,6 +336,18 @@ body:has(> .kd-learn-cheer) .play-game[data-puzzle=learn] :is(.play-reader,.play
   .kd-daily-hud .play-daily-goal { font-size: min(1rem, 5.9vw); }
   .kd-learn-cheer .kd-gauntlet-primary { font-size: 1.1rem; }
 }
+/* Keep Home and Menu together above the goal. The header can still grow
+   with the text size, the goal and the quiet action count. */
+@media (max-width: 500px) and (max-height: 759px) and (orientation: portrait) {
+  .kd-gauntlet-hud.kd-daily-hud { column-gap: 4px; }
+  .kd-daily-hud .kd-gauntlet-leave { margin-right: 48px; }
+  .kd-gauntlet-hud.kd-daily-hud .kd-daily-task { position: static; min-height: 0; padding: 0 0 1px; }
+  .kd-daily-task > .play-menu-button { top: 0; right: 6px; }
+}
+/* Use the phone width for the controls even if the height limits the board. */
+@media (max-width: 500px) {
+  .play-game[data-puzzle=daily][data-layout=portrait] > * { --col: 10px; }
+}
 @media (min-aspect-ratio:5/4) {
   .kd-learn-cheer.kd-gauntlet-folio { right: max(8px,var(--safe-right)); left: auto; transform: none; width: min(43vw,418px); }
 }
@@ -345,6 +361,15 @@ body:has(> .kd-learn-cheer) .play-game[data-puzzle=learn] :is(.play-reader,.play
   .kd-learn-map .kd-learn-acts { grid-area: 1/2/3; }
   .kd-learn-map .kd-gauntlet-actions { grid-area: 3/2; align-self: end; }
   .kd-learn-map .way-map { max-height: clamp(52px,100dvh - 235px,204px); width: 100%; margin-inline: 0; border-radius: 6px; }
+  /* Keep both result actions in view beside the completed puzzles. */
+  .kd-daily-scrim .kd-daily-chronicle {
+    width: min(820px, 98%); grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); column-gap: 20px;
+  }
+  .kd-daily-chronicle > * { grid-column: 1; }
+  .kd-daily-chronicle .kd-gauntlet-extras { grid-area: 1/2/3; }
+  .kd-daily-chronicle .kd-daily-next { grid-area: 3/2; }
+  .kd-daily-chronicle .kd-gauntlet-actions { grid-area: 4/2/6; align-self: center; }
+  .kd-daily-chronicle .kd-daily-share-status { grid-column: 1/-1; }
   .kd-daily-start .kd-gauntlet-head { grid-area: 1/1; }
   .kd-daily-start .kd-gauntlet-head + p { grid-area: 2/1; }
   .kd-daily-start .kd-daily-trail { grid-area: 3/1; }

@@ -6,7 +6,9 @@ import { Game } from '../../game';
 import { colorOf, parseSq } from '../../rules/engine';
 import { POWERS_BALANCED } from '../../rules/rules';
 import { armKey, DraftTurn, isDirect } from './turn';
-import { cardCondition, cardLine, readingText, text } from './texts';
+import { hasPowerReply, replyCheck } from './reply-effect';
+import { mercyCheck, mercyLimit } from './power-refusal';
+import { checkLines, cardCondition, cardLine, readingText, text } from './texts';
 import { ObsoleteAction } from '../people/server';
 
 const file = new URL('./main.ts', import.meta.url);
@@ -139,7 +141,7 @@ it('shows the opponent’s paintings in deal order and keeps the rule for a used
     cardArt: (side: number, index: number) => `${side}/${hand[index]}`, decorativeImage: (_image: unknown, src: string) => src,
   };
   bind(['rivalCardsModel'], scope);
-  (scope as typeof scope & { rivalCardsModel(m: object, res: object): void }).rivalCardsModel({}, { name: 'Bot Brain’s cards' });
+  (scope as typeof scope & { rivalCardsModel(m: object, res: object): void }).rivalCardsModel({}, { name: 'Bot’s cards' });
   const rows = button.mock.results.map(result => result.value as ReturnType<typeof button>);
   expect(rows.map(row => row.prepend.mock.calls[0]?.[0])).toEqual(hand.map(id => '1/' + id));
   expect(rows.filter(row => row.dataset.spent === 'true').map(row => row.name)).toEqual(['Flight']);
@@ -364,4 +366,30 @@ it('a second cancel asks about the saved one, and says when there is still no an
 it('gives the focus back to the Home button that opened the New game panel', () => {
   const list = source.match(/const controls = (\[[^\]]*\]);\n\s*const opener/)![1];
   for (const name of ['home-quick', 'home-friend']) expect(list).toContain(`'${name}'`);
+});
+
+it.each([
+  { king: null, form: 'wide', gauntletActive: false },
+  { king: { king: 'Spirit', power: 'Mercy' }, form: 'wide', gauntletActive: false },
+  { king: null, form: 'compact', gauntletActive: true },
+] as const)('names both checks opened by Flight with %j', ({ king, form, gauntletActive }) => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [king, null], hands: [[], ['Flight']] });
+  game.load(game.context.fromFen('4r1k1/5ppp/4b3/8/4K3/8/8/8 b - - 0 1'));
+  expect(game.playLan(['Be6~d5'])).toBe(1);
+  const scope = {
+    game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: false,
+    ended: false, arrangement: null, writer: { warning: '' }, quietLine: () => undefined, notice: '',
+    selected: null, inspected: null, gauntletActive, gauntletRun: null, gauntletPrompt: null, puzzleCardRule: '',
+    trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: {} },
+    armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
+    controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
+    checkLines, hasPowerReply, replyCheck, mercyCheck, mercyLimit, fresh: () => false,
+  };
+  bind(['readerModel'], scope);
+  const { title, primary } = (scope as typeof scope & { readerModel(): { title: string; primary: string[] } }).readerModel();
+  const words = [title, ...primary].join(' ');
+  expect(words).toContain('Bishop on d5');
+  expect(words).toContain('Rook on e8');
+  if (king) expect(words).toContain('Mercy');
+  if (gauntletActive) expect(title).toContain('Double check');
 });

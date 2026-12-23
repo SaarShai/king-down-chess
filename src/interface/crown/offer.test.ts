@@ -122,3 +122,26 @@ it.each([
   expect(offer.onDecline).toHaveBeenCalledOnce();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it('guards taps from the first visible frame, including a press released after the guard', () => {
+  const offer = open();
+  const tap = () => offer.dialog.dispatchEvent(Object.assign(new Event('click', { cancelable: true }), { detail: 1 }));
+  expect(tap()).toBe(false);
+  vi.advanceTimersByTime(2080);
+  expect(offer.dialog.dataset.phase).toBe('hold');
+  vi.advanceTimersByTime(399);
+  expect(tap()).toBe(false);
+  offer.dialog.dispatchEvent(new Event('pointerdown'));
+  vi.advanceTimersByTime(1);
+  expect(tap()).toBe(false);
+  offer.dialog.dispatchEvent(new Event('pointerdown'));
+  expect(tap()).toBe(true);
+  offer.close();
+});
+
+it('allows immediate non-pointer activation of a still offer', () => {
+  const offer = open({ motion: 'off' });
+  expect(offer.dialog.dispatchEvent(Object.assign(new Event('click', { cancelable: true }), { detail: 0 }))).toBe(true);
+  offer.accept.click();
+  expect(offer.onAccept).toHaveBeenCalledOnce();
+});

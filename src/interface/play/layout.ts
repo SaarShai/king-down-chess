@@ -77,6 +77,12 @@ const DAILY_BAR = 82;
  */
 export function dailyBarRoom(full: number, W: number, H: number, rival = false): number {
   if (W >= H * 1.25) return full;
+  // On short phones Home and Menu share a line. Put the goal in the empty
+  // opponent row, keeping the full row below the header if it has controls.
+  if (W <= 500 && H + full < 760) {
+    const boardTop = W <= 340 && H + full <= 600 ? 53 : 67;
+    return Math.max(0, full - (rival ? 6 : boardTop));
+  }
   const room = (covered: number) => Math.max(DAILY_BAR, full - covered);
   const tall = room(rival ? 22 : 74);
   return H + full - tall >= 760 ? tall : room(rival ? 6 : 62);

@@ -83,7 +83,7 @@ try {
     assert.deepEqual(await card.evaluate(n => [n.tagName, n.type, n.dataset.saved]), ['BUTTON', 'button', 'computer'], 'the card is a button of the saved game');
     assert.match(await card.getAttribute('aria-label'), new RegExp(`^${text.resume}: Shadow King · `), 'the card names the action and the opponent');
     assert.equal(await button(page, text.resume).count(), 0, 'no separate Continue button');
-    assert.deepEqual(await card.locator('.home-game-copy').evaluate(copy => [...copy.children].map(node => node.textContent)), ['Shadow King', `${text.club} Bot`]);
+    assert.deepEqual(await card.locator('.home-game-copy').evaluate(copy => [...copy.children].map(node => node.textContent)), ['Shadow King', text.club]);
     assert.equal(await card.locator('.home-state strong').innerText(), 'Shadow King’s turn');
     const mini = card.locator('.mini-board');
     assert.equal(await mini.locator('.mini-cell').count(), 64);

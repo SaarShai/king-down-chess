@@ -61,7 +61,7 @@ const model = ({ ended, length, canFinish }: { ended: unknown; length: number; c
   trySpotlight: null, rivalName: () => 'Shadow King',
   ended, thinking: false, arrangement: undefined, choice: [], playingAction: null, notice: '', selected: null, inspected: null, shown: null, form: 'tall', onlineActive: false, last: 'Your Rook moves from a3 to a8.',
   draft: { length, canFinish, steps: [], position: { board: [] }, armed: null }, armedResource: () => undefined, controls: { help: { textContent: '' } }, writer: { blocked: false, warning: '' },
-  checkLines: () => ({ mine: false, lines: ['Check: your Rook on a8 attacks Bot Brain’s King on h8.'] }), turnState: () => 'Your turn.', freeText: () => '', stepLines: () => ['Your Rook moves from a3 to a8.'],
+  checkLines: () => ({ mine: false, lines: ['Check: your Rook on a8 attacks Bot’s King on h8.'] }), turnState: () => 'Your turn.', freeText: () => '', stepLines: () => ['Your Rook moves from a3 to a8.'],
   line: (_: string, words: string) => words, text: { win: 'You win', loss: 'You lose', finish: 'End turn', ready: 'Your turn.' },
 });
 

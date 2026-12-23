@@ -9,7 +9,7 @@ import type { Game } from '../../game';
 import { SHIPPED_VALUES } from '../../ai/piece-values';
 import { checkersOf } from '../../move-text';
 import { moveOf } from './move-count';
-import { A, K, P, colorOf, typeOf, type Color, type Move, type Position } from '../../rules/engine';
+import { A, K, N, P, colorOf, typeOf, type Color, type Move, type Position } from '../../rules/engine';
 import { kingLabel, pieces, spentName } from './texts';
 
 export type ReasonKind = 'capture' | 'shot' | 'chain' | 'power' | 'promotion' | 'return' | 'mate' | 'time' | 'draw';
@@ -129,8 +129,20 @@ function wasFrozen(game: Match, turns: readonly Turn[], index: number, square: n
     && game.context.markKind(before.turn, side, mark.ward) === 'frozen';
 }
 
-// Rank individual victims before the score for the whole turn. A small recapture or a large
-// starting advantage must not hide a Queen. Pair equal exchanges once, including delayed replies.
+interface Change { turn: number; left: number }
+
+/** Spend each reply once, first against the closest value, then against other captures in reach. */
+function cancelReplies(blows: Change[], answers: Change[]) {
+  for (const answer of answers.sort((a, b) => a.left - b.left)) while (answer.left < 0) {
+    const near = blows.filter(blow => blow.left > 0 && Math.abs(blow.turn - answer.turn) <= ANSWER);
+    if (!near.length) break;
+    const apart = (blow: typeof answer) => Math.abs(blow.left + answer.left) * 100 + Math.abs(blow.turn - answer.turn);
+    const blow = near.reduce((a, b) => apart(a) <= apart(b) ? a : b), paid = Math.min(blow.left, -answer.left);
+    blow.left -= paid; answer.left += paid;
+  }
+}
+
+// Rank individual victims, even in a chain. An early lead must not hide a lost Queen.
 function biggestLoss(game: Match, turns: readonly Turn[], winner: Color) {
   const losses = turns.flatMap(({ side, start, end }, turn) => {
     const victims = [];
@@ -138,25 +150,21 @@ function biggestLoss(game: Match, turns: readonly Turn[], winner: Color) {
       const { pos, move } = game.history[step];
       for (const sq of move.captures) {
         const code = pos.board[sq];
-        if (code && colorOf(code) !== side) victims.push({ side, step, turn, value: worth(code) });
+        if (code && colorOf(code) !== side) victims.push({ step, turn, value: worth(code), left: side === winner ? worth(code) : -worth(code) });
       }
     }
     return victims;
   });
-  const theirs = losses.filter(v => v.side !== winner);
-  const ours = losses.filter(v => v.side === winner);
-  for (const reply of theirs) {
-    const i = ours.findIndex(v => v.value === reply.value && Math.abs(v.turn - reply.turn) <= ANSWER);
-    if (i >= 0) ours.splice(i, 1);
-  }
-  const biggest = ours.sort((a, b) => b.value - a.value || b.turn - a.turn)[0];
+  const ours = losses.filter(v => v.left > 0);
+  cancelReplies(ours, losses.filter(v => v.left < 0));
+  const biggest = ours.filter(v => v.left >= SHIPPED_VALUES[N]).sort((a, b) => b.value - a.value || b.turn - a.turn)[0];
   if (!biggest) return null;
   const clause = clausesOf(game, turns, biggest.turn, false).find(c => c.step === biggest.step);
   return clause && { ...clause, turn: biggest.turn };
 }
 
 /** The blow of the winner that moved the match most and stayed. */
-function bestBlow(game: Match, turns: readonly Turn[], winner: Color, mine: boolean, enough: number): (Clause & { turn: number }) | null {
+function bestBlow(game: Match, turns: readonly Turn[], winner: Color, mine: boolean, enough: number, includeCaptures: boolean): (Clause & { turn: number }) | null {
   // Only a capture, a promotion, a power or a piece that leaves changes the material, so most turns keep the lead of the turn before.
   const leads: number[] = [];
   turns.forEach((turn, i) => {
@@ -166,14 +174,7 @@ function bestBlow(game: Match, turns: readonly Turn[], winner: Color, mine: bool
   leads.push(leadOf(game.pos, winner));
   const steps = turns.map((turn, i) => ({ turn: i, blow: turn.side === winner, left: leads[i + 1] - leads[i] }));
   const blows = steps.filter(step => step.blow && step.left > 0), answers = steps.filter(step => step.left < 0);
-  // Each loss of the winner answers the nearest blow of about its own size: a trade cancels, the rest is the gain.
-  for (const answer of answers.sort((a, b) => a.left - b.left)) while (answer.left < 0) {
-    const near = blows.filter(blow => blow.left > 0 && Math.abs(blow.turn - answer.turn) <= ANSWER);
-    if (!near.length) break;
-    const apart = (blow: typeof answer) => Math.abs(blow.left + answer.left) * 100 + Math.abs(blow.turn - answer.turn);
-    const blow = near.reduce((a, b) => apart(a) <= apart(b) ? a : b), paid = Math.min(blow.left, -answer.left);
-    blow.left -= paid; answer.left += paid;
-  }
+  cancelReplies(blows, answers);
   // The match with its trades taken out: `path[i]` is the lead before turn i, `floor[i]` the least lead from there on.
   const path = [leads[0]];
   for (const step of steps) path.push(path[step.turn] + step.left);
@@ -186,6 +187,8 @@ function bestBlow(game: Match, turns: readonly Turn[], winner: Color, mine: bool
     if (gain < SMALLEST || before + gain < LEVEL) continue;
     const clause = clausesOf(game, turns, turn, mine).reduce<Clause | null>((a, b) => a && a.value >= b.value ? a : b, null);
     if (!clause || clause.value < gain / 2) continue;
+    // The loss pass has already ruled out trades. Do not restore one through a whole-turn gain.
+    if (!includeCaptures && clause.kind !== 'promotion' && clause.kind !== 'return') continue;
     const score = (chance(before + gain) - chance(before) + gain / (mine ? 1800 : 4000)) * clause.weight;
     if (score >= enough && score >= top * EQUAL) { best = { ...clause, turn }; top = Math.max(top, score); }
   }
@@ -245,8 +248,8 @@ export function resultReason(game: Match, player: Color, { resigned = null, time
   const ahead = mine ? final : -final;
   if (timedOut && ahead < CLEARLY) return !mine && final >= CLEARLY ? line('You were ahead when your time ran out.', end - 1, 'time', lastTurn()) : null;
   const loss = !mine && !timedOut ? biggestLoss(game, turns, winner) : null;
-  const blow = loss ?? (ahead > -AHEAD ? bestBlow(game, turns, winner, mine, !mine ? ENOUGH.loss : resigned === null ? ENOUGH.win : ENOUGH.crown) : null);
-  if (blow) return line(`${blow.words} on move ${moveOf(history, blow.step)}.`, blow.step, blow.kind, mine ? null : restart(blow.turn, BEFORE_BLOW));
+  const blow = loss ?? (ahead > -AHEAD ? bestBlow(game, turns, winner, mine, !mine ? ENOUGH.loss : resigned === null ? ENOUGH.win : ENOUGH.crown, mine || timedOut) : null);
+  if (blow) return line(`${resigned === null ? 'Checkmate. ' : ''}${blow.words} on move ${moveOf(history, blow.step)}.`, blow.step, blow.kind, mine ? null : restart(blow.turn, BEFORE_BLOW));
   if (resigned !== null) return null;
   const by = mater(game, mine);
   if (!by) return null;

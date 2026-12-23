@@ -4,7 +4,7 @@ import type { DraftTurn } from './turn';
 import { kingLabel, panelText, text } from './texts';
 import { miniBoard, savedPreview, replayMiniBoard, stateText, type SavedPreview } from './mini-board';
 import { gauntletEnabled, type NewGameDraft } from './new-game';
-import { typeName, type GameType, type Level } from './saved';
+import { levelName, typeName, type GameType, type Level } from './saved';
 import type { storedTrail } from '../learn/trail';
 import { SEAL_COUNT, sealsEarned } from './seals';
 import { loadProgress } from './progress';
@@ -47,16 +47,15 @@ export const homeText = {
   // Launch decision 46: the levels stay; each line is true (runs/launch/opponent/report.md).
   levels: { casual: 'Best for a first game.', clever: 'A tougher opponent that still makes mistakes.', club: 'The strongest opponent.' } as Record<Level, string>,
 } as const;
-export { typeName };
+export { levelName, typeName };
 export const cardSummary = (pool: readonly string[]) => panelText.cardPoolLine(RELEASED_CARDS.filter(card => pool.includes(card.id)).map(card => card.name));
-export const levelName = (level: Level) => `${text[level]} ${text.computer}`;
 /** The shortcut always starts with the person on White. */
 export const summaryLine = (c: { level: Level; setup: GameType }) => `${text[c.level]} · ${c.setup === 'pieces' ? 'You start' : typeName[c.setup]}`;
 
 /** The line under Play doubles as the way to change this match. */
 export function playDetail(next: { level: Level; setup: GameType }, speed?: SpeedPreset) {
   const mode = next.setup === 'pieces' ? 'You start' : typeName[next.setup];
-  return [`${text[next.level]} Bot`, mode, speed && speed !== 'off' ? SPEED_TIMES[speed].words : ''].filter(Boolean).join(' · ');
+  return [levelName(next.level), mode, speed && speed !== 'off' ? SPEED_TIMES[speed].words : ''].filter(Boolean).join(' · ');
 }
 
 export interface Art {
@@ -373,7 +372,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
       seatName.replaceChildren(name.slice(0, middle), el('wbr'), name.slice(middle));
     }
     copy.append(seatName);
-    if (local) copy.append(el('span', '', `${text[local.level]} Bot`));
+    if (local) copy.append(el('span', '', text[local.level]));
     // A person game splits its status at the "·", as the rows do (ticket 17, points 5 and 6).
     const statusText = !local ? game!.status : preview.state === 'computer' ? `${name}’s turn` : stateText[preview.state];
     const status = local ? el('strong', '', statusText) : statusParts(el('strong'), [statusText]);

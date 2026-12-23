@@ -222,7 +222,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       effect.append(...line.split('\n').flatMap((part, i) => i ? [' ', el('span', '', part)] : [el('span', '', part)]));
       power.append(effect);
     }
-    const seatName = (own ? 'You' : friend ? 'Friend' : text.computer) + (side ? ' · Black' : ' · White');
+    const colour = side ? ' · Black' : ' · White';
+    const seatName = (own ? 'You' : friend ? 'Friend' : 'Opponent') + colour;
     const title = friend && hasPowers(draft.setup) ? 'Their choice' : kingLabel(king?.king, side);
     const kingName = el('strong', '', title);
     kingName.id = own ? 'setup-own-king' : 'setup-opponent-king';
@@ -233,7 +234,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       const caption = el('span', 'setup-seat-edit', 'Change king');
       caption.append(icon('next')); copy.append(caption);
       node.querySelector('[data-button-label]')!.classList.add('kd-sr');
-      node.setAttribute('aria-label', `${seatName}. Change king`);
+      node.setAttribute('aria-label', `${own ? seatName : title + colour}. Change king`);
       node.setAttribute('aria-describedby', `${kingName.id} ${power.id}`);
     }
     return node;

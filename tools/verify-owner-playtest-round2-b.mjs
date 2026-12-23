@@ -277,7 +277,7 @@ for (const engine of [chromium, webkit]) {
     const ordered = geometry.rail ? [top,scroll,reader,hand,finish] : geometry.parts;
     for(let i=1;i<ordered.length;i++) if(ordered[i].height) check(ordered[i].top >= ordered[i-1].bottom-1, `${label}: part ${i} follows its previous part`);
     if(geometry.rail) check(scroll.left >= board.right, `${label}: scroll stays in the rail`);
-    check(geometry.identity.map(n=>n.text).join('|')==='Bot|Focused', `${label}: full opponent words`);
+    check(geometry.identity.map(n=>n.text).join('|')===(['powers','both'].includes(setup) ? 'Earth King|Focused' : 'Shadow King|Focused'), `${label}: full opponent words`);
     check(geometry.identity.every(n=>n.nowrap==='nowrap' && n.r.top>=top.top && n.r.bottom<=top.bottom), `${label}: name and level fit the header`);
     check(geometry.records.length===2 && /e7 to e5/.test(geometry.records[0].text) && /e2 to e4/.test(geometry.records[1].text), `${label}: newest two records`);
     check(geometry.records.every(n=>n.r.top>=scroll.top && n.r.bottom<=scroll.bottom), `${label}: both records fit`);
@@ -493,7 +493,7 @@ for (const engine of [chromium, webkit]) {
       check(tapped.ok&&tapped.before.state==='thinking'&&tapped.before.reading!=='result',`${label}: the tap lands while the mating move plays: ${JSON.stringify(tapped)}`);
       if(name==='result-board-tap') {
        check(/King/.test(tapped.label),`${label}: the tap is on a square with a piece: ${JSON.stringify(tapped)}`);
-       check(tapped.live.some(t=>t.endsWith('Bot Brain wins. Checkmate.')),`${label}: the live region keeps the result after the board tap: ${JSON.stringify(tapped)}`);
+       check(tapped.live.some(t=>t.endsWith('Flame King wins. Checkmate.')),`${label}: the live region keeps the result after the board tap: ${JSON.stringify(tapped)}`);
        check(tapped.redEdges===0,`${label}: the board tap ends the red edge of an earlier refusal: ${JSON.stringify(tapped)}`);
       }
       await page.waitForFunction(()=>window.round2Board.pending===0);
@@ -503,7 +503,7 @@ for (const engine of [chromium, webkit]) {
       check(await page.getByRole('button',{name:'Rematch',exact:true}).isVisible(),`${label}: Rematch stays after the tap`);
       if(name==='result-board-tap') {
        const live=await page.evaluate(()=>[...document.querySelectorAll('body > [role=status]')].map(n=>n.textContent));
-       check(live.some(t=>t.endsWith('Bot Brain wins. Checkmate.')),`${label}: no later step replaces the result announcement: ${JSON.stringify(live)}`);
+       check(live.some(t=>t.endsWith('Flame King wins. Checkmate.')),`${label}: no later step replaces the result announcement: ${JSON.stringify(live)}`);
        check(kept.focus?.startsWith('Rematch'),`${label}: the focus stays on Rematch: ${JSON.stringify(kept)}`);
       }
      }

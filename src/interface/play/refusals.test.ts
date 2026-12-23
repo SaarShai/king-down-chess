@@ -90,3 +90,13 @@ it('explains adjacent Mercy checks and two-square Death Touch, and leaves pawn c
   expect(lines(pawn)).not.toContain('Mercy');
   expect(pawn.at(parseSq('e1'), parseSq('e2'))).toHaveLength(1);
 });
+
+it.each(['Mercy', 'HolyLight'] as const)('a pinned Ogre cannot push a Knight next to a %s King', power => {
+  const draft = powered('4r3/8/3k4/3n4/4O3/8/8/4K3', 'Darkness', power);
+  const source = parseSq('e4'), square = parseSq('d5');
+  expect(draft.at(source, square)).toHaveLength(0);
+  expect(refusalReason({ draft, player: 0 }, { kind: 'board', source, square })).toEqual({
+    code: 'in-check', line: 'Choose a move that keeps your king safe.',
+  });
+  expect(refusalForTap(draft, source, square)).toContain('Your king is attacked');
+});
