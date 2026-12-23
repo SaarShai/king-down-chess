@@ -25,7 +25,7 @@
   color: var(--ivory); font: 400 1.06rem/1.2 var(--font-reading);
   cursor: pointer; text-align: left; font-variant-numeric: tabular-nums;
 }
-.kd-daily-date b { min-width: 2.4em; color: var(--honey); font-weight: 700; }
+.kd-daily-date b { flex-shrink: 0; min-width: 2.4em; color: var(--honey); font-weight: 700; }
 .kd-daily-date::after {
   content: ''; height: 7px; width: 7px; flex: none; margin-inline: 4px;
   transform: rotate(-45deg); border-right: 2px solid var(--silver); border-bottom: 2px solid var(--silver);
@@ -47,6 +47,24 @@
   .kd-daily-earlier .kd-daily-dates { max-height: min(61dvh, 319px); }
 }
 @media (max-width: 359px) {
-  .kd-daily-dates .kd-daily-date { padding-inline: 6px; gap: 5px; font-size: 1rem; }
-  .kd-daily-date b { min-width: 2em; }
+  .kd-daily-dates .kd-daily-date { padding-inline: 6px; gap: 5px; }
+  .kd-daily-date b { flex-shrink: 0; min-width: 2em; }
+}
+
+/* The sheet uses rem for enlarged text. Avoid a second enlargement on mobile, as on the result. */
+.kd-daily-scrim :is(.kd-daily-start, .kd-daily-earlier) {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.kd-daily-scrim .kd-daily-start .kd-daily-trail-seal { font-size: min(.88rem, 14px); }
+.kd-daily-scrim .kd-daily-chronicle .kd-daily-big-seal .kd-gauntlet-seal { font-size: min(1.5rem, 7.5vw, 26px); }
+@media (max-width: 440px) {
+  .kd-daily-start .kd-gauntlet-head .kd-gauntlet-title { font-size: clamp(5.8vw, 1.25rem, 7vw); }
+  .kd-daily-start .kd-gauntlet-head .kd-gauntlet-tag { font-size: min(1.05rem, 5.9vw); }
+  .kd-daily-start .kd-gauntlet-trail .kd-gauntlet-trail-tier,
+  .kd-daily-scrim .kd-daily-chronicle .kd-daily-big-seal-words b { font-size: min(1.07rem, 6.35vw); }
+  .kd-daily-start .kd-gauntlet-trail .kd-gauntlet-trail-title { font-size: min(1rem, 5.7vw); }
+  .kd-daily-scrim .kd-gauntlet-actions .kd-button { font-size: min(1.12rem, 7.1vw); }
+  .kd-daily-scrim .kd-gauntlet-actions .kd-gauntlet-primary { font-size: min(1.22rem, 7.1vw); }
+  .kd-daily-earlier .kd-daily-dates .kd-daily-date { font-size: min(1.06rem, 6.1vw); }
 }
