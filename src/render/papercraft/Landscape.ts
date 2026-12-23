@@ -15,6 +15,7 @@ export function dressLanding(canvas: HTMLCanvasElement): void {
   if (!host || !cliff || cliff.childElementCount) return;
   for (const side of ['west', 'east']) {
     layer(cliff, 'kd-coals ' + side);
+    layer(host, 'kd-river ' + side);
     layer(layer(host, 'kd-water ' + side), 'kd-spray');
   }
   layer(host, 'kd-cloud');
