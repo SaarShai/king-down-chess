@@ -326,7 +326,7 @@
   /* Home with more than one game: each game lies on its own plank, invitations on another */
   :is(.home-strip-card, .home-game-list) {
     background: linear-gradient(#1f0d0466, #1f0d0466), url('./wood.webp') 50% 0 / 352px 704px; border: 0; border-radius: 9px;
-    box-shadow: 0 0 0 2px #2a1a12, 0 0 0 3px #8a6334, 0 5px 9px #000a; color: var(--g-cream); --silver: var(--g-tan);
+    box-shadow: inset 0 0 0 1px #8a6334, inset 0 0 0 3px #1f1009, 0 5px 9px #000a; color: var(--g-cream); --silver: var(--g-tan);
   }
   .home-game-list .kd-button, .home-strip-head .table-secondary, .home-start .all-games {
     background: none; border: 0 solid transparent; border-image: var(--g-plate); box-shadow: none; clip-path: none; color: var(--g-cream);
