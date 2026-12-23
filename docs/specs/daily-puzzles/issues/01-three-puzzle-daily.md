@@ -22,7 +22,7 @@ The two sets have separate progress and share numbers.
 - At midnight a new Daily opens. Keep a set in play under the player's fingers until they finish or leave.
 - Each set has three seals and two hearts. A wrong move costs one heart. The player can keep trying at zero.
 - Count consecutive completed Daily dates. An uninterrupted board still earns its original date after midnight. Playing from Earlier sets earns no day.
-- A share gives the set number and seals without showing a position or a move.
+- A share gives the number, date and seals without revealing a move. Gold means first try and teal means solved after a retry.
 
 ## Storage and links
 

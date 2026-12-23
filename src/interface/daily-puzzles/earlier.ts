@@ -1,9 +1,9 @@
-import { SEAL_NUMERALS, type DailyPuzzleState } from '../../puzzles/daily';
+import { SEAL_NUMERALS, setDateLabel, type DailyPuzzleState } from '../../puzzles/daily';
 import type { dailyHistory } from '../../puzzles/daily-history';
 import { el, viewId, type GauntletView } from '../gauntlet/view-types';
 import { puzzleSheet } from '../play/journey';
 import { button } from '../ui/kit.js';
-import { setDate, sheetKeys } from './screens';
+import { sheetKeys } from './screens';
 import './earlier.css';
 
 function progress(state: DailyPuzzleState) {
@@ -39,7 +39,7 @@ export function renderEarlierSets(history: ReturnType<typeof dailyHistory>, curr
   function appendDates(through = next) {
     const last = Math.max(1, Math.min(next - 30, through));
     for (; next >= last; next--) {
-      const n = next, date = setDate(n), state = history.read(n);
+      const n = next, date = setDateLabel(n), state = history.read(n);
       const solved = history.solved(n, state);
       const begun = state && (state.puzzleIndex || state.missed);
       const row = el('button', 'kd-daily-date');

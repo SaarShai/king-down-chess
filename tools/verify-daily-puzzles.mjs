@@ -435,7 +435,7 @@ try {
     assert.equal(await page.locator('.play-toast').count(), 0, 'no message over puzzle 2');
     note('1280x800: the cheer of puzzle 1 shows in the narrator of the solved board; puzzle 2 opens with no message on it');
     assert.deepEqual(await seals(page), ['won-retry', 'current', 'locked']);
-    note('1280x800: puzzle 1 solved after the retry: a crimson retry seal');
+    note('1280x800: puzzle 1 solved after the retry: a teal seal');
     await shot(page, '03-puzzle2-desktop-1280.png');
     await play(page, SET_ONE[1].steps);
     // The only save: the Guard blocks at the hundredth half-move, and the 50-move draw solves the puzzle.
@@ -468,6 +468,7 @@ try {
     if (engine(browser) === 'chromium') {
       const text = await page.evaluate(() => navigator.clipboard.readText());
       assert.equal(text.split('\n')[0], '⚔️ King Down Daily #1 · 3/3 · 🥈🥇🥇');
+      assert.equal(text.split('\n')[1], '30 Nov 2026 · 1-day streak');
       assert.ok(!/today/i.test(text), 'the share text has no parked word');
       note(`share: a 1200x630 PNG and the text "${text.split('\n').join(' / ')}"`);
       assert.equal(await page.locator('.kd-daily-share-status').innerText(), 'Picture saved. Result copied.');

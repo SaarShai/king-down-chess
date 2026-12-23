@@ -175,11 +175,21 @@ describe('daily puzzles: storage and share', () => {
     expect(isDailyPuzzleState({ ...firstState(), completedOnDate: '2026-11-30' })).toBe(false);
   });
 
+  it('dates an earlier share by its own number without claiming a streak', () => {
+    const state = { ...finishSet(firstState(23), on(23)), streak: 0, completedOnDate: '2026-12-23' };
+    const text = dailyShareText(state);
+    expect(text).toContain('Daily #23 ·');
+    expect(text.split('\n')[1]).toBe('22 Dec 2026');
+    expect(text).not.toMatch(/streak|🔥/i);
+    expect(dailyShareText({ ...state, activeSetNumber: 84, completedSetNumber: 84 })).toContain('21 Feb 2027');
+  });
+
   it('shares a spoiler-free line with the set number, the count and the seals', () => {
     const s = finishSet(firstState(), on(0), [0, 0, 1]);
     const text = dailyShareText(s);
     expect(text.split('\n')[0]).toBe('⚔️ King Down Daily #1 · 3/3 · 🥇🥇🥈');
-    expect(text).toContain('🔥 Streak: 1');
+    expect(text.split('\n')[1]).toBe('30 Nov 2026 · 1-day streak');
+    expect(text).not.toContain('🔥');
     expect(text.split('\n').at(-1)).toBe('https://kingdown.dev/?daily=1');
     expect(text).not.toMatch(/today|[a-h][1-8]/i);
   });
