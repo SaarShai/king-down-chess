@@ -39,7 +39,7 @@ function horizon(g: Paint, art: Art, lost: boolean) {
   g.fillStyle = floor; g.fillRect(0, 406, W, H - 406);
 }
 
-function omen(g: Paint, card: Picture, art: Art, motes: Art) {
+function omen(g: Paint, card: Picture, art: Art, motes: Art, tall: boolean) {
   const k = card.king, i = cell[k];
   const stamp = (sheet: Art, x: number, y: number, size: number, turn = 0, flip = false) => {
     if (!sheet) return;
@@ -49,7 +49,7 @@ function omen(g: Paint, card: Picture, art: Art, motes: Art) {
     g.restore();
   };
   if (!card.plain) {
-    if (k === 'Spirit') stamp(art, 322, 209, 334, -.1);
+    if (k === 'Spirit') stamp(art, 322, tall ? 228 : 209, 334, -.1);
     else if (k === 'Stratus') {
       stamp(art, 186, 257, 325, -.09);
       stamp(art, 438, 257, 325, .09, true);
@@ -60,7 +60,7 @@ function omen(g: Paint, card: Picture, art: Art, motes: Art) {
   if (!motes) return;
   const spots = [[51, 232, 33], [187, 87, 37], [112, 137, 19], [39, 399, 17],
     [272, 81, 19], [524, 159, 28], [573, 221, 16], [420, 99, 13]];
-  spots.forEach(([x, y, r], n) => stamp(motes, x, y, r, Math.sin(n * 2.7) - .35));
+  spots.forEach(([x, y, r], n) => stamp(motes, x, tall && y < 110 ? y + 53 : y, r, Math.sin(n * 2.7) - .35));
 }
 
 function figure(g: Paint, sheet: Art, king: KingName, dark: boolean, kneel: boolean, x: number, base: number, size: number) {
@@ -112,15 +112,19 @@ const endings: Partial<Record<Picture['ending'], string>> = {
   draw50: 'No progress', drawRepetition: 'Repetition', drawMaterial: 'Too few pieces', agreement: 'By agreement',
 };
 
-function lettering(g: Paint, title: Art, card: Picture) {
-  const x = 895, lost = card.outcome === 'loss';
+function lettering(g: Paint, title: Art, card: Picture, tall: boolean) {
+  const x = tall ? 540 : 895, lost = card.outcome === 'loss';
   g.save(); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.shadowColor = '#030512e3'; g.shadowBlur = 14; g.shadowOffsetY = 7;
+  g.save();
+  if (tall) { g.translate(x, 41); g.scale(1.13, 1.13); g.translate(-x, -82); }
   if (title) g.drawImage(title, x - 224, 82, 448, 247);
   else {
     g.fillStyle = '#ffe1a7'; g.font = '700 103px ' + CARD_FONTS.title;
     g.fillText('KING', x, 200); g.fillText('DOWN', x, 300);
   }
+  g.restore();
+  if (tall) { g.translate(x, 1092); g.scale(1.33, 1.33); g.translate(-x, -370); }
   const bar = g.createLinearGradient(x - 211, 0, x + 211, 0);
   bar.addColorStop(0, '#ffc45600'); bar.addColorStop(.5, '#ffde8f'); bar.addColorStop(1, '#ffc45600');
   g.fillStyle = bar; g.fillRect(x - 211, 369, 422, 2);
@@ -137,8 +141,8 @@ function lettering(g: Paint, title: Art, card: Picture) {
 }
 
 /** All artwork is first-use and optional. A failed request leaves a readable, spoiler-free picture. */
-export async function drawPicture(canvas: HTMLCanvasElement, card: Picture): Promise<Blob | null> {
-  canvas.width = W; canvas.height = H;
+export async function drawPicture(canvas: HTMLCanvasElement, card: Picture, tall = false): Promise<Blob | null> {
+  canvas.width = tall ? 1080 : W; canvas.height = tall ? 1350 : H;
   const g = canvas.getContext('2d');
   if (!g) return null;
   const bow = (king: KingName, black: boolean) => path('bow-' + king.toLowerCase() + (black ? '-b' : '-w'));
@@ -153,15 +157,28 @@ export async function drawPicture(canvas: HTMLCanvasElement, card: Picture): Pro
     art(magic ? path('omens') : undefined), art(magic ? path('relics') : undefined),
     Promise.race([loadCardFonts(), fallback]),
   ] as const).finally(() => clearTimeout(id));
-  horizon(g, sky, card.outcome === 'loss');
+  if (tall) {
+    // Keep the sun just off the king's shoulder. The top and bottom of the
+    // sky fade under the title and result, leaving the knee and stone lit.
+    const shade = g.createLinearGradient(0, 0, 0, 1350);
+    shade.addColorStop(0, '#030915f5'); shade.addColorStop(.24, '#080e2140');
+    shade.addColorStop(.58, card.outcome === 'loss' ? '#0208169c' : '#040c200a');
+    shade.addColorStop(.81, '#030a1ae6'); shade.addColorStop(1, '#020713');
+    g.fillStyle = '#14233b'; g.fillRect(0, 0, 1080, 1350);
+    if (sky) g.drawImage(sky, -382, 0, 2400, 1350);
+    g.fillStyle = shade; g.fillRect(0, 0, 1080, 1350);
+    g.save(); g.translate(30, 165); g.scale(1.55, 1.55);
+  } else horizon(g, sky, card.outcome === 'loss');
   if (card.peer) {
     figure(g, player, card.king, false, false, 185, 535, 430);
     figure(g, other, card.peer, true, false, 446, 535, 430);
   } else {
-    omen(g, card, aura, motes);
-    figure(g, player, card.king, card.dark, true, 304, 520, 646);
+    omen(g, card, aura, motes, tall);
+    // Spirit's high collar needs a sliver of sky below the title.
+    figure(g, player, card.king, card.dark, true, 304, 520, tall && card.king === 'Spirit' ? 600 : 646);
     brokenCrown(g, other, 510, 534);
   }
-  lettering(g, title, card);
+  if (tall) g.restore();
+  lettering(g, title, card, tall);
   return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
 }
