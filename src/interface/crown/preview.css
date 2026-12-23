@@ -39,6 +39,8 @@
   color: var(--parchment); font: 600 1rem/1 var(--font-reading);
   background: #102f34; border: 1px solid #477174; border-radius: 6px; corner-shape: bevel;
 }
+/* On results without a score, Share needs 2.32em inside the print's padding and border. */
+.crown-print [data-button-label] { font-size: min(1em, (var(--print-width) - 6px) / 2.4); }
 .crown-print canvas { display: block; width: 100%; height: auto; border-radius: 3px; }
 .play-game button.crown-print:is(:hover,:focus-visible) { color: #ffe6ad; border-color: #f3ca83; }
 .play-game button.crown-print:focus-visible { outline: 2px solid #ffdf7b; outline-offset: 2px; }
