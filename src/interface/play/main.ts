@@ -247,7 +247,7 @@ let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
 let gauntletPolicy: BossPolicy | undefined;
 let gauntletActive = false, gauntletSkill: SkillName | null = null, gauntletBoss: { title: string; tier: string; portrait: string } | null = null;
 let gauntletRun: { moved(game: Game, draft: DraftTurn): void; ended(outcome: 'win' | 'loss' | 'draw'): void; leave(): void; turnDone?(game: Game): boolean;
-  sealLine?(draft: DraftTurn, square: number | null): [string, string] | undefined } | null = null;
+  readonly lead?: number; sealLine?(draft: DraftTurn, square: number | null): [string, string] | undefined } | null = null;
 // The Daily Puzzles (a ?daily=1 or ?puzzles=1 link) use the Gauntlet seams; the narrator shows the puzzle's prompt.
 let gauntletPrompt: string | null = null;
 // Learn the pieces (a ?learn= link) uses the same seams; its hint marks squares and the card or power to press.
@@ -1210,17 +1210,19 @@ function keptRow(offer: KeptOffer, fallback: HTMLButtonElement): HTMLElement {
   const ask = confirmDialog({ title: sideText.openTitle, consequence: text.newCause, action: sideText.open, cancel: text.keepGame, fallback, onConfirm: () => promote(open) });
   row.append(line, open, later, ask.element); return row;
 }
-/**
- * The game of a try link. A game that can continue is not replaced without the player's answer: the guard of the
- * Play button (`replacement`) with the question of the kept-game offer. The stored data is read again at the answer.
- */
-function openTry(tried: TryPieceDraft) {
-  const open = () => { void start(undefined, undefined, tried).then(() => { if (shell.route.place === 'game') announce(tried.spotlight.hint); }); };
-  const kept = replacement();
-  if (!kept) { open(); return; }
-  const ask = confirmDialog({ title: text.newTitle, consequence: text.newCause, action: text.newGame, cancel: text.keepGame, fallback: root, onConfirm: () => { if (replacement() === kept) open(); else home(); } });
-  ask.element.addEventListener('close', () => ask.element.remove());
-  document.body.append(ask.element); ask.open(root.querySelector<HTMLElement>('.home-hero-new, .home-side-new') ?? root);
+const loadFinish = () => import('../finish/run');
+/** A link borrows the puzzle board. The saved match and setup stay on Home. */
+async function openTry(tried: TryPieceDraft) {
+  const route = shell.route;
+  const puzzle = await loadFinish().catch(() => null);
+  if (!puzzle) { homeLoadFault(); return; }
+  if (shell.route !== route || starting || gauntletRun || onlineActive || route.place !== 'play') return;
+  const run = puzzle.mountFinish(tried, {
+    play: playPuzzle, home: endGauntletAtHome, announce, bot: practiceBot,
+    solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleWin(); },
+  });
+  gauntletRun = run;
+  await run.open();
 }
 /** Continue: the game in memory, or the stored game read again at the press. A save that cannot open stays on the home screen. */
 function resumeGame(source: HTMLButtonElement, memory: boolean) {
@@ -1327,7 +1329,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   resources = []; shown = null; replySteps = []; resigned = finished?.resigned ?? null; liveGame = !finished;
   ended = !!finished; fault = null; thinking = arrangement || finished ? false : onlineActive ? !onlineState?.draft : game.pos.turn === cpu() && game.status === 'playing'; cursor = arrangement ? player ? 63 : 0 : firstSquare(game.pos.board, player);
   // A try link selects its piece at once: its moves show, and one tap plays the signature move.
-  selected = trySpotlight ? trySpotlight.square : null; inspected = null; choice = []; reading = finished ? 'result' : 'normal'; last = ''; lastActions = []; playingAction = null; beat?.cancel(); casting?.cancel(); markFocus = undefined; nextMarksAt = 0; notice = ''; resultCause = finished ? resultLine() : '';
+  if (gauntletRun?.lead != null) cursor = gauntletRun.lead;
+  selected = trySpotlight?.square ?? gauntletRun?.lead ?? null; inspected = null; choice = []; reading = finished ? 'result' : 'normal'; last = ''; lastActions = []; playingAction = null; beat?.cancel(); casting?.cancel(); markFocus = undefined; nextMarksAt = 0; notice = ''; resultCause = finished ? resultLine() : '';
   if (resumed) {
     // The last handed-over turn shows in the reading area and in the marks.
     const h = game.history, side = h.at(-1)?.pos.turn; let i = h.length;
@@ -4323,7 +4326,7 @@ if (!mountLinkedPuzzle(shell.route) && gauntletLink()) void import('../gauntlet/
     announce,
   });
 }).catch(() => announce(text.loadFailed));
-// A ?try=<piece> link opens straight into a live game showcasing that piece.
+// A ?try=<piece> link opens a one-turn position with that piece selected.
 const tried = tryDraftFromSearch(location.search, { options });
 if (tried) {
   const url = new URL(location.href); url.searchParams.delete('try'); history.replaceState(history.state, '', url);

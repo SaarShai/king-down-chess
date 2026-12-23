@@ -3,11 +3,12 @@ import { captureMarks } from './targets';
 import { reducedMotion } from '../fx';
 import './trail.css';
 
+export type ChainStart = Pick<SealRound, 'index' | 'cursor' | 'turn'>;
 const ns = 'http://www.w3.org/2000/svg';
 
 /** Only the three-capture exercise forecasts a route. Stop wherever the legal paths fork.
  * An adjacent enemy can be captured now. A later victim must never look tappable yet. */
-export function chainPath(round: SealRound): number[] {
+export function chainPath(round: ChainStart): number[] {
   if (round.index !== 1) return [];
   const paths = round.turn.options(round.cursor).map(m => m.captures);
   const common: number[] = [];
@@ -21,7 +22,7 @@ export function chainPath(round: SealRound): number[] {
 
 /** A numbered trail leads to the next capture and matches the three empty sockets.
  * At impact the number moves off the board and the next legal bracket closes. */
-export function biteTrail(screen: HTMLElement, round: SealRound) {
+export function biteTrail(screen: HTMLElement, round: ChainStart) {
   const steps = chainPath(round);
   const board = screen.querySelector<HTMLElement>('.play-board')!;
   const marks = captureMarks(screen, steps);

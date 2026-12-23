@@ -1,0 +1,52 @@
+.play-game[data-piece-link][data-finished] > :is(.play-reader,.play-turn,.play-own),
+.play-game[data-piece-link][data-finale] > .finish-panel { visibility: hidden; }
+.finish-panel {
+  position: absolute; left: var(--col); right: var(--col);
+  top: calc(var(--board-y) + var(--board) + 10px);
+  bottom: calc(var(--usable-height) - var(--turn-top,var(--commit-y)) + 8px);
+  display: flex; flex-direction: column; justify-content: space-evenly; align-items: center;
+  gap: 8px; z-index: 3; color: var(--ivory);
+}
+.play-game[data-piece-link][data-layout=wide] > .finish-panel {
+  top: var(--reader-y); left: calc(var(--board-x) + var(--board) + var(--gap));
+  right: auto; width: var(--rail);
+}
+.finish-panel strong {
+  display: block; font: 700 clamp(1.12rem,5.5vw,1.48rem)/1.2 var(--font-reading); text-align: center; text-wrap: balance;
+}
+.finish-panel input { width: min(288px, 70vw); padding: 6px; font: 500 1rem/1.2 var(--font-reading); color: #102528; }
+.finish-gallery { width: 100%; text-align: center; }
+.finish-gallery span { display: block; margin-bottom: 8px; font: 700 1rem/1.1 var(--font-title); color: #ffda96; }
+.play-game[data-piece-link] .first-actions .table-icon { width: 21px; height: 21px; }
+.finish-faces {
+  position: relative; display: grid; grid-template-columns: repeat(7,1fr); width: 100%; isolation: isolate;
+}
+.finish-faces::before {
+  content: ''; position: absolute; pointer-events: none; z-index: -1; top: 49%; left: 4%; right: 4%;
+  height: 2px; background: linear-gradient(#634832,#ffd883);
+}
+.finish-face {
+  position: relative; display: grid; place-items: center;
+  cursor: pointer; min-height: 48px; background: none; border: 0; padding: 0;
+}
+.finish-face img {
+  width: 86%; max-width: 64px; aspect-ratio: 1; object-fit: contain; padding: 5%; border-radius: 50%;
+  background: radial-gradient(ellipse at 55% 35%,#fff4d4,#ceaa76 76%);
+  border: 1px solid #ffdf9e; box-shadow: inset 0 0 0 2px #341e0ee0, 0 2px 5px #0009;
+}
+.finish-face[aria-current] img, .finish-face:hover img, .finish-face:focus-visible img {
+  background: radial-gradient(#fff1c5,#ffb649 70%); box-shadow: inset 0 0 0 1px #794315, 0 0 0 1px #ffdf86, 0 0 13px #ffb331aa;
+}
+.finish-face .table-icon {
+  position: absolute; width: 38%; height: auto; right: 1%; bottom: 3%; border-radius: 50%;
+  color: #122524; stroke-width: 3; background: #fff0b6; border: 1px solid #653406;
+}
+@media (max-width: 360px), (max-height: 600px) {
+  .finish-panel { gap: 1px; }
+  .finish-gallery span { margin-bottom: 1px; font-size: .9rem; }
+  .finish-panel strong { font-size: 1rem; line-height: 1.08; }
+  .finish-face { min-height: 44px; }
+}
+@media (max-height: 420px) {
+  .finish-face img { max-width: 43px; }
+}

@@ -1,22 +1,21 @@
-import type { SealRound } from '../seals';
 import { onDrama } from '../drama';
 import { reducedMotion } from '../fx';
 import { chainTally } from './tally';
-import { parseSq } from '../../../rules/engine';
-import { biteTrail } from './trail';
+import { B, colorOf, typeOf } from '../../../rules/engine';
+import { biteTrail, type ChainStart } from './trail';
 
 /** At mate, the Bishop guards the Beast. The game draws the last link, from Beast to King. */
-function guardLine(screen: HTMLElement) {
+function guardLine(screen: HTMLElement, from: number, to: number) {
   const board = screen.querySelector<HTMLElement>('.play-board')!;
   const ray = document.createElement('span');
   ray.className = 'first-guard';
   ray.setAttribute('aria-hidden', 'true');
-  const foot = (square: string) => {
-    const r = board.querySelector<HTMLElement>(`.play-square[data-square="${parseSq(square)}"]`)!.getBoundingClientRect();
+  const foot = (square: number) => {
+    const r = board.querySelector<HTMLElement>(`.play-square[data-square="${square}"]`)!.getBoundingClientRect();
     return { x: r.left + r.width * .5, y: r.top + r.height * .68 };
   };
   function align() {
-    const box = board.getBoundingClientRect(), a = foot('a1'), b = foot('g7');
+    const box = board.getBoundingClientRect(), a = foot(from), b = foot(to);
     const dx = b.x - a.x, dy = b.y - a.y;
     ray.style.left = (a.x - box.left) + 'px';
     ray.style.top = (a.y - box.top) + 'px';
@@ -30,7 +29,8 @@ function guardLine(screen: HTMLElement) {
   return () => { resize.disconnect(); ray.remove(); };
 }
 
-export function showChain(screen: HTMLElement, round: SealRound) {
+export function showChain(screen: HTMLElement, round: ChainStart) {
+  const bishop = round.turn.base.board.findIndex(code => typeOf(code) === B && colorOf(code) === 0);
   const trail = biteTrail(screen, round);
   const tally = chainTally();
   const track = document.createElement('div');
@@ -85,7 +85,7 @@ export function showChain(screen: HTMLElement, round: SealRound) {
     }),
     onDrama('moveCommitted', move => {
       land(); trail.show(0, false);
-      if (move.mate && move.piece === 'beast' && move.captured.length === 3) clearRay = guardLine(screen);
+      if (bishop >= 0 && move.mate && move.piece === 'beast' && move.captured.length === 3) clearRay = guardLine(screen, bishop, move.to);
     }),
   ];
   return () => { clearTimeout(timeout); stop.forEach(dispose => dispose()); track.remove(); trail.dispose(); clearRay?.(); };
