@@ -263,7 +263,11 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
   // A direct link opens before the player acts, so it uses the entry of the link.
   if (asked !== null && asked > 0) void open(asked, { direct: true, replaceRoute: true });
   else if (host.afterWarmup && host.practice && nextOpeningPuzzle(state, earned) !== null) opening();
-  else if (host.afterWarmup && !isComplete(state)) void open(mapTarget(state, earned), { replaceRoute: true });
+  else if (host.afterWarmup && !isComplete(state)) {
+    // A shortcut into the next puzzle still needs a way back to the full map.
+    fromMap = true;
+    void open(mapTarget(state, earned), { replaceRoute: true });
+  }
   else map();
 
   return {
