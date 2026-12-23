@@ -21,9 +21,10 @@
   clip-path: polygon(50% 0, 59% 37%, 100% 49%, 61% 57%, 50% 100%, 40% 58%, 0 50%, 40% 41%);
 }
 .first-glint.first-steel {
-  left: 25%; bottom: 49%; width: 62%;
-  background: radial-gradient(#fffbd5 8%,#ffd876a6 25%,transparent 68%);
+  left: 14%; bottom: 67%; width: 49%;
+  background: radial-gradient(#fffbd5 8%,#ffd876cf 27%,transparent 70%);
 }
+.first-glint.first-steel::before { inset: 5%; }
 .play-game[data-seal=wall] .first-wall { justify-content: end; }
 .play-game[data-seal=wall] .first-wall button { background: none; border-color: transparent; color: var(--silver); }
 .play-game[data-seal=wall] .turn-guides:not(:has(.name-square)) .guide-name { visibility: hidden; }
