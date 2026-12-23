@@ -112,8 +112,8 @@ The handclaps combine original percussion with [Kenney RPG Audio](https://kenney
 
 ## Piece voices
 
-The game uses original English lines for 17 figures. Both armies share the 205 files in `public/audio/cast/`.
-Each scene was made as a short video in Google Flow on the owner's subscription, except the Flame King's, which came from Google's paid video API on the credits of the same plans. Only its cleaned and cut sound ships; the pictures do not.
+The game uses original English lines for 17 figures. Both armies share the 239 files in `public/audio/cast/`.
+Each scene was made as a short video in Google Flow on the owner's subscription, except those of the Flame, Sky, Earth and Spirit Kings, which came from Google's paid video API on the credits of the same plans. Only its cleaned and cut sound ships; the pictures do not.
 The owner decided on 23 December 2026 to ship these voices, on from the start. The Google Flow terms that we found have no clear line about sound taken from a video; this table records the source.
 Google's help page for [Google Flow](https://support.google.com/flow/answer/16353333), read on 23 December 2026, answers the question of
 commercial use with the [Terms of Service](https://policies.google.com/terms) (effective 30 July 2026): Google does not claim ownership of
@@ -122,7 +122,7 @@ as a right of the plan, and it says nothing about using only the sound. Generate
 The [terms of Google's API](https://aistudio.google.com/docs/terms) (effective 23 March 2026, read on 23 December 2026) say that Google does not claim
 ownership of the content. They do not name sound taken from a video, and they neither grant nor ban shipping it in so many words. They forbid use of the API
 in a client aimed at people under 18; the game ships finished files and never calls the API.
-The fire in the Flame King's voice is original synthesis, shaped by his speech.
+The fire, stone, air and echo in the voices of the Flame, Earth and Spirit Kings are original synthesis, shaped by their speech.
 Do not present the voices as recorded actors.
 The production record is `lanes/sound-lead` of the owner's thousand run.
 
@@ -176,10 +176,20 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `guard-tap-3.mp3` | Morning. | Original script, Google Flow scene 5101bef9 |
 | `guard-tap-4.mp3` | MY king. | Original script, Google Flow scene 3bcb3fa8 |
 | `guard-win-1.mp3` | We won! | Original script, Google Flow scene 506fe7cc |
-| `king-earth-poke-1.mp3` | I'm not a potato. Stop digging. | Original script, Google Flow scene ce58d008 |
-| `king-earth-poke-2.mp3` | Easy. I'm growing moss. | Original script, Google Flow scene ce58d008 |
-| `king-earth-tap-1.mp3` | [yawn] Still Tuesday? | Original script, Google Flow scene 4563680b |
-| `king-earth-tap-2.mp3` | Mmm... what's the rush? | Original script, Google Flow scene 4563680b |
+| `king-earth-check-1.mp3` | Hey! Watch the toes! | Original script, Google video API scene kearth105; made stone sound added |
+| `king-earth-check-2.mp3` | Well... that woke me. | Original script, Google video API scene kearth105; made stone sound added |
+| `king-earth-lose-1.mp3` | Everything falls... then grows. | Original script, Google video API scene kearth106; made stone sound added |
+| `king-earth-move-1.mp3` | Squish... squish... ahh. | Original script, Google video API scene kearth104; made stone sound added |
+| `king-earth-poke-1.mp3` | Careful. There's a worm asleep in there. | Original script, Google video API scene kearth107; made stone sound added |
+| `king-earth-power-1.mp3` | Big steps, sprouts! Big steps! | Original script, Google video API scene kearth42; made stone sound added |
+| `king-earth-power-2.mp3` | Duck, sprouts! Big one coming! | Original script, Google video API scene kearth42; made stone sound added |
+| `king-earth-take-1.mp3` | In you go. Grow nicely. | Original script, Google video API scene kearth107; made stone sound added |
+| `king-earth-take-2.mp3` | That's good compost. | Original script, Google video API scene kearth104; made stone sound added |
+| `king-earth-tap-1.mp3` | [yawn] Still Tuesday? | Original script, Google video API scene kearth101; made stone sound added |
+| `king-earth-tap-2.mp3` | Mmm... what's the rush? | Original script, Google video API scene kearth101; made stone sound added |
+| `king-earth-tap-3.mp3` | Mud. Lovely mud. | Original script, Google video API scene kearth103; made stone sound added |
+| `king-earth-tap-4.mp3` | Give me a minute. | Original script, Google video API scene kearth103; made stone sound added |
+| `king-earth-win-1.mp3` | Good. Back to bed. | Original script, Google video API scene kearth106; made stone sound added |
 | `king-flame-check-1.mp3` | WHO! Who did that, please? | Original script, Google video API scene kf103; made fire added |
 | `king-flame-check-2.mp3` | Tea, anyone? | Original script, Google video API scene kf103; made fire added |
 | `king-flame-lose-1.mp3` | Listen. It's so quiet. | Original script, Google video API scene kf105; made fire added |
@@ -226,14 +236,38 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `king-shadow-tap-3.mp3` | Hello! How are... WHO GOES THERE?! | Original script, Google Flow scene 0e58b5d5 |
 | `king-shadow-tap-4.mp3` | [laugh] Is there a chair? | Original script, Google Flow scene 6254f569 |
 | `king-shadow-win-1.mp3` | Victory is MINE! Ours. Thank you. | Original script, Google Flow scene ed7a5256 |
-| `king-sky-poke-1.mp3` | Somebody hold my foot! | Original script, Google Flow scene 2ab1c7af |
-| `king-sky-poke-2.mp3` | Don't SPIN me! Where's up? | Original script, Google Flow scene 2ab1c7af |
-| `king-sky-tap-1.mp3` | Hello! You're very far away. | Original script, Google Flow scene 0e610485 |
-| `king-sky-tap-2.mp3` | Is this high? It FEELS high. | Original script, Google Flow scene 0e610485 |
-| `king-spirit-poke-1.mp3` | I was awake. | Original script, Google Flow scene 7518a614 |
-| `king-spirit-poke-2.mp3` | I'm up. I'm up. | Original script, Google Flow scene 7518a614 |
-| `king-spirit-tap-1.mp3` | Listening. | Original script, Google Flow scene 46754cd5 |
-| `king-spirit-tap-2.mp3` | You have your mother's nose. | Original script, Google Flow scene 46754cd5 |
+| `king-sky-check-1.mp3` | My tummy did a flip! | Original script, Google video API scene ksky105 |
+| `king-sky-check-2.mp3` | Could we do this lower? | Original script, Google video API scene ksky105 |
+| `king-sky-lose-1.mp3` | Oh! Floor. Hello, floor. | Original script, Google video API scene ksky106 |
+| `king-sky-move-1.mp3` | Small flap. Phew. | Original script, Google video API scene ksky103 |
+| `king-sky-poke-1.mp3` | Somebody hold my foot! | Original script, Google video API scene ksky102 |
+| `king-sky-poke-2.mp3` | Don't SPIN me! Where's up? | Original script, Google video API scene ksky102 |
+| `king-sky-poke-3.mp3` | Actually, I'm fine up here. | Original script, Google video API scene ksky107 |
+| `king-sky-power-1.mp3` | Up you go! Better you than me. | Original script, Google video API scene ksky45 |
+| `king-sky-power-2.mp3` | Hold my hand. Don't look down. | Original script, Google video API scene ksky45 |
+| `king-sky-take-1.mp3` | Landing! LANDING! | Original script, Google video API scene ksky104 |
+| `king-sky-take-2.mp3` | Sorry! Was that your head? | Original script, Google video API scene ksky104 |
+| `king-sky-tap-1.mp3` | Hello! You're very far away. | Original script, Google video API scene ksky101 |
+| `king-sky-tap-2.mp3` | Is this high? It FEELS high. | Original script, Google video API scene ksky101 |
+| `king-sky-tap-3.mp3` | Don't look down. I looked. | Original script, Google video API scene ksky103 |
+| `king-sky-tap-4.mp3` | What's it like... down there? | Original script, Google video API scene ksky107 |
+| `king-sky-win-1.mp3` | We're on top! Oh no. The top. | Original script, Google video API scene ksky106 |
+| `king-spirit-check-1.mp3` | I'm up! | Original script, Google video API scene kspirit105; made air and echo added |
+| `king-spirit-check-2.mp3` | Five more minutes! | Original script, Google video API scene kspirit105; made air and echo added |
+| `king-spirit-lose-1.mp3` | Ah, well. Who wants a story? | Original script, Google video API scene kspirit42; made air and echo added |
+| `king-spirit-move-1.mp3` | Slippers... slippers... | Original script, Google video API scene kspirit107; made air and echo added |
+| `king-spirit-poke-1.mp3` | I was awake. | Original script, Google video API scene kspirit102; made air and echo added |
+| `king-spirit-poke-2.mp3` | I'm up. I'm up. | Original script, Google video API scene kspirit102; made air and echo added |
+| `king-spirit-poke-3.mp3` | Is it morning? No? Good. | Original script, Google video API scene kspirit107; made air and echo added |
+| `king-spirit-power-1.mp3` | A little night light. | Original script, Google video API scene kspirit104; made air and echo added |
+| `king-spirit-power-2.mp3` | Excuse me. Floating over. | Original script, Google video API scene kspirit104; made air and echo added |
+| `king-spirit-take-1.mp3` | Goodnight, Peter. | Original script, Google video API scene kspirit106; made air and echo added |
+| `king-spirit-take-2.mp3` | Off to bed. | Original script, Google video API scene kspirit106; made air and echo added |
+| `king-spirit-tap-1.mp3` | Listening. | Original script, Google video API scene kspirit101; made air and echo added |
+| `king-spirit-tap-2.mp3` | You have your mother's nose. | Original script, Google video API scene kspirit101; made air and echo added |
+| `king-spirit-tap-3.mp3` | Ah, Peter! Not Peter. | Original script, Google video API scene kspirit103; made air and echo added |
+| `king-spirit-tap-4.mp3` | Stay till I'm asleep? | Original script, Google video API scene kspirit103; made air and echo added |
+| `king-spirit-win-1.mp3` | We won? Were we playing? | Original script, Google video API scene kspirit42; made air and echo added |
 | `knight-back-1.mp3` | Gerald! You waited! | Original script, Google Flow scene df0e3c60 |
 | `knight-fall-1.mp3` | Run, Gerald, run! | Original script, Google Flow scene df0e3c60 |
 | `knight-move-1.mp3` | [hoofbeats] Whoa! | Original script, Google Flow scene 6030741f |

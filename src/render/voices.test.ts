@@ -166,7 +166,7 @@ it('starts no line on top of the check horn', async () => {
 it('has no line for a figure without one', async () => {
   await speaking();
   expect(say('queen', 'Shadow', 'move')).toBe(false);
-  expect(say('king', 'Stratus', 'win')).toBe(false);
+  expect(say('king', 'Stratus', 'swapped')).toBe(false);
   expect(say(null, 'Shadow', 'move')).toBe(false);
 });
 
