@@ -52,7 +52,7 @@ import { chargeTurn, playSwing, StrikePoses } from './vfx/Aim';
 import { fightingMarks } from './vfx/Duel';
 import { prepareDecrees } from './decree/load';
 import { SACRIFICE_PACE } from './vfx/Grace';
-import { PIECE_CHOREOGRAPHY, TIMING, CapturePlans, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
+import { PIECE_CHOREOGRAPHY, TIMING, CapturePlans, sameLineup, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
 import { createPaperFoley } from './PaperFoley';
 import { detectDeviceProfile } from './DeviceTier';
 import { introOptionOf, introPlays, planIntro, type IntroOption, type IntroPlan } from './PaperIntro';
@@ -1357,6 +1357,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
     setPosition(next, context = rules) {
+      // A capture starts by restating the selected board. Avoid restarting every idle card’s track.
+      const keep = ready && selection[2].length && context===rules && !busy && !fallen && !intro &&
+        !dying.size && sameLineup(position,next);
       picker.cancelDrag();
       syncPickTarget();
       setHover(null);
@@ -1373,7 +1376,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       lit = {};
       shownSelection = JSON.stringify([null, [], []]); selection = [null, [], []];
       if (intro || !introArmed) endIntro();   // a pop-up that runs ends; one that waits for its first frame waits on
-      syncPieces(true); syncEffects(false); applySelection(true);
+      syncPieces(!keep); syncEffects(false); applySelection(true);
       holdIntro();
     },
     async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {

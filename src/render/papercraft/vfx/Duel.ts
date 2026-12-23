@@ -45,7 +45,7 @@ export function shotWeight(ms: number, lead: number, depth: number): number {
   const inTime = Math.max(1, lead);
   const gather = ramp(1+ms/inTime);
   const close = ramp(1+ms/Math.min(213,inTime));
-  const open = ramp((ms-COLLAPSE_MS*.51)/(depth<.5 ? 194 : 268));
+  const open = depth<.5 ? ramp((ms-COLLAPSE_MS*.51)/194) : ramp((ms-COLLAPSE_MS*.68)/202);
   return (.69*gather+.31*close)*(1-open);
 }
 

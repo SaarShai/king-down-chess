@@ -3,7 +3,7 @@ import { A, B, G, K, L, M, N, O, P, Q, R, S, T, type Move, type PieceType, type 
 import { DEFAULT_PAPER_TIMELINES } from './vfx/PaperVfx';
 import { FEEL, FEEL_PORT } from './feel-mix';
 import {
-  CapturePlans, CHECKMATE_DESIGNS, FLAT_LEAN, KING_FALL_MS, PIECE_CHOREOGRAPHY, PIECE_NAMES, SWAP_ARC, TIMING, beastComboChoreography, checkmateVfxId, facingFor, pieceNameOf, planCheckmateBow, planMoveBeatSheet,
+  CapturePlans, sameLineup, CHECKMATE_DESIGNS, FLAT_LEAN, KING_FALL_MS, PIECE_CHOREOGRAPHY, PIECE_NAMES, SWAP_ARC, TIMING, beastComboChoreography, checkmateVfxId, facingFor, pieceNameOf, planCheckmateBow, planMoveBeatSheet,
   resolveStrikeVfx, type BeatName, type BeatStep, type MoveBeatSheet, type PieceName,
 } from './PaperCombat';
 
@@ -14,6 +14,15 @@ function position(pieces: Record<string, number>, turn: 0 | 1 = 0): Position {
   for (const [name, v] of Object.entries(pieces)) board[sq(name)] = v;
   return { board, turn, halfmove: 0, ply: 0 } as Position;
 }
+
+it('only reuses the figures of an unchanged position on the same turn', () => {
+  const a = position({ d4:white(S), e5:black(P) });
+  expect(sameLineup(null,a)).toBe(false);
+  expect(sameLineup(a,structuredClone(a))).toBe(true);
+  expect(sameLineup(a,{...a,ply:2})).toBe(false);
+  expect(sameLineup(a,{...a,turn:1})).toBe(false);
+  expect(sameLineup(a,position({ d4:white(S), e5:black(B) }))).toBe(false);
+});
 const mv = (from: string, to: string, extra: Partial<Move> = {}): Move => ({ from: sq(from), to: sq(to), captures: [], ...extra });
 const KINGS = ['spirit', 'shadow'] as const;
 const plan = (before: Position, move: Move, flipped = false) => planMoveBeatSheet(before, move, flipped, KINGS);

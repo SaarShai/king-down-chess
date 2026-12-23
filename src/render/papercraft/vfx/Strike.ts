@@ -162,7 +162,7 @@ export class Strike {
     }
     if (this.bow) {
       // Step to the open side of the firing line, keeping the intervening soldier readable.
-      const brace = smooth((ms+this.lead)/168)*(1-smooth((ms-111)/235));
+      const brace = smooth((ms+this.lead)/168)*(1-smooth((ms-189)/241));
       g.position.x += TILE_SIZE * (this.bow.step*brace - this.x*.13*load);
       g.rotation.z = (.16*this.y+.34*this.x)*load - .089*this.x*hit;
       g.position.z += TILE_SIZE*.084*this.y*brace;
@@ -327,12 +327,13 @@ export class Strike {
     const across = (this.bow?.step ?? 0)*.48+this.side*carry*.18;
     this.env.lens.track(frame,this.inst.worldAnchors.foot,this.inst.worldAnchors.victimFoot,along,across,rise*(this.farRank ? .65 : 1),this.depth);
     this.light(ms);
-    if (k) {
-      floor.shade(foot.x*.65+start.x*.35, foot.z*.65+start.z*.35, .64*k);
+    const shade = Math.max(k,frame*this.focus);
+    if (shade) {
+      floor.shade(foot.x*.65+start.x*.35, foot.z*.65+start.z*.35, .64*shade);
       const center = this.bow ? 1.46-.58*flight+.43*Math.abs(this.x*this.y) : .38;
       const isolate = this.bow || this.paladin || this.knight;
       air.at(impact.x, impact.y, impact.z).vignette(-this.x*center, -this.y*center,
-        .53*k+(isolate ? .28 : .24)*push, isolate ? push : 0);
+        .53*shade+(isolate ? .28 : .24)*push, isolate ? push : 0);
     }
     if (ms >= 0 && !this.quake) {
       this.quake = true;

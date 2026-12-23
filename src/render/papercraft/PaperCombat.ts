@@ -17,18 +17,25 @@ export type PieceName = 'king' | 'queen' | 'rook' | 'bishop' | 'knight' | 'pawn'
 
 /** Read one likely target per idle slice, well before a tap can need the mask.
  * No rendering, and no work once selection changes. Picking itself stays synchronous. */
-export function warmCaptureMasks(squares: readonly number[], find: (sq: number) => { prepareMask(): unknown } | undefined, valid: () => boolean,
+export function warmCaptureMasks(squares: readonly number[], find: (sq: number) => { prepareMask(): unknown; prepareRecoil?(): void } | undefined, valid: () => boolean,
                                  prepare?: (sq: number) => void) {
   if (!squares.length || !globalThis.requestIdleCallback) return;
   let index = 0;
   const next = () => {
     if (!valid()) return;
     const square = squares[index++];
-    find(square)?.prepareMask();
+    const target = find(square);
+    target?.prepareMask();
+    target?.prepareRecoil?.();
     prepare?.(square);
     if (index < squares.length) requestIdleCallback(next);
   };
   requestIdleCallback(next);
+}
+
+/** Only the figure placement is reusable. Re-read states, marks and rules on every sync. */
+export function sameLineup(a: Position | null, b: Position): boolean {
+  return !!a && a.turn===b.turn && a.ply===b.ply && a.board.every((code,i)=>code===b.board[i]);
 }
 
 /** A plain capture's beats depend only on the attacker, endpoints and board

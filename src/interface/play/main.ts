@@ -2025,12 +2025,12 @@ function afterStage(before: Position, move: Move) {
   lastActions = [...draft.steps, ...(draft.previewMove ? [{ before: draft.now, move: draft.previewMove }] : [])];
   // A Haste or Rage second move belongs to the same piece: keep it selected.
   selected = draft.chain ? draft.previewMove!.from : draft.open && now.haste !== undefined && now.rage !== 3 ? now.haste : null;
-  const landed = draft.position.board[move.to];
+  const preview = draft.position, landed = preview.board[move.to];
   inspected = landed && colorOf(landed) === player ? move.to : null;
   staged = true; silentStage = move.power === 'freeze';
-  drama.staged(game.context, before, move, draft.position);
+  drama.staged(game.context, before, move, preview);
   showSavedEdit(() => {
-    const after = draft.position;
+    const after = onlineActive ? draft.position : preview;
     void animate(before, move, after, !onlineActive);
     const action = playingAction;
     const panel = () => {
