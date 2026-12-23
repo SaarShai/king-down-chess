@@ -7,6 +7,7 @@ import {
 } from './PaperVfx';
 import paperShot from './paper-shot';
 import { SACRIFICE_PACE } from './Grace';
+import { PIECE_CHOREOGRAPHY } from '../PaperCombat';
 
 // The visual builders print through paperkit-3d (canvas, absent in node); these tests stub every visual primitive.
 vi.mock('../lib/paperkit-3d.js', () => ({ makeCard: vi.fn(), extrudedLayerStack: vi.fn(), paperMaterial: vi.fn() }));
@@ -61,6 +62,27 @@ function runUntilRest(vfx: PaperVfx, maxS = 10, dt = 1 / 60): number {
 }
 
 describe('interrupting a capture', () => {
+  it('prepares each possible first strike without touching the board or starting a clock', () => {
+    for (const { strikeVfx } of Object.values(PIECE_CHOREOGRAPHY)) {
+      const host = mockHost(), vfx = new PaperVfx(host), striker = mockPiece(19,-1,4);
+      const g = striker.hingeGroup;
+      g.position.set(.01,.02,.03); g.scale.set(.81,1.1,1); g.rotation.z = .41;
+      const camera = host.camera.projectionMatrix.clone();
+      const first = vi.spyOn(g,'localToWorld');
+      vfx.prepareStrike(strikeVfx,striker,35);
+      vfx.prepareStrike(strikeVfx,striker,37);
+      expect(first).toHaveBeenCalledOnce();
+      expect(g.scale.toArray()).toEqual([.81,1.1,1]);
+      expect(g.position.toArray()).toEqual([.01,.02,.03]);
+      expect(g.rotation.z).toBe(.41);
+      expect(striker.setFlash).not.toHaveBeenCalled();
+      expect(host.requestRender).not.toHaveBeenCalled();
+      expect(vfx.update(.05)).toBe(false);
+      expect(host.camera.projectionMatrix.equals(camera)).toBe(true);
+      vfx.dispose();
+    }
+  });
+
   it('plays the hammer and kneel from the warm batches at either pace and drops all light at rest', () => {
     const host = mockHost(), vfx = new PaperVfx(host);
     const pieces = [...vfx.layer.children], striker = mockPiece(12,1,3);

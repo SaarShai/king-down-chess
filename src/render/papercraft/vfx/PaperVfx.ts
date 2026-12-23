@@ -860,9 +860,7 @@ export class PaperVfx {
     return false;
   }
 
-  play(id: string, o: PaperVfxPlayOptions = {}): PaperVfxHandle {
-    if (this.disposed) throw new Error('PaperVfx is disposed');
-    const timeline = this.timeline(id);
+  private instance(timeline: ResolvedPaperTimeline, o: PaperVfxPlayOptions): PaperVfxInstance {
     this.layer.updateWorldMatrix(true, false);   // fresh board matrix (it may be mid-recoil)
     const worldAnchors: Record<string, THREE.Vector3> = { ...derivePaperAnchors(this.host, o) };
     if (o.striker) {
@@ -875,9 +873,29 @@ export class PaperVfx {
     worldAnchors.target ??= worldAnchors.impact; worldAnchors.impact ??= worldAnchors.target;
     for (const k of Object.keys(worldAnchors)) if (!worldAnchors[k]) delete worldAnchors[k];
     for (const t of timeline.tracks) for (const name of [t.anchor, t.type === 'bolt' ? (t.to ?? 'impact') : undefined])
-      if (name && !worldAnchors[name]) throw new Error(`Paper timeline "${id}" track "${t.id}" needs anchor "${name}"`);
+      if (name && !worldAnchors[name]) throw new Error(`Paper timeline "${timeline.id}" track "${t.id}" needs anchor "${name}"`);
     const anchors = Object.fromEntries(Object.entries(worldAnchors).map(([k, v]) => [k, this.layer.worldToLocal(v.clone())]));
-    const inst: PaperVfxInstance = { timeline, anchors, worldAnchors, actor: o.actor, victim: o.victim, shared: { strike: !!o.striker } };
+    return { timeline, anchors, worldAnchors, actor: o.actor, victim: o.victim, shared: { strike: !!o.striker } };
+  }
+
+  // The browser compiles the stance and camera maths lazily. Sample a single
+  // wind-up in the selection's idle slice, off the board and off the clock.
+  private primed = false;
+  prepareStrike(id: string, striker: PaperPieceHandle, toSquare: number) {
+    if (this.primed || this.reducedMotion || this.disposed || this.active) return;
+    const timeline = this.timeline(id);
+    if (timeline.beats.contact == null) return;
+    const fromSquare = striker.square;
+    const inst = this.instance(timeline,{striker,fromSquare,toSquare});
+    const lead = timelineLeadMs(timeline)+timeline.beats.contact;
+    new Strike(this.env, inst, striker, lead, fromSquare, toSquare, undefined, new THREE.Group()).update(-lead+1);
+    this.primed = true;
+  }
+
+  play(id: string, o: PaperVfxPlayOptions = {}): PaperVfxHandle {
+    if (this.disposed) throw new Error('PaperVfx is disposed');
+    const timeline = this.timeline(id);
+    const inst = this.instance(timeline,o);
 
     const pace = o.pace ?? 1;
     const now = this.time, startedAt = now + (o.delayMs ?? 0) / 1000;

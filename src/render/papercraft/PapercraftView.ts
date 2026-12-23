@@ -738,7 +738,11 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (!card || card.symbol || symbols) return;
     warmCaptureMasks(captures, sq => cards.get(sq)?.piece,
       () => !disposed && !busy && !document.hidden && shownSelection === k,
-      target => { if (position && motionOn()) plans.prepare(position,card.piece.square,target,scene.flipped,kings); });
+      target => {
+        if (!position || !motionOn()) return;
+        plans.prepare(position,card.piece.square,target,scene.flipped,kings);
+        vfx.prepareStrike(resolveStrikeVfx(pieceNameOf(card.piece.pieceCode),vfx.hasTimeline),card.piece,target);
+      });
     if (!ready) {
       const request = new AbortController();
       ready = { card, request };

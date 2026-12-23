@@ -83,7 +83,8 @@ export class Strike {
   private lit = true;
 
   constructor(private readonly env: PaperVfxEnv, private readonly inst: PaperVfxInstance, private readonly striker: PaperPieceHandle & { currentBank?: RuntimeBank | null },
-              private readonly lead: number, from: number, private readonly to: number, flank?: number) {
+              private readonly lead: number, from: number, private readonly to: number, flank?: number,
+              private readonly rehearsal?: THREE.Group) {
     const sign = env.host.flipped ? -1 : 1;
     this.leftRim = (to & 7) === (env.host.flipped ? 7 : 0);
     this.farRank = (to >> 3) === (env.host.flipped ? 0 : 7);
@@ -107,11 +108,12 @@ export class Strike {
     this.strikerRoom = this.farRank && (this.knight || this.paladin || !dy) ? this.leftRim ? .24 : .53 : 1;
     if (Object.hasOwn(arms,id)) this.arm = id as Arm;
     this.palette = this.arm ? arms[this.arm] : this.queen ? SILVER : this.knight ? STEEL : this.beast ? CRIMSON : this.bow ? JADE : this.paladin ? SUN : IVORY;
-    this.stance = new Stance(striker.hingeGroup);
-    if (inst.victim) this.target = new Stance(inst.victim.hingeGroup);
+    this.stance = new Stance(rehearsal ?? striker.hingeGroup);
     this.center = inst.anchors.impact.clone();
     this.focus = this.queen || this.paladin || this.bow ? 1 : this.heavy || this.knight ? .84 : this.beast ? .57 + .16*this.tier : id==='paper-lunge' ? .12 : .6;
     this.power = this.beast ? 0.84 + this.tier * 0.25 : this.rook ? 1.27 : this.heavy ? 1.14 : this.knight ? .92 : id === 'paper-lunge' ? 0.65 : 1;
+    if (rehearsal) return;
+    if (inst.victim) this.target = new Stance(inst.victim.hingeGroup);
     for (const p of env.host.allPieces()) {
       if (p === inst.victim || p === striker || p.square < 0) continue;
       const x = sign*((p.square & 7)-(to & 7)), y = sign*((p.square >> 3)-(to >> 3));
@@ -132,7 +134,7 @@ export class Strike {
     if (!this.posed) return;
     if (ms >= (this.queen ? 490 : this.tier===2 ? 545 : this.knight || this.bow ? 440 : 370)) { this.relax(); return; }
     const { load, hit } = this.bow ? pressure(ms + this.bow.flight, this.lead - this.bow.flight) : pressure(ms, this.lead);
-    const g = this.striker.hingeGroup, side = this.side;
+    const g = this.rehearsal ?? this.striker.hingeGroup, side = this.side;
     const tip = weaponPoint(this.striker.currentBank);
     const swing = tip && this.striker.currentBank?.kind==='attack';
     this.mirror = swing && this.knight ? -side : facingScale(this.striker.currentBank, this.x || (this.queen ? side : 0));
@@ -315,8 +317,10 @@ export class Strike {
     const { air, floor } = this.env.ink, { victimFoot: foot, impact, foot: start } = this.inst.anchors;
     const flight = this.bow ? smooth(1+ms/this.bow.flight) : 0;
     const push = (this.bow ? .42*smooth(1+ms/this.lead) + .58*flight : closeIn(ms,this.lead))*(1-out)*this.focus;
+    this.pose(ms,k);
+    if (this.rehearsal) return;
     this.env.lens.lean(push, this.inst.worldAnchors.bow, this.inst.worldAnchors.impact, this.bow ? .1+.74*flight : .63);
-    this.pose(ms,k); this.light(ms);
+    this.light(ms);
     if (k) {
       floor.shade(foot.x*.65+start.x*.35, foot.z*.65+start.z*.35, (this.bow ? .38 : .49)*k);
       const center = this.bow ? 1.33 - .91*flight : .38;
