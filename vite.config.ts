@@ -290,10 +290,29 @@ export default defineConfig(({ command }) => {
     const skin = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith('/src/interface/play/paper-skin.ts'));
     const skinFiles = new Set<string>();
     if (skin?.type === 'chunk') for (const name of [skin.fileName, ...skin.imports, ...(skin.viteMetadata?.importedCss ?? [])]) if (!files.has(name) && !existing.has('/' + name)) skinFiles.add('/' + name);
-    const skinPreload = skinFiles.size ? [{ tag: 'script', injectTo: 'head' as const, children: `if (document.documentElement.getAttribute('data-skin') === 'paper') ${JSON.stringify([...skinFiles])}.forEach(function (href) { var link = document.createElement('link'); if (/\\.css$/.test(href)) { link.rel = 'preload'; link.as = 'style'; } else link.rel = 'modulepreload'; link.crossOrigin = ''; link.href = href; document.head.appendChild(link); });` }] : [];
-    return [...[...files].filter(name => !existing.has('/' + name)).map(name => ({ tag: 'link', attrs: name.endsWith('.css')
-      ? { rel: 'preload', as: 'style', crossorigin: '', href: '/' + name }
-      : { rel: 'modulepreload', crossorigin: '', href: '/' + name }, injectTo: 'head' as const })), ...skinPreload];
+    // A piece link needs its board at once: ask for that code with the rest, not one step after another.
+    const board = new Set<string>();
+    const need = (name: string) => {
+      if (files.has(name) || skinFiles.has('/' + name) || existing.has('/' + name) || board.has(name)) return;
+      board.add(name); const file = context.bundle![name];
+      if (file?.type === 'chunk') for (const next of [...file.imports, ...(file.viteMetadata?.importedCss ?? [])]) need(next);
+    };
+    for (const source of ['/finish/run.ts', '/interface/board-api.ts', '/render/sfx.ts', '/papercraft/PapercraftView.ts']) {
+      const chunk = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith(source));
+      if (chunk) need(chunk.fileName);
+    }
+    // A script adds these links after the painting (window.kdArt, next.html): as tags in the head, some eighty files
+    // shared the line with it.
+    const home = [...files].filter(name => !existing.has('/' + name)).map(name => '/' + name);
+    // The script stands right after its wait in next.html, and so before the built stylesheet: a script after it
+    // would wait for the styles too.
+    const add = `<script>(function (files, paper, link) {
+  function add(href) { var link = document.createElement('link'); if (/\\.css$/.test(href)) { link.rel = 'preload'; link.as = 'style'; } else link.rel = 'modulepreload'; link.crossOrigin = ''; link.href = href; document.head.appendChild(link); }
+  Promise.resolve(window.kdArt).then(function () { files.forEach(add); if (document.documentElement.getAttribute('data-skin') === 'paper') paper.forEach(add); if (window.kdPiece) link.forEach(add); });
+})(${JSON.stringify(home)}, ${JSON.stringify([...skinFiles])}, ${JSON.stringify([...board].map(name => '/' + name))});</script>`;
+    const after = /<script id="art-first">[\s\S]*?<\/script>/;
+    // A page with no wait (a test build) takes the list at the end of its head.
+    return after.test(_html) ? _html.replace(after, wait => wait + add) : _html.replace('</head>', () => add + '</head>');
   } } }, { name: 'solo-launch-preview', configurePreviewServer(server) {
     const site = resolve(server.config.root, server.config.build.outDir);
     if (!existsSync(resolve(site, 'solo-launch.json'))) return;

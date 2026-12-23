@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Game } from '../../../game';
 import { SAVE_KEY } from '../../../screen/save';
 import { NOTICE_KEY, startPlatform } from '../../platform';
-import { openingAtPlay, rememberPlay } from './visit';
+import { openingAtPlay, rememberPlay, storageBlocked } from './visit';
 import { GAME_KEY, SaveWriter, beforeNewGame, readStored, snapshot } from '../saved';
 import { saveSeals } from '../seals';
 import { DraftTurn } from '../turn';
@@ -64,7 +64,7 @@ it('opens the first exercise after a setting is changed, but not for a match tha
   const play = (fromLearn = false) => {
     const openSeal = vi.fn(), start = vi.fn();
     runInNewContext(code + '\nquickBot', {
-      openSeal, start, openingAtPlay, readStored, GAME_KEY, localStorage, loadProgress: () => ({ games: 0 }), people: undefined, next: {}, quickDraft: (next: object) => next,
+      openSeal, start, openingAtPlay, storageBlocked, readStored, GAME_KEY, localStorage, loadProgress: () => ({ games: 0 }), people: undefined, next: {}, quickDraft: (next: object) => next,
       shell: { route: { place: 'play' }, settled: (run: () => void) => run() }, starting: 0, document: { querySelector: () => null }, replacement: () => '', sessionPanel: () => null, setButtonState() {},
     })({ isConnected: true }, fromLearn);
     expect(openSeal.mock.calls.length + start.mock.calls.length).toBe(1);
@@ -89,4 +89,13 @@ it('opens the first exercise after a setting is changed, but not for a match tha
   expect(gameAt).toBeGreaterThan(0);
   localStorage.setItem(SAVE_KEY, JSON.stringify(older));
   expect([readStored().kind, play()]).toEqual(['empty', 'match']);
+});
+
+// Keep last: the mark of a blocked visit stays in the module.
+it('opens the first exercise once a visit when the browser blocks storage', () => {
+  const refuse = () => { throw new Error('SecurityError'); };
+  vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse });
+  expect([storageBlocked(), openingAtPlay()]).toEqual([true, 0]);
+  rememberPlay();
+  expect(openingAtPlay()).toBeUndefined();
 });

@@ -75,7 +75,7 @@ import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, ke
 import { arrowStep, fileLabelRow, firstSquare, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
 import { countGame, loadProgress, markTried, notePlayed, noteSetup, resultOffer } from './progress';
 import { SEAL_COUNT, sealsEarned } from './seals';
-import { openingAtPlay } from './first/visit';
+import { openingAtPlay, storageBlocked } from './first/visit';
 import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesFor, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
 import { powersIntro } from './rival/draft';
 import { botArt, crownArt, pieceArt, pixelArt, setPixelArt } from './piece-art';
@@ -1139,7 +1139,7 @@ function quickBot(source: HTMLButtonElement, fromLearn = false) {
     if (replacement() || sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
     const opening = fromLearn ? undefined : openingAtPlay(), saved = readStored();
     // A setting changed before the first Play writes a save with game time 0. A match that has started has its time.
-    if (opening != null && (saved.kind === 'none' || saved.save?.gameAt === 0) && newPlayer(saved.kind)) {
+    if (opening != null && (storageBlocked() || (saved.kind === 'none' || saved.save?.gameAt === 0) && newPlayer(saved.kind))) {
       setButtonState(source, { busy: true }); void openSeal(opening, 'play'); return;
     }
     next = quickDraft(next);
@@ -4705,7 +4705,8 @@ if (!mountLinkedPuzzle(shell.route) && gauntletLink()) void import('../gauntlet/
 // A ?try=<piece> link opens a one-turn position with that piece selected.
 const tried = tryDraftFromSearch(location.search, { options });
 // The address keeps it, so a reload opens the scene again, in the same history entry.
-if (tried) openTry(tried, sceneReload);
+// The cover of the link (next.html) goes when the scene stands, or says that it cannot.
+if (tried) openTry(tried, sceneReload).finally(() => (globalThis as { kdCover?: { settle(): void } | null }).kdCover?.settle());
 homePoll = runPoll(() => document.body.dataset.page === 'home' && shell.route.place === 'play' && people?.signedIn
   ? { view: people.views.find(view => view.status === 'playing' || view.status === 'waiting' || view.status === 'setup') ?? 'waiting for a join',
       read: () => people!.pollHome(), fastStart: true, maxMs: Date.now() - enteredHomeAt < 60_000 ? 3000 : 15_000 }
