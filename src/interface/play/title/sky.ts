@@ -1,4 +1,5 @@
 import skyUrl from './valley-sky.webp';
+import { dusk } from './painting';
 import './light.css';
 
 /** Cut along the painted contours, preserving the original pixels inside the outlines.
@@ -61,11 +62,9 @@ function stencil(name: string, path: string) {
   return { name, mask };
 }
 
-export async function unveil(scene: HTMLElement) {
+export async function unveil(scene: HTMLElement, painting = dusk()) {
   // A warm sky cache can outrun the first download of the kings. Keep the
   // opening pose until its pixels are also available to the moving layers.
-  const painting = new Image();
-  painting.src = matchMedia('(max-width: 640px)').matches ? '/interface/dusk-phone.webp' : '/interface/dusk.webp';
   const sky = new Image();
   sky.alt = '';
   sky.decoding = 'async';
