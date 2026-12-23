@@ -7,12 +7,12 @@ const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8'), body =
 const source = (name: string) => { const node = body.find(node => node.type === 'FunctionDeclaration' && node.id?.name === name)!; return main.slice(node.start, node.end); };
 
 /** fitResult on a stub card: the action row moves up `step` px for each part that the fit takes away. */
-function fit({ detailBottom, cardBottom, padding, rowBottom, step = 30, line = false }: { detailBottom: number; cardBottom: number | null; padding: number; rowBottom: number; step?: number; line?: boolean }) {
+function fit({ detailBottom, cardBottom, padding, rowBottom, step = 30, line = false, tight = 0 }: { detailBottom: number; cardBottom: number | null; padding: number; rowBottom: number; step?: number; line?: boolean; tight?: number }) {
   const card = { dataset: { fit: '' } as Record<string, string>,
     // A card with no fixed height grows with its row.
     getBoundingClientRect: () => ({ bottom: cardBottom ?? row.getBoundingClientRect().bottom + padding }),
     querySelector: (selector: string) => selector === '.play-result-actions' ? row : selector === '.play-result-whatif' && line ? {} : null };
-  const row = { getBoundingClientRect: () => ({ bottom: rowBottom - step * card.dataset.fit.trim().split(' ').filter(Boolean).length }) };
+  const row = { getBoundingClientRect: () => ({ bottom: rowBottom - step * card.dataset.fit.trim().split(' ').filter(Boolean).length - ('tight' in card.dataset ? tight : 0) }) };
   const detail = { querySelector: () => card, getBoundingClientRect: () => ({ bottom: detailBottom }) };
   const scope: Record<string, unknown> = { detail, onlineActive: false, reading: 'result', getComputedStyle: () => ({ paddingBottom: `${padding}px` }) };
   runInNewContext(transformSync('main.ts', source('fitResult')).code, scope);
@@ -40,6 +40,13 @@ it('the What If line goes first: the card without it is the card as it was', () 
   expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 858, line: true })).toBe('whatif figures');
   expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 810, line: true })).toBe('');
   expect(fit({ detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 930, line: true })).toBe('whatif figures seal numbers');
+});
+
+it('keeps the totals when the smaller crest is enough for them', () => {
+  const short = { detailBottom: 828, cardBottom: 822, padding: 12, rowBottom: 900 };
+  expect(fit({ ...short, tight: 40 })).toBe('figures seal');
+  // Not enough: the totals go, as before.
+  expect(fit({ ...short, tight: 10 })).toBe('figures seal numbers');
 });
 
 it('gives up the reason last, for the plain words, and brings it back when there is room', () => {

@@ -2069,6 +2069,7 @@ function fitResult() {
   // Trim decoration before match details. Keep the cause and all actions in view.
   // The controls stay inside the gilt frame: above the bottom padding of the card.
   card.dataset.fit = '';
+  delete card.dataset.tight;
   const cause = card.querySelector<HTMLElement>('.play-result-cause[data-plain]');
   if (cause) cause.textContent = cause.dataset.full!;
   // The card can have a fixed height (the paper skin): its controls must also stay above its bottom padding and frame.
@@ -2077,6 +2078,13 @@ function fitResult() {
   for (const part of [...card.querySelector('.play-result-whatif') ? ['whatif'] : [], 'figures', 'seal', 'numbers']) {
     if (row.getBoundingClientRect().bottom <= edge() + 1) break;
     card.dataset.fit += ` ${part}`;
+  }
+  // A few pixels can keep the totals: try them again with the smaller crest and closer lines of `data-tight`.
+  if (card.dataset.fit.includes('numbers')) {
+    const trimmed = card.dataset.fit;
+    card.dataset.tight = '';
+    card.dataset.fit = trimmed.replace(' numbers', '');
+    if (row.getBoundingClientRect().bottom > edge() + 1) { delete card.dataset.tight; card.dataset.fit = trimmed; }
   }
   // On a small phone the reason can still push the buttons out. The plain words then stand alone.
   if (cause && row.getBoundingClientRect().bottom > edge() + 1) cause.textContent = cause.dataset.plain!;
