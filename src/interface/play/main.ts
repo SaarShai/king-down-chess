@@ -2078,7 +2078,7 @@ function tap(square: number, deliberate = true) {
   if (code) {
     inspected = square;
     if (own.length || colorOf(code) === player) {
-      selected = selected === square ? null : square; if (selected == null) inspected = null;
+      selected = selected === square && (draft.length > 0 || square !== (trySpotlight?.square ?? gauntletRun?.lead)) ? null : square; if (selected == null) inspected = null; // a link scene keeps the piece it gave you
       const spoke = ownTurn && !enemy && !draft.armed && !draft.length && !draft.chain && arena.tap(square, typeOf(code));
       if (!spoke && selected != null && !freezeArmed()) cue('mark', { piece: typeOf(code), king: game.context.rules.kings[colorOf(code)]?.king ?? PLAIN_KINGS[colorOf(code)] });
       if (selected != null && !own.length) {
