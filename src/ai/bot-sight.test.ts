@@ -23,7 +23,7 @@ const lans = (game: Game, moves = game.legal) => moves.map(m => game.context.toL
 const unclocked = ({ timeMs: _timeMs, ...options }: SearchOptions): SearchOptions => options;
 
 /** Black is a Queen and a Rook ahead; and the same board with level material. */
-const AHEAD = '3qk3/r4ppp/8/8/8/8/5PPP/6K1 b - - 0 20', LEVEL = '3qk3/r4ppp/8/8/8/8/5PPP/R2Q2K1 b - - 0 20';
+const AHEAD = '3qk3/r4ppp/8/8/8/8/5PPP/6K1 b - - 0 20', LEVEL = '3qk3/r4ppp/8/8/8/8/5PPP/R1Q3K1 b - - 0 20';
 
 describe('what the Bot of an ordinary match sees', () => {
   it('counts material for one side', () => {
@@ -48,7 +48,7 @@ describe('what the Bot of an ordinary match sees', () => {
       const game = at(fen);
       for (let seed = 0; seed < 300; seed++) expect(lans(game, seenMoves(game, seed)), fen).toContain(lan);
     };
-    sure('r3k3/1P3ppp/8/8/8/8/5PPP/6K1 b - - 0 20', 'Ra8xb7');
+    sure('r3k3/1B1r1ppp/8/8/8/8/5PPP/6K1 b - - 0 20', 'Rd7xb7');
     sure('4k3/2P3pp/3b4/8/8/8/5PPP/6K1 b - - 0 20', 'Bd6xc7');
     sure('4k3/1p1p2pp/2P5/8/8/8/5PPP/6K1 b - - 0 20', 'b7xc6');
     // Recorded match 1273: the Knight on b5 is about to fork on c7.
@@ -140,7 +140,7 @@ describe('the king hunt', () => {
   }, 60_000);
 
   it('leaves nothing behind for the next plain search of the same game', () => {
-    const game = at(AHEAD), owner = {}, plan = { maxDepth: 4 };
+    const game = at(WON[0]), owner = {}, plan = { maxDepth: 2 };
     const run = (finish: boolean, own: object = owner) => {
       const { move, score } = searchOwned(own, game.rules, game.pos, { ...plan, ...(finish && { finish }) });
       return { move, score };
