@@ -66,6 +66,7 @@ it('iOS need P1: the About links use the public origin', () => {
     { name: 'Privacy', href: 'https://kingdown.test/privacy.html' },
     { name: 'Terms', href: 'https://kingdown.test/terms.html' },
     { name: 'Support', href: 'https://kingdown.test/support.html' },
+    { name: 'Credits', href: 'https://kingdown.test/credits.html' },
   ]);
 });
 it('owner playtest: true level lines and "Your side"', () => {
