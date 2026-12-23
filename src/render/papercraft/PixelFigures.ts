@@ -173,7 +173,9 @@ class PixelFigures implements PixelStage {
   topple(p: AnimatedPaperPiece, pace: number, landed: () => void): Promise<void> | undefined {
     if (!(p instanceof Figure) || !p.kneels) return;
     let down = false;
+    const own = this.cancels;
     return p.driveFall(FALLEN_MS * pace, () => 0, () => 0, u => {
+      if (own !== this.cancels) return;   // a new position keeps this figure: he stands there
       p.act = { kind: 'fall', ms: u * FALLEN_MS, rate: 0 };
       if (down || p.act.ms < KNEEL_MS) return;
       down = true;
@@ -236,7 +238,9 @@ class PixelFigures implements PixelStage {
   get pitch() { this.project(); return pitch * this.zoom / blockOf(this.zoom); }
   get block() { this.project(); return blockOf(this.zoom) / this.scene.renderer.getPixelRatio(); }
   court(on: boolean) { this.stone.show(on); }
+  private cancels = 0;
   cancel() {
+    this.cancels++;
     for (const p of this.figures) {
       p.down = false;
       p.act = undefined;

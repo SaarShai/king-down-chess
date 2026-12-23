@@ -309,8 +309,9 @@
 .play-game[data-layout] { background: var(--paper-tint, none) var(--surface-page); }
 .play-game[data-layout] .play-opp { top: var(--rail-top); height: var(--opp); border: 0; }
 .play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']) { top: var(--reader-y); height: auto; min-height: var(--reader); max-height: calc(var(--hand-y) - var(--reader-y) - 8px); padding: 0; gap: 4px; }
-/* `--words`: from the board's box down to the first line. The panel's frame starts `--drop` below that box (oak/match.css). */
-.play-game { --words: max(8px, calc(var(--drop, -8px) + 16px)); }
+/* `--words`: from the board's box down to the first line. The panel's frame starts `--drop` below that box, and its rail grows
+   with its corners, `--c` (oak/match.css). Short phones have their own, tighter start (table-game.css). */
+.play-game { --words: max(8px, calc(var(--drop, -16px) + var(--c, 25px) * .3 + 8.5px)); }
 .play-game[data-layout='portrait']:not([data-reading='result']) .play-reader:not([data-floating='true']) { top: calc(var(--board-y) + var(--board) + var(--words)); min-height: 0; max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - var(--words) - 4px); }
 .play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']) > .play-detail { flex: 0 1 auto; padding: 0; }
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='false']:not([data-floating='true']) .play-narrator { min-height: 0; }

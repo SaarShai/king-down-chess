@@ -170,6 +170,9 @@ body:has(.kd-learn-scrim,.kd-daily-scrim) { overflow: hidden; }
 .kd-daily-start .kd-gauntlet-trail-title { color: var(--silver); font: 400 1rem/1.2 var(--font-reading); }
 /* The name of each puzzle and the day: with the figures, they say at once that this is another day. */
 .kd-daily-start .kd-daily-trail-name { color: var(--parchment); font: italic 400 .94rem/1.15 var(--font-reading); text-align: center; text-wrap: balance; }
+/* With large text on a small phone the names go first: the figures, the day and the actions stay in view. */
+.kd-daily-start .kd-daily-trail { container: daily-trail / inline-size; }
+@container daily-trail (max-width: 15em) { .kd-daily-start .kd-daily-trail-name { display: none; } }
 .kd-daily-start .kd-gauntlet-head:has(.kd-daily-day) { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; align-items: center; }
 .kd-daily-start .kd-gauntlet-head:has(.kd-daily-day) .kd-gauntlet-title { grid-row: 1 / 3; justify-self: start; }
 .kd-daily-start .kd-daily-day { grid-area: 1 / 2; color: var(--parchment); font: 700 1rem/1.1 var(--font-reading); white-space: nowrap; }
