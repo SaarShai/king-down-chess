@@ -15,7 +15,7 @@ it('asks for round() before the difficulty line trusts it: with a variable in it
   expect(rules).toHaveLength(1); expect(css).toContain(`@supports (max-height: round(down, 27px, 26px)) {${rules![0]}\n}`);
 });
 
-function mount() {
+function mount(tableOf = (node: () => object): object => node()) {
   const files = new Set<string>();
   const animate = vi.fn(() => ({ cancel() {} }));
   class ImageStub {
@@ -27,7 +27,7 @@ function mount() {
   const node = () => ({
     dataset: {}, append() {}, remove() {}, toggleAttribute() {}, setAttribute() {}, cloneNode: node,
     querySelector: node, querySelectorAll: () => [], hasAttribute: () => false,
-    addEventListener() {}, removeEventListener() {}, animate,
+    addEventListener() {}, removeEventListener() {}, removeAttribute() {}, animate,
   });
   const style = { boardStyle: 'pixel', motion: 'reduce' };
   vi.stubGlobal('Image', ImageStub);
@@ -39,7 +39,7 @@ function mount() {
     observe() {}
     disconnect = disconnect;
   });
-  const rival = sit(node() as unknown as HTMLElement, { kings: ['Spirit', 'Shadow'], you: 1, turn: 1,
+  const rival = sit(tableOf(node) as HTMLElement, { kings: ['Spirit', 'Shadow'], you: 1, turn: 1,
     mode: 'bot', check: null, resumed: true, arranging: false, over: false, lost: [[], []] });
   return { rival, files, animate, style, refresh, disconnect };
 }
@@ -74,4 +74,12 @@ it('keeps the impact frame free and cancels a pending recoil on handover', () =>
   vi.advanceTimersByTime(125);
   expect(animate).toHaveBeenCalledTimes(5);
   rival.leave();
+});
+
+it.each([['pixel', false], ['paper', false], ['pixel', true]] as const)('keeps the still king at the table after the last move (%s, symbols %s)', async (boardStyle, symbols) => {
+  const strong = { textContent: 'Bot Brain' }, removed = vi.fn(), attributes = new Set(symbols ? ['data-symbols'] : []);
+  const { rival, style } = mount(node => ({ ...node(), hasAttribute: (name: string) => attributes.has(name), querySelector: () => Object.assign(node(), strong, {
+    append: (el: { className: string; remove(): void }) => { if (el.className === 'rival-seat') Object.assign(el, { remove: removed, isConnected: true }); } }) }));
+  style.boardStyle = boardStyle; await rival.seated; rival.leave(true);
+  expect(removed).toHaveBeenCalledTimes(symbols ? 1 : 0);
 });

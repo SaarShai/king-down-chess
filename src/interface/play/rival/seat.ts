@@ -61,7 +61,7 @@ function portrait(table: HTMLElement, match: Match) {
   const magic = suit.release ? caster(table, root, armour, suit, pace) : null;
   const palm = suit.deal && table.querySelector('.play-rival-cards') ? new Image() : null;
 
-  void Promise.all((pixelArt() ? [bust] : images).map(image => image.decode())).then(() => {
+  const seated = Promise.all((pixelArt() ? [bust] : images).map(image => image.decode())).then(() => {
     if (!root.isConnected) return;
     title.textContent = kingLabel(suit.king, suit.side);
     level.textContent = difficulty + ' Bot';
@@ -204,7 +204,7 @@ function portrait(table: HTMLElement, match: Match) {
     // hidden props, so its first frame only needs one layout.
     if (keepPortrait && table.isConnected && !document.hidden) queueMicrotask(() => requestAnimationFrame(release));
     else release();
-    if (keepPortrait && table.dataset.rival && !table.hasAttribute('data-symbols') && document.documentElement.dataset.boardStyle !== 'pixel') {
+    if (keepPortrait && table.dataset.rival && !table.hasAttribute('data-symbols')) {
       // Leave only the still portrait for the result, with no listeners or moving parts.
       root.dataset.hidden = ''; root.dataset.finished = '';
       root.removeAttribute('data-active'); neck.removeAttribute('style');
@@ -216,7 +216,7 @@ function portrait(table: HTMLElement, match: Match) {
   danger(match.check);
   turn(match.turn === match.you);
   const point = (square: number) => orders?.point(square, cardFrom) ?? magic?.point();
-  return { leave, turn, danger, watch, answer, blow, point, palm };
+  return { seated, leave, turn, danger, watch, answer, blow, point, palm };
 }
 
 function leave() { seat?.leave(); seat = undefined; }

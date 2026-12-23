@@ -8,7 +8,7 @@ import { boardStates } from '../effects/states';
 import { boardSounds } from '../sounds';
 import { snd } from '../sfx';
 import { listenBoardPointer } from '../tap';
-import { PLAIN, emptyMarks, type PlainMarks, type PlainRing } from '../plain-marks';
+import { HIT_RING, PLAIN, emptyMarks, outlineLastMove, type PlainMarks, type PlainRing } from '../plain-marks';
 import type { Pace } from '../PaintedView';
 import type { Board, BoardAction, MountOptions, Playback } from '../../interface/board-api';
 import { pixelPowers, type Cover, type Dress } from './powers';
@@ -192,6 +192,16 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     }
     block(sq, c - Math.round(r / 2), c - Math.round(r / 2), 2, 2, LIGHT);
   }
+  /** The ring on a square that a shot hit from a distance: a record, never a target. Rows of blocks with a dark edge. */
+  function hitRing(sq: { x: number; y: number }): void {
+    const c = Math.round(U / 2), r = Math.round(HIT_RING.radius * U);
+    const reach = (radius: number, y: number) => Math.abs(y) > radius ? -1 : Math.round(Math.sqrt((radius + .4) ** 2 - y * y));
+    for (const [ink, more] of [[LINE, 1], [RED, 0]] as const) for (let y = -r - 1 - more; y <= r + 1 + more; y++) {
+      const out = reach(r + 1 + more, y), hole = reach(r - 2 - more, y);
+      if (hole < 0) block(sq, c - out, c + y, 2 * out + 1, 1, ink);
+      else { block(sq, c - out, c + y, out - hole, 1, ink); block(sq, c + hole + 1, c + y, out - hole, 1, ink); }
+    }
+  }
   const occupied = (sq: number) => !!position?.board[sq] || actors.some(a => !a.hidden && Math.round(a.x) === cell(sq).x && Math.round(a.y) === cell(sq).y);
   function dots(from: { x: number; y: number }, to: { x: number; y: number }, colour: string, until = 1): void {
     const [ax, ay] = [X0 + (from.x + .5) * T, Y0 + (from.y + .5) * T], [bx, by] = [X0 + (to.x + .5) * T, Y0 + (to.y + .5) * T], long = Math.hypot(bx - ax, by - ay), step = 12 * Z;
@@ -201,7 +211,12 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   /** Tints, routes and lines lie on the floor. Target shapes lie over the figures while the player chooses, and on the floor while a move plays. */
   function drawMarks(over: boolean): void {
     if (!over) {
-      for (const { square, opacity } of marks.shadows ?? []) tint(cell(square), `rgba(242,183,61,${.62 * opacity})`);
+      const line = outlineLastMove();
+      for (const { square, opacity } of marks.shadows ?? []) { // as strong as on the other boards (plain-marks.ts)
+        tint(cell(square), `rgba(242,183,61,${Math.max(.5, opacity * 2.9)})`);
+        if (line) border(cell(square), LINE, false);
+      }
+      for (const square of marks.hits ?? []) hitRing(cell(square));
       for (const state of states()) if (symbols || !COVERS[state.kind]) tint(cell(state.sq), state.kind === 'freeze' ? 'rgba(143,211,244,.6)' : 'rgba(253,243,220,.5)');
       if (selected != null) tint(cell(selected), 'rgba(242,183,61,.6)');
       if (marks.check != null) tint(cell(marks.check), `rgba(194,47,59,${.6 * (marks.checkProgress ?? 1)})`);

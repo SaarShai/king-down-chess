@@ -53,14 +53,16 @@ onDrama('matchStart', async match => {
   skip();
   cards?.leave(); cards = undefined;
   current = match;
-  if (match.over || match.mode !== 'bot') return;
+  // A finished game that opens again: Pixel seats its still king here. The other styles get theirs from the result (crown/court.ts).
+  if (match.mode !== 'bot' || match.over && document.documentElement.dataset.boardStyle !== 'pixel') return;
   const table = document.querySelector<HTMLElement>('.play-game');
   if (!table) return;
-  introduce(table, match);
+  if (!match.over) introduce(table, match);
   // A cold offline launch still has the normal opponent row. Never hold up the board for a portrait.
   const seat = await import('./seat').catch(() => null);
   if (!seat || current !== match || !table.isConnected) return;
   const rival = seat.sit(table, match);
+  if (match.over) return void rival.seated.then(() => rival.leave(true));
   if (!table.querySelector('.play-rival-cards')) return;
   const deck = await import('./deal').catch(() => null);
   if (current === match && table.isConnected) cards = deck?.hand(table, rival.point, rival.palm);
