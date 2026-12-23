@@ -493,12 +493,19 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       boardScale: (TILE_SIZE * 0.62) / (h * UNITS_PER_BOARD_PX * (scene.pieceScale || 1)),
     };
   }
+  // The movement data of an army (about 0.5 MB) waits for the first drawn frame, so that the still figures open the match.
+  let seated = false;
+  function seat() {
+    if (seated || disposed) return;
+    seated = true;
+    for (const card of cards.values()) if (!card.symbol) void loadBanks(card.character, card.army);
+  }
   function makeCard(square: number, value: number, rise: boolean): Card {
     const character = characterOf(value, kings), army = armyOf(value), symbol = !!symbols && cache.has(`symbol:${value}`);
     const piece = new AnimatedPaperPiece({ ...scene.pieceOptions(), reducedMotion: stillBoard(), square, pieceCode: value, bank: stillFor({ character, army, symbol }, value) });
     scene.addPiece(piece);
     if (rise && !stillBoard()) piece.rise(0);
-    if (!symbol) void loadBanks(character, army);
+    if (!symbol && seated) void loadBanks(character, army);
     return { piece, character, army, symbol };
   }
   function dropCard(card: Card) { if (ready?.card === card) releasePose(); scene.removePiece(card.piece); card.piece.dispose(); }
@@ -1243,6 +1250,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       scene.requestRender();
       for (let i = 0; i < 30 && scene.stats.draws === 0 && !disposed && !contextLost; i++) await frame();
       if (contextLost || (!disposed && scene.stats.draws === 0)) { endIntro(); throw new Error('Papercraft board failed to draw its first frame.'); }
+      seat();
       if (introArmed && !disposed && position) introWhenSeen();
     },
     setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
