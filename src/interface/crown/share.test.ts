@@ -1,8 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { KingChoice } from '../../rules/engine';
 import { sharePayload } from '../play/result-share';
-import { captionOf, pictureOf } from './share';
+import { captionOf, pictureButton, pictureOf } from './share';
 import { drawPicture } from './postcard';
+
+const { thumbnail } = vi.hoisted(() => ({ thumbnail: vi.fn() }));
+vi.mock('./preview', () => ({ thumbnail }));
 
 const houses: KingChoice[] = [
   { king: 'Flame', power: 'Strike' }, { king: 'Frost', power: 'Freeze' },
@@ -70,4 +73,20 @@ it('never calls a crown that the king gave up a resignation on the picture', asy
   expect(endingOf({ outcome: 'win', ending: 'resign' })).toBe('He gave up his crown');
   expect(endingOf({ outcome: 'loss', ending: 'resign' })).toBe('Resignation');
   expect(endingOf({ outcome: 'win', ending: 'checkmate' })).toBe('Checkmate');
+});
+
+it.each([true, false])('keeps the room of the picture from the first fit, and fits the card again after the film (picture: %s)', async drawn => {
+  let changed = () => {}, land = () => {};
+  vi.stubGlobal('MutationObserver', class { constructor(callback: () => void) { changed = callback; } observe() {} disconnect() {} });
+  thumbnail.mockReturnValue(new Promise<void>(resolve => { land = resolve; }));
+  const screen = { dataset: { finale: 'play' } as DOMStringMap }, placed = vi.fn();
+  const body = { dataset: {} as DOMStringMap, isConnected: true, closest: () => screen.dataset.finale === 'play' ? screen : null, querySelector: () => drawn ? {} : null };
+  pictureButton(won, 0, [null, null], () => {}, body as unknown as HTMLElement, placed);
+  expect(body.dataset).toHaveProperty('print'); // before the picture is there
+  land();
+  await vi.waitFor(() => expect('print' in body.dataset).toBe(drawn));
+  await new Promise(resolve => setTimeout(resolve));
+  expect(placed).not.toHaveBeenCalled(); // the film still covers the card
+  screen.dataset.finale = 'land'; changed();
+  expect(placed).toHaveBeenCalledOnce();
 });

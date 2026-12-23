@@ -1,5 +1,5 @@
 import type { Point } from './order';
-import { guideBounds, paperProjection } from '../board-cursor';
+import { guideBounds, paperProjection, stillRect } from '../board-cursor';
 
 /** The camera moves the nib. Keep the other end in the glove on desk, let it fly free on phone. */
 export function pin(grip: Point, end: Point, next: Point, wide: boolean) {
@@ -16,7 +16,7 @@ export function follow(table: HTMLElement, layer: HTMLElement, flight: Animation
   field: DOMRect, tip: Point, end: Point, wide: boolean) {
   const canvas = table.querySelector<HTMLCanvasElement>('.play-board-host[data-engine=papercraft] canvas');
   if (!canvas) return;
-  const project = paperProjection(guideBounds.get(canvas)?.canvas ?? canvas.getBoundingClientRect());
+  const project = paperProjection(guideBounds.get(canvas)?.canvas ?? stillRect(canvas));
   if (!project) return;
   let frame = 0, last = '';
   function move() {

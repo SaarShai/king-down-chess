@@ -42,11 +42,28 @@ export function captionOf({ outcome, ending, turns, king }: Picture) {
 /** The link that goes with the picture: a playable scene, never the bare Home. */
 export const linkOf = ({ scene }: Picture) => sceneURL(scene ?? 'beast');
 
+/** The film covers the card, and the card is not fitted under it. Fit it again as soon as the film lets go. */
+function afterFilm(body: HTMLElement, placed: () => void) {
+  const screen = body.closest<HTMLElement>('[data-finale=play]');
+  if (!screen) { placed(); return; }
+  const film = new MutationObserver(() => {
+    if (screen.dataset.finale === 'play') return;
+    film.disconnect();
+    if (body.isConnected) placed();
+  });
+  film.observe(screen, { attributes: true, attributeFilter: ['data-finale'] });
+}
+
 /** The result shows a ready-to-share print. Menu still offers the full preview. `placed`: the print takes room on the card. */
 export function pictureButton(score: Score, player: Color, kings: Rules['kings'], announce: (s: string) => void, body: HTMLElement, placed: () => void, word = 'Share') {
   const card = pictureOf(score, player, kings);
   if (score.outcome !== 'draw') {
-    void import('./preview').then(({ thumbnail }) => thumbnail(body, card, announce, word)).then(placed).catch(() => {});
+    // The card keeps the picture's room from the start, so its first fit is also right when the picture lands.
+    body.dataset.print = '';
+    void import('./preview').then(({ thumbnail }) => thumbnail(body, card, announce, word)).catch(() => {}).then(() => {
+      if (!body.querySelector('.crown-print')) delete body.dataset.print;
+      afterFilm(body, placed);
+    });
   }
   return () => menuButton(card, announce);
 }

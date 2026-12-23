@@ -12,7 +12,7 @@
 }
 
 /* Keep the share picture in its own space beside a scored result. */
-.play-game .play-result-body:has(.rival-score):has(.crown-print) {
+.play-game .play-result-body[data-print]:has(.rival-score) {
   --print-width: max(2.75rem, clamp(45px, 14cqw, 62px));
 }
 .play-game .play-result:not([data-crowned]) .play-result-body:has(.rival-score) .crown-print { grid-column: auto; }
