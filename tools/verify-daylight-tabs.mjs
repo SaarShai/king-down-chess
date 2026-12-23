@@ -186,7 +186,7 @@ for (const channel of ['webkit', 'chromium']) {
       await oneDialog(page, settings(page));
       assert.deepEqual(await settings(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
       assert.equal(await settings(page).locator('[data-setting="board"]').evaluate(row => row.hidden), false);
-      assert.deepEqual(await settings(page).locator('.about-inline a').allTextContents(), ['Privacy', 'Terms', 'Support']);
+      assert.deepEqual(await settings(page).locator('.about-inline a').allTextContents(), ['Privacy', 'Terms', 'Support', 'Credits']);
       await capture(page, 'account-settings');
       if (phone) await page.keyboard.press('Escape'); else await page.mouse.click(2, 2);
       await noDialog(page);
@@ -254,7 +254,7 @@ for (const channel of ['webkit', 'chromium']) {
       const openMenu = async () => { await menuButton.click(); await oneDialog(page, menu(page)); };
       await openMenu();
       assert.deepEqual(await menu(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
-      assert.equal(await menu(page).locator('[data-setting="board"]').evaluate(row => row.hidden), true);
+      assert.equal(await menu(page).locator('[data-setting="board"]').evaluate(row => row.hidden), false);
       await capture(page, 'game-menu');
       // A compact phone can reach Resign through vertical scrolling. Each control keeps a 44 px tap height.
       try {
@@ -374,10 +374,10 @@ for (const channel of ['webkit', 'chromium']) {
       release();
       await page.locator('.play-result').waitFor({ state: 'attached' });
       await noDialog(page);
-      await page.locator('.play-result').getByText('Bot Brain wins').waitFor();
+      await page.locator('.play-result').getByText('Shadow King wins').waitFor();
       await capture(page, `mate-${open.toLowerCase()}`);
       await page.reload();
-      await page.locator('.play-result').getByText('Bot Brain wins').waitFor();
+      await page.locator('.play-result').getByText('Shadow King wins').waitFor();
       await noDialog(page);
       const save = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
       assert.deepEqual(save.moves, ['a2-a3', 'Qd8-h4']);
