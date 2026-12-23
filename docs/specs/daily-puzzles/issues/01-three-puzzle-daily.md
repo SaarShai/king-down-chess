@@ -1,29 +1,40 @@
-# 01 — The Daily Puzzles: three puzzles in each set, and a set waits until the player completes it
+# 01 — One Daily for each local date
 
-Type: task
-Status: ready-for-human
-Branch: `feat/daily-puzzle-gauntlet`
+[Owner's decision, 2026-12-23](../../../gameplay/DECISIONS.md#kd-2026-12-23-daily) · [thousand/daily](https://github.com/SaarShai/king-down-chess/tree/thousand/daily)
 
-## The owner's rule
+This replaces rules A and B of the [original three-puzzle Daily](https://github.com/SaarShai/king-down-chess/blob/5efeda26e/docs/specs/daily-puzzles/issues/01-three-puzzle-daily.md).
+An unfinished set moves into Earlier sets. It no longer holds the next Daily back.
 
-The Daily is three puzzles, not five games. A set that is not complete is never replaced: it waits on any later day. When the player completes a set, the next set opens on the next UTC day.
+## Which set opens
 
-## What is built
+[PR 495](https://github.com/SaarShai/king-down-chess/pull/495) introduced the playable `?daily=1` and `?puzzles=1` links and the v1 save on 30 November 2026.
+That date is set 1. [PR 501](https://github.com/SaarShai/king-down-chess/pull/501) changed the puzzle pack on 2 December and kept the same saves.
+Counting from the original link covers players who started before the Home button appeared.
 
-- `src/puzzles/`: the 50 tactics puzzles and 20 teaching puzzles (70, each proved by the engine in Vitest), `daily-sets.ts` (23 sets, each puzzle in one set only, one spare), `daily.ts` (the state in `kingdown.dailyPuzzles.v1`: Rule A, Rule B, Rule C, the streak, the share text) and `play.ts` (the start game and the judge of each turn).
-- Seal I is a new-piece warm-up, Seal II a card or king-power tactic, Seal III the Crown: a checkmate in one with a new piece. Sets 22 and 23 have a two-turn teaching puzzle as Seal II; the Bot plays its written reply.
-- `src/interface/daily-puzzles/`: the controller, the 32 px strip (`DAILY #N`, three seals, hearts, the seal title, `LEAVE`), the Start folio, the Chronicle and the 1200 × 630 share card.
-- `main.ts`: `?daily=1` and `?puzzles=1` load the puzzle code by a dynamic import. `?daily=<date>` and `?gauntlet=` stay the five-battle Gauntlet. A judged turn returns before the Bot and the result card. The narrator shows the puzzle prompt.
-- A wrong move shows "Not the winning move — try again" and the start position comes back; the seal becomes Retry (crimson), and one heart goes (never below 0). A clean solve gives a gold seal.
+`FIRST_DAILY_DATE` in `src/puzzles/daily-calendar.ts` sets the starting date. Count calendar dates on the device, without a server.
+A clock before the start opens set 1. A summer time change still advances the number by one date.
+Numbering continues past 83. Without new puzzles, Daily #84 repeats the three boards of #1 on 21 February 2027.
+The two sets have separate progress and share numbers.
+
+## Playing and returning
+
+- Home ticks the set of the local date. The start and result screens offer **Earlier sets**, newest first.
+- At midnight a new Daily opens. Keep a set in play under the player's fingers until they finish or leave.
+- Each set has three seals and two hearts. A wrong move costs one heart. The player can keep trying at zero.
+- Count consecutive dates when the player finished that date's set on that date. Earlier play never changes this count.
+- A share gives the set number and seals without showing a position or a move.
+
+## Storage and links
+
+The original key `kingdown.dailyPuzzles.v1` stays readable by older tabs. Save its progress before changing the active number.
+Each set has a separate local record under `kingdown.dailyPuzzles.v2.<number>`. The legacy record preserves the last completed number and streak.
+The old game did not store individual seals or hearts for sets before its active one. Never invent those scores.
+
+Home reads just the save helper. The puzzle controller loads the [Season 1 pack](../../daily-puzzles-v2/ticket.md) on demand.
+Previews with `set`, `puzzle` or `id` stay in memory. A dated Gauntlet link still opens the Gauntlet.
+Neither account sync nor the plugin reads this progress. The iOS app bundles the web build.
 
 ## Checks
 
-- `npm run typecheck` and `npm run build`: pass.
-- `node tools/verify-daily-puzzles.mjs` on the built page (registered as `npm run check:browser daily-puzzles`): 20 steps pass at 375 × 667 and 1280 × 800.
-- `node tools/verify-gauntlet.mjs` on a test-pages build: the five-battle Gauntlet still passes (`?daily=<date>`).
-- Not in the browser proof: LEAVE in the strip during a puzzle (it uses the same cleanup as Back to Home), and a two-turn puzzle (the Vitest judge test plays all 70 lines).
-
-## Open
-
-- The owner reviews the pictures (review folder 40).
-- Owner choice: keep the two two-turn puzzles in sets 22 and 23 (23 sets), or use one-turn puzzles only (22 sets).
+Calendar and save tests live in `src/puzzles/daily.test.ts` and `src/puzzles/daily-history.test.ts`.
+The controller and Home tests exercise the screens. The `daily-puzzles` browser check plays the built game.

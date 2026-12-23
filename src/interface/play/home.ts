@@ -278,12 +278,11 @@ export async function storedDailyProgress(now = new Date()) {
   try {
     // Only load the Daily save reader when this device has a save.
     if (!localStorage.getItem('kingdown.dailyPuzzles.v1')) return;
-    const { loadDailyPuzzles, isComplete, PUZZLES_PER_SET } = await import('../../puzzles/daily-save');
-    const run = loadDailyPuzzles();
+    const { readDailySet, isComplete, PUZZLES_PER_SET, dailyNumber, nextMidnight } = await import('../../puzzles/daily-save');
+    const run = readDailySet(dailyNumber(now));
     if (!run) return;
-    if (isComplete(run)) {
-      if (run.completedOnDate === now.toISOString().slice(0, 10)) return { until: new Date(now).setUTCHours(24, 0, 0, 0) };
-    } else if (run.puzzleIndex > 0 || run.missed) return { label: `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}` };
+    if (isComplete(run)) return { until: nextMidnight(now) };
+    if (run.puzzleIndex > 0 || run.missed) return { label: `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}` };
   } catch { /* An unreadable save leaves the button with its usual label. */ }
 }
 

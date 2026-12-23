@@ -5,7 +5,7 @@ import { meetPiece, ruleTop } from './title/gate';
 import { A, G, L, M, O, P, S } from '../../rules/engine';
 import { text } from './texts';
 import { storedTrail } from '../learn/trail';
-import { firstState, recordSolve } from '../../puzzles/daily';
+import { openState, recordSolve } from '../../puzzles/daily';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -103,17 +103,18 @@ it('shows Practice progress even before the first Learn visit without writing a 
   expect(setItem).not.toHaveBeenCalled();
 });
 
-it('shows the Daily tick for the completed UTC day only, keeping partial sets across midnight', async () => {
+it('shows the Daily tick and partial seal for their local date only', async () => {
   const { storedDailyProgress } = await import('./home');
-  const today = new Date('2026-12-22T23:59:00Z'), tomorrow = new Date('2026-12-23T00:00:00Z');
-  let run = firstState();
-  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(run) });
-  expect(await storedDailyProgress(today)).toBeUndefined();
-  run = recordSolve(run, today);
-  expect(await storedDailyProgress(tomorrow)).toEqual({ label: 'Seal 2 of 3' });
-  run = recordSolve(recordSolve(run, today), today);
-  expect(await storedDailyProgress(today)).toEqual({ until: tomorrow.getTime() });
-  expect(await storedDailyProgress(tomorrow)).toBeUndefined();
+  const date = new Date(2026, 11, 22, 23, 59), midnight = new Date(2026, 11, 23);
+  let run = openState(null, date);
+  vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'kingdown.dailyPuzzles.v1' ? JSON.stringify(run) : null });
+  expect(await storedDailyProgress(date)).toBeUndefined();
+  run = recordSolve(run, date);
+  expect(await storedDailyProgress(date)).toEqual({ label: 'Seal 2 of 3' });
+  expect(await storedDailyProgress(midnight)).toBeUndefined();
+  run = recordSolve(recordSolve(run, date), date);
+  expect(await storedDailyProgress(date)).toEqual({ until: midnight.getTime() });
+  expect(await storedDailyProgress(midnight)).toBeUndefined();
 });
 
 it('keeps the valley edges covered at the limits of pointer travel and tilt', async () => {

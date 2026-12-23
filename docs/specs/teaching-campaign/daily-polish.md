@@ -2,7 +2,7 @@
 
 Status: ready-for-agent (the integrator commits)
 
-The run rules do not change: the sets, the hearts, the seals, the next-day rule and the key `kingdown.dailyPuzzles.v1`. No file in `src/puzzles/` changes. No audio file is added.
+This polish kept the sets, hearts, seals and `kingdown.dailyPuzzles.v1`. The [owner's decision of 2026-12-23](../daily-puzzles/issues/01-three-puzzle-daily.md) later replaced the next-day rule with a shared local calendar.
 
 ## How we looked
 
@@ -39,7 +39,7 @@ Cues start only after the player's own End turn, so nothing plays before the fir
 2. Fixed: the cheer of a solve no longer goes over the next board as a message (it covered squares and the King's power). A puzzle message (`showGameMessage(line, { puzzle: true })`) has no cue of its own and closes after 4 s also with reduced motion. Owner decision, 2026-12-01: with reduced motion each game message (also a normal game message) closes after 4 s; with motion the time stays 1.8 s. `tools/verify-learn.mjs` step 9 proves it for a normal game message.
 3. Done in the integration: the Daily `solved` seam in `main.ts` calls `puzzleWin()`, as Learn does, and the controller plays no win cue, so the cue plays one time.
 4. A cleaner seam for the Chronicle row above: a host call such as `clearNotice()` in place of the controller's removal of `.play-toast`.
-5. The browser Back button on a puzzle board goes to Home and removes the puzzle screens. Forward restores the Daily Puzzles folio at the saved puzzle.
+5. The browser Back button on a puzzle board goes to Home and removes the puzzle screens. Forward opens the Daily for the local date at its saved puzzle.
 6. Fixed: Leave while the board code loads (the first puzzle of a visit) opened the puzzle as a normal Fierce game, and its next move wrote `kingdown.save`. `start()` in `main.ts` now stops a Gauntlet battle or puzzle that the player left in that wait. Step 7 of both checks holds the board code and presses Leave.
 
 ## Checks

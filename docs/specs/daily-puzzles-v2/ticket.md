@@ -2,6 +2,9 @@
 
 Status: ready-for-human
 
+The [owner's decision of 2026-12-23](../daily-puzzles/issues/01-three-puzzle-daily.md) updated the calendar and save rules after Season 1.
+The implementation notes below describe the 2 December pack change.
+
 ## Goal
 
 The Daily Puzzles play Season 1: 250 certified puzzles in 83 sets of three, and one reserve. Each set climbs from a hook (Seal I) and a twist (Seal II) to a Crown (Seal III) of two or three turns. The player solves in the seat of the side to move, White or Black. The board tells why a planted trap fails. The owner approved this runtime change and the Season 1 integration on 2026-12-02.

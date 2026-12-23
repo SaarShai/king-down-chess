@@ -5,6 +5,17 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-23-DAILY
+
+**23 December 2026 · Saar, reported · Ship · owner's decision.** “daily puzzles - yes to your suggestion.”
+
+Everyone gets the same three puzzles and share number for a given local date, starting on 30 November 2026.
+At midnight the next set opens. A board already in play keeps its number until the player finishes or leaves.
+Earlier sets keep their progress. Only finishing the matching set on its own date adds a day to the streak.
+
+This replaces the unfinished set that waited indefinitely and the UTC rule in [PR 495](https://github.com/SaarShai/king-down-chess/pull/495).
+[Calendar and tests](https://github.com/SaarShai/king-down-chess/tree/thousand/daily/src/puzzles) · [Daily spec](../specs/daily-puzzles/issues/01-three-puzzle-daily.md).
+
 ## KD-2026-12-23-TRY-SHADOW
 
 **23 December 2026 · Lead, reported · Try.** “Take the Shadow King as the enemy in the first match from "Try powers & cards".”

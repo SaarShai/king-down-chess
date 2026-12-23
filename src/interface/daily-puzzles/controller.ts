@@ -2,7 +2,7 @@
  * The Daily Puzzles on the game page. main.ts loads this module only for a `?daily=1` or `?puzzles=1` link, so
  * the default page has no puzzle code, node or storage key.
  *
- * The controller owns the run (`kingdown.dailyPuzzles.v1`, src/puzzles/daily.ts) and its screens. The game page
+ * The controller owns the run (`src/puzzles/daily-history.ts`) and its screens. The game page
  * owns the board: `host.play` opens a puzzle on it, and `turnDone` judges each turn that the player ends. The
  * Bot never thinks in a puzzle: a puzzle of two or three turns plays the Bot's reply from the puzzle's tree. A puzzle
  * never writes `kingdown.save`.
@@ -10,8 +10,9 @@
  * A `?daily=1&set=<n>` link (n from 1 to 83) opens set n in memory, for a preview: it reads and writes no stored run.
  */
 import type { Game } from '../../game';
+import { dailyHistory } from '../../puzzles/daily-history';
 import {
-  firstState, isComplete, loadDailyPuzzles, openState, recordMiss, recordSolve, saveDailyPuzzles, setPuzzles, type DailyPuzzleState,
+  firstState, isComplete, recordMiss, recordSolve, setPuzzles, type DailyPuzzleState,
 } from '../../puzzles/daily';
 import { DAILY_SETS } from '../../puzzles/daily-sets';
 import { SEASON_1_RESERVE, seasonPuzzle } from '../../puzzles/season-1';
@@ -127,8 +128,9 @@ export const puzzlePrompt = (p: TacticPuzzle): string => ownerWords(p.prompt);
 export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new Date()): PuzzleRun {
   const search = new URL(location.href).search, preview = previewTarget(search);
   // A preview keeps its run in memory: the stored run and the streak stay as they are.
-  const persist = (s: DailyPuzzleState) => { if (!preview) saveDailyPuzzles(s); };
-  let state: DailyPuzzleState = preview ? previewState(preview.set, preview.index) : openState(loadDailyPuzzles(), now());
+  const progress = preview ? null : dailyHistory();
+  const persist = (s: DailyPuzzleState) => progress?.save(s);
+  let state: DailyPuzzleState = preview ? previewState(preview.set, preview.index) : progress!.open(now());
   persist(state);
   let closed = false, playing: { puzzle: TacticPuzzle; game: Game; mateDue: boolean } | null = null, cancelReveal: (() => void) | undefined;
   let hud: GauntletView<DailyPuzzleState> | null = null, sheet: GauntletView<unknown> | null = null;

@@ -70,7 +70,7 @@ let doc: { body: StubNode; documentElement: { dataset: Record<string, string> };
 const key = (name: string) => { const e = event('keydown', { key: name }); for (const fn of doc.listeners.get('keydown') ?? []) fn(e); return e; };
 const buttonNamed = (name: string) => doc.body.querySelectorAll('button').find(b => b.querySelector('[data-button-label]')?.textContent === name);
 
-const day = new Date(Date.UTC(2026, 10, 30, 12));
+const day = new Date(2026, 10, 30, 12);
 let store: Map<string, string>;
 beforeEach(() => {
   vi.useFakeTimers();
@@ -124,7 +124,7 @@ describe('the run on the game page', () => {
   it.each([[1, ['Now mate in 1.']], [7, ['Now mate in 2.', 'Now mate in 1.']]] as const)('set %i: the Crown counts down after each Bot reply, then solves', async (activeSetNumber, countdown) => {
     const state = { ...firstState(), activeSetNumber, puzzleIndex: 2, results: ['clean', 'clean'] };
     store.set('kingdown.dailyPuzzles.v1', JSON.stringify(state));
-    const h = host(), run = mountDailyPuzzles(h, () => day);
+    const h = host(), run = mountDailyPuzzles(h, () => new Date(2026, 10, 29 + activeSetNumber, 12));
     buttonNamed('Continue · Puzzle 3')!.click();
     const board = h.boards[0], puzzle = setPuzzles(activeSetNumber)[2];
     expect(puzzle.turns).toBe(countdown.length + 1);
