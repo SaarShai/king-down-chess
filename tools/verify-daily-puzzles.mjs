@@ -521,7 +521,8 @@ try {
     page.on('request', request => { if (/\/daily-save-[^/]+\.js$/.test(request.url())) readers.push(request.url()); });
     await page.goto(`${origin}/`);
     await page.locator('.home-daily-tick').waitFor({ state: 'attached' });
-    await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 15_000 });
+    // A first install waits for a board, or for 30 s with no board (at-rest.ts): this Home has none.
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 45_000 });
     const missing = await page.evaluate(async urls =>
       (await Promise.all(urls.map(async url => await caches.match(url) ? '' : url))).filter(Boolean), readers);
     assert.deepEqual(missing, [], 'Home keeps the Daily save reader offline after a v1 upgrade');
