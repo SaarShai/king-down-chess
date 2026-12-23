@@ -50,8 +50,11 @@
   padding-inline-end: var(--print-space);
 }
 .play-result[data-crowned] .crown-print { grid-column: 1 / -1; grid-row: 1 / 2; }
-/* On a short screen the crest row can be lower than the print: keep the print's head inside the scroll box. */
-.play-game[data-short] .play-result[data-crowned] .crown-print { align-self: start; margin-block: 0; }
+/* On a short wide screen the crest row can be lower than the print: keep the print's head inside the scroll box.
+ * Narrower screens keep it centred, clear of the score under it. */
+@media (orientation: landscape) and (min-width: 600px) {
+  .play-game[data-short] .play-result[data-crowned] .crown-print { align-self: start; margin-block: 0; }
+}
 .play-result[data-crowned] .play-result-body:has(.crown-print) { --beside: var(--print-space); }
 @media (orientation: landscape) and (min-height: 671px), (orientation: portrait) and (min-width: 375px) and (min-height: 636px) {
   .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body:has(.play-result-numbers):has(.crown-print) {
