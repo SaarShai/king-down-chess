@@ -3,6 +3,7 @@ import { kingLabel } from '../texts';
 import { costume, gaze, recoil } from './gaze';
 import { command } from './order';
 import { caster } from './element';
+import { pixelArt } from '../piece-art';
 import './seat.css';
 import './element.css';
 
@@ -46,6 +47,11 @@ function portrait(table: HTMLElement, match: Match) {
   const eyes = part(head, 'eyes');
   part(eyes, 'eye'); part(eyes, 'eye');
   const flare = part(head, 'flare');
+  // The pixel board has one still bust. It takes the place of the painted figure and its moving parts.
+  const bust = new Image();
+  bust.alt = ''; bust.draggable = false; bust.className = 'rival-bust'; root.append(bust);
+  const pose = () => { if (!bust.src && pixelArt()) bust.src = `/ui/pixel-art/king-${suit.king.toLowerCase()}-${suit.side ? 'b' : 'w'}.webp`; };
+  pose();
   function pace() {
     const style = document.documentElement.dataset;
     if (document.hidden || table.hasAttribute('data-symbols') || style.boardStyle === 'pixel' || style.motion === 'reduce') return 0;
@@ -55,7 +61,7 @@ function portrait(table: HTMLElement, match: Match) {
   const magic = suit.release ? caster(table, root, armour, suit, pace) : null;
   const palm = suit.deal && table.querySelector('.play-rival-cards') ? new Image() : null;
 
-  void Promise.all(images.map(image => image.decode())).then(() => {
+  const seated = Promise.all((pixelArt() ? [bust] : images).map(image => image.decode())).then(() => {
     if (!root.isConnected) return;
     title.textContent = kingLabel(suit.king, suit.side);
     level.textContent = difficulty + ' Bot';
@@ -76,6 +82,7 @@ function portrait(table: HTMLElement, match: Match) {
   // A player may turn motion back on or swap figures without leaving this match.
   function ready() {
     root.toggleAttribute('data-hidden', document.hidden);
+    pose();
     if (!pace()) { settle(); return; }
     orders?.ready();
     magic?.ready();
@@ -197,10 +204,15 @@ function portrait(table: HTMLElement, match: Match) {
     // hidden props, so its first frame only needs one layout.
     if (keepPortrait && table.isConnected && !document.hidden) queueMicrotask(() => requestAnimationFrame(release));
     else release();
-    if (keepPortrait && table.dataset.rival && !table.hasAttribute('data-symbols') && document.documentElement.dataset.boardStyle !== 'pixel') {
+    if (keepPortrait && table.dataset.rival && !table.hasAttribute('data-symbols')) {
       // Leave only the still portrait for the result, with no listeners or moving parts.
       root.dataset.hidden = ''; root.dataset.finished = '';
       root.removeAttribute('data-active'); neck.removeAttribute('style');
+      if (bust.src) { // a beaten king shows without his crown as soon as the result says so (seat.css)
+        const bare = new Image();
+        bare.src = bust.src.replace(/\.webp$/, '-bare.webp');
+        bare.decode().then(() => bust.style.setProperty('--bare', `url("${bare.src}")`)).catch(() => {});
+      }
       return;
     }
     root.remove(); delete table.dataset.rival;
@@ -209,7 +221,7 @@ function portrait(table: HTMLElement, match: Match) {
   danger(match.check);
   turn(match.turn === match.you);
   const point = (square: number) => orders?.point(square, cardFrom) ?? magic?.point();
-  return { leave, turn, danger, watch, answer, blow, point, palm };
+  return { seated, leave, turn, danger, watch, answer, blow, point, palm };
 }
 
 function leave() { seat?.leave(); seat = undefined; }

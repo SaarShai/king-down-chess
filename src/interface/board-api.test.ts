@@ -148,7 +148,8 @@ it.each([
   const p = context.fromFen('7k/8/8/8/8/8/8/4K3 w - - 0 1');
   const board = mountBoard(element()); board.setPosition(p, context);
   await board.play({ from: 4, to: 12, captures: [] }, p);
-  expect(playArmour).toHaveBeenCalledWith(sound, true); expect(mock.finish).toHaveBeenCalledOnce();
+  // The Shadow King's step plays to its end; the other kings' steps are cut short.
+  expect(playArmour).toHaveBeenCalledWith(...(sound === 'shadowKingMove' ? [sound] : [sound, true])); expect(mock.finish).toHaveBeenCalledOnce();
 });
 it('uses each unpowered king’s visual design and the moving piece’s color', async () => {
   const context = new GameRules(), p = context.fromFen('7k/8/8/8/8/8/8/4K3 w - - 0 1');
@@ -156,7 +157,7 @@ it('uses each unpowered king’s visual design and the moving piece’s color', 
   await board.play({ from: 4, to: 12, captures: [] }, p);
   board.setPosition(p, context); await board.play({ from: 63, to: 55, captures: [] }, p);
   expect(playArmour).toHaveBeenNthCalledWith(1, 'spiritKingMove', true);
-  expect(playArmour).toHaveBeenNthCalledWith(2, 'shadowKingMove', true);
+  expect(playArmour).toHaveBeenNthCalledWith(2, 'shadowKingMove');
   const changed = new GameRules({ kings: parseKings('none,Frost:Freeze') });
   board.setPosition(p, changed); await board.play({ from: 63, to: 55, captures: [] }, p);
   expect(playArmour).toHaveBeenNthCalledWith(3, 'frostKingMove', true);

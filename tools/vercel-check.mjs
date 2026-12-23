@@ -16,6 +16,7 @@ import { privateRuntimeData, validateManifest, validateRuntimeImage } from './li
 import { splitManifest } from './lib/character-runtime-split.mjs';
 import { CHATGPT_PLUGIN, PARKED_PATHS } from './chatgpt-plugin.mjs';
 import { siteRoute } from './lib/site-route.mjs';
+import { CLEAN_PAGES } from './plugin-server-build.mjs';
 import { MUSE_CONNECTOR, MUSE_PATHS } from './muse-connector.mjs';
 
 // The tree's connectors follow the switches; --chatgpt and --muse add one, for a tree built with that flag of
@@ -82,7 +83,7 @@ try {
   }
   const immutable = config.routes.find(route => route.src === '^/character-runtime/assets/[a-f0-9]{64}\\.webp$');
   assert.equal(config.routes.find(route => route.src === '^/audio/armour/[\\w-]+\\.wav$')?.headers?.['Content-Type'], 'audio/wav', 'The character sounds serve as audio/wav');
-  assert.equal(config.routes.find(route => route.src === '^/audio/foley/[\\w-]+\\.mp3$')?.headers?.['Content-Type'], 'audio/mpeg', 'The foley files serve as audio/mpeg');
+  assert.equal(config.routes.find(route => route.src === '^/audio/(?:foley|crowd|cast|music)/[\\w-]+\\.mp3$')?.headers?.['Content-Type'], 'audio/mpeg', 'The foley, crowd, voice and music files serve as audio/mpeg');
   assert.match(immutable?.headers?.['Cache-Control'] ?? '', /max-age=31536000.*immutable/);
   const worker = await readFile(join(tree, 'static/sw.js'), 'utf8');
   const version = /^const VERSION = '([a-f0-9]{12})';$/m.exec(worker)?.[1];
@@ -113,7 +114,7 @@ try {
   ];
   let installBytes = 0;
   for (const file of allowlist) {
-    assert(typeof file === 'string' && (fixedPublicFiles.includes(file) || isCharacterRuntimeStartup(file) || /^(?:assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|audio\/armour\/[\w-]+\.wav|audio\/foley\/[\w-]+\.mp3|manifest\.webmanifest)$/.test(file)), `Public build file: ${file}`);
+    assert(typeof file === 'string' && (fixedPublicFiles.includes(file) || isCharacterRuntimeStartup(file) || /^(?:assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|audio\/armour\/[\w-]+\.wav|audio\/(?:foley|crowd|cast|music)\/[\w-]+\.mp3|manifest\.webmanifest)$/.test(file)), `Public build file: ${file}`);
     assert(!file.startsWith('ui/workshop/') || !precache.includes(file), `Custom-piece art loads on first use: ${file}`);
     const info = await exists(join(tree, 'static', file === './' ? home : file));
     assert(info?.isFile(), `Offline file exists: ${file}`);
@@ -203,6 +204,20 @@ try {
     assert.match(response.headers.get('content-security-policy') ?? '', /script-src 'self' 'sha256-/);
     assert.equal(response.headers.get('content-security-policy-report-only'), null, path);
     await response.text();
+  }
+  // Each public page also answers without ".html" (a query stays), and the www host sends both addresses to the same
+  // path on kingdown.dev. Vercel keeps the query on that redirect; a local server cannot show the host's part.
+  const www = config.routes.find(route => route.has);
+  for (const page of CLEAN_PAGES) {
+    const file = await readFile(join(tree, `static/${page}.html`), 'utf8');
+    for (const query of ['', '?try=archer']) {
+      const response = await fetch(`${origin}/${page}${query}`, { redirect: 'manual' });
+      assert.equal(response.status, 200, `/${page}${query}`);
+      assert.match(response.headers.get('content-security-policy') ?? '', /script-src 'self' 'sha256-/, `/${page}`);
+      assert.equal(await response.text(), file, `/${page} is its page`);
+    }
+    assert(www, 'The production tree redirects the www host');
+    for (const path of [`/${page}`, `/${page}.html`]) assert.equal(path.replace(new RegExp(www.src), www.headers.Location), `https://kingdown.dev${path}`, `www ${path}`);
   }
   const apiStatus = await fetch(origin + '/api/status');
   assert.equal(apiStatus.headers.get('x-frame-options'), null);
@@ -351,7 +366,7 @@ try {
   assert.deepEqual(await outbox.json(), { code: 'NOT_FOUND', message: 'Not found' });
   const unknownJob = await job('/internal/unknown', secret); assert.equal(unknownJob.status, 404);
   const pluginServed = [...CHATGPT ? ['function /.well-known/oauth-protected-resource', 'function /.well-known/oauth-protected-resource/mcp', 'function /authorize', 'function /consent.mjs', 'static /plugin-art/*'] : [], ...MUSE ? [...MUSE_PATHS, '/authorize', '/consent.mjs'].map(path => `function ${path}`) : []];
-  assert.deepEqual([...served].sort(), [...new Set([...pluginServed, 'function /internal/outbox', 'function /internal/sweep', 'function /internal/tick', 'function /internal/unknown', 'function /mcp', 'function /api/games', ...closedApi.map(([, path]) => `function ${new URL(path, origin).pathname}`), 'static /', 'static /privacy.html', 'static /sw.js', ...accountPaths.map(path => `static ${path}`), ...publicPaths.map(path => `static ${path}`), ...closedPaths.map(path => `static ${path}`), ...!MUSE ? MUSE_PATHS.map(path => `static ${path}`) : [], ...!CHATGPT ? ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/.well-known/openai-apps-challenge', '/plugin-art/*'].map(path => `static ${path}`) : [], ...(hasChallenge ? [`static ${challenge}`] : [])])].sort(), 'Closed/default served paths');
+  assert.deepEqual([...served].sort(), [...new Set([...pluginServed, 'function /internal/outbox', 'function /internal/sweep', 'function /internal/tick', 'function /internal/unknown', 'function /mcp', 'function /api/games', ...closedApi.map(([, path]) => `function ${new URL(path, origin).pathname}`), 'static /', 'static /privacy.html', 'static /sw.js', ...accountPaths.map(path => `static ${path}`), ...publicPaths.map(path => `static ${path}`), ...closedPaths.map(path => `static ${path}`), ...CLEAN_PAGES.map(page => `static /${page}`), ...!MUSE ? MUSE_PATHS.map(path => `static ${path}`) : [], ...!CHATGPT ? ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/.well-known/openai-apps-challenge', '/plugin-art/*'].map(path => `static ${path}`) : [], ...(hasChallenge ? [`static ${challenge}`] : [])])].sort(), 'Closed/default served paths');
 
   await app.pool.end(); app = undefined;
   savedAccountAccess = (await pool.query('select enabled from public.web_account_access where singleton=true')).rows[0]?.enabled;

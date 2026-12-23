@@ -107,7 +107,7 @@ export interface DramaEvents {
   /** The Bot plays its answer now. */
   botAnswers: Actor;
   /** `winner` is null for a draw. `solved`: a puzzle that ends without checkmate. */
-  matchEnd: { readonly winner: Color | null; readonly result: 'win' | 'loss' | 'draw'; readonly how: EndReason | 'solved' };
+  matchEnd: { readonly winner: Color | null; readonly result: 'win' | 'loss' | 'draw'; readonly how: EndReason | 'solved' | 'crown' };
   /** The match leaves the screen: Home, a new match, or the same match that is built again. */
   matchLeft: { readonly over: boolean };
 }
@@ -200,7 +200,7 @@ function pass(to: Color, rules: GameRules, pos: Position) {
   turn = to; thinks = false;
   tell('handOver', () => ({ to, yours: to === you, check: danger(rules, pos)?.side ?? null }));
 }
-function end(winner: Color | null, how: EndReason | 'solved') {
+function end(winner: Color | null, how: EndReason | 'solved' | 'crown') {
   if (!open || over) return;
   over = true; thinks = false;
   tell('matchEnd', () => ({ winner, how, result: winner === null ? 'draw' : winner === you ? 'win' : 'loss' }));
@@ -239,8 +239,8 @@ export const drama = {
     tell('contact', () => ({ ...actor(actorOf(before, move)), piece: pieceAt(before, move.from), from: move.from, animated,
       captured: { piece: pieceAt(before, square)!, side: colorOf(before.board[square]), square } }));
   },
-  /** The end of a game on this device. With no `how` the board gives it; `how` names a resignation, a clock or a solved puzzle. */
-  ended(game: Game, how?: 'resignation' | 'timeout' | 'solved'): void {
+  /** The end of a game on this device. With no `how` the board gives it; `how` names a resignation, a clock, a solved puzzle or the crown that the Bot king gave up. */
+  ended(game: Game, how?: 'resignation' | 'timeout' | 'solved' | 'crown'): void {
     const mated = game.status === 'checkmate';
     if (how === 'resignation' || how === 'timeout') end(other(you), how);
     else if (mated) end(other(game.pos.turn), 'checkmate');

@@ -107,7 +107,7 @@ it('uses short lines from the copy table', () => {
     Flight: 'Move any piece but the king to an empty square in your half.', Sacrifice: 'Turn one of your pawns into a piece you lost (not a Guard).',
     March: 'Pawns can move 2 squares from any rank; both must be empty.', Leap: 'Your Rook, Bishop and Queen can jump over your own pawns.',
     HolyLight: 'Pieces next to your king (not diagonal) cannot be captured.', Mercy: 'King moves 1–2 squares; only pawns capture its neighbours.',
-    DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back.', Darkness: 'King moves 1–2 squares. Pawns step diagonally ahead, capture straight.',
+    DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back.', Darkness: 'King moves 1–2. Pawns also step diagonally ahead, capture straight.',
     Salvation: 'Return a lost piece (not a pawn or Guard) to your back rank.', MirrorB: 'Copy another card in your hand; that card stays.',
     Firewall: 'Protect your pieces for the next enemy turn; a push works.', EarthQuake: 'Push pieces away; kings and blocked or edge pieces stay.',
     Burn: 'Capture like a queen on d4, e4, d5 or e5; no pawn or king.', FireStarter: 'Capture on the enemy back rank; no pawn or king can act.',
@@ -300,6 +300,29 @@ it('leaves Learn for Home from a puzzle entry past its map', async () => {
   expect(history.go).toHaveBeenCalledWith(-2);
   visit(0);
   expect(shell.route).toEqual({ place: 'play' });
+});
+
+it('steps back from a scene to Home, so no entry behind Home opens a match', async () => {
+  const { shell, history, visit } = await historyShell();
+  shell.go({ place: 'game' }, false);
+  shell.closeReading();
+  expect(history.back).toHaveBeenCalledOnce();
+  visit(0);
+  expect(shell.route).toEqual({ place: 'play' });
+});
+
+it('gives the entry of a scene that went back to Home to the next place, with no Back that does nothing', async () => {
+  const { shell, history, visit } = await historyShell();
+  shell.go({ place: 'game' }, false);
+  shell.go({ place: 'play' }, false, true); // a tap on Home while the scene waits for its pictures
+  const pushed = vi.spyOn(history, 'pushState');
+  shell.go({ place: 'game' }, false);
+  expect(pushed).not.toHaveBeenCalled();
+  expect(shell.route).toEqual({ place: 'game' });
+  visit(0);
+  expect(shell.route).toEqual({ place: 'play' });
+  shell.go({ place: 'game' }, false);
+  expect(pushed, 'the first Home keeps its entry').toHaveBeenCalledOnce();
 });
 
 it('does not send a puzzle without a map behind it to the map', async () => {

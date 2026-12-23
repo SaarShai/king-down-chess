@@ -19,7 +19,8 @@ export function sourceErrorForms(root = 'src') {
     const text = args[name === 'AggregateError' ? 1 : /^(?:Error|TypeError|RangeError|ReferenceError|SyntaxError|URIError|EvalError)$/.test(name) ? 0 : args.length - 1];
     if (text && (text.type === 'Literal' && typeof text.value === 'string' || text.type === 'TemplateLiteral')) {
      const parts = text.type === 'TemplateLiteral' ? text.quasis.map(part => part.value.cooked) : [text.value];
-     if (parts.some(part => part?.length)) forms.set(JSON.stringify(parts), parts);
+     // A form without a word identifies nothing: `${status} ${url}` would match every message with a space.
+     if (parts.some(part => /[A-Za-z]{2}/.test(part ?? ''))) forms.set(JSON.stringify(parts), parts);
     }
    }
    for (const value of Object.values(node)) {

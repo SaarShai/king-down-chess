@@ -17,7 +17,7 @@ type Fonts = { title: string; reading: string };
 /** The width of `text` drawn by `spaced` with the current font. */
 const spacedWidth = (ctx: CardContext, text: string, spacing: number): number =>
   [...text].reduce((sum, ch) => sum + ctx.measureText(ch).width, 0) + spacing * Math.max(0, [...text].length - 1);
-/** The link under the card, in its true case: a typed `?DAILY=1` does not open the puzzles. */
+/** The link under the card, in its true case, without the scheme. */
 export const cardLink = (): string => DAILY_PUZZLES_SITE.replace(/^https:\/\//, '');
 
 /** One big seal: gold wax with a crown on Seal III, gold wax for a clean solve, teal wax for a retry. */

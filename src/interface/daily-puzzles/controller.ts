@@ -293,8 +293,10 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         return true;
       }
       const index = state.puzzleIndex;
-      state = recordSolve(state, now(), earlier);
+      // Another tab can end the day before, or this same set, while this board is open.
+      state = recordSolve(progress && !earlier ? progress.credited(state) : state, now(), earlier);
       persist(state);
+      if (isComplete(state) && !replay) state = progress?.read(state.activeSetNumber) ?? state;
       // The strip stamps the solved seal and keeps its title until the next puzzle opens.
       hud?.update(solvedView(state, index));
       playing = null;

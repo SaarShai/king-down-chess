@@ -69,10 +69,13 @@ function worker(caches = storage(), build = version, buildFiles = files, registr
   const claim = vi.fn(async () => {}), skipWaiting = vi.fn(async () => {});
   const timerStarted = deferred();
   const timers = new Map<number, () => void>();
+  // The oldest supported browsers (vite.config.ts buildTarget) have a URL with no canParse. The live worker still needs it.
+  class FloorURL extends URL {}
+  Object.defineProperty(FloorURL, 'canParse', { value: undefined });
   const saved = { 'kingdown.save': 'saved move', 'kingdown.lessons': 'lesson progress', 'kingdown.workshop': 'design', 'kingdown.sync': 'cloud stamp' };
   const storageAccess = vi.fn(() => { throw new Error('Other storage must stay closed'); });
   runInNewContext(script, {
-    Request, Response, URL, caches, fetch,
+    Request, Response, URL: source === liveTemplate ? URL : FloorURL, caches, fetch,
     self: { location: new URL(`${origin}/sw.js`), registration, clients: { claim }, skipWaiting, addEventListener: (type: string, listener: (event: any) => void) => listeners.set(type, listener) },
     localStorage: { ...saved, clear: storageAccess, removeItem: storageAccess, setItem: storageAccess },
     sessionStorage: { clear: storageAccess }, indexedDB: { deleteDatabase: storageAccess, open: storageAccess },
@@ -803,8 +806,13 @@ it('fault 6: a failed character sound does not stop the install, the activation 
   const proof = w.message(); await proof.done(); expect(proof.postMessage).toHaveBeenCalledOnce();
 });
 
+it.each(['', 'not a url', 'https://other.test/'])('ignores a message from a window at %j', async from => {
+  const w = worker(), proof = w.message({ source: { type: 'window', url: from } }); await proof.done();
+  expect(proof.waits).toHaveLength(0); expect(proof.postMessage).not.toHaveBeenCalled();
+});
+
 it('keeps the Pixel files of its own build when a page asks, and no other file', async () => {
-  const pixel = ['assets/PixelBoard-New12345.js', 'assets/atlas-New12345.webp', 'ui/pixel/ogre-w.webp'];
+  const pixel = ['assets/PixelBoard-New12345.js', 'assets/atlas-New12345.webp', 'ui/pixel/ogre-w.webp', 'ui/pixel-art/card-burn.webp'];
   const w = worker(storage(), version, [...files, 'ui/pieces/ogre-w.webp']), script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...pixel, 'ui/pieces/ogre-w.webp'])};`);
   await w.fire('message', { data: { type: 'kingdown-keep-pixel' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
   expect(w.fetch).not.toHaveBeenCalled(); // this build has no pixel file
@@ -815,5 +823,5 @@ it('keeps the Pixel files of its own build when a page asks, and no other file',
   own.registration.active = { scriptURL: url('/sw.js'), state: 'activating' }; // the page asks before the activate event
   await own.fire('message', { data: { type: 'kingdown-keep-pixel' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
   expect(own.fetch.mock.calls.map(([request]) => request.url).sort()).toEqual(pixel.map(url).sort());
-  expect([...own.caches.entries.get(current)!.entries.keys()].sort()).toEqual(pixel.slice(0, 2).map(url).sort());
+  expect([...own.caches.entries.get(current)!.entries.keys()].sort()).toEqual(pixel.filter(file => !file.endsWith('ogre-w.webp')).map(url).sort());
 });

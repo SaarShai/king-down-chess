@@ -67,6 +67,7 @@
 .home-topbar-modes .table-icon { width: 25px; height: 25px; color: var(--honey); }
 .home-daily-btn [data-button-label] { white-space: normal; text-wrap: balance; }
 .home-daily-progress { font-size: .8rem; color: var(--silver); }
+.home-daily-streak { margin-inline-start: .35em; color: var(--silver); font-weight: 500; font-variant-numeric: tabular-nums; }
 .home-topbar .kd-button[hidden], .home-topbar-modes .kd-button[hidden] { display: none; }
 .home-topbar .kd-button:focus-visible, .home-topbar-modes .kd-button:focus-visible, .film-back:focus-visible { outline: 2px solid var(--honey); }
 .home-topbar .kd-button:active, .home-topbar-modes .kd-button:active { background: #e0fbff19; transform: scale(.94); }

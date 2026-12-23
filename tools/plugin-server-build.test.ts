@@ -63,9 +63,9 @@ it('routes only the site API boundary to the one MCP function for every method',
     expect(sound).toEqual([{ src: '^/audio/armour/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true }]);
     for (const file of readdirSync('public/audio/armour')) expect(new RegExp(sound[0].src).test(`/audio/armour/${file}`), file).toBe(true);
     expect(new RegExp(sound[0].src).test('/audio/other/a.wav')).toBe(false);
-    // Every foley file, and only those, serves as audio/mpeg.
+    // Every effect, crowd, voice and music file, and only those, serves as audio/mpeg.
     const foley = routes.filter(route => route.headers?.['Content-Type'] === 'audio/mpeg');
-    expect(foley).toEqual([{ src: '^/audio/foley/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true }]);
+    expect(foley).toEqual([{ src: '^/audio/(?:foley|crowd|cast|music)/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true }]);
     for (const file of ['move-card-a.mp3', 'capture-heavy-b.mp3', 'ui-rewind.mp3']) expect(new RegExp(foley[0].src).test(`/audio/foley/${file}`), file).toBe(true);
     for (const path of ['/audio/foley/a.wav', '/audio/other/a.mp3', '/audio/foley/nested/a.mp3']) expect(new RegExp(foley[0].src).test(path), path).toBe(false);
     const art = routes.find(route => route.headers?.['Cache-Control'] === 'public, max-age=31536000, immutable' && route.src.includes('character-runtime'))!;
@@ -153,7 +153,7 @@ it('gives a Muse build the Muse consent words and both connector builds the revi
 
 /** The production redirect of www.kingdown.dev (hand-over D10): page and search file paths only. */
 const www = {
-  src: '^/((?:|next\\.html|index\\.html|play(?:/.*)?|g/[^/]+/?|j/?|(?:terms|privacy|support|delete-data)\\.html|robots\\.txt|sitemap\\.xml))$',
+  src: '^/((?:|next\\.html|index\\.html|play(?:/.*)?|g/[^/]+/?|j/?|(?:privacy|terms|support|delete-data|credits|archer|beast|knight|ogre|paladin|guard|maester)(?:\\.html)?|robots\\.txt|sitemap\\.xml))$',
   has: [{ type: 'host', value: 'www.kingdown.dev' }], methods: ['GET', 'HEAD'], status: 308, headers: { Location: 'https://kingdown.dev/$1' },
 };
 it('gives the host routes of the time before the page route table, with and without the launch marker', () => {
@@ -166,7 +166,7 @@ it('gives the host routes of the time before the page route table, with and with
     { src: '^/character-runtime/assets/[a-f0-9]{64}\\.webp$', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
     { src: '^/character-runtime/(?:index\\.json|parts/[^/]+\\.json)$', headers: { 'Cache-Control': 'no-cache' }, continue: true },
     { src: '^/audio/armour/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true },
-    { src: '^/audio/foley/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true },
+    { src: '^/audio/(?:foley|crowd|cast|music)/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true },
     { src: '^/internal/.+$', dest: '/internal' }, { src: '^/api(?:/.*)?$', dest: '/mcp' },
   ];
   const online = { src: '^/(?:play(?:/.*)?|g/[^/]+/?|j/?)$', dest: '/index.html' };
@@ -182,6 +182,21 @@ it('gives the host routes of the time before the page route table, with and with
   } finally { rmSync(site, { recursive: true, force: true }); }
 });
 
+it('answers a public page without ".html" with the file and the page headers', () => {
+  const site = mkdtempSync(join(tmpdir(), 'clean-pages-'));
+  try {
+    for (const file of ['solo-launch.json', 'next.html', 'privacy.html', 'archer.html']) writeFileSync(join(site, file), file);
+    const host = { routes: vercelRoutes(site) };
+    for (const path of ['/privacy', '/archer']) {
+      const { dest, headers, status } = siteRoute(host, path);
+      expect({ dest, status }, path).toEqual({ dest: `${path}.html`, status: undefined });
+      expect(headers, path).toHaveProperty('Content-Security-Policy');
+    }
+    // A page that the build does not have, and a path with a slash, stay the 404 page: the pages use relative links.
+    for (const path of ['/terms', '/archer/', '/archers']) expect(siteRoute(host, path).status, path).toBe(404);
+  } finally { rmSync(site, { recursive: true, force: true }); }
+});
+
 it('sends the www pages to kingdown.dev in production and keeps the server, OAuth and worker paths', () => {
   const site = mkdtempSync(join(tmpdir(), 'www-routes-'));
   try {
@@ -192,7 +207,8 @@ it('sends the www pages to kingdown.dev in production and keeps the server, OAut
     // vercel-check.mjs refuses a well-known route on a parked tree.
     expect(www.src).not.toContain('well-known');
     const pattern = new RegExp(www.src);
-    for (const path of ['/', '/next.html', '/index.html', '/play', '/play/', '/play/settings', '/g/game', '/g/game/', '/j', '/j/', '/terms.html', '/privacy.html', '/support.html', '/delete-data.html', '/robots.txt', '/sitemap.xml']) expect(pattern.test(path), path).toBe(true);
+    for (const path of ['/', '/next.html', '/index.html', '/play', '/play/', '/play/settings', '/g/game', '/g/game/', '/j', '/j/', '/terms.html', '/privacy.html', '/support.html', '/delete-data.html', '/credits.html', '/privacy', '/credits', '/archer', '/archer.html', '/maester', '/maester.html', '/robots.txt', '/sitemap.xml']) expect(pattern.test(path), path).toBe(true);
+    expect('/archer.html'.replace(pattern, www.headers.Location)).toBe('https://kingdown.dev/archer.html');
     expect('/play/settings'.replace(pattern, www.headers.Location)).toBe('https://kingdown.dev/play/settings');
     expect('/'.replace(pattern, www.headers.Location)).toBe('https://kingdown.dev/');
     // Each path that the build sends to a function, and each file that is not a page, stays on the host.
@@ -231,7 +247,7 @@ it('writes the search files of each stage', async () => {
     await searchFiles(site, { staging: false });
     expect(readFileSync(join(site, 'robots.txt'), 'utf8')).toBe('User-agent: *\nAllow: /\nSitemap: https://kingdown.dev/sitemap.xml\n');
     const sitemap = readFileSync(join(site, 'sitemap.xml'), 'utf8');
-    expect(Array.from(sitemap.matchAll(/<loc>([^<]*)<\/loc>/g), match => match[1])).toEqual(['https://kingdown.dev/', 'https://kingdown.dev/privacy.html', 'https://kingdown.dev/terms.html', 'https://kingdown.dev/support.html', 'https://kingdown.dev/delete-data.html']);
+    expect(Array.from(sitemap.matchAll(/<loc>([^<]*)<\/loc>/g), match => match[1])).toEqual(['https://kingdown.dev/', 'https://kingdown.dev/privacy.html', 'https://kingdown.dev/terms.html', 'https://kingdown.dev/support.html', 'https://kingdown.dev/delete-data.html', 'https://kingdown.dev/credits.html']);
     expect(sitemap.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">')).toBe(true);
     // Staging and the preview: robots.txt closes the site, and there is no production sitemap.
     await searchFiles(site, { staging: true });
@@ -243,7 +259,7 @@ it('writes the search files of each stage', async () => {
 it('routes each path in the Vite preview of a launch tree as the host does', () => {
   const site = mkdtempSync(join(tmpdir(), 'preview-routes-'));
   try {
-    for (const file of ['solo-launch.json', 'index.html', 'next.html', 'privacy.html']) writeFileSync(join(site, file), file);
+    for (const file of ['solo-launch.json', 'index.html', 'next.html', 'privacy.html', 'archer.html']) writeFileSync(join(site, file), file);
     mkdirSync(join(site, 'assets')); writeFileSync(join(site, 'assets/main.js'), '');
     const plugin = (viteConfig({ command: 'serve', mode: 'development' }) as any).plugins.find((entry: any) => entry?.name === 'solo-launch-preview');
     let middleware: any;
@@ -262,11 +278,11 @@ it('routes each path in the Vite preview of a launch tree as the host does', () 
       return answer;
     };
     // The host serves the files of the tree and the join page that its build writes.
-    const host = { routes: vercelRoutes(site) }, files = new Set(['/index.html', '/next.html', '/privacy.html', '/assets/main.js', '/join.html']);
-    for (const path of ['/', '/play', '/play/', '/play/settings', '/playground', '/g/game', '/g/game/', '/g/a/b', '/j', '/j/', '/j/token', '/missing', '/next.html', '/index.html', '/join.html', '/privacy.html', '/assets/main.js', '/api/status', '/internal/tick', '/muse/mcp']) {
+    const host = { routes: vercelRoutes(site) }, files = new Set(['/index.html', '/next.html', '/privacy.html', '/archer.html', '/assets/main.js', '/join.html']);
+    for (const path of ['/', '/play', '/play/', '/play/settings', '/playground', '/g/game', '/g/game/', '/g/a/b', '/j', '/j/', '/j/token', '/missing', '/next.html', '/index.html', '/join.html', '/privacy.html', '/privacy', '/archer', '/archer/', '/assets/main.js', '/api/status', '/internal/tick', '/muse/mcp']) {
       const { dest, status } = siteRoute(host, path, files.has(path));
       // The preview has no server: an /api, /internal or connector path answers as a missing file does.
-      const page = dest === path || ['/index.html', '/next.html', '/join.html'].includes(dest);
+      const page = dest === path || files.has(dest);
       expect(preview(path), path).toEqual(page ? { dest, ...(status && { status }) } : { dest: '/next.html', status: 404 });
     }
   } finally { rmSync(site, { recursive: true, force: true }); }
@@ -288,7 +304,7 @@ it('keeps the association file in a parked site build and serves JSON before the
     // The join page of the host before the page route table (docs/specs/platform-seam/issues/02-route-table.md).
     // The share tags (tools/platform.test.ts) come between the title and the one script.
     expect(joinPage).toBe(JOIN_PAGE);
-    expect(joinPage).toMatch(/^<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Join King Down<\/title>(?:<(?:meta|link) [^<>]*>)+<script>location\.replace\("\/next\.html#join=" \+ location\.hash\.slice\(1\)\);<\/script><\/html>$/);
+    expect(joinPage).toMatch(/^<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>You are invited to a game of King Down<\/title>(?:<(?:meta|link) [^<>]*>)+<script>location\.replace\("\/next\.html#join=" \+ location\.hash\.slice\(1\)\);<\/script><\/html>$/);
     expect(joinPage.split('<script>')).toHaveLength(2);
     let destination = '';
     runInNewContext(/<script>(.*?)<\/script>/.exec(joinPage)![1], { location: { hash: '#fixture-token', replace: (value: string) => { destination = value; } } });

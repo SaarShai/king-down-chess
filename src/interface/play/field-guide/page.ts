@@ -13,7 +13,7 @@ import { missingChessRule } from './chess-rule';
 import { demonstrate } from './movement';
 import { repeatDemo, stillDemo } from './playback';
 import { practiceOn, type Trial } from './practice';
-import { pieceArt, pixelArt } from '../piece-art';
+import { cardArt, pieceArt, pixelArt } from '../piece-art';
 import './page.css';
 
 export { closeGuidePanel };
@@ -61,7 +61,7 @@ function image(src: string, alt = '') {
 }
 function art(e: Entry, dark = false) {
   const key = e.id.split('/')[1];
-  if (e.section === 'card') return '/ui/cards/' + key.toLowerCase() + '.webp';
+  if (e.section === 'card') return cardArt('/ui/cards/' + key.toLowerCase() + '.webp');
   if (e.section === 'power') return '/ui/powers/' + key.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase() + '.webp';
   return pieceArt((e.id === 'piece/K' ? 'king-spirit' : e.name.toLowerCase()) + (dark ? '-b' : '-w'));
 }

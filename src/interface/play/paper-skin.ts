@@ -1,7 +1,7 @@
 import './paper-skin.css';
 import type { PaperSound } from '../../render/papercraft/lib/paper-sound.js';
 import { installBoardCursor } from './board-cursor';
-import { pieceArt } from './piece-art';
+import { kneelArt, pieceArt, poseArt } from './piece-art';
 import { unlockSharedAudioContext } from '../../render/audio-context';
 
 export type PaperFlapKind = 'sheet-open' | 'sheet-close' | 'card-arm' | 'turn-commit';
@@ -112,6 +112,8 @@ const POWER_TO_KING: Readonly<Record<string, string>> = {
 };
 
 function resolveMatchKings(gameEl: Element | null, resultEl: Element): { ownSrc: string; oppSrc: string } {
+  const [own, opp] = resultEl.getAttribute('data-kings')?.split(' ') ?? [];
+  if (own && opp) return { ownSrc: pieceArt(own), oppSrc: pieceArt(opp) };
   let ownKing = 'spirit';
   let oppKing = 'shadow';
   let ownColor: 'w' | 'b' = 'w';
@@ -378,11 +380,11 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
     };
 
     if (outcome === 'win') {
-      diorama.append(base, makeKing('kd-paper-diorama-win', ownSrc), makeKing('kd-paper-diorama-lose', oppSrc));
+      diorama.append(base, makeKing('kd-paper-diorama-win', poseArt('cheer', ownSrc)), makeKing('kd-paper-diorama-lose', kneelArt(oppSrc)));
     } else if (outcome === 'loss') {
-      diorama.append(base, makeKing('kd-paper-diorama-lose', ownSrc), makeKing('kd-paper-diorama-win', oppSrc));
+      diorama.append(base, makeKing('kd-paper-diorama-lose', kneelArt(ownSrc)), makeKing('kd-paper-diorama-win', poseArt('cheer', oppSrc)));
     } else {
-      diorama.append(base, makeKing('kd-paper-diorama-draw-own', ownSrc), makeKing('kd-paper-diorama-draw-opp', oppSrc));
+      diorama.append(base, makeKing('kd-paper-diorama-draw-own', poseArt('greet', ownSrc)), makeKing('kd-paper-diorama-draw-opp', poseArt('greet', oppSrc)));
     }
     const numbers = body.querySelector('.play-result-numbers');
     if (numbers) body.insertBefore(diorama, numbers);
@@ -630,6 +632,7 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
   return {
     setSound(on: boolean) {
       if (disposed) return;
+      const changed = soundOn !== on;
       soundOn = on;
       try {
         sfx?.setMuted(!soundOn || reduced);
@@ -637,7 +640,8 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
         /* ignore */
       }
       if (soundOn && !reduced && hasAudioContext()) {
-        unlockSharedAudioContext();
+        // The page repeats its setting when the board code arrives. That is not a tap: no audio opens, and no voice loads.
+        if (changed) unlockSharedAudioContext();
         if (sfx) {
           resumeAndCheck(sfx);
         }

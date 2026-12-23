@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { RuntimeBank } from '../painted/character-runtime.mjs';
-import { loadPixelArt } from '../pixel/PixelBoard';
+import { pixelSheet, type Sheet } from '../pixel/PixelBoardSheet';
 import { AnimatedPaperPiece, FOOT_OFFSET_Z, maskGap, type AnimatedPaperPieceOptions, type PickMask, type SpriteTextureCache } from './AnimatedPaperPiece';
 import type { PaperBoardScene } from './PaperBoardScene';
 import type { PaperMarks } from './PaperMarks';
@@ -14,7 +14,7 @@ import { PixelDust, PixelStrike, type Fighter } from './PixelStrike';
 import { atlasPoint } from './PixelPoints';
 import { atlasSprite } from './PixelSprite';
 import { attackPose, attacks, breath, breathMs, cells, facing, fitRanks, pitch, soles, stance, swingFrame } from './PixelGrid';
-import { CROWN_OFF_MS, FALLEN_MS, KNEEL_MS, crownFall, kneelFrame } from './PixelKneel';
+import { ACT_MS, FALLEN_MS, HELD, KNEEL_MS, crownPose, type CrownAct, type CrownPose } from './PixelKneel';
 
 const sheet = 'pixel:figures';
 /** The attacks of the pieces themselves. A power or a card has its own picture. */
@@ -23,10 +23,10 @@ const own = new Set([...Object.values(PIECE_CHOREOGRAPHY).map(c => c.strikeVfx a
 const FLASH_MS = 90, BREAK_MS = 300;
 type Still = RuntimeBank & { planted?: Sole[] };
 
-/** Load the approved sheet only when the player chooses Pixel. */
+/** Load the approved sheet only when the player chooses Pixel. A late or lost one never holds the board: see PixelBoardSheet.ts. */
 export async function loadFigures() {
-  const art = await loadPixelArt();
-  return (scene: PaperBoardScene, cache: SpriteTextureCache, active: () => boolean) => new PixelFigures(scene, cache, art, active);
+  const { sheet: art, late } = await pixelSheet();
+  return (scene: PaperBoardScene, cache: SpriteTextureCache, active: () => boolean) => new PixelFigures(scene, cache, art, active, late);
 }
 
 // The face is a camera-facing rectangle on integral device-pixel boundaries.
@@ -83,6 +83,7 @@ class PixelFigures implements PixelStage {
   private rendered = -1;
   private offsets: number[] = [];
   private timer: number;
+  private gone = false;
   beat = 0;
   zoom = 1;
   /** The side the last blow came from; undefined for a shot. */
@@ -92,14 +93,16 @@ class PixelFigures implements PixelStage {
   private readonly strikes = new Set<PixelStrike>();
   private readonly dusts = new Set<PixelDust>();
 
-  constructor(readonly scene: PaperBoardScene, private readonly cache: SpriteTextureCache, art: HTMLImageElement, active: () => boolean) {
+  constructor(readonly scene: PaperBoardScene, private readonly cache: SpriteTextureCache, art: Sheet, active: () => boolean, late?: Promise<HTMLImageElement>) {
     const entry = cache.get(sheet) ?? cache.add(sheet, art, { deferUpload: true });
     const tex = this.texture = entry.texture;
     tex.flipY = tex.generateMipmaps = tex.premultiplyAlpha = false;
     tex.colorSpace = THREE.NoColorSpace;
     tex.minFilter = tex.magFilter = THREE.NearestFilter;
     tex.anisotropy = 1;
-    scene.renderer.initTexture(tex);
+    if (tex.image !== art && !late) this.draw(art); // an earlier board left its stand-in here
+    else scene.renderer.initTexture(tex);
+    void late?.then(image => { if (!this.gone) this.draw(image); });
     // Symbols can replace every card at once. Keep the sheet resident until
     // this table actually switches back to Paper or closes.
     cache.pin(sheet);
@@ -109,8 +112,18 @@ class PixelFigures implements PixelStage {
     this.timer = window.setInterval(() => {
       if (!active() || scene.paused || !this.figures.size) return;
       this.beat = (this.beat + 1) % 4;
-      scene.requestRender();
+      this.stone.breathe();
     }, breathMs);
+  }
+
+  /** Change the sheet in place. Both have one layout, so each figure keeps its frame, also in the middle of a move. */
+  private draw(art: Sheet) {
+    this.texture.image = art;
+    this.texture.needsUpdate = true;
+    this.scene.renderer.initTexture(this.texture);
+    this.masks.clear();
+    for (const figure of this.figures) figure.requestRender();
+    this.scene.requestRender();
   }
 
   still(character: string, army: string): Still {
@@ -160,16 +173,22 @@ class PixelFigures implements PixelStage {
     if (!(p instanceof Figure) || !p.kneels) return;
     let down = false;
     return p.driveFall(FALLEN_MS * pace, () => 0, () => 0, u => {
-      p.beaten = u * FALLEN_MS;
-      if (down || p.beaten < KNEEL_MS) return;
+      p.act = { kind: 'fall', ms: u * FALLEN_MS, rate: 0 };
+      if (down || p.act.ms < KNEEL_MS) return;
       down = true;
       landed();
     });
   }
-  fallen(p: AnimatedPaperPiece) {
+  fallen(p: AnimatedPaperPiece, kind: 'fall' | 'yield' = 'fall') {
     if (!(p instanceof Figure)) return;
-    if (p.kneels) p.beaten = FALLEN_MS;
+    if (p.kneels) p.act = { kind, ms: ACT_MS[kind], rate: 0 };
     else p.down = true;
+    p.requestRender();
+  }
+  /** Play one act with the crown on the board's clock. `wait` holds its first picture for that long. */
+  perform(p: AnimatedPaperPiece, kind: CrownAct, pace: number, wait = 0) {
+    if (!(p instanceof Figure) || !p.kneels) return;
+    p.act = { kind, ms: -wait / pace, rate: 1 / pace };
     p.requestRender();
   }
   contact(p: AnimatedPaperPiece) {
@@ -211,12 +230,13 @@ class PixelFigures implements PixelStage {
     for (const strike of this.strikes) strike.paint(this.ink);
     this.ink.finish();
   }
+  get pitch() { this.project(); return pitch * this.zoom / blockOf(this.zoom); }
   get block() { this.project(); return blockOf(this.zoom) / this.scene.renderer.getPixelRatio(); }
   court(on: boolean) { this.stone.show(on); }
   cancel() {
     for (const p of this.figures) {
       p.down = false;
-      p.beaten = undefined;
+      p.act = undefined;
       p.swing = undefined;
       p.stepping = undefined;
       p.direction = 1;
@@ -228,6 +248,7 @@ class PixelFigures implements PixelStage {
     return atlasSprite(this.scene, this.texture, () => this.zoom, layer, this.props);
   }
   dispose() {
+    this.gone = true;
     window.clearInterval(this.timer);
     for (const prop of this.props) prop.dispose();
     this.ink.dispose();
@@ -295,8 +316,8 @@ class Figure extends AnimatedPaperPiece implements Fighter {
   direction = 1;
   settle = 0;
   down = false;
-  /** The drawn fall of a mated king, in milliseconds at the normal pace. */
-  beaten?: number;
+  /** What a king does with his crown, in milliseconds at the normal pace. A rate of 0 has its own driver. */
+  act?: { kind: CrownAct; ms: number; rate: number };
   private crown?: PixelSprite;
   private readonly crownAt = new THREE.Vector3();
   private crownKey = '';
@@ -406,8 +427,17 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     const moving = super.update(dt);
     if (this.settle > 0) this.settle = Math.max(0, this.settle - dt * 1000);
     if (this.fall) this.fall.ms += dt * 1000 * this.fall.rate;
+    const act = this.act, acting = !!act?.rate;
+    // Another movement ends a pose. The crowning waits until he stands.
+    if (acting && !HELD.has(act.kind) && (this.swing || this.stepping !== undefined)) this.act = undefined;
+    else if (act?.kind === 'crowned' && act.ms < 0) { if (!this.rising) act.ms = 0; }
+    else if (act?.rate) {
+      act.ms += dt * 1000 * act.rate;
+      if (act.ms >= ACT_MS[act.kind]) { if (HELD.has(act.kind)) act.rate = 0; else this.act = undefined; }
+      this.requestRender();
+    }
     const swing = this.swing;
-    if (!swing) return moving || this.settle > 0;
+    if (!swing) return moving || acting || this.settle > 0;
     swing.time += dt * 1000;
     if (swing.landed && swing.time >= swing.follow) this.swing = undefined;
     this.requestRender();
@@ -415,13 +445,14 @@ class Figure extends AnimatedPaperPiece implements Fighter {
   }
 
   projectFeet() {
-    const { stage, stamp, uniforms: u, swing, fall, beaten } = this;
+    const { stage, stamp, uniforms: u, swing, fall, act } = this;
     stage.project();
     const { scene, zoom, scratch } = stage, { width, height } = scene.canvas;
     const bank = this.currentBank!;
     // The paper body flies off its square. The drawn one breaks up where it was hit.
     const foot = stamp.foot.copy(fall?.at ?? this.root.position);
     let side = this.direction;
+    const pose = act && crownPose(act.kind, bank.character, bank.army, act.ms, frame => frame in cells);
     if (swing) {
       const { key, landed, time, lead, follow, to } = swing;
       const span = landed ? follow : lead;
@@ -440,8 +471,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
       }
     } else {
       const low = fall ? Number(fall.ms > FLASH_MS) : this.reducedMotion || this.down ? 0 : this.stepping ?? (this.settle ? 1 : breath(stage.beat, this.index));
-      this.show(beaten !== undefined ? kneelFrame(bank.character, bank.army, beaten)
-        : this.U.uReady.value && !fall && !this.down ? this.poised : `${bank.character}-${bank.army}-${low}`);
+      this.show(pose ? pose.frame : this.U.uReady.value && !fall && !this.down ? this.poised : `${bank.character}-${bank.army}-${low}`);
       scratch.copy(this.hingeGroup.position).applyQuaternion(this.hingeGroup.parent!.quaternion);
       if (!fall) foot.addScaledVector(scratch, this.root.scale.x);
     }
@@ -458,7 +488,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     const [,,w,h,pivot,below = 0] = cells[this.frame];
     const down = Number(this.down);
     const flash = fall ? Math.min(1, fall.ms / FLASH_MS) : 0, broken = fall ? THREE.MathUtils.clamp((fall.ms - FLASH_MS) / BREAK_MS, 0, 1) : 0;
-    u.white.value = Number(!!fall && flash < 1 || beaten! < CROWN_OFF_MS);
+    u.white.value = Number(!!fall && flash < 1 || !!pose?.white);
     u.gone.value = Math.floor(broken * 8);
     const stand = THREE.MathUtils.clamp(this.hingeP,0,1);
     // A paper card starts a game face down on its tile. A drawn figure has no back,
@@ -482,19 +512,19 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     u.pin.value.set(x,y-sunk,zoom,side);
     u.pivot.value.set(down ? (down > 0 ? w : 0) : pivot,h-below,down,down ? h/2 : 0);
     stamp.stride = world * bank.bodyHeightPx * side / 100;
-    this.dropCrown(x, y, p.z);
+    this.placeCrown(x, y, p.z, pose?.crown);
     return stamp;
   }
 
-  /** His crown flies off, bounces and lies beside him. It counts whole art pixels from his foot. */
-  private dropCrown(x: number, y: number, depth: number) {
-    const { stage, beaten } = this, { scene, zoom } = stage;
-    if (beaten === undefined || beaten < CROWN_OFF_MS) {
+  /** The crown off his head. It counts whole art pixels from his foot. */
+  private placeCrown(x: number, y: number, depth: number, at: CrownPose['crown']) {
+    const { stage } = this, { scene, zoom } = stage;
+    if (!at) {
       if (this.crownKey) this.crown!.hide();
       this.crownKey = '';
       return;
     }
-    const { character, army } = this.currentBank!, at = crownFall(character, beaten), key = `${character}-crown-${at.turn}-${army}`;
+    const { character, army } = this.currentBank!, key = `${character}-crown-${at.turn}-${army}`;
     const point = stage.scratch.set((x + Math.round(at.x*zoom))*2/scene.canvas.width-1, (y + Math.round(at.y*zoom))*2/scene.canvas.height-1, depth).unproject(scene.camera);
     // A resting crown must not ask for another frame.
     if (key === this.crownKey && point.distanceToSquared(this.crownAt) < 1e-10) return;

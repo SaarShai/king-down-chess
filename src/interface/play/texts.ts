@@ -43,7 +43,7 @@ export const powerLines: Partial<Record<CardName, string>> = {
   Flight: 'Move any piece but the king to an empty square in your half.', Sacrifice: 'Turn one of your pawns into a piece you lost (not a Guard).',
   March: 'Pawns can move 2 squares from any rank; both must be empty.', Leap: 'Your Rook, Bishop and Queen can jump over your own pawns.',
   HolyLight: 'Pieces next to your king (not diagonal) cannot be captured.', Mercy: 'King moves 1–2 squares; only pawns capture its neighbours.',
-  DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back.', Darkness: 'King moves 1–2 squares. Pawns step diagonally ahead, capture straight.',
+  DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back.', Darkness: 'King moves 1–2. Pawns also step diagonally ahead, capture straight.',
   Salvation: 'Return a lost piece (not a pawn or Guard) to your back rank.', MirrorB: 'Copy another card in your hand; that card stays.',
   Firewall: 'Protect your pieces for the next enemy turn; a push works.', EarthQuake: 'Push pieces away; kings and blocked or edge pieces stay.',
   Burn: 'Capture like a queen on d4, e4, d5 or e5; no pawn or king.', FireStarter: 'Capture on the enemy back rank; no pawn or king can act.',
@@ -252,8 +252,11 @@ export const versusLine = (you: string, youPower: string, rival: string, rivalPo
 export const kingLabel = (name: KingName | undefined, side: Color) =>
   name ? `${kingDisplayName(name)} King` : side ? 'Shadow King' : 'Spirit King';
 
-/** The result card separates the outcome from its cause. */
-export function resultText(status: string, resigned: boolean, losingSide: number, player: Color = 0, timedOut = false, rival: string = text.computer) {
+/** The Bot king ended a lost match (yield.ts). */
+export const crownLine = (rival: string) => `The ${rival} gave up his crown.`;
+/** The result card separates the outcome from its cause. `crown`: the Bot king gave up his crown, so the player wins. */
+export function resultText(status: string, resigned: boolean | 'crown', losingSide: number, player: Color = 0, timedOut = false, rival: string = text.computer) {
+  if (resigned === 'crown') return { title: 'You win', cause: crownLine(rival) };
   const title = resigned || status === 'checkmate' && losingSide === player ? rival + ' wins' : status === 'checkmate' ? 'You win' : 'Draw';
   const cause = resigned ? timedOut ? 'Out of time.' : 'You resigned.' : status === 'checkmate' ? 'Checkmate.' : ({ stalemate: 'No legal action and no check.', draw50: 'No progress for 100 actions.', drawRepetition: 'The same position occurs three times.', drawMaterial: 'Neither side can checkmate.' } as Record<string, string>)[status] ?? '';
   return { title, cause };
@@ -360,7 +363,7 @@ export const opponentLines: Partial<Record<PowerName, string>> = {
   Flight: 'Bot Brain can move any piece but the king to an empty square in its half.', Sacrifice: 'Bot Brain can turn one of its pawns into a piece it lost (not a Guard).',
   March: 'Bot Brain’s pawns can move 2 squares from any rank; both must be empty.', Leap: 'Bot Brain’s Rook, Bishop and Queen can jump over its own pawns.',
   HolyLight: 'Pieces next to Bot Brain’s king (not diagonal) cannot be captured.', Mercy: 'Bot Brain’s king moves 1–2 squares; only pawns capture its neighbours.',
-  DeathTouch: 'Bot Brain’s king captures without moving: 1 away, or 2 ahead or back.', Darkness: 'King moves 1–2 squares. Pawns step diagonally ahead, capture straight.',
+  DeathTouch: 'Bot Brain’s king captures without moving: 1 away, or 2 ahead or back.', Darkness: 'Bot Brain’s king moves 1–2 squares. Its pawns also step diagonally ahead, capture straight.',
 } satisfies Record<PowerName, string>;
 /** A short label for one choice of several actions at one square. */
 export function choiceLabel(before: Position, move: Move, card = false): string {

@@ -27,14 +27,15 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 // Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
 // The old title keeps its still kings when their motion is not cached (src/ui/title.ts).
-const firstUse = /\/src\/(?:(?:interface\/crown\/(?:fall|preview|quiet|court|replay)|interface\/finish\/run|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:practice|finale|book|hop)|field-guide\/page|rival\/(?:seat|deal|opening)|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/(?:crowd|voices|music)|render\/pixel\/PixelBoard|render\/papercraft\/(?:Footprints|Landscape|ReadyPose|PixelFigures|decree\/Stage))\.ts|render\/papercraft\/lib\/paper-post\.js|render\/painted\/title-kings\.mjs)$/;
+const firstUse = /\/src\/(?:(?:interface\/crown\/(?:fall|preview|quiet|court|replay)|interface\/finish\/run|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:finale|hop)|field-guide\/page|rival\/(?:seat|deal|opening)|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/(?:crowd|voices|music)|render\/pixel\/PixelBoard|render\/papercraft\/(?:Footprints|Landscape|ReadyPose|PixelFigures|decree\/Stage))\.ts|render\/papercraft\/lib\/paper-post\.js|render\/painted\/title-kings\.mjs)$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 // /index.html uses these textures. Painted on the current page uses stone-refined-light.
 // Match sources because the small board and the old full board share a filename.
 const legacyStone = (file: OutputBundle[string]) => file.type === 'asset' && file.originalFileNames?.some(path =>
   path === 'docs/2d-first-pieces/board-art/stone-board.webp' || path === 'src/plugin/assets/stone-control.webp');
-const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|(?:foley|crowd|voices|music)\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
-const launchPublic = /^(?:ui\/(?:(?:pieces|marks|card-faces|hand)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
+const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|(?:foley|crowd|cast|music)\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
+// The hand crops (ui/hand) come at the first card game. Offline before that, the small faces stand in (play/main.ts).
+const launchPublic = /^(?:ui\/(?:(?:pieces|marks|card-faces)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
 // Old custom-piece saves still load their figures from ui/workshop. They use the runtime cache.
 const excludedPublic = /^(?:review\/king-down-demo\.mp4|interface\/(?:home-hero-[\w-]+|computer-king-[123]-(?:192|384))\.webp)$/;
 
@@ -76,6 +77,9 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
   };
 }
 
+/** The game pages without their source notes: HTML comments, and script lines that hold only a comment. */
+export const pageWithoutNotes = (html: string) => html.replace(/^[ \t]*<!--[\s\S]*?-->[ \t]*\n|<!--[\s\S]*?-->/gm, '').replace(/^[ \t]*\/\/.*\n/gm, '');
+
 /** Copy public files and set the exact offline lists and content version. */
 function offlineBuild(): Plugin {
   let publicDir = '', outDir = '', root = '';
@@ -111,6 +115,8 @@ function offlineBuild(): Plugin {
       // The source notes of the piece icons stay in the repository; the offline install carries the drawing only.
       const icons = join(outDir, 'ui/icons');
       if (existsSync(icons)) for (const path of walk(icons).filter(path => path.endsWith('.svg'))) writeFileSync(path, readFileSync(path, 'utf8').replace(/<!--[\s\S]*?-->/g, '').replace(/>\s+</g, '><').trim());
+      // The same for the two pages of the offline install; next.html counts two times, as its own name and as './'.
+      for (const page of ['index.html', 'next.html'].map(file => join(outDir, file)).filter(existsSync)) writeFileSync(page, pageWithoutNotes(readFileSync(page, 'utf8')));
       // The beam is the only effect that reads metadata at runtime.
       const effects = join(outDir, 'character-runtime/effects');
       if (existsSync(effects)) for (const path of walk(effects).filter(path => path.endsWith('/effect.json'))) {
@@ -290,10 +296,29 @@ export default defineConfig(({ command }) => {
     const skin = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith('/src/interface/play/paper-skin.ts'));
     const skinFiles = new Set<string>();
     if (skin?.type === 'chunk') for (const name of [skin.fileName, ...skin.imports, ...(skin.viteMetadata?.importedCss ?? [])]) if (!files.has(name) && !existing.has('/' + name)) skinFiles.add('/' + name);
-    const skinPreload = skinFiles.size ? [{ tag: 'script', injectTo: 'head' as const, children: `if (document.documentElement.getAttribute('data-skin') === 'paper') ${JSON.stringify([...skinFiles])}.forEach(function (href) { var link = document.createElement('link'); if (/\\.css$/.test(href)) { link.rel = 'preload'; link.as = 'style'; } else link.rel = 'modulepreload'; link.crossOrigin = ''; link.href = href; document.head.appendChild(link); });` }] : [];
-    return [...[...files].filter(name => !existing.has('/' + name)).map(name => ({ tag: 'link', attrs: name.endsWith('.css')
-      ? { rel: 'preload', as: 'style', crossorigin: '', href: '/' + name }
-      : { rel: 'modulepreload', crossorigin: '', href: '/' + name }, injectTo: 'head' as const })), ...skinPreload];
+    // A piece link needs its board at once: ask for that code with the rest, not one step after another.
+    const board = new Set<string>();
+    const need = (name: string) => {
+      if (files.has(name) || skinFiles.has('/' + name) || existing.has('/' + name) || board.has(name)) return;
+      board.add(name); const file = context.bundle![name];
+      if (file?.type === 'chunk') for (const next of [...file.imports, ...(file.viteMetadata?.importedCss ?? [])]) need(next);
+    };
+    for (const source of ['/finish/run.ts', '/interface/board-api.ts', '/render/sfx.ts', '/papercraft/PapercraftView.ts']) {
+      const chunk = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith(source));
+      if (chunk) need(chunk.fileName);
+    }
+    // A script adds these links after the painting (window.kdArt, next.html): as tags in the head, some eighty files
+    // shared the line with it.
+    const home = [...files].filter(name => !existing.has('/' + name)).map(name => '/' + name);
+    // The script stands right after its wait in next.html, and so before the built stylesheet: a script after it
+    // would wait for the styles too.
+    const add = `<script>(function (files, paper, link) {
+  function add(href) { var link = document.createElement('link'); if (/\\.css$/.test(href)) { link.rel = 'preload'; link.as = 'style'; } else link.rel = 'modulepreload'; link.crossOrigin = ''; link.href = href; document.head.appendChild(link); }
+  Promise.resolve(window.kdArt).then(function () { files.forEach(add); if (document.documentElement.getAttribute('data-skin') === 'paper') paper.forEach(add); if (window.kdPiece) link.forEach(add); });
+})(${JSON.stringify(home)}, ${JSON.stringify([...skinFiles])}, ${JSON.stringify([...board].map(name => '/' + name))});</script>`;
+    const after = /<script id="art-first">[\s\S]*?<\/script>/;
+    // A page with no wait (a test build) takes the list at the end of its head.
+    return after.test(_html) ? _html.replace(after, wait => wait + add) : _html.replace('</head>', () => add + '</head>');
   } } }, { name: 'solo-launch-preview', configurePreviewServer(server) {
     const site = resolve(server.config.root, server.config.build.outDir);
     if (!existsSync(resolve(site, 'solo-launch.json'))) return;
@@ -305,7 +330,7 @@ export default defineConfig(({ command }) => {
       const { dest, status } = siteRoute(host, path, path === '/join.html' || existsSync(resolve(site, '.' + path)));
       if (dest === '/join.html') { res.setHeader('Content-Type', 'text/html'); res.end(JOIN_PAGE); return; }
       if (!status && dest === path) return next();
-      if (!status && ['/index.html', '/next.html'].includes(dest)) { req.url = dest; return next(); }
+      if (!status && (['/index.html', '/next.html'].includes(dest) || existsSync(resolve(site, '.' + dest)))) { req.url = dest; return next(); }
       res.statusCode = 404; res.setHeader('Content-Type', 'text/html');
       res.end(readFileSync(resolve(site, 'next.html')));
     });

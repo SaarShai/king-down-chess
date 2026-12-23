@@ -15,7 +15,7 @@ const openSettings = page => home(page).locator('.home-settings-btn').click();
 // A section or entry change draws a new book. The old one leaves with .shell-departing.
 const BOOK = '.field-guide:not(.shell-departing)';
 const guideSection = (book, name) => button(book.getByRole('toolbar', { name: 'Guide sections', exact: true }), name);
-const settingsOrder = ['board', 'pieces', 'coords', 'sound', 'vibration', 'motion', 'pause'];
+const settingsOrder = ['board', 'pieces', 'coords', 'sound', 'music', 'voices', 'vibration', 'motion', 'pause'];
 const soloSave = JSON.stringify({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', rules: { kings: [null, null], hands: [[], []] }, pace: 'off' });
 // White plays a2-a3; Black then mates with Qd8-h4.
 const mateSave = JSON.stringify({ back: '', fen: 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR w KQkq - 0 3', moves: [], white: 'human', black: 'ai', skill: 'club', pace: 'normal', sound: false, rules: { kings: [null, null], hands: [[], []] } });
@@ -144,13 +144,9 @@ for (const channel of ['webkit', 'chromium']) {
         const title = await bounds('.table-title img');
         assert(title && title.width && title.height, 'the title is visible');
         const occupied = [['title', title]];
-        // On a wide phone, the board and its instructions can sit on opposite sides of an action.
-        for (const part of ['seal-board', 'seal-report']) {
-          const box = await bounds('.' + part);
-          if (height >= 568) assert(box && box.width && box.height, part + ' is visible');
-          if (box?.height) occupied.push([part, box]);
-        }
-        for (const name of ['film', 'settings-btn', 'quick', 'hero-new', 'friend', 'daily-btn', 'learn', 'guide']) {
+        // Practice opens its puzzle from its own button, so the cover holds no puzzle board (b49b576da).
+        assert.equal(await home(page).locator('.seal-board').count(), 0, 'the cover shows no puzzle board');
+        for (const name of ['film', 'settings-btn', 'quick', 'hero-new', 'friend', 'daily-btn', 'practice', 'learn', 'guide']) {
           const box = await bounds('.home-' + name);
           assert(box && box.height >= 44 && box.width >= 44 && box.x >= 0 && box.y >= 0 &&
             box.x + box.width <= width + 1 && box.y + box.height <= height + 1, `${name} fits ${width}×${height}`);
@@ -190,7 +186,7 @@ for (const channel of ['webkit', 'chromium']) {
       await oneDialog(page, settings(page));
       assert.deepEqual(await settings(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
       assert.equal(await settings(page).locator('[data-setting="board"]').evaluate(row => row.hidden), false);
-      assert.deepEqual(await settings(page).locator('.about-inline a').allTextContents(), ['Privacy', 'Terms', 'Support']);
+      assert.deepEqual(await settings(page).locator('.about-inline a').allTextContents(), ['Privacy', 'Terms', 'Support', 'Credits']);
       await capture(page, 'account-settings');
       if (phone) await page.keyboard.press('Escape'); else await page.mouse.click(2, 2);
       await noDialog(page);
@@ -258,7 +254,7 @@ for (const channel of ['webkit', 'chromium']) {
       const openMenu = async () => { await menuButton.click(); await oneDialog(page, menu(page)); };
       await openMenu();
       assert.deepEqual(await menu(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
-      assert.equal(await menu(page).locator('[data-setting="board"]').evaluate(row => row.hidden), true);
+      assert.equal(await menu(page).locator('[data-setting="board"]').evaluate(row => row.hidden), false);
       await capture(page, 'game-menu');
       // A compact phone can reach Resign through vertical scrolling. Each control keeps a 44 px tap height.
       try {
@@ -378,10 +374,10 @@ for (const channel of ['webkit', 'chromium']) {
       release();
       await page.locator('.play-result').waitFor({ state: 'attached' });
       await noDialog(page);
-      await page.locator('.play-result').getByText('Bot Brain wins').waitFor();
+      await page.locator('.play-result').getByText('Shadow King wins').waitFor();
       await capture(page, `mate-${open.toLowerCase()}`);
       await page.reload();
-      await page.locator('.play-result').getByText('Bot Brain wins').waitFor();
+      await page.locator('.play-result').getByText('Shadow King wins').waitFor();
       await noDialog(page);
       const save = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
       assert.deepEqual(save.moves, ['a2-a3', 'Qd8-h4']);

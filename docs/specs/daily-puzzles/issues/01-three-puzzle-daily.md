@@ -30,7 +30,7 @@ For Salvation and Sacrifice, it names the pieces that can return.
 ## Storage and links
 
 The original key `kingdown.dailyPuzzles.v1` stays readable by older tabs. Save its progress before changing the active number.
-Each set has a separate local record under `kingdown.dailyPuzzles.v2.<number>`. The legacy record preserves the last completed number and streak.
+Each set has a separate local record under `kingdown.dailyPuzzles.v2.<number>`. The record `kingdown.dailyPuzzles.v2.legacy` lists the runs of the version before dated sets. Each run keeps its first and last completed number, its last date and its streak. A player gets one more run after an undo to that version, so the next release marks only the sets that the player solved.
 The old game did not store individual seals or hearts for sets before its active one. Never invent those scores.
 A date already credited by v1 counts once, even if its old set had a lower number.
 Keep the older tab's new solves without erasing existing seals or restoring spent hearts.

@@ -16,20 +16,24 @@ import { PRODUCTION_SUPABASE_URL, STAGING_ORIGIN, STAGING_PROJECT_ID, STAGING_SU
 import { CHATGPT_PLUGIN } from './chatgpt-plugin.mjs';
 import { MUSE_CONNECTOR, MUSE_PATHS } from './muse-connector.mjs';
 
-/** The share and search tags of the public pages (hand-over D1). They name only the home page: an invite link shows
- *  the general card. No tag holds a name, a game id or the invite fragment. */
+/** The share and search tags of the invite page (hand-over D1). The address and the picture are those of the home
+ *  page; only the title says that this is an invitation. No tag holds a name, a game id or the invite fragment. */
+const INVITE_TITLE = 'You are invited to a game of King Down';
 const SHARE_TAGS = '<meta name="description" content="Chess with new pieces, king powers and cards. Play on this device, or play a person online.">'
-  + '<meta property="og:title" content="King Down"><meta property="og:site_name" content="King Down">'
+  + '<meta property="og:title" content="' + INVITE_TITLE + '"><meta property="og:site_name" content="King Down">'
   + '<meta property="og:description" content="Chess with new pieces, king powers and cards."><meta property="og:type" content="website">'
   + '<meta property="og:url" content="https://kingdown.dev/"><meta property="og:image" content="https://kingdown.dev/share-1200x630.jpg">'
   + '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
   + '<meta property="og:image:alt" content="King Down figures in battle on a chessboard terrace at sunset.">'
-  + '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="King Down">'
+  + '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' + INVITE_TITLE + '">'
   + '<meta name="twitter:description" content="Chess with new pieces, king powers and cards.">'
   + '<meta name="twitter:image" content="https://kingdown.dev/share-1200x630.jpg"><link rel="canonical" href="https://kingdown.dev/">';
 
+/** The public pages that also answer without ".html". Each name is a .html file of the built site. */
+export const CLEAN_PAGES = ['privacy', 'terms', 'support', 'delete-data', 'credits', 'archer', 'beast', 'knight', 'ogre', 'paladin', 'guard', 'maester'];
+
 /** The page for `/j` on a launch tree: the invite token stays in the fragment. The Vite preview serves it too. */
-export const JOIN_PAGE = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Join King Down</title>' + SHARE_TAGS + '<script>location.replace("/next.html#join=" + location.hash.slice(1));</script></html>';
+export const JOIN_PAGE = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>' + INVITE_TITLE + '</title>' + SHARE_TAGS + '<script>location.replace("/next.html#join=" + location.hash.slice(1));</script></html>';
 
 const SITE_HEADERS = {
   'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
@@ -65,15 +69,16 @@ function pageHeaders(site, staging, connectOrigins = []) {
 export function vercelRoutes(site, { chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNECTOR, staging = false, connectOrigins = [] } = {}) {
   const routes = [];
   const headers = site ? pageHeaders(site, staging, connectOrigins) : undefined;
+  const clean = site ? CLEAN_PAGES.filter(page => existsSync(resolve(site, `${page}.html`))) : [];
   // Search engines (hand-over D10). Production: www.kingdown.dev sends its pages to kingdown.dev.
   // The list holds pages and search files only, so the API, the functions, OAuth, .well-known and sw.js stay on the host.
   // A staging build has no such route and no noindex header: with that header on each answer, the host put its
   // feedback script into next.html, and the alias check of tools/release/staging.py failed. Staging closes robots.txt (searchFiles).
-  if (site && !staging) routes.push({ src: '^/((?:|next\\.html|index\\.html|play(?:/.*)?|g/[^/]+/?|j/?|(?:terms|privacy|support|delete-data)\\.html|robots\\.txt|sitemap\\.xml))$',
+  if (site && !staging) routes.push({ src: `^/((?:|next\\.html|index\\.html|play(?:/.*)?|g/[^/]+/?|j/?|(?:${CLEAN_PAGES.join('|')})(?:\\.html)?|robots\\.txt|sitemap\\.xml))$`,
     has: [{ type: 'host', value: 'www.kingdown.dev' }], methods: ['GET', 'HEAD'], status: 308, headers: { Location: 'https://kingdown.dev/$1' } });
   if (site) {
     // Put the page rule before page rewrites. Connector documents come from functions.
-    routes.push({ src: '^/(?:|play(?:/.*)?|g/[^/]+/?|j/?|[^/]+\\.html)$', headers, continue: true });
+    routes.push({ src: `^/(?:|play(?:/.*)?|g/[^/]+/?|j/?|[^/]+\\.html${clean.map(page => `|${page}`).join('')})$`, headers, continue: true });
     routes.push({ src: '^/(?:assets|audio|character-runtime|fonts|icons|interface|ui)/|^/[^/]+\\.(?:js|css|webmanifest|txt|xml|jpg|png|svg|ico)$',
       headers: SITE_HEADERS, continue: true });
   }
@@ -87,7 +92,7 @@ export function vercelRoutes(site, { chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNE
     // The character sounds and the foley files: one type each, which tools/deploy-live-check.mjs expects. The plugin
     // widget does not inline the foley files; it plays the synth sounds.
     routes.push({ src: '^/audio/armour/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true });
-    routes.push({ src: '^/audio/foley/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true });
+    routes.push({ src: '^/audio/(?:foley|crowd|cast|music)/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true });
     const challenge = resolve(site, '.well-known/openai-apps-challenge');
     if (chatgpt && existsSync(challenge)) {
       const token = readFileSync(challenge, 'utf8');
@@ -99,6 +104,7 @@ export function vercelRoutes(site, { chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNE
     routes.push({ src: '^/internal/.+$', dest: '/internal' });
     routes.push({ src: '^/api(?:/.*)?$', dest: '/mcp' });
     if (existsSync(resolve(site, 'solo-launch.json'))) routes.push({ src: '^/j/?$', dest: '/join.html' });
+    for (const page of clean) routes.push({ src: `^/${page}$`, dest: `/${page}.html` });
     routes.push({ src: '^/(?:play(?:/.*)?|g/[^/]+/?|j/?)$', dest: '/index.html' });
   }
   if (site && existsSync(resolve(site, 'solo-launch.json'))) {

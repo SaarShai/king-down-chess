@@ -11,7 +11,7 @@ import { POWER_NAME, cardName } from '../../powers-ui';
 import { RELEASED_CARDS } from '../../content/cards';
 import { LETTERS, NAMES, type PieceType } from '../../rules/engine';
 import type { CardName, KingChoice, KingName } from '../../rules/rules';
-import { pieceArt as stillArt } from '../play/piece-art';
+import { cardArt as cardFile, pieceArt as stillArt } from '../play/piece-art';
 
 // ---- Frozen run contract (must stay equal to src/gauntlet/types.ts) ----
 export type GauntletMode = 'daily' | 'practice';
@@ -129,7 +129,7 @@ export function pieceArt(letter: string, side: 'w' | 'b' = 'w', king: KingName =
 }
 export function cardArt(card: CardName): string {
   const art = RELEASED_CARDS.find(entry => entry.id === card)?.art;
-  return art ? `/${art}` : '/ui/cards/back.webp';
+  return cardFile(art ? `/${art}` : '/ui/cards/back.webp');
 }
 export const emblemArt = (king: KingName): string => `/ui/emblems/${king.toLowerCase()}.webp`;
 /** The bot portrait for a battle: the three existing faces grow with the ladder. */

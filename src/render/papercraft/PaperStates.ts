@@ -372,6 +372,7 @@ export class PaperStates {
     o.traverse(n => {
       const m = n as THREE.Mesh;
       if (!m.isMesh) return;
+      if (n instanceof THREE.InstancedMesh) n.dispose();
       m.geometry?.dispose();
       for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
         for (const v of Object.values(mat)) if (v instanceof THREE.Texture && !this.keep.has(v)) v.dispose();

@@ -11,7 +11,8 @@ import type { Game } from '../../game';
 const fx = vi.hoisted(() => ({ sound: vi.fn(), pulse: vi.fn() }));
 vi.mock('../play/fx', () => fx);
 // The share card needs a real canvas: the browser check draws it.
-vi.mock('./share', () => ({ renderDailyShareCard: async () => ({ canvas: null, blob: null, text: '', filename: '' }), shareDailyResult: async () => 'copied' }));
+const share = vi.hoisted(() => ({ card: vi.fn(async (_state: unknown) => ({ canvas: null, blob: null, text: '', filename: '' })) }));
+vi.mock('./share', () => ({ renderDailyShareCard: share.card, shareDailyResult: async () => 'copied' }));
 
 const { SOLVED_PAUSE_MS, WRONG_MOVE, mountDailyPuzzles, previewSet, solvedView } = await import('./controller');
 const { ownerWords } = await import('../gauntlet/view-types');
@@ -168,7 +169,7 @@ describe('the run on the game page', () => {
     [14, 1, ['Sf8-g7'], 'Their Beast can capture on g7.'],
     [1, 3, ['Sf6-g6', 'Sg6-g7'], 'Their Ogre can capture on g7.'],
     [10, 2, ['Mc8-b8'], 'Their king can escape to a6.'],
-    [32, 2, ['Od4-c4'], 'Their Guard can block on e5.'],
+    [83, 2, ['Od4-c4'], 'Their Guard can block on e5.'],
     [62, 2, ['Sb3-b2'], 'Their Maester can swap with the King.'],
     [5, 2, ['Ab6*d6'], 'That move gives stalemate.'],
     [1, 3, ['Sf6-e6'], WRONG_MOVE],
@@ -525,6 +526,67 @@ describe('a Daily left open across local midnight', () => {
     run.turnDone(h.boards[0]);
     expect(saved()).toMatchObject({ activeSetNumber: 2, heartsLeft: 1 });
     expect(dailyHistory().read(1)?.results).toEqual(['clean']);
+    run.leave();
+  });
+
+  /** Solve the Crown of set `n` on the board, then wait for the Chronicle. */
+  async function crown(run: ReturnType<typeof mountDailyPuzzles>, board: Game, n: number) {
+    for (let i = 0; i < 9 && !doc.body.querySelector('.kd-daily-chronicle'); i++) {
+      treeTurn(board, setPuzzles(n)[2]);
+      expect(run.turnDone(board)).toBe(true);
+      await flush();
+      if (dailyHistory().solved(n)) vi.advanceTimersByTime(SOLVED_PAUSE_MS);
+    }
+    return doc.body.querySelector('.kd-daily-chronicle')!;
+  }
+  const finished = (s: DailyPuzzleState, results: DailyPuzzleState['results'] = ['clean', 'clean', 'clean']) => {
+    for (const result of results) s = recordSolve(result === 'retry' ? recordMiss(s) : s, day);
+    return s;
+  };
+
+  it('counts the day that another tab ends after midnight', async () => {
+    const other = dailyHistory(), noon = (n: number) => new Date(2026, 10, 29 + n, 12);
+    for (let n = 1; n <= 5; n++) other.save(finished(other.open(noon(n))));
+    const late = other.open(noon(6));
+    other.save(late);
+    vi.setSystemTime(new Date(2026, 11, 6, 0, 1));
+    other.save({ ...firstState(7), puzzleIndex: 2, results: ['clean', 'clean'] });
+    const h = host(), run = mountDailyPuzzles(h);
+    buttonNamed('Continue · Puzzle 3')!.click();
+    other.save(finished(late), false);
+    expect(other.read(6)).toMatchObject({ completedOnDate: '2026-12-05', streak: 6 });
+    const result = await crown(run, h.boards[0], 7);
+    expect(result.textContent).toContain('7-day streak');
+    expect(saved()).toMatchObject({ activeSetNumber: 7, streak: 7 });
+    expect(share.card).toHaveBeenLastCalledWith(expect.objectContaining({ activeSetNumber: 7, streak: 7 }));
+    run.leave();
+  });
+
+  it.each([
+    ['better', ['clean', 'clean', 'clean'], '3/3'],
+    ['worse', ['retry', 'retry', 'retry'], '0/3'],
+  ] as const)('shows and shares the stored result when another tab ends the same set with a %s one', async (_name, results, firstTry) => {
+    vi.setSystemTime(day);
+    const h = host(), run = mountDailyPuzzles(h);
+    buttonNamed('Start')!.click();
+    const stored = finished(firstState(), [...results]);
+    dailyHistory().save(stored);
+    // The board of this tab stays in play: one miss, then its three solves.
+    if (firstTry === '3/3') {
+      h.boards[0].playLan([plainWrong(h.boards[0], setPuzzles(1)[0])]);
+      expect(run.turnDone(h.boards[0])).toBe(true);
+      await flush();
+    }
+    for (const index of [0, 1]) {
+      const board = h.boards.at(-1)!;
+      solve(board, index);
+      expect(run.turnDone(board)).toBe(true);
+      buttonNamed('Next puzzle')!.click();
+    }
+    const result = await crown(run, h.boards.at(-1)!, 1);
+    expect(result.querySelectorAll('dd').map(node => node.textContent)).toContain(firstTry);
+    expect(share.card).toHaveBeenLastCalledWith(stored);
+    expect(dailyHistory().read(1)).toEqual(stored);
     run.leave();
   });
 

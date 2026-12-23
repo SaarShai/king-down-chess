@@ -32,6 +32,8 @@ window.addEventListener('unhandledrejection', event => {
 try {
   // public/browser-support.js sets this flag before the page loads its modules.
   if ((window as Window & { kingdownSupported?: boolean }).kingdownSupported !== false) {
+    // The painting first, then the page files (next.html; a test page sets no wait).
+    await (window as Window & { kdArt?: Promise<void> }).kdArt;
     const { startPlatform } = await import('./platform');
     await startPlatform();
     boot.kdBooted = true;

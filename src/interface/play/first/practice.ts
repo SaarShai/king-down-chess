@@ -9,6 +9,7 @@ import { onDrama } from '../drama';
 import { showChain } from './chain';
 import { afterWin, changeFormation, judgeSeal, readShot } from './sequence';
 import { rememberPlay } from './visit';
+import { endsOpening } from './path';
 import { ranks } from './army';
 import { action } from './action';
 import { storedTrail } from '../../learn/trail';
@@ -54,6 +55,8 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
   function advance() {
     if (closed) return;
     hold?.abort();
+    // From Play the second exercise leads to the battle. A save that arrived since then closes that way.
+    if (origin === 'play' && endsOpening(round.index)) { (host.bot ?? host.home)(); return; }
     if (round.index === 2) { host.next(); return; }
     const familiar = !round.index && initial < 2 && origin !== 'play' && storedTrail(1)?.beast;
     round = new SealRound(familiar ? 2 : round.index + 1);
@@ -85,7 +88,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
     const skip = origin === 'play' && host.bot;
     const back = skip ? action('Skip', skip) : action(origin === 'learn' ? 'Map' : 'Home', host.home);
     back.className = 'first-home';
-    if (skip) { back.setAttribute('aria-label', 'Skip to Bot game'); back.append(mark('next')); }
+    if (skip) { back.setAttribute('aria-label', 'Skip to the battle'); back.append(mark('next')); }
     else back.prepend(mark('back'));
     screen.querySelector('.play-opp')?.prepend(back);
     if (extra) {
@@ -153,6 +156,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
         buttons.append(host.bot && origin !== 'learn' ? action('Play Bot', host.bot, true) : next);
       } else {
         if (origin === 'practice' && host.bot) buttons.append(action('Play Bot', host.bot));
+        if (origin === 'play' && endsOpening(round.index)) next.replaceChildren(host.bot ? 'Fight the Shadow King' : 'Home', mark('next'));
         buttons.append(next);
       }
       screen?.append(buttons);
@@ -174,6 +178,8 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
   queueMicrotask(() => { if (!closed) void open(); });
   return {
     moved() {}, ended() {},
+    // The strip shows Skip in the place of Home, so the Menu has Home.
+    menuHome: origin === 'play' && !!host.bot,
     get sealCursor() { return extra?.archer ?? round.cursor; },
     sealLine(turn: DraftTurn, square: number | null): [string, string] | undefined {
       if (round.index === 2 && !round.replyPlayed && !error && !turn.length && square == null) {

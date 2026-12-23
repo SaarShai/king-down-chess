@@ -11,7 +11,7 @@ const paintings = new Map<Name, Promise<HTMLImageElement>>();
 const painting = (name: Name) => paintings.get(name) ?? paintings.set(name, new Promise((resolve, reject) => {
   const image = new Image();
   image.onload = () => resolve(image);
-  image.onerror = reject;
+  image.onerror = fault => { paintings.delete(name); reject(fault); }; // the next try loads it again
   image.src = `/ui/papercraft/${name}.webp`;
 })).get(name)!;
 

@@ -86,10 +86,11 @@ it('a loss offers the next puzzle until the first act of Learn is solved; a win 
 it('the result card puts the offer beside Rematch and ends it on the press; each game end counts once', () => {
   const main = source('main.ts');
   // A Daily Puzzle or Gauntlet card keeps only Home: its own screens come next.
-  expect(main).toContain("actions.append(...gauntletActive ? [] : [rematch, ...resultOffers(lost)], button('Home'");
+  expect(main).toContain("actions.append(...gauntletActive ? [] : [rematch, ...offers], button('Home'");
   expect(main).not.toContain("'See the game'");
-  expect(main).toContain('if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body));');
-  expect(main).toContain('if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce, body));');
+  expect(main).toContain('const offers = !fight ? resultOffers(lost) :');
+  expect(main).toContain("shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body, refit, fight && won ? 'Send' : undefined));");
+  expect(main).toContain('if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce, body, refit));');
   expect(main).toContain('if (share) actions.append(share());');
   expect(main).toContain("if (result.querySelector('.play-result-try'))");
   expect(main).toMatch(/notePlayed\(setup\);/);

@@ -3,6 +3,7 @@ import type { Pace } from '../board-api';
 import { button } from '../ui/kit.js';
 import { sound } from '../play/fx';
 import { offerPortrait } from './offer-portrait';
+import { pixelOffer } from '../../render/pixel/offer';
 import './offer.css';
 
 type Phase = 'lift' | 'hold' | 'accept' | 'return' | 'clear';
@@ -51,7 +52,8 @@ export function openCrownOffer(options: CrownOfferOptions): CrownOffer {
   const speed = motion === 'fast' ? .65 : 1;
   const pose = mode === 'pixel' ? options.pixelPose : undefined;
   let phase: Phase, timer: number, frame: number;
-  const picture = mode === 'symbols' ? null : offerPortrait(stage, king ?? PLAIN_KINGS[side], side, !still);
+  const picture = mode === 'symbols' ? null : mode === 'pixel' ? pixelOffer(stage, king ?? PLAIN_KINGS[side], side)
+    : offerPortrait(stage, king ?? PLAIN_KINGS[side], side, !still);
   if (!picture) dialog.dataset.plain = '';
   const cue = options.sound ? sound : undefined;
   let lifted = 0;

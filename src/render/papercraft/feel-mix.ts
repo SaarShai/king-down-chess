@@ -86,7 +86,7 @@ export const FEEL_BEATS = {
     params: { sealToHitMs: 200, flash: 0.75, frostTint: 0.38, shards: 8 },
     cues: ['cardLift', 'uiTick', 'whoosh', 'cardSeal', 'elemHit'] },
   'check': { moment: 9, direction: 'crisp', label: 'Check',
-    params: { tagDelayMs: 60, holdMs: 320, tagPop: 1.24, tagDrop: 4, lineAlpha: 0.95, checkVol: 1.35, pitch: 1.12 },
+    params: { tagDelayMs: 60, holdMs: 320, tagPop: 1.24, tagDrop: 4, lineAlpha: 0.95, checkVol: 1.35 },
     cues: ['step', 'land', 'check', 'uiTick'] },
   'checkmate': { moment: 10, direction: 'story', label: 'Checkmate: King Down',
     params: { thump: 0.95, fallRate: 1.5, bits: 1.4, hitVol: 1, toppleVol: 1, swellVol: 1.1, swellMs: 1600 },
@@ -272,7 +272,6 @@ export const FEEL_PORT = {
     tagDrop: check.tagDrop,
     lineAlpha: check.lineAlpha,
     volume: check.checkVol,
-    pitch: check.pitch,
   },
 
   // Moments 10 to 13, Endings (Storybook Drama + warm voices).

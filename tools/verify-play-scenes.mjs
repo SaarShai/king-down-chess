@@ -18,9 +18,12 @@ const SIZES = [[320, 568], [360, 640], [390, 844], [667, 375, scene => withPanel
 const ROLES = ['button', 'link', 'switch', 'radio', 'checkbox', 'tab', 'menuitem', 'option', 'slider', 'textbox', 'combobox'];
 const SENTINEL = 'kingdown-scene-sentinel';
 const groups = {
-  1: ['320x568', '360x640', '736x414', '1024x768', '1440x900'],
-  2: ['390x844', '568x320', '844x390', '900x600'],
-  3: ['1280x800', '667x375'],
+  1: ['320x568', '360x640', '1024x768', '1440x900'],
+  2: ['390x844', '568x320', '844x390'],
+  3: ['1280x800'],
+  // The two game-screen sizes: parts 1 and 2 came too near the job's time limit with them. 667x375 joined them:
+  // on the runner the 1280x800 cases take far longer, and part 3 used 741 of its 840 seconds with both.
+  4: ['736x414', '900x600', '667x375'],
 };
 const part = process.env.KINGDOWN_CHECK_PART || '';
 if (part && !Object.hasOwn(groups, part)) throw new Error(`Unknown KINGDOWN_CHECK_PART: ${part}`);
@@ -441,6 +444,13 @@ function layoutFaults(roles) {
         && moves.node.closest('.play-reader')?.contains(headline)) {
         const bottom = moves.boxes[0].top + parseFloat(getComputedStyle(moves.node).paddingTop);
         if ((moves === a ? b : a).boxes.every(box => box.bottom <= bottom + 1)) continue;
+      }
+      // A king's name sits in the clear top of his power's tap area (rival/seat.css): the two texts must stay apart.
+      const power = [a, b].find(item => item.node.matches?.('.play-opp .play-power'));
+      const king = power && (power === a ? b : a);
+      if (king?.node.nodeType === Node.TEXT_NODE && king.node.parentElement.closest('.play-opponent-name')) {
+        const top = power.node.querySelector('[data-button-label]').getBoundingClientRect().top;
+        if (king.boxes.every(box => box.bottom <= top)) continue;
       }
       // The painted cards fan out: their button boxes can overlap. Their labels and tap targets still have checks.
       if (a.card && b.card && a.card !== b.card && (a.node === a.card || b.node === b.card)) continue;

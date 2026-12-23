@@ -20,7 +20,7 @@
 }
 .title-valley::before {
   content: ''; position: absolute; inset: 0;
-  background: var(--vista) center / 100% 100% no-repeat;
+  background: var(--vista) center / 100% 100% no-repeat, var(--vista-low) center / 100% 100% no-repeat;
   mask-image: linear-gradient(transparent, #000 .8%, #000 82%, transparent);
 }
 .valley-dawn {
@@ -69,7 +69,7 @@
   background: linear-gradient(90deg, transparent, #dcb57050 26%, #ffe8b274, #dcb57050 74%, transparent);
 }
 .play-home[data-table=cover] .home-topbar-modes .kd-button {
-  font-weight: 400; font-size: var(--modes-size); min-height: var(--modes-height); color: #fff2d9; padding-inline: 0;
+  font-weight: 400; font-size: min(var(--modes-size), 4.6vw); min-height: var(--modes-height); color: #fff2d9; padding-inline: 0;
 }
 .play-home[data-table=cover] .home-topbar-modes .table-icon { width: 23px; height: 23px; color: #ebc486; }
 

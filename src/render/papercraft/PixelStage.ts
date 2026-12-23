@@ -33,6 +33,8 @@ export interface PixelStage {
   dust(id: string, foot: Vector3 | undefined): DrawnStrike | undefined;
   /** The side of one block of the stone board, in CSS pixels. */
   readonly block: number;
+  /** Blocks of the stone board along the side of one square. */
+  readonly pitch: number;
   /** Show or remove the drawn stone board. */
   court(on: boolean): void;
   /** After the figures have found their places in this frame. */

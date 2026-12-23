@@ -132,6 +132,8 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
   };
   function go(next: Route, draw = true, replace = false) {
     if (waiting) { waiting.runs.push(() => go(next, draw, replace)); return; }
+    // A puzzle that gave its entry back to Home stands in front of another Home. The next place takes that entry.
+    if (!layer && route.place === 'play' && !route.practice && homeOrigins.has(history.state?.key)) replace = true;
     if (JSON.stringify(next) === JSON.stringify(route)) {
       if (replace) history.replaceState({ ...history.state, shell: route }, '', routeHash(route));
       return;
@@ -210,10 +212,10 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
   replacePlace(route, location.pathname + location.search + (route.place === 'play' && !route.practice ? '' : routeHash(route)), history.state?.map);
   return {
     go, get route() { return route; },
-    /** Avoid piling up a second Home entry after each trip to the same map. */
+    /** Avoid piling up a second Home entry after each trip to the same map or puzzle. */
     closeReading() {
       const current = route;
-      if ((!current.practice && current.place !== 'guide') || waiting) return;
+      if ((!current.practice && current.place !== 'guide' && current.place !== 'game') || waiting) return;
       const map = history.state?.map, home = homeOrigins.get(map ?? history.state?.key);
       const fallback = () => { if (route === current) go({ place: 'play' }, true, true); };
       if (home) stepTo(home, map ? -2 : -1, fallback);

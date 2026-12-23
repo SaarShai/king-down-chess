@@ -61,13 +61,23 @@ it('selects the local loader, static and dynamic graph, AI worker, CSS and asset
 
 it('installs the small hand art and leaves full detail for the reader', () => {
   const { bundle, files } = fixture();
-  const thumb = 'ui/card-faces/freeze.webp', face = 'ui/cards/freeze.webp';
-  const selected = offlineCacheFiles(bundle, root, [...files, thumb, face, 'icons/crown-512.png']);
+  const thumb = 'ui/card-faces/freeze.webp', face = 'ui/cards/freeze.webp', hand = 'ui/hand/freeze.webp';
+  const selected = offlineCacheFiles(bundle, root, [...files, thumb, face, hand, 'icons/crown-512.png']);
   expect(selected.precache).toContain(thumb);
-  for (const file of [face, 'icons/crown-512.png']) {
+  for (const file of [face, hand, 'icons/crown-512.png']) {
     expect(selected.allowlist).toContain(file);
     expect(selected.precache).not.toContain(file);
   }
+});
+
+it('installs the first exercises and their map, so that Play and Learn open offline', () => {
+  const { bundle, files } = fixture();
+  const parts = ['practice', 'book', 'finale'].map(name => `assets/${name}.js`);
+  for (const name of ['practice', 'book', 'finale']) bundle[`assets/${name}.js`] = chunk(`assets/${name}.js`, join(root, `src/interface/play/first/${name}.ts`));
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(...parts);
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...parts]);
+  expect(parts.map(file => precache.includes(file))).toEqual([true, true, false]);
+  expect(parts.every(file => allowlist.includes(file))).toBe(true);
 });
 
 it('loads the March drum and the full card paintings on demand', () => {
@@ -150,13 +160,13 @@ it('F7: the offline install does not fetch optional clip sheets', () => {
 
 it('caches the pixel board style only on first use: a player who does not choose it does not install it', () => {
   const { bundle, files } = fixture();
-  const own = ['assets/PixelBoard.js', 'assets/PixelFigures.js', 'assets/atlas.webp'], still = 'ui/pixel/knight-w.webp';
+  const own = ['assets/PixelBoard.js', 'assets/PixelFigures.js', 'assets/atlas.webp'], still = 'ui/pixel/knight-w.webp', card = 'ui/pixel-art/card-burn.webp';
   bundle['assets/PixelBoard.js'] = chunk('assets/PixelBoard.js', join(root, 'src/render/pixel/PixelBoard.ts'), [], [], [], ['assets/atlas.webp']);
   bundle['assets/PixelFigures.js'] = chunk('assets/PixelFigures.js', join(root, 'src/render/papercraft/PixelFigures.ts'), ['assets/PixelBoard.js']);
-  bundle['assets/atlas.webp'] = asset('assets/atlas.webp'); files.push(...own, still);
+  bundle['assets/atlas.webp'] = asset('assets/atlas.webp'); files.push(...own, still, card);
   (bundle['assets/main.js'] as OutputChunk).dynamicImports.push('assets/PixelBoard.js', 'assets/PixelFigures.js');
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
-  for (const file of [...own, still]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+  for (const file of [...own, still, card]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
 });
 
 it('installs the board and caches the optional lens and landscape on first use', () => {
@@ -195,13 +205,12 @@ it('loads the selection gestures with the match and each bow drawing on demand',
 
 it('defers the score, voices and spectators until their first use', () => {
   const { bundle, files } = fixture();
-  const examples = { music: 'tune-tense', voices: 'ogre-tap-1', crowd: 'murmur-b' };
   const audio: string[] = [];
-  for (const [name, sample] of Object.entries(examples)) {
+  for (const [name, folder, sample] of [['music', 'music', 'tune-tense'], ['voices', 'cast', 'ogre-tap-1'], ['crowd', 'crowd', 'murmur-b']]) {
     const code = 'assets/' + name + '.js';
     (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(code);
     bundle[code] = chunk(code, join(root, 'src/render/' + name + '.ts'));
-    audio.push(code, 'audio/' + name + '/' + sample + '.mp3');
+    audio.push(code, 'audio/' + folder + '/' + sample + '.mp3');
   }
   const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...audio, 'audio/music/notes.json']);
   for (const file of audio) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }

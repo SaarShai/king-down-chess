@@ -104,11 +104,12 @@ export function whatIfLine(report: WhatIfReport, history: readonly Entry[], card
 
 /**
  * The score of Bot Brain's own best move from a think, or null when the coach must not use the think: the search was
- * cut, or the King persona changes how the search values a power in hand (`KING_HOLD_MULTIPLIERS`), so its scores are
- * not the scores of the coach's plain search. The feel choice can play another move; the best move's score stays.
+ * cut, Friendly overlooked a move, the Bot hunted the king (`finish`), or the King persona changes how the search
+ * values a power in hand (`KING_HOLD_MULTIPLIERS`), so its scores are not the scores of the coach's plain search.
+ * The feel choice can play another move; the best move's score stays.
  */
-export function plainBotScore(options: Pick<SearchOptions, 'candidates' | 'rootMoves' | 'powerPlies'>, result: Pick<SearchResult, 'score' | 'depth' | 'incomplete' | 'shortlist'>): number | null {
-  if (result.incomplete || result.depth < 1 || options.rootMoves || options.powerPlies !== undefined) return null;
+export function plainBotScore(options: Pick<SearchOptions, 'candidates' | 'rootMoves' | 'powerPlies' | 'finish'>, result: Pick<SearchResult, 'score' | 'depth' | 'incomplete' | 'shortlist'>): number | null {
+  if (result.incomplete || result.depth < 1 || options.rootMoves || options.finish || options.powerPlies !== undefined) return null;
   const king = options.candidates?.king;
   if (king && Object.values(KING_HOLD_MULTIPLIERS[king] ?? {}).some(x => x !== 1)) return null;
   const score = options.candidates ? result.shortlist?.principalScore ?? null : result.score;

@@ -86,6 +86,7 @@ export function mountHop(host: Host) {
   }
   return {
     fromResult: true,
+    menuHome: true,
     sealCursor: routes[0].from,
     open, moved() {}, ended() {},
     sealLine(turn: { length: number }, square: number | null): [string, string] | undefined {

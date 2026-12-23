@@ -66,6 +66,7 @@ it('iOS need P1: the About links use the public origin', () => {
     { name: 'Privacy', href: 'https://kingdown.test/privacy.html' },
     { name: 'Terms', href: 'https://kingdown.test/terms.html' },
     { name: 'Support', href: 'https://kingdown.test/support.html' },
+    { name: 'Credits', href: 'https://kingdown.test/credits.html' },
   ]);
 });
 it('owner playtest: true level lines and "Your side"', () => {
@@ -196,7 +197,8 @@ it('sets data-skin=paper before first paint in next.html and wires graceful WebG
 it('wires /?try=<piece> spotlight launch in main.ts', () => {
   const main = source('play/main.ts');
   expect(main).toContain('const tried = tryDraftFromSearch(location.search, { options });');
-  expect(main).toContain("url.searchParams.delete('try');");
+  // The address keeps ?try while the scene is open, for a reload (finish/route.ts).
+  expect(main).toContain('if (tried) openTry(tried, sceneReload)');
   // After a try scene, Play a full game takes back the choices from before the link; the try writes none.
   expect(main).toContain('const accepted = () => beforeTry ?? { setup, level, sideChoice, options };');
   expect(main).toContain("beforeTry = 'spotlight' in freshDraft ? accepted() : null;");

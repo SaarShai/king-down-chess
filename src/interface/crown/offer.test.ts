@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openCrownOffer, type CrownOfferOptions } from './offer';
 import { gesture, offerPortrait } from './offer-portrait';
+import { pixelOffer } from '../../render/pixel/offer';
 
 vi.mock('./offer-portrait', async original => ({
   ...await original<typeof import('./offer-portrait')>(),
   offerPortrait: vi.fn(() => ({ ready: () => true, draw: vi.fn(), dispose: vi.fn() })),
 }));
+vi.mock('../../render/pixel/offer', () => ({ pixelOffer: vi.fn(() => ({ ready: () => true, draw: vi.fn(), dispose: vi.fn() })) }));
 
 class NodeStub extends EventTarget {
   children: NodeStub[] = [];
@@ -87,7 +89,8 @@ it('waits for the decision even without animation frames and delivers one result
 it('restores a pending Pixel choice and returns the pose on Escape within 800 ms', () => {
   const offer = open({ mode: 'pixel', side: 0, name: 'Spirit King' });
   offer.restore(); offer.restore();
-  expect(offerPortrait).toHaveBeenCalledWith(expect.anything(), 'Spirit', 0, true);
+  expect(pixelOffer).toHaveBeenCalledWith(expect.anything(), 'Spirit', 0);
+  expect(offerPortrait).not.toHaveBeenCalled();
   offer.dialog.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
   vi.advanceTimersByTime(800);
   expect(offer.onDecline).toHaveBeenCalledTimes(1);
@@ -106,13 +109,15 @@ it('shortens the lift on a tap and cancels an unfinished acceptance silently', (
   expect(offer.onDecline).not.toHaveBeenCalled();
 });
 
-it.each(['symbols', 'off', 'reduce'] as const)('starts at the choice for %s and has no exit delay', setting => {
-  media.matches = setting === 'reduce';
-  const symbols = setting === 'symbols';
-  const offer = open({ mode: symbols ? 'symbols' : 'pixel', motion: setting === 'off' ? 'off' : 'normal' });
+it.each([
+  ['symbols', 'normal', false], ['pixel', 'off', false], ['pixel', 'normal', true], ['paper', 'off', false], ['paper', 'normal', true],
+] as const)('starts at the choice in %s with motion %s and reduced motion %s, and has no exit delay', (mode, motion, reduced) => {
+  media.matches = reduced;
+  const offer = open({ mode, motion });
   expect(offer.dialog.dataset.phase).toBe('hold');
-  expect(offerPortrait).toHaveBeenCalledTimes(symbols ? 0 : 1);
-  expect(offer.pixelPose.mock.calls.flat()).toEqual(symbols ? [] : ['hold']);
+  expect(pixelOffer).toHaveBeenCalledTimes(mode === 'pixel' ? 1 : 0);
+  expect(vi.mocked(offerPortrait).mock.calls.map(call => call[3])).toEqual(mode === 'paper' ? [false] : []);
+  expect(offer.pixelPose.mock.calls.flat()).toEqual(mode === 'pixel' ? ['hold'] : []);
   offer.decline.click();
   expect(offer.onDecline).toHaveBeenCalledOnce();
   expect(vi.getTimerCount()).toBe(0);

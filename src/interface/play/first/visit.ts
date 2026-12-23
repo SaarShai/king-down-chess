@@ -2,13 +2,21 @@ import { sealsEarned, SEAL_COUNT } from '../seals';
 
 // Visiting Home dismisses the old launch notice. Only a successful Play spends this opening.
 const played = 'kingdown.first-play';
+// A browser that blocks storage keeps the mark for this visit only.
+let playedNow = false;
+
+/** The browser refuses its storage: it holds no save and no earlier visit. */
+export function storageBlocked() {
+  try { localStorage.getItem(played); return false; } catch { return true; }
+}
 
 export function openingAtPlay() {
-  try { if (localStorage.getItem(played) !== null) return; } catch { return; }
+  if (playedNow) return;
+  try { if (localStorage.getItem(played) !== null) return; } catch { return 0; }
   const next = sealsEarned();
   return next < SEAL_COUNT ? next : undefined;
 }
 
 export function rememberPlay() {
-  try { localStorage.setItem(played, '1'); } catch { /* The board still opens. */ }
+  try { localStorage.setItem(played, '1'); } catch { playedNow = true; }
 }

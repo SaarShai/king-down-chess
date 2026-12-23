@@ -28,13 +28,14 @@ it('starts Pixel directly on its flat board when the browser has no WebGL2 API',
   board.dispose();
 });
 
-it.each(['pixel', 'papercraft'] as const)('uses the current figures after context loss, even if the table opened as %s', async engine => {
+// The app and a resumed online game also pass onArtError: a picture that fails there shows Try again. A lost context must not.
+it.each([['pixel', false], ['papercraft', false], ['pixel', true], ['papercraft', true]] as const)('uses the current figures after context loss, even if the table opened as %s (strict art: %s)', async (engine, strict) => {
   vi.stubGlobal('WebGL2RenderingContext', class {});
-  const stone = renderer(), flat = renderer(), painted = renderer(), fallback = vi.fn();
+  const stone = renderer(), flat = renderer(), painted = renderer(), fallback = vi.fn(), fault = vi.fn();
   engines.flat.mockReturnValue(flat);
   engines.painted.mockReturnValue(painted);
   engines.stone.mockReturnValue(stone);
-  const board = mountBoard(host(), undefined, { engine, onEngineFallback: fallback });
+  const board = mountBoard(host(), undefined, { engine, onEngineFallback: fallback, onArtError: strict ? fault : undefined });
   const position = startPosition();
   board.setPosition(position);
   board.select(12, [20, 28]);
@@ -50,5 +51,23 @@ it.each(['pixel', 'papercraft'] as const)('uses the current figures after contex
   expect(stone.dispose).toHaveBeenCalledOnce();
   expect(fallback).toHaveBeenCalledTimes(pixel ? 0 : 1);
   expect((pixel ? painted : flat).setPosition).not.toHaveBeenCalled();
+  expect(fault).not.toHaveBeenCalled();
+  board.dispose();
+});
+
+it('still reports a missing picture of the stone board, and of the board that replaces it, to a page that asks', async () => {
+  vi.stubGlobal('WebGL2RenderingContext', class {});
+  const stone = renderer(), painted = renderer(), fault = vi.fn();
+  engines.stone.mockReturnValue(stone); engines.painted.mockReturnValue(painted);
+  const board = mountBoard(host(), undefined, { engine: 'papercraft', onArtError: fault });
+  await board.ready();
+  const options = engines.stone.mock.calls[0][2];
+  options.onArtError('/ui/pieces/ogre-w.webp');
+  expect(fault).toHaveBeenCalledExactlyOnceWith('/ui/pieces/ogre-w.webp');
+  expect(stone.dispose).not.toHaveBeenCalled();
+  options.onArtError('webgl-context-lost');
+  await vi.waitFor(() => expect(engines.painted).toHaveBeenCalledOnce());
+  engines.painted.mock.calls[0][2].onArtError('/ui/pieces/guard-b.webp');
+  expect(fault).toHaveBeenLastCalledWith('/ui/pieces/guard-b.webp');
   board.dispose();
 });

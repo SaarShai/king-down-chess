@@ -29,8 +29,10 @@ const shade = (casts: boolean) => new THREE.ShaderMaterial({
 });
 
 /** Draws the ground at the size of the figures' own pixels: one sample for each pixel and no smoothing.
- * It lies over every mark on the ground and under the figures, which keep each of their texels. */
+ * It lies over every mark on the ground and under the figures, which keep each of their texels.
+ * The ground is drawn before the figures' pass and stays out of it. Its picture is kept while only the figures breathe. */
 export class PixelCourt {
+  private shown = false;
   private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly stones = new PixelStones(.16 * S);
   private readonly ground = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8' });
@@ -38,10 +40,17 @@ export class PixelCourt {
   private width = 0;
   private height = 0;
   private valley = 0;
+  /** Everything in the ground picture. The figures' pass leaves it out. */
+  private below: THREE.Object3D[] = [];
+  /** Something other than the breathing asked for a frame. */
+  private stale = true;
+  private breath = false;
+  private last = 0;
+  private readonly ask = () => Object.getPrototypeOf(this.scene).requestRender.call(this.scene);
   private readonly uniforms = { ground: { value: this.ground.texture }, zoom: { value: 1 } };
   private readonly drawn: DrawnBoard;
 
-  constructor(private readonly scene: PaperBoardScene, zoom: () => number) {
+  constructor(private readonly scene: PaperBoardScene, private readonly zoom: () => number) {
     const { stones } = this;
     this.drawn = {
       slab: stones.slab, tiles: stones.tiles, letters: railInk(stones), shade: scene.renderer.shadowMap.enabled ? new THREE.ShaderMaterial({ colorWrite: false, depthWrite: false, transparent: true, shadowSide: THREE.DoubleSide }) : shade(false), caster: shade(true),
@@ -84,43 +93,66 @@ export class PixelCourt {
     this.mesh.renderOrder = 2.9;
     this.mesh.frustumCulled = false;
     this.mesh.raycast = () => {};
-    this.mesh.onBeforeRender = (renderer, world, camera) => {
-      const { width, height } = scene.canvas, block = blockOf(zoom());
-      if (this.width !== width || this.height !== height) {
-        this.width = width; this.height = height;
-        // The cast shadows came before this pass, at the old size.
-        scene.markShadowsDirty();
-        scene.requestRender();
-        window.clearTimeout(this.valley);
-        const { canvas } = scene, host = canvas.parentElement;
-        if (host) this.valley = window.setTimeout(() => void drawValley(host, blockOf(zoom()) * canvas.clientWidth / canvas.width), 60);
-      }
-      const wide = Math.ceil(width / block), tall = Math.ceil(height / block);
-      this.ground.setSize(wide, tall);
-      stones.cells.value.set(wide, tall);
-      // Letters stay readable where a pixel of the board is very small.
-      stones.scale.value = block / renderer.getPixelRatio() < .6 ? 2 : 1;
-      this.uniforms.zoom.value = block;
-      world.traverse(o => {
-        const { material, isLight } = o as THREE.Mesh & { isLight?: boolean };
-        if (isLight || material && o !== this.mesh && (o.renderOrder < 2.9 || !(material as THREE.Material).transparent)) o.layers.enable(1); else o.layers.disable(1);
-      });
-      const { eye } = this, layers = eye.layers.mask, target = renderer.getRenderTarget();
-      eye.copy(camera as THREE.PerspectiveCamera, false);
-      eye.layers.mask = layers;
-      // Whole pixels, counted from the lower left corner. The last row and column may pass the canvas.
-      eye.setViewOffset(width, height, 0, height - tall * block, wide * block, tall * block);
-      renderer.setRenderTarget(this.ground);
-      renderer.render(world, eye);
-      renderer.setRenderTarget(target);
-    };
+  }
+
+  /** The figures take their next breath. The kept picture serves only if the board has been at rest. */
+  breathe(): void {
+    if (performance.now() - this.last > 200) this.breath = true; else this.stale = true;
+    this.ask();
+  }
+
+  private drawGround(renderer: THREE.WebGLRenderer, world: THREE.Object3D, camera: THREE.Camera): void {
+    const { scene, stones } = this, { width, height } = scene.canvas, block = blockOf(this.zoom());
+    const kept = this.breath && !this.stale && !renderer.shadowMap.needsUpdate && this.width === width && this.height === height && this.uniforms.zoom.value === block;
+    this.breath = this.stale = false;
+    this.last = performance.now();
+    if (kept) return;
+    if (this.width !== width || this.height !== height) {
+      this.width = width; this.height = height;
+      if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+      window.clearTimeout(this.valley);
+      const { canvas } = scene, host = canvas.parentElement;
+      if (host) this.valley = window.setTimeout(() => void drawValley(host, blockOf(this.zoom()) * canvas.clientWidth / canvas.width), 60);
+    }
+    const wide = Math.ceil(width / block), tall = Math.ceil(height / block);
+    this.ground.setSize(wide, tall);
+    stones.cells.value.set(wide, tall);
+    // Letters stay readable where a pixel of the board is very small.
+    stones.scale.value = block / renderer.getPixelRatio() < .6 ? 2 : 1;
+    this.uniforms.zoom.value = block;
+    this.below.length = 0;
+    world.traverse(o => {
+      const { material, isLight } = o as THREE.Mesh & { isLight?: boolean };
+      const ground = !!material && o !== this.mesh && (o.renderOrder < 2.9 || !(material as THREE.Material).transparent);
+      if (ground) this.below.push(o);
+      if (isLight || ground) o.layers.enable(1); else o.layers.disable(1);
+    });
+    const { eye } = this, layers = eye.layers.mask, target = renderer.getRenderTarget();
+    eye.copy(camera as THREE.PerspectiveCamera, false);
+    eye.layers.mask = layers;
+    // Whole pixels, counted from the lower left corner. The last row and column may pass the canvas.
+    eye.setViewOffset(width, height, 0, height - tall * block, wide * block, tall * block);
+    renderer.setRenderTarget(this.ground);
+    renderer.render(world, eye);
+    renderer.setRenderTarget(target);
   }
 
   /** Letters and symbols keep the printed board. The page follows the board through `data-court`. */
   show(on: boolean): void {
+    if (on === this.shown) return; // the next court can already stand here when this one goes
+    this.shown = on;
     const host = this.scene.canvas.parentElement;
     if (on) host?.setAttribute('data-court', 'pixel'); else host?.removeAttribute('data-court');
-    if (on) this.scene.scene.add(this.mesh); else this.mesh.removeFromParent();
+    const { scene } = this, world = scene.scene, still = () => {};
+    this.stale = true;
+    if (on) world.add(this.mesh); else this.mesh.removeFromParent();
+    scene.requestRender = on ? () => { this.stale = true; this.ask(); } : this.ask; // each request for a frame passes here
+    world.onBeforeRender = on ? (renderer, _, camera) => {
+      if (camera !== scene.camera) return;
+      this.drawGround(renderer, world, camera);
+      for (const o of this.below) o.layers.disable(0);
+    } : still;
+    world.onAfterRender = on ? (_, __, camera) => { if (camera === scene.camera) for (const o of this.below) o.layers.enable(0); } : still;
     this.scene.setDrawn(on ? this.drawn : null);
   }
 

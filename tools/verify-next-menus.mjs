@@ -533,7 +533,7 @@ const cases = {
     // A tint layer paints its full box on each frame of a sheet slide (WebKit CI, no GPU): no tint, no layer.
     const tintLayers = await setup.locator('.setup-figures').evaluate(node => ['::before', '::after'].map(part => getComputedStyle(node, part).content).join() + ' ' + getComputedStyle(node).isolation);
     check(tintLayers === 'none,none auto', `no tint draws no tint layer: ${tintLayers}`);
-    // Each extra layer under the slide costs the same CPU-only WebKit: the contact shadow and crest are backgrounds, the row is static.
+    // Each extra layer under the slide costs the same CPU-only WebKit: the kings and the crest draw none, the row is static.
     const stone = await setup.locator('.setup-figures, .setup-figure, .setup-vs').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).position + ' ' + getComputedStyle(node, '::before').content).join());
     check(stone === 'static none,relative none,static none,relative none', `the contact shadow and crest draw no layer: ${stone}`);
     // A layer that a king has must at least keep still: a slide then only copies it.
@@ -849,8 +849,8 @@ const cases = {
     const MATE = '7k/6pp/8/8/8/R7/8/6K1 w - - 0 1', KEY = 'kingdown.result';
     // The card names the winner as the painted rival at the table: the king of the Bot's side (crown/court.ts).
     const ends = [
-      ['win', ended(MATE, [['a3', 'a8']]), 'You win', 'Checkmate.'],
-      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'Spirit King wins', 'Checkmate.'],
+      ['win', ended(MATE, [['a3', 'a8']]), 'You win', 'Your Rook gave checkmate on move 1.'],
+      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'Spirit King wins', 'The Rook gave checkmate on move 1.'],
       ['draw', ended('k7/8/8/8/8/8/1p6/K7 w - - 0 1', [['a1', 'b2']]), 'Draw', 'Neither side can checkmate.'],
       ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'Shadow King wins', 'You resigned.'],
       ['resign before a move', ended(null, [], { resigned: 0 }), 'Shadow King wins', 'You resigned.'],
