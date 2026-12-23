@@ -1950,7 +1950,7 @@ function tap(square: number) {
   if (fault === 'art' || saveBlocked()) return; // a fault waits for recovery
   coach?.interact();
   const wasEnded = ended; skipBoard(); endSeal();
-  cells.forEach(cell => cell.classList.remove('square-error')); // a new tap ends the red edge of an earlier refusal
+  cells.forEach(cell => cell.classList.toggle('square-error', false)); // a new tap ends the red edge of an earlier refusal
   if (ended && !wasEnded) return; // the last reply can end the game inside skipBoard: the result and its announcement keep their place (decision 129)
   lastActions = []; notice = ''; onlineGameNotice = undefined;
   if (arrangement && !ended) {
@@ -2633,7 +2633,7 @@ function updateArrangement() {
 function markUses(control: HTMLElement, left: number | null, spentNow: boolean) {
   control.querySelectorAll<HTMLElement>('.play-power-notch').forEach((notch, i) => {
     const used = i >= (left ?? 0), fills = spentNow && used && notch.dataset.used === 'false' && !reducedMotion();
-    if (fills) notch.animate([{ backgroundColor: getComputedStyle(notch).backgroundColor, offset: 0 }], time(180));
+    if (fills) notch.animate([{ backgroundColor: 'var(--kd-teal, var(--power-ink))', offset: 0 }], time(180));
     notch.dataset.used = String(used);
   });
 }
@@ -2680,7 +2680,7 @@ function update() {
   rewindAction(rewind.replay);
   controls.update({ sent: !fault && (net ? net.phase === 'sending' || net.phase === 'checking' : thinking), staged, silent: silentStage, state: ended ? resultCause : fault ? fault === 'art' ? sideText.artFailed : sideText.computerFailed : net && personTurn(net) || (thinking ? text.thinking : choice.length ? choicePrompt(choice) : draft.armed ? armedStep(draft.armedMoves, draft.now, selected, player) : checked ? text.check : free || (draft.length ? draft.canFinish ? text.draft : text.mustContinue : fresh() && !replySteps.length && !code && !player ? text.first : text.ready)), help,
     // Keep the turn confirmation behind the weapon while the attack is still winding up.
-    clinkVolume: staged && boardHost.dataset.engine === 'papercraft' && playingAction?.move.captures.length ? .29 : 1,
+    underStrike: staged && boardHost.dataset.engine === 'papercraft' && !!playingAction?.move.captures.length,
     undoReason: saveBlocked() ? writer.warning : rewind.enabled ? '' : text.noStep,
     finishReason: saveBlocked() ? writer.warning : ended ? text.final : fault ? fault === 'art' ? sideText.artFailed : sideText.computerFailed : net?.connection === 'auth' ? personTurn(net) ?? 'Sign in to send your turn.' : thinking ? net ? personTurn(net) ?? text.wait : text.wait : choice.length ? text.choiceFirst : (net?.canSend ?? draft.canFinish) ? '' : draft.length ? text.mustContinue : text.needMove });
   if (rewind.enabled && !saveBlocked()) controls.undo.title = rewind.replay ? 'Watch the last reply again.' : 'Undo your last step.';
@@ -2698,7 +2698,12 @@ function update() {
     focusAfterSend = false;
   }
   controls.element.inert = ended;
-  cells.forEach((cell, square) => { cell.setAttribute('aria-label', squareLabel(pos, square)); cell.setAttribute('aria-selected', String(square === selected)); });
+  // Keep the grid current without rewriting every square on the first frame of a capture.
+  cells.forEach((cell, square) => {
+    const label = squareLabel(pos, square), pick = String(square === selected);
+    if (cell.getAttribute('aria-label') !== label) cell.setAttribute('aria-label', label);
+    if (cell.getAttribute('aria-selected') !== pick) cell.setAttribute('aria-selected', pick);
+  });
   screen.dataset.state = ended ? 'result' : thinking ? 'thinking' : choice.length ? 'choice' : draft.length ? 'draft' : 'ready';
   const watching = !!net && net.phase === 'their-move' && !ended && !fault;
   screen.toggleAttribute('data-watching', watching);
@@ -2822,9 +2827,10 @@ function updateSeats() {
     ring.dataset.check = String(side === checked);
     ring.dataset.thinking = String(i === 1 && thinking && !ended && !onlineActive);
   });
-  if (!seatFrame && !ended && !reducedMotion()) {
+  // Papercraft keeps both ring transforms on the compositor, even if the board mounts late.
+  if (!seatFrame && !ended && !reducedMotion() && boardHost.dataset.engine !== 'papercraft') {
     seatFrame = onFrame((_, now) => {
-      if (!screen.isConnected || ended) return false;
+      if (!screen.isConnected || ended || boardHost.dataset.engine === 'papercraft') return false;
       seatRings.forEach(ring => {
         ring.style.setProperty('--breath', ring.dataset.turn === 'true' ? String(1 + .012 * Math.sin(now / 500)) : '.94');
         ring.style.setProperty('--arc', `${now / 4}deg`);

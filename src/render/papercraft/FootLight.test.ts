@@ -7,17 +7,28 @@ import { TILE_SIZE } from './types';
 describe('standee grounding', () => {
   const light = footLight();
   setFootprints(light);
-  function print(character: string, hop = 0, army = 'white') {
-    const root = new Group();
+  function print(character: string, hop = 0, army = 'white', facing = 1) {
+    const root = new Group(), hingeGroup = new Group();
+    hingeGroup.scale.x = facing;
     root.position.set(3, 0.12 + hop, 4);
     light.count = 0;
-    addFootLight(light, { root, height: TILE_SIZE, hingeGroup: new Group(), currentBank: { character, army, kind: 'still' } } as GroundedPiece, 1, 0.12);
+    addFootLight(light, { root, height: TILE_SIZE, hingeGroup, currentBank: { character, army, kind: 'still' } } as GroundedPiece, 1, 0.12);
     return Array.from({ length: light.count }, (_, i) => {
       const m = new Matrix4();
       light.getMatrixAt(i, m);
       return m.elements;
     });
   }
+  it('moves each shadow with a mirrored attack while keeping its width and depth', () => {
+    for (const army of ['black','white']) {
+      const before = print('rook',0,army), after = print('rook',0,army,-1);
+      for (const i of [0,1,2]) {
+        expect(after[i][0]).toBeCloseTo(before[i][0]);
+        expect(after[i][14]).toBeCloseTo(before[i][14]);
+        if (i) expect(after[i][12]).toBeCloseTo(6-before[i][12]);
+      }
+    }
+  });
   it('fits the painted stance on the lifted tile and separates the two feet', () => {
     const [pool, left, right] = print('ogre');
     expect(pool[0]).toBeGreaterThan(print('archer')[0][0]);

@@ -50,7 +50,7 @@ export function turnControls(labels: { undo: string; finish: string }, actions: 
     slip.hidden = !title;
     const previous = slip.querySelector('button');
     if (previous !== cancel) { previous?.remove(); if (cancel) slip.append(cancel); }
-  }, update(data: { state: string; help: string; undoReason: string; finishReason: string; sent?: boolean; staged?: boolean; silent?: boolean; clinkVolume?: number }) {
+  }, update(data: { state: string; help: string; undoReason: string; finishReason: string; sent?: boolean; staged?: boolean; silent?: boolean; underStrike?: boolean }) {
     state.textContent = data.state; help.textContent = data.help;
     for (const [control, reason] of [[undo, data.undoReason], [finish, data.finishReason]] as const) {
       setButtonState(control, { reason }); control.title = reason;
@@ -59,8 +59,8 @@ export function turnControls(labels: { undo: string; finish: string }, actions: 
     if (finish.dataset.turnState !== mode || data.staged) {
       sheen?.finish();
       if (mode === 'ready' && data.staged && !data.silent) {
-        sound('clink', { volume: data.clinkVolume ?? 1 });
-        sheen = tween(520, t => {
+        sound('clink', { volume: data.underStrike ? .29 : 1 });
+        if (!data.underStrike) sheen = tween(520, t => {
           finish.style.setProperty('--sheen-x', `${t * 160 - 30}%`);
           finish.style.setProperty('--sheen-opacity', String(Math.sin(Math.PI * t) * .52));
         }, { curve: ease.io3 });

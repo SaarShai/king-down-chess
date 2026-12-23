@@ -213,7 +213,11 @@ describe('papercraft juice helpers', () => {
     expect(actorOf(fixtures.rook.before, fixtures.rook.move!)).toBe(colorOf(fixtures.rook.before.board[fixtures.rook.move!.from]));
   });
 
-  it('plays the launch beat in the scene for the archer shot and the swap only', () => {
+  it('lets the scene play the archer shot, swap and power launches without a second arrow sound', () => {
+    const { before, move } = fixtures.rook;
+    expect(sceneOwnsLaunch(before, { ...move!, power: 'strike' })).toBe(true);
+    const from = before.board.findIndex(v => v===K);
+    expect(sceneOwnsLaunch(before, { from, to:from, captures:[from+16] })).toBe(true);
     expect(sceneOwnsLaunch(fixtures.archer.before, fixtures.archer.move!)).toBe(true);
     expect(sceneOwnsLaunch(fixtures.swap.before, fixtures.swap.move!)).toBe(true);
     expect(sceneOwnsLaunch(fixtures.beast.before, fixtures.beast.move!)).toBe(false);
