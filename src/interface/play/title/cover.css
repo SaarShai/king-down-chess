@@ -20,7 +20,7 @@
 }
 .title-valley::before {
   content: ''; position: absolute; inset: 0;
-  background: var(--vista) center / 100% 100% no-repeat;
+  background: var(--vista) center / 100% 100% no-repeat, var(--vista-low) center / 100% 100% no-repeat;
   mask-image: linear-gradient(transparent, #000 .8%, #000 82%, transparent);
 }
 .valley-dawn {

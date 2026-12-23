@@ -36,7 +36,7 @@ function turn({ saved = false, search = '', skill = 'beginner' as SkillName, gau
     holdCoach: noop, coach: null, update: noop, announce: noop, save: noop, passTurn: noop, showResult: noop, focusFault: noop, armResult: noop,
     calm: () => true, pieceView: 'figures', casting: undefined, board: undefined, animate: () => Promise.resolve(),
     turnText: () => '', turnActions: () => [], effectEndLines: () => [], sentence: () => '', cards: () => [], replyText: () => '', lastReplySteps: () => [],
-    drama: { thinking: noop, replied: noop },
+    drama: { thinking: noop, replied: noop }, crown: undefined, normalBotMatch: () => false,
     text: { computerFailed: 'failed', check: '', ready: '' }, sideText: { computerFailed: '', staysSaved: '' }, DraftTurn: class {},
   };
   runInNewContext(page, scope, { filename: filename.pathname });

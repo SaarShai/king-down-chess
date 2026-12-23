@@ -64,3 +64,10 @@ it('produces a 1200 by 630 JPEG with the address even when every painting is mis
   expect([canvas.width, canvas.height]).toEqual([1200, 630]);
   expect(words).toEqual(expect.arrayContaining(['KING', 'DOWN', 'VICTORY', 'Checkmate  ·  20 turns', 'kingdown.dev']));
 });
+
+it('never calls a crown that the king gave up a resignation on the picture', async () => {
+  const { endingOf } = await import('./postcard');
+  expect(endingOf({ outcome: 'win', ending: 'resign' })).toBe('He gave up his crown');
+  expect(endingOf({ outcome: 'loss', ending: 'resign' })).toBe('Resignation');
+  expect(endingOf({ outcome: 'win', ending: 'checkmate' })).toBe('Checkmate');
+});

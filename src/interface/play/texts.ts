@@ -252,8 +252,11 @@ export const versusLine = (you: string, youPower: string, rival: string, rivalPo
 export const kingLabel = (name: KingName | undefined, side: Color) =>
   name ? `${kingDisplayName(name)} King` : side ? 'Shadow King' : 'Spirit King';
 
-/** The result card separates the outcome from its cause. */
-export function resultText(status: string, resigned: boolean, losingSide: number, player: Color = 0, timedOut = false, rival: string = text.computer) {
+/** The Bot king ended a lost match (yield.ts). */
+export const crownLine = (rival: string) => `The ${rival} gave up his crown.`;
+/** The result card separates the outcome from its cause. `crown`: the Bot king gave up his crown, so the player wins. */
+export function resultText(status: string, resigned: boolean | 'crown', losingSide: number, player: Color = 0, timedOut = false, rival: string = text.computer) {
+  if (resigned === 'crown') return { title: 'You win', cause: crownLine(rival) };
   const title = resigned || status === 'checkmate' && losingSide === player ? rival + ' wins' : status === 'checkmate' ? 'You win' : 'Draw';
   const cause = resigned ? timedOut ? 'Out of time.' : 'You resigned.' : status === 'checkmate' ? 'Checkmate.' : ({ stalemate: 'No legal action and no check.', draw50: 'No progress for 100 actions.', drawRepetition: 'The same position occurs three times.', drawMaterial: 'Neither side can checkmate.' } as Record<string, string>)[status] ?? '';
   return { title, cause };

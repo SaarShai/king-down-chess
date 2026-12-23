@@ -8,7 +8,7 @@ function skip() { opening?.abort(); opening = undefined; }
 /** Listen before the import. A tap on the board must still select its square while the art loads. */
 function introduce(table: HTMLElement, match: DramaEvents['matchStart']) {
   const style = document.documentElement.dataset;
-  if (!table.hasAttribute('data-quick') || match.resumed || match.arranging || match.turn !== match.you
+  if (!table.hasAttribute('data-quick') || table.hasAttribute('data-arrival') || match.resumed || match.arranging || match.turn !== match.you
     || document.hidden || style.motion === 'reduce' || style.boardStyle === 'pixel' || table.hasAttribute('data-symbols')) return;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const cover = document.querySelector<HTMLElement>('.play-home[data-table=cover]');

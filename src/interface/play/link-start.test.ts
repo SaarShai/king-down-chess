@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { parseSync, transformSync } from 'rolldown/utils';
 import { expect, it } from 'vitest';
+import { battleAt, battleDraft, BATTLE_LEVEL } from './first/battle';
+import { startOf } from './new-game';
 
 // A ?try link opens its puzzle by itself behind a Home that takes taps. The page's real functions run here, with the
 // puzzle code, the board code and the pictures held until the test lets them in. Any other name takes any call.
@@ -128,4 +130,14 @@ it('lets one board stand when the player presses an exercise and Continue', asyn
   const after = page(); // The exercise has the page, and its pictures still load.
   open(after); after.boardCode.open(); await settle(); after.taps.Continue();
   for (const p of [before, after]) { p.boardCode.open(); await settle(); p.pictures.open(); await settle(); p.stands(p.puzzle); }
+});
+
+it('opens a battle at its own level and side, and leaves the choices of the next full match alone', async () => {
+  const p = page(), stored: string[] = [], own = { powers: 'own' };
+  Object.assign(p.at, { battleAt, startOf, BATTLE_LEVEL, battleDraft, level: 'expert', gameLevel: 'expert', sideChoice: 'dark', setup: 'cards', options: own, player: 1, beforeTry: null, store: (key: string) => stored.push(key) });
+  const started = p.real.start(undefined, undefined, battleDraft({}));
+  p.boardCode.open(); await settle(); p.pictures.open(); await started;
+  expect({ level: p.at.level, gameLevel: p.at.gameLevel, side: p.at.sideChoice, setup: p.at.setup, options: p.at.options, player: p.at.player, battle: p.at.screen.dataset.battle })
+    .toEqual({ level: 'expert', gameLevel: BATTLE_LEVEL, side: 'dark', setup: 'cards', options: own, player: 0, battle: battleDraft({}) && battleAt(p.at.game)!.id });
+  expect(stored).toEqual([]);
 });

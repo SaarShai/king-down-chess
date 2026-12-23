@@ -60,12 +60,12 @@ function readSections(rawSave: string | null, rawLessons: string | null): Record
   return { settings: ok ? pick(save, SETTINGS) : null, lessons: parse(rawLessons), saved_game: ok ? pick(save, GAME) : null };
 }
 
-/** `keepClock`: the same game stays (a confirmed upload), so its Speed Play clock stays. A game that comes down from the cloud has none. */
+/** `keepClock`: the same game stays (a confirmed upload), so its Speed Play clock and its crown offer stay. A game that comes down from the cloud has none. */
 function writeLocal(store: Store, s: Section, v: unknown, at = 0, keepClock = false): void {
   if (s === 'lessons') return store.setItem(LESSONS, JSON.stringify(v));
   const save = parse(store.getItem(SAVE)) ?? {}, keys = s === 'settings' ? SETTINGS : GAME;
   for (const k of keys) delete save[k];
-  if (s === 'saved_game') { delete save.recovery; if (!keepClock) delete save.clock; save.gameAt = at; }
+  if (s === 'saved_game') { delete save.recovery; if (!keepClock) { delete save.clock; delete save.crown; } save.gameAt = at; }
   store.setItem(SAVE, JSON.stringify({ ...save, ...pick(v as Record<string, unknown>, keys) }));
 }
 

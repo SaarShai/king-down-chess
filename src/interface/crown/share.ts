@@ -42,11 +42,11 @@ export function captionOf({ outcome, ending, turns, king }: Picture) {
 /** The link that goes with the picture: a playable scene, never the bare Home. */
 export const linkOf = ({ scene }: Picture) => sceneURL(scene ?? 'beast');
 
-/** The result shows a ready-to-share print. Menu still offers the full preview. */
-export function pictureButton(score: Score, player: Color, kings: Rules['kings'], announce: (s: string) => void, body: HTMLElement) {
+/** The result shows a ready-to-share print. Menu still offers the full preview. `placed`: the print takes room on the card. */
+export function pictureButton(score: Score, player: Color, kings: Rules['kings'], announce: (s: string) => void, body: HTMLElement, placed: () => void, word = 'Share') {
   const card = pictureOf(score, player, kings);
   if (score.outcome !== 'draw') {
-    void import('./preview').then(({ thumbnail }) => thumbnail(body, card, announce)).catch(() => {});
+    void import('./preview').then(({ thumbnail }) => thumbnail(body, card, announce, word)).then(placed).catch(() => {});
   }
   return () => menuButton(card, announce);
 }

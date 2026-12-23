@@ -10,7 +10,7 @@ import './preview.css';
 
 /** Retain the picture file and a small copy for the button. The full-resolution backing
  * store can be released before the next game. */
-export async function thumbnail(body: HTMLElement, card: Picture, announce: (line: string) => void) {
+export async function thumbnail(body: HTMLElement, card: Picture, announce: (line: string) => void, word = 'Share') {
   // During a film the score is still under the painting. Let the board
   // settle before building the print. A skipped or still result starts now.
   if (body.closest('[data-finale=play]')) await new Promise(resolve => setTimeout(resolve, 320));
@@ -43,7 +43,7 @@ export async function thumbnail(body: HTMLElement, card: Picture, announce: (lin
   picture.setAttribute('aria-hidden', 'true');
 
   const transfer = readyPicture(card.outcome, jpeg, { text: captionOf(card), url: linkOf(card) });
-  const share = button('Share', { onPress: async () => {
+  const share = button(word, { onPress: async () => {
     if (share.getAttribute('aria-busy') === 'true') return;
     share.setAttribute('aria-busy', 'true');
     const status = await transfer.send();
