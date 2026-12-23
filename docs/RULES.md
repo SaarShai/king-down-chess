@@ -24,11 +24,6 @@ The first Bot game of a new player on the website does not draw. It uses the bac
 
 The one-time **Try powers & cards** offer after a Bot game starts you as White against the Shadow King with Darkness. New Game keeps its own king choices.
 
-On a fresh New Game screen, **Add powers & cards** gives the pictured kings Mercy for White and Darkness for Black.
-The Friend preview keeps the host's Black king and leaves White to the invited player.
-Cards require always-on powers. If a choice cannot play, the preview explains the change. Turning cards off restores that choice.
-The Bot can match your king when you select that pairing.
-
 | Setting | Current game |
 | --- | --- |
 | Random army pool | QOLRRBBNNAAGMMS |
