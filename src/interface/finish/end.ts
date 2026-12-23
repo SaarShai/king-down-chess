@@ -30,16 +30,15 @@ export function finishScreen(screen: HTMLElement, piece: TryPiece, played: Reado
   list.className = 'finish-faces';
   list.setAttribute('role', 'group');
   list.setAttribute('aria-label', 'Play another piece');
-  for (const id of TRY_PIECES) {
+  for (const [i, id] of TRY_PIECES.entries()) {
     const name = SCENES[id].name;
     const button = action('', () => open(id));
     button.className = 'finish-face';
     button.title = name;
     button.setAttribute('aria-label', played.has(id) ? 'Replay ' + name : 'Try ' + name);
-    const image = document.createElement('img');
-    image.src = face(id);
-    image.alt = '';
-    button.append(image);
+    const portrait = document.createElement('i');
+    portrait.style.setProperty('--face', (100 * i / (TRY_PIECES.length - 1)) + '%');
+    button.append(portrait);
     if (id === piece) button.setAttribute('aria-current', 'true');
     if (played.has(id)) button.append(mark('tick'));
     list.append(button);

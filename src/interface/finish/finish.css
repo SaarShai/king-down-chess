@@ -29,12 +29,20 @@
   position: relative; display: grid; place-items: center;
   cursor: pointer; min-height: 48px; background: none; border: 0; padding: 0;
 }
-.finish-face img {
-  width: 86%; max-width: 64px; aspect-ratio: 1; object-fit: contain; padding: 5%; border-radius: 50%;
+.finish-face i {
+  position: relative; width: 86%; max-width: 64px; aspect-ratio: 1; border-radius: 50%;
   background: radial-gradient(ellipse at 55% 35%,#fff4d4,#ceaa76 76%);
   border: 1px solid #ffdf9e; box-shadow: inset 0 0 0 2px #341e0ee0, 0 2px 5px #0009;
 }
-.finish-face[aria-current] img, .finish-face:hover img, .finish-face:focus-visible img {
+/* Bundle these three small pictures with the link only. A first-tap win can
+   finish offline even when the full crown sequence has not loaded. */
+.finish-face i::before {
+  content: ''; position: absolute; inset: 5%;
+  background: url('./faces.webp?inline') var(--face) center / 700% 100% no-repeat;
+}
+.first-sunset[data-link] .first-fallen { background: url('./shadow.webp?inline') center / contain no-repeat; }
+.first-sunset[data-link] .first-coronet { background-image: url('./coronet.webp?inline'); }
+.finish-face[aria-current] i, .finish-face:hover i, .finish-face:focus-visible i {
   background: radial-gradient(#fff1c5,#ffb649 70%); box-shadow: inset 0 0 0 1px #794315, 0 0 0 1px #ffdf86, 0 0 13px #ffb331aa;
 }
 .finish-face .table-icon {
@@ -48,5 +56,5 @@
   .finish-face { min-height: 44px; }
 }
 @media (max-height: 420px) {
-  .finish-face img { max-width: 43px; }
+  .finish-face i { max-width: 43px; }
 }
