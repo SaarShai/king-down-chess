@@ -161,7 +161,8 @@
   .play-game .play-result .play-result-numbers strong, .play-game .play-result .play-result-cause {
     color: var(--g-cream);
   }
-  .kd-gauntlet-start .kd-gauntlet-seal {
+  /* The Daily seals keep their own colours: they show which puzzle is solved. */
+  .kd-gauntlet-start .kd-gauntlet-seal:not(.kd-daily-trail-seal) {
     background: radial-gradient(circle at 40% 30%, #4a3f38, #1f1814); color: var(--g-gold);
   }
 
