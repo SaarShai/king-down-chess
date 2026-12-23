@@ -28,6 +28,7 @@ export function action(move: Move, lan: string) {
     ? move.from === move.to ? 'shoot' : 'capture' : move.from === move.to ? 'mark' : 'move';
   return { from: sqName(move.from), aim: sqName(targetOf(move)), to: sqName(move.to), role,
     source: move.power ? TAG_POWER[move.power] : 'ordinary', captures: move.captures.map(sqName),
+    ...(move.pushes && { pushes: move.pushes.map(({ from, to }) => ({ from: sqName(from), to: sqName(to) })) }),
     ...(move.selfRemove && { selfRemove: true }), ...(move.shove && { pushTo: sqName(move.shove.to) }),
     ...(move.drop || move.promo ? { form: LETTERS[(move.drop ?? move.promo)!] } : {}), lan };
 }

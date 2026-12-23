@@ -5,6 +5,13 @@ import { topicRules } from './position';
 import { parseSq, typeOf, LETTERS, colorOf } from '../../../rules/engine';
 
 const entries = compileBook().entries;
+it('the Earth Quake demo moves the Knight and pawn away and leaves the blocked Bishop in place', () => {
+  const quake = entries.find(e => e.id === 'card/EarthQuake')!;
+  for (const demo of quake.demos) {
+    expect(demo.frames.at(-1)?.lastAction?.pushes).toEqual([{ from: 'c4', to: 'b4' }, { from: 'd5', to: 'd6' }]);
+  }
+});
+
 it('every practice target makes one legal move on its own example and leaves the original alone', () => {
   const original = JSON.stringify(entries);
   let moves = 0;
