@@ -1,5 +1,13 @@
 /* King Down · Daily Puzzles. The Gauntlet folio styles (gauntlet.css) with three seals in place of five.
-   Gold wax is a clean solve, crimson wax a solve after a retry. */
+   Gold wax is a clean solve, teal wax a solve after a retry. */
+
+/* The header, hand and tip already scale with the reading size. Avoid a second phone enlargement. */
+.kd-daily-hud, .play-game[data-puzzle=daily] .play-own:has(.play-hand),
+.play-game[data-puzzle=daily] .play-narr-copy:has(> .play-daily-rule) {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.play-daily-rule { text-wrap: balance; }
 
 /* One header: the run above, the goal below it, and Menu beside the goal (main.ts fills .kd-daily-task).
    It also covers the opponent's row of a phone board (dailyBarRoom in layout.ts), so the board does not move. */
