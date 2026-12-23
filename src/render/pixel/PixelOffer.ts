@@ -23,12 +23,9 @@ export const offerBlock = (width: number, height: number, ratio: number) => Math
 
 /** What the king does. `t` goes from standing (0) to the offered crown (1), and back when you play on.
  * `a` goes from the accepted offer (0) to the crown at your edge of the board (1). */
-export function offerPose(t: number, a: number): { frame: string; hop: number; crown: 'his' | 'given' } {
-  if (a > .12) return { frame: 'offer', hop: 0, crown: 'given' };
-  if (t < .2) return { frame: 'stand', hop: 0, crown: 'his' };
-  if (t < .5) return { frame: 'greet', hop: t < .23 ? 1 : 0, crown: 'his' };
-  if (t < .62) return { frame: 'midway', hop: 0, crown: 'his' };
-  return { frame: 'offer', hop: t < .65 ? 1 : 0, crown: 'his' };
+export function offerPose(t: number, a: number): { frame: 'stand' | 'greet' | 'midway' | 'offer'; crown: 'his' | 'given' } {
+  if (a > .12) return { frame: 'offer', crown: 'given' };
+  return { frame: t < .18 ? 'stand' : t < .44 ? 'greet' : t < .68 ? 'midway' : 'offer', crown: 'his' };
 }
 
 /** The beaten king takes off his crown, kneels and holds it out to you. The same calls as `offerPortrait`:
@@ -82,7 +79,7 @@ export function pixelOfferPortrait(stage: HTMLElement, king: KingName, side: Col
     const c = ctx, px = (css: number) => Math.round(css * ratio / block);
     const x = px(stage.offsetLeft + stage.clientWidth / 2) - 4, y = px(stage.offsetTop + stage.clientHeight) - 7;
     c.globalAlpha = 1; c.drawImage(backdrop(w, h, x + 4, y - FLOOR), 0, 0);
-    const { frame, hop, crown } = offerPose(t, a);
+    const { frame, crown } = offerPose(t, a);
     const figure = get(frame === 'stand' ? `${army}-0` : `${frame}-${army}`), offered = get(`offer-${army}`);
     if (!figure || !offered) return;
     // A flat shadow, as on the board.
@@ -98,8 +95,8 @@ export function pixelOfferPortrait(stage: HTMLElement, king: KingName, side: Col
         for (let r = 0; r < Math.round(long * size); r++) { c.fillStyle = r < 2 ? '#fff4c4' : '#ffb93a'; c.fillRect(Math.round(atX) + sx * (11 + r), Math.round(atY) + sy * (9 + r), 1, 1); } }
     };
     c.save();
-    if (crown === 'given') { c.beginPath(); c.rect(0, 0, w, h); c.rect(handX - 9, handY - 22 + hop, 19, 22); c.clip('evenodd'); } // his palms stay open, without the crown
-    put(figure, x, y + 1 + hop); c.restore();
+    if (crown === 'given') { c.beginPath(); c.rect(0, 0, w, h); c.rect(handX - 9, handY - 22, 19, 22); c.clip('evenodd'); } // his palms stay open, without the crown
+    put(figure, x, y + 1); c.restore();
     /** His crown alone, cut from the picture where it lies on his palms: its shape never changes on the way. */
     const cutX = Math.max(0, palmX - 9), cutW = Math.min(offered[2], palmX + 10) - cutX, rim = offered[3] - 1 - palmY, cutY = Math.max(0, rim - 22), cutH = rim - cutY;
     const ring = (atX: number, atY: number) => {

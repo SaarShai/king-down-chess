@@ -15,7 +15,7 @@ describe('the crown offer in Pixel', () => {
   });
   it('lets the crown go only after you accept', () => {
     for (let i = 0; i <= 100; i++) expect(offerPose(i / 100, 0).crown).toBe('his');
-    expect(offerPose(1, .1).crown).toBe('his'); expect(offerPose(1, 1)).toEqual({ frame: 'offer', hop: 0, crown: 'given' });
+    expect(offerPose(1, .1).crown).toBe('his'); expect(offerPose(1, 1)).toEqual({ frame: 'offer', crown: 'given' });
   });
   it('draws in whole device pixels, and the king fits a small phone', () => {
     expect(offerBlock(390, 560, 3)).toBe(13); expect(offerBlock(320, 330, 2)).toBe(7); expect(offerBlock(10, 10, 1)).toBe(1);
