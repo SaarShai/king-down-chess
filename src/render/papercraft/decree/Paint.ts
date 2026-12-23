@@ -12,10 +12,13 @@ export class Paint {
   readonly ink: StrikeInk;
   readonly front: Prints;
   readonly back: Prints;
-  readonly stone: Prints;
+  readonly portrait: Prints;
+  readonly stones: Prints[];
   readonly mural: Mural;
   private readonly vec = new T.Vector3();
   private readonly inverse = new T.Quaternion();
+  private readonly view = new T.Quaternion();
+  private readonly eye = new T.Vector3();
 
   constructor(readonly scene: PaperBoardScene) {
     this.layer.name = 'decree';
@@ -26,10 +29,15 @@ export class Paint {
     this.mural = new Mural(this.screen);
     this.front = new Prints(this.screen, 26, false);
     this.back = new Prints(this.screen, 3, true);
-    this.stone = new Prints(this.layer, 1, true);
-    this.stone.mesh.rotation.x = -Math.PI/2;
-    this.stone.mesh.scale.setScalar(TILE_SIZE);
-    this.stone.mesh.position.y = .026;
+    this.portrait = new Prints(this.screen, 23, false);
+    // One print per ply. The reply may lay a different material beside the first.
+    this.stones = [0,1].map(() => {
+      const stone = new Prints(this.layer, 1, true);
+      stone.mesh.rotation.x = -Math.PI/2;
+      stone.mesh.scale.setScalar(TILE_SIZE);
+      stone.mesh.position.y = .026;
+      return stone;
+    });
     scene.requestRender();
   }
 
@@ -53,18 +61,27 @@ export class Paint {
     return texture?.image ? texture : null;
   }
 
-  start(atlas: T.Texture | null) {
+  start(atlas: T.Texture | null, portrait: T.Texture | null = null) {
     this.ink.start();
     this.ink.air.at(0,0,0);
     this.screen.quaternion.copy(this.layer.getWorldQuaternion(this.inverse).invert().multiply(this.scene.camera.quaternion));
     this.inverse.copy(this.screen.quaternion).invert();
+    this.eye.copy(this.scene.camera.position).sub(this.layer.getWorldPosition(this.vec))
+      .applyQuaternion(this.view.copy(this.scene.camera.quaternion).invert()).divideScalar(TILE_SIZE);
     this.front.start(atlas); this.back.start(atlas);
+    this.portrait.start(portrait);
     this.mural.hide();
   }
 
   /** Camera plane in squares, in the same frame as the board's recoil and depth buffer. */
   point(x: number, y: number, z: number) {
     return this.vec.set(x,y,z).applyQuaternion(this.inverse).divideScalar(TILE_SIZE).clone();
+  }
+
+  /** Follow the sight line to the plane of the foreground artwork, including foreshortening. */
+  project(point: T.Vector3) {
+    const scale = this.eye.z/(this.eye.z-point.z);
+    return point.sub(this.eye).multiplyScalar(scale).add(this.eye);
   }
 
   at(square: number) {
@@ -74,18 +91,19 @@ export class Paint {
 
   finish() {
     this.ink.finish();
-    this.front.finish(); this.back.finish();
+    this.front.finish(); this.back.finish(); this.portrait.finish();
     this.scene.requestRender();
   }
 
   clear() {
-    this.ink.clear(); this.front.hide(); this.back.hide(); this.mural.hide();
+    this.ink.clear(); this.front.hide(); this.back.hide(); this.portrait.hide(); this.mural.hide();
     this.scene.requestRender();
   }
 
   dispose() {
     this.layer.removeFromParent();
-    this.front.dispose(); this.back.dispose(); this.stone.dispose(); this.mural.dispose();
+    this.front.dispose(); this.back.dispose(); this.portrait.dispose(); this.mural.dispose();
+    this.stones.forEach(s => s.dispose());
     this.ink.dispose();
     for (const t of this.textures.values()) t.dispose();
     this.textures.clear();
@@ -168,13 +186,13 @@ export class Prints {
     this.point(x-ux+vx,y-uy+vy,u,v+.494,a);
   }
 
-  jet(from: Point, to: Point, bend: number, start: number, end: number, width: number, alpha: number) {
+  jet(from: Point, to: Point, bend: number, start: number, end: number, width: number, alpha: number, cell = 1) {
     if (end<=start || alpha<=.001 || this.n+16*24>this.data.length) return;
     let x=0,y=0,sx=0,sy=0;
     for (let i=0;i<=16;i++) {
       const t = i/16, p = arc(from,to,bend,start+t*(end-start));
       const k = width / (Math.hypot(p.dx,p.dy) || 1);
-      const dx = -p.dy*k, dy = p.dx*k, u = .503+.494*t;
+      const dx = -p.dy*k, dy = p.dx*k, u = cell*.5+.003+.494*t;
       if (i) {
         this.point(x-sx,y-sy,u-.494/16,.655,alpha);
         this.point(p.x-dx,p.y-dy,u,.655,alpha);
@@ -206,7 +224,7 @@ export class Prints {
 /** The card opens like gilded paper. Heat eats into its edge as the painting empties. */
 class Mural {
   private readonly material = new T.ShaderMaterial({
-    uniforms: { art: {value: null}, reveal: {value: 0}, heat: {value: 0}, opacity: {value: 0} },
+    uniforms: { art: {value: null}, reveal: {value: 0}, heat: {value: 0}, opacity: {value: 0}, charred: {value: 1} },
     transparent: true, depthWrite: false, depthTest: false,
     vertexShader: `
       varying vec2 st;
@@ -216,7 +234,7 @@ class Mural {
       }`,
     fragmentShader: `
       uniform sampler2D art;
-      uniform float reveal, heat, opacity;
+      uniform float reveal, heat, opacity, charred;
       varying vec2 st;
       float grain(vec2 p) {
         vec3 q = fract(vec3(p.xyx) * vec3(.1031,.1030,.0973));
@@ -236,7 +254,7 @@ class Mural {
         vec3 c = texture2D(art, vec2(st.x,st.y*.91+.045)).rgb;
         float chip = noise(st*vec2(25.,12.))*.6 + noise(st*vec2(112.,56.))*.3 + grain(floor(st*vec2(530.,265.)))*.1;
         // The painting is already alight at the bottom. The last strip burns towards the sky.
-        float foot = smoothstep(.69,1.,1.-st.y);
+        float foot = charred*smoothstep(.69,1.,1.-st.y);
         float burn = d - (heat * (1.72-st.y*.28) + (chip-.5)*.8*smoothstep(.0,.22,heat))
           - foot * (.06+.61*chip) * (1.-.61*p.x);
         if (burn<0.) discard;
@@ -260,10 +278,11 @@ class Mural {
     group.add(this.panel);
   }
 
-  show(art: T.Texture | null, x: number,y: number,w: number,h: number,reveal: number,heat: number,opacity: number) {
+  show(art: T.Texture | null, x: number,y: number,w: number,h: number,reveal: number,heat: number,opacity: number,charred=true) {
     if (!art || opacity<=0) return;
     const u=this.material.uniforms;
     u.art.value = art; u.reveal.value = reveal; u.heat.value = heat; u.opacity.value = opacity;
+    u.charred.value = charred ? 1 : 0;
     this.panel.visible = true; this.panel.position.set(x,y,0); this.panel.scale.set(w,h,1);
   }
 
