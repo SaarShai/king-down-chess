@@ -247,6 +247,22 @@
     }
   }
 
+  /* Expanded History uses a short hand above the turn controls. Even when the
+     board is narrow, leave the title and Collapse the full width of the tray. */
+  .play-game[data-layout=portrait][data-form=compact][data-history-open=true] {
+    & > :is(.play-own, .play-turn) { inset-inline: min(var(--col), max(8px, 50% - 160px)); }
+    & .play-own:has(.play-hand), & .play-hand { gap: 2px; }
+    & .play-own .play-card { height: 46px; margin-block: 0; align-self: center; }
+    & .play-own .play-card[data-cost]:not([data-spent=true],[aria-pressed=true])::before {
+      left: 3px; padding-inline: 1px; font-size: 11px;
+    }
+    & .play-own .play-card .play-card-unavailable { right: 3px; width: 12px; height: 16px; }
+    & .play-scroll-panel[data-kind=history] {
+      padding: 6px; border-radius: 10px; background: var(--night); box-shadow: var(--table-glaze);
+    }
+    & .play-panel-head h3 { letter-spacing: .02em; font-size: 15px; }
+  }
+
   /* A slip in the row under the hand says why a card waits: the cards give the row back while it shows, so their names stay clear. */
   .play-game[data-layout=portrait]:not([data-state=choice]):has(.play-turn-slip:not([hidden])):not(:has(.play-cancel-armed)) .play-own .play-card {
     height: 100%; margin-block-end: 0;
