@@ -338,7 +338,8 @@
     background: none; border: 0 solid transparent; border-image: var(--g-plate); box-shadow: none; clip-path: none; color: var(--g-cream);
     text-shadow: 0 -1px 1px #000a; filter: drop-shadow(0 2px 3px #0b0300b0);
   }
-  .play-game .online-actions .kd-button[data-kind=main], .play-game .online-actions[data-claim=win] .kd-button { border-image: var(--g-bar); color: #2c1a0a; text-shadow: 0 1px 0 #ffe79ab0; }
+  .play-game .online-actions .kd-button[data-kind=main], .play-game .online-actions[data-claim=win] .kd-button { border-image: var(--g-bar); color: #2c1a0a; text-shadow: 0 1px 0 #ffe79ab0; padding-inline: 26px; }
+  .home-invite-actions .kd-button:first-child { color: #ffd183; }
   .play-game .online-actions .kd-button::before, .play-game .online-actions .kd-button::after { content: none; }
 
   /* Large text turns the difficulty row into a list and hides the sliding tab: the brass goes on the chosen row */

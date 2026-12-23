@@ -38,6 +38,8 @@ See `src/interface/play/seals.ts:6–15,45–66`, `src/interface/play/seal-table
 
 ## Oak Gate: what the controls are made of
 
+The owner has seen the match in this style and asked to carry it on. The menus follow it and await owner review.
+
 The match and the menus are parts of one castle gate. Each material has one meaning on every screen.
 
 | Material | Use |
