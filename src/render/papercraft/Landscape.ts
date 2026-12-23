@@ -3,11 +3,23 @@ import './Landscape.css';
 // Every plane moves for the same interval. Track one, without reading computed
 // styles or changing the DOM on ordinary taps (the picker needs a clean layout).
 const shifting = new WeakSet<Element>();
+const gust = new Set(['kd-pennant', 'kd-wave', 'kd-coal', 'kd-brazier', 'kd-sky']);
+
+/** A change of turn catches the banner and carries sparks up from the steps.
+ * Let one gust finish if turns come quickly. Only water and mist keep moving. */
+export function stir(animations: Animation[]) {
+  for (const animation of animations) {
+    if (animation.playState === 'finished' && gust.has((animation as CSSAnimation).animationName)) animation.play();
+  }
+}
+
 function trackShift(event: TransitionEvent) {
   if (event.target !== event.currentTarget || event.propertyName !== 'translate') return;
   const cliff = event.currentTarget as Element;
-  if (event.type === 'transitionrun') shifting.add(cliff);
-  else shifting.delete(cliff);
+  if (event.type === 'transitionrun') {
+    shifting.add(cliff);
+    stir(cliff.parentElement?.getAnimations?.({ subtree: true }) ?? []);
+  } else shifting.delete(cliff);
 }
 
 // Touches on the grid suppress :active. A rematch can move this host into a new

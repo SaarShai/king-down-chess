@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { dressLanding, steadyOnPress } from './Landscape';
+import { dressLanding, steadyOnPress, stir } from './Landscape';
 
 // CSS supplies all movement. Transition events tell us when a tap can cut it short.
 class Layer extends EventTarget {
@@ -72,4 +72,12 @@ it('leaves layout untouched on normal taps and cuts the returning view short onl
   shift('transitionend');
   tap();
   expect(writes).toBe(2);
+});
+
+it('starts a fresh breeze without restarting moving cloth or replaying other effects', () => {
+  const played: string[] = [];
+  const effect = (animationName: string, playState = 'finished') =>
+    ({ animationName, playState, play: () => played.push(animationName) }) as unknown as Animation;
+  stir([effect('kd-pennant'), effect('kd-wave', 'running'), effect('kd-coal'), effect('kd-shot')]);
+  expect(played).toEqual(['kd-pennant', 'kd-coal']);
 });
