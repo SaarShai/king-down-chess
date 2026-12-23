@@ -70,6 +70,7 @@ import { cardUsed, handShifts } from './rival/hand';
 import { FIRST_BATTLE, BATTLE_LEVEL, battleAt, battleDraft, type Battle } from './first/battle';
 import { battleAgain, crownTurn, isBattle, levelIn, playOpens } from './first/path';
 import { crownOffer } from './yield';
+import { passOn } from './muster/press';
 import { armedCost, costTag, targetCue, cardCondition, cardLine, chainPrompt, pieces, powerLines, slipMove, stagedSlip, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, rematchLine, resultSheet, resultText, crownLine } from './texts';
 import { readingText, checkLines, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText, panelText } from './texts';
 import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheetMotion, trackCard, time } from './motion';
@@ -1756,7 +1757,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   } else if (fromHome) { root.querySelectorAll('.play-game').forEach(node => node.remove()); screen.style.visibility = 'hidden'; root.append(screen); }
   else root.replaceChildren(screen);
   const onArtError = () => { if (host === boardHost && document.body.dataset.page === 'game') artFailed(generation); };
-  const mounted = boardStyle, view = keep ?? boardCode!.mountBoard(host, square => { if (!pieceHeld(square)) tap(square); }, {
+  const mounted = boardStyle, view = keep ?? boardCode!.mountBoard(host, square => { if (!pieceHeld(square) && (!onlyMovers || draft.options(square).length)) tap(square); }, {
     liveInput: true, quiet: true, plainMarks: true, daylight: true, initialBoardArt: skinUrl, progressiveArt, prepareDrag: preparePieceDrag,
     soloResult: () => !onlineActive && ended && !gauntletPrompt,
     engine: ({ paper: 'papercraft', classic: 'painted', pixel: 'pixel' } as const)[mounted],
@@ -1855,7 +1856,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     cells[cursor].focus({ preventScroll: true });
   }
   if (versus) await versus;
-  if (arrives && own === generation && !fault) await armiesArrive(own, arrival);
+  const press = arrives && own === generation && !fault ? await armiesArrive(own, arrival) : undefined;
   if (own === generation && !onlineActive && !ended) enteredAt = performance.now();
   if (own === generation && fault) focusFault();
   if (own === generation && announcement === entryAnnouncement && !notice && !fault) {
@@ -1864,17 +1865,23 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   }
   // The computer moves first in a Dark game, and after Continue on its turn. Wait for the first board frame.
   if (own === generation && !onlineActive && !arrangement && !fault && !finished && game.pos.turn === cpu() && game.status === 'playing') void reply();
+  if (press && own === generation && !fault) {
+    onlyMovers = true;
+    try { passOn(press); } finally { onlyMovers = false; }
+  }
 }
-/** The entrance of a battle, or the whole army after it. Any press ends it, and a board without it starts at once. */
-async function armiesArrive(own: number, arrival: StartOptions['arrival']) {
+/** The press that ended an entrance reaches a piece only if the player can move it. Anywhere else on the board it was a skip. */
+let onlyMovers = false;
+/** The entrance of a battle, or the whole army after it. Any press ends it and comes back, and a board without it starts at once. */
+async function armiesArrive(own: number, arrival: StartOptions['arrival']): Promise<MouseEvent | undefined> {
   const muster = await import('./muster').catch(() => null);
   if (!muster || own !== generation) return;
-  await new Promise<void>(resolve => {
-    const common = { board: boardHost, player, motion, sound, symbols: pieceView === 'symbols', onDone: () => { endArrival = null; resolve(); } };
+  return new Promise(resolve => {
+    const common = { board: boardHost, player, motion, sound, symbols: pieceView === 'symbols', onDone: (press?: MouseEvent) => { endArrival = null; resolve(press); } };
     const king = cpu();
     const run = typeof arrival === 'object' ? muster.playWholeArmy({ ...common, from: arrival.from, fromPlayer: arrival.player, to: game.pos })
       : muster.playEntrance({ ...common, voices: arena.voices, position: game.pos, king: game.rules.kings[king]?.king ?? PLAIN_KINGS[king], short: arrival === 'short' });
-    endArrival = () => { run.dispose(); resolve(); };
+    endArrival = () => { run.dispose(); resolve(undefined); };
   });
 }
 /** The art cannot load: one safe next step, Try again. The game, its staged steps and its save stay. */

@@ -13,7 +13,8 @@ interface Common {
   motion: Pace;
   sound: boolean;
   voices?: boolean;
-  onDone(): void;
+  /** `press`: the click or tap that ended the entrance (press.ts). A key and the end of the time give none. */
+  onDone(press?: MouseEvent): void;
 }
 type Entrance = Common & { position: Position; king: KingName; line?: string; short?: boolean };
 type Whole = Common & { from: Position; to: Position; fromPlayer?: Color };
@@ -27,7 +28,7 @@ function play(options: Entrance | Whole) {
   const control = new AbortController(), { signal } = control;
   let frame = 0, timer = 0, lights: ReturnType<typeof light> | undefined, quiet: (() => void) | undefined;
   const actors: Actor[] = [];
-  function close(notify: boolean) {
+  function close(notify: boolean, press?: MouseEvent) {
     if (signal.aborted) return;
     control.abort();
     cancelAnimationFrame(frame);
@@ -40,7 +41,7 @@ function play(options: Entrance | Whole) {
       for (const actor of actors) actor.restore();
       stage.clear();
     }
-    if (notify) options.onDone();
+    if (notify) options.onDone(press);
   }
   const finish = () => close(true);
   const handle = { finish, dispose: () => close(false) };
@@ -63,7 +64,8 @@ function play(options: Entrance | Whole) {
   function skip(e: Event) {
     e.stopImmediatePropagation();
     e.preventDefault();
-    finish();
+    // A click with no detail came from a key or a screen reader.
+    close(true, e.type === 'click' && (e as MouseEvent).detail > 0 ? e as MouseEvent : undefined);
   }
   // The veil owns pointerdown and pointerup. Its click cannot land on a square.
   window.addEventListener('click', skip, listen);
