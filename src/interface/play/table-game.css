@@ -523,6 +523,9 @@ body[data-page=game] #app { background: var(--night); }
 }
 .play-game[data-rival][data-form=compact] .play-opp .play-opponent-name { font-size: min(1.04rem, 6cqw, 18px); }
 .play-game[data-rival][data-form=compact] .play-opp .opponent-clock { font-size: min(.94rem, 6cqw, 16px); }
+@container opponent (width < 21rem) {
+  .play-game[data-rival][data-form=tall] .play-opp .play-opponent-name { font-size: clamp(15px, 4.55cqw, 20px); }
+}
 .play-game[data-form=wide] .play-card { max-width: 90px; }
 .play-game[data-form=wide] .play-hand { width: 100%; }
 @media (max-height: 685px) {
@@ -662,18 +665,21 @@ body[data-page=game] #app { background: var(--night); }
 /* The second portrait row occupies the empty move slip on small landscape screens. */
 .play-game[data-layout=wide] .play-own:has(.piece-finder:not([inert])) { z-index: 3; }
 .piece-finder {
-  --portrait: clamp(46px, 16cqw, 80px);
+  --portrait: clamp(max(46px, 3rem), 16cqw, 80px);
   display: flex; gap: clamp(2px, 1cqw, 6px); flex: 1; align-self: stretch; justify-content: end; align-items: center;
   min-width: 0; touch-action: none; -webkit-touch-callout: none;
 }
 .piece-finder[hidden] { display: none; }
 .piece-finder button {
+  container-type: inline-size; grid-template-columns: minmax(0, 1fr);
   display: grid; position: relative; place-items: center; grid-template-rows: minmax(0, 1fr) auto; gap: 2px;
   flex: 0 1 var(--portrait); min-width: 0; height: clamp(44px, 100%, 91px); min-height: 44px;
   appearance: none; background: transparent; padding: 2px 0; border: none; border-radius: 7px; color: var(--silver);
   font: 700 clamp(.73rem, 3.9cqw, 1rem)/1.1 var(--font-reading); text-transform: none; letter-spacing: 0; cursor: pointer;
   touch-action: none; -webkit-user-select: none; user-select: none; transition: background .14s, color .14s;
 }
+/* Leave room for the longest name, Maester, even when six portraits share the row. */
+.piece-finder button span { font-size: min(1em, 29cqw); white-space: nowrap; }
 .piece-finder img {
   width: 100%; height: 100%; min-height: 0; object-fit: contain; pointer-events: none;
   filter: drop-shadow(0 3px 2px #0017); transition: translate .2s var(--glide);
@@ -694,7 +700,7 @@ body[data-page=game] #app { background: var(--night); }
 @container army (width < 464px) {
   .piece-finder[data-size='6'] button { font-size: .88rem; }
 }
-@container army (width < 410px) {
+@container army (width < max(410px, 22rem)) {
   .play-player-name:has(~ .piece-finder:is([data-size='5'],[data-size='6'])) { display: none; }
 }
 @container army (width < 350px) {
@@ -710,6 +716,7 @@ body[data-page=game] #app { background: var(--night); }
 }
 
 @container army (width < 280px) {
+  .play-player-name:has(~ .piece-finder[data-size='3']) { display: none; }
   .play-game[data-layout=wide] .piece-finder[data-size='6']:not([inert]) {
     display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2px; height: 90px;
     align-self: flex-start;
