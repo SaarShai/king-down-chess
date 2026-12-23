@@ -760,9 +760,23 @@ it('The guest landing: Join as guest with the switch on and no account; as on ma
     await poll(() => ended.locator('.people-landing h2').textContent()).toBe('This invite has ended');
     expect(await ended.locator('.people-landing').innerText()).toContain('Invites last 7 days. Your friend can send you a new one.');
     expect(await ended.locator('.people-landing .kd-button').allTextContents()).toEqual(['Play Bot Brain', 'Home']);
+    expect(await ended.locator('.people-landing').innerText()).toContain('Do you play this game already? Open the link in the browser where you joined.');
     await ended.getByRole('button', { name: 'Play Bot Brain' }).click();
     expect(await calls(ended)).toContain('playBot');
   } finally { await ended.close(); }
+});
+
+it('The guest landing: a friend whose guest seat is refused reads why the page now asks for an account', async () => {
+  // The host did not allow guests (the default), or the operator closed guest seats while this page was open.
+  for (const state of ['landing-guest-refused', 'landing-guest-closed']) {
+    const page = await open(state);
+    try {
+      await page.locator('[data-guest="play"]').click();
+      await poll(() => page.locator('.people-landing .kd-button[data-kind="main"]').allTextContents(), { message: state }).toEqual(['Sign in to join']);
+      expect(await page.locator('.people-landing [role="status"]').textContent(), state).toBe('This game needs an account. Sign in to join.');
+      expect(await page.locator('.people-landing').innerText(), state).not.toContain('No account needed');
+    } finally { await page.close(); }
+  }
 });
 
 it('Recovery: another account asks one check before the sign-out; a gone game goes back to Play', async () => {
