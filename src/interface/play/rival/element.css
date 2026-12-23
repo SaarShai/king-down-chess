@@ -29,13 +29,46 @@
   inset: 1% auto auto 31%; width: 38%; aspect-ratio: 190 / 235;
 }
 .rival-seat[data-pose=frost] .rival-eyes { inset: 56.5% 25% 36.5%; }
-.rival-seat:is([data-pose=earth], [data-pose=frost]) .rival-flare { inset: 58% -25% 35%; }
+.rival-seat:is([data-pose=earth], [data-pose=frost], [data-pose=flame], [data-pose=sky]) .rival-flare { inset: 58% -25% 35%; }
 .rival-seat[data-pose=frost] .rival-release {
   inset: 23% auto auto -10%; width: 110%; height: 76%; opacity: 0; transform-origin: 55% 24%;
   mask-image: linear-gradient(#000 72%, transparent 90%), linear-gradient(90deg, #000 40%, transparent 53%);
 }
 .play-game[data-rival=frost] { --power-light: #54eaff; }
 .rival-seat[data-pose=frost] .rival-charge { inset: auto auto 23% 22%; width: 19%; aspect-ratio: 124 / 175; }
+.rival-seat[data-pose=flame] .rival-armour { inset: 25% 0 auto; aspect-ratio: 480 / 368; mask-image: none; }
+.rival-seat[data-pose=flame] .rival-grip {
+  clip-path: polygon(25% 86%, 25% 69%, 73% 69%, 74% 100%, 25% 100%); transform-origin: 50% 90%;
+}
+.rival-seat[data-pose=flame] .rival-neck { inset: 2% auto auto 30%; width: 40%; aspect-ratio: 198 / 232; }
+.rival-seat[data-pose=flame] .rival-eyes { inset: 59% 21% 34%; }
+.rival-seat[data-pose=flame] .rival-eye { width: 44%; rotate: 16deg; }
+.rival-seat[data-pose=flame] .rival-eye + .rival-eye { rotate: -16deg; }
+.rival-seat[data-pose=flame] .rival-release {
+  inset: 26% auto auto 50%; translate: -50% 0; width: 145%; height: 70%; transform-origin: 50% 36%; opacity: 0;
+  mask-image: linear-gradient(#000 79%, transparent);
+}
+[data-form=wide] .rival-seat[data-pose=flame] .rival-release { width: min(145%, 56cqw); }
+.play-game[data-form=wide][data-rival=flame] .play-opp:has(.play-power) .rival-seat { left: 54%; }
+.play-game[data-rival=flame] { --power-light: #ff6e12; }
+.rival-seat[data-pose=flame] .rival-charge { inset: auto auto 14% 36%; width: 28%; aspect-ratio: 144 / 182; }
+.rival-seat[data-pose=sky] .rival-armour { inset: 24% 0 auto; aspect-ratio: 480 / 366; mask-image: none; }
+.rival-seat[data-pose=sky] .rival-grip {
+  clip-path: polygon(57% 52%, 68% 47%, 80% 74%, 77% 85%, 56% 68%); transform-origin: 73% 78%;
+}
+.rival-seat[data-pose=sky] .rival-neck { inset: 1% auto auto 30.5%; width: 39%; aspect-ratio: 198 / 251; }
+.rival-seat[data-pose=sky] .rival-eyes { inset: 56% 20% 37%; }
+.rival-seat[data-pose=sky] .rival-eye { width: 42%; rotate: 16deg; }
+.rival-seat[data-pose=sky] .rival-eye + .rival-eye { rotate: -16deg; }
+.rival-seat[data-pose=sky] .rival-release {
+  inset: 28% auto auto 50%; translate: -50% 0; width: min(177%, 44cqw); height: 69%; opacity: 0; transform-origin: 50% 17%;
+  mask-image: linear-gradient(#000 72%, transparent 100%);
+}
+[data-form=wide] .rival-seat[data-pose=sky] .rival-release { width: min(184%, 74cqw); }
+.rival-seat[data-pose=sky] .rival-guard { inset: -4% auto auto 4%; }
+.rival-seat[data-pose=sky] .rival-charge { inset: auto auto 16% 12%; width: 34%; aspect-ratio: 1; }
+.rival-seat[data-pose=sky] .rival-charge::before { inset: -7% -24% -11%; opacity: .75; }
+.play-game[data-rival=stratus] { --power-light: #6edfff; }
 .play-opp:has(.play-power[data-spent=true]) .rival-charge { display: none; }
 .rival-charge::before, .rival-flight::before {
   content: ''; position: absolute; inset: -24% -47% -36%;
@@ -54,11 +87,11 @@
   mask-image: linear-gradient(90deg, transparent, #000 94%);
   clip-path: polygon(0 50%, 100% 0, 94% 50%, 100% 100%);
 }
-.play-game:is([data-rival=mud], [data-rival=frost]) .rival-order path { fill: #fffde6; }
-.play-game:is([data-rival=mud], [data-rival=frost]) .rival-order path:first-child {
+.play-game[data-rival]:not([data-rival=shadow], [data-rival=spirit]) .rival-order path { fill: #fffde6; }
+.play-game[data-rival]:not([data-rival=shadow], [data-rival=spirit]) .rival-order path:first-child {
   fill: none; stroke: var(--power-light); stroke-opacity: .32;
 }
-.play-game:is([data-rival=mud], [data-rival=frost]) .rival-order span {
+.play-game[data-rival]:not([data-rival=shadow], [data-rival=spirit]) .rival-order span {
   background: radial-gradient(closest-side, white 3%, #fffae6 12%, var(--power-light) 27%, transparent);
 }
 .rival-seat:is([data-hidden], [data-check=player]) .rival-charge img { animation-play-state: paused; }

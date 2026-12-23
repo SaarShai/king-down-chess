@@ -3,7 +3,7 @@ import { Game } from '../../../game';
 import { parseSq } from '../../../rules/engine';
 import type { DramaMove } from '../drama';
 import { sentence } from '../texts';
-import { arc, castFlight, defend, signal, source } from './element';
+import { arc, castFlight, defend, release, signal, source } from './element';
 import { costume } from './gaze';
 
 const freeze: DramaMove = { yours: false, by: 0, from: 34, to: 34, piece: 'queen',
@@ -30,6 +30,46 @@ it('braces for a visible spell and leaves a capture to the impact reaction', () 
   expect(defend({ ...mine, captured: [{ square: 42, side: 1, piece: 'pawn' }] })).toBe(0);
 });
 
+it('keeps the Flame King’s fire for his power and sends both fire powers to the king', () => {
+  for (const you of [0, 1] as const) {
+    const team = you ? '-w' : '-b';
+    expect(costume({ kings: ['Flame', 'Flame'], you }))
+      .toMatchObject({ body: 'embers' + team, head: 'flame' + team, release: 'flare' + team, guard: 'parry' + team, charge: 'fire' });
+    for (const name of ['Strike', 'Haste'] as const) {
+      const cast = { ...freeze, by: you ? 0 as const : 1 as const, cast: { ...freeze.cast!, name } };
+      expect(source(cast)).toContain(you ? ' White King"' : ' Black King"');
+      expect(signal(cast, false)).toBe('cast');
+      expect(signal({ ...cast, cast: null }, false)).toBeNull();
+    }
+  }
+});
+
+it('carries both Flight and Sacrifice to the Sky King who casts them on the board', () => {
+  for (const you of [0, 1] as const) {
+    const team = you ? '-w' : '-b';
+    expect(costume({ kings: ['Stratus', 'Stratus'], you }))
+      .toMatchObject({ body: 'horizon' + team, head: 'stratus' + team, release: 'soar' + team,
+        guard: 'shelter' + team, charge: 'wings' });
+    const from = you ? 9 : 49;
+    for (const name of ['Flight', 'Sacrifice'] as const) {
+      const move: DramaMove = { ...freeze, by: you ? 0 : 1, piece: 'pawn', from, to: name === 'Flight' ? 34 : from,
+        cast: { kind: 'power', name, via: null } };
+      expect(source(move)).toBe(`.play-square[aria-label$=" ${you ? 'White' : 'Black'} King"]`);
+      expect(signal(move, false)).toBe('cast');
+    }
+  }
+});
+
+it('keeps the Sacrifice card on the Pawn without a second order from the king', () => {
+  for (const by of [0, 1] as const) {
+    const from = by ? 49 : 9;
+    const move: DramaMove = { ...freeze, by, piece: 'pawn', from, to: from,
+      cast: { kind: 'card', name: 'Sacrifice', via: null } };
+    expect(source(move)).toBe(`.play-square[data-square="${from}"]`);
+    expect(signal(move, false)).toBeNull();
+  }
+});
+
 it('makes a distinct gesture for each public action without echoing a card or the player', () => {
   expect(signal(freeze, false)).toBe('cast');
   expect(signal({ ...freeze, yours: true }, false)).toBeNull();
@@ -39,6 +79,14 @@ it('makes a distinct gesture for each public action without echoing a card or th
   expect(signal(step, true)).toBe('advance');
   expect(signal({ ...step, piece: null }, true)).toBeNull();
   expect(signal({ ...step, captured: [{ square: 42, side: 1, piece: 'pawn' }] }, false)).toBe('attack');
+});
+
+it('holds an open hand through a long cast at both speeds, without holding ordinary moves', () => {
+  for (const rate of [.5, 1]) {
+    expect(release('cast', rate)).toEqual({ duration: 900 * rate, fill: 'forwards' });
+    expect(release('attack', rate).fill).toBe('none');
+    expect(release('advance', rate).fill).toBe('none');
+  }
 });
 
 it('hands Leap and Freeze to their on-board kings and a plain order to the piece', () => {
