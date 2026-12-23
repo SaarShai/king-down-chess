@@ -2,6 +2,7 @@ import { S, typeOf, type Color, type Move, type Position } from '../../rules/eng
 import { guideBounds, paperProjection, squareQuad, type Point, type ScreenOf } from './board-cursor';
 import type { Label } from './piece-names';
 import type { MarkAction } from './marks';
+import { blocks } from './pixel-marks';
 import { targetOf } from './turn';
 
 type Cue = 'inspect' | 'attack' | 'actor' | 'move' | 'capture' | 'special' | 'both';
@@ -50,10 +51,20 @@ const svg = <T extends keyof SVGElementTagNameMap>(name: T, attributes: Record<s
 const point = (p: Point) => p.x.toFixed(1) + ',' + p.y.toFixed(1);
 const between = (p: Point, q: Point, t: number) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
 
+/** One mark on the pixel board. `ink` replaces the colour of its kind. */
+const drawn = (strokes: readonly (readonly [Point, Point])[], wide: number, grain: number, kind = '', ink = '') =>
+  svg('path', { d: blocks(strokes, wide, grain), class: ('guide-px ' + kind).trim(), ...ink && { style: '--mark:' + ink } });
+
 /** The corners of one square. `points` are its four corners in order; `only` keeps one of them. */
-function cornerMark(points: Point[], kind: string, wash: boolean, only?: number) {
+function cornerMark(points: Point[], kind: string, wash: boolean, only?: number, grain = 0) {
   const group = svg('g', { class: 'guide-' + kind });
   if (wash) group.append(svg('polygon', { points: points.map(point).join(' ') }));
+  if (grain) {
+    const strokes = points.flatMap((p, i) => only !== undefined && i !== only ? [] :
+      [[p, between(p, points[(i + 3) % 4], .22)], [p, between(p, points[(i + 1) % 4], .22)]] as [Point, Point][]);
+    group.append(drawn(strokes, 5 * grain, grain, 'guide-edge'), drawn(strokes, 3 * grain, grain));
+    return group;
+  }
   const d = points.map((p, i) => only !== undefined && i !== only ? '' :
     `M${point(between(p, points[(i + 3) % 4], .22))}L${point(p)} ${point(between(p, points[(i + 1) % 4], .22))}`).join('');
   group.append(svg('path', { d, class: 'guide-edge' }), svg('path', { d }));
@@ -74,6 +85,8 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
   const canvas = board?.querySelector?.('canvas'), bounds = canvas && guideBounds.get(canvas);
   const box = bounds?.grid ?? host.getBoundingClientRect();
   const paper = board ? paperProjection(bounds?.canvas) : null;
+  // The pixel board gives its marks the size of one art pixel (PixelValley.ts).
+  const grain = board?.getAttribute?.('data-figures') === 'pixel' ? parseFloat(document.documentElement.style.getPropertyValue('--art-pixel')) || 0 : 0;
   const cache = new Map<number, Point>();
   const at: ScreenOf = s => {
     const seen = cache.get(s);
@@ -84,7 +97,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
     cache.set(s, center);
     return center;
   };
-  const key = [pickNames, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}`)].join('|');
+  const key = [pickNames, grain, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}`)].join('|');
   if (layer?.dataset.key === key) return;
   if (!layer) {
     layer = svg('svg', { class: 'turn-guides', 'aria-hidden': 'true', focusable: 'false' });
@@ -93,7 +106,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
   function corners(square: number, kind: string, wash = false) {
     const c = at(square);
     const points = squareQuad(square, at).map(p => between(c, p, .89));
-    const group = cornerMark(points, kind, wash, kind === 'special' ? player ? 1 : 3 : undefined);
+    const group = cornerMark(points, kind, wash, kind === 'special' ? player ? 1 : 3 : undefined, grain);
     group.setAttribute('data-cell', String(square));
     art.append(group);
   }
@@ -104,6 +117,14 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
       const a = at(route[i - 1]), b = at(route[i]);
       const length = Math.hypot(b.x - a.x, b.y - a.y);
       if (length < 1) continue;
+      if (grain) {
+        const reach = 1 - unit * .31 / length, tip = between(a, b, reach), tick = unit * .12, ux = (b.x - a.x) / length * tick, uy = (b.y - a.y) / length * tick;
+        const line: [Point, Point][] = [[a, tip], [tip, { x: tip.x - ux + uy, y: tip.y - uy - ux }], [tip, { x: tip.x - ux - uy, y: tip.y - uy + ux }]];
+        const start: [Point, Point][] = [[a, a]], mark = svg('g', { class: 'guide-route' }), wide = 2 * Math.max(3.5, unit * .095);
+        mark.append(drawn(line, 5 * grain, grain, 'guide-edge'), drawn(start, wide + 2 * grain, grain, 'guide-edge'), drawn(line, 3 * grain, grain), drawn(start, wide, grain));
+        art.append(mark);
+        continue;
+      }
       const group = svg('g', { class: 'guide-route', transform: `translate(${point(a)}) rotate(${Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI})` });
       const tip = length - unit * .31, tick = unit * .12;
       const d = `M${unit * .14} 0H${tip}m-${tick} -${tick}L${tip} 0l-${tick} ${tick}`;
@@ -121,12 +142,19 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
       const [a, b] = player ? corners.slice(2) : corners;
       const d = `M${point(between(a, b, .19))}L${point(between(b, a, .19))}`;
       const mark = svg('g', { class: 'guide-attack', 'data-cell': s });
-      mark.append(svg('polygon', { points: corners.map(point).join(' ') }),
-        svg('path', { d, pathLength: 13 }), svg('path', { d, pathLength: 13 }));
+      mark.append(svg('polygon', { points: corners.map(point).join(' ') }));
+      if (grain) {
+        const from = between(a, b, .19), to = between(b, a, .19), dashes = [0, 5, 10].map(n => [between(from, to, n / 13), between(from, to, (n + 3) / 13)] as const);
+        mark.append(drawn(dashes, 5 * grain, grain, '', '#302950'), drawn(dashes, 3 * grain, grain, '', '#e1d8ff'));
+      } else mark.append(svg('path', { d, pathLength: 13 }), svg('path', { d, pathLength: 13 }));
       art.append(mark);
     } else if (kind === 'move') {
       const dot = svg('g', { class: 'guide-move', 'data-cell': s });
-      dot.append(svg('circle', { cx: x, cy: y, r: unit * .158 }), svg('circle', { cx: x, cy: y, r: unit * .085 }));
+      if (grain) {
+        const here = [[{ x, y }, { x, y }]] as const, wide = unit * .25, core = unit * .14;
+        dot.append(drawn(here, wide + 2 * grain, grain, '', '#102d34'), drawn(here, wide, grain, '', '#e8e6bd'),
+          drawn(here, core + 2 * grain, grain, '', '#102d34'), drawn(here, core, grain, '', '#166268'));
+      } else dot.append(svg('circle', { cx: x, cy: y, r: unit * .158 }), svg('circle', { cx: x, cy: y, r: unit * .085 }));
       art.append(dot);
     } else {
       corners(s, kind, true);
@@ -134,7 +162,13 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
         const corner = squareQuad(s, at)[player ? 3 : 1];
         const p = between({ x, y }, corner, .64);
         const size = Math.max(5, unit * .115);
-        art.append(svg('path', { d: `M${p.x} ${p.y - size}l${size} ${size}-${size} ${size}-${size}-${size}Z`, class: 'guide-gem' }));
+        if (grain) {
+          const n = Math.round(size / grain), rows = (r: number) => Array.from({ length: 2 * r + 1 }, (_, i) => {
+            const half = (r - Math.abs(i - r)) * grain, row = p.y + (i - r) * grain;
+            return [{ x: p.x - half, y: row }, { x: p.x + half, y: row }] as const;
+          });
+          art.append(drawn(rows(n + 1), grain, grain, 'guide-gem', '#ecffff'), drawn(rows(n - 1), grain, grain, 'guide-gem', '#008d89'));
+        } else art.append(svg('path', { d: `M${p.x} ${p.y - size}l${size} ${size}-${size} ${size}-${size}-${size}Z`, class: 'guide-gem' }));
       }
     }
   }

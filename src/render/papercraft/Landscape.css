@@ -6,7 +6,7 @@
     height: calc(var(--board) * 1.78);
     inset: min(0px, calc(var(--board-y) - var(--board) * .098)) auto auto calc(var(--board-x) - var(--board) * .55);
     background: linear-gradient(90deg, #061f33cc, #06223851 21%, transparent 45%, transparent 53%, #04192a55 60%, #051822c4 72%, #0418249e),
-      linear-gradient(transparent 7%, #03162240 31%, #03131dc7 73%), url('/ui/papercraft/valley.webp') center / 100% 100% no-repeat;
+      linear-gradient(transparent 7%, #03162240 31%, #03131dc7 73%), var(--art-valley, url('/ui/papercraft/valley.webp')) center / 100% 100% no-repeat;
     opacity: 1;
     mask-image: linear-gradient(90deg, transparent, #000 14%, #000 85%, transparent),
       linear-gradient(#000 78%, transparent);
@@ -31,7 +31,7 @@
       height: calc(var(--board) * .4);
       inset: calc(var(--board-y) - var(--board) * .33) auto auto calc(var(--board-x) - var(--board) * .14);
       background: linear-gradient(90deg, #02202d77 17%, transparent 32%, transparent 78%, #041e2d91),
-        url('/ui/papercraft/crossing.webp') center / 100% 100% no-repeat;
+        var(--art-crossing, url('/ui/papercraft/crossing.webp')) center / 100% 100% no-repeat;
       opacity: 1;
       mask-image: linear-gradient(90deg, transparent, #000 10%, #000 94%, transparent),
         linear-gradient(transparent, #0007 38%, #000 64%, #000 96%, transparent);
@@ -119,7 +119,7 @@
   height: calc(var(--cloth) * .09);
   background: #070a1c8c;
   mask: linear-gradient(#000 0 0) left top / max(2px, 2.6%) 100% no-repeat,
-    url('/ui/papercraft/standard.webp') left bottom / 100% 58% no-repeat;
+    var(--art-standard, url('/ui/papercraft/standard.webp')) left bottom / 100% 58% no-repeat;
   transform-origin: left top;
   transform: skewX(-61.5deg);
 }
@@ -137,7 +137,7 @@
   left: calc(100% - .75px);
   width: calc(var(--cloth) * .32);
   transform-origin: left center;
-  background: url('/ui/papercraft/standard.webp') no-repeat 0 0 / var(--cloth) 100%;
+  background: var(--art-standard, url('/ui/papercraft/standard.webp')) no-repeat 0 0 / var(--cloth) 100%;
 }
 .kd-silk { left: 42%; top: 1%; width: calc(var(--cloth) * .36); }
 .kd-fold { background-position-x: calc(var(--cloth) * -.36); }
@@ -171,7 +171,7 @@
       left: 38%;
       width: 38%;
       height: 5%;
-      background: url('/ui/papercraft/valley.webp') 39% 0 / 700% auto;
+      background: var(--art-valley, url('/ui/papercraft/valley.webp')) 39% 0 / 700% auto;
       mask-image: radial-gradient(ellipse 50% 49%, #000 10%, transparent);
       animation: kd-sky 3.6s linear both;
     }
@@ -233,7 +233,7 @@
   position: absolute;
   pointer-events: none;
   z-index: -2;
-  background: url('/ui/papercraft/river.webp') center / 100% 100% no-repeat;
+  background: var(--art-river, url('/ui/papercraft/river.webp')) center / 100% 100% no-repeat;
   opacity: .9;
 }
 .kd-river.west {
@@ -266,7 +266,7 @@
   height: calc(var(--bank) + var(--room) * .19 - 54%);
   background:
     radial-gradient(ellipse 80% 9% at 52% 94%, #c4f0ed8f, transparent),
-    url('/ui/papercraft/river.webp') calc(var(--channel) * .63 - var(--board) * .101) top / calc(var(--board) * .7) 296% no-repeat;
+    var(--art-river, url('/ui/papercraft/river.webp')) calc(var(--channel) * .63 - var(--board) * .101) top / calc(var(--board) * .7) 296% no-repeat;
   mask-image: linear-gradient(transparent, #000 48%, #000 92%, transparent),
     linear-gradient(90deg, transparent, #000 32%, #000 73%, transparent);
   mask-composite: intersect;
@@ -289,7 +289,7 @@
     radial-gradient(ellipse .78% 2% at 66.1% 43%, #ffffd3 12%, #ffb332b3 32%, transparent),
     radial-gradient(ellipse 1.3% 3% at 61.8% 50.8%, #fffbc2 7%, #ffb332a8 26%, transparent),
     radial-gradient(ellipse 1% 2.4% at 59.6% 50.1%, #ffec9b 11%, #ffb332a8 29%, transparent),
-    url('/ui/papercraft/river.webp');
+    var(--art-river, url('/ui/papercraft/river.webp'));
   mask-image: linear-gradient(90deg, transparent, #000 16%, #000 82%, transparent),
     linear-gradient(transparent var(--cut), #000 calc(var(--cut) + 15%), #000 76%, transparent);
   mask-composite: intersect;
@@ -438,7 +438,7 @@
       radial-gradient(ellipse 29% 31% at 76% 42%, #ffdc5980, transparent);
   }
   .play-board-host[data-calm=false] .kd-cloud {
-    background-image: url('/ui/papercraft/crossing.webp');
+    background-image: var(--art-crossing, url('/ui/papercraft/crossing.webp'));
     background-size: 630% auto;
     background-position: 62% 52%;
     left: 62%;
@@ -472,7 +472,7 @@
   pointer-events: none;
   inset: 93% -8% auto;
   height: 17%;
-  background: linear-gradient(#070b18ed, #070c1944 13%, transparent 22%), url('/ui/papercraft/landing.webp') center top / 100% 114% no-repeat;
+  background: linear-gradient(#070b18ed, #070c1944 13%, transparent 22%), var(--art-landing, url('/ui/papercraft/landing.webp')) center top / 100% 114% no-repeat;
   mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent),
     linear-gradient(transparent, #000 7%, #000 81%, transparent);
   mask-composite: intersect;
@@ -495,7 +495,7 @@
   position: absolute;
   inset: 0 0 72%;
   background: linear-gradient(#050716ba 38%, #07091a77 49%, transparent 62%),
-    url('/ui/papercraft/landing.webp') 47% 19% / 145% 1020% no-repeat;
+    var(--art-landing, url('/ui/papercraft/landing.webp')) 47% 19% / 145% 1020% no-repeat;
   mask-image: linear-gradient(90deg, transparent 23.7%, #000 25.5%, #000 74.5%, transparent 76.3%),
     linear-gradient(#000 71%, transparent 90%);
   mask-composite: intersect;
@@ -546,4 +546,48 @@
   18%, 68% { opacity: .8; transform: scale(1.13) translateY(-4%); }
   38%, 80% { opacity: .49; transform: scale(1.04); }
   45%, 87% { opacity: .7; transform: scale(1.08) translateY(-2%); }
+}
+
+/* Pixel: the same valley on the figures' own grid (PixelValley.ts). Soft light has no place there,
+   so the mist and the glow go, and each glint is a hard block that steps from frame to frame. */
+.play-game:has(.play-board-host[data-figures=pixel]) {
+  --art-valley: var(--pixel-valley);
+  --art-crossing: var(--pixel-crossing);
+  --art-river: var(--pixel-river);
+  --art-landing: var(--pixel-landing);
+  --art-standard: var(--pixel-standard);
+  &::before, &::after, & .play-board-host::before, & :is(.kd-river, .kd-cliff, .kd-silk, .kd-fold, .kd-tail) {
+    image-rendering: pixelated;
+  }
+  & :is(.kd-cloud, .kd-mist, .kd-tread, .kd-coals, .kd-spray), & .kd-cliff::before, & .kd-cliff::after {
+    display: none;
+  }
+  & :is(.kd-silk, .kd-fold, .kd-tail) { animation-timing-function: steps(3); }
+  & .kd-river::before, & .kd-river::after {
+    background: linear-gradient(#fffdaa 0 0) 11% 16% / calc(var(--art-pixel) * 2) var(--art-pixel),
+      linear-gradient(#ffffff 0 0) 20% 13% / calc(var(--art-pixel) * 4) var(--art-pixel),
+      linear-gradient(#f1c881 0 0) 36% 17% / calc(var(--art-pixel) * 2) var(--art-pixel),
+      linear-gradient(#fffdaa 0 0) 39% 24% / calc(var(--art-pixel) * 4) var(--art-pixel),
+      linear-gradient(#ffffff 0 0) 53% 34% / calc(var(--art-pixel) * 2) var(--art-pixel),
+      linear-gradient(#f1c881 0 0) 61% 52% / calc(var(--art-pixel) * 4) var(--art-pixel),
+      linear-gradient(#fffdaa 0 0) 57% 59% / calc(var(--art-pixel) * 2) var(--art-pixel),
+      linear-gradient(#ffffff 0 0) 72% 72% / calc(var(--art-pixel) * 4) var(--art-pixel),
+      linear-gradient(#f1c881 0 0) 85% 86% / calc(var(--art-pixel) * 2) var(--art-pixel),
+      linear-gradient(#fffdaa 0 0) 94% 93% / calc(var(--art-pixel) * 4) var(--art-pixel);
+    background-repeat: no-repeat;
+    animation-timing-function: steps(2);
+  }
+  & .kd-river.west::after { background: none; }
+  & .kd-water { background: none; }
+  & .kd-water::before, & .kd-water::after {
+    background: linear-gradient(#c4e7e5 0 0) 44% 31% / var(--art-pixel) calc(var(--art-pixel) * 5),
+      linear-gradient(#ffffff 0 0) 68% 46% / var(--art-pixel) calc(var(--art-pixel) * 3),
+      linear-gradient(#c4e7e5 0 0) 69% 70% / var(--art-pixel) calc(var(--art-pixel) * 7),
+      linear-gradient(#ffffff 0 0) 32% 62% / var(--art-pixel) calc(var(--art-pixel) * 5),
+      linear-gradient(#c4e7e5 0 0) 39% 74% / var(--art-pixel) calc(var(--art-pixel) * 6),
+      linear-gradient(#ffffff 0 0) 55% 26% / var(--art-pixel) calc(var(--art-pixel) * 6),
+      linear-gradient(#c4e7e5 0 0) 49% 52% / var(--art-pixel) calc(var(--art-pixel) * 4);
+    background-repeat: no-repeat;
+    animation-timing-function: steps(3);
+  }
 }

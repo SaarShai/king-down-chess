@@ -7,6 +7,10 @@
     linear-gradient(transparent 3%, #000 10%, #000 96%, transparent 100%);
   mask-composite: intersect;
 }
+/* The pixel board breaks up its own edge into the valley, pixel by pixel. */
+.play-game .play-board .play-board-host[data-engine=papercraft][data-figures=pixel] canvas.kd-paper-board {
+  mask-image: none;
+}
 /* The selected corners are in the stone, behind the figure and its weapon. Keep full touch targets. */
 .play-board > .play-board-host[data-engine=papercraft][data-ready-piece]:has(> .kd-paper-board) ~ .turn-guides .guide-actor {
   visibility: hidden;
@@ -17,6 +21,7 @@
     transform-origin: center;
     transform: scale(.8);
   }
+  .guide-move:has(> .guide-px) { transform: none; }
   .guide-move circle:first-child { fill: #e8e6bd; stroke: #102d34; stroke-width: 1.9; }
   .guide-move circle:last-child { fill: #166268; stroke: #102d34; }
 }

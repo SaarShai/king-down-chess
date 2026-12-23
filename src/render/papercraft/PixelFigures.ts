@@ -8,6 +8,7 @@ import type { Sole } from './FootLight';
 import { TILE_SIZE, type PaperPieceHandle } from './types';
 import type { DrawnStrike, PixelPart, PixelPose, PixelSprite, PixelStage } from './PixelStage';
 import { PIECE_CHOREOGRAPHY } from './PaperCombat';
+import { PixelCourt } from './PixelCourt';
 import { PixelInk } from './PixelInk';
 import { PixelDust, PixelStrike, type Fighter } from './PixelStrike';
 import { atlasPoint } from './PixelPoints';
@@ -110,6 +111,7 @@ class PixelFigures implements PixelStage {
   /** The side the last blow came from; undefined for a shot. */
   blow?: number;
   private readonly ink: PixelInk;
+  private readonly stone: PixelCourt;
   private readonly strikes = new Set<PixelStrike>();
   private readonly dusts = new Set<PixelDust>();
 
@@ -123,6 +125,7 @@ class PixelFigures implements PixelStage {
     scene.renderer.initTexture(tex);
     this.ink = new PixelInk(tex, scene.canvas);
     scene.scene.add(this.ink.mesh);
+    this.stone = new PixelCourt(scene, () => { this.project(); return this.zoom; });
     this.timer = window.setInterval(() => {
       if (!active() || scene.paused || !this.figures.size) return;
       this.beat = (this.beat + 1) % 4;
@@ -214,6 +217,7 @@ class PixelFigures implements PixelStage {
     for (const strike of this.strikes) strike.paint(this.ink);
     this.ink.finish();
   }
+  court(on: boolean) { this.stone.show(on); }
   cancel() {
     for (const p of this.figures) {
       p.down = false;
@@ -231,6 +235,7 @@ class PixelFigures implements PixelStage {
     window.clearInterval(this.timer);
     for (const prop of this.props) prop.dispose();
     this.ink.dispose();
+    this.stone.dispose();
   }
 
   // Use the real lens for the anchor. Only measure the grid on layout changes.

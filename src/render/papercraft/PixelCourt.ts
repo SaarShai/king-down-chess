@@ -1,0 +1,130 @@
+import * as THREE from 'three';
+import type { PaperBoardScene } from './PaperBoardScene';
+import { BAYER, CUBE, paletteCube } from './PixelPalette';
+import { drawValley } from './PixelValley';
+
+const SIDE = 64;
+const RAMPS = [['#6d5647', '#8e7460', '#ab8f76', '#c0a588', '#d9c09c'], ['#22333f', '#31485a', '#40606f', '#507486', '#6d93a0']] as const;
+
+/** One stone face, drawn in five tones of its ramp: worn patches, pits, a crack and cut edges. */
+function drawStone(index: number): THREE.CanvasTexture | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = SIDE;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  const ramp = RAMPS[index < 3 ? 0 : 1];
+  let seed = 97 + index * 131;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, upTo = (n: number) => Math.floor(random() * n);
+  const block = (x: number, y: number, w: number, h: number, tone: number) => { g.fillStyle = ramp[tone]; g.fillRect(x, y, w, h); };
+  block(0, 0, SIDE, SIDE, 2);
+  // Worn patches are wider than tall, so they lie flat on the tilted board.
+  for (let i = 0; i < 5; i++) {
+    let x = 5 + upTo(42), w = 5 + upTo(9);
+    const y = 7 + upTo(46), tone = random() < .5 ? 3 : 1, rows = 2 + upTo(3);
+    for (let j = 0; j < rows; j++) {
+      block(x, y + 2 * j, Math.min(w, SIDE - 5 - x), 2, tone);
+      x = Math.max(4, x + upTo(5) - 2);
+      w = Math.max(3, w + upTo(6) - 3);
+    }
+  }
+  // The low sun lights the near lip of each pit.
+  for (let i = 0; i < 5; i++) {
+    const x = 6 + upTo(50), y = 7 + upTo(48);
+    block(x, y, 2, 2, 0);
+    block(x, y + 2, 2, 2, 3);
+  }
+  if (index % 3) {
+    const way = index % 2 ? 1 : -1;
+    let x = way > 0 ? 6 : 55, y = 12 + upTo(14);
+    for (let i = 0; i < 9; i++, x += way * 3) {
+      block(x, y, 3, 2, 0);
+      block(x, y + 2, 3, 2, 3);
+      if (random() < .55) y += 2;
+    }
+  }
+  // Cut edges. The sun is behind the far right corner.
+  block(0, 0, SIDE, 3, 4); block(SIDE - 3, 0, 3, SIDE, 4);
+  block(0, SIDE - 3, SIDE, 3, 1); block(0, 0, 3, SIDE, 1);
+  block(0, SIDE - 2, SIDE, 2, 0); block(SIDE - 3, SIDE - 3, 3, 3, 2); block(0, 0, 3, 3, 2);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.magFilter = map.minFilter = THREE.NearestFilter;
+  map.generateMipmaps = false;
+  return map;
+}
+
+/** Brings the finished stone board to the figures' own pixels, in one palette. It draws after every
+ * mark on the ground and before the figures, so the approved figures keep each of their texels. */
+export class PixelCourt {
+  private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly stones: THREE.Texture[] = [];
+  private readonly palette = new THREE.Data3DTexture(paletteCube(), CUBE, CUBE, CUBE);
+  private ground?: THREE.FramebufferTexture;
+  private valley = 0;
+  private readonly uniforms = { ground: { value: null as THREE.Texture | null }, palette: { value: this.palette }, size: { value: new THREE.Vector2() }, zoom: { value: 1 } };
+
+  constructor(private readonly scene: PaperBoardScene, zoom: () => number) {
+    for (let i = 0; i < 6; i++) { const stone = drawStone(i); if (stone) this.stones.push(stone); }
+    this.palette.needsUpdate = true;
+    const triangle = new THREE.BufferGeometry();
+    triangle.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    this.mesh = new THREE.Mesh(triangle, new THREE.ShaderMaterial({
+      uniforms: this.uniforms, transparent: true, blending: THREE.NoBlending, depthTest: false, depthWrite: false,
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: /* glsl */ `
+        precision highp sampler3D;
+        uniform sampler2D ground;
+        uniform sampler3D palette;
+        uniform vec2 size;
+        uniform float zoom;
+        const float order[16] = float[16](${BAYER.map(n => n + '.').join(',')});
+        void main() {
+          vec2 cell = floor(gl_FragCoord.xy / zoom);
+          vec4 c = vec4(0.);
+          for (int i = 0; i < 4; i++) c += texture2D(ground, (cell + vec2(i & 1, i >> 1)*.5 + .25) * zoom / size);
+          c *= .25;
+          // The landing breaks up into the valley at its outer edge.
+          vec2 at = (cell + .5) * zoom / size;
+          vec2 rim = smoothstep(vec2(0.), vec2(.0145,.04), min(at, vec2(1. - at.x, at.y)));
+          float solid = step(.5, c.a) * rim.x * rim.y * smoothstep(.03, .1, 1. - at.y);
+          ivec2 q = ivec2(cell) & 3;
+          if (solid <= (order[q.y*4 + q.x] + .5) / 16.) { gl_FragColor = vec4(0.); return; }
+          ivec3 k = ivec3(min(c.rgb / c.a, vec3(.999)) * ${CUBE}.);
+          gl_FragColor = vec4(texelFetch(palette, k, 0).rgb, 1.);
+        }`,
+    }));
+    this.mesh.name = 'kd-pixel-court';
+    this.mesh.renderOrder = 2.9;
+    this.mesh.frustumCulled = false;
+    this.mesh.raycast = () => {};
+    this.mesh.onBeforeRender = renderer => {
+      const { width, height } = scene.canvas;
+      if (this.ground?.image.width !== width || this.ground.image.height !== height) {
+        this.ground?.dispose();
+        this.uniforms.ground.value = this.ground = new THREE.FramebufferTexture(width, height);
+        this.ground.minFilter = this.ground.magFilter = THREE.LinearFilter;
+        this.uniforms.size.value.set(width, height);
+        window.clearTimeout(this.valley);
+        const { canvas } = scene, host = canvas.parentElement;
+        if (host) this.valley = window.setTimeout(() => void drawValley(host, zoom() * canvas.clientWidth / canvas.width), 60);
+      }
+      this.uniforms.zoom.value = zoom();
+      renderer.copyFramebufferToTexture(this.ground);
+    };
+  }
+
+  show(on: boolean): void {
+    if (on) this.scene.scene.add(this.mesh); else this.mesh.removeFromParent();
+    this.scene.setStones(on && this.stones.length ? this.stones : null);
+  }
+
+  dispose(): void {
+    window.clearTimeout(this.valley);
+    this.show(false);
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    this.palette.dispose();
+    this.ground?.dispose();
+    for (const stone of this.stones) stone.dispose();
+  }
+}

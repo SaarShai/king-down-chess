@@ -9,7 +9,7 @@ import { Spring } from './lib/paper-motion.js';
 import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
 import { CARD_THICKNESS, DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, FOOT_OFFSET_Z, sharedSpriteCache, UNITS_PER_BOARD_PX, type SpriteTextureCache } from './AnimatedPaperPiece';
 import { inlay, landing } from './Stonework';
-import { sunset } from './Sunset';
+import { evenLight, sunset } from './Sunset';
 import { footLight, addFootLight, type GroundedPiece } from './FootLight';
 import type { BoardFit } from './BoardFit';
 import { CAMERA_PITCH_DEG, DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE, Y_SCALE_RANGE } from './CardPose';
@@ -180,7 +180,15 @@ const LENS = {
 };
 
 export class PaperBoardScene implements PaperSceneHost {
-  pixels?: import('./PixelStage').PixelStage;
+  private figures?: import('./PixelStage').PixelStage;
+  get pixels() { return this.figures; }
+  /** The drawn figures bring their own stone. The printed board returns with the paper figures. */
+  set pixels(next) {
+    if (next === this.figures) return;
+    this.figures?.court(false);
+    this.figures = next;
+    next?.court(true);
+  }
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;
@@ -927,6 +935,7 @@ export class PaperBoardScene implements PaperSceneHost {
     if (old) { this.scene.remove(old); old.geometry.dispose(); old.material.dispose(); }
     this.scene.add(landing(d, top - 0.9 * S, this.paper, this.paving));
     if (d.corners) this.buildCorners(); else this.buildCoords(top - 0.12 * S + 0.003);
+    if (this.stones) this.layGrain();
   }
 
   private buildBoard(): void {
@@ -938,7 +947,7 @@ export class PaperBoardScene implements PaperSceneHost {
       if (map) { map.anisotropy = this.maxAniso(); this.tileMaps.push(map); }
       const mat = paperMaterial({ color: map ? '#ffffff' : base, map: map ?? this.paper.map, normalMap: this.paper.normalMap, normalScale: 0.26 });
       sunset(mat, 'stone');
-      mat.userData = { base, stone: map ?? null };
+      Object.assign(mat.userData, { base, stone: map ?? null });
       this.tileMats.push(mat);
       const run = new THREE.InstancedMesh(geo, mat, 32);
       // Bind the colour buffer before the first render so selection needs no new shader.
@@ -1173,6 +1182,30 @@ export class PaperBoardScene implements PaperSceneHost {
       bases.instanceMatrix.needsUpdate = true;
       bases.boundingSphere = null;
     }
+  }
+
+  private stones: readonly THREE.Texture[] | null = null;
+  /** Six drawn faces, three light and three dark, or null for the printed stone. */
+  setStones(stones: readonly THREE.Texture[] | null): void {
+    this.stones = stones;
+    this.tileMats.forEach((m, i) => {
+      const { base, stone } = m.userData as { base: string; stone: THREE.Texture | null };
+      m.map = stones?.[i] ?? this.skin ?? stone ?? this.paper.map;
+      m.color.set(stones || stone ? '#ffffff' : base);
+      evenLight(m).value = Number(!!stones);
+    });
+    this.layGrain();
+    this.requestRender();
+  }
+
+  /** Paper fibre would break up the flat tones of a drawn board. */
+  private layGrain(): void {
+    this.scene.traverse(o => {
+      const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
+      if (!m?.normalMap || m.normalMap !== this.paper.normalMap) return;
+      const grain: number = m.userData.grain ??= m.normalScale.x;
+      m.normalScale.setScalar(this.stones ? 0 : grain);
+    });
   }
 
   private applySkin(tex: THREE.Texture | null): void {
