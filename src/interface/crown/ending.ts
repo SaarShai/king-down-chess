@@ -21,6 +21,17 @@ export function afterLayout(element: HTMLElement, action: () => void) {
   requestAnimationFrame(() => { if (element.isConnected) action(); });
 }
 
+/** Loading the optional lesson also applies its styles. Wait until the
+ * film has left the page. A press can always start the download sooner. */
+export function afterFall(screen: HTMLElement, offer: HTMLElement, load: () => void) {
+  const observer = new MutationObserver(() => {
+    if (screen.dataset.finale) return;
+    observer.disconnect();
+    if (offer.isConnected) load();
+  });
+  observer.observe(screen, { attributes: true, attributeFilter: ['data-finale'] });
+}
+
 /** The board already has the staged check. Load the styles and scene code
  * in the idle time before confirmation. Never advance a clock or show a result. */
 export function prepareMate(stillMated: () => boolean) {

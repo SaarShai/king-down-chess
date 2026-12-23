@@ -239,7 +239,7 @@
 .play-game[data-rival][data-form=compact] .play-opponent-group:has(.play-power) > strong { bottom: 30px; }
 .play-game[data-rival][data-form=compact] .play-opponent-group:has(.play-power) .opponent-clock { display: none; }
 .play-game[data-rival][data-form=compact] .play-opp .play-power { align-items: end; }
-.play-game[data-rival][data-form=compact] .play-opp .play-power-copy > * { line-height: 1; font-size: 14px; }
+.play-game[data-rival][data-form=compact] .play-opp .play-power-copy > :where([data-button-label], small) { line-height: 1; font-size: 14px; }
 @container opponent (width < 345px) {
   .play-game[data-rival] .play-opp .play-power-coin { display: none; }
 }

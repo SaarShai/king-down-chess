@@ -101,6 +101,29 @@ it('checks that a staged mate still stands in the idle slice and ignores a hidde
   expect(stillMated).toHaveBeenCalledOnce();
 });
 
+it.each([true, false])('warms a lesson only after the film leaves and while its offer remains (%s)', async here => {
+  const { afterFall } = await import('./ending');
+  let changed!: () => void;
+  const observe = vi.fn(), disconnect = vi.fn(), load = vi.fn();
+  vi.stubGlobal('MutationObserver', class {
+    constructor(callback: () => void) { changed = callback; }
+    observe = observe;
+    disconnect = disconnect;
+  });
+  const screen = new Stage(), offer = new Stage();
+  screen.dataset.finale = 'play';
+  afterFall(screen as unknown as HTMLElement, offer as unknown as HTMLElement, load);
+  expect(observe).toHaveBeenCalledWith(screen, { attributes: true, attributeFilter: ['data-finale'] });
+  screen.dataset.finale = 'land';
+  changed();
+  expect(load).not.toHaveBeenCalled();
+  if (!here) offer.remove();
+  delete screen.dataset.finale;
+  changed();
+  expect(disconnect).toHaveBeenCalledOnce();
+  expect(load).toHaveBeenCalledTimes(here ? 1 : 0);
+});
+
 it('spreads the result over three beats and cancels any work after a skip', async () => {
   const { behindPortrait } = await import('./ending');
   const steps: number[] = [];
