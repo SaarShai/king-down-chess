@@ -2,7 +2,7 @@ import { colorOf, K, NAMES, typeOf, type Color, type KingName } from '../rules/e
 import type { DramaMove, PieceName } from '../interface/play/drama';
 import { getSharedAudioContext, traceAudio } from './audio-context';
 import { isSoundEnabled, onAccent, soundOutput, stopSelection } from './sfx';
-import { VOICE_LINES, type VoiceMoment } from './voice-lines';
+import { SPECIAL, VOICE_LINES, type Special, type VoiceMoment } from './voice-lines';
 
 const file = (id: string) => '/audio/cast/' + id + '.mp3';
 const kings: Record<KingName, string> = { Frost: 'king-frost', Flame: 'king-flame', Stratus: 'king-sky', Mud: 'king-earth', Spirit: 'king-spirit', Shadow: 'king-shadow' };
@@ -12,7 +12,8 @@ const role = (piece: number, king: KingName) => {
 };
 const count = (name: string, moment: VoiceMoment) => VOICE_LINES[name]?.[moment] ?? 0;
 /** Everyone's first line comes before any second line. */
-const MOMENTS: VoiceMoment[] = ['tap', 'take', 'fall', 'check', 'poke', 'move', 'power', 'leave', 'again', 'win', 'lose'];
+const MOMENTS: VoiceMoment[] = ['tap', 'take', 'fall', 'check', 'poke', 'move', 'power', 'leave', 'again', 'win', 'lose', ...SPECIAL];
+const special = (moment: VoiceMoment) => SPECIAL.includes(moment as Special);
 const scriptOf = (cast: Iterable<string>) => [1, 2, 3, 4].flatMap(n => MOMENTS.flatMap(moment => [...cast].filter(name => count(name, moment) >= n).map(name => `${name}-${moment}-${n}`)));
 
 /** Only a deliberate selection reaches this counter. No move choices, analysis or game state. */
@@ -45,7 +46,7 @@ export class Greetings {
     }
   }
 
-  tap(square: number, name: string, now: number, speak: (line: string) => boolean) {
+  tap(square: number, name: string, now: number, speak: (line: string, repeat: boolean) => boolean) {
     const fresh = square !== this.selected;
     this.target(square);
     this.taps = this.taps.filter(t => now - t <= 2000);
@@ -54,7 +55,7 @@ export class Greetings {
     const told = this.jokes.get(name) ?? 0, joke = this.taps.length >= 5 && !this.joked && told < count(name, 'poke');
     if (!joke && (!fresh || now < this.next || (this.greeted.has(square) && Math.random() >= 1 / 3))) return false;
     const line = joke ? told : ((this.last.get(name) ?? -1) + 1) % count(name, 'tap');
-    if (!speak(`${name}-${joke ? 'poke' : 'tap'}-${line + 1}`)) return false;
+    if (!speak(`${name}-${joke ? 'poke' : 'tap'}-${line + 1}`, !joke && this.greeted.has(square))) return false;
     if (joke) { this.jokes.set(name, told + 1); this.joked = true; }
     else { this.last.set(name, line); this.greeted.add(square); }
     this.next = now + 4000;
@@ -123,23 +124,26 @@ function start(id: string) {
 export function tap(square: number, piece: number, king: KingName) {
   const name = role(piece, king);
   if (!name) { greetings.target(); return false; }
-  return greetings.tap(square, name, performance.now(), id => {
-    if (performance.now() < busyUntil || waiting) return false;
+  return greetings.tap(square, name, performance.now(), (id, repeat) => {
+    if (performance.now() < busyUntil || waiting || repeat && paid()) return false;
     if (id.includes('-poke-')) fade(); // the fifth press interrupts its first line
     return start(id);
   });
 }
 
 /** The later in this list, the more it matters: a line that waits gives way to one that matters as much or more. */
-const WEIGHT: VoiceMoment[] = ['move', 'take', 'fall', 'again', 'leave', 'power', 'check', 'lose', 'win'];
+const WEIGHT: VoiceMoment[] = ['move', 'take', 'fall', 'again', 'leave', ...SPECIAL, 'power', 'check', 'lose', 'win'];
 /** A blow first, then the voice. A walk is quiet, so its line comes at once; a check has its horn, and a Paladin his own farewell sound. */
-const PAUSE: Partial<Record<VoiceMoment, number>> = { move: 120, power: 350, leave: 900, check: 1300, win: 1600, lose: 1600 };
+const PAUSE: Partial<Record<VoiceMoment, number>> = { move: 120, power: 350, 'swap-king': 650, 'swap-guard': 650, 'swap-pawn': 650, 'swap-friend': 650, swapped: 650, leave: 900, check: 1300, win: 1600, lose: 1600 };
 /** The silence that a line needs after the last blow. A king speaks when the mate's own blows, and the bell of a defeat, are over. */
 const QUIET: Partial<Record<VoiceMoment, number>> = { check: 450, win: 1500, lose: 2800 };
-const AFTER_BLOW = 260, AFTER_HORN = 750, TOO_LATE = 2000, WALK_GAP = 14_000, CUT_SHORT = 600;
+const AFTER_BLOW = 260, AFTER_HORN = 750, AFTER_CROWN = 2150, TOO_LATE = 2000, WALK_GAP = 14_000, CUT_SHORT = 600;
 let waiting: { moment: VoiceMoment; timer: ReturnType<typeof setTimeout> } | undefined;
 let accentAt = -Infinity, spokeAt = -Infinity;
 let turns = new Map<string, number>();
+/** The owner likes the amount of talk as it is. So each special line takes the place of one later line that is not a figure's first. */
+let owed = 0;
+const paid = () => owed > 0 && !!owed--;
 
 /** Say one line for a moment on the board. The first time always speaks, later ones now and then, and no two lines overlap. `horn`: the blow gives check, so the horn comes first. */
 export function say(piece: PieceName | null, king: KingName, moment: VoiceMoment, { nth, horn }: { nth?: number; horn?: boolean } = {}) {
@@ -148,16 +152,18 @@ export function say(piece: PieceName | null, king: KingName, moment: VoiceMoment
   const key = `${name}-${moment}`, said = turns.get(key) ?? 0, now = performance.now();
   if (moment === 'move' && (now - spokeAt < WALK_GAP || Math.random() >= 1 / 3)) return false;
   if ((moment === 'take' || moment === 'fall' || moment === 'power') && said && Math.random() >= lines / (lines + 3)) return false; // one recording: seldom again
+  if ((moment === 'move' || ((moment === 'take' || moment === 'fall' || moment === 'power') && said)) && paid()) return false;
+  if (special(moment) && said >= lines) return false;
   if (moment === 'check' && said && now - spokeAt < 8000) return false;
   if (waiting && WEIGHT.indexOf(waiting.moment) > WEIGHT.indexOf(moment)) return false;
   hush();
-  const id = `${key}-${(nth ?? said % lines) + 1}`, pause = Math.max(PAUSE[moment] ?? AFTER_BLOW, horn ? AFTER_HORN : 0), quiet = QUIET[moment] ?? AFTER_BLOW;
+  const id = `${key}-${(nth ?? said % lines) + 1}`, pause = Math.max(PAUSE[moment] ?? (special(moment) ? 350 : AFTER_BLOW), horn ? moment === 'promote' ? AFTER_CROWN : AFTER_HORN : 0), quiet = QUIET[moment] ?? AFTER_BLOW;
   const attempt = () => {
     const at = performance.now();
     waiting = undefined;
     if (at - now > pause + quiet + TOO_LATE) return;
     if (active || at - accentAt < quiet) { waiting = { moment, timer: setTimeout(attempt, 60) }; return; }
-    if (start(id)) { turns.set(key, said + 1); active!.again = () => { waiting = { moment, timer: setTimeout(attempt, quiet) }; }; }
+    if (start(id)) { if (special(moment) && turns.get(key) !== said + 1) owed++; turns.set(key, said + 1); active!.again = () => { waiting = { moment, timer: setTimeout(attempt, quiet) }; }; }
   };
   waiting = { moment, timer: setTimeout(attempt, pause) };
   return true;
@@ -185,4 +191,4 @@ onAccent(duration => {
 export function target(square?: number) { greetings.change(square); }
 export function move(action: DramaMove) { greetings.move(action); }
 export function stop() { loading?.abort(); loading = undefined; hush(); fade(); target(); }
-export function reset() { stop(); greetings = new Greetings(); turns = new Map(); busyUntil = 0; accentAt = spokeAt = -Infinity; }
+export function reset() { stop(); greetings = new Greetings(); turns = new Map(); busyUntil = owed = 0; accentAt = spokeAt = -Infinity; }

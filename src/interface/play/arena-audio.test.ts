@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Game } from '../../game';
 import { drama } from './drama';
 import { DraftTurn } from './turn';
-import { arenaAudio } from './arena-audio';
+import { arenaAudio, special } from './arena-audio';
 import { getSharedAudioContext, resetSharedAudioContextForTest } from '../../render/audio-context';
 
 const crowd = vi.hoisted(() => ({ warm: vi.fn(), turn: vi.fn(), end: vi.fn(), stop: vi.fn(), reset: vi.fn() }));
@@ -96,4 +96,21 @@ it('lets your own figures speak at a blow, a fall and the end, and keeps the oth
   voices.say.mockClear();
   drama.contact({ before: game.pos, move }, move.captures[0], true);
   expect(voices.say).not.toHaveBeenCalled();
+});
+
+it('gives a special move to the figure that has something to say about it', () => {
+  const at = (piece: string, side = 0) => ({ piece, side, square: 9 }) as never;
+  const who = (facts: object) => special({ by: 0, yours: true, piece: 'ogre', from: 1, to: 2, captured: [], cast: null, check: null, ...facts } as never).map(line => line.join(' '));
+  const card = (name: string) => ({ kind: 'card', name, via: null });
+  expect(who({ pushed: at('pawn') })).toEqual(['pawn pushed', 'ogre shove']);
+  expect(who({ pushed: at('rook') })).toEqual(['rook pushed', 'ogre heave', 'ogre shove']);
+  expect(who({ pushed: at('rook', 1) })).toEqual(['ogre shoo']);
+  expect(who({ piece: 'maester', swapped: at('king') })).toEqual(['maester swap-king', 'king swapped']);
+  expect(who({ piece: 'bishop', swapped: at('king'), cast: card('SkyLift') })).toEqual([]);
+  expect(who({ piece: 'knight', cast: card('Salvation') })).toEqual(['knight back']);
+  expect(who({ piece: 'pawn', promo: 'queen', cast: card('Sacrifice') })).toEqual(['queen back', 'pawn given']);
+  expect(who({ piece: 'pawn', promo: 'queen' })).toEqual(['pawn promote']);
+  expect(who({ piece: 'bishop', leapt: true, cast: card('Vault') })).toEqual(['bishop leap']);
+  expect(who({ piece: 'king', castled: true })).toEqual(['rook castle']);
+  expect(who({})).toEqual([]);
 });

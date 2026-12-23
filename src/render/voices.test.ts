@@ -132,3 +132,13 @@ it('has no line for a figure without one', async () => {
   expect(say('king', 'Flame', 'win')).toBe(false);
   expect(say(null, 'Shadow', 'move')).toBe(false);
 });
+
+it('says a special line once in a match, and leaves out one later line for it', async () => {
+  const { said, finish } = await speaking();
+  vi.spyOn(Math, 'random').mockReturnValue(0); // every chance says yes
+  const next = (moment: 'take' | 'pushed') => { say('pawn', 'Shadow', moment); vi.advanceTimersByTime(1000); finish(); vi.advanceTimersByTime(20_000); return said().length; };
+  expect([next('take'), next('pushed'), next('pushed')]).toEqual([1, 2, 2]);
+  expect([next('take'), next('take')]).toEqual([2, 3]); // the first of them pays for the special line
+  expect(said()[1]).toBe('pawn-pushed-1');
+  vi.restoreAllMocks();
+});

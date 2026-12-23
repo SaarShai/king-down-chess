@@ -378,3 +378,24 @@ it('starts a reused practice board only after the new position and before the pl
   expect(reuse).toMatch(/keep\.setPosition\(draft\.position, game\.context\);[\s\S]*update\(\);\s+drama\.start\(game, draft\.position, player, 'puzzle', false, false\);\s+moveCursor\(cursor\);/);
   expect(reuse).not.toContain('await ');
 });
+
+it('tells a push, a swap, castling, a promotion and a leap, and nothing about them on a plain move', () => {
+  const { events } = hear(), facts = (fen: string, from: string, to: string, rules: Partial<Rules> = {}) => {
+    const game = new Game(undefined, rules);
+    game.load(game.context.fromFen(fen));
+    const move = game.legal.find(m => m.from === square(from) && (m.shove?.from ?? m.to) === square(to) && (m.shove || !m.captures.length))!;
+    drama.start(game, game.pos, 0, 'bot', false, false);
+    events.length = 0;
+    drama.staged(game.context, game.pos, move, game.pos);
+    expect(structuredClone(events)).toEqual(events);
+    const { pushed, swapped, promo, castled, leapt } = events[0] as DramaEvents['moveStaged'];
+    return { pushed, swapped, promo, castled, leapt };
+  };
+  const none = { pushed: undefined, swapped: undefined, promo: undefined, castled: undefined, leapt: undefined };
+  expect(facts('4k3/8/8/8/3P4/3O4/8/4K3 w - - 0 9', 'd3', 'd4')).toEqual({ ...none, pushed: { piece: 'pawn', side: 0, square: square('d4') } });
+  expect(facts('4k3/8/8/8/3r4/3O4/8/4K3 w - - 0 9', 'd3', 'd4')).toEqual({ ...none, pushed: { piece: 'rook', side: 1, square: square('d4') } });
+  expect(facts('4k3/8/8/8/8/8/8/M3K3 w - - 0 9', 'a1', 'e1')).toEqual({ ...none, swapped: { piece: 'king', side: 0, square: square('e1') } });
+  expect(facts('4k3/P7/8/8/8/8/8/4K3 w - - 0 9', 'a7', 'a8').promo).toBeTruthy();
+  expect(facts('4k3/8/8/8/8/8/8/4K2R w K - 0 9', 'e1', 'g1', { classicChess: true })).toEqual({ ...none, castled: true });
+  expect(facts('4k3/8/8/8/8/P7/8/R3K3 w - - 0 9', 'a1', 'a2')).toEqual(none);
+});

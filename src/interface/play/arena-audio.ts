@@ -1,5 +1,5 @@
 import { colorOf, G, typeOf } from '../../rules/engine';
-import { onDrama, type DramaEvents, type PieceName } from './drama';
+import { onDrama, type DramaEvents, type DramaMove, type PieceName } from './drama';
 import { storedChoice, storeChoice } from './saved';
 import { hasSharedAudioContext, useAmbientAudio } from '../../render/audio-context';
 import type { VoiceMoment } from '../../render/voice-lines';
@@ -8,6 +8,20 @@ import { soundtrack, type ReadBoard } from './score';
 const KEY = 'kingdown.crowd', VOICES = 'kingdown.voices';
 const VOICES_DEFAULT = true;
 const CROWD_AVAILABLE = false;
+
+/** Who has something to say about a push, a swap, a return, a promotion, a leap or castling: the best line first. */
+export function special({ by, piece, pushed, swapped, promo, cast, castled, leapt }: DramaMove): [PieceName, VoiceMoment][] {
+  if (pushed) return pushed.side !== by ? [['ogre', 'shoo']]
+    : [[pushed.piece, 'pushed'], ...['rook', 'beast', 'ogre', 'guard'].includes(pushed.piece) ? [['ogre', 'heave'] as [PieceName, VoiceMoment]] : [], ['ogre', 'shove']];
+  if (swapped && !cast) return swapped.piece === 'king' ? [['maester', 'swap-king'], ['king', 'swapped']]
+    : swapped.piece === 'guard' ? [['maester', 'swap-guard'], ['maester', 'swap-friend']]
+    : swapped.piece === 'pawn' ? [['maester', 'swap-pawn'], ['maester', 'swap-friend']] : [['maester', 'swap-friend']];
+  if (cast?.name === 'Salvation' && piece) return [[piece, 'back']];
+  if (cast?.name === 'Sacrifice' && promo) return [[promo, 'back'], ['pawn', 'given']];
+  if (promo && piece === 'pawn' && !cast) return [['pawn', 'promote']];
+  if (castled) return [['rook', 'castle']];
+  return leapt && piece ? [[piece, 'leap']] : [];
+}
 
 /** The public event stream has no search data. Only count a turn once the board hands it over. */
 export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CROWD_AVAILABLE) {
@@ -68,15 +82,17 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     warm();
   });
   // The figures speak for themselves: yours when they walk, strike, fall or stand in check. The other army stays silent.
-  let bites = 0, mated = false, horn = false;
+  let bites = 0, mated = false, horn = false, crowned = false;
   const say = (piece: PieceName | null, moment: VoiceMoment, nth?: number) => {
-    if (canSpeak() && cast) voices?.say(piece, cast.kings[cast.you], moment, { nth, horn });
+    return !!(canSpeak() && cast) && !!voices?.say(piece, cast.kings[cast.you], moment, { nth, horn });
   };
   const yieldToHit = (move: DramaEvents['moveStaged']) => { if (move.captured.length || move.cast) voices?.fade(); };
   onDrama('moveStaged', move => {
     horn = move.check !== null;
     yieldToHit(move);
-    if (move.yours && !move.cast && !move.captured.length) say(move.piece, 'move');
+    crowned = !!move.promo;
+    if (!move.yours || move.captured.length || special(move).some(line => say(...line))) return;
+    if (!move.cast) say(move.piece, 'move');
   });
   onDrama('replyMove', move => { mated = move.mate; horn = move.check !== null; yieldToHit(move); });
   onDrama('undo', move => { if (move.captured.length) bites = Math.max(0, bites - 1); });
@@ -85,6 +101,7 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     if (!yours) { if (captured.side === cast.you) say(captured.piece, 'fall'); return; }
     if (captured.side === cast.you) return;
     bites++;
+    if (crowned && piece === 'pawn' && say('pawn', 'promote')) return;
     if (piece === 'beast' && bites > 1) { if (bites < 4) say(piece, 'again', bites - 2); }
     else say(piece, piece === 'paladin' && captured.piece !== 'pawn' ? 'leave' : 'take');
   });
