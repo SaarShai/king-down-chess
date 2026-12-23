@@ -54,6 +54,10 @@ it('returns a blocker to its exact footing and preserves the approach clock on a
   const lift=new Lift('Vault',0,16,scene,.6,()=>{});
   lift.wave(0,16,.73);
   expect(pawn.hingeGroup.position.y).toBeGreaterThan(.25);
+  const [square,top,depth]=carryTile.mock.calls[0];
+  expect(square).toBe(8);
+  expect(depth).toBeGreaterThan(.88*top.y);
+  expect(depth).toBeLessThanOrEqual(top.y);
   expect(pawn.square).toBe(8);
   const glide=vi.fn(async()=>{});
   await lift.approach(glide,rook,215,.95);

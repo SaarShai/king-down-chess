@@ -13,7 +13,9 @@ export class Paint {
   readonly front: Prints;
   readonly back: Prints;
   readonly portrait: Prints;
+  readonly frost: Prints;
   readonly stones: Prints[];
+  readonly terrain: Prints;
   readonly mural: Mural;
   private readonly vec = new T.Vector3();
   private readonly inverse = new T.Quaternion();
@@ -30,14 +32,17 @@ export class Paint {
     this.front = new Prints(this.screen, 26, false);
     this.back = new Prints(this.screen, 3, true);
     this.portrait = new Prints(this.screen, 23, false);
+    this.frost = new Prints(this.screen, 21, false);
     // One print per ply. The reply may lay a different material beside the first.
-    this.stones = [0,1].map(() => {
+    const ground = () => {
       const stone = new Prints(this.layer, 1, true);
       stone.mesh.rotation.x = -Math.PI/2;
       stone.mesh.scale.setScalar(TILE_SIZE);
       stone.mesh.position.y = .026;
       return stone;
-    });
+    };
+    this.stones = [ground(),ground()];
+    this.terrain = ground();
     scene.requestRender();
   }
 
@@ -64,13 +69,18 @@ export class Paint {
   start(atlas: T.Texture | null, portrait: T.Texture | null = null) {
     this.ink.start();
     this.ink.air.at(0,0,0);
+    this.orient();
+    this.front.start(atlas); this.back.start(atlas);
+    this.terrain.start(atlas);
+    this.portrait.start(portrait);
+    this.mural.hide();
+  }
+
+  orient() {
     this.screen.quaternion.copy(this.layer.getWorldQuaternion(this.inverse).invert().multiply(this.scene.camera.quaternion));
     this.inverse.copy(this.screen.quaternion).invert();
     this.eye.copy(this.scene.camera.position).sub(this.layer.getWorldPosition(this.vec))
       .applyQuaternion(this.view.copy(this.scene.camera.quaternion).invert()).divideScalar(TILE_SIZE);
-    this.front.start(atlas); this.back.start(atlas);
-    this.portrait.start(portrait);
-    this.mural.hide();
   }
 
   /** Camera plane in squares, in the same frame as the board's recoil and depth buffer. */
@@ -91,17 +101,21 @@ export class Paint {
 
   finish() {
     this.ink.finish();
+    this.terrain.finish();
     this.front.finish(); this.back.finish(); this.portrait.finish();
     this.scene.requestRender();
   }
 
   clear() {
+    this.terrain.hide();
     this.ink.clear(); this.front.hide(); this.back.hide(); this.portrait.hide(); this.mural.hide();
     this.scene.requestRender();
   }
 
   dispose() {
     this.layer.removeFromParent();
+    this.terrain.dispose();
+    this.frost.dispose();
     this.front.dispose(); this.back.dispose(); this.portrait.dispose(); this.mural.dispose();
     this.stones.forEach(s => s.dispose());
     this.ink.dispose();
@@ -175,10 +189,10 @@ export class Prints {
     this.n += 6;
   }
 
-  print(cell: number, x: number, y: number, w: number, h: number, angle: number, a: number) {
+  print(cell: number, x: number, y: number, w: number, h: number, angle: number, a: number, shiftU = 0) {
     if (a<=.001 || this.n+24>this.data.length) return;
     const c = Math.cos(angle)*.5, s = Math.sin(angle)*.5;
-    const u = (cell%2)*.5+.003, v = cell<2 ? .503 : .003;
+    const u = (cell%2)*.5+.003+shiftU, v = cell<2 ? .503 : .003;
     const ux = c*w, uy = s*w, vx = -s*h, vy = c*h;
     this.point(x-ux-vx,y-uy-vy,u,v,a);
     this.point(x+ux-vx,y+uy-vy,u+.494,v,a);
