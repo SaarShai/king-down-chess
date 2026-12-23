@@ -1,7 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { sit } from './seat';
+import { hand } from './deal';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('keeps the normal row when the portrait fails before the card code arrives', () => {
+  const table = { querySelector: () => null } as unknown as HTMLElement;
+  expect(hand(table, vi.fn(), null)).toBeUndefined();
+});
 
 it('loads the complete card gesture when motion returns in the same match', () => {
   const files = new Set<string>();

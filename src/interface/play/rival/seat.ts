@@ -60,7 +60,9 @@ function portrait(table: HTMLElement, match: Match) {
     title.textContent = kingLabel(suit.king, suit.side);
     level.textContent = difficulty + ' Bot';
     table.dataset.rival = suit.king.toLowerCase();
-  }).catch(() => { if (root.isConnected) leave(); });
+  }).catch(() => {
+    if (seat?.leave === leave) { leave(); seat = undefined; }
+  });
 
   const animations = new Map<HTMLElement, Animation>();
   let dim: number | undefined, sawCapture = false, cardFrom: number | undefined;

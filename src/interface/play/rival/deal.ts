@@ -5,7 +5,9 @@ import { displayBox, face, present, timing, type Offer } from './card-play';
 import './deal.css';
 
 export function hand(table: HTMLElement, point: (square: number) => (() => void) | undefined, palm: HTMLImageElement | null) {
-  const root = table.querySelector<HTMLElement>('.rival-seat')!;
+  const root = table.querySelector<HTMLElement>('.rival-seat');
+  // The portrait can fail to load before this module arrives.
+  if (!root) return;
   const stance = root.querySelector<HTMLElement>('.rival-stance')!;
   const fan = table.querySelector<HTMLElement>('.play-rival-cards')!;
   const labels = table.querySelectorAll<HTMLElement>('.play-opponent-group > :is(strong, .play-power)');
@@ -18,7 +20,7 @@ export function hand(table: HTMLElement, point: (square: number) => (() => void)
     root.append(palm);
   }
   let offer: Offer | undefined, clear = () => {};
-  function show(play: DramaCast) {
+  const show = (play: DramaCast) => {
     clear();
     const card = face(play);
     if (!card || document.hidden || !table.dataset.rival || !root.isConnected) return;
@@ -119,6 +121,6 @@ export function hand(table: HTMLElement, point: (square: number) => (() => void)
       fold = point(play.targets[0] ?? play.to);
       if (fold) { hand?.cancel(); cover?.cancel(); }
     });
-  }
+  };
   return { show, take() { const next = offer; offer = undefined; return next; }, leave() { clear(); palm?.remove(); } };
 }
