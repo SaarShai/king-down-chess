@@ -292,6 +292,24 @@ describe('board geometry', () => {
     s.dispose();
   });
 
+  it.each([390, 1280])('projects one round disc for Pawn, Ogre and Rook at %i px', width => {
+    const s = makeScene({ fit: 2 }, width);
+    const bank = { ...stillBankOf('rook', 'white'), character: 'symbol', pivot: [48, 96] as [number, number],
+      canvasSize: [96, 96] as [number, number], registrationHeightPx: 96, bodyHeightPx: 96 };
+    const discs = [P, O, R].map((pieceCode, square) => {
+      const card = new AnimatedPaperPiece({ ...s.pieceOptions(true), square, pieceCode, bank });
+      s.addPiece(card);
+      return card;
+    });
+    advance(100);
+    const sizes = discs.map(p => new THREE.Box3().setFromPoints(cardCorners(p, s)).getSize(new THREE.Vector3()));
+    for (const size of sizes) {
+      expect(size.x).toBeCloseTo(sizes[0].x, 6);
+      expect(size.x * s.camera.aspect).toBeCloseTo(size.y, 6);
+    }
+    s.dispose();
+  });
+
   it.each([[320, 304, 326], [390, 386, 414], [391, 387, 414], [402, 398, 426], [440, 436, 465], [450, 446, 478]])('keeps the rim and the pawn behind a rook legible at %i px', (viewport, w, h) => {
     const s = makeScene({ fit: 2 }, viewport);
     s.resize(w, h);
