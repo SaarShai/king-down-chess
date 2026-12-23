@@ -249,14 +249,14 @@ export const kingLabel = (name: KingName | undefined, side: Color) =>
   name ? `${kingDisplayName(name)} King` : side ? 'Shadow King' : 'Spirit King';
 
 /** The result card separates the outcome from its cause. */
-export function resultText(status: string, resigned: boolean, losingSide: number, player: Color = 0, timedOut = false) {
-  const title = resigned || status === 'checkmate' && losingSide === player ? 'Bot Brain wins' : status === 'checkmate' ? 'You win' : 'Draw';
+export function resultText(status: string, resigned: boolean, losingSide: number, player: Color = 0, timedOut = false, rival: string = text.computer) {
+  const title = resigned || status === 'checkmate' && losingSide === player ? rival + ' wins' : status === 'checkmate' ? 'You win' : 'Draw';
   const cause = resigned ? timedOut ? 'Out of time.' : 'You resigned.' : status === 'checkmate' ? 'Checkmate.' : ({ stalemate: 'No legal action and no check.', draw50: 'No progress for 100 actions.', drawRepetition: 'The same position occurs three times.', drawMaterial: 'Neither side can checkmate.' } as Record<string, string>)[status] ?? '';
   return { title, cause };
 }
 /** The solo result sheet: both players, the side of the rematch (the sides swap) and the numbers of the game. */
-export const resultSheet = (facts: { moves: number; captures: number; playedMs: number }, player: Color, level: string) => ({
-  players: `You · ${player ? 'Black' : 'White'} / Bot Brain · ${level}`, next: `Play ${player ? 'White' : 'Black'}`,
+export const resultSheet = (facts: { moves: number; captures: number; playedMs: number }, player: Color, level: string, rival: string = text.computer) => ({
+  players: `You · ${player ? 'Black' : 'White'} / ${rival} · ${level}`, next: `Play ${player ? 'White' : 'Black'}`,
   facts: facts.moves ? [[String(facts.moves), facts.moves === 1 ? 'Move' : 'Moves'], [String(facts.captures), facts.captures === 1 ? 'Capture' : 'Captures'],
     facts.playedMs < 60_000 ? ['< 1', 'min'] : [String(Math.floor(facts.playedMs / 60_000)), facts.playedMs < 120_000 ? 'Minute' : 'Minutes']] : [],
 });

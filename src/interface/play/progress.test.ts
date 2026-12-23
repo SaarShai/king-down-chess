@@ -88,8 +88,8 @@ it('the result card puts the offer beside Rematch and ends it on the press; each
   // A Daily Puzzle or Gauntlet card keeps only Home: its own screens come next.
   expect(main).toContain("actions.append(...gauntletActive ? [] : [rematch, ...resultOffers(lost)], button('Home'");
   expect(main).not.toContain("'See the game'");
-  expect(main).toContain('if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce));');
-  expect(main).toContain('if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce));');
+  expect(main).toContain('if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body));');
+  expect(main).toContain('if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce, body));');
   expect(main).toContain('if (share) actions.append(share());');
   expect(main).toContain("if (result.querySelector('.play-result-try'))");
   expect(main).toMatch(/notePlayed\(setup\);/);
