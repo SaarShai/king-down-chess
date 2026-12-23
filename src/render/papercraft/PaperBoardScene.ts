@@ -159,8 +159,8 @@ export interface PaperBoardSceneOptions {
 /** Keep the narrow lens on phones for the far pawns. A closer viewpoint lets the rear ranks recede on a large board. */
 const VIEW = { fov: 24, phoneFov: 16, pitch: 65 * DEG, target: new THREE.Vector3(0, 0.6 * S, 0.9 * S), focus: new THREE.Vector3(0, 0.6 * S, 1 * S) };
 const COMPACT_TARGET = VIEW.target.clone().setX(-COMPACT_DIMS.rimOffset);
-// The low sunset key casts to the left. On a phone the steeper angle keeps the shadow on its tile.
-const KEY = { dir: [1.2, 0.76, 0.65] as [number, number, number], intensity: 3.25, fill: 1.32, sky: 0.72, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
+// The sun stands beyond the far right rail. Positive Z points towards the player.
+const KEY = { dir: [1.2, 0.76, -0.65] as [number, number, number], intensity: 3.25, fill: 1.32, sky: 0.72, pcfRadius: 3.6, softness: 0.08, maxPenumbra: 1.2 * S };
 const COMPACT_KEY_DIR: [number, number, number] = [KEY.dir[0], 3.2, KEY.dir[2]];
 const KEY_DISTANCE = 80 * S;
 // Keep the art, its hit mesh and the camera fit on the same proportions.
@@ -872,7 +872,7 @@ export class PaperBoardScene implements PaperSceneHost {
     const shade = this.boardGroup.getObjectByName('kd-board-drop-shade');
     if (!shade) return;
     shade.scale.setScalar(this.dims.mat / MAT_HALF);
-    shade.position.x = 0.25 * S - this.dims.rimOffset;
+    shade.position.x = -0.64 * S - this.dims.rimOffset;
     shade.position.z = 0.35 * S + this.dims.rimOffset;
   }
 
@@ -1123,7 +1123,7 @@ export class PaperBoardScene implements PaperSceneHost {
       const k = 1 - far * (this.compact ? .05 : .08);
       p.root.scale.set(k, k, k * (this.compact ? COMPACT_DEPTH : STANDEE_DEPTH));
       if (stand < 0.05) continue;
-      addFootLight(ao, p, stand, BOARD_Y + this.getTileLift(p.square));
+      addFootLight(ao, p, stand, BOARD_Y + this.getTileLift(p.square), sin, cos);
       if (bases && stand >= 0.5 && p.square >= 0 && p.square < 64) {
         this.baseSquares[baseCount] = p.square;
         o.position.copy(p.root.position);

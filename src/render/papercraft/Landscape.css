@@ -56,12 +56,31 @@
    painting at the same scale, with a fine overlap to close subpixel seams in the cloth. */
 .kd-standard {
   --cloth: calc(var(--board) * .163);
-  top: 3.8%;
-  left: 6.25%;
-  height: 10%;
+  --hoist: 3.8%;
+  --pin: 11.45%;
+  top: var(--hoist);
+  left: 6.35%;
+  translate: -50% 0;
+  height: calc(var(--pin) - var(--hoist));
   width: max(2px, .48%);
+  z-index: auto;
   background: linear-gradient(90deg, #261a25, #7b4225 48%, #ffd580 85%, #573322);
   box-shadow: 0 0 2px #22131b88;
+}
+/* The pole ends on the bronze stud. Its shadow runs down the face of the cap.
+   Use the silk itself as a mask so the two tips stay separate at phone scale. */
+.kd-standard::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 100%;
+  width: calc(var(--cloth) * .94);
+  height: calc(var(--cloth) * .09);
+  background: #070a1c8c;
+  mask: linear-gradient(#000 0 0) left top / max(2px, 2.6%) 100% no-repeat,
+    url('/ui/papercraft/standard.webp') left bottom / 100% 58% no-repeat;
+  transform-origin: left top;
+  transform: skewX(-61.5deg);
 }
 .kd-standard::before {
   content: '';
@@ -83,17 +102,21 @@
 .kd-fold { background-position-x: calc(var(--cloth) * -.36); }
 .kd-tail { background-position-x: right; }
 .play-game[data-layout=wide]:not([data-form=wide]) .kd-standard {
-  top: 5%;
-  height: 8%;
+  --hoist: 5%;
   --cloth: calc(var(--board) * .112);
 }
+@media (max-height: 516px) and (orientation: landscape) {
+  .play-game[data-layout=wide] .kd-standard { --pin: 9.77%; left: 4.41%; }
+}
 @media (max-width: 500px) and (orientation: portrait) {
-  .play-game[data-layout=portrait] .kd-standard { left: 4.1%; top: 2.6%; --cloth: calc(var(--board) * .152); }
+  .play-game[data-layout=portrait] .kd-standard { left: 4.1%; --pin: 9.31%; --hoist: 2.6%; --cloth: calc(var(--board) * .152); }
   .play-game[data-layout=portrait][data-form=compact] .kd-standard {
-    top: 5%;
-    height: 6%;
+    --hoist: 5%;
     --cloth: calc(var(--board) * .105);
   }
+}
+@media (max-width: 450px) and (orientation: portrait) {
+  .play-game[data-layout=portrait] .kd-standard { --pin: 10.47%; left: 4.01%; }
 }
 .play-game[data-layout=portrait][data-online] .kd-standard { display: none; }
 @media (prefers-reduced-motion: no-preference) {
