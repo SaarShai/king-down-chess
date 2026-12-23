@@ -130,6 +130,25 @@ it('reads an enemy beyond the selected piece’s reach and still stages legal ca
   expect(refuse).not.toHaveBeenCalled();
 });
 
+it.each(['symbols', 'figures'])('updates the turn panel after a capture on the Paper board with %s', async pieceView => {
+  const frames: (() => void)[] = [];
+  let panel = 0, land = () => {};
+  const { at, move } = match('4k3/8/8/8/3p4/1N6/8/4K3 w - - 0 9', { known: {
+    pieceView, boardHost: { dataset: { engine: 'papercraft' } }, boardStyle: 'paper', update: () => { panel = at.draft.length; },
+    afterStrikeFrame: (_: unknown, paint: () => void) => { frames.push(paint); },
+    // Figures travel to the capture. Symbols have no travel, so their play ends at once.
+    board: { setPosition() {}, skip() {}, mark() {}, play: () => pieceView === 'symbols' ? Promise.resolve() : new Promise<void>(done => { land = done; }) },
+  } });
+  move('b3', 'd4');
+  expect(at.draft.length).toBe(1);
+  await new Promise(done => setTimeout(done));
+  // Only a strike that travels may hold the panel, and only until its first frame.
+  expect(panel).toBe(pieceView === 'symbols' ? 1 : 0);
+  frames.forEach(paint => paint());
+  expect(panel).toBe(1);
+  land();
+});
+
 it('speaks the checked King rule without ending the active Beast chain', () => {
   const announce = vi.fn();
   const { at, move } = match('2s5/KPk5/1N6/2N5/1P6/8/8/8 b - - 0 1', {
