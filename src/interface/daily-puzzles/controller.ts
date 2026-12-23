@@ -281,8 +281,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         if (reply) host.trap?.()?.screen.setAttribute('data-trap', 'opening');
         void open().then(() => {
           if (closed) return;
-          // A reason stays on the board until the next touch. The plain line is a short message.
-          const field = why && host.trap?.();
+          const field = host.trap?.();
           if (!field) host.notice(line);
           else {
             host.announce(line);

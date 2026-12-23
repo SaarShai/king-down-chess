@@ -2,11 +2,7 @@ import type { Game } from '../../game';
 import { K, LETTERS, colorOf, sqName, typeOf } from '../../rules/engine';
 import { pieceName } from '../gauntlet/view-types';
 
-/**
- * Why a wrong turn does not win, in one sentence. Each line is a fact of the position on the board: how the game
- * ended, a checkmate that the other side has now, or, when this turn had to give mate, one reply to it. Undefined:
- * nothing of this is true, and the caller says only that the move does not win.
- */
+/** Describe only the played position. A legal defence to check need not be a forced win. */
 export function wrongReason(game: Game, mateDue: boolean): string | undefined {
   if (game.pos.turn === game.history[0]?.pos.turn || game.status === 'checkmate') return;
   if (game.status === 'stalemate') {
@@ -17,16 +13,21 @@ export function wrongReason(game: Game, mateDue: boolean): string | undefined {
   const nameAt = (square: number) => pieceName(LETTERS[typeOf(game.pos.board[square])]);
   if (!mateDue) {
     const mate = game.legal.find(m => {
+      if (m.power || m.drop || m.pass) return false;
       const next = game.context.makeMove(game.pos, m);
       return next.turn !== game.pos.turn && game.context.status(next) === 'checkmate';
     });
-    return mate && !mate.power && !mate.drop && !mate.pass ? `After that move, their ${nameAt(mate.from)} can give checkmate.` : undefined;
+    if (mate) return `After that move, their ${nameAt(mate.from)} can give checkmate.`;
   }
-  if (!game.inCheck) return 'Their king is not in check.';
+  const check = game.inCheck;
+  if (mateDue && !check) return 'Their king is not in check.';
 
-  // A single ordinary reply is enough. Do not guess at the effect of a power or a chain.
-  const reply = game.legal.find(m => !m.power && !m.drop && !m.pass && !m.shove && m.captures.length <= 1);
-  if (!reply) return 'They can still answer the check.';
+  // Outside check, only name a direct recapture of the piece that just captured.
+  const last = game.history.at(-1)?.move;
+  if (!check && !last?.captures.length) return;
+  const reply = game.legal.find(m => !m.power && !m.drop && !m.pass && !m.shove && m.captures.length <= 1
+    && (check || m.captures[0] === last?.to));
+  if (!reply) return check ? 'They can still answer the check.' : undefined;
   const name = nameAt(reply.from);
   if (reply.swap) return `Their ${name} can swap with the ${nameAt(reply.to)}.`;
   if (reply.captures.length) return `Their ${name} can capture on ${sqName(reply.captures[0])}.`;
