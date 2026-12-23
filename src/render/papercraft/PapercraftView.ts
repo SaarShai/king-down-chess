@@ -1419,7 +1419,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       options.sceneHooks?.onKingImpact?.(square, false);
       return;
     }
-    const drawn = card.symbol ? undefined : pixels?.topple(card.piece, factor(), () => {
+    // A win over the Bot shows its king from near, and a little slower. The whole of it stays under the result's 3 s. A loss
+    // has less time (the 3 s start with the Bot's move), so it stays small.
+    const near = pixels && !card.symbol && side !== (scene.flipped ? 1 : 0) && options.soloResult?.(), slow = factor() * (near ? 1.2 : 1);
+    const drawn = card.symbol ? undefined : pixels?.topple(card.piece, slow, () => {
       if (!live()) return;
       options.sceneHooks?.onKingImpact?.(square, true);
       scene.kickCamera(KING_LAND.thump);
@@ -1429,8 +1432,22 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (drawn) {
       // The winner waits for the knee to meet the stone.
       const king = [...cards].find(([, c]) => typeOf(c.piece.pieceCode) === K && colorOf(c.piece.pieceCode) !== side)?.[0];
-      if (king != null) crown(king, 'cheer', KNEEL_MS + 160);
-      return drawn;
+      const close = near ? pixels?.closeOn(element, square, factor()) : undefined;
+      if (!close) {
+        if (king != null) crown(king, 'cheer', KNEEL_MS + 160);
+        return drawn;
+      }
+      const end = () => { skips.delete(end); close.end(); };
+      skips.add(end);
+      await drawn;
+      if (live()) await wait(80 * factor());
+      if (!live()) { end(); return; }
+      // The board steps back to the winner, who raises his arms.
+      const back = close.back();
+      if (king != null) crown(king, 'cheer');
+      await wait(back + 610 * factor()); // both pumps of his arms, before the card draws the eye
+      end();
+      return;
     }
     const crownPos = card.piece.crownWorldPosition();
     const w = squareToWorld(square, scene.flipped), body = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + 0.05, w.z));

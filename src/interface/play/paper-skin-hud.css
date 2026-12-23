@@ -2000,6 +2000,8 @@
 }
 
 /* The pixel stills share one height, 66 art pixels. The beaten king kneels, so he does not lie on his side. */
+/* The raised hands of the winner stay clear of the panel's upper rail. */
+:root[data-skin='paper'][data-board-style=pixel] .play-game .play-result .kd-paper-diorama { translate: 0 5px; }
 :root[data-skin='paper'][data-board-style=pixel] .play-game .play-result .kd-paper-diorama :is(img, img[class]) { height: 92% !important; bottom: 9% !important; rotate: none !important; }
 :root[data-skin='paper'][data-board-style=pixel] .play-game .play-result .kd-paper-diorama :is([src*='/cheer-'], [src*='/greet-']):is(img, img[class]) { height: 117% !important; max-height: none; }
 /* They stand on a row of the drawn board's stone, not on a torn paper strip. */

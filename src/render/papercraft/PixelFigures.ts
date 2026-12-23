@@ -8,6 +8,7 @@ import type { Sole } from './FootLight';
 import { TILE_SIZE, type PaperPieceHandle } from './types';
 import type { DrawnStrike, PixelPart, PixelPose, PixelSprite, PixelStage } from './PixelStage';
 import { PIECE_CHOREOGRAPHY } from './PaperCombat';
+import { closeOn } from './PixelClose';
 import { blockOf, PixelCourt } from './PixelCourt';
 import { PixelInk } from './PixelInk';
 import { PixelDust, PixelStrike, type Fighter } from './PixelStrike';
@@ -179,6 +180,8 @@ class PixelFigures implements PixelStage {
       landed();
     });
   }
+  /** The board's close-up of a mated king. It comes with these figures, so a Paper board does not load it. */
+  readonly closeOn = closeOn;
   fallen(p: AnimatedPaperPiece, kind: 'fall' | 'yield' = 'fall') {
     if (!(p instanceof Figure)) return;
     if (p.kneels) p.act = { kind, ms: ACT_MS[kind], rate: 0 };
