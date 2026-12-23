@@ -1,22 +1,18 @@
 import { dailyNumber, dateOfSet } from './daily-calendar';
 import { firstState, openState } from './daily';
-import {
-  dailySetKey, dailyStore, further, isComplete, loadDailyPuzzles, readDailySet, saveDailyPuzzles,
-  type DailyPuzzleState, type DailyStore,
-} from './daily-save';
+import { further, isComplete, loadDailyPuzzles, readDailySet, saveDailyPuzzles, type DailyPuzzleState } from './daily-save';
+import { dailySetKey, dailyStore, pendingDaily, type DailyStore } from './daily-storage';
 
 const LEGACY = 'kingdown.dailyPuzzles.v2.legacy';
 
 /** A v1 run knew the last set and streak, but only kept the seals of the active set. */
 export function dailyHistory(store: DailyStore | null = dailyStore()) {
-  const memory = new Map<number, DailyPuzzleState>();
+  const pending = pendingDaily(store);
   const initial = loadDailyPuzzles(store);
   const legacy = loadDailyPuzzles(store, LEGACY)
     ?? (initial && !loadDailyPuzzles(store, dailySetKey(initial.activeSetNumber)) ? initial : null);
 
-  function read(n: number): DailyPuzzleState | null {
-    return further(readDailySet(n, store), memory.get(n) ?? null);
-  }
+  const read = (n: number) => readDailySet(n, store);
 
   /** Count consecutive dates, even when travel put them in a different order. */
   function streakThrough(n: number): number {
@@ -38,6 +34,11 @@ export function dailyHistory(store: DailyStore | null = dailyStore()) {
     }
     const previous = n > 1 ? read(n - 1) : null;
     const state = saved ?? openState(previous ?? legacy, now);
+    // v1 may already have credited this date for a lower set number.
+    if (legacy?.completedOnDate === dateOfSet(n) && legacy.streak && legacy.completedSetNumber !== n) {
+      const { completedSetNumber, completedOnDate, streak } = legacy;
+      return { ...state, completedSetNumber, completedOnDate, streak };
+    }
     const streak = streakThrough(n - 1);
     if (!streak) return state;
     const date = dateOfSet(n - 1);
@@ -47,8 +48,12 @@ export function dailyHistory(store: DailyStore | null = dailyStore()) {
   function keep(s: DailyPuzzleState) {
     const n = s.activeSetNumber;
     const best = further(read(n), s)!;
-    memory.set(n, best);
-    return saveDailyPuzzles(best, store, dailySetKey(n));
+    if (saveDailyPuzzles(best, store, dailySetKey(n))) {
+      pending.delete(n);
+      return best;
+    }
+    pending.set(n, best);
+    return null;
   }
 
   /** Write the date first. On quota errors keep the only copy of an older run intact. */
@@ -58,7 +63,8 @@ export function dailyHistory(store: DailyStore | null = dailyStore()) {
     const captured = !other || other.activeSetNumber === s.activeSetNumber || keep(other);
     // A board spanning midnight must not replace a newer tab's active set.
     const active = mirror || other?.activeSetNumber === s.activeSetNumber;
-    if (keep(s) && active && captured && inherited) saveDailyPuzzles(memory.get(s.activeSetNumber)!, store);
+    const saved = keep(s);
+    if (saved && active && captured && inherited) saveDailyPuzzles(saved, store);
   }
 
   return {
