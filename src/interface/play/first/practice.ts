@@ -7,6 +7,7 @@ import type { DraftTurn } from '../turn';
 import { onDrama } from '../drama';
 import { showChain } from './chain';
 import { judgeSeal } from './sequence';
+import { rememberPlay } from './visit';
 import { ranks } from './army';
 import { storedTrail } from '../../learn/trail';
 import { mark } from '../insignia';
@@ -76,6 +77,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
   next.append(mark('next'));
   const mount = onDrama('matchStart', ({ mode }) => {
     if (mode !== 'puzzle') return;
+    if (!screen && origin === 'play') rememberPlay();
     clear?.();
     screen = document.querySelector<HTMLElement>('.play-game[data-puzzle]')!;
     screen.querySelectorAll('.first-home, .first-wall, .first-actions').forEach(el => el.remove());

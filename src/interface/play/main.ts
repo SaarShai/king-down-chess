@@ -69,6 +69,7 @@ import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, ke
 import { arrowStep, fileLabelRow, firstSquare, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
 import { countGame, loadProgress, markTried, notePlayed, noteSetup, resultOffer } from './progress';
 import { SEAL_COUNT, sealsEarned } from './seals';
+import { openingAtPlay } from './first/visit';
 import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesFor, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
 import { powersIntro } from './rival/draft';
 import { pieceArt, setPixelArt } from './piece-art';
@@ -1089,12 +1090,15 @@ function home(newArmy = false) {
   if (old) void screenChange(old, play.element, true).then(() => { old.remove(); oldBoard?.dispose(); }); else oldBoard?.dispose();
 }
 /** Use the same save guard for the cover, the first win, and the end of Learn. */
-function quickBot(source: HTMLButtonElement) {
+function quickBot(source: HTMLButtonElement, fromLearn = false) {
   shell.settled(() => {
     if (shell.route.place !== 'play' || !source.isConnected || starting || document.querySelector('dialog[open]')) return;
     // Never replace a save or discard a setup restored from sign-in in a shortcut.
     if (replacement() || sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
-    if (root.hasAttribute('data-new-player') && newPlayer(readStored().kind)) { setButtonState(source, { busy: true }); void openSeal(0, 'play'); return; }
+    const opening = fromLearn ? undefined : openingAtPlay(), saved = readStored().kind;
+    if (opening != null && saved === 'none' && newPlayer(saved)) {
+      setButtonState(source, { busy: true }); void openSeal(opening, 'play'); return;
+    }
     next = quickDraft(next);
     void start(undefined, source, next, { quick: true });
   });
@@ -1123,7 +1127,6 @@ async function openSeal(index: number, origin: 'play' | 'practice' = 'practice')
   const first = await import('./first/practice').catch(() => null);
   if (!first) { homeLoadFault(); return; }
   if (shell.route !== route || starting || gauntletRun || document.querySelector('dialog[open]')) return;
-  delete root.dataset.newPlayer;
   gauntletRun = first.practice(index, {
     play: playPuzzle, home: endGauntletAtHome, announce,
     army: newPlayer(readStored().kind) ? next.game : undefined,
@@ -1306,7 +1309,6 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   trySpotlight = freshDraft && 'spotlight' in freshDraft ? freshDraft.spotlight : null;
   if (resumed) { if (!memory) beforeTry = null; ({ game, draft } = resumed); level = gameLevel = resumed.level; setup = gameType(game.rules); player = resumed.player; }
   else if (freshDraft) {
-    delete root.dataset.newPlayer;
     beforeTry = 'spotlight' in freshDraft ? accepted() : null;
     ({ setup, level, sideChoice, options, player } = freshDraft);
     game = 'spotlight' in freshDraft ? tryGame(freshDraft) : startOf(freshDraft); draft = new DraftTurn(game); gameLevel = level;
@@ -4337,14 +4339,13 @@ function mountLinkedPuzzle(route: Route): boolean {
     wait.close();
     // The opening puzzle after a loss opens once. Without this, the map's own entry would open it again on Back.
     if (route.afterWarmup) shell.go({ place: 'play', practice: 'learn' }, false, true);
-    delete root.dataset.newPlayer;
     gauntletRun = withPractice(mountLearn, replayPuzzleReply)({
       afterWarmup: route.afterWarmup,
       bot: replacement() || sessionPanel() ? undefined : () => {
         endGauntletAtHome();
         shell.settled(() => {
           const source = root.querySelector<HTMLButtonElement>('.home-quick, .home-side-new');
-          if (source) quickBot(source);
+          if (source) quickBot(source, true);
         });
       },
       daily: () => {
