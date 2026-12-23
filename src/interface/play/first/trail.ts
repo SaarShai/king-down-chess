@@ -25,12 +25,14 @@ export function chainPath(round: ChainStart): number[] {
 export function biteTrail(screen: HTMLElement, round: ChainStart) {
   const steps = chainPath(round);
   const board = screen.querySelector<HTMLElement>('.play-board')!;
-  const marks = captureMarks(screen, steps);
+  const path = document.createElementNS(ns, 'g');
+  const marks = captureMarks(screen, steps, path);
   const cells = [round.cursor, ...steps].map(s => board.querySelector<HTMLElement>('.play-square[data-square="' + s + '"]')!);
   cells[0].dataset.chainer = '';
   const links = document.createElementNS(ns, 'svg');
   links.setAttribute('class', 'first-trail');
   links.setAttribute('aria-hidden', 'true');
+  links.append(path);
   board.append(links);
   const legs = steps.map((_, i) => {
     const leg = document.createElementNS(ns, 'g'), arrow = document.createElementNS(ns, 'path');
@@ -40,7 +42,7 @@ export function biteTrail(screen: HTMLElement, round: ChainStart) {
     const label = document.createElementNS(ns, 'text');
     label.setAttribute('y', '5');
     label.textContent = String(i + 1);
-    coin.append(rim, label); leg.append(arrow, coin); links.append(leg);
+    coin.append(rim, label); leg.append(arrow, coin); path.append(leg);
     return { leg, arrow, coin, label };
   });
   const align = () => {
@@ -60,6 +62,7 @@ export function biteTrail(screen: HTMLElement, round: ChainStart) {
   const resize = new ResizeObserver(align);
   resize.observe(board); cells.forEach(cell => resize.observe(cell));
   function show(n: number, active = true) {
+    links.removeAttribute('data-bite');
     marks.select(active && n > 0 ? steps[n] : undefined);
     legs.forEach(({ leg, arrow }, i) => {
       leg.toggleAttribute('hidden', !active || i < n);
@@ -71,7 +74,7 @@ export function biteTrail(screen: HTMLElement, round: ChainStart) {
   show(0);
   return {
     show,
-    strike(square: number) { marks.select(square); },
+    strike(square: number) { links.dataset.bite = ''; marks.select(square); },
     dispose() { marks.dispose(); resize.disconnect(); links.remove(); delete cells[0].dataset.chainer; },
   };
 }

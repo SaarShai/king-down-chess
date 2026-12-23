@@ -3,6 +3,7 @@ import { targetOf } from '../turn';
 import { sqName } from '../../../rules/engine';
 import { mark } from '../insignia';
 import { reducedMotion } from '../fx';
+import { followCrop } from './crop';
 import './trap.css';
 
 const ns = 'http://www.w3.org/2000/svg';
@@ -43,8 +44,11 @@ export function trapScene(screen: HTMLElement, move: Move, why: string, cost: bo
   const split = heart();
   const shot = move.captures.includes(targetOf(move)) && move.from === move.to;
   aim.append(corners);
-  ray.append(line, aim);
+  const path = svg('g', {});
+  path.append(line, aim); ray.append(path);
   paper.append(ray);
+  const canvas = paper.querySelector<HTMLCanvasElement>('[data-engine=papercraft] canvas');
+  const detach = canvas && followCrop(canvas, path);
   screen.dataset.trap = 'aim';
   const label = document.createElement('div');
   label.className = 'trap-why play-toast';
@@ -105,6 +109,7 @@ export function trapScene(screen: HTMLElement, move: Move, why: string, cost: bo
       icon.replaceChildren(undo);
     },
     retry() {
+      detach?.();
       screen.dataset.trap = 'retry';
       label.classList.remove('play-toast');
       if (!icon.contains(undo)) icon.replaceChildren(undo);
@@ -115,6 +120,7 @@ export function trapScene(screen: HTMLElement, move: Move, why: string, cost: bo
       } else { ray.remove(); resize.disconnect(); }
     },
     remove() {
+      detach?.();
       resize.disconnect(); ray.remove(); label.remove(); delete screen.dataset.trap;
     },
   };

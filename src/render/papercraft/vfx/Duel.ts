@@ -5,6 +5,9 @@ import type { PaperSceneHost } from '../types';
 import type { PlainMarks } from '../../plain-marks';
 import type { RuntimeBank } from '../../painted/character-runtime.mjs';
 
+/** Optional overlay on this canvas. Report the same crop as the camera, in clip coordinates. */
+export const duelCrop = new WeakMap<HTMLCanvasElement, (scale: number, x: number, y: number) => void>();
+
 // An authored turn or attack already faces the target. Only turn a standing
 // cutout, including when the art is cold, the opponent moves or the board flips.
 export function facingScale(bank: Pick<RuntimeBank,'character'|'kind'> | null | undefined, x: number) {
@@ -140,6 +143,7 @@ export class DuelLens {
     this.scale.makeScale(1 + push, 1 + push, 1).setPosition(-x*pan,-y*pan,0);
     c.projectionMatrix.premultiply(this.scale);
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    duelCrop.get(this.host.renderer?.domElement)?.(1 + push, -x * pan, -y * pan);
     this.dusk.set(this.host.renderer?.domElement,this.strength*Math.min(1,this.depth*1.4));
   }
 
@@ -147,6 +151,7 @@ export class DuelLens {
     this.start();
     if (this.active) {
       this.host.camera.updateProjectionMatrix();
+      duelCrop.get(this.host.renderer?.domElement)?.(1, 0, 0);
       this.dusk.set(this.host.renderer?.domElement,0);
     }
     this.active = false;

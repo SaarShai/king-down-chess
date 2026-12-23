@@ -49,7 +49,7 @@ export function showShot(screen: HTMLElement, round: SealRound) {
   aim.setAttribute('class', 'first-aim');
   aim.setAttribute('aria-hidden', 'true');
   const cell = (s: number) => board.querySelector<HTMLElement>('.play-square[data-square="' + s + '"]')!;
-  const options = shots(round), marks = captureMarks(screen, options);
+  const options = shots(round), marks = captureMarks(screen, options, aim);
   const actor = cell(round.cursor), targets = options.map(cell);
   let victim: Stood | undefined;
   const align = () => {
