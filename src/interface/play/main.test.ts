@@ -250,7 +250,7 @@ it('keeps the dusk theme with each board style and a renderer fallback', () => {
     paperSkinHandle: {}, paperSkin: { dispose: vi.fn() }, skinReady: vi.fn(), PAPER_FAILED_KEY: 'paper-failed',
     sessionStorage: { setItem: vi.fn(), removeItem: vi.fn() },
   };
-  bind(['setPageSkin', 'applyBoardStyle', 'setBoardStyle', 'boardEngineFailed'], scope);
+  bind(['setPageSkin', 'applyBoardStyle', 'rememberBoardStyle', 'setBoardStyle', 'boardEngineFailed'], scope);
   const page = scope as typeof scope & { setBoardStyle(style: string): void; applyBoardStyle(): void; boardEngineFailed(failed: string): void };
   page.setBoardStyle('classic');
   expect([root.dataset.skin, meta.content]).toEqual([undefined, '#071c22']);

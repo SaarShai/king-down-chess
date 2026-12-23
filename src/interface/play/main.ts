@@ -72,6 +72,7 @@ import { SEAL_COUNT, sealsEarned } from './seals';
 import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesFor, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
 import { powersIntro } from './rival/draft';
 import { pieceArt, setPixelArt } from './piece-art';
+import { boardPicker } from './board-style';
 import { playScreen, showFilm, statusParts, type Art } from './home';
 import { openGate } from './title/gate';
 import { handOffPlay } from './title/opening';
@@ -173,16 +174,23 @@ function boardEngineFailed(failed: BoardStyle) {
   // The figures beside the board become painted too.
   for (const image of document.querySelectorAll<HTMLImageElement>('img[src^="/ui/pixel/"]')) { image.style.visibility = ''; image.src = image.getAttribute('src')!.replace('/pixel/', '/pieces/'); }
 }
-function setBoardStyle(style: BoardStyle) {
+function rememberBoardStyle(style: BoardStyle) {
   storeBoardStyle(style);
-  // A ?board= in the address would hide the choice at the next load: the stored choice takes over.
-  if (boardOverride()) { const url = new URL(location.href); url.searchParams.delete('board'); history.replaceState(history.state, '', url); }
+  if (boardOverride()) {
+    const url = new URL(location.href);
+    url.searchParams.delete('board'); url.searchParams.delete('figures');
+    history.replaceState(history.state, '', url);
+  }
+}
+function setBoardStyle(style: BoardStyle) {
+  rememberBoardStyle(style);
   // An explicit Papercraft choice tries the paper board again after a failed context.
   if (style === 'paper') { try { sessionStorage.removeItem(PAPER_FAILED_KEY); } catch { /* private mode */ } }
   boardStyle = shownBoardStyle('', style, hasWebGL2());
   applyBoardStyle();
   warmPixel();
 }
+const styles = boardPicker(() => boardStyle, () => board, setBoardStyle, rememberBoardStyle);
 /** The still figures of a position load beside the board code, so that they do not queue behind it. The paper board asks for the same pictures in the same mode. */
 const firstFigures = new Map<string, HTMLImageElement>();
 function warmFigures(of: Game) {
@@ -201,6 +209,7 @@ function warmPixel() {
   if (boardStyle !== 'pixel') return;
   navigator.serviceWorker?.controller?.postMessage({ type: 'kingdown-keep-pixel' });
   void import('../../render/pixel/PixelBoard').then(m => m.warmPixelBoard()).catch(() => {});
+  void import('../../render/papercraft/PixelFigures').catch(() => {});
 }
 // The board code (the renderer and the sounds) loads when a game starts or continues, or in idle time after home
 // shows (launch decision 45): home does not wait for it.
@@ -1032,6 +1041,7 @@ function home(newArmy = false) {
   // The game screen slides away over the home screen; its board goes when it has left.
   board?.skip();
   const old = root.querySelector<HTMLElement>('.play-game'), oldBoard = board; board = undefined;
+  styles.next();
   if (old) old.inert = true;
   thinking = false; ended = false; fault = null; document.body.dataset.page = 'home';
   // Continue: the stored game, or the game in memory when its last write failed (decisions 3, 5 and 8).
@@ -1288,7 +1298,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; const own = generation; engine.cancel(); stopCoach(); endEntry(); endCardFlight(); cancelCheckPulse(); endReply = null;
   // A rematch keeps the board and its loaded art: no new load, so no empty frame.
   const trap = screen?.dataset.trap === 'opening';
-  const keep = fromHome || freshDraft || gauntletActive && !screen?.dataset.seal && !trap ? undefined : board;
+  const nextStyle = (!board || resumed?.game !== game) && styles.next();
+  const keep = nextStyle || fromHome || freshDraft || gauntletActive && !screen?.dataset.seal && !trap ? undefined : board;
   const sameSeat = keep && gauntletPrompt && (screen.dataset.seal || trap && !resources.length) && resumed?.player === player && !scrollOpen;
   if (sameSeat) cells[cursor].tabIndex = -1;
   if (!keep) { board?.dispose(); board = undefined; }
@@ -1610,13 +1621,13 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   fit.disconnect(); fit.observe(screen);
   // The board can finish fitting after a restored game is visible. The page
   // size stays the same while the renderer changes its camera for this host.
-  if (boardStyle === 'paper') fit.observe(host);
+  if (boardStyle !== 'classic') fit.observe(host);
   const dailyHud = gauntletActive && document.querySelector('.kd-daily-hud, .kd-learn-hud');
   if (dailyHud) fit.observe(dailyHud);
   if (!resumed && save(true)) store(ARRANGE_KEY, 'null');
   const loaded = keep ? Promise.resolve() : board.ready().then(() => {
     if (own !== generation) return;
-    if (finished && !onlineActive && boardStyle === 'paper' && pieceView !== 'symbols' && game.status === 'checkmate') {
+    if (finished && !onlineActive && host.dataset.engine === 'papercraft' && pieceView !== 'symbols' && game.status === 'checkmate') {
       const square = findKing(game.pos.board, game.pos.turn);
       if (square >= 0) void view.play({ kind: 'fall', square }).catch(() => {});
     }
@@ -1624,7 +1635,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (boardBox.querySelector('.turn-guides')) drawMarks();
     placePaperGrid(grid);
     const canvas = host.querySelector('canvas');
-    if (boardStyle === 'paper' && canvas) fit.observe(canvas);
+    if (boardStyle !== 'classic' && canvas) fit.observe(canvas);
     host.style.visibility = '';
     if (progressiveArt) grid.inert = false;
   });
@@ -3589,7 +3600,7 @@ function layout() {
   for (const [name, value] of Object.entries(values)) screen.style.setProperty(`--${name}`, `${value}px`);
   // A rotation or a resize keeps the draft, the selection and the save; only the places change.
   const grid = boardBox.querySelector<HTMLElement>('.play-grid');
-  if (boardStyle === 'paper' && grid) requestAnimationFrame(() => placePaperGrid(grid));
+  if (boardStyle !== 'classic' && grid) requestAnimationFrame(() => placePaperGrid(grid));
   if (changed) { resetFit(); update(); } else { fitResult(); fitNarrator(); }
 }
 // The layout runs again when the game box changes size: a resize, a rotation, or safe-area values that arrive or change (iOS need P3).
@@ -3730,8 +3741,9 @@ function settings(): Settings {
     else writer.settings({ ...prefs(), skill: readSave().save?.skill ?? SKILLS[level] }, () => snapshot(new DraftTurn(next.game), null, 0));
   };
   return {
-    pieceView, coords, sound, vibration, motion, thinkPause, boardStyle,
-    setBoardStyle: value => setBoardStyle(value === 'classic' || value === 'pixel' ? value : 'paper'),
+    pieceView, coords, sound, vibration, motion, thinkPause, boardStyle: styles.choice,
+    currentBoardStyle: () => boardStyle,
+    setBoardStyle: value => styles.choose(value === 'classic' || value === 'pixel' ? value : 'paper'),
     setPieceView: value => { pieceView = value; store('kingdown.piece-view', pieceView); applyPieceView(); },
     setCoords: on => { coords = on; if (screen) screen.dataset.coords = String(coords); board?.setCoordinates(coords); write(); },
     setSound: on => { sound = on; if (sound) unlockSharedAudioContext(); sfx?.setSound(sound); if (sound) sfx?.unlockSound(); paperSkin.setSound(sound); write(); },
