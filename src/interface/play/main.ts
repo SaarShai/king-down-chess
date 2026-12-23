@@ -1405,6 +1405,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   }
   screen = el('section', 'play-game');
   readFirstAct(); // Before a result needs it.
+  // Even a zero-move Continue has a fresh board. Only Play introduces the armies here.
+  if (quick && !clock) screen.dataset.quick = '';
   screen.toggleAttribute('data-online', onlineActive);
   if (gauntletPrompt) screen.dataset.puzzle = document.querySelector('.kd-daily-hud') ? 'daily' : 'learn';
   screen.dataset.hand = 'hand'; screen.dataset.coords = String(coords);
