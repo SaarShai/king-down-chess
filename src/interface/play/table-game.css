@@ -308,10 +308,11 @@ body[data-page=game] #app { background: var(--night); }
 .play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true],[data-state=result]) {
   display: block; padding: 0;
 }
+/* The words start below the rail and grow downwards. In the middle of their room a third line ran over the metal. */
 .play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true],[data-state=result]) > .play-reader:not([data-floating=true]) {
-  position: absolute; inset: var(--reader-start) var(--col) auto; padding: 0 2px;
-  height: calc(var(--rack-start) - var(--reader-start) - 4px);
-  min-height: 0; max-height: none; justify-content: center; gap: 0;
+  position: absolute; inset: calc(var(--board-y) + var(--board) + var(--words)) var(--col) auto; padding: 0 2px;
+  height: calc(var(--rack-start) - var(--board-y) - var(--board) - var(--words) - 4px);
+  min-height: 0; max-height: none; justify-content: flex-start; gap: 0;
 }
 .play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true],[data-state=result]) > .play-own {
   position: absolute; inset: var(--rack-start) var(--col) auto; height: var(--rack-height);
@@ -361,7 +362,7 @@ body[data-page=game] #app { background: var(--night); }
   max-height: none; min-height: 0; justify-content: center; padding: 0 2px;
 }
 .play-game[data-layout=portrait][data-reading=normal][data-state=choice][data-form]:not([data-history-open=true]) > .play-reader:not([data-floating=true]) {
-  --pick-y: calc(var(--board-y) + var(--board) + 3px);
+  --pick-y: calc(var(--board-y) + var(--board) + var(--words));
   inset: var(--pick-y) var(--col) auto;
   height: calc(var(--turn-top, var(--commit-y)) - var(--slip-size) - 4px - var(--pick-y));
 }
@@ -908,7 +909,7 @@ body[data-page=game] #app { background: var(--night); }
    for the explanation and stop before Next puzzle, even with large text. */
 .play-game[data-puzzle-cheer=true] .play-reader .play-headline { display: none; }
 :root .play-game[data-puzzle-cheer=true][data-layout=portrait] > .play-reader[data-has-live-info=true]:not([data-floating=true]) {
-  max-height: calc(var(--turn-top, var(--commit-y)) - var(--board-y) - var(--board) - 14px);
+  max-height: calc(var(--turn-top, var(--commit-y)) - var(--board-y) - var(--board) - var(--words) - 6px);
 }
 .play-game[data-puzzle-cheer=true][data-form=compact][data-layout=portrait] > .play-reader:not([data-floating=true]) {
   left: 12px; width: calc(100% - 24px);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Group, PerspectiveCamera, Vector3 } from 'three';
 import { squareToWorld, type PaperSceneHost } from '../types';
-import { AttackHistory, attackZoom, DuelLens, shotWeight } from './Duel';
+import { atRest, AttackHistory, attackZoom, DuelLens, shotWeight } from './Duel';
 import { figurePoint, type StrikeFigure } from './FigurePoints';
 
 describe('following an attack', () => {
@@ -41,7 +41,7 @@ describe('following an attack', () => {
       const fit = camera.projectionMatrix.clone(), inverse = camera.projectionMatrixInverse.clone();
       for (const flipped of [true,false]) for (const sq of [0,7,27,56,63]) {
         const {x,z} = squareToWorld(sq,flipped);
-        const b = new Vector3(x,0,z);
+        const b = new Vector3(x,0,z), rest = b.clone().project(camera);
         const a = b.clone().multiplyScalar(.71);
         lens.start();
         lens.track(1,a,b,.63,.12,.86,1.1);
@@ -50,6 +50,10 @@ describe('following an attack', () => {
         expect(attackZoom(camera)).toBeCloseTo(camera.projectionMatrix.elements[0]/fit.elements[0],10);
         const tap = b.clone().project(camera);
         expect(Math.max(Math.abs(tap.x), Math.abs(tap.y))).toBeLessThan(1);
+        // The marks of the page keep the place of the square at rest while the camera is close.
+        const mark = tap.clone(); atRest(camera, mark);
+        expect(Math.hypot(mark.x - rest.x, mark.y - rest.y)).toBeLessThan(1e-10);
+        expect(Math.hypot(tap.x - rest.x, tap.y - rest.y)).toBeGreaterThan(.1);
         expect(tap.unproject(camera).distanceTo(b)).toBeLessThan(1e-10);
         lens.reset();
         expect(attackZoom(camera)).toBe(1);

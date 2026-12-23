@@ -146,7 +146,7 @@
   accent-color: var(--honey); margin: 0;
 }
 .match-track { padding-inline: 10px; }
-.match-count { min-width: 45px; color: var(--honey); font-variant-numeric: tabular-nums; text-align: right; }
+.match-count { min-width: 7.2em; white-space: nowrap; color: var(--honey); font-variant-numeric: tabular-nums; text-align: right; }
 .match-buttons > .kd-button { min-width: max(22%, 44px); min-height: 52px; }
 .match-buttons .kd-button.table-primary { background: var(--table-fill); color: #272011; box-shadow: var(--table-rise); font-size: 1.1rem; flex: 1; padding-inline: 6px; white-space: nowrap; }
 .match-replay .kd-button:disabled { background: #143238; color: #709ca0; box-shadow: none; }

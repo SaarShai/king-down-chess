@@ -14,7 +14,7 @@ const loss: ResultShareSummary = { outcome: 'loss', ending: 'checkmate', turns: 
 describe('buildResultShareText', () => {
   it('gives the result, level, king, army, star piece, tagline and link', () => {
     expect(buildResultShareText(win)).toBe([
-      'King Down · I won by checkmate in 24 turns (Focused).',
+      'King Down · I won by checkmate in 24 moves (Focused).',
       'My king: Spirit · Mercy',
       'My army: Guard, Ogre and Paladin, with classic pieces',
       'Star piece: Ogre',
@@ -24,16 +24,16 @@ describe('buildResultShareText', () => {
   });
   it('a loss without powers has no king line', () => {
     const text = buildResultShareText(loss);
-    expect(text.split('\n')[0]).toBe('King Down · I lost by checkmate in 31 turns (Fierce).');
+    expect(text.split('\n')[0]).toBe('King Down · I lost by checkmate in 31 moves (Fierce).');
     expect(text).not.toContain('My king');
     expect(text).toContain('My army: Archer, Beast and Guard, with classic pieces');
   });
   it('resignations, draws and online games', () => {
-    expect(resultLine({ outcome: 'win', ending: 'resign', turns: 12 })).toBe('I won in 12 turns. The enemy king gave up his crown.');
-    expect(resultLine({ outcome: 'win', ending: 'resign', turns: 1, opponent: 'person' })).toBe('I won in 1 turn. My opponent resigned.');
-    expect(resultLine({ outcome: 'draw', ending: 'stalemate', turns: 40 })).toBe('Draw by stalemate after 40 turns.');
-    expect(resultLine({ outcome: 'draw', ending: 'drawRepetition', turns: 9 })).toBe('Draw by repetition after 9 turns.');
-    expect(buildResultShareText({ ...win, opponent: 'person', level: 'casual' }).split('\n')[0]).toBe('King Down · I won by checkmate in 24 turns.');
+    expect(resultLine({ outcome: 'win', ending: 'resign', turns: 12 })).toBe('I won in 12 moves. The enemy king gave up his crown.');
+    expect(resultLine({ outcome: 'win', ending: 'resign', turns: 1, opponent: 'person' })).toBe('I won in 1 move. My opponent resigned.');
+    expect(resultLine({ outcome: 'draw', ending: 'stalemate', turns: 40 })).toBe('Draw by stalemate after 40 moves.');
+    expect(resultLine({ outcome: 'draw', ending: 'drawRepetition', turns: 9 })).toBe('Draw by repetition after 9 moves.');
+    expect(buildResultShareText({ ...win, opponent: 'person', level: 'casual' }).split('\n')[0]).toBe('King Down · I won by checkmate in 24 moves.');
     expect(headlineOf(win)).toBe('Victory');
     expect(headlineOf(loss)).toBe('Defeat');
     expect(headlineOf({ outcome: 'draw' })).toBe('Draw');
@@ -131,28 +131,28 @@ describe('finished game share text and PNG card', () => {
   it('one move: resignation is in turn one', () => {
     const game = new Game(CLASSIC_CHESS);
     expect(game.playLan(['e2-e4'])).toBe(1);
-    expectShare(summaryOfGame(game, 0, { resigned: 0 }), 1, 'I resigned after 1 turn.');
+    expectShare(summaryOfGame(game, 0, { resigned: 0 }), 1, 'I resigned after 1 move.');
   });
 
   it('a completed multi-action turn uses the number of its last action', () => {
     const game = new Game(CLASSIC_CHESS, { secondPlayerDoubleFirstTurn: true });
     expect(game.playLan(['e2-e4', 'e7-e5', 'd7-d6'])).toBe(3);
-    expectShare(summaryOfGame(game, 0, { resigned: 0 }), 1, 'I resigned after 1 turn.');
+    expectShare(summaryOfGame(game, 0, { resigned: 0 }), 1, 'I resigned after 1 move.');
     expect(game.playLan(['Ng1-f3'])).toBe(1);
-    expectShare(summaryOfGame(game, 0, { resigned: 0 }), 2, 'I resigned after 2 turns.');
+    expectShare(summaryOfGame(game, 0, { resigned: 0 }), 2, 'I resigned after 2 moves.');
   });
 
   it('checkmate counts the completed turn without counting the next one', () => {
     const game = new Game(CLASSIC_CHESS);
     expect(game.playLan(['f2-f3', 'e7-e5', 'g2-g4', 'Qd8-h4'])).toBe(4);
-    expectShare(summaryOfGame(game, 1), 2, 'I won by checkmate in 2 turns.');
+    expectShare(summaryOfGame(game, 1), 2, 'I won by checkmate in 2 moves.');
   });
 
   it('a repetition draw gives its reason and turn count', () => {
     const game = new Game(CLASSIC_CHESS);
     const cycle = ['Ng1-f3', 'Ng8-f6', 'Nf3-g1', 'Nf6-g8'];
     expect(game.playLan([...cycle, ...cycle])).toBe(8);
-    expectShare(summaryOfGame(game, 0), 4, 'Draw by repetition after 4 turns.');
+    expectShare(summaryOfGame(game, 0), 4, 'Draw by repetition after 4 moves.');
   });
 });
 
@@ -168,7 +168,7 @@ describe('renderResultShareCard', () => {
     const joined = m.texts.join('');
     expect(joined).toContain('VICTORY');
     expect(joined).toContain('kingdown.dev');
-    expect(m.texts).toContain('I won by checkmate in 24 turns · Focused');
+    expect(m.texts).toContain('I won by checkmate in 24 moves · Focused');
     expect(m.texts).toContain('My king: Spirit · Mercy');
     expect(m.texts).toContain(SHARE_TAGLINE);
     for (const name of ['Rook', 'Knight', 'Bishop', 'Ogre', 'King', 'Guard', 'Paladin']) expect(m.texts).toContain(name);
@@ -231,7 +231,7 @@ describe('a loss on the clock', () => {
     const game = new Game('RNBQKBNR');
     const s = summaryOfGame(game, 0, { resigned: 0, timedOut: true })!;
     expect(s).toMatchObject({ outcome: 'loss', ending: 'timeout' });
-    expect(resultLine(s)).toBe('I ran out of time after 1 turn.');
+    expect(resultLine(s)).toBe('I ran out of time after 1 move.');
     expect(summaryOfGame(game, 0, { resigned: 0 })!.ending).toBe('resign');
   });
 });
@@ -267,7 +267,7 @@ it.each(['solo', 'online'] as const)('renders and activates the share control fo
     const summary = summaryOfGame(game, 0, kind === 'solo' ? { resigned: 0 }
       : { opponent: 'person', result: { winner: 0, reason: 'timeout' } })!;
     expect(summary.outcome).toBe(kind === 'solo' ? 'loss' : 'win');
-    if (kind === 'online') expect(resultLine(summary)).toBe('My opponent ran out of time after 1 turn.');
+    if (kind === 'online') expect(resultLine(summary)).toBe('My opponent ran out of time after 1 move.');
     const share = vi.fn(async () => 'copied' as const), announce = vi.fn();
     const control = resultShareControl(summary, announce, async () => null, share);
     expect(control.querySelector('[data-button-label]')?.textContent).toBe('Share result');

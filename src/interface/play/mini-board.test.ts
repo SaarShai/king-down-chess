@@ -13,18 +13,18 @@ it('launch decision 25: the saved preview uses the staged position and the perso
   game.play(move(game, 'e2', 'e4')); game.play(move(game, 'b7', 'b5'));
   const draft = new DraftTurn(game);
   let preview = savedPreview(draft, 0);
-  expect(preview.state).toBe('mine'); expect(preview.turn).toBe(2);
+  expect(preview.state).toBe('mine'); expect(preview.move).toBe(2);
   expect(preview.last?.computer).toBe(true); expect(lastSquares(preview.last!.move)).toEqual([SQ('b7'), SQ('b5')]);
   expect(lastSentence(preview, () => false)).toBe("The opponent's Pawn moves from b7 to b5.");
   draft.stage(draft.legal.find(m => m.from === SQ('d2') && m.to === SQ('d4'))!);
   preview = savedPreview(draft, 0);
-  expect(preview.state).toBe('draft'); expect(stateText[preview.state]).toBe('Unfinished turn');
+  expect(preview.state).toBe('draft'); expect(stateText.draft).toBe('Unfinished turn');
   // The staged step shows on the board and as the last action; game.pos alone has no Pawn on d4.
   expect(preview.position.board[SQ('d4')]).not.toBe(0); expect(game.pos.board[SQ('d4')]).toBe(0);
   expect(preview.last?.computer).toBe(false); expect(lastSquares(preview.last!.move)).toEqual([SQ('d2'), SQ('d4')]);
   // A Dark person: the computer is to move after the person's turn.
   const dark = savedPreview(new DraftTurn(game), 1);
-  expect(dark.state).toBe('computer'); expect(stateText.computer).toBe('Bot Brain’s turn');
+  expect(dark.state).toBe('computer');
   expect(dark.last?.computer).toBe(false);
 });
 it('launch decision 25: the last squares follow the actual action, and a pass is no action', () => {

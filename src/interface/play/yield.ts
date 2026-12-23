@@ -24,7 +24,8 @@ export const YIELD_TURNS = 4;
 export const YIELD_FROM = 10;
 /** After "Play on" he waits this many of his turns. */
 export const YIELD_AGAIN = 10;
-/** While the player has a mate on the board he waits, but not for ever: from this many turns behind he asks anyway. */
+/** While the player has a mate on the board he waits, but not for ever: from this many turns behind he asks anyway.
+ *  After one "Play on" he does not ask again before a mate: that player wants to give it. */
 export const YIELD_PATIENCE = 8;
 
 export interface CrownAsk {
@@ -81,6 +82,6 @@ export function crownOffer(game: Game, ask: CrownAsk): number | null {
   const score = thought.shortlist?.principalScore ?? thought.score;
   if (score > -YIELD_SCORE || !canFinish(starts[turn - 1], (bot ^ 1) as Color)) return null;
   // The player is about to mate him: that ending is better than an offer.
-  if (score <= -MATE && behind < YIELD_PATIENCE) return null;
+  if (score <= -MATE && (askedAt !== undefined || behind < YIELD_PATIENCE)) return null;
   return hasHope(game) ? null : turn;
 }

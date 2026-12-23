@@ -1,5 +1,4 @@
 import { PLAIN_KINGS, type Color, type KingName } from '../../rules/engine';
-import { kingLabel } from '../play/texts';
 import './court.css';
 
 // If a new portrait is unavailable, crop the kneeling half of the 1280px
@@ -30,9 +29,7 @@ export function opponentPose(choice: KingName | undefined, side: Color, bowed: b
 export async function atTable(card: HTMLElement, choice: KingName | undefined, side: Color, bowed: boolean) {
   const game = card.closest<HTMLElement>('.play-game');
   const row = game?.querySelector<HTMLElement>('.play-opp');
-  const name = row?.querySelector('.play-opponent-name');
-  const rank = row?.querySelector('.opponent-clock');
-  if (!game || !row || !name || !rank || !card.isConnected || row.hasAttribute('data-court')) return;
+  if (!game || !row || !card.isConnected || row.hasAttribute('data-court')) return;
   // A victorious rival keeps his actual armour and face. A restored game
   // has no live portrait, so use the king from its existing rules.
   const seated = row.querySelector('.rival-seat[data-finished]');
@@ -70,9 +67,6 @@ export async function atTable(card: HTMLElement, choice: KingName | undefined, s
   if (seated) {
     seated.remove();
     delete game.dataset.rival;
-  } else {
-    name.textContent = kingLabel(choice, side);
-    rank.textContent += ' Bot';
   }
   row.dataset.court = pose.view;
   row.append(bust);

@@ -22,10 +22,13 @@ export function homePainting(home: HTMLElement) {
       if (small === width.matches) return; // Rotated back during decode.
       small = width.matches;
       current = next;
-      paint();
+      paint(); seen();
     }, () => { pending = undefined; }); // Retry on the next crossing or reconnect.
   }
   paint();
+  // The opening may have left before its painting was complete, or never asked for it (a piece link).
+  const seen = () => document.documentElement.setAttribute('data-dusk', '');
+  if (current.complete && current.naturalWidth) seen(); else current.onload = seen;
   width.addEventListener('change', resize);
   window.addEventListener('online', resize);
   return {

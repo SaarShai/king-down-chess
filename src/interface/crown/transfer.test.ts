@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { phonePicture, readyPicture } from './transfer';
 
 const picture = new Blob(['sealed picture'], { type: 'image/jpeg' });
-const words = { text: 'I brought down the Shadow King in 14 turns. Can you end him in one?', url: 'https://kingdown.dev/beast.html' };
+const words = { text: 'I brought down the Shadow King in 14 moves. Can you end him in one?', url: 'https://kingdown.dev/beast.html' };
 
 it.each(['win', 'loss'] as const)('opens the sheet for %s on the press with one file, the line and the link', async outcome => {
   const share = vi.fn(async (_: ShareData) => {});

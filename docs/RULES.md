@@ -23,7 +23,7 @@ In Play a person, the friend you invite plays White and moves first. This applie
 
 Each side starts with eight pawns on its second rank. Draw seven pieces from the pool and add a king. Both sides get the same back rank. In manual setup each may arrange those pieces differently. The pool letters show the available copies, not a fixed layout. You can start with at most one Guard and one Beast.
 
-The first Bot game of a new player on the website does not draw. It uses the back rank QRNAKBBS, which holds the Archer and the Beast that Home has just taught. Every later new game draws, and so does a game with a changed pool. A rematch keeps the army of the game before it.
+The first Bot game of a new player on the website does not draw. It uses the back rank QRNAKBBS, which holds the Archer and the Beast that Home has just taught. The army waits until the player has made a turn with it: a match that is left before that does not count. Every later new game draws, and so does a game with a changed pool. A rematch keeps the army of the game before it.
 
 The one-time **Try powers & cards** offer after a Bot game starts you as White against the Shadow King with Darkness. New Game keeps its own king choices.
 

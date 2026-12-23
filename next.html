@@ -97,7 +97,12 @@
         if (piece) window.kdPiece = '/ui/' + (style === 'pixel' ? 'pixel' : 'pieces') + '/' + piece[1] + '-w.webp';
         var dusk = matchMedia('(max-width: 640px)').matches ? '/interface/dusk-phone.webp' : '/interface/dusk.webp';
         // A link's board needs the dusk too: it follows the piece, with the page files.
-        art.onload = art.onerror = function () { go(); if (window.kdPiece) new Image().src = dusk; };
+        // The painting stays out of sight until all of it is here (data-dusk, title/opening.css).
+        function show() { document.documentElement.setAttribute('data-dusk', ''); }
+        art.onload = art.onerror = function (event) {
+          go();
+          if (window.kdPiece) { art = new Image(); art.onload = show; art.src = dusk; } else if (event.type === 'load') show();
+        };
         art.fetchPriority = 'high';
         art.src = window.kdPiece || dusk;
         setTimeout(go, 2500);

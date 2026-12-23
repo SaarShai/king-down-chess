@@ -25,7 +25,7 @@ it('puts staged steps first and reverses actions within each completed turn', ()
   expect(out.map(g => g.key)).toEqual(['draft', 't2', 't1']);
   expect(out[0].lines.map(l => l.line)).toEqual(['last', 'first']);
   expect(out[2].lines.map(l => l.key)).toEqual(['h1', 'h0']);
-  expect(out.map(g => g.title)).toEqual(['This turn', '2:1', '1:0']);
+  expect(out.map(g => g.title)).toEqual(['This turn', '1:1', '1:0']);
 });
 it('finds the exact step removed by Undo in a turn with several steps', () => {
   expect(removedHistoryLine(groups(['first', 'last']), groups(['first']))).toEqual({key:'d1',line:'last'});

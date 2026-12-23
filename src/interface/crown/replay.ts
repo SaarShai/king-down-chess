@@ -1,9 +1,10 @@
 import type { Game } from '../../game';
-import { findKing, moveNumber } from '../../rules/engine';
+import { findKing } from '../../rules/engine';
 import type { Board } from '../board-api';
 import { reducedMotion } from '../play/fx';
 import { mark } from '../play/insignia';
 import { stateMarks } from '../play/marks';
+import { movesPlayed } from '../play/move-count';
 import { survivors } from './check';
 import type { Monarchs } from './crest';
 import { replayMate } from './ending';
@@ -37,7 +38,7 @@ export function recordedMate({ pos, history, context, status, rules }: Game, won
   const marks = stateMarks(context, pos);
   return {
     square, marks, threats: marks.threats, army: won ? survivors(pos) : [],
-    plain: !rules.kings[pos.turn], turns: moveNumber(last.pos),
+    plain: !rules.kings[pos.turn], turns: movesPlayed(history),
   };
 }
 

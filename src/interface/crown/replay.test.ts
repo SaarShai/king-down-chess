@@ -13,7 +13,7 @@ it.each([
   expect(game.status).toBe('checkmate');
   const saved = structuredClone({ pos: game.pos, history: game.history });
   const win = recordedMate(game, true);
-  expect(win).toMatchObject({ square, turns: 20, threats: [{ sq: to, king: square }] });
+  expect(win).toMatchObject({ square, turns: 1, threats: [{ sq: to, king: square }] });
   expect(win?.army).toContain(to);
   expect(win?.army).not.toContain(square);
   expect(recordedMate(game, false)).toEqual({ ...win, army: [] });

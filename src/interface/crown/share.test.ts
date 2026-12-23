@@ -38,7 +38,7 @@ it('keeps the move, the player and the army out of both the picture and the file
   const picture = pictureOf(summary, 1, [houses[2], houses[4]]);
   expect(picture).toEqual({ ...lost, turns: 1, king: 'Shadow', dark: true, plain: false });
   const caption = captionOf(picture);
-  expect(caption).toBe('My King lasted 1 turn. He had such big plans. Can you end a King in one turn?');
+  expect(caption).toBe('My King lasted 1 move. He had such big plans. Can you end a King in one move? Chess with monsters.');
   const card = new Blob(['preview'], { type: 'image/png' });
   const share = vi.fn(async (_: ShareData) => { throw Object.assign(new Error('Closed'), { name: 'AbortError' }); });
   const download = vi.fn(() => true);
@@ -65,7 +65,11 @@ it('produces a 1200 by 630 JPEG with the address even when every painting is mis
   const picture = pictureOf(won, 0, [houses[1], houses[2]]);
   expect((await drawPicture(canvas, picture))?.type).toBe('image/jpeg');
   expect([canvas.width, canvas.height]).toEqual([1200, 630]);
-  expect(words).toEqual(expect.arrayContaining(['KING', 'DOWN', 'VICTORY', 'Checkmate  ·  20 turns', 'kingdown.dev']));
+  expect(words).toEqual(expect.arrayContaining(['KING', 'DOWN', 'VICTORY', 'Checkmate  ·  20 moves', 'kingdown.dev']));
+  expect(words.filter(word => word === 'Chess with monsters.')).toHaveLength(1);
+  words.length = 0;
+  await drawPicture(canvas, picture, true);
+  expect(words.filter(word => word === 'Chess with monsters.')).toHaveLength(1);
 });
 
 it('never calls a crown that the king gave up a resignation on the picture', async () => {

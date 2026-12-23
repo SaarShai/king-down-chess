@@ -18,11 +18,19 @@
   display: block; position: absolute; z-index: -2; pointer-events: none;
   top: var(--pass-top); width: var(--pass-width); height: var(--pass-height);
 }
-.title-valley::before {
-  content: ''; position: absolute; inset: 0;
-  background: var(--vista) center / 100% 100% no-repeat, var(--vista-low) center / 100% 100% no-repeat;
+/* The blurred copy stands until the painting is complete (title/opening.css), and leaves with the moving layers. */
+.title-valley::before, .valley-low {
+  content: ''; position: absolute; inset: 0; background: var(--vista) center / 100% 100% no-repeat;
   mask-image: linear-gradient(transparent, #000 .8%, #000 82%, transparent);
 }
+.valley-low { z-index: -1; background-image: var(--vista-low); }
+.title-valley[data-sky] .valley-low { display: none; }
+.title-valley:not([data-sky])::before { opacity: var(--dusk-seen); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .title-valley:not([data-sky])::before { transition: opacity .25s; }
+}
+/* Home with a saved match has the painting as a band: the same rule, whole or blurred. */
+:root:not([data-dusk]) .play-home:not([data-table=cover])::before { background-image: var(--vista-low); }
 .valley-dawn {
   position: absolute; top: 62.5%; left: 50%; width: 44%; height: 39%;
   margin-left: -22%; transform: translateY(-50%); opacity: .8; mix-blend-mode: screen;
@@ -125,7 +133,7 @@
   }
 }
 @media (max-aspect-ratio: 11/10) {
-  .title-valley::before {
+  .title-valley::before, .valley-low {
     mask-image: radial-gradient(ellipse 2.7% 9% at 16.6% 6.4%, #000 48%, transparent),
       radial-gradient(ellipse 2.7% 9% at 88.5% 6.4%, #000 48%, transparent),
       radial-gradient(ellipse 8% 15% at 16.6% 14%, #000 44%, transparent),
