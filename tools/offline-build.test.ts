@@ -141,7 +141,8 @@ it('caches the pixel board style only on first use: a player who does not choose
 
 it('installs the board and caches the optional lens and landscape on first use', () => {
   const { bundle, files } = fixture();
-  const board = 'assets/board.js', lens = 'assets/paper-post.js', art = ['ui/papercraft/landing.webp', 'ui/papercraft/valley.webp', 'ui/papercraft/standard.webp'];
+  const board = 'assets/board.js', lens = 'assets/paper-post.js';
+  const art = ['landing', 'valley', 'standard', 'river', 'crossing'].map(name => `ui/papercraft/${name}.webp`);
   (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(board);
   bundle[board] = chunk(board, join(root, 'src/render/papercraft/PapercraftView.ts'), [], [lens]);
   bundle[lens] = chunk(lens, join(root, 'src/render/papercraft/lib/paper-post.js'));
