@@ -16,6 +16,7 @@ export class Paint {
   readonly echo: Prints;
   readonly frost: Prints;
   readonly seals: Prints;
+  readonly guard: Prints;
   readonly halo: Prints;
   readonly stones: Prints[];
   readonly terrain: Prints;
@@ -40,6 +41,7 @@ export class Paint {
     this.echo = new Prints(this.screen, 27, false);
     this.frost = new Prints(this.screen, 21, false);
     this.seals = new Prints(this.screen, 21, false);
+    this.guard = new Prints(this.screen, 21, false);
     this.halo = new Prints(this.screen, 22, false);
     // One print per ply. The reply may lay a different material beside the first.
     const ground = () => {
@@ -139,6 +141,7 @@ export class Paint {
     this.terrain.dispose();
     this.frost.dispose();
     this.seals.dispose();
+    this.guard.dispose();
     this.halo.dispose();
     this.echo.dispose();
     this.front.dispose(); this.back.dispose(); this.portrait.dispose(); this.mural.dispose();
@@ -309,9 +312,9 @@ class Focus {
     this.screen.onAfterRender=()=>{if (!this.material.uniforms.opacity.value) this.hide();};
     group.add(this.screen);
   }
-  show(a:Point,b:Point,c:Point,opacity:number) {
+  show(a:Point,b:Point,c:Point,opacity:number,zoom=1) {
     const u=this.material.uniforms;
-    u.a.value.set(a.x,a.y,1.22); u.b.value.set(b.x,b.y,.81); u.c.value.set(c.x,c.y,1.05);
+    u.a.value.set(a.x,a.y,1.22*zoom); u.b.value.set(b.x,b.y,.81*zoom); u.c.value.set(c.x,c.y,1.05*zoom);
     u.opacity.value=opacity;
     this.screen.visible=opacity>.001;
   }

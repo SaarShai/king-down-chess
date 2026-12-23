@@ -154,6 +154,7 @@ export function selectionBanks(all: readonly RuntimeBank[], character: string, s
 export function actionVfxList(context: GameRules, before: Position, move: Move, design: string): string[] {
   if (move.pass) return [];
   const action = cardAction(context, before, move) ?? walkAction(context, before, move);
+  if (action?.id==='Firewall' && action.index) return []; // The free move already wears the shield.
   let tag: string | undefined = action?.id ?? move.power;
   const value = before.board[move.from];
   if (!tag && value && move.drop === undefined && !move.castle) {
@@ -754,8 +755,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     }
     let list: ReturnType<typeof boardStates> = [];
     try { list = boardStates(rules, shown); } catch { list = []; }
-    states.sync(list, { animate: animate && !stillBoard() });
-    decrees.states(symbols ? [] : list);
+    const paper = decrees.states(symbols ? [] : list);
+    states.sync(symbols ? list : paper, { animate: animate && !stillBoard() });
   }
   const plans = new CapturePlans();
   const aim = new StrikePoses(cache), poses = import('./ReadyPose').then(m => m.readyLibrary(aim.remember), () => () => []);
@@ -1085,8 +1086,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const c = cards.get(slide.from);
           if (!c) continue;
           c.piece.square = slide.to;
-          const ms = motionOn() ? TIMING.push * factor() : 0;
-          others.push(slide.delayMs && ms ? wait(slide.delayMs * factor()).then(() => glide(c.piece, slide.from, slide.to, ms)) : glide(c.piece, slide.from, slide.to, ms));
+          const wave = cast?.quake?.launch(slide.from), pace = wave && cast ? cast.pace : factor();
+          const ms = motionOn() ? TIMING.push * pace : 0, delay = (wave?.delay ?? slide.delayMs) * pace;
+          const push = () => glide(c.piece, slide.from, slide.to, ms, wave?.hop);
+          others.push(delay && ms ? wait(delay).then(() => live() && motionOn() ? push() : undefined) : push());
         }
         continue;
       }
