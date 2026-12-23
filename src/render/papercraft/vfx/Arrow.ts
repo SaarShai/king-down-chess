@@ -63,7 +63,7 @@ export class Arrow {
     air.at(impact.x,impact.y,impact.z);
     const flight = clamp(1 + ms/this.flight);
     const draw = smooth((ms+lead) / (lead-this.flight));
-    const alpha = smooth((ms+lead)/90) * (1-smooth((ms-337)/83));
+    const alpha = smooth((ms+lead)/90) * (1-smooth((ms-247)/100));
     const hit = inst.victim;
     const fall = smooth((ms-108)/244);
     const face = (piece: PaperPieceHandle, height: number, out: Vector2) => {

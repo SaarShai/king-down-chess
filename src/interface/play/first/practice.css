@@ -65,3 +65,24 @@
   translate: -50% -50%; border-radius: 50%; background: #fff3b8; box-shadow: 0 0 0 2px #5e2b04, 0 0 10px 3px #fa3;
 }
 .first-guard::after { left: 100%; }
+.first-wall { gap: 12px; justify-content: space-between; }
+.first-wall::before { display: none; }
+.first-wall > span { height: 82%; max-width: calc(var(--diameter) * .82); }
+.first-wall span .table-icon {
+  position: absolute; width: 46%; height: 46%; bottom: -4%; right: -8%; border-radius: 50%; color: #162525;
+  background: #fff4b8; border: 1px solid #613d19; stroke-width: 3;
+}
+.first-wall strong { flex: auto; font: 700 clamp(1rem, 4.5vw, 1.15rem)/1.1 var(--font-reading); color: #ffe6a3; }
+.first-wall button {
+  display: flex; align-items: center; justify-content: center; gap: 5px; pointer-events: auto;
+  background: #102b30; border: 1px solid #937e4e; padding: 8px 12px; color: var(--parchment);
+  border-radius: 14px; min-height: 44px; font: 700 1rem/1 var(--font-reading); white-space: nowrap;
+}
+.first-wall button .table-icon { width: 18px; }
+.play-game[data-seal][data-symbols] .turn-guides:not(:has(.name-square)) .guide-name { display: none; }
+@media (max-width: 355px) { .first-wall { gap: 6px; } }
+@media (max-height: 355px) {
+  .play-game[data-seal] .first-wall { display: flex; }
+  .first-wall > :not(button) { display: none; }
+  .first-wall button { margin-left: auto; }
+}

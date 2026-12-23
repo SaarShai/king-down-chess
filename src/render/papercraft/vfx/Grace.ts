@@ -12,7 +12,7 @@ const clamp = (v: number) => Math.max(0,Math.min(1,v));
 const smooth = (v: number) => { const k=clamp(v); return k*k*(3-2*k); };
 
 /** The facets meet at a raised spine, leaving a thin dark cut along the trailing edge. */
-function feather(b: Brush, x: number, y: number, dx: number, dy: number, width: number, alpha: number) {
+export function feather(b: Brush, x: number, y: number, dx: number, dy: number, width: number, alpha: number) {
   const s = width/(Math.hypot(dx,dy) || 1), u = s*dy, v = -s*dx;
   const a = x+dx*.55, c = y+dy*.55, ex = x+dx, ey = y+dy;
   b.quad(x,y,a+u,c+v,ex,ey,a-u,c-v,brass,alpha);
@@ -54,7 +54,7 @@ export function hammer(ink: StrikeInk, p: Vector2, foot: Vector3, ms: number, le
 function wings(b: Brush, time: number, lift: number) {
   const open = smooth(time/.26);
   const rise = smooth(lift*.86);
-  const glow = (1-smooth((lift-.3)/.7))*(.45+.55*open);
+  const glow = FEEL_PORT.paladin.glow*(1-smooth((lift-.3)/.7))*(.45+.55*open);
   const y = .93 + 1.5*rise;
   b.spot(0,.48,2.49,2.18,0xe96808,glow*.52);
   b.spot(0,y,1.44,1.26,gold,glow*.48);

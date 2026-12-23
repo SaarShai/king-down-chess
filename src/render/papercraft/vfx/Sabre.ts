@@ -25,7 +25,7 @@ export function drawSabre(b: Brush, ms: number, lead: number, dx: number, dy: nu
   const tail = -0.98 + smooth((ms+43) / 325) * 2;
   const tip = sabrePoint(head, dx, dy, side);
   const heat = smooth((ms + 88)/86);
-  const opacity = draw * (1 - smooth((ms-8)/59));
+  const opacity = draw * (1 - smooth((ms-8)/59)) * (1-.43*smooth((ms+38)/38));
   const edge = ms < -33 ? 0x92d9ff : 0xdaffff;
   // As the point sweeps through the defender it rises again. Keep a cold blade
   // attached to the hand long after the bright reflection has gone.
@@ -69,7 +69,7 @@ export function drawSabre(b: Brush, ms: number, lead: number, dx: number, dy: nu
     b.streak(px, py-star, 0, star*1.48, 0.026, 0xffffff, opacity);
   }
   if (head - tail < 0.06) return;
-  const fade = smooth((ms+124)/110) * (1 - smooth((ms-36)/143));
+  const fade = smooth((ms+124)/110) * (1 - smooth((ms-34)/119));
   if (!fade) return;
   const span = head - tail;
   // Independent edges produce the folded dark underside, glowing bevel, and the stray thread of silver.
