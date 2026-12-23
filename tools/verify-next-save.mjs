@@ -46,6 +46,11 @@ try {
     await button(page, /^You · White\. Change king$/).click();
     await button(page, kingDisplayName('Spirit')).click();
     await driver.goBack(0);
+    // The first visit offers Powers and Cards as one choice, and one press turns on both: Cards goes off for this game.
+    const cards = page.locator('dialog.new-game-panel[open]').getByRole('switch', { name: text.cards, exact: true });
+    assert.equal(await cards.getAttribute('aria-checked'), 'true', 'one press turns on Powers and Cards');
+    await cards.click();
+    assert.equal(await cards.getAttribute('aria-checked'), 'false', 'Cards goes off alone');
     await driver.startFromSetup(); await ready(page);
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.game-type')), 'powers', 'the last game type is stored');
     assert.deepEqual((await writes(page)).map(w => [w.moves, w.staged]), [[0, 0]], 'the new game writes a save with no move');
