@@ -7,6 +7,8 @@ import './menus.css';
 import './reading-b.css';
 import './table.css';
 import './rivals.css';
+import './oak/match.css';
+import './oak/menus.css';
 import '../../render/papercraft/Preview.css';
 import '../../render/papercraft/decree/reserve.css';
 import { crownResult, quietResult, showMate, skipHold, prepareMate, behindPortrait, afterLayout } from '../crown/ending';
@@ -3668,7 +3670,7 @@ function addCards(parent: HTMLElement) {
     // Show the real cost of each card on the hand, even before it is selected.
     const atNoCost = key === 'growthb' || game.rules.markFree && key !== 'mirrorb' && isMarkTag(key ?? undefined);
     res.control.dataset.cost = card === 'MirrorB' ? 'copy' : atNoCost ? 'free' : 'turn';
-    res.control.prepend(decorativeImage(el('img'), cardArt(player, k))); res.control.append(el('small', 'play-card-state'));
+    res.control.prepend(decorativeImage(el('img'), cardArt(player, k).replace('/card-faces/', '/hand/'))); res.control.append(el('small', 'play-card-state'));
     const unavailable = el('i', 'play-card-unavailable');
     unavailable.setAttribute('aria-hidden', 'true');
     unavailable.append(tableMark('lock')); res.control.append(unavailable);
