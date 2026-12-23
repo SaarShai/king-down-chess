@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest';
+import { Vector3 } from 'three';
+import { atlasPoint } from './PixelPoints';
 import { attackSide, attacks, breath, cells, fitRanks, height, soles, swingFrame } from './PixelGrid';
 
 it('keeps the tallest figures apart on the foreshortened ranks at one scale', () => {
@@ -19,6 +21,16 @@ it('keeps the tallest figures apart on the foreshortened ranks at one scale', ()
 it('keeps the two drawn breathing poses on their staggered four beats', () => {
   expect([0,1,2,3].map(i => breath(i,0))).toEqual([0,0,1,1]);
   expect([0,1,2,3].map(i => breath(i,1))).toEqual([1,0,0,1]);
+});
+
+it('keeps sockets in art pixels above the planted pivot through the strike', () => {
+  const point = new Vector3();
+  for (const name of ['knight','beast']) for (const army of ['white','black']) {
+    const { hit, reach, up } = attacks[name];
+    const key = name + '-attack-' + army + '-' + hit;
+    expect(atlasPoint(key, name, 'tip', point).toArray()).toEqual([reach,up,0]);
+    expect(atlasPoint(key, name, 'foot', point).toArray()).toEqual([0,0,0]);
+  }
 });
 
 it('places separate contacts for the two feet about the original pivot', () => {

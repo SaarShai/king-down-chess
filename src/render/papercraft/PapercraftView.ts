@@ -350,6 +350,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const HOVER_LIFT = TILE_SIZE * 0.045;
   const cards = new Map<number, Card>();
   const pixels = options.figures?.(scene, cache, () => !busy && !disposed && motionOn());
+  scene.pixels = pixels;
+  element.dataset.figures = pixels ? 'pixel' : 'paper';
   const dying = new Set<AnimatedPaperPiece>();
   const skips = new Set<() => void>();
   const effects = new Map<number, { kind: 'frozen' | 'protected'; turns: number }>();
@@ -1468,6 +1470,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     setSymbols(next) {
       releasePose();
       symbols = next && symbolSet(next);
+      scene.pixels = symbols ? undefined : pixels;
       syncFoley();
       syncMotion();
       if (next) stopCues();
@@ -1514,6 +1517,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (cache.renderer === scene.renderer) cache.releaseGpu();
       scene.dispose(); runtime.dispose();
       delete element.dataset.calm;
+      delete element.dataset.figures;
       delete element.dataset.engine;
       element.replaceChildren();
       if ((globalThis as { __kdPaperBoard?: unknown }).__kdPaperBoard === debug) delete (globalThis as { __kdPaperBoard?: unknown }).__kdPaperBoard;

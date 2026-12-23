@@ -5,6 +5,9 @@ import { AnimatedPaperPiece, FOOT_OFFSET_Z, maskGap, type AnimatedPaperPieceOpti
 import type { PaperBoardScene } from './PaperBoardScene';
 import type { Sole } from './FootLight';
 import { TILE_SIZE } from './types';
+import type { PixelPart, PixelPose, PixelSprite, PixelStage } from './PixelStage';
+import { atlasPoint } from './PixelPoints';
+import { atlasSprite } from './PixelSprite';
 import { attackSide, attacks, breath, breathMs, cells, fitRanks, pitch, soles, swingFrame } from './PixelGrid';
 
 const sheet = 'pixel:figures';
@@ -75,7 +78,8 @@ void main() {
   gl_FragColor = packDepthToRGBA(gl_FragCoord.z);
 }`;
 
-class PixelFigures {
+class PixelFigures implements PixelStage {
+  private readonly props = new Set<PixelSprite>();
   readonly texture: THREE.Texture;
   readonly masks = new Map<string, PickMask>();
   readonly figures = new Set<Figure>();
@@ -140,7 +144,13 @@ class PixelFigures {
   cancel() {
     for (const p of this.figures) if (p.swing) { p.swing = undefined; p.requestRender(); }
   }
-  dispose() { window.clearInterval(this.timer); }
+  sprite(layer: 'ground' | 'air' = 'air') {
+    return atlasSprite(this.scene, this.texture, () => this.zoom, layer, this.props);
+  }
+  dispose() {
+    window.clearInterval(this.timer);
+    for (const prop of this.props) prop.dispose();
+  }
 
   // Use the real lens for the anchor. Only measure the grid on layout changes.
   project() {
@@ -195,10 +205,28 @@ class Figure extends AnimatedPaperPiece {
     origin: { value: new THREE.Vector4() }, source: { value: new THREE.Vector4() }, rect: { value: new THREE.Vector4() },
     depth: { value: 0 }, opacity: { value: 1 },
   };
-  private frame = '';
+  frame = '';
   private readonly index: number;
   private fall?: { ms: number; side: number };
   swing?: Swing;
+
+  get pixel(): PixelPose { return this; }
+  get flip() { return this.uniforms.pin.value.w < 0; }
+
+  point(part: PixelPart, out: THREE.Vector3) {
+    const { pin, origin } = this.uniforms;
+    const { scene } = this.stage;
+    const q = atlasPoint(this.frame, this.currentBank!.character, part, out);
+    const x = pin.value.x + q.x * pin.value.z * pin.value.w, y = pin.value.y + q.y * pin.value.z;
+    const depth = out.set(origin.value.x,origin.value.y,origin.value.z).project(scene.camera).z;
+    return out.set(x*2/scene.canvas.width-1,y*2/scene.canvas.height-1,depth).unproject(scene.camera);
+  }
+
+  strikePoint(part: Exclude<PixelPart,'foot'>, _phase: number, _side: number, out: THREE.Vector3) {
+    const bank = this.currentBank!;
+    atlasPoint(this.frame, bank.character, part, out).divideScalar(bank.registrationHeightPx);
+    return true;
+  }
 
   constructor(o: AnimatedPaperPieceOptions, readonly stage: PixelFigures) {
     super({ ...o, unitsPerBoardPx: TILE_SIZE / pitch, yScale: 1, frameless: true, castShadow: false });

@@ -180,6 +180,7 @@ const LENS = {
 };
 
 export class PaperBoardScene implements PaperSceneHost {
+  pixels?: import('./PixelStage').PixelStage;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;

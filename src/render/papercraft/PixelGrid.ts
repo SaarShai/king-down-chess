@@ -3,7 +3,7 @@ import type { Sole } from './FootLight';
 
 type Cell = readonly [x: number, y: number, width: number, height: number, pivot: number, below?: number];
 export const cells = atlas.frames as unknown as Record<string, Cell>;
-export const attacks = atlas.attacks as Record<string, { ms: number[]; hit: number; reach: number; up: number; shot?: string }>;
+export const attacks = atlas.attacks as Record<string, { ms: number[]; hit: number; reach: number; up: number; shot?: string; tip?: number[] }>;
 export const height = atlas.foot;
 export const pitch = atlas.square;
 export const breathMs = 340;
