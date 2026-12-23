@@ -4,7 +4,7 @@ import { TILE_SIZE, type PaperPieceHandle } from './types';
 
 // Outer edges of the planted soles (or hem) and their heights above the pivot. Measured in hundredths
 // of the painted body height, before the camera projects the figure.
-type Sole = readonly [left: number, right: number, lift: number];
+export type Sole = readonly [left: number, right: number, lift: number];
 const FEET: Record<string, readonly Sole[]> = {
   archer: [[-12, 3, 0], [6, 12, 4]],
   beast: [[-18, 16, 0]],
@@ -80,7 +80,7 @@ function print(mesh: THREE.InstancedMesh, x: number, y: number, z: number, w: nu
 }
 
 export interface GroundedPiece extends PaperPieceHandle {
-  readonly currentBank?: RuntimeBank | null;
+  readonly currentBank?: (RuntimeBank & { planted?: readonly Sole[] }) | null;
   readonly footOpacity?: number;
   readonly yScale?: number;
 }
@@ -94,7 +94,7 @@ export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand:
   const { x, y, z } = planted.add(p.root.position);
   const bank = p.currentBank;
   const black = bank?.army === 'black' && bank.character !== 'symbol';
-  const feet = (black && BLACK_FEET[bank.character]) || FEET[bank?.character ?? ''] || CENTRE;
+  const feet = bank?.planted || (black && BLACK_FEET[bank.character]) || FEET[bank?.character ?? ''] || CENTRE;
   const hop = Math.min(1, Math.max(0, (y - ground) / (0.35 * TILE_SIZE)));
   const unit = p.height * p.hingeGroup.scale.x / (p.yScale ?? 1) / 100;
   const left = feet[0][0], right = feet[feet.length - 1][1];

@@ -160,6 +160,17 @@ it('loads the court scenery and its styles with the first match', () => {
   for (const file of [code, style]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
 });
 
+it('loads the selection gestures with the match and each bow drawing on demand', () => {
+  const { bundle, files } = fixture();
+  const code = 'assets/ReadyPose.js';
+  const frames = ['nock', 'taut', 'crest'].flatMap(name => ['w', 'b'].map(
+    team => `ui/papercraft/${name}-${team}.webp`));
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(code);
+  bundle[code] = chunk(code, join(root, 'src/render/papercraft/ReadyPose.ts'));
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, code, ...frames]);
+  for (const file of [code, ...frames]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+});
+
 it('caches released character sounds and foley only on first use', () => {
   const { bundle, files } = fixture();
   const sounds = ['audio/armour/select-flame-r10-A.wav', 'audio/armour/select-guard-r10-C.wav', 'audio/foley/move-card-a.mp3', 'audio/foley/elem-shadow.mp3'];

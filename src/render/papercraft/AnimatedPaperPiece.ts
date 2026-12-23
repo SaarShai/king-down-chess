@@ -490,6 +490,15 @@ const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
     }
     ${impactRim}
     float card = spr.a;
+    // At full draw the fine string is narrower than a pixel. Catch the sunlight on
+    // the two strands from the steel tips to the archer's cheek in the held painting.
+    if (uReady > 1.5) {
+      vec2 p = vec2(vCardUv.x,1.-vCardUv.y)*uCanvas - vec2(161.,62.);
+      float dist = min(abs(p.y - p.x*.49), abs(p.y + p.x*.62));
+      float line = (1.-smoothstep(max(.55,length(dy)*90.), max(1.1,length(dy)*220.), dist)) * step(-56.,p.x) * step(p.x,0.);
+      card = max(card,line);
+      col = mix(col, vec3(1.14,.9,.43), line);
+    }
 ` + FRONT_FINISH;
 // Sharpness 'e' (Sharpness.ts), all in this chunk: an optional LOD bias on the figure fetch, a 5-tap CAS (AMD FidelityFX, the cross
 // form), Option E's local contrast and less paper tooth on the figure than on the cream border. ?sharp=a keeps FRONT_MAP
@@ -1267,6 +1276,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
 
   private useBank(bank: RuntimeBank): void {
     this.bank = bank;
+    if (this.U.uReady.value) this.U.uReady.value = bank.id === 'ready-taut' ? 2 : 1;
     this.U.uCharcoal.value = bank.army !== 'black' || bank.character === 'symbol' ? 0 : bank.character === 'pawn' ? .51 : .29;
   }
 
