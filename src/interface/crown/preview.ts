@@ -22,15 +22,25 @@ export async function thumbnail(body: HTMLElement, card: Picture, announce: (lin
   const print = document.createElement('canvas');
   print.width = 144;
   print.height = 108;
-  const brush = print.getContext('2d');
+  const brush = print.getContext('2d', { willReadFrequently: true });
   if (!brush) return;
   brush.imageSmoothingQuality = 'high';
   // Show the kneeling king against the sky. Lettering on a 48px print
   // would be unreadable. The sheet still receives the whole painting.
-  if (tall) brush.drawImage(source, 0, 325, 1000, 750, 0, 0, 144, 108);
-  else brush.drawImage(source, 0, 106, 640, 480, 0, 0, 144, 108);
+  const [y, w, h] = tall ? [325, 1000, 750] : [106, 640, 480];
+  // Restore the crop from the actual file. The compositor can discard the
+  // hidden canvas while the full-screen fall and the board are both alive.
+  const crop = typeof createImageBitmap === 'function' ? await createImageBitmap(png, 0, y, w, h,
+    { resizeWidth: 144, resizeHeight: 108, resizeQuality: 'high' }).catch(() => null) : null;
+  if (crop) { brush.drawImage(crop, 0, 0, 144, 108); crop.close(); }
+  else brush.drawImage(source, 0, y, w, h, 0, 0, 144, 108);
   source.width = 0;
-  print.setAttribute('aria-hidden', 'true');
+  const still = new Image();
+  still.alt = ''; still.draggable = false;
+  still.src = print.toDataURL('image/webp', .94);
+  const picture = await still.decode().then(() => still, () => print);
+  if (!body.isConnected) return;
+  picture.setAttribute('aria-hidden', 'true');
 
   const transfer = readyPicture(card.outcome, png);
   const share = button('Share', { onPress: async () => {
@@ -45,7 +55,7 @@ export async function thumbnail(body: HTMLElement, card: Picture, announce: (lin
   share.className = 'crown-print';
   share.dataset.shape = tall ? 'tall' : 'wide';
   share.title = transfer.native ? 'Share picture and game link' : 'Save picture';
-  share.prepend(print);
+  share.prepend(picture);
   body.append(share);
 }
 
