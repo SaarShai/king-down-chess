@@ -132,7 +132,7 @@ export function releaseDriver(page, url, touch = false) {
     async redesignedHome() {
       await play.waitFor();
       return !await page.locator('.shell-nav').count() && !await button(home, 'Gauntlet').count() &&
-        (await Promise.all([text.newGame, 'Play a friend', 'Daily Puzzles', /^Learn\b/, text.guide, text.settingsLabel]
+        (await Promise.all([/^New game\b/, 'Play a friend', 'Daily Puzzles', /^Learn\b/, text.guide, text.settingsLabel]
           .map(name => button(home, name).isVisible()))).every(Boolean);
     },
     async openSignIn() {

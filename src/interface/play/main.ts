@@ -39,7 +39,6 @@ import type { SkillName } from '../../ai/skill';
 import { gameBotOptions, legalBotMove, type BossPolicy } from '../../ai/bot-policy';
 import { botPaceMs, PACE_KEY, paceWaitMs, thinkPauseOn } from '../../ai/pace';
 import { learningEntry, firstMinute, stepLine, subjectKey, type LearnSubject } from './learning';
-import { alwaysOnLabel } from './help/content';
 import { createGameHelp } from './help/panel';
 import { blockedReason, refusalReason, type Refusal } from './help/reasons';
 import { markHintSeen, readHints } from './hints';
@@ -3055,7 +3054,7 @@ function readerModel(looking?: number): ReaderModel {
   const active = armedResource(), res = shown ?? active, square = looking ?? inspected ?? selected, code = draft.position.board[square ?? -1];
   const check = choice.length || playingAction && !checkShown ? { mine: false, lines: [] as string[] }
     : checkLines(game.context, draft.position, player, onlineActive || gauntletActive || trySpotlight ? undefined : rivalName());
-  const checks = check.lines.map(t => line('play-check', t));
+  const checks = res?.subject.kind === 'power' && check.lines.length ? [line('play-check', 'Check.')] : check.lines.map(t => line('play-check', t));
   const help = controls.help.textContent ?? '', notices = notice ? [line('play-notice', notice)] : [];
   const m: ReaderModel = { state: turnState(check.mine, code), title: '', named: false, headTools: [], primary: [], secondary: [], tools: [], summary: null };
   const enemy = code && colorOf(code) !== player && square !== selected && !ended && !shown && !notice && !choice.length && !saveBlocked();
@@ -3093,8 +3092,7 @@ function readerModel(looking?: number): ReaderModel {
     if (active && res !== active) {
       m.title = `${active.name} armed`;
       m.art = undefined;
-      const rule = form === 'compact' && !res.key && res.subject.kind === 'power' ? alwaysOnLabel(res.subject.id) : parts.short.textContent;
-      m.primary = [line('play-step', `${res.name} · ${notice || rule}`)];
+      m.primary = [line(res.subject.kind === 'power' ? 'learn-short' : 'play-step', `${res.name} · ${notice || parts.short.textContent}`)];
     } else {
       m.primary = [...notices, ...(active && active.subject.kind !== 'piece' ? [line('play-step', targetCue(active.subject.id, draft.armedMoves, draft.now, selected, player))] : []), ...(active && res.hint && selected == null && !notice && active.subject.kind !== 'piece' && !['Freeze', 'IceWall', 'Haste'].includes(active.subject.id) ? [line('play-first-step', res.hint)] : []), ...checks];
     }
@@ -3102,9 +3100,10 @@ function readerModel(looking?: number): ReaderModel {
     // The selected power already shows its name and crest below the board.
     if (res === active && res.subject.kind === 'power' && !notice && m.primary[0]) {
       m.art = undefined;
-      m.title = m.primary[0].textContent ?? res.name;
-      m.primary = m.primary.slice(1);
-      m.secondary = [];
+      m.title = (selected == null ? parts.short : m.primary[0]).textContent ?? res.name;
+      // On short screens the first-use instructions can repeat the rule for two more lines.
+      m.primary = form === 'compact' ? checks : m.primary.slice(1);
+      if (selected == null) m.secondary = [];
     }
   } else if (draft.length) {
     m.state ||= text.ready;
@@ -3336,14 +3335,20 @@ document.addEventListener('click', event => {
   outsidePanel(event);
 }, true);
 
-/** The computer's cards (option b1): four named rows; a row opens its rule and arms nothing. */
+/** The opponent's cards stay readable after use. A tap opens the rule without arming a card. */
 function rivalCardsModel(m: ReaderModel, res: Resource) {
   const used = (thinking ? game.pos : draft.position).used?.[cpu()] ?? 0;
   const rows = game.context.rules.hands[cpu()].map((id, k) => {
     const row = button(cardName(id), { onPress: () => {
       openGameGuide(row, { kind: 'card', id });
     } });
-    row.classList.add('play-rival-row'); if (used >> k & 1) row.append(' ', el('small', '', readingBText.used)); return row;
+    row.classList.add('play-rival-row');
+    row.prepend(decorativeImage(el('img'), cardArt(cpu(), k)));
+    if (used >> k & 1) {
+      row.dataset.spent = 'true';
+      row.append(el('small', '', readingBText.used));
+    }
+    return row;
   });
   const close = closeX(`Close ${res.name}`, () => { shown = null; notice = ''; update(); res.control.focus({ preventScroll: true }); });
   const list = el('div', 'play-rival-rows'); list.append(...rows);
