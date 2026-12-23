@@ -108,6 +108,9 @@ function bus(c: AudioContext): Bus {
   return b;
 }
 
+/** Optional layers share the same limiter as the board. */
+export const soundOutput = (c: AudioContext) => bus(c).master;
+
 const samples = {
   knightSelect: 'select-armour-A', pawnSelect: 'select-armour-B',
   knightLeapA: 'knight-leap-A', knightLeapB: 'knight-leap-B',
