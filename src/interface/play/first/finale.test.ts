@@ -1,5 +1,27 @@
-import { expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { expect, it, vi } from 'vitest';
 import { canCut, playsCloseUp } from './finale';
+
+it('warms the ending when a player leaves Symbols or enables motion on a live puzzle', () => {
+  const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8');
+  const start = main.indexOf('function setMotion() {');
+  const game = {}, preparePuzzleEnd = vi.fn(), noop = () => {};
+  const table = {
+    motion: 'normal', pieceView: 'symbols', gauntletPrompt: 'Mate in one.', ended: false, boardDrawn: true,
+    matchMedia: () => ({ matches: false }), setInterfaceMotion: noop, setFxMotion: noop, reducedMotion: () => false,
+    screen: undefined, board: { setMotion: noop }, boardReplay: { cancel: noop }, game, preparePuzzleEnd,
+  };
+  const change = runInNewContext(main.slice(start, main.indexOf('\n}\n', start) + 2) + '\nsetMotion', table);
+  change();
+  table.pieceView = 'figures'; table.motion = 'off'; change();
+  expect(preparePuzzleEnd).not.toHaveBeenCalled();
+  table.motion = 'normal'; change();
+  expect(preparePuzzleEnd).toHaveBeenCalledExactlyOnceWith(game);
+  table.ended = true; change();
+  table.ended = false; table.gauntletPrompt = ''; change();
+  expect(preparePuzzleEnd).toHaveBeenCalledTimes(1);
+});
 
 it('keeps painted endings on the stone board and the short finish after a Pixel fallback', () => {
   expect(playsCloseUp('papercraft', 'figures', false)).toBe(true);

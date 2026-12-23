@@ -932,16 +932,18 @@ function playGauntlet({ game: battle, skill, boss, staged, policy }: { game: Gam
  */
 let finale: typeof import('./first/finale') | undefined;
 function playPuzzle({ game: puzzle, prompt, boss }: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }, replaceRoute = false) {
-  if (pieceView !== 'symbols' && !reducedMotion()) {
-    const art = kingFile(((puzzle.history[0]?.pos.turn ?? puzzle.pos.turn) ^ 1) as Color, puzzle.rules);
-    void import('./first/finale').then(async module => {
-      finale = module;
-      await firstBoard;
-      if (module.playsCloseUp(boardHost.dataset.engine, pieceView, reducedMotion())) module.prepareFall(art);
-    }).catch(() => {});
-  }
+  preparePuzzleEnd(puzzle);
   gauntletPrompt = prompt; puzzleHint = null; puzzleCheer = '';
   return playGauntlet({ game: puzzle, skill: 'club', boss, staged: [] }, replaceRoute, puzzle.history[0]?.pos.turn ?? puzzle.pos.turn);
+}
+function preparePuzzleEnd(puzzle: Game) {
+  if (pieceView === 'symbols' || reducedMotion()) return;
+  const art = kingFile(((puzzle.history[0]?.pos.turn ?? puzzle.pos.turn) ^ 1) as Color, puzzle.rules);
+  void import('./first/finale').then(async module => {
+    finale = module;
+    await firstBoard;
+    if (gauntletPrompt && module.playsCloseUp(boardHost.dataset.engine, pieceView, reducedMotion())) module.prepareFall(art);
+  }).catch(() => {});
 }
 const studyPrefix = /^(?:Now )?mate in (\d+)(?: turns?)?\.\s*/i;
 function studyGoal(prompt: string) {
@@ -3575,6 +3577,8 @@ function setMotion() {
   board?.setMotion(pace);
   // Motion Off ends a running Replay: its restore shows the current draft.
   if (pace === 'off') boardReplay.cancel();
+  // The player can turn Figures or motion back on before committing the puzzle.
+  else if (gauntletPrompt && boardDrawn && !ended) preparePuzzleEnd(game);
 }
 // A sound before the board code (the Home sword slice): the sound code loads on its own (no modulepreload on Home)
 // and starts the foley load. A beat that waits longer than LATE_SOUND_MS for it stays silent: it is past its moment.
