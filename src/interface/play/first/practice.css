@@ -68,7 +68,7 @@
 .first-wall { gap: 12px; justify-content: space-between; }
 .first-wall::before { display: none; }
 .first-wall > span { height: 82%; max-width: calc(var(--diameter) * .82); }
-.first-wall span .table-icon {
+:is(.first-wall, .first-awards) span .table-icon {
   position: absolute; width: 46%; height: 46%; bottom: -4%; right: -8%; border-radius: 50%; color: #162525;
   background: #fff4b8; border: 1px solid #613d19; stroke-width: 3;
 }

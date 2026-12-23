@@ -1,4 +1,4 @@
-import { SealRound, saveSeals } from '../seals';
+import { SealRound, saveSeals, sealsEarned } from '../seals';
 import { guideFlight, showShot } from './shot';
 import { wall } from './wall';
 import { arrive, lastArc } from './relay';
@@ -6,6 +6,8 @@ import { sealLine } from './reading';
 import type { DraftTurn } from '../turn';
 import { onDrama } from '../drama';
 import { showChain } from './chain';
+import { judgeSeal } from './sequence';
+import { storedTrail } from '../../learn/trail';
 import { mark } from '../insignia';
 import { pulse, sound } from '../fx';
 import type { Game } from '../../../game';
@@ -16,7 +18,8 @@ interface Host {
   solved(line: string): void;
   announce(line: string): void;
   home(): void;
-  bot(): void;
+  replay(): void;
+  bot?(): void;
   next(): void;
 }
 
@@ -29,30 +32,41 @@ function action(title: string, onPress: () => void, primary = false) {
   return button;
 }
 
+function medal(piece: string, title: string) {
+  const trophy = document.createElement('span'), face = document.createElement('img');
+  face.src = '/ui/pieces/' + piece + '.webp';
+  face.alt = title;
+  trophy.append(face, mark('tick'));
+  return trophy;
+}
 function trophyRow(screen: HTMLElement, next: HTMLButtonElement, line: string) {
   next.className = 'table-secondary';
-  const track = document.createElement('div'), trophy = document.createElement('span'), queen = document.createElement('img');
+  const track = document.createElement('div');
   track.className = 'first-chain first-wall';
-  queen.src = '/ui/pieces/queen-b.webp';
-  queen.alt = 'Queen captured';
-  trophy.append(queen, mark('tick'));
   const title = document.createElement('strong');
   title.textContent = line;
-  track.append(trophy, title, next);
+  track.append(medal('queen-b', 'Queen captured'), title, next);
   screen.append(track);
   return track;
 }
 
-export function practice(index: number, host: Host) {
+export function practice(index: number, host: Host, origin: 'play' | 'practice' | 'learn' = 'practice') {
+  const initial = sealsEarned();
   let round = new SealRound(index), extra: ReturnType<typeof wall> | undefined;
   let timer: number | undefined, error = '';
   let arc: ReturnType<typeof lastArc>;
   let screen: HTMLElement | null = null, clear: (() => void) | undefined, closed = false;
+  function cancelAdvance() {
+    clearTimeout(timer);
+    screen?.removeEventListener('puzzle-fall', afterFall);
+  }
+  function afterFall() { timer = window.setTimeout(advance, 880); }
   function advance() {
     if (closed) return;
-    clearTimeout(timer);
-    if (round.index) { host.next(); return; }
-    round = new SealRound(1);
+    cancelAdvance();
+    if (round.index === 2) { host.next(); return; }
+    const familiar = !round.index && initial < 2 && origin !== 'play' && storedTrail(1)?.beast;
+    round = new SealRound(familiar ? 2 : round.index + 1);
     extra = undefined;
     void open();
   }
@@ -67,26 +81,31 @@ export function practice(index: number, host: Host) {
     name.textContent = extra?.puzzle.title ?? round.seal.goal;
     name.parentElement!.title = error || extra?.puzzle.prompt || round.instruction;
     screen.querySelector<HTMLImageElement>('.play-opp .profile-portrait')!.src = portrait();
-    screen.dataset.seal = extra ? 'wall' : round.index ? 'chain' : 'shot';
-    const back = action('Home', host.home);
+    screen.dataset.seal = extra ? 'wall' : ['shot', 'chain', 'trap'][round.index];
+    const skip = origin === 'play' && host.bot;
+    const back = skip ? action('Skip', skip) : action(origin === 'learn' ? 'Map' : 'Home', host.home);
     back.className = 'first-home';
-    back.prepend(mark('back'));
+    if (skip) { back.setAttribute('aria-label', 'Skip to Bot game'); back.append(mark('next')); }
+    else back.prepend(mark('back'));
     screen.querySelector('.play-opp')?.prepend(back);
     if (extra) {
       const flight = guideFlight(screen), row = trophyRow(screen, next, error ? 'Queen captured' : round.goal);
       const finish = arrive(screen, extra.archer, arc);
       arc = undefined;
       clear = () => { finish?.(); flight(); row.remove(); };
-    } else clear = round.index ? showChain(screen, round) : showShot(screen, round);
+    } else if (!round.index) clear = showShot(screen, round);
+    else clear = round.index === 1 ? showChain(screen, round) : undefined;
   });
-  function portrait() { return '/ui/pieces/' + (round.index ? 'beast' : 'archer') + '-w.webp'; }
-  async function open(miss = '') {
+  function portrait() { return '/ui/pieces/' + ['archer-w', 'beast-w', 'beast-b'][round.index] + '.webp'; }
+  async function open(miss = '', reply = false) {
     error = miss;
     const prompt = miss || extra?.puzzle.prompt || round.instruction;
     const title = extra?.puzzle.title ?? round.seal.goal;
     await host.play({ game: extra?.game ?? round.game, prompt,
       boss: { title, tier: 'Practice', portrait: portrait() } }, !!screen);
-    if (!closed) host.announce(prompt);
+    if (closed) return;
+    if (reply) host.replay();
+    host.announce(prompt);
   }
   function won(reward: string) {
     if (!round.index && !extra && screen) {
@@ -96,11 +115,26 @@ export function practice(index: number, host: Host) {
       const buttons = document.createElement('div');
       buttons.className = 'first-actions';
       next.className = 'table-primary';
-      buttons.append(action('Play Bot', host.bot), next);
+      if (round.index === 2) {
+        screen?.querySelector('.first-home')?.remove();
+        const medals = document.createElement('div');
+        medals.className = 'first-chain first-awards';
+        medals.append(medal('archer-w', 'Queen captured'), medal('beast-w', 'Three in a row'), medal('beast-b', 'King trapped'));
+        screen?.append(medals);
+        buttons.append(action(origin === 'learn' ? 'Map' : 'Home', host.home));
+        buttons.append(host.bot && origin !== 'learn' ? action('Play Bot', host.bot, true) : next);
+      } else {
+        if (origin === 'practice' && host.bot) buttons.append(action('Play Bot', host.bot));
+        buttons.append(next);
+      }
       screen?.append(buttons);
     }
     host.solved(reward);
-    if (!screen?.dataset.finale) next.focus({ preventScroll: true });
+    if (extra || round.index === 1) {
+      if (screen?.dataset.finale) screen.addEventListener('puzzle-fall', afterFall, { once: true });
+      else timer = window.setTimeout(advance, 1600);
+    }
+    if (!screen?.dataset.finale) (screen?.querySelector<HTMLElement>('.first-actions .table-primary') ?? next).focus({ preventScroll: true });
     host.announce(reward);
   }
   function retry(miss: string) {
@@ -123,14 +157,10 @@ export function practice(index: number, host: Host) {
         else { clear?.(); won(extra.puzzle.explanation); }
         return true;
       }
-      if (round.solved) return true;
-      const played = game.history.at(-1)!;
-      if (played.lan !== round.seal.turns[0]) {
-        game.undo();
-        retry(round.miss(played.move));
-        return true;
-      }
-      round.solved = true;
+      const verdict = judgeSeal(round);
+      if (verdict.kind === 'idle') return true;
+      if (verdict.kind === 'miss') { retry(verdict.line); return true; }
+      if (verdict.kind === 'reply') { void open('', true); return true; }
       saveSeals(round.index + 1);
       const title = screen?.querySelector('.play-opponent-name');
       if (title) title.textContent = round.index ? round.goal : 'Queen captured';
@@ -138,6 +168,7 @@ export function practice(index: number, host: Host) {
       if (!round.index) {
         timer = window.setTimeout(() => {
           if (closed || !screen?.isConnected) return;
+          if (origin !== 'practice') { advance(); return; }
           arc = lastArc(screen);
           extra = wall();
           void open();
@@ -145,6 +176,12 @@ export function practice(index: number, host: Host) {
       }
       return true;
     },
-    leave() { closed = true; clearTimeout(timer); mount(); clear?.(); },
+    leave() {
+      closed = true; cancelAdvance(); mount(); clear?.();
+      if (screen) {
+        delete screen.dataset.seal;
+        screen.querySelectorAll('.first-home, .first-wall, .first-actions, .first-awards').forEach(node => node.remove());
+      }
+    },
   };
 }

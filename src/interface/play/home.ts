@@ -188,7 +188,7 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
       }
       const ongoing = table && dock.contains(table.element);
       const open = () => {
-        if (seal && (!earned || earned === 1 && !readTrail?.(earned)?.beast)) { seal(earned); return; }
+        if (seal && earned < SEAL_COUNT) { seal(earned === 1 && readTrail?.(earned)?.beast ? 2 : earned); return; }
         if (!table) {
           table = sealTable(art, learn, quick);
           if (readTrail) table.setTrail(readTrail);

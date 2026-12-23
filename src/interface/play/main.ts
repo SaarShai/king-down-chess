@@ -67,7 +67,7 @@ import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, ke
 import { arrowStep, fileLabelRow, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
 import { countGame, loadProgress, markTried, notePlayed, noteSetup, showNudge } from './progress';
 import { boardOverride, changeDraft, createDraft, customSetupEnabled, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, rollBotKing, quickDraft, rulesFor, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
-import { practiceTable } from './seal-table';
+import { FIRST_DEAL } from '../../first-deal';
 import { pieceArt, setPixelArt } from './piece-art';
 import { playScreen, statusParts, type Art } from './home';
 import { openGate } from './title/gate';
@@ -218,7 +218,8 @@ const unlock = () => { if (!sound) return; unlockSharedAudioContext(); if (sfx) 
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown'] as const) document.addEventListener(ev, unlock, { capture: true, passive: true });
 // `next` is the next game (its army, kings, cards and side, launch decision 26); `game` stays the live game, so
 // Continue can open it when it could not save.
-let next: NewGameDraft = createDraft({ setup, level, sideChoice, options }), game = next.game, draft = new DraftTurn(game), board: Board | undefined;
+const firstArmy = first.kind === 'none' && !stored(GAME_KEY, ['', 'pieces', 'powers', 'cards', 'both']) && !loadProgress().games;
+let next: NewGameDraft = createDraft({ setup, level, sideChoice, options }, Math.random, firstArmy ? FIRST_DEAL : undefined), game = next.game, draft = new DraftTurn(game), board: Board | undefined;
 let arrangement: Arrangement | undefined, arrangementGame = '';
 let trySpotlight: TrySpotlight | null = null, cheered: TrySpotlight | null = null;
 // The choices from before a try link: a try scene plays its own, and the next full game takes these back.
@@ -1030,25 +1031,34 @@ function quickBot(source: HTMLButtonElement) {
     if (shell.route.place !== 'play' || !source.isConnected || starting || document.querySelector('dialog[open]')) return;
     // Never replace a save or discard a setup restored from sign-in in a shortcut.
     if (replacement() || sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
+    if (root.hasAttribute('data-new-player') && firstArmy) { void openSeal(0, 'play'); return; }
     next = quickDraft(next);
     void start(undefined, source, next, { quick: true });
   });
 }
 
-async function openSeal(index: number) {
+function practiceBot() {
+  // Skip is live during the Home fade. A new start supersedes that board generation.
+  if (gauntletPrompt) starting = 0;
+  leaveGauntlet();
+  if (replacement() || sessionPanel()) { home(); return; }
+  next = quickDraft(next);
+  void start(undefined, undefined, next, { quick: true, replaceRoute: true });
+}
+function replayPuzzleReply() { if (!draft.length) undoOrReplay(); }
+async function openSeal(index: number, origin: 'play' | 'practice' = 'practice') {
   const route = shell.route;
   const first = await import('./first/practice').catch(() => null);
   if (!first) { announce(text.loadFailed); return; }
   if (shell.route !== route || starting || gauntletRun || document.querySelector('dialog[open]')) return;
-  const onward = (selector: string) => {
-    endGauntletAtHome();
-    shell.settled(() => root.querySelector<HTMLButtonElement>(selector)?.click());
-  };
+  delete root.dataset.newPlayer;
   gauntletRun = first.practice(index, {
     play: playPuzzle, home: endGauntletAtHome, announce,
-    bot: () => onward('.home-quick, .home-side-new'), next: () => onward('.home-practice'),
+    bot: replacement() || sessionPanel() ? undefined : practiceBot,
+    replay: replayPuzzleReply,
+    next: () => { endGauntletAtHome(); shell.settled(() => shell.go({ place: 'play', practice: 'learn', afterWarmup: true })); },
     solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleWin(); },
-  });
+  }, origin);
 }
 
 function sessionPanel() {
@@ -1155,7 +1165,7 @@ const inMemory = () => liveGame && writer.lost && !writer.blocked && (game.histo
 function endEntry() { starting = 0; endVersus?.(); endVersus = null; drama.left(); }
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
 async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; finished?: { resigned: Color | null } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute }: { quick?: boolean; replaceRoute?: boolean } = {}) {
-  if (starting) return;
+  if (starting && !(gauntletPrompt && screen?.dataset.seal && resumed)) return;
   const battle = gauntletActive ? gauntletOpen : -1;
   if (battle < 0) gauntletPolicy = undefined;
   const progressiveArt = !inApp && (!onlineActive || !!freshDraft);
@@ -1211,6 +1221,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   trySpotlight = freshDraft && 'spotlight' in freshDraft ? freshDraft.spotlight : null;
   if (resumed) { if (!memory) beforeTry = null; ({ game, draft } = resumed); level = gameLevel = resumed.level; setup = gameType(game.rules); player = resumed.player; }
   else if (freshDraft) {
+    delete root.dataset.newPlayer;
     beforeTry = 'spotlight' in freshDraft ? accepted() : null;
     ({ setup, level, sideChoice, options, player } = freshDraft);
     game = 'spotlight' in freshDraft ? tryGame(freshDraft) : startOf(freshDraft); draft = new DraftTurn(game); gameLevel = level;
@@ -4045,10 +4056,12 @@ function mountLinkedPuzzle(route: Route): boolean {
       announce,
     });
   }).catch(fail);
-  else void import('../learn/controller').then(({ mountLearn }) => {
+  else void import('../learn/controller').then(async ({ mountLearn }) => {
+    const { withPractice } = await import('./first/book');
     if (!stillHere()) return;
     wait.close();
-    gauntletRun = mountLearn({
+    delete root.dataset.newPlayer;
+    gauntletRun = withPractice(mountLearn, replayPuzzleReply)({
       afterWarmup: route.afterWarmup,
       bot: replacement() || sessionPanel() ? undefined : () => {
         endGauntletAtHome();
@@ -4062,7 +4075,6 @@ function mountLinkedPuzzle(route: Route): boolean {
         shell.settled(() => shell.go({ place: 'play', practice: 'daily' }));
       },
       play: playPuzzle,
-      practice: (back, replay, next, beast) => practiceTable(art, back, replay, next, beast),
       notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true }); else announce(line); },
       solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleHint = null; update(); puzzleWin(); },
       home: endGauntletAtHome,
