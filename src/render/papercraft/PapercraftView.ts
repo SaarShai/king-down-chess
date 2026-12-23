@@ -41,6 +41,7 @@ import { BOW_KNEEL, COLLAPSE_FADE_MS, COLLAPSE_HOLD_MS, COLLAPSE_MS, COLLAPSE_PI
 import { boardFitOf } from './BoardFit';
 import { kneelingPose } from './PaperKneel';
 import { figureStills, smallFigures } from './StandIn';
+export { standBehind } from './StandIn';
 import { PaperMarks, highlightsToPlainMarks } from './PaperMarks';
 import { PaperStates } from './PaperStates';
 import type { readyTrack } from './ReadyPose';

@@ -234,6 +234,7 @@ function warmPixel() {
 }
 // The board code (the renderer and the sounds) loads when a game starts or continues, or in idle time after home
 // shows (launch decision 45): home does not wait for it.
+let paperCode: typeof import('../../render/papercraft/PapercraftView') | undefined;
 let boardCode: typeof import('../board-api') | undefined, sfx: typeof import('../../render/sfx') | undefined, codeLoad: Promise<void> | undefined;
 // Only Painted uses the stone board. Keep its preload in the same image mode as the board.
 const SKIN = '/interface/stone-refined-light.webp';
@@ -260,7 +261,7 @@ const warmArmourIdle = () => {
 const loadBoardCode = () => { if (boardStyle === 'classic' && !skinLoad) { skinLoad = new Image(); skinLoad.fetchPriority = 'high'; skinLoad.src = SKIN; } return codeLoad ??= (codeFailed ? refetchCode() : Promise.resolve())
   // The paper board's own code comes in the same trip. If it fails, the board falls back as before.
   .then(() => Promise.all([import('../board-api'), import('../../render/sfx'), boardStyle === 'paper' ? import('../../render/papercraft/PapercraftView').catch(() => {}) : undefined]))
-  .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => { paperSkin.setSound(on); arena.sound(on); }); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
+  .then(([b, s, paper]) => { boardCode = b; sfx = s; paperCode = paper || undefined; s.setSound(sound); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => { paperSkin.setSound(on); arena.sound(on); }); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
 // Sound unlocks synchronously inside the user gesture (even before sfx loads), and recovers after iOS Safari audio interruption.
 // Defer bulk WAV preload until after the board draws its first frame so audio never blocks mobile first paint.
 const unlock = () => { if (!sound) return; unlockSharedAudioContext(); arena.unlock(); if (sfx) sfx.unlockSound(boardDrawn); };
@@ -389,7 +390,13 @@ function decorativeImage(img: HTMLImageElement, src: string) {
   img.alt = ''; img.src = src; return img;
 }
 /** A full figure: the board's own rest still (piece-art.ts), so one piece looks the same everywhere. */
-const figure = (file: string) => decorativeImage(el('img', 'play-figure'), pieceArt(file));
+const figure = (file: string) => {
+  const picture = el('img', 'play-figure');
+  picture.crossOrigin = 'anonymous'; // The mode of the board, so one request serves both.
+  decorativeImage(picture, pieceArt(file));
+  if (boardStyle === 'paper') void paperCode?.standBehind(picture, file);
+  return picture;
+};
 const kingFile = (side: Color, rules: Pick<Rules, 'kings'> = game.context.rules) => `king-${(rules.kings[side]?.king ?? PLAIN_KINGS[side]).toLowerCase()}-${side ? 'b' : 'w'}`;
 const image = (code: number) => { const img = el('img'); img.src = symbol(code); img.alt = ''; return img; };
 const symbolImage = (code: number) => symbolImages.get(code & 31) ?? image(code);
