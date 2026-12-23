@@ -140,6 +140,20 @@ export class Brush {
     this.quad(x-w, y-h, x+w, y-h, x+w, y+h, x-w, y+h, color, alpha, cover, power);
   }
 
+  /** A pool on the stone, clipped at the inside of the frame. Coordinates
+   * are in squares from board centre, so the falloff stays round at a corner. */
+  reflection(x: number, y: number, w: number, h: number, color: number, alpha: number): void {
+    if (alpha<.002 || this.n + 4*STRIDE>this.data.length) return;
+    const l = Math.max(-3.98,x-w), r = Math.min(3.98,x+w);
+    const b = Math.max(-3.98,y-h), t = Math.min(3.98,y+h);
+    if (l>=r || b>=t) return;
+    this.tile(0,0);
+    this.point(l,b,color,alpha,(l-x)/w,(b-y)/h,3,0);
+    this.point(r,b,color,alpha,(r-x)/w,(b-y)/h,3,0);
+    this.point(r,t,color,alpha,(r-x)/w,(t-y)/h,3,0);
+    this.point(l,t,color,alpha,(l-x)/w,(t-y)/h,3,0);
+  }
+
   // A tapered stroke. A short bright end gives even the smallest ember a direction.
   streak(x: number, y: number, dx: number, dy: number, halfWidth: number, color: number, alpha: number, cover = 0): void {
     const w = halfWidth / (Math.hypot(dx, dy) || 1), u = -dy*w, v = dx*w;
