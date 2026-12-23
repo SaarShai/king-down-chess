@@ -49,7 +49,10 @@ export function dailyHistory(store: DailyStore | null = dailyStore()) {
     try { store!.setItem(OLD_RUNS, JSON.stringify(runs)); return true; } catch { return false; }
   }
   readRuns();
-  const oldRun = (date: string) => runs.filter(run => run.completedOnDate === date).sort((a, b) => b.streak - a.streak)[0];
+  const endedOn = (date: string) => runs.filter(run => run.completedOnDate === date).sort((a, b) => b.streak - a.streak)[0];
+  /** The older run that reaches date `n`. Its dates are UTC: east of UTC, an early solve has the date of the day before. */
+  const oldRun = (n: number) => endedOn(dateOfSet(n))
+    ?? (new Date(dateOfSet(n)).getTimezoneOffset() < 0 ? endedOn(dateOfSet(n - 1)) : undefined);
 
   const read = (n: number) => readDailySet(n, store);
 
@@ -57,9 +60,9 @@ export function dailyHistory(store: DailyStore | null = dailyStore()) {
   function streakThrough(n: number): number {
     let days = 0, best = 0;
     for (let i = n; i > 0; i--) {
-      const date = dateOfSet(i), s = read(i);
-      best = Math.max(best, days + (oldRun(date)?.streak ?? 0));
-      if (!s || !isComplete(s) || !s.streak || s.completedOnDate !== date) break;
+      const s = read(i);
+      best = Math.max(best, days + (oldRun(i)?.streak ?? 0));
+      if (!s || !isComplete(s) || !s.streak || s.completedOnDate !== dateOfSet(i)) break;
       best = Math.max(best, ++days);
     }
     return best;
@@ -68,15 +71,14 @@ export function dailyHistory(store: DailyStore | null = dailyStore()) {
   /** Give a set in play the last result and the streak that its date continues. */
   function credited(state: DailyPuzzleState): DailyPuzzleState {
     readRuns();
-    const n = state.activeSetNumber, today = oldRun(dateOfSet(n)), streak = streakThrough(n - 1);
+    const n = state.activeSetNumber, today = endedOn(dateOfSet(n)), streak = streakThrough(n - 1);
     // The older version may already have credited this date for a lower set number.
     if (today && today.completedSetNumber !== n && today.streak > streak) {
       const { completedSetNumber, completedOnDate, streak } = today;
       return { ...state, completedSetNumber, completedOnDate, streak };
     }
     if (!streak) return state;
-    const date = dateOfSet(n - 1);
-    return { ...state, completedSetNumber: oldRun(date)?.completedSetNumber ?? n - 1, completedOnDate: date, streak };
+    return { ...state, completedSetNumber: oldRun(n - 1)?.completedSetNumber ?? n - 1, completedOnDate: dateOfSet(n - 1), streak };
   }
 
   function open(now: Date): DailyPuzzleState {

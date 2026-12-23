@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DAILY_PUZZLES_KEY, firstState, isComplete, isDailyPuzzleState, loadDailyPuzzles, recordMiss, recordSolve, saveDailyPuzzles, type DailyPuzzleState } from './daily';
 import { dailyHistory } from './daily-history';
 import { dailySetKey } from './daily-storage';
@@ -137,6 +137,23 @@ describe('the Daily history on this device', () => {
     history.save(result);
     expect(loadDailyPuzzles(store)).toEqual(result);
     expect(finish(dailyHistory(store).open(on(25))).streak).toBe(6);
+  });
+
+  it.each([
+    // [minutes from UTC as Date gives them, the UTC date in v1, the streak after set 28 on 27 December]
+    [-540, '2026-12-25', 9], [-540, '2026-12-26', 9], [-540, '2026-12-24', 1],
+    [0, '2026-12-25', 1], [0, '2026-12-26', 9], [300, '2026-12-25', 1], [300, '2026-12-26', 9],
+  ])('continues a v1 streak across its UTC date (offset %i, last date %s)', (offset, completedOnDate, streak) => {
+    const zone = vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(offset);
+    try {
+      const store = memory();
+      store.setItem(DAILY_PUZZLES_KEY, JSON.stringify({ ...finish(firstState(8)), completedOnDate, streak: 8 }));
+      const history = dailyHistory(store);
+      history.save(finish(history.open(on(28))));
+      expect(dailyHistory(store).read(28)).toMatchObject({ completedOnDate: '2026-12-27', streak });
+      expect(finish(dailyHistory(store).open(on(29))).streak).toBe(streak + 1);
+      expect(dailyHistory(store).solved(9)).toBe(false);
+    } finally { zone.mockRestore(); }
   });
 
   it('keeps a spent heart when an older tab solves from its stale board', () => {
