@@ -133,7 +133,7 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
   let award: HTMLElement | undefined;
   void import('./fall').then(({ fallScene, fallScore, returnLight, settle }) => {
     if (signal.aborted) return;
-    after(115, () => fallScene(root, king, dark, plain, animate, start, pace, signal));
+    after(115, () => fallScene(root, king, dark, plain, animate, start, pace, signal, after));
     after(2980, () => returnLight(root, won, animate));
     fallScore(won, pace, signal, after);
     after(4100, () => {

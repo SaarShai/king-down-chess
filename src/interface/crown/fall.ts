@@ -137,7 +137,8 @@ function looseCrown(parent: HTMLElement, head: ReturnType<typeof releasePose>['h
   ], strike + 42, 283);
 }
 
-export function fallScene(root: HTMLElement, king: KingName, dark: boolean, plain: boolean, animate: Animate, start: number, pace: number, signal: AbortSignal) {
+export function fallScene(root: HTMLElement, king: KingName, dark: boolean, plain: boolean, animate: Animate,
+  start: number, pace: number, signal: AbortSignal, after: (ms: number, fn: () => void) => void) {
   // Construct the shot offscreen. The browser can style all its layers in a single pass.
   const scene = layer(null, 'fall');
   scene.style.setProperty('--house', light[king]);
@@ -160,8 +161,11 @@ export function fallScene(root: HTMLElement, king: KingName, dark: boolean, plai
   ], 1550, 840);
   const focus = layer(scene, 'focus');
   const shaft = layer(focus, 'shaft');
-  houseFall(focus, king, plain, animate, impact);
-  sparks(focus, top, animate);
+  // Reserve the correct drawing order, then prepare each burst in a separate
+  // frame behind the camera move. Their visible timing still starts at the hit.
+  const house = layer(focus, 'house'), gilt = layer(focus, 'gilt');
+  after(250, () => houseFall(house, king, plain, animate, impact));
+  after(375, () => sparks(gilt, top, animate));
   const figure = layer(focus, 'king');
   kneel(figure, king, dark, start + strike * pace, pace, signal);
   const ground = layer(focus, 'ground');
@@ -179,7 +183,7 @@ export function fallScene(root: HTMLElement, king: KingName, dark: boolean, plai
     { translate: '0 -.45%', offset: .47 }, { translate: '0 0' },
   ], impact - 85, 182);
   animate(spray, [{ opacity: 0 }, { opacity: 1 }], impact - 130, 86);
-  shower(spray, animate, impact, 13, true);
+  after(505, () => shower(spray, animate, impact, 13, true));
   portrait(scene, king, dark, animate, start, pace, framing);
   const stamp = layer(scene, 'signature');
   const type = layer(stamp, 'wordmark');
