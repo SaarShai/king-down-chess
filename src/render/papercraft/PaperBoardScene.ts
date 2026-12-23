@@ -335,6 +335,11 @@ export class PaperBoardScene implements PaperSceneHost {
     this.buildBoard();
     this.footAo = footLight();
     this.boardGroup.add(this.footAo);
+    if (o.container) void import('./Footprints').then(({ setFootprints }) => {
+      if (this.disposed) return;
+      setFootprints(this.footAo);
+      this.requestRender();
+    }, () => {});  // A first match offline retains a soft shadow.
     this.boardPlane = new THREE.Mesh(new THREE.PlaneGeometry(BOARD_SIZE * 1.6, BOARD_SIZE * 1.6), new THREE.MeshBasicMaterial({ visible: false }));
     this.boardPlane.rotation.x = -Math.PI / 2; this.boardPlane.position.y = BOARD_Y; this.boardPlane.name = 'kd-board-plane';
     this.scene.add(this.boardPlane);

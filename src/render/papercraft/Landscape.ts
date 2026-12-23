@@ -69,6 +69,7 @@ export function dressLanding(canvas: HTMLCanvasElement): void {
     layer(host, 'kd-river ' + side);
     layer(layer(host, 'kd-water ' + side), 'kd-spray');
   }
+  layer(cliff, 'kd-tread');
   layer(cliff, 'kd-mist');
   layer(host, 'kd-cloud');
   const pole = layer(host, 'kd-standard');
