@@ -130,3 +130,31 @@ it('reads one resting outline per side and type for direct taps, without startin
     stage.dispose(); load.mockRestore(); vi.unstubAllGlobals();
   }
 });
+
+it('paces both parts of Rally and releases the stride immediately on Undo',()=>{
+  const context=new GameRules({...POWERS_BALANCED,kings:[null,null],hands:[['Rally'],['Rally']]});
+  const before=context.fromFen('4k3/6pp/8/8/8/8/PP6/4K3 w - - 0 9');
+  const first=context.legalMoves(before).find(m=>m.power==='rally' && m.from===sq('a2'))!;
+  const next=context.makeMove(before,first);
+  const second=context.legalMoves(next).find(m=>m.from===sq('b2'))!;
+  const scene=fixture();
+  const load=vi.spyOn(Paint.prototype,'load').mockImplementation(()=>{});
+  const stage=new Stage(scene);
+  try {
+    stage.position(context,before);
+    expect(stage.walkPace).toBeUndefined();
+    const firstBeat=stage.begin(before,first,1)!;
+    const walk=stage.walkPace!;
+    expect(walk).toBeGreaterThan(0);
+    expect(walk).toBeLessThan(1);
+    stage.position(context,next);
+    const handoff=stage.begin(next,second,1)!;
+    expect(handoff.lead).toBeLessThan(firstBeat.lead*.6);
+    expect(stage.walkPace).toBeCloseTo(walk*.6);
+    stage.position(context,next);
+    expect(stage.walkPace).toBeUndefined();
+    expect(stage.acting).toBe(false);
+  } finally {
+    stage.dispose(); load.mockRestore();
+  }
+});
