@@ -21,8 +21,10 @@ it('Speed Play: one increment per turn, right after the commit and before the sa
 });
 
 it('Speed Play: a hidden page pauses and saves the clock; only a solo game has one', () => {
-  expect(main).toMatch(/addEventListener\('visibilitychange', \(\) => \{ if \(!clock\) return; clockFrame\(\);/);
-  expect(main).toMatch(/addEventListener\('pagehide', \(\) => \{ if \(clock/);
+  // On Home the clock of the match rests, so a page that hides there has nothing to save.
+  expect(main).toContain("const clockShown = () => !!clock && shell.route.place === 'game';");
+  expect(main).toMatch(/addEventListener\('visibilitychange', \(\) => \{ if \(!clockShown\(\)\) return; clockFrame\(\);/);
+  expect(main).toMatch(/addEventListener\('pagehide', \(\) => \{ if \(clockShown\(\)/);
   expect(main).toContain('const solo = !onlineActive && !gauntletActive && !trySpotlight;');
 });
 

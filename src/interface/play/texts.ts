@@ -254,7 +254,7 @@ export const kingLabel = (name: KingName | undefined, side: Color) =>
 
 /** A match line with the name of the king across the board. "Bot Brain" stays the name of the opponent where no king sits. */
 export const kingWords = (line: string, king: string) => line.replace(/Bot Brain’s king\b/gi, 'Bot Brain')
-  .replace(/(^|[.!?] )?Bot Brain/g, (_, start?: string) => start === undefined ? `the ${king}` : `${start}The ${king}`);
+  .replace(/([.!?] |)Bot Brain/g, (_, stop: string, at: number) => `${stop}${stop || !at ? 'The' : 'the'} ${king}`);
 /** The Bot king ended a lost match (yield.ts). */
 export const crownLine = (rival: string) => `The ${rival} gave up his crown.`;
 /** The result card separates the outcome from its cause. `crown`: the Bot king gave up his crown, so the player wins. */
