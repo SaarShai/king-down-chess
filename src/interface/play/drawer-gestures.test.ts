@@ -104,6 +104,7 @@ class MockNode {
   click() { this.dispatchEvent({ type: 'click', bubbles: true, detail: 0, clientX: 0, clientY: 0 }); }
   focus() { (globalThis.document as any).activeElement = this; }
   showModal() { this.open = true; }
+  scrollIntoView() {}
   close() { this.open = false; }
   setPointerCapture() {}
   getBoundingClientRect() { return this.rect; }
@@ -383,6 +384,26 @@ it('does not leak pendingBack after a swipe dismiss under reduced motion', async
   expect(sheetEl.style.opacity).toBe('');
   expect(scrimEl.style.opacity).toBe('');
   panelHead.dispatchEvent({ type: 'pointerup', pointerId: 9, clientY: 100, timeStamp: 4020 });
+});
+
+it('Add powers & cards turns on both in one press and leaves the switches independent', async () => {
+  const { createDraft } = await import('./new-game');
+  const next = createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light' });
+  const { panel, root } = await makePanel({ opponent: 'computer', next });
+  panel.open(new MockNode('button') as any);
+  const table = root.querySelector('.setup-table')!;
+  expect(table.dataset.setup).toBe('pieces');
+  root.querySelector('[data-focus="fold"]')!.click();
+  expect(table.dataset.setup).toBe('both');
+  expect(root.querySelector('.setup-cards-name')!.textContent).toBe('Cards');
+  const powers = root.querySelector('[data-focus="powers-switch"]')!;
+  expect(document.activeElement).toBe(powers);
+  expect(powers.getAttribute('aria-checked')).toBe('true');
+  expect(root.querySelector('[data-focus="cards-switch"]')!.getAttribute('aria-checked')).toBe('true');
+  powers.click();
+  expect(table.dataset.setup).toBe('cards');
+  root.querySelector('[data-focus="cards-switch"]')!.click();
+  expect(table.dataset.setup).toBe('pieces');
 });
 
 it('the setup table names each seat, says which row both sides get, and says when cards change a chosen king', async () => {
