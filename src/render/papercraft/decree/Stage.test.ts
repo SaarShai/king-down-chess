@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { Group, PerspectiveCamera } from 'three';
+import { Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Texture } from 'three';
 import { GameRules } from '../../../game-rules';
 import { parseSq as sq } from '../../../rules/engine';
 import { POWERS_BALANCED } from '../../../rules/rules';
@@ -18,6 +18,24 @@ function fixture() {
     getPiece:()=>undefined,getTileLift:()=>0,flipped:false} as unknown as PaperBoardScene;
   return scene;
 }
+
+it.each([true,false])('prepares the empty board’s ink before a drop, with shader compiler %s',compiler=>{
+  const scene=fixture();
+  const map=new Texture(), ink=new Mesh(undefined,new MeshStandardMaterial({map}));
+  ink.name='ink-sheet';
+  ink.visible=false;
+  scene.boardGroup.add(ink);
+  const compile=vi.fn(), initTexture=vi.fn();
+  Object.assign(scene,{renderer:{compile:compiler ? compile : undefined,initTexture}});
+  const paint=new Paint(scene);
+  try {
+    if (compiler) expect(compile).toHaveBeenCalledWith(ink,scene.camera,scene.scene);
+    expect(initTexture).toHaveBeenCalledWith(map);
+    expect(ink.visible).toBe(false);
+  } finally {
+    paint.dispose(); ink.material.dispose(); ink.geometry.dispose(); map.dispose();
+  }
+});
 
 it('marks the captured square even when a tap interrupts the reaching hand',()=>{
   const scene=fixture();

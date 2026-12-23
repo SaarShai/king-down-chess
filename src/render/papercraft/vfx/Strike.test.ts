@@ -14,9 +14,34 @@ import { pressure } from './Strike';
 import { reach } from './Weapons';
 import { StrikeInk } from './StrikeInk';
 import { decodeCollapse } from './CollapseSheet';
-import { paperHeight } from './Fragments';
+import { CLATTER_MS, SHATTER_MS, paperHeight } from './Fragments';
+import { COOL_MS, emberHeight, flare } from './Embers';
+import { glance, plates, RIM, scraps } from './PlateFlight';
 
 describe('capture contact', () => {
+  it('loses speed against either rim and leaves the centre unchanged', () => {
+    for (const s of [-1,1]) {
+      expect(glance(s*3)).toBe(s*3);
+      expect(glance(s*RIM)).toBe(s*RIM);
+      const returned = Math.abs(glance(s*(RIM+1)));
+      expect(returned).toBeLessThan(RIM);
+      expect(returned).toBeGreaterThan(RIM-1);
+    }
+  });
+
+  it('catches the split in a second flash, then skips once and cools on the stone', () => {
+    expect(flare(0)).toBe(0);
+    expect(flare(SHATTER_MS+50)).toBe(1);
+    expect(flare(COOL_MS)).toBe(0);
+    expect(emberHeight(-80,230,.5)).toBeGreaterThan(0);
+    expect(emberHeight(0,230,.5)).toBe(0);
+    expect(emberHeight(30,230,.5)).toBeGreaterThan(0);
+    expect(emberHeight(90,230,.5)).toBe(0);
+    const heights = (ms: number) => scraps.filter(p=>p.broad).map(p=>paperHeight((ms-SHATTER_MS-p.lag)/p.life,p.height));
+    expect(heights(CLATTER_MS)).toHaveLength(plates.length);
+    expect(Math.min(...heights(CLATTER_MS-1))).toBeGreaterThan(0);
+    expect(Math.min(...heights(CLATTER_MS))).toBeCloseTo(0,8);
+  });
   it('releases armour from the figure, bounces at the tile and settles before the fade', () => {
     for (const height of [.17,.5,.96]) {
       expect(paperHeight(0,height)).toBe(height);
