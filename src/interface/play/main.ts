@@ -1047,7 +1047,7 @@ async function openSeal(index: number) {
   gauntletRun = first.practice(index, {
     play: playPuzzle, home: endGauntletAtHome, announce,
     bot: () => onward('.home-quick, .home-side-new'), next: () => onward('.home-practice'),
-    solved: line => { ended = true; resultCause = line; selected = inspected = null; update(); puzzleWin(); },
+    solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleWin(); },
   });
 }
 
@@ -1204,6 +1204,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; const own = generation; engine.cancel(); stopCoach(); endEntry(); endCardFlight(); cancelCheckPulse(); endReply = null;
   // A rematch keeps the board and its loaded art: no new load, so no empty frame.
   const keep = fromHome || freshDraft || gauntletActive && !screen?.dataset.seal ? undefined : board;
+  const sameSeat = keep && gauntletPrompt && screen.dataset.seal && resumed?.player === player && !scrollOpen;
+  if (sameSeat) cells[cursor].tabIndex = -1;
   if (!keep) { board?.dispose(); board = undefined; }
   const memory = resumed?.game === game && liveGame;
   trySpotlight = freshDraft && 'spotlight' in freshDraft ? freshDraft.spotlight : null;
@@ -1254,6 +1256,14 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   shell.go(onlineActive ? { place: 'online', entry: onlineState!.view!.game_id } : practice ? { place: 'game', practice } : { place: 'game' }, false, replaceRoute || !!practice);
   leaveHome();
   document.body.dataset.page = 'game';
+  // Consecutive practice positions have the same seats and controls. A side change still rebuilds the grid.
+  if (sameSeat && keep) {
+    names?.hide(false); keep.setPosition(draft.position, game.context);
+    if (pieceView === 'symbols') applyPieceView();
+    update(); drama.start(game, draft.position, player, 'puzzle', false, false);
+    moveCursor(cursor); enteredAt = performance.now();
+    return;
+  }
   screen = el('section', 'play-game');
   screen.toggleAttribute('data-online', onlineActive);
   if (gauntletPrompt) screen.dataset.puzzle = document.querySelector('.kd-daily-hud') ? 'daily' : 'learn';
@@ -3442,7 +3452,9 @@ function puzzleWin() {
   drama.ended(game, 'solved');
   screen.querySelector('.play-toast')?.remove();
   const view = board, king = findKing(game.pos.board, game.pos.turn);
-  if (!view || game.status !== 'checkmate' || king < 0) { cue('victory'); pulse('success'); return; }
+  if (!view || game.status !== 'checkmate' || king < 0) {
+    cue(screen.dataset.seal === 'shot' ? 'ting' : 'victory'); pulse('success'); return;
+  }
   view.skip(); view.setPosition(game.pos, game.context);
   if (finale && pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion() && !document.hidden) {
     const cancel = finale.puzzleFall({ screen, board: boardBox, cells, square: king, threats: stateMarks(game.context, game.pos).threats,
