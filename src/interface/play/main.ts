@@ -1284,8 +1284,9 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   gameHelp?.close(); closeGuidePanel();
   endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; const own = generation; engine.cancel(); stopCoach(); endEntry(); endCardFlight(); cancelCheckPulse(); endReply = null;
   // A rematch keeps the board and its loaded art: no new load, so no empty frame.
-  const keep = fromHome || freshDraft || gauntletActive && !screen?.dataset.seal && screen?.dataset.trap !== 'opening' ? undefined : board;
-  const sameSeat = keep && gauntletPrompt && screen.dataset.seal && resumed?.player === player && !scrollOpen;
+  const trap = screen?.dataset.trap === 'opening';
+  const keep = fromHome || freshDraft || gauntletActive && !screen?.dataset.seal && !trap ? undefined : board;
+  const sameSeat = keep && gauntletPrompt && (screen.dataset.seal || trap && !resources.length) && resumed?.player === player && !scrollOpen;
   if (sameSeat) cells[cursor].tabIndex = -1;
   if (!keep) { board?.dispose(); board = undefined; }
   const memory = resumed?.game === game && liveGame;
@@ -1340,7 +1341,9 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   document.body.dataset.page = 'game';
   // Consecutive practice positions have the same seats and controls. A side change still rebuilds the grid.
   if (sameSeat && keep) {
-    names?.hide(false); keep.setPosition(draft.position, game.context);
+    names?.hide(false);
+    // A trap holds the failed move in place until its answer lands.
+    if (!trap) keep.setPosition(draft.position, game.context);
     if (pieceView === 'symbols') applyPieceView();
     update(); drama.start(game, draft.position, player, 'puzzle', false, false);
     moveCursor(cursor); enteredAt = performance.now();
