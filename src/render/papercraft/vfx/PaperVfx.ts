@@ -929,6 +929,9 @@ export class PaperVfx {
       inst, pace, riding, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat,
       frame: { inst, time: 0, u: 0, first: false, done: false, since: 0 },
     };
+    // A held impact stops this clock too. A skipped move drops the beat with the plates.
+    if (run.strike instanceof Strike && run.strike.clatterMs != null)
+      events.clatter = events.contact + run.strike.clatterMs * pace / 1000;
     this.schedule(run);
     return { run, finished };
   }

@@ -15,7 +15,7 @@ import { Arrow, drawStep, flightMs, glimmer } from './Arrow';
 import { dive } from './Dive';
 import { feather, hammer } from './Grace';
 import { arms, weapon, type Arm } from './Weapons';
-import { fragments } from './Fragments';
+import { CLATTER_MS, fragments } from './Fragments';
 import { COOL_MS, Embers, flare, temper } from './Embers';
 
 const clamp = (v: number) => Math.max(0, Math.min(v, 1));
@@ -76,6 +76,7 @@ export class Strike {
   private planted?: THREE.Vector3;
   private readonly neighbours: Flinch[] = [];
   private readonly embers?: Embers;
+  readonly clatterMs?: number;
   private mirror = 1;
   private posed = true;
   private lit = true;
@@ -115,6 +116,7 @@ export class Strike {
       this.beast ? .83 + .1*this.tier : id==='paper-lunge' ? .245 : this.heavy ? 1.13 : 1.32;
     this.depth = rehearsal ? 0 : emphasis*env.lens.history.take(id);
     if (rehearsal) return;
+    if (inst.victim && (this.bow || this.knight || this.paladin)) this.clatterMs = CLATTER_MS;
     const tint = temper(id);
     if (inst.victim && tint) this.embers = new Embers(tint,this.bow ? 28 : this.knight ? 23 : this.queen ? 17 : 13);
     if (inst.victim) this.target = new Stance(inst.victim.hingeGroup);
