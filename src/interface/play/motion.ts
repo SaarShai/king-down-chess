@@ -30,7 +30,10 @@ export function curves(s: number): Record<string, string> {
     '--ease-rest': linear(E.heavy(.12)), '--ease-screen-in': linear(E.heavy(0)), '--ease-vanish': linear(E.backIn(1.6)),
   };
 }
-for (const [name, value] of Object.entries(curves(S()))) root.style.setProperty(name, value);
+// Read with the other root tokens, before the first layout. A spent power disarms
+// after the controls change, just as the board needs to draw the first cast frame.
+const disarmStyle = { strength: S(), ms: ms('--dur-disarm'), easing: token('--ease-out3') };
+for (const [name, value] of Object.entries(curves(disarmStyle.strength))) root.style.setProperty(name, value);
 
 /** Reduced motion: the system setting or the game's motion setting Off (main.ts sets the attribute). */
 export const calm = () => root.dataset.motion === 'reduce';
@@ -106,8 +109,8 @@ export function unseal(el: HTMLElement) { if (sealed.delete(el)) { if (calm()) t
 /** A power goes back to rest when it is disarmed: a short bright bump (section 4). The halo is CSS, so it stops at once. */
 export function disarm(el: HTMLElement) {
   if (calm()) return;
-  const s = S();
-  el.animate([{ filter: 'brightness(1.08)' }, { filter: `brightness(${1.08 + .7 * s}) blur(${1.2 * s}px)`, offset: .5 }, { filter: 'brightness(1) blur(0px)' }], { duration: ms('--dur-disarm'), easing: token('--ease-out3') });
+  const { strength: s, easing } = disarmStyle;
+  el.animate([{ filter: 'brightness(1.08)' }, { filter: `brightness(${1.08 + .7 * s}) blur(${1.2 * s}px)`, offset: .5 }, { filter: 'brightness(1) blur(0px)' }], { duration: time(disarmStyle.ms), easing });
 }
 
 /** A text swap: Exact for messages (section 9), Weight when the turn is sent (section 3). */

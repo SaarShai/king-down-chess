@@ -2420,7 +2420,7 @@ function updateArrangement() {
 function markUses(control: HTMLElement, left: number | null, spentNow: boolean) {
   control.querySelectorAll<HTMLElement>('.play-power-notch').forEach((notch, i) => {
     const used = i >= (left ?? 0), fills = spentNow && used && notch.dataset.used === 'false' && !reducedMotion();
-    if (fills) notch.animate([{ backgroundColor: getComputedStyle(notch).backgroundColor, offset: 0 }], time(180));
+    if (fills) notch.animate([{ backgroundColor: 'var(--kd-teal, var(--power-ink))', offset: 0 }], time(180));
     notch.dataset.used = String(used);
   });
 }
