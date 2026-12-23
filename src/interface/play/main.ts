@@ -2675,6 +2675,12 @@ function markUses(control: HTMLElement, left: number | null, spentNow: boolean) 
     notch.dataset.used = String(used);
   });
 }
+/** A hand stays locked through the Bot's turn. Recheck legal actions when it returns. */
+function resourceLocked(res: Resource, spent: boolean): boolean {
+  if (res.side !== player || !res.key || spent || ended) return false;
+  if (thinking) return res.card != null && !onlineActive;
+  return draft.armed !== res.key && !draft.armable(res.key);
+}
 function update() {
   pointNote?.clear();
   if (!board || !controls) return;
@@ -2783,7 +2789,7 @@ function update() {
       res.control.querySelector('.play-card-state')!.textContent = spent ? readingBText.used : '';
     }
     // A card or power that cannot act at this step shows "Not now" (design section 6); a tap still gives its reason.
-    const notNow = res.side === player && !!res.key && !spent && !ended && !thinking && draft.armed !== res.key && !draft.armable(res.key);
+    const notNow = resourceLocked(res, spent);
     res.control.dataset.spent = String(spent); res.control.dataset.notNow = String(notNow); res.control.dataset.uses = String(!!res.key);
     if (res.key === 'mirrorb') {
       res.control.dataset.cost = spent || notNow || ended || thinking || !draft.open ? 'copy'
@@ -3182,7 +3188,10 @@ function readerModel(looking?: number): ReaderModel {
       shown = null; notice = ''; reading = ended ? 'result' : 'normal'; update();
       res.control.focus({ preventScroll: true });
     }));
-    if (active && res !== active) {
+    if (!onlineActive && res.subject.kind === 'card' && res !== active && notice) {
+      // The slip below the hand already says why this card cannot be played.
+      m.primary = [parts.short];
+    } else if (active && res !== active) {
       m.title = `${active.name} armed`;
       m.art = undefined;
       m.primary = [line(res.subject.kind === 'power' ? 'learn-short' : 'play-step', `${res.name} · ${notice || parts.short.textContent}`)];
@@ -3538,8 +3547,9 @@ function updateTurnSlip() {
   const active = armedResource();
   const cancel = active ? active.cancel ??= cancelArmed(active) : undefined;
   // A locked card explains itself in the reader. Keep the staged move above Undo.
-  if ((active || !draft.length) && shown?.side === player && shown !== active && notice) {
-    controls.setSlip(active ? `${shown.name} · ${active.name} armed` : shown.name, gameWords(notice), cancel);
+  if (shown?.side === player && shown !== active && notice && (active || !draft.length || !onlineActive && shown.subject.kind === 'card')) {
+    const title = active ? `${shown.name} · ${active.name} armed` : draft.length ? stagedSlip(draft).title : shown.name;
+    controls.setSlip(title, gameWords(notice), cancel);
   } else if (active) {
     const moves = draft.armedMoves;
     const cost = armedCost(moves, game.rules);
@@ -3597,7 +3607,7 @@ function pressResource(res: Resource) {
     const key = subjectKey(res.subject); if (!readHints().has(key)) res.hint = stepLine(res.subject);
   }
   if (notice && reason) {
-    if (reason.line === 'No move now' && res.subject.kind === 'card') reason.line = cardCondition(draft, res.subject.id);
+    if (reason.line === 'No move now' && res.subject.kind === 'card') reason.line = cardCondition(draft, res.subject.id, onlineActive);
     if (reason.code === 'card-used' && !spent && reason.line === 'You used this card.') reason.line = 'Undo your last action to play another card.';
     notice = reason.line;
   }
