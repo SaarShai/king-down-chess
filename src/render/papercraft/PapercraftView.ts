@@ -624,8 +624,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const fallenBanks = new Map<string, RuntimeBank>(), fallenLoads = new Map<string, Promise<void>>();
   function loadFallen(design: string, side: number): Promise<void> {
     if (pixels) return Promise.resolve();
-    const key = `${design}:${side}`, src = fallenArtOf(design);
-    if (!src || fallenBanks.has(key)) return Promise.resolve();
+    const key = `${design}:${side}`, url = `fallen:${key}`, src = fallenArtOf(design);
+    if (!src || (fallenBanks.has(key) && cache.has(url))) return Promise.resolve();
+    fallenBanks.delete(key);   // the shared cache let his cut-out go, and no file has that name: cut it again
     let p = fallenLoads.get(key);
     if (!p) {
       p = (async () => {
@@ -642,7 +643,6 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         let x0 = w, x1 = 0, y0 = h, y1 = 0;
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
         if (x1 <= x0 || y1 <= y0) return;
-        const url = `fallen:${key}`;
         cache.add(url, canvas);
         fallenBanks.set(key, {
           id: `fallen-${design}-${side}`, character: `king-${design}`, army: side ? 'black' : 'white', kind: 'still', from: 'SE', to: 'SE', facing: 'SE',
