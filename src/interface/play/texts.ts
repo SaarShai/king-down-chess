@@ -167,7 +167,7 @@ export function cardCondition(draft: DraftTurn, id: CardName): string {
   return conditions[id] ?? 'No legal target for this card.';
 }
 /** One sentence for one engine action, after the copy table. `card`: the side spends cards, not a king power. */
-export function sentence(before: Position, move: Move, computer = false, card = false): string {
+export function sentence(before: Position, move: Move, computer = false, card = false, compact = false): string {
   if (move.pass) return '';
   const piece = nameOf(before.board[move.from]);
   const at = (square: number) => `${nameOf(before.board[square])} on ${sqName(square)}`;
@@ -195,6 +195,7 @@ export function sentence(before: Position, move: Move, computer = false, card = 
   if (move.captures.length) {
     const victims = move.captures.map(at).join(', then the ');
     if (move.selfRemove) return `${actor} captures the ${victims}; both leave the board.`;
+    if (compact && computer && move.captures.at(-1) === move.to) return `${piece} captures the ${victims}${promo}.`;
     return `${actor} captures the ${victims} and ends on ${sqName(move.to)}${promo}.`;
   }
   return `${actor} moves from ${sqName(move.from)} to ${sqName(move.to)}${promo}.`;

@@ -1,3 +1,4 @@
+import { chainPath } from './trail';
 import { expect, it } from 'vitest';
 import { parseSq } from '../../../rules/engine';
 import { drama, onDrama } from '../drama';
@@ -28,4 +29,14 @@ it('counts the actual bites, including undo and replay, without awarding a seal 
     expect(round.finish()).toBe('solved');
     expect(round.game.status).toBe('checkmate');
   } finally { stop.forEach(f => f()); drama.left(); }
+});
+
+it('shows every adjacent capture in order on the chain board and none on the final test', () => {
+  const chain = new SealRound(1);
+  expect(chainPath(chain)).toEqual(['e5', 'f6', 'g7'].map(parseSq));
+  expect(chain.turn.targets(chain.cursor)).toContain(parseSq('e5'));
+  expect(chain.turn.targets(chain.cursor)).not.toContain(parseSq('f6'));
+  expect(chainPath(new SealRound(2))).toEqual([]);
+  expect(chain.game.history).toHaveLength(0);
+  expect(chain.turn.length).toBe(0);
 });

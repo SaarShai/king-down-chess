@@ -47,6 +47,7 @@ export function puzzleFall(scene: Scene, kneel: () => void) {
     close(false);
     if (!reveal) return;
     land();
+    screen.dispatchEvent(new Event('puzzle-fall'));
     document.querySelector<HTMLElement>('.kd-learn-cheer button, .kd-daily-next-puzzle, .first-actions .table-primary')?.focus({ preventScroll: true });
   }
   return () => finish(false);
