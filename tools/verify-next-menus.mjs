@@ -362,17 +362,21 @@ const cases = {
       }, reach);
       check(!bad.length, `${label}: each Home control is 44 px or more in width and height, inside the ${reach ? 'page' : 'window'}, and clear of the others: ${bad.join(' | ')}`);
     };
-    // The top bar has its own dark fill over the picture. The ring of a keyboard focus is at 3:1 or more against each pixel
-    // of that fill beside it (the round corners are out; the gear on a portrait touches the edge).
+    // Compare the keyboard outline with the unfocused picture underneath its centre line.
+    // The round Settings button has no straight edges to sample.
     const ring = async label => {
       const utility = page.locator('.home-topbar .home-settings-btn');
       await page.evaluate(() => document.activeElement?.blur()); const plain = await page.screenshot();
       await page.keyboard.press('Shift'); await utility.focus();
       const at = await utility.evaluate(n => { const css = getComputedStyle(n), r = n.getBoundingClientRect(), c = document.createElement('canvas').getContext('2d'); c.fillStyle = css.outlineColor; c.fillRect(0, 0, 1, 1);
-        return { shown: n.matches(':focus-visible') && css.outlineStyle === 'solid' && parseFloat(css.outlineWidth) >= 2, blur: css.backdropFilter, colour: [...c.getImageData(0, 0, 1, 1).data], corner: Math.ceil(parseFloat(css.borderRadius)), box: [r.left, r.top, r.right, r.bottom].map(Math.round) }; });
+        return { shown: n.matches(':focus-visible') && css.outlineStyle === 'solid' && parseFloat(css.outlineWidth) >= 2, blur: css.backdropFilter, colour: [...c.getImageData(0, 0, 1, 1).data], offset: parseFloat(css.outlineOffset) + parseFloat(css.outlineWidth) / 2, box: [r.left, r.top, r.right, r.bottom].map(Math.round) }; });
       const lum = rgb => [...rgb].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
       const { data, info } = await sharp(plain).removeAlpha().raw().toBuffer({ resolveWithObject: true }), light = lum(at.colour.slice(0, 3)), [left, top, right, bottom] = at.box;
-      const edge = [...Array.from({ length: right - left - 2 * at.corner }, (_, i) => [[left + at.corner + i, top + 1], [left + at.corner + i, bottom - 2]]), ...Array.from({ length: bottom - top - 2 * at.corner }, (_, i) => [[left + 1, top + at.corner + i], [right - 2, top + at.corner + i]])].flat();
+      const radius = (right - left) / 2 + at.offset;
+      const edge = Array.from({ length: Math.floor(2 * Math.PI * radius) }, (_, i) => {
+        const angle = i / radius;
+        return [Math.floor((left + right) / 2 + radius * Math.cos(angle)), Math.floor((top + bottom) / 2 + radius * Math.sin(angle))];
+      }).filter(([x, y]) => x >= 0 && x < info.width && y >= 0 && y < info.height);
       const clear = edge.filter(([x, y]) => { const i = (y * info.width + x) * 3, [a, b] = [light, lum(data.subarray(i, i + 3))].sort((m, n) => n - m); return (a + .05) / (b + .05) >= 3; }).length / edge.length;
       check(at.shown && at.colour[3] === 255 && at.blur === 'none' && edge.length > 40 && clear >= .85, `${label}: the utilities have a solid focus ring at 3:1, and no blur: ${JSON.stringify(at)} ${edge.length} ${clear.toFixed(2)}`);
     };
