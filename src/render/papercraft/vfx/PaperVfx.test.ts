@@ -72,6 +72,10 @@ describe('interrupting a capture', () => {
       vfx.prepareStrike(strikeVfx,striker,35);
       vfx.prepareStrike(strikeVfx,striker,37);
       expect(first).toHaveBeenCalledOnce();
+      for (const mesh of vfx.layer.children) if (mesh instanceof THREE.Mesh) {
+        const p = mesh.geometry.attributes.position;
+        for (let i=0;i<4;i++) expect(new THREE.Vector3().fromBufferAttribute(p,i).length()).toBe(0);
+      }
       expect(g.scale.toArray()).toEqual([.81,1.1,1]);
       expect(g.position.toArray()).toEqual([.01,.02,.03]);
       expect(g.rotation.z).toBe(.41);

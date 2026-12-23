@@ -15,6 +15,7 @@ import { FEEL_PORT } from './feel-mix';
 import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
 import { DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE } from './CardPose';
 import { decodeCollapse } from './vfx/CollapseSheet';
+import { Brace } from './vfx/Brace';
 import { DEFEAT_LIFE_MS, defeatFrame, recoilFrame, breaksApart, type Blow, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
 import { impactRim } from './vfx/Rim';
 import { cellUv, COLLAPSE_FADE_MS, COLLAPSE_FLOOR, COLLAPSE_HOLD_MS, COLLAPSE_MS, isMomentBank, type MomentBank } from './MomentSheets';
@@ -714,6 +715,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   /** A death's squash about the foot, and the cut's two-half split (PaperDefeat). */
   private readonly squash = new THREE.Vector2(1, 1);
   private split: DefeatFrame['split'] = null;
+  private brace?: Brace;
   private floorClearance = false;
   private twist = 0;
   private fold = 0;
@@ -817,6 +819,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   get height(): number { return this.bank ? this.bank.registrationHeightPx * bankUnits(this.bank, this.upb) * this.yScale : 0; }
   /** Card width in world units. */
   get width(): number { return this.bank ? this.bank.canvasSize[0] * bankUnits(this.bank, this.upb) : 0; }
+  prepareRecoil(): void {
+    if (!this.disposed && !this.reducedMotion && this.mFront.visible && this.frameless && !this.brace)
+      (this.brace = new Brace()).prepare(this.planes.full,this.hiY*2);
+  }
   /** Cache the visible pose's hit mask. A later frame or different atlas cell still reads its own pixels. */
   prepareMask(): PickMask | null {
     const image = this.frameUrl ? this.mFront.map?.image as SpriteImage | undefined : undefined;
@@ -1191,6 +1197,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (this.frameUrl) this.cache.unpin(this.frameUrl);
     for (const g of this.geos.values()) for (const geo of Object.values(g)) geo.dispose();
     this.geos.clear();
+    this.brace?.dispose(this.cardMesh);
     for (const m of [...this.cardMats, this.depth, this.pickMat]) m.dispose();
     if (this.blot) { (this.blot.material as THREE.MeshBasicMaterial).map?.dispose(); (this.blot.material as THREE.Material).dispose(); this.blot.geometry.dispose(); }
     for (const r of this.pendingResolves) r();
@@ -1350,6 +1357,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     const f = smoother(this.fold), cut = this.split;
     const joined = this.frameless && !f && !cut;
     if (this.hi.visible === joined) this.setJoined(joined);
+    this.brace?.pose(this.cardMesh,this.planes,this.meshes,this.hiY*2,joined);
     (this.U.uShadowFold.value as THREE.Vector4).z = pc * (1 - f) * Math.max(0, 1 - Math.abs(this.lean.x) * 1.6);
     this.hi.rotation.x = Math.PI * f * 0.995; this.hi.position.z = CARD_THICKNESS * 1.15 * f;
     this.hi.position.x = cut ? cut.x : 0; this.hi.position.y = this.hiY + (cut ? cut.y : 0);
@@ -1396,6 +1404,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private pose(f: DefeatFrame): void {
     this.holdSpring(this.lean, f.lean); this.holdSpring(this.rock, f.rock);
     this.off.set(f.x, f.y, f.z); this.squash.set(f.sx, f.sy); this.split = f.split;
+    if ((f.bend && this.mFront.visible && this.frameless) || this.brace) (this.brace ??= new Brace()).angle = f.bend ?? 0;
     this.setOpacity(f.opacity);
   }
   /** The materials blend (a fade). */

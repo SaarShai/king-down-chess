@@ -45,7 +45,7 @@ export function shotWeight(ms: number, lead: number, depth: number): number {
   const inTime = Math.max(1, lead);
   const gather = ramp(1+ms/inTime);
   const close = ramp(1+ms/Math.min(213,inTime));
-  const open = ramp((ms-COLLAPSE_MS*.51)/(depth<.5 ? 194 : 268));
+  const open = depth<.5 ? ramp((ms-COLLAPSE_MS*.51)/194) : ramp((ms-COLLAPSE_MS*.68)/202);
   return (.69*gather+.31*close)*(1-open);
 }
 
@@ -90,6 +90,11 @@ class Dusk {
 
   dispose() { this.veil?.remove(); }
 }
+
+// Screen-aligned props can sample the exact crop after the board sets its lens.
+// World geometry already inherits this transform through the projection matrix.
+const crops = new WeakMap<THREE.Camera,number>();
+export const attackZoom = (camera: THREE.Camera): number => crops.get(camera) ?? 1;
 
 /** Compose an off-axis crop with the stage's current camera. The board owns
  * pitch, recoil, aspect, fit and resize. The inverse follows on the same tick. */
@@ -138,6 +143,7 @@ export class DuelLens {
     const push = this.depth ? travel*(1-.12*edge) : this.strength * (this.host.isPhone ? .065 : .12);
     const pan = this.depth ? push + Math.min(.86,this.depth)*this.strength*(.93-.22*edge) : push;
     this.scale.makeScale(1 + push, 1 + push, 1).setPosition(-x*pan,-y*pan,0);
+    crops.set(c,1+push);
     c.projectionMatrix.premultiply(this.scale);
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     this.dusk.set(this.host.renderer?.domElement,this.strength*Math.min(1,this.depth*1.4));
@@ -146,6 +152,7 @@ export class DuelLens {
   reset(): void {
     this.start();
     if (this.active) {
+      crops.delete(this.host.camera);
       this.host.camera.updateProjectionMatrix();
       this.dusk.set(this.host.renderer?.domElement,0);
     }
