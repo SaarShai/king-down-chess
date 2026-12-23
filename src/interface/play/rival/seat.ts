@@ -45,7 +45,7 @@ function portrait(table: HTMLElement, match: Match) {
     if (document.hidden || table.hasAttribute('data-symbols') || style.boardStyle === 'pixel' || style.motion === 'reduce') return 0;
     return style.motion === 'fast' ? .5 : 1;
   }
-  const orders = command(table, root, stance, pace);
+  const orders = command(table, root, stance, eyes, pace);
 
   void Promise.all([helm.decode(), torso.decode()]).then(() => {
     if (!root.isConnected) return;
@@ -55,9 +55,9 @@ function portrait(table: HTMLElement, match: Match) {
   }).catch(() => { if (root.isConnected) leave(); });
 
   const animations = new Map<HTMLElement, Animation>();
-  let dim: number | undefined;
+  let dim: number | undefined, sawCapture = false;
   function settle() {
-    clearTimeout(dim);
+    clearTimeout(dim); sawCapture = false;
     orders.clear();
     for (const anim of animations.values()) anim.cancel();
     animations.clear();
@@ -81,8 +81,15 @@ function portrait(table: HTMLElement, match: Match) {
     root.dataset.check = check == null ? '' : check === match.you ? 'player' : 'rival';
   }
   function turn(yours: boolean) {
+    const nod = yours && sawCapture && !root.dataset.check;
     settle();
     root.toggleAttribute('data-active', !yours);
+    if (!nod) return;
+    // He looks down at the capture for a beat, then meets the player's eyes again.
+    gesture(head, [{ transform: 'translateY(-4%)' }, { transform: 'translateY(13%) rotate(-5deg)', offset: .31 },
+      { transform: 'translateY(10%) rotate(-4deg)', offset: .64 }, { transform: 'none' }], 830);
+    gesture(eyes, [{ transform: 'none' }, { transform: 'scaleY(.28)', opacity: .38, offset: .28 },
+      { transform: 'scaleY(.4)', opacity: .6, offset: .64 }, { transform: 'none' }], 830);
   }
   function watch(move: DramaMove) {
     settle();
@@ -105,7 +112,7 @@ function portrait(table: HTMLElement, match: Match) {
     root.setAttribute('data-active', '');
     const attack = move.captured.length > 0;
     gesture(light, [{ opacity: 0 }, { opacity: .35, offset: .45 }, { opacity: 0 }], 210);
-    if (attack && !move.cast && orders.order(move.from)) return;
+    if (attack && !move.cast && orders.order(move.from, move.captured[0].square)) return;
     gesture(stance, [
       { transform: 'none' }, { transform: 'translateY(4%) scale(.94)', offset: .17 },
       { transform: attack ? 'translate(-1%, 13%) rotate(-4deg) scale(1.16)' : 'translate(-1%, 6%) scale(1.07)', offset: .62 },
@@ -119,6 +126,7 @@ function portrait(table: HTMLElement, match: Match) {
     animations.get(light)?.cancel();
     animations.get(flare)?.cancel();
     if (!hit.animated) { settle(); return; }
+    if (!hit.yours && hit.captured.side === match.you) sawCapture = true;
     const loss = recoil(hit);
     if (!loss) return;
     const { delay, heavy } = loss;

@@ -296,3 +296,11 @@ it('main.ts tells matchStart when the new screen is in the page, before anything
   expect(start.slice(start.indexOf('board = view;'), told)).not.toContain('await ');
   expect(start.slice(told)).toContain('void reply()');
 });
+
+it('starts a reused practice board only after the new position and before the player can act', () => {
+  const start = source.slice(source.indexOf('async function start('), source.indexOf('function artFailed('));
+  const reuse = start.slice(start.indexOf('if (sameSeat && keep)'), start.indexOf("screen = el('section', 'play-game')"));
+  expect(start.match(/drama\.start\(/g)).toHaveLength(2);
+  expect(reuse).toMatch(/keep\.setPosition\(draft\.position, game\.context\);[\s\S]*update\(\);\s+drama\.start\(game, draft\.position, player, 'puzzle', false, false\);\s+moveCursor\(cursor\);/);
+  expect(reuse).not.toContain('await ');
+});
