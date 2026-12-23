@@ -8,7 +8,7 @@ import type { CardName, Move, Position } from '../../rules/engine';
 import type { MountOptions } from '../../interface/board-api';
 
 const sound = vi.hoisted(() => ({ stop: vi.fn(), cue: { start: vi.fn(), contact: vi.fn(), finish: vi.fn() } }));
-vi.mock('../sounds', () => ({ boardSounds: () => ({ stop: sound.stop, move: () => sound.cue }) }));
+vi.mock('../sounds', () => ({ boardSounds: () => ({ stop: sound.stop, move: () => sound.cue, kingElement() {}, promote() {} }) }));
 vi.mock('../sfx', () => ({ snd: { check: vi.fn() } }));
 import { mountPixelBoard, warmPixelBoard } from './PixelBoard';
 

@@ -393,7 +393,7 @@ it('plays every Daylight foley cue at once as a warm synth while its file is not
   } finally { random.mockRestore(); vi.unstubAllGlobals(); }
 });
 
-it('preloads the 34 foley files after unlock and then plays the decoded files with A/B takes and a small pitch variation', async () => {
+it('preloads the 36 foley files after unlock and then plays the decoded files with A/B takes and a small pitch variation', async () => {
   vi.resetModules();
   const { buffers, rates, fetcher } = foleyAudio(true);
   const log: { kind: string; cue: string; file?: string }[] = [];
@@ -401,8 +401,8 @@ it('preloads the 34 foley files after unlock and then plays the decoded files wi
   try {
     const { FOLEY_SAMPLES, isFoleyReady, playDaylightSound, setSound, snd, unlockSound } = await import('./sfx');
     const files = Object.values(FOLEY_SAMPLES);
-    expect(files).toHaveLength(34);
-    expect(new Set(files).size).toBe(34);
+    expect(files).toHaveLength(36);
+    expect(new Set(files).size).toBe(36);
     for (const file of files) expect(file).toMatch(/^\/audio\/foley\/[a-z0-9-]+\.mp3$/);
     setSound(true); unlockSound();
     await vi.waitFor(() => expect(isFoleyReady('ui-rewind')).toBe(true));
@@ -436,7 +436,7 @@ it('keeps both turn chimes in tune and below the quietest capture', async () => 
     playDaylightSound('ting'); playDaylightSound('arrive');
     expect(log.map(e => e.cue)).toEqual(['ui-ting','ui-arrive']);
     for (const e of log) {
-      expect(e.pitch).toBe(1);
+      expect(e.pitch).toBeCloseTo(2 ** (3 / 12)); // D to F, the key of the music
       expect(e.volume).toBeGreaterThan(.28);
       expect(e.volume).toBeLessThan(.35);
     }
