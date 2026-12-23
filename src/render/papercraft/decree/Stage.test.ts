@@ -104,3 +104,29 @@ it.each([true,false])('replaces the fallback on a restored Firewall only if the 
     board.dispose(); tex.dispose(); load.mockRestore(); get.mockRestore();
   }
 });
+
+it('reads one resting outline per side and type for direct taps, without starting recoil or drawing',()=>{
+  const context=new GameRules({...POWERS_BALANCED,kings:[null,null],hands:[['EarthQuake'],['Firewall']]});
+  const before=context.fromFen('4k3/6pp/8/8/8/8/PP6/4K3 w - - 0 9');
+  const scene=fixture(), queue:Array<()=>void>=[], read:number[]=[], recoil=vi.fn();
+  const load=vi.spyOn(Paint.prototype,'load').mockImplementation(()=>{});
+  vi.stubGlobal('requestIdleCallback',(callback:()=>void)=>queue.push(callback));
+  vi.stubGlobal('document',{hidden:false});
+  Object.assign(scene,{isPhone:true,getPiece:(sq:number)=>({
+    prepareMask(){read.push(before.board[sq]);},prepareRecoil:recoil,
+  })});
+  const stage=new Stage(scene);
+  try {
+    stage.position(context,before);
+    stage.position(context,before);
+    expect(queue).toHaveLength(1);
+    const draws=vi.mocked(scene.requestRender).mock.calls.length;
+    while (queue.length) queue.shift()!();
+    expect(read).toHaveLength(4);
+    expect(new Set(read)).toEqual(new Set(before.board.filter(Boolean)));
+    expect(recoil).not.toHaveBeenCalled();
+    expect(scene.requestRender).toHaveBeenCalledTimes(draws);
+  } finally {
+    stage.dispose(); load.mockRestore(); vi.unstubAllGlobals();
+  }
+});

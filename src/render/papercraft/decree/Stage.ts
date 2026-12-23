@@ -3,6 +3,7 @@ import { decreeOf, hasDecree } from '../../../interface/play/cast';
 import { onDrama } from '../../../interface/play/drama';
 import { colorOf, K, typeOf, type Move, type Position } from '../../../rules/engine';
 import type { PaperBoardScene } from '../PaperBoardScene';
+import { warmCaptureMasks } from '../PaperCombat';
 import type { BoardState } from '../../effects/states';
 import { squareToWorld, TILE_SIZE, type PaperPieceHandle } from '../types';
 import { FIRE, brand, impactFire, openBurn, painting } from './Fire';
@@ -117,6 +118,18 @@ export class Stage {
       this.reset();
       this.context = context;
       const {hands,kings}=context.rules;
+      // Direct casts pick an occupied square without a preceding piece selection.
+      // Read one resting silhouette per design on idle slices, with no recoil or draws.
+      if (this.scene.isPhone && (hands.some(hand=>hand.length) || kings.some(k=>k?.power==='Freeze'||k?.power==='IceWall'))) {
+        const poses=new Map<number,number>();
+        pos.board.forEach((code,sq)=>{ if (code) poses.set(code,sq); });
+        warmCaptureMasks([...poses.values()], sq=>{
+          const piece=this.scene.getPiece(sq);
+          if (piece && 'prepareMask' in piece && typeof piece.prepareMask==='function') {
+            return {prepareMask:piece.prepareMask.bind(piece)};
+          }
+        }, ()=>!document.hidden && this.context===context && !this.active && !this.scene.pixels);
+      }
       this.recalls=hands.some(hand=>hand.some(id=>id==='Sacrifice'||id==='Salvation')) || kings.some(k=>k?.power==='Sacrifice');
       for (const hand of hands) for (const name of hand) if (hasDecree(name)) {
         const art=atlas(name,true);
@@ -156,7 +169,9 @@ export class Stage {
 
   begin(before: Position, move: Move, speed: number) {
     this.clearLoans();
-    if (this.recalls) prepareLost(this.paint,before,move);
+    if (this.recalls && (move.captures.length || move.selfRemove || move.power==='salvation' || move.power==='sacrifice')) {
+      prepareLost(this.paint,before,move);
+    }
     const gift=blessing(this.context,before,move);
     const shadow=shadowOf(this.context,before,move);
     const name=decreeOf(move) ?? gift?.name ?? shadow?.name;
@@ -382,6 +397,7 @@ export class Stage {
     reveal(this.active?.returning);
     this.active?.king?.restore();
     this.active?.lift?.settle();
+    this.context=undefined;
     this.stopDrawing();
     this.stop.forEach(stop => stop());
     this.paint.dispose();
