@@ -74,3 +74,35 @@ The 34 files in `public/audio/foley/` come from the foley passes of 2026-11-29 (
 | `ui-pass.mp3` | "Page Turn" by davidbain ([source](https://freesound.org/people/davidbain/sounds/136778)). | CC0 1.0 |
 | `ui-arrive.mp3` | "hit - wooden 04.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406270)); "hit - wooden 04.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406270)); 1 original tone layer. | CC0 1.0 and original work |
 | `ui-rewind.mp3` | "Card Deck Zip Sound" by el_boss ([source](https://freesound.org/people/el_boss/sounds/677852)); "Page Turn (2)" by OwlStorm ([source](https://freesound.org/people/OwlStorm/sounds/151221)). | CC0 1.0 |
+
+# Spectators
+
+The 24 files in `public/audio/crowd/` combine original wordless synthesis and room reflections with [Kenney RPG Audio](https://kenney.nl/assets/rpg-audio) by Kenney Vleugels.
+Each row identifies the recorded layers. The voices and handclaps use generated air, pulses and resonance, without speech or music samples.
+
+| File | Original synthesis and recorded layers | Licence |
+| --- | --- | --- |
+| `ooh-a.mp3` | Low falling voices with Kenney `cloth2`. | CC0 1.0 and original work |
+| `ooh-b.mp3` | Low falling voices with Kenney `cloth3`. | CC0 1.0 and original work |
+| `ooh-c.mp3` | Low falling voices with Kenney `cloth4`. | CC0 1.0 and original work |
+| `murmur-a.mp3` | Rising murmur with Kenney `cloth2`. | CC0 1.0 and original work |
+| `murmur-b.mp3` | Rising murmur with Kenney `cloth3`. | CC0 1.0 and original work |
+| `murmur-c.mp3` | Rising murmur with Kenney `cloth4`. | CC0 1.0 and original work |
+| `breath-a.mp3` | Short intake of breath with Kenney `cloth2`. | CC0 1.0 and original work |
+| `breath-b.mp3` | Short intake of breath with Kenney `cloth3`. | CC0 1.0 and original work |
+| `breath-c.mp3` | Short intake of breath with Kenney `cloth4`. | CC0 1.0 and original work |
+| `whoa-a.mp3` | Surprised voices with Kenney `cloth2`. | CC0 1.0 and original work |
+| `whoa-b.mp3` | Surprised voices with Kenney `cloth3`. | CC0 1.0 and original work |
+| `whoa-c.mp3` | Surprised voices with Kenney `cloth4`. | CC0 1.0 and original work |
+| `hush-a.mp3` | Quick hush with Kenney `cloth2`. | CC0 1.0 and original work |
+| `hush-b.mp3` | Quick hush with Kenney `cloth3`. | CC0 1.0 and original work |
+| `hush-c.mp3` | Quick hush with Kenney `cloth4`. | CC0 1.0 and original work |
+| `cheer-a.mp3` | Cheer and handclaps with Kenney `cloth2` and `dropLeather`. | CC0 1.0 and original work |
+| `cheer-b.mp3` | Cheer and handclaps with Kenney `cloth3` and `dropLeather`. | CC0 1.0 and original work |
+| `cheer-c.mp3` | Cheer and handclaps with Kenney `cloth4` and `dropLeather`. | CC0 1.0 and original work |
+| `sigh-a.mp3` | Falling sigh with Kenney `cloth2`. | CC0 1.0 and original work |
+| `sigh-b.mp3` | Falling sigh with Kenney `cloth3`. | CC0 1.0 and original work |
+| `sigh-c.mp3` | Falling sigh with Kenney `cloth4`. | CC0 1.0 and original work |
+| `claps-a.mp3` | Scattered handclaps with Kenney `cloth2` and `dropLeather`. | CC0 1.0 and original work |
+| `claps-b.mp3` | Scattered handclaps with Kenney `cloth3` and `dropLeather`. | CC0 1.0 and original work |
+| `claps-c.mp3` | Scattered handclaps with Kenney `cloth4` and `dropLeather`. | CC0 1.0 and original work |
