@@ -1,6 +1,7 @@
 import type { Stage } from '../../../render/papercraft/Muster';
 import type { Actor } from './figures';
 import type { KingName } from '../../../rules/engine';
+import { pieceArt, pixelArt } from '../piece-art';
 import './muster.css';
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
@@ -15,7 +16,7 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
   call.className = 'kd-muster-call';
   call.setAttribute('role', 'status');
   if (king) {
-    image.src = '/ui/kings/' + king.toLowerCase() + (dark ? '-b' : '') + '.webp';
+    image.src = pixelArt() ? pieceArt('king-' + king.toLowerCase() + (dark ? '-b' : '-w')) : '/ui/kings/' + king.toLowerCase() + (dark ? '-b' : '') + '.webp';
     name.textContent = (king === 'Mud' ? 'Earth' : king === 'Stratus' ? 'Sky' : king) + ' King';
     const caption = document.createElement('span');
     caption.textContent = line;
