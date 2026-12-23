@@ -226,6 +226,9 @@ export function createDraft(choices: Choices, random: () => number = Math.random
  * The piece kinds deal a new army. An unchanged value changes nothing.
  */
 export function changeDraft(draft: NewGameDraft, change: Partial<Choices>, random: () => number = Math.random): NewGameDraft {
+  // A change ends a fixed start: the same choices get an ordinary army.
+  const { fen, ...plain } = draft;
+  if (fen) draft = createDraft(plain, random);
   let next: NewGameDraft = { ...draft, ...change, options: change.options ?? draft.options };
   if (change.sideChoice !== undefined && change.sideChoice !== draft.sideChoice) next.player = resolveSide(change.sideChoice);
   const was = draft.options, now = next.options;
@@ -248,6 +251,7 @@ export function quickDraft(candidate: NewGameDraft, custom = customSetupEnabled(
 }
 /** A new player's first Bot game deals the army that Home teaches. Later games draw at random, and so does a pool that the player changed. */
 export function firstArmy(draft: NewGameDraft, first: boolean, random: () => number = Math.random): NewGameDraft {
+  if (draft.fen) draft = changeDraft(draft, {}, random);
   const { pool, seconds } = draft.options, whole = poolLetters(pool, seconds) === poolLetters(POOL_KINDS);
   const back = first && whole ? FIRST_DEAL : draft.back === FIRST_DEAL ? dealArmy(pool, random, seconds) : draft.back;
   return back === draft.back ? draft : { ...draft, back, game: new Game(back, draft.rules) };

@@ -8,7 +8,7 @@ import { savedGame } from '../../../screen/save';
 import { BATTLES, BATTLE_LEVEL, FIRST_BATTLE, battleAt, battleDraft, battleGame } from './battle';
 import { recording } from '../match-replay';
 import { SKILLS, SaveWriter, readStored, snapshot, type Prefs } from '../saved';
-import { DEFAULT_OPTIONS, createDraft, startOf } from '../new-game';
+import { DEFAULT_OPTIONS, changeDraft, createDraft, firstArmy, quickDraft, rollBotKing, startOf } from '../new-game';
 import { summaryOfGame } from '../result-share';
 import { DraftTurn } from '../turn';
 
@@ -22,6 +22,17 @@ const prefs: Prefs = { skill: SKILLS[BATTLE_LEVEL], coords: true, sound: true, p
 const lan = (game: Game, move: Move) => game.context.toLan(game.pos, move);
 /** Two whole turns, always the first legal move: any play will do. */
 const play = (game: Game, n = 4) => { for (let i = 0; i < n && game.status === 'playing'; i++) game.play(game.legal[0]); return game; };
+
+it('ends the fixed start when the draft becomes another new game', () => {
+  const draft = battleDraft();
+  for (const next of [changeDraft(draft, {}), changeDraft(draft, { setup: 'both' }), quickDraft(draft), rollBotKing(draft), firstArmy(draft, true), firstArmy(draft, false), firstArmy(quickDraft(draft), true)]) {
+    const live = startOf(next);
+    expect(next.fen).toBeUndefined();
+    expect(battleAt(live)).toBeUndefined();
+    expect(toFen(live.pos)).toBe(toFen(next.game.pos)); // the shown army is the played one
+  }
+  expect(battleAt(startOf(draft))).toBe(FIRST_BATTLE);
+});
 
 it('opens the first battle on what the two exercises taught: a shot over a pawn and a chain of three', () => {
   const game = battleGame(), lans = game.legal.map(m => lan(game, m)), black = { ...game.pos, turn: 1 as const };
