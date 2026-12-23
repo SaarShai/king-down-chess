@@ -156,8 +156,12 @@ body:has(.kd-learn-scrim,.kd-daily-scrim) { overflow: hidden; }
   font: 700 .88rem/1 var(--font-title); color: var(--ivory); background: #0c282e; box-shadow: 0 0 0 1px #9b9168;
   width: 27px; height: 27px; z-index: 1; animation: none;
 }
-.kd-daily-start .kd-daily-trail-seal[data-status=current] { background: var(--table-fill); box-shadow: var(--table-rise); color: #281808; }
-.kd-daily-start .kd-daily-trail-seal[data-status^=won] { background: #29685b; color: var(--ivory); }
+.kd-daily-start .kd-daily-trail-seal[data-status=current],
+.kd-daily-small-seal[data-status=current] { background: var(--night); box-shadow: 0 0 0 1.5px currentColor; color: var(--honey); }
+.kd-daily-start .kd-daily-trail-seal[data-status=won-clean],
+.kd-daily-small-seal[data-status=clean] { background: var(--table-fill); color: #382108; }
+.kd-daily-start .kd-daily-trail-seal[data-status=won-retry],
+.kd-daily-small-seal[data-status=retry] { background: #29685b; color: var(--ivory); }
 .kd-daily-start .kd-gauntlet-trail-tier {
   color: var(--parchment); text-transform: none; font: 700 1.07rem/1.1 var(--font-reading);
   letter-spacing: 0; text-wrap: balance; overflow-wrap: anywhere; white-space: normal;

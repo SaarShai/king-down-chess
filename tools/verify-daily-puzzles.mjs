@@ -362,8 +362,14 @@ try {
     const first = page.getByRole('button', { name: 'Daily #1, 30 Nov 2026, continue puzzle 2' });
     assert.equal(await first.locator('[data-status=clean]').count(), 1, 'the list shows the first seal');
     await noFaults(page, 'the list of earlier sets at 375', { fit: true });
+    const colours = seals => seals.evaluateAll(items => items.slice(0, 2).map(item => {
+      const style = getComputedStyle(item);
+      return [style.color, style.backgroundImage, style.backgroundColor];
+    }));
+    const miniature = await colours(first.locator('.kd-daily-small-seal'));
     await first.click();
     await page.getByRole('button', { name: 'Continue · Puzzle 2', exact: true }).waitFor();
+    assert.deepEqual(await colours(page.locator('.kd-daily-trail-seal')), miniature, 'the seals keep their colours on Start');
     await page.keyboard.press('Escape');
     assert.equal(await first.evaluate(button => button === document.activeElement), true, 'Escape returns focus to the earlier set');
     await page.getByRole('button', { name: 'Back to Daily', exact: true }).click();
