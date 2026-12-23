@@ -22,7 +22,9 @@ it('reuses the board bounds after contact but projects from the resized canvas o
   const el = () => ({ setAttribute() {}, dataset:{}, append() {}, replaceChildren() {} });
   const frames: number[] = [];
   vi.stubGlobal('document',{createElementNS:el,createDocumentFragment:el});
-  vi.stubGlobal('__kdPaperBoard',{screenOf:(s:number, _up:number, view:DOMRect) => {
+  vi.stubGlobal('__kdPaperBoard',{screenOf:(s:number, _up:number, view:DOMRect, still:boolean) => {
+    // The marks and the squares take the place at rest: a capture's close-up may still be on its way back.
+    expect(still).toBe(true);
     frames.push(view.width);
     return {x:s%8,y:s>>3};
   }});

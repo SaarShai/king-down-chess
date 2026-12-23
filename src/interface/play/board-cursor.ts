@@ -25,10 +25,11 @@ export function squareQuad(square: number, screenOf: ScreenOf): Point[] {
 }
 
 /** The live papercraft board's projection. PapercraftView publishes it with its diagnostics handle and removes it
- *  when the board goes; read it at each use. The owner of main.ts can pass `board.screenOf` instead. */
-export function paperProjection(canvas?: DOMRect): ScreenOf | undefined {
-  const handle = (globalThis as { __kdPaperBoard?: { screenOf?: (square: number, up?: number, canvas?: DOMRect) => Point } }).__kdPaperBoard;
-  return handle?.screenOf ? square => handle.screenOf!(square, 0, canvas) : undefined;
+ *  when the board goes; read it at each use. The owner of main.ts can pass `board.screenOf` instead.
+ *  `still` gives the places at rest, for marks that do not move with the camera of a capture. */
+export function paperProjection(canvas?: DOMRect, still = false): ScreenOf | undefined {
+  const handle = (globalThis as { __kdPaperBoard?: { screenOf?: (square: number, up?: number, canvas?: DOMRect, still?: boolean) => Point } }).__kdPaperBoard;
+  return handle?.screenOf ? square => handle.screenOf!(square, 0, canvas, still) : undefined;
 }
 
 /** The side of one block of the pixel board in CSS pixels; 0 on every other board. */
@@ -62,7 +63,7 @@ export function placePaperGrid(grid: HTMLElement) {
   const box = stillRect(grid);
   if (!box.width || !box.height) return;
   const canvas = grid.previousElementSibling?.querySelector?.('canvas');
-  const view = canvas ? stillRect(canvas) : undefined, project = paperProjection(view)!;
+  const view = canvas ? stillRect(canvas) : undefined, project = paperProjection(view, true)!;
   if (canvas) guideBounds.set(canvas, { grid: box, canvas: view! });
   const ranks = [...grid.querySelectorAll<HTMLElement>('.play-grid-row')].map(row => {
     const first = project(Number((row.firstElementChild as HTMLElement).dataset.square));

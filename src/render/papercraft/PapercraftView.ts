@@ -52,7 +52,7 @@ import { knightArc } from './vfx/Dive';
 import { isPowerStep, powerArc } from './vfx/Elements';
 import { clearBehind } from './vfx/Arrow';
 import { chargeTurn, playSwing, StrikePoses } from './vfx/Aim';
-import { fightingMarks } from './vfx/Duel';
+import { atRest, fightingMarks } from './vfx/Duel';
 import { prepareDecrees } from './decree/load';
 import { SACRIFICE_PACE } from './vfx/Grace';
 import { PIECE_CHOREOGRAPHY, TIMING, CapturePlans, sameLineup, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
@@ -1743,9 +1743,11 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     },
     /** The side of one block of the pixel board in CSS px; 0 while another board is on show. */
     block: () => scene.pixels?.block ?? 0,
-    /** Client px of a square's centre on the tiles, or `up` world units above it (a card's body). */
-    screenOf(square: number, up = 0, viewport?: DOMRect) {
+    /** Client px of a square's centre on the tiles, or `up` world units above it (a card's body). `still` leaves out
+     *  the close-up of a capture. */
+    screenOf(square: number, up = 0, viewport?: DOMRect, still = false) {
       const w = squareToWorld(square, scene.flipped), v = scene.boardGroup.localToWorld(new Vector3(w.x, BOARD_Y + up, w.z)).project(scene.camera);
+      if (still) atRest(scene.camera, v);
       const r = viewport ?? scene.canvas.getBoundingClientRect();
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
     },

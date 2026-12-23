@@ -96,8 +96,15 @@ class Dusk {
 
 // Screen-aligned props can sample the exact crop after the board sets its lens.
 // World geometry already inherits this transform through the projection matrix.
-const crops = new WeakMap<THREE.Camera,number>();
-export const attackZoom = (camera: THREE.Camera): number => crops.get(camera) ?? 1;
+const crops = new WeakMap<THREE.Camera,{ zoom: number; x: number; y: number }>();
+export const attackZoom = (camera: THREE.Camera): number => crops.get(camera)?.zoom ?? 1;
+
+/** Take the close-up of a capture out of a projected point. The marks of the page stand still while the camera moves,
+ * and the page draws them some frames before the camera is back. */
+export function atRest(camera: THREE.Camera, point: { x: number; y: number }): void {
+  const crop = crops.get(camera);
+  if (crop) { point.x = (point.x - crop.x) / crop.zoom; point.y = (point.y - crop.y) / crop.zoom; }
+}
 
 /** Compose an off-axis crop with the stage's current camera. The board owns
  * pitch, recoil, aspect, fit and resize. The inverse follows on the same tick. */
@@ -146,7 +153,7 @@ export class DuelLens {
     const push = this.depth ? travel*(1-.12*edge) : this.strength * (this.host.isPhone ? .065 : .12);
     const pan = this.depth ? push + Math.min(.86,this.depth)*this.strength*(.93-.22*edge) : push;
     this.scale.makeScale(1 + push, 1 + push, 1).setPosition(-x*pan,-y*pan,0);
-    crops.set(c,1+push);
+    crops.set(c,{ zoom: 1 + push, x: -x*pan, y: -y*pan });
     c.projectionMatrix.premultiply(this.scale);
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     duelCrop.get(this.host.renderer?.domElement)?.(1 + push, -x * pan, -y * pan);
