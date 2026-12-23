@@ -330,6 +330,8 @@ body[data-page=game] #app { background: var(--night); }
   stroke-linecap: round; stroke-linejoin: round; fill: none; stroke: currentColor; stroke-width: 2.2;
 }
 .turn-guides .guide-edge { stroke: #132428; stroke-width: 4.3; }
+:root .play-game .turn-guides .guide-px { stroke: none; fill: var(--mark, currentColor); shape-rendering: crispEdges; }
+:root .play-game .turn-guides .guide-px.guide-edge { fill: #132428; }
 .turn-guides :is(.guide-actor, .guide-staged, .guide-route) { color: #ffcf5a; }
 .play-game[data-trace-reply] .turn-guides :is(.guide-staged, .guide-route) { color: #8bfff4; }
 .turn-guides .guide-route circle { stroke: #173739; stroke-width: 1.8; fill: currentColor; }

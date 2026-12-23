@@ -42,8 +42,7 @@ export function bladePass(shot: ReturnType<typeof releasePose>, ms: number, clea
 
 /** Hot flecks carry the direction of the hit past either side of the steel.
  * Leave the space in the middle clear for the silhouette of the crown. */
-export function sparks(focus: HTMLElement, top: number, animate: Animate) {
-  const origin = layer(focus, 'gilt');
+export function sparks(origin: HTMLElement, top: number, animate: Animate) {
   origin.style.top = (top - .03) * 100 + '%';
   const flash = layer(origin, 'spark');
   animate(flash, [

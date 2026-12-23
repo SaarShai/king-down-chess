@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 const filename = new URL(process.env.KINGDOWN_MATE_HOLD_SOURCE ?? './main.ts', import.meta.url);
 const source = readFileSync(filename, 'utf8');
 const declarations = parseSync(filename.pathname, source).program.body
-  .filter(node => node.type === 'FunctionDeclaration' && ['showResult', 'resultLine', 'resultLight', 'holdMate', 'armResult', 'reply', 'setMotion', 'readerModel'].includes(node.id?.name ?? ''));
+  .filter(node => node.type === 'FunctionDeclaration' && ['showResult', 'normalBotMatch', 'resultLine', 'resultLight', 'holdMate', 'armResult', 'reply', 'setMotion', 'readerModel'].includes(node.id?.name ?? ''));
 // Run the play screen's real solo result sequence with stub collaborators and fake timers.
 const page = transformSync(filename.pathname, declarations.map(node => source.slice(node.start, node.end)).join('\n')).code;
 afterEach(() => { vi.useRealTimers(); });
@@ -28,7 +28,8 @@ function screen({ reduce = false, hidden = false, taken = false, start = true, c
   };
   const scope: Record<string, unknown> = {
     saveBlocked: () => false, quietLine: () => undefined, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gauntletPrompt: null,
-    gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, countGame: noop, gameType: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
+    gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, countGame: noop, rememberSoloResult: vi.fn(), gameType: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
+    trySpotlight: null, isTryScene: () => false, toFen: () => '',
     drama: { ended: noop, thinking: noop, replied: noop },
     game, onlineActive: false, mercyMate: () => '', cpu: () => 1, text: { win: 'You win', loss: 'You lose' },
     board: { skip: noop, setPosition: noop, play, setMotion: noop }, detail: { querySelector: (selector: string) => narrator[selector] ?? null },
@@ -71,8 +72,38 @@ it('sounds the horn on a quick End turn only if the staged move has not sounded 
   expect(screen({ reduce: true }).scope.cue).not.toHaveBeenCalled();
 });
 
+it('never starts the solo result for an exercise, a link, or a continued try game', () => {
+  for (const mode of [{ gauntletActive: true }, { trySpotlight: {} }, { isTryScene: () => true }, { onlineActive: true }]) {
+    const { scope } = screen({ start: false });
+    Object.assign(scope, mode);
+    Object.assign(scope.game as object, { status: 'checkmate' });
+    (scope.showResult as () => void)();
+    expect(scope.rememberSoloResult).not.toHaveBeenCalled();
+  }
+});
+
+it('keeps the king marked on the first camera frame when End turn beats the staged check', () => {
+  const { scope, hide, card } = screen({ start: false });
+  const mark = vi.fn(), showGuides = vi.fn();
+  Object.assign(scope.game as object, { status: 'checkmate', rules: { kings: [null, null] } });
+  Object.assign(scope.board as object, { mark });
+  Object.assign(scope.screen as object, { isConnected: true });
+  Object.assign(scope, {
+    boardStyle: 'paper', stateMarks: () => ({ threats: [] }), lastKings: () => ({}), survivors: () => [],
+    showGuides, showMate: () => vi.fn(), afterLayout: vi.fn(), requestAnimationFrame: (fn: () => void) => setTimeout(fn, 16),
+  });
+  (scope.showResult as () => void)();
+  expect(mark).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(16);
+  expect(showGuides).toHaveBeenCalledWith(scope.boardBox, 0, null);
+  expect(mark).toHaveBeenCalledExactlyOnceWith({ check: 60, rings: [], paths: [], steps: [] });
+  hide();
+  expect(card()).toBe(true);
+});
+
 it('holds a checkmate 600 ms with the threat lines and one beat on the mated king, then the fall; the card comes even if the fall never ends', () => {
   const { scope, play, closeIn, card } = screen();
+  expect(scope.rememberSoloResult).toHaveBeenCalledOnce();
   expect(scope.mateHold).toBeDefined();
   expect(closeIn).toHaveBeenCalledOnce();
   vi.advanceTimersByTime(599);
@@ -85,6 +116,7 @@ it('holds a checkmate 600 ms with the threat lines and one beat on the mated kin
   expect(card()).toBe(false);
   vi.advanceTimersByTime(1);
   expect(card()).toBe(true);
+  expect(scope.rememberSoloResult).toHaveBeenCalledOnce();
 });
 
 it('reduced motion: no beat, a plain 300 ms pause with the lines, then the King lies down at once and the card comes', () => {

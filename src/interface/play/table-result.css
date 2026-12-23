@@ -180,9 +180,9 @@
 .match-jump:active, .match-jump:focus-visible { background: #30565b; }
 @media (hover: hover) { .match-jump:hover { background: #285056; } }
 
-.game-menu .online-menu-actions:has(.play-result-share) { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding-block: 0; margin-top: 7px; }
-.game-menu .online-menu-actions:has(.play-result-share) .kd-button { min-height: 46px; padding-inline: 6px; }
-.game-menu .online-menu-actions:has(.play-result-share) :is(.play-result-copy, :only-child, :last-child:nth-child(odd)) { grid-column: 1/-1; }
+.game-menu .online-menu-actions.menu-with-share { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding-block: 0; margin-top: 7px; }
+.game-menu .online-menu-actions.menu-with-share .kd-button { min-height: 46px; padding-inline: 6px; }
+.game-menu .online-menu-actions.menu-with-share :is(.play-result-copy, :only-child, :last-child:nth-child(odd)) { grid-column: 1/-1; }
 
 .play-game[data-form=compact]:not([data-online]) .play-result-body { grid-template-columns: minmax(0,1fr); justify-content: stretch; }
 .play-game[data-form=compact] .play-result-numbers { margin: 4px 0 0; padding: 6px 0 0; }
@@ -274,6 +274,28 @@
   }
   :root .play-game .play-result[data-crowned=draw][data-fit~='seal'] .play-result-body:has(.play-result-numbers) > :is(.play-result-cause,.play-result-numbers) {
     grid-column: 2;
+  }
+  :root .play-game .play-result[data-crowned=draw][data-fit~='seal'] .play-result-body:has(.rival-score) > .play-result-numbers {
+    grid-column: 1 / -1;
+  }
+}
+/* Measure the space below the board. On a scored result leave room for
+   the two rows of actions, the cause, the score and the three totals. */
+.play-game[data-layout=portrait][data-reading=result] .play-detail[data-mode=result]:has(.rival-score) { container-type: size; }
+@container result (height < 326px) {
+  :root .play-game .play-result[data-crowned][data-fit~='seal'] .play-result-body:has(.rival-score) h3.crown-crest {
+    --crest-width: min(86%, 26dvh, max(128px, (100cqh - 209px) * 2));
+  }
+}
+@container result (height < 275px) {
+  :root .play-game .play-result[data-crowned]:not([data-crowned=draw],[data-mercy])[data-fit~='seal'] .play-result-body:has(.rival-score) {
+    grid-template-columns: 1fr auto auto 1fr; gap: 1px 0;
+    & > h3.crown-crest { grid-column: 1/-1; --crest-width: min(86%, 26dvh, max(126px, (100cqh - 143px) * 2)); }
+    & > .play-result-cause { grid-column: 2; max-width: none; }
+    & > .rival-score { grid-column: 3; margin-inline-start: .75rem; }
+    & > .play-result-numbers { grid-column: 1/-1; width: 90%; padding: 0; border: 0; }
+    & .play-result-numbers :is(strong,small) { font-size: .96rem; }
+    & .crown-print { grid-row: 1/2; }
   }
 }
 :root .play-game .play-result[data-crowned] .result-next .kd-button[data-kind=main] {

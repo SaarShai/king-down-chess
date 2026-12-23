@@ -14,6 +14,9 @@ Play on an 8×8 chessboard. Move one piece per turn unless a power or card chang
 - **Online:** Resigning loses. Against another person you may offer a draw up to three times. An accepted offer draws. Filling the game history also draws at a turn boundary. Daily gives three days per move: setup or opening expiry can end an unstarted game; a later timeout loses.
 - **Solo Speed Play:** Choose 3+3, 5+5 or 15+10. The first number is minutes; the second is seconds added once per completed turn. Only your clock runs, after both opening turns. Running out loses.
 
+After a Bot game, the result shows your score against that king on this device.
+Each king keeps the same score with either colour. A draw or a resignation before you finish your first turn changes neither number.
+
 ## 2. Setup
 
 In Play a person, the friend you invite plays White and moves first. This applies when you invite by name, invite a previous opponent or send a link.
@@ -23,6 +26,11 @@ Each side starts with eight pawns on its second rank. Draw seven pieces from the
 The first Bot game of a new player on the website does not draw. It uses the back rank QRNAKBBS, which holds the Archer and the Beast that Home has just taught. Every later new game draws, and so does a game with a changed pool. A rematch keeps the army of the game before it.
 
 The one-time **Try powers & cards** offer after a Bot game starts you as White against the Shadow King with Darkness. New Game keeps its own king choices.
+
+On a fresh New Game screen, **Add powers & cards** gives the pictured kings Mercy for White and Darkness for Black.
+The Friend preview keeps the host's Black king and leaves White to the invited player.
+Cards require always-on powers. If a choice cannot play, the preview explains the change. Turning cards off restores that choice.
+The Bot can match your king when you select that pairing.
 
 | Setting | Current game |
 | --- | --- |
@@ -105,6 +113,7 @@ The cards Freeze, Ice Wall, Strike, Haste, Flight, Sacrifice and Leap have the e
 Everyone sees the same three puzzles on the same local date. A wrong move costs one heart. You can keep trying at zero hearts.
 
 At midnight, a new set opens. If you are playing, finish your set or leave it for later.
+After your first visit, a dot on Daily shows when three new puzzles are ready. Opening the set clears the dot.
 Open **Earlier sets** from the start or result to continue with the same seals and hearts.
 Finish the Daily to add its date to your streak. If midnight passes during play, that finish still counts for the date you started.
 Playing from Earlier sets never changes your streak. Home ticks only the set for the current date.

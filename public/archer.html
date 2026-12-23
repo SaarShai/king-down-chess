@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-piece="archer">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One arrow. Two Rooks. King down.</title>
+  <link rel="canonical" href="https://kingdown.dev/">
+  <meta name="description" content="Shoot the Rook that shields the King.">
+  <meta property="og:site_name" content="King Down">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://kingdown.dev/archer.html">
+  <meta property="og:title" content="One arrow. Two Rooks. King down.">
+  <meta property="og:description" content="Shoot the Rook that shields the King.">
+  <meta property="og:image" content="https://kingdown.dev/ui/faces/archer.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Archer and its starting position in King Down.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="One arrow. Two Rooks. King down.">
+  <meta name="twitter:description" content="Shoot the Rook that shields the King.">
+  <meta name="twitter:image" content="https://kingdown.dev/ui/faces/archer.jpg">
+  <meta name="twitter:image:alt" content="The Archer and its starting position in King Down.">
+  <script>
+    const game = new URL(location.href);
+    game.pathname = '/next.html';
+    game.searchParams.set('try', document.documentElement.dataset.piece);
+    location.replace(game.href);
+  </script>
+</head>
+<body><a href="/next.html?try=archer">Play the Archer</a></body>
+</html>

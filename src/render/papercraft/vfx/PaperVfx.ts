@@ -10,6 +10,7 @@
 // logical square after the timeline ends.
 // Render on demand: update(dt) returns false at calm rest, so an idle board draws 0 frames.
 import * as THREE from 'three';
+import type { DrawnStrike } from '../PixelStage';
 import { StrikeInk } from './StrikeInk';
 import { impactPoint, releasePoint } from './FigurePoints';
 import { Strike, drawCut, drawWave, drawDebris } from './Strike';
@@ -745,7 +746,7 @@ export interface PaperVfxHandle {
 
 interface TrackState { t0: number; t1: number; prim?: PaperPrimitive; finished: boolean }
 interface Running {
-  strike?: Strike; pace: number; riding: boolean;
+  strike?: Strike | DrawnStrike; pace: number; riding: boolean;
   inst: PaperVfxInstance; startedAt: number; events: Record<string, number>; firedBeats: Set<string>;
   tracks: TrackState[]; timedEnd: number; done: boolean; resolve: () => void; onBeat?: (beat: string) => void;
   /** The one frame object this run hands its primitives, rewritten each update. */
@@ -889,7 +890,7 @@ export class PaperVfx {
   // wind-up in the selection's idle slice, off the board and off the clock.
   private primed = false;
   prepareStrike(id: string, striker: PaperPieceHandle, toSquare: number) {
-    if (this.primed || this.reducedMotion || this.disposed || this.active) return;
+    if (this.primed || this.reducedMotion || this.disposed || this.active || this.host.pixels) return;
     const timeline = this.timeline(id);
     if (timeline.beats.contact == null) return;
     this.env.lens.prepare();
@@ -921,8 +922,10 @@ export class PaperVfx {
     let resolve!: () => void;
     const finished = new Promise<void>((r) => { resolve = r; });
     const run: Running = {
-      strike: o.striker && o.toSquare != null && o.fromSquare != null && !this.reducedMotion && events.contact != null
-        ? new Strike(this.env, inst, o.striker, (events.contact - this.time) * 1000 / pace, o.fromSquare, o.toSquare, o.flank, rehearsal) : undefined,
+      strike: o.striker && o.toSquare != null && o.fromSquare != null && events.contact != null
+        ? this.host.pixels?.strike(id, o.striker, o.victim, events.release == null ? 0 : (events.contact - events.release) * 1000 / pace)
+          ?? (this.reducedMotion ? undefined : new Strike(this.env, inst, o.striker, (events.contact - this.time) * 1000 / pace, o.fromSquare, o.toSquare, o.flank, rehearsal))
+        : this.host.pixels?.dust(id, inst.anchors.victimFoot),
       inst, pace, riding, startedAt, events, firedBeats: new Set(), tracks: [], timedEnd: startedAt, done: false, resolve, onBeat: o.onBeat,
       frame: { inst, time: 0, u: 0, first: false, done: false, since: 0 },
     };
@@ -1023,10 +1026,12 @@ export class PaperVfx {
       if (run.done) continue;
       const tl = run.inst.timeline, frame = run.frame;
       let pending = false, waiting = false;
-      if (run.strike && !this.reducedMotion) {
-        const age = (time-run.events.contact)*1000/run.pace;
-        run.strike.update(age);
-        pending = run.strike.cooling(age);
+      const strike = run.strike;
+      // Drawn arrows keep their static star in reduced motion. Painted sparks stop with the swing.
+      if (strike && (!this.reducedMotion || 'busy' in strike)) {
+        const age = (time - (run.events.contact ?? run.startedAt)) * 1000 / run.pace;
+        strike.update(age);
+        pending = 'cooling' in strike ? strike.cooling(age) : !!strike.busy;
       }
       for (let i = 0; i < tl.tracks.length; i++) {
         const s = run.tracks[i];
