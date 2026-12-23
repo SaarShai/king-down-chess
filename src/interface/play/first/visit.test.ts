@@ -68,7 +68,7 @@ it('opens the first exercise after a setting is changed, but not for a match tha
   const play = (fromLearn = false, fought = false) => {
     const openSeal = vi.fn(), start = vi.fn(), startBattle = vi.fn();
     runInNewContext(code + '\nquickBot', {
-      openSeal, start, startBattle, fought, playOpens, openingAtPlay, storageBlocked, readStored, GAME_KEY, localStorage, loadProgress: () => ({ games: 0 }), people: undefined, next: {}, quickDraft: (next: object) => next,
+      openSeal, start, startBattle, fought, matchPlayed: false, playOpens, openingAtPlay, storageBlocked, readStored, GAME_KEY, localStorage, loadProgress: () => ({ games: 0 }), people: undefined, next: {}, quickDraft: (next: object) => next,
       shell: { route: { place: 'play' }, settled: (run: () => void) => run() }, starting: 0, document: { querySelector: () => null }, replacement: () => '', sessionPanel: () => null, setButtonState() {},
     })({ isConnected: true }, fromLearn);
     expect(openSeal.mock.calls.length + start.mock.calls.length + startBattle.mock.calls.length).toBe(1);
@@ -106,8 +106,8 @@ it('keeps the first army until the player has made a turn in a full match', asyn
   const file = new URL('../main.ts', import.meta.url), source = readFileSync(file, 'utf8');
   const code = transformSync(file.pathname, parseSync(file.pathname, source).program.body
     .filter(node => node.type === 'FunctionDeclaration' && ['newcomer', 'taughtArmy', 'newPlayer', 'firstMatch'].includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
-  const says = (games = 0) => runInNewContext(`${code}\n[taughtArmy(readStored()), newcomer(readStored())]`, {
-    isBattle, readStored, storageBlocked, GAME_KEY, localStorage, fought: false, people: undefined, loadProgress: () => ({ games }),
+  const says = (games = 0, matchPlayed = false) => runInNewContext(`${code}\n[taughtArmy(readStored()), newcomer(readStored())]`, {
+    isBattle, readStored, storageBlocked, GAME_KEY, localStorage, fought: false, matchPlayed, people: undefined, loadProgress: () => ({ games }),
   }).join();
   const prefs = { skill: 'casual', coords: false, sound: true, vibration: true, pace: 'normal' } as const;
   await device()();
@@ -122,6 +122,9 @@ it('keeps the first army until the player has made a turn in a full match', asyn
   // The first own turn stores the type of the match (finish in main.ts), so every later match draws.
   localStorage.setItem(GAME_KEY, 'pieces');
   expect([says(1), says()]).toEqual(['false,false', 'false,false']);
+  // A browser that keeps nothing: the visit remembers the turn. The first army never comes twice.
+  vi.stubGlobal('localStorage', { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('SecurityError'); } });
+  expect([readStored().kind, says(), says(0, true)]).toEqual(['blocked', 'true,true', 'false,true']);
 });
 
 // Keep last: the mark of a blocked visit stays in the module.

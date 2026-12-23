@@ -12,7 +12,7 @@ export function storageBlocked() {
 
 export function openingAtPlay() {
   if (playedNow) return;
-  try { if (localStorage.getItem(played) !== null) return; } catch { return 0; }
+  try { if (localStorage.getItem(played) !== null) return; } catch { /* The visit remembers. */ }
   const next = sealsEarned();
   return next < SEAL_COUNT ? next : undefined;
 }
