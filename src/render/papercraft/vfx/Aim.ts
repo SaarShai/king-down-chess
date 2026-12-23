@@ -2,7 +2,8 @@ import { frameAt, restBankOf, turnRoute, type RuntimeBank, type RuntimeFrame } f
 import { FEEL } from '../feel-mix';
 import { gripOf } from './Grip';
 
-// A shot can reuse the two painted poses that mark the lift and the full draw.
+// Reuse the painted lift after release. With room for the recovery poses,
+// lower the bow while still watching the target.
 // Keep their authored arrow sockets in the same clock as the visible hands.
 export function drawBow(bank: RuntimeBank): RuntimeBank | null {
   if (bank.kind !== 'attack' || bank.character !== 'archer' || !bank.contactMs) return null;
@@ -14,9 +15,14 @@ export function drawBow(bank: RuntimeBank): RuntimeBank | null {
   const first = bank.frames.find(f => f.timeMs === lifted.timeMs);
   const last = bank.frames.find(f => f.timeMs === drawn.timeMs);
   if (!first || !last) return null;
+  const frames = [{ url:first.url, timeMs:0 }, { url:last.url, timeMs:144 }, { url:first.url, timeMs:602 }];
+  for (const [t,timeMs] of [[.825,684],[.943,783]]) {
+    const goal = bank.durationMs*t;
+    const pose = bank.frames.reduce((a,b)=>Math.abs(a.timeMs-goal)<Math.abs(b.timeMs-goal) ? a : b);
+    if (Math.abs(pose.timeMs-goal)<36 && pose.url!==frames.at(-1)!.url) frames.push({url:pose.url,timeMs});
+  }
   return {
-    ...bank, id: 'aim-' + bank.id, durationMs: 750, contactMs: FEEL.archer.leadMs,
-    frames: [{ url:first.url, timeMs:0 }, { url:last.url, timeMs:144 }, { url:first.url, timeMs:602 }],
+    ...bank, id:'aim-' + bank.id, durationMs:870, contactMs:FEEL.archer.leadMs, frames,
     effectAnchors: [{ ...lifted, timeMs:0 }, { ...drawn, timeMs:144 }],
   };
 }
@@ -144,8 +150,10 @@ export class StrikePoses {
         continue;
       }
       const shot = this.shots.get(army + dir);
-      if (shot) for (const f of shot.frames.slice(dirs.size > 2 ? 1 : 0, 2)) {
-        void this.cache.load('/character-runtime/' + f.url).catch(() => {});
+      if (!shot) continue;
+      const order = [shot.frames[1],shot.frames[0],...shot.frames.slice(3)];
+      for (const f of order.slice(0,Math.max(1,Math.floor(6/dirs.size)))) {
+        void this.cache.load('/character-runtime/'+f.url).catch(() => {});
       }
     }
   }
@@ -166,7 +174,9 @@ export class StrikePoses {
   ready(army: string, dir: string): RuntimeBank | null {
     const shot = this.shots.get(army + dir);
     if (!shot || !this.cache.has('/character-runtime/' + shot.frames[1].url)) return null;
-    if (this.cache.has('/character-runtime/' + shot.frames[0].url)) return shot;
+    if (this.cache.has('/character-runtime/' + shot.frames[0].url)) {
+      return { ...shot, frames:shot.frames.filter(f=>this.cache.has('/character-runtime/'+f.url)) };
+    }
     const held = shot.effectAnchors![1];
     return { ...shot, frames: [{...shot.frames[1], timeMs:0}], effectAnchors: [held,held] };
   }

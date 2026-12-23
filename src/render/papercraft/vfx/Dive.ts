@@ -38,6 +38,12 @@ export function dive(ink: StrikeInk, ms: number, lead: number, side: number, at:
   if (edge) {
     air.streak(at.x,at.y,-at.x*edge,-at.y*edge,.105,0x6885ff,edge*.54);
     air.streak(at.x,at.y,-at.x*edge,-at.y*edge,.038,0xe6f9ff,edge);
+  } else if (!standing) {
+    // A flash on the descending edge keeps the steel in front as the
+    // shoulder of a broad opponent crosses the point of the painted spear.
+    const k = down**2*fade;
+    air.streak(at.x-side*.34,at.y+.41,side*.34,-.41,.035,0x657cef,k*.86);
+    air.streak(at.x-side*.37,at.y+.45,side*.37,-.45,.013,0xf3fbff,k);
   }
   air.spot(at.x,at.y,.33,.45,0x788eff,fade*down*.71);
   if (ms<0) return;

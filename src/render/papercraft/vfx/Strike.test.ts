@@ -204,6 +204,20 @@ describe('capture contact', () => {
     expect(Math.abs(fallSpace(board, d4, false, { x: 0, z: -1 }))).toBeLessThan(0.3);
   });
 
+  it('uses the open shoulder for a hammer swing on either orientation', () => {
+    for (const flipped of [true,false]) {
+      const dir = {x:0,z:flipped ? 1 : -1};
+      const board = new Uint8Array(64);
+      const side = flipped ? -1 : 1;
+      expect(fallSpace(board,33,flipped,dir,true)).toBe(-side);
+      expect(fallSpace(board,38,flipped,dir,true)).toBe(side);
+      board[27]=1;
+      expect(fallSpace(board,36,flipped,dir,true)).toBe(-side);
+      board[27]=0; board[29]=1;
+      expect(fallSpace(board,36,flipped,dir,true)).toBe(side);
+    }
+  });
+
   it('braces, flies and sheds the whole painting before the next beat', () => {
     const hit: Blow = { x:0, z:-1, mode:'impale', force:1 };
     for (const blow of [{ ...hit, arrow:true }, { ...hit, arrow:false }, { ...hit, swing:true }, { ...hit, swing:true, mode:'crush' as const }]) {

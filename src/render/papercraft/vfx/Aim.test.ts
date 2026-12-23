@@ -3,9 +3,10 @@ import { Group, PerspectiveCamera, Vector2, Vector3 } from 'three';
 import type { RuntimeBank } from '../../painted/character-runtime.mjs';
 import { StrikePoses, castingPoint, chargeTurn, drawBow, weaponPoint } from './Aim';
 import { StrikeInk } from './StrikeInk';
-import { arrowPath } from './Arrow';
+import { arrowPath, drawStep } from './Arrow';
 import { facingScale } from './Duel';
 import { biteCarry } from './Tear';
+import { captureTiming } from '../PaperCombat';
 
 describe('a bite from the other side', () => {
   it('turns the standing card and preserves a painted turn or strike', () => {
@@ -136,6 +137,18 @@ describe('painted weapons', () => {
 });
 
 describe('the painted bow', () => {
+  it('steps in from either rim and prefers the side without an ally', () => {
+    for (const flip of [false,true]) {
+      const at = (sq:number) => flip ? 63-sq : sq;
+      expect(drawStep(at(16),1,flip,[])).toBeGreaterThan(0);
+      expect(drawStep(at(23),-1,flip,[])).toBeLessThan(0);
+      const free = drawStep(at(19),1,flip,[{square:at(18)}]);
+      expect(free).toBeGreaterThan(0);
+      expect(Math.abs(drawStep(at(19),1,flip,[{square:at(18)},{square:at(20)}]))).toBeLessThan(free);
+      expect(drawStep(at(19),0,flip,[])).toBe(0);
+    }
+  });
+
   it.each(['white','black'])('keeps the %s hand and socket together and never waits for a missing decode', army => {
     const bank = attack(army,'N'), shot = drawBow(bank)!;
     expect(shot.frames.map(f=>f.url)).toEqual([army+'N255', army+'N365', army+'N255']);
@@ -158,6 +171,22 @@ describe('the painted bow', () => {
     aim.prepare('black', directions, 'archer');
     expect(loaded.size).toBe(6);
     for (const dir of directions) expect(aim.ready('black',dir)?.frames[0].url).toBe('black'+dir+'365');
+  });
+
+  it('lowers the bow after the hit only through poses already in memory', () => {
+    const loaded = new Set<string>();
+    const aim = new StrikePoses({ has:url=>loaded.has(url),load:async url=>{loaded.add(url);} });
+    const a = attack('white','N');
+    a.frames.push({timeMs:700,url:'lower'},{timeMs:800,url:'rest'});
+    aim.remember([a]);
+    aim.prepare('white',['N'],'archer');
+    expect(loaded.size).toBe(4);
+    expect(aim.ready('white','N')?.frames.slice(3).map(f=>f.url)).toEqual(['lower','rest']);
+    const shot = aim.ready('white','N')!;
+    expect(shot.frames.at(-1)!.timeMs - shot.contactMs!).toBeLessThan(captureTiming('archer',2).follow);
+    loaded.delete('/character-runtime/rest');
+    expect(aim.ready('white','N')?.frames.at(-1)?.url).toBe('lower');
+    expect(loaded.size).toBe(3);
   });
 
   it('points through the chest back to the hand on every line, even as the victim recoils', () => {

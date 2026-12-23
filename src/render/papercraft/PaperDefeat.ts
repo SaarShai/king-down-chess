@@ -161,6 +161,15 @@ export function fallSpace(board: ArrayLike<number>, target: number, flipped: boo
     return side * Math.max(0.18, room(side));
   }
   const left = room(-1), right = room(1);
+  if (swing) {
+    // For a vertical hammer blow the Paladin winds up on the opposite
+    // side of the fall. Prefer a free shoulder and a full square inside the rim.
+    const windUp = (side: number) => {
+      const file = x + sign*side, row = y - forward;
+      return (board[8*row+file] ? 0 : .49) + (file>0 && file<7 ? .28 : 0);
+    };
+    return left+windUp(1) > right+windUp(-1) ? -left : right;
+  }
   return left > right ? -left : right;
 }
 

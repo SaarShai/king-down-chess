@@ -24,6 +24,22 @@ export function clearBehind(board: ArrayLike<number>, from: number, to: number):
   return x>=0 && x<8 && y>=0 && y<8 && !board[y*8+x];
 }
 
+/** Step around the soldier under the shot. Use the open side on either
+ * orientation, and shorten the step if both shoulders are crowded. */
+export function drawStep(from: number, dy: number, flipped: boolean, pieces: Iterable<{square:number}>) {
+  if (!dy) return 0;
+  const file = flipped ? 7-(from&7) : from&7;
+  let left = file>0, right = file<7;
+  const step = flipped ? -1 : 1;
+  for (const p of pieces) {
+    if (p.square===from-step) left = false;
+    if (p.square===from+step) right = false;
+  }
+  const preferred = dy>0 ? -1 : 1;
+  const side = file===0 ? 1 : file===7 ? -1 : left===right ? preferred : left ? -1 : 1;
+  return side*Math.abs(dy)*(left || right ? .438 : .235);
+}
+
 function feather(air: Brush, x: number, y: number, u: number, v: number, alpha: number, lodged: boolean): void {
   const w = .023;
   // A straight spine, dark on one side, the upper edge catching light from the right.
@@ -52,7 +68,7 @@ function feather(air: Brush, x: number, y: number, u: number, v: number, alpha: 
 // as the bolt clears the stock, then its last glint stays at the launching hand.
 function spring(air: Brush, hand: Vector2, u: number, v: number, draw: number, since: number, alpha: number): void {
   const snap = smooth(since/52);
-  const shine = alpha * (1-smooth((since-45)/174));
+  const shine = alpha * (1-smooth((since-45)/254));
   const bend = .13 + .23*draw - .25*snap;
   const rise = .71 + .29*draw;
   const nock = -.28 - .28*draw + .62*snap;
@@ -114,11 +130,12 @@ export class Arrow {
   private readonly hand = new Vector2();
   private readonly point = new Vector2();
   private readonly world = new Vector3();
+  bearing?: number;
 
-  constructor(readonly flight: number) {}
+  constructor(readonly flight: number, readonly step: number) {}
 
   draw(env: PaperVfxEnv, inst: PaperVfxInstance, archer: PaperPieceHandle & { currentBank?: RuntimeBank | null },
-       ms: number, lead: number, dx: number, dy: number): void {
+       ms: number, lead: number, dx: number): void {
     if (ms >= 360) return;
     const { impact, foot, victimFoot } = inst.anchors;
     const { air, floor } = env.ink;
@@ -142,16 +159,17 @@ export class Arrow {
     const tip = hit && ms>=0 ? face(hit,.52-.36*fall,this.point) : this.point.set(0,0);
     const line = arrowPath(hand,tip,flight,draw);
     const path = guide?.trace(air,hand,tip,ms,flight,draw) ?? line;
+    if (ms<=0) this.bearing = path.angle;
     const flex = ms<0 ? 0 : (.108*Math.sin(ms*.114)*Math.exp(-ms/85) - .54*fall)*(dx<0 ? -1 : 1);
     const angle = path.angle + flex, u = Math.cos(angle), v = Math.sin(angle);
     const { x,y } = path;
     const glow = alpha*(1-smooth((ms+44)/112));
     floor.tile(foot.x+(victimFoot.x-foot.x)*flight,foot.z+(victimFoot.z-foot.z)*flight);
-    floor.spot(-dy*.22*(1-flight),.16,.95,.78,0x10e09c,glow*.39);
-    floor.tile(foot.x,foot.z).spot(-dy*.27,.04,.72,.5,0x13fbaf,(1-smooth(since/202))*alpha*.39);
+    floor.spot(this.step*(1-flight),.16,.95,.78,0x10e09c,glow*.39);
+    floor.tile(foot.x,foot.z).spot(this.step,.04,.72,.5,0x13fbaf,(1-smooth(since/202))*alpha*.39);
     air.spot(x,y,.39,.37,0x17f6ab,glow*.66);
     if (!guide && flight) slipstream(air,hand,tip,line,ms,flight);
-    if (since < 219) spring(air,hand,u,v,draw,since,alpha);
+    if (since < 299) spring(air,hand,u,v,draw,since,alpha);
     const length = (ms < 0 ? .76 + .16*flight : .79 - .16*fall);
     feather(air,x,y,u*length,v*length,alpha,ms>=0);
     if (ms>=0 && ms<153) {

@@ -75,7 +75,8 @@ export const PIECE_CHOREOGRAPHY: Readonly<Record<PieceName, Readonly<PieceChoreo
   knight:  { hopRatio: KN.hopRatio, strideScale: 1, stopShortRatio: 0.95, strikeVfx: 'knight-impact', landingDust: true, recoilKick: 0.08, hitStopMs: KN.hitStopMs, cameraThump: KN.cameraThump,
     stepInMs: KN.stepInMs, followMs: KN.followMs, settleStrength: KN.settleStrength },
   pawn:    { hopRatio: 0,    strideScale: 0.85, stopShortRatio: 0.95, strikeVfx: 'paper-lunge',   landingDust: false, recoilKick: 0.03, hitStopMs: 0,  cameraThump: 0.15 },
-  archer:  { hopRatio: 0,    strideScale: 0.95, stopShortRatio: 0,    strikeVfx: 'paper-shot',    landingDust: false, recoilKick: 0.02, hitStopMs: AR.hitStopMs, cameraThump: AR.cameraThump, ranged: true },
+  // Lower the bow during the collapse, still facing the falling figure.
+  archer:  { hopRatio: 0,    strideScale: 0.95, stopShortRatio: 0,    strikeVfx: 'paper-shot',    landingDust: false, recoilKick: 0.02, hitStopMs: AR.hitStopMs, cameraThump: AR.cameraThump, ranged: true, followMs: 392 },
   beast:   { hopRatio: 0.48, strideScale: 1.2,  stopShortRatio: 0.9,  strikeVfx: 'beast-maul',    landingDust: true,  recoilKick: 0.07, hitStopMs: 55, cameraThump: 0.55 },
   paladin: { hopRatio: PA.hopRatio, strideScale: 1, stopShortRatio: 0.95, strikeVfx: 'paladin-lance', landingDust: true, recoilKick: 0.1, hitStopMs: PA.hitStopMs, cameraThump: PA.cameraThump,
     leapMs: PA.leapMs, followMs: PA.followMs },

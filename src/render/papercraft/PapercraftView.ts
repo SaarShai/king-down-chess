@@ -1037,11 +1037,18 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           // A melee striker walks (or leaps) up to its stop-short point before its victim.
           const hop = chore.hopRatio || chore.walkHop || 0;
           if (!stands && !ranged && !dive && dist > 1 && live()) {
+            let approaching = true;
             if (piece==='paladin' && fx() && !mover.symbol) {
-              const path = chargeTurn(banksOf(mover.character,mover.army),f,timing.approach);
-              if (path.length) void mover.piece.turn(path,null,{pace:factor()});
+              // A reply can arrive before the board has warmed its movement data.
+              // Turn in flight only. A late load must never replace the swing.
+              void loadBanks(mover.character,mover.army).then(banks => {
+                if (!approaching || !live() || !fx()) return;
+                const path = chargeTurn(banks,f,timing.approach);
+                if (path.length) void mover.piece.turn(path,null,{pace:factor()});
+              });
             }
             await advance(victimSq,timing.approach,hop,TILE_SIZE*chore.stopShortRatio);
+            approaching = false;
           }
           if (!live()) break;
           const attack = archer ? aim.ready(mover.army,f) : powerVfx && !cast ? null : aim.melee(mover.character,mover.army,f);
