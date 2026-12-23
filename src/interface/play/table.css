@@ -5,6 +5,7 @@
 @import './table-sheets.css';
 @import './table-friends.css';
 @import './table-game.css';
+@import '../../render/papercraft/decree/reserve.css';
 @import './table-result.css';
 
 /* Shared controls above the game's renderer and its older, layered layout rules. */
