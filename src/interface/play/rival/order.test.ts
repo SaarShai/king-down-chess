@@ -1,5 +1,24 @@
 import { expect, it } from 'vitest';
 import { aim, cue, orderFlight } from './order';
+import { costume } from './gaze';
+
+it('keeps the star over the moving finger when both sides choose the same king', () => {
+  const box = { x: 136, y: 9, width: 118, height: 118 };
+  const white = costume({ kings: ['Shadow', 'Shadow'], you: 1 });
+  const black = costume({ kings: ['Spirit', 'Spirit'], you: 0 });
+  expect(white).toMatchObject({ body: 'guard-w', desk: 'point-w', phone: 'reach-w', deal: 'deal-shadow-w' });
+  expect(black).toMatchObject({ body: 'mantle-b', desk: 'summon-b', phone: 'beckon-b', deal: 'deal-spirit-b' });
+  for (const suit of [white, black]) for (let i = 0; i < 64; i++) {
+    const target = { x: 48 + i % 8 * 42, y: 145 + (i >> 3) * 41 };
+    const spirit = suit.king === 'Spirit';
+    const { shoulder, tip, tilt, scale, mirror } = aim(box, target, false, spirit, suit.phone);
+    const dx = spirit ? 89 - .30 * 288 : 94 - .32 * 288;
+    const dy = spirit ? 267 - .37 * 281 : 262 - .37 * 277;
+    const x = shoulder.x + (dx * Math.cos(tilt) - dy * Math.sin(tilt)) * scale * box.width / 288 * (mirror ? -1 : 1);
+    const y = shoulder.y + (dx * Math.sin(tilt) + dy * Math.cos(tilt)) * scale * box.width / 288;
+    expect(Math.hypot(tip.x - x, tip.y - y)).toBeLessThan(1);
+  }
+});
 
 it('lights long approaches before the attacker leaves, and waits for a stationary shot or a close blow', () => {
   expect(cue(3, 59, 59).end).toBeLessThan(110);

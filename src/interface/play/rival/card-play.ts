@@ -32,7 +32,8 @@ export type Offer = (board: Pick<Board, 'setMotion'>, live: () => boolean, skipB
 
 /** Only the picture waits. A tap before launch sets the final position in that very event.
  * Afterwards the board owns the move and skipBoard finishes it. Neither path can replay a move. */
-export function present(delay: number, normal: () => boolean, dismiss: () => void, listen: (skip: () => void) => void): Offer {
+export function present(delay: number, normal: () => boolean, dismiss: () => void,
+  listen: (skip: () => void) => void, release: () => void): Offer {
   return (board, live, skipBoard, play, land) => {
     let start: (() => void) | undefined, restore = false, ended = false;
     const due = new Promise<void>(resolve => { start = resolve; });
@@ -58,6 +59,7 @@ export function present(delay: number, normal: () => boolean, dismiss: () => voi
       if (!start || ended || !live()) return;
       start = undefined;
       if (normal()) { board.setMotion('fast'); restore = true; }
+      release();
       await play();
     }).finally(finish);
     return { skip, done };
