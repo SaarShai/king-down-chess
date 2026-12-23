@@ -276,13 +276,12 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         keep(recordMiss(state));
         // Only a planted mistake belongs to the written replay.
         const why = verdict.trapWhy ? ownerWords(verdict.trapWhy) : wrongReason(game, playing.mateDue);
-        const line = state.heartsLeft === 0 ? `${why ?? `${WRONG_MOVE}.`} ${RETRY_AT_ZERO}` : why ?? WRONG_MOVE;
+        const line = cost && state.heartsLeft === 0 ? `${why ?? `${WRONG_MOVE}.`} ${RETRY_AT_ZERO}` : why ?? WRONG_MOVE;
         const reply = verdict.trapWhy && host.trap && trapReply(game, puzzle.trap?.reply);
         if (reply) host.trap?.()?.screen.setAttribute('data-trap', 'opening');
         void open().then(() => {
           if (closed) return;
-          // A reason stays on the board until the next touch. The plain line is a short message.
-          const field = why && host.trap?.();
+          const field = host.trap?.();
           if (!field) host.notice(line);
           else {
             host.announce(line);

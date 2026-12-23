@@ -39,7 +39,7 @@ function onNextInput(retry: () => void, signal: AbortSignal) {
   for (const event of ['keydown', 'click']) document.addEventListener(event, retry, { capture: true, signal });
 }
 
-/** A proved reason with no written reply. It has no timer: it stays until the player touches the board again. */
+/** Feedback without a replay. It has no timer: it stays until the player touches the board again. */
 export function hold({ screen }: Pick<TrapBoard, 'screen'>, why: string) {
   const scope = new AbortController(), { label } = trapLabel(why, mark('undo'));
   label.classList.remove('play-toast');
