@@ -107,7 +107,7 @@ export async function checkSigninSpeed({ browser, origin, accountOrigin, actors,
       if (entry === 'home') row.installing_on_ready = await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration('/'))?.installing);
       console.log(`signin-speed ${env('PLAYABLE_BROWSER')} ${entry} ${mode}: list ready in ${row.elapsed_ms} ms; ${JSON.stringify(requests.filter(row => row.path.startsWith('/api/')))}`);
       const installs = () => page.evaluate(() => navigator.serviceWorker.getRegistration('/').then(Boolean));
-      // The new Home registers when a board rests, or after 30 s with no board (at-rest.ts).
+      // The new Home registers when a board rests, or 30 to 38 s into a visit with no board (at-rest.ts).
       if (entry === 'daylight') for (const end = Date.now() + 45_000; !await installs() && Date.now() < end;) await page.waitForTimeout(500);
       assert.equal(await installs(), entry !== 'direct', 'Only the two home pages start the offline install');
       assert.deepEqual(auth, mode === 'restore' ? [] : [mode === 'refresh' ? 'refresh_token' : 'pkce']);
