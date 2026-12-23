@@ -1059,15 +1059,21 @@ function pauseLocalGame() {
   stopGameTime();
   save(false);
 }
-/** No full Bot match started on this device (each start stores the game type), and no person game is known. */
+/** No full Bot match with a turn of the player on this device (that turn stores the game type), and no person game is known. */
 function firstMatch() {
   if (people?.views.length) return false;
   try { return [GAME_KEY, 'kingdown.setup', 'kingdown.first-deal'].every(key => localStorage.getItem(key) === null); } catch { return false; }
 }
 /** And no other game is known. */
 function newPlayer(saved: ReturnType<typeof readStored>['kind']) { return (saved === 'none' || saved === 'empty') && !loadProgress().games && firstMatch(); }
-/** The first full match deals the army that Home teaches, also after the battle. */
-function taughtArmy(stored: ReturnType<typeof readStored>) { return newPlayer(stored.kind) || firstMatch() && isBattle(stored.save); }
+/** The first full match deals the army that Home teaches, also after the battle and after a full match that was left before a turn. */
+function taughtArmy(stored: ReturnType<typeof readStored>) { return newPlayer(stored.kind) || firstMatch() && (stored.kind === 'empty' || isBattle(stored.save)); }
+/**
+ * The way of a new player is still open: the exercises, then the battle.
+ * A setting changed before the first Play writes a save with game time 0. A match that has started has its time.
+ * A browser that blocks storage remembers the battle for this visit only.
+ */
+function newcomer(saved: ReturnType<typeof readStored>) { return !fought && (storageBlocked() || (saved.kind === 'none' || saved.save?.gameAt === 0) && newPlayer(saved.kind)); }
 function home(newArmy = false) {
   pauseLocalGame();
   // A refresh of Home (the account, a saved run) does not end a puzzle that still waits for its board code.
@@ -1152,11 +1158,7 @@ function quickBot(source: HTMLButtonElement, fromLearn = false) {
     if (shell.route.place !== 'play' || !source.isConnected || starting || document.querySelector('dialog[open]')) return;
     // Never replace a save or discard a setup restored from sign-in in a shortcut.
     if (replacement() || sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
-    const saved = readStored();
-    // A setting changed before the first Play writes a save with game time 0. A match that has started has its time.
-    // A browser that blocks storage remembers the battle for this visit only.
-    const newcomer = !fromLearn && !fought && (storageBlocked() || (saved.kind === 'none' || saved.save?.gameAt === 0) && newPlayer(saved.kind));
-    const opens = playOpens(newcomer, openingAtPlay());
+    const opens = playOpens(!fromLearn && newcomer(readStored()), openingAtPlay());
     if (typeof opens === 'number') { setButtonState(source, { busy: true }); void openSeal(opens, 'play'); return; }
     if (opens === 'battle') { startBattle(source); return; }
     next = quickDraft(next);
@@ -1332,7 +1334,7 @@ async function openTry(tried: TryPieceDraft, replace = false) {
   if (!puzzle) { homeLoadFault(); return; }
   if (shell.route !== route || starting || gauntletRun || onlineActive || route.place !== 'play') return;
   const run = puzzle.mountFinish(tried, {
-    play: (board, again) => playPuzzle(board, again || replace), home: endGauntletAtHome, announce, bot: () => practiceBot(!fought && newPlayer(readStored().kind)),
+    play: (board, again) => playPuzzle(board, again || replace), home: endGauntletAtHome, announce, bot: () => practiceBot(newcomer(readStored())),
     solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleWin(); },
   });
   gauntletRun = run;
@@ -1469,7 +1471,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     beforeTry = 'spotlight' in freshDraft ? accepted() : null;
     ({ setup, level, sideChoice, options, player } = freshDraft);
     game = 'spotlight' in freshDraft ? tryGame(freshDraft) : startOf(freshDraft); draft = new DraftTurn(game); gameLevel = level;
-    if (!('spotlight' in freshDraft)) { store(SIDE_KEY, sideChoice); store(OPTIONS_KEY, JSON.stringify(options)); store(GAME_KEY, setup); noteSetup(setup); }
+    if (!('spotlight' in freshDraft)) { store(SIDE_KEY, sideChoice); store(OPTIONS_KEY, JSON.stringify(options)); if (setup !== storedGameType()) store(GAME_KEY, setup); noteSetup(setup); }
     notePlayed(setup);
     next = createDraft(accepted());
   } else {
@@ -2485,6 +2487,7 @@ async function finish() {
   skipBoard(); const mine = game.history.length; if (draft.commit().at(-1)!.pass) board?.setPosition(game.pos, game.context); last = turnText(mine, false); lastActions = turnActions(mine); selected = inspected = null; notice = ''; shown = null;
   if (clock) flashGain(clock.turnEnd(turnAt).gainedMs);
   clearChoice(); save(true); coach?.committed();
+  if (firstMatch() && !gauntletActive && !trySpotlight && !battleAt(game)) store(GAME_KEY, setup);
   drama.committed(game, mine);
   // A Daily Puzzle judges the turn: the Bot does not reply and the game end has no result card.
   if (gauntletActive && gauntletRun?.turnDone?.(game)) { draft = new DraftTurn(game); update(); return; }

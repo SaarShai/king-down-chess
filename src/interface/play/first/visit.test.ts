@@ -8,7 +8,9 @@ import { NOTICE_KEY, startPlatform } from '../../platform';
 import { openingAtPlay, rememberPlay, storageBlocked } from './visit';
 import { GAME_KEY, SaveWriter, beforeNewGame, readStored, snapshot } from '../saved';
 import { saveSeals, sealsEarned } from '../seals';
-import { playOpens } from './path';
+import { isBattle, playOpens } from './path';
+import { battleGame } from './battle';
+import { FIRST_DEAL } from '../../../first-deal';
 import { DraftTurn } from '../turn';
 
 vi.mock('../../ui/kit.js', () => ({ button: () => {} }));
@@ -62,7 +64,7 @@ it('opens the first exercise after a setting is changed, but not for a match tha
   // The real Play button of main.ts, and the save that the page itself writes.
   const file = new URL('../main.ts', import.meta.url), source = readFileSync(file, 'utf8');
   const code = transformSync(file.pathname, parseSync(file.pathname, source).program.body
-    .filter(node => node.type === 'FunctionDeclaration' && ['quickBot', 'newPlayer', 'firstMatch'].includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
+    .filter(node => node.type === 'FunctionDeclaration' && ['quickBot', 'newcomer', 'taughtArmy', 'newPlayer', 'firstMatch'].includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
   const play = (fromLearn = false, fought = false) => {
     const openSeal = vi.fn(), start = vi.fn(), startBattle = vi.fn();
     runInNewContext(code + '\nquickBot', {
@@ -98,6 +100,28 @@ it('opens the first exercise after a setting is changed, but not for a match tha
   expect(gameAt).toBeGreaterThan(0);
   localStorage.setItem(SAVE_KEY, JSON.stringify(older));
   expect([readStored().kind, play()]).toEqual(['empty', 'match']);
+});
+
+it('keeps the first army until the player has made a turn in a full match', async () => {
+  const file = new URL('../main.ts', import.meta.url), source = readFileSync(file, 'utf8');
+  const code = transformSync(file.pathname, parseSync(file.pathname, source).program.body
+    .filter(node => node.type === 'FunctionDeclaration' && ['newcomer', 'taughtArmy', 'newPlayer', 'firstMatch'].includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
+  const says = (games = 0) => runInNewContext(`${code}\n[taughtArmy(readStored()), newcomer(readStored())]`, {
+    isBattle, readStored, storageBlocked, GAME_KEY, localStorage, fought: false, people: undefined, loadProgress: () => ({ games }),
+  }).join();
+  const prefs = { skill: 'casual', coords: false, sound: true, vibration: true, pace: 'normal' } as const;
+  await device()();
+  expect(says()).toBe('true,true');
+  const writer = new SaveWriter(() => {});
+  const keep = (game: Game, resigned: 0 | 1 | null = null) => { beforeNewGame(writer); writer.game(snapshot(new DraftTurn(game), resigned, 0), prefs, true); };
+  // The battle is won, and the whole army stands on the board. Back, before a turn: the same army waits, and no exercise.
+  keep(battleGame(), 1);
+  expect([readStored().kind, says(1)]).toEqual(['finished', 'true,false']);
+  keep(new Game(FIRST_DEAL));
+  expect([readStored().kind, says(1), says()]).toEqual(['empty', 'true,false', 'true,false']);
+  // The first own turn stores the type of the match (finish in main.ts), so every later match draws.
+  localStorage.setItem(GAME_KEY, 'pieces');
+  expect([says(1), says()]).toEqual(['false,false', 'false,false']);
 });
 
 // Keep last: the mark of a blocked visit stays in the module.
