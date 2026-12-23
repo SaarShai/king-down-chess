@@ -6,12 +6,11 @@ export function ramp(v: number) {
 
 export interface Point { x: number; y: number }
 
-export type Launch = 'Flight' | 'SkyLift' | 'Leap' | 'Vault' | 'Mercy';
+export type Launch = 'Flight' | 'SkyLift' | 'Leap' | 'Vault' | 'Mercy' | 'Darkness';
 
 /** Find the nearest place the mantle can open without hiding either end of the move. */
-export function mantleCentre(king: Point, actor: Point, end: Point, reach=1.64) {
+export function mantleCentre(king: Point, actor: Point, end: Point, reach=1.64, limit=2.72) {
   const floor=Math.min(king.y, .94);
-  const limit=2.72;
   const near=[actor,end].filter(p => p.y>floor-.69 && p.y<floor+3.52);
   const x=[king.x,-limit,limit,...near.flatMap(p=>[p.x-reach,p.x+reach])];
   let best=0, min=Infinity;
@@ -27,6 +26,7 @@ export function mantleCentre(king: Point, actor: Point, end: Point, reach=1.64) 
  * leave room for the wings under the phone header. A swap keeps the same
  * separation when both paths have to move inward together. */
 export function flightPath(name: Launch, from: number, to: number, flipped: boolean) {
+  if (name==='Darkness') return {main:{x:0,z:0},second:{x:0,z:0},height:-1.06};
   const sign=flipped ? -1 : 1;
   const dx=((to&7)-(from&7))*sign, dz=((from>>3)-(to>>3))*sign;
   const x=((from&7)-3.5)*sign+dx/2, z=(3.5-(from>>3))*sign+dz/2;

@@ -27,7 +27,7 @@ export class Lift {
   carry<P extends PaperPieceHandle>(glide: Glide<P>, piece: P, other?: P) {
     const swap = this.name==='SkyLift', wind = this.name==='Flight';
     const {main,second,height}=flightPath(this.name,this.from,this.to,this.scene.flipped);
-    const ms=(swap ? 658 : wind ? 635 : 498)*this.pace;
+    const ms=(swap ? 658 : wind ? 635 : this.name==='Darkness' ? 418 : 498)*this.pace;
     piece.square=this.to;
     const flights=[glide(piece,this.from,this.to,ms,height*TILE_SIZE,0,world(main),this.curve)];
     if (other) {
@@ -42,6 +42,7 @@ export class Lift {
 
   private readonly curve = (u: number) => {
     this.u=u;
+    if (this.name==='Darkness') return ramp((u-.31)/.38);
     return ramp(u);
   };
 
