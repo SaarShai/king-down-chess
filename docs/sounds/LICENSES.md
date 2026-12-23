@@ -180,9 +180,9 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `king-earth-check-2.mp3` | Well... that woke me. | Original script, Google video API scene kearth105; made stone sound added |
 | `king-earth-lose-1.mp3` | Everything falls... then grows. | Original script, Google video API scene kearth106; made stone sound added |
 | `king-earth-move-1.mp3` | Squish... squish... ahh. | Original script, Google video API scene kearth104; made stone sound added |
+| `king-earth-move-2.mp3` | Big steps, sprouts! Big steps! | Original script, Google video API scene kearth42; made stone sound added |
+| `king-earth-move-3.mp3` | Duck, sprouts! Big one coming! | Original script, Google video API scene kearth42; made stone sound added |
 | `king-earth-poke-1.mp3` | Careful. There's a worm asleep in there. | Original script, Google video API scene kearth107; made stone sound added |
-| `king-earth-power-1.mp3` | Big steps, sprouts! Big steps! | Original script, Google video API scene kearth42; made stone sound added |
-| `king-earth-power-2.mp3` | Duck, sprouts! Big one coming! | Original script, Google video API scene kearth42; made stone sound added |
 | `king-earth-take-1.mp3` | In you go. Grow nicely. | Original script, Google video API scene kearth107; made stone sound added |
 | `king-earth-take-2.mp3` | That's good compost. | Original script, Google video API scene kearth104; made stone sound added |
 | `king-earth-tap-1.mp3` | [yawn] Still Tuesday? | Original script, Google video API scene kearth101; made stone sound added |
@@ -223,14 +223,14 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `king-shadow-check-2.mp3` | Please hold. I dropped something. | Original script, Google Flow scene 38e5e0d3 |
 | `king-shadow-lose-1.mp3` | Well. I'll get the lights. | Original script, Google Flow scene ed7a5256 |
 | `king-shadow-move-1.mp3` | Creep. Creep. Hello! | Original script, Google Flow scene 31608548 |
+| `king-shadow-move-2.mp3` | DARKNESS! Mind the step, everyone. | Original script, Google Flow scene 060fc4ec |
+| `king-shadow-move-3.mp3` | Excellent creeping. | Original script, Google Flow scene 059bc555 |
 | `king-shadow-poke-1.mp3` | CEASE! Kind regards. | Original script, Google Flow scene 1168a4f3 |
 | `king-shadow-poke-2.mp3` | Was that my cue? | Original script, Google Flow scene d37b2a43 |
 | `king-shadow-poke-3.mp3` | Knock slower. More fear. | Original script, Google Flow scene d37b2a43 |
-| `king-shadow-power-1.mp3` | Boop. I mean, PERISH! | Original script, Google Flow scene 060fc4ec |
-| `king-shadow-power-2.mp3` | DARKNESS! Mind the step, everyone. | Original script, Google Flow scene 060fc4ec |
-| `king-shadow-power-3.mp3` | I only waved. | Original script, Google Flow scene 059bc555 |
-| `king-shadow-power-4.mp3` | Excellent creeping. | Original script, Google Flow scene 059bc555 |
 | `king-shadow-take-1.mp3` | DOOM! Nothing personal. | Original script, Google Flow scene 31608548 |
+| `king-shadow-take-2.mp3` | Boop. I mean, PERISH! | Original script, Google Flow scene 060fc4ec |
+| `king-shadow-take-3.mp3` | I only waved. | Original script, Google Flow scene 059bc555 |
 | `king-shadow-tap-1.mp3` | FEAR... Hi. | Original script, Google Flow scene 84f19eb9 |
 | `king-shadow-tap-2.mp3` | Yes? Oh, I mean, SPEAK! | Original script, Google Flow scene 84f19eb9 |
 | `king-shadow-tap-3.mp3` | Hello! How are... WHO GOES THERE?! | Original script, Google Flow scene 0e58b5d5 |
@@ -256,11 +256,11 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `king-spirit-check-2.mp3` | Five more minutes! | Original script, Google video API scene kspirit105; made air and echo added |
 | `king-spirit-lose-1.mp3` | Ah, well. Who wants a story? | Original script, Google video API scene kspirit42; made air and echo added |
 | `king-spirit-move-1.mp3` | Slippers... slippers... | Original script, Google video API scene kspirit107; made air and echo added |
+| `king-spirit-move-2.mp3` | A little night light. | Original script, Google video API scene kspirit104; made air and echo added |
+| `king-spirit-move-3.mp3` | Excuse me. Floating over. | Original script, Google video API scene kspirit104; made air and echo added |
 | `king-spirit-poke-1.mp3` | I was awake. | Original script, Google video API scene kspirit102; made air and echo added |
 | `king-spirit-poke-2.mp3` | I'm up. I'm up. | Original script, Google video API scene kspirit102; made air and echo added |
 | `king-spirit-poke-3.mp3` | Is it morning? No? Good. | Original script, Google video API scene kspirit107; made air and echo added |
-| `king-spirit-power-1.mp3` | A little night light. | Original script, Google video API scene kspirit104; made air and echo added |
-| `king-spirit-power-2.mp3` | Excuse me. Floating over. | Original script, Google video API scene kspirit104; made air and echo added |
 | `king-spirit-take-1.mp3` | Goodnight, Peter. | Original script, Google video API scene kspirit106; made air and echo added |
 | `king-spirit-take-2.mp3` | Off to bed. | Original script, Google video API scene kspirit106; made air and echo added |
 | `king-spirit-tap-1.mp3` | Listening. | Original script, Google video API scene kspirit101; made air and echo added |
