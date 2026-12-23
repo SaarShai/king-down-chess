@@ -9,7 +9,7 @@ import type { PreparePieceDrag } from '../render/tap';
 
 export type { Move, Position, Pace, DaylightSceneHooks };
 export { GameRules };
-export type BoardAction = Move | { kind: 'check' | 'fall'; square: number };
+export type BoardAction = Move | { kind: 'check'; square: number } | { kind: 'fall'; square: number; still?: boolean };
 export interface Playback { durationMs: number; blockedMs: number; skipped: boolean }
 export interface Board {
   /** Keep the same table and the complete live position. False leaves the current figures in place. */
@@ -22,6 +22,8 @@ export interface Board {
   setPosition(position: Position, rules?: GameRules): void;
   /** Play one engine action, check mark, or king fall. Resolve after its final board frame. */
   play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback>;
+  /** The Pixel kings act with their crowns: a resignation or a draw. 'fall' lays a mated king down in Review. `still` shows the last picture only. Other boards have none. */
+  crown?(square: number, act: 'yield' | 'salute' | 'fall', still?: boolean): void;
   /** Set a lasting mark. It draws only when the rules give the marking side Freeze or Ice Wall, or cards; return true then. */
   showEffect(effect: 'frozen' | 'protected', square: number, turns?: number): boolean;
   /** Remove the lasting mark at a square, or all marks. Restore the position's own marks. */

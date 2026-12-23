@@ -39,7 +39,7 @@ export function switchSetting(label: string, checked: boolean, onChange: (on: bo
   return row;
 }
 /** The About links (iOS need P1): in the app they open on the public site, not inside the app files. */
-export const aboutLinks = () => ['Privacy', 'Terms', 'Support'].map(name => ({ name, href: `${apiOrigin}/${name.toLowerCase()}.html` }));
+export const aboutLinks = () => ['Privacy', 'Terms', 'Support', 'Credits'].map(name => ({ name, href: `${apiOrigin}/${name.toLowerCase()}.html` }));
 const changed = (node: HTMLElement, handle: (value: string) => void) => { node.addEventListener('kd-change', event => handle((event as CustomEvent).detail.value)); return node; };
 
 export interface Settings {

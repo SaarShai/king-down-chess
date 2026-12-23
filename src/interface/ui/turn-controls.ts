@@ -59,7 +59,7 @@ export function turnControls(labels: { undo: string; finish: string }, actions: 
     if (finish.dataset.turnState !== mode || data.staged) {
       sheen?.finish();
       if (mode === 'ready' && data.staged && !data.silent) {
-        sound('clink', { volume: data.underStrike ? .29 : 1 });
+        sound('clink', { volume: data.underStrike ? .38 : .66 });
         if (!data.underStrike) sheen = tween(520, t => {
           finish.style.setProperty('--sheen-x', `${t * 160 - 30}%`);
           finish.style.setProperty('--sheen-opacity', String(Math.sin(Math.PI * t) * .52));

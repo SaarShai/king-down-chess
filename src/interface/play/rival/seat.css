@@ -125,6 +125,12 @@
   .play-game .play-opp .rival-seat { --size: min(21cqw, var(--rail-top) + var(--opp) - 6px); left: 49%; bottom: 0; }
 }
 :root[data-board-style=pixel] .rival-seat .rival-smoke, [data-symbols] .rival-seat .rival-smoke { display: none; }
+.rival-seat .rival-bust { display: none; }
+:root[data-board-style=pixel] .rival-seat { mask-image: none; }
+/* 112 art pixels. The last rows leave in three even steps, so the bust does not end in a hard cut. */
+:root[data-board-style=pixel] .rival-seat .rival-bust { display: block; inset: auto 0 0;
+  mask-image: linear-gradient(#000 calc(100% * 100 / 112), #000b 0 calc(100% * 104 / 112), #0007 0 calc(100% * 108 / 112), #0003 0); }
+:root[data-board-style=pixel] .rival-seat .rival-stance { display: none; }
 :is([data-board-style=pixel],[data-symbols],[data-motion=reduce]) .rival-seat span { animation: none; transition: none; }
 :is([data-board-style=pixel],[data-symbols],[data-motion=reduce]) .rival-seat .rival-neck { transform: none; }
 :is([data-board-style=pixel],[data-symbols],[data-motion=reduce]) .rival-seat .rival-stance { transform: none; }
@@ -249,7 +255,7 @@
 .play-game[data-rival][data-form=compact] .play-opponent-group:has(.play-power) > strong { bottom: 30px; }
 .play-game[data-rival][data-form=compact] .play-opponent-group:has(.play-power) .opponent-clock { display: none; }
 .play-game[data-rival][data-form=compact] .play-opp .play-power { align-items: end; }
-.play-game[data-rival][data-form=compact] .play-opp .play-power-copy > * { line-height: 1; font-size: 14px; }
+.play-game[data-rival][data-form=compact] .play-opp .play-power-copy > :where([data-button-label], small) { line-height: 1; font-size: 14px; }
 @container opponent (width < 345px) {
   .play-game[data-rival] .play-opp .play-power-coin { display: none; }
 }

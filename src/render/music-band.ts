@@ -1,6 +1,6 @@
 import { traceAudio } from './audio-context';
-import type { Heat } from './music-heat';
-import { grid, level, lineAfter, loopStart, setting, type Answer, type Place, type Score } from './music-score';
+import { HEATS, type Heat } from './music-heat';
+import { answerAt, grid, level, lineAfter, loopStart, setting, type Answer, type Place, type Score } from './music-score';
 
 /** Keep the slope up to the requested boundary when another turn arrives during a crossfade.
  * Web Audio's .value describes now, not the value that will be reached at the next bar. */
@@ -34,7 +34,7 @@ export class Band {
   readonly volume: Fader;
   private output: GainNode;
   private parts;
-  private phrase?: AudioBufferSourceNode;
+  private phrase?: { source: AudioBufferSourceNode; event: Answer; at: number };
   private nextAnswer = 0;
 
   constructor(
@@ -73,7 +73,8 @@ export class Band {
   position(at: number) { return (Math.max(at, this.since) - this.origin) % this.clock.loop; }
   nextBar() { return lineAfter(this.origin, this.clock.bar, this.ctx.currentTime); }
 
-  mix(heat: Heat, bars = 1) {
+  /** A jump over a mood takes two bars. */
+  mix(heat: Heat, bars = Math.abs(HEATS.indexOf(heat) - HEATS.indexOf(this.heat)) > 1 ? 2 : 1) {
     if (heat === this.heat) return;
     const at = this.ctx.currentTime < this.since ? this.since : this.nextBar();
     const seconds = this.clock.bar * bars;
@@ -86,28 +87,31 @@ export class Band {
     traceAudio('music', 'mix-' + heat, undefined, this.score.bpm, bars);
   }
 
-  /** Optional, already decoded one-shots answer a committed event on the next beat. Never queue. */
-  answer(event: Answer) {
-    const clip = this.score.answers?.[event], buffer = clip && this.buffers.get(clip.file);
-    const now = this.ctx.currentTime;
-    if (!clip || !buffer || this.phrase || now < this.since || now < this.nextAnswer) return;
-    const at = lineAfter(this.origin, this.clock.beat, now);
-    const source = this.ctx.createBufferSource(), gain = this.ctx.createGain();
-    gain.gain.value = level(clip.level, clip.lufs);
+  /** An already decoded phrase answers a blow on a beat, `delay` seconds after it at the earliest. Never queue.
+   * One answer a bar; a check takes the place of an answer that has not started. */
+  answer(event: Answer, delay = 0) {
+    const set = this.score.answers, buffer = set && this.buffers.get(set.file), now = this.ctx.currentTime;
+    if (!set || !buffer || now < this.since) return;
+    const last = this.phrase, instead = event === 'check' && last && last.event !== 'check' && last.at > now;
+    const { at, offset, duration } = answerAt(this.score, event, this.origin, now + delay, buffer.length);
+    if (!instead && at < this.nextAnswer - .01) return;
+    if (instead) last.source.stop();
+    const source = this.ctx.createBufferSource(), gain = this.ctx.createGain(), { level: target, lufs } = set.events[event];
+    gain.gain.value = level(target, lufs);
     source.buffer = buffer;
     source.connect(gain).connect(this.output);
-    source.onended = () => { this.phrase = undefined; gain.disconnect(); };
-    source.start(at);
-    this.phrase = source;
+    source.onended = () => { if (this.phrase?.source === source) this.phrase = undefined; gain.disconnect(); };
+    source.start(at, offset, duration);
+    this.phrase = { source, event, at };
     this.nextAnswer = at + this.clock.bar;
-    traceAudio('music', 'answer-' + event, clip.file, this.score.bpm, gain.gain.value);
+    traceAudio('music', 'answer-' + event, set.file, this.score.bpm, gain.gain.value);
   }
 
   stop(fade = 0) {
     const now = this.ctx.currentTime;
     if (fade) this.volume.fade(0, now, fade);
     for (const { source } of this.parts) source.stop(now + fade);
-    this.phrase?.stop(now + fade);
+    this.phrase?.source.stop(now + fade);
     this.parts[0].source.onended = () => this.output.disconnect();
   }
 }

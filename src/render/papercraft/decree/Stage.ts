@@ -1,12 +1,14 @@
 import type { GameRules } from '../../../game-rules';
 import { decreeOf, hasDecree } from '../../../interface/play/cast';
 import { onDrama } from '../../../interface/play/drama';
-import { colorOf, K, typeOf, type Move, type Position } from '../../../rules/engine';
+import { colorOf, K, P, typeOf, type Move, type Position } from '../../../rules/engine';
 import type { PaperBoardScene } from '../PaperBoardScene';
 import { warmCaptureMasks } from '../PaperCombat';
 import type { BoardState } from '../../effects/states';
 import { squareToWorld, TILE_SIZE, type PaperPieceHandle } from '../types';
 import { FIRE, brand, impactFire, openBurn, painting } from './Fire';
+import { fireStarter, SPARK } from './FireStarter';
+import { GLASS, reflect } from './Mirror';
 import { Caster } from './Crown';
 import { FLAME, forge, ignite } from './Flame';
 import { FROST, RIME, freeze, shell } from './Frost';
@@ -17,6 +19,7 @@ import { DAWN, prepareLost, returning, restore, reveal, type Return } from './Re
 import { SNARE, bind } from './Curse';
 import { HERALD, planted, relay, rally } from './Rally';
 import { choice, hatch, shells } from './Morph';
+import { DRUM, March, earthMove, march } from './March';
 import { DROP, FAULT, Quake, rupture } from './Quake';
 import { BASTION, KINDLE, garrison, kindle, wall } from './Firewall';
 import { LANCE, plough, ride } from './Lance';
@@ -36,6 +39,7 @@ interface Cast {
   blessing?: Blessing;
   returning?: Return;
   first?: number;
+  march?: March;
   quake?: Quake;
   army?: ReturnType<typeof garrison>;
   routes: Point[][];
@@ -47,6 +51,7 @@ interface Cast {
 }
 
 function atlas(name: string, card: boolean) {
+  if (name==='March') return DRUM;
   if (name==='Curse') return SNARE;
   if (name==='Rally' || name==='MorphP') return HERALD;
   if (name==='EarthQuake') return FAULT;
@@ -65,11 +70,13 @@ function mantle(art: string) {
   if (art===GLOOM) return SHADOW;
   if (art===PEARL) return SPIRIT;
   if (art===RIME) return FROST;
-  return art===GALE || art===DAWN ? '/ui/decree/stratus.webp' : art===RIDGE ? '/ui/decree/mud.webp' : FLAME;
+  return art===GALE || art===DAWN ? '/ui/decree/stratus.webp' : art===RIDGE || art===DRUM ? '/ui/decree/mud.webp' : FLAME;
 }
 
 /** Lead into the normal impact clock, in milliseconds at full speed. */
 function gesture(c: Cast) {
+  if (c.march) return 0;
+  if (c.name==='FireStarter') return SPARK;
   if (c.name==='Curse') return 459;
   if (c.name==='MorphP') return 349;
   if (c.name==='Rally') return c.first==null ? 323 : 246;
@@ -111,7 +118,7 @@ export class Stage {
       onDrama('moveCommitted', e => {
         const last=this.passive;
         const name=e.cast?.name ?? (last && e.from===last.from && e.to===last.to ? last.name : undefined);
-        if (this.animated && name && name!=='Darkness' && hasDecree(name) && !scene.reducedMotion && !document.hidden) {
+        if (this.animated && name && name!=='Darkness' && name!=='March' && hasDecree(name) && !scene.reducedMotion && !document.hidden) {
           this.pulse = { square: last?.target ?? e.to, ms: 0, art: atlas(name,true), control: name==='Control' };
           this.passive=undefined;
           scene.requestRender();
@@ -141,7 +148,9 @@ export class Stage {
         }, ()=>!document.hidden && this.context===context && !this.active && !this.scene.pixels);
       }
       this.recalls=hands.some(hand=>hand.some(id=>id==='Sacrifice'||id==='Salvation')) || kings.some(k=>k?.power==='Sacrifice');
-      for (const hand of hands) for (const name of hand) if (hasDecree(name)) {
+      for (const hand of hands) for (const name of hand) {
+        if (name==='MirrorB' || name==='Mirror') this.paint.load(painting('MirrorB'));
+        if (!hasDecree(name)) continue;
         const art=atlas(name,true);
         this.paint.load(art,art===BASTION ? this.guardReady : undefined);
         this.paint.load(painting(name));
@@ -195,33 +204,40 @@ export class Stage {
     const gift=blessing(this.context,before,move);
     const shadow=shadowOf(this.context,before,move);
     const first=relay(before,move);
-    const name=decreeOf(move) ?? (first!=null ? 'Rally' : gift?.name ?? shadow?.name);
+    const earth=earthMove(this.context,before,move);
+    const name=decreeOf(move) ?? (first!=null ? 'Rally' : gift?.name ?? shadow?.name ?? earth);
     const target=shadow?.target ?? move.to;
     this.passive=name && (gift || shadow) ? {name,from:move.from,to:move.to,target} : undefined;
     if (!name) return;
     this.skip();
     // Manual Replay plays the same history entry. Give it the full opening again.
-    const pace = speed*(this.seen && !this.shown.has(move) ? .6 : 1);
+    const quietPawn=name==='Darkness' && !move.captures.length && !move.promo && typeOf(before.board[move.from])===P;
+    const pace = speed*(this.seen && !this.shown.has(move) ? .6 : 1)*(quietPawn ? .81 : 1);
     this.shown.add(move);
     this.seen = this.animated = true;
     const art=this.material(name,before);
-    const cast: Cast = { move, name, art, target, ply: before.ply+1, actor: this.scene.getPiece(move.from), routes: [], pace, time: 0 };
+    const cast: Cast = { move, name, art, target, ply: before.ply+1, actor: this.scene.getPiece(move.from), routes: [], pace, time: move.via ? -GLASS : 0 };
     if (art===ECHO) cast.loan=borrow(this.context,before,move);
     if (art===DAWN) cast.returning=returning(before,move);
     if (name==='MorphP') cast.returning=choice(before,move);
     cast.first=first;
+    if (art===DRUM) {
+      this.scene.setTileLift(null);
+      cast.march=new March();
+    }
     if (art===FAULT) cast.quake=new Quake(this.scene,move);
     if (art===BASTION) cast.army=garrison(before,move.from);
     cast.blessing=gift;
+    // Read the position after glide has placed the rider on this frame.
+    const follow = () => {
+      this.stopDrawing();
+      this.stopDrawing = this.scene.registerTick(dt => this.tick(dt*1000));
+    };
     if (name==='Curse' || name==='Flight' || name==='SkyLift' || name==='Leap' || name==='Vault' || (name==='Mercy' && gift?.hop)
       || (name==='Darkness' && !move.captures.length && !move.promo)) {
-      cast.lift = new Lift(name,move.from,move.to,this.scene,pace,() => {
-        // Draw after both glides have placed their riders, even at the fastest speed.
-        this.stopDrawing();
-        this.stopDrawing = this.scene.registerTick(dt => this.tick(dt*1000));
-      });
+      cast.lift = new Lift(name,move.from,move.to,this.scene,pace,follow);
     }
-    if (gift || shadow || !this.context?.rules.hands[before.turn].length) {
+    if (earth || gift || shadow || !this.context?.rules.hands[before.turn].length) {
       const square = before.board.findIndex(v=>typeOf(v)===K && colorOf(v)===before.turn);
       if (square>=0) {
         cast.king = new Caster(square,before.turn,mantle(art),this.scene.getPiece(square));
@@ -231,20 +247,24 @@ export class Stage {
     this.active = cast;
     this.scene.requestRender();
     return {
-      lead: gesture(cast)*pace,
+      lead: (gesture(cast)-cast.time)*pace,
       pace,
       fixed: name==='DeathTouch',
       // Begin the standing prism during the crest so it grows straight out of the advancing ice.
       hold: art===RIME ? 55*pace : cast.army ? 511*pace : undefined,
       lift: cast.lift,
       quake: cast.quake,
+      stride: cast.march ? (ms:number, position:()=>number|undefined) => {
+        cast.march?.stride(cast.time,ms/pace,position);
+        follow();
+      } : undefined,
       hit: (square: number) => {
         if (this.active!==cast || cast.impact!=null) return;
         cast.impact = cast.time;
         cast.king?.restore();
         cast.lift?.settle();
         this.mark(cast.loan ? move.to : square,cast.ply,cast.art,move,name==='SkyLift',cast.loan,cast.first);
-        if (name==='Darkness' && cast.lift) { this.skip(); return; }
+        if (cast.march || (name==='Darkness' && cast.lift)) { this.skip(); return; }
         this.scene.pulseTileDip(square);
         if (!move.captures.length) {
           const from=squareToWorld(move.from,this.scene.flipped), to=squareToWorld(square,this.scene.flipped);
@@ -262,7 +282,7 @@ export class Stage {
     this.animated = false;
     const shadow=shadowOf(this.context,before,move);
     const first=relay(before,move);
-    const name=decreeOf(move) ?? (first!=null ? 'Rally' : shadow?.name);
+    const name=decreeOf(move) ?? (first!=null ? 'Rally' : shadow?.name ?? earthMove(this.context,before,move));
     if (name) this.mark(shadow?.target ?? move.to,before.ply+1,this.material(name,before),move,name==='SkyLift',borrow(this.context,before,move),first);
   }
 
@@ -294,7 +314,9 @@ export class Stage {
       const {x,z} = squareToWorld(square,this.scene.flipped);
       const u=x/TILE_SIZE, v=-z/TILE_SIZE;
       p.plane(this.scene.getTileLift(square)/TILE_SIZE);
-      if (art===SNARE) {
+      if (art===DRUM) {
+        for (const side of [-1,1]) p.print(3,u+side*.25,v-.19,side*.65,.47,-side*.18,.78);
+      } else if (art===SNARE) {
         p.print(2,u,v-.11,1.06,.81,.26,.88);
         p.print(3,u,v-.32,.69,.4,0,.92);
       } else if (art===HERALD) {
@@ -350,7 +372,13 @@ export class Stage {
   private draw(cast: Cast) {
     const p = this.paint, {move,actor,time,impact,king} = cast;
     p.start(p.get(cast.art),king ? p.get(king.art) : null);
-    if (cast.art===SNARE) {
+    if (time<0) {
+      reflect(p,move.from,move.to,cast.name,time+GLASS);
+    } else if (cast.name==='FireStarter') {
+      fireStarter(p,actor,move.from,move.to,time,impact);
+    } else if (cast.march) {
+      march(p,king,cast.march,actor,move,time);
+    } else if (cast.art===SNARE) {
       bind(p,actor,move.from,move.to,time,impact);
     } else if (cast.name==='Rally') {
       rally(p,actor,move,cast.first,time,impact);
@@ -363,7 +391,7 @@ export class Stage {
     } else if (cast.returning) {
       restore(p,king,cast.returning,move.to,time,impact);
     } else if (cast.art===GLOOM && king) {
-      eclipse(p,king,move.from,cast.target,cast.name==='DeathTouch',time,impact,cast.lift?.u);
+      eclipse(p,king,move.from,cast.target,cast.name==='DeathTouch',time,impact,cast.lift?.u,!!cast.lift && move.from!==king.square);
     } else if (cast.blessing && king) {
       bless(p,king,cast.blessing,actor,move.to,time,impact);
     } else if (cast.art===ECHO) {
@@ -382,6 +410,8 @@ export class Stage {
       else openBurn(p,actor,move.from,move.to,time,cast.name);
     } else if (move.captures.length) impactFire(p,move.from,move.to,time-impact);
     else forge(p,move.from,move.to,time-impact);
+    // Keep the reflection over the first frames of the copied painting as it opens.
+    if (move.via && time>=0 && time<120 && !cast.loan) reflect(p,move.from,move.to,cast.name,time+GLASS);
     p.finish();
   }
 

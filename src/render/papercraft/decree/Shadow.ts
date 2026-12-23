@@ -72,7 +72,7 @@ function clench(p:Paint, at:Point, sign:number, age:number, source:Point) {
   }
 }
 
-export function eclipse(p:Paint, king:Caster, from:number, target:number, touch:boolean, ms:number, impact?:number, u=0) {
+export function eclipse(p:Paint, king:Caster, from:number, target:number, touch:boolean, ms:number, impact?:number, u=0, pawn=false) {
   const start=p.project(p.at(from)), dest=p.project(p.at(target)), home=p.project(p.at(king.square));
   const f=p.ink.air;
   if (impact!=null) {
@@ -89,11 +89,11 @@ export function eclipse(p:Paint, king:Caster, from:number, target:number, touch:
   }
   const open=ms>=193;
   const stance=touch ? Math.min(ms,486) : ms+Math.max(0,ms-448)*1.42;
-  const {x,foot,amount,size,sign}=king.show(p,dest,stance,open,1.13,touch || from===king.square ? dest : start,false,2.25);
+  const {x,foot,amount,size,sign}=king.show(p,dest,stance,open,pawn ? .51 : 1.13,touch || from===king.square ? dest : start,false,pawn ? 1.32 : 2.25);
   const lit=ramp(ms/154)*(1-ramp((u-.67)/.33)), at={x,y:foot+size*.61};
   const moon=size*(.56+.54*ramp((ms-99)/179));
   p.halo.print(3,x-sign*size*.087,at.y,sign*moon,moon,sign*(ms*.00091-.25),amount*.87);
-  p.focus.show(start,dest,at,.87*lit);
+  p.focus.show(start,dest,at,(pawn ? .68 : .87)*lit);
   if (Math.abs(x-home.x)>.32) {
     rift(p,king.square,1.23,ms*.002,amount*.94);
     p.halo.jet(home,{x,y:foot+.16},-.16*sign,0,1,.32,.94*amount);

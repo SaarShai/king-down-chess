@@ -52,7 +52,7 @@ export function blockPlayer(api: Pick<SafetyClient, 'block' | 'relate' | 'onAcco
       else { const reply = await api.block({ ...target, blocked: true }); if (!reply.blocked) throw new Error(); }
       if (!sheet.isOpen) return;
       changed();
-      sheet.show({ title: 'Player blocked', body: [node('p', '', 'You can unblock this player in Account & settings. Any current game continues.'), button('Done', { kind: 'main', onPress: sheet.close })] });
+      sheet.show({ title: 'Player blocked', body: [node('p', '', 'You can unblock this player in Settings. Any current game continues.'), button('Done', { kind: 'main', onPress: sheet.close })] });
     } catch { if (sheet.isOpen) { setButtonState(confirm, {}); say(status, 'The block has no reply. Try again.'); } }
   } });
   sheet.show({ title: 'Block player?', body: [node('p', '', 'You do not match again. This player cannot join your open games. Messages are hidden. Follows end both ways. Any current game continues.'), status, confirm, button('Cancel', { onPress: sheet.close })] });
@@ -69,7 +69,7 @@ export function playerSafety(
   let blocked: boolean | null = false; // null: the read failed, so the state is not known
   const block: HTMLButtonElement = button('Block player', { onPress: () => blocked === null ? read() : blocked ? void unblock() : beforeOpen(() => openSheet(onClose => blockPlayer(api, target, returnTo ?? block, changed, onClose))) });
   const show = (answer: { blocked: boolean }) => { blocked = answer.blocked; setButtonState(block, { label: blocked ? 'Unblock player' : 'Block player' }); };
-  // The same call as Unblock in Account & settings (blockedPlayers).
+  // The same call as Unblock in Settings (blockedPlayers).
   async function unblock() {
     setButtonState(block, { busy: true });
     try { const answer = await api.block({ ...known, blocked: false }); if (answer.blocked) throw new Error(); show(answer); changed(); }

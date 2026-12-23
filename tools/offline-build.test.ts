@@ -70,6 +70,16 @@ it('installs the small hand art and leaves full detail for the reader', () => {
   }
 });
 
+it('loads the March drum and the full card paintings on demand', () => {
+  const { bundle, files } = fixture();
+  const art = ['ui/decree/drum.webp', 'ui/decree/embers.webp', 'ui/cards/march.webp', 'ui/cards/firestarter.webp', 'ui/cards/mirrorb.webp'];
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...art]);
+  for (const file of art) {
+    expect(allowlist).toContain(file);
+    expect(precache).not.toContain(file);
+  }
+});
+
 it('leaves the Guide clip code and what only it needs out of the install', () => {
   const { bundle, files } = fixture();
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
@@ -98,7 +108,7 @@ it('keeps the Daily progress reader in the install even if Home loads it separat
   expect(precache).toContain(reader.fileName);
 });
 
-it.each(['interface/play/field-guide/page.ts', 'interface/people/screens/landing.ts', 'interface/daily-puzzles/controller.ts', 'interface/play/title/sky.ts', 'interface/play/title/wind.ts', 'render/painted/title-kings.mjs'])('caches %s on first use and keeps it out of the Home install', path => {
+it.each(['interface/crown/replay.ts', 'interface/play/field-guide/page.ts', 'interface/people/screens/landing.ts', 'interface/daily-puzzles/controller.ts', 'interface/play/title/sky.ts', 'interface/play/title/wind.ts', 'render/painted/title-kings.mjs'])('caches %s on first use and keeps it out of the Home install', path => {
   const { bundle, files } = fixture();
   const page = chunk('assets/page.js', join(root, `src/${path}`), [], [], ['assets/page.css']);
   bundle[page.fileName] = page;
@@ -140,13 +150,13 @@ it('F7: the offline install does not fetch optional clip sheets', () => {
 
 it('caches the pixel board style only on first use: a player who does not choose it does not install it', () => {
   const { bundle, files } = fixture();
-  const own = ['assets/PixelBoard.js', 'assets/PixelFigures.js', 'assets/atlas.webp'], still = 'ui/pixel/knight-w.webp';
+  const own = ['assets/PixelBoard.js', 'assets/PixelFigures.js', 'assets/atlas.webp'], still = 'ui/pixel/knight-w.webp', card = 'ui/pixel-art/card-burn.webp';
   bundle['assets/PixelBoard.js'] = chunk('assets/PixelBoard.js', join(root, 'src/render/pixel/PixelBoard.ts'), [], [], [], ['assets/atlas.webp']);
   bundle['assets/PixelFigures.js'] = chunk('assets/PixelFigures.js', join(root, 'src/render/papercraft/PixelFigures.ts'), ['assets/PixelBoard.js']);
-  bundle['assets/atlas.webp'] = asset('assets/atlas.webp'); files.push(...own, still);
+  bundle['assets/atlas.webp'] = asset('assets/atlas.webp'); files.push(...own, still, card);
   (bundle['assets/main.js'] as OutputChunk).dynamicImports.push('assets/PixelBoard.js', 'assets/PixelFigures.js');
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
-  for (const file of [...own, still]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+  for (const file of [...own, still, card]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
 });
 
 it('installs the board and caches the optional lens and landscape on first use', () => {

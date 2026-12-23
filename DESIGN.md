@@ -36,21 +36,33 @@ Home and Learn share one count. The three opening puzzles and the twenty campaig
 
 See `src/interface/play/seals.ts:6–15,45–66`, `src/interface/play/seal-table.ts:195–265,300–313`, `src/interface/learn/trail.ts:8–55`, `src/interface/play/shell.ts:132–161` and `src/interface/play/match-replay.ts:7–27`.
 
-## Use contrast with a purpose
+## Oak Gate: what the controls are made of
 
-| Element | Use |
+The owner approved this look for the match and the menus (“Yes, finish it”). The owner also decided: hand cards may grow into free space on phones, every other size stays, and the Guide keeps its paper pages.
+
+The match and the menus are parts of one castle gate. Each material has one meaning on every screen.
+
+| Material | Use |
 | --- | --- |
-| Gold | Primary action, selected piece or current step |
-| Deep teal | Quiet controls and the area around the board |
-| Warm white | Main text and the pages of the Guide and Learn map |
-| Mint | Free actions and completed steps |
-| Coral | Capture squares and warnings |
-| Cinzel | Titles and names |
-| Alegreya Sans | Controls, rules, numbers and instructions |
+| Oak in an iron frame with brass corners | Panels, sheets and the Home shelf: the place where you choose |
+| Gold plaque with a chipped edge | The one action that goes on: PLAY, End turn, Continue, Start, Accept |
+| Iron plate | Every other button |
+| Iron slot with a brass plate | A choice of one: the plate marks the chosen word |
+| Iron slot with a brass stud | On and off. The stud is grey when off |
+| Round iron button with a brass rim | Close, Back, Settings and the match menu |
+| Parchment | What you read: cards, the Learn map, and the Guide with its card list and its small choices |
+| Brass medal and padlock | The power of your king, and a card that you cannot use now |
 
-Pair colour with words, marks or shapes. Use the board angle to place the last move on its two squares. Keep the same rule in reach by touch, keyboard and pointer.
+- The frame keeps its corner size. Only the straight metal between the corners stretches. A low screen uses the same frame with smaller corners.
+- The board, the enemy king and the scenery stay outside the oak. New game keeps the two kings in the scenery.
+- Text on wood is cream or tan, never blue-grey. Text on brass is dark brown.
+- The oak behind words is calm: a brown wash quiets the joints. Section heads on oak are gold.
+- A hand card keeps its lock, cost and name inside its own paper. On the narrowest cards the cost and a long name take two lines.
+- Do not add straps to the gold plaque, or leather, stitching, crates or metal frames round cards.
+- Coral marks captures and warnings. Mint marks a free card and completed steps. Pair colour with words, marks or shapes.
+- Cinzel sets titles and names. Alegreya Sans sets controls, rules, numbers and instructions.
 
-See `src/interface/play/table.css:10–50`, `src/interface/play/table-game.css:80–121`, `src/interface/play/turn-guides.ts:59–105` and `src/interface/play/main.ts:3069–3125`.
+The styles are `src/interface/play/oak/match.css` and `menus.css`, with their painted parts beside them. They win over the older sheets through one wrapper, so add no `!important`. Check the finished build too: the build drops `translate: none` beside `transform`, and turns `border-image: none` into nothing (use `border-image-source`). The cards in hand use `public/ui/hand`; the full paintings stay in `public/ui/cards`.
 
 ## Respect the player’s time
 

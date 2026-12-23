@@ -239,6 +239,21 @@ export class Prints {
     this.point(x-ux+vx,y-uy+vy,u,v+span,a);
   }
 
+  /** The reflected card fills the oval glass. Crop wide paintings around their centre. */
+  reflection(x:number,y:number,rx:number,ry:number,alpha:number) {
+    if (alpha<=.001 || this.n+24*24>this.data.length) return;
+    const image=this.mat.uniforms.art.value?.image;
+    const span=Math.min(.5,rx/ry*.5*(image ? image.height/image.width : 1));
+    const edge=(i:number,side:number)=>{
+      const angle=i*Math.PI/24;
+      const dx=side*Math.sin(angle),dy=Math.cos(angle);
+      this.point(x+rx*dx,y+ry*dy,.5-span*dx,.5+.5*dy,alpha);
+    };
+    for (let i=0;i<24;i++) {
+      edge(i,-1); edge(i,1); edge(i+1,1); edge(i+1,-1);
+    }
+  }
+
   /** Join strips on either side of a painted fracture. Coordinates run from the top in cell pixels. */
   split(x:number, y:number, h:number, side:number, angle:number, alpha:number, edge:readonly (readonly [number,number])[]) {
     if (alpha<=.001 || this.n+24*(edge.length-1)>this.data.length) return;
@@ -339,6 +354,8 @@ class Focus {
   }
   show(a:Point,b:Point,c:Point,opacity:number,zoom=1) {
     const u=this.material.uniforms;
+    // During a Mirror handoff keep the stronger of the two pools.
+    if (this.screen.visible && u.opacity.value>opacity) return;
     u.a.value.set(a.x,a.y,1.22*zoom); u.b.value.set(b.x,b.y,.81*zoom); u.c.value.set(c.x,c.y,1.05*zoom);
     u.opacity.value=opacity;
     this.screen.visible=opacity>.001;

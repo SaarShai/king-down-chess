@@ -55,6 +55,16 @@ it('does not seal the turn that comes back from the opponent', () => {
   expect(seal).not.toHaveBeenCalled();
 });
 
+it('only waits for the next paint when returning to an ordinary Bot game', () => {
+  const { scope, passTurn } = screen();
+  const later = vi.fn();
+  scope.later = later;
+  passTurn(false);
+  scope.trySpotlight = {};
+  passTurn(false);
+  expect(later.mock.calls.map(([ms]) => ms)).toEqual([1, 0]);
+});
+
 it('clears the seal, its line and the plate shade when a reply plays or the turn comes back before 420 ms', async () => {
   for (const back of ['reply', 'turn'] as const) {
     const { scope, finish, cancel, plate, passTurn } = screen();

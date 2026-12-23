@@ -4,7 +4,7 @@ import { getSharedAudioContext, resetSharedAudioContextForTest } from '../../ren
 import { soundtrack } from './score';
 
 const calls = vi.hoisted(() => ({
-  open: vi.fn(), play: vi.fn(), stop: vi.fn(), turn: vi.fn(), dispose: vi.fn(), keep: vi.fn(),
+  open: vi.fn(), play: vi.fn(), stop: vi.fn(), turn: vi.fn(), answer: vi.fn(), dispose: vi.fn(), keep: vi.fn(),
 }));
 vi.mock('../../render/music', () => ({
   Music: class { constructor(public ctx: AudioContext) { Object.assign(this, calls); } },
@@ -25,7 +25,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks();
 it('waits for a gesture, remembers Music independently and follows the master mute', async () => {
   const { storage } = screen();
   const score = soundtrack(true);
-  expect(score.enabled).toBe(false);
+  expect(score.enabled).toBe(true); // Music starts on for a new player
   score.set(true);
   expect(storage.get('kingdown.music')).toBe('on');
   expect(calls.play).not.toHaveBeenCalled();
@@ -102,4 +102,34 @@ it('plays a menu opened from a result and leaves the result quiet when the menu 
   score.overlay(false);
   vi.advanceTimersByTime(125);
   expect(calls.stop).toHaveBeenCalledTimes(2);
+});
+
+it('answers a moment only in a match that can be heard', async () => {
+  screen();
+  const game = new Game(), score = soundtrack(true, () => game);
+  score.gesture();
+  await vi.dynamicImportSettled();
+  score.answer('capture');
+  expect(calls.answer).not.toHaveBeenCalled();
+  score.enter(false);
+  score.ready();
+  score.answer('capture');
+  expect(calls.answer.mock.calls).toEqual([['capture']]);
+  score.end();
+  score.answer('loss');
+  score.set(false);
+  score.answer('power');
+  expect(calls.answer).toHaveBeenCalledOnce();
+});
+
+it('keeps music off a slow link until the player asks for it', async () => {
+  screen();
+  vi.stubGlobal('navigator', { connection: { effectiveType: '3g' } });
+  const score = soundtrack(true);
+  score.gesture();
+  await vi.dynamicImportSettled();
+  expect(calls.play).not.toHaveBeenCalled();
+  score.set(true);
+  await vi.dynamicImportSettled();
+  expect(calls.play).toHaveBeenLastCalledWith('menu');
 });

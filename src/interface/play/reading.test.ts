@@ -110,8 +110,8 @@ describe('armed powers and cards (decision 19)', () => {
 
   it('Bot Brain’s power reads in the third person', () => {
     for (const power of Object.values(KINGS).flat() as PowerName[]) {
-      // The Darkness line names no owner: the line above it in the reader does ("Bot Brain’s power").
-      if (power !== 'Darkness') expect(opponentLines[power]).toMatch(/\bBot Brain\b/);
+      // Short screens hide the owner line above it, so each line names the Bot itself.
+      expect(opponentLines[power]).toMatch(/\bBot Brain\b/);
       expect(opponentLines[power]).not.toMatch(/^(Protect|Your|Move|Stop)/);
     }
   });
