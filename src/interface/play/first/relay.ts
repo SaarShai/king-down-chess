@@ -1,6 +1,6 @@
 import { reducedMotion } from '../fx';
 import { onDrama } from '../drama';
-import { placePaperGrid } from '../board-cursor';
+import { placePaperGrid, stillRect } from '../board-cursor';
 import './relay.css';
 
 const ns = 'http://www.w3.org/2000/svg';
@@ -19,7 +19,7 @@ export function lastArc(screen: HTMLElement, square: number) {
   if (!path || !cell) return;
   const grid = board.querySelector<HTMLElement>('.play-grid')!;
   if (!grid.hasAttribute('data-projected')) placePaperGrid(grid);
-  const anchor = bowAnchor(board.getBoundingClientRect(), cell.getBoundingClientRect());
+  const anchor = bowAnchor(stillRect(board), stillRect(cell));
   const length = path.getTotalLength();
   return { d: path.getAttribute('d'), length, tip: path.getPointAtLength(length), ...anchor };
 }
@@ -82,7 +82,7 @@ export function arrive(screen: HTMLElement, square: number, arc: ReturnType<type
   // Rotation can land between the two positions. The lights move with their
   // squares, but an old path in screen pixels no longer belongs on the board.
   const resize = new ResizeObserver(() => {
-    const next = bowAnchor(board.getBoundingClientRect(), cell.getBoundingClientRect());
+    const next = bowAnchor(stillRect(board), stillRect(cell));
     if (Math.hypot(next.x - x, next.y - y) > 1) clearTrail();
   });
   resize.observe(board);
