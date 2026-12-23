@@ -71,6 +71,7 @@ import { practiceTable } from './seal-table';
 import { pieceArt, setPixelArt } from './piece-art';
 import { playScreen, statusParts, type Art } from './home';
 import { openGate } from './title/gate';
+import { handOffPlay } from './title/opening';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { newGamePanel } from './setup-table';
 import { SoloClock, clockFace, clockWords, incrementFlash, lowTimeMs, newClock, type SoloClockState } from './solo-clock';
@@ -189,8 +190,7 @@ function warmPixel() {
 // The board code (the renderer and the sounds) loads when a game starts or continues, or in idle time after home
 // shows (launch decision 45): home does not wait for it.
 let boardCode: typeof import('../board-api') | undefined, sfx: typeof import('../../render/sfx') | undefined, codeLoad: Promise<void> | undefined;
-// The 56 kB stone board picture starts with the board code;
-// the board then takes the same request (the same image mode).
+// Only Painted uses the stone board. Keep its preload in the same image mode as the board.
 const SKIN = '/interface/stone-refined-light.webp';
 let skinUrl = SKIN;
 const firstArt = new Set<string>();
@@ -209,7 +209,7 @@ const warmArmourIdle = () => {
     else run();
   }, 4000);
 };
-const loadBoardCode = () => { if (!skinLoad) { skinLoad = new Image(); skinLoad.fetchPriority = 'high'; skinLoad.src = SKIN; } return codeLoad ??= (codeFailed ? refetchCode() : Promise.resolve())
+const loadBoardCode = () => { if (boardStyle === 'classic' && !skinLoad) { skinLoad = new Image(); skinLoad.fetchPriority = 'high'; skinLoad.src = SKIN; } return codeLoad ??= (codeFailed ? refetchCode() : Promise.resolve())
   .then(() => Promise.all([import('../board-api'), import('../../render/sfx')]))
   .then(([b, s]) => { boardCode = b; sfx = s; s.setSound(sound); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => paperSkin.setSound(on)); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
 // Sound unlocks synchronously inside the user gesture (even before sfx loads), and recovers after iOS Safari audio interruption.
@@ -229,7 +229,7 @@ let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
 let gauntletPolicy: BossPolicy | undefined;
 let gauntletActive = false, gauntletSkill: SkillName | null = null, gauntletBoss: { title: string; tier: string; portrait: string } | null = null;
 let gauntletRun: { moved(game: Game, draft: DraftTurn): void; ended(outcome: 'win' | 'loss' | 'draw'): void; leave(): void; turnDone?(game: Game): boolean;
-  lessonLine?(draft: DraftTurn, square: number | null): [string, string] | undefined } | null = null;
+  sealLine?(draft: DraftTurn, square: number | null): [string, string] | undefined } | null = null;
 // The Daily Puzzles (a ?daily=1 or ?puzzles=1 link) use the Gauntlet seams; the narrator shows the puzzle's prompt.
 let gauntletPrompt: string | null = null;
 // Learn the pieces (a ?learn= link) uses the same seams; its hint marks squares and the card or power to press.
@@ -1001,7 +1001,7 @@ function home(newArmy = false) {
     onChange: source => openNewGame(source, { opponent: 'computer' }),
     onNewGame: source => openNewGame(source, { opponent: 'computer' }),
     onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup }),
-    onLesson: openLesson,
+    onSeal: openSeal,
     onGuide: () => shell.settled(() => shell.go({ place: 'guide' })),
     onFriend: source => openNewGame(source, { opponent: 'person' }),
     onQuick: quickBot,
@@ -1035,16 +1035,16 @@ function quickBot(source: HTMLButtonElement) {
   });
 }
 
-async function openLesson(index: number) {
+async function openSeal(index: number) {
   const route = shell.route;
-  const first = await import('./first/lesson').catch(() => null);
+  const first = await import('./first/practice').catch(() => null);
   if (!first) { announce(text.loadFailed); return; }
   if (shell.route !== route || starting || gauntletRun || document.querySelector('dialog[open]')) return;
   const onward = (selector: string) => {
     endGauntletAtHome();
     shell.settled(() => root.querySelector<HTMLButtonElement>(selector)?.click());
   };
-  gauntletRun = first.lesson(index, {
+  gauntletRun = first.practice(index, {
     play: playPuzzle, home: endGauntletAtHome, announce,
     bot: () => onward('.home-quick, .home-side-new'), next: () => onward('.home-practice'),
     solved: line => { ended = true; resultCause = line; selected = inspected = null; update(); puzzleWin(); },
@@ -2872,9 +2872,9 @@ function readerModel(looking?: number): ReaderModel {
     } })] });
     return m;
   }
-  const lesson = !ended && !notice && !res && !choice.length && gauntletRun?.lessonLine?.(draft, square);
-  if (lesson) {
-    m.state = ''; m.title = lesson[0]; m.secondary = [line('play-instruction', lesson[1])];
+  const seal = !ended && !notice && !res && !choice.length && gauntletRun?.sealLine?.(draft, square);
+  if (seal) {
+    m.state = ''; m.title = seal[0]; m.secondary = [line('play-instruction', seal[1])];
   } else if (choice.length) {
     const at = draft.position.board[choiceSquare];
     const target = at ? `${nameOf(at)} on ${sqName(choiceSquare)}` : sqName(choiceSquare);
@@ -4060,6 +4060,7 @@ const shell = mountShell(root, renderPlace);
 if (reload) shell.go({ place: 'game' }, false, true);
 // Home does not wait for the symbol files (launch decision 45): the small board and the Symbols view take them when they come.
 shell.start();
+window.addEventListener('kingdown-interface-ready', handOffPlay, { once: true });
 // A dated Daily Gauntlet or ?gauntlet= link loads the Solo Gauntlet.
 if (!mountLinkedPuzzle(shell.route) && gauntletLink()) void import('../gauntlet/controller').then(({ mountGauntlet }) => {
   gauntletRun = mountGauntlet({

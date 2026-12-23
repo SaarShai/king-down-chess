@@ -323,8 +323,8 @@ export class PaperBoardScene implements PaperSceneHost {
     this.scene.add(this.boardGroup);
     this.boardGroup.add(this.trim);
     // Reuse the stone at the foot of the painted steps. The untextured landing also works offline.
-    if (o.container && typeof Image !== 'undefined') {
-      void import('./Landscape').then(({ loadPaving }) => loadPaving(image => {
+    if (o.container) {
+      void import('./Landscape').then(m => m.pave(this.canvas, image => {
         if (this.disposed) return;
         this.paving.image = image;
         this.paving.needsUpdate = true;
