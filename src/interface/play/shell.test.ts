@@ -99,7 +99,7 @@ it('uses short lines from the copy table', () => {
     Queen: 'Move straight or diagonally. Pieces block it.', King: 'Move one safe square. Only a king can capture a Guard.',
     Archer: 'Step one square. Or stay and shoot over pieces: 2 straight, or 2 diagonally ahead.', Beast: 'Step one square, or capture next to it up to 3 times.',
     Guard: 'Step one square, never capture. Only a king can capture it.', Maester: 'Step, capture or swap one square.',
-    Ogre: 'Step, capture, or push a neighbour (not a king) one square into empty space and follow.', Paladin: 'Queen moves, also over your pieces. Never checks. Leaves after a non-pawn capture.',
+    Ogre: 'Step, capture, or push a neighbour (not a king) one square into empty space and follow.', Paladin: 'Moves like a Queen, even over allies. Never checks. Leaves after a non-pawn capture.',
   });
   const approved = {
     Freeze: 'Stop an enemy except the king. It still attacks.', IceWall: 'Protect a piece, not the king; a push still works.',
