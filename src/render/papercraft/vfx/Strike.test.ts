@@ -148,6 +148,16 @@ describe('capture contact', () => {
     }
   });
 
+  it('keeps a recoil on the back rank inside the frame while leaving the free flank open', () => {
+    for (const z of [-1,1]) for (const mode of ['cut','thrown','impale'] as const) {
+      const hit: Blow = { mode,x:0,z,force:1,flank:.55,endRank:true };
+      const landing=recoilFrame(hit,.58);
+      expect(landing.z*z).toBeGreaterThan(0);
+      expect(Math.abs(landing.z)).toBeLessThan(TILE_SIZE*.1);
+      expect(landing.x).toBeGreaterThan(0);
+    }
+  });
+
   it('carries an open swing clear of the shoulder without throwing the card onto a neighbour', () => {
     const board = new Uint8Array(64);
     for (const side of [-1,1]) for (const x of [0,side/Math.sqrt(5),side*2/Math.sqrt(5)]) {

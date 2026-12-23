@@ -70,6 +70,8 @@ export class Strike {
   private readonly side: number;
   private readonly leftRim: boolean;
   private readonly farRank: boolean;
+  private readonly targetRoom: number;
+  private readonly strikerRoom: number;
   private readonly wrist = new THREE.Vector3();
   private readonly grip = new THREE.Vector2();
   private readonly boots = new THREE.Vector2();
@@ -85,6 +87,9 @@ export class Strike {
     const sign = env.host.flipped ? -1 : 1;
     this.leftRim = (to & 7) === (env.host.flipped ? 7 : 0);
     this.farRank = (to >> 3) === (env.host.flipped ? 0 : 7);
+    // The header fades over the high rank. Keep the helmet below the
+    // flag at the left corner and a sideways recoil inside either file.
+    this.targetRoom = this.farRank ? this.leftRim ? .29 : .49 : (to&7)===0 || (to&7)===7 ? .72 : 1;
     const dx = sign * ((to & 7) - (from & 7)), dy = sign * ((to >> 3) - (from >> 3));
     const len = Math.hypot(dx, dy) || 1;
     this.x = dx / len; this.y = dy / len;
@@ -99,6 +104,7 @@ export class Strike {
     this.knight = id === 'knight-impact';
     this.rook = id === 'rook-ram';
     this.paladin = id === 'paladin-lance';
+    this.strikerRoom = this.farRank && (this.knight || this.paladin || !dy) ? this.leftRim ? .24 : .53 : 1;
     if (Object.hasOwn(arms,id)) this.arm = id as Arm;
     this.palette = this.arm ? arms[this.arm] : this.queen ? SILVER : this.knight ? STEEL : this.beast ? CRIMSON : this.bow ? JADE : this.paladin ? SUN : IVORY;
     this.stance = new Stance(striker.hingeGroup);
@@ -200,12 +206,12 @@ export class Strike {
     const crouch = this.rook ? hit*.21 : this.knight ? .15*hit - .13*load : (this.beast ? .16 + .035*this.tier : this.heavy ? .24 : .14) * load;
     const push = closeIn(ms,this.lead)*focus;
     const sweep = this.knight || this.paladin;
-    const size = 1 + (this.queen ? .39 : this.beast ? .45 : this.bow ? .49 : sweep ? .39 : .31)*focus
-      + (this.queen ? .205 : this.bow || sweep ? .134 : .091)*push;
+    const size = 1 + this.strikerRoom*((this.queen ? .39 : this.beast ? .45 : this.bow ? .49 : sweep ? .39 : .31)*focus
+      + (this.queen ? .205 : this.bow || sweep ? .134 : .091)*push);
     const rearUp = this.tier===2 ? smooth((ms-178)/126)*(1-smooth((ms-384)/157)) : 0;
     this.stance.set(this.mirror*size*(1+crouch*.33-hit*.035+.13*rearUp),size*(1-crouch+hit*.055-.073*drive+.32*rearUp));
-    const rear = 1 + (this.bow ? .573 : this.queen ? .46 : sweep ? .414 : .31)*focus
-      + (this.bow ? .202 : this.queen ? .18 : sweep ? .138 : .093)*push;
+    const rear = 1 + this.targetRoom*((this.bow ? .573 : this.queen ? .46 : sweep ? .414 : .31)*focus
+      + (this.bow ? .202 : this.queen ? .18 : sweep ? .138 : .093)*push);
     this.target?.set(rear, rear);
     // Keep the blow at chest height while the defender braces, then let the figure escape it.
     const { impact, victimFoot } = this.inst.anchors;

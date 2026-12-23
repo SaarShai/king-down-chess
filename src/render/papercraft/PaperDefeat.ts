@@ -135,6 +135,8 @@ export interface Blow {
   arrow?: boolean;
   /** A diving spear or swinging hammer can send the crushed card sideways. */
   swing?: boolean;
+  /** There is no stone beyond the last rank for a sliding landing. */
+  endRank?: boolean;
 }
 
 /** These attacks finish in loose shards. The remaining falls hold their painted last frame. */
@@ -200,8 +202,10 @@ export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
   // Keep the split open until the panels turn into fragments at the floor beat.
   const rip = cut ? easeOut((t - .14) / .24) : 0;
   const crumble = cut ? clamp((t - .53) / .23, 0, 1) : breaksApart(blow) ? easeOut((t-.55)/.26) : 0;
+  const back = blow.endRank && drift>0 ? Math.min(drift,TILE_SIZE*.09) : drift;
   return {
-    x: x*drift*(drift < 0 ? 1 : room) + TILE_SIZE*carry*(slip+fling), y: TILE_SIZE*lift*4*carry*(1-carry), z: z*drift,
+    x: x*drift*(drift < 0 ? 1 : room) + TILE_SIZE*carry*(slip+fling),
+    y: TILE_SIZE*lift*(blow.endRank ? 2.4 : 4)*carry*(1-carry), z: z*back,
     lean: -z * jolt * 0.18, rock: -roll * (jolt - .38*winded) * size - (tossed ? side * carry * 0.69 * room : 0),
     sx: 1 + (heavy ? 0.22 : cut ? 0.04 : -0.05) * jolt,
     sy: 1 + (heavy ? -0.39 : bitten ? -0.14 : 0.06) * jolt - .176*brace - (heavy ? .04 : .19)*winded,

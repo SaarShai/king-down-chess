@@ -3,7 +3,7 @@ import { Group, PerspectiveCamera, Vector2, Vector3 } from 'three';
 import type { RuntimeBank } from '../../painted/character-runtime.mjs';
 import { StrikePoses, castingPoint, chargeTurn, drawBow, playSwing, weaponPoint } from './Aim';
 import { StrikeInk } from './StrikeInk';
-import { arrowPath, drawStep } from './Arrow';
+import { arrowPath, drawStep, echoRoom } from './Arrow';
 import { facingScale } from './Duel';
 import { biteCarry } from './Tear';
 import { captureTiming } from '../PaperCombat';
@@ -58,6 +58,17 @@ function attack(army: string, facing: string): RuntimeBank {
 }
 
 describe('painted weapons', () => {
+  it('lets light from an arrow run to the rim in every direction, including at a corner', () => {
+    for (const x of [-3.5,.5,3.5]) for (const y of [-3.5,.5,3.5]) {
+      for (let i=0;i<16;i++) {
+        const dx = Math.cos(i*Math.PI/8), dy = Math.sin(i*Math.PI/8);
+        const d = echoRoom(x,y,dx,dy);
+        expect(d).toBeGreaterThan(.4);
+        expect(Math.max(Math.abs(x+dx*d),Math.abs(y+dy*d))).toBeCloseTo(3.91);
+      }
+    }
+  });
+
   it('joins the early draw at its current frame and keeps late art out of the shot', async () => {
     const bank = drawBow(attack('black','S'))!;
     for (const [ms,done] of [[142,false],[200,false],[83,true]] as const) {

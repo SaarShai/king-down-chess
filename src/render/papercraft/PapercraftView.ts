@@ -1110,7 +1110,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
               let down!: () => void;
               const isDown = new Promise<void>(r => { down = r; });
               const floor = () => { if (live() && fx()) juice('landing-dust', { toSquare: victimSq, victim: victim.piece }); };
-              const blow = hit.dir && { ...hit.dir, flank, mode: defeatModeOf(piece), force: tier?.recoilScale ?? 1,
+              const blow = hit.dir && { ...hit.dir, flank, mode: defeatModeOf(piece), force: tier?.recoilScale ?? 1, endRank:victimSq<8 || victimSq>=56,
                 arrow: archer ? clearBehind(before.board,at,victimSq) : undefined, swing };
               void victim.piece.triggerCollapse(painted, { ...collapsePace(), blow, onFloor: floor, onDown: down }).then(() => { down(); gone(); });
               others.push(wait(isDown, 1800));

@@ -1,6 +1,6 @@
 import { Vector2, Vector3 } from 'three';
 import type { RuntimeBank } from '../../painted/character-runtime.mjs';
-import type { PaperPieceHandle } from '../types';
+import { TILE_SIZE, type PaperPieceHandle } from '../types';
 import type { PaperVfxEnv, PaperVfxInstance } from './PaperVfx';
 import type { Brush } from './StrikeInk';
 
@@ -124,6 +124,43 @@ function slipstream(air: Brush, hand: Vector2, tip: Vector2, path: ReturnType<ty
   }
 }
 
+/** Distance to the inside of the frame in the direction of a reflected streak. */
+export function echoRoom(x: number, y: number, dx: number, dy: number) {
+  return Math.max(0,Math.min(dx ? (3.91 - Math.sign(dx)*x)/Math.abs(dx) : Infinity,
+                           dy ? (3.91 - Math.sign(dy)*y)/Math.abs(dy) : Infinity));
+}
+
+// A few broad reflections open behind the target like the vanes of the
+// arrow. Narrow filings flash inside them, skate across a tile and go dark.
+const filings = Array.from({length:49},(_,i)=>{
+  const a = .85*Math.sin(2.4*i+.34) * (.32+.68*Math.abs(Math.sin(i*8.91)));
+  return { u:Math.cos(a), v:Math.sin(a), size:.89+.48*Math.cos(14.57*i),
+           life:184+131*Math.sin(31.27*i)**2, lag:70*Math.cos(i*21.71)**2 };
+});
+function through(floor: Brush, foot: Vector3, direction: number, ms: number) {
+  if (ms>=315) return;
+  const u=Math.cos(direction), v=Math.sin(direction);
+  const x=foot.x/TILE_SIZE, y=Math.min(3.59,-foot.z/TILE_SIZE+.47);
+  floor.tile(foot.x,-y*TILE_SIZE);
+  for (let i=0;i<filings.length;i++) {
+    const p=filings[i], wide=i<9;
+    const t=(ms+49-p.lag)/p.life;
+    if (t<=0 || t>=1) continue;
+    const f=1-t, age=1-f*f*f, shine=smooth(t*6)*f**1.23;
+    const dx=u*p.u-v*p.v, dy=v*p.u+u*p.v;
+    const room=echoRoom(x,y,dx,dy);
+    // A low angle sends the reflection farther along the file.
+    const d=Math.min(room,.75+1.76*p.size)*(.23+.77*age);
+    const w=wide ? .21*f : .011*p.size;
+    const length=d*(wide ? .95 : .052+.28*f*f);
+    const warm=i%5===1;
+    floor.streak(dx*(d-length),dy*(d-length),dx*length,dy*length,w,
+      wide ? 0x05b5bc : warm ? 0xffc557 : 0xccffe7,shine*(wide ? .29 : 1));
+    const glow=Math.min(3.97-Math.max(Math.abs(x+dx*d),Math.abs(y+dy*d)),(wide ? .67 : .092)*p.size);
+    if (glow>.05) floor.spot(dx*d,dy*d,glow,glow,warm ? 0xff6829 : 0x0be5b9,shine*(wide ? .4 : .73));
+  }
+}
+
 /** Use the moving card face for the shaft, including the rock and the body folding over.
  * The card mesh is registered at the feet. The parent includes the height correction. */
 export class Arrow {
@@ -160,6 +197,7 @@ export class Arrow {
     const line = arrowPath(hand,tip,flight,draw);
     const path = guide?.trace(air,hand,tip,ms,flight,draw) ?? line;
     if (ms<=0) this.bearing = path.angle;
+    if (ms>=0 && !guide) through(floor,victimFoot,this.bearing ?? path.angle,ms);
     const flex = ms<0 ? 0 : (.108*Math.sin(ms*.114)*Math.exp(-ms/85) - .54*fall)*(dx<0 ? -1 : 1);
     const angle = path.angle + flex, u = Math.cos(angle), v = Math.sin(angle);
     const { x,y } = path;
