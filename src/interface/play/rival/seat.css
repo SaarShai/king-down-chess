@@ -24,6 +24,18 @@
 }
 .play-game:not([data-rival]) .rival-seat { visibility: hidden; }
 
+/* The piece receives the light. Fade only the rail beyond the board, never the board or its sun. */
+.play-game > .rival-shade {
+  position: absolute; pointer-events: none; opacity: 0; z-index: 5;
+  inset: 0 0 auto; height: var(--board-y);
+  background: radial-gradient(ellipse 60% 97% at 50% 6%,#0207158f 15%, #03071643 73%, transparent);
+}
+.play-game[data-layout=wide] > .rival-shade {
+  left: calc(var(--board-x) + var(--board)); height: 100%;
+  background: radial-gradient(ellipse 75% 52% at 52% 8%, #03071367 12%, transparent 78%),
+    linear-gradient(#0206113b 15%, #02061132 50%, #02061122 84%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 24%);
+}
 .rival-seat {
   --size: min(31cqw, 126px, var(--rail-top) + var(--opp) - 6px);
   --shine: #ce63ff;
@@ -41,15 +53,15 @@
 .rival-seat img { width: 100%; height: auto; }
 .rival-seat::before, .rival-aura {
   content: ''; position: absolute; inset: -15% -48% 0;
-  background: radial-gradient(ellipse closest-side at 50% 55%, #ca9bfd 0%,#8036b174 48%, #5111614a 74%,transparent);
+  background: radial-gradient(ellipse closest-side at 50% 55%, #9e57bd 0%,#632d8774 44%, #260e394a 74%,transparent);
 }
 .rival-seat .rival-aura {
   inset: -7% -46% -7%;
   background: radial-gradient(ellipse closest-side at 50% 55%,#ffefdf 15%,var(--shine) 48%, transparent);
-  opacity: .06; transition: opacity .38s;
+  opacity: 0;
 }
-.rival-seat[data-active] .rival-aura { opacity: .5; }
-.rival-seat .rival-smoke { opacity: .68; }
+.rival-seat .rival-smoke { opacity: .48; }
+.rival-seat[data-active] .rival-stance { transform: translateY(2%) scale(1.04); }
 .rival-seat .rival-mist {
   inset: 8% auto auto -37%; width: 89%; height: 86%; transform-origin: 91% 86%;
   background: url('/ui/rival/wisp.webp') 50% 50% / contain no-repeat;
@@ -92,7 +104,7 @@
 .rival-seat[data-check=player] .rival-face { transform: translateY(-5%); }
 .rival-seat[data-check=player] .rival-eye { height: 30%; }
 .rival-seat[data-check=rival] { --shine: #ff6e57; }
-.rival-seat[data-check=rival] .rival-aura { opacity: .66; }
+.rival-seat[data-check=rival] .rival-aura { opacity: .08; }
 .rival-seat:is([data-hidden], [data-check=player]) span { animation-play-state: paused; }
 @keyframes rival-breathe { from { transform: scale(1); } to { transform: scale(1.013, 1.027); } }
 @keyframes rival-drift {
@@ -111,9 +123,11 @@
 :root[data-board-style=pixel] .rival-seat .rival-smoke, [data-symbols] .rival-seat .rival-smoke { display: none; }
 :is([data-board-style=pixel],[data-symbols],[data-motion=reduce]) .rival-seat span { animation: none; transition: none; }
 :is([data-board-style=pixel],[data-symbols],[data-motion=reduce]) .rival-seat .rival-neck { transform: none; }
+:is([data-board-style=pixel],[data-symbols],[data-motion=reduce]) .rival-seat .rival-stance { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   .rival-seat span { animation: none; transition: none; }
-  .rival-seat .rival-neck { transform: none; }
+  .rival-seat .rival-neck, .rival-seat[data-active] .rival-stance { transform: none; }
+  .play-game > .rival-shade { display: none; }
 }
 
 /* Each painting places the sword at the same pivot. The fingertip leads the stroke. */

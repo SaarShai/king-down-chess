@@ -33,7 +33,12 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
   const arm = art.cloneNode() as HTMLImageElement;
   pose.append(art, arm);
   const actions: Animation[] = [];
+  const trail: Animation[] = [];
+  function extinguish() {
+    for (const action of trail.splice(0)) action.cancel();
+  }
   function clear() {
+    extinguish();
     for (const action of actions.splice(0)) action.cancel();
   }
   let wide = false;
@@ -83,14 +88,14 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
       { transform: 'rotate(-15deg) scale(.55)' },
     ], duration), stance.animate([{ opacity: 0 }, { opacity: 0 }], duration));
     const flight = orderFlight(tip, { x, y }, piece.height);
-    const delay = 114 * rate;
-    actions.push(spark.animate(flight.map(({ x, y, angle }, i) => ({
+    const delay = 94 * rate;
+    trail.push(spark.animate(flight.map(({ x, y, angle }, i) => ({
       transform: `translate(${x}px, ${y}px) rotate(${angle}rad)`, opacity: i === 0 || i === flight.length - 1 ? 0 : .94,
-    })), { duration: 155 * rate, delay }),
-    tail.animate(flight.map(({ length }) => ({ transform: `scaleX(${length / 100})` })), { duration: 155 * rate, delay }));
+    })), { duration: 133 * rate, delay }),
+    tail.animate(flight.map(({ length }) => ({ transform: `scaleX(${length / 100})` })), { duration: 133 * rate, delay }));
     return true;
   }
-  return { order, clear, leave() {
+  return { order, clear, extinguish, leave() {
     clear(); observer.disconnect(); document.removeEventListener('visibilitychange', fit);
     spark.remove(); pose.remove();
   } };

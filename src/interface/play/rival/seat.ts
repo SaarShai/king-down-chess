@@ -1,6 +1,6 @@
 import { onDrama, type DramaEvents, type DramaMove } from '../drama';
 import { kingLabel } from '../texts';
-import { gaze } from './gaze';
+import { gaze, recoil } from './gaze';
 import { command } from './order';
 import './seat.css';
 
@@ -28,6 +28,8 @@ function portrait(table: HTMLElement, match: Match) {
   const was = title.textContent, difficulty = level.textContent;
   const root = part(row, 'seat');
   root.setAttribute('aria-hidden', 'true');
+  const shade = part(table, 'shade');
+  shade.setAttribute('aria-hidden', 'true');
   const light = part(root, 'aura'), smoke = part(root, 'smoke');
   part(smoke, 'mist'); part(smoke, 'mist');
   const stance = part(root, 'stance'), breath = part(stance, 'breath');
@@ -50,42 +52,51 @@ function portrait(table: HTMLElement, match: Match) {
     title.textContent = kingLabel(match.kings[1 - match.you], match.you ? 0 : 1);
     level.textContent = difficulty + ' Bot';
     table.dataset.rival = 'shadow';
-  }).catch(() => root.remove());
+  }).catch(() => { if (root.isConnected) leave(); });
 
   const animations = new Map<HTMLElement, Animation>();
+  function settle() {
+    orders.clear();
+    for (const anim of animations.values()) anim.cancel();
+    animations.clear();
+  }
   const hidden = () => {
     root.toggleAttribute('data-hidden', document.hidden);
-    if (document.hidden) {
-      orders.clear();
-      for (const anim of animations.values()) anim.cancel();
-    }
+    if (document.hidden) settle();
   };
   hidden();
   document.addEventListener('visibilitychange', hidden);
-  function gesture(node: HTMLElement, frames: Keyframe[], ms: number) {
+  table.addEventListener('pointerdown', settle, true);
+  table.addEventListener('keydown', settle, true);
+  function gesture(node: HTMLElement, frames: Keyframe[], ms: number, delay = 0) {
     const rate = pace();
     if (!rate) return;
     animations.get(node)?.cancel();
-    const anim = node.animate(frames, { duration: ms * rate, easing: 'ease-out' });
+    const anim = node.animate(frames, { duration: ms * rate, delay: delay * rate, easing: node === shade ? 'linear' : 'ease-out' });
     animations.set(node, anim);
   }
   function danger(check: Match['check']) {
     root.dataset.check = check == null ? '' : check === match.you ? 'player' : 'rival';
   }
   function turn(yours: boolean) {
-    if (yours) orders.clear();
+    settle();
     root.toggleAttribute('data-active', !yours);
   }
   function watch(move: DramaMove) {
-    const { across, down } = gaze(move, match.you === 1);
+    settle();
+    const { across, down } = gaze(move, match.you === 1, table.dataset.form === 'wide');
     neck.style.setProperty('--look', String(across));
     neck.style.setProperty('--dip', String(down));
     danger(move.check);
+    if (move.yours && move.captured.some(victim => victim.side !== match.you)) {
+      gesture(shade, [{ opacity: 0 }, { opacity: 1, offset: .18 }, { opacity: 1, offset: .55 }, { opacity: 0 }], move.piece === 'paladin' ? 1470 : 940);
+    }
   }
   function answer(move: DramaMove) {
     watch(move);
-    turn(false);
+    root.setAttribute('data-active', '');
     const attack = move.captured.length > 0;
+    gesture(light, [{ opacity: 0 }, { opacity: .35, offset: .45 }, { opacity: 0 }], 210);
     if (attack && !move.cast && orders.order(move.from)) return;
     gesture(stance, [
       { transform: 'none' }, { transform: 'translateY(4%) scale(.94)', offset: .17 },
@@ -93,24 +104,32 @@ function portrait(table: HTMLElement, match: Match) {
       { transform: 'none' },
     ], attack ? 760 : 530);
     gesture(head, [{ transform: 'none' }, { transform: 'translateY(11%) scale(1.12)', offset: .5 }, { transform: 'none' }], attack ? 780 : 480);
-    gesture(flare, [{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: .75, offset: .6 }, { opacity: 0 }], attack ? 860 : 490);
+    gesture(flare, [{ opacity: 0 }, { opacity: .8, offset: .38 }, { opacity: 0 }], attack ? 205 : 400);
   }
-  function blow({ yours, captured }: DramaEvents['contact']) {
-    const heavy = captured.piece !== 'pawn';
-    if (yours) {
-      gesture(stance, [{ transform: 'none' }, { transform: heavy ? 'translate(6%, -4%) rotate(8deg) scale(.88)' : 'translate(3%, -2%) rotate(4deg) scale(.95)', offset: .14 },
-        { transform: 'translateY(3%) rotate(-1deg)', offset: .52 }, { transform: 'none' }], heavy ? 890 : 510);
-      gesture(head, [{ transform: 'none' }, { transform: 'translate(7%, -3%) rotate(10deg)', offset: .21 }, { transform: 'none' }], 610);
-      gesture(hands, [{ transform: 'none' }, { transform: 'translateY(-2%) rotate(-2deg) scale(1.04)', offset: .26 }, { transform: 'none' }], 650);
-    }
-    gesture(smoke, [{ transform: 'none' }, { transform: 'translateY(-9%) scaleX(1.34)', opacity: 1, offset: .24 }, { transform: 'none' }], 780);
-    gesture(light, [{ opacity: 1, transform: 'scale(1.27)' }, { opacity: 0 }], 530);
+  function blow(hit: DramaEvents['contact']) {
+    orders.extinguish();
+    animations.get(light)?.cancel();
+    animations.get(flare)?.cancel();
+    if (!hit.animated) { settle(); return; }
+    const loss = recoil(hit);
+    if (!loss) return;
+    const { delay, heavy } = loss;
+    gesture(stance, [{ transform: 'none' }, { transform: heavy ? 'translate(2%, -2%) rotate(4deg) scale(.93)' : 'rotate(2deg) scale(.97)', offset: .21 },
+      { transform: 'translateY(2%) rotate(-1deg)', offset: .58 }, { transform: 'none' }], heavy ? 780 : 510, delay);
+    gesture(head, [{ transform: 'none' }, { transform: 'translate(4%, -2%) rotate(6deg)', offset: .21 },
+      { transform: 'translateY(8%) rotate(-4deg)', offset: .62 }, { transform: 'none' }], 760, delay);
+    gesture(eyes, [{ transform: 'none' }, { transform: 'scaleY(.23)', opacity: .14, offset: .19 },
+      { transform: 'scaleY(.55)', opacity: .38, offset: .67 }, { transform: 'none' }], 850, delay);
+    gesture(hands, [{ transform: 'none' }, { transform: 'translateY(-2%) rotate(-2deg) scale(1.04)', offset: .26 }, { transform: 'none' }], 650, delay);
+    gesture(smoke, [{ transform: 'none' }, { transform: 'translateY(5%) scaleX(.55)', opacity: .05, offset: .28 }, { transform: 'none' }], 930, delay);
   }
   function leave() {
     document.removeEventListener('visibilitychange', hidden);
-    for (const anim of animations.values()) anim.cancel();
+    table.removeEventListener('pointerdown', settle, true);
+    table.removeEventListener('keydown', settle, true);
+    settle();
     orders.leave();
-    root.remove(); delete table.dataset.rival;
+    root.remove(); shade.remove(); delete table.dataset.rival;
     title.textContent = was; level.textContent = difficulty;
   }
   danger(match.check);
