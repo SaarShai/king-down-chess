@@ -23,6 +23,11 @@
   background: linear-gradient(90deg, #e6d6a917, #f5c682a6 40%, transparent 41% 59%, #f5c682a6 60%, #e6d6a917);
 }
 .play-game:not([data-rival]) .rival-seat { visibility: hidden; }
+/* A narrow rail can leave just 76px for the Bot's turn. Keep the word whole. */
+.play-game[data-rival] .play-turn-buttons [data-turn-state=wait] { container: rival-wait / inline-size; }
+@container rival-wait (width < 5em) {
+  .play-game[data-rival] .play-turn [data-turn-state=wait] .play-wait-dots[data-step] { display: none; }
+}
 
 /* The piece receives the light. Fade only the rail beyond the board, never the board or its sun. */
 .play-game > .rival-shade {
