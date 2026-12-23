@@ -33,6 +33,8 @@ function page() {
     el: () => node(), DraftTurn: class { legal = []; steps = []; position = { board: [], turn: 0 }; }, startOf: () => fresh, firstSquare: () => 0, cpu: () => 1, cards: () => false,
     readSave: () => ({ save: null }), gameJSON: () => 'same', readStored: () => ({ save: { skill: 'club' }, resume: { game: match, draft: new at.DraftTurn(), player: 0 } }),
     writer: node({ blocked: false, load() {} }), saves: 0, save() { if (!at.gauntletActive) at.saves++; },
+    homeView: home, leaveHome() { at.homeView = undefined; }, scene: true, clearTry() { at.scene = false; }, STAYS: 'stays', SHEETS: 'sheets',
+    afterSheets: (_: unknown, ready: () => void) => { at.sheetClosed = ready; return () => { at.sheetClosed = undefined; }; }, tryDraftFromSearch: () => soft,
     loadBoardCode: () => boardCode.wait.then(() => { at.boardCode = { mountBoard: () => node({ ready: () => pictures.wait }) }; }),
     loadFinish: () => puzzleCode.wait.then(() => ({ mountFinish: (_: unknown, host: any) => ({ leave() {}, open: () => host.play({ game: puzzle, prompt: 'Checkmate in one.', boss: soft }, false) }) })),
     // The puzzle's own marks go on the new screen when the match starts (finish/run.ts).
@@ -43,8 +45,10 @@ function page() {
     get: (own, key) => key === Symbol.unscopables ? undefined : key in own ? own[key as string] : soft,
   });
   const real = new Function('page', `with (page) { ${code}; return { start, openTry, resumeGame, playPuzzle, homeTap }; }`)(scope);
-  const button = node(), press = { target: { closest: () => button } };
+  const button = node({ matches: () => false }), press = { target: { closest: () => button } };
+  const settings = { target: { closest: () => node({ matches: (names: string) => names === 'sheets' }) } };
   const taps = {
+    Settings() { real.homeTap(settings); },
     Continue(memory = false) { real.homeTap(press); real.resumeGame(button, memory); return match; },
     Play() { real.homeTap(press); void real.start(undefined, button, { ...newGame(), setup: 'pieces', level: 'club', sideChoice: 'light', options: {}, player: 0 }, { quick: true }); return fresh; },
   };
@@ -80,6 +84,32 @@ it('opens the puzzle of a link when nobody taps, and gives a second tap on Conti
   const match = twice.taps.Continue(); twice.taps.Continue();
   for (const step of steps) { twice[step].open(); await settle(); }
   twice.stands(match);
+});
+
+it.each([0, 1, 2])('keeps Home whole for Settings, and opens the scene when the sheet has closed: after %i of 3 loads', async loaded => {
+  const p = page();
+  void p.real.openTry(soft);
+  for (const step of steps.slice(0, loaded)) { p[step].open(); await settle(); }
+  p.taps.Settings();
+  for (const step of steps.slice(loaded)) { p[step].open(); await settle(); }
+  // The account code finds this Home and shows Sign in, and Settings opens only on the Play route.
+  expect({ home: !!p.at.homeView, page: p.at.document.body.dataset.page, route: p.at.shell.route.place, puzzle: p.at.gauntletActive })
+    .toEqual({ home: true, page: 'home', route: 'play', puzzle: false });
+  p.at.sheetClosed(); await settle();
+  p.stands(p.puzzle);
+  expect(p.at.homeView).toBeUndefined();
+});
+
+it('forgets the scene when the player closes Settings and starts a match', async () => {
+  const p = page();
+  void p.real.openTry(soft);
+  p.taps.Settings();
+  expect(p.at.scene).toBe(true); // A reload opens it.
+  const match = p.taps.Continue();
+  expect(p.at.sheetClosed).toBeUndefined();
+  expect(p.at.scene).toBe(false);
+  for (const step of steps) { p[step].open(); await settle(); }
+  p.stands(match);
 });
 
 it('never continues the puzzle as the match that Home kept in memory', async () => {

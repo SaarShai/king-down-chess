@@ -33,7 +33,7 @@ const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-ki
 // Match sources because the small board and the old full board share a filename.
 const legacyStone = (file: OutputBundle[string]) => file.type === 'asset' && file.originalFileNames?.some(path =>
   path === 'docs/2d-first-pieces/board-art/stone-board.webp' || path === 'src/plugin/assets/stone-control.webp');
-const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|(?:foley|crowd|voices|music)\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
+const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|(?:foley|crowd|cast|music)\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
 const launchPublic = /^(?:ui\/(?:(?:pieces|marks|card-faces|hand)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
 // Old custom-piece saves still load their figures from ui/workshop. They use the runtime cache.
 const excludedPublic = /^(?:review\/king-down-demo\.mp4|interface\/(?:home-hero-[\w-]+|computer-king-[123]-(?:192|384))\.webp)$/;

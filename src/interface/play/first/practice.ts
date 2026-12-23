@@ -174,6 +174,8 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
   queueMicrotask(() => { if (!closed) void open(); });
   return {
     moved() {}, ended() {},
+    // The strip shows Skip in the place of Home, so the Menu has Home.
+    menuHome: origin === 'play' && !!host.bot,
     get sealCursor() { return extra?.archer ?? round.cursor; },
     sealLine(turn: DraftTurn, square: number | null): [string, string] | undefined {
       if (round.index === 2 && !round.replyPlayed && !error && !turn.length && square == null) {

@@ -208,3 +208,7 @@ it('Home offers Sign in beside Settings only to a signed-out player of a build w
   expect(offered('failed', undefined, '{"access_token":"a"}')).toBe(false);
   expect(offered('failed', undefined, null, {})).toBe(false);
 });
+
+it('keeps the full Home and its Practice button under a status note', () => {
+  expect(source).toContain('const cover = !hasGame && !rows.length && !offer;');
+});
