@@ -1,5 +1,5 @@
 import { kingDisplayName } from '../../king-label';
-import { adjacent, mercyLimit } from './power-refusal';
+import { adjacent, mercyCheck } from './power-refusal';
 import { checkersOf } from '../../move-text';
 import { boardStates } from '../../render/effects/states';
 import type { PlainMarks } from '../../render/plain-marks';
@@ -321,7 +321,7 @@ export function checkLines(rules: GameRules, pos: Position, viewer: Color = 0, r
     if (mercy) {
       const index = attackers.indexOf(mercy);
       lines.splice(index, 1);
-      lines.unshift(`Check from the ${nameOf(pos.board[mercy.sq])} on ${sqName(mercy.sq)}.`, mercyLimit);
+      lines.unshift(`Check from the ${nameOf(pos.board[mercy.sq])} on ${sqName(mercy.sq)}.`, mercyCheck);
     }
     return lines;
   });

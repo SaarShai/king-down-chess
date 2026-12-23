@@ -3,6 +3,7 @@ import { G, K, P, colorOf, file, rank, typeOf } from '../../rules/engine';
 import type { DraftTurn } from './turn';
 
 export const mercyLimit = 'With Mercy, your King captures only pawns and Guards.';
+export const mercyCheck = 'With Mercy, your King cannot capture it.';
 export const adjacent = (a: number, b: number) => Math.max(Math.abs(file(a) - file(b)), Math.abs(rank(a) - rank(b))) === 1;
 
 /** Only after legal targets have had their turn. An armed card has its own capture rules. */

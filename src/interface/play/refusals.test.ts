@@ -83,7 +83,7 @@ it.each([
 
 it('explains adjacent Mercy checks and two-square Death Touch, and leaves pawn captures legal', () => {
   const lines = (d: DraftTurn) => checkLines(d.game.context, d.position).lines.join(' ');
-  expect(lines(powered('8/8/8/8/8/8/4k3/R3K3', 'Mercy', 'Darkness'))).toBe('Check from the King on e2. With Mercy, your King captures only pawns and Guards.');
+  expect(lines(powered('8/8/8/8/8/8/4k3/R3K3', 'Mercy', 'Darkness'))).toBe('Check from the King on e2. With Mercy, your King cannot capture it.');
   expect(lines(powered('8/8/8/8/8/4k3/8/R3K3', 'Mercy', 'DeathTouch'))).toContain('Death Touch');
   const pawn = powered('7k/8/8/8/8/8/4p3/R3K3', 'Mercy', 'Darkness');
   expect(lines(pawn)).toContain('Darkness');
