@@ -2070,7 +2070,7 @@ function playReply(steps: readonly ReplayStep[], view: Board, live = false) {
 /** A card's finale where it changed the board, for both players (cast.ts); none on a hidden page or after the game end. */
 function castBeat(move: Move, before: Position) {
   casting?.cancel();
-  const cast = document.hidden || ended ? undefined : castOf(move, before);
+  const cast = document.hidden || ended || (boardStyle === 'paper' && decreeOf(move)) ? undefined : castOf(move, before);
   casting = cast && castIn(cast.family, cast.squares.map(square => cells[square]), () => [...detail.querySelectorAll('.play-turn-state'), nodes.title]);
 }
 /** A page that becomes hidden ends the beat: a quick tab switch does not resume it part drawn. */

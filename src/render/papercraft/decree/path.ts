@@ -6,6 +6,28 @@ export function ramp(v: number) {
 
 export interface Point { x: number; y: number }
 
+/** Meet the nearest corner of each stone. Between them, follow only seams on the board.
+ * A tie can travel round either side of a tile, so the advancing front forks and rejoins. */
+export function seams(from: number, to: number, flipped: boolean, across: boolean): Point[] {
+  const sign = flipped ? -1 : 1;
+  const centre = (square: number) => ({ x: ((square&7)-3.5)*sign, y: ((square>>3)-3.5)*sign });
+  const a = centre(from), b = centre(to);
+  if (from===to) return [a];
+  const dx = Math.sign(b.x-a.x), dy = Math.sign(b.y-a.y);
+  const side = (v: number) => Math.abs(v)===3.5 ? -Math.sign(v) : across ? sign : -sign;
+  let x = a.x+.5*(dx || side(a.x)), y = a.y+.5*(dy || side(a.y));
+  const travelX = Math.max(0,Math.abs(b.x-a.x)-1), travelY = Math.max(0,Math.abs(b.y-a.y)-1);
+  const points=[a,{x,y}];
+  for (let i=0,j=0; i<travelX || j<travelY;) {
+    const diff = (2*i+1)*travelY-(2*j+1)*travelX;
+    if (diff<0 || (diff===0 && across)) { x+=dx; i++; }
+    else { y+=dy; j++; }
+    points.push({x,y});
+  }
+  points.push(b);
+  return points;
+}
+
 /** Curve from a painted source to a moving point on a piece. The tangent orients each strip. */
 export function arc(a: Point, b: Point, bend: number, t: number) {
   const x = b.x-a.x, y = b.y-a.y;

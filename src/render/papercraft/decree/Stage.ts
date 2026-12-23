@@ -1,15 +1,20 @@
 import type { GameRules } from '../../../game-rules';
-import { decreeOf } from '../../../interface/play/cast';
+import { decreeOf, hasDecree } from '../../../interface/play/cast';
 import { onDrama } from '../../../interface/play/drama';
-import type { Move, Position } from '../../../rules/engine';
+import { colorOf, K, typeOf, type Move, type Position } from '../../../rules/engine';
 import type { PaperBoardScene } from '../PaperBoardScene';
 import { squareToWorld, TILE_SIZE, type PaperPieceHandle } from '../types';
-import { BURN, FIRE, brand, impactFire, openBurn } from './Fire';
+import { FIRE, brand, impactFire, openBurn, painting } from './Fire';
+import { Caster } from './Crown';
+import { FLAME, forge, ignite } from './Flame';
 import { Paint } from './Paint';
-import { visibleScars, type Scar } from './path';
+import { seams, visibleScars, type Point, type Scar } from './path';
 
 interface Cast {
   move: Move;
+  name: NonNullable<ReturnType<typeof decreeOf>>;
+  king?: Caster;
+  routes: Point[][];
   ply: number;
   actor?: PaperPieceHandle;
   pace: number;
@@ -33,7 +38,7 @@ export class Stage {
     this.stop = [
       scene.registerTick(dt => this.tick(dt*1000)),
       onDrama('moveCommitted', e => {
-        if (this.animated && e.cast?.name==='Burn' && !scene.reducedMotion && !document.hidden) {
+        if (this.animated && e.cast && hasDecree(e.cast.name) && !scene.reducedMotion && !document.hidden) {
           this.pulse = { square: e.to, ms: 0 };
           scene.requestRender();
         }
@@ -47,8 +52,12 @@ export class Stage {
     if (context!==this.context) {
       this.reset();
       this.context = context;
-      if (context.rules.hands.some(h => h.includes('Burn'))) {
-        this.paint.load(FIRE); this.paint.load(BURN);
+      const {hands,kings}=context.rules;
+      for (const hand of hands) for (const name of hand) if (hasDecree(name)) {
+        this.paint.load(FIRE); this.paint.load(painting(name));
+      }
+      if (kings.some(k => k && hasDecree(k.power))) {
+        this.paint.load(FIRE); this.paint.load(FLAME);
       }
     }
     this.scars = visibleScars(this.scars,pos.ply);
@@ -56,19 +65,32 @@ export class Stage {
   }
 
   begin(before: Position, move: Move, speed: number) {
-    if (!decreeOf(move)) return;
+    const name=decreeOf(move);
+    if (!name) return;
     const pace = speed*(this.seen ? .6 : 1);
     this.seen = this.animated = true;
-    const cast: Cast = { move, ply: before.ply+1, actor: this.scene.getPiece(move.from), pace, time: 0 };
+    const cast: Cast = { move, name, ply: before.ply+1, actor: this.scene.getPiece(move.from), routes: [], pace, time: 0 };
+    if (!this.context?.rules.hands[before.turn].length) {
+      const square = before.board.findIndex(v=>typeOf(v)===K && colorOf(v)===before.turn);
+      if (square>=0) {
+        cast.king = new Caster(square,before.turn,FLAME,this.scene.getPiece(square));
+        cast.routes = [true,false].map(across => seams(square,move.from,this.scene.flipped,across));
+      }
+    }
     this.active = cast;
     this.scene.requestRender();
     return {
-      lead: 290*pace,
+      lead: (cast.king ? 419 : 290)*pace,
       hit: (square: number) => {
         if (this.active!==cast || cast.impact!=null) return;
         cast.impact = cast.time;
+        cast.king?.restore();
         this.mark(square,cast.ply);
         this.scene.pulseTileDip(square);
+        if (!move.captures.length) {
+          const from=squareToWorld(move.from,this.scene.flipped), to=squareToWorld(square,this.scene.flipped);
+          this.scene.kickCamera(name==='Strike' ? .52 : .28,to.x-from.x,to.z-from.z);
+        }
         this.draw(cast);
       },
     };
@@ -99,10 +121,13 @@ export class Stage {
   }
 
   private draw(cast: Cast) {
-    const p = this.paint, {move,actor,time,impact} = cast;
-    p.start(p.get(FIRE));
-    if (impact==null) openBurn(p,actor,move.from,move.to,time);
-    else impactFire(p,move.from,move.to,time-impact);
+    const p = this.paint, {move,actor,time,impact,king} = cast;
+    p.start(p.get(FIRE),king ? p.get(king.art) : null);
+    if (impact==null) {
+      if (king) ignite(p,king,cast.routes,actor,move.from,move.to,time);
+      else openBurn(p,actor,move.from,move.to,time,cast.name);
+    } else if (move.captures.length) impactFire(p,move.from,move.to,time-impact);
+    else forge(p,move.from,move.to,time-impact);
     p.finish();
   }
 
@@ -128,6 +153,7 @@ export class Stage {
   skip() {
     if (!this.active && !this.pulse) return;
     const c=this.active;
+    c?.king?.restore();
     if (c && c.impact==null) this.mark(c.move.to,c.ply);
     this.active = this.pulse = undefined;
     this.paint.clear();
@@ -139,6 +165,7 @@ export class Stage {
   }
 
   dispose() {
+    this.active?.king?.restore();
     this.stop.forEach(stop => stop());
     this.paint.dispose();
   }

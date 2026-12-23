@@ -12,10 +12,13 @@ export class Paint {
   readonly ink: StrikeInk;
   readonly front: Prints;
   readonly back: Prints;
+  readonly portrait: Prints;
   readonly stone: Prints;
   readonly mural: Mural;
   private readonly vec = new T.Vector3();
   private readonly inverse = new T.Quaternion();
+  private readonly view = new T.Quaternion();
+  private readonly eye = new T.Vector3();
 
   constructor(readonly scene: PaperBoardScene) {
     this.layer.name = 'decree';
@@ -26,6 +29,7 @@ export class Paint {
     this.mural = new Mural(this.screen);
     this.front = new Prints(this.screen, 26, false);
     this.back = new Prints(this.screen, 3, true);
+    this.portrait = new Prints(this.screen, 23, false);
     this.stone = new Prints(this.layer, 1, true);
     this.stone.mesh.rotation.x = -Math.PI/2;
     this.stone.mesh.scale.setScalar(TILE_SIZE);
@@ -53,18 +57,27 @@ export class Paint {
     return texture?.image ? texture : null;
   }
 
-  start(atlas: T.Texture | null) {
+  start(atlas: T.Texture | null, portrait: T.Texture | null = null) {
     this.ink.start();
     this.ink.air.at(0,0,0);
     this.screen.quaternion.copy(this.layer.getWorldQuaternion(this.inverse).invert().multiply(this.scene.camera.quaternion));
     this.inverse.copy(this.screen.quaternion).invert();
+    this.eye.copy(this.scene.camera.position).sub(this.layer.getWorldPosition(this.vec))
+      .applyQuaternion(this.view.copy(this.scene.camera.quaternion).invert()).divideScalar(TILE_SIZE);
     this.front.start(atlas); this.back.start(atlas);
+    this.portrait.start(portrait);
     this.mural.hide();
   }
 
   /** Camera plane in squares, in the same frame as the board's recoil and depth buffer. */
   point(x: number, y: number, z: number) {
     return this.vec.set(x,y,z).applyQuaternion(this.inverse).divideScalar(TILE_SIZE).clone();
+  }
+
+  /** Follow the sight line to the plane of the foreground artwork, including foreshortening. */
+  project(point: T.Vector3) {
+    const scale = this.eye.z/(this.eye.z-point.z);
+    return point.sub(this.eye).multiplyScalar(scale).add(this.eye);
   }
 
   at(square: number) {
@@ -74,18 +87,18 @@ export class Paint {
 
   finish() {
     this.ink.finish();
-    this.front.finish(); this.back.finish();
+    this.front.finish(); this.back.finish(); this.portrait.finish();
     this.scene.requestRender();
   }
 
   clear() {
-    this.ink.clear(); this.front.hide(); this.back.hide(); this.mural.hide();
+    this.ink.clear(); this.front.hide(); this.back.hide(); this.portrait.hide(); this.mural.hide();
     this.scene.requestRender();
   }
 
   dispose() {
     this.layer.removeFromParent();
-    this.front.dispose(); this.back.dispose(); this.stone.dispose(); this.mural.dispose();
+    this.front.dispose(); this.back.dispose(); this.portrait.dispose(); this.stone.dispose(); this.mural.dispose();
     this.ink.dispose();
     for (const t of this.textures.values()) t.dispose();
     this.textures.clear();
