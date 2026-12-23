@@ -34,12 +34,14 @@
     inset-inline: 0; inset-block-end: 0;
   }
 
-  /* the battlement rides on the middle of the beam where there is room (phone, tablet). It hangs from the board, so it follows the game under a puzzle header */
-  .play-game[data-layout=portrait][data-form=tall] .play-board::before {
-    content: ''; position: absolute; z-index: 1; pointer-events: none; left: 50%; translate: -50% 0; width: calc(var(--c) * 5.6); aspect-ratio: 420/53;
-    top: calc(var(--board) + var(--drop) - var(--c) * .5); background: url('./crest.webp') 50% / 100% 100% no-repeat;
+  /* the battlement rides on the middle of the beam where there is room (phone, tablet). It is fixed, so it adds the notch and, in a puzzle, the header */
+  .play-game[data-layout=portrait][data-form=tall] .play-own::before {
+    content: ''; position: fixed; z-index: 0; pointer-events: none; left: 50%; translate: -50% 0; width: calc(var(--c) * 5.6); aspect-ratio: 420/53;
+    top: calc(var(--game-top, var(--safe-top, 0px)) + var(--board-y) + var(--board) + var(--drop) - var(--c) * .5); background: url('./crest.webp') 50% / 100% 100% no-repeat;
     filter: drop-shadow(0 2px 2px #0008);
   }
+
+  .play-game[data-puzzle] { --game-top: calc(var(--safe-top) + var(--gauntlet-bar)); }
 
   /* the words start below the beam. The last move keeps its 44px tap area, which reaches a little under the line above */
   .play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true],[data-state=result],[data-state=choice]) > .play-reader:not([data-floating=true]) {
