@@ -20,6 +20,7 @@ import { openRecording } from './match-replay';
 import { armyGroups, pieceFinder } from './piece-finder';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
+import { boardPress } from './board-press';
 import { pointRule, type PointRule } from './point-rule';
 import { bindNameSquares, namesControl, pieceLabels } from './piece-names';
 import { showGuides, turnGuides, type Guides } from './turn-guides';
@@ -1649,15 +1650,12 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   const host = boardHost;
   const grid = el('div', 'play-grid'); grid.setAttribute('role', 'grid'); grid.setAttribute('aria-label', text.title); grid.setAttribute('aria-description', text.shortcuts);
   if (progressiveArt && !keep) grid.inert = true;
-  // The papercraft board takes a tap at pointerup; the click of the same tap must not count again. The event stamp
-  // holds when the pointerup handler is slow (an Ice Wall mark takes about 0.7 s with software WebGL), the clock does not.
-  let lastBoardPointerUp = 0, lastBoardPointerUpStamp = -Infinity;
+  const sameTap = boardPress(boardBox);
   // A touch hits the 3D picker. Focusing the flat button underneath can select a
   // different square for the keyboard and force two full style passes on release.
   grid.addEventListener('pointerdown', event => {
     if (event.pointerType === 'touch' && event.isPrimary && host.dataset.engine === 'papercraft') event.preventDefault();
   });
-  boardBox.addEventListener('pointerup', event => { lastBoardPointerUp = performance.now(); lastBoardPointerUpStamp = event.timeStamp; }, true);
   cells = Array.from({ length: 64 }, (_, square) => {
     const cell = el('button', 'play-square'); cell.type = 'button'; cell.tabIndex = square === cursor ? 0 : -1;
     cell.dataset.square = String(square); cell.dataset.dark = String(((square % 8) + (square >> 3)) % 2 === 0);
@@ -1669,7 +1667,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (rankLabelColumn(square, player)) cell.dataset.rank = sqName(square)[1]; cell.setAttribute('role', 'gridcell');
     cell.addEventListener('focus', () => { cells[cursor].tabIndex = -1; cursor = square; cell.tabIndex = 0; });
     cell.addEventListener('click', event => {
-      if (boardHost.dataset.engine === 'papercraft' && event.detail > 0 && (performance.now() - lastBoardPointerUp < 120 || event.timeStamp - lastBoardPointerUpStamp < 120)) return;
+      if (boardHost.dataset.engine === 'papercraft' && sameTap(event)) return;
       moveCursor(square); tap(square);
     });
     cell.addEventListener('pointerenter', event => {
