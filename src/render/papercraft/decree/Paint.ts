@@ -214,15 +214,15 @@ export class Prints {
     this.n += 6;
   }
 
-  print(cell: number, x: number, y: number, w: number, h: number, angle: number, a: number, shiftU = 0) {
+  print(cell: number, x: number, y: number, w: number, h: number, angle: number, a: number, shiftU = 0, spanU?: number) {
     if (a<=.001 || this.n+24>this.data.length) return;
     const c = Math.cos(angle)*.5, s = Math.sin(angle)*.5;
     const u = cell<0 ? 0 : (cell%2)*.5+.003+shiftU, v = cell<0 ? 0 : cell<2 ? .503 : .003;
     const span=cell<0 ? 1 : .494;
     const ux = c*w, uy = s*w, vx = -s*h, vy = c*h;
     this.point(x-ux-vx,y-uy-vy,u,v,a);
-    this.point(x+ux-vx,y+uy-vy,u+span,v,a);
-    this.point(x+ux+vx,y+uy+vy,u+span,v+span,a);
+    this.point(x+ux-vx,y+uy-vy,u+(spanU??span),v,a);
+    this.point(x+ux+vx,y+uy+vy,u+(spanU??span),v+span,a);
     this.point(x-ux+vx,y-uy+vy,u,v+span,a);
   }
 
