@@ -1043,7 +1043,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const mirrorVfx = powerVfxs.find(id => id === 'card-mirrorb') ?? null;
     const powerVfx = powerVfxs.find(id => id !== 'card-mirrorb') ?? mirrorVfx;
     const kingPower = playsElementCue(action, powerVfx, mirrorVfx);
-    const strikeVfx = resolveStrikeVfx(piece, vfx.hasTimeline);
+    const strikeVfx = resolveStrikeVfx(sheet.kind === 'ranged-capture' ? 'archer' : piece, vfx.hasTimeline);
     let burstShown = false, mirrorShown = false;
     // A spent power (a King power or a card) or a King-design timeline plays the element's cue with it.
     const showPower = () => { burstShown = true; if (kingPower) cues.kingElement(design); };
@@ -1167,7 +1167,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           if (piece==='paladin' && !(armed && gesture())) void mover.piece.play(stillFor(mover),{ immediate:true });
           const contactMs = (archer ? FEEL.archer.leadMs : 300) * factor();
           // The blow: the beat's held frame and thump; a Beast bite by its place in the chain (tiers 1, 2, 3).
-          const beat = contacts[i], tier = piece === 'beast' && step.kind !== 'shove' ? beastComboChoreography(combo + i) : null;
+          const beat = contacts[i], tier = piece === 'beast' && !ranged && step.kind !== 'shove' ? beastComboChoreography(combo + i) : null;
           const hit = { hitStopMs: tier?.hitStopMs ?? beat?.hitStopMs ?? chore.hitStopMs, thump: tier?.cameraThump ?? beat?.thump ?? chore.cameraThump, dir: beat?.dir };
           const swing = piece==='knight' || piece==='paladin';
           const flank = hit.dir && fallSpace(before.board, victimSq, scene.flipped, hit.dir, swing);
