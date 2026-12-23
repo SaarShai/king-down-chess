@@ -103,6 +103,31 @@ it('shows Practice progress even before the first Learn visit without writing a 
   expect(setItem).not.toHaveBeenCalled();
 });
 
+it('marks a later Daily only after a visit and clears the dot on opening, before the first move', async () => {
+  const { storedDailyProgress } = await import('./home');
+  const { dailyHistory } = await import('../../puzzles/daily-history');
+  const saved = new Map<string, string>(), setItem = vi.fn((key: string, value: string) => saved.set(key, value));
+  vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem });
+  const first = new Date(2026, 11, 19), later = new Date(2026, 11, 23);
+  const history = dailyHistory();
+  expect(await storedDailyProgress(first)).toBeUndefined();
+  history.open(first); // A preview reads the set without saving it.
+  expect(await storedDailyProgress(later)).toBeUndefined();
+  expect(setItem).not.toHaveBeenCalled();
+  history.save(history.open(first));
+  expect(await storedDailyProgress(first)).toBeUndefined();
+  expect(await storedDailyProgress(later)).toEqual({ ready: true });
+  history.save(history.open(later));
+  expect(await storedDailyProgress(later)).toBeUndefined();
+  expect(await storedDailyProgress(new Date(2026, 11, 18))).toBeUndefined();
+});
+
+it('does not infer a Daily visit from damaged storage', async () => {
+  const { storedDailyProgress } = await import('./home');
+  vi.stubGlobal('localStorage', { getItem: () => '{' });
+  expect(await storedDailyProgress(new Date(2026, 11, 23))).toBeUndefined();
+});
+
 it('shows the Daily tick and partial seal for their local date only', async () => {
   const { storedDailyProgress } = await import('./home');
   const date = new Date(2026, 11, 22, 23, 59), midnight = new Date(2026, 11, 23);
@@ -111,10 +136,10 @@ it('shows the Daily tick and partial seal for their local date only', async () =
   expect(await storedDailyProgress(date)).toBeUndefined();
   run = recordSolve(run, date);
   expect(await storedDailyProgress(date)).toEqual({ label: 'Seal 2 of 3' });
-  expect(await storedDailyProgress(midnight)).toBeUndefined();
+  expect(await storedDailyProgress(midnight)).toEqual({ ready: true });
   run = recordSolve(recordSolve(run, date), date);
   expect(await storedDailyProgress(date)).toEqual({ until: midnight.getTime() });
-  expect(await storedDailyProgress(midnight)).toBeUndefined();
+  expect(await storedDailyProgress(midnight)).toEqual({ ready: true });
 });
 
 it.each([false, true])('keeps the Daily progress on Home if the device refuses writes (reads blocked: %s)', async blocked => {
@@ -129,7 +154,7 @@ it.each([false, true])('keeps the Daily progress on Home if the device refuses w
   expect(await storedDailyProgress(date)).toEqual({ label: 'Seal 2 of 3' });
   history.save(recordSolve(recordSolve(first, date), date));
   expect(await storedDailyProgress(date)).toEqual({ until: midnight.getTime() });
-  expect(await storedDailyProgress(midnight)).toBeUndefined();
+  expect(await storedDailyProgress(midnight)).toEqual({ ready: true });
 });
 
 it('keeps the valley edges covered at the limits of pointer travel and tilt', async () => {

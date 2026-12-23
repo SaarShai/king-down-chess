@@ -108,6 +108,7 @@ The cards Freeze, Ice Wall, Strike, Haste, Flight, Sacrifice and Leap have the e
 Everyone sees the same three puzzles on the same local date. A wrong move costs one heart. You can keep trying at zero hearts.
 
 At midnight, a new set opens. If you are playing, finish your set or leave it for later.
+After your first visit, a dot on Daily shows when three new puzzles are ready. Opening the set clears the dot.
 Open **Earlier sets** from the start or result to continue with the same seals and hearts.
 Finish the Daily to add its date to your streak. If midnight passes during play, that finish still counts for the date you started.
 Playing from Earlier sets never changes your streak. Home ticks only the set for the current date.
