@@ -139,7 +139,7 @@ it('shows the opponent’s paintings in deal order and keeps the rule for a used
     cardArt: (side: number, index: number) => `${side}/${hand[index]}`, decorativeImage: (_image: unknown, src: string) => src,
   };
   bind(['rivalCardsModel'], scope);
-  (scope as typeof scope & { rivalCardsModel(m: object, res: object): void }).rivalCardsModel({}, { name: 'Bot Brain’s cards' });
+  (scope as typeof scope & { rivalCardsModel(m: object, res: object): void }).rivalCardsModel({}, { name: 'Bot’s cards' });
   const rows = button.mock.results.map(result => result.value as ReturnType<typeof button>);
   expect(rows.map(row => row.prepend.mock.calls[0]?.[0])).toEqual(hand.map(id => '1/' + id));
   expect(rows.filter(row => row.dataset.spent === 'true').map(row => row.name)).toEqual(['Flight']);

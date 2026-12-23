@@ -307,6 +307,10 @@ body:has(.kd-daily-chronicle) .kd-daily-hud { visibility: hidden; }
 body:has(.kd-daily-hud:not([data-rival])) .play-opponent-group { display: none; }
 body:has(.kd-daily-hud:not([data-rival])) .play-game .play-opp::before, body:has(.kd-daily-hud:not([data-rival])) .play-game .play-opp::after { content: none; }
 .play-game[data-puzzle] .play-opp .opponent-clock { display: none; }
+/* After a Daily reply, give the check and named move the space of the empty turn summary. */
+.play-game[data-puzzle=daily][data-layout=portrait][data-form=tall][data-has-history=true]:has(.play-turn-slip[hidden]):has(.play-reader[data-has-live-info=true]) {
+  --rack-start: calc(var(--turn-top) - var(--hand-clearance) - var(--rack-height));
+}
 .play-game[data-puzzle] .play-reader .play-instruction { font-weight: 700; color: var(--parchment); }
 .play-game[data-puzzle] .play-toast {
   background: #2c2720; border: 1px solid #f8c67888; border-radius: 13px; box-shadow: 0 6px 16px #00101485; color: var(--parchment);

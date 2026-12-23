@@ -170,7 +170,7 @@ for (const channel of ['webkit', 'chromium']) {
       await noDialog(page);
       await newGame(page).click();
       await oneDialog(page, setup);
-      assert.equal(await setup.getByRole('radio', { name: 'Bot Brain' }).getAttribute('aria-checked'), 'true');
+      assert.equal(await setup.getByRole('radio', { name: 'Bot' }).getAttribute('aria-checked'), 'true');
       await page.keyboard.press('Escape');
       await noDialog(page);
       await button(home(page), 'Guide').click();

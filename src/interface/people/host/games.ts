@@ -1,4 +1,5 @@
 import type { InboxEntry, InvitationRow, View } from '../../../match/protocol';
+import { levelName, levelOf } from '../../play/saved';
 import { DraftTurn } from '../../play/turn';
 import { savedPreview, type SavedPreview } from '../../play/mini-board';
 import { replicaOf, positionOf } from '../replica';
@@ -41,7 +42,7 @@ function turnState(view: Pick<View, 'status' | 'kind' | 'deadline_at' | 'turn' |
 /** The other games that wait for this player, in the order of the cards on Home. */
 export function waitingGames(rows: InboxEntry[], except: string): { id: string; name: string }[] {
   const games = rows.filter(row => row.game_id !== except)
-    .map(row => ({ id: row.game_id, name: row.opponent?.deleted ? 'Deleted player' : row.opponent?.computer ? 'Bot Brain' : row.opponent?.handle ?? 'A player',
+    .map(row => ({ id: row.game_id, name: row.opponent?.deleted ? 'Deleted player' : row.opponent?.computer ? levelName(levelOf(row.level)) : row.opponent?.handle ?? 'A player',
       mine: turnState(row).mine, ready: row.action === 'ready', deadline: row.deadline_at, state: row.status }))
     .filter(row => row.mine || row.state === 'setup' && row.ready)
     .sort(gameOrder);
@@ -81,7 +82,7 @@ export function gameOrder(a: Ordered, b: Ordered): number {
   const rank = (game: Ordered) => game.mine || game.state === 'setup' ? 0 : game.invite ? 1 : game.state === 'playing' ? 2 : game.state === 'finished' ? 3 : 4;
   return rank(a) - rank(b) || (a.deadline ? Date.parse(a.deadline) : Infinity) - (b.deadline ? Date.parse(b.deadline) : Infinity) || 0;
 }
-/** The game cards of Home, from games in `gameOrder`: a turn that can run out, a win to claim, Bot Brain (undefined), then the rest. */
+/** The game cards of Home, from games in `gameOrder`: a turn that can run out, a win to claim, Bot (undefined), then the rest. */
 export function cardOrder<T extends Pick<PersonGame, 'mine' | 'deadline'>>(games: readonly T[], bot: boolean, now = Date.now()): (T | undefined)[] {
   const group = (game: T) => !game.mine || !game.deadline ? 'rest' : Date.parse(game.deadline) > now ? 'turn' : 'claim';
   const of = (name: string) => games.filter(game => group(game) === name);
@@ -94,8 +95,7 @@ export function deadlineLine(deadline: string | null, now = Date.now()) {
 
 /** System copy on a person game keeps the same rules, with the correct opponent words. */
 export const personWords = (line: string) =>
-  line.replace(/\bThe Bot Brain\b/g, 'The opponent').replace(/\bthe Bot Brain\b/g, 'the opponent')
-    .replace(/\bBot Brain\b/g, 'Opponent').replace(/\bbot brain\b/g, 'opponent')
+  line.replace(/\bThe Bot\b/g, 'The opponent').replace(/\bthe Bot\b/g, 'the opponent')
     .replace(/\bBot\b/g, 'Opponent').replace(/\bbot\b/g, 'opponent').replaceAll('End turn', 'Send');
 
 const TIME_UP = 'Your time to move is up.';

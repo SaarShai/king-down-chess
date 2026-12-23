@@ -48,7 +48,7 @@ export const recoveryText = {
   switch: 'Switch account', switchLine: (name: string) => `We sign out ${name} on this device. Then you sign in with the other account.`, cancel: 'Cancel',
   downTitle: 'Sign-in does not work now',
   downLine: 'Try again in a few minutes.',
-  computer: 'Play Bot Brain', tryAgain: 'Try again',
+  computer: 'Play Bot', tryAgain: 'Try again',
   offline: 'No connection. Your games on this device still work.',
   service: 'The game service does not answer. Your games are safe. Try again in a few minutes.',
   goneTitle: 'This game is not here', goneLine: "The other player's account was deleted, or the game ended.",
@@ -93,7 +93,7 @@ export const landingText = {
   limit: (count: number, inviter: string | null) => `You have ${count} games with ${inviter ?? 'this player'}`, limitLine: 'Finish one of them first.', games: 'Open your games',
   bad: 'This link does not open a game', badLine: 'Part of the link may be missing. Ask your friend to send it again.',
   inviteBack: (inviter: string) => `Invite ${inviter} to a new game`, inviteSent: (inviter: string) => `Invite sent to ${inviter}.`,
-  computer: 'Play Bot Brain',
+  computer: 'Play Bot',
 } as const;
 
 /** The guest seat (docs/specs/guest-friend-links, "Screens (web)"). */

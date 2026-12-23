@@ -185,6 +185,7 @@ it('the next game is another game that waits for you, in the order of Home', () 
   expect(waitingGames(rows, 'open').map(game => game.id)).toEqual(['soon', 'later', 'claim', 'ready-setup']);
   expect(waitingGames([row('later'), row('soon', { deadline_at: at(1) })], '')).toEqual([{ id: 'soon', name: 'name-soon' }, { id: 'later', name: 'name-later' }]);
   expect(waitingGames([row('gone', { opponent: { handle: null, deleted: true } }), row('none', { opponent: null })], '').map(game => game.name)).toEqual(['Deleted player', 'A player']);
+  expect(waitingGames([row('solo', { level: 'beginner', opponent: { computer: true } })], '')).toEqual([{ id: 'solo', name: 'Friendly Bot' }]);
   expect(waitingGames([row('open')], 'open')).toEqual([]);
 });
 it('reads the list for the next game with one request and no board', async () => {
@@ -229,7 +230,7 @@ it('Home shows only the open offers of the opponent, from the server record', ()
     expect(personGame({ ...over, ...closed } as View).status).toBe('They win');
   }
 });
-it('Home cards: a turn that can run out, a win to claim, Bot Brain, then the rest; an invitation stays above a rematch offer', () => {
+it('Home cards: a turn that can run out, a win to claim, Bot, then the rest; an invitation stays above a rematch offer', () => {
   const now = Date.parse('2026-11-16T00:00:00Z');
   const row = (id: string, mine: boolean, deadline: string | null, more = {}) => ({ id, mine, state: 'playing' as const, deadline, ...more });
   const games = [row('theirs', false, '2026-11-17'), row('claim', true, '2026-11-15'), row('open', true, null), row('later', true, '2026-11-19'), row('soon', true, '2026-11-17')].sort(gameOrder);
@@ -367,7 +368,7 @@ it.each(['pieces','powers','cards','both'] as const)('both players ready and pla
   } finally { await service.close(); }
 });
 
-it('person rules name the opponent and Send, while the shared bot copy stays intact', () => { const line="Bot Brain: Mercy protects 4 pieces. Select End turn. Bot Brain's turn ends. Your robot waits."; expect(personWords(line)).toBe("Opponent: Mercy protects 4 pieces. Select Send. Opponent's turn ends. Your robot waits."); expect(line).toContain('Bot Brain:'); expect(personWords("The Bot Brain's turn ends.")).toBe("The opponent's turn ends."); });
+it('person rules name the opponent and Send, while the shared bot copy stays intact', () => { const line="Bot: Mercy protects 4 pieces. Select End turn. Bot's turn ends. Your robot waits."; expect(personWords(line)).toBe("Opponent: Mercy protects 4 pieces. Select Send. Opponent's turn ends. Your robot waits."); expect(line).toContain('Bot:'); expect(personWords("The Bot's turn ends.")).toBe("The opponent's turn ends."); });
 
 it('a canceled game without a board has no result, rather than a draw', async () => {
   const service = fixtureService();

@@ -11,16 +11,16 @@ function row(known: Record<string, unknown>) {
   const code = ['const rivalName =', 'const oppName =', "who.append(el('small', 'opponent-clock'"].map(pick).join('\n');
   const parts: string[] = [];
   runInNewContext(transformSync('main.ts', code + '\nwho.append(oppName);').code, {
-    text, kingLabel, onlineActive: false, gauntletActive: false, trySpotlight: null, gauntletBoss: null, dailyHeader: null, gameLevel: 'casual', cpu: () => 1, game: { rules: { kings: [null, null] } },
+    screen: { dataset: { puzzle: known.dailyHeader ? 'daily' : undefined } }, text, kingLabel, onlineActive: false, gauntletActive: false, trySpotlight: null, gauntletBoss: null, dailyHeader: null, gameLevel: 'casual', cpu: () => 1, game: { rules: { kings: [null, null] } },
     el: (_tag: string, _name: string, words: string) => words, who: { append: (words: string) => parts.push(words) }, ...known,
   });
   return parts.reverse();
 }
 
 it('names the king and the level in the plain row, so a match without the portrait reads the same', () => {
-  expect(row({})).toEqual(['Shadow King', 'Friendly Bot']);
-  expect(row({ cpu: () => 0, gameLevel: 'club' })).toEqual(['Spirit King', 'Fierce Bot']);
-  expect(row({ game: { rules: { kings: [null, { king: 'Frost', power: 'Freeze' }] } } })).toEqual(['Frost King', 'Friendly Bot']);
-  // A puzzle and a Gauntlet battle keep the names of their own.
+  expect(row({})).toEqual(['Shadow King', 'Friendly']);
+  expect(row({ cpu: () => 0, gameLevel: 'club' })).toEqual(['Spirit King', 'Fierce']);
+  expect(row({ game: { rules: { kings: [null, { king: 'Frost', power: 'Freeze' }] } } })).toEqual(['Frost King', 'Friendly']);
+  expect(row({ dailyHeader: true, gauntletActive: true, game: { rules: { kings: [null, { king: 'Mud', power: 'March' }] } } })).toEqual(['Earth King', '']);
   expect(row({ gauntletActive: true, gauntletBoss: { title: 'Vanguard', tier: 'Battle 1' } })).toEqual(['Vanguard', 'Battle 1']);
 });

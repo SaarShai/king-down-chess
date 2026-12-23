@@ -44,8 +44,8 @@ export const WHAT_IF_TRAP_LINE_CHARS = 180;
 export function trapClause(trap: TrapMeter | null | undefined): string {
   if (!trap || !trap.tempting || trap.meter < WHAT_IF_TRAP_METER) return '';
   switch (trap.replySeen && trap.replyKind && trap.replyKind !== 'checkmate' ? 'quiet' : trap.replyKind) {
-    case 'card': return 'It looked safe, but Bot Brain had a card for it.';
-    case 'kingPower': return 'It looked safe, but Bot Brain had its king power.';
+    case 'card': return 'It looked safe, but Bot had a card for it.';
+    case 'kingPower': return 'It looked safe, but Bot had its king power.';
     case 'newPiece': return 'It looked safe, but one of the new pieces could answer.';
     case 'capture': return 'It looked safe, but it allowed a capture.';
     case 'quiet': return 'It looked safe, but the danger was a few moves deep.';
@@ -80,7 +80,7 @@ export function whatIfLine(report: WhatIfReport, history: readonly Entry[], card
   const best = grade.bestMove ? sentence(entry.pos, grade.bestMove, false, card) : '';
   const better = best && played.length + best.length <= WHAT_IF_PAIR_CHARS ? ` Better: ${best}` : '';
   const step = played ? ` ${played}` : '';
-  if (verdict.confidence === 'Proven' && verdict.tag === 'allowedMate') return `${at}:${step} Bot Brain then had a forced checkmate.${better}`;
+  if (verdict.confidence === 'Proven' && verdict.tag === 'allowedMate') return `${at}:${step} Bot then had a forced checkmate.${better}`;
   // The missed-mate line shows no played step, so only the better step counts against the budget.
   if (verdict.confidence === 'Proven' && verdict.tag === 'missedMate') return `${at}: you had a forced checkmate.${best && best.length <= WHAT_IF_PAIR_CHARS ? ` Better: ${best}` : ''}`;
   if (verdict.tag === 'stalemateBlunder') return `${at}:${step} That gave a stalemate in a winning game.${better}`;
@@ -146,7 +146,7 @@ export function createCoachHost(
   void load().then(coach => {
     if (stopped) return;
     coach.warmCoachSearch();
-    worker.prepare(game); // the coach worker loads now, not in the short wait after Bot Brain's last think
+    worker.prepare(game); // the coach worker loads now, not in the short wait after Bot's last think
     seam = coach.createBrowserCoachSeam(bot, { ...COACH_OPTIONS, confirmDepth: coach.coachConfirmDepth(game.rules), runner: coach.createEngineCoachRunner(worker, game, { keepWorker: true, maxOverlapMs: COACH_MAX_OVERLAP_MS }) });
     if (held) seam.hold(true);
     seam.onMoveCommitted(game, player);

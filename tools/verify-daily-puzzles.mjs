@@ -765,6 +765,10 @@ try {
     assert.match(await labelOf(page, 'g2'), /Archer/i, 'the Bot replies with its longest defence: the Archer to g2');
     assert.equal(await flipped(page), true, 'the board stays turned after the Bot reply');
     await noFaults(page, 'the Crown after the Bot reply at 390');
+    const reply = page.locator('.play-history-toggle .play-history-record[data-depth="0"]');
+    assert.match(await reply.innerText(), /^Spirit King · Archer/, 'the move names the king who replied');
+    const history = await reply.boundingBox(), power = await page.locator('.play-own .play-power').boundingBox();
+    assert.ok(history && power && history.y + history.height <= power.y, 'the move clears Death Touch');
     await shot(page, 'review-05-daily-multiturn-crown-390.png');
     await play(page, ['g4', 'h3', 'end', { now: 'Checkmate in 1' }]);
     assert.match(await labelOf(page, 'h2'), /Archer/i, 'the Archer blocks on h2');
