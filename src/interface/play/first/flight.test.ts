@@ -1,6 +1,21 @@
 import { it, expect } from 'vitest';
 import { flightGuides, flightMs } from '../../../render/papercraft/vfx/Arrow';
-import { firstFlight, shotCurve } from './flight';
+import { bowFlight, firstFlight, shotCurve } from './flight';
+
+it('hands the dotted path to the moving bow once, only when its dots are visible', () => {
+  let dots = 0, handovers = 0;
+  const bow = bowFlight(() => handovers++);
+  const air = { spot() { dots++; }, quad() {}, streak() {} };
+  const frame = (ms: number) => bow.trace(air, { x: 0, y: -2 }, { x: 0, y: 0 }, ms, 0, 1);
+  frame(-480);
+  expect([dots, handovers]).toEqual([0, 0]);
+  frame(-434);
+  expect(dots).toBeGreaterThan(0);
+  expect(handovers).toBe(0);
+  frame(-410);
+  frame(-320);
+  expect(handovers).toBe(1);
+});
 
 it('keeps the match release unchanged and shares the same timing with the lesson bow and its cue', () => {
   const lesson = {} as HTMLCanvasElement, game = {} as HTMLCanvasElement;

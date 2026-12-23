@@ -17,14 +17,16 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
 /** Draw into the match's warm strike buffer. Let the shaft turn with its tail on the curve.
  * Leave light on the original route when the victim recoils with the arrow still lodged. */
-export const firstFlight = {
-  duration: 304,
-  trace(air: Brush, hand: Point, tip: Point, ms: number, flight: number, draw: number) {
+export function bowFlight(onLit?: () => void) {
+  return { duration: 304, trace };
+  function trace(air: Pick<Brush, 'spot' | 'quad' | 'streak'>, hand: Point, tip: Point, ms: number, flight: number, draw: number) {
     const curve = shotCurve(hand, { x: 0, y: 0 }, 1, true);
     const end = .235 + .765*flight + (1-draw)*.09;
     const x = curve.x(end), y = curve.y(end);
     const angle = curve.angle(end - .1175);
     const light = clamp((ms+452)/80) * clamp((330-ms)/150);
+    // The arrow now paints the remaining dots in the moving camera. Retire the flat arc once.
+    if (onLit && light >= .5) { onLit(); onLit = undefined; }
     if (light) {
       let ax = hand.x, ay = hand.y;
       for (let i = 1; i <= 24; i++) {
@@ -48,5 +50,6 @@ export const firstFlight = {
       }
     }
     return { x: x + tip.x, y: y + tip.y, angle };
-  },
-};
+  }
+}
+export const firstFlight = bowFlight();
