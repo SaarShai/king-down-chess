@@ -21,7 +21,7 @@ const { outputFiles: [copy] } = await build({
       export { gameJSON } from './src/screen/save.ts';
       export { rulesOf, snapshot } from './src/interface/play/saved.ts';`,
   },
-  bundle: true, platform: 'node', format: 'esm', write: false, loader: { '.svg': 'text' },
+  bundle: true, platform: 'node', format: 'esm', write: false, loader: { '.svg': 'text', '.webp': 'text', '.css': 'empty' },
 });
 const { text, panelText, pieces, homeText, sideText, SETTING_ORDER, POWER_NAME, kingDisplayName, M, parseSq, Game, DraftTurn, gameJSON, rulesOf, snapshot } =
   await import('data:text/javascript;base64,' + Buffer.from(copy.contents).toString('base64'));
