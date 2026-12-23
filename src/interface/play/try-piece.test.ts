@@ -139,15 +139,24 @@ describe('a try link and the saved game (main.ts boot)', () => {
     const keep = cut(body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'retainedBoard'));
     const code = transformSync(filename.pathname, keep).code;
     const screen = { dataset: {} as Record<string, string> }, board = {};
-    const retain = runInNewContext(code + '\nretainedBoard', { gauntletActive: true, screen, board });
+    const choose = runInNewContext(code + '\nretainedBoard', { gauntletActive: true, screen, board });
+    const retain = (home: boolean, fresh: boolean, first: boolean) => choose(home, fresh, first).keep;
     expect(retain(false, false, false)).toBeUndefined(); // normal Gauntlet battle
     expect(retain(false, true, true)).toBeUndefined();
+    screen.dataset.trap = 'opening';
+    expect(retain(false, false, false)).toBeUndefined(); // never carry a normal battle
     screen.dataset.puzzle = 'daily';
-    expect(retain(false, false, true)).toBe(board); // trap replay
+    expect(choose(false, false, false)).toEqual({ trap: true, keep: board });
+    expect(retain(false, true, true)).toBeUndefined();
+    expect(retain(true, false, false)).toBeUndefined();
+    screen.dataset.trap = 'retry';
+    expect(retain(false, false, false)).toBeUndefined();
+    delete screen.dataset.trap;
     expect(retain(false, false, false)).toBeUndefined();
     screen.dataset.puzzle = 'learn';
     screen.dataset.seal = 'finish';
     expect(retain(false, false, false)).toBe(board); // another face
+    delete screen.dataset.seal; // leaving the exercise clears its marks
     expect(retain(false, true, true)).toBe(board); // first Bot game
     expect(retain(false, true, false)).toBeUndefined();
     expect(retain(true, true, true)).toBeUndefined();
