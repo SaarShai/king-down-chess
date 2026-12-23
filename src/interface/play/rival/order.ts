@@ -66,24 +66,22 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
       y: box.top - field.top + box.height * (wide ? .44 : .93) };
     const duration = 710 * rate;
     const still = wide ? 'rotate(3deg)' : 'none';
+    // Match the two visors at the cut. The moving arm sells the turn without a second crown.
+    const meet = wide ? 'translate(-2%, 0)' : 'translate(-8%, 0)';
     actions.push(pose.animate([
-      { opacity: 0, transform: 'translate(3%, 4%) scale(.95)' },
-      { opacity: 1, transform: 'translate(2%, -2%) scale(.96)', offset: .06 },
-      { opacity: 1, transform: still, offset: .21 },
-      { opacity: 1, transform: wide ? 'translate(-1%, 1%) rotate(3deg) scale(1.035)' : 'translateY(4%) scale(1.045)', offset: .60 },
-      { opacity: 1, transform: still, offset: .91 },
-      { opacity: 0, transform: 'translate(4%, 2%) scale(.95)' },
+      { opacity: 1, transform: meet },
+      { transform: 'translate(2%, -2%) scale(.96)', offset: .08 },
+      { transform: still, offset: .21 },
+      { transform: wide ? 'translate(-1%, 1%) rotate(3deg) scale(1.035)' : 'translateY(4%) scale(1.045)', offset: .60 },
+      { transform: still, offset: .88 },
+      { opacity: 1, transform: meet },
     ], duration), arm.animate([
-      { transform: 'scale(.62)' },
+      { transform: 'rotate(-18deg) scale(.54)' },
       { transform: wide ? 'rotate(18deg) scale(.87)' : 'rotate(17deg) scale(.83)', offset: .11 },
       { transform: 'scale(1.05)', offset: .21 },
       { transform: 'none', offset: .32 }, { transform: 'none', offset: .78 },
-      { transform: 'scale(.78)' },
-    ], duration), stance.animate([
-      // Always keep a solid silhouette behind a fading painting.
-      { opacity: 1 }, { opacity: 1, offset: .06 }, { opacity: 0, offset: .09 },
-      { opacity: 0, offset: .87 }, { opacity: 1, offset: .91 }, { opacity: 1 },
-    ], duration));
+      { transform: 'rotate(-15deg) scale(.55)' },
+    ], duration), stance.animate([{ opacity: 0 }, { opacity: 0 }], duration));
     const flight = orderFlight(tip, { x, y }, piece.height);
     const delay = 114 * rate;
     actions.push(spark.animate(flight.map(({ x, y, angle }, i) => ({
