@@ -157,7 +157,10 @@ function biggestLoss(game: Match, turns: readonly Turn[], winner: Color) {
   });
   const ours = losses.filter(v => v.left > 0);
   cancelReplies(ours, losses.filter(v => v.left < 0));
-  const biggest = ours.filter(v => v.left >= SHIPPED_VALUES[N]).sort((a, b) => b.value - a.value || b.turn - a.turn)[0];
+  // A lead that came back later, to within a pawn, takes the loss out of the story.
+  const leads = [...turns.map(turn => leadOf(game.history[turn.start].pos, winner)), leadOf(game.pos, winner)];
+  const kept = (loss: { turn: number }) => leads.slice(loss.turn + 1).every(lead => lead > leads[loss.turn] + SHIPPED_VALUES[P]);
+  const biggest = ours.filter(v => v.left >= SHIPPED_VALUES[N] && kept(v)).sort((a, b) => b.value - a.value || b.turn - a.turn)[0];
   if (!biggest) return null;
   const clause = clausesOf(game, turns, biggest.turn, false).find(c => c.step === biggest.step);
   return clause && { ...clause, turn: biggest.turn };

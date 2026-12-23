@@ -182,3 +182,9 @@ it('offers a turn before the named card loss even after a smaller loss', () => {
   expect(game.playLan(['Rd1xd4', 'Ba5xb4'])).toBe(2);
   expect(resultReason(game, 0, lost)).toMatchObject({ text: 'The Rook captured your Queen with Burn on move 2.', from: 0 });
 });
+
+it('leaves out a Queen that the player won back long after the exchange', () => {
+  const start = '3r2k1/5ppp/8/8/3Q4/8/q4PPP/R5K1 b - - 0 1', lost7 = 'Rd8xd4 h2-h3 h7-h6 g2-g3 g7-g6 h3-h4 h6-h5';
+  expect(text(match(start, lost7), 0, lost)).toBe('The Rook captured your Queen on move 1.');
+  expect(text(match(start, lost7 + ' Ra1xa2'), 0, lost)).toBeNull();
+});
