@@ -3,6 +3,7 @@ import { pieceArt } from '../piece-art';
 import { reducedMotion } from '../fx';
 import type { SealRound } from '../seals';
 import type { Point } from '../board-cursor';
+import { blockArrow } from '../pixel-marks';
 import { flightGuides } from '../../../render/papercraft/vfx/Arrow';
 import { bowFlight, shotCurve } from './flight';
 import { captureMarks } from './targets';
@@ -64,7 +65,11 @@ export function showShot(screen: HTMLElement, round: SealRound) {
     const arcs = targets.map(t => {
       const group = document.createElementNS(ns, 'g');
       group.dataset.square = t.dataset.square;
-      group.append(...arc(a, centre(t), box.width / 8));
+      const b = centre(t), unit = box.width / 8, curve = shotCurve(a, b, unit);
+      const q = (n: number) => ({ x: curve.x(n), y: curve.y(n) }), end = q(.86), back = q(.78), k = unit * .16 / Math.hypot(end.x - back.x, end.y - back.y);
+      const x = (end.x - back.x) * k, y = (end.y - back.y) * k;
+      group.append(...arc(a, b, unit));
+      blockArrow(group, board, n => q(.14 + .72 * n), [[end, { x: end.x - x - y * .75, y: end.y - y + x * .75 }], [end, { x: end.x - x + y * .75, y: end.y - y - x * .75 }]]);
       return group;
     });
     aim.replaceChildren(...arcs);

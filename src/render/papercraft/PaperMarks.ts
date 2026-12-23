@@ -209,18 +209,27 @@ export function planMarks(marks: PlainMarks, o: MarkPlanOptions): MarkPlan {
   return plan;
 }
 
+/** The drawn board's own strokes: straight, one dark edge, no wash and no torn paper. */
+const hardLine: typeof inked = (g, pts, w, _r, color, opts = {}) => {
+  g.save(); g.lineCap = 'butt'; g.lineJoin = 'miter'; g.setLineDash(opts.dash ?? []);
+  g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (opts.closed) g.closePath();
+  for (const [ink, width] of [['#17121f', w * 1.9], [color, w]] as const) { g.strokeStyle = ink; g.lineWidth = width; g.stroke(); }
+  g.restore();
+};
+const hardRect: typeof tornRect = (g, x, y, s, _r, color, alpha) => { g.save(); g.globalAlpha = alpha; g.fillStyle = color; g.fillRect(x, y, s, s); g.restore(); };
 /** Draw the flat ink of a mark set on the board sheet (canvas px; 1 square = pxPerTile). */
-export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, flipped: boolean, isPhone: boolean, outline = outlineLastMove()): void {
+export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, flipped: boolean, isPhone: boolean, outline = outlineLastMove(), drawn = false): void {
   const { pxPerTile, ppu: P, sheetPx, px } = sheetDims(isPhone);
   const r = rng(17), inkW = TUNE.inkW * P * (isPhone ? TUNE.phoneInk : 1);
   const at = (sq: number, lz = 0, lx = 0): Pt => { const p = squareToWorld(sq, flipped); return [px(p.x + lx), px(p.z + lz)]; };
   const corner = (sq: number) => at(sq, -TILE_SIZE / 2, -TILE_SIZE / 2);
   g.clearRect(0, 0, sheetPx, sheetPx);
+  const stroke = drawn ? hardLine : inked, fill = drawn ? hardRect : tornRect;
   // 1. last move: a torn-edge amber fill, deeper on light stone so it reads there as on dark; an outline with it where
   //    the player asks for more contrast; and a red ring on each square that a shot hit
   for (const { square, opacity } of marks.shadows ?? []) {
     const [x, y] = corner(square), wash = lastMoveWash(square, opacity), s = 0.94 * pxPerTile;
-    tornRect(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, s, r, wash.fill, wash.alpha);
+    fill(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, s, r, wash.fill, wash.alpha);
     if (outline) { g.strokeStyle = INK; g.lineWidth = inkW; g.strokeRect(x + 0.06 * pxPerTile, y + 0.06 * pxPerTile, 0.88 * pxPerTile, 0.88 * pxPerTile); }
   }
   for (const square of marks.hits ?? []) {
@@ -229,7 +238,7 @@ export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, fli
     g.strokeStyle = HIT_RING.color; g.lineWidth = HIT_RING.width * pxPerTile; g.stroke();
   }
   // 2. check: a wax wash (the brackets are cards)
-  if (marks.check != null) { const [x, y] = corner(marks.check); tornRect(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, 0.94 * pxPerTile, r, WAX, 0.26); }
+  if (marks.check != null) { const [x, y] = corner(marks.check); fill(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, 0.94 * pxPerTile, r, WAX, 0.26); }
   // 3. threats: wax-red lines from the checker's foot to the edge of the king's square; a lob bends
   for (const th of marks.threats ?? []) {
     const a = at(th.sq, TUNE.footZ), k = at(th.king, 0.9 * K);
@@ -241,7 +250,7 @@ export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, fli
       return th.path === 'arc' ? [(1 - t) ** 2 * a[0] + 2 * t * (1 - t) * c[0] + t * t * k[0], (1 - t) ** 2 * a[1] + 2 * t * (1 - t) * c[1] + t * t * k[1]] : [a[0] + dx * t, a[1] + dy * t];
     });
     const cut = pts.findIndex(([x, y]) => x > x0 && x < x1 && y > y0 && y < y1); if (cut > 0) pts = pts.slice(0, cut + 1);
-    inked(g, pts, inkW * 1.15, r, WAX);
+    stroke(g, pts, inkW * 1.15, r, WAX);
   }
   // 4. slides: an ink dash printed on the tiles, with an inked arrowhead (a lob is a ribbon card)
   for (const p of marks.paths) {
@@ -249,9 +258,9 @@ export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, fli
     const pts = p.squares.map((s, i) => at(s, i === 0 ? TUNE.footZ : 0.2 * K)), dense: Pt[] = [];
     for (let i = 1; i < pts.length; i++) for (let j = 0; j < 6; j++) { const t = j / 6; dense.push([pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]); }
     dense.push(pts.at(-1)!);
-    inked(g, dense, inkW * 1.1, r, brushOf(p.color), { dash: [0.55 * K * P, 0.32 * K * P] });
+    stroke(g, dense, inkW * 1.1, r, brushOf(p.color), { dash: [0.55 * K * P, 0.32 * K * P] });
     const [ex, ey] = pts.at(-1)!, [qx, qy] = pts.at(-2)!, ang = Math.atan2(ey - qy, ex - qx), L = 0.5 * K * P;
-    inked(g, [[ex - Math.cos(ang - 0.5) * L, ey - Math.sin(ang - 0.5) * L], [ex, ey], [ex - Math.cos(ang + 0.5) * L, ey - Math.sin(ang + 0.5) * L]], inkW * 1.1, r, brushOf(p.color));
+    stroke(g, [[ex - Math.cos(ang - 0.5) * L, ey - Math.sin(ang - 0.5) * L], [ex, ey], [ex - Math.cos(ang + 0.5) * L, ey - Math.sin(ang + 0.5) * L]], inkW * 1.1, r, brushOf(p.color));
   }
   // 5. special diamonds (thickened, short gaps) and plain rings
   for (const ring of marks.rings) {
@@ -259,10 +268,10 @@ export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, fli
     const [cx, cy] = at(ring.square, 0.35 * K);
     if (ring.shape === 'special' || ring.shape === 'both') {
       const a = (ring.shape === 'both' ? 1.62 : 1.45) * K * P;
-      inked(g, [[cx - a, cy], [cx, cy - a], [cx + a, cy], [cx, cy + a]], inkW * 1.45, r, brushOf(ring.color), { closed: true, dash: ring.dash ? [0.5 * K * P, 0.2 * K * P] : null });
+      stroke(g, [[cx - a, cy], [cx, cy - a], [cx + a, cy], [cx, cy + a]], inkW * 1.45, r, brushOf(ring.color), { closed: true, dash: ring.dash ? [0.5 * K * P, 0.2 * K * P] : null });
       continue;
     }
-    inked(g, circlePts(cx, cy, 1.5 * K * P, 32), inkW * 1.1, r, brushOf(ring.color));
+    stroke(g, circlePts(cx, cy, 1.5 * K * P, 32), inkW * 1.1, r, brushOf(ring.color));
   }
 }
 
@@ -466,8 +475,9 @@ export class PaperMarks {
   private own<T extends THREE.Material>(m: T): T { this.mats.push(m); return m; }
 
   private applySheet(m: PlainMarks, plan: MarkPlan): void {
-    if (plan.sheetKey === this.sheetKey) return;
-    this.sheetKey = plan.sheetKey;
+    const drawn = !!this.host.pixels, key = plan.sheetKey + drawn;
+    if (key === this.sheetKey) return;
+    this.sheetKey = key;
     const { sheetPx } = sheetDims(this.host.isPhone);
     if (!this.sheet) {
       this.sheetCanvas = this.createCanvas(sheetPx, sheetPx);
@@ -488,9 +498,23 @@ export class PaperMarks {
       this.sheetCanvas.height = sheetPx;
     }
     const g = this.sheetCanvas!.getContext('2d');
-    if (g) drawInkSheet(g, m, this.host.flipped, this.host.isPhone);
+    if (g) drawInkSheet(g, m, this.host.flipped, this.host.isPhone, undefined, drawn);
+    if (g && drawn && plan.sheetInk) this.inBlocks(g, sheetPx, this.host.pixels!.pitch);
+    this.sheetTex!.magFilter = drawn ? THREE.NearestFilter : THREE.LinearFilter;
     this.sheetTex!.needsUpdate = true;
     this.sheet.visible = plan.sheetInk;
+  }
+
+  /** The same ink in the blocks of the drawn board, with a few even strengths and no soft edge. */
+  private inBlocks(g: CanvasRenderingContext2D, size: number, pitch: number): void {
+    const n = Math.round(SPAN / TILE_SIZE * pitch), small = this.createCanvas(n, n), s = small.getContext('2d', { willReadFrequently: true });
+    if (!s) return;
+    s.imageSmoothingQuality = 'high'; s.drawImage(g.canvas, 0, 0, n, n);
+    const image = s.getImageData(0, 0, n, n), { data } = image;
+    for (let i = 3; i < data.length; i += 4) data[i] = data[i] < 40 ? 0 : Math.round(data[i] / 32) * 32 - 1;
+    s.putImageData(image, 0, 0);
+    g.clearRect(0, 0, size, size);
+    g.save(); g.imageSmoothingEnabled = false; g.drawImage(small, 0, 0, size, size); g.restore();
   }
 
   private instanced(geo: THREE.BufferGeometry, mat: THREE.Material, cap: number, name: string): THREE.InstancedMesh {

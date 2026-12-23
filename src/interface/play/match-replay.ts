@@ -1,3 +1,4 @@
+import { findKing } from '../../rules/engine';
 import type { Game } from '../../game';
 import type { Board, Move, Position } from '../board-api';
 import { button, closeX } from '../ui/kit.js';
@@ -117,10 +118,13 @@ export function openRecording(o: ReplayOptions) {
     }
     return current;
   }
+  /** The pixel king of a checkmate stays on his knee. */
+  function kneel() { if (game.status === 'checkmate') board.crown?.(findKing(game.pos.board, game.pos.turn), 'fall', true); }
   function draw(i: number) {
     if (!active()) return;
     const { position, action } = showStep(i);
     board.setPosition(position, game.context);
+    if (index === length) kneel();
     board.select(null);
     board.mark(mergeMarks(stateMarks(game.context, position), resultMarks(position, action ? [action] : [])));
   }
@@ -173,7 +177,7 @@ export function openRecording(o: ReplayOptions) {
     document.removeEventListener('visibilitychange', visibility);
     window.removeEventListener('resize', place);
     anchor.removeAttribute('data-replaying');
-    if (o.current()) { board.skip(); board.setPosition(game.pos, game.context); o.restore(); }
+    if (o.current()) { board.skip(); board.setPosition(game.pos, game.context); kneel(); o.restore(); }
   }, { once: true });
   o.show(dialog);
   anchor.setAttribute('data-replaying', '');

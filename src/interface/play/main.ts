@@ -76,7 +76,7 @@ import { SEAL_COUNT, sealsEarned } from './seals';
 import { openingAtPlay } from './first/visit';
 import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesFor, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
 import { powersIntro } from './rival/draft';
-import { pieceArt, setPixelArt } from './piece-art';
+import { botArt, crownArt, pieceArt, pixelArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
 import { controlReason, enemyRule, mercyMate } from './rule-reasons';
 import { playScreen, showFilm, statusParts, type Art } from './home';
@@ -960,7 +960,7 @@ function preparePuzzleEnd(puzzle: Game) {
   void import('./first/finale').then(async module => {
     finale = module;
     await firstBoard;
-    if (gauntletPrompt && module.playsCloseUp(boardHost.dataset.engine, pieceView, reducedMotion())) module.prepareFall(art);
+    if (gauntletPrompt && module.playsCloseUp(boardStyle === 'pixel' ? 'pixel' : boardHost.dataset.engine, pieceView, reducedMotion())) module.prepareFall(art);
   }).catch(() => {});
 }
 const studyPrefix = /^(?:Now )?mate in (\d+)(?: turns?)?\.\s*/i;
@@ -1421,7 +1421,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   who.append(el('span', 'play-opponent-name', oppName));
   who.append(el('small', 'opponent-clock', onlineActive ? '' : gauntletBoss?.tier ?? text[gameLevel]));
   const face = onlineActive ? profilePortrait(oppName, oppAvatar) : el('img', 'profile-portrait');
-  if (face instanceof HTMLImageElement) decorativeImage(face, gauntletBoss?.portrait ?? computerPortrait(gameLevel));
+  if (face instanceof HTMLImageElement) decorativeImage(face, botArt(gauntletBoss?.portrait ?? computerPortrait(gameLevel)));
   if (gauntletPrompt) {
     who.title = gauntletPrompt;
     if (screen.dataset.puzzle === 'learn') {
@@ -1750,12 +1750,19 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
   skip.classList.add('play-sequence-skip');
   const side = (s: Color) => {
     const king = game.context.rules.kings[s], box = el('div', 'vs-side'), portrait = el('div', 'vs-fig setup-figure');
-    portrait.append(kingPortrait(king?.king, s));
+    const figure = kingPortrait(king?.king, s);
+    portrait.append(figure);
+    if (pixelArt()) {
+      const crown = figure.cloneNode() as HTMLImageElement;
+      crown.src = crownArt('crown', figure.src); figure.src = crownArt('bare', figure.src);
+      portrait.append(crown); crowns.push(crown);
+    }
     box.append(portrait, el('strong', 'vs-king', kingLabel(king?.king, s)));
     if (king) box.append(el('b', 'vs-power', POWER_NAME[king.power]));
     box.append(el('small', 'vs-who', s !== player ? `${text.computer} · ${text[gameLevel]}` : `${text.you} · ${s ? 'Black' : 'White'}`));
     return box;
   };
+  const crowns: HTMLElement[] = [];
   const you = side(player), rival = side(cpu()), word = el('span', 'vs-mark setup-vs', text.versus);
   stage.append(you, word, rival); card.append(stage, skip); screen.append(card);
   card.tabIndex = -1; card.focus({ preventScroll: true });
@@ -1809,6 +1816,8 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
   show(word, 420, 150, t => `scale(${1.3 - .3 * t})`, ease.in3);
   stage.querySelectorAll<HTMLElement>('.vs-king, .vs-power, .vs-who').forEach((node, i) =>
     show(node, 640 + i * 36, 220, t => `translateY(${8 * (1 - t)}px)`));
+  // Whole art pixels: each still is 66 pixels high. The crowns land with the seal.
+  for (const crown of crowns) show(crown, 230, 340, t => `translateY(${Math.round(-34 * (1 - t * t)) / .66}%)`, ease.lin);
   schedule(280, () => { cue('knock', { volume: .6 }); pulse('medium'); });
   schedule(370, () => { cue('knock', { pitch: .8, volume: .6 }); pulse('medium'); });
   schedule(570, () => { cue('impact', { volume: .6 }); cue('clink', { volume: .6 }); pulse('heavy'); });
@@ -2715,6 +2724,15 @@ function showResult(deadline = armResult()) {
   else if (reducedMotion()) finish(true);
   else fall();
 }
+/** Pixel board: a king who resigns lays his crown down. In a draw the two kings salute each other. */
+function crownScene(loser: Color | null, seen: boolean) {
+  if (boardStyle !== 'pixel' || pieceView === 'symbols') return;
+  for (const side of [0, 1] as const) {
+    const square = findKing(game.pos.board, side);
+    if (square >= 0 && (loser === null ? !seen : side === loser)) board?.crown?.(square, loser === null ? 'salute' : 'yield', seen || document.hidden);
+  }
+}
+let crownedGame = '';
 function playOnlineKingResult() {
   const view = board;
   if (!view) return;
@@ -3006,9 +3024,15 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const state = onlineState, block = el('section', 'play-result'), body = el('div', 'play-result-body'), actions = el('div', 'play-result-actions');
     const winner = state.view?.result?.winner;
     block.dataset.outcome = winner == null ? 'draw' : winner === state.view?.seat ? 'win' : 'loss';
+    if (boardStyle === 'pixel') block.dataset.kings = [state.view?.seat ?? 0, (state.view?.seat ?? 0) ^ 1].map(side => kingFile(side as Color)).join(' ');
     // The top seat still identifies the player. Keep long names out of the verdict.
     const heading = el('h3', '', block.dataset.outcome === 'loss' ? 'You lose' : onlineResult(state).replace(/\.$/, ''));
     const reason = state.view?.result?.reason;
+    if (state.view?.result && (reason === 'resignation' || reason !== 'timeout' && block.dataset.outcome === 'draw')) {
+      const seen = crownedGame === state.view.game_id, seat = state.view.seat;
+      crownedGame = state.view.game_id;
+      crownScene(reason === 'resignation' ? block.dataset.outcome === 'loss' ? seat : (seat ^ 1) as Color : null, seen);
+    }
     const cause = reason === 'resignation' ? (block.dataset.outcome === 'loss' ? 'You resigned.' : 'Opponent resigned.')
       : reason === 'agreement' ? 'By agreement.' : reason === 'timeout' ? 'Time ran out.' : reason === 'checkmate' ? 'Checkmate.' : '';
     body.append(sealOf(block.dataset.outcome as keyof typeof SEAL), heading);
@@ -3057,11 +3081,13 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const won = game.status === 'checkmate' && game.pos.turn === cpu(), lost = resigned != null || (game.status === 'checkmate' && !won);
     const outcome = won ? 'win' : lost ? 'loss' : 'draw';
     const result = resultText(game.status, resigned != null, game.pos.turn, player, timedOutGame, rivalName());
+    if (!timedOutGame && (resigned != null || outcome === 'draw')) crownScene(resigned, back);
     const reason = resigned == null ? mercyMate(game) : '';
     if (reason) result.cause += ' ' + reason;
     screen.querySelector<HTMLElement>('.play-opp .play-seat-ring')!.dataset.outcome = won ? 'loss' : lost ? 'win' : 'draw';
     const card = el('section', 'play-result'), body = el('div', 'play-result-body'), seal = sealOf(outcome), numbers = el('div', 'play-result-numbers');
     card.dataset.outcome = outcome;
+    if (boardStyle === 'pixel') card.dataset.kings = [player, player ^ 1].map(side => kingFile(side as Color)).join(' ');
     card.toggleAttribute('data-mercy', !!reason);
     const sheet = resultSheet(gameFacts(game, elapsedGame()), player, gauntletBoss?.tier ?? text[gameLevel], rivalName());
     for (const [value, label] of sheet.facts) { const cell = el('p'); cell.append(el('strong', '', value), ' ', el('small', '', label)); numbers.append(cell); }
@@ -3924,7 +3950,7 @@ function puzzleWin() {
     cue(screen.dataset.seal === 'shot' ? 'ting' : 'victory'); pulse('success'); return;
   }
   view.skip(); view.setPosition(game.pos, game.context);
-  if (finale?.playsCloseUp(boardHost.dataset.engine, pieceView, reducedMotion()) && !document.hidden) {
+  if (finale?.playsCloseUp(boardStyle === 'pixel' ? 'pixel' : boardHost.dataset.engine, pieceView, reducedMotion()) && !document.hidden) {
     const cancel = finale.puzzleFall({ screen, board: boardBox, cells, square: king, threats: stateMarks(game.context, game.pos).threats,
       ...lastKings(), army: survivors(game.pos), plain: !game.rules.kings[game.pos.turn], fast: motion === 'fast' }, () => {
       void view.play({ kind: 'fall', square: king }).catch(() => {}); view.skip();

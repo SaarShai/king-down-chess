@@ -40,3 +40,44 @@ export function crownFall(character: string, ms: number) {
   }
   return { x: 27, y: 0, turn: REST };
 }
+
+/** What a drawn king does with his crown: the loser's fall, laying it down (resign), a salute to an equal (draw),
+ * raising his arm (the winner) and being crowned (the start of a game). */
+export type CrownAct = 'fall' | 'yield' | 'salute' | 'cheer' | 'crowned';
+export interface CrownPose { frame: string; crown?: { x: number; y: number; turn: number }; white?: boolean }
+export const ACT_MS: Readonly<Record<CrownAct, number>> = { fall: FALLEN_MS, yield: 1300, salute: 1400, cheer: 1500, crowned: 620 };
+/** The loser stays down. Every other act ends with the king as he stood. */
+export const HELD: ReadonlySet<CrownAct> = new Set(['fall', 'yield']);
+
+const ease = (t: number) => t * t * (3 - 2 * t), part = (ms: number, from: number, to: number) => Math.min(1, Math.max(0, (ms - from) / (to - from)));
+
+/** The picture of one moment. Undefined: he stands as usual. */
+export function crownPose(act: CrownAct, character: string, army: string, ms: number, drawn: (frame: string) => boolean): CrownPose | undefined {
+  if (act === 'fall') return { frame: kneelFrame(character, army, ms), white: ms < CROWN_OFF_MS, crown: ms < CROWN_OFF_MS ? undefined : crownFall(character, ms) };
+  const [x, y] = heads[character] ?? [3, 53], bare = `${character}-bare-${army}`;
+  if (act === 'yield') {
+    // He lifts it off, goes down on one knee and sets it upright on the stone before him.
+    if (ms < 120) return { frame: `${character}-${army}-0` };
+    const lift = ease(part(ms, 120, 380)), down = ease(part(ms, 480, 1060));
+    return {
+      frame: ms < 600 ? bare : ms < 820 ? `${character}-buckle-${army}` : `${character}-kneel-${army}`,
+      crown: { x: Math.round(x + (28 - x) * down), y: Math.round((y + 6 * lift) * (1 - down)), turn: 0 },
+    };
+  }
+  if (act === 'salute') {
+    // Both kings raise their crowns to each other and put them on again.
+    if (ms < 120 || ms >= 1240) return;
+    const up = ease(part(ms, 120, 400)) * (1 - ease(part(ms, 920, 1160))), set = ms >= 1160 && ms < 1200 ? 1 : 0;
+    return { frame: bare, crown: { x, y: y + Math.round(9 * up) + set, turn: 0 } };
+  }
+  if (act === 'crowned') {
+    // Before its time (ms < 0) he comes up through the stone with a bare head.
+    if (ms >= 480) return;
+    const t = part(ms, 0, 340), bounce = ms >= 340 ? Math.round(3 * Math.sin(Math.PI * part(ms, 340, 480))) : 0;
+    return { frame: bare, crown: ms < 0 ? undefined : { x, y: y + Math.round(34 * (1 - t * t)) + bounce, turn: 0 } };
+  }
+  const cheer = `${character}-cheer-${army}`;
+  if (!drawn(cheer) || ms >= 1420) return;
+  // Up, a beat lower, and up again: the drawn arm pumps twice.
+  return { frame: ms < 90 || ms >= 560 && ms < 660 || ms >= 1330 ? `${character}-${army}-1` : cheer };
+}

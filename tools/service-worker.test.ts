@@ -804,7 +804,7 @@ it('fault 6: a failed character sound does not stop the install, the activation 
 });
 
 it('keeps the Pixel files of its own build when a page asks, and no other file', async () => {
-  const pixel = ['assets/PixelBoard-New12345.js', 'assets/atlas-New12345.webp', 'ui/pixel/ogre-w.webp'];
+  const pixel = ['assets/PixelBoard-New12345.js', 'assets/atlas-New12345.webp', 'ui/pixel/ogre-w.webp', 'ui/pixel-art/card-burn.webp'];
   const w = worker(storage(), version, [...files, 'ui/pieces/ogre-w.webp']), script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...pixel, 'ui/pieces/ogre-w.webp'])};`);
   await w.fire('message', { data: { type: 'kingdown-keep-pixel' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
   expect(w.fetch).not.toHaveBeenCalled(); // this build has no pixel file
