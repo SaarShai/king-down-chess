@@ -86,3 +86,7 @@
   .first-wall > :not(button) { display: none; }
   .first-wall button { margin-left: auto; }
 }
+.first-targets { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.first-targets .guide-capture { transform-box: fill-box; transform-origin: center; }
+.first-targets .guide-capture[hidden], .play-board:has(> .turn-guides .guide-capture) .first-targets { visibility: hidden; }
+.first-targets .guide-capture polygon { fill-opacity: .045; }

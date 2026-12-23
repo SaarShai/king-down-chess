@@ -34,3 +34,6 @@
 .first-flight[data-step] { opacity: .4; }
 .first-flight[data-clear] span:nth-child(2) { visibility: hidden; }
 .first-flight[data-shot]:not([data-hit]) path:first-child { stroke: white; }
+.first-aim[data-drawn]:not([data-hit]) { opacity: .55; }
+.first-aim[data-drawn]:not([data-hit]) path:first-child { stroke: #fff7bf; stroke-width: 2px; }
+.first-aim[data-drawn]:not([data-hit]) path:last-child { visibility: hidden; }
