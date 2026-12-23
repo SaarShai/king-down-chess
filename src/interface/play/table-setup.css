@@ -44,12 +44,14 @@
 .setup-foot .kd-button::before, .setup-body .kd-button::after, .setup-body .kd-button::before { content: none; }
 .setup-figures { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); margin-block: auto; max-width: 520px; max-height: min(56dvh - 12px, 78vw + 33px, 458px); }
 .setup-seat { border-radius: 15px; background: transparent; border: 0; box-shadow: none; color: var(--parchment); }
-.setup-figure { isolation: isolate; }
-.setup-figure::before {
+/* The match-start screen only. The New game kings draw no layer: a layer under the sheet slide stopped a WebKit
+   without a GPU (next-menus, friend_side). */
+.vs-fig { isolation: isolate; }
+.vs-fig::before {
   position: absolute; inset: 0 max(-12%, -16px); content: ''; z-index: -1; pointer-events: none;
   background: radial-gradient(ellipse at center 65%, #f7c87876, #ffc96200 69%);
 }
-.setup-figure::after {
+.vs-fig::after {
   content: ''; position: absolute; width: 84%; height: 12px; bottom: 3px; z-index: -1; border-radius: 50%;
   background: radial-gradient(ellipse, #c09a57c7 18%, #15343b 58%, #173741);
   box-shadow: inset 0 1px #ffdf95, inset 0 -1px #96734c, 0 4px 0 #091a1e, 0 7px 10px #0006;
@@ -132,7 +134,7 @@
 .setup-foot .kd-button:focus-visible { outline-offset: 2px; }
 .setup-table .setup-body { overscroll-behavior: contain; }
 .setup-figure .king-portrait { transition: translate .18s var(--glide); }
-.setup-figure::after { max-width: 250px; left: 50%; transform: translateX(-50%); }
+.vs-fig::after { max-width: 250px; left: 50%; transform: translateX(-50%); }
 .setup-seat-copy .setup-seat-power[hidden] { display: none; }
 @media (max-width: 365px) {
   .setup-seat-copy strong, .setup-seat-who { font-size: .92rem; }
@@ -155,7 +157,7 @@
   .setup-controls .level-line { padding-block: 1px; }
   .setup-table .setup-body { padding-block: 4px 2px; gap: 3px; }
   .setup-figure { --contact: 8px; }
-  .setup-figure::after { width: 70%; height: 8px; }
+  .vs-fig::after { width: 70%; height: 8px; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .setup-seat-copy { gap: 1px; padding-top: 2px; }

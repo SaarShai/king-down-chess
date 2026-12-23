@@ -1998,3 +1998,12 @@
 :root[data-skin='paper'] .play-game[data-form='compact'][data-hand='hand'] .play-own .play-card {
   grid-template-rows: minmax(0, 1fr) 22px;
 }
+
+/* The pixel stills share one height, 66 art pixels. The beaten king kneels, so he does not lie on his side. */
+:root[data-skin='paper'][data-board-style=pixel] .play-game .play-result .kd-paper-diorama :is(img, img[class]) { height: 92% !important; bottom: 9% !important; rotate: none !important; }
+:root[data-skin='paper'][data-board-style=pixel] .play-game .play-result .kd-paper-diorama :is([src*='/cheer-'], [src*='/greet-']):is(img, img[class]) { height: 117% !important; max-height: none; }
+/* They stand on a row of the drawn board's stone, not on a torn paper strip. */
+:root[data-skin='paper'][data-board-style=pixel] .play-game .kd-paper-diorama-base {
+  border-radius: 0; box-shadow: 0 0 0 1px #17121f;
+  background: linear-gradient(#c9a27f 2px, transparent 2px 7px, #4a3f45 7px), repeating-linear-gradient(90deg, #a98c78 0 15px, #17121f 15px 16px, #4c6678 16px 31px, #17121f 31px 32px);
+}

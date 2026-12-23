@@ -804,7 +804,7 @@ it('fault 6: a failed character sound does not stop the install, the activation 
 });
 
 it('keeps the Pixel files of its own build when a page asks, and no other file', async () => {
-  const pixel = ['assets/PixelBoard-New12345.js', 'assets/atlas-New12345.webp', 'ui/pixel/ogre-w.webp'];
+  const pixel = ['assets/PixelBoard-New12345.js', 'assets/atlas-New12345.webp', 'ui/pixel/ogre-w.webp', 'ui/pixel-art/card-burn.webp'];
   const w = worker(storage(), version, [...files, 'ui/pieces/ogre-w.webp']), script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...pixel, 'ui/pieces/ogre-w.webp'])};`);
   await w.fire('message', { data: { type: 'kingdown-keep-pixel' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
   expect(w.fetch).not.toHaveBeenCalled(); // this build has no pixel file
@@ -815,7 +815,7 @@ it('keeps the Pixel files of its own build when a page asks, and no other file',
   own.registration.active = { scriptURL: url('/sw.js'), state: 'activating' }; // the page asks before the activate event
   await own.fire('message', { data: { type: 'kingdown-keep-pixel' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
   expect(own.fetch.mock.calls.map(([request]) => request.url).sort()).toEqual(pixel.map(url).sort());
-  expect([...own.caches.entries.get(current)!.entries.keys()].sort()).toEqual(pixel.slice(0, 2).map(url).sort());
+  expect([...own.caches.entries.get(current)!.entries.keys()].sort()).toEqual(pixel.filter(file => !file.endsWith('ogre-w.webp')).map(url).sort());
 });
 
 it('shows the small card picture offline when the hand picture was never drawn, and keeps no copy under the wrong name', async () => {

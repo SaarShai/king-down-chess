@@ -138,7 +138,7 @@ const WEIGHT: VoiceMoment[] = ['move', 'take', 'fall', 'again', 'leave', ...SPEC
 const PAUSE: Partial<Record<VoiceMoment, number>> = { move: 120, power: 350, 'swap-king': 650, 'swap-guard': 650, 'swap-pawn': 650, 'swap-friend': 650, swapped: 650, leave: 900, check: 1300, win: 1600, lose: 1600 };
 /** The silence that a line needs after the last blow. A king speaks when the mate's own blows, and the bell of a defeat, are over. */
 const QUIET: Partial<Record<VoiceMoment, number>> = { check: 450, win: 1500, lose: 2800 };
-const AFTER_BLOW = 260, AFTER_HORN = 750, AFTER_CROWN = 2150, TOO_LATE = 2000, WALK_GAP = 14_000;
+const AFTER_BLOW = 260, AFTER_HORN = 750, AFTER_CROWN = 2150, TOO_LATE = 2000, AFTER_THE_END = 6000, WALK_GAP = 14_000;
 /** How far a line steps back while a blow lands. No word is cut. */
 const SPOKEN = .88, UNDER_BLOW = SPOKEN * .6;
 let waiting: { moment: VoiceMoment; timer: ReturnType<typeof setTimeout> } | undefined;
@@ -160,11 +160,12 @@ export function say(piece: PieceName | null, king: KingName, moment: VoiceMoment
   if (moment === 'check' && said && now - spokeAt < 8000) return false;
   if (waiting && WEIGHT.indexOf(waiting.moment) > WEIGHT.indexOf(moment)) return false;
   hush();
-  const id = `${key}-${(nth ?? said % lines) + 1}`, pause = Math.max(PAUSE[moment] ?? (special(moment) ? 350 : AFTER_BLOW), horn ? moment === 'promote' ? AFTER_CROWN : AFTER_HORN : 0), quiet = QUIET[moment] ?? AFTER_BLOW;
+  const id = `${key}-${(nth ?? said % lines) + 1}`, pause = Math.max(PAUSE[moment] ?? (special(moment) ? 350 : AFTER_BLOW), horn ? moment === 'promote' ? AFTER_CROWN : AFTER_HORN : 0), quiet = Math.max(QUIET[moment] ?? AFTER_BLOW, horn ? 500 : 0);
   const attempt = () => {
     const at = performance.now();
     waiting = undefined;
-    if (at - now > pause + quiet + TOO_LATE) return;
+    // Nothing follows the last word of a match, so it may wait for the fall of the king and the flourish.
+    if (at - now > pause + quiet + (moment === 'win' || moment === 'lose' ? AFTER_THE_END : TOO_LATE)) return;
     if (active || at - accentAt < quiet) { waiting = { moment, timer: setTimeout(attempt, 60) }; return; }
     if (start(id)) { if (special(moment) && turns.get(key) !== said + 1) owed++; turns.set(key, said + 1); }
   };

@@ -220,6 +220,10 @@ function loadSample(c: AudioContext, name: Sample): Promise<AudioBuffer> {
   return b;
 }
 
+/** The walks of the kings and the Maester were recorded louder than the others. These levels keep every walk below a blow. */
+const WALK_LEVEL: Partial<Record<Sample, number>> = {
+  maesterMove: .7, flameKingMove: .66, frostKingMove: .53, stratusKingMove: .7, mudKingMove: .76, spiritKingMove: .7, shadowKingMove: .8,
+};
 export interface SamplePlayback { cancel(): void; finish(): void; done: Promise<void> }
 /** Skip a late load so a sound cannot play after its action or after Sound is switched off. */
 export function playArmour(name: Sample, loop = false, { pitch = 1, volume = 1 } = {}): SamplePlayback {
@@ -248,7 +252,7 @@ export function playArmour(name: Sample, loop = false, { pitch = 1, volume = 1 }
     source = c.createBufferSource(); source.buffer = buffer; source.loop = loop && !finishing;
     const exact = name === 'rookMove' || name === 'guardSelect' || name === 'guardMove' || name === 'maesterMove' || name === 'ogreMove' || name.includes('King');
     source.playbackRate.value = pitch * (exact ? 1 : 1 + (Math.random() - .5) * .06);
-    const level = volume * (name === 'knightLandA' || name === 'knightLandB' ? FEEL_PORT.knight.landVolume : 1);
+    const level = volume * (WALK_LEVEL[name] ?? 1) * (name === 'knightLandA' || name === 'knightLandB' ? FEEL_PORT.knight.landVolume : 1);
     const out = bus(c).steps ?? bus(c).master;
     if ((loop || name === 'bishopMove' || level !== 1) && typeof c.createGain === 'function') {
       gain = c.createGain(); gain.gain.value = level; gain.connect(out);

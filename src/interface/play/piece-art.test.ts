@@ -4,7 +4,10 @@ import { KINGS, type KingName } from '../../rules/engine';
 import { pieceArt as gauntletArt } from '../gauntlet/view-types';
 import { guideEntries, kingBlocks } from './guide';
 import { portraitSrc } from './king-portrait';
-import { pieceArt, pixelArt, setPixelArt } from './piece-art';
+import { RELEASED_CARDS as cards } from '../../content/cards';
+import { computerPortrait } from '../people/host/portrait';
+import { cardPicture } from './card-picture';
+import { botArt, cardArt, crownArt, kneelArt, pieceArt, pixelArt, poseArt, setPixelArt } from './piece-art';
 
 afterEach(() => setPixelArt(false));
 const pixel = () => readdirSync('public/ui/pixel').sort();
@@ -30,4 +33,23 @@ it('the Guide, the king picker and the Gauntlet follow the board style', () => {
   const art = [...guideEntries('Pieces'), ...guideEntries('Kings and powers')].map(entry => entry.art!).concat(kingBlocks().map(block => block.art),
     (Object.keys(KINGS) as KingName[]).flatMap(king => [portraitSrc(king, 0), portraitSrc(king, 1)]), ['P', 'N', 'K'].map(letter => gauntletArt(letter, 'b')!));
   for (const src of art) { expect(src).toMatch(/^\/ui\/pixel\//); expect(existsSync(`public${src}`), src).toBe(true); }
+});
+
+it('has a pixel picture for every released card, every king of both armies and every Bot', () => {
+  const kings = Object.keys(KINGS).flatMap(king => ['w', 'b'].map(side => `king-${king.toLowerCase()}-${side}`));
+  const cardFiles = readdirSync('public/ui/cards').map(file => '/ui/cards/' + file), bots = (['casual', 'clever', 'club'] as const).map(level => computerPortrait(level));
+  for (const card of cards) if (card.art) expect(cardFiles).toContain('/' + card.art);
+  const painted = [...cardFiles.map(cardArt), cardPicture('ui/cards/burn.webp'), ...bots.map(botArt)];
+  expect(painted.slice(0, cardFiles.length)).toEqual(cardFiles);
+  setPixelArt(true);
+  const files = [...cardFiles.map(cardArt), cardPicture('ui/cards/burn.webp'), ...bots.map(botArt),
+    ...kings.flatMap(king => [`/ui/pixel-art/${king}.webp`, kneelArt(pieceArt(king)), poseArt('cheer', pieceArt(king)), poseArt('greet', pieceArt(king)), crownArt('bare', pieceArt(king)), crownArt('crown', pieceArt(king))]),
+    ...['scene-wide', 'scene-tall', 'dusk', 'dusk-phone'].map(name => `/ui/pixel-art/${name}.webp`)];
+  for (const src of files) { expect(src).toMatch(/^\/ui\/pixel-art\//); expect(existsSync(`public${src}`), src).toBe(true); }
+  expect(readdirSync('public/ui/pixel-art').length).toBe(new Set(files).size);
+  // Paper gets its own files back from a pixel path.
+  expect(cardArt('/ui/hand/burn.webp')).toBe('/ui/pixel-art/card-burn.webp');
+  const pixelCards = cardFiles.map(cardArt), pixelBots = bots.map(botArt);
+  setPixelArt(false);
+  expect(pixelCards.map(cardArt)).toEqual(cardFiles.map(file => file.replace('/cards/', '/card-faces/'))); expect(pixelBots.map(botArt)).toEqual(bots);
 });

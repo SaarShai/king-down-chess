@@ -3,6 +3,7 @@ import { CARD_HEIGHT as H, CARD_WIDTH as W, CARD_FONTS, headlineOf, loadCardFont
 import { keyPose } from './pose';
 import { turnLabel, type Picture } from './share';
 import { pngOf } from './encode';
+import { pixelArt } from '../play/piece-art';
 
 type Paint = CanvasRenderingContext2D;
 type Art = HTMLImageElement | ImageBitmap | null;
@@ -154,6 +155,35 @@ function lettering(g: Paint, title: Art, card: Picture, tall: boolean) {
   g.restore();
 }
 
+/** The Pixel picture is one drawing: the stage and the kings share one grid of 6 x 6 pixels. */
+const BLOCK = 6;
+async function pixelScene(g: Paint, card: Picture, tall: boolean, art: (url?: string) => Promise<Art>) {
+  const suit = (king: KingName, black: boolean) => `king-${king.toLowerCase()}-${black ? 'b' : 'w'}.webp`;
+  const [stage, own, other] = await Promise.all([
+    art(`/ui/pixel-art/scene-${tall ? 'tall' : 'wide'}.webp`),
+    art(card.peer ? '/ui/pixel/' + suit(card.king, false) : '/ui/pixel-art/knee-' + suit(card.king, card.dark)),
+    art(card.peer && '/ui/pixel/' + suit(card.peer, true)),
+  ]);
+  const width = tall ? 1080 : W, height = tall ? 1350 : H;
+  g.fillStyle = '#14233b'; g.fillRect(0, 0, width, height);
+  g.save(); g.imageSmoothingEnabled = false;
+  if (stage) g.drawImage(stage, 0, 0, width, height);
+  // The stills hold 8 pixels for each art pixel.
+  const stand = (image: Art, x: number, flip = false) => {
+    if (!image) return;
+    const size = BLOCK / 8, w = widthOf(image) * size, h = 66 * BLOCK, base = tall ? 942 : 582;
+    g.save(); g.translate(Math.round(x / BLOCK) * BLOCK, base); if (flip) g.scale(-1, 1);
+    g.fillStyle = '#1a1020a8';
+    for (const [inset, y] of [[4, -1], [2, 0], [5, 1]]) g.fillRect(-Math.round(w / BLOCK / 2 - inset) * BLOCK, (y - 1) * BLOCK, 2 * Math.round(w / BLOCK / 2 - inset) * BLOCK, BLOCK);
+    g.drawImage(image, -Math.round(w / BLOCK / 2) * BLOCK, -h, w, h);
+    g.restore();
+  };
+  const middle = tall ? 540 : card.peer ? 330 : 312;
+  if (card.peer) { stand(own, middle - 156); stand(other, middle + 156, true); } else stand(own, middle);
+  g.restore();
+  return [stage, own, other];
+}
+
 /** All artwork is first-use and optional. A failed request leaves a readable, spoiler-free picture. */
 export async function drawPicture(canvas: HTMLCanvasElement, card: Picture, tall = false, encode = pngOf): Promise<Blob | null> {
   canvas.width = tall ? 1080 : W; canvas.height = tall ? 1350 : H;
@@ -166,6 +196,12 @@ export async function drawPicture(canvas: HTMLCanvasElement, card: Picture, tall
   // A single stalled file should never cost the player the rest of the painting.
   const scope = new AbortController();
   const art = (url?: string) => Promise.race([load(scope.signal, url), fallback]);
+  if (pixelArt()) {
+    const [title, drawn] = await Promise.all([art('/interface/title.svg'), pixelScene(g, card, tall, art),
+      Promise.race([loadCardFonts(), fallback])]).finally(() => { clearTimeout(id); scope.abort(); });
+    lettering(g, title, card, tall);
+    return encode(canvas).finally(() => { for (const layer of drawn) if (layer && 'close' in layer) layer.close(); });
+  }
   const layers = await Promise.all([
     art(path('causeway')), art('/interface/title.svg'), art(bow(card.king, card.dark)),
     art(card.peer ? bow(card.peer, true) : path('coronet')),
