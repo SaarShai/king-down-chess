@@ -100,6 +100,7 @@
 }
 .fg-demo-choices .fg-play { color: var(--parchment); background: #0c4144; box-shadow: inset 0 -2px #022b31; }
 .fg-demo-choices .fg-play::before { content: ''; display: inline-block; margin-right: .35em; border: .31em solid transparent; border-left: .5em solid #ffc369; border-right: none; }
+.fg-demo-choices .fg-play[data-playing]::before { border: 0; width: .58em; height: .58em; background: #ffc369; }
 .fg-demo-body { display: grid; gap: .8rem; margin-top: .8rem; }
 .fg-board {
   display: grid; grid-template-rows: repeat(5,minmax(0,1fr)); width: min(100%, max(320px, 51dvh));
@@ -138,6 +139,24 @@
   position: absolute; top: calc(50% - 5px); left: calc(50% - 5px); z-index: 4; width: 10px; height: 10px;
   border-radius: 100%; background: #fffade; box-shadow: 0 0 0 2px #d2760d, 0 0 15px 6px #ffb726; pointer-events: none;
 }
+.fg-shot.fg-arrow, .fg-trail, .fg-flame {
+  position: absolute; inset: 0; width: 100%; height: 100%; background: none; box-shadow: none; z-index: 4; pointer-events: none;
+}
+.fg-arrow { filter: drop-shadow(0 1px 1px #331d03) drop-shadow(0 0 3px #f78a09); }
+.fg-arrow::before {
+  content: ''; position: absolute; inset: 35% 0; rotate: var(--aim);
+  background: linear-gradient(#f8a824, #fff7c3 43%, #fcbe3d 67%, #ab5614);
+  clip-path: polygon(0 3%, 22% 3%, 31% 36%, 66% 36%, 59% 0, 100% 50%, 59% 100%, 66% 64%, 31% 64%, 22% 97%, 0 97%, 9% 50%);
+}
+/* Burn uses the same painted jet and impact as a match. */
+.fg-trail::before, .fg-flame {
+  background: url('/ui/decree/embers.webp') 0 0 / 200% 200% no-repeat;
+}
+.fg-trail::before {
+  content: ''; position: absolute; inset: -25%; background-position: 100% 0;
+  transform: rotate(var(--aim)) translateX(-31%);
+}
+.fg-flame { transform-origin: 50% 85%; z-index: 5; }
 .fg-note { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: .2rem; }
 .fg-caption { grid-column: 1/-1; }
 .fg-meta { text-align: right; color: #4c6055; }
@@ -247,6 +266,10 @@
 .fg-note:has(.fg-meta:empty) { grid-template-columns: auto 1fr; gap: 6px; }
 .fg-meta:empty { display: none; }
 .fg-note:has(.fg-meta:empty) .fg-caption { grid-column: 2; text-align: right; }
+/* Keep the diagram still as the captions change, including on a short phone. */
+.fg-note[data-playing] { display: block; min-height: 3lh; }
+.fg-note[data-playing] :is(.fg-turn, .fg-meta) { display: none; }
+.fg-demo .fg-note[data-playing] .fg-caption { text-align: center; text-wrap: balance; }
 @media (max-width: 46em) {
   .fg-rail[data-section=piece] button { gap: 1px; padding: 2px 0; }
   .fg-rail[data-section=piece] img { height: clamp(28px, 4.4dvh, 40px); }
