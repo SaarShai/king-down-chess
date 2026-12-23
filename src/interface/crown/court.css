@@ -1,0 +1,59 @@
+/* The seated king rests on the brass rule. The portrait has no hit area or animation. */
+.play-game:has(.play-opp[data-court]) .play-wordmark { display: none; }
+.play-game .play-opp[data-court] { isolation: isolate; }
+.play-game .play-opp[data-court] .play-seat-ring { display: none; }
+.play-game .play-opp[data-court] .play-opponent-group > strong { max-width: 31cqw; }
+.play-game .play-opp[data-court] .play-opponent-name {
+  color: #ffe7ae; font: 700 min(4cqw, 18px)/1.08 var(--font-title); letter-spacing: .01em;
+  white-space: normal; overflow: visible;
+}
+.play-game .play-opp[data-court] .opponent-clock { margin-top: 3px; }
+/* Powers have left the rail. Reclaim their space for the king's name. */
+.play-game[data-rival][data-form] .play-opp[data-court] .play-opponent-group > strong {
+  position: static; width: auto;
+}
+.play-game[data-rival][data-form] .play-opp[data-court] .play-opponent-group .opponent-clock {
+  display: block; max-height: none;
+}
+.play-game[data-rival][data-form=wide] .play-opp[data-court] .play-opponent-group .play-opponent-name {
+  width: min-content; white-space: normal; font-size: min(4.6cqw, 20px);
+}
+.play-game[data-rival][data-form=wide] .play-opp[data-court] .rival-seat { left: 50%; }
+.rival-seat[data-finished] span { transition: none; animation: none; }
+.rival-seat[data-finished] .rival-neck { transform: none; }
+.crown-bust {
+  position: absolute; left: 50%; bottom: -2px; translate: -50%;
+  width: min(36cqw, 154px, var(--rail-top) + var(--opp) - 5px); aspect-ratio: 1;
+  pointer-events: none; user-select: none; z-index: -1; overflow: clip;
+  scale: -1 1;
+  mask-image: linear-gradient(black 83%, transparent);
+}
+.play-game .play-opp[data-court=guard] .crown-bust { scale: 1; }
+.crown-bust::before {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(ellipse closest-side, var(--glow), transparent 100%); opacity: .62;
+}
+.crown-bust > img { position: absolute; inset: 0 auto auto 0; width: 100%; max-width: none; height: auto; }
+.play-opp[data-court=bow] .crown-bust { mask-image: linear-gradient(to right, transparent, black 10% 90%, transparent), linear-gradient(black 75%, transparent); mask-composite: intersect; }
+.play-opp[data-court=crowned] .crown-bust > img { width: 94%; left: 3%; top: 2%; }
+.play-game[data-form=wide] .play-opp[data-court]::before { content: none; }
+.play-game[data-form=wide] .play-opp[data-court]::after {
+  background: linear-gradient(90deg, transparent, #f3ce7eaa 38%, #ffe6b0 50%, #f3ce7eaa 62%, transparent);
+}
+.play-game[data-form=wide] .play-opp[data-court] .play-opponent-name {
+  font-size: min(4.6cqw, 20px); width: min-content;
+}
+.play-game[data-form=wide] .crown-bust {
+  width: min(52cqw, 260px, var(--rail-top) + var(--opp) - 3px); bottom: -12px;
+}
+@container opponent (width < 345px) {
+  .play-game .play-opp[data-court] .play-opponent-name { font: 700 1.02rem/1 var(--font-reading); }
+  .play-game .play-opp[data-court] .opponent-clock { font-size: .92rem; }
+}
+.play-game:not([data-form=wide]) .play-opp[data-court]::after {
+  content: ''; position: absolute; bottom: 1px; left: 30%; right: 30%; height: 1px;
+  background: linear-gradient(90deg, transparent, #f4dca294 50%, transparent); pointer-events: none;
+}
+.play-game[data-moment=loss][data-reading=result]:has(.play-opp[data-court]) .play-board {
+  filter: saturate(.84) brightness(.92);
+}

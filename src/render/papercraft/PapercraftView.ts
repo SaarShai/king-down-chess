@@ -683,6 +683,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     let list: ReturnType<typeof boardStates> = [];
     try { list = boardStates(rules, shown); } catch { list = []; }
     states.sync(list, { animate: animate && !stillBoard() });
+    decrees.states(symbols ? [] : list);
   }
   const poses = import('./ReadyPose').then(m => m.readyLibrary(), () => () => []);
   let ready: { card: Card; last?: RuntimeBank; request: AbortController } | null = null;
@@ -975,7 +976,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     // A transform on its square (Sacrifice, Morph): the accordion promotion in place.
     if (sheet.kind === 'promote' && action.from === action.to) { burst(); await promote(mover, action.to, promoted(), live); return; }
     // A power that changes no square (Freeze, Ice Wall, a card on the king): the burst only.
-    if (sheet.kind === 'power-burst') { burst(); await wait(fx() ? TIMING.burst * factor() : 0); return; }
+    if (sheet.kind === 'power-burst') { burst(); await wait(fx() ? (cast?.hold ?? TIMING.burst * factor()) : 0); return; }
 
     const others: Promise<void>[] = [];
     const facing = sheet.facing;

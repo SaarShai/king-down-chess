@@ -1,6 +1,7 @@
 import type { GameRules } from '../../../game-rules';
 import { hasDecree } from '../../../interface/play/cast';
 import type { Position } from '../../../rules/engine';
+import type { BoardState } from '../../effects/states';
 import type { PaperBoardScene } from '../PaperBoardScene';
 import type { Stage } from './Stage';
 
@@ -8,8 +9,13 @@ import type { Stage } from './Stage';
 export function prepareDecrees(scene: PaperBoardScene) {
   let stage: Stage | undefined, loading = false, disposed = false;
   let context: GameRules, at: Position;
+  let states: BoardState[] = [];
   return {
     get stage() { return stage; },
+    states(list: BoardState[]) {
+      states = list;
+      stage?.states(list);
+    },
     position(rules: GameRules, pos: Position) {
       context = rules; at = pos;
       if (stage) { stage.position(rules, pos); return; }
@@ -20,6 +26,7 @@ export function prepareDecrees(scene: PaperBoardScene) {
         if (disposed) return;
         stage = new m.Stage(scene);
         stage.position(context, at);
+        stage.states(states);
       }, () => { loading = false; }); // Keep the original paper timeline on a first offline visit.
     },
     dispose() { disposed = true; stage?.dispose(); },

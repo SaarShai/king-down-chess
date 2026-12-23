@@ -2,6 +2,10 @@ import { layer, type Animate } from './camera';
 
 export const strike = 1300, impact = 2250, bounce = impact - 76 + 635 * .62, title = 3370;
 
+// Keep the full stereo room until the gate closes, including the slower defeat
+// and six time constants of the brass release after the crest lands.
+export const echoes = { impact: .75, victory: 2 };
+
 /** A second mate in this visit plays a shorter reprise. No saved state. */
 export function endingPace(won: boolean, fast: boolean, repeat: boolean) {
   const pace = fast ? (repeat ? .54 : .66) : (repeat ? .74 : 1);

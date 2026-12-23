@@ -10,6 +10,7 @@ import { uncrown } from './visor';
 import { layer, type Animate } from './camera';
 import type { KingName } from '../../rules/engine';
 export { fallScore } from './score';
+export { settle } from './landing';
 
 const loadBow = createArtLoader();
 const light: Record<KingName, string> = {
@@ -207,4 +208,28 @@ export function fallScene(root: HTMLElement, king: KingName, dark: boolean, plai
     { transform: 'scaleX(.23)', opacity: .24 },
   ], 820, 1570);
   root.append(scene);
+}
+
+/** The jewel on the ground lights the enamel as the title gives way to it.
+ * Read the actual tip once after its last bounce so a turned board works too. */
+export function returnLight(root: HTMLElement, won: boolean, animate: Animate) {
+  const point = root.querySelector('.crown-point')?.getBoundingClientRect();
+  if (!point?.width) return;
+  const view = root.getBoundingClientRect();
+  // The ruby sits to one side of the rotated point. Follow its reflection
+  // into the central stone in the upright or broken crown on the plate.
+  const direction = root.hasAttribute('data-reverse') ? -1 : 1;
+  const x = point.x + point.width * (.5 + .123 * direction) - view.x - view.width / 2;
+  const y = point.y + point.height / 2 - view.y - view.height / 2;
+  const gem = (root.querySelector('.crown-award')?.getBoundingClientRect().width ?? 0) * (won ? .094 : .114);
+  const light = layer(root, 'flare');
+  const path = (t: number, sx: number, sy: number, opacity: number, offset: number) => ({
+    transform: `translate(${x * (1 - t)}px,${y * (1 - t) - gem * t}px) scale(${sx},${sy})`,
+    opacity: opacity * (won ? 1 : .7), offset,
+  });
+  animate(light, [
+    path(0, .05, .05, 0, 0), path(0, .26, .2, .91, .32),
+    path(.19, .37, .84, 1, .42), path(1, 1.35, 1.92, 1, .575),
+    path(1, 1.25, .21, .77, .72), path(1, .18, .28, .85, .84), path(1, .04, .06, 0, 1),
+  ], 3060, 430);
 }

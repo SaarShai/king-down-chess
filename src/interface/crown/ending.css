@@ -10,7 +10,7 @@
 }
 .crown-ending[data-outcome=loss] { --fire: 209 69 53; --ice: 91 133 172; }
 .crown-ending * { pointer-events: none; }
-.crown-ending :is(.crown-track,.crown-fall,.crown-prize,.crown-horizon,.crown-rays,.crown-flare,.crown-dawn) {
+.crown-ending :is(.crown-track,.crown-fall,.crown-prize,.crown-horizon,.crown-rays,.crown-dawn) {
   position: absolute; inset: 0;
 }
 .crown-track > canvas { position: absolute; top: -30%; left: -30%; width: 160%; height: 160%; max-width: none; }
@@ -23,7 +23,6 @@
   background: radial-gradient(ellipse 50% 3%, white, #fffcd1 24%, #ff9611a6 65%, transparent);
 }
 .crown-comet::after { rotate: 70deg; scale: .65; }
-.crown-flare { background: radial-gradient(ellipse, #fffde3 5%, rgb(var(--fire) / .98) 24%, transparent 70%); }
 .crown-prize { display: grid; place-items: center; background: #010b16af; }
 .crown-dawn {
   background:
