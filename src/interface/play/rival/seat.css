@@ -230,6 +230,11 @@
 }
 .play-game[data-rival][data-form=wide] .play-opp:has(.play-power) .rival-seat { left: 52%; }
 .play-game[data-rival][data-form=wide] .play-opp .play-power-coin { width: 22px; height: 22px; }
+.play-game[data-rival][data-form=tall] .play-opponent-group:has(.play-power) > strong { bottom: 40px; }
+/* The board can leave just six pixels above the row. Show difficulty only when a whole line fits. */
+.play-game[data-rival][data-form=tall] .play-opponent-group:has(.play-power) .opponent-clock {
+  margin-top: 0; max-height: 0; max-height: round(down, var(--rail-top), 26px);
+}
 .play-game[data-rival][data-form=compact] .play-opponent-group:has(.play-power) > strong { bottom: 30px; }
 .play-game[data-rival][data-form=compact] .play-opponent-group:has(.play-power) .opponent-clock { display: none; }
 .play-game[data-rival][data-form=compact] .play-opp .play-power { align-items: end; }
