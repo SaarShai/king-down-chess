@@ -526,6 +526,7 @@ body[data-page=game] #app { background: var(--night); }
   .play-game .play-narrator .play-narr-copy > p.play-goal { font-size: min(1.05rem, 7.65cqi, 27px); }
 }
 .play-game[data-form=wide] .play-opponent-name { font-size: min(1.27rem, 4.85cqw); }
+.play-game[data-rival][data-form=wide][data-state=result] .play-opp .play-opponent-group .play-opponent-name,
 .play-game[data-rival][data-form=wide] .play-opp .play-opponent-group:not(:has(.play-power)) .play-opponent-name {
   width: max-content; white-space: nowrap; font: 700 clamp(14px, 4.1cqw, 18px)/1.1 var(--font-reading);
 }

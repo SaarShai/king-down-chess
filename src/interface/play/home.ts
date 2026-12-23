@@ -91,6 +91,7 @@ export interface PlayData {
   onGuide(): void;
   onFriend(source: HTMLButtonElement): void;
   onQuick(source: HTMLButtonElement): void;
+  playOpens?: number | 'battle' | 'match';
   /** Supply the resume action only for an eligible run, or pass eligibility alongside the handler. */
   resumeGauntlet?: boolean | ((source: HTMLButtonElement) => void);
   onResumeGauntlet?(source: HTMLButtonElement): void;
@@ -418,7 +419,8 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     const quick = button('Play', { kind: 'main', onPress: () => d.onQuick(quick) });
     const detail = playDetail(d.next, d.next.options.speed);
     quick.classList.add('home-quick', 'table-primary');
-    quick.setAttribute('aria-label', text.playBot);
+    quick.setAttribute('aria-label', d.playOpens === 0 ? 'Play the Archer exercise' : d.playOpens === 1 ? 'Play the Beast exercise'
+      : d.playOpens === 'battle' ? 'Play a short battle against the Bot' : text.playBot);
     quick.setAttribute('aria-describedby', 'home-match');
     quick.prepend(el('span', 'play-gold'));
     newGame.classList.add('table-secondary');

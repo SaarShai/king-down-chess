@@ -112,7 +112,7 @@ export function releaseDriver(page, url, touch = false) {
   const square = name => grid.getByRole('gridcell', { name });
   const settingsSheet = dialog(page, text.settings);
   const home = page.locator('.play-home:not(.shell-departing)');
-  const play = button(home, new RegExp(`^${text.playBot}\\b`));
+  const play = button(home, /^Play (?:the (?:Archer|Beast) exercise|a short battle against the Bot|against the Bot)$/);
   const newGame = home.locator(':is(.home-hero-new, .home-side-new)');
   const skip = button(page, 'Skip to the battle');
   const waitHome = () => home.locator(':is(.home-hero-new, .home-side-new, .home-resume)').first().waitFor();

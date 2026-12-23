@@ -1142,7 +1142,7 @@ function home(newArmy = false) {
     onSeal: openSeal,
     onGuide: () => shell.settled(() => shell.go({ place: 'guide' })),
     onFriend: source => openNewGame(source, { opponent: 'person' }),
-    onQuick: quickBot,
+    onQuick: quickBot, playOpens: playOpens(newcomer(saved), openingAtPlay()),
     resumeGauntlet: resumableGauntletRun,
     onResumeGauntlet: () => location.assign('?gauntlet=1'),
     // Daily and Gauntlet open their links (owner, 2026-12-04): ?daily=1 is the Daily Puzzles, ?gauntlet=1 the Gauntlet.
