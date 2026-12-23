@@ -1765,6 +1765,12 @@ export type CandidateRequest = Readonly<{
   prior?: number;
   /** Friendly on the website plays `GENTLE_PROFILE` (feel.ts). Only with `skill: 'beginner'`. */
   gentle?: true;
+  /**
+   * Friendly and Focused on the website: the choice after the search ends by its node allowance, the same on every
+   * device, and may use what is left of the clock of the level. Without it that stage has 8 or 24 ms, and a slow
+   * phone then plays the best move in silence, so the level is strongest where it should be kindest.
+   */
+  steady?: true;
 }>;
 const profileOf = (request: CandidateRequest) => request.gentle ? GENTLE_PROFILE : FEEL_PROFILES[request.skill];
 
@@ -2278,6 +2284,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     (request.archetype !== undefined && (typeof request.archetype !== 'string' || !Object.hasOwn(BOSS_STYLES, request.archetype))) ||
     (request.king !== undefined && !isKingName(request.king)) ||
     (request.gentle !== undefined && (request.gentle !== true || request.skill !== 'beginner')) ||
+    (request.steady !== undefined && (request.steady !== true || !FEEL_PROFILES[request.skill].attention)) ||
     (request.prior !== undefined && (!Number.isInteger(request.prior) || request.prior < 1 || request.prior > 200 || request.king === undefined)) ||
     opts.multiPv === 2 || (opts.temperature ?? 0) > 0 || opts.rng !== undefined)) throw new RangeError('Invalid search candidate request');
   nodeBudget = limit ?? Infinity;
@@ -2716,9 +2723,10 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
     // Deep cold probes (depth >= 4) are less likely to finish. Keep 4 ms slack after rescoring so
     // already-scored exact candidates still reach feelSelect and the immediate-mate guard.
     const cap = result.depth > 3 ? 8 : 24;
-    deadline = Math.min(hardDeadline - 4, now + Math.min(cap, 0.08 * timeMs));
+    deadline = request.steady ? hardDeadline - 4 : Math.min(hardDeadline - 4, now + Math.min(cap, 0.08 * timeMs));
     if (deadline - now < 2) return;
-    rescoreDeadline = Math.max(now + 2, deadline - 4);
+    // `steady`: a quarter of the time stays for the choice and its mate proof, which are slow on a slow phone too.
+    rescoreDeadline = request.steady ? now + 0.75 * (deadline - now) : Math.max(now + 2, deadline - 4);
     // Use primary throughput to screen deep probes before allocating scratch space or clearing tables.
     const projected = (deadline - now) * nodes / (now - start);
     if (result.depth > 3 && 2 * principalNodes > Math.min(rescoreBudget, projected)) return;
