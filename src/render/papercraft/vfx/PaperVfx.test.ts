@@ -124,6 +124,20 @@ describe('interrupting a capture', () => {
     vfx.dispose();
   });
 
+  it('fits the shot and all eight neighbours in the two warm buffers', () => {
+    const neighbours = [26,27,28,34,36,42,43,44].map(s=>mockPiece(s,(s%8-3)*4,4*(4-(s>>3))));
+    const vfx = new PaperVfx({...mockHost(),allPieces: () => neighbours});
+    const archer = mockPiece(19,0,8);
+    vfx.play('paper-shot',{striker:archer,actor:archer,victim:mockPiece(35,0,0),fromSquare:19,toSquare:35});
+    for (let i=0;i<64;i++) {
+      vfx.update(1/60);
+      for (const mesh of vfx.layer.children) if (mesh instanceof THREE.Mesh && mesh.visible) {
+        expect(mesh.geometry.drawRange.count).toBeLessThan(mesh.geometry.index.count);
+      }
+    }
+    vfx.dispose();
+  });
+
   it.each(['cancel','reduce'])('relaxes the fighter immediately on %s', why => {
     const host = mockHost(), { camera } = host;
     camera.position.set(0, 84, 45); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();

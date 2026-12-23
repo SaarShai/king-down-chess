@@ -11,7 +11,7 @@ import { closeIn, facingScale, Stance } from './Duel';
 import { stoneImpact } from './Stone';
 import { biteCarry, clawCut, fangs } from './Tear';
 import { silverWake } from './Silver';
-import { Arrow, drawStep, flightMs } from './Arrow';
+import { Arrow, drawStep, flightMs, glimmer } from './Arrow';
 import { castingPoint, weaponPoint } from './Aim';
 import { dive } from './Dive';
 import { feather, hammer } from './Grace';
@@ -408,9 +408,12 @@ export class Strike {
     const light = (1 - clamp(t / .46))**2;
     const size = power * (1.8 + 0.45 * (1 - hot));
     floor.tile(foot.x, foot.z);
-    floor.spot(0,.26,size,size,pool,light*(this.beast || this.arm ? .69 : .84),this.beast ? .57 : 0);
-    floor.spot(0,.18,size*.55,size*.42,edge,(light+hot)*(this.beast || this.bow || this.arm ? .28 : .41));
-    floor.spot(0,-.05,size*.25,size*.7,edge,light*.33);
+    if (this.bow) glimmer(floor,foot,ms);
+    else {
+      floor.spot(0,.26,size,size,pool,light*(this.beast || this.arm ? .69 : .84),this.beast ? .57 : 0);
+      floor.spot(0,.18,size*.55,size*.42,edge,(light+hot)*(this.beast || this.arm ? .28 : .41));
+      floor.spot(0,-.05,size*.25,size*.7,edge,light*.33);
+    }
     if (ms>0 && ms<290) tileGlints(floor,foot,ms,edge,power,this.queen ? .84*this.side : this.x,this.y);
     air.at(impact.x,impact.y,impact.z);
     if (!this.bow) {
@@ -427,8 +430,8 @@ export class Strike {
       // The second impulse comes from the moving body rather than the now empty square.
       const trail = smooth(ms/161)*(1-smooth((ms-213)/235));
       floor.tile(body.x,body.z);
-      floor.spot(0,.56,1.19,1.13,pool,trail*.81);
-      floor.spot(0,.39,.67,.55,edge,trail*.74);
+      floor.spot(0,.56,1.19,1.13,pool,trail*(this.bow ? .57 : .81));
+      floor.spot(0,.39,.67,.55,edge,trail*(this.bow ? .39 : .74));
       if (ms>196) {
         air.at(body.x,body.y,body.z);
         scatter(air,floor,t-.196,this.x,this.y,edge,this.paladin,!!this.bow);
@@ -443,7 +446,7 @@ export class Strike {
       const a = angle + p.angle * (i % 4 ? this.bow ? .93 : .61 : 3.3);
       const f = 1 - clamp(dt / (0.24 + 0.32 * p.heat));
       if (!f) continue;
-      const d = (this.bow ? .46 + 1.04 * (1 - Math.exp(-dt * 7.3)) : 0.19 + 1.08 * (1 - Math.exp(-dt * 7.1))) * power * p.speed;
+      const d = (this.bow ? .53 + 1.01 * (1 - Math.exp(-dt * 7.3)) : 0.19 + 1.08 * (1 - Math.exp(-dt * 7.1))) * power * p.speed;
       const vx = Math.cos(a), vy = Math.sin(a), x = vx*d, y = vy*d + dt * (1.08 - 3.95*dt);
       if (i % (this.beast ? 2 : 5) === 0 && t > 0.035) {
         scrap(air, x, y, p.twist * dt * 2, 0.128 * p.width * Math.sqrt(f), f, this.beast ? 0xac142d : edge);

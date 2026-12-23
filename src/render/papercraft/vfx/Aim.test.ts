@@ -3,7 +3,8 @@ import { Group, PerspectiveCamera, Vector2, Vector3 } from 'three';
 import type { RuntimeBank } from '../../painted/character-runtime.mjs';
 import { StrikePoses, castingPoint, chargeTurn, drawBow, playSwing, weaponPoint } from './Aim';
 import { StrikeInk } from './StrikeInk';
-import { arrowPath, drawStep, echoRoom } from './Arrow';
+import { arrowPath, drawStep, echoRoom, glimmer } from './Arrow';
+import { TILE_SIZE } from '../types';
 import { facingScale } from './Duel';
 import { biteCarry } from './Tear';
 import { captureTiming } from '../PaperCombat';
@@ -58,6 +59,27 @@ function attack(army: string, facing: string): RuntimeBank {
 }
 
 describe('painted weapons', () => {
+  it('shortens the reflected glints at the near edge and fades before the landing', () => {
+    const ink = new StrikeInk(new Group(),new PerspectiveCamera());
+    const spot = vi.spyOn(ink.floor,'spot');
+    for (const x of [-3.5,.5,3.5]) for (const z of [.5,3.5]) {
+      const foot = new Vector3(x*TILE_SIZE,0,z*TILE_SIZE);
+      spot.mockClear();
+      glimmer(ink.floor,foot,120);
+      const highlights = spot.mock.calls.filter(([, , ,h])=>h<.05);
+      expect(highlights.length).toBeGreaterThan(10);
+      for (const [u,v,w,h] of highlights) {
+        expect(Math.abs(x+u)+w).toBeLessThan(4);
+        expect(z-v+h).toBeLessThan(4);
+      }
+      spot.mockClear();
+      glimmer(ink.floor,foot,-1);
+      glimmer(ink.floor,foot,360);
+      expect(spot).not.toHaveBeenCalled();
+    }
+    ink.dispose();
+  });
+
   it('lets light from an arrow run to the rim in every direction, including at a corner', () => {
     for (const x of [-3.5,.5,3.5]) for (const y of [-3.5,.5,3.5]) {
       for (let i=0;i<16;i++) {

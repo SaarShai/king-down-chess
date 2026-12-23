@@ -131,6 +131,25 @@ export function echoRoom(x: number, y: number, dx: number, dy: number) {
                            dy ? (3.91 - Math.sign(dy)*y)/Math.abs(dy) : Infinity));
 }
 
+// The warm core of the flash reflects toward the viewer. Break up the
+// highlight on the stone so the tile under the target still reads as slate.
+export function glimmer(floor: Brush, foot: Vector3, ms: number) {
+  if (ms<0 || ms>=356) return;
+  const t = ms/356, strength = (1-t)**1.6;
+  const room = Math.min(1.55,3.93-foot.z/TILE_SIZE);
+  floor.spot(0,.19,1.88,1.72,0x008570,strength*.67);
+  floor.spot(0,.05,.65,.86,0x22f5ce,strength*.54);
+  floor.spot(0,-.32,.34,1.12,0xff8925,strength*.54);
+  for (let i=0;i<22;i++) {
+    const d = i/22, y = -.01-room*d;
+    const pulse = .53+.46*Math.sin(2.1*i-6.3*t);
+    const x = (.07+.3*d)*Math.cos(i*23.77);
+    const w = (.16+.16*pulse)*(1-.4*d);
+    if (Math.abs(x+foot.x/TILE_SIZE)+w>3.98) continue;
+    floor.spot(x,y,w,.022+pulse*.013,i%4===1 ? 0xb6fffa : 0xffbc54,strength*pulse*(1-d));
+  }
+}
+
 // A few broad reflections open behind the target like the vanes of the
 // arrow. Narrow filings flash inside them, skate across a tile and go dark.
 const filings = Array.from({length:49},(_,i)=>{
@@ -205,7 +224,7 @@ export class Arrow {
     const flex = ms<0 ? 0 : (.108*Math.sin(ms*.114)*Math.exp(-ms/85) - .54*fall)*(dx<0 ? -1 : 1);
     const angle = path.angle + flex, u = Math.cos(angle), v = Math.sin(angle);
     const { x,y } = path;
-    const glow = alpha*(1-smooth((ms+44)/112));
+    const glow = alpha*(1-smooth((ms+57)/78));
     floor.tile(foot.x+(victimFoot.x-foot.x)*flight,foot.z+(victimFoot.z-foot.z)*flight);
     floor.spot(this.step*(1-flight),.16,.95,.78,0x10e09c,glow*.39);
     floor.tile(foot.x,foot.z).spot(this.step,.04,.72,.5,0x13fbaf,(1-smooth(since/202))*alpha*.39);
@@ -216,8 +235,8 @@ export class Arrow {
     feather(air,x,y,u*length,v*length,alpha,ms>=0);
     if (ms>=0 && ms<153) {
       const spark = 1-smooth(ms/153);
-      air.spot(x,y,.56,.52,0x17cfa8,spark*.33);
-      air.spot(x,y,.225,.216,0xffcd45,spark);
+      air.spot(x,y,.45,.41,0xff9217,spark*.36);
+      air.spot(x,y,.176,.154,0xffdb83,spark);
       air.streak(x-.51*v,y+.51*u,v*.88,-u*.88,.021,0xfff4ce,spark);
     }
   }
