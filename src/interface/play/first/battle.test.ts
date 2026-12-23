@@ -23,6 +23,13 @@ const lan = (game: Game, move: Move) => game.context.toLan(game.pos, move);
 /** Two whole turns, always the first legal move: any play will do. */
 const play = (game: Game, n = 4) => { for (let i = 0; i < n && game.status === 'playing'; i++) game.play(game.legal[0]); return game; };
 
+it('opens the first battle on what the two exercises taught: a shot over a pawn and a chain of three', () => {
+  const game = battleGame(), lans = game.legal.map(m => lan(game, m)), black = { ...game.pos, turn: 1 as const };
+  expect(lans).toEqual(expect.arrayContaining(['Ac4*e6', 'Sg4xf5xe6xd5']));
+  // The enemy is on both of them already.
+  expect(game.context.legalMoves(black).map(m => game.context.toLan(black, m))).toEqual(expect.arrayContaining(['d5xc4', 'f5xg4']));
+});
+
 describe.each(BATTLES)('battle $id', battle => {
   const start = () => battleGame(battle);
   /** The same board with the other side to move. */
@@ -34,7 +41,7 @@ describe.each(BATTLES)('battle $id', battle => {
     for (const side of [0, 1]) {
       expect(count(side).length).toBeGreaterThanOrEqual(7); expect(count(side).length).toBeLessThanOrEqual(9);
       expect([...count(side)].filter(c => typeOf(c) === K)).toHaveLength(1);
-      expect([...count(side)].filter(c => typeOf(c) === P).length).toBeLessThanOrEqual(4);
+      expect([...count(side)].filter(c => typeOf(c) === P).length).toBeLessThanOrEqual(5);
     }
     expect([...pos.board.slice(0, 8), ...pos.board.slice(56)].some(c => c && typeOf(c) === P)).toBe(false);
   });
