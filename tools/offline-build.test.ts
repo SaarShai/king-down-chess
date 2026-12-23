@@ -265,6 +265,53 @@ const lists = (worker: string) => ({
   precache: JSON.parse(/const PRECACHE = (\[.*\]);/.exec(worker)![1]) as string[],
 });
 
+it('installs one copy of the modules shared by the game worker and its inline fallback', async () => {
+  const { dir, write } = site();
+  try {
+    write('src/main.ts', "import './game';");
+    write('src/game.ts', `window.start = () => new Worker(new URL('./ai/worker.ts', import.meta.url), { type: 'module' });
+      window.fallback = () => import('./ai/shared');`);
+    write('src/ai/worker.ts', "import { answer } from './shared'; self.onmessage = () => self.postMessage(answer());");
+    write('src/ai/shared.ts', "export const answer = () => 'shared-search-fixture';");
+    await compile(dir);
+    const read = (path: string) => readFileSync(join(dir, 'dist', path), 'utf8');
+    const { precache } = lists(read('sw.js'));
+    const modules = precache.filter(file => file.endsWith('.js'));
+    const entries = modules.filter(file => file.startsWith('assets/worker-'));
+    const shared = modules.filter(file => read(file).includes('shared-search-fixture'));
+    expect(entries).toHaveLength(1);
+    expect(shared).toHaveLength(1);
+    expect(read(entries[0])).toContain(shared[0].slice('assets/'.length));
+    const game = read(modules.find(file => read(file).includes('window.fallback'))!);
+    expect(game).toContain(entries[0].slice('assets/'.length));
+    expect(game).toContain(shared[0].slice('assets/'.length));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+it('keeps the current stones offline and warms both old textures only from the old page', async () => {
+  const { dir, write } = site();
+  try {
+    const images = ['docs/2d-first-pieces/board-art/stone-board.webp', 'src/plugin/assets/stone-control.webp', 'public/ui/stone-board.webp'];
+    for (const file of images) write(file, file);
+    write('src/local.css', images.map((file, i) => `.tile${i} { background: url('../${file}'); }`).join('\n'));
+    write('public/interface/stone-refined-light.webp', 'Painted');
+    write('public/interface/computer-king-1-96.webp', 'portrait');
+    write('public/interface/computer-king-1-384.webp', 'unused portrait');
+    await compile(dir);
+    const read = (path: string) => readFileSync(join(dir, 'dist', path), 'utf8');
+    const { allowlist, precache } = lists(read('sw.js'));
+    for (const file of ['interface/stone-refined-light.webp', 'ui/stone-board.webp', 'interface/computer-king-1-96.webp']) expect(precache).toContain(file);
+    expect(existsSync(join(dir, 'dist/interface/computer-king-1-384.webp'))).toBe(false);
+    const stones = allowlist.filter(file => file.startsWith('assets/stone-'));
+    expect(stones).toHaveLength(3);
+    for (const file of stones) {
+      const old = read(file) !== 'public/ui/stone-board.webp';
+      expect(precache.includes(file)).toBe(!old);
+      expect(read('index.html').includes(file)).toBe(old);
+      expect(read('next.html')).not.toContain(file);
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 
 it('publishes only runtime effect metadata and omits provenance', async () => {
   const { dir, write } = site();
