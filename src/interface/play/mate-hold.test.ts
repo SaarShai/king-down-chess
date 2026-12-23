@@ -28,7 +28,7 @@ function screen({ reduce = false, hidden = false, taken = false, start = true, c
   };
   const scope: Record<string, unknown> = {
     saveBlocked: () => false, quietLine: () => undefined, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gauntletPrompt: null,
-    gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, countGame: noop, gameType: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
+    gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, countGame: noop, rememberSoloResult: vi.fn(), gameType: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
     drama: { ended: noop, thinking: noop, replied: noop },
     game, onlineActive: false, mercyMate: () => '', cpu: () => 1, text: { win: 'You win', loss: 'You lose' },
     board: { skip: noop, setPosition: noop, play, setMotion: noop }, detail: { querySelector: (selector: string) => narrator[selector] ?? null },
@@ -92,6 +92,7 @@ it('keeps the king marked on the first camera frame when End turn beats the stag
 
 it('holds a checkmate 600 ms with the threat lines and one beat on the mated king, then the fall; the card comes even if the fall never ends', () => {
   const { scope, play, closeIn, card } = screen();
+  expect(scope.rememberSoloResult).toHaveBeenCalledOnce();
   expect(scope.mateHold).toBeDefined();
   expect(closeIn).toHaveBeenCalledOnce();
   vi.advanceTimersByTime(599);
@@ -104,6 +105,7 @@ it('holds a checkmate 600 ms with the threat lines and one beat on the mated kin
   expect(card()).toBe(false);
   vi.advanceTimersByTime(1);
   expect(card()).toBe(true);
+  expect(scope.rememberSoloResult).toHaveBeenCalledOnce();
 });
 
 it('reduced motion: no beat, a plain 300 ms pause with the lines, then the King lies down at once and the card comes', () => {

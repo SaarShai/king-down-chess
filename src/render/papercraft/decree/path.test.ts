@@ -74,7 +74,9 @@ it('gives Flight, Sky Lift and both jumps a trajectory, including a Hop capture'
   expect(decreeOf({...move,power:'skylift',to:18})).toBe('SkyLift');
   expect(decreeOf({...move,power:'leap'})).toBe('Leap');
   expect(decreeOf({...move,power:'vault',to:48,captures:[48]})).toBe('Vault');
-  expect(decreeOf({...move,power:'mimic'})).toBeUndefined();
+  expect(decreeOf({...move,power:'mimic'})).toBe('Mimic');
+  expect(decreeOf({...move,power:'control',captures:[24]})).toBe('Control');
+  expect(decreeOf({...move,power:'mimic',pass:true})).toBeUndefined();
 });
 
 it('separates both Sky Lift stones at the crossing and keeps their centres on the board', () => {

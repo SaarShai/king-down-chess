@@ -1,11 +1,16 @@
 import { dailyNumber, nextMidnight } from '../../puzzles/daily-calendar';
-import { isComplete, PUZZLES_PER_SET, readDailySet } from '../../puzzles/daily-save';
+import { isComplete, loadDailyPuzzles, PUZZLES_PER_SET, readDailySet } from '../../puzzles/daily-save';
 import { watchDailyDate } from './day-change';
 
 /** Install this small reader with Home. An upgraded save can be read before the offline worker takes control. */
 export async function storedDailyProgress(now = new Date()) {
-  const run = readDailySet(dailyNumber(now));
-  if (!run) return;
+  const number = dailyNumber(now), run = readDailySet(number);
+  if (!run) {
+    // Opening a set saves it before the first move. The active copy also covers gaps between visits.
+    const previous = loadDailyPuzzles();
+    if ((previous && previous.activeSetNumber < number) || (number > 1 && readDailySet(number - 1))) return { ready: true };
+    return;
+  }
   if (isComplete(run)) return { until: nextMidnight(now) };
   if (run.puzzleIndex > 0 || run.missed) return { label: `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}` };
 }
@@ -17,7 +22,6 @@ export function watchDailyProgress(modes: HTMLElement, button: HTMLButtonElement
   const mark = document.createElement('span'), note = document.createElement('span');
   mark.setAttribute('aria-hidden', 'true');
   note.className = 'home-tomorrow';
-  note.textContent = 'New Daily puzzles tomorrow.';
   async function refresh() {
     const id = ++revision;
     const progress = label === undefined ? await storedDailyProgress() : { label };
@@ -25,10 +29,12 @@ export function watchDailyProgress(modes: HTMLElement, button: HTMLButtonElement
     mark.remove(); note.remove();
     description.textContent = original;
     button.setAttribute('aria-describedby', description.id);
-    if (progress?.until) {
-      mark.className = 'home-daily-tick'; mark.id = ''; mark.textContent = '✓';
+    if (progress?.ready || progress?.until) {
+      mark.className = progress.ready ? 'home-daily-dot' : 'home-daily-tick';
+      mark.id = ''; mark.textContent = progress.ready ? '' : '✓';
+      note.textContent = progress.ready ? 'Three new puzzles are ready.' : 'New Daily puzzles tomorrow.';
       button.append(mark); modes.append(note);
-      description.textContent = 'Daily puzzles complete. ' + note.textContent;
+      description.textContent = progress.ready ? note.textContent : 'Daily puzzles complete. ' + note.textContent;
     } else if (progress?.label) {
       mark.className = mark.id = 'home-daily-progress';
       mark.textContent = progress.label;

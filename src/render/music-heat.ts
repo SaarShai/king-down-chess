@@ -28,22 +28,36 @@ export function boardPressure(rules: Pick<GameRules, 'pseudoMoves'>, { board, ma
 export interface HeatState {
   readonly heat: Heat;
   readonly quieter: boolean;
+  readonly hold: number;
   readonly recent: readonly PublicTurn[];
 }
-export const opening: HeatState = { heat: 'calm', quieter: false, recent: [] };
+export const opening: HeatState = { heat: 'calm', quieter: false, hold: 0, recent: [] };
 
-/** One sample per handover. A second quiet turn confirms a fall. A single lull cannot undo a rise. */
+/** Rounded contact counts at five stages in the Bot match sample, shared by both armies. */
+export function usualContacts(pieces: number): number {
+  return pieces >= 29 ? 3 : pieces >= 21 ? 4 : pieces >= 17 ? 3 : pieces >= 13 ? 2 : 1;
+}
+
+const quiet = (t: PublicTurn) => t.contacts <= Math.max(2, usualContacts(t.pieces) - 1) && !t.captures && !t.cast && !t.check;
+
+/** One sample per handover. Two quieter turns confirm a fall. Allow at most one change per three turns. */
 export function musicHeat(state: HeatState, turn: PublicTurn): HeatState {
   const recent = [turn, ...state.recent.slice(0, 4)];
   const lastThree = recent.slice(0, 3);
   const hits = lastThree.reduce((n, t) => n + t.captures, 0);
   const checked = lastThree.some(t => t.check);
   const { pieces, contacts } = turn;
+  const pressure = contacts - usualContacts(pieces);
+  const last = recent.filter(t => t.check).length >= 2 || (pieces <= 14 && checked) || (pieces <= 8 && hits > 0);
+  const battle = checked || hits >= 2 || turn.cast || pressure >= 4 || (hits > 0 && pressure >= 2);
+  const tense = pressure >= 1 || hits > 0;
+  const lull = recent.length >= 3 && lastThree.every(quiet);
+  const target = lull ? 0 : last ? 3 : battle ? 2 : tense ? 1 : 0;
   const current = HEATS.indexOf(state.heat);
-  const last = pieces <= 8 || recent.filter(t => t.check).length >= 2 || (checked && (pieces <= 14 || current === 3));
-  const battle = checked || hits >= 2 || turn.cast || contacts >= 8 || (hits > 0 && (contacts >= 5 || current >= 2));
-  const tense = contacts >= (current > 0 ? 3 : 4) || hits > 0 || pieces <= 16;
-  const level = last ? 3 : battle ? 2 : tense ? 1 : 0;
-  const quieter = level < current && !state.quieter;
-  return { heat: quieter ? state.heat : HEATS[Math.max(current - 1, level)], quieter, recent };
+  const falling = target < current;
+  const held = state.hold > 0 || (falling && !state.quieter);
+  const settled = lull && recent.length >= 4 && quiet(recent[3]);
+  const next = held ? current : falling && !settled ? current - 1 : target;
+  const changed = next !== current;
+  return { heat: HEATS[next], hold: changed ? 2 : Math.max(0, state.hold - 1), quieter: falling && !changed, recent };
 }

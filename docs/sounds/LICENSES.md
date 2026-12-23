@@ -136,3 +136,16 @@ Only the rendered recordings ship. The production record holds the tool licences
 | `shadow-king-tap-1.mp3` | I heard you think. | Original, Apache 2.0 tools and voices |
 | `shadow-king-tap-2.mp3` | The dark listens. | Original, Apache 2.0 tools and voices |
 | `shadow-king-tap-3.mp3` | Good evening. | Original, Apache 2.0 tools and voices |
+
+## Music for the board
+
+The composer supplied these project masters for the listening trial. The game uses stereo MP3s with loop handles.
+Each file keeps the timing and notes of its source. The original recording's release terms still need confirmation.
+
+| File in `public/audio/music/` | Source | Use |
+| --- | --- | --- |
+| `gate.mp3` | The West Gate, original menu score and local instruments, 92 BPM. | Project audition |
+| `tune-calm.mp3` | First Take, bars 27–42, Calm arrangement, 105 BPM. | Project audition |
+| `tune-tense.mp3` | First Take, bars 27–42, Tense arrangement, 105 BPM. | Project audition |
+| `tune-battle.mp3` | First Take, bars 27–42, Battle arrangement, 105 BPM. | Project audition |
+| `tune-last.mp3` | First Take, bars 27–42, Last stand arrangement, 105 BPM. | Project audition |
