@@ -123,6 +123,36 @@ it('marks a later Daily only after a visit and clears the dot on opening, before
   expect(await storedDailyProgress(new Date(2026, 11, 18))).toBeUndefined();
 });
 
+it('says the puzzles are ready to a player who never opened Daily, after a first match or exercise', async () => {
+  const { storedDailyProgress } = await import('./home');
+  const saved = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) });
+  const day = new Date(2026, 11, 26);
+  expect(await storedDailyProgress(day)).toBeUndefined();
+  saved.set('kingdown.progress', JSON.stringify({ games: 1 }));
+  expect(await storedDailyProgress(day)).toEqual({ ready: true });
+  saved.clear(); saved.set('kingdown.three-seals.v1', '1');
+  expect(await storedDailyProgress(day)).toEqual({ ready: true });
+});
+
+it('counts the days in a row that end today or yesterday, and none after a missed day', async () => {
+  const { storedDailyStreak } = await import('../daily-puzzles/home-progress');
+  const { dailyHistory } = await import('../../puzzles/daily-history');
+  const saved = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) });
+  const day = (d: number) => new Date(2026, 11, d), history = dailyHistory();
+  const solve = (d: number) => history.save(recordSolve(recordSolve(recordSolve(history.open(day(d)), day(d)), day(d)), day(d)));
+  expect(storedDailyStreak(day(26))).toBe(0);
+  solve(26);
+  expect(storedDailyStreak(day(26))).toBe(1);
+  solve(27);
+  expect(storedDailyStreak(day(27))).toBe(2);
+  expect(storedDailyStreak(day(28))).toBe(2); // yesterday's run is still alive
+  history.save(history.open(day(28))); // opening a set keeps the count
+  expect(storedDailyStreak(day(28))).toBe(2);
+  expect(storedDailyStreak(day(30))).toBe(0);
+});
+
 it('does not infer a Daily visit from damaged storage', async () => {
   const { storedDailyProgress } = await import('./home');
   vi.stubGlobal('localStorage', { getItem: () => '{' });
