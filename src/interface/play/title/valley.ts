@@ -1,5 +1,8 @@
+import { homePainting } from './painting';
+
 /** All coordinates refer to the same 1440 × 960 painting, including the smaller phone copy. */
 export function valley(home: HTMLElement) {
+  const painting = homePainting(home);
   const scene = document.createElement('div');
   scene.className = 'title-valley';
   scene.setAttribute('aria-hidden', 'true');
@@ -47,7 +50,7 @@ export function valley(home: HTMLElement) {
       opening = true;
       void import('./sky').then(({ unveil }) => {
         // After a press the board needs the connection: the sky stays painted.
-        if (!ended && !home.querySelector('.home-quick[aria-busy=true], .home-quick .play-loading')) return unveil(scene);
+        if (!ended && !home.querySelector('.home-quick[aria-busy=true], .home-quick .play-loading')) return unveil(scene, painting.image);
       }).then(() => { if (!ended) sync(); }).catch(() => { /* Keep the complete dusk painting offline. */ });
     }
     if (running && scene.hasAttribute('data-sky') && !loading) {
@@ -72,6 +75,7 @@ export function valley(home: HTMLElement) {
   });
   return () => {
     ended = true;
+    painting.dispose();
     observer.disconnect();
     document.removeEventListener('visibilitychange', sync);
     media.removeEventListener('change', sync);
