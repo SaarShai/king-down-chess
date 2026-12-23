@@ -1363,6 +1363,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       stopCues(); for (const end of [...skips]) end(); skips.clear(); vfx.clear(); scene.clearHitStop();
       generation++; busy = false; effects.clear();
       // A new game, an undo or a jump ends a Beast chain; the next bite's own position keeps it.
+      if (context !== rules || next.ply === 0 && position?.ply) vfx.newMatch();
       if (beastChain && (next.ply < beastChain.ply || context !== rules || next.board[beastChain.at] !== beastChain.value)) beastChain = null;
       if (fallen && (next.board[fallen.square] !== fallen.code || !mated(next, context))) fallen = null;
       position = structuredClone(next); rules = context;
