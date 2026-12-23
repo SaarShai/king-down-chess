@@ -630,6 +630,7 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
   return {
     setSound(on: boolean) {
       if (disposed) return;
+      const changed = soundOn !== on;
       soundOn = on;
       try {
         sfx?.setMuted(!soundOn || reduced);
@@ -637,7 +638,8 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
         /* ignore */
       }
       if (soundOn && !reduced && hasAudioContext()) {
-        unlockSharedAudioContext();
+        // The page repeats its setting when the board code arrives. That is not a tap: no audio opens, and no voice loads.
+        if (changed) unlockSharedAudioContext();
         if (sfx) {
           resumeAndCheck(sfx);
         }

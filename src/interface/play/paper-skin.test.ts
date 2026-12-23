@@ -237,6 +237,20 @@ describe('paper-skin activation & lifecycle', () => {
     expect(closeCtx).toHaveBeenCalledOnce();
   });
 
+  it('opens no audio when the page repeats its sound setting, only when the player changes it', () => {
+    const made = vi.fn();
+    vi.stubGlobal('AudioContext', class { state = 'suspended'; destination = {}; constructor() { made(); } resume() { return Promise.resolve(); } });
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} });
+    const { root } = mockRoot({ canvas2d: false });
+    const skin = initPaperSkin({ enabled: true, sound: true, reducedMotion: false, root });
+    skin.setSound(true); // The board code has arrived.
+    expect(made).not.toHaveBeenCalled();
+    skin.setSound(false); skin.setSound(true);
+    expect(made).toHaveBeenCalledOnce();
+    skin.dispose();
+  });
+
   it('uses the shared page audio context and keeps it open on dispose', async () => {
     const listeners = new Map<string, Set<() => void>>();
     const closeCtx = vi.fn(() => Promise.resolve()), disconnect = vi.fn();

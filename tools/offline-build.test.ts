@@ -191,7 +191,7 @@ it('defers the score, voices and spectators until their first use', () => {
     const code = 'assets/' + name + '.js';
     (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(code);
     bundle[code] = chunk(code, join(root, 'src/render/' + name + '.ts'));
-    audio.push(code, 'audio/' + name + '/' + sample + '.mp3');
+    audio.push(code, 'audio/' + (name === 'voices' ? 'cast' : name) + '/' + sample + '.mp3');
   }
   const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...audio, 'audio/music/notes.json']);
   for (const file of audio) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
