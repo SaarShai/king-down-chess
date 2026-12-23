@@ -77,7 +77,7 @@ export function quietResult(screen: HTMLElement, board: HTMLElement, card: HTMLE
 }
 
 /** Keep the real values in the accessibility tree and count only whole numbers. */
-function tally(card: HTMLElement, signal: AbortSignal) {
+function tally(card: HTMLElement, ms: number, signal: AbortSignal) {
   if (reducedMotion()) return;
   for (const number of card.querySelectorAll<HTMLElement>('.play-result-numbers strong')) {
     const total = Number(number.textContent);
@@ -87,7 +87,8 @@ function tally(card: HTMLElement, signal: AbortSignal) {
     const value = document.createElement('span');
     value.className = 'crown-total'; value.textContent = String(total);
     number.replaceChildren(value, digits);
-    const count = tween(420, t => { digits.textContent = String(Math.floor(total * t)); }, { done: () => { number.textContent = String(total); } });
+    digits.textContent = '0';
+    const count = tween(ms, t => { digits.textContent = String(Math.floor(total * t)); }, { done: () => { number.textContent = String(total); } });
     signal.addEventListener('abort', count.finish, { once: true });
   }
 }
@@ -101,13 +102,20 @@ export function settle(root: HTMLElement, card: HTMLElement, plate: HTMLElement,
   const y = b.top + b.height / 2 - a.top - a.height / 2;
   const move = `translate(${x}px,${y}px) scale(${b.width / a.width})`;
   root.dataset.settling = '';
-  plate.animate([{ transform: 'none' }, { transform: move }], { duration: ms, fill: 'forwards', easing: 'cubic-bezier(.52,0,.22,1)' });
+  const travel = root.dataset.quiet ? ms : ms * .59;
+  plate.animate([{ transform: 'none' }, { transform: move }], { duration: travel, fill: 'forwards', easing: 'cubic-bezier(.43,0,.18,1)' });
   for (const veil of root.querySelectorAll('.crown-dawn, .crown-rays')) {
-    veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
+    veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: travel, fill: 'forwards' });
   }
   if (!root.dataset.quiet) {
-    plate.parentElement!.animate([{ backgroundColor: '#010b16af' }, { backgroundColor: 'transparent' }], { duration: ms, fill: 'forwards' });
-    tally(card, signal);
+    plate.parentElement!.animate([{ backgroundColor: '#010b16af' }, { backgroundColor: 'transparent' }], { duration: travel, fill: 'forwards' });
+    // The crest crosses the score on a side rail. Start the count only once
+    // the plate is clear and keep Rematch available throughout the landing.
+    const delay = travel * .89;
+    const reveal = card.querySelector('.play-result-body')!.animate([{ opacity: 0 }, { opacity: 1 }],
+      { delay, duration: ms * .18, fill: 'backwards' });
+    const id = window.setTimeout(() => tally(card, ms - delay, signal), delay);
+    signal.addEventListener('abort', () => { clearTimeout(id); reveal.cancel(); }, { once: true });
   }
   return window.setTimeout(done, ms);
 }

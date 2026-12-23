@@ -2895,6 +2895,10 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     else if (!gauntletActive && !timedOutGame && boardStyle !== 'pixel' && (resigned != null || outcome === 'draw'))
       quietResult(screen, boardBox, card, resigned != null ? 'resign' : 'draw', !back && pieceView !== 'symbols', motion === 'fast');
     detail.append(card);
+    if (!gauntletActive && game.status === 'checkmate' && boardStyle !== 'pixel' && pieceView !== 'symbols') {
+      const side = cpu(), king = game.rules.kings[side]?.king;
+      void import('../crown/court').then(({ atTable }) => atTable(card, king, side, won)).catch(() => {});
+    }
     if (!screen.dataset.finale || document.fonts.status === 'loading') void document.fonts.ready.then(fitResult);
     if (back || reducedMotion() || card.hasAttribute('data-crowned')) return;
     // The seal presses into the sheet once, then the light runs along Rematch.

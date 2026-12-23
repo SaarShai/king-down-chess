@@ -99,9 +99,10 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
     after(1110, () => push?.cancel());
   });
   // The camera is available offline. Only start the cut if a king can appear on time.
-  void import('./fall').then(({ fallScene, fallScore }) => {
+  void import('./fall').then(({ fallScene, fallScore, returnLight }) => {
     if (signal.aborted) return;
     after(115, () => fallScene(root, king, dark, plain, animate, start, pace, signal));
+    after(2980, () => returnLight(root, won, animate));
     fallScore(won, pace, signal, after);
   }).catch(dismiss);
   after(670, () => { if (!root.querySelector('.crown-focus[data-painted], .crown-portrait[data-ready]')) dismiss(); });
@@ -112,17 +113,13 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
   after(2530, () => {
     const { prize, jewel, plate } = trophy(won, { king, dark, winner });
     award = plate;
-    const flare = layer(null, 'flare');
-    animate(flare, [
-      { transform: 'scale(.07)', opacity: 0 }, { transform: 'scale(1.2)', opacity: won ? .96 : .57, offset: .24 },
-      { transform: 'scale(1.6)', opacity: 0 },
-    ], 3180, 540);
-    animate(prize, [{ opacity: 0 }, { opacity: 1 }], 3360, 150);
+    animate(prize, [{ opacity: 0 }, { opacity: 1 }], 3240, 105);
     animate(jewel, [
-      { transform: won ? 'scale(1.54)' : 'scale(1.13) translateY(-10%)', opacity: 0 },
-      { transform: 'scale(.96)', opacity: 1, offset: .46 },
-      { transform: 'scale(1.024)', offset: .68 }, { transform: 'none' },
-    ], 3390, won ? 460 : 620, 'ease-out');
+      { transform: won ? 'scale(1.38)' : 'scale(1.13) translateY(-10%)', opacity: 0, easing: 'ease-out' },
+      { opacity: 1, offset: .21 },
+      { transform: 'scale(.96)', opacity: 1, offset: .45, easing: 'ease-out' },
+      { transform: 'scale(1.024)', offset: .66 }, { transform: 'none' },
+    ], 3285, won ? 452 : 596);
     if (won) {
       const letters = jewel.querySelector<HTMLElement>('span')!;
       const polish = animate(letters, [
@@ -131,25 +128,25 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
         { filter: 'hue-rotate(158deg) saturate(0) brightness(1.16)', offset: .57 },
         { filter: 'hue-rotate(0deg) saturate(0) brightness(1.16)', offset: .61 },
         { filter: 'hue-rotate(0deg) saturate(1) brightness(1)' },
-      ], 3440, 510);
+      ], 3350, 515);
       polish.onfinish = () => polish.cancel();
     }
     animate(jewel.lastElementChild as HTMLElement, [
       { transform: 'translateX(-90%)', opacity: 0 }, { opacity: .85, offset: .42 },
       { transform: 'translateX(90%)', opacity: 0 },
-    ], 3640, 680, 'ease-in-out');
+    ], 3550, 606, 'ease-in-out');
     shower(prize, animate, 3420, 24, won);
     if (army.length) salute(root, cells, army, square, animate);
-    root.append(prize, flare);
+    root.append(prize);
   });
 
-  after(4380, () => {
+  after(4100, () => {
     // Puzzles supply their own controls and have no result card to land on.
     if (!ready) { dismiss(); return; }
     const card = screen.querySelector<HTMLElement>('.play-result[data-crowned]');
     if (!card || !award || reducedMotion()) { clear(); return; }
     screen.dataset.finale = 'land';
-    const timer = settle(root, card, award, 360 * pace, () => clear(true), signal);
+    const timer = settle(root, card, award, 640 * pace, () => clear(true), signal);
     if (timer != null) timers.push(timer);
   });
   return (land: boolean) => {

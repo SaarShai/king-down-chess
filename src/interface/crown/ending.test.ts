@@ -24,7 +24,7 @@ vi.mock('../play/fx', () => ({ pulse: vi.fn(), sound: vi.fn(), reducedMotion: vi
 vi.mock('./camera', () => ({ layer: () => new Stage(), followCheck: vi.fn() }));
 vi.mock('./swell', () => ({ prepareSwell: async () => {} }));
 vi.mock('../../render/sfx', () => ({ playEndingCue: vi.fn() }));
-vi.mock('./fall', async () => ({ fallScene: vi.fn(), fallScore: (await import('./score')).fallScore }));
+vi.mock('./fall', async () => ({ fallScene: vi.fn(), returnLight: vi.fn(), fallScore: (await import('./score')).fallScore }));
 vi.mock('./crest', () => ({
   crownResult: vi.fn(),
   trophy: () => ({ prize: new Stage(), jewel: new Stage(), plate: new Stage() }),
