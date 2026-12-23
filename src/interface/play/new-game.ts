@@ -208,6 +208,8 @@ export interface NewGameDraft extends Choices {
   /** The side of the player. A stored Random reads as Light. */
   player: Color;
   back: string;
+  /** A fixed start, such as the short battle (first/battle.ts). `back` is then empty. */
+  fen?: string;
   rules: Partial<Rules>;
   /** A preview of the first position. It is never the live game. */
   game: Game;
@@ -224,6 +226,9 @@ export function createDraft(choices: Choices, random: () => number = Math.random
  * The piece kinds deal a new army. An unchanged value changes nothing.
  */
 export function changeDraft(draft: NewGameDraft, change: Partial<Choices>, random: () => number = Math.random): NewGameDraft {
+  // A change ends a fixed start: the same choices get an ordinary army.
+  const { fen, ...plain } = draft;
+  if (fen) draft = createDraft(plain, random);
   let next: NewGameDraft = { ...draft, ...change, options: change.options ?? draft.options };
   if (change.sideChoice !== undefined && change.sideChoice !== draft.sideChoice) next.player = resolveSide(change.sideChoice);
   const was = draft.options, now = next.options;
@@ -246,12 +251,18 @@ export function quickDraft(candidate: NewGameDraft, custom = customSetupEnabled(
 }
 /** A new player's first Bot game deals the army that Home teaches. Later games draw at random, and so does a pool that the player changed. */
 export function firstArmy(draft: NewGameDraft, first: boolean, random: () => number = Math.random): NewGameDraft {
+  if (draft.fen) draft = changeDraft(draft, {}, random);
   const { pool, seconds } = draft.options, whole = poolLetters(pool, seconds) === poolLetters(POOL_KINDS);
   const back = first && whole ? FIRST_DEAL : draft.back === FIRST_DEAL ? dealArmy(pool, random, seconds) : draft.back;
   return back === draft.back ? draft : { ...draft, back, game: new Game(back, draft.rules) };
 }
-/** The live game of an accepted candidate: the same army, kings and hands, in a new Game. */
-export const startOf = (draft: NewGameDraft): Game => new Game(draft.back, draft.rules);
+/** The live game of an accepted candidate: the same army (or the fixed start), kings and hands, in a new Game. */
+export function startOf(draft: NewGameDraft): Game {
+  if (!draft.fen) return new Game(draft.back, draft.rules);
+  const game = new Game(undefined, draft.rules);
+  game.load(game.context.fromFen(draft.fen));
+  return game;
+}
 
 const ORDER: readonly PieceType[] = [K, A, S, G, M, O, L];
 /** The army row: each piece type of one side one time, the king first and the pawn last, with its count. */
