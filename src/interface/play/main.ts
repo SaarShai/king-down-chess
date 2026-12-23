@@ -931,9 +931,13 @@ function playGauntlet({ game: battle, skill, boss, staged, policy }: { game: Gam
  */
 let finale: typeof import('./first/finale') | undefined;
 function playPuzzle({ game: puzzle, prompt, boss }: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }, replaceRoute = false) {
-  if (pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion()) {
+  if (pieceView !== 'symbols' && !reducedMotion()) {
     const art = kingFile(((puzzle.history[0]?.pos.turn ?? puzzle.pos.turn) ^ 1) as Color, puzzle.rules);
-    void import('./first/finale').then(async module => { finale = module; await firstBoard; module.prepareFall(art); }).catch(() => {});
+    void import('./first/finale').then(async module => {
+      finale = module;
+      await firstBoard;
+      if (module.playsCloseUp(boardHost.dataset.engine, pieceView, reducedMotion())) module.prepareFall(art);
+    }).catch(() => {});
   }
   gauntletPrompt = prompt; puzzleHint = null; puzzleCheer = '';
   return playGauntlet({ game: puzzle, skill: 'club', boss, staged: [] }, replaceRoute, puzzle.history[0]?.pos.turn ?? puzzle.pos.turn);
@@ -3726,7 +3730,7 @@ function puzzleWin() {
     cue(screen.dataset.seal === 'shot' ? 'ting' : 'victory'); pulse('success'); return;
   }
   view.skip(); view.setPosition(game.pos, game.context);
-  if (finale && pieceView !== 'symbols' && boardStyle !== 'pixel' && !reducedMotion() && !document.hidden) {
+  if (finale?.playsCloseUp(boardHost.dataset.engine, pieceView, reducedMotion()) && !document.hidden) {
     const cancel = finale.puzzleFall({ screen, board: boardBox, cells, square: king, threats: stateMarks(game.context, game.pos).threats,
       ...lastKings(), army: survivors(game.pos), plain: !game.rules.kings[game.pos.turn], fast: motion === 'fast' }, () => {
       void view.play({ kind: 'fall', square: king }).catch(() => {}); view.skip();

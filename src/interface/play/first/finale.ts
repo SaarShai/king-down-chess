@@ -4,6 +4,12 @@ import { reducedMotion } from '../fx';
 import { shortFall } from './short-fall';
 import './finale.css';
 
+/** Paper and Pixel figures share the stone board. Only the flat Pixel fallback
+ * has its own ending. Check the mounted renderer, including after context loss. */
+export function playsCloseUp(engine: string | undefined, view: string, still: boolean) {
+  return engine !== 'pixel' && view !== 'symbols' && !still;
+}
+
 /** Decode only the defending king, while the player still has a move to make. */
 let warmed: HTMLImageElement[] = [];
 const decoded = new WeakSet<HTMLImageElement>();
