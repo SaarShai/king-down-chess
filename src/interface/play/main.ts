@@ -1362,9 +1362,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (!trap) keep.setPosition(draft.position, game.context);
     if (pieceView === 'symbols') applyPieceView();
     update(); drama.start(game, draft.position, player, 'puzzle', false, false);
-    // A pointer needs a new tab stop, without moving focus twice during an automatic board change.
-    if (keyed || trap || !screen.dataset.seal) moveCursor(cursor);
-    else cells[cursor].tabIndex = 0;
+    moveCursor(cursor);
     enteredAt = performance.now();
     return;
   }
