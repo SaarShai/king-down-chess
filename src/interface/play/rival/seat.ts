@@ -32,7 +32,6 @@ function portrait(table: HTMLElement, match: Match) {
   root.setAttribute('aria-hidden', 'true');
   const suit = costume(match);
   root.dataset.pose = suit.pose;
-  if (suit.deal) root.dataset.deal = suit.deal;
   const shade = part(table, 'shade');
   shade.setAttribute('aria-hidden', 'true');
   const light = part(root, 'aura'), smoke = part(root, 'smoke');
@@ -54,6 +53,7 @@ function portrait(table: HTMLElement, match: Match) {
   }
   const orders = suit.desk ? command(table, root, stance, eyes, pace, suit) : null;
   const magic = suit.release ? caster(table, root, armour, suit, pace) : null;
+  const palm = suit.deal && table.querySelector('.play-rival-cards') ? new Image() : null;
 
   void Promise.all(images.map(image => image.decode())).then(() => {
     if (!root.isConnected) return;
@@ -71,12 +71,22 @@ function portrait(table: HTMLElement, match: Match) {
     for (const anim of animations.values()) anim.cancel();
     animations.clear();
   }
-  const hidden = () => {
+  // A player may turn motion back on or swap figures without leaving this match.
+  function ready() {
     root.toggleAttribute('data-hidden', document.hidden);
-    if (document.hidden) settle();
-  };
-  hidden();
-  document.addEventListener('visibilitychange', hidden);
+    if (!pace()) { settle(); return; }
+    orders?.ready();
+    magic?.ready();
+    if (palm && !palm.src) {
+      palm.src = '/ui/rival/' + suit.deal + '.webp';
+      void palm.decode().catch(() => {});
+    }
+  }
+  const observer = new MutationObserver(ready);
+  observer.observe(table, { attributeFilter: ['data-form', 'data-symbols'] });
+  observer.observe(document.documentElement, { attributeFilter: ['data-board-style', 'data-motion'] });
+  document.addEventListener('visibilitychange', ready);
+  ready();
   table.addEventListener('pointerdown', settle, true);
   table.addEventListener('keydown', settle, true);
   function gesture(node: HTMLElement, frames: Keyframe[], ms: number, delay = 0) {
@@ -168,7 +178,8 @@ function portrait(table: HTMLElement, match: Match) {
     gesture(smoke, [{ transform: 'none' }, { transform: 'translateY(5%) scaleX(.55)', opacity: .05, offset: .28 }, { transform: 'none' }], 930, delay);
   }
   function leave(keepPortrait = false) {
-    document.removeEventListener('visibilitychange', hidden);
+    observer.disconnect();
+    document.removeEventListener('visibilitychange', ready);
     table.removeEventListener('pointerdown', settle, true);
     table.removeEventListener('keydown', settle, true);
     settle();
@@ -187,7 +198,7 @@ function portrait(table: HTMLElement, match: Match) {
   danger(match.check);
   turn(match.turn === match.you);
   const point = (square: number) => orders?.point(square, cardFrom) ?? magic?.point();
-  return { leave, turn, danger, watch, answer, blow, point };
+  return { leave, turn, danger, watch, answer, blow, point, palm };
 }
 
 function leave() { seat?.leave(); seat = undefined; }

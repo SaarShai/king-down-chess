@@ -4,7 +4,7 @@ import type { DramaCast } from '../drama';
 import { displayBox, face, present, timing, type Offer } from './card-play';
 import './deal.css';
 
-export function hand(table: HTMLElement, point: (square: number) => (() => void) | undefined) {
+export function hand(table: HTMLElement, point: (square: number) => (() => void) | undefined, palm: HTMLImageElement | null) {
   const root = table.querySelector<HTMLElement>('.rival-seat')!;
   const stance = root.querySelector<HTMLElement>('.rival-stance')!;
   const fan = table.querySelector<HTMLElement>('.play-rival-cards')!;
@@ -13,13 +13,9 @@ export function hand(table: HTMLElement, point: (square: number) => (() => void)
   for (const mark of thumb) mark.style.setProperty('background-image', mark.style.backgroundImage, 'important');
   const style = document.documentElement.dataset;
   const quiet = () => style.motion === 'reduce' || table.hasAttribute('data-symbols') || style.boardStyle === 'pixel';
-  const palm = new Image();
-  palm.alt = ''; palm.className = 'rival-deal';
-  const deal = root.dataset.deal;
-  if (deal && !quiet()) {
-    palm.src = '/ui/rival/' + deal + '.webp';
+  if (palm) {
+    palm.alt = ''; palm.className = 'rival-deal';
     root.append(palm);
-    void palm.decode().catch(() => {});
   }
   let offer: Offer | undefined, clear = () => {};
   function show(play: DramaCast) {
@@ -85,7 +81,7 @@ export function hand(table: HTMLElement, point: (square: number) => (() => void)
       return action;
     };
     let hand: Animation | undefined, cover: Animation | undefined;
-    if (palm.naturalWidth) {
+    if (palm?.naturalWidth) {
       hand = gesture(palm, [
         { opacity: 1, transform: 'translate(4%, 12%) scale(.94)' },
         { transform: 'none', offset: .103 },
@@ -124,5 +120,5 @@ export function hand(table: HTMLElement, point: (square: number) => (() => void)
       if (fold) { hand?.cancel(); cover?.cancel(); }
     });
   }
-  return { show, take() { const next = offer; offer = undefined; return next; }, leave() { clear(); palm.remove(); } };
+  return { show, take() { const next = offer; offer = undefined; return next; }, leave() { clear(); palm?.remove(); } };
 }

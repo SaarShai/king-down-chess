@@ -90,7 +90,6 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
     for (const anim of actions.splice(0)) anim.cancel();
   }
   function ready() {
-    if (!pace()) { clear(); return; }
     if (!body.src) {
       body.src = '/ui/rival/' + art.release + '.webp';
       void body.decode().catch(() => {});
@@ -101,11 +100,6 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
       void guard.decode().catch(() => {});
     }
   }
-  const observer = new MutationObserver(ready);
-  observer.observe(table, { attributeFilter: ['data-form', 'data-symbols'] });
-  observer.observe(document.documentElement, { attributeFilter: ['data-board-style', 'data-motion'] });
-  document.addEventListener('visibilitychange', ready);
-  ready();
 
   function brace(move: DramaMove) {
     const beat = defend(move), rate = pace();
@@ -180,8 +174,7 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
     flight.push(light.animate(travel, timing), tail.animate(trail, timing));
     return true;
   }
-  return { point, order, brace, clear, extinguish, leave() {
-    clear(); observer.disconnect(); document.removeEventListener('visibilitychange', ready);
-    spark.remove(); light.remove(); body.remove();
+  return { point, order, brace, ready, clear, extinguish, leave() {
+    clear(); spark.remove(); light.remove(); body.remove();
   } };
 }

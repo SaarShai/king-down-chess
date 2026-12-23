@@ -14,7 +14,7 @@ onDrama('matchStart', async match => {
   const rival = seat.sit(table, match);
   if (!table.querySelector('.play-rival-cards')) return;
   const deck = await import('./deal').catch(() => null);
-  if (current === match && table.isConnected) cards = deck?.hand(table, rival.point);
+  if (current === match && table.isConnected) cards = deck?.hand(table, rival.point, rival.palm);
 });
 onDrama('cardPlayed', event => { if (!event.yours && !event.staged) cards?.show(event); });
 export const rivalCard = () => cards?.take();

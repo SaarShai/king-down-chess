@@ -87,11 +87,6 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
   const spark = orderLight(table);
   const quill = new Image();
   quill.alt = ''; quill.className = 'rival-quill'; quill.draggable = false;
-  if (ivory && pace() && table.querySelector('.play-rival-cards')) {
-    quill.src = '/ui/rival/quill.webp';
-    table.append(quill);
-    void quill.decode().catch(() => {});
-  }
   // The arm reaches sideways on the desk and down over the phone. Only decode the pose in use.
   const art = new Image();
   art.alt = ''; art.draggable = false;
@@ -109,21 +104,20 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     for (const action of actions.splice(0)) action.cancel();
   }
   let wide = false;
-  const fit = () => {
+  function ready() {
     const next = table.dataset.form === 'wide';
-    if (!pace()) { clear(); return; }
     if (next === wide && art.src) return;
     clear();
+    if (ivory && !quill.src && table.querySelector('.play-rival-cards')) {
+      quill.src = '/ui/rival/quill.webp';
+      table.append(quill);
+      void quill.decode().catch(() => {});
+    }
     wide = next;
     const file = wide ? suit.desk : suit.phone;
     arm.src = art.src = '/ui/rival/' + file + '.webp';
     void art.decode().catch(() => {});
-  };
-  const observer = new MutationObserver(fit);
-  observer.observe(table, { attributeFilter: ['data-form', 'data-symbols'] });
-  observer.observe(document.documentElement, { attributeFilter: ['data-board-style', 'data-motion'] });
-  document.addEventListener('visibilitychange', fit);
-  fit();
+  }
 
   function prepare(square: number) {
     const rate = pace();
@@ -159,7 +153,8 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
       if (path) {
         quill.style.width = path.width + 'px';
         quill.style.height = path.height + 'px';
-        trail.push(quill.animate(path.keys, { delay: 112 * rate, duration: path.duration * rate }));
+        // Card playback already runs the strike at fast speed in both motion settings.
+        trail.push(quill.animate(path.keys, { delay: 112 * rate, duration: path.duration }));
       }
     }
     return clear;
@@ -205,8 +200,7 @@ export function command(table: HTMLElement, root: HTMLElement, stance: HTMLEleme
     trail.push(...spark.show(curve, timing));
     return true;
   }
-  return { point, order, clear, extinguish, leave() {
-    clear(); observer.disconnect(); document.removeEventListener('visibilitychange', fit);
-    spark.remove(); pose.remove(); quill.remove();
+  return { point, order, ready, clear, extinguish, leave() {
+    clear(); spark.remove(); pose.remove(); quill.remove();
   } };
 }

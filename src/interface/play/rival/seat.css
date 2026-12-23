@@ -150,6 +150,10 @@
   clip-path: polygon(0 0, 100% 0, 100% 82%, 36% 83%, 23% 65%, 0 63%); }
 .rival-seat .rival-command .rival-eyes { inset: 31% 31% 65.5% 49%; translate: none; }
 [data-form=wide] .rival-seat .rival-command .rival-eyes { inset: 28.6% 31.5% 67.9% 55.5%; rotate: 9deg; }
+.play-game > .rival-quill {
+  position: absolute; inset: 0 auto auto 0; opacity: 0; z-index: 5; pointer-events: none;
+  transform-origin: 0 0;
+}
 .rival-order {
   position: absolute; pointer-events: none; z-index: 4; left: 0; top: 0;
   width: 1px; height: 1px; opacity: 0;
