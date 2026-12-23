@@ -73,6 +73,7 @@ export class Lift {
     this.stone.copy(piece.root.position);
     this.stone.z-=FOOT_OFFSET_Z;
     this.scene.carryTile(square,this.stone);
+    return this.stone;
   }
 
   /** Raise the actual intervening tiles in turn. A blocker rides its tile straight up

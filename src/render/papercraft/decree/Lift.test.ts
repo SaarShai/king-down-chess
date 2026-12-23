@@ -20,12 +20,16 @@ it('puts both Sky Lift stones back and restores the scale of a rider when interr
   expect(glide.mock.calls.map(args=>args.slice(1,4))).toEqual([[0,18,658],[18,0,658]]);
   expect(follow).toHaveBeenCalledOnce();
   lift.accent(a);
-  lift.stoneUnder(a,0);
+  a.root.position.set(2,5,6);
+  const slab=lift.stoneUnder(a,0);
+  expect(slab).toMatchObject({x:2,y:5});
+  expect(slab!.z).toBeLessThan(6);
   lift.stoneUnder(b,18);
   expect(a.hingeGroup.scale.y).toBeGreaterThan(1);
   expect(carryTile).toHaveBeenCalledWith(18,expect.any(Vector3));
   lift.settle(); lift.settle();
   expect(carryTile.mock.calls.slice(2)).toEqual([[0],[18]]);
+  expect(lift.stoneUnder(a,0)).toBeUndefined();
   expect(a.hingeGroup.scale.toArray()).toEqual([1.1,.91,1]);
 });
 

@@ -119,16 +119,21 @@ export function sky(p: Paint, lift: Lift, piece: PaperPieceHandle | undefined, k
   if (swap) {
     const other=rider(p,lift.other,lift.to);
     lift.accent(lift.other);
-    if (piece && lift.other) {
-      lift.stoneUnder(piece,lift.from);
-      lift.stoneUnder(lift.other,lift.to);
-    }
     for (const [i,pos] of [actor,other].entries()) {
+      const unit=i ? lift.other : piece;
+      const slab=unit && lift.stoneUnder(unit,i ? lift.to : lift.from);
+      if (slab) {
+        const lip=p.ink.floor.at(slab.x,slab.y+.04,slab.z);
+        for (const side of [-1,1]) {
+          lip.streak(.49*side,-.485,0,.97,.026,0xb6eaff,height);
+          lip.streak(.49*side,-.485,-.97*side,0,.022,0x91d6ff,height);
+        }
+      }
       const s=i ? -1 : 1, heel=p.project(pos.clone());
-      const w=1.55+.36*height, h=.52+height*(i ? .82 : 1.27);
-      p.front.print(2,heel.x,heel.y-.05-h*.43,s*w,h,s*.11*Math.cos(ms*.021),caught);
-      f.spot(heel.x,heel.y-.23,1.41,.92,0x377dff,.41*caught);
-      p.front.print(1,heel.x,heel.y-.04,s*1.74,.85,s*.17,caught);
+      const w=1.47+.34*height, h=.52+height*(i ? .61 : 1.06);
+      p.front.print(2,heel.x,heel.y-.14*height-h*.5,s*w,h,s*.11*Math.cos(ms*.021),caught);
+      f.spot(heel.x,heel.y-.36,1.41,.92,0x377dff,.41*caught);
+      p.front.print(1,heel.x,heel.y-.11-.21*height,s*1.74,.72,s*.17,caught);
     }
     return;
   }
