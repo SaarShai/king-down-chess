@@ -14,7 +14,7 @@ export function prepareDecrees(scene: PaperBoardScene) {
     get stage() { return stage; },
     states(list: BoardState[]) {
       states = list;
-      return stage?.states(list) ?? list;
+      stage?.states(list);
     },
     position(rules: GameRules, pos: Position) {
       context = rules; at = pos;

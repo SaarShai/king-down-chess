@@ -57,7 +57,7 @@ import { PLAIN, type PlainMarks } from '../../render/plain-marks';
 import { afterStrikeFrame } from '../../render/papercraft/vfx/FirstFrame';
 import { boardFitOf } from '../../render/papercraft/BoardFit';
 import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
-import { castOf, decreeOf, showReserve } from './cast';
+import { castOf, decreeOf } from './cast';
 import { drama } from './drama';
 import { rivalCard } from './rival';
 import { armedCost, costTag, targetCue, cardCondition, cardLine, chainPrompt, pieces, powerLines, slipMove, stagedSlip, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, rematchLine, resultSheet, resultText } from './texts';
@@ -2779,8 +2779,6 @@ function update() {
     else res.control.removeAttribute('aria-description');
     if (res.side === player && res.key) {
       const was = res.control.getAttribute('aria-pressed') === 'true', armed = draft.armed === res.key;
-      if (res.card != null && (res.key === 'salvation' || res.key === 'sacrifice') && (armed || was))
-        showReserve(res.control, player, armed ? draft.armedMoves : []);
       res.control.setAttribute('aria-pressed', String(armed));
       if (was !== armed) {
         if (res.card != null) armCard(res.control, armed);

@@ -9,7 +9,7 @@ import { arc, clamp, ramp, type Point } from './path';
 
 export const ECHO='/ui/decree/echo.webp';
 export interface Loan { square: number; portrait: string; control: boolean; orbit?: ReturnType<typeof orbit> }
-export const figure=(value:number)=>'/ui/pieces/'+pieceNameOf(value)+'-'+(colorOf(value) ? 'b' : 'w')+'.webp';
+const figure=(value:number)=>'/ui/pieces/'+pieceNameOf(value)+'-'+(colorOf(value) ? 'b' : 'w')+'.webp';
 
 export function prepareLenders(p: Paint, pos: Position) {
   for (const v of pos.board) if (v && typeOf(v)!==K && typeOf(v)!==P) p.load(figure(v));
