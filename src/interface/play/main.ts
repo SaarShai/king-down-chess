@@ -2084,7 +2084,9 @@ function fitResult() {
     const trimmed = card.dataset.fit;
     card.dataset.tight = '';
     card.dataset.fit = trimmed.replace(' numbers', '');
-    if (row.getBoundingClientRect().bottom > edge() + 1) { delete card.dataset.tight; card.dataset.fit = trimmed; }
+    const print = card.querySelector('.crown-print'), high = print && print.getBoundingClientRect().top < detail.getBoundingClientRect().top - 1;
+    // With large text the Share picture is taller than the smaller crest: it must not pass the top of the reader.
+    if (high || row.getBoundingClientRect().bottom > edge() + 1) { delete card.dataset.tight; card.dataset.fit = trimmed; }
   }
   // On a small phone the reason can still push the buttons out. The plain words then stand alone.
   if (cause && row.getBoundingClientRect().bottom > edge() + 1) cause.textContent = cause.dataset.plain!;
