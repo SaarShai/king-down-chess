@@ -556,7 +556,8 @@ const cases = {
     check(!!choices && await summary.textContent() === choices, `Close keeps the choices: ${choices}`);
   },
   async friend_side(page, context, check) {
-    // A friend game (New game, then Friend): sides are random, so the seats name no side with Powers and Cards off.
+    // A friend game (New game, then Friend): the friend starts as White (KD-2026-12-19-FRIEND-FIRST), so each seat names
+    // its side and shows the king of that side, also with Powers and Cards off.
     await page.goto(NEXT); await page.waitForSelector('.play-home');
     await openSetup(page).click();
     const setup = page.locator('dialog.new-game-panel[open]');
@@ -566,27 +567,30 @@ const cases = {
       const toggle = setup.getByRole('switch', { name, exact: true });
       if (await toggle.getAttribute('aria-checked') === 'true') await toggle.click();
     }
-    const seats = await setup.locator('.setup-figures').innerText();
-    check(!/Light|Dark/.test(seats), `the friend seats name no side: ${seats.replace(/\s+/g, ' ')}`);
-    // A random side shows no side: both seats show the same grey figure.
-    const figures = await setup.locator('.setup-figure').evaluateAll(nodes => nodes.map(node =>
-      ({ src: node.querySelector('img')?.getAttribute('src') ?? '', random: node.classList.contains('setup-figure-random') })));
-    check(figures.length === 2 && figures.every(figure => figure.src === '/ui/kings/shadow.webp'), `both friend seats show the same side-less king: ${JSON.stringify(figures)}`);
-    check(figures.every(figure => figure.random), 'both friend seat figures are grey');
-    check(await seatTints(setup) === ',', 'a random side has no house tint');
+    const seats = await setup.locator('.setup-seat').evaluateAll(nodes => nodes.map(node => { const img = node.querySelector('.setup-figure img');
+      return [node.querySelector('.setup-seat-who')?.textContent, node.querySelector('.setup-seat-copy strong')?.textContent, img?.getAttribute('src'), img?.complete && img.naturalWidth > 0 ? 'drawn' : 'no picture'].join(', '); }));
+    check(seats.join(' | ') === `You · Black, ${kingDisplayName('Shadow')} King, /ui/kings/shadow-b.webp, drawn | Friend · White, ${kingDisplayName('Spirit')} King, /ui/kings/spirit.webp, drawn`, `each friend seat names its side and shows its king: ${seats.join(' | ')}`);
+    check(await setup.locator('.setup-figure img').evaluateAll(nodes => nodes.every(node => !/grayscale/.test(getComputedStyle(node).filter))), 'a seat with a known side is not grey');
+    check(await seatTints(setup) === ',', 'Powers off has no house tint');
     // A tint layer paints its full box on each frame of a sheet slide (WebKit CI, no GPU): no tint, no layer.
     const tintLayers = await setup.locator('.setup-figures').evaluate(node => ['::before', '::after'].map(part => getComputedStyle(node, part).content).join() + ' ' + getComputedStyle(node).isolation);
     check(tintLayers === 'none,none auto', `no tint draws no tint layer: ${tintLayers}`);
-    // Each extra layer under the slide costs the same CPU-only WebKit: the contact shadow and crest are backgrounds, the row is static.
-    const stone = await setup.locator('.setup-figures, .setup-figure, .setup-vs').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).position + ' ' + getComputedStyle(node, '::before').content).join());
-    check(stone === 'static none,relative none,static none,relative none', `the contact shadow and crest draw no layer: ${stone}`);
+    // Each extra layer under the slide costs the same CPU-only WebKit (signin-speed measures it). Each king has two on
+    // purpose, a gold glow and a contact shadow (table-setup.css): there is no third, the row and the crest draw none, and
+    // both keep still, with no blend and no filter, so that a slide only copies them.
+    const stone = await setup.locator('.setup-figures, .setup-figure, .setup-vs').evaluateAll(nodes => nodes.map(node => [getComputedStyle(node).position, ...['::before', '::after'].map(part => getComputedStyle(node, part).content)].join(' ')).join());
+    check(stone === 'static none none,relative "" "",static none none,relative "" ""', `each king has one glow and one contact shadow, the row and the crest draw no layer: ${stone}`);
+    const layers = await setup.locator('.setup-figure').evaluateAll(nodes => nodes.flatMap(node => ['::before', '::after'].map(part => { const css = getComputedStyle(node, part);
+      return [css.animationName, css.transitionDuration, css.mixBlendMode, css.filter, css.backdropFilter, css.willChange].join(' '); })));
+    check(layers.every(layer => layer === 'none 0s normal none none auto'), `the glow and the contact shadow keep still: ${[...new Set(layers)]}`);
     check(/^0s/.test(await tintTime(setup)), 'reduced motion: the tint has no transition');
     check(await feetLevel(setup), 'both kings share one ground line');
-    // At 150% text "Random side" wraps in one seat only: the kings still share one ground line. The kings stand on the page: no shadow, no plinth (menus.css).
+    // At 150% text a caption can wrap in one seat only: the kings still share one ground line. The figure box itself has no
+    // picture: the plinth of the old panel stays away (menus.css).
     await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
     const short = page.viewportSize().height <= 500;
     const grounds = await setup.locator('.setup-figure').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundImage.slice(0, 15)));
-    check(grounds.length === 2 && grounds.every(image => image === 'none'), `the kings stand on the page, with no shadow and no plinth: ${grounds}`);
+    check(grounds.length === 2 && grounds.every(image => image === 'none'), `the figure boxes draw no plinth: ${grounds}`);
     check(short || await feetLevel(setup), 'both kings share one ground line at 150% text');
     await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     await shot(page, 'friend-side');
@@ -604,7 +608,7 @@ const cases = {
     const own = await setup.locator('#setup-own-king').innerText(), rival = await setup.locator('#setup-opponent-king').innerText();
     check(!!houseOf(own) && !!houseOf(rival) && await seatTints(setup) === `${houseOf(own)},${houseOf(rival)}`, `Powers on tints each known king: ${await seatTints(setup)} for ${own} and ${rival}`);
     // A short landscape seat row has no shared rows (menus.css, max-height 500px): a king label of two lines moves its
-    // king there, as "Random side" does in friend_side at 150% text.
+    // king there, as a wrapped caption can in friend_side at 150% text.
     check(page.viewportSize().height <= 500 || await feetLevel(setup), 'both kings share one ground line');
     check(/^0\.18s/.test(await tintTime(setup)), `the tint changes in 180 ms: ${await tintTime(setup)}`);
     await powers.click();
