@@ -34,11 +34,31 @@
     inset-inline: 0; inset-block-end: 0;
   }
 
-  /* the battlement rides on the middle of the beam where there is room (phone, tablet) */
-  .play-game[data-layout=portrait][data-form=tall] .play-own::before {
-    content: ''; position: fixed; z-index: 0; pointer-events: none; left: 50%; translate: -50% 0; width: calc(var(--c) * 5.6); aspect-ratio: 420/53;
-    top: calc(var(--board-y) + var(--board) + var(--drop) - var(--c) * .5); background: url('./crest.webp') 50% / 100% 100% no-repeat;
+  /* the battlement rides on the middle of the beam where there is room (phone, tablet). It hangs from the board, so it follows the game under a puzzle header */
+  .play-game[data-layout=portrait][data-form=tall] .play-board::before {
+    content: ''; position: absolute; z-index: 1; pointer-events: none; left: 50%; translate: -50% 0; width: calc(var(--c) * 5.6); aspect-ratio: 420/53;
+    top: calc(var(--board) + var(--drop) - var(--c) * .5); background: url('./crest.webp') 50% / 100% 100% no-repeat;
     filter: drop-shadow(0 2px 2px #0008);
+  }
+
+  /* the words start below the beam. The last move keeps its 44px tap area, which reaches a little under the line above */
+  .play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true],[data-state=result],[data-state=choice]) > .play-reader:not([data-floating=true]) {
+    padding-block-start: max(0px, calc(var(--drop) + 5px));
+  }
+  .play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true]) > .play-reader:not([data-floating=true]) .play-history-strip {
+    margin-block-start: -9px;
+  }
+
+  .play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true],[data-state=result],[data-state=choice]) > .play-reader:not([data-floating=true]):has(.play-goal):has(.play-history-strip:not([hidden])) {
+    justify-content: flex-start;
+    padding-block-start: calc(max(0px, var(--drop) + 5px) + clamp(0px, 22px - 1rem, 6px)); /* large text needs these last 6px */
+  }
+  /* large text: the title and the goal stay on one line each when the last move stands under them */
+  .play-game[data-layout=portrait][data-form=tall] .play-reader:not([data-floating=true]):has(.play-history-strip:not([hidden])) .play-goal {
+    font-size: min(1.05rem, 5.7vw);
+  }
+  .play-game[data-layout=portrait][data-form=tall] .play-reader:not([data-floating=true]):has(.play-goal):has(.play-history-strip:not([hidden])) .play-title {
+    font-size: min(1.23rem, 6vw);
   }
 
   /* the scenery under the board stops at the panel */
@@ -118,10 +138,11 @@
   .play-game .play-turn-buttons > .kd-button:focus-visible, .play-game .play-own .kd-button:focus-visible, .play-game .play-menu-button:focus-visible {
     outline: 3px solid #fff2d8; outline-offset: 2px;
   }
-  .play-game .play-menu-button {
-    background: none; box-shadow: none; border-radius: 50%; color: var(--cream); position: relative; isolation: isolate; overflow: visible;
+  :is(.play-game, .kd-daily-task) .play-menu-button {
+    background: none; box-shadow: none; border-radius: 50%; color: var(--cream); isolation: isolate; overflow: visible;
   }
-  .play-game .play-menu-button::before {
+  .play-game .play-menu-button { position: relative; }
+  :is(.play-game, .kd-daily-task) .play-menu-button::before {
     content: ''; display: block; position: absolute; z-index: -1; inset: 0; width: auto; height: auto; margin: 0; opacity: 1; transform: none; border: 0;
     background: url('./disc.webp') 50% / 100% 100% no-repeat; filter: drop-shadow(0 3px 3px #000a);
   }

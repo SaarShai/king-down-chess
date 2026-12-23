@@ -24,7 +24,7 @@
   text-shadow: 0 2px 2px #0d0602, 0 0 8px #110712;
 }
 .kd-muster-call b {
-  font: 700 .65em/1.45 Cinzel, serif;
+  font: 700 max(14px, .65em)/1.45 Cinzel, serif;
   letter-spacing: .065em;
   color: #ffd989;
   text-transform: uppercase;
