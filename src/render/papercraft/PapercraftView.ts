@@ -796,11 +796,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     });
   }
   /** Slide (and hop) a card from one square to another over ms; bow (world units) curves the path to its side. */
-  function glide(piece: AnimatedPaperPiece, from: number, to: number, ms: number, hop = 0, stopShort = 0, bow = 0, curve: (u: number) => number = ease): Promise<void> {
+  function glide(piece: AnimatedPaperPiece, from: number, to: number, ms: number, hop = 0, stopShort = 0, bow: number | { x: number; z: number } = 0, curve: (u: number) => number = ease, flank = 0): Promise<void> {
     const a = where.get(piece) ?? squareToWorld(from, scene.flipped), b = squareToWorld(to, scene.flipped);
     const len = Math.hypot(b.x - a.x, b.z - a.z), k = len > 0 ? Math.max(0, 1 - stopShort / len) : 1;
-    const side = len > 0 ? { x: -(b.z - a.z) / len * bow, z: (b.x - a.x) / len * bow } : { x: 0, z: 0 };
+    const side = typeof bow === 'object' ? bow : len > 0 ? { x: -(b.z - a.z) / len * bow, z: (b.x - a.x) / len * bow } : { x: 0, z: 0 };
     const end = { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
+    if (flank && len) { end.x -= (b.z - a.z) * flank / len; end.z += (b.x - a.x) * flank / len; }
     if (ms <= 0 || skipped) { setPos(piece, end.x, BOARD_Y, end.z); return Promise.resolve(); }
     return new Promise<void>(resolve => {
       let t = 0, off = () => {};
@@ -995,7 +996,15 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         continue;
       }
       if (!mover) break;
-      if (step.kind === 'castle') {
+      if (cast?.lift && (step.kind === 'quiet-move' || step.kind === 'swap')) {
+        const other = step.kind === 'swap' ? cards.get(action.to) : undefined;
+        if (other) cues.swapWhoosh();
+        await cast.lift.carry(glide, mover.piece, other?.piece);
+        if (!live()) return;
+        cast.hit(action.to);
+        if (other) land(other, action.from, pieceNameOf(other.piece.pieceCode), false);
+        land(mover, action.to);
+      } else if (step.kind === 'castle') {
         // Castling: the king and the rook each turn, walk and turn back, at the same time (one thump, the king's).
         const rook = cards.get(step.rook.from);
         if (rook) {
@@ -1040,7 +1049,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const timing = captureTiming(piece, dist);
           const dive = piece === 'knight' && (!powerVfx || cast) && !ranged && dist > 1 && fx() && knightArc(at, victimSq, scene.flipped);
           // A melee striker walks (or leaps) up to its stop-short point before its victim.
-          if (!ranged && !dive && dist > 1 && live()) await travel(mover, at, victimSq, f, 1, TILE_SIZE * chore.stopShortRatio, curFacing, { overrideMs: timing.approach, curve: moveCurve });
+          if (cast?.lift && !ranged && dist > 1 && live()) {
+            await turnToward(mover, f, null, curFacing);
+            if (live()) await cast.lift.approach(glide, mover.piece, timing.approach * factor(), chore.stopShortRatio);
+          } else if (!ranged && !dive && dist > 1 && live()) await travel(mover, at, victimSq, f, 1, TILE_SIZE * chore.stopShortRatio, curFacing, { overrideMs: timing.approach, curve: moveCurve });
           else await turnToward(mover, f, null, curFacing);
           curFacing = f;
           if (!live()) break;
