@@ -1,0 +1,47 @@
+import { expect, it } from 'vitest';
+import { parseSq } from '../../../rules/engine';
+import { SealRound } from '../seals';
+import { DraftTurn } from '../turn';
+import { judgeSeal } from './sequence';
+import { sealLine } from './reading';
+
+it('keeps Black on the solver side and retries the correct turn after an extra capture', () => {
+  const round = new SealRound(2), { game } = round;
+  const play = (lan: string) => {
+    expect(game.playLan([lan])).toBe(1);
+    return judgeSeal(round);
+  };
+  expect(judgeSeal(round)).toEqual({ kind: 'idle' });
+  expect(play('Sc8xb7')).toMatchObject({ kind: 'miss', line: expect.stringContaining('step') });
+  expect(game.history).toHaveLength(0);
+  expect(play('Sc8-b8')).toEqual({ kind: 'reply' });
+  expect(game.history.map(m => m.lan)).toEqual(['Sc8-b8', 'Ka7-a6']);
+  const after = game.pos.board.slice();
+  expect(play('Sb8xb7xb6xc5')).toMatchObject({ kind: 'miss', line: expect.stringContaining('too far') });
+  expect(game.pos.board).toEqual(after);
+  expect(game.pos.turn).toBe(1);
+  const turn = new DraftTurn(game);
+  turn.bite(round.cursor, parseSq('b7'));
+  const prompt = sealLine(round, turn, round.cursor);
+  turn.bite(round.cursor, parseSq('b6'));
+  expect(sealLine(round, turn, round.cursor)?.[1]).toBe(prompt?.[1]);
+  expect(prompt?.[1]).toMatch(/again/i);
+  expect(round.solved).toBe(false);
+  expect(game.history).toHaveLength(2);
+  turn.commit();
+  expect(judgeSeal(round)).toEqual({ kind: 'solved' });
+  expect(game.status).toBe('checkmate');
+  expect(round.solved).toBe(true);
+  expect(judgeSeal(round)).toEqual({ kind: 'idle' });
+});
+
+it('checks each of the first two positions against the shared solution after commit', () => {
+  for (const [index, miss] of ['Ad5*f7', 'Sd4xe5'].entries()) {
+    const round = new SealRound(index);
+    expect(round.game.playLan([miss])).toBe(1);
+    expect(judgeSeal(round).kind).toBe('miss');
+    expect(round.game.history).toHaveLength(0);
+    expect(round.game.playLan([...round.seal.turns])).toBe(1);
+    expect(judgeSeal(round).kind).toBe('solved');
+  }
+});
