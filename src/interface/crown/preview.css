@@ -23,3 +23,48 @@
   .crown-preview > canvas { max-width: calc((100dvh - 121px) * 1.90476); grid-row: 1 / span 2; }
   .crown-preview > div { display: flex; flex-direction: column-reverse; }
 }
+
+/* Keep the middle total, cause and crest on a single axis. Reserve the
+ * same margin on both sides so loading the picture never moves the score. */
+.play-result-body:has(.crown-print) {
+  position: relative;
+  --print-width: clamp(45px, 14cqw, 62px);
+  --print-space: calc(var(--print-width) + 6px);
+}
+.play-game button.crown-print {
+  box-sizing: border-box; appearance: none; cursor: pointer; touch-action: manipulation;
+  position: absolute; inset: 0 0 0 auto; height: fit-content; align-self: center; margin: auto 0;
+  width: var(--print-width); min-width: 44px; min-height: 44px; padding: 2px 2px 3px;
+  display: grid; align-items: center; justify-items: center; gap: 2px;
+  color: var(--parchment); font: 600 1rem/1 var(--font-reading);
+  background: #102f34; border: 1px solid #477174; border-radius: 6px; corner-shape: bevel;
+}
+.crown-print canvas { display: block; width: 100%; height: auto; border-radius: 3px; }
+.play-game button.crown-print:is(:hover,:focus-visible) { color: #ffe6ad; border-color: #f3ca83; }
+.play-game button.crown-print:focus-visible { outline: 2px solid #ffdf7b; outline-offset: 2px; }
+.play-game button.crown-print:active { filter: brightness(1.2); }
+.play-game[data-finale] .crown-print, .play-result[data-presenting] .crown-print { visibility: hidden; }
+.play-result:not([data-crowned]) .play-result-body:has(.crown-print) {
+  padding-inline-end: var(--print-space);
+}
+.play-result[data-crowned] .crown-print { grid-column: 1 / -1; grid-row: 1 / 2; }
+.play-result[data-crowned] .play-result-body:has(.crown-print) { --beside: var(--print-space); }
+@media (orientation: landscape) and (min-height: 671px), (orientation: portrait) and (min-width: 375px) and (min-height: 636px) {
+  .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body:has(.play-result-numbers):has(.crown-print) {
+    --beside: 0px;
+  }
+  .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body:has(.play-result-numbers) .crown-print {
+    grid-row: 2 / 4;
+  }
+  .play-game .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body:has(.crown-print):has(.play-result-numbers) > :is(.play-result-numbers,.play-result-cause) {
+    max-width: calc(100% - 2 * var(--print-space));
+  }
+}
+:root .play-game .play-result[data-crowned] .play-result-body:has(.crown-print) h3.crown-crest:not([data-unavailable]) {
+  --room: calc(100% - 2 * var(--beside));
+  max-width: var(--room);
+  margin-block: max(0px, (var(--crest-width) - var(--room)) / 4);
+}
+@container result (width < 345px) {
+  .play-game button.crown-print { font-size: .94rem; }
+}

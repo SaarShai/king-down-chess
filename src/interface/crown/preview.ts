@@ -4,7 +4,46 @@ import { resultShareEnvironment, sharePayload } from '../play/result-share';
 import { shareAction } from '../play/result-share-control';
 import { captionOf, type Picture } from './share';
 import { drawPicture } from './postcard';
+import { phonePicture, readyPicture } from './transfer';
 import './preview.css';
+
+/** Retain the PNG and a small copy for the button. The full-resolution backing
+ * store can be released before the next game. */
+export async function thumbnail(body: HTMLElement, card: Picture, announce: (line: string) => void) {
+  if (!body.isConnected) return;
+  const tall = phonePicture(innerWidth, innerHeight, matchMedia('(pointer: coarse)').matches);
+  const source = document.createElement('canvas');
+  const png = await drawPicture(source, card, tall);
+  if (!png || !body.isConnected) return;
+  const print = document.createElement('canvas');
+  print.width = 144;
+  print.height = 108;
+  const brush = print.getContext('2d');
+  if (!brush) return;
+  brush.imageSmoothingQuality = 'high';
+  // Show the kneeling king against the sky. Lettering on a 48px print
+  // would be unreadable. The sheet still receives the whole painting.
+  if (tall) brush.drawImage(source, 0, 325, 1000, 750, 0, 0, 144, 108);
+  else brush.drawImage(source, 0, 106, 640, 480, 0, 0, 144, 108);
+  source.width = 0;
+  print.setAttribute('aria-hidden', 'true');
+
+  const transfer = readyPicture(card.outcome, png);
+  const share = button('Share', { onPress: async () => {
+    if (share.getAttribute('aria-busy') === 'true') return;
+    share.setAttribute('aria-busy', 'true');
+    const status = await transfer.send();
+    share.removeAttribute('aria-busy');
+    if (!share.isConnected || status === 'cancelled') return;
+    announce(status === 'failed' ? 'Could not share. Try Share result in Menu.'
+      : status === 'shared' ? 'Result shared.' : 'Saving picture.');
+  } });
+  share.className = 'crown-print';
+  share.dataset.shape = tall ? 'tall' : 'wide';
+  share.title = transfer.native ? 'Share picture and game link' : 'Save picture';
+  share.prepend(print);
+  body.append(share);
+}
 
 /** Show the very canvas that makes the file. Keep the original Menu and its focus targets intact. */
 export function preview(open: HTMLButtonElement, card: Picture, announce: (s: string) => void) {
@@ -37,15 +76,9 @@ export function preview(open: HTMLButtonElement, card: Picture, announce: (s: st
       loading.textContent = 'Your moves stay private.';
     } else loading.textContent = caption;
     const env = resultShareEnvironment(blob);
-    let canSend = false;
-    try {
-      canSend = !!env.share && (!blob || !!env.canShare?.({
-        title: 'King Down', text: caption, files: [new File([blob], 'king-down-' + card.outcome + '.png', { type: 'image/png' })],
-      }));
-    } catch { /* A browser without file sharing can save the PNG. */ }
-    if (!canSend) env.share = undefined;
-    const label = blob ? canSend ? 'Share picture' : 'Save picture' : canSend ? 'Share text' : 'Copy text';
-    const send = shareAction(label, () => sharePayload(card.outcome, caption, env), caption, announce);
+    const transfer = blob && readyPicture(card.outcome, blob, caption, env);
+    const label = transfer ? transfer.native ? 'Share picture' : 'Save picture' : env.share ? 'Share text' : 'Copy text';
+    const send = shareAction(label, transfer?.send ?? (() => sharePayload(card.outcome, caption, env)), caption, announce);
     send.dataset.kind = 'main';
     row.append(send);
   });

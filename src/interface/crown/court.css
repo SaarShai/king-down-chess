@@ -21,6 +21,13 @@
 .play-game[data-rival][data-form=wide] .play-opp[data-court] .rival-seat { left: 50%; }
 .rival-seat[data-finished] span { transition: none; animation: none; }
 .rival-seat[data-finished] .rival-neck { transform: none; }
+/* With no victor, lower the gaze and let the magic subside. */
+.play-game:has(.play-result[data-outcome=draw]) .rival-seat[data-finished] .rival-neck {
+  transform: translateY(4%) rotateX(-10deg);
+}
+.play-game:has(.play-result[data-outcome=draw]) .rival-seat[data-finished] :is(.rival-eyes,.rival-smoke,.rival-charge) {
+  opacity: .18;
+}
 .crown-bust {
   position: absolute; left: 50%; bottom: -2px; translate: -50%;
   width: min(36cqw, 154px, var(--rail-top) + var(--opp) - 5px); aspect-ratio: 1;
