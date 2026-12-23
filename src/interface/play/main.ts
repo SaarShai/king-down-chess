@@ -74,7 +74,7 @@ import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy,
 import { powersIntro } from './rival/draft';
 import { pieceArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
-import { controlReason, mercyMate, mercyShield } from './rule-reasons';
+import { controlReason, enemyRule, mercyMate } from './rule-reasons';
 import { playScreen, showFilm, statusParts, type Art } from './home';
 import { openGate } from './title/gate';
 import { handOffPlay } from './title/opening';
@@ -2016,8 +2016,8 @@ function tap(square: number, deliberate = true) {
     const short = learningEntry({ kind: 'piece', type: typeOf(code) }, game.context, pos, colorOf(code)).short;
     update();
     if (reason && notice && notice !== text.noMoves) gameHelp?.showRefusal(reason, cells[square], helpAvoid());
-    const protection = enemy && !onlineActive ? mercyShield(game.context, pos, square) : '';
-    announce(`${nameOf(code)} ${sqName(square)}. ${[notice === text.noMoves ? `${text.blocked}. ${blockedReason(draft, square)}` : notice, protection, short].filter(Boolean).join(' ')}`);
+    const rule = enemy && !onlineActive ? enemyRule(game.context, pos, square, short) : short;
+    announce(`${nameOf(code)} ${sqName(square)}. ${[notice === text.noMoves ? `${text.blocked}. ${blockedReason(draft, square)}` : notice, rule].filter(Boolean).join(' ')}`);
   } else refuseAt(refusalForTap(draft, source, square));
 }
 function stage(move: Move) {
@@ -3135,8 +3135,7 @@ function readerModel(looking?: number): ReaderModel {
     if (looking != null) describeSwap(parts.short, looking);
     if (enemy) m.title = (colorOf(code) ? 'Black ' : 'White ') + m.title;
     m.title += ' · ' + sqName(square!);
-    const protection = enemy && !onlineActive ? mercyShield(game.context, draft.position, square!) : '';
-    if (protection) parts.short.prepend(protection + ' ');
+    if (enemy && !onlineActive) parts.short.textContent = enemyRule(game.context, draft.position, square!, parts.short.textContent ?? '');
     m.secondary = [parts.short];
     return m;
   }
