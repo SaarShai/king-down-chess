@@ -1,5 +1,7 @@
 /** Saved Daily progress is read from Home before the puzzle pack opens. */
-export const DAILY_PUZZLES_KEY = 'kingdown.dailyPuzzles.v1';
+import { DAILY_PUZZLES_KEY, dailySetKey, dailyStore, pendingDaily, type DailyStore } from './daily-storage';
+
+export { DAILY_PUZZLES_KEY };
 export const PUZZLES_PER_SET = 3;
 /** The hearts at the start of each set. */
 export const SET_HEARTS = 2;
@@ -45,9 +47,6 @@ export function isDailyPuzzleState(v: unknown): v is DailyPuzzleState {
   return complete ? s.results.length === PUZZLES_PER_SET && s.puzzleIndex === 2 : s.results.length === s.puzzleIndex;
 }
 
-export type DailyStore = Pick<Storage, 'getItem' | 'setItem'>;
-export const dailyStore = (): DailyStore | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
-
 /** The saved state, or null when there is none or it is not readable. */
 export function loadDailyPuzzles(store: DailyStore | null = dailyStore(), key = DAILY_PUZZLES_KEY): DailyPuzzleState | null {
   try {
@@ -63,19 +62,26 @@ export function saveDailyPuzzles(s: DailyPuzzleState, store: DailyStore | null =
   try { store?.setItem(key, JSON.stringify(s)); return !!store; } catch { return false; }
 }
 
-/** Each numbered set has its own key. A tab saving a different date cannot overwrite this one. */
-export const dailySetKey = (n: number) => `kingdown.dailyPuzzles.v2.${n}`;
-
-/** An older tab can still write v1. Never roll back a solve or refund hearts on a stale write. */
+/**
+ * A v1 tab can still solve an older copy of the same board. Keep seals already earned, pay for
+ * any known miss and accept new solves. A completed result only gains missing days after travel.
+ */
 export function further(a: DailyPuzzleState | null, b: DailyPuzzleState | null): DailyPuzzleState | null {
   if (!a || !b) return a ?? b;
-  if (a.results.length !== b.results.length) return a.results.length > b.results.length ? a : b;
-  if (isComplete(a)) return a;
-  if (a.heartsLeft !== b.heartsLeft) return a.heartsLeft < b.heartsLeft ? a : b;
-  return b.missed && !a.missed ? b : a;
+  if (a.results.length > b.results.length) return a;
+  if (isComplete(a)) {
+    return a.streak && b.streak > a.streak && b.completedOnDate === a.completedOnDate ? { ...a, streak: b.streak } : a;
+  }
+  const heartsLeft = Math.min(a.heartsLeft, b.heartsLeft);
+  if (a.results.length === b.results.length) return { ...a, heartsLeft, missed: a.missed || b.missed };
+  const results = [...a.results, ...b.results.slice(a.puzzleIndex)];
+  if (a.missed) results[a.puzzleIndex] = 'retry';
+  return { ...b, results, heartsLeft };
 }
 
-export function readDailySet(n: number, store: DailyStore | null = dailyStore(), active = loadDailyPuzzles(store)) {
+export function readDailySet(n: number, store: DailyStore | null = dailyStore()) {
   const saved = loadDailyPuzzles(store, dailySetKey(n));
-  return further(saved?.activeSetNumber === n ? saved : null, active?.activeSetNumber === n ? active : null);
+  const active = loadDailyPuzzles(store);
+  const local = further(saved?.activeSetNumber === n ? saved : null, pendingDaily(store).get(n) ?? null);
+  return further(local, active?.activeSetNumber === n ? active : null);
 }

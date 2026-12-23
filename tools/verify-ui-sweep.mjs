@@ -1301,6 +1301,25 @@ async function actionsPart(size, speed) {
     });
     if (result.end < result.guide || result.label !== 1 || result.king !== 1) fault(`${width}×${height} turn controls (${speed ?? 'no clock'}): ${JSON.stringify(result)}`);
   }
+  if (size.touch && !speed) {
+    await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+    for (const [width, height] of [[size.width, size.height], [size.height, size.width]]) {
+      await page.setViewportSize({ width, height });
+      await page.locator(`.play-game[data-layout="${width > height ? 'wide' : 'portrait'}"]`).waitFor();
+      const fits = await page.locator('.piece-finder button span').evaluateAll(labels => labels.length >= 2 && labels.every(label => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const text = range.getBoundingClientRect(), target = label.closest('button').getBoundingClientRect();
+        return text.width > 0 && text.left >= target.left - 1 && text.right <= target.right + 1;
+      }));
+      if (!fits) fault(`${width}×${height}: at 150% the first army's names must fit inside their own buttons`);
+      const clear = await page.locator('.play-opponent-name').evaluate(name => {
+        const range = document.createRange(); range.selectNodeContents(name);
+        return range.getBoundingClientRect().right <= document.querySelector('.rival-seat').getBoundingClientRect().left;
+      });
+      if (!clear) fault(`${width}×${height}: at 150% the king's name crosses his portrait`);
+    }
+  }
   assertNoErrors(errors); await context.close();
 }
 
