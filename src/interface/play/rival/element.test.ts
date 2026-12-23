@@ -41,10 +41,10 @@ it('makes a distinct gesture for each public action without echoing a card or th
   expect(signal({ ...step, captured: [{ square: 42, side: 1, piece: 'pawn' }] }, false)).toBe('attack');
 });
 
-it('hands Leap to the on-board caster and Freeze to the piece it binds', () => {
+it('hands Leap and Freeze to their on-board kings and a plain order to the piece', () => {
   const leap = { ...freeze, by: 1 as const, from: 56, to: 32, cast: { ...freeze.cast!, name: 'Leap' as const } };
   expect(source(leap)).toContain(' Black King"');
-  expect(source(freeze)).toContain('data-square="34"');
+  expect(source(freeze)).toContain(' White King"');
   expect(source({ ...leap, cast: null })).toContain('data-square="56"');
 });
 
