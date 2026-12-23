@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import sharp from 'sharp';
 import { assertNoErrors, env, launch, trapErrors } from './lib/checks.mjs';
 
 const { outputFiles: [copy] } = await build({
@@ -86,6 +87,30 @@ const startFromPanel = async page => { await openSetup(page).click(); await page
 const unfold = async setup => { const fold = setup.locator('[data-focus="fold"]'); if (await fold.count()) await fold.click(); };
 // The static check site has no /api: this is the answer of the status read of a guest (src/online/client.ts, `status`) when the service is closed.
 const statusClosed = route => route.fulfill({ json: { account_access: 'closed', valid_for_ms: 0, guest_join: false, guest_counts: false } });
+// The painting of Home, and the crown and helmet of each king in it (parts of its width and height; the thin cross is out).
+const PAINTING = fileURLToPath(new URL('../public/interface/dusk.webp', import.meta.url)), HEADS = [[.097, .07, .205, .26], [.803, .07, .927, .3]];
+/**
+ * What the screen shows at each king's head. `likeness` compares the screenshot with the painting: 1 is the same picture,
+ * a sky with no king has .4 or less. It reads pixels, so it holds for each way to draw the kings and for each size of the file.
+ */
+const LIKE = .5;
+async function kingHeads(page) {
+  const { place, view, near } = await page.evaluate(heads => {
+    const r = document.querySelector('.title-valley').getBoundingClientRect(), front = [...document.querySelectorAll('.play-home h1 img, .play-home .kd-button')].filter(n => n.checkVisibility({ visibilityProperty: true }) && n.getClientRects().length);
+    const place = heads.map(([a, b, c, d]) => ({ x: r.x + a * r.width, y: r.y + b * r.height, right: r.x + c * r.width, bottom: r.y + d * r.height }));
+    return { place, view: [innerWidth, innerHeight], near: place.map(p => front.filter(n => { const q = n.getBoundingClientRect(); return q.left < p.right && p.x < q.right && q.top < p.bottom && p.y < q.bottom; }).map(n => n.getAttribute('aria-label') ?? n.alt ?? n.textContent)) };
+  }, HEADS);
+  const screen = await page.screenshot(), { width, height } = await sharp(PAINTING).metadata();
+  const grey = async (file, x, y, right, bottom) => sharp(file).extract({ left: Math.max(0, Math.round(x)), top: Math.max(0, Math.round(y)), width: Math.round(right) - Math.max(0, Math.round(x)), height: Math.round(bottom) - Math.max(0, Math.round(y)) }).resize(20, 26, { fit: 'fill' }).greyscale().raw().toBuffer();
+  return Promise.all(place.map(async (p, i) => {
+    const inside = p.x >= -1 && p.y >= -1 && p.right <= view[0] + 1 && p.bottom <= view[1] + 1;
+    if (!inside) return { inside, likeness: 0, covered: near[i] };
+    const [a, b, c, d] = HEADS[i], one = [...await grey(screen, p.x, p.y, Math.min(p.right, view[0]), Math.min(p.bottom, view[1]))], two = [...await grey(PAINTING, a * width, b * height, c * width, d * height)];
+    const mean = list => list.reduce((sum, v) => sum + v, 0) / list.length, m = mean(one), n = mean(two);
+    const both = one.reduce((sum, v, k) => sum + (v - m) * (two[k] - n), 0), size = Math.sqrt(one.reduce((sum, v) => sum + (v - m) ** 2, 0) * two.reduce((sum, v) => sum + (v - n) ** 2, 0));
+    return { inside, likeness: size ? Number((both / size).toFixed(2)) : 0, covered: near[i] };
+  }));
+}
 const BOOK = '.field-guide:not(.shell-departing)';
 const backHome = () => text.backTo(text.homeLabel);
 // The house tint of each seat (own, opponent), and the feet line: both figure boxes end on the same line.
@@ -310,223 +335,132 @@ const cases = {
     await shot(page, 'home-art');
   },
   async home_wide(page, context, check, size) {
-    // A desktop window (1200 px or wider, 3:2 or wider, a mouse) whose panel fits below the kings: the painting fills the
-    // window and the actions sit on it. Phones, tablets, touch screens, short windows and large text keep the split layout.
-    const filled = async () => {
-      const { width: w, height: h } = page.viewportSize(), hero = await page.locator('.home-hero').boundingBox();
-      const fit = await page.locator('.home-reveal-still').evaluate(n => getComputedStyle(n).objectFit);
-      return Math.abs(hero.x) < 1 && Math.abs(hero.y) < 1 && Math.abs(hero.width - w) < 1 && hero.height >= h - 1 && fit === 'cover';
+    // Home is one painting at each size (title/valley.ts): a king at each side, the sun between them, the actions on the
+    // land below. Each window keeps both kings, clear of the actions, and each control is 44 px or more and inside it.
+    const settled = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    // A control that a fold or a later row hides does not count. `reach`: a long list may scroll the page, never sideways.
+    const controls = async (label, { reach = false } = {}) => {
+      await settled();
+      const bad = await page.evaluate(reach => {
+        window.scrollTo(0, 0);
+        const shown = [...document.querySelectorAll('.home-start .kd-button, .home-start .home-card, .home-topbar .kd-button, .home-topbar-modes .kd-button')].filter(n => n.checkVisibility({ visibilityProperty: true }) && n.getClientRects().length);
+        const box = n => n.getBoundingClientRect(), name = n => n.getAttribute('aria-label') ?? n.textContent.trim().slice(0, 30), end = reach ? Math.max(innerHeight, document.documentElement.scrollHeight) : innerHeight;
+        const cut = shown.filter(n => { const r = box(n); return r.height < 44 || r.width < 44 || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > end; });
+        const over = shown.flatMap((a, i) => shown.slice(i + 1).filter(b => { const r = box(a), s = box(b); return r.left < s.right - 1 && s.left < r.right - 1 && r.top < s.bottom - 1 && s.top < r.bottom - 1; }).map(b => `${name(a)} on ${name(b)}`));
+        return [...shown.length < 6 ? [`only ${shown.length} controls`] : [], ...cut.map(n => { const r = box(n); return `${name(n)} ${[r.left, r.top, r.width, r.height].map(Math.round)}`; }), ...over, ...document.documentElement.scrollWidth > innerWidth ? ['the page scrolls sideways'] : []];
+      }, reach);
+      check(!bad.length, `${label}: each Home control is 44 px or more in width and height, inside the ${reach ? 'page' : 'window'}, and clear of the others: ${bad.join(' | ')}`);
     };
-    // The kings stand in the top third of the painting: in the wide layout no control reaches them, and each control is
-    // 44 px high or more and inside the window. The utilities have a solid fill, no blur, and an inset focus ring at 3:1.
-    const wideLayout = async label => {
-      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-      const wide = await filled();
-      if (!wide) return false;
-      // The painting (16:9) covers the window; the kings end at 30% of its height.
-      check(await page.locator('.home-start, .home-topbar').evaluateAll(nodes => nodes.every(n => n.getBoundingClientRect().top >= .34 * Math.max(innerHeight, innerWidth * 9 / 16))), `${label}: the actions stay below the kings`);
-      // The folded list keeps its later rows in the page, hidden: only a drawn control counts.
-      check(await page.locator('.home-start .kd-button, .home-topbar .kd-button:not([hidden])').evaluateAll(nodes => nodes.filter(n => n.getClientRects().length).every(n => {
-        const r = n.getBoundingClientRect();
-        return r.height >= 44 && r.width >= 44 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
-      })), `${label}: each Home control is 44 px or more in width and height and inside the window`);
+    // The top bar has its own dark fill over the picture. The ring of a keyboard focus is at 3:1 or more against each pixel
+    // of that fill beside it (the round corners are out; the gear on a portrait touches the edge).
+    const ring = async label => {
       const utility = page.locator('.home-topbar .home-settings-btn');
-      await utility.focus();
-      check(await utility.evaluate(n => {
-        const rgb = value => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = value; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data]; };
-        const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
-        const style = getComputedStyle(n), fill = rgb(style.backgroundColor), ring = rgb(style.outlineColor), [a, b] = [lum(fill), lum(ring)].sort((x, y) => y - x);
-        return n.matches(':focus-visible') && fill[3] === 255 && style.backdropFilter === 'none' && parseFloat(style.outlineOffset) < 0 && (a + .05) / (b + .05) >= 3;
-      }), `${label}: the utilities have a solid fill, no blur, and an inset focus ring at 3:1`);
-      return true;
+      await page.evaluate(() => document.activeElement?.blur()); const plain = await page.screenshot();
+      await page.keyboard.press('Shift'); await utility.focus();
+      const at = await utility.evaluate(n => { const css = getComputedStyle(n), r = n.getBoundingClientRect(), c = document.createElement('canvas').getContext('2d'); c.fillStyle = css.outlineColor; c.fillRect(0, 0, 1, 1);
+        return { shown: n.matches(':focus-visible') && css.outlineStyle === 'solid' && parseFloat(css.outlineWidth) >= 2, blur: css.backdropFilter, colour: [...c.getImageData(0, 0, 1, 1).data], corner: Math.ceil(parseFloat(css.borderRadius)), box: [r.left, r.top, r.right, r.bottom].map(Math.round) }; });
+      const lum = rgb => [...rgb].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+      const { data, info } = await sharp(plain).removeAlpha().raw().toBuffer({ resolveWithObject: true }), light = lum(at.colour.slice(0, 3)), [left, top, right, bottom] = at.box;
+      const edge = [...Array.from({ length: right - left - 2 * at.corner }, (_, i) => [[left + at.corner + i, top + 1], [left + at.corner + i, bottom - 2]]), ...Array.from({ length: bottom - top - 2 * at.corner }, (_, i) => [[left + 1, top + at.corner + i], [right - 2, top + at.corner + i]])].flat();
+      const clear = edge.filter(([x, y]) => { const i = (y * info.width + x) * 3, [a, b] = [light, lum(data.subarray(i, i + 3))].sort((m, n) => n - m); return (a + .05) / (b + .05) >= 3; }).length / edge.length;
+      check(at.shown && at.colour[3] === 255 && at.blur === 'none' && edge.length > 40 && clear >= .85, `${label}: the utilities have a solid focus ring at 3:1, and no blur: ${JSON.stringify(at)} ${edge.length} ${clear.toFixed(2)}`);
     };
-    const [w, h] = size.split('x').map(Number), gate = w >= 1200 && w / h >= 1.5;
-    await page.goto(NEXT); await page.waitForSelector('.play-home .home-reveal-still');
-    check(await filled() === gate, `the Home painting ${gate ? 'fills' : 'does not fill'} the window`);
-    if (gate) await wideLayout('new');
-    // Focus order: the title, then the utilities.
-    await page.locator('.home-brand h1').focus(); await page.keyboard.press('Tab');
-    check(await page.evaluate(() => !!document.activeElement?.closest('.home-topbar')), 'the first Tab after the title goes to the utilities');
-    if (size !== '1280x800' && size !== '1920x1080') return;
-    // Both gate edges, at this height.
-    for (const [edge, wide] of [[[1199, 799], false], [[1200, 800], true], [[1200, 801], false]]) {
-      await page.setViewportSize({ width: edge[0], height: edge[1] });
-      check(await filled() === wide, `${edge.join('x')}: the Home painting ${wide ? 'fills' : 'does not fill'} the window`);
+    const heads = async label => {
+      await page.evaluate(() => window.scrollTo(0, 0)); await settled();
+      const seen = await kingHeads(page);
+      check(seen.every(head => head.inside && head.likeness >= LIKE), `${label}: both kings show whole heads: ${JSON.stringify(seen)}`);
+      // A window of 1200 px or wider at 3:2 or wider has room for this. A smaller one lets a corner of a control touch a crown.
+      const { width, height } = page.viewportSize();
+      if (width >= 1200 && width / height >= 1.5) check(seen.every(head => !head.covered.length), `${label}: the title and the controls stay clear of the kings: ${JSON.stringify(seen.map(head => head.covered))}`);
+    };
+    await page.goto(NEXT); await page.waitForSelector('.title-valley[data-sky]', { state: 'attached' }); await page.waitForTimeout(300);
+    await controls('new'); await heads('new'); await ring('new');
+    await shot(page, 'home-wide-new');
+    await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+    await controls('new, 150% text'); await heads('new, 150% text');
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+    // Focus order follows the picture: the utilities above the title, the title, then Play.
+    await page.locator('.play-home h1').focus(); await page.keyboard.press('Shift+Tab');
+    check(await page.evaluate(() => !!document.activeElement?.closest('.home-topbar')), 'the utilities come before the title');
+    await page.locator('.play-home h1').focus(); await page.keyboard.press('Tab');
+    check(await page.evaluate(() => !!document.activeElement?.matches('.home-quick')), 'the first Tab after the title goes to Play');
+    if (size !== '1280x720' && size !== '1920x1080') return;
+    // Both sides of each layout edge (title/opening.css, title/cover.css): the picture file, the tall window, the wide
+    // window, and the two short windows.
+    for (const [w, h] of [[640, 900], [641, 900], [1100, 1000], [1101, 1000], [1200, 800], [1899, 1000], [1900, 1000], [1000, 670], [1000, 671], [900, 510], [900, 511], [800, 370], [800, 371]]) {
+      await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(250);
+      await page.waitForLoadState('networkidle'); await controls(`${w}x${h}`); await heads(`${w}x${h}`);
     }
-    // A resize into the wide layout loads the wide still.
-    await page.setViewportSize({ width: 500, height: 1000 }); await page.reload(); await page.waitForSelector('.play-home .home-reveal-still');
-    await page.setViewportSize({ width: w, height: h });
-    check(await page.waitForFunction(() => document.querySelector('.home-reveal-still')?.src.endsWith('hero-wide.webp'), null, { timeout: 3000 }).then(() => true, () => false), 'a resize into the wide layout loads the wide still');
-    // Touch input keeps the split layout.
-    const touch = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: false }), tapped = await touch.newPage();
-    await tapped.goto(NEXT); await tapped.waitForSelector('.play-home .home-reveal-still');
-    check(!(await tapped.locator('.home-hero').evaluate(n => getComputedStyle(n.querySelector('.home-reveal-still')).objectFit === 'cover' && n.getBoundingClientRect().width >= innerWidth - 1)), 'a touch screen keeps the split layout');
-    await touch.close();
-    // A saved game keeps the wide layout. Continue grows a copy of the card with the card's own padding.
+    // A saved game keeps the painting, and Continue opens it. The sizes are the two that the wide layout promised.
+    const wide = size === '1280x720' ? [1280, 800] : [1920, 1080];
+    await page.setViewportSize({ width: wide[0], height: wide[1] });
     const save = { back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', sound: false };
     await context.addInitScript(s => localStorage.setItem('kingdown.save', s), JSON.stringify(save));
     await page.goto(NEXT); await page.waitForSelector('.home-resume');
-    check(await wideLayout('saved'), 'a saved game keeps the wide layout');
+    await controls('saved'); await ring('saved');
+    const painted = () => page.locator('.play-home').evaluate(async n => { const css = getComputedStyle(n, '::before'), img = new Image(); img.src = css.backgroundImage.match(/url\("(.*?)"\)/)?.[1] ?? ''; await img.decode().catch(() => {});
+      return img.naturalWidth > 0 && parseFloat(css.width) >= innerWidth - 1 && parseFloat(css.height) >= innerHeight * .9; });
+    check(await painted(), 'a saved game keeps the painting over the window');
     await shot(page, 'home-wide-saved');
-    await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.reload(); await page.waitForSelector('.home-resume');
-    const source = await page.locator('.home-start .home-card').evaluate(n => new Promise(done => requestAnimationFrame(() => done(getComputedStyle(n).padding))));
-    await page.locator('.home-resume').click();
-    const copy = await page.waitForSelector('.home-growing-card', { timeout: 2000 }).then(n => n.evaluate(c => getComputedStyle(c).padding), () => null);
-    check(copy === source, `the growing card keeps the card padding: ${copy} for ${source}`);
-    // Signed-in rows, at 100% and 150% text, and in a short window: wide only where all fits below the kings.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.locator('.home-resume').click(); await ready(page);
+    check((await page.locator('.play-game').count()) === 1, 'Continue opens the saved game');
+    // Signed-in rows, at 100% and 150% text, and in a short window: the page may scroll to a control, and each one is whole.
     await signedIn(context, [invite('i1', 'ada'), invite('i2', 'bo'), invite('i3', 'cy'), invite('i4', 'di')]);
     await page.goto(NEXT); await page.waitForSelector('.home-resume'); await page.waitForSelector('.home-invite-row');
-    await wideLayout('saved, signed in');
+    await controls('saved, signed in', { reach: true }); await ring('saved, signed in');
+    check(await painted(), 'signed-in rows keep the painting over the window');
     await shot(page, 'home-wide-signed-in');
     await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
-    await wideLayout('saved, signed in, 150% text');
+    await controls('saved, signed in, 150% text', { reach: true });
     await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
-    await page.setViewportSize({ width: w, height: Math.round(w / 2.4) });
-    await wideLayout('saved, signed in, short window');
+    await page.setViewportSize({ width: wide[0], height: Math.round(wide[0] / 2.4) });
+    await controls('saved, signed in, short window', { reach: true });
   },
-  // Home opens narrow with a fresh cache, then enters the wide layout during the film: each painted frame of the wide
-  // layout has the wide picture. A resize back, two fast resizes and a failed picture change nothing. After the wide
-  // layout, the narrow layout gets its own still: the wide picture stays, whole, until that is ready, and no frame is blank or cuts a king.
+  // The painting has two files, one for a window of 640 px or less (title/opening.css). A resize or a turn asks for the
+  // other one. Both kings stay on the screen while it loads, when it fails and when it comes, and the actions stay.
   async home_resize(page, context, check, size) {
     if (size !== '1280x720') return 'skip';
-    const open = async (label, { reduced = false, ended = false, fail = false, touch = false, viewport = { width: 500, height: 1000 } } = {}) => {
+    const open = async (viewport, { reduced = false, touch = false } = {}) => {
       // The case holds and fails picture requests; the launch worker would answer them from its cache.
-      const tab = await (await browser.newContext({ viewport, hasTouch: touch, reducedMotion: reduced ? 'reduce' : 'no-preference', serviceWorkers: 'block' })).newPage();
-      let release; const held = new Promise(done => { release = done; }), asked = [], state = { fail };
-      // The pictures of the other layout: those that the tab has not loaded yet.
-      await tab.route(viewport.width === 500 ? '**/hero-wide.webp' : /hero-(portrait|square)\.webp$/, async r => { asked.push(r); await held; return state.fail ? r.abort() : r.continue(); });
-      await tab.addInitScript(() => { window.kdErrors = []; addEventListener('error', event => { if (event.message) window.kdErrors.push(event.message); }); });
-      await tab.goto(NEXT); await tab.waitForSelector('.play-home .home-reveal-still');
-      await tab.waitForFunction(() => document.querySelector('.home-reveal-still').naturalWidth > 0);
-      if (!reduced) await tab.locator('.home-reveal-video[data-ready]').waitFor();
-      if (ended) await tab.evaluate(() => document.querySelector('.home-reveal-video').dispatchEvent(new Event('ended')));
-      // A task after the frame sees the layout that the frame painted: the size observer has run. A resize between the
-      // two gives no sample: resize() waits for a later frame of its window. A visible layer is the film or the still.
-      await tab.evaluate(() => {
-        window.kdFrames = [];
-        const frame = () => requestAnimationFrame(() => { const size = `${innerWidth}x${innerHeight}`; setTimeout(() => {
-          frame();
-          if (size !== `${innerWidth}x${innerHeight}`) return;
-          const still = document.querySelector('.home-reveal-still'), film = document.querySelector('.home-reveal-video'), hero = document.querySelector('.home-hero').getBoundingClientRect();
-          const visible = node => getComputedStyle(node).opacity > 0, shape = url => /(portrait|square|wide)[^/]*$/.exec(url)?.[1] ?? 'none';
-          const playing = film.hasAttribute('src') && (visible(film) || film.matches('.home-art:not(.home-art-still, .home-art-settled) [data-ready]')); // it fades in
-          // A narrow layout cuts the kings of a picture of another shape, unless it is whole and has no edge fade.
-          const art = document.querySelector('.home-art'), aspect = art.clientWidth / art.clientHeight, own = aspect <= .78 ? 'portrait' : aspect <= 1.25 ? 'square' : 'wide';
-          const whole = getComputedStyle(art).maskImage === 'none' && [still, film].every(node => getComputedStyle(node).objectFit === 'contain');
-          const fits = shape => shape === own || whole;
-          window.kdFrames.push({ size, cut: matchMedia('(max-aspect-ratio: 5/4)').matches && !([...(playing ? [film.src] : []), ...(visible(still) ? [still.currentSrc] : [])].every(url => fits(shape(url)))), wide: getComputedStyle(still).objectFit === 'cover' && innerWidth >= 1200 && hero.width >= innerWidth - 1, film: playing,
-            layers: [...(playing ? [shape(film.src)] : []), ...(visible(still) ? [still.complete && still.naturalWidth ? shape(still.currentSrc) : 'blank'] : [])] });
-        }); });
-        frame();
-      });
-      const frames = () => tab.evaluate(() => window.kdFrames.splice(0));
-      const resize = async (width, height) => {
-        const before = await tab.evaluate(() => window.kdFrames.length);
-        await tab.setViewportSize({ width, height });
-        await tab.waitForFunction(([before, size]) => window.kdFrames.slice(before).filter(f => f.size === size).length > 2, [before, `${width}x${height}`]);
-      };
-      return { tab, asked, state, release, frames, resize, close: () => tab.context().close(),
-        clean: seen => check(seen.every(f => f.layers.length && (!f.wide || f.layers.every(shape => shape === 'wide'))), `${label}: each frame has a picture, and no frame of the wide layout has another picture: ${JSON.stringify(seen.find(f => !f.layers.length || f.wide && f.layers.some(shape => shape !== 'wide')))}`),
-        calm: async () => check(!(await tab.evaluate(() => window.kdErrors)).length, `${label}: no error in the window: ${await tab.evaluate(() => window.kdErrors)}`),
-        settled: () => tab.waitForFunction(() => window.kdFrames.at(-1)?.wide, null, { timeout: 4000 }).then(() => true, () => false) };
+      const tab = await (await browser.newContext({ viewport: { width: viewport[0], height: viewport[1] }, hasTouch: touch, reducedMotion: reduced ? 'reduce' : 'no-preference', serviceWorkers: 'block' })).newPage();
+      let release; const held = new Promise(done => { release = done; }), asked = [], state = { fail: false };
+      await tab.route(viewport[0] <= 640 ? '**/interface/dusk.webp' : '**/interface/dusk-phone.webp', async r => { asked.push(r); await held; return state.fail ? r.abort() : r.continue(); });
+      await tab.addInitScript(() => { localStorage.setItem('kingdown.solo-launch-seen', '1'); window.kdErrors = []; addEventListener('error', event => { if (event.message) window.kdErrors.push(event.message); }); });
+      await tab.goto(NEXT); await tab.waitForSelector('.title-valley[data-sky]', { state: 'attached' }); await tab.waitForTimeout(900);
+      return { tab, asked, state, release, resize: async (width, height) => { await tab.setViewportSize({ width, height }); await tab.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))); },
+        kings: async label => { const seen = await kingHeads(tab); check(seen.every(head => head.inside && head.likeness >= LIKE), `${label}: both kings show: ${JSON.stringify(seen.map(head => head.likeness))}`);
+          check(await tab.locator(QUICK).isVisible(), `${label}: Play stays`); },
+        close: async label => { check(!(await tab.evaluate(() => window.kdErrors)).length, `${label}: no error in the window: ${await tab.evaluate(() => window.kdErrors)}`); await tab.context().close(); } };
     };
-    const hasShape = ({ layers }, shape) => layers.length > 0 && layers.every(layer => layer === shape);
-    // At 500x1000 Home uses a square art box below the masthead.
-    const wayBack = async (home, label, sizes = []) => {
-      for (const [w, h] of sizes) await home.resize(w, h);
-      const passed = await home.frames();
-      await home.resize(500, 1000);
-      // Opened wide: the narrow picture is held, so each frame until now has the wide one.
-      if (sizes.length) {
-        passed.push(...await home.frames());
-        check(home.asked.length > 0 && passed.at(-1).size === '500x1000' && passed.every(f => hasShape(f, 'wide')), `${label}, back to narrow: the wide picture stays while the narrow one loads: ${home.asked.length} ${JSON.stringify(passed.find(f => !hasShape(f, 'wide')))}`);
-        if (label === 'opened wide, film') await home.tab.screenshot({ path: join(out, 'resize-narrow-held-500.png') });
+    for (const [label, from, to, how] of [['narrow to wide', [500, 1000], [1280, 720], {}], ['narrow to wide, reduced motion', [500, 1000], [1280, 720], { reduced: true }], ['wide to narrow', [1280, 720], [500, 1000], {}],
+      ['a phone turns', [390, 844], [844, 390], { touch: true }], ['a phone turns upright', [844, 390], [390, 844], { touch: true }]]) for (const fail of [false, true]) {
+      const home = await open(from, how), name = `${label}${fail ? ', load error' : ''}`; home.state.fail = fail;
+      await home.kings(`${name}: at first`);
+      await home.resize(...to); await home.kings(`${name}: while the picture loads`);
+      await home.tab.waitForTimeout(700); await home.kings(`${name}: a slow load`);
+      check(home.asked.length > 0, `${name}: the resize asks for the other picture`);
+      await home.tab.screenshot({ path: join(out, `resize-${name.replace(/[ ,]+/g, '-')}-held.png`) });
+      home.release(); await home.tab.waitForTimeout(700); await home.kings(`${name}: after the load`);
+      if (fail) { home.state.fail = false; await home.resize(...from); await home.tab.waitForTimeout(400); await home.resize(...to); await home.tab.waitForTimeout(900); await home.kings(`${name}: a later resize`); }
+      await home.close(name);
+    }
+    // Two fast resizes, and a turn between two shapes of one file, ask for nothing that takes a king away.
+    const back = await open([500, 1000]);
+    await back.resize(1280, 720); await back.resize(500, 1000); await back.kings('resize back'); back.release(); await back.tab.waitForTimeout(400); await back.kings('resize back, loaded'); await back.close('resize back');
+    const tablet = await open([1024, 768], { touch: true });
+    await tablet.resize(768, 1024); await tablet.kings('a tablet turns'); check(!tablet.asked.length, 'a tablet turns: no other picture'); await tablet.close('a tablet turns');
+    // Home has its place from its first frame: the title and Play do not move when the page has loaded.
+    for (const [w, h] of [[1280, 720], [390, 844]]) {
+      const tab = await (await browser.newContext({ viewport: { width: w, height: h }, reducedMotion: 'reduce' })).newPage();
+      await tab.addInitScript(() => { localStorage.setItem('kingdown.solo-launch-seen', '1'); window.kdHome = [];
+        const frame = () => requestAnimationFrame(() => setTimeout(() => { const nodes = ['.play-home h1', '.play-home .home-quick', '.title-valley'].map(at => document.querySelector(at)?.getBoundingClientRect()); if (nodes.every(Boolean)) window.kdHome.push(nodes.map(r => [r.x, r.y, r.width, r.height].map(Math.round).join()).join(' ')); frame(); })); frame(); });
+      for (const visit of ['new', 'cached']) {
+        await tab.goto(NEXT); await tab.waitForFunction(() => window.kdHome.length > 40);
+        const places = await tab.evaluate(() => [...new Set(window.kdHome)]);
+        check(places.length === 1, `${w}x${h}, ${visit}: Home does not move after its first frame: ${places.join(' then ')}`);
       }
-      if (sizes.length && home.state.fail) {
-        // The load fails, then the device is offline: the wide picture stays, whole. A later resize tries again.
-        home.release(); await home.tab.waitForTimeout(400);
-        await home.tab.context().setOffline(true); await home.resize(501, 1000); await home.resize(500, 1000); await home.tab.waitForTimeout(400);
-        passed.push(...await home.frames());
-        check(passed.every(f => hasShape(f, 'wide')) && await home.tab.locator('.home-start').isVisible(), `${label}, back to narrow: the wide picture and the actions stay: ${JSON.stringify(passed.find(f => !hasShape(f, 'wide')))}`);
-        await home.tab.context().setOffline(false); home.state.fail = false; await home.resize(501, 1000);
-      }
-      home.release();
-      const came = await home.tab.waitForFunction(() => window.kdFrames.at(-1)?.layers.join() === 'square', null, { timeout: 4000 }).then(() => true, () => false);
-      if (came) { await home.resize(501, 1000); await home.resize(500, 1000); }
-      const seen = [...passed, ...await home.frames()], own = seen.findIndex(f => f.layers.join() === 'square');
-      check(came && own >= 0 && seen.slice(own).every(f => !f.wide && !f.film && f.layers.join() === 'square'), `${label}, back to narrow: the square still comes and stays, with no film: ${JSON.stringify(seen.at(-1))}`);
-      // The film may fade over a still of the same shape.
-      const blank = seen.find(f => !hasShape(f, f.layers[0]) || !/^(portrait|square|wide)$/.test(f.layers[0]));
-      check(!blank, `${label}, back to narrow: each frame shows one picture shape: ${JSON.stringify(blank)}`);
-      const cut = seen.find(f => f.cut);
-      check(!cut, `${label}, back to narrow: no frame cuts a king: ${JSON.stringify(cut)}`);
-      if (label === 'film') await home.tab.screenshot({ path: join(out, 'resize-narrow-return-500.png') });
-      await home.resize(1280, 720);
-      check(await home.settled(), `${label}: the wide layout comes again`);
-      home.clean(await home.frames()); await home.calm();
-    };
-    for (const [label, how] of [['film', {}], ['reduced motion', { reduced: true }], ['film ended', { ended: true }]]) {
-      const home = await open(label, how);
-      await home.resize(1280, 720); await home.resize(1290, 730); await home.resize(1280, 720);
-      const waiting = await home.frames();
-      check(home.asked.length > 0 && waiting.length > 5 && waiting.every(f => !f.wide), `${label}: the split layout stays while the picture loads: ${home.asked.length} ${waiting.length} ${JSON.stringify(waiting.find(f => f.wide))}`);
-      if (label === 'film') await home.tab.screenshot({ path: join(out, 'resize-split-1280.png') });
-      home.release();
-      check(await home.settled(), `${label}: the wide layout comes with the wide picture`);
-      home.clean([...waiting, ...await home.frames()]); await home.calm();
-      if (label === 'film') await home.tab.screenshot({ path: join(out, 'resize-wide-1280.png') });
-      await wayBack(home, label);
-      await home.close();
+      await tab.context().close();
     }
-    // A drag: the wide layout ends at a wide shape, and the window goes on to narrow.
-    for (const [label, how] of [['opened wide, film', {}], ['opened wide, film ended', { ended: true }], ['opened wide, reduced motion', { reduced: true }], ['opened wide, load error', { fail: true }]]) {
-      const home = await open(label, { ...how, viewport: { width: 1280, height: 720 } });
-      await wayBack(home, label, [[1150, 720], [800, 900]]);
-      await home.close();
-    }
-    const back = await open('resize back');
-    await back.resize(1280, 720); await back.resize(500, 1000); back.release(); await back.tab.waitForTimeout(400);
-    const stayed = await back.frames();
-    check(stayed.every(f => !f.wide && f.layers.join() === 'square') && stayed.at(-1).film, `resize back: the square film stays: ${JSON.stringify(stayed.find(f => f.wide || f.layers.join() !== 'square'))}`);
-    await back.resize(1280, 720); check(await back.settled(), 'resize back: a later resize is wide'); back.clean(await back.frames()); await back.calm();
-    await back.close();
-    const failed = await open('load error', { fail: true });
-    await failed.resize(1280, 720); failed.release(); await failed.tab.waitForTimeout(400);
-    const bad = (await failed.frames()).find(f => f.wide || f.layers.join() !== 'square');
-    check(!bad, `load error: the split layout stays with its picture: ${JSON.stringify(bad)} ${failed.asked.length}`);
-    await failed.close();
-    // A touch device turns: its wide film plays on, whole, and the still for its shape comes after the film.
-    for (const [w, h, own] of [[1024, 768, 'square'], [844, 390, 'square']]) {
-      const label = `touch turn ${w}x${h}`, home = await open(label, { touch: true, viewport: { width: w, height: h } });
-      await home.resize(h, w);
-      const film = await home.frames(), bad = film.find(f => f.size === `${h}x${w}` && (f.cut || !f.film || f.layers.join() !== 'wide'));
-      check(film.at(-1)?.size === `${h}x${w}` && !bad && !home.asked.length, `${label}: the film plays on, whole: ${home.asked.length} ${JSON.stringify(bad)}`);
-      await home.tab.screenshot({ path: join(out, `turn-film-${h}.png`) });
-      await home.tab.evaluate(() => document.querySelector('.home-reveal-video').dispatchEvent(new Event('ended')));
-      await home.tab.waitForTimeout(500); await home.tab.screenshot({ path: join(out, `turn-held-${h}.png`) });
-      home.release();
-      const came = await home.tab.waitForFunction(own => window.kdFrames.at(-1)?.layers.join() === own, own, { timeout: 4000 }).then(() => true, () => false);
-      const seen = await home.frames(), cut = seen.find(f => f.cut || !f.layers.length || f.layers.includes('blank'));
-      check(came && !cut, `${label}: the ${own} still comes after the film, and no frame cuts a king: ${JSON.stringify(cut ?? seen.at(-1))}`);
-      // The last film frame, then the still for this shape: one change.
-      const at = seen.findIndex(f => !f.film), wrong = seen.find((f, i) => f.layers.join() !== (at < 0 || i < at ? 'wide' : own) || f.film !== (at < 0 || i < at));
-      check(at > 5 && !wrong, `${label}: the last film frame stays until the ${own} still: ${at} ${JSON.stringify(wrong)}`);
-      await home.tab.screenshot({ path: join(out, `turn-still-${h}.png`) });
-      await home.calm(); await home.close();
-    }
-    // Home that opens wide: the wide layout from its first frame.
-    const wide = await browser.newContext({ viewport: { width: 1280, height: 720 } }), first = await wide.newPage();
-    await first.addInitScript(() => {
-      window.kdSplit = 0; window.kdHome = 0;
-      const frame = () => requestAnimationFrame(() => setTimeout(() => { const home = document.querySelector('.play-home'); if (home) { window.kdHome++; if (home.classList.contains('home-split')) window.kdSplit++; } frame(); }));
-      frame();
-    });
-    for (const visit of ['new', 'cached']) {
-      await first.goto(NEXT); await first.waitForFunction(() => window.kdHome > 20);
-      check(await first.evaluate(() => window.kdSplit === 0), `${visit}: Home that opens wide has no frame of the split layout`);
-    }
-    await wide.close();
   },
   async panel(page, context, check) {
     await page.goto(NEXT); await page.waitForSelector('.play-home');
