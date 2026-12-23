@@ -113,7 +113,7 @@ export function narratorView(m: ReaderModel, nodes: ReaderNodes): HTMLElement {
   nodes.title.textContent = title;
   // A power reads what stops it now, or whose it is, then its rule. Everything else reads one line.
   const [owner, rule] = m.secondary, line = m.primary[0] ?? owner;
-  const power = owner?.matches('.learn-owner') && line?.matches('.learn-owner, .play-notice');
+  const power = owner?.matches('.learn-owner') && line?.matches('.learn-owner, .play-notice, .play-check');
   const tools = div('play-narr-tools', ...m.headTools);
   return div('play-narrator', subjectArt(m.named ? m.art : undefined, nodes), div('play-narr-copy', title ? headline({ ...m, isNew: false }, nodes) : null, line, power ? rule : undefined, ...(m.note ? [m.note] : [])), tools);
 }

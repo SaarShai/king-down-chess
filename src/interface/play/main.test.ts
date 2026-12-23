@@ -67,7 +67,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
     armedCost: () => 'Uses turn', armedStep: () => 'Choose a target.', fault: null,
     skipBoard: noop, clearChoice: noop, update: noop, cue: noop, announce: vi.fn(), readingText, text, turnState: () => '',
     line: (_kind: string, words: string) => words, refusalReason: () => null, lockedLine: () => null, writer: { warning: '' },
-    alwaysOnLabel: () => 'Always on', cancelLine: () => 'You cancel the card.',
+    cancelLine: () => 'You cancel the card.',
     button: (label: string, { onPress }: { onPress(): void }) => ({ label, onPress, setAttribute: vi.fn(), classList: { add: noop } }),
     subjectModel: (model: { headTools: unknown[] }, _subject: unknown, _side: number, action: unknown) => {
       model.headTools = [action]; return { short: { textContent: passive.short } };
@@ -84,7 +84,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   expect([page.selected, page.inspected, draft.armed]).toEqual([12, 12, 'control']);
   const { title, primary } = page.readerModel();
   expect(title).toBe('Control armed');
-  expect(primary).toContain('Mercy · Always on');
+  expect(primary).toContain('Mercy · King moves one or two squares.');
   page.updateTurnSlip();
   const [entry, detail, cancel] = page.controls.setSlip.mock.lastCall!;
   expect([entry, detail]).toEqual(['Control · Uses turn', 'Choose a target.']);
@@ -93,6 +93,25 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   cancel.onPress();
   expect(draft.armed).toBeNull();
   expect(card.control.focus).toHaveBeenCalled();
+});
+
+it('shows the opponent’s paintings in deal order and keeps the rule for a used card readable', () => {
+  const hand = ['Freeze', 'Vault', 'Flight', 'SkyLift'];
+  const node = () => ({ dataset: {} as Record<string, string>, classList: { add: vi.fn() }, prepend: vi.fn(), append: vi.fn() });
+  const button = vi.fn((name: string, { onPress }: { onPress(): void }) => ({ ...node(), name, onPress }));
+  const openGameGuide = vi.fn();
+  const scope = {
+    cpu: () => 1, thinking: false, draft: { position: { used: [1, 4] } }, game: { context: { rules: { hands: [[], hand] } } },
+    button, closeX: vi.fn(), el: node, cardName: (name: string) => name, readingBText: { used: 'Used' }, openGameGuide,
+    cardArt: (side: number, index: number) => `${side}/${hand[index]}`, decorativeImage: (_image: unknown, src: string) => src,
+  };
+  bind(['rivalCardsModel'], scope);
+  (scope as typeof scope & { rivalCardsModel(m: object, res: object): void }).rivalCardsModel({}, { name: 'Bot Brain’s cards' });
+  const rows = button.mock.results.map(result => result.value as ReturnType<typeof button>);
+  expect(rows.map(row => row.prepend.mock.calls[0]?.[0])).toEqual(hand.map(id => '1/' + id));
+  expect(rows.filter(row => row.dataset.spent === 'true').map(row => row.name)).toEqual(['Flight']);
+  rows[2].onPress();
+  expect(openGameGuide).toHaveBeenCalledWith(rows[2], { kind: 'card', id: 'Flight' });
 });
 
 it('keeps the chosen piece when a card or a power opens, and drops it only when it cannot use the armed one', () => {
