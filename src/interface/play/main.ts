@@ -2155,7 +2155,7 @@ async function reply() {
       // A pass changes no square: show its end of marks at once.
       if (m.pass) { casting?.cancel(); board?.setPosition(game.pos, game.context); played = Promise.resolve(); } else played = animate(before, m, game.pos);
       // The computer acts: the reading area follows the step that plays (design section 4).
-      if (!m.pass) { acting = [...effectEndLines(game.context, before, m, game.pos, player), sentence(before, m, true, cards(cpu()))].join(' '); update(); }
+      if (!m.pass) { acting = [...effectEndLines(game.context, before, m, game.pos, player), sentence(before, m, true, cards(cpu()), !gauntletSkill)].join(' '); update(); }
     }
     if (own !== generation) return;
     // The think loop ends here: the coach grades the player's last turn while the board plays the reply.
@@ -2851,7 +2851,7 @@ function turnState(mine: boolean, code: number): string {
   const state = onlineActive && (people?.controller?.state() ?? onlineState), onlineLine = state && personTurn(state);
   if (onlineLine) return onlineLine;
   if (ended && gauntletPrompt) return resultCause; // a solved Daily Puzzle
-  if (thinking) return text.thinking;
+  if (thinking) return onlineActive || gauntletActive || trySpotlight ? text.thinking : `${rivalName()}’s turn.`;
   if (mine && !choice.length) return text.check;
   if (state && state.phase === 'your-move') {
     if (declinedByMove(state)) return 'Your turn. Draw declined.';
@@ -2999,9 +2999,10 @@ function toggleScroll(kind: 'history', source: HTMLElement) {
   renderHistory(); placeFloating();
   (open ? scrollPanel.querySelector<HTMLButtonElement>('.play-scroll-collapse') : source)?.focus({ preventScroll: true });
 }
+const rivalName = () => gauntletActive || trySpotlight ? text.computer : kingLabel(game.rules.kings[cpu()]?.king, cpu());
 function currentHistory() {
   return historyGroups(game.history, [], (before, move) => gameWords(sentence(before, move, before.turn !== player, cards(before.turn))),
-    (turn, side) => `${Math.ceil(turn / 2)} · ${side === player ? text.you : onlineActive ? 'Opponent' : text.computer}`, text.stagedTurn);
+    (turn, side) => `${Math.ceil(turn / 2)} · ${side === player ? text.you : onlineActive ? 'Opponent' : rivalName()}`, text.stagedTurn);
 }
 function copyMovesButton() {
   const control = button('Copy moves', { onPress: async () => {
@@ -3054,7 +3055,7 @@ function renderHistory() {
   const records = preview.map((lines, depth) => {
     const item = lines[lines.length - 1];
     const steps = lines.map(line => game.history[Number(line.key.slice(1))]).filter(step => step?.move && !step.move.pass);
-    const actor = steps.length && (steps[0].pos.turn === player ? 'You' : onlineActive ? 'Opponent' : text.computer);
+    const actor = steps.length && (steps[0].pos.turn === player ? 'You' : onlineActive ? 'Opponent' : rivalName());
     const short = actor ? actor + ' · ' + steps.map(step => slipMove(step.pos, step.move)).join(' + ') : item.line;
     const record = el('span', 'play-history-record', short);
     record.dataset.historyKey = item.key;
