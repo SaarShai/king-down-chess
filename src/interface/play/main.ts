@@ -2106,7 +2106,8 @@ function afterStage(before: Position, move: Move) {
       const reason = !onlineActive && move.power === 'control' && controlReason(game.context, before, move);
       announce([stepLines().at(-1), state, reason, hint].filter(Boolean).join(' '));
     };
-    if (!onlineActive && action && boardHost.dataset.engine === 'papercraft' && move.captures.length && !keyed && replyMotion()) {
+    if (!onlineActive && action && boardHost.dataset.engine === 'papercraft' && !keyed && replyMotion()
+      && (move.captures.length || boardStyle === 'paper' && pieceView !== 'symbols' && decreeOf(move))) {
       board?.mark({ rings: [], paths: [], steps: [] });
       afterStrikeFrame(boardBox, () => { if (playingAction === action && staged) panel(); });
     } else panel();
@@ -2762,6 +2763,9 @@ function update() {
   pointNote?.clear();
   if (!board || !controls) return;
   delete screen.dataset.traceReply;
+  // Measure the old hand before changing the turn panel, to avoid two forced layouts on a cast.
+  const hand = screen.querySelector('.play-hand');
+  const cardPositions = hand && !ended && !reducedMotion() ? [...hand.children].map(card => ({ card: card as HTMLElement, x: card.getBoundingClientRect().left })) : [];
   // The result replaces the turn history. Keep the board still during the camera move.
   const betweenShots = ended && screen.dataset.seal === 'shot';
   if (!screen.dataset.finale && !betweenShots && screen.dataset.hasHistory !== String(!!game.history.length)) layout();
@@ -2849,8 +2853,6 @@ function update() {
   screen.dataset.armed = draft.armed ?? ''; screen.dataset.fault = fault ?? '';
   // After the end the power and card row and the finish row are inert; the result card keeps its actions (reading decision 21).
   screen.querySelectorAll<HTMLElement>('.play-own, .play-turn, .play-opp .play-power, .play-opp .play-rival-cards').forEach(part => part.toggleAttribute('inert', ended || saveBlocked() || confirming));
-  const hand = screen.querySelector('.play-hand');
-  const cardPositions = hand && !ended && !reducedMotion() ? [...hand.children].map(card => ({ card: card as HTMLElement, x: card.getBoundingClientRect().left })) : [];
   let handChanged = false;
   for (const res of resources) {
     const coin = res.card == null ? coinState(draft.position, res.side, game.context.rules, game.history, res.side === player && draft.armed === res.key) : null, left = coin?.left ?? null;

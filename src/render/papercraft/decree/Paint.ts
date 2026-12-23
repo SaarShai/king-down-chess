@@ -29,6 +29,12 @@ export class Paint {
   constructor(readonly scene: PaperBoardScene) {
     this.layer.name = 'decree';
     scene.boardGroup.add(this.layer);
+    // A drop can be the first move with any ink on the board. Prime its hidden ground sheet too.
+    const ink=scene.boardGroup.getObjectByName('ink-sheet') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial> | undefined;
+    if (ink?.material.map) {
+      scene.renderer.compile(ink,scene.camera,scene.scene);
+      scene.renderer.initTexture(ink.material.map);
+    }
     this.ink = new StrikeInk(this.layer, scene.camera);
     this.layer.add(this.screen);
     this.screen.scale.setScalar(TILE_SIZE);
