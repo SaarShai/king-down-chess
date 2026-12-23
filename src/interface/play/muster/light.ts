@@ -48,6 +48,9 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
     veil.style.setProperty('--x', x+'px');
     veil.style.setProperty('--y', y+'px');
     veil.style.setProperty('--span', span+'px');
+    // The dark stays off Skip: a player who wants to leave the entrance must be able to read it.
+    const way = document.querySelector('.play-game .battle-skip')?.getBoundingClientRect();
+    veil.style.maskImage = way?.width ? `radial-gradient(ellipse ${way.width}px ${way.height}px at ${way.left + way.width/2}px ${way.top + way.height/2}px, #0000 45%, #000)` : '';
   }
   fit();
   const observer = new ResizeObserver(fit);
