@@ -37,7 +37,8 @@ export function traceCheck(from: Ray, to: Point, t: number): Point {
 /** Gravity accelerates the crown away from the head. Its halves split on contact, not in the air. */
 export function crownFlight(t: number, head = { x: 0, y: -.45, angle: 0 }) {
   return {
-    x: head.x + (.326 - head.x) * t * (1.9 - .9 * t),
+    // Pass the bowed head on the outside, then turn towards the camera at the sword tip.
+    x: head.x + (.326 - head.x) * t * (1.9 - .9 * t) + .36 * t ** 3 * (1 - t),
     y: head.y + (.36 - head.y) * t * t - .57 * t * (1 - t),
     angle: head.angle * (1 - t) + 32 * Math.sin(Math.PI * t),
   };

@@ -1,0 +1,193 @@
+import type { GameRules } from '../../../game-rules';
+import { decreeOf, hasDecree } from '../../../interface/play/cast';
+import { onDrama } from '../../../interface/play/drama';
+import { colorOf, K, typeOf, type Move, type Position } from '../../../rules/engine';
+import type { PaperBoardScene } from '../PaperBoardScene';
+import { squareToWorld, TILE_SIZE, type PaperPieceHandle } from '../types';
+import { FIRE, brand, impactFire, openBurn, painting } from './Fire';
+import { Caster } from './Crown';
+import { FLAME, forge, ignite } from './Flame';
+import { LANCE, plough, ride } from './Lance';
+import { Paint } from './Paint';
+import { seams, visibleScars, type Point, type Scar } from './path';
+
+interface Cast {
+  move: Move;
+  name: NonNullable<ReturnType<typeof decreeOf>>;
+  art: string;
+  king?: Caster;
+  routes: Point[][];
+  ply: number;
+  actor?: PaperPieceHandle;
+  pace: number;
+  time: number;
+  impact?: number;
+}
+
+/** Owns only the extra scene layers. A skip and an Undo cut them on the board's own tick. */
+export class Stage {
+  private context?: GameRules;
+  private readonly paint: Paint;
+  private readonly stop: (() => void)[];
+  private active?: Cast;
+  private pulse?: { square: number; ms: number };
+  private scars: Scar[] = [];
+  private seen = false;
+  private animated = false;
+
+  constructor(private readonly scene: PaperBoardScene) {
+    this.paint = new Paint(scene);
+    this.stop = [
+      scene.registerTick(dt => this.tick(dt*1000)),
+      onDrama('moveCommitted', e => {
+        if (this.animated && e.cast && hasDecree(e.cast.name) && !scene.reducedMotion && !document.hidden) {
+          this.pulse = { square: e.to, ms: 0 };
+          scene.requestRender();
+        }
+      }),
+      onDrama('matchLeft', () => this.reset()),
+    ];
+  }
+
+  position(context: GameRules, pos: Position) {
+    this.skip();
+    if (context!==this.context) {
+      this.reset();
+      this.context = context;
+      const {hands,kings}=context.rules;
+      for (const hand of hands) for (const name of hand) if (hasDecree(name)) {
+        this.paint.load(name==='Strike' ? LANCE : FIRE); this.paint.load(painting(name));
+      }
+      if (kings.some(k => k && hasDecree(k.power))) {
+        this.paint.load(FIRE); this.paint.load(FLAME);
+      }
+    }
+    this.scars = visibleScars(this.scars,pos.ply);
+    this.stones();
+  }
+
+  private material(name: string, before: Position) {
+    return name==='Strike' && this.context?.rules.hands[before.turn].length ? LANCE : FIRE;
+  }
+
+  begin(before: Position, move: Move, speed: number) {
+    const name=decreeOf(move);
+    if (!name) return;
+    this.skip();
+    const pace = speed*(this.seen ? .6 : 1);
+    this.seen = this.animated = true;
+    const art=this.material(name,before);
+    const cast: Cast = { move, name, art, ply: before.ply+1, actor: this.scene.getPiece(move.from), routes: [], pace, time: 0 };
+    if (!this.context?.rules.hands[before.turn].length) {
+      const square = before.board.findIndex(v=>typeOf(v)===K && colorOf(v)===before.turn);
+      if (square>=0) {
+        cast.king = new Caster(square,before.turn,FLAME,this.scene.getPiece(square));
+        cast.routes = [true,false].map(across => seams(square,move.from,this.scene.flipped,across));
+      }
+    }
+    this.active = cast;
+    this.scene.requestRender();
+    return {
+      lead: (cast.king ? 419 : art===LANCE ? 354 : 290)*pace,
+      hit: (square: number) => {
+        if (this.active!==cast || cast.impact!=null) return;
+        cast.impact = cast.time;
+        cast.king?.restore();
+        this.mark(square,cast.ply,cast.art,move.from);
+        this.scene.pulseTileDip(square);
+        if (!move.captures.length) {
+          const from=squareToWorld(move.from,this.scene.flipped), to=squareToWorld(square,this.scene.flipped);
+          this.scene.kickCamera(name==='Strike' ? .52 : .28,to.x-from.x,to.z-from.z);
+        }
+        this.draw(cast);
+      },
+    };
+  }
+
+  still(before: Position, move: Move) {
+    this.animated = false;
+    const name=decreeOf(move);
+    if (name) this.mark(move.to,before.ply+1,this.material(name,before),move.from);
+  }
+
+  private mark(square: number, ply: number, art: string, from: number) {
+    this.scars = visibleScars(this.scars,ply).filter(s => s.ply!==ply);
+    this.scars.push({ square,ply,art,from });
+    this.stones();
+  }
+
+  private stones() {
+    this.paint.stones.forEach((p,i) => {
+      const mark=this.scars[i];
+      if (!mark || this.scars[i+1]?.square===mark.square) { p.hide(); return; }
+      const {square,art,from}=mark;
+      p.start(this.paint.get(art??FIRE));
+      const {x,z} = squareToWorld(square,this.scene.flipped);
+      const u=x/TILE_SIZE, v=-z/TILE_SIZE;
+      p.plane(this.scene.getTileLift(square)/TILE_SIZE);
+      if (art===LANCE && from!=null) {
+        const origin=squareToWorld(from,this.scene.flipped);
+        const heading=Math.atan2(origin.z-z,x-origin.x);
+        p.print(3,u+.31*Math.sin(heading),v-.31*Math.cos(heading),1.46,1.23,heading-.1,.97);
+      } else {
+        p.print(2,u,v,1.19,1.17,.08,.98);
+        p.print(3,u,v-.15,1.02,.72,-.19,.87);
+        p.print(3,u,v+.15,-1.02,-.72,-.19,.76);
+      }
+      p.finish();
+    });
+  }
+
+  private draw(cast: Cast) {
+    const p = this.paint, {move,actor,time,impact,king} = cast;
+    p.start(p.get(cast.art),king ? p.get(king.art) : null);
+    if (cast.art===LANCE) {
+      if (impact==null) ride(p,actor,move.from,move.to,time);
+      else plough(p,move.from,move.to,time-impact);
+    } else if (impact==null) {
+      if (king) ignite(p,king,cast.routes,actor,move.from,move.to,time);
+      else openBurn(p,actor,move.from,move.to,time,cast.name);
+    } else if (move.captures.length) impactFire(p,move.from,move.to,time-impact);
+    else forge(p,move.from,move.to,time-impact);
+    p.finish();
+  }
+
+  private tick(ms: number) {
+    // A lifted stone carries its mark. No clock request comes from the mark itself.
+    if (this.scars.length) this.stones();
+    if (this.pulse) {
+      this.pulse.ms += ms;
+      if (this.pulse.ms>=200) { this.skip(); return false; }
+      this.paint.start(null);
+      brand(this.paint,this.pulse.square,this.pulse.ms/200);
+      this.paint.finish();
+      return true;
+    }
+    const c = this.active;
+    if (!c) return false;
+    c.time += ms/c.pace;
+    if (c.time > (c.impact==null ? 3000 : c.impact+625)) { this.skip(); return false; }
+    this.draw(c);
+    return true;
+  }
+
+  skip() {
+    if (!this.active && !this.pulse) return;
+    const c=this.active;
+    c?.king?.restore();
+    if (c && c.impact==null) this.mark(c.move.to,c.ply,c.art,c.move.from);
+    this.active = this.pulse = undefined;
+    this.paint.clear();
+  }
+
+  private reset() {
+    this.skip(); this.scars = []; this.seen = this.animated = false;
+    this.stones();
+  }
+
+  dispose() {
+    this.active?.king?.restore();
+    this.stop.forEach(stop => stop());
+    this.paint.dispose();
+  }
+}

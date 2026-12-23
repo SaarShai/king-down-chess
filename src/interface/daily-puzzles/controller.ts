@@ -25,9 +25,11 @@ import { pulse, sound } from '../play/fx';
 import { RETRY_AT_ZERO, renderPuzzleChronicle, renderPuzzleHud, renderPuzzleNext, renderPuzzleStart, sealName, type ShareReport } from './screens';
 import { renderDailyShareCard, shareDailyResult } from './share';
 import type { GauntletView } from '../gauntlet/view-types';
+import { spring, trapReply, type TrapBoard } from './spring';
 
 /** The game page side (main.ts). */
 export interface PuzzleHost {
+  trap?(): TrapBoard | undefined;
   /** Open a puzzle on the game screen. The narrator shows `prompt` while the player chooses. */
   play(round: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }): Promise<void>;
   /** A short message over the board. */
@@ -54,11 +56,22 @@ export interface PuzzleRun {
 export const WRONG_MOVE = 'Not the winning move — try again';
 /** The links that open the Daily Puzzles, and the preview values of a set or one puzzle. */
 const LINK_KEYS = ['daily', 'puzzles', 'set', 'puzzle', 'id'];
-/**
- * The pause after the last solve: the board shows the winning move, the seal stamps gold, and the win cue plays.
- * Then the Chronicle opens with the cheer.
- */
+/** Leave the solved board visible briefly when there is no checkmate scene. */
 export const SOLVED_PAUSE_MS = 900;
+
+/** Practice and Daily share the same scene. It signals both the last frame and a skip with puzzle-fall. */
+function afterLastSolve(reveal: () => void) {
+  const screen = document.body.querySelector('.play-game');
+  if (screen?.hasAttribute('data-finale')) {
+    screen.addEventListener('puzzle-fall', reveal, { once: true });
+    return () => screen.removeEventListener('puzzle-fall', reveal);
+  }
+  const finish = () => { cancel(); reveal(); };
+  const pause = setTimeout(finish, SOLVED_PAUSE_MS);
+  function cancel() { clearTimeout(pause); screen?.removeEventListener('click', finish, true); }
+  screen?.addEventListener('click', finish, true);
+  return cancel;
+}
 
 /** A `?daily=1` or `?puzzles=1` link. */
 export const isPuzzleLink = (search: string): boolean => {
@@ -116,7 +129,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
   const persist = (s: DailyPuzzleState) => { if (!preview) saveDailyPuzzles(s); };
   let state: DailyPuzzleState = preview ? previewState(preview.set, preview.index) : openState(loadDailyPuzzles(), now());
   persist(state);
-  let closed = false, playing: { puzzle: TacticPuzzle; game: Game } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
+  let closed = false, playing: { puzzle: TacticPuzzle; game: Game } | null = null, cancelReveal: (() => void) | undefined;
   let hud: GauntletView<DailyPuzzleState> | null = null, sheet: GauntletView<unknown> | null = null;
 
   const keep = (next: DailyPuzzleState) => { state = next; persist(next); hud?.update(next); };
@@ -131,7 +144,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
   /** The screens go and the link loses its puzzle values. The run stays saved. */
   function cleanup() {
     if (closed) return;
-    closed = true; playing = null; clearTimeout(pause);
+    closed = true; playing = null; cancelReveal?.();
     closeSheet(); hud?.dispose(); hud = null;
     delete document.documentElement.dataset.gauntlet;
     const url = new URL(location.href);
@@ -193,11 +206,19 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
       if (verdict.kind === 'wrong') {
         // The game's refusal cue: the same sound and buzz as a tap that the board refuses.
         sound('no'); pulse('refuse');
+        const cost = state.heartsLeft > 0;
         keep(recordMiss(state));
         // The planted trap tells why it fails; any other wrong move gives the general line.
         const why = verdict.trapWhy ? ownerWords(verdict.trapWhy) : null;
         const line = state.heartsLeft === 0 ? `${why ?? `${WRONG_MOVE}.`} ${RETRY_AT_ZERO}` : why ?? WRONG_MOVE;
-        void open().then(() => { if (!closed) host.notice(line); });
+        const reply = why && host.trap && trapReply(game, puzzle.trap?.reply);
+        if (reply) host.trap?.()?.screen.setAttribute('data-trap', 'opening');
+        void open().then(() => {
+          if (closed) return;
+          const field = reply && host.trap?.();
+          if (reply && field) { host.announce(line); spring(field, reply, line, cost); }
+          else host.notice(line);
+        });
         return true;
       }
       if (verdict.kind === 'reply') {
@@ -220,10 +241,10 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
       // A single-puzzle ?id= link stays on its solved board so the tester can read the solution line.
       if (!preview?.single) {
         if (last) {
-          pause = setTimeout(() => {
+          cancelReveal = afterLastSolve(() => {
             if (closed) return;
             sound('streakClear'); chronicle(cheer);
-          }, SOLVED_PAUSE_MS);
+          });
         } else {
           const next = renderPuzzleNext(() => {
             if (closed || sheet?.element !== next.element) return;

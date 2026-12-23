@@ -5,6 +5,12 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-23-TRY-SHADOW
+
+**23 December 2026 · Lead, reported · Try.** “Take the Shadow King as the enemy in the first match from "Try powers & cards".”
+The one-time offer uses the existing Black seat preset, Shadow with Darkness. It replaces a fresh random king only for this offer.
+New Game and custom choices stay intact. [Branch and test](https://github.com/SaarShai/king-down-chess/blob/thousand/rival/src/interface/play/rival/draft.test.ts).
+
 ## KD-2026-12-22-PIXEL
 
 **22 December 2026 · Saar · Try** — “Build the switch”, then “Open the pull request”.

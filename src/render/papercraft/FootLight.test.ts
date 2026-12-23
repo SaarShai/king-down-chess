@@ -45,6 +45,19 @@ describe('standee grounding', () => {
     expect(airborne).toHaveLength(1);
     expect(airborne[0][13]).toBeCloseTo(0.126);
   });
+  it('keeps the soft pool on the near left of the planted feet through a turn', () => {
+    const p = { root: new Group(), hingeGroup: new Group(), height: TILE_SIZE } as GroundedPiece;
+    for (const angle of [0, Math.PI / 3, Math.PI]) {
+      light.count = 0;
+      addFootLight(light, p, 1, 0, Math.sin(angle), Math.cos(angle));
+      const m = new Matrix4();
+      light.getMatrixAt(0, m);
+      m.premultiply(new Matrix4().makeRotationY(angle));
+      expect(m.elements[12]).toBeLessThan(0);
+      expect(m.elements[14]).toBeGreaterThan(0);
+      expect(m.elements[14] / m.elements[12]).toBeCloseTo(-.65 / 1.2, 6);
+    }
+  });
   it('fades the contact pool with a collapsing figure and leaves no ghost under the wings', () => {
     const piece = { root:new Group(), hingeGroup:new Group(), height:TILE_SIZE } as GroundedPiece;
     const color = new Color();

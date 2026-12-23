@@ -84,6 +84,41 @@ function match(fen: string, { you = 0 as Color, rules = {} as Partial<Rules>, re
   return { at, game, move, turn, ...heard };
 }
 
+it('reads an enemy beyond the selected piece’s reach and still stages legal captures', () => {
+  const refuse = vi.fn(), announce = vi.fn();
+  const { at, move } = match('4k3/6pp/8/3a4/3p4/1N6/4P2P/R3K3 w - - 0 9', {
+    known: { refuse, announce, nameOf: () => 'Archer', sqName, learningEntry: () => ({ short: 'Shoot over pieces.' }) },
+  });
+  move('e2', 'd5');
+  expect(refuse).not.toHaveBeenCalled();
+  expect(announce).toHaveBeenLastCalledWith('Archer d5. Shoot over pieces.');
+  expect([at.selected, at.inspected, at.draft.length]).toEqual([null, square('d5'), 0]);
+  move('d5');
+  expect(at.inspected).toBe(square('d5'));
+  move('b3', 'd4');
+  expect(at.draft.steps[0].move.captures).toEqual([square('d4')]);
+  move('d5');
+  expect([at.inspected, at.draft.canFinish]).toEqual([square('d5'), true]);
+  expect(refuse).not.toHaveBeenCalled();
+});
+
+it('keeps the next Beast capture available after reading a different enemy', () => {
+  const { at, move } = match('7k/6b1/5n2/4p3/3S4/8/8/B5K1 w - - 0 9');
+  move('d4', 'e5', 'h8');
+  expect(at.inspected).toBe(square('h8'));
+  expect(at.draft.captures).toEqual([square('e5')]);
+  move('f6', 'g7');
+  expect(at.draft.captures).toEqual(['e5', 'f6', 'g7'].map(square));
+  expect(at.draft.canFinish).toBe(true);
+});
+
+it('announces check and both choices without declaring a win before End turn', () => {
+  const announce = vi.fn();
+  const { move } = match('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 9', { known: { announce } });
+  move('a1', 'a8');
+  expect(announce).toHaveBeenLastCalledWith('Check. End turn, or undo.');
+});
+
 it('tells a real match against the Bot in order, from the start to checkmate', async () => {
   const { at, move, turn, take, events } = match('3r3k/p5pp/8/8/8/8/P4PPP/1R1Q2K1 w - - 0 20', { replies: ['d8-d1', 'a7-a6'] });
   at.mount();

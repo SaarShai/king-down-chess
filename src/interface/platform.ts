@@ -34,7 +34,10 @@ export async function startPlatform() {
     return;
   }
   let returning = false;
-  try { returning = returningPlayer(localStorage); } catch { /* A device can block storage. */ }
+  try {
+    returning = returningPlayer(localStorage);
+    if (!returning && localStorage.getItem(NOTICE_KEY) === null && root.dataset) root.dataset.newPlayer = '';
+  } catch { /* A device can block storage. */ }
   if (returning) await new Promise<void>(done => message(root, 'Welcome back', RETURN_NOTICE, 'Continue', done));
   try { localStorage.setItem(NOTICE_KEY, '1'); } catch { /* The game still opens without storage. */ }
   root.replaceChildren();

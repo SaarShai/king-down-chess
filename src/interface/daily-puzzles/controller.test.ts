@@ -50,6 +50,7 @@ class StubNode {
   hasAttribute(name: string) { return this.attributes.has(name); }
   removeAttribute(name: string) { this.attributes.delete(name); }
   addEventListener(type: string, fn: Listener) { this.listeners.set(type, [...this.listeners.get(type) ?? [], fn]); }
+  removeEventListener(type: string, fn: Listener) { this.listeners.set(type, (this.listeners.get(type) ?? []).filter(f => f !== fn)); }
   open = false;
   showModal() { this.open = true; }
   close() { this.open = false; }
@@ -205,6 +206,29 @@ describe('the run on the game page', () => {
     expect(h.boards).toHaveLength(2);
     // No message goes over the next board (it covered squares and the King's power, and stayed with reduced motion).
     expect(h.calls.notice).toEqual([]);
+  });
+
+  it.each(['finish', 'skip', 'leave'])('the last solve follows the actual checkmate scene on %s', async action => {
+    const screen = new StubNode('section'); screen.className = 'play-game';
+    doc.body.append(screen);
+    location.href = 'https://kingdown.dev/?daily=1&set=1&puzzle=3';
+    const h = host();
+    h.solved = () => screen.setAttribute('data-finale', 'play');
+    const run = mountDailyPuzzles(h);
+    const board = h.boards[0];
+    for (let turn = 0; turn < 2; turn++) {
+      treeTurn(board, setPuzzles(1)[2]);
+      run.turnDone(board);
+      await flush();
+    }
+    vi.advanceTimersByTime(action === 'finish' ? 4380 : 100);
+    expect(doc.body.querySelector('.kd-daily-chronicle')).toBeNull();
+    if (action === 'leave') run.leave();
+    screen.removeAttribute('data-finale');
+    for (const fn of screen.listeners.get('puzzle-fall') ?? []) fn(event('puzzle-fall'));
+    expect(doc.body.querySelectorAll('.kd-daily-chronicle')).toHaveLength(action === 'leave' ? 0 : 1);
+    vi.advanceTimersByTime(10_000);
+    expect(fx.sound.mock.calls).toEqual(action === 'leave' ? [] : [['streakClear']]);
   });
 
   it('the last solve puts its cheer on the Chronicle, and no message stays under it', async () => {

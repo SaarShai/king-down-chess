@@ -85,7 +85,7 @@ export interface GroundedPiece extends PaperPieceHandle {
   readonly yScale?: number;
 }
 
-export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand: number, ground: number): void {
+export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand: number, ground: number, sin = 0, cos = 1): void {
   stand *= p.footOpacity ?? 1;
   if (!stand) return;
   // During a strike the hinge steps away from the root while its logical square stays put.
@@ -101,7 +101,9 @@ export function addFootLight(mesh: THREE.InstancedMesh, p: GroundedPiece, stand:
   const left = feet[0][0], right = feet[feet.length - 1][1];
   const span = (right - left) * unit;
   const shade = stand * (1 - hop * 0.65);
-  print(mesh, x + (right + left) * 0.5 * stride - 0.052 * TILE_SIZE, ground, z - TILE_SIZE * 0.033,
+  // Offset in light space, even as the board underneath turns.
+  print(mesh, x + (right + left) * 0.5 * stride - (.048 * cos + .026 * sin) * TILE_SIZE,
+    ground, z + (.026 * cos - .048 * sin) * TILE_SIZE,
     (span + 0.53 * TILE_SIZE) * (1 + hop * 0.25), TILE_SIZE * (0.40 + hop * 0.13), 0.58 * shade);
   if (hop >= 1) return;
   // As a pose turns, use one softer shade under the shifting weight instead of stamping the idle feet.

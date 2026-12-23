@@ -1,0 +1,291 @@
+import * as T from 'three';
+import type { PaperBoardScene } from '../PaperBoardScene';
+import { squareToWorld, TILE_SIZE } from '../types';
+import { StrikeInk } from '../vfx/StrikeInk';
+import { arc, type Point } from './path';
+
+/** Load only the art used by this match. Decode and upload before the cast, off its clock. */
+export class Paint {
+  private readonly textures = new Map<string,T.Texture>();
+  private readonly screen = new T.Group();
+  private readonly layer = new T.Group();
+  readonly ink: StrikeInk;
+  readonly front: Prints;
+  readonly back: Prints;
+  readonly portrait: Prints;
+  readonly stones: Prints[];
+  readonly mural: Mural;
+  private readonly vec = new T.Vector3();
+  private readonly inverse = new T.Quaternion();
+  private readonly view = new T.Quaternion();
+  private readonly eye = new T.Vector3();
+
+  constructor(readonly scene: PaperBoardScene) {
+    this.layer.name = 'decree';
+    scene.boardGroup.add(this.layer);
+    this.ink = new StrikeInk(this.layer, scene.camera);
+    this.layer.add(this.screen);
+    this.screen.scale.setScalar(TILE_SIZE);
+    this.mural = new Mural(this.screen);
+    this.front = new Prints(this.screen, 26, false);
+    this.back = new Prints(this.screen, 3, true);
+    this.portrait = new Prints(this.screen, 23, false);
+    // One print per ply. The reply may lay a different material beside the first.
+    this.stones = [0,1].map(() => {
+      const stone = new Prints(this.layer, 1, true);
+      stone.mesh.rotation.x = -Math.PI/2;
+      stone.mesh.scale.setScalar(TILE_SIZE);
+      stone.mesh.position.y = .026;
+      return stone;
+    });
+    scene.requestRender();
+  }
+
+  load(url: string) {
+    if (this.textures.has(url)) return;
+    const texture = new T.Texture(), image = new Image();
+    this.textures.set(url, texture);
+    image.decoding = 'async';
+    image.src = url;
+    void image.decode().then(() => {
+      if (!this.textures.has(url)) return;
+      texture.image = image;
+      texture.needsUpdate = true;
+      this.scene.renderer.initTexture(texture);
+      this.scene.requestRender();
+    }, () => this.textures.delete(url));
+  }
+
+  get(url: string) {
+    const texture = this.textures.get(url);
+    return texture?.image ? texture : null;
+  }
+
+  start(atlas: T.Texture | null, portrait: T.Texture | null = null) {
+    this.ink.start();
+    this.ink.air.at(0,0,0);
+    this.screen.quaternion.copy(this.layer.getWorldQuaternion(this.inverse).invert().multiply(this.scene.camera.quaternion));
+    this.inverse.copy(this.screen.quaternion).invert();
+    this.eye.copy(this.scene.camera.position).sub(this.layer.getWorldPosition(this.vec))
+      .applyQuaternion(this.view.copy(this.scene.camera.quaternion).invert()).divideScalar(TILE_SIZE);
+    this.front.start(atlas); this.back.start(atlas);
+    this.portrait.start(portrait);
+    this.mural.hide();
+  }
+
+  /** Camera plane in squares, in the same frame as the board's recoil and depth buffer. */
+  point(x: number, y: number, z: number) {
+    return this.vec.set(x,y,z).applyQuaternion(this.inverse).divideScalar(TILE_SIZE).clone();
+  }
+
+  /** Follow the sight line to the plane of the foreground artwork, including foreshortening. */
+  project(point: T.Vector3) {
+    const scale = this.eye.z/(this.eye.z-point.z);
+    return point.sub(this.eye).multiplyScalar(scale).add(this.eye);
+  }
+
+  at(square: number) {
+    const { x,z } = squareToWorld(square, this.scene.flipped);
+    return this.point(x, this.scene.getTileLift(square), z);
+  }
+
+  finish() {
+    this.ink.finish();
+    this.front.finish(); this.back.finish(); this.portrait.finish();
+    this.scene.requestRender();
+  }
+
+  clear() {
+    this.ink.clear(); this.front.hide(); this.back.hide(); this.portrait.hide(); this.mural.hide();
+    this.scene.requestRender();
+  }
+
+  dispose() {
+    this.layer.removeFromParent();
+    this.front.dispose(); this.back.dispose(); this.portrait.dispose(); this.mural.dispose();
+    this.stones.forEach(s => s.dispose());
+    this.ink.dispose();
+    for (const t of this.textures.values()) t.dispose();
+    this.textures.clear();
+  }
+}
+
+// Alpha is applied after the colour conversion, including on the board's linear post pass.
+const fragment = `
+  uniform sampler2D art;
+  varying vec2 st;
+  varying float fade;
+  void main(){
+    vec4 c = texture2D(art,st);
+    gl_FragColor = sRGBTransferEOTF(vec4(c.rgb,1.));
+    #include <colorspace_fragment>
+    gl_FragColor.a = c.a*fade;
+  }`;
+const vertex = `
+  varying vec2 st;
+  varying float fade;
+  attribute float coverage;
+  void main(){
+    st = uv; fade = coverage;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+  }`;
+
+/** One dynamic batch for each depth. A curved jet is a strip of adjoining quads. */
+export class Prints {
+  private readonly data = new Float32Array(96*4*6);
+  private readonly buffer = new T.InterleavedBuffer(this.data,6).setUsage(T.DynamicDrawUsage);
+  private readonly geo = new T.BufferGeometry();
+  private readonly mat: T.ShaderMaterial;
+  readonly mesh: T.Mesh;
+  private n = 0;
+  private prime = true;
+  private depth = 0;
+
+  constructor(group: T.Group, order: number, depthTest: boolean) {
+    this.mat = new T.ShaderMaterial({ uniforms: { art: { value: null } }, vertexShader: vertex, fragmentShader: fragment,
+      side: T.DoubleSide, transparent: true, depthTest, depthWrite: false });
+    this.mat.forceSinglePass = true;
+    this.geo.setAttribute('position', new T.InterleavedBufferAttribute(this.buffer,3,0));
+    this.geo.setAttribute('uv', new T.InterleavedBufferAttribute(this.buffer,2,3));
+    this.geo.setAttribute('coverage', new T.InterleavedBufferAttribute(this.buffer,1,5));
+    const indices: number[] = [];
+    for (let i=0; i<96*4; i+=4) indices.push(i,i+1,i+2,i,i+2,i+3);
+    this.geo.setIndex(indices);
+    this.geo.setDrawRange(0,6);
+    this.mesh = new T.Mesh(this.geo,this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = order;
+    this.mesh.onAfterRender = () => {
+      this.prime = false;
+      if (!this.n) this.mesh.visible = false;
+    };
+    group.add(this.mesh);
+  }
+
+  start(texture: T.Texture | null) {
+    this.mat.uniforms.art.value = texture;
+    this.n = this.depth = 0;
+  }
+
+  plane(depth: number) { this.depth = depth; return this; }
+
+  private point(x: number,y: number,u: number,v: number,a: number) {
+    const i = this.n, d = this.data;
+    d[i]=x; d[i+1]=y; d[i+2]=this.depth; d[i+3]=u; d[i+4]=v; d[i+5]=a;
+    this.n += 6;
+  }
+
+  print(cell: number, x: number, y: number, w: number, h: number, angle: number, a: number) {
+    if (a<=.001 || this.n+24>this.data.length) return;
+    const c = Math.cos(angle)*.5, s = Math.sin(angle)*.5;
+    const u = (cell%2)*.5+.003, v = cell<2 ? .503 : .003;
+    const ux = c*w, uy = s*w, vx = -s*h, vy = c*h;
+    this.point(x-ux-vx,y-uy-vy,u,v,a);
+    this.point(x+ux-vx,y+uy-vy,u+.494,v,a);
+    this.point(x+ux+vx,y+uy+vy,u+.494,v+.494,a);
+    this.point(x-ux+vx,y-uy+vy,u,v+.494,a);
+  }
+
+  jet(from: Point, to: Point, bend: number, start: number, end: number, width: number, alpha: number, cell = 1) {
+    if (end<=start || alpha<=.001 || this.n+16*24>this.data.length) return;
+    let x=0,y=0,sx=0,sy=0;
+    for (let i=0;i<=16;i++) {
+      const t = i/16, p = arc(from,to,bend,start+t*(end-start));
+      const k = width / (Math.hypot(p.dx,p.dy) || 1);
+      const dx = -p.dy*k, dy = p.dx*k, u = cell*.5+.003+.494*t;
+      if (i) {
+        this.point(x-sx,y-sy,u-.494/16,.655,alpha);
+        this.point(p.x-dx,p.y-dy,u,.655,alpha);
+        this.point(p.x+dx,p.y+dy,u,.852,alpha);
+        this.point(x+sx,y+sy,u-.494/16,.852,alpha);
+      }
+      x=p.x; y=p.y; sx=dx; sy=dy;
+    }
+  }
+
+  hide() {
+    this.n = 0;
+    this.mesh.visible = this.prime;
+    if (this.prime) this.geo.setDrawRange(0,0);
+  }
+
+  finish() {
+    if (!this.n || !this.mat.uniforms.art.value) { this.hide(); return; }
+    this.prime = false;
+    this.mesh.visible = true;
+    this.geo.setDrawRange(0,this.n/4);
+    this.buffer.clearUpdateRanges(); this.buffer.addUpdateRange(0,this.n);
+    this.buffer.needsUpdate = true;
+  }
+
+  dispose() { this.mat.dispose(); this.geo.dispose(); }
+}
+
+/** The card opens like gilded paper. Heat eats into its edge as the painting empties. */
+class Mural {
+  private readonly material = new T.ShaderMaterial({
+    uniforms: { art: {value: null}, reveal: {value: 0}, heat: {value: 0}, opacity: {value: 0}, charred: {value: 1} },
+    transparent: true, depthWrite: false, depthTest: false,
+    vertexShader: `
+      varying vec2 st;
+      void main(){
+        st=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      uniform sampler2D art;
+      uniform float reveal, heat, opacity, charred;
+      varying vec2 st;
+      float grain(vec2 p) {
+        vec3 q = fract(vec3(p.xyx) * vec3(.1031,.1030,.0973));
+        q += dot(q,q.yzx+33.33);
+        return fract((q.x+q.y)*q.z);
+      }
+      float noise(vec2 p) {
+        vec2 f = fract(p); p=floor(p);
+        f = f*f*(3.-2.*f);
+        return mix(mix(grain(p),grain(p+vec2(1.,0.)),f.x),mix(grain(p+vec2(0.,1.)),grain(p+1.),f.x),f.y);
+      }
+      void main(){
+        vec2 p = abs(2.*st-1.);
+        vec2 edge = vec2((reveal-p.x)*2., 1.-p.y);
+        float d = min(min(edge.x,edge.y), (edge.x+edge.y-.19)*.707);
+        if (d < 0.) discard;
+        vec3 c = texture2D(art, vec2(st.x,st.y*.91+.045)).rgb;
+        float chip = noise(st*vec2(25.,12.))*.6 + noise(st*vec2(112.,56.))*.3 + grain(floor(st*vec2(530.,265.)))*.1;
+        // The painting is already alight at the bottom. The last strip burns towards the sky.
+        float foot = charred*smoothstep(.69,1.,1.-st.y);
+        float burn = d - (heat * (1.72-st.y*.28) + (chip-.5)*.8*smoothstep(.0,.22,heat))
+          - foot * (.06+.61*chip) * (1.-.61*p.x);
+        if (burn<0.) discard;
+        vec3 gold = mix(vec3(.65,.28,.045),vec3(1.,.94,.61),clamp(.6+.34*cos(st.x*37.)+chip*.28,0.,1.));
+        c *= .69+.31*smoothstep(.0,.24,d);
+        if (d<.062) c = mix(vec3(.17,.06,.018),gold, max(1.-smoothstep(.009,.024,abs(d-.019)),1.-smoothstep(.003,.008,abs(d-.055))));
+        float glow = (1.-smoothstep(.0,.11,burn)) * max(foot,smoothstep(.0,.08,heat));
+        c = mix(c,vec3(1.,.25,.015),glow) + vec3(.6,.75,.4)*glow*glow;
+        gl_FragColor = sRGBTransferEOTF(vec4(c,1.));
+        #include <colorspace_fragment>
+        gl_FragColor.a = opacity*smoothstep(.0,.008,burn);
+      }`,
+  });
+  private readonly panel = new T.Mesh(new T.PlaneGeometry(), this.material);
+
+  constructor(group: T.Group) {
+    this.panel.renderOrder = 25;
+    this.panel.scale.setScalar(0);
+    this.panel.frustumCulled = false;
+    this.panel.onAfterRender = () => { if (!this.material.uniforms.opacity.value) this.panel.visible = false; };
+    group.add(this.panel);
+  }
+
+  show(art: T.Texture | null, x: number,y: number,w: number,h: number,reveal: number,heat: number,opacity: number,charred=true) {
+    if (!art || opacity<=0) return;
+    const u=this.material.uniforms;
+    u.art.value = art; u.reveal.value = reveal; u.heat.value = heat; u.opacity.value = opacity;
+    u.charred.value = charred ? 1 : 0;
+    this.panel.visible = true; this.panel.position.set(x,y,0); this.panel.scale.set(w,h,1);
+  }
+
+  hide() { this.panel.visible = false; }
+  dispose() { this.material.dispose(); this.panel.geometry.dispose(); }
+}

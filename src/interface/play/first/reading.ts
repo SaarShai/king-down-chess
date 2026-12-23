@@ -17,4 +17,9 @@ export function sealLine(round: SealRound, turn: DraftTurn, square: number | nul
     if (n) return ['Beast captures. ' + n + ' of 3.', n < 3 ? 'Again, or End turn.' : 'End turn or undo.'];
     if (!turn.length && square === round.cursor) return ['Capture a piece next to the Beast.', 'Keep going in the same turn.'];
   }
+  if (round.index === 2 && turn.length) {
+    if (!turn.chain) return ['Step ready.', 'End turn or undo.'];
+    const more = turn.targets(round.cursor).length > 0;
+    return [turn.captures.length + ' captured.', more ? 'Capture again or End turn.' : 'End turn or undo.'];
+  }
 }

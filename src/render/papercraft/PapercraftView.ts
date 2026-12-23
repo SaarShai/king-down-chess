@@ -49,6 +49,7 @@ import { powerArc } from './vfx/Elements';
 import { clearBehind } from './vfx/Arrow';
 import { chargeTurn, StrikePoses } from './vfx/Aim';
 import { fightingMarks } from './vfx/Duel';
+import { prepareDecrees } from './decree/load';
 import { SACRIFICE_PACE } from './vfx/Grace';
 import { PIECE_CHOREOGRAPHY, TIMING, warmCaptureMasks, captureTiming, beastComboChoreography, checkmateVfxId, pieceNameOf, planCheckmateBow, planMoveBeatSheet, resolveStrikeVfx, type Beat, type PieceName } from './PaperCombat';
 import { createPaperFoley } from './PaperFoley';
@@ -332,6 +333,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   // before the effect projects the spear, even across a long frame.
   let advanceDive: ((dt:number) => void) | undefined;
   const offVfx = scene.registerTick(dt => { advanceDive?.(dt); return vfx.update(dt); });
+  const decrees = prepareDecrees(scene);
   const cache = sharedSpriteCache(scene.renderer, scene.profile.tier !== 'desktop');
   const runtime = createCharacterRuntime({ wake: () => {} });
   const bankCache = new Map<string, RuntimeBank[]>();
@@ -499,12 +501,19 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       boardScale: (TILE_SIZE * 0.62) / (h * UNITS_PER_BOARD_PX * (scene.pieceScale || 1)),
     };
   }
+  // The movement data of an army (about 0.5 MB) waits for the first drawn frame, so that the still figures open the match.
+  let seated = false;
+  function seat() {
+    if (seated || disposed) return;
+    seated = true;
+    for (const card of cards.values()) if (!card.symbol) void loadBanks(card.character, card.army);
+  }
   function makeCard(square: number, value: number, rise: boolean): Card {
     const character = characterOf(value, kings), army = armyOf(value), symbol = !!symbols && cache.has(`symbol:${value}`);
     const piece = new AnimatedPaperPiece({ ...scene.pieceOptions(), reducedMotion: stillBoard(), square, pieceCode: value, bank: stillFor({ character, army, symbol }, value) });
     scene.addPiece(piece);
     if (rise && !stillBoard()) piece.rise(0);
-    if (!symbol) void loadBanks(character, army);
+    if (!symbol && seated) void loadBanks(character, army);
     return { piece, character, army, symbol };
   }
   function dropCard(card: Card) { if (ready?.card === card) releasePose(); scene.removePiece(card.piece); card.piece.dispose(); }
@@ -625,7 +634,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (next === still) return;
     still = next;
     if (next) {
-      endIntro(); scene.clearHitStop();
+      endIntro(); scene.clearHitStop(); decrees.stage?.skip();
       // Reset both springs before reduced motion snaps them to their targets.
       scene.setTileLift(null);
       clearSelectionLift();
@@ -940,8 +949,15 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     let burstShown = false, mirrorShown = false;
     // A spent power (a King power or a card) or a King-design timeline plays the element's cue with it.
     const showPower = () => { burstShown = true; if (kingPower) cues.kingElement(design); };
+    const cast = decrees.stage?.begin(before, action, factor());
+    if (cast) {
+      showPower(); // The king or card acts before the piece's own strike clock.
+      await wait(cast.lead);
+      if (!live()) return;
+    }
     const playMirror = () => { if (mirrorVfx && !mirrorShown && fx()) { mirrorShown = true; vfx.play(mirrorVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
     const burst = () => {
+      cast?.hit(action.to);
       playMirror();
       if (powerVfx && powerVfx !== mirrorVfx && !burstShown && fx()) { showPower(); vfx.play(powerVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); }
     };
@@ -1017,7 +1033,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const dist = Math.max(Math.abs((victimSq & 7) - (at & 7)), Math.abs((victimSq >> 3) - (at >> 3)));
           const timing = captureTiming(piece, dist);
           const stands = !!powerVfx && action.from === action.to;
-          const dive = piece === 'knight' && !powerVfx && !ranged && dist > 1 && fx() && knightArc(at, victimSq, scene.flipped);
+          const dive = piece === 'knight' && (!powerVfx || cast) && !ranged && dist > 1 && fx() && knightArc(at, victimSq, scene.flipped);
           // A melee striker walks (or leaps) up to its stop-short point before its victim.
           const hop = chore.hopRatio || chore.walkHop || 0;
           if (!stands && !ranged && !dive && dist > 1 && live()) {
@@ -1028,7 +1044,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             await advance(victimSq,timing.approach,hop,TILE_SIZE*chore.stopShortRatio);
           }
           if (!live()) break;
-          const attack = archer ? aim.ready(mover.army,f) : powerVfx ? null : aim.melee(mover.character,mover.army,f);
+          const attack = archer ? aim.ready(mover.army,f) : powerVfx && !cast ? null : aim.melee(mover.character,mover.army,f);
           if (!attack && piece==='paladin') void mover.piece.play(stillFor(mover,mover.piece.pieceCode));
           const contactMs = (archer ? FEEL.archer.leadMs : 300) * factor();
           // The blow: the beat's held frame and thump; a Beast bite by its place in the chain (tiers 1, 2, 3).
@@ -1067,6 +1083,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             landed = true;
             const bite = tier && !attack && fx() && aim.bite(mover.army);
             if (bite) void mover.piece.play(bite, { durationMs: bite.durationMs * factor() });
+            cast?.hit(victimSq);
             if (archer) cues.archerHit();
             if (fx()) held = impact(hit.hitStopMs, hit.thump, hit.dir);
             defeat();
@@ -1144,6 +1161,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             return arc.height;
           },
         } : { curve: moveCurve });
+        if (live()) cast?.hit(action.to);
         land(mover, action.to);
         if (live()) await turnBack(mover, facing);
       } else if (step.kind === 'promote') {
@@ -1261,7 +1279,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     stopCues(); skipped = true;
     for (const end of [...skips]) end();
     skips.clear();
-    vfx.clear(); scene.clearHitStop();
+    vfx.clear(); scene.clearHitStop(); decrees.stage?.skip();
     if (options.liveInput && busy) { generation++; busy = false; syncPieces(true); syncEffects(false); applySelection(true); }
     else if (busy) layFallen();   // a cut fall ends flat, with no motion
   }
@@ -1281,6 +1299,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       scene.requestRender();
       for (let i = 0; i < 30 && scene.stats.draws === 0 && !disposed && !contextLost; i++) await frame();
       if (contextLost || (!disposed && scene.stats.draws === 0)) { endIntro(); throw new Error('Papercraft board failed to draw its first frame.'); }
+      seat();
       if (introArmed && !disposed && position) introWhenSeen();
     },
     setSkin() { return Promise.resolve(); },   // the tiles keep their stone-paper print; the painted board picture is not a tile skin
@@ -1294,6 +1313,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (beastChain && (next.ply < beastChain.ply || context !== rules || next.board[beastChain.at] !== beastChain.value)) beastChain = null;
       if (fallen && (next.board[fallen.square] !== fallen.code || !mated(next, context))) fallen = null;
       position = structuredClone(next); rules = context;
+      decrees.position(context, next);
       movableCache = { pos: null, squares: new Set() };
       kings = [kingDesignOf(rules, 0), kingDesignOf(rules, 1)];
       lit = {};
@@ -1335,7 +1355,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             if (motionOn()) { await animate(before, action, sound, own, chain.combo); if (own === generation && !skipped) foley.place(); }
             // No frames: the play screen still hears each capture (as the painted board's animateMove).
             // One impact for the whole move: a later victim of a chain (no frames, so no gap) asks for no second sound.
-            else action.captures.forEach((square, i) => { handled = options.sceneHooks?.onCaptureContact?.(square, false, i > 0) === true || handled; });
+            else {
+              if (!symbols) decrees.stage?.still(before, action);
+              action.captures.forEach((square, i) => { handled = options.sceneHooks?.onCaptureContact?.(square, false, i > 0) === true || handled; });
+            }
           } finally { sound.finish(); }
           // A blow the animation did not reach (no frames, a skip); once struck, contact() plays nothing more.
           sound.contact(handled, { combo: chain.combo, pieceType: pieceNameOf(before.board[action.from] ?? 0) });
@@ -1422,7 +1445,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       stopCues(); for (const end of [...skips]) end(); skips.clear(); clearTimeout(lostTimer); scene.clearHitStop();
       page.removeEventListener('visibilitychange', hideMovement);
       offStates(); offVfx(); offSound(); foley.dispose();
-      picker.dispose(); marks.dispose(); states.dispose(); vfx.dispose();
+      decrees.dispose(); picker.dispose(); marks.dispose(); states.dispose(); vfx.dispose();
       for (const p of dying) p.dispose();
       dying.clear(); cards.clear();
       // a newer board that shares the cache keeps its GPU frames; else free them before the context goes
