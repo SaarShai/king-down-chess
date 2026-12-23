@@ -5,6 +5,7 @@ import './fall.css';
 import { houseFall } from './houses';
 import { posePicture } from './pose';
 import { portrait, releasePose, sparks } from './portrait';
+import { footing, rimLight, wearHelm } from './helm';
 import { uncrown } from './visor';
 import { layer, type Animate } from './camera';
 import type { KingName } from '../../rules/engine';
@@ -28,6 +29,8 @@ function kneel(figure: HTMLElement, king: KingName, dark: boolean, start: number
   let detailed = false;
   // Earth braces with his hand first. The mantle closes over the last frames of his bow.
   const planted = king === 'Mud' ? 780 : 850;
+  // Frost's moving poses continue all the way into a deeper bow than his final painting.
+  const speed = king === 'Frost' ? 1.75 : 2.25;
   void sheet.decode().then(() => {
     if (signal.aborted || performance.now() >= start) return;
     figure.append(posePicture(sheet, king, dark, false), posePicture(sheet, king, dark, true));
@@ -51,18 +54,27 @@ function kneel(figure: HTMLElement, king: KingName, dark: boolean, start: number
     const ctx = canvas.getContext('2d');
     if (!ctx) { bitmap?.close(); return; }
     canvas.style.cssText = `position:absolute;left:${50 - 100 * pivot[0] / body}%;top:${100 - 100 * pivot[1] / body}%;width:${100 * size / body}%;max-width:none`;
+    const bow = layer(figure, 'bow');
+    bow.append(canvas);
+    // Install the already decoded image behind the first pose, before the visible cut.
+    const helm = wearHelm(bow, sheet, king, dark, bank);
     const draw = (i: number) => {
       ctx.clearRect(0, 0, size, size);
       ctx.drawImage(bitmap ?? image, i % columns * size, Math.floor(i / columns) * size, size, size, 0, 0, size, size);
-      uncrown(canvas, king, dark, i);
+      if (detailed) {
+        const { x, y } = footing(king, i);
+        bow.style.transform = `translate(${100 * x / body}%,${100 * y / body}%)`;
+        helm(i);
+        rimLight(ctx, king, dark);
+      }
+      uncrown(canvas, king, dark, i, detailed);
     };
-    figure.append(canvas);
     still.remove();
     figure.parentElement!.dataset.painted = '';
     let frame = -1, id = 0;
     const paint = () => {
       const time = (performance.now() - start) / pace;
-      const elapsed = detailed ? Math.max(0, time - 370) * 2.25 : Math.max(0, time / .83);
+      const elapsed = detailed ? Math.max(0, time - 370) * speed : Math.max(0, time / .83);
       if (detailed && time >= planted) { figure.dataset.stance = 'kneeling'; return; }
       if (detailed && time >= 430 && figure.dataset.stance !== 'bow') figure.dataset.stance = 'bow';
       const next = frameAt(bank, elapsed);
@@ -74,7 +86,7 @@ function kneel(figure: HTMLElement, king: KingName, dark: boolean, start: number
     };
     if (!detailed) { draw(0); frame = 0; }
     const timer = setTimeout(paint, Math.max(0, start - performance.now()));
-    signal.addEventListener('abort', () => { clearTimeout(timer); cancelAnimationFrame(id); bitmap?.close(); canvas.remove(); }, { once: true });
+    signal.addEventListener('abort', () => { clearTimeout(timer); cancelAnimationFrame(id); bitmap?.close(); bow.remove(); }, { once: true });
   }).catch(() => {}); // With no atlas the two poses still cut on the flash.
   const land = setTimeout(() => {
     if (detailed) figure.dataset.stance = 'kneeling';
@@ -119,9 +131,9 @@ function looseCrown(parent: HTMLElement, head: ReturnType<typeof releasePose>['h
   ], impact - 76, 635);
   animate(layer(crown, 'glint'), [
     { opacity: 0, transform: 'rotate(-28deg) scale(.14)' },
-    { opacity: .95, transform: 'rotate(2deg) scale(1)', offset: .39 },
+    { opacity: 1, transform: 'rotate(2deg) scale(1)', offset: .23 },
     { opacity: 0, transform: 'rotate(25deg) scale(.3)' },
-  ], strike + 62, 293);
+  ], strike + 42, 283);
 }
 
 export function fallScene(root: HTMLElement, king: KingName, dark: boolean, plain: boolean, animate: Animate, start: number, pace: number, signal: AbortSignal) {
@@ -129,16 +141,23 @@ export function fallScene(root: HTMLElement, king: KingName, dark: boolean, plai
   const scene = layer(null, 'fall');
   scene.style.setProperty('--house', light[king]);
   const horizon = layer(scene, 'horizon');
+  const dusk = layer(scene, 'dusk');
+  animate(dusk, [{ opacity: 1 }, { opacity: 0 }], 1530, 537, 'ease-in-out');
   const backlight = layer(scene, 'backlight');
+  const framing = releasePose(king, dark, innerWidth / innerHeight);
+  const { zoom, head, top, centre, seat, frame } = framing;
+  // Follow the same patch of slate as the camera turns to leave room for the title.
+  horizon.style.transformOrigin = `${100 * seat}% ${100 * framing.floor}%`;
+  const pan = 100 * (centre - seat);
   animate(horizon, [
-    { transform: 'scale(1.16)' }, { transform: 'scale(1.04)', offset: .47 },
-    { transform: 'scale(1.01)', offset: .6 }, { transform: 'scale(1.08)' },
-  ], 970, 2380, 'ease-in-out');
+    { transform: `translateX(${pan}vw) scale(${1.04 + pan * .032})`, easing: 'cubic-bezier(.42,0,.25,1)' },
+    { transform: 'translateX(0) scale(1.04)', offset: .34 },
+    { transform: 'translateX(0) scale(1.08)' },
+  ], 1590, 1750);
   animate(backlight, [
     { opacity: 0 }, { opacity: .78, offset: .31 }, { opacity: .94, offset: .63 }, { opacity: 0 },
   ], 1550, 840);
   const focus = layer(scene, 'focus');
-  const { lift, zoom, head, top } = releasePose(king, dark);
   const shaft = layer(focus, 'shaft');
   houseFall(focus, king, plain, animate, impact);
   sparks(focus, top, animate);
@@ -160,24 +179,19 @@ export function fallScene(root: HTMLElement, king: KingName, dark: boolean, plai
   ], impact - 85, 182);
   animate(spray, [{ opacity: 0 }, { opacity: 1 }], impact - 130, 86);
   shower(spray, animate, impact, 13, true);
-  const narrow = innerWidth < innerHeight;
-  portrait(scene, king, dark, animate, start, pace);
+  portrait(scene, king, dark, animate, start, pace, framing);
   const stamp = layer(scene, 'signature');
   const type = layer(stamp, 'wordmark');
   animate(type, [{ opacity: 1 }, { opacity: 0 }], 3200, 120);
-  const move = narrow ? 'translate(0,5dvh)' : 'translate(-16vw,-7dvh)';
-  const high = `translateY(${lift * 100}%)`;
   animate(scene, [{ opacity: 0 }, { opacity: 1, offset: .012 }, { opacity: 1, offset: .98 }, { opacity: 0 }], 706, 2630);
+  const seated = framing.aspect < 1 ? Math.min(1.209, Math.max(zoom, 1.16)) : 1.16;
   animate(focus, [
-    { transform: 'scale(1.25)' },
-    { transform: high + ` scale(${zoom + .03})`, offset: .22 },
-    { transform: high + ` scale(${zoom})`, offset: .28, easing: 'cubic-bezier(.4,0,.22,1)' },
-    { transform: 'scale(1.06)', offset: .39, easing: 'cubic-bezier(.45,0,.21,1)' },
-    { transform: move + ' scale(1.16)', offset: .54 },
-    { transform: move + ' scale(1.18)', offset: .575 },
-    { transform: move + ' scale(1.16)', offset: .625 },
-    { transform: move + ' scale(1.19)' },
-  ], 740, 2660);
+    { transform: frame(centre, zoom), easing: 'cubic-bezier(.42,0,.25,1)' },
+    { transform: frame(seat, seated), offset: .34 },
+    { transform: frame(seat, seated + .02), offset: .38 },
+    { transform: frame(seat, seated), offset: .45 },
+    { transform: frame(seat, seated + .03) },
+  ], 1590, 1750);
   animate(stamp, [
     { transform: 'scale(1.66)', opacity: 0 },
     { transform: 'scale(.97)', opacity: 1, offset: .31 },

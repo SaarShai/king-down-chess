@@ -1,6 +1,7 @@
 import type { KingName } from '../../rules/engine';
 import { layer, type Animate } from './camera';
-import { strike } from './beats';
+import { crownFlight } from '../../render/papercraft/PaperKingFall';
+import { impact, strike } from './beats';
 
 // Height of the helmet above the foot in each upright painting. The bow atlas
 // has a different silhouette, especially on Sky, who hovers in those frames.
@@ -9,15 +10,33 @@ const helmet: Record<KingName, [number, number]> = {
   Frost: [972, 978], Mud: [983, 989], Stratus: [1001, 1001],
 };
 
-/** Align the first wide shot on the exposed steel, leaving room for the crown at its apex. */
-export function releasePose(king: KingName, dark: boolean) {
+/** Measure the whole shot in viewport heights. The foot is the pivot.
+ * Keep the head and flying crown below the stroke even on square tablets. */
+export function releasePose(king: KingName, dark: boolean, aspect = 1.6) {
   const top = 1 - helmet[king][Number(dark)] / 1024;
-  const zoom = 1.86;
+  const narrow = aspect < 1, base = narrow ? Math.min(.6, .82 * aspect) : .69;
+  const floor = narrow ? .738 + .21 * base : .846;
+  const height = Math.min((floor - .078) / (1.16 - top), 1.12 * aspect);
+  const zoom = height / base;
+  const lift = (floor - (narrow ? .5 : .46)) / base + .47 - .97 * zoom;
+  const centre = narrow ? .4875 : .43;
+  const seat = narrow ? .455 : .32;
+  const head = { x: -.09, y: top - .54, angle: 0 };
+  const frame = (x: number, scale: number) =>
+    `translate(${100 * (x - (narrow ? .4875 : .48))}vw,${100 * (lift + .97 * (zoom - scale))}%) scale(${scale})`;
+  return { top, head, lift, zoom, height, floor, centre, seat, frame, aspect };
+}
+
+/** The cutting edge in the blade painting sits below its centre. Pin that edge
+ * to the highest point of the turning crown, then let it peel up into the sky. */
+export function bladePass(shot: ReturnType<typeof releasePose>, ms: number, clearance: number) {
+  const t = (ms - strike) / (impact - strike);
+  const { x, y, angle } = crownFlight(t, shot.head);
+  const turn = angle * Math.PI / 180;
+  const tip = .05 * (1 + t * .43);
   return {
-    top,
-    head: { x: -.09, y: top - .54, angle: 0 },
-    lift: .19 - .03 - zoom * (top - .03),
-    zoom,
+    x: shot.centre + shot.height / shot.aspect * (x + tip * Math.sin(turn)),
+    y: shot.floor + shot.height * (y - .5 - tip * Math.cos(turn) - clearance),
   };
 }
 
@@ -51,7 +70,7 @@ export function sparks(focus: HTMLElement, top: number, animate: Animate) {
 
 /** Cut on the hit. A slow connection keeps the standing pose instead of
  * swapping in the portrait after the weapon has already passed. */
-export function portrait(scene: HTMLElement, king: KingName, dark: boolean, animate: Animate, start: number, pace: number) {
+export function portrait(scene: HTMLElement, king: KingName, dark: boolean, animate: Animate, start: number, pace: number, framing: ReturnType<typeof releasePose>) {
   const shot = layer(scene, 'portrait');
   const face = new Image();
   face.alt = '';
@@ -68,19 +87,20 @@ export function portrait(scene: HTMLElement, king: KingName, dark: boolean, anim
     { opacity: 0, transform: 'scale(1.34)' },
   ], 750, 645, 'ease-in');
   const arc = layer(scene, 'arc');
-  // Carry the thick edge above the crown before the cut. The arc's height follows
-  // its width, while the space above the king depends on the height of the shot.
-  const sky = innerWidth >= innerHeight ? 0 : 42 - 62 * Math.min(.6, .82 * innerWidth / innerHeight);
-  const exit = (x: number, y: number, angle: number, thin: number) =>
-    `translate(${x}%,calc(${sky - 28}dvh - ${y}%)) rotate(${angle}deg) scaleY(${thin})`;
+  const cut = (ms: number, u: number, v: number, clearance: number, angle: number, thin: number, opacity: number) => {
+    const { x, y } = bladePass(framing, ms, clearance);
+    const transform = `translate(${100 * (x - .5)}vw,${100 * (y - .28)}dvh) rotate(${angle}deg) scaleY(${thin}) translate(${50 - u}%,${50 - v}%)`;
+    return { transform, offset: (ms - 1110) / 520, opacity };
+  };
   animate(arc, [
     { transform: 'translate(-82%,28%) rotate(5deg)', opacity: 0 },
     { transform: 'translate(-35%,9%) rotate(-3deg)', offset: .28, opacity: 1 },
-    { transform: 'translate(-14%,-11%) rotate(-8deg)', offset: .42, opacity: 1 },
-    { transform: exit(3, 25, -16, .72), offset: .55, opacity: 1 },
-    { transform: exit(20, 42, -22, .48), offset: .72, opacity: .83 },
-    { transform: exit(68, 97, -28, .19), opacity: 0 },
-  ], 1110, 506);
+    cut(1360, 58, 70, -.052, -8, .94, 1),
+    cut(1392, 51, 73, .002, -10, .79, 1),
+    cut(1444, 40, 75, .026, -13, .68, 1),
+    cut(1510, 27, 76, .081, -16, .68, .93),
+    cut(1630, -9, 80, .36, -26, .28, 0),
+  ], 1110, 520);
   const sword = layer(scene, 'cut');
   animate(sword, [
     { transform: 'translateX(-80%) scaleY(.03)', opacity: 0 },

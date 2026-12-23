@@ -8,6 +8,10 @@
   transform-origin: 50% 74%;
 }
 [data-outcome=loss] .crown-horizon { filter: saturate(.72) brightness(.77); }
+.crown-dusk {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse 32% 72% at 43% 36%, transparent 38%, #06091d69 80%, #03081bb3);
+}
 .crown-backlight, .crown-roll { position: absolute; inset: 0; }
 .crown-backlight {
   background: radial-gradient(ellipse 60% 77% at 49% 46%, #fffeec 13%, #ffdd96 36%, rgb(var(--house) / .61) 63%, transparent);
@@ -77,16 +81,23 @@
 .crown-sliver {
   aspect-ratio: 12; background: radial-gradient(closest-side, #fffdfa 23%, #ffe28d 55%, #ff9400b0 82%, transparent);
 }
-.crown-diadem .crown-glint { top: 47.8%; left: 42.8%; width: 9%; --spark: #ffce6cbf; }
+.crown-diadem .crown-glint { top: 46.2%; left: 43.2%; width: 14%; --spark: #ffce6cbf; }
 .crown-relic, .crown-omen {
   position: absolute; top: 0; left: 0; aspect-ratio: 1; translate: -50% -50%;
   background: url('/ui/crown/relics.webp') 0 0 / 300% 200% no-repeat;
 }
 .crown-omen { background-image: url('/ui/crown/omens.webp'); }
 .crown-king { position: absolute; inset: 0; }
+.crown-bow { position: absolute; inset: 0; }
 .crown-king canvas { filter: drop-shadow(1px -2px 1px rgb(var(--house) / .86)); }
 .crown-king[data-stance] canvas { visibility: hidden; }
-.crown-king[data-stance=bow] canvas { visibility: visible; filter: brightness(.56) contrast(1.2) saturate(1.28) drop-shadow(1px -2px 1px rgb(var(--house))) drop-shadow(2px -1px 2px #ffe9b2); }
+.crown-king[data-stance=bow] canvas { visibility: visible; filter: brightness(.95) contrast(1.16) saturate(1.28) drop-shadow(1px -2px 1px rgb(var(--house))) drop-shadow(2px -1px 2px #ffe9b2); }
+.crown-helm {
+  position: absolute; left: 50%; top: 100%; translate: -50% -37%; transform-origin: 50% 37%;
+  visibility: hidden;
+}
+.crown-king[data-stance=bow] .crown-helm { visibility: visible; }
+.crown-helm img { position: absolute; max-width: none; }
 .crown-king > :is(.crown-upright, .crown-kneeling) {
   position: absolute; max-width: none; width: 150%; height: 100%; visibility: hidden;
 }
