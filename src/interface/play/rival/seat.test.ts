@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { sit } from './seat';
 import { hand } from './deal';
@@ -7,6 +8,11 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 it('keeps the normal row when the portrait fails before the card code arrives', () => {
   const table = { querySelector: () => null } as unknown as HTMLElement;
   expect(hand(table, vi.fn(), null)).toBeUndefined();
+});
+
+it('asks for round() before the difficulty line trusts it: with a variable in it, an old browser drops the limit', () => {
+  const css = readFileSync('src/interface/play/rival/seat.css', 'utf8'), rules = css.match(/[^{}]*\{[^{}]*round\([^{}]*\}/g);
+  expect(rules).toHaveLength(1); expect(css).toContain(`@supports (max-height: round(down, 27px, 26px)) {${rules![0]}\n}`);
 });
 
 function mount() {

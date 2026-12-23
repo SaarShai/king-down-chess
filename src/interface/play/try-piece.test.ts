@@ -234,13 +234,13 @@ describe('a try link and the saved game (main.ts boot)', () => {
       open: () => host.play(draft.game),
     }));
     const opening = runInNewContext(page, {
-      tried, start, confirmDialog, shell, loadFinish: async () => ({ mountFinish }), playPuzzle,
+      tried, sceneReload: false, start, confirmDialog, shell, loadFinish: async () => ({ mountFinish }), playPuzzle,
       starting: 0, gauntletRun: null, openingPractice: undefined, onlineActive: false, endGauntletAtHome: vi.fn(), announce: vi.fn(), practiceBot: vi.fn(),
       URL, location: { href: 'https://kingdown.test/?try=ogre&board=classic#here' }, history: { state: null, replaceState },
     });
     if (navigate) shell.route = { place: 'game' };
     await opening;
-    expect(String(replaceState.mock.calls[0][2])).toBe('https://kingdown.test/?board=classic#here');
+    expect(replaceState).not.toHaveBeenCalled(); // The address keeps ?try, so a reload opens the scene again.
     expect(confirmDialog).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled();
     expect(setItem).not.toHaveBeenCalled();
@@ -283,13 +283,13 @@ describe('a try link and the saved game (main.ts boot)', () => {
   it('opens only a puzzle and never asks to discard a saved match', async () => {
     const { playPuzzle, tried } = await boot(savedSolo());
     expect(readStored().kind).toBe('resume');
-    expect(playPuzzle).toHaveBeenCalledExactlyOnceWith(tried.game);
+    expect(playPuzzle).toHaveBeenCalledExactlyOnceWith(tried.game, false);
   });
 
   it('starts the puzzle at once when no match can continue', async () => {
     for (const save of [null, { ...savedSolo(), resigned: 0 }]) {
       const { playPuzzle, tried } = await boot(save);
-      expect(playPuzzle).toHaveBeenCalledExactlyOnceWith(tried.game);
+      expect(playPuzzle).toHaveBeenCalledExactlyOnceWith(tried.game, false);
     }
   });
 

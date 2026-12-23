@@ -35,7 +35,7 @@ it('keeps the move, the player and the army out of both the picture and the file
   const picture = pictureOf(summary, 1, [houses[2], houses[4]]);
   expect(picture).toEqual({ ...lost, turns: 1, king: 'Shadow', dark: true, plain: false });
   const caption = captionOf(picture);
-  expect(caption).toBe('King Down · I lost by checkmate in 1 turn.');
+  expect(caption).toBe('My King lasted 1 turn. He had such big plans. Can you end a King in one turn?');
   const card = new Blob(['preview'], { type: 'image/png' });
   const share = vi.fn(async (_: ShareData) => { throw Object.assign(new Error('Closed'), { name: 'AbortError' }); });
   const download = vi.fn(() => true);
@@ -47,7 +47,7 @@ it('keeps the move, the player and the army out of both the picture and the file
   expect(download).not.toHaveBeenCalled();
 });
 
-it('produces a 1200 by 630 PNG even when every painting is missing', async () => {
+it('produces a 1200 by 630 JPEG with the address even when every painting is missing', async () => {
   vi.stubGlobal('Image', class { decode() { return Promise.reject(new Error('offline')); } });
   vi.stubGlobal('window', globalThis);
   const words: string[] = [];
@@ -60,7 +60,7 @@ it('produces a 1200 by 630 PNG even when every painting is missing', async () =>
     toBlob(done: BlobCallback, type: string) { done(new Blob([], { type })); },
   } as unknown as HTMLCanvasElement;
   const picture = pictureOf(won, 0, [houses[1], houses[2]]);
-  expect((await drawPicture(canvas, picture))?.type).toBe('image/png');
+  expect((await drawPicture(canvas, picture))?.type).toBe('image/jpeg');
   expect([canvas.width, canvas.height]).toEqual([1200, 630]);
-  expect(words).toEqual(expect.arrayContaining(['KING', 'DOWN', 'VICTORY', 'Checkmate  ·  20 turns']));
+  expect(words).toEqual(expect.arrayContaining(['KING', 'DOWN', 'VICTORY', 'Checkmate  ·  20 turns', 'kingdown.dev']));
 });

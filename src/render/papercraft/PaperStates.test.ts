@@ -4,7 +4,7 @@ import type { BoardState, StateKind } from '../effects/states';
 import { BOARD_SIZE, BOARD_Y, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from './types';
 
 // The paper builders paint on DOM canvases: stand-ins keep the shape of what PaperStates reads (userData.follow, meshes).
-const life = vi.hoisted(() => ({ spawn: [] as { count?: number }[][], updates: 0 }));
+const life = vi.hoisted(() => ({ spawn: [] as { count?: number }[][], updates: 0, flakes: undefined as THREE.InstancedMesh | undefined }));
 vi.mock('./lib/paperkit-3d.js', async importOriginal => {
   const THREE = await import('three');
   const group = (mats = 1) => {
@@ -23,7 +23,7 @@ vi.mock('./lib/paper-life.js', async () => {
   const THREE = await import('three');
   return {
     createLife: () => ({
-      group: new THREE.Group(),
+      group: new THREE.Group().add(life.flakes = new THREE.InstancedMesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial(), 48)),
       update: () => { life.updates++; },
       bursts: () => ({ spawn: (_at: number[], o: { count?: number }) => { life.spawn.push([o]); } }),
     }),
@@ -309,8 +309,10 @@ describe('PaperStates releases', () => {
   it('dispose ends releases and restores tints', () => {
     const { states, pieces } = makeHost();
     states.sync(ALL); run(states, 1);
+    const freed = vi.fn(); life.flakes!.addEventListener('dispose', freed);   // the renderer frees the instance buffers on it
     states.sync([]);
     states.dispose();
+    expect(freed).toHaveBeenCalledOnce();
     expect(states.releasing).toBe(0);
     expect(states.root.parent).toBeNull();
     expect(pieces.get(sq('d4'))!.setTint).toHaveBeenLastCalledWith(null, undefined);
