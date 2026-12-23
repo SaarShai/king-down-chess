@@ -24,5 +24,5 @@
   box-shadow: inset 0 0 0 2px #664525; border-color: #ac925c; background: radial-gradient(#ceb383, #745435);
 }
 .play-game[data-seal=wall] .first-wall strong { color: #dacdaa; }
-.play-game[data-seal=wall] .play-board:has(.first-light) .turn-guides:not(:has(.name-square)) .guide-name { visibility: hidden; }
+.play-game[data-seal=wall] .turn-guides:not(:has(.name-square)) .guide-name { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .first-relay, .first-light { display: none; } }
