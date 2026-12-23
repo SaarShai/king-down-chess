@@ -86,17 +86,16 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
   const say = (piece: PieceName | null, moment: VoiceMoment, nth?: number) => {
     return !!(canSpeak() && cast) && !!voices?.say(piece, cast.kings[cast.you], moment, { nth, horn });
   };
-  const yieldToHit = (move: DramaEvents['moveStaged']) => { if (move.captured.length || move.cast) voices?.fade(); };
   onDrama('moveStaged', move => {
     horn = move.check !== null;
-    yieldToHit(move);
     crowned = !!move.promo;
     if (!move.yours || move.captured.length || special(move).some(line => say(...line))) return;
     if (!move.cast) say(move.piece, 'move');
   });
-  onDrama('replyMove', move => { mated = move.mate; horn = move.check !== null; yieldToHit(move); });
+  onDrama('replyMove', move => { mated = move.mate; horn = move.check !== null; });
   onDrama('undo', move => { if (move.captured.length) bites = Math.max(0, bites - 1); });
   onDrama('contact', ({ yours, piece, captured }) => {
+    score.answer(yours ? 'capture' : 'loss');
     if (!cast) return;
     if (!yours) { if (captured.side === cast.you) say(captured.piece, 'fall'); return; }
     if (captured.side === cast.you) return;
@@ -105,8 +104,14 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     if (piece === 'beast' && bites > 1) { if (bites < 4) say(piece, 'again', bites - 2); }
     else say(piece, piece === 'paladin' && captured.piece !== 'pawn' ? 'leave' : 'take');
   });
-  onDrama('powerCast', ({ yours }) => { if (yours) say('king', 'power'); });
-  onDrama('check', ({ yours }) => { if (yours && !mated) seen(() => say('king', 'check')); });
+  // A live rival's turn is told before the board shows it, so its answers wait for the board.
+  const power = (yours: boolean) => { if (yours) score.answer('power'); else seen(() => score.answer('power')); };
+  onDrama('cardPlayed', ({ yours }) => power(yours));
+  onDrama('powerCast', ({ yours }) => { power(yours); if (yours) say('king', 'power'); });
+  onDrama('check', ({ yours }) => {
+    if (yours && online && !mated) seen(() => score.answer('check')); // a live reply has no horn
+    if (yours && !mated) seen(() => say('king', 'check'));
+  });
   onDrama('moveCommitted', remember);
   onDrama('replyMove', remember);
   onDrama('handOver', ({ check }) => {

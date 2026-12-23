@@ -2560,6 +2560,7 @@ function concede(onTime: boolean) {
   if (save(true)) store(ARRANGE_KEY, 'null');
   if (normalBotMatch()) rememberSoloResult();
   resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${resultCause}`);
+  cue('defeat');
   drama.ended(game, onTime ? 'timeout' : 'resignation');
 }
 let clearGlint: (() => void) | undefined;
@@ -2743,13 +2744,15 @@ function showResult(deadline = armResult()) {
   if (document.hidden || deadline.late) finish(true);
   // A mate (not a taken king, which has its own moment) holds first. Reduced motion: the board lays the King down in
   // the same call, with no motion, and the card comes at once.
-  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? finish(true) : fall(), !!scene, won && checkShown));
+  else if (standing >= 0) cues.push(holdMate(square, () => { if (reducedMotion()) { cue(won ? 'victory' : 'defeat'); finish(true); } else fall(); }, !!scene, won && checkShown));
   else if (reducedMotion()) finish(true);
   else fall();
 }
 function playOnlineKingResult() {
   const view = board;
   if (!view) return;
+  const won = game.pos.turn !== player;
+  cue('mateImpact'); later(won ? 260 : 300, () => cue(won ? 'victory' : 'defeat'));
   const lifetime = new AbortController();
   if (!reducedMotion() && pieceView !== 'symbols' && !document.hidden) {
     screen.addEventListener('click', event => {
@@ -2967,12 +2970,13 @@ function passTurn(out: boolean, sealed = false) {
   if (!onlineActive) drama.handOver(out, game);
   const from = out ? controls.finish : seatRings[1], to = seatRings[out ? 1 : 0];
   endSeal();
-  if (out) { cue('ting'); pulse('medium'); }
+  // One quiet sound when the turn goes, one chime when it comes back.
+  if (out) pulse('medium');
   // The own End turn is one moment: a seal on the plate, then a brass line to the turn text (gui-commit).
   if (sealed) {
     later(60, () => cue('pass')); from.dataset.sealed = '';
     // The turn text is in the online status panel when it shows (a draw offer), else in the reader.
-    sealing = [seal(from, () => [...detail.querySelectorAll('.play-turn-state'), nodes.title], { onArrive: () => cue('arrive') }),
+    sealing = [seal(from, () => [...detail.querySelectorAll('.play-turn-state'), nodes.title]),
       tween(SEAL_MS, (_, p) => { from.style.setProperty('--wait-shade', String(ease.out2(Math.max(0, p * SEAL_MS - 300) / 120))); }, { done: endSeal })];
     return;
   }
@@ -2981,10 +2985,11 @@ function passTurn(out: boolean, sealed = false) {
   const returning = onlineActive || gauntletActive || trySpotlight ? 0 : 1;
   later(out ? 60 : returning, () => {
     if (!from.isConnected) return;
-    cue('pass', { pitch: out ? 1 : .82 });
+    if (out) cue('pass');
     streak(at(from), at(to), { width: out ? 6 : 8, ms: out ? 340 : 360, onArrive: () => {
       if (!to.isConnected) return;
-      cue('arrive'); pulse(out ? 'tick' : 'light');
+      if (!out) cue('arrive');
+      pulse(out ? 'tick' : 'light');
       const pop = new Spring(0, 420, 16); pop.v = out ? 1.6 : 2.6;
       onFrame(dt => { to.style.scale = String(1 + pop.step(dt)); if (pop.still) return false; }, () => { to.style.scale = ''; });
     } });

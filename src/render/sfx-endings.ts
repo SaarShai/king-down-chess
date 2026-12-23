@@ -41,8 +41,8 @@ type SpectrumName = keyof typeof ENDING_SPECTRA;
 
 /** Loudness trim for each warm ending cue so perceived level matches the board mix. */
 export const ENDING_TRIM: Readonly<Record<EndingCue, number>> = {
-  mateImpact: 0.59,
-  kingDown: 0.93,
+  mateImpact: 0.33,
+  kingDown: 0.62,
   streakClear: 0.86,
   bossIntro: 0.57,
   bossDefeat: 0.83,
@@ -432,6 +432,9 @@ export const WARM_ENDING_VOICES: Readonly<Record<EndingCue, VoiceFn>> = {
     strings(c, bus, t + 0.95, { freqs: [D3 * p, F3 * p, A3 * p], dur: 1.2, g: 0.04, a: 0.15, r: 0.8, bright: 1400 });
     bell(c, bus, t + 0.95, { f: D3 * p, g: 0.09, dur: 2.4, bright: 2200, mallet: 0.2 });
     timp(c, bus, t + 1.9, { f: 55 * p, g: 0.28, dur: 1.3 });
+    // A phone speaker drops the drums and low horns: a wooden knock on each drum beat and the D minor chord above them.
+    for (const [dt, f, g] of [[0, D5, 0.2], [0.7, A4, 0.14], [0.95, D5, 0.2], [1.9, D5, 0.17]] as const) wood(c, bus, t + dt, { f: f * p, g, dur: 0.6 });
+    for (const [f, g] of [[D4, 0.09], [F3 * 2, 0.06], [A4, 0.075]] as const) horn(c, bus, t + 0.95, { f: f * p, dur: 1.1, g, a: 0.05, r: 0.6, bright: 2400 });
     bell(c, bus, t + 1.9, { f: D2 * 2 * p, g: 0.08, dur: 1.8, bright: 1800, mallet: 0.2 });
   },
 
@@ -459,8 +462,9 @@ export const WARM_ENDING_VOICES: Readonly<Record<EndingCue, VoiceFn>> = {
 
 /** Default options for each ending cue from the locked mix. */
 export const ENDING_DEFAULTS: Readonly<Record<EndingCue, Required<VoiceOptions> & { volume: number }>> = {
-  mateImpact: { pitch: 1, dur: 1.2, weight: FEEL_PORT.endings.mateImpact.weight, volume: FEEL_PORT.endings.mateImpact.volume },
-  kingDown: { pitch: 1, dur: FEEL_PORT.endings.kingDown.dur, weight: 0.5, volume: FEEL_PORT.endings.kingDown.volume },
+  // Written in D; three semitones up they end a match in F, the key of its music.
+  mateImpact: { pitch: 2 ** (3 / 12), dur: 1.2, weight: FEEL_PORT.endings.mateImpact.weight, volume: FEEL_PORT.endings.mateImpact.volume },
+  kingDown: { pitch: 2 ** (3 / 12), dur: FEEL_PORT.endings.kingDown.dur, weight: 0.5, volume: FEEL_PORT.endings.kingDown.volume },
   streakClear: { pitch: FEEL_PORT.endings.streakClear.pitch, dur: 1.8, weight: 0.5, volume: FEEL_PORT.endings.streakClear.volume },
   bossIntro: { pitch: 1, dur: FEEL_PORT.endings.bossIntro.dur, weight: 0.8, volume: FEEL_PORT.endings.bossIntro.volume },
   bossDefeat: { pitch: 1, dur: FEEL_PORT.endings.bossDefeat.dur, weight: 0.5, volume: FEEL_PORT.endings.bossDefeat.volume },
@@ -472,6 +476,12 @@ export function renderWarmEnding(c: BaseAudioContext, out: AudioNode, t: number,
   const g = c.createGain();
   g.gain.value = ENDING_TRIM[cue];
   g.connect(options.mix?.(c, out, t) ?? out);
+  // The close-up adds its own stone and rim (options.mix). Without it, a phone keeps little of this blow: add a knock and a horn.
+  if (cue === 'mateImpact' && !options.mix) {
+    const p = options.pitch ?? def.pitch;
+    wood(c, g, t, { f: D5 * p, g: 0.3, dur: 0.5 });
+    for (const [f, level] of [[D4, 0.1], [A4, 0.1]] as const) horn(c, g, t + 0.01, { f: f * p, dur: 0.35, g: level, a: 0.02, r: 0.4, bright: 2600 });
+  }
   WARM_ENDING_VOICES[cue](c, g, t, {
     pitch: options.pitch ?? def.pitch,
     dur: options.dur ?? def.dur,
