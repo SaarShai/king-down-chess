@@ -175,9 +175,11 @@ export function showMate({ screen, board, cells, square, army, threats = [], kin
       { transform: 'translateX(-90%)', opacity: 0 }, { opacity: .85, offset: .42 },
       { transform: 'translateX(90%)', opacity: 0 },
     ], 3550, 606, 'ease-in-out');
-    shower(prize, animate, 3420, 24, won);
-    if (army.length) salute(root, cells, army, square, animate);
     root.append(prize);
+    // Each layer has its own paint before the title. Their animations keep
+    // the original clock even on a slow first decode or a shortened replay.
+    after(2690, () => shower(prize, animate, 3420, 24, won));
+    if (army.length) after(2850, () => salute(root, cells, army, square, animate));
   });
 
   return (land: boolean) => {

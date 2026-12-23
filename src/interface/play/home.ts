@@ -401,6 +401,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     return resume;
   };
   if (strip) {
+    start.classList.add('home-with-live');
     const full = running.length + Number(!!d.resume) === 1 && !rows.length;
     const cards = cardOrder(running, !!d.resume).map(game => gameCard(game, full));
     for (const card of cards) card.classList.add(full ? 'home-resume-wide' : 'home-strip-card');

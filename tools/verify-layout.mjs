@@ -119,6 +119,9 @@ try {
       await button(page, 'Menu').click();
       const menu = page.locator('dialog.game-menu-dialog[open]');
       await button(menu, 'New game').waitFor();
+      const [printBox, nextBox] = await Promise.all(['Share result', 'New game'].map(name => button(menu, name).boundingBox()));
+      assert.ok(printBox.height >= 46 && printBox.y === nextBox.y && printBox.x + printBox.width <= nextBox.x,
+        'Share result and New game keep their own space on the same menu row');
       await button(menu, 'Share result').click();
       const picture = menu.locator('.crown-preview canvas');
       await picture.waitFor();

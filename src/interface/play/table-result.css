@@ -180,9 +180,9 @@
 .match-jump:active, .match-jump:focus-visible { background: #30565b; }
 @media (hover: hover) { .match-jump:hover { background: #285056; } }
 
-.game-menu .online-menu-actions:has(.play-result-share) { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding-block: 0; margin-top: 7px; }
-.game-menu .online-menu-actions:has(.play-result-share) .kd-button { min-height: 46px; padding-inline: 6px; }
-.game-menu .online-menu-actions:has(.play-result-share) :is(.play-result-copy, :only-child, :last-child:nth-child(odd)) { grid-column: 1/-1; }
+.game-menu .online-menu-actions.menu-with-share { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding-block: 0; margin-top: 7px; }
+.game-menu .online-menu-actions.menu-with-share .kd-button { min-height: 46px; padding-inline: 6px; }
+.game-menu .online-menu-actions.menu-with-share :is(.play-result-copy, :only-child, :last-child:nth-child(odd)) { grid-column: 1/-1; }
 
 .play-game[data-form=compact]:not([data-online]) .play-result-body { grid-template-columns: minmax(0,1fr); justify-content: stretch; }
 .play-game[data-form=compact] .play-result-numbers { margin: 4px 0 0; padding: 6px 0 0; }

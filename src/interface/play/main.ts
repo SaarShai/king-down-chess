@@ -2559,7 +2559,7 @@ function showResult(deadline = armResult()) {
   const view = board, skip = button('Skip result animation', { onPress: () => finish(true) });
   skip.classList.add('play-sequence-skip');
   skip.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(true); } });
-  screen.dataset.moment = won ? 'win' : 'loss';
+  const moment = won ? 'win' : 'loss';
   const cues: Effect[] = [];
   let falling = false;
   const kneel = () => {
@@ -2571,7 +2571,11 @@ function showResult(deadline = armResult()) {
   const finish = (showCard: boolean, settled = false) => {
     if (endResult !== cancel) return;
     endResult = undefined;
-    if (showCard) kneel();
+    if (showCard) {
+      // A tap can beat the camera's first paint.
+      if (screen.dataset.moment !== moment) screen.dataset.moment = moment;
+      kneel();
+    }
     cues.forEach(effect => effect.cancel()); skip.remove(); view?.skip();
     resultLight(won, 1);
     if (showCard) show();
@@ -2591,6 +2595,7 @@ function showResult(deadline = armResult()) {
     if (title) { title.textContent = 'Checkmate.'; detail.querySelector('.play-narrator .play-step')?.remove(); if (!tracking) riseNarrator(); }
     // The skip covers the board only: Menu and Back to home stay free.
     boardBox.append(skip);
+    screen.dataset.moment = moment;
     screen.dataset.state = 'result';
     // Clear the staged path. If End turn beat the check, the camera draws
     // its line immediately while the card prepares the permanent board marks.
@@ -3966,6 +3971,7 @@ function menuFor(state?: PeopleState) {
   const result = ended && detail.querySelector<HTMLElement>('.play-result');
   if (result) {
     const share = shareFor.get(result);
+    actions.classList.toggle('menu-with-share', !!share);
     if (share) actions.append(share());
     if (result.querySelector('.play-result-try')) {
       const another = button(text.newGame, { onPress: () => closeMenu(() => openNewGame(menuButton, { fromResult: true })) });
