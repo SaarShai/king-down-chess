@@ -60,9 +60,9 @@ const SET_ONE = [
   { steps: ['b1', 'a2', 'end'], prompt: 'Find the only move that holds the draw.' }, // the 50-move draw
   { steps: ['f6', 'g6', 'end', { now: 'Checkmate in 1' }, 'g6', 'h7', 'end'], prompt: 'Checkmate in 2' },
 ];
-// Puzzle 1 of set 1: the planted trap and its reason, and a plain wrong move (the general line).
+// Puzzle 1 of set 1: the planted trap and another move that misses check.
 const TRAP = { steps: ['e2', 'f2', 'end'], why: 'The white Archer captures on f2 from h2.' };
-const PLAIN_WRONG = ['e2', 'd2', 'end'];
+const PLAIN_WRONG = { steps: ['e2', 'd2', 'end'], why: 'Their king is not in check.' };
 
 const freePort = () => new Promise((done, fail) => {
   const probe = createServer().once('error', fail);
@@ -383,13 +383,13 @@ try {
     note('1280x800: the game menu of a Daily Puzzle has no Resign');
     // Rule C: a wrong move gives the message and the start position again, and costs one heart.
     const before = await labelOf(page, 'e2');
-    await play(page, PLAIN_WRONG);
-    await page.locator('.play-toast', { hasText: WRONG }).waitFor({ timeout: 10_000 });
+    await play(page, PLAIN_WRONG.steps);
+    await page.locator('.play-toast', { hasText: PLAIN_WRONG.why }).waitFor({ timeout: 10_000 });
     await puzzleOn(page, 0);
     assert.equal(await labelOf(page, 'e2'), before, 'the Archer is back on e2');
     assert.doesNotMatch(await labelOf(page, 'd2'), /Archer/i, 'd2 is empty again');
     assert.deepEqual(await stored(page).then(s => [s.puzzleIndex, s.missed, s.heartsLeft]), [0, true, 1]);
-    note(`Rule C in the page: a wrong move that is not the trap (e2 to d2) shows "${WRONG}", the start position comes back, 1 of 2 hearts left`);
+    note(`Rule C in the page: e2 to d2 shows "${PLAIN_WRONG.why}", the start position comes back, 1 of 2 hearts left`);
     await assertSilent(page, 'step 3, 1280x800');
     await play(page, SET_ONE[0].steps);
     // The cheer shows in the narrator of the solved board, not as a message over the next board.

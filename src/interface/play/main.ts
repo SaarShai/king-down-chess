@@ -10,6 +10,7 @@ import '../../render/papercraft/Preview.css';
 import { crownResult, quietResult, showMate, skipHold } from '../crown/ending';
 import { flashCheck, survivors } from '../crown/check';
 import { mark as tableMark } from './insignia';
+import { kingPortrait } from './king-portrait';
 import { openRecording } from './match-replay';
 import { armyGroups, pieceFinder } from './piece-finder';
 import { watchPieceHold } from './piece-hold';
@@ -1685,16 +1686,15 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
   const skip = button('Skip Versus', { onPress: () => leave(true) });
   skip.classList.add('play-sequence-skip');
   const side = (s: Color) => {
-    const king = game.context.rules.kings[s], box = el('div', 'vs-side'), portrait = figure(kingFile(s));
-    portrait.classList.add('vs-fig');
-    box.append(portrait, el('strong', 'vs-king', kingLabel(king?.king, s)),
-      el('b', 'vs-power', king ? POWER_NAME[king.power] : 'No power'));
-    box.append(el('small', 'vs-who', s !== player ? `${text.computer} · ${text[gameLevel]}` : ''));
+    const king = game.context.rules.kings[s], box = el('div', 'vs-side'), portrait = el('div', 'vs-fig setup-figure');
+    portrait.append(kingPortrait(king?.king, s));
+    box.append(portrait, el('strong', 'vs-king', kingLabel(king?.king, s)));
+    if (king) box.append(el('b', 'vs-power', POWER_NAME[king.power]));
+    box.append(el('small', 'vs-who', s !== player ? `${text.computer} · ${text[gameLevel]}` : `${text.you} · ${s ? 'Black' : 'White'}`));
     return box;
   };
-  const you = side(player), rival = side(cpu()), word = el('span', 'vs-mark', text.versus);
-  const rule = el('span', 'vs-rule'), ground = el('span', 'vs-ground');
-  stage.append(you, word, rule, rival, ground); card.append(stage, skip); screen.append(card);
+  const you = side(player), rival = side(cpu()), word = el('span', 'vs-mark setup-vs', text.versus);
+  stage.append(you, word, rival); card.append(stage, skip); screen.append(card);
   card.tabIndex = -1; card.focus({ preventScroll: true });
   const [k0, k1] = [game.context.rules.kings[player], game.context.rules.kings[cpu()]];
   announce(versusLine(kingLabel(k0?.king, player), k0 ? POWER_NAME[k0.power] : '',
@@ -1718,10 +1718,11 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
     leaving = true;
     cue('arrive'); pulse('light');
     const figures = [you, rival].map(box => box.querySelector<HTMLElement>('.vs-fig')!);
+    const labels = [word, ...stage.querySelectorAll<HTMLElement>('.vs-king, .vs-power, .vs-who')];
     const paths = figures.map((figure, i) => ({ from: at(figure), to: at(seatRings[i]) }));
     draw(360, t => {
       card.style.setProperty('--versus-ground', String(1 - t));
-      for (const part of [word, rule, ground, ...stage.querySelectorAll<HTMLElement>('.vs-king, .vs-power, .vs-who')]) part.style.opacity = String(Math.max(0, 1 - 3 * t));
+      for (const part of labels) part.style.opacity = String(Math.max(0, 1 - 3 * t));
       figures.forEach((figure, i) => {
         const { from, to } = paths[i];
         figure.style.transform = `translate(${(to.x - from.x) * t}px, ${(to.y - from.y) * t}px) scale(${1 - .86 * t})`;
@@ -1742,9 +1743,7 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
   if (reducedMotion()) { clear(); return loaded.then(() => {}, () => {}); }
   show(you, 0, 280, t => `translateX(${-40 * (1 - t)}px)`);
   show(rival, 90, 280, t => `translateX(${40 * (1 - t)}px)`);
-  show(ground, 0, 380, t => `scaleX(${t})`);
   show(word, 420, 150, t => `scale(${1.3 - .3 * t})`, ease.in3);
-  show(rule, 570, 260, t => `scaleY(${t})`);
   stage.querySelectorAll<HTMLElement>('.vs-king, .vs-power, .vs-who').forEach((node, i) =>
     show(node, 640 + i * 36, 220, t => `translateY(${8 * (1 - t)}px)`));
   schedule(280, () => { cue('knock', { volume: .6 }); pulse('medium'); });

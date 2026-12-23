@@ -243,7 +243,7 @@ export function routeLine(marks: PlainMarks): string {
 }
 /** The Versus card for a screen reader: each king and its power. */
 export const versusLine = (you: string, youPower: string, rival: string, rivalPower: string) =>
-  `Your ${you} ${youPower ? `has ${youPower}` : 'has no power'}. Bot Brain’s ${rival} ${rivalPower ? `has ${rivalPower}` : 'has no power'}.`;
+  `Your ${you}${youPower ? ` with ${youPower}` : ''} faces Bot Brain’s ${rival}${rivalPower ? ` with ${rivalPower}` : ''}.`;
 
 export const kingLabel = (name: KingName | undefined, side: Color) =>
   name ? `${kingDisplayName(name)} King` : side ? 'Shadow King' : 'Spirit King';
