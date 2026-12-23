@@ -33,7 +33,7 @@ beforeEach(() => {
   vi.clearAllMocks(); canvases = []; frames = []; listeners = new Map(); page = { hidden: false };
   vi.stubGlobal('document', { get hidden() { return page.hidden; }, createElement: canvas,
     addEventListener: (type: string, run: () => void) => { listeners.set(type, (listeners.get(type) ?? new Set()).add(run)); }, removeEventListener: (type: string, run: () => void) => listeners.get(type)?.delete(run) });
-  vi.stubGlobal('window', { setInterval: () => 0 });
+  vi.stubGlobal('window', { setInterval: () => 0, addEventListener() {}, removeEventListener() {} });
   vi.stubGlobal('devicePixelRatio', 1);
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });

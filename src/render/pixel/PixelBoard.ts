@@ -236,10 +236,11 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   // ---- drawing ----------------------------------------------------------------------------------------------------
   const calm = () => reduced || pace === 'off', still = () => pace === 'off' || document.hidden;
   function render(): void {
-    frame = 0; if (disposed || !art) return;
-    measure(); floor ??= drawFloor();
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(floor, 0, 0); ctx.imageSmoothingEnabled = false;
-    if (shake.x || shake.y) { ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.setTransform(1, 0, 0, 1, snap(shake.x), snap(shake.y)); ctx.drawImage(floor, 0, 0); }
+    cancelAnimationFrame(frame); frame = 0; if (disposed || !art) return; // one drawing for each frame
+    floor ??= drawFloor();
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.imageSmoothingEnabled = false;
+    if (shake.x || shake.y) ctx.setTransform(1, 0, 0, 1, snap(shake.x), snap(shake.y));
+    ctx.drawImage(floor, 0, 0);
     drawMarks(false);
     for (const draw of ground) draw(ctx);
     [...actors.map((a, i) => ({ front: !!a.front, y: a.y, draw: () => drawActor(a, i) })), ...props.map(prop => ({ front: !!prop.front, y: prop.y, draw: () => prop.draw(ctx) }))]
@@ -247,13 +248,14 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     drawMarks(true);
     for (const spark of sparks) spark(ctx);
   }
-  const wake = () => { if (!frame && !disposed) frame = requestAnimationFrame(render); };
+  const wake = () => { if (!frame && !ticking && !disposed) frame = requestAnimationFrame(render); };
   function breathe(): void { clearInterval(breathTimer); breathTimer = window.setInterval(() => { if (document.hidden || paused || busy || calm() || symbols) return; beat = (beat + 1) % 4; wake(); }, BREATH_MS); }
   function rest(code: number, sq: number): Actor { const { x, y } = cell(sq); return { code, x, y, dx: 0, dy: 0, lift: 0, flip: false, look: 'plain', gone: 0, hidden: false }; }
   const lay = (a: Actor) => { a.look = 'fallen'; a.flip = a.x > 3; a.crouch = true; a.dx = 0; };
   function sync(): void {
     sparks = []; props = []; ground = []; covers.clear(); gait = {}; if (cache.size > 400) cache.clear(); shake = { x: 0, y: 0 }; actors = [];
     if (!position) return;
+    if (art) measure(); // the page may have moved the board
     const held = shields();
     position.board.forEach((code, sq) => { if (code) { const a = rest(code, sq); for (const kind of held.get(sq) ?? []) { if (kind === 'freeze') { a.look = 'ice'; a.crouch = false; } cover(a, kind); } if (fallen?.square === sq && fallen.code === code) lay(a); actors.push(a); } });
     wake();
@@ -293,10 +295,10 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   const stops = new Set<() => void>(), endRuns = () => { for (const stop of [...stops]) stop(); };
   /** Run `draw` from 0 to 1. False: the move ended early. */
   /** All the running parts of a move go on together, and the board is drawn one time for each frame. */
-  const steps = new Set<(now: number) => void>(); let ticking = false;
+  const steps = new Set<(now: number) => void>(); let ticking = false, tickFrame = 0;
   function onFrame(now: number): void {
     try { for (const step of [...steps]) step(now); if (!disposed) render(); }
-    finally { ticking = steps.size > 0 && !disposed; if (ticking) requestAnimationFrame(onFrame); } // a fault in one drawing does not stop the board
+    finally { ticking = steps.size > 0 && !disposed; if (ticking) tickFrame = requestAnimationFrame(onFrame); } // a fault in one drawing does not stop the board
   }
   function run(ms: number, own: number, draw: (t: number, elapsed: number) => void, until?: { end: boolean }): Promise<boolean> {
     if (own !== generation || disposed) return Promise.resolve(false); // the move was skipped
@@ -309,7 +311,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
         if (!paused) { elapsed += Math.min(now - last, 100) / rate(); tick = now; } // the speed can change during a move
         last = now; try { draw(clamp(elapsed / ms), elapsed); } finally { if (elapsed >= ms) end(true); }
       };
-      steps.add(step); if (!ticking) { ticking = true; requestAnimationFrame(onFrame); }
+      steps.add(step); if (!ticking) { ticking = true; cancelAnimationFrame(frame); frame = 0; tickFrame = requestAnimationFrame(onFrame); }
     });
   }
   /** Travel between two points in hops: one low hop for each square, or one high leap. */
@@ -577,7 +579,8 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
 
   const ready = loadPixelArt().then(image => { art = image; if (disposed) return; measure(); render(); canvas.style.visibility = ''; breathe(); });
   ready.catch(() => {});
-  const resize = new ResizeObserver(() => { if (art) render(); }); resize.observe(element);
+  const fit = () => { if (art) { measure(); render(); } }, resize = new ResizeObserver(fit); resize.observe(element);
+  window.addEventListener('resize', fit); // another pixel ratio keeps the element's size
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 
   return {
@@ -631,7 +634,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     mark(next) { marks = next; wake(); },
     select(square) { selected = square; wake(); },
     arrive() { /* the figures stand at once */ },
-    dispose() { disposed = true; generation++; endRuns(); releaseHold(); document.removeEventListener('visibilitychange', hide); sounds.stop(); clearInterval(breathTimer); cancelAnimationFrame(frame); resize.disconnect(); pointer?.dispose(); delete element.dataset.engine; element.replaceChildren(); },
+    dispose() { disposed = true; generation++; endRuns(); releaseHold(); document.removeEventListener('visibilitychange', hide); sounds.stop(); clearInterval(breathTimer); cancelAnimationFrame(frame); cancelAnimationFrame(tickFrame); resize.disconnect(); window.removeEventListener('resize', fit); pointer?.dispose(); delete element.dataset.engine; element.replaceChildren(); },
     flip(black) { flipped = black; floor = null; sync(); },
     setCoordinates(shown) { coordinates = shown; floor = null; wake(); },
   };

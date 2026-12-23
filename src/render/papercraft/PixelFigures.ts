@@ -109,7 +109,7 @@ class PixelFigures implements PixelStage {
     this.timer = window.setInterval(() => {
       if (!active() || scene.paused || !this.figures.size) return;
       this.beat = (this.beat + 1) % 4;
-      scene.requestRender();
+      this.stone.breathe();
     }, breathMs);
   }
 
