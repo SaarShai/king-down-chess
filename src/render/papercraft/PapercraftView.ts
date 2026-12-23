@@ -1064,7 +1064,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       // The knight's own armour landing plays already.
       if (thump && j.thump && !(name === 'knight' && armour)) cues.landThump();
     };
-    // Each King power and card on its own paper timeline (plus MirrorB shards when mirrored); a plain strike on the piece's own.
+    // Each King power and card on its own paper timeline (the old Mirror shards remain for boards without a stage); a plain strike on the piece's own.
     // A follow-up uses the piece's own walk or strike. The card opened on the first step.
     const powerVfxs = decrees.stage && !action.power && (tag === 'Firewall' || tag === 'Haste') ? [] : actionVfxList(rules, before, action, design);
     const mirrorVfx = powerVfxs.find(id => id === 'card-mirrorb') ?? null;
@@ -1080,7 +1080,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (cast.lead) await wait(cast.lead);
       if (!live()) return;
     }
-    const playMirror = () => { if (mirrorVfx && !mirrorShown && fx()) { mirrorShown = true; vfx.play(mirrorVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
+    const playMirror = () => { if (!cast && mirrorVfx && !mirrorShown && fx()) { mirrorShown = true; vfx.play(mirrorVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
     const burst = () => {
       cast?.hit(action.to);
       playMirror();
