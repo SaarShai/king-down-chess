@@ -4550,7 +4550,17 @@ function endGauntletAtHome() {
   leaveGauntlet();
   // Step back to the Home behind the puzzle. A new Home entry would leave the puzzle's entry behind it, and Back would
   // open the saved match there and start its clock.
-  if (shell.route.practice || shell.route.place === 'game') { shell.settled(shell.closeReading); return; }
+  if (shell.route.practice || shell.route.place === 'game') {
+    shell.settled(() => {
+      // The puzzle has taken its link out of its own entry. The Home behind it still has the link, so a reload would open it.
+      const left = new URL(location.href); left.searchParams.delete('try');
+      shell.closeReading();
+      shell.settled(() => {
+        if (shell.route.place === 'play' && !shell.route.practice) history.replaceState(history.state, '', location.pathname + left.search + location.hash);
+      });
+    });
+    return;
+  }
   home();
 }
 
