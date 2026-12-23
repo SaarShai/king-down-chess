@@ -135,7 +135,8 @@ export class Strike {
     if (ms >= (this.queen ? 490 : this.tier===2 ? 545 : this.knight || this.bow ? 440 : 370)) { this.relax(); return; }
     const { load, hit } = this.bow ? pressure(ms + this.bow.flight, this.lead - this.bow.flight) : pressure(ms, this.lead);
     const g = this.rehearsal ?? this.striker.hingeGroup, side = this.side;
-    const tip = weaponPoint(this.striker.currentBank);
+    // Control can give a bow to a spear carrier. Only the arrow reaches the target.
+    const tip = this.bow ? null : weaponPoint(this.striker.currentBank);
     const swing = tip && this.striker.currentBank?.kind==='attack';
     this.mirror = swing && this.knight ? -side : facingScale(this.striker.currentBank, this.x || (this.queen ? side : 0));
     if (this.paladin || swing && this.arm==='paper-lunge') this.mirror = Math.sign(this.x) || (this.leftRim ? -1 : side);

@@ -1,8 +1,11 @@
 import { expect, it } from 'vitest';
+import { Group, Vector3 } from 'three';
 import { GameRules } from '../../../game-rules';
 import { parseSq } from '../../../rules/engine';
 import { POWERS_BALANCED } from '../../../rules/rules';
 import { planMoveBeatSheet } from '../PaperCombat';
+import { TILE_SIZE } from '../types';
+import { Strike } from '../vfx/Strike';
 import { borrow, gallery, orbit } from './Borrow';
 
 const context=new GameRules({ ...POWERS_BALANCED,kings:[null,null],hands:[['Mimic','Control'],['Mimic','Control']] });
@@ -46,4 +49,17 @@ it('keeps the copy away from the real donor and both ends of the move',()=>{
   }
   const link=orbit(points[0],points[1],points[2],true);
   expect(link.end).toEqual(link.start);
+});
+
+it('keeps the painted spear on b1 while the borrowed arrow flies to d3',()=>{
+  const env={host:{renderer:{},flipped:false,allPieces:()=>[{square:0}]},ink:{}};
+  const anchors={foot:new Vector3(),impact:new Vector3(5,1,-5),victimFoot:new Vector3(5,0,-5)};
+  const shot={timeline:{id:'paper-shot'},anchors};
+  const knight={root:new Group(),currentBank:{id:'white-still',army:'white',character:'knight',kind:'still'}};
+  const pose=new Group();
+  const strike=new Strike(env as never,shot as never,knight as never,460,parseSq('b1'),parseSq('d3'),undefined,pose);
+  for (let t=-460;t<=160;t+=10) {
+    strike.update(t);
+    expect(Math.hypot(pose.position.x,pose.position.z)).toBeLessThan(TILE_SIZE/2);
+  }
 });

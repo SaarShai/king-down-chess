@@ -1099,7 +1099,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           if (piece==='paladin' && !(armed && gesture())) void mover.piece.play(stillFor(mover),{ immediate:true });
           const contactMs = (archer ? FEEL.archer.leadMs : 300) * factor();
           // The blow: the beat's held frame and thump; a Beast bite by its place in the chain (tiers 1, 2, 3).
-          const beat = contacts[i], tier = piece === 'beast' && step.kind !== 'shove' ? beastComboChoreography(combo + i) : null;
+          const beat = contacts[i], tier = piece === 'beast' && !ranged && step.kind !== 'shove' ? beastComboChoreography(combo + i) : null;
           const hit = { hitStopMs: tier?.hitStopMs ?? beat?.hitStopMs ?? chore.hitStopMs, thump: tier?.cameraThump ?? beat?.thump ?? chore.cameraThump, dir: beat?.dir };
           const swing = piece==='knight' || piece==='paladin';
           const flank = hit.dir && fallSpace(before.board, victimSq, scene.flipped, hit.dir, swing);
