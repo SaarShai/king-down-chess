@@ -3,7 +3,7 @@ import { GameRules } from '../../game-rules';
 import { checkersOf } from '../../move-text';
 import { cardLender } from '../../render/effects/card-action';
 import { boardStates } from '../../render/effects/states';
-import { colorOf, sqName, typeOf, type Move, type Position } from '../../rules/engine';
+import { K, colorOf, sqName, typeOf, type Move, type Position } from '../../rules/engine';
 import { pieces } from './texts';
 
 /** Name a matching neighbour from the position before Control moved the piece. */
@@ -14,6 +14,14 @@ export function controlReason(rules: GameRules, before: Position, move: Move, co
   const name = (sq: number) => pieces[typeOf(before.board[sq])].name;
   if (compact) return `The ${name(move.from)} copied the ${name(source)}.`;
   return `The ${name(move.from)} ${move.from === move.to ? 'shot' : 'moved'} like the ${name(source)} on ${sqName(source)}.`;
+}
+
+/** Use the position under the finger, including the last bite in an unfinished Beast chain. */
+export function enemyRule(rules: GameRules, pos: Position, square: number, short: string) {
+  const code = pos.board[square];
+  if (typeOf(code) === K && rules.inCheck({ ...pos, turn: colorOf(code) })) return 'You never capture the King. Trap him.';
+  const protection = mercyShield(rules, pos, square);
+  return protection ? protection + ' ' + short : short;
 }
 
 export function mercyShield(rules: GameRules, pos: Position, square: number) {

@@ -21,6 +21,13 @@ export function powerArc(id: string | null, from: number, to: number, flipped: b
   return { id, height, ms: wind ? 660 : earth ? 506 : 409, earth };
 }
 
+// These powers can change how a piece walks. Keep the cue under its moving
+// feet and finish it on arrival, before handing the board to the next player.
+const steps = ['card-march','dark-sink','dark-grip','mercy-hop','king-spirit'] as const;
+export function isPowerStep(id: string | null): id is typeof steps[number] {
+  return steps.some(step => step===id);
+}
+
 const elements = new Map<string, 'fire'|'shadow'|'sun'|'earth'|'wind'>([
   ['king-flame','fire'], ['card-strike','fire'], ['card-haste','fire'], ['card-burn','fire'],
   ['king-shadow','shadow'], ['death-touch','shadow'], ['dark-grip','shadow'], ['dark-sink','shadow'],
@@ -102,6 +109,22 @@ export const castElement: PaperPrimitiveBuilder = (track,{ink,lens}) => {
       const fire = kind==='fire', wind = kind==='wind', dark = kind==='shadow', earth = kind==='earth';
       const light = fire ? flame : dark ? violet : wind ? sky : amber;
       const core = wind ? pearl : dark ? pale : bone;
+      if (id==='stride') {
+        if (done || !inst.actor) return;
+        const { x,y,z } = inst.actor.root.position;
+        const fade = smooth(6*u)*smooth((1-u)*6);
+        floor.tile(x,z).spot(0,0,.61,.4,dark ? shade : earth ? 0x996436 : amber,.72*fade,dark ? 1 : .26);
+        air.at(x,y,z);
+        for (let j=0;j<10;j++) {
+          const { sign, k, s } = flecks[j];
+          const t = (2*u+.37*j)%1, a = 4*t*(1-t)*fade;
+          const dx = sign*(.19+t*.32), dy = (.08+.15*k)*4*t*(1-t);
+          if (earth) floor.spot(dx,.15*s,.21,.15,0xfac78c,.56*a,.65);
+          air.streak(dx,dy,sign*.07*k,s*.08,.023,earth ? 0xb17c48 : light,a,.87);
+          air.streak(dx,dy,sign*.043*k,s*.031,.012,core,.84*a);
+        }
+        return;
+      }
       air.at(p.x,p.y,p.z); floor.tile(p.x,p.z);
       if (track.type==='bits' || track.type==='puffs') {
         const deal = id==='deal', dust = track.type==='puffs';

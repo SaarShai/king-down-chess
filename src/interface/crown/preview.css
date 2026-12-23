@@ -56,6 +56,9 @@
   .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body:has(.play-result-numbers) .crown-print {
     grid-row: 2 / 4;
   }
+  .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body:has(.play-result-numbers):has(.rival-score) .crown-print {
+    grid-row-end: 5;
+  }
   .play-game .play-result[data-crowned]:not([data-fit~="numbers"]) .play-result-body:has(.crown-print):has(.play-result-numbers) > :is(.play-result-numbers,.play-result-cause) {
     max-width: calc(100% - 2 * var(--print-space));
   }

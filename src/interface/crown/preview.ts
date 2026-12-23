@@ -4,16 +4,20 @@ import { resultShareEnvironment, sharePayload } from '../play/result-share';
 import { shareAction } from '../play/result-share-control';
 import { captionOf, type Picture } from './share';
 import { drawPicture } from './postcard';
+import { printPng } from './encode';
 import { phonePicture, readyPicture } from './transfer';
 import './preview.css';
 
 /** Retain the PNG and a small copy for the button. The full-resolution backing
  * store can be released before the next game. */
 export async function thumbnail(body: HTMLElement, card: Picture, announce: (line: string) => void) {
+  // During a film the score is still under the painting. Let the board
+  // settle before building the print. A skipped or still result starts now.
+  if (body.closest('[data-finale=play]')) await new Promise(resolve => setTimeout(resolve, 320));
   if (!body.isConnected) return;
   const tall = phonePicture(innerWidth, innerHeight, matchMedia('(pointer: coarse)').matches);
   const source = document.createElement('canvas');
-  const png = await drawPicture(source, card, tall);
+  const png = await drawPicture(source, card, tall, printPng);
   if (!png || !body.isConnected) return;
   const print = document.createElement('canvas');
   print.width = 144;

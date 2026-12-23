@@ -6,7 +6,7 @@ import { Game } from '../../game';
 import { colorOf, parseSq } from '../../rules/engine';
 import { POWERS_BALANCED } from '../../rules/rules';
 import { armKey, DraftTurn, isDirect } from './turn';
-import { readingText, text } from './texts';
+import { cardCondition, cardLine, readingText, text } from './texts';
 import { ObsoleteAction } from '../people/server';
 
 const file = new URL('./main.ts', import.meta.url);
@@ -93,6 +93,39 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   cancel.onPress();
   expect(draft.armed).toBeNull();
   expect(card.control.focus).toHaveBeenCalled();
+});
+
+it('explains a locked card above the hand, its condition once below, and keeps it locked during the reply', () => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['Burn'], []] });
+  const draft = new DraftTurn(game), short = cardLine('Burn');
+  const shown = { name: 'Burn', key: 'burn', card: 0, side: 0, subject: { kind: 'card', id: 'Burn' } };
+  const scope = {
+    draft, game, player: 0, shown, thinking: false, onlineActive: false, ended: false, fault: null, arrangement: null,
+    writer: { warning: '' }, quietLine: () => undefined,
+    selected: null, inspected: null, gauntletActive: false, trySpotlight: null, choice: [], playingAction: null, notice: cardCondition(draft, 'Burn'),
+    armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
+    checkLines: () => ({ mine: false, lines: [] }), controls: { help: { textContent: '' }, setSlip: vi.fn() },
+    line: (_kind: string, words: string) => words, closeX: vi.fn(), subjectModel: () => ({ short }), gameWords: (s: string) => s,
+  };
+  bind(['readerModel', 'updateTurnSlip', 'resourceLocked'], scope);
+  const page = scope as typeof scope & {
+    readerModel(): { primary: string[]; secondary: string[] };
+    updateTurnSlip(): void;
+    resourceLocked(res: typeof shown, spent: boolean): boolean;
+  };
+  const { primary, secondary } = page.readerModel();
+  expect(primary[0] ?? secondary[0]).toBe(short);
+  page.updateTurnSlip();
+  expect(scope.controls.setSlip).toHaveBeenCalledWith('Burn', 'No enemy stands on those squares.', undefined);
+  expect(page.resourceLocked(shown, false)).toBe(true);
+  page.thinking = true;
+  expect(page.resourceLocked(shown, false)).toBe(true);
+  page.thinking = false;
+  game.load(game.context.fromFen('7k/6pp/8/8/3p4/8/5PPP/3R2K1 w - - 0 9'));
+  expect(page.resourceLocked(shown, false)).toBe(true);
+  expect(cardCondition(draft, 'Burn')).toBe('Burn adds no legal capture there.');
+  game.load(game.context.fromFen('7k/6pp/8/8/3p4/8/5PPP/R5K1 w - - 0 9'));
+  expect(page.resourceLocked(shown, false)).toBe(false);
 });
 
 it('shows the opponent’s paintings in deal order and keeps the rule for a used card readable', () => {

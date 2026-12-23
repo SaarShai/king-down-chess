@@ -46,10 +46,16 @@ function crest(host: HTMLElement, name: 'triumph' | 'requiem' | 'accord' | 'yiel
   return art;
 }
 
-export function crownResult(card: HTMLElement, won: boolean, kings: Monarchs) {
+export function crownResult(card: HTMLElement, won: boolean, kings: Monarchs, covered = false) {
   const title = card.querySelector('h3')!;
   card.dataset.crowned = '';
   crest(title, won ? 'triumph' : 'requiem', title.textContent!, kings);
+  // Layout the frame first. Tapping the film also releases the text
+  // immediately, even before the next frame.
+  if (covered) {
+    card.dataset.mounting = '';
+    requestAnimationFrame(() => { delete card.dataset.mounting; });
+  }
 }
 
 /** The real result and its controls are available even if the painting never arrives. */

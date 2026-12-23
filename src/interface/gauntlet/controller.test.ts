@@ -16,10 +16,15 @@ describe('the Gauntlet seams of main.ts', () => {
   it('a Gauntlet battle writes its run, never the saved game or its settings', () => {
     expect(main).toMatch(/gauntletActive \? void gauntletRun\?\.moved\(game, draft\) : writer\.game\(/);
     expect(main).toMatch(/if \(gauntletActive\) return; \/\/ a Gauntlet battle keeps the settings/);
-    expect(main).toMatch(/const back = gauntletActive \|\| markResult\(/);
+    expect(main).toMatch(/const back = gauntletActive \|\| resultSeen;/);
+    // The result mark and the score against the Bot kings belong to a normal game only.
+    expect(main).toMatch(/function rememberSoloResult\(\) \{\n  if \(onlineActive \|\| gauntletActive\) return;\n[^]{0,200}markResult\(record\)/);
+    expect(main.match(/\bmarkResult\(/g)).toHaveLength(1);
     expect(main).toMatch(/gameBotOptions\(current, gauntletSkill \?\? SKILLS\[gameLevel\]/);
     // Only the short lessons, which carry data-seal, and the Daily trap keep the board between two positions.
     expect(main).toMatch(/const keep = fromHome \|\| freshDraft \|\| gauntletActive && !screen\?\.dataset\.seal && !trap \? undefined : board;/);
+    // A change of board style opens a new table, like a start from Home.
+    expect(main).toMatch(/const \{ keep, trap \} = retainedBoard\(fromHome \|\| nextStyle, !!freshDraft, !!keepBoard\);/);
   });
   it('the link test matches the run parser', () => {
     const link = new RegExp(/\/(\[\?&\]\(\?:daily\|gauntlet\|gauntletTest\|puzzles\)=[^/]+)\/\.test\(location\.search\)/.exec(main)![1]);
