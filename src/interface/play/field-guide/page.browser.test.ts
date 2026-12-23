@@ -86,6 +86,55 @@ test('the Guide separates its axes and tabs from Limit to Watch demo to one grid
       const labels = page.locator('.fg-rail[data-section="piece"] strong');
       expect((await labels.allTextContents()).sort()).toEqual(['Archer', 'Beast', 'Bishop', 'Guard', 'King', 'Knight', 'Maester', 'Ogre', 'Paladin', 'Pawn', 'Queen', 'Rook']);
       expect(await labels.filter({ visible: true }).count()).toBe(12);
+
+      // Only Watch demo repeats. A marked square remains a single, immediate step.
+      const clock = new Date('2026-12-23T12:00:00Z');
+      await page.clock.install({ time: clock });
+      await page.clock.pauseAt(new Date(clock.getTime() + 1000));
+      const choose = (name: string) => page.getByRole('button', { name, exact: true }).evaluate(b => (b as HTMLButtonElement).click());
+      const frame = () => grid.getAttribute('data-frame');
+      await choose('Example');
+      await choose('Watch demo');
+      await page.clock.runFor(500);
+      expect(await frame()).toBe('0');
+      await page.clock.runFor(600);
+      expect(await frame()).toBe('1');
+      expect(await grid.locator('.fg-shot').count()).toBe(1);
+      await page.clock.runFor(1500);
+      expect(await frame()).toBe('1');
+      await page.clock.runFor(600);
+      expect(await frame()).toBe('0');
+      await choose('Stop demo');
+      await page.clock.runFor(1800);
+      expect(await frame()).toBe('0');
+      expect(await play.count()).toBe(1);
+      await choose('Limit');
+      await choose('Watch demo');
+      await page.clock.runFor(1100);
+      expect(await frame()).toBe('1');
+      await page.clock.runFor(1000);
+      expect(await frame()).toBe('2');
+      await choose('Example');
+      await page.clock.runFor(2300);
+      expect(await frame()).toBe('0');
+      expect(await play.count()).toBe(1);
+
+      await page.evaluate(() => {
+        const { fieldGuide } = window as unknown as typeof import('./page');
+        document.body.replaceChildren(fieldGuide('Live cards', 'card/Burn', () => {}));
+      });
+      await choose('Watch demo');
+      await page.clock.runFor(1000);
+      expect(await grid.locator('.fg-trail, .fg-flame').count()).toBe(2);
+      await choose('Stop demo');
+      expect(await grid.locator('.fg-trail, .fg-flame, .fg-ghost').count()).toBe(0);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await choose('Watch demo');
+      await page.clock.runFor(3500);
+      expect(await frame()).toBe('1');
+      expect(await grid.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+      expect(await grid.locator('.fg-trail, .fg-flame').count()).toBe(0);
+      expect(await page.getByRole('button', { name: 'Replay' }).count()).toBe(1);
     } finally { await browser.close(); }
   } finally { await server.close(); }
 }, 60_000);
