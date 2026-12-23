@@ -61,7 +61,8 @@ export function setPuzzles(n: number): [TacticPuzzle, TacticPuzzle, TacticPuzzle
   }) as [TacticPuzzle, TacticPuzzle, TacticPuzzle];
 }
 
-export const DAILY_PUZZLES_SITE = 'https://kingdown.dev/?daily=1';
+/** The Daily's own page (tools/link-faces.mjs): its link picture, then the puzzles. */
+export const DAILY_PUZZLES_SITE = 'https://kingdown.dev/daily.html';
 /** 🥇 a clean seal, 🥈 a seal after a retry, ⬜ a puzzle not solved yet. */
 export const sealGrid = (results: readonly SealResult[]): string =>
   Array.from({ length: PUZZLES_PER_SET }, (_, i) => results[i] === 'clean' ? '🥇' : results[i] === 'retry' ? '🥈' : '⬜').join('');

@@ -296,7 +296,6 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   dailyDescription.id = 'home-daily-description'; dailyDescription.hidden = true;
   dailyBtn.append(dailyDescription);
   dailyBtn.setAttribute('aria-describedby', dailyDescription.id);
-  view.daily(modes, dailyBtn, dailyDescription, d.dailyResumeLabel);
   const gauntletBtn = button('Gauntlet', { onPress: () => d.onGauntlet(gauntletBtn) });
   gauntletBtn.classList.add('home-top-btn', 'home-gauntlet-btn');
   const resumeRun = typeof d.resumeGauntlet === 'boolean'
@@ -307,6 +306,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   dayName.textContent = 'Daily';
   dayName.append(el('span', 'kd-sr', ' Puzzles'));
   dailyBtn.prepend(mark('calendar'));
+  view.daily(modes, dailyBtn, dailyDescription, d.dailyResumeLabel); // after the name: the streak stands beside it
   modes.append(friend, dailyBtn, learn, guide, gauntletBtn);
   const settingsBtn = button(text.settings, { onPress: () => d.onSettings(settingsBtn) });
   settingsBtn.classList.add('home-top-btn', 'home-settings-btn');

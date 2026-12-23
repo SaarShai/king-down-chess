@@ -1,33 +1,37 @@
-import { SHARE_URL, resultShareEnvironment, type ShareEnv, type ShareOutcome, type ShareResult } from '../play/result-share';
+import { resultShareEnvironment, type ShareEnv, type ShareOutcome, type ShareResult } from '../play/result-share';
 
 /** A single file for a single press. Prepare and test the exact payload before
- * showing the control, so even a slow device can share within the tap. */
-export function readyPicture(outcome: ShareOutcome, png: Blob, text?: string, env: ShareEnv = resultShareEnvironment()) {
-  const name = 'king-down-' + outcome + '.png';
+ * showing the control, so even a slow device can share within the tap. The words and
+ * the link go with the picture, and also alone where the browser cannot share files. */
+export function readyPicture(outcome: ShareOutcome, picture: Blob, { text, url }: { text: string; url: string }, env: ShareEnv = resultShareEnvironment()) {
+  const name = 'king-down-' + outcome + '.jpg', title = 'King Down';
   let payload: ShareData | undefined;
   if (env.share && env.canShare && typeof File === 'function') {
     try {
-      const file = new File([png], name, { type: 'image/png' });
-      const data = { title: 'King Down', files: [file], url: SHARE_URL, ...(text ? { text } : {}) };
+      const file = new File([picture], name, { type: 'image/jpeg' });
+      const data = { title, files: [file], text, url };
       if (env.canShare(data)) payload = data;
       else {
-        const plain = { title: data.title, files: data.files, text: text ? text + '\n' + SHARE_URL : SHARE_URL };
+        const plain = { title, files: data.files, text: text + '\n' + url };
         if (env.canShare(plain)) payload = plain;
       }
-    } catch { /* The browser can still save the image locally. */ }
+    } catch { /* The words and the link can still go. */ }
   }
   return {
     native: !!payload,
     async send(): Promise<ShareResult> {
-      if (payload && env.share) {
-        try { await env.share(payload); return 'shared'; }
+      if (env.share) {
+        try { await env.share(payload ?? { title, text, url }); return 'shared'; }
         catch (err) {
           if ((err as { name?: string } | null)?.name === 'AbortError') return 'cancelled';
-          return 'failed';
+          if (payload) return 'failed';
         }
       }
-      try { return env.download?.(png, name) ? 'downloaded' : 'failed'; }
+      // No sheet: copy the words and the link, then save the picture beside them. Never the picture alone.
+      try { if (!await env.copy?.(text + ' ' + url)) return 'failed'; }
       catch { return 'failed'; }
+      try { env.download?.(picture, name); } catch { /* The link is copied. */ }
+      return 'copied';
     },
   };
 }

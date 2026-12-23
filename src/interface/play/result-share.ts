@@ -5,6 +5,9 @@
  * browser can share files, and copies the text where it cannot. No storage.
  */
 import { copyText } from '../../clipboard';
+import { GameRules } from '../../game-rules';
+import { checkersOf } from '../../move-text';
+import { SCENES, TRY_PIECES, type TryPiece } from '../finish/scenes';
 import { kingDisplayName } from '../../king-label';
 import { POWER_NAME } from '../../powers-ui';
 import { A, B, G, K, L, LETTERS, M, N, O, P, Q, R, S, colorOf, moveNumber, typeOf, type Color, type KingChoice, type Move, type PieceType, type Position, type Status } from '../../rules/engine';
@@ -35,6 +38,8 @@ export interface ResultShareSummary {
   level?: Level;
   /** 'person' for an online game. Default: the computer. */
   opponent?: 'computer' | 'person';
+  /** The piece link that the shared result opens. */
+  scene?: TryPiece;
 }
 
 /** The new pieces, in the order of the piece sheet. */
@@ -102,6 +107,8 @@ export interface FinishedGame {
   status: Status | string;
   backRank: string;
   history: readonly { pos: Position; move: Move }[];
+  /** The rules in force (Game.context). Default: the standard rules. */
+  context?: GameRules;
 }
 
 /** The new piece that `player` moved most; captures break a tie. Null when no new piece moved. */
@@ -119,6 +126,18 @@ export function signatureOf(history: FinishedGame['history'], player: Color): Pi
 }
 
 /**
+ * The piece link that a shared checkmate opens: a piece with a link that gives the check, else the one whose action
+ * opened it (a Maester swap, an Ogre push, a Paladin that left the board), else the Beast.
+ */
+export function sceneOf({ pos, history, context = new GameRules() }: FinishedGame): TryPiece {
+  const types = checkersOf(context, pos).map(check => typeOf(pos.board[check.sq]));
+  const last = history.at(-1);
+  const moved = last && !last.move.drop && !last.move.pass ? last.pos.board[last.move.from] : 0;
+  if (moved && colorOf(moved) === last!.pos.turn) types.push(typeOf(moved));
+  return types.map(type => TRY_PIECES.find(piece => SCENES[piece].type === type)).find(Boolean) ?? 'beast';
+}
+
+/**
  * The summary of a finished game for the player. `resigned` is the side that resigned (Stored save.resigned).
  * Null for a game that is still in play.
  */
@@ -131,12 +150,12 @@ export function summaryOfGame(game: FinishedGame, player: Color, extra: { resign
   const base = { turns: last ? moveNumber(last) : 0, army, king: extra.king ?? null, signature: signatureOf(game.history, player), level: extra.level, opponent: extra.opponent ?? 'computer' } as const;
   if (result) {
     const ending = result.reason === 'resignation' ? 'resign' : result.reason === 'history' ? 'other' : result.reason;
-    return { ...base, outcome: result.winner == null ? 'draw' : result.winner === player ? 'win' : 'loss', ending };
+    return { ...base, outcome: result.winner == null ? 'draw' : result.winner === player ? 'win' : 'loss', ending, scene: ending === 'checkmate' ? sceneOf(game) : 'beast' };
   }
-  if (resigned !== null) return { ...base, outcome: resigned === player ? 'loss' : 'win', ending: extra.timedOut && resigned === player ? 'timeout' : 'resign' };
-  if (game.status === 'checkmate') return { ...base, outcome: game.pos.turn === player ? 'loss' : 'win', ending: 'checkmate' };
+  if (resigned !== null) return { ...base, outcome: resigned === player ? 'loss' : 'win', ending: extra.timedOut && resigned === player ? 'timeout' : 'resign', scene: 'beast' };
+  if (game.status === 'checkmate') return { ...base, outcome: game.pos.turn === player ? 'loss' : 'win', ending: 'checkmate', scene: sceneOf(game) };
   const ending = (['stalemate', 'draw50', 'drawRepetition', 'drawMaterial'] as const).find(e => e === game.status) ?? 'stalemate';
-  return { ...base, outcome: 'draw', ending };
+  return { ...base, outcome: 'draw', ending, scene: 'beast' };
 }
 
 /** Light's first rank as letters; a missing square reads as a pawn-free gap and is skipped. */
