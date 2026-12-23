@@ -40,6 +40,8 @@ try {
     const { page, context } = await open(390, 844, 'pieces');
     const driver = releaseDriver(page, NEXT);
     await driver.openHome(); await driver.openSoloSetup();
+    // "Add powers & cards" now turns both on (3d3f1724a): turn them off again for this case.
+    for (const name of ['Powers', 'Cards']) await page.getByRole('switch', { name, exact: true }).uncheck();
     await page.getByRole('button', { name: /^You · White\. Change king$/ }).click();
     const note = page.locator('dialog[open] .power-rule');
     await note.waitFor();
