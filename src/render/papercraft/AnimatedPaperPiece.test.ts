@@ -1160,15 +1160,26 @@ describe('frameless and piecescale defaults (Option B: frameless + 1.25x)', () =
     const charcoal = shader.uniforms.uCharcoal;
     const archer = charcoal.value;
     expect(archer).toBeGreaterThan(0);
+    expect(shader.uniforms.uShade.value).toBe(1);
     void p.play({ ...IDLE, character: 'pawn' });
     p.update(1 / 60);
     expect(charcoal.value).toBeGreaterThan(archer);
+    expect(shader.uniforms.uShade.value).toBe(0);
     void p.play({ ...IDLE, character: 'pawn', army: 'white' });
     p.update(1 / 60);
     expect(charcoal.value).toBe(0);
+    for (const army of ['white', 'black'] as const) {
+      const portrait = bank('maester-' + army, 'still', [0], 1, { character: 'maester', army });
+      await p.preload([portrait]);
+      void p.play(portrait);
+      p.update(1 / 60);
+      expect(p.currentBank).toBe(portrait);
+      expect(shader.uniforms.uShade.value).toBe(army === 'black' ? 1 : 0);
+    }
     void p.play({ ...IDLE, character: 'symbol' });
     p.update(1 / 60);
     expect(charcoal.value).toBe(0);
+    expect(shader.uniforms.uShade.value).toBe(0);
     p.dispose();
   });
 

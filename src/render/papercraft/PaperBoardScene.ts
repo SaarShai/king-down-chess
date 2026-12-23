@@ -10,7 +10,7 @@ import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
 import { CARD_THICKNESS, DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, FOOT_OFFSET_Z, sharedSpriteCache, UNITS_PER_BOARD_PX, type SpriteTextureCache } from './AnimatedPaperPiece';
 import { inlay, landing } from './Stonework';
 import { sunset } from './Sunset';
-import { footLight, addFootLight } from './FootLight';
+import { footLight, addFootLight, type GroundedPiece } from './FootLight';
 import type { BoardFit } from './BoardFit';
 import { CAMERA_PITCH_DEG, DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE, Y_SCALE_RANGE } from './CardPose';
 import { BOARD_HALF, BOARD_SIZE, BOARD_Y, PAPER_BG, springImpulse, squareToWorld, TILE_SIZE, type DeviceProfile, type PaperPieceHandle, type PaperSceneHost } from './types';
@@ -122,7 +122,7 @@ export function pageColorOf(el: Element | null | undefined): string {
 }
 
 /** A piece the scene can rise and tick (AnimatedPaperPiece). */
-interface ScenePiece extends PaperPieceHandle {
+interface ScenePiece extends GroundedPiece {
   /** The hinge: 0 lying flat, 1 standing. */
   readonly hingeP?: number;
   update?(dt: number): boolean;
@@ -496,7 +496,7 @@ export class PaperBoardScene implements PaperSceneHost {
 
   // ----- pieces and ticks ------------------------------------------------------------------------------------------
   /** The options an AnimatedPaperPiece on this board needs: new AnimatedPaperPiece({ ...scene.pieceOptions(), square, pieceCode, bank }). */
-  pieceOptions(): { paper: PaperTextureSet; cache: SpriteTextureCache; requestRender: () => void; reducedMotion: boolean; contactShadow: boolean; mobile: boolean; frameless: boolean; unitsPerBoardPx: number; cardLean: number; yScale: number } {
+  pieceOptions(symbol = false): { paper: PaperTextureSet; cache: SpriteTextureCache; requestRender: () => void; reducedMotion: boolean; contactShadow: boolean; mobile: boolean; frameless: boolean; unitsPerBoardPx: number; cardLean: number; yScale: number } {
     // the scene draws every foot's contact shade itself (footAo), so the pieces need no blot of their own
     return {
       paper: this.paper,
@@ -507,8 +507,8 @@ export class PaperBoardScene implements PaperSceneHost {
       mobile: this.isMobileTier,
       frameless: this.frameless,
       unitsPerBoardPx: UNITS_PER_BOARD_PX * this.pieceScale,
-      cardLean: this.cardLean,
-      yScale: this.yScale,
+      cardLean: symbol ? VIEW.pitch : this.cardLean,
+      yScale: symbol ? 1 : this.yScale,
     };
   }
 
@@ -519,8 +519,8 @@ export class PaperBoardScene implements PaperSceneHost {
     this.pieces.add(p);
     this.boardGroup.add(p.root);
     const type = typeOf(p.pieceCode);
-    if (type === R || type === O) {
-      // Measure the resting art once. A moving frame can be wider, and a piece symbol can be smaller.
+    if ((type === R || type === O) && p.currentBank?.character !== 'symbol') {
+      // Only the resting figures set the shoulder limits. A moving frame can be wider.
       const frame = p.cardMesh.geometry;
       if (!frame.boundingBox) frame.computeBoundingBox();
       const bounds = frame.boundingBox!, reach = Math.max(-bounds.min.x, bounds.max.x);
@@ -645,6 +645,11 @@ export class PaperBoardScene implements PaperSceneHost {
   }
 
   private scaleStandee(piece: ScenePiece, compact: boolean): void {
+    // Discs face the camera squarely. The figure's shoulder limits would squash its icon.
+    if (piece.currentBank?.character === 'symbol') {
+      piece.hingeGroup.scale.x = piece.hingeGroup.scale.y = COMPACT_STANDEE_WIDTH;
+      return;
+    }
     // Limit how far the card leans over the rank behind it. Art, hit mesh and pin share this foot.
     piece.root.scale.z = compact ? COMPACT_DEPTH : STANDEE_DEPTH;
     // The depth squeeze foreshortens the painted portrait. Compensate its width at the same
@@ -1121,7 +1126,8 @@ export class PaperBoardScene implements PaperSceneHost {
       const { x, z } = p.root.position;
       const far = clampTo((x * sin - z * cos) / BOARD_HALF, 0, 1);
       const k = 1 - far * (this.compact ? .05 : .08);
-      p.root.scale.set(k, k, k * (this.compact ? COMPACT_DEPTH : STANDEE_DEPTH));
+      if (p.currentBank?.character === 'symbol') p.root.scale.setScalar(1);
+      else p.root.scale.set(k, k, k * (this.compact ? COMPACT_DEPTH : STANDEE_DEPTH));
       if (stand < 0.05) continue;
       addFootLight(ao, p, stand, BOARD_Y + this.getTileLift(p.square), sin, cos);
       if (bases && stand >= 0.5 && p.square >= 0 && p.square < 64) {
