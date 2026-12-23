@@ -223,6 +223,7 @@
   position: static; display: grid; justify-items: start; width: auto; height: auto; overflow: visible; clip-path: none;
 }
 .play-game[data-rival] .play-opp .play-power-coin { display: grid; width: 24px; height: 24px; }
+.play-game[data-rival] .play-opp .play-power-coin:has(.play-power-notch:nth-child(3)) { margin-right: 8px; }
 .play-game[data-rival] .play-opp .play-power [data-button-label] { font-size: 15px; }
 .play-game[data-rival] .play-opp .play-rival-cards { margin-left: auto; }
 .play-game[data-rival][data-form=wide] .play-opponent-group:has(.play-power) .play-opponent-name {

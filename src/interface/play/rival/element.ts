@@ -1,4 +1,5 @@
 import type { DramaMove } from '../drama';
+import { hasDecree } from '../cast';
 import { cue, orderFlight, orderLight, type Point } from './order';
 
 interface Paintings { release: string; guard?: string; charge: string | null }
@@ -15,6 +16,13 @@ export function signal(move: DramaMove, earth: boolean) {
   if (move.cast) return 'cast';
   if (move.captured.length) return 'attack';
   return earth && move.piece && move.from !== move.to ? 'advance' : null;
+}
+
+/** A king who stands up on the board receives his own cue before he sends the piece. */
+export function source(move: DramaMove) {
+  return move.cast?.kind === 'power' && hasDecree(move.cast.name)
+    ? `.play-square[aria-label$=" ${move.by ? 'Black' : 'White'} King"]`
+    : `.play-square[data-square="${move.from}"]`;
 }
 
 /** A cast passes above the name. An order from the lowered hand follows the brass rule below it. */
@@ -128,7 +136,7 @@ export function caster(table: HTMLElement, root: HTMLElement, armour: HTMLElemen
         { transform: 'none', offset: .39 }, { transform: 'none', offset: .82 },
         { transform: begin, opacity: 1 }], duration));
     if (kind === 'advance') return true;
-    const cell = table.querySelector<HTMLElement>(`.play-square[data-square="${move.from}"]`);
+    const cell = table.querySelector<HTMLElement>(source(move));
     const box = root.getBoundingClientRect(), field = table.getBoundingClientRect();
     const piece = cell?.getBoundingClientRect();
     const row = root.parentElement!.getBoundingClientRect();
