@@ -6,14 +6,14 @@ import { tileGlints } from '../vfx/Backwash';
 import { arc, clamp, ramp, type Point } from './path';
 
 export const FIRE = '/ui/decree/embers.webp';
-export const BURN = '/ui/cards/burn.webp';
+export const painting = (name: string) => '/ui/cards/' + name.toLowerCase() + '.webp';
 const seeds = Array.from({ length: 52 }, (_,i) => {
   const a = i*2.39996323;
   return { x: Math.cos(a), y: Math.sin(a), speed: .5+.46*Math.sin(73*i), size: .6+.4*Math.cos(1.74*i) };
 });
 
 /** Draw a hot core travelling along a jet, then let the tail chase the head. */
-function pour(p: Paint, a: Point, b: Point, bend: number, travel: number, width: number) {
+export function pour(p: Paint, a: Point, b: Point, bend: number, travel: number, width: number) {
   const head = ramp(travel), tail = ramp((travel-1.03)/.7);
   if (head<=tail) return;
   const fade = ramp(travel*5)*(1-ramp((travel-1.26)/.47));
@@ -35,7 +35,7 @@ function pour(p: Paint, a: Point, b: Point, bend: number, travel: number, width:
 }
 
 /** Burn's painting and the actual attacker share one line of fire. */
-export function openBurn(p: Paint, piece: PaperPieceHandle | undefined, from: number, to: number, ms: number) {
+export function openBurn(p: Paint, piece: PaperPieceHandle | undefined, from: number, to: number, ms: number, name: string) {
   const begin = p.at(from), end = p.at(to);
   const actor = piece ? p.point(piece.root.position.x,piece.root.position.y,piece.root.position.z) : begin;
   const f = p.ink.air, floor = p.ink.floor, rise = ramp(ms/156), out = ramp((ms-481)/263);
@@ -44,7 +44,7 @@ export function openBurn(p: Paint, piece: PaperPieceHandle | undefined, from: nu
   const side = begin.y>1 ? -1 : 1;
   const w = 5.73+.48*rise+.28*clamp(ms/500), h = w*.475;
   const x = -.13*end.x, y = side*(2.61+.25*rise);
-  p.mural.show(p.get(BURN),x,y,w,h,.04+.96*rise,out,.98*light);
+  p.mural.show(p.get(painting(name)),x,y,w,h,.04+.96*rise,out,.98*light);
   const source = { x:x+.021*w, y:y-.25*h };
   const direction = Math.sign(begin.x-end.x) || 1;
   const catchAt = { x:actor.x+direction*.35, y:actor.y+.13 };

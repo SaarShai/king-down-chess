@@ -14,7 +14,7 @@ import { peopleServer } from '../people/server';
 import { lastReplySteps, replayController, undoReplayState } from './replay';
 import { timeUpLine } from '../people/host/games';
 import { refusalReason } from './help/reasons';
-import { castOf } from './cast';
+import { castOf, decreeOf } from './cast';
 import { stateMarks } from './marks';
 import { DraftTurn } from './turn';
 
@@ -60,6 +60,7 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
     addEventListener: (_: string, run: () => void, { signal }: { signal: AbortSignal }) => { listeners.add(run); signal.addEventListener('abort', () => listeners.delete(run)); },
   };
   const scope = {
+    boardStyle: 'classic', decreeOf,
     receiveOnline(_state: PeopleState) {}, undoOrReplay() {}, tap(_square: number) {},
     saveBlocked: () => false, gauntletActive: false, gauntletPrompt: null, gauntletRun: null, gauntletSkill: null, gauntletBoss: null,
     onlineActive: true, onlineState: previous, shownRevision: mount ? -1 : previous.view!.revision,
