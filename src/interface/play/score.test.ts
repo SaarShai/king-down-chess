@@ -121,3 +121,15 @@ it('answers a moment only in a match that can be heard', async () => {
   score.answer('power');
   expect(calls.answer).toHaveBeenCalledOnce();
 });
+
+it('keeps music off a slow link until the player asks for it', async () => {
+  screen();
+  vi.stubGlobal('navigator', { connection: { effectiveType: '3g' } });
+  const score = soundtrack(true);
+  score.gesture();
+  await vi.dynamicImportSettled();
+  expect(calls.play).not.toHaveBeenCalled();
+  score.set(true);
+  await vi.dynamicImportSettled();
+  expect(calls.play).toHaveBeenLastCalledWith('menu');
+});

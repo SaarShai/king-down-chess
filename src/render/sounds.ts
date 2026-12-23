@@ -56,6 +56,8 @@ export function boardSounds() {
     beastChain(combo = 0) { playChainHit(combo,true); if (!growling && combo <= 0) signature.beastSnarl(); growling = false; },
     paladinSacrifice: signature.paladinSacrifice,
     landThump: signature.landThump,
+    promote: signature.promote,
+    castle: signature.castle,
     swapWhoosh: signature.swapWhoosh,
     /** The elemental cue of a king: 'Flame', 'frost', 'king-mud' and so on. An unknown name is silent. */
     kingElement(kingId: string) {
@@ -85,7 +87,7 @@ export function boardSounds() {
       const live = () => current() && own === round;
       return {
         start() {
-          if (animated && movement && live() && !hidden()) playback = cue(movement === 'bishopMove' ? playArmour(movement) : playArmour(movement, true));
+          if (animated && movement && live() && !hidden()) playback = cue(movement === 'bishopMove' || movement === 'shadowKingMove' ? playArmour(movement) : playArmour(movement, true));
         },
         /** The blow lands. With `handledByScene`, the scene plays its own hit sound, so this one stays silent. */
         contact(handledByScene = false, opts: ContactOptions = {}) {

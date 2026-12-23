@@ -28,16 +28,18 @@ export class Music {
   private idle?: ReturnType<typeof setTimeout>;
   private expires = 0;
   private quiet = false;
-  private low = 0;
+  private blow = 0;
+  private speech = 0;
 
   constructor(readonly ctx: AudioContext) {
     this.output = ctx.createGain();
     this.output.connect(soundOutput(ctx));
     const blows = onAccent((seconds, cue) => {
-      this.duck(Math.min(.85, Math.max(.19, seconds * .62)));
+      this.blow = Math.max(this.blow, ctx.currentTime + Math.min(.85, Math.max(.19, seconds * .62)));
+      this.duck();
       if (cue === 'check-horn') this.answer('check');
     });
-    const words = onSpeech(seconds => this.duck(seconds));
+    const words = onSpeech(seconds => { this.speech = ctx.currentTime + seconds; this.duck(); }); // 0: the voice was cut
     this.unsubscribe = () => { blows(); words(); };
   }
   private unsubscribe: () => void;
@@ -80,10 +82,10 @@ export class Music {
   }
 
   /** Step back for a blow or a voice. The longer of two overlapping reasons wins. */
-  private duck(seconds: number) {
+  private duck() {
     if (!this.band || this.requested !== 'match') return;
     const gain = this.output.gain, now = this.ctx.currentTime;
-    const current = gain.value, release = this.low = Math.max(this.low, now + seconds);
+    const current = gain.value, release = Math.max(this.blow, this.speech, now + .032);
     gain.cancelScheduledValues(now);
     gain.setValueAtTime(current, now);
     gain.linearRampToValueAtTime(.59, now + .032);
@@ -121,7 +123,7 @@ export class Music {
     this.requested = place;
     this.armIdle();
     if (this.band?.place === place) {
-      this.library.cancel();
+      void this.library.prepare(scores[place]).catch(() => {}); // cancels the other place, and loads answers that a menu cut off
       // Back before a bar line: the old music was still running. Cancel the pending entrance.
       if (this.incoming) {
         clearTimeout(this.release);

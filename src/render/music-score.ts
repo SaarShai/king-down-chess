@@ -73,11 +73,11 @@ function lead(score: Score, seconds: number, length: number) {
 }
 
 /** When an answer starts, and which piece of the file it plays: the first beat after `now`, in the chord of that bar.
- * A slow answer never starts on the last beat, because its long note would sound over the next chord. */
+ * Only the quick answer to a capture may start on the last beat: a long note would sound over the next chord. */
 export function answerAt(score: Score, event: Answer, origin: number, now: number, length: number) {
   const { beat, bar, loop } = grid(score), { slot, chords, bars, events } = score.answers!;
   let step = Math.ceil((now + .025 - origin) / beat);
-  if ((event === 'loss' || event === 'check') && step % score.beats === score.beats - 1) step++;
+  if (event !== 'capture' && step % score.beats === score.beats - 1) step++;
   const at = origin + step * beat, chord = bars[Math.floor(((at - origin + beat / 2) % loop) / bar)];
   return { at, offset: score.guard + lead(score, slot * chords * Object.keys(events).length, length) + (events[event].row * chords + chord) * slot, duration: slot };
 }

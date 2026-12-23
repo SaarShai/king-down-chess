@@ -23,6 +23,9 @@ const RAW1 = resolve(argOf('--raw1') ?? join(DEFAULT_RUN, 'wave1a/raw-cc0')), RA
 const PASS = Number(argOf('--pass') ?? 2), RAW = PASS === 1 ? RAW1 : RAW2, STAGE = join(OUT, 'stage');
 const REEL_NAME = argOf('--reel-name') ?? '07-audio-audition-reel-pass2.mp3';
 const UA = 'KingDownAudioCurator/1.0', API = 'https://api.openverse.org/v1/audio/';
+/** Remixed by hand on 2026-12-23 (docs/sounds/LICENSES.md names the layers). The recipes below would bring the old versions back. */
+const REMIXED = new Set(['capture-heavy-a', 'capture-heavy-b', 'sword-cleave', 'archer-draw', 'archer-release', 'beast-snarl', 'elem-flame', 'elem-frost',
+  'check-horn', 'promote-crown', 'move-card-a', 'ui-clink', 'ui-clink-b', 'ui-pass', 'ui-pass-b', 'ui-rewind']);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const writeJson = (f, v) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(v, null, 1) + '\n'); };
 
@@ -353,6 +356,7 @@ const writeWav = (x, file) => {
   mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, Buffer.concat([h, pcm]));
 };
 const masterCue = (cue, offset) => {
+  if (REMIXED.has(cue.id)) throw new Error(`${cue.id} was remixed by hand: this recipe would overwrite it`);
   const R = RECIPES[cue.id]; if (!R) throw new Error(`no recipe for ${cue.id}`);
   const mix = zeros(R.len), used = [];
   for (const L of R.layers) {

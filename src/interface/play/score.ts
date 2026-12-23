@@ -4,6 +4,7 @@ import type { Music, VisibleBoard } from '../../render/music';
 import type { Answer } from '../../render/music-score';
 import type { DramaMove } from './drama';
 import { storedChoice, storeChoice } from './saved';
+import { slowLink } from '../../render/slow-link';
 
 const KEY = 'kingdown.music';
 const MUSIC_DEFAULT = true;
@@ -17,7 +18,9 @@ export function soundtrack(sound: boolean, game?: ReadBoard) {
   let overlay = false, unlocked = false, fresh = true, loading = false;
   let music: Music | undefined;
   let leaveMenu: ReturnType<typeof setTimeout> | undefined;
-  const audible = () => enabled && sound && unlocked && !document.hidden;
+  // On a slow link the music (3 MB) waits until the player turns it on in this visit.
+  let spare = override !== '1' && slowLink();
+  const audible = () => enabled && !spare && sound && unlocked && !document.hidden;
   function visible(check?: boolean): VisibleBoard {
     const current = game!(), { board, marks } = current.pos;
     return { rules: current.context, position: { board, marks }, check: check ?? current.inCheck };
@@ -52,7 +55,7 @@ export function soundtrack(sound: boolean, game?: ReadBoard) {
 
   return {
     get enabled() { return enabled; },
-    set(on: boolean) { enabled = on; storeChoice(KEY, on ? 'on' : 'off'); sync(); },
+    set(on: boolean) { enabled = on; spare = false; storeChoice(KEY, on ? 'on' : 'off'); sync(); },
     sound(on: boolean) { sound = on; sync(); },
     gesture() { unlocked = true; sync(); },
     enter(over: boolean) { page = over ? 'result' : 'entering'; menu(false); fresh = true; sync(); },

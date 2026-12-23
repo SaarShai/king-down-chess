@@ -1012,6 +1012,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const next = makeCard(square, value, true);
     placeAt(next.piece, square);
     cards.set(square, next);
+    if (!reveal) cues.promote();
     if (reveal) reveal();
     else vfx.play(PROMOTE_STAR.id, { toSquare: square, victim: next.piece, delayMs: Math.max(0, TIMING.promotePop * speed - 260) });
     await wait(TIMING.promotePop * speed);
@@ -1129,7 +1130,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         if (rook) {
           rook.piece.square = step.rook.to;
           const rookFacing = facingFor(step.rook.from, step.rook.to, scene.flipped);
-          others.push(travel(rook, step.rook.from, step.rook.to, rookFacing).then(() => { land(rook, step.rook.to, 'rook', false); return live() ? turnBack(rook, rookFacing) : undefined; }));
+          others.push(travel(rook, step.rook.from, step.rook.to, rookFacing).then(() => { land(rook, step.rook.to, 'rook', false); if (live()) cues.castle(); return live() ? turnBack(rook, rookFacing) : undefined; }));
         }
         mover.piece.square = action.to;
         await travel(mover, action.from, action.to, facing);

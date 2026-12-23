@@ -34,7 +34,7 @@ export class Band {
   readonly volume: Fader;
   private output: GainNode;
   private parts;
-  private phrase?: AudioBufferSourceNode;
+  private phrase?: { source: AudioBufferSourceNode; event: Answer; at: number };
   private nextAnswer = 0;
 
   constructor(
@@ -86,19 +86,22 @@ export class Band {
     traceAudio('music', 'mix-' + heat, undefined, this.score.bpm, bars);
   }
 
-  /** An already decoded phrase answers a blow on a beat, `delay` seconds after it at the earliest. Never queue. */
+  /** An already decoded phrase answers a blow on a beat, `delay` seconds after it at the earliest. Never queue.
+   * One answer a bar; a check takes the place of an answer that has not started. */
   answer(event: Answer, delay = 0) {
     const set = this.score.answers, buffer = set && this.buffers.get(set.file), now = this.ctx.currentTime;
-    if (!set || !buffer || this.phrase || now < this.since) return;
+    if (!set || !buffer || now < this.since) return;
+    const last = this.phrase, instead = event === 'check' && last && last.event !== 'check' && last.at > now;
     const { at, offset, duration } = answerAt(this.score, event, this.origin, now + delay, buffer.length);
-    if (at < this.nextAnswer) return;
+    if (!instead && at < this.nextAnswer - .01) return;
+    if (instead) last.source.stop();
     const source = this.ctx.createBufferSource(), gain = this.ctx.createGain(), { level: target, lufs } = set.events[event];
     gain.gain.value = level(target, lufs);
     source.buffer = buffer;
     source.connect(gain).connect(this.output);
-    source.onended = () => { this.phrase = undefined; gain.disconnect(); };
+    source.onended = () => { if (this.phrase?.source === source) this.phrase = undefined; gain.disconnect(); };
     source.start(at, offset, duration);
-    this.phrase = source;
+    this.phrase = { source, event, at };
     this.nextAnswer = at + this.clock.bar;
     traceAudio('music', 'answer-' + event, set.file, this.score.bpm, gain.gain.value);
   }
@@ -107,7 +110,7 @@ export class Band {
     const now = this.ctx.currentTime;
     if (fade) this.volume.fade(0, now, fade);
     for (const { source } of this.parts) source.stop(now + fade);
-    this.phrase?.stop(now + fade);
+    this.phrase?.source.stop(now + fade);
     this.parts[0].source.onended = () => this.output.disconnect();
   }
 }

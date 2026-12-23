@@ -198,3 +198,21 @@ it('answers in the chord of the bar, and holds a slow answer back from the last 
   expect(answerAt(s, 'loss', 10, 10 + 2.5 * beat, size).at).toBeCloseTo(10 + 4 * beat);
   expect(chord(answerAt(s, 'check', 10, 10 + loop + 9 * bar + .1, size), 2)).toBeCloseTo(3); // round the loop, bar 10 is C
 });
+
+it('answers once a bar, and a check takes the place of an answer that has not started', () => {
+  const { ctx, clock, buffers, sources } = audioHarness(scores.match);
+  buffers.set('answers', { length: 1_164_000, duration: 48.5 } as AudioBuffer);
+  const b = new Band(ctx, ctx.destination, 'match', scores.match, buffers, 0, 0, 'calm'), { bar, beat } = b.clock;
+  const phrases = () => sources.filter(s => !s.loop).map(s => (s.start.mock.calls[0] as number[])[0]);
+  clock.currentTime = .1;
+  b.answer('capture');
+  clock.currentTime = .2;
+  b.answer('check');
+  expect(phrases()).toHaveLength(2);
+  expect(sources.filter(s => !s.loop)[0].stop).toHaveBeenCalledOnce();
+  b.answer('loss');
+  expect(phrases()).toHaveLength(2);
+  clock.currentTime = beat + bar - .1; // the first phrase has not reported its end yet
+  b.answer('loss');
+  expect(phrases()[2]).toBeCloseTo(beat + bar);
+});
