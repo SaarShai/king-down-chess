@@ -365,6 +365,7 @@ body[data-page=game] #app { background: var(--night); }
 .play-game .play-b :is(.play-headline,.play-title) {
   color: var(--parchment); font: 700 1.14rem/1.1 var(--font-reading); letter-spacing: 0; text-shadow: none; text-transform: none;
 }
+.play-game .play-reader[data-floating=true] .play-b :is(.play-headline,.play-title) { color: inherit; }
 .play-game .play-b .play-turn-state { color: var(--honey); font: 700 1rem/1.05 var(--font-reading); letter-spacing: 0; text-transform: none; }
 .play-game[data-state=choice] .play-b { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto; height: auto; gap: 4px; margin: 0; padding: 0; }
 .play-game[data-state=choice] .play-b:not([data-form=compact]) { grid-template-columns: auto minmax(0,1fr); align-items: center; column-gap: 8px; }
@@ -478,6 +479,28 @@ body[data-page=game] #app { background: var(--night); }
   max-height: none; justify-content: center; gap: 6px;
 }
 .play-game[data-form=wide] .play-own:has(.play-hand) { gap: 8px; }
+/* On a side-by-side board, only the list scrolls. The board and turn controls keep their places. */
+.play-game[data-layout=wide][data-history-open=true] {
+  overflow: clip;
+  & > :is(.play-opp,.play-reader,.play-own) { visibility: hidden; }
+  & .play-scroll-panel[data-kind=history] {
+    height: var(--panel-height); padding: 0; border: 0; color: var(--ivory); container: history / inline-size;
+  }
+  &[data-form=compact] .play-scroll-panel[data-kind=history] {
+    padding: 8px 10px; border-radius: 12px; background: var(--night); box-shadow: var(--table-glaze);
+  }
+  & .play-panel-head { flex: none; min-height: 48px; border-bottom: 1px solid #efca8866; padding-bottom: 6px; }
+  & .play-panel-head h3 { letter-spacing: .04em; }
+  & .play-panel-body { flex: 1; padding: 12px 8px 6px; }
+  & .play-panel-body:focus-visible { outline: 2px solid var(--honey); outline-offset: -2px; }
+  & .play-panel-body h4 { color: var(--silver); font-size: 1rem; margin-bottom: 2px; }
+  & .play-panel-body p { font: 400 1.06rem/1.22 var(--font-reading); color: var(--ivory); padding: 0; border: 0; }
+  & .play-history-turn + .play-history-turn { margin-top: 10px; padding-top: 10px; border-color: #bad0cf38; }
+}
+@container history (width < 350px) {
+  .play-scroll-panel .play-panel-head { flex-wrap: wrap; }
+  .play-scroll-panel .play-panel-head h3 { flex-basis: 100%; }
+}
 .play-game[data-form=wide] .play-own:has(.play-hand) .play-power { min-width: 64px; padding-inline: 0; }
 .play-game[data-form=wide] .play-narrator .play-headline { font-size: 1.48rem; }
 .play-game[data-form=wide] .play-narr-copy > :is(p,div):not(.play-headline) { font-size: 1.14rem; }
@@ -583,8 +606,9 @@ body[data-page=game] #app { background: var(--night); }
 .play-game[data-form=compact] .play-reader:has(.play-narrator) { container: explanation / inline-size; }
 .play-game[data-form=compact] .play-reader .play-narrator { min-height: 0; align-items: safe center; }
 .play-game[data-form=compact] .play-narrator .play-title { font: inherit; }
-/* A short screen has room for a power's rule, or for what stops the power now. */
-.play-game[data-form=compact] .play-narr-copy > :is(.learn-owner, .play-notice ~ .learn-short) { display: none; }
+/* Keep the power's rule beside the reason it cannot be used. */
+.play-game[data-form=compact] .play-narr-copy > .learn-owner { display: none; }
+.play-game[data-form=compact] .play-narr-copy > :is(.play-notice,.play-check):has(~ .learn-short) { display: inline; margin-inline-end: 5px; }
 .play-game[data-form=compact] .play-narrator .play-headline { font-size: 1.1rem; line-height: 1.07; }
 .play-game[data-form=compact] .play-narr-copy > :is(p,div):not(.play-headline) { font-size: clamp(15px, 5.45cqw, 1rem); line-height: 1.12; }
 @container explanation (width < 18em) {

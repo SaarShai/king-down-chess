@@ -420,7 +420,10 @@ uniform vec2 uTexel,uEdge,uLightDir,uFibreScale,uCanvas,uFoot;
 uniform sampler2D uFibre;
 uniform vec3 uDark,uLit,uFlashColor,uTint,uCream,uCut;
 uniform vec4 uCell;
-uniform float uTooth,uContact,uCharcoal,uBeast,uReady,uRim,uFlash,uTintAmount,uDieCut;
+uniform float uTooth,uContact,uCharcoal,uRelief,uShade,uReady,uRim,uFlash,uTintAmount,uDieCut;
+vec3 kdPaint(vec4 spr) {
+  return min(pow(spr.rgb,vec3(1./2.2)) / max( spr.a, 1e-3 ),vec3(1.));
+}
 float kdCardAlpha( sampler2D tex, vec2 uv, float a ) {
   float halo = a;
   for ( int i = 0; i < 8; i ++ ) { float an = float( i ) * 0.78539816 + 0.39269908; halo = max( halo, texture2D( tex, uv + vec2( cos( an ), sin( an ) ) * uDieCut * uTexel, 1.5 ).a ); }
@@ -431,17 +434,17 @@ float kdCardAlpha( sampler2D tex, vec2 uv, float a ) {
 // Undo premultiplication before grading. Soft texels below the alpha cut stay cream on framed cards.
 const FRONT_SAMPLE = /* glsl */ `
   vec4 spr = texture2D( map, vMapUv );
-  float inside = smoothstep( 0.42, 0.72, spr.a );
-  vec3 col = min( pow( spr.rgb, vec3( 1.0 / 2.2 ) ) / max( spr.a, 1e-3 ), vec3( 1.0 ) );
+  float inside=smoothstep(.42,.72,spr.a);
+  float level=(uFoot.x-(1.-vCardUv.y)*uCanvas.y)/uFoot.y;
+  vec3 col=kdPaint(spr);
 `;
 // A cold glaze colours the existing ink, leaving the darks under ice.
 const FRONT_FINISH = /* glsl */ `
-  col *= mix( vec3( 1.0 ), pow( texture2D( uFibre, vCardUv * uFibreScale ).rgb, vec3( 1.0 / 2.2 ) ), uTooth );
-  float above = ( uFoot.x - ( 1.0 - vCardUv.y ) * uCanvas.y ) / uFoot.y;
-  col = mix( col, vec3( 52.0, 30.0, 14.0 ) / 255.0, uContact * ( 1.0 - smoothstep( 0.0, 0.18, above ) ) );
-  vec3 tint = uTint.b > uTint.r ? col * ( uTint + vec3( 0.17 ) ) : uTint;
-  col = mix( col, tint, uTintAmount * step( 0.5, card ) );
-  diffuseColor *= vec4( pow( col, vec3( 2.2 ) ), card );
+  col*=mix(vec3(1.),pow(texture2D(uFibre,vCardUv*uFibreScale).rgb,vec3(1./2.2)),uTooth );
+  col=mix(col,vec3(52.,30.,14.)/255.,uContact*(1.-smoothstep(0.,.18,level)));
+  vec3 tint=uTint.b>uTint.r ? col*(uTint+.17) : uTint;
+  col=mix(col,tint,uTintAmount*step(.5,card));
+  diffuseColor*=vec4(pow(col,vec3(2.2)),card);
 `;
 // Soft coverage keeps the printed cut line continuous at 1x DPR. Two inks separate the margin and cut edge.
 const FRONT_MAP = FRONT_SAMPLE + /* glsl */ `
@@ -456,8 +459,10 @@ const FRONT_MAP = FRONT_SAMPLE + /* glsl */ `
 ` + FRONT_FINISH;
 // Keep the colours of the heraldry. Sunlight runs across the high edges of the steel and misses the soles.
 // Cool sky comes from the other side. The offset sample follows the proportions of the original painting,
-// including frames packed into a sheet. The change in value across the Beast's hide catches the sky along
-// its bent limbs. At full draw, light both halves of the fine string from the bow tips to the archer's cheek.
+// including frames packed into a sheet. The value changes on the Guard's armour and
+// Beast's hide catch the sky along their bent limbs. On ivory, shade the hem from below.
+// Shade the hood and beard with the same charcoal as the coat, sparing
+// the turquoise lenses. At full draw the string catches the sun from each tip to the cheek.
 const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
     vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
     vec2 edge = uCharcoal > 0. ? dx * .49 + dy * .87 : dx * uLightDir.x + dy * uLightDir.y;
@@ -470,26 +475,30 @@ const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
     float ink = smoothstep(.25, .72, tone);
     if (uCharcoal > 0.) {
       float steel = 1. - smoothstep(.08, .31, max(col.r,col.b) - min(col.r,col.b));
-      float level = (uFoot.x - (1. - vCardUv.y) * uCanvas.y) / uFoot.y;
       float high = smoothstep(.15, .72, level);
       float greave = step(.5, uCharcoal) * (1. - smoothstep(.26,.43,level));
+      float shade = uShade*smoothstep(.34,.60,level)*(1.-smoothstep(.0,.16,col.g-col.r));
+      vec3 dusk = mix(col*vec3(.59,.625,.65),tone*vec3(.34,.37,.45),steel);
       col *= 1. - uCharcoal * (.25 + .75 * steel) * vec3(1.,.94,.79);
       col += vec3(.35,.235,.10) * high * ink * ink;
+      col = mix(col,dusk,shade);
       col = mix(col, min(col,vec3(.18,.185,.21) + .12 * col), greave * steel);
       col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
       vec2 stepUV = uCell.zw*uFoot.y/uCanvas;
       vec4 neighbour = texture2D(map,vMapUv+vec2(-.039,.045)*stepUV,1.05);
       float bounce = smoothstep(.08,.33,tone)*(1.-ink)*steel*(1.-greave)*smoothstep(.01,.16,level);
       float ridge = smoothstep(-.003,.029,body.g-neighbour.g);
-      float skyLight = max(.84-neighbour.a,ridge*uBeast)*(1.-.72*smoothstep(.63,.89,level));
+      float skyLight = max(.84-neighbour.a,ridge*uRelief)*(1.-.72*smoothstep(.63,.89,level));
       col += vec3(.27,.342,.42)*bounce*skyLight*(1.-lit);
       vec4 aboveRight = texture2D(map,vMapUv+vec2(.028,.036)*stepUV,1.17);
       float arc = 1.-aboveRight.a+.48*steel*aboveRight.a*smoothstep(.012,.095,body.g-aboveRight.g);
       float sunward = (1. - .93 * sky) * smoothstep(.39,.81,spr.a) * (.31 + .69 * high) * (1. - .89 * greave);
-      col += vec3(.66,.36,.175) * arc * sunward * (.62 + .38 * ink);
-      col = mix(col, vec3(1.21,.91,.50), .96 * lit * sunward);
+      col += vec3(.66,.36,.175)*arc*sunward*(.62+.38*ink)*(1.-.40*shade);
+      col = mix(col, vec3(1.21,.91,.50), .96 * lit * sunward * (1.-.13*shade));
     } else {
-      col = mix(col, vec3(.46,.78,1.), sky * (1. - lit) * (.59 - .38 * ink));
+      float fold = sky*(1.-lit);
+      col = mix(col,vec3(.46,.78,1.),fold*(.59-.38*ink));
+      col *= 1.-fold*ink*(.52-.31*smoothstep(.18,.8,level));
       col = mix(col, uLit * vec3(1.12,.96,.82), lit * (.72 - .38 * ink));
       col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
     }
@@ -522,17 +531,16 @@ export function frontMap(sh: Sharpness, frameless = false): string {
   // Scaling RGB by the luma ratio preserves hue and saturation.
   const pass = /* glsl */ `
   {
-    vec2 kdX = dFdx( vMapUv ), kdY = dFdy( vMapUv );
-    vec4 tN = texture2D( map, vMapUv + kdY${bias} ), tS = texture2D( map, vMapUv - kdY${bias} );
-    vec4 tE = texture2D( map, vMapUv + kdX${bias} ), tW = texture2D( map, vMapUv - kdX${bias} );
-    vec3 cN = min( pow( tN.rgb, vec3( 1.0 / 2.2 ) ) / max( tN.a, 1e-3 ), vec3( 1.0 ) ), cS = min( pow( tS.rgb, vec3( 1.0 / 2.2 ) ) / max( tS.a, 1e-3 ), vec3( 1.0 ) );
-    vec3 cE = min( pow( tE.rgb, vec3( 1.0 / 2.2 ) ) / max( tE.a, 1e-3 ), vec3( 1.0 ) ), cW = min( pow( tW.rgb, vec3( 1.0 / 2.2 ) ) / max( tW.a, 1e-3 ), vec3( 1.0 ) );
-    vec3 mn = min( col, min( min( cN, cS ), min( cE, cW ) ) ), mx = max( col, max( max( cN, cS ), max( cE, cW ) ) );
-    vec3 amp = sqrt( clamp( min( mn, 1.0 - mx ) / max( mx, vec3( 1e-4 ) ), 0.0, 1.0 ) );
-    vec3 wgt = amp * ( -1.0 / mix( 8.0, 5.0, ${f(sh.cas)} ) );
-    vec3 casCol = clamp( ( col + ( cN + cS + cE + cW ) * wgt ) / ( 1.0 + 4.0 * wgt ), 0.0, 1.0 );
-    float solid = smoothstep( 0.85, 1.0, min( min( tN.a, tS.a ), min( tE.a, tW.a ) ) );
-    col = mix( col, casCol, step( 0.5, inside ) * solid );
+    vec2 kdX=dFdx(vMapUv), kdY=dFdy(vMapUv);
+    vec4 tN=texture2D(map,vMapUv+kdY${bias}), tS=texture2D(map,vMapUv-kdY${bias});
+    vec4 tE=texture2D(map,vMapUv+kdX${bias}), tW=texture2D(map,vMapUv-kdX${bias});
+    vec3 cN=kdPaint(tN), cS=kdPaint(tS), cE=kdPaint(tE), cW=kdPaint(tW);
+    vec3 mn=min(col,min(min(cN,cS),min(cE,cW))), mx=max(col,max(max(cN,cS),max(cE,cW)));
+    vec3 amp=sqrt(clamp(min(mn,1.-mx)/max(mx,vec3(1e-4)),0.,1.));
+    vec3 wgt=amp*(-1./mix( 8.0, 5.0, ${f(sh.cas)} ));
+    vec3 casCol=clamp((col+(cN+cS+cE+cW)*wgt)/(1.+4.*wgt),0.,1.);
+    float solid=smoothstep(.85,1.,min(min(tN.a,tS.a),min(tE.a,tW.a)));
+    col=mix(col,casCol,step(.5,inside)*solid);
     const vec3 kdLum = vec3( 0.2126, 0.7152, 0.0722 );
     float y = pow( max( dot( pow( col, vec3( 2.2 ) ), kdLum ), 1e-5 ), 1.0 / 3.0 );
     float tA = tN.a + tS.a + tE.a + tW.a;
@@ -545,16 +553,13 @@ export function frontMap(sh: Sharpness, frameless = false): string {
   }`;
   return base
     .replace('vec4 spr = texture2D( map, vMapUv );', `vec4 spr = texture2D( map, vMapUv${bias} );`)
-    .replace('vec3 col = min( pow( spr.rgb, vec3( 1.0 / 2.2 ) ) / max( spr.a, 1e-3 ), vec3( 1.0 ) );', (m) => m + pass)
+    .replace('vec3 col=kdPaint(spr);', (m) => m + pass)
     .replace('uTooth );', `mix( uTooth, ${f(sh.figureTooth)}, inside ) );`);
 }
-const KRAFT_MAP = /* glsl */ `
-  float ka = kdCardAlpha( map, vMapUv, texture2D( map, vMapUv ).a );
-  diffuseColor *= vec4( mix( vec3( 1.0 ), texture2D( uFibre, vCardUv * uFibreScale ).rgb, 0.45 ), ka );
-`;
-const KRAFT_MAP_FRAMELESS = /* glsl */ `
-  float ka = texture2D( map, vMapUv ).a;
-  diffuseColor *= vec4( mix( vec3( 1.0 ), texture2D( uFibre, vCardUv * uFibreScale ).rgb, 0.45 ), ka );
+const kraftMap = (frameless: boolean) => /* glsl */ `
+  float ka=texture2D(map,vMapUv).a;
+  ${frameless ? '' : 'ka=kdCardAlpha( map, vMapUv, ka );'}
+  diffuseColor*=vec4(mix(vec3(1.),texture2D(uFibre,vCardUv*uFibreScale).rgb,.45),ka);
 `;
 
 type SpriteUniforms = Record<string, THREE.IUniform>;
@@ -569,7 +574,7 @@ function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms,
     shader.vertexShader = SPRITE_VERT(shader.vertexShader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + SPRITE_FRAG_PARS)
-      .replace('#include <map_fragment>', kind === 'front' ? frontMap(sh, frameless) : (frameless ? KRAFT_MAP_FRAMELESS : KRAFT_MAP))
+      .replace('#include <map_fragment>', kind === 'front' ? frontMap(sh, frameless) : kraftMap(frameless))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uFlashColor * uFlash;');
   };
   if (frameless && kind === 'front') sunset(m, 'figure');
@@ -731,7 +736,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.cardLean = o.cardLean ?? DEFAULT_CARD_LEAN; this.yScale = o.yScale ?? DEFAULT_Y_SCALE;
     const r = mulberry(o.seed ?? (o.square * 7919 + o.pieceCode * 104729));
 
-    this.yaw0 = (r() - 0.5) * 0.04;
+    this.yaw0 = o.bank.character === 'symbol' ? 0 : (r() - 0.5) * 0.04;
     this.yawGroup.rotation.y = this.yaw0;
     this.root.add(this.yawGroup); this.yawGroup.add(this.hingeGroup); this.hingeGroup.add(this.roll); this.roll.add(this.card); this.card.add(this.lo, this.hi);
     this.flap = new FlapSpring({ p: 1, size: 0.24, jitter: r() * 2 - 1 });
@@ -744,7 +749,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uFibre: { value: o.paper.map }, uFibreScale: { value: new THREE.Vector2() }, uTooth: { value: TOOTH },
       uDark: { value: displayColor(DARK_HEX) }, uLit: { value: displayColor(LIT_HEX) }, uCanvas: { value: new THREE.Vector2() }, uFoot: { value: new THREE.Vector2(1, 1) },
       uContact: { value: CONTACT }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(FLASH_HEX) },
-      uCharcoal: { value: 0 }, uBeast: { value: 0 }, uReady: { value: 0 }, uRim: { value: 0 },
+      uCharcoal: { value: 0 }, uRelief: { value: 0 }, uShade: { value: 0 }, uReady: { value: 0 }, uRim: { value: 0 },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
       uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector4(0, 0, 1, 1) },
@@ -853,7 +858,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   setLift(worldUnits: number): void { this.lift.set(worldUnits); this.wake(); }
   setLean(rx: number, rz = 0): void { this.lean.set(rx); this.rock.set(rz); this.wake(); }
   /** The square's centre on the board top; the fold line sits FOOT_OFFSET_Z toward the camera. */
-  setWorldPos(x: number, y: number, z: number): void { this.base.set(x, y, z + FOOT_OFFSET_Z); this.place(); this.requestRender(); }
+  setWorldPos(x: number, y: number, z: number): void {
+    this.base.set(x, y, z + (this.bank?.character === 'symbol' ? .375 * TILE_SIZE : FOOT_OFFSET_Z));
+    this.place(); this.requestRender();
+  }
   /** One rock on its sole. The pin stays while the player chooses a capture or a push. */
   triggerTremble(active: boolean): void {
     if (active && !this.reducedMotion) this.rock.v = 1.25;
@@ -1286,7 +1294,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.bank = bank;
     if (this.U.uReady.value) this.U.uReady.value = bank.id === 'ready-taut' ? 2 : 1;
     this.U.uCharcoal.value = bank.army !== 'black' || bank.character === 'symbol' ? 0 : bank.character === 'pawn' ? .51 : .29;
-    this.U.uBeast.value = bank.character === 'beast' ? 1 : 0;
+    this.U.uRelief.value = bank.character === 'beast' ? 1 : bank.character === 'guard' ? .72 : 0;
+    this.U.uShade.value = bank.army === 'black' && (bank.character === 'archer' || bank.character === 'maester') ? 1 : 0;
   }
 
   private applyBank(bank: RuntimeBank): void {
@@ -1307,7 +1316,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     (this.U.uFoot.value as THREE.Vector2).set(bank.pivot[1], bank.registrationHeightPx);
     const shadow = this.U.uShadowFold.value as THREE.Vector4;
     const heavy = bank.character === 'guard' || bank.character === 'ogre' || bank.character === 'rook' || bank.character === 'beast';
-    shadow.set((bank.pivot[1] - ch) * k, ch * k, shadow.z, heavy ? 1.14 : bank.character === 'pawn' ? .84 : .95);
+    shadow.set((bank.pivot[1] - ch) * k, ch * k, shadow.z, heavy ? 1.14 : bank.character === 'pawn' ? .84 : bank.character === 'symbol' ? .35 : .95);
     this.footW = bank.registrationHeightPx * k * 0.18;
   }
 
