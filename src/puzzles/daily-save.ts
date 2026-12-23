@@ -1,5 +1,4 @@
 /** Saved Daily progress is read from Home before the puzzle pack opens. */
-export { dailyNumber, nextMidnight } from './daily-calendar';
 export const DAILY_PUZZLES_KEY = 'kingdown.dailyPuzzles.v1';
 export const PUZZLES_PER_SET = 3;
 /** The hearts at the start of each set. */
