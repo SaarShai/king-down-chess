@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { sit } from './seat';
 import { hand } from './deal';
@@ -82,4 +82,10 @@ it.each([['pixel', false], ['paper', false], ['pixel', true]] as const)('keeps t
     append: (el: { className: string; remove(): void }) => { if (el.className === 'rival-seat') Object.assign(el, { remove: removed, isConnected: true }); } }) }));
   style.boardStyle = boardStyle; await rival.seated; rival.leave(true);
   expect(removed).toHaveBeenCalledTimes(symbols ? 1 : 0);
+});
+
+it('has a bareheaded still for each king, and shows it only on a won result', () => {
+  for (const king of ['shadow', 'spirit', 'mud', 'stratus', 'flame', 'frost']) for (const army of ['b', 'w'])
+    expect(existsSync(`public/ui/pixel-art/king-${king}-${army}-bare.webp`), `${king}-${army}`).toBe(true);
+  expect(readFileSync('src/interface/play/rival/seat.css', 'utf8').match(/^.*var\(--bare.*$/gm)).toEqual([expect.stringContaining('.play-result[data-outcome=win]')]);
 });

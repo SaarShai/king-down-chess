@@ -130,6 +130,7 @@
 /* 112 art pixels. The last rows leave in three even steps, so the bust does not end in a hard cut. */
 :root[data-board-style=pixel] .rival-seat .rival-bust { display: block; inset: auto 0 0;
   mask-image: linear-gradient(#000 calc(100% * 100 / 112), #000b 0 calc(100% * 104 / 112), #0007 0 calc(100% * 108 / 112), #0003 0); }
+:root[data-board-style=pixel] .play-game:has(.play-result[data-outcome=win]) .rival-bust { content: var(--bare, normal); }
 :root[data-board-style=pixel] .rival-seat .rival-stance { display: none; }
 :is([data-board-style=pixel],[data-symbols],[data-motion=reduce]) .rival-seat span { animation: none; transition: none; }
 :is([data-board-style=pixel],[data-symbols],[data-motion=reduce]) .rival-seat .rival-neck { transform: none; }

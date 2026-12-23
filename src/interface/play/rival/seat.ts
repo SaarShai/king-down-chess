@@ -208,6 +208,11 @@ function portrait(table: HTMLElement, match: Match) {
       // Leave only the still portrait for the result, with no listeners or moving parts.
       root.dataset.hidden = ''; root.dataset.finished = '';
       root.removeAttribute('data-active'); neck.removeAttribute('style');
+      if (bust.src) { // a beaten king shows without his crown as soon as the result says so (seat.css)
+        const bare = new Image();
+        bare.src = bust.src.replace(/\.webp$/, '-bare.webp');
+        bare.decode().then(() => bust.style.setProperty('--bare', `url("${bare.src}")`)).catch(() => {});
+      }
       return;
     }
     root.remove(); delete table.dataset.rival;
