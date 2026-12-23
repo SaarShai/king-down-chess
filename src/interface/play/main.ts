@@ -2440,9 +2440,9 @@ function drawCheckIn(pos: Position) {
  * The checkmate hold: the threat lines stand and the mated king takes one beat, then `then` runs (600 ms; reduced
  * motion: a plain 300 ms pause). A timer, not the effect clock, ends it: it also ends on a hidden page.
  */
-function holdMate(square: number, then: () => void, tracking = false): Effect {
+function holdMate(square: number, then: () => void, tracking = false, heardCheck = false): Effect {
   const reduce = reducedMotion(), beat = reduce || tracking ? undefined : closeIn(cells[square].getBoundingClientRect());
-  if (!reduce) cue('check', { volume: .37, pitch: .96 });
+  if (!reduce && !heardCheck) cue('check', { volume: .37, pitch: .96 });
   const end = () => { clearTimeout(timer); beat?.cancel(); if (mateHold === hold) mateHold = undefined; };
   const timer = setTimeout(() => hold.finish(), reduce ? 300 : 600);
   const hold: Effect = mateHold = { cancel: end, finish: () => { end(); then(); } };
@@ -2552,7 +2552,7 @@ function showResult(deadline = armResult()) {
   if (document.hidden || deadline.late) finish(true);
   // A mate (not a taken king, which has its own moment) holds first. Reduced motion: the board lays the King down in
   // the same call, with no motion, and the card comes at once.
-  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? finish(true) : fall(), !!scene));
+  else if (standing >= 0) cues.push(holdMate(square, () => reducedMotion() ? finish(true) : fall(), !!scene, won && checkShown));
   else if (reducedMotion()) finish(true);
   else fall();
 }
