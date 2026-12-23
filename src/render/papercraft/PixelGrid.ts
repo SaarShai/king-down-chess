@@ -3,7 +3,7 @@ import type { Sole } from './FootLight';
 
 type Cell = readonly [x: number, y: number, width: number, height: number, pivot: number, below?: number];
 export const cells = atlas.frames as unknown as Record<string, Cell>;
-export const attacks = atlas.attacks as Record<string, { ms: number[]; hit: number; reach: number; up: number; shot?: string; tip?: number[] }>;
+export const attacks = atlas.attacks as Record<string, { ms: number[]; hit: number; reach: number; up: number; star?: boolean; shot?: string; tip?: number[] }>;
 export const height = atlas.foot;
 export const pitch = atlas.square;
 export const breathMs = 340;
@@ -36,7 +36,7 @@ export function attackPose(name: string, fromX: number, toX: number, dz: number,
 /** Fit all eight ranks together. A king needs 66 rows, even behind another king.
  * Each foot may slide within the bottom part of its own tile. Only the viewport
  * changes this grid. Camera recoil and travel never change the pixel pattern. */
-export function fitRanks(rows: number[], width: number) {
+export function fitRanks(rows: number[], width: number, phone: boolean) {
   const gap = Math.max(1, Math.round(width * .026));
   const room = width * .115;
   let limit = width - gap;
@@ -46,10 +46,11 @@ export function fitRanks(rows: number[], width: number) {
     }
   }
   const whole = Math.floor(limit / height);
-  // Check the largest (nearest) square too. Otherwise a 2x phone gets the
-  // desktop's 66 rows on an 85-row tile. Give every rank the same extra rows,
-  // sampled nearest about the pivot so the pattern never crawls on a push.
-  const near = rows.at(-1)! - rows.at(-2)!;
+  // On a phone check the largest (nearest) square too. Otherwise a 2x phone
+  // gets the desktop's 66 rows on an 85-row tile. Give every rank the same extra
+  // rows, sampled nearest about the pivot so the pattern never crawls on a push.
+  // A desk has room to spare: there each art pixel stays one whole block.
+  const near = phone ? rows.at(-1)! - rows.at(-2)! : 0;
   const size = whole > 0 && whole * height >= Math.max(.82 * limit, .8 * near)
     ? whole * height : Math.max(1, Math.floor(limit));
   const step = size + gap;

@@ -34,10 +34,12 @@ it('turns the left-facing figures and points open hands along the push after a f
 it('keeps the tallest figures apart on the foreshortened ranks at one scale', () => {
   const desk = [156,218,282,348,417,488,562,639];
   const phone = [161,234,309,385,464,544,627,712];
-  for (const [rows, width, zoom] of [
-    [desk, 71, 1], [phone, 81, 78/66], [desk.map(y => 2*y), 142, 2], [phone.map(y => 1.5*y), 122, 117/66],
+  for (const [rows, width, zoom, small] of [
+    [desk, 71, 1], [phone, 81, 78/66, true], [desk.map(y => 2*y), 142, 2], [phone.map(y => 1.5*y), 122, 117/66, true],
+    // A large window has roomy near squares too, and still keeps whole art pixels.
+    [phone.map(y => 2*y), 162, 2],
   ] as const) {
-    const grid = fitRanks(rows, width);
+    const grid = fitRanks(rows, width, !!small);
     expect(grid.zoom).toBe(zoom);
     for (let i = 0; i < rows.length; i++) {
       expect(Math.abs(rows[i]-grid.feet[i])).toBeLessThan(width*.12);

@@ -31,6 +31,10 @@ export function paperProjection(canvas?: DOMRect): ScreenOf | undefined {
   return handle?.screenOf ? square => handle.screenOf!(square, 0, canvas) : undefined;
 }
 
+/** The side of one block of the pixel board in CSS pixels; 0 on every other board. */
+export const paperBlock = (): number =>
+  (globalThis as { __kdPaperBoard?: { block?: () => number } }).__kdPaperBoard?.block?.() ?? 0;
+
 // Read these together when the board fits or resizes. A capture only needs their
 // relative offset. The camera still projects every point at the current zoom.
 export const guideBounds = new WeakMap<Element, { grid: DOMRect; canvas: DOMRect }>();

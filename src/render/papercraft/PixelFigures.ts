@@ -5,13 +5,21 @@ import { AnimatedPaperPiece, FOOT_OFFSET_Z, maskGap, type AnimatedPaperPieceOpti
 import type { PaperBoardScene } from './PaperBoardScene';
 import type { PaperMarks } from './PaperMarks';
 import type { Sole } from './FootLight';
-import { TILE_SIZE } from './types';
-import type { PixelPart, PixelPose, PixelSprite, PixelStage } from './PixelStage';
+import { TILE_SIZE, type PaperPieceHandle } from './types';
+import type { DrawnStrike, PixelPart, PixelPose, PixelSprite, PixelStage } from './PixelStage';
+import { PIECE_CHOREOGRAPHY } from './PaperCombat';
+import { blockOf, PixelCourt } from './PixelCourt';
+import { PixelInk } from './PixelInk';
+import { PixelDust, PixelStrike, type Fighter } from './PixelStrike';
 import { atlasPoint } from './PixelPoints';
 import { atlasSprite } from './PixelSprite';
 import { attackPose, attacks, breath, breathMs, cells, facing, fitRanks, pitch, soles, stance, swingFrame } from './PixelGrid';
 
 const sheet = 'pixel:figures';
+/** The attacks of the pieces themselves. A power or a card has its own picture. */
+const own = new Set([...Object.values(PIECE_CHOREOGRAPHY).map(c => c.strikeVfx as string), 'beast-maul-2', 'beast-maul-3']);
+/** A captured figure flashes white, then breaks into its pixels. */
+const FLASH_MS = 90, BREAK_MS = 300;
 type Still = RuntimeBank & { planted?: Sole[] };
 
 /** Load the approved sheet only when the player chooses Pixel. */
@@ -30,8 +38,9 @@ void main() { gl_Position = vec4(rect.xy + uv * rect.zw, depth, 1.); }`;
 const faceFragment = /* glsl */ `
 uniform sampler2D sheet;
 uniform vec4 cell, pin, pivot;
-uniform float uReady, uFlash, uTintAmount, opacity;
-uniform vec3 uFlashColor, uTint, rim;
+uniform float uReady, uFlash, uTintAmount, opacity, white, gone;
+uniform vec3 uFlashColor, uTint;
+const float grid[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
 float sky(vec2 t) {
   if (t.x < 0. || t.x >= cell.z || t.y < 0.) return 1.;
   return 1.-texelFetch(sheet,ivec2(cell.xy + t),0).a;
@@ -44,15 +53,19 @@ void main() {
   if (any(lessThan(t,vec2(0.))) || any(greaterThanEqual(t,cell.zw))) discard;
   vec4 texel = texelFetch(sheet, ivec2(cell.xy + t), 0);
   if (texel.a < .5) discard;
+  if (gone > 0. && grid[(int(t.y)%4)*4+int(t.x)%4] < gone*2.) discard;
   float sun = (t.x/cell.z - .5)*pin.w + .5 - t.y/cell.w*.43;
   vec3 lit = texel.rgb * mix(vec3(.934,.958,1.),vec3(1.07,1.016,.957),clamp(sun+.19,0.,1.));
   // Only the existing upper-right edge catches sunlight. Keep the dark outer ink.
   vec2 toSun = vec2(pin.w,-1.);
   float glint = sky(t + toSun*2.) * (1. - sky(t + toSun)) * smoothstep(-.22,.74,sun);
-  lit += rim * glint;
+  lit += vec3(.245,.139,.035)*glint;
   lit = mix(lit, uTint, uTintAmount);
   lit = mix(lit, uFlashColor, clamp(uFlash*.62,0.,.72));
-  gl_FragColor = vec4(lit * (1. + .1*uReady), opacity);
+  lit *= 1. + .1*uReady;
+  // The dark outline stays, so a struck figure keeps its shape.
+  if (white > .5 && dot(texel.rgb,vec3(.3,.59,.11)) > .17) lit = vec3(1.,.98,.925);
+  gl_FragColor = vec4(lit, opacity);
 }`;
 const shadeVertex = /* glsl */ `
 uniform vec4 source, origin, cell, pivot;
@@ -95,6 +108,12 @@ class PixelFigures implements PixelStage {
   private timer: number;
   beat = 0;
   zoom = 1;
+  /** The side the last blow came from; undefined for a shot. */
+  blow?: number;
+  private readonly ink: PixelInk;
+  private readonly stone: PixelCourt;
+  private readonly strikes = new Set<PixelStrike>();
+  private readonly dusts = new Set<PixelDust>();
 
   constructor(readonly scene: PaperBoardScene, private readonly cache: SpriteTextureCache, art: HTMLImageElement, active: () => boolean) {
     const entry = cache.get(sheet) ?? cache.add(sheet, art, { deferUpload: true });
@@ -107,6 +126,9 @@ class PixelFigures implements PixelStage {
     // Symbols can replace every card at once. Keep the sheet resident until
     // this table actually switches back to Paper or closes.
     cache.pin(sheet);
+    this.ink = new PixelInk(tex, scene.canvas);
+    scene.scene.add(this.ink.mesh);
+    this.stone = new PixelCourt(scene, () => { this.project(); return this.zoom; });
     this.timer = window.setInterval(() => {
       if (!active() || scene.paused || !this.figures.size) return;
       this.beat = (this.beat + 1) % 4;
@@ -160,12 +182,46 @@ class PixelFigures implements PixelStage {
     if (p instanceof Figure) { p.down = true; p.requestRender(); }
   }
   contact(p: AnimatedPaperPiece) {
+    this.blow = p instanceof Figure && p.swing && !p.swing.stationary ? p.swing.side : undefined;
     if (p instanceof Figure && p.swing && !p.swing.landed) {
       p.swing.landed = true;
       p.swing.time = 0;
       p.requestRender();
     }
   }
+  strike(id: string, striker: PaperPieceHandle, victim: PaperPieceHandle | undefined, flight: number): DrawnStrike | undefined {
+    if (!own.has(id) || !(striker instanceof Figure)) return;
+    const strike = new PixelStrike(striker, victim instanceof Figure ? victim : undefined, flight, s => {
+      this.strikes.delete(s);
+      this.scene.requestRender();
+    });
+    this.strikes.add(strike);
+    return strike;
+  }
+  dust(id: string, foot: THREE.Vector3 | undefined): DrawnStrike | undefined {
+    if (!foot || id !== 'landing-dust' && id !== 'ogre-shove') return;
+    const dust = new PixelDust(foot.clone(), d => {
+      this.dusts.delete(d);
+      this.scene.requestRender();
+    });
+    this.dusts.add(dust);
+    return dust;
+  }
+  paint() {
+    if (!this.strikes.size && !this.dusts.size && !this.ink.mesh.visible) return;
+    this.project();
+    this.ink.start(this.zoom);
+    for (const dust of this.dusts) {
+      const p = this.scratch.copy(dust.foot);
+      p.z += this.shift(p.z);
+      p.applyMatrix4(this.transform);
+      dust.paint(this.ink.at((p.x + 1) * this.width / 2, (p.y + 1) * this.height / 2));
+    }
+    for (const strike of this.strikes) strike.paint(this.ink);
+    this.ink.finish();
+  }
+  get block() { this.project(); return blockOf(this.zoom) / this.scene.renderer.getPixelRatio(); }
+  court(on: boolean) { this.stone.show(on); }
   cancel() {
     for (const p of this.figures) {
       p.down = false;
@@ -182,13 +238,15 @@ class PixelFigures implements PixelStage {
   dispose() {
     window.clearInterval(this.timer);
     for (const prop of this.props) prop.dispose();
+    this.ink.dispose();
+    this.stone.dispose();
     this.cache.unpin(sheet);
   }
 
   // Use the real lens for the anchor. Only measure the grid on layout changes.
   project() {
     const { camera, boardGroup, canvas, stats } = this.scene;
-    if (this.rendered === stats.draws) return;
+    if (this.rendered === stats.draws && this.width === canvas.width && this.height === canvas.height) return;
     this.rendered = stats.draws;
     camera.updateMatrixWorld();
     boardGroup.updateWorldMatrix(true, false);
@@ -205,7 +263,7 @@ class PixelFigures implements PixelStage {
       const z = (i - 3.5)*TILE_SIZE + FOOT_OFFSET_Z;
       rows.push((1 - this.scratch.set(0,0,z).project(base).y)*this.height/2);
     }
-    const { zoom, feet } = fitRanks(rows, width);
+    const { zoom, feet } = fitRanks(rows, width, this.scene.isPhone);
     this.zoom = zoom;
     this.offsets = feet.map((py,i) => (py - rows[i]) * TILE_SIZE /
       (i < 7 ? rows[i+1] - rows[i] : rows[i] - rows[i-1]));
@@ -229,18 +287,18 @@ interface Swing {
   lead: number; follow: number; landed: boolean; time: number;
 }
 
-class Figure extends AnimatedPaperPiece {
+class Figure extends AnimatedPaperPiece implements Fighter {
   private readonly face: THREE.ShaderMaterial;
   private readonly caster: THREE.ShaderMaterial;
   private readonly stamp = { foot: new THREE.Vector3(), stride: 0 };
   private readonly uniforms = {
     cell: { value: new THREE.Vector4() }, pin: { value: new THREE.Vector4() }, pivot: { value: new THREE.Vector4() },
     origin: { value: new THREE.Vector4() }, source: { value: new THREE.Vector4() }, rect: { value: new THREE.Vector4() },
-    depth: { value: 0 }, opacity: { value: 1 },
+    depth: { value: 0 }, opacity: { value: 1 }, white: { value: 0 }, gone: { value: 0 },
   };
   frame = '';
   private readonly index: number;
-  private fall?: { ms: number; side: number };
+  private fall?: { ms: number; rate: number; x: number; y: number; at: THREE.Vector3 };
   swing?: Swing;
   stepping?: number;
   direction = 1;
@@ -249,6 +307,9 @@ class Figure extends AnimatedPaperPiece {
   private readonly poised: string;
 
   get pixel(): PixelPose { return this; }
+  get foot() { return this.uniforms.pin.value; }
+  get attack() { return this.swing?.key; }
+  get side() { return this.swing?.side ?? 1; }
   get flip() { return this.uniforms.pin.value.w < 0; }
 
   point(part: PixelPart, out: THREE.Vector3) {
@@ -272,8 +333,7 @@ class Figure extends AnimatedPaperPiece {
     super({ ...o, unitsPerBoardPx: TILE_SIZE / pitch, yScale: 1, frameless: true, castShadow: false });
     this.index = stage.figures.size;
     for (const m of this.cardMats) m.visible = false;
-    const rim = o.bank.army === 'black' ? new THREE.Vector3(.55,.32,.08) : new THREE.Vector3(.245,.139,.035);
-    const uniforms = { ...this.U, ...this.uniforms, sheet: { value: stage.texture }, rim: { value: rim } };
+    const uniforms = { ...this.U, ...this.uniforms, sheet: { value: stage.texture } };
     // Limbs may extend below the planted pivot. The stone depth at that row
     // would slice through a hand reaching toward the camera. Keep the whole
     // drawing over the ground, and still write depth for sparks and debris.
@@ -339,14 +399,18 @@ class Figure extends AnimatedPaperPiece {
   }
 
   override triggerDefeat(...args: Parameters<AnimatedPaperPiece['triggerDefeat']>) {
-    if (!this.reducedMotion) this.fall = { ms: 0, side: Math.sign(args[1]) || 1 };
+    if (!this.reducedMotion) {
+      // A drawn blow lands from the side, whichever way the piece came. A shot follows its own line.
+      const [, dx, dz, life = 600] = args, { blow } = this.stage, long = Math.hypot(dx, dz) || 1;
+      this.fall = { ms: 0, rate: Math.max(1, (FLASH_MS + BREAK_MS) / life), x: blow ?? dx / long, y: blow ? 0 : -dz / long, at: this.root.position.clone() };
+    }
     return super.triggerDefeat(...args);
   }
 
   override update(dt: number) {
     const moving = super.update(dt);
     if (this.settle > 0) this.settle = Math.max(0, this.settle - dt * 1000);
-    if (this.fall) this.fall.ms += dt * 1000;
+    if (this.fall) this.fall.ms += dt * 1000 * this.fall.rate;
     const swing = this.swing;
     if (!swing) return moving || this.settle > 0;
     swing.time += dt * 1000;
@@ -360,7 +424,8 @@ class Figure extends AnimatedPaperPiece {
     stage.project();
     const { scene, zoom, scratch } = stage, { width, height } = scene.canvas;
     const bank = this.currentBank!;
-    const foot = stamp.foot.copy(this.root.position);
+    // The paper body flies off its square. The drawn one breaks up where it was hit.
+    const foot = stamp.foot.copy(fall?.at ?? this.root.position);
     let side = this.direction;
     if (swing) {
       const { key, landed, time, lead, follow, to } = swing;
@@ -379,10 +444,10 @@ class Figure extends AnimatedPaperPiece {
         foot.lerp(scratch, landed ? 1 : THREE.MathUtils.smoothstep(t,.1,.98));
       }
     } else {
-      const low = this.reducedMotion || fall || this.down ? 0 : this.stepping ?? (this.settle ? 1 : breath(stage.beat, this.index));
+      const low = fall ? Number(fall.ms > FLASH_MS) : this.reducedMotion || this.down ? 0 : this.stepping ?? (this.settle ? 1 : breath(stage.beat, this.index));
       this.show(this.U.uReady.value && !fall && !this.down ? this.poised : `${bank.character}-${bank.army}-${low}`);
       scratch.copy(this.hingeGroup.position).applyQuaternion(this.hingeGroup.parent!.quaternion);
-      foot.addScaledVector(scratch, this.root.scale.x);
+      if (!fall) foot.addScaledVector(scratch, this.root.scale.x);
     }
     foot.z += stage.shift(foot.z);
     // The selected tile rises. Keep its rider in the same screen row, including
@@ -395,24 +460,31 @@ class Figure extends AnimatedPaperPiece {
     }
     const world = stage.unit(foot) * zoom;
     const [,,w,h,pivot,below = 0] = cells[this.frame];
-    const down = fall && fall.ms > 168 ? fall.side : this.down || this.lyingFaceDown ? 1 : 0;
+    const down = Number(this.down);
+    const flash = fall ? Math.min(1, fall.ms / FLASH_MS) : 0, broken = fall ? THREE.MathUtils.clamp((fall.ms - FLASH_MS) / BREAK_MS, 0, 1) : 0;
+    u.white.value = Number(!!fall && flash < 1);
+    u.gone.value = Math.floor(broken * 8);
     const stand = THREE.MathUtils.clamp(this.hingeP,0,1);
+    // A paper card starts a game face down on its tile. A drawn figure has no back,
+    // so it comes up through the stone, upright. Its foot line hides what is still below.
+    const rising = this.lyingFaceDown, sunk = rising ? Math.round(h*(1-stand)*zoom) : 0;
     const anchor = scratch.copy(foot).applyMatrix4(scene.boardGroup.matrixWorld);
     u.origin.value.set(anchor.x,anchor.y,anchor.z,world);
     const heavy = /^(rook|ogre|guard|beast)$/.test(bank.character);
     u.source.value.set(side, down ? .12 : (heavy ? 1.14 : bank.character === 'pawn' ? .84 : .95)*stand,0,0);
-    u.opacity.value = THREE.MathUtils.clamp(this.cardMats[0].opacity * stand,0,1);
-    this.cardMesh.castShadow = u.opacity.value > .45;
+    u.opacity.value = THREE.MathUtils.clamp(fall ? Number(broken < 1) : this.cardMats[0].opacity * (rising ? 1 : stand),0,1);
+    this.cardMesh.castShadow = u.opacity.value > .45 && stand > 0 && broken < .5;
     const p = scratch.copy(foot).applyMatrix4(stage.transform);
-    const x = Math.round((p.x+1)*width/2), y = Math.round((p.y+1)*height/2);
+    let x = Math.round((p.x+1)*width/2), y = Math.round((p.y+1)*height/2);
+    if (fall) { x += Math.round((5*flash + 4*broken)*fall.x*zoom); y += Math.round((3*flash*fall.y + 3*broken)*zoom); }
     const px = down ? h/2 : side < 0 ? w-pivot : pivot;
     const left = x-Math.round(px*zoom), bottom = y-Math.round((down ? 0 : below)*zoom);
     const right = x+Math.round(((down ? h : w)-px)*zoom);
-    const top = y+Math.round((down ? w : h-below)*zoom);
+    const top = Math.max(bottom, y+Math.round((down ? w : h-below)*zoom)-sunk);
     u.rect.value.set(2*left/width-1,2*bottom/height-1,2*(right-left)/width,2*(top-bottom)/height);
     this.cardMesh.renderOrder = swing ? 3.5 : 3;
     u.depth.value = p.z - (swing ? .0015 : .00055);
-    u.pin.value.set(x,y,zoom,side);
+    u.pin.value.set(x,y-sunk,zoom,side);
     u.pivot.value.set(down ? (down > 0 ? w : 0) : pivot,h-below,down,down ? h/2 : 0);
     stamp.stride = world * bank.bodyHeightPx * side / 100;
     return stamp;
