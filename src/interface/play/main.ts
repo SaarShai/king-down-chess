@@ -445,7 +445,7 @@ const art: Art = {
   rest: (code, kings) => {
     const side = colorOf(code);
     const id = typeOf(code) === K ? kingFile(side, { kings: kings ?? [null, null] }) : nameOf(code).toLowerCase() + (side ? '-b' : '-w');
-    return '/ui/pieces/' + id + '.webp';
+    return pieceArt(id);
   },
   card: k => decorativeImage(el('img'), cardPicture(RELEASED_CARDS[k].art)),
 };
@@ -2017,7 +2017,7 @@ function stage(move: Move) {
   coach?.interact(); skipBoard();
   const card = armedResource(), before = draft.position; draft.stage(move);
   // A played card travels to its square; the card in the hand shows it as spent.
-  if (card?.card != null && !(boardStyle === 'paper' && pieceView !== 'symbols' && decreeOf(move))) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
+  if (card?.card != null && !(boardHost.dataset.engine === 'papercraft' && pieceView !== 'symbols' && decreeOf(move))) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
   afterStage(before, move);
 }
 // Wait for the account lock before presenting a draft or a completed Undo. Leaving the
@@ -2119,7 +2119,7 @@ function playReply(steps: readonly ReplayStep[], view: Board, live = false) {
 /** A card's finale where it changed the board, for both players (cast.ts); none on a hidden page or after the game end. */
 function castBeat(move: Move, before: Position) {
   casting?.cancel();
-  const cast = document.hidden || ended || (boardStyle === 'paper' && pieceView !== 'symbols' && decreeOf(move)) ? undefined : castOf(move, before);
+  const cast = document.hidden || ended || (boardHost.dataset.engine === 'papercraft' && pieceView !== 'symbols' && decreeOf(move)) ? undefined : castOf(move, before);
   casting = cast && castIn(cast.family, cast.squares.map(square => cells[square]), () => [...detail.querySelectorAll('.play-turn-state'), nodes.title]);
 }
 /** A page that becomes hidden ends the beat: a quick tab switch does not resume it part drawn. */
@@ -2459,7 +2459,7 @@ function finalCheckCue(pos: Position) {
 function drawCheckIn(pos: Position) {
   cancelCheckPulse();
   const marks = stateMarks(game.context, pos);
-  if (marks.threats?.length && boardStyle === 'paper' && !onlineActive && pieceView !== 'symbols' && !reducedMotion() && !document.hidden)
+  if (marks.threats?.length && boardHost.dataset.engine === 'papercraft' && !onlineActive && pieceView !== 'symbols' && !reducedMotion() && !document.hidden)
     clearGlint = flashCheck(boardBox, cells, marks.threats, motion === 'fast');
   checkPulse = { square: marks.check!, threats: marks.threats, progress: 0 };
   checkFrame = tween(200, t => { if (checkPulse) checkPulse.progress = t; drawMarks(); }, {

@@ -38,6 +38,11 @@
   background-color: #aba493;
   box-shadow: inset 0 0 0 .5px #2f302b99, inset 0 2px 0 #faf9e632, inset 0 -2px #01090229;
 }
+:root[data-board-style=pixel] img[src^="/ui/pixel/"] { image-rendering: pixelated; }
+:root[data-board-style=pixel] :where(.stone-tile) { background-color: #c7a789; }
+:root[data-board-style=pixel] :where(.stone-tile[data-dark=true]) { background-color: #314f67; }
+:root[data-board-style=pixel] .fg-board [data-dark=true] .fg-coord { color: #fff0cf; }
+:root[data-board-style=pixel] .fg-board img { filter: drop-shadow(-1px 2px 1px #150f20ac); }
 html, html[data-skin='paper'], body { background: var(--night); }
 ::selection { background: #97e6d5; color: var(--night); }
 button, a, summary { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }

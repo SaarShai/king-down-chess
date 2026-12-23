@@ -544,7 +544,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const settings = { ...scene.pieceOptions(!!symbol), reducedMotion: stillBoard(), square, pieceCode: value, bank: stillFor({ character, army, symbol }) };
     const piece = pixels && !symbol ? pixels.make(settings) : new AnimatedPaperPiece(settings);
     scene.addPiece(piece);
-    if (rise && !stillBoard()) piece.rise(0);
+    if (rise && !stillBoard()) {
+      if (pixels && !symbol) piece.triggerLandingSettle();
+      else piece.rise(0);
+    }
     if (!symbol && seated) void loadBanks(character, army);
     return { piece, character, army, symbol };
   }
