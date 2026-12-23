@@ -34,8 +34,9 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
   const newKey = () => `${performance.timeOrigin}:${++entryId}`;
   const viewKey = (id: string, depth: number) => `${id}/${depth}`;
   const settled = (run: () => void) => { if (waiting) waiting.runs.push(run); else run(); };
-  const replacePlace = (next: Route, url = location.href) =>
-    history.replaceState({ shell: next, key: history.state?.key ?? newKey() }, '', url);
+  // `map`: the key of the Learn map directly behind a puzzle. It stays with the entry, also after a reload.
+  const replacePlace = (next: Route, url = location.href, map = next.place === 'game' && next.practice === 'learn' ? history.state?.map : undefined) =>
+    history.replaceState({ shell: next, key: history.state?.key ?? newKey(), ...(map && { map }) }, '', url);
   const pushLayer = () => {
     if (layer) history.pushState({
       shell: route, key: viewKey(layer.id, layer.depth), layer: true, layerId: layer.id,
@@ -153,7 +154,8 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
       if (leavingMatch || fromHome && (next.practice || next.place === 'guide' || next.place === 'game')) {
         homeOrigins.set(key, history.state.key);
       }
-      history.pushState({ shell: next, key }, '', routeHash(next));
+      const fromMap = route.place === 'play' && route.practice === 'learn' && next.place === 'game' && next.practice === 'learn';
+      history.pushState({ shell: next, key, ...(fromMap && { map: history.state.key }) }, '', routeHash(next));
     }
     show(next, draw);
   }
@@ -205,17 +207,24 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
       try { sessionStorage.setItem(guideScrollKey, JSON.stringify([guideAddress(), window.scrollY])); } catch { /* Storage can be blocked. */ }
     }
   });
-  replacePlace(route, location.pathname + location.search + (route.place === 'play' && !route.practice ? '' : routeHash(route)));
+  replacePlace(route, location.pathname + location.search + (route.place === 'play' && !route.practice ? '' : routeHash(route)), history.state?.map);
   return {
     go, get route() { return route; },
     /** Avoid piling up a second Home entry after each trip to the same map. */
     closeReading() {
       const current = route;
       if ((!current.practice && current.place !== 'guide') || waiting) return;
-      const home = homeOrigins.get(history.state?.key);
+      const map = history.state?.map, home = homeOrigins.get(map ?? history.state?.key);
       const fallback = () => { if (route === current) go({ place: 'play' }, true, true); };
-      if (home) stepTo(home, -1, fallback);
+      if (home) stepTo(home, map ? -2 : -1, fallback);
       else fallback();
+    },
+    /** Go back to the Learn map that opened this puzzle. False: the map is not behind this entry. */
+    backToMap() {
+      const current = route, map = history.state?.map;
+      if (!map) return false;
+      if (!waiting) stepTo(map, -1, () => { if (route === current) go({ place: 'play', practice: 'learn' }, true, true); });
+      return true;
     },
     /** True while `start` draws the first page of the load. */
     get firstDraw() { return firstDraw; },

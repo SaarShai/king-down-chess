@@ -61,10 +61,10 @@ const SCENES: Record<string, Scene> = {
   // The opponent's move time ends: Claim win.
   'online-end': { online: { ...THEIR_MOVE, abort_open: true, deadline_at: new Date(Date.now() - 60_000).toISOString() }, ready: '.online-actions[data-claim=end]' },
   'online-claim': { online: { ...THEIR_MOVE, deadline_at: new Date(Date.now() - 60_000).toISOString() }, ready: '.online-status .online-actions .kd-button' },
-  // The opponent takes a pawn: the capture count shows in the opponent bar.
+  // The opponent takes a pawn, and it is your turn.
   'online-captured': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', fen: 'rnbqkbnr/ppp1pppp/8/8/4p3/P7/1PPP1PPP/RNBQKBNR w - - 0 3 lP',
     history: { initial_fen: START, actions: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] } },
-    ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child):has(.play-opp .play-store[data-empty="false"]) .play-opp .opponent-clock:not(:empty)' },
+    ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-opp .opponent-clock:not(:empty)' },
   'solo-result': { save: SOLO, steps: [resume, text.menu, text.resign, text.resign], ready: '.play-result' },
   // The Rook mates on the back rank (a3-a8); the King takes the last pawn (a1xb2): insufficient material.
   'solo-win': { save: { ...SOLO, back: '', fen: '7k/6pp/8/8/8/R7/8/6MK w - - 0 1', moves: [] },
@@ -78,10 +78,15 @@ const SCENES: Record<string, Scene> = {
     steps: [resume], ready: `${BOARD}[data-state="ready"] .play-book` },
   'solo-long-hand': { save: LONG_HAND, steps: [resume],
     ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: text.ready },
-  // The computer takes a pawn: the capture count shows in the opponent bar.
+  // The Bot takes a pawn.
   'solo-captured': { save: { ...SOLO_BOTH, moves: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] }, steps: [resume],
-    ready: `${WITH_HAND}[data-state="ready"]:has(.play-opp .play-store[data-empty="false"]) .play-reader .play-title`, readyText: text.ready },
+    ready: `${WITH_HAND}[data-state="ready"] .play-reader .play-title`, readyText: text.ready },
+  'online-your-move': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', engine_fingerprint: PAGE_ENGINE },
+    ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-opp .opponent-clock:not(:empty)' },
   'online-their-move': { online: THEIR_MOVE, ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-opp .opponent-clock:not(:empty)' },
+  // You wait, and another game waits for you.
+  'online-next-game': { online: THEIR_MOVE, games: { [ROW_A]: { ...THEIR_MOVE, game_id: ROW_A, turn: 0, action: 'ready', opponent: { ...THEIR_MOVE.opponent, handle: 'midnight-rook-42' } } },
+    ready: '.play-next-game:not([hidden])' },
   'solo-piece-reader': { save: SOLO_BOTH, steps: [resume, knight],
     ready: `${WITH_HAND} .play-reader:has(.learn-short) .play-title`, readyText: 'Knight' },
   'solo-card-reader': { save: SOLO_BOTH, steps: [resume, { control: '.play-hand .play-card:first-child' }],
@@ -121,7 +126,8 @@ const SCENES: Record<string, Scene> = {
   'setup-piece-pool': { steps: [text.newGame, panelText.more, panelText.pool],
     ready: '.setup-overlay:not([hidden]) .pool-list .pool-row' },
   'setup-friend': { steps: [text.newGame, 'Friend'], ready: 'dialog.new-game-panel[open] .setup-friend-foot:not([hidden])' },
-  'sign-in-home': { steps: [text.settingsLabel, text.signIn], ready: 'dialog.account-sign-in:modal .people-ways button:nth-child(2)' },
+  // Home has its own "Sign in", so this step names the one in Settings.
+  'sign-in-home': { steps: [text.settingsLabel, { control: '.settings-account [aria-haspopup="dialog"]' }], ready: 'dialog.account-sign-in:modal .people-ways button:nth-child(2)' },
   // The three sections of the Guide. New pieces and The six Kings show an entry; Live cards shows the list first.
   'guide-pieces': { steps: FIELD_GUIDE, ready: `${BOOK} .fg-rail[data-section="piece"] ~ .fg-folio .fg-demo` },
   'guide-cards': { steps: [...FIELD_GUIDE, 'Cards'], ready: `${BOOK} .fg-spread[data-card="list"] .fg-rail[data-section="card"]` },
@@ -152,7 +158,7 @@ const answer = (path: string, method: string) => {
   if (method === 'GET' && path.startsWith('/api/games/') && scene?.games?.[path.slice(11)]) return json(view(scene.games[path.slice(11)]));
   if (method === 'GET' && path === `/api/games/${GAME}`) return json(view(scene?.online ?? {}));
   if (path === '/api/me/settings') return json({ settings: {}, me: { handle: 'alex', icon: 'flame' } });
-  if (path === '/api/me/games') return json({ games: Object.keys(scene?.games ?? {}).map(game_id => ({ game_id })), invitations: scene?.invitations ?? [], next_before: null });
+  if (path === '/api/me/games') return json({ games: Object.values(scene?.games ?? {}).map(view), invitations: scene?.invitations ?? [], next_before: null });
   if (path === '/api/me/record') return json({ handle: 'alex', icon: 'flame', record: {}, notices: [], blocks: [], history: [], next_before: null });
   if (method === 'POST' && path.endsWith('/seen')) return json(null, 204);
   return json({ code: 'NOT_FOUND', message: 'Not in the scene' }, 404);

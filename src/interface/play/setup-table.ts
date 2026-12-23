@@ -10,13 +10,13 @@ import { nameSearch, sendPersonLink, type PersonHost } from '../people/screens/p
 import { nameSheet, signInSheet } from '../people/screens/sign-in';
 import type { PeopleSheet } from '../people/screens/sheet';
 import { ObsoleteAction } from '../people/server';
-import { computerPortrait } from '../people/host/portrait';
 import { cardSummary, homeText, type Art } from './home';
 import { levelPill } from './level-pill';
 import { ms } from './motion';
 import { at, burst, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
 import { previewRules, cardLocked, changeDraft, customSetupEnabled, DOUBLE_KINDS, FAIR_BAND_CARDS, kingChoices, rollBotKing, mvpOptions, mvpPanel, onlinePanelOptions, poolLetters, poolLocked, restorePanel, selectCard, selectPiece, shownKing, type GameOptions, type NewGameDraft, type PanelMemory } from './new-game';
-import { hasCards, hasPowers, typeName, typeOfFlags, type GameType } from './saved';
+import { hasCards, hasPowers, typeOfFlags, type GameType } from './saved';
+import { FIRST_DEAL } from '../../first-deal';
 import { powerMark } from './power-mark';
 import { kingPortrait } from './king-portrait';
 import { SPEED_TIMES, SPEED_PRESETS, isSpeedPreset, speedSentence, type SpeedPreset } from './solo-clock';
@@ -35,12 +35,9 @@ const sentence = (rule: string) => {
   const words = rule.replace(/\btakes\b/g, 'captures').replace(/\btaken\b/g, 'captured').replace(/\btake\b/g, 'capture');
   return `${words[0].toUpperCase()}${words.slice(1)}.`;
 };
-const portrait = (level: NewGameDraft['level']) => {
-  const img = el('img', 'profile-portrait'); img.src = computerPortrait(level); img.alt = ''; return img;
-};
-// One distinguishing effect per seat. The picker gives the full rule and its exceptions.
+// One distinguishing effect per seat; a new line gives a second half. The picker gives the full rule and its exceptions.
 const seatEffect: Record<PowerName, string> = {
-  Mercy: 'King steps 1–2 squares.', Darkness: 'Pawns capture forward.',
+  Mercy: 'King steps 1–2 squares.', Darkness: 'King moves 1–2 squares.\nPawns step diagonally ahead.',
   March: 'Double-step any pawn.', Leap: 'Jump your own pawns.',
   HolyLight: 'Shield four neighbours.', DeathTouch: 'King captures in place.',
   Freeze: 'Freeze an enemy piece.', IceWall: 'Shield a friendly piece.',
@@ -168,7 +165,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     const preset = draft.options.speed;
     speedValue.textContent = !preset || preset === 'off' ? 'Off' : SPEED_TIMES[preset].words;
   };
-  speedTitle.append(el('span', '', 'Your clock'), speedValue, mark('next'));
+  speedTitle.append(el('span', '', 'Your clock'), speedValue, icon('down'));
   speedChoices.addEventListener('kd-change', syncSpeed);
   speed.append(speedTitle, speedChoices, speedLine);
   speed.addEventListener('toggle', () => {
@@ -200,22 +197,25 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     if (king) power.append(emblem(king.power));
     if (king) power.append(POWER_NAME[king.power]);
     else power.hidden = true;
-    if (king) power.append(el('span', 'setup-seat-effect', seatEffect[king.power]));
-    const caption = el('span', 'setup-seat-edit');
-    if (!own && opponent === 'computer') caption.append(portrait(draft.level));
-    const who = own ? 'You' : friend ? 'Friend' : text.computer;
-    const seatName = who + (side ? ' · Black' : ' · White');
-    caption.append(seatName);
+    if (king) {
+      const effect = el('span', 'setup-seat-effect');
+      // "Your" is the player: the Bot jumps its own pawns and flies to its half.
+      const line = own ? seatEffect[king.power] : seatEffect[king.power].replace('your', 'its');
+      effect.append(...line.split('\n').flatMap((part, i) => i ? [' ', el('span', '', part)] : [el('span', '', part)]));
+      power.append(effect);
+    }
+    const seatName = (own ? 'You' : friend ? 'Friend' : text.computer) + (side ? ' · Black' : ' · White');
     const title = friend && hasPowers(draft.setup) ? 'Their choice' : kingLabel(king?.king, side);
     const kingName = el('strong', '', title);
     kingName.id = own ? 'setup-own-king' : 'setup-opponent-king';
     power.id = own ? 'setup-own-power' : 'setup-opponent-power';
-    copy.append(kingName, power, caption);
+    copy.append(el('span', 'setup-seat-who', seatName), kingName, power);
     node.append(stage, copy);
     if (!staticSeat) {
-      caption.append(icon('next'));
+      const caption = el('span', 'setup-seat-edit', 'Change king');
+      caption.append(icon('next')); copy.append(caption);
       node.querySelector('[data-button-label]')!.classList.add('kd-sr');
-      node.setAttribute('aria-label', name + (king ? '' : '. Choose power'));
+      node.setAttribute('aria-label', `${seatName}. Change king`);
       node.setAttribute('aria-describedby', `${kingName.id} ${power.id}`);
     }
     return node;
@@ -256,11 +256,13 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     toggle.addEventListener('kd-change', event => setFeature(name, (event as CustomEvent<{ checked: boolean }>).detail.checked));
     if (powers) toggle.prepend(picture);
     else {
-      const cards = openControl(custom ? 'Edit cards' : 'View cards', 'cards', 'setup-feature-edit');
-      cards.prepend(picture);
-      cards.append(icon('next'));
+      // The switch has the name for a screen reader.
+      const title = el('span', 'setup-cards-name', label); title.setAttribute('aria-hidden', 'true'); title.prepend(picture);
+      const view = openControl(custom ? 'Edit' : 'View', 'cards', 'setup-feature-edit');
+      view.setAttribute('aria-label', custom ? 'Edit cards' : 'View cards');
+      view.append(icon('next'));
       toggle.querySelector('.kd-switch-copy')!.classList.add('kd-sr');
-      box.append(cards);
+      box.append(title, view);
     }
     box.append(toggle);
     return box;
@@ -281,15 +283,23 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     const friend = opponent === 'person', mine = friend ? 1 : draft.player;
     table.dataset.opponent = opponent;
     table.dataset.setup = draft.setup;
-    const king = shownKing(draft.setup, draft.options.king), preferred = draft.options.king;
-    summary.textContent = friend ? 'Friend starts · 3 days per move' : typeName[draft.setup] === 'Pieces' ? (draft.options.arrangement === 'manual' ? 'Arrange your back row' : 'Both sides get the same random back row') : typeName[draft.setup];
+    // The first Bot game deals a chosen row (first-deal.ts), so its line does not say random. A friend game always draws.
+    const manual = draft.options.arrangement === 'manual', random = friend || draft.back !== FIRST_DEAL ? 'random ' : '';
+    const row = manual ? 'Same pieces for both' : `Same ${random}back row`;
+    if (friend) summary.replaceChildren('Friend starts · 3 days per move', el('br'), row);
+    else summary.textContent = draft.setup !== 'pieces' ? row : manual ? 'Arrange your back row' : `Both sides get the same ${random}back row`;
     match.replaceChildren(seat(mine, true), el('span', 'setup-vs', 'VS'), seat((mine ^ 1) as Color, false));
-    const forced = hasPowers(draft.setup) && hasCards(draft.setup) && preferred && (preferred.king !== king.king || preferred.power !== king.power);
-    swap.textContent = forced ? panelText.changedKing(`${kingDisplayName(preferred.king)} · ${POWER_NAME[preferred.power]}`, `${kingDisplayName(king.king)} · ${POWER_NAME[king.power]}`) : '';
-    if (forced) {
-      swap.id = 'setup-king-change';
-      match.firstElementChild!.setAttribute('aria-describedby', `setup-own-king setup-own-power ${swap.id}`);
-    }
+    // Cards can rule out a king that the player chose, for either side. The choice returns when cards go off.
+    const label = (king: KingChoice, side: number) => `${kingLabel(king.king, side as Color)} · ${POWER_NAME[king.power]}`;
+    const swapped = (chosen: KingChoice | null | undefined, side: number) => {
+      const now = shownKing(draft.setup, chosen ?? null);
+      return chosen && draft.setup === 'both' && (chosen.king !== now.king || chosen.power !== now.power) ? { from: label(chosen, side), to: label(now, side) } : undefined;
+    };
+    const ownSwap = swapped(draft.options.king, mine), botSwap = friend || botRandom ? undefined : swapped(draft.options.opponentKing, mine ^ 1), one = ownSwap ?? botSwap;
+    swap.textContent = ownSwap && botSwap ? panelText.changedKings(ownSwap.to, botSwap.to) : one ? panelText.changedKing(one.from, one.to) : '';
+    swap.id = 'setup-king-change';
+    if (ownSwap) match.firstElementChild!.setAttribute('aria-describedby', `setup-own-king setup-own-power ${swap.id}`);
+    if (botSwap) match.lastElementChild!.setAttribute('aria-describedby', `setup-opponent-king setup-opponent-power ${swap.id}`);
     level.hidden = start.hidden = speed.hidden = friend;
     friendFoot.hidden = !friend;
     const inMore = custom || unfolded ? [] : folded(loadProgress(), draft.setup);

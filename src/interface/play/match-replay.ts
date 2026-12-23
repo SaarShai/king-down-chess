@@ -87,7 +87,7 @@ export function openRecording(o: ReplayOptions) {
     list.hidden = !open;
     strip.hidden = open;
     moves.setAttribute('aria-expanded', String(open));
-    moves.querySelector('[data-button-label]')!.textContent = open ? 'Replay' : 'Moves';
+    moves.querySelector('[data-button-label]')!.textContent = open ? 'Back to review' : 'Moves';
     title.textContent = open ? 'Move history' : 'Review game';
     if (!open) return;
     list.replaceChildren(node('p', 'match-verdict', o.verdict), ...Array.from({ length: length + 1 }, (_, i) => jump(length - i)), o.copyMoves());
@@ -108,7 +108,7 @@ export function openRecording(o: ReplayOptions) {
     slider.setAttribute('aria-valuetext', `Step ${index} of ${length}. ${caption.textContent}`);
     slider.style.setProperty('--progress', `${100 * index / length}%`);
     previous.disabled = index === 0; next.disabled = index === length;
-    const label = running ? 'Pause' : index === length ? 'Replay' : 'Play';
+    const label = running ? 'Pause' : index === length ? 'Play from start' : 'Play';
     if (toggle.dataset.action !== label) {
       toggle.dataset.action = label;
       toggle.querySelector('[data-button-label]')!.textContent = label;

@@ -80,3 +80,6 @@ export function folded(p: Progress, setup: GameType): ('powers' | 'cards')[] {
  */
 export const showNudge = (p: Progress, setup: GameType): boolean =>
   !p.tried && !p.hasPlayedPowersOrCards && p.games <= NUDGE_GAMES && !withPowersOrCards(setup);
+/** The offer beside Review game. After a loss, the next puzzle comes first until the first act of Learn is solved. */
+export const resultOffer = (p: Progress, setup: GameType, lost: boolean, firstActOpen: () => boolean): 'puzzle' | 'powers' | undefined =>
+  !showNudge(p, setup) ? undefined : lost && firstActOpen() ? 'puzzle' : 'powers';
