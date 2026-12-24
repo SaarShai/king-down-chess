@@ -48,7 +48,7 @@
   }
   /* Review game stays on the result: one wide Rematch and three equal plates (lead, 24 December). */
   /* On a wide screen the result rail has Review game; the stud there touched the Menu button (critic, round B). */
-  .play-game[data-form=wide]:is([data-reading=result], [data-history-open=true]) > .play-beam { display: none; }
+  .play-game[data-form=wide]:is([data-reading=result], [data-history-open=true]):not(#_beam) > .play-beam { display: none; }
   @media (prefers-reduced-motion: reduce) { .play-game .play-beam .beam-stud { transition: none !important; animation: none !important; } }
 } }
 @keyframes beam-nudge { 0%, 100% { transform: none; } 40% { transform: translateX(-26px); } 75% { transform: translateX(3px); } }
