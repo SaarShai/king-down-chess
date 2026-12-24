@@ -36,12 +36,8 @@
   display: flex; align-items: center; gap: 6px; padding-inline: 4px; color: #cce0dd; font-size: 1.05rem; white-space: nowrap;
 }
 .fg-intro svg { width: 20px; height: 20px; }
-/* The tabs take the corner of a wide header, so Intro stands below them. */
-@media (min-width: 46.01em) and (min-height: 561px) {
-  .fg-top { position: relative; }
-  .field-guide .fg-intro { position: absolute; top: calc(100% + 4px); right: max(var(--edge), env(safe-area-inset-right)); }
-  .fg-top:has(.fg-intro) + .fg-spread > .fg-folio { margin-top: 40px; }
-}
+/* In a wide header Intro has the corner, as on a phone, and the tabs stand before it. */
+@media (min-width: 46.01em) { .field-guide .fg-intro { order: 1; } }
 .fg-spread {
   min-height: 0; display: grid; gap: 1rem; grid-template-columns: clamp(10rem,17vw,14rem) minmax(0,1fr);
   padding: clamp(12px, 3vh, 30px) max(var(--edge), env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(var(--edge), env(safe-area-inset-left));

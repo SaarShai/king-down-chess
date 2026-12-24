@@ -7,7 +7,7 @@ const RULES: readonly [RegExp, string][] = [
   [/\bof your own (pieces|pawns)\b/g, '§ $1'], [/\bof your (pieces|pawns)\b/g, '§ $1'],
   [/\b[Yy]our own (pieces|pawns)\b/g, '§ $1'], [/\b[Yy]our (pieces|pawns)\b/g, '§ $1'],
   [/\b[Yy]our own piece\b/g, 'its own piece'], [/\b(in|on) your (path|line)\b/g, '$1 its $2'],
-  [/\byour pawn\b/g, 'a § pawn'], [/\bYour Rook, Bishop or Queen\b/g, 'A § Rook, Bishop or Queen'], [/\bYour Rook, Bishop and Queen\b/g, 'The § Rook, Bishop and Queen'],
+  [/\byour (pawn|piece)\b/g, 'a § $1'], [/\bYour Rook, Bishop or Queen\b/g, 'A § Rook, Bishop or Queen'], [/\bYour Rook, Bishop and Queen\b/g, 'The § Rook, Bishop and Queen'],
   [/\bYour ([Kk]ing)\b/g, 'The § $1'], [/\byour ([Kk]ing)\b/g, 'the § $1'],
   [/\b[Yy]our (half|first row|whole move|move|turn)\b/g, '§’s $1'],
   [/\b[Yy]ou choose\b/g, '§ chooses'], [/\b[Yy]ou stop\b/g, '§ stops'], [/\b[Yy]ou\b/g, '§'],
