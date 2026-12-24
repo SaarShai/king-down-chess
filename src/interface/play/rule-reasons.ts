@@ -7,9 +7,9 @@ import { K, colorOf, sqName, typeOf, type Move, type Position } from '../../rule
 import { reachLine } from './attacks';
 import { pieces } from './texts';
 
-/** Name a matching neighbour from the position before Control moved the piece. */
+/** Name the own piece whose move Control (a neighbour) or Mimic (any own type) copied, from the position before the move. */
 export function controlReason(rules: GameRules, before: Position, move: Move, compact = false) {
-  if (move.power !== 'control') return '';
+  if (move.power !== 'control' && move.power !== 'mimic') return '';
   const source = cardLender(rules, before, move);
   if (source == null) return '';
   const name = (sq: number) => pieces[typeOf(before.board[sq])].name;

@@ -2317,7 +2317,7 @@ function afterStage(before: Position, move: Move) {
         prepareMate(() => !ended && draft.now === after && !draft.legal.length);
       }
       const state = checking ? 'Check. End turn, or undo.' : controls.state.textContent;
-      const reason = !onlineActive && move.power === 'control' && controlReason(game.context, before, move);
+      const reason = !onlineActive && controlReason(game.context, before, move);
       announce([stepLines().at(-1), state, reason, hint].filter(Boolean).join(' '));
     };
     if (!onlineActive && action && boardHost.dataset.engine === 'papercraft' && !keyed && replyMotion() && pieceView !== 'symbols'
@@ -2484,7 +2484,7 @@ function recordLine(before: Position, move: Move, computer: boolean) {
   const hand = cards(computer ? cpu() : player);
   const named = !!move.power && computer && !onlineActive && !gauntletActive && !trySpotlight;
   const moveLine = sentence(before, move, computer, hand, named, named ? rivalName() : undefined);
-  if (onlineActive || move.power !== 'control') return moveLine;
+  if (onlineActive || (move.power !== 'control' && move.power !== 'mimic')) return moveLine;
   return [moveLine, controlReason(game.context, before, move)].filter(Boolean).join(' ');
 }
 /** The sentence of a whole turn from history entry `start`: each step, with no pass. */
