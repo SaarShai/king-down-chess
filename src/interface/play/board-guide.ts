@@ -60,7 +60,9 @@ export function boardGuide(dialog: HTMLDialogElement, view: Index) {
     ].join(' ');
     const line = reader.getBoundingClientRect();
     const hand = screen.querySelector<HTMLElement>('.play-own')?.getBoundingClientRect();
-    const bottom = hand?.height && hand.top > line.y ? Math.min(hand.top, box.top) : box.top;
+    // In the tray the hand lies below the words: the caption stops above the cards (oak/tray.css).
+    const cards = screen.dataset.tray ? screen.querySelector<HTMLElement>('.play-hand')?.getBoundingClientRect() : undefined;
+    const bottom = cards?.height ? Math.min(cards.top, box.top) : hand?.height && hand.top > line.y ? Math.min(hand.top, box.top) : box.top;
     const top = screen.dataset.layout === 'portrait' ? board.getBoundingClientRect().bottom : line.top;
     place(caption, new DOMRect(box.x, top, box.width, Math.max(0, bottom - top)));
     caption.toggleAttribute('data-small', bottom - top < 68);
