@@ -8,17 +8,20 @@ const px = (value: string): number => {
   return Function(`return ${plain}`)() as number;
 };
 
-it('starts the words below the metal rail of the panel on every phone, and lets them grow downwards', () => {
+it('starts the words below the metal rail of the panel on every phone and tablet, and lets them grow downwards', () => {
   const oak = css('./oak/match.css'), shared = css('./reading-b.css'), table = css('./table-game.css');
-  const drops = [...oak.matchAll(/--drop: ([^;]+);/g)].map(m => m[1]);
-  expect(drops.length).toBe(3); // phones, short phones, tablets
+  const [phone, short, tablet] = [...oak.matchAll(/--drop: ([^;]+);/g)].map(m => px(m[1]));
+  const corner = px(oak.match(/--c: (25px);/)![1]), wide = px(oak.match(/\[data-form=tall\] \{\s*--c: (\d+px);/)![1]);
   const words = shared.match(/--words: ([^;]+);/)![1];
-  for (const drop of drops) {
-    // The frame starts `--drop` below the box of the board, and its rail is about 8 px high.
-    const room = px(words.replace(/var\(--drop, -8px\)/, `(${drop})`)) - px(drop);
-    expect(room, drop).toBeGreaterThanOrEqual(16);
-    expect(room, drop).toBeLessThanOrEqual(18);
+  // The frame starts `--drop` below the box of the board. Its rail takes about a quarter of the corner.
+  for (const [drop, c] of [[phone, corner], [tablet, wide]]) {
+    const start = px(words.replace('var(--drop, -16px)', `(${drop})`).replace('var(--c, 25px)', String(c)));
+    expect(start - drop - c * .25, `${c}`).toBeGreaterThanOrEqual(8);
+    expect(start - drop - c * .25, `${c}`).toBeLessThanOrEqual(12);
   }
+  // A short phone has no room to spare: its own rule starts the words closer, and still below the rail.
+  const tight = table.match(/\.play-reader\[data-has-live-info=true\]:not\(\[data-floating=true\]\) \{\s*top: calc\(var\(--board-y\) \+ var\(--board\) \+ (\d+px)\);/)![1];
+  expect(px(tight) - short - corner * .25).toBeGreaterThanOrEqual(4);
   const tall = table.match(/\[data-form=tall\]\[data-reading=normal\]:not\(\[data-history-open=true\],\[data-state=result\]\) > \.play-reader:not\(\[data-floating=true\]\) \{([^}]*)\}/)![1];
   expect(tall).toMatch(/inset: calc\(var\(--board-y\) \+ var\(--board\) \+ var\(--words\)\)/);
   expect(tall).toContain('justify-content: flex-start');

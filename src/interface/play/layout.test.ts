@@ -83,7 +83,14 @@ it('keeps the phone and short landscape places', () => {
 it('keeps the board of a Daily puzzle in its place under a longer header', () => {
   // The box below the whole header: 390x844 and 320x568, a one-line goal (114 px) and a two-line goal with the count (146 px).
   for (const [w, h] of [[390, 844], [820, 1180]]) for (const full of [80, 114, 146]) expect(dailyBarRoom(full, w, h - full)).toBe(82);
-  for (const full of [80, 114, 144]) expect(dailyBarRoom(full, 320, 568 - full)).toBe(82);
+  for (const [w, h] of [[320, 568], [375, 553], [375, 667], [390, 664]]) {
+    for (const full of [67, 80, 114, 144]) {
+      const room = dailyBarRoom(full, w, h - full);
+      const game = gameLayout(w, h - room, 'powers', 2, 0, false, true);
+      expect(room + game.boardY).toBeGreaterThanOrEqual(full);
+      expect(game.board).toBeGreaterThanOrEqual(Math.min(w - 4, h - 221 - full));
+    }
+  }
   // The board box starts below the header: at most the 12 px above the drawn board are shared.
   const full = 144, bar = dailyBarRoom(full, 320, 568 - full), l = gameLayout(320, 568 - bar, 'pieces', 2, 0, false, true);
   expect(bar + l.boardY).toBeGreaterThanOrEqual(full - 12);

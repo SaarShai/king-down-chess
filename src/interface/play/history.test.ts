@@ -8,6 +8,7 @@ import { parseTranscript, replayTranscript } from '../../rules/transcript';
 import { toFen } from '../../rules/setup';
 import { gameLayout, historyPanelBox } from './layout';
 import { sentence } from './texts';
+import { hasPowerReply } from './reply-effect';
 const game = new Game('RNBQKBNR', { kings: [null, null] });
 const pos = game.pos, move = game.legal.find(m => m.from === 12 && m.to === 28)!;
 const history = [{ pos, move }, { pos, move }, { pos: { ...pos, turn: 1 as const }, move }];
@@ -63,7 +64,7 @@ function historyScreen({ reduce = false } = {}) {
   const game = { history: [] as string[] };
   const scope: Record<string, unknown> = {
     document: { querySelector: (selector: string) => selector === '.history-dialog .sheet-body' ? dialog.body : null, activeElement: null }, performance, historyStrip: node(), historyButton: node(), historyCompact: node(), scrollPanel: node(), scrollOpen: null,
-    form: 'tall', game, text: { history: 'History', noHistory: 'No moves.' }, el: (_: string, name: string, words: string) => node(name, words), line: node, icon: node, closeX: node, calm: () => true, matchMedia: () => ({ matches: true }),
+    form: 'tall', game, player: 0, hasPowerReply, text: { history: 'History', noHistory: 'No moves.' }, el: (_: string, name: string, words: string) => node(name, words), line: node, icon: node, closeX: node, calm: () => true, matchMedia: () => ({ matches: true }),
     currentHistory: () => game.history.map((words, i) => ({ key: `t${i}`, title: `Turn ${i}`, lines: [{ key: `h${i}`, line: words }] })).reverse(),
     reducedMotion: () => reduce, time: (ms: number) => ms, freshLine: newLine(), placeFloating() {}, copyMovesButton: node, showGameDialog() {}, closeGameDialog() {},
     screen: { scrollTop: 0, dataset: { layout: 'portrait' } }, floatingSource: null, gameHelp: null, shown: null, update() {},

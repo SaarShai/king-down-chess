@@ -304,7 +304,7 @@ export function renderComplete(s: LearnState, actions: { earned?: number; onBot?
     const bot = actions.onBot;
     const daily = button('Daily Puzzles', { kind: bot ? 'quiet' : 'main', onPress: () => actions.onDaily() });
     const home = button('Home', { kind: 'quiet', onPress: () => actions.onHome() });
-    controls = bot ? [button('Play Bot Brain', { kind: 'main', onPress: bot }), daily, again, home] : [daily, again, home];
+    controls = bot ? [button('Play Bot', { kind: 'main', onPress: bot }), daily, again, home] : [daily, again, home];
     controls[0].classList.add('kd-gauntlet-primary');
     foot.append(...controls);
     sheet.replaceChildren(el('p', 'kd-gauntlet-tag', view.tag), title, acts, ...(view.hints ? [el('p', 'kd-gauntlet-lead kd-learn-hints', view.hints)] : []), foot);

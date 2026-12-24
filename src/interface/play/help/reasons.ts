@@ -1,9 +1,11 @@
 import { A, B, G, K, L, M, N, O, P, Q, R, S, colorOf, file, piece, rank, sqName, typeOf, type Color, type Move } from '../../../rules/engine';
 import { boardStates } from '../../../render/effects/states';
 import { armKey, targetOf, type DraftTurn } from '../turn';
+import { powerRefusal } from '../power-refusal';
 import { pieces, text } from '../texts';
 
 const lines = {
+  power: 'A power prevents that move.',
   frozen: 'Frozen for its next turn.',
   'no-moves': 'No move now',
   path: 'This piece cannot move there.',
@@ -92,6 +94,14 @@ function pathReason(draft: DraftTurn, from: number, to: number) {
   }
 }
 
+/** Could the piece on `source` act on `square` now, but for the safety of its own king? A pinned Ogre push, for example. */
+export function unsafeTarget(draft: DraftTurn, source: number, square: number): boolean {
+  const context = draft.game.context, pos = draft.now, type = typeOf(pos.board[source]);
+  return context.pseudoMoves(pos).some(move => !move.pass && move.from === source && armKey(move) === draft.armed
+    && (type === S && move.captures.length ? move.captures[0] : targetOf(move)) === square
+    && context.inCheck({ ...context.makeMove(pos, move), turn: pos.turn }));
+}
+
 /** Call before the tap changes the draft. A preview restriction is optional. */
 export function refusalReason(
   { draft, player, inputLocked, previewBlocked, lockedLine }: { draft: DraftTurn; player: Color; inputLocked?: boolean; previewBlocked?: boolean; lockedLine?: string },
@@ -142,14 +152,19 @@ export function refusalReason(
   const actor = enemy || !target || draft.chain ? source : square;
   if (actor != null && !draft.chain && frozen(actor)) return reason('frozen');
   const type = source == null ? null : typeOf(pos.board[source]);
-  if (enemy && type != null && type !== K && typeOf(target) === G && context.rules.guardImmune) return reason('guard');
-
   const matches = (move: Move) => !move.pass && move.from === actor && armKey(move) === draft.armed
     && (actor !== source || (draft.chain
       ? draft.captures.every((sq, i) => move.captures[i] === sq) && move.captures[draft.captures.length] === square
       : (type === S && move.captures.length ? move.captures[0] : targetOf(move)) === square));
-  if (actor != null && (checked() || context.pseudoMoves(pos).some(move => matches(move)
-    && context.inCheck({ ...context.makeMove(pos, move), turn: pos.turn })))) {
+  // A push can expose the King even when its target is protected from capture.
+  const unsafe = actor != null && context.pseudoMoves(pos).some(move => matches(move)
+    && context.inCheck({ ...context.makeMove(pos, move), turn: pos.turn }));
+  if (unsafe && actor !== square) return reason('in-check');
+  if (enemy && type != null && type !== K && typeOf(target) === G && context.rules.guardImmune) return reason('guard');
+
+  const power = source != null && (enemy || !target) && powerRefusal(draft, source, square);
+  if (power) return reason('power', power);
+  if (actor != null && (checked() || unsafe)) {
     if (actor === square && !draft.chain && !draft.armed && pos.board[actor]
       && !context.legalMoves(pos).some(move => move.from === actor)) return reason('in-check', blockedReason(draft, actor));
     return reason('in-check');

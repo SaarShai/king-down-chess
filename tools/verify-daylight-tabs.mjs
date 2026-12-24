@@ -120,7 +120,12 @@ for (const channel of ['webkit', 'chromium']) {
       const fakeSite = await testSite(context, providerReturn);
       const page = await context.newPage(), errors = [];
       page.setDefaultTimeout(7000);
-      page.on('pageerror', error => errors.push(error.message));
+      // WebKit reports a load of this site that a reload or a navigation cancels as a page error. A refused load of
+      // another origin still fails the case.
+      page.on('pageerror', error => {
+        if (channel === 'webkit' && error.message.includes(`/${url.host}/`) && error.message.endsWith(' due to access control checks.')) return;
+        errors.push(error.message);
+      });
       await task(page, fakeSite);
       assert.deepEqual(errors, []);
       console.log(`PASS ${channel} ${viewport.width}x${viewport.height} ${name}`);
@@ -170,7 +175,7 @@ for (const channel of ['webkit', 'chromium']) {
       await noDialog(page);
       await newGame(page).click();
       await oneDialog(page, setup);
-      assert.equal(await setup.getByRole('radio', { name: 'Bot Brain' }).getAttribute('aria-checked'), 'true');
+      assert.equal(await setup.getByRole('radio', { name: 'Bot' }).getAttribute('aria-checked'), 'true');
       await page.keyboard.press('Escape');
       await noDialog(page);
       await button(home(page), 'Guide').click();

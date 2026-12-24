@@ -739,6 +739,20 @@ try {
   /** A stored run at set `set`, puzzle `index` (0-based), with the earlier puzzles of the set solved clean. */
   const seedAt = (set, index) => JSON.stringify({ ...JSON.parse(completed), activeSetNumber: set, puzzleIndex: index, results: Array(index).fill('clean'), missed: false, heartsLeft: 2 });
 
+  // A short phone has room for a match board and the complete power and turn labels.
+  {
+    const { context, page } = await open({ width: 375, height: 553 }, at(23), { phone: true });
+    await page.goto(`${origin}/?daily=1&set=24&puzzle=1`);
+    await puzzleOn(page, 0);
+    await noHudOverlap(page, 24);
+    await noFaults(page, '375x553 with Freeze');
+    assert.ok((await page.locator('.play-grid').boundingBox()).width >= 265, 'the power leaves a match-sized board');
+    const power = await page.locator('.play-own .play-power-copy').boundingBox();
+    assert.ok(power && power.width > 1, 'the power has its name beside the coin');
+    await shot(page, 'daily-short-phone.png');
+    await context.close();
+  }
+
   // 9. Set 7, the Crown in three turns: Black, the Shadow King's Death Touch, and the countdown after each Bot reply.
   {
     const { context, page } = await open({ width: 390, height: 844 }, at(6), { phone: true, seed: seedAt(7, 2) });
@@ -751,6 +765,10 @@ try {
     assert.match(await labelOf(page, 'g2'), /Archer/i, 'the Bot replies with its longest defence: the Archer to g2');
     assert.equal(await flipped(page), true, 'the board stays turned after the Bot reply');
     await noFaults(page, 'the Crown after the Bot reply at 390');
+    const reply = page.locator('.play-history-toggle .play-history-record[data-depth="0"]');
+    assert.match(await reply.innerText(), /^Spirit King · Archer/, 'the move names the king who replied');
+    const history = await reply.boundingBox(), power = await page.locator('.play-own .play-power').boundingBox();
+    assert.ok(history && power && history.y + history.height <= power.y, 'the move clears Death Touch');
     await shot(page, 'review-05-daily-multiturn-crown-390.png');
     await play(page, ['g4', 'h3', 'end', { now: 'Checkmate in 1' }]);
     assert.match(await labelOf(page, 'h2'), /Archer/i, 'the Archer blocks on h2');

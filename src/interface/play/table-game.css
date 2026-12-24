@@ -322,6 +322,8 @@ body[data-page=game] #app { background: var(--night); }
 }
 .play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true]) .play-reader:has(.online-status, .play-b, .guest-keep) .play-history-strip { display: none; }
 .play-game .online-status, .play-game .online-status .play-turn-state { color: var(--ivory); font: 700 1.08rem/1.2 var(--font-reading); }
+/* The words start below the panel's rail, so a status with its buttons under it has less room. */
+.play-game[data-layout=portrait] .online-status .play-turn-state { line-height: 1.05; }
 .play-game .online-actions p { color: var(--silver); font: 400 1rem/1.1 var(--font-reading); }
 .play-game[data-form=tall] .online-actions { display: flex; width: 100%; gap: 8px; flex-wrap: wrap; }
 .play-game[data-form=tall] .online-actions .kd-button { flex: 1; }
@@ -524,6 +526,7 @@ body[data-page=game] #app { background: var(--night); }
   .play-game .play-narrator .play-narr-copy > p.play-goal { font-size: min(1.05rem, 7.65cqi, 27px); }
 }
 .play-game[data-form=wide] .play-opponent-name { font-size: min(1.27rem, 4.85cqw); }
+.play-game[data-rival][data-form=wide][data-state=result] .play-opp[data-court] .play-opponent-group .play-opponent-name,
 .play-game[data-rival][data-form=wide] .play-opp .play-opponent-group:not(:has(.play-power)) .play-opponent-name {
   width: max-content; white-space: nowrap; font: 700 clamp(14px, 4.1cqw, 18px)/1.1 var(--font-reading);
 }
@@ -918,3 +921,25 @@ body[data-page=game] #app { background: var(--night); }
 .play-game[data-puzzle-cheer=true][data-form=compact][data-layout=portrait] > .play-reader:not([data-floating=true]) {
   left: 12px; width: calc(100% - 24px);
 }
+
+/* Keep the check above the last reply. On short phones both share the history button's tap area. */
+:root:not(#_) .play-game .play-reader .play-history-record[data-effect] {
+  color: var(--cream, var(--ivory)); opacity: 1; font: 600 1rem/1.12 var(--font-reading); white-space: normal;
+}
+:root:not(#_) .play-game[data-form=compact][data-layout=portrait][data-reader-active=false][data-reading=normal]:not([data-history-open=true],[data-state=draft])
+  .play-reader[data-floating=false]:has(.play-history-record[data-effect]):not(:has(.guest-keep,.online-status,.play-b)) {
+  top: calc(var(--board-y) + var(--board) + 2px);
+  height: 54px; max-height: 54px; justify-content: flex-start; gap: 0; overflow-y: auto;
+  /* Follow the full check, even if it wraps. Only the button's empty padding overlaps it. */
+  & .play-detail { flex: none; max-height: none; }
+  & .play-history-strip { display: block; position: static; flex: none; height: auto; margin: -19px 0 0; }
+  & .play-history-toggle.kd-button { height: auto; padding: 21px 2px 0; }
+  & .play-history-record[data-effect] { font-size: 15px; line-height: 1.05; }
+}
+
+/* The count sits on the lower edge of the fan, inside the existing button. */
+:root:not(#_) .play-game .play-opp .play-rival-count {
+  display: flex; align-items: center; gap: 3px; white-space: nowrap; bottom: 0;
+  width: max-content; padding: 0 5px; height: 18px; border-radius: 9px; font-size: 13px;
+}
+.play-rival-count::after { content: attr(data-unit); }

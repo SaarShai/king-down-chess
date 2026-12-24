@@ -12,6 +12,14 @@
 .play-game[data-layout=wide][data-reading=result] .play-reader:not([data-floating=true]):has(.play-result) {
   top: calc(var(--rail-top) + var(--opp) + 12px); bottom: auto; height: calc(var(--rail-h) - var(--opp) - 12px);
 }
+/* Review follows the result reader. A short board leaves the full width below
+   it, or the space from the board's right edge to the safe edge in landscape. */
+@media (max-width: 500px) {
+  .play-game[data-layout=portrait][data-reading=result] .play-reader:has(.play-result) { --col: 8px; }
+}
+.play-game[data-layout=wide][data-form=compact][data-reading=result] .play-reader:has(.play-result) {
+  left: calc(var(--board-x) + var(--board) + 8px); right: 8px; width: auto; max-width: 380px; margin-inline: auto;
+}
 .play-game[data-reading=result] .play-detail[data-mode=result] {
   container: result / inline-size;
   flex: 1; height: 100%; min-height: 0; padding: 0; overflow: auto; scrollbar-width: thin;
@@ -85,7 +93,7 @@
 .play-result-actions .result-tools:has(.play-result-puzzle) .table-icon { display: none; }
 .play-game .play-result-actions .result-tools .kd-button { font-size: 1rem; }
 .play-game .play-result-actions .result-tools:not(:has(.play-result-try)) .kd-button { flex: 1 1 auto; }
-.play-game .play-result-actions .result-tools:has(.play-result-puzzle) .kd-button { flex: 1 1 0; white-space: nowrap; }
+.play-game .play-result-actions .result-tools:has(.play-result-puzzle) .kd-button { white-space: nowrap; }
 .play-result-copy { color: var(--parchment); background: var(--night); border: 1px solid var(--hairline); }
 .play-detail[data-replaying] { visibility: hidden; }
 @media (min-aspect-ratio:5/4) and (min-height:640px) {
@@ -137,7 +145,10 @@
   background: #1b4449; color: var(--parchment); box-shadow: var(--table-glaze); border: 0; border-radius: 12px;
 }
 .match-replay .kd-button::before, .match-replay .kd-button::after { content: none; }
-.match-controls:not([hidden]) { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 6px; }
+/* Let Replay fall shrink to its tap size before a long move pushes the controls out. */
+.match-controls:not([hidden]) {
+  display: flex; flex: 1; min-height: 0; flex-direction: column; justify-content: safe center; gap: 6px;
+}
 .match-caption { margin: 0; text-align: center; color: var(--ivory); font: 700 1.26rem/1.22 var(--font-reading); padding-inline: 10px; text-wrap: balance; }
 .match-verdict { display: block; margin: .3rem 0; color: var(--honey); font: 700 1rem/1.12 var(--font-reading); text-align: center; }
 .match-buttons .table-icon { width: 22px; height: 22px; }
@@ -147,8 +158,12 @@
 }
 .match-track { padding-inline: 10px; }
 .match-count { min-width: 7.2em; white-space: nowrap; color: var(--honey); font-variant-numeric: tabular-nums; text-align: right; }
-.match-buttons > .kd-button { min-width: max(22%, 44px); min-height: 52px; }
-.match-buttons .kd-button.table-primary { background: var(--table-fill); color: #272011; box-shadow: var(--table-rise); font-size: 1.1rem; flex: 1; padding-inline: 6px; white-space: nowrap; }
+.match-buttons > .kd-button { min-width: 44px; min-height: 52px; flex: 0 1 22%; }
+/* Reserve the label first. The arrows can give up space down to their tap size. */
+.match-buttons .kd-button.table-primary {
+  background: var(--table-fill); color: #272011; box-shadow: var(--table-rise); font-size: 1.1rem;
+  flex: 1 0 max-content; max-width: calc(100% - 2 * (44px + 9px)); padding-inline: 6px; white-space: normal;
+}
 .match-replay .kd-button:disabled { background: #143238; color: #709ca0; box-shadow: none; }
 .match-replay .kd-button svg { color: inherit; filter: none; }
 .match-list { position: relative; overflow: auto; overscroll-behavior: contain; padding: 7px 12px; }
@@ -157,11 +172,14 @@
   .match-replay-head { padding-inline: 4px; }
   .match-replay-head h3 { font-size: 1.1rem; }
   .match-controls:not([hidden]) { gap: 2px; }
-  .match-caption { font-size: 1.07rem; }
-  .match-buttons > .kd-button { min-height: 44px; }
+  .match-caption { font-size: 1rem; line-height: 1.1; padding-inline: 3px; }
+  .match-verdict { margin-block: 2px; }
+  .match-buttons > .kd-button { min-height: 44px; padding-block: 0; }
 }
-@media (max-width: 360px) {
-  .match-buttons > .kd-button { min-width: 50px; }
+/* The last capture and the verdict can share a line above the slider. */
+@container review (height < 266px) {
+  .match-caption { line-height: 1.05; }
+  .match-verdict { display: inline; margin-inline-start: .4em; line-height: inherit; }
 }
 
 .play-game .play-result-actions .kd-button, .match-buttons .kd-button.table-primary { corner-shape: bevel; border-radius: 9px; }
@@ -309,6 +327,12 @@
     & .crown-print { grid-row: 1/2; }
   }
 }
+/* A few pixels short of the totals on a small phone (`data-tight`, fitResult): the crest and the spaces give way. */
+:root .play-game[data-layout=portrait] .play-result[data-crowned][data-tight] {
+  gap: 2px;
+  & .play-result-cause { line-height: 1.05; }
+  & .play-result-body:has(.rival-score) h3.crown-crest { --crest-width: min(86%, 26dvh, max(106px, (100cqh - 160px) * 2)); }
+}
 :root .play-game .play-result[data-crowned] .result-next .kd-button[data-kind=main] {
   color: #ffe3a7; background: linear-gradient(175deg, #305456, #153638 76%);
   box-shadow: inset 0 0 0 1px #eabb6d, inset 0 0 0 4px #102d31, inset 0 0 0 5px #926f39, 0 3px 5px #0004;
@@ -331,9 +355,11 @@
 .play-result[data-crowned] .crown-print { grid-column: 1 / -1; grid-row: 1 / 2; margin-block: auto 0; }
 /* On a short wide screen the crest row can be lower than the print: keep the print's head inside the scroll box.
  * On narrower screens it would then lie on the score under it. */
-@media (orientation: landscape) and (min-width: 600px) {
+@media (orientation: landscape) and (min-width: 560px) {
   .play-game[data-short=true] .play-result[data-crowned] .crown-print { align-self: start; margin-block: 0; }
 }
+/* With large text the print is a few pixels taller than a short screen's crest row: its own edges give way first. */
+.play-game[data-short=true] .play-result[data-crowned] button.crown-print { padding-block: 0 2px; gap: 0; }
 .play-result[data-crowned] .play-result-body[data-print] { --beside: var(--print-space); }
 /* With room, the picture stands beside the cause. A trimmed card keeps it beside the small crest: the cause then
  * has the whole width, and the totals keep their row. */

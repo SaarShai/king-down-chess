@@ -7,7 +7,7 @@ import { cutText } from './lib/cut-text.mjs';
 
 const mode = process.argv[2];
 const sizes = [[375, 812], [320, 568], [852, 393], [768, 1024], [1280, 800], [320, 200]];
-if (mode === 'result') sizes.push([1024, 768], [1366, 700]);
+if (mode === 'result') sizes.push([1024, 768], [1366, 700], [375, 553], [667, 375]);
 // Title measurements after removal of the local-play note. The piece widths follow the pictures of c28aea3a7.
 const phonePieces = [[55.11, 47.36], [31.77, 50.55], [25.27, 55.67], [56.05, 61.44], [33.69, 50.55], [35.78, 51.83], [26.28, 46.08], [54.31, 55.03], [41.39, 49.91], [29.36, 42.23], [49.52, 55.67]];
 const titleLayout = {
@@ -140,6 +140,19 @@ try {
       const replay = button(review, 'Replay fall');
       await replay.waitFor();
       const controls = '.match-replay :is(button,.match-caption,.match-track)';
+      const play = button(review, 'Play from start');
+      check(await play.evaluate(node => {
+        const label = node.querySelector('[data-button-label]');
+        return node.scrollWidth <= node.clientWidth && label.scrollWidth <= label.clientWidth;
+      }), `${width}×${height}: Play from start fits beside the step buttons`);
+      const panel = await review.boundingBox();
+      check(Math.abs(panel.width - layout.reader.width) < 1, `${width}×${height}: Review uses the result width`);
+      if (width === 375 && height === 553) check(panel.width >= width - 24, 'the short phone uses its width below the board');
+      if (width === 667 && height === 375) {
+        const board = await page.locator('.play-grid').boundingBox();
+        check(board.width >= 359 && panel.x >= board.x + board.width && panel.width >= 270,
+          'the landscape result uses the space beside the full board');
+      }
       await insideViewport(page, controls);
       await noOverlap(page, controls);
       assert.ok((await replay.boundingBox()).height >= 44, 'the replay button keeps a full touch target');
@@ -177,7 +190,7 @@ try {
       await button(menu, 'Share picture').click();
       await menu.getByText('Shared', { exact: true }).waitFor();
       assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/beast.html');
-      assert.equal(await page.evaluate(() => window.resultShared), 'I brought down the Shadow King in 1 move. Can you end him in one?');
+      assert.equal(await page.evaluate(() => window.resultShared), 'I brought down the Shadow King in 1 move. Can you end him in one? Chess with monsters.');
       assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.jpg', bytes]);
       assertNoErrors(errors);
       evidence.push({ width, height, ...layout });

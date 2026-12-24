@@ -15,7 +15,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ownTestDatabase } from '../../tools/plugin-db/own-test-db';
 import { withRoleLock } from '../../tools/plugin-db/role-lock.mjs';
-import { createFunnelWriter } from '../diagnostics/funnel-server';
+import { createFunnelWriter, type FunnelWriter } from '../diagnostics/funnel-server';
 import type { View } from '../match/protocol';
 import { GameService } from '../match/service';
 import { DEFAULT_OPTIONS } from '../match/setup';
@@ -47,6 +47,11 @@ suite('guest seats under attack over the website API (runtime role)', () => {
  const keys: string[] = [], replies: string[] = [], logs: string[] = [];
  const seatKey = () => { const key = randomBytes(32).toString('base64url'); keys.push(key); return key; };
  const rows = async (sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows;
+ /** The service writes a count after its reply (scheduleCount), so a test that reads the counts first waits with `settled()`.
+  * `hold` delays each write until its promise resolves, to put a switch change between a request and its count. */
+ const pending = new Set<Promise<void>>();
+ let hold: Promise<void> | undefined;
+ const settled = async () => { while (pending.size) await Promise.all(pending); };
  const switches = (join: boolean, counts = false) => admin.query('update public.guest_access set join_enabled=$1,counts_enabled=$2,guest_seats_hard_stop=false', [join, counts]);
  const record = <T extends object>(name: string, target: T): T => new Proxy(target, {
   get(object, prop) {
@@ -128,7 +133,12 @@ suite('guest seats under attack over the website API (runtime role)', () => {
    .then(sql => admin.query(`${sql.replaceAll('kingdown_plugin_runtime', role)}; alter role ${role} password '${password}'`)));
   const runtimeUrl = new URL(own.href); runtimeUrl.username = role; runtimeUrl.password = password;
   runtime = new pg.Pool({ connectionString: runtimeUrl.href, max: 6 });
-  const store = new PostgresMatchStore(runtime), funnel = createFunnelWriter(runtime);
+  const store = new PostgresMatchStore(runtime), writer = createFunnelWriter(runtime);
+  const funnel: FunnelWriter = (...args) => {
+   const write = (hold ?? Promise.resolve()).then(() => writer(...args)), done = () => { pending.delete(write); };
+   pending.add(write); write.then(done, done);
+   return write;
+  };
   const pair = await generateKeyPair('ES256'), jwks = createLocalJWKSet({ keys: [{ ...await exportJWK(pair.publicKey), kid: 'local', alg: 'ES256' }] });
   sign = sub => { const now = Math.floor(Date.now() / 1000); return new SignJWT({ iss: `${supabase}/auth/v1`, aud: 'authenticated', sub, role: 'authenticated', is_anonymous: false, iat: now, exp: now + 600 }).setProtectedHeader({ alg: 'ES256', kid: 'local' }).sign(pair.privateKey); };
   server = createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
@@ -673,6 +683,11 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect((await call('GET /api/status')).body).toEqual({ account_access: 'open', valid_for_ms: expect.any(Number) });
   expect(await revision(guest.gameId)).toBe(guest.view.revision);
   expect((await call('POST /api/guest/claim', { user: await account('stopped'), body: { seat_key: guest.key } })).body).toEqual({ games: [guest.gameId] });
+  // The counts switch is on here, and the emergency stop leaves counts alone (issues/01-build.md: "Keep counts
+  // independent"): the claim counts once. Its write runs after the reply, so wait for it before the switch goes off.
+  await settled();
+  expect(await rows('select event, count::int from public.funnel_counts')).toEqual([{ event: 'guest_upgraded', count: 1 }]);
+  await admin.query('delete from public.funnel_counts');
   // The join switch on, the counts switch off: a link, a join, a first move and a claim store no count.
   await switches(true, false);
   const next = await seated();
@@ -682,6 +697,22 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect((await call(`POST /api/games/${next.gameId}/commands`, { seat: next.key, body: { command_id: randomUUID(), expected_revision: mine.revision, action: { type: 'turn', actions: [plain(mine)] } } })).status).toBe(200);
   expect((await call('POST /api/guest/claim', { user: await account('keeper'), body: { seat_key: next.key } })).status).toBe(200);
   expect((await call('POST /api/f', { body: { e: 'land', s: 'friend' }, headers: { Origin: address } })).status).toBe(204);
+  await settled();
+  expect(await rows('select * from public.funnel_counts')).toEqual([]);
+ });
+
+ it('stores no count whose write comes after the counts switch went off, also when the request came before', async () => {
+  await switches(true, true);
+  let release = () => {};
+  hold = new Promise(done => { release = done; });
+  try {
+   const guest = await seated();
+   expect((await call('POST /api/guest/claim', { user: await account('late'), body: { seat_key: guest.key } })).status).toBe(200);
+   expect((await call('POST /api/f', { body: { e: 'land', s: 'friend' }, headers: { Origin: address } })).status).toBe(204);
+   expect(pending.size).toBeGreaterThanOrEqual(3); // challenge_made, guest_made, guest_upgraded and land wait.
+   await switches(true, false);
+  } finally { release(); hold = undefined; }
+  await settled();
   expect(await rows('select * from public.funnel_counts')).toEqual([]);
  });
 

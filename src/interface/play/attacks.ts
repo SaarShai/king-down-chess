@@ -60,10 +60,10 @@ export function reachMarks(rules: GameRules, pos: Position, from: number): Map<n
   return marks;
 }
 
-/** One line for a chain: a piece that captures once needs no count. "Up to" only when the rule's limit leaves marked pieces out. */
+/** One line for a chain: a piece that captures once needs no count. "Up to" when more pieces are marked than one chain can reach. */
 export function reachLine(rules: GameRules, pos: Position, from: number): string {
   const { victims, most } = captureReach(rules, pos, from);
   if (most < 2) return '';
-  const upTo = most === rules.rules.beastChainMax && victims.size > most ? 'up to ' : '';
+  const upTo = victims.size > most ? 'up to ' : '';
   return `Their ${pieces[typeOf(pos.board[from])].name} can capture ${upTo}${most} of your pieces in one turn.`;
 }

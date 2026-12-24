@@ -12,6 +12,7 @@ const seals = [
   { goal: 'Trap the King', fen: '2s5/KPk5/1N6/2N5/1P6/8/8/8 b - - 0 1', start: 'c8',
     turns: ['Sc8-b8', 'Ka7-a6', 'Sb8xb7xb6'], reward: 'You stopped at two captures. That’s checkmate.' },
 ] as const;
+export const trapPrompt = ['You play Black here.', 'Checkmate in two turns.'] as const;
 export const SEAL_COUNT = seals.length;
 // This exact position and winning line are shared with the second puzzle in Learn.
 export const beastSeal = seals[1];
@@ -68,7 +69,7 @@ export class SealRound {
     if (this.index === 0) return this.selected < 0 ? 'Tap the Archer to shoot.' : 'Shoot two squares away. Dots are steps.';
     if (this.index === 1) return this.selected < 0 ? 'Select the white Beast. You have one turn.' : 'Capture a piece next to the Beast to start a chain.';
     if (this.replyPlayed) return 'The white King steps away. Checkmate in one turn.';
-    return 'Play Black. Checkmate in two turns.';
+    return trapPrompt.join(' ');
   }
   tap(sq: number): 'select' | 'step' | 'shot' | 'chain' | 'refuse' {
     const turn = this.turn;

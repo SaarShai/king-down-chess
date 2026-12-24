@@ -99,7 +99,8 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
     cache.set(s, center);
     return center;
   };
-  const key = [pickNames, grain, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}`)].join('|');
+  const below = !pickNames && labels.length === 1 && host.closest?.('[data-seal=shot], [data-seal=chain]');
+  const key = [pickNames, !!below, grain, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}`)].join('|');
   if (layer?.dataset.key === key) return;
   if (!layer) {
     layer = svg('svg', { class: 'turn-guides', 'aria-hidden': 'true', focusable: 'false' });
@@ -183,8 +184,9 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
     const span = Math.abs(quad[0].x - quad[1].x), size = Math.min(19, Math.max(11, span * .31));
     const width = Math.min(span * .97, size * (.52 * text.length + .55));
     const height = size * 1.28;
+    const labelY = below ? Math.max(...quad.map(p => p.y)) + height / 2 : y + span * .23;
     const group = svg('g', { class: 'guide-name', 'data-side': side, 'data-cell': first,
-      transform: `translate(${x} ${y + span * .23})` });
+      transform: `translate(${x} ${labelY})` });
     const box = svg('rect', { rx: size * .25, x: -width / 2, y: -height / 2, width, height });
     const caption = svg('text', { y: size * .31, 'font-size': size, 'text-anchor': 'middle' });
     if (size * text.length * .49 > width - 3) {

@@ -20,7 +20,7 @@ async function fits(page) {
     const bad = [];
     for (const node of dialog.querySelectorAll('*')) {
       if (node.closest('[hidden], .kd-sr') || !node.getClientRects().length) continue;
-      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== 'visible') bad.push(`${node.className} scrolls sideways`);
+      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== 'visible') bad.push(`${node.localName}.${node.className || node.id} scrolls sideways`);
     }
     const s = dialog.querySelector('.setup-sheet');
     if (s && !s.closest('[hidden]')) {
@@ -54,29 +54,30 @@ const powersOn = async page => {
   if (await s.getAttribute('aria-checked') !== 'true') { await s.click(); await settled(page); }
 };
 
+async function checkKings(page) {
+  const names = await sheet(page).locator('.king-choice [data-button-label]').allInnerTexts();
+  assert.deepEqual(names.sort(), ['Earth', 'Flame', 'Frost', 'Shadow', 'Sky', 'Spirit']);
+  assert.equal(await sheet(page).locator('.king-pick[aria-pressed=true]').count(), 1);
+  assert.match(await sheet(page).locator('.power-rule').innerText(), /Always on|Once per game|\d+ uses/i);
+}
+
 await run('random-bot-king', 1440, 900, async page => {
-  // Each entry deals a new random Bot king: over several entries more than one king shows.
-  const seen = new Set();
-  for (let i = 0; i < 6; i++) {
-    await open(page); await powersOn(page);
-    const name = await botKing(page);
-    assert.doesNotMatch(name, /Random/); seen.add(name);
-    await page.keyboard.press('Escape'); await panel(page).waitFor({ state: 'detached' });
-  }
-  assert(seen.size > 1, `the Bot's king changes between entries: ${[...seen]}`);
+  // Adding powers to the plain seats keeps their kings. Random king is a separate action.
   await open(page); await powersOn(page);
+  assert.equal(await panel(page).locator('#setup-own-king').textContent(), 'Spirit King');
+  assert.equal(await botKing(page), 'Shadow King');
   const seat = panel(page).locator('[data-focus="opponent"]');
   assert.equal(await seat.getAttribute('aria-haspopup'), 'dialog');
-  assert.match(await seat.innerText(), /Bot Brain · Black[\s\S]*Change king/);
-  await shot(page, '01-new-game-random-opponent-1440.png');
-  // Cards on: a random Bot king that cards rule out gives way to Earth, Spirit or Shadow; cards off again keeps it.
-  await panel(page).locator('[data-focus="cards-switch"]').click(); await settled(page);
+  assert.match(await seat.innerText(), /Opponent · Black[\s\S]*Change king/);
+  await shot(page, '01-new-game-opponent-1440.png');
+  const cards = panel(page).locator('[data-focus="cards-switch"]');
+  assert.equal(await cards.getAttribute('aria-checked'), 'true');
   assert.match(await botKing(page), /earth|spirit|shadow/i);
-  await panel(page).locator('[data-focus="cards-switch"]').click(); await settled(page);
-  // The seat opens the Bot's king picker with the one-line intro; a pick changes the seat and the started game.
+  await cards.click(); await settled(page);
+  // All six houses are available with cards off.
   await seat.click(); await sheet(page).waitFor(); await settled(page);
-  assert.equal(await sheet(page).locator('h2').textContent(), 'Bot Brain’s king');
-  assert.match(await sheet(page).locator('.setup-intro').innerText(), /Each king plays with one power/);
+  assert.equal(await sheet(page).locator('h2').textContent(), 'Enemy king');
+  await checkKings(page);
   assert.equal(await sheet(page).locator('[data-focus="random-king"]').getAttribute('aria-pressed'), 'true');
   // Random king deals a new random king.
   const first = await botKing(page); let changed = false;
@@ -112,7 +113,7 @@ await run('cards-popup', 1440, 900, async page => {
   await panel(page).locator('[data-focus="cards"]').click(); await sheet(page).waitFor(); await settled(page);
   assert.equal(await switchCards.getAttribute('aria-checked'), before);
   assert.equal(await sheet(page).locator('h2').textContent(), 'Cards');
-  assert.match(await sheet(page).locator('.setup-intro').innerText(), /same 4 cards/);
+  assert.match(await sheet(page).locator('.setup-intro').innerText(), /same four cards/);
   // The gallery shows the default deal pool: the 11 fair-band cards.
   assert.equal(await sheet(page).locator('.gallery-card').count(), 11);
   assert.equal(await sheet(page).locator('.gallery-card img').count(), 11);
@@ -153,7 +154,7 @@ await run('cards-popup-phone', 390, 844, async page => {
   await shot(page, '05-cards-popup-phone-390.png');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   await panel(page).getByRole('button', { name: 'You · White. Change king', exact: true }).click(); await sheet(page).waitFor(); await settled(page);
-  assert.match(await sheet(page).locator('.setup-intro').innerText(), /Each king plays with one power/);
+  await checkKings(page);
   await shot(page, 'extra-powers-popup-phone-390.png');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   await shot(page, 'extra-new-game-phone-390.png');

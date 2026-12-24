@@ -19,6 +19,7 @@ import { SEASON_1_RESERVE, seasonPuzzle } from '../../puzzles/season-1';
 import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
 import { copyText } from '../../clipboard';
+import { kingLabel } from '../play/texts';
 import { downloadBlob } from '../gauntlet/share';
 import { vignetteSource } from '../play/journey';
 import { ownerWords } from '../gauntlet/view-types';
@@ -276,13 +277,12 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         keep(recordMiss(state));
         // Only a planted mistake belongs to the written replay.
         const why = verdict.trapWhy ? ownerWords(verdict.trapWhy) : wrongReason(game, playing.mateDue);
-        const line = state.heartsLeft === 0 ? `${why ?? `${WRONG_MOVE}.`} ${RETRY_AT_ZERO}` : why ?? WRONG_MOVE;
+        const line = cost && state.heartsLeft === 0 ? `${why ?? `${WRONG_MOVE}.`} ${RETRY_AT_ZERO}` : why ?? WRONG_MOVE;
         const reply = verdict.trapWhy && host.trap && trapReply(game, puzzle.trap?.reply);
         if (reply) host.trap?.()?.screen.setAttribute('data-trap', 'opening');
         void open().then(() => {
           if (closed) return;
-          // A reason stays on the board until the next touch. The plain line is a short message.
-          const field = why && host.trap?.();
+          const field = host.trap?.();
           if (!field) host.notice(line);
           else {
             host.announce(line);
@@ -292,8 +292,9 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         return true;
       }
       if (verdict.kind === 'reply') {
+        const side = game.pos.turn, rival = kingLabel(game.rules.kings[side]?.king, side);
         game.playLan(verdict.lans);
-        void open(game, verdict.remainingTurns).then(() => { if (!closed) host.announce('Bot Brain replies. Your turn.'); });
+        void open(game, verdict.remainingTurns).then(() => { if (!closed) host.announce(`The ${rival} replies. Your turn.`); });
         return true;
       }
       const index = state.puzzleIndex;

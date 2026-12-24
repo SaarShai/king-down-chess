@@ -292,7 +292,7 @@ it('Sign-in failure has one close button and can retry; a suspended account has 
     await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
     expect((await calls(page)).filter(call => call === 'ways')).toHaveLength(3);
     expect(await sheet(page).locator('button.kd-x').count()).toBe(1);
-    expect(await sheet(page).getByRole('button').allTextContents()).toEqual(['Close panel', 'Play Bot Brain', 'Try again']);
+    expect(await sheet(page).getByRole('button').allTextContents()).toEqual(['Close panel', 'Play Bot', 'Try again']);
     await press(page, 'Try again');
     await poll(() => title(page).textContent()).toBe('Sign in to play a friend');
     await fail(page, 'start:google', 'banned');
@@ -301,7 +301,7 @@ it('Sign-in failure has one close button and can retry; a suspended account has 
   } finally { await page.close(); }
 });
 
-it.each(['setup', 'play', 'home'])('Play Bot Brain closes sign-in and calls the %s path', async path => {
+it.each(['setup', 'play', 'home'])('Play Bot closes sign-in and calls the %s path', async path => {
   const page = await open('');
   try {
     await page.addScriptTag({ type: 'module', content: `
@@ -325,8 +325,8 @@ it.each(['setup', 'play', 'home'])('Play Bot Brain closes sign-in and calls the 
     // The page imports three source modules through the dev server first; a busy runner can take longer than 1 s.
     await poll(() => title(page).textContent(), { timeout: 10_000 }).toBe('Sign-in does not work now');
     expect(await sheet(page).locator('.people-sheet-body .kd-button[data-kind="main"]').allTextContents()).toEqual(['Try again']);
-    expect(await sheet(page).getByRole('button', { name: 'Play Bot Brain' }).getAttribute('data-kind')).toBe('quiet');
-    await press(page, 'Play Bot Brain');
+    expect(await sheet(page).getByRole('button', { name: 'Play Bot' }).getAttribute('data-kind')).toBe('quiet');
+    await press(page, 'Play Bot');
     expect(await sheet(page).count()).toBe(0);
     expect(await page.locator('body').getAttribute('data-bot-recovery')).toBe(path);
   } finally { await page.close(); }
@@ -449,7 +449,7 @@ it('a failed request keeps both actions reachable with 150% text', async () => {
     await page.waitForFunction(() => !!(window as any).releasePeople); await page.clock.fastForward(400);
     await page.evaluate(() => (window as any).releasePeople());
     await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
-    await sheet(page).getByRole('button', { name: 'Play Bot Brain', exact: true }).click({ trial: true });
+    await sheet(page).getByRole('button', { name: 'Play Bot', exact: true }).click({ trial: true });
     await sheet(page).getByRole('button', { name: 'Try again', exact: true }).click({ trial: true });
     expect(page.errors).toEqual([]);
   } finally { await page.close(); }
@@ -623,9 +623,9 @@ it('a friend invite keeps its sign-in intent through an online service failure a
     await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
     const body = sheet(page).locator('.people-sheet-body');
     expect(await body.locator('p').textContent()).toBe('Try again in a few minutes.');
-    expect(await body.locator('.kd-button').allTextContents()).toEqual(['Try again', 'Play Bot Brain']);
+    expect(await body.locator('.kd-button').allTextContents()).toEqual(['Try again', 'Play Bot']);
     expect(await body.locator('.kd-button[data-kind="main"]').allTextContents()).toEqual(['Try again']);
-    expect(await body.locator('.kd-button[data-kind="quiet"]').allTextContents()).toEqual(['Play Bot Brain']);
+    expect(await body.locator('.kd-button[data-kind="quiet"]').allTextContents()).toEqual(['Play Bot']);
     await press(page, 'Try again');
     await poll(() => title(page).textContent()).toBe("Sign in to join your friend's game");
     await press(page, 'Continue with Google');
@@ -654,7 +654,7 @@ it('waits for a provider return without opening a second sign-in sheet on the in
   } finally { await page.close(); }
 });
 
-it.each(['host', 'browser'])('an offline friend invite (%s) puts Bot Brain first', async source => {
+it.each(['host', 'browser'])('an offline friend invite (%s) puts Bot first', async source => {
   const page = await open('landing-plain');
   try {
     await page.evaluate(source => {
@@ -667,8 +667,8 @@ it.each(['host', 'browser'])('an offline friend invite (%s) puts Bot Brain first
     await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
     const body = sheet(page).locator('.people-sheet-body');
     expect(await body.locator('p').textContent()).toBe('No connection. Your games on this device still work.');
-    expect(await body.locator('.kd-button').allTextContents()).toEqual(['Play Bot Brain', 'Try again']);
-    expect(await body.locator('.kd-button[data-kind="main"]').allTextContents()).toEqual(['Play Bot Brain']);
+    expect(await body.locator('.kd-button').allTextContents()).toEqual(['Play Bot', 'Try again']);
+    expect(await body.locator('.kd-button[data-kind="main"]').allTextContents()).toEqual(['Play Bot']);
     expect(await body.locator('.kd-button[data-kind="quiet"]').allTextContents()).toEqual(['Try again']);
   } finally { await page.close(); }
 });
@@ -700,9 +700,9 @@ it.each([['HANDLE_NEEDED', 409, 'You play as'], ['UNAUTHENTICATED', 401, "Sign i
 it('The link landing states: your own link, a game limit, a refused invite, a broken link and no service', async () => {
   const cases: [string, string, string][] = [
     ['landing-own', 'This is your invite', 'Send the link again'],
-    ['landing-blocked', 'This link does not open a game', 'Play Bot Brain'],
-    ['landing-bad', 'This link does not open a game', 'Play Bot Brain'],
-    ['landing-ended', 'This invite has ended', 'Play Bot Brain'],
+    ['landing-blocked', 'This link does not open a game', 'Play Bot'],
+    ['landing-bad', 'This link does not open a game', 'Play Bot'],
+    ['landing-ended', 'This invite has ended', 'Play Bot'],
   ];
   for (const [state, heading, main] of cases) {
     const page = await open(state);
@@ -759,9 +759,9 @@ it('The guest landing: Join as guest with the switch on and no account; as on ma
     await ended.locator('[data-guest="play"]').click();
     await poll(() => ended.locator('.people-landing h2').textContent()).toBe('This invite has ended');
     expect(await ended.locator('.people-landing').innerText()).toContain('Invites last 7 days. Your friend can send you a new one.');
-    expect(await ended.locator('.people-landing .kd-button').allTextContents()).toEqual(['Play Bot Brain', 'Home']);
+    expect(await ended.locator('.people-landing .kd-button').allTextContents()).toEqual(['Play Bot', 'Home']);
     expect(await ended.locator('.people-landing').innerText()).toContain('Do you play this game already? Open the link in the browser where you joined.');
-    await ended.getByRole('button', { name: 'Play Bot Brain' }).click();
+    await ended.getByRole('button', { name: 'Play Bot' }).click();
     expect(await calls(ended)).toContain('playBot');
   } finally { await ended.close(); }
 });

@@ -77,7 +77,7 @@ export const headlineOf = (s: Pick<ResultShareSummary, 'outcome'>): string => s.
 /** One sentence: how the game ended, from the view of the person who shares. No moves, so no spoiler. */
 export function resultLine(s: Pick<ResultShareSummary, 'outcome' | 'ending' | 'turns' | 'opponent'>): string {
   const turns = movesWord(Math.max(1, Math.round(s.turns)));
-  const them = s.opponent === 'person' ? 'My opponent' : 'Bot Brain';
+  const them = s.opponent === 'person' ? 'My opponent' : 'Bot';
   const reason = DRAW_REASON[s.ending];
   if (s.outcome === 'draw') return `Draw ${reason ? reason + ' ' : ''}after ${turns}.`;
   if (s.ending === 'timeout') return `${s.outcome === 'win' ? them + ' ran' : 'I ran'} out of time after ${turns}.`;

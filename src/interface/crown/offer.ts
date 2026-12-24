@@ -57,6 +57,7 @@ export function openCrownOffer(options: CrownOfferOptions): CrownOffer {
   if (!picture) dialog.dataset.plain = '';
   const cue = options.sound ? sound : undefined;
   let lifted = 0;
+  let tapsAfter = 0, pressedAt: number | undefined;
 
   function stop() {
     cancelAnimationFrame(frame);
@@ -64,6 +65,7 @@ export function openCrownOffer(options: CrownOfferOptions): CrownOffer {
   }
   function change(next: Phase) {
     stop();
+    if (next === 'lift' || next === 'hold') tapsAfter = performance.now() + 400;
     phase = next;
     dialog.dataset.phase = next;
     pose?.(next);
@@ -123,6 +125,17 @@ export function openCrownOffer(options: CrownOfferOptions): CrownOffer {
     });
   }
 
+  // A press intended for End turn can start before the buttons appear
+  // and end on one of them. Keyboard and assistive clicks have no tap count.
+  dialog.addEventListener('pointerdown', () => { pressedAt = performance.now(); }, true);
+  dialog.addEventListener('click', event => {
+    const start = pressedAt ?? performance.now();
+    pressedAt = undefined;
+    if (event.detail > 0 && start < tapsAfter) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
   dialog.addEventListener('cancel', event => { event.preventDefault(); decide(false); });
   dialog.addEventListener('keydown', event => {
     if (event.key === 'Escape') {

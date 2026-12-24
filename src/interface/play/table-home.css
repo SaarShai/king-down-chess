@@ -43,6 +43,8 @@
 .play-home:has(.seal-pause:not([hidden])) .home-signin { display: none; }
 .home-topbar .home-settings-btn { width: 44px; padding: 0; }
 .home-topbar .profile-portrait { width: 34px; height: 34px; }
+/* The king across the board, from the crown to the hands, on the parchment of his seat in the match. */
+.home-seat .home-king-face { object-fit: cover; object-position: 50% 0; background: #ebd8b2; }
 .home-stage {
   position: relative; width: min(100% - 32px, 435px); margin: 0 auto; min-width: 0;
   display: flex; flex-direction: column; gap: var(--row-gap); padding: 0 0 clamp(8px, 2dvh, 25px);

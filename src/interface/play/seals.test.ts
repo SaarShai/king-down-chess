@@ -72,6 +72,7 @@ describe('Three Seals at home', () => {
   });
   it('plays Black from below, keeps the reply on retry and rewards stopping after two', () => {
     const s = new SealRound(2);
+    expect(s.instruction).toBe('You play Black here. Checkmate in two turns.');
     expect(sqName(s.squares[0])).toBe('h1');
     play(s, 'c8 b8');
     expect(s.finish()).toBe('reply');

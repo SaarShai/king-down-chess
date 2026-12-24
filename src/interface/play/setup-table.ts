@@ -39,7 +39,8 @@ const sentence = (rule: string) => {
 };
 // One distinguishing effect per seat; a new line gives a second half. The picker gives the full rule and its exceptions.
 const seatEffect: Record<PowerName, string> = {
-  Mercy: 'King steps 1–2 squares.', Darkness: 'King moves 1–2 squares.\nPawns also step diagonally.',
+  Mercy: 'King steps 1–2 squares.\nIt captures only pawns and Guards.',
+  Darkness: 'King steps 1–2 squares.\nPawns can step diagonally but capture straight ahead.',
   March: 'Double-step any pawn.', Leap: 'Jump your own pawns.',
   HolyLight: 'Shield four neighbours.', DeathTouch: 'King captures in place.',
   Freeze: 'Freeze an enemy piece.', IceWall: 'Shield a friendly piece.',
@@ -160,6 +161,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   const speedWords = (value: SpeedPreset) => value === 'off' ? panelText.speedOff : speedSentence(value);
   const speedChoices = choiceGroup(panelText.speed, SPEED_PRESETS.map(value => ({ value, label: value === 'off' ? text.off : SPEED_TIMES[value].label })), draft.options.speed ?? 'off');
   speedChoices.classList.add('speed-choices');
+  speedChoices.querySelector('legend')!.classList.add('kd-sr');
   speedChoices.addEventListener('kd-change', event => {
     const value = (event as CustomEvent<{ value: unknown }>).detail.value;
     if (!isSpeedPreset(value)) return;
@@ -221,7 +223,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       effect.append(...line.split('\n').flatMap((part, i) => i ? [' ', el('span', '', part)] : [el('span', '', part)]));
       power.append(effect);
     }
-    const seatName = (own ? 'You' : friend ? 'Friend' : text.computer) + (side ? ' · Black' : ' · White');
+    const colour = side ? ' · Black' : ' · White';
+    const seatName = (own ? 'You' : friend ? 'Friend' : 'Opponent') + colour;
     const title = friend && hasPowers(draft.setup) ? 'Their choice' : kingLabel(king?.king, side);
     const kingName = el('strong', '', title);
     kingName.id = own ? 'setup-own-king' : 'setup-opponent-king';
@@ -232,7 +235,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       const caption = el('span', 'setup-seat-edit', 'Change king');
       caption.append(icon('next')); copy.append(caption);
       node.querySelector('[data-button-label]')!.classList.add('kd-sr');
-      node.setAttribute('aria-label', `${seatName}. Change king`);
+      node.setAttribute('aria-label', `${own ? seatName : title + colour}. Change king`);
       node.setAttribute('aria-describedby', `${kingName.id} ${power.id}`);
     }
     return node;

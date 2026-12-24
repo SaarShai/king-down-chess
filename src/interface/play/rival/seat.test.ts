@@ -77,7 +77,7 @@ it('keeps the impact frame free and cancels a pending recoil on handover', () =>
 });
 
 it.each([['pixel', false], ['paper', false], ['pixel', true]] as const)('keeps the still king at the table after the last move (%s, symbols %s)', async (boardStyle, symbols) => {
-  const strong = { textContent: 'Bot Brain' }, removed = vi.fn(), attributes = new Set(symbols ? ['data-symbols'] : []);
+  const strong = { textContent: 'Bot' }, removed = vi.fn(), attributes = new Set(symbols ? ['data-symbols'] : []);
   const { rival, style } = mount(node => ({ ...node(), hasAttribute: (name: string) => attributes.has(name), querySelector: () => Object.assign(node(), strong, {
     append: (el: { className: string; remove(): void }) => { if (el.className === 'rival-seat') Object.assign(el, { remove: removed, isConnected: true }); } }) }));
   style.boardStyle = boardStyle; await rival.seated; rival.leave(true);

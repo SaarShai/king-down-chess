@@ -3,10 +3,15 @@ const JPEG_QUALITY = .92;
 export const jpegOf = (canvas: HTMLCanvasElement) =>
   new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY));
 
+/** Safari's engine, which every iPhone uses too. On Linux its tab crashed in a browser worker thread just after a match
+ * ended (three times), once caught while this worker printed. The fault itself is not proven, so there the page prints:
+ * about 10 ms. */
+const riskyWorker = () => typeof navigator !== 'undefined' && navigator.vendor?.startsWith('Apple');
+
 /** Keep the original canvas for the thumbnail and as an offline fallback.
  * The worker receives only the finished pixels. It never reads game data. */
 export async function printJpeg(canvas: HTMLCanvasElement) {
-  if (typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && typeof createImageBitmap === 'function') {
+  if (!riskyWorker() && typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && typeof createImageBitmap === 'function') {
     let worker: Worker | undefined, bitmap: ImageBitmap | undefined, timer = 0;
     try {
       const printer = worker = new Worker(new URL('./print.worker.ts', import.meta.url), { type: 'module' });

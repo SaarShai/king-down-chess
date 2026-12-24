@@ -142,7 +142,7 @@ describe('the run on the game page', () => {
       expect(board.history.length).toBeGreaterThan(played);
       expect(board.pos.turn).toBe(board.history[0].pos.turn);
       expect(h.play.mock.calls[i + 1][0]).toMatchObject({ game: board, prompt: line });
-      expect(h.calls.announce.at(-1)).toBe('Bot Brain replies. Your turn.');
+      expect(h.calls.announce.at(-1)).toBe(activeSetNumber === 7 ? 'The Spirit King replies. Your turn.' : 'The Shadow King replies. Your turn.');
     }
     treeTurn(board, puzzle);
     expect(run.turnDone(board)).toBe(true);
@@ -173,12 +173,13 @@ describe('the run on the game page', () => {
     [10, 2, ['Mc8-b8'], 'Their king can escape to a6.'],
     [83, 2, ['Od4-c4'], 'Their Guard can block on e5.'],
     [62, 2, ['Sb3-b2'], 'Their Maester can swap with the King.'],
-    [5, 2, ['Ab6*d6'], 'Stalemate: he has no move, so it is a draw.'],
+    [5, 2, ['Ab6*d6'], 'Stalemate: their King has no move, so it is a draw.'],
     [1, 3, ['Sf6-e6'], WRONG_MOVE],
-    // A first turn of a longer puzzle names only what the board proves: how the game ended, or a mate against the player.
-    [31, 3, ['a7-a8=Q'], 'Stalemate: he has no move, so it is a draw.'],
-    [28, 2, ['Ag6*e8'], 'Stalemate: he has no move, so it is a draw.'],
-    [29, 3, ['Sa4-b4'], 'Their Ogre can give checkmate now.'],
+    [34, 3, ['a7-a8=Q'], 'Stalemate: their King has no move, so it is a draw.'],
+    [28, 2, ['Ag6*e8'], 'Stalemate: their King has no move, so it is a draw.'],
+    [30, 2, ['Ke1-f1'], 'Stalemate: they have no move, so it is a draw.'],
+    [29, 2, ['Ka8-a7'], 'After that move, their Queen can give checkmate.'],
+    [38, 3, ['Sa4-b4'], 'After that move, their Ogre can give checkmate.'],
   ] as const)('set %i puzzle %i explains a wrong move with a fact of the board', async (set, index, moves, why) => {
     location.href = `https://kingdown.dev/?daily=1&set=${set}&puzzle=${index}`;
     const h = host(), run = mountDailyPuzzles(h, () => day);
@@ -192,21 +193,39 @@ describe('the run on the game page', () => {
     expect(h.boards.at(-1)!.history).toHaveLength(0);
   });
 
-  it('keeps a proved reason on the board, and shows the plain line as a short message', async () => {
-    location.href = 'https://kingdown.dev/?daily=1&set=31&puzzle=3';
+  it.each([
+    ['the-empty-berth', 'Sa4-a5', 'Their King can capture on a5.'],
+    ['the-house-special', 'Sf4xe5', 'Their Queen can capture on e5.'],
+    ['either-occupant', 'Rd4xb4', 'Their King can capture on b4.'],
+    ['an-even-reckoning', 'g7-g8=Q', 'Their Bishop can block on f8.'],
+    ['an-open-shutter', 'Of5-g4', 'Their King can capture on g4.'],
+    ['the-last-waltz', 'Mh3xg2', 'Their Rook can capture on g2.'],
+  ])('%s names a legal answer to %s', async (id, move, reason) => {
+    location.href = `https://kingdown.dev/?daily=1&id=${id}`;
+    const h = host(), run = mountDailyPuzzles(h, () => day);
+    expect(h.boards[0].playLan([move])).toBe(1);
+    expect(run.turnDone(h.boards[0])).toBe(true);
+    await flush();
+    expect(h.calls.notice).toEqual([reason]);
+  });
+
+  it('keeps both a proved reason and the plain line on the board until the next input', async () => {
+    location.href = 'https://kingdown.dev/?daily=1&id=the-modest-heir';
     const h = host(), field = { screen: 'game' }, run = mountDailyPuzzles({ ...h, trap: () => field } as unknown as Parameters<typeof mountDailyPuzzles>[0], () => day);
     h.boards[0].playLan(['a7-a8=Q']);
     expect(run.turnDone(h.boards[0])).toBe(true);
     await flush();
-    const why = 'Stalemate: he has no move, so it is a draw.';
+    const why = 'Stalemate: their King has no move, so it is a draw.';
     expect(fx.hold.mock.calls).toEqual([[field, why]]);
     expect(h.calls.announce).toEqual([why]);
     expect(h.calls.notice).toEqual([]);
-    h.boards[1].playLan([plainWrong(h.boards[1], setPuzzles(31)[2])]);
+    h.boards[1].playLan([plainWrong(h.boards[1], setPuzzles(34)[2])]);
     expect(run.turnDone(h.boards[1])).toBe(true);
     await flush();
-    expect(fx.hold).toHaveBeenCalledTimes(1);
-    expect(h.calls.notice).toEqual([`${WRONG_MOVE}. You can keep trying at zero hearts.`]);
+    const plain = `${WRONG_MOVE}. You can keep trying at zero hearts.`;
+    expect(fx.hold.mock.calls).toEqual([[field, why], [field, plain]]);
+    expect(h.calls.announce).toEqual([why, plain]);
+    expect(h.calls.notice).toEqual([]);
   });
 
   it('zero hearts explains accuracy and leaves the puzzle open for more attempts', async () => {
@@ -220,8 +239,12 @@ describe('the run on the game page', () => {
     expect(h.calls.notice).toEqual([`${ownerWords(puzzle.trap!.why)} You can keep trying at zero hearts.`]);
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 0, missed: true, puzzleIndex: 0 });
     expect(doc.body.querySelector('.kd-gauntlet-hearts')!.getAttribute('aria-label')).toMatch(/keep trying at zero hearts/);
-    solve(h.boards[1], 0);
+    h.boards[1].playLan([puzzle.trap!.lan]);
     expect(run.turnDone(h.boards[1])).toBe(true);
+    await flush();
+    expect(h.calls.notice[1]).toBe(ownerWords(puzzle.trap!.why));
+    solve(h.boards[2], 0);
+    expect(run.turnDone(h.boards[2])).toBe(true);
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 0, results: ['retry'], puzzleIndex: 1 });
   });
 

@@ -417,7 +417,7 @@ it('the setup table names each seat, says which row both sides get, and says whe
   panel.open(new MockNode('button') as any);
   const summary = root.querySelector('.setup-summary')!, change = root.querySelector('.king-change')!;
   expect(root.querySelector('[data-focus="king"]')!.getAttribute('aria-label')).toBe('You · White. Change king');
-  expect(root.querySelector('[data-focus="opponent"]')!.getAttribute('aria-label')).toBe('Bot Brain · Black. Change king');
+  expect(root.querySelector('[data-focus="opponent"]')!.getAttribute('aria-label')).toBe('Frost King · Black. Change king');
   expect(root.querySelector('[data-focus="cards"]')!.getAttribute('aria-label')).toBe('Edit cards');
   expect(summary.textContent).toBe('Same random back row');
   expect(change.textContent).toBe('');
@@ -433,7 +433,7 @@ it('the setup table names each seat, says which row both sides get, and says whe
   const taught = await makePanel({ opponent: 'computer', next: both }), second = taught.root;
   taught.panel.open(new MockNode('button') as any);
   expect(second.querySelector('.setup-summary')!.textContent).toBe('Same back row');
-  expect(second.querySelector('.king-change')!.textContent).toMatch(/^With cards, your king is .+ and Bot Brain’s is .+\. Turn cards off to restore your choices\.$/);
+  expect(second.querySelector('.king-change')!.textContent).toMatch(/^With cards, your king is .+ and you face .+\. Turn cards off to restore your choices\.$/);
 });
 
 it('starts the short battle from New game and leaves the choices of the panel as they are', async () => {

@@ -88,3 +88,32 @@ it('keeps the painting out of the picture below, and fades it only for a player 
   expect(css.match(/transition: opacity/g)).toHaveLength(1);
   expect(css).toMatch(/no-preference\) \{\s*:root:not\(\[data-motion=reduce\]\) body::after \{ transition: opacity \.25s; \}/);
 });
+
+/** The page script's mark for the Daily line, for what the browser has stored. */
+function keepsLine(stored: Record<string, string>) {
+  const root = new Set<string>(), opening = { hidden: true, firstElementChild: {} };
+  const localStorage = Object.assign(Object.create({ getItem: (key: string) => stored[key] ?? null }), stored);
+  runInNewContext(script, {
+    window: { kingdownSupported: true }, URLSearchParams, location: new URL('/', 'https://example.test'), localStorage,
+    document: { getElementById: () => opening, documentElement: { setAttribute: (name: string) => root.add(name) } },
+    sessionStorage: { getItem: () => null },
+  });
+  expect(opening.hidden).toBe(false);
+  return root.has('data-daily-line');
+}
+
+it('keeps the place of the Daily line for a player who comes back, and only then', () => {
+  const seen = { 'kingdown.solo-launch-seen': '1' };
+  expect(keepsLine({})).toBe(false);
+  expect(keepsLine(seen)).toBe(false);
+  expect(keepsLine({ ...seen, 'kingdown.three-seals.v1': '0', 'kingdown.progress': '{"games":0}' })).toBe(false);
+  expect(keepsLine({ ...seen, 'kingdown.three-seals.v1': '1' })).toBe(true);
+  expect(keepsLine({ ...seen, 'kingdown.progress': '{"games":2}' })).toBe(true);
+  expect(keepsLine({ ...seen, 'kingdown.dailyPuzzles.v2.3': '{}' })).toBe(true);
+  // A damaged record must not keep Play away.
+  expect(keepsLine({ ...seen, 'kingdown.progress': 'x' })).toBe(false);
+  // Home and the first picture add the same height.
+  const css = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
+  expect(css('./opening.css')).toMatch(/\[data-daily-line\] #opening \{ padding-bottom: calc\(var\(--cover-base\) \+ var\(--daily-line\)\)/);
+  expect(css('./progress.css')).toMatch(/data-daily-line\] \*\)\) \{ padding-bottom: var\(--daily-line\)/);
+});
