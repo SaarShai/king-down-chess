@@ -3,7 +3,7 @@
  * pixel letter has no sizes in between. Each line drawing gets its name, so that the sheet can show the drawn icon. Each
  * pixel picture gets a size of whole device pixels in the same place. All marks are attributes that Paper ignores.
  */
-const TEXT = { regular: [14, 16, 18], bold: [14, 16, 18, 22, 24], italic: [16, 18] }, TITLE = [16, 18, 24, 28, 34];
+const TEXT = { regular: [14, 16, 18, 21, 24, 28, 32, 36], bold: [14, 16, 18, 22, 24, 28, 32, 36], italic: [16, 18, 32] }, TITLE = [16, 18, 24, 28, 34];
 const ICONS: Record<string, string> = {
   'M6 10h12l': 'lock', 'M2 12Q6 5': 'names', 'M3 6l5 5 4': 'crown', 'M8 5V2m8 ': 'bot', 'M3 7h4m4 0': 'setup', 'M4 3l4 1 1': 'duel',
   'M5 5h14l2 ': 'calendar', 'M3 3c0 8 1': 'learn', 'M12 7c-2.5': 'guide', 'M4 12h16M1': 'back', 'M4 12h16m-': 'next', 'M3 9h11a6 ': 'undo',
@@ -16,7 +16,8 @@ const cellOf = (src: string) => /\/ui\/pixel\/|\/(?:cheer|greet|knee|bare|crown)
 const SKIP = '.kd-sr, .play-square, .play-wordmark, [data-pxt=no]';
 
 let observer: MutationObserver | undefined, waiting = 0;
-const near = (sizes: number[], px: number) => sizes.reduce((best, size) => size <= px * 1.07 ? size : best, sizes[0]);
+/** A size can be a little larger than its text; the sizes for large text (150%) less so. */
+const near = (sizes: number[], px: number) => sizes.reduce((best, size) => size <= px * (size > 24 || size === 21 ? 1.04 : 1.07) ? size : best, sizes[0]);
 
 function letters(root: ParentNode): HTMLElement[] {
   const out: HTMLElement[] = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);

@@ -43,12 +43,20 @@
   & [data-pxt=t18] { font: 400 calc(18 * var(--t))/1.1667 'KD Text 18', 'Alegreya Sans', sans-serif !important; }
   & [data-pxt=t18b] { font: 700 calc(18 * var(--t))/1.1667 'KD Text 18', 'Alegreya Sans', sans-serif !important; }
   & [data-pxt=t18i] { font: italic 400 calc(18 * var(--t))/1.1667 'KD Text 18', 'Alegreya Sans', sans-serif !important; }
-  & [data-pxt=t20b] { font: 700 calc(10 * var(--u))/1.2 'KD Text 20', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t21] { font: 400 calc(21 * var(--t))/1.1429 'KD Text 21', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t24] { font: 400 calc(24 * var(--t))/1.1667 'KD Text 24', 'Alegreya Sans', sans-serif !important; }
+  /* Large text on the device or in the browser: the same letters, each pixel twice as wide. */
+  & [data-pxt=t28] { font: 400 calc(28 * var(--t))/1.14 'KD Text 14', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t28b] { font: 700 calc(28 * var(--t))/1.14 'KD Text 14', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t32] { font: 400 calc(32 * var(--t))/1.1875 'KD Text 16', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t32b] { font: 700 calc(32 * var(--t))/1.1875 'KD Text 16', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t36] { font: 400 calc(36 * var(--t))/1.1667 'KD Text 18', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t36b] { font: 700 calc(36 * var(--t))/1.1667 'KD Text 18', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t32i] { font: italic 400 calc(32 * var(--t))/1.1875 'KD Text 16', 'Alegreya Sans', sans-serif !important; }
   & [data-pxt=t22b] { font: 700 calc(11 * var(--u))/1.1819 'KD Text 22', 'Alegreya Sans', sans-serif !important; }
   & [data-pxt=t24b] { font: 700 calc(12 * var(--u))/1.1667 'KD Text 24', 'Alegreya Sans', sans-serif !important; }
   & [data-pxt=c16] { font: 700 calc(16 * var(--t))/1.125 'KD Title 16', Cinzel, serif !important; }
   & [data-pxt=c18] { font: 700 calc(18 * var(--t))/1.1112 'KD Title 18', Cinzel, serif !important; }
-  & [data-pxt=c20] { font: 700 calc(10 * var(--u))/1.2 'KD Title 20', Cinzel, serif !important; }
   & [data-pxt=c24] { font: 700 calc(12 * var(--u))/1.1667 'KD Title 24', Cinzel, serif !important; }
   & [data-pxt=c28] { font: 700 calc(14 * var(--u))/1.1429 'KD Title 28', Cinzel, serif !important; }
   & [data-pxt=c34] { font: 700 calc(17 * var(--u))/1.1177 'KD Title 34', Cinzel, serif !important; }
@@ -161,8 +169,10 @@
     & .rival-figure [src*='king-mud-b'] { content: url('./art/hero-mud-b.webp'); }
     & .rival-figure [src*='king-stratus-b'] { content: url('./art/hero-stratus-b.webp'); }
   }
-  & .rival-you.kd-button { border: 0 solid transparent; border-image: var(--px-slot); background: none; }
-  & .rival-you.kd-button::after { content: ''; display: block; position: absolute; inset: 0; width: auto; height: auto; margin: 0; opacity: 1; transform: none; background: none; border: 0 solid transparent; border-image: url('./parts/slot.webp') 6 / calc(6 * var(--u)) repeat; pointer-events: none; }
+  & .rival-you.kd-button { border: 0; border-image-source: none; background: none; }
+  & .rival-you .rival-you-caption { background: var(--ink); padding-inline: calc(3 * var(--u)); }
+  & .rival-you .rival-you-frame { border-color: transparent; background: var(--px-oak); }
+  & .rival-you .rival-you-frame::after {content: ''; display: block; position: absolute; inset: 0; width: auto; height: auto; margin: 0; opacity: 1; transform: none; background: none; border: 0 solid transparent; border-image: url('./parts/slot.webp') 6 / calc(6 * var(--u)) repeat; pointer-events: none; }
   & .rival-you .rival-you-name { background: var(--ink); inset: auto calc(2 * var(--u)) calc(2 * var(--u)); }
   & .setup-table .setup-controls::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }
   & .setup-table .setup-foot { background: var(--px-oak); }
@@ -215,8 +225,9 @@
 
   /* The rival: the bust keeps one size, and moves by whole pixels. */
   & .rival-seat::before { content: none; }
-  & .rival-seat { --size: calc(112 * var(--t)); bottom: calc(-17 * var(--t)); mask-image: none; }
-  & .rival-seat .rival-bust { mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 12 * var(--t)) no-repeat, url('./parts/fade.webp') 0 100% / calc(4 * var(--t)) calc(12 * var(--t)) repeat-x; -webkit-mask-composite: source-over; mask-composite: add; }
+  /* A low seat shows the crown and the face: the shoulders go down behind the board (--cut), the pixels keep their size. */
+  & .rival-seat { --size: calc(112 * var(--t)); --cut: round(up, max(0px, 97 * var(--t) - var(--rail-top) - var(--opp)), 1px); bottom: calc(-17 * var(--t) - var(--cut)); mask-image: none; }
+  & .rival-seat .rival-bust { mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 12 * var(--t) - var(--cut)) no-repeat, url('./parts/fade.webp') 0 calc(100% - var(--cut)) / calc(4 * var(--t)) calc(12 * var(--t)) repeat-x; -webkit-mask-composite: source-over; mask-composite: add; }
   & .rival-seat[data-active] .rival-stance { transform: none; }
   & .play-game .play-rival-mark { width: calc(9 * var(--u)); height: calc(13 * var(--u)); border: 0; background-color: transparent; background-size: 100% 100%; transform: none; }
   & .play-game .play-rival-mark:is(:first-child, :nth-child(4)) { top: calc(6px + var(--u)); }

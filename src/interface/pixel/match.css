@@ -23,7 +23,7 @@
   & .piece-finder[inert] { opacity: 1; filter: brightness(.7); }
 
   /* The exercises: a row of squares that says what the turn does. */
-  & .first-chain { --diameter: calc(28 * var(--u)); }
+  & .first-chain { --diameter: round(clamp(40px, calc(var(--own) - 52px), calc(28 * var(--u))), calc(2 * var(--u))); }
   & .first-chain::before { height: var(--u); background: #4a1f16; -webkit-mask: none; mask: none; }
   & .first-chain span { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
   & .first-chain span:has(img) { background: none; border-image: var(--px-tab); }
@@ -74,6 +74,13 @@
   & .play-versus .vs-fig img { filter: none; }
   & .play-versus .vs-mark { background: url('./parts/badge.webp') 50% / calc(17 * var(--u)) auto no-repeat; color: var(--p-gold); border: 0; }
 
+  /* The entrance of an army: the call of the king on a flat band that ends in dots. */
+  & .kd-muster canvas { image-rendering: pixelated; }
+  & .kd-muster .kd-muster-call { transform: translate(round(-50%, 1px), round(-50%, 1px)); }
+  & .kd-muster .kd-muster-call:not(.kd-muster-army) { background: none; isolation: isolate; }
+  & .kd-muster .kd-muster-call:not(.kd-muster-army)::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #150e1d; -webkit-mask: url('./parts/fade-left.webp') 0 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, url('./parts/fade-right.webp') 100% 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, linear-gradient(#000 0 0) 50% 0 / calc(100% - 48 * var(--u)) 100% no-repeat; mask: url('./parts/fade-left.webp') 0 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, url('./parts/fade-right.webp') 100% 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, linear-gradient(#000 0 0) 50% 0 / calc(100% - 48 * var(--u)) 100% no-repeat; }
+  & .kd-muster .kd-muster-call img { filter: none; }
+
   /* The words that stand over the board while a finger holds a piece. */
   & .drag-held { filter: none; }
 
@@ -89,8 +96,8 @@
   & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] { padding-inline-end: 0; }
   & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] > :not(.crown-print) { max-width: calc(100% - 2 * var(--print-space)); }
   & .play-game .play-result[data-fit~=numbers]:not([data-crowned]) .play-result-body[data-print] > .play-result-cause { max-width: 100%; }
-  & .play-game .play-result .kd-paper-diorama::before { content: ''; position: absolute; left: calc(50% - 17 * var(--u)); bottom: calc(4 * var(--u)); width: calc(35 * var(--u)); height: calc(22 * var(--u)); background: url('./parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
-  & .play-game .play-result[data-outcome=loss] .kd-paper-diorama::before { left: calc(50% - 20 * var(--u)); width: calc(41 * var(--u)); height: calc(28 * var(--u)); background-image: url('./parts/crown-broken.webp'); }
+  & .play-game .play-result .kd-paper-diorama::before { content: ''; position: absolute; left: calc(50% - 17 * var(--u)); bottom: calc(4 * var(--u)); width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('./parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+  & .play-game .play-result[data-outcome=loss] .kd-paper-diorama::before { left: calc(50% - 20 * var(--u)); width: calc(41 * var(--u)); height: calc(27 * var(--u)); background-image: url('./parts/crown-broken.webp'); }
   & .play-game .play-result .kd-paper-diorama > img:nth-child(2):not(#_) { left: calc(3 * var(--u)); right: auto; }
   & .play-game .play-result .kd-paper-diorama > img:nth-child(3):not(#_) { left: auto; right: calc(3 * var(--u)); }
   & .play-game .play-result:not([data-crowned]) .play-result-body h3 { box-sizing: border-box; display: grid; place-content: center; width: fit-content; min-width: calc(108 * var(--u)); max-width: 100%; margin-inline: auto; padding: calc(6 * var(--u)) calc(8 * var(--u)); border: 0 solid transparent; border-image: url('./parts/plate-triumph.webp') 11 fill / calc(11 * var(--u)) repeat; background: none; color: var(--p-gold); -webkit-text-fill-color: currentColor; }
