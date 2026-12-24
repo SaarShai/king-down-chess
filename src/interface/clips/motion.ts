@@ -7,6 +7,7 @@ import type { GameRules } from '../../game-rules';
 import { cardLender } from '../../render/effects/card-action';
 import atlas from '../../render/pixel/atlas.json';
 import type { Play } from './script';
+import { cardPlan } from './motion-cards';
 
 export const TIME = {
   stride: 150, square: 125, leap: 330, leapSquare: 70, stepIn: 230,
@@ -52,7 +53,7 @@ export const nameOf = (code: number, rules: GameRules) => typeOf(code) === K ? `
 export const army = (code: number) => colorOf(code) ? 'black' : 'white';
 
 /** Parts of a plan on one time line. A part that has ended stays at its end, so later parts build on it. */
-class Line {
+export class Line {
   end = 0; private parts: { at: number; ms: number; draw: (k: number, u: number, scene: Scene) => void; until: number }[] = [];
   /** The next part, after all the others. */
   then(ms: number, draw: (k: number, u: number, scene: Scene) => void = () => {}): this { return this.at(this.end, ms, draw); }
@@ -224,7 +225,7 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
     stand(hit, 'burn-column', v, [40, 45, 65, 65, 65, 65, 65, 60, 70, 80], [0, 1, 2, 3, 4, 2, 3, 5, 6, 7]); patch(hit, 'burn-scorch', v, [50, 60, 260, 190, 200, 400]);
     go(hit + 480, me, from, to, false); line.at(line.end, 160, () => {});
   } else if (tag === 'vault' || tag === 'leap') { const end = act(0, true); if (move.captures.length === 0) line.at(end, 120, () => {}); }
-  else act(0);
+  else if (!cardPlan({ line, hits, move, before, after, from, to, cell, on, me, go, fall, patch, stand, act })) act(0); // motion-cards.ts
 
   if (play.shelters) { // the king's arrival makes the friends beside him safe
     const end = line.end; for (const sq of play.shelters) patch(end, 'light-pool', cell(sq), [60, 80, 160, 200, 90, 90]);
