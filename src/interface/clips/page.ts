@@ -4,17 +4,8 @@
  */
 import { CLIPS, SHOWN } from './clips';
 import { compile } from './script';
-import { clipView, picturesOf, stillsOf, type Art } from './draw';
-import atlasUrl from '../../render/pixel/atlas.webp';
-
-const pictures = import.meta.glob<string>(['./art/*.webp', '../../../public/ui/pixel-art/card-*.webp'], { eager: true, query: '?url', import: 'default' });
-const urlOf = new Map(Object.entries(pictures).map(([path, url]) => [/([\w-]+)\.webp$/.exec(path)![1], url]));
-const load = async (url: string) => { const image = new Image(); image.src = url; await image.decode(); return image; };
-
-export async function artFor(names: readonly string[]): Promise<Art> {
-  const got = new Map<string, HTMLImageElement>(), [sheet] = await Promise.all([load(atlasUrl), ...names.map(async name => { const url = urlOf.get(name); if (!url) throw new Error(`No picture ${name}`); got.set(name, await load(url)); })]);
-  return { sheet: sheet as HTMLImageElement, picture: name => got.get(name) };
-}
+import { clipView, picturesOf, stillsOf } from './draw';
+import { artFor } from './lesson';
 
 const ask = new URLSearchParams(location.search), bare = ask.has('bare') ? { words: false } : {};
 const main = document.querySelector('main')!, calm = matchMedia('(prefers-reduced-motion: reduce)'), still = () => calm.matches || ask.has('still');

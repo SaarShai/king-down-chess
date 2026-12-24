@@ -26,8 +26,6 @@ export interface Pen {
   block(x: number, y: number, size: number, colour: string): void;
   star(x: number, y: number, r: number, colour: string): void;
   ghost(a: Actor): void;
-  /** The sign of a figure that cannot be captured. */
-  shield(x: number, y: number, heart?: boolean): void;
   /** The sign of a move that is refused. */
   cross(x: number, y: number): void;
   /** Blocks along a line of attack, up to the part `to` of its length. */

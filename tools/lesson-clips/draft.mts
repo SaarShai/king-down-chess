@@ -17,7 +17,7 @@ const root = join(import.meta.dirname, '../..'), [out, ...only] = process.argv.s
 const load = async (path: string) => { const { data, info } = await sharp(path).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { data, width: info.width, height: info.height } as unknown as CanvasImageSource; };
 const todo = CLIPS.filter(c => !only.length || only.includes(c.id));
 const sheet = await load(join(root, 'src/render/pixel/atlas.webp')), pictures = new Map<string, CanvasImageSource>();
-for (const name of new Set(todo.flatMap(picturesOf))) pictures.set(name, await load(join(root, name.startsWith('card-') ? 'public/ui/pixel-art' : 'src/interface/clips/art', `${name}.webp`)));
+for (const name of new Set(todo.flatMap(picturesOf))) pictures.set(name, await load(join(root, 'public/ui/pixel-art', `${name}.webp`)));
 for (const d of ['clips', 'strips', 'stills', 'blind']) mkdirSync(join(out, d), { recursive: true });
 
 type Raw = { data: Buffer; w: number; h: number };
