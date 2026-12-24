@@ -7,12 +7,14 @@
   @media (max-width: 599px) and (orientation: portrait) {
     & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet)::after { border-image-source: none; background: var(--px-beam); }
     & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet) { clip-path: none; }
-    & .setup-sheet .panel-head { padding-top: calc(5 * var(--u)); }
+    & .setup-sheet .panel-head { padding-top: calc(9 * var(--u)); }
   }
   /* In the iron frame the button of the head keeps clear of the brass corner. */
   @media (min-width: 600px) and (min-height: 480px) {
     & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head) { padding-top: calc(7 * var(--u)); padding-inline-end: calc(10 * var(--u)); }
   }
+  /* The word between the two kings of New game stays behind the open choices. */
+  & .setup-figures { isolation: isolate; }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) { background: var(--px-oak); --groove: linear-gradient(#4a1f16 0 0) 50% 100% / calc(100% - 12 * var(--u)) var(--u) no-repeat; }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) { background: var(--groove); }
   & :is(.sheet-dialog, .setup-sheet) :is(.segment-row, .switch-setting, .settings-group) { border-color: #5a2413; }
