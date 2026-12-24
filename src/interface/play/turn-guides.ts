@@ -1,14 +1,31 @@
-import { S, typeOf, type Color, type Move, type Position } from '../../rules/engine';
+import { A, S, typeOf, type Color, type Move, type Position } from '../../rules/engine';
 import { guideBounds, paperBlock, paperProjection, squareQuad, stillRect, type Point, type ScreenOf } from './board-cursor';
 import type { Label } from './piece-names';
 import type { MarkAction } from './marks';
 import { blocks, type Grid } from './pixel-marks';
 import { targetOf } from './turn';
+import { bendSide, shotCurve } from './first/flight';
 
 type Cue = 'inspect' | 'attack' | 'actor' | 'move' | 'capture' | 'special' | 'both';
+/** What a move does to the pieces: an arrow flies, a piece is pushed, two pieces trade places, or a Beast bites in order. */
+export interface Outcome { kind: 'shot' | 'push' | 'swap' | 'bite'; from: number; to: number; n?: number; staged?: true }
 export interface Guides {
   squares: Map<number, Cue>;
   routes: number[][];
+  outcomes?: Outcome[];
+}
+
+function outcomesOf(pos: Position, options: readonly Move[], bites: readonly number[]): Outcome[] {
+  const out = new Map<string, Outcome>();
+  const add = (o: Outcome) => { const key = `${o.kind}:${o.kind === 'bite' ? '' : o.from}:${o.to}`, seen = out.get(key); if (!seen || (o.n ?? 0) < (seen.n ?? 0)) out.set(key, o); };
+  for (const m of options) {
+    const type = typeOf(pos.board[m.from]);
+    if (m.shove) add({ kind: 'push', from: m.shove.from, to: m.shove.to });
+    else if (m.swap && !m.power) add({ kind: 'swap', from: m.from, to: m.to });
+    else if (type === A && m.from === m.to && m.captures.length) add({ kind: 'shot', from: m.from, to: m.captures[0] });
+    else if (type === S && m.captures.length) m.captures.forEach((to, i) => { if (i === bites.length + 1) add({ kind: 'bite', from: m.from, to, n: i + 1 }); });
+  }
+  return [...out.values()];
 }
 
 /** Use exactly the selectable first steps. A projected continuation is never itself a tap target. */
@@ -39,7 +56,9 @@ export function turnGuides(pos: Position, source: number | null, options: readon
     if (move.shove) routes.push([move.shove.from, move.shove.to]);
     if (move.castle) routes.push([move.castle.from, move.castle.to]);
   }
-  return { squares, routes };
+  const outcomes = actors ? [] : outcomesOf(pos, options, bites);
+  for (const { before, move } of staged) for (const o of outcomesOf(before, [move], [])) if (o.kind === 'shot' || o.kind === 'swap') outcomes.push({ ...o, staged: true });
+  return { squares, routes, ...outcomes.length && { outcomes } };
 }
 
 const ns = 'http://www.w3.org/2000/svg';
@@ -80,6 +99,8 @@ export function cellCorners(kind: 'actor' | 'capture' | 'staged') {
 /** Only the optional Names view accepts input, at the true square centres of either board. */
 export function showGuides(host: HTMLElement, player: Color, info: Guides | null, labels: readonly Label[] = [], pickNames = false) {
   let layer = host.querySelector<SVGSVGElement>(':scope > .turn-guides');
+  // An exercise draws its own arrow and its own order.
+  const outcomes = host.closest?.('[data-seal]') ? [] : info?.outcomes ?? [];
   if (!info || !(info.squares.size || info.routes.length || labels.length)) { layer?.remove(); return; }
   const board = host.querySelector('[data-engine=papercraft]');
   const canvas = board?.querySelector?.('canvas'), bounds = canvas && guideBounds.get(canvas);
@@ -100,7 +121,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
     return center;
   };
   const below = !pickNames && labels.length === 1 && host.closest?.('[data-seal=shot], [data-seal=chain]');
-  const key = [pickNames, !!below, grain, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}`)].join('|');
+  const key = [pickNames, !!below, grain, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, ...outcomes.map(o => Object.values(o).join()), ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}`)].join('|');
   if (layer?.dataset.key === key) return;
   if (!layer) {
     layer = svg('svg', { class: 'turn-guides', 'aria-hidden': 'true', focusable: 'false' });
@@ -113,9 +134,11 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
     group.setAttribute('data-cell', String(square));
     art.append(group);
   }
+  const taken = new Set<string>(outcomes.filter(o => o.staged).map(o => o.from + ':' + o.to));
   for (const route of info.routes) {
     const stop = route.at(-1)!;
     for (let i = 1; i < route.length; i++) {
+      if (taken.has(route[i - 1] + ':' + route[i])) continue;
       const a = at(route[i - 1]), b = at(route[i]);
       const length = Math.hypot(b.x - a.x, b.y - a.y);
       if (length < 1) continue;
@@ -160,7 +183,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
     } else {
       corners(s, kind, true);
       // One mark for one thing: a card target has its quiet corners only; the gem stays where a capture meets a card.
-      if (kind === 'both') {
+      if (kind === 'both' && !outcomes.some(o => o.kind === 'push' ? o.from === s : o.to === s)) {
         const corner = squareQuad(s, at)[player ? 3 : 1];
         const p = between({ x, y }, corner, .64);
         const size = Math.max(5, unit * .115);
@@ -172,6 +195,48 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
           art.append(drawn(rows(n + 1), 1, grid, 'guide-gem', '#ecffff'), drawn(rows(n - 1), 1, grid, 'guide-gem', '#008d89'));
         } else art.append(svg('path', { d: `M${p.x} ${p.y - size}l${size} ${size}-${size} ${size}-${size}-${size}Z`, class: 'guide-gem' }));
       }
+    }
+  }
+  // The outcome is drawn last, over the squares. Only the Beast's order needs a sign: a number at the corner of its victim.
+  const stroke = (points: Point[], heads: Point[][], kind: string, dots = false) => {
+    const group = svg('g', { class: 'guide-outcome ' + kind });
+    if (grid) {
+      const pairs = (list: Point[]) => list.slice(1).map((p, i) => [list[i], p] as [Point, Point]);
+      const run = pairs(points).filter((_, i) => !dots || i % 3 < 2), tips = heads.flatMap(pairs);
+      group.append(drawn([...run, ...tips], line + 3, grid, 'guide-edge'), drawn([...run, ...tips], line + 1, grid));
+    } else {
+      const d = 'M' + points.map(point).join('L'), tips = heads.map(h => 'M' + h.map(point).join('L')).join('');
+      group.append(svg('path', { d: d + tips, class: 'guide-edge' }), svg('path', { d, ...(dots && { class: 'guide-dots' }) }), svg('path', { d: tips }));
+    }
+    art.append(group);
+    return group;
+  };
+  const head = (tip: Point, from: Point, size: number) => {
+    const l = Math.hypot(tip.x - from.x, tip.y - from.y) || 1, x = (tip.x - from.x) / l * size, y = (tip.y - from.y) / l * size;
+    return [{ x: tip.x - x - y * .8, y: tip.y - y + x * .8 }, tip, { x: tip.x - x + y * .8, y: tip.y - y - x * .8 }];
+  };
+  for (const o of outcomes) {
+    const a = at(o.from), b = at(o.to), gold = o.staged ? 'guide-route' : '';
+    if (o.kind === 'shot') {
+      const rise = unit * .22, curve = shotCurve({ x: a.x, y: a.y - rise }, { x: b.x, y: b.y - rise * .5 }, unit, bendSide(o.from, o.to));
+      const run = Array.from({ length: 25 }, (_, i) => ({ x: curve.x(.12 + i / 24 * .76), y: curve.y(.12 + i / 24 * .76) }));
+      stroke(run, [head(run[24], run[22], unit * .17)], gold || 'guide-shot', !o.staged);
+    } else if (o.kind === 'push') {
+      // The piece's next place, and the way that it goes.
+      const quad = squareQuad(o.to, at).map(p => between(b, p, .7)), mark = svg('g', { class: 'guide-outcome guide-push' });
+      if (grid) mark.append(drawn(quad.map((p, i) => [p, between(p, quad[(i + 1) % 4], .3)] as [Point, Point]).concat(quad.map((p, i) => [between(p, quad[(i + 3) % 4], .3), p] as [Point, Point])), line, grid));
+      else mark.append(svg('polygon', { points: quad.map(point).join(' '), class: 'guide-ghost' }));
+      art.append(mark);
+      stroke([between(a, b, .36), between(a, b, .92)], [head(between(a, b, .92), a, unit * .19)], 'guide-push');
+    } else if (o.kind === 'swap') {
+      const from = between(a, b, .25), to = between(a, b, .75);
+      stroke([from, to], [head(from, to, unit * .15), head(to, from, unit * .15)], gold || 'guide-push');
+    } else {
+      // The next bites already wear capture corners. One step further, a small quiet dot hints at what may follow; no numbers.
+      const corner = squareQuad(o.to, at)[player ? 1 : 3], c = between(b, corner, .7), r = Math.max(3.5, unit * .08);
+      const mark = svg('g', { class: 'guide-outcome guide-bite', 'data-later': '' });
+      mark.append(svg(grid ? 'rect' : 'circle', grid ? { x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r } : { cx: c.x, cy: c.y, r }));
+      art.append(mark);
     }
   }
   if (pickNames) {
