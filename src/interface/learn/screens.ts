@@ -2,6 +2,7 @@
  * The Learn screens draw the lesson road, the progress bar and the results.
  * The view models are pure functions; the render functions put each screen on the page.
  */
+import { cardPicture } from '../play/card-picture';
 import './learn.css';
 import '../play/oak/learn-shelf.css';
 import { puzzleSheet, routePin, vignette } from '../play/journey';
@@ -177,7 +178,7 @@ export function renderMap(s: LearnState, actions: { earned?: number; onPlay(inde
       for (const [label, section, pictures] of [['Pieces', 'New pieces', ['ogre-w', 'archer-w', 'beast-w']], ['Kings', 'The six Kings', ['king-spirit-w', 'king-flame-w', 'king-shadow-b']], ['Cards', 'Live cards', ['burn', 'freeze']]] as const) {
         const tile = button(label, { kind: 'quiet', onPress: () => actions.onGuide!(section) }), group = el('span', 'kd-learn-cast');
         tile.classList.add('kd-learn-tile'); group.dataset.kind = label.toLowerCase();
-        group.append(...pictures.map(name => Object.assign(el('img', ''), { alt: '', src: label === 'Cards' ? `/ui/hand/${name}.webp` : pieceArt(name) })));
+        group.append(...pictures.map(name => Object.assign(el('img', ''), { alt: '', src: label === 'Cards' ? cardPicture(`ui/cards/${name}.webp`) : pieceArt(name) })));
         tile.prepend(group); row.append(tile);
       }
       shelf.append(name, row); acts.append(shelf);
