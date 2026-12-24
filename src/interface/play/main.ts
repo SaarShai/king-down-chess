@@ -102,7 +102,9 @@ import { handOffPlay } from './title/opening';
 import { clearResult, markedResult, markResult } from './result-mark';
 import { countRival, rivalEnding, rivalScore } from './rivals';
 import { newGamePanel } from './setup-table';
-import { SoloClock, clockFace, clockWords, incrementFlash, lowTimeMs, newClock, type SoloClockState } from './solo-clock';
+import { atZero } from './time-up';
+import { lastSeconds } from './board-edge';
+import { SoloClock, clockFace, clockWords, incrementFlash, newClock, type SoloClockState } from './solo-clock';
 import { dismissSheet, gameMenu, settingsSheet, swipeSheet, switchSetting, type Settings } from './menus';
 import { clearTry, parseTryPiece } from '../finish/route';
 import { afterSheets, SHEETS, STAYS } from './link-hold';
@@ -325,6 +327,8 @@ function stopGameTime() { playedMs = elapsedGame(); enteredAt = undefined; clock
 // Speed Play (solo-clock.ts): the player's clock of this solo game. It is null with Off, online, in a Gauntlet battle and in a puzzle.
 let clock: SoloClock | null = null, clockNode: HTMLElement | null = null, clockTimer = 0, clockSavedAt = 0, wasLow = false, timedOutGame = false;
 const clockState = (): SoloClockState | null => clock ? clock.state(performance.now()) : null;
+/** The pieces that wait in the open promotion sheet (`choice` holds every other open choice). */
+let promoting: Move[] = [];
 /** The level of the save. A battle is always Friendly, and the player's own level waits for his next match. */
 const ownLevel = () => battleAt(game) ? level : gameLevel;
 const prefs = () => ({ skill: SKILLS[ownLevel()], coords, sound, vibration, pace: motion });
@@ -1564,7 +1568,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   ended = !!finished; fault = null; thinking = arrangement || finished ? false : onlineActive ? !onlineState?.draft : game.pos.turn === cpu() && game.status === 'playing'; cursor = arrangement ? player ? 63 : 0 : firstSquare(game.pos.board, player);
   // Practice starts keyboard focus on its actor. Only a try link selects its piece.
   cursor = gauntletRun?.lead ?? gauntletRun?.sealCursor ?? cursor;
-  selected = trySpotlight?.square ?? gauntletRun?.lead ?? null; inspected = null; choice = []; reading = finished ? 'result' : 'normal'; last = ''; lastActions = []; playingAction = null; beat?.cancel(); casting?.cancel(); markFocus = undefined; nextMarksAt = 0; notice = ''; resultCause = finished ? resultLine() : '';
+  selected = trySpotlight?.square ?? gauntletRun?.lead ?? null; inspected = null; choice = []; promoting = []; reading = finished ? 'result' : 'normal'; last = ''; lastActions = []; playingAction = null; beat?.cancel(); casting?.cancel(); markFocus = undefined; nextMarksAt = 0; notice = ''; resultCause = finished ? resultLine() : '';
   if (resumed) {
     // The last handed-over turn shows in the reading area and in the marks.
     const h = game.history, side = h.at(-1)?.pos.turn; let i = h.length;
@@ -2305,9 +2309,7 @@ function tap(square: number, deliberate = true) {
     const options = draft.at(source, square);
     if (options.length) {
       if (!draft.armed && typeOf(draft.now.board[source]) === S && options.every(m => m.captures.length > 0)) {
-        const before = draft.position; draft.bite(source, square);
-        const from = before.board[source] ? source : draft.captures.at(-2)!;
-        afterStage(before, { from, to: square, captures: [square] }); return;
+        bite(source, square); return;
       }
       if (options.length > 1) { showChoice(square, options); return; }
       stage(options[0]); return;
@@ -2340,6 +2342,12 @@ function tap(square: number, deliberate = true) {
     const rule = enemy && !onlineActive ? enemyRule(game.context, pos, square, short) : short;
     announce(`${nameOf(code)} ${sqName(square)}. ${[notice === text.noMoves ? `${text.blocked}. ${blockedReason(draft, square)}` : notice, rule].filter(Boolean).join(' ')}`);
   } else refuseAt(refusalForTap(draft, source, square));
+}
+/** One capture of a Beast chain. */
+function bite(source: number, square: number) {
+  const before = draft.position; draft.bite(source, square);
+  const from = before.board[source] ? source : draft.captures.at(-2)!;
+  afterStage(before, { from, to: square, captures: [square] });
 }
 function stage(move: Move) {
   if (gauntletPrompt) screen.querySelector('.play-toast')?.remove();
@@ -2522,7 +2530,8 @@ function rewindStep(before: Position, move?: Move) {
 function showChoice(square: number, options: Move[]) {
   if (options.every(move => move.promo != null) && gameHelp) {
     const revision = shownRevision; // a choice made after the game ends or the online turn changes must not stage
-    gameHelp.openPromotion(options, cells[square], player, move => { if (ended || shownRevision !== revision) return; stage(move); moveCursor(square); }, () => { selected = inspected = null; update(); });
+    gameHelp.openPromotion(options, cells[square], player, move => { promoting = []; if (ended || shownRevision !== revision) return; stage(move); moveCursor(square); }, () => { promoting = []; selected = inspected = null; update(); });
+    promoting = options;
     announce(text.promote); return;
   }
   choice = options; choiceSquare = square; choiceBox.replaceChildren();
@@ -2582,7 +2591,8 @@ async function finish() {
   }
   if (!draft.canFinish || choice.length || thinking || ended || saveBlocked()) return;
   const turnAt = clock ? performance.now() : 0;
-  if (clock?.expired(turnAt)) { timeOut(); return; }
+  // A quick turn always counts its move: at zero the clock itself comes here.
+  if (clock && !clock.eachTurn && clock.expired(turnAt)) { timeOut(); return; }
   const checkWasInFlight = playingAction && game.context.inCheck(draft.position);
   skipBoard(); const mine = game.history.length; if (draft.commit().at(-1)!.pass) board?.setPosition(game.pos, game.context); last = turnText(mine, false); lastActions = turnActions(mine); selected = inspected = null; notice = ''; shown = null;
   if (clock) flashGain(clock.turnEnd(turnAt).gainedMs);
@@ -2780,27 +2790,45 @@ function clockFrame() {
   if (!clock.started && game.pos.turn === player && bothPlayed()) clock.start();
   clock.setRunning(clockRuns(), now);
   const tick = clock.tick(now);
-  if (tick.low && !wasLow) { cue('tick', { volume: .7 }); pulse('warn'); }
+  if (tick.low && !wasLow) { cue('tick', { volume: .7 }); pulse(clock.eachTurn ? 'light' : 'warn'); }
+  if (wasLow && !tick.low) clockNode?.querySelector('.play-clock-say')!.replaceChildren(); // the next turn says its marks again
   wasLow = tick.low;
   for (const mark of tick.crossed) if (clockNode) clockNode.querySelector('.play-clock-say')!.textContent = `${clockWords(mark)} left.`;
   paintClock();
   if (clock.running && now - clockSavedAt > 5000) { clockSavedAt = now; if (liveGame && !onlineActive) save(false); }
+  // A quick turn decides at zero only while the board takes input: a move that lands now is still in time.
+  if (clock.eachTurn && tick.leftMs <= 0 && (!clockRuns() || playAtZero())) return;
   if (tick.expired && !ended && liveGame) timeOut();
+}
+/** The time of a quick turn is over: play what stands on the board, one step per call. False: nothing stands there. */
+function playAtZero(): boolean {
+  const step = atZero(draft, choice.length ? choice : promoting);
+  if (!step) return false;
+  gameHelp?.close(); clearChoice();
+  if (step.do === 'bite') bite(step.source, step.square);
+  else if (step.do === 'stage') stage(step.move);
+  else {
+    void finish();
+    // A move that ends the match has its result: no line over it.
+    if (game.status === 'playing') showGameMessage(text.timePlayed, { quiet: true });
+  }
+  return true;
 }
 /** The player's clock ran out: the game ends as a loss, "Out of time." */
 const timeOut = () => concede(true);
 function paintClock() {
   if (!clock || !clockNode) return;
-  const left = clock.leftAt(performance.now()), time = clockNode.querySelector('.play-clock-time')!, face = clockFace(left);
+  const left = clock.leftAt(performance.now()), time = clockNode.querySelector('.play-clock-time')!, face = clockFace(left, !clock.eachTurn);
   if (time.textContent !== face) time.textContent = face;
   if (!clockNode.dataset.gain) {
     const cap = clockNode.querySelector('.play-clock-cap')!;
     const caption = thinking ? text.clockPaused : !clock.started ? text.clockFree : clock.running ? 'Running' : text.clockPaused;
     if (cap.textContent !== caption) cap.textContent = caption;
   }
-  clockNode.dataset.low = String(left <= lowTimeMs(clock.initialMs));
+  clockNode.dataset.low = String(left <= clock.lowMs);
   clockNode.dataset.running = String(clock.running);
   clockNode.dataset.over = String(ended && left <= 0);
+  if (clock.eachTurn) lastSeconds(boardBox, cells, clock.running && left <= clock.lowMs);
 }
 /** The increment shows beside the clock for half a second when a turn ends. */
 function flashGain(ms: number) {

@@ -393,8 +393,13 @@ it('Speed Play: the preset is a stored option; Off is the default and is not sto
   expect(readOptions({}).speed).toBeUndefined();
   expect(readOptions({ speed: 'off' }).speed).toBeUndefined();
   expect(readOptions({ speed: 'daily' }).speed).toBeUndefined();
-  for (const speed of ['fast', 'standard', 'long'] as const) expect(readOptions(JSON.parse(JSON.stringify({ ...DEFAULT_OPTIONS, speed }))).speed).toBe(speed);
+  for (const speed of ['turn30', 'turn15', 'fast', 'standard', 'long'] as const) expect(readOptions(JSON.parse(JSON.stringify({ ...DEFAULT_OPTIONS, speed }))).speed).toBe(speed);
   expect('speed' in DEFAULT_OPTIONS).toBe(false);
+});
+
+it('Speed Play: a choice that this version does not know reads as Off, as an older version reads quick turns', () => {
+  for (const speed of ['turn10', 'turn', 'TURN30', 15, null, {}]) expect('speed' in readOptions({ ...DEFAULT_OPTIONS, speed }), String(speed)).toBe(false);
+  expect(mvpPanel(readPanel({ setup: 'pieces', level: 'casual', sideChoice: 'light', options: { ...DEFAULT_OPTIONS, speed: 'turn10' }, opponent: 'computer', section: null }))!.options.speed).toBeUndefined();
 });
 
 it('Speed Play: the New Game memory (mvpOptions, mvpPanel, readPanel) keeps the preset, and the deal does not change', () => {

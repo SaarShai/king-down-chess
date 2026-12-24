@@ -22,7 +22,7 @@ import { powerMark } from './power-mark';
 import { kingPortrait } from './king-portrait';
 import { keepSeats, plainSeat } from './rival/setup';
 import { battleDraft } from './first/battle';
-import { SPEED_TIMES, SPEED_PRESETS, isSpeedPreset, speedSentence, type SpeedPreset } from './solo-clock';
+import { SPEED_TIMES, SPEED_PRESETS, clockWords, isSpeedPreset, speedSentence, type SpeedPreset } from './solo-clock';
 import { folded, loadProgress, noteSetup } from './progress';
 import { cardLine, kingLabel, panelText, pieces, text } from './texts';
 
@@ -179,9 +179,12 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     const preset = SPEED_PRESETS[i];
     keyed(radio, `speed-${preset}`);
     if (preset === 'off') return;
-    const { initialMs, incrementMs } = SPEED_TIMES[preset];
-    radio.append(' ', el('span', 'speed-time', `${initialMs / 60_000}+${incrementMs / 1_000}`));
+    // Each choice stands under the name of its group; a screen reader hears the name with the time.
+    radio.setAttribute('aria-label', `${SPEED_TIMES[preset].eachTurn ? panelText.eachTurn : panelText.wholeMatch}, ${clockWords(SPEED_TIMES[preset].initialMs)}`);
   });
+  const speedGroups = el('div', 'speed-groups'); speedGroups.setAttribute('aria-hidden', 'true');
+  speedGroups.append(el('span', '', panelText.eachTurn), el('span', '', panelText.wholeMatch));
+  speedChoices.querySelector('.kd-segments')!.before(speedGroups);
   speedLine.textContent = speedWords(draft.options.speed ?? 'off');
   const speed = el('details', 'setup-speed'), speedTitle = el('summary', 'speed-label');
   const speedValue = el('span');
