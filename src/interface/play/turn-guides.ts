@@ -229,8 +229,8 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
       art.append(mark);
       stroke([between(a, b, .36), between(a, b, .92)], [head(between(a, b, .92), a, unit * .19)], 'guide-push');
     } else if (o.kind === 'swap') {
-      const from = between(a, b, .25), to = between(a, b, .75);
-      stroke([from, to], [head(from, to, unit * .15), head(to, from, unit * .15)], gold || 'guide-push');
+      const from = between(a, b, .28), to = between(a, b, .82);
+      stroke([from, to], [head(from, to, unit * .13), head(to, from, unit * .13)], gold || 'guide-push');
     } else {
       // The next bites already wear capture corners. One step further, a small quiet dot hints at what may follow; no numbers.
       const corner = squareQuad(o.to, at)[player ? 1 : 3], c = between(b, corner, .7), r = Math.max(3.5, unit * .08);

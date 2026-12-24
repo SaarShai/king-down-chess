@@ -56,6 +56,9 @@ export function countRival(at: number, name: string, end: Ending, store: Store |
   try { store.setItem(RIVALS_KEY, JSON.stringify(data)); return score; } catch { return; }
 }
 
+/** All finished games against one king: the gallery of New game shows them. */
+export const rivalRecord = (name: string, store: Store | undefined = local()) => read(store)?.scores[name];
+
 export function rivalScore(at: number, name: string, store: Store | undefined = local()) {
   const data = read(store);
   if (data?.last?.at === at && data.last.name === name) return data.scores[name];

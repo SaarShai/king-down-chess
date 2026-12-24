@@ -105,7 +105,7 @@ it('New Game starts the player as Light and reveals folded features on request',
   expect(setup).not.toContain('homeText.side');
   expect(setup).not.toContain('sideText');
   expect(setup).toContain("if (draft.player || draft.sideChoice !== 'light') draft = changeDraft(draft, { sideChoice: 'light' });");
-  expect(setup).toContain('const inMore = custom || unfolded ? [] : folded(loadProgress(), draft.setup);');
+  expect(setup).toContain('const inMore = custom || unfolded || !friend ? [] : folded(loadProgress(), draft.setup);');
   expect(setup).toContain("toggle.setAttribute('aria-expanded', 'false');");
   expect(source('main.ts')).toContain("let sideChoice: SideChoice = 'light'");
 });

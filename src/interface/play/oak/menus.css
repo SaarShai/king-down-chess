@@ -577,9 +577,6 @@
   .match-replay .match-index, .match-replay .match-jump svg { color: var(--g-gold); }
 
   /* Result: one wide Rematch, then three equal plates (lead, 24 December). */
-  .play-game .play-result .play-result-actions:is(div, nav, footer, section):not(:has(> :nth-child(6))) {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex-wrap: nowrap;
-    & > .kd-button:not([data-kind=main], [data-shared]) { flex: none; min-width: 0; width: auto; padding-inline: 6px; white-space: normal; text-wrap: balance; line-height: 1.05; }
-  }
+  .play-game .play-result .play-result-actions .result-tools:is(div) > .kd-button { flex: 1 1 0; min-width: 0; padding-inline: 6px; white-space: normal; text-wrap: balance; line-height: 1.05; }
 
 } }
