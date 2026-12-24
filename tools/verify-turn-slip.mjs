@@ -107,7 +107,8 @@ try {
     }
     await slip.waitFor({ state: 'hidden' });
     await measure('idle');
-    if (width === 1440) assert.equal(readings[0].readerGap, 12, 'no opening History allowance in the wide rail');
+    // The tray places the reader itself (oak/tray.css): the rail gap applies only without it.
+    if (width === 1440 && !readings[0].tray) assert.equal(readings[0].readerGap, 12, 'no opening History allowance in the wide rail');
     const hand = screen.locator('.play-hand');
     await hand.getByRole('button', { name: 'Burn', exact: true }).click();
     await slip.filter({ hasText: 'No enemy stands on those squares.' }).waitFor();
