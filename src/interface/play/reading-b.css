@@ -750,3 +750,12 @@ body[data-page='game'] .play-home[hidden] { display: none; }
   border: 1px solid var(--divider); border-radius: 4px; color: var(--text); background: var(--surface-raised);
   font: 400 16px/1.25 var(--font-reading); user-select: text;
 }
+
+/* A power's rule beside the hand on a taller phone: the small phone's layout (the name runs in, no picture, no owner line), so the rule ends above the cards. */
+.play-game[data-layout='portrait']:not([data-form='compact']):has(.play-own > .play-hand) .play-narrator:has(.learn-short) > .play-art,
+.play-game[data-layout='portrait']:not([data-form='compact']):has(.play-own > .play-hand) .play-narr-copy:has(> .learn-short) > .learn-owner { display: none; }
+.play-game[data-layout='portrait']:not([data-form='compact']):has(.play-own > .play-hand) .play-narr-copy:has(> .learn-short) {
+  line-height: 1.12;
+  & > .play-headline { display: inline; margin: 0 6px 0 0; }
+  & > .learn-short { display: inline; line-height: inherit; }
+}

@@ -2174,12 +2174,6 @@ function fitResult() {
 }
 /** The picture lands on the card after the first fit. The scene of a mate fits the card at its end. */
 function refit() { if (screen.dataset.finale !== 'play') fitResult(); }
-/** The outer edges of the squares, with the frame's lip beyond them. */
-function boardEdges() {
-  const boxes = cells.map(cell => cell.getBoundingClientRect()), lip = boxes[0].height * .4;
-  return { top: Math.min(...boxes.map(b => b.top)) - lip, bottom: Math.max(...boxes.map(b => b.bottom)) + lip,
-    left: Math.min(...boxes.map(b => b.left)) - lip, right: Math.max(...boxes.map(b => b.right)) + lip };
-}
 /** The square of the present press, when it is not a legal target. */
 let pressed: number | null = null;
 /** A press became a hold: the piece is lifted and named now, as a tap would do. The Guide still opens on release. */
@@ -2220,8 +2214,8 @@ const preparePieceDrag: PreparePieceDrag = from => {
       const focus = to != null && targets.includes(to) ? to : undefined;
       if (focus !== markFocus) { markFocus = focus; drawMarks(); }
       if (event.pointerType === 'touch') {
-        preview ??= dragPreview(picture(code), picture, boardEdges);
-        preview.move(event, focus ?? null, () => ({ moves: draft.at(source, focus!), occupant: draft.position.board[focus!] }));
+        preview ??= dragPreview(picture(code));
+        preview.move(event, focus != null ? cells[focus].getBoundingClientRect() : null);
         return;
       }
       if (!ghost) {
