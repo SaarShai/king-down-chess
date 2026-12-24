@@ -245,7 +245,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       effect.append(...line.split('\n').flatMap((part, i) => i ? [' ', el('span', '', part)] : [el('span', '', part)]));
       power.append(effect);
     }
-    const colour = side ? ' · Black' : ' · White';
+    const colour = side ? ' (Black)' : ' (White)';
     const seatName = (own ? 'You' : friend ? 'Friend' : 'Opponent') + colour;
     const title = friend && hasPowers(draft.setup) ? 'Their choice' : kingLabel(king?.king, side);
     const kingName = el('strong', '', title);
