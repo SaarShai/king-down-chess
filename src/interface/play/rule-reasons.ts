@@ -7,13 +7,16 @@ import { K, colorOf, sqName, typeOf, type Move, type Position } from '../../rule
 import { reachLine } from './attacks';
 import { pieces } from './texts';
 
-/** Name the own piece whose move Control (a neighbour) or Mimic (any own type) copied, from the position before the move. */
+/** Name the own piece whose move Control (a neighbour) copied, or the type that Mimic copied, from the position before
+ *  the move. Mimic copies a type, not one piece: several pieces can fit, so its line names no square. */
 export function controlReason(rules: GameRules, before: Position, move: Move, compact = false) {
   if (move.power !== 'control' && move.power !== 'mimic') return '';
   const source = cardLender(rules, before, move);
   if (source == null) return '';
   const name = (sq: number) => pieces[typeOf(before.board[sq])].name;
   if (compact) return `The ${name(move.from)} copied the ${name(source)}.`;
+  const like = name(source);
+  if (move.power === 'mimic') return `The ${name(move.from)} moved like ${/^[AEIOU]/.test(like) ? 'an' : 'a'} ${like}.`;
   return `The ${name(move.from)} ${move.from === move.to ? 'shot' : 'moved'} like the ${name(source)} on ${sqName(source)}.`;
 }
 

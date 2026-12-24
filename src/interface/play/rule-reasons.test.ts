@@ -40,12 +40,12 @@ it('explains Control with the friendly piece that matches the actual capture', (
   expect(controlReason(game.context, game.pos, game.legal.find(m => !m.power)!)).toBe('');
 });
 
-it('says whose move Mimic copied, as Control does', () => {
+it('says which type Mimic copied, without a square: several pieces can fit', () => {
   const game = new Game('RNBQKBNR', rulesOf('both', [null, null], [['Mimic'], ['Mimic']]));
   game.load(game.context.fromFen('6k1/8/8/8/8/8/8/2N2B1K w - - 0 9'));
   const move = game.legal.find(m => m.power === 'mimic' && m.from === parseSq('c1') && m.to === parseSq('g5'))!;
   expect(move).toBeDefined();
-  expect(controlReason(game.context, game.pos, move)).toBe('The Knight moved like the Bishop on f1.');
+  expect(controlReason(game.context, game.pos, move)).toBe('The Knight moved like a Bishop.');
 });
 
 it('describes the pawn exception only where Mercy actually shelters the piece', () => {
