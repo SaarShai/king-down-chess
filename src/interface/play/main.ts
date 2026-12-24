@@ -4399,7 +4399,7 @@ function drawMarks(looking?: number) {
     const labels = names?.active ? pieceLabels(draft.position.board, nameOf)
       : firstLook ? pieceLabels(draft.position.board, nameOf).filter(item => item.text && firstLook.includes(item.text)) : [];
     showGuides(boardBox, player, guides, labels, namePick);
-    beastCount(controls.finish, draft, interactive && picked ? source : null);
+    beastCount(controls.finish, draft);
     lenderLine(boardBox, player, interactive ? lenderOf(draft, picked ? source : null, markFocus) : null);
   }
   // The last reply stays marked, below the active cues, while the player chooses and stages a move.

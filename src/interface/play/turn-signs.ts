@@ -2,19 +2,18 @@
  * Two signs of a turn, the same as in the lesson clips: the Beast's count of captures on End turn, and the line from the
  * piece that lends its move with Mimic or Control. They show what the rules already decided, and never which move is good.
  */
-import { S, typeOf, type Color, type Move } from '../../rules/engine';
+import type { Color, Move } from '../../rules/engine';
 import { cardLender } from '../../render/effects/card-action';
 import { guideBounds, paperProjection, squareQuad, stillRect, type Point, type ScreenOf } from './board-cursor';
 import { blocks, markBlock } from './pixel-marks';
 import type { DraftTurn } from './turn';
 import './turn-signs.css';
 
-/** One stone for each capture that the Beast has in a turn. A capture fills one. They stand on the edge of End turn, so nothing moves. */
-export function beastCount(finish: HTMLElement, draft: DraftTurn, source: number | null): void {
+/** One stone for each capture that the Beast has in a turn, from its first capture. They stand beside the words of End turn, so nothing moves. */
+export function beastCount(finish: HTMLElement, draft: DraftTurn): void {
   const max = draft.game.rules.beastChainMax ?? 0, done = draft.beastCaptures;
-  const on = max > 0 && max < 6 && (done > 0 || source != null && typeOf(draft.now.board[source]) === S && draft.options(source).some(m => m.captures.length));
   let row = finish.querySelector<HTMLElement>(':scope > .beast-count');
-  if (!on) { row?.remove(); return; }
+  if (!done || max > 5) { row?.remove(); return; }
   if (!row) { row = document.createElement('span'); row.className = 'beast-count'; row.setAttribute('aria-hidden', 'true'); finish.append(row); } // the words of the tray say the count
   while (row.children.length < max) row.append(document.createElement('i'));
   [...row.children].forEach((stone, i) => stone.toggleAttribute('data-full', i < done));
