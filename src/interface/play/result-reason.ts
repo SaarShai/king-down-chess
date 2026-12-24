@@ -231,8 +231,10 @@ function mater(game: Match, mine: boolean): { who: string; how: string } | null 
   const moved = checkers.find(checker => checker.sq === move.to), type = typeOf(pos.board[(moved ?? checkers[0]).sq]);
   if (!pieces[type]) return null;
   const card = moved && move.power && move.from !== move.to ? ` with ${move.via ? 'Mirror' : spentName(move)}` : '';
-  const what = type === K ? 'Death Touch' : pieces[type].name;
-  return { who: mine ? `Your ${what}` : type === K ? what : type === P ? 'A Pawn' : `The ${what}`, how: `gave checkmate${card}` };
+  // A king next to a Mercy king gives check without a power. Only Death Touch itself takes the credit of its name.
+  const touch = type === K && game.context.rules.kings[pos.turn ^ 1]?.power === 'DeathTouch';
+  const what = touch ? 'Death Touch' : pieces[type].name;
+  return { who: mine ? `Your ${what}` : touch ? what : type === P ? 'A Pawn' : `The ${what}`, how: `gave checkmate${card}` };
 }
 /** The same words inside a sentence. */
 const inside = (who: string) => who.replace(/^(Your|The|A) /, article => article.toLowerCase());

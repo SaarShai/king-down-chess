@@ -57,7 +57,7 @@ it('follows the pawn rule of the king in play', () => {
 it('a frozen piece says so before any other cause', () => {
   const at = parseSq('b1'), draft = draftOf('7k/7p/8/8/8/8/8/KN6 w - - 0 1', [null, { king: 'Frost', power: 'Freeze' }], [undefined, { sq: at }]);
   expect(draft.options(at)).toEqual([]);
-  expect(blockedReason(draft, at)).toBe('Frozen for its next turn.');
+  expect(blockedReason(draft, at)).toBe('Frozen for this turn.');
 });
 it('blames no neighbour while a Haste move limits the turn to one piece', () => {
   const draft = draftOf('7k/7p/8/8/8/6N1/pp6/Mp5K w - - 0 1', [{ king: 'Flame', power: 'Haste' }, null]), at = parseSq('a1');
@@ -89,7 +89,7 @@ it('every line stays true on the board, for each piece type and power, in random
         }
         // A power or a card can move the piece out of the check. The line then does not rule the piece out.
         const helps = draft.legal.some(move => !move.pass && (move.from === at || move.swap && move.to === at));
-        const checked = context.inCheck(draft.now) && line !== 'Frozen for its next turn.';
+        const checked = context.inCheck(draft.now) && line !== 'Frozen for this turn.';
         expect(/king is in check/.test(line), where).toBe(checked && !helps);
         expect(line === 'Choose a move that keeps your king safe.', where).toBe(checked && helps);
         const own = context.pseudoMoves(draft.now).filter(move => move.from === at && !move.pass && !armKey(move));

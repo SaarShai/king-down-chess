@@ -7,7 +7,7 @@ const entries = compileBook().entries, of = (id: string) => entries.find(e => e.
 const labels = (id: string) => kingFirst(of(id)).facts.map(fact => fact.label);
 
 it('leads with the King’s own rule for a power that also changes the King, and says it once', () => {
-  expect(kingFirst(of('power/Darkness')).headline).toBe('Your King can also move 2 squares in a line, over an empty square. It must land on a safe square.');
+  expect(kingFirst(of('power/Darkness')).headline).toBe('Your King can also move 2 empty squares in any direction. It must land on a safe square.');
   expect(labels('power/Darkness')).toEqual(['Pawns', 'Captures']);
   expect(kingFirst(of('power/HolyLight')).headline).toBe('Enemy pawns cannot capture your King, so a pawn never gives check.');
   expect(labels('power/HolyLight')).toEqual(['Shelter', 'Captures']);

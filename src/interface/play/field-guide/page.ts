@@ -28,14 +28,14 @@ const entryById = new Map(guide.entries.map(e => [e.id, e]));
 
 // Keep the cost, legal target and main exception together on the board. The examples retain the full text.
 const sharedRules: Record<string, string> = {
-  Freeze: 'Freeze an enemy other than the King, then move. It cannot move next turn but still attacks.',
+  Freeze: 'Freeze an enemy, not the King. Then move. It cannot act next turn but still checks.',
   Strike: 'Move a piece other than a pawn or King like a Queen. No capture. Use a normal move if it works.',
   Flight: 'Any piece but your King can fly to an empty square in your half. Pawns cannot land on your back rank.',
   Sacrifice: 'Replace a pawn with a piece you lost. You cannot bring back a King, pawn or Guard.',
 };
 // A passive power that also changes the King itself: the line for a player who asks about the King.
 const kingRules: Record<string, string> = {
-  Darkness: 'Your King can also move 2 squares in a line, over an empty square. It must land on a safe square.',
+  Darkness: 'Your King can also move 2 empty squares in any direction. It must land on a safe square.',
   HolyLight: 'Enemy pawns cannot capture your King, so a pawn never gives check.',
 };
 /** The entry as the selected King reads it: its own rule leads, and the notes do not repeat it. */
@@ -46,9 +46,9 @@ export function kingFirst(entry: Entry): Entry {
 const shortRule = (entry: Entry) => sharedRules[entry.id.split('/')[1]] ?? entry.headline;
 const quick: Record<string, [string, string]> = {
   SkyLift: ['Swap two of your pieces of different types, near or far.', learningNotes.SkyLift[0]],
-  Freeze: [sharedRules.Freeze, 'It still attacks and can be captured. You cannot freeze the King or use Freeze in check.'],
+  Freeze: [sharedRules.Freeze, 'It still checks and can be captured. You cannot freeze the King or use Freeze in check.'],
   IceWall: ['One of your pieces cannot be captured next turn. You can still move.', 'No Kings. A push moves the piece and its shield. You cannot use Ice Wall in check.'],
-  Firewall: ['None of your pieces can be captured next turn. You can still move.', 'An Ogre can still push. You cannot use Firewall in check.'],
+  Firewall: ['None of your pieces can be captured next turn. You can still move.', 'Pushes and checkmate still work. You cannot use Firewall in check.'],
 };
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => {
   const n = document.createElement(tag); n.className = cls; n.textContent = text; return n;

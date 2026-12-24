@@ -178,8 +178,8 @@ describe('Firewall and FirewallB', () => {
 
   it('texts, and the other side unaffected', () => {
     setRules();
-    expect(cardText('Firewall', { ...DEFAULT_RULES, markFree: true })).toBe('none of your pieces can be taken on your opponent’s next turn; then make your move');
-    expect(cardText('Firewall')).toBe('as your move, none of your pieces can be taken on your opponent’s next turn');
+    expect(cardText('Firewall', { ...DEFAULT_RULES, markFree: true })).toBe('none of your pieces can be taken on your opponent’s next turn, but checkmate still works; then make your move');
+    expect(cardText('Firewall')).toBe('as your move, none of your pieces can be taken on your opponent’s next turn, but checkmate still works');
     expect(cardText('FirewallB')).toBe('swap one of your pieces (not the king) with an enemy piece (not the king) next to it');
     hands(['Firewall', 'FirewallB'], []);
     expect(tags(fromFen('4k3/8/8/3p4/2N5/8/8/4K3 b - - 0 1'))).toEqual([]);
@@ -260,8 +260,8 @@ describe('Burn and FireStarter', () => {
   });
 
   it('texts, and the other side unaffected', () => {
-    expect(cardText('Burn')).toBe('one of your pieces (not a pawn or the king) takes an enemy piece on d4, e4, d5 or e5 as a queen would');
-    expect(cardText('FireStarter')).toBe('one of your pieces (not a pawn or the king) takes an enemy piece on the enemy back rank as a queen would');
+    expect(cardText('Burn')).toBe('one of your pieces (not a pawn, guard or king) takes an enemy piece on d4, e4, d5 or e5 as a queen would');
+    expect(cardText('FireStarter')).toBe('one of your pieces (not a pawn, guard or king) takes an enemy piece on the enemy back rank as a queen would');
     hands(['Burn', 'FireStarter'], []);
     expect(tags(fromFen('R3k3/8/8/3N4/8/8/r7/4K3 b - - 0 1'))).toEqual([]);
   });
@@ -293,7 +293,7 @@ describe('Control', () => {
   });
 
   it('texts, and the other side unaffected', () => {
-    expect(cardText('Control')).toBe('one of your pieces (not a pawn or the king) moves and takes this turn as a friendly piece next to it does');
+    expect(cardText('Control')).toBe('your piece moves and takes like a friend of another type next to it. Neither can be a pawn or the king');
     hands(['Control'], []);
     expect(tags(fromFen('4k3/8/8/8/8/8/8/RN2K3 b - - 0 1'))).toEqual([]);
   });

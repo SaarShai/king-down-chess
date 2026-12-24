@@ -36,8 +36,8 @@ export function powerText(power: PowerName, r: Rules = DEFAULT_RULES, web = fals
       ? `freeze an enemy piece (not the king), then make your move${r.freezeQuiet ? ', which cannot capture' : ''}: the frozen piece cannot move on ${turns}`
       : `as your move, freeze an enemy piece (not the king): it cannot move on ${turns}`;
     case 'IceWall': return r.markFree
-      ? `wall one of your pieces (not the king), then make your move: the walled piece cannot be captured on the next ${r.markTurns > 1 ? `${r.markTurns} turns` : 'turn'}`
-      : `as your move, wall one of your pieces (not the king): it cannot be captured on the next ${r.markTurns > 1 ? `${r.markTurns} turns` : 'turn'}`;
+      ? `protect one of your pieces (not the king), then make your move: the piece cannot be captured on the next ${r.markTurns > 1 ? `${r.markTurns} turns` : 'turn'}`
+      : `as your move, protect one of your pieces (not the king): it cannot be captured on the next ${r.markTurns > 1 ? `${r.markTurns} turns` : 'turn'}`;
     case 'Strike': {
       const who = r.strikePawns ? 'any of your pieces except the king' : 'any of your pieces except a pawn or the king';
       if (r.strikeMode === 'capture') return `${who} takes an enemy a queen\u2019s move away without moving`;
@@ -46,12 +46,12 @@ export function powerText(power: PowerName, r: Rules = DEFAULT_RULES, web = fals
     case 'Haste': return `move one piece twice in one turn (the second move is optional)${!r.hasteCaptures ? '; neither move captures' : r.hasteSecond === 'quiet' ? '; the second move cannot capture' : ''}`
       + `${r.hasteNoCheck ? '; neither move may give check' : ''}${r.hasteApart ? '; the second move may not end next to an enemy piece' : ''}`
       + `${r.hasteNoThreat ? '; the second move may not end where the piece could capture' : ''}${r.hasteNoForward ? '; the second move may not go forward' : ''}`;
-    case 'Flight': return 'move any of your pieces except the king to any empty square in your half of the board';
-    case 'Sacrifice': return `turn one of your pawns into one of your pieces that was captured earlier${r.sacrificeBehind ? ', while you have fewer pieces than your opponent' : ''}`;
-    case 'March': return r.marchUses === 0 ? 'any pawn may step two squares from any rank' : 'a pawn steps two squares from any rank';
+    case 'Flight': return 'fly your piece (not the king) to an empty square in your half. No pawn on your back rank';
+    case 'Sacrifice': return `turn one of your pawns into a piece you lost (not a pawn or guard)${r.sacrificeBehind ? ', while you have fewer pieces than your opponent' : ''}`;
+    case 'March': return r.marchUses === 0 ? 'your pawns may step 2 empty squares ahead from any rank' : 'a pawn may step 2 empty squares ahead from any rank';
     case 'Leap': return 'a rook, bishop or queen passes over your own pawns';
     case 'HolyLight': return `enemy pawns${r.holyLightKnights ? ' and knights' : ''} cannot take your king${r.holyLightAura ? ' or the pieces next to it' : ''}${r.holyLightTakesPawns ? '' : ', and it cannot take pawns'}${r.holyLightShelter ? `; your pieces ${r.holyLightShelterOrtho ? 'beside, in front of or behind it' : 'next to it'} cannot be taken` : ''}`;
-    case 'Mercy': return `your king steps 1\u20132 squares${r.mercyNoJump ? '' : ' and jumps your pieces'}${r.mercyCaptures ? ' (it takes only next to itself)' : r.mercyTakesPawns ? ', but takes only a pawn or a guard' : ', but takes only a guard'}${r.mercyAura ? `; your pieces ${r.mercyAuraOrtho ? 'beside, in front of or behind it' : 'next to it'} cannot be taken${r.mercyAuraPawns ? ' by pawns' : r.mercyAuraPawnsTake ? ' except by pawns' : ''}` : ''}`;
+    case 'Mercy': return `your king steps 1\u20132 squares${r.mercyNoJump ? '' : ' and jumps your pieces'}${r.mercyCaptures ? ' (it takes only next to itself)' : r.mercyTakesPawns ? ', but takes only a pawn or guard next to it' : ', but takes only a guard next to it'}${r.mercyAura ? `; your pieces ${r.mercyAuraOrtho ? 'beside, in front of or behind it' : 'next to it'} cannot be taken${r.mercyAuraPawns ? ' by pawns' : r.mercyAuraPawnsTake ? ' except by pawns' : ''}` : ''}`;
     case 'DeathTouch': {
       // The balance-lab trims narrow only the two-square touch: its lines, and pawns (`Pieces`).
       const lines = r.deathTouchReachForwardBack ? (r.deathTouchReachNoBack ? 'straight forward' : 'straight forward or back')
@@ -73,8 +73,8 @@ export function powerText(power: PowerName, r: Rules = DEFAULT_RULES, web = fals
       + (r.darknessPawnArmor ? '; enemy pawns cannot take your pawns' : '')
       + (!r.darknessKingStep2 ? ''
         : r.darknessKingStepTakes ? '; your king may also move two squares in a straight line over an empty square, and may take there'
-        : r.darknessKingStepSafe ? '; your king may also step two squares in a straight line, over an empty square that no enemy attacks, to an empty square'
-        : '; your king may also step two squares in a straight line, over an empty square');
+        : r.darknessKingStepSafe ? '; your king may also step two empty squares in any direction, over a square that no enemy attacks'
+        : '; your king may also step two empty squares in any direction');
   }
 }
 
@@ -88,22 +88,22 @@ export function cardText(card: CardName, r: Rules = DEFAULT_RULES): string {
   if (card in USES_RULE) return powerText(card as PowerName, r);
   const then = (t: string): string => (r.markFree ? `${t}; then make your move` : `as your move, ${t}`);
   switch (card) {
-    case 'Mimic': return 'move one of your pieces (not a pawn or the king), to an empty square, the way another of your pieces moves';
+    case 'Mimic': return 'move your piece to an empty square as another type you own moves. No pawns or kings';
     case 'Vault': return 'a rook, bishop or queen passes over one piece on its line';
     case 'Curse': return 'move an enemy piece or pawn (not the king) one square, to an empty square';
     case 'SkyLift': return 'two of your pieces (not pawns or the king, not of one kind) trade squares';
-    case 'Salvation': return 'return one of your captured pieces to an empty square of your back rank';
+    case 'Salvation': return 'return a lost piece (not a pawn or guard) to an empty square of your back rank';
     case 'Rage': return 'one of your pieces moves twice this turn and may take on either move (the second move is optional)';
     case 'RageB': return 'one of your pieces moves twice this turn; its second move, if it makes one, must take';
     case 'Mirror': return 'play the card your opponent played last, as if it were in your hand';
     case 'MirrorB': return 'play another card from your hand; it stays in your hand';
-    case 'Firewall': return then('none of your pieces can be taken on your opponent\u2019s next turn');
+    case 'Firewall': return then('none of your pieces can be taken on your opponent\u2019s next turn, but checkmate still works');
     case 'FirewallB': return 'swap one of your pieces (not the king) with an enemy piece (not the king) next to it';
     case 'EarthQuake': return 'choose a square: each piece next to it, except a king, is pushed one square straight away from it if that square is empty';
     case 'EarthQuakeB': return 'choose a square next to one of your pieces: each piece next to it, except a king, is pushed one square straight away from it if that square is empty';
-    case 'Burn': return 'one of your pieces (not a pawn or the king) takes an enemy piece on d4, e4, d5 or e5 as a queen would';
-    case 'FireStarter': return 'one of your pieces (not a pawn or the king) takes an enemy piece on the enemy back rank as a queen would';
-    case 'Control': return 'one of your pieces (not a pawn or the king) moves and takes this turn as a friendly piece next to it does';
+    case 'Burn': return 'one of your pieces (not a pawn, guard or king) takes an enemy piece on d4, e4, d5 or e5 as a queen would';
+    case 'FireStarter': return 'one of your pieces (not a pawn, guard or king) takes an enemy piece on the enemy back rank as a queen would';
+    case 'Control': return 'your piece moves and takes like a friend of another type next to it. Neither can be a pawn or the king';
     case 'Rescue': return then('your Freeze, Ice Wall or Firewall from your previous turn lasts one more turn');
     case 'Growth': return 'as your move, draw the next card';
     case 'GrowthB': return 'draw the next card, then make your move';

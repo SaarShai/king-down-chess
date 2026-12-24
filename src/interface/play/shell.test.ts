@@ -32,7 +32,7 @@ it.each(guideEntries('Pieces'))('reads $name facts from pieceGuide', entry => {
   const context = new GameRules();
   const type = +entry.id as PieceType, source = pieceGuide(context, type);
   const facts = [source.moves, source.captures, source.special].filter(Boolean).join(' ').replace(/\bTakes\b/g, 'Captures').replace(/\btakes\b/g, 'captures').replace(/\btaken\b/g, 'captured').replace(/\btake\b/g, 'capture').replace('Select "Stop here" to end the chain.', 'Select End turn to end the chain.');
-  const extra = type === P ? ' The path must be clear. Choose a new piece on the last rank. No en passant in this game.' : type === K ? ' Stay out of attack. No castling in this game.' : '';
+  const extra = type === P ? ' The path must be clear. No en passant in this game.' : type === K ? ' Stay out of attack. No castling in this game.' : '';
   expect(pieces[type].full, entry.name).toBe(facts + extra);
   expect(entry.full, entry.name).toBe(facts + extra);
 });
@@ -102,18 +102,18 @@ it('uses short lines from the copy table', () => {
     Ogre: 'Step, capture, or push a neighbour (not a king) one square into empty space and follow.', Paladin: 'Moves like a Queen, even over allies. Never checks. Leaves after a non-pawn capture.',
   });
   const approved = {
-    Freeze: 'Stop an enemy except the king. It still attacks.', IceWall: 'Protect a piece, not the king; a push still works.',
+    Freeze: 'Stop an enemy (not the king) for one turn. It still checks.', IceWall: 'Protect a piece, not the king; a push still works.',
     Strike: 'Move any piece but a pawn or king like a queen; no capture.', Haste: 'Move one piece up to twice; neither move captures.',
     Flight: 'Move any piece but the king to an empty square in your half.', Sacrifice: 'Turn one of your pawns into a piece you lost (not a Guard).',
-    March: 'Pawns can move 2 squares from any rank; both must be empty.', Leap: 'Your Rook, Bishop and Queen can jump over your own pawns.',
-    HolyLight: 'Pieces next to your king (not diagonal) cannot be captured.', Mercy: 'King moves 1–2 squares; only pawns capture its neighbours.',
-    DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back.', Darkness: 'King moves 1–2. Pawns also step diagonally ahead, capture straight.',
+    March: 'Pawns can move 2 squares from any rank; both must be empty.', Leap: 'Jump a Rook, Bishop or Queen over your own pawns.',
+    HolyLight: 'No pawn checks your king. Pieces on its 4 sides cannot be captured.', Mercy: 'King moves 1–2. Captures: pawn, Guard. Only pawns capture neighbours.',
+    DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back if clear.', Darkness: 'King moves 1–2. Pawns also step diagonally; capture only straight.',
     Salvation: 'Return a lost piece (not a pawn or Guard) to your back rank.', MirrorB: 'Copy another card in your hand; that card stays.',
-    Firewall: 'Protect your pieces for the next enemy turn; a push works.', EarthQuake: 'Push pieces away; kings and blocked or edge pieces stay.',
-    Burn: 'Capture like a queen on d4, e4, d5 or e5; no pawn or king.', FireStarter: 'Capture on the enemy back rank; no pawn or king can act.',
+    Firewall: 'No enemy capture next turn; pushes and checkmate still work.', EarthQuake: 'Push pieces away. Kings and pieces with no room stay.',
+    Burn: 'Capture like a queen on d4, e4, d5, e5; no pawn, Guard or king.', FireStarter: 'Capture on the enemy back rank; no pawn, Guard or king can act.',
     Control: 'Move and capture like your piece beside it; no pawn or king.', Rally: 'Move up to two different pieces; neither move captures.',
     MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Move like another type you own; no capture, no pawn or king.',
-    Vault: 'Hop a Rook, Bishop or Queen over exactly one piece.', Curse: 'Move an enemy to an empty square; no king or last-rank pawn.',
+    Vault: 'Hop a Rook, Bishop or Queen over exactly one piece.', Curse: 'Move an enemy one square; no king, no pawn onto rank 1 or 8.',
     SkyLift: 'Swap two of your pieces of different types; no pawn or king.',
   };
   expect(powerLines).toEqual(approved);

@@ -79,6 +79,17 @@ it('names the king’s power that made the capture', () => {
   expect(text(touch, 1, lost)).toBe('Your Death Touch captured the Queen on move 1.');
 });
 
+it('credits Death Touch with a mate only when the King has that power', () => {
+  // A king can step next to a Mercy King and give check without a power.
+  const step = match('k7/2K5/8/8/8/8/7P/8 w - - 0 1', 'Kc7-b7', powers('Darkness', 'Mercy'));
+  expect(step.status).toBe('checkmate');
+  expect(text(step, 0)).toBe('Your King gave checkmate on move 1.');
+  expect(text(step, 1)).toBe('The King gave checkmate on move 1.');
+  const touch = match('3rkr2/8/8/4K3/8/8/8/8 w - - 0 1', 'Ke5-e6', powers('DeathTouch', 'March'));
+  expect(touch.status).toBe('checkmate');
+  expect(text(touch, 1)).toBe('You were ahead when Death Touch gave checkmate.');
+});
+
 it('says that a piece was frozen only when this side’s Freeze held it the turn before', () => {
   const game = match('3r2k1/5ppp/8/8/8/8/3Q1PPP/6K1 b - - 0 1', '', powers('Mercy', 'Freeze'));
   act(game, 'freeze', 'd2');
