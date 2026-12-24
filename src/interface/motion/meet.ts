@@ -46,15 +46,17 @@ export function hold(page: HTMLElement): boolean {
   for (const part of all(page, '.setup-controls, .setup-foot, .setup-mode')) { part.style.visibility = 'hidden'; poses(part, down); }
   kings(page).forEach((king, i) => { const side = i ? 1 : -1; king.style.transform = `translateX(calc(${side * -3} * var(--u)))`; poses(king, [{ x: side * 6 }, { x: side * -2, y: -1 }]); });
   poses(vs, [{ y: -14 }, { y: 1 }], { delay: POSE });
-  let state: 'waits' | 'opens' | 'over' = 'waits';
-  const over = () => { state = 'over'; shield.remove(); page.remove(); };
+  let state: 'waits' | 'opens' | 'over' = 'waits', breath = 0;
+  // A slow phone needs longer for the match: the kings breathe in turn, so the page never looks frozen.
+  const alive = setInterval(() => poses(kings(page)[breath++ % 2], [{ y: 1 }, { y: 1 }, { y: 1 }]), 6 * POSE);
+  const over = () => { state = 'over'; clearInterval(alive); shield.remove(); page.remove(); };
   held = {
     async open() {
       if (state !== 'waits') return;
       state = 'opens';
       const left = since + 5 * POSE - performance.now();
       if (left > 0) await new Promise(done => setTimeout(done, left));
-      shield.remove();
+      clearInterval(alive); shield.remove();
       await door(page, vs, true);
       over();
     },
