@@ -24,23 +24,27 @@ const views = (ask.has('all') ? CLIPS : CLIPS.slice(0, SHOWN)).map(clip => {
   title.textContent = clip.name; button.type = 'button'; button.setAttribute('aria-label', `Play ${clip.name} again`); section.id = clip.id; section.append(title, button); main.append(section);
   const canvas = document.createElement('canvas'), view = clipView(canvas, script, art, bare); button.append(canvas);
   const steps = document.createElement('span'), stills = stillsOf(script); steps.className = 'steps'; steps.setAttribute('aria-hidden', 'true'); steps.append(...stills.map(() => document.createElement('i'))); button.append(steps);
-  const own = { clip, script, view, start: 0, seen: false, drawn: -1, step: 0, stand };
+  const own = { clip, script, view, start: 0, canvas, drawn: -1, step: 0, stand };
   /** Show the still of this step, or give the clip back to its clock. */
   function stand(step: number): void {
     own.step = step % 3; own.drawn = -1; own.start = performance.now(); steps.hidden = !still(); [...steps.children].forEach((mark, i) => mark.toggleAttribute('data-on', i === own.step));
-    button.setAttribute('aria-label', still() ? `${clip.name}, picture ${own.step + 1} of 3. Next picture` : `Play ${clip.name} again`); if (still()) view.renderAt(stills[own.step]);
+    button.setAttribute('aria-label', still() ? `${clip.name}, picture ${own.step + 1} of 3. Next picture` : `Play ${clip.name} again`); if (still()) view.renderAt(stills[own.step], true);
   }
   // One art pixel is a whole number of screen pixels.
   const fit = () => { const dpr = devicePixelRatio || 1, zoom = Math.max(1, Math.floor(Math.min(innerWidth, 390) * dpr / view.width)) / dpr; canvas.style.width = `${view.width * zoom}px`; canvas.style.height = `${view.height * zoom}px`; }; fit(); addEventListener('resize', fit);
   button.onclick = () => stand(own.step + 1);
-  new IntersectionObserver(([e]) => { if (e.isIntersecting && !own.seen) own.start = performance.now(); own.seen = e.isIntersecting; }, { threshold: .35 }).observe(canvas);
   view.renderAt(0); stand(0); return own;
 });
 calm.addEventListener('change', () => views.forEach(v => v.stand(0)));
 /** Twenty-five pictures a second: enough for drawn frames, and half the work of the screen's own rate. */
 const STEP = 40;
+type Shown = (typeof views)[number]; let playing: Shown | undefined; // one clip moves at a time: the one nearest to the middle of the screen
 function tick(now: number): void {
-  if (!document.hidden && !still()) for (const v of views) if (v.seen) { const frame = Math.floor((now - v.start) / STEP); if (frame !== v.drawn) { v.drawn = frame; v.view.renderAt(Math.max(0, frame) * STEP); } }
+  if (!document.hidden && !still()) {
+    const far = (v: Shown) => { const { top, bottom } = v.canvas.getBoundingClientRect(); return Math.abs((top + bottom) / 2 - innerHeight / 2); }, near = views.reduce((a, b) => far(b) < far(a) - 1 ? b : a);
+    if (near !== playing) { if (playing) { playing.view.renderAt(0); playing.drawn = -1; } playing = near; near.start = now; }
+    const frame = Math.max(0, Math.floor((now - near.start) / STEP)); if (frame !== near.drawn) { near.drawn = frame; near.view.renderAt(frame * STEP); }
+  }
   requestAnimationFrame(tick);
 }
 if (!ask.has('frames')) requestAnimationFrame(tick);

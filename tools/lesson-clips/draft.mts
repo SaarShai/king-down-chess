@@ -31,7 +31,7 @@ const differ = (a: Raw, b: Raw) => { let k = 0; for (let i = 0; i < a.data.lengt
 const started = Date.now();
 async function one(clip: (typeof CLIPS)[number]) {
   const canvas = new SoftCanvas(), script = compile(clip), view = clipView(canvas as unknown as HTMLCanvasElement, script, { sheet, picture: name => pictures.get(name) }, { words: !bare }), { width: w, height: h } = view;
-  const at = (t: number): Raw => { view.renderAt(t); return { data: Buffer.from(canvas.data), w, h }; };
+  const at = (t: number, still = false): Raw => { view.renderAt(t, still); return { data: Buffer.from(canvas.data), w, h }; };
   const frames: Raw[] = []; for (let t = 0; t < clip.ms; t += STEP) frames.push(at(t));
   let still = STEP, freeze = STEP, freezeAt = 0, jump = 0, jumpAt = 0;
   frames.forEach((f, i) => { if (!i) return; const d = differ(frames[i - 1], f); if (d) still = STEP; else if ((still += STEP) > freeze) { freeze = still; freezeAt = i * STEP; } if (d > jump) { jump = d; jumpAt = i * STEP; } });
@@ -44,7 +44,7 @@ async function one(clip: (typeof CLIPS)[number]) {
   for (const hit of view.hits) { const k = Math.floor(hit / STEP), near = [...pick].sort((a, b) => Math.abs(a - k) - Math.abs(b - k))[0]; pick.delete(near); pick.add(Math.max(0, k - 1)); pick.add(k + 2); }
   const chosen = [...pick].sort((a, b) => a - b).map(i => frames[i]), pages: Promise<unknown>[] = [];
   for (let p = 0; p < chosen.length; p += 12) pages.push(sheetOf(chosen.slice(p, p + 12), 4, join(out, 'blind', `${clip.id}-${p / 12 + 1}.png`)));
-  const [[code]] = await Promise.all([closed, sheetOf(frames.filter((_, i) => i % 6 === 0), 6, join(out, 'strips', `${clip.id}.png`)), sheetOf(stillsOf(script).map(at), 3, join(out, 'stills', `${clip.id}.png`)), ...pages]);
+  const [[code]] = await Promise.all([closed, sheetOf(frames.filter((_, i) => i % 6 === 0), 6, join(out, 'strips', `${clip.id}.png`)), sheetOf(stillsOf(script).map(t => at(t, true)), 3, join(out, 'stills', `${clip.id}.png`)), ...pages]);
   if (code) throw new Error(`ffmpeg ended with ${code} for ${clip.id}`);
   const sum = createHash('sha1'); for (const f of frames) sum.update(f.data);
   return { id: clip.id, seconds: clip.ms / 1000, 'longest freeze ms': freeze, 'freeze at': freezeAt, 'largest jump %': +jump.toFixed(1), 'jump at': jumpAt, 'seam %': +differ(frames.at(-1)!, frames[0]).toFixed(1), 'alone = in order': pure, bytes: JSON.stringify(clip).length, sum: sum.digest('hex').slice(0, 10) };
