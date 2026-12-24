@@ -3,12 +3,12 @@
  * it builds the scene new each time and keeps nothing, so each frame can be drawn alone. CSS makes the canvas larger by a
  * whole number of screen pixels.
  */
-import { LETTERS, colorOf, type Position } from '../../rules/engine';
+import { colorOf, type Position } from '../../rules/engine';
 import { usesAllowed } from '../../powers-ui';
 import atlas from '../../render/pixel/atlas.json';
 import { FILES, ME, WIPE, tagOf, type Clip, type Script } from './script';
 import { army, cellOf, face, nameOf, planOf, shieldsOf, type Actor, type Look, type Pen, type Plan, type Scene } from './motion';
-import { AREAS, CARD_CUTS, CARD_FONT, cardMarks, choiceSpot, drawLock, lostRook, mirrored, opens } from './draw-cards';
+import { AREAS, CARD_CUTS, CARD_FONT, cardMarks, choiceSpot, drawLock, lostRook, mirrored, opens, typeAsked } from './draw-cards';
 
 const FRAMES = atlas.frames as unknown as Record<string, [x: number, y: number, w: number, h: number, pivot: number, below?: number]>;
 const SIZE = atlas.square, FOOT = atlas.foot - 2;
@@ -166,7 +166,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     if (spot === 'end') return [WIDTH - 72, trayTop + 40];
     if (spot === 'power') return [58, trayTop + 40];
     if (spot === 'undo') return [WIDTH - 179, trayTop + 40];
-    if (spot[0] === '=') { const [x, y] = choiceAt(script.marks.find(m => m.asks)!.asks!.indexOf(LETTERS.indexOf(spot[1]))); return [x + 38, y + 44]; }
+    if (spot[0] === '=') { const [x, y] = choiceAt(script.marks.find(m => m.asks)!.asks!.indexOf(typeAsked(spot))); return [x + 38, y + 44]; }
     const i = Math.max(0, cards.indexOf(spot as never)); return [FIRST + i * NEXT, trayTop + 42];
   }
   /** Where the figure `i` of a choice stands. */

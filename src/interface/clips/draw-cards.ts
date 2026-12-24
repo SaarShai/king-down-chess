@@ -1,5 +1,5 @@
 /** What only the clips of cards draw: the choice of a new figure, the numbers of Rally, the lost piece of Salvation, the copy that Mirror makes, and a card that rests. */
-import { colorOf, type CardName } from '../../rules/engine';
+import { LETTERS, colorOf, type CardName } from '../../rules/engine';
 import type { Cell, Scene } from './motion';
 import { ME, type Mark, type Script } from './script';
 
@@ -15,6 +15,8 @@ const LINE = '#241827', GOLD = '#ffd768';
 /** The clip opens with a move of the opponent, and this is still going on. */
 export const opens = (script: Script, t: number): boolean => { const p = script.plays[0]; return script.start.turn !== ME && !!p && t < p.at + p.ms; };
 
+/** The type of figure that a tap on `=N` or `=B` chooses. */
+export const typeAsked = (spot: string) => LETTERS.indexOf(spot[1]);
 /** Where the figure `i` of a choice stands: over the pawn, inside the picture. */
 export function choiceSpot(i: number, count: number, squareX: number, squareY: number, size: number, width: number): Spot {
   const wide = count * size, left = Math.max(10, Math.min(width - wide - 10, squareX + size / 2 - wide / 2)); return [Math.round(left + i * size), squareY - size - 8];
