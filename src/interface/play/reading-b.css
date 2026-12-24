@@ -358,6 +358,15 @@
 .play-game[data-layout='portrait'][data-form='compact'] .play-history-strip { margin-top: -4px; }
 /* A piece, card or power in the reader keeps its whole text; the closed log below shows its newest record only. */
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='true']:not([data-floating='true']) > .play-detail { flex-shrink: 0; }
+/* A power or card explained in the docked reader stays inside it, above the cards: the last move steps aside, the tag
+   joins the name's line, and a longer rule scrolls from its first line. */
+.play-game[data-layout='portrait'] .play-reader[data-explaining]:not([data-floating='true']) > .play-history-strip { display: none; }
+.play-game[data-layout='portrait']:not([data-reading='result']) .play-reader[data-explaining][data-has-live-info]:not([data-floating='true']) {
+  & > .play-detail { flex-shrink: 1; min-height: 0; }
+  & .play-narrator { align-items: safe center; }
+  & .play-narr-copy { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.5em; }
+  & .play-narr-copy > .learn-short { flex-basis: 100%; }
+}
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='true']:not([data-floating='true']) .play-history-record:not([data-depth='0']) { display: none; }
 /* The compact reader has one 44 px row: the name runs in before its short rule, so each line of the rule shows (three on a 320 px phone). */
 .play-game[data-layout='portrait'][data-form='compact'] .play-narr-copy:has(> .learn-short) {

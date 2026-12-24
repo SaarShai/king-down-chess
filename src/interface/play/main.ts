@@ -245,7 +245,9 @@ function warmStyle() {
 function warmStyleCode(): Promise<typeof import('../../render/papercraft/PapercraftView') | undefined> {
   if (boardStyle === 'classic') return Promise.resolve(undefined);
   const webgl2 = hasWebGL2();
-  if (boardStyle === 'pixel') void (webgl2 ? import('../../render/papercraft/PixelFigures') : import('../../render/pixel/PixelBoard')).catch(() => {});
+  // Two separate imports: in one expression the build preloads the files of both.
+  if (boardStyle === 'pixel' && webgl2) void import('../../render/papercraft/PixelFigures').catch(() => {});
+  if (boardStyle === 'pixel' && !webgl2) void import('../../render/pixel/PixelBoard').catch(() => {});
   return webgl2 ? import('../../render/papercraft/PapercraftView').catch(() => undefined) : Promise.resolve(undefined);
 }
 /** The picture sheet of the Pixel figures. A board asks for it itself when it mounts. */
@@ -1886,7 +1888,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (own !== generation) return;
     if (finished && !onlineActive && host.dataset.engine === 'papercraft' && pieceView !== 'symbols' && fallen()) {
       const square = findKing(game.pos.board, game.pos.turn);
-      if (square >= 0) void view.play({ kind: 'fall', square }).catch(() => {});
+      // The game ended before this page opened: he lies there already, with no second fall and no close-up.
+      if (square >= 0) void view.play({ kind: 'fall', square, still: true }).catch(() => {});
     }
     // The first hints may use the flat grid before the tilted board supplies its projection.
     if (boardBox.querySelector('.turn-guides')) drawMarks();
@@ -3382,6 +3385,8 @@ function closeShown(res: Resource) { shown = null; notice = ''; update(); focusO
 let closeCard: HTMLButtonElement | undefined;
 function renderReader(actions?: HTMLElement, looking?: number) {
   if (!detail) return;
+  // A power or card explained in the docked reader (only the rival's hand floats): the strip of the last move gives it room.
+  reader.toggleAttribute('data-explaining', !!shown && shown.card !== -1 && reading === 'normal');
   if (detail.childElementCount && detail.dataset.mode === 'result' && reading === 'result') return;
   // Resetting scroll on an empty reader forces a layout on the move tap. The normal narrator never scrolls.
   const wasNarrator = detail.dataset.mode === 'normal' && detail.firstElementChild?.classList.contains('play-narrator');
