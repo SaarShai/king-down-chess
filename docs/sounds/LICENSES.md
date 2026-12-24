@@ -36,37 +36,38 @@ The owner accepted the model licence. On 2026-11-17 the owner decided that the C
 
 # Foley sources
 
-The 36 files in `public/audio/foley/` come from the foley passes of 2026-11-29 (`tools/audio/curate-foley.mjs`, cues in `tools/audio/foley-manifest.json`). Each recorded layer is CC0 1.0 (public domain dedication), found through Openverse. A tone layer is original work of the curation tool. No attribution is required; the table gives it as a courtesy.
+Of the 37 files in `public/audio/foley/`, 18 were generated on 2026-12-24 and 19 come from the foley passes of 2026-11-29 (`tools/audio/curate-foley.mjs`, cues in `tools/audio/foley-manifest.json`). Each recorded layer of those 19 is CC0 1.0 (public domain dedication), found through Openverse. A tone layer is original work of the curation tool. No attribution is required; the table gives it as a courtesy.
 
 | File | Recorded layers (title, creator, source) | Licence |
 | --- | --- | --- |
-| `move-card-a.mp3` | "Paper_1.wav" by deleted_user_2104797 ([source](https://freesound.org/people/deleted_user_2104797/sounds/164678)); "Balsa hit 0" by LloydEvans09 ([source](https://freesound.org/people/LloydEvans09/sounds/185840)). | CC0 1.0 |
-| `move-card-b.mp3` | "Piece Slide.mp3" by el_boss ([source](https://freesound.org/people/el_boss/sounds/546118)); "Piece Placement.mp3" by el_boss ([source](https://freesound.org/people/el_boss/sounds/546119)). | CC0 1.0 |
-| `capture-heavy-a.mp3` | "Sword_Clash (4).wav" by JohnBuhr ([source](https://freesound.org/people/JohnBuhr/sounds/326849)); "hit - wooden 07.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406275)); "Cardboard Rip 2" by piedoom ([source](https://freesound.org/people/piedoom/sounds/234222)). Layers: `bookClose` (Kenney RPG Audio), `impactPlank_medium_000` (Kenney Impact Sounds), own synthesis. | CC0 1.0 |
-| `capture-heavy-b.mp3` | "Sword_Clash (50).wav" by JohnBuhr ([source](https://freesound.org/people/JohnBuhr/sounds/326800)); "hit - wooden 04.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406270)); "Cardboard Rip 1" by piedoom ([source](https://freesound.org/people/piedoom/sounds/234223)). Layers: `bookPlace3` (Kenney RPG Audio), `impactWood_medium_002` (Kenney Impact Sounds), own synthesis. | CC0 1.0 |
+| `card-slide.mp3` | Generated sound effect: a card slides and settles. | OpenAI terms, see below |
+| `move-piece-a.mp3` | Generated sound effect: a wooden chess piece slides one square. | OpenAI terms, see below |
+| `move-piece-b.mp3` | Generated sound effect: a felt-based piece glides and taps. | OpenAI terms, see below |
+| `capture-heavy-a.mp3` | Generated sound effect: steel on a wooden shield, card crunches. | OpenAI terms, see below |
+| `capture-heavy-b.mp3` | Generated sound effect: second take of the same blow. | OpenAI terms, see below |
 | `shove-stone.mp3` | "Stone,Block,Drag,Wood,Grind.wav" by Mediaman57 ([source](https://freesound.org/people/Mediaman57/sounds/347149)); "Thud1.wav" by JWMalahy ([source](https://freesound.org/people/JWMalahy/sounds/146981)); "Big Pillow Hit.wav" by saturdaysoundguy ([source](https://freesound.org/people/saturdaysoundguy/sounds/388021)). | CC0 1.0 |
-| `swap-whoosh.mp3` | "Woosh 1" by mateusboga ([source](https://freesound.org/people/mateusboga/sounds/614084)); "Woosh 3" by mateusboga ([source](https://freesound.org/people/mateusboga/sounds/614086)); "Card Deck Zip Sound" by el_boss ([source](https://freesound.org/people/el_boss/sounds/677852)). | CC0 1.0 |
-| `chain-slash.mp3` | "FX - Swoosh - Knife (High Pitch)" by bolkmar ([source](https://freesound.org/people/bolkmar/sounds/475136)); "creatures-scratchy.wav" by MinigunFiend ([source](https://freesound.org/people/MinigunFiend/sounds/175216)); "FX - Swoosh - normal (for swords, sticks, punches, etc)" by bolkmar ([source](https://freesound.org/people/bolkmar/sounds/451127)); "Metallic Sound Pack 21.wav" by soniktec ([source](https://freesound.org/people/soniktec/sounds/164262)). | CC0 1.0 |
-| `land-thump.mp3` | "Thud1.wav" by JWMalahy ([source](https://freesound.org/people/JWMalahy/sounds/146981)); "Balsa hit 0" by LloydEvans09 ([source](https://freesound.org/people/LloydEvans09/sounds/185840)); "cardsound32562" by memes_hodachy ([source](https://freesound.org/people/memes_hodachy/sounds/554208)). | CC0 1.0 |
-| `archer-draw.mp3` | "Bow Drawn" by Paveroux ([source](https://freesound.org/people/Paveroux/sounds/490556)); "FX_bow&arrow2.wav" by Lydmakeren ([source](https://freesound.org/people/Lydmakeren/sounds/511489)). | CC0 1.0 |
+| `swap-whoosh.mp3` | Generated sound effect: silk and parchment whip past. | OpenAI terms, see below |
+| `chain-slash.mp3` | Generated sound effect: one claw swipe through canvas. | OpenAI terms, see below |
+| `land-thump.mp3` | Generated sound effect: a wooden piece set down on a board. | OpenAI terms, see below |
+| `archer-draw.mp3` | Generated sound effect: a taut bowstring creaks. | OpenAI terms, see below |
 | `archer-release.mp3` | "Longbow Release 1.wav" by saturdaysoundguy ([source](https://freesound.org/people/saturdaysoundguy/sounds/394178)); "FX_bow&arrow2.wav" by Lydmakeren ([source](https://freesound.org/people/Lydmakeren/sounds/511489)). Layer: own synthesis. | CC0 1.0 |
 | `archer-hit.mp3` | "Arrow Impact 4" by Ali_6868 ([source](https://freesound.org/people/Ali_6868/sounds/384911)); "Arrow strike.mp3" by plantmonkey ([source](https://freesound.org/people/plantmonkey/sounds/410751)); "hit - wooden 07.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406275)); "Thud1.wav" by JWMalahy ([source](https://freesound.org/people/JWMalahy/sounds/146981)). | CC0 1.0 |
 | `paladin-sacrifice.mp3` | "17.wav" by adcbicycle ([source](https://freesound.org/people/adcbicycle/sounds/13945)); "Metallic Sound Pack 4.wav" by soniktec ([source](https://freesound.org/people/soniktec/sounds/164265)); "Bell chord1.wav" by pac007 ([source](https://freesound.org/people/pac007/sounds/331570)); "Viking Horn in D.wav" by roemergruft ([source](https://freesound.org/people/roemergruft/sounds/704440)); "Trumpet - sustain - F#4 (Sum_SHTrumpet_sus_G3_v3_rr1.wav)" by sgossner ([source](https://freesound.org/people/sgossner/sounds/374162)); "trombone pitches" by PhonosUPF ([source](https://freesound.org/people/PhonosUPF/sounds/487409)). | CC0 1.0 |
-| `ogre-slam.mp3` | "Doorslam.wav" by CastIronCarousel ([source](https://freesound.org/people/CastIronCarousel/sounds/216872)); "Thud1.wav" by JWMalahy ([source](https://freesound.org/people/JWMalahy/sounds/146981)); "hit - wooden 07.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406275)); "Big Pillow Hit.wav" by saturdaysoundguy ([source](https://freesound.org/people/saturdaysoundguy/sounds/388021)); "Chess Pieces hitting wooden board.wav" by XfiXy8 ([source](https://freesound.org/people/XfiXy8/sounds/467282)). | CC0 1.0 |
-| `beast-snarl.mp3` | "Monster Growl" by Kurlyjoe ([source](https://freesound.org/people/Kurlyjoe/sounds/476947)); "creatures-scratchy.wav" by MinigunFiend ([source](https://freesound.org/people/MinigunFiend/sounds/175216)). Layer: own synthesis. | CC0 1.0 |
+| `ogre-slam.mp3` | Generated sound effect: a giant's club on wooden boards. | OpenAI terms, see below |
+| `beast-snarl.mp3` | Generated sound effect: one deep throaty snarl. | OpenAI terms, see below |
 | `check-horn.mp3` | "Viking Horn in D.wav" by roemergruft ([source](https://freesound.org/people/roemergruft/sounds/704440)); "Tuba - sustain - E#2 (Tuba3_sus_F1_v3_rr1_Mid.wav)" by Samulis ([source](https://freesound.org/people/Samulis/sounds/374270)). | CC0 1.0 |
-| `king-topple.mp3` | "Forcefully knocking over chess piece, with roll FINAL.wav" by mht23SD ([source](https://freesound.org/people/mht23SD/sounds/707342)); "Coin_Drop_01" by Valenspire ([source](https://freesound.org/people/Valenspire/sounds/699496)); "hit - wooden 07.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406275)); "Thud1.wav" by JWMalahy ([source](https://freesound.org/people/JWMalahy/sounds/146981)). | CC0 1.0 |
+| `king-topple.mp3` | Generated sound effect: a wooden king falls and rolls. | OpenAI terms, see below |
 | `promote-crown.mp3` | `bookFlip2` and `bookFlip3` (Kenney RPG Audio, kenney.nl); own synthesis. | CC0 1.0 and original work |
 | `defeat-toll.mp3` | "Old Church Bell (no noise)" by igroglaz ([source](https://freesound.org/people/igroglaz/sounds/633208)); "Tuba - sustain - E#2 (Tuba3_sus_F1_v3_rr1_Mid.wav)" by Samulis ([source](https://freesound.org/people/Samulis/sounds/374270)); "Page Turn 04.wav" by MATRIXXX_ ([source](https://freesound.org/people/MATRIXXX_/sounds/397551)). | CC0 1.0 |
 | `sword-draw.mp3` | "unsheath_sword.wav" by Qat ([source](https://freesound.org/people/Qat/sounds/107589)). | CC0 1.0 |
 | `sword-whoosh.mp3` | "FX - Swoosh - normal (for swords, sticks, punches, etc)" by bolkmar ([source](https://freesound.org/people/bolkmar/sounds/451127)); "Swing 1_5" by Joao_Janz ([source](https://freesound.org/people/Joao_Janz/sounds/485250)). | CC0 1.0 |
-| `sword-cleave.mp3` | "Sword_Clash (12).wav" by JohnBuhr ([source](https://freesound.org/people/JohnBuhr/sounds/326782)); "16.wav" by adcbicycle ([source](https://freesound.org/people/adcbicycle/sounds/13944)); "1.wav" by adcbicycle ([source](https://freesound.org/people/adcbicycle/sounds/13929)); "hit - wooden 07.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406275)). Layers: `impactPlate_heavy_000` (Kenney Impact Sounds), own synthesis. | CC0 1.0 |
-| `elem-flame.mp3` | "swish/whoosh" by JSilverSound ([source](https://freesound.org/people/JSilverSound/sounds/568834)); "Fire Crackling" by StevenMyat_ ([source](https://freesound.org/people/StevenMyat_/sounds/676385)); "FX - Swoosh - Oil boiling" by bolkmar ([source](https://freesound.org/people/bolkmar/sounds/475138)). Layer: own synthesis. | CC0 1.0 |
-| `elem-frost.mp3` | "Ice Crack 1" by j_p_higgins ([source](https://freesound.org/people/j_p_higgins/sounds/262635)); "Soleri Windbell" by stomachache ([source](https://freesound.org/people/stomachache/sounds/181973)). Layers: `impactGlass_medium_004` (Kenney Impact Sounds), own synthesis. | CC0 1.0 |
+| `sword-cleave.mp3` | Generated sound effect: a longsword cleaves armour. | OpenAI terms, see below |
+| `elem-flame.mp3` | Generated sound effect: a fireball bursts. | OpenAI terms, see below |
+| `elem-frost.mp3` | Generated sound effect: ice spreads and splinters. | OpenAI terms, see below |
 | `elem-mud.mp3` | "SFX_SQUELCH_slayer_08.wav" by MrFossy ([source](https://freesound.org/people/MrFossy/sounds/589629)); "Lettuce Hit 2.wav" by saturdaysoundguy ([source](https://freesound.org/people/saturdaysoundguy/sounds/388028)); "Big Pillow Hit.wav" by saturdaysoundguy ([source](https://freesound.org/people/saturdaysoundguy/sounds/388021)). | CC0 1.0 |
-| `elem-stratus.mp3` | "Wind Gust" by crashoverride6 ([source](https://freesound.org/people/crashoverride6/sounds/146932)); "Rustling Paper" by HarpyHarpHarp ([source](https://freesound.org/people/HarpyHarpHarp/sounds/449127)). | CC0 1.0 |
-| `elem-spirit.mp3` | "Soleri Windbell" by stomachache ([source](https://freesound.org/people/stomachache/sounds/181973)); "Page Turn" by davidbain ([source](https://freesound.org/people/davidbain/sounds/136778)); 1 original tone layer. | CC0 1.0 and original work |
-| `elem-shadow.mp3` | "FX - Swoosh - normal (for swords, sticks, punches, etc)" by bolkmar ([source](https://freesound.org/people/bolkmar/sounds/451127)); "Monster Growl" by Kurlyjoe ([source](https://freesound.org/people/Kurlyjoe/sounds/476947)); "Piece Placement.mp3" by el_boss ([source](https://freesound.org/people/el_boss/sounds/546119)); "Thud1.wav" by JWMalahy ([source](https://freesound.org/people/JWMalahy/sounds/146981)). | CC0 1.0 |
+| `elem-stratus.mp3` | Generated sound effect: a fast gale sweeps past. | OpenAI terms, see below |
+| `elem-spirit.mp3` | Generated sound effect: a warm shimmer of glass chimes. | OpenAI terms, see below |
+| `elem-shadow.mp3` | Generated sound effect: ghostly breath and a hollow thump. | OpenAI terms, see below |
 | `ui-tick.mp3` | "hit - wooden 04.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406270)); "Paper_1.wav" by deleted_user_2104797 ([source](https://freesound.org/people/deleted_user_2104797/sounds/164678)). | CC0 1.0 |
 | `ui-press.mp3` | "Balsa hit 0" by LloydEvans09 ([source](https://freesound.org/people/LloydEvans09/sounds/185840)); "Paper_1.wav" by deleted_user_2104797 ([source](https://freesound.org/people/deleted_user_2104797/sounds/164678)). | CC0 1.0 |
 | `ui-ting.mp3` | "1.wav" by adcbicycle ([source](https://freesound.org/people/adcbicycle/sounds/13929)); 1 original tone layer. | CC0 1.0 and original work |
@@ -76,6 +77,9 @@ The 36 files in `public/audio/foley/` come from the foley passes of 2026-11-29 (
 | `ui-pass-b.mp3` | "Page Turn" by davidbain ([source](https://freesound.org/people/davidbain/sounds/136778)). Layer: `bookFlip2` (Kenney RPG Audio). | CC0 1.0 |
 | `ui-arrive.mp3` | "hit - wooden 04.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406270)); "hit - wooden 04.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406270)); 1 original tone layer. | CC0 1.0 and original work |
 | `ui-rewind.mp3` | "Card Deck Zip Sound" by el_boss ([source](https://freesound.org/people/el_boss/sounds/677852)); "Page Turn (2)" by OwlStorm ([source](https://freesound.org/people/OwlStorm/sounds/151221)). | CC0 1.0 |
+
+The 18 generated effects were made from written descriptions with the sound tool of a paid ChatGPT plan, then cut, levelled and encoded for the game. No recording was given to the tool. They are effects only, with no speech and no music.
+The [Terms of Use](https://openai.com/policies/row-terms-of-use/) (effective 1 January 2026) and [Europe Terms of Use](https://openai.com/policies/eu-terms-of-use/) (updated 16 January 2026) say that the user owns the output. The [Service Terms](https://openai.com/policies/service-terms/) (updated 14 December 2026) limit only spoken ChatGPT Voice Output to non-commercial use. None of the three names generated sound effects. All were read on 24 December 2026.
 
 # Spectators
 
@@ -112,8 +116,8 @@ The handclaps combine original percussion with [Kenney RPG Audio](https://kenney
 
 ## Piece voices
 
-The game uses original English lines for 17 figures. Both armies share the 241 files in `public/audio/cast/`.
-Each scene was made as a short video in Google Flow on the owner's subscription, except those of the Flame, Sky, Earth and Spirit Kings, which came from Google's paid video API on the credits of the same plans. Only its cleaned and cut sound ships; the pictures do not.
+The game uses original English lines for 17 figures. Both armies share the 243 files in `public/audio/cast/`.
+Each scene was made as a short video in Google Flow on the owner's subscription, except those of the Flame, Sky, Earth and Spirit Kings and four lines of the Pawn, which came from Google's paid video API on the credits of the same plans. Only its cleaned and cut sound ships; the pictures do not.
 The owner decided on 23 December 2026 to ship these voices, on from the start. The Google Flow terms that we found have no clear line about sound taken from a video; this table records the source.
 Google's help page for [Google Flow](https://support.google.com/flow/answer/16353333), read on 23 December 2026, answers the question of
 commercial use with the [Terms of Service](https://policies.google.com/terms) (effective 30 July 2026): Google does not claim ownership of
@@ -331,7 +335,8 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `paladin-tap-1.mp3` | WHO NEEDS A HUG?! Just me? | Original script, Google Flow scene 5f3466ab |
 | `paladin-tap-2.mp3` | You've grown! Have you GROWN? | Original script, Google Flow scene 5f3466ab |
 | `paladin-tap-3.mp3` | You're my favourite. Don't tell. | Original script, Google Flow scene d662737f |
-| `pawn-fall-1.mp3` | Tell Mum I'm FINE! | Original script, Google Flow scene 5f29341a |
+| `pawn-fall-1.mp3` | I was SO close! | Original script, Google video API scene pawn202a |
+| `pawn-fall-2.mp3` | Worth it! | Original script, Google video API scene pawn202a |
 | `pawn-given-1.mp3` | Here. My spot. It's warm. | Original script, Google Flow scene f3cd48e8 |
 | `pawn-move-1.mp3` | Left, right, left... left? | Original script, Google Flow scene 31f07922 |
 | `pawn-move-2.mp3` | [hup] | Original script, Google Flow scene 31f07922 |
@@ -343,9 +348,10 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `pawn-pushed-1.mp3` | Whoa, thanks, big guy! | Original script, Google Flow scene 46b53fa7 |
 | `pawn-take-1.mp3` | [war cry] | Original script, Google Flow scene 962c0594 |
 | `pawn-take-2.mp3` | Dear Mum... WOW. | Original script, Google Flow scene 962c0594 |
-| `pawn-tap-1.mp3` | I shaved for this. | Original script, Google Flow scene 985d270f |
+| `pawn-tap-1.mp3` | Me? You picked ME? | Original script, Google video API scene pawn201a |
 | `pawn-tap-2.mp3` | Dear Mum. I'm taller now. | Original script, Google Flow scene 0680b501 |
 | `pawn-tap-3.mp3` | Boots tied! | Original script, Google Flow scene 0680b501 |
+| `pawn-tap-4.mp3` | Which end's the front? | Original script, Google video API scene pawn201a |
 | `queen-back-1.mp3` | You kept my song! | Original script, Google Flow scene 862812ea |
 | `queen-fall-1.mp3` | One more dance? | Original script, Google Flow scene 862812ea |
 | `queen-poke-1.mp3` | Darlings! One at a time! | Original script, Google Flow scene 90cdec8d |

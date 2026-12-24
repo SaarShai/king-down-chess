@@ -361,13 +361,13 @@ function play(sound: Sound, pitch = 1, volume = 1): void {
 
 /** The mastered foley files (public/audio/foley), one for each cue of the frozen manifest. */
 export const FOLEY_SAMPLES = Object.fromEntries(([
-  'move-card-a', 'move-card-b', 'capture-heavy-a', 'capture-heavy-b', 'shove-stone', 'swap-whoosh', 'chain-slash', 'land-thump',
+  'move-piece-a', 'move-piece-b', 'card-slide', 'capture-heavy-a', 'capture-heavy-b', 'shove-stone', 'swap-whoosh', 'chain-slash', 'land-thump',
   'archer-draw', 'archer-release', 'archer-hit', 'paladin-sacrifice', 'ogre-slam', 'beast-snarl', 'check-horn', 'king-topple',
   'promote-crown', 'defeat-toll', 'sword-draw', 'sword-whoosh', 'sword-cleave',
   'elem-flame', 'elem-frost', 'elem-mud', 'elem-stratus', 'elem-spirit', 'elem-shadow',
   'ui-tick', 'ui-press', 'ui-ting', 'ui-clink', 'ui-clink-b', 'ui-pass', 'ui-pass-b', 'ui-arrive', 'ui-rewind',
 ] as const).map(cue => [cue, `/audio/foley/${cue}.mp3`])) as Record<FoleyCue, string>;
-export type FoleyCue = 'move-card-a' | 'move-card-b' | 'capture-heavy-a' | 'capture-heavy-b' | 'shove-stone' | 'swap-whoosh'
+export type FoleyCue = 'move-piece-a' | 'move-piece-b' | 'card-slide' | 'capture-heavy-a' | 'capture-heavy-b' | 'shove-stone' | 'swap-whoosh'
   | 'chain-slash' | 'land-thump' | 'archer-draw' | 'archer-release' | 'archer-hit' | 'paladin-sacrifice' | 'ogre-slam'
   | 'beast-snarl' | 'check-horn' | 'king-topple' | 'promote-crown' | 'defeat-toll' | 'sword-draw' | 'sword-whoosh'
   | 'sword-cleave' | 'elem-flame' | 'elem-frost' | 'elem-mud' | 'elem-stratus' | 'elem-spirit' | 'elem-shadow'
@@ -478,7 +478,7 @@ function playFoley(f: Foley, { pitch = 1, volume = 1 }: { pitch?: number; volume
     try {
       source = c.createBufferSource(); source.buffer = buffer; source.playbackRate.value = rate;
       gain = c.createGain(); gain.gain.value = level;
-      const quiet = /^(ui-|move-card-|land-thump)/.test(cue);
+      const quiet = /^(ui-|card-slide|move-piece-|land-thump)/.test(cue);
       source.connect(gain); gain.connect(quiet ? bus(c).buttons ?? bus(c).fx : bus(c).fx);
       const active = source, out = gain;
       source.onended = () => { playingSamples.delete(active); out.disconnect(); };
@@ -512,7 +512,7 @@ function playFoley(f: Foley, { pitch = 1, volume = 1 }: { pitch?: number; volume
 }
 
 const boardFoley: Record<keyof typeof SOUNDS, Foley> = {
-  move: { cue: takes('move-card-a', 'move-card-b'), fallback: SOUNDS.move },
+  move: { cue: takes('move-piece-a', 'move-piece-b'), fallback: SOUNDS.move },
   capture: { cue: takes('capture-heavy-a', 'capture-heavy-b'), fallback: SOUNDS.capture, gain: FEEL_PORT.captureVolume, pitch: FEEL_PORT.capturePitch },
   // The horn sounds a D and 20 cents: this pitch makes it the F of the music.
   check: { cue: 'check-horn', fallback: SOUNDS.check, exact: true, gain: FEEL_PORT.check.volume, pitch: 349.23 / 297 },
@@ -637,7 +637,7 @@ const daylightSounds: Record<SoundName, DaylightSource> = {
   rewind: ui('ui-rewind', FALLBACK.rewind),
   // A refusal: the press, five semitones lower.
   no: ui('ui-press', FALLBACK.no, { pitch: .75 }),
-  lift: ui('move-card-b', FALLBACK.lift, { pitch: 1.12, gain: .55 }),
+  lift: ui('card-slide', FALLBACK.lift, { gain: .75 }),
   whoosh: { cue: 'swap-whoosh', fallback: FALLBACK.whoosh },
   fire: { cue: 'elem-flame', fallback: FALLBACK.flame, synthGain: .5, gain: FEEL_PORT.powers.flame.hitVol, pitch: FEEL_PORT.powers.flame.pitch },
   ice: { cue: 'elem-frost', fallback: FALLBACK.frost, gain: FEEL_PORT.powers.frost.hitVol, pitch: FEEL_PORT.powers.frost.pitch },

@@ -23,9 +23,10 @@ const RAW1 = resolve(argOf('--raw1') ?? join(DEFAULT_RUN, 'wave1a/raw-cc0')), RA
 const PASS = Number(argOf('--pass') ?? 2), RAW = PASS === 1 ? RAW1 : RAW2, STAGE = join(OUT, 'stage');
 const REEL_NAME = argOf('--reel-name') ?? '07-audio-audition-reel-pass2.mp3';
 const UA = 'KingDownAudioCurator/1.0', API = 'https://api.openverse.org/v1/audio/';
-/** Remixed by hand on 2026-12-23 (docs/sounds/LICENSES.md names the layers). The recipes below would bring the old versions back. */
-const REMIXED = new Set(['capture-heavy-a', 'capture-heavy-b', 'sword-cleave', 'archer-draw', 'archer-release', 'beast-snarl', 'elem-flame', 'elem-frost',
-  'check-horn', 'promote-crown', 'move-card-a', 'ui-clink', 'ui-clink-b', 'ui-pass', 'ui-pass-b', 'ui-rewind']);
+/** Remixed by hand on 2026-12-23, or generated on 2026-12-24 (docs/sounds/LICENSES.md says which). The recipes below would bring the old versions back. */
+const REMIXED = new Set(['capture-heavy-a', 'capture-heavy-b', 'land-thump', 'swap-whoosh', 'ogre-slam', 'chain-slash', 'king-topple', 'sword-cleave', 'archer-draw',
+  'archer-release', 'beast-snarl', 'elem-flame', 'elem-frost', 'elem-stratus', 'elem-spirit', 'elem-shadow', 'check-horn', 'promote-crown', 'card-slide', 'move-piece-a',
+  'move-piece-b', 'ui-clink', 'ui-clink-b', 'ui-pass', 'ui-pass-b', 'ui-rewind']);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const writeJson = (f, v) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(v, null, 1) + '\n'); };
 
@@ -49,7 +50,7 @@ const baseline = () => {
     medianActiveLufs: median(rows.map(r => r.activeLufs)), medianTruePeakDbtp: median(rows.map(r => r.truePeakDbtp)), medianFfmpegIntegratedLufs: median(rows.map(r => r.ffmpegIntegratedLufs).filter(v => v > -69)),
     manifestTargetMedianLufs: median(targets), manifestTargetRange: [Math.min(...targets), Math.max(...targets)],
     chosenOffsetLu: offsetLu(),
-    offsetReason: 'The quiet foley cues (ui-tick -18, move-card -17, ui-press -17, ui-pass -17) sit within 0.5 LU of the armour median, so the floor already matches the character voices. The impacts and tuned cues are hotter by design. An offset of -3.5 LU puts the median foley cue on the armour median, but it also pushes ui-tick to -21.5 LUFS.',
+    offsetReason: 'The quiet foley cues (ui-tick -18, card-slide -17, ui-press -17, ui-pass -17) sit within 0.5 LU of the armour median, so the floor already matches the character voices. The impacts and tuned cues are hotter by design. An offset of -3.5 LU puts the median foley cue on the armour median, but it also pushes ui-tick to -21.5 LUFS.',
     rows,
   };
   writeJson(join(OUT, 'armour-baseline.json'), out);
@@ -284,8 +285,6 @@ const WARM = 'equalizer=f=180:t=q:w=1.1:g=1.5,equalizer=f=3200:t=q:w=1.5:g=0.8';
 const horns = (notes, o) => len => horn(len, notes, o);
 const bells = (list, o = {}) => len => modal(len, list.flatMap(([n, table, t0, a, decay]) => struck(NOTE[n] ?? n, table, { t0, a, decay, ...o })));
 export const RECIPES = {
-  'move-card-a': { len: 0.3, room: 'table', layers: [rec('cdd4f1cb', 0, 0.27, { snap: true, af: 'highpass=f=220,lowpass=f=11000' }), rec('39a52f6d', 0, 0.16, { at: 0.13, db: -7, snap: true, af: 'lowpass=f=4500' })] },
-  'move-card-b': { len: 0.29, room: 'table', layers: [rec('0f21d150', 0.02, 0.2, { snap: true, snapDb: 18, af: 'highpass=f=260,lowpass=f=10000' }), rec('a05c0c67', 0, 0.11, { at: 0.15, db: 0, snap: true, af: 'lowpass=f=6000' })] },
   'capture-heavy-a': { len: 0.5, room: 'table', layers: [rec('948dce3e', 0, 0.5, { snap: true }), rec('9459828c', 0, 0.4, { db: -3, snap: true, af: 'lowpass=f=3200' }), rec('c69ed1b0', 0.12, 0.3, { at: 0.02, db: -9, snap: true, af: 'highpass=f=900' })] },
   'capture-heavy-b': { len: 0.48, room: 'table', layers: [rec('67cf97e9', 0, 0.48, { snap: true }), rec('44a8722f', 0, 0.4, { db: -4, snap: true, af: 'lowpass=f=2800' }), rec('2dd56a22', 1.3, 0.3, { at: 0.035, db: -9, snap: true, af: 'highpass=f=700' })] },
   'shove-stone': { len: 0.6, room: 'table', layers: [rec('6f269c4d', 0.06, 0.56, { snap: true, snapDb: 20 }), rec('99d31884', 0, 0.2, { db: -2, snap: true, af: 'lowpass=f=1400' }), rec('6c1b1b5d', 0.4, 0.45, { db: -5, snap: true, af: 'lowpass=f=320' })] },

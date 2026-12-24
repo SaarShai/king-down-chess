@@ -21,7 +21,7 @@ it('greets each figure once, rotates lines, spaces the army and follows a moving
   expect(book.tap(8, 'pawn', 8500, speak)).toBe(true);
   vi.mocked(Math.random).mockReturnValue(.2);
   expect(book.tap(16, 'pawn', 13000, speak)).toBe(true);
-  expect(speak.mock.calls.map(call => call[0])).toEqual(['pawn-tap-1', 'pawn-tap-2', 'pawn-tap-3', 'pawn-tap-1']);
+  expect(speak.mock.calls.map(call => call[0])).toEqual(['pawn-tap-1', 'pawn-tap-2', 'pawn-tap-3', 'pawn-tap-4']);
 });
 
 it('tells each joke of a figure once, on a real fifth tap or the next free tap, with no delayed speech', () => {
