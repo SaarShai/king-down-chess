@@ -328,6 +328,8 @@ class Figure extends AnimatedPaperPiece implements Fighter {
   /** Whole art pixels over its square while its move waits, and the time since it left the ground. */
   private aloft = 0;
   private wait?: number;
+  /** Undo: the place it comes back from, for two poses. */
+  private from?: { x: number; z: number; ms: number };
   down = false;
   /** What a king does with his crown, in milliseconds at the normal pace. A rate of 0 has its own driver. */
   act?: { kind: CrownAct; ms: number; rate: number };
@@ -429,6 +431,11 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     this.requestRender();
   }
 
+  override comeFrom(x: number, z: number) {
+    if (this.reducedMotion) return;
+    this.from = { x, z, ms: 0 }; this.requestRender();
+  }
+
   override triggerLandingSettle(strength = 1) {
     if (!this.reducedMotion) { this.settle = 90 + 28 * strength; this.requestRender(); }
   }
@@ -448,6 +455,8 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     if (this.fall) this.fall.ms += dt * 1000 * this.fall.rate;
     const climbs = this.wait !== undefined && this.aloft < ALOFT;
     if (climbs) { this.aloft = Math.min(ALOFT, Math.floor((this.wait! += dt * 1000) / POSE)); this.requestRender(); }
+    const from = this.from;
+    if (from) { if ((from.ms += dt * 1000) >= 2 * POSE) { this.from = undefined; this.settle = 118; } this.requestRender(); }
     const act = this.act, acting = !!act?.rate;
     // Another movement ends a pose. The crowning waits until he stands.
     if (acting && !HELD.has(act.kind) && (this.swing || this.stepping !== undefined)) this.act = undefined;
@@ -458,7 +467,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
       this.requestRender();
     }
     const swing = this.swing;
-    if (!swing) return moving || acting || climbs || this.settle > 0;
+    if (!swing) return moving || acting || climbs || !!from || this.settle > 0;
     swing.time += dt * 1000;
     if (swing.landed && swing.time >= swing.follow) this.swing = undefined;
     this.requestRender();
@@ -495,6 +504,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
       this.show(pose ? pose.frame : this.U.uReady.value && !fall && !this.down ? this.poised : `${bank.character}-${bank.army}-${low}`);
       scratch.copy(this.hingeGroup.position).applyQuaternion(this.hingeGroup.parent!.quaternion);
       if (!fall) foot.addScaledVector(scratch, this.root.scale.x);
+      if (this.from && !fall && this.stepping === undefined) { const { x, z, ms } = this.from, left = ms < POSE ? .6 : .2; foot.x += (x - foot.x) * left; foot.z += (z - foot.z) * left; }
     }
     foot.z += stage.shift(foot.z);
     // The selected tile rises. Keep its rider in the same screen row, including

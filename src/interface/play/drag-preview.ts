@@ -19,6 +19,8 @@ export function dragPreview(actor: HTMLImageElement) {
       held.style.top = whole(spot ? spot.top + spot.height * .9 - held.offsetHeight : Math.max(3, event.clientY - 96)) + 'px';
     },
     remove() { held.remove(); },
+    /** Let go on its new square: it stands there until the board has drawn the piece, so no frame is without it. */
+    land() { if (still()) held.remove(); else requestAnimationFrame(() => requestAnimationFrame(() => held.remove())); },
     /** Let go where it cannot stand: it goes back to its own square, so nobody thinks that it was played. */
     back(home: DOMRect) {
       const box = held.getBoundingClientRect(), done = () => held.remove();

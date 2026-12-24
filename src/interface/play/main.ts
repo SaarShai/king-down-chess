@@ -24,6 +24,7 @@ import { crownDown } from '../motion/crown';
 import { lookChange } from '../motion/look';
 import { watchMatch } from '../motion/match';
 import { off, pixel } from '../motion/play';
+import { TIMES } from '../motion/times';
 import { armyGroups, pieceFinder } from './piece-finder';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
@@ -2232,7 +2233,7 @@ const preparePieceDrag: PreparePieceDrag = from => {
       ghost?.remove();
       if (!prior || !usable() || selected !== source) { preview?.remove(); return; }
       markFocus = prior.focus;
-      if (to == null || !targets.includes(to)) preview?.back(cells[from].getBoundingClientRect()); else preview?.remove();
+      if (to == null || !targets.includes(to)) preview?.back(cells[from].getBoundingClientRect()); else preview?.land();
       if (to != null && targets.includes(to)) { dropping = true; try { tap(to, false); } finally { dropping = false; } return; }
       selected = prior.selected; inspected = prior.inspected;
       drawMarks();
@@ -2531,10 +2532,15 @@ function rewindStep(before: Position, move?: Move) {
   cue('rewind'); pulse('tick');
   edgeLight(controls.undo, { width: 2.2, reverse: true });
   const arrow = controls.undo.querySelector<SVGElement>('svg');
-  tween(460, t => { if (arrow) arrow.style.transform = `rotate(${-360 * t}deg)`; }, { curve: ease.back });
+  if (!pixel() || off()) tween(460, t => { if (arrow) arrow.style.transform = `rotate(${-360 * t}deg)`; }, { curve: ease.back });
   const code = before.board[move.to];
   if (!code || move.from === move.to || !draft.position.board[move.from] || colorOf(code) !== colorOf(draft.position.board[move.from]) || reducedMotion()) {
     cue('knock'); pulse('medium'); return;
+  }
+  // Pixel: the drawn figure itself goes back on the board, in its own size and pixels.
+  if (!off() && board?.back?.(move.to, move.from)) {
+    rewind = tween(TIMES.drop.pixel, () => {}, { done: () => { rewind = undefined; cue('knock'); pulse('medium'); } });
+    return;
   }
   const position = structuredClone(draft.position), from = at(cells[move.to]), to = at(cells[move.from]);
   const piece = nameOf(code).toLowerCase(), side = colorOf(code);

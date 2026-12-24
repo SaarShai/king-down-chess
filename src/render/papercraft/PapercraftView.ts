@@ -1718,6 +1718,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (immovableTap) shudderPiece(square!);
     },
     hold(square) { if (square !== waiting) { waiting = square; applyWait(); } },
+    back(from, to) {
+      const piece = cards.get(to)?.piece;
+      if (!piece || !pixels || symbols || reduced || !motionOn()) return false;
+      const { x, z } = squareToWorld(from, scene.flipped);
+      piece.comeFrom(x, z);
+      return true;
+    },
     crown: (square, act, still) => crown(square, act, 0, still),
     arrive(delays, ms = 900) {
       if (!delays.size) { scene.setReducedMotion(true); void scene.arrive(null, 1); scene.setReducedMotion(reduced); return; }
