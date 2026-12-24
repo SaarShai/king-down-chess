@@ -52,6 +52,10 @@
   & .setup-sheet .king-grid .king-choice[aria-pressed=true]:not(.panel-card) { background: none; border-image: var(--px-slot); outline: var(--u) solid var(--p-gold); outline-offset: calc(-2 * var(--u)); }
   & .king-choice.king-choice img[src*='/powers/'] { filter: none; }
   & .setup-sheet .king-figure img { filter: none; }
+  /* The kings beside their powers: where the row has the room, one step larger. */
+  @media (min-height: 820px) {
+    & .setup-sheet .king-house .king-portrait { width: auto !important; height: calc(66 * var(--t)) !important; margin: 0 !important; left: round(down, 50%, 1px); bottom: 0; translate: -50% 0; }
+  }
   & .king-roster .power-rule { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
   & .setup-sheet .panel-card { position: relative; background: none; border: 0 solid transparent; border-image: var(--px-slot); }
   & .setup-sheet .panel-card[aria-pressed=true] { background: none; }
