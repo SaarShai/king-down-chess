@@ -676,7 +676,18 @@ describe('Speed Play: the clock in the save', () => {
     expect(timedOut(saved())).toBe(false);
     expect(timedOut(null)).toBe(false);
   });
+  it('a quick turn comes back in the middle, with its move on the board and the time that was left', () => {
+    const { w } = writer(); w.replace();
+    const draft = playedTurn(), clock = { ...newClock('turn15')!, leftMs: 4_200, started: true }; step(draft, 'd2', 'd4');
+    expect(w.game(snapshot(draft, null, 0, undefined, undefined, clock), prefs, true)).toBe(true);
+    const { resume } = readStored();
+    expect(resume!.clock).toEqual({ initialMs: 15_000, incrementMs: 15_000, leftMs: 4_200, started: true, eachTurn: true });
+    expect(resume!.draft.length).toBe(1); expect(new SoloClock(resume!.clock!).eachTurn).toBe(true);
+    // A loss on time reads "Out of time." as it does in a whole-match game.
+    expect(w.game(snapshot(playedTurn(), 0, 0, undefined, undefined, { ...clock, leftMs: 0 }), prefs, true)).toBe(true);
+    expect(readStored().kind).toBe('finished'); expect(timedOut(saved())).toBe(true);
+  });
   it('a new clock of each preset starts not started with all its time', () => {
-    for (const preset of ['fast', 'standard', 'long'] as const) expect(newClock(preset)).toMatchObject({ started: false });
+    for (const preset of ['turn30', 'turn15', 'fast', 'standard', 'long'] as const) expect(newClock(preset)).toMatchObject({ started: false });
   });
 });

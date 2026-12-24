@@ -282,6 +282,7 @@
   /* The table gives the digits a colour of their own, masking the paused row. */
   .play-game .play-clock[data-running=false] .play-clock-time { color: var(--tan); }
   /* Warm red is lost on warm wood, so a warning stands on a dark ember strip. */
+  .play-game .play-clock[data-low=true] .play-clock-icon { color: #ffc0a8; }
   .play-game :is(.play-clock[data-low=true] .play-clock-time, .play-narrator :is(.play-check,.play-notice)) {
     width: fit-content; color: #ffc0a8; background: #4d130b; border-radius: 3px; padding-inline: 6px; text-shadow: none;
   }
