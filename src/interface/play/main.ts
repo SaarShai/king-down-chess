@@ -1527,7 +1527,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   } else {
     const previous = game;
     player = cpu();
-    game = new Game(previous.backRank || undefined, rulesFor(gameType(previous.rules), Math.random, playedOptions, player));
+    // A reload forgets the Bot's king in the options, but the match still has him.
+    game = new Game(previous.backRank || undefined, rulesFor(gameType(previous.rules), Math.random, { ...playedOptions, opponentKing: previous.rules.kings[player] ?? undefined }, player));
     if (!previous.backRank) game.load(game.context.fromFen(toFen(previous.history[0]?.pos ?? previous.pos)));
     draft = new DraftTurn(game);
   }
