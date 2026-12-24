@@ -33,11 +33,11 @@ export const boardOverride = (search = globalThis.location?.search ?? ''): Board
 /** True when the browser has the WebGL2 API (the papercraft board needs it). A failed context still falls back to the painted board. */
 export const hasWebGL2 = (): boolean => typeof globalThis.WebGL2RenderingContext === 'function';
 /**
- * The board style that the page shows: the ?board= override, else the stored style. The papercraft board and skin are the
- * default; without WebGL2 the painted board draws in their place. The pixel board needs no WebGL2. next.html applies the
- * same rule before the first paint.
+ * The board style that the page shows: the ?board= override, else the stored style. Pixel is the default and needs no
+ * WebGL2. Without WebGL2 the painted board draws in place of the papercraft board. next.html applies the same rule before
+ * the first paint.
  */
-export const shownBoardStyle = (search = globalThis.location?.search ?? '', style: BoardStyle = 'paper', webgl2 = true): BoardStyle =>
+export const shownBoardStyle = (search = globalThis.location?.search ?? '', style: BoardStyle = 'pixel', webgl2 = true): BoardStyle =>
   boardOverride(search) ?? (style === 'paper' && !webgl2 ? 'classic' : style);
 
 /** The stored options of the next game (main.ts). */

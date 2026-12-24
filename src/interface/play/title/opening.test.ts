@@ -66,23 +66,23 @@ function firstPicture(url: string, style: string | null = null) {
 }
 
 it('shows the sharp painting only when its file is complete', async () => {
-  const { files, root, gone } = firstPicture('/');
+  const { files, root, gone } = firstPicture('/', 'paper');
   expect(files.map(file => file.src)).toEqual(['/interface/dusk-phone.webp']); expect(root.size).toBe(0);
   files[0].onload({ type: 'load' }); await Promise.resolve();
   expect(root).toEqual(new Set(['data-dusk'])); expect(gone).toHaveBeenCalledOnce();
   // A failed file starts the page all the same, on the blurred copy.
-  const lost = firstPicture('/');
+  const lost = firstPicture('/', 'paper');
   lost.files[0].onerror({ type: 'error' }); await Promise.resolve();
   expect(lost.root.size).toBe(0); expect(lost.gone).toHaveBeenCalledOnce();
   // A piece link shows its piece first: the painting follows and says itself when it is there.
-  const link = firstPicture('/?try=archer');
+  const link = firstPicture('/?try=archer', 'paper');
   link.files[0].onload({ type: 'load' });
   expect(link.root.size).toBe(0); expect(link.files[1].src).toBe('/interface/dusk-phone.webp');
   link.files[1].onload({ type: 'load' }); expect(link.root.has('data-dusk')).toBe(true);
 });
 
 it('asks for the drawn picture of the Pixel look, and never for the painting', () => {
-  for (const [url, style] of [['/', 'pixel'], ['/?board=pixel', null]] as const) {
+  for (const [url, style] of [['/', 'pixel'], ['/', null], ['/?board=pixel', null]] as const) {
     const { files, root } = firstPicture(url, style);
     expect(files.map(file => file.src)).toEqual(['/ui/pixel-art/home-tall.webp']); expect(root).toEqual(new Set(['data-look']));
   }

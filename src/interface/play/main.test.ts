@@ -286,7 +286,7 @@ it('keeps the dusk theme with each board style and a renderer fallback', () => {
   const scope = {
     document: { documentElement: root, querySelector: (selector: string) => selector === 'meta[name="theme-color"]' ? meta : null, querySelectorAll: () => [figure] },
     storeBoardStyle: vi.fn(), boardOverride: () => null, hasWebGL2: () => true,
-    shownBoardStyle: (_query: string, choice: string) => choice, setPixelArt: vi.fn(), warmPixel: vi.fn(), paperLoad: 0, boardStyle: 'paper',
+    shownBoardStyle: (_query: string, choice: string) => choice, setPixelArt: vi.fn(), warmStyle: vi.fn(), codeLoad: undefined, paperLoad: 0, boardStyle: 'paper',
     paperSkinHandle: {}, paperSkin: { dispose: vi.fn() }, skinReady: vi.fn(), wearPixel: vi.fn(), PAPER_FAILED_KEY: 'paper-failed',
     sessionStorage: { setItem: vi.fn(), removeItem: vi.fn() },
   };
@@ -301,7 +301,7 @@ it('keeps the dusk theme with each board style and a renderer fallback', () => {
   expect(root.dataset.boardStyle).toBe('classic');
   expect([root.dataset.skin, meta.content]).toEqual([undefined, '#071c22']);
   expect(page.storeBoardStyle.mock.calls).toEqual([['classic'], ['paper']]);
-  expect(page.warmPixel).toHaveBeenCalledTimes(2); // each choice asks; it loads files for Pixel only
+  expect(page.warmStyle).toHaveBeenCalledTimes(2); // each choice asks the worker for the files of its style
   expect(page.wearPixel).toHaveBeenCalledTimes(3); // each change also puts the pixel interface on or takes it off
   expect(page.sessionStorage.setItem).toHaveBeenCalledWith('paper-failed', '1');
   // Pixel keeps the paper page. A failed pixel board draws Painted on this page only: the next load tries Pixel again.
@@ -318,12 +318,21 @@ it('keeps the dusk theme with each board style and a renderer fallback', () => {
   expect(page.storeBoardStyle).toHaveBeenCalledTimes(2);
 });
 
-it('loads the pixel files after home shows, after the choice, and again for a new offline worker, only for a player who chose Pixel', () => {
+it('asks the offline worker for the files of the shown style after home shows, after a choice, and for a new worker', () => {
   const source = readFileSync('src/interface/play/main.ts', 'utf8');
-  const body = source.slice(source.indexOf('function warmPixel() {'), source.indexOf("import('../../render/pixel/PixelBoard')"));
-  expect(body).toContain("if (boardStyle !== 'pixel') return;"); expect(body).toContain("controller?.postMessage({ type: 'kingdown-keep-pixel' })");
-  expect(source).toMatch(/idle\(\(\) => \{[^\n]*warmPixel\(\); \}\);/);
-  expect(source).toContain("navigator.serviceWorker?.addEventListener('controllerchange', warmPixel)");
+  const body = source.slice(source.indexOf('function warmStyle() {'), source.indexOf('function warmStyleCode('));
+  expect(body).toContain('controller?.postMessage({ type: `kingdown-keep-${boardStyle}` })');
+  expect(source).toMatch(/idle\(\(\) => \{[^\n]*warmStyle\(\); \}\);/);
+  expect(source).toContain("navigator.serviceWorker?.addEventListener('controllerchange', warmStyle)");
+});
+
+it('loads the Pixel figures and the papercraft board with the board code, and their picture sheet after it', () => {
+  const source = readFileSync('src/interface/play/main.ts', 'utf8');
+  const body = source.slice(source.indexOf('function warmStyleCode('), source.indexOf('function warmPixelSheet()'));
+  for (const part of ["import('../../render/papercraft/PixelFigures')", "import('../../render/pixel/PixelBoard')", "import('../../render/papercraft/PapercraftView')"]) expect(body).toContain(part);
+  expect(body).not.toContain('loadPixelArt'); // the sheet would share a slow line with the code
+  expect(source).toContain("Promise.all([import('../board-api'), import('../../render/sfx'), warmStyleCode()])");
+  expect(source).toContain('code.then(() => { warmPixelSheet(); return boardAsked ? firstBoard : undefined; })');
 });
 
 it('a game that opens from its invite takes the place of the invite, and a game from Home gets its own entry', () => {
