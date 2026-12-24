@@ -10,7 +10,8 @@
 
 /* The rivet of the newest capture stands beside the knob until the next move makes room for it. While the turn can still be
    undone it lies loose on the beam, a little high; End turn drives it in. */
-.play-game .play-beam i[data-fresh] { margin-left: calc((-11 - 8 * var(--nth, 0)) * var(--u, 2px)); }
+.play-game .play-beam i[data-fresh] { margin-left: calc((var(--from-knob, -11) - 8 * var(--nth, 0)) * var(--u, 2px)); }
+:root[data-gui=pixel] .play-beam { --from-knob: -19; }
 .play-game .play-beam i[data-loose] { margin-top: calc(-2 * var(--u, 2px)); }
 .play-game .play-beam i[data-coming] { visibility: hidden; }
 

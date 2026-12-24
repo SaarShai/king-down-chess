@@ -1866,6 +1866,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
         if (!playingAction!.again) drama.contact(playingAction!, square, animated);
         if (!sceneSound) cue('impact');
         if (animated) {
+          beam?.strike(cells[square].getBoundingClientRect(), colorOf(victim) ? 'black' : 'white');
           shake(seatRings[colorOf(victim) === player ? 0 : 1], { amplitude: 4, ms: 260 }); pulse('medium');
           // The paper and pixel boards draw their own hit: the 2D slash is for the painted board only.
           if (!host.dataset.engine) {
@@ -2445,7 +2446,7 @@ function animate(before: Position, move: Move, after: Position, marksInUpdate = 
     : !move.pass && newCheck(before, after) ? drawCheckIn : undefined;
   // The marks follow the landed move: a check that ends or starts shows at the landing.
   const taken = move.captures.at(-1), fallen = taken == null ? 0 : before.board[taken];
-  const done = board.play(move, after, () => { action.landed = after; if (fallen) beam?.strike(cells[taken!].getBoundingClientRect(), colorOf(fallen) ? 'black' : 'white'); checkCue?.(after); drawMarks(); if (playingAction === action) castBeat(move, before); }, dropped.has(move)).catch(error => { refuse(String(error)); }).finally(() => {
+  const done = board.play(move, after, () => { action.landed = after; if (fallen) /* with no blow to see, it falls at the landing */ beam?.strike(cells[taken!].getBoundingClientRect(), colorOf(fallen) ? 'black' : 'white'); checkCue?.(after); drawMarks(); if (playingAction === action) castBeat(move, before); }, dropped.has(move)).catch(error => { refuse(String(error)); }).finally(() => {
     if (playingAction === action) {
       playingAction = null;
 

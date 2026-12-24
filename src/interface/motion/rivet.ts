@@ -31,7 +31,7 @@ export function driveRivet(from: DOMRect, rivet: HTMLElement, victim: 'white' | 
   const total = TIMES.rivet[px ? 'pixel' : 'paper'], beats = Math.round(total / POSE), landAt = POSE * (beats - 3);
   const size = px ? u : 3, colours = SIDE[victim];
   const grains: Grain[] = Array.from({ length: 12 }, (_, i) => ({ x: start.x + ((i % 3) - 1) * from.width * .16, y: start.y + (Math.floor(i / 3) - 1.5) * from.height * .2,
-    vx: (((i * 7) % 12) - 5.5) * 22, vy: -170 - ((i * 5) % 12) * 18, size: size * (i % 3 ? 2 : 3), colour: colours[i % 3] }));
+    vx: (((i * 7) % 12) - 5.5) * 22, vy: -170 - ((i * 5) % 12) * 18, size: size * (i % 3 ? 3 : 4), colour: colours[i % 3] }));
   const own = getComputedStyle(rivet), { backgroundImage, backgroundSize } = own, drawn = px && backgroundImage !== 'none';
   // The gold one is the rivet itself, as it will stand on the beam.
   grains.push({ ...start, ...aimed(start, to, landAt), size: drawn ? parseFloat(own.width) : size * 4, colour: GOLD });
@@ -45,7 +45,8 @@ export function driveRivet(from: DOMRect, rivet: HTMLElement, victim: 'white' | 
     const gold = i === grains.length - 1, frames: Keyframe[] = [];
     for (let k = 0; k < steps; k++) {
       const ms = k * total / steps, p = fall(g, ms), hidden = gold ? ms >= landAt : p.y > line, half = g.size / 2;
-      const draw: Keyframe = { transform: `translate(${snap(p.x - half)}px, ${snap(p.y - half)}px)`, opacity: hidden ? 0 : 1 };
+      // The gem leaves the figure at twice its size, a whole step, so the eye can follow it down.
+      const draw: Keyframe = { transform: `translate(${snap(p.x - half)}px, ${snap(p.y - half)}px)${gold && ms < landAt * .7 ? ' scale(2)' : ''}`, opacity: hidden ? 0 : 1 };
       frames.push({ ...draw, offset: k / steps }); if (px) frames.push({ ...draw, offset: (k + 1) / steps });
     }
     if (!px) frames.push({ ...frames.at(-1)!, offset: 1, opacity: 0 });
