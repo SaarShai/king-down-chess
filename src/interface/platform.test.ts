@@ -10,7 +10,7 @@ function storage(values: Record<string, string>) {
   return { length: keys.length, key: (i: number) => keys[i] ?? null, getItem: (key: string) => values[key] ?? null };
 }
 it('shows the exact notice to a returning player once and leaves old bytes intact', () => {
-  expect(RETURN_NOTICE).toBe('Lessons, Workshop and badges are away for now. Your data stays on this device.');
+  expect(RETURN_NOTICE).toBe('Workshop and badges are away for now. Your data stays on this device.');
   const values = { 'kingdown.workshop': 'old designs', 'kingdown.lessons': 'old progress', 'kingdown.save': 'old game' };
   expect(returningPlayer(storage(values))).toBe(true);
   expect(returningPlayer(storage({ ...values, [NOTICE_KEY]: '1' }))).toBe(false);
