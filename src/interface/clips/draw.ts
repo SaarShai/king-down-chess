@@ -222,8 +222,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
   /** Mirror: from the tap on it, its glass shows the other card. */
   function glass(X: number, Y: number, t: number, chosen: boolean): void {
     const u = t - (script.taps.find(p => p.spot === 'MirrorB')?.at ?? Infinity), other = cards.find(c => c !== 'MirrorB')!, picture = art.picture(`card-${other.toLowerCase()}`); paint('MirrorB', X, Y, false);
-    if (u >= 100 && picture) { const slide = Math.round(44 * (1 - ease((u - 100) / 420))); g.save(); g.beginPath(); g.rect(X + 3, Y + 3, 44, 58); g.clip(); g.drawImage(copy ??= mirrored(canvasOf(44, 58), picture, (CUTS[other] ?? [40])[0]), X + 3 + slide, Y + 3); if (slide) rect(X + 1 + slide, Y + 3, 3, 58, '#ffffff'); g.restore(); if (!slide) for (let j = 0, shine = Math.floor(u / 14) % 130 - 20; j < 58; j++) { const x = shine - (j >> 1); if (x >= 0 && x < 40) rect(X + 3 + x, Y + 3 + j, 4, 1, '#ffffff'); } }
-    else if (u >= 0) rect(X + 3, Y + 3, 44, 58, Math.floor(u / 50) % 2 ? '#c4d8f0' : '#ffffff');
+    if (u >= 0 && picture) { const slide = Math.round(44 * (1 - ease(u / 520))); g.save(); g.beginPath(); g.rect(X + 3, Y + 3, 44, 58); g.clip(); g.drawImage(copy ??= mirrored(canvasOf(44, 58), picture, (CUTS[other] ?? [40])[0]), X + 3 + slide, Y + 3); if (slide) rect(X + 1 + slide, Y + 3, 3, 58, '#ffffff'); g.restore(); if (!slide) for (let j = 0, shine = Math.floor(u / 14) % 130 - 20; j < 58; j++) { const x = shine - (j >> 1); if (x >= 0 && x < 40) rect(X + 3 + x, Y + 3 + j, 4, 1, '#ffffff'); } }
     if (chosen) frame(X, Y); if (u >= 0 && u < 760) { const [x, y] = controlAt(other); frame(x - CARD.w / 2, y - CARD.h / 2); } // this one is copied
   }
   /** The place of a card that is gone. */
