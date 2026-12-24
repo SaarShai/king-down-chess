@@ -26,13 +26,22 @@ export function clipsOf({ id, name }: Entry): readonly Part[] {
   const clip = CLIPS.find(c => (names.includes(key(c.id)) || names.includes(key(c.name))) && (section === 'piece' || c.mode === section + 's'));
   return clip ? [[clip.id]] : [];
 }
-/** The lines of "The match": a line opens its clip. The clip of any other rule stands below them with its name. */
+/** The lines of "The match": a line opens its clip. The lines with a sign come first, and Paper has those alone. The clip of any other rule stands below them with its name. */
 const LINES: readonly (readonly [icon: string, clip: string, line: string])[] = [
   ['end', 'turn', 'Undo works until you tap End turn.'],
   ['king', 'draw', 'No check, but no move, card or power is possible: a draw.'],
   ['three', 'repeat', 'Same board, same cards, same turn, three times: a draw.'],
   ['fire', 'firewall', 'Firewall card: while the fire burns, nobody can capture this piece.'],
   ['circle', 'shelter', 'Pale circle beside the King: nobody can capture this piece. With the pawn sign, only a pawn can.'],
+  ['', 'check', 'Check: save your King first.'],
+  ['', 'cards', 'Both players have the same cards. Each works once.'],
+  ['', 'free', 'A free card does not use your move.'],
+  ['', 'rest', 'A dark card has no target now.'],
+  ['', 'promotion', 'A pawn on the last row becomes a new piece.'],
+  ['', 'crown', 'Accept the crown, and you win at once.'],
+  ['', 'clock', 'Speed Play: each turn that you end gives you seconds back.'],
+  ['', 'castling', 'Classic chess: castling.'],
+  ['', 'enpassant', 'Classic chess: en passant.'],
 ];
 /** The clips of rules: they belong to no piece, power or card. */
 export function ruleClips(entries: readonly Entry[]): readonly Clip[] {
@@ -139,9 +148,9 @@ export function matchPage(entries: readonly Entry[], pixel: boolean, still: () =
   const page = node('article', 'fg-folio clip-match'), list = node('ul', 'clip-lines'), others = ruleClips(entries).filter(c => !LINES.some(([, id]) => id === c.id));
   page.tabIndex = 0; page.setAttribute('aria-label', 'The match'); page.append(list);
   const row = (icon: string, inside: Node | string) => { const li = node('li'); li.dataset.icon = icon; li.append(inside); list.append(li); };
-  const plain = () => { list.replaceChildren(); for (const [icon, , line] of LINES) row(icon, line); };
+  const plain = () => { list.replaceChildren(); for (const [icon, , line] of LINES) if (icon) row(icon, line); };
   if (!pixel) { plain(); return page; }
-  const rows = [...LINES, ...others.map(c => ['', c.id, c.classic ? `Classic chess: ${c.name}` : c.name] as const)], shown = rows.filter(([, id]) => CLIPS.some(c => c.id === id));
+  const rows = [...LINES, ...others.map(c => ['', c.id, c.name] as const)], shown = rows.filter(([, id]) => CLIPS.some(c => c.id === id));
   const { box, choose } = player(shown.map(([, id]) => [id]), still, () => { box.remove(); plain(); }), buttons: HTMLElement[] = [];
   const mark = (i: number) => buttons.forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
   for (const line of rows) {
