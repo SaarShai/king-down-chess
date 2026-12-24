@@ -12,13 +12,16 @@ import { env, shot } from './checks.mjs';
 async function boardPicture(page, name) {
   const loading = await page.evaluate(() => [...document.fonts].filter(face => face.status === 'loading').map(face => `${face.weight} ${face.family}`));
   if (loading.length) console.log(`${name}: fonts still loading: ${loading.join(', ')}`);
-  const key = 'PW_TEST_SCREENSHOT_NO_FONTS_READY', before = process.env[key];
-  process.env[key] = '1';
+  // The switch is process-wide: overlapping captures share it, and the last one to finish restores it.
+  if (quiet.count++ === 0) { quiet.before = process.env[QUIET]; process.env[QUIET] = '1'; }
   try { return await shot(page, name); } finally {
-    if (before === undefined) delete process.env[key];
-    else process.env[key] = before;
+    if (--quiet.count === 0) {
+      if (quiet.before === undefined) delete process.env[QUIET];
+      else process.env[QUIET] = quiet.before;
+    }
   }
 }
+const QUIET = 'PW_TEST_SCREENSHOT_NO_FONTS_READY', quiet = { count: 0, before: undefined };
 
 /** The crown badge and foot shadow survive a missing WebGL texture. Check only the body between them. */
 export async function checkBodies(page, name) {
