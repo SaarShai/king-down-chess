@@ -11,6 +11,7 @@ import { PIECE_CHOREOGRAPHY } from './PaperCombat';
 import { closeOn } from './PixelClose';
 import { blockOf, PixelCourt } from './PixelCourt';
 import { PixelInk } from './PixelInk';
+import { PixelPowers } from './PixelPowers';
 import { PixelDust, PixelStrike, type Fighter } from './PixelStrike';
 import { atlasPoint } from './PixelPoints';
 import { atlasSprite } from './PixelSprite';
@@ -90,6 +91,7 @@ class PixelFigures implements PixelStage {
   /** The side the last blow came from; undefined for a shot. */
   blow?: number;
   private readonly ink: PixelInk;
+  readonly powers: PixelPowers;
   private readonly stone: PixelCourt;
   private readonly strikes = new Set<PixelStrike>();
   private readonly dusts = new Set<PixelDust>();
@@ -109,6 +111,7 @@ class PixelFigures implements PixelStage {
     cache.pin(sheet);
     this.ink = new PixelInk(tex, scene.canvas);
     scene.scene.add(this.ink.mesh);
+    this.powers = new PixelPowers(this);
     this.stone = new PixelCourt(scene, () => { this.project(); return this.zoom; });
     this.timer = window.setInterval(() => {
       if (!active() || scene.paused || !this.figures.size) return;
@@ -223,6 +226,7 @@ class PixelFigures implements PixelStage {
     return dust;
   }
   paint() {
+    this.powers.paint();
     if (!this.strikes.size && !this.dusts.size && !this.ink.mesh.visible) return;
     this.project();
     this.ink.start(this.zoom);
@@ -237,10 +241,11 @@ class PixelFigures implements PixelStage {
   }
   get pitch() { this.project(); return pitch * this.zoom / blockOf(this.zoom); }
   get block() { this.project(); return blockOf(this.zoom) / this.scene.renderer.getPixelRatio(); }
-  court(on: boolean) { this.stone.show(on); }
+  court(on: boolean) { this.stone.show(on); if (!on) this.powers.layers.hide(); }
   private cancels = 0;
   cancel() {
     this.cancels++;
+    this.powers.skip();
     for (const p of this.figures) {
       p.down = false;
       p.act = undefined;
@@ -259,6 +264,7 @@ class PixelFigures implements PixelStage {
     window.clearInterval(this.timer);
     for (const prop of this.props) prop.dispose();
     this.ink.dispose();
+    this.powers.dispose();
     this.stone.dispose();
     this.cache.unpin(sheet);
   }
