@@ -20,6 +20,8 @@
   --px-beam: url('./parts/beam.webp') 50% 0 / calc(48 * var(--u)) auto repeat-x;
   --px-oak: url('./parts/oak.webp') 50% 0 / calc(128 * var(--u)) auto #7b3c1c;
   --px-brackets: url('./parts/brackets.webp') 10 / calc(10 * var(--u)) repeat;
+  --px-title: url('./art/title.webp');
+  --px-band: url('./parts/fade-left.webp') 0 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, url('./parts/fade-right.webp') 100% 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, linear-gradient(#000 0 0) 50% 0 / calc(100% - 48 * var(--u)) 100% no-repeat;
   /* the names that Oak Gate uses */
   --g-light: none; --g-wood: var(--px-oak); --g-oak: var(--px-oak); --g-beam: url('./parts/beam.webp'); --g-iron: none; --g-plate: var(--px-plate); --g-bar: var(--px-bar);
   --g-slot: var(--px-slot); --g-tab: var(--px-tab); --g-disc: var(--px-disc); --g-stud: url('./parts/stud.webp') 50% / calc(13 * var(--u)) auto no-repeat;
@@ -114,8 +116,8 @@
   & :is(.kd-slow, .runtime-recovery) button:active { border-image: var(--px-plate-down); }
 
   /* 5. Home. */
-  --vista: url('/ui/pixel-art/dusk.webp');
-  @media (max-width: 640px) { --vista: url('/ui/pixel-art/dusk-phone.webp'); }
+  --vista: url('/ui/pixel-art/home-wide.webp');
+  @media (max-width: 640px) { --vista: url('/ui/pixel-art/home-tall.webp'); }
   /* A warning lies on its own plate, in front of the figures. */
   & .play-home .home-start .home-note { position: relative; z-index: 2; color: var(--p-cream); background: none; border: 0 solid transparent; border-image: var(--px-slot); padding: calc(4 * var(--u)) calc(6 * var(--u)); }
   & .title-valley { display: none; }
@@ -126,17 +128,27 @@
     background: url('/ui/pixel-art/home-tall.webp') 50% calc(var(--pass-top) + .625 * var(--pass-height) - 285 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-night);
     @media (min-width: 465px) { background: url('/ui/pixel-art/home-wide.webp') 50% calc(var(--pass-top) + .625 * var(--pass-height) - 345 * var(--u)) / calc(960 * var(--u)) auto no-repeat var(--p-night); }
   }
+  & .home-resume-cta { font-weight: 700; font-size: 1.3rem; }
+  /* The other forms of Home: the same painting in its own pixels, with the sun where the painted sky has it. Its foot is as dark as the page. */
+  & .play-home:not([data-table=cover])::before {
+    inset: 0; width: auto; height: auto; max-height: none; margin: 0; opacity: 1; mask: none;
+    background: url('/ui/pixel-art/home-tall.webp') 50% calc(round(46px + .62 * min(66.7vw, 53dvh), 1px) - 285 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-night);
+    @media (min-width: 465px) { background: url('/ui/pixel-art/home-wide.webp') 50% calc(round(.413 * max(100vw, 128dvh), 1px) - 345 * var(--u)) / calc(960 * var(--u)) auto no-repeat var(--p-night); }
+  }
   & .play-home .title-letters { animation: none; }
   & .play-home .title-foil { display: none; }
   /* The margins give back what the drawing takes, so the box keeps the size of the painted title (100% by 55%). */
-  & .play-home .table-title img { --wide: calc(140 * var(--u)); --high: calc(81 * var(--u)); content: url('./art/title.webp'); width: var(--wide); height: var(--high); max-width: none; margin: round(calc((55% - var(--high)) / 2), 1px) round(calc((100% - var(--wide)) / 2), 1px); filter: none; animation: none; }
+  & .play-home .table-title img { --wide: calc(140 * var(--u)); --high: calc(81 * var(--u)); content: var(--px-title); width: var(--wide); height: var(--high); max-width: none; margin: round(calc((55% - var(--high)) / 2), 1px) round(calc((100% - var(--wide)) / 2), 1px); filter: none; animation: none; }
+  /* A phone on its side: the title in the small pixels, so that it is whole. */
+  @media (max-height: 480px) { & .play-home:not([data-table=cover]) .table-title img:not(#_) { --wide: calc(140 * var(--t)); --high: calc(81 * var(--t)); content: var(--px-title); } }
   @media (max-height: 700px) { & .play-home .table-title img { --wide: calc(96 * var(--u)); --high: calc(57 * var(--u)); content: url('./art/title-small.webp'); } }
   @media (min-aspect-ratio: 11/10) and (min-height: 760px) { & .play-home[data-table=cover] .table-title img { --wide: calc(240 * var(--u)); --high: calc(138 * var(--u)); content: url('./art/title-wide.webp'); } }
   & .play-home:not([data-table=cover]) .table-title img { --wide: calc(96 * var(--u)); --high: calc(57 * var(--u)); content: url('./art/title-small.webp'); }
   & .opening-cast { height: calc(66 * var(--u)); inset: auto 6% calc(100% - var(--u)); }
   & .opening-cast img, & .opening-cast img:nth-child(2), & .opening-cast img:last-child { height: 100%; filter: none; }
   & .play-home .home-topbar-modes::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }
-  & .play-home .home-topbar-modes .kd-button { color: var(--p-cream); }
+  & .play-home .home-topbar-modes .kd-button { color: var(--p-cream); font-weight: 700; }
+  & .play-home .home-seat-name { font-family: var(--font-title); text-transform: none; }
   & .play-home .home-topbar-modes .table-icon { color: var(--p-gold); filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
 
   /* Every small board: flat stone with one light and one dark edge. The saved game lies flat, because a tilt bends the pixels. */
@@ -146,7 +158,9 @@
   & .play-home .mini-cell:not(#_) { background-color: #c7a789; }
   & .play-home .mini-cell.mini-dark:not(#_) { background-color: #314f67; }
   & .play-home .home-resume-wide .mini-board { transform: none; border: calc(2 * var(--u)) solid transparent; border-image: url('./parts/slot.webp') 6 / calc(6 * var(--u)) / calc(4 * var(--u)) repeat; }
-  & .mini-glyph { filter: none; }
+  /* On a wide page the words of the saved game lie on their own dark plate, because the painting stands behind them. */
+  @media (min-width: 465px) { & .play-home .home-resume-wide .home-seat { border: 0 solid transparent; border-image: url('./parts/slot.webp') 6 fill / calc(6 * var(--u)) / calc(3 * var(--u)) repeat; } }
+  & .mini-glyph { filter: none; object-position: 50% 100%; content: var(--half, normal); }
 
   /* 6. New game. */
   & .setup-table { background: url('./art/versus-tall.webp') 50% calc(var(--floor, calc(240 * var(--u))) - 243 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-pool); }
@@ -158,48 +172,37 @@
   /* Two kings face to face: the figures of the board, two sizes; fine pixels where the page has the room for 160 rows. */
   & .setup-figures::before, & .setup-figures::after { background: none; }
   & .setup-figures .setup-seat-copy { background: url('./parts/pool.webp') 50% calc(5 * var(--u)) / calc(88 * var(--u)) calc(9 * var(--u)) no-repeat; }
-  & .setup-figures .setup-vs { position: relative; z-index: 2; text-shadow: 0 var(--u) 0 var(--p-dark); }
+  & .setup-figures .setup-vs { position: relative; z-index: 2; filter: none; text-shadow: 0 var(--u) 0 var(--p-dark); }
   & .setup-figure .king-portrait { width: auto !important; height: calc(66 * var(--u)) !important; margin: 0 !important; clip-path: none !important; left: round(down, 50%, 1px); translate: -50% 0; bottom: 0; filter: none; }
   & .setup-seat-power img { width: calc(22 * var(--t)) !important; height: calc(22 * var(--t)) !important; margin: -3px 0 -2px !important; }
   @container (max-height: 124px) { & .setup-figure .king-portrait { height: calc(66 * var(--t)) !important; } }
   @container (max-height: 60px) { & .setup-figure .king-portrait { top: 0; bottom: auto; clip-path: inset(0 0 calc(66 * var(--t) - 100cqh)) !important; } }
   @container (min-height: 250px) and (min-width: 130px) { & .setup-figure .king-portrait { height: calc(132 * var(--u)) !important; } }
+  & .setup-figure [src*='king-shadow-w'] { --hero: url('./art/hero-shadow-w.webp'); }
+  & .setup-figure [src*='king-shadow-b'] { --hero: url('./art/hero-shadow-b.webp'); }
+  & .setup-figure [src*='king-spirit-w'] { --hero: url('./art/hero-spirit-w.webp'); }
+  & .setup-figure [src*='king-spirit-b'] { --hero: url('./art/hero-spirit-b.webp'); }
+  & .setup-figure [src*='king-flame-w'] { --hero: url('./art/hero-flame-w.webp'); }
+  & .setup-figure [src*='king-flame-b'] { --hero: url('./art/hero-flame-b.webp'); }
+  & .setup-figure [src*='king-frost-w'] { --hero: url('./art/hero-frost-w.webp'); }
+  & .setup-figure [src*='king-frost-b'] { --hero: url('./art/hero-frost-b.webp'); }
+  & .setup-figure [src*='king-mud-w'] { --hero: url('./art/hero-mud-w.webp'); }
+  & .setup-figure [src*='king-mud-b'] { --hero: url('./art/hero-mud-b.webp'); }
+  & .setup-figure [src*='king-stratus-w'] { --hero: url('./art/hero-stratus-w.webp'); }
+  & .setup-figure [src*='king-stratus-b'] { --hero: url('./art/hero-stratus-b.webp'); }
   @container (min-height: 304px) and (min-width: 150px) {
-    & .setup-figure .king-portrait { height: calc(160 * var(--u)) !important; }
-    & .setup-figure [src*='king-shadow-w'] { content: url('./art/hero-shadow-w.webp'); }
-    & .setup-figure [src*='king-shadow-b'] { content: url('./art/hero-shadow-b.webp'); }
-    & .setup-figure [src*='king-spirit-w'] { content: url('./art/hero-spirit-w.webp'); }
-    & .setup-figure [src*='king-spirit-b'] { content: url('./art/hero-spirit-b.webp'); }
-    & .setup-figure [src*='king-flame-w'] { content: url('./art/hero-flame-w.webp'); }
-    & .setup-figure [src*='king-flame-b'] { content: url('./art/hero-flame-b.webp'); }
-    & .setup-figure [src*='king-frost-w'] { content: url('./art/hero-frost-w.webp'); }
-    & .setup-figure [src*='king-frost-b'] { content: url('./art/hero-frost-b.webp'); }
-    & .setup-figure [src*='king-mud-w'] { content: url('./art/hero-mud-w.webp'); }
-    & .setup-figure [src*='king-mud-b'] { content: url('./art/hero-mud-b.webp'); }
-    & .setup-figure [src*='king-stratus-w'] { content: url('./art/hero-stratus-w.webp'); }
-    & .setup-figure [src*='king-stratus-b'] { content: url('./art/hero-stratus-b.webp'); }
+    & .setup-figure .king-portrait { height: calc(160 * var(--u)) !important; content: var(--hero); }
   }
   /* With the choices closed and no powers, the sky above the kings is free: they can be higher than their box. */
   @media (min-height: 660px) { @container (min-height: 240px) and (min-width: 130px) { & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure .king-portrait { height: calc(132 * var(--u)) !important; } } }
   @media (min-height: 740px) { @container (min-height: 185px) and (min-width: 130px) { & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure .king-portrait { height: calc(132 * var(--u)) !important; } } }
   @media (min-height: 800px) {
     @container (min-height: 240px) and (min-width: 150px) {
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure .king-portrait { height: calc(160 * var(--u)) !important; }
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-shadow-w'] { content: url('./art/hero-shadow-w.webp'); }
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-shadow-b'] { content: url('./art/hero-shadow-b.webp'); }
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-spirit-w'] { content: url('./art/hero-spirit-w.webp'); }
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-spirit-b'] { content: url('./art/hero-spirit-b.webp'); }
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-flame-w'] { content: url('./art/hero-flame-w.webp'); }
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-flame-b'] { content: url('./art/hero-flame-b.webp'); }
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-frost-w'] { content: url('./art/hero-frost-w.webp'); }
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-frost-b'] { content: url('./art/hero-frost-b.webp'); }
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-mud-w'] { content: url('./art/hero-mud-w.webp'); }
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-mud-b'] { content: url('./art/hero-mud-b.webp'); }
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-stratus-w'] { content: url('./art/hero-stratus-w.webp'); }
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-stratus-b'] { content: url('./art/hero-stratus-b.webp'); }
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure .king-portrait { height: calc(160 * var(--u)) !important; content: var(--hero); }
     }
   }
   & .setup-table .setup-controls::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }
+  @media (max-width: 365px) { & .setup-table .setup-controls::before { inset-block-start: -14px; } }
   & .setup-table .setup-foot { background: var(--px-oak); }
   & .setup-table .setup-foot::before { background: none; }
   /* A line between two rows is one drawn pixel, on the place of the 1 px border. */
@@ -211,6 +214,8 @@
     & .setup-table .setup-foot { background: none; }
   }
 
+  /* There the sky behind the words of a game with a friend is bright: a dark band that ends in dots. */
+  @media (max-height: 559px) { & .setup-table .setup-summary { width: fit-content; margin-inline: auto; padding-inline: calc(24 * var(--u)); color: var(--p-cream); background: var(--p-pool); -webkit-mask: var(--px-band); mask: var(--px-band); } }
   /* A phone on its side: the choices scroll, so the frame stands on the box that scrolls, and just outside it. */
   @media (max-height: 559px) and (min-width: 600px) {
     & .setup-table[data-opponent=computer] .setup-controls { background: var(--px-oak); border: 0 solid transparent; border-image: url('./parts/frame.webp') 16 / calc(16 * var(--u)) / calc(5 * var(--u)) repeat; }
@@ -219,6 +224,8 @@
 
   /* 7. The match. */
   & .play-game::after { background: var(--px-oak); border-image: var(--px-frame); }
+  /* A phone on its side has little room, so its panel has the frame in small pixels. */
+  & .play-game[data-form=compact][data-layout=wide]::after { border-image: url('./parts/frame.webp') 16 / calc(16 * var(--t)) repeat; }
   & .play-game[data-layout=portrait]::after { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(5 * var(--u)); border-image: none; }
   & :is(.play-game .play-turn-buttons > .kd-button, .play-game .play-turn-slip .kd-button)::before { inset: 0; border: 0 solid transparent; border-image: var(--px-plate); background: none; filter: none; }
   & :is(.play-game .play-turn-buttons > .kd-button, .play-game .play-turn-slip .kd-button):active::before { border-image: var(--px-plate-down); }
@@ -251,15 +258,23 @@
   & .play-game[data-tray][data-layout=portrait] .play-detail .spell-page { grid-template-columns: calc(20 * var(--u)) 1fr; gap: calc(4 * var(--u)); & .spell-text { padding-right: calc(2 * var(--u)); } }
   & .play-game .spell-text .spell-note { word-spacing: 0 !important; }
   & .play-game .spell-text { gap: 0; & > * { line-height: calc(18 * var(--t)) !important; } }
-  & .play-game .play-seat-ring { background: none; }
-  & .play-square .opening-crown { width: calc(9 * var(--u)) !important; height: calc(7 * var(--u)) !important; padding: 0; border: 0; background: url('./parts/crown-mark.webp') 50% / 100% 100% no-repeat; mask: none; -webkit-mask: none; & > * { display: none; } }
+  /* The medal of a side has one size. Paper moves it a little larger and smaller; here its light goes one step up and down. */
+  & .play-game .play-seat-ring { background: none; transform: none; animation-name: px-breathe; animation-timing-function: step-end; }
+  & .play-game .play-seat-ring[data-turn=false] { filter: brightness(.8); }
+  & .play-square .opening-crown { width: calc(21 * var(--t)) !important; height: calc(14 * var(--t)) !important; padding: 0; border: 0; background: url('./parts/crown-mark.webp') 50% / 100% 100% no-repeat; mask: none; -webkit-mask: none; & > * { display: none; } }
+
+  & .play-game[data-tray] .play-own > .play-power { gap: 0; }
+  & .play-game .play-opp .play-opponent-name { font-family: var(--font-title); }
 
   /* The rival: the bust keeps one size, and moves by whole pixels. */
   & .rival-seat::before { content: none; }
   /* A low seat shows the crown and the face: the shoulders go down behind the board (--cut), the pixels keep their size. */
   & .rival-seat { --size: calc(112 * var(--t)); --cut: round(up, max(0px, 97 * var(--t) - var(--rail-top) - var(--opp)), 1px); bottom: calc(-17 * var(--t) - var(--cut)); mask-image: none; }
   & .rival-seat .rival-bust { mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 12 * var(--t) - var(--cut)) no-repeat, url('./parts/fade.webp') 0 calc(100% - var(--cut)) / calc(4 * var(--t)) calc(12 * var(--t)) repeat-x; -webkit-mask-composite: source-over; mask-composite: add; }
+  /* A phone on its side: the shoulders end above the first line of the tray. */
+  & .play-game[data-form=compact][data-layout=wide] .rival-seat { --cut: round(up, max(0px, 105 * var(--t) - var(--rail-top) - var(--opp)), 1px); bottom: calc(-9 * var(--t) - var(--cut)); }
   & .rival-seat[data-active] .rival-stance { transform: none; }
   & .play-game .play-rival-mark { width: calc(9 * var(--u)); height: calc(13 * var(--u)); border: 0; background-color: transparent; background-size: 100% 100%; transform: none; }
   & .play-game .play-rival-mark:is(:first-child, :nth-child(4)) { top: calc(6px + var(--u)); }
 }
+@keyframes px-breathe { 50% { filter: brightness(1.14); } }

@@ -505,13 +505,14 @@ export class PaperMarks {
     this.sheet.visible = plan.sheetInk;
   }
 
-  /** The same ink in the blocks of the drawn board, with a few even strengths and no soft edge. */
+  /** The same ink in blocks as large as a pixel of the figures (a 44th of a square), solid or a wash, with no soft edge:
+   * in the fine blocks of the board a line of check has no steps to see. */
   private inBlocks(g: CanvasRenderingContext2D, size: number, pitch: number): void {
-    const n = Math.round(SPAN / TILE_SIZE * pitch), small = this.createCanvas(n, n), s = small.getContext('2d', { willReadFrequently: true });
+    const n = Math.round(SPAN / TILE_SIZE * pitch / Math.max(1, Math.round(pitch / 44))), small = this.createCanvas(n, n), s = small.getContext('2d', { willReadFrequently: true });
     if (!s) return;
-    s.imageSmoothingQuality = 'high'; s.drawImage(g.canvas, 0, 0, n, n);
+    s.imageSmoothingEnabled = false; s.drawImage(g.canvas, 0, 0, n, n);
     const image = s.getImageData(0, 0, n, n), { data } = image;
-    for (let i = 3; i < data.length; i += 4) data[i] = data[i] < 40 ? 0 : Math.round(data[i] / 32) * 32 - 1;
+    for (let i = 3; i < data.length; i += 4) data[i] = data[i] < 40 ? 0 : data[i] > 150 ? 255 : Math.round(data[i] / 32) * 32 - 1;
     s.putImageData(image, 0, 0);
     g.clearRect(0, 0, size, size);
     g.save(); g.imageSmoothingEnabled = false; g.drawImage(small, 0, 0, size, size); g.restore();
