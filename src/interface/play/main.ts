@@ -4242,8 +4242,8 @@ function pressResource(res: Resource) {
   if (ended) return; // after the end the result card keeps its place (reading decision 21)
   gameHelp?.close(); skipBoard();
   if (ended) return; // the last reply can end the game inside skipBoard: the result keeps its place (decision 129)
-  // A power that only explains itself closes with the press that opened it.
-  if (shown === res && res.subject.kind === 'power' && (res.side === cpu() || !res.key)) { closeShown(res); return; }
+  // A power that only explains itself, or says why it cannot act now, closes with the press that opened it.
+  if (shown === res && res.subject.kind === 'power' && (res.side === cpu() || !res.key || !!notice && draft.armed !== res.key)) { closeShown(res); return; }
   clearChoice();
   reading = 'normal'; shown = res;
   const reason = res.side === player && res.card != null && res.key ? refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() },
@@ -4254,7 +4254,7 @@ function pressResource(res: Resource) {
   else if (draft.armed === res.key) { if (res.key !== 'freeze') cue('tick'); draft.arm(res.key); keepChosen(); shown = null; res.hint = undefined; notice = ''; update(); announce(cancelLine(res.subject.kind)); return; }
   else if (spent) notice = text.spent;
   else if (thinking) notice = fault ? gameWords(sideText.computerFailed) : gameWords(text.wait);
-  else if (!draft.armable(res.key)) notice = draft.open ? text.noTarget : text.notYet;
+  else if (!draft.armable(res.key)) notice = !draft.open ? text.notYet : res.card == null && game.context.inCheck(draft.now) ? `${res.name} cannot stop the check.` : text.noTarget;
   else {
     draft.arm(res.key); keepChosen(); notice = '';
     if (draft.armed === res.key) paperSkin.playFlap('card-arm', res.key);

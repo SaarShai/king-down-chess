@@ -26,6 +26,7 @@
     & .play-own > .play-power :is(.play-seat-ring, .play-power-coin) { width: var(--disc); height: var(--disc); }
     & .play-own > .play-power .play-power-copy { width: auto; display: block; }
     & .play-own > .play-power .play-power-copy [data-button-label] { font-size: 13px; line-height: 1.05; white-space: nowrap; }
+    & .play-own > .play-power:not([data-coin=always]) .play-power-copy small { display: block; line-height: 1.1; text-align: center; }
 
     & .play-turn { pointer-events: none; position: absolute; inset: var(--tray-at); width: auto; height: auto; padding: 0; display: block; overflow: clip; }
     & .play-turn-buttons { position: absolute; inset: auto var(--side) var(--foot); width: auto; height: var(--fin); gap: 8px; pointer-events: none; }
@@ -125,7 +126,8 @@
       & .play-narr-copy:has(> .learn-short) {
         display: block; line-height: 1.15;
         & > .play-headline { display: inline; margin: 0 6px 0 0; }
-        & > .learn-short { display: inline; line-height: inherit; }
+        & > :is(.learn-short, .play-check, .play-notice) { display: inline; line-height: inherit; }
+        & > :is(.play-check, .play-notice) { margin-inline-end: 6px; }
       }
     }
     &[data-form=wide][data-state=draft]:has(.turn-page) > .play-reader:not([data-floating=true]) {
