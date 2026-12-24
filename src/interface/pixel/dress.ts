@@ -50,6 +50,7 @@ function draw(root: HTMLElement) {
   fit(images);
   ground();
   for (const bow of root.querySelectorAll<SVGSVGElement>('.first-flight > svg:not([data-ink])')) ink(bow);
+  for (const svg of root.querySelectorAll<SVGSVGElement>('.first-trail')) trail(svg);
 }
 /** The curved arrow of an exercise, drawn again in squares of the page: dots along the line, then the head. */
 function ink(bow: SVGSVGElement) {
@@ -65,13 +66,38 @@ function ink(bow: SVGSVGElement) {
     const p = bow.createSVGPoint(); p.x = (x + .5) * cell; p.y = (y + .5) * cell;
     if (head.isPointInFill(p)) cells.add(`${x},${y}`);
   }
-  const draw = (name: string, down: number) => {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('class', name);
-    path.setAttribute('d', [...cells].map(at => { const [x, y] = at.split(',').map(Number); return `M${x * cell} ${(y + down) * cell}h${cell}v${cell}h${-cell}z`; }).join(''));
-    bow.append(path);
+  bow.append(squares(new Set([...cells].map(at => { const [x, y] = at.split(',').map(Number); return `${x},${y + 1}`; })), cell, 'px-edge'), squares(cells, cell));
+}
+const ns = 'http://www.w3.org/2000/svg';
+function squares(cells: Iterable<string>, cell: number, kind = '') {
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('class', `px-ink ${kind}`);
+  path.setAttribute('d', [...cells].map(at => { const [x, y] = at.split(',').map(Number); return `M${x * cell} ${y * cell}h${cell}v${cell}h${-cell}z`; }).join(''));
+  return path;
+}
+/** The trail of the Beast, a claw to each next piece and its numbered coin, drawn again in squares with one dark edge.
+ * The first shapes stay, unseen, because they carry the places. */
+function trail(svg: SVGSVGElement) {
+  const unit = parseFloat(getComputedStyle(svg).getPropertyValue('--u')) || 2;
+  const place = ({ transform: { baseVal: list } }: SVGGraphicsElement) => { let m = svg.createSVGMatrix(); for (let i = 0; i < list.numberOfItems; i++) m = m.multiply(list.getItem(i).matrix); return m; };
+  const stamp = (shape: SVGGeometryElement, m: DOMMatrix, cell: number, kind: string) => {
+    const { x, y, width, height } = shape.getBBox(), back = m.inverse(), inside = new Set<string>(), edge = new Set<string>();
+    const ends = [[x, y], [x + width, y], [x, y + height], [x + width, y + height]].map(([a, b]) => ({ x: a * m.a + b * m.c + m.e, y: a * m.b + b * m.d + m.f }));
+    const [x0, x1, y0, y1] = [Math.min(...ends.map(p => p.x)), Math.max(...ends.map(p => p.x)), Math.min(...ends.map(p => p.y)), Math.max(...ends.map(p => p.y))].map(v => Math.floor(v / cell));
+    for (let c = x0; c <= x1; c++) for (let r = y0; r <= y1; r++) {
+      const p = svg.createSVGPoint(); p.x = (c + .5) * cell; p.y = (r + .5) * cell;
+      if (shape.isPointInFill(p.matrixTransform(back))) inside.add(`${c},${r}`);
+    }
+    for (const at of inside) { const [c, r] = at.split(',').map(Number); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) edge.add(`${c + a},${r + b}`); }
+    return [squares(edge, cell, `px-edge ${kind}`), squares(inside, cell, kind)];
   };
-  draw('px-ink px-edge', 1); draw('px-ink', 0);
+  for (const coin of svg.querySelectorAll<SVGGElement>('g > g:has(> circle)')) {
+    const leg = coin.parentElement!, claw = leg.querySelector<SVGPathElement>(':scope > path:not(.px-ink)'), number = document.createElementNS(ns, 'text'), at = place(coin);
+    for (const old of leg.querySelectorAll('.px-ink')) old.remove();
+    if (!claw || !at.e) continue;
+    number.setAttribute('class', 'px-ink'); number.setAttribute('x', String(Math.round(at.e))); number.setAttribute('y', String(Math.round(at.f) + 5)); number.textContent = coin.textContent;
+    leg.append(...stamp(claw, place(claw), unit / 2, 'px-claw'), ...stamp(coin.querySelector('circle')!, at, unit, 'px-coin'), number);
+  }
 }
 /** The rival of New game stands on the ground of the painting behind the page, however high the page is. */
 let stage: Element | undefined;
@@ -113,20 +139,22 @@ function fit(images: HTMLImageElement[]) {
   });
 }
 function changed(records: MutationRecord[]) {
-  const roots = new Set<HTMLElement>();
+  const roots = new Set<HTMLElement>(), trails = new Set<SVGSVGElement>();
   for (const { type, target, addedNodes } of records) {
+    if (target instanceof SVGElement) { const svg = type === 'attributes' && target.closest<SVGSVGElement>('.first-trail'); if (svg) trails.add(svg); continue; }
     if (type === 'childList') { for (const node of addedNodes) { if (node instanceof HTMLElement) roots.add(node); else if (node.nodeType === 3 && target instanceof HTMLElement) roots.add(target); else if (node instanceof SVGElement && node.parentElement) roots.add(node.parentElement); } }
     else if (type === 'characterData') { if (target.parentElement && !target.parentElement.dataset.pxt) roots.add(target.parentElement); }
     else if (target instanceof HTMLElement) roots.add(target);
   }
   for (const root of roots) if (![...roots].some(other => other !== root && other.contains(root))) draw(root);
+  for (const svg of trails) trail(svg);
 }
 const again = () => { cancelAnimationFrame(waiting); waiting = requestAnimationFrame(() => draw(document.body)); };
 
 export function dress(): void {
   if (observer) return;
   observer = new MutationObserver(changed);
-  observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src', 'data-form', 'data-layout', 'data-reading', 'data-state', 'data-tray', 'data-fit', 'data-table', 'open'] });
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src', 'data-form', 'data-layout', 'data-reading', 'data-state', 'data-tray', 'data-fit', 'data-table', 'open', 'transform'] });
   addEventListener('resize', again);
   draw(document.body);
 }

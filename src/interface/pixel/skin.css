@@ -111,7 +111,11 @@
   }
   & .play-home .title-letters { animation: none; }
   & .play-home .title-foil { display: none; }
-  & .play-home .table-title img { content: url('./art/title.webp'); width: calc(140 * var(--u)); height: auto; max-width: none; margin-inline: calc((100% - 140 * var(--u)) / 2); filter: none; animation: none; }
+  /* The margins give back what the drawing takes, so the box keeps the size of the painted title (100% by 55%). */
+  & .play-home .table-title img { --wide: calc(140 * var(--u)); --high: calc(81 * var(--u)); content: url('./art/title.webp'); width: var(--wide); height: var(--high); max-width: none; margin: round(calc((55% - var(--high)) / 2), 1px) round(calc((100% - var(--wide)) / 2), 1px); filter: none; animation: none; }
+  @media (max-height: 700px) { & .play-home .table-title img { --wide: calc(96 * var(--u)); --high: calc(57 * var(--u)); content: url('./art/title-small.webp'); } }
+  @media (min-aspect-ratio: 11/10) and (min-height: 760px) { & .play-home[data-table=cover] .table-title img { --wide: calc(240 * var(--u)); --high: calc(138 * var(--u)); content: url('./art/title-wide.webp'); } }
+  & .play-home:not([data-table=cover]) .table-title img { --wide: calc(96 * var(--u)); --high: calc(57 * var(--u)); content: url('./art/title-small.webp'); }
   & .opening-cast { height: calc(66 * var(--u)); inset: auto 6% calc(100% - var(--u)); }
   & .opening-cast img, & .opening-cast img:nth-child(2), & .opening-cast img:last-child { height: 100%; filter: none; }
   & .play-home .home-topbar-modes::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }
@@ -135,6 +139,9 @@
     & .rival-figure [src*='king-shadow-b'] { content: url('./art/hero-shadow-b.webp'); }
     & .rival-figure [src*='king-spirit-b'] { content: url('./art/hero-spirit-b.webp'); }
     & .rival-figure [src*='king-flame-b'] { content: url('./art/hero-flame-b.webp'); }
+    & .rival-figure [src*='king-frost-b'] { content: url('./art/hero-frost-b.webp'); }
+    & .rival-figure [src*='king-mud-b'] { content: url('./art/hero-mud-b.webp'); }
+    & .rival-figure [src*='king-stratus-b'] { content: url('./art/hero-stratus-b.webp'); }
   }
   & .rival-you.kd-button { border: 0 solid transparent; border-image: var(--px-slot); background: none; }
   & .rival-you.kd-button::after { content: ''; display: block; position: absolute; inset: 0; width: auto; height: auto; margin: 0; opacity: 1; transform: none; background: none; border: 0 solid transparent; border-image: url('./parts/slot.webp') 6 / calc(6 * var(--u)) repeat; pointer-events: none; }
@@ -162,6 +169,8 @@
   & .play-game .play-power-coin img { scale: none; width: 100%; height: 100%; object-fit: contain; background: none; border: 0; }
   & .play-game .play-own .play-card::after { border: 0 solid transparent; border-image: var(--px-card); filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
   & .play-game .play-own .play-card:is([data-not-now=true], [data-spent=true])::after { border-image: var(--px-card-off); filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
+  & .play-game .play-own .play-card:is([data-not-now=true], [data-spent=true]) > img { opacity: 1; filter: grayscale(.4) brightness(.6); }
+  & .play-game .play-own .play-card:is([data-not-now=true], [data-spent=true]) :is([data-button-label], [data-button-label] span) { color: var(--p-tan); }
   & .play-game .play-own .play-card[aria-pressed=true]::after { filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
   & .play-game .play-own .play-card[aria-pressed=true]::before { content: ''; display: block; position: absolute; inset: calc(-2 * var(--u)); z-index: 3; width: auto; height: auto; margin: 0; opacity: 1; background: none; border: 0 solid transparent; border-image: var(--px-brackets); pointer-events: none; }
   & .play-game .play-own .play-card .play-card-unavailable { width: calc(11 * var(--u)); height: calc(14 * var(--u)); background: url('./parts/lock.webp') 50% / 100% 100% no-repeat; filter: none; }

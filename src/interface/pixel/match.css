@@ -45,6 +45,32 @@
   & .first-light { background: none; border: var(--u) solid var(--p-gold); }
   & .first-glint { background: none; }
 
+  /* The trail of the Beast: dress.ts draws each shape again in squares. */
+  & .first-trail :is(path, circle, text):not(.px-ink) { visibility: hidden; }
+  & .first-trail .px-ink { stroke: none; filter: none; shape-rendering: crispEdges; }
+  & .first-trail path.px-ink { fill: var(--p-gold); }
+  & .first-trail path.px-ink.px-coin { fill: var(--p-night); }
+  & .first-trail path.px-ink.px-edge { fill: var(--p-dark); }
+  & .first-trail path.px-ink.px-edge.px-coin { fill: var(--p-gold); }
+  & .first-trail text.px-ink { font: 700 calc(14 * var(--t)) 'KD Text 14', 'Alegreya Sans', sans-serif; fill: var(--p-cream); }
+  & .first-trail [data-next] path.px-ink { fill: #fff3a6; }
+  & .first-trail [data-next] path.px-ink.px-coin { fill: var(--p-gold); }
+  & .first-trail [data-next] path.px-ink.px-edge { fill: var(--p-dark); }
+  & .first-trail [data-next] text.px-ink { fill: var(--p-dark); }
+  & .first-trail[data-bite] [data-next] .px-claw { visibility: hidden; }
+
+  /* The two kings before the match, on the same ground as New game. */
+  & .play-versus::before {
+    background: url('./art/versus-tall.webp') 50% calc(50dvh + 36 * var(--u) - 243 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-pool);
+    @media (min-width: 465px) { background: url('./art/versus-wide.webp') 50% calc(50dvh + 85 * var(--u) - 370 * var(--u)) / calc(960 * var(--u)) auto no-repeat #00191e; }
+  }
+  & .play-versus .vs-fig img { filter: none; }
+  & .play-versus .vs-mark { background: url('./parts/badge.webp') 50% / calc(17 * var(--u)) auto no-repeat; color: var(--p-gold); border: 0; }
+
+  /* The words that stand over the board while a finger holds a piece. */
+  & .drag-preview { background: none; border: 0 solid transparent; border-image: var(--px-card); filter: none; }
+  & .drag-held { filter: none; }
+
   /* Names and marks over the board keep to whole pixels. */
   & .turn-guides .guide-name rect { rx: 0; stroke-width: calc(2 * var(--t)); shape-rendering: crispEdges; }
   & .turn-guides .guide-name text { font: 700 calc(14 * var(--t)) 'KD Text 14', 'Alegreya Sans', sans-serif; }
