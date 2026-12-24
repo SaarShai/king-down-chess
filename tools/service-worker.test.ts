@@ -856,9 +856,10 @@ it('keeps the Pixel files of its own build when a page asks, and no other file',
   expect([...own.caches.entries.get(current)!.entries.keys()].sort()).toEqual(pixel.filter(file => !file.endsWith('ogre-w.webp')).map(url).sort());
 });
 
-it('keeps the painted stills of Paper when a page that chose Paper asks, and no other file', async () => {
-  const pixel = ['assets/PixelBoard-New12345.js', 'ui/pixel/ogre-w.webp'], paper = ['ui/pieces/ogre-w.webp', 'ui/pieces/king-frost-b.webp'];
-  const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...pixel, ...paper, 'ui/cards/burn.webp'])};`);
+it('keeps the painted art of Paper and Painted when a page that shows it asks, and no other file', async () => {
+  const pixel = ['assets/PixelBoard-New12345.js', 'ui/pixel/ogre-w.webp'], paper = ['ui/pieces/ogre-w.webp', 'ui/pieces/king-frost-b.webp', 'ui/card-faces/burn.webp'];
+  const skin = 'interface/stone-refined-light.webp';
+  const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...pixel, ...paper, skin, 'ui/cards/burn.webp'])};`);
   const own = worker(storage(), version, [], undefined, script);
   own.fetch.mockImplementation(async request => response(request.url));
   await own.fire('message', { data: { type: 'kingdown-keep-paper' }, source: { type: 'window', url: 'https://other.test/' }, ports: [] }).done();
@@ -868,6 +869,9 @@ it('keeps the painted stills of Paper when a page that chose Paper asks, and no 
   await own.fire('message', { data: { type: 'kingdown-keep-paper' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
   expect(own.fetch.mock.calls.map(([request]) => request.url).sort()).toEqual(paper.map(url).sort());
   expect([...own.caches.entries.get(current)!.entries.keys()].sort()).toEqual(paper.map(url).sort());
+  own.fetch.mockClear();
+  await own.fire('message', { data: { type: 'kingdown-keep-classic' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
+  expect(own.fetch.mock.calls.map(([request]) => request.url)).toEqual([url(skin)]); // the rest is in the cache
 });
 
 it('shows the small card picture offline when the hand picture was never drawn, and keeps no copy under the wrong name', async () => {

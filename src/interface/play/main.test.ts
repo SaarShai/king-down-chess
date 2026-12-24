@@ -298,7 +298,7 @@ it('keeps the dusk theme with each board style and a renderer fallback', () => {
   expect(root.dataset.boardStyle).toBe('classic');
   expect([root.dataset.skin, meta.content]).toEqual([undefined, '#071c22']);
   expect(page.storeBoardStyle.mock.calls).toEqual([['classic'], ['paper']]);
-  expect(page.warmStyle).toHaveBeenCalledTimes(2); // each choice asks; the worker keeps files for Pixel and Paper only
+  expect(page.warmStyle).toHaveBeenCalledTimes(2); // each choice asks the worker for the files of its style
   expect(page.sessionStorage.setItem).toHaveBeenCalledWith('paper-failed', '1');
   // Pixel keeps the paper page. A failed pixel board draws Painted on this page only: the next load tries Pixel again.
   page.sessionStorage.setItem.mockClear();
@@ -317,7 +317,6 @@ it('keeps the dusk theme with each board style and a renderer fallback', () => {
 it('asks the offline worker for the files of the shown style after home shows, after a choice, and for a new worker', () => {
   const source = readFileSync('src/interface/play/main.ts', 'utf8');
   const body = source.slice(source.indexOf('function warmStyle() {'), source.indexOf('function warmStyleCode('));
-  expect(body).toContain("if (boardStyle !== 'pixel' && boardStyle !== 'paper') return;");
   expect(body).toContain('controller?.postMessage({ type: `kingdown-keep-${boardStyle}` })');
   expect(source).toMatch(/idle\(\(\) => \{[^\n]*warmStyle\(\); \}\);/);
   expect(source).toContain("navigator.serviceWorker?.addEventListener('controllerchange', warmStyle)");

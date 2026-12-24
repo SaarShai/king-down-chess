@@ -60,12 +60,13 @@ it('selects the local loader, static and dynamic graph, AI worker, CSS and asset
   expect(precache.every(file => allowlist.includes(file))).toBe(true);
 });
 
-it('installs the small card art and leaves the hand pictures and full detail for first use', () => {
+it('installs the Pixel cards and leaves the painted card faces, the hand pictures and full detail for first use or a Paper choice', () => {
   const { bundle, files } = fixture();
-  const thumb = 'ui/card-faces/freeze.webp', face = 'ui/cards/freeze.webp', hand = 'ui/hand/freeze.webp';
-  const selected = offlineCacheFiles(bundle, root, [...files, thumb, face, hand, 'icons/crown-512.png']);
-  expect(selected.precache).toContain(thumb);
-  for (const file of [face, hand, 'icons/crown-512.png']) {
+  const thumb = 'ui/card-faces/freeze.webp', face = 'ui/cards/freeze.webp', hand = 'ui/hand/freeze.webp', pixel = 'ui/pixel-art/card-freeze.webp';
+  const painted = ['interface/stone-refined-light.webp'];
+  const selected = offlineCacheFiles(bundle, root, [...files, thumb, face, hand, pixel, ...painted, 'icons/crown-512.png']);
+  expect(selected.precache).toContain(pixel);
+  for (const file of [thumb, ...painted, face, hand, 'icons/crown-512.png']) {
     expect(selected.allowlist).toContain(file);
     expect(selected.precache).not.toContain(file);
   }
@@ -359,7 +360,9 @@ it('keeps the current stones offline and warms both old textures only from the o
     await compile(dir);
     const read = (path: string) => readFileSync(join(dir, 'dist', path), 'utf8');
     const { allowlist, precache } = lists(read('sw.js'));
-    for (const file of ['interface/stone-refined-light.webp', 'ui/stone-board.webp', 'interface/computer-king-1-96.webp']) expect(precache).toContain(file);
+    for (const file of ['ui/stone-board.webp', 'interface/computer-king-1-96.webp']) expect(precache).toContain(file);
+    // Only the Painted style of this page shows its skin: that page asks the worker for it (STYLE_FILES).
+    expect(allowlist).toContain('interface/stone-refined-light.webp'); expect(precache).not.toContain('interface/stone-refined-light.webp');
     expect(existsSync(join(dir, 'dist/interface/computer-king-1-384.webp'))).toBe(false);
     const stones = allowlist.filter(file => file.startsWith('assets/stone-'));
     expect(stones).toHaveLength(3);
@@ -825,9 +828,9 @@ it('adds both public pages and the interface graph', () => {
   bundle[next.fileName] = next;
   bundle['assets/new-main.js'] = chunk('assets/new-main.js', join(root, 'src/interface/play/main.ts'), [], [], ['assets/new-main.css']);
   bundle['assets/new-main.css'] = asset('assets/new-main.css');
-  files.push('next.html', next.fileName, 'assets/new-main.js', 'assets/new-main.css', 'browser-support.js', 'interface/stone-refined-light.webp', ...fonts);
+  files.push('next.html', next.fileName, 'assets/new-main.js', 'assets/new-main.css', 'browser-support.js', ...fonts);
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
-  for (const file of ['index.html', 'next.html', next.fileName, 'assets/new-main.js', 'assets/new-main.css', 'browser-support.js', 'interface/stone-refined-light.webp', ...fonts]) {
+  for (const file of ['index.html', 'next.html', next.fileName, 'assets/new-main.js', 'assets/new-main.css', 'browser-support.js', ...fonts]) {
     expect(allowlist, file).toContain(file); expect(precache, file).toContain(file);
   }
   for (const file of ['assets/account.js', 'assets/private-runtime.js', 'auth/callback.html']) expect(allowlist).not.toContain(file);

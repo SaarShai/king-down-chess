@@ -119,10 +119,13 @@ self.addEventListener('activate', event => {
 });
 
 /** The files of each board style in this build. The install keeps Pixel, the first look; a page asks again after an
- *  update from a worker that left it out. The painted stills of Paper enter the cache when a player chooses Paper. */
+ *  update from a worker that left it out. The painted art of Paper and Painted (stills, card faces, and the Painted
+ *  board skin) enters the cache when a page shows that style. */
+const PAINTED_ART = ALLOWLIST.filter(file => /^ui\/(?:pieces|card-faces)\/[\w-]+\.webp$/.test(file));
 const STYLE_FILES = {
   'kingdown-keep-pixel': ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file)),
-  'kingdown-keep-paper': ALLOWLIST.filter(file => /^ui\/pieces\/[\w-]+\.webp$/.test(file)),
+  'kingdown-keep-paper': PAINTED_ART,
+  'kingdown-keep-classic': [...PAINTED_ART, ...ALLOWLIST.filter(file => file === 'interface/stone-refined-light.webp')],
 };
 async function keepStyle(files) {
   // The request can come before the activate event ends. It only adds files, as a fetch does, so it needs no active-worker check.
@@ -198,7 +201,7 @@ async function asset(request) {
   let response;
   try { response = await fetch(request); }
   catch (error) {
-    // Offline, a hand card that was never drawn shows the small picture from the install.
+    // Offline, a hand card that was never drawn shows the small picture that Paper and Painted keep (STYLE_FILES).
     const small = new URL(request.url).pathname.includes('/ui/hand/')
       && await cache?.match(request.url.replace('/ui/hand/', '/ui/card-faces/'), { ignoreVary: true }).catch(() => undefined);
     if (small) return small;

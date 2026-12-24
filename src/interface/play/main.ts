@@ -229,10 +229,9 @@ function warmFigures(of: Game) {
     firstFigures.set(src, image);
   }
 }
-/** Ask the offline worker to keep the files of the shown style: Pixel installs with the page, and an older worker or a
- *  choice of Paper asks for them. The offline worker keeps the files of its own build: after a release an open page knows only the old names. */
+/** Ask the offline worker to keep the files of the shown style: Pixel installs with the page, an older worker asks for
+ *  them, and Paper and Painted ask for their painted art. The offline worker keeps the files of its own build: after a release an open page knows only the old names. */
 function warmStyle() {
-  if (boardStyle !== 'pixel' && boardStyle !== 'paper') return;
   navigator.serviceWorker?.controller?.postMessage({ type: `kingdown-keep-${boardStyle}` });
 }
 /** The board code of the shown style beyond board-api: the papercraft board, and for Pixel its figures, in one trip, not

@@ -37,7 +37,10 @@ const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|(?:foley|crowd|cast|music)\
 // The hand crops (ui/hand) come at the first card game. Offline before that, the small faces stand in (play/main.ts).
 // Pixel is the first look (owner, 24 December): its stills and pictures install. The painted stills of Paper (ui/pieces)
 // enter the cache when a player chooses Paper (public/sw.js, STYLE_FILES).
-const launchPublic = /^(?:ui\/(?:(?:pixel|pixel-art|marks|card-faces)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
+const launchPublic = /^(?:ui\/(?:(?:pixel|pixel-art|marks)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
+// The art that only Paper and Painted show on this page: the painted card faces and the Painted board skin. A page that
+// shows one of them asks the worker for it (public/sw.js, STYLE_FILES); Pixel, the first look, never shows it.
+const paintedOwn = /^(?:ui\/card-faces\/[\w-]+\.webp|interface\/stone-refined-light\.webp)$/;
 // Old custom-piece saves still load their figures from ui/workshop. They use the runtime cache.
 const excludedPublic = /^(?:review\/king-down-demo\.mp4|interface\/(?:home-hero-[\w-]+|computer-king-[123]-(?:192|384))\.webp)$/;
 
@@ -75,7 +78,7 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
   return {
     allowlist: [...shell, ...files.filter(file => !excludedPublic.test(file)
       && (file === 'interface/pass.webp' || runtime.has(file) || home(file) || publicArt.test(file) || isCharacterRuntimeStartup(file))).sort()],
-    precache: [...shell, ...files.filter(file => install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp') || launchPublic.test(file)).sort()],
+    precache: [...shell, ...files.filter(file => !paintedOwn.test(file) && (install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp') || launchPublic.test(file))).sort()],
   };
 }
 
