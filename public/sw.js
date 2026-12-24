@@ -125,13 +125,16 @@ self.addEventListener('activate', event => {
  *  board skin) enters the cache when a page shows that style, and so does the code of the Painted board. Paper keeps that
  *  code too: its board is the one that a Paper page shows when the browser loses WebGL2. */
 const PAINTED_SKIN = 'interface/stone-refined-light.webp';
+/** Home has two paintings of the same dusk. The install keeps the one for phones; a wide page asks for its own. */
+const WIDE = 'interface/dusk.webp', PHONE = 'interface/dusk-phone.webp';
 const PAINTED_ART = ALLOWLIST.filter(file => /^ui\/(?:pieces|card-faces)\/[\w-]+\.webp$/.test(file));
 const STYLE_FILES = {
   'kingdown-keep-pixel': ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp|bin)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file)),
   'kingdown-keep-paper': [...PAINTED_ART, ...PAINTED_CODE],
   'kingdown-keep-classic': [...PAINTED_ART, PAINTED_SKIN, ...PAINTED_CODE].filter(file => ALLOWLIST.includes(file)),
+  'kingdown-keep-wide': [WIDE].filter(file => ALLOWLIST.includes(file)),
 };
-/** The painted art of Paper and Painted from an older cache of this site. An open tab of an older page does not ask for
+/** The painted art of Paper and Painted, and the wide painting of Home, from an older cache of this site. An open tab of an older page does not ask for
  *  it, so a Paper player who goes offline right after an update keeps the stills. First every old copy is copied with no
  *  network. The names have no content hash, so then each copy is checked against the server, six at a time: a 304 keeps
  *  it, new bytes replace it. A lost answer or a broken download keeps the old copy, and the other files go on. It only
@@ -139,7 +142,7 @@ const STYLE_FILES = {
 async function carryStyleArt(cache) {
   const copied = [];
   try {
-    const files = [...PAINTED_ART, PAINTED_SKIN].filter(file => ALLOWLIST.includes(file));
+    const files = [...PAINTED_ART, PAINTED_SKIN, WIDE].filter(file => ALLOWLIST.includes(file));
     if (!files.length) return;
     for (const name of await caches.keys()) {
       if (!name.startsWith('kingdown-') || name === CACHE) continue;
@@ -255,10 +258,12 @@ async function asset(request) {
   let response;
   try { response = await fetch(request); }
   catch (error) {
-    // Offline, a hand card that was never drawn shows the small picture that Paper and Painted keep (STYLE_FILES).
-    const small = new URL(request.url).pathname.includes('/ui/hand/')
-      && await cache?.match(request.url.replace('/ui/hand/', '/ui/card-faces/'), { ignoreVary: true }).catch(() => undefined);
-    if (small) return small;
+    // Offline, a hand card that was never drawn shows the small picture that Paper and Painted keep (STYLE_FILES), and a
+    // painting of Home that this device did not keep shows as the other one.
+    const other = request.url.includes('/ui/hand/') ? request.url.replace('/ui/hand/', '/ui/card-faces/')
+      : request.url.endsWith(WIDE) ? new URL(PHONE, START).href : request.url.endsWith(PHONE) ? new URL(WIDE, START).href : '';
+    const kept = other && await cache?.match(other, { ignoreVary: true }).catch(() => undefined);
+    if (kept) return kept;
     throw error;
   }
   if (cache && cacheable(request, response)) {

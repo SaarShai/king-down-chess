@@ -82,8 +82,8 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
   return {
     allowlist: [...shell, ...files.filter(file => !excludedPublic.test(file)
       && (file === 'interface/pass.webp' || runtime.has(file) || home(file) || publicArt.test(file) || isCharacterRuntimeStartup(file))).sort()],
-    // './' is next.html: one copy answers both addresses.
-    precache: ['./', ...files.filter(file => !paintedOwn.test(file) && (install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp') || launchPublic.test(file))).sort()],
+    // './' is next.html: one copy answers both addresses. A wide screen asks the worker for its own painting of Home.
+    precache: ['./', ...files.filter(file => !paintedOwn.test(file) && (install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp' && file !== 'interface/dusk.webp') || launchPublic.test(file))).sort()],
     painted: [...painted].filter(file => !install.has(file)).sort(),
   };
 }

@@ -817,10 +817,10 @@ it('keeps old stills available on first use and leaves the optional films on the
   expect(allowlist.filter(file => file.startsWith('interface/reveal/'))).toEqual(stills);
 });
 
-it('installs the Home title and both backdrops and caches the map and old logo on first use', () => {
+it('installs the Home title and the phone backdrops, and caches the wide painting, the map and the old logo on first use', () => {
   const { bundle, files } = fixture();
-  const core = ['interface/title.svg', 'interface/dusk.webp', 'interface/dusk-phone.webp', 'interface/pass-small.webp'];
-  const later = ['interface/pass.webp', 'interface/king-down-logo.webp'];
+  const core = ['interface/title.svg', 'interface/dusk-phone.webp', 'interface/pass-small.webp'];
+  const later = ['interface/dusk.webp', 'interface/pass.webp', 'interface/king-down-logo.webp'];
   const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...core, ...later]);
   for (const item of core) {
     expect(allowlist).toContain(item);

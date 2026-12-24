@@ -753,6 +753,25 @@ it('opens the game offline at each public address, and preserves the private-cac
   expect(w.storageAccess).not.toHaveBeenCalled();
 });
 
+it.each(['interface/dusk.webp', 'interface/dusk-phone.webp'])('shows the other painting of Home offline when only %s is kept', async kept => {
+  const both = ['interface/dusk-phone.webp', 'interface/dusk.webp'], w = worker(storage(), version, [...files, ...both]);
+  const cache = await w.caches.open(current); await cache.put(url(kept), response(kept, {}, kept));
+  w.fetch.mockRejectedValue(new Error('offline'));
+  for (const painting of both) { const ask = w.request(painting); expect(await (await ask.response!).text()).toBe(kept); await ask.done(); }
+});
+
+it('keeps the wide painting of Home for a wide page that asks, and at an update for each device that has it', async () => {
+  const wide = 'interface/dusk.webp', script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...files, wide])};`);
+  const w = worker(storage(), version, files, undefined, script);
+  await w.fire('install').done();
+  expect((await w.caches.open(current)).entries.has(url(wide))).toBe(false);
+  await w.message({ data: { type: 'kingdown-keep-wide' }, ports: [] }).done();
+  expect((await w.caches.open(current)).entries.has(url(wide))).toBe(true);
+  const caches = storage(); await (await caches.open('kingdown-old')).put(url(wide), response(wide));
+  await worker(caches, version, files, undefined, script).fire('install').done();
+  expect(caches.entries.get(current)!.entries.has(url(wide))).toBe(true);
+});
+
 it.each([['assets/main.js', 'the old page'], ['assets/main-of-a-later-build.js', 'the game']])('keeps the old page after a visit when its files are of this build: %s gives %s', async (file, shown) => {
   const w = worker();
   await w.fire('install').done();
