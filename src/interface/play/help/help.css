@@ -60,8 +60,6 @@
 .daylight-help-time { flex: none; padding: 3px 6px; border-radius: 3px; font: 700 17px/1.1 var(--font-reading); font-variant-numeric: tabular-nums; }
 .daylight-help-time[data-low='true'] { color: #ffc0a8; background: #4d130b; text-shadow: none; }
 .daylight-help-sheet[data-placement="side"] .daylight-help-time { display: none; }
-/* At 320 px the title takes two lines beside the time, in the height of the Close button. */
-.daylight-help-sheet.kd-sheet[data-help-sheet="promotion"] .kd-sheet-head h2 { flex-wrap: nowrap; line-height: 1; }
 .daylight-help-promotions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -111,7 +109,7 @@ body:has(.daylight-help-sheet[data-placement="side"]:not([hidden])) [data-daylig
 .daylight-help-sheet[data-help-sheet="promotion"] { gap: 0; }
 .daylight-help-sheet[data-help-sheet="promotion"] .kd-sheet-head { min-height: 44px; border-bottom: 1px solid var(--divider); padding-inline: 18px 10px; }
 .daylight-help-sheet[data-help-sheet="promotion"][data-placement="side"] .kd-sheet-head { min-height: 58px; }
-.daylight-help-sheet[data-help-sheet="promotion"] .kd-sheet-head h2 { font-size: 20px; }
+.daylight-help-sheet[data-help-sheet="promotion"] .kd-sheet-head h2 { flex-wrap: nowrap; font-size: 20px; }
 @media (min-aspect-ratio: 5/4) and (max-height: 480px) {
   body:has(.daylight-help-sheet[data-placement="side"]:not([hidden])) [data-daylight-help-narrator] { visibility: hidden; }
 }
