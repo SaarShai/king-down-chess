@@ -4974,7 +4974,8 @@ const idle = (task: () => void) => 'requestIdleCallback' in window ? requestIdle
 function warmAfterHome() {
   const code = loadBoardCode();
   void code.catch(() => {}).finally(boardCodeSettled);
-  code.then(() => boardAsked ? firstBoard : undefined).then(() => { warmFigures(next.game); warmPixelSheet(); }, () => {});
+  // The Pixel sheet comes as soon as the code is in, also after a press: a board that waits for it shows stand-ins.
+  code.then(() => { warmPixelSheet(); return boardAsked ? firstBoard : undefined; }).then(() => warmFigures(next.game), () => {});
   // A stranger's account code waits for the board code, and after a press for the first board: the first minute's line
   // belongs to the board (board-first.ts). A stored session, a sign-in on its way back or blocked storage loads it at once.
   let returning = true;

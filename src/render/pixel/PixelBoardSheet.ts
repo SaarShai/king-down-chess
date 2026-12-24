@@ -15,7 +15,8 @@ const GRACE_MS = 150;
 /** One request for the sheet. A new Image may get the lost answer from the page's memory, so a later try asks the line itself. */
 async function ask(again: boolean): Promise<HTMLImageElement> {
   const image = new Image(), done = new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error('The pixel art did not load.')); });
-  if (!again) { image.src = atlasUrl; await done; return image; }
+  // The board's own art, as the paper stills (play/main.ts warmFigures): ahead of the scenery and the voices.
+  if (!again) { image.fetchPriority = 'high'; image.src = atlasUrl; await done; return image; }
   const answer = await fetch(atlasUrl, { cache: 'reload' });
   if (!answer.ok) throw new Error(`The pixel art did not load: ${answer.status} ${atlasUrl}`);
   const local = URL.createObjectURL(await answer.blob());

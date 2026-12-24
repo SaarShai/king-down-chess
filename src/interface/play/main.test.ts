@@ -328,7 +328,7 @@ it('loads the Pixel figures and the papercraft board with the board code, and th
   for (const part of ["import('../../render/papercraft/PixelFigures')", "import('../../render/pixel/PixelBoard')", "import('../../render/papercraft/PapercraftView')"]) expect(body).toContain(part);
   expect(body).not.toContain('loadPixelArt'); // the sheet would share a slow line with the code
   expect(source).toContain("Promise.all([import('../board-api'), import('../../render/sfx'), warmStyleCode()])");
-  expect(source).toContain('.then(() => { warmFigures(next.game); warmPixelSheet(); }, () => {});');
+  expect(source).toContain('code.then(() => { warmPixelSheet(); return boardAsked ? firstBoard : undefined; })');
 });
 
 it('a game that opens from its invite takes the place of the invite, and a game from Home gets its own entry', () => {
