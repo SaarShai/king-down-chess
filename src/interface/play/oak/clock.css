@@ -10,7 +10,7 @@
 }
 .play-game > .play-clock > .play-clock-owner { display: none; }
 .play-game > .play-clock > .play-clock-row { justify-content: center; gap: 5px; }
-.play-game > .play-clock .play-clock-icon { display: block; flex: none; width: 13px; height: 13px; color: #e5b75f; }
+.play-game > .play-clock .play-clock-icon.play-clock-icon { display: block; position: static; flex: none; width: 13px; height: 13px; color: #e5b75f; }
 :root .play-game > .play-clock .play-clock-time.play-clock-time { width: auto; padding: 0; background: none; font: 700 1.125rem/1 var(--font-reading); color: #fff2d8; }
 :root .play-game > .play-clock[data-running=false] .play-clock-time.play-clock-time { color: #d2bd98; }
 /* The words beside it: the free first turn, then the seconds that a turn gives back. */

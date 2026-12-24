@@ -12,6 +12,9 @@
 .setup-options > summary > :nth-child(2) { margin-inline-start: auto; color: #ffce6b; font-weight: 600; }
 .setup-options > summary .kd-icon { width: 20px; height: 20px; transition: rotate .2s; }
 .setup-options[open] > summary .kd-icon { rotate: 180deg; }
+/* The clock is always open in this fold. Its own row said the same as the fold, and pushed the crowns off a phone. */
+.setup-table .setup-options .setup-speed { border: 0; }
+.setup-table .setup-options .setup-speed > summary { display: none; }
 @media (min-width: 930px) and (min-height: 560px) { .setup-table[data-opponent=computer] {
   & .setup-body { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1.6fr) minmax(0, 1fr); align-items: stretch; align-content: stretch; }
   & .setup-match { grid-area: 1 / 1; } & .setup-controls { grid-area: 1 / 2; align-self: center; }

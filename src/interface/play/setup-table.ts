@@ -197,6 +197,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   speedTitle.append(el('span', '', 'Your clock'), speedValue, icon('down'));
   speedChoices.addEventListener('kd-change', () => { syncSpeed(); draw(); });
   speed.append(speedTitle, speedChoices, speedLine);
+  speed.open = true; // the fold around it is closed: one press shows the choices, not two
   speed.addEventListener('toggle', () => {
     if (speed.open) speed.scrollIntoView({ block: 'nearest' });
   });
