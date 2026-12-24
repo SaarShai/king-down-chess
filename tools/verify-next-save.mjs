@@ -35,7 +35,9 @@ async function open(save, kept) {
   return { page, context, driver };
 }
 const guidance = page => page.locator('.play-narr-copy:visible').innerText();
-const goal = /checkmate wins\s+attack their king so no move can save it/i;
+// The first match with powers names the player's new power in place of the goal.
+const news = /^New: your King has Holy Light\.\s+Tap Holy Light to see what it does\.$/;
+const goal = /^Checkmate their king to win\.$/;
 const writes = page => page.evaluate(() => window.writes);
 const ready = page => page.waitForFunction(lines => document.body.dataset.page === 'game' && lines.includes(document.querySelector('.play-state')?.textContent), [text.ready, text.first, text.check]);
 try {
@@ -43,26 +45,30 @@ try {
     // A fresh device: With powers (in the New game panel, launch decision 26), a step, Undo, a step, End turn and the reply.
     const { page, context, driver } = await open();
     await driver.openSoloSetup();
-    await button(page, /^You · White\. Change king$/).click();
+    await button(page, 'You (White). Change king').click();
     await button(page, kingDisplayName('Spirit')).click();
     await driver.goBack(0);
-    // The first visit offers Powers and Cards as one choice, and one press turns on both: Cards goes off for this game.
-    const cards = page.locator('dialog.new-game-panel[open]').getByRole('switch', { name: text.cards, exact: true });
-    assert.equal(await cards.getAttribute('aria-checked'), 'true', 'one press turns on Powers and Cards');
+    // A king with a power turns Powers on and leaves Cards alone. Cards goes on and off without a change of Powers.
+    const panel = page.locator('dialog.new-game-panel[open]');
+    const powers = panel.getByRole('switch', { name: 'Powers', exact: true }), cards = panel.getByRole('switch', { name: text.cards, exact: true });
+    const states = async () => [await powers.getAttribute('aria-checked'), await cards.getAttribute('aria-checked')];
+    assert.deepEqual(await states(), ['true', 'false'], 'the chosen king turns on Powers only');
     await cards.click();
-    assert.equal(await cards.getAttribute('aria-checked'), 'false', 'Cards goes off alone');
+    assert.deepEqual(await states(), ['true', 'true'], 'Cards goes on with Powers');
+    await cards.click();
+    assert.deepEqual(await states(), ['true', 'false'], 'Cards goes off alone');
     await driver.startFromSetup(); await ready(page);
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.game-type')), 'powers', 'the last game type is stored');
     assert.deepEqual((await writes(page)).map(w => [w.moves, w.staged]), [[0, 0]], 'the new game writes a save with no move');
-    assert.match(await guidance(page), goal, 'the first turn explains how to win');
+    assert.match(await guidance(page), news, 'the first turn names the new power and where to read it');
     await driver.movePawn();
-    assert.doesNotMatch(await guidance(page), /checkmate/i, 'the staged move replaces the opening goal');
+    assert.doesNotMatch(await guidance(page), /New:|Holy Light/, 'the staged move replaces the news');
     assert.deepEqual((await writes(page)).at(-1), { moves: 1, staged: 1, skill: 'beginner', pace: 'off', coords: true, sound: true }, 'a step writes the staged turn; reduced motion gives Off; sound is on by default');
     await button(page, text.undo).click();
     assert.deepEqual((await writes(page)).at(-1).moves, 0, 'Undo writes');
-    assert.match(await guidance(page), goal, 'Undo restores the opening goal');
+    assert.match(await guidance(page), news, 'Undo restores the news');
     await driver.movePawn(); await button(page, text.finish).click(); await ready(page);
-    assert.doesNotMatch(await guidance(page), /checkmate/i, 'the opening goal gives way to the reply');
+    assert.doesNotMatch(await guidance(page), /New:|checkmate/i, 'the news gives way to the reply');
     const after = (await writes(page)).slice(-3).map(w => [w.moves > 1 ? 'more' : w.moves, w.staged]);
     assert.deepEqual(after, [[1, 1], [1, 0], ['more', 0]], 'End turn writes the handed-over turn, then the reply writes');
     await context.close();
@@ -104,7 +110,7 @@ try {
     assert.deepEqual(resumed.rules.hands, [[], []], 'Continue keeps no cards');
     // Use the centre of the visible move guide so this exercises the board picker on a small screen.
     await page.getByRole('gridcell', { name: /^e1 / }).click();
-    const dot = page.locator('.turn-guides .guide-move[data-cell="12"] circle').first();
+    const dot = page.locator('.turn-guides .guide-move[data-cell="12"] :is(circle, .guide-px)').first();
     await dot.waitFor();
     const { x, y, width, height } = await dot.boundingBox();
     assert.ok(width > 0 && height > 0, 'e2 has a visible move dot');

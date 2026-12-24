@@ -157,7 +157,7 @@ async function puzzleOn(page, index, prompt = SET_ONE[index].prompt) {
   await gameReady(page);
   const goal = page.locator('.play-daily-goal', { hasText: prompt });
   await goal.waitFor({ timeout: 10_000 });
-  assert.match(await goal.innerText(), /^(White|Black) · /, 'the goal names the side to move');
+  assert.match(await goal.innerText(), /^(White|Black): \S/, 'the goal names the side to move');
 }
 /** The clicks of a line: a square, `end` (End turn), `{ use }` (a card or the King's power), `{ now }` (the countdown after the Bot's reply). */
 async function play(page, steps) {
@@ -226,6 +226,12 @@ async function layoutFaults(page, { fit = false } = {}) {
         const label = button.querySelector('[data-button-label]');
         if (!label || !shown(label)) continue;
         const b = button.getBoundingClientRect(), r = label.getBoundingClientRect();
+        if (button.matches('.play-game[data-tray] .play-book')) {
+          // In the tray the Guide is a disc with its word below: in the screen, and clear of the power, the cards and the other buttons.
+          const near = [...document.querySelectorAll('.play-own .play-power, .play-hand .play-card, .play-turn-buttons button:not(.play-book)')].filter(shown);
+          if (r.top < b.bottom - 1 || r.left < 0 || r.right > W || near.some(n => overlap(r, n.getBoundingClientRect()) > 0)) faults.push('the word of the Guide disc is not free');
+          continue;
+        }
         if (r.top < b.top - 1 || r.bottom > b.bottom + 1 || r.left < b.left - 1 || r.right > b.right + 1) {
           faults.push(`label outside button: ${label.textContent}`);
         }
@@ -765,10 +771,19 @@ try {
     assert.match(await labelOf(page, 'g2'), /Archer/i, 'the Bot replies with its longest defence: the Archer to g2');
     assert.equal(await flipped(page), true, 'the board stays turned after the Bot reply');
     await noFaults(page, 'the Crown after the Bot reply at 390');
-    const reply = page.locator('.play-history-toggle .play-history-record[data-depth="0"]');
-    assert.match(await reply.innerText(), /^Spirit King · Archer/, 'the move names the king who replied');
-    const history = await reply.boundingBox(), power = await page.locator('.play-own .play-power').boundingBox();
-    assert.ok(history && power && history.y + history.height <= power.y, 'the move clears Death Touch');
+    // The tray shows no log. The Menu keeps it, and the stud of the match beam stands clear of Death Touch and the Guide.
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('button', { name: 'Move history', exact: true }).click();
+    const log = page.locator('.history-dialog[open]');
+    await log.waitFor();
+    assert.match(await log.innerText(), /Spirit King\s+[^\n]*Archer/, 'the log names the king who replied');
+    await page.keyboard.press('Escape');
+    await log.waitFor({ state: 'detached' });
+    const stud = await page.locator('.play-beam .beam-stud').boundingBox();
+    for (const name of ['.play-own .play-power', '.play-turn .play-book']) {
+      const disc = await page.locator(name).boundingBox();
+      assert.ok(stud && disc && (stud.y + stud.height <= disc.y + 1 || stud.x >= disc.x + disc.width), `the stud clears ${name}`);
+    }
     await shot(page, 'review-05-daily-multiturn-crown-390.png');
     await play(page, ['g4', 'h3', 'end', { now: 'Checkmate in 1' }]);
     assert.match(await labelOf(page, 'h2'), /Archer/i, 'the Archer blocks on h2');
