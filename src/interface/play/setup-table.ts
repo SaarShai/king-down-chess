@@ -45,7 +45,7 @@ const seatEffect: Record<PowerName, string> = {
   HolyLight: 'Shield four neighbours.', DeathTouch: 'King captures in place.',
   Freeze: 'Freeze an enemy piece.', IceWall: 'Shield a friendly piece.',
   Strike: 'Borrow a queen’s move.', Haste: 'Move one piece twice.',
-  Flight: 'Fly to your half.', Sacrifice: 'A pawn revives a piece.',
+  Flight: 'Fly a piece back.', Sacrifice: 'A pawn revives a piece.',
 };
 
 type CreatedInvite = { id: string; message: string };
@@ -512,7 +512,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       const choices = legal.filter(k => k.king === king);
       const name = kingDisplayName(king), picked = on && chosen?.king === king;
       const control = keyed(button(name, {
-        disabledReason: choices.length ? '' : 'In cards',
+        disabledReason: choices.length ? '' : 'No cards',
         onPress: () => { if (choices.length) pick(picked ? chosen : choices[0]); },
       }), king);
       control.setAttribute('aria-pressed', String(picked));
@@ -542,7 +542,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     box.append(grid);
     if (unavailable.childElementCount) {
       const group = el('section', 'setup-unavailable-kings');
-      const heading = el('h3', '', 'Their powers are in the deck');
+      const heading = el('h3', '', 'Turn cards off to use these');
       heading.id = 'setup-unavailable-kings';
       group.setAttribute('aria-labelledby', heading.id);
       group.append(heading, unavailable); box.append(group);

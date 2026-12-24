@@ -17,9 +17,9 @@ export const SPEED_TIMES: Record<Exclude<SpeedPreset, 'off'>, ClockTime & { labe
   standard: { initialMs: 300_000, incrementMs: 5_000, label: 'Standard', words: '5 min + 5 s' },
   long: { initialMs: 900_000, incrementMs: 10_000, label: 'Long', words: '15 min + 10 s' },
 };
-/** The panel line of a timed preset: "3 min, +3 s each turn. Only your clock runs." */
+/** The panel line of a timed preset: "3 min, +3 s each turn. At zero, you lose." */
 export const speedSentence = (preset: Exclude<SpeedPreset, 'off'>): string =>
-  `${SPEED_TIMES[preset].initialMs / 60_000} min, +${SPEED_TIMES[preset].incrementMs / 1000} s each turn. Only your clock runs.`;
+  `${SPEED_TIMES[preset].initialMs / 60_000} min, +${SPEED_TIMES[preset].incrementMs / 1000} s each turn. At zero, you lose.`;
 export const isSpeedPreset = (value: unknown): value is SpeedPreset => SPEED_PRESETS.includes(value as SpeedPreset);
 /** The stored shape of a running solo clock, written to `kingdown.save`. */
 export interface SoloClockState extends ClockTime { leftMs: number; started: boolean }

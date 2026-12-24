@@ -56,7 +56,7 @@ export const recoveryText = {
 } as const;
 
 export const personText = {
-  title: 'Play a friend', game: 'Game', time: '3 days per move. Both armies are random.',
+  title: 'Play a friend', game: 'Game', time: '3 days per move. Both get the same army.',
   again: 'Recent players', invite: 'Send invite', link: 'Get invite link', making: 'Making your game…',
   byName: 'Invite by name',
   field: 'Friend’s name', known: 'Players you know', hint: 'Type at least 2 letters.', none: 'No player has this name.', self: "This is your name. Enter a friend's name.",

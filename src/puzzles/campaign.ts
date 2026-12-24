@@ -38,7 +38,7 @@ export interface CampaignStep {
 /** The natural wrong try of each puzzle, by the puzzle id (from the F1 design file). */
 const TRAPS: Readonly<Record<string, CampaignStep['trap']>> = {
   'tc-a1-archer-arrow-over-the-wall': { lan: 'Rh1xh6', why: 'The pawn on g7 captures the rook.' },
-  'tc-a2-beast-three-in-a-row': { lan: 'Sd4xe5xf6', why: 'The Beast stops one capture too early. The bishop on g7 still blocks the diagonal.' },
+  'tc-a2-beast-three-in-a-row': { lan: 'Sd4xe5xf6', why: 'The Beast stops one capture too early. It gives check only next to the king.' },
   'tc-a3-ogre-the-push': { lan: 'Of7-g8', why: 'The Ogre gives check, but no piece protects it. The king captures it.' },
   'tc-a4-paladin-the-last-ride': { lan: 'Rb8xe8', why: 'The king captures the rook. A Paladin cannot give check, thus it does not protect e8.' },
   'tc-a5-guard-the-shield-that-stays': { lan: 'Re1-e5', why: 'The rook blocks the check, but the bishop captures it.' },

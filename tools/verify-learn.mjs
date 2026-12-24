@@ -46,7 +46,7 @@ if (!existsSync(join(repo, 'dist/index.html'))) throw new Error('dist/index.html
 const KEY = 'kingdown.learn.v1';
 const WRONG = 'Not the winning move — try again';
 // The campaign trap of puzzle 2 (src/puzzles/campaign.ts): the Beast stops one capture early.
-const TRAP_WHY = 'The Beast stops one capture too early. The bishop on g7 still blocks the diagonal.';
+const TRAP_WHY = 'The Beast stops one capture too early. It gives check only next to the king.';
 const SAVE_KEYS = ['kingdown.save', 'kingdown.arrange', 'kingdown.side', 'kingdown.game-options', 'kingdown.game-type'];
 // The written line of each puzzle (src/puzzles/teaching-pack.ts) as the clicks of a player. `use`: a card or the
 // King's power to press first; `pick`: a button of the choice box; `end`: End turn; `bot`: the square where the
@@ -67,7 +67,7 @@ const PUZZLES = [
   P('With Flight, a piece jumps', { use: 'Flight' }, 'h7', 'a4', 'end'),
   P('Burn captures in the 4 centre squares', { use: 'Burn' }, 'd1', 'd5', 'end'),
   P('Sky Lift trades the squares', { use: 'Sky Lift' }, 'e1', 'h5', 'end'),
-  P('Hop lets a line piece pass', { use: 'Hop' }, 'h1', 'h8', 'end'),
+  P('Hop lets your Queen jump one piece', { use: 'Hop' }, 'h1', 'h8', 'end'),
   P('Control: move as a neighbour', { use: 'Control' }, 'd3', 'h7', 'end'),
   P('Mimic: copy another piece', { use: 'Mimic' }, 'c1', 'h6', 'end'),
   P('Two captured pieces can come back', { use: 'Salvation' }, 'g1', { pick: 'Rook' }, 'end', { bot: 'h8' }, { use: 'Sacrifice' }, 'f6', 'end'),
