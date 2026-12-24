@@ -110,6 +110,8 @@ it('explains a locked card above the hand, its condition once below, and keeps i
     armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
     checkLines: () => ({ mine: false, lines: [] }), controls: { help: { textContent: '' }, setSlip: vi.fn() },
     line: (_kind: string, words: string) => words, closeX: vi.fn(), subjectModel: () => ({ short }), gameWords: (s: string) => s,
+    // The reader path, as on a short landscape screen where the card does not open across the hand.
+    lockedPage: () => false,
   };
   bind(['readerModel', 'updateTurnSlip', 'resourceLocked'], scope);
   const page = scope as typeof scope & {

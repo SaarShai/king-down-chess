@@ -3285,6 +3285,33 @@ function spokenResult() {
   const why = whyResult();
   return [resultCause, why?.text.replace(/^Checkmate\. /, '')].filter(Boolean).join(' ');
 }
+/** The chosen card's painting opens across the hand with one line beside its name. A press on it folds it back. */
+function openCard(res: Resource, words: string, label: string, fold: () => void, locked = false) {
+  const face = res.control.querySelector('img')!.cloneNode() as HTMLImageElement;
+  const card = el('button', 'spell-page'), copy = el('span', 'spell-text'), line = el('span', '', words);
+  face.removeAttribute('style');
+  card.type = 'button';
+  card.toggleAttribute('data-locked', locked);
+  card.setAttribute('aria-label', label);
+  line.id = 'spell-action';
+  copy.append(el('strong', 'play-title', res.name), line);
+  card.setAttribute('aria-describedby', line.id);
+  card.append(face, copy);
+  card.onclick = fold;
+  reader.dataset.hasLiveInfo = 'true';
+  detail.append(card);
+  // The hand hides behind the opened card: a keyboard keeps its place on the card instead of falling to the page.
+  const focus = document.activeElement;
+  if (!focus || focus === document.body || screen.querySelector('.play-own')?.contains(focus)) card.focus({ preventScroll: true });
+}
+/** Your own card that cannot be played now, read with nothing else under way. */
+function lockedPage() {
+  return !!shown && !!notice && shown.side === player && shown.card != null && shown.subject.kind === 'card' && !armedResource() &&
+    !gauntletActive && !onlineActive && !ended && !thinking && !draft.length && !choice.length && !saveBlocked() && !scrollOpen &&
+    (form !== 'compact' || screen.dataset.layout === 'portrait');
+}
+function closeShown(res: Resource) { shown = null; notice = ''; update(); res.control.focus({ preventScroll: true }); }
+let closeCard: HTMLButtonElement | undefined;
 function renderReader(actions?: HTMLElement, looking?: number) {
   if (!detail) return;
   if (detail.childElementCount && detail.dataset.mode === 'result' && reading === 'result') return;
@@ -3454,27 +3481,17 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   if (ended && gauntletPrompt && puzzleCheer) screen.dataset.puzzleCheer = 'true'; else delete screen.dataset.puzzleCheer;
   // A card awaiting its first target opens across the hand. The same press folds it back.
   const spell = armedResource();
-  if (spell && spell === shown && spell.card != null && spell.subject.kind === 'card' &&
-      !gauntletActive && !onlineActive && !ended && !thinking && !draft.length && !choice.length &&
-      !notice && !saveBlocked() && !scrollOpen &&
-      !['salvation', 'sacrifice'].includes(spell.key ?? '') && (form !== 'compact' || screen.dataset.layout === 'portrait')) {
-    const face = spell.control.querySelector('img')!.cloneNode() as HTMLImageElement;
-    const card = el('button', 'spell-page'), copy = el('span', 'spell-text');
-    face.removeAttribute('style');
-    card.type = 'button';
-    card.setAttribute('aria-label', 'Cancel ' + spell.name);
+  const quiet = !gauntletActive && !onlineActive && !ended && !thinking && !draft.length && !choice.length && !saveBlocked() && !scrollOpen &&
+    (form !== 'compact' || screen.dataset.layout === 'portrait');
+  if (spell && spell === shown && spell.card != null && spell.subject.kind === 'card' && quiet && !notice &&
+      !['salvation', 'sacrifice'].includes(spell.key ?? '')) {
     const cue = targetCue(spell.subject.id, draft.armedMoves, draft.now, selected, player);
-    const words = spell.key === 'ward' ? 'Choose a piece. It cannot be captured next turn.' : cue;
-    const line = el('span', '', words);
-    line.id = 'spell-action';
-    copy.append(el('strong', 'play-title', spell.name), line);
-    card.setAttribute('aria-describedby', line.id);
-    card.append(face, copy);
-    card.onclick = () => { pressResource(spell); spell.control.focus({ preventScroll: true }); };
-    reader.dataset.hasLiveInfo = 'true';
-    detail.append(card);
+    openCard(spell, spell.key === 'ward' ? 'Choose a piece. It cannot be captured next turn.' : cue, 'Cancel ' + spell.name,
+      () => { pressResource(spell); spell.control.focus({ preventScroll: true }); });
     return;
   }
+  // A card that cannot be played now opens the same way: its rule above, the reason and Close beside the buttons.
+  if (!spell && lockedPage()) { openCard(shown!, shown!.short, 'Close ' + shown!.name, () => closeShown(shown!), true); return; }
   // Once no more steps are possible, the draft can borrow the locked hand.
   // Keep checks, exceptional instructions and puzzle prompts in their own reader.
   if (draft.length && !onlineActive && !gauntletActive && !trySpotlight && !ended && !thinking &&
@@ -4049,7 +4066,15 @@ function updateTurnSlip() {
   // A locked card explains itself in the reader. Keep the staged move above Undo.
   if (shown?.side === player && shown !== active && notice && (active || !draft.length || !onlineActive && shown.subject.kind === 'card')) {
     // With nothing else under way, the reader above already names the card: the slip gives only the reason.
-    if (!active && !draft.length) { controls.setSlip(gameWords(notice), '', cancel); return; }
+    if (!active && !draft.length) {
+      if (lockedPage()) {
+        closeCard ??= button('Close', { onPress: () => { if (shown) closeShown(shown); } });
+        closeCard.classList.add('play-cancel-armed');
+        closeCard.setAttribute('aria-label', 'Close ' + shown.name);
+      }
+      controls.setSlip(gameWords(notice), '', lockedPage() ? closeCard : cancel);
+      return;
+    }
     const title = active ? `${shown.name} · ${active.name} armed` : stagedSlip(draft).title;
     controls.setSlip(title, gameWords(notice), cancel);
   } else if (active) {
