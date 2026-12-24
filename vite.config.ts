@@ -40,7 +40,9 @@ const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|(?:foley|crowd|cast|music)\
 const launchPublic = /^(?:ui\/(?:(?:pixel|pixel-art|marks)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
 // The art that only Paper and Painted show on this page: the painted card faces and the Painted board skin. A page that
 // shows one of them asks the worker for it (public/sw.js, STYLE_FILES); Pixel, the first look, never shows it.
-const paintedOwn = /^(?:ui\/card-faces\/[\w-]+\.webp|interface\/stone-refined-light\.webp)$/;
+const paintedOwn = /^(?:ui\/card-faces\/[\w-]+\.webp|ui\/stone-board\.webp|interface\/(?:stone-refined-light|dusk|dusk-phone|pass-small)\.webp)$/;
+// The oak and iron of the painted interface: the Pixel look has its own drawn parts (interface/pixel/parts).
+const oakArt = (file: OutputBundle[string] | undefined) => file?.type === 'asset' && !!file.originalFileNames?.some(path => path.includes('src/interface/play/oak/'));
 // Old custom-piece saves still load their figures from ui/workshop. They use the runtime cache.
 const excludedPublic = /^(?:review\/king-down-demo\.mp4|interface\/(?:home-hero-[\w-]+|computer-king-[123]-(?:192|384))\.webp)$/;
 
@@ -78,7 +80,7 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
   return {
     allowlist: [...shell, ...files.filter(file => !excludedPublic.test(file)
       && (file === 'interface/pass.webp' || runtime.has(file) || home(file) || publicArt.test(file) || isCharacterRuntimeStartup(file))).sort()],
-    precache: [...shell, ...files.filter(file => !paintedOwn.test(file) && (install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp') || launchPublic.test(file))).sort()],
+    precache: [...shell, ...files.filter(file => !paintedOwn.test(file) && !oakArt(bundle[file]) && (install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp') || launchPublic.test(file))).sort()],
   };
 }
 
@@ -265,7 +267,8 @@ export default defineConfig(({ command }) => {
   // A source such as name.worker.ts needs a single extension in the offline file list.
   worker: { format: 'es', rolldownOptions: { output: { entryFileNames: chunk => 'assets/' + chunk.name.replaceAll('.', '-') + '-[hash].js' } } },
   // The old screens and the new interface. The fixture page and the painted moments demo are test pages.
-  build: { copyPublicDir: false, target: buildTarget,
+  // The letters and the large kings of the pixel interface stay files: a page then loads only those that it shows.
+  build: { copyPublicDir: false, target: buildTarget, assetsInlineLimit: file => /\/interface\/pixel\/(?:fonts\/|art\/(?:hero|versus)-)/.test(file) ? false : undefined,
     rollupOptions: { output: { manualChunks(id) {
       // Keep a single extension on the shared Three.js chunk when the preview lens splits out.
       if (id.endsWith('/three/build/three.core.js')) return 'three-core';

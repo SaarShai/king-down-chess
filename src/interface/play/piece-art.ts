@@ -25,7 +25,11 @@ export function setPixelArt(on: boolean): void {
     image.src = image.closest('.play-hand') ? file.replace('/card-faces/', '/hand/') : file; // the hand has its own crop
   }
   for (const image of document.querySelectorAll<HTMLImageElement>('img[src^="/interface/computer-king-"], img[src^="/ui/pixel-art/bot-"]')) image.src = botArt(image.getAttribute('src')!);
-  for (const mark of document.querySelectorAll<HTMLElement>('.play-rival-mark')) mark.style.backgroundImage = cardArt(mark.style.backgroundImage);
+  for (const image of document.querySelectorAll<HTMLImageElement>(on ? 'img[src^="/ui/marks/"], img[src^="/ui/powers/"]' : 'img[src^="/ui/pixel-art/medal-"]')) {
+    image.src = image.getAttribute('src')!.replace(/^\/ui\/(?:marks\/|powers\/|pixel-art\/medal-)/, on ? '/ui/pixel-art/medal-' : '/ui/marks/');
+  }
+  // The deal of the rival marks its faces as important; the other look keeps that, or the backs of the cards show.
+  for (const { style } of document.querySelectorAll<HTMLElement>('.play-rival-mark')) style.setProperty('background-image', cardArt(style.backgroundImage), style.getPropertyPriority('background-image'));
 }
 /** The picture of a card in the current board style, from either file (or a CSS value that holds one). */
 export const cardArt = (file: string): string => pixel ? file.replace(PAINTED_CARD, '/ui/pixel-art/card-$1.webp') : file.replace(PIXEL_CARD, '/ui/card-faces/$1.webp');

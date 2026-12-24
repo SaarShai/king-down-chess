@@ -1,5 +1,6 @@
 import { homePainting } from './painting';
 import { boardCodeIn } from '../board-first';
+import { pixelArt } from '../piece-art';
 
 /** All coordinates refer to the same 1440 × 960 painting, including the smaller phone copy. */
 export function valley(home: HTMLElement) {
@@ -41,7 +42,8 @@ export function valley(home: HTMLElement) {
   let effect: ReturnType<typeof import('./wind').wind> | undefined;
   let opening = false, loading = false, ended = false;
   function sync() {
-    const cover = home.dataset.table === 'cover';
+    painting.refresh();
+    const cover = home.dataset.table === 'cover' && !pixelArt(); // the drawn valley of the Pixel look stands still
     const lit = !media.matches && root.dataset.motion !== 'reduce';
     const running = cover && lit && !document.hidden && !ended;
     home.toggleAttribute('data-lit', cover && lit);
@@ -69,7 +71,7 @@ export function valley(home: HTMLElement) {
   // Leave the first paint and the first input free of any animation work.
   let frame = requestAnimationFrame(() => {
     frame = requestAnimationFrame(() => {
-      observer.observe(root, { attributes: true, attributeFilter: ['data-motion'] });
+      observer.observe(root, { attributes: true, attributeFilter: ['data-motion', 'data-board-style'] });
       observer.observe(home, { attributes: true, attributeFilter: ['data-table'] });
       document.addEventListener('visibilitychange', sync);
       media.addEventListener('change', sync);

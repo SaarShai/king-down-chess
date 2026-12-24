@@ -309,8 +309,14 @@ export class PaperStates {
 
   private holy(square: number, kind: 'holy-light' | 'mercy', pawn: boolean, tint: (c: string | null, a?: number) => void): Pick<Item, 'grp' | 'update' | 'release'> {
     const p = squareToWorld(square, this.host.flipped), R = 1.85 * K, look = SHELTER[kind];
-    const cv = this.createCanvas(256, 256), g = cv.getContext('2d');
-    if (g) {
+    // On the drawn board the light has the pixels of the figures: even strengths in dots, and one hard ring.
+    const drawn = !!this.host.pixels, cells = Math.round(2 * R / TILE_SIZE * 44), side = drawn ? cells : 256;
+    const cv = this.createCanvas(side, side), g = cv.getContext('2d');
+    if (g && drawn) for (let y = 0; y < cells; y++) for (let x = 0; x < cells; x++) {
+      const far = Math.hypot(x + .5 - cells / 2, y + .5 - cells / 2) * 2 / cells, dots = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5][y % 4 * 4 + x % 4] / 16;
+      const strength = far > 1 ? 0 : far > .92 ? .85 : Math.floor((.8 - .7 * far) * 4 + dots) / 4;
+      if (strength) { g.globalAlpha = strength; g.fillStyle = far > .92 ? look.rim : look.glow; g.fillRect(x, y, 1, 1); }
+    } else if (g) {
       const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
       look.stops.forEach((c, i) => gr.addColorStop([0, 0.5, 0.85, 1][i], c));
       g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
@@ -319,13 +325,14 @@ export class PaperStates {
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    if (drawn) { tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; }
     // The light sits above the tile and below the printed base. A slope bias pulls it through the base on small canvases.
     const mat = new THREE.MeshLambertMaterial({ color: look.color, map: tex, emissive: look.glow, emissiveMap: tex, emissiveIntensity: 0, opacity: 0, transparent: true, depthWrite: false });
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(R, 40), mat);
+    const disc = new THREE.Mesh(drawn ? new THREE.PlaneGeometry(2 * R, 2 * R) : new THREE.CircleGeometry(R, 40), mat);
     disc.rotation.x = -Math.PI / 2; disc.position.y = BOARD_Y + 0.008; disc.receiveShadow = true; disc.renderOrder = 1;
     const rimMat = new THREE.MeshLambertMaterial({ color: look.rim, transparent: true, opacity: 0, depthWrite: false });
     const rim = new THREE.Mesh(new THREE.RingGeometry(R * 0.9, R * 0.95, 48), rimMat);
-    rim.rotation.x = -Math.PI / 2; rim.position.y = BOARD_Y + 0.01;
+    rim.rotation.x = -Math.PI / 2; rim.position.y = BOARD_Y + 0.01; rim.visible = !drawn;
     const grp = new THREE.Group(); grp.name = kind; grp.position.set(p.x, 0, p.z + 0.45 * K); grp.add(disc, rim);
     // Mercy's pawn exception (states.ts): a small inked pawn on a parchment notch at the front arc of the disc.
     let pipMats: THREE.MeshBasicMaterial[] = [];

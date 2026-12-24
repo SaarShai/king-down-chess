@@ -52,12 +52,12 @@ it('does not start without a press or offer to replace a save or a linked activi
 });
 
 /** Run the script that asks for the first picture, and finish its files by hand. */
-function firstPicture(url: string) {
+function firstPicture(url: string, style: string | null = null) {
   const script = readFileSync('next.html', 'utf8').split('<script id="art-first">')[1].split('</script>')[0];
   const files: { src: string; onload(event: object): void; onerror(event: object): void }[] = [], root = new Set<string>();
   const window: { kdArt?: Promise<void> } = {}, gone = vi.fn();
   runInNewContext(script, {
-    window, URLSearchParams, location: new URL(url, 'https://example.test'), localStorage: { getItem: () => null }, matchMedia: () => ({ matches: true }),
+    window, URLSearchParams, location: new URL(url, 'https://example.test'), localStorage: { getItem: () => style }, matchMedia: () => ({ matches: true }),
     Image: class { src = ''; constructor() { files.push(this as never); } }, setTimeout: vi.fn(), addEventListener: vi.fn(),
     document: { documentElement: { setAttribute: (name: string) => root.add(name) } },
   });
@@ -66,19 +66,29 @@ function firstPicture(url: string) {
 }
 
 it('shows the sharp painting only when its file is complete', async () => {
-  const { files, root, gone } = firstPicture('/');
+  const { files, root, gone } = firstPicture('/', 'paper');
   expect(files.map(file => file.src)).toEqual(['/interface/dusk-phone.webp']); expect(root.size).toBe(0);
   files[0].onload({ type: 'load' }); await Promise.resolve();
   expect(root).toEqual(new Set(['data-dusk'])); expect(gone).toHaveBeenCalledOnce();
   // A failed file starts the page all the same, on the blurred copy.
-  const lost = firstPicture('/');
+  const lost = firstPicture('/', 'paper');
   lost.files[0].onerror({ type: 'error' }); await Promise.resolve();
   expect(lost.root.size).toBe(0); expect(lost.gone).toHaveBeenCalledOnce();
   // A piece link shows its piece first: the painting follows and says itself when it is there.
-  const link = firstPicture('/?try=archer');
+  const link = firstPicture('/?try=archer', 'paper');
   link.files[0].onload({ type: 'load' });
   expect(link.root.size).toBe(0); expect(link.files[1].src).toBe('/interface/dusk-phone.webp');
   link.files[1].onload({ type: 'load' }); expect(link.root.has('data-dusk')).toBe(true);
+});
+
+it('asks for the drawn picture of the Pixel look, and never for the painting', () => {
+  for (const [url, style] of [['/', null], ['/', 'pixel'], ['/?board=pixel', 'paper']] as const) {
+    const { files, root } = firstPicture(url, style);
+    expect(files.map(file => file.src)).toEqual(['/ui/pixel-art/home-tall.webp']); expect(root).toEqual(new Set(['data-look']));
+  }
+  expect(firstPicture('/', 'paper').root.size).toBe(0);
+  const css = readFileSync('src/interface/pixel/opening.css', 'utf8').replace(/\/\*[\s\S]*?\*\/|@font-face \{[^}]*\}/g, '');
+  expect(new Set(css.match(/:root[^\s{]*/g))).toEqual(new Set([':root[data-look=pixel]']));
 });
 
 it('keeps the painting out of the picture below, and fades it only for a player who wants motion', () => {

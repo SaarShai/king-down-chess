@@ -1,8 +1,8 @@
 import { A, S, typeOf, type Color, type Move, type Position } from '../../rules/engine';
-import { guideBounds, paperBlock, paperProjection, squareQuad, stillRect, type Point, type ScreenOf } from './board-cursor';
+import { guideBounds, paperProjection, squareQuad, stillRect, type Point, type ScreenOf } from './board-cursor';
 import type { Label } from './piece-names';
 import type { MarkAction } from './marks';
-import { blocks, type Grid } from './pixel-marks';
+import { blocks, markBlock, type Grid } from './pixel-marks';
 import { targetOf } from './turn';
 import { bendSide, shotCurve } from './first/flight';
 
@@ -108,8 +108,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
   const box = bounds?.grid ?? stillRect(host);
   const paper = board ? paperProjection(bounds?.canvas, true) : null;
   // The marks share the blocks of the pixel board (PixelCourt.ts), which count from the canvas's lower left corner.
-  const grain = board ? paperBlock() : 0;
-  const unit = box.width / 8, line = Math.max(1, Math.round(unit * .028 / grain));
+  const unit = box.width / 8, grain = board ? markBlock(unit) : 0, line = Math.max(1, Math.round(unit * .045 / grain));
   const grid = grain && bounds ? { grain, line, x: bounds.canvas.left - box.left, y: bounds.canvas.bottom - box.top } : undefined;
   const cache = new Map<number, Point>();
   const at: ScreenOf = s => {

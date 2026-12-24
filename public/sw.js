@@ -120,9 +120,9 @@ self.addEventListener('activate', event => {
 });
 
 /** The files of each board style in this build. The install keeps Pixel, the first look; a page asks again after an
- *  update from a worker that left it out. The painted art of Paper and Painted (stills, card faces, and the Painted
- *  board skin) enters the cache when a page shows that style. */
-const PAINTED_ART = ALLOWLIST.filter(file => /^ui\/(?:pieces|card-faces)\/[\w-]+\.webp$/.test(file));
+ *  update from a worker that left it out. The painted art of Paper and Painted (stills, card faces, the dusk
+ *  painting, the oak of the interface, and the Painted board skin) enters the cache when a page shows that style. */
+const PAINTED_ART = ALLOWLIST.filter(file => /^(?:ui\/(?:pieces|card-faces)\/[\w-]+|ui\/stone-board|interface\/(?:dusk|dusk-phone|pass-small)|assets\/(?:wood|bar|frame|plate|tab|card|disc|ring)-[\w-]{8})\.webp$/.test(file));
 const STYLE_FILES = {
   'kingdown-keep-pixel': ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file)),
   'kingdown-keep-paper': PAINTED_ART,

@@ -867,7 +867,7 @@ it('keeps the Pixel files of its own build when a page asks, and no other file',
 });
 
 it('keeps the painted art of Paper and Painted when a page that shows it asks, and no other file', async () => {
-  const pixel = ['assets/PixelBoard-New12345.js', 'ui/pixel/ogre-w.webp'], paper = ['ui/pieces/ogre-w.webp', 'ui/pieces/king-frost-b.webp', 'ui/card-faces/burn.webp'];
+  const pixel = ['assets/PixelBoard-New12345.js', 'ui/pixel/ogre-w.webp'], paper = ['ui/pieces/ogre-w.webp', 'ui/pieces/king-frost-b.webp', 'ui/card-faces/burn.webp', 'ui/stone-board.webp', 'interface/dusk.webp', 'interface/dusk-phone.webp', 'assets/wood-New12345.webp'];
   const skin = 'interface/stone-refined-light.webp';
   const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...pixel, ...paper, skin, 'ui/cards/burn.webp'])};`);
   const own = worker(storage(), version, [], undefined, script);
