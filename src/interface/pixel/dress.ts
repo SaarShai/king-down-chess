@@ -160,6 +160,8 @@ function fit(images: HTMLImageElement[]) {
 function changed(records: MutationRecord[]) {
   const roots = new Set<HTMLElement>(), trails = new Set<SVGSVGElement>();
   for (const { type, target, addedNodes } of records) {
+    // A sheet that comes later (the match has its own) can change the size and the face of words that stand already.
+    if (target === document.head) { for (const node of addedNodes) if (node instanceof HTMLLinkElement) { if (node.rel === 'stylesheet') node.addEventListener('load', again, { once: true }); } else if (node instanceof HTMLStyleElement) again(); continue; }
     if (target instanceof SVGElement) { const svg = type === 'attributes' && target.closest<SVGSVGElement>('.first-trail'); if (svg) trails.add(svg); continue; }
     if (type === 'childList') { for (const node of addedNodes) { if (node instanceof HTMLElement) roots.add(node); else if (node.nodeType === 3 && target instanceof HTMLElement) roots.add(target); else if (node instanceof SVGElement && node.parentElement) roots.add(node.parentElement); } }
     else if (type === 'characterData') { if (target.parentElement && !target.parentElement.dataset.pxt) roots.add(target.parentElement); }
@@ -174,6 +176,7 @@ export function dress(): void {
   if (observer) return;
   observer = new MutationObserver(changed);
   observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src', 'data-form', 'data-layout', 'data-reading', 'data-state', 'data-tray', 'data-fit', 'data-table', 'open', 'transform'] });
+  observer.observe(document.head, { childList: true });
   addEventListener('resize', again);
   draw(document.body);
 }
