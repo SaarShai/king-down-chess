@@ -2,6 +2,7 @@ import type { TacticPuzzle } from '../../puzzles/types';
 import { RELEASED_CARDS } from '../../content/cards';
 import { cardPicture } from './card-picture';
 import { pieceArt } from './piece-art';
+import { overlay } from '../motion/door';
 import './table-journey.css';
 
 /** A spot on the road. Each pair is a point in the printed landscape, in per cent. */
@@ -45,6 +46,8 @@ export function vignette(puzzle: TacticPuzzle, daily = false) {
 }
 
 /** Show one native dialog. The browser also protects the page behind it from voice and keyboard input. */
+/** The button of Home that opens this page. */
+const opener = (scrim: Element) => () => document.querySelector(scrim.classList.contains('kd-learn-scrim') ? '.home-learn' : '.home-daily-btn');
 export function puzzleSheet(scrim: HTMLDialogElement, title: string, onExit: () => void, initial: () => HTMLElement | null, stop?: () => void) {
   scrim.setAttribute('aria-labelledby', title);
   scrim.addEventListener('cancel', event => { event.preventDefault(); onExit(); });
@@ -53,9 +56,17 @@ export function puzzleSheet(scrim: HTMLDialogElement, title: string, onExit: () 
     focus() {
       const button = initial();
       if (button) button.autofocus = true;
-      if (!scrim.open) scrim.showModal();
+      if (!scrim.open) { scrim.showModal(); overlay(scrim, opener(scrim), true); }
       button?.focus({ preventScroll: true });
     },
-    dispose() { stop?.(); scrim.close(); scrim.remove(); },
+    dispose() {
+      stop?.(); scrim.close();
+      // Back on Home: the page closes on its button. It is no dialog any more, so Home takes every press at once.
+      if (document.body?.dataset?.page === 'home' && scrim.isConnected) {
+        scrim.setAttribute('open', ''); scrim.inert = true; scrim.style.pointerEvents = 'none';
+        if (overlay(scrim, opener(scrim), false, () => scrim.remove())) return;
+      }
+      scrim.remove();
+    },
   };
 }

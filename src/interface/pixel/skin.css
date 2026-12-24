@@ -184,6 +184,7 @@
   /* Two kings face to face: the figures of the board, two sizes; fine pixels where the page has the room for 160 rows. */
   & .setup-figures::before, & .setup-figures::after { background: none; }
   & .setup-figures .setup-seat-copy { background: url('./parts/pool.webp') 50% calc(5 * var(--u)) / calc(88 * var(--u)) calc(9 * var(--u)) no-repeat; }
+  & .setup-figures { isolation: isolate; }
   & .setup-figures .setup-vs { position: relative; z-index: 2; filter: none; text-shadow: 0 var(--u) 0 var(--p-dark); }
   & .setup-figure .king-portrait { width: auto !important; height: calc(66 * var(--u)) !important; margin: 0 !important; clip-path: none !important; left: round(down, 50%, 1px); translate: -50% 0; bottom: 0; filter: none; }
   & .setup-seat-power img { width: calc(22 * var(--t)) !important; height: calc(22 * var(--t)) !important; margin: -3px 0 -2px !important; }

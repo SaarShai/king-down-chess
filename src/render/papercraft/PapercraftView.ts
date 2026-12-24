@@ -834,6 +834,17 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   function clearSelectionLift() {
     if (liftedCard) { liftedCard.piece.setLift(0); liftedCard = null; }
   }
+  let waiting: number | null = null, waits: Card | null = null;
+  /** The piece of a staged move hovers until End turn: then it lands, with its settle and its dust. */
+  function applyWait() {
+    const card = waiting == null || busy || symbols ? null : cards.get(waiting) ?? null, before = waits;
+    waits = card;
+    if (before && before !== card) {
+      before.piece.setWait?.(false);
+      if (waiting == null && !busy && motionOn()) { before.piece.triggerLandingSettle?.(1); scene.pulseTileDip(before.piece.square); juice('landing-dust', { toSquare: before.piece.square }); }
+    }
+    card?.piece.setWait?.(true);
+  }
   function applySelection(force = false) {
     const k = JSON.stringify(selection);
     if (busy || (!force && k === shownSelection)) return;
@@ -1067,7 +1078,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
 
   async function animate(before: Position, action: Move, sound: ReturnType<typeof moveSound>, own: number, combo = 0): Promise<void> {
-    clearSelectionLift();
+    clearSelectionLift(); applyWait();
     const live = () => own === generation && !skipped && !disposed;
     const fx = () => motionOn() && !reduced;
     const mover = cards.get(action.from);
@@ -1540,7 +1551,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     for (const end of [...skips]) end();
     skips.clear();
     vfx.clear(); scene.clearHitStop(); (pixels?.powers ?? decrees.stage)?.skip();
-    if (options.liveInput && busy) { generation++; busy = false; syncPieces(true); syncEffects(false); applySelection(true); }
+    if (options.liveInput && busy) { generation++; busy = false; syncPieces(true); syncEffects(false); applySelection(true); applyWait(); }
     else if (busy) layFallen();   // a cut fall ends flat, with no motion
   }
   /** A context that stays lost for 3 s on a visible page goes to the host. A hidden page waits: a phone restores the context when the page comes back. */
@@ -1602,7 +1613,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       syncPieces(true); syncEffects(false); applySelection(true);
       holdIntro();
     },
-    async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
+    async play(action: BoardAction, after?: Position, onStand?: () => void, placed = false): Promise<Playback> {
       muster.finish?.();
       if (!position) throw new Error('Set a position before playback.');
       if (busy) throw new Error('The board already plays an action.');
@@ -1610,6 +1621,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       releasePose();
       const own = generation, before = position, start = performance.now();
       busy = true; skipped = false;
+      // The page round the board can wait for the landing of a piece (interface/motion/match.ts).
+      if (!placed && motionOn() && !('kind' in action) && !action.power && action.from !== action.to) element.dataset.walks = '';
       activeCaptures = 'kind' in action ? [] : action.shove ? [action.shove.from] : action.captures;
       // Only the computer (or a replay) plays during the pop-up (a tap ends it): its move waits for the cards to stand.
       if (intro) { const left = intro.plan.uprightS - intro.t; if (left > 0) await wait(left * 1000, left * 1000); }
@@ -1633,7 +1646,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const sound = moveSound(before, action, rules, pace !== 'off' && !symbols, () => own === generation, options.armourSounds !== false, silent, !!(motionOn() || cast) && sceneOwnsLaunch(before, action));
           let handled = false;
           try {
-            if (motionOn()) { await animate(before, action, sound, own, chain.combo); if (own === generation && !skipped) foley.place(); }
+            // The player's hand has carried the piece already: it only lands, it does not walk there again.
+            if (placed && motionOn()) foley.place();
+            else if (motionOn()) { await animate(before, action, sound, own, chain.combo); if (own === generation && !skipped) foley.place(); }
             // No frames: the play screen still hears each capture (as the painted board's animateMove).
             // One impact for the whole move: a later victim of a chain (no frames, so no gap) asks for no second sound.
             else {
@@ -1643,11 +1658,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           } finally { sound.finish(); }
           // A blow the animation did not reach (no frames, a skip); once struck, contact() plays nothing more.
           sound.contact(handled, { combo: chain.combo, pieceType: pieceNameOf(before.board[action.from] ?? 0) });
+          delete element.dataset.walks;
           if (own === generation) onStand?.();
           if (own === generation) {
             position = structuredClone(after ?? rules.makeMove(before, action));
             lit = {};
-            syncPieces(skipped || !motionOn(), motionOn() && !reduced);
+            syncPieces(skipped || placed || !motionOn(), motionOn() && !reduced);
+            if (placed && !('kind' in action) && motionOn() && !reduced) { cards.get(action.to)?.piece.triggerLandingSettle?.(1); scene.pulseTileDip(action.to); juice('landing-dust', { toSquare: action.to }); }
             syncEffects();
           }
         }
@@ -1658,7 +1675,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           clearTimeout(timer);
         }
         return { durationMs, blockedMs: performance.now() - start, skipped: skipped || own !== generation };
-      } finally { releaseSheets(); if (own === generation) { busy = false; applySelection(true); } }
+      } finally { delete element.dataset.walks; releaseSheets(); if (own === generation) { busy = false; applySelection(true); applyWait(); } }
     },
     showEffect(kind, square, turns = 1) {
       if (!position?.board[square] || !Number.isInteger(turns) || turns < 1) throw new Error('A mark needs a piece and a positive turn count.');
@@ -1706,6 +1723,15 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (square != null && cards.get(square)?.piece.rising && (intro || introArmed)) cards.get(square)!.piece.standNow();
       selection = [square, targets, captures]; applySelection();
       if (immovableTap) shudderPiece(square!);
+    },
+    hold(square) { if (square !== waiting) { waiting = square; applyWait(); } },
+    rally(squares) { if (pixels && !symbols && !reduced && motionOn()) for (const [square, wait] of squares) cards.get(square)?.piece.hop(wait); },
+    back(from, to) {
+      const piece = cards.get(to)?.piece;
+      if (!piece || !pixels || symbols || reduced || !motionOn()) return false;
+      const { x, z } = squareToWorld(from, scene.flipped);
+      piece.comeFrom(x, z);
+      return true;
     },
     crown: (square, act, still) => crown(square, act, 0, still),
     arrive(delays, ms = 900) {

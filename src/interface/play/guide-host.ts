@@ -57,6 +57,8 @@ function pocketGuide(id: string | undefined, { match, custom }: GuideOptions = {
   return section;
 }
 
+/** A held piece opens the Guide when the finger leaves: load it now, so that no empty page comes first. */
+export const warmGuide = () => { if (!guide) void import('./field-guide/page').then(module => { guide = module; }, () => {}); };
 /** Keep the shell and its Back action usable while the book loads. */
 export const guidePage: typeof Page = (...args) => {
   if (guide) return guide.fieldGuide(...args);

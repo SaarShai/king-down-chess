@@ -21,7 +21,7 @@ export interface Board {
   /** Cancel playback and show a complete position. Omit rules to retain the current rules. */
   setPosition(position: Position, rules?: GameRules): void;
   /** Play one engine action, check mark, or king fall. Resolve after its final board frame. */
-  play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback>;
+  play(action: BoardAction, after?: Position, onStand?: () => void, placed?: boolean): Promise<Playback>;
   /** The Pixel kings act with their crowns: a resignation or a draw. 'fall' lays a mated king down in Review. `still` shows the last picture only. Other boards have none. */
   crown?(square: number, act: 'yield' | 'salute' | 'fall', still?: boolean): void;
   /** Set a lasting mark. It draws only when the rules give the marking side Freeze or Ice Wall, or cards; return true then. */
@@ -43,6 +43,12 @@ export interface Board {
   mark(marks: PlainMarks): void;
   /** Tell the board the selected piece and its targets, with no drawing: the piece's idle plays and its move frames load. */
   select(square: number | null, targets?: number[], captures?: number[]): void;
+  /** The piece on this square made a move that waits for End turn: it hovers until null sets it down. A board without figures ignores it. */
+  hold?(square: number | null): void;
+  /** Undo: the piece that stands on `to` again goes back there from `from`. False when this board has no way to show it. */
+  back?(from: number, to: number): boolean;
+  /** The pieces on these squares jump once, each after its wait in ms: they can still play. A board without figures ignores it. */
+  rally?(squares: ReadonlyMap<number, number>): void;
   /** The match opening: the figures on `delays` (square: ms) fade in and rise into place, `ms` each. An empty map ends it. */
   arrive(delays: Map<number, number>, ms?: number, rise?: number): void;
   /** Remove the board. End playback and release input events, frames, and the size observer. */

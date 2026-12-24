@@ -71,6 +71,12 @@ export interface PaperPieceHandle {
   setFlash(amount: number, color?: string, rim?: number): void;
   setTint(color: string | null, amount?: number): void;
   setLift(worldUnits: number): void;
+  /** Its move waits for End turn: it hovers a little over its square, and lands when the turn ends. */
+  setWait?(on: boolean): void;
+  /** It stands on its square already and is seen on the way there from this place (Undo). */
+  comeFrom?(x: number, z: number): void;
+  /** One small jump on the spot after `wait` milliseconds: this piece can still play. */
+  hop?(wait: number): void;
   setLean(rx: number, rz?: number): void;
   setWorldPos(x: number, y: number, z: number): void;
   triggerTremble(active: boolean): void;

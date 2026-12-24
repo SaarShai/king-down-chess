@@ -3,7 +3,7 @@ import { watchPieceHold } from './piece-hold';
 
 afterEach(() => vi.unstubAllGlobals());
 
-function gesture() {
+function gesture(answer?: () => void) {
   class Element extends EventTarget {
     isConnected = true;
     contains(node: unknown) { return node === this; }
@@ -11,7 +11,7 @@ function gesture() {
   const board = new Element(), frames: FrameRequestCallback[] = [], guide = vi.fn();
   vi.stubGlobal('HTMLElement', Element);
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
-  const picked = watchPieceHold(board as unknown as HTMLElement, () => guide);
+  const picked = watchPieceHold(board as unknown as HTMLElement, () => guide, answer);
   const fire = (type: string, timeStamp: number, extra = {}) => {
     const event = new Event(type, { cancelable: true });
     for (const [name, value] of Object.entries({ button: 0, isPrimary: true, pointerType: 'touch', pointerId: 1,
@@ -33,6 +33,21 @@ it('defers the Guide until release, uses the square under the figure and consume
   expect(guide).toHaveBeenCalledExactlyOnceWith(61);
   expect(fire('click', 760, { detail: 0 })).toBe(true);
   expect(picked(12)).toBe(false);
+});
+
+it('answers after half a second while the finger is still down, and never after a tap or a drag', () => {
+  vi.useFakeTimers();
+  try {
+    const answer = vi.fn(), { fire } = gesture(answer);
+    fire('pointerdown', 0); vi.advanceTimersByTime(499);
+    expect(answer).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(answer).toHaveBeenCalledOnce();
+    fire('pointerup', 900); vi.advanceTimersByTime(900);
+    fire('pointerdown', 2000); vi.advanceTimersByTime(120); fire('pointerup', 2120);
+    fire('pointerdown', 4000); fire('pointermove', 4100, { clientY: 60 }); vi.advanceTimersByTime(900);
+    expect(answer).toHaveBeenCalledOnce();
+  } finally { vi.useRealTimers(); }
 });
 
 it('also opens when the browser omits click, and preserves keyboard input and the next tap', () => {

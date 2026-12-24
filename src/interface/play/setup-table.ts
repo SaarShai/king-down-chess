@@ -14,6 +14,9 @@ import { cardSummary, homeText, type Art } from './home';
 import { levelPill } from './level-pill';
 import './oak/rivals.css';
 import { ms } from './motion';
+import { off, pixel } from '../motion/play';
+import { chosenKing, faceOff, rise } from '../motion/screens';
+import { kingsArrive } from '../motion/meet';
 import { at, burst, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
 import { previewRules, cardLocked, changeDraft, customSetupEnabled, DOUBLE_KINDS, FAIR_BAND_CARDS, kingChoices, rollBotKing, mvpOptions, mvpPanel, onlinePanelOptions, poolLetters, poolLocked, restorePanel, selectCard, selectPiece, shownKing, type GameOptions, type NewGameDraft, type PanelMemory } from './new-game';
 import { hasCards, hasPowers, onlineFailedLine, typeOfFlags, type GameType } from './saved';
@@ -226,10 +229,13 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     return true;
   }
   const ORDER: KingName[] = ['Flame', 'Frost', 'Shadow', 'Mud', 'Stratus', 'Spirit'];
+  let swipe = 0;
   /** A swipe on a king steps to the next king that can play now, greyed kings left out. */
   function stepKing(own: boolean, step: 1 | -1) {
     const from = ORDER.indexOf(seatKing(own));
-    for (let i = 1; i < ORDER.length; i++) if (pickKing(own, ORDER[(from + step * i + ORDER.length * i) % ORDER.length])) { pulse('light'); return; }
+    swipe = step;
+    for (let i = 1; i < ORDER.length; i++) if (pickKing(own, ORDER[(from + step * i + ORDER.length * i) % ORDER.length])) { pulse('light'); break; }
+    swipe = 0;
   }
 
   function openControl(label: string, name: Choice, className = '') {
@@ -376,7 +382,9 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     else summary.textContent = draft.setup !== 'pieces' ? row : manual ? 'Arrange your first row' : `Both sides get the same ${random}first row`;
     heading.textContent = text.newGame;
     // Two kings face to face: yours on the left, the rival on the right; press or swipe a king to change it (lead, 24 December).
+    const meet = choice ? undefined : faceOff(match);
     match.replaceChildren(seat(mine, true), el('span', 'setup-vs', 'VS'), seat((mine ^ 1) as Color, false));
+    meet?.(swipe);
     // Cards can rule out a king that the player chose, for either side. The choice returns when cards go off.
     const label = (king: KingChoice, side: number) => `${kingLabel(king.king, side as Color)} · ${POWER_NAME[king.power]}`;
     const swapped = (chosen: KingChoice | null | undefined, side: number) => {
@@ -418,7 +426,10 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     if (next === 'confirm') showSetupChoice(next, key);
     else d.openView(() => showSetupChoice(next, key));
   }
+  /** The kings as they stood when a list opened: a new one walks up when the list goes. */
+  let meeting: ReturnType<typeof faceOff> | undefined;
   function showSetupChoice(next: Choice, source: string, showPool = false) {
+    if (!choice) meeting = faceOff(match);
     const focusPool = next === 'more' && (showPool || poolOpen);
     if (closing) sheetEffect?.finish();
     if (choice === 'people') d.remember(null);
@@ -439,7 +450,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     if (!opening) return;
     sheetEffect?.cancel(); clearSheet();
     sound('pass'); pulse('light');
-    if (reducedMotion()) return;
+    if (reducedMotion() || rise(panel)) return;
     // The sheet fades in at its place, with no travel: each control takes a press at its final place from the first
     // frame. The pull and the close keep their slide (sheetFrame).
     const fade = (shown: number) => { panel.style.opacity = String(shown); scrim.style.opacity = String(shown); };
@@ -447,11 +458,13 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     sheetEffect = tween(ms('--dur-reduced-in'), fade, { curve: ease.lin, done: clearSheet });
   }
   const wideChoice = () => matchMedia('(min-width: 900px)').matches;
-  function sheetFrame(offset: number) {
-    sheetOffset = offset;
+  function sheetFrame(at: number) {
+    sheetOffset = at;
+    // Pixel: the finger moves it freely; alone it stands in three places on its way out, and the dark behind it never fades.
+    const steps = pixel() && !off(), offset = steps && !pull ? [1, .4, .08].find(step => at >= step) ?? 0 : at;
     panel.style.transform = `translate${wideChoice() && choice !== 'confirm' ? 'X' : 'Y'}(${offset * 100}%)`;
     // Opacity on the scrim only: the compositor fades it, and no descendant of the overlay restyles.
-    scrim.style.opacity = String(Math.min(1, Math.max(0, 1 - offset)));
+    scrim.style.opacity = steps ? '' : String(Math.min(1, Math.max(0, 1 - offset)));
   }
   function clearSheet() {
     sheetOffset = 0; panel.style.removeProperty('transform'); panel.style.removeProperty('opacity'); scrim.style.removeProperty('opacity');
@@ -467,6 +480,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     sheetEffect?.cancel(); panel.style.removeProperty('opacity'); pull = undefined;
     if (choice === 'people') d.remember(null);
     cancelPerson(); closing = true; sound('tick');
+    meeting?.(0, 150); meeting = undefined;
     const done = () => {
       clearSheet(); closing = poolOpen = false; choice = null; overlay.hidden = true; head.inert = body.inert = foot.inert = false;
       closeFromHistory = pendingBack = false;
@@ -637,8 +651,9 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   function stampKing(king: KingName, own = true) {
     const portrait = panelBody.querySelector<HTMLImageElement>(`[data-king="${king}"] .king-figure img`);
     const seal = match.querySelector<HTMLImageElement>(`[data-focus="${own ? 'king' : 'opponent'}"] .setup-seat-power > img`);
-    const strike = () => { sound('clink'); pulse('light'); if (seal) burst('dust', at(seal), { count: 4, ms: 200 }); };
+    const strike = () => { sound('clink'); pulse('light'); if (seal && (!choice || wideChoice())) burst('dust', at(seal), { count: 4, ms: 200 }); };
     if (reducedMotion()) { strike(); return; }
+    if (chosenKing(portrait, seal, strike)) return;
     if (portrait) tween(220, (_, t) => {
       const lift = Math.sin(t * Math.PI);
       portrait.style.transform = `translateY(${-8 * lift}px) scale(${1 + .14 * lift})`;
@@ -864,12 +879,13 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       event.preventDefault(); event.stopPropagation();
     };
     document.addEventListener('click', swallow, true); setTimeout(() => document.removeEventListener('click', swallow, true), ms('--dur-sheet-in') + 300);
+    if (!battle) dialog.dataset.starts = '';
     try { shut(); await d.onStart(battle ? battleDraft(draft) : draft, accepted); } finally { starting = false; }
   }
   return {
     element: dialog,
     open(source) {
-      opener = source; draw(); dialog.showModal(); heading.focus();
+      opener = source; draw(); dialog.showModal(); heading.focus(); kingsArrive(table);
       if (resumeAction === 'link' || resumeAction === 'name') {
         const action = resumeAction;
         resumeAction = undefined;
