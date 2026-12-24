@@ -40,7 +40,7 @@ export const TIMES = {
   // The ways between screens
   enter: t('way', 4, 320, 'heavy'),
   leave: t('way', 3, 260, 'heavy'),
-  rival: t('reaction', 2, 0),
+  rival: t('reaction', 2, 200, 'heavy'),
   slide: t('reaction', 2, 0),
   road: t('way', 4, 340),
   leaf: t('reaction', 2, 180),

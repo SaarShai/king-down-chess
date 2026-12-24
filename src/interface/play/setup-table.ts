@@ -14,6 +14,7 @@ import { cardSummary, homeText, type Art } from './home';
 import { levelPill } from './level-pill';
 import './oak/rivals.css';
 import { ms } from './motion';
+import { chosenKing, faceOff } from '../motion/screens';
 import { at, burst, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
 import { previewRules, cardLocked, changeDraft, customSetupEnabled, DOUBLE_KINDS, FAIR_BAND_CARDS, kingChoices, rollBotKing, mvpOptions, mvpPanel, onlinePanelOptions, poolLetters, poolLocked, restorePanel, selectCard, selectPiece, shownKing, type GameOptions, type NewGameDraft, type PanelMemory } from './new-game';
 import { hasCards, hasPowers, onlineFailedLine, typeOfFlags, type GameType } from './saved';
@@ -224,10 +225,13 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     return true;
   }
   const ORDER: KingName[] = ['Flame', 'Frost', 'Shadow', 'Mud', 'Stratus', 'Spirit'];
+  let swipe = 0;
   /** A swipe on a king steps to the next king that can play now, greyed kings left out. */
   function stepKing(own: boolean, step: 1 | -1) {
     const from = ORDER.indexOf(seatKing(own));
-    for (let i = 1; i < ORDER.length; i++) if (pickKing(own, ORDER[(from + step * i + ORDER.length * i) % ORDER.length])) { pulse('light'); return; }
+    swipe = step;
+    for (let i = 1; i < ORDER.length; i++) if (pickKing(own, ORDER[(from + step * i + ORDER.length * i) % ORDER.length])) { pulse('light'); break; }
+    swipe = 0;
   }
 
   function openControl(label: string, name: Choice, className = '') {
@@ -372,7 +376,9 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     else summary.textContent = draft.setup !== 'pieces' ? row : manual ? 'Arrange your back row' : `Both sides get the same ${random}back row`;
     heading.textContent = text.newGame;
     // Two kings face to face: yours on the left, the rival on the right; press or swipe a king to change it (lead, 24 December).
+    const meet = choice ? undefined : faceOff(match);
     match.replaceChildren(seat(mine, true), el('span', 'setup-vs', 'VS'), seat((mine ^ 1) as Color, false));
+    meet?.(swipe);
     // Cards can rule out a king that the player chose, for either side. The choice returns when cards go off.
     const label = (king: KingChoice, side: number) => `${kingLabel(king.king, side as Color)} · ${POWER_NAME[king.power]}`;
     const swapped = (chosen: KingChoice | null | undefined, side: number) => {
@@ -414,7 +420,10 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     if (next === 'confirm') showSetupChoice(next, key);
     else d.openView(() => showSetupChoice(next, key));
   }
+  /** The kings as they stood when a list opened: a new one walks up when the list goes. */
+  let meeting: ReturnType<typeof faceOff> | undefined;
   function showSetupChoice(next: Choice, source: string, showPool = false) {
+    if (!choice) meeting = faceOff(match);
     const focusPool = next === 'more' && (showPool || poolOpen);
     if (closing) sheetEffect?.finish();
     if (choice === 'people') d.remember(null);
@@ -463,6 +472,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     sheetEffect?.cancel(); panel.style.removeProperty('opacity'); pull = undefined;
     if (choice === 'people') d.remember(null);
     cancelPerson(); closing = true; sound('tick');
+    meeting?.(0, 150); meeting = undefined;
     const done = () => {
       clearSheet(); closing = poolOpen = false; choice = null; overlay.hidden = true; head.inert = body.inert = foot.inert = false;
       closeFromHistory = pendingBack = false;
@@ -633,8 +643,9 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   function stampKing(king: KingName, own = true) {
     const portrait = panelBody.querySelector<HTMLImageElement>(`[data-king="${king}"] .king-figure img`);
     const seal = match.querySelector<HTMLImageElement>(`[data-focus="${own ? 'king' : 'opponent'}"] .setup-seat-power > img`);
-    const strike = () => { sound('clink'); pulse('light'); if (seal) burst('dust', at(seal), { count: 4, ms: 200 }); };
+    const strike = () => { sound('clink'); pulse('light'); if (seal && (!choice || wideChoice())) burst('dust', at(seal), { count: 4, ms: 200 }); };
     if (reducedMotion()) { strike(); return; }
+    if (chosenKing(portrait, seal, strike)) return;
     if (portrait) tween(220, (_, t) => {
       const lift = Math.sin(t * Math.PI);
       portrait.style.transform = `translateY(${-8 * lift}px) scale(${1 + .14 * lift})`;

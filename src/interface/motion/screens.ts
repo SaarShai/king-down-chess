@@ -2,7 +2,7 @@
  * Sheets, pages and the small events outside the match. Each function gets the page in its final state and shows how it came
  * to be so. Pixel only draws a few poses; where Paper has an approved motion the caller keeps it (these return false).
  */
-import { glide, pixel, poses, settle, still, unit, type Pose } from './play';
+import { off, glide, pixel, poses, settle, still, unit, type Pose } from './play';
 
 /** A sheet or a dialog comes up from the edge below it, in two steps. */
 export function rise(panel: HTMLElement): boolean {
@@ -70,6 +70,42 @@ export function heartLost(row: HTMLElement, left: number): void {
       glide(part, 'heart', [{ transform: 'none', clipPath: inset }, { transform: `translate(${side * 7}px, 16px) rotate(${side * 24}deg)`, clipPath: inset, opacity: 0 }], { done });
     }
   }
+}
+
+/** The drawn picture of a king: the skin puts its own over the file of the page. */
+const drawn = (king: HTMLImageElement) => /url\("?([^")]+)"?\)/.exec(getComputedStyle(king).content)?.[1] ?? king.src;
+const stages = (row: Element) => [...row.querySelectorAll('.setup-figure')];
+/**
+ * New game: the king you chose walks up from his own side and faces the other. The king before him stays until the new
+ * picture is here, so the stage is never empty. After a swipe he comes from where the finger came. Call it before the row
+ * is drawn again; call the answer after.
+ */
+export function faceOff(row: Element): (swipe: number, wait?: number) => void {
+  const before = stages(row).map(stage => stage.querySelector<HTMLImageElement>('.king-portrait'));
+  return (swipe, delay = 0) => {
+    if (off() || typeof Image === 'undefined') return;
+    stages(row).forEach((stage, i) => {
+      const king = stage.querySelector<HTMLImageElement>('.king-portrait'), old = before[i];
+      if (!king || !old || king.src === old.src) return;
+      const side = swipe || (i ? 1 : -1), picture = new Image();
+      const come = () => {
+        if (!old.isConnected || old.parentElement !== stage) return;
+        old.remove(); king.style.removeProperty('visibility');
+        if (pixel()) poses(king, [{ x: side * 9 }, { x: side * 3, y: -2 }], { delay });
+        else glide(king, 'rival', [{ transform: `translateX(${side * 26}px)`, opacity: .4 }, { transform: 'none', opacity: 1 }], { delay });
+      };
+      settle(old); stage.prepend(old); king.style.visibility = 'hidden';
+      picture.src = drawn(king);
+      void Promise.race([picture.decode().catch(() => {}), new Promise(done => setTimeout(done, 400))]).then(come);
+    });
+  };
+}
+/** New game: the king jumps once under the finger that chose him in the list, and his power lands with a knock. */
+export function chosenKing(portrait: Element | null, seal: Element | null, strike: () => void): boolean {
+  if (!pixel() || off()) return false;
+  if (portrait) poses(portrait, [{ y: -4 }, { y: -2 }]);
+  if (seal) poses(seal, [{ y: -4 }, { y: -2 }], { done: strike });
+  return true;
 }
 
 /** New game: the next rival stands up when he is the one you will meet. */
