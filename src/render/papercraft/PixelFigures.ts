@@ -263,6 +263,7 @@ class PixelFigures implements PixelStage {
     if (p instanceof Figure && p.swing && !p.swing.landed) {
       p.swing.landed = true;
       p.swing.time = 0;
+      p.player?.contact();
       p.requestRender();
     }
   }
@@ -611,6 +612,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
         scratch.copy(to);
         scratch.x -= swing.side * reach * (1-step);
         scratch.z += swing.offsetZ * TILE_SIZE * (1-step);
+        if (live) foot.y = to.y; // his own drawing leaves the ground, not his foot
         scratch.y = foot.y;
         foot.lerp(scratch, live ? live.near : landed ? 1 : THREE.MathUtils.smoothstep(t,.1,.98));
       }

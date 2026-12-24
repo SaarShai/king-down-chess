@@ -100,7 +100,7 @@ export interface CastPose {
   /** A fall: struck white, and how much of him is gone. */
   white: boolean; gone: number;
 }
-type Move = { kind: 'walk' | 'tail' | 'hit' | 'fall' | 'ready'; reel: Reel; t: number; rate: number; end: number; ground: boolean }
+type Move = { kind: 'walk' | 'tail' | 'hit' | 'fall' | 'ready'; reel: Reel; t: number; rate: number; end: number; ground: boolean; struck?: boolean }
   | { kind: 'blow'; reel: Reel; blow: Blow; t: number; lead: number; follow: number; landed: boolean };
 
 /** One figure on the board. */
@@ -151,12 +151,12 @@ export class CastPlayer {
   contact(): void { if (this.move?.kind === 'blow' && !this.move.landed) { this.move.landed = true; this.move.t = 0; } }
   /** He takes a blow and stays. */
   hit(rate = 1): boolean { return this.play('hit', rate); }
-  /** He is taken. `rate`: the game's pace. `within`: all of it in this time, and it waits for its end there. */
+  /** He is taken. `rate`: the game's pace. `within`: nobody struck him; he gives himself up, and all of it takes this time. */
   fall(rate = 1, within?: number): boolean {
     const reel = this.reels.get('fall'); if (!reel) return false;
     const end = Math.min(FALL_MS, reel.ms);
     this.loop = undefined;
-    this.move = { kind: 'fall', reel, t: 0, rate: within ? Math.max(1, end / within) : rate, end: within ? Math.max(end, within) : end, ground: true };
+    this.move = { kind: 'fall', reel, t: 0, rate: within ? Math.max(1, end / within) : rate, end: within ? Math.max(end, within) : end, ground: true, struck: !within };
     return true;
   }
   private play(kind: 'hit', rate: number): boolean {
@@ -246,7 +246,7 @@ export class CastPlayer {
     const { t, end } = move, fall = move.kind === 'fall';
     const at = Math.min(t, reel.ms - .02);
     return { ...still, cell: reel.cell(at, half), x: move.kind === 'walk' || move.kind === 'tail' ? 0 : reel.foot(at, 1), y: move.ground ? reel.foot(at, 2) : 0,
-      white: fall && t < FALL_FLASH_MS, gone: fall ? clamp((t - end + FALL_BREAK_MS) / FALL_BREAK_MS) : 0 };
+      white: !!move.struck && t < FALL_FLASH_MS, gone: fall ? clamp((t - end + FALL_BREAK_MS) / FALL_BREAK_MS) : 0 };
   }
   /** Which way a taken or a pushed figure goes in its own drawing: 1 along its look, -1 back, 0 neither. */
   push(kind: 'hit' | 'fall'): number {
