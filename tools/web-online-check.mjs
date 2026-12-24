@@ -284,7 +284,7 @@ export async function main() {
           res.removeHeader('Cache-Control'); res.setHeader('Content-Type', 'text/javascript'); res.end('// query variant'); return;
         }
         if (path.startsWith('/api/')) record({ event: 'probe', marker: req.headers.authorization?.replace(/^Bearer /, ''), client: req.headers['x-fixture-tab'], version: old ? 'dev' : workerVersions.get(served), url: req.url });
-        if (slowInstall && path === '/ui/pieces/pawn-w.webp') {
+        if (slowInstall && path === '/ui/pixel/pawn-w.webp') { // a file of the install: Pixel's stills install, Paper's load on choice
           record({ event: 'upgrade-install-held' });
           await new Promise(done => setTimeout(done, 12_000));
         }

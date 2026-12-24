@@ -313,6 +313,8 @@ const cases = {
     check(await page.evaluate(() => document.activeElement?.matches('.play-home .home-guide')), `Back to Home moves the focus to the Guide button: ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
   },
   async home_art(page, context, check) {
+    // The painted stills of Paper: Pixel is the default look since 24 December.
+    await context.addInitScript(() => { try { if (!localStorage.getItem('kingdown.board-style')) localStorage.setItem('kingdown.board-style', 'paper'); } catch {} });
     let blocked = 0; const films = [];
     await context.route('**/ui/pieces/*.webp', r => { blocked++; return r.abort(); });
     page.on('request', r => { if (/\.mp4$/.test(new URL(r.url()).pathname)) films.push(r.url()); });
@@ -968,6 +970,8 @@ const cases = {
     letGo(); check(await page.waitForFunction(() => document.body.dataset.page === 'join' && !document.querySelector('.people-loading, .play-home, .play-result')).then(() => true, () => false), 'the invite page opens after the load');
   },
   async rematch_art(page, context, check) {
+    await context.addInitScript(() => { try { if (!localStorage.getItem('kingdown.board-style')) localStorage.setItem('kingdown.board-style', 'paper'); } catch {} }); // Paper's stills fail here: Pixel is the default look
+
     // Rematch must request a king still that the first game does not use. A rematch keeps both kings and changes sides
     // (main.ts), so it needs the other still of each king. Two equal kings have both stills from the first game, and
     // then no request is sure: the Bot gets a king that is not the player's king.

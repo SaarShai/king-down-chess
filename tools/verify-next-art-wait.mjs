@@ -73,6 +73,7 @@ async function checkStreamedRook(browser, device) {
     });
     await page.route(/\/ui\/pieces\//, async route => { await holdStills; await route.continue(); });
     await page.route(/\/character-runtime\//, route => route.abort());
+    await page.addInitScript(() => { try { if (!localStorage.getItem('kingdown.board-style')) localStorage.setItem('kingdown.board-style', 'paper'); } catch {} }); // Paper's figures: Pixel is the default look
     await page.addInitScript(observeBoard, 'figures');
     await page.addInitScript(pattern => {
       localStorage.setItem('kingdown.save', JSON.stringify({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', coords: true, link: null, daily: null, resigned: null, skill: 'beginner', sound: false, pace: 'off' }));
@@ -158,6 +159,7 @@ for (const [name, engine, device] of [
         if (fault === 'failure') return route.abort();
         await hold; await route.continue();
       });
+      await page.addInitScript(() => { try { if (!localStorage.getItem('kingdown.board-style')) localStorage.setItem('kingdown.board-style', 'paper'); } catch {} }); // Paper's stills: Pixel is the default look
       await page.addInitScript(observeBoard, pieces);
       const press = locator => name === 'phone' ? locator.tap() : locator.click();
       try {

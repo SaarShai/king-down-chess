@@ -154,8 +154,9 @@ it('dev-gates power-user New Game customizers behind ?custom=1 and hides Vibrati
   expect(customSetupEnabled('?custom=0')).toBe(false);
   expect(customSetupEnabled('?custom=1')).toBe(true);
   expect(customSetupEnabled('?foo=bar&custom=1')).toBe(true);
-  // Option A: Papercraft is the default; ?board=painted / ?board=classic and the Classic style turn it off; no WebGL2 draws Classic.
-  expect(shownBoardStyle('')).toBe('paper');
+  // Pixel is the default (24 December); a stored Papercraft or Classic style stays. ?board=painted / ?board=classic and the Classic style turn Papercraft off; no WebGL2 draws Classic in its place.
+  expect(shownBoardStyle('')).toBe('pixel');
+  expect(shownBoardStyle('', undefined, false)).toBe('pixel');
   expect(shownBoardStyle('', 'paper', true)).toBe('paper');
   expect(shownBoardStyle('', 'classic', true)).toBe('classic');
   expect(shownBoardStyle('', 'paper', false)).toBe('classic');
