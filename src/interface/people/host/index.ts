@@ -2,7 +2,7 @@
 import { profilePortrait } from './portrait';
 import type { Client } from '../../../account/client';
 import { userOf, type User } from '../../../account/account';
-import { AUTH_KEY, sessionKey, type AccountSession } from '../../../account/session';
+import { AUTH_KEY, CALLBACK_FIELDS, SIGN_IN_FLOW_KEY, sessionKey, type AccountSession } from '../../../account/session';
 import { handleProblem, type Icon } from '../../../account/profile';
 import type { CreateOptions, InvitationRow, View } from '../../../match/protocol';
 import { DEFAULT_OPTIONS } from '../../../match/setup';
@@ -74,7 +74,19 @@ export interface HostOptions {
   /** The tab's provider flow record. */
   tab?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 }
+/** Blocked storage stops the account code before it reads a provider's return: take the return fields out of the address first. */
+function clearReturnWhenBlocked(options: HostOptions) {
+  try { (options.storage ?? localStorage).getItem(AUTH_KEY); (options.tab ?? sessionStorage).getItem(SIGN_IN_FLOW_KEY); return; } catch { /* Blocked: no return can finish. */ }
+  try {
+    const url = new URL(location.href), fragment = new URLSearchParams(url.hash.slice(1));
+    if (!CALLBACK_FIELDS.some(key => url.searchParams.has(key) || fragment.has(key))) return;
+    for (const key of CALLBACK_FIELDS) url.searchParams.delete(key);
+    if (CALLBACK_FIELDS.some(key => fragment.has(key))) url.hash = '';
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+  } catch { /* The address stays. */ }
+}
 export function onlineHost(options: HostOptions) {
+  clearReturnWhenBlocked(options);
   const storage = options.storage ?? localStorage;
   const app = options.app ?? inApp, tab = options.tab ?? sessionStorage;
   // The guest seat (docs/specs/guest-friend-links). It never sets `session`, `profile` or `views`, so Home stays as for a signed-out player.
