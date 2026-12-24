@@ -1334,6 +1334,7 @@ function openNewGame(source: HTMLElement, opts: { opponent?: 'computer' | 'perso
         const met = meeting();
         await shell.closeLayer();
         if (shell.route !== startRoute) { met?.end(); return; }
+        met?.watch();
         if (replacement() !== acceptedSave) {
           met?.end();
           if (startPlace === 'play') home();

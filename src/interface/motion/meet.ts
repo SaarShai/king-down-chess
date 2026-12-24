@@ -27,6 +27,8 @@ export interface Meeting {
   open(): Promise<void>;
   /** The match does not come: the page goes. Nothing happens after `open`. */
   end(): void;
+  /** New game is closed: from here Back ends the meeting at once, not when the match has loaded. */
+  watch(): void;
 }
 let held: Meeting | undefined;
 /** The meeting that Start game left on the screen, once. */
@@ -52,8 +54,9 @@ export function hold(page: HTMLElement): boolean {
   let state: 'waits' | 'opens' | 'over' = 'waits', breath = 0;
   // A slow phone needs longer for the match: the kings breathe in turn, so the page never looks frozen.
   const alive = setInterval(() => poses(kings(page)[breath++ % 2], [{ y: 1 }, { y: 1 }, { y: 1 }]), 6 * POSE);
-  const limit = setTimeout(() => { if (state === 'waits') over(); }, 15000);
-  const over = () => { state = 'over'; clearInterval(alive); clearTimeout(limit); shield.remove(); page.remove(); };
+  const limit = setTimeout(() => end(), 15000);
+  const end = () => { if (state === 'waits') over(); };
+  const over = () => { state = 'over'; removeEventListener('popstate', end); clearInterval(alive); clearTimeout(limit); shield.remove(); page.remove(); };
   held = {
     async open() {
       if (state !== 'waits') return;
@@ -67,7 +70,7 @@ export function hold(page: HTMLElement): boolean {
       if (!pressed) await door(page, vs, true);
       over();
     },
-    end() { if (state === 'waits') over(); },
+    end, watch() { addEventListener('popstate', end); },
   };
   return true;
 }
