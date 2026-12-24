@@ -4242,6 +4242,8 @@ function pressResource(res: Resource) {
   if (ended) return; // after the end the result card keeps its place (reading decision 21)
   gameHelp?.close(); skipBoard();
   if (ended) return; // the last reply can end the game inside skipBoard: the result keeps its place (decision 129)
+  // A power that only explains itself closes with the press that opened it.
+  if (shown === res && res.subject.kind === 'power' && (res.side === cpu() || !res.key)) { closeShown(res); return; }
   clearChoice();
   reading = 'normal'; shown = res;
   const reason = res.side === player && res.card != null && res.key ? refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() },
