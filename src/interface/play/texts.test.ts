@@ -46,7 +46,7 @@ it('identifies the missing reserve, a full back rank, and a card still waiting f
   const lost = Array(32).fill(0); lost[P] = 1; game.load({ ...game.pos, lost });
   expect(cardCondition(draft, 'Salvation')).toBe('Pawns and Guards cannot return.');
   lost[A] = 1; game.load({ ...game.pos, lost });
-  expect(cardCondition(draft, 'Salvation')).toBe('Needs an empty square on your back rank.');
+  expect(cardCondition(draft, 'Salvation')).toBe('Needs an empty square on your first row.');
 });
 
 it('omits empty result stats and shows elapsed time for short played games', () => {
@@ -75,7 +75,7 @@ it('names a power use and its active effect with the turn that ends it', () => {
   const draft = new DraftTurn(game); draft.arm('freeze');
   const [freeze] = draft.at(parseSq('a6'), parseSq('a6')); draft.stage(freeze);
   expect(sentence(game.pos, freeze)).toBe('You use Freeze. The Knight on a6 cannot move on its next turn; it still attacks.');
-  expect(sentence(game.pos, freeze, true, true)).toMatch(/^The opponent plays Freeze\. Your Knight on a6/);
+  expect(sentence(game.pos, freeze, true, true)).toMatch(/^The rival plays Freeze\. Your Knight on a6/);
   expect(effectLines(draft.position, game.context)).toEqual(['Frozen: Bot’s Knight on a6 cannot move on Bot’s next turn.']);
   draft.commit();
   expect(effectLines(game.pos, game.context)).toEqual(['Frozen: Bot’s Knight on a6 cannot move on this turn.']);
@@ -84,7 +84,7 @@ it('names a power use and its active effect with the turn that ends it', () => {
 it('uses the approved opponent form and correct articles for changed types', () => {
   const game = new Game('RNBQKBNR'); game.load(game.context.fromFen('7k/8/8/8/8/8/8/KANO4 w - - 0 1'));
   for (const [from, name] of [[1, 'Archer'], [2, 'Knight'], [3, 'Ogre']] as const) {
-    expect(sentence(game.pos, { from, to: from + 8, captures: [] }, true)).toBe(`The opponent's ${name} moves from ${['', 'b1', 'c1', 'd1'][from]} to ${['', 'b2', 'c2', 'd2'][from]}.`);
+    expect(sentence(game.pos, { from, to: from + 8, captures: [] }, true)).toBe(`The rival's ${name} moves from ${['', 'b1', 'c1', 'd1'][from]} to ${['', 'b2', 'c2', 'd2'][from]}.`);
   }
   expect(sentence(game.pos, { from: 4, to: 4, captures: [], power: 'salvation', drop: A })).toBe('You use Salvation. Your lost Archer returns on e1.');
   expect(sentence(game.pos, { from: 1, to: 9, captures: [], promo: O })).toContain('becomes an Ogre');
@@ -131,7 +131,7 @@ it('special actions use the exact result forms for both mover sides', async () =
   ] as const) {
     const frame = diagramFor({ kind: 'piece', type }).frames[0]; expect(sentence(frame.before, frame.move!)).toBe(expected);
     const dark = diagramFor({ kind: 'piece', type }, 1).frames[0];
-    expect(sentence(dark.before, dark.move!, true)).toContain(type === O ? "the opponent's Ogre" : "The opponent's");
+    expect(sentence(dark.before, dark.move!, true)).toContain(type === O ? "the rival's Ogre" : "The rival's");
   }
   const death = diagramFor({ kind: 'power', id: 'DeathTouch' }).frames[0];
   expect(sentence(death.before, death.move!)).toBe('Your King stays on c2 and captures the Pawn on c4.');
@@ -147,7 +147,7 @@ it('all released card effects name their real result and Mirror names the copied
     MirrorB: 'Mirror as Freeze', Firewall: 'Your pieces cannot be captured', EarthQuake: 'The Guard on d3 moves to e3; The Pawn on c4 moves to c5',
     Burn: 'Your Archer captures the Pawn on d4 and ends on d4', FireStarter: 'Your Ogre captures the Rook on b8 and ends on b8',
     Control: 'Your Ogre moves from b2 to b4', Rally: 'Your Pawn moves from b2 to b3', MorphP: 'The Pawn on c3 becomes a Knight and stays on c3',
-    Mimic: 'Your Ogre moves from b2 to c4', Vault: 'Your Rook moves from b1 to b4', Curse: "The opponent's Knight moves from c3 to d4", SkyLift: 'Your Archer ends on d4 and your Ogre ends on b2',
+    Mimic: 'Your Ogre moves from b2 to c4', Vault: 'Your Rook moves from b1 to b4', Curse: "The rival's Knight moves from c3 to d4", SkyLift: 'Your Archer ends on d4 and your Ogre ends on b2',
   };
   for (const card of RELEASED_CARDS) {
     const frame = diagramFor({ kind: 'card', id: card.id }).frames[0];
@@ -167,7 +167,7 @@ it('effect ends follow the marked piece through movement, capture and held turns
   const first = demo.rules.makeMove(mark.after, demo.rules.legalMoves(mark.after).find(m => !m.pass)!);
   const reply = demo.rules.legalMoves(first).find(m => !m.power && !m.pass)!;
   const after = demo.rules.makeMove(first, reply);
-  expect(effectEndLines(demo.rules, first, reply, after)).toEqual(["Freeze ends; the opponent's Knight can move again."]);
+  expect(effectEndLines(demo.rules, first, reply, after)).toEqual(["Freeze ends; the rival's Knight can move again."]);
   const captured = { from: parseSq('c2'), to: parseSq('c4'), captures: [parseSq('c4')] };
   expect(effectEndLines(demo.rules, first, captured, demo.rules.makeMove(first, captured)).join(' ')).toContain("Knight on c4 leaves the board");
   const ward = diagramFor({ kind: 'power', id: 'IceWall' }), wall = ward.frames[0].after;
@@ -197,7 +197,7 @@ it('Haste holds an effect until the pass for either viewer side', async () => {
  for(const side of [0,1] as const){const demo=diagramFor({kind:'power',id:'Haste'},side),kings=[...demo.rules.rules.kings] as [typeof demo.rules.rules.kings[0],typeof demo.rules.rules.kings[1]];kings[side^1]={king:'Frost',power:'IceWall'};
   const rules=new GameRules({...demo.rules.rules,kings}),sq=parseSq(side?'c4':'c5'),before=structuredClone(demo.frames[0].before);before.board[sq]=piece(R,(side^1) as 0|1);before.marks=side?[{sq},undefined]:[undefined,{sq}];
   const move=rules.legalMoves(before).find(m=>m.power==='haste'&&m.from===demo.frames[0].move!.from&&m.to===demo.frames[0].move!.to)!;const held=rules.makeMove(before,move);
-  expect(effectEndLines(rules,before,move,held,side)).toEqual([]);const pass=rules.legalMoves(held).find(m=>m.pass)!;expect(pass).toBeTruthy();expect(effectEndLines(rules,held,pass,rules.makeMove(held,pass),side)).toEqual([`Ice Wall ends for the opponent's Rook on ${side?'c4':'c5'}.`]);
+  expect(effectEndLines(rules,before,move,held,side)).toEqual([]);const pass=rules.legalMoves(held).find(m=>m.pass)!;expect(pass).toBeTruthy();expect(effectEndLines(rules,held,pass,rules.makeMove(held,pass),side)).toEqual([`Ice Wall ends for the rival's Rook on ${side?'c4':'c5'}.`]);
  }
 });
 
@@ -270,7 +270,7 @@ it('says "their" in a puzzle, where no king has a name', () => {
   expect(theirWords('Check: Bot’s Queen on d3 attacks your King on b3.')).toBe('Check: their Queen on d3 attacks your King on b3.');
   expect(theirWords('Your Pawn moves. Bot’s Rook captures.')).toBe('Your Pawn moves. Their Rook captures.');
   expect(theirWords('It looked safe, but Bot had a card for it.')).toBe('It looked safe, but the opponent had a card for it.');
-  for (const line of Object.values(opponentLines)) expect(theirWords(line)).toMatch(/^(The opponent|Their|Pieces next to their)\b/);
+  for (const line of Object.values(opponentLines)) expect(theirWords(line)).toMatch(/^(The rival|Their|Pieces next to their)\b/);
 });
 
 it('names the king across the board in every line of a match', () => {

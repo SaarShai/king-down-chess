@@ -345,7 +345,7 @@
       },
       {
         "label": "Special",
-        "text": "Both on your home rank: it swaps with your King at any distance."
+        "text": "Both on your first row: it swaps with your King at any distance."
       }
     ],
     "watchOut": "A Maester never swaps your pawn onto rank 1 or 8.",
@@ -373,7 +373,7 @@
           {
             "fen": "7k/6p1/8/8/8/8/8/M2K4 b - - 1 1",
             "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
-            "caption": "The Maester swaps with its King on the home rank.",
+            "caption": "The Maester swaps with its King on the first row.",
             "trace": [
               "d1",
               "a1"
@@ -436,8 +436,8 @@
         ]
       }
     ],
-    "contractDigest": "fe81befd131cb3df33699b79c0e4c727b0c0b1ecaf26855caa1f7fd32848863c",
-    "copyDigest": "53ce533a214d98f99a64dafe308acc8e7b9d4178c00452e1a46ae9ecd2bc6541"
+    "contractDigest": "76f68ec39cac551d328f9d1689b41a9e969b99c634a26a87bf50334c9465eaa9",
+    "copyDigest": "7df310bc2f8173dd2b949ec9085bb69af6ca822a45185ddfb4d32cb9b499640a"
   },
   {
     "id": "piece/L",
@@ -1487,7 +1487,7 @@
           {
             "fen": "7k/6p1/8/8/3N4/8/8/K7 b - - 1 1 u1.0/md4w",
             "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
-            "caption": "End turn. The Knight keeps its shield for the opponent’s turn.",
+            "caption": "End turn. The Knight keeps its shield for the rival’s turn.",
             "trace": [
               "a1"
             ],
@@ -1546,7 +1546,7 @@
         ]
       }
     ],
-    "contractDigest": "5f3b5d46139c4119fe950a07e756d5d61a1b6253c3892f8581218a17e94e742b",
+    "contractDigest": "12ae615305203a7c0c14f9c6a6de065ee4b0e403333bbcab3440f81d0d2ee01d",
     "copyDigest": "ff68dc13034d7e9d928a1f5163c80853cf7d86454f0c450d75c097e67c87eecc"
   },
   {
@@ -1773,14 +1773,14 @@
       },
       {
         "label": "Pawns",
-        "text": "A pawn cannot land on your back rank."
+        "text": "A pawn cannot land on your first row."
       },
       {
         "label": "Turn",
         "text": "Flight is your whole move for the turn."
       }
     ],
-    "watchOut": "Flight never crosses into the enemy half. A pawn cannot land on your back rank.",
+    "watchOut": "Flight never crosses into the enemy half. A pawn cannot land on your first row.",
     "demos": [
       {
         "kind": "signature",
@@ -1868,7 +1868,7 @@
       }
     ],
     "contractDigest": "4f5ad9bc3fcc4b683414d8a323311cd4acb97e73034fffb3c28b807409ccea63",
-    "copyDigest": "fb5a41d58a8ceee046e4df07c6acd39bdc132ada559603eb45c14db6ee0d0b11"
+    "copyDigest": "f810b11097f9cdb3fdb403a5651c57190c0e3e14a5558e1da1ba51856631f463"
   },
   {
     "id": "power/Sacrifice",
@@ -1984,7 +1984,7 @@
       },
       {
         "label": "Lasts",
-        "text": "Your opponent’s next turn only."
+        "text": "Your rival’s next turn only."
       }
     ],
     "watchOut": "A frozen piece still attacks. You cannot play Freeze while your King is in check.",
@@ -2085,7 +2085,7 @@
       }
     ],
     "contractDigest": "efee566c679e79ae74e1e7f798e723728e8a631ef7000be1e25edb5bd19b8fd1",
-    "copyDigest": "18ab5c6bd83b0e80cab3c0fc583dcb7a9cbf54caa926ff119d90d754fc528787"
+    "copyDigest": "54fca989570e22de1a17f58bbda71acc12df374b1de286320b749e8ac3d433d6"
   },
   {
     "id": "card/Strike",
@@ -2208,7 +2208,7 @@
       },
       {
         "label": "Pawns",
-        "text": "A pawn cannot land on your back rank."
+        "text": "A pawn cannot land on your first row."
       }
     ],
     "watchOut": "Back on its start rank, a pawn can step 2 squares again.",
@@ -2299,7 +2299,7 @@
       }
     ],
     "contractDigest": "878d39db9e63d4c27da85af4091201a2aba1d76a996238cb68a491d01faa9039",
-    "copyDigest": "53e95a414bc290135d8e3b6917ff964d5811acd7b3d9e31996833bfba3ee3e22"
+    "copyDigest": "f49003dbbf9e9631b733b14a5a626eba52695c48ac11ebdfbf74516e420f20cc"
   },
   {
     "id": "card/Sacrifice",
@@ -2407,7 +2407,7 @@
   },
   {
     "id": "card/Salvation",
-    "headline": "A piece you lost earlier returns to an empty square of your back rank.",
+    "headline": "A piece you lost earlier returns to an empty square of your first row.",
     "facts": [
       {
         "label": "Returns",
@@ -2415,14 +2415,14 @@
       },
       {
         "label": "Where",
-        "text": "Any empty square of your back rank."
+        "text": "Any empty square of your first row."
       },
       {
         "label": "Check",
         "text": "The returned piece can give check at once."
       }
     ],
-    "watchOut": "A lost pawn or Guard never returns. Only your back rank is open to it.",
+    "watchOut": "A lost pawn or Guard never returns. Only your first row is open to it.",
     "demos": [
       {
         "kind": "signature",
@@ -2446,7 +2446,7 @@
           {
             "fen": "7k/6p1/8/8/8/8/8/K1B5 b - - 1 1 u1.0/l",
             "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
-            "caption": "A lost Bishop returns to an empty square on the home rank.",
+            "caption": "A lost Bishop returns to an empty square on the first row.",
             "trace": [
               "c1"
             ],
@@ -2482,7 +2482,7 @@
           {
             "fen": "7k/6p1/8/8/8/8/8/K7 w - - 0 1 lB",
             "legalDigest": "3e2b41cd38de8bcd6e1b3bf6cbdaabe6d1b23200438b047b96631e16c1bd5b00",
-            "caption": "Clear c1. The Bishop can return to the back rank.",
+            "caption": "Clear c1. The Bishop can return to the first row.",
             "trace": [
               "c1"
             ],
@@ -2505,12 +2505,12 @@
         ]
       }
     ],
-    "contractDigest": "b81e6cc27c6606f616d1aaf26e0a4c149ccebd8c46ad49b3af8e51e2beb0bc59",
-    "copyDigest": "0172f76aa5d695632727d929d999301cc2eb2e9c02eb644a41cb26da80fa24cf"
+    "contractDigest": "f4e87e63ddc4881633d51a9e8086c894cec4b7fc76bca9d3940f98505b032add",
+    "copyDigest": "f7d1621a897fa3ea63061758514f8e5da14b2be4fb541d18884b0bc427764906"
   },
   {
     "id": "card/Firewall",
-    "headline": "None of your pieces can be captured on your opponent’s next turn. Then you move.",
+    "headline": "None of your pieces can be captured on your rival’s next turn. Then you move.",
     "facts": [
       {
         "label": "Covers",
@@ -2563,7 +2563,7 @@
           {
             "fen": "7k/6p1/8/8/8/2R5/8/K7 b - - 1 1 u1.0/ma1wa",
             "legalDigest": "595a0ca74419b8ad41efbba9acb65f6add94a4ef6cd249998dad7a84c685a5f6",
-            "caption": "End turn. The shield covers the opponent’s turn.",
+            "caption": "End turn. The shield covers the rival’s turn.",
             "trace": [
               "a1"
             ],
@@ -2622,8 +2622,8 @@
         ]
       }
     ],
-    "contractDigest": "c3cc3193d34875d109e7f58c4ac63844691a62cde71d621da35baedab0148d0d",
-    "copyDigest": "98b176239e4720867a6892a3c8e883f1a445c4fdf0063f276099ed04e393818f"
+    "contractDigest": "3973ad31e11154733468328b14ed42074e20374aede49841cdb1e17b4aac0b52",
+    "copyDigest": "357bfec43f9589550eee12976716c15231bd589950122522952058cd1283924c"
   },
   {
     "id": "card/Burn",

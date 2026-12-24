@@ -33,7 +33,7 @@ const sharedRules: Record<string, string> = {
   Strike: 'Move a piece other than a pawn or King like a Queen. No capture. Use a normal move if it works.',
   Burn: 'One of your pieces captures like a Queen on d4, e4, d5 or e5. Not your pawns, Guard or King.',
   Firewall: 'You can still move. Nobody can capture your pieces on the next turn.',
-  Flight: 'Any piece but your King can fly to an empty square in your half. Pawns cannot land on your back rank.',
+  Flight: 'Any piece but your King can fly to an empty square in your half. Pawns cannot land on your first row.',
   Sacrifice: 'Replace a pawn with a piece you lost. You cannot bring back a King, pawn or Guard.',
 };
 // A passive power that also changes the King itself: the line for a player who asks about the King.
