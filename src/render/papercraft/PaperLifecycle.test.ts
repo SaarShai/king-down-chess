@@ -3,7 +3,7 @@
 // (a renderer-free host with the same piece / tick / flip / reduced-motion contract), the kit's paperkit-3d printers
 // (Canvas2D) and the character-runtime loader (network). Node has no DOM, so a small document and Image stand in too.
 import * as THREE from 'three';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlainMarks } from '../plain-marks';
 import type { BoardState } from '../effects/states';
 import type { RuntimeBank } from '../painted/character-runtime.mjs';
@@ -207,6 +207,8 @@ async function settle(scene: Fake, max = 600) {
   return max;
 }
 
+// The small stand-in figures have their own file. Here it is loaded, as on a Paper page (play/main.ts, warmStyleCode).
+beforeAll(async () => { await (await import('./StandIn')).smallFigures(); });
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }); });
 afterEach(() => { vi.useRealTimers(); hoisted.bankSet = null; vi.restoreAllMocks(); });
 

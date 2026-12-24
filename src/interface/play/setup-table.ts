@@ -282,7 +282,12 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     if (!staticSeat && opponent === 'computer') {
       // Swipe a king to change it; a press still opens the list. The redraw waits for the click, which the swipe eats.
       let down: { x: number; y: number } | undefined, swiped = false;
-      node.addEventListener('pointerdown', (event: Event) => { if (!(event instanceof PointerEvent)) return; down = { x: event.clientX, y: event.clientY }; swiped = false; });
+      node.addEventListener('pointerdown', (event: Event) => {
+        if (!(event instanceof PointerEvent)) return;
+        down = { x: event.clientX, y: event.clientY }; swiped = false;
+        // A finger stays with the king where it went down; a mouse does only with this, so its swipe can end anywhere.
+        node.setPointerCapture?.(event.pointerId);
+      });
       node.addEventListener('pointerup', (event: Event) => {
         if (!down || !(event instanceof PointerEvent)) return;
         const dx = event.clientX - down.x, dy = event.clientY - down.y;

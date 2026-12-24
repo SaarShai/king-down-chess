@@ -16,7 +16,7 @@ const byId = (id: string) => CLIPS.find(c => c.id === id)!;
 
 // The match's own tap, card press and staging, so that a clip shows only taps that work there.
 const file = new URL('../play/main.ts', import.meta.url), source = readFileSync(file, 'utf8');
-const names = ['tap', 'keepChosen', 'pressResource', 'stage', 'afterStage'];
+const names = ['tap', 'bite', 'keepChosen', 'pressResource', 'stage', 'afterStage'];
 const code = transformSync(file.pathname, parseSync(file.pathname, source).program.body
   .filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
 const noop = () => {};
@@ -27,7 +27,7 @@ function match(clip: Clip) {
     refuse: noop, asked: [], showChoice: (_square: number, options: unknown[]) => { if (!clip.beats.some(b => b[1][0] === '=')) throw new Error('the match asks which move'); scope.offered = scope.asked = options; }, cardCondition: noop, onlineActive: false, enemyRule: noop, PLAIN_KINGS: [], nameOf: noop, reading: 'normal', notice: '', gameHelp: null, arrangement: null, fault: null,
     resources: [], text: {}, sideText: {}, gameWords: (s: string) => s, readingText: {}, opponentLines: {}, saveBlocked: () => false, armedResource: () => null, lockedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop },
     armedCost: noop, armedStep: noop, cancelLine: noop, skipBoard: noop, clearChoice: noop, update: noop, announce: noop, cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop, playingAction: null, gauntletPrompt: false,
-    coach: null, endSeal: noop, cells: [], choice: [], arena: { tap: noop, target: noop }, trySpotlight: null, gauntletRun: null, freezeArmed: () => false, learningEntry: () => ({ short: '' }), drama: { staged: noop }, showSavedEdit: noop, refusalForTap: () => '',
+    coach: null, endSeal: noop, cells: [], choice: [], arena: { tap: noop, target: noop }, trySpotlight: null, gauntletRun: null, freezeArmed: () => false, dropping: false, pixel: () => false, learningEntry: () => ({ short: '' }), drama: { staged: noop }, showSavedEdit: noop, refusalForTap: () => '',
   };
   runInNewContext(code, scope); return { script, game, scope };
 }
