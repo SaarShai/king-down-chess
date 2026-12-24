@@ -80,7 +80,8 @@ try {
   savedAccess = (await pool.query('select enabled from public.web_account_access where singleton=true')).rows[0].enabled;
   await pool.query('update public.web_account_access set enabled=true where singleton=true');
   server = createServer((req, res) => { void (async () => {
-    if (signinSpeed && new URL(req.url, 'http://fixture').pathname === '/ui/pieces/pawn-w.webp') await new Promise(done => setTimeout(done, 12_000));
+    // The held file must be in the offline install (launchPublic, vite.config.ts), or nothing keeps the install busy.
+    if (signinSpeed && new URL(req.url, 'http://fixture').pathname === '/ui/pixel/pawn-w.webp') await new Promise(done => setTimeout(done, 12_000));
     await serveSite({ root: siteRoot, config: siteConfig, handler: app.handler }, req, res);
   })().catch(() => res.destroy()); });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
@@ -106,8 +107,6 @@ try {
   browser = await launch({ headless: true });
   if (!mechanics && !recovery && !desktop && !discovery && !stagingLogin && !signinSpeed) await checkErrorRecorder({ browser, origin, pool, root });
   const context = await browser.newContext({ viewport: { width: 1100, height: 1000 } });
-  // signin-speed holds a painted still of Paper on the server: name the style (Pixel is the default look).
-  if (signinSpeed) await context.addInitScript(() => { try { if (!localStorage.getItem('kingdown.board-style')) localStorage.setItem('kingdown.board-style', 'paper'); } catch {} });
   await context.addInitScript(({ origin, actor, token }) => { if (location.origin === origin && !localStorage.getItem('kingdown.auth')) localStorage.setItem('kingdown.auth', JSON.stringify({
     access_token: token, refresh_token: 'local-test-refresh', token_type: 'bearer', expires_in: 600, expires_at: Math.floor(Date.now() / 1000) + 600, user: { id: actor, aud: 'authenticated', role: 'authenticated', email: 'browser@example.invalid', app_metadata: { provider: 'google' }, user_metadata: {}, created_at: new Date().toISOString() },
   })); }, { origin, actor: actors[0], token: tokens[0] });

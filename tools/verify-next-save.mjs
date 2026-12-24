@@ -104,7 +104,7 @@ try {
     assert.deepEqual(resumed.rules.hands, [[], []], 'Continue keeps no cards');
     // Use the centre of the visible move guide so this exercises the board picker on a small screen.
     await page.getByRole('gridcell', { name: /^e1 / }).click();
-    const dot = page.locator('.turn-guides .guide-move[data-cell="12"] circle').first();
+    const dot = page.locator('.turn-guides .guide-move[data-cell="12"] > *').first(); // a circle, or blocks on the pixel board
     await dot.waitFor();
     const { x, y, width, height } = await dot.boundingBox();
     assert.ok(width > 0 && height > 0, 'e2 has a visible move dot');

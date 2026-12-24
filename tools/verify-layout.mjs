@@ -30,11 +30,13 @@ const browser = await launch();
 const evidence = [], faults = [];
 const check = (value, words) => { try { assert.ok(value, words); } catch (error) { faults.push(error); } };
 try {
-  for (const [width, height] of sizes) {
+  // Pixel is the first look; Paper's result has the painted crest.
+  for (const look of mode === 'result' ? ['pixel', 'paper'] : ['']) for (const [width, height] of sizes) {
     if (mode === 'result' && height === 200) continue;
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: true, serviceWorkers: 'block' });
     const page = await context.newPage();
     await page.clock.install({ time: new Date('2026-10-26T12:00:00Z') });
+    if (look) await page.addInitScript(look => localStorage.setItem('kingdown.board-style', look), look);
     if (mode !== 'title') await page.addInitScript(mode => {
       sessionStorage.setItem('kingdown.title-seen', '1');
       const fen = mode === 'result' ? '7k/6pp/8/8/8/R7/8/6MK w - - 0 1' : 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
@@ -64,8 +66,7 @@ try {
         return result && getComputedStyle(result).opacity === '1';
       }, null, { timeout: 5000 });
       await page.evaluate(() => document.fonts.ready);
-      const crest = card.locator('h3.crown-crest > img:not(.crown-victor)');
-      await crest.evaluate(image => image.decode());
+      if (look === 'paper') await card.locator('h3.crown-crest > img:not(.crown-victor)').evaluate(image => image.decode());
       const share = button(card, 'Share');
       await share.waitFor();
       assert.equal(await page.locator('.crown-ending').count(), 0, 'reduced motion skips the cinematic');
@@ -80,12 +81,13 @@ try {
           parts: [...emblems, ...content].map(node => ({ label: node.textContent.trim() || 'emblem', visible: node.checkVisibility(), box: box(node) })) };
       });
       const inside = (box, edge) => box.top >= edge.top - 1 && box.bottom <= edge.bottom + 1 && box.left >= edge.left - 1 && box.right <= edge.right + 1;
-      await shot(page, `${mode}-${width}x${height}`);
+      await shot(page, `${mode}-${look}-${width}x${height}`);
       // Linux can add one pixel to the line that mixes the number and its smaller label.
       if (width === 768 && height === 1024) check(layout.card.height <= layout.reader.height,
         'the tablet result needs no scrolling for the last pixel');
       check(inside(layout.card, layout.reader), `${width}×${height}: the chronicle card fits in the reader`);
-      check(layout.emblems === 1, `${width}×${height}: exactly one emblem even on a small phone`);
+      // Paper keeps its crest on every screen. Pixel drops its small emblem where the words need the room.
+      check(look === 'paper' ? layout.emblems === 1 : layout.emblems <= 1, `${width}×${height}: exactly one emblem even on a small phone`);
       // In the short portrait layout the cause shares a line with the totals.
       if (width > height || height > 635) {
         const drift = await card.evaluate(card => {
@@ -193,7 +195,7 @@ try {
       assert.equal(await page.evaluate(() => window.resultShared), 'I brought down the Shadow King in 1 move. Can you end him in one? Chess with monsters.');
       assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.jpg', bytes]);
       assertNoErrors(errors);
-      evidence.push({ width, height, ...layout });
+      evidence.push({ look, width, height, ...layout });
       await context.close();
       continue;
     }

@@ -2004,10 +2004,11 @@
 :root[data-skin='paper'][data-board-style=pixel] .play-game .play-result .kd-paper-diorama { translate: 0 5px; }
 :root[data-skin='paper'][data-board-style=pixel] .play-game .play-result .kd-paper-diorama :is(img, img[class]) { height: 92% !important; bottom: 9% !important; rotate: none !important; }
 :root[data-skin='paper'][data-board-style=pixel] .play-game .play-result .kd-paper-diorama :is([src*='/cheer-'], [src*='/greet-']):is(img, img[class]) { height: 117% !important; max-height: none; }
-/* A small phone on its side: the three numbers stay on one line, "14 captures" too. */
+/* The three numbers stay on one line, "14 captures" with large text too: equal columns, and a long word takes the room it needs. */
+:root[data-skin='paper'][data-board-style=pixel] .play-game .play-result-numbers { grid-template-columns: repeat(3, minmax(max-content, 1fr)); }
+:root[data-skin='paper'][data-board-style=pixel] .play-game .play-result-numbers p { white-space: nowrap; }
 @media (max-width: 700px) and (max-height: 430px) {
-  :root[data-skin='paper'][data-board-style=pixel] .play-game .play-result-numbers { grid-template-columns: repeat(3, auto); }
-  :root[data-skin='paper'][data-board-style=pixel] .play-game .play-result-numbers p { padding-inline: 3px; white-space: nowrap; }
+  :root[data-skin='paper'][data-board-style=pixel] .play-game .play-result-numbers p { padding-inline: 3px; }
   :root[data-skin='paper'][data-board-style=pixel] .play-game .play-result-numbers small { font-size: 12px !important; }
 }
 /* They stand on a row of the drawn board's stone, not on a torn paper strip. */
