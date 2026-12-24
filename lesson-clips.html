@@ -11,6 +11,10 @@
   button { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
   button:focus-visible { outline: 3px solid #ffd768; outline-offset: 2px; }
   canvas { display: block; margin: auto; image-rendering: pixelated; }
+  .steps { display: flex; justify-content: center; gap: 10px; padding-top: 12px; }
+  .steps[hidden] { display: none; }
+  .steps i { width: 12px; height: 12px; background: #4b5560; }
+  .steps i[data-on] { background: #ffd768; }
 </style>
 <main></main>
 <script type="module" src="/src/interface/clips/page.ts"></script>

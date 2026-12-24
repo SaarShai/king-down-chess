@@ -6,6 +6,7 @@ import { GameRules } from '../../game-rules';
 import { gameConfig, type GameMode } from '../../rules/game-config';
 import { K, S, colorOf, parseSq, typeOf, type CardName, type Move, type Position, type PowerName } from '../../rules/engine';
 import type { KingChoice } from '../../rules/rules';
+import { cardLender } from '../../render/effects/card-action';
 import { playLength } from './motion';
 
 /**
@@ -29,8 +30,8 @@ export interface Clip {
   stills?: readonly [number, number, number];
 }
 
-export interface Mark { from: number; to: number; selected?: number; armed?: boolean; moves: number[]; captures: number[]; sources: number[] }
-export interface Play { at: number; ms: number; mine: boolean; move: Move; before: Position; after: Position; /** the square of a strike that the shield stops, or of a frozen figure */ refused?: number; /** the time at its end in which a shield breaks */ melts?: number; /** the last capture of an open chain */ bite?: { from: number; to: number } }
+export interface Mark { from: number; to: number; selected?: number; /** who lends its move to the selected figure */ lender?: number; armed?: boolean; moves: number[]; captures: number[]; sources: number[]; /** the capture that comes next costs the selected figure too */ pays?: boolean }
+export interface Play { at: number; ms: number; mine: boolean; move: Move; before: Position; after: Position; /** the square of a strike that the shield stops, or of a frozen figure */ refused?: number; /** the time at its end in which a shield breaks */ melts?: number; /** friends beside the king that his power protects from now on */ shelters?: number[]; /** the last capture of an open chain */ bite?: { from: number; to: number } }
 export interface Tap { at: number; spot: string; square?: number }
 export interface Script { clip: Clip; rules: GameRules; start: Position; plays: Play[]; marks: Mark[]; taps: Tap[]; /** [ms, position] from the start to the end */ end: Position; tray: 'none' | 'power' | 'cards' | 'turn'; origin: number }
 
@@ -55,6 +56,8 @@ export function compile(clip: Clip): Script {
   const pool = () => rules.legalMoves(pos).filter(m => !m.pass && armKey(m) === armed);
   const stage = (at: number, move: Move, more: Partial<Play> = {}) => {
     const after = rules.makeMove(pos, move), play: Play = { at, ms: 0, mine: pos.turn === start.turn, move, before: pos, after, ...more };
+    const saved = clip.beats.flatMap(b => b[3] ? [parseSq(b[3])] : []); // the clip strikes there later
+    if (isKing(pos.board[move.from]) && saved.length && !move.power) play.shelters = saved.filter(sq => Math.max(Math.abs((sq & 7) - (move.to & 7)), Math.abs((sq >> 3) - (move.to >> 3))) === 1);
     Object.assign(play, playLength(play, rules)); const busy = plays.at(-1);
     if (busy && busy.at + busy.ms > at) wrong(at, `the move before still plays until ${busy.at + busy.ms}`);
     plays.push(play); pos = after; armed = null; selected = null;
@@ -93,13 +96,13 @@ export function compile(clip: Clip): Script {
     const own = selected, move = own === null ? undefined : moves.find(m => m.from === own && targetOf(pos, m) === square && m.captures.length < 2);
     if (move && moves.some(m => m.from === own && targetOf(pos, m) === square && !m.captures.length !== !move.captures.length)) wrong(at, `${spot} can be captured or pushed, and the game asks which`);
     if (move) {
-      const base = pos; stage(at + 90, move);
+      const base = pos; if (move.selfRemove) marks.at(-1)!.pays = true; stage(at + 90, move);
       if (typeOf(base.board[move.from]) === S && move.captures.length) { chain = { base, from: move.from, bites: [square] }; plays.at(-1)!.bite = { from: move.from, to: square }; chainMarks(at, base); }
       continue;
     }
     const mine = moves.filter(m => m.from === square); if (!mine.length) wrong(at, `a tap on ${spot} does nothing`);
     selected = square; const to = (take: boolean) => [...new Set(mine.filter(m => m.captures.length > 0 === take).map(m => targetOf(pos, m)))];
-    marks.push({ from: at, to: Infinity, selected: square, armed: !!armed, moves: to(false), captures: to(true), sources: [] });
+    marks.push({ from: at, to: Infinity, selected: square, lender: armed === 'mimic' || armed === 'control' ? cardLender(rules, pos, mine[0]) : undefined, armed: !!armed, moves: to(false), captures: to(true), sources: [] });
   }
   /** The next captures of an open Beast chain, after the landing. */
   function chainMarks(at: number, base: Position): void {
@@ -108,7 +111,7 @@ export function compile(clip: Clip): Script {
   }
   close(clip.ms);
   const last = plays.at(-1); if (last && last.at + last.ms > clip.ms - WIPE) wrong(clip.ms, `the last move ends at ${last.at + last.ms}`);
-  return { clip, rules, start, plays, marks, taps, end: pos, tray: clip.hand ? 'cards' : clip.kings?.[0] && taps.some(t => t.spot === 'power') ? 'power' : taps.some(t => t.spot === 'end') ? 'turn' : 'none', origin: parseSq(clip.crop) };
+  return { clip, rules, start, plays, marks, taps, end: pos, tray: clip.hand ? 'cards' : clip.kings?.[0] ? 'power' : taps.some(t => t.spot === 'end') ? 'turn' : 'none', origin: parseSq(clip.crop) };
 }
 /** The end of a clip melts into its start in this time. */
 export const WIPE = 420;

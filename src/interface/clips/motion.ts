@@ -12,7 +12,7 @@ export const TIME = {
   stride: 150, square: 125, leap: 330, leapSquare: 70, stepIn: 230,
   flash: 90, fall: 360, arrow: 90, arrowSquare: 45, land: 180,
   shieldWait: 120, shieldGrow: 460, shieldRest: 200, recoil: 260, holds: 520, melt: 460,
-  ring: 200, spirit: 480, change: 240, changeBack: 420, push: 330, swap: 420, leave: 620,
+  ring: 200, spirit: 480, change: 240, changeBack: 420, push: 330, swap: 420, leave: 760,
 } as const;
 
 export type Look = 'plain' | 'white' | 'ice' | 'silver' | 'teal' | 'gold' | 'violet' | 'char';
@@ -26,6 +26,8 @@ export interface Pen {
   block(x: number, y: number, size: number, colour: string): void;
   star(x: number, y: number, r: number, colour: string): void;
   ghost(a: Actor): void;
+  /** The sign of a figure that cannot be captured. */
+  shield(x: number, y: number): void;
 }
 type Ink = (pen: Pen) => void;
 export interface Scene { actors: Actor[]; ground: Ink[]; props: { y: number; front?: boolean; draw: Ink }[]; sparks: Ink[]; shake: { x: number; y: number } }
@@ -124,10 +126,13 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
       const ways = Math.abs(dx) > .05 ? [side(dx)] : [1, -1], way = ways.find(s => inside(s) && !taken(s)) ?? ways.find(inside) ?? ways[0];
       const spot = { x: v.x - way * reach, y: v.y - (taken(way) ? .3 * side(v.y - from.y) : 0) }, near = go(at, me, from, spot, over);
       line.at(near, 0, (_k, _u, scene) => face(me(scene), way));
-      const { hit, end, plan } = swing(near, kind, me); fall(hit, sq, { x: way, y: 0 }, plan.up);
-      if (!move.selfRemove) return go(end, me, spot, to, false, TIME.stepIn);
-      line.at(end + 160, TIME.leave, (_k, u, scene) => { const f = me(scene); if (!f) return; f.look = u < 90 ? 'white' : 'gold'; f.gone = Math.floor(clamp((u - 90) / (TIME.leave - 120)) * 8); f.lift = Math.round(u / 26); if (u >= TIME.leave - 20) f.hidden = true; });
-      patch(end + 120, 'light-pool', spot, [60, 80, 160, 200, 90, 90]); return end + 160 + TIME.leave;
+      const { hit, end, plan } = swing(near, kind, me);
+      if (!move.selfRemove) { fall(hit, sq, { x: way, y: 0 }, plan.up); return go(end, me, spot, to, false, TIME.stepIn); }
+      // A Paladin leaves with the piece: the blow holds a moment, then both break up together.
+      hits.push(hit); const both = end + 200;
+      line.at(hit, both - hit, (_k, u, scene) => { const v = on(scene, sq); v.dx = u < 200 ? [way * 4, way * 2, way * 3, way][Math.floor(u / 50) % 4] : way; v.look = u < TIME.flash ? 'white' : 'plain'; if (u < 140) scene.sparks.push(pen => { const [x, y] = pen.foot(v.x, v.y); pen.star(x, y - plan.up, u < 70 ? 11 : 7, '#f2b73d'); pen.star(x, y - plan.up, 5, '#fdf3dc'); }); });
+      line.at(both, TIME.leave, (_k, u, scene) => { for (const f of [me(scene), on(scene, sq)]) if (f) { f.look = u < 260 && Math.floor(u / 65) % 2 === 0 ? 'white' : 'plain'; f.gone = Math.floor(clamp((u - 200) / (TIME.leave - 230)) * 8); if (u >= TIME.leave - 20) f.hidden = true; } });
+      hits.push(both + 330); return both + TIME.leave;
     }
     if (move.shove) { // the Ogre's drawn push; the pushed figure slides one square, and the Ogre steps after it
       const a = cell(move.shove.from), b = cell(move.shove.to), dx = a.x - from.x, key = `ogre-${Math.abs(dx) > .05 ? 'side' : a.y < from.y ? 'up' : 'down'}`;
@@ -151,7 +156,7 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
       const { hit, end, plan } = swing(near + 120, kind, me); hits.push(hit);
       line.at(hit, 260, (_k, u, scene) => { // the shield rings, and the attacker is thrown back a little
         const h = on(scene, sq); h.dx = u < 200 ? [way * 2, 0, way, 0][Math.floor(u / 50) % 4] : 0; const f = me(scene); f.dx = -way * Math.round(7 * Math.sin(Math.PI * clamp(u / 260)));
-        const [one, two, three] = h.covers[0]?.kind === 'firewall' ? ['#ffa42c', '#fff0a0', '#e2521e'] : ['#8fd3f4', '#c4fff6', '#44d8e0'];
+        const [one, two, three] = h.covers[0]?.kind === 'ward' ? ['#8fd3f4', '#c4fff6', '#44d8e0'] : ['#ffa42c', '#fff0a0', '#e2521e'];
         scene.sparks.push(pen => { const [x, y] = pen.foot(v.x, v.y); if (u < 110) { pen.star(x - way * 28, y - plan.up, u < 60 ? 11 : 7, one); pen.star(x - way * 28, y - plan.up, 5, '#ffffff'); } for (let i = 0; i < 7; i++) pen.block(x - way * (24 + Math.round(u / 9 * (1 + i % 3 * .5))), y - 10 - i * 5 + Math.round((u / 60) ** 2 * (i % 2 ? .6 : 1)), i % 2 ? 3 : 4, i % 2 ? two : three); });
       }, true);
       return line.at(end, TIME.holds, () => {}).end;
@@ -167,8 +172,7 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
         const wait = TIME.shieldWait + (tag === 'ward' ? 0 : 65 * Math.max(Math.abs(a.x - king.x), Math.abs(a.y - king.y))), past = u - wait, grow = clamp(past / TIME.shieldGrow);
         a.covers.push({ kind: cover, grow, melt: 0 }); if (past > -80 && past < 90) a.crouch = true; if (grow > .45 && grow < .62) a.look = 'white';
       }
-    });
-  } else if (tag === 'freeze') { // the cold bursts, and the crystals that stay grow up round the figure
+    });  } else if (tag === 'freeze') { // the cold bursts, and the crystals that stay grow up round the figure
     patch(0, 'freeze-floor', from, [60, 60, 60, 900], [0, 1, 2, 3]); line.at(100, 380, (_k, u, scene) => scene.sparks.push(pen => { const [x, y] = pen.foot(from.x, from.y); pen.fx(`freeze-burst-${frameAt([50, 50, 70, 60, 60, 60, 30], u)}`, x, y - 31); }), true);
     line.at(150, 700, (_k, u, scene) => { const f = me(scene); f.look = u < 70 ? 'white' : 'ice'; f.crouch = false; scene.props.push({ y: f.y + .01, draw: pen => pen.fx(`freeze-grow-${frameAt([50, 60, 80, 400], u)}`, ...pen.foot(f.x, f.y)) }); });
   } else if (tag === 'mimic' || tag === 'control') {
@@ -191,6 +195,9 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
   } else if (tag === 'vault' || tag === 'leap') { const end = act(0, true); if (move.captures.length === 0) line.at(end, 120, () => {}); }
   else act(0);
 
+  if (play.shelters) { // the king's arrival makes the friends beside him safe
+    const end = line.end; for (const sq of play.shelters) patch(end, 'light-pool', cell(sq), [60, 80, 160, 200, 90, 90]);
+  }
   // A shield that ends with this move breaks when the move is over.
   const held = shieldsOf(before), left = shieldsOf(after), ending = [...held].filter(([sq]) => !left.has(sq === move.from ? move.to : sq) && !move.captures.includes(sq));
   const melts = ending.length ? TIME.melt : 0;

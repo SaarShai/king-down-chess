@@ -3,7 +3,8 @@
  * it builds the scene new each time and keeps nothing, so each frame can be drawn alone. CSS makes the canvas larger by a
  * whole number of screen pixels.
  */
-import { colorOf, type Position } from '../../rules/engine';
+import { S, colorOf, typeOf, type Position } from '../../rules/engine';
+import { usesAllowed } from '../../powers-ui';
 import atlas from '../../render/pixel/atlas.json';
 import { FILES, RANKS, WIPE, type Clip, type Script } from './script';
 import { army, cellOf, face, nameOf, planOf, shieldsOf, type Actor, type Look, type Pen, type Plan, type Scene } from './motion';
@@ -26,7 +27,8 @@ const INKS: Partial<Record<Look, readonly [Ink3, Ink3, Ink3, Ink3]>> = {
 };
 /** The player's hand, two canvas pixels for each point. The finger's tip is at (4, 0). */
 const HAND = ['...##.........', '..#ww#........', '..#ww#........', '..#ww#........', '..#ww#........', '..#ww###......', '..#ww#ww##....', '..#ww#ww#w##..', '.##ww#ww#ww#..', '#w#wwwwwwww#..', '#wwwwwwwwww#..', '#wwwwwwwwww#..', '.#wwwwwwwwg#..', '.#wwwwwwwgg#..', '..#wwwwwwg#...', '..#gggggggg#..', '..#rrrrrrrr#..', '..#RRRRRRRR#..', '..##########..'];
-const HAND_INK: Record<string, string> = { '#': LINE, w: '#fff6e2', g: '#d9c3a0', r: '#c8483f', R: '#8f2f35' };
+const SHIELD = ['###########', '#yyyyyyyyy#', '#ybbbwbbby#', '#ybbbwbbby#', '#ywwwwwwwy#', '#ybbbwbbby#', '#ybbbwbbby#', '#ybbbwbbby#', '.#ybbwbby#.', '..#ybwby#..', '...#yyy#...', '....###....'];
+const HAND_INK: Record<string, string> = { y: '#ffd768', b: '#2f6fb5', '#': LINE, w: '#fff6e2', g: '#d9c3a0', r: '#c8483f', R: '#8f2f35' };
 const FONT: Record<string, string[]> = {
   E: ['1111', '1000', '1000', '1110', '1000', '1000', '1111'], n: ['0000', '0000', '1110', '1001', '1001', '1001', '1001'], d: ['0001', '0001', '0111', '1001', '1001', '1001', '0111'], ' ': ['000', '000', '000', '000', '000', '000', '000'],
   t: ['010', '010', '111', '010', '010', '010', '011'], u: ['0000', '0000', '1001', '1001', '1001', '1001', '0111'], r: ['000', '000', '101', '110', '100', '100', '100'],
@@ -79,7 +81,9 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     block: (x, y, size, colour) => rect(Math.round(x) - Math.floor(size / 2), Math.round(y) - Math.floor(size / 2), size, size, colour),
     star: (x, y, r, colour) => { if (r < 1) return; const m = Math.floor(r / 2); rect(x - r, y, 2 * r + 1, 1, colour); rect(x, y - r, 1, 2 * r + 1, colour); rect(x - m, y - 1, 2 * m + 1, 3, colour); rect(x - 1, y - m, 3, 2 * m + 1, colour); for (let i = 1; i <= m; i++) for (const a of [-1, 1]) for (const b of [-1, 1]) rect(x + a * i, y + b * i, 1, 1, colour); },
     ghost: a => drawActor(a, 0),
+    shield: (x, y) => glyph(SHIELD, Math.round(x) - 11, Math.round(y) - 12),
   };
+  const glyph = (rows: readonly string[], x: number, y: number) => rows.forEach((row, j) => { for (let n = 0; n < row.length; n++) if (row[n] !== '.') rect(x + n * 2, y + j * 2, 2, 2, HAND_INK[row[n]]); });
 
   /** The floor: worn stone tiles on a slab, as in the match. */
   const floor = canvasOf(WIDTH, height); { const keep = g; g = floor.getContext('2d')!;
@@ -120,9 +124,9 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     const [X, Y] = square(sq), c = Math.floor(SIZE / 2);
     for (const [ink, more] of [[LINE, 1], [LIGHT, 0]] as const) for (let y = -r - more; y <= r + more; y++) { const half = Math.round(Math.sqrt((r + more + .4) ** 2 - y * y)); rect(X + c - half, Y + c + y, 2 * half + 1, 1, ink); }
   }
-  function line(a: number, b: number, colour: string, from: number, to: number): void { // blocks along a line of attack
+  function line(a: number, b: number, colour: string, from: number, to: number, run = 0): void { // blocks along a line of attack
     const p = cell(a), q = cell(b), [ax, ay] = [LEFT + (p.x + .5) * SIZE, TOP + (p.y + .62) * SIZE], [bx, by] = [LEFT + (q.x + .5) * SIZE, TOP + (q.y + .62) * SIZE], long = Math.hypot(bx - ax, by - ay);
-    for (let d = 30; d < long - 24; d += 13) { const k = d / long; if (k < from || k > to) continue; pen.block(ax + (bx - ax) * k, ay + (by - ay) * k, 8, LINE); pen.block(ax + (bx - ax) * k, ay + (by - ay) * k, 6, colour); }
+    for (let d = 30 + Math.floor(run) % 13; d < long - 24; d += 13) { const k = d / long; if (k < from || k > to) continue; pen.block(ax + (bx - ax) * k, ay + (by - ay) * k, 8, LINE); pen.block(ax + (bx - ax) * k, ay + (by - ay) * k, 6, colour); }
   }
 
   // ---- the tray under the board -----------------------------------------------------------------------------------------
@@ -145,15 +149,18 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     rect(0, trayTop, WIDTH, TRAY, '#6f3519'); rect(0, trayTop, WIDTH, 4, '#4b5560'); rect(0, trayTop, WIDTH, 1, '#7d8b92'); rect(0, trayTop + 4, WIDTH, 1, LINE);
     for (const [y, c] of [[27, '#5a2a14'], [28, '#824222'], [52, '#5a2a14'], [53, '#824222']] as const) rect(0, trayTop + y, WIDTH, 1, c);
     for (let i = 0; i < 16; i++) rect(noise(i + 3) * WIDTH, trayTop + 8 + Math.floor(noise(i * 5 + 1) * 60), 10 + Math.floor(noise(i) * 22), 1, i % 2 ? '#5f2d16' : '#7d3d1f');
-    const lit = script.marks.find(m => m.armed && t >= m.from && t < m.to), press = (spot: string) => script.taps.some(p => p.spot === spot && t >= p.at && t < p.at + 130);
+    const chosen = lit(t), press = (spot: string) => script.taps.some(p => p.spot === spot && t >= p.at && t < p.at + 130);
     const spent = script.plays.find(p => p.mine && (p.move.power || p.move.via) && t >= p.at), turn = script.taps.find(p => p.spot === 'end');
     if (script.tray === 'power') {
-      const [x, y] = controlAt('power'), name = nameOfPower(clip), picture = art.picture(name), on = !!lit; g.imageSmoothingEnabled = false;
+      const [x, y] = controlAt('power'), name = nameOfPower(clip), picture = art.picture(name), on = !!chosen || usesAllowed(clip.kings![0]!.power, rules.rules) === null; g.imageSmoothingEnabled = false;
       if (on) for (const [r, c] of [[29, LINE], [28, '#ffd768'], [25, LINE]] as const) disc(x, y, r, c);
       if (picture) g.drawImage(picture, x - 22, y - 22 + (press('power') ? 2 : 0), 44, 44);
+      const uses = usesAllowed(clip.kings![0]!.power, rules.rules) ?? 0; // one stone for each use: a spent one goes dark, and with the last one the medal
+      for (let i = 0; i < uses; i++) { const X = x + 32, Y = y - 6 * uses + i * 14; rect(X, Y, 12, 12, LINE); rect(X + 2, Y + 2, 8, 8, i >= (spent ? 1 : 0) ? '#ffd768' : '#5a2a14'); }
+      if (spent && uses === 1) { g.globalAlpha = .62; disc(x, y, 23, '#2a1a1c'); g.globalAlpha = 1; }
     }
     if (script.tray === 'cards') cards.forEach((card, i) => {
-      const [x, y] = controlAt(card), mine = lit && script.taps.some(p => p.spot === card && p.at <= t), gone = spent && usedCard(card) ? clamp((t - spent.at) / 320) : 0; if (gone >= 1) return; void i;
+      const [x, y] = controlAt(card), mine = chosen === card, gone = spent && usedCard(card) ? clamp((t - spent.at) / 320) : 0; if (gone >= 1) return; void i;
       const up = (mine ? 7 : 0) - (press(card) ? 3 : 0) + Math.round(gone * -70), X = x - CARD.w / 2, Y = y - CARD.h / 2 - up; g.save(); g.beginPath(); g.rect(0, trayTop + (mine || gone ? -8 : 5), WIDTH, TRAY + 8); g.clip();
       rect(X, Y, CARD.w, CARD.h, LINE); rect(X + 1, Y + 1, CARD.w - 2, CARD.h - 2, '#fbe6c6'); rect(X + 1, Y + CARD.h - 4, CARD.w - 2, 3, '#d9b98f');
       const picture = art.picture(`card-${card.toLowerCase()}`), [cut] = CUTS[card] ?? [40]; g.imageSmoothingEnabled = false; if (picture) g.drawImage(picture, cut, 6, 44, 58, X + 3, Y + 3, 44, 58);
@@ -162,6 +169,8 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     });
     if (turn) { const [x, y] = controlAt('end'), done = script.plays.some(p => p.mine && t >= p.at + p.ms * .7 && p.at < turn.at); plaque(x, y, 110, 34, done && t < turn.at + 160, press('end')); }
   }
+  /** The card that is chosen at `t`. */
+  const lit = (t: number) => script.marks.some(m => m.armed && t >= m.from && t < m.to) ? script.taps.filter(p => p.at <= t && p.square === undefined).at(-1)?.spot : undefined;
   const usedCard = (card: string) => script.taps.some(p => p.spot === card);
   function disc(x: number, y: number, r: number, colour: string): void { for (let d = -r; d <= r; d++) { const half = Math.round(Math.sqrt(r * r - d * d)); rect(x - half, y + d, 2 * half, 1, colour); } }
 
@@ -178,7 +187,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     const now = taps.find(tap => t >= tap.at - 20 && t < tap.at + 130), touched = taps.filter(tap => t >= tap.at).at(-1);
     if (touched && t < touched.at + 280) { const k = (t - touched.at) / 280, r = 8 + Math.round(16 * k), [cx, cy] = spotAt(taps.indexOf(touched)); for (let a = 0; a < 16; a++) pen.block(cx + Math.cos(a / 16 * 6.283) * r, cy + Math.sin(a / 16 * 6.283) * r * .8, k < .5 ? 4 : 2, k < .6 ? '#ffffff' : '#ffe9ae'); }
     if (foe || y > height) return; const X = Math.round(x) - 8, Y = Math.round(y) + (now ? 0 : -5);
-    HAND.forEach((row, j) => { for (let n = 0; n < row.length; n++) if (row[n] !== '.') rect(X + n * 2, Y + j * 2, 2, 2, HAND_INK[row[n]]); });
+    glyph(HAND, X, Y);
   }
 
   // ---- one moment ----------------------------------------------------------------------------------------------------------
@@ -194,13 +203,22 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false; g.fillStyle = '#14191f'; g.fillRect(0, 0, WIDTH, height); g.drawImage(floor, 0, 0);
     frameOf(t); const mark = withHand ? script.marks.find(m => t >= m.from && t < m.to) : undefined, pulse = Math.floor(t / 170) % 2;
     if (mark?.selected !== undefined) tint(mark.selected, 'rgba(255,196,64,.62)');
-    const own = play ? undefined : past; if (own && !mark && own.move.from !== own.move.to) tint(own.bite?.to ?? own.move.to, own.mine ? 'rgba(255,196,64,.34)' : 'rgba(255,120,90,.26)');
+    if (mark?.selected !== undefined && lit(t) === 'Control') { const c = cell(mark.selected), [x, y] = [LEFT + (c.x - 1) * SIZE, TOP + (c.y - 1) * SIZE], end = 3 * SIZE; // only a neighbour can lend its move
+      for (let d = 0; d < end; d += 16) for (const [X, Y, w, h] of [[x + d, y, 10, 3], [x + d, y + end - 3, 10, 3], [x, y + d, 3, 10], [x + end - 3, y + d, 3, 10]] as const) if (X >= LEFT && Y >= TOP && X < LEFT + FILES * SIZE && Y < TOP + RANKS * SIZE) rect(X, Y, w, h, TEAL); }
     for (const a of s.actors) if (!a.hidden && !(a.gone > 5)) shade(a);
     for (const draw of s.ground) draw(pen);
     if (clip.threat && (!script.plays[0] || t < script.plays[0].at)) { const k = (t % 900) / 900 * 1.5; line(sq(clip.threat[0]), sq(clip.threat[1]), RED, 0, t > 650 ? 1 : k); }
+    if (mark?.lender !== undefined && mark.selected !== undefined) { // blocks run from the friend that lends its move to the figure that borrows it
+      const k = (t - mark.from) / 420, a = s.actors.find(f => f.sq === mark.lender); corners(mark.lender, '#ffffff', 3 + pulse); if (a && t - mark.from < 260) a.look = Math.floor((t - mark.from) / 65) % 2 ? 'plain' : 'silver';
+      line(mark.lender, mark.selected, '#ffffff', 0, k, (t - mark.from) / 60);
+    }
     for (const a of s.actors) for (const c of a.covers) coverOf(a, c, s);
     [...s.actors.map((a, i) => ({ front: !!a.front, y: a.y, draw: () => drawActor(a, i) })), ...s.props.map(p => ({ front: !!p.front, y: p.y, draw: () => p.draw(pen) }))].sort((p, q) => Number(p.front) - Number(q.front) || p.y - q.y).forEach(p => p.draw());
+    if (mark?.pays && mark.selected !== undefined && t > mark.to - 620) { corners(mark.selected, RED, 2 + pulse); line(mark.selected, script.taps.find(p => p.at === mark.to)!.square!, RED, 0, 1); } // both will leave
     if (mark) { for (const q of mark.sources) if (seen(q)) corners(q, TEAL, 3 + pulse); for (const q of mark.moves) if (seen(q)) { if (s.actors.some(a => a.sq === q)) corners(q, LIGHT, 2 + pulse); else stone(q, 6 + pulse); } for (const q of mark.captures) if (seen(q)) corners(q, RED, 2 + pulse); }
+    const beast = s.actors.find(a => typeOf(a.code) === S && !colorOf(a.code) && !a.hidden); // the Beast has three captures in a turn: each one fills a stone
+    if (beast && withHand && script.taps[0] && t >= script.taps[0].at) { const [x, y] = footOf(beast.x, beast.y), eaten = script.plays.reduce((n, p, i) => n + (p.mine && p.bite && t >= p.at + plans.get(i)!.hits[0] ? 1 : 0), 0); for (const i of [0, 1, 2]) { const X = x - 21 + i * 15, Y = Math.max(2, y - 72 - beast.lift); rect(X, Y, 12, 12, LINE); rect(X + 2, Y + 2, 8, 8, i < eaten ? RED : '#fdf3dc'); } }
+    for (const a of s.actors) if (script.plays.some(p => p.shelters?.includes(a.sq) && t >= p.at + p.ms)) { const [x, y] = footOf(a.x, a.y); pen.shield(x + 15, y - 43); } // the shelter lasts as long as the king stays
     for (const draw of s.sparks) draw(pen);
     tray(t); if (withHand) hand(t);
   }
@@ -212,6 +230,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
   const sq = (name: string) => name.charCodeAt(0) - 97 + 8 * (name.charCodeAt(1) - 49);
   function coverOf(a: Actor, c: Actor['covers'][number], s: Scene): void {
     if (a.hidden || c.grow <= 0) return; const [x0, y0] = footOf(a.x, a.y), x = x0 + Math.round(a.dx), y = y0 + Math.round(a.dy), m = Math.max(c.melt, a.gone / 8), tick = beat + a.sq;
+    if (c.kind !== 'freeze' && c.grow > .55 && !m) s.sparks.push(() => pen.shield(x + 15, y - 40 - (c.grow < .8 ? 6 : 3))); // the sign stays as long as nobody can capture the figure
     if (c.kind === 'ward') { pen.fx(`freeze-floor-${m > .3 ? 5 : Math.floor(c.grow * 3.99)}`, x, y, Math.floor(m * 8)); s.props.push({ front: a.front, y: a.y + .01, draw: () => { if (m < 1) pen.fx(`icewall-${c.grow < 1 ? [0, 1, 2, 2][Math.floor(c.grow * 4)] : m > .5 ? 5 : m ? 4 : 3}`, x, y - a.lift, m > .7 ? Math.floor((m - .7) / .3 * 8) : 0); } }); }
     if (c.kind === 'freeze') { if (m < .3) a.look = 'ice'; a.crouch = false; pen.fx(`freeze-floor-${m > .3 ? 5 : 3}`, x, y, Math.floor(m * 8)); s.props.push({ front: a.front, y: a.y + .01, draw: () => { if (m < .3) pen.fx(`freeze-grow-${m ? 5 : 3}`, x, y - a.lift); else if (m < 1) pen.fx(`freeze-burst-${m < .65 ? 3 : 6}`, x, y - 31); } }); }
     if (c.kind === 'firewall') s.props.push({ front: a.front, y: a.y + .01, draw: () => { if (m < 1) pen.fx(`firewall-${c.grow < 1 ? Math.floor(c.grow * 3) : m ? 5 : 2 + (tick % 3 + 3) % 3}`, x, y - a.lift, m > .5 ? Math.floor((m - .5) * 16) : 0); } });
