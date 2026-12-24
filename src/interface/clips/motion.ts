@@ -137,7 +137,8 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
       scene.sparks.push(pen => {
         const [x, y] = pen.foot(v.x, v.y), X = x - way * 24, Y = y - 26; if (!bare && u < 120) { pen.star(X, Y, u < 60 ? 11 : 7, one); pen.star(X, Y, 5, '#ffffff'); }
         if (!bare && u < 420) for (let i = 0; i < 9; i++) pen.block(X - way * Math.round(u / 9 * (.4 + i % 3 * .4)), Y - 14 + i * 4 + Math.round((u / 70) ** 2 * (i % 2 ? .6 : 1)), i % 2 ? 3 : 4, i % 3 ? two : three);
-        const [ax, ay] = pen.foot(start.x, start.y); pen.cross(ax + 18, ay - 50 - (u < 60 ? 0 : u < 120 ? 4 : 2));
+        const [ax, ay] = pen.foot(start.x, start.y), jump = u < 60 ? 0 : u < 120 ? 4 : 2; if (!bare) { pen.cross(ax + 18, ay - 50 - jump); return; }
+        pen.ray(start, v, '#d23b46', 1); pen.cross((ax + x) / 2, (ay + y) / 2 - 24 - jump); // the cross stands on the line: this way is closed
       });
     }, true);
     return hit + TIME.holds + 120;
