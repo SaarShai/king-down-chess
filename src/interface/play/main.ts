@@ -2799,8 +2799,8 @@ function paintClock() {
     if (cap.textContent !== caption) cap.textContent = caption;
   }
   clockNode.dataset.low = String(left <= lowTimeMs(clock.initialMs));
-  clockNode.dataset.free = String(!clock.started);
   clockNode.dataset.running = String(clock.running);
+  clockNode.dataset.free = String(!clock.started);
   clockNode.dataset.over = String(ended && left <= 0);
 }
 /** The increment shows beside the clock for half a second when a turn ends. */
