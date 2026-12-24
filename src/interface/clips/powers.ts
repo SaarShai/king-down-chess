@@ -11,11 +11,11 @@ const asCard = (clip: Clip, hand: readonly CardName[], more: Partial<Clip> = {})
 /** The same script from the medal of a king. Its id ends in `-power`. */
 const asPower = (clip: Clip, king: KingName, power: PowerName): Clip => ({ ...clip, id: `${clip.id}-power`, mode: 'powers', kings: [{ king, power }, null], hand: undefined, beats: start(clip, 'power') });
 
-const HASTE: Clip = { id: 'haste', name: 'Haste', hero: 'b1', crop: 'b1', ms: 8900, mode: 'powers', kings: [{ king: 'Flame', power: 'Haste' }, null],
+const HASTE: Clip = { id: 'haste', name: 'Haste', hero: 'b1', crop: 'b1', ms: 8600, mode: 'powers', kings: [{ king: 'Flame', power: 'Haste' }, null],
   fen: '7k/8/8/8/8/5p2/8/1R2b2K w - - 0 1',
-  beats: [[900, 'power'], [1800, 'b1'], [2800, 'e1', 'no'], [3900, 'b3'], [5100, 'f3', 'no'], [6200, 'e3'], [7600, 'end']], stills: [2900, 5200, 7580] };
+  beats: [[900, 'power'], [1800, 'b1'], [2800, 'e1', 'no'], [4000, 'b3'], [5700, 'e3'], [7300, 'end']], stills: [2900, 5680, 7280] }; // no tap on f3: the match would let the rook go
 const FLIGHT: Clip = { id: 'flight', name: 'Flight', hero: 'c2', crop: 'b2', ranks: 5, ms: 8000, mode: 'powers', kings: [{ king: 'Stratus', power: 'Flight' }, null],
-  fen: '7k/8/8/4n3/4p3/2P5/1PRN4/7K w - - 0 1',
+  fen: '7k/8/8/4n3/4p3/2P5/1PRN1K2/8 w - - 0 1', // the king has no mark: he cannot fly
   beats: [[900, 'power'], [1900, 'c2'], [3200, 'e4', 'no'], [4500, 'd4'], [6500, 'end']], stills: [1880, 4480, 6480] };
 const SACRIFICE: Clip = { id: 'sacrifice', name: 'Sacrifice', hero: 'c3', crop: 'b1', ms: 7800, mode: 'powers', kings: [{ king: 'Stratus', power: 'Sacrifice' }, null],
   fen: '7k/8/8/8/2n5/2P1R3/1P6/7K b - - 0 1',

@@ -45,7 +45,10 @@ describe('what the clips of the powers say', () => {
   it('Haste moves one piece twice, and neither move captures', () => {
     const { plays, end } = compile(byId('haste')!); expect(plays.map(p => p.before.board[p.move.from])).toEqual([plays[0].before.board[plays[0].move.from], plays[0].before.board[plays[0].move.from]]);
     expect(plays[1].move.from).toBe(plays[0].move.to); expect(plays.every(p => !p.move.captures.length)).toBe(true); expect(end.turn).not.toBe(ME);
-    const { taps } = compile(byId('haste')!); expect(taps.filter(t => t.no !== undefined).map(t => t.at < plays[0].at)).toEqual([true, false]); // each move refuses a capture
+    const second = compile(byId('haste')!).marks.at(-1)!; expect(second.captures).toEqual([]); expect(second.moves).toContain(20); expect(plays[1].before.board[21]).toBeTruthy(); expect(second.moves).not.toContain(21); // the pawn on f3 is next in line
+  });
+  it('Flight shows a king that cannot fly', () => {
+    const { start, marks } = compile(byId('flight')!); expect(start.board[13]).toBeTruthy(); expect(marks[0].sources).not.toContain(13);
   });
   it('Leap passes two pawns, to an empty square or a capture; Hop cannot do that', () => {
     const { start, plays: [leap], marks } = compile(byId('leap')!), { from, to } = leap.move;
