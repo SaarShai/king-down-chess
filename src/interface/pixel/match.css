@@ -116,6 +116,9 @@
   & .play-game .play-result-actions .result-next > .kd-button[data-kind=main] { border-image: var(--px-bar); }
   & .play-game .play-result-actions .result-next > .kd-button[data-kind=main]:active { border-image: var(--px-bar-down); }
 
+  /* The star that runs along a line of check, and the stars of the end of a match. */
+  & .crown-glint { width: calc(21 * var(--u)) !important; background: url('./parts/glint.webp') 50% / 100% 100% no-repeat; image-rendering: pixelated; }
+
   /* The focus ring: one square line, thick enough to see on wood and on paper. */
   & :is(button, a, input, select, textarea, summary, [role=tab], [role=button], [role=radio], [tabindex='0']):focus-visible:not(.play-square, .play-beam) { outline: calc(2 * var(--u)) solid var(--p-cream); outline-offset: 0; }
   & .play-beam:focus-visible .beam-stud { outline: var(--u) solid var(--p-cream); outline-offset: var(--u); }
