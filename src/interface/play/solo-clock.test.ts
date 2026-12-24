@@ -217,7 +217,7 @@ describe('Quick turns: the same time for each turn', () => {
     for (const preset of ['turn30', 'turn15']) expect(['off', 'fast', 'standard', 'long']).not.toContain(preset);
   });
   it('says the time and what happens at zero', () => {
-    expect(speedSentence('turn30')).toBe('30 seconds for each turn. At zero, the move on the board is played. With no move, you lose.');
+    expect(speedSentence('turn30')).toBe('30 seconds for each turn. At zero, your turn ends. If you have not moved, you lose the match.');
     expect(speedSentence('fast')).toBe('3 minutes for the match, plus 3 seconds each turn. At zero, you lose.');
   });
 });
