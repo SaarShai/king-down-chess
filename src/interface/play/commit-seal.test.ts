@@ -25,7 +25,7 @@ function screen({ online = false, free = false, end = 'playing', clock = null as
     freeText: () => free ? 'Haste is spent. Move again, or End turn.' : '',
     draft: { canFinish: true, position: {}, commit: () => { game.status = end; return [{}]; } },
     drama: { committed: noop, handOver: noop },
-    game, board: undefined, trySpotlight: null, skipBoard: noop, turnText: noop, turnActions: noop, clearChoice: noop, save: noop, firstMatch: () => false,
+    game, board: undefined, trySpotlight: null, matchIsNew: undefined, skipBoard: noop, turnText: noop, turnActions: noop, clearChoice: noop, save: noop, firstMatch: () => false,
     showResult: noop, finalCheckCue: noop, reply: async () => {}, announce: noop, text: { sent: '' }, coach: null,
   };
   runInNewContext(page, scope, { filename: filename.pathname });

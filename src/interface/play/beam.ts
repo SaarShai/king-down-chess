@@ -45,7 +45,7 @@ export function matchBeam(screen: HTMLElement, host: BeamHost) {
     if (host.ready() && history.length > 3 && element.dataset.new === undefined && !seen()) element.dataset.new = '';
     if (length === history.length) return;
     length = history.length;
-    const dense = length > 48;
+    const dense = length > (screen.hasAttribute('data-clock') ? 32 : 48);
     track.querySelectorAll('i').forEach(rivet => rivet.remove());
     history.forEach(({ move }, i) => {
       const hit = move.captures.length > 0;

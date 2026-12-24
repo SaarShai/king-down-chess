@@ -399,7 +399,10 @@ body:has(.guide-dialog[open] .field-guide[data-brief]) .seal-table :is(.seal-rep
   .field-guide[data-brief] .fg-identity h2 { font-size: 1rem; }
   .field-guide[data-brief] .fg-cost { font-size: .94rem; }
   .field-guide[data-brief] .fg-headline, .field-guide[data-brief] .fg-watch { line-height: 1.06; }
+  /* No room for a whole line here; Practice and All topics show it. */
+  .field-guide[data-brief] .fg-one { display: none; }
 }
+.fg-one { margin-top: .6rem; }
 
 /* The demonstration is the page. The directory and the full text open independently. */
 .field-guide .fg-choose, .field-guide .fg-return { display: none; }

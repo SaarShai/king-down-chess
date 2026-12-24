@@ -358,6 +358,15 @@
 .play-game[data-layout='portrait'][data-form='compact'] .play-history-strip { margin-top: -4px; }
 /* A piece, card or power in the reader keeps its whole text; the closed log below shows its newest record only. */
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='true']:not([data-floating='true']) > .play-detail { flex-shrink: 0; }
+/* A power or card explained in the docked reader stays inside it, above the cards: the last move steps aside, the tag
+   joins the name's line, and a longer rule scrolls from its first line. */
+.play-game[data-layout='portrait'] .play-reader[data-explaining]:not([data-floating='true']) > .play-history-strip { display: none; }
+.play-game[data-layout='portrait']:not([data-reading='result']) .play-reader[data-explaining][data-has-live-info]:not([data-floating='true']) {
+  & > .play-detail { flex-shrink: 1; min-height: 0; }
+  & .play-narrator { align-items: safe center; }
+  & .play-narr-copy { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.5em; }
+  & .play-narr-copy > .learn-short { flex-basis: 100%; }
+}
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='true']:not([data-floating='true']) .play-history-record:not([data-depth='0']) { display: none; }
 /* The compact reader has one 44 px row: the name runs in before its short rule, so each line of the rule shows (three on a 320 px phone). */
 .play-game[data-layout='portrait'][data-form='compact'] .play-narr-copy:has(> .learn-short) {
@@ -690,10 +699,6 @@
 .play-game .play-turn .kd-button[data-sealed] { position: relative; overflow: hidden; background: var(--main-fill); border-color: var(--main-edge); color: var(--main-ink); box-shadow: none; }
 .play-turn [data-sealed]::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--stone); opacity: var(--wait-shade, 0); }
 
-/* Speed Play: the clock takes its own width between Undo and End turn; End turn gives it the room. */
-.play-game[data-clock] .play-turn .play-clock { min-width: 64px; height: 100%; }
-.play-game[data-clock][data-form='compact'] .play-turn .play-clock { min-width: 58px; padding: 0 2px; }
-.play-game[data-clock] .play-turn .kd-button:last-child { min-width: 0; }
 .play-game[data-state='result'] .play-clock { visibility: hidden; }
 
 /* The reader and hand share the space above the fixed footer. The lower gutter clears the fanned card corners.
@@ -750,14 +755,3 @@ body[data-page='game'] .play-home[hidden] { display: none; }
   border: 1px solid var(--divider); border-radius: 4px; color: var(--text); background: var(--surface-raised);
   font: 400 16px/1.25 var(--font-reading); user-select: text;
 }
-
-/* A power's rule beside the hand on a taller phone: the small phone's layout (the name runs in, no picture, no owner line), so the rule ends above the cards. */
-.play-game[data-layout='portrait']:not([data-form='compact']):has(.play-own > .play-hand) .play-narrator:has(.learn-short) > .play-art,
-.play-game[data-layout='portrait']:not([data-form='compact']):has(.play-own > .play-hand) .play-narr-copy:has(> .learn-short) > .learn-owner { display: none; }
-.play-game[data-layout='portrait']:not([data-form='compact']):has(.play-own > .play-hand) .play-narr-copy:has(> .learn-short) {
-  line-height: 1.12;
-  & > .play-headline { display: inline; margin: 0 6px 0 0; }
-  & > .learn-short { display: inline; line-height: inherit; }
-}
-/* Close keeps clear of the power's name under its coin. */
-.play-game[data-layout='portrait']:not([data-form='compact']):has(.play-own > .play-hand) .play-narrator:has(.learn-short) > .play-narr-tools { margin-inline-end: 10px; }

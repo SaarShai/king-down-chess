@@ -424,7 +424,7 @@ it('the setup table names each seat, says which row both sides get, and says whe
   expect(root.querySelector('[data-focus="king"]')!.getAttribute('aria-label')).toBe('You (White). Change king');
   expect(root.querySelector('[data-focus="opponent"]')!.getAttribute('aria-label')).toBe('Frost King (Black). Change king');
   expect(root.querySelector('[data-focus="cards"]')!.getAttribute('aria-label')).toBe('Edit cards');
-  expect(summary.textContent).toBe('Same random back row');
+  expect(summary.textContent).toBe('Same random first row');
   expect(change.textContent).toBe('');
   const cards = () => root.querySelector('[data-focus="cards-switch"]')!.click();
   cards();
@@ -437,7 +437,7 @@ it('the setup table names each seat, says which row both sides get, and says whe
   expect(both.back).toBe(FIRST_DEAL);
   const taught = await makePanel({ opponent: 'computer', next: both }), second = taught.root;
   taught.panel.open(new MockNode('button') as any);
-  expect(second.querySelector('.setup-summary')!.textContent).toBe('Same back row');
+  expect(second.querySelector('.setup-summary')!.textContent).toBe('Same first row');
   expect(second.querySelector('.king-change')!.textContent).toMatch(/^With cards, your king is .+ and you face .+\. Turn cards off to restore your choices\.$/);
 });
 

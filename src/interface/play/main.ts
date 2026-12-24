@@ -11,6 +11,7 @@ import './oak/match.css';
 import './first/battle.css';
 import './oak/menus.css';
 import './oak/tray.css';
+import './oak/clock.css';
 import '../../render/papercraft/Preview.css';
 import '../../render/papercraft/decree/reserve.css';
 import { crownResult, quietResult, showMate, skipHold, prepareMate, behindPortrait, afterLayout, afterFall } from '../crown/ending';
@@ -51,9 +52,9 @@ import { gameJSON, readSave } from '../../screen/save';
 import type { SkillName } from '../../ai/skill';
 import { gameBotOptions, legalBotMove, type BossPolicy } from '../../ai/bot-policy';
 import { botPaceMs, PACE_KEY, paceWaitMs, thinkPauseOn } from '../../ai/pace';
-import { learningEntry, firstMinute, stepLine, subjectKey, type LearnSubject } from './learning';
+import { learningEntry, firstMinute, newPieces, stepLine, subjectKey, type LearnSubject } from './learning';
 import { createGameHelp } from './help/panel';
-import { blockedReason, refusalReason, unsafeTarget, type Refusal } from './help/reasons';
+import { blockedReason, refusalReason, shutIn, unsafeTarget, type Refusal } from './help/reasons';
 import { markHintSeen, readHints } from './hints';
 import { refusalForTap } from './refusals';
 import { lastReplySteps, replayController, undoReplayState, type ReplayStep } from './replay';
@@ -86,11 +87,11 @@ import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, 
 import { answerOffer, beforeNewGame, onlineFailedLine, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, firstSquare, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
 import { movesPlayed } from './move-count';
-import { countGame, loadProgress, markTried, newArmyIsNews, notePlayed, noteSetup, resultOffer } from './progress';
+import { countGame, loadProgress, matchNews, newArmyIsNews, newsTold, notePlayed, noteSetup, resultOffer, type News } from './progress';
 import { SEAL_COUNT, sealsEarned } from './seals';
 import { openingAtPlay, storageBlocked } from './first/visit';
 import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesFor, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
-import { powersIntro } from './rival/draft';
+import { newsLine, nextStep } from './rival/draft';
 import { botArt, crownArt, pieceArt, pixelArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
 import { mercyCheck, mercyLimit } from './power-refusal';
@@ -254,7 +255,9 @@ function warmStyle() {
 function warmStyleCode(): Promise<typeof import('../../render/papercraft/PapercraftView') | undefined> {
   if (boardStyle === 'classic') return Promise.resolve(undefined);
   const webgl2 = hasWebGL2();
-  if (boardStyle === 'pixel') void (webgl2 ? import('../../render/papercraft/PixelFigures') : import('../../render/pixel/PixelBoard')).catch(() => {});
+  // Two separate imports: in one expression the build preloads the files of both.
+  if (boardStyle === 'pixel' && webgl2) void import('../../render/papercraft/PixelFigures').catch(() => {});
+  if (boardStyle === 'pixel' && !webgl2) void import('../../render/pixel/PixelBoard').catch(() => {});
   return webgl2 ? import('../../render/papercraft/PapercraftView').catch(() => undefined) : Promise.resolve(undefined);
 }
 /** The picture sheet of the Pixel figures. A board asks for it itself when it mounts. */
@@ -304,6 +307,8 @@ let trySpotlight: TrySpotlight | null = null, cheered: TrySpotlight | null = nul
 let beforeTry: Choices | null = null;
 /** The opening help of this match says that the army is new (progress.ts). */
 let armyNews = false;
+/** What this match has for the first time. Its first line says so, in place of the goal (progress.ts). */
+let matchIsNew: News | undefined;
 let playedOptions = options;
 let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
 let resultSeen = false, resultScore: ReturnType<typeof rivalScore>;
@@ -469,21 +474,24 @@ function announce(message: string) {
 }
 /**
  * A message over the board. Quiet notices have no sound or vibration.
- * With reduced motion each message closes after REDUCED_MESSAGE_MS.
+ * With reduced motion each message closes after REDUCED_MESSAGE_MS. `stay`: a reason waits for the next press or key.
  */
-function showGameMessage(message: string, { quiet = false } = {}) {
+function showGameMessage(message: string, { quiet = false, stay: reason = false } = {}) {
   screen.querySelector('.play-toast')?.remove();
   const notice = el('div', 'kd-toast play-toast');
   let stay: Effect | undefined;
   const close = () => {
     stay?.cancel(); notice.inert = true;
+    for (const type of ['pointerdown', 'keydown'] as const) document.removeEventListener(type, close, true);
     tween(160, t => { notice.style.opacity = String(1 - t); }, { curve: ease.EASE, done: () => notice.remove() });
   };
   notice.append(el('p', '', message), closeX('Close notice', close)); screen.append(notice); announce(message);
   notice.addEventListener('click', event => { if (!(event.target as Element).closest('button')) close(); });
   if (!quiet) { cue('ting'); pulse('light'); }
   tween(240, t => { notice.style.transform = `translateY(${14 * (1 - t)}px)`; }, { curve: ease.OVER });
-  if (!reducedMotion()) stay = later(1800, close);
+  // The press that brought the reason has ended, so the listener starts after it.
+  if (reason) setTimeout(() => { if (notice.isConnected && !notice.inert) for (const type of ['pointerdown', 'keydown'] as const) document.addEventListener(type, close, true); });
+  else if (!reducedMotion()) stay = later(1800, close);
   // The fx clock ends each effect at once with reduced motion, so this timer is a plain timeout.
   else { const timer = setTimeout(close, REDUCED_MESSAGE_MS); stay = { cancel: () => clearTimeout(timer), finish: close }; }
 }
@@ -1523,7 +1531,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   trySpotlight = freshDraft && 'spotlight' in freshDraft ? freshDraft.spotlight : null;
   // The battle has its own level, side and army. The choices of the player's next match stay.
   const fight = gauntletActive || onlineActive ? undefined : battleAt((resumed ?? freshDraft)?.game ?? game);
-  if (!memory) armyNews = !!freshDraft && !fight && !('spotlight' in freshDraft) && newArmyIsNews(freshDraft);
+  if (!memory) matchIsNew = fight || gauntletActive || onlineActive || freshDraft && 'spotlight' in freshDraft ? undefined : matchNews(freshDraft?.setup ?? gameType((resumed?.game ?? game).rules));
+  if (!memory) armyNews = !matchIsNew && !!freshDraft && !fight && !('spotlight' in freshDraft) && newArmyIsNews(freshDraft);
   if (resumed) {
     if (!memory) beforeTry = null;
     ({ game, draft } = resumed); level = resumed.level; gameLevel = fight ? BATTLE_LEVEL : level; player = resumed.player;
@@ -1788,7 +1797,6 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   controls.finish.querySelector<HTMLElement>('[data-button-label]')!.dataset.commitKey = 'Shift+Enter';
   clockNode = clock ? buildClock() : null; screen.toggleAttribute('data-clock', !!clock);
   if (clockNode) {
-    controls.buttons.insertBefore(clockNode, controls.finish);
     if (!clockTimer) clockTimer = window.setInterval(clockFrame, 100);
     wasLow = clock!.tick(performance.now()).low; paintClock();
   }
@@ -1826,7 +1834,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     },
     tap: () => { if (ended) screen.querySelector<HTMLButtonElement>('.play-result-review')?.click(); else if (!draft.length) undoOrReplay(); },
   });
-  screen.append(opponent, boardBox, reader, mine, controls.element, beam.element, scrollPanel, resignDialog.element);
+  screen.append(opponent, boardBox, reader, mine, controls.element, beam.element, ...clockNode ? [clockNode] : [], scrollPanel, resignDialog.element);
   pointNote?.clear();
   pointNote = pointRule(screen, grid, describePoint);
   screen.prepend(el('span', 'play-wordmark', text.title));
@@ -1895,7 +1903,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (own !== generation) return;
     if (finished && !onlineActive && host.dataset.engine === 'papercraft' && pieceView !== 'symbols' && fallen()) {
       const square = findKing(game.pos.board, game.pos.turn);
-      if (square >= 0) void view.play({ kind: 'fall', square }).catch(() => {});
+      // The game ended before this page opened: he lies there already, with no second fall and no close-up.
+      if (square >= 0) void view.play({ kind: 'fall', square, still: true }).catch(() => {});
     }
     // The first hints may use the flat grid before the tilted board supplies its projection.
     if (boardBox.querySelector('.turn-guides')) drawMarks();
@@ -1943,7 +1952,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (own === generation && fault) focusFault();
   if (own === generation && announcement === entryAnnouncement && !notice && !fault) {
     const context = arrangement ? [arrangeText.instruction, arrangement.error ?? arrangeText.legal, arrangeText.keys].join(' ') : thinking ? '' : draft.length ? stepLines().join(' ') : replySteps.length ? replyText() : fresh() ? text.firstMinute : last;
-    announce([turnWords(controls.state.textContent), context].filter(Boolean).join(' '));
+    announce([openingWords(controls.state.textContent), context].filter(Boolean).join(' '));
   }
   // The computer moves first in a Dark game, and after Continue on its turn. Wait for the first board frame.
   if (own === generation && !onlineActive && !arrangement && !fault && !finished && game.pos.turn === cpu() && game.status === 'playing') void reply();
@@ -2325,6 +2334,8 @@ function tap(square: number, deliberate = true) {
   if (draft.armed && !own.length && !enemy) { refuseAt(refusalForTap(draft, source, square)); return; }
   // An armed mark, pawn change, returned piece or quake stages at its one square.
   if (draft.armed && own.length && own.every(isDirect)) { if (own.length > 1) showChoice(square, own); else stage(own[0]); return; }
+  // The card asks for the piece that acts first, so a tap on its victim gets that answer, not the victim's own rule.
+  if (draft.armed && enemy && source == null && !own.length && reason?.code === 'armed') { refuseAt(reason.line); return; }
   if (code) {
     inspected = square;
     if (own.length || colorOf(code) === player) {
@@ -2594,6 +2605,7 @@ async function finish() {
   if (clock) flashGain(clock.turnEnd(turnAt).gainedMs);
   clearChoice(); save(true); coach?.committed();
   if (firstMatch() && !gauntletActive && !trySpotlight && !battleAt(game)) { matchPlayed = true; store(GAME_KEY, setup); }
+  if (matchIsNew) { newsTold(matchIsNew); matchIsNew = undefined; }
   drama.committed(game, mine);
   // A Daily Puzzle judges the turn: the Bot does not reply and the game end has no result card.
   if (gauntletActive && gauntletRun?.turnDone?.(game)) { draft = new DraftTurn(game); update(); return; }
@@ -2670,7 +2682,7 @@ async function reply() {
       if (game.status !== 'playing') { showResult(deadline); return; }
       // A tap during the search chooses a piece, never a move. The new draft supplies its legal targets.
       if (inspected != null && colorOf(game.pos.board[inspected]) === player) selected = inspected;
-      passTurn(false); update(); announce(`${replyText()} ${turnWords(game.inCheck ? text.check : text.ready)}`);
+      passTurn(false); update(); announce(`${replyText()} ${openingWords(game.inCheck ? text.check : text.ready)}`);
     };
     await played; if (own === generation) endReply?.();
   } catch {
@@ -2801,11 +2813,12 @@ function paintClock() {
   if (time.textContent !== face) time.textContent = face;
   if (!clockNode.dataset.gain) {
     const cap = clockNode.querySelector('.play-clock-cap')!;
-    const caption = thinking ? text.clockPaused : !clock.started ? text.clockFree : clock.running ? 'Running' : text.clockPaused;
+    const caption = !clock.started ? text.clockFree : clock.running ? 'Running' : text.clockPaused;
     if (cap.textContent !== caption) cap.textContent = caption;
   }
   clockNode.dataset.low = String(left <= lowTimeMs(clock.initialMs));
   clockNode.dataset.running = String(clock.running);
+  clockNode.dataset.free = String(!clock.started);
   clockNode.dataset.over = String(ended && left <= 0);
 }
 /** The increment shows beside the clock for half a second when a turn ends. */
@@ -3365,12 +3378,14 @@ function openCard(res: Resource, words: string, locked = false, note = '') {
   card.setAttribute('aria-label', res.name);
   line.id = 'spell-action';
   copy.append(el('strong', 'play-title', res.name), line);
-  // The tray hides the words beside the buttons: the page carries the cost or the reason itself.
+  // The tray hides the words beside the buttons: the page carries the cost itself. A locked page says why first, then the rule.
   if (note) copy.append(el('em', 'spell-note', note));
   card.setAttribute('aria-describedby', line.id);
   card.append(face, copy);
   reader.dataset.hasLiveInfo = 'true';
   detail.append(card);
+  // A cut sentence says the wrong thing: without room for both, the reason stands alone. Guide has the rule.
+  if (locked && copy.offsetHeight > card.clientHeight - 6) copy.querySelector('.spell-note')?.remove();
   // Where the hand hides behind the opened card, a keyboard moves to the visible Cancel or Close instead of falling to the page.
   const focus = document.activeElement;
   if (focus && focus !== document.body && !screen.querySelector('.play-own')?.contains(focus)) return;
@@ -3391,6 +3406,8 @@ function closeShown(res: Resource) { shown = null; notice = ''; update(); focusO
 let closeCard: HTMLButtonElement | undefined;
 function renderReader(actions?: HTMLElement, looking?: number) {
   if (!detail) return;
+  // A power or card explained in the docked reader (only the rival's hand floats): the strip of the last move gives it room.
+  reader.toggleAttribute('data-explaining', !!shown && shown.card !== -1 && reading === 'normal');
   if (detail.childElementCount && detail.dataset.mode === 'result' && reading === 'result') return;
   // Resetting scroll on an empty reader forces a layout on the move tap. The normal narrator never scrolls.
   const wasNarrator = detail.dataset.mode === 'normal' && detail.firstElementChild?.classList.contains('play-narrator');
@@ -3560,15 +3577,16 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   const spell = armedResource();
   const quiet = !gauntletActive && !onlineActive && !ended && !thinking && !draft.length && !choice.length && !saveBlocked() && !scrollOpen &&
     (form !== 'compact' || screen.dataset.layout === 'portrait');
-  if (spell && spell === shown && spell.card != null && spell.subject.kind === 'card' && quiet && !notice &&
+  if (spell && spell === shown && spell.card != null && spell.subject.kind === 'card' && quiet &&
       !['salvation', 'sacrifice'].includes(spell.key ?? '')) {
     const cue = targetCue(spell.subject.id, draft.armedMoves, draft.now, selected, player);
-    openCard(spell, spell.key === 'ward' ? 'Choose a piece. It cannot be captured next turn.' : cue, false, budgetLine(spell));
+    // A refused tap leaves the page open. The board says why beside the square; without room there, the page says it.
+    openCard(spell, notice && notice !== boardNotice ? gameWords(notice) : spell.key === 'ward' ? 'Choose a piece. It cannot be captured next turn.' : cue, false, budgetLine(spell));
     return;
   }
-  // A card that cannot be played now opens the same way: its rule above, the reason and Close beside the buttons.
+  // A card that cannot be played now opens the same way: the reason, its rule below when there is room, and Close.
   // Another card may stay armed under it: the slip then names both and Cancel still clears the armed one.
-  if (lockedPage()) { openCard(shown!, shown!.short, true, gameWords(notice)); return; }
+  if (lockedPage()) { openCard(shown!, gameWords(notice), true, shown!.short); return; }
   // Once no more steps are possible, the draft can borrow the locked hand.
   // Keep checks, exceptional instructions and puzzle prompts in their own reader.
   if (draft.length && !onlineActive && !gauntletActive && !trySpotlight && !ended && !thinking &&
@@ -3593,7 +3611,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   const waitingForMove = onlineActive && onlineState?.phase === 'their-move' && onlineState.connection === 'online'
     && onlineState.draw === 'none' && !onlineState.claim && !onlineState.clock?.mine && !acting;
   const liveInfo = !!(arrangement || choice.length || shown || draft.armed || draft.length || selected != null || inspected != null || ended || thinking && !waitingForMove || notice || gauntletPrompt || spotlightIdle() || saveBlocked() || hasCheck || quietLine());
-  reader.dataset.hasLiveInfo = String(looking != null || liveInfo || !game.history.length || model.title === text.openingGoal);
+  reader.dataset.hasLiveInfo = String(looking != null || liveInfo || !game.history.length || !!matchIsNew && fresh() || model.title === text.openingGoal);
   const full = arrangement || choice.length || shown?.card === -1 || model.tools.length;
   const view = full ? readerView(model, form, nodes) : narratorView(model, nodes);
   if (saveBlocked() && !arrangement) view.classList.add('play-save-blocked');
@@ -3621,13 +3639,20 @@ function readFirstAct() {
 /** Beside Review game: New game, or the offer that suits the result (progress.ts). Next puzzle leaves New game in the row. */
 function resultOffers(lost: boolean): HTMLButtonElement[] {
   const offer = resultOffer(loadProgress(), gameType(game.rules), lost, readFirstAct);
-  if (offer === 'powers') return [tryAll(screen.dataset.finale === 'play')];
+  if (offer === 'powers') return [tryPowers()];
+  if (offer === 'cards') return [tryAll(screen.dataset.finale === 'play')];
   if (!offer) return [resultNewGame()];
   const puzzle = button('Next puzzle', { onPress: () => shell.go({ place: 'play', practice: 'learn', afterWarmup: true }) });
   puzzle.classList.add('play-result-puzzle');
   return [puzzle, resultNewGame()];
 }
-/** "Try Powers + Cards" beside Rematch: the first 5 finished games without both (progress.ts). One press ends the offer. */
+/** "Try king powers" beside Rematch: the same match with one new thing (progress.ts). */
+function tryPowers(): HTMLButtonElement {
+  const offer: HTMLButtonElement = button(panelText.tryPowers, { onPress: () => startOver(offer, () => { void start(undefined, offer, nextStep('powers', next, game)); }) });
+  offer.classList.add('play-result-try');
+  return offer;
+}
+/** "Try cards" after a match with powers: one card to try, then the match with both. The offer stays until that match starts. */
 function tryAll(covered = false): HTMLButtonElement {
   // Fetch the exercise beside the offer. A second press can skip even a slow download.
   const hopModule = !onlineActive && firstActOpen ? () => import('./first/hop').catch(() => null) : null;
@@ -3641,8 +3666,7 @@ function tryAll(covered = false): HTMLButtonElement {
     void start(undefined, undefined, match, { keepBoard: boardDrawn, replaceRoute: true });
   }
   const offer: HTMLButtonElement = button(panelText.tryAll, { onPress: () => {
-    markTried();
-    const match = pending ?? powersIntro(next), route = shell.route;
+    const match = pending ?? nextStep('both', next, game), route = shell.route;
     if (!hopModule || pending) { playDeal(match); return; }
     pending = match;
     setButtonState(offer, { label: 'Skip to game' });
@@ -3688,6 +3712,9 @@ function playedCard(side: Color, move?: Move): string | undefined {
   const k = game.context.rules.hands[side].indexOf(TAG_POWER[move.power as PowerTag] as never);
   return k < 0 ? undefined : cardArt(side, k);
 }
+/** The spoken first line: what this match has for the first time, else the goal or the state. */
+const openingWords = (state: string | null) =>
+  matchIsNew && detail.querySelector('.play-goal') ? newsLine(matchIsNew, game.rules, player).join(' ') : turnWords(state);
 /** A reply to a draw offer can itself be a move. Keep the move in the log under the turn. */
 function declinedByMove(state: PeopleState) {
   return state.notice?.kind === 'draw-declined' && state.received && state.received.seq === state.view?.revision;
@@ -3803,8 +3830,12 @@ function readerModel(looking?: number): ReaderModel {
     if (colorOf(code) !== player) m.title = (colorOf(code) ? 'Black ' : 'White ') + m.title + (square == null ? '' : ' on ' + sqName(square));
     const blocked = square != null && (notice === text.noMoves || selected === square && colorOf(code) === player && !thinking
       && draft.open && !draft.armed && !draft.options(square).length);
-    if (blocked) m.title += ` is ${text.blocked.toLowerCase()}`;
-    if (blocked && (!notice || notice === text.noMoves)) parts.short.textContent = blockedReason(draft, square);
+    const why = blocked ? blockedReason(draft, square) : '';
+    // A new piece that is only shut in, as most are at the start, teaches its rule first.
+    const teach = blocked && (!notice || notice === text.noMoves) && newPieces.has(typeOf(code)) && shutIn(typeOf(code), why);
+    if (blocked && !teach) m.title += ` is ${text.blocked.toLowerCase()}`;
+    if (teach) parts.short.textContent += ` ${text.blocked}.`;
+    else if (blocked && (!notice || notice === text.noMoves)) parts.short.textContent = why;
     else m.primary = [...notices, ...checks];
     m.secondary = [parts.short];
   } else if (ended) {
@@ -3838,6 +3869,9 @@ function readerModel(looking?: number): ReaderModel {
     } else if (fight) {
       m.state = ''; m.title = fight.title + '.';
       m.secondary = [line('play-instruction play-goal battle-line', `“${fight.line}”`)];
+    } else if (matchIsNew && idle && m.state === text.ready && fresh()) {
+      const [title, action] = newsLine(matchIsNew, game.rules, player);
+      m.title = title; m.secondary = [line('play-instruction play-goal', action)];
     } else if (idle && !gauntletActive && !trySpotlight && m.state === text.ready && fresh()) {
       m.title = text.openingGoal;
       m.secondary = armyNews ? [line('play-instruction play-goal', text.newArmy)] : [];
@@ -4217,6 +4251,8 @@ function pressResource(res: Resource) {
   if (ended) return; // after the end the result card keeps its place (reading decision 21)
   gameHelp?.close(); skipBoard();
   if (ended) return; // the last reply can end the game inside skipBoard: the result keeps its place (decision 129)
+  // A power that only explains itself closes with the press that opened it.
+  if (shown === res && res.subject.kind === 'power' && (res.side === cpu() || !res.key)) { closeShown(res); return; }
   clearChoice();
   reading = 'normal'; shown = res;
   const reason = res.side === player && res.card != null && res.key ? refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() },
@@ -4781,6 +4817,10 @@ function openGameGuide(source?: HTMLElement, requested?: LearnSubject, heldSquar
     cards: hands[player].map(id => 'card/' + id),
     powers,
     status: (id: string) => status.get(id),
+    rival(id: string) {
+      const theirs = kings[cpu()] && id === 'power/' + kings[cpu()]!.power && (side !== player || kings[player]?.power !== kings[cpu()]!.power);
+      return theirs || side !== player && id.startsWith('piece/') ? cpu() ? 'Black' as const : 'White' as const : undefined;
+    },
     describe: (topic: LearnSubject) => learningEntry(topic, game.context, undefined, side),
     example(id: string) {
       const power = kings[side]?.power;
@@ -5063,7 +5103,7 @@ function mountLinkedPuzzle(route: Route): boolean {
     gauntletRun = mountDailyPuzzles({
       play: playDailyPuzzle,
       trap: puzzleBoard,
-      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true }); else announce(line); },
+      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true, stay: true }); else announce(line); },
       // A solve plays the board's win moment (puzzleWin), as in Learn. The controller plays no win cue.
       solved: (line, more) => {
         // Keep the board still if the result takes fewer lines than the goal.
@@ -5110,7 +5150,7 @@ function mountLinkedPuzzle(route: Route): boolean {
         shell.go({ place: 'play', practice: 'learn' }, false, true);
         return false;
       },
-      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true }); else announce(line); },
+      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true, stay: true }); else announce(line); },
       solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleHint = null; update(); puzzleWin(); },
       home: endGauntletAtHome,
       announce,

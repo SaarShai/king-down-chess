@@ -15,7 +15,7 @@ it('launch decision 25: the saved preview uses the staged position and the perso
   let preview = savedPreview(draft, 0);
   expect(preview.state).toBe('mine'); expect(preview.move).toBe(2);
   expect(preview.last?.computer).toBe(true); expect(lastSquares(preview.last!.move)).toEqual([SQ('b7'), SQ('b5')]);
-  expect(lastSentence(preview, () => false)).toBe("The opponent's Pawn moves from b7 to b5.");
+  expect(lastSentence(preview, () => false)).toBe("The rival's Pawn moves from b7 to b5.");
   draft.stage(draft.legal.find(m => m.from === SQ('d2') && m.to === SQ('d4'))!);
   preview = savedPreview(draft, 0);
   expect(preview.state).toBe('draft'); expect(stateText.draft).toBe('Unfinished turn');
