@@ -4,7 +4,7 @@ import { cells } from './PixelGrid';
 const ROOM = 512;
 
 /** One colour on a drawing, from its light parts to its dark parts. The dark outline stays. */
-export type Look = 'white' | 'ice' | 'char' | 'violet' | 'gold' | 'teal' | 'silver' | 'fire' | 'night' | 'frost' | 'stone';
+export type Look = 'white' | 'ice' | 'char' | 'violet' | 'gold' | 'teal' | 'silver' | 'fire' | 'night' | 'frost' | 'stone' | 'feather';
 export const LOOKS: Record<Look, readonly [string, string, string, string]> = {
   white: ['#fffaec', '#fffaec', '#fffaec', '#fffaec'],
   ice: ['#f4fdff', '#b7e2f5', '#79b2d8', '#4a75a8'], char: ['#e2521e', '#8a261e', '#542228', '#3a2230'],
@@ -12,10 +12,11 @@ export const LOOKS: Record<Look, readonly [string, string, string, string]> = {
   teal: ['#e6fff8', '#7ae8d0', '#26a69c', '#105c64'], silver: ['#ffffff', '#ceddf0', '#8ca4cc', '#506296'],
   fire: ['#fffbe0', '#ffd24a', '#ff7a1a', '#c02a14'], night: ['#c79af0', '#6a34a6', '#371a5c', '#160a28'],
   frost: ['#f2ffff', '#8df1f2', '#36b4cc', '#124e70'], stone: ['#fbeed2', '#d6b98c', '#96704a', '#42291c'],
+  feather: ['#ffffff', '#dcecfa', '#9dbbdc', '#3f5680'],
 };
 const looks = Object.keys(LOOKS) as Look[];
 /** The shapes that the card draws by itself, on the same grid and without a picture. */
-const enum Shape { Light = 1, Shade, Burst, Beam, Blade, Flame }
+const enum Shape { Light = 1, Shade, Burst, Beam, Blade, Flame, Bolt }
 
 /** Drawn blocks and atlas cells on the figures' own grid. One draw call holds every pixel of an attack.
  * All sizes are art pixels from an anchor that lies on a whole device pixel; y goes up. */
@@ -96,10 +97,18 @@ export class PixelInk {
             if (d >= 1.) discard;
             return solid(d < .42 ? 0 : d < .64 ? 1 : d < .84 ? 2 : 3, t);
           }
-          // A blade: from its base to its point, light on one side, dark on the other.
+          // A blade, a flame or a bolt: from its base to its point, light on one side, dark on the other.
           vec2 way = vec2(from.y,from.w), n = normalize(way), room = vec2(tint.g + abs(tint.b) + 1.);
           vec2 q = p - vec2(way.x < 0. ? size.x - room.x : room.x, way.y < 0. ? size.y - room.y : room.y);
           float s = dot(q,n)/length(way), a = q.y*n.x - q.x*n.y - tint.b*s*s, h = tint.g*(s < .3 ? .4 + 2.*s : (1. - s)/.7);
+          if (kind == 7) {
+            // Lightning, or a crack: one line that turns at uneven places.
+            float k = s*6., own = way.x*.37 + way.y*.71, c0 = floor(k);
+            vec2 turn = fract(sin(vec2(c0,c0 + 1.)*12.9898 + own)*43758.5453) - .5;
+            float d = abs(q.y*n.x - q.x*n.y - mix(turn.x,turn.y,fract(k))*2.*tint.b*min(1.,k)), w = tint.g*(1. - .65*s);
+            if (s < 0. || s > 1. || d > w) discard;
+            return solid(d < w*.45 ? 0 : d < w*.72 ? 1 : 3, t);
+          }
           if (kind == 6) {
             // A flame has ragged sides and a white heart.
             h *= .72 + .28*fract(sin(floor(s*length(way)/3.)*78.233 + tint.b*3. + sign(a))*43758.5453);
@@ -205,6 +214,8 @@ export class PixelInk {
     if (gone < 8 && Math.hypot(dx, dy) >= 2) this.push(Math.round(x + Math.min(0, dx) - room), Math.round(y + Math.min(0, dy) - room), Math.round(Math.abs(dx) + 2 * room), Math.round(Math.abs(dy) + 2 * room),
       kind, dx, 0, dy, this.dye(look, gone), wide, bend, 1);
   }
+  /** A jagged line of lightning or a crack. It leaves the straight way by up to `swing`. */
+  bolt(x: number, y: number, dx: number, dy: number, wide: number, look: Look, swing: number, gone = 0): void { this.blade(x, y, dx, dy, wide, look, swing, gone, Shape.Bolt); }
   flame(x: number, y: number, dx: number, dy: number, wide: number, bend: number, gone = 0): void { this.blade(x, y, dx, dy, wide, 'fire', bend, gone, Shape.Flame); }
 
   /** A part of a cell, `w` by `h` from its own upper left corner (px, py), about its middle. */

@@ -206,7 +206,9 @@ export class PixelPowers implements PixelMagic {
     if (move.drop === undefined && !me) return; // a symbol
     return {
       id: name.id, move, index: name.index, scene: plan, t: 0, h: -1, u: 0,
-      from: move.from, to: move.to, target: touch ? move.captures[0] : move.to,
+      from: move.from, to: move.to,
+      // A figure that shoots stays where it is: the hit is on the square of its prey.
+      target: move.to === move.from && move.captures.length === 1 ? move.captures[0] : move.to,
       me, victim: body(move.captures[0]), other: move.swap || name.id === 'Freeze' ? body(move.to) : undefined, king: body(king), lender: body(lent),
       hand: rules.rules.hands[before.turn].length ? undefined : body(king),
       trail: [], gap: plan.gap ?? 9, few: this.few,

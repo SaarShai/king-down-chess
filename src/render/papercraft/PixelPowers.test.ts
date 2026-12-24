@@ -240,6 +240,20 @@ describe('PixelPowers', () => {
     }
   });
 
+  it('lights the square of the prey when a borrowed shot stays where it is', () => {
+    const rules = new GameRules({ ...POWERS_BALANCED, hands: [['Control'], ['Control']] } as ConstructorParameters<typeof GameRules>[0]);
+    const before = rules.fromFen('4k3/8/8/8/8/1p6/8/AN2K3 w - - 0 9'), move = rules.legalMoves(before).find(m => m.power === 'control' && m.from === m.to && m.captures.length === 1)!;
+    const s = stage(), floor = vi.spyOn(s.powers.layers, 'floor');
+    s.stand(before.board);
+    s.powers.position(rules);
+    s.powers.begin(before, move, 1)!.hit(move.captures[0]);
+    floor.mockClear();
+    s.tick(16);
+    const prey = s.powers.square(move.captures[0]), shooter = s.powers.square(move.from);
+    expect(floor.mock.calls.some(([at]) => at.x === prey.x && at.y === prey.y)).toBe(true);
+    expect(floor.mock.calls.some(([at]) => at.x === shooter.x && at.y === shooter.y && s.powers.layers.rises.length === 0)).toBe(false);
+  });
+
   it('starts no second step of a March after a tap', async () => {
     const o = open('March'), cast = o.powers.begin(o.before, o.move, 1)!, glides: number[] = [];
     await cast.lift!.carry((_p, from) => { glides.push(from); o.powers.skip(); return Promise.resolve(); }, o.pieces.get(o.move.from)! as never);
