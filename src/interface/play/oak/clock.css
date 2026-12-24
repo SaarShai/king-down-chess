@@ -1,0 +1,45 @@
+/* The clock has one place for the whole match. It is a child of the screen, not of the buttons, so nothing that opens or
+   slides away takes it along. Upright and wide: at the left end of the beam. A phone on its side: under the board.
+   Any time of up to six signs fits: 30, 05, 2:49, 15:00, 0:09.3. */
+.play-game > .play-clock {
+  --clock-w: 5.25rem; --clock-h: 28px;
+  position: absolute; z-index: 5; box-sizing: border-box; inline-size: var(--clock-w); min-width: 0; height: var(--clock-h); padding: 0;
+  left: 8px; top: calc(var(--board-y) + var(--board) + var(--drop, 0px) + 7px - var(--clock-h));
+  display: flex; align-items: center; justify-content: center; border-radius: 5px;
+  background: linear-gradient(#2b2320, #17110f); box-shadow: 0 0 0 1px #9a7440, 0 0 0 2px #150b05, 0 2px 4px 1px #0009;
+}
+.play-game > .play-clock > .play-clock-owner { display: none; }
+.play-game > .play-clock > .play-clock-row { justify-content: center; gap: 5px; }
+.play-game > .play-clock .play-clock-icon { display: block; flex: none; width: 13px; height: 13px; color: #e5b75f; }
+:root .play-game > .play-clock .play-clock-time.play-clock-time { width: auto; padding: 0; background: none; font: 700 1.125rem/1 var(--font-reading); color: #fff2d8; }
+:root .play-game > .play-clock[data-running=false] .play-clock-time.play-clock-time { color: #d2bd98; }
+/* The words beside it: the free first turn, then the seconds that a turn gives back. */
+:root .play-game > .play-clock > .play-clock-cap.play-clock-cap {
+  position: absolute; left: calc(100% + 7px); max-width: none; padding: 4px 7px; border-radius: 4px; background: #17110fe0; color: #fff2d8;
+  font: 600 .875rem/1 var(--font-reading); visibility: hidden;
+}
+:root .play-game > .play-clock:is([data-free=true], [data-gain]) > .play-clock-cap { visibility: visible; }
+/* Little time: the whole plate burns, also while the clock rests. */
+.play-game > .play-clock[data-low=true] { background: linear-gradient(#b3301a, #7c1a0d); box-shadow: 0 0 0 1px #ffc08f, 0 0 0 2px #3a0d05, 0 0 14px 3px #ff5a2ca0; }
+.play-game > .play-clock[data-low=true][data-running=false] { background: linear-gradient(#6b2316, #4d130b); box-shadow: 0 0 0 1px #c98a6a, 0 0 0 2px #3a0d05; }
+:root .play-game > .play-clock[data-low=true] :is(.play-clock-time.play-clock-time, .play-clock-icon) { color: #fff4e6; font-weight: 800; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .play-game > .play-clock[data-low=true][data-running=true] { animation: clock-burn 1s ease-in-out infinite; }
+}
+@keyframes clock-burn { 50% { filter: brightness(1.3); } }
+
+/* 320 x 568: between the letters of the board and the page of a card there are 25 pixels. */
+.play-game[data-form=compact] > .play-clock { --clock-w: 4.75rem; --clock-h: 23px; left: 5px; top: calc(var(--board-y) + var(--board) + var(--drop, 0px) + 8px - var(--clock-h)); }
+.play-game[data-form=wide] > .play-clock { --clock-h: 28px; left: calc(var(--board-x) + var(--board) + var(--gap)); top: calc(var(--rail-top) + var(--opp) + 7px - var(--clock-h) / 2); }
+.play-game[data-form=compact][data-layout=wide] > .play-clock {
+  --clock-h: 25px; left: calc(var(--board-x) + var(--board) / 2 - var(--clock-w) / 2); top: auto; bottom: max(3px, env(safe-area-inset-bottom));
+}
+/* The moves on the beam start after the clock. */
+.play-game[data-clock] > .play-beam > .beam-track.beam-track.beam-track { left: calc(5.25rem + 24px); }
+.play-game[data-clock][data-form=compact] > .play-beam > .beam-track.beam-track.beam-track { left: calc(4.75rem + 14px); }
+.play-game > .play-clock.play-clock:is([data-over=true]), .play-game[data-reading=result] > .play-clock { visibility: hidden; }
+@media (forced-colors: active) {
+  .play-game > .play-clock { background: Canvas; border: 1px solid CanvasText; }
+  :root .play-game > .play-clock .play-clock-time.play-clock-time { color: CanvasText; }
+  :root .play-game > .play-clock[data-low=true] .play-clock-time.play-clock-time { color: Mark; }
+}

@@ -17,7 +17,7 @@ const OWN: Record<string, readonly Part[]> = {
   'power/Mercy': [['shelter', 'Your pieces', 'Only pawns can capture your pieces next to your King.'], ['mercy', 'Your King']],
   'power/Darkness': [['darkness', 'Your pawns'], ['dusk', 'Their pawns', 'When they have Darkness, their pawns capture straight ahead, not diagonally.'],
     ['nightking', 'Your King', 'Your King can also move 2 squares in a line, over an empty square.']],
-  'piece/M': [['maester', 'Any piece'], ['kingswap', 'Your King', 'Both on your back row: it swaps with your King from any distance.']],
+  'piece/M': [['maester', 'Any piece'], ['kingswap', 'Your King', 'Both on your first row: it swaps with your King from any distance.']],
 };
 const key = (s: string) => s.replace(/\W/g, '').toLowerCase();
 /** The clips of a page. A power starts at its medal and a card at its card, so neither takes the clip of the other. */
@@ -126,9 +126,9 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void, c
   start(); return { box, choose };
 }
 
-/** Put the clip of an entry on its finished page. "Try it" shows the small board of the page, and "Watch demo" on that board shows the clip again. */
-export function lesson(entry: Entry, page: HTMLElement, still: () => boolean): void {
-  const { id } = entry, clips = clipsOf(entry); if (!clips.length) return;
+/** Put the clip of an entry on its finished page. A page about the rival's side never says "your", so there a page with "Your pawns" and "Your King" keeps the small board. "Try it" shows the small board of the page, and "Watch demo" on that board shows the clip again. */
+export function lesson(entry: Entry, page: HTMLElement, still: () => boolean, rival = false): void {
+  const { id } = entry, clips = clipsOf(entry); if (!clips.length || rival && clips.length > 1) return;
   const body = page.querySelector<HTMLElement>('.fg-detail-body')!, copy = body.querySelector('.fg-copy')!, demo = body.querySelector<HTMLElement>('.fg-demo')!, notes = copy.querySelector('.fg-notes');
   let ready = true; // without its pictures the page keeps the small board, and "Watch demo" plays on that board
   const words = page.querySelector('.fg-headline')!.lastChild as Text, own = words.data; let said = clips[0][2] ?? own;

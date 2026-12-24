@@ -315,8 +315,8 @@ export default defineConfig(({ command }) => {
       const chunk = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith(source));
       if (chunk) need(chunk.fileName);
     }
-    // The pixel figures of a link in the Pixel style (the first look) and their picture sheet: they load after the
-    // papercraft board, one step after another, without this.
+    // The pixel figures of a link in the Pixel style (the first look): they load after the papercraft board, one step after
+    // another, without this. Their picture sheet stays out: beside the code it made the scene 0.7 s later on slow 4G.
     const pixelFiles = new Set<string>();
     const pixelNeed = (name: string) => {
       if (files.has(name) || skinFiles.has('/' + name) || existing.has('/' + name) || board.has(name) || pixelFiles.has(name)) return;
@@ -325,16 +325,14 @@ export default defineConfig(({ command }) => {
     };
     const figures = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith('/papercraft/PixelFigures.ts'));
     if (figures) pixelNeed(figures.fileName); // a test build has none
-    const pixel = [...pixelFiles].filter(name => /\.(?:js|css|webp)$/.test(name)).map(name => '/' + name);
-    if (figures && !pixel.some(name => /\/atlas-[\w-]+\.webp$/.test(name))) throw new Error('The pixel picture sheet is missing from the link preload');
+    const pixel = [...pixelFiles].filter(name => /\.(?:js|css)$/.test(name)).map(name => '/' + name);
     // A script adds these links after the painting (window.kdArt, next.html): as tags in the head, some eighty files
     // shared the line with it.
     const home = [...files].filter(name => !existing.has('/' + name)).map(name => '/' + name);
     // The script stands right after its wait in next.html, and so before the built stylesheet: a script after it
     // would wait for the styles too.
-    // A picture loads as an image with no CORS mode (PixelBoardSheet.ts): its preload has none either, or it loads twice.
     const add = `<script>(function (files, paper, link, pixel) {
-  function add(href) { var link = document.createElement('link'); if (/\\.css$/.test(href)) { link.rel = 'preload'; link.as = 'style'; } else if (/\\.webp$/.test(href)) { link.rel = 'preload'; link.as = 'image'; } else link.rel = 'modulepreload'; if (link.as !== 'image') link.crossOrigin = ''; link.href = href; document.head.appendChild(link); }
+  function add(href) { var link = document.createElement('link'); if (/\\.css$/.test(href)) { link.rel = 'preload'; link.as = 'style'; } else link.rel = 'modulepreload'; link.crossOrigin = ''; link.href = href; document.head.appendChild(link); }
   Promise.resolve(window.kdArt).then(function () { var root = document.documentElement; files.forEach(add); if (root.getAttribute('data-skin') === 'paper') paper.forEach(add); if (window.kdPiece) { link.forEach(add); if (root.getAttribute('data-board-style') === 'pixel') pixel.forEach(add); } });
 })(${JSON.stringify(home)}, ${JSON.stringify([...skinFiles])}, ${JSON.stringify([...board].map(name => '/' + name))}, ${JSON.stringify(pixel)});</script>`;
     const after = /<script id="art-first">[\s\S]*?<\/script>/;

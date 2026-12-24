@@ -19,7 +19,7 @@ export function dailyCardRule(game: Game): string | undefined {
     }
     if (names.size && names.size <= 2) {
       const who = [...names].join(' or ');
-      return card === 'Salvation' ? `Salvation returns your ${who} to your back rank.`
+      return card === 'Salvation' ? `Salvation returns your ${who} to your first row.`
         : `Sacrifice turns a pawn into your lost ${who}.`;
     }
   }

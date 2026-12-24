@@ -25,7 +25,7 @@ export const PIECE_CLIPS: readonly Clip[] = [
     beats: [[700, 'd2'], [1500, 'd3', 'no'], [2900, 'c2'], [3700, 'd3', 'no'], [5200, 'e3'], [6300, 'd3'], [8000, 'end']], stills: [1480, 4100, 6280], say: ['Only a king', 'captures it.'] },
   { id: 'kingswap', name: 'Maester and king', hero: 'b1', crop: 'b1', ms: 7000,
     fen: '7k/8/8/8/5r2/8/8/1MBR1K2 w - - 0 1',
-    beats: [[1500, 'b1'], [3000, 'f1'], [5500, 'end']], stills: [1000, 2980, 5480], say: ['Both on your', 'back row.'] },
+    beats: [[1500, 'b1'], [3000, 'f1'], [5500, 'end']], stills: [1000, 2980, 5480], say: ['Both on your', 'first row.'] },
   // The rules of a match.
   { id: 'check', name: 'Check', hero: 'd1', crop: 'b1', ms: 9400,
     fen: '8/7k/8/8/3r4/8/5B2/1R1K4 w - - 0 1',

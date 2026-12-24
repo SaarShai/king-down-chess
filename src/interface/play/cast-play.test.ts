@@ -139,7 +139,7 @@ it('a bot Haste followed by a pass clears the Haste beat at the pass', async () 
   Object.assign(scope, {
     game, cpu: () => 0, generation: 1, engine: { think: async () => ({ move: plan.shift() }) }, gameBotOptions: () => ({}), pacedReplies: () => false, performance: { now: () => 0 }, gauntletPolicy: undefined, legalBotMove: (_game: unknown, move: unknown) => move, SKILLS: [{}], gameLevel: 0,
     calm: () => true, turnText: () => '', turnActions: () => [], effectEndLines: () => [], sentence: () => '', cards: () => [], player: 1,
-    DraftTurn: class {}, lastReplySteps: () => [], passTurn: noop, replyText: () => '', acting: '', fault: null,
+    DraftTurn: class {}, lastReplySteps: () => [], passTurn: noop, replyText: () => '', openingWords: () => '', acting: '', fault: null,
     board: { ...(scope.board as object), play: (_m: Move, _a: Position, land?: () => void) => { land?.(); return Promise.resolve(); } },
   });
   await (scope.reply as () => Promise<void>)();

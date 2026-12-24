@@ -22,11 +22,11 @@ const resourceLimit: Record<string, RegExp> = {
   Freeze: /(not|except) the king.*(able to attack|still attacks)/, IceWall: /not the king.*push still works/,
   Strike: /but a pawn or king like a queen.*no capture/, Haste: /neither move captures/, Flight: /but the king to an empty square in (your|its) half/,
   Sacrifice: /pawns into a piece (you|it) lost \(not a Guard\)/, March: /2 squares from any rank.*both must be empty/, Leap: /Rook, Bishop and Queen can jump over (your|its) own pawns/,
-  HolyLight: /next to (your|Bot’s) king \(not diagonal\) cannot be captured/, Mercy: /1–2 squares.*only pawns capture its neighbours/,
+  HolyLight: /next to (your|Bot’s) king \(not diagonal\) cannot be captured/, Mercy: /1–2, captures only pawns and Guards, shelters neighbours/,
   DeathTouch: /captures without moving.*2 ahead or back/, Darkness: /[Kk]ing moves 1–2.*also step diagonally ahead, capture straight/,
-  Salvation: /lost piece \(not a pawn or Guard\).*back rank/, MirrorB: /that card stays/,
+  Salvation: /lost piece \(not a pawn or Guard\).*first row/, MirrorB: /that card stays/,
   Firewall: /your pieces.*next enemy turn.*push works/, EarthQuake: /kings and blocked or edge pieces stay/,
-  Burn: /like a queen on d4, e4, d5 or e5.*no pawn or king/, FireStarter: /enemy back rank.*no pawn or king/,
+  Burn: /like a queen on d4, e4, d5 or e5.*no pawn or king/, FireStarter: /enemy’s first row.*no pawn or king/,
   Control: /capture like your piece beside it.*no pawn or king/, Rally: /different pieces.*neither move captures/,
   MorphP: /Knight or Bishop.*stays/, Mimic: /like another type.*no capture.*no pawn or king/, Vault: /Rook, Bishop or Queen over exactly one piece/,
   Curse: /empty square.*no king or last-rank pawn/, SkyLift: /two of (your|its) pieces of different types.*no pawn or king/,
@@ -61,7 +61,7 @@ it('V3: an expired Firewall gives one count for each source', () => {
   const demo = diagramFor({ kind: 'card', id: 'Firewall' }), before = demo.frames[0].after;
   const after = { ...before, marks: undefined }, move = { from: 0, to: 0, captures: [], pass: true as const };
   expect(effectEndLines(demo.rules, before, move, after)).toEqual(['Firewall ends for 3 of your pieces.']);
-  expect(effectEndLines(demo.rules, before, move, after, 1)).toEqual(["Firewall ends for 3 of the opponent's pieces."]);
+  expect(effectEndLines(demo.rules, before, move, after, 1)).toEqual(["Firewall ends for 3 of the rival's pieces."]);
 });
 afterEach(() => vi.unstubAllGlobals());
 it('T3: the Symbols hint uses the existing once-only store and Reset hints', () => {

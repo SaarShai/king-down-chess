@@ -72,7 +72,7 @@ it('avoids a scroll write on a move tap and still resets a scrollable reading pa
     dataset: { mode: 'normal' }, firstElementChild: { classList: { contains: (name: string): boolean => name === 'play-narrator' } },
     replaceChildren() {}, scrollTop: 0,
   };
-  const scope: Record<string, unknown> = { detail, reading: 'normal', fault: 'art', boardBox: { querySelector: () => ({ isConnected: true, dataset: { fault: 'art' } }) } };
+  const scope: Record<string, unknown> = { detail, reader: { toggleAttribute() {} }, shown: null, reading: 'normal', fault: 'art', boardBox: { querySelector: () => ({ isConnected: true, dataset: { fault: 'art' } }) } };
   let writes = 0;
   Object.defineProperty(detail, 'scrollTop', { set(value) { expect(value).toBe(0); writes++; } });
   runInNewContext(source, scope);

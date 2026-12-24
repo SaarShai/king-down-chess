@@ -1,11 +1,13 @@
-import { A, B, G, K, L, M, N, O, P, Q, R, S, colorOf, file, piece, rank, sqName, typeOf, type Color, type Move } from '../../../rules/engine';
+import { A, B, G, K, L, M, N, O, P, Q, R, S, TAG_POWER, colorOf, file, piece, rank, sqName, typeOf, type Color, type Move } from '../../../rules/engine';
 import { boardStates } from '../../../render/effects/states';
 import { armKey, targetOf, type DraftTurn } from '../turn';
 import { powerRefusal } from '../power-refusal';
-import { pieces, text } from '../texts';
+import { cardName } from '../../../powers-ui';
+import { pieces, targetCue, text } from '../texts';
 
 const lines = {
   power: 'A power prevents that move.',
+  armed: 'Choose a target.',
   frozen: 'Frozen for its next turn.',
   'no-moves': 'No move now',
   path: 'This piece cannot move there.',
@@ -42,6 +44,8 @@ const shut: Record<number, string> = {
   [L]: 'No empty square it can reach, and no enemy it can capture.',
 };
 
+const noShot = 'No empty square beside it, and no enemy it can shoot.';
+
 /** Why a piece of the side to move has no move of its own now. Each line states only what the rules and the board show. */
 export function blockedReason(draft: DraftTurn, square: number): string {
   const context = draft.game.context, pos = draft.now, type = typeOf(pos.board[square]), side = pos.turn;
@@ -71,9 +75,12 @@ export function blockedReason(draft: DraftTurn, square: number): string {
   if (darkness) return 'The squares ahead are not empty, and it has nothing to capture.';
   // An enemy can stand in range and still be safe from the shot, for example a Guard.
   if (type === A && [...[[2, 0], [-2, 0], [0, 2], [0, -2]], [2, 2 * ahead], [-2, 2 * ahead]]
-    .some(([dx, dy]) => step(dx, dy).some(sq => pos.board[sq] && colorOf(pos.board[sq]) !== side))) return 'No empty square beside it, and no enemy it can shoot.';
+    .some(([dx, dy]) => step(dx, dy).some(sq => pos.board[sq] && colorOf(pos.board[sq]) !== side))) return noShot;
   return shut[type] ?? general;
 }
+
+/** Only other pieces and the edge stop it: no check, freeze or second move. */
+export const shutIn = (type: number, why: string) => why === shut[type] || type === A && why === noShot;
 
 /** An empty destination was refused. Explain that path without ruling out the piece's other moves. */
 function pathReason(draft: DraftTurn, from: number, to: number) {
@@ -102,6 +109,26 @@ export function unsafeTarget(draft: DraftTurn, source: number, square: number): 
     && context.inCheck({ ...context.makeMove(pos, move), turn: pos.turn }));
 }
 
+/** An armed card or power refuses a square: say who can use it, how to make the ordinary move, or the next step again. */
+function armedReason(draft: DraftTurn, player: Color, source: number | null, square: number): string | undefined {
+  const { armed, armedMoves } = draft, context = draft.game.context, pos = draft.now, target = pos.board[square];
+  const id = armed === 'mirrorb' ? 'MirrorB' : TAG_POWER[armed as keyof typeof TAG_POWER];
+  if (!armed || !id || !armedMoves.length || draft.chain) return;
+  if (armed === 'firewall') return 'Tap your King to use Firewall.';
+  if (armed === 'ward') return target === piece(K, player) ? 'Ice Wall cannot protect your King.' : 'Tap one of your pieces.';
+  if (source != null && source !== square && !pos.free && pos.haste === undefined
+    && context.legalMoves(pos).some(move => !move.pass && !armKey(move) && move.from === source
+      && (typeOf(pos.board[source]) === S && move.captures.length ? move.captures[0] : targetOf(move)) === square)) {
+    return `Cancel the ${context.rules.hands[player].length ? 'card' : 'power'} to move here.`;
+  }
+  // A move that this card gives, but that leaves the King in check, keeps its own reason.
+  const gives = (from: number | null) => context.pseudoMoves(pos).some(move => move.from === from && armKey(move) === armed);
+  if (target && colorOf(target) === player && armedMoves.some(move => colorOf(pos.board[move.from]) === player)) {
+    return gives(square) ? undefined : `This piece cannot use ${cardName(id)}.`;
+  }
+  return gives(source) && unsafeTarget(draft, source!, square) ? undefined : targetCue(id, armedMoves, pos, source, player);
+}
+
 /** Call before the tap changes the draft. A preview restriction is optional. */
 export function refusalReason(
   { draft, player, inputLocked, previewBlocked, lockedLine }: { draft: DraftTurn; player: Color; inputLocked?: boolean; previewBlocked?: boolean; lockedLine?: string },
@@ -124,7 +151,8 @@ export function refusalReason(
         : draft.steps.some(step => !step.move.power) || draft.chain ? `You moved. ${text.undo} to play a card.` : undefined;
       return reason('card-used', line);
     }
-    if (checked()) return reason('in-check', tap.key === 'freeze' ? 'Freeze cannot stop a check.' : undefined);
+    if (checked()) return reason('in-check', tap.key === 'freeze' ? 'Freeze cannot stop a check.'
+      : tap.key === 'firewall' || tap.key === 'ward' ? 'Not while you are in check.' : 'This card cannot stop the check.');
     // An always-on March king already gives each double step as a plain move, so the March card has none of its own.
     if (tap.key === 'march' && context.rules.kings[player]?.power === 'March' && context.rules.marchUses === 0) return reason('no-moves', 'Your king’s March already makes this move.');
     if (tap.key === 'march' && !pos.board.some((code, square) => code === piece(P, player) && rank(square) !== (player ? 6 : 1))) {
@@ -151,6 +179,8 @@ export function refusalReason(
   if (!draft.chain && draft.options(square).length) return null;
   const actor = enemy || !target || draft.chain ? source : square;
   if (actor != null && !draft.chain && frozen(actor)) return reason('frozen');
+  const step = armedReason(draft, player, source, square);
+  if (step) return reason('armed', step);
   const type = source == null ? null : typeOf(pos.board[source]);
   const matches = (move: Move) => !move.pass && move.from === actor && armKey(move) === draft.armed
     && (actor !== source || (draft.chain

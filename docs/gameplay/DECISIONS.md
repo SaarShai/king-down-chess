@@ -91,10 +91,17 @@ Earlier sets keep their progress. Playing through that list never changes the st
 The host keeps the Black seat in the Friend preview. Players can still choose the same king for both sides.
 The trial changes local setup choices only. [Branch and test](https://github.com/SaarShai/king-down-chess/blob/thousand/rival/src/interface/play/rival/setup.test.ts).
 
+## KD-2026-12-24-ONE-STEP
+
+**24 December 2026 · Lead, reported · Try.** Asked whether king powers should come first and cards one match later, Saar said “Yes, add it” (reported by the lead).
+The result offers king powers first, then cards after a finished match with powers. Each offer keeps the army just played and the rival of [KD-2026-12-23-TRY-SHADOW](#kd-2026-12-23-try-shadow). The first line of the match says what is new.
+**Replaces:** the one offer of powers and cards together, which one press ended. Now the match that starts ends its offer. A player who loses sees the next puzzle first for three games, then king powers.
+No rule, Bot or New Game choice changes. [Branch and test](https://github.com/SaarShai/king-down-chess/blob/thousand/powers-first/src/interface/play/progress.test.ts).
+
 ## KD-2026-12-23-TRY-SHADOW
 
 **23 December 2026 · Lead, reported · Try.** “Take the Shadow King as the enemy in the first match from "Try powers & cards".”
-The one-time offer uses the existing Black seat preset, Shadow with Darkness. **Replaces:** a fresh random king only for this offer.
+The result offers use the existing Black seat preset, Shadow with Darkness. **Replaces:** a fresh random king only for this offer.
 New Game and custom choices stay intact. [Branch and test](https://github.com/SaarShai/king-down-chess/blob/thousand/rival/src/interface/play/rival/draft.test.ts).
 
 ## KD-2026-12-22-PIXEL
