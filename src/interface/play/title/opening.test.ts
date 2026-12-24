@@ -112,16 +112,14 @@ function keepsLine(stored: Record<string, string>) {
   return root.has('data-daily-line');
 }
 
-it('keeps the place of the Daily line for a player who comes back, and only then', () => {
+it('keeps the place of the Daily line for a player who opened them, and only then', () => {
   const seen = { 'kingdown.solo-launch-seen': '1' };
   expect(keepsLine({})).toBe(false);
   expect(keepsLine(seen)).toBe(false);
   expect(keepsLine({ ...seen, 'kingdown.three-seals.v1': '0', 'kingdown.progress': '{"games":0}' })).toBe(false);
-  expect(keepsLine({ ...seen, 'kingdown.three-seals.v1': '1' })).toBe(true);
-  expect(keepsLine({ ...seen, 'kingdown.progress': '{"games":2}' })).toBe(true);
+  expect(keepsLine({ ...seen, 'kingdown.three-seals.v1': '1' }), 'only the dot on Daily').toBe(false);
+  expect(keepsLine({ ...seen, 'kingdown.progress': '{"games":2}' })).toBe(false);
   expect(keepsLine({ ...seen, 'kingdown.dailyPuzzles.v2.3': '{}' })).toBe(true);
-  // A damaged record must not keep Play away.
-  expect(keepsLine({ ...seen, 'kingdown.progress': 'x' })).toBe(false);
   // Home and the first picture add the same height.
   const css = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
   expect(css('./opening.css')).toMatch(/\[data-daily-line\] #opening \{ padding-bottom: calc\(var\(--cover-base\) \+ var\(--daily-line\)\)/);
