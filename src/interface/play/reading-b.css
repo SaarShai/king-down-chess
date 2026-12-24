@@ -759,3 +759,5 @@ body[data-page='game'] .play-home[hidden] { display: none; }
   & > .play-headline { display: inline; margin: 0 6px 0 0; }
   & > .learn-short { display: inline; line-height: inherit; }
 }
+/* Close keeps clear of the power's name under its coin. */
+.play-game[data-layout='portrait']:not([data-form='compact']):has(.play-own > .play-hand) .play-narrator:has(.learn-short) > .play-narr-tools { margin-inline-end: 10px; }
