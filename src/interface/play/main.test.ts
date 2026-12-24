@@ -71,7 +71,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
     armedCost: () => '', armedStep: () => 'Choose a target.', fault: null,
     skipBoard: noop, clearChoice: noop, update: noop, cue: noop, announce: vi.fn(), readingText, text, turnState: () => '',
     line: (_kind: string, words: string) => words, refusalReason: () => null, lockedLine: () => null, writer: { warning: '' },
-    cancelLine: () => 'You cancel the card.',
+    cancelLine: () => 'You cancel the card.', focusOrBoard: (target: { focus(): void }) => target.focus(),
     button: (label: string, { onPress }: { onPress(): void }) => ({ label, onPress, setAttribute: vi.fn(), classList: { add: noop } }),
     subjectModel: (model: { headTools: unknown[] }, _subject: unknown, _side: number, action: unknown) => {
       model.headTools = [action]; return { short: { textContent: passive.short } };

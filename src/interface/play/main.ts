@@ -1722,6 +1722,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   gameHelp = createGameHelp({ board: boardBox, player, finish: onlineActive ? text.send : text.finish, effects: {
     onSheetOpen: sheet => sheetMotion(sheet, true, () => gameHelp?.close()),
     onSheetClose: (sheet, bounds) => sheetMotion(sheet, false, undefined, bounds),
+    // The board lost its note to a scroll or resize: the tray says the reason again until the next press.
+    onRefusalMoved: () => { if (boardNotice) { boardNotice = ''; update(); } },
   } }); // the choice box shows in the reading area
   const finalCheck = () => !onlineActive && !draft.chain && draft.now.turn !== player && game.context.inCheck(draft.now) && !draft.legal.length;
   controls = turnControls(onlineActive ? { ...text, finish: text.send } : text, {
@@ -2054,6 +2056,9 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
 
 /** End any board playback; a computer reply that only waits for its playback ends with it. */
 function skipBoard() { beat?.cancel(); casting?.cancel(); rewind?.finish(); boardReplay.cancel(); endCardFlight(); cancelCheckPulse(); board?.skip(); playingAction = null; endReply?.(); }
+function focusBoard() { cells[cursor]?.focus({ preventScroll: true }); }
+/** A control that the tray has hidden (inert) gives the focus to the board instead of dropping it on the page. */
+function focusOrBoard(control: HTMLElement) { if (control.closest('[inert]')) focusBoard(); else control.focus({ preventScroll: true }); }
 function moveCursor(square: number) { cells[cursor].tabIndex = -1; cursor = square; cells[cursor].tabIndex = 0; cells[cursor].focus({ preventScroll: true }); }
 document.addEventListener('keydown', gameKey);
 function gameKey(event: KeyboardEvent) {
@@ -2091,7 +2096,7 @@ function gameKey(event: KeyboardEvent) {
   if (arrangement) arrangement.selected = null;
   event.preventDefault(); clearChoice(); draft.armed = null; shown = null; selected = inspected = null; notice = '';
   if (reading !== 'result') reading = ended ? 'result' : 'normal';
-  update(); target.focus({ preventScroll: true }); if (cancelled) announce(cancelLine(cancelled.subject.kind));
+  update(); focusOrBoard(target); if (cancelled) announce(cancelLine(cancelled.subject.kind));
 }
 function key(event: KeyboardEvent) {
   if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing) {
@@ -2486,7 +2491,8 @@ function undo(focused = false) {
   showSavedEdit(() => {
     board?.setPosition(draft.position, game.context); update(); announce(text.undone);
     // The first turn has no reply to replay, so the button goes. An online turn paints late: take no focus from another control.
-    if (focused && !controls.undo.getClientRects().length && [document.body, controls.undo].includes(document.activeElement as HTMLElement)) cells[cursor]?.focus({ preventScroll: true });
+    // A hidden Undo keeps its rectangles (visibility: hidden in tray.css), so ask whether it can be seen.
+    if (focused && !(controls.undo.checkVisibility?.({ visibilityProperty: true }) ?? controls.undo.getClientRects().length > 0) && [document.body, controls.undo].includes(document.activeElement as HTMLElement)) cells[cursor]?.focus({ preventScroll: true });
     rewindStep(before, move);
   });
 }
@@ -3253,6 +3259,16 @@ function update() {
   screen.dataset.onlineAction = String(!!actions?.querySelector('.kd-button'));
   screen.dataset.readerActive = String(!!(selected != null || !draft.length && inspected != null || draft.armed || choice.length || notice || actions?.childElementCount));
   renderReader(actions); placeKeepLine(); renderHistory(); placeFloating();
+  // The tray hides the hand by style alone (oak/tray.css, same selector): a keyboard must not reach a card it cannot see (critic, 24 December).
+  const handHidden = matchMedia('(forced-colors: none)').matches && screen.matches(':is([data-tray=seal], [data-tray=wait]):not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide])');
+  const handRow = screen.querySelector<HTMLElement>('.play-own > .play-hand');
+  if (handRow && handRow.inert !== handHidden) handRow.inert = handHidden;
+  // The finder sets its own inert state each update (piece-finder.ts); hiding only adds to it.
+  if (finder && handHidden) finder.root.inert = true;
+  // Undo and End turn hide as the tray turns (tray.css); a keyboard on them moves to the board, not to the page.
+  const turnFocus = document.activeElement instanceof HTMLElement && document.activeElement.closest('.play-turn-buttons > *');
+  if (turnFocus && !turnFocus.matches('.play-book') && (screen.dataset.tray === 'hand' || screen.dataset.tray === 'wait' && turnFocus.matches('.play-step-back'))
+    && screen.matches(':not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop])')) focusBoard();
   if (screen.dataset.finale === 'play' && reading === 'result') afterLayout(detail, fitResult);
   else fitResult();
   drawMarks();
@@ -3373,7 +3389,7 @@ function lockedPage() {
     !gauntletActive && !onlineActive && !ended && !thinking && !draft.length && !choice.length && !saveBlocked() && !scrollOpen &&
     (form !== 'compact' || screen.dataset.layout === 'portrait');
 }
-function closeShown(res: Resource) { shown = null; notice = ''; update(); res.control.focus({ preventScroll: true }); }
+function closeShown(res: Resource) { shown = null; notice = ''; update(); focusOrBoard(res.control); }
 let closeCard: HTMLButtonElement | undefined;
 function renderReader(actions?: HTMLElement, looking?: number) {
   if (!detail) return;
@@ -3710,7 +3726,8 @@ function readerModel(looking?: number): ReaderModel {
   const check = choice.length || playingAction && !checkShown ? { mine: false, lines: [] as string[] }
     : checkLines(game.context, draft.position, player, onlineActive || gauntletActive || trySpotlight ? undefined : rivalName());
   const checks = res?.subject.kind === 'power' && check.lines.length ? [line('play-check', 'Check.')] : check.lines.map(t => line('play-check', t));
-  const help = controls.help.textContent ?? '', notices = notice && notice !== boardNotice ? [line('play-notice', notice)] : [];
+  // A refusal that the board says beside the square is not said again in the tray, as a notice or as the help line (critic, 24 December).
+  const helpText = controls.help.textContent ?? '', help = notice && boardNotice && helpText === boardNotice ? '' : helpText, notices = notice && notice !== boardNotice ? [line('play-notice', notice)] : [];
   const m: ReaderModel = { state: turnState(check.mine, code), title: '', named: false, headTools: [], primary: [], secondary: [], tools: [], summary: null };
   const enemy = code && colorOf(code) !== player && square !== selected && !ended && !shown && !notice && !choice.length && !saveBlocked();
   if (code && (looking != null || enemy)) {
@@ -3743,7 +3760,7 @@ function readerModel(looking?: number): ReaderModel {
   else if (res) {
     const parts = subjectModel(m, res.subject, res.side, active ? undefined : closeX(`Close ${res.name}`, () => {
       shown = null; notice = ''; reading = ended ? 'result' : 'normal'; update();
-      res.control.focus({ preventScroll: true });
+      focusOrBoard(res.control);
     }));
     if (!onlineActive && res.subject.kind === 'card' && res !== active && notice) {
       // The slip below the hand already says why this card cannot be played.
@@ -4031,7 +4048,7 @@ function rivalCardsModel(m: ReaderModel, res: Resource) {
     }
     return row;
   });
-  const close = closeX(`Close ${res.name}`, () => { shown = null; notice = ''; update(); res.control.focus({ preventScroll: true }); });
+  const close = closeX(`Close ${res.name}`, () => { shown = null; notice = ''; update(); focusOrBoard(res.control); });
   const list = el('div', 'play-rival-rows'); list.append(...rows);
   Object.assign(m, { title: res.name, named: true, headTools: [close], primary: [list] });
 }
@@ -4186,7 +4203,7 @@ function updateTurnSlip() {
 function cancelArmed(active: Resource) {
   const label = `Cancel ${active.name}`;
   const cancel = button(text.cancel, { onPress: () => {
-    pressResource(active); active.control.focus({ preventScroll: true });
+    pressResource(active); focusOrBoard(active.control);
   } });
   cancel.classList.add('play-cancel-armed');
   cancel.setAttribute('aria-label', label);
