@@ -4,9 +4,10 @@ import { bindSlides } from './slides';
 // One press for every control. A key goes straight down at the touch, stays down under the finger, comes up when the
 // finger slides off and goes down again when it returns. This file only says what is down (data-press); the travel and
 // the shadows are CSS (oak/menus.css, --press), so motion never holds the tap back.
-const controls = '.kd-button, .kd-nav a, .kd-segment, .kd-choice, .kd-switch, .kd-game-row, .kd-resource, .list-row, .fg-top button, .menu-preferences summary';
+const controls = '.kd-button, .kd-nav a, .kd-segment, .kd-choice, .kd-switch, .kd-game-row, .kd-resource, .list-row, .menu-preferences summary, ' +
+  '.home-card, .home-game-row, .speed-label, .crown-print, .all-games, .table-secondary, .fg-top button, .fg-play';
 const quiet = '.play-card, .card'; // cards lift instead (motion.ts, trackCard)
-const rows = '.kd-nav a, .kd-choice, .kd-game-row, .list-row, .kd-resource, .king-choice, .panel-card'; // long lists: a finger that starts a scroll makes no sound
+const rows = '.home-card, .home-game-row, .kd-nav a, .kd-choice, .kd-game-row, .list-row, .kd-resource, .king-choice, .panel-card'; // long lists: a finger that starts a scroll makes no sound
 const ROOM = 14, SHORTEST = 70;
 let bound = false;
 

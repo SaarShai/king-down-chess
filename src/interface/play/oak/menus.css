@@ -3,12 +3,13 @@
    so no rule here needs !important. Windows high contrast keeps the plain controls. */
 @media (forced-colors: none) { :root:not(#_) {
   & {
-    --g-light: radial-gradient(120% 60% at 50% 0, #ffe2ad1a, #0000), radial-gradient(130% 100% at 50% 40%, #0000 58%, #2a10044d);
+    --g-light: radial-gradient(120% 60% at 50% 0, #ffe2ad0f, #0000), radial-gradient(130% 100% at 50% 40%, #0000 58%, #2a10044d);
     --g-wood: url('./wood.webp') 50% 0 / 352px 704px; --g-oak: var(--g-light), var(--g-wood); --g-frame: url('./frame.webp') 108;
     --g-plate: url('./plate.webp') 48 fill / 9px; --g-bar: url('./bar.webp') 0 78 fill / 0 20px; --g-slot: url('./slot.webp') 40 fill / 12px;
     --g-tab: url('./tab.webp') 40 fill / 11px; --g-disc: url('./disc.webp') 50% / 100% 100% no-repeat;
     --g-stud: url('./stud.webp') 50% / 100% 100% no-repeat; --g-cream: #fff2d8; --g-tan: #ffeccb; --g-gold: #ffe0a0;
   }
+  :is(.kd-dialog, .kd-sheet, .people-sheet, .setup-sheet) { --honey: var(--g-gold); }
 
   /* brass bar: the one action that goes on */
   :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button[data-kind=main], .kd-gauntlet-primary, .play-game .result-next > .kd-button[data-kind=main], :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button[data-kind=main]:not(.panel-card), .guide-opening > .kd-button, .index-actions .kd-button:last-child) {
@@ -433,6 +434,9 @@
   .king-choice img[src*='/powers/'], .fg-power-tabs img { border-radius: 50%; box-shadow: 0 0 0 1.5px #c98f3c, 0 0 0 2.5px #24130a, 0 3px 4px #000a; }
   .play-home .home-state-line > .kd-icon { color: var(--g-gold); }
 
+  /* Whatever else can be pressed (rows, seats, words, game cards) gives way a little. */
+  [data-press]:not(.kd-switch, .home-quick) { translate: 0 1px; filter: brightness(.88); }
+
   /* THE PRESS. A button is a key that stands in a pocket cut into the wood. --press runs from 0 (up) to 1 (down): the key goes straight
      down, its side goes out of sight and the pocket opens above it. Nothing stretches, nothing flashes. fx/controls.ts sets data-press. */
   :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button, .guide-opening > .kd-button, .play-home .home-start .home-hero-new.table-secondary, .home-topbar .kd-button, .home-secondary-actions .kd-button,
@@ -461,12 +465,12 @@
     .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top :is(.fg-intro, .fg-back), .index-actions .kd-button, .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button, .play-scroll-panel .kd-button, .play-game :is(.play-turn-buttons > .kd-button, .play-turn-slip .kd-button, .play-menu-button, .online-actions .kd-button, .play-result-actions .kd-button, .result-next > .kd-button, .crown-print), .kd-daily-task .play-menu-button,
     :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice, .people-plain))[data-press] { --press: 1; transition-duration: .05s; transition-timing-function: ease-out; }
   :is(.home-quick .play-gold, .home-resume-cta, .guide-opening > .kd-button, .index-actions .kd-button:last-child, .kd-gauntlet-primary, .home-invite-actions .kd-button:first-child, .kd-button[data-kind=main]:not(.panel-card)) { --deep: 4px; --side: #6e420c; }
+  /* On Home the press lands on the button and its gold face is the key. */
+  .home-quick[data-press] .play-gold { --press: 1; filter: brightness(calc(1 - var(--press) * .16)); transition-duration: .05s; transition-timing-function: ease-out; }
   &[data-motion=reduce] :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button, .guide-opening > .kd-button, .play-home .home-start .home-hero-new.table-secondary, .home-topbar .kd-button, .home-secondary-actions .kd-button,
     .home-start :is(.home-side-new, .all-games), .home-game-list .kd-button, .home-strip-head .table-secondary, .menu-preferences summary, .kd-x, .setup-head .kd-icon-button, .kd-gauntlet-start .kd-button, .kd-gauntlet-primary,
     .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top :is(.fg-intro, .fg-back), .index-actions .kd-button, .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button, .play-scroll-panel .kd-button, .play-game :is(.play-turn-buttons > .kd-button, .play-turn-slip .kd-button, .play-menu-button, .online-actions .kd-button, .play-result-actions .kd-button, .result-next > .kd-button, .crown-print), .kd-daily-task .play-menu-button,
     :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice, .people-plain)) { transition: none; translate: none; }
-  /* everything else that can be pressed gives way a little */
-  :is(.home-topbar-modes .kd-button, .kd-game-row, .list-row, .kd-choice, .kd-resource, .king-choice, .panel-card, .play-game .play-power)[data-press] { translate: 0 1px; transform: none; filter: brightness(.9); }
   &[data-motion=reduce] [data-press]:not(.kd-switch) { translate: none; filter: brightness(.82); }
 } }
 @property --press { syntax: '<number>'; inherits: false; initial-value: 0; }

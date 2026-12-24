@@ -26,9 +26,9 @@ const S = () => parseFloat(token('--motion-strength')) || 2;
 /** The curves that CSS cannot write as a cubic-bezier, at the current strength. */
 export function curves(s: number): Record<string, string> {
   return {
-    '--ease-spring': linear(E.spring(springZ(s))), '--ease-seal': linear(E.heavy(.05 * s)), '--ease-label': linear(E.heavy(.035 * s)),
+    '--ease-spring': linear(E.spring(springZ(s))), '--ease-label': linear(E.heavy(.035 * s)),
     // The game screen carries the board, and the board never goes past its place: Weight with no settle (b5 repair).
-    '--ease-rest': linear(E.heavy(.12)), '--ease-screen-in': linear(E.heavy(0)), '--ease-vanish': linear(E.backIn(1.6)),
+    '--ease-screen-in': linear(E.heavy(0)), '--ease-vanish': linear(E.backIn(1.6)),
   };
 }
 // Read with the other root tokens, before the first layout. A spent power disarms
@@ -315,24 +315,6 @@ export function tabChange(old: HTMLElement, page: HTMLElement, direction: number
   page.animate(fade ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: `rotateY(${62 * angle * direction}deg)`, opacity: 0, '--d': 3 }, { transform: 'none', opacity: 1, '--d': 1 }], { duration: fade ? ms('--dur-reduced-in') : ms('--dur-tab-in'), easing: fade ? 'linear' : linear(t => 1 + (back + 1) * (t - 1) ** 3 + back * (t - 1) ** 2) });
 }
 
-const markers = new WeakMap<Element, HTMLElement>();
-/** The marker travels from its current place when a second choice interrupts it. */
-export function travelMarker(from: HTMLElement, target: HTMLElement, tab = false) {
-  const host = target.parentElement!, previous = markers.get(host);
-  // A tab marker is the short brass bar under the tab (--tab-mark-width), as the resting marker is.
-  const bar = (r: DOMRect) => { const w = Math.min(r.width, parseFloat(token('--tab-mark-width')) || r.width); return new DOMRect(r.left + (r.width - w) / 2, r.top, w, r.height); };
-  const a = previous?.getBoundingClientRect() ?? (tab ? bar(from.getBoundingClientRect()) : from.getBoundingClientRect()), b = tab ? bar(target.getBoundingClientRect()) : target.getBoundingClientRect();
-  previous?.remove(); markers.delete(host);
-  if (calm() || from === target) return;
-  const mark = document.createElement('span'); mark.className = tab ? 'shell-tab-marker' : 'shell-choice-marker'; mark.setAttribute('aria-hidden', 'true');
-  Object.assign(mark.style, { left: `${b.left}px`, top: `${tab ? b.bottom - 3 : b.top}px`, width: `${b.width}px`, height: `${tab ? 3 : b.height}px` });
-  document.body.append(mark); markers.set(host, mark);
-  const dx = a.left - b.left, dy = tab ? a.bottom - b.bottom : a.top - b.top;
-  const bump = tab ? 1 + .14 * S() : 1;
-  const frames = [{ transform: `translate(${dx}px, ${dy}px) scaleX(${a.width / b.width})`, filter: 'none' }, { transform: `translate(${dx / 2}px, ${dy / 2}px) scale(${bump})`, filter: tab ? 'none' : `brightness(${1 + .7 * S()}) blur(${1.2 * S()}px)`, offset: .5 }, { transform: 'none', filter: 'none' }];
-  const clear = () => { if (markers.get(host) === mark) markers.delete(host); mark.remove(); };
-  void mark.animate(frames, { duration: tab ? ms('--dur-tab-marker') : time(280), easing: tab ? linear(t => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2) : token('--ease-out3') }).finished.then(clear, clear);
-}
 /** Native dialog state closes at once. An inert copy supplies the departure. */
 document.addEventListener('kd-before-close', event => {
   const dialog = event.target as HTMLDialogElement, box = dialog.getBoundingClientRect();

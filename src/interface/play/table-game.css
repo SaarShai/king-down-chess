@@ -925,6 +925,8 @@ body[data-page=game] #app { background: var(--night); }
 /* On small screens the rival's power starts below the name. Its 44px tap area reaches up over the name, which takes no tap. */
 .play-game[data-form=compact] .play-opp .play-power:has(.play-power-copy) { position: relative; align-self: end; height: auto; min-height: 28px; margin-block: 0; padding-block: 0; outline-offset: 0; }
 .play-game[data-form=compact] .play-opp .play-power:has(.play-power-copy)::after { content: ''; position: absolute; inset: auto 0 0; height: 44px; }
+/* Beside the portrait in landscape, the name stands at the top of the rail and the power at its foot. */
+.play-game[data-rival][data-form=compact][data-layout=wide] .play-opp .play-opponent-group:has(.play-power-copy) { align-self: stretch; }
 
 /* Keep the check above the last reply. On short phones both share the history button's tap area. */
 :root:not(#_) .play-game .play-reader .play-history-record[data-effect] {

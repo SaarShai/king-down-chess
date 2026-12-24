@@ -808,14 +808,6 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .mini-glyph { position: relative; }
 .level-pill .kd-segments { touch-action: pan-y; }
 .level-thumb[style*='--pill-warmth'] { background: color-mix(in srgb, var(--surface-raised), var(--brass) var(--pill-warmth)); }
-.level-thumb::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(ellipse 18px 100% at var(--pill-sheen, -30%) 50%, var(--surface-raised), transparent);
-  pointer-events: none;
-}
 /* The scrim fades by opacity alone (setup-table.ts sets it per frame): a compositor change, no restyle of the sheet. */
 .setup-scrim { position: absolute; inset: 0; background: var(--scrim); pointer-events: none; will-change: opacity; }
 .setup-sheet { position: relative; }

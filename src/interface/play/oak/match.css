@@ -299,10 +299,12 @@
   .play-game[data-layout=portrait] .play-opp :is(.play-opponent-name, .opponent-clock, .play-power-copy [data-button-label], .play-power-copy small) {
     text-shadow: 0 1px 2px #04141a, 0 0 6px #04141ad0, 0 0 12px #04141a90;
   }
+  .play-game[data-layout=portrait] .play-opp :is(.opponent-clock, .play-power-copy small) { color: #e8f1ef; }
 
   /* The table gives the digits a colour of their own, masking the paused row. */
   .play-game .play-clock[data-running=false] .play-clock-time { color: var(--tan); }
-  .play-game .play-clock[data-running=false][data-low=true] .play-clock-time { color: #e6a28e; }
+  .play-game .play-clock[data-low=true] .play-clock-time { color: #ffdccf; }
+  .play-game .play-narrator :is(.play-check,.play-notice) { color: #ffdccf; }
 
   /* the last move, too, is written in warm ink */
   .play-game .play-reader:not([data-floating=true]) { --silver: var(--tan); --honey: #ffe0a0; }
