@@ -188,7 +188,8 @@
   .play-game .play-own .play-card .play-card-unavailable > * {
     opacity: 0;
   }
-  .play-game .play-own .play-card { touch-action: pan-y pinch-zoom; }
+  /* The card owns the finger: an upward pull lifts it (card-lift.ts). */
+  .play-game .play-own .play-card { touch-action: none; }
   .play-game .play-own .play-card[aria-pressed=true] {
     transform: translateY(calc(var(--arm-progress, 1) * -6px));
   }
