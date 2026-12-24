@@ -17,6 +17,7 @@ describe('a sign-in return with blocked storage', () => {
   it('leaves a return that can still work alone', () => {
     const replaceState = at('https://kingdown.dev/next.html?code=real&sb_flow_id=abcdefgh');
     const store = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
+    vi.stubGlobal('sessionStorage', store()); // Node 24 has none; the guest seat reads it.
     onlineHost({ ...(base as object), storage: store(), tab: store() } as never);
     expect(replaceState).not.toHaveBeenCalled();
   });
