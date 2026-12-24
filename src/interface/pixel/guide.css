@@ -18,17 +18,31 @@
   /* The page. The frame is drawn on the page itself, so that it stays while the page moves. */
   & .fg-folio, & .fg-rail[data-section=card] { background: var(--leaf); color: var(--ink); border: 0 solid transparent; border-image: var(--px-frame); border-image-outset: calc(3 * var(--u)); outline: 0; }
   & .fg-folio:focus-visible { outline: 0; }
+  /* The frame lies over the words that move under it, where the browser can tie it to the page. */
+  & .field-guide:not([data-brief]) .fg-spread { position: relative; }
+  @supports (anchor-name: --a) {
+    & .field-guide:not([data-brief]) .fg-folio { anchor-name: --leaf-page; border-image-source: none; }
+    & .field-guide:not([data-brief]) .fg-rail[data-section=card] { anchor-name: --leaf-list; border-image-source: none; }
+    & .field-guide:not([data-brief]) .fg-spread::before { content: ''; position: absolute; z-index: 8; position-anchor: --leaf-page; inset: calc(anchor(top) - 3 * var(--u)) calc(anchor(right) - 3 * var(--u)) calc(anchor(bottom) - 3 * var(--u)) calc(anchor(left) - 3 * var(--u)); border: 0 solid transparent; border-image: var(--px-frame); pointer-events: none; }
+    & .field-guide:not([data-brief]) .fg-spread:has(> .fg-rail[data-section=card])::after { content: ''; position: absolute; z-index: 8; position-anchor: --leaf-list; inset: calc(anchor(top) - 3 * var(--u)) calc(anchor(right) - 3 * var(--u)) calc(anchor(bottom) - 3 * var(--u)) calc(anchor(left) - 3 * var(--u)); border: 0 solid transparent; border-image: var(--px-frame); pointer-events: none; }
+    @media (max-width: 46em) {
+      & .field-guide:not([data-brief]) .fg-spread:is([data-card=list], [data-browse])::before, & .field-guide:not([data-brief]) .fg-spread[data-card=detail]::after { content: none; }
+    }
+  }
+  @media (max-width: 46em) { & .field-guide:not([data-brief]) .fg-spread { padding-block: calc(9 * var(--u)) max(calc(6 * var(--u)), env(safe-area-inset-bottom)); } & .field-guide:not([data-brief]) .fg-spread:has(.fg-rail[data-section=power], [data-browse]) { padding-top: calc(6 * var(--u)); } }
+  @media (max-width: 46em) and (max-height: 39em) { & .field-guide:not([data-brief]) .fg-spread.fg-spread { padding-block: calc(7 * var(--u)) calc(5 * var(--u)); } }
   & .fg-copy, & .fg-plate { background: none; }
   & .fg-plate img, & .fg-rail img { filter: none; }
   & .fg-cost, & .fg-missing, & .fg-notes dt, & .fg-turn, & .fg-choose.fg-choose, & .fg-more summary { color: #7a3410; }
-  & .fg-meta { color: #5a3a22; }
+  & :is(.fg-meta, .fg-king small) { color: #5a3a22; opacity: 1; }
   & .fg-notes :is(dt, dd), & .fg-more summary { border-color: var(--rule); }
   & .fg-watch { border-inline-start-color: #a02c12; }
   & .fg-watch strong { color: #a02c12; }
-  & .fg-more summary { display: flex; align-items: center; justify-content: space-between; list-style: none; }
+  & .fg-more summary { --face: #f3dcb2; --side: #a8743e; display: flex; align-items: center; justify-content: center; gap: calc(5 * var(--u)); list-style: none; border: 0; background: linear-gradient(var(--face) 0 0) 50% / calc(100% - 2 * var(--u)) calc(100% - 2 * var(--u)) no-repeat, linear-gradient(var(--side) 0 0); }
   & .fg-more summary::-webkit-details-marker { display: none; }
-  & .fg-more summary::after { content: ''; width: calc(9 * var(--u)); height: calc(9 * var(--u)); background: currentColor; -webkit-mask: url('./icons/down.webp') 50% / calc(9 * var(--u)) auto no-repeat; mask: url('./icons/down.webp') 50% / calc(9 * var(--u)) auto no-repeat; }
-  & .fg-more[open] summary::after { scale: 1 -1; }
+  & .fg-more summary::before { content: ''; width: calc(7 * var(--u)); height: calc(7 * var(--u)); background: currentColor; -webkit-mask: url('./icons/play.webp') 0 0 / 100% 100% no-repeat; mask: url('./icons/play.webp') 0 0 / 100% 100% no-repeat; }
+  & .fg-more[open] summary::before { -webkit-mask-image: url('./icons/down.webp'); mask-image: url('./icons/down.webp'); }
+  & .fg-more[open] summary::before { width: calc(9 * var(--u)); height: calc(6 * var(--u)); }
   & .fg-king { background: #f0d3a0; border-bottom: var(--u) solid var(--rule); }
   & .fg-pager, & .fg-card-head .fg-identity { border-color: var(--rule); }
 
@@ -42,8 +56,8 @@
   & .fg-pager button:disabled { --side: #cfa877; --face: var(--leaf); color: #7d5b3c; opacity: 1; }
   & .fg-demo-choices .fg-play { background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }
   & .fg-demo-choices .fg-play:active { border-image: var(--px-bar-down); }
-  & .fg-demo-choices .fg-play::before { content: ''; display: inline-block; width: calc(7 * var(--u)); height: calc(9 * var(--u)); margin-inline-end: calc(3 * var(--u)); border: 0; vertical-align: calc(-1 * var(--u)); background: var(--p-dark); -webkit-mask: url('./icons/play.webp') 50% / calc(7 * var(--u)) auto no-repeat; mask: url('./icons/play.webp') 50% / calc(7 * var(--u)) auto no-repeat; }
-  & .fg-demo-choices .fg-play[data-playing]::before { width: calc(7 * var(--u)); height: calc(7 * var(--u)); background: var(--p-dark); -webkit-mask: none; mask: none; vertical-align: 0; }
+  & .fg-demo-choices .fg-play::before { content: ''; display: inline-block; width: calc(7 * var(--u)); height: calc(7 * var(--u)); margin-inline-end: calc(3 * var(--u)); border: 0; vertical-align: 0; background: var(--p-dark); -webkit-mask: url('./icons/play.webp') 0 0 / 100% 100% no-repeat; mask: url('./icons/play.webp') 0 0 / 100% 100% no-repeat; }
+  & .fg-demo-choices .fg-play[data-playing]::before { background: var(--p-dark); -webkit-mask: none; mask: none; }
   & .fg-demo-choices .fg-play[data-undo]::before { display: none; }
   & .field-guide button:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-3 * var(--u)); }
   & .fg-folio button:focus-visible, & .fg-rail[data-section=card] button:focus-visible { outline: var(--u) solid #7a3410; outline-offset: calc(-3 * var(--u)); }
@@ -52,6 +66,35 @@
   & .fg-rail:not([data-section=card]) button { position: relative; background: none; color: var(--p-cream); }
   & .fg-rail:not([data-section=card]) button[aria-current] { color: var(--p-gold); background: linear-gradient(#5a2413 0 0) 50% / calc(100% - 4 * var(--u)) calc(100% - 4 * var(--u)) no-repeat; }
   & .fg-rail:not([data-section=card]) button[aria-current]::before { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: var(--px-brackets); pointer-events: none; }
+  /* The kings show their faces. Their row is narrow: a gold line holds the open one. */
+  & .fg-rail[data-section=power] img { content: var(--face); image-rendering: pixelated; object-fit: none; width: calc(24 * var(--u)); height: calc(24 * var(--u)); justify-self: center; }
+  & .fg-rail[data-section=power] button[aria-current] { background: linear-gradient(#5a2413 0 0) 50% / calc(100% - 2 * var(--u)) calc(100% - 2 * var(--u)) no-repeat, linear-gradient(var(--p-gold) 0 0); }
+  & .fg-rail[data-section=power] button[aria-current]::before { content: none; }
+  @media (max-width: 46em) and (max-height: 39em) { & .fg-rail[data-section=power] img { width: 24px; height: 24px; object-fit: fill; } }
+  & .fg-rail[data-section=power] [src*='/flame'] { --face: url('./people/face-flame.webp'); }
+  & .fg-rail[data-section=power] [src*='/frost'] { --face: url('./people/face-frost.webp'); }
+  & .fg-rail[data-section=power] [src*='/mud'] { --face: url('./people/face-mud.webp'); }
+  & .fg-rail[data-section=power] [src*='/shadow'] { --face: url('./people/face-shadow.webp'); }
+  & .fg-rail[data-section=power] [src*='/spirit'] { --face: url('./people/face-spirit.webp'); }
+  & .fg-rail[data-section=power] [src*='/stratus'] { --face: url('./people/face-stratus.webp'); }
+
+  /* The powers wear the medals of the match. */
+  & .field-guide [src*='/ui/powers/'] { content: var(--medal); image-rendering: pixelated; object-fit: contain; border-radius: 0; filter: none; }
+  & .fg-power-tabs [src*='/ui/powers/'] { width: 22px; height: 22px; }
+  & .fg-plate [src*='/ui/powers/'] { width: calc(22 * var(--u)); height: calc(22 * var(--u)); align-self: center; }
+  & .field-guide [src$='/powers/darkness.webp'] { --medal: url('/ui/pixel-art/medal-darkness.webp'); }
+  & .field-guide [src$='/powers/death-touch.webp'] { --medal: url('/ui/pixel-art/medal-death-touch.webp'); }
+  & .field-guide [src$='/powers/flight.webp'] { --medal: url('/ui/pixel-art/medal-flight.webp'); }
+  & .field-guide [src$='/powers/freeze.webp'] { --medal: url('/ui/pixel-art/medal-freeze.webp'); }
+  & .field-guide [src$='/powers/haste.webp'] { --medal: url('/ui/pixel-art/medal-haste.webp'); }
+  & .field-guide [src$='/powers/holy-light.webp'] { --medal: url('/ui/pixel-art/medal-holy-light.webp'); }
+  & .field-guide [src$='/powers/ice-wall.webp'] { --medal: url('/ui/pixel-art/medal-ice-wall.webp'); }
+  & .field-guide [src$='/powers/leap.webp'] { --medal: url('/ui/pixel-art/medal-leap.webp'); }
+  & .field-guide [src$='/powers/march.webp'] { --medal: url('/ui/pixel-art/medal-march.webp'); }
+  & .field-guide [src$='/powers/mercy.webp'] { --medal: url('/ui/pixel-art/medal-mercy.webp'); }
+  & .field-guide [src$='/powers/sacrifice.webp'] { --medal: url('/ui/pixel-art/medal-sacrifice.webp'); }
+  & .field-guide [src$='/powers/strike.webp'] { --medal: url('/ui/pixel-art/medal-strike.webp'); }
+  & .fg-pager svg[data-ico=back] { -webkit-mask-image: url('./icons/chevron.webp'); mask-image: url('./icons/chevron.webp'); scale: -1 1; }
   & .fg-rail[data-section=card] button { border-block-end: var(--u) solid var(--rule); color: var(--ink); background: none; }
   & .fg-rail[data-section=card] button:last-child { border-block-end: 0; }
   & .fg-rail[data-section=card] button[aria-current] { background: #f4d89a; }
@@ -63,7 +106,7 @@
   /* The practice board: drawn squares of a whole number of pixels in a drawn edge. */
   & .fg-board { border: calc(5 * var(--u)) solid transparent; border-image: url('./guide/frame.webp') 6 / calc(6 * var(--u)) repeat; padding: 0; outline: 0; background: none; }
   @supports (width: round(1px, 1px)) {
-    & .fg-board { grid-template-rows: repeat(5, round(down, 20%, var(--u))); place-content: center; background: #0b2a33; }
+    & .fg-board { grid-template-rows: repeat(5, round(down, 20%, var(--u))); grid-template-columns: minmax(0, 1fr); align-content: center; background: #0b2a33; }
     & .fg-board-row { grid-template-columns: repeat(5, round(down, 20%, var(--u))); justify-content: center; }
   }
   & .fg-board .stone-tile { background: url('./guide/light.webp') 0 0 / calc(32 * var(--u)) auto repeat !important; }
@@ -71,7 +114,7 @@
   & .fg-board img { filter: none; }
   & .fg-board [data-selected=true] { outline: 0; }
   & .fg-board [data-selected=true]::before { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: url('./guide/from.webp') 4 / calc(4 * var(--u)) repeat; pointer-events: none; }
-  & .fg-board [data-legal=true]::after { width: calc(7 * var(--u)); height: calc(7 * var(--u)); aspect-ratio: auto; inset: calc(50% - 3.5 * var(--u)) auto auto calc(50% - 3.5 * var(--u)); border: 0; background: url('./guide/dot.webp') 0 0 / 100% 100% no-repeat; }
+  & .fg-board [data-legal=true]::after { width: calc(7 * var(--u)); height: calc(7 * var(--u)); aspect-ratio: auto; inset: calc(50% - 3.5 * var(--u)) auto auto calc(50% - 3.5 * var(--u)); border-radius: 0; border: 0; background: url('./guide/dot.webp') 0 0 / 100% 100% no-repeat; }
   & .fg-board [data-legal=true]:has(img)::after { width: calc(31 * var(--u)); height: calc(31 * var(--u)); inset: calc(50% - 15.5 * var(--u)) auto auto calc(50% - 15.5 * var(--u)); border: 0; background: url('./guide/take.webp') 0 0 / 100% 100% no-repeat; }
   & .fg-board [data-trace=true] { outline: var(--u) solid var(--p-gold); outline-offset: calc(-1 * var(--u)); }
   & .field-guide .fg-board button:focus-visible { outline: calc(2 * var(--u)) solid var(--edge-ink); outline-offset: calc(-2 * var(--u)); }
@@ -84,7 +127,7 @@
   & .fg-marker.tap { background: none; border: 0 solid transparent; border-image: url('./guide/tap.webp') 3 fill / calc(3 * var(--u)) repeat; padding: calc(2 * var(--u)) calc(3 * var(--u)); color: var(--p-dark); }
   & .fg-marker.cross { width: calc(13 * var(--u)); height: calc(13 * var(--u)); padding: 0; background: url('./guide/blocked.webp') 0 0 / 100% 100% no-repeat; color: transparent; overflow: hidden; }
   & .fg-seal { background: var(--edge-ink); color: var(--p-cream); padding: var(--u) calc(2 * var(--u)); }
-  & .fg-seal::before { content: ''; position: absolute; inset: auto 0 100% auto; width: calc(11 * var(--u)); height: calc(12 * var(--u)); background: var(--sign) 50% / calc(11 * var(--u)) auto no-repeat; }
+  & .fg-seal::before { content: ''; position: absolute; inset: auto 0 100% auto; width: calc(11 * var(--u)); height: calc(12 * var(--u)); background: var(--sign) 50% 100% / calc(11 * var(--u)) auto no-repeat; }
   & [aria-label*=ward] > .fg-seal { --sign: url('./guide/ward.webp'); }
   & [aria-label*=freeze] > .fg-seal { --sign: url('./guide/ice.webp'); }
   & [aria-label*=firewall] > .fg-seal { --sign: url('./guide/fire.webp'); }
@@ -99,6 +142,8 @@
   /* The short page over a match: the beam closes it on a phone, the frame on a wide page. */
   & .field-guide[data-brief] { position: relative; }
   & .field-guide[data-brief] .fg-top { border-bottom: 0; }
+  & .guide-dialog:not([data-beside]) .field-guide[data-brief] { grid-template-rows: calc(46px + 5 * var(--u)) minmax(0, 1fr); }
+  & .guide-dialog:not([data-beside]) .field-guide[data-brief] .fg-top { padding-top: calc(6 * var(--u)); }
   & .field-guide[data-brief] .fg-top::after { inset: 0 0 auto; }
   & .field-guide[data-brief] .fg-folio { background: none; border-image: var(--px-card); border-image-outset: 0; }
   & [data-beside] .field-guide[data-brief]::after { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: var(--px-frame); pointer-events: none; }

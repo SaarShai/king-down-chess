@@ -12,9 +12,9 @@
   & .kd-learn-map .kd-learn-act { border-color: #e0c09a; }
 
   /* The map stands still, one drawn pixel to one pixel, and shows the castle. When the page is small it moves until the pin is in view. */
-  & .way-map { container-type: size; overflow: hidden; background: #04242a; }
-  & .way-map::before, & .way-pin { --mx: calc((100cqw - 232 * var(--u)) / 2); --my: max(100cqh - 154 * var(--u), (24 - var(--sy)) * var(--u)); }
-  @supports (width: round(1px, 1px)) { & .way-map::before, & .way-pin { --mx: round(down, (100cqw - 232 * var(--u)) / 2, 1px); --my: round(down, max(100cqh - 154 * var(--u), (24 - var(--sy)) * var(--u)), 1px); } }
+  & .way-map { container-type: size; overflow: hidden; background: #a8641e; }
+  & .way-map::before, & .way-pin { --mx: calc((100cqw - 232 * var(--u)) / 2); --my: min(max(100cqh - 154 * var(--u), (24 - var(--sy)) * var(--u)), max((100cqh - 154 * var(--u)) / 2, (24 - var(--sy)) * var(--u))); }
+  @supports (width: round(1px, 1px)) { & .way-map::before, & .way-pin { --mx: round(down, (100cqw - 232 * var(--u)) / 2, 1px); --my: round(down, min(max(100cqh - 154 * var(--u), (24 - var(--sy)) * var(--u)), max((100cqh - 154 * var(--u)) / 2, (24 - var(--sy)) * var(--u))), 1px); } }
   & .way-map::before { content: ''; position: absolute; left: var(--mx); top: var(--my); width: calc(232 * var(--u)); height: calc(154 * var(--u)); background: url('./learn/map.webp') 0 0 / 100% 100% no-repeat; }
   & .way-map::after { content: ''; position: absolute; inset: 0; border: solid #a8641e; border-width: var(--u) 0; }
   & .way-pin { left: calc(var(--mx) + (var(--sx) - 7) * var(--u)) !important; top: calc(var(--my) + (var(--sy) - 19) * var(--u)) !important; translate: none; width: calc(15 * var(--u)); height: calc(20 * var(--u)); aspect-ratio: auto; background: url('./learn/pin.webp') 0 0 / 100% 100% no-repeat; color: transparent; filter: none; }
@@ -87,7 +87,9 @@
   & .kd-learn-scrim .kd-learn-map .kd-learn-tile.kd-button { background: none; border: 0 solid transparent; border-image: var(--px-card); }
   & .kd-learn-scrim .kd-learn-map .kd-learn-tile.kd-button:active { filter: brightness(.93); }
   & .kd-learn-cast img { visibility: hidden; }
-  & .kd-learn-cast::before { content: ''; position: absolute; left: calc(50% - var(--w) / 2); bottom: calc(-1 * var(--u)); width: var(--w); height: min(100% + 4 * var(--u), 38 * var(--u)); background: var(--group) 0 0 / var(--w) auto no-repeat; }
+  & .kd-learn-cast::before { content: ''; position: absolute; left: calc(50% - var(--v, var(--w)) / 2); bottom: calc(-1 * var(--u)); width: var(--v, var(--w)); height: min(100% + 4 * var(--u), 38 * var(--u)); background: var(--group) 50% 0 / var(--w) auto no-repeat; }
+  /* A narrow page shows the middle of each group, so that nothing hangs over the edge of its tile. */
+  @supports (width: round(1px, 1px)) { @media (max-width: 389px) { & .kd-learn-cast::before { --v: min(var(--w), round(down, (100vw - 68px) / 3 - 4 * var(--u), 2 * var(--u))); } } }
   & .kd-learn-cast[data-kind=pieces]::before { --group: url('./learn/shelf-pieces.webp'); --w: calc(50 * var(--u)); }
   & .kd-learn-cast[data-kind=kings]::before { --group: url('./learn/shelf-kings.webp'); --w: calc(47 * var(--u)); }
   & .kd-learn-cast[data-kind=cards]::before { --group: url('./learn/shelf-cards.webp'); --w: calc(48 * var(--u)); }
@@ -102,6 +104,8 @@
 
   /* The solved card, and the end of Learn. */
   & .kd-learn-cheer.kd-gauntlet-folio { background: var(--px-oak); border: 0 solid transparent; border-image: var(--px-frame); border-image-outset: calc(2 * var(--u)); --silver: var(--p-tan); }
+  /* A small page has no room for the corners of the frame beside the two buttons. */
+  @media (max-width: 359px) { & .kd-learn-cheer.kd-gauntlet-folio { background: none; border-image: var(--px-slot); border-image-outset: 0; } }
   & .kd-learn-cheer .kd-gauntlet-tag { color: var(--p-gold); }
   & .kd-learn-cheer .kd-button:not(.kd-gauntlet-primary) { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
   & .kd-learn-cheer .kd-gauntlet-primary { background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }
