@@ -9,8 +9,10 @@ type Frame = [x: number, y: number, w: number, h: number, pivot: number, below?:
 const FRAMES = atlas.frames as unknown as Record<string, Frame>;
 /** The pauses before a lost sheet is asked for again, then one try each half minute. */
 const AGAIN_MS = [700, 3000, 12000, 30000];
-/** The board waits this long for the real sheet. A sheet that the browser already has arrives sooner. */
-const GRACE_MS = 150;
+/** The board waits one frame for the real sheet: a sheet that the browser already has arrives in it. A late one does not
+ *  hold the board: the stand-in's standing figures are the same pixels (tools/build-pixel-stand-in.mjs), so only the
+ *  moves and effects wait for it. 150 ms made the first board of a new player on fast 4G slower than Paper's. */
+const GRACE_MS = 16;
 
 /** One request for the sheet. A new Image may get the lost answer from the page's memory, so a later try asks the line itself. */
 async function ask(again: boolean): Promise<HTMLImageElement> {

@@ -73,6 +73,7 @@ self.addEventListener('install', event => {
         await cache.put(publicKey(request), response);
       }
     }));
+    await carryStyleArt(cache);
     // A pending delete can remove the name while this cache object stays open.
     await checkOwnCache();
     await self.skipWaiting();
@@ -127,6 +128,24 @@ const STYLE_FILES = {
   'kingdown-keep-paper': PAINTED_ART,
   'kingdown-keep-classic': [...PAINTED_ART, ...ALLOWLIST.filter(file => file === 'interface/stone-refined-light.webp')],
 };
+/** The painted art of Paper and Painted from an older cache of this site. An open tab of an older page does not ask for
+ *  it, so a Paper player who goes offline right after an update keeps the stills. It only adds public files. */
+async function carryStyleArt(cache) {
+  try {
+    const files = [...new Set([...STYLE_FILES['kingdown-keep-paper'], ...STYLE_FILES['kingdown-keep-classic']])];
+    if (!files.length) return;
+    for (const name of await caches.keys()) {
+      if (!name.startsWith('kingdown-') || name === CACHE) continue;
+      const old = await caches.open(name);
+      for (const file of files) {
+        const request = new Request(new URL(file, START)), key = publicKey(request);
+        if (!key || await cache.match(key, { ignoreVary: true })) continue;
+        const hit = await old.match(key, { ignoreVary: true });
+        if (hit && cacheable(request, hit)) await cache.put(key, hit);
+      }
+    }
+  } catch { /* A page asks for the art again (kingdown-keep-paper). */ }
+}
 async function keepStyle(files) {
   // The request can come before the activate event ends. It only adds files, as a fetch does, so it needs no active-worker check.
   // One failed file does not stop the others: it can enter the cache on use.

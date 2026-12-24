@@ -874,6 +874,20 @@ it('keeps the painted art of Paper and Painted when a page that shows it asks, a
   expect(own.fetch.mock.calls.map(([request]) => request.url)).toEqual([url(skin)]); // the rest is in the cache
 });
 
+it('carries the painted art of Paper and Painted from the older cache at the install, and nothing else', async () => {
+  const still = 'ui/pieces/ogre-w.webp', skin = 'interface/stone-refined-light.webp', other = 'ui/cards/burn.webp';
+  const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...files, still, skin, other])};`)
+    .replace('const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(files.filter(file => file !== 'index.html' && !file.startsWith('audio/')))};`);
+  const caches = storage(), old = await caches.open('kingdown-old');
+  for (const file of [still, other, 'ui/pieces/not-listed.webp']) old.entries.set(url(file), response(url(file)));
+  const w = worker(caches, version, [], undefined, script);
+  await w.fire('install').done();
+  const kept = caches.entries.get(current)!.entries;
+  expect(kept.has(url(still))).toBe(true);
+  for (const file of [other, skin, 'ui/pieces/not-listed.webp']) expect(kept.has(url(file))).toBe(false);
+  expect(w.fetch.mock.calls.map(([request]) => request.url)).not.toContain(url(still));
+});
+
 it('shows the small card picture offline when the hand picture was never drawn, and keeps no copy under the wrong name', async () => {
   const small = 'ui/card-faces/freeze.webp', hand = 'ui/hand/freeze.webp', other = 'ui/hand/leap.webp';
   // The install keeps every listed file, so the hand pictures join the list after it, as the build leaves them out.
