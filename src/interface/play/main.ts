@@ -4048,7 +4048,9 @@ function updateTurnSlip() {
   const cancel = active ? active.cancel ??= cancelArmed(active) : undefined;
   // A locked card explains itself in the reader. Keep the staged move above Undo.
   if (shown?.side === player && shown !== active && notice && (active || !draft.length || !onlineActive && shown.subject.kind === 'card')) {
-    const title = active ? `${shown.name} · ${active.name} armed` : draft.length ? stagedSlip(draft).title : shown.name;
+    // With nothing else under way, the reader above already names the card: the slip gives only the reason.
+    if (!active && !draft.length) { controls.setSlip(gameWords(notice), '', cancel); return; }
+    const title = active ? `${shown.name} · ${active.name} armed` : stagedSlip(draft).title;
     controls.setSlip(title, gameWords(notice), cancel);
   } else if (active) {
     const moves = draft.armedMoves;

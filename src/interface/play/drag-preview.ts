@@ -58,7 +58,11 @@ export function dragPreview(actor: HTMLImageElement, picture: (code: number) => 
       label.textContent = next.word + (next.target ? ' ' + next.target.toLowerCase() : '');
       destination.textContent = next.square;
       if (occupant) glass.append(picture(occupant));
-      const place = dock(frame, { width: glass.offsetWidth, height: glass.offsetHeight }, { width: innerWidth, height: innerHeight });
+      // Above the board the caption spans it like a banner, so no word of the header peeks out beside it.
+      const view = { width: innerWidth, height: innerHeight };
+      glass.style.width = Math.min(frame.right - frame.left, view.width - 12, 440) + 'px';
+      let place = dock(frame, { width: glass.offsetWidth, height: glass.offsetHeight }, view);
+      if (place.side === 'beside') { glass.style.width = ''; place = dock(frame, { width: glass.offsetWidth, height: glass.offsetHeight }, view); }
       glass.style.left = place.x + 'px';
       glass.style.top = place.y + 'px';
     },
