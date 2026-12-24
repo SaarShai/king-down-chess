@@ -23,7 +23,7 @@
   & .piece-finder[inert] { opacity: 1; filter: brightness(.7); }
 
   /* The exercises: a row of squares that says what the turn does. */
-  & .first-chain { --diameter: calc(28 * var(--u)); }
+  & .first-chain { --diameter: round(clamp(40px, calc(var(--own) - 52px), calc(28 * var(--u))), calc(2 * var(--u))); }
   & .first-chain::before { height: var(--u); background: #4a1f16; -webkit-mask: none; mask: none; }
   & .first-chain span { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
   & .first-chain span:has(img) { background: none; border-image: var(--px-tab); }
