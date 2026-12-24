@@ -85,7 +85,12 @@ test('the Guide separates its axes and tabs from Limit to Watch demo to one grid
 
       const labels = page.locator('.fg-rail[data-section="piece"] strong');
       expect((await labels.allTextContents()).sort()).toEqual(['Archer', 'Beast', 'Bishop', 'Guard', 'King', 'Knight', 'Maester', 'Ogre', 'Paladin', 'Pawn', 'Queen', 'Rook']);
+      // At 320 px the practice page comes first; All pieces opens the directory, and Back returns to the page.
+      expect(await labels.filter({ visible: true }).count()).toBe(0);
+      await page.getByRole('button', { name: 'All pieces' }).click();
       expect(await labels.filter({ visible: true }).count()).toBe(12);
+      await page.getByRole('button', { name: /^Back to / }).click();
+      expect(await labels.filter({ visible: true }).count()).toBe(0);
 
       // Only Watch demo repeats. A marked square remains a single, immediate step.
       const clock = new Date('2026-12-23T12:00:00Z');
