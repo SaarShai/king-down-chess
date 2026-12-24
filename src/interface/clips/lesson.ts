@@ -27,7 +27,7 @@ export function clipsOf({ id, name }: Entry): readonly Part[] {
   const clip = CLIPS.find(c => (names.includes(key(c.id)) || names.includes(key(c.name))) && (section === 'piece' || c.mode === section + 's'));
   return clip ? [[clip.id]] : [];
 }
-/** The lines of "The match": a line opens its clip. The lines with a sign come first, and Paper has those alone. The clip of any other rule stands below them with its name. */
+/** The lines of "The match": a line opens its clip. The lines with a sign come first, and Paper has those alone; the others wait behind "More rules", where the clip of any new rule stands with its name. */
 const LINES: readonly (readonly [icon: string, clip: string, line: string])[] = [
   ['end', 'turn', 'Undo works until you tap End turn.'],
   ['king', 'draw', 'No check, but no move, card or power is possible: a draw.'],
@@ -37,12 +37,12 @@ const LINES: readonly (readonly [icon: string, clip: string, line: string])[] = 
   ['', 'check', 'Check: save your King first.'],
   ['', 'cards', 'Both players have the same cards. Each works once.'],
   ['', 'free', 'A free card does not use your move.'],
-  ['', 'rest', 'A dark card has no target now.'],
+  ['', 'rest', 'A card with a lock has no target now.'],
   ['', 'promotion', 'A pawn on the last row becomes a new piece.'],
-  ['', 'crown', 'Accept the crown, and you win at once.'],
+  ['', 'crown', 'The beaten King can offer his crown. Accept it, and you win.'],
   ['', 'clock', 'Speed Play: each turn that you end gives you seconds back.'],
-  ['', 'castling', 'Classic chess: castling.'],
-  ['', 'enpassant', 'Classic chess: en passant.'],
+  ['', 'castling', 'Classic chess only: the King and a Rook move together, if both have not moved.'],
+  ['', 'enpassant', 'Classic chess only: a pawn captures a pawn that has just moved two squares past it.'],
 ];
 /** The clips of rules: they belong to no piece, power or card. */
 export function ruleClips(entries: readonly Entry[]): readonly Clip[] {
@@ -87,9 +87,10 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void, c
   }
   /** One art pixel is a whole number of screen pixels. A narrow phone has no room for that: there the picture is drawn double and the browser makes it smaller. */
   function fit(): void {
-    // The words and "Try it" stay in view: below the clip on a phone, beside it on a wide page.
-    const spare = innerHeight - (matchMedia('(min-width: 46.01em)').matches ? 150 : 318) - (still() ? 28 : 0), dpr = devicePixelRatio || 1; if (!stage.clientWidth) return;
-    const room = Math.min(stage.clientWidth + 6, Math.max(190, spare * WIDTH / 372));
+    const page = stage.closest('.fg-folio'), dpr = devicePixelRatio || 1; if (!page || !stage.clientWidth) return;
+    // The sentence and "Try it", or the first lines of "The match", stay in view below the clip. On a wide page they stand beside it.
+    const below = matchMedia('(min-width: 46.01em)').matches ? 40 : page.matches('.clip-match') ? 200 : 132, spare = innerHeight - stage.getBoundingClientRect().top - page.scrollTop - below - (still() ? 28 : 0);
+    const room = Math.min(stage.clientWidth + 6, Math.max(241, spare * WIDTH / part.high));
     const whole = Math.max(1, Math.floor(room * dpr / WIDTH)) / dpr, soft = whole < 1 && whole < .85 * Math.min(1, room / WIDTH), zoom = soft ? Math.min(1, room / WIDTH) : whole;
     canvas.style.width = `${WIDTH * zoom}px`; canvas.style.height = `${part.high * zoom}px`; stage.style.height = `${part.high * zoom + (still() ? 28 : 0)}px`;
     scale = soft ? 2 : 1; canvas.toggleAttribute('data-soft', soft);
@@ -149,8 +150,9 @@ export function lesson(entry: Entry, page: HTMLElement, still: () => boolean): v
 export function matchPage(entries: readonly Entry[], pixel: boolean, still: () => boolean): HTMLElement {
   const page = node('article', 'fg-folio clip-match'), list = node('ul', 'clip-lines'), others = ruleClips(entries).filter(c => !LINES.some(([, id]) => id === c.id));
   page.tabIndex = 0; page.setAttribute('aria-label', 'The match'); page.append(list);
-  const row = (icon: string, inside: Node | string) => { const li = node('li'); li.dataset.icon = icon; li.append(inside); list.append(li); };
-  const plain = () => { list.replaceChildren(); for (const [icon, , line] of LINES) if (icon) row(icon, line); };
+  const more = node('details', 'clip-rules'), rest = node('ul', 'clip-lines'); more.append(node('summary', '', 'More rules'), rest);
+  const row = (icon: string, inside: Node | string) => { const li = node('li'); li.dataset.icon = icon; li.append(inside); (icon ? list : rest).append(li); };
+  const plain = () => { more.remove(); list.replaceChildren(); for (const [icon, , line] of LINES) if (icon) row(icon, line); };
   if (!pixel) { plain(); return page; }
   const rows = [...LINES, ...others.map(c => ['', c.id, c.name] as const)], shown = rows.filter(([, id]) => CLIPS.some(c => c.id === id));
   const { box, choose } = player(shown.map(([, id]) => [id]), still, () => { box.remove(); plain(); }), buttons: HTMLElement[] = [];
@@ -160,5 +162,5 @@ export function matchPage(entries: readonly Entry[], pixel: boolean, still: () =
     const b = press(line[2], () => { mark(i); choose(i); if (getComputedStyle(box).position !== 'sticky') page.scrollTop = 0; });
     buttons.push(b); row(line[0], b);
   }
-  mark(0); page.prepend(box); return page;
+  mark(0); page.prepend(box); if (rest.children.length) page.append(more); return page;
 }
