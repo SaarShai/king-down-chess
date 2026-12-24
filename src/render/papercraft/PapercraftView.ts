@@ -1186,6 +1186,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         }
         await turnToward(mover, moverFacing, null);
         if (live()) cues.swapWhoosh();
+        if (live()) pixels?.trade(mover.piece, ms);
         if (live()) await glide(mover.piece, action.from, action.to, ms, arc(step.mover.hop), 0, arc(step.mover.bow));
         if (leaps) land(mover, action.to);
         if (live()) await turnBack(mover, moverFacing);

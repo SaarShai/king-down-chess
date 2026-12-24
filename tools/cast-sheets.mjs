@@ -55,7 +55,8 @@ export async function readFigure(folder, name) {
   cells.forEach(([x, y, cw, ch], i) => { if (!(x >= 0 && y >= 0 && cw > 0 && ch > 0 && x + cw <= w && y + ch <= h)) throw new Error(`cell ${i} is outside the picture`); });
   for (const [clip, { frames }] of Object.entries(clips)) if (!frames.length || frames.some(([c, dx, dy, ms]) => !cells[c] || !(ms > 0) || !Number.isFinite(dx + dy))) throw new Error(`a bad frame in ${clip}`);
   if (!clips.stand?.loop) throw new Error('no stand');
-  if (clips.stand.frames.some(f => f[1] || f[2])) throw new Error('stand leaves its foot');
+  // A king may float a little over his square; nobody walks off it.
+  if (clips.stand.frames.some(f => Math.abs(f[1]) > 2 || f[2] < 0 || f[2] > 6)) throw new Error('stand leaves its foot');
 
   // At rest a figure is the approved drawing, pixel by pixel. Two of them look to the left in the approved picture and to
   // the right here (`mirror`). The foot of a turned drawing can be counted one column off: every cell gets the approved foot.

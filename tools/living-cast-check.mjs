@@ -1,6 +1,8 @@
 // living-cast-check.mjs   A short written match on the real page, with the living figures (?living=1) and without them.
 //   --url http://127.0.0.1:5614/   --view phone|desk|both   --engine chromium|webkit   --out <folder>
 //   --film 1,5   also strips of neighbouring pictures of these turns (counted from 1), 33 ms apart
+//   --set moves|kings   in place of the match: one position for each kind of move of every figure (each in its own film)
+//   --kings Frost:Freeze,Mud:March   with these kings and powers
 //   --fail lost|late   the sheets never come, or come 5 s late: the match must go on with the still figures
 // It counts page errors and requests, compares the length of every turn and where every figure stands after it.
 // The clock of the page is the script's own, so the times are the game's and not this machine's.
@@ -10,40 +12,63 @@ import sharp from 'sharp';
 const FRESH = process.env.FRESH ?? '/Users/za/Documents/king down (fresh)', TREE = new URL('..', import.meta.url).pathname.split('/').map(decodeURIComponent).join('/').replace(/\/$/, '');
 process.env.KD_METAL ??= '1';
 const T = await import(`${FRESH}/runs/thousand/kit/staging.mjs`), { P } = T;
-const { values: a } = parseArgs({ options: { url: { type: 'string', default: 'http://127.0.0.1:5614/' }, view: { type: 'string', default: 'both' }, engine: { type: 'string', default: 'chromium' }, out: { type: 'string', default: '/tmp/living-cast' }, film: { type: 'string', default: '' }, fail: { type: 'string', default: '' }, only: { type: 'string', default: '' } } });
+const { values: a } = parseArgs({ options: { url: { type: 'string', default: 'http://127.0.0.1:5614/' }, view: { type: 'string', default: 'both' }, engine: { type: 'string', default: 'chromium' }, out: { type: 'string', default: '/tmp/living-cast' }, film: { type: 'string', default: '' }, fail: { type: 'string', default: '' }, only: { type: 'string', default: '' }, kings: { type: 'string', default: '' }, set: { type: 'string', default: '' }, step: { type: 'string', default: '34' } } });
 export const FEN = 'l3k1q1/6p1/1r3p2/s3p3/3S4/N7/PP1L2OP/R3K2R w KQ - 0 9';
 export const LINE = ['Sd4xe5xf6', 'g7xf6', 'Ld2-d5', 'Sa5-b4', 'Ld5xg8', 'Sb4xa3xa2xa1', 'Ke1-e2', 'La8xg2', 'Rh1-f1', 'Rb6xb2'];
+const bare = (row4, row5 = '8', side = 'w') => `4k3/8/8/${row5}/${row4}/8/8/4K3 ${side} - - 0 9`;
+const SETS = {
+  moves: [
+    [bare('3Op3'), 'Od4xe4'], [bare('3O4', '3p4'), 'Od4xd5'], [bare('3Op3'), 'Od4>e4-f4'], [bare('3O4', '3p4'), 'Od4>d5-d6'], [bare('3O4', '4p3'), 'Od4>e5-f6'],
+    [bare('3M4', '3p4'), 'Md4xd5'], [bare('3MP3'), 'Md4<>e4'], [bare('3N4'), 'Nd4-e6'], [`4k3/8/4p3/8/3N4/8/8/4K3 w - - 0 9`, 'Nd4xe6'],
+    [`4k3/8/5p2/8/8/8/1B6/4K3 w - - 0 9`, 'Bb2xf6'], [bare('R6p'), 'Ra4xh4'], [bare('Q5p1'), 'Qa4xg4'], [bare('Q7'), 'Qa4-d4'], [`4k3/8/8/8/3P4/8/8/4K3 w - - 0 9`, 'd4-d5'], [bare('3P4', '4n3'), 'd4xe5'],
+    [bare('A1p5'), 'Aa4*c4'], [`4k3/8/3p4/8/3A4/8/8/4K3 w - - 0 9`, 'Ad4*d6'], [bare('3A4'), 'Ad4-d5'], [bare('3G4'), 'Gd4-d5'], [bare('3S4'), 'Sd4-e5'], [bare('3L4'), 'Ld4-g7'],
+    [bare('3Po3', '8', 'b'), 'Oe4xd4'], [bare('2Q2b2', '4N3', 'b'), 'Bf4xe5'],
+  ].map(([fen, lan]) => ({ fen, lan })),
+  kings: [['4k3/8/8/8/8/8/8/3nK3 w - - 0 9', 'Ke1xd1'], ['4kN2/8/8/8/8/8/8/4K3 b - - 0 9', 'Ke8xf8'], ['4k3/8/8/8/8/8/8/4K3 w - - 0 9', 'Ke1-e2'], ['4k3/8/8/8/8/8/8/4K3 b - - 0 9', 'Ke8-d8']].map(([fen, lan]) => ({ fen, lan })),
+};
 const VIEWS = { phone: { width: 390, height: 844, dpr: 2, touch: true }, desk: { width: 1280, height: 800, dpr: 1 } };
+const STEP = Number(a.step);
 const SHEET = /\/(?:cast\/sheets\/|cast\/(?:clips|load)|PixelCast)|\/assets\/(?:PixelCast|pawn|knight|bishop|rook|queen|guard|archer|maester|ogre|beast|paladin|king-\w+)-[\w-]+\.(?:png|js)/;
 mkdirSync(a.out, { recursive: true });
 
-const { save, moves } = await T.build(TREE, { fen: FEN, line: LINE }), E = await T.loadEngine(TREE);
-const game = new E.Game(undefined, save.rules); game.load(game.context.fromFen(FEN));
-const plies = moves.map(m => { const before = structuredClone(game.pos); game.play(m.move); return { lan: m.lan, move: m.move, before, after: structuredClone(game.pos) }; });
+const E = await T.loadEngine(TREE);
+const kings = a.kings ? a.kings.split(',').map(k => { const [king, power] = k.split(':'); return { king, power }; }) : null;
+/** A line of one match, or single moves from positions of their own. */
+async function script(fen, line, kings = null) {
+  const { save, moves } = await T.build(TREE, { fen, kings, line }), game = new E.Game(undefined, save.rules); game.load(game.context.fromFen(fen));
+  return { save, plies: moves.map(m => { const before = structuredClone(game.pos); game.play(m.move); return { lan: m.lan, move: m.move, before, after: structuredClone(game.pos) }; }) };
+}
+const { save, plies } = a.set ? await (async () => { const all = []; for (const { fen, lan } of SETS[a.set]) all.push(await script(fen, [lan], kings)); return { save: all[0].save, plies: all.flatMap(s => s.plies) }; })() : await script(FEN, LINE, kings);
 
 async function match(browser, view, on) {
   const { context, page, tele } = await P.openPage(browser, { ...VIEWS[view], save, storage: { 'kingdown.board-style': 'pixel' } }), asked = [];
   page.on('request', r => { if (SHEET.test(r.url())) asked.push(r.url()); });
   if (a.fail) await page.route(/cast\/sheets\/[\w-]+\.png(?!\?)|\/assets\/(?:pawn|queen|beast|paladin|archer|king-\w+)-[\w-]+\.png/, async route => { if (a.fail === 'lost') return route.abort(); await new Promise(r => setTimeout(r, 5000)); return route.continue().catch(() => {}); });
-  await page.goto(`${a.url}next.html${on ? '?living=1' : ''}`);
-  await T.loadUntil(page, () => !!document.querySelector('.home-resume')); await P.pressSelector(page, '.home-resume', { touch: !!VIEWS[view].touch });
-  await T.loadUntil(page, () => !!globalThis.__kdPaperBoard?.scene.pixels, null, { maxMs: 60000 });
+  // The page of a dev server can load itself a second time after a change of the code.
+  for (let go = 1; ; go++) try {
+    await page.goto(`${a.url}next.html${on ? '?living=1' : ''}`);
+    await T.loadUntil(page, () => !!document.querySelector('.home-resume')); await P.pressSelector(page, '.home-resume', { touch: !!VIEWS[view].touch });
+    await T.loadUntil(page, () => !!globalThis.__kdPaperBoard?.scene.pixels, null, { maxMs: 60000 });
+    break;
+  } catch (error) { if (go > 2 || !/navigation|destroyed/.test(error.message)) throw error; await page.waitForTimeout(1500); asked.length = 0; }
   await P.advance(page, 2500); await page.waitForTimeout(600); await P.advance(page, 1500);
   const lives = () => page.evaluate(() => { const f = [...globalThis.__kdPaperBoard.scene.pixels.figures]; return { all: f.length, living: f.filter(x => x.player).length, who: [...new Set(f.filter(x => x.player).map(x => x.castName))] }; });
   if (on && !a.fail) for (let i = 0, last = -1; i < 60; i++) { const n = (await lives()).living; if (n && n === last && i > 6) break; last = n; await page.waitForTimeout(120); await P.advance(page, 300); }
-  const living = await lives(), turns = [], films = a.film.split(',').filter(Boolean).map(Number);
+  const living = await lives(), turns = [], films = a.film === 'all' ? plies.map((_, i) => i + 1) : a.film.split(',').filter(Boolean).map(Number);
   await page.screenshot({ path: `${a.out}/${view}-${on ? 'on' : 'off'}-rest.png` });
   for (const [i, ply] of plies.entries()) {
     await page.evaluate(({ before }) => { const { board } = globalThis.__kdPaperBoard; board.skip(); board.setPosition(before); }, ply);
     await P.advance(page, 60);
+    // A new position can bring a figure that was not in the match: his sheet comes a moment later.
+    if (a.set && on && !a.fail) for (let k = 0; k < 40; k++) { const l = await lives(); if (l.living === l.all) break; await page.waitForTimeout(80); await P.advance(page, 200); }
     await page.evaluate(({ move, after }) => { globalThis.__turn = undefined; const t = performance.now(); void globalThis.__kdPaperBoard.board.play(move, after).then(r => { globalThis.__turn = { ms: Math.round(performance.now() - t), skipped: r.skipped }; }, e => { globalThis.__turn = { fault: e.message }; }); }, ply);
     const pictures = [], box = films.includes(i + 1) && on ? await page.evaluate(({ from, captures, to }) => { const p = [from, to, ...captures].map(s => globalThis.__kdPaperBoard.screenOf(s, 0)), q = globalThis.__kdPaperBoard.screenOf(0), n = globalThis.__kdPaperBoard.screenOf(1), w = Math.abs(n.x - q.x); return { x: Math.min(...p.map(v => v.x)) - w * .9, y: Math.min(...p.map(v => v.y)) - w * 1.3, r: Math.max(...p.map(v => v.x)) + w * .9, b: Math.max(...p.map(v => v.y)) + w * .5 }; }, ply.move) : undefined;
     const clip = box && { x: Math.max(0, Math.floor(box.x)), y: Math.max(0, Math.floor(box.y)), width: Math.ceil(box.r - box.x), height: Math.ceil(box.b - box.y) };
     let after = 0;
-    for (let t = 0; t < 8000 && after < (clip ? 900 : 34); t += clip ? 34 : 17) {
+    for (let t = 0; t < 8000 && after < (clip ? 900 : 34); t += clip ? STEP : 17) {
       if (clip) pictures.push(await page.screenshot({ clip, type: 'png' }));
-      await P.advance(page, clip ? 34 : 17);
-      if (await page.evaluate(() => !!globalThis.__turn)) after += clip ? 34 : 17;
+      await P.advance(page, clip ? STEP : 17);
+      if (await page.evaluate(() => !!globalThis.__turn)) after += clip ? STEP : 17;
     }
     if (clip) await strip(pictures, `${a.out}/${view}-turn${i + 1}`);
     turns.push({ lan: ply.lan, ...await page.evaluate(() => globalThis.__turn ?? { fault: 'no end' }) });

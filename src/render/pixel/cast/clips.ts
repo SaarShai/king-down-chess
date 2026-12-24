@@ -6,6 +6,7 @@
 export type CastCell = readonly [x: number, y: number, w: number, h: number, pivot: number, below?: number];
 /** A drawing, where its foot is (art pixels from the start, along the look and up), and for how long. */
 export type CastFrame = readonly [cell: number, x: number, y: number, ms: number];
+interface Strike { contact?: number[]; release?: number }
 export interface CastClip { loop: boolean; frames: readonly CastFrame[] }
 export interface CastSheet {
   /** The sheet looks to the right where the approved drawing looks to the left. */
@@ -17,7 +18,7 @@ export interface CastSheet {
   fx: readonly string[];
   cells: readonly CastCell[];
   clips: Readonly<Record<string, CastClip>>;
-  marks: { attack?: { contact?: number[]; release?: number }; ready?: { loop?: number | readonly [number, number] }; hit?: { from?: string }; fall?: { from?: string } };
+  marks: { attack?: Strike; push?: Strike; bash?: Strike; ready?: { loop?: number | readonly [number, number] }; hit?: { from?: string }; fall?: { from?: string } };
   colours: { white: readonly string[]; black: readonly string[] };
 }
 
@@ -87,6 +88,8 @@ export function blowsOf(reel: Reel, contacts: readonly number[]): Blow[] {
   for (const blow of blows) blow.settle = blows.at(-1)!.settle;
   return blows;
 }
+/** One square of a sheet, in art pixels. */
+const SQUARE = 76;
 /** The longest that a taken figure is seen, and the end of it, in which it breaks into its pixels. */
 export const FALL_MS = 900, FALL_FLASH_MS = 70, FALL_BREAK_MS = 280;
 /** The hold on the hit, the most that the way to the square is hurried for it, and the least hold at any pace. */
@@ -97,16 +100,18 @@ export interface CastPose {
   cell: number; x: number; y: number;
   /** In a blow: 0 on his own foot, 1 beside the one he hits; then 0 beside him, 1 on the square. */
   near: number; on: number;
+  /** He jumps beside the one he hits: 1 at the top. Only a figure that strikes on the spot needs it, and only when he stands elsewhere. */
+  bound?: number;
   /** A fall: struck white, and how much of him is gone. */
   white: boolean; gone: number;
 }
-type Move = { kind: 'walk' | 'tail' | 'hit' | 'fall' | 'ready'; reel: Reel; t: number; rate: number; end: number; ground: boolean; struck?: boolean }
-  | { kind: 'blow'; reel: Reel; blow: Blow; t: number; lead: number; follow: number; landed: boolean };
+type Move = { kind: 'walk' | 'tail' | 'hit' | 'act' | 'fall' | 'ready'; reel: Reel; t: number; rate: number; end: number; ground: boolean; struck?: boolean }
+  | { kind: 'blow'; reel: Reel; blow: Blow; t: number; lead: number; follow: number; landed: boolean; over?: Reel };
 
 /** One figure on the board. */
 export class CastPlayer {
   private readonly reels = new Map<string, Reel>();
-  private readonly blows: Blow[];
+  private readonly blows = new Map<string, Blow[]>();
   private move?: Move;
   private chosen = false;
   private loop?: { reel: Reel; from: number; ms: number; t: number };
@@ -115,14 +120,17 @@ export class CastPlayer {
 
   constructor(readonly sheet: CastSheet) {
     for (const [name, clip] of Object.entries(sheet.clips)) this.reels.set(name, new Reel(clip));
-    const { contact, release } = sheet.marks.attack ?? {}, attack = this.reels.get('attack');
-    this.blows = attack ? blowsOf(attack, contact?.length ? contact : release === undefined ? [] : [release]) : [];
+    for (const name of ['attack', 'push', 'bash'] as const) {
+      const reel = this.reels.get(name), { contact, release } = sheet.marks[name] ?? {}, at = contact?.length ? contact : release === undefined ? [] : [release];
+      if (reel && at.length) this.blows.set(name, blowsOf(reel, at));
+    }
   }
 
   get busy(): boolean { return !!this.move; }
   get blowing(): boolean { return this.move?.kind === 'blow'; }
   get falling(): boolean { return this.move?.kind === 'fall'; }
   get taking(): boolean { return this.move?.kind === 'hit'; }
+  get acting(): boolean { return this.move?.kind === 'act'; }
   get walking(): boolean { return this.move?.kind === 'walk'; }
   /** He plays a drawn landing: no other dust. */
   get landing(): boolean { return this.move?.kind === 'walk' || this.move?.kind === 'tail'; }
@@ -139,18 +147,30 @@ export class CastPlayer {
     this.move = u < 1 || stops ? { kind: 'walk', reel, t, rate: 0, end: Infinity, ground } : { kind: 'tail', reel, t, rate: clamp(rate, 1, 1.6), end: reel.ms, ground };
     return along;
   }
-  /** A blow: `lead` to the contact, `follow` from there to the square. False: this figure strikes as before. */
-  strike(lead: number, follow: number, turn: number, stationary: boolean, name = 'attack'): boolean {
-    const reel = this.reels.get(name), blow = name === 'attack' ? this.blows[Math.min(turn, this.blows.length - 1)] : undefined;
-    if (!reel || !blow || blow.still !== stationary) return false;
+  /** A blow: `lead` to the contact, `follow` from there to the square. `stationary`: he stays on his own square. `push`: he pushes, and takes nothing.
+   * False: this figure strikes as before. */
+  strike(lead: number, follow: number, turn: number, stationary: boolean, push = false): boolean {
+    const name = !push ? 'attack' : this.reels.has('push') ? 'push' : 'bash', reel = this.reels.get(name), blows = this.blows.get(name);
+    const blow = blows?.[Math.min(turn, blows.length - 1)], over = blow?.still && !stationary ? this.reels.get('step') : undefined;
+    if (!reel || !blow || !blow.still && stationary || blow.still && !stationary && !over) return false;
     this.loop = undefined;
-    this.move = { kind: 'blow', reel, blow, t: 0, lead: Math.max(1, lead), follow: Math.max(1, follow), landed: false };
+    this.move = { kind: 'blow', reel, blow, t: 0, lead: Math.max(1, lead), follow: Math.max(1, follow), landed: false, over };
     return true;
+  }
+  /** How far beside the one he hits he stands at the contact, in art pixels. Undefined: he strikes from his own square. */
+  get reach(): number | undefined { const { move } = this; return move?.kind !== 'blow' || move.blow.still ? undefined : SQUARE - (move.reel.foot(move.blow.contact, 1) - move.reel.foot(move.blow.from, 1)); }
+  /** A movement of his own on his square: an exchange, a power, a warning. It takes `ms`, or its own time. */
+  act(name: string, ms?: number): boolean {
+    const reel = this.reels.get(name); if (!reel || this.move && this.move.kind !== 'tail' && this.move.kind !== 'ready') return false;
+    this.loop = undefined; this.move = { kind: 'act', reel, t: 0, rate: ms ? reel.ms / ms : 1, end: reel.ms, ground: true }; return true;
   }
   /** The game's own contact. */
   contact(): void { if (this.move?.kind === 'blow' && !this.move.landed) { this.move.landed = true; this.move.t = 0; } }
   /** He takes a blow and stays. */
-  hit(rate = 1): boolean { return this.play('hit', rate); }
+  hit(rate = 1): boolean {
+    const reel = this.reels.get('hit'); if (!reel) return false;
+    this.loop = undefined; this.move = { kind: 'hit', reel, t: 0, rate, end: reel.ms, ground: true }; return true;
+  }
   /** He is taken. `rate`: the game's pace. `within`: nobody struck him; he gives himself up, and all of it takes this time. */
   fall(rate = 1, within?: number): boolean {
     const reel = this.reels.get('fall'); if (!reel) return false;
@@ -158,10 +178,6 @@ export class CastPlayer {
     this.loop = undefined;
     this.move = { kind: 'fall', reel, t: 0, rate: within ? Math.max(1, end / within) : rate, end: within ? Math.max(end, within) : end, ground: true, struck: !within };
     return true;
-  }
-  private play(kind: 'hit', rate: number): boolean {
-    const reel = this.reels.get(kind); if (!reel) return false;
-    this.loop = undefined; this.move = { kind, reel, t: 0, rate, end: reel.ms, ground: true }; return true;
   }
   /** Chosen by the player, or put down again. `still`: only the pose, no movement. */
   ready(on: boolean, still = false): void {
@@ -202,8 +218,8 @@ export class CastPlayer {
   /** The game says that this blow is over and he is on his square. */
   settle(): void {
     if (this.move?.kind !== 'blow') return;
-    const { reel, blow, t, follow } = this.move;
-    this.move = blow.still ? undefined : { kind: 'tail', reel, t: this.after(blow, t, follow).t, rate: 1, end: reel.ms, ground: true };
+    const { reel, blow, t, follow, over } = this.move;
+    this.move = over ? { kind: 'tail', reel: over, t: this.stepOver(over, t, follow).t, rate: 1, end: over.ms, ground: true } : blow.still ? undefined : { kind: 'tail', reel, t: this.after(blow, t, follow).t, rate: 1, end: reel.ms, ground: true };
     if (!this.move && this.chosen) this.pose_();
   }
   /** The game cuts everything short. A chosen figure stays chosen. */
@@ -220,15 +236,30 @@ export class CastPlayer {
     return { t: blow.settle + t - wait - go, on: 2 };
   }
 
+  /** After a contact from his own square: the blow holds, then he takes one step onto the square. */
+  private stepOver(step: Reel, t: number, follow: number): { t: number; on: number; held: boolean } {
+    const { away, there } = walkOf(step), wait = clamp(follow * .35, LEAST_MS, 130), go = Math.max(1, follow - wait);
+    if (t < wait) return { t, on: 0, held: true };
+    const at = away + Math.min(1, (t - wait) / go) * (there - away) + Math.max(0, t - follow);
+    return { t: at, on: clamp(step.foot(at, 1) / step.far), held: false };
+  }
+
   pose(): CastPose | undefined {
     const { move, loop, half } = this, still = { near: 0, on: 0, white: false, gone: 0 };
     if (!move) {
-      if (loop) { const at = loop.from + loop.t; return { cell: loop.reel.cell(at, half), x: loop.reel.foot(at, 1), y: 0, ...still }; }
+      if (loop) { const at = loop.from + loop.t; return { cell: loop.reel.cell(at, half), x: loop.reel.foot(at, 1), y: loop.reel.foot(at, 2), ...still }; }
       return this.chosen ? undefined : { cell: this.sheet.rest, x: 0, y: 0, ...still };
     }
     const { reel } = move;
     if (move.kind === 'blow') {
-      const { blow, lead, follow, landed } = move, { from, back, contact } = blow;
+      const { blow, lead, follow, landed, over } = move, { from, back, contact } = blow;
+      if (over) {
+        // On his own feet, and beside the other one in time. The jump is over before the blow comes down.
+        const u = landed ? 1 : clamp((move.t / lead - .12) / .6), near = u * u * (3 - 2 * u);
+        const { t: at, on, held } = landed ? this.stepOver(over, move.t, follow) : { t: Math.min(contact - .02, contact * move.t / lead), on: 0, held: true };
+        if (!landed || held) { const ms = landed ? contact + at : at; return { ...still, cell: reel.cell(ms, half, contact), x: reel.foot(ms, 1), y: reel.foot(ms, 2), near, bound: 4 * u * (1 - u) }; }
+        return { ...still, cell: over.cell(at, half), x: reel.foot(contact, 1) * (1 - on), y: over.foot(at, 2), near, on };
+      }
       if (!landed) {
         const at = Math.min(contact - .02, from + (contact - from) * move.t / lead), x = reel.foot(at, 1), start = reel.foot(from, 1);
         const cell = reel.cell(at, half), y = reel.foot(at, 2);

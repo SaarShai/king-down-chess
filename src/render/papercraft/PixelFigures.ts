@@ -203,7 +203,8 @@ class PixelFigures implements PixelStage {
     const pose = attackPose(p.currentBank!.character, from.x / TILE_SIZE, to.x / TILE_SIZE, to.z - from.z, stationary, push);
     if (!pose) return;
     p.swing = { ...pose, to, stationary: stationary && !push, lead, follow, landed: false, time: 0 };
-    if (p.player && (push || !p.player.strike(lead, follow, p.bite, stationary))) p.player.cancel();
+    // A living push goes to the side. Up and down the board the Ogre keeps his approved drawings for it.
+    if (p.player && (push && pose.key.endsWith('-up') || push && pose.key.endsWith('-down') || !p.player.strike(lead, follow, p.bite, stationary, push))) p.player.cancel();
     p.requestRender();
   }
   /** One moment of a slide. `gait`: he goes on his own feet; a living figure then says how far along he is. */
@@ -215,6 +216,10 @@ class PixelFigures implements PixelStage {
     // One square is a step on the ground, also for a figure that leaps. A longer leap keeps the arc of the game: it may pass over a friend.
     const ground = gait.hop <= .25 || gait.squares === 1, along = p.player.walk(progress, gait.squares, gait.ms, ground, gait.stops);
     return along === undefined ? undefined : { along, arc: ground ? 0 : 4 * along * (1 - along) };
+  }
+  /** The Maester changes places, in `ms`. */
+  trade(p: AnimatedPaperPiece, ms: number) {
+    if (p instanceof Figure && !p.reducedMotion && ms > 0 && p.player?.act('swap', ms)) p.requestRender();
   }
   /** Another figure pushes this one: he takes it, in the direction dx. */
   shoved(p: AnimatedPaperPiece, dx: number) {
@@ -492,7 +497,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
   private alive(crowned: boolean): CastPose | undefined {
     const { player } = this;
     if (!player || crowned || this.down || this.lyingFaceDown) return;
-    if (this.fall ? !player.falling : this.swing ? !player.blowing : this.stepping !== undefined ? !player.walking && !player.taking : this.settle > 0 && !player.busy) return;
+    if (this.fall ? !player.falling : this.swing ? !player.blowing : this.stepping !== undefined ? !player.walking && !player.taking && !player.acting : this.settle > 0 && !player.busy) return;
     return player.pose();
   }
   /** He falls where he stands. */
@@ -597,7 +602,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     const bank = this.currentBank!;
     // The paper body flies off its square. The drawn one breaks up where it was hit.
     const foot = stamp.foot.copy(fall?.at ?? this.root.position);
-    let side = this.direction;
+    let side = this.direction, hop = 0;
     const pose = act && crownPose(act.kind, bank.character, bank.army, act.ms, frame => frame in cells), live = this.alive(!!pose);
     if (swing) {
       const { key, landed, time, lead, follow, to } = swing;
@@ -607,13 +612,15 @@ class Figure extends AnimatedPaperPiece implements Fighter {
       side = swing.mirror;
       if (!swing.stationary) {
         const t = time / Math.max(1, span);
-        const reach = attacks[key].reach * zoom * stage.unit(to);
+        const beside = live ? player!.reach ?? pitch : attacks[key].reach, reach = beside * zoom * stage.unit(to);
         const step = live ? live.on : landed ? THREE.MathUtils.smoothstep(t,.32,1) : 0;
         scratch.copy(to);
         scratch.x -= swing.side * reach * (1-step);
         scratch.z += swing.offsetZ * TILE_SIZE * (1-step);
         if (live) foot.y = to.y; // his own drawing leaves the ground, not his foot
         scratch.y = foot.y;
+        // A jump to the side only when he does not stand there already.
+        if (live?.bound) hop = live.bound * Math.min(1, foot.distanceTo(scratch) / TILE_SIZE - .15) * 14;
         foot.lerp(scratch, live ? live.near : landed ? 1 : THREE.MathUtils.smoothstep(t,.1,.98));
       }
     } else {
@@ -656,7 +663,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     // Whole art pixels share the lattice of the drawn ground, which counts from the lower left corner.
     const cell = Number.isInteger(zoom) ? zoom : 1;
     let x = Math.round((p.x+1)*width/2/cell)*cell, y = Math.round((p.y+1)*height/2/cell)*cell;
-    if (live) y += Math.round(live.y*zoom);
+    if (live) y += Math.round((live.y + Math.max(0, hop))*zoom);
     else if (fall) { x += Math.round((5*flash + 4*broken)*fall.x*zoom); y += Math.round((3*flash*fall.y + 3*broken)*zoom); }
     const px = down ? h/2 : (live ? look : side) < 0 ? w-pivot : pivot;
     const left = x-Math.round(px*zoom), bottom = y-Math.round((down ? 0 : below)*zoom);
