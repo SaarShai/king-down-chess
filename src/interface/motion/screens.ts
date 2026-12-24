@@ -34,6 +34,7 @@ export function leaf(page: HTMLElement, direction: number, old?: HTMLElement): b
 
 /** Learn: the stop that you finished takes its stamp, and that opens the next one. Nothing moves when nothing is new. */
 export function road(map: HTMLElement): void {
+  if (still()) return;
   const solved = map.querySelectorAll('[data-status=won-clean]').length, key = 'kingdown.road';
   let before = solved;
   try { before = Number(sessionStorage.getItem(key) ?? solved); sessionStorage.setItem(key, String(solved)); } catch { return; }
@@ -52,8 +53,8 @@ export function road(map: HTMLElement): void {
 
 /** Daily: the heart that a wrong move costs breaks in two, and the halves drop off the row. The row shows the new count already. */
 export function heartLost(row: HTMLElement, left: number): void {
-  const heart = row.querySelectorAll<HTMLElement>('.kd-gauntlet-heart')[left];
-  if (!heart || still()) return;
+  const heart = still() ? undefined : row.querySelectorAll<HTMLElement>('.kd-gauntlet-heart')[left];
+  if (!heart) return;
   const box = heart.getBoundingClientRect(), u = unit(), half = Math.round(box.width / 2 / u);
   if (!box.width) return;
   for (const side of [-1, 1]) {

@@ -73,14 +73,14 @@ export function renderPuzzleHud(initial: DailyPuzzleState, actions: { onLeave():
   let before: BattleStatus[] = [], hearts = initial.heartsLeft;
   const draw = (s: DailyPuzzleState) => {
     const at = s.puzzleIndex, done = isComplete(s);
-    const nodes = sealNodes(s), seals = sealList(nodes, 'kd-gauntlet-hud-seals');
+    const nodes = sealNodes(s), seals = sealList(nodes, 'kd-gauntlet-hud-seals'), row = heartRow(s.heartsLeft);
     // A seal that turns to wax now stamps once (CSS, no motion in reduced motion).
     nodes.forEach((node, i) => { if (before.length && before[i] !== node.status && node.status.startsWith('won')) (seals.children[i] as HTMLElement).dataset.fresh = ''; });
     before = nodes.map(node => node.status);
     bar.dataset.status = done ? 'won' : 'playing';
     bar.title = `Daily #${s.activeSetNumber}. Puzzle ${at + 1} of 3: ${SEAL_TITLES[at]}. ${heartsLabel(s.heartsLeft, SET_HEARTS)}.`;
-    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', `Daily #${s.activeSetNumber}`), seals, heartRow(s.heartsLeft), leave, task);
-    if (s.heartsLeft < hearts) heartLost(bar.querySelector<HTMLElement>('.kd-gauntlet-hearts')!, s.heartsLeft);
+    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', `Daily #${s.activeSetNumber}`), seals, row, leave, task);
+    if (s.heartsLeft < hearts) heartLost(row, s.heartsLeft);
     hearts = s.heartsLeft;
   };
   draw(initial);
