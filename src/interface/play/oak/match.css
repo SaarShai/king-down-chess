@@ -3,8 +3,8 @@
    so no rule here needs !important. Windows high contrast keeps the plain controls. */
 @media (forced-colors: none) { :root:not(#_) {  .play-game {
     --edge: 15px; --drop: calc(44px - 2rem);
-    --oak: radial-gradient(48% 150px at 9% 0, #ff9a3c4d, #0000), radial-gradient(48% 150px at 91% 0, #ff9a3c4d, #0000), linear-gradient(#12060099, #12060000 30px), linear-gradient(#0000 55%, #0d040070), linear-gradient(#3a21148c 0 0), url('./wood.webp') 50% 0 / 352px 704px;
-    --paper: url('./card.webp'); --c: 25px; --cream: #fff2d8; --tan: #f3d9ae;
+    --oak: linear-gradient(#1206004d, #12060000 30px), var(--g-oak);
+    --paper: url('./card.webp'); --c: 25px; --cream: #fff2d8; --tan: #ffeccb;
   }
   .play-game[data-form=compact] {
     --edge: 10px; --drop: -9px;
@@ -26,6 +26,12 @@
     inset: calc(var(--board-y) + var(--board) + var(--drop)) -1px 0;
   }
 
+  /* a panel that runs from edge to edge has no corners to hold: one iron beam closes it. Corner fittings belong to panels that stand free */
+  .play-game[data-layout=portrait]::after {
+    border-width: 0; border-image-source: none; border-radius: 0;
+    background: var(--g-beam) 50% 0 / auto calc(var(--c) * .32) repeat-x, var(--oak);
+  }
+
   /* low screens: the same frame, in a smaller size */
   .play-game[data-form=compact][data-layout=portrait] {
     --c: 17px;
@@ -34,20 +40,29 @@
     inset-inline: 0; inset-block-end: 0;
   }
 
-  /* the battlement rides on the middle of the beam where there is room (phone, tablet).
-     It is fixed to the screen, so it needs the start of the game box: the safe area, and the strip above a puzzle or a Gauntlet battle */
-  .play-game[data-puzzle], &[data-gauntlet=on] .play-game {
-    --strip: var(--gauntlet-bar);
+  /* the words start below the beam. The last move keeps its 44px tap area, which reaches a little under the line above */
+  .play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true],[data-state=result],[data-state=choice]) > .play-reader:not([data-floating=true]) {
+    padding-block-start: max(0px, calc(var(--drop) + 5px));
   }
-  .play-game[data-layout=portrait][data-form=tall] .play-own::before {
-    content: ''; position: fixed; z-index: 0; pointer-events: none; left: 50%; translate: -50% 0; width: calc(var(--c) * 5.6); aspect-ratio: 420/53;
-    top: calc(var(--safe-top, 0px) + var(--strip, 0px) + var(--board-y) + var(--board) + var(--drop) - var(--c) * .5); background: url('./crest.webp') 50% / 100% 100% no-repeat;
-    filter: drop-shadow(0 2px 2px #0008);
+  .play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true]) > .play-reader:not([data-floating=true]) .play-history-strip {
+    margin-block-start: -9px;
+  }
+
+  .play-game[data-layout=portrait][data-form=tall][data-reading=normal]:not([data-history-open=true],[data-state=result],[data-state=choice]) > .play-reader:not([data-floating=true]):has(.play-goal):has(.play-history-strip:not([hidden])) {
+    justify-content: flex-start;
+    padding-block-start: calc(max(0px, var(--drop) + 5px) + clamp(0px, 22px - 1rem, 6px)); /* large text needs these last 6px */
+  }
+  /* large text: the title and the goal stay on one line each when the last move stands under them */
+  .play-game[data-layout=portrait][data-form=tall] .play-reader:not([data-floating=true]):has(.play-history-strip:not([hidden])) .play-goal {
+    font-size: min(1.05rem, 5.7vw);
+  }
+  .play-game[data-layout=portrait][data-form=tall] .play-reader:not([data-floating=true]):has(.play-goal):has(.play-history-strip:not([hidden])) .play-title {
+    font-size: min(1.23rem, 6vw);
   }
 
   /* the scenery under the board stops at the panel */
   .play-game[data-layout=portrait] .play-board-host {
-    clip-path: inset(-600px -600px calc(-6px - var(--drop)) -600px);
+    clip-path: inset(-600px -600px calc(-1px - var(--drop)) -600px);
   }
   .play-game[data-layout=wide]::after {
     inset: -40px -40px -40px calc(var(--board-x) + var(--board) + var(--gap) - 18px);
@@ -73,11 +88,11 @@
 
   /* BUTTONS: fixed ends, plain middle */
   :is(.play-game .play-turn-buttons > .kd-button, .play-game .play-turn-slip .kd-button) {
-    background: none; box-shadow: none; border-radius: 9px; corner-shape: round; position: relative; isolation: isolate; color: var(--cream);
+    background: none; border-radius: 9px; corner-shape: round; position: relative; isolation: isolate; color: var(--cream);
   }
   :is(.play-game .play-turn-buttons > .kd-button, .play-game .play-turn-slip .kd-button)::before {
     content: ''; position: absolute; inset: 0; width: auto; height: auto; margin: 0; display: block; transform: none; opacity: 1; z-index: -1;
-    box-sizing: border-box; border: 12px solid transparent; border-image: url('./plate.webp') 48 fill / 9px; filter: drop-shadow(0 3px 3px #0b0300c0);
+    box-sizing: border-box; border: 12px solid transparent; border-image: url('./plate.webp') 48 fill / 9px;
   }
   .play-game .play-turn-buttons > .kd-button .table-icon {
     color: #f3c970;
@@ -95,39 +110,36 @@
   .play-game .play-turn-buttons > .kd-button[data-kind=main]:not([aria-disabled=true]) {
     text-shadow: 0 1px 0 #ffe79ab0;
   }
-  .play-game .play-turn-buttons > .kd-button[data-kind=main]:not([aria-disabled=true]) .table-icon {
-    filter: drop-shadow(0 1px 0 #ffe79ab0);
-  }
   .play-game .play-turn-buttons > .kd-button[data-kind=main] {
     color: #2c1a0a; padding-inline: 26px;
   }
   .play-game .play-turn-buttons > .kd-button[data-kind=main]::before {
     border-image: url('./bar.webp') 0 78 fill / 0 20px; border-width: 0;
   }
-  .play-game .play-turn-buttons > .kd-button[data-kind=main] .table-icon {
-    color: #5a3510;
+  /* End turn needs no picture: gold or iron says whether it can go */
+  .play-game .play-turn-buttons > .kd-button[data-kind=main] .table-icon:not(:only-child) {
+    display: none;
   }
+  /* End turn: gold and raised when it can go; otherwise it lies flat in the wood, plain iron, like a bolt that is shut */
   .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true] {
-    color: #fbe8c6;
+    --press: .75; --side: #17120f; color: #e2cda6; text-shadow: 0 -1px 1px #000a;
   }
   .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true]::before {
-    filter: saturate(.7) brightness(.5) drop-shadow(0 3px 3px #0b0300c0);
+    border-image: url('./plate.webp') 48 fill / 9px; filter: brightness(.8);
+    background: linear-gradient(#24201d, #24201d) center / calc(100% - 6px) calc(100% - 6px) no-repeat; /* no wood between the slices of the plate */
   }
-  .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true] .table-icon {
-    color: #e6cfa2;
-  }
-  .play-game .play-turn-buttons > .kd-button:active:not([aria-disabled=true]) {
-    translate: 0 2px;
-  }
+  .play-game .play-wait-dots i { background: #ffcf7a; }
+  .play-game .play-turn [data-turn-state=wait] .play-wait-dots { animation: oak-dots .7s steps(1); } /* the seal goes first */
   .play-game .play-turn-buttons > .kd-button:focus-visible, .play-game .play-own .kd-button:focus-visible, .play-game .play-menu-button:focus-visible {
     outline: 3px solid #fff2d8; outline-offset: 2px;
   }
-  .play-game .play-menu-button {
-    background: none; box-shadow: none; border-radius: 50%; color: var(--cream); position: relative; isolation: isolate; overflow: visible;
+  :is(.play-game, .kd-daily-task) .play-menu-button {
+    background: none; border-radius: 50%; color: var(--cream); isolation: isolate; overflow: visible;
   }
-  .play-game .play-menu-button::before {
+  .play-game .play-menu-button { position: relative; }
+  :is(.play-game, .kd-daily-task) .play-menu-button::before {
     content: ''; display: block; position: absolute; z-index: -1; inset: 0; width: auto; height: auto; margin: 0; opacity: 1; transform: none; border: 0;
-    background: url('./disc.webp') 50% / 100% 100% no-repeat; filter: drop-shadow(0 3px 3px #000a);
+    background: url('./disc.webp') 50% / 100% 100% no-repeat;
   }
 
   /* the king's power: a brass medal around his own emblem */
@@ -158,21 +170,10 @@
   }
   .play-game .play-own .play-card > img {
     top: 5px; left: calc(var(--in) + 5px); width: calc(100% - var(--in) * 2 - 10px); height: calc(100% - 27px); border-radius: 4px;
-    corner-shape: round; clip-path: none; box-shadow: 0 0 0 1px #1c120c;
+    corner-shape: round; clip-path: none; box-shadow: none;
   }
   .play-game .play-own .play-card [data-button-label], .play-game .play-own .play-card [data-button-label] span {
     color: #2c1a0a; text-shadow: none;
-  }
-  .play-game .play-own .play-card[data-cost]:not([data-spent=true],[aria-pressed=true])::before {
-    left: calc(var(--in) + 5px); top: auto; bottom: 22px; border-radius: 0 6px 0 3px; font-size: min(.77rem, 18.5cqi);
-    box-shadow: 1px -1px 0 #1c120c, 2px -2px 3px #0005, inset 0 -3px 4px #6b3b1040; background: var(--paper) 40% 40% / 320% var(--tab, #f3d79c);
-    background-blend-mode: multiply; color: #2c1a0a;
-  }
-  .play-game .play-own .play-card[data-cost=free] {
-    --tab: #a9e2bd;
-  }
-  .play-game .play-own .play-card[data-cost=copy] {
-    --tab: #bcd6f2;
   }
   .play-game .play-own .play-card:is([data-not-now=true],[data-spent=true])::after {
     filter: grayscale(.35) brightness(.78) drop-shadow(0 3px 3px #0b0300c0);
@@ -187,11 +188,12 @@
   .play-game .play-own .play-card .play-card-unavailable > * {
     opacity: 0;
   }
+  .play-game .play-own .play-card { touch-action: pan-y pinch-zoom; }
   .play-game .play-own .play-card[aria-pressed=true] {
-    transform: translateY(-6px);
+    transform: translateY(calc(var(--arm-progress, 1) * -6px));
   }
   .play-game .play-own .play-card[aria-pressed=true]::after {
-    filter: drop-shadow(0 0 1px #ffd873) drop-shadow(0 0 2px #ffd873) drop-shadow(0 0 7px #ffc04a) drop-shadow(0 9px 8px #0009);
+    filter: drop-shadow(0 0 1px #ffd873) drop-shadow(0 0 1px #ffd873) drop-shadow(0 0 1px #7a4a10) drop-shadow(0 10px 8px #000b);
   }
 
   /* rival on oak (desktop, landscape phone) */
@@ -253,9 +255,6 @@
     & > :is(.play-own, .play-turn) { inset-inline: min(var(--col), max(8px, 50% - 160px)); }
     & .play-own:has(.play-hand), & .play-hand { gap: 2px; }
     & .play-own .play-card { height: 46px; margin-block: 0; align-self: center; }
-    & .play-own .play-card[data-cost]:not([data-spent=true],[aria-pressed=true])::before {
-      left: 3px; padding-inline: 1px; font-size: 11px;
-    }
     & .play-own .play-card .play-card-unavailable { right: 3px; width: 12px; height: 16px; }
     & .play-scroll-panel[data-kind=history] {
       padding: 6px; border-radius: 10px; background: var(--night); box-shadow: var(--table-glaze);
@@ -278,21 +277,36 @@
   .play-game[data-layout=portrait] .play-opp :is(.play-opponent-name, .opponent-clock, .play-power-copy [data-button-label], .play-power-copy small) {
     text-shadow: 0 1px 2px #04141a, 0 0 6px #04141ad0, 0 0 12px #04141a90;
   }
+  .play-game[data-layout=portrait] .play-opp :is(.opponent-clock, .play-power-copy small) { color: #e8f1ef; }
 
   /* The table gives the digits a colour of their own, masking the paused row. */
   .play-game .play-clock[data-running=false] .play-clock-time { color: var(--tan); }
-  .play-game .play-clock[data-running=false][data-low=true] .play-clock-time { color: #e6a28e; }
+  /* Warm red is lost on warm wood, so a warning stands on a dark ember strip. */
+  .play-game :is(.play-clock[data-low=true] .play-clock-time, .play-narrator :is(.play-check,.play-notice)) {
+    width: fit-content; color: #ffc0a8; background: #4d130b; border-radius: 3px; padding-inline: 6px; text-shadow: none;
+  }
+
+  /* the rival's cards: the count is written on the fan's own dark ground */
+  .play-game .play-opp .play-rival-count.play-rival-count { background: #14201fe6; color: #fff2d8; border-radius: 4px; box-shadow: none; border: 0; }
 
   /* the last move, too, is written in warm ink */
-  .play-game .play-reader:not([data-floating=true]) { --silver: var(--tan); }
+  .play-game .play-reader:not([data-floating=true]) { --silver: var(--tan); --honey: #ffe0a0; }
+  .play-game :is(.play-own, .play-turn-slip) { --silver: var(--tan); --honey: #ffe0a0; }
 
-  /* the narrowest cards: a two-word name keeps the paper behind it */
   .play-game .play-own .play-card [data-button-label] { background: none; }
   .play-game[data-form=compact] .play-own .play-card { --in: 1px; }
+  /* "Earth Quake" stays inside its card */
+  @container (min-width: 49.1px) and (max-width: 76px) {
+    .play-game .play-own .play-card [data-button-label]:has(span:nth-child(2)) { font-size: max(11.75px, 19cqi); letter-spacing: -.01em; }
+  }
+  @container (min-width: 76.1px) and (max-width: 86px) {
+    .play-game .play-own .play-card [data-button-label]:has(span:nth-child(2)) { font-size: 14.5px; }
+  }
+  /* the narrowest cards: a two-word name needs two lines, so the whole hand gets a higher paper foot */
   @container (max-width: 49px) {
-    .play-game .play-own .play-card[data-cost]:not([data-spent=true],[aria-pressed=true])::before { font-size: 12px; line-height: .95; letter-spacing: 0; padding-inline: 4px; }
-    .play-game .play-own .play-card [data-button-label]:has(span:nth-child(2)) { inset-inline: 4px; min-height: 27px; align-content: center; background: #ecd9b0; border-radius: 2px; }
-    .play-game .play-own .play-card[data-cost]:has([data-button-label] span:nth-child(2)):not([data-spent=true],[aria-pressed=true])::before { bottom: 30px; }
+    .play-game .play-own .play-hand:has([data-button-label] span:nth-child(2)) .play-card > img { height: calc(100% - 37px); }
+    .play-game .play-own .play-hand:has([data-button-label] span:nth-child(2)) .play-card .play-reserve { bottom: 32px; }
+    .play-game .play-own .play-hand:has([data-button-label] span:nth-child(2)) .play-card [data-button-label] { inset: auto 5px 4px; min-height: 27px; padding: 0; align-content: center; background: none; }
   }
 
   /* the picture of a piece that a card brings back stands in the card's own window */
@@ -306,3 +320,4 @@
   .play-game[data-form=compact] .play-history-record { font-size: min(.94rem, 18px); }
   .play-game[data-layout=portrait] .play-opp .play-power-copy small { font-size: min(.82rem, 1em, 17px); }
 } }
+@keyframes oak-dots { from { visibility: hidden; } to { visibility: visible; } }

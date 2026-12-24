@@ -1,4 +1,5 @@
 import { burst, ease, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from "./fx";
+import { bindControls } from "./fx/controls";
 
 // Interface motion: the owner's choices (runs/motion/decisions.md) with the values of runs/motion/motion-spec.md.
 // Durations and the plain curves are tokens in ui/tokens.css. The spring, heavy and back curves come from the
@@ -25,9 +26,9 @@ const S = () => parseFloat(token('--motion-strength')) || 2;
 /** The curves that CSS cannot write as a cubic-bezier, at the current strength. */
 export function curves(s: number): Record<string, string> {
   return {
-    '--ease-spring': linear(E.spring(springZ(s))), '--ease-seal': linear(E.heavy(.05 * s)), '--ease-label': linear(E.heavy(.035 * s)),
+    '--ease-spring': linear(E.spring(springZ(s))), '--ease-label': linear(E.heavy(.035 * s)),
     // The game screen carries the board, and the board never goes past its place: Weight with no settle (b5 repair).
-    '--ease-rest': linear(E.heavy(.12)), '--ease-screen-in': linear(E.heavy(0)), '--ease-vanish': linear(E.backIn(1.6)),
+    '--ease-screen-in': linear(E.heavy(0)), '--ease-vanish': linear(E.backIn(1.6)),
   };
 }
 // Read with the other root tokens, before the first layout. A spent power disarms
@@ -38,73 +39,8 @@ for (const [name, value] of Object.entries(curves(disarmStyle.strength))) root.s
 /** Reduced motion: the system setting or the game's motion setting Off (main.ts sets the attribute). */
 export const calm = () => root.dataset.motion === 'reduce';
 
-// One running animation for each element and channel: a new one starts from the current value (implicit first keyframe).
-const running = new WeakMap<Element, Map<string, Animation>>();
-function to(el: Element, channel: string, frame: Keyframe, duration: number, easing: string, rest = false): Animation {
-  const map = running.get(el) ?? new Map<string, Animation>(); running.set(el, map);
-  const before = map.get(channel), now = el.animate([frame], { duration, easing, fill: 'forwards' });
-  map.set(channel, now);
-  void now.finished.then(() => { before?.cancel(); if (rest && map.get(channel) === now) { now.cancel(); map.delete(channel); } }, () => {});
-  return now;
-}
-
-// Press: Glow for a button (section 2), Weight for the brass main action (section 3).
-let held: { el: HTMLElement; light?: HTMLElement; weight: boolean } | null = null;
-const sealed = new WeakSet<HTMLElement>();
-function press(event: PointerEvent) {
-  if (event.button !== 0) return;
-  const el = (event.target as Element).closest<HTMLElement>('.kd-button, .kd-segment');
-  if (!el || el.getAttribute('aria-disabled') === 'true') return;
-  if (el.closest('.play-game, .daylight-help-sheet')) return;
-  release();
-  const s = S(), weight = el.dataset.kind === 'main';
-  held = { el, weight };
-  if (calm()) { to(el, 'press', { filter: 'brightness(.85)' }, ms('--dur-reduced-press'), 'linear'); return; }
-  if (weight) {
-    // The finish row reserves 4 px for its press; its 44 px input target keeps its size.
-    const transform = el.closest('.play-turn') ? 'translateY(4px)' : `translateY(${5 * s}px) scale(${1 + .015 * s}, ${1 - .05 * s})`;
-    to(el, 'press', { transform, filter: 'brightness(.86)' }, ms('--dur-press-weight'), token('--ease-out2')); return;
-  }
-  const box = el.getBoundingClientRect(), light = document.createElement('span');
-  light.className = 'kd-glow'; light.style.width = light.style.height = `${box.width * 1.5}px`;
-  el.classList.add('kd-glow-host'); el.append(light); held.light = light; follow(event);
-  light.animate([{ opacity: 0, transform: 'translate(-50%, -50%) scale(.2)' }, { opacity: Math.min(1, .45 + .3 * s), transform: 'translate(-50%, -50%) scale(1)' }], { duration: ms('--dur-press-glow'), fill: 'forwards' });
-  to(el, 'press', { filter: `brightness(${1 + .08 * s})` }, time(90), token('--ease-out3'));
-}
-function follow(event: PointerEvent) {
-  if (!held?.light) return;
-  const box = held.el.getBoundingClientRect();
-  held.light.style.left = `${event.clientX - box.left}px`; held.light.style.top = `${event.clientY - box.top}px`;
-}
-/** Finger up, or the press ends any other way: the light always goes out (the lab fault on disarm). */
-function release() {
-  if (!held) return;
-  const { el, light, weight } = held; held = null;
-  if (calm()) { to(el, 'press', { filter: 'brightness(1)' }, ms('--dur-reduced-out'), 'linear', true); light?.remove(); return; }
-  // The click comes after pointerup: the finish action may seal the button first.
-  if (weight) { setTimeout(() => { if (!sealed.has(el)) rest(el); }); return; }
-  if (light) void light.animate([{ opacity: 0, transform: `translate(-50%, -50%) scale(${1.4 + .4 * S()})` }], { duration: ms('--dur-release-glow'), fill: 'forwards' })
-    .finished.then(() => { light.remove(); if (!el.querySelector('.kd-glow')) el.classList.remove('kd-glow-host'); });
-  const wasArmed = el.matches('.play-own .play-power[aria-pressed="true"]');
-  // Click sets the armed state after pointerup. One filter path then reaches the armed brightness.
-  setTimeout(() => {
-    const armed = el.matches('.play-own .play-power[aria-pressed="true"]');
-    if (wasArmed && !armed) return; // disarm() owns its bright bump
-    to(el, 'press', { filter: `brightness(${armed ? 1.08 : 1})` }, armed ? ms('--dur-arm') : time(420), token('--ease-out3'), true);
-  });
-}
-const rest = (el: HTMLElement) => to(el, 'press', { transform: 'none', filter: 'brightness(1)' }, ms('--dur-rest-weight'), token('--ease-rest'), true);
-document.addEventListener('pointerdown', press, true);
-document.addEventListener('pointermove', follow, true);
-for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, release, true);
-
-/** The turn is sent: the finish action stays sunk, like a seal, until the next turn. `travel`: the sink in px (the game screen keeps it inside the finish row). */
-export function seal(el: HTMLElement, travel = 4 * S()) {
-  if (sealed.has(el)) return;
-  sealed.add(el);
-  if (!calm()) to(el, 'press', { transform: `translateY(${travel}px)`, filter: 'brightness(.86)' }, ms('--dur-seal-weight'), token('--ease-seal'));
-}
-export function unseal(el: HTMLElement) { if (sealed.delete(el)) { if (calm()) to(el, 'press', { transform: 'none', filter: 'brightness(1)' }, 1, 'linear', true); else rest(el); } }
+// Presses, sliding choices and switches: fx/controls.ts and fx/slides.ts.
+bindControls(sound, pulse);
 
 /** A power goes back to rest when it is disarmed: a short bright bump (section 4). The halo is CSS, so it stops at once. */
 export function disarm(el: HTMLElement) {
@@ -216,6 +152,20 @@ export function cardFly(card: HTMLElement, host: HTMLElement, x: number, y: numb
   return () => { flight.cancel(); wrap.remove(); };
 }
 
+type Aim = (event?: PointerEvent) => void;
+const aims = new WeakMap<Element, Aim>();
+/** A finger that sweeps over the hand lifts each card in turn. Touch keeps its events on the first card, so that card asks which one lies under the finger. */
+let swept: Element | undefined;
+function sweep(card: HTMLElement, event: PointerEvent) {
+  const over = [...card.parentElement!.children].find(other => { const box = other.getBoundingClientRect(); return event.clientX >= box.left && event.clientX < box.right; }) ?? swept; // a gap keeps the last card
+  if (over !== swept) {
+    if (swept) { aims.get(swept)?.(); if (over && !calm()) { sound('pass', { volume: .26, pitch: 1.2 + Math.random() * .1 }); pulse('tick'); } }
+    swept = over;
+  }
+  if (over) aims.get(over)?.(event);
+}
+const dropped = () => { if (swept) aims.get(swept)?.(); swept = undefined; };
+
 export function trackCard(card: HTMLButtonElement, frost: boolean) {
   const lift = new Spring(0, 420, 26), tiltX = new Spring(0, 300, 22), tiltY = new Spring(0, 300, 22);
   let frame: Effect | undefined;
@@ -245,10 +195,10 @@ export function trackCard(card: HTMLButtonElement, frost: boolean) {
   card.addEventListener('pointerenter', event => {
     if (!frost && event.pointerType === 'mouse' && card.closest('[data-hand="hand"]') && card.dataset.spent !== 'true' && card.dataset.notNow !== 'true') sound('tick', { volume: .28 });
   });
-  card.addEventListener('pointermove', aim);
-  card.addEventListener('pointerleave', () => aim());
-  card.addEventListener('pointercancel', () => aim());
-  card.addEventListener('pointerup', () => aim());
+  aims.set(card, aim);
+  card.addEventListener('pointerdown', event => { if (event.pointerType !== 'mouse') sweep(card, event); });
+  card.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') aim(event); else if (swept) sweep(card, event); });
+  for (const type of ['pointerleave', 'pointercancel', 'pointerup'] as const) card.addEventListener(type, () => { dropped(); aim(); });
 }
 
 const armEffects = new WeakMap<HTMLElement, Effect>();
@@ -345,7 +295,7 @@ export function sheet(detail: HTMLElement, open: boolean) {
 const baseTimes = new Map<string, number>();
 export const time = (duration: number) => duration * (root.dataset.motion === 'fast' ? .5 : 1);
 export function setInterfaceMotion(pace: string, reduce: boolean) {
-  const names = ['press-glow', 'release-glow', 'press-weight', 'seal-weight', 'label-weight', 'rest-weight', 'arm', 'disarm', 'ring-glow', 'ring-out', 'halo', 'card-lift', 'card-travel', 'card-vanish', 'sheet-in', 'sheet-out', 'screen-in', 'screen-back', 'screen-out', 'msg-in', 'msg-out', 'shake', 'versus', 'versus-out', 'arrive', 'tag', 'tab-out', 'tab-in', 'tab-marker'];
+  const names = ['label-weight', 'arm', 'disarm', 'ring-glow', 'ring-out', 'halo', 'card-lift', 'card-travel', 'card-vanish', 'sheet-in', 'sheet-out', 'screen-in', 'screen-back', 'screen-out', 'msg-in', 'msg-out', 'shake', 'versus', 'versus-out', 'arrive', 'tag', 'tab-out', 'tab-in', 'tab-marker'];
   for (const name of [...names.map(name => `--dur-${name}`), '--ring-stagger', '--arrive-stagger', '--tag-start', '--tag-stagger']) if (!baseTimes.has(name)) baseTimes.set(name, ms(name));
   root.dataset.motion = reduce || pace === 'off' ? 'reduce' : pace;
   for (const [name, duration] of baseTimes) root.style.setProperty(name, `${time(duration)}ms`);
@@ -364,31 +314,6 @@ export function tabChange(old: HTMLElement, page: HTMLElement, direction: number
   void out.finished.then(() => ghost.remove(), () => ghost.remove());
   page.animate(fade ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: `rotateY(${62 * angle * direction}deg)`, opacity: 0, '--d': 3 }, { transform: 'none', opacity: 1, '--d': 1 }], { duration: fade ? ms('--dur-reduced-in') : ms('--dur-tab-in'), easing: fade ? 'linear' : linear(t => 1 + (back + 1) * (t - 1) ** 3 + back * (t - 1) ** 2) });
 }
-
-const markers = new WeakMap<Element, HTMLElement>();
-/** The marker travels from its current place when a second choice interrupts it. */
-export function travelMarker(from: HTMLElement, target: HTMLElement, tab = false) {
-  const host = target.parentElement!, previous = markers.get(host);
-  // A tab marker is the short brass bar under the tab (--tab-mark-width), as the resting marker is.
-  const bar = (r: DOMRect) => { const w = Math.min(r.width, parseFloat(token('--tab-mark-width')) || r.width); return new DOMRect(r.left + (r.width - w) / 2, r.top, w, r.height); };
-  const a = previous?.getBoundingClientRect() ?? (tab ? bar(from.getBoundingClientRect()) : from.getBoundingClientRect()), b = tab ? bar(target.getBoundingClientRect()) : target.getBoundingClientRect();
-  previous?.remove(); markers.delete(host);
-  if (calm() || from === target) return;
-  const mark = document.createElement('span'); mark.className = tab ? 'shell-tab-marker' : 'shell-choice-marker'; mark.setAttribute('aria-hidden', 'true');
-  Object.assign(mark.style, { left: `${b.left}px`, top: `${tab ? b.bottom - 3 : b.top}px`, width: `${b.width}px`, height: `${tab ? 3 : b.height}px` });
-  document.body.append(mark); markers.set(host, mark);
-  const dx = a.left - b.left, dy = tab ? a.bottom - b.bottom : a.top - b.top;
-  const bump = tab ? 1 + .14 * S() : 1;
-  const frames = [{ transform: `translate(${dx}px, ${dy}px) scaleX(${a.width / b.width})`, filter: 'none' }, { transform: `translate(${dx / 2}px, ${dy / 2}px) scale(${bump})`, filter: tab ? 'none' : `brightness(${1 + .7 * S()}) blur(${1.2 * S()}px)`, offset: .5 }, { transform: 'none', filter: 'none' }];
-  const clear = () => { if (markers.get(host) === mark) markers.delete(host); mark.remove(); };
-  void mark.animate(frames, { duration: tab ? ms('--dur-tab-marker') : time(280), easing: tab ? linear(t => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2) : token('--ease-out3') }).finished.then(clear, clear);
-}
-document.addEventListener('kd-change', event => {
-  const group = event.target as HTMLElement, list = group.querySelector('.kd-segments');
-  if (!list) return;
-  const controls = [...list.querySelectorAll<HTMLElement>('[role="radio"]')], selected = list.querySelector<HTMLElement>('[aria-checked="true"]'), old = controls[(event as CustomEvent).detail.previous];
-  if (old && selected) travelMarker(old, selected);
-});
 
 /** Native dialog state closes at once. An inert copy supplies the departure. */
 document.addEventListener('kd-before-close', event => {

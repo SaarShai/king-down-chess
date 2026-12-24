@@ -101,10 +101,6 @@ img { display: block; }
 .play-turn .kd-button[data-kind='main'] { flex: 1; font-size: 1.0625rem; }
 .play-turn .kd-reason { display: none; }
 
-/* Interface motion (play/motion.ts; runs/motion/motion-spec.md). Press: Glow, a light under the finger. */
-.kd-glow-host { position: relative; overflow: hidden; }
-.kd-glow { position: absolute; z-index: 1; border-radius: 50%; pointer-events: none; mix-blend-mode: screen; opacity: 0;
-  background: radial-gradient(circle, #fffbe8 0, #fff3cf88 22%, transparent 58%); }
 /* Arm a power: Glow. The outline shows at once; the halo pulses until any disarm removes aria-pressed. */
 .play-own .play-power { transition: filter var(--dur-arm) var(--ease-out3); }
 .play-own .play-power[aria-pressed='true'] { filter: brightness(1.08); animation: kd-halo var(--dur-halo) ease-in-out infinite alternate; }

@@ -825,3 +825,21 @@ it('keeps the Pixel files of its own build when a page asks, and no other file',
   expect(own.fetch.mock.calls.map(([request]) => request.url).sort()).toEqual(pixel.map(url).sort());
   expect([...own.caches.entries.get(current)!.entries.keys()].sort()).toEqual(pixel.filter(file => !file.endsWith('ogre-w.webp')).map(url).sort());
 });
+
+it('shows the small card picture offline when the hand picture was never drawn, and keeps no copy under the wrong name', async () => {
+  const small = 'ui/card-faces/freeze.webp', hand = 'ui/hand/freeze.webp', other = 'ui/hand/leap.webp';
+  // The install keeps every listed file, so the hand pictures join the list after it, as the build leaves them out.
+  const caches = storage();
+  await worker(caches, version, [...files, small]).fire('install').done();
+  const w = worker(caches, version, [...files, small, hand, other]);
+  w.fetch.mockRejectedValue(new Error('offline'));
+  expect((await w.request(hand).response)!.url).toBe(url(small));
+  await expect(w.request(other).response).rejects.toThrow('offline');
+  expect((await caches.open(current)).entries.has(url(hand))).toBe(false);
+  // Online again, the real picture arrives and stays.
+  w.fetch.mockImplementation(async request => response(request.url));
+  const online = w.request(hand); await online.done();
+  expect((await online.response)!.url).toBe(url(hand));
+  w.fetch.mockRejectedValue(new Error('offline'));
+  expect((await w.request(hand).response)!.url).toBe(url(hand));
+});

@@ -23,12 +23,12 @@ dialog.crown-offer[open] {
   border-image: var(--g-frame) / 26px;
 }
 .offer-panel h2 {
-  font: 700 clamp(20px, 6.4vw, 29px)/1.1 var(--font-title); margin: 0;
+  font: 700 clamp(1.25rem, 6.4vw, 1.8rem)/1.1 var(--font-title); margin: 0;
   color: var(--g-gold, #ffd083); text-shadow: 0 2px 3px #1a0700;
 }
-.offer-panel p { margin: 0 0 6px; font: italic clamp(20px, 5.7vw, 25px)/1.1 var(--font-reading); }
+.offer-panel p { margin: 0 0 6px; font: italic clamp(1.25rem, 5.7vw, 1.55rem)/1.1 var(--font-reading); }
 .crown-offer .offer-panel button {
-  min-height: clamp(46px, 6.4dvh, 57px); font: 700 clamp(18px, 5vw, 21px)/1.12 var(--font-reading);
+  min-height: clamp(46px, 6.4dvh, 57px); font: 700 clamp(1.125rem, 5vw, 1.3rem)/1.12 var(--font-reading);
   border: 0 solid transparent; border-image: var(--g-plate); color: inherit; background: none;
   clip-path: none; text-shadow: 0 -1px 1px #000a; filter: drop-shadow(0 3px 4px #0b0300b0);
 }
@@ -54,8 +54,20 @@ dialog.crown-offer[open] {
 }
 @media (max-height: 670px) {
   .crown-offer .offer-panel { gap: 5px; padding-block: 16px; }
-  .offer-panel h2 { font-size: 21px; }
-  .offer-panel p { margin-bottom: 4px; font-size: 20px; }
+  .offer-panel h2 { font-size: 1.3rem; }
+  .offer-panel p { margin-bottom: 4px; font-size: 1.25rem; }
+}
+/* A phone on its side: the king keeps his half, and large text still fits the panel. */
+@media (orientation: landscape) and (max-height: 430px) {
+  .offer-panel h2 { font-size: min(1.3rem, 8vh); }
+  .offer-panel p { font-size: min(1.25rem, 6.8vh); }
+  .crown-offer .offer-panel button { font-size: min(1.3rem, 7.6vh); }
+}
+@media (orientation: landscape) and (max-height: 430px) and (min-width: 480px) and (max-width: 740px) {
+  dialog.crown-offer[open]:has(.offer-stage canvas) {
+    grid-template-columns: minmax(0, 1fr) 50%; grid-template-rows: 100%; padding: 0 3vw 0 0;
+  }
+  .crown-offer .offer-panel { padding-inline: 18px; }
 }
 @media (orientation: landscape) and (min-width: 540px) and (max-width: 639px) {
   .crown-offer .offer-panel { padding-inline: 12px; }

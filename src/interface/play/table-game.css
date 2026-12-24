@@ -99,13 +99,6 @@ body[data-page=game] #app { background: var(--night); }
 }
 .play-own .play-card [data-button-label] span { font: inherit; letter-spacing: normal; }
 .play-own .play-card::before, .play-own .play-card::after { content: none; }
-.play-game .play-own .play-card[data-cost]:not([data-spent=true],[aria-pressed=true])::before {
-  content: var(--cost, 'Free') / ''; white-space: nowrap; position: absolute; z-index: 1; inset: 3px auto auto 3px;
-  width: auto; height: auto; transform: none;
-  font: 700 .77rem/1.1 var(--font-reading); letter-spacing: 0; text-transform: none; color: #063630;
-  background: var(--cost-fill, #aff6da); padding: 1px 5px 2px; border: 0; border-radius: 7px 0 6px; box-shadow: 0 2px 6px #04192261;
-}
-.play-own .play-card[data-cost=copy] { --cost: 'Varies'; --cost-fill: #d6e8fc; }
 .play-game .play-own .play-card[aria-pressed=true] {
   transform: translateY(-4px); color: #1d241a; background: var(--table-fill); box-shadow: 0 0 0 2px #ffdb91,0 0 20px -4px #ffca66b8;
 }
@@ -248,9 +241,6 @@ body[data-page=game] #app { background: var(--night); }
   font-size: clamp(12px, 22cqw, 16px); white-space: nowrap; min-height: 20px;
 }
 @container (max-width: 61px) {
-  .play-game .play-own .play-card[data-cost]:not([data-spent=true],[aria-pressed=true])::before {
-    font-size: 11.5px; padding-inline: 3px;
-  }
   .play-own .play-card [data-button-label] { font-size: 12px; letter-spacing: -.015em; }
   .play-own .play-card [data-button-label] span { letter-spacing: -.015em; }
   .play-own .play-card [data-button-label]:has(span:nth-child(2)) { font-size: 11.75px; gap: .11em; }
@@ -818,18 +808,13 @@ body[data-page=game] #app { background: var(--night); }
   --tool: clamp(50px, 15vw, 64px);
 }
 .play-game .online-actions .kd-button[data-kind=main] { font: 700 1.1rem/1.15 var(--font-reading); text-transform: none; letter-spacing: 0; }
-.play-game .play-card[data-cost=free] { --cost: 'Free'; }
 .play-game[data-puzzle] .play-player-name, .play-game[data-puzzle] .play-own:not(:has(.play-hand,.play-power)) { visibility: hidden; }
 
-/* The selected card hands its cost to the footer. Locked cards still show their cost. */
-.play-game .play-own .play-card[data-not-now=true]:not([data-spent=true])::before { opacity: .8; }
 .play-game .play-own .play-card[data-not-now=true] .play-card-unavailable {
   top: 49%; right: 50%; translate: 50% -50%; border-radius: 5px;
 }
 .play-game[data-puzzle] .play-own:not(:has(.play-power)) .play-seat-ring { visibility: hidden; }
 
-.play-game[data-watching]:not([data-guide-index]) .play-card::before,
-.play-game:is([data-watching],[data-state=draft],[data-confirming]) .play-own .play-hand:not(:has(.play-card[data-not-now=false][data-spent=false])) .play-card[data-not-now=true]::before,
 .play-game:is([data-watching],[data-confirming]) .play-card-unavailable { display: none; }
 
 /* Keep the invisible hit targets over the squares under the figures. */
@@ -917,6 +902,12 @@ body[data-page=game] #app { background: var(--night); }
 .play-game[data-puzzle-cheer=true][data-form=compact][data-layout=portrait] > .play-reader:not([data-floating=true]) {
   left: 12px; width: calc(100% - 24px);
 }
+
+/* On small screens the rival's power starts below the name. Its 44px tap area reaches up over the name, which takes no tap. */
+.play-game[data-form=compact] .play-opp .play-power:has(.play-power-copy) { position: relative; align-self: end; height: auto; min-height: 28px; margin-block: 0; padding-block: 0; outline-offset: 0; }
+.play-game[data-form=compact] .play-opp .play-power:has(.play-power-copy)::after { content: ''; position: absolute; inset: auto 0 0; height: 44px; }
+/* Beside the portrait in landscape, the name stands at the top of the rail and the power at its foot. */
+.play-game[data-rival][data-form=compact][data-layout=wide] .play-opp .play-opponent-group:has(.play-power-copy) { align-self: stretch; }
 
 /* Keep the check above the last reply. On short phones both share the history button's tap area. */
 :root:not(#_) .play-game .play-reader .play-history-record[data-effect] {
