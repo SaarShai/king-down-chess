@@ -18,6 +18,7 @@ it('a power and a card with the same name do not share a start', () => {
 });
 it('each clip has a place in the Guide, and a page with two clips names them', () => {
   const rules = ruleClips(guide.entries).map(c => c.id), pages = guide.entries.map(clipsOf);
+  expect(guide.entries.filter((_, i) => !pages[i].length).map(e => e.id), 'pages without a clip').toEqual([]);
   expect(rules).toEqual(expect.arrayContaining(['turn', 'cards', 'draw']));
   expect(new Set([...rules, ...pages.flat().map(([id]) => id)])).toEqual(new Set(CLIPS.map(c => c.id)));
   for (const parts of pages) if (parts.length > 1) expect(parts.every(([, name]) => name)).toBe(true);
