@@ -40,11 +40,11 @@
     & .crown-watch { padding-left: calc(88 * var(--u)); }
     & .crown-watch::before { width: calc(92 * var(--u)); background: url('./review/broken.webp') 50% 50% / calc(79 * var(--u)) auto no-repeat; }
   }
-  /* A low page has one line for the door: the small fallen crown and the words. */
+  /* A low page has one line for the door: its sign and the words, level with Moves. */
   @container review (height < 266px) {
-    & .crown-watch { padding: 0 calc(6 * var(--u)) 0 calc(17 * var(--u)); white-space: nowrap; }
-    & .crown-watch::before { left: calc(5 * var(--u)); width: calc(9 * var(--u)); background: url('./review/stop-end.webp') 50% 50% / calc(9 * var(--u)) auto no-repeat; }
-    & .crown-watch .table-icon { display: none; }
+    & .crown-watch { top: calc(7 * var(--u)); gap: calc(4 * var(--u)); padding: 0 calc(6 * var(--u)); white-space: nowrap; }
+    & .crown-watch::before { content: none; }
+    & .match-buttons .kd-button.table-primary { gap: calc(3 * var(--u)); padding-inline: calc(4 * var(--u)); }
     /* The iron of the tray is just above: no second beam, and letters that keep the buttons on the page. */
     & .match-replay::before { content: none; }
     & .match-caption { font-size: 1rem; padding-inline: 0; word-spacing: calc(-1 * var(--t)); }
