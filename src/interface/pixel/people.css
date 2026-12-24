@@ -56,7 +56,7 @@
   & :is(.people-letter, .online-recovery, .people-recovery, .online-waiting, .people-landing) .kd-button:active { border-image: var(--px-plate-down); }
   & :is(.people-letter, .online-recovery, .people-recovery, .online-waiting, .people-landing) .kd-button[data-kind=main] { background: var(--px-in-bar); border-image: var(--px-bar); color: var(--p-dark); }
   & :is(.people-letter, .online-recovery, .people-recovery, .online-waiting, .people-landing) .kd-button[data-kind=main]:active { border-image: var(--px-bar-down); }
-  & .people-letter .people-plain.kd-button, & .people-letter .people-safety .kd-button { border-image-source: none; color: #7a3410; }
+  & .people-letter .people-plain.kd-button, & .people-letter .people-safety .kd-button { background: none; border-image-source: none; color: #7a3410; }
   & .people-letter .people-safety { border-color: #cfa877; }
   & .people-letter .kd-button:focus-visible { outline: var(--u) solid #7a3410; outline-offset: var(--u); }
 
