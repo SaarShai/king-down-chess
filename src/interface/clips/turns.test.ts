@@ -29,7 +29,7 @@ describe.each(Object.keys(TURNS))('your turn: %s', id => {
   it('the good taps do it, in the picture of the clip', () => {
     const a = fresh();
     for (const spot of turn.taps) { expect(a.next, 'what glows').toBe(spot); a.tap(spot, a.free + 100); }
-    expect(a.done).toBe(true); expect(heightOf(a.script)).toBe(heightOf(compile(clip)));
+    expect(a.done).toBe(true); expect(() => a.end(), 'the reply is legal, and the shield alone stops the attack').not.toThrow(); expect(heightOf(a.script)).toBe(heightOf(compile(clip)));
   });
   it('one turn alone does what is wished', () => {
     const a = fresh(), good = linesThatDo(a.script.rules, turn.goal, a.script.end);
@@ -61,5 +61,19 @@ describe.each(Object.keys(TURNS))('your turn: %s', id => {
       if (colorOf(c)) expect(turn.goal, 'his king must be in the picture').not.toMatch(/mate|check/);
     });
     if (turn.next !== 'match') expect(entries).toContain(turn.next);
+  });
+  it('starts as a real game can: his king is not in check in the turn of the player', () => {
+    const { script } = fresh(); expect(script.rules.inCheck({ ...script.end, turn: 1 })).toBe(false);
+  });
+  it('the strike at the end is in the picture', () => {
+    const a = fresh(); for (const spot of turn.taps) a.tap(spot, a.free + 100); a.end(); const last = a.script.plays.at(-1)!; if (last.mine) return;
+    for (const sq of [last.move.from, last.move.to]) { const { origin, ranks } = a.script, x = (sq & 7) - (origin & 7), y = (sq >> 3) - (origin >> 3); expect(x >= 0 && x < 5 && y >= 0 && y < ranks, sqName(sq)).toBe(true); }
+    expect(String(last.after.board), 'and nothing moves').toBe(String(last.before.board));
+  });
+  if (turn.taps[0].length > 2) it('a tap on the piece first arms the power or the card, and plays nothing', () => {
+    const a = fresh(), before = a.script.plays.length; if (a.tap(turn.taps[1], a.free + 100) !== 'none') return;
+    expect(a.pick(turn.taps[1], a.free + 100)).toBe('chosen'); expect(a.script.plays).toHaveLength(before);
+    for (const spot of turn.taps.slice(a.holds(turn.taps[1]) ? 2 : 1)) a.tap(spot, a.free + 200);
+    expect(a.done).toBe(true);
   });
 });

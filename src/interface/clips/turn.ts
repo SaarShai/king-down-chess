@@ -12,7 +12,7 @@ const LONG = 1e8;
 /** The clip of the board on which the player acts: the size, the kings and the tray of the clip that they have just seen. */
 export function boardOf(id: string, turn: Turn = TURNS[id]): Clip {
   const { hand, ...clip } = CLIPS.find(c => c.id === id)!, card = turn.taps[0];
-  return { ...clip, id: `${id}-turn`, fen: turn.fen, crop: turn.crop ?? clip.crop, hero: turn.taps.find(t => /^[a-h]\d$/.test(t))!, ms: LONG, beats: [], threat: undefined, say: undefined, says: undefined, stills: undefined, rival: undefined, ...hand && { hand: hand.filter(c => c === card) } };
+  return { ...clip, id: `${id}-turn`, fen: turn.fen, crop: turn.crop ?? clip.crop, hero: turn.taps.find(t => /^[a-h]\d$/.test(t))!, ms: LONG, beats: [], threat: undefined, say: undefined, says: undefined, stills: undefined, rival: undefined, struck: !!turn.reply, ...hand && { hand: hand.filter(c => c === card) } };
 }
 const free = (s: Script) => Math.max(0, ...s.plays.map(p => p.at + p.ms));
 /** Where the turn is: the moves so far, and what is chosen now. */
@@ -58,9 +58,15 @@ export class Attempt {
     if (n === before) return 'chosen';
     return this.done ? 'done' : n < this.good.plays.length && same(script, this.good, n - 1) ? 'moved' : 'off';
   }
-  /** The good move has ended the game: his king falls. */
-  end(at: number): boolean {
-    if (this.script.rules.status(this.script.end) !== 'checkmate') return false;
-    this.beats = [...this.beats, [at, 'end']]; this.script = this.play(this.beats); return true;
+  /** A tap on a figure that moves only with the power or the card: that is armed for the player, and the figure is chosen. Nothing is played. */
+  pick(spot: string, at: number): Answer {
+    const armed = this.tap(this.next, at); if (armed !== 'chosen' || this.holds(spot)) return armed;
+    const { beats, script } = this; if (this.tap(spot, at) !== 'chosen') { this.beats = beats; this.script = script; } return 'chosen';
+  }
+  /** After the good move: his king falls, or he attacks and the shield holds. A `still` board shows the good move alone. Gives the time at which all has ended. */
+  end(still = false): number {
+    const at = this.free, mate = this.script.rules.status(this.script.end) === 'checkmate', { reply } = this.turn; if (!mate && (still || !reply)) return at + 150;
+    if (mate) { this.script = this.play([...this.beats, [at, 'end']]); return at + 2050; }
+    this.script = this.play([...this.beats, [at, 'end'], [at + 150, 'foe', '', ...reply!]]); return this.free;
   }
 }

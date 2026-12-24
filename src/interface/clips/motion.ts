@@ -193,7 +193,7 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
     return from.x === to.x && from.y === to.y ? line.at(at, TIME.land, () => {}).end : go(at, me, from, to, over || typeOf(code) === N);
   }
 
-  if (powerMove({ line, play, rules, from, to, cell, me, on, go, fall, stand, patch })) { /* motion-powers.ts */ } else
+  if (play.stays) refuse(0, play.refused!); else if (powerMove({ line, play, rules, from, to, cell, me, on, go, fall, stand, patch })) { /* motion-powers.ts */ } else
   if (tag === 'ward' || tag === 'firewall') {
     const cover: Cover = tag, king = from;
     line.at(0, TIME.shieldWait + TIME.shieldGrow + TIME.shieldRest + (tag === 'ward' ? 0 : 200), (_k, u, scene) => {

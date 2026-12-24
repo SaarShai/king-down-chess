@@ -5,7 +5,7 @@
  */
 import { S, colorOf, typeOf, type Move } from '../../rules/engine';
 import { pulse, sound } from '../play/fx';
-import { squareLabel } from '../play/texts';
+import { sentence, squareLabel, stateDescriptions } from '../play/texts';
 import { WIDTH, clipView, type Art, type Live } from './draw';
 import { FILES, ME, WIPE } from './script';
 import { Attempt } from './turn';
@@ -21,7 +21,7 @@ export interface Place {
   /** The wished move is done, and its effect has ended. */
   done(): void;
 }
-export interface Board { box: HTMLElement; /** Draw the time that has passed */ tick(ms: number): void; /** The same board once more */ again(): void; /** The size of one art pixel */ fit(zoom: number): void; focus(): void; close(): void }
+export interface Board { box: HTMLElement; /** Draw the time that has passed */ tick(ms: number): void; /** A move still plays, or a tap waits for its end */ busy(): boolean; /** The same board once more */ again(): void; /** The size of one art pixel */ fit(zoom: number): void; focus(): void; close(): void }
 
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => { const n = document.createElement(tag); n.className = cls; n.textContent = text; return n; };
 /** The sound of the match at the hit of this move. */
@@ -31,7 +31,7 @@ const soundOf = ({ power, swap, shove, captures, from, to }: Move, type: number)
   : shove ? 'shove' : swap ? 'swap' : !captures.length ? 'knock' : from === to ? 'shotHit' : type === S ? 'chain' : 'impact';
 
 export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
-  let attempt: Attempt, view: ReturnType<typeof clipView>, live: Live = {}, t = 0, touched = 0, glowed = false, over = 0, back = 0, wipe = 0, heard = 0, wait: ReturnType<typeof setTimeout> | undefined, queued: string | undefined, closed = false;
+  let attempt: Attempt, view: ReturnType<typeof clipView>, live: Live = {}, t = 0, touched = 0, glowed = false, over = 0, back = 0, wipe = 0, heard = 0, wait: ReturnType<typeof setTimeout> | undefined, queued: string[] = [], closed = false, scale = 1, edge = 0, fresh = true;
   const old = document.createElement('canvas'), box = node('div', 'turn-board'), grid = node('div', 'turn-squares'), say = node('p', 'turn-say'), cells = new Map<string, HTMLButtonElement>();
   grid.setAttribute('role', 'grid'); say.setAttribute('role', 'status'); old.width = sheet.width; old.height = sheet.height;
 
@@ -40,46 +40,52 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
   function redraw(): void {
     box.toggleAttribute('data-wait', t < attempt.free && attempt.script.plays.every(p => !p.mine)); // the opponent moves first
     view.renderAt(t, still()); const k = 1 - (wipe - t) / WIPE;
+    say.style.clipPath = fresh && t < wipe ? `inset(0 calc(100% - ${Math.max(0, k * (WIDTH + 8) * scale - edge)}px) 0 0)` : ''; // the bar brings the words too, and takes the old ones of the clip
     if (t < wipe) { const g = sheet.getContext('2d')!, x = Math.round(k * (WIDTH + 8)) - 8, X = Math.max(0, x + 7); if (X < WIDTH) g.drawImage(old, X, 0, WIDTH - X, old.height, X, 0, WIDTH - X, old.height); for (const [at, w, ink] of [[x, 2, '#ffd768'], [x + 2, 3, '#fff6e2'], [x + 5, 2, '#ffd768']] as const) { g.fillStyle = ink; g.fillRect(at, 0, w, old.height); } }
     show();
   }
   /** The script has changed: a new view of it, and new names for the squares. */
   function renew(): void {
     view = clipView(sheet, attempt.script, art, { live });
-    const { script } = attempt, m = script.marks.at(-1), now = m && m.to === script.clip.ms ? m : undefined, pos = script.end;
+    const { script } = attempt, m = script.marks.at(-1), now = m && m.to === script.clip.ms ? m : undefined, pos = script.end, states = stateDescriptions(script.rules, pos);
     for (const b of cells.values()) {
       const sq = b.dataset.sq === undefined ? undefined : Number(b.dataset.sq); if (sq === undefined) { b.setAttribute('aria-pressed', String(!!now?.armed)); continue; }
       const can = now?.captures.includes(sq) ? ', can be captured' : now?.moves.includes(sq) || now?.sources.includes(sq) ? ', legal square' : '';
-      b.setAttribute('aria-label', squareLabel(pos, sq) + can); b.setAttribute('aria-selected', String(now?.selected === sq)); b.toggleAttribute('data-own', !!pos.board[sq] && colorOf(pos.board[sq]) === ME);
+      b.setAttribute('aria-label', [squareLabel(pos, sq) + can, ...states.filter(s => s.squares.includes(sq)).map(s => s.line)].join('. ')); b.setAttribute('aria-selected', String(now?.selected === sq)); b.toggleAttribute('data-own', !!pos.board[sq] && colorOf(pos.board[sq]) === ME);
     }
   }
   function begin(): void {
-    attempt = new Attempt(id); live = {}; glowed = false; over = back = 0; queued = undefined; box.removeAttribute('data-done');
+    attempt = new Attempt(id); live = {}; glowed = false; over = back = 0; queued = []; box.removeAttribute('data-done');
     t = still() ? attempt.free : 0; if (wipe) wipe = WIPE; heard = t; touched = Math.max(t, attempt.free); renew();
   }
-  const starts = () => { keep(); wipe = still() ? 0 : 1; begin(); redraw(); rest(); };
+  const starts = () => { keep(); wipe = still() ? 0 : 1; fresh = true; begin(); redraw(); rest(); };
   /** Without motion nothing runs: the glow waits on a clock of its own, and then stays. */
   function rest(): void { clearTimeout(wait); if (still() && !over) wait = setTimeout(() => { if (closed || !still()) return; live.glow = { spot: attempt.next, at: t, stays: true }; redraw(); }, IDLE); }
 
   function press(spot: string): void {
     if (closed || over || back) return;
-    if (t < attempt.free) { queued = spot; return; } // the move before still plays
+    if (t < attempt.free) { queued.push(spot); return; } // the move before still plays, and quick fingers keep their order
     live.glow = undefined; glowed = false; touched = t;
     let answer = attempt.tap(spot, t);
     if (answer === 'none') { // it shows where the piece can go
-      if (!attempt.chosen) answer = attempt.tap(attempt.next, t);
+      if (!attempt.chosen) answer = attempt.pick(spot, t);
       if (answer === 'none') { live.nudge = t; sound('tick', { volume: .5 }); }
     }
     if (answer === 'chosen') { const m = attempt.script.marks.at(-1)!; if (m.selected === undefined) sound('lift'); else sound('mark', { piece: typeOf(attempt.script.end.board[m.selected]) }); pulse('tick'); }
-    renew();
-    if (answer === 'done') over = attempt.end(attempt.free) ? attempt.free + 1500 : attempt.free + 150;
+    if (answer === 'none' || answer === 'off') queued = [];
+    renew(); const { aims } = attempt.turn;
+    if (answer === 'done') { over = attempt.end(still()); if (aims) { live.aims = { from: attempt.script.plays.at(-1)!.move.to, on: aims, at: attempt.free }; over += 900; } }
     if (over) renew(); else if (answer === 'off') back = attempt.free + 700;
     if (still()) { t = Math.max(over, attempt.free); if (over) finish(); else if (back) { redraw(); clearTimeout(wait); wait = setTimeout(() => { if (!closed) reset(); }, 1200); return; } }
     redraw(); rest();
   }
   /** The start comes back with the piece chosen, so that all its squares show. */
-  function reset(): void { keep(); wipe = still() ? 0 : 1; begin(); attempt.tap(attempt.next, t); renew(); redraw(); rest(); }
-  function finish(): void { if (box.hasAttribute('data-done')) return; box.setAttribute('data-done', ''); say.replaceChildren(node('span', 'turn-done', attempt.script.ends[0]?.mate ? 'Checkmate' : 'Done')); clearTimeout(wait); sound('ting'); pulse('success'); done(); }
+  function reset(): void { keep(); wipe = still() ? 0 : 1; fresh = false; begin(); attempt.tap(attempt.next, t); renew(); redraw(); rest(); }
+  function finish(): void {
+    if (box.hasAttribute('data-done')) return; box.setAttribute('data-done', ''); clearTimeout(wait); sound('ting'); pulse('success'); done();
+    // The eye sees a mark, the ear hears the move.
+    say.replaceChildren(node('span', 'turn-done', [...attempt.script.plays.filter(p => p.mine).map(p => sentence(p.before, p.move)), attempt.script.ends[0]?.mate ? 'Checkmate.' : 'Done.'].join(' ')));
+  }
 
   function tick(ms: number): void {
     t += ms; const move = attempt.script.plays.filter(p => t >= p.at).at(-1);
@@ -88,7 +94,7 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
     heard = t;
     if (over && t >= over) finish();
     if (back && t >= back) { reset(); return; }
-    if (queued && t >= attempt.free) { const spot = queued; queued = undefined; press(spot); }
+    if (queued.length && t >= attempt.free) press(queued.shift()!);
     if (!over && !back && !glowed && t > Math.max(touched, attempt.free) + IDLE) { glowed = true; live.glow = { spot: attempt.next, at: t }; }
     redraw();
   }
@@ -110,7 +116,7 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
     }
   }
   box.append(grid);
-  if (first.length > 2) { const b = node('button', 'turn-lead'); b.type = 'button'; b.dataset.spot = first; b.setAttribute('aria-label', attempt.clip.name); cells.set(first, b); box.append(b); if (first === 'power') b.dataset.round = ''; }
+  if (first.length > 2) { const b = node('button', 'turn-lead'); b.type = 'button'; b.dataset.spot = first; b.setAttribute('aria-label', attempt.clip.name); cells.set(first, b); box.prepend(b); if (first === 'power') b.dataset.round = ''; }
   say.append(node('b', '', 'Your turn.'), ` ${attempt.turn.say}`); box.append(say); const words = [...say.childNodes]; grid.setAttribute('aria-label', say.textContent!);
   stop(attempt.turn.taps.find(s => cells.get(s)?.dataset.sq !== undefined)!);
 
@@ -129,13 +135,13 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
 
   starts();
   return {
-    box, tick, focus: () => cells.get(focused)?.focus({ preventScroll: true }), close: () => { closed = true; clearTimeout(wait); box.remove(); },
+    box, tick, busy: () => !closed && !box.hasAttribute('data-done') && (over > 0 || back > 0 || queued.length > 0 || t < attempt.free), focus: () => cells.get(focused)?.focus({ preventScroll: true }), close: () => { closed = true; clearTimeout(wait); box.remove(); },
     again: () => { say.replaceChildren(...words); starts(); },
     fit(zoom) {
       const px = (n: number) => `${n * zoom}px`; Object.assign(box.style, { width: px(WIDTH), height: px(sheet.height) }); Object.assign(grid.style, { left: px(board.x), top: px(board.y), width: px(FILES * board.size), height: px(board.ranks * board.size) });
       // The words stand after the medal, with its stones, or after the card.
-      const lead = cells.get(first), medal = !!attempt.clip.kings, tool = first.length > 2 ? first : medal ? 'power' : '', [wide, high, gap] = tool === 'power' ? [58, 58, 26] : [50, 66, 14], [x, y] = tool ? view.controlAt(tool) : [0, 0]; if (first.length > 2) Object.assign(lead!.style, { left: px(x - wide / 2), top: px(y - high / 2), width: px(wide), height: px(high) });
-      Object.assign(say.style, { fontSize: `${1.35 * Math.max(.78, zoom)}rem`, left: px(tool ? x + wide / 2 + gap : 16), top: px(trayTop + 4), height: px(sheet.height - trayTop - 4) });
+      const lead = cells.get(first), medal = !!attempt.clip.kings?.[0], tool = first.length > 2 ? first : medal ? 'power' : '', [wide, high, gap] = tool === 'power' ? [58, 58, 26] : [50, 66, 14], [x, y] = tool ? view.controlAt(tool) : [0, 0]; if (first.length > 2) Object.assign(lead!.style, { left: px(x - wide / 2), top: px(y - high / 2), width: px(wide), height: px(high) });
+      const start = tool ? x + wide / 2 + gap : 16; scale = zoom; edge = start * zoom; Object.assign(say.style, { fontSize: `${1.35 * Math.max(.78, zoom)}rem`, left: px(start), top: px(trayTop + 4), height: px(sheet.height - trayTop - 4) });
     },
   };
 }

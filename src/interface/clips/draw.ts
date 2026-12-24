@@ -59,7 +59,7 @@ const cache = new Map<string, HTMLCanvasElement>();
 
 export interface Options { /** Show the hand and the marks of the match. */ hand?: boolean; /** Show the words of the tray. */ words?: boolean; /** The player acts on this board (your-turn.ts): no drawn hand, no End turn */ live?: Live }
 /** What the player's own turn adds. All times are times of the clip. */
-export interface Live { /** this square, power or card glows once from this time; without an end, it stays */ glow?: { spot: string; at: number; stays?: boolean }; /** a tap that the game does not allow: the marks grow for a moment */ nudge?: number; /** what is under the player's finger, in art pixels */ held?: { spot: string; x: number; y: number } }
+export interface Live { /** this square, power or card glows once from this time; without an end, it stays */ glow?: { spot: string; at: number; stays?: boolean }; /** a tap that the game does not allow: the marks grow for a moment */ nudge?: number; /** what is under the player's finger, in art pixels */ held?: { spot: string; x: number; y: number }; /** the good move was a fork: red lines show both */ aims?: { from: number; on: readonly string[]; at: number } }
 
 export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, options: Options = {}) {
   const { clip, rules } = script, TOP = topOf(clip), STRIP = stripOf(clip), height = heightOf(script), RANKS = script.ranks, cell = cellOf(script.origin, RANKS), withHand = options.hand ?? true, words = options.words ?? true, live = options.live;
@@ -277,7 +277,8 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
   }
 
   /** The player's own finger: a ring where it taps, a pale copy of what it carries, and the one glow of the next tap. */
-  function finger(t: number, { glow, held }: Live): void {
+  function finger(t: number, { glow, held, aims }: Live): void {
+    if (aims && t >= aims.at) for (const to of aims.on.map(squareOf)) { const k = posed ? 1 : (t - aims.at) / 320; line(aims.from, to!, RED, 0, k); if (k >= 1) corners(to!, RED, 2); }
     const tap = script.taps.filter(p => t >= p.at && p.spot !== 'end').at(-1); if (tap && !posed && t < tap.at + 280) ringAt(spotAt(script.taps.indexOf(tap)), (t - tap.at) / 280);
     if (glow && t >= glow.at && (glow.stays || t < glow.at + 1300)) {
       const sq = squareOf(glow.spot), k = glow.stays ? .3 : Math.round(Math.sin(Math.PI * (t - glow.at) / 1300) * 5) / 5, out = glow.stays ? 0 : Math.round(9 * (1 - ease((t - glow.at) / 420)));

@@ -94,7 +94,7 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void, c
   function act(): void {
     if (live || !view || !art || !turns()) return; const { id } = part.clip;
     live = yourTurn({ id, art, sheet, show: () => paint(), still, done: () => { markTried(id); phase!('done', id); } });
-    stage.inert = true; place.append(live.box); live.fit(zoomed); rest = false; say(); phase!('turn', id); run(); place.scrollIntoView({ block: 'nearest' }); // on a small phone "Try it" can stand below the picture
+    stage.inert = true; place.append(live.box); live.fit(zoomed); rest = false; say(); phase!('turn', id); run(); for (const part of [box, place]) part.scrollIntoView({ block: 'nearest' }); // on a small phone "Try it" can stand below the picture
   }
 
   function draw(t: number, posed = false): void {
@@ -130,9 +130,9 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void, c
     live?.close(); live = art = undefined; stage.inert = false; at = step = 0; rest = false; view = undefined; say(); fit(); phase?.('clip', part.clip.id);
     const mine = part; void artFor(picturesOf(mine.clip)).then(a => { if (part !== mine) return; art = a; view = clipView(sheet, mine.script, a); fit(); show(); run(); }, () => { if (box.isConnected) fail(); });
   }
-  function run(): void { if (!running && seen && view && !rest && !still()) { last = performance.now(); running = requestAnimationFrame(tick); } }
+  function run(): void { if (!running && seen && view && !rest && (!still() || live?.busy())) { last = performance.now(); running = requestAnimationFrame(tick); } }
   function tick(now: number): void {
-    running = 0; if (!view || !seen || rest || !box.isConnected || still()) return;
+    running = 0; if (!view || !seen || rest || !box.isConnected || still() && !live?.busy()) return; // the reader can stop all motion in the middle of a move: that move still ends
     const gone = Math.min(100, now - last); if (live) { if (gone >= STEP) { last = now; live.tick(gone); } running = requestAnimationFrame(tick); return; }
     at += gone; last = now; if (turns() && at >= part.clip.ms - WIPE) { act(); if (live) return; }
     if (at >= part.clip.ms * PASSES) { at = 0; rest = true; show(); say(); return; }
@@ -142,6 +142,7 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void, c
   // Both observers end with the page: they hold nothing but the box.
   new IntersectionObserver(all => { seen = all.at(-1)!.isIntersecting; run(); }).observe(stage);
   new ResizeObserver(fit).observe(box);
+  if (phase) place.addEventListener('click', run); // motion is back, and nothing ran
   start(); return { box, choose, turns, act, again: () => live?.again(), focus: () => live?.focus() };
 }
 
@@ -173,16 +174,17 @@ export function lesson(entry: Entry, page: HTMLElement, still: () => boolean, ri
   }, true);
   // One place under the words: "Try it", then "Watch again", then the two ways on. Its height never changes.
   const slot = node('div', 'clip-go'), acts = DO && !rival && !!open && doable(entry).length > 0; slot.append(go); copy.after(slot);
-  const mark = () => page.toggleAttribute('data-tried', acts && doable(entry).every(tried));
   function phase(now: Phase, clip: string): void {
-    const held = slot.contains(document.activeElement) || now === 'done' && !!document.activeElement?.closest('.turn-board'); if (now !== 'done') mark(); // while the board shows its own mark, the name has none
+    const held = slot.contains(document.activeElement) || now === 'done' && !!document.activeElement?.closest('.turn-board'), before = clip in TURNS && tried(clip);
+    go.toggleAttribute('data-tried', before); go.setAttribute('aria-label', before ? 'Try it, done before' : 'Try it');
     const again = press(now === 'done' ? 'Again' : 'Watch again', () => { if (now === 'done') { view.again(); phase('turn', clip); } else view.choose(index); }, 'clip-quiet');
     const more = clips.findIndex(([part], i) => i > index && part in TURNS), next = press('Next', () => { if (more > 0) view.choose(more); else { const to = nextPage(clip, entries); open!(to === 'match' ? undefined : to); } }, 'clip-try');
     slot.toggleAttribute('data-two', now === 'done'); slot.replaceChildren(...now === 'clip' ? [go] : now === 'turn' ? [again] : [again, next]); if (held && now === 'turn') view.focus(); else if (held) (now === 'done' ? next : go).focus({ preventScroll: true });
-    if (now === 'done') slot.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' });
+    // The two buttons stay at the lower edge of a small page. If the board leaves no room for them, it goes to the top.
+    if (now === 'done' && slot.getBoundingClientRect().bottom > page.getBoundingClientRect().bottom - 8) view.box.querySelector('.clip-place')!.scrollIntoView({ block: 'start', behavior: still() ? 'auto' : 'smooth' });
   }
   const view = player(clips, still, () => { ready = false; watch(false); }, ([part, , line]) => { index = clips.findIndex(([c]) => c === part); words.data = said = line ?? own; }, acts ? phase : undefined);
-  body.before(view.box); mark(); watch(true);
+  body.before(view.box); watch(true);
 }
 
 /** What a player asks about a match: lines, and one clip that shows the line that the player taps. Paper has the lines alone. */
