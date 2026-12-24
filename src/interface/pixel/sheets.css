@@ -9,13 +9,22 @@
     & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet) { clip-path: none; }
     & .setup-sheet .panel-head { padding-top: calc(5 * var(--u)); }
   }
+  /* In the iron frame the button of the head keeps clear of the brass corner. */
+  @media (min-width: 600px) and (min-height: 480px) {
+    & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head) { padding-top: calc(7 * var(--u)); padding-inline-end: calc(10 * var(--u)); }
+  }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) { background: var(--px-oak); --groove: linear-gradient(#4a1f16 0 0) 50% 100% / calc(100% - 12 * var(--u)) var(--u) no-repeat; }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) { background: var(--groove); }
   & :is(.sheet-dialog, .setup-sheet) :is(.segment-row, .switch-setting, .settings-group) { border-color: #5a2413; }
   & .panel-body { scrollbar-color: #a8641e #33170e; }
 
   /* A choice: the chosen word stands on brass. */
-  & .kd-segments .kd-segment, & :is(.kd-segments:not(:has(.level-thumb)) .kd-segment[aria-checked=true], .kd-segments > .kd-bolt) { background: none; }
+  & .kd-segments .kd-segment { background: none; }
+  /* The brass is painted in whole layers: the width of a word is never a whole number of tiles, and tiles would show their seams. */
+  & :is(.kd-segments:not(:has(.level-thumb), [data-sliding]) .kd-segment[aria-checked=true], .kd-segments > .kd-bolt) {
+    border-image-source: none; background: linear-gradient(#fff3a6 0 0) 50% var(--u) / calc(100% - 4 * var(--u)) var(--u) no-repeat, linear-gradient(#a8641e 0 0) 50% calc(100% - var(--u)) / calc(100% - 4 * var(--u)) var(--u) no-repeat, linear-gradient(#d08224 0 0) 50% calc(100% - 2 * var(--u)) / calc(100% - 6 * var(--u)) calc(2 * var(--u)) no-repeat,
+      linear-gradient(#facd61 0 0) var(--u) 50% / var(--u) calc(100% - 4 * var(--u)) no-repeat, linear-gradient(#d08224 0 0) calc(100% - var(--u)) 50% / var(--u) calc(100% - 4 * var(--u)) no-repeat, linear-gradient(#eea930 0 0) 50% / calc(100% - 4 * var(--u)) calc(100% - 4 * var(--u)) no-repeat, linear-gradient(#1c131c 0 0);
+  }
   & .kd-segments .kd-segment:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-2 * var(--u)); }
   & .kd-switch .kd-switch-track { border-image: var(--px-slot); }
   & .kd-switch .kd-switch-knob { filter: none; background: url('./parts/stud-off.webp') 50% / calc(13 * var(--u)) auto no-repeat; }
@@ -66,7 +75,7 @@
   /* A page that waits, or cannot open. */
   & .kd-dialog.page-wait { background: var(--px-oak); }
   & .page-wait h2::before { content: ''; display: block; width: calc(88 * var(--u)); height: calc(56 * var(--u)); margin: 0 auto calc(6 * var(--u)); border: 0 solid transparent; border-image: url('./state/frame.webp') 4 / calc(4 * var(--u)) repeat; background: url('./state/gate.webp') 0 0 / 100% 100% no-repeat; }
-  & .page-wait .kd-button:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-3 * var(--u)); }
+  & .page-wait .kd-button:focus-visible { outline: var(--u) solid var(--p-gold); outline-offset: 0; }
   & .page-wait:has([data-kind=main]) h2::before { background-image: url('./state/error.webp'); }
   & .guide-opening.shell-page { background: var(--p-night); }
   & .guide-opening .guide-back { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }

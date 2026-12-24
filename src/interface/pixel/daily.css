@@ -11,6 +11,7 @@
   & :is(.kd-daily-scrim, .kd-learn-complete) .kd-button:not(.kd-gauntlet-primary):active { border-image: var(--px-plate-down); }
   & :is(.kd-daily-scrim, .kd-learn-complete) .kd-gauntlet-primary, & .play-game .kd-daily-next-puzzle { background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }
   & :is(.kd-daily-scrim, .kd-learn-complete) .kd-gauntlet-primary:active, & .play-game .kd-daily-next-puzzle:active { border-image: var(--px-bar-down); }
+  & :is(.kd-daily-scrim, .kd-learn-complete) .kd-gauntlet-primary:focus-visible { outline: var(--u) solid var(--p-gold); outline-offset: 0; }
 
   /* Each picture stands in a niche in the wood, behind its sill. A picture has one size: a low screen shows less of its legs. */
   & .kd-daily-start .kd-daily-trail { border-bottom: var(--u) solid var(--hairline); }

@@ -7,7 +7,8 @@
   image-rendering: pixelated; -webkit-font-smoothing: none; font-synthesis: none; font-kerning: none;
   & body { background: url('./beam.webp') 50% 0 / 96px auto repeat-x, url('./oak.webp') 50% 0 / 256px auto #7b3c1c; color: #33170e; font: 18px/26px 'KD Text 18', 'Alegreya Sans', sans-serif; }
   & nav { padding-top: 16px; font-size: 18px; }
-  & nav a { color: #facd61; }
+  & nav a { color: #fff3e0; text-decoration: none; background: linear-gradient(#363b47 0 0) 50% 2px / calc(100% - 4px) 2px no-repeat, linear-gradient(#262736 0 0) 50% / calc(100% - 4px) calc(100% - 4px) no-repeat, #1c131c; padding: 0 10px; margin: 0 6px 6px 0; }
+  & nav a:last-child { color: #facd61; }
   & main { margin-top: 20px; background: #fbeccf; border: 0 solid transparent; border-radius: 0; border-image: url('./frame.webp') 16 / 32px repeat; border-image-outset: 6px; }
   & h1 { font: 700 28px/36px 'KD Title 28', Cinzel, serif; letter-spacing: 0; color: #33170e; }
   & h2 { font: 700 20px/26px 'KD Title 20', Cinzel, serif; color: #7a3410; }

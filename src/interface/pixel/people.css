@@ -50,7 +50,7 @@
   & .people-letter h2 { color: var(--p-dark); }
   & .people-letter .people-small { color: #4b2a1a; }
   & .people-letter .people-status { color: #8a2410; }
-  & .people-letter .people-fact { background: linear-gradient(#fff6e4 0 0) 50% / calc(100% - 2 * var(--t)) calc(100% - 2 * var(--t)) no-repeat, linear-gradient(#a8743e 0 0); color: var(--p-dark); }
+  & .people-letter .people-fact { background: linear-gradient(#fff6e4 0 0) 50% / calc(100% - 2 * var(--u)) calc(100% - 2 * var(--u)) no-repeat, linear-gradient(#a8743e 0 0); color: var(--p-dark); }
   & .people-letter .people-fact:last-child { background: none; color: #7a3410; }
   & :is(.people-letter, .online-recovery, .people-recovery, .online-waiting, .people-landing) .kd-button { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
   & :is(.people-letter, .online-recovery, .people-recovery, .online-waiting, .people-landing) .kd-button:active { border-image: var(--px-plate-down); }
@@ -75,7 +75,19 @@
   & :is(.home-strip-card, .home-game-list) .mini-glyph { width: calc(100% - var(--u)); height: calc(100% - var(--u)); object-fit: none; object-position: 99px 99px; background: linear-gradient(#fff6e4 0 0) 50% / calc(100% - 2 * var(--t)) calc(100% - 2 * var(--t)) no-repeat, linear-gradient(#5a3a22 0 0); }
   & :is(.home-strip-card, .home-game-list) .mini-glyph-dark { background: linear-gradient(#2b2438 0 0) 50% / calc(100% - 2 * var(--t)) calc(100% - 2 * var(--t)) no-repeat, linear-gradient(#0d0a14 0 0); }
   & :is(.home-strip-card, .home-game-list) .mini-board { box-sizing: border-box; border: var(--u) solid var(--ink); background: #c7a789; margin: 0; }
-  @supports (width: round(1px, 1px)) { & .home-strip-card .mini-board { width: calc(round(down, var(--preview), 8px) + 2 * var(--u)); height: calc(round(down, var(--preview), 8px) + 2 * var(--u)); } }
+  /* A square is 8 or 16 px where there is room: each man is then a drawing of 8 cells (people/men.webp, light above, dark below). */
+  @supports (width: round(1px, 1px)) { & .home-strip-card .mini-board { --side: calc(max(round(down, var(--preview), 64px), round(down, min(var(--preview), 63px), 8px)) + 2 * var(--u)); width: var(--side); height: var(--side); } }
+  @media (min-width: 337px) and (min-height: 712px) {
+    & :is(.home-strip-card, .home-game-list) .mini-glyph[data-code] { width: 100%; height: 100%; background: url('./people/men.webp') calc(var(--man) * 100% / 11) var(--side-row, 0%) / 1200% 200% no-repeat; image-rendering: pixelated; }
+    & .mini-glyph-dark { --side-row: 100%; }
+    & :is([data-code='1'], [data-code='17']) { --man: 0; } & :is([data-code='2'], [data-code='18']) { --man: 1; } & :is([data-code='3'], [data-code='19']) { --man: 2; } & :is([data-code='4'], [data-code='20']) { --man: 3; }
+    & :is([data-code='5'], [data-code='21']) { --man: 4; } & :is([data-code='6'], [data-code='22']) { --man: 5; } & :is([data-code='7'], [data-code='23']) { --man: 6; } & :is([data-code='8'], [data-code='24']) { --man: 7; }
+    & :is([data-code='9'], [data-code='25'], [data-code='41'], [data-code='57']) { --man: 8; } & :is([data-code='10'], [data-code='26']) { --man: 9; } & :is([data-code='11'], [data-code='27']) { --man: 10; } & :is([data-code='12'], [data-code='28']) { --man: 11; }
+  }
+  /* The valley stands behind the games at its own size, as on the first Home. */
+  & .play-home[data-table=games]::before { inset: 0; z-index: -3; margin: 0; width: auto; height: auto; max-height: none; opacity: 1; mask: none; animation: none; background: url('/ui/pixel-art/home-tall.webp') 50% 0 / calc(232 * var(--u)) auto no-repeat var(--p-night); }
+  @media (min-width: 465px) { & .play-home[data-table=games]::before { background: url('/ui/pixel-art/home-wide.webp') 50% calc(-60 * var(--u)) / calc(960 * var(--u)) auto no-repeat var(--p-night); } }
+  & .home-strip-head strong { background: none; border: 0 solid transparent; border-image: var(--px-slot); padding: calc(4 * var(--u)) calc(6 * var(--u)); }
   & .home-strip-card .home-state-line { flex-wrap: nowrap; align-items: center; gap: calc(2 * var(--u)); }
   & .home-strip-card .home-state-line svg[data-ico=chevron] { width: calc(5 * var(--u)) !important; translate: 0 calc(2 * var(--u)); }
   /* A friend across the board. */
