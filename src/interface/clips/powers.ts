@@ -11,9 +11,9 @@ const asCard = (clip: Clip, hand: readonly CardName[], more: Partial<Clip> = {})
 /** The same script from the medal of a king. Its id ends in `-power`. */
 const asPower = (clip: Clip, king: KingName, power: PowerName): Clip => ({ ...clip, id: `${clip.id}-power`, mode: 'powers', kings: [{ king, power }, null], hand: undefined, beats: start(clip, 'power') });
 
-const HASTE: Clip = { id: 'haste', name: 'Haste', hero: 'b1', crop: 'b1', ms: 8600, mode: 'powers', kings: [{ king: 'Flame', power: 'Haste' }, null],
-  fen: '7k/8/8/8/8/8/8/1R2b2K w - - 0 1',
-  beats: [[900, 'power'], [1800, 'b1'], [3000, 'e1', 'no'], [4300, 'b3'], [5600, 'e3'], [7300, 'end']], stills: [2700, 5580, 7280] };
+const HASTE: Clip = { id: 'haste', name: 'Haste', hero: 'b1', crop: 'b1', ms: 8900, mode: 'powers', kings: [{ king: 'Flame', power: 'Haste' }, null],
+  fen: '7k/8/8/8/8/5p2/8/1R2b2K w - - 0 1',
+  beats: [[900, 'power'], [1800, 'b1'], [2800, 'e1', 'no'], [3900, 'b3'], [5100, 'f3', 'no'], [6200, 'e3'], [7600, 'end']], stills: [2900, 5200, 7580] };
 const FLIGHT: Clip = { id: 'flight', name: 'Flight', hero: 'c2', crop: 'b2', ranks: 5, ms: 8000, mode: 'powers', kings: [{ king: 'Stratus', power: 'Flight' }, null],
   fen: '7k/8/8/4n3/4p3/2P5/1PRN4/7K w - - 0 1',
   beats: [[900, 'power'], [1900, 'c2'], [3200, 'e4', 'no'], [4500, 'd4'], [6500, 'end']], stills: [1880, 4480, 6480] };
@@ -23,14 +23,14 @@ const SACRIFICE: Clip = { id: 'sacrifice', name: 'Sacrifice', hero: 'c3', crop: 
 const MARCH: Clip = { id: 'march', name: 'March', hero: 'c3', crop: 'b1', ranks: 5, ms: 8800, mode: 'powers', kings: [{ king: 'Mud', power: 'March' }, null],
   fen: '7k/8/8/1p6/8/2P1P3/1P1P1P2/7K w - - 0 1',
   beats: [[900, 'c3'], [1900, 'c5'], [3400, 'end'], [3900, 'foe', 'b5-b4'], [4900, 'e3'], [5900, 'e5'], [7500, 'end']], stills: [1880, 5880, 7480] };
-const LEAP: Clip = { id: 'leap', name: 'Leap', hero: 'c1', crop: 'b1', ms: 7800, mode: 'powers', kings: [{ king: 'Mud', power: 'Leap' }, null],
-  fen: '7k/8/8/8/2b5/2P5/2P5/2RN3K w - - 0 1',
-  beats: [[900, 'c1'], [2000, 'power'], [3300, 'e1', 'no'], [4600, 'c4'], [6400, 'end']], stills: [1500, 4580, 6380] };
+const LEAP: Clip = { id: 'leap', name: 'Leap', hero: 'c1', crop: 'b1', ranks: 5, ms: 7800, mode: 'powers', kings: [{ king: 'Mud', power: 'Leap' }, null],
+  fen: '7k/8/8/2b5/8/2P5/2P5/2RN3K w - - 0 1',
+  beats: [[900, 'c1'], [2000, 'power'], [3300, 'e1', 'no'], [4600, 'c5'], [6400, 'end']], stills: [1500, 4580, 6380] };
 
 export const POWER_CLIPS: readonly Clip[] = [
-  { id: 'deathtouch', name: 'Death Touch', hero: 'd2', crop: 'b1', ms: 9200, mode: 'powers', kings: [{ king: 'Shadow', power: 'DeathTouch' }, null],
-    fen: '7k/8/8/8/3b1p2/2r5/1n1K4/8 w - - 0 1',
-    beats: [[900, 'd2'], [2000, 'b2', 'no'], [3200, 'd4'], [4600, 'end'], [5100, 'foe', 'f4-f3'], [5900, 'd2'], [6700, 'c3'], [8100, 'end']], stills: [1900, 3500, 8080] },
+  { id: 'deathtouch', name: 'Death Touch', hero: 'd3', crop: 'b1', ranks: 5, ms: 9200, mode: 'powers', kings: [{ king: 'Shadow', power: 'DeathTouch' }, null],
+    fen: '7k/8/8/3n1p2/8/1n1K4/2p5/3n4 w - - 0 1', // three knights that nothing protects, so only the direction differs; to his right it stays empty, because his sword goes there
+    beats: [[900, 'd3'], [2000, 'b3', 'no'], [3200, 'd5'], [4600, 'end'], [5100, 'foe', 'f5-f4'], [5900, 'd3'], [6700, 'c2'], [8100, 'end']], stills: [1900, 3500, 8080] },
   { id: 'nightking', name: 'Darkness: your king', hero: 'd2', crop: 'b1', ms: 6600, mode: 'powers', kings: [{ king: 'Shadow', power: 'Darkness' }, null],
     fen: '7k/8/8/8/8/3P4/3K4/8 w - - 0 1',
     beats: [[900, 'd2'], [2200, 'd4', 'no'], [3500, 'f4'], [5200, 'end']], stills: [2000, 3480, 5180] },

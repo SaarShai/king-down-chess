@@ -45,11 +45,13 @@ describe('what the clips of the powers say', () => {
   it('Haste moves one piece twice, and neither move captures', () => {
     const { plays, end } = compile(byId('haste')!); expect(plays.map(p => p.before.board[p.move.from])).toEqual([plays[0].before.board[plays[0].move.from], plays[0].before.board[plays[0].move.from]]);
     expect(plays[1].move.from).toBe(plays[0].move.to); expect(plays.every(p => !p.move.captures.length)).toBe(true); expect(end.turn).not.toBe(ME);
+    const { taps } = compile(byId('haste')!); expect(taps.filter(t => t.no !== undefined).map(t => t.at < plays[0].at)).toEqual([true, false]); // each move refuses a capture
   });
-  it('Leap passes two pawns, which Hop cannot do', () => {
-    const { start, plays: [leap] } = compile(byId('leap')!), { from, to } = leap.move;
-    expect([from + 8, from + 16].every(sq => start.board[sq])).toBe(true); expect(to).toBe(from + 24);
-    expect(() => compile({ ...byId('leap-card')!, hand: ['Vault', 'Freeze'], beats: [[900, 'Vault'], [2000, 'c1'], [4600, 'c4']] })).toThrow('does nothing');
+  it('Leap passes two pawns, to an empty square or a capture; Hop cannot do that', () => {
+    const { start, plays: [leap], marks } = compile(byId('leap')!), { from, to } = leap.move;
+    expect([from + 8, from + 16].every(sq => start.board[sq])).toBe(true); expect(to).toBe(from + 32);
+    expect(marks.at(-1)).toMatchObject({ moves: [from + 24], captures: [to] });
+    expect(() => compile({ ...byId('leap-card')!, hand: ['Vault', 'Freeze'], beats: [[900, 'Vault'], [2000, 'c1'], [4600, 'c5']] })).toThrow('does nothing');
   });
   it('Sacrifice returns the piece that the opponent captured in the clip', () => {
     const { plays: [loss, back] } = compile(byId('sacrifice')!);

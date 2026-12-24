@@ -41,6 +41,6 @@ export function lostPiece(script: Script, t: number, home: readonly [number, num
   const loss = script.plays.find(p => p.at < call.at && p.move.captures.some(sq => p.before.board[sq] && colorOf(p.before.board[sq]) === ME)); if (!loss) return;
   const since = t - loss.at - loss.ms, code = codeOf(loss.before, loss.move.captures), u = Math.max(0, Math.min(1, (t - call.at - 60) / (STRUCK - 60))); if (since < 0 || u >= 1) return;
   const c = cell(call.move.from), [x, y] = foot(c.x, c.y), k = u * u * (3 - 2 * u), rise = since < 320 ? Math.round(14 * (1 - since / 320)) : 0;
-  draw(code, Math.round(home[0] + (x - home[0]) * k), Math.round(home[1] + (y - home[1]) * k - 26 * Math.sin(Math.PI * k)) - rise, since < 320 ? 7 - Math.floor(since / 80) : 3);
+  draw(code, Math.round(home[0] + (x - home[0]) * k), Math.round(home[1] + (y - home[1]) * k - 26 * Math.sin(Math.PI * k)) - rise, since < 320 ? 6 - 2 * Math.floor(since / 107) : 0);
 }
 const codeOf = (pos: Position, captures: readonly number[]) => pos.board[captures[0]];
