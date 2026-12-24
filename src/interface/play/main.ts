@@ -123,7 +123,7 @@ import { blockedPlayers, deleteAccount, playerOptions, playerSafety } from '../p
 import { peopleSheet, type PeopleSheet } from '../people/screens/sheet';
 import { nameSheet, signInSheet } from '../people/screens/sign-in';
 import { arenaAudio } from './arena-audio';
-import { unlockSharedAudioContext } from '../../render/audio-context';
+import { prepareSharedAudioContext, unlockSharedAudioContext } from '../../render/audio-context';
 
 
 const root = document.querySelector<HTMLElement>('#app')!;
@@ -4952,6 +4952,9 @@ homePoll = runPoll(() => document.body.dataset.page === 'home' && shell.route.pl
   : undefined);
 const idle = (task: () => void) => 'requestIdleCallback' in window ? requestIdleCallback(task, { timeout: 2000 }) : setTimeout(task, 1000);
 idle(() => { loadBoardCode().then(() => boardAsked ? firstBoard : undefined).then(() => warmFigures(next.game), () => {}); void loadPeople().catch(() => {}); warmPixel(); });
+// The first press only resumes the sound (audio-context.ts). Safari (it has navigator.audioSession) keeps making the
+// context inside the press, after the press sets the page's audio session.
+if (!('audioSession' in navigator)) idle(() => { if (sound) prepareSharedAudioContext(); });
 // Each deploy brings a new offline worker with an empty cache.
 navigator.serviceWorker?.addEventListener('controllerchange', warmPixel);
 setInterval(() => { if (onlineActive && onlineState) update(); }, 30_000);

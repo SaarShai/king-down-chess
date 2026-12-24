@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { getSharedAudioContext, hasSharedAudioContext, resetSharedAudioContextForTest, traceAudio, unlockSharedAudioContext, useAmbientAudio } from './audio-context';
+import { getSharedAudioContext, hasSharedAudioContext, prepareSharedAudioContext, resetSharedAudioContextForTest, traceAudio, unlockSharedAudioContext, useAmbientAudio } from './audio-context';
 
 afterEach(() => { resetSharedAudioContextForTest(); vi.unstubAllGlobals(); });
 
@@ -86,4 +86,18 @@ it('keeps the play page in the ambient category through every unlock', () => {
   unlockSharedAudioContext();
   unlockSharedAudioContext();
   expect(audioSession.type).toBe('ambient');
+});
+
+it('makes a context ahead of the press that stays unshared until the press takes it', () => {
+  const { log, FakeContext } = fakeContext();
+  vi.stubGlobal('AudioContext', FakeContext);
+  prepareSharedAudioContext();
+  prepareSharedAudioContext();
+  expect(log.made).toBe(1);
+  expect(hasSharedAudioContext()).toBe(false);
+  const c = unlockSharedAudioContext();
+  expect(log.made).toBe(1);
+  expect(log.resumed).toBe(1);
+  expect(hasSharedAudioContext()).toBe(true);
+  expect(getSharedAudioContext()).toBe(c);
 });
