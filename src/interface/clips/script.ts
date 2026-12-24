@@ -47,13 +47,13 @@ export interface Script { clip: Clip; rules: GameRules; start: Position; plays: 
 export const FILES = 5, RANKS = 4;
 /** The player has White. */
 export const ME = 0;
-/** A king two squares away in a straight line: Darkness and Death Touch reach there, so a refusal shows where that ends. */
-const farStep = (pos: Position, from: number, to: number) => { const dx = Math.abs((to & 7) - (from & 7)), dy = Math.abs((to >> 3) - (from >> 3)); return typeOf(pos.board[from]) === K && Math.max(dx, dy) === 2 && dx !== 1 && dy !== 1; };
 const armKey = (m: Move) => m.via ?? m.power ?? null;
 const targetOf = (pos: Position, m: Move) => m.shove?.from ?? (m.captures.length && (m.from === m.to || typeOf(pos.board[m.from]) === S) ? m.captures[0] : m.to);
 const isDirect = (m: Move) => m.from === m.to && !m.captures.length && !m.pass;
 const TAG: Partial<Record<PowerName | CardName, string>> = { IceWall: 'ward', Vault: 'vault', EarthQuake: 'quake', FireStarter: 'firestarter', MorphP: 'morphp', SkyLift: 'skylift', MirrorB: 'mirrorb' };
 export const tagOf = (id: PowerName | CardName) => TAG[id] ?? id.toLowerCase();
+/** A king two squares away in a straight line: Darkness and Death Touch reach there, so a refusal shows where that ends. */
+const farStep = (pos: Position, from: number, to: number) => { const dx = Math.abs((to & 7) - (from & 7)), dy = Math.abs((to >> 3) - (from >> 3)); return typeOf(pos.board[from]) === K && Math.max(dx, dy) === 2 && dx !== 1 && dy !== 1; };
 
 export function rulesOf(clip: Clip): GameRules {
   const mode = clip.mode ?? 'pieces', kings = clip.kings ?? [null, null];

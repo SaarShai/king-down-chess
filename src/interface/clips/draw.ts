@@ -274,6 +274,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
       for (const [c, m] of [[LINE, 2], ['#ff8a2a', 0]] as const) for (const [x, y, w, h] of [[x0, y0, x1 - x0, 5], [x0, y1 - 5, x1 - x0, 5], [x0, y0, 5, y1 - y0], [x1 - 5, y0, 5, y1 - y0]] as const) rect(x + (w > 5 ? 0 : m ? -1 : 0), y + (h > 5 ? 0 : m ? -1 : 0), w + (w > 5 ? 0 : m), h + (h > 5 ? 0 : m), c);
       own.forEach((q, i) => { const c = cell(q); if (own.some(s => cell(s).y > c.y)) return; for (const s of [-1, 1]) pen.fx(`burn-column-${(beat * 2 + i + (s > 0 ? 1 : 0)) % 2}`, ...((p: readonly [number, number]) => [p[0] + s * 17, p[1] + 4] as const)(footOf(c.x, c.y))); });
     }
+    farHalf(script, t, rect, square);
     const over = script.ends.find(e => t >= e.at && t < e.until), king = over && s.actors.find(a => a.sq === over.king);
     if (over && king) { // each square round the king gets a cross. With check he falls; without it he only shakes his head
       const u = t - over.at, wait = over.mate ? 420 : 0; if (over.mate) { line(over.by, over.king, RED, 0, u / 300); s.sparks.push(pen => { const [x, y] = pen.foot(king.x, king.y); if (u > 300 && u < 420) { pen.star(x, y - 28, 11, '#f2b73d'); pen.star(x, y - 28, 5, '#fdf3dc'); } }); }
@@ -284,7 +285,6 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     }
     for (const d of script.dangers) if (t >= d.at && t < d.until - (posed ? 0 : 450)) line(d.from, d.to, RED, 0, (t - d.at) / 260); // not the red corners: those say what I can capture
     for (const a of s.actors) if (!a.hidden && !a.gone && colorOf(a.code) === ME && script.plays.some(p => p.shelters?.includes(a.sq) && t >= p.at + p.ms)) shelter(a, s); // it lasts as long as the king stays
-    farHalf(script, t, rect, square);
     for (const a of s.actors) if (!a.hidden && !(a.gone > 5) && !a.sunk) shade(a);
     for (const draw of s.ground) draw(pen);
     if (clip.threat && (!script.plays[0] || t < script.plays[0].at)) { const k = (t % 900) / 900 * 1.5; line(sq(clip.threat[0]), sq(clip.threat[1]), RED, 0, t > 650 ? 1 : k); }
