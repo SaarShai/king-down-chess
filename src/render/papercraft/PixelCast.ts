@@ -33,11 +33,12 @@ const AWAY_MS = 60_000;
 export function slowDevice(of: { deviceMemory?: number; hardwareConcurrency?: number } = navigator as never): boolean {
   return of.deviceMemory !== undefined && (of.deviceMemory <= 3 || (of.hardwareConcurrency ?? 8) <= 4);
 }
-/** Who moves next: another part of the board each time, the same for the same turn. */
+/** Who moves next: another part of the board each time, everyone in his turn, the same for the same turn. */
 export function nextIdlers<T>(free: readonly T[], turn: number, most: number): T[] {
-  const n = free.length, out = new Set<T>();
-  for (let i = 0; i < Math.min(n, most); i++) out.add(free[(turn * most * 5 + i * Math.max(1, Math.floor(n / most) + 1)) % n]);
-  return [...out];
+  const n = free.length, common = (a: number, b: number): number => b ? common(b, a % b) : a;
+  // Steps that share no divisor with the number of figures reach every one of them.
+  let step = Math.max(1, Math.round(n * .38)); while (common(step, n) > 1) step++;
+  return Array.from({ length: Math.min(n, most) }, (_, i) => free[(turn * most + i) * step % n]);
 }
 
 /** The living figures on the stone board: their sheets, and the calm between two moves. */

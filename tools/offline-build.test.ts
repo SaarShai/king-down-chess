@@ -195,6 +195,18 @@ it('loads the court scenery and its styles with the first match', () => {
   for (const file of [code, style]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
 });
 
+it('keeps the living figures out of the install, and caches the ones that a match asked for', () => {
+  const { bundle, files } = fixture();
+  const board = 'assets/PixelFigures-Abcd1234.js', cast = 'assets/PixelCast-Abcd1234.js', sheets = ['beast', 'king-shadow'].map(name => `assets/${name}-Abcd1234.png`);
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(board);
+  bundle[board] = chunk(board, join(root, 'src/render/papercraft/PixelFigures.ts'), [], [cast]);
+  bundle[cast] = chunk(cast, join(root, 'src/render/papercraft/PixelCast.ts'), [], [], [], sheets);
+  for (const file of sheets) bundle[file] = asset(file);
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, board, cast, ...sheets]);
+  expect(precache).toContain(board);
+  for (const file of [cast, ...sheets]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+});
+
 it('loads the selection gestures with the match and each bow drawing on demand', () => {
   const { bundle, files } = fixture();
   const code = 'assets/ReadyPose.js';

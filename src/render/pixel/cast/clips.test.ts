@@ -109,3 +109,37 @@ describe('a figure', () => {
     const player = new CastPlayer(tiny()); expect(player.strike(300, 300, 0, false)).toBe(false); expect(player.fall()).toBe(false); expect(player.busy).toBe(false);
   });
 });
+
+describe('the moves of one character only', () => {
+  it.each(['ogre', 'maester'])('%s strikes from his own square, and then takes one step onto the other', name => {
+    const player = new CastPlayer(sheetOf(name)); expect(player.strike(300, 320, 0, false)).toBe(true); expect(player.reach).toBeUndefined();
+    let top = 0; run(player, 300, () => { const p = player.pose()!; expect(p.on).toBe(0); top = Math.max(top, p.bound!); });
+    expect(top).toBeGreaterThan(.9); expect(player.pose()).toMatchObject({ near: 1, bound: 0 }); // beside the other one before the blow
+    player.contact(); let on = 0; run(player, 320, () => { const p = player.pose()!; expect(p.on).toBeGreaterThanOrEqual(on - 1e-9); on = p.on; });
+    expect(player.pose()!.on).toBe(1); expect(player.pose()!.x).toBeCloseTo(0);
+    player.settle(); expect(player.landing).toBe(true); run(player, 1500); expect(player.pose()!.cell).toBe(sheetOf(name).rest);
+  });
+  it('the Ogre pushes with his push, the Guard with his shield', () => {
+    for (const [name, clip] of [['ogre', 'push'], ['guard', 'bash']] as const) {
+      const sheet = sheetOf(name), player = new CastPlayer(sheet), ms = sheet.marks[clip]!.contact![0];
+      expect(player.strike(300, 300, 0, false, true)).toBe(true); player.contact();
+      expect(player.pose()!.cell).toBe(new Reel(sheet.clips[clip]).cell(ms));
+    }
+    expect(new CastPlayer(sheetOf('queen')).strike(300, 300, 0, false, true)).toBe(false);
+  });
+  it('the Maester changes places in the time of the game, and not in the middle of a blow', () => {
+    const player = new CastPlayer(sheetOf('maester')); expect(player.act('swap', 310)).toBe(true); expect(player.acting).toBe(true);
+    run(player, 290); expect(player.acting).toBe(true); run(player, 60); expect(player.busy).toBe(false);
+    player.strike(300, 300, 0, false); expect(player.act('swap', 310)).toBe(false); expect(player.blowing).toBe(true);
+  });
+  it.each(['king-shadow', 'king-frost', 'king-flame', 'king-stratus', 'king-spirit'])('%s stays on his square when his power strikes, and gives his sign at the contact', name => {
+    const sheet = sheetOf(name), player = new CastPlayer(sheet), power = new Reel(sheet.clips.power), sign = sheet.marks.power!.sign!;
+    expect(player.strike(360, 300, 0, true)).toBe(true); player.contact(); expect(player.pose()!.cell).toBe(power.cell(power.start(power.index(sign))));
+    for (const clip of ['win', 'lose']) for (const ms of [-200, 0, 440, 900, 99999]) expect(sheet.cells[player.at(clip, ms)!.cell]).toBeDefined();
+    expect(player.at('lose', -5)!.cell).toBe(sheet.rest);
+  });
+  it('a finger wins over a sign of his own', () => {
+    const player = new CastPlayer(sheetOf('king-shadow')); player.act('check'); player.ready(true); expect(player.acting).toBe(false); expect(player.busy).toBe(true);
+    player.ready(false); expect(player.busy).toBe(false);
+  });
+});

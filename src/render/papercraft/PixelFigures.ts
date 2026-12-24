@@ -15,7 +15,7 @@ import { PixelDust, PixelStrike, type Fighter } from './PixelStrike';
 import { atlasPoint } from './PixelPoints';
 import { atlasSprite } from './PixelSprite';
 import { attackPose, attacks, breath, breathMs, cells, facing, fitRanks, pitch, soles, stance, swingFrame } from './PixelGrid';
-import { ACT_MS, FALLEN_MS, HELD, KNEEL_MS, crownPose, type CrownAct, type CrownPose } from './PixelKneel';
+import { ACT_MS, CROWN_OFF_MS, FALLEN_MS, HELD, KNEEL_MS, crownPose, type CrownAct, type CrownPose } from './PixelKneel';
 import { living } from '../pixel/cast/switch';
 import type { CastPlayer, CastPose } from '../pixel/cast/clips';
 import type { CastTextures, PixelCast } from './PixelCast';
@@ -216,6 +216,10 @@ class PixelFigures implements PixelStage {
     // One square is a step on the ground, also for a figure that leaps. A longer leap keeps the arc of the game: it may pass over a friend.
     const ground = gait.hop <= .25 || gait.squares === 1, along = p.player.walk(progress, gait.squares, gait.ms, ground, gait.stops);
     return along === undefined ? undefined : { along, arc: ground ? 0 : 4 * along * (1 - along) };
+  }
+  /** A king's own sign on his square: his power leaves his hand, or he sees the check. */
+  sign(p: AnimatedPaperPiece, kind: 'power' | 'check') {
+    if (p instanceof Figure && !p.reducedMotion && !p.act && p.player?.act(kind)) p.requestRender();
   }
   /** The Maester changes places, in `ms`. */
   trade(p: AnimatedPaperPiece, ms: number) {
@@ -500,6 +504,13 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     if (this.fall ? !player.falling : this.swing ? !player.blowing : this.stepping !== undefined ? !player.walking && !player.taking && !player.acting : this.settle > 0 && !player.busy) return;
     return player.pose();
   }
+  /** A living king who falls or wins, on the clock of the crown. The arm of the winner goes down the way it went up. */
+  private reign(): CastPose | undefined {
+    const { act, player } = this;
+    if (!player || act?.kind !== 'fall' && act?.kind !== 'cheer') return;
+    const fell = act.kind === 'fall', left = ACT_MS.cheer - act.ms, pose = player.at(fell ? 'lose' : 'win', fell || left > 260 ? act.ms : left);
+    return pose && { ...pose, white: fell && act.ms < CROWN_OFF_MS };
+  }
   /** He falls where he stands. */
   leaves() {
     this.swing = undefined;
@@ -603,7 +614,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     // The paper body flies off its square. The drawn one breaks up where it was hit.
     const foot = stamp.foot.copy(fall?.at ?? this.root.position);
     let side = this.direction, hop = 0;
-    const pose = act && crownPose(act.kind, bank.character, bank.army, act.ms, frame => frame in cells), live = this.alive(!!pose);
+    const pose = act && crownPose(act.kind, bank.character, bank.army, act.ms, frame => frame in cells), reign = this.reign(), live = reign ?? this.alive(!!pose);
     if (swing) {
       const { key, landed, time, lead, follow, to } = swing;
       const span = landed ? follow : lead;
@@ -687,7 +698,8 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     u.pin.value.set(x,y-sunk,zoom,live ? look : side);
     u.pivot.value.set(down ? (down > 0 ? w : 0) : pivot,h-below,down,down ? h/2 : 0);
     stamp.stride = world * bank.bodyHeightPx * side / 100;
-    this.placeCrown(x, y, p.z, pose?.crown);
+    // Some sheets draw the crown that falls.
+    this.placeCrown(x, y, p.z, reign && !(act!.kind === 'fall' && player!.sheet.marks.lose?.crownOff !== undefined) ? undefined : pose?.crown);
     return stamp;
   }
 

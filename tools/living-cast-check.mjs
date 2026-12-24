@@ -24,7 +24,7 @@ const SETS = {
     [bare('A1p5'), 'Aa4*c4'], [`4k3/8/3p4/8/3A4/8/8/4K3 w - - 0 9`, 'Ad4*d6'], [bare('3A4'), 'Ad4-d5'], [bare('3G4'), 'Gd4-d5'], [bare('3S4'), 'Sd4-e5'], [bare('3L4'), 'Ld4-g7'],
     [bare('3Po3', '8', 'b'), 'Oe4xd4'], [bare('2Q2b2', '4N3', 'b'), 'Bf4xe5'],
   ].map(([fen, lan]) => ({ fen, lan })),
-  kings: [['4k3/8/8/8/8/8/8/3nK3 w - - 0 9', 'Ke1xd1'], ['4kN2/8/8/8/8/8/8/4K3 b - - 0 9', 'Ke8xf8'], ['4k3/8/8/8/8/8/8/4K3 w - - 0 9', 'Ke1-e2'], ['4k3/8/8/8/8/8/8/4K3 b - - 0 9', 'Ke8-d8']].map(([fen, lan]) => ({ fen, lan })),
+  kings: [['r3k3/p7/8/8/8/8/P7/R2nK3 w - - 0 9', 'Ke1xd1'], ['r3kN2/p7/8/8/8/8/P7/R3K3 b - - 0 9', 'Ke8xf8'], ['r3k3/p7/8/8/8/8/P7/R3K3 w - - 0 9', 'Ke1-e2'], ['r3k3/p7/8/8/8/8/P7/R3K3 b - - 0 9', 'Ke8-d8']].map(([fen, lan]) => ({ fen, lan })),
 };
 const VIEWS = { phone: { width: 390, height: 844, dpr: 2, touch: true }, desk: { width: 1280, height: 800, dpr: 1 } };
 const STEP = Number(a.step);
@@ -38,7 +38,8 @@ async function script(fen, line, kings = null) {
   const { save, moves } = await T.build(TREE, { fen, kings, line }), game = new E.Game(undefined, save.rules); game.load(game.context.fromFen(fen));
   return { save, plies: moves.map(m => { const before = structuredClone(game.pos); game.play(m.move); return { lan: m.lan, move: m.move, before, after: structuredClone(game.pos) }; }) };
 }
-const { save, plies } = a.set ? await (async () => { const all = []; for (const { fen, lan } of SETS[a.set]) all.push(await script(fen, [lan], kings)); return { save: all[0].save, plies: all.flatMap(s => s.plies) }; })() : await script(FEN, LINE, kings);
+const { save, plies } = a.set ? await (async () => { const all = []; for (const { fen, lan } of SETS[a.set]) all.push(await script(fen, [lan], kings).catch(() => script(fen, [lan.replace('x', '*')], kings))); // a king with Death Touch strikes from his square
+  return { save: all[0].save, plies: all.flatMap(s => s.plies) }; })() : await script(FEN, LINE, kings);
 
 async function match(browser, view, on) {
   const { context, page, tele } = await P.openPage(browser, { ...VIEWS[view], save, storage: { 'kingdown.board-style': 'pixel' } }), asked = [];

@@ -18,7 +18,7 @@ export interface CastSheet {
   fx: readonly string[];
   cells: readonly CastCell[];
   clips: Readonly<Record<string, CastClip>>;
-  marks: { attack?: Strike; push?: Strike; bash?: Strike; ready?: { loop?: number | readonly [number, number] }; hit?: { from?: string }; fall?: { from?: string } };
+  marks: { attack?: Strike; push?: Strike; bash?: Strike; power?: { sign?: number }; lose?: { crownOff?: number }; ready?: { loop?: number | readonly [number, number] }; hit?: { from?: string }; fall?: { from?: string } };
   colours: { white: readonly string[]; black: readonly string[] };
 }
 
@@ -124,6 +124,9 @@ export class CastPlayer {
       const reel = this.reels.get(name), { contact, release } = sheet.marks[name] ?? {}, at = contact?.length ? contact : release === undefined ? [] : [release];
       if (reel && at.length) this.blows.set(name, blowsOf(reel, at));
     }
+    // A king who strikes with his power stays where he is and gives his sign.
+    const power = this.reels.get('power'), sign = sheet.marks.power?.sign;
+    if (power && sign) this.blows.set('power', blowsOf(power, [sign]));
   }
 
   get busy(): boolean { return !!this.move; }
@@ -150,12 +153,17 @@ export class CastPlayer {
   /** A blow: `lead` to the contact, `follow` from there to the square. `stationary`: he stays on his own square. `push`: he pushes, and takes nothing.
    * False: this figure strikes as before. */
   strike(lead: number, follow: number, turn: number, stationary: boolean, push = false): boolean {
-    const name = !push ? 'attack' : this.reels.has('push') ? 'push' : 'bash', reel = this.reels.get(name), blows = this.blows.get(name);
+    const name = push ? this.reels.has('push') ? 'push' : 'bash' : stationary && !this.blows.get('attack')?.[0].still ? 'power' : 'attack', reel = this.reels.get(name), blows = this.blows.get(name);
     const blow = blows?.[Math.min(turn, blows.length - 1)], over = blow?.still && !stationary ? this.reels.get('step') : undefined;
     if (!reel || !blow || !blow.still && stationary || blow.still && !stationary && !over) return false;
     this.loop = undefined;
     this.move = { kind: 'blow', reel, blow, t: 0, lead: Math.max(1, lead), follow: Math.max(1, follow), landed: false, over };
     return true;
+  }
+  /** One moment of a movement whose clock is the board's: a king who wins or loses. Before its time he stands. */
+  at(name: string, ms: number): CastPose | undefined {
+    const reel = this.reels.get(name), t = reel && clamp(ms, 0, reel.ms - .02);
+    return reel && { cell: ms < 0 ? this.sheet.rest : reel.cell(t!, this.half), x: reel.foot(t!, 1), y: reel.foot(t!, 2), near: 0, on: 0, white: false, gone: 0 };
   }
   /** How far beside the one he hits he stands at the contact, in art pixels. Undefined: he strikes from his own square. */
   get reach(): number | undefined { const { move } = this; return move?.kind !== 'blow' || move.blow.still ? undefined : SQUARE - (move.reel.foot(move.blow.contact, 1) - move.reel.foot(move.blow.from, 1)); }
@@ -183,7 +191,8 @@ export class CastPlayer {
   ready(on: boolean, still = false): void {
     if (on === this.chosen) return;
     this.chosen = on;
-    if (this.loop || this.move?.kind === 'ready') { this.loop = undefined; if (this.move?.kind === 'ready') this.move = undefined; }
+    // The finger wins over a calm loop and over a sign of his own.
+    this.loop = undefined; if (this.move?.kind === 'ready' || this.move?.kind === 'act') this.move = undefined;
     if (on && !this.move) this.pose_(still);
   }
   private pose_(still = false): void {
@@ -219,8 +228,7 @@ export class CastPlayer {
   settle(): void {
     if (this.move?.kind !== 'blow') return;
     const { reel, blow, t, follow, over } = this.move;
-    this.move = over ? { kind: 'tail', reel: over, t: this.stepOver(over, t, follow).t, rate: 1, end: over.ms, ground: true } : blow.still ? undefined : { kind: 'tail', reel, t: this.after(blow, t, follow).t, rate: 1, end: reel.ms, ground: true };
-    if (!this.move && this.chosen) this.pose_();
+    this.move = over ? { kind: 'tail', reel: over, t: this.stepOver(over, t, follow).t, rate: 1, end: over.ms, ground: true } : { kind: 'tail', reel, t: this.after(blow, t, follow).t, rate: 1, end: reel.ms, ground: true };
   }
   /** The game cuts everything short. A chosen figure stays chosen. */
   cancel(): void { this.move = undefined; if (!this.chosen) this.loop = undefined; else if (!this.loop) this.pose_(); }

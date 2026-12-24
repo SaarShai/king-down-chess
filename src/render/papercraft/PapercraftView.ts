@@ -782,8 +782,15 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     cards.get(square)?.piece.triggerRefusalShudder();
   }
   let activeCaptures: readonly number[] = [];
+  let warned: number | undefined;
   function drawMarks() {
     const shown = Object.keys(lit).length ? mergeMarks(plain, lit) : plain;
+    // A king sees the check once, when it comes.
+    if (shown?.check !== warned && !busy) {
+      warned = shown?.check;
+      const king = warned === undefined ? undefined : cards.get(warned);
+      if (king && motionOn() && !stillBoard()) pixels?.sign(king.piece, 'check');
+    }
     marks.setMarks(busy && !stillBoard() && shown ? fightingMarks(shown,activeCaptures) : shown);
     if (busy && decrees.stage?.acting) scene.setTileLift(null); // Keep the origin ring, but never lift a stone through its moving rider.
   }
@@ -1103,7 +1110,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const strikeVfx = resolveStrikeVfx(sheet.kind === 'ranged-capture' ? 'archer' : piece, vfx.hasTimeline);
     let burstShown = false, mirrorShown = false;
     // A spent power (a King power or a card) or a King-design timeline plays the element's cue with it.
-    const showPower = () => { burstShown = true; if (kingPower) cues.kingElement(design); };
+    const showPower = () => {
+      burstShown = true;
+      if (!kingPower) return;
+      cues.kingElement(design);
+      const king = pixels && [...cards.values()].find(c => typeOf(c.piece.pieceCode) === K && colorOf(c.piece.pieceCode) === before.turn);
+      if (king && fx()) pixels!.sign(king.piece, 'power');
+    };
     const cast = decrees.stage?.begin(before, action, factor());
     if (cast) {
       if (!cast.stride) showPower(); // March keeps its cue on the first step.
