@@ -774,6 +774,24 @@ it('the default worker answers an offline visit of /play with the offline page',
   await navigation.done();
 });
 
+it('sends a shared piece or Daily link to the cached root link offline, and leaves it to the network online', async () => {
+  const w = worker(storage(), version, [...files, 'next.html']);
+  await w.fire('install').done();
+  const links = ['archer', 'beast', 'guard', 'knight', 'maester', 'ogre', 'paladin', 'daily'];
+  w.fetch.mockRejectedValue(new Error('offline'));
+  for (const name of links) for (const path of [`/${name}`, `/${name}.html`, `/${name}.html?ref=share`]) {
+    const answer = await w.request(path, { mode: 'navigate' }).response!;
+    expect(answer.status, path).toBe(302);
+    expect(answer.headers.get('Location'), path).toBe(url(name === 'daily' ? '/?daily=1' : `/?try=${name}`));
+  }
+  // Only a navigation to exactly these pages: other requests and other names stay with the browser.
+  for (const path of ['/beasts', '/beast/', '/ui/beast.html']) expect(w.request(path, { mode: 'navigate' }).response, path).toBeUndefined();
+  expect(w.request('/beast.html', { mode: 'cors' }).response).toBeUndefined();
+  w.fetch.mockReset(); w.fetch.mockImplementation(async (request: Request) => response(request.url));
+  const online = await w.request('/knight.html', { mode: 'navigate' }).response!;
+  expect(online.status).toBe(200); expect(online.url || url('/knight.html')).toBe(url('/knight.html'));
+});
+
 it('gives the offline page exactly for the online pages of the host', async () => {
   const site = mkdtempSync(join(tmpdir(), 'worker-routes-'));
   try {

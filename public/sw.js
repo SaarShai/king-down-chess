@@ -211,6 +211,14 @@ self.addEventListener('fetch', event => {
     const url = new URL(event.request.url);
     if (event.request.mode === 'navigate' && url.origin === self.location.origin && /^\/(?:play(?:\/.*)?|g\/[^/]+\/?|j\/?)$/.test(url.pathname)) {
       event.respondWith(fetch(event.request).catch(() => new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>King Down</title><main style="max-width:30rem;margin:15vh auto;padding:24px;color:#262e2c;background:#f7f5ed;font:18px/1.5 sans-serif"><h1>You are offline</h1><p>Connect to open your online games. You can play on this device.</p><a style="display:inline-block;padding:12px" href="/next.html">Play on this device</a></main></html>', { headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' } })));
+      return;
+    }
+    // A shared piece or Daily link is not in the offline list. Offline, send it to the root link, which the cache answers.
+    const link = event.request.mode === 'navigate' && url.origin === self.location.origin
+      && /^\/(archer|beast|guard|knight|maester|ogre|paladin|daily)(?:\.html)?$/.exec(url.pathname);
+    if (link) {
+      const offline = new URL(link[1] === 'daily' ? '?daily=1' : `?try=${link[1]}`, START).href;
+      event.respondWith(fetch(event.request).catch(() => Response.redirect(offline, 302)));
     }
     return;
   }
