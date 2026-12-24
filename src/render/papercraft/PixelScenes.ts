@@ -14,6 +14,8 @@ interface Flight {
   cast: Cast; glide: Glide; piece: PaperPieceHandle; other?: PaperPieceHandle; pace: number; scene: PaperBoardScene;
   /** Report how far the flight is (0 to 1) while the curve runs. */
   drive(curve: (u: number) => number): (u: number) => number;
+  /** False after a tap or an undo: start no other movement. */
+  live(): boolean;
 }
 export interface Scene {
   /** How long the end lasts after the contact. */
@@ -102,12 +104,20 @@ const GOLD = ['#fffdeb', '#f5b838'], BRONZE = '#6e3f14';
 
 // ---- covers -----------------------------------------------------------------------------------------------------------
 const CRYSTALS: Reel = [[0, 40], [1, 45], [2, 60], [3, 150], [4, HOLD]], WALL: Reel = [[0, 50], [1, 70], [2, 110], [3, HOLD]];
+/** A small pawn on a light plate: only a pawn can still capture here. */
+const PAWN = ['  ##  ', ' #### ', '  ##  ', '  ##  ', ' #### ', '######'];
+function pawnSign(ink: PixelInk, x: number, y: number): void {
+  ink.block(x - 5, y, 12, 10, '#3a2618'); ink.block(x - 4, y - 1, 10, 12, '#3a2618');
+  ink.block(x - 4, y, 10, 10, '#f6ecd6');
+  PAWN.forEach((row, i) => { const from = row.indexOf('#'); ink.block(x - 2 + from, y + 7 - i, row.trim().length, 1, '#3a2618'); });
+}
 /** Ice, a wall, fire or light round one figure: `ms` since it started, `free` since it ended (or -1). */
-export function coverOn(p: PixelPowers, kind: CoverKind, body: Body, ms: number, free: number): void {
+export function coverOn(p: PixelPowers, kind: CoverKind, body: Body, ms: number, free: number, pawn = false): void {
   const at = p.foot(body), floor = p.under(body), front = p.layers.near(at, 1), m = free < 0 ? 0 : clamp(free / 300);
   if (kind === 'light') {
     // One quiet ring on the floor. It opens once, then it stands still.
     p.layers.floor(floor).stamp(`fx-light-pool-${free >= 0 ? 5 : ms < 60 ? 1 : ms < 140 ? 2 : 4}`, 0, LIE, false, Math.floor(m * 8));
+    if (pawn && free < 0 && ms > 140) pawnSign(p.layers.near(at, 3), 17, -9);
     return;
   }
   if (kind === 'firewall') {
@@ -378,17 +388,18 @@ const lend = (look: Look, ring: string, shape: boolean): Scene => ({
 
 const march: Scene = {
   life: 420, still: [500, 60], land: thud(.04, .6),
-  async fly({ cast, glide, piece, pace, scene }) {
+  async fly({ cast, glide, piece, pace, scene, live }) {
     // Two heavy steps. The floor cracks under each one.
     const mid = (cast.from + cast.to) / 2;
     piece.square = cast.to;
     const step = (a: number, b: number) => glide(piece, a, b, 230 * pace, .24 * TILE_SIZE, 0, STRAIGHT, u => u * u * (3 - 2 * u));
     await step(cast.from, mid);
+    if (!live()) return;
     cast.u = 1; cast.trail.push({ at: { ...piece.root.position }, t: cast.t, frame: '', left: false });
     scene.pulseTileDip(mid, .03); scene.kickCamera(.35);
     piece.triggerLandingSettle?.(1);
     await glide(piece, mid, mid, 80 * pace, 0, 0, STRAIGHT, () => 1);
-    await step(mid, cast.to);
+    if (live()) await step(mid, cast.to);
   },
   draw(c, p) {
     const stomp = (at: Spot, ms: number) => {

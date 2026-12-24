@@ -1107,7 +1107,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (cast.lead) await wait(cast.lead);
       if (!live()) return;
     }
-    const playMirror = () => { if (!cast && mirrorVfx && !mirrorShown && fx()) { mirrorShown = true; vfx.play(mirrorVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
+    const playMirror = () => { if ((!cast || pixels) && mirrorVfx && !mirrorShown && fx()) { mirrorShown = true; vfx.play(mirrorVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); } };
     const burst = () => {
       cast?.hit(action.to);
       playMirror();
@@ -1330,6 +1330,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           // The follow-through runs on the wall clock: it also waits out the held frame, so the next beat stays on the art.
           const follow = (fx() ? timing.follow * factor() : 0) + held;
           if (follow > 0) await wait(follow, 1500);
+          if (!live()) break;   // an undo in the middle of a chain: the piece stands where the position says
           // The beast pivots and hops onto the taken square before its next victim.
           if (!ranged && i < victims.length - 1) { mover.piece.square = victimSq; await glide(mover.piece, at, victimSq, motionOn() ? TIMING.chainGlide * factor() : 0, reduced ? 0 : TILE_SIZE * FEEL_PORT.beast.glideHop, 0, 0, feelEase(FEEL.beast.travelEase)); at = victimSq; }
         }

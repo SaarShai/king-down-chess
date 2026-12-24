@@ -185,6 +185,43 @@ describe('PixelPowers', () => {
     }
   });
 
+  it('gives each capture of a chain its own contact', () => {
+    const rules = new GameRules({ ...POWERS_BALANCED, hands: [['Control'], ['Control']] } as ConstructorParameters<typeof GameRules>[0]);
+    const before = rules.fromFen('4k3/6b1/5n2/4p3/2SN4/8/8/4K3 w - - 0 9'), move = rules.legalMoves(before).find(m => rules.toLan(before, m) === 'Nd4xe5xf6xg7!O')!;
+    const s = stage(false), kick = s.scene.pulseTileDip;
+    s.stand(before.board);
+    s.powers.position(rules);
+    const cast = s.powers.begin(before, move, 1)!;
+    for (const [i, square] of move.captures.entries()) {
+      for (let t = 0; t < 640; t += 16) s.tick(16);
+      cast.hit(square);
+      s.tick(16);
+      expect(s.count(), 'capture ' + i).toBeGreaterThan(0);
+      cast.hit(square); // the board can report the same contact twice
+    }
+    cast.hit(move.to); // and it reports the end of the move
+    for (let t = 0; t < 900; t += 16) s.tick(16);
+    expect(s.count()).toBe(0);
+    expect(s.ticks.size).toBe(0);
+    expect(kick.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+
+  it('starts no second step of a March after a tap', async () => {
+    const o = open('March'), cast = o.powers.begin(o.before, o.move, 1)!, glides: number[] = [];
+    await cast.lift!.carry((_p, from) => { glides.push(from); o.powers.skip(); return Promise.resolve(); }, o.pieces.get(o.move.from)! as never);
+    expect(glides).toEqual([o.move.from]);
+  });
+
+  it('shows that Mercy does not hold a pawn off', () => {
+    const count = (exception?: 'pawn') => {
+      const o = open('Freeze'), sq = o.move.to;
+      o.powers.states([{ key: 'm', kind: 'mercy', sq, owner: 1, code: o.before.board[sq], turns: 0, exception }], false);
+      o.powers.paint();
+      return o.count();
+    };
+    expect(count('pawn')).toBeGreaterThan(count());
+  });
+
   it('names only cells that the atlas has', () => {
     expect(Object.keys(SCENES).length).toBeGreaterThan(18);
     for (const name of ['light-pool', 'dark-pool', 'teal-pool', 'freeze-ring']) for (let i = 0; i < 6; i++) expect(cells).toHaveProperty(`fx-${name}-${i}`);
