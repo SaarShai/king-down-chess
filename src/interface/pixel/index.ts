@@ -30,6 +30,6 @@ export const ready = (): Promise<unknown> => Promise.race([
 export function wear(on: boolean): void {
   const root = document.documentElement;
   if (on === (root.dataset.gui === 'pixel')) return;
-  if (on) { grid(); root.dataset.gui = 'pixel'; dress(); }
-  else { undress(); delete root.dataset.gui; root.style.removeProperty('--t'); root.style.removeProperty('--u'); watch?.removeEventListener('change', grid); watch = undefined; }
+  if (on) { grid(); root.dataset.gui = root.dataset.look = 'pixel'; dress(); }
+  else { undress(); delete root.dataset.gui; delete root.dataset.look; root.style.removeProperty('--t'); root.style.removeProperty('--u'); watch?.removeEventListener('change', grid); watch = undefined; }
 }

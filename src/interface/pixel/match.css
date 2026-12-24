@@ -8,6 +8,13 @@
   & .play-beam i { width: calc(4 * var(--u)); height: calc(3 * var(--u)); background: url('./parts/rivet.webp') 50% / 100% 100% no-repeat; }
   & .play-beam i[data-hit] { width: calc(7 * var(--u)); height: calc(6 * var(--u)); rotate: none; background: url('./parts/gem.webp') 50% / 100% 100% no-repeat; }
   & .play-game[data-form=wide] > .play-beam::before { background: var(--px-beam); height: calc(5 * var(--u)); }
+  /* Beside a wide board: night until the valley of the board is there, the drawn title, one square line. */
+  & .play-game[data-form=wide] { background: var(--p-night); }
+  & .play-game[data-form=wide]::before { content: none; }
+  & .play-game[data-form=wide]::after { margin-top: calc(-3 * var(--u)); height: calc(var(--rail-h) + 67px + 3 * var(--u)); }
+  & .play-game[data-form=wide] .play-wordmark { background: url('./art/title.webp') 50% / calc(140 * var(--t)) auto no-repeat; filter: none; color: transparent; }
+  & .play-game[data-form=wide] .play-opp::after { height: var(--u); background: #4a1f16; }
+  & .play-game[data-form=wide] .play-opp::before { width: calc(7 * var(--u)); height: calc(6 * var(--u)); bottom: calc(-13px - 2 * var(--u)); border: 0; rotate: none; translate: -50%; z-index: 1; background: url('./parts/gem.webp') 0 0 / 100% 100% no-repeat; }
 
   /* The army in the tray: the piece that you look at stands between the bright corners. */
   & .piece-finder button:is([aria-pressed=true], [data-looking]) { background: none; border: 0 solid transparent; border-image: var(--px-brackets); }

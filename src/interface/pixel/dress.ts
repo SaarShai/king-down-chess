@@ -13,7 +13,7 @@ const ICONS: Record<string, string> = {
 const KIT: Record<string, string> = { next: 'chevron', learn: 'guide' };
 /** Art pixels in one cell of the file: the figures are saved eight times larger, the portraits and cards as drawn. */
 const cellOf = (src: string) => /\/ui\/pixel\/|\/(?:cheer|greet|knee|bare|crown)-/.test(src) ? 8 : /\/ui\/pixel-art\//.test(src) ? 1 : 0;
-const SKIP = '.kd-sr, .play-square, [data-pxt=no]';
+const SKIP = '.kd-sr, .play-square, .play-wordmark, [data-pxt=no]';
 
 let observer: MutationObserver | undefined, waiting = 0;
 const near = (sizes: number[], px: number) => sizes.reduce((best, size) => size <= px * 1.07 ? size : best, sizes[0]);
