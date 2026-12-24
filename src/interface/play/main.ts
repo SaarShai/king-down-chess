@@ -3365,12 +3365,14 @@ function openCard(res: Resource, words: string, locked = false, note = '') {
   card.setAttribute('aria-label', res.name);
   line.id = 'spell-action';
   copy.append(el('strong', 'play-title', res.name), line);
-  // The tray hides the words beside the buttons: the page carries the cost or the reason itself.
+  // The tray hides the words beside the buttons: the page carries the cost itself. A locked page says why first, then the rule.
   if (note) copy.append(el('em', 'spell-note', note));
   card.setAttribute('aria-describedby', line.id);
   card.append(face, copy);
   reader.dataset.hasLiveInfo = 'true';
   detail.append(card);
+  // A cut sentence says the wrong thing: without room for both, the reason stands alone. Guide has the rule.
+  if (locked && copy.offsetHeight > card.clientHeight - 6) copy.querySelector('.spell-note')?.remove();
   // Where the hand hides behind the opened card, a keyboard moves to the visible Cancel or Close instead of falling to the page.
   const focus = document.activeElement;
   if (focus && focus !== document.body && !screen.querySelector('.play-own')?.contains(focus)) return;
@@ -3562,15 +3564,16 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   const spell = armedResource();
   const quiet = !gauntletActive && !onlineActive && !ended && !thinking && !draft.length && !choice.length && !saveBlocked() && !scrollOpen &&
     (form !== 'compact' || screen.dataset.layout === 'portrait');
-  if (spell && spell === shown && spell.card != null && spell.subject.kind === 'card' && quiet && !notice &&
+  if (spell && spell === shown && spell.card != null && spell.subject.kind === 'card' && quiet &&
       !['salvation', 'sacrifice'].includes(spell.key ?? '')) {
     const cue = targetCue(spell.subject.id, draft.armedMoves, draft.now, selected, player);
-    openCard(spell, spell.key === 'ward' ? 'Choose a piece. It cannot be captured next turn.' : cue, false, budgetLine(spell));
+    // A refused tap leaves the page open. The board says why beside the square; without room there, the page says it.
+    openCard(spell, notice && notice !== boardNotice ? gameWords(notice) : spell.key === 'ward' ? 'Choose a piece. It cannot be captured next turn.' : cue, false, budgetLine(spell));
     return;
   }
-  // A card that cannot be played now opens the same way: its rule above, the reason and Close beside the buttons.
+  // A card that cannot be played now opens the same way: the reason, its rule below when there is room, and Close.
   // Another card may stay armed under it: the slip then names both and Cancel still clears the armed one.
-  if (lockedPage()) { openCard(shown!, shown!.short, true, gameWords(notice)); return; }
+  if (lockedPage()) { openCard(shown!, gameWords(notice), true, shown!.short); return; }
   // Once no more steps are possible, the draft can borrow the locked hand.
   // Keep checks, exceptional instructions and puzzle prompts in their own reader.
   if (draft.length && !onlineActive && !gauntletActive && !trySpotlight && !ended && !thinking &&
