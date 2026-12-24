@@ -116,7 +116,7 @@ The handclaps combine original percussion with [Kenney RPG Audio](https://kenney
 
 ## Piece voices
 
-The game uses original English lines for 17 figures. Both armies share the 243 files in `public/audio/cast/`.
+The game uses original English lines for 17 figures. Both armies share the 238 files in `public/audio/cast/`.
 Each scene was made as a short video in Google Flow on the owner's subscription, except those of the Flame, Sky, Earth and Spirit Kings and four lines of the Pawn, which came from Google's paid video API on the credits of the same plans. Only its cleaned and cut sound ships; the pictures do not.
 The owner decided on 23 December 2026 to ship these voices, on from the start. The Google Flow terms that we found have no clear line about sound taken from a video; this table records the source.
 Google's help page for [Google Flow](https://support.google.com/flow/answer/16353333), read on 23 December 2026, answers the question of
@@ -338,20 +338,15 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `pawn-fall-1.mp3` | I was SO close! | Original script, Google video API scene pawn202a |
 | `pawn-fall-2.mp3` | Worth it! | Original script, Google video API scene pawn202a |
 | `pawn-given-1.mp3` | Here. My spot. It's warm. | Original script, Google Flow scene f3cd48e8 |
-| `pawn-move-1.mp3` | Left, right, left... left? | Original script, Google Flow scene 31f07922 |
-| `pawn-move-2.mp3` | [hup] | Original script, Google Flow scene 31f07922 |
-| `pawn-poke-1.mp3` | Not asleep! Long blink! | Original script, Google Flow scene 023fb079 |
-| `pawn-poke-2.mp3` | I'm a bell! | Original script, Google Flow scene 023fb079 |
-| `pawn-poke-3.mp3` | I'm tall enough! | Original script, Google Flow scene 8b873d52 |
-| `pawn-poke-4.mp3` | Can you do my boots? | Original script, Google Flow scene 8b873d52 |
+| `pawn-move-1.mp3` | [hup] | Original script, Google Flow scene 31f07922 |
+| `pawn-poke-1.mp3` | I'm a bell! | Original script, Google Flow scene 023fb079 |
+| `pawn-poke-2.mp3` | Can you do my boots? | Original script, Google Flow scene 8b873d52 |
 | `pawn-promote-1.mp3` | Mum! MUM! Look at me! | Original script, Google Flow scene f3cd48e8 |
 | `pawn-pushed-1.mp3` | Whoa, thanks, big guy! | Original script, Google Flow scene 46b53fa7 |
 | `pawn-take-1.mp3` | [war cry] | Original script, Google Flow scene 962c0594 |
-| `pawn-take-2.mp3` | Dear Mum... WOW. | Original script, Google Flow scene 962c0594 |
-| `pawn-tap-1.mp3` | Me? You picked ME? | Original script, Google video API scene pawn201a |
+| `pawn-tap-1.mp3` | Me? | Original script, Google video API scene pawn201a |
 | `pawn-tap-2.mp3` | Dear Mum. I'm taller now. | Original script, Google Flow scene 0680b501 |
-| `pawn-tap-3.mp3` | Boots tied! | Original script, Google Flow scene 0680b501 |
-| `pawn-tap-4.mp3` | Which end's the front? | Original script, Google video API scene pawn201a |
+| `pawn-tap-3.mp3` | Which end's the front? | Original script, Google video API scene pawn201a |
 | `queen-back-1.mp3` | You kept my song! | Original script, Google Flow scene 862812ea |
 | `queen-fall-1.mp3` | One more dance? | Original script, Google Flow scene 862812ea |
 | `queen-poke-1.mp3` | Darlings! One at a time! | Original script, Google Flow scene 90cdec8d |

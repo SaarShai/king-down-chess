@@ -11,7 +11,7 @@ export type Special = (typeof SPECIAL)[number];
 /** How many recorded lines each figure has for each moment. The files are /audio/cast/<figure>-<moment>-<number>.mp3, numbered from 1. */
 export const VOICE_LINES: Readonly<Record<string, Readonly<Partial<Record<VoiceMoment, number>>>>> = {
   'ogre': { tap: 4, poke: 2, move: 2, take: 2, fall: 1, shove: 1, shoo: 1, heave: 1 },
-  'pawn': { tap: 4, poke: 4, move: 2, take: 2, fall: 2, pushed: 1, promote: 1, given: 1 },
+  'pawn': { tap: 3, poke: 2, move: 1, take: 1, fall: 2, pushed: 1, promote: 1, given: 1 },
   'archer': { tap: 2, poke: 2, move: 2, take: 4, fall: 1, pushed: 1 },
   'king-shadow': { tap: 4, poke: 3, move: 3, take: 3, check: 2, win: 1, lose: 1 },
   'knight': { tap: 3, poke: 4, move: 2, take: 2, fall: 1, pushed: 1, back: 1 },
