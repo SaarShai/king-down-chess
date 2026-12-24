@@ -3448,6 +3448,29 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   // A solved Daily Puzzle: its cheer can take more lines than the narrator box; the turn controls are hidden then,
   // so the box grows to the cheer (daily-puzzles.css).
   if (ended && gauntletPrompt && puzzleCheer) screen.dataset.puzzleCheer = 'true'; else delete screen.dataset.puzzleCheer;
+  // A card awaiting its first target opens across the hand. The same press folds it back.
+  const spell = armedResource();
+  if (spell && spell === shown && spell.card != null && spell.subject.kind === 'card' &&
+      !gauntletActive && !onlineActive && !ended && !thinking && !draft.length && !choice.length &&
+      !notice && !saveBlocked() && !screen.hasAttribute('data-clock') && !scrollOpen &&
+      !['salvation', 'sacrifice'].includes(spell.key ?? '') && (form !== 'compact' || screen.dataset.layout === 'portrait')) {
+    const face = spell.control.querySelector('img')!.cloneNode() as HTMLImageElement;
+    const card = el('button', 'spell-page'), copy = el('span', 'spell-text');
+    face.removeAttribute('style');
+    card.type = 'button';
+    card.setAttribute('aria-label', 'Cancel ' + spell.name);
+    const cue = targetCue(spell.subject.id, draft.armedMoves, draft.now, selected, player);
+    const words = spell.key === 'ward' ? 'Choose a piece. It cannot be captured next turn.' : cue;
+    const line = el('span', '', words);
+    line.id = 'spell-action';
+    copy.append(el('strong', 'play-title', spell.name), line);
+    card.setAttribute('aria-describedby', line.id);
+    card.append(face, copy);
+    card.onclick = () => { pressResource(spell); spell.control.focus({ preventScroll: true }); };
+    reader.dataset.hasLiveInfo = 'true';
+    detail.append(card);
+    return;
+  }
   // Once no more steps are possible, the draft can borrow the locked hand.
   // Keep checks, exceptional instructions, clocks and puzzle prompts in their own reader.
   if (draft.length && !onlineActive && !gauntletActive && !trySpotlight && !ended && !thinking &&
@@ -4031,7 +4054,7 @@ function updateTurnSlip() {
       controls.setSlip(cost ? `${active.name} · ${cost}` : active.name, armedStep(moves, draft.now, selected, player), cancel);
       return;
     }
-    const budget = cost === 'Free + move' ? 'Free · You can still move' : cost || active.name;
+    const budget = cost === 'Free + move' ? 'You can still move' : cost || (active.card != null ? 'Uses your move' : active.name);
     controls.setSlip(budget, '', cancel);
   } else {
     const { title, detail } = stagedSlip(draft);
