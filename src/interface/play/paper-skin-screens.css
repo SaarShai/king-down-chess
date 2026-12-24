@@ -1567,58 +1567,12 @@
   box-shadow: var(--kds-lvl1);
 }
 
-/* In-Game Help (rule diagram, promotions, bubbles, refusal slip) */
+/* In-Game Help (promotions, bubbles, refusal slip) */
 :root[data-skin='paper'] .daylight-help-badge {
   border-radius: var(--radius-chip);
   border-color: rgb(92 70 50 / .32);
   background: var(--kds-bg-page2);
   color: var(--kd-ink-2, #5c4632);
-}
-
-:root[data-skin='paper'] .daylight-help-diagram {
-  border: 2px solid var(--kd-anchor, #736853);
-  border-radius: var(--radius-chip);
-  background: #d2c9ad;
-  box-shadow:
-    var(--kd-cut),
-    1px 2px 0 var(--kd-kraft-deep, #bfa77f),
-    1px 2px 3px rgb(var(--kd-shadow, 70 48 28) / .32);
-}
-
-:root[data-skin='paper'] .daylight-help-diagram > .daylight-help-dark {
-  background: #8a8980;
-}
-
-:root[data-skin='paper'] .daylight-help-diagram [data-mark]::before,
-:root[data-skin='paper'] .daylight-help-legend span::before {
-  border-color: var(--kd-core, #fbf6ea);
-  box-shadow: 0 0 0 1px rgb(var(--kd-shadow, 70 48 28) / .65);
-}
-
-:root[data-skin='paper'] .daylight-help-legend [data-mark='capture']::before,
-:root[data-skin='paper'] .daylight-help-diagram [data-mark='capture']::before {
-  border-color: var(--kd-wax, #9b3324);
-}
-
-:root[data-skin='paper'] .daylight-help-diagram [data-mark='capture']::before {
-  background: rgb(155 51 36 / .32);
-}
-
-:root[data-skin='paper'] .daylight-help-diagram [data-mark='actor']::before {
-  border-color: var(--kd-brass-deep, #9a6f2c);
-}
-
-:root[data-skin='paper'] .daylight-help-diagram [data-mark='effect']::before {
-  border-color: var(--kd-teal, #2f6f73);
-  background: rgb(47 111 115 / .28);
-}
-
-:root[data-skin='paper'] .daylight-help-diagram [data-mark='frost'] {
-  background: #a5b8bd;
-}
-
-:root[data-skin='paper'] .daylight-help-diagram [data-mark='frost']::before {
-  border-color: var(--kd-teal-deep, #1f4f53);
 }
 
 :root[data-skin='paper'] .daylight-help-sheet .kd-sheet-head {
