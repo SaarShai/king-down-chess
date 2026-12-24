@@ -3285,24 +3285,26 @@ function spokenResult() {
   const why = whyResult();
   return [resultCause, why?.text.replace(/^Checkmate\. /, '')].filter(Boolean).join(' ');
 }
-/** The chosen card's painting opens across the hand with one line beside its name. A press on it folds it back. */
-function openCard(res: Resource, words: string, label: string, fold: () => void, locked = false) {
+/** The chosen card's painting opens across the hand with one line beside its name. Cancel or Close beside the buttons folds it. */
+function openCard(res: Resource, words: string, locked = false) {
   const face = res.control.querySelector('img')!.cloneNode() as HTMLImageElement;
-  const card = el('button', 'spell-page'), copy = el('span', 'spell-text'), line = el('span', '', words);
+  const card = el('div', 'spell-page'), copy = el('span', 'spell-text'), line = el('span', '', words);
   face.removeAttribute('style');
-  card.type = 'button';
+  face.alt = '';
   card.toggleAttribute('data-locked', locked);
-  card.setAttribute('aria-label', label);
+  card.setAttribute('role', 'group');
+  card.setAttribute('aria-label', res.name);
   line.id = 'spell-action';
   copy.append(el('strong', 'play-title', res.name), line);
   card.setAttribute('aria-describedby', line.id);
   card.append(face, copy);
-  card.onclick = fold;
   reader.dataset.hasLiveInfo = 'true';
   detail.append(card);
-  // The hand hides behind the opened card: a keyboard keeps its place on the card instead of falling to the page.
+  // The hand hides behind the opened card: a keyboard moves to the visible Cancel or Close instead of falling to the page.
   const focus = document.activeElement;
-  if (!focus || focus === document.body || screen.querySelector('.play-own')?.contains(focus)) card.focus({ preventScroll: true });
+  if (!focus || focus === document.body || screen.querySelector('.play-own')?.contains(focus)) {
+    requestAnimationFrame(() => (locked ? closeCard : res.cancel)?.focus({ preventScroll: true }));
+  }
 }
 /** Your own card that cannot be played now, read with nothing else under way. */
 function lockedPage() {
@@ -3479,19 +3481,18 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   // A solved Daily Puzzle: its cheer can take more lines than the narrator box; the turn controls are hidden then,
   // so the box grows to the cheer (daily-puzzles.css).
   if (ended && gauntletPrompt && puzzleCheer) screen.dataset.puzzleCheer = 'true'; else delete screen.dataset.puzzleCheer;
-  // A card awaiting its first target opens across the hand. The same press folds it back.
+  // A card awaiting its first target opens across the hand. Cancel beside the buttons folds it back.
   const spell = armedResource();
   const quiet = !gauntletActive && !onlineActive && !ended && !thinking && !draft.length && !choice.length && !saveBlocked() && !scrollOpen &&
     (form !== 'compact' || screen.dataset.layout === 'portrait');
   if (spell && spell === shown && spell.card != null && spell.subject.kind === 'card' && quiet && !notice &&
       !['salvation', 'sacrifice'].includes(spell.key ?? '')) {
     const cue = targetCue(spell.subject.id, draft.armedMoves, draft.now, selected, player);
-    openCard(spell, spell.key === 'ward' ? 'Choose a piece. It cannot be captured next turn.' : cue, 'Cancel ' + spell.name,
-      () => { pressResource(spell); spell.control.focus({ preventScroll: true }); });
+    openCard(spell, spell.key === 'ward' ? 'Choose a piece. It cannot be captured next turn.' : cue);
     return;
   }
   // A card that cannot be played now opens the same way: its rule above, the reason and Close beside the buttons.
-  if (!spell && lockedPage()) { openCard(shown!, shown!.short, 'Close ' + shown!.name, () => closeShown(shown!), true); return; }
+  if (!spell && lockedPage()) { openCard(shown!, shown!.short, true); return; }
   // Once no more steps are possible, the draft can borrow the locked hand.
   // Keep checks, exceptional instructions and puzzle prompts in their own reader.
   if (draft.length && !onlineActive && !gauntletActive && !trySpotlight && !ended && !thinking &&
