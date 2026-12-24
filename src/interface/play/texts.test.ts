@@ -11,7 +11,7 @@ it('reads the turn cost from the legal actions, including a mixed Mirror hand an
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['MirrorB', 'Freeze', 'Haste'], []] });
   const draft = new DraftTurn(game);
   draft.arm('mirrorb');
-  expect(armedCost(draft.armedMoves, game.rules)).toBe('Cost follows copied card');
+  expect(armedCost(draft.armedMoves, game.rules)).toBe('Costs what the copied card costs');
   draft.arm('freeze');
   expect(armedCost(draft.armedMoves, game.rules)).toBe('Free + move');
   expect(armedCost(draft.armedMoves, { ...game.rules, markFree: false })).toBe('');

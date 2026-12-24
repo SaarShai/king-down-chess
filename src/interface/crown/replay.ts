@@ -55,7 +55,7 @@ export function offerFall(dialog: HTMLDialogElement, strip: HTMLElement, table: 
   watch.className = 'crown-watch';
   watch.type = 'button';
   const label = document.createElement('span');
-  label.textContent = 'Replay fall';
+  label.textContent = 'Watch the fall';
   watch.append(mark('film'), label);
   watch.style.setProperty('--face', `url('/ui/crown/${king.toLowerCase()}-${dark ? 'b' : 'w'}.webp')`);
   dialog.classList.add('crown-review');
