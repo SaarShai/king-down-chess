@@ -361,6 +361,21 @@
   @media (max-width: 350px), (max-height: 610px) {
     .play-game[data-state=draft] .play-detail .turn-page { font-size: min(1.08rem,5.2vw); padding: 4px 12px; }
   }
+  /* On a phone the hand stays under an opened card as a row of small paintings: one tap opens another card. */
+  .play-game[data-layout=portrait][data-state=ready]:has(.spell-page):not([data-history-open=true]) {
+    --strip: clamp(46px, 7.5dvh, 70px);
+    & > .play-own {
+      visibility: visible; position: absolute; top: calc(var(--turn-top,var(--commit-y)) - var(--strip) - 10px);
+      height: var(--strip); padding: 0 10px; justify-content: center;
+    }
+    & > .play-own .play-power { display: none; }
+    & > .play-own .play-card {
+      height: 100%; margin: 0 2px; max-width: calc(var(--strip) * .78); align-self: stretch; grid-template-rows: minmax(0,1fr);
+    }
+    & > .play-own .play-card > img { grid-row: 1; }
+    & > .play-own .play-card [data-button-label] { display: none; }
+    & > .play-reader:not([data-floating=true]) { height: calc(var(--turn-top,var(--commit-y)) - var(--paper-top) - var(--strip) - 20px); }
+  }
 } }
 
 /* The held piece floats above the finger. On a legal square the caption stands above the board, outside it. */

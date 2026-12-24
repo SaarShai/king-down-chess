@@ -3286,7 +3286,7 @@ function spokenResult() {
   const why = whyResult();
   return [resultCause, why?.text.replace(/^Checkmate\. /, '')].filter(Boolean).join(' ');
 }
-/** The chosen card's painting opens across the hand with one line beside its name. Cancel or Close beside the buttons folds it. */
+/** The chosen card's painting opens above the hand with one line beside its name. Cancel or Close beside the buttons folds it. */
 function openCard(res: Resource, words: string, locked = false) {
   const face = res.control.querySelector('img')!.cloneNode() as HTMLImageElement;
   const card = el('div', 'spell-page'), copy = el('span', 'spell-text'), line = el('span', '', words);
@@ -3301,9 +3301,9 @@ function openCard(res: Resource, words: string, locked = false) {
   card.append(face, copy);
   reader.dataset.hasLiveInfo = 'true';
   detail.append(card);
-  // The hand hides behind the opened card: a keyboard moves to the visible Cancel or Close instead of falling to the page.
-  const focus = document.activeElement;
-  if (!focus || focus === document.body || screen.querySelector('.play-own')?.contains(focus)) {
+  // Where the hand hides behind the opened card, a keyboard moves to the visible Cancel or Close instead of falling to the page.
+  const focus = document.activeElement, own = screen.querySelector<HTMLElement>('.play-own');
+  if (!focus || focus === document.body || own?.contains(focus) && getComputedStyle(own).visibility === 'hidden') {
     requestAnimationFrame(() => (locked ? closeCard : res.cancel)?.focus({ preventScroll: true }));
   }
 }
