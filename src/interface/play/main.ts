@@ -802,6 +802,8 @@ function receiveOnline(state: PeopleState) {
   if (!board || mountingOnline) return;
   const previousRevision = shownRevision, changed = shownRevision !== state.view.revision, wasWaiting = thinking;
   notice = takeOnlineNotice(state);
+  // A draw offer is a new revision with no move: the piece that the player has chosen stays chosen.
+  const mine = !thinking && previousRevision >= 0 && draft ? { selected, inspected, at: toFen(draft.position) } : undefined;
   game = state.game; draft = state.draft ?? new DraftTurn(game); player = state.view.seat;
   thinking = !state.draft || state.phase === 'sending' || state.phase === 'checking';
   const wasEnded = ended; ended = state.phase === 'over'; liveGame = false;
@@ -816,6 +818,7 @@ function receiveOnline(state: PeopleState) {
     const chain = draft.previewMove;
     if (chain) { selected = chain.from; inspected = chain.to; }
     else if (draft.length && draft.open && draft.now.haste !== undefined && draft.now.rage !== 3) selected = draft.now.haste;
+    else if (mine && !thinking && !ended && toFen(draft.position) === mine.at) ({ selected, inspected } = mine);
     lastActions = draft.length ? [...draft.steps, ...(chain ? [{ before: draft.now, move: chain }] : [])] : turnActions(i); last = turnText(i, side !== player);
     if (!inApp && liveOnline && previousRevision >= 0) {
       const commands = state.view.last_commands.filter(command => command.seq > previousRevision);

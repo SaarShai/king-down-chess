@@ -64,7 +64,7 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
     receiveOnline(_state: PeopleState) {}, undoOrReplay() {}, tap(_square: number) {},
     saveBlocked: () => false, gauntletActive: false, gauntletPrompt: null, gauntletRun: null, gauntletSkill: null, gauntletBoss: null,
     onlineActive: true, onlineState: previous, shownRevision: mount ? -1 : previous.view!.revision,
-    onlineReconnecting: false, thinking: !previous.draft, generation: 1, reading: 'normal', ended: previous.phase === 'over',
+    onlineReconnecting: false, draft: previous.draft, thinking: !previous.draft, generation: 1, reading: 'normal', ended: previous.phase === 'over',
     mountingOnline: false, inApp, pieceView: reduce === 'symbols' ? 'symbols' : 'figures', motion: 'normal', fault: null, selected: null, inspected: null,
     board: {
       setPosition(pos: Position) { shown = toFen(pos); positions.push(shown); },
@@ -243,6 +243,22 @@ it('plays one new turn when a draw offer arrives with it', async () => {
   await settle();
   expect(board.plays).toEqual(['a2 a3']);
   expect(board.shown()).toBe(toFen(dark.state().position!));
+});
+
+it('a draw offer between two taps keeps the chosen piece; a new move does not', async () => {
+  const { light, dark } = await match();
+  await send(light, [['a2', 'a3']]);
+  await dark.refresh();
+  const board = boardFor(dark.state()), scope = board.scope as { selected: number | null; inspected: number | null };
+  dark.subscribe(board.scope.receiveOnline);
+  const pawn = parseSq('a7');
+  scope.selected = scope.inspected = pawn;
+  expect(await light.offerDraw()).toBe(true);
+  await dark.refresh();
+  expect(dark.state().draw).toBe('theirs');
+  expect([scope.selected, scope.inspected]).toEqual([pawn, pawn]);
+  await send(dark, [['a7', 'a6']]);
+  expect([scope.selected, scope.inspected]).toEqual([null, null]);
 });
 
 async function heldHaste() {
