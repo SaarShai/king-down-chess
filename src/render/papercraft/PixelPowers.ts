@@ -60,7 +60,7 @@ export interface Cast {
 interface Cover { kind: CoverKind; owner: number; sq: number; body: Body; born: number; free?: number; sure: boolean; pawn?: boolean }
 
 const drawn = (piece: PaperPieceHandle | undefined): Body | undefined => piece && 'foot' in piece && 'frame' in piece ? piece as Body : undefined;
-const COVERS: Partial<Record<StateKind, CoverKind>> = { freeze: 'freeze', ward: 'ward', firewall: 'firewall', 'holy-light': 'light', mercy: 'light' };
+const COVERS: Partial<Record<StateKind, CoverKind>> = { freeze: 'freeze', ward: 'ward', firewall: 'firewall', 'holy-light': 'holy', mercy: 'light' };
 const STRAIGHT = { x: 0, z: 0 };
 /** How long a cover needs to go. */
 export const MELT_MS = 300;
@@ -180,6 +180,18 @@ export class PixelPowers implements PixelMagic {
     this.hush = setTimeout(() => { this.casts.delete(cast); this.stage.scene.requestRender(); }, 900);
   }
   private hush?: ReturnType<typeof setTimeout>;
+  moment(kind: 'Promotion' | 'Paladin', square: number, pace: number): (() => void) | undefined {
+    const me = this.at(square), scene = SCENES[kind]!;
+    if (!me) return;
+    const { x, y, z } = me.root.position;
+    const cast: Cast = {
+      id: kind, move: { from: square, to: square, captures: [] }, index: 0, scene, t: 0, h: -1, u: 0, from: square, to: square, target: square, me,
+      trail: [{ at: { x, y, z }, t: 0, frame: me.frame, left: me.foot.w < 0 }], gap: 9, few: this.few,
+    };
+    this.casts.add(cast);
+    this.run(pace);
+    return () => { if (cast.h < 0) { cast.h = 0; scene.land?.(cast, this.stage.scene); } };
+  }
 
   private read(before: Position, move: Move): Cast | undefined {
     const rules = this.context, { scene } = this.stage;
@@ -305,12 +317,12 @@ export class PixelPowers implements PixelMagic {
   at(sq: number): Body | undefined { return drawn(this.stage.scene.getPiece(sq)); }
   /** Every drawn figure on the board. */
   *bodies(): Iterable<Body> { for (let sq = 0; sq < 64; sq++) { const body = this.at(sq); if (body) yield body; } }
-  /** Leave the figure itself out of this frame: the power draws it. */
-  mask(body: Body): void { body.cardMesh.visible = false; this.masked.add(body); }
+  /** Leave the figure itself out of this frame: the power draws it. `whole`: its shade too. */
+  mask(body: Body, whole = false): void { body.cardMesh.visible = false; body.root.visible = !whole; this.masked.add(body); }
   private readonly masked = new Set<Body>();
 
   paint(): void {
-    for (const body of this.masked) body.cardMesh.visible = true;
+    for (const body of this.masked) body.cardMesh.visible = body.root.visible = true;
     this.masked.clear();
     if (!this.casts.size && !this.covers.length && !this.layers.visible) return;
     this.stage.project();

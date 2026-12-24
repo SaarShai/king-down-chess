@@ -1030,10 +1030,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   /** The 3-beat accordion: the card folds, its art changes to the new piece at the fold, it pops open with a gold burst. */
   async function promote(card: Card | undefined, square: number, value: number, live: () => boolean, reveal?: () => void, speed = factor()): Promise<void> {
     if (!card || !motionOn() || reduced || !live()) return;
-    card.piece.setLean(0.95, 0); card.piece.setLift(TILE_SIZE * 0.12);
+    // On the Pixel board the pawn turns to light in place of a fold.
+    const crowned = reveal ? undefined : pixels?.powers.moment('Promotion', square, speed);
+    if (!pixels) { card.piece.setLean(0.95, 0); card.piece.setLift(TILE_SIZE * 0.12); }
     await wait(TIMING.promoteFold * speed);
     if (!live()) return;
-    card.piece.setLean(1.1, 0);
+    if (!pixels) card.piece.setLean(1.1, 0);
     await wait(TIMING.promoteSwap * speed);
     if (!live() || !value) return;
     // The art swap: the new piece's card replaces the folded one on its square, and pops open on its hinge.
@@ -1044,6 +1046,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     cards.set(square, next);
     if (!reveal) cues.promote();
     if (reveal) reveal();
+    else if (crowned) crowned();
     else vfx.play(PROMOTE_STAR.id, { toSquare: square, victim: next.piece, delayMs: Math.max(0, TIMING.promotePop * speed - 260) });
     await wait(TIMING.promotePop * speed);
   }
@@ -1367,7 +1370,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         // The Paladin gives itself up: its own cue (in place of a second hit), a sun halo, a soft held frame and thump.
         cues.paladinSacrifice(); sound.contact(true);
         if (fx() && mover.piece.square === action.to) {
-          juice('paladin-sacrifice', { toSquare: action.to, victim: mover.piece, pace: factor() * SACRIFICE_PACE });
+          const rises = pixels?.powers.moment('Paladin', action.to, factor() * SACRIFICE_PACE);
+          if (rises) rises();
+          else juice('paladin-sacrifice', { toSquare: action.to, victim: mover.piece, pace: factor() * SACRIFICE_PACE });
           others.push(foldAway(mover, impact(SACRIFICE_HIT.hitStopMs, SACRIFICE_HIT.thump)));
         }
       }
