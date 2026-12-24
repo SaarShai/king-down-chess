@@ -19,7 +19,7 @@ export async function artFor(names: readonly string[]): Promise<Art> {
 const ask = new URLSearchParams(location.search), bare = ask.has('bare') ? { words: false } : {};
 const main = document.querySelector('main')!, calm = matchMedia('(prefers-reduced-motion: reduce)'), still = () => calm.matches || ask.has('still');
 const art = await artFor([...new Set(CLIPS.flatMap(picturesOf))]);
-let held: object | undefined; addEventListener('scroll', () => { held = undefined; }, { passive: true }); // a tapped clip plays until the page moves
+let held: object | undefined, quiet = 0; addEventListener('scroll', () => { if (performance.now() > quiet) held = undefined; }, { passive: true }); // a tapped clip plays until the page moves
 const views = (ask.has('all') ? CLIPS : CLIPS.slice(0, SHOWN)).map(clip => {
   const script = compile(clip), section = document.createElement('section'), title = document.createElement('h2'), button = document.createElement('button');
   title.textContent = clip.name; button.type = 'button'; button.setAttribute('aria-label', `Play ${clip.name} again`); section.id = clip.id; section.append(title, button); main.append(section);
@@ -33,7 +33,7 @@ const views = (ask.has('all') ? CLIPS : CLIPS.slice(0, SHOWN)).map(clip => {
   }
   // One art pixel is a whole number of screen pixels.
   const fit = () => { const dpr = devicePixelRatio || 1, zoom = Math.max(1, Math.floor(Math.min(innerWidth, 390) * dpr / view.width)) / dpr; canvas.style.width = `${view.width * zoom}px`; canvas.style.height = `${view.height * zoom}px`; }; fit(); addEventListener('resize', fit);
-  button.onclick = () => { held = own; stand(own.step + 1); };
+  button.onclick = () => { held = own; quiet = performance.now() + 300; button.scrollIntoView({ block: 'nearest' }); stand(own.step + 1); };
   view.renderAt(0); stand(0); return own;
 });
 calm.addEventListener('change', () => views.forEach(v => v.stand(0)));

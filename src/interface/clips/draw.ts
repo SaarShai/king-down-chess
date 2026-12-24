@@ -139,6 +139,11 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     const [X, Y] = square(sq), c = Math.floor(SIZE / 2);
     for (const [ink, more] of [[LINE, 1], [LIGHT, 0]] as const) for (let y = -r - more; y <= r + more; y++) { const half = Math.round(Math.sqrt((r + more + .4) ** 2 - y * y)); rect(X + c - half, Y + c + y, 2 * half + 1, 1, ink); }
   }
+  /** Where a card or a power can go. An ordinary move has a white dot. */
+  function gem(sq: number, r: number): void {
+    const [X, Y] = square(sq), c = Math.floor(SIZE / 2);
+    for (const [ink, more] of [[LINE, 2], [TEAL, 0], ['#c9fff2', -5]] as const) for (let y = -r - more; y <= r + more; y++) { const half = r + more - Math.abs(y); rect(X + c - half, Y + c + y, 2 * half + 1, 1, ink); }
+  }
   const line = (a: number, b: number, colour: string, from: number, to: number, run = 0) => ray(cell(a), cell(b), colour, from, to, run);
   function ray(p: { x: number; y: number }, q: { x: number; y: number }, colour: string, from: number, to: number, run = 0): void { // blocks along a line of attack
     const [ax, ay] = [LEFT + (p.x + .5) * SIZE, TOP + (p.y + .62) * SIZE], [bx, by] = [LEFT + (q.x + .5) * SIZE, TOP + (q.y + .62) * SIZE], long = Math.hypot(bx - ax, by - ay);
@@ -189,7 +194,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
       if (clip.rival) slot(X, Y); if (gone >= 1) return;
       const up = (mine ? 7 : 0) - (press(card) ? 3 : 0) + Math.round(gone * -70) + pair(t, i); g.save(); g.beginPath(); g.rect(0, trayTop + (mine || gone ? -8 : 5), WIDTH, TRAY + 8); g.clip(); paint(card, X, Y - up, mine); g.restore();
     });
-    const over = script.ends.find(e => t >= e.at + 500 && t < e.until); if (over) (over.mate ? ['Check:', 'you win.'] : ['No check:', 'draw.']).forEach((line, i) => write(line, 18, trayTop + 18 + i * 24, over.mate ? '#ffd768' : '#fff3e0'));
+    const over = script.ends.find(e => t >= e.at + 500 && t < e.until); if (over) (over.mate ? ['Checkmate:', 'you win.'] : ['No check:', 'draw.']).forEach((line, i) => write(line, 18, trayTop + 18 + i * 24, over.mate ? '#ffd768' : '#fff3e0'));
     const last = script.plays.filter(p => p.mine && t >= p.at + p.ms * .7).at(-1), done = !!last && !last.back && !script.taps.some(e => e.spot === 'end' && e.at > last.at && t >= e.at + 160);
     if (turn) plaque('End turn', ...controlAt('end'), 110, 34, done, press('end'));
     if (script.dangers.length) plaque('Undo', ...controlAt('undo'), 74, 34, done, press('undo'));
@@ -261,17 +266,18 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
       const own = chosenArea.filter(seen), at = own.map(square), x0 = Math.min(...at.map(p => p[0])), y0 = Math.min(...at.map(p => p[1])), x1 = Math.max(...at.map(p => p[0])) + SIZE, y1 = Math.max(...at.map(p => p[1])) + SIZE;
       for (const q of own) tint(q, 'rgba(196,60,20,.5)');
       for (const [c, m] of [[LINE, 2], ['#ff8a2a', 0]] as const) for (const [x, y, w, h] of [[x0, y0, x1 - x0, 5], [x0, y1 - 5, x1 - x0, 5], [x0, y0, 5, y1 - y0], [x1 - 5, y0, 5, y1 - y0]] as const) rect(x + (w > 5 ? 0 : m ? -1 : 0), y + (h > 5 ? 0 : m ? -1 : 0), w + (w > 5 ? 0 : m), h + (h > 5 ? 0 : m), c);
-      own.forEach((q, i) => { const c = cell(q); for (const s of [-1, 1]) pen.fx(`burn-column-${(beat * 2 + i + (s > 0 ? 1 : 0)) % 2}`, ...((p: readonly [number, number]) => [p[0] + s * 17, p[1] + 4] as const)(footOf(c.x, c.y))); });
+      own.forEach((q, i) => { const c = cell(q); if (own.some(s => cell(s).y > c.y)) return; for (const s of [-1, 1]) pen.fx(`burn-column-${(beat * 2 + i + (s > 0 ? 1 : 0)) % 2}`, ...((p: readonly [number, number]) => [p[0] + s * 17, p[1] + 4] as const)(footOf(c.x, c.y))); });
     }
     const over = script.ends.find(e => t >= e.at && t < e.until), king = over && s.actors.find(a => a.sq === over.king);
     if (over && king) { // each square round the king gets a cross. With check he falls; without it he only shakes his head
       const u = t - over.at, wait = over.mate ? 420 : 0; if (over.mate) { line(over.by, over.king, RED, 0, u / 300); s.sparks.push(pen => { const [x, y] = pen.foot(king.x, king.y); if (u > 300 && u < 420) { pen.star(x, y - 28, 11, '#f2b73d'); pen.star(x, y - 28, 5, '#fdf3dc'); } }); }
       const round = [-9, -8, -7, -1, 1, 7, 8, 9].map(step => over.king + step).filter(q => q >= 0 && q < 64 && Math.abs((q & 7) - (over.king & 7)) < 2 && seen(q) && q !== over.by);
       round.forEach((q, i) => { const own = u - wait - 200 - i * 170; if (own >= 0) s.sparks.push(() => { const [x, y] = square(q); glyph(CROSS, x + 24, y + 24 - (own < 60 ? 0 : own < 120 ? 4 : 2)); }); });
+      const guard = over.mate && s.actors.find(a => a.sq === over.by); if (guard && u > wait) s.sparks.push(pen => { const [x, y] = pen.foot(guard.x, guard.y); pen.shield(x - 18, y - 36 - (u < wait + 120 ? 4 : 0)); }); // he cannot capture her: her king stands behind her
       if (u > wait + 100 && u < wait + 700) king.dx = [-3, 3, -3, 3, -2, 2][Math.floor(u / 50) % 6];
       const fallen = u - wait - 800; if (over.mate && fallen > 0) { king.look = fallen < 90 ? 'white' : 'plain'; king.gone = Math.min(8, Math.floor(clamp((fallen - 90) / 420) * 8)); }
     }
-    for (const d of script.dangers) if (t >= d.at && t < d.until) line(d.from, d.to, RED, 0, (t - d.at) / 260); // not the red corners: those say what I can capture
+    for (const d of script.dangers) if (t >= d.at && t < d.until - (posed ? 0 : 450)) line(d.from, d.to, RED, 0, (t - d.at) / 260); // not the red corners: those say what I can capture
     for (const a of s.actors) if (!a.hidden && !(a.gone > 5)) shade(a);
     for (const draw of s.ground) draw(pen);
     if (clip.threat && (!script.plays[0] || t < script.plays[0].at)) { const k = (t % 900) / 900 * 1.5; line(sq(clip.threat[0]), sq(clip.threat[1]), RED, 0, t > 650 ? 1 : k); }
@@ -283,7 +289,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     [...s.actors.map((a, i) => ({ front: !!a.front, y: a.y, draw: () => drawActor(a, i) })), ...s.props.map(p => ({ front: !!p.front, y: p.y, draw: () => p.draw(pen) }))].sort((p, q) => Number(p.front) - Number(q.front) || p.y - q.y).forEach(p => p.draw());
     if (mark?.pays && mark.selected !== undefined && t > mark.to - 620) { corners(mark.selected, RED, 2 + pulse); line(mark.selected, script.taps.find(p => p.at === mark.to)!.square!, RED, 0, 1); } // both will leave
     if (mark?.selected !== undefined && lit(t) === 'Burn') line(mark.selected, script.taps.find(p => p.at === mark.to)!.square!, RED, 0, (t - mark.from - 200) / 420); // it goes there like a queen
-    if (mark) { for (const q of mark.sources) if (seen(q)) corners(q, TEAL, 3 + pulse); for (const q of mark.moves) if (seen(q)) { if (s.actors.some(a => a.sq === q)) corners(q, LIGHT, 2 + pulse); else stone(q, 6 + pulse); } for (const q of mark.captures) if (seen(q)) corners(q, RED, 2 + pulse); }
+    if (mark) { for (const q of mark.sources) if (seen(q)) corners(q, TEAL, 3 + pulse); for (const q of mark.moves) if (seen(q)) { if (s.actors.some(a => a.sq === q)) corners(q, LIGHT, 2 + pulse); else if (mark.armed) gem(q, 9 + pulse); else stone(q, 6 + pulse); } for (const q of mark.captures) if (seen(q)) corners(q, RED, 2 + pulse); }
     const no = script.taps.find(p => p.no !== undefined && t >= p.at && t < p.at + 720); // this figure cannot go there: a red cross, and it shakes its head
     if (no) { const [x, y] = square(no.square!), u = t - no.at; if (u < 560 || u % 80 < 40) glyph(CROSS, x + 6, y + 4 - (u < 60 ? 0 : u < 120 ? 4 : 2)); }
     for (const a of s.actors) if (colorOf(a.code) === script.start.turn && !a.gone && a.look !== 'white' && script.plays.some(p => p.shelters?.includes(a.sq) && t >= p.at + p.ms)) { const [x, y] = footOf(a.x, a.y); pen.shield(x + 15, y - 43, clip.kings?.[0]?.power === 'Mercy'); } // the shelter lasts as long as the king stays

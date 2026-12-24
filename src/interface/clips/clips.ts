@@ -23,7 +23,7 @@ export const CLIPS: readonly Clip[] = [
     beats: [[900, 'f2'], [2500, 'd2'], [3600, 'c3', 'no'], [5000, 'd3'], [6700, 'end']], stills: [2100, 4980, 6680] },
   { id: 'dusk', name: 'Their Darkness', hero: 'd1', crop: 'b1', ms: 9800, mode: 'powers', kings: [null, { king: 'Shadow', power: 'Darkness' }],
     fen: '7k/8/8/8/2p1p3/1R6/8/3R3K w - - 0 1',
-    beats: [[700, 'b3'], [1500, 'c3'], [2400, 'end'], [2900, 'foe', 'c4xc3'], [4500, 'd1'], [5300, 'd3'], [6300, 'end'], [6900, 'foe', 'e4-e3', 'd3']], stills: [1480, 3230, 7600], say: ['Their pawns capture', 'straight ahead.'] },
+    beats: [[700, 'b3'], [1500, 'c3'], [2400, 'end'], [2900, 'foe', 'c4xc3'], [4500, 'd1'], [5300, 'd3'], [6300, 'end'], [6900, 'foe', 'e4-e3', 'd3']], stills: [1480, 3900, 7600], say: ['Their pawns capture', 'straight ahead.'] },
   { id: 'cards', name: 'Cards', hero: 'b1', crop: 'b1', ms: 9200, mode: 'cards', hand: ['Strike', 'Firewall', 'Flight', 'Freeze'], rival: true,
     fen: '7k/8/8/8/8/5n2/8/1N5K w - - 0 1',
     beats: [[1500, 'b1'], [2400, 'Strike'], [3500, 'b3'], [5000, 'end'], [6200, 'foe', 'Nf3-d3!']], stills: [0, 4980, 8000], say: ['Same cards.', 'Each once.'] },
