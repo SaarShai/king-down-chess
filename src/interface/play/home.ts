@@ -419,17 +419,30 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     main = gameCard(primary, true); main.classList.add('home-resume-wide'); start.append(main);
   } else {
     const actions = el('div', 'home-play-actions');
-    const quick = button('Play', { kind: 'main', onPress: () => d.onQuick(quick) });
+    const opening = d.playOpens === 0 ? ['Play the Archer', 'archer-w', 'pawn-b', 'queen-b']
+      : d.playOpens === 1 ? ['Play the Beast', 'beast-w', 'pawn-b', 'knight-b']
+      : d.playOpens === 'battle' ? ['Short battle', 'archer-w', 'beast-w', 'king-shadow-b'] : undefined;
+    const quick = button(opening?.[0] ?? 'Play', { kind: 'main', onPress: () => d.onQuick(quick) });
     const detail = playDetail(d.next, d.next.options.speed);
     quick.classList.add('home-quick', 'table-primary');
     quick.setAttribute('aria-label', d.playOpens === 0 ? 'Play the Archer exercise' : d.playOpens === 1 ? 'Play the Beast exercise'
       : d.playOpens === 'battle' ? 'Play a short battle against the Bot' : text.playBot);
-    quick.setAttribute('aria-describedby', 'home-match');
+    if (opening) {
+      // These are the pieces in the very next position. The whole group starts it.
+      const cast = el('span', 'opening-cast');
+      cast.setAttribute('aria-hidden', 'true');
+      for (const file of opening.slice(1)) {
+        const piece = el('img');
+        piece.alt = ''; piece.draggable = false; piece.src = pieceArt(file);
+        cast.append(piece);
+      }
+      quick.append(cast);
+    } else quick.setAttribute('aria-describedby', 'home-match');
     quick.prepend(el('span', 'play-gold'));
     newGame.classList.add('table-secondary');
     newGame.setAttribute('aria-label', text.newGame + ', ' + detail);
     const match = newGame.querySelector<HTMLElement>('[data-button-label]')!;
-    match.id = 'home-match'; match.textContent = detail;
+    match.id = 'home-match'; match.textContent = opening ? text.newGame : detail;
     newGame.append(mark('setup'));
     actions.append(quick, newGame);
     start.append(actions);
