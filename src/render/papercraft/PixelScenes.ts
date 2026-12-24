@@ -419,6 +419,10 @@ const hop: Scene = {
     play(p.layers.near(from, 2), 'cloud', [[1, 60], [4, 80], [5, 80]], c.t, 0, 2);
     // A dotted arc of small clouds shows whom it went over.
     if (c.h < 0) echoesOfAir(c, p);
+    if (c.over) {
+      const way = between(p, from, p.square(c.target));
+      for (const [k, cell] of [[.1, 1], [.3, 2], [.5, 2], [.7, 1]]) p.layers.air(from).stamp(`fx-cloud-${cell}`, way.x * k, way.y * k + 200 * k * (1 - k));
+    }
     if (c.h >= 0) puffs(p, p.square(c.target), c.h, 18, false);
   },
   gap: .5,
@@ -543,7 +547,7 @@ const mercy = (jump: boolean): Scene => ({
   },
 });
 const shadowWalk: Scene = {
-  life: 430, gap: .6, still: [700, 170],
+  life: 430, gap: .6, still: [700, 60],
   draw(c, p) {
     lie(p.layers.floor(p.square(c.from)), 'dark-pool', RING, c.t);
     echoes(c, p, 'violet');
@@ -559,7 +563,7 @@ const shadowWalk: Scene = {
 };
 /** A quiet step of Darkness: down into a pool of shadow, and up out of another one. */
 const darkSink: Scene = {
-  life: 300, still: [600, 170],
+  life: 300, still: [600, 40],
   async fly({ cast, glide, piece, pace, drive }) {
     piece.square = cast.to;
     await glide(piece, cast.from, cast.to, 560 * pace, 0, 0, STRAIGHT, drive(u => u < .5 ? 0 : 1));
@@ -570,7 +574,7 @@ const darkSink: Scene = {
     const dark = Math.sin(Math.PI * clamp(ms / 660));
     p.layers.floor(home).light(0, 4, 78, 62, '#12062a', .75 * clamp(Math.sin(Math.PI * clamp(ms / 330)) * 1.4), 1);
     p.layers.floor(goal).light(0, 4, 78, 62, '#12062a', .75 * clamp(Math.sin(Math.PI * clamp((ms - 200) / 460)) * 1.4) * dark, 1);
-    pool(p.layers.floor(home), 'dark-pool', ms, 270);
+    pool(p.layers.floor(home), 'dark-pool', c.over ? 200 : ms, 270);
     pool(p.layers.floor(goal), 'dark-pool', ms - 200, 440);
     if (!me) return;
     if (c.h >= 0) { if (c.h < 80) p.dress(me, 'violet'); return; }
@@ -692,7 +696,7 @@ const burn: Scene = {
   },
 };
 const sacrifice: Scene = {
-  life: 560, still: [280, 60], land: thud(.05, .7),
+  life: 560, still: [280, 170], land: thud(.05, .7),
   draw(c, p) {
     const at = p.square(c.target), top = 104, sky = p.layers.air(at), now = p.at(c.target), floor = p.layers.floor(at), shake = c.h < 0 && c.t > 190 ? Math.floor(c.t / 33) % 2 : 0;
     // A storm draws in over the square: the middle cloud first, then one on each side.
