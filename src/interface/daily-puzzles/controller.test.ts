@@ -300,6 +300,21 @@ describe('the run on the game page', () => {
     expect(fx.sound.mock.calls).toEqual(action === 'leave' ? [] : [['streakClear']]);
   });
 
+  it('the last solve waits for a full scene that mounts on the next frame', async () => {
+    const screen = new StubNode('section'); screen.className = 'play-game';
+    doc.body.append(screen);
+    location.href = 'https://kingdown.dev/?daily=1&set=1&puzzle=3';
+    const h = host(), skip = new StubNode('button'); skip.className = 'first-skip';
+    h.solved = () => screen.append(skip); // puzzleFall (play/first/finale.ts): the mark data-finale comes one frame later
+    const run = mountDailyPuzzles(h), board = h.boards[0];
+    for (let turn = 0; turn < 2; turn++) { treeTurn(board, setPuzzles(1)[2]); run.turnDone(board); await flush(); }
+    screen.setAttribute('data-finale', 'play');
+    vi.advanceTimersByTime(4000);
+    expect(doc.body.querySelector('.kd-daily-chronicle')).toBeNull();
+    for (const fn of screen.listeners.get('puzzle-fall') ?? []) fn(event('puzzle-fall'));
+    expect(doc.body.querySelectorAll('.kd-daily-chronicle')).toHaveLength(1);
+  });
+
   it('the last solve puts its cheer on the Chronicle, and no message stays under it', async () => {
     let s: DailyPuzzleState = recordSolve(recordSolve(firstState(), day), day);
     store.set('kingdown.dailyPuzzles.v1', JSON.stringify(s));

@@ -68,7 +68,8 @@ export const SOLVED_PAUSE_MS = 900;
 /** Practice and Daily share the same scene. It signals both the last frame and a skip with puzzle-fall. */
 function afterLastSolve(reveal: () => void) {
   const screen = document.body.querySelector('.play-game');
-  if (screen?.hasAttribute('data-finale')) {
+  // The full scene mounts, and marks the screen, on the next frame. Its skip button is there at once.
+  if (screen && (screen.hasAttribute('data-finale') || screen.querySelector('.first-skip'))) {
     screen.addEventListener('puzzle-fall', reveal, { once: true });
     return () => screen.removeEventListener('puzzle-fall', reveal);
   }
