@@ -86,7 +86,9 @@ export function listenBoardPointer(element: HTMLElement, {
   element.addEventListener('click', onClick, true);
   doc?.defaultView?.addEventListener('blur', cancel);
   doc?.addEventListener('visibilitychange', onVisibility);
-  return { pressed: () => !!down, cancel, dispose() {
+  // A new position ends a running drag. A still press stays a tap on the new position; its prepared drag is dropped.
+  const endDrag = () => { if (active) cancel(); else drag = undefined; };
+  return { pressed: () => !!down, cancel, endDrag, dispose() {
     cancel();
     doc?.defaultView?.removeEventListener('blur', cancel);
     doc?.removeEventListener('visibilitychange', onVisibility);
