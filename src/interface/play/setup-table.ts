@@ -118,6 +118,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   let poolSelected = custom && saved?.section === 'pieces', poolOpen = false, cardOpen: CardName | null = null;
   // Once expanded, the disclosure stays open for this panel.
   let unfolded = false;
+  // A rival with a power turns Powers on for both sides: say so once, in one short line (lead, 24 December).
+  let poweredByRival = false;
   const setOptions = (change: Partial<GameOptions>) => edit({ options: { ...draft.options, ...change } });
   const edit = (change: Parameters<typeof changeDraft>[1]) => {
     cancelPerson();
@@ -205,6 +207,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       const cards = hasCards(draft.setup) && kingChoices('both').some(k => k.king === king);
       const legal = kingChoices(cards ? 'both' : 'powers').filter(k => k.king === king);
       if (!legal.length) return;
+      if (!hasPowers(draft.setup)) poweredByRival = true;
       edit({ setup: typeOfFlags(true, cards), options: { ...draft.options, opponentKing: legal.find(k => k.power === power) ?? legal[0] } });
       draw();
     },
@@ -271,6 +274,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   }
   function setFeatures(names: readonly ('powers' | 'cards')[], on: boolean) {
     const powers = names.includes('powers'), cards = names.includes('cards'), before = shownKing(draft.setup, draft.options.king);
+    if (powers) poweredByRival = false;
     const options = cards && on ? { ...draft.options, cardPool: custom ? DEAL_CARDS : FAIR_BAND_CARDS } : draft.options;
     edit({ options, setup: typeOfFlags(powers ? on : hasPowers(draft.setup), cards ? on : hasCards(draft.setup)) });
     draw();
@@ -355,7 +359,9 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       return chosen && draft.setup === 'both' && (chosen.king !== now.king || chosen.power !== now.power) ? { from: label(chosen, side), to: label(now, side) } : undefined;
     };
     const ownSwap = swapped(draft.options.king, mine), botSwap = friend ? undefined : swapped(draft.options.opponentKing, mine ^ 1), one = ownSwap ?? botSwap;
-    swap.textContent = ownSwap && botSwap ? panelText.changedKings(ownSwap.to, botSwap.to) : one ? panelText.changedKing(one.from, one.to) : '';
+    const yours = draft.game.rules.kings[draft.player];
+    swap.textContent = ownSwap && botSwap ? panelText.changedKings(ownSwap.to, botSwap.to) : one ? panelText.changedKing(one.from, one.to)
+      : poweredByRival && !friend && yours && hasPowers(draft.setup) ? `Powers on. Your ${kingLabel(yours.king, draft.player)} has ${POWER_NAME[yours.power]}.` : '';
     swap.id = 'setup-king-change';
     if (friend && ownSwap) match.firstElementChild!.setAttribute('aria-describedby', `setup-own-king setup-own-power ${swap.id}`);
     if (friend && botSwap) match.lastElementChild!.setAttribute('aria-describedby', `setup-opponent-king setup-opponent-power ${swap.id}`);
