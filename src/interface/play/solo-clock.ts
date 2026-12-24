@@ -15,7 +15,8 @@ export type SpeedPreset = 'off' | 'turn30' | 'turn15' | 'fast' | 'standard' | 'l
 export const SPEED_PRESETS: readonly SpeedPreset[] = ['off', 'turn30', 'turn15', 'fast', 'standard', 'long'];
 /**
  * `eachTurn`: the whole time comes back at each turn. Its increment equals its time: a version that does not know the
- * field reads a clock that gains that much each turn, so an old page never gets a match that ends in seconds.
+ * field reads a clock that gains that much each turn, so an old page can play the match on. The saved turn itself has only
+ * its rest there.
  */
 export interface ClockTime { initialMs: number; incrementMs: number; eachTurn?: true }
 /** The timed presets. The labels avoid "Daily" and "Live": deadline.ts uses both as its speed names. */
