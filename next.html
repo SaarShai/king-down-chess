@@ -95,10 +95,10 @@
           piece = /^(archer|beast|ogre|paladin|knight|maester|guard)$/.exec((query.get('try') || '').trim().toLowerCase());
           style = query.get('board') || (query.get('figures') === 'pixel' ? 'pixel' : null) || localStorage.getItem('kingdown.board-style');
         } catch (e) {}
-        // Pixel is the default look: only a chosen Paper or Painted board shows the painted figure.
-        if (piece) window.kdPiece = '/ui/' + (/^(paper|classic|painted)$/.test(style || '') ? 'pieces' : 'pixel') + '/' + piece[1] + '-w.webp';
-        // The Pixel look has a drawn picture, and its own first paint (interface/pixel/opening.css).
+        // Pixel is the default look: only a chosen Paper or Painted board shows the painted pictures. The Pixel look has a
+        // drawn picture, and its own first paint (interface/pixel/opening.css).
         var pixel = !/^(paper|classic|painted)$/.test(style || '');
+        if (piece) window.kdPiece = '/ui/' + (pixel ? 'pixel' : 'pieces') + '/' + piece[1] + '-w.webp';
         if (pixel) document.documentElement.setAttribute('data-look', 'pixel');
         var dusk = pixel ? '/ui/pixel-art/home-' + (matchMedia('(max-width: 464px)').matches ? 'tall' : 'wide') + '.webp'
           : matchMedia('(max-width: 640px)').matches ? '/interface/dusk-phone.webp' : '/interface/dusk.webp';
