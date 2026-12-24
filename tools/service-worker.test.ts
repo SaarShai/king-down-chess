@@ -734,6 +734,16 @@ describe('purge and policy proof', () => {
   });
 });
 
+it('opens the installed game when the host fails, and shows the host answer when nothing is installed', async () => {
+  const w = worker();
+  w.fetch.mockImplementation(async request => response(request.url, { status: 503 }, 'host fault'));
+  expect((await w.request('/', { mode: 'navigate' }).response!).status).toBe(503);
+  w.fetch.mockImplementation(async request => response(request.url, {}, 'the game'));
+  await w.fire('install').done();
+  w.fetch.mockImplementation(async request => response(request.url, { status: 503 }, 'host fault'));
+  expect(await (await w.request('/', { mode: 'navigate' }).response!).text()).toBe('the game');
+});
+
 it('keeps the two launch page shells separate offline and preserves the private-cache proof', async () => {
   const w = worker(storage(), version, [...files, 'next.html']);
   w.fetch.mockImplementation(async (request: Request) => response(request.url, {}, new URL(request.url).pathname));

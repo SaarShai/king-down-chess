@@ -194,7 +194,7 @@ self.addEventListener('message', event => {
   })());
 });
 
-/** Network first. Keep the install shell for offline use. */
+/** Network first. Keep the install shell for offline use and for a host that fails. */
 async function page(request, event) {
   const cache = await caches.open(CACHE).catch(() => null);
   const network = fetch(request);
@@ -203,7 +203,7 @@ async function page(request, event) {
   const timeout = new Promise(resolve => { timer = setTimeout(resolve, PAGE_TIMEOUT_MS, null); });
   try {
     const first = await Promise.race([network, timeout]);
-    if (first) return first;
+    if (first && first.status < 500) return first;
   } catch { /* Use the cache when offline. */ }
   finally { clearTimeout(timer); }
   return (await cache?.match(publicKey(request), { ignoreVary: true }).catch(() => undefined)) ?? network;
