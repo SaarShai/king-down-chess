@@ -168,6 +168,10 @@ it('nothing is new for a player who has played with powers and cards, and a brow
   page.newsTold('powers', none);
   expect(page.matchNews('powers', none)).toBeUndefined();
 });
+it('a look at the switches of New game writes nothing, so "Try cards" stays; only the start of a match does', () => {
+  expect(source('setup-table.ts')).not.toContain('noteSetup');
+  expect(source('main.ts').match(/noteSetup\(/g)).toHaveLength(1);
+});
 it('the result card puts the offer beside Rematch; each game end counts once', () => {
   const main = source('main.ts');
   // A Daily Puzzle or Gauntlet card keeps only Home: its own screens come next.

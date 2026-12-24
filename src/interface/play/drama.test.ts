@@ -285,6 +285,14 @@ it('tells the other ends once: resignation, the clock, a solved puzzle and a dra
   expect(end(at => at.showResult(), '7k/5Q2/8/8/8/8/8/K7 b - - 0 1')).toEqual(['matchEnd draw stalemate']);
 });
 
+it('counts each finished full match once, and never a short battle', () => {
+  for (const act of [(at: Page) => at.concede(false), (at: Page) => at.showResult()]) for (const [battle, times] of [[undefined, 1], [{}, 0]] as const) {
+    const countGame = vi.fn(), { at } = match('7k/5Q2/8/8/8/8/8/K7 b - - 0 1', { known: { countGame, battleAt: () => battle } });
+    act(at);
+    expect(countGame).toHaveBeenCalledTimes(times);
+  }
+});
+
 async function online(setup: MatchSetup) {
   const games = fixtureService({ createMatch, loadMatch });
   services.push(games);

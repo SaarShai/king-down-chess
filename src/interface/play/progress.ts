@@ -13,9 +13,9 @@ export const NUDGE_GAMES = 5, CARD_GAMES = 10;
 export const PUZZLE_GAMES = 3;
 
 export interface Progress {
-  /** Finished games: solo and online. */
+  /** Finished games: solo and online. A short battle does not count. */
   games: number;
-  /** The player turned Powers on one time or more. */
+  /** A game with Powers started or finished one time or more. A look at the switch in New Game does not count. */
   powers: boolean;
   cards: boolean;
   /** The player pressed "Try Powers + Cards" in an older version. No offer comes back. Nothing writes this mark now. */
@@ -61,15 +61,15 @@ export const countGame = (setup: GameType, store = local()) =>
 export const notePlayed = (setup: GameType, store = local()) => {
   if (withPowersOrCards(setup)) save(p => ({ ...p, hasPlayedPowersOrCards: true }), store);
 };
-/** Record a game type that the player turns on. */
+/** Record the game type of a match that starts. */
 export const noteSetup = (setup: GameType, store = local()) => {
   if (!withPowersOrCards(setup)) return;
   save(p => ({ ...p, powers: p.powers || hasPowers(setup), cards: p.cards || hasCards(setup) }), store);
 };
 
 /**
- * The New Game features inside "More". 0 games: Powers and Cards. After 1 game, or after Powers is on one time: Powers
- * comes out. After 2 games, or after Cards is on one time: Cards comes out too, and "More" goes. A feature that is on
+ * The New Game features inside "More". 0 games: Powers and Cards. After 1 game, or after a match with Powers: Powers
+ * comes out. After 2 games, or after a match with Cards: Cards comes out too, and "More" goes. A feature that is on
  * now is always out.
  */
 export function folded(p: Progress, setup: GameType): ('powers' | 'cards')[] {

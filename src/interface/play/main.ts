@@ -2803,7 +2803,7 @@ function concede(onTime: boolean) {
   if (onTime) { casting?.cancel(); clearChoice(); selected = inspected = null; }
   while (draft.length) draft.undo(); draft.armed = null; shown = null; board?.setPosition(game.pos, game.context);
   arrangement = undefined;
-  ended = true; resigned = player; timedOutGame = onTime; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules));
+  ended = true; resigned = player; timedOutGame = onTime; liveGame = false; stopGameTime(); if (!gauntletActive && !battleAt(game)) countGame(gameType(game.rules));
   if (save(true)) store(ARRANGE_KEY, 'null');
   if (normalBotMatch()) rememberSoloResult();
   resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${spokenResult()}`);
@@ -2896,7 +2896,7 @@ function lastKings() {
 }
 function showResult(deadline = armResult()) {
   gameHelp?.close(); closeStaleDialogs();
-  ended = true; thinking = false; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules));
+  ended = true; thinking = false; liveGame = false; stopGameTime(); if (!gauntletActive && !battleAt(game)) countGame(gameType(game.rules));
   if (normalBotMatch()) rememberSoloResult();
   const status: Status = game.status, given = resigned === cpu();
   drama.ended(game, given ? 'crown' : undefined);
