@@ -116,7 +116,7 @@ export function stagedSlip(draft: DraftTurn): { title: string; detail: string } 
   const chain = draft.previewMove;
   if (chain) steps.push(slipMove(draft.now, chain));
   if (!steps.length) return { title: '', detail: '' };
-  const title = steps.length === 1 ? steps[0] : steps.map((step, i) => `${i + 1}. ${step}`).join(' · ');
+  const title = steps.length === 1 ? steps[0] : steps.map((step, i) => `${i + 1}. ${step}`).join(', ');
   let detail = '';
   if (chain && !draft.canFinish) detail = 'Beast must capture again.';
   else if (chain && draft.targets(chain.from).length) detail = 'Undo removes the last capture.';
@@ -127,7 +127,7 @@ export function stagedSlip(draft: DraftTurn): { title: string; detail: string } 
       detail = `Move ${actor}${draft.canFinish ? ', or finish here' : ''}.`;
     } else if (canMove) detail = draft.canFinish ? 'Move a piece, or finish here.' : 'Move a piece to keep your king safe.';
   }
-  return { title: detail ? title : `${title} · ${steps.length > 1 ? 'Ready' : 'Staged'}`, detail };
+  return { title: detail ? title : `${title}. ${steps.length > 1 ? 'Ready' : 'Staged'}`, detail };
 }
 
 /** The hand and the selected card must always agree, including a Mirror with only one legal price. */

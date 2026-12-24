@@ -1,6 +1,8 @@
 /* The tray has two faces. Your hand stands up while you choose; End turn comes up when a move waits.
    main.ts sets data-tray: hand, seal (a move waits) or wait (the rival thinks). */
 @media (forced-colors: none) { :root:not(#_) {
+  /* cards without powers: the hand is yours already; your king's bare ring has no place and would lie on the words */
+  .play-game .play-own:has(> .play-hand) > .play-seat-ring { display: none; }
   .play-game[data-tray]:not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide]) {
     --rise: .46s cubic-bezier(.2, 1.15, .32, 1); --fall: .3s cubic-bezier(.5, 0, .75, .4);
     /* wood: where the oak begins. side: its inner edge. foot: the space below End turn. */
