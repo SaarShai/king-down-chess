@@ -365,14 +365,15 @@
   .play-game[data-layout=wide][data-state=ready]:has(.spell-page):not([data-history-open=true]) {
     & > .play-own { visibility: visible; }
     & > .play-reader:not([data-floating=true]) {
-      height: calc(var(--rail-top) + var(--opp) + var(--scroll) + var(--reader) - var(--paper-top) - 6px);
+      height: calc(var(--hand-y) - var(--paper-top) - 14px);
     }
   }
   /* On a tall phone the hand stays whole and still; the opened card takes the words' place above it. */
   @media (min-height: 820px) {
     .play-game[data-layout=portrait][data-state=ready]:has(.spell-page):not([data-history-open=true]) {
       & > .play-own { visibility: visible; }
-      & > .play-reader:not([data-floating=true]) { height: calc(var(--hand-y) - var(--paper-top) - 8px); }
+      /* The page starts just under the board's ledge: the words' place alone is too low for a rule. */
+      & > .play-reader:not([data-floating=true]) { top: calc(var(--paper-top) - 26px); height: calc(var(--hand-y) - var(--paper-top) + 20px); }
     }
   }
   /* On a short phone there is no room for both: the hand stays under an opened card as a row of small paintings. */
