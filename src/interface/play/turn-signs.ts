@@ -1,5 +1,5 @@
 /**
- * Two signs of a turn, the same as in the lesson clips: the Beast's count of captures on End turn, and the line from the
+ * Two signs of a turn, the same as in the clips of the Guide: the Beast's count of captures on End turn, and the line from the
  * piece that lends its move with Mimic or Control. They show what the rules already decided, and never which move is good.
  */
 import type { Color, Move } from '../../rules/engine';

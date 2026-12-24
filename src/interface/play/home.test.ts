@@ -94,7 +94,7 @@ it('keeps Daily Puzzles and Gauntlet in the utilities and the signed-in games in
   expect(source).not.toContain("button('Intro'");
   expect(source).toContain("button('Learn', { onPress: () => d.onLearn() })");
   const fg = readFileSync(new URL('./field-guide/page.ts', import.meta.url), 'utf8');
-  expect(fg).toContain("const short = ['Pieces', 'Kings', 'Cards'];");
+  expect(fg).toContain("const short = ['Pieces', 'Kings', 'Cards', 'Match'];");
   expect(fg).not.toContain("'Start'");
 });
 

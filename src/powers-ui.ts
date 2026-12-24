@@ -46,7 +46,7 @@ export function powerText(power: PowerName, r: Rules = DEFAULT_RULES, web = fals
     case 'Haste': return `move one piece twice in one turn (the second move is optional)${!r.hasteCaptures ? '; neither move captures' : r.hasteSecond === 'quiet' ? '; the second move cannot capture' : ''}`
       + `${r.hasteNoCheck ? '; neither move may give check' : ''}${r.hasteApart ? '; the second move may not end next to an enemy piece' : ''}`
       + `${r.hasteNoThreat ? '; the second move may not end where the piece could capture' : ''}${r.hasteNoForward ? '; the second move may not go forward' : ''}`;
-    case 'Flight': return 'fly your piece (not the king) to an empty square in your half. No pawn on your back rank';
+    case 'Flight': return 'fly your piece (not the king) to an empty square in your half. No pawn on your first row';
     case 'Sacrifice': return `turn one of your pawns into a piece you lost (not a pawn or guard)${r.sacrificeBehind ? ', while you have fewer pieces than your opponent' : ''}`;
     case 'March': return r.marchUses === 0 ? 'your pawns may step 2 empty squares ahead from any rank' : 'a pawn may step 2 empty squares ahead from any rank';
     case 'Leap': return 'a rook, bishop or queen passes over your own pawns';

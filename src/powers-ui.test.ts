@@ -128,7 +128,7 @@ describe('power texts follow the rules in force', () => {
     expect(powerText('Strike', rules)).toBe('move any of your pieces except a pawn or the king as if it were a queen, to an empty square');
     expect(powerText('Haste', rules)).toBe('move one piece twice in one turn (the second move is optional); neither move captures');
     // Strike and Flight move only an own piece (rules-round page 3).
-    expect(powerText('Flight', rules)).toBe('fly your piece (not the king) to an empty square in your half. No pawn on your back rank');
+    expect(powerText('Flight', rules)).toBe('fly your piece (not the king) to an empty square in your half. No pawn on your first row');
     expect(powerText('HolyLight', rules)).toBe('enemy pawns cannot take your king');
     expect(powerText('Mercy', rules)).toBe('your king steps 1–2 squares and jumps your pieces (it takes only next to itself)');
     expect(powerText('Darkness', rules)).toBe('your pawns may also step diagonally and take straight ahead');
