@@ -14,13 +14,14 @@ import { demonstrate } from './movement';
 import { repeatDemo, stillDemo } from './playback';
 import { practiceOn, type Trial } from './practice';
 import { cardArt, pieceArt, pixelArt } from '../piece-art';
+import { lesson, matchPage } from '../../clips/lesson';
 import './page.css';
 
 export { closeGuidePanel };
 type Entry = typeof guide.entries[number];
 // Owner, 2026-12-04: no Start tab — Guide opens straight to Pieces, Kings, and Cards.
-const tabs = ['New pieces', 'The six Kings', 'Live cards'];
-const short = ['Pieces', 'Kings', 'Cards'];
+const tabs = ['New pieces', 'The six Kings', 'Live cards', 'The match'];
+const short = ['Pieces', 'Kings', 'Cards', 'Match'];
 const pieces = guide.entries.filter(e => e.section === 'piece');
 const catalog = guide.entries.filter(e => e.section === 'card');
 const kings = kingCopy.map(k => ({ ...k, powers: guide.entries.filter(e => e.king === k.id) }));
@@ -330,6 +331,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   }
   book.append(head);
   const spread = node('div', 'fg-spread'), rail = node('nav', 'fg-rail'), page = node('article', 'fg-folio');
+  if (index === 3) { spread.append(matchPage(pixelArt(), stillDemo)); book.append(spread); return book; }
   page.tabIndex = 0;
   rail.setAttribute('aria-label', short[index]); book.append(spread);
   const isCard = index === 2;
@@ -379,6 +381,8 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   if (!isCard || focused) copy.append(identity(e, match));
   // A power can change both the legal move and the forbidden one. Swap notes and both examples together.
   const example = entryById.get(match?.example(e.id) ?? '') ?? e;
+  // A clip shows the figures of the Pixel board and the rules of a normal match. Otherwise the page keeps its small board alone.
+  const clip = pixelArt() && example === e && !match?.rule(e.id);
   copy.append(notes(example));
   body.append(copy); page.append(body); spread.append(page);
   if (focused) {
@@ -400,7 +404,8 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
       const demo = demoBook(example);
       body.append(demo);
       page.scrollTop = 0;
-      demo.querySelector<HTMLButtonElement>('.fg-play')!.focus({ preventScroll: true });
+      if (clip) lesson(e.id, page, stillDemo);
+      page.querySelector<HTMLButtonElement>('[data-clip] .clip-try, .fg-folio:not([data-clip]) .fg-play')?.focus({ preventScroll: true });
     }, 'fg-expand');
     expand.prepend(diagram(example));
     expand.setAttribute('aria-description', 'Try this example on a separate board. Your position stays the same.');
@@ -432,6 +437,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
       copy.querySelector('.fg-headline')!.textContent = 'Step one square. To capture, shoot two squares straight or diagonally forward.';
     }
   }
+  if (clip) lesson(e.id, page, stillDemo);
   // Each page has a new rail. When the page is in the document, the row of the open entry comes into view in the rail.
   queueMicrotask(() => {
     const row = rail.querySelector('[aria-current="true"]')?.getBoundingClientRect(), box = rail.getBoundingClientRect();
