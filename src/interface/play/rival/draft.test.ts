@@ -1,16 +1,37 @@
 import { expect, it } from 'vitest';
+import { FIRST_DEAL } from '../../../first-deal';
+import type { KingChoice } from '../../../rules/rules';
 import { createDraft, DEFAULT_OPTIONS, startOf } from '../new-game';
-import { powersIntro } from './draft';
+import { newsLine, nextStep } from './draft';
 
-it('meets the Black seat king in the result offer without rewriting the next game', () => {
-  const king = { king: 'Spirit', power: 'HolyLight' } as const;
-  const next = createDraft({ setup: 'pieces', sideChoice: 'dark', level: 'casual', options: { ...DEFAULT_OPTIONS, king } });
-  const both = powersIntro(next), game = startOf(both);
-  expect(both).toMatchObject({ player: 0, setup: 'both', back: next.back, level: 'casual' });
-  expect(game.rules.kings).toEqual([king, { king: 'Shadow', power: 'Darkness' }]);
+const HOLY: KingChoice = { king: 'Spirit', power: 'HolyLight' }, MERCY: KingChoice = { king: 'Spirit', power: 'Mercy' }, SHADOW: KingChoice = { king: 'Shadow', power: 'Darkness' };
+const next = (king = HOLY) => createDraft({ setup: 'pieces', sideChoice: 'dark', level: 'casual', options: { ...DEFAULT_OPTIONS, king } });
+
+it('offers the match just played plus king powers, against the Black seat king, without rewriting the next game', () => {
+  const plain = next(), draft = nextStep('powers', plain, { backRank: FIRST_DEAL }), game = startOf(draft);
+  expect(draft).toMatchObject({ player: 0, setup: 'powers', back: FIRST_DEAL, level: 'casual' });
+  expect([game.backRank, draft.game.backRank]).toEqual([FIRST_DEAL, FIRST_DEAL]);
+  expect(game.rules.kings).toEqual([HOLY, SHADOW]);
+  expect(game.rules.hands).toEqual([[], []]);
+  expect(plain.player).toBe(1);
+  expect(plain.options.opponentKing).toBeUndefined();
+  expect(plain.game.rules.kings).toEqual([null, null]);
+});
+it('then adds the same four cards for both, with the same army and rival', () => {
+  const powers = nextStep('powers', next(), { backRank: FIRST_DEAL }), both = nextStep('both', powers, startOf(powers)), game = startOf(both);
+  expect(both).toMatchObject({ player: 0, setup: 'both', back: FIRST_DEAL });
+  expect(game.rules.kings).toEqual([HOLY, SHADOW]);
   expect(game.rules.hands[0]).toHaveLength(4);
   expect(game.rules.hands[1]).toEqual(game.rules.hands[0]);
-  expect(next.player).toBe(1);
-  expect(next.options.opponentKing).toBeUndefined();
-  expect(next.game.rules.kings).toEqual([null, null]);
+});
+it('draws the next army after a game from a set position', () => {
+  const plain = next();
+  expect(nextStep('powers', plain, { backRank: '' }).back).toBe(plain.back);
+});
+it('says what is new in plain words, with the name of the king power in play', () => {
+  const rules = (king: KingChoice) => nextStep('powers', next(king), { backRank: FIRST_DEAL }).game.rules;
+  expect(newsLine('powers', rules(MERCY), 0)).toEqual(['New: your King has Mercy.', 'Tap the heart to see what it does.']);
+  expect(newsLine('powers', rules(HOLY), 0)).toEqual(['New: your King has Holy Light.', 'Tap Holy Light to see what it does.']);
+  expect(newsLine('powers', rules(HOLY), 1)[0]).toBe('New: your King has Darkness.');
+  expect(newsLine('cards', rules(HOLY), 0)).toEqual(['New: you both have these four cards.', 'Tap one to see what it does.']);
 });
