@@ -2,12 +2,13 @@
  * How each move of a clip looks at each moment. A plan is a pure function of the time since the move began: it changes a
  * fresh scene, so any frame can be drawn alone and in any order. All lengths are in `TIME`.
  */
-import { A, K, M, N, P, colorOf, typeOf, type Position } from '../../rules/engine';
+import { A, B, K, M, N, P, colorOf, typeOf, type Position } from '../../rules/engine';
 import type { GameRules } from '../../game-rules';
 import { cardLender } from '../../render/effects/card-action';
 import atlas from '../../render/pixel/atlas.json';
 import type { Play } from './script';
 import { light, powerMove } from './motion-powers';
+import { afterMove } from './motion-pieces';
 
 export const TIME = {
   stride: 150, square: 125, leap: 330, leapSquare: 70, stepIn: 230,
@@ -154,6 +155,8 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
       fall(hit + fly, sq, { x: dx / long, y: dy / long }, 28); return Math.max(end, hit + fly + TIME.flash);
     }
     if (move.captures.length) {
+      const slant = play.mine && !tag && (typeOf(code) === P || typeOf(code) === B); // in its own clip it strikes along its diagonal, not from the square beside; the clips of Mercy and Control stay as they were
+      if (typeOf(code) === N && !tag) { const end = go(at, me, from, to, true), sq = move.captures[0]; fall(end - 150, sq, { x: side(to.x - from.x), y: side(to.y - from.y) }, 28); return end + 200; } // the Knight lands on the piece
       const sq = play.bite?.to ?? move.captures.at(-1)!, v = cell(sq), reach = ATTACKS[kind].reach / REACH, dx = v.x - from.x;
       const taken = (s: number) => before.board.some((c, q) => c && q !== sq && q !== (play.bite?.from ?? move.from) && cell(q).y === v.y && cell(q).x === v.x - s), inside = (s: number) => v.x - s >= 0 && v.x - s < 5;
       const ways = Math.abs(dx) > .05 ? [side(dx)] : v.x > 2 ? [1, -1] : [-1, 1], way = ways.find(s => inside(s) && !taken(s)) ?? ways.find(inside) ?? ways[0];
@@ -164,7 +167,7 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
         return go(hit + 260, me, { x: from.x, y: from.y + dir * .5 }, to, false, TIME.stepIn);
       }
       // Straight ahead or back, the figure strikes from its own file: from the side it would seem to come from another square.
-      const spot = Math.abs(dx) < .05 ? { x: v.x - way * reach * (over ? .95 : .62), y: v.y - (over ? .1 : .55) * side(v.y - from.y) } : { x: v.x - way * reach, y: v.y - (taken(way) ? .3 * side(v.y - from.y) : 0) }, near = go(at, me, from, spot, over);
+      const spot = Math.abs(dx) < .05 ? { x: v.x - way * reach * (over ? .95 : .62), y: v.y - (over ? .1 : .55) * side(v.y - from.y) } : { x: v.x - way * reach, y: v.y - (slant && v.y !== from.y ? .38 : taken(way) ? .3 : 0) * side(v.y - from.y) }, near = go(at, me, from, spot, over);
       line.at(near, 0, (_k, _u, scene) => face(me(scene), way));
       const { hit, end, plan } = swing(near, kind, me);
       if (!move.selfRemove) { fall(hit, sq, { x: way, y: 0 }, plan.up); return go(end, me, spot, to, false, TIME.stepIn); }
@@ -182,7 +185,8 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
     }
     if (move.swap) { // both go at the same time, each on its own side of the way
       const sq = move.to, far = Math.hypot(to.x - from.x, to.y - from.y), ms = TIME.swap + 90 * far, bow = { x: -(to.y - from.y) / far * .34, y: (to.x - from.x) / far * .34 };
-      for (const [who, a, b, s] of [[me, from, to, 1], [(x: Scene) => on(x, sq), to, from, -1]] as const) line.at(at, ms, (k, _u, scene) => { const f = who(scene), u = ease(k), out = Math.sin(Math.PI * u) * s; f.x = mix(a.x, b.x, u) + bow.x * out; f.y = mix(a.y, b.y, u) + bow.y * out; f.lift = k < 1 ? Math.round(9 * Math.abs(Math.sin(Math.PI * u * Math.max(2, Math.round(far * 2))))) : 0; if (Math.abs(b.x - a.x) > .05 && k < 1) face(f, side(b.x - a.x)); });
+      const row = far > 1.5 && Math.abs(bow.x) < .01; // over a long way on the first row, one goes round the others and one passes behind them
+      for (const [who, a, b, s] of [[me, from, to, 1], [(x: Scene) => on(x, sq), to, from, -1]] as const) line.at(at, ms, (k, _u, scene) => { const f = who(scene), u = ease(k), out = Math.sin(Math.PI * u) * s; f.x = mix(a.x, b.x, u) + bow.x * out; f.y = mix(a.y, b.y, u) + (row ? Math.abs(out) * (bow.y * s > 0 ? -.12 : -.95) : bow.y * out); f.lift = k < 1 ? Math.round(9 * Math.abs(Math.sin(Math.PI * u * Math.max(2, Math.round(far * 2))))) : 0; if (Math.abs(b.x - a.x) > .05 && k < 1) face(f, side(b.x - a.x)); });
       return at + ms;
     }
     return from.x === to.x && from.y === to.y ? line.at(at, TIME.land, () => {}).end : go(at, me, from, to, over || typeOf(code) === N);
@@ -227,7 +231,7 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
     stand(hit, 'burn-column', v, [40, 45, 65, 65, 65, 65, 65, 60, 70, 80], [0, 1, 2, 3, 4, 2, 3, 5, 6, 7]); patch(hit, 'burn-scorch', v, [50, 60, 260, 190, 200, 400]);
     go(hit + 480, me, from, to, false); line.at(line.end, 160, () => {});
   } else if (tag === 'vault' || tag === 'leap') { const end = act(0, true); if (move.captures.length === 0) line.at(end, 120, () => {}); }
-  else act(0);
+  else { act(0); afterMove(move, after, { line, me, on, go, cell, to }); }
 
   if (play.shelters && light({ line, play, rules, to, patch })) { /* motion-powers.ts */ } else
   if (play.shelters) { // the king's arrival makes the friends beside him safe

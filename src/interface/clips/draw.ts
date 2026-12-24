@@ -7,6 +7,7 @@ import { colorOf, type Position } from '../../rules/engine';
 import { usesOf as usesAllowed, farHalf, lostPiece, opens, stepNumbers } from './draw-powers';
 import atlas from '../../render/pixel/atlas.json';
 import { FILES, ME, WIPE, tagOf, type Clip, type Script } from './script';
+import { GLYPHS, extras } from './draw-pieces';
 import { army, cellOf, face, nameOf, planOf, shieldsOf, type Actor, type Look, type Pen, type Plan, type Scene } from './motion';
 
 const FRAMES = atlas.frames as unknown as Record<string, [x: number, y: number, w: number, h: number, pivot: number, below?: number]>;
@@ -45,6 +46,7 @@ const FONT: Record<string, string[]> = {
   L: ['1000', '1000', '1000', '1000', '1000', '1000', '1111'], S: ['0111', '1000', '1000', '0110', '0001', '0001', '1110'], O: ['0110', '1001', '1001', '1001', '1001', '1001', '0110'], '?': ['0110', '1001', '0001', '0010', '0100', '0000', '0100'], '.': ['0', '0', '0', '0', '0', '0', '1'], ',': ['00', '00', '00', '00', '00', '01', '01', '10'],
   t: ['010', '010', '111', '010', '010', '010', '011'], u: ['0000', '0000', '1001', '1001', '1001', '1001', '0111'], r: ['000', '000', '101', '110', '100', '100', '100'],
 };
+Object.assign(FONT, GLYPHS);
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
 const canvasOf = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -161,15 +163,16 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
   const cards = clip.hand ?? [], CARD = { w: 50, h: 66 }, [FIRST, NEXT] = cards.length > 3 ? [33, 54] : [42, 64]; // four cards stand closer
   /** The middle of a control of the tray. */
   function controlAt(spot: string): readonly [number, number] {
+    const own = more.controlAt(spot); if (own) return own;
     if (spot === 'end') return [WIDTH - 72, trayTop + 40];
     if (spot === 'power') return [58, trayTop + 40];
     if (spot === 'undo') return [WIDTH - 179, trayTop + 40];
     const i = Math.max(0, cards.indexOf(spot as never)); return [FIRST + i * NEXT, trayTop + 42];
   }
   function plaque(word: string, x: number, y: number, w: number, h: number, on: boolean, pressed: boolean): void { // the gold plaque of End turn, the steel one of Undo, or their dark rest state
-    const [base, high, low] = on ? word === 'Undo' ? ['#5b6b86', '#93a7c6', '#36425a'] : ['#efab2f', '#ffd768', '#b06a1d'] : ['#343443', '#4b4b5c', '#23222f'], dy = pressed ? 2 : 0;
+    const steel = word === 'Undo' || word === 'Play on', [base, high, low] = on ? steel ? ['#5b6b86', '#93a7c6', '#36425a'] : ['#efab2f', '#ffd768', '#b06a1d'] : ['#343443', '#4b4b5c', '#23222f'], dy = pressed ? 2 : 0;
     rect(x - w / 2 - 2, y - h / 2 - 2, w + 4, h + 5, LINE); rect(x - w / 2, y - h / 2 + dy, w, h, base); rect(x - w / 2, y - h / 2 + dy, w, 2, high); rect(x - w / 2, y + h / 2 - 3 + dy, w, 3, low); rect(x - w / 2, y - h / 2 + dy, 2, h - 3, high);
-    write(word, Math.round(x - wideOf(word) / 2), y - 8 + dy, on ? word === 'Undo' ? '#ffffff' : LINE : '#77778a');
+    write(word, Math.round(x - wideOf(word) / 2), y - 8 + dy, on ? steel ? '#ffffff' : LINE : '#77778a');
   }
   function wideOf(word: string): number { return [...word].reduce((s, c) => s + FONT[c][0].length + 1, -1) * 2; }
   function write(word: string, x: number, y: number, ink: string): void {
@@ -235,6 +238,8 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
   const usedCard = (card: string) => script.taps.some(p => p.spot === card);
   function disc(x: number, y: number, r: number, colour: string): void { for (let d = -r; d <= r; d++) { const half = Math.round(Math.sqrt(r * r - d * d)); rect(x - half, y + d, 2 * half, 1, colour); } }
 
+  const more = extras(script, { rect, put, write, wideOf, disc, plaque, font: FONT, board: [LEFT, TOP, FILES * SIZE, RANKS * SIZE], WIDTH, top: trayTop, tray: TRAY });
+
   // ---- the hand ------------------------------------------------------------------------------------------------------------
   const spotAt = (i: number): readonly [number, number] => { const tap = script.taps[i]; if (tap.square === undefined) return controlAt(tap.spot); const [x, y] = square(tap.square); return [x + 36, y + 40]; };
   const REST = [WIDTH - 50, height + 8] as const, REACH = 420;
@@ -242,7 +247,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
   function hand(t: number): void {
     const i = script.taps.findIndex(p => t < p.at + 40), taps = script.taps, foe = script.plays.find(p => !p.mine && t >= p.at - 250 && t < p.at + p.ms);
     // Between two taps the hand waits a little below the last one, so that it covers nothing.
-    const away = (n: number): readonly [number, number] => { if (n < 0) return REST; const [x, y] = spotAt(n), next = taps[n + 1]; if (!next || script.plays.some(p => !p.mine && p.at > taps[n].at && p.at < next.at)) return REST; return [x + 15, Math.min(height - 24, y + 22)]; };
+    const away = (n: number): readonly [number, number] => { if (n < 0) return REST; const [x, y] = spotAt(n), next = taps[n + 1]; if (!next || next.spot === 'accept' || script.plays.some(p => !p.mine && p.at > taps[n].at && p.at < next.at)) return REST; return [x + 15, Math.min(height - 24, y + 22)]; };
     const last = i < 0 ? taps.length - 1 : i - 1, p = away(last), back = taps[last] ? ease((t - taps[last].at - 160) / 260) : 1, here = taps[last] ? spotAt(last) : REST;
     let x = here[0] + (p[0] - here[0]) * back, y = here[1] + (p[1] - here[1]) * back;
     if (i >= 0) { const go = ease((t - taps[i].at + REACH) / (REACH - 60)), q = spotAt(i); x += (q[0] - x) * go; y += (q[1] - y) * go; }
@@ -260,7 +265,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
   }
   function scene(t: number): void {
     beat = Math.floor(t / BREATH); const now = script.plays.findIndex(p => t >= p.at && t < p.at + p.ms), past = script.plays.filter(p => t >= p.at + p.ms).at(-1), play = script.plays[now];
-    const s = sceneOf(play ? play.before : past ? past.after : script.start); if (play) plans.get(now)!.draw(t - play.at, s);
+    const s = sceneOf(play ? play.before : past ? past.after : script.start); if (play) plans.get(now)!.draw(t - play.at, s); more.pose(t, s);
     // A figure that has struck keeps its side.
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false; g.fillStyle = '#14191f'; g.fillRect(0, 0, WIDTH, height); g.drawImage(floor, 0, 0);
     frameOf(t); const mark = withHand ? script.marks.find(m => t >= m.from && t < m.to) : undefined, pulse = Math.floor(t / 170) % 2;
@@ -284,6 +289,11 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
       const fallen = u - wait - 800; if (over.mate && fallen > 0) { king.look = fallen < 90 ? 'white' : 'plain'; king.gone = Math.min(8, Math.floor(clamp((fallen - 90) / 420) * 8)); }
     }
     for (const d of script.dangers) if (t >= d.at && t < d.until - (posed ? 0 : 450)) line(d.from, d.to, RED, 0, (t - d.at) / 260); // not the red corners: those say what I can capture
+    for (const c of script.checks) if (t >= c.at && t < c.until) line(c.from, c.to, RED, 0, (t - c.at) / 420, Math.max(0, t - c.at - 420) / 60); // it runs until a move ends the check
+    for (const p of script.taps) if (p.by && t >= p.at + 80 && t < p.at + (p.shut ? 1640 : 1100)) { // why it cannot go there, and what else is closed
+      const u = t - p.at, closed = p.shut ?? [p.king!]; for (const by of p.by) for (const q of closed) line(by, q, RED, 0, (u - 80) / 260);
+      if (p.shut && (u < 1500 || u % 80 < 40)) closed.forEach((q, i) => { if (seen(q) && u > 260 + i * 90) s.sparks.push(() => { const [x, y] = square(q); glyph(CROSS, x + 24, y + 24); }); });
+    }
     for (const a of s.actors) if (!a.hidden && !a.gone && colorOf(a.code) === ME && script.plays.some(p => p.shelters?.includes(a.sq) && t >= p.at + p.ms)) shelter(a, s); // it lasts as long as the king stays
     for (const a of s.actors) if (!a.hidden && !(a.gone > 5) && !a.sunk) shade(a);
     for (const draw of s.ground) draw(pen);
@@ -298,16 +308,16 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     if (mark?.selected !== undefined && lit(t) === 'Burn') line(mark.selected, script.taps.find(p => p.at === mark.to)!.square!, RED, 0, (t - mark.from - 200) / 420); // it goes there like a queen
     if (mark) { for (const q of mark.sources) if (seen(q)) corners(q, TEAL, 3 + pulse); for (const q of mark.moves) if (seen(q)) { if (s.actors.some(a => a.sq === q)) corners(q, TEAL, 2 + pulse); else dot(q, !!mark.armed, pulse); } for (const q of mark.captures) if (seen(q)) corners(q, RED, 2 + pulse); }
     const no = script.taps.find(p => p.no !== undefined && t >= p.at && t < p.at + 1100); // this figure cannot go there: a red cross, and it shakes its head
-    if (no) { const [x, y] = square(no.square!), u = t - no.at; if (u < 940 || u % 80 < 40) glyph(CROSS, x + 6, y + 4 - (u < 60 ? 0 : u < 120 ? 4 : 2)); }
+    if (no && !no.shut) { const [x, y] = square(no.square!), u = t - no.at; if (u < 940 || u % 80 < 40) glyph(CROSS, x + 6, y + 4 - (u < 60 ? 0 : u < 120 ? 4 : 2)); }
     for (const draw of s.sparks) draw(pen);
     stepNumbers(script, t, rect, square);
-    tray(t); if (STRIP) rivalSide(t);
+    tray(t); more.draw(t); if (STRIP) rivalSide(t);
     lostPiece(script, t, [cards.length ? 180 : 162, trayTop + 66], footOf, cell, (code, x, y, gone) => put(`${nameOf(code, rules)}-${army(code)}-0`, x, y, false, 'silver', gone));
     if (withHand) hand(t);
   }
   /** The edge of the board is gold in the player's turn and red in the opponent's. */
   function frameOf(t: number): void {
-    const done = script.taps.filter(p => p.spot === 'end' && t >= p.at + 200).at(-1), reply = script.plays.find(p => !p.mine && done && p.at > done.at), foe = opens(script, t) || !!done && (!reply || t < reply.at + reply.ms - (reply.melts ?? 0)), [ink, high] = foe ? ['#c8323c', '#ff7a5c'] : ['#d0973a', '#ffd768'], X = LEFT - 4, Y = TOP - 4, W = FILES * SIZE + 8, H = RANKS * SIZE + 8;
+    const done = script.taps.filter(p => p.spot === 'end' && t >= p.at + 200).at(-1), reply = script.plays.find(p => !p.mine && done && p.at > done.at), foe = opens(script, t) || !!done && !(script.offer && t >= script.offer.until) && (!reply || t < reply.at + reply.ms - (reply.melts ?? 0)), [ink, high] = foe ? ['#c8323c', '#ff7a5c'] : ['#d0973a', '#ffd768'], X = LEFT - 4, Y = TOP - 4, W = FILES * SIZE + 8, H = RANKS * SIZE + 8;
     for (const [x, y, w, h] of [[X, Y, W, 3], [X, Y + H - 3, W, 3], [X, Y, 3, H], [X + W - 3, Y, 3, H]] as const) rect(x, y, w, h, ink); rect(X, Y, W, 1, high); rect(X, Y, 1, H, high);
   }
   const sq = (name: string) => name.charCodeAt(0) - 97 + 8 * (name.charCodeAt(1) - 49);

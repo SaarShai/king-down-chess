@@ -8,6 +8,7 @@ import { K, S, colorOf, parseSq, sqName, typeOf, type CardName, type Move, type 
 import type { KingChoice } from '../../rules/rules';
 import { cardLender } from '../../render/effects/card-action';
 import { playLength } from './motion';
+import { matchOf, type MatchEvents } from './script-pieces';
 
 /**
  * `[ms, spot]` is a tap of the player: a square, `power`, a card's ID or `end` (End turn). With `no`, the player tries a
@@ -15,6 +16,7 @@ import { playLength } from './motion';
  * `[ms, 'foe', lan, square?, by?]` is a move of the opponent. With a square, that figure (or the one on `by`) attacks it first and the shield holds,
  * or the opponent's own frozen figure on it cannot move: the engine must refuse it now and allow it without the shield.
  * `by` can name two figures ('b3 d4'): they try it one after the other. A clip whose FEN gives Black the turn starts with a move of the opponent.
+ * `[ms, '=Q']` chooses the queen (or R, B, N) for a pawn on the last row, after the tap on that row.
  * `[ms, 'undo']` takes back a move that would lose the figure. `[ms, 'again']` puts the start back, for a second try in the same clip.
  */
 export type Beat = readonly [ms: number, spot: string, no?: 'no'] | readonly [ms: number, who: 'foe', lan: string, refused?: string, by?: string];
@@ -33,6 +35,12 @@ export interface Clip {
   beats: readonly Beat[];
   /** At most six words, in one to three lines beside End turn: only for what no picture can say. */
   say?: readonly string[];
+  /** Classic chess: castling and en passant. */
+  classic?: boolean;
+  /** Speed Play: the time on the player's clock at the start. */
+  clock?: number;
+  /** The beaten opponent offers his crown in place of a move. The beat `accept` takes it. */
+  yields?: boolean;
   /** Show the opponent's hand of cards too. His power always shows. */
   rival?: boolean;
   /** The three moments that show without motion. By default: the start, the last choice and the end. */
@@ -41,10 +49,14 @@ export interface Clip {
 
 export interface Mark { from: number; to: number; selected?: number; /** who lends its move to the selected figure */ lender?: number; armed?: boolean; moves: number[]; captures: number[]; sources: number[]; /** the capture that comes next costs the selected figure too */ pays?: boolean }
 export interface Play { at: number; ms: number; mine: boolean; move: Move; before: Position; after: Position; /** the square of a strike that the shield stops, or of a frozen figure */ refused?: number; /** who strikes there, if it is not the figure that moves */ striker?: number; /** and who tries it after that */ also?: number; /** the time at its end in which a shield breaks */ melts?: number; /** friends beside the king that his power protects from now on */ shelters?: number[]; /** the last capture of an open chain */ bite?: { from: number; to: number }; /** Undo: the figure goes back */ back?: boolean; /** the start comes back */ fresh?: boolean; /** no shield stops the strike: his own power forbids it */ shy?: boolean }
-export interface Tap { at: number; spot: string; square?: number; /** the figure that cannot go there */ no?: number }
-export interface Script { clip: Clip; rules: GameRules; start: Position; plays: Play[]; marks: Mark[]; taps: Tap[]; /** a capture that the opponent could make now, until Undo */ dangers: { from: number; to: number; at: number; until: number }[]; /** an End turn that ends the game */ ends: { at: number; until: number; mate: boolean; king: number; by: number }[]; end: Position; tray: 'none' | 'power' | 'cards' | 'turn'; origin: number; ranks: number }
+export interface Tap { at: number; spot: string; square?: number; /** the figure that cannot go there */ no?: number; /** the match lets that figure go */ frees?: boolean; /** who would capture the king on `king`, if the figure went there */ by?: number[]; king?: number; /** every free square that is closed for the same reason */ shut?: number[] }
+/** The choice of a new piece for a pawn on the last row. */
+export interface Pick { at: number; until: number; types: number[]; side: 0 | 1 }
+export interface Script extends MatchEvents { /** the choices of a new piece */ picks: Pick[]; clip: Clip; rules: GameRules; start: Position; plays: Play[]; marks: Mark[]; taps: Tap[]; /** a capture that the opponent could make now, until Undo */ dangers: { from: number; to: number; at: number; until: number }[]; /** check: who attacks the player's king, until a move ends it */ checks: { from: number; to: number; at: number; until: number }[]; /** an End turn that ends the game */ ends: { at: number; until: number; mate: boolean; king: number; by: number }[]; end: Position; tray: 'none' | 'power' | 'cards' | 'turn'; origin: number; ranks: number }
 
 export const FILES = 5, RANKS = 4;
+/** The letters of the pieces that a pawn can become. */
+export const PIECES: Record<number, string> = { 2: 'N', 3: 'B', 4: 'R', 5: 'Q' };
 /** The player has White. */
 export const ME = 0;
 const armKey = (m: Move) => m.via ?? m.power ?? null;
@@ -55,15 +67,22 @@ export const tagOf = (id: PowerName | CardName) => TAG[id] ?? id.toLowerCase();
 /** A king two squares away in a straight line: Darkness and Death Touch reach there, so a refusal shows where that ends. */
 const farStep = (pos: Position, from: number, to: number) => { const dx = Math.abs((to & 7) - (from & 7)), dy = Math.abs((to >> 3) - (from >> 3)); return typeOf(pos.board[from]) === K && Math.max(dx, dy) === 2 && dx !== 1 && dy !== 1; };
 
+/** The enemy figures that attack the king of the side to move. */
+function attackers(rules: GameRules, pos: Position): { by: number[]; king: number } {
+  const king = pos.board.findIndex(c => isKing(c) && colorOf(c) === pos.turn), by: number[] = [];
+  pos.board.forEach((c, sq) => { if (!c || colorOf(c) === pos.turn || isKing(c)) return; const board = new Uint8Array(64); board[king] = pos.board[king]; pos.board.forEach((d, q) => { if (d && (q === sq || colorOf(d) === pos.turn || isKing(d))) board[q] = d; }); if (rules.inCheck({ ...pos, board })) by.push(sq); });
+  return { by, king };
+}
+
 export function rulesOf(clip: Clip): GameRules {
   const mode = clip.mode ?? 'pieces', kings = clip.kings ?? [null, null];
-  return new GameRules(gameConfig('play').rules(mode, [...kings] as [KingChoice | null, KingChoice | null], [[...clip.hand ?? []], [...clip.hand ?? []]]));
+  return new GameRules({ ...gameConfig('play').rules(mode, [...kings] as [KingChoice | null, KingChoice | null], [[...clip.hand ?? []], [...clip.hand ?? []]]), ...clip.classic && { classicChess: true } });
 }
 
 export function compile(clip: Clip): Script {
   const rules = rulesOf(clip), start = rules.fromFen(clip.fen);
   const wrong = (at: number, why: string): never => { throw new Error(`Clip ${clip.id}, ${at} ms: ${why}`); };
-  const plays: Play[] = [], marks: Mark[] = [], taps: Tap[] = [], dangers: Script['dangers'] = [], ends: Script['ends'] = [];
+  const plays: Play[] = [], marks: Mark[] = [], taps: Tap[] = [], dangers: Script['dangers'] = [], ends: Script['ends'] = [], picks: Pick[] = []; let options: Move[] = [];
   let pos = start, armed: string | null = null, selected: number | null = null, chain: { base: Position; from: number; bites: number[] } | null = null;
   const close = (at: number) => { const last = marks.at(-1); if (last && last.to === Infinity) last.to = at; };
   const pool = () => rules.legalMoves(pos).filter(m => !m.pass && armKey(m) === armed);
@@ -104,10 +123,17 @@ export function compile(clip: Clip): Script {
     }
     const square = /^[a-h][1-8]$/.test(spot) ? parseSq(spot) : undefined;
     if (beat[2] === 'no') {
+      if (selected === null || square !== undefined && square !== selected && colorOf(pos.board[square]) === pos.turn && pos.board[square]) { // the king is in check, and this figure cannot help: no dots
+        if (square === undefined || !rules.inCheck(pos) || pool().some(m => m.from === square) || !rules.pseudoMoves(pos).some(m => m.from === square)) wrong(at, `${spot} can move, or it is not check that stops it`);
+        close(at); selected = square!; taps.push({ at, spot, square, no: square }); marks.push({ from: at, to: Infinity, selected: square, moves: [], captures: [], sources: [] }); continue;
+      }
       const from = selected ?? wrong(at, 'no figure is chosen'), goes = (list: Move[]) => list.some(m => m.from === from && targetOf(pos, m) === square);
       if (square === undefined || goes(pool())) wrong(at, `the move to ${spot} is legal`);
       if (!armed && clip.kings && !farStep(pos, from, square!) && !goes(rulesOf({ ...clip, kings: undefined }).legalMoves({ ...pos, haste: undefined }))) wrong(at, `the move to ${spot} is not legal in chess either`);
-      taps.push({ at, spot, square, no: from }); continue;
+      const unsafe = rules.pseudoMoves(pos).find(m => m.from === from && !m.pass && armKey(m) === armed && targetOf(pos, m) === square), danger = unsafe && attackers(rules, { ...rules.makeMove(pos, unsafe), turn: pos.turn });
+      const shut = danger && isKing(pos.board[from]) ? rules.pseudoMoves(pos).filter(m => m.from === from && !m.pass && armKey(m) === armed && !m.captures.length && !m.swap && !pool().some(l => l.from === from && l.to === m.to)).map(m => m.to) : undefined;
+      const frees = !!pos.board[square!] && !armed && !clip.kings && !danger; // as in the match, a tap on an enemy that is no target shows its rule and lets my figure go
+      taps.push({ at, spot, square, no: from, ...danger, shut, ...frees && { frees } }); if (frees) { close(at); selected = null; } continue;
     }
     taps.push({ at, spot, square }); close(at);
     if (spot === 'end') {
@@ -116,6 +142,11 @@ export function compile(clip: Clip): Script {
         if (over === 'checkmate' && rules.inCheck({ ...pos, board: bare })) wrong(at, 'another figure gives this check'); ends.push({ at: at + 250, until: Infinity, mate: over === 'checkmate', king, by }); }
       continue;
     }
+    if (spot === 'accept' && clip.yields) continue; // script-pieces.ts
+    if (spot[0] === '=') { // the new piece of a pawn
+      const move = options.find(m => PIECES[m.promo!] === spot[1]) ?? wrong(at, `the game does not offer ${spot}`); picks.at(-1)!.until = at + 130; options = []; stage(at + 150, move); continue;
+    }
+    if (options.length) wrong(at, 'the game waits for the new piece');
     if (spot === 'undo') {
       const last = plays.at(-1) ?? wrong(at, 'there is no move to undo'); if (!last.mine || last.back || last.bite || taps.some(t => t.spot === 'end' && t.at > last.at)) wrong(at, 'this move cannot be undone');
       const foe = rules.legalMoves(pos).find(m => m.captures.includes(last.move.to)) ?? wrong(at, 'the move that comes back was good'); dangers.push({ from: foe.from, to: last.move.to, at: last.at + last.ms, until: at + 90 });
@@ -137,6 +168,9 @@ export function compile(clip: Clip): Script {
     if (direct) { stage(at + 90, direct); continue; }
     const own = selected, move = own === null ? undefined : moves.find(m => m.from === own && targetOf(pos, m) === square && m.captures.length < 2);
     if (move && moves.some(m => m.from === own && targetOf(pos, m) === square && !m.captures.length !== !move.captures.length)) wrong(at, `${spot} can be captured or pushed, and the game asks which`);
+    if (move?.promo) { // the sheet with the new pieces opens; the pawn waits until one is chosen
+      options = moves.filter(m => m.from === own && m.to === move.to); picks.push({ at, until: Infinity, types: options.map(m => m.promo!), side: start.turn }); continue;
+    }
     if (move) {
       const base = pos; if (move.selfRemove) marks.at(-1)!.pays = true; stage(at + 90, move);
       if (typeOf(base.board[move.from]) === S && move.captures.length) { chain = { base, from: move.from, bites: [square] }; plays.at(-1)!.bite = { from: move.from, to: square }; chainMarks(at, base); }
@@ -157,9 +191,12 @@ export function compile(clip: Clip): Script {
     const { from, bites } = chain!, play = plays.at(-1)!, next = [...new Set(rules.legalMoves(base).filter(m => m.from === from && m.captures.length > bites.length && bites.every((b, i) => m.captures[i] === b)).map(m => m.captures[bites.length]))];
     marks.push({ from: play.at + play.ms, to: Infinity, selected: bites.at(-1)!, moves: [], captures: next, sources: [] }); void at;
   }
+  const states = [{ at: 0, pos: start }, ...plays.map(p => ({ at: p.fresh ? p.at : p.at + p.ms, pos: p.after }))], checks: Script['checks'] = []; // red lines while the player's king stands in check in the player's turn
+  states.forEach((s, i) => { if (s.pos.turn !== start.turn || !rules.inCheck(s.pos)) return; const { by, king } = attackers(rules, s.pos); for (const from of by) checks.push({ from, to: king, at: s.at, until: plays[i]?.at ?? clip.ms }); });
   close(clip.ms); if ((clip.say ?? []).join(' ').split(' ').length > 6) wrong(0, 'more than six words');
   const last = plays.at(-1); if (last && last.at + last.ms > clip.ms - WIPE) wrong(clip.ms, `the last move ends at ${last.at + last.ms}`);
-  return { clip, rules, start, plays, marks, taps, dangers, ends, end: pos, tray: clip.hand ? 'cards' : clip.kings?.[0] ? 'power' : taps.some(t => t.spot === 'end') ? 'turn' : 'none', origin: parseSq(clip.crop), ranks: clip.ranks ?? RANKS };
+  const match = matchOf(clip, rules, start, plays, taps, wrong); if (match.out && marks.length) marks.at(-1)!.to = Math.min(marks.at(-1)!.to, match.out);
+  return { ...match, picks, clip, rules, start, plays, marks, taps, dangers, checks, ends, end: pos, tray: clip.hand ? 'cards' : clip.kings?.[0] ? 'power' : taps.some(t => t.spot === 'end') ? 'turn' : 'none', origin: parseSq(clip.crop), ranks: clip.ranks ?? RANKS };
 }
 /** The end of a clip melts into its start in this time. */
 export const WIPE = 420;
