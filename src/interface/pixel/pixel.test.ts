@@ -29,6 +29,11 @@ it('uses no blur, no round corner and no smooth colour change', () => {
   }
 });
 
+it('takes a frame away in the form that the finished build keeps', () => {
+  // The build turns `border-image: none` into an empty value, so the frame of the sheet below would come back.
+  for (const name of skin) expect(css[name], name).not.toMatch(/border-image:\s*none/);
+});
+
 it('has every file that a sheet names', () => {
   const named = new Set(Object.values(css).flatMap(text => [...text.matchAll(/url\('\.\/([^']+)'\)/g)].map(m => m[1])));
   for (const file of named) expect(existsSync(here + file), file).toBe(true);

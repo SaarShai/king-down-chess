@@ -238,7 +238,7 @@
   & .play-game::after { background: var(--px-oak); border-image: var(--px-frame); }
   /* A phone on its side has little room, so its panel has the frame in small pixels. */
   & .play-game[data-form=compact][data-layout=wide]::after { border-image: url('./parts/frame.webp') 16 / calc(16 * var(--t)) repeat; }
-  & .play-game[data-layout=portrait]::after { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(5 * var(--u)); border-image: none; }
+  & .play-game[data-layout=portrait]::after { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(5 * var(--u)); border-image-source: none; }
   & :is(.play-game .play-turn-buttons > .kd-button, .play-game .play-turn-slip .kd-button)::before { inset: 0; border: 0 solid transparent; border-image: var(--px-plate); background: var(--px-in-plate); filter: none; }
   & :is(.play-game .play-turn-buttons > .kd-button, .play-game .play-turn-slip .kd-button):active::before { border-image: var(--px-plate-down); }
   & .play-game .play-turn-buttons > .kd-button[data-kind=main]::before { background: var(--px-in-bar); border-image: var(--px-bar); }
@@ -247,7 +247,7 @@
   & .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true] { color: var(--p-tan); }
   & .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true]::before { border-image: var(--px-plate-off); background: var(--px-in-plate-off); filter: none; }
   /* Guide is a round button in the tray only (oak/tray.css); beside other buttons it has the iron plate and its word. */
-  & .play-game[data-tray]:not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide]) .play-turn-buttons > .play-book::before { border-image: none; background: var(--px-disc); }
+  & .play-game[data-tray]:not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide]) .play-turn-buttons > .play-book::before { border-image-source: none; background: var(--px-disc); }
   & .play-game .play-turn-buttons > .kd-button .table-icon { filter: none; color: var(--p-gold); }
   & :is(.play-game, .kd-daily-task) .play-menu-button::before { background: var(--px-disc); }
   & .play-game .play-power-coin { background: none; }
