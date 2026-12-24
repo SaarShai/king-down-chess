@@ -73,7 +73,7 @@ function grain(ink: PixelInk, x: number, y: number, size: number, colour: string
 const between = (p: PixelPowers, a: Spot, b: Spot) => ({ x: (b.x - a.x) / p.stage.zoom, y: (b.y - a.y) / p.stage.zoom });
 /** Two puffs run out to the sides of a foot. */
 function puffs(p: PixelPowers, at: Spot, ms: number, far = 20, big = true): void {
-  const reel: Reel = big ? [[1, 40], [2, 50], [3, 50], [4, 80], [5, 60]] : [[1, 60], [4, 70], [5, 60]];
+  const reel: Reel = big ? [[1, 40], [2, 90], [4, 80], [5, 60]] : [[1, 60], [4, 70], [5, 60]];
   if (ms < 0) return;
   for (const side of [-1, 1]) play(p.layers.near(at, 2), 'quake-dust', reel, ms, side * Math.round(far + 10 * ease(ms / 200)), 0, side < 0);
 }
@@ -155,9 +155,9 @@ export function coverOn(p: PixelPowers, kind: CoverKind, body: Body, ms: number,
     const stone = p.layers.floor(floor);
     if (kind === 'holy') {
       // Holy Light falls from above on each friend of the king. Then the stone under them stays lit.
-      const fall = free < 0 ? frameOf([[1, 50], [2, 60], [3, 90], [2, 60], [1, 50]], ms) : -1;
-      stone.light(0, 1, fall > 0 ? 58 : 31, fall > 0 ? 42 : 21, '#ffc93c', (fall > 0 ? .3 + .2 * fall : .55) * (1 - Math.floor(m * 4) / 4));
-      if (fall > 0) stone.beam(0, 0, fall * 6 - 2, 3, 'gold');
+      const fall = free < 0 ? frameOf([[1, 60], [2, 200], [1, 60]], ms) : -1;
+      stone.light(0, 1, fall > 0 ? 58 : 31, fall > 0 ? 42 : 21, '#ffc93c', (fall > 0 ? .35 + .25 * fall : .55) * (1 - Math.floor(m * 4) / 4));
+      play(stone, 'light-shaft', [[0, 60], [1, 200], [2, 60]], free < 0 ? ms : -1);
       if (fall > 1) p.dress(body, 'gold', 4);
     }
     // One quiet ring on the floor. It opens once, then it stands still.
@@ -238,8 +238,9 @@ const iceWall: Scene = {
   draw(c, p) {
     const at = p.square(c.from);
     if (c.t < 200) lie(p.layers.floor(at), 'freeze-floor', [[0, 60], [1, 60], [2, 80]], c.t - 20);
-    c.other = undefined;
-    if (c.hand !== c.me) stream(c, p, at, 200, ICE, FROST);
+    // A friend gets the wall, so nothing flies at it: the cold gathers round it, and the king who calls it turns to ice for a moment.
+    if (c.hand && c.hand !== c.me && c.t < 190) p.dress(c.hand, 'ice', c.t < 110 ? 0 : (c.t - 110) / 11);
+    if (c.hand !== c.me) stream({ ...c, hand: undefined }, p, at, 200, ICE, FROST);
     // The blocks shoot out of the stone: cold light and splinters to all sides.
     flash(p, at, c.t - 215, '#5fe0ff', 'ice', 115, .7);
     fling(p, at, c.t - 215, c.few ? 5 : 11, 120, 34, 'frost', 12);
