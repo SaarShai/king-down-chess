@@ -96,8 +96,7 @@
   --ease-out5: cubic-bezier(.22, 1, .36, 1);
   --ease-in3: cubic-bezier(.32, 0, .67, 0);
   --ease-io3: cubic-bezier(.65, 0, .35, 1);
-  --dur-press-glow: 150ms; --dur-release-glow: 460ms;
-  --dur-press-weight: 170ms; --dur-seal-weight: 260ms; --dur-label-weight: 440ms; --dur-rest-weight: 380ms;
+  --dur-label-weight: 440ms;
   --dur-arm: 200ms; --dur-disarm: 280ms; --dur-ring-glow: 380ms; --ring-stagger: 60ms; --dur-ring-out: 240ms; --dur-halo: 900ms;
   --dur-card-lift: 560ms; --dur-card-travel: 520ms; --dur-card-vanish: 240ms;
   --card-lift: calc(-22px * var(--motion-strength)); --card-scale: calc(1 + .12 * var(--motion-strength));

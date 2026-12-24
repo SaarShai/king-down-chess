@@ -3,8 +3,8 @@
    so no rule here needs !important. Windows high contrast keeps the plain controls. */
 @media (forced-colors: none) { :root:not(#_) {  .play-game {
     --edge: 15px; --drop: calc(44px - 2rem);
-    --oak: radial-gradient(48% 150px at 9% 0, #ff9a3c4d, #0000), radial-gradient(48% 150px at 91% 0, #ff9a3c4d, #0000), linear-gradient(#12060099, #12060000 30px), linear-gradient(#0000 55%, #0d040070), linear-gradient(#3a21148c 0 0), url('./wood.webp') 50% 0 / 352px 704px;
-    --paper: url('./card.webp'); --c: 25px; --cream: #fff2d8; --tan: #f3d9ae;
+    --oak: radial-gradient(48% 150px at 9% 0, #ff9a3c40, #0000), radial-gradient(48% 150px at 91% 0, #ff9a3c40, #0000), linear-gradient(#1206004d, #12060000 30px), var(--g-oak);
+    --paper: url('./card.webp'); --c: 25px; --cream: #fff2d8; --tan: #ffeccb;
   }
   .play-game[data-form=compact] {
     --edge: 10px; --drop: -9px;
@@ -93,11 +93,11 @@
 
   /* BUTTONS: fixed ends, plain middle */
   :is(.play-game .play-turn-buttons > .kd-button, .play-game .play-turn-slip .kd-button) {
-    background: none; box-shadow: none; border-radius: 9px; corner-shape: round; position: relative; isolation: isolate; color: var(--cream);
+    background: none; border-radius: 9px; corner-shape: round; position: relative; isolation: isolate; color: var(--cream);
   }
   :is(.play-game .play-turn-buttons > .kd-button, .play-game .play-turn-slip .kd-button)::before {
     content: ''; position: absolute; inset: 0; width: auto; height: auto; margin: 0; display: block; transform: none; opacity: 1; z-index: -1;
-    box-sizing: border-box; border: 12px solid transparent; border-image: url('./plate.webp') 48 fill / 9px; filter: drop-shadow(0 3px 3px #0b0300c0);
+    box-sizing: border-box; border: 12px solid transparent; border-image: url('./plate.webp') 48 fill / 9px;
   }
   .play-game .play-turn-buttons > .kd-button .table-icon {
     color: #f3c970;
@@ -127,28 +127,27 @@
   .play-game .play-turn-buttons > .kd-button[data-kind=main] .table-icon {
     color: #5a3510;
   }
+  /* End turn: gold and raised when it can go; otherwise it lies flat in the wood, plain iron, like a bolt that is shut */
   .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true] {
-    color: #fbe8c6;
+    --press: .75; --side: #17120f; color: #e2cda6; text-shadow: 0 -1px 1px #000a;
   }
   .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true]::before {
-    filter: saturate(.7) brightness(.5) drop-shadow(0 3px 3px #0b0300c0);
+    border-image: url('./plate.webp') 48 fill / 9px; filter: brightness(.8);
   }
   .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true] .table-icon {
-    color: #e6cfa2;
+    color: #b89a6a;
   }
-  .play-game .play-turn-buttons > .kd-button:active:not([aria-disabled=true]) {
-    translate: 0 2px;
-  }
+  .play-game .play-wait-dots i { background: #ffcf7a; }
   .play-game .play-turn-buttons > .kd-button:focus-visible, .play-game .play-own .kd-button:focus-visible, .play-game .play-menu-button:focus-visible {
     outline: 3px solid #fff2d8; outline-offset: 2px;
   }
   :is(.play-game, .kd-daily-task) .play-menu-button {
-    background: none; box-shadow: none; border-radius: 50%; color: var(--cream); isolation: isolate; overflow: visible;
+    background: none; border-radius: 50%; color: var(--cream); isolation: isolate; overflow: visible;
   }
   .play-game .play-menu-button { position: relative; }
   :is(.play-game, .kd-daily-task) .play-menu-button::before {
     content: ''; display: block; position: absolute; z-index: -1; inset: 0; width: auto; height: auto; margin: 0; opacity: 1; transform: none; border: 0;
-    background: url('./disc.webp') 50% / 100% 100% no-repeat; filter: drop-shadow(0 3px 3px #000a);
+    background: url('./disc.webp') 50% / 100% 100% no-repeat;
   }
 
   /* the king's power: a brass medal around his own emblem */
@@ -208,11 +207,12 @@
   .play-game .play-own .play-card .play-card-unavailable > * {
     opacity: 0;
   }
+  .play-game .play-own .play-card { touch-action: pan-y pinch-zoom; }
   .play-game .play-own .play-card[aria-pressed=true] {
-    transform: translateY(-6px);
+    transform: translateY(calc(var(--arm-progress, 1) * -6px));
   }
   .play-game .play-own .play-card[aria-pressed=true]::after {
-    filter: drop-shadow(0 0 1px #ffd873) drop-shadow(0 0 2px #ffd873) drop-shadow(0 0 7px #ffc04a) drop-shadow(0 9px 8px #0009);
+    filter: drop-shadow(0 0 1px #ffd873) drop-shadow(0 0 1px #ffd873) drop-shadow(0 0 1px #7a4a10) drop-shadow(0 10px 8px #000b);
   }
 
   /* rival on oak (desktop, landscape phone) */
@@ -305,7 +305,8 @@
   .play-game .play-clock[data-running=false][data-low=true] .play-clock-time { color: #e6a28e; }
 
   /* the last move, too, is written in warm ink */
-  .play-game .play-reader:not([data-floating=true]) { --silver: var(--tan); }
+  .play-game .play-reader:not([data-floating=true]) { --silver: var(--tan); --honey: #ffe0a0; }
+  .play-game :is(.play-own, .play-turn-slip) { --silver: var(--tan); --honey: #ffe0a0; }
 
   /* the narrowest cards: a two-word name keeps the paper behind it */
   .play-game .play-own .play-card [data-button-label] { background: none; }

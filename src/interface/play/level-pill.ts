@@ -2,7 +2,8 @@ import { choiceGroup } from '../ui/kit.js';
 import { LEVELS } from './new-game';
 import type { Level } from './saved';
 import { text } from './texts';
-import { at, burst, edgeLight, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
+import { onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
+import { notch } from './fx/slides';
 
 export function levelPill(value: Level, describe: (value: Level) => string, onChange: (value: Level) => void): HTMLElement {
   const pill = choiceGroup('Difficulty', LEVELS.map(level => ({ value: level, label: text[level] })), value);
@@ -13,24 +14,24 @@ export function levelPill(value: Level, describe: (value: Level) => string, onCh
   const line = document.createElement('p'); line.className = 'level-line'; line.setAttribute('aria-live', 'polite');
   track.prepend(thumb); pill.append(line);
 
-  let current = LEVELS.indexOf(value), glide: Effect | undefined, cue: Effect | undefined, sheen: Effect | undefined;
-  let note: Effect | undefined, sparks: Effect | undefined, edge: Effect | undefined;
+  let current = LEVELS.indexOf(value), glide: Effect | undefined, note: Effect | undefined;
   // `left`/`width`: the track box, read once on pointerdown. `last`: the latest sample, for the release velocity.
   let drag: { id: number; x: number; stop: number; active: boolean; left: number; width: number; last: { t: number; x: number }; v: number } | null = null;
-  const spring = new Spring(current, 340, 17);
+  const spring = new Spring(current, 620, 34);
   const show = (level: Level) => { pill.dataset.level = String(LEVELS.indexOf(level) + 1); line.textContent = describe(level); };
-  const move = (x: number, stretch = 0) => {
-    thumb.style.transform = `translateX(${x * 100}%) scaleX(${1 + stretch})`;
+  const move = (at: number) => {
+    const x = Math.max(0, Math.min(LEVELS.length - 1, at)); // the channel ends here
+    pill.dataset.under = String(Math.round(x) + 1);
+    thumb.style.transform = `translateX(${x * 100}%)`;
     thumb.style.setProperty('--pill-warmth', `${Math.min(100, Math.max(0, x - 1) * 100)}%`);
   };
-  const clearSheen = () => thumb.style.removeProperty('--pill-sheen');
-  const rest = () => { spring.snap(current); thumb.style.removeProperty('transform'); thumb.style.removeProperty('--pill-warmth'); };
+  const rest = () => { spring.snap(current); delete pill.dataset.under; thumb.style.removeProperty('transform'); thumb.style.removeProperty('--pill-warmth'); };
   const settle = () => {
     glide?.cancel();
     spring.to = current;
     glide = onFrame(dt => {
       if (!pill.isConnected) return false;
-      move(spring.step(dt), Math.min(.045, Math.abs(spring.v) * .004));
+      move(spring.step(dt));
       if (spring.still) return false;
     }, rest);
   };
@@ -39,24 +40,15 @@ export function levelPill(value: Level, describe: (value: Level) => string, onCh
     const next = (event as CustomEvent<{ value: Level }>).detail.value, stop = LEVELS.indexOf(next);
     if (current === stop) { settle(); return; }
     current = stop;
-    cue?.cancel(); sheen?.cancel(); note?.cancel(); edge?.cancel(); sparks?.cancel(); clearSheen();
+    note?.cancel();
     show(next); onChange(next); settle();
-    sound(stop === 0 ? 'tick' : stop === 1 ? 'clink' : 'fire');
-    pulse(stop === 0 ? 'tick' : stop === 1 ? 'light' : 'heavy');
+    sound('clink', { volume: .34, pitch: .96 - stop * .05 }); pulse('tick');
     if (reducedMotion()) return;
     line.style.opacity = '0';
     note = tween(160, k => {
       line.style.opacity = String(k);
       line.style.transform = `translateY(${5 * (1 - k)}px)`;
     }, { done: () => { line.style.removeProperty('opacity'); line.style.removeProperty('transform'); } });
-    cue = later(130, () => {
-      if (!pill.isConnected || reducedMotion()) return;
-      sheen = tween(340, k => thumb.style.setProperty('--pill-sheen', `${-30 + k * 160}%`), { curve: ease.io3, done: clearSheen });
-      if (stop === 2) {
-        edge = edgeLight(track, { ms: 600, width: 2 });
-        sparks = burst('sparks', at(thumb, .5, 0), { ms: 900, count: 10, rise: 70 });
-      }
-    });
   });
 
   track.addEventListener('pointerdown', event => {
@@ -80,10 +72,10 @@ export function levelPill(value: Level, describe: (value: Level) => string, onCh
       drag.v = drag.v * .3 + .7 * sample;
     }
     drag.last = { t: event.timeStamp, x: event.clientX };
-    if (stop !== drag.stop) { drag.stop = stop; sound('tick'); pulse('tick'); }
-    // The thumb is the finger: 1:1, no magnet toward a stop. Past an end it stretches a little.
-    spring.snap(x);
-    move(x, reducedMotion() ? 0 : -Math.min(.045, Math.abs(position - x) * .09));
+    if (stop !== drag.stop) { drag.stop = stop; sound('tick', { volume: .3, pitch: .95 }); pulse('tick'); }
+    // The thumb follows the finger, and each place holds it a little.
+    spring.snap(notch(x));
+    move(spring.x);
   });
   track.addEventListener('pointerup', event => {
     if (drag?.id !== event.pointerId) return;

@@ -1,5 +1,5 @@
 import { button, setButtonState } from './kit.js';
-import { ease, onFrame, pulse, reducedMotion, shake, sound, Spring, tween, type Effect } from '../play/fx';
+import { ease, onFrame, reducedMotion, shake, sound, tween, type Effect } from '../play/fx';
 
 /** Keep one position for each action as its state changes. */
 export function turnControls(labels: { undo: string; finish: string }, actions: { undo(): void; finish(): void; refusedFinish?(): void }) {
@@ -19,31 +19,15 @@ export function turnControls(labels: { undo: string; finish: string }, actions: 
   const dots = document.createElement('span'); dots.className = 'play-wait-dots'; dots.setAttribute('aria-hidden', 'true');
   dots.append(...Array.from({ length: 3 }, () => document.createElement('i')));
   finish.append(dots); buttons.append(undo, finish); element.append(slip, buttons);
-  let sheen: Effect | undefined, press: Effect | undefined, waiting: Effect | undefined;
-  const sink = new Spring(1, 620, 22);
-  const animatePress = () => {
-    if (press || reducedMotion()) return;
-    press = onFrame(dt => {
-      const scale = Math.max(.95, sink.step(dt));
-      finish.style.transform = `translateY(${40 * (1 - scale)}px) scale(${scale})`;
-      if (!finish.isConnected || sink.still) return false;
-    }, () => { press = undefined; if (reducedMotion() || sink.to === 1) finish.style.transform = ''; });
-  };
+  let sheen: Effect | undefined, waiting: Effect | undefined;
   element.addEventListener('click', event => {
     const control = (event.target as Element).closest<HTMLButtonElement>('button');
     if (!control) return;
     if (control.getAttribute('aria-disabled') === 'true') {
       sound('no'); shake(control, { amplitude: 3, ms: 200 });
       if (control === finish) actions.refusedFinish?.();
-    } else if (control === finish && event.detail === 0) { sound('press'); pulse('light'); }
+    }
   }, true);
-  finish.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || finish.getAttribute('aria-disabled') === 'true') return;
-    sound('press'); pulse('light');
-    sink.to = .95; animatePress();
-  });
-  const release = () => { sink.to = 1; animatePress(); };
-  for (const name of ['pointerup', 'pointercancel', 'pointerleave']) finish.addEventListener(name, release);
   return { element, buttons, line, state, help, undo, finish, setSlip(title: string, detail: string, cancel?: HTMLButtonElement) {
     if (entry.textContent !== title) entry.textContent = title;
     if (consequence.textContent !== detail) consequence.textContent = detail;
@@ -66,6 +50,8 @@ export function turnControls(labels: { undo: string; finish: string }, actions: 
         }, { curve: ease.io3 });
       }
     }
+    // The bolt is thrown: the bar stays down and turns to iron (oak/match.css) until the turn comes back.
+    if (mode === 'wait' && finish.dataset.turnState === 'ready' && !data.silent) sound('clink', { volume: .4, pitch: .7 });
     finish.dataset.turnState = mode;
     if (mode !== 'wait') waiting?.finish();
     else if (!waiting && !reducedMotion()) waiting = onFrame((_, now) => {
