@@ -399,4 +399,75 @@ body:has(.guide-dialog[open] .field-guide[data-brief]) .seal-table :is(.seal-rep
   .field-guide[data-brief] .fg-identity h2 { font-size: 1rem; }
   .field-guide[data-brief] .fg-cost { font-size: .94rem; }
   .field-guide[data-brief] .fg-headline, .field-guide[data-brief] .fg-watch { line-height: 1.06; }
+  /* No room for a whole line here; Practice and All topics show it. */
+  .field-guide[data-brief] .fg-one { display: none; }
+}
+.fg-one { margin-top: .6rem; }
+
+/* The demonstration is the page. The directory and the full text open independently. */
+.field-guide .fg-choose, .field-guide .fg-return { display: none; }
+.fg-more { grid-column: 1; grid-row: 2; order: 2; }
+.fg-more summary {
+  min-height: 44px; padding-block: 10px; cursor: pointer; color: #774316;
+  font-weight: 700; border-top: 1px solid #bd986f80;
+}
+.fg-more .fg-watch { border: 0; padding: 0; }
+.fg-spread:has(.fg-more) {
+  & .fg-demo { display: flex; flex-direction: column; gap: 12px; }
+  & .fg-demo-body { order: -1; margin-top: 0; }
+  & .fg-demo-choices { width: 100%; }
+  & .fg-identity { align-items: center; }
+  & .fg-headline { font-weight: 500; }
+}
+@media (max-width: 46em) {
+  .field-guide .fg-spread:has(.fg-more) {
+    &:not([data-browse]) .fg-rail, &[data-browse] .fg-folio { display: none; }
+    & .fg-choose, &[data-browse] .fg-return {
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    & .fg-choose { color: #744011; padding-inline: 5px; }
+    & :is(.fg-choose,.fg-return) svg { width: 16px; height: 16px; }
+    &[data-browse] .fg-rail {
+      grid-template-columns: repeat(3,minmax(0,1fr)); max-height: none; flex: 1; gap: 6px;
+    }
+    & .fg-rail button { align-content: center; gap: 6px; }
+    & .fg-rail strong { font-size: min(1.07rem,5vw); }
+    & .fg-rail img { display: block; height: clamp(48px,11dvh,100px); }
+    & .fg-detail-body { padding: clamp(12px,4vw,20px); gap: clamp(10px,2dvh,18px); }
+    & .fg-demo-choices { grid-template-columns: auto auto 1fr; gap: 8px; }
+    & .fg-demo-choices button { padding-inline: min(3.5vw,16px); }
+    & .fg-plate { width: 4.2rem; height: 4.6rem; }
+    & .fg-identity { gap: 8px; }
+    & .fg-identity h2 { font-size: min(6vw,1.65rem); }
+    & .fg-headline { font-size: 1.16rem; }
+    & .fg-board { width: min(100%,44dvh); }
+  }
+}
+@media (max-width: 46em) and (max-height: 660px) {
+  .field-guide .fg-spread:has(.fg-more) {
+    & .fg-plate { display: none; }
+    & .fg-detail-body, & .fg-identity, & .fg-demo, & .fg-demo-body { gap: 4px; }
+    & .fg-detail-body { padding: 4px 10px; }
+    & .fg-headline { font-size: 1rem; }
+    & .fg-board { width: min(100%, 40dvh); }
+    & .fg-demo-choices button { padding-inline: 6px; }
+  }
+}
+@media (min-width: 46.01em) {
+  .fg-detail-body:has(.fg-more) {
+    grid-template-rows: auto 1fr; align-content: center; gap: 18px 40px;
+    & .fg-demo { grid-area: 1 / 2 / 3; }
+    & .fg-plate { width: 100%; height: clamp(100px,24dvh,224px); }
+    & .fg-plate img { width: 40%; }
+    & .fg-plate img + img { margin-left: -9%; }
+    & .fg-headline { font-size: 1.4rem; }
+    & .fg-identity { gap: 16px; }
+  }
+}
+@media (min-width: 46.01em) {
+  .fg-folio:has(.fg-more) { align-content: safe center; }
+}
+@media (max-width: 46em) {
+  .field-guide .fg-spread:has(.fg-more) .fg-demo-choices button { padding-inline: min(2.6vw,12px); }
+  .field-guide .fg-spread:has(.fg-more) .fg-folio { align-content: safe center; }
 }

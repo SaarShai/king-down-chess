@@ -365,22 +365,25 @@ try {
     if (viewport.width === 1280) {
       await hit44(page, '.home-learn', 'Home Learn');
       await hit44(page, '.home-quick', 'Play the Archer exercise');
-      await hit44(page, '.home-practice', 'Home Practice');
+      assert.equal(await page.locator('.home-practice, .home-guide').count(), 0, 'Learn is the one door to the exercises and the Guide');
       // Learn opens the map while an opening puzzle is still to do.
       await page.locator('.home-learn').click();
       await page.locator('.kd-learn-map').waitFor({ timeout: 15_000 });
       assert.equal(new URL(page.url()).hash, '#learn');
       await page.goBack();
       await page.waitForFunction(() => document.querySelector('.play-home') && !document.querySelector('[class*="kd-learn"]'));
-      // Practice opens the first shot on the match board. The player takes it back and leaves.
-      await page.getByRole('button', { name: 'Practice', exact: true }).click();
+      // PLAY opens the first shot on the match board for a new player. The player takes it back and leaves.
+      await page.locator('.home-quick').click();
       await exerciseOn(page, 'shot');
       await step(page, 'd5');
       await step(page, 'd7');
       assert.doesNotMatch(await labelOf(page, 'd7'), /Queen/, 'the shot is on the board');
       await undo(page);
       assert.match(await labelOf(page, 'd7'), /Queen/, 'Undo brings the Queen back');
-      await page.getByRole('button', { name: 'Home', exact: true }).click();
+      // The strip has Skip in the place of Home. Home is in the Menu.
+      assert.equal(await page.getByRole('button', { name: 'Skip to the battle', exact: true }).count(), 1, 'the first shot has Skip');
+      await page.getByRole('button', { name: 'Menu', exact: true }).click();
+      await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: 'Home', exact: true }).click();
       await page.waitForFunction(() => document.body.dataset.page === 'home' && !document.querySelector('.play-game'));
       assert.equal((await saveWrites(page)).length, 0, 'an unfinished shot does not write a match');
       assert.equal(await page.evaluate(k => localStorage.getItem(k), KEY), null, 'no unearned progress');
@@ -397,7 +400,7 @@ try {
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: 'Guide', exact: true }).click();
       await page.getByRole('dialog', { name: 'Guide' }).waitFor();
-      note('Home has Practice and Learn. The board has Guide. Menu has Piece names and Resign.');
+      note('Home has PLAY and Learn. The board has Guide. Menu has Piece names and Resign.');
     }
     await context.close();
   }
@@ -410,12 +413,17 @@ try {
     await page.locator('.kd-learn-map').waitFor();
     const map = await page.evaluate(() => {
       const r = document.querySelector('.kd-learn-map').getBoundingClientRect(), scrim = document.querySelector('.kd-learn-scrim');
-      return { top: r.top, bottom: r.bottom, page: document.scrollingElement.scrollHeight - innerHeight, scrim: scrim.scrollHeight - scrim.clientHeight, seals: document.querySelectorAll('.kd-learn-map .kd-learn-seal').length, locked: document.querySelectorAll('.kd-learn-map .kd-learn-seal:disabled').length };
+      const home = [...document.querySelectorAll('.kd-learn-map .kd-gauntlet-actions button')].at(-1).getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, home: home.bottom, page: document.scrollingElement.scrollHeight - innerHeight, scrim: scrim.scrollHeight - scrim.clientHeight,
+        acts: document.querySelectorAll('.kd-learn-map .kd-learn-act:not(.kd-learn-guide)').length, shelf: [...document.querySelectorAll('.kd-learn-map .kd-learn-tile')].map(tile => tile.textContent),
+        seals: document.querySelectorAll('.kd-learn-map .kd-learn-seal').length, locked: document.querySelectorAll('.kd-learn-map .kd-learn-seal:disabled').length };
     });
-    assert.ok(map.top >= 0 && map.bottom <= 667, `the map fits the screen (${map.top} to ${map.bottom})`);
-    assert.deepEqual([map.page <= 0, map.scrim <= 0, map.seals, map.locked], [true, true, 22, 21], `the map: ${JSON.stringify(map)}`);
+    assert.ok(map.top >= 0 && map.bottom <= 667 && map.home <= map.bottom, `the map and its Home button fit the screen (${JSON.stringify(map)})`);
+    // A locked act is not on the map. The shelf shows the pieces, kings and cards in its place.
+    assert.deepEqual([map.page <= 0, map.scrim <= 0, map.acts, map.seals, map.locked, map.shelf], [true, true, 1, 8, 7, ['Pieces', 'Kings', 'Cards']], `the map: ${JSON.stringify(map)}`);
+    assert.match(await page.locator('.kd-learn-map .kd-gauntlet-tag').innerText(), /0\/22/);
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Start', 'the focus is on Start');
-    note('375x667: the map shows 3 acts and 22 seals (1 open, 21 locked) with no scroll; the focus is on Start');
+    note('375x667: the map shows Act I with 8 seals (1 open, 7 locked), the shelf with Pieces, Kings and Cards, and Home, with no scroll; the focus is on Start');
     await hit44(page, '.kd-learn-map .kd-learn-seal', '375x667 map');
     note('375x667: the open map seal has a tap area of 44 px or more (elementFromPoint); a locked seal takes no tap');
     await shot(page, '01-map-375.png');
@@ -585,10 +593,17 @@ try {
     await settle(page);
     const beforeLearn = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
     await page.getByRole('button', { name: 'Home', exact: true }).click();
-    // The opening puzzles are done, so Learn goes on with the next puzzle of the campaign.
+    // Learn opens its map also when the opening puzzles are done: the Guide is two presses from Home, and so is the next puzzle.
     await page.locator('.home-learn').click();
-    await puzzleOn(page, 0);
+    await page.locator('.kd-learn-map').waitFor();
     assert.equal(new URL(page.url()).hash, '#learn');
+    await page.locator('.kd-learn-map').getByRole('button', { name: 'Pieces', exact: true }).click();
+    await page.locator('.field-guide').waitFor();
+    await page.goBack();
+    await page.locator('.kd-learn-map').waitFor();
+    assert.equal(await page.locator('.kd-learn-scrim').count(), 1, 'Back from the Guide opens one map');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await puzzleOn(page, 0);
     const priorWrites = await saveWrites(page);
     const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
     const afterLearn = JSON.parse(saved);
@@ -626,7 +641,7 @@ try {
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved, 'Back and Forward preserve the local save');
     assert.deepEqual(await saveWrites(page), priorWrites, 'practice does not write the local game');
     assert.equal(await page.locator('.kd-learn-hud').count(), 1, 'only one puzzle is active');
-    note('390x844: Moves opens from Menu. Learn on Home opens the next puzzle. Learn map opens the map. Back opens the map, then Home. Forward opens the Learn map and Start works. The local save is intact');
+    note('390x844: Moves opens from Menu. Learn on Home opens the map, with the Guide and the next puzzle one press away. Learn map opens the map. Back opens the map, then Home. Forward opens the Learn map and Start works. The local save is intact');
 
     await page.locator('.kd-learn-hud').getByRole('button', { name: 'Learn map', exact: true }).click();
     await page.locator('.kd-learn-map').getByRole('button', { name: 'Home', exact: true }).click();

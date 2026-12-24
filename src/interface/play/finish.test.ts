@@ -24,9 +24,9 @@ const resourceLimit: Record<string, RegExp> = {
   Sacrifice: /pawns into a piece (you|it) lost \(not a Guard\)/, March: /2 squares from any rank.*both must be empty/, Leap: /[Jj]ump a Rook, Bishop or Queen over (your|its) own pawns/,
   HolyLight: /No pawn checks (your|Bot’s) king\..*on its 4 sides cannot be captured/, Mercy: /moves 1–2\. Captures: pawn, Guard\. Only pawns capture neighbours/,
   DeathTouch: /captures without moving.*2 ahead or back if clear/, Darkness: /[Kk]ing moves 1–2\..*also step diagonally; capture only straight/,
-  Salvation: /lost piece \(not a pawn or Guard\).*back rank/, MirrorB: /that card stays/,
+  Salvation: /lost piece \(not a pawn or Guard\).*first row/, MirrorB: /that card stays/,
   Firewall: /No enemy capture next turn.*pushes and checkmate still work/, EarthQuake: /Kings and pieces with no room stay/,
-  Burn: /like a queen on d4, e4, d5, e5.*no pawn, Guard or king/, FireStarter: /enemy back rank.*no pawn, Guard or king/,
+  Burn: /like a queen on d4, e4, d5, e5.*no pawn, Guard or king/, FireStarter: /enemy’s first row.*no pawn, Guard or king/,
   Control: /capture like your piece beside it.*no pawn or king/, Rally: /different pieces.*neither move captures/,
   MorphP: /Knight or Bishop.*stays/, Mimic: /like another type.*no capture.*no pawn or king/, Vault: /Rook, Bishop or Queen over exactly one piece/,
   Curse: /one square.*no king, no pawn onto rank 1 or 8/, SkyLift: /two of (your|its) pieces of different types.*no pawn or king/,
@@ -61,7 +61,7 @@ it('V3: an expired Firewall gives one count for each source', () => {
   const demo = diagramFor({ kind: 'card', id: 'Firewall' }), before = demo.frames[0].after;
   const after = { ...before, marks: undefined }, move = { from: 0, to: 0, captures: [], pass: true as const };
   expect(effectEndLines(demo.rules, before, move, after)).toEqual(['Firewall ends for 3 of your pieces.']);
-  expect(effectEndLines(demo.rules, before, move, after, 1)).toEqual(["Firewall ends for 3 of the opponent's pieces."]);
+  expect(effectEndLines(demo.rules, before, move, after, 1)).toEqual(["Firewall ends for 3 of the rival's pieces."]);
 });
 afterEach(() => vi.unstubAllGlobals());
 it('T3: the Symbols hint uses the existing once-only store and Reset hints', () => {

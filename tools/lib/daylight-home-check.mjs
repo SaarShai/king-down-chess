@@ -10,6 +10,21 @@ export async function openFriendSetup(page) {
   await setupTable(page).getByRole('radio', { name: 'Friend', exact: true, checked: true }).waitFor();
 }
 
+/**
+ * The clock, the powers and the cards of a Bot game share one fold (setup-table.ts). It is shut when New game opens and names what is on.
+ * It is a <details>, so nothing inside it is in the accessibility tree until this press.
+ */
+export async function openOptions(setup, on = 'Off') {
+  const fold = setup.locator('.setup-options'), title = fold.locator(':scope > summary');
+  assert.equal(await fold.evaluate(node => node.open), false, 'the fold is shut at first');
+  assert.equal((await title.innerText()).replace(/\s+/g, ' ').trim(), `Clock, powers and cards ${on}`, 'the fold says what is on');
+  assert.equal(await setup.getByRole('switch').count(), 0, 'a shut fold shows no switch');
+  const { height } = await title.boundingBox();
+  assert.ok(height >= 44, `the fold is a 44 px target: ${height}`);
+  await title.click();
+  await setup.getByRole('switch', { name: 'Powers', exact: true }).waitFor();
+}
+
 export async function checkDaylightSetup(browser, origin) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
   const errors = trapErrors(page);
@@ -21,18 +36,26 @@ export async function checkDaylightSetup(browser, origin) {
     const mvpSetup = setupTable(page);
     await mvpSetup.getByRole('button', { name: 'Start game', exact: true }).waitFor();
     assert.equal(await mvpSetup.getByRole('button', { name: 'Opponent', exact: true }).count(), 0);
-    // New Game groups Powers and Cards under Add powers & cards on a first visit.
+    // New Game puts the clock, Powers and Cards in one fold. A first visit has all three off, and each switch changes alone.
+    await openOptions(mvpSetup);
     assert.equal(await mvpSetup.getByRole('button', { name: 'More options', exact: true }).count(), 0);
     assert.equal(await mvpSetup.getByRole('radiogroup', { name: 'Your side' }).count(), 0);
-    await mvpSetup.getByRole('button', { name: 'Add powers & cards', exact: true }).click();
-    for (const name of ['Powers', 'Cards']) {
-      assert.equal(await mvpSetup.getByRole('switch', { name, exact: true }).getAttribute('aria-checked'), 'true');
+    const value = async () => (await mvpSetup.locator('.setup-options > summary > :nth-child(2)').innerText()).trim();
+    for (const [name, other, on] of [['Powers', 'Cards', 'Powers'], ['Cards', 'Powers', 'Powers, Cards']]) {
+      const toggle = mvpSetup.getByRole('switch', { name, exact: true }), before = await mvpSetup.getByRole('switch', { name: other, exact: true }).getAttribute('aria-checked');
+      assert.equal(await toggle.getAttribute('aria-checked'), 'false', `${name} is off on a first visit`);
+      await toggle.click();
+      assert.equal(await toggle.getAttribute('aria-checked'), 'true');
+      assert.equal(await mvpSetup.getByRole('switch', { name: other, exact: true }).getAttribute('aria-checked'), before, `${name} leaves ${other} alone`);
+      assert.equal(await value(), on, 'the fold names what is on');
     }
     // Viewing the 11 fair-band cards preserves the player's choice in either state.
     const cards = mvpSetup.getByRole('switch', { name: 'Cards', exact: true });
     for (const checked of ['true', 'false']) {
       if (checked === 'false') await cards.click();
-      await mvpSetup.getByRole('button', { name: 'View cards', exact: true }).click();
+      // With Cards on, the four cards of the deal lie under the switch: they open the same list as View.
+      assert.equal(await mvpSetup.locator('.setup-card-strip .setup-card-tile').count(), checked === 'true' ? 4 : 0);
+      await mvpSetup.locator('.setup-feature-edit').and(mvpSetup.getByRole('button', { name: 'View cards', exact: true })).click();
       await mvpSetup.locator('.setup-sheet .card-gallery').waitFor();
       assert.equal(await mvpSetup.locator('.gallery-card').count(), 11);
       assert.equal(await mvpSetup.locator('[data-focus="cards-sheet-switch"]').getAttribute('aria-checked'), checked);
@@ -53,7 +76,7 @@ export async function checkDaylightSetup(browser, origin) {
     assert.equal(await level.getByRole('radio', { name: 'Fierce' }).getAttribute('aria-checked'), 'true');
     await level.getByRole('radio', { checked: true }).press('Home');
     assert.equal(await level.getByRole('radio', { name: 'Friendly' }).getAttribute('aria-checked'), 'true');
-    await setup.getByRole('button', { name: /^You · White\. Change king$/ }).click();
+    await setup.getByRole('button', { name: 'You (White). Change king', exact: true }).click();
     const shadow = setup.locator('[data-focus="opponent"] .setup-figure img');
     // With Powers on, the Bot's seat shows its random king; a change of your king leaves it.
     await setup.locator('[data-king="Flame"]').click();
@@ -61,6 +84,9 @@ export async function checkDaylightSetup(browser, origin) {
     await setup.locator('[data-king="Frost"]').click();
     assert.equal(await shadow.getAttribute('src'), unknown);
     await page.keyboard.press('Escape');
+    // A king with a power turns Powers on, and the line under the kings says so.
+    assert.match(await setup.locator('.king-change').innerText(), /^Your Frost King needs Powers, so Powers are on\. /);
+    await openOptions(setup, 'Powers');
     assert.equal(await setup.getByRole('switch', { name: 'Powers', exact: true }).getAttribute('aria-checked'), 'true');
     // The Cards box opens the card pool; the popup switch turns cards on.
     await setup.getByRole('button', { name: 'Edit cards', exact: true }).click();

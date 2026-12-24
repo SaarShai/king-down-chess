@@ -5,13 +5,14 @@ import { kingDisplayName } from '../../king-label';
 import { DEAL_CARDS, POOL_KINDS } from '../../match/setup';
 import { RELEASED_CARDS } from '../../content/cards';
 import { cardCost, cardText, powerText, POWER_NAME, usesAllowed } from '../../powers-ui';
-import type { CardName, KingChoice } from '../../rules/rules';
+import { PLAIN_KINGS, type CardName, type KingChoice } from '../../rules/rules';
 import { nameSearch, sendPersonLink, type PersonHost } from '../people/screens/person';
 import { nameSheet, signInSheet } from '../people/screens/sign-in';
 import type { PeopleSheet } from '../people/screens/sheet';
 import { ObsoleteAction } from '../people/server';
 import { cardSummary, homeText, type Art } from './home';
 import { levelPill } from './level-pill';
+import './oak/rivals.css';
 import { ms } from './motion';
 import { at, burst, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
 import { previewRules, cardLocked, changeDraft, customSetupEnabled, DOUBLE_KINDS, FAIR_BAND_CARDS, kingChoices, rollBotKing, mvpOptions, mvpPanel, onlinePanelOptions, poolLetters, poolLocked, restorePanel, selectCard, selectPiece, shownKing, type GameOptions, type NewGameDraft, type PanelMemory } from './new-game';
@@ -81,7 +82,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   const swap = el('p', 'king-change'); swap.setAttribute('role', 'status');
   const start = button(homeText.startGame, { kind: 'main', onPress: () => ask(start, false) });
   // The battle of the first visit stays in reach here. It leaves the choices of this panel as they are.
-  const short = keyed(button('Short battle', { onPress: () => ask(short, true) }), 'battle');
+  // The short battle is always against the Shadow King, whoever the chosen rival is: the button says so.
+  const short = keyed(button('Short battle vs Shadow King', { onPress: () => ask(short, true) }), 'battle');
   let battle = false;
   const low = typeof matchMedia === 'function' ? matchMedia('(min-aspect-ratio: 5/4) and (max-height: 500px)') : undefined;
   const turned = () => draw();
@@ -117,6 +119,11 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   let poolSelected = custom && saved?.section === 'pieces', poolOpen = false, cardOpen: CardName | null = null;
   // Once expanded, the disclosure stays open for this panel.
   let unfolded = false;
+  // A rival with a power turns Powers on for both sides: say so once, in one short line (lead, 24 December).
+  // A king that needs Powers turns them on for both sides: say so in one line; going back to the king before turns them off.
+  let poweredBy: { own: boolean; king: KingName; choice: KingChoice | null | undefined } | null = null;
+  /** With Cards on, a king without an always-on power cannot play: it stays greyed, with this reason, and is not chosen. */
+  const noCards = (king: KingName) => hasCards(draft.setup) && !kingChoices('both').some(k => k.king === king) ? 'Not with cards. Turn Cards off to face this king.' : '';
   const setOptions = (change: Partial<GameOptions>) => edit({ options: { ...draft.options, ...change } });
   const edit = (change: Parameters<typeof changeDraft>[1]) => {
     cancelPerson();
@@ -185,13 +192,45 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     speedValue.textContent = !preset || preset === 'off' ? 'Off' : SPEED_TIMES[preset].words;
   };
   speedTitle.append(el('span', '', 'Your clock'), speedValue, icon('down'));
-  speedChoices.addEventListener('kd-change', syncSpeed);
+  speedChoices.addEventListener('kd-change', () => { syncSpeed(); draw(); });
   speed.append(speedTitle, speedChoices, speedLine);
   speed.addEventListener('toggle', () => {
     if (speed.open) speed.scrollIntoView({ block: 'nearest' });
   });
   syncSpeed();
+  // Three choices that most games do not need share one fold: the clock, the powers and the cards.
+  const options = el('details', 'setup-options'), optionsTitle = el('summary'), optionsValue = el('span');
+  optionsTitle.append(el('span', '', 'Clock, powers and cards'), optionsValue, icon('down'));
+  options.append(optionsTitle);
+  options.addEventListener('toggle', () => { if (options.open) options.scrollIntoView({ block: 'end' }); });
   controls.prepend(level, speed);
+
+  const seatKing = (own: boolean) => draft.game.rules.kings[own ? draft.player : draft.player ^ 1]?.king ?? PLAIN_KINGS[own ? 0 : 1];
+  /** One rule for both seats. No switch changes alone: with Cards on, a king that cannot play with cards is refused. */
+  function pickKing(own: boolean, king: KingName, power?: PowerName): boolean {
+    if (noCards(king)) return false;
+    const cards = hasCards(draft.setup), key = own ? 'king' : 'opponentKing';
+    if (own) plain = false; else botRandom = false;
+    if (poweredBy && poweredBy.own === own && king === poweredBy.king && !power) {
+      const { choice } = poweredBy;
+      poweredBy = null;
+      edit({ setup: typeOfFlags(false, cards), options: { ...draft.options, [key]: choice } });
+      draw();
+      return true;
+    }
+    const legal = kingChoices(cards ? 'both' : 'powers').filter(k => k.king === king);
+    if (!legal.length) return false;
+    if (!hasPowers(draft.setup)) poweredBy = { own, king: seatKing(own), choice: draft.options[key] };
+    edit({ setup: typeOfFlags(true, cards), options: { ...draft.options, [key]: legal.find(k => k.power === power) ?? legal[0] } });
+    draw();
+    return true;
+  }
+  const ORDER: KingName[] = ['Flame', 'Frost', 'Shadow', 'Mud', 'Stratus', 'Spirit'];
+  /** A swipe on a king steps to the next king that can play now, greyed kings left out. */
+  function stepKing(own: boolean, step: 1 | -1) {
+    const from = ORDER.indexOf(seatKing(own));
+    for (let i = 1; i < ORDER.length; i++) if (pickKing(own, ORDER[(from + step * i + ORDER.length * i) % ORDER.length])) { pulse('light'); return; }
+  }
 
   function openControl(label: string, name: Choice, className = '') {
     const node = keyed(button(label, { onPress: () => openChoice(name, node) }), name);
@@ -225,7 +264,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       effect.append(...line.split('\n').flatMap((part, i) => i ? [' ', el('span', '', part)] : [el('span', '', part)]));
       power.append(effect);
     }
-    const colour = side ? ' · Black' : ' · White';
+    const colour = side ? ' (Black)' : ' (White)';
     const seatName = (own ? 'You' : friend ? 'Friend' : 'Opponent') + colour;
     const title = friend && hasPowers(draft.setup) ? 'Their choice' : kingLabel(king?.king, side);
     const kingName = el('strong', '', title);
@@ -233,6 +272,20 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     power.id = own ? 'setup-own-power' : 'setup-opponent-power';
     copy.append(el('span', 'setup-seat-who', seatName), kingName, power);
     node.append(stage, copy);
+    if (!staticSeat && opponent === 'computer') {
+      // Swipe a king to change it; a press still opens the list. The redraw waits for the click, which the swipe eats.
+      let down: { x: number; y: number } | undefined, swiped = false;
+      node.addEventListener('pointerdown', (event: Event) => { if (!(event instanceof PointerEvent)) return; down = { x: event.clientX, y: event.clientY }; swiped = false; });
+      node.addEventListener('pointerup', (event: Event) => {
+        if (!down || !(event instanceof PointerEvent)) return;
+        const dx = event.clientX - down.x, dy = event.clientY - down.y;
+        down = undefined;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) { swiped = true; setTimeout(() => stepKing(own, dx < 0 ? 1 : -1)); }
+      });
+      // A mouse would drag the king's picture away and cancel the swipe.
+      node.addEventListener('dragstart', event => event.preventDefault());
+      node.addEventListener('click', event => { if (swiped) { swiped = false; event.stopImmediatePropagation(); event.preventDefault(); } }, true);
+    }
     if (!staticSeat) {
       const caption = el('span', 'setup-seat-edit', 'Change king');
       caption.append(icon('next')); copy.append(caption);
@@ -254,6 +307,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   }
   function setFeatures(names: readonly ('powers' | 'cards')[], on: boolean) {
     const powers = names.includes('powers'), cards = names.includes('cards'), before = shownKing(draft.setup, draft.options.king);
+    if (powers) poweredBy = null;
     const options = cards && on ? { ...draft.options, cardPool: custom ? DEAL_CARDS : FAIR_BAND_CARDS } : draft.options;
     edit({ options, setup: typeOfFlags(powers ? on : hasPowers(draft.setup), cards ? on : hasCards(draft.setup)) });
     draw();
@@ -282,6 +336,19 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       view.append(icon('next'));
       toggle.querySelector('.kd-switch-copy')!.classList.add('kd-sr');
       box.append(title, view);
+      // The four cards of the deal lie open in the fold; a tap opens the same list as View.
+      const hand = draft.game.context.rules.hands[draft.player];
+      if (on && !custom && hand.length) {
+        const strip = keyed(button('View cards', { kind: 'quiet', onPress: () => view.click() }), 'cards-strip');
+        strip.classList.add('setup-card-strip'); strip.setAttribute('aria-label', 'View cards');
+        strip.replaceChildren(...hand.slice(0, 4).map(card => {
+          const tile = el('span', 'setup-card-tile'), at = RELEASED_CARDS.findIndex(c => c.id === card);
+          tile.append(art.card(at), el('span', '', RELEASED_CARDS[at]?.name ?? ''));
+          return tile;
+        }));
+        box.append(toggle, strip); box.dataset.strip = '';
+        return box;
+      }
     }
     box.append(toggle);
     return box;
@@ -304,9 +371,11 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     table.dataset.setup = draft.setup;
     // The first Bot game deals a chosen row (first-deal.ts), so its line does not say random. A friend game always draws.
     const manual = draft.options.arrangement === 'manual', random = friend || draft.back !== FIRST_DEAL ? 'random ' : '';
-    const row = manual ? 'Same pieces for both' : `Same ${random}back row`;
-    if (friend) summary.replaceChildren('Friend starts · 3 days per move', el('br'), row);
-    else summary.textContent = draft.setup !== 'pieces' ? row : manual ? 'Arrange your back row' : `Both sides get the same ${random}back row`;
+    const row = manual ? 'Same pieces for both' : `Same ${random}first row`;
+    if (friend) summary.replaceChildren('Friend starts. 3 days per move.', el('br'), row);
+    else summary.textContent = draft.setup !== 'pieces' ? row : manual ? 'Arrange your first row' : `Both sides get the same ${random}first row`;
+    heading.textContent = text.newGame;
+    // Two kings face to face: yours on the left, the rival on the right; press or swipe a king to change it (lead, 24 December).
     match.replaceChildren(seat(mine, true), el('span', 'setup-vs', 'VS'), seat((mine ^ 1) as Color, false));
     // Cards can rule out a king that the player chose, for either side. The choice returns when cards go off.
     const label = (king: KingChoice, side: number) => `${kingLabel(king.king, side as Color)} · ${POWER_NAME[king.power]}`;
@@ -315,13 +384,17 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       return chosen && draft.setup === 'both' && (chosen.king !== now.king || chosen.power !== now.power) ? { from: label(chosen, side), to: label(now, side) } : undefined;
     };
     const ownSwap = swapped(draft.options.king, mine), botSwap = friend ? undefined : swapped(draft.options.opponentKing, mine ^ 1), one = ownSwap ?? botSwap;
-    swap.textContent = ownSwap && botSwap ? panelText.changedKings(ownSwap.to, botSwap.to) : one ? panelText.changedKing(one.from, one.to) : '';
+    const yours = draft.game.rules.kings[draft.player], theirs = draft.game.rules.kings[draft.player ^ 1];
+    swap.textContent = ownSwap && botSwap ? panelText.changedKings(ownSwap.to, botSwap.to) : one ? panelText.changedKing(one.from, one.to)
+      : poweredBy && !friend && yours && theirs && hasPowers(draft.setup) ? (poweredBy.own
+        ? `Your ${kingLabel(yours.king, draft.player)} needs Powers, so Powers are on. ${kingLabel(theirs.king, (draft.player ^ 1) as Color)} has ${POWER_NAME[theirs.power]}.`
+        : `${kingLabel(theirs.king, (draft.player ^ 1) as Color)} needs Powers, so Powers are on. Your ${kingLabel(yours.king, draft.player)} has ${POWER_NAME[yours.power]}.`) : '';
     swap.id = 'setup-king-change';
-    if (ownSwap) match.firstElementChild!.setAttribute('aria-describedby', `setup-own-king setup-own-power ${swap.id}`);
-    if (botSwap) match.lastElementChild!.setAttribute('aria-describedby', `setup-opponent-king setup-opponent-power ${swap.id}`);
+    if (friend && ownSwap) match.firstElementChild!.setAttribute('aria-describedby', `setup-own-king setup-own-power ${swap.id}`);
+    if (friend && botSwap) match.lastElementChild!.setAttribute('aria-describedby', `setup-opponent-king setup-opponent-power ${swap.id}`);
     level.hidden = start.hidden = speed.hidden = friend;
     friendFoot.hidden = !friend;
-    const inMore = custom || unfolded ? [] : folded(loadProgress(), draft.setup);
+    const inMore = custom || unfolded || !friend ? [] : folded(loadProgress(), draft.setup);
     features.replaceChildren(...(['powers', 'cards'] as const).filter(name => !inMore.includes(name)).map(name => feature(name, name === 'powers' ? hasPowers(draft.setup) : hasCards(draft.setup))));
     if (inMore.length) features.append(moreToggle(inMore));
     if (custom) links.replaceChildren(openControl(panelText.more, 'more'));
@@ -329,6 +402,13 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     links.hidden = !links.childElementCount;
     // A short wide screen has no row left in the controls: the link stands beside Start.
     if (low?.matches && !custom) foot.append(links); else controls.append(links);
+    options.hidden = friend;
+    if (friend) controls.append(speed, features, links);
+    else {
+      options.append(speed, features, ...low?.matches && !custom ? [] : [links]); controls.append(options);
+      const on = [draft.options.speed && draft.options.speed !== 'off' ? 'Clock' : '', hasPowers(draft.setup) ? 'Powers' : '', hasCards(draft.setup) ? 'Cards' : ''].filter(Boolean);
+      optionsValue.textContent = on.length ? on.join(', ') : 'Off';
+    }
     if (focus) table.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -483,6 +563,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     const on = hasPowers(draft.setup);
     const pick = (king: KingChoice) => {
       if (own) plain = false; else botRandom = false;
+      if (!hasPowers(draft.setup)) poweredBy = { own, king: seatKing(own), choice: draft.options[own ? 'king' : 'opponentKing'] };
       edit({ setup: typeOfFlags(true, hasCards(draft.setup)), options: { ...draft.options, [own ? 'king' : 'opponentKing']: king } });
       update(); stampKing(king.king, own);
     };
@@ -502,8 +583,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
         return;
       }
       const count = usesAllowed(option.power, rules);
-      const cost = !count ? 'Always on' : count === 1 ? 'Once per game' : count + ' uses';
-      const lead = el('strong', '', POWER_NAME[option.power] + ' · ' + cost);
+      // No Always on tag and no dot: a power with uses names them in brackets (lead, 24 December).
+      const lead = el('strong', '', POWER_NAME[option.power] + (!count ? '' : count === 1 ? ' (once per game)' : ` (${count} uses)`));
       note.replaceChildren(lead, sentence(powerText(option.power, rules)));
     };
     const restore = () => explain(on ? chosen : null);

@@ -1,0 +1,14 @@
+/* A card in the finger (card-lift.ts). */
+.play-game .play-hand > .play-card { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.play-game .play-hand > .play-card[data-carried] { visibility: hidden; }
+.play-game > .card-carried {
+  position: absolute; z-index: 60; display: grid; grid-template-rows: minmax(0, 1fr) auto; box-sizing: border-box; padding: 5px 5px 3px; border-radius: 9px; background: linear-gradient(#fdf1d3, #ecd6a9); box-shadow: 0 0 0 1.5px #6b4218; pointer-events: none; transform-origin: 50% 100%; opacity: 1; will-change: transform; filter: drop-shadow(0 16px 12px #000b) drop-shadow(0 0 10px #ffd27a90);
+  & img { width: 100%; height: 100%; min-height: 0; object-fit: cover; border-radius: 5px; }
+  & span { color: #2c1a0c; font: 700 1rem/1.5 var(--font-reading); text-align: center; white-space: nowrap; }
+}
+.play-game > .card-aim {
+  position: absolute; z-index: 58; pointer-events: none; border-radius: 7px; border: 3px solid #fff3c8; background: #ffd9781c; box-shadow: 0 0 0 2px #2b1405, 0 0 22px 7px #ffc95ab0, inset 0 0 9px #ffe7a570;
+  &[hidden] { display: none; }
+}
+/* the tray steps back while the card is out */
+.play-game[data-carrying] :is(.play-hand > .play-card, .play-own > .play-power, .play-turn) { opacity: .55; transition: opacity .15s; }

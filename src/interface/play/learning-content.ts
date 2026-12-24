@@ -54,11 +54,11 @@ export const learningNotes: Record<string, Note> = {
     "An enemy piece blocks its path. A non-pawn capture also removes it."
   ],
   "Freeze": [
-    "It cannot capture, but still checks. It can be captured. The effect ends after the opponent’s next turn. A push moves the mark with the piece. The mark ends when the piece leaves the board.",
+    "It cannot capture, but still checks. It can be captured. The effect ends after the rival’s next turn. A push moves the mark with the piece. The mark ends when the piece leaves the board.",
     "Use another piece, or capture the piece that gives check."
   ],
   "IceWall": [
-    "The piece can move. A push can still move it. The effect ends after the opponent’s next turn. If the piece moves, the mark moves with it. The mark ends when the piece leaves the board.",
+    "The piece can move. A push can still move it. The effect ends after the rival’s next turn. If the piece moves, the mark moves with it. The mark ends when the piece leaves the board.",
     "Attack another piece, or push the protected piece."
   ],
   "Strike": [
@@ -70,8 +70,8 @@ export const learningNotes: Record<string, Note> = {
     "Block its routes. It cannot remove a blocker by capture."
   ],
   "Flight": [
-    "Pawns are allowed, but cannot land on your back rank. It captures nothing.",
-    "Cover landing squares in the opponent’s half."
+    "Pawns are allowed, but cannot land on your first row. It captures nothing.",
+    "Cover landing squares in the rival’s half."
   ],
   "Sacrifice": [
     "A pawn, Guard or king cannot return. A promoted pawn returns as its new piece. A Paladin that left the board can return.",
@@ -123,7 +123,7 @@ export const learningNotes: Record<string, Note> = {
   ],
   "FireStarter": [
     "No king or Guard target. Other capture protection still applies.",
-    "Block the path to your back rank."
+    "Block the path to your first row."
   ],
   "Control": [
     "Neither piece can be a pawn or king. Use a different adjacent type. A Guard still cannot capture. The moving piece keeps its type. Do not capture a king. The borrowed move cannot swap or push.",

@@ -53,17 +53,24 @@ export function boardGuide(dialog: HTMLDialogElement, view: Index) {
   }
   function layout() {
     if (!dialog.hasAttribute('data-index') || !screen.isConnected) return;
-    const box = footer.getBoundingClientRect(), clock = footer.querySelector('.play-clock')?.getBoundingClientRect();
+    const box = footer.getBoundingClientRect(), clock = screen.querySelector('.play-clock')?.getBoundingClientRect();
     place(actions, box);
-    if (clock?.width) actions.style.gridTemplateColumns = [
-      Math.max(44, clock.left - box.left - 4) + 'px', (clock.width + 8) + 'px', '1fr',
-    ].join(' ');
     const line = reader.getBoundingClientRect();
     const hand = screen.querySelector<HTMLElement>('.play-own')?.getBoundingClientRect();
-    const bottom = hand?.height && hand.top > line.y ? Math.min(hand.top, box.top) : box.top;
-    const top = screen.dataset.layout === 'portrait' ? board.getBoundingClientRect().bottom : line.top;
-    place(caption, new DOMRect(box.x, top, box.width, Math.max(0, bottom - top)));
-    caption.toggleAttribute('data-small', bottom - top < 68);
+    // In the tray the hand lies below the words: the caption stops above the cards (oak/tray.css).
+    const cards = screen.dataset.tray ? screen.querySelector<HTMLElement>('.play-hand')?.getBoundingClientRect() : undefined;
+    const bottom = cards?.height ? Math.min(cards.top, box.top) : hand?.height && hand.top > line.y ? Math.min(hand.top, box.top) : box.top;
+    const top = screen.dataset.layout === 'portrait' ? Math.max(board.getBoundingClientRect().bottom, clock?.width ? clock.bottom + 2 : 0) : line.top;
+    // The tray keeps the power and Guide discs at the right of the same band: the words stop before them.
+    const discs = screen.dataset.tray ? [...screen.querySelectorAll<HTMLElement>('.play-own .play-power, .play-turn-buttons .play-book')]
+      .map(node => node.getBoundingClientRect()).filter(r => r.width && r.top < bottom && r.bottom > top) : [];
+    const right = Math.min(box.right, ...discs.map(r => r.left - 8));
+    // In the tray, All topics and Done stand in the same band, so no button covers the names of the cards.
+    const band = !!cards?.height && bottom - top >= (clock?.width ? 96 : 120);
+    if (band) { place(actions, new DOMRect(box.x + 12, bottom - 54, Math.max(0, right - box.x - 12), 46)); }
+    const end = band ? bottom - 58 : bottom;
+    place(caption, new DOMRect(box.x, top, Math.max(0, right - box.x), Math.max(0, end - top)));
+    caption.toggleAttribute('data-small', end - top < 68);
     const types = ['piece'];
     for (const { key, target } of tools) {
       const rect = target.getBoundingClientRect();

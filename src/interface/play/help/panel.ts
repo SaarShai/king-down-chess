@@ -12,6 +12,8 @@ interface HelpEffects {
   onSheetOpen?: (sheet: HTMLElement) => void;
   onSheetClose?: (sheet: HTMLElement, bounds: DOMRectReadOnly) => void;
   onRefusedTap?: (refusal: Refusal, bounds: DOMRectReadOnly) => void;
+  /** A resize or scroll took the refusal off the board before the next press: the caller may say it elsewhere. */
+  onRefusalMoved?: () => void;
 }
 
 const box = (anchor: Anchor): DOMRectReadOnly => anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : anchor;
@@ -43,8 +45,22 @@ export function createGameHelp({ board, effects }: { board: HTMLElement; player?
   let hint: HTMLElement | undefined;
   let notice: HTMLElement | undefined;
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  let noticeEnd: (() => void) | undefined;
   function clearHint() { hint?.remove(); hint = undefined; }
-  function clearNotice() { clearTimeout(noticeTimer); notice?.remove(); notice = undefined; }
+  function clearNotice() { clearTimeout(noticeTimer); noticeEnd?.(); noticeEnd = undefined; notice?.remove(); notice = undefined; }
+  /** A refusal stays until the next press or key (lead, 24 December); a resize or scroll would leave it beside the wrong square. */
+  function keepUntilNextPress() {
+    const leave = () => clearNotice(), shift = () => { clearNotice(); effects?.onRefusalMoved?.(); };
+    const on = ['pointerdown', 'keydown'] as const, moved = ['resize', 'scroll'] as const;
+    noticeTimer = setTimeout(() => {
+      for (const type of on) document.addEventListener(type, leave, true);
+      for (const type of moved) window.addEventListener(type, shift, true);
+    });
+    noticeEnd = () => {
+      for (const type of on) document.removeEventListener(type, leave, true);
+      for (const type of moved) window.removeEventListener(type, shift, true);
+    };
+  }
   function close() { active?.close(); clearNotice(); clearHint(); }
   /** The time left beside the title of the promotion sheet: on a phone the sheet lies over the clock. The clock itself speaks to a screen reader. */
   function showTime(face: string, low: boolean) {
@@ -137,10 +153,10 @@ export function createGameHelp({ board, effects }: { board: HTMLElement; player?
     return panel;
   }
 
-  function showRefusal(refusal: Refusal, anchor: Anchor, avoid: readonly DOMRectReadOnly[] = []): void {
+  function showRefusal(refusal: Refusal, anchor: Anchor, avoid: readonly DOMRectReadOnly[] = []): boolean {
     clearNotice();
     clearHint();
-    if (active) return;
+    if (active) return false;
     effects?.onRefusedTap?.(refusal, box(anchor));
     const element = document.createElement('div');
     element.className = 'daylight-help-bubble daylight-help-refusal';
@@ -148,9 +164,10 @@ export function createGameHelp({ board, effects }: { board: HTMLElement; player?
     element.setAttribute('role', 'status');
     element.textContent = refusal.line;
     document.body.append(element);
-    if (!placeBubble(element, anchor, avoid)) { element.remove(); return; }
+    if (!placeBubble(element, anchor, avoid)) { element.remove(); return false; }
     notice = element;
-    noticeTimer = setTimeout(clearNotice, 1800);
+    keepUntilNextPress();
+    return true;
   }
 
   function updateHint(name: Hint | null, anchor?: Anchor, avoid: readonly DOMRectReadOnly[] = []): void {

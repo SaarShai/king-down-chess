@@ -115,3 +115,21 @@ it('Speed Play: a paused clock in low time has a quiet cue in each skin and in f
   const forced = flat.split('@media (forced-colors: active)').slice(1).join('\n');
   expect(forced).toContain(`${PAUSED_LOW} .play-clock-row { color: GrayText; }`);
 });
+
+it('the clock has one place of its own on the screen, not in the row of buttons that slides away', () => {
+  expect(main).not.toMatch(/controls\.buttons\.(insertBefore|append)\(clockNode/);
+  expect(main).toContain('beam.element, ...clockNode ? [clockNode] : []');
+  const own = readFileSync(new URL('./oak/clock.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(own).toMatch(/\.play-game > \.play-clock \{[^}]*position: absolute/);
+  // Nothing on the screen may move it: no rule reads what is open or what waits.
+  for (const [, selector, body] of own.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+    if (/(?:^|;|\s)(?:left|top|bottom|right|translate|transform):/.test(body) && selector.includes('> .play-clock') && !selector.includes('-cap'))
+      expect(selector, selector).not.toMatch(/data-(?:tray|state|reading|clock|low|running|free|gain)|:has/);
+  // The words on the plate keep 4.5:1 while the clock runs, rests and burns.
+  const ink = (hex: string, grounds: string[]) => grounds.forEach(ground => {
+    expect(own, `${hex} on ${ground}`).toContain(hex); expect(own).toContain(ground);
+    expect(contrast(rgb(hex), rgb(ground)), `${hex} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+  });
+  ink('#fff2d8', ['#2b2320', '#17110f']); ink('#d2bd98', ['#2b2320', '#17110f']);
+  ink('#fff4e6', ['#b3301a', '#7c1a0d', '#6b2316', '#4d130b']);
+});

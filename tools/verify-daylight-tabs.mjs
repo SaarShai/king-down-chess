@@ -14,6 +14,14 @@ const menu = page => page.locator('dialog.game-menu-dialog[open]');
 const openSettings = page => home(page).locator('.home-settings-btn').click();
 // A section or entry change draws a new book. The old one leaves with .shell-departing.
 const BOOK = '.field-guide:not(.shell-departing)';
+const learnMap = page => page.locator('.kd-learn-map');
+/** Learn is the one door of Home to the exercises, the Guide and its film: Home, Learn, then a section of the Guide. */
+const openGuide = async (page, section) => {
+  await home(page).locator('.home-learn').click();
+  await learnMap(page).waitFor();
+  await button(learnMap(page), section).click();
+  await page.waitForURL('**/next.html#guide');
+};
 const guideSection = (book, name) => button(book.getByRole('toolbar', { name: 'Guide sections', exact: true }), name);
 const settingsOrder = ['board', 'pieces', 'coords', 'sound', 'music', 'voices', 'vibration', 'motion', 'pause'];
 const soloSave = JSON.stringify({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', rules: { kings: [null, null], hands: [[], []] }, pace: 'off' });
@@ -149,9 +157,11 @@ for (const channel of ['webkit', 'chromium']) {
         const title = await bounds('.table-title img');
         assert(title && title.width && title.height, 'the title is visible');
         const occupied = [['title', title]];
-        // Practice opens its puzzle from its own button, so the cover holds no puzzle board (b49b576da).
+        // The exercises open from Play and Learn, so the cover holds no puzzle board (b49b576da).
         assert.equal(await home(page).locator('.seal-board').count(), 0, 'the cover shows no puzzle board');
-        for (const name of ['film', 'settings-btn', 'quick', 'hero-new', 'friend', 'daily-btn', 'practice', 'learn', 'guide']) {
+        // Learn is the one door to the exercises, the Guide and the film (home.test.ts): the cover has no button of their own.
+        assert.equal(await home(page).locator(':is(.home-film, .home-practice, .home-guide):visible').count(), 0, 'Learn is the only door to the Guide');
+        for (const name of ['settings-btn', 'quick', 'hero-new', 'friend', 'daily-btn', 'learn']) {
           const box = await bounds('.home-' + name);
           assert(box && box.height >= 44 && box.width >= 44 && box.x >= 0 && box.y >= 0 &&
             box.x + box.width <= width + 1 && box.y + box.height <= height + 1, `${name} fits ${width}×${height}`);
@@ -162,6 +172,37 @@ for (const channel of ['webkit', 'chromium']) {
           occupied.push([name, box]);
         }
         await shot(page, `home-${width}x${height}`, { animations: 'disabled' });
+      }
+      // What left the cover has the same room behind Learn: the next exercise, the three doors of the Guide and the way back,
+      // then the film in the head of the Guide.
+      const room = async (where, names, at, scrolls) => {
+        const occupied = [];
+        for (const name of names) {
+          const control = button(where, name);
+          if (scrolls) await control.scrollIntoViewIfNeeded();
+          const box = await control.boundingBox();
+          assert(box && box.height >= 44 && box.width >= 44 && box.x >= 0 && box.y >= 0 && box.x + box.width <= at.width + 1 && box.y + box.height <= at.height + 1,
+            `${name} fits ${at.width}×${at.height}: ${JSON.stringify(box)}`);
+          await control.click({ trial: true });
+          if (!scrolls) for (const [other, rect] of occupied) assert(box.x >= rect.x + rect.width || rect.x >= box.x + box.width ||
+            box.y >= rect.y + rect.height || rect.y >= box.y + box.height, `${name} clears ${other} at ${at.width}×${at.height}`);
+          occupied.push([name, box]);
+        }
+      };
+      await home(page).locator('.home-learn').click();
+      await learnMap(page).waitFor();
+      const next = (await learnMap(page).locator('.kd-gauntlet-primary').innerText()).trim();
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await room(learnMap(page), [next, 'Pieces', 'Kings', 'Cards', 'Home'], { width, height }, true);
+        await shot(page, `learn-${width}x${height}`, { animations: 'disabled' });
+      }
+      await button(learnMap(page), 'Pieces').click();
+      await page.waitForURL('**/next.html#guide');
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await room(page.locator(BOOK), ['Home', 'Watch the intro', 'Pieces', 'Kings', 'Cards'], { width, height }, false);
+        await shot(page, `guide-${width}x${height}`, { animations: 'disabled' });
       }
     }, { reducedMotion: 'reduce' });
 
@@ -175,18 +216,23 @@ for (const channel of ['webkit', 'chromium']) {
       await noDialog(page);
       await newGame(page).click();
       await oneDialog(page, setup);
-      assert.equal(await setup.getByRole('radio', { name: 'Bot' }).getAttribute('aria-checked'), 'true');
+      // New game is against the Bot: two kings face to face, each with its own Change king. The Friend button of Home opens the other kind.
+      assert.equal(await setup.locator('.setup-table').getAttribute('data-opponent'), 'computer');
+      assert.equal(await setup.getByRole('radio', { name: /^(Bot|Friend)$/ }).count(), 0, 'no second place to choose the opponent');
+      for (const name of ['You (White). Change king', 'Shadow King (Black). Change king']) assert.ok(await button(setup, name).isVisible(), name);
       await page.keyboard.press('Escape');
       await noDialog(page);
-      await button(home(page), 'Guide').click();
-      await page.waitForURL('**/next.html#guide');
+      await openGuide(page, 'Pieces');
       const book = page.locator(BOOK);
+      assert.equal(await guideSection(book, 'Pieces').getAttribute('aria-current'), 'page', 'the door Pieces opens Pieces');
       await guideSection(book, 'Cards').click();
       await button(book.locator('nav.fg-rail'), 'Freeze').click();
       await book.getByRole('heading', { level: 2, name: 'Freeze', exact: true }).waitFor();
       await noDialog(page);
       if (phone) { await button(book, 'All cards').click(); await book.locator('.fg-spread[data-card="list"]').waitFor(); }
       await button(book, 'Home').click();
+      await home(page).waitFor();
+      await focusIs(home(page).locator('.home-learn')); // the control that opened the way to the Guide
       await openSettings(page);
       await oneDialog(page, settings(page));
       assert.deepEqual(await settings(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
@@ -242,16 +288,38 @@ for (const channel of ['webkit', 'chromium']) {
       await page.waitForSelector('.play-grid:not([inert])');
       await page.locator('.play-board-host').evaluate(board => { window.testBoard = board; });
       assert.equal(await page.locator('.play-game').getAttribute('data-hand'), 'hand');
-      const replay = page.locator('.play-turn').getByRole('button', { name: 'Replay', exact: true });
-      const replayLabel = replay.getByText('Replay', { exact: true });
-      await replayLabel.waitFor();
+      // The iron beam took the place of Replay (beam.ts): a slider with one stop for each move. The keys look back and come home.
+      const beam = page.getByRole('slider', { name: 'Look back through the match', exact: true });
+      const beamWorks = async at => {
+        await beam.waitFor();
+        const box = await beam.boundingBox(), stud = await beam.locator('.beam-stud').boundingBox(), { width, height } = page.viewportSize();
+        assert(box.height >= 32 && box.width >= 200 && box.x >= -1 && box.x + box.width <= width + 1 && box.y >= 0 && box.y + box.height <= height, `the beam fits ${at}: ${JSON.stringify(box)}`);
+        assert(stud.width >= 22 && stud.x >= 0 && stud.x + stud.width <= width, `the stud is on the screen at ${at}: ${JSON.stringify(stud)}`);
+        assert.equal(await page.locator('.play-turn').getByRole('button', { name: 'Replay', exact: true }).count(), 0, 'one way to look back');
+        // A press on the stud reaches the beam, and a press on the Guide disc under it reaches the disc, from its upper edge down.
+        const reach = await page.evaluate(() => {
+          const at = (x, y) => document.elementFromPoint(x, y), stud = document.querySelector('.play-beam .beam-stud').getBoundingClientRect(), disc = document.querySelector('.play-turn-buttons .play-book'), r = disc.getBoundingClientRect();
+          return { stud: !!at(stud.x + stud.width / 2, stud.y + stud.height / 2)?.closest('.play-beam'), disc: [2, 6, 12, r.height / 2].filter(y => !disc.contains(at(r.x + r.width / 2, r.y + y))) };
+        });
+        assert.deepEqual(reach, { stud: true, disc: [] }, `the beam and the Guide disc each take their own presses at ${at}`);
+        assert.deepEqual([await beam.getAttribute('aria-valuemax'), await beam.getAttribute('aria-valuetext')], ['2', 'Now']);
+        await beam.focus(); await page.keyboard.press('ArrowLeft');
+        await page.waitForFunction(() => document.querySelector('.play-game')?.dataset.looking === 'true');
+        assert.match(await beam.getAttribute('aria-valuetext'), /e4/, 'one step back says the move that stands there');
+        assert.ok(await beam.locator('.beam-words').isVisible(), 'the words of the move show');
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !('looking' in document.querySelector('.play-game').dataset));
+        assert.equal(await beam.getAttribute('aria-valuetext'), 'Now');
+        assert.match(await page.locator('.play-square[data-square="36"]').getAttribute('aria-label'), /Pawn/, 'the board comes back to now');
+      };
+      await beamWorks(`${viewport.width} px`);
       const guideButton = button(page.locator('.play-game'), 'Guide');
       assert((await guideButton.boundingBox()).height >= 44);
       assert.equal(await button(page, 'Rule').count(), 0);
       if (phone) {
         await page.setViewportSize({ width: 360, height: 640 });
         assert.ok(await guideButton.isVisible(), 'Guide stays available at 360 px');
-        assert.ok(await replayLabel.isVisible(), 'Replay keeps its label at 360 px');
+        await beamWorks('360 px');
         await page.setViewportSize(viewport);
       }
       const sameBoard = () => page.locator('.play-board-host').evaluate(board => board === window.testBoard);

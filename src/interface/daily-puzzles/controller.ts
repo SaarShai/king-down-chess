@@ -16,6 +16,7 @@ import {
 } from '../../puzzles/daily';
 import { DAILY_SETS } from '../../puzzles/daily-sets';
 import { SEASON_1_RESERVE, seasonPuzzle } from '../../puzzles/season-1';
+import { finishLine } from '../../puzzles/finish-line';
 import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
 import { copyText } from '../../clipboard';
@@ -306,11 +307,11 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
       // The strip stamps the solved seal and keeps its title until the next puzzle opens.
       hud?.update(solvedView(state, index));
       playing = null;
-      const head = `${sealName(index)}: solved${state.results[index] === 'clean' ? ' clean' : ''}.`, cheer = `${head} ${puzzle.explanation}`;
+      const head = `${sealName(index)}: solved${state.results[index] === 'clean' ? ' clean' : ''}.`, line = finishLine(puzzle, game), cheer = `${head} ${line}`;
       const last = isComplete(state);
       // host.solved plays the board's win moment and its cue (main.ts puzzleWin), so the controller plays none.
       // The narrator of the solved board shows the cheer: no message goes over the next board.
-      host.solved(head, puzzle.explanation);
+      host.solved(head, line);
       host.announce(cheer);
       // A single-puzzle ?id= link stays on its solved board so the tester can read the solution line.
       if (!preview?.single) {

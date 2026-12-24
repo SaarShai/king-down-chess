@@ -33,6 +33,8 @@ export interface LearnHost {
   /** Start a normal Bot game only when this does not displace another game. */
   bot?(): void;
   daily?(): void;
+  /** Look a piece, a king or a card up. Learn is the one door to the Guide on Home. */
+  guide?(section: string): void;
   /** Open a puzzle on the game screen. The narrator shows `prompt` while the player chooses. */
   play(round: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }, replaceRoute?: boolean): Promise<void>;
   /** A short message over the board. */
@@ -65,7 +67,7 @@ export interface LearnRun {
 
 /** The screens. The page uses ./screens; the unit tests give their own. */
 export interface LearnScreens {
-  map(s: LearnState, actions: { earned?: number; onPlay(index: number): void; onBack(): void; onPractice?(replay?: 0 | 2): void }): LearnView<LearnState>;
+  map(s: LearnState, actions: { earned?: number; onPlay(index: number): void; onBack(): void; onGuide?(section: string): void; onPractice?(replay?: 0 | 2): void }): LearnView<LearnState>;
   strip(index: number, actions: StripActions): LearnView<number>;
   cheer(view: CheerView, actions: { onNext(): void; onMap(): void }): LearnView;
   complete(s: LearnState, actions: { earned?: number; onBot?(): void; onAgain(): void; onDaily(): void; onHome(): void }, hints?: boolean): LearnView<LearnState>;
@@ -192,6 +194,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     stripOff(); fromMap = true;
     const practice = host.practice;
     show(screens.map(state, { earned: practice ? earned : undefined, onPlay: index => { void open(index); }, onBack: exit,
+      onGuide: host.guide && (section => { cleanup(); host.guide?.(section); }),
       onPractice: practice ? opening : undefined,
     }));
   }

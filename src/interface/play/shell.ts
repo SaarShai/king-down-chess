@@ -122,7 +122,8 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
       }
       // A page that restores the view (the row that the person left) keeps its focus and its scroll.
       if (page?.dataset.restore !== 'true' && !document.querySelector('dialog[open]')) {
-        const origin = before.place === 'guide' ? '.home-guide' : before.practice === 'learn' ? '.home-learn' : before.practice ? '.home-daily-btn' : null;
+        // Learn is the one door of Home to the exercises and the Guide.
+        const origin = before.place === 'guide' || before.practice === 'learn' ? '.home-learn' : before.practice ? '.home-daily-btn' : null;
         const source = origin && next.place === 'play' && !next.practice ? page?.querySelector<HTMLElement>(origin) : null;
         if (!firstDraw) (source ?? page?.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: true });
         window.scrollTo(0, 0);

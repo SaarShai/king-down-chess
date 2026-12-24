@@ -66,6 +66,7 @@ class MockNode {
   }
   getAttribute(k: string) { return this.attrs.get(k) ?? null; }
   removeAttribute(k: string) { this.attrs.delete(k); }
+  toggleAttribute(k: string, on = !this.attrs.has(k)) { if (on) this.attrs.set(k, ''); else this.attrs.delete(k); return on; }
   append(...nodes: (MockNode | string)[]) {
     for (const n of nodes) if (n instanceof MockNode) { n.parentElement = this; this.children.push(n); }
   }
@@ -110,6 +111,7 @@ class MockNode {
   focus() { (globalThis.document as any).activeElement = this; }
   showModal() { this.open = true; }
   scrollIntoView() {}
+  scrollTo() {}
   close() { this.open = false; }
   setPointerCapture() {}
   getBoundingClientRect() { return this.rect; }
@@ -187,6 +189,7 @@ function installDom() {
     preventDefault() { this.defaultPrevented = true; }
     stopPropagation() {}
   });
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.stubGlobal('CSS', { escape: (s: string) => s });
   vi.stubGlobal('HTMLDialogElement', undefined);
 }
@@ -391,18 +394,19 @@ it('does not leak pendingBack after a swipe dismiss under reduced motion', async
   panelHead.dispatchEvent({ type: 'pointerup', pointerId: 9, clientY: 100, timeStamp: 4020 });
 });
 
-it('Add powers & cards turns on both in one press and leaves the switches independent', async () => {
+it('the powers and the cards have independent switches in the fold of a Bot game', async () => {
   const { createDraft } = await import('./new-game');
   const next = createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light' });
   const { panel, root } = await makePanel({ opponent: 'computer', next });
   panel.open(new MockNode('button') as any);
   const table = root.querySelector('.setup-table')!;
   expect(table.dataset.setup).toBe('pieces');
-  root.querySelector('[data-focus="fold"]')!.click();
+  expect(root.querySelector('[data-focus="fold"]')).toBeNull();
+  root.querySelector('[data-focus="powers-switch"]')!.click();
+  root.querySelector('[data-focus="cards-switch"]')!.click();
   expect(table.dataset.setup).toBe('both');
   expect(root.querySelector('.setup-cards-name')!.textContent).toBe('Cards');
   const powers = root.querySelector('[data-focus="powers-switch"]')!;
-  expect(document.activeElement).toBe(powers);
   expect(powers.getAttribute('aria-checked')).toBe('true');
   expect(root.querySelector('[data-focus="cards-switch"]')!.getAttribute('aria-checked')).toBe('true');
   powers.click();
@@ -421,10 +425,11 @@ it('the setup table names each seat, says which row both sides get, and says whe
   const { panel, root } = await makePanel({ opponent: 'computer', next });
   panel.open(new MockNode('button') as any);
   const summary = root.querySelector('.setup-summary')!, change = root.querySelector('.king-change')!;
-  expect(root.querySelector('[data-focus="king"]')!.getAttribute('aria-label')).toBe('You · White. Change king');
-  expect(root.querySelector('[data-focus="opponent"]')!.getAttribute('aria-label')).toBe('Frost King · Black. Change king');
+  // Two kings face to face, each named, each with Change king.
+  expect(root.querySelector('[data-focus="king"]')!.getAttribute('aria-label')).toBe('You (White). Change king');
+  expect(root.querySelector('[data-focus="opponent"]')!.getAttribute('aria-label')).toBe('Frost King (Black). Change king');
   expect(root.querySelector('[data-focus="cards"]')!.getAttribute('aria-label')).toBe('Edit cards');
-  expect(summary.textContent).toBe('Same random back row');
+  expect(summary.textContent).toBe('Same random first row');
   expect(change.textContent).toBe('');
   const cards = () => root.querySelector('[data-focus="cards-switch"]')!.click();
   cards();
@@ -437,7 +442,7 @@ it('the setup table names each seat, says which row both sides get, and says whe
   expect(both.back).toBe(FIRST_DEAL);
   const taught = await makePanel({ opponent: 'computer', next: both }), second = taught.root;
   taught.panel.open(new MockNode('button') as any);
-  expect(second.querySelector('.setup-summary')!.textContent).toBe('Same back row');
+  expect(second.querySelector('.setup-summary')!.textContent).toBe('Same first row');
   expect(second.querySelector('.king-change')!.textContent).toMatch(/^With cards, your king is .+ and you face .+\. Turn cards off to restore your choices\.$/);
 });
 

@@ -35,7 +35,7 @@ export function guideEntries(section: string): GuideEntry[] {
     ['power', 'Use a power', 'An always-on power needs no tap.', `With powers only, each king has one power. It can be active or always on. Select an active power to see its rule and legal targets. Freeze and Ice Wall are free actions. ${guideFollowUp} Other active powers use the move.`],
     ['card', 'Play a card', 'Each card has one use. Play one per turn.', `Both players start with the same four cards. With cards only, kings have no powers. With powers and cards, each king has an always-on power. Select a card, then its target. Freeze, Ice Wall and Firewall are free actions. ${guideFollowUp} Other cards use the move.`],
     ['undo', 'Change your turn', `${text.undo} changes a turn before ${finish}.`, `Your steps are not final until you select ${finish}. ${text.undo} removes the last step. A Beast can capture up to 3 times in one turn.`],
-    ['finish', 'End your turn', `${finish} makes your steps final.`, `Select ${finish} after a legal move or a free action that leaves your king safe. You cannot undo a final turn. Then your opponent plays. Checkmate, resigning or running out of time ends the game. Stalemate, repetition, too few pieces or 100 actions without progress is a draw.`],
+    ['finish', 'End your turn', `${finish} makes your steps final.`, `Select ${finish} after a legal move or a free action that leaves your king safe. You cannot undo a final turn. Then your rival plays. Checkmate, resigning or running out of time ends the game. Stalemate, repetition, too few pieces or 100 actions without progress is a draw.`],
   ].map(([id, name, short, full]) => ({ id, name, short, full, kind: 'Turn rule' }));
   return [];
 }
@@ -141,6 +141,8 @@ export interface GuideOptions {
     rule(id: string): string | undefined;
     example(id: string): string | undefined;
     status(id: string): string | undefined;
+    /** The colour of the rival, when this page is about its piece or power. */
+    rival?(id: string): 'White' | 'Black' | undefined;
     describe?(topic: LearnSubject): ReturnType<typeof import('./learning').learningEntry>;
   };
   backLabel?: string;

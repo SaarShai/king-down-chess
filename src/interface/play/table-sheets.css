@@ -87,6 +87,9 @@
 .sheet-dialog .menu-exit { display: grid; grid-template-columns: 1fr 1fr 1.25fr; border: 0; gap: 7px; padding: 3px 0 0; }
 .sheet-dialog .menu-exit .kd-button { min-height: 48px; padding: 7px; }
 .sheet-dialog .menu-exit:not(:has(> button:nth-child(3))) { grid-template-columns: 1fr 1fr; }
+/* Four exits (Replay added) make two equal rows, not three and one; Resign lines up with one column. */
+.sheet-dialog .menu-exit:has(> button:nth-child(4)) { grid-template-columns: 1fr 1fr; }
+.sheet-dialog.game-menu-dialog .game-menu .sheet-body > .menu-resign[data-kind='danger'] { width: calc(50% - 3.5px); }
 .setup-sheet .panel-body { padding: 12px max(16px, var(--safe-right)) 20px max(16px, var(--safe-left)); }
 .setup-sheet .panel-section { gap: 13px; }
 .setup-sheet .panel-note { line-height: 1.24; font-size: 1.04rem; }

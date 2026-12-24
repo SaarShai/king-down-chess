@@ -88,9 +88,11 @@ it('keeps Daily Puzzles and Gauntlet in the utilities and the signed-in games in
   expect(source).not.toContain('home-summary');
   const menus = readFileSync(new URL('./menus.ts', import.meta.url), 'utf8');
   expect(menus).not.toMatch(/settings-learn|Field Guide/);
-  expect(source).toContain('modes.append(friend, dailyBtn, learn, guide, gauntletBtn)');
-  expect(source).toContain("button('Guide', { onPress: d.onGuide })");
-  expect(source).toContain("button('Learn', { onPress: () => d.onLearn(sealsEarned() === SEAL_COUNT) })");
+  // Learn is the one door to the exercises, the Guide and the film.
+  expect(source).toContain('modes.append(friend, dailyBtn, learn, gauntletBtn)');
+  expect(source).not.toContain("button('Guide'");
+  expect(source).not.toContain("button('Intro'");
+  expect(source).toContain("button('Learn', { onPress: () => d.onLearn() })");
   const fg = readFileSync(new URL('./field-guide/page.ts', import.meta.url), 'utf8');
   expect(fg).toContain("const short = ['Pieces', 'Kings', 'Cards'];");
   expect(fg).not.toContain("'Start'");

@@ -52,7 +52,7 @@ it('panels read the active rules and preserve approved copy', () => {
   expect(mercy('March')).toBe('Move 1–2. Capture only pawns and Guards next to it. The other king can check it.');
   expect(mercy('Mercy')).toBe('Move 1–2. Capture only pawns and Guards next to it.');
   expect(learningEntry({ kind: 'card', id: 'March' }, darkness).limits).toContain('With Darkness, pawns capture only straight ahead.');
-  expect(learningEntry({ kind: 'card', id: 'Flight' }, context).limits).toContain('cannot land on your back rank');
+  expect(learningEntry({ kind: 'card', id: 'Flight' }, context).limits).toContain('cannot land on your first row');
   expect(learningEntry({ kind: 'card', id: 'EarthQuake' }, context).limits).toContain('A pawn cannot land on rank 1 or 8.');
   expect(learningEntry({ kind: 'piece', type: A }, context).isNew).toBe(true);
 });

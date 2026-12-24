@@ -92,7 +92,7 @@ export function cardText(card: CardName, r: Rules = DEFAULT_RULES): string {
     case 'Vault': return 'a rook, bishop or queen passes over one piece on its line';
     case 'Curse': return 'move an enemy piece or pawn (not the king) one square, to an empty square';
     case 'SkyLift': return 'two of your pieces (not pawns or the king, not of one kind) trade squares';
-    case 'Salvation': return 'return a lost piece (not a pawn or guard) to an empty square of your back rank';
+    case 'Salvation': return 'return a lost piece (not a pawn or guard) to an empty square of your first row';
     case 'Rage': return 'one of your pieces moves twice this turn and may take on either move (the second move is optional)';
     case 'RageB': return 'one of your pieces moves twice this turn; its second move, if it makes one, must take';
     case 'Mirror': return 'play the card your opponent played last, as if it were in your hand';
@@ -102,7 +102,7 @@ export function cardText(card: CardName, r: Rules = DEFAULT_RULES): string {
     case 'EarthQuake': return 'choose a square: each piece next to it, except a king, is pushed one square straight away from it if that square is empty';
     case 'EarthQuakeB': return 'choose a square next to one of your pieces: each piece next to it, except a king, is pushed one square straight away from it if that square is empty';
     case 'Burn': return 'one of your pieces (not a pawn, guard or king) takes an enemy piece on d4, e4, d5 or e5 as a queen would';
-    case 'FireStarter': return 'one of your pieces (not a pawn, guard or king) takes an enemy piece on the enemy back rank as a queen would';
+    case 'FireStarter': return 'one of your pieces (not a pawn, guard or king) takes an enemy piece on the enemy\u2019s first row as a queen would';
     case 'Control': return 'your piece moves and takes like a friend of another type next to it. Neither can be a pawn or the king';
     case 'Rescue': return then('your Freeze, Ice Wall or Firewall from your previous turn lasts one more turn');
     case 'Growth': return 'as your move, draw the next card';

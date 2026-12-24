@@ -89,7 +89,7 @@ it('shows the free card and move together in play order, without the preceding t
     },
   });
   draw();
-  expect(records).toEqual(['Opponent · Freeze h4 + Pawn e7 → e5', 'You · Flight a2 → h4']);
+  expect(records).toEqual(['Opponent: Freeze h4 + Pawn e7 → e5', 'You: Flight a2 → h4']);
 });
 it('names the last three complete turns, with each action in play order, even when the row is shortened', () => {
   const { scope, draw, game, node } = historyScreen();
