@@ -7,11 +7,11 @@
   /* On a wide page the tray keeps the brass corners, and this panel has a thin iron line. */
   @media (min-aspect-ratio: 5/4) and (min-height: 560px) { & .match-replay::before { border-image: url('./parts/slot.webp') 4 / calc(4 * var(--u)) repeat; background: none; } }
   & .match-replay-head { background: linear-gradient(#4a1f16 0 0) 50% 100% / 100% var(--u) no-repeat; }
-  & .match-replay .kd-button:not(.kd-x, .table-primary) { background: none; border-image: var(--px-plate); }
+  & .match-replay .kd-button:not(.kd-x, .table-primary) { background: var(--px-in-plate); border-image: var(--px-plate); }
   & .match-replay .kd-button:not(.kd-x, .table-primary):active { border-image: var(--px-plate-down); }
-  & .match-replay .kd-button.table-primary { border-image: var(--px-bar); color: var(--p-dark); }
+  & .match-replay .kd-button.table-primary { background: var(--px-in-bar); border-image: var(--px-bar); color: var(--p-dark); }
   & .match-replay .kd-button.table-primary:active { border-image: var(--px-bar-down); }
-  & .match-replay .kd-button:not(.kd-x, .table-primary):disabled { background: none; border-image: var(--px-plate-off); color: #a08c78; opacity: 1; }
+  & .match-replay .kd-button:not(.kd-x, .table-primary):disabled { background: var(--px-in-plate-off); border-image: var(--px-plate-off); color: #a08c78; opacity: 1; }
 
   /* The bar: a slot of nine rows, gold up to the handle. */
   & .match-slider { -webkit-appearance: none; appearance: none; background: none; }
@@ -27,13 +27,13 @@
   & .match-slider:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: 0; }
 
   /* The list of moves. */
-  & .match-replay .match-jump { position: relative; background: none; border: 0 solid transparent; border-image: var(--px-slot); }
+  & .match-replay .match-jump { position: relative; background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
   & .match-replay .match-jump[aria-current] { background: none; color: var(--p-gold); }
   & .match-replay .match-jump[aria-current]::after { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: var(--px-brackets); pointer-events: none; }
   & .match-jump:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-2 * var(--u)); }
 
   /* The door to the last scene. */
-  & .crown-watch { background: none; border: 0 solid transparent; border-image: var(--px-plate); }
+  & .crown-watch { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); }
   & .crown-watch:is(:focus-visible, :hover) { border-color: transparent; }
   & .crown-watch::before { mask-image: none; background: url('./parts/crown-broken.webp') 50% 50% / calc(41 * var(--u)) auto no-repeat; inset: 0 auto 0 0; width: 40%; height: auto; }
   @container review (height >= 350px) and (width >= 370px) {

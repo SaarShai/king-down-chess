@@ -12,24 +12,25 @@
   & .play-game[data-form=wide] { background: var(--p-night); }
   & .play-game[data-form=wide]:not(:has(.play-board-host[data-engine=papercraft] > .kd-paper-board))::before { content: none; }
   & .play-game[data-form=wide]::after { margin-top: calc(-3 * var(--u)); height: calc(var(--rail-h) + 67px + 3 * var(--u)); }
-  & .play-game[data-form=wide] .play-wordmark { background: url('./art/title.webp') 50% / calc(140 * var(--t)) auto no-repeat; filter: none; color: transparent; }
+  & .play-game[data-form=wide] .play-wordmark { background: var(--px-title) 50% / calc(140 * var(--t)) auto no-repeat; filter: none; color: transparent; }
   & .play-game[data-form=wide] .play-opp::after { height: var(--u); background: #4a1f16; }
   & .play-game[data-form=wide] .play-opp::before { width: calc(7 * var(--u)); height: calc(6 * var(--u)); bottom: calc(-13px - 2 * var(--u)); border: 0; rotate: none; translate: -50%; z-index: 1; background: url('./parts/gem.webp') 0 0 / 100% 100% no-repeat; }
 
   /* The army in the tray: the piece that you look at stands between the bright corners. */
   & .piece-finder button:is([aria-pressed=true], [data-looking]) { background: none; border: 0 solid transparent; border-image: var(--px-brackets); }
-  & .piece-finder img { filter: none; transition: none; }
+  & .piece-finder img { --pxk: 1; filter: none; transition: none; object-position: 50% 100%; }
   & .piece-finder button[data-looking] img { translate: 0 calc(-2 * var(--u)); }
   & .piece-finder[inert] { opacity: 1; filter: brightness(.7); }
 
   /* The exercises: a row of squares that says what the turn does. */
   & .first-chain { --diameter: round(clamp(40px, calc(var(--own) - 52px), calc(28 * var(--u))), calc(2 * var(--u))); }
   & .first-chain::before { height: var(--u); background: #4a1f16; -webkit-mask: none; mask: none; }
-  & .first-chain span { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
-  & .first-chain span:has(img) { background: none; border-image: var(--px-tab); }
-  & .first-chain.first-flight span:nth-child(2) { transform: none; background: none; border-image: var(--px-slot); }
+  & .first-chain span { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
+  & .first-chain span:has(img) { background: var(--px-in-tab); border-image: var(--px-tab); }
+  & .first-chain.first-flight span:nth-child(2) { transform: none; background: var(--px-in-slot); border-image: var(--px-slot); }
   & .first-chain.first-flight:not([data-hit]) span:nth-child(3) { background: none; border-image: url('./parts/tab-foe.webp') 6 fill / calc(6 * var(--u)) repeat; }
-  & .first-chain img { filter: none; object-position: 50% 100%; bottom: calc(3 * var(--u)); height: calc(100% - 6 * var(--u)); }
+  /* Portraits: each figure in the same pixels, cut at the frame. */
+  & .first-chain img { --pxk: 1; filter: none; object-fit: cover; object-position: 50% 0; inset: calc(3 * var(--u)); width: calc(100% - 6 * var(--u)); height: calc(100% - 6 * var(--u)); }
   & .first-flight > svg > path { visibility: hidden; }
   & .first-flight > svg > path.px-ink { visibility: visible; stroke: none; fill: var(--p-gold); shape-rendering: crispEdges; }
   & .first-flight > svg > path.px-ink.px-edge { fill: var(--p-dark); }
@@ -39,7 +40,7 @@
   & .first-army > div:nth-child(2n) { border-color: #345766; }
   & .first-army > div[data-familiar] { border-color: var(--p-gold); background: none; }
   & .first-army > div img { filter: none; left: 0; width: 100%; }
-  & .first-wall button { background: none; border: 0 solid transparent; border-image: var(--px-plate); }
+  & .first-wall button { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); }
   & .first-awards span .table-icon { background: currentColor; border: 0; color: var(--p-cream); }
   & .play-game[data-seal] .play-opp .play-seat-ring { background: none; }
   & .first-guard { height: calc(2 * var(--u)); background: var(--p-gold); }
@@ -48,7 +49,7 @@
   & .trap-ray { filter: none; }
   & .trap-ray :is(path, polygon) { shape-rendering: crispEdges; }
   & .trap-end > .trap-heart { filter: none; }
-  & .trap-medal { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
+  & .trap-medal { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
   & .first-light { background: none; border: var(--u) solid var(--p-gold); }
   & .first-glint { background: none; }
 
@@ -78,7 +79,7 @@
   & .kd-muster canvas { image-rendering: pixelated; }
   & .kd-muster .kd-muster-call { transform: translate(round(-50%, 1px), round(-50%, 1px)); }
   & .kd-muster .kd-muster-call:not(.kd-muster-army) { background: none; isolation: isolate; }
-  & .kd-muster .kd-muster-call:not(.kd-muster-army)::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #150e1d; -webkit-mask: url('./parts/fade-left.webp') 0 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, url('./parts/fade-right.webp') 100% 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, linear-gradient(#000 0 0) 50% 0 / calc(100% - 48 * var(--u)) 100% no-repeat; mask: url('./parts/fade-left.webp') 0 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, url('./parts/fade-right.webp') 100% 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, linear-gradient(#000 0 0) 50% 0 / calc(100% - 48 * var(--u)) 100% no-repeat; }
+  & .kd-muster .kd-muster-call:not(.kd-muster-army)::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #150e1d; -webkit-mask: var(--px-band); mask: var(--px-band); }
   & .kd-muster .kd-muster-call img { filter: none; }
 
   /* The words that stand over the board while a finger holds a piece. */
@@ -107,19 +108,21 @@
   & .play-game .play-result:not([data-crowned], [data-fit~=figures]) .play-result-body > .kd-paper-diorama { z-index: 1; }
   & .play-game .play-result:not([data-crowned], [data-fit~=figures]) .play-result-body > .kd-paper-diorama .kd-paper-diorama-base { visibility: hidden; }
   & .play-game .kd-paper-diorama-base { height: calc(5 * var(--u)); background: linear-gradient(#c9a27f 0 0) 0 0 / 100% var(--u) no-repeat, repeating-linear-gradient(90deg, #a98c78 0 calc(15 * var(--u)), #1c131c 0 calc(16 * var(--u)), #4c6678 0 calc(31 * var(--u)), #1c131c 0 calc(32 * var(--u))); }
+  /* Share shows a small drawing. The picture that it sends is large, and its details are lost at this size. */
+  & .play-game .crown-print img { content: url('./parts/share.webp'); width: calc(44 * var(--t)); height: calc(30 * var(--t)); }
   & .play-game .play-result .play-result-seal { background: url('./parts/badge.webp') 50% / calc(17 * var(--u)) auto no-repeat; color: var(--p-gold); filter: none; }
   & .play-game .play-result .play-result-seal::before, & .play-game .play-result .play-result-seal::after { height: var(--u); background: #4a1f16; opacity: 1; }
   & .play-game .play-result-numbers { border-top: var(--u) solid #4a1f16; }
   & .play-game .play-result-numbers p + p { border-color: #4a1f16; }
-  & .play-game .play-result-actions .kd-button { border: 0 solid transparent; border-image: var(--px-plate); background: none; }
+  & .play-game .play-result-actions .kd-button { border: 0 solid transparent; border-image: var(--px-plate); background: var(--px-in-plate); }
   & .play-game .play-result-actions .kd-button:active { border-image: var(--px-plate-down); }
-  & .play-game .play-result-actions .result-next > .kd-button[data-kind=main] { border-image: var(--px-bar); }
+  & .play-game .play-result-actions .result-next > .kd-button[data-kind=main] { background: var(--px-in-bar); border-image: var(--px-bar); }
   & .play-game .play-result-actions .result-next > .kd-button[data-kind=main]:active { border-image: var(--px-bar-down); }
 
   /* The star that runs along a line of check, and the stars of the end of a match. */
   & .crown-glint { width: calc(21 * var(--u)) !important; background: url('./parts/glint.webp') 50% / 100% 100% no-repeat; image-rendering: pixelated; }
 
-  /* The focus ring: one square line, thick enough to see on wood and on paper. */
-  & :is(button, a, input, select, textarea, summary, [role=tab], [role=button], [role=radio], [tabindex='0']):focus-visible:not(.play-square, .play-beam) { outline: calc(2 * var(--u)) solid var(--p-cream); outline-offset: 0; }
+  /* The focus ring: a dark line for the light grounds, and a gold one for the dark grounds. */
+  & :is(button, a, input, select, textarea, summary, [role=tab], [role=button], [role=radio], [tabindex='0']):focus-visible:not(.play-square, .play-beam) { outline: var(--u) solid var(--p-gold); outline-offset: var(--u); box-shadow: 0 0 0 var(--u) #1c131c !important; }
   & .play-beam:focus-visible .beam-stud { outline: var(--u) solid var(--p-cream); outline-offset: var(--u); }
 }

@@ -6,18 +6,20 @@
   }
   & .fg-top { position: relative; background: none; border-bottom: calc(2 * var(--u)) solid transparent; }
   & .fg-top::after { content: ''; position: absolute; z-index: 1; inset: auto 0 calc(-4 * var(--u)); height: calc(4 * var(--u)); background: var(--px-beam); pointer-events: none; }
-  & .fg-top .fg-back, & .fg-top .fg-intro { background: none; border: 0 solid transparent; border-image: var(--px-plate); }
+  & .fg-top .fg-back, & .fg-top .fg-intro { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); }
   & .fg-top .fg-intro svg { color: var(--p-gold); }
   & .field-guide .fg-all { color: var(--p-gold); }
 
   /* Three sections: the chosen one stands on brass. */
-  & .fg-tabs { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
+  & .fg-tabs { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
   & .fg-tabs button { color: var(--p-tan); }
-  & .fg-tabs button[aria-current] { background: none; border: 0 solid transparent; border-image: var(--px-tab); color: var(--p-dark); }
+  & .fg-tabs button[aria-current] { background: var(--px-in-tab); border: 0 solid transparent; border-image: var(--px-tab); color: var(--p-dark); }
 
   /* The page. The frame is drawn on the page itself, so that it stays while the page moves. */
   & .fg-folio, & .fg-rail[data-section=card] { background: var(--leaf); color: var(--ink); border: 0 solid transparent; border-image: var(--px-frame); border-image-outset: calc(3 * var(--u)); outline: 0; }
   & .fg-folio:focus-visible { outline: 0; }
+  /* A phone on its side: the words and the board keep clear of the iron. */
+  @media (min-width: 46.01em) and (max-height: 479px) { & .field-guide:not([data-brief]) .fg-detail-body { padding-inline: calc(8 * var(--u)); } }
   /* The frame lies over the words that move under it, where the browser can tie it to the page. */
   & .field-guide:not([data-brief]) .fg-spread { position: relative; }
   @supports (anchor-name: --a) {
@@ -55,7 +57,7 @@
   }
   & .fg-demo-choices button:not(.fg-play)[aria-pressed=true], & .fg-power-tabs button[aria-pressed=true] { --side: #7a3d10; --face: #facd61; }
   & .fg-pager button:disabled { --side: #cfa877; --face: var(--leaf); color: #7d5b3c; opacity: 1; }
-  & .fg-demo-choices .fg-play { background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }
+  & .fg-demo-choices .fg-play { background: var(--px-in-bar); border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }
   & .fg-demo-choices .fg-play:active { border-image: var(--px-bar-down); }
   & .fg-demo-choices .fg-play::before { content: ''; display: inline-block; width: calc(7 * var(--u)); height: calc(7 * var(--u)); margin-inline-end: calc(3 * var(--u)); border: 0; vertical-align: 0; background: var(--p-dark); -webkit-mask: url('./icons/play.webp') 0 0 / 100% 100% no-repeat; mask: url('./icons/play.webp') 0 0 / 100% 100% no-repeat; }
   & .fg-demo-choices .fg-play[data-playing]::before { background: var(--p-dark); -webkit-mask: none; mask: none; }
@@ -119,9 +121,9 @@
   & .field-guide .fg-board button:focus-visible { outline: calc(2 * var(--u)) solid var(--edge-ink); outline-offset: calc(-2 * var(--u)); }
   & .fg-board[data-trying] { outline: 0; }
   /* A small page has squares smaller than the drawn ring, a wide page has larger ones: there the edge of the square is red. */
-  @media ((max-height: 660px) and (max-width: 46em)) or (min-width: 46.01em) { & .fg-board [data-legal=true]:has(img)::after { width: auto; height: auto; inset: 0; background: none; border: calc(1.5 * var(--u)) solid #c8401c; } }
+  @media ((max-height: 660px) and (max-width: 46em)) or (min-width: 46.01em) { & .fg-board [data-legal=true]:has(img)::after { width: auto; height: auto; inset: 0; background: none; border: calc(2 * var(--u)) solid #c8401c; } }
   & .fg-coord { color: var(--p-dark); }
-  & .stone-tile[data-dark=true] .fg-coord { color: var(--p-cream); }
+  & .stone-tile[data-dark=true] .fg-coord { color: #000; }
 
   & .fg-marker.tap { background: none; border: 0 solid transparent; border-image: url('./guide/tap.webp') 3 fill / calc(3 * var(--u)) repeat; padding: calc(2 * var(--u)) calc(3 * var(--u)); color: var(--p-dark); }
   & .fg-marker.cross { width: calc(13 * var(--u)); height: calc(13 * var(--u)); padding: 0; background: url('./guide/blocked.webp') 0 0 / 100% 100% no-repeat; color: transparent; overflow: hidden; }
@@ -144,14 +146,14 @@
   & .guide-dialog:not([data-beside]) .field-guide[data-brief] { grid-template-rows: calc(46px + 5 * var(--u)) minmax(0, 1fr); }
   & .guide-dialog:not([data-beside]) .field-guide[data-brief] .fg-top { padding-top: calc(6 * var(--u)); }
   & .field-guide[data-brief] .fg-top::after { inset: 0 0 auto; }
-  & .field-guide[data-brief] .fg-folio { background: none; border-image: var(--px-card); border-image-outset: 0; }
+  & .field-guide[data-brief] .fg-folio { background: var(--px-in-card); border-image: var(--px-card); border-image-outset: 0; }
   & [data-beside] .field-guide[data-brief]::after { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: var(--px-frame); pointer-events: none; }
   & [data-beside] .field-guide[data-brief] .fg-top::after { content: none; }
   /* The corners of the frame stay clear of the words, and two figures side by side stay clear of the name. */
   & [data-beside] .field-guide[data-brief] { grid-template-rows: calc(46px + 6 * var(--u)) minmax(0, 1fr); }
   & [data-beside] .field-guide[data-brief] .fg-top { padding: calc(5 * var(--u)) calc(15 * var(--u)) calc(2 * var(--u)); }
   & [data-beside] .field-guide[data-brief] .fg-plate:has(img + img) { width: calc(38 * var(--u)); }
-  & .field-guide[data-brief] .fg-expand { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & .field-guide[data-brief] .fg-expand { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
   & [data-diagram] .field-guide[data-brief] .fg-expand { padding: calc(3 * var(--u)) calc(3 * var(--u)) calc(4 * var(--u)); }
   & .fg-diagram { justify-self: center; }
   @supports (width: round(1px, 1px)) { & [data-diagram] .fg-diagram { width: round(down, 100%, 10px); } }

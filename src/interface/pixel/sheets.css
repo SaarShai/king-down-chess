@@ -1,6 +1,5 @@
 /* Every sheet and dialog: Settings, Menu, the questions before a big step, the choices of New game, messages and the pages that wait. */
 :root:not(#_#_#_)[data-gui=pixel] {
-  --px-title: url('./art/title.webp');
   /* The case. A wide page shows the iron frame; on a phone the beam closes the sheet. */
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet, .kd-gauntlet-start)::after { border-image: var(--px-frame); }
   /* No wood outside the iron: the page ends where the drawn frame ends. */
@@ -13,6 +12,10 @@
   /* In the iron frame the button of the head keeps clear of the brass corner. */
   @media (min-width: 600px) and (min-height: 480px) {
     & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head) { padding-top: calc(7 * var(--u)); padding-inline-end: calc(10 * var(--u)); }
+  }
+  /* The same on a phone on its side, which has no rows to give. */
+  @media (min-width: 600px) and (max-height: 479px) {
+    & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .setup-sheet) :is(.sheet-head, .menu-head, .panel-head) { padding-inline-end: calc(14 * var(--u)); }
   }
   /* The word between the two kings of New game stays behind the open choices. */
   & .setup-figures { isolation: isolate; }
@@ -34,36 +37,37 @@
   & .kd-switch[aria-checked=true] .kd-switch-knob { background-image: url('./parts/stud.webp'); }
 
   /* A button that opens a part of the sheet. */
-  & .menu-preferences summary { background: none; border-image: var(--px-plate); }
+  & .menu-preferences summary { background: var(--px-in-plate); border-image: var(--px-plate); }
   & .menu-preferences summary::after { width: calc(9 * var(--u)); height: calc(9 * var(--u)); border: 0; transform: none; margin: 0; background: var(--p-gold); -webkit-mask: url('./icons/down.webp') 50% / calc(9 * var(--u)) auto no-repeat; mask: url('./icons/down.webp') 50% / calc(9 * var(--u)) auto no-repeat; }
   & .menu-preferences[open] summary::after { transform: none; scale: 1 -1; }
   & .menu-preferences summary:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-3 * var(--u)); }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.kd-x, .kd-icon-button, .panel-card, .king-choice, .people-plain, .kd-segment, [data-kind=main]) { background: none; }
-  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.kd-x, .kd-icon-button, .panel-card, .king-choice, .people-plain, .kd-segment)[aria-disabled=true] { border-image: var(--px-plate-off); color: #b9a48c; }
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.kd-x, .kd-icon-button, .panel-card, .king-choice, .people-plain, .kd-segment)[aria-disabled=true] { background: var(--px-in-plate-off); border-image: var(--px-plate-off); color: #b9a48c; }
 
   /* New game: kings with their powers, and the cards. Brackets hold what is chosen. */
-  & .king-house .kd-button.king-pick[aria-pressed=true] { border-image: var(--px-tab); color: var(--p-dark); }
+  & .king-house .kd-button.king-pick { background: var(--px-in-plate); }
+  & .king-house .kd-button.king-pick[aria-pressed=true] { background: var(--px-in-tab); border-image: var(--px-tab); color: var(--p-dark); }
   & .king-house .king-pick[aria-pressed=true]::after, & .setup-sheet .king-grid .king-choice[aria-pressed=true]::after {
     content: ''; display: block; right: calc(3 * var(--u)); top: calc(3 * var(--u)); width: calc(11 * var(--u)); height: calc(9 * var(--u)); background: var(--p-dark);
     -webkit-mask: url('./icons/check.webp') 50% / calc(11 * var(--u)) auto no-repeat; mask: url('./icons/check.webp') 50% / calc(11 * var(--u)) auto no-repeat;
   }
   & .setup-sheet .king-grid .king-choice[aria-pressed=true]::after { background: var(--p-gold); }
-  & .setup-sheet .king-grid .kd-button.king-choice { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
-  & .setup-sheet .king-grid .king-choice[aria-pressed=true]:not(.panel-card) { background: none; border-image: var(--px-slot); outline: var(--u) solid var(--p-gold); outline-offset: calc(-2 * var(--u)); }
+  & .setup-sheet .king-grid .kd-button.king-choice { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
+  & .setup-sheet .king-grid .king-choice[aria-pressed=true]:not(.panel-card) { background: var(--px-in-slot); border-image: var(--px-slot); outline: var(--u) solid var(--p-gold); outline-offset: calc(-2 * var(--u)); }
   & .king-choice.king-choice img[src*='/powers/'] { filter: none; }
   & .setup-sheet .king-figure img { filter: none; }
   /* The kings beside their powers: where the row has the room, one step larger. */
   @media (min-height: 820px) {
     & .setup-sheet .king-house .king-portrait { width: auto !important; height: calc(66 * var(--t)) !important; margin: 0 !important; left: round(down, 50%, 1px); bottom: 0; translate: -50% 0; }
   }
-  & .king-roster .power-rule { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
-  & .setup-sheet .panel-card { position: relative; background: none; border: 0 solid transparent; border-image: var(--px-slot); }
+  & .king-roster .power-rule { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
+  & .setup-sheet .panel-card { position: relative; background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
   & .setup-sheet .panel-card[aria-pressed=true] { background: none; }
   & .setup-sheet .panel-card[aria-pressed=true]::after { content: ''; display: block; position: absolute; inset: 0; width: auto; height: auto; margin: 0; opacity: 1; background: none; transform: none; border: 0 solid transparent; border-image: var(--px-brackets); pointer-events: none; }
   & .setup-sheet .panel-card[aria-pressed=false] img { opacity: 1; filter: brightness(.55); }
 
   /* Words that come and go, and the answers to an offer. */
-  & .kd-toast { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & .kd-toast { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
   & .kd-toast .kd-button:not(.kd-x) { background: none; color: var(--p-gold); }
   & .play-game .online-actions .kd-button { background: none; }
   & .play-game .guest-keep .kd-button { background: none; border-image-source: none; color: var(--p-gold); filter: none; }
@@ -73,9 +77,9 @@
   /* The king offers his crown. */
   & .crown-offer .offer-panel { background: var(--px-oak); }
   & .crown-offer .offer-panel::after { border-image: var(--px-frame); }
-  & .crown-offer .offer-panel button { filter: none; color: var(--p-cream); border-image: var(--px-plate); }
+  & .crown-offer .offer-panel button { filter: none; color: var(--p-cream); background: var(--px-in-plate); border-image: var(--px-plate); }
   & .crown-offer .offer-panel button:active { transform: none; border-image: var(--px-plate-down); }
-  & .crown-offer .offer-panel button[data-kind=main] { color: var(--p-dark); border-image: var(--px-bar); }
+  & .crown-offer .offer-panel button[data-kind=main] { color: var(--p-dark); background: var(--px-in-bar); border-image: var(--px-bar); }
   & .crown-offer .offer-panel button[data-kind=main]:active { border-image: var(--px-bar-down); }
   & .crown-offer button:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: 0; }
 
@@ -85,13 +89,13 @@
   & .page-wait .kd-button:focus-visible { outline: var(--u) solid var(--p-gold); outline-offset: 0; }
   & .page-wait:has([data-kind=main]) h2::before { background-image: url('./state/error.webp'); }
   & .guide-opening.shell-page { background: var(--p-night); }
-  & .guide-opening .guide-back { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
-  & .guide-opening .guide-rule-copy { background: none; border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
+  & .guide-opening .guide-back { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & .guide-opening .guide-rule-copy { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
   & .guide-rule-copy select { background: #fff6e4; border: var(--u) solid #a8743e; color: var(--p-dark); }
   & .guide-rule-copy strong { color: #7a3410; }
 
   /* The choice of a new piece, and the small picture that explains a move: five squares wide, feet in the colour of the act. */
-  & .daylight-help-badge { background: none; border: 0 solid transparent; border-image: var(--px-chip); color: var(--p-gold); padding: calc(2 * var(--u)) calc(4 * var(--u)); }
+  & .daylight-help-badge { background: var(--px-in-chip); border: 0 solid transparent; border-image: var(--px-chip); color: var(--p-gold); padding: calc(2 * var(--u)) calc(4 * var(--u)); }
   & .daylight-help-diagram { background: #d8bd8c; outline: var(--u) solid #1c131c; }
   & .daylight-help-diagram > .daylight-help-dark { background: #6f8794; }
   & .daylight-help-diagram [data-mark]::before, & .daylight-help-legend span::before { width: calc(17 * var(--t)); height: calc(7 * var(--t)); inset: auto auto 8% calc(50% - 8.5 * var(--t)); border: 0; background: var(--foot) 0 0 / 100% 100% no-repeat; }
@@ -99,7 +103,7 @@
   & :is(.daylight-help-diagram, .daylight-help-legend) [data-mark=actor] { --foot: url('./guide/foot-actor.webp'); }
   & :is(.daylight-help-diagram, .daylight-help-legend) :is([data-mark=effect], [data-mark=frost]) { --foot: url('./guide/foot-effect.webp'); }
   & :is(.daylight-help-diagram, .daylight-help-legend) [data-mark=capture] { --foot: url('./guide/foot-capture.webp'); }
-  & .daylight-help-bubble { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); padding: calc(5 * var(--u)) calc(7 * var(--u)); }
+  & .daylight-help-bubble { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); padding: calc(5 * var(--u)) calc(7 * var(--u)); }
   & .daylight-help-refusal { color: #ffc0ac; }
 
   /* The cover of a link, while the board gets ready. */
@@ -110,12 +114,12 @@
   @media (min-height: 700px) { & .link-piece { height: calc(132 * var(--u)); } }
   & .link-state { color: var(--p-cream); }
   & .link-mark i { rotate: none; width: calc(3 * var(--u)); height: calc(3 * var(--u)); background: var(--p-gold); }
-  & .link-again { background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }
+  & .link-again { background: var(--px-in-bar); border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }
   & .link-again:active { border-image: var(--px-bar-down); }
   & :is(.link-again, .link-home):focus-visible { outline: var(--u) solid var(--p-cream); }
 
   /* The film: its own controls belong to the browser, the way back to the game. */
-  & .table-film .film-back { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & .table-film .film-back { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
   & .table-film .film-back:active { border-image: var(--px-plate-down); }
   & .table-film .film-back:focus-visible { outline: var(--u) solid var(--p-cream); }
   & .film-notice { color: var(--p-cream); }
