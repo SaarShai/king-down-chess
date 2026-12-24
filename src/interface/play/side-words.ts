@@ -8,7 +8,7 @@ const RULES: readonly [RegExp, string][] = [
   [/\b[Yy]our own (pieces|pawns)\b/g, '§ $1'], [/\b[Yy]our (pieces|pawns)\b/g, '§ $1'],
   [/\byour pawn\b/g, 'a § pawn'], [/\bYour Rook, Bishop or Queen\b/g, 'A § Rook, Bishop or Queen'],
   [/\bYour King\b/g, 'The § King'], [/\byour King\b/g, 'the § King'],
-  [/\b[Yy]our (half|back rank|home rank|first row|move|turn)\b/g, '§’s $1'],
+  [/\b[Yy]our (half|first row|whole move|move|turn)\b/g, '§’s $1'],
   [/\b[Yy]ou choose\b/g, '§ chooses'], [/\b[Yy]ou stop\b/g, '§ stops'], [/\b[Yy]ou\b/g, '§'],
   [/ \(ranks 1 to 4 for Light\)/g, ''],
 ];

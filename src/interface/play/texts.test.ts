@@ -269,7 +269,7 @@ it('keeps each MVP piece, king power and fair-band card line short, plain and in
 it('says "their" in a puzzle, where no king has a name', () => {
   expect(theirWords('Check: Bot’s Queen on d3 attacks your King on b3.')).toBe('Check: their Queen on d3 attacks your King on b3.');
   expect(theirWords('Your Pawn moves. Bot’s Rook captures.')).toBe('Your Pawn moves. Their Rook captures.');
-  expect(theirWords('It looked safe, but Bot had a card for it.')).toBe('It looked safe, but the opponent had a card for it.');
+  expect(theirWords('It looked safe, but Bot had a card for it.')).toBe('It looked safe, but the rival had a card for it.');
   for (const line of Object.values(opponentLines)) expect(theirWords(line)).toMatch(/^(The rival|Their|Pieces next to their)\b/);
 });
 
