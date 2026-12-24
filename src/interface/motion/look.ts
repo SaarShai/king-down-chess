@@ -1,0 +1,37 @@
+/**
+ * The look changes. The new world comes through the old one from the finger that chose it: Pixel square by square, Paper in
+ * one smooth ring. The browser keeps a picture of the old page (a view transition), so both worlds are whole all the time.
+ * A browser without that, a slow load and any touch show the new look at once.
+ */
+import { onTouch, pixel, still } from './play';
+import { CURVE, POSE, TIMES } from './times';
+
+/** The squares that are open at one pose: a circle from `x`, `y` with a rough, drawn edge. `part` goes from 0 to 1. */
+export function squares(width: number, height: number, x: number, y: number, part: number, cell: number): string {
+  const far = Math.hypot(Math.max(x, width - x), Math.max(y, height - y)) + cell * 2, reach = far * part;
+  let path = '';
+  for (let row = 0; row * cell < height; row++) for (let column = 0; column * cell < width; column++) {
+    const rough = ((column * 7 + row * 13 + column * row * 5) % 8) / 8 * cell * 2.5;
+    if (Math.hypot((column + .5) * cell - x, (row + .5) * cell - y) + rough < reach) path += `M${column * cell} ${row * cell}h${cell}v${cell}h-${cell}z`;
+  }
+  return `path('${path || 'M0 0'}')`;
+}
+
+export async function lookChange(change: () => Promise<boolean>): Promise<boolean> {
+  if (still() || !document.startViewTransition) return change();
+  const from = document.activeElement?.getBoundingClientRect(), x = from?.width ? from.left + from.width / 2 : innerWidth / 2, y = from?.width ? from.top + from.height / 2 : innerHeight / 2;
+  let done = false;
+  const way = document.startViewTransition(async () => { done = await change(); });
+  // The page is a still picture until the new look is there. It must not stand still for long.
+  const late = setTimeout(() => way.skipTransition(), 500), forget = onTouch(() => way.skipTransition());
+  way.finished.then(forget, forget);
+  way.ready.then(() => {
+    const drawn = pixel(), beats = TIMES.look.pixel / POSE, cell = Math.max(48, Math.ceil(innerWidth / 16 / 8) * 8);
+    const frames: Keyframe[] = !done ? [{ opacity: 1 }, { opacity: 1 }] : drawn
+      ? Array.from({ length: beats }, (_, i) => { const clipPath = squares(innerWidth, innerHeight, x, y, (i + 1) / beats, cell); return [{ clipPath, offset: i / beats }, { clipPath, offset: (i + 1) / beats }]; }).flat()
+      : [{ clipPath: `circle(0 at ${x}px ${y}px)` }, { clipPath: `circle(${Math.hypot(innerWidth, innerHeight)}px at ${x}px ${y}px)` }];
+    document.documentElement.animate(frames, { duration: !done ? 1 : TIMES.look[drawn ? 'pixel' : 'paper'], easing: drawn ? 'linear' : CURVE.heavy, pseudoElement: '::view-transition-new(root)' });
+  }).catch(() => {});
+  try { await way.updateCallbackDone; } finally { clearTimeout(late); }
+  return done;
+}

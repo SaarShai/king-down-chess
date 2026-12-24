@@ -20,6 +20,7 @@ import { kingPortrait } from './king-portrait';
 import { openRecording } from './match-replay';
 import { liftCard } from './card-lift';
 import { matchBeam } from './beam';
+import { lookChange } from '../motion/look';
 import { watchMatch } from '../motion/match';
 import { pixel } from '../motion/play';
 import { armyGroups, pieceFinder } from './piece-finder';
@@ -232,7 +233,7 @@ function setBoardStyle(style: BoardStyle) {
   warmStyle();
   if (codeLoad) { void warmStyleCode(); warmPixelSheet(); }
 }
-const styles = boardPicker(() => boardStyle, () => board, setBoardStyle, rememberBoardStyle, style => style === 'pixel' && !pixelGui ? loadPixelGui() : undefined);
+const styles = boardPicker(() => boardStyle, () => board, setBoardStyle, rememberBoardStyle, style => style === 'pixel' && !pixelGui ? loadPixelGui() : undefined, lookChange);
 /** The still figures of a position load beside the board code, so that they do not queue behind it. The paper board asks for the same pictures in the same mode. */
 const firstFigures = new Map<string, HTMLImageElement>();
 function warmFigures(of: Game) {
