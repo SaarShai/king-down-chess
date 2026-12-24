@@ -7,6 +7,7 @@ import '../play/oak/learn-shelf.css';
 import { puzzleSheet, routePin, vignette } from '../play/journey';
 import { pieceArt } from '../play/piece-art';
 import { button } from '../ui/kit.js';
+import { road } from '../motion/screens';
 import { el, ownerWords, trapTab, viewId, type BattleStatus } from '../gauntlet/view-types';
 import { CAMPAIGN, CAMPAIGN_ACTS, actOf } from '../../puzzles/campaign';
 import { isComplete, type LearnState } from '../../puzzles/campaign-store';
@@ -184,6 +185,7 @@ export function renderMap(s: LearnState, actions: { earned?: number; onPlay(inde
     const foot = el('footer', 'kd-gauntlet-actions');
     foot.append(button('Home', { kind: 'quiet', onPress: () => actions.onBack() }));
     root.replaceChildren(head, preview, acts, foot);
+    road(root);
     root.dataset.open = String(view.acts.filter(act => act.seals.some(seal => seal.open)).length);
   };
   scrim.addEventListener('keydown', (event: KeyboardEvent) => {

@@ -1,6 +1,7 @@
 import { burst, ease, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from "./fx";
 import { bindControls } from "./fx/controls";
 import { door } from "../motion/door";
+import { rise, sink } from "../motion/screens";
 import { pixel, poses, settle, unit, whole } from "../motion/play";
 
 // Interface motion: the owner's choices (runs/motion/decisions.md) with the values of runs/motion/motion-spec.md.
@@ -266,6 +267,7 @@ export function sheetMotion(panel: HTMLElement, open: boolean, close?: () => voi
     if (!bounds) ghost.style.translate = 'none'; // A live box already includes the pull. The stored box starts at rest.
     Object.assign(ghost.style, { position: 'fixed', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, bottom: 'auto', right: 'auto', margin: '0', zIndex: '40', overflow: 'hidden' });
     document.body.append(ghost);
+    if (sink(ghost, () => ghost.remove())) return;
     tween(180, t => { ghost.style.transform = `translateY(${t * innerHeight}px)`; ghost.style.opacity = String(1 - t); }, { curve: ease.in2, done: () => ghost.remove() });
     return;
   }
@@ -299,7 +301,7 @@ export function sheetMotion(panel: HTMLElement, open: boolean, close?: () => voi
     };
     handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = release;
   }
-  if (reducedMotion()) return;
+  if (reducedMotion() || rise(panel)) return;
   // The sheet fades in at its place, with no travel: each control takes a press at its final place from the first frame.
   const draw = (shown: number) => { panel.style.opacity = String(shown); if (scrim) scrim.style.opacity = panel.style.opacity; };
   draw(0);
@@ -353,6 +355,7 @@ document.addEventListener('kd-before-close', event => {
   ghost.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
   Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
   scrim.className = 'shell-dialog-scrim'; scrim.setAttribute('aria-hidden', 'true'); document.body.append(scrim, ghost);
+  if (sink(ghost, () => ghost.remove())) { scrim.remove(); return; }
   const duration = ms(calm() ? '--dur-reduced-out' : '--dur-sheet-out');
   scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration, fill: 'forwards' });
   void ghost.animate(calm() ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'none' }, { transform: `translateY(${innerHeight - box.top}px)` }], { duration, easing: token('--ease-in3'), fill: 'forwards' }).finished.then(() => { ghost.remove(); scrim.remove(); }, () => { ghost.remove(); scrim.remove(); });

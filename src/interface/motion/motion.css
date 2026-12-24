@@ -16,6 +16,11 @@
 
 /* Pixel. A drawn part has poses, so it never slides, turns, grows or fades between two of them. */
 :root:not(#_#_#_#_)[data-gui=pixel]:not([data-moves=off]) {
+  /* A dialog comes up from the edge below it in two steps, as the sheets of screens.ts. A question stands at once. */
+  & .kd-dialog:not(.shell-dialog-ghost) { animation: motion-up 168ms step-end; }
+  & .kd-dialog.kd-confirm, & .kd-sheet, & .kd-toast { animation: none; }
+  &[data-motion=reduce] .kd-dialog { animation: none; }
+
   /* The press: down in the same frame, one whole pixel, with the drawn face for "down". The way up is in press.ts. */
   & :is(.kd-button, .kd-x, .home-quick, .home-card, .list-row, .home-game-row, .menu-preferences summary) { --deep: var(--u); transition: none; }
   & .kd-button[data-press], & .home-quick[data-press] .play-gold, & .home-card[data-press] .home-resume-cta { --press: 1; filter: none; }
@@ -44,3 +49,4 @@
 /* A card on its way to its square (Pixel). */
 .play-game > .motion-card { position: absolute; z-index: 60; pointer-events: none; box-sizing: border-box; padding: var(--u, 2px); background: #fdf1d3; border: var(--u, 2px) solid #33170e; }
 .motion-card > img { display: block; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+@keyframes motion-up { 0% { translate: 0 calc(14 * var(--u, 2px)); } 50% { translate: 0 calc(3 * var(--u, 2px)); } 100% { translate: 0 0; } }

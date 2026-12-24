@@ -3,6 +3,7 @@ import { type KingName, type PowerName } from '../../rules/engine';
 import type { KingChoice } from '../../rules/rules';
 import { POWER_NAME } from '../../powers-ui';
 import { button } from '../ui/kit.js';
+import { standUp } from '../motion/screens';
 import { pulse, reducedMotion, sound } from './fx';
 import { kingPortrait } from './king-portrait';
 import { powerMark } from './power-mark';
@@ -93,6 +94,7 @@ export function rivalGallery(o: { pick(king: KingName, power?: PowerName): void;
     near = king;
     if (moving) return;
     pulse('tick'); sound('tick');
+    standUp(best?.querySelector('.rival-figure'));
     tell(king, king === state.king ? state.power : state.choices(king)[0]?.power ?? null);
   }
   function go(king: KingName, smooth = true) {

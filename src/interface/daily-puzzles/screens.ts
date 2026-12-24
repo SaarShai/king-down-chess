@@ -6,6 +6,7 @@ import './daily-puzzles.css';
 import { puzzleSheet, vignette } from '../play/journey';
 import { cardArt } from '../play/piece-art';
 import { button, setButtonState } from '../ui/kit.js';
+import { heartLost } from '../motion/screens';
 import { SHARE_DONE } from '../gauntlet/chronicle';
 import { el, heartsLabel, trapTab, viewId, type BattleStatus, type GauntletView, type ShareOutcome } from '../gauntlet/view-types';
 import { SEAL_NUMERALS, SEAL_TITLES, SET_HEARTS, isComplete, setDateLabel, setDayLabel, streakLabel, type DailyPuzzleState } from '../../puzzles/daily';
@@ -69,7 +70,7 @@ export function renderPuzzleHud(initial: DailyPuzzleState, actions: { onLeave():
   const leave = button('Home', { kind: 'quiet', onPress: () => actions.onLeave() });
   leave.classList.add('kd-gauntlet-leave');
   const task = el('div', 'kd-daily-task');
-  let before: BattleStatus[] = [];
+  let before: BattleStatus[] = [], hearts = initial.heartsLeft;
   const draw = (s: DailyPuzzleState) => {
     const at = s.puzzleIndex, done = isComplete(s);
     const nodes = sealNodes(s), seals = sealList(nodes, 'kd-gauntlet-hud-seals');
@@ -79,6 +80,8 @@ export function renderPuzzleHud(initial: DailyPuzzleState, actions: { onLeave():
     bar.dataset.status = done ? 'won' : 'playing';
     bar.title = `Daily #${s.activeSetNumber}. Puzzle ${at + 1} of 3: ${SEAL_TITLES[at]}. ${heartsLabel(s.heartsLeft, SET_HEARTS)}.`;
     bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', `Daily #${s.activeSetNumber}`), seals, heartRow(s.heartsLeft), leave, task);
+    if (s.heartsLeft < hearts) heartLost(bar.querySelector<HTMLElement>('.kd-gauntlet-hearts')!, s.heartsLeft);
+    hearts = s.heartsLeft;
   };
   draw(initial);
   return { element: bar, update: draw, focus: () => leave.focus(), dispose: () => bar.remove() };
