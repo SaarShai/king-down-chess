@@ -2409,7 +2409,7 @@ function afterStage(before: Position, move: Move) {
   drama.staged(game.context, before, move, preview);
   showSavedEdit(() => {
     const after = onlineActive ? draft.position : preview;
-    void animate(before, move, after, !onlineActive).then(() => { if (move.power && draft.now === after && staged && !thinking && !ended && !off()) rally(move.to); });
+    void animate(before, move, after, !onlineActive).then(() => { if (move.power && draft.now === after && !thinking && !ended && !off()) rally(move.to); });
     const action = playingAction;
     const panel = () => {
       update();
@@ -2429,10 +2429,10 @@ function afterStage(before: Position, move: Move) {
     } else panel();
   });
 }
-/** A card is played and a move is still free: the pieces that can make it jump once, from the card outward. */
+/** A card is played and a move is still free. When the picture of the card has gone, the pieces that can move jump once, from the card outward. */
 function rally(from: number) {
   const waits = new Map<number, number>();
-  for (const { power, pass, from: square } of draft.legal) if (!power && !pass && !waits.has(square)) waits.set(square, Math.min(3, Math.floor(Math.max(Math.abs(square % 8 - from % 8), Math.abs((square >> 3) - (from >> 3))) / 2)) * POSE);
+  for (const { power, pass, from: square } of draft.legal) if (!power && !pass && !waits.has(square)) waits.set(square, (5 + Math.min(3, Math.floor(Math.max(Math.abs(square % 8 - from % 8), Math.abs((square >> 3) - (from >> 3))) / 2))) * POSE);
   board?.rally?.(waits);
 }
 /** Play one action on the board. Resolves when its playback ends (a board tap ends it at once). */

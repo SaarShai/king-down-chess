@@ -69,4 +69,5 @@
 
 /* The look changes through a picture of the old page (look.ts). A press goes through the pictures to the new page. */
 ::view-transition { pointer-events: none; }
+:root[data-changing] .kd-dialog * { transition: none !important; }
 ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }

@@ -4,6 +4,11 @@ import type { Effect, PulseKind, SoundName } from './index';
 import { POSE } from '../../motion/times';
 import { pixel, poses, unit, whole } from '../../motion/play';
 
+/** The plates that are on their way. */
+const moving = new Set<Effect>();
+/** All plates stand in their places now: the page changes its look and has another motion. */
+export const seatPlates = () => { for (const run of [...moving]) run.finish(); moving.clear(); };
+
 type Sound = (name: SoundName, volume: number, pitch: number) => void;
 
 /** Each place holds the bolt a little: it lags as it leaves and jumps in as it arrives. */
@@ -25,7 +30,8 @@ export function bindSlides(sound: Sound, pulse: (kind: PulseKind) => void): void
     places.forEach((place, i) => place.toggleAttribute('data-under', i === near));
   };
   const clear = (bolt: Bolt) => {
-    bolt.run?.cancel(); bolt.node.remove(); delete bolt.track.dataset.sliding;
+    if (bolt.run) { moving.delete(bolt.run); bolt.run.cancel(); }
+    bolt.node.remove(); delete bolt.track.dataset.sliding;
     bolt.places.forEach(place => place.removeAttribute('data-under')); bolts.delete(bolt.track);
   };
   /** The bolt exists only while it moves; at rest the chosen place is brass by itself. */
@@ -55,6 +61,7 @@ export function bindSlides(sound: Sound, pulse: (kind: PulseKind) => void): void
       bolt.spring.step(dt); draw(bolt);
       if (bolt.spring.still) return false;
     }, () => clear(bolt));
+    moving.add(bolt.run);
   };
 
   document.addEventListener('kd-change', event => {

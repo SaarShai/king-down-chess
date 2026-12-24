@@ -5,6 +5,7 @@
  */
 import { onTouch, pixel, still } from './play';
 import { CURVE, POSE, TIMES } from './times';
+import { seatPlates } from '../play/fx/slides';
 
 /** The control that was pressed changes first, whole; then the squares spread from it. */
 const control = () => { const at = document.activeElement; return (at?.closest('.kd-segments') ?? at?.closest('button') ?? at)?.getBoundingClientRect(); };
@@ -29,10 +30,22 @@ export async function lookChange(change: () => Promise<boolean>): Promise<boolea
   if (still() || !document.startViewTransition) return change();
   const from = control(), x = from?.width ? from.left + from.width / 2 : innerWidth / 2, y = from?.width ? from.top + from.height / 2 : innerHeight / 2;
   let done = false;
-  const way = document.startViewTransition(async () => { done = await change(); });
+  const root = document.documentElement;
+  const way = document.startViewTransition(async () => {
+    root.dataset.changing = '';
+    done = await change();
+    // An open dialog is up already: the new look must not bring it up a second time.
+    for (const dialog of document.querySelectorAll<HTMLElement>('.kd-dialog[open]')) {
+      dialog.style.animation = 'none'; dialog.addEventListener('close', () => { dialog.style.animation = ''; }, { once: true });
+    }
+    // Its own letters first, or the rows move under the squares. The plate of the choice stands already.
+    seatPlates(); document.body.getBoundingClientRect();
+    await Promise.race([document.fonts.ready, new Promise(go => setTimeout(go, 250))]);
+  });
   // The page is a still picture until the new look is there. It must not stand still for long.
   const late = setTimeout(() => way.skipTransition(), 500), forget = onTouch(() => way.skipTransition());
-  way.finished.then(forget, forget);
+  const over = () => { forget(); delete root.dataset.changing; };
+  way.finished.then(over, over);
   way.ready.then(() => {
     const to = control();
     const drawn = pixel(), beats = TIMES.look.pixel / POSE, cell = Math.max(48, Math.ceil(innerWidth / 16 / 8) * 8);

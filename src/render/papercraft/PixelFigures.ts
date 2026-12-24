@@ -537,7 +537,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     // Whole art pixels share the lattice of the drawn ground, which counts from the lower left corner.
     const cell = Number.isInteger(zoom) ? zoom : 1;
     let x = Math.round((p.x+1)*width/2/cell)*cell, y = Math.round((p.y+1)*height/2/cell)*cell;
-    if (!swing && !fall) y += (this.aloft + (this.jump === undefined || this.jump < 0 ? 0 : this.jump < POSE ? 3 : 1)) * zoom;
+    if (!swing && !fall) y += (this.aloft + (this.jump === undefined || this.jump < 0 ? 0 : this.jump < POSE ? 5 : 2)) * zoom;
     if (fall) { x += Math.round((5*flash + 4*broken)*fall.x*zoom); y += Math.round((3*flash*fall.y + 3*broken)*zoom); }
     const px = down ? h/2 : side < 0 ? w-pivot : pivot;
     const left = x-Math.round(px*zoom), bottom = y-Math.round((down ? 0 : below)*zoom);
