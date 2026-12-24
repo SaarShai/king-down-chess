@@ -18,6 +18,8 @@
 
     & > .play-reader:not([data-floating=true]) { position: absolute; inset: calc(var(--wood) + 15px) calc(var(--side) + 2 * var(--disc) + 24px) auto var(--side); padding: 0; height: auto; max-height: none; min-height: 66px; justify-content: center; }
     & > .play-reader:not([data-floating=true]) .play-detail { overflow: visible; }
+    /* with larger text, a check and a card's whole rule stay above the hand */
+    &:not([data-form=compact]) .play-narr-copy > .play-daily-rule { font-size: min(1.05rem, 20px); }
 
     /* two things to ask about, always in one corner: your king's power and the Guide */
     & > .play-own { position: absolute; inset: var(--tray-at); width: auto; height: auto; max-height: none; display: block; align-self: stretch; padding: 0; pointer-events: none; overflow: clip; clip-path: inset(0); transition: clip-path .3s; }
