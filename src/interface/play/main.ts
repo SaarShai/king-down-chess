@@ -214,7 +214,7 @@ function setBoardStyle(style: BoardStyle) {
   boardStyle = shownBoardStyle('', style, hasWebGL2());
   applyBoardStyle();
   warmStyle();
-  if (codeLoad) warmStyleCode();
+  if (codeLoad) { void warmStyleCode(); warmPixelSheet(); }
 }
 const styles = boardPicker(() => boardStyle, () => board, setBoardStyle, rememberBoardStyle);
 /** The still figures of a position load beside the board code, so that they do not queue behind it. The paper board asks for the same pictures in the same mode. */
@@ -235,16 +235,18 @@ function warmStyle() {
   if (boardStyle !== 'pixel' && boardStyle !== 'paper') return;
   navigator.serviceWorker?.controller?.postMessage({ type: `kingdown-keep-${boardStyle}` });
 }
-/** The board code of the shown style beyond board-api: the papercraft board, and for Pixel its figures and their picture
- *  sheet, all in one trip, not one after another after the press. Without WebGL2 Pixel draws on its flat board. */
+/** The board code of the shown style beyond board-api: the papercraft board, and for Pixel its figures, in one trip, not
+ *  one after another after the press. Without WebGL2 Pixel draws on its flat board. Its picture sheet comes after the code
+ *  (warmPixelSheet): on a slow line it would share the line with the code, and the board shows stand-ins until it comes. */
 function warmStyleCode(): Promise<typeof import('../../render/papercraft/PapercraftView') | undefined> {
   if (boardStyle === 'classic') return Promise.resolve(undefined);
-  const pixel = boardStyle === 'pixel', webgl2 = hasWebGL2();
-  if (pixel) {
-    void import('../../render/pixel/PixelBoardSheet').then(m => m.loadPixelArt()).catch(() => {});
-    void (webgl2 ? import('../../render/papercraft/PixelFigures') : import('../../render/pixel/PixelBoard')).catch(() => {});
-  }
+  const webgl2 = hasWebGL2();
+  if (boardStyle === 'pixel') void (webgl2 ? import('../../render/papercraft/PixelFigures') : import('../../render/pixel/PixelBoard')).catch(() => {});
   return webgl2 ? import('../../render/papercraft/PapercraftView').catch(() => undefined) : Promise.resolve(undefined);
+}
+/** The picture sheet of the Pixel figures. A board asks for it itself when it mounts. */
+function warmPixelSheet() {
+  if (boardStyle === 'pixel') void import('../../render/pixel/PixelBoardSheet').then(m => m.loadPixelArt()).catch(() => {});
 }
 // The board code (the renderer and the sounds) loads when a game starts or continues, or in idle time after home
 // shows (launch decision 45): home does not wait for it.
@@ -4973,7 +4975,7 @@ const idle = (task: () => void) => 'requestIdleCallback' in window ? requestIdle
 function warmAfterHome() {
   const code = loadBoardCode();
   void code.catch(() => {}).finally(boardCodeSettled);
-  code.then(() => boardAsked ? firstBoard : undefined).then(() => warmFigures(next.game), () => {});
+  code.then(() => boardAsked ? firstBoard : undefined).then(() => { warmFigures(next.game); warmPixelSheet(); }, () => {});
   // A stranger's account code waits for the board code, and after a press for the first board: the first minute's line
   // belongs to the board (board-first.ts). A stored session, a sign-in on its way back or blocked storage loads it at once.
   let returning = true;

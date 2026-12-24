@@ -323,11 +323,13 @@ it('asks the offline worker for the files of the shown style after home shows, a
   expect(source).toContain("navigator.serviceWorker?.addEventListener('controllerchange', warmStyle)");
 });
 
-it('loads the Pixel figures, their sheet and the papercraft board with the board code, not one after another after the press', () => {
+it('loads the Pixel figures and the papercraft board with the board code, and their picture sheet after it', () => {
   const source = readFileSync('src/interface/play/main.ts', 'utf8');
-  const body = source.slice(source.indexOf('function warmStyleCode('), source.indexOf('// The board code (the renderer and the sounds)'));
-  for (const part of ["m.loadPixelArt()", "import('../../render/papercraft/PixelFigures')", "import('../../render/pixel/PixelBoard')", "import('../../render/papercraft/PapercraftView')"]) expect(body).toContain(part);
+  const body = source.slice(source.indexOf('function warmStyleCode('), source.indexOf('function warmPixelSheet()'));
+  for (const part of ["import('../../render/papercraft/PixelFigures')", "import('../../render/pixel/PixelBoard')", "import('../../render/papercraft/PapercraftView')"]) expect(body).toContain(part);
+  expect(body).not.toContain('loadPixelArt'); // the sheet would share a slow line with the code
   expect(source).toContain("Promise.all([import('../board-api'), import('../../render/sfx'), warmStyleCode()])");
+  expect(source).toContain('.then(() => { warmFigures(next.game); warmPixelSheet(); }, () => {});');
 });
 
 it('a game that opens from its invite takes the place of the invite, and a game from Home gets its own entry', () => {
