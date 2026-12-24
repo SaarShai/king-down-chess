@@ -52,8 +52,8 @@ export function extras(script: Script, { rect, put, write, wideOf, plaque, font,
   function boards(t: number): void {
     if (!same.length) return; const [bx, by, bw, bh] = board, W = 50, H = 40;
     const last = same[2] + 260, done = t >= last;
-    [0, 1, 2].forEach(i => { const X = 14 + i * 58, Y = top + 21; rect(X - 2, Y - 2, W + 4, H + 4, LINE); rect(X, Y, W, H, '#5a2a14');
-      const at = i ? same[i] : 200, k = part(t, at, 260); if (t < at) return;
+    const Y = top + 21; for (const i of [0, 1, 2]) { rect(12 + i * 58, Y - 2, W + 4, H + 4, LINE); rect(14 + i * 58, Y, W, H, '#5a2a14'); }
+    [0, 1, 2].forEach(i => { const X = 14 + i * 58, at = i ? same[i] : 200, k = part(t, at, 260); if (t < at) return;
       if (k < 1) { const x = mix(bx, X, k), y = mix(by, Y, k), w = Math.round(mix(bw, W, k)), h = Math.round(mix(bh, H, k)); for (const [a, b, c, d] of [[x, y, w, 4], [x, y + h - 4, w, 4], [x, y, 4, h], [x + w - 4, y, 4, h]] as const) rect(a, b, c, d, GOLD); return; }
       if (done) rect(X - 2, Y - 2, W + 4, H + 4, Math.floor((t - last) / 160) % 2 && t < last + 700 ? '#ffffff' : GOLD);
       for (let r = 0; r < 4; r++) for (let f = 0; f < 5; f++) { const q = script.origin + f + (3 - r) * 8, pc = script.start.board[q]; rect(X + f * 10, Y + r * 10, 10, 10, ((q & 7) + (q >> 3)) % 2 ? '#c4ac89' : '#6d8b8f'); if (pc) { rect(X + f * 10 + 1, Y + r * 10 + 1, 8, 8, LINE); rect(X + f * 10 + 2, Y + r * 10 + 2, 6, 6, colorOf(pc) ? '#3b3f63' : '#ffffff'); } } });
