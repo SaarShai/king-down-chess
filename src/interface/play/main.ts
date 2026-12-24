@@ -4295,9 +4295,10 @@ function puzzleWin() {
 /** Account settings and the game menu share the same save writer. */
 function settings(): Settings {
   const write = () => {
-    if (gauntletActive) return; // a Gauntlet battle keeps the settings for this visit only: the saved game stays as it is
-    if (!onlineActive && shell.route.place === 'game') writer.settings(prefs(), () => snapshot(draft, resigned, player, elapsedGame(), arrangement, clockState(), crown));
-    else writer.settings({ ...prefs(), skill: readSave().save?.skill ?? SKILLS[level] }, () => snapshot(new DraftTurn(next.game), null, 0));
+    if (gauntletActive && gauntletPrompt === null) return; // a Gauntlet battle keeps the settings for this visit only: the saved game stays as it is
+    if (!onlineActive && !gauntletActive && shell.route.place === 'game') writer.settings(prefs(), () => snapshot(draft, resigned, player, elapsedGame(), arrangement, clockState(), crown));
+    // A puzzle plays at its own level: the player's level stays.
+    else writer.settings({ ...prefs(), skill: readSave().save?.skill ?? SKILLS[gauntletKeep?.level ?? level] }, () => snapshot(new DraftTurn(next.game), null, 0));
   };
   return {
     pieceView, coords, sound, vibration, motion, thinkPause, boardStyle: styles.choice,
