@@ -12,6 +12,8 @@ interface HelpEffects {
   onSheetOpen?: (sheet: HTMLElement) => void;
   onSheetClose?: (sheet: HTMLElement, bounds: DOMRectReadOnly) => void;
   onRefusedTap?: (refusal: Refusal, bounds: DOMRectReadOnly) => void;
+  /** A resize or scroll took the refusal off the board before the next press: the caller may say it elsewhere. */
+  onRefusalMoved?: () => void;
 }
 
 const box = (anchor: Anchor): DOMRectReadOnly => anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : anchor;
@@ -48,14 +50,15 @@ export function createGameHelp({ board, effects }: { board: HTMLElement; player?
   function clearNotice() { clearTimeout(noticeTimer); noticeEnd?.(); noticeEnd = undefined; notice?.remove(); notice = undefined; }
   /** A refusal stays until the next press or key (lead, 24 December); a resize or scroll would leave it beside the wrong square. */
   function keepUntilNextPress() {
-    const leave = () => clearNotice(), on = ['pointerdown', 'keydown'] as const, moved = ['resize', 'scroll'] as const;
+    const leave = () => clearNotice(), shift = () => { clearNotice(); effects?.onRefusalMoved?.(); };
+    const on = ['pointerdown', 'keydown'] as const, moved = ['resize', 'scroll'] as const;
     noticeTimer = setTimeout(() => {
       for (const type of on) document.addEventListener(type, leave, true);
-      for (const type of moved) window.addEventListener(type, leave, true);
+      for (const type of moved) window.addEventListener(type, shift, true);
     });
     noticeEnd = () => {
       for (const type of on) document.removeEventListener(type, leave, true);
-      for (const type of moved) window.removeEventListener(type, leave, true);
+      for (const type of moved) window.removeEventListener(type, shift, true);
     };
   }
   function close() { active?.close(); clearNotice(); clearHint(); }
