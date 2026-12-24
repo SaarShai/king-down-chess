@@ -1861,7 +1861,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (own !== generation) return;
     if (finished && !onlineActive && host.dataset.engine === 'papercraft' && pieceView !== 'symbols' && fallen()) {
       const square = findKing(game.pos.board, game.pos.turn);
-      if (square >= 0) void view.play({ kind: 'fall', square }).catch(() => {});
+      // The game ended before this page opened: he lies there already, with no second fall and no close-up.
+      if (square >= 0) void view.play({ kind: 'fall', square, still: true }).catch(() => {});
     }
     // The first hints may use the flat grid before the tilted board supplies its projection.
     if (boardBox.querySelector('.turn-guides')) drawMarks();

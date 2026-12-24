@@ -533,7 +533,7 @@ const cases = {
     }
     const seats = await setup.locator('.setup-seat').evaluateAll(nodes => nodes.map(node => { const img = node.querySelector('.setup-figure img');
       return [node.querySelector('.setup-seat-who')?.textContent, node.querySelector('.setup-seat-copy strong')?.textContent, img?.getAttribute('src'), img?.complete && img.naturalWidth > 0 ? 'drawn' : 'no picture'].join(', '); }));
-    check(seats.join(' | ') === `You · Black, ${kingDisplayName('Shadow')} King, /ui/kings/shadow-b.webp, drawn | Friend · White, ${kingDisplayName('Spirit')} King, /ui/kings/spirit.webp, drawn`, `each friend seat names its side and shows its king: ${seats.join(' | ')}`);
+    check(seats.join(' | ') === `You · Black, ${kingDisplayName('Shadow')} King, /ui/pixel/king-shadow-b.webp, drawn | Friend · White, ${kingDisplayName('Spirit')} King, /ui/pixel/king-spirit-w.webp, drawn`, `each friend seat names its side and shows its king: ${seats.join(' | ')}`);
     check(await setup.locator('.setup-figure img').evaluateAll(nodes => nodes.every(node => !/grayscale/.test(getComputedStyle(node).filter))), 'a seat with a known side is not grey');
     check(await seatTints(setup) === ',', 'Powers off has no house tint');
     // A tint layer paints its full box on each frame of a sheet slide (WebKit CI, no GPU): no tint, no layer.
