@@ -3302,10 +3302,14 @@ function openCard(res: Resource, words: string, locked = false) {
   reader.dataset.hasLiveInfo = 'true';
   detail.append(card);
   // Where the hand hides behind the opened card, a keyboard moves to the visible Cancel or Close instead of falling to the page.
-  const focus = document.activeElement, own = screen.querySelector<HTMLElement>('.play-own');
-  if (!focus || focus === document.body || own?.contains(focus) && getComputedStyle(own).visibility === 'hidden') {
-    requestAnimationFrame(() => (locked ? closeCard : res.cancel)?.focus({ preventScroll: true }));
-  }
+  const focus = document.activeElement;
+  if (focus && focus !== document.body && !screen.querySelector('.play-own')?.contains(focus)) return;
+  requestAnimationFrame(() => {
+    // Decide after the layout settles: the hand may stay as a row below the card.
+    const now = document.activeElement, own = screen.querySelector<HTMLElement>('.play-own');
+    if (now && now !== document.body && !(own?.contains(now) && getComputedStyle(own).visibility === 'hidden')) return;
+    (locked ? closeCard : res.cancel)?.focus({ preventScroll: true });
+  });
 }
 /** Your own card that cannot be played now, read with nothing else under way. */
 function lockedPage() {
