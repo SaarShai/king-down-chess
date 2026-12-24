@@ -159,7 +159,8 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
       art.append(dot);
     } else {
       corners(s, kind, true);
-      if (kind === 'special' || kind === 'both') {
+      // One mark for one thing: a card target has its quiet corners only; the gem stays where a capture meets a card.
+      if (kind === 'both') {
         const corner = squareQuad(s, at)[player ? 3 : 1];
         const p = between({ x, y }, corner, .64);
         const size = Math.max(5, unit * .115);

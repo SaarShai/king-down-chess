@@ -331,7 +331,7 @@ body[data-page=game] #app { background: var(--night); }
 .turn-guides .guide-inspect { color: #95fff4; stroke-width: 2.8; }
 .turn-guides .guide-capture, .turn-guides .guide-both { color: #ff6650; stroke-width: 2.8; }
 .turn-guides .guide-capture .guide-edge, .turn-guides .guide-both .guide-edge { stroke: #4a0a05; stroke-width: 5; }
-.turn-guides .guide-special { color: #5dede1; }
+.turn-guides .guide-special { color: #5dede1; opacity: .72; }
 .turn-guides .guide-gem { fill: #008d89; stroke: #ecffff; stroke-width: 1.6; }
 .turn-guides .guide-move circle:first-child { stroke: #14373f; stroke-width: 1.5; fill: #fff9d9; }
 .turn-guides .guide-move circle:last-child { stroke: #14373f; stroke-width: 1; fill: #11636a; }
