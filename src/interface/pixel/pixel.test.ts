@@ -41,5 +41,9 @@ it('has every file that a sheet names', () => {
 it('names an icon for each line drawing it knows', () => {
   const list = readFileSync(here + 'dress.ts', 'utf8').match(/const ICONS[\s\S]*?\n};/)![0], icons = [...list.matchAll(/': '([a-z]+)'/g)].map(m => m[1]);
   expect(icons.length).toBeGreaterThan(20);
+  // Each line drawing of the play page has its drawn one: the start of its path names it.
+  const starts = [...list.matchAll(/'([^']+)': '/g)].map(m => m[1]), paths = [...readFileSync('src/interface/play/insignia.ts', 'utf8').matchAll(/^ {2}(\w+): '(M[^']+|m[^']+)'/gm)];
+  expect(paths.length).toBeGreaterThan(20);
+  for (const [, name, path] of paths) expect(starts.filter(start => path.startsWith(start)), name).toHaveLength(1);
   for (const icon of icons) expect(css['skin.css'], icon).toContain(`svg[data-ico=${icon}] {`);
 });

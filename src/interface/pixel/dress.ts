@@ -10,6 +10,7 @@ const ICONS: Record<string, string> = {
   'M7 5v14h3V': 'pause', 'M3 11 12 3': 'home', 'M12 15V2m-': 'share', 'M8 5l11 7-': 'play', 'M5 12l4.5 ': 'check', 'M5 5l14 14': 'close',
   'M20.5 12a8': 'clock', 'M12 2q1 9 ': 'star', 'M12 3a4 4 ': 'you', 'M3 11A9 9 ': 'replay', 'M10 8l6 4-': 'film', 'm9 3 1-1h4': 'settings',
 };
+const drawn = (path = '') => ICONS[Object.keys(ICONS).find(start => path.startsWith(start)) ?? ''];
 const KIT: Record<string, string> = { next: 'chevron', learn: 'guide' };
 /** Art pixels in one cell of the file: the figures are saved eight times larger, the portraits and cards as drawn. */
 const cellOf = (src: string) => /\/ui\/pixel\/|\/(?:cheer|greet|knee|bare|crown)-/.test(src) ? 8 : /\/ui\/pixel-art\//.test(src) ? 1 : 0;
@@ -48,7 +49,7 @@ function draw(root: HTMLElement) {
     else if (el.matches('[data-pxt=t16]:is(.spell-text > *)') && lines(el) > 2) el.dataset.pxt = 't14'; // the page of a card has room for two lines of its rule
   }
   for (const svg of root.querySelectorAll<SVGElement>('svg.table-icon:not([data-ico]), svg.kd-icon:not([data-ico])')) {
-    const name = svg.dataset.icon ? KIT[svg.dataset.icon] ?? svg.dataset.icon : ICONS[svg.querySelector('path')?.getAttribute('d')?.slice(0, 10) ?? ''];
+    const name = svg.dataset.icon ? KIT[svg.dataset.icon] ?? svg.dataset.icon : drawn(svg.querySelector('path')?.getAttribute('d') ?? '');
     if (name) svg.dataset.ico = name;
   }
   const images = [...root.querySelectorAll<HTMLImageElement>('img')]; if (root instanceof HTMLImageElement) images.push(root);
@@ -56,6 +57,16 @@ function draw(root: HTMLElement) {
   ground();
   for (const bow of root.querySelectorAll<SVGSVGElement>('.first-flight > svg:not([data-ink])')) ink(bow);
   for (const svg of root.querySelectorAll<SVGSVGElement>('.first-trail')) trail(svg);
+  for (const name of root.querySelectorAll<SVGGElement>('.guide-name')) tag(name);
+}
+/** The name of a piece on the board: letters and plate on whole pixels of the page. */
+function tag(name: SVGGElement) {
+  const [plate, word] = [name.querySelector('rect'), name.querySelector('text')], at = name.transform.baseVal.consolidate()?.matrix, page = name.ownerSVGElement?.getBoundingClientRect();
+  if (!plate || !word || !at || !page) return;
+  word.removeAttribute('textLength'); word.removeAttribute('lengthAdjust');
+  const long = word.getComputedTextLength(), wide = 2 * Math.ceil(long / 2 + 4), high = 18, set = (el: Element, values: Record<string, number | string>) => { for (const key in values) el.setAttribute(key, String(values[key])); };
+  set(name, { transform: `translate(${Math.round(page.left + at.e) - page.left} ${Math.round(page.top + at.f) - page.top})` });
+  set(plate, { x: -wide / 2, y: -high / 2, width: wide, height: high }); set(word, { x: -Math.round(long / 2), y: 5, 'text-anchor': 'start' });
 }
 /** How many lines the words take. */
 function lines(el: HTMLElement) {
@@ -131,6 +142,24 @@ function ground() {
   if (stage) floor?.unobserve(stage);
   stage = next; if (next) floor?.observe(next);
 }
+/** A figure of half the rows, for the small boards: each cell takes the most common light colour of four. */
+const halves = new Map<string, string>();
+function half(image: HTMLImageElement): string {
+  const src = image.src, known = halves.get(src); if (known) return known;
+  const w = image.naturalWidth / 8, h = image.naturalHeight / 8, from = document.createElement('canvas'), to = document.createElement('canvas'), odd = h % 2;
+  from.width = w; from.height = h; to.width = Math.ceil(w / 2); to.height = Math.ceil(h / 2);
+  const g = from.getContext('2d'), out = to.getContext('2d'); if (!g || !out) return '';
+  g.imageSmoothingEnabled = false; g.drawImage(image, 0, 0, w, h);
+  const { data } = g.getImageData(0, 0, w, h), small = out.createImageData(to.width, to.height), ink = new Uint32Array(small.data.buffer), cells = new Uint32Array(data.buffer);
+  const light = (c: number) => (c & 255) + (c >> 8 & 255) + (c >> 16 & 255) > 120;
+  for (let y = 0; y < to.height; y++) for (let x = 0; x < to.width; x++) {
+    const four = [[0, 0], [0, 1], [1, 0], [1, 1]].filter(([a, b]) => 2 * x + a < w && 2 * y + b >= odd).map(([a, b]) => cells[(2 * y + b - odd) * w + 2 * x + a]).filter(c => c >>> 24 > 127);
+    if (four.length < 2) continue;
+    const bright = four.filter(light), of = bright.length > 1 ? bright : four;
+    ink[y * to.width + x] = of.reduce((best, c) => of.filter(d => d === c).length > of.filter(d => d === best).length ? c : best);
+  }
+  out.putImageData(small, 0, 0); const url = `url(${to.toDataURL()})`; halves.set(src, url); return url;
+}
 /** Whole device pixels for each cell of a picture that is shown whole. The box keeps its place: the margins give back
  * what the size takes. */
 function fit(images: HTMLImageElement[]) {
@@ -139,11 +168,15 @@ function fit(images: HTMLImageElement[]) {
   const plans = seen.map(image => {
     const s = getComputedStyle(image), w = parseFloat(s.width), h = parseFloat(s.height), cell = cellOf(image.getAttribute('src')!);
     if (!image.naturalWidth || !w || !h || s.objectFit === 'none') return;
-    const across = image.naturalWidth / cell, down = image.naturalHeight / cell, dpr = devicePixelRatio || 1, crop = s.objectFit === 'cover';
+    const tiny = cell === 8 && image.classList.contains('mini-glyph'), of = tiny ? 16 : cell; if (tiny) image.style.setProperty('--half', half(image));
+    const across = Math.ceil(image.naturalWidth / of), down = Math.ceil(image.naturalHeight / of), dpr = devicePixelRatio || 1, crop = s.objectFit === 'cover';
     const want = (crop ? Math.max : Math.min)(w / across, h / down) * dpr, step = Math.max(1, Math.round((parseFloat(s.getPropertyValue('--t')) || 1) * dpr));
     // The grid of the letters when that is near enough, else the nearest whole device pixels.
     let k = crop ? Math.ceil(want / step - .04) * step : Math.floor(Math.max(want / step * 1.1, want / step + .2)) * step;
     if (!crop && k < want * .8) { k = Math.max(1, Math.floor(want + .001)); if ((k + 1) / want <= 1.12) k++; }
+    // The figures of a small board have one scale: the one that fits a king of 33 rows.
+    const set = parseFloat(s.getPropertyValue('--pxk')); if (set) k = set * step; // a row of figures has one scale: the sheet gives it
+    if (tiny) { const one = h * dpr / 33; k = one < step * .8 ? Math.max(1, Math.round(one)) : Math.max(1, Math.round(one / step + .15)) * step; }
     const sw = across * k / dpr, sh = down * k / dpr, [x, y] = s.objectPosition.split(' ').map(v => parseFloat(v) / 100);
     const m = [s.marginTop, s.marginRight, s.marginBottom, s.marginLeft].map(v => parseFloat(v) || 0), dx = w - sw, dy = h - sh;
     const whole = (v: number) => Math.round(v * dpr) / dpr, cut = [dy * y, dx * (1 - x), dy * (1 - y), dx * x].map(whole);
@@ -162,7 +195,7 @@ function changed(records: MutationRecord[]) {
   for (const { type, target, addedNodes } of records) {
     // A sheet that comes later (the match has its own) can change the size and the face of words that stand already.
     if (target === document.head) { for (const node of addedNodes) if (node instanceof HTMLLinkElement) { if (node.rel === 'stylesheet') node.addEventListener('load', again, { once: true }); } else if (node instanceof HTMLStyleElement) again(); continue; }
-    if (target instanceof SVGElement) { const svg = type === 'attributes' && target.closest<SVGSVGElement>('.first-trail'); if (svg) trails.add(svg); continue; }
+    if (target instanceof SVGElement) { const svg = type === 'attributes' && target.closest<SVGSVGElement>('.first-trail'); if (svg) trails.add(svg); else if (type === 'childList') for (const name of target.querySelectorAll<SVGGElement>('.guide-name')) tag(name); continue; }
     if (type === 'childList') { for (const node of addedNodes) { if (node instanceof HTMLElement) roots.add(node); else if (node.nodeType === 3 && target instanceof HTMLElement) roots.add(target); else if (node instanceof SVGElement && node.parentElement) roots.add(node.parentElement); } }
     else if (type === 'characterData') { if (target.parentElement && !target.parentElement.dataset.pxt) roots.add(target.parentElement); }
     else if (target instanceof HTMLElement) roots.add(target);
