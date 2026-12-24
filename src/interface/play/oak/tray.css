@@ -98,7 +98,7 @@
     &[data-state=draft]:has(.turn-page) {
       & > .play-reader:not([data-floating=true]) {
         top: calc(var(--wood) + 14px); left: var(--side); right: calc(var(--side) + var(--disc) + 14px); width: auto;
-        height: calc(var(--tray-h) - 14px - var(--foot) - var(--fin) - 14px); min-height: 0;
+        height: calc(var(--tray-h) - 14px - var(--foot) - var(--fin) - 14px); min-height: 0; max-height: none;
       }
       & .play-detail { align-items: start; }
       & .play-detail .turn-page { max-height: 100%; overflow: hidden; }

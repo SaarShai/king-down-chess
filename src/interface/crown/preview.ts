@@ -16,14 +16,34 @@ export async function thumbnail(body: HTMLElement, card: Picture, announce: (lin
   if (body.closest('[data-finale=play]')) await new Promise(resolve => setTimeout(resolve, 320));
   if (!body.isConnected) return;
   const tall = phonePicture(innerWidth, innerHeight, matchMedia('(pointer: coarse)').matches);
+  // Share stands on the card at once; the picture fills it when it is ready (critics, round B: a slow phone lost Share).
+  let transfer: ReturnType<typeof readyPicture> | undefined;
+  let landed: () => void = () => {};
+  const ready = new Promise<void>(resolve => { landed = resolve; });
+  const share = button(word, { onPress: async () => {
+    if (share.getAttribute('aria-busy') === 'true') return;
+    share.setAttribute('aria-busy', 'true');
+    await ready;
+    const status = transfer ? await transfer.send() : 'failed';
+    share.removeAttribute('aria-busy');
+    if (!share.isConnected || status === 'cancelled') return;
+    // Without a share sheet the only visible sign of the copy is this word under the print.
+    if (status === 'copied') share.querySelector('[data-button-label]')!.textContent = 'Copied';
+    announce(status === 'failed' ? 'Could not share. Try Share result in Menu.'
+      : status === 'shared' ? 'Result shared.' : 'Link copied. Saving picture.');
+  } });
+  share.className = 'crown-print';
+  share.dataset.shape = tall ? 'tall' : 'wide';
+  share.dataset.loading = '';
+  body.append(share);
   const source = document.createElement('canvas');
   const jpeg = await drawPicture(source, card, tall, printJpeg);
-  if (!jpeg || !body.isConnected) return;
+  if (!jpeg || !body.isConnected) { landed(); return; }
   const print = document.createElement('canvas');
   print.width = 144;
   print.height = 108;
   const brush = print.getContext('2d', { willReadFrequently: true });
-  if (!brush) return;
+  if (!brush) { landed(); return; }
   brush.imageSmoothingQuality = 'high';
   // Show the kneeling king against the sky. Lettering on a 48px print
   // would be unreadable. The sheet still receives the whole painting.
@@ -39,27 +59,14 @@ export async function thumbnail(body: HTMLElement, card: Picture, announce: (lin
   still.alt = ''; still.draggable = false;
   still.src = print.toDataURL('image/webp', .94);
   const picture = await still.decode().then(() => still, () => print);
+  transfer = readyPicture(card.outcome, jpeg, { text: captionOf(card), url: linkOf(card) });
+  landed();
   if (!body.isConnected) return;
   picture.setAttribute('aria-hidden', 'true');
-
-  const transfer = readyPicture(card.outcome, jpeg, { text: captionOf(card), url: linkOf(card) });
-  const share = button(word, { onPress: async () => {
-    if (share.getAttribute('aria-busy') === 'true') return;
-    share.setAttribute('aria-busy', 'true');
-    const status = await transfer.send();
-    share.removeAttribute('aria-busy');
-    if (!share.isConnected || status === 'cancelled') return;
-    // Without a share sheet the only visible sign of the copy is this word under the print.
-    if (status === 'copied') share.querySelector('[data-button-label]')!.textContent = 'Copied';
-    announce(status === 'failed' ? 'Could not share. Try Share result in Menu.'
-      : status === 'shared' ? 'Result shared.' : 'Link copied. Saving picture.');
-  } });
-  share.className = 'crown-print';
-  share.dataset.shape = tall ? 'tall' : 'wide';
   share.title = transfer.native ? 'Share picture and game link'
     : resultShareEnvironment().share ? 'Share the game link' : 'Copy the link and save the picture';
   share.prepend(picture);
-  body.append(share);
+  delete share.dataset.loading;
 }
 
 /** Show the very canvas that makes the file. Keep the original Menu and its focus targets intact. */

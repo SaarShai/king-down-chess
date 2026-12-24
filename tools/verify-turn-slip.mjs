@@ -41,8 +41,12 @@ try {
         const guide = box('.play-turn-buttons .play-book');
         const armed = !!game.querySelector('.play-turn-slip:not([hidden]) .play-cancel-armed');
         const endButton = armed ? '.play-cancel-armed' : '.play-turn-buttons > button:last-child', end = box(endButton);
+        // A control that the tray has put away (hidden or faded out) is not a target.
         const actions = [...game.querySelectorAll('.play-turn-buttons > button, .play-cancel-armed')]
-          .map(button => button.getBoundingClientRect()).filter(r => r.width && r.height);
+          .filter(button => { const css = getComputedStyle(button); return css.visibility !== 'hidden' && +css.opacity > 0; })
+          // The tray slides End turn up into place: measure where it comes to rest, as for `place` above.
+          .map(button => { const r = button.getBoundingClientRect(), dy = parseFloat(getComputedStyle(button).translate.split(' ')[1]) || 0;
+            return new DOMRect(r.x, r.y - dy, r.width, r.height); }).filter(r => r.width && r.height);
         const cards = [...game.querySelectorAll('.play-hand .play-card')];
         const boxes = cards.flatMap(card => [card, card.querySelector('[data-button-label]')].map(node => node.getBoundingClientRect()));
         const hits = cards.map(card => {
@@ -83,8 +87,7 @@ try {
         assert.ok(sample.cardGap >= 2, at + ' clearance above the slip row');
       }
       const target = sample.tray ? 44 : 48; // the Guide disc of the tray is 44 px round
-      // While the hand shows, the tray keeps Undo and End turn below the screen edge, out of reach on purpose.
-      assert.ok(sample.actionWidth >= target && sample.actionHeight >= target && (sample.actionBottom <= height || sample.tray === 'hand'), at + ' action targets');
+      assert.ok(sample.actionWidth >= target && sample.actionHeight >= target && sample.actionBottom <= height, at + ' action targets');
       if (width === 320) assert.equal(sample.board, 304, at + ' board width');
       // A card that cannot be used now opens as a page with Close in the place of End turn.
       assert.equal(sample.armed, state === 'Freeze' || state === 'Flight' || (state === 'Burn' && sample.page), at + ' Cancel or Close replaces End turn for a card');
