@@ -2139,7 +2139,8 @@ const preparePieceDrag: PreparePieceDrag = from => {
         return;
       }
       if (!ghost) {
-        ghost = image(code); ghost.className = 'play-drag-piece'; ghost.draggable = false;
+        // The painted figure follows the pointer, as it stands on the board.
+        ghost = picture(code); ghost.className = 'play-drag-piece'; ghost.draggable = false;
         ghost.style.width = `${cells[from].getBoundingClientRect().width * .8}px`;
         document.body.append(ghost);
       }

@@ -41,7 +41,16 @@ export function dragPreview(actor: HTMLImageElement, picture: (code: number) => 
   glass.hidden = true;
   document.body.append(held, glass);
   const frame = board();
-  let last: number | null | undefined;
+  let last: number | null | undefined, veiled: HTMLElement[] = [];
+  // The header words that the caption would cut through fade while it stands, so no half word shows beside it.
+  const veil = (over: DOMRect | null) => {
+    for (const part of veiled) { part.style.opacity = ''; }
+    veiled = over ? [...document.querySelectorAll<HTMLElement>('.play-opp, .play-menu-button')].filter(part => {
+      const r = part.getBoundingClientRect();
+      return r.width && r.left < over.right && r.right > over.left && r.top < over.bottom && r.bottom > over.top;
+    }) : [];
+    for (const part of veiled) { part.style.transition = 'opacity .12s'; part.style.opacity = '0'; }
+  };
   return {
     move(event: PointerEvent, square: number | null, read: () => { moves: Move[]; occupant: number }) {
       const { clientX: x, clientY: y } = event;
@@ -52,7 +61,7 @@ export function dragPreview(actor: HTMLImageElement, picture: (code: number) => 
       last = square;
       glass.hidden = square == null;
       if (glass.lastElementChild !== copy) glass.lastElementChild?.remove();
-      if (square == null) return;
+      if (square == null) { veil(null); return; }
       const { moves, occupant } = read();
       const next = landing(moves, square, occupant);
       label.textContent = next.word + (next.target ? ' ' + next.target.toLowerCase() : '');
@@ -65,7 +74,8 @@ export function dragPreview(actor: HTMLImageElement, picture: (code: number) => 
       if (place.side === 'beside') { glass.style.width = ''; place = dock(frame, { width: glass.offsetWidth, height: glass.offsetHeight }, view); }
       glass.style.left = place.x + 'px';
       glass.style.top = place.y + 'px';
+      veil(glass.getBoundingClientRect());
     },
-    remove() { held.remove(); glass.remove(); },
+    remove() { held.remove(); glass.remove(); veil(null); },
   };
 }
