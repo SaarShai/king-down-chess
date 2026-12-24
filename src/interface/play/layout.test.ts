@@ -170,7 +170,7 @@ it('keeps a picked card readable at large text on a phone', () => {
   const oak = readFileSync(new URL('./oak/match.css', import.meta.url), 'utf8'), table = readFileSync(new URL('./table-game.css', import.meta.url), 'utf8');
   const caps = ['strong', 'span'].map(part => Number(oak.match(new RegExp(`\\.play-slip-copy ${part} \\{ font-size: min\\([.\\d]+rem, (\\d+)px\\)`))?.[1]));
   expect(caps[0] * 1.14 + caps[1] * 1.1).toBeLessThanOrEqual(44);
-  expect(oak).toMatch(/@container \(max-width: 20rem\) \{\s*\.play-game\[data-layout=portrait\]\[data-form=compact\]:has\(\.play-turn-slip:not\(\[hidden\]\)\) \.play-own:has\(\.play-hand\) \.play-power-copy small \{\s*position: absolute;/);
+  expect(oak).toMatch(/@container \(max-width: 20rem\) \{\s*\.play-game\[data-layout=portrait\]:has\(\.play-turn-slip:not\(\[hidden\]\)\) \.play-own:has\(\.play-hand\) \.play-power-copy small \{\s*position: absolute;/);
   expect(table).toContain('.play-narrator .play-headline { font-size: min(1.1rem, 20px); line-height: 1.07; }');
   expect(table).toContain('.play-narr-copy > :is(p,div):not(.play-headline) { font-size: clamp(15px, 5.45cqw, min(1rem, 18px)); line-height: 1.12; }');
 });
