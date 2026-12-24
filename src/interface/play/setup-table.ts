@@ -82,7 +82,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   const swap = el('p', 'king-change'); swap.setAttribute('role', 'status');
   const start = button(homeText.startGame, { kind: 'main', onPress: () => ask(start, false) });
   // The battle of the first visit stays in reach here. It leaves the choices of this panel as they are.
-  const short = keyed(button('Short battle', { onPress: () => ask(short, true) }), 'battle');
+  // The short battle is always against the Shadow King, whoever the chosen rival is: the button says so.
+  const short = keyed(button('Short battle vs Shadow King', { onPress: () => ask(short, true) }), 'battle');
   let battle = false;
   const low = typeof matchMedia === 'function' ? matchMedia('(min-aspect-ratio: 5/4) and (max-height: 500px)') : undefined;
   const turned = () => draw();
