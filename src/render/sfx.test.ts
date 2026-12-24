@@ -393,7 +393,7 @@ it('plays every Daylight foley cue at once as a warm synth while its file is not
   } finally { random.mockRestore(); vi.unstubAllGlobals(); }
 });
 
-it('preloads the 36 foley files after unlock and then plays the decoded files with A/B takes and a small pitch variation', async () => {
+it('preloads the 37 foley files after unlock and then plays the decoded files with A/B takes and a small pitch variation', async () => {
   vi.resetModules();
   const { buffers, rates, fetcher } = foleyAudio(true);
   const log: { kind: string; cue: string; file?: string }[] = [];
@@ -401,8 +401,8 @@ it('preloads the 36 foley files after unlock and then plays the decoded files wi
   try {
     const { FOLEY_SAMPLES, isFoleyReady, playDaylightSound, setSound, snd, unlockSound } = await import('./sfx');
     const files = Object.values(FOLEY_SAMPLES);
-    expect(files).toHaveLength(36);
-    expect(new Set(files).size).toBe(36);
+    expect(files).toHaveLength(37);
+    expect(new Set(files).size).toBe(37);
     for (const file of files) expect(file).toMatch(/^\/audio\/foley\/[a-z0-9-]+\.mp3$/);
     setSound(true); unlockSound();
     await vi.waitFor(() => expect(isFoleyReady('ui-rewind')).toBe(true));
@@ -412,7 +412,7 @@ it('preloads the 36 foley files after unlock and then plays the decoded files wi
     snd.move(); snd.move(); snd.capture(); snd.capture(); playDaylightSound('tick');
     expect(buffers).toHaveLength(5);
     expect(buffers.every(buffer => (buffer as { decoded?: boolean }).decoded)).toBe(true);
-    expect(log.map(entry => entry.cue)).toEqual(['move-card-a', 'move-card-b', 'capture-heavy-a', 'capture-heavy-b', 'ui-tick']);
+    expect(log.map(entry => entry.cue)).toEqual(['move-piece-a', 'move-piece-b', 'capture-heavy-a', 'capture-heavy-b', 'ui-tick']);
     expect(log.every(entry => entry.kind === 'foley' && entry.file === FOLEY_SAMPLES[entry.cue as keyof typeof FOLEY_SAMPLES])).toBe(true);
     for (const [i, rate] of rates.entries()) {
       const base = i === 2 || i === 3 ? 1.1 : 1;

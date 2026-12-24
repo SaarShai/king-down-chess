@@ -224,9 +224,9 @@ it('shows card names without the lab suffix and keeps deal names distinct', asyn
 
 it('shows each card cost under the rules in force', () => {
   for (const card of ['Freeze','IceWall','Firewall','Rescue'] as const) {
-    expect(cardCost(card, DEFAULT_RULES)).toBe('Uses your turn');
+    expect(cardCost(card, DEFAULT_RULES)).toBe('');
     expect(cardCost(card, { ...DEFAULT_RULES, markFree: true })).toBe('Free, then move');
   }
-  expect(cardCost('Strike', { ...DEFAULT_RULES, markFree: true })).toBe('Uses your turn');
+  expect(cardCost('Strike', { ...DEFAULT_RULES, markFree: true })).toBe('');
   expect(cardCost('MirrorB', DEFAULT_RULES)).toBe('Same cost as the copied card');
 });

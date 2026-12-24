@@ -107,7 +107,7 @@ try {
     await ready();
     await slip.waitFor({ state: 'hidden' });
     await measure('undo');
-    for (const [card, cost] of [['Freeze', 'Free · You can still move'], ['Flight', 'Uses turn']]) {
+    for (const [card, cost] of [['Freeze', 'Free · You can still move'], ['Flight', 'Flight']]) {
       await hand.getByRole('button', { name: card, exact: true }).click();
       await slip.filter({ hasText: cost }).waitFor();
       await measure(card);

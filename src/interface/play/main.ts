@@ -802,6 +802,8 @@ function receiveOnline(state: PeopleState) {
   if (!board || mountingOnline) return;
   const previousRevision = shownRevision, changed = shownRevision !== state.view.revision, wasWaiting = thinking;
   notice = takeOnlineNotice(state);
+  // A draw offer is a new revision with no move: the piece that the player has chosen stays chosen.
+  const mine = !thinking && previousRevision >= 0 && draft ? { selected, inspected, at: toFen(draft.position) } : undefined;
   game = state.game; draft = state.draft ?? new DraftTurn(game); player = state.view.seat;
   thinking = !state.draft || state.phase === 'sending' || state.phase === 'checking';
   const wasEnded = ended; ended = state.phase === 'over'; liveGame = false;
@@ -816,6 +818,7 @@ function receiveOnline(state: PeopleState) {
     const chain = draft.previewMove;
     if (chain) { selected = chain.from; inspected = chain.to; }
     else if (draft.length && draft.open && draft.now.haste !== undefined && draft.now.rage !== 3) selected = draft.now.haste;
+    else if (mine && !thinking && !ended && toFen(draft.position) === mine.at) ({ selected, inspected } = mine);
     lastActions = draft.length ? [...draft.steps, ...(chain ? [{ before: draft.now, move: chain }] : [])] : turnActions(i); last = turnText(i, side !== player);
     if (!inApp && liveOnline && previousRevision >= 0) {
       const commands = state.view.last_commands.filter(command => command.seq > previousRevision);
@@ -2166,7 +2169,7 @@ function describePoint(target: number | HTMLButtonElement): PointRule | null {
   const entry = learningEntry(subject, game.context, pos, side, item.card ?? undefined);
   const words = subject.kind === 'power' && side !== player ? opponentLines[subject.id] ?? entry.short : entry.short;
   const tag = subject.kind === 'power' ? (side === player ? 'Your power' : 'Their power')
-    : target.dataset.cost === 'free' ? 'Free' : target.dataset.cost === 'copy' ? 'Copy a card' : 'Uses your turn';
+    : target.dataset.cost === 'free' ? 'Free' : target.dataset.cost === 'copy' ? 'Copy a card' : 'Your card';
   return { name: entry.name, tag, words: gameWords(words), picture: image.cloneNode() as HTMLImageElement };
 }
 
@@ -3133,7 +3136,7 @@ function update() {
       res.control.dataset.coin = coin.state;
       const count = left == null ? text.unlimited : `${left} left`;
       const cost = res.key && res.key !== 'mirrorb' && res.side === player && !spent && draft.armed !== res.key
-        ? (game.rules.markFree && isMarkTag(res.key) ? 'Free' : 'Uses turn') : '';
+        ? (game.rules.markFree && isMarkTag(res.key) ? 'Free' : '') : '';
       res.control.querySelector('small')!.textContent = coin.state === 'always' ? text.alwaysOnShort : cost ? `${cost} · ${count}` : count;
       markUses(res.control, left, spentNow);
     } else {
@@ -3143,12 +3146,12 @@ function update() {
     const notNow = resourceLocked(res, spent);
     res.control.dataset.spent = String(spent); res.control.dataset.notNow = String(notNow); res.control.dataset.uses = String(!!res.key);
     if (res.key === 'mirrorb') {
-      res.control.dataset.cost = spent || notNow || ended || thinking || !draft.open ? 'copy'
-        : costTag(draft.legal.filter(move => move.via === 'mirrorb'), game.rules);
+      showCost(res.control, spent || notNow || ended || thinking || !draft.open ? 'copy'
+        : costTag(draft.legal.filter(move => move.via === 'mirrorb'), game.rules));
     }
     const cost = res.control.dataset.cost;
     const description = spent ? text.spent : notNow ? readingBText.notNow : cost === 'free' ? 'Free. You can still move.'
-      : cost === 'copy' ? 'Cost follows the copied card.' : cost === 'turn' ? 'Uses your turn.' : '';
+      : cost === 'copy' ? 'Cost follows the copied card.' : '';
     if (description) res.control.setAttribute('aria-description', description);
     else res.control.removeAttribute('aria-description');
     if (res.side === player && res.key) {
@@ -3937,15 +3940,19 @@ function addPower(side: Color, parent: HTMLElement) {
   const copy = el('span', 'play-power-copy'); copy.append(label, el('small'));
   res.control.append(coin, copy); resources.push(res); parent.append(res.control);
 }
+/** Only a free card or a copy names its cost. A card that uses the turn is the normal case and says nothing (owner, 24 December). */
+function showCost(control: HTMLElement, cost: 'free' | 'turn' | 'copy') {
+  if (cost === 'turn') delete control.dataset.cost; else control.dataset.cost = cost;
+}
 /** The four shared cards as painted cards. The Ribbon setting hides the paintings. */
 function addCards(parent: HTMLElement) {
   const r = game.context.rules, hand = el('div', 'play-hand'); hand.setAttribute('role', 'group'); hand.setAttribute('aria-label', text.yourCards); parent.append(hand);
   r.hands[player].forEach((card, k) => {
     const key = card === 'MirrorB' ? 'mirrorb' : (Object.keys(TAG_POWER) as PowerTag[]).find(tag => TAG_POWER[tag] === card) ?? null;
     const res: Resource = { subject: { kind: 'card', id: card }, side: player, key, name: cardName(card), short: cardLine(card), card: k, control: button(cardName(card), { onPress: () => pressResource(res) }) };
-    // Show the real cost of each card on the hand, even before it is selected.
+    // A free card and a copy say so on the hand, even before they are selected.
     const atNoCost = key === 'growthb' || game.rules.markFree && key !== 'mirrorb' && isMarkTag(key ?? undefined);
-    res.control.dataset.cost = card === 'MirrorB' ? 'copy' : atNoCost ? 'free' : 'turn';
+    showCost(res.control, card === 'MirrorB' ? 'copy' : atNoCost ? 'free' : 'turn');
     const face = cardArt(player, k), picture = decorativeImage(el('img'), face.replace('/card-faces/', '/hand/'));
     // The hand crop is not in the offline install. The small face is.
     picture.addEventListener('error', () => { picture.style.visibility = ''; decorativeImage(picture, face); }, { once: true });
@@ -3995,10 +4002,10 @@ function updateTurnSlip() {
     const cost = armedCost(moves, game.rules);
     if (shown && shown !== active) {
       // Inspecting another piece or power must not hide an unfinished choice.
-      controls.setSlip(`${active.name} · ${cost}`, armedStep(moves, draft.now, selected, player), cancel);
+      controls.setSlip(cost ? `${active.name} · ${cost}` : active.name, armedStep(moves, draft.now, selected, player), cancel);
       return;
     }
-    const budget = cost === 'Free + move' ? 'Free · You can still move' : cost;
+    const budget = cost === 'Free + move' ? 'Free · You can still move' : cost || active.name;
     controls.setSlip(budget, '', cancel);
   } else {
     const { title, detail } = stagedSlip(draft);
@@ -4057,7 +4064,7 @@ function pressResource(res: Resource) {
   const owner = res.card == null ? ` ${res.side === cpu() ? readingText.computerPower : readingText.yourPower}${res.key ? '' : ', always on'}.` : '';
   const active = armedResource();
   const pending = active && active !== res ? ` ${active.name} is still armed.` : '';
-  const armed = active === res ? `${armedCost(draft.armedMoves, game.rules)}. ${armedStep(draft.armedMoves, draft.now, selected, player)}` : '';
+  const armed = active === res ? [armedCost(draft.armedMoves, game.rules), armedStep(draft.armedMoves, draft.now, selected, player)].filter(Boolean).join('. ') : '';
   announce(`${res.name}.${owner} ${short} ${notice || armed}${res.hint ? ` ${res.hint}` : ''}${pending}`.trim());
 }
 function applyPieceView() { screen?.toggleAttribute('data-symbols', pieceView === 'symbols'); board?.setSymbols(pieceView === 'symbols' ? symbolImage : undefined); setMotion(); }
@@ -4568,8 +4575,8 @@ function openGameGuide(source?: HTMLElement, requested?: LearnSubject, heldSquar
     const id = item.subject.kind + '/' + item.subject.id;
     const { spent, cost } = item.control.dataset;
     if (item.subject.kind === 'card') {
-      const label = cost === 'free' ? 'Free' : cost === 'turn' ? 'Uses turn' : 'Varies';
-      status.set(id, spent === 'true' ? 'Used' : 'In hand · ' + label);
+      const label = cost === 'free' ? ' · Free' : cost === 'copy' ? ' · Varies' : '';
+      status.set(id, spent === 'true' ? 'Used' : 'In hand' + label);
     } else if (!status.has(id) || item.side === player) {
       const uses = item.control.querySelector('small')?.textContent;
       if (uses) status.set(id, uses);

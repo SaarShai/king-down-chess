@@ -219,8 +219,8 @@ it('defers the score, voices and spectators until their first use', () => {
 
 it('caches released character sounds and foley only on first use', () => {
   const { bundle, files } = fixture();
-  const sounds = ['audio/armour/select-flame-r10-A.wav', 'audio/armour/select-guard-r10-C.wav', 'audio/foley/move-card-a.mp3', 'audio/foley/elem-shadow.mp3'];
-  const excluded = ['audio/armour/private.json', 'audio/other.wav', 'audio/armour/nested/file.wav', 'audio/other.mp3', 'audio/foley/nested/x.mp3', 'audio/foley/move-card-a.wav', 'audio/armour/select.mp3'];
+  const sounds = ['audio/armour/select-flame-r10-A.wav', 'audio/armour/select-guard-r10-C.wav', 'audio/foley/card-slide.mp3', 'audio/foley/elem-shadow.mp3'];
+  const excluded = ['audio/armour/private.json', 'audio/other.wav', 'audio/armour/nested/file.wav', 'audio/other.mp3', 'audio/foley/nested/x.mp3', 'audio/foley/card-slide.wav', 'audio/armour/select.mp3'];
   files.push(...sounds, ...excluded);
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
   for (const sound of sounds) { expect(allowlist).toContain(sound); expect(precache).not.toContain(sound); }
@@ -769,7 +769,7 @@ it('vercel check accepts only the Home stills and the computer portraits in the 
     // The empty index fails the next check after all worker files pass.
     expect(check(stills).stderr).toContain('The local page has a build entry');
     expect(check([...stills, film]).stderr).toContain(`Public build file: ${film}`);
-    const book = 'assets/page-Bk1.js', sound = 'audio/foley/move-card-a.mp3';
+    const book = 'assets/page-Bk1.js', sound = 'audio/foley/card-slide.mp3';
     mkdirSync(join(web, 'assets'));
     mkdirSync(join(web, 'audio/foley'), { recursive: true });
     writeFileSync(join(web, book), '/* field-guide */');

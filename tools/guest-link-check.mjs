@@ -161,6 +161,8 @@ try {
       const cell = page.locator(`.play-square[data-square="${squareIndex(square)}"]`);
       if (touch) await cell.tap();
       else await cell.click();
+      // The first tap chooses the piece: a lost tap fails here, at its own step (lanes/tap).
+      if (square === from) await page.locator(`.play-square[data-square="${squareIndex(from)}"][aria-selected="true"]`).waitFor({ state: 'attached', timeout: 10_000 * STEP });
     }
     await page.locator('.play-game[data-can-finish="true"]').waitFor();
     const sent = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/games/${gameId}/commands`);

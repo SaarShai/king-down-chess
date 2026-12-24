@@ -69,9 +69,10 @@ function badge(e: Entry, match?: GuideOptions['match']) {
   const cost = e.cost;
   if (!cost) return document.createDocumentFragment();
   const label = e.id === 'card/MirrorB' ? 'Varies'
-    : cost.resource === 'hand' ? cost.tempo === 'free' ? 'Free' : 'Uses turn'
+    : cost.resource === 'hand' ? cost.tempo === 'free' ? 'Free' : ''
     : cost.resource === 'passive' ? 'Always on' : cost.uses + (cost.uses === 1 ? ' use' : ' uses');
   const uses = match?.status(e.id) ?? label;
+  if (!uses) return document.createDocumentFragment();
   return node('span', 'fg-cost', cost.resource === 'charges' && cost.tempo === 'free' ? 'Free · ' + uses : uses);
 }
 function notes(e: Entry) {

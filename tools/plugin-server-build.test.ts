@@ -66,7 +66,7 @@ it('routes only the site API boundary to the one MCP function for every method',
     // Every effect, crowd, voice and music file, and only those, serves as audio/mpeg.
     const foley = routes.filter(route => route.headers?.['Content-Type'] === 'audio/mpeg');
     expect(foley).toEqual([{ src: '^/audio/(?:foley|crowd|cast|music)/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true }]);
-    for (const file of ['move-card-a.mp3', 'capture-heavy-b.mp3', 'ui-rewind.mp3']) expect(new RegExp(foley[0].src).test(`/audio/foley/${file}`), file).toBe(true);
+    for (const file of ['card-slide.mp3', 'capture-heavy-b.mp3', 'ui-rewind.mp3']) expect(new RegExp(foley[0].src).test(`/audio/foley/${file}`), file).toBe(true);
     for (const path of ['/audio/foley/a.wav', '/audio/other/a.mp3', '/audio/foley/nested/a.mp3']) expect(new RegExp(foley[0].src).test(path), path).toBe(false);
     const art = routes.find(route => route.headers?.['Cache-Control'] === 'public, max-age=31536000, immutable' && route.src.includes('character-runtime'))!;
     expect(new RegExp(art.src).test(`/character-runtime/assets/${'a'.repeat(64)}.webp`)).toBe(true);
