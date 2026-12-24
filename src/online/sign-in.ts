@@ -1,10 +1,10 @@
 import type { Client } from '../account/client';
-import type { AccountSession } from '../account/session';
+import { SIGN_IN_FLOW_KEY, type AccountSession } from '../account/session';
 import { accountPath, parseAccountRoute, type AccountEntryRoute } from './routes';
 import type { Provider } from '../account/providers';
 import { appleSignInEnabled } from '../account/apple';
 
-const FLOW_KEY = 'kingdown.account-signin';
+const FLOW_KEY = SIGN_IN_FLOW_KEY;
 const MAX_AGE_MS = 600_000;
 const FLOW = /^[A-Za-z0-9_-]{8,64}$/;
 const CALLBACK_FIELDS = ['code', 'sb_flow_id', 'error', 'error_code', 'error_description', 'state', 'access_token', 'refresh_token', 'provider_token', 'provider_refresh_token', 'expires_in', 'expires_at', 'token_type', 'type'];

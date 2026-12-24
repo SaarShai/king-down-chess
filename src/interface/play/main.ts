@@ -104,7 +104,7 @@ import { afterSheets, SHEETS, STAYS } from './link-hold';
 import { createTryPieceDraft, isTryScene, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { createCoachHost, whatIfLine, type CoachHost } from './what-if';
 import { allowedAvatarUrl } from '../../account/public-config';
-import { AUTH_KEY } from '../../account/session';
+import { AUTH_KEY, SIGN_IN_FLOW_KEY } from '../../account/session';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
 import type { OnlineHost } from '../people/host/index';
 import { ObsoleteAction } from '../people/server';
@@ -124,7 +124,7 @@ import { peopleSheet, type PeopleSheet } from '../people/screens/sheet';
 import { nameSheet, signInSheet } from '../people/screens/sign-in';
 import { arenaAudio } from './arena-audio';
 import { prepareSharedAudioContext, unlockSharedAudioContext } from '../../render/audio-context';
-import { boardCodeIn, boardCodeSettled } from './board-first';
+import { boardCodeIn, boardCodeSettled, orLater } from './board-first';
 
 
 const root = document.querySelector<HTMLElement>('#app')!;
@@ -4952,14 +4952,17 @@ homePoll = runPoll(() => document.body.dataset.page === 'home' && shell.route.pl
       read: () => people!.pollHome(), fastStart: true, maxMs: Date.now() - enteredHomeAt < 60_000 ? 3000 : 15_000 }
   : undefined);
 const idle = (task: () => void) => 'requestIdleCallback' in window ? requestIdleCallback(task, { timeout: 2000 }) : setTimeout(task, 1000);
-idle(() => {
+function warmAfterHome() {
   const code = loadBoardCode();
   void code.catch(() => {}).finally(boardCodeSettled);
   code.then(() => boardAsked ? firstBoard : undefined).then(() => warmFigures(next.game), () => {});
-  // The account code follows the board code: a first press soon after Home shows has the line to itself (board-first.ts).
-  void boardCodeIn().then(() => loadPeople()).catch(() => {});
-  warmPixel();
-});
+  // A stranger's account code waits for the board code, and after a press for the first board: the first minute's line
+  // belongs to the board (board-first.ts). A stored session or a sign-in on its way back loads it at once, as before.
+  let returning = true; try { returning = storedSession() || sessionStorage.getItem(SIGN_IN_FLOW_KEY) !== null; } catch { /* Blocked storage: load at once. */ }
+  const ready = returning ? Promise.resolve() : boardCodeIn().then(() => boardAsked ? orLater(firstBoard) : undefined);
+  void ready.then(() => loadPeople()).catch(() => {});
+}
+idle(() => { warmAfterHome(); warmPixel(); });
 // The first press only resumes the sound (audio-context.ts). Safari (it has navigator.audioSession) keeps making the
 // context inside the press, after the press sets the page's audio session.
 if (!('audioSession' in navigator)) idle(() => { if (sound) prepareSharedAudioContext(); });

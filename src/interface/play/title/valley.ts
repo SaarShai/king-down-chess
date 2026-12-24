@@ -51,7 +51,7 @@ export function valley(home: HTMLElement) {
       opening = true;
       // After a press the board needs the connection: the sky stays painted. Its light also waits until the board code
       // has come, so a press soon after Home shows does not share the line with the sky and its gold (board-first.ts).
-      const pressed = () => ended || !!home.querySelector('.home-quick[aria-busy=true], .home-quick .play-loading');
+      const pressed = () => ended || !!home.querySelector('.home-quick[aria-busy=true], .home-resume[aria-busy=true], .home-quick .play-loading');
       void boardCodeIn().then(() => pressed() ? undefined : import('./sky').then(({ unveil }) => {
         if (!pressed()) return unveil(scene, painting.image);
       }).then(() => { if (!ended) sync(); })).catch(() => { /* Keep the complete dusk painting offline. */ });

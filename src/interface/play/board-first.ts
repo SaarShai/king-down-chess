@@ -4,5 +4,8 @@ let settle!: () => void;
 const settled = new Promise<void>(done => { settle = done; });
 // A page that never asks for the board (a test page) still gets its light after this long.
 const LONGEST_MS = 10_000;
-export const boardCodeIn = (): Promise<void> => Promise.race([settled, new Promise<void>(done => setTimeout(done, LONGEST_MS))]);
+setTimeout(() => settle(), LONGEST_MS);
+export const boardCodeIn = (): Promise<void> => settled;
 export const boardCodeSettled = (): void => settle();
+/** The wait, or LONGEST_MS if it never ends (a board that fails to stand). */
+export const orLater = (wait: Promise<void>): Promise<void> => Promise.race([wait, new Promise<void>(done => setTimeout(done, LONGEST_MS))]);
