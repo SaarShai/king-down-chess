@@ -88,7 +88,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   expect([page.selected, page.inspected, draft.armed]).toEqual([12, 12, 'control']);
   const { title, primary } = page.readerModel();
   expect(title).toBe('Control armed');
-  expect(primary).toContain('Mercy · King moves one or two squares.');
+  expect(primary).toContain('Mercy: King moves one or two squares.');
   page.updateTurnSlip();
   const [entry, detail, cancel] = page.controls.setSlip.mock.lastCall!;
   expect([entry, detail]).toEqual(['Control', 'Choose a target.']);

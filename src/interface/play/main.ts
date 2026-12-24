@@ -3380,7 +3380,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
       case 'home': actions.append(button(text.home, { onPress: () => shell.go({ place: 'play' }) })); break;
     }
     if (game.history.length && state.view?.status === 'finished') {
-      const verdict = reason === 'agreement' ? 'Draw by agreement.' : [heading.textContent, cause].filter(Boolean).join(' · ');
+      const verdict = reason === 'agreement' ? 'Draw by agreement.' : joinSentences(heading.textContent, cause);
       actions.append(reviewLastMove(verdict));
     }
     if (state.view?.status === 'finished' && state.view.result && state.rematch !== 'theirs') {
@@ -3434,7 +3434,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     if (!fight) { rematch.querySelector('[data-button-label]')!.append(side); rematch.setAttribute('aria-describedby', side.id); }
     const offers = !fight ? resultOffers(lost) : [won ? starter('New battle', again) : starter('Full match', wholeArmy)];
     actions.append(...gauntletActive ? [] : [rematch, ...offers], button('Home', { onPress: () => home() }));
-    if (game.history.length) actions.append(reviewLastMove([result.title, result.cause].filter(Boolean).join(' · ')));
+    if (game.history.length) actions.append(reviewLastMove(joinSentences(result.title, result.cause)));
     const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });
     if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body, refit, fight && won ? 'Send' : undefined));
     finishActions(actions);
@@ -3666,7 +3666,7 @@ function readerModel(looking?: number): ReaderModel {
     const parts = subjectModel(m, { kind: 'piece', type: typeOf(code) }, colorOf(code));
     if (looking != null) describeSwap(parts.short, looking);
     if (enemy) m.title = (colorOf(code) ? 'Black ' : 'White ') + m.title;
-    m.title += ' · ' + sqName(square!);
+    m.title += ' on ' + sqName(square!);
     if (enemy && !onlineActive) parts.short.textContent = enemyRule(game.context, draft.position, square!, parts.short.textContent ?? '');
     m.secondary = [parts.short];
     return m;
@@ -3700,7 +3700,7 @@ function readerModel(looking?: number): ReaderModel {
     } else if (active && res !== active) {
       m.title = `${active.name} armed`;
       m.art = undefined;
-      m.primary = [line(res.subject.kind === 'power' ? 'learn-short' : 'play-step', `${res.name} · ${notice || parts.short.textContent}`)];
+      m.primary = [line(res.subject.kind === 'power' ? 'learn-short' : 'play-step', `${res.name}: ${notice || parts.short.textContent}`)];
     } else {
       m.primary = [...notices, ...(active && active.subject.kind !== 'piece' ? [line('play-step', targetCue(active.subject.id, draft.armedMoves, draft.now, selected, player))] : []), ...(active && res.hint && selected == null && !notice && active.subject.kind !== 'piece' && !['Freeze', 'IceWall', 'Haste'].includes(active.subject.id) ? [line('play-first-step', res.hint)] : []), ...checks];
     }
@@ -4086,6 +4086,10 @@ function addRivalCards(parent: HTMLElement): Resource {
   res.control.prepend(...game.context.rules.hands[cpu()].map((_, k) => { const mark = el('span', 'play-rival-mark'); mark.style.backgroundImage = `url('${cardArt(cpu(), k)}')`; return mark; }));
   parent.append(res.control); return res;
 }
+/** Words in full sentences, never joined by a dot in the middle. */
+function joinSentences(...parts: (string | null | undefined)[]) {
+  return parts.filter(Boolean).map(part => part!.replace(/[.\s]+$/, '')).join('. ') + '.';
+}
 /** What an armed card costs, in the words of the slip and of the opened page. */
 function budgetLine(active: Resource) {
   const cost = armedCost(draft.armedMoves, game.rules);
@@ -4107,7 +4111,7 @@ function updateTurnSlip() {
       controls.setSlip(gameWords(notice), '', lockedPage() ? closeCard : cancel);
       return;
     }
-    const title = active ? `${shown.name} · ${active.name} armed` : stagedSlip(draft).title;
+    const title = active ? `${shown.name}. ${active.name} is armed` : stagedSlip(draft).title;
     controls.setSlip(title, gameWords(notice), cancel);
   } else if (active) {
     const moves = draft.armedMoves;
@@ -4313,6 +4317,8 @@ function drawMarks(looking?: number) {
       preview.rings = preview.rings.filter(ring => !guides.squares.has(ring.square) || ring.role === 'landing');
       const drawn = guides.outcomes && !screen.dataset.seal; // the marks over the board already show the outcome
       if (drawn) preview.rings = preview.rings.filter(ring => ring.role !== 'landing' && !guides.outcomes!.some(o => o.to === ring.square));
+      // A Beast shows its next bites and one quiet hint, never the whole chain in red (lead, 24 December).
+      if (drawn && guides.outcomes!.some(o => o.kind === 'bite')) preview.rings = preview.rings.filter(ring => guides.squares.has(ring.square));
       if (drawn || markFocus === undefined && !draft.chain && !preview.steps.length && !options.some(m => m.shove || m.swap)) preview.paths = [];
     }
     if (!(interactive || screen.hasAttribute('data-watching') && !playingAction) || draft.armed || draft.length) names?.hide(false);
@@ -4689,10 +4695,9 @@ function openGameGuide(source?: HTMLElement, requested?: LearnSubject, heldSquar
   for (const item of subjects) {
     if (item.subject.kind === 'piece') continue;
     const id = item.subject.kind + '/' + item.subject.id;
-    const { spent, cost } = item.control.dataset;
+    const { spent } = item.control.dataset;
     if (item.subject.kind === 'card') {
-      const label = cost === 'free' ? ' · Free' : cost === 'copy' ? ' · Varies' : '';
-      status.set(id, spent === 'true' ? 'Used' : 'In hand' + label);
+      status.set(id, spent === 'true' ? 'Used' : 'In hand'); // no Free or Varies tags: the page says what a card costs
     } else if (!status.has(id) || item.side === player) {
       const uses = item.control.querySelector('small')?.textContent;
       if (uses) status.set(id, uses);
