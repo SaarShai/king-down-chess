@@ -6,7 +6,7 @@ type Note = readonly [string, string];
 // Each king power and released card needs a note (type check). Each released piece needs one by its name (tools/forms-drift.test.ts).
 export const learningNotes: Record<string, Note> = {
   "Pawn": [
-    "The path must be empty. Choose a type from the promotion choices on the last rank. No en passant in this game.",
+    "The path must be empty. On the last rank, choose a Queen, Rook, Bishop or Knight. No en passant in this game.",
     "Block its forward path. Attack it from the side."
   ],
   "Knight": [
@@ -15,7 +15,7 @@ export const learningNotes: Record<string, Note> = {
   ],
   "Bishop": [
     "Pieces block the path. It cannot capture a Guard.",
-    "Put a piece in its path. It stays on one square colour."
+    "Put a piece in its path. Its moves stay on one colour."
   ],
   "Rook": [
     "Pieces block the path. It cannot capture a Guard.",
@@ -26,7 +26,7 @@ export const learningNotes: Record<string, Note> = {
     "Block its path or attack it with a protected piece."
   ],
   "King": [
-    "Never end in check. Kings cannot stand next to each other. There is no castling in this game.",
+    "Never end in check. Approach a king only if he has Mercy.",
     "Give check. Remove every safe reply to give checkmate."
   ],
   "Archer": [
@@ -35,7 +35,7 @@ export const learningNotes: Record<string, Note> = {
   ],
   "Beast": [
     "Each capture starts from the new square. You can stop when your king is safe. Undo removes one capture.",
-    "Keep your pieces more than one square apart. A Guard stops captures."
+    "Leave a gap between your pieces. The Beast cannot capture a Guard."
   ],
   "Guard": [
     "It blocks paths. An Ogre can push it. It cannot capture.",
@@ -54,7 +54,7 @@ export const learningNotes: Record<string, Note> = {
     "An enemy piece blocks its path. A non-pawn capture also removes it."
   ],
   "Freeze": [
-    "The frozen piece still attacks. It can still be captured. The effect ends after the opponent’s next turn. If the piece moves, the mark moves with it. The mark ends when the piece leaves the board.",
+    "It cannot capture, but still checks. It can be captured. The effect ends after the opponent’s next turn. A push moves the mark with the piece. The mark ends when the piece leaves the board.",
     "Use another piece, or capture the piece that gives check."
   ],
   "IceWall": [
@@ -74,11 +74,11 @@ export const learningNotes: Record<string, Note> = {
     "Cover landing squares in the opponent’s half."
   ],
   "Sacrifice": [
-    "You cannot return a pawn, Guard or king. Use the piece type at capture. A Paladin that left the board after its capture can return.",
+    "A pawn, Guard or king cannot return. A promoted pawn returns as its new piece. A Paladin that left the board can return.",
     "Capture valuable pieces only when their return is safe for you."
   ],
   "March": [
-    "Pawns still capture on a forward diagonal. A March move from another rank gives no en passant. The card moves only a pawn that is not on its start rank. A pawn that reaches the last rank promotes.",
+    "Pawns still capture on a forward diagonal. The card moves only a pawn that is not on its start rank. A pawn that reaches the last rank promotes.",
     "Block the file."
   ],
   "Leap": [
@@ -102,7 +102,7 @@ export const learningNotes: Record<string, Note> = {
     "Keep your pieces off the square directly ahead of an enemy pawn. Watch the king’s two-square escape."
   ],
   "Salvation": [
-    "Do not return a pawn, Guard or king. Use its type at capture. A Paladin that left the board after its capture can return.",
+    "A pawn, Guard or king cannot return. A promoted pawn returns as its new piece. A Paladin that left the board can return.",
     "Occupy or attack the possible return squares."
   ],
   "MirrorB": [
@@ -110,7 +110,7 @@ export const learningNotes: Record<string, Note> = {
     "Read the copied card’s rule."
   ],
   "Firewall": [
-    "The effect prevents captures and Curse. A push can still move a piece. The effect ends after the next enemy turn.",
+    "The effect prevents captures and Curse. Pushes and checkmate still work. It ends after the next enemy turn.",
     "Use a move without a capture or push a piece."
   ],
   "EarthQuake": [
