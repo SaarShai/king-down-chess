@@ -79,9 +79,6 @@
   }
   .kd-switch[data-press] .kd-switch-knob { scale: .93; }
   &[data-motion=reduce] .kd-switch .kd-switch-knob { transition: none; }
-  .kd-switch[aria-checked=true] .kd-switch-track {
-    background: radial-gradient(circle at 74% 50%, #ffb84a99, #ff9a2a33 60%, #0000) padding-box;
-  }
   .kd-switch[aria-checked=true] .kd-switch-knob {
     filter: grayscale(0) brightness(1);
   }
@@ -133,7 +130,7 @@
     --under: 25px; --gap: 5px; margin-block-start: calc(var(--under) * -1); padding-block-start: calc(var(--under) + var(--gap));
     background:
       radial-gradient(closest-side, #04090b 25%, #04090bb0 55%, #04090b00) 50% 8px / min(66%, 170px) 13px no-repeat,
-      radial-gradient(closest-side, #ffd894e6, #eeb161a6 38%, #d9924340 72%, #d9924300) 50% 0 / min(100%, 260px) 30px no-repeat;
+      radial-gradient(closest-side, #ffd89466, #eeb1614d 38%, #d9924320 72%, #d9924300) 50% 0 / min(100%, 260px) 30px no-repeat;
   }
   @media (max-height: 500px) and (orientation: landscape), (max-height: 480px) and (max-width: 599px) { .setup-table .setup-seat-copy { --gap: 2px; } }
   .setup-table .setup-controls {
@@ -144,9 +141,11 @@
     border-image: var(--g-frame) / 25px; background: linear-gradient(#ffe2ad14, #0000 40%) padding-box, var(--g-wood) padding-box; border-radius: 8px; border-image-width: 25px 25px 0;
   }
   .setup-table .setup-foot {
-    background: linear-gradient(#1b0b03, #1b0b03) 0 0 / 100% 1px no-repeat, linear-gradient(#0000, #3d1d0655), var(--g-wood);
-    border: 0; box-shadow: 0 -2px #1b0b03, 0 -4px 9px #0006;
+    background: linear-gradient(#0000, #3d1d0655), var(--g-wood);
+    border: 0; box-shadow: 0 -5px 8px -3px #1b0b0399;
   }
+  /* the two kings and the space between them say it: two letters, no coin */
+  .setup-table .setup-vs { background: none; box-shadow: none; color: #f6e3b8; text-shadow: 0 1px 3px #04141a, 0 0 8px #04141a; }
   .setup-table .setup-controls :is(legend, .speed-label, .setup-more) {
     color: var(--g-cream);
   }
@@ -184,6 +183,7 @@
   .play-game .play-result :is(.play-result-numbers small, .play-result-series, .play-result-score, p, small) {
     color: var(--g-tan);
   }
+  .play-game .play-result :is(.play-result-numbers, .play-result-numbers p) { border-color: transparent; }
   .play-game .play-result .play-result-numbers strong, .play-game .play-result .play-result-cause {
     color: var(--g-cream);
   }
@@ -282,7 +282,7 @@
     border-image: var(--g-bar); color: #2c1a0a;
   }
   .fg-folio {
-    outline: 3px solid #3b2a1f; box-shadow: 0 0 0 4px #c98f3c, 0 0 0 5px #2a1206, 0 6px 14px #000a;
+    outline: 0; box-shadow: 0 0 0 2px #2a1206, 0 6px 14px #000a;
   }
 
   /* second pass */
@@ -353,13 +353,13 @@
   /* Home with more than one game: each game lies on its own plank, invitations on another */
   :is(.home-strip-card, .home-game-list) {
     background: linear-gradient(#1f0d0433, #1f0d0433), var(--g-wood); border: 0; border-radius: 9px;
-    box-shadow: inset 0 0 0 1px #8a6334, inset 0 0 0 3px #1f1009, 0 5px 9px #000a; color: var(--g-cream); --silver: var(--g-tan);
+    box-shadow: inset 0 1px #d49b5438, inset 0 0 0 2px #1f1009, 0 5px 9px #000a; color: var(--g-cream); --silver: var(--g-tan);
   }
   .home-game-list .kd-button, .home-strip-head .table-secondary, .home-start .all-games {
     background: none; border: 0 solid transparent; border-image: var(--g-plate); clip-path: none; color: var(--g-cream);
     text-shadow: 0 -1px 1px #000a; filter: none;
   }
-  .home-strip-head .table-secondary { border-image-source: none; background: var(--g-disc); border-radius: 50%; }
+  .home-strip-head .table-secondary { border-image-source: none; background: var(--g-disc); border-radius: 50%; corner-shape: round; }
   :is(.home-strip-head .table-secondary, .home-game-list .kd-button)::before, :is(.home-strip-head .table-secondary, .home-game-list .kd-button)::after { content: none; }
 
   /* Online: the answers to an offer */
@@ -391,8 +391,8 @@
   .fg-demo-choices .fg-play::before { border-left-color: #352012; }
   .fg-demo-choices .fg-play[data-playing]::before { background: #352012; }
   .fg-rail[data-section=card] {
-    background: #fcf4df; color: #153439; border-radius: 6px; outline: 3px solid #3b2a1f; outline-offset: 0;
-    box-shadow: 0 0 0 4px #c98f3c, 0 0 0 5px #2a1206, 0 6px 14px #000a; gap: 0;
+    background: #fcf4df; color: #153439; border-radius: 6px; outline: 0;
+    box-shadow: 0 0 0 2px #2a1206, 0 6px 14px #000a; gap: 0;
   }
   .fg-rail[data-section=card] button { background: none; border-radius: 0; box-shadow: none; border-block-end: 1px solid #b99b6a; color: #153439; }
   .fg-rail[data-section=card] button[aria-current] { background: #ecd9ab; color: #153439; }
@@ -450,7 +450,7 @@
       0 calc(var(--deep) * (0 - var(--press, 0))) 0 1px rgb(24 8 2 / calc(var(--press, 0) * .9)),
       0 calc(var(--deep) * (1 - var(--press, 0)) + 1px) 0 1px #180802b0,
       0 calc(6px - 5px * var(--press, 0)) calc(7px - 5px * var(--press, 0)) #0009;
-    transition: --press .24s cubic-bezier(.3, 1.5, .5, 1), color .15s;
+    transition: --press .24s cubic-bezier(.3, 1.5, .5, 1);
   }
   :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button, .guide-opening > .kd-button, .play-home .home-start .home-hero-new.table-secondary, .home-topbar .kd-button, .home-secondary-actions .kd-button,
     .home-start :is(.home-side-new, .all-games), .home-game-list .kd-button, .home-strip-head .table-secondary, .menu-preferences summary, .kd-x, .setup-head .kd-icon-button, .kd-gauntlet-start .kd-button, .kd-gauntlet-primary,
