@@ -823,16 +823,20 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .setup-speed { display: grid; gap: 2px; }
 .setup-speed .kd-group { margin: 0; }
 .setup-speed .kd-group > legend, .level-pill > legend { margin: 0; padding: 0 2px 4px; font: 650 .8125rem/1.2 var(--font-title); }
-.setup-speed .kd-segments { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.25rem), 1fr)); }
-.setup-speed .kd-segment { display: grid; align-content: center; justify-items: center; gap: 1px; min-inline-size: 0; padding: 4px; }
-.speed-time { font-size: .8125rem; font-variant-numeric: tabular-nums; }
-.speed-line { min-height: 1.1em; margin: 0; padding-top: 3px; text-align: center !important; color: var(--text-muted); font-size: .8125rem; }
+/* One row: Off, then two groups under their names. The names and the choices share the six columns. */
+.setup-speed .kd-segments, .speed-groups { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.speed-groups > span { grid-column: 2 / span 2; text-align: center; font: 650 .8125rem/1.2 var(--font-title); }
+.speed-groups > span + span { grid-column: 4 / span 3; }
+.setup-speed .kd-segment { display: grid; align-content: center; justify-items: center; min-inline-size: 0; padding: 4px 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.speed-line { min-height: 2.2em; margin: 0; padding-top: 3px; text-align: center !important; color: var(--text-muted); font-size: .8125rem; }
 /* At enlarged text sizes the radios become a list. Each remains a single keyboard and touch target. */
 @container setup-controls (max-width: 15rem) {
   .level-pill .kd-segments, .setup-feature { grid-template-columns: minmax(0, 1fr); border-radius: var(--radius-control); }
   .level-thumb { display: none; }
   .level-pill .kd-segment[aria-checked='true'] { background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--brass); }
   .setup-feature { gap: 0; }
+  .setup-speed .kd-segments { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .speed-groups { display: none; }
   .setup-feature-edit.kd-button { justify-self: end; }
 }
 /* A landscape phone (667x375, 568x320) has no height for lists: the level and speed stay one row each, and their legends go
@@ -840,6 +844,5 @@ body > .kd-sr { inset: 0 auto auto 0; }
 @media (min-aspect-ratio: 5/4) and (max-height: 420px) {
   .new-game-panel :is(.setup-speed .kd-group, .level-pill) > legend { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .level-pill .kd-segments { grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: var(--radius-round); }
-  .setup-speed .kd-segments { grid-template-columns: repeat(4, minmax(min-content, 1fr)); }
-  .setup-speed .kd-segment { white-space: nowrap; }
+  .setup-speed .kd-segments { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }

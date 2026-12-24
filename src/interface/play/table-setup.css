@@ -81,8 +81,10 @@
 .speed-label span:last-of-type { margin-left: auto; color: var(--honey); }
 .speed-label svg { color: var(--honey); transition: rotate .19s var(--glide); }
 .setup-speed[open] .speed-label svg { rotate: 180deg; }
-.speed-line { text-align: center; }
-.speed-choices .speed-time { font-size: .93rem; color: inherit; }
+.speed-groups { padding-inline: 3px; color: var(--silver); }
+.speed-groups > span { font: 400 1rem/1.15 var(--font-reading); padding-block-end: 5px; }
+/* Two lines always: the page does not move when the choice changes. */
+.speed-line { text-align: center; text-wrap: balance; min-height: calc(2.3em + 10px); }
 .setup-features { gap: 0; }
 .setup-features .setup-more, .setup-body .setup-feature-edit, .setup-links .kd-button { background: transparent; border: 0; color: var(--honey); font: 700 1.08rem/1.12 var(--font-reading); box-shadow: none; }
 .setup-features .setup-more { min-height: 49px; border-top: 1px solid var(--hairline); border-radius: 0; justify-content: space-between; padding-inline: 0; flex-direction: row-reverse; }
@@ -143,6 +145,8 @@
   .setup-seat-copy { gap: 1px; }
   .setup-mode .kd-segment { gap: 5px; font-size: 1rem; }
   .setup-figure { --king-h: min(100cqh - var(--contact) * .5, 135cqw); }
+  .speed-groups > span, .setup-body .setup-speed .kd-segment { font-size: .93rem; }
+  .speed-line { min-height: calc(3.45em + 10px); }
 }
 @media (max-height: 700px) and (orientation: portrait) {
   /* When both switches scroll into view, let longer power rules borrow space from the portraits. */
