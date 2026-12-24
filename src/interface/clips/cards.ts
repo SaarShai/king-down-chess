@@ -28,8 +28,8 @@ export const CARD_CLIPS: readonly Clip[] = [
     fen: '7k/8/8/8/3p1p2/8/2P5/7K w - - 0 1',
     beats: [[800, 'MorphP'], [1700, 'c2'], [3000, '=N'], [4500, 'end'], [5000, 'foe', 'f4-f3'], [6000, 'c2'], [7000, 'd4'], [8900, 'end']] },
   // Two rules of cards.
-  { id: 'free', name: 'Free cards', hero: 'c1', crop: 'b1', ms: 9900, mode: 'cards', hand: ['Freeze', 'Strike'],
-    fen: '7k/8/8/8/3np3/8/8/1RN4K w - - 0 1', says: [[0, 'Free:', 'still', 'move.'], [5300, 'Uses', 'your', 'move.']],
+  { id: 'free', name: 'Free cards', hero: 'c1', crop: 'b1', ms: 9900, mode: 'cards', hand: ['Strike', 'Freeze'],
+    fen: '7k/8/8/8/3np3/8/8/1RN4K w - - 0 1', says: [[600, 'Free:', 'still', 'move.'], [5300, 'Uses', 'your', 'move.']],
     beats: [[600, 'Freeze'], [1400, 'd4'], [2700, 'b1'], [3400, 'b2'], [4300, 'end'], [4700, 'foe', 'e4-e3'], [5400, 'Strike'], [6100, 'c1'], [6800, 'c4'], [8300, 'b2', 'no'], [9000, 'end']] },
   { id: 'rest', name: 'A card that rests', hero: 'b5', crop: 'b3', ms: 9900, mode: 'cards', hand: ['Freeze', 'Burn'],
     fen: '7k/8/3p4/1R6/8/8/8/7K w - - 0 1', says: [[0, 'No target', 'yet.'], [4520, 'Now a', 'target.']],

@@ -78,6 +78,11 @@ describe('each released card has a clip that starts at the card, or at the medal
 
 describe('a clip cannot teach a false move', () => {
   const broken = (id: string, change: Partial<Clip>) => () => compile({ ...byId(id), ...change });
+  it('stops at a card or a figure that can be used, and at a choice that the game does not offer', () => {
+    expect(broken('rest', { beats: [[700, 'Freeze', 'no']] })).toThrow('can be used');
+    expect(broken('rally', { beats: [[800, 'Rally'], [1700, 'b1'], [2600, 'b3'], [4300, 'd2', 'no']] })).toThrow('can be used');
+    expect(broken('morph', { beats: [[800, 'MorphP'], [1700, 'c2'], [3000, '=Q']] })).toThrow('does not ask');
+  });
   it('stops at a capture that the rules do not allow', () => {
     expect(broken('archer', { beats: [[1000, 'd3'], [2300, 'd4']] })).toThrow('does nothing');
   });
@@ -103,11 +108,6 @@ describe('a clip cannot teach a false move', () => {
     expect(broken('turn', { beats: [[900, 'b1'], [1800, 'c2'], [3600, 'undo']] })).toThrow('was good');
     expect(broken('turn', { beats: [[900, 'b1'], [1800, 'b4'], [3000, 'end'], [3600, 'undo']] })).toThrow('cannot be undone');
     expect(broken('draw', { beats: [[700, 'd7'], [1400, 'd6'], [2300, 'end'], [4900, 'again']] })).toThrow('has not ended');
-  });
-  it('stops at a card or a figure that can be used, and at a choice that the game does not offer', () => {
-    expect(broken('rest', { beats: [[700, 'Freeze', 'no']] })).toThrow('can be used');
-    expect(broken('rally', { beats: [[800, 'Rally'], [1700, 'b1'], [2600, 'b3'], [4300, 'd2', 'no']] })).toThrow('can be used');
-    expect(broken('morph', { beats: [[800, 'MorphP'], [1700, 'c2'], [3000, '=Q']] })).toThrow('does not ask');
   });
   it('draws the line from the friend that lends the move', () => {
     const script = compile({ ...byId('mimic'), fen: '7k/8/8/8/1N6/8/3R4/1B5K w - - 0 1', beats: [[1000, 'Mimic'], [2000, 'd2'], [3300, 'e3']] });
