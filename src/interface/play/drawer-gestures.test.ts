@@ -420,10 +420,9 @@ it('the setup table names each seat, says which row both sides get, and says whe
   const { panel, root } = await makePanel({ opponent: 'computer', next });
   panel.open(new MockNode('button') as any);
   const summary = root.querySelector('.setup-summary')!, change = root.querySelector('.king-change')!;
-  // Your king is named under its tile, as plainly as the rival, with Change under it.
-  expect(root.querySelector('[data-focus="king"]')!.querySelector('[data-button-label]')!.textContent).toBe('Your king: Spirit King. Change king');
-  expect(root.querySelector('.rival-you-king')!.textContent).toBe('Spirit King');
-  expect(root.querySelector('.rival-name')!.textContent).toBe('Frost King');
+  // Two kings face to face, each named, each with Change king.
+  expect(root.querySelector('[data-focus="king"]')!.getAttribute('aria-label')).toBe('You (White). Change king');
+  expect(root.querySelector('[data-focus="opponent"]')!.getAttribute('aria-label')).toBe('Frost King (Black). Change king');
   expect(root.querySelector('[data-focus="cards"]')!.getAttribute('aria-label')).toBe('Edit cards');
   expect(summary.textContent).toBe('Same random back row');
   expect(change.textContent).toBe('');
