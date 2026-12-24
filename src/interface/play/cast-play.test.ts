@@ -29,7 +29,7 @@ function screen({ hidden = false } = {}) {
     boardStyle: 'classic', boardHost: {dataset: {}}, pieceView: 'figures', decreeOf,
     document: { hidden }, castIn, castOf, cells, detail: { querySelector: () => null, querySelectorAll: () => [] }, nodes: { title: {} }, casting: undefined,
     board: { setPosition: noop, skip: noop, play: (_m: Move, _a: Position, land?: () => void) => { land?.(); return new Promise<void>(() => {}); } },
-    game: { context: { inCheck: () => false } }, newCheck: () => false, nextMarksAt: 0, checkShown: false, cancelCheckPulse: noop, playingAction: null,
+    game: { context: { inCheck: () => false } }, newCheck: () => false, nextMarksAt: 0, dropped: new WeakSet(), pixel: () => false, off: () => false, checkShown: false, cancelCheckPulse: noop, playingAction: null,
     endSeal: noop, beat: undefined, rewind: undefined, boardReplay: { cancel: noop }, endCardFlight: noop, endReply: null, drawMarks: noop, refuse: noop,
     gameDialog: undefined, resignDialog: undefined, decision: undefined, draft, thinking: false, ended: false, onlineActive: false, writer: { blocked: false }, saveBlocked: () => false, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gameHelp: undefined,
     drama: { undone: noop, thinking: noop, replied: noop }, rivalName: () => 'Spirit King', crown: undefined, normalBotMatch: () => false,

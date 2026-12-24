@@ -3318,7 +3318,7 @@ function passTurn(out: boolean, sealed = false) {
   if (!onlineActive) drama.handOver(out, game);
   const from = out ? controls.finish : seatRings[1], seat = seatRings[out ? 1 : 0];
   // A king with no power has no ring on a phone: the line then goes to the words that say whose turn it is.
-  const to = seat.getClientRects().length ? seat : nodes.title;
+  const to = seat.checkVisibility?.() === false ? nodes.title : seat;
   endSeal();
   // One quiet sound when the turn goes, one chime when it comes back.
   if (out) pulse('medium');

@@ -205,9 +205,9 @@ describe('a try link and the saved game (main.ts boot)', () => {
     expect(retain(false, true, true)).toBeUndefined();
     expect(retain(true, false, false)).toBeUndefined();
     screen.dataset.trap = 'retry';
-    expect(retain(false, false, false)).toBeUndefined();
+    expect(retain(false, false, false)).toBe(board); // a wrong move: the pieces go back on the same board
     delete screen.dataset.trap;
-    expect(retain(false, false, false)).toBeUndefined();
+    expect(retain(false, false, false)).toBe(board);
     screen.dataset.puzzle = 'learn';
     screen.dataset.seal = 'trap';
     screen.dataset.trap = 'opening';
