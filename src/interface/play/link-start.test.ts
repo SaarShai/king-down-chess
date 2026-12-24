@@ -105,6 +105,14 @@ it.each([0, 1, 2])('keeps Home whole for Settings, and opens the scene when the 
   expect(p.at.homeView).toBeUndefined();
 });
 
+it('leaves the loading board alone when the player taps the busy PLAY again', async () => {
+  const p = page(), busy = node({ matches: () => false, getAttribute: (name: string) => name === 'aria-disabled' ? 'true' : null });
+  void p.real.openTry(soft);
+  for (const step of steps) { p.real.homeTap({ target: { closest: () => busy } }); p[step].open(); await settle(); }
+  p.real.homeTap({ target: { closest: () => busy } });
+  p.stands(p.puzzle);
+});
+
 it('forgets the scene when the player closes Settings and starts a match', async () => {
   const p = page();
   void p.real.openTry(soft);

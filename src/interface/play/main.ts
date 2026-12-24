@@ -1173,7 +1173,7 @@ function home(newArmy = false) {
   if (!play.element.isConnected) {
     play.element.addEventListener('click', event => {
       const control = (event.target as Element).closest('button, a');
-      if (!control) return;
+      if (!control || control.getAttribute('aria-disabled') === 'true') return; // A second tap on a busy PLAY keeps the board that loads.
       clearInviteLinkStatus();
       if (!control.matches(STAYS)) endOpening(control.matches(SHEETS));
     }, true);
