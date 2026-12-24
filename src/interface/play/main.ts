@@ -1173,7 +1173,7 @@ function home(newArmy = false) {
   if (!play.element.isConnected) {
     play.element.addEventListener('click', event => {
       const control = (event.target as Element).closest('button, a');
-      if (!control) return;
+      if (!control || control.getAttribute('aria-disabled') === 'true') return; // A second tap on a busy PLAY keeps the board that loads.
       clearInviteLinkStatus();
       if (!control.matches(STAYS)) endOpening(control.matches(SHEETS));
     }, true);
@@ -1527,7 +1527,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   } else {
     const previous = game;
     player = cpu();
-    game = new Game(previous.backRank || undefined, rulesFor(gameType(previous.rules), Math.random, playedOptions, player));
+    // A reload forgets the Bot's king in the options, but the match still has him.
+    game = new Game(previous.backRank || undefined, rulesFor(gameType(previous.rules), Math.random, { ...playedOptions, opponentKing: previous.rules.kings[player] ?? undefined }, player));
     if (!previous.backRank) game.load(game.context.fromFen(toFen(previous.history[0]?.pos ?? previous.pos)));
     draft = new DraftTurn(game);
   }
@@ -4294,9 +4295,10 @@ function puzzleWin() {
 /** Account settings and the game menu share the same save writer. */
 function settings(): Settings {
   const write = () => {
-    if (gauntletActive) return; // a Gauntlet battle keeps the settings for this visit only: the saved game stays as it is
-    if (!onlineActive && shell.route.place === 'game') writer.settings(prefs(), () => snapshot(draft, resigned, player, elapsedGame(), arrangement, clockState(), crown));
-    else writer.settings({ ...prefs(), skill: readSave().save?.skill ?? SKILLS[level] }, () => snapshot(new DraftTurn(next.game), null, 0));
+    if (gauntletActive && gauntletPrompt === null) return; // a Gauntlet battle keeps the settings for this visit only: the saved game stays as it is
+    if (!onlineActive && !gauntletActive && shell.route.place === 'game') writer.settings(prefs(), () => snapshot(draft, resigned, player, elapsedGame(), arrangement, clockState(), crown));
+    // A puzzle plays at its own level: the player's level stays.
+    else writer.settings({ ...prefs(), skill: readSave().save?.skill ?? SKILLS[gauntletKeep?.level ?? level] }, () => snapshot(new DraftTurn(next.game), null, 0));
   };
   return {
     pieceView, coords, sound, vibration, motion, thinkPause, boardStyle: styles.choice,

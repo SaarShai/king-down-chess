@@ -262,6 +262,22 @@ it('limits letter shortcuts to the board, hand and turn controls and leaves edit
   expect(setSound).toHaveBeenCalledTimes(3);
 });
 
+it('stores Sound off from an exercise, Learn or the Daily at the player\'s own level; a Gauntlet battle keeps it for the visit', () => {
+  const store = vi.fn(), scope = {
+    gauntletActive: true, gauntletPrompt: 'Checkmate in 1' as string | null, gauntletKeep: { level: 'casual' }, onlineActive: false,
+    level: 'club', SKILLS: { casual: 'casual', club: 'club' }, readSave: () => ({ save: null }), prefs: () => ({ sound: false, skill: 'club' }),
+    shell: { route: { place: 'game' } }, writer: { settings: store }, styles: { choice: 'pixel' }, arena: {}, soundBound: true,
+    paperSkin: { setSound: vi.fn() }, pieceView: 'figures', coords: true, sound: true, vibration: true, motion: 'normal', thinkPause: true, sfx: undefined,
+  };
+  bind(['settings'], scope);
+  const page = scope as typeof scope & { settings(): { setSound(on: boolean): void } };
+  page.settings().setSound(false);
+  expect(store).toHaveBeenCalledExactlyOnceWith({ sound: false, skill: 'casual' }, expect.any(Function));
+  scope.gauntletPrompt = null;
+  page.settings().setSound(false);
+  expect(store).toHaveBeenCalledOnce();
+});
+
 it('commits from the grid once on Shift+Enter only when the staged turn is ready', () => {
   const click = vi.fn(), scope = { controls: { finish: { dataset: { turnState: 'ready' }, click } }, arrangement: null, draft: { length: 0 } };
   bind(['key'], scope);

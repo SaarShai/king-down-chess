@@ -144,7 +144,11 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
   let closed = false, playing: { index: number; game: Game } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
   let strip: LearnView<number> | null = null, sheet: LearnView<unknown> | null = null, hintLevel: 0 | 1 | 2 = 0, fromMap = false;
 
-  const keep = (next: LearnState) => { state = next; env.save(next); };
+  /** Another tab can have solved puzzles since this one read the store: a write never drops them. */
+  const keep = (next: LearnState) => {
+    state = { ...next, solved: [...new Set([...(env.load()?.solved ?? []), ...next.solved])] };
+    env.save(state);
+  };
   const show = <M>(view: LearnView<M>) => { sheet?.dispose(); sheet = view as LearnView<unknown>; view.focus(); };
   const closeSheet = () => { sheet?.dispose(); sheet = null; };
   const clearHint = () => { if (hintLevel) host.hint(null); hintLevel = 0; };

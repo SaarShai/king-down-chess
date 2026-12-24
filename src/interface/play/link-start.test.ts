@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { parseSync, transformSync } from 'rolldown/utils';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { battleAt, battleDraft, BATTLE_LEVEL } from './first/battle';
 import { startOf } from './new-game';
 
@@ -103,6 +103,22 @@ it.each([0, 1, 2])('keeps Home whole for Settings, and opens the scene when the 
   p.at.sheetClosed(); await settle();
   p.stands(p.puzzle);
   expect(p.at.homeView).toBeUndefined();
+});
+
+it('leaves the loading board alone when the player taps the busy PLAY again', async () => {
+  const p = page(), busy = node({ matches: () => false, getAttribute: (name: string) => name === 'aria-disabled' ? 'true' : null });
+  void p.real.openTry(soft);
+  for (const step of steps) { p.real.homeTap({ target: { closest: () => busy } }); p[step].open(); await settle(); }
+  p.real.homeTap({ target: { closest: () => busy } });
+  p.stands(p.puzzle);
+});
+
+it('a rematch after a reload keeps the king of the Bot', async () => {
+  const p = page(), mine = { king: 'Holy', power: 'Mercy' }, bot = { king: 'Shadow', power: 'DeathTouch' }, rulesFor = vi.fn(() => ({}));
+  // After a reload the stored options name the player's king alone.
+  Object.assign(p.at, { rulesFor, playedOptions: { king: mine }, game: { ...newGame(), rules: { kings: [mine, bot] } } });
+  p.boardCode.open(); void p.real.start(); await settle();
+  expect(rulesFor).toHaveBeenCalledExactlyOnceWith(soft, Math.random, { king: mine, opponentKing: bot }, 1);
 });
 
 it('forgets the scene when the player closes Settings and starts a match', async () => {

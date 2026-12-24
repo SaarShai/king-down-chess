@@ -55,34 +55,6 @@
   font-size: 12px;
   font-weight: 700;
 }
-.daylight-help-diagram {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  grid-template-rows: repeat(5, 1fr);
-  float: left;
-  width: min(128px, 40%);
-  aspect-ratio: 1;
-  margin: 1px 14px 4px 0;
-  overflow: hidden;
-  background: #e5d9bd;
-  border-radius: 5px;
-  box-shadow: 0 0 0 1px var(--divider);
-}
-.daylight-help-diagram > span { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; }
-.daylight-help-diagram > .daylight-help-dark { background: #a49e87; }
-.daylight-help-diagram img { width: 100%; height: 100%; object-fit: contain; position: absolute; inset: 0; }
-.daylight-help-diagram [data-mark]::before { content: ''; position: absolute; inset: 54% 14% 16%; border-radius: 50%; border: 2px solid #fff8df; box-shadow: 0 0 0 1px #89775080; }
-.daylight-help-diagram .daylight-help-pawn-symbol { inset: 13% 17%; width: 66%; height: 74%; }
-.daylight-help-diagram .daylight-help-pawn-symbol[data-side="1"] { filter: brightness(.3); }
-.daylight-help-legend { display: flex; gap: 12px; color: var(--text-muted); font-size: 12px; }
-.daylight-help-legend span { display: inline-flex; align-items: center; gap: 5px; }
-.daylight-help-legend span::before { content: ''; width: 15px; height: 7px; border: 2px solid #fff8df; border-radius: 50%; box-shadow: 0 0 0 1px #89775080; }
-.daylight-help-legend [data-mark="capture"]::before { border-color: #9c413a; }
-.daylight-help-diagram [data-mark="actor"]::before { border-color: #9b651f; }
-.daylight-help-diagram [data-mark="effect"]::before { border-color: #286583; background: #b0d3eb66; }
-.daylight-help-diagram [data-mark="capture"]::before { border-color: #9c413a; background: #d5786b66; }
-.daylight-help-diagram [data-mark="frost"] { background: #accbdc; }
-.daylight-help-diagram [data-mark="frost"]::before { border-color: #286583; }
 .daylight-help-promotions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -124,9 +96,6 @@
 }
 body:has(.daylight-help-sheet[data-placement="bottom"][data-help-sheet="rule"]:not([hidden])) [data-daylight-help-narrator],
 body:has(.daylight-help-sheet[data-placement="side"]:not([hidden])) [data-daylight-help-rail] { visibility: hidden; }
-@media (max-width: 380px), (max-height: 480px) {
-  .daylight-help-diagram { width: min(96px, 40%); }
-}
 
 .daylight-help-shade { position: fixed; z-index: 29; inset: 0; background: color-mix(in srgb, var(--text) 12%, transparent); pointer-events: none; }
 .daylight-help-shade[data-kind="promotion"] { background: color-mix(in srgb, var(--text) 21%, transparent); }
@@ -138,7 +107,6 @@ body:has(.daylight-help-sheet[data-placement="side"]:not([hidden])) [data-daylig
 .daylight-help-sheet[data-help-sheet="promotion"] .kd-sheet-head h2 { font-size: 20px; }
 @media (min-aspect-ratio: 5/4) and (max-height: 480px) {
   body:has(.daylight-help-sheet[data-placement="side"]:not([hidden])) [data-daylight-help-narrator] { visibility: hidden; }
-  .daylight-help-diagram { width: min(128px, 40%); }
 }
 @media (min-height: 900px) and (min-width: 700px) {
   .daylight-help-sheet[data-placement="bottom"][data-help-sheet="rule"] { min-height: min(246px, var(--daylight-help-room)); }
