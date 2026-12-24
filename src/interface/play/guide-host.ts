@@ -45,7 +45,7 @@ function pocketGuide(id: string | undefined, { match, custom }: GuideOptions = {
   });
   function show() {
     const key = picker.value, item = entries.get(key)!;
-    kind.textContent = [item.king ? kingDisplayName(item.king) + ' King' : item.kind, match?.status(key) || item.uses].filter(Boolean).join(' · ');
+    kind.textContent = [item.king ? kingDisplayName(item.king) + ' King' : item.kind.replace(' · ', ', '), match?.status(key) || item.uses].filter(Boolean).join(', ');
     line.textContent = item.full;
   }
   picker.value = id && entries.has(id) ? id : 'piece/A';

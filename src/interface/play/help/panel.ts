@@ -128,10 +128,10 @@ export function createGameHelp({ board, effects }: { board: HTMLElement; player?
     return panel;
   }
 
-  function showRefusal(refusal: Refusal, anchor: Anchor, avoid: readonly DOMRectReadOnly[] = []): void {
+  function showRefusal(refusal: Refusal, anchor: Anchor, avoid: readonly DOMRectReadOnly[] = []): boolean {
     clearNotice();
     clearHint();
-    if (active) return;
+    if (active) return false;
     effects?.onRefusedTap?.(refusal, box(anchor));
     const element = document.createElement('div');
     element.className = 'daylight-help-bubble daylight-help-refusal';
@@ -139,9 +139,10 @@ export function createGameHelp({ board, effects }: { board: HTMLElement; player?
     element.setAttribute('role', 'status');
     element.textContent = refusal.line;
     document.body.append(element);
-    if (!placeBubble(element, anchor, avoid)) { element.remove(); return; }
+    if (!placeBubble(element, anchor, avoid)) { element.remove(); return false; }
     notice = element;
     noticeTimer = setTimeout(clearNotice, 1800);
+    return true;
   }
 
   function updateHint(name: Hint | null, anchor?: Anchor, avoid: readonly DOMRectReadOnly[] = []): void {

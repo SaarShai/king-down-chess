@@ -350,6 +350,8 @@ document.addEventListener('pointerdown', () => {
 let replySteps: ReplayStep[] = [];
 const boardReplay = replayController();
 let gameHelp: ReturnType<typeof createGameHelp> | undefined;
+// boardNotice: the refusal that the board already says near the finger; the tray does not say it again.
+let boardNotice = '';
 let last = '', notice = '', resultCause = '', choice: Move[] = [], choiceSquare = -1;
 // The effect groups that the player opened, for this visit only (reading decision 18).
 
@@ -473,9 +475,10 @@ function refuse(message: string, square?: number, reason?: Refusal | null) {
   notice = message;
   if (square != null && !freezeArmed()) cue('no');
   if (square != null) { const cell = cells[square]; cell.classList.remove('square-error'); void cell.offsetWidth; cell.classList.add('square-error'); }
+  boardNotice = '';
   update();
   // The reader already names a blocked path. Leave the intervening pieces visible.
-  if (reason && square != null && (reason.code !== 'path' || draft.length)) gameHelp?.showRefusal(reason, cells[square], helpAvoid());
+  if (reason && square != null && (reason.code !== 'path' || draft.length) && gameHelp?.showRefusal(reason, cells[square], helpAvoid())) { boardNotice = message; update(); }
   announce(message);
 }
 /** The choices that the person accepted: the stored setup and side choice, and the level of the saved game. */
@@ -1024,7 +1027,7 @@ function playDailyPuzzle(round: Parameters<typeof playPuzzle>[0]) {
     const prompt = round.prompt.replace(/^Force mate within (one|two|three) turns?\.$/, (_, n: string) =>
       'Checkmate in ' + (['one', 'two', 'three'].indexOf(n) + 1));
     goal.style.minHeight = '';
-    goal.textContent = `${round.game.pos.turn ? 'Black' : 'White'} · ${studyGoal(prompt) || prompt}`;
+    goal.textContent = `${round.game.pos.turn ? 'Black' : 'White'}: ${studyGoal(prompt) || prompt}`;
   }
   return playPuzzle(round);
 }
@@ -1601,7 +1604,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     who.title = gauntletPrompt;
     if (screen.dataset.puzzle === 'learn') {
       const goal = studyGoal(gauntletPrompt);
-      who.append(el('small', 'study-goal', (player ? 'Black' : 'White') + (goal ? ' · ' + goal : ' to move')));
+      who.append(el('small', 'study-goal', (player ? 'Black' : 'White') + (goal ? ': ' + goal : ' to move')));
     }
     if (gauntletBoss?.portrait.includes('/cards/')) face.dataset.card = 'true';
   }
@@ -1968,7 +1971,7 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
     }
     box.append(portrait, el('strong', 'vs-king', kingLabel(king?.king, s)));
     if (king) box.append(el('b', 'vs-power', POWER_NAME[king.power]));
-    box.append(el('small', 'vs-who', s !== player ? text[gameLevel] : `${text.you} · ${s ? 'Black' : 'White'}`));
+    box.append(el('small', 'vs-who', s !== player ? text[gameLevel] : `${text.you} (${s ? 'Black' : 'White'})`));
     return box;
   };
   const crowns: HTMLElement[] = [];
@@ -2317,8 +2320,9 @@ function tap(square: number, deliberate = true) {
       shown = null;
     }
     const short = learningEntry({ kind: 'piece', type: typeOf(code) }, game.context, pos, colorOf(code)).short;
+    boardNotice = '';
     update();
-    if (reason && notice && notice !== text.noMoves) gameHelp?.showRefusal(reason, cells[square], helpAvoid());
+    if (reason && notice && notice !== text.noMoves && gameHelp?.showRefusal(reason, cells[square], helpAvoid())) { boardNotice = notice; update(); }
     const rule = enemy && !onlineActive ? enemyRule(game.context, pos, square, short) : short;
     announce(`${nameOf(code)} ${sqName(square)}. ${[notice === text.noMoves ? `${text.blocked}. ${blockedReason(draft, square)}` : notice, rule].filter(Boolean).join(' ')}`);
   } else refuseAt(refusalForTap(draft, source, square));
@@ -3443,7 +3447,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     card.toggleAttribute('data-why', !!why);
     if (resultScore && resultScore.you + resultScore.king > 1) {
       const { you, king } = resultScore, name = rivalName();
-      const line = el('p', 'rival-score'), visible = el('span', '', `You ${you} · ${name} ${king}`);
+      const line = el('p', 'rival-score'), visible = el('span', '', `You ${you}, ${name} ${king}`);
       visible.setAttribute('aria-hidden', 'true');
       line.append(visible, el('span', 'kd-sr', `You have won ${you} ${you === 1 ? 'game' : 'games'}. The ${name} has won ${king}.`));
       body.append(line);
@@ -3689,7 +3693,7 @@ function readerModel(looking?: number): ReaderModel {
   const check = choice.length || playingAction && !checkShown ? { mine: false, lines: [] as string[] }
     : checkLines(game.context, draft.position, player, onlineActive || gauntletActive || trySpotlight ? undefined : rivalName());
   const checks = res?.subject.kind === 'power' && check.lines.length ? [line('play-check', 'Check.')] : check.lines.map(t => line('play-check', t));
-  const help = controls.help.textContent ?? '', notices = notice ? [line('play-notice', notice)] : [];
+  const help = controls.help.textContent ?? '', notices = notice && notice !== boardNotice ? [line('play-notice', notice)] : [];
   const m: ReaderModel = { state: turnState(check.mine, code), title: '', named: false, headTools: [], primary: [], secondary: [], tools: [], summary: null };
   const enemy = code && colorOf(code) !== player && square !== selected && !ended && !shown && !notice && !choice.length && !saveBlocked();
   if (code && (looking != null || enemy)) {
@@ -3751,7 +3755,7 @@ function readerModel(looking?: number): ReaderModel {
       : checks.length ? (onlineActive ? 'Send turn, or undo.' : 'End turn, or undo.')
       : onlineActive ? 'Not sent yet. Send turn or undo.' : ''; // the gold button says it
     const next = (draw === 'mine' || draw === 'theirs') && draft.canFinish && !notice ? ready : help || freeText() || (draft.canFinish ? ready : text.mustContinue);
-    const short = !checks.length && draft.length === 1 ? stagedSlip(draft).title.replace(/ · Staged$/, '') : '';
+    const short = !checks.length && draft.length === 1 ? stagedSlip(draft).title.replace(/\. Staged$/, '') : '';
     // The arrow on the board shows where the piece came from, so the words name only where it stands.
     const move = checks.length ? 'Check.' : short.replace(/ [a-h][1-8] ?([→×↔]) ?(?=[a-h][1-8]$)/, (_, sign) => sign === '→' ? ' to ' : sign === '×' ? ' captures on ' : ' swaps with ') || stepLines().at(-1) || 'Move ready';
     const step = draft.steps.at(-1);
@@ -3764,10 +3768,10 @@ function readerModel(looking?: number): ReaderModel {
     // The piece's own effect lines come before its general rule (reading decision 18).
     const parts = subjectModel(m, { kind: 'piece', type: typeOf(code) }, colorOf(code));
     if (square != null) describeSwap(parts.short, square);
-    if (colorOf(code) !== player) m.title = (colorOf(code) ? 'Black ' : 'White ') + m.title + (square == null ? '' : ' · ' + sqName(square));
+    if (colorOf(code) !== player) m.title = (colorOf(code) ? 'Black ' : 'White ') + m.title + (square == null ? '' : ' on ' + sqName(square));
     const blocked = square != null && (notice === text.noMoves || selected === square && colorOf(code) === player && !thinking
       && draft.open && !draft.armed && !draft.options(square).length);
-    if (blocked) m.title += ` · ${text.blocked}`;
+    if (blocked) m.title += ` is ${text.blocked.toLowerCase()}`;
     if (blocked && (!notice || notice === text.noMoves)) parts.short.textContent = blockedReason(draft, square);
     else m.primary = [...notices, ...checks];
     m.secondary = [parts.short];
@@ -3908,7 +3912,7 @@ function renderHistory() {
     const item = lines[lines.length - 1];
     const steps = lines.map(line => game.history[Number(line.key.slice(1))]).filter(step => step?.move && !step.move.pass);
     const actor = steps.length && (steps[0].pos.turn === player ? 'You' : onlineActive ? 'Opponent' : rivalName());
-    const short = actor ? actor + ' · ' + steps.map(step => slipMove(step.pos, step.move)).join(' + ') : item.line;
+    const short = actor ? actor + ': ' + steps.map(step => slipMove(step.pos, step.move)).join(' + ') : item.line;
     const effect = depth === 0 && hasPowerReply(steps, player)
       ? replyEffect(game.context, steps) : '';
     const record = el('span', 'play-history-record', effect || short);

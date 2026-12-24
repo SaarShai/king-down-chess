@@ -106,7 +106,7 @@ it('explains a locked card above the hand, its condition once below, and keeps i
   const scope = {
     draft, game, player: 0, shown, thinking: false, onlineActive: false, ended: false, fault: null, arrangement: null,
     writer: { warning: '' }, quietLine: () => undefined,
-    selected: null, inspected: null, gauntletActive: false, trySpotlight: null, choice: [], playingAction: null, notice: cardCondition(draft, 'Burn'),
+    selected: null, inspected: null, gauntletActive: false, trySpotlight: null, choice: [], playingAction: null, notice: cardCondition(draft, 'Burn'), boardNotice: '',
     armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
     checkLines: () => ({ mine: false, lines: [] }), controls: { help: { textContent: '' }, setSlip: vi.fn() },
     line: (_kind: string, words: string) => words, closeX: vi.fn(), subjectModel: () => ({ short }), gameWords: (s: string) => s,
@@ -211,7 +211,7 @@ it('pins the solver and the current Daily goal in the seal strip when a round op
   };
   bind(['playDailyPuzzle', 'studyGoal'], scope);
   const play = (scope as typeof scope & { playDailyPuzzle(round: unknown): void }).playDailyPuzzle;
-  for (const [side, prompt, expected] of [[1, 'Force mate within one turn.', 'Black · Checkmate in 1'], [0, 'Now mate in 2.', 'White · Checkmate in 2']] as const) {
+  for (const [side, prompt, expected] of [[1, 'Force mate within one turn.', 'Black: Checkmate in 1'], [0, 'Now mate in 2.', 'White: Checkmate in 2']] as const) {
     const round = { game: { pos: { turn: side, halfmove: side ? 0 : 99 } }, prompt };
     if (parts[0]) parts[0].style.minHeight = '70px';
     play(round);
