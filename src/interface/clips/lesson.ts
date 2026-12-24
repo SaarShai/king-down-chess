@@ -9,14 +9,15 @@ import { WIDTH, clipView, heightOf, picturesOf, stillsOf, type Art } from './dra
 import atlasUrl from '../../render/pixel/atlas.webp';
 import './lesson.css';
 
-type Part = readonly [id: string, name?: string];
+type Part = readonly [id: string, name?: string, /** the sentence below this clip, if the page's own sentence says something else */ line?: string];
 /** An entry of the Guide: `piece/A` Archer, `power/IceWall` Ice Wall, `card/Vault` Hop. */
 export interface Entry { id: string; name: string }
 /** Pages with two or three clips, each with a short name on its button. Any other page takes the clip with its own name, so a new clip needs no line here. */
 const OWN: Record<string, readonly Part[]> = {
-  'power/Mercy': [['shelter', 'Your pieces'], ['mercy', 'Your King']],
-  'power/Darkness': [['darkness', 'Your pawns'], ['dusk', 'Their pawns'], ['nightking', 'Your King']],
-  'piece/M': [['maester', 'Any piece'], ['kingswap', 'Your King']],
+  'power/Mercy': [['shelter', 'Your pieces', 'Only pawns can capture your pieces next to your King.'], ['mercy', 'Your King']],
+  'power/Darkness': [['darkness', 'Your pawns'], ['dusk', 'Their pawns', 'When they have Darkness, their pawns capture straight ahead, not diagonally.'],
+    ['nightking', 'Your King', 'Your King can also move 2 squares in a line, over an empty square.']],
+  'piece/M': [['maester', 'Any piece'], ['kingswap', 'Your King', 'Both on your back row: it swaps with your King from any distance.']],
 };
 const key = (s: string) => s.replace(/\W/g, '').toLowerCase();
 /** The clips of a page. A power starts at its medal and a card at its card, so neither takes the clip of the other. */
@@ -67,13 +68,13 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''
 const press = (label: string, fn: () => void, cls = '') => { const b = node('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
 
 /** The player of one page: its box, and a way to choose a clip. `still` says if the reader wants no motion; `fail` runs when a picture does not load. */
-function player(list: readonly Part[], still: () => boolean, fail: () => void): { box: HTMLElement; choose(i: number): void } {
+function player(list: readonly Part[], still: () => boolean, fail: () => void, chosen = (_: Part) => {}): { box: HTMLElement; choose(i: number): void } {
   const open = ([id]: Part) => { const clip = CLIPS.find(c => c.id === id)!, script = compile(clip); return { clip, script, high: heightOf(script) }; };
   const box = node('section', 'clip'), stage = press('', tap, 'clip-stage'), canvas = node('canvas'), marks = node('span', 'clip-steps');
   const sheet = document.createElement('canvas'), pen = canvas.getContext('2d')!;
   let now = 0, part = open(list[0]), view: ReturnType<typeof clipView> | undefined, at = 0, last = 0, drawn = -1, step = 0, scale = 1, running = 0, rest = false, seen = false;
   marks.append(node('i'), node('i'), node('i')); marks.setAttribute('aria-hidden', 'true'); stage.append(canvas, marks);
-  const choose = (i: number) => { now = i; part = open(list[i]); start(); };
+  const choose = (i: number) => { now = i; part = open(list[i]); chosen(list[i]); start(); };
   if (list.length > 1 && list[0][1]) {
     const names = node('div', 'clip-names');
     names.append(...list.map(([, name], i) => press(name!, () => choose(i)))); box.append(names);
@@ -129,7 +130,8 @@ export function lesson(entry: Entry, page: HTMLElement, still: () => boolean): v
   const { id } = entry, clips = clipsOf(entry); if (!clips.length) return;
   const body = page.querySelector<HTMLElement>('.fg-detail-body')!, copy = body.querySelector('.fg-copy')!, demo = body.querySelector<HTMLElement>('.fg-demo')!, notes = copy.querySelector('.fg-notes');
   let ready = true; // without its pictures the page keeps the small board, and "Watch demo" plays on that board
-  const watch = (on: boolean) => { page.toggleAttribute('data-clip', on); page.scrollTop = 0; };
+  const words = page.querySelector('.fg-headline')!.lastChild as Text, own = words.data; let said = clips[0][2] ?? own;
+  const watch = (on: boolean) => { page.toggleAttribute('data-clip', on); words.data = on ? said : own; page.scrollTop = 0; };
   const go = press('Try it', () => { watch(false); demo.querySelector<HTMLElement>('.fg-board [tabindex="0"]')?.focus({ preventScroll: true }); }, 'clip-try');
   // The words of the page stand below the clip: the picture says it first.
   const line = page.querySelector('.fg-headline')!, cost = id.startsWith('power/') && page.querySelector('.fg-cost'); if (cost) line.prepend(cost, ' ');
@@ -140,7 +142,7 @@ export function lesson(entry: Entry, page: HTMLElement, still: () => boolean): v
     const play = (event.target as HTMLElement).closest('.fg-play'); if (!ready || !play || !/^(Watch demo|Replay)$/.test(play.textContent!)) return;
     event.stopImmediatePropagation(); watch(true); go.focus({ preventScroll: true });
   }, true);
-  body.before(player(clips, still, () => { ready = false; watch(false); }).box); watch(true);
+  body.before(player(clips, still, () => { ready = false; watch(false); }, ([, , line]) => { words.data = said = line ?? own; }).box); watch(true);
 }
 
 /** What a player asks about a match: lines, and one clip that shows the line that the player taps. Paper has the lines alone. */
