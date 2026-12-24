@@ -66,3 +66,20 @@ it('gives up the reason last, for the plain words, and brings it back when there
   (scope.fitResult as () => void)();
   expect([cause.textContent, card.dataset.fit]).toEqual([cause.dataset.full, '']);
 });
+
+it('the series score gives its row to the reason before the reason loses its words (320 px with large text)', () => {
+  const cause = { textContent: '', dataset: { full: 'Your Beast gave checkmate on move 6.', plain: 'Checkmate.' } };
+  let bottom = 640;
+  const card = { dataset: { fit: '' }, getBoundingClientRect: () => ({ bottom }),
+    querySelector: (selector: string) => selector === '.play-result-actions' ? row : selector === '.play-result-cause[data-plain]' ? cause : selector === '.rival-score' ? {} : null };
+  // The hidden score saves 20 px, the plain words another 20 px.
+  const row = { getBoundingClientRect: () => ({ bottom: 650 - (card.dataset.fit.includes('score') ? 20 : 0) - (cause.textContent === cause.dataset.plain ? 20 : 0) }) };
+  const scope: Record<string, unknown> = { detail: { querySelector: () => card, getBoundingClientRect: () => ({ bottom }) }, onlineActive: false, reading: 'result', getComputedStyle: () => ({ paddingBottom: '0px' }) };
+  runInNewContext(transformSync('main.ts', source('fitResult')).code, scope);
+  (scope.fitResult as () => void)();
+  expect([cause.textContent, card.dataset.fit]).toEqual([cause.dataset.full, ' figures seal numbers score']);
+  // Not enough room even without the score: the score stays, and the plain words stand alone, as before.
+  bottom = 625;
+  (scope.fitResult as () => void)();
+  expect([cause.textContent, card.dataset.fit]).toEqual(['Checkmate.', ' figures seal numbers']);
+});

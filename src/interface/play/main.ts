@@ -2091,6 +2091,9 @@ function fitResult() {
     if (high || row.getBoundingClientRect().bottom > edge() + 1) { delete card.dataset.tight; card.dataset.fit = trimmed; }
   }
   // On a small phone the reason can still push the buttons out. The plain words then stand alone.
+  // First the series score gives its row to the reason (320 px with large text): the reason says why the game ended.
+  if (cause && card.querySelector('.rival-score') && row.getBoundingClientRect().bottom > edge() + 1) card.dataset.fit += ' score';
+  if (cause && row.getBoundingClientRect().bottom > edge() + 1) card.dataset.fit = card.dataset.fit.replace(' score', '');
   if (cause && row.getBoundingClientRect().bottom > edge() + 1) cause.textContent = cause.dataset.plain!;
   if (!onlineActive || reading !== 'result') return;
   const body = card.querySelector<HTMLElement>('.play-result-body');

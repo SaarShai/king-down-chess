@@ -69,6 +69,7 @@
 .play-game .play-result[data-fit~='numbers'] .play-result-numbers,
 .play-game .play-result[data-fit~='figures'] .kd-paper-diorama,
 .play-game .play-result[data-fit~='whatif'] .play-result-whatif { display: none; }
+.play-game .play-result[data-fit~='score'] .rival-score { display: none; }
 .play-game .play-result[data-fit~='seal'] .play-result-seal { width: 30px; height: 30px; }
 .play-game .play-result .play-result-actions {
   display: flex; flex-direction: column; gap: 8px; padding: 0; margin: 0; align-items: stretch;
