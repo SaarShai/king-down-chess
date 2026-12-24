@@ -129,10 +129,12 @@ const STYLE_FILES = {
   'kingdown-keep-classic': [...PAINTED_ART, ...ALLOWLIST.filter(file => file === 'interface/stone-refined-light.webp')],
 };
 /** The painted art of Paper and Painted from an older cache of this site. An open tab of an older page does not ask for
- *  it, so a Paper player who goes offline right after an update keeps the stills. The names have no content hash: each
- *  copy is checked against the server (a 304 keeps it, new bytes replace it); with no answer the old copy stays. It only
+ *  it, so a Paper player who goes offline right after an update keeps the stills. First every old copy is copied with no
+ *  network. The names have no content hash, so then each copy is checked against the server, six at a time: a 304 keeps
+ *  it, new bytes replace it. A lost answer or a broken download keeps the old copy, and the other files go on. It only
  *  adds public files. */
 async function carryStyleArt(cache) {
+  const copied = [];
   try {
     const files = [...new Set([...STYLE_FILES['kingdown-keep-paper'], ...STYLE_FILES['kingdown-keep-classic']])];
     if (!files.length) return;
@@ -140,20 +142,26 @@ async function carryStyleArt(cache) {
       if (!name.startsWith('kingdown-') || name === CACHE) continue;
       const old = await caches.open(name);
       for (const file of files) {
-        const request = new Request(new URL(file, START)), key = publicKey(request);
-        if (!key || await cache.match(key, { ignoreVary: true })) continue;
-        const hit = await old.match(key, { ignoreVary: true });
-        if (!hit || !cacheable(request, hit)) continue;
-        let kept = hit;
         try {
+          const request = new Request(new URL(file, START)), key = publicKey(request);
+          if (!key || await cache.match(key, { ignoreVary: true })) continue;
+          const hit = await old.match(key, { ignoreVary: true });
+          if (!hit || !cacheable(request, hit)) continue;
           const tag = hit.headers.get('ETag');
-          const answer = await fetch(tag ? new Request(request, { headers: { 'If-None-Match': tag }, cache: 'no-store' }) : new Request(request, { cache: 'reload' }));
-          if (answer.status !== 304 && cacheable(request, answer)) kept = answer;
-        } catch { /* No answer: the old copy is better than none. */ }
-        await cache.put(key, kept);
+          await cache.put(key, hit);
+          copied.push({ request, key, tag });
+        } catch { /* This file can enter the cache on use. */ }
       }
     }
   } catch { /* A page asks for the art again (kingdown-keep-paper). */ }
+  const check = async ({ request, key, tag }) => {
+    try {
+      const answer = await fetch(tag ? new Request(request, { headers: { 'If-None-Match': tag }, cache: 'no-store' }) : new Request(request, { cache: 'reload' }));
+      // A put whose body breaks fails as a whole, so the old copy stays.
+      if (answer.status !== 304 && cacheable(request, answer)) await cache.put(key, answer);
+    } catch { /* The old copy is better than none. */ }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, copied.length) }, async () => { while (copied.length) await check(copied.shift()); }));
 }
 async function keepStyle(files) {
   // The request can come before the activate event ends. It only adds files, as a fetch does, so it needs no active-worker check.

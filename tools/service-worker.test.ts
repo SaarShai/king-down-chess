@@ -912,6 +912,25 @@ it('keeps the old copy of the painted art when the server does not answer at the
   expect(await caches.entries.get(current)!.entries.get(url(still))!.text()).toBe('old bytes');
 });
 
+it('keeps the other painted art and the old copy when one download breaks at the install', async () => {
+  const broken = 'ui/pieces/archer-w.webp', fine = 'ui/pieces/ogre-w.webp';
+  const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...files, broken, fine])};`)
+    .replace('const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(files.filter(file => file !== 'index.html' && !file.startsWith('audio/')))};`);
+  const caches = storage(), old = await caches.open('kingdown-old');
+  for (const file of [broken, fine]) old.entries.set(url(file), response(url(file), { headers: { ETag: '"old"' } }, 'old bytes'));
+  // A real cache rejects a put whose body breaks and keeps what it had.
+  const fresh = await caches.open(current);
+  fresh.put.mockImplementation(async (request: Request | string, value: Response) => {
+    if (await value.clone().text() === 'cut off') throw new TypeError('network error');
+    fresh.entries.set(typeof request === 'string' ? url(request) : request.url, value);
+  });
+  const w = worker(caches, version, [], undefined, script);
+  w.fetch.mockImplementation(async (request: Request) => response(request.url, {}, request.url === url(broken) ? 'cut off' : 'new bytes'));
+  await w.fire('install').done();
+  expect(await fresh.entries.get(url(broken))!.text()).toBe('old bytes');
+  expect(await fresh.entries.get(url(fine))!.text()).toBe('new bytes');
+});
+
 it('shows the small card picture offline when the hand picture was never drawn, and keeps no copy under the wrong name', async () => {
   const small = 'ui/card-faces/freeze.webp', hand = 'ui/hand/freeze.webp', other = 'ui/hand/leap.webp';
   // The install keeps every listed file, so the hand pictures join the list after it, as the build leaves them out.
