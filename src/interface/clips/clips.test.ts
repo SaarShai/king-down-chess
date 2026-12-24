@@ -1,11 +1,33 @@
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { parseSync, transformSync } from 'rolldown/utils';
 import { describe, expect, it } from 'vitest';
-import { S, typeOf } from '../../rules/engine';
+import { S, colorOf, sqName, typeOf } from '../../rules/engine';
 import { Game } from '../../game';
-import { DraftTurn } from '../play/turn';
+import { refusalReason, unsafeTarget } from '../play/help/reasons';
+import { DraftTurn, isDirect } from '../play/turn';
 import { CLIPS } from './clips';
 import { compile, tagOf, type Clip } from './script';
 
 const byId = (id: string) => CLIPS.find(c => c.id === id)!;
+
+// The match's own tap, card press and staging, so that a clip shows only taps that work there.
+const file = new URL('../play/main.ts', import.meta.url), source = readFileSync(file, 'utf8');
+const names = ['tap', 'keepChosen', 'pressResource', 'stage', 'afterStage'];
+const code = transformSync(file.pathname, parseSync(file.pathname, source).program.body
+  .filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
+const noop = () => {};
+function match(clip: Clip) {
+  const script = compile(clip), game = new Game('RNBQKBNR', script.rules.rules); game.load(script.start);
+  const scope: any = {
+    game, draft: new DraftTurn(game), isDirect, S, colorOf, typeOf, sqName, refusalReason, unsafeTarget, player: 0, cpu: () => 1, selected: null, inspected: null, shown: null, ended: false, thinking: false,
+    refuse: noop, showChoice: () => { throw new Error('the match asks which move'); }, onlineActive: false, enemyRule: noop, PLAIN_KINGS: [], nameOf: noop, reading: 'normal', notice: '', gameHelp: null, arrangement: null, fault: null,
+    resources: [], text: {}, sideText: {}, gameWords: (s: string) => s, readingText: {}, opponentLines: {}, saveBlocked: () => false, armedResource: () => null, lockedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop },
+    armedCost: noop, armedStep: noop, cancelLine: noop, skipBoard: noop, clearChoice: noop, update: noop, announce: noop, cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop, playingAction: null, gauntletPrompt: false,
+    coach: null, endSeal: noop, cells: [], choice: [], arena: { tap: noop, target: noop }, trySpotlight: null, gauntletRun: null, freezeArmed: () => false, learningEntry: () => ({ short: '' }), drama: { staged: noop }, showSavedEdit: noop, refusalForTap: () => '',
+  };
+  runInNewContext(code, scope); return { script, game, scope };
+}
 
 describe.each(CLIPS.map(c => [c.id, c] as const))('lesson clip %s', (_id, clip) => {
   it('takes 5 to 10 seconds, and its data is small', () => {
@@ -14,45 +36,53 @@ describe.each(CLIPS.map(c => [c.id, c] as const))('lesson clip %s', (_id, clip) 
     expect(JSON.stringify(clip).length).toBeLessThan(6 * 1024);
   });
 
-  // The same taps, given to the turn code of the match, must stage the same moves.
   it('plays in the match with the same taps', () => {
-    const script = compile(clip), game = new Game('RNBQKBNR', script.rules.rules); game.load(script.start);
-    let turn = new DraftTurn(game), selected: number | null = null, beast = -1;
-    const played: string[] = [], key = (m: { from: number; to: number; power?: string; captures: readonly number[] }) => `${m.from}-${m.to}-${m.power ?? ''}-${m.captures.join('.')}`;
+    const { script, game, scope } = match(clip); let shown = 0;
+    const board = () => String(scope.draft.position.board);
     for (const beat of clip.beats) {
-      if (beat[1] === 'foe') {
-        if (game.pos.turn === script.start.turn) turn.commit().forEach(m => m.pass || played.push(key(m)));
-        const move = game.legal.find(m => game.context.toLan(game.pos, m) === beat[2]); expect(move, beat[2]).toBeDefined();
-        game.play(move!); played.push(key(move!)); turn = new DraftTurn(game); selected = null; continue;
+      if (beat[1] === 'foe') { game.play(game.legal.find(m => game.context.toLan(game.pos, m) === beat[2])!); scope.draft = new DraftTurn(game); }
+      else if (beat[1] === 'end') { expect(scope.draft.canFinish).toBe(true); scope.draft.commit(); scope.selected = scope.inspected = null; }
+      else {
+        const tap = script.taps.find(t => t.at === beat[0])!, chosen = scope.selected, before = board();
+        if (tap.square !== undefined) scope.tap(tap.square);
+        else scope.pressResource({ key: tagOf(tap.spot === 'power' ? clip.kings![0]!.power : tap.spot as never), side: 0, card: clip.hand ? 0 : null, subject: { kind: clip.hand ? 'card' : 'power', id: tap.spot }, control: { dataset: {} }, short: '' });
+        if (tap.no !== undefined) { expect(board()).toBe(before); expect(scope.selected, `after the refusal on ${tap.spot} the figure is still chosen`).toBe(chosen); continue; }
+        const mark = script.marks.find(m => m.from === beat[0]);
+        if (mark) { expect(scope.selected ?? undefined, `chosen after ${tap.spot}`).toBe(mark.selected); continue; }
       }
-      const tap = script.taps.find(t => t.at === beat[0])!, square = tap.square;
-      if (tap.spot === 'end') { expect(turn.canFinish).toBe(true); continue; }
-      if (square === undefined) { turn.arm(tagOf(tap.spot === 'power' ? clip.kings![0]!.power : tap.spot as never)); selected = null; continue; }
-      const direct = turn.armed ? turn.options(square).filter(m => m.from === m.to && !m.captures.length) : [];
-      if (direct.length) { expect(direct).toHaveLength(1); turn.stage(direct[0]); continue; }
-      if (turn.chain) { turn.bite(beast, square); continue; }
-      const there = selected === null ? [] : turn.at(selected, square);
-      if (!there.length) { expect(turn.options(square).length, `nothing to do on ${tap.spot}`).toBeGreaterThan(0); selected = square; continue; }
-      if (typeOf(turn.now.board[selected!]) === S && there[0].captures.length) turn.bite(beast = selected!, square);
-      else { expect(there, `the game asks which move on ${tap.spot}`).toHaveLength(1); turn.stage(there[0]); }
-      selected = null;
+      // After each move the match has the same board as the clip.
+      const play = script.plays.filter(p => p.at <= beat[0] + 90).at(-1);
+      if (play) { expect(board(), `the board after ${beat[1]}`).toBe(String(play.after.board)); shown = script.plays.indexOf(play) + 1; }
     }
-    if (turn.length) { expect(turn.canFinish).toBe(true); turn.commit().forEach(m => m.pass || played.push(key(m))); }
-    const shown = script.plays.filter((p, i) => !(p.bite && script.plays[i + 1]?.bite)).map(p => key(p.move)); // a chain is one move
-    expect(played).toEqual(shown);
+    expect(shown).toBe(script.plays.length);
   });
 });
 
 describe('a clip cannot teach a false move', () => {
   const broken = (id: string, change: Partial<Clip>) => () => compile({ ...byId(id), ...change });
   it('stops at a capture that the rules do not allow', () => {
-    expect(broken('archer', { beats: [[1000, 'd2'], [2300, 'd3']] })).toThrow('does nothing');
+    expect(broken('archer', { beats: [[1000, 'd3'], [2300, 'd4']] })).toThrow('does nothing');
+  });
+  it('stops at a tap that lets the chosen figure go', () => {
+    expect(broken('strike', { beats: [[800, 'c2'], [1900, 'Strike'], [2800, 'c2'], [4600, 'f2']] })).toThrow('lets it go');
   });
   it('stops when the shield is not what saves the figure', () => {
-    expect(broken('icewall', { beats: [[1200, 'power'], [2200, 'e3'], [3500, 'end'], [4300, 'foe', 'Qb3-d3', 'f2']] })).toThrow('without the shield either');
-    expect(broken('icewall', { beats: [[1200, 'f2'], [2200, 'f4'], [3500, 'end'], [4300, 'foe', 'Qb3-d3', 'e3']] })).toThrow('nothing stops it');
+    expect(broken('icewall', { beats: [[1200, 'power'], [2200, 'e3'], [3500, 'end'], [4300, 'foe', 'Qb3-b2', 'f2']] })).toThrow('without the shield either');
+    expect(broken('icewall', { beats: [[1200, 'f2'], [2200, 'f4'], [3500, 'end'], [4300, 'foe', 'Qb3-b2', 'e3']] })).toThrow('nothing stops it');
+  });
+  it('stops at a refusal that the rules do not give', () => {
+    expect(broken('strike', { beats: [[800, 'c2'], [1900, 'Strike'], [3900, 'c4', 'no']] })).toThrow('is legal');
+    expect(broken('darkness', { beats: [[900, 'd2'], [2000, 'b4', 'no']] })).toThrow('not legal in chess either');
   });
   it('stops at a square where the game asks: capture or push', () => {
     expect(broken('ogre', { fen: '7k/8/8/8/8/2P5/2Or4/7K w - - 0 1' })).toThrow('the game asks which');
+  });
+  it('stops at a false threat and at an End turn without a move', () => {
+    expect(broken('icewall', { threat: ['b3', 'f2'] })).toThrow('cannot capture');
+    expect(broken('archer', { beats: [[500, 'end']] })).toThrow('no move to end');
+  });
+  it('draws the line from the friend that lends the move', () => {
+    const script = compile({ ...byId('mimic'), fen: '7k/8/8/8/1N6/8/3R4/1B5K w - - 0 1', beats: [[1000, 'Mimic'], [2000, 'd2'], [3300, 'e3']] });
+    expect(sqName(script.marks.at(-1)!.lender!)).toBe('b1');
   });
 });

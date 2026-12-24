@@ -2,7 +2,7 @@
  * The mock-up page: one clip under the other. A tap plays a clip again. With reduced motion (or `?still`) a clip shows
  * three stills: a tap shows the next one, and three marks say which one it is.
  */
-import { CLIPS } from './clips';
+import { CLIPS, SHOWN } from './clips';
 import { compile } from './script';
 import { clipView, picturesOf, stillsOf, type Art } from './draw';
 import atlasUrl from '../../render/pixel/atlas.webp';
@@ -19,7 +19,7 @@ export async function artFor(names: readonly string[]): Promise<Art> {
 const ask = new URLSearchParams(location.search), bare = ask.has('bare') ? { words: false } : {};
 const main = document.querySelector('main')!, calm = matchMedia('(prefers-reduced-motion: reduce)'), still = () => calm.matches || ask.has('still');
 const art = await artFor([...new Set(CLIPS.flatMap(picturesOf))]);
-const views = CLIPS.map(clip => {
+const views = (ask.has('all') ? CLIPS : CLIPS.slice(0, SHOWN)).map(clip => {
   const script = compile(clip), section = document.createElement('section'), title = document.createElement('h2'), button = document.createElement('button');
   title.textContent = clip.name; button.type = 'button'; button.setAttribute('aria-label', `Play ${clip.name} again`); section.id = clip.id; section.append(title, button); main.append(section);
   const canvas = document.createElement('canvas'), view = clipView(canvas, script, art, bare); button.append(canvas);

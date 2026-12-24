@@ -2,7 +2,7 @@
  * How each move of a clip looks at each moment. A plan is a pure function of the time since the move began: it changes a
  * fresh scene, so any frame can be drawn alone and in any order. All lengths are in `TIME`.
  */
-import { A, K, M, N, colorOf, typeOf, type Position } from '../../rules/engine';
+import { A, K, M, N, P, colorOf, typeOf, type Position } from '../../rules/engine';
 import type { GameRules } from '../../game-rules';
 import { cardLender } from '../../render/effects/card-action';
 import atlas from '../../render/pixel/atlas.json';
@@ -11,7 +11,7 @@ import type { Play } from './script';
 export const TIME = {
   stride: 150, square: 125, leap: 330, leapSquare: 70, stepIn: 230,
   flash: 90, fall: 360, arrow: 90, arrowSquare: 45, land: 180,
-  shieldWait: 120, shieldGrow: 460, shieldRest: 200, recoil: 260, holds: 520, melt: 460,
+  shieldWait: 120, shieldGrow: 460, shieldRest: 200, aim: 380, holds: 720, melt: 460,
   ring: 200, spirit: 480, change: 240, changeBack: 420, push: 330, swap: 420, leave: 760,
 } as const;
 
@@ -27,7 +27,11 @@ export interface Pen {
   star(x: number, y: number, r: number, colour: string): void;
   ghost(a: Actor): void;
   /** The sign of a figure that cannot be captured. */
-  shield(x: number, y: number): void;
+  shield(x: number, y: number, heart?: boolean): void;
+  /** The sign of a move that is refused. */
+  cross(x: number, y: number): void;
+  /** Blocks along a line of attack, up to the part `to` of its length. */
+  ray(a: { x: number; y: number }, b: { x: number; y: number }, colour: string, to: number): void;
 }
 type Ink = (pen: Pen) => void;
 export interface Scene { actors: Actor[]; ground: Ink[]; props: { y: number; front?: boolean; draw: Ink }[]; sparks: Ink[]; shake: { x: number; y: number } }
@@ -61,7 +65,7 @@ class Line {
 
 /** Where a square lies on the cut-out: files from the left, ranks from the top. */
 export type Cell = (sq: number) => { x: number; y: number };
-export const cellOf = (origin: number): Cell => sq => ({ x: (sq & 7) - (origin & 7), y: 3 - ((sq >> 3) - (origin >> 3)) });
+export const cellOf = (origin: number, ranks = 4): Cell => sq => ({ x: (sq & 7) - (origin & 7), y: ranks - 1 - ((sq >> 3) - (origin >> 3)) });
 
 const straight = (move: { from: number; to: number }) => { const dx = Math.abs((move.to & 7) - (move.from & 7)), dy = Math.abs((move.to >> 3) - (move.from >> 3)); return !dx || !dy || dx === dy; };
 /** The way passes over a figure, or it is no straight line. */
@@ -124,7 +128,14 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
       const sq = play.bite?.to ?? move.captures.at(-1)!, v = cell(sq), reach = ATTACKS[kind].reach / REACH, dx = v.x - from.x;
       const taken = (s: number) => before.board.some((c, q) => c && q !== sq && q !== (play.bite?.from ?? move.from) && cell(q).y === v.y && cell(q).x === v.x - s), inside = (s: number) => v.x - s >= 0 && v.x - s < 5;
       const ways = Math.abs(dx) > .05 ? [side(dx)] : [1, -1], way = ways.find(s => inside(s) && !taken(s)) ?? ways.find(inside) ?? ways[0];
-      const spot = { x: v.x - way * reach, y: v.y - (taken(way) ? .3 * side(v.y - from.y) : 0) }, near = go(at, me, from, spot, over);
+      if (Math.abs(dx) < .05 && typeOf(code) === P) { // a pawn that captures straight ahead (Darkness) runs straight into the piece: its drawn thrust goes to the side
+        const dir = side(v.y - from.y), hit = at + 250;
+        line.at(at, 250, (_k, u, scene) => { const f = me(scene); f.crouch = u < 150; f.y = from.y + dir * (u < 150 ? -.12 * ease(u / 150) : mix(-.12, .5, (u - 150) / 100)); f.front = true; });
+        fall(hit, sq, { x: 0, y: dir }, 24); line.at(hit, 200, (_k, _u, scene) => { me(scene).y = from.y + dir * .5; });
+        return go(hit + 260, me, { x: from.x, y: from.y + dir * .5 }, to, false, TIME.stepIn);
+      }
+      // Straight ahead or back, the figure strikes from its own file: from the side it would seem to come from another square.
+      const spot = Math.abs(dx) < .05 && !over ? { x: v.x - way * reach * .62, y: v.y - .55 * side(v.y - from.y) } : { x: v.x - way * reach, y: v.y - (taken(way) ? .3 * side(v.y - from.y) : 0) }, near = go(at, me, from, spot, over);
       line.at(near, 0, (_k, _u, scene) => face(me(scene), way));
       const { hit, end, plan } = swing(near, kind, me);
       if (!move.selfRemove) { fall(hit, sq, { x: way, y: 0 }, plan.up); return go(end, me, spot, to, false, TIME.stepIn); }
@@ -150,16 +161,20 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
       for (const pull of [0, 420]) { hits.push(at + pull); line.at(at + pull, 300, (_k, u, scene) => { const h = on(scene, sq); h.dx = [-3, 3, -2, 2, -1, 1][Math.floor(u / 50) % 6]; scene.sparks.push(pen => { const [x, y] = pen.foot(v.x, v.y); for (let i = 0; i < 6; i++) pen.block(x + (i % 2 ? 1 : -1) * (20 + Math.round(u / 20) + i * 2), y - 8 - i * 7 + Math.round((u / 90) ** 2), 3, i % 3 ? '#c4fff6' : '#ffffff'); }); }, true); }
       return go(at + 900, me, from, to, over);
     }
-    if (play.refused !== undefined) { // the shield stops the strike; the move itself goes to the square beside it
-      const sq = play.refused, v = cell(sq), way = side(v.x - to.x) || 1, near = go(at, me, from, to, over);
-      line.at(near, 0, (_k, _u, scene) => face(me(scene), way));
-      const { hit, end, plan } = swing(near + 120, kind, me); hits.push(hit);
-      line.at(hit, 260, (_k, u, scene) => { // the shield rings, and the attacker is thrown back a little
-        const h = on(scene, sq); h.dx = u < 200 ? [way * 2, 0, way, 0][Math.floor(u / 50) % 4] : 0; const f = me(scene); f.dx = -way * Math.round(7 * Math.sin(Math.PI * clamp(u / 260)));
+    if (play.refused !== undefined) { // the attacker stays where it is: its line of attack breaks on the shield. Then it makes another move
+      const sq = play.refused, v = cell(sq), way = side(v.x - from.x) || 1, hit = at + TIME.aim; hits.push(hit);
+      line.at(at, 0, (_k, _u, scene) => face(me(scene), side(v.x - from.x)));
+      line.at(at, TIME.aim, (k, _u, scene) => scene.sparks.push(pen => pen.ray(from, v, '#d23b46', k)), true);
+      line.at(hit, TIME.holds, (_k, u, scene) => {
+        const h = on(scene, sq), f = me(scene); h.dx = u < 200 ? [way * 3, 0, way * 2, 0][Math.floor(u / 50) % 4] : 0; f.dx = u > 160 && u < 460 ? [-3, 3, -3, 3, -2, 2][Math.floor((u - 160) / 50)] ?? 0 : 0;
         const [one, two, three] = h.covers[0]?.kind === 'ward' ? ['#8fd3f4', '#c4fff6', '#44d8e0'] : ['#ffa42c', '#fff0a0', '#e2521e'];
-        scene.sparks.push(pen => { const [x, y] = pen.foot(v.x, v.y); if (u < 110) { pen.star(x - way * 28, y - plan.up, u < 60 ? 11 : 7, one); pen.star(x - way * 28, y - plan.up, 5, '#ffffff'); } for (let i = 0; i < 7; i++) pen.block(x - way * (24 + Math.round(u / 9 * (1 + i % 3 * .5))), y - 10 - i * 5 + Math.round((u / 60) ** 2 * (i % 2 ? .6 : 1)), i % 2 ? 3 : 4, i % 2 ? two : three); });
+        scene.sparks.push(pen => {
+          const [x, y] = pen.foot(v.x, v.y), X = x - way * 24, Y = y - 26; if (u < 120) { pen.star(X, Y, u < 60 ? 11 : 7, one); pen.star(X, Y, 5, '#ffffff'); }
+          if (u < 420) for (let i = 0; i < 9; i++) pen.block(X - way * Math.round(u / 9 * (.4 + i % 3 * .4)), Y - 14 + i * 4 + Math.round((u / 70) ** 2 * (i % 2 ? .6 : 1)), i % 2 ? 3 : 4, i % 3 ? two : three);
+          const [ax, ay] = pen.foot(from.x, from.y); pen.cross(ax + 18, ay - 50 - (u < 60 ? 0 : u < 120 ? 4 : 2));
+        });
       }, true);
-      return line.at(end, TIME.holds, () => {}).end;
+      return go(hit + TIME.holds + 120, me, from, to, over);
     }
     return from.x === to.x && from.y === to.y ? line.at(at, TIME.land, () => {}).end : go(at, me, from, to, over || typeOf(code) === N);
   }
@@ -192,6 +207,15 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
     const end = act(230, false), long = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)), steps = Math.round(long / .4);
     for (let i = 1; i < steps; i++) { const k = i / steps, p = { x: mix(from.x, to.x, k), y: mix(from.y, to.y, k) - .03 }; stand(230 + (end - 230) * k, 'burn-column', p, [70, 90, 100, 100], [1, 5, 6, 7], i % 2 > 0); }
     patch(end, 'burn-scorch', to, [40, 60, 130, 110, 120]); line.at(end, 380, () => {});
+  } else if (tag === 'burn') { // a ball of fire flies to the victim, a pillar takes it, and the figure walks to the burnt square
+    const sq = move.captures[0], v = cell(sq), far = Math.hypot(v.x - from.x, v.y - from.y), fly = 170, hit = fly + 130 + 70 * far;
+    line.at(0, 0, (_k, _u, scene) => face(me(scene), side(v.x - from.x))); line.at(0, hit, (_k, u, scene) => scene.sparks.push(pen => {
+      const [ax, ay] = pen.foot(from.x, from.y), [bx, by] = pen.foot(v.x, v.y), k = clamp((u - fly) / (hit - fly)), x = mix(ax, bx, k), y = mix(ay - 40, by - 24, k) - 14 * Math.sin(Math.PI * k);
+      pen.fx(`burn-ball-${u < 50 ? 5 : u < 110 ? 4 : Math.floor(u / 50) % 4}`, x, y);
+    }), true);
+    fall(hit, sq, { x: 0, y: 0 }, 28); line.at(hit + TIME.flash, 400, (_k, _u, scene) => { const f = on(scene, sq); if (f) f.look = 'char'; }, true);
+    stand(hit, 'burn-column', v, [40, 45, 65, 65, 65, 65, 65, 60, 70, 80], [0, 1, 2, 3, 4, 2, 3, 5, 6, 7]); patch(hit, 'burn-scorch', v, [50, 60, 260, 190, 200, 400]);
+    go(hit + 480, me, from, to, false); line.at(line.end, 160, () => {});
   } else if (tag === 'vault' || tag === 'leap') { const end = act(0, true); if (move.captures.length === 0) line.at(end, 120, () => {}); }
   else act(0);
 
