@@ -2,12 +2,14 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseSync, transformSync } from 'rolldown/utils';
 import { describe, expect, it } from 'vitest';
-import { S, colorOf, sqName, typeOf } from '../../rules/engine';
+import { S, colorOf, sqName, typeOf, type Move } from '../../rules/engine';
 import { Game } from '../../game';
 import { refusalReason, unsafeTarget } from '../play/help/reasons';
 import { DraftTurn, isDirect } from '../play/turn';
+import { YIELD_BEHIND } from '../play/yield';
+import { materialLead } from '../../ai/bot-sight';
 import { CLIPS } from './clips';
-import { compile, tagOf, type Clip } from './script';
+import { PIECES, compile, tagOf, type Clip } from './script';
 
 const byId = (id: string) => CLIPS.find(c => c.id === id)!;
 
@@ -21,7 +23,7 @@ function match(clip: Clip) {
   const script = compile(clip), game = new Game('RNBQKBNR', script.rules.rules); game.load(script.start);
   const scope: any = {
     game, draft: new DraftTurn(game), isDirect, S, colorOf, typeOf, sqName, refusalReason, unsafeTarget, player: 0, cpu: () => 1, selected: null, inspected: null, shown: null, ended: false, thinking: false,
-    refuse: noop, showChoice: () => { throw new Error('the match asks which move'); }, onlineActive: false, enemyRule: noop, PLAIN_KINGS: [], nameOf: noop, reading: 'normal', notice: '', gameHelp: null, arrangement: null, fault: null,
+    refuse: noop, showChoice: (_square: number, options: Move[]) => { if (!options.every(m => m.promo)) throw new Error('the match asks which move'); scope.offered = options; }, onlineActive: false, enemyRule: noop, PLAIN_KINGS: [], nameOf: noop, reading: 'normal', notice: '', gameHelp: null, arrangement: null, fault: null,
     resources: [], text: {}, sideText: {}, gameWords: (s: string) => s, readingText: {}, opponentLines: {}, saveBlocked: () => false, armedResource: () => null, lockedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop },
     armedCost: noop, armedStep: noop, cancelLine: noop, skipBoard: noop, clearChoice: noop, update: noop, announce: noop, cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop, playingAction: null, gauntletPrompt: false,
     coach: null, endSeal: noop, cells: [], choice: [], arena: { tap: noop, target: noop }, trySpotlight: null, gauntletRun: null, freezeArmed: () => false, learningEntry: () => ({ short: '' }), drama: { staged: noop }, showSavedEdit: noop, refusalForTap: () => '',
@@ -40,12 +42,14 @@ describe.each(CLIPS.map(c => [c.id, c] as const))('lesson clip %s', (_id, clip) 
     const { script, game, scope } = match(clip); let shown = 0;
     const board = () => String(scope.draft.position.board);
     for (const beat of clip.beats) {
-      if (beat[1] === 'foe') { game.play(game.legal.find(m => game.context.toLan(game.pos, m) === beat[2])!); scope.draft = new DraftTurn(game); }
+      if (beat[1] === 'foe') { game.play(game.legal.find(m => game.context.toLan(game.pos, m) === beat[2])!); scope.draft = new DraftTurn(game); expect(game.status).toBe(script.same.length && beat === clip.beats.at(-1) ? 'drawRepetition' : 'playing'); }
+      else if (beat[1] === 'accept') expect(materialLead(game.pos, 0)).toBeGreaterThanOrEqual(YIELD_BEHIND);
       else if (beat[1] === 'end') {
         expect(scope.draft.canFinish).toBe(true); scope.draft.commit(); scope.selected = scope.inspected = null;
         const over = script.ends.find(e => e.at === beat[0] + 250); expect(game.status).toBe(over ? over.mate ? 'checkmate' : 'stalemate' : 'playing');
       }
       else if (beat[1] === 'undo') { expect(scope.draft.length).toBe(1); scope.draft.undo(); scope.selected = scope.inspected = null; }
+      else if (beat[1][0] === '=') { scope.stage(scope.offered.find((m: Move) => PIECES[m.promo!] === beat[1][1])); }
       else if (beat[1] === 'again') { game.load(script.start); scope.draft = new DraftTurn(game); }
       else {
         const tap = script.taps.find(t => t.at === beat[0])!, chosen = scope.selected, before = board();
@@ -54,6 +58,7 @@ describe.each(CLIPS.map(c => [c.id, c] as const))('lesson clip %s', (_id, clip) 
         if (tap.no !== undefined) { // a figure that cannot help in check is chosen, but has no marks; an enemy that is no target lets my figure go
           expect(board()).toBe(before); expect(scope.selected, `chosen after the refusal on ${tap.spot}`).toBe(tap.no === tap.square ? tap.square : tap.frees ? null : chosen); if (tap.no === tap.square) expect(scope.draft.options(tap.square)).toEqual([]); continue;
         }
+        if (script.picks.some(p => p.at === beat[0])) { expect(board(), 'the pawn waits for the choice').toBe(before); expect(scope.offered.map((m: Move) => m.promo)).toEqual(script.picks[0].types); continue; }
         const mark = script.marks.find(m => m.from === beat[0]);
         if (mark) { expect(scope.selected ?? undefined, `chosen after ${tap.spot}`).toBe(mark.selected); continue; }
       }
@@ -97,6 +102,16 @@ describe('a clip cannot teach a false move', () => {
     expect(broken('check', { beats: [[1700, 'd1', 'no'], [3400, 'c2']] })).toThrow('not check that stops it');
     expect(sqName(compile(byId('check')).checks[0].from)).toBe('d4');
     expect(compile(byId('king')).taps.find(t => t.no !== undefined)!.by!.map(sqName)).toEqual(['e4']);
+  });
+  it('stops at a clock that has run out, at a move after the third time, and at a crown before he offers it', () => {
+    expect(broken('clock', { clock: 1000 })).toThrow('the clock has run out');
+    expect(compile(byId('clock')).out).toBeLessThan(byId('clock').ms);
+    expect(broken('repeat', { beats: [...byId('repeat').beats, [8200, 'd1']] })).toThrow('third time');
+    expect(broken('crown', { beats: byId('crown').beats.map(b => b[1] === 'accept' ? [4000, 'accept'] : b) as Clip['beats'] })).toThrow('has not offered');
+  });
+  it('has the words of the match', () => {
+    const words = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8'), drawn = words('./draw-pieces.ts');
+    for (const [word, path] of [['Accept his crown', '../crown/offer.ts'], ['Play on', '../crown/offer.ts'], ['Out of time', '../play/texts.ts']]) { expect(words(path)).toContain(word); expect(drawn).toContain(word); }
   });
   it('draws the line from the friend that lends the move', () => {
     const script = compile({ ...byId('mimic'), fen: '7k/8/8/8/1N6/8/3R4/1B5K w - - 0 1', beats: [[1000, 'Mimic'], [2000, 'd2'], [3300, 'e3']] });
