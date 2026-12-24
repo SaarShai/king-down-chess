@@ -2498,7 +2498,7 @@ function showChoice(square: number, options: Move[]) {
   if (options.every(move => move.promo != null) && gameHelp) {
     const revision = shownRevision; // a choice made after the game ends or the online turn changes must not stage
     gameHelp.openPromotion(options, cells[square], player, move => { promoting = []; if (ended || shownRevision !== revision) return; stage(move); moveCursor(square); }, () => { promoting = []; selected = inspected = null; update(); });
-    promoting = options;
+    promoting = options; paintClock();
     announce(text.promote); return;
   }
   choice = options; choiceSquare = square; choiceBox.replaceChildren();
@@ -2792,6 +2792,7 @@ function paintClock() {
   if (!clock || !clockNode) return;
   const left = clock.leftAt(performance.now()), time = clockNode.querySelector('.play-clock-time')!, face = clockFace(left, !clock.eachTurn);
   if (time.textContent !== face) time.textContent = face;
+  gameHelp?.showTime(face, left <= clock.lowMs);
   if (!clockNode.dataset.gain) {
     const cap = clockNode.querySelector('.play-clock-cap')!;
     const caption = thinking ? text.clockPaused : !clock.started ? text.clockFree : clock.running ? 'Running' : text.clockPaused;

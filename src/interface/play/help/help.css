@@ -55,6 +55,13 @@
   font-size: 12px;
   font-weight: 700;
 }
+/* The time left in the promotion sheet. In the last seconds it takes the colours of the clock on the table. Beside the
+   board the sheet leaves the clock in view, so the time shows only once. */
+.daylight-help-time { flex: none; padding: 3px 6px; border-radius: 3px; font: 700 17px/1.1 var(--font-reading); font-variant-numeric: tabular-nums; }
+.daylight-help-time[data-low='true'] { color: #ffc0a8; background: #4d130b; text-shadow: none; }
+.daylight-help-sheet[data-placement="side"] .daylight-help-time { display: none; }
+/* At 320 px the title takes two lines beside the time, in the height of the Close button. */
+.daylight-help-sheet.kd-sheet[data-help-sheet="promotion"] .kd-sheet-head h2 { flex-wrap: nowrap; line-height: 1; }
 .daylight-help-promotions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
