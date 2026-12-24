@@ -36,7 +36,7 @@ it('armed and frozen refusals use the current action role', () => {
  const frozen = fixture('7k/7p/8/8/8/8/8/KN6 w - - 0 1');
  frozen.game.load({ ...frozen.now, marks: [undefined, { sq: parseSq('b1') }] });
  const marked = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [null, { king: 'Frost', power: 'Freeze' }] }); marked.load(frozen.now);
- expect(refusalForTap(new DraftTurn(marked), parseSq('b1'), parseSq('c3'))).toBe('The Knight cannot move: Freeze ends after its next turn.');
+ expect(refusalForTap(new DraftTurn(marked), parseSq('b1'), parseSq('c3'))).toBe('The Knight is frozen for this turn.');
 });
 it('closed turns and quiet follow-ups give a safe next step', () => {
  const draft=fixture('7k/7p/8/8/8/8/P7/K7 w - - 0 1');draft.stage(draft.at(parseSq('a2'),parseSq('a3'))[0]);

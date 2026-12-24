@@ -3,10 +3,11 @@ import { boardStates } from '../../../render/effects/states';
 import { armKey, targetOf, type DraftTurn } from '../turn';
 import { powerRefusal } from '../power-refusal';
 import { pieces, text } from '../texts';
+import { missingChessRule } from '../field-guide/chess-rule';
 
 const lines = {
   power: 'A power prevents that move.',
-  frozen: 'Frozen for its next turn.',
+  frozen: 'Frozen for this turn.',
   'no-moves': 'No move now',
   path: 'This piece cannot move there.',
   'in-check': 'Choose a move that keeps your king safe.',
@@ -50,7 +51,7 @@ export function blockedReason(draft: DraftTurn, square: number): string {
   if (context.inCheck(pos) && draft.legal.some(move => !move.pass && (move.from === square || move.swap && move.to === square))) return lines['in-check'];
   const own = context.pseudoMoves(pos).filter(move => move.from === square && !move.pass && !armKey(move));
   if (context.inCheck(pos)) return type === K
-    ? 'Your king is in check and has no safe square. Block or capture the attacker.'
+    ? 'Your king is in check and has no safe square. Stop the check another way.'
     : `Your king is in check. ${context.theName(type, 'This')} cannot stop the check.`;
   if (own.length) return own.every(move => context.inCheck({ ...context.makeMove(pos, move), turn: side }))
     ? type === K ? 'Every move puts it under attack.' : 'Any move it has now puts your king in check.' : general;
@@ -79,19 +80,35 @@ export function blockedReason(draft: DraftTurn, square: number): string {
 function pathReason(draft: DraftTurn, from: number, to: number) {
   const { board, turn } = draft.now, { rules } = draft.game.context;
   const type = typeOf(board[from]);
-  if (type !== B && type !== R && type !== Q) return;
   const dx = file(to) - file(from), dy = rank(to) - rank(from);
+  // A Mercy king steps up to two squares in a line. Like the Paladin, it passes its own pieces and no enemy.
+  const strides = type === K && rules.kings[turn]?.power === 'Mercy' && Math.max(Math.abs(dx), Math.abs(dy)) === 2 && [dx, dy].every(d => d % 2 === 0);
+  if (type !== B && type !== R && type !== Q && type !== L && !strides) return;
   const diagonal = Math.abs(dx) === Math.abs(dy), straight = !dx || !dy;
   if (type === B && !diagonal) return 'The Bishop moves diagonally.';
   if (type === R && !straight) return 'The Rook moves along a row or column.';
-  if (!diagonal && !straight) return 'The Queen moves straight or diagonally.';
+  if (!diagonal && !straight) return `The ${pieces[type].name} moves straight or diagonally.`;
   const step = Math.sign(dx) + 8 * Math.sign(dy);
   const leap = rules.kings[turn]?.power === 'Leap' && rules.leapUses === 0;
   for (let at = from + step; at !== to; at += step) {
     const code = board[at];
-    if (!code || (leap && code === piece(P, turn))) continue;
-    return `${colorOf(code) === turn ? 'Your' : 'Their'} ${pieces[typeOf(code)].name} on ${sqName(at)} blocks the path.`;
+    if (!code || (leap && code === piece(P, turn)) || (type === L || strides) && colorOf(code) === turn) continue;
+    const blocker = `${pieces[typeOf(code)].name} on ${sqName(at)}`, own = colorOf(code) === turn;
+    // The path is shut for the plain move only: a Leap or a Hop that is legal now passes this piece.
+    const jump = draft.legal.find(move => move.from === from && move.to === to && !move.via && (move.power === 'leap' || move.power === 'vault'));
+    if (jump) return `Use ${jump.power === 'leap' ? 'Leap' : 'Hop'} to pass ${own ? 'your' : 'their'} ${blocker}.`;
+    return `${own ? 'Your' : 'Their'} ${blocker} blocks the path.`;
   }
+}
+
+/** A chess move that King Down does not have, tried by a player who knows chess: castling, or en passant. */
+function chessHabit(draft: DraftTurn, from: number, to: number) {
+  const { board, turn } = draft.now, type = typeOf(board[from]), home = turn ? 7 : 0;
+  if (draft.game.context.rules.classicChess) return;
+  const dx = file(to) - file(from), dy = rank(to) - rank(from);
+  if (type === K && !dy && Math.abs(dx) === 2 && rank(from) === home
+    && board.some((code, sq) => code === piece(R, turn) && rank(sq) === home && Math.sign(file(sq) - file(from)) === Math.sign(dx))) return missingChessRule('piece/K');
+  if (type === P && Math.abs(dx) === 1 && dy === (turn ? -1 : 1) && rank(from) === (turn ? 3 : 4) && board[from + dx] === piece(P, (turn ^ 1) as Color)) return missingChessRule('piece/P');
 }
 
 /** Could the piece on `source` act on `square` now, but for the safety of its own king? A pinned Ogre push, for example. */
@@ -171,7 +188,9 @@ export function refusalReason(
   }
   if (enemy) return reason('not-yours');
   if (!target && source != null && !draft.chain && !draft.armed && pos.haste === undefined) {
-    return reason('path', pathReason(draft, source, square));
+    return reason('path', pathReason(draft, source, square) ?? chessHabit(draft, source, square));
   }
+  // The second move of Haste or Rally, or a Beast chain: the piece can go on, but not here.
+  if ((draft.chain || !target) && source != null && !draft.armed && draft.options(source).length) return reason('no-moves', 'Tap a marked square.');
   return actor != null || draft.armed ? reason('no-moves') : null;
 }
