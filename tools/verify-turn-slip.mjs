@@ -35,10 +35,12 @@ try {
     async function measure(state) {
       const sample = await screen.evaluate(game => {
         const box = selector => game.querySelector(selector).getBoundingClientRect();
+        // A waiting End turn stands pressed into the wood (oak/menus.css, --press). Its place is the box without that travel.
+        const place = selector => box(selector).y - (parseFloat(getComputedStyle(game.querySelector(selector)).translate.split(' ')[1]) || 0);
         const footer = box('.play-turn'), slip = box('.play-turn-slip');
         const guide = box('.play-turn-buttons .play-book');
         const armed = !!game.querySelector('.play-turn-slip:not([hidden]) .play-cancel-armed');
-        const end = box(armed ? '.play-cancel-armed' : '.play-turn-buttons > button:last-child');
+        const endButton = armed ? '.play-cancel-armed' : '.play-turn-buttons > button:last-child', end = box(endButton);
         const actions = [...game.querySelectorAll('.play-turn-buttons > button, .play-cancel-armed')]
           .map(button => button.getBoundingClientRect()).filter(r => r.width && r.height);
         const cards = [...game.querySelectorAll('.play-hand .play-card')];
@@ -51,7 +53,7 @@ try {
         const covers = [...new Set(hits.filter((hit, i) => !cards[i].contains(hit)).map(hit => hit ? hit.tagName + '.' + hit.className : 'none'))];
         const overlap = r => Math.max(0, Math.min(r.right, slip.right) - Math.max(r.left, slip.left)) *
           Math.max(0, Math.min(r.bottom, slip.bottom) - Math.max(r.top, slip.top));
-        return { guide: guide.y, end: end.y, armed, guideOverlap: overlap(guide),
+        return { guide: place('.play-turn-buttons .play-book'), end: place(endButton), armed, guideOverlap: overlap(guide),
           actions: actions.length, actionWidth: Math.min(guide.width, end.width, ...actions.map(r => r.width)),
           actionHeight: Math.min(guide.height, end.height, ...actions.map(r => r.height)),
           actionBottom: Math.max(...actions.map(r => r.bottom)), board: box('.play-board').width,
