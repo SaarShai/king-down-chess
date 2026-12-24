@@ -22,7 +22,7 @@ export const PIECE_CLIPS: readonly Clip[] = [
     beats: [[800, 'd2'], [2000, 'e2', 'no'], [4200, 'c2'], [6300, 'end']], stills: [1500, 2700, 6280] },
   { id: 'guard', name: 'Guard', hero: 'd3', crop: 'b1', ms: 9200,
     fen: '7k/8/8/8/8/3gK3/2QR4/8 w - - 0 1', // all three stand beside it, so that only the kind of figure can be the reason
-    beats: [[700, 'd2'], [1500, 'd3', 'no'], [2900, 'c2'], [3700, 'd3', 'no'], [5200, 'e3'], [6300, 'd3'], [8000, 'end']], stills: [1480, 4100, 6280] },
+    beats: [[700, 'd2'], [1500, 'd3', 'no'], [2900, 'c2'], [3700, 'd3', 'no'], [5200, 'e3'], [6300, 'd3'], [8000, 'end']], stills: [1480, 4100, 6280], say: ['Only a king', 'captures it.'] },
   { id: 'kingswap', name: 'Maester and king', hero: 'b1', crop: 'b1', ms: 7000,
     fen: '7k/8/8/8/5r2/8/8/1MBR1K2 w - - 0 1',
     beats: [[1500, 'b1'], [3000, 'f1'], [5500, 'end']], stills: [1000, 2980, 5480], say: ['Both on your', 'back row.'] },
@@ -44,7 +44,7 @@ export const PIECE_CLIPS: readonly Clip[] = [
     beats: [[500, 'b2'], [1300, 'b3'], [2300, 'end'], [2900, 'foe', 'f4-f3'], [4900, 'b3']], stills: [1280, 3300, 9200] },
   { id: 'repeat', name: 'Same board', hero: 'd1', crop: 'b1', ms: 9900,
     fen: '8/8/8/8/4k3/8/8/3R3K w - - 0 1',
-    beats: [[600, 'd1'], [1000, 'e1'], [1600, 'end'], [2000, 'foe', 'Ke4-d4'], [2600, 'e1'], [3000, 'd1'], [3600, 'end'], [4000, 'foe', 'Kd4-e4'], [4700, 'd1'], [5000, 'e1'], [5500, 'end'], [5800, 'foe', 'Ke4-d4'], [6300, 'e1'], [6600, 'd1'], [7100, 'end'], [7400, 'foe', 'Kd4-e4']], stills: [500, 4690, 9000] },
+    beats: [[600, 'd1'], [1000, 'e1'], [1600, 'end'], [2000, 'foe', 'Ke4-d4'], [2600, 'e1'], [3000, 'd1'], [3600, 'end'], [4000, 'foe', 'Kd4-e4'], [4700, 'd1'], [5000, 'e1'], [5500, 'end'], [5800, 'foe', 'Ke4-d4'], [6300, 'e1'], [6600, 'd1'], [7100, 'end'], [7400, 'foe', 'Kd4-e4']], stills: [500, 4980, 9000] },
   { id: 'crown', name: 'His crown', hero: 'b2', crop: 'b1', ms: 9200, yields: true,
     fen: '8/8/8/8/8/2r2k2/1P1R4/1KQ5 w - - 0 1',
     beats: [[700, 'b2'], [1500, 'c3'], [2900, 'end'], [6000, 'accept']], stills: [1480, 5900, 8600] },
