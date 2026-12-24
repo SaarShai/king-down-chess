@@ -362,3 +362,23 @@
     .play-game[data-state=draft] .play-detail .turn-page { font-size: min(1.08rem,5.2vw); padding: 4px 12px; }
   }
 } }
+
+/* The point stays above the finger. Only a legal destination unfolds the caption. */
+.drag-preview {
+  position: fixed; pointer-events: none; z-index: 12; translate: -50% 0; display: flex;
+  width: 60px; height: 72px; align-items: center; justify-content: center;
+  filter: drop-shadow(0 4px 4px #170c05a6);
+}
+.drag-preview img { width: 45px; height: 63px; object-fit: contain; }
+.drag-preview > span { display: none; }
+.drag-preview[data-legal] {
+  width: min(184px, 94vw); height: 60px; padding: 0 5px; box-sizing: border-box;
+  background: #0a2b31; border: 2px solid #efc478; border-radius: 12px; color: #fff2d8;
+}
+.drag-preview[data-legal] > span { display: grid; flex: 1; text-align: center; font: 700 min(1rem, 5vw)/1.05 var(--font-reading); }
+.drag-preview[data-legal] img { width: 32px; height: 49px; }
+.drag-preview span span { font-size: 1.46em; color: #ffdb8f; }
+.drag-preview[data-legal]::after {
+  content: ''; position: absolute; width: 13px; height: 13px; bottom: -9px; left: calc(50% + var(--point) - 7px);
+  background: #0a2b31; border-right: 2px solid #efc478; border-bottom: 2px solid #efc478; rotate: 45deg;
+}

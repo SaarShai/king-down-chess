@@ -21,6 +21,7 @@ import { armyGroups, pieceFinder } from './piece-finder';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
 import { turnPage, turnRows } from './turn-page';
+import { dragPreview } from './drag-preview';
 import { boardPress } from './board-press';
 import { pointRule, type PointRule } from './point-rule';
 import { bindNameSquares, namesControl, pieceLabels } from './piece-names';
@@ -2112,7 +2113,8 @@ const preparePieceDrag: PreparePieceDrag = from => {
   const targets = draft.targets(source).filter(square => square !== from);
   if (!targets.length) return;
   let prior: { selected: number | null; inspected: number | null; focus: typeof markFocus } | undefined;
-  let ghost: HTMLImageElement | undefined;
+  let ghost: HTMLImageElement | undefined, preview: ReturnType<typeof dragPreview> | undefined;
+  const picture = (piece: number) => pieceView === 'symbols' ? image(piece) : art.figure(typeOf(piece), colorOf(piece), game.rules);
   return {
     start() {
       if (!usable()) return false;
@@ -2122,18 +2124,23 @@ const preparePieceDrag: PreparePieceDrag = from => {
       return true;
     },
     move(to, event) {
-      if (!usable()) { ghost?.remove(); return; }
+      if (!usable()) { ghost?.remove(); preview?.remove(); return; }
+      const focus = to != null && targets.includes(to) ? to : undefined;
+      if (focus !== markFocus) { markFocus = focus; drawMarks(); }
+      if (event.pointerType === 'touch') {
+        preview ??= dragPreview(picture(code), picture);
+        preview.move(event, focus ?? null, () => ({ moves: draft.at(source, focus!), occupant: draft.position.board[focus!] }));
+        return;
+      }
       if (!ghost) {
         ghost = image(code); ghost.className = 'play-drag-piece'; ghost.draggable = false;
         ghost.style.width = `${cells[from].getBoundingClientRect().width * .8}px`;
         document.body.append(ghost);
       }
       ghost.style.translate = `${event.clientX}px ${event.clientY}px`;
-      const focus = to != null && targets.includes(to) ? to : undefined;
-      if (focus !== markFocus) { markFocus = focus; drawMarks(); }
     },
     finish(to) {
-      ghost?.remove();
+      ghost?.remove(); preview?.remove();
       if (!prior || !usable() || selected !== source) return;
       markFocus = prior.focus;
       if (to != null && targets.includes(to)) { tap(to, false); return; }
