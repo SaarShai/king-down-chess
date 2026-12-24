@@ -3,6 +3,9 @@ import type { Clip } from './script';
 
 export const CLIPS: readonly Clip[] = [
   // Pieces, powers of a king, cards: the order in which a player meets them.
+  { id: 'turn', name: 'Your turn', hero: 'b1', crop: 'b1', ms: 8400,
+    fen: '7k/8/8/8/4r3/8/8/1Q5K w - - 0 1',
+    beats: [[900, 'b1'], [1800, 'b4'], [3700, 'undo'], [4600, 'b1'], [5400, 'e4'], [7200, 'end']], stills: [1780, 3680, 7180] },
   { id: 'archer', name: 'Archer', hero: 'd3', crop: 'b1', ranks: 5, ms: 6000,
     fen: '7k/8/8/1b1n4/3p4/3A1p2/8/3r1n1K w - - 0 1',
     beats: [[1000, 'd3'], [2500, 'd5'], [4200, 'end']] },
@@ -18,9 +21,12 @@ export const CLIPS: readonly Clip[] = [
   { id: 'darkness', name: 'Darkness', hero: 'd2', crop: 'b1', ms: 8400, mode: 'powers', kings: [{ king: 'Shadow', power: 'Darkness' }, null],
     fen: '7k/8/8/8/8/2pr4/3P1P2/7K w - - 0 1',
     beats: [[900, 'f2'], [2500, 'd2'], [3600, 'c3', 'no'], [5000, 'd3'], [6700, 'end']], stills: [2100, 4980, 6680] },
-  { id: 'cards', name: 'Cards', hero: 'b1', crop: 'b1', ms: 9200, mode: 'cards', hand: ['Strike', 'Firewall', 'Flight'], rival: true,
+  { id: 'dusk', name: 'Their Darkness', hero: 'd1', crop: 'b1', ms: 9800, mode: 'powers', kings: [null, { king: 'Shadow', power: 'Darkness' }],
+    fen: '7k/8/8/8/2p1p3/1R6/8/3R3K w - - 0 1',
+    beats: [[700, 'b3'], [1500, 'c3'], [2400, 'end'], [2900, 'foe', 'c4xc3'], [4500, 'd1'], [5300, 'd3'], [6300, 'end'], [6900, 'foe', 'e4-e3', 'd3']], stills: [1480, 3230, 7600], say: ['Their pawns capture', 'straight ahead.'] },
+  { id: 'cards', name: 'Cards', hero: 'b1', crop: 'b1', ms: 9200, mode: 'cards', hand: ['Strike', 'Firewall', 'Flight', 'Freeze'], rival: true,
     fen: '7k/8/8/8/8/5n2/8/1N5K w - - 0 1',
-    beats: [[1500, 'b1'], [2400, 'Strike'], [3500, 'b3'], [5000, 'end'], [6200, 'foe', 'Nf3-d3!']], stills: [0, 4980, 8000], say: ['Both have these.', 'Each works once.'] },
+    beats: [[1500, 'b1'], [2400, 'Strike'], [3500, 'b3'], [5000, 'end'], [6200, 'foe', 'Nf3-d3!']], stills: [0, 4980, 8000], say: ['Same cards.', 'Each once.'] },
   { id: 'mimic', name: 'Mimic', hero: 'd2', crop: 'b1', ms: 8720, mode: 'cards', hand: ['Mimic', 'Freeze', 'Vault'],
     fen: '7k/8/8/1P6/PNp5/1P1P4/3RP3/7K w - - 0 1',
     beats: [[1000, 'Mimic'], [2000, 'd2'], [3200, 'c4', 'no'], [4500, 'e4'], [7000, 'end']] },
@@ -30,15 +36,18 @@ export const CLIPS: readonly Clip[] = [
   { id: 'control', name: 'Control', hero: 'c2', crop: 'b1', ms: 8480, mode: 'cards', hand: ['Control', 'Salvation', 'Flight'],
     fen: '7k/8/8/8/3n4/8/2BN4/7K w - - 0 1',
     beats: [[1000, 'Control'], [2000, 'c2'], [3300, 'd4'], [6900, 'end']] },
-  { id: 'hop', name: 'Hop', hero: 'c2', crop: 'b1', ms: 7400, mode: 'cards', hand: ['Vault', 'Freeze', 'Mimic'],
-    fen: '7k/8/8/8/2q5/2P5/2RPPr2/7K w - - 0 1',
-    beats: [[800, 'c2'], [2000, 'Vault'], [3400, 'c4'], [5800, 'end']], stills: [1500, 3380, 5780] },
+  { id: 'hop', name: 'Hop', hero: 'b2', crop: 'b1', ms: 7400, mode: 'cards', hand: ['Vault', 'Freeze', 'Mimic'],
+    fen: '7k/8/8/8/8/1P6/1RP1q3/7K w - - 0 1',
+    beats: [[800, 'b2'], [2000, 'Vault'], [3400, 'e2'], [5800, 'end']], stills: [1500, 3380, 5780] },
   { id: 'burn', name: 'Burn', hero: 'b3', crop: 'b3', ms: 8680, mode: 'cards', hand: ['Burn'],
-    fen: '7k/8/8/1p1q4/8/1N6/7K/8 w - - 0 1',
-    beats: [[1000, 'Burn'], [2000, 'b3'], [3300, 'b5', 'no'], [4600, 'd5'], [7100, 'end']], say: ['Only the four', 'middle squares'] },
+    fen: '7k/8/8/1p1pp3/8/1N6/7K/8 w - - 0 1',
+    beats: [[1000, 'Burn'], [2000, 'b3'], [3300, 'b5', 'no'], [4600, 'd5'], [7100, 'end']], say: ['Like a queen,', 'middle only.'] },
   { id: 'firewall', name: 'Firewall', hero: 'e3', threat: ['b3', 'e3'], crop: 'b1', ms: 9400, mode: 'cards', hand: ['Firewall', 'Strike', 'Vault'],
     fen: '7k/8/8/8/8/1q2N3/3P1R2/4K3 w - - 0 1',
     beats: [[1000, 'Firewall'], [2000, 'e1'], [3500, 'f2'], [4300, 'f4'], [5400, 'end'], [5900, 'foe', 'Qb3-b2', 'e3']], stills: [620, 3100, 6600] },
+  { id: 'draw', name: 'Win or draw', hero: 'd7', crop: 'd5', ms: 9800,
+    fen: '7k/3Q4/6K1/8/8/8/8/8 w - - 0 1',
+    beats: [[700, 'd7'], [1400, 'f7'], [2300, 'end'], [4900, 'again'], [5600, 'd7'], [6300, 'g7'], [7200, 'end']], stills: [1380, 4000, 8600] },
   // Easier to say in words, or nearly the same as one above, so they are not among the twelve that the mock-up page shows.
   { id: 'icewall', name: 'Ice Wall', hero: 'e3', threat: ['b3', 'e3'], crop: 'b1', ms: 9520, mode: 'powers', kings: [{ king: 'Frost', power: 'IceWall' }, null],
     fen: '7k/8/8/8/8/1q2N3/5R2/7K w - - 0 1',
@@ -57,4 +66,4 @@ export const CLIPS: readonly Clip[] = [
     beats: [[1000, 'power'], [2000, 'd4'], [3400, 'b2'], [4200, 'b3'], [5200, 'end'], [5800, 'foe', 'f4-f3', 'd4']], stills: [620, 3000, 6250] },
 ];
 /** The mock-up page shows this many, from the first. `?all` shows them all. */
-export const SHOWN = 12;
+export const SHOWN = 15;

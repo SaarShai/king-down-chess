@@ -19,6 +19,7 @@ export async function artFor(names: readonly string[]): Promise<Art> {
 const ask = new URLSearchParams(location.search), bare = ask.has('bare') ? { words: false } : {};
 const main = document.querySelector('main')!, calm = matchMedia('(prefers-reduced-motion: reduce)'), still = () => calm.matches || ask.has('still');
 const art = await artFor([...new Set(CLIPS.flatMap(picturesOf))]);
+let held: object | undefined; addEventListener('scroll', () => { held = undefined; }, { passive: true }); // a tapped clip plays until the page moves
 const views = (ask.has('all') ? CLIPS : CLIPS.slice(0, SHOWN)).map(clip => {
   const script = compile(clip), section = document.createElement('section'), title = document.createElement('h2'), button = document.createElement('button');
   title.textContent = clip.name; button.type = 'button'; button.setAttribute('aria-label', `Play ${clip.name} again`); section.id = clip.id; section.append(title, button); main.append(section);
@@ -32,7 +33,7 @@ const views = (ask.has('all') ? CLIPS : CLIPS.slice(0, SHOWN)).map(clip => {
   }
   // One art pixel is a whole number of screen pixels.
   const fit = () => { const dpr = devicePixelRatio || 1, zoom = Math.max(1, Math.floor(Math.min(innerWidth, 390) * dpr / view.width)) / dpr; canvas.style.width = `${view.width * zoom}px`; canvas.style.height = `${view.height * zoom}px`; }; fit(); addEventListener('resize', fit);
-  button.onclick = () => stand(own.step + 1);
+  button.onclick = () => { held = own; stand(own.step + 1); };
   view.renderAt(0); stand(0); return own;
 });
 calm.addEventListener('change', () => views.forEach(v => v.stand(0)));
@@ -41,7 +42,7 @@ const STEP = 40;
 type Shown = (typeof views)[number]; let playing: Shown | undefined; // one clip moves at a time: the one nearest to the middle of the screen
 function tick(now: number): void {
   if (!document.hidden && !still()) {
-    const far = (v: Shown) => { const { top, bottom } = v.canvas.getBoundingClientRect(); return Math.abs((top + bottom) / 2 - innerHeight / 2); }, near = views.reduce((a, b) => far(b) < far(a) - 1 ? b : a);
+    const far = (v: Shown) => { const { top, bottom } = v.canvas.getBoundingClientRect(); return Math.abs((top + bottom) / 2 - innerHeight / 2); }, near = views.find(v => v === held) ?? views.reduce((a, b) => far(b) < far(a) - 1 ? b : a);
     if (near !== playing) { if (playing) { playing.view.renderAt(0); playing.drawn = -1; } playing = near; near.start = now; }
     const frame = Math.max(0, Math.floor((now - near.start) / STEP)); if (frame !== near.drawn) { near.drawn = frame; near.view.renderAt(frame * STEP); }
   }

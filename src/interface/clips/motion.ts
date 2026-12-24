@@ -78,6 +78,11 @@ function jumps(board: Uint8Array, move: { from: number; to: number }): boolean {
 
 export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
   const { move, before, after } = play, line = new Line(), hits: number[] = [];
+  if (play.fresh) return { ms: 0, melts: 0, hits, draw: () => {} };
+  if (play.back) { // Undo: the figure slides back, and what it captured is there again
+    const a = cell(move.to), b = cell(move.from), side = Math.sign(a.x - b.x);
+    line.then(300, (k, _u, scene) => { const f = scene.actors.find(x => x.sq === move.to)!; f.x = mix(a.x, b.x, ease(k)); f.y = mix(a.y, b.y, ease(k)); f.crouch = k < 1; if (side) face(f, side); }); return { ms: line.end, melts: 0, hits, draw: (u, scene) => line.draw(u, scene) };
+  }
   const from = cell(play.bite?.from ?? move.from), to = cell(play.bite?.to ?? move.to), code = before.board[play.bite?.from ?? move.from];
   const on = (scene: Scene, sq: number) => scene.actors.find(a => a.sq === sq && !a.hidden)!;
   const me = (scene: Scene) => on(scene, play.bite?.from ?? move.from);
@@ -123,15 +128,15 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
       return at + 900;
     }
     // The attacker stays where it is: its line of attack breaks on the shield. Then comes a move that is legal.
-    const by = play.striker ?? move.from, start = cell(by), it = (scene: Scene) => on(scene, by), way = side(v.x - start.x) || 1, hit = at + TIME.aim; hits.push(hit);
+    const by = play.striker ?? move.from, start = cell(by), it = (scene: Scene) => on(scene, by), way = side(v.x - start.x) || 1, hit = at + TIME.aim, bare = play.shy; hits.push(hit);
     line.at(at, 0, (_k, _u, scene) => face(it(scene), side(v.x - start.x)));
     line.at(at, TIME.aim, (k, _u, scene) => scene.sparks.push(pen => pen.ray(start, v, '#d23b46', k)), true);
     line.at(hit, TIME.holds, (_k, u, scene) => {
-      const h = on(scene, sq), f = it(scene); h.dx = u < 200 ? [way * 3, 0, way * 2, 0][Math.floor(u / 50) % 4] : 0; f.dx = u > 160 && u < 460 ? [-3, 3, -3, 3, -2, 2][Math.floor((u - 160) / 50)] ?? 0 : 0;
+      const h = on(scene, sq), f = it(scene); h.dx = !bare && u < 200 ? [way * 3, 0, way * 2, 0][Math.floor(u / 50) % 4] : 0; f.dx = u > 160 && u < 460 ? [-3, 3, -3, 3, -2, 2][Math.floor((u - 160) / 50)] ?? 0 : 0;
       const [one, two, three] = h.covers[0]?.kind === 'ward' ? ['#8fd3f4', '#c4fff6', '#44d8e0'] : ['#ffa42c', '#fff0a0', '#e2521e'];
       scene.sparks.push(pen => {
-        const [x, y] = pen.foot(v.x, v.y), X = x - way * 24, Y = y - 26; if (u < 120) { pen.star(X, Y, u < 60 ? 11 : 7, one); pen.star(X, Y, 5, '#ffffff'); }
-        if (u < 420) for (let i = 0; i < 9; i++) pen.block(X - way * Math.round(u / 9 * (.4 + i % 3 * .4)), Y - 14 + i * 4 + Math.round((u / 70) ** 2 * (i % 2 ? .6 : 1)), i % 2 ? 3 : 4, i % 3 ? two : three);
+        const [x, y] = pen.foot(v.x, v.y), X = x - way * 24, Y = y - 26; if (!bare && u < 120) { pen.star(X, Y, u < 60 ? 11 : 7, one); pen.star(X, Y, 5, '#ffffff'); }
+        if (!bare && u < 420) for (let i = 0; i < 9; i++) pen.block(X - way * Math.round(u / 9 * (.4 + i % 3 * .4)), Y - 14 + i * 4 + Math.round((u / 70) ** 2 * (i % 2 ? .6 : 1)), i % 2 ? 3 : 4, i % 3 ? two : three);
         const [ax, ay] = pen.foot(start.x, start.y); pen.cross(ax + 18, ay - 50 - (u < 60 ? 0 : u < 120 ? 4 : 2));
       });
     }, true);

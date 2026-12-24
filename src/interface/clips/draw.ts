@@ -12,9 +12,11 @@ import { army, cellOf, face, nameOf, planOf, shieldsOf, type Actor, type Look, t
 const FRAMES = atlas.frames as unknown as Record<string, [x: number, y: number, w: number, h: number, pivot: number, below?: number]>;
 const SIZE = atlas.square, FOOT = atlas.foot - 2;
 /** The floor of the cut-out: its left edge and its top edge. The room above is for the heads of the last rank. */
-const LEFT = 7, EDGE = 13, SLAB = 9, TRAY = 74, STRIP = 60;
+const LEFT = 7, EDGE = 13, SLAB = 9, TRAY = 74;
 export const WIDTH = LEFT * 2 + FILES * SIZE;
-const topOf = (clip: Clip) => EDGE + (clip.rival ? STRIP : 0);
+/** The opponent's side over the board: his cards, or the medal of his power. */
+const stripOf = (clip: Clip) => clip.rival ? 80 : clip.kings?.[1] ? 62 : 0;
+const topOf = (clip: Clip) => EDGE + stripOf(clip);
 export const heightOf = (script: Script) => topOf(script.clip) + script.ranks * SIZE + SLAB + (script.tray === 'none' ? 4 : TRAY);
 
 const LINE = '#241827', LIGHT = '#fdf3dc', RED = '#d23b46', TEAL = '#57d3bd';
@@ -40,7 +42,8 @@ const FONT: Record<string, string[]> = {
   o: ['0000', '0000', '0110', '1001', '1001', '1001', '0110'], p: ['0000', '0000', '1110', '1001', '1001', '1001', '1110', '1000', '1000'], q: ['0000', '0000', '0111', '1001', '1001', '1001', '0111', '0001', '0001'], s: ['0000', '0000', '0111', '1000', '0110', '0001', '1110'],
   v: ['00000', '00000', '10001', '10001', '01010', '01010', '00100'], w: ['00000', '00000', '10001', '10101', '10101', '10101', '01010'], y: ['0000', '0000', '1001', '1001', '1001', '1001', '0111', '0001', '0110'], N: ['10001', '11001', '11001', '10101', '10011', '10011', '10001'],
   g: ['0000', '0000', '0111', '1001', '1001', '1001', '0111', '0001', '0110'], k: ['1000', '1000', '1001', '1010', '1100', '1010', '1001'],
-  S: ['0111', '1000', '1000', '0110', '0001', '0001', '1110'], O: ['0110', '1001', '1001', '1001', '1001', '1001', '0110'], '?': ['0110', '1001', '0001', '0010', '0100', '0000', '0100'], '.': ['0', '0', '0', '0', '0', '0', '1'], ',': ['00', '00', '00', '00', '00', '01', '01', '10'],
+  U: ['1001', '1001', '1001', '1001', '1001', '1001', '0110'], T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'], C: ['0111', '1000', '1000', '1000', '1000', '1000', '0111'], ':': ['0', '0', '1', '0', '0', '1', '0'],
+  L: ['1000', '1000', '1000', '1000', '1000', '1000', '1111'], S: ['0111', '1000', '1000', '0110', '0001', '0001', '1110'], O: ['0110', '1001', '1001', '1001', '1001', '1001', '0110'], '?': ['0110', '1001', '0001', '0010', '0100', '0000', '0100'], '.': ['0', '0', '0', '0', '0', '0', '1'], ',': ['00', '00', '00', '00', '00', '01', '01', '10'],
   t: ['010', '010', '111', '010', '010', '010', '011'], u: ['0000', '0000', '1001', '1001', '1001', '1001', '0111'], r: ['000', '000', '101', '110', '100', '100', '100'],
 };
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -55,7 +58,7 @@ const cache = new Map<string, HTMLCanvasElement>();
 export interface Options { /** Show the hand and the marks of the match. */ hand?: boolean; /** Show the words of the tray. */ words?: boolean }
 
 export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, options: Options = {}) {
-  const { clip, rules } = script, TOP = topOf(clip), height = heightOf(script), RANKS = script.ranks, cell = cellOf(script.origin, RANKS), withHand = options.hand ?? true, words = options.words ?? true;
+  const { clip, rules } = script, TOP = topOf(clip), STRIP = stripOf(clip), height = heightOf(script), RANKS = script.ranks, cell = cellOf(script.origin, RANKS), withHand = options.hand ?? true, words = options.words ?? true;
   canvas.width = WIDTH; canvas.height = height;
   const plans = new Map<number, Plan>(script.plays.map((p, i) => [i, planOf(p, rules, cell)]));
   let g = canvas.getContext('2d')!; const page = g, other = canvasOf(WIDTH, height);
@@ -144,17 +147,18 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
 
   // ---- the tray under the board -----------------------------------------------------------------------------------------
   const trayTop = TOP + RANKS * SIZE + SLAB;
-  const cards = clip.hand ?? [], CARD = { w: 50, h: 66 };
+  const cards = clip.hand ?? [], CARD = { w: 50, h: 66 }, [FIRST, NEXT] = cards.length > 3 ? [33, 54] : [42, 64]; // four cards stand closer
   /** The middle of a control of the tray. */
   function controlAt(spot: string): readonly [number, number] {
     if (spot === 'end') return [WIDTH - 72, trayTop + 40];
     if (spot === 'power') return [58, trayTop + 40];
-    const i = Math.max(0, cards.indexOf(spot as never)); return [42 + i * (CARD.w + 14), trayTop + 42];
+    if (spot === 'undo') return [WIDTH - 179, trayTop + 40];
+    const i = Math.max(0, cards.indexOf(spot as never)); return [FIRST + i * NEXT, trayTop + 42];
   }
-  function plaque(x: number, y: number, w: number, h: number, on: boolean, pressed: boolean): void { // the gold plaque of End turn, or its iron rest state
-    const [base, high, low] = on ? ['#efab2f', '#ffd768', '#b06a1d'] : ['#343443', '#4b4b5c', '#23222f'], dy = pressed ? 2 : 0;
+  function plaque(word: string, x: number, y: number, w: number, h: number, on: boolean, pressed: boolean): void { // the gold plaque of End turn, the steel one of Undo, or their dark rest state
+    const [base, high, low] = on ? word === 'Undo' ? ['#5b6b86', '#93a7c6', '#36425a'] : ['#efab2f', '#ffd768', '#b06a1d'] : ['#343443', '#4b4b5c', '#23222f'], dy = pressed ? 2 : 0;
     rect(x - w / 2 - 2, y - h / 2 - 2, w + 4, h + 5, LINE); rect(x - w / 2, y - h / 2 + dy, w, h, base); rect(x - w / 2, y - h / 2 + dy, w, 2, high); rect(x - w / 2, y + h / 2 - 3 + dy, w, 3, low); rect(x - w / 2, y - h / 2 + dy, 2, h - 3, high);
-    write('End turn', Math.round(x - wideOf('End turn') / 2), y - 8 + dy, on ? LINE : '#77778a');
+    write(word, Math.round(x - wideOf(word) / 2), y - 8 + dy, on ? word === 'Undo' ? '#ffffff' : LINE : '#77778a');
   }
   function wideOf(word: string): number { return [...word].reduce((s, c) => s + FONT[c][0].length + 1, -1) * 2; }
   function write(word: string, x: number, y: number, ink: string): void {
@@ -165,7 +169,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     rect(0, trayTop, WIDTH, TRAY, '#6f3519'); rect(0, trayTop, WIDTH, 4, '#4b5560'); rect(0, trayTop, WIDTH, 1, '#7d8b92'); rect(0, trayTop + 4, WIDTH, 1, LINE);
     for (const [y, c] of [[27, '#5a2a14'], [28, '#824222'], [52, '#5a2a14'], [53, '#824222']] as const) rect(0, trayTop + y, WIDTH, 1, c);
     for (let i = 0; i < 16; i++) rect(noise(i + 3) * WIDTH, trayTop + 8 + Math.floor(noise(i * 5 + 1) * 60), 10 + Math.floor(noise(i) * 22), 1, i % 2 ? '#5f2d16' : '#7d3d1f');
-    if (!clip.rival) clip.say?.forEach((line, i, all) => { const from = script.tray === 'cards' ? 14 + cards.length * (CARD.w + 14) : script.tray === 'power' ? 90 : 18; const step = all.length > 2 ? 20 : 24; write(line, from, trayTop + 42 - all.length * step / 2 + i * step, '#fff3e0'); });
+    if (!STRIP) clip.say?.forEach((line, i, all) => { const from = script.tray === 'cards' ? 14 + cards.length * NEXT : script.tray === 'power' ? 90 : 18; const step = all.length > 2 ? 20 : 24; write(line, from, trayTop + 42 - all.length * step / 2 + i * step, '#fff3e0'); });
     if (script.plays.some(p => p.bite)) { // the Beast has three captures in a turn: each one fills a stone, and End turn empties them
       const ended = script.taps.some(p => p.spot === 'end' && t >= p.at + 200), bites = script.plays.flatMap((p, i) => p.mine && p.bite && t >= p.at + plans.get(i)!.hits[0] ? [p.at + plans.get(i)!.hits[0]] : []);
       for (const i of [0, 1, 2]) { const full = !ended && i < bites.length, big = full && t - bites[i] < 160 ? 3 : 0, X = 132 + i * 30 - big, Y = trayTop + 29 - big, w = 22 + 2 * big; rect(X, Y, w, w, LINE); rect(X + 2, Y + 2, w - 4, w - 4, big ? '#ffffff' : full ? RED : '#5a2a14'); if (full && !big) rect(X + 2, Y + 2, w - 4, 3, '#ff7a5c'); }
@@ -185,7 +189,10 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
       if (clip.rival) slot(X, Y); if (gone >= 1) return;
       const up = (mine ? 7 : 0) - (press(card) ? 3 : 0) + Math.round(gone * -70) + pair(t, i); g.save(); g.beginPath(); g.rect(0, trayTop + (mine || gone ? -8 : 5), WIDTH, TRAY + 8); g.clip(); paint(card, X, Y - up, mine); g.restore();
     });
-    if (turn) { const [x, y] = controlAt('end'), done = script.plays.some(p => p.mine && t >= p.at + p.ms * .7 && !script.taps.some(e => e.spot === 'end' && e.at > p.at && t >= e.at + 160)); plaque(x, y, 110, 34, done, press('end')); }
+    const over = script.ends.find(e => t >= e.at + 500 && t < e.until); if (over) (over.mate ? ['Check:', 'you win.'] : ['No check:', 'draw.']).forEach((line, i) => write(line, 18, trayTop + 18 + i * 24, over.mate ? '#ffd768' : '#fff3e0'));
+    const last = script.plays.filter(p => p.mine && t >= p.at + p.ms * .7).at(-1), done = !!last && !last.back && !script.taps.some(e => e.spot === 'end' && e.at > last.at && t >= e.at + 160);
+    if (turn) plaque('End turn', ...controlAt('end'), 110, 34, done, press('end'));
+    if (script.dangers.length) plaque('Undo', ...controlAt('undo'), 74, 34, done, press('undo'));
   }
   function paint(card: string, X: number, Y: number, chosen: boolean): void {
     rect(X, Y, CARD.w, CARD.h, LINE); rect(X + 1, Y + 1, CARD.w - 2, CARD.h - 2, '#fbe6c6'); rect(X + 1, Y + CARD.h - 4, CARD.w - 2, 3, '#d9b98f');
@@ -196,15 +203,20 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
   const slot = (X: number, Y: number) => { rect(X, Y, CARD.w, CARD.h, LINE); rect(X + 2, Y + 2, CARD.w - 4, CARD.h - 4, '#4a2413'); };
   /** At the start the same card of both players hops at the same time, one pair after the other. */
   const pair = (t: number, i: number) => clip.rival && t >= 200 + i * 260 && t < 420 + i * 260 ? 5 : 0;
-  /** The opponent's hand, on the far side of the board. */
-  function rivalHand(t: number): void {
-    rect(0, 0, WIDTH, STRIP, '#3d2a3a'); for (const y of [17, 39]) rect(0, y, WIDTH, 1, '#2c1d2b'); rect(0, STRIP - 4, WIDTH, 4, '#4b5560'); rect(0, STRIP - 1, WIDTH, 1, LINE);
-    const turn = script.plays.find(p => !p.mine && (p.move.via ?? p.move.power));
-    g.save(); g.beginPath(); g.rect(0, 0, WIDTH, STRIP - 4); g.clip();
-    cards.forEach((card, i) => {
-      const X = controlAt(card)[0] - CARD.w / 2, own = turn && tagOf(card) === (turn.move.via ?? turn.move.power), gone = own ? clamp((t - turn.at) / 320) : 0, up = own && t >= turn.at - 800; slot(X, -14); if (gone < 1) paint(card, X, -14 + (up ? 3 : 0) + pair(t, i) - Math.round(gone * 60), !!up);
-    });
-    g.restore(); clip.say?.forEach((line, i) => write(line, 204, 8 + i * 22, '#fff3e0'));
+  /** The opponent's hand or his power, on the far side of the board. */
+  function rivalSide(t: number): void {
+    rect(0, 0, WIDTH, STRIP, '#3d2a3a'); for (const y of [21, 47]) rect(0, y, WIDTH, 1, '#2c1d2b'); rect(0, STRIP - 4, WIDTH, 4, '#4b5560'); rect(0, STRIP - 1, WIDTH, 1, LINE);
+    if (clip.rival) {
+      const turn = script.plays.find(p => !p.mine && (p.move.via ?? p.move.power));
+      g.save(); g.beginPath(); g.rect(0, 0, WIDTH, STRIP - 4); g.clip();
+      cards.forEach((card, i) => {
+        const X = controlAt(card)[0] - CARD.w / 2, own = turn && tagOf(card) === (turn.move.via ?? turn.move.power), gone = own ? clamp((t - turn.at) / 320) : 0, up = own && t >= turn.at - 800; slot(X, 5); if (gone < 1) paint(card, X, 5 + (up ? 3 : 0) + pair(t, i) - Math.round(gone * 76), !!up);
+      });
+      g.restore();
+    } else { // it lights up while it changes a move of his
+      const picture = art.picture(nameOfPower(clip, 1)), [x, y] = [36, 28], on = script.plays.some(p => !p.mine && !p.fresh && t >= p.at - 300 && t < p.at + p.ms + 200); if (on) for (const [r, c] of [[26, LINE], [25, '#ff7a5c'], [23, LINE]] as const) disc(x, y, r, c); if (picture) g.drawImage(picture, x - 22, y - 22, 44, 44);
+    }
+    clip.say?.forEach((line, i) => write(line, clip.rival ? 14 + cards.length * NEXT : 74, STRIP / 2 - 21 + i * 24, '#fff3e0'));
   }
   /** The card that is chosen at `t`. */
   const lit = (t: number) => script.marks.some(m => m.armed && t >= m.from && t < m.to) ? script.taps.filter(p => p.at <= t && p.square === undefined).at(-1)?.spot : undefined;
@@ -251,6 +263,15 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
       for (const [c, m] of [[LINE, 2], ['#ff8a2a', 0]] as const) for (const [x, y, w, h] of [[x0, y0, x1 - x0, 5], [x0, y1 - 5, x1 - x0, 5], [x0, y0, 5, y1 - y0], [x1 - 5, y0, 5, y1 - y0]] as const) rect(x + (w > 5 ? 0 : m ? -1 : 0), y + (h > 5 ? 0 : m ? -1 : 0), w + (w > 5 ? 0 : m), h + (h > 5 ? 0 : m), c);
       own.forEach((q, i) => { const c = cell(q); for (const s of [-1, 1]) pen.fx(`burn-column-${(beat * 2 + i + (s > 0 ? 1 : 0)) % 2}`, ...((p: readonly [number, number]) => [p[0] + s * 17, p[1] + 4] as const)(footOf(c.x, c.y))); });
     }
+    const over = script.ends.find(e => t >= e.at && t < e.until), king = over && s.actors.find(a => a.sq === over.king);
+    if (over && king) { // each square round the king gets a cross. With check he falls; without it he only shakes his head
+      const u = t - over.at, wait = over.mate ? 420 : 0; if (over.mate) { line(over.by, over.king, RED, 0, u / 300); s.sparks.push(pen => { const [x, y] = pen.foot(king.x, king.y); if (u > 300 && u < 420) { pen.star(x, y - 28, 11, '#f2b73d'); pen.star(x, y - 28, 5, '#fdf3dc'); } }); }
+      const round = [-9, -8, -7, -1, 1, 7, 8, 9].map(step => over.king + step).filter(q => q >= 0 && q < 64 && Math.abs((q & 7) - (over.king & 7)) < 2 && seen(q) && q !== over.by);
+      round.forEach((q, i) => { const own = u - wait - 200 - i * 170; if (own >= 0) s.sparks.push(() => { const [x, y] = square(q); glyph(CROSS, x + 24, y + 24 - (own < 60 ? 0 : own < 120 ? 4 : 2)); }); });
+      if (u > wait + 100 && u < wait + 700) king.dx = [-3, 3, -3, 3, -2, 2][Math.floor(u / 50) % 6];
+      const fallen = u - wait - 800; if (over.mate && fallen > 0) { king.look = fallen < 90 ? 'white' : 'plain'; king.gone = Math.min(8, Math.floor(clamp((fallen - 90) / 420) * 8)); }
+    }
+    for (const d of script.dangers) if (t >= d.at && t < d.until) line(d.from, d.to, RED, 0, (t - d.at) / 260); // not the red corners: those say what I can capture
     for (const a of s.actors) if (!a.hidden && !(a.gone > 5)) shade(a);
     for (const draw of s.ground) draw(pen);
     if (clip.threat && (!script.plays[0] || t < script.plays[0].at)) { const k = (t % 900) / 900 * 1.5; line(sq(clip.threat[0]), sq(clip.threat[1]), RED, 0, t > 650 ? 1 : k); }
@@ -267,7 +288,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     if (no) { const [x, y] = square(no.square!), u = t - no.at; if (u < 560 || u % 80 < 40) glyph(CROSS, x + 6, y + 4 - (u < 60 ? 0 : u < 120 ? 4 : 2)); }
     for (const a of s.actors) if (colorOf(a.code) === script.start.turn && !a.gone && a.look !== 'white' && script.plays.some(p => p.shelters?.includes(a.sq) && t >= p.at + p.ms)) { const [x, y] = footOf(a.x, a.y); pen.shield(x + 15, y - 43, clip.kings?.[0]?.power === 'Mercy'); } // the shelter lasts as long as the king stays
     for (const draw of s.sparks) draw(pen);
-    tray(t); if (clip.rival) rivalHand(t); if (withHand) hand(t);
+    tray(t); if (STRIP) rivalSide(t); if (withHand) hand(t);
   }
   /** The edge of the board is gold in the player's turn and red in the opponent's. */
   function frameOf(t: number): void {
@@ -285,9 +306,9 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
 
   /** Draw the clip at `t` milliseconds. In its last part the start comes back, so the loop has no seam. */
   function renderAt(t: number, still = false): void {
-    posed = still; const at = ((t % clip.ms) + clip.ms) % clip.ms, melt = (at - clip.ms + WIPE) / WIPE; scene(at); if (melt <= 0) return;
+    posed = still; const at = ((t % clip.ms) + clip.ms) % clip.ms, end = [...script.plays.filter(p => p.fresh).map(p => p.at), clip.ms].find(e => at < e)!, melt = (at - end + WIPE) / WIPE; scene(at); if (melt <= 0) return;
     // A bright bar goes over the board and leaves the start behind it: a new showing, not a figure that comes back.
-    g = other.getContext('2d')!; scene(at - clip.ms); g = page; g.setTransform(1, 0, 0, 1, 0, 0); const x = Math.round(melt * (WIDTH + 8)) - 8;
+    g = other.getContext('2d')!; scene(at - end); g = page; g.setTransform(1, 0, 0, 1, 0, 0); const x = Math.round(melt * (WIDTH + 8)) - 8;
     if (x > 0) g.drawImage(other, 0, 0, x, height, 0, 0, x, height); rect(x, 0, 2, height, '#ffd768'); rect(x + 2, 0, 3, height, '#fff6e2'); rect(x + 5, 0, 2, height, '#ffd768');
   }
   return { renderAt, ms: clip.ms, width: WIDTH, height, hits: script.plays.flatMap((p, i) => plans.get(i)!.hits.map(h => p.at + h)) };
@@ -295,11 +316,11 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
 /** The part of a wide card painting that shows on a small card: its left edge. */
 const CUTS: Record<string, readonly [number]> = { Mimic: [28], Firewall: [18], IceWall: [52] };
 const MEDAL: Record<string, string> = { IceWall: 'ice-wall', HolyLight: 'holy-light', DeathTouch: 'death-touch' };
-const nameOfPower = (clip: Clip) => { const p = clip.kings?.[0]?.power ?? ''; return `medal-${MEDAL[p] ?? p.toLowerCase()}`; };
+const nameOfPower = (clip: Clip, side = 0) => { const p = clip.kings?.[side]?.power ?? ''; return `medal-${MEDAL[p] ?? p.toLowerCase()}`; };
 /** The three moments for a player who wants no motion: what is there, what I choose, what comes of it. */
 export function stillsOf(script: Script): [number, number, number] {
   const target = script.taps.filter(p => p.square !== undefined && p.no === undefined).at(-1)!, end = script.taps.at(-1)!; // the finger is on the square, then on End turn
   return script.clip.stills ? [...script.clip.stills] : [0, target.at - 20, end.at - 20];
 }
 /** The files that a clip needs beside the figures. */
-export const picturesOf = (clip: Clip): string[] => [...(clip.hand ?? []).map(c => `card-${c.toLowerCase()}`), ...(clip.kings?.[0] ? [nameOfPower(clip)] : [])];
+export const picturesOf = (clip: Clip): string[] => [...(clip.hand ?? []).map(c => `card-${c.toLowerCase()}`), ...[0, 1].flatMap(side => clip.kings?.[side] ? [nameOfPower(clip, side)] : [])];
