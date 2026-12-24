@@ -32,7 +32,7 @@ it('uses no blur, no round corner and no smooth colour change', () => {
 it('has every file that a sheet names', () => {
   const named = new Set(Object.values(css).flatMap(text => [...text.matchAll(/url\('\.\/([^']+)'\)/g)].map(m => m[1])));
   for (const file of named) expect(existsSync(here + file), file).toBe(true);
-  const files = ['parts', 'icons', 'minis', 'art', 'fonts'].flatMap(dir => readdirSync(here + dir).filter(file => !/\.txt$|^\./.test(file)).map(file => `${dir}/${file}`));
+  const files = ['parts', 'icons', 'minis', 'art', 'fonts', 'learn', 'daily', 'guide', 'people', 'review'].filter(dir => existsSync(here + dir)).flatMap(dir => readdirSync(here + dir).filter(file => !/\.txt$|^\./.test(file)).map(file => `${dir}/${file}`));
   expect(existsSync(here + 'fonts/OFL.txt')).toBe(true);
   // The whole look, before compression: the first board of a new player waits for no more than this.
   expect(files.reduce((sum, file) => sum + statSync(here + file).size, 0)).toBeLessThan(350_000);

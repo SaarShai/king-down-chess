@@ -360,9 +360,9 @@ it('keeps the current stones offline and warms both old textures only from the o
     await compile(dir);
     const read = (path: string) => readFileSync(join(dir, 'dist', path), 'utf8');
     const { allowlist, precache } = lists(read('sw.js'));
-    for (const file of ['ui/stone-board.webp', 'interface/computer-king-1-96.webp']) expect(precache).toContain(file);
-    // Only the Painted style of this page shows its skin: that page asks the worker for it (STYLE_FILES).
-    expect(allowlist).toContain('interface/stone-refined-light.webp'); expect(precache).not.toContain('interface/stone-refined-light.webp');
+    expect(precache).toContain('interface/computer-king-1-96.webp');
+    // Only Paper and Painted show these: a page in one of these looks asks the worker for them (STYLE_FILES).
+    for (const file of ['ui/stone-board.webp', 'interface/stone-refined-light.webp']) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
     expect(existsSync(join(dir, 'dist/interface/computer-king-1-384.webp'))).toBe(false);
     const stones = allowlist.filter(file => file.startsWith('assets/stone-'));
     expect(stones).toHaveLength(3);
@@ -799,10 +799,12 @@ it('keeps old stills available on first use and leaves the optional films on the
   expect(allowlist.filter(file => file.startsWith('interface/reveal/'))).toEqual(stills);
 });
 
-it('installs the Home title and both backdrops and caches the map and old logo on first use', () => {
+it('installs the Home title and caches the painted backdrops, the oak, the map and the old logo on first use', () => {
   const { bundle, files } = fixture();
-  const core = ['interface/title.svg', 'interface/dusk.webp', 'interface/dusk-phone.webp', 'interface/pass-small.webp'];
-  const later = ['interface/pass.webp', 'interface/king-down-logo.webp'];
+  bundle['assets/wood-12345678.webp'] = { ...asset('assets/wood-12345678.webp'), originalFileNames: ['src/interface/play/oak/wood.webp'] } as OutputAsset;
+  (bundle['assets/main.js'] as OutputChunk).viteMetadata!.importedAssets.add('assets/wood-12345678.webp');
+  const core = ['interface/title.svg'];
+  const later = ['interface/dusk.webp', 'interface/dusk-phone.webp', 'interface/pass-small.webp', 'interface/pass.webp', 'interface/king-down-logo.webp', 'assets/wood-12345678.webp'];
   const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...core, ...later]);
   for (const item of core) {
     expect(allowlist).toContain(item);

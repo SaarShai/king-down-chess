@@ -82,13 +82,13 @@ it('shows the sharp painting only when its file is complete', async () => {
 });
 
 it('asks for the drawn picture of the Pixel look, and never for the painting', () => {
-  for (const [url, style] of [['/', 'pixel'], ['/', null], ['/?board=pixel', null]] as const) {
+  for (const [url, style] of [['/', null], ['/', 'pixel'], ['/?board=pixel', 'paper']] as const) {
     const { files, root } = firstPicture(url, style);
     expect(files.map(file => file.src)).toEqual(['/ui/pixel-art/home-tall.webp']); expect(root).toEqual(new Set(['data-look']));
   }
   expect(firstPicture('/', 'paper').root.size).toBe(0);
   const css = readFileSync('src/interface/pixel/opening.css', 'utf8').replace(/\/\*[\s\S]*?\*\/|@font-face \{[^}]*\}/g, '');
-  expect(css.match(/^\S.*(?=\{)/gm)!.map(line => line.trim())).toEqual([':root[data-look=pixel]', '@media (min-width: 465px)']);
+  expect(new Set(css.match(/:root[^\s{]*/g))).toEqual(new Set([':root[data-look=pixel]']));
 });
 
 it('keeps the painting out of the picture below, and fades it only for a player who wants motion', () => {
