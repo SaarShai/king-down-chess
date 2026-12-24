@@ -47,8 +47,9 @@
 
     /* a move waits: the hand goes down behind the gold. No card is grey, no card has a padlock */
     --sink: calc(var(--tray-h) - var(--hand-top) - var(--foot) - var(--fin) - var(--peek));
-    &:is([data-tray=seal], [data-tray=wait]) .play-own > :is(.play-hand, .piece-finder) { translate: 0 var(--sink); transition: translate var(--fall); }
-    &:is([data-tray=seal], [data-tray=wait]) > .play-own { clip-path: inset(0 0 calc(var(--foot) + var(--fin) / 2)); }
+    /* the hand goes down out of sight: no painted corners peek over empty wood (both critics, round B) */
+    &:is([data-tray=seal], [data-tray=wait]) .play-own > :is(.play-hand, .piece-finder) { translate: 0 var(--sink); opacity: 0; pointer-events: none; transition: translate var(--fall), opacity .22s; }
+    &:is([data-tray=seal], [data-tray=wait]) > .play-own { clip-path: inset(0 0 calc(var(--foot) + var(--fin) + var(--peek) + 4px)); }
     &:is([data-tray=seal], [data-tray=wait]) .play-own .play-card[data-not-now=true] {
       & .play-card-unavailable { display: none; }
       &::after { filter: brightness(.72) drop-shadow(0 3px 3px #0b0300c0); }
