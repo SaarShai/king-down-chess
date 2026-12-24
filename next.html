@@ -95,9 +95,10 @@
           piece = /^(archer|beast|ogre|paladin|knight|maester|guard)$/.exec((query.get('try') || '').trim().toLowerCase());
           style = query.get('board') || (query.get('figures') === 'pixel' ? 'pixel' : null) || localStorage.getItem('kingdown.board-style');
         } catch (e) {}
-        if (piece) window.kdPiece = '/ui/' + (style === 'pixel' ? 'pixel' : 'pieces') + '/' + piece[1] + '-w.webp';
-        // The Pixel look has a drawn picture, and its own first paint (interface/pixel/opening.css).
-        var pixel = style === 'pixel';
+        // Pixel is the default look: only a chosen Paper or Painted board shows the painted pictures. The Pixel look has a
+        // drawn picture, and its own first paint (interface/pixel/opening.css).
+        var pixel = !/^(paper|classic|painted)$/.test(style || '');
+        if (piece) window.kdPiece = '/ui/' + (pixel ? 'pixel' : 'pieces') + '/' + piece[1] + '-w.webp';
         if (pixel) document.documentElement.setAttribute('data-look', 'pixel');
         var dusk = pixel ? '/ui/pixel-art/home-' + (matchMedia('(max-width: 464px)').matches ? 'tall' : 'wide') + '.webp'
           : matchMedia('(max-width: 640px)').matches ? '/interface/dusk-phone.webp' : '/interface/dusk.webp';
@@ -117,20 +118,23 @@
     <script src="/browser-support.js"></script>
     <script>
       // The board style before the first paint (the same rule as shownBoardStyle in src/interface/play/new-game.ts):
-      // Papercraft by default; ?board=painted or ?board=classic, the stored Painted style, a failed paper board in this
-      // session or no WebGL2 keep the Painted look. ?board=paper forces Papercraft. Pixel (?board=pixel or the stored style)
-      // has the paper page too, and its board needs no WebGL2. The game stays hidden on the parchment
+      // Pixel by default (no stored style); it has the paper page, and its board needs no WebGL2. ?board=painted or
+      // ?board=classic and the stored Painted style keep the Painted look. The stored Papercraft style without WebGL2 or
+      // after a failed paper board in this session shows Painted too. ?board=paper forces Papercraft. The game stays hidden on the parchment
       // until the paper styles load (play/main.ts removes data-skin-pending; at most 2.5 s), so Daylight does not flash.
       (function () {
         var root = document.documentElement, board = null, style = null, failed = false;
         try { var query = new URLSearchParams(location.search); board = query.get('board') || (query.get('figures') === 'pixel' ? 'pixel' : null); } catch (e) {}
         try { style = localStorage.getItem('kingdown.board-style'); } catch (e) {}
         try { failed = sessionStorage.getItem('kingdown.paper-failed') === '1'; } catch (e) {}
-        var paper = board === 'paper' || board === 'pixel' || (board !== 'painted' && board !== 'classic' && (style === 'pixel' || (style !== 'classic' && !failed && typeof WebGL2RenderingContext === 'function')));
+        if (style !== 'paper' && style !== 'classic') style = 'pixel';
+        var paper = board === 'paper' || board === 'pixel' || (board !== 'painted' && board !== 'classic' && (style === 'pixel' || (style === 'paper' && !failed && typeof WebGL2RenderingContext === 'function')));
         var theme = document.querySelector('meta[name=theme-color]');
         if (theme) theme.content = '#071c22';
         if (!paper) return;
         root.setAttribute('data-skin', 'paper'); root.setAttribute('data-skin-pending', '');
+        // The page preloads the files of this style (vite.config.ts, interface-home-preload); main.ts sets the same value.
+        root.setAttribute('data-board-style', board === 'paper' || board === 'pixel' ? board : style);
         setTimeout(function () { root.removeAttribute('data-skin-pending'); }, 2500);
       })();
     </script>

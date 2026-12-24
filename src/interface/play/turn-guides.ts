@@ -6,7 +6,8 @@ import { blocks, markBlock, type Grid } from './pixel-marks';
 import { targetOf } from './turn';
 import { bendSide, shotCurve } from './first/flight';
 
-type Cue = 'inspect' | 'attack' | 'actor' | 'move' | 'capture' | 'special' | 'both';
+/** `pick`: a piece the armed card or power can use. `card`: an empty square it can go to; `special`: a piece it acts on. */
+type Cue = 'inspect' | 'attack' | 'actor' | 'move' | 'capture' | 'special' | 'pick' | 'card' | 'both';
 /** What a move does to the pieces: an arrow flies, a piece is pushed, two pieces trade places, or a Beast bites in order. */
 export interface Outcome { kind: 'shot' | 'push' | 'swap' | 'bite'; from: number; to: number; n?: number; staged?: true }
 export interface Guides {
@@ -38,8 +39,8 @@ export function turnGuides(pos: Position, source: number | null, options: readon
     const beast = typeOf(pos.board[move.from]) === S && move.captures.length;
     const square = actors ? move.from : beast ? move.captures[bites.length] : targetOf(move);
     if (square == null || square < 0 || square > 63) continue;
-    const kind = actors ? 'special' : move.captures.length ? 'capture'
-      : move.shove || move.power || move.swap || move.drop != null || move.castle ? 'special' : 'move';
+    const kind = actors ? 'pick' : move.captures.length ? 'capture'
+      : move.shove || move.power || move.swap || move.drop != null || move.castle ? pos.board[square] ? 'special' : 'card' : 'move';
     const other = squares.get(square);
     squares.set(square, other && other !== kind && other !== 'actor' ? 'both' : kind);
   }
@@ -129,7 +130,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
   function corners(square: number, kind: string, wash = false) {
     const c = at(square);
     const points = squareQuad(square, at).map(p => between(c, p, .89));
-    const group = cornerMark(points, kind, wash, kind === 'special' ? player ? 1 : 3 : undefined, grid);
+    const group = cornerMark(points, kind, wash, undefined, grid);
     group.setAttribute('data-cell', String(square));
     art.append(group);
   }
@@ -172,11 +173,12 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
         mark.append(drawn(dashes, line + 2, grid, '', '#302950'), drawn(dashes, line, grid, '', '#e1d8ff'));
       } else mark.append(svg('path', { d, pathLength: 13 }), svg('path', { d, pathLength: 13 }));
       art.append(mark);
-    } else if (kind === 'move') {
-      const dot = svg('g', { class: 'guide-move', 'data-cell': s });
+    } else if (kind === 'move' || kind === 'card') {
+      // A card's square: the same strong dot as a move, in the card's teal.
+      const dot = svg('g', { class: 'guide-' + kind, 'data-cell': s }), card = kind === 'card';
       if (grid) {
         const here = [[{ x, y }, { x, y }]] as const, wide = Math.round(unit * .25 / grain), core = wide - 2 * Math.round(unit * .055 / grain);
-        dot.append(drawn(here, wide + 2, grid, '', '#102d34'), drawn(here, wide, grid, '', '#e8e6bd'), drawn(here, core, grid, '', '#166268'));
+        dot.append(drawn(here, wide + 2, grid, '', '#102d34'), drawn(here, wide, grid, '', card ? '#5dede1' : '#e8e6bd'), drawn(here, core, grid, '', card ? '#0b3a40' : '#166268'));
       } else dot.append(svg('circle', { cx: x, cy: y, r: unit * .158 }), svg('circle', { cx: x, cy: y, r: unit * .085 }));
       art.append(dot);
     } else {
