@@ -105,7 +105,7 @@
   & .play-game[data-form='wide'] .play-opponent-group > .play-seat-ring:has(> img[data-pxi]) { margin-inline: calc(4 * var(--u)) calc(7 * var(--u)); }
 
   /* On a phone these words stand on the evening sky: a hard dark edge keeps them easy to read. */
-  &:has(:is(.kd-learn-hud, .kd-daily-hud)) .play-game:not([data-form='wide']) .play-opponent-group :is(strong, small, span, p) { text-shadow: var(--t) 0 var(--ink), calc(-1 * var(--t)) 0 var(--ink), 0 var(--t) var(--ink), 0 calc(-1 * var(--t)) var(--ink) !important; }
+  &:has(:is(.kd-learn-hud, .kd-daily-hud)) .play-game:not([data-form='wide']) .play-opponent-group :is(strong, small, span, p) { text-shadow: var(--t) 0 #1c131c, calc(-1 * var(--t)) 0 #1c131c, 0 var(--t) #1c131c, 0 calc(-1 * var(--t)) #1c131c !important; }
 
   /* The solved card, and the end of Learn. */
   & .kd-learn-cheer.kd-gauntlet-folio { background: var(--px-oak); border: 0 solid transparent; border-image: var(--px-frame); border-image-outset: calc(2 * var(--u)); --silver: var(--p-tan); }

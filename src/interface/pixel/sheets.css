@@ -76,7 +76,7 @@
 
   /* The choice of a new piece, and the small picture that explains a move: five squares wide, feet in the colour of the act. */
   & .daylight-help-badge { background: none; border: 0 solid transparent; border-image: var(--px-chip); color: var(--p-gold); padding: calc(2 * var(--u)) calc(4 * var(--u)); }
-  & .daylight-help-diagram { background: #d8bd8c; outline: var(--u) solid var(--ink); }
+  & .daylight-help-diagram { background: #d8bd8c; outline: var(--u) solid #1c131c; }
   & .daylight-help-diagram > .daylight-help-dark { background: #6f8794; }
   & .daylight-help-diagram [data-mark]::before, & .daylight-help-legend span::before { width: calc(17 * var(--t)); height: calc(7 * var(--t)); inset: auto auto 8% calc(50% - 8.5 * var(--t)); border: 0; background: var(--foot) 0 0 / 100% 100% no-repeat; }
   & :is(.daylight-help-diagram, .daylight-help-legend) [data-mark] { --foot: url('./guide/foot-move.webp'); }

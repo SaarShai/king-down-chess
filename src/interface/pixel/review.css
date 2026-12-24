@@ -2,6 +2,8 @@
 :root:not(#_#_#_)[data-gui=pixel] {
   & .match-replay { background: var(--px-oak); }
   & .match-replay::before { background: var(--px-beam); }
+  /* On a phone the panel is as wide as the tray behind it: one beam from side to side. */
+  @media (max-width: 599px) and (orientation: portrait) { & .match-replay { left: 0 !important; width: 100% !important; padding-inline: calc(6 * var(--u)); } }
   @media (min-aspect-ratio: 5/4) and (min-height: 560px) { & .match-replay::before { border-image: var(--px-frame); background: none; } }
   & .match-replay-head { background: linear-gradient(#4a1f16 0 0) 50% 100% / 100% var(--u) no-repeat; }
   & .match-replay .kd-button:not(.kd-x, .table-primary) { background: none; border-image: var(--px-plate); }
@@ -40,6 +42,7 @@
     & .crown-watch .table-icon { display: none; }
     /* The iron of the tray is just above: no second beam, and letters that keep the buttons on the page. */
     & .match-replay::before { content: none; }
-    & .match-caption { font-size: 1rem; }
+    & .match-caption { font-size: 1rem; padding-inline: 0; word-spacing: calc(-1 * var(--t)); }
+    & .match-controls:not([hidden]) { gap: calc(1 * var(--u)); }
   }
 }
