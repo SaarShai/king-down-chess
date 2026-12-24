@@ -90,6 +90,7 @@
     & [data-clip] > .fg-detail-body { align-self: start; grid-column: 1; grid-template-columns: minmax(0, 1fr); align-content: start; }
     & [data-clip] > .fg-detail-body > * { grid-area: auto; }
     & .clip-match > .clip-lines { grid-column: 1; grid-row: 1; padding-block: calc(8 * var(--u)) 0; }
+    & .clip-match:has(> .clip) { grid-template-rows: auto 1fr; }
     & .clip-match > .clip { grid-row: 1 / span 2; }
     & .clip-match > .clip-rules { grid-column: 1; align-self: start; max-width: calc(40rem - 56px); }
   }
