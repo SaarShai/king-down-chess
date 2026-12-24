@@ -47,6 +47,7 @@
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.kd-x, .kd-icon-button, .panel-card, .king-choice, .people-plain, .kd-segment)[aria-disabled=true] { background: var(--px-in-plate-off); border-image: var(--px-plate-off); color: #b9a48c; }
 
   /* New game: kings with their powers, and the cards. Brackets hold what is chosen. */
+  & .king-house .kd-button.king-pick { background: var(--px-in-plate); }
   & .king-house .kd-button.king-pick[aria-pressed=true] { background: var(--px-in-tab); border-image: var(--px-tab); color: var(--p-dark); }
   & .king-house .king-pick[aria-pressed=true]::after, & .setup-sheet .king-grid .king-choice[aria-pressed=true]::after {
     content: ''; display: block; right: calc(3 * var(--u)); top: calc(3 * var(--u)); width: calc(11 * var(--u)); height: calc(9 * var(--u)); background: var(--p-dark);
