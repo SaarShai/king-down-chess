@@ -19,7 +19,8 @@ const isPainted = href => href.startsWith(START) && /^moments\/(?:painted\.json|
 // The runtime files that load at startup change with a deploy: the package index, its parts and its effect modules.
 const FRESH = new Set(ALLOWLIST.filter(file => file.startsWith('character-runtime/')).map(file => new URL(file, START).href));
 const PRIVATE = /^\/(?:api|mcp|authorize|auth|oauth|consent|login|logout|signin|signout|callback|internal|play|g|j|\.well-known)(?:\/|$)|^\/(?:play\.html|consent\.mjs)$/;
-const AUTH_QUERY = /^(?:code|state|error|error_code|error_description|sb_flow_id|access_token|refresh_token|id_token|token|token_hash)$/i;
+// Every field of CALLBACK_FIELDS (src/account/session.ts) and the other token names; a test keeps them in step.
+const AUTH_QUERY = /^(?:code|state|error|error_code|error_description|sb_flow_id|access_token|refresh_token|provider_token|provider_refresh_token|expires_in|expires_at|token_type|type|id_token|token|token_hash)$/i;
 const noStore = headers => /(?:^|,)\s*no-store\s*(?:=|,|$)/i.test(headers.get('Cache-Control') ?? '');
 
 /** Return only a public cache key. Local links share the plain root key. */

@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { CALLBACK_FIELDS } from '../src/account/session';
 import { withPrivateCachePolicy } from '../src/online/cache-policy';
 import { describe, expect, it, vi } from 'vitest';
 import { vercelRoutes } from './plugin-server-build.mjs';
@@ -772,6 +773,11 @@ it('the default worker answers an offline visit of /play with the offline page',
   const navigation = w.request('/play', { mode: 'navigate' });
   expect(await (await navigation.response!).text()).toContain('You are offline');
   await navigation.done();
+});
+
+it('knows every sign-in return field of the account code, so a link never drops one offline', () => {
+  const auth = new RegExp(template.match(/const AUTH_QUERY = \/(.+)\/i;/)![1], 'i');
+  for (const field of CALLBACK_FIELDS) expect(auth.test(field), field).toBe(true);
 });
 
 it('sends a shared piece or Daily link to the cached root link offline, and leaves it to the network online', async () => {
