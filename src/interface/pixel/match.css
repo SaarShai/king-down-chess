@@ -25,9 +25,9 @@
   /* The exercises: a row of squares that says what the turn does. */
   & .first-chain { --diameter: round(clamp(40px, calc(var(--own) - 52px), calc(28 * var(--u))), calc(2 * var(--u))); }
   & .first-chain::before { height: var(--u); background: #4a1f16; -webkit-mask: none; mask: none; }
-  & .first-chain span { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
-  & .first-chain span:has(img) { background: none; border-image: var(--px-tab); }
-  & .first-chain.first-flight span:nth-child(2) { transform: none; background: none; border-image: var(--px-slot); }
+  & .first-chain span { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
+  & .first-chain span:has(img) { background: var(--px-in-tab); border-image: var(--px-tab); }
+  & .first-chain.first-flight span:nth-child(2) { transform: none; background: var(--px-in-slot); border-image: var(--px-slot); }
   & .first-chain.first-flight:not([data-hit]) span:nth-child(3) { background: none; border-image: url('./parts/tab-foe.webp') 6 fill / calc(6 * var(--u)) repeat; }
   /* Portraits: each figure in the same pixels, cut at the frame. */
   & .first-chain img { --pxk: 1; filter: none; object-fit: cover; object-position: 50% 0; inset: calc(3 * var(--u)); width: calc(100% - 6 * var(--u)); height: calc(100% - 6 * var(--u)); }
@@ -40,7 +40,7 @@
   & .first-army > div:nth-child(2n) { border-color: #345766; }
   & .first-army > div[data-familiar] { border-color: var(--p-gold); background: none; }
   & .first-army > div img { filter: none; left: 0; width: 100%; }
-  & .first-wall button { background: none; border: 0 solid transparent; border-image: var(--px-plate); }
+  & .first-wall button { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); }
   & .first-awards span .table-icon { background: currentColor; border: 0; color: var(--p-cream); }
   & .play-game[data-seal] .play-opp .play-seat-ring { background: none; }
   & .first-guard { height: calc(2 * var(--u)); background: var(--p-gold); }
@@ -49,7 +49,7 @@
   & .trap-ray { filter: none; }
   & .trap-ray :is(path, polygon) { shape-rendering: crispEdges; }
   & .trap-end > .trap-heart { filter: none; }
-  & .trap-medal { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
+  & .trap-medal { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
   & .first-light { background: none; border: var(--u) solid var(--p-gold); }
   & .first-glint { background: none; }
 
@@ -114,15 +114,15 @@
   & .play-game .play-result .play-result-seal::before, & .play-game .play-result .play-result-seal::after { height: var(--u); background: #4a1f16; opacity: 1; }
   & .play-game .play-result-numbers { border-top: var(--u) solid #4a1f16; }
   & .play-game .play-result-numbers p + p { border-color: #4a1f16; }
-  & .play-game .play-result-actions .kd-button { border: 0 solid transparent; border-image: var(--px-plate); background: none; }
+  & .play-game .play-result-actions .kd-button { border: 0 solid transparent; border-image: var(--px-plate); background: var(--px-in-plate); }
   & .play-game .play-result-actions .kd-button:active { border-image: var(--px-plate-down); }
-  & .play-game .play-result-actions .result-next > .kd-button[data-kind=main] { border-image: var(--px-bar); }
+  & .play-game .play-result-actions .result-next > .kd-button[data-kind=main] { background: var(--px-in-bar); border-image: var(--px-bar); }
   & .play-game .play-result-actions .result-next > .kd-button[data-kind=main]:active { border-image: var(--px-bar-down); }
 
   /* The star that runs along a line of check, and the stars of the end of a match. */
   & .crown-glint { width: calc(21 * var(--u)) !important; background: url('./parts/glint.webp') 50% / 100% 100% no-repeat; image-rendering: pixelated; }
 
   /* The focus ring: a dark line for the light grounds, and a gold one for the dark grounds. */
-  & :is(button, a, input, select, textarea, summary, [role=tab], [role=button], [role=radio], [tabindex='0']):focus-visible:not(.play-square, .play-beam) { outline: var(--u) solid var(--p-gold); outline-offset: var(--u); box-shadow: 0 0 0 var(--u) var(--ink) !important; }
+  & :is(button, a, input, select, textarea, summary, [role=tab], [role=button], [role=radio], [tabindex='0']):focus-visible:not(.play-square, .play-beam) { outline: var(--u) solid var(--p-gold); outline-offset: var(--u); box-shadow: 0 0 0 var(--u) #1c131c !important; }
   & .play-beam:focus-visible .beam-stud { outline: var(--u) solid var(--p-cream); outline-offset: var(--u); }
 }
