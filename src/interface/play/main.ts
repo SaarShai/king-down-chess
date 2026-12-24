@@ -3732,7 +3732,7 @@ function readFirstAct() {
   }).catch(() => { /* The next puzzle stays on the card. */ });
   return firstActOpen;
 }
-/** Beside Review game: New game, or the offer that suits the result (progress.ts). Next puzzle leaves New game in the row. */
+/** Beside Review game: New game, or the offer that suits the result (progress.ts). Home has New game too. */
 function resultOffers(lost: boolean): HTMLButtonElement[] {
   const offer = resultOffer(loadProgress(), gameType(game.rules), lost, readFirstAct);
   if (offer === 'powers') return [tryPowers()];
@@ -3740,7 +3740,7 @@ function resultOffers(lost: boolean): HTMLButtonElement[] {
   if (!offer) return [resultNewGame()];
   const puzzle = button('Next puzzle', { onPress: () => shell.go({ place: 'play', practice: 'learn', afterWarmup: true }) });
   puzzle.classList.add('play-result-puzzle');
-  return [puzzle, resultNewGame()];
+  return [puzzle];
 }
 /** "Try king powers" beside Rematch: the same match with one new thing (progress.ts). */
 function tryPowers(): HTMLButtonElement {
@@ -5024,7 +5024,7 @@ function finishActions(actions: HTMLElement) {
   const replay = buttons.find(item => item.classList.contains('play-result-review'));
   if (replay) rest.append(replay);
   for (const item of buttons) if (item.parentElement === actions) rest.append(item);
-  // A rematch has one full-width plate. A further puzzle choice keeps the two paired rows.
+  // A rematch has one full-width plate, and three equal ones below it.
   if (actions.classList.contains('play-result-solo') && primary && homeButton && rest.childElementCount < 3) {
     rest.append(homeButton);
     actions.classList.add('result-simple');

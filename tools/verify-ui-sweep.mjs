@@ -444,13 +444,13 @@ async function offerPart(size) {
   if (await page.locator('.play-result .play-result-try').count()) fault(`${size.name} offer: an offer shows again after the game with cards`);
   assertNoErrors(errors); await context.close();
 }
-/** A new player who loses goes to the opening puzzle, and New game stays on the card. Each way back goes to the Learn map, not to the puzzle again. */
+/** A new player who loses goes to the opening puzzle. The card has one wide Rematch and three plates; New game is on Home. Each way back goes to the Learn map, not to the puzzle again. */
 async function puzzleOfferPart(size, leave = 'Map') {
   const { context, page, errors } = await open(size);
   await resignGame(page);
   const card = page.locator('.play-result'), next = card.getByRole('button', { name: 'Next puzzle', exact: true });
   await next.waitFor(); await page.evaluate(() => document.fonts.ready); await shot(page, `${size.name}-result-puzzle`);
-  if (!await card.getByRole('button', { name: 'New game', exact: true }).isVisible() || await card.locator('.play-result-try').count()) fault(`${size.name} offer: beside "Next puzzle" New game is missing, or the powers offer shows too`);
+  if (!await card.getByRole('button', { name: 'Home', exact: true }).isVisible() || await card.locator('.play-result-try').count()) fault(`${size.name} offer: beside "Next puzzle" Home is missing, or the powers offer shows too`);
   const box = await next.boundingBox();
   await press(page, size, box.x + box.width / 2, box.y + box.height / 2);
   const exercise = page.locator('.play-game[data-seal="shot"][data-state="ready"]');
