@@ -65,5 +65,10 @@
   /* A board of 64 small squares has room for a stone of each side, not for a letter. */
   & :is(.home-strip-card, .home-game-list) .mini-glyph { width: calc(100% - var(--u)); height: calc(100% - var(--u)); object-fit: none; object-position: 99px 99px; background: linear-gradient(#fff6e4 0 0) 50% / calc(100% - 2 * var(--t)) calc(100% - 2 * var(--t)) no-repeat, linear-gradient(#5a3a22 0 0); }
   & :is(.home-strip-card, .home-game-list) .mini-glyph-dark { background: linear-gradient(#2b2438 0 0) 50% / calc(100% - 2 * var(--t)) calc(100% - 2 * var(--t)) no-repeat, linear-gradient(#0d0a14 0 0); }
-  & :is(.home-strip-card, .home-game-list) .mini-board { border: calc(2 * var(--u)) solid transparent; border-image: url('./parts/slot.webp') 6 / calc(6 * var(--u)) / calc(4 * var(--u)) repeat; }
+  & :is(.home-strip-card, .home-game-list) .mini-board { box-sizing: border-box; border: var(--u) solid var(--ink); background: #c7a789; margin: 0; }
+  @supports (width: round(1px, 1px)) { & .home-strip-card .mini-board { width: calc(round(down, var(--preview), 8px) + 2 * var(--u)); height: calc(round(down, var(--preview), 8px) + 2 * var(--u)); } }
+  & .home-strip-card .home-state-line { flex-wrap: nowrap; align-items: center; gap: calc(2 * var(--u)); }
+  & .home-strip-card .home-state-line svg[data-ico=chevron] { width: calc(5 * var(--u)) !important; }
+  /* A friend across the board. */
+  & .play-game .play-seat-ring > .profile-portrait:not(img) { background: none; border: 0 solid transparent; border-image: var(--px-chip); color: var(--p-gold); }
 }

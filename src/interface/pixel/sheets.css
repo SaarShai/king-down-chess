@@ -49,6 +49,7 @@
   & .kd-toast { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
   & .kd-toast .kd-button:not(.kd-x) { background: none; color: var(--p-gold); }
   & .play-game .online-actions .kd-button { background: none; }
+  & .play-game .guest-keep .kd-button { background: none; border-image-source: none; color: var(--p-gold); filter: none; }
   & .play-game .online-actions .kd-button:active { border-image: var(--px-plate-down); }
   & .play-game .online-actions .kd-button[data-kind=main]:active, & .play-game .online-actions[data-claim=win] .kd-button:active { border-image: var(--px-bar-down); }
 
@@ -64,6 +65,7 @@
   /* A page that waits, or cannot open. */
   & .kd-dialog.page-wait { background: var(--px-oak); }
   & .page-wait h2::before { content: ''; display: block; width: calc(88 * var(--u)); height: calc(56 * var(--u)); margin: 0 auto calc(6 * var(--u)); border: 0 solid transparent; border-image: url('./state/frame.webp') 4 / calc(4 * var(--u)) repeat; background: url('./state/gate.webp') 0 0 / 100% 100% no-repeat; }
+  & .page-wait .kd-button:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-3 * var(--u)); }
   & .page-wait:has([data-kind=main]) h2::before { background-image: url('./state/error.webp'); }
   & .guide-opening.shell-page { background: var(--p-night); }
   & .guide-opening .guide-back { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }

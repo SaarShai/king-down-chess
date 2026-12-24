@@ -100,7 +100,6 @@
   & .kd-learn-trail i { background: #204254; }
   & .kd-learn-trail i[data-status=solved] { background: #64b0a0; }
   & .kd-learn-trail i[data-status=current] { background: var(--p-gold); }
-  & .play-game[data-puzzle=learn]::before { background-image: none; mask-image: none; }
 
   /* The solved card, and the end of Learn. */
   & .kd-learn-cheer.kd-gauntlet-folio { background: var(--px-oak); border: 0 solid transparent; border-image: var(--px-frame); border-image-outset: calc(2 * var(--u)); --silver: var(--p-tan); }

@@ -67,10 +67,10 @@
   & .fg-rail:not([data-section=card]) button[aria-current] { color: var(--p-gold); background: linear-gradient(#5a2413 0 0) 50% / calc(100% - 4 * var(--u)) calc(100% - 4 * var(--u)) no-repeat; }
   & .fg-rail:not([data-section=card]) button[aria-current]::before { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: var(--px-brackets); pointer-events: none; }
   /* The kings show their faces. Their row is narrow: a gold line holds the open one. */
-  & .fg-rail[data-section=power] img { content: var(--face); image-rendering: pixelated; object-fit: none; width: calc(24 * var(--u)); height: calc(24 * var(--u)); justify-self: center; }
+  & .fg-rail[data-section=power] img { content: var(--face); image-rendering: pixelated; object-fit: fill; width: calc(24 * var(--u)); height: calc(24 * var(--u)); justify-self: center; }
   & .fg-rail[data-section=power] button[aria-current] { background: linear-gradient(#5a2413 0 0) 50% / calc(100% - 2 * var(--u)) calc(100% - 2 * var(--u)) no-repeat, linear-gradient(var(--p-gold) 0 0); }
   & .fg-rail[data-section=power] button[aria-current]::before { content: none; }
-  @media (max-width: 46em) and (max-height: 39em) { & .fg-rail[data-section=power] img { width: 24px; height: 24px; object-fit: fill; } }
+  @media (max-width: 46em) and (max-height: 39em) { & .fg-rail[data-section=power] img { width: 24px; height: 24px; } }
   & .fg-rail[data-section=power] [src*='/flame'] { --face: url('./people/face-flame.webp'); }
   & .fg-rail[data-section=power] [src*='/frost'] { --face: url('./people/face-frost.webp'); }
   & .fg-rail[data-section=power] [src*='/mud'] { --face: url('./people/face-mud.webp'); }
@@ -94,7 +94,8 @@
   & .field-guide [src$='/powers/mercy.webp'] { --medal: url('/ui/pixel-art/medal-mercy.webp'); }
   & .field-guide [src$='/powers/sacrifice.webp'] { --medal: url('/ui/pixel-art/medal-sacrifice.webp'); }
   & .field-guide [src$='/powers/strike.webp'] { --medal: url('/ui/pixel-art/medal-strike.webp'); }
-  & .fg-pager svg[data-ico=back] { -webkit-mask-image: url('./icons/chevron.webp'); mask-image: url('./icons/chevron.webp'); scale: -1 1; }
+  & .fg-pager svg[data-ico=back] { --ico: url('./icons/chevron.webp'); --ico-w: calc(5 * var(--u)); scale: -1 1; }
+  @media (max-width: 46em) { & .fg-pager { padding: calc(5 * var(--u)) calc(8 * var(--u)) calc(4 * var(--u)); } }
   & .fg-rail[data-section=card] button { border-block-end: var(--u) solid var(--rule); color: var(--ink); background: none; }
   & .fg-rail[data-section=card] button:last-child { border-block-end: 0; }
   & .fg-rail[data-section=card] button[aria-current] { background: #f4d89a; }
@@ -111,7 +112,10 @@
   }
   & .fg-board .stone-tile { background: url('./guide/light.webp') 0 0 / calc(32 * var(--u)) auto repeat !important; }
   & .fg-board .stone-tile[data-dark=true] { background-image: url('./guide/dark.webp') !important; }
-  & .fg-board img { filter: none; }
+  /* All figures of a board have one size: the feet stand low in the square, and a tall one reaches over its edge. */
+  & .fg-board img { filter: none; inset: auto 0 var(--u); width: 100%; height: calc(100% + 3 * var(--u)); object-position: 50% 100%; }
+  & .fg-board img[src*='/pawn-'] { height: 85%; }
+  @media (max-width: 46em) and (min-height: 661px) { & .fg-spread:has(.fg-more) .fg-plate { width: 90px; } }
   & .fg-board [data-selected=true] { outline: 0; }
   & .fg-board [data-selected=true]::before { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: url('./guide/from.webp') 4 / calc(4 * var(--u)) repeat; pointer-events: none; }
   & .fg-board [data-legal=true]::after { width: calc(7 * var(--u)); height: calc(7 * var(--u)); aspect-ratio: auto; inset: calc(50% - 3.5 * var(--u)) auto auto calc(50% - 3.5 * var(--u)); border-radius: 0; border: 0; background: url('./guide/dot.webp') 0 0 / 100% 100% no-repeat; }
