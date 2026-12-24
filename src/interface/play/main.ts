@@ -4965,7 +4965,7 @@ function warmAfterHome() {
 idle(() => { warmAfterHome(); warmPixel(); });
 // The first press only resumes the sound (audio-context.ts). Safari (it has navigator.audioSession) keeps making the
 // context inside the press, after the press sets the page's audio session.
-if (!('audioSession' in navigator)) idle(() => { if (sound) prepareSharedAudioContext(); });
+if (!('audioSession' in navigator)) idle(() => { if (sound && document.body.dataset.page === 'home') prepareSharedAudioContext(); });
 // Each deploy brings a new offline worker with an empty cache.
 navigator.serviceWorker?.addEventListener('controllerchange', warmPixel);
 setInterval(() => { if (onlineActive && onlineState) update(); }, 30_000);
