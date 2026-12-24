@@ -166,7 +166,8 @@
   & .play-home .home-resume-wide .mini-board { transform: none; border: calc(2 * var(--u)) solid transparent; border-image: url('./parts/slot.webp') 6 / calc(6 * var(--u)) / calc(4 * var(--u)) repeat; }
   /* On a wide page the words of the saved game lie on their own dark plate, because the painting stands behind them. */
   @media (min-width: 465px) { & .play-home .home-resume-wide .home-seat { border: 0 solid transparent; border-image: url('./parts/slot.webp') 6 fill / calc(6 * var(--u)) / calc(3 * var(--u)) repeat; } }
-  & .mini-glyph { filter: none; object-position: 50% 100%; content: var(--half, normal); }
+  & .mini-glyph { filter: none; object-position: 50% 100%; }
+  & :is(.mini-glyph, .play-figure, .profile-portrait) { content: var(--half, normal); }
 
   /* 6. New game. */
   & .setup-table { background: url('./art/versus-tall.webp') 50% calc(var(--floor, calc(240 * var(--u))) - 243 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-pool); }
@@ -263,6 +264,9 @@
   & .play-game .play-detail :is(.turn-page, .spell-page), & .play-game :is(.turn-page, .spell-page) { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); }
   & .turn-page li + li { border-top: var(--u) solid #e0c09a; }
   & .turn-page img, & .spell-page img { filter: none; }
+  /* A card that ends its own turn: more of its picture, and its move on one line. */
+  & .turn-page img.turn-card { --pxk: 1; }
+  & .turn-page li:has(> .turn-card) > span { font-size: .82em; }
   & .play-game .play-opp .play-rival-count.play-rival-count { background: var(--px-in-chip); border: 0 solid transparent; border-image: var(--px-chip); }
   & .play-game .play-detail .spell-page { padding-block: calc(2 * var(--u)); }
   /* The rule of each card stands on two lines: the letters are wider than Paper's, so the painting gives them room. */
@@ -272,14 +276,22 @@
   /* The medal of a side has one size. Paper moves it a little larger and smaller; here its light goes one step up and down. */
   & .play-game .play-seat-ring { background: none; transform: none; animation-name: px-breathe; animation-timing-function: step-end; }
   & .play-game .play-seat-ring[data-turn=false] { filter: brightness(.8); }
-  & .play-square .opening-crown { width: calc(21 * var(--t)) !important; height: calc(14 * var(--t)) !important; padding: 0; border: 0; background: url('./parts/crown-mark.webp') 50% / 100% 100% no-repeat; mask: none; -webkit-mask: none; & > * { display: none; } }
+  /* The small crown stands in the corner of the square, clear of the head of its king; the large one only on a wide board. */
+  & .play-square .opening-crown { width: calc(13 * var(--t)) !important; height: calc(9 * var(--t)) !important; padding: 0; border: 0; background: url('./parts/crown-tiny.webp') 50% / 100% 100% no-repeat; mask: none; -webkit-mask: none; & > * { display: none; } }
+  & .play-game[data-form=wide] .play-square .opening-crown { width: calc(21 * var(--t)) !important; height: calc(14 * var(--t)) !important; background-image: url('./parts/crown-mark.webp'); }
+  /* Skip lies on the low sun: one dark step round its letters and its arrow. */
+  & .play-game .play-opp > .battle-skip { --edge: 0 0 var(--p-dark); filter: drop-shadow(var(--u) var(--edge)) drop-shadow(calc(-1 * var(--u)) var(--edge)) drop-shadow(0 var(--u) 0 var(--p-dark)) drop-shadow(0 calc(-1 * var(--u)) 0 var(--p-dark)); }
 
   & .play-game[data-tray] .play-own > .play-power { gap: 0; }
   & .play-own .play-power-copy small { margin-top: var(--u); }
   & .play-game .play-opp .play-opponent-name { font-family: var(--font-title); }
 
+  /* One weight for the words on every button of Home. */
+  & .play-home .home-hero-new.table-secondary, & .play-home .home-hero-new.table-secondary [data-button-label] { font-weight: 700; }
+
   /* The rival: the bust keeps one size, and moves by whole pixels. */
   & .rival-seat::before { content: none; }
+  & .rival-seat .rival-aura { background: none; }
   /* A low seat shows the crown and the face: the shoulders go down behind the board (--cut), the pixels keep their size. */
   & .rival-seat { --size: calc(112 * var(--t)); --cut: round(up, max(0px, 97 * var(--t) - var(--rail-top) - var(--opp)), 1px); bottom: calc(-17 * var(--t) - var(--cut)); mask-image: none; }
   & .rival-seat .rival-bust { mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 12 * var(--t) - var(--cut)) no-repeat, url('./parts/fade.webp') 0 calc(100% - var(--cut)) / calc(4 * var(--t)) calc(12 * var(--t)) repeat-x; -webkit-mask-composite: source-over; mask-composite: add; }

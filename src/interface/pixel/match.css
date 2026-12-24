@@ -8,9 +8,11 @@
   & .play-beam i { width: calc(4 * var(--u)); height: calc(3 * var(--u)); background: url('./parts/rivet.webp') 50% / 100% 100% no-repeat; }
   & .play-beam i[data-hit] { width: calc(7 * var(--u)); height: calc(6 * var(--u)); rotate: none; background: url('./parts/gem.webp') 50% / 100% 100% no-repeat; }
   & .play-game[data-form=wide] > .play-beam::before { background: var(--px-beam); height: calc(5 * var(--u)); }
-  /* Beside a wide board: night until the valley of the board is there, the drawn title, one square line. */
-  & .play-game[data-form=wide] { background: var(--p-night); }
-  & .play-game[data-form=wide]:not(:has(.play-board-host[data-engine=papercraft] > .kd-paper-board))::before { content: none; }
+  /* On a short phone the first line of the text stands clear of the iron rail. */
+  @media (max-height: 640px) { & .play-game[data-layout=portrait] .play-reader { translate: 0 calc(2 * var(--u)); } }
+  /* Behind the board: night until the valley of the board is there, the drawn title, one square line. */
+  & .play-game { background: var(--p-night); }
+  & .play-game:not([data-puzzle], :has(.play-board-host[data-engine=papercraft] > .kd-paper-board))::before { content: none; }
   & .play-game[data-form=wide]::after { margin-top: calc(-3 * var(--u)); height: calc(var(--rail-h) + 67px + 3 * var(--u)); }
   & .play-game[data-form=wide] .play-wordmark { background: var(--px-title) 50% / calc(140 * var(--t)) auto no-repeat; filter: none; color: transparent; }
   & .play-game[data-form=wide] .play-opp::after { height: var(--u); background: #4a1f16; }
@@ -87,7 +89,7 @@
 
   /* Names and marks over the board keep to whole pixels. */
   & .turn-guides .guide-name rect { rx: 0; stroke-width: calc(2 * var(--t)); shape-rendering: crispEdges; }
-  & .turn-guides .guide-name text { font: 700 calc(14 * var(--t)) 'KD Text 14', 'Alegreya Sans', sans-serif; }
+  & .turn-guides .guide-name text { -webkit-font-smoothing: none; font: 700 calc(14 * var(--t)) 'KD Text 14', 'Alegreya Sans', sans-serif; }
 
   /* A clock that runs low, a check, a notice: a dark ember strip. */
   & .play-game :is(.play-clock[data-low=true] .play-clock-time, .play-narrator :is(.play-check, .play-notice)) { background: #3b120a; padding-inline: calc(3 * var(--u)); }
@@ -109,7 +111,9 @@
   & .play-game .play-result:not([data-crowned], [data-fit~=figures]) .play-result-body > .kd-paper-diorama .kd-paper-diorama-base { visibility: hidden; }
   & .play-game .kd-paper-diorama-base { height: calc(5 * var(--u)); background: linear-gradient(#c9a27f 0 0) 0 0 / 100% var(--u) no-repeat, repeating-linear-gradient(90deg, #a98c78 0 calc(15 * var(--u)), #1c131c 0 calc(16 * var(--u)), #4c6678 0 calc(31 * var(--u)), #1c131c 0 calc(32 * var(--u))); }
   /* Share shows a small drawing. The picture that it sends is large, and its details are lost at this size. */
+  /* The drawn picture is there at once, also while the page still makes the picture to send. */
   & .play-game .crown-print img { content: url('./parts/share.webp'); width: calc(44 * var(--t)); height: calc(30 * var(--t)); }
+  & .play-game .crown-print[data-loading] [data-button-label]::before { content: ''; display: block; width: calc(44 * var(--t)); height: calc(30 * var(--t)); margin: 0 auto 2px; background: url('./parts/share.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
   & .play-game .play-result .play-result-seal { background: url('./parts/badge.webp') 50% / calc(17 * var(--u)) auto no-repeat; color: var(--p-gold); filter: none; }
   & .play-game .play-result .play-result-seal::before, & .play-game .play-result .play-result-seal::after { height: var(--u); background: #4a1f16; opacity: 1; }
   & .play-game .play-result-numbers { border-top: var(--u) solid #4a1f16; }

@@ -168,7 +168,9 @@ function fit(images: HTMLImageElement[]) {
   const plans = seen.map(image => {
     const s = getComputedStyle(image), w = parseFloat(s.width), h = parseFloat(s.height), cell = cellOf(image.getAttribute('src')!);
     if (!image.naturalWidth || !w || !h || s.objectFit === 'none') return;
-    const tiny = cell === 8 && image.classList.contains('mini-glyph'), of = tiny ? 16 : cell; if (tiny) image.style.setProperty('--half', half(image));
+    // A figure in a small box shows half its rows, so that its pixels are as large as those of the letters beside it.
+    const tiny = cell === 8 && (image.classList.contains('mini-glyph') || h < 60 && image.matches('.play-figure, .profile-portrait')), of = tiny ? 16 : cell;
+    if (tiny) image.style.setProperty('--half', half(image)); else image.style.removeProperty('--half');
     const across = Math.ceil(image.naturalWidth / of), down = Math.ceil(image.naturalHeight / of), dpr = devicePixelRatio || 1, crop = s.objectFit === 'cover';
     const want = (crop ? Math.max : Math.min)(w / across, h / down) * dpr, step = Math.max(1, Math.round((parseFloat(s.getPropertyValue('--t')) || 1) * dpr));
     // The grid of the letters when that is near enough, else the nearest whole device pixels.
