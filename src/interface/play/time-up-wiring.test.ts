@@ -25,7 +25,7 @@ function match(preset: SpeedPreset, fen = '7k/8/8/8/8/8/P7/K7 w - - 0 1') {
   const clock = new SoloClock({ ...newClock(preset)!, started: true }), draft = new DraftTurn(game);
   const known: Record<string, any> = {
     game, clock, draft, choice: [], promoting: [], runs: true, ended: false, thinking: false, liveGame: true, onlineActive: false, gauntletActive: false,
-    arrangement: undefined, wasLow: false, clockSavedAt: 0, clockNode: null, playingAction: null, player: 0, last: '', lastActions: [], text,
+    arrangement: undefined, wasLow: false, clockSavedAt: 0, clockNode: null, zeroStep: false, playingAction: null, player: 0, last: '', lastActions: [], text,
     atZero, clockFace, clockWords, performance, saveBlocked: () => false, bothPlayed: () => true, firstMatch: () => false, freeText: () => '',
     timeOut: vi.fn(() => { known.ended = true; }), reply: vi.fn(() => { known.thinking = true; }), showGameMessage: vi.fn(), showResult: vi.fn(), save: vi.fn(),
     cue: vi.fn(), pulse: vi.fn(), clearChoice() { known.choice = []; },
@@ -79,6 +79,12 @@ it('an open promotion becomes a Queen, and an open choice is made', () => {
   expect(pawn.game.history[0].move.promo).toBe(Q); expect(pawn.at.timeOut).not.toHaveBeenCalled();
   const ogre = match('turn15', '7k/8/8/4p3/3O4/8/8/K7 w - - 0 1'); ogre.at.choice = ogre.draft.at(sq('d4'), sq('e5')); ogre.wait(15_300);
   expect(ogre.game.history[0].move.captures).toEqual([sq('e5')]);
+});
+it('a promotion opened at the end of the last second still becomes a Queen: to close its sheet draws the page first', () => {
+  const m = match('turn15', '7k/P7/8/8/8/8/8/K7 w - - 0 1');
+  m.at.gameHelp = { close() { if (!m.at.promoting.length) return; m.at.promoting = []; m.frame(); } }; // the sheet's own cancel calls update()
+  m.wait(15_900); m.at.promoting = m.draft.at(sq('a7'), sq('a8')); m.wait(400);
+  expect(m.at.timeOut).not.toHaveBeenCalled(); expect(m.game.history[0].move.promo).toBe(Q); expect(m.game.history).toHaveLength(1);
 });
 it('a move that ends the match shows its result, with no line over it', () => {
   const m = match('turn15', '7k/8/6K1/8/8/8/8/R7 w - - 0 1'); m.draft.stage(m.draft.at(sq('a1'), sq('a8'))[0]); m.wait(15_200);

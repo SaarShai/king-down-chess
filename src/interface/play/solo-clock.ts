@@ -64,7 +64,8 @@ export function readClock(value: unknown): SoloClockState | null {
   const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
   if (!ok(v.initialMs) || !ok(v.incrementMs) || !ok(v.leftMs) || typeof v.started !== 'boolean') return null;
   if (v.initialMs <= 0 || v.initialMs > 6 * 3_600_000 || v.incrementMs < 0 || v.incrementMs > 600_000) return null;
-  const eachTurn = v.eachTurn === true;
+  // An older version drops the field when it saves. No clock for the whole match gains all of its time each turn.
+  const eachTurn = v.eachTurn === true || v.incrementMs === v.initialMs;
   return { initialMs: v.initialMs, incrementMs: v.incrementMs, leftMs: Math.min(v.initialMs + (eachTurn ? 0 : 3_600_000), Math.max(0, v.leftMs)), started: v.started, ...(eachTurn && { eachTurn }) };
 }
 /** The clock face: m:ss, or m:ss.t under 10 s (`tenths`; a quick turn counts whole seconds). Time rounds up, so 0:00 shows only at the end. */

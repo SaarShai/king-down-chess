@@ -201,11 +201,12 @@ describe('Quick turns: the same time for each turn', () => {
   it('shows whole seconds', () => {
     expect(clockFace(15_000, false)).toBe('0:15'); expect(clockFace(4_200, false)).toBe('0:05'); expect(clockFace(1, false)).toBe('0:01'); expect(clockFace(-300, false)).toBe('0:00');
   });
-  it('reads a stored clock: only a true field means each turn, and no time over one turn', () => {
+  it('reads a stored clock: no time over one turn, and a match that an older version saved is still a quick one', () => {
     const ok = { initialMs: 30_000, incrementMs: 30_000, leftMs: 12_000, started: true, eachTurn: true };
     expect(readClock(ok)).toEqual(ok);
     expect(readClock({ ...ok, leftMs: 900_000 })!.leftMs).toBe(30_000);
-    for (const eachTurn of [undefined, 1, 'true', false, null]) expect('eachTurn' in readClock({ ...ok, eachTurn })!).toBe(false);
+    const { eachTurn: _, ...older } = ok; expect(readClock({ ...older, leftMs: 41_000 })).toEqual({ ...ok, leftMs: 30_000 });
+    for (const eachTurn of [undefined, 1, 'true', false, null]) expect('eachTurn' in readClock({ ...ok, incrementMs: 3_000, eachTurn })!).toBe(false);
   });
   it('an older version plays on with a clock that gains the time of a turn, and treats the new choices as Off', () => {
     // readClock and the choices as they were before quick turns.
