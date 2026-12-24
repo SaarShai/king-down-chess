@@ -131,7 +131,7 @@ export function compile(clip: Clip): Script {
       taps.push({ at, spot, square, rests: true }); if (square === undefined) locks.push({ card: spot, until: Infinity }); continue;
     }
     if (beat[2] === 'no') {
-      if (selected === null || square !== undefined && square !== selected && colorOf(pos.board[square]) === pos.turn && pos.board[square]) { // the king is in check, and this figure cannot help: no dots
+      if (selected === null || !armed && square !== undefined && square !== selected && colorOf(pos.board[square]) === pos.turn && pos.board[square]) { // the king is in check, and this figure cannot help: no dots
         if (square === undefined || !rules.inCheck(pos) || pool().some(m => m.from === square) || !rules.pseudoMoves(pos).some(m => m.from === square)) wrong(at, `${spot} can move, or it is not check that stops it`);
         close(at); selected = square!; taps.push({ at, spot, square, no: square }); marks.push({ from: at, to: Infinity, selected: square, moves: [], captures: [], sources: [] }); continue;
       }
@@ -140,7 +140,7 @@ export function compile(clip: Clip): Script {
       if (!armed && clip.kings && !farStep(pos, from, square!) && !goes(rulesOf({ ...clip, kings: undefined }).legalMoves({ ...pos, haste: undefined }))) wrong(at, `the move to ${spot} is not legal in chess either`);
       const unsafe = rules.pseudoMoves(pos).find(m => m.from === from && !m.pass && armKey(m) === armed && targetOf(pos, m) === square), danger = unsafe && attackers(rules, { ...rules.makeMove(pos, unsafe), turn: pos.turn });
       const shut = danger && isKing(pos.board[from]) ? rules.pseudoMoves(pos).filter(m => m.from === from && !m.pass && armKey(m) === armed && !m.captures.length && !m.swap && !pool().some(l => l.from === from && l.to === m.to)).map(m => m.to) : undefined;
-      const frees = !!pos.board[square!] && !armed && !clip.kings && !danger; // as in the match, a tap on an enemy that is no target shows its rule and lets my figure go
+      const frees = !!pos.board[square!] && !armed && !clip.kings && !danger && pos.haste === undefined; // as in the match, a tap on an enemy that is no target shows its rule and lets my figure go
       taps.push({ at, spot, square, no: from, ...danger, shut, ...frees && { frees } }); if (frees) { close(at); selected = null; } continue;
     }
     taps.push({ at, spot, square }); close(at);
