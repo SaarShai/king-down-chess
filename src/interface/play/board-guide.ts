@@ -108,5 +108,15 @@ export function boardGuide(dialog: HTMLDialogElement, view: Index) {
   screen.setAttribute('data-guide-index', '');
   dialog.addEventListener('close', stop, { once: true });
   layout();
+  // A card that was just cancelled still springs back into the hand. Its frame follows until every card rests for 20 frames.
+  const spot = () => tools.map(({ target }) => { const { x, y, width, height } = target.getBoundingClientRect(); return [x, y, width, height].join(); }).join(' ');
+  let seen = spot(), still = 0;
+  const follow = () => {
+    if (!dialog.hasAttribute('data-index') || !screen.isConnected) return;
+    const now = spot();
+    if (now === seen) still++; else { seen = now; still = 0; layout(); }
+    if (still < 20) requestAnimationFrame(follow);
+  };
+  requestAnimationFrame(follow);
   return stop;
 }
