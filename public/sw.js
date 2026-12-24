@@ -128,11 +128,12 @@ const PAINTED_SKIN = 'interface/stone-refined-light.webp';
 /** Home has two paintings of the same dusk. The install keeps the one for phones; a wide page asks for its own. */
 const WIDE = 'interface/dusk.webp', PHONE = 'interface/dusk-phone.webp';
 const PAINTED_ART = ALLOWLIST.filter(file => /^ui\/(?:pieces|card-faces)\/[\w-]+\.webp$/.test(file));
+/** The lists of a style come one after another: with everything at once, the code of the Painted board took 3 s on a slow line. */
 const STYLE_FILES = {
-  'kingdown-keep-pixel': ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp|bin)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file)),
-  'kingdown-keep-paper': [...PAINTED_ART, ...PAINTED_CODE],
-  'kingdown-keep-classic': [...PAINTED_ART, PAINTED_SKIN, ...PAINTED_CODE].filter(file => ALLOWLIST.includes(file)),
-  'kingdown-keep-wide': [WIDE].filter(file => ALLOWLIST.includes(file)),
+  'kingdown-keep-pixel': [ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp|bin)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file))],
+  'kingdown-keep-paper': [PAINTED_ART, PAINTED_CODE],
+  'kingdown-keep-classic': [[...PAINTED_CODE, PAINTED_SKIN], PAINTED_ART],
+  'kingdown-keep-wide': [[WIDE]],
 };
 /** The painted art of Paper and Painted, and the wide painting of Home, from an older cache of this site. An open tab of an older page does not ask for
  *  it, so a Paper player who goes offline right after an update keeps the stills. First every old copy is copied with no
@@ -170,12 +171,12 @@ async function carryStyleArt(cache) {
   await Promise.all(Array.from({ length: Math.min(6, copied.length) }, async () => { while (copied.length) await check(copied.shift()); }));
   // Code has a new name in each build, so there is no old copy of it. An older cache with the skin of the Painted board is
   // from a page that showed it, or from a build that installed it for everybody: get the code of that board now.
-  try { if (await cache.match(new URL(PAINTED_SKIN, START).href, { ignoreVary: true })) await keepStyle(PAINTED_CODE); } catch { /* A page asks for it again. */ }
+  try { if (await cache.match(new URL(PAINTED_SKIN, START).href, { ignoreVary: true })) await keepStyle([PAINTED_CODE]); } catch { /* A page asks for it again. */ }
 }
-async function keepStyle(files) {
+async function keepStyle(lists) {
   // The request can come before the activate event ends. It only adds files, as a fetch does, so it needs no active-worker check.
   // One failed file does not stop the others: it can enter the cache on use.
-  await Promise.all(files.map(file => asset(new Request(new URL(file, START))).catch(() => {})));
+  for (const files of lists) await Promise.all(files.map(file => ALLOWLIST.includes(file) && asset(new Request(new URL(file, START))).catch(() => {})));
 }
 
 /** A bad address throws here. The static check for one is newer than the oldest supported browsers (Safari 16.4). */
@@ -250,7 +251,16 @@ async function fresh(request, event) {
 }
 
 /** Public assets use only their exact URL. */
+/** The page and keepStyle can ask for one file at the same time. One download is enough; WebKit does not join them itself. */
+const loading = new Map();
 async function asset(request) {
+  const key = publicKey(request);
+  await loading.get(key);
+  const answer = load(request);
+  loading.set(key, answer.catch(() => {}));
+  try { return await answer; } finally { loading.delete(key); }
+}
+async function load(request) {
   const cache = await caches.open(CACHE).catch(() => null);
   // Module requests carry Origin; install requests do not. Ignore only Vary.
   const hit = await cache?.match(request, { ignoreVary: true }).catch(() => undefined);
@@ -291,5 +301,8 @@ self.addEventListener('fetch', event => {
     return;
   }
   event.respondWith(key === START || key === INDEX || key === NEXT ? page(event.request, event)
-    : FRESH.has(key) ? fresh(event.request, event) : asset(event.request));
+    : FRESH.has(key) ? fresh(event.request, event) 
+    // A figure that a page asks for stands on it now. The browser puts a picture behind the movement data of the board
+    // (500 KB), but not a request of the worker itself.
+    : asset(key.includes('/ui/pieces/') ? new Request(key) : event.request));
 });

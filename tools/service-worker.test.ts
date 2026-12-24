@@ -907,6 +907,40 @@ it('keeps the painted art of Paper and Painted when a page that shows it asks, a
   expect(own.fetch.mock.calls.map(([request]) => request.url)).toEqual([url(skin)]); // the rest is in the cache
 });
 
+it('gets the code and the stone of the Painted board before its art', async () => {
+  const art = ['ui/pieces/ogre-w.webp', 'ui/card-faces/burn.webp'], skin = 'interface/stone-refined-light.webp', code = ['assets/painted-board-New12345.js', 'assets/PaintedView-New12345.js'];
+  const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...art, skin, ...code])};`).replace('const PAINTED_CODE = [];', `const PAINTED_CODE = ${JSON.stringify(code)};`);
+  const own = worker(storage(), version, [], undefined, script), asked: Record<string, number> = {}; let there = 0;
+  own.fetch.mockImplementation(async request => { asked[request.url] = there; await new Promise(done => setTimeout(done)); there++; if (request.url === url(skin)) throw new Error('offline'); return response(request.url); });
+  own.registration.active = { scriptURL: url('/sw.js'), state: 'activated' };
+  await own.fire('message', { data: { type: 'kingdown-keep-classic' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
+  // The number of answers before each request: a list starts when the one before it is there. A file that failed does not stop the next.
+  expect(asked).toEqual({ [url(skin)]: 0, [url(code[0])]: 0, [url(code[1])]: 0, [url(art[0])]: 3, [url(art[1])]: 3 });
+  expect(own.caches.entries.get(current)!.entries.size).toBe(4);
+});
+
+it('downloads a file one time when the page and the worker ask for it together, and tries again after a failure', async () => {
+  const own = worker(storage(), version, [...files, 'ui/cards/burn.webp']), answers: ((value: Response | Error) => void)[] = [], path = '/ui/cards/burn.webp';
+  own.fetch.mockImplementation(() => new Promise((done, fail) => { answers.push(value => value instanceof Error ? fail(value) : done(value)); }));
+  const first = own.fire('fetch', { request: new Request(url(path)) }).done(), second = own.fire('fetch', { request: new Request(url(path)) }).response!;
+  await vi.waitFor(() => expect(answers.length).toBe(1));
+  answers[0](new Error('offline')); await expect(first).rejects.toThrow('offline');
+  await vi.waitFor(() => expect(answers.length).toBe(2)); // the second asks itself
+  const third = own.fire('fetch', { request: new Request(url(path)) }).response!;
+  answers[1](response(url(path), {}, 'one copy'));
+  expect(await (await second).text()).toBe('one copy'); expect(await (await third).text()).toBe('one copy');
+  expect(own.fetch).toHaveBeenCalledTimes(2);
+});
+
+it('asks for a figure of the page as its own request, so that no movement data goes before it', async () => {
+  const own = worker(storage(), version, [...files, 'ui/pieces/ogre-w.webp', 'ui/cards/burn.webp']), get = async (path: string) => {
+    const request = new Request(url(path)); await own.fire('fetch', { request }).done();
+    const sent = own.fetch.mock.lastCall![0]; expect(sent.url).toBe(url(path)); return sent === request;
+  };
+  expect(await get('/ui/pieces/ogre-w.webp')).toBe(false);
+  expect(await get('/ui/cards/burn.webp')).toBe(true);
+});
+
 it('carries the painted art of Paper and Painted from the older cache at the install, and nothing else', async () => {
   const still = 'ui/pieces/ogre-w.webp', skin = 'interface/stone-refined-light.webp', other = 'ui/cards/burn.webp';
   const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...files, still, skin, other])};`)
