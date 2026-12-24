@@ -71,6 +71,8 @@ export class PixelLayers {
   private readonly sky: PixelInk;
   private readonly depths: PixelInk[] = [];
   private used: { ink: PixelInk; key: number }[] = [];
+  /** The squares of this frame on which a captured figure falls, and how high its card is in the order of drawing. */
+  readonly rises: { x: number; z: number; high: number }[] = [];
 
   constructor(private readonly stage: Ground) {
     this.ground = this.add(2.95);
@@ -83,6 +85,7 @@ export class PixelLayers {
   }
   start(): void {
     this.used = [];
+    this.rises.length = 0;
     this.ground.start(this.stage.zoom);
     this.sky.start(this.stage.zoom);
   }
@@ -91,9 +94,11 @@ export class PixelLayers {
   /** Over every figure. */
   air(at: Spot): PixelInk { return this.sky.at(at.x, at.y); }
   /** Just before (or, with a negative step, just behind) whoever stands there. A nearer figure still covers it.
-   * The figures sort by the middle of their cards, .8 to 1.3 above the stone. One rank is worth more than that. */
+   * A figure sorts by its foot, and one rank is worth 1.2 of height, so a small step to each side stays in its own rank.
+   * Only the card of a captured figure goes up in its fall: what stands before it goes up as well. */
   near(at: Spot, step = 1): PixelInk {
-    const high = at.at.y + (step > 0 ? 1.4 : .6) + step * .02, key = Math.round(at.at.z * 1e3) * 1e4 + Math.round(high * 1e3);
+    const rise = step > 0 ? this.rises.find(r => Math.abs(r.x - at.at.x) < .1 && Math.abs(r.z - at.at.z) < .1)?.high ?? 0 : -.55;
+    const high = at.at.y + .4 + rise + step * .02, key = Math.round(at.at.z * 1e3) * 1e4 + Math.round(high * 1e3);
     let row = this.used.find(r => r.key === key);
     if (!row) {
       const ink = this.depths[this.used.length] ??= this.add(3);
@@ -313,9 +318,16 @@ export class PixelPowers implements PixelMagic {
     for (const c of this.covers) if (c.born >= 0 && c.body.root.parent) coverOn(this, c.kind, c.body, c.born, c.free ?? -1, c.pawn);
     for (const cast of this.casts) {
       if (cast.over) this.after(cast);
+      if (cast.victim && cast.h >= 0) this.rise(cast.victim, this.square(cast.target).at);
       cast.scene.draw(cast, this);
     }
     this.layers.finish();
+  }
+  private rise(body: Body, { x, y, z }: Spot['at']): void {
+    const { transform, scratch } = this.stage, deep = (high: number) => scratch.set(x, y + high, z).applyMatrix4(transform).z, foot = deep(0), step = deep(1) - foot;
+    body.cardMesh.updateWorldMatrix(true, false);
+    const card = scratch.setFromMatrixPosition(body.cardMesh.matrixWorld).applyMatrix4(transform).z;
+    this.layers.rises.push({ x, z, high: step ? Math.max(0, (card - foot) / step) : 0 });
   }
   /** A still picture: the board has set new figures for the end of the move, and the captured one is gone. */
   private after(cast: Cast): void {
