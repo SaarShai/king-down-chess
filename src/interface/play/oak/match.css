@@ -398,21 +398,12 @@
 /* A power with no count is always on: its empty count line takes no room. */
 .play-game .play-power-copy small:empty { display: none; }
 
-/* The held piece floats above the finger. On a legal square the caption stands above the board, outside it. */
+/* The held piece floats above the finger; over a legal square it stands on it (drag-preview.ts). */
 .drag-held {
   position: fixed; pointer-events: none; z-index: 12; translate: -50% 0; display: grid; place-items: center;
   width: 60px; height: 72px; filter: drop-shadow(0 4px 4px #170c05a6);
 }
 .drag-held img { width: 45px; height: 63px; object-fit: contain; }
-.drag-preview {
-  position: fixed; pointer-events: none; z-index: 12; translate: -50% 0; display: flex; align-items: center; gap: 4px;
-  width: min(200px, 94vw); height: 58px; padding: 0 8px; box-sizing: border-box; border-radius: 9px;
-  background: #faecd0 url('./card.webp') center / 100% auto; box-shadow: 0 3px 8px #1d0a02a8; color: #2c1a0b;
-}
-:is(.drag-held, .drag-preview)[hidden] { display: none; }
-.drag-preview > span { display: grid; flex: 1; text-align: center; font: 700 min(1rem, 5vw)/1.05 var(--font-reading); }
-.drag-preview img { width: 32px; height: 48px; object-fit: contain; }
-.drag-preview span span { font-size: 1.4em; color: #6a3a12; }
 
 @media (forced-colors: none) { :root:not(#_) {
   .play-game[data-state=ready] .play-detail .spell-page {
