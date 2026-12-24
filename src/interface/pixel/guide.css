@@ -121,9 +121,9 @@
   & .field-guide .fg-board button:focus-visible { outline: calc(2 * var(--u)) solid var(--edge-ink); outline-offset: calc(-2 * var(--u)); }
   & .fg-board[data-trying] { outline: 0; }
   /* A small page has squares smaller than the drawn ring, a wide page has larger ones: there the edge of the square is red. */
-  @media ((max-height: 660px) and (max-width: 46em)) or (min-width: 46.01em) { & .fg-board [data-legal=true]:has(img)::after { width: auto; height: auto; inset: 0; background: none; border: calc(1.5 * var(--u)) solid #c8401c; } }
+  @media ((max-height: 660px) and (max-width: 46em)) or (min-width: 46.01em) { & .fg-board [data-legal=true]:has(img)::after { width: auto; height: auto; inset: 0; background: none; border: calc(2 * var(--u)) solid #c8401c; } }
   & .fg-coord { color: var(--p-dark); }
-  & .stone-tile[data-dark=true] .fg-coord { color: var(--p-cream); }
+  & .stone-tile[data-dark=true] .fg-coord { color: #000; }
 
   & .fg-marker.tap { background: none; border: 0 solid transparent; border-image: url('./guide/tap.webp') 3 fill / calc(3 * var(--u)) repeat; padding: calc(2 * var(--u)) calc(3 * var(--u)); color: var(--p-dark); }
   & .fg-marker.cross { width: calc(13 * var(--u)); height: calc(13 * var(--u)); padding: 0; background: url('./guide/blocked.webp') 0 0 / 100% 100% no-repeat; color: transparent; overflow: hidden; }

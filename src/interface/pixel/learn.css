@@ -12,6 +12,8 @@
 
   /* The page: parchment in the iron frame. */
   & .kd-learn-scrim .kd-learn-map { background: none; border: 0 solid transparent; border-image: var(--px-card); max-height: none; }
+  /* On its side the page keeps the limit that it has in Paper, so that its top edge stays in view. */
+  @media (min-width: 540px) and (max-height: 559px) { & .kd-learn-scrim .kd-learn-map { max-height: 100%; } }
   & .kd-learn-map::after { inset: calc(-3 * var(--u)); border-image: var(--px-frame); }
   & .kd-learn-map::before { background: linear-gradient(#e0c09a 0 0) 53.27% 0 / var(--u) 100% no-repeat; }
   & .kd-learn-map .kd-learn-act { border-color: #e0c09a; }
@@ -101,6 +103,8 @@
 
   /* The strip above a puzzle. */
   & .kd-gauntlet-hud:is(.kd-daily-hud, .kd-learn-hud) { background: #04242a; border-bottom: var(--u) solid #204254; }
+  /* The smallest page keeps the whole name of the act. */
+  @media (max-width: 359px) { & .kd-gauntlet-hud.kd-learn-hud { column-gap: calc(2 * var(--u)); padding-inline: calc(3 * var(--u)); & .kd-gauntlet-leave { padding-inline: calc(2 * var(--u)); } } }
   & .kd-learn-trail { height: calc(2 * var(--u)); }
   & .kd-learn-trail i { background: #204254; }
   & .kd-learn-trail i[data-status=solved] { background: #64b0a0; }
