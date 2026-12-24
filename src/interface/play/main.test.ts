@@ -120,7 +120,8 @@ it('explains a locked card above the hand, its condition once below, and keeps i
   const { primary, secondary } = page.readerModel();
   expect(primary[0] ?? secondary[0]).toBe(short);
   page.updateTurnSlip();
-  expect(scope.controls.setSlip).toHaveBeenCalledWith('Burn', 'No enemy stands on those squares.', undefined);
+  // The reader names the card; the slip gives only the reason.
+  expect(scope.controls.setSlip).toHaveBeenCalledWith('No enemy stands on those squares.', '', undefined);
   expect(page.resourceLocked(shown, false)).toBe(true);
   page.thinking = true;
   expect(page.resourceLocked(shown, false)).toBe(true);

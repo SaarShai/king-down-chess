@@ -4066,6 +4066,8 @@ function updateTurnSlip() {
     const { title, detail } = stagedSlip(draft);
     // A single action already has a full sentence beneath the board. Keep a running record for chains.
     const recap = draft.length > 1 || !!draft.chain || !!shown || !!notice || !!choice.length;
+    // The first capture of a chain is already the reader's title: the slip keeps only what Undo does.
+    if (draft.length === 1 && draft.chain && !shown && !notice && !choice.length && detail) { controls.setSlip(detail, ''); return; }
     controls.setSlip(recap ? title : '', draft.chain || shown || notice || choice.length ? detail : '');
   }
 }
