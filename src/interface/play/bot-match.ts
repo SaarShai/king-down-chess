@@ -9,6 +9,8 @@ import type { SearchOptions } from '../../ai/search';
 import type { SkillName } from '../../ai/skill';
 import { FIRST_DEAL } from '../../first-deal';
 import type { Game } from '../../game';
+import { TAG_POWER } from '../../rules/engine';
+import type { CardName } from '../../rules/rules';
 import { botOf } from './bot-switch';
 import { roadPlan } from './crowns/strength';
 import { battleAt } from './first/battle';
@@ -19,7 +21,8 @@ export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, bo
   if (boss || skill !== 'beginner' || !on.length) return levelOptions(game, skill, timeMs, boss);
   if (on.includes('battle')) return battleOptions(game);
   const away = on.includes('easy') ? easyAway(game) : 0;
-  return away ? roadPlan({ lo: 'beginner', hi: 'beginner', rate: 0, away }, game).options : levelOptions(game, skill, timeMs);
+  const plan = away ? roadPlan({ lo: 'beginner', hi: 'beginner', rate: 0, away }, game).options : levelOptions(game, skill, timeMs);
+  return on.includes('hold') && game.rules.hands[game.pos.turn].length ? only(game, plan, m => !m.power || !HELD.includes(TAG_POWER[m.power])) : plan;
 }
 
 /**
@@ -30,9 +33,15 @@ export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, bo
 export const EASY_AWAY = Object.freeze({ first: .4, powers: .2 });
 
 function easyAway({ backRank, rules }: Game): number {
-  if (rules.hands.some(hand => hand.length)) return 0;
+  if (rules.hands.some(hand => hand.length)) return 0; // switch `hold` is enough there
   return rules.kings.some(Boolean) ? EASY_AWAY.powers : backRank === FIRST_DEAL ? EASY_AWAY.first : 0;
 }
+
+/**
+ * Switch `hold`: the cards that Friendly keeps in his hand, unless every legal move is one of them. A beginner does not see
+ * them coming: Strike, Mimic and Sky Lift gave most of his sudden mates, Hop (Vault) and Firewall cost beginners the most games.
+ */
+export const HELD: readonly CardName[] = Object.freeze(['Strike', 'Mimic', 'SkyLift', 'Vault', 'Firewall']);
 
 /**
  * Switch `battle`: a short battle that a beginner can lose. He is Focused on `calm` of his turns and Friendly on the

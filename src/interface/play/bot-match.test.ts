@@ -4,9 +4,10 @@ import { materialLead } from '../../ai/bot-sight';
 import { FIRST_DEAL } from '../../first-deal';
 import { Game } from '../../game';
 import { mulberry32 } from '../../gauntlet/rng';
+import { TAG_POWER } from '../../rules/engine';
 import type { Rules } from '../../rules/rules';
 import { gameJSON, type Save } from '../../screen/save';
-import { gameBotOptions, BATTLE_BOT, EASY_AWAY } from './bot-match';
+import { gameBotOptions, BATTLE_BOT, EASY_AWAY, HELD } from './bot-match';
 import { BATTLE_NOW, MATCH_NOW, beginBot, botOf, keepBot } from './bot-switch';
 import { BATTLES, FIRST_BATTLE, battleGame } from './first/battle';
 import { readStored, rulesOf, SaveWriter, snapshot, type Prefs } from './saved';
@@ -119,4 +120,26 @@ describe('a match that a beginner can win', () => {
     }
     expect(share(dealt, [1])).toBe(0);
   }, 30_000); // a full test run shares the processor
+});
+
+describe('the cards of Friendly', () => {
+  const kings: Rules['kings'] = [{ king: 'Mud', power: 'March' }, { king: 'Shadow', power: 'Darkness' }];
+  const held = (m: Game['legal'][number]) => !!m.power && HELD.includes(TAG_POWER[m.power]);
+  it('keeps the held cards in his hand, plays the others, and plays a held one when he has no other move', () => {
+    let kept = 0, open = 0;
+    for (const [seed, hand] of [[1, ['Strike', 'Mimic', 'SkyLift', 'Freeze']], [2, ['Vault', 'Firewall', 'Burn', 'Flight']]] as const) walk(match(rulesOf('both', kings, [hand, hand])), seed, game => {
+      const plan = levelOptions(game, 'beginner');
+      keepBot(game, ['hold']);
+      const now = gameBotOptions(game, 'beginner'), from = plan.rootMoves ?? game.legal, moves = now.rootMoves ?? game.legal;
+      if (from.some(held) && !from.every(held)) { kept++; expect(moves).toEqual(from.filter(m => !held(m))); expect({ ...now, rootMoves: 0 }).toEqual({ ...plan, rootMoves: 0 }); }
+      else expect(now).toEqual(plan);
+      if (moves.some(m => m.power && !held(m))) open++;
+    }, 30);
+    expect(kept).toBeGreaterThan(0); expect(open).toBeGreaterThan(0);
+  });
+  it('changes nothing in a match without cards', () => {
+    walk(match(rulesOf('powers', [{ king: 'Flame', power: 'Strike' }, { king: 'Flame', power: 'Strike' }], [[], []])), 3, game => {
+      keepBot(game, ['hold']); expect(gameBotOptions(game, 'beginner')).toEqual(levelOptions(game, 'beginner'));
+    }, 30);
+  });
 });
