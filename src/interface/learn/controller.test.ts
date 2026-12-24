@@ -62,7 +62,7 @@ function harness({ saved = null, search = '?learn=1', warm = 0, afterWarmup = fa
   const run = mountLearn(host, search, screens, env);
   return {
     run, log, games, hints, notices, said,
-    get state() { return state; }, get map() { return map!; }, get mapState() { return mapState; },
+    get state() { return state; }, set state(s) { state = s; }, get map() { return map!; }, get mapState() { return mapState; },
     get cheer() { return cheer; }, get strip() { return strip; }, get complete() { return complete; }, get completeHints() { return completeHints; },
     board: () => games.at(-1)!,
   };
@@ -446,6 +446,16 @@ describe('the run', () => {
     const h = harness({ saved: solvedTo(3) });
     expect(h.log[0]).toBe('map');
     expect(h.mapState!.solved).toEqual(CAMPAIGN.slice(0, 3).map(s => s.puzzle.id));
+  });
+
+  it('a miss keeps the puzzles that another tab solved after this one opened', async () => {
+    const h = harness();
+    h.map.onPlay(0);
+    await flush();
+    h.state = solvedTo(6);
+    expect(h.board().playLan(['Kb1-a1'])).toBe(1);
+    expect(h.run.turnDone(h.board())).toBe(true);
+    expect(h.state!.solved).toEqual(solvedTo(6).solved);
   });
 });
 
