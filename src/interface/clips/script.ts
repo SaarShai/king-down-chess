@@ -14,6 +14,7 @@ import { playLength } from './motion';
  * square that the chosen figure cannot use: the engine must refuse it, and where a power changes a chess move, chess must allow it.
  * `[ms, 'foe', lan, square?, by?]` is a move of the opponent. With a square, that figure (or the one on `by`) attacks it first and the shield holds,
  * or the opponent's own frozen figure on it cannot move: the engine must refuse it now and allow it without the shield.
+ * `by` can name two figures ('b3 d4'): they try it one after the other. A clip whose FEN gives Black the turn starts with a move of the opponent.
  * `[ms, 'undo']` takes back a move that would lose the figure. `[ms, 'again']` puts the start back, for a second try in the same clip.
  */
 export type Beat = readonly [ms: number, spot: string, no?: 'no'] | readonly [ms: number, who: 'foe', lan: string, refused?: string, by?: string];
@@ -39,16 +40,20 @@ export interface Clip {
 }
 
 export interface Mark { from: number; to: number; selected?: number; /** who lends its move to the selected figure */ lender?: number; armed?: boolean; moves: number[]; captures: number[]; sources: number[]; /** the capture that comes next costs the selected figure too */ pays?: boolean }
-export interface Play { at: number; ms: number; mine: boolean; move: Move; before: Position; after: Position; /** the square of a strike that the shield stops, or of a frozen figure */ refused?: number; /** who strikes there, if it is not the figure that moves */ striker?: number; /** the time at its end in which a shield breaks */ melts?: number; /** friends beside the king that his power protects from now on */ shelters?: number[]; /** the last capture of an open chain */ bite?: { from: number; to: number }; /** Undo: the figure goes back */ back?: boolean; /** the start comes back */ fresh?: boolean; /** no shield stops the strike: his own power forbids it */ shy?: boolean }
+export interface Play { at: number; ms: number; mine: boolean; move: Move; before: Position; after: Position; /** the square of a strike that the shield stops, or of a frozen figure */ refused?: number; /** who strikes there, if it is not the figure that moves */ striker?: number; /** and who tries it after that */ also?: number; /** the time at its end in which a shield breaks */ melts?: number; /** friends beside the king that his power protects from now on */ shelters?: number[]; /** the last capture of an open chain */ bite?: { from: number; to: number }; /** Undo: the figure goes back */ back?: boolean; /** the start comes back */ fresh?: boolean; /** no shield stops the strike: his own power forbids it */ shy?: boolean }
 export interface Tap { at: number; spot: string; square?: number; /** the figure that cannot go there */ no?: number }
 export interface Script { clip: Clip; rules: GameRules; start: Position; plays: Play[]; marks: Mark[]; taps: Tap[]; /** a capture that the opponent could make now, until Undo */ dangers: { from: number; to: number; at: number; until: number }[]; /** an End turn that ends the game */ ends: { at: number; until: number; mate: boolean; king: number; by: number }[]; end: Position; tray: 'none' | 'power' | 'cards' | 'turn'; origin: number; ranks: number }
 
 export const FILES = 5, RANKS = 4;
+/** The player has White. */
+export const ME = 0;
 const armKey = (m: Move) => m.via ?? m.power ?? null;
 const targetOf = (pos: Position, m: Move) => m.shove?.from ?? (m.captures.length && (m.from === m.to || typeOf(pos.board[m.from]) === S) ? m.captures[0] : m.to);
 const isDirect = (m: Move) => m.from === m.to && !m.captures.length && !m.pass;
 const TAG: Partial<Record<PowerName | CardName, string>> = { IceWall: 'ward', Vault: 'vault', EarthQuake: 'quake', FireStarter: 'firestarter', MorphP: 'morphp', SkyLift: 'skylift', MirrorB: 'mirrorb' };
 export const tagOf = (id: PowerName | CardName) => TAG[id] ?? id.toLowerCase();
+/** A king two squares away in a straight line: Darkness and Death Touch reach there, so a refusal shows where that ends. */
+const farStep = (pos: Position, from: number, to: number) => { const dx = Math.abs((to & 7) - (from & 7)), dy = Math.abs((to >> 3) - (from >> 3)); return typeOf(pos.board[from]) === K && Math.max(dx, dy) === 2 && dx !== 1 && dy !== 1; };
 
 export function rulesOf(clip: Clip): GameRules {
   const mode = clip.mode ?? 'pieces', kings = clip.kings ?? [null, null];
@@ -63,12 +68,15 @@ export function compile(clip: Clip): Script {
   const close = (at: number) => { const last = marks.at(-1); if (last && last.to === Infinity) last.to = at; };
   const pool = () => rules.legalMoves(pos).filter(m => !m.pass && armKey(m) === armed);
   const stage = (at: number, move: Move, more: Partial<Play> = {}) => {
-    const after = more.back ? pos : rules.makeMove(pos, move), play: Play = { at, ms: 0, mine: pos.turn === start.turn, move, before: pos, after, ...more };
+    const after = more.back ? pos : rules.makeMove(pos, move), play: Play = { at, ms: 0, mine: pos.turn === ME, move, before: pos, after, ...more };
     const saved = clip.beats.flatMap(b => b[3] ? [parseSq(b[3])] : []); // the clip strikes there later
     if (isKing(pos.board[move.from]) && saved.length && !move.power) play.shelters = saved.filter(sq => Math.max(Math.abs((sq & 7) - (move.to & 7)), Math.abs((sq >> 3) - (move.to >> 3))) === 1);
     Object.assign(play, playLength(play, rules)); const busy = plays.at(-1);
     if (busy && busy.at + busy.ms > at) wrong(at, `the move before still plays until ${busy.at + busy.ms}`);
     plays.push(play); pos = after; armed = null; selected = null;
+    if (play.mine && !more.back && after.haste !== undefined && after.rage === undefined) { // Haste: as in the match, the figure stays chosen for its second move
+      selected = after.haste; const next = pool().filter(m => m.from === selected); marks.push({ from: at + play.ms, to: Infinity, selected, moves: next.map(m => targetOf(pos, m)), captures: [], sources: [] });
+    }
   };
   if (clip.threat) { // the red line must be a capture that the opponent could make now
     const [by, on] = clip.threat.map(parseSq); if (!rules.legalMoves({ ...pos, turn: pos.turn ? 0 : 1 }).some(m => m.from === by && m.captures.includes(on))) wrong(0, `${clip.threat[0]} cannot capture ${clip.threat[1]}`);
@@ -77,16 +85,18 @@ export function compile(clip: Clip): Script {
     const [at, spot] = beat;
     if (spot === 'foe') {
       const [, , lan, refused, by] = beat as readonly [number, 'foe', string, string?, string?];
-      if (pos.turn === start.turn) { const pass = rules.legalMoves(pos).find(m => m.pass); if (!pass) wrong(at, 'the turn has not ended'); pos = rules.makeMove(pos, pass!); }
+      if (pos.turn === ME) { const pass = rules.legalMoves(pos).find(m => m.pass); if (!pass) wrong(at, 'the turn has not ended'); pos = rules.makeMove(pos, pass!); }
       const move = rules.legalMoves(pos).find(m => rules.toLan(pos, m) === lan) ?? wrong(at, `the opponent cannot play ${lan}`);
-      const wall = refused === undefined ? undefined : parseSq(refused), striker = by === undefined ? move.from : parseSq(by);
+      const wall = refused === undefined ? undefined : parseSq(refused), [striker, also] = by === undefined ? [move.from] : by.split(' ').map(parseSq);
       if (wall !== undefined) {
         const own = colorOf(pos.board[wall]) === pos.turn; // his own figure: it is frozen and cannot move at all
-        const can = (by: GameRules, at: Position) => by.legalMoves(at).some(m => own ? m.from === wall : m.from === striker && m.captures.includes(wall));
+        for (const who of [striker, also]) if (who !== undefined) {
+        const can = (by: GameRules, at: Position) => by.legalMoves(at).some(m => own ? m.from === wall : m.from === who && m.captures.includes(wall));
         if (can(rules, pos)) wrong(at, `the move on ${refused} is legal, so nothing stops it`);
         if (!can(rulesOf({ ...clip, kings: undefined }), { ...pos, marks: undefined })) wrong(at, `the move on ${refused} is not legal without the shield either`);
+        }
       }
-      close(at); stage(at, move, wall === undefined ? {} : { refused: wall, striker, shy: !clip.hand && !clip.kings?.[0] });
+      close(at); stage(at, move, wall === undefined ? {} : { refused: wall, striker, also, shy: !clip.hand && !clip.kings?.[0] });
       continue;
     }
     if (spot === 'again') { // not a tap: the clip shows the start once more
@@ -96,7 +106,7 @@ export function compile(clip: Clip): Script {
     if (beat[2] === 'no') {
       const from = selected ?? wrong(at, 'no figure is chosen'), goes = (list: Move[]) => list.some(m => m.from === from && targetOf(pos, m) === square);
       if (square === undefined || goes(pool())) wrong(at, `the move to ${spot} is legal`);
-      if (!armed && clip.kings && !goes(rulesOf({ ...clip, kings: undefined }).legalMoves(pos))) wrong(at, `the move to ${spot} is not legal in chess either`);
+      if (!armed && clip.kings && !farStep(pos, from, square!) && !goes(rulesOf({ ...clip, kings: undefined }).legalMoves({ ...pos, haste: undefined }))) wrong(at, `the move to ${spot} is not legal in chess either`);
       taps.push({ at, spot, square, no: from }); continue;
     }
     taps.push({ at, spot, square }); close(at);
@@ -112,7 +122,7 @@ export function compile(clip: Clip): Script {
       stage(at + 90, last.move, { back: true, before: pos, mine: true }); plays.at(-1)!.after = pos = last.before; continue;
     }
     if (square === undefined) { // a power or a card
-      const id = spot === 'power' ? clip.kings?.[start.turn]?.power ?? wrong(at, 'the king has no power') : spot as CardName;
+      const id = spot === 'power' ? clip.kings?.[ME]?.power ?? wrong(at, 'the king has no power') : spot as CardName;
       if (spot !== 'power' && !clip.hand?.includes(spot as CardName)) wrong(at, `${spot} is not in the hand`);
       armed = tagOf(id); const moves = pool(); if (!moves.length) wrong(at, `${id} has no legal target`);
       const kept = selected; selected = null; if (kept !== null && moves.some(m => m.from === kept && !isDirect(m))) { choose(at, kept, moves); continue; } // as in the match, the chosen figure stays chosen

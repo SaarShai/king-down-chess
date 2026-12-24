@@ -7,6 +7,7 @@ import type { GameRules } from '../../game-rules';
 import { cardLender } from '../../render/effects/card-action';
 import atlas from '../../render/pixel/atlas.json';
 import type { Play } from './script';
+import { light, powerMove } from './motion-powers';
 
 export const TIME = {
   stride: 150, square: 125, leap: 330, leapSquare: 70, stepIn: 230,
@@ -31,7 +32,7 @@ export interface Pen {
   /** Blocks along a line of attack, up to the part `to` of its length. */
   ray(a: { x: number; y: number }, b: { x: number; y: number }, colour: string, to: number): void;
 }
-type Ink = (pen: Pen) => void;
+export type Ink = (pen: Pen) => void;
 export interface Scene { actors: Actor[]; ground: Ink[]; props: { y: number; front?: boolean; draw: Ink }[]; sparks: Ink[]; shake: { x: number; y: number } }
 export interface Plan { ms: number; melts: number; hits: number[]; draw(u: number, scene: Scene): void }
 
@@ -52,7 +53,7 @@ export const nameOf = (code: number, rules: GameRules) => typeOf(code) === K ? `
 export const army = (code: number) => colorOf(code) ? 'black' : 'white';
 
 /** Parts of a plan on one time line. A part that has ended stays at its end, so later parts build on it. */
-class Line {
+export class Line {
   end = 0; private parts: { at: number; ms: number; draw: (k: number, u: number, scene: Scene) => void; until: number }[] = [];
   /** The next part, after all the others. */
   then(ms: number, draw: (k: number, u: number, scene: Scene) => void = () => {}): this { return this.at(this.end, ms, draw); }
@@ -119,14 +120,15 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
   const stand = (at: number, name: string, p: { x: number; y: number }, lengths: readonly number[], frames?: readonly number[], flip = false) => line.at(at, lengths.reduce((a, b) => a + b, 0), (_k, u, scene) => { const i = frameAt(lengths, u); scene.props.push({ y: p.y + .02, draw: pen => pen.fx(`${name}-${frames?.[i] ?? i}`, ...pen.foot(p.x, p.y), 0, flip) }); }, true);
 
   /** What the engine refuses: a strike on a shield, or a step of a frozen figure. Returns the time at which a legal move can begin. */
-  function refuse(at: number, sq: number): number {
+  function refuse(at: number, sq: number, one?: number): number {
+    if (play.also !== undefined && one === undefined) return refuse(refuse(at, sq, play.striker) + 60, sq, play.also);
     const v = cell(sq);
     if (colorOf(before.board[sq]) === before.turn) { // a frozen figure pulls at its ice; another one moves
       for (const pull of [0, 420]) { hits.push(at + pull); line.at(at + pull, 300, (_k, u, scene) => { const h = on(scene, sq); h.dx = [-3, 3, -2, 2, -1, 1][Math.floor(u / 50) % 6]; scene.sparks.push(pen => { const [x, y] = pen.foot(v.x, v.y); for (let i = 0; i < 6; i++) pen.block(x + (i % 2 ? 1 : -1) * (20 + Math.round(u / 20) + i * 2), y - 8 - i * 7 + Math.round((u / 90) ** 2), 3, i % 3 ? '#c4fff6' : '#ffffff'); }); }, true); }
       return at + 900;
     }
     // The attacker stays where it is: its line of attack breaks on the shield. Then comes a move that is legal.
-    const by = play.striker ?? move.from, start = cell(by), it = (scene: Scene) => on(scene, by), way = side(v.x - start.x) || 1, hit = at + TIME.aim, bare = play.shy; hits.push(hit);
+    const by = one ?? play.striker ?? move.from, start = cell(by), it = (scene: Scene) => on(scene, by), way = side(v.x - start.x) || 1, hit = at + TIME.aim, bare = play.shy; hits.push(hit);
     line.at(at, 0, (_k, _u, scene) => face(it(scene), side(v.x - start.x)));
     line.at(at, TIME.aim, (k, _u, scene) => scene.sparks.push(pen => pen.ray(start, v, '#d23b46', k)), true);
     line.at(hit, TIME.holds, (_k, u, scene) => {
@@ -147,7 +149,7 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
     if (move.captures.length && move.from === move.to) { // a shot: the figure stays
       const sq = move.captures[0], v = cell(sq), dx = v.x - from.x, dy = v.y - from.y, long = Math.hypot(dx, dy), way = Math.abs(dx) > .05 ? side(dx) : from.x > 3.5 ? -1 : from.x < .5 ? 1 : looksLeft(code) ? -1 : 1;
       line.at(at, 0, (_k, _u, scene) => face(me(scene), way));
-      const key = ATTACKS[`${kind}-cast`] ? `${kind}-cast` : kind, { hit, end, plan } = swing(at, key, me), tip = plan.tip ?? [0, 34], fly = TIME.arrow + TIME.arrowSquare * long;
+      const key = ATTACKS[`${kind}-cast`] ? `${kind}-cast` : kind, { hit, end, plan } = swing(at, key, me), tip = plan.tip ?? [0, 34], fly = (TIME.arrow + TIME.arrowSquare * long) * (plan.shot === 'shadow' ? 2.4 : 1); // the smoke is the cause, so it takes its time
       line.at(hit, fly, (k, _u, scene) => scene.sparks.push(pen => plan.shot === 'shadow' ? shadow(pen, from, v, way, tip, k) : arrow(pen, from, v, way, tip, k)), true);
       fall(hit + fly, sq, { x: dx / long, y: dy / long }, 28); return Math.max(end, hit + fly + TIME.flash);
     }
@@ -186,6 +188,7 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
     return from.x === to.x && from.y === to.y ? line.at(at, TIME.land, () => {}).end : go(at, me, from, to, over || typeOf(code) === N);
   }
 
+  if (powerMove({ line, play, rules, from, to, cell, me, on, go, fall, stand, patch })) { /* motion-powers.ts */ } else
   if (tag === 'ward' || tag === 'firewall') {
     const cover: Cover = tag, king = from;
     line.at(0, TIME.shieldWait + TIME.shieldGrow + TIME.shieldRest + (tag === 'ward' ? 0 : 200), (_k, u, scene) => {
@@ -226,6 +229,7 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
   } else if (tag === 'vault' || tag === 'leap') { const end = act(0, true); if (move.captures.length === 0) line.at(end, 120, () => {}); }
   else act(0);
 
+  if (play.shelters && light({ line, play, rules, to, patch })) { /* motion-powers.ts */ } else
   if (play.shelters) { // the king's arrival makes the friends beside him safe
     const end = line.end; for (const sq of play.shelters) patch(end, 'light-pool', cell(sq), [60, 80, 160, 200, 90, 90]);
   }
