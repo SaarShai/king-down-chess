@@ -131,14 +131,14 @@ const shareTags: [RegExp, string | undefined][] = [
   [/<meta property="og:description" content="([^"]*)"/g, undefined],
   [/<meta property="og:type" content="([^"]*)"/g, 'website'],
   [/<meta property="og:url" content="([^"]*)"/g, 'https://kingdown.dev/'],
-  [/<meta property="og:image" content="([^"]*)"/g, 'https://kingdown.dev/share-1200x630.jpg'],
+  [/<meta property="og:image" content="([^"]*)"/g, 'https://kingdown.dev/ui/faces-pixel/home.jpg'],
   [/<meta property="og:image:width" content="([^"]*)"/g, '1200'],
   [/<meta property="og:image:height" content="([^"]*)"/g, '630'],
   [/<meta property="og:image:alt" content="([^"]*)"/g, undefined],
   [/<meta name="twitter:card" content="([^"]*)"/g, 'summary_large_image'],
   [/<meta name="twitter:title" content="([^"]*)"/g, 'King Down'],
   [/<meta name="twitter:description" content="([^"]*)"/g, undefined],
-  [/<meta name="twitter:image" content="([^"]*)"/g, 'https://kingdown.dev/share-1200x630.jpg'],
+  [/<meta name="twitter:image" content="([^"]*)"/g, 'https://kingdown.dev/ui/faces-pixel/home.jpg'],
   [/<link rel="canonical" href="([^"]*)"/g, 'https://kingdown.dev/'],
 ];
 it.each([['next.html'], ['index.html'], ['join page']])('gives one set of share tags in the head of %s', page => {
@@ -156,7 +156,7 @@ it.each([['next.html'], ['index.html'], ['join page']])('gives one set of share 
   expect(html.match(/property="og:|name="twitter:|rel="canonical"/g)!.length, page).toBe(shareTags.length - 1);
 });
 it('ships the share picture as a 1200 x 630 JPEG under 300 KB', () => {
-  const jpeg = readFileSync('public/share-1200x630.jpg');
+  const jpeg = readFileSync('public/ui/faces-pixel/home.jpg');
   expect(jpeg.length).toBeLessThan(300_000);
   expect([jpeg[0], jpeg[1]]).toEqual([0xff, 0xd8]);
   // Walk the JPEG segments to the frame header (SOF0 to SOF3).

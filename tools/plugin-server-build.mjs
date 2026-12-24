@@ -22,12 +22,12 @@ const INVITE_TITLE = 'You are invited to a game of King Down';
 const SHARE_TAGS = '<meta name="description" content="Chess with new pieces, king powers and cards. Play on this device, or play a person online.">'
   + '<meta property="og:title" content="' + INVITE_TITLE + '"><meta property="og:site_name" content="King Down">'
   + '<meta property="og:description" content="Chess with new pieces, king powers and cards."><meta property="og:type" content="website">'
-  + '<meta property="og:url" content="https://kingdown.dev/"><meta property="og:image" content="https://kingdown.dev/share-1200x630.jpg">'
+  + '<meta property="og:url" content="https://kingdown.dev/"><meta property="og:image" content="https://kingdown.dev/ui/faces-pixel/home.jpg">'
   + '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
-  + '<meta property="og:image:alt" content="King Down figures in battle on a chessboard terrace at sunset.">'
+  + '<meta property="og:image:alt" content="Small pixel figures of King Down on a stone chessboard, the Beast in front of the Shadow King.">'
   + '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' + INVITE_TITLE + '">'
   + '<meta name="twitter:description" content="Chess with new pieces, king powers and cards.">'
-  + '<meta name="twitter:image" content="https://kingdown.dev/share-1200x630.jpg"><link rel="canonical" href="https://kingdown.dev/">';
+  + '<meta name="twitter:image" content="https://kingdown.dev/ui/faces-pixel/home.jpg"><link rel="canonical" href="https://kingdown.dev/">';
 
 /** The public pages that also answer without ".html". Each name is a .html file of the built site. */
 export const CLEAN_PAGES = ['privacy', 'terms', 'support', 'delete-data', 'credits', 'archer', 'beast', 'knight', 'ogre', 'paladin', 'guard', 'maester'];
