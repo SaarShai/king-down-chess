@@ -119,11 +119,11 @@ function film({ screen, board, cells, square, army, threats = [], king, dark, wi
   const dismiss = () => { if (!signal.aborted && !ready) skip?.(); clear(); };
   const unavailable = () => review ? clear(false, true) : dismiss();
   function tap(e: MouseEvent) {
-    // Only visible controls receive taps. A tap on the film cannot start a rematch.
+    // Only visible controls receive taps. A tap on the film cannot start a rematch. The Menu stays above the film
+    // for its whole length: a tap whose target is the Menu (or Back) opens it, and the film ends at once.
     const target = e.target instanceof Element ? e.target : null;
     const landing = root.hasAttribute('data-settling');
-    const menuVisible = performance.now() - start < 700 * pace || landing;
-    if (!(target?.closest('dialog') || (menuVisible && target?.closest('.play-menu-button, .play-back')) || (landing && target?.closest('.play-result-actions')))) {
+    if (!(target?.closest('dialog') || target?.closest('.play-menu-button, .play-back') || (landing && target?.closest('.play-result-actions')))) {
       e.preventDefault(); e.stopImmediatePropagation();
       if (ready) screen.querySelector<HTMLButtonElement>('.play-result-actions button')?.focus({ preventScroll: true });
     }

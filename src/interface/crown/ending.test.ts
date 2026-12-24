@@ -223,6 +223,22 @@ it.each([1, 420, 810, 1300, 2250, 2570, 3370, 4400])('a tap at %i ms ends the fi
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it.each([300, 1300, 2570])('a tap on the visible Menu at %i ms opens it and ends the film', async ms => {
+  const { showMate } = await import('./ending');
+  const { screen, reveal } = play(showMate);
+  await vi.dynamicImportSettled();
+  vi.advanceTimersByTime(Math.min(ms, 880));
+  if (ms > 880) { reveal(true); vi.advanceTimersByTime(ms - 880); }
+  expect(screen.dataset.finale).toBeDefined();
+  const menu = new Stage();
+  menu.closest = ((selector: string) => selector.includes('.play-menu-button') ? menu : null) as Stage['closest'];
+  const tap = new Event('click', { cancelable: true });
+  Object.defineProperty(tap, 'target', { value: menu });
+  screen.dispatchEvent(tap);
+  expect(tap.defaultPrevented).toBe(false);
+  expect(screen.dataset.finale).toBeUndefined();
+});
+
 it('a tap beside a still board ends the hold once, and releases the next tap', async () => {
   const { skipHold } = await import('./ending');
   const screen = new Stage(), show = vi.fn(() => hold.cancel());
