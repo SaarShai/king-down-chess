@@ -146,8 +146,8 @@ export function compile(clip: Clip): Script {
     taps.push({ at, spot, square }); close(at);
     if (spot === 'end') {
       if (!plays.at(-1)?.mine || plays.at(-1)!.back) wrong(at, 'there is no move to end'); chain = null; const over = rules.status(pos);
-      if (over !== 'playing') { const king = pos.board.findIndex(c => isKing(c) && colorOf(c) === pos.turn); if (over !== 'checkmate' && over !== 'stalemate') wrong(at, `the game ends with ${over}`); const by = plays.at(-1)!.move.to, bare = pos.board.slice(); bare[by] = 0;
-        if (over === 'checkmate' && rules.inCheck({ ...pos, board: bare })) wrong(at, 'another figure gives this check'); ends.push({ at: at + 250, until: Infinity, mate: over === 'checkmate', king, by }); }
+      if (over !== 'playing') { const { by: checkers, king } = attackers(rules, pos), last = plays.at(-1)!.move.to; if (over !== 'checkmate' && over !== 'stalemate') wrong(at, `the game ends with ${over}`); const by = checkers.includes(last) ? last : checkers[0] ?? last;
+        ends.push({ at: at + 250, until: Infinity, mate: over === 'checkmate', king, by }); }
       continue;
     }
     if (spot === 'accept' && clip.yields) continue; // script-pieces.ts

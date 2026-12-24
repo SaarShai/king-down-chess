@@ -4,8 +4,11 @@
  * Pixel only: its figures are the figures of that board. A page without a clip, or without its pictures, keeps the small board.
  */
 import { CLIPS } from './clips';
-import { compile, type Clip } from './script';
+import { WIPE, compile, type Clip } from './script';
 import { WIDTH, clipView, heightOf, picturesOf, stillsOf, type Art } from './draw';
+import { TURNS } from './turns';
+import { markTried, tried } from './tried';
+import { yourTurn, type Board } from './your-turn';
 import atlasUrl from '../../render/pixel/atlas.webp';
 import './lesson.css';
 
@@ -67,24 +70,39 @@ export async function artFor(names: readonly string[]): Promise<Art> {
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => { const n = document.createElement(tag); n.className = cls; n.textContent = text; return n; };
 const press = (label: string, fn: () => void, cls = '') => { const b = node('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
 
-/** The player of one page: its box, and a way to choose a clip. `still` says if the reader wants no motion; `fail` runs when a picture does not load. */
-function player(list: readonly Part[], still: () => boolean, fail: () => void, chosen = (_: Part) => {}): { box: HTMLElement; choose(i: number): void } {
+/** After each clip the player does it: a trial, behind its own address (`?do=1`), until the owner has seen it. */
+const DO = /[?&]do=1\b/.test(globalThis.location?.search ?? '');
+/** The clip plays, the player acts on its board, or the player has done it. */
+type Phase = 'clip' | 'turn' | 'done';
+interface Player { box: HTMLElement; choose(i: number): void; /** The clip has a turn for the player */ turns(): boolean; /** The player acts now */ act(): void; /** The same turn once more */ again(): void; focus(): void }
+
+/** The player of one page: its box, and a way to choose a clip. `still` says if the reader wants no motion; `fail` runs when a picture does not load. With `phase`, the player acts on the board of each clip that has a turn. */
+function player(list: readonly Part[], still: () => boolean, fail: () => void, chosen = (_: Part) => {}, phase?: (now: Phase, clip: string) => void): Player {
   const open = ([id]: Part) => { const clip = CLIPS.find(c => c.id === id)!, script = compile(clip); return { clip, script, high: heightOf(script) }; };
-  const box = node('section', 'clip'), stage = press('', tap, 'clip-stage'), canvas = node('canvas'), marks = node('span', 'clip-steps');
+  const box = node('section', 'clip'), place = node('div', 'clip-place'), stage = press('', tap, 'clip-stage'), canvas = node('canvas'), marks = node('span', 'clip-steps');
   const sheet = document.createElement('canvas'), pen = canvas.getContext('2d')!;
-  let now = 0, part = open(list[0]), view: ReturnType<typeof clipView> | undefined, at = 0, last = 0, drawn = -1, step = 0, scale = 1, running = 0, rest = false, seen = false;
+  let now = 0, part = open(list[0]), view: ReturnType<typeof clipView> | undefined, at = 0, last = 0, drawn = -1, step = 0, scale = 1, running = 0, rest = false, seen = false, art: Art | undefined, live: Board | undefined;
   marks.append(node('i'), node('i'), node('i')); marks.setAttribute('aria-hidden', 'true'); stage.append(canvas, marks);
+  const turns = () => !!phase && part.clip.id in TURNS;
   const choose = (i: number) => { now = i; part = open(list[i]); chosen(list[i]); start(); };
   if (list.length > 1 && list[0][1]) {
     const names = node('div', 'clip-names');
     names.append(...list.map(([, name], i) => press(name!, () => choose(i)))); box.append(names);
   }
-  box.append(stage);
+  place.append(stage); box.append(place);
+  /** The board of the clip is the player's now: the gold bar takes the last picture of the clip away. */
+  function act(): void {
+    if (live || !view || !art || !turns()) return; const { id } = part.clip;
+    live = yourTurn({ id, art, sheet, show: () => paint(), still, done: () => { markTried(id); phase!('done', id); } });
+    stage.inert = true; place.append(live.box); live.fit(zoomed); rest = false; say(); phase!('turn', id); run(); place.scrollIntoView({ block: 'nearest' }); // on a small phone "Try it" can stand below the picture
+  }
 
   function draw(t: number, posed = false): void {
     if (!view) return;
-    view.renderAt(t, posed); pen.imageSmoothingEnabled = false; pen.drawImage(sheet, 0, 0, canvas.width, canvas.height);
+    view.renderAt(t, posed); paint();
   }
+  function paint(): void { pen.imageSmoothingEnabled = false; pen.drawImage(sheet, 0, 0, canvas.width, canvas.height); }
+  let zoomed = 1;
   /** One art pixel is a whole number of screen pixels. A narrow phone has no room for that: there the picture is drawn double and the browser makes it smaller. */
   function fit(): void {
     const page = stage.closest('.fg-folio'), dpr = devicePixelRatio || 1; if (!page || !stage.clientWidth) return;
@@ -93,29 +111,30 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void, c
     const room = Math.min(stage.clientWidth + 6, Math.max(241, spare * WIDTH / part.high));
     const whole = Math.max(1, Math.floor(room * dpr / WIDTH)) / dpr, soft = whole < 1 && whole < .85 * Math.min(1, room / WIDTH), zoom = soft ? Math.min(1, room / WIDTH) : whole;
     canvas.style.width = `${WIDTH * zoom}px`; canvas.style.height = `${part.high * zoom}px`; stage.style.height = `${part.high * zoom + (still() ? 28 : 0)}px`;
-    scale = soft ? 2 : 1; canvas.toggleAttribute('data-soft', soft);
-    if (canvas.width !== WIDTH * scale || canvas.height !== part.high * scale) { canvas.width = WIDTH * scale; canvas.height = part.high * scale; show(); }
+    scale = soft ? 2 : 1; canvas.toggleAttribute('data-soft', soft); zoomed = zoom; live?.fit(zoom);
+    if (canvas.width !== WIDTH * scale || canvas.height !== part.high * scale) { canvas.width = WIDTH * scale; canvas.height = part.high * scale; if (live) paint(); else show(); }
   }
   /** Draw the moment that the clip is at. */
   function show(): void { if (still()) draw(stillsOf(part.script)[step], true); else if (rest && at === 0) draw(stillsOf(part.script)[2], true); else draw(at); drawn = -1; }
   function say(): void {
-    const calm = still(); marks.hidden = !calm; [...marks.children].forEach((m, i) => m.toggleAttribute('data-on', i === step)); stage.toggleAttribute('data-rest', rest && !calm);
+    const calm = still(); marks.hidden = !calm; marks.toggleAttribute('data-off', !!live); [...marks.children].forEach((m, i) => m.toggleAttribute('data-on', i === step)); stage.toggleAttribute('data-rest', rest && !calm);
     stage.setAttribute('aria-label', calm ? `${part.clip.name}, picture ${step + 1} of 3. Next picture` : `${rest ? 'Play' : 'Stop'} the ${part.clip.name} clip`);
     box.querySelectorAll('.clip-names button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === now)));
   }
   function tap(): void {
-    if (still()) { step = (step + 1) % 3; show(); say(); return; }
+    if (still()) { if (step === 2 && turns()) { act(); live?.focus(); return; } step = (step + 1) % 3; show(); say(); return; }
     rest = !rest; say(); run();
   }
   /** Play the chosen clip from its first picture. */
   function start(): void {
-    at = step = 0; rest = false; view = undefined; say(); fit();
-    const mine = part; void artFor(picturesOf(mine.clip)).then(a => { if (part !== mine) return; view = clipView(sheet, mine.script, a); fit(); show(); run(); }, () => { if (box.isConnected) fail(); });
+    live?.close(); live = art = undefined; stage.inert = false; at = step = 0; rest = false; view = undefined; say(); fit(); phase?.('clip', part.clip.id);
+    const mine = part; void artFor(picturesOf(mine.clip)).then(a => { if (part !== mine) return; art = a; view = clipView(sheet, mine.script, a); fit(); show(); run(); }, () => { if (box.isConnected) fail(); });
   }
   function run(): void { if (!running && seen && view && !rest && !still()) { last = performance.now(); running = requestAnimationFrame(tick); } }
   function tick(now: number): void {
     running = 0; if (!view || !seen || rest || !box.isConnected || still()) return;
-    at += Math.min(100, now - last); last = now;
+    const gone = Math.min(100, now - last); if (live) { if (gone >= STEP) { last = now; live.tick(gone); } running = requestAnimationFrame(tick); return; }
+    at += gone; last = now; if (turns() && at >= part.clip.ms - WIPE) { act(); if (live) return; }
     if (at >= part.clip.ms * PASSES) { at = 0; rest = true; show(); say(); return; }
     const frame = Math.floor(at / STEP); if (frame !== drawn) { drawn = frame; draw(frame * STEP); }
     running = requestAnimationFrame(tick);
@@ -123,27 +142,47 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void, c
   // Both observers end with the page: they hold nothing but the box.
   new IntersectionObserver(all => { seen = all.at(-1)!.isIntersecting; run(); }).observe(stage);
   new ResizeObserver(fit).observe(box);
-  start(); return { box, choose };
+  start(); return { box, choose, turns, act, again: () => live?.again(), focus: () => live?.focus() };
 }
 
-/** Put the clip of an entry on its finished page. A page about the rival's side never says "your", so there a page with "Your pawns" and "Your King" keeps the small board. "Try it" shows the small board of the page, and "Watch demo" on that board shows the clip again. */
-export function lesson(entry: Entry, page: HTMLElement, still: () => boolean, rival = false): void {
+/** The clips of a page that the player can do. */
+const doable = (entry: Entry) => clipsOf(entry).map(([id]) => id).filter(id => id in TURNS);
+/** The page after this one: the item that builds on it, or the first one after that which the player has not done. */
+export function nextPage(clip: string, entries: readonly Entry[], done = tried): string {
+  const first = TURNS[clip].next; let id = first;
+  for (let i = 0; i < entries.length; i++) { const entry = entries.find(e => e.id === id), clips = entry ? doable(entry) : []; if (!clips.length || !clips.every(done)) return id; id = TURNS[clips.at(-1)!].next; }
+  return first;
+}
+
+/** Put the clip of an entry on its finished page. A page about the rival's side never says "your", so there a page with "Your pawns" and "Your King" keeps the small board. "Try it" shows the small board of the page, and "Watch demo" on that board shows the clip again. With `open`, the player tries it on the board of the clip, and "Next" opens another page. */
+export function lesson(entry: Entry, page: HTMLElement, still: () => boolean, rival = false, open?: (entry: string | undefined) => void, entries: readonly Entry[] = []): void {
   const { id } = entry, clips = clipsOf(entry); if (!clips.length || rival && clips.length > 1) return;
   const body = page.querySelector<HTMLElement>('.fg-detail-body')!, copy = body.querySelector('.fg-copy')!, demo = body.querySelector<HTMLElement>('.fg-demo')!, notes = copy.querySelector('.fg-notes');
-  let ready = true; // without its pictures the page keeps the small board, and "Watch demo" plays on that board
+  let ready = true, index = 0; // without its pictures the page keeps the small board, and "Watch demo" plays on that board
   const words = page.querySelector('.fg-headline')!.lastChild as Text, own = words.data; let said = clips[0][2] ?? own;
   const watch = (on: boolean) => { page.toggleAttribute('data-clip', on); words.data = on ? said : own; page.scrollTop = 0; };
-  const go = press('Try it', () => { watch(false); demo.querySelector<HTMLElement>('.fg-board [tabindex="0"]')?.focus({ preventScroll: true }); }, 'clip-try');
+  const go = press('Try it', () => { if (view.turns()) { view.act(); return; } watch(false); demo.querySelector<HTMLElement>('.fg-board [tabindex="0"]')?.focus({ preventScroll: true }); }, 'clip-try');
   // The words of the page stand below the clip: the picture says it first.
   const line = page.querySelector('.fg-headline')!, cost = id.startsWith('power/') && page.querySelector('.fg-cost'); if (cost) line.prepend(cost, ' ');
-  copy.append(line, ...copy.querySelectorAll('.fg-missing')); copy.after(go);
+  copy.append(line, ...copy.querySelectorAll('.fg-missing'));
   if (id.startsWith('piece/')) page.prepend(copy.querySelector('.fg-identity')!);
   if (notes) { const rules = node('details', 'clip-rules'); rules.append(node('summary', '', 'Full rules'), notes); body.append(rules); }
   demo.addEventListener('click', event => {
     const play = (event.target as HTMLElement).closest('.fg-play'); if (!ready || !play || !/^(Watch demo|Replay)$/.test(play.textContent!)) return;
     event.stopImmediatePropagation(); watch(true); go.focus({ preventScroll: true });
   }, true);
-  body.before(player(clips, still, () => { ready = false; watch(false); }, ([, , line]) => { words.data = said = line ?? own; }).box); watch(true);
+  // One place under the words: "Try it", then "Watch again", then the two ways on. Its height never changes.
+  const slot = node('div', 'clip-go'), acts = DO && !rival && !!open && doable(entry).length > 0; slot.append(go); copy.after(slot);
+  const mark = () => page.toggleAttribute('data-tried', acts && doable(entry).every(tried));
+  function phase(now: Phase, clip: string): void {
+    const held = slot.contains(document.activeElement) || now === 'done' && !!document.activeElement?.closest('.turn-board'); if (now !== 'done') mark(); // while the board shows its own mark, the name has none
+    const again = press(now === 'done' ? 'Again' : 'Watch again', () => { if (now === 'done') { view.again(); phase('turn', clip); } else view.choose(index); }, 'clip-quiet');
+    const more = clips.findIndex(([part], i) => i > index && part in TURNS), next = press('Next', () => { if (more > 0) view.choose(more); else { const to = nextPage(clip, entries); open!(to === 'match' ? undefined : to); } }, 'clip-try');
+    slot.toggleAttribute('data-two', now === 'done'); slot.replaceChildren(...now === 'clip' ? [go] : now === 'turn' ? [again] : [again, next]); if (held && now === 'turn') view.focus(); else if (held) (now === 'done' ? next : go).focus({ preventScroll: true });
+    if (now === 'done') slot.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' });
+  }
+  const view = player(clips, still, () => { ready = false; watch(false); }, ([part, , line]) => { index = clips.findIndex(([c]) => c === part); words.data = said = line ?? own; }, acts ? phase : undefined);
+  body.before(view.box); mark(); watch(true);
 }
 
 /** What a player asks about a match: lines, and one clip that shows the line that the player taps. Paper has the lines alone. */
