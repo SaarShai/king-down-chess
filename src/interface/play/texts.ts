@@ -432,7 +432,7 @@ export const panelText = {
     ? `Both players get ${names.slice(0, 3).join(', ')} and ${names[3]}.`
     : `${names.length} cards in the deck.`,
   cardPoolLock: 'Add a card before you remove a locked card.',
-  send: 'Send link', byName: 'Invite by name', back: 'Back', loading: 'Opening online play…', onlineFailed: 'Online play cannot load. Check your connection and try again.',
+  send: 'Send link', byName: 'Invite by name', back: 'Back', loading: 'Opening online play…', onlineFailed: 'Online play cannot load. Check your connection and try again.', siteData: 'Online play needs this browser to allow site data.',
 } as const;
 /** The same board step for a solo game and each online seat (owner playtest 90). */
 export const arrangeText = {

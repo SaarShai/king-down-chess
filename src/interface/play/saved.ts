@@ -18,7 +18,7 @@ import { toFen } from '../../rules/setup';
 import type { Pace } from '../../render/PaintedView';
 import { DraftTurn } from './turn';
 import { savedArrangement, type Arrangement, type ArrangementRecord } from './arrange';
-import { pieces, text } from './texts';
+import { panelText, pieces, text } from './texts';
 import { readClock, type SoloClockState } from './solo-clock';
 
 type Save = SharedSave & { arrangement?: ArrangementRecord };
@@ -105,6 +105,13 @@ function restore(game: Game, staged: number, player: Color): DraftTurn {
     draft.stage(move);
   }
   return draft;
+}
+
+/** The line when online play cannot load (Home and the Friend panel). Blocked site data, local or session, stops it, not the connection. */
+export function onlineFailedLine(): string {
+  let blocked = readStored().kind === 'blocked';
+  try { sessionStorage.getItem(SAVE_KEY); } catch { blocked = true; }
+  return blocked ? panelText.siteData : panelText.onlineFailed;
 }
 
 /** Read and sort the stored data. Call it again at each press: another tab can change the data. */

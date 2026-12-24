@@ -15,7 +15,7 @@ import { levelPill } from './level-pill';
 import { ms } from './motion';
 import { at, burst, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
 import { previewRules, cardLocked, changeDraft, customSetupEnabled, DOUBLE_KINDS, FAIR_BAND_CARDS, kingChoices, rollBotKing, mvpOptions, mvpPanel, onlinePanelOptions, poolLetters, poolLocked, restorePanel, selectCard, selectPiece, shownKing, type GameOptions, type NewGameDraft, type PanelMemory } from './new-game';
-import { hasCards, hasPowers, typeOfFlags, type GameType } from './saved';
+import { hasCards, hasPowers, onlineFailedLine, typeOfFlags, type GameType } from './saved';
 import { FIRST_DEAL } from '../../first-deal';
 import { powerMark } from './power-mark';
 import { kingPortrait } from './king-portrait';
@@ -757,7 +757,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
         // "Play the computer" in the sign-in recovery view: the Computer side of the switch, with Start game.
         signInSheet(sheet, { ...host, playComputer: () => modes.querySelector<HTMLElement>('[role="radio"]')?.click() }, { kind: 'person' }, named);
       }
-    } catch { if (current()) status.textContent = panelText.onlineFailed; }
+    } catch { if (current()) status.textContent = onlineFailedLine(); }
     finally { if (current()) busy = false; }
   }
 

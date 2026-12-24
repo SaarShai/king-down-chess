@@ -78,7 +78,7 @@ import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheet
 import { at, burst, castIn, closeIn, ease, edgeLight, hold, later, onFrame, pulse, reducedMotion, seal, SEAL_MS, setFxMotion, setVibration as setFxVibration, setPauseHook, shake, sound as cue, Spring, startFx, streak, strike, tween, type Effect } from './fx';
 import { dailyBarRoom, gameLayout, historyPanelBox, panelBox, type Form } from './layout';
 import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, type ReaderModel } from './reader';
-import { answerOffer, beforeNewGame, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
+import { answerOffer, beforeNewGame, onlineFailedLine, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, firstSquare, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
 import { movesPlayed } from './move-count';
 import { countGame, loadProgress, markTried, newArmyIsNews, notePlayed, noteSetup, resultOffer } from './progress';
@@ -491,9 +491,7 @@ const art: Art = {
 let people: OnlineHost | undefined, peopleReady: Promise<OnlineHost> | undefined, onlineActive = false, onlineState: PeopleState | undefined;
 let peopleStatus: 'checking' | 'ready' | 'failed' = 'checking', accountNote = '';
 const peopleLoadError = 'Online play cannot load. Check your connection and try again.';
-// Blocked site data, not the connection, stops online play: say what helps.
-const peopleStorageError = 'Online play needs this browser to allow site data.';
-const peopleError = () => readStored().kind === 'blocked' ? peopleStorageError : peopleLoadError;
+const peopleStorageError = panelText.siteData, peopleError = onlineFailedLine;
 const signInRetry = 'Sign-in does not finish. Try again.';
 let homePoll: ReturnType<typeof runPoll> | undefined;
 let enteredHomeAt = Date.now();
