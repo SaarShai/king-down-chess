@@ -9,32 +9,39 @@ import type { SearchOptions } from '../../ai/search';
 import type { SkillName } from '../../ai/skill';
 import { FIRST_DEAL } from '../../first-deal';
 import type { Game } from '../../game';
-import { TAG_POWER } from '../../rules/engine';
-import type { CardName } from '../../rules/rules';
+import { fnv1a, mulberry32 } from '../../gauntlet/rng';
 import { botOf } from './bot-switch';
 import { roadPlan } from './crowns/strength';
 import { battleAt } from './first/battle';
+import { TAG_POWER } from '../../rules/engine';
+import type { CardName } from '../../rules/rules';
 
 /** The Bot's options for his next action. */
 export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, boss?: BossPolicy): SearchOptions {
   const on = botOf(game);
   if (boss || skill !== 'beginner' || !on.length) return levelOptions(game, skill, timeMs, boss);
-  if (on.includes('battle')) return battleOptions(game);
-  const away = on.includes('easy') ? easyAway(game) : 0;
-  const plan = away ? roadPlan({ lo: 'beginner', hi: 'beginner', rate: 0, away }, game).options : levelOptions(game, skill, timeMs);
+  if (on.includes('battle') && !game.backRank) return battleOptions(game); // a dealt army is never a battle, whatever a damaged save says
+  const plan = on.includes('easy') ? easyOptions(game, timeMs) : levelOptions(game, skill, timeMs);
   return on.includes('hold') && game.rules.hands[game.pos.turn].length ? only(game, plan, m => !m.power || !HELD.includes(TAG_POWER[m.power])) : plan;
 }
 
 /**
- * Switch `easy`: a beginner wins about one match in three against Friendly. He looks away on this share of his turns: he
- * overlooks more, but he throws nothing away. Before it, scripted beginners won 18% with the first army and 30% with powers.
- * With dealt armies of pieces only they won 40%, so there he stays as he was.
+ * Switch `easy`: a beginner wins about one match in three against Friendly. On this share of his turns a slip of his may
+ * cost up to `slip` centipawns: about once in a match he overlooks a Rook, a Beast or a smaller piece. He still never puts a piece
+ * where a plain capture takes it, and he sees every take-back and every attack on his Queen (then the plan is not `gentle`).
+ * With the first army he is Focused until turn `calm`: Friendly answers e2-e4 with a free Pawn, and that looks like a gift.
+ * Dealt armies of pieces only were easy enough, so there he stays as he was.
  */
-export const EASY_AWAY = Object.freeze({ first: .4, powers: .2 });
+export const EASY = Object.freeze({ first: .6, powers: .15, slip: 560, calm: 2 });
 
-function easyAway({ backRank, rules }: Game): number {
-  if (rules.hands.some(hand => hand.length)) return 0; // switch `hold` is enough there
-  return rules.kings.some(Boolean) ? EASY_AWAY.powers : backRank === FIRST_DEAL ? EASY_AWAY.first : 0;
+function easyOptions(game: Game, timeMs?: number): SearchOptions {
+  const { backRank, context, pos, rules } = game, plan = levelOptions(game, 'beginner', timeMs), { candidates } = plan;
+  const powers = rules.kings.some(Boolean), first = !powers && backRank === FIRST_DEAL && !rules.hands.some(hand => hand.length);
+  if (first && game.history.length < 2 * EASY.calm) return levelOptions(game, 'casual', timeMs);
+  const share = powers ? EASY.powers : first ? EASY.first : 0;
+  // One roll for each position, the same after a reload.
+  if (!candidates?.gentle || mulberry32(fnv1a(`easy|${context.positionKey(pos)}`))() >= share) return plan;
+  return { ...plan, candidates: Object.freeze({ ...candidates, careless: EASY.slip, margin: EASY.slip }) };
 }
 
 /**

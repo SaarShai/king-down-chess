@@ -4,14 +4,14 @@ import { materialLead } from '../../ai/bot-sight';
 import { FIRST_DEAL } from '../../first-deal';
 import { Game } from '../../game';
 import { mulberry32 } from '../../gauntlet/rng';
-import { TAG_POWER } from '../../rules/engine';
 import type { Rules } from '../../rules/rules';
 import { gameJSON, type Save } from '../../screen/save';
-import { gameBotOptions, BATTLE_BOT, EASY_AWAY, HELD } from './bot-match';
+import { gameBotOptions, BATTLE_BOT, EASY, HELD } from './bot-match';
 import { BATTLE_NOW, MATCH_NOW, beginBot, botOf, keepBot } from './bot-switch';
 import { BATTLES, FIRST_BATTLE, battleGame } from './first/battle';
 import { readStored, rulesOf, SaveWriter, snapshot, type Prefs } from './saved';
 import { DraftTurn } from './turn';
+import { TAG_POWER } from '../../rules/engine';
 
 const store = () => {
   const data = new Map<string, string>();
@@ -65,6 +65,12 @@ describe('the switches of a match', () => {
     expect(gameBotOptions(yesterday, 'beginner')).toEqual(levelOptions(yesterday, 'beginner'));
     expect(snapshot(new DraftTurn(yesterday))).not.toHaveProperty('bot');
   });
+  it('never plays the battle Bot in a full match, whatever a damaged save says', () => {
+    walk(match(), 6, game => {
+      keepBot(game, ['easy', 'hold']); const plan = gameBotOptions(game, 'beginner');
+      keepBot(game, ['battle', 'easy', 'hold']); expect(gameBotOptions(game, 'beginner')).toEqual(plan);
+    }, 30);
+  });
   it('leaves out what it does not know', () => {
     const game = match();
     for (const saved of [undefined, null, 'battle', { battle: true }, ['later'], [7]]) { keepBot(game, saved); expect(botOf(game)).toEqual([]); }
@@ -96,30 +102,36 @@ describe('the short battle', () => {
 
 describe('a match that a beginner can win', () => {
   const share = (start: () => Game, seeds: number[]) => {
-    let turns = 0, away = 0;
+    let turns = 0, careless = 0;
     for (const seed of seeds) walk(start(), seed, game => {
-      const plan = levelOptions(game, 'beginner');
       keepBot(game, ['easy']);
-      const now = gameBotOptions(game, 'beginner');
-      if (!plan.candidates) { expect(now).toEqual(plan); return; } // far ahead he ends the match, as before
-      turns++;
-      if (now.candidates!.margin === plan.candidates.margin && JSON.stringify(now.rootMoves) === JSON.stringify(plan.rootMoves)) { expect(now).toEqual(plan); return; }
-      away++;
-      for (const move of now.rootMoves ?? []) expect(game.legal).toContain(move);
-      expect(now.rootMoves === undefined || now.rootMoves.length > 0).toBe(true);
-    }, 80);
-    return away / turns;
+      const plan = levelOptions(game, 'beginner'), now = gameBotOptions(game, 'beginner');
+      if (start === match && game.history.length < 2 * EASY.calm) { expect(now).toEqual(levelOptions(game, 'casual')); return; } // no gift in the opening
+      if (plan.candidates?.gentle) turns++;
+      if (!now.candidates?.careless) { expect(now).toEqual(plan); return; }
+      careless++;
+      expect(plan.candidates?.gentle).toBe(true); // never when he can take back, his Queen is attacked or he ends the match
+      expect(now).toEqual({ ...plan, candidates: { ...plan.candidates, careless: EASY.slip, margin: EASY.slip } });
+    }, 60);
+    return careless / turns;
   };
-  it('looks away on some turns with the first army and with powers, and never with a dealt army of pieces', () => {
+  it('is careless on a share of his turns with the first army and with powers, and never with a dealt army of pieces', () => {
     const powers = () => match(rulesOf('powers', [{ king: 'Mud', power: 'Leap' }, { king: 'Shadow', power: 'Darkness' }], [[], []]));
     const dealt = () => new Game('RNBQKBNR', rulesOf('pieces', [null, null], [[], []]));
-    // A turn on which he looks away can still have the plan of Friendly: then he had nothing to overlook.
-    for (const [start, away] of [[match, EASY_AWAY.first], [powers, EASY_AWAY.powers]] as const) {
-      const seen = share(start, [1, 2]);
-      expect(seen).toBeGreaterThan(0); expect(seen).toBeLessThan(away + .1);
+    for (const [start, wanted] of [[match, EASY.first], [powers, EASY.powers]] as const) {
+      const seen = share(start, [1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(seen).toBeGreaterThan(wanted - .15); expect(seen).toBeLessThan(wanted + .15);
     }
     expect(share(dealt, [1])).toBe(0);
   }, 30_000); // a full test run shares the processor
+  it('always sees that he can take back a Queen', () => {
+    const line = 'h2-h3 c7-c6 Nc1-d3 c6-c5 Nd3xc5 Nc8-d6 Nc5-a4 Nd6-c4 Na4-c3 Nc4-d6 a2-a4 Ad8-c7 e2-e3 b7-b5 Nc3xb5 Nd6xb5 a4xb5 d7-d6 b2-b3 Ac7-d7 Bf1-e2 Rb8-d8 Qa1-a4 Qa8-d5 Qa4xa7 Qd5-c5 Qa7xc5';
+    const game = match(), find = (lan: string) => game.legal.find(m => game.context.toLan(game.pos, m) === lan);
+    for (const lan of line.split(' ')) game.play(find(lan)!);
+    keepBot(game, ['easy']);
+    expect(gameBotOptions(game, 'beginner')).toEqual(levelOptions(game, 'beginner'));
+    expect(gameBotOptions(game, 'beginner').rootMoves ?? game.legal).toContain(find('d6xc5'));
+  });
 });
 
 describe('the cards of Friendly', () => {

@@ -79,7 +79,7 @@ export function crownOffer(game: Game, ask: CrownAsk): number | null {
   if (game.history.at(-1)?.pos.turn === bot) return null; // in the middle of his own turn
   const starts = turnStarts(game, bot), turn = starts.length;
   if (turn < YIELD_FROM || (askedAt !== undefined && turn < askedAt + YIELD_AGAIN)) return null;
-  const late = turn >= BATTLE_LATE.from && botOf(game).includes('battle');
+  const late = turn >= BATTLE_LATE.from && !game.backRank && botOf(game).includes('battle');
   const limit = late ? BATTLE_LATE : { behind: YIELD_BEHIND, score: YIELD_SCORE };
   let behind = 0;
   while (behind < turn && materialLead(starts[turn - 1 - behind], bot) <= -limit.behind) behind++;
