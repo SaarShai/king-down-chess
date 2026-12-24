@@ -3150,9 +3150,8 @@ function update() {
     if (coin) {
       res.control.dataset.coin = coin.state;
       const count = left == null ? text.unlimited : `${left} left`;
-      const cost = res.key && res.key !== 'mirrorb' && res.side === player && !spent && draft.armed !== res.key
-        ? (game.rules.markFree && isMarkTag(res.key) ? 'Free' : '') : '';
-      res.control.querySelector('small')!.textContent = coin.state === 'always' ? text.alwaysOnShort : cost ? `${cost} · ${count}` : count;
+      // Saar removed "Free" and "Always on": a power without a count is always on; its rule says so when read.
+      res.control.querySelector('small')!.textContent = coin.state === 'always' ? '' : count;
       markUses(res.control, left, spentNow);
     } else {
       res.control.querySelector('.play-card-state')!.textContent = spent ? readingBText.used : '';
@@ -3165,7 +3164,7 @@ function update() {
         : costTag(draft.legal.filter(move => move.via === 'mirrorb'), game.rules));
     }
     const cost = res.control.dataset.cost;
-    const description = spent ? text.spent : notNow ? readingBText.notNow : cost === 'free' ? 'Free. You can still move.'
+    const description = spent ? text.spent : notNow ? readingBText.notNow : cost === 'free' ? 'You can still move.'
       : cost === 'copy' ? 'Cost follows the copied card.' : '';
     if (description) res.control.setAttribute('aria-description', description);
     else res.control.removeAttribute('aria-description');
@@ -3624,7 +3623,7 @@ function declinedByMove(state: PeopleState) {
 }
 /** Announce the goal only when it is the active instruction. */
 function turnWords(state: string | null) {
-  return detail.querySelector('.play-goal') ? `${text.openingGoal}. ${armyNews ? text.newArmy : text.goalHelp}` : state;
+  return detail.querySelector('.play-goal') ? `${text.openingGoal} ${text.newArmy}` : state;
 }
 /** The small turn state of the B reader (design section 4, column "Turn state"). */
 function turnState(mine: boolean, code: number): string {
@@ -3768,7 +3767,7 @@ function readerModel(looking?: number): ReaderModel {
       m.secondary = [line('play-instruction play-goal battle-line', `“${fight.line}”`)];
     } else if (idle && !gauntletActive && !trySpotlight && m.state === text.ready && fresh()) {
       m.title = text.openingGoal;
-      m.secondary = [line('play-instruction play-goal', armyNews ? text.newArmy : text.goalHelp)];
+      m.secondary = armyNews ? [line('play-instruction play-goal', text.newArmy)] : [];
     } else {
       const opening = form === 'wide' ? 'Select a piece for moves. Hold it for its rule.'
         : 'Tap for moves. Hold a piece for its rule.';
@@ -4092,7 +4091,7 @@ function updateTurnSlip() {
       controls.setSlip(cost ? `${active.name} · ${cost}` : active.name, armedStep(moves, draft.now, selected, player), cancel);
       return;
     }
-    const budget = cost === 'Free + move' ? 'Free. You can still move' : cost || (active.card != null ? 'Uses your move' : active.name);
+    const budget = cost === 'Free + move' ? 'You can still move' : cost || (active.card != null ? 'Uses your move' : active.name);
     controls.setSlip(budget, '', cancel);
   } else {
     const { title, detail } = stagedSlip(draft);

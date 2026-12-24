@@ -439,6 +439,8 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
       }
       quick.append(cast);
     } else if (!lesson) quick.setAttribute('aria-describedby', 'home-match');
+    // Halfway through the exercises PLAY still names where it goes (lead and Saar's brief, 24 December).
+    if (d.playOpens === 1) quick.querySelector('[data-button-label]')?.append(el('small', 'home-quick-next', 'Beast exercise'));
     quick.prepend(el('span', 'play-gold'));
     newGame.classList.add('table-secondary');
     newGame.setAttribute('aria-label', text.newGame + ', ' + detail);

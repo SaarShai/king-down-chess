@@ -508,3 +508,6 @@
     .play-game .play-result .result-simple .result-tools .table-icon { display: none; }
   }
 } }
+
+/* Halfway through the exercises, a quiet line under PLAY names the next one. */
+.home-quick .home-quick-next { display: block; margin-top: 2px; font: 700 clamp(.8rem, 3.4vw, 1rem)/1 var(--font-reading); letter-spacing: .06em; text-transform: none; opacity: .82; }

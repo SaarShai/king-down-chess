@@ -373,7 +373,8 @@
     .play-game[data-layout=portrait][data-state=ready]:has(.spell-page):not([data-history-open=true]) {
       & > .play-own { visibility: visible; }
       /* The page starts just under the board's ledge: the words' place alone is too low for a rule. */
-      & > .play-reader:not([data-floating=true]) { top: calc(var(--paper-top) - 26px); height: calc(var(--hand-y) - var(--paper-top) + 20px); }
+      & > .play-reader:not([data-floating=true]) { top: calc(var(--paper-top) - 18px); height: calc(var(--hand-y) - var(--paper-top) + 12px); }
+      & .play-detail .spell-page { padding-block: 3px; }
     }
   }
   /* On a short phone there is no room for both: the hand stays under an opened card as a row of small paintings. */
@@ -392,6 +393,9 @@
     & > .play-reader:not([data-floating=true]) { height: calc(var(--turn-top,var(--commit-y)) - var(--paper-top) - var(--strip) - 20px); }
   } }
 } }
+
+/* A power with no count is always on: its empty count line takes no room. */
+.play-game .play-power-copy small:empty { display: none; }
 
 /* The held piece floats above the finger. On a legal square the caption stands above the board, outside it. */
 .drag-held {

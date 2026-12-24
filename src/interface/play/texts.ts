@@ -62,7 +62,7 @@ export function rematchLine(rematch: Rematch, seat: Color): string {
 }
 export const text = {
   guide: 'Guide', signIn: 'Sign in', settings: 'Settings', settingsLabel: 'Settings',
-  openingGoal: 'Your turn · Checkmate wins', goalHelp: 'Attack their king so no move can save it.',
+  openingGoal: 'Checkmate their king to win.', goalHelp: 'Attack their king so no move can save it.',
   newArmy: 'A new army every match. Both sides are the same. Tap a piece to see its move.',
   homeLabel: 'Home', backTo: (place: string) => `Back to ${place}`, kings: 'Kings', cards: 'Cards', rules: 'Rules',
   yourCards: 'Your cards', cardsLeft: (n: number) => `${n} ${n === 1 ? 'card' : 'cards'} left`, unlimited: 'Unlimited', yourGames: 'Your games', showAllGames: 'Show all games',
