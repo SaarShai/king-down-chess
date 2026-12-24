@@ -24,12 +24,13 @@ const newGame = () => ({ history: [], status: 'playing', backRank: 'RNBQKBNR', p
 function page() {
   const puzzleCode = gate(), boardCode = gate(), pictures = gate();
   const match = newGame(), puzzle = newGame(), fresh = newGame();
+  const clicks = new Set<(event: object) => void>();
   const home = node({ remove() { on.home = null; } }), on: { home: any } = { home };
   const at: any = {
     starting: 0, generation: 0, gauntletActive: false, gauntletPrompt: null, gauntletOpen: 0, gauntletRun: null, gauntletKeep: null, openingPractice: undefined,
     liveGame: false, inMemory: () => at.liveGame, onlineActive: false, trySpotlight: null, thinking: false, ended: false, setup: 'pieces', level: 'club', player: 0, coords: true, inApp: false,
     boardStyle: 'paper', pieceView: 'figures', cursor: 0, board: undefined, boardCode: undefined, screen: undefined, game: newGame(), draft: soft,
-    document: { body: { dataset: { page: 'home' } }, querySelector: () => null }, location: { href: 'https://kingdown.test/' }, history: { state: null, replaceState() {} },
+    document: { body: { dataset: { page: 'home' } }, querySelector: () => null, addEventListener: (_: string, hear: any) => { clicks.add(hear); }, removeEventListener: (_: string, hear: any) => { clicks.delete(hear); } }, location: { href: 'https://kingdown.test/' }, history: { state: null, replaceState() {} },
     shell: { route: { place: 'play' }, go(next: { place: string }) { this.route = next; } },
     root: { querySelector: (name: string) => name === '.play-home' ? on.home : null, querySelectorAll: () => [], append() {}, replaceChildren() { on.home = null; } },
     el: () => node(), DraftTurn: class { legal = []; steps = []; position = { board: [], turn: 0 }; }, startOf: () => fresh, firstSquare: () => 0, cpu: () => 1, cards: () => false,
@@ -54,13 +55,15 @@ function page() {
     Continue(memory = false) { real.homeTap(press); real.resumeGame(button, memory); return match; },
     Play() { real.homeTap(press); void real.start(undefined, button, { ...newGame(), setup: 'pieces', level: 'club', sideChoice: 'light', options: {}, player: 0 }, { quick: true }); return fresh; },
   };
+  /** A press on the page: each listener that waits for one hears it. */
+  const click = (button: object) => { for (const hear of [...clicks]) hear({ target: { closest: () => button } }); };
   /** One board stands, Home has gone, and the puzzle's title and its missing save never meet a match. */
   const stands = (game: object) => {
     expect(at.game === match ? 'the match' : at.game === fresh ? 'a new game' : at.game === puzzle ? 'the puzzle' : 'nothing').toBe(game === match ? 'the match' : game === fresh ? 'a new game' : 'the puzzle');
     expect({ home: !!on.home, starting: at.starting, puzzle: at.gauntletActive, title: at.gauntletPrompt, seal: at.screen.dataset.seal, page: at.document.body.dataset.page, route: at.shell.route })
       .toEqual({ home: false, starting: 0, puzzle: game === puzzle, title: game === puzzle ? 'Checkmate in one.' : null, seal: game === puzzle ? 'finish' : undefined, page: 'game', route: { place: 'game' } });
   };
-  return { at, real, taps, stands, puzzle, puzzleCode, boardCode, pictures };
+  return { at, real, taps, stands, puzzle, puzzleCode, boardCode, pictures, button, click, clicks, on };
 }
 
 const steps = ['puzzleCode', 'boardCode', 'pictures'] as const;
@@ -130,6 +133,20 @@ it('lets one board stand when the player presses an exercise and Continue', asyn
   const after = page(); // The exercise has the page, and its pictures still load.
   open(after); after.boardCode.open(); await settle(); after.taps.Continue();
   for (const p of [before, after]) { p.boardCode.open(); await settle(); p.pictures.open(); await settle(); p.stands(p.puzzle); }
+});
+
+it('yields a Continue that still waits to a newer press on another control, and to nothing else', async () => {
+  const other = (disabled: string | null) => node({ getAttribute: () => disabled });
+  const newer = page(); newer.taps.Continue(); newer.click(other(null));
+  newer.boardCode.open(); await settle(); newer.pictures.open(); await settle();
+  expect({ home: !!newer.on.home, page: newer.at.document.body.dataset.page, listeners: newer.clicks.size }).toEqual({ home: true, page: 'home', listeners: 0 });
+  const match = newer.taps.Continue(); await settle(); // The next Continue opens the match.
+  newer.stands(match);
+  for (const press of [(p: ReturnType<typeof page>) => p.click(p.button), (p: ReturnType<typeof page>) => p.click(other('true'))]) {
+    const same = page(), kept = same.taps.Continue(); press(same);
+    same.boardCode.open(); await settle(); same.pictures.open(); await settle();
+    same.stands(kept);
+  }
 });
 
 it('opens a battle at its own level and side, and leaves the choices of the next full match alone', async () => {
