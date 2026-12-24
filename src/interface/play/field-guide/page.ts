@@ -331,7 +331,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   }
   book.append(head);
   const spread = node('div', 'fg-spread'), rail = node('nav', 'fg-rail'), page = node('article', 'fg-folio');
-  if (index === 3) { spread.append(matchPage(pixelArt(), stillDemo)); book.append(spread); return book; }
+  if (index === 3) { spread.append(matchPage(guide.entries, pixelArt(), stillDemo)); book.append(spread); return book; }
   page.tabIndex = 0;
   rail.setAttribute('aria-label', short[index]); book.append(spread);
   const isCard = index === 2;
@@ -404,7 +404,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
       const demo = demoBook(example);
       body.append(demo);
       page.scrollTop = 0;
-      if (clip) lesson(e.id, page, stillDemo);
+      if (clip) lesson(e, page, stillDemo);
       page.querySelector<HTMLButtonElement>('[data-clip] .clip-try, .fg-folio:not([data-clip]) .fg-play')?.focus({ preventScroll: true });
     }, 'fg-expand');
     expand.prepend(diagram(example));
@@ -437,7 +437,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
       copy.querySelector('.fg-headline')!.textContent = 'Step one square. To capture, shoot two squares straight or diagonally forward.';
     }
   }
-  if (clip) lesson(e.id, page, stillDemo);
+  if (clip) lesson(e, page, stillDemo);
   // Each page has a new rail. When the page is in the document, the row of the open entry comes into view in the rail.
   queueMicrotask(() => {
     const row = rail.querySelector('[aria-current="true"]')?.getBoundingClientRect(), box = rail.getBoundingClientRect();

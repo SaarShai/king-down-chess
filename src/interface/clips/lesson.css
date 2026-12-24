@@ -52,14 +52,24 @@
     & .fg-folio:has(> .fg-king) > .fg-power-tabs { order: -1; padding-block: calc(4 * var(--u)); }
     & [data-clip] > .fg-king { display: none; }
     & [data-clip] > .clip > .clip-names { padding-top: 0; }
-    & .clip-match > .clip > .clip-names { padding-top: calc(5 * var(--u)); }
   }
+  /* A high phone keeps the clip in view while the lines move. */
+  @media (min-height: 700px) { & .clip-match > .clip { position: sticky; z-index: 1; top: 0; } }
   @media (max-width: 46em) and (max-height: 660px) {
     & [data-clip] .fg-plate { display: none; }
     & [data-clip] .fg-card-head .fg-identity { padding-block: calc(3 * var(--u)); }
   }
 
-  & .clip-lines li { display: grid; grid-template-columns: calc(26 * var(--u)) minmax(0, 1fr); gap: calc(5 * var(--u)); align-items: center; min-height: calc(27 * var(--u)); padding: calc(2 * var(--u)) 0; border-top-width: var(--u); }
+  & .clip-match > .clip-lines { padding-top: 0; }
+  & .clip-lines li { position: relative; display: grid; grid-template-columns: calc(26 * var(--u)) minmax(0, 1fr); gap: calc(5 * var(--u)); align-items: center; min-height: calc(27 * var(--u)); padding: calc(2 * var(--u)) 0; border-top-width: var(--u); }
+  /* The whole line opens its clip. The line of the clip that plays is gold. */
+  & .clip-lines button { padding: 0; min-height: 0; border: 0; background: none; color: inherit; font: inherit; line-height: inherit; text-align: start; }
+  & .clip-lines li:has(button) { padding-inline-end: calc(14 * var(--u)); }
+  & .clip-lines button::before { content: ''; position: absolute; inset: 0; }
+  & .clip-lines button::after { content: ''; position: absolute; top: calc(50% - 3.5 * var(--u)); right: calc(3 * var(--u)); width: calc(7 * var(--u)); height: calc(7 * var(--u)); background: #a8743e; -webkit-mask: url('../pixel/icons/play.webp') 0 0 / 100% 100% no-repeat; mask: url('../pixel/icons/play.webp') 0 0 / 100% 100% no-repeat; }
+  & .clip-lines li:has([aria-pressed=true]) { background: #facd61; }
+  & .clip-lines [data-icon=''] { grid-template-columns: minmax(0, 1fr); min-height: 44px; padding-inline-start: calc(5 * var(--u)); }
+  & .clip-lines li[data-icon='']::before { display: none; }
   & .clip-lines li::before { content: ''; justify-self: center; width: calc(23 * var(--u)); height: calc(23 * var(--u)); image-rendering: pixelated; }
   & .clip-lines [data-icon=king]::before { background: url('./art/line-king.webp') 50% / contain no-repeat; }
   & .clip-lines [data-icon=fire]::before { background: url('./art/line-fire.webp') 50% / contain no-repeat; }
@@ -71,9 +81,11 @@
   @media (min-width: 46.01em) {
     & .fg-folio:is([data-clip], .clip-match:has(> .clip)) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; }
     & [data-clip] > * { grid-column: 1 / -1; }
-    & [data-clip] > .clip, & .clip-match > .clip { grid-column: 2; width: min(46vw, 560px); margin: calc(8 * var(--u)); align-self: start; }
+    & [data-clip] > .clip, & .clip-match > .clip { grid-column: 2; width: min(46vw, 560px); margin: calc(8 * var(--u)); align-self: start; background: none; }
+    & [data-clip] > :is(.clip, .fg-detail-body) { grid-row: 2; }
+    & [data-clip]:has(> .fg-king) > :is(.clip, .fg-detail-body) { grid-row: 3; }
     & [data-clip] > .fg-detail-body { grid-column: 1; grid-template-columns: minmax(0, 1fr); align-content: start; }
     & [data-clip] > .fg-detail-body > * { grid-area: auto; }
-    & .clip-match > .clip-lines { grid-column: 1; grid-row: 1; align-self: center; }
+    & .clip-match > .clip-lines { grid-column: 1; grid-row: 1; padding-block: calc(8 * var(--u)); }
   }
 }
