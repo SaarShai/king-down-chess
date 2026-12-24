@@ -119,6 +119,15 @@
       & .play-detail .spell-page { grid-template-columns: 24% 1fr; gap: 10px; padding: 5px; height: 100%; }
       & .play-detail .spell-text { gap: 2px; }
     }
+    /* a power's rule stands beside its coin, clear of the hand: the name runs in, and the coin itself closes it */
+    &[data-layout=portrait] .play-reader[data-explaining][data-has-live-info]:not([data-floating=true]) {
+      & .play-narrator:has(.learn-short) > .play-art, & .play-narr-copy > .learn-owner, & .play-narr-tools > .kd-x { display: none; }
+      & .play-narr-copy:has(> .learn-short) {
+        display: block; line-height: 1.15;
+        & > .play-headline { display: inline; margin: 0 6px 0 0; }
+        & > .learn-short { display: inline; line-height: inherit; }
+      }
+    }
     &[data-form=wide][data-state=draft]:has(.turn-page) > .play-reader:not([data-floating=true]) {
       left: calc(var(--tray-x) + var(--side)); right: calc(100% - var(--tray-x) - var(--rail) + var(--disc) + 20px);
     }
