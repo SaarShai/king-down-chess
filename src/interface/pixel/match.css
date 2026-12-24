@@ -13,6 +13,11 @@
   /* Behind the board: night until the valley of the board is there, the drawn title, one square line. */
   & .play-game { background: var(--p-night); }
   & .play-game:not([data-puzzle], :has(.play-board-host[data-engine=papercraft] > .kd-paper-board))::before { content: none; }
+  /* The board draws its valley in blocks after it stands. Until then the night stays: Paper's painting does not show through. */
+  & .play-game:has(.play-board-host[data-court=pixel]) {
+    --art-valley: var(--pixel-valley, none); --art-crossing: var(--pixel-crossing, none); --art-river: var(--pixel-river, none);
+    --art-landing: var(--pixel-landing, none); --art-standard: var(--pixel-standard, none);
+  }
   & .play-game[data-form=wide]::after { margin-top: calc(-3 * var(--u)); height: calc(var(--rail-h) + 67px + 3 * var(--u)); }
   & .play-game[data-form=wide] .play-wordmark { background: var(--px-title) 50% / calc(140 * var(--t)) auto no-repeat; filter: none; color: transparent; }
   & .play-game[data-form=wide] .play-opp::after { height: var(--u); background: #4a1f16; }
