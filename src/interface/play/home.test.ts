@@ -255,3 +255,8 @@ it('Home offers Sign in beside Settings only to a signed-out player of a build w
 it('keeps the full Home and its Practice button under a status note', () => {
   expect(source).toContain('const cover = !hasGame && !rows.length && !offer;');
 });
+
+it('keeps the top buttons of Home clear in the Home Screen app of an iPhone, where iOS fades the top of a page that scrolls', () => {
+  const menus = readFileSync(new URL('./menus.css', import.meta.url), 'utf8'), rule = '@media (display-mode: standalone) { body .play-home:not([data-parting]) { position: sticky; top: 0; } }';
+  expect(menus.indexOf(rule)).toBeGreaterThan(menus.indexOf('.play-home { position: relative; }'));
+});

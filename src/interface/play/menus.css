@@ -390,6 +390,9 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .home-topbar-modes { display: flex; align-items: center; gap: 8px; min-width: 0; }
 /* In every layout the two modes take the top left corner of the window; the account controls keep their place. */
 .play-home { position: relative; }
+/* Opened from an iPhone's Home Screen, iOS fades the top of a page that scrolls, so Intro and Settings looked switched off.
+   It leaves a page with a fixed or sticky top alone. Sticky keeps the normal scroll. */
+@media (display-mode: standalone) { body .play-home:not([data-parting]) { position: sticky; top: 0; } }
 .play-home .home-topbar-modes { position: absolute; z-index: 3; top: calc(8px + var(--safe-top)); left: max(12px, var(--safe-left)); }
 .play-home .home-topbar { justify-content: flex-end; }
 @media (min-width: 1200px) and (min-aspect-ratio: 3/2) and (hover: hover) and (pointer: fine) {
