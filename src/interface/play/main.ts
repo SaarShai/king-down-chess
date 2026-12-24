@@ -1450,7 +1450,8 @@ function endEntry() { starting = 0; endVersus?.(); endVersus = null; endArrival?
  * its board into a trap replay or the first Bot game. Other Gauntlet battles reset. */
 function retainedBoard(fromHome: boolean, freshDraft: boolean, firstGame: boolean) {
   const trap = (screen?.dataset.puzzle === 'daily' || screen?.dataset.seal === 'trap') && screen.dataset.trap === 'opening';
-  const keep = fromHome || freshDraft || gauntletActive && !screen?.dataset.seal && !trap ? undefined : board;
+  // A Daily puzzle keeps its board too: after a wrong move the pieces go back, and no empty frame stands between two boards.
+  const keep = fromHome || freshDraft || gauntletActive && !screen?.dataset.seal && screen?.dataset.puzzle !== 'daily' ? undefined : board;
   return { trap, keep: !fromHome && firstGame && (screen?.dataset.puzzle === 'learn' || screen?.dataset.state === 'result' || !!screen?.dataset.battle) ? board : keep };
 }
 interface StartOptions {

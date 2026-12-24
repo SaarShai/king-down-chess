@@ -70,10 +70,14 @@ export function renderPuzzleHud(initial: DailyPuzzleState, actions: { onLeave():
   const leave = button('Home', { kind: 'quiet', onPress: () => actions.onLeave() });
   leave.classList.add('kd-gauntlet-leave');
   const task = el('div', 'kd-daily-task');
-  let before: BattleStatus[] = [], hearts = initial.heartsLeft;
+  let before: BattleStatus[] = [], hearts = initial.heartsLeft, drawn = '';
   const draw = (s: DailyPuzzleState) => {
-    const at = s.puzzleIndex, done = isComplete(s);
-    const nodes = sealNodes(s), seals = sealList(nodes, 'kd-gauntlet-hud-seals'), row = heartRow(s.heartsLeft);
+    const at = s.puzzleIndex, done = isComplete(s), nodes = sealNodes(s);
+    // The next board draws the same strip again: a seal or a heart that still moves keeps its place.
+    const same = JSON.stringify([s.activeSetNumber, at, done, s.heartsLeft, nodes]);
+    if (same === drawn) return;
+    drawn = same;
+    const seals = sealList(nodes, 'kd-gauntlet-hud-seals'), row = heartRow(s.heartsLeft);
     // A seal that turns to wax now stamps once (CSS, no motion in reduced motion).
     nodes.forEach((node, i) => { if (before.length && before[i] !== node.status && node.status.startsWith('won')) (seals.children[i] as HTMLElement).dataset.fresh = ''; });
     before = nodes.map(node => node.status);

@@ -23,6 +23,9 @@
   & .kd-dialog:not(.shell-dialog-ghost) { animation: motion-up 168ms step-end; }
   & .kd-dialog.kd-confirm, & .kd-sheet, & .kd-toast { animation: none; }
   &[data-motion=reduce] .kd-dialog { animation: none; }
+  /* A page of the Guide or of Learn steps in from its side (leaf, road): no soft fade over it. */
+  & .fg-detail-body { animation: none; }
+  &:not([data-motion=reduce]) :is(.kd-gauntlet-intro, .kd-gauntlet-draft, .kd-gauntlet-chronicle, .kd-learn-cheer) { animation: motion-up 168ms step-end; }
 
   /* The press: down in the same frame, one whole pixel, with the drawn face for "down". The way up is in press.ts. */
   & :is(.kd-button, .kd-x, .home-quick, .home-card, .list-row, .home-game-row, .menu-preferences summary) { --deep: var(--u); transition: none; }

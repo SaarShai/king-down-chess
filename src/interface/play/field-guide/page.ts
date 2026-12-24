@@ -305,7 +305,8 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
     const parent = book.parentElement, place = tabs.indexOf(section), entry = catalog.findIndex(e => e.id === id);
     go(section, id);
     const next = parent?.querySelector<HTMLElement>('.field-guide:not(.shell-departing)');
-    if (next && next !== book) leaf(next, (place === index ? entry < here : place < index) ? -1 : 1);
+    // The page steps in; the wood round it and the tabs stand.
+    if (next && next !== book) leaf(next.querySelector<HTMLElement>('.fg-folio') ?? next, (place === index ? entry < here : place < index) ? -1 : 1);
     const target = next?.querySelector<HTMLElement>(selector);
     if (target?.getClientRects().length && !target.matches(':disabled')) target.focus({ preventScroll: true });
     else next?.querySelector<HTMLElement>('.fg-folio')?.focus({ preventScroll: true });
