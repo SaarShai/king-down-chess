@@ -42,6 +42,7 @@ function draw(root: HTMLElement) {
   for (const el of words) el.removeAttribute('data-pxt');
   const sizes = words.map(pick);
   words.forEach((el, i) => { el.dataset.pxt = sizes[i]; });
+  for (const el of words) if (el.matches('.play-result h3')) oneLine(el);
   for (const svg of root.querySelectorAll<SVGElement>('svg.table-icon:not([data-ico]), svg.kd-icon:not([data-ico])')) {
     const name = svg.dataset.icon ? KIT[svg.dataset.icon] ?? svg.dataset.icon : ICONS[svg.querySelector('path')?.getAttribute('d')?.slice(0, 10) ?? ''];
     if (name) svg.dataset.ico = name;
@@ -51,6 +52,15 @@ function draw(root: HTMLElement) {
   ground();
   for (const bow of root.querySelectorAll<SVGSVGElement>('.first-flight > svg:not([data-ink])')) ink(bow);
   for (const svg of root.querySelectorAll<SVGSVGElement>('.first-trail')) trail(svg);
+}
+/** The words of the result take the largest letters that keep them on one line. A very long name takes two lines. */
+function oneLine(title: HTMLElement) {
+  const words = document.createRange(); words.selectNodeContents(title);
+  for (const size of TITLE.filter(n => 'c' + n <= title.dataset.pxt!).reverse()) {
+    title.dataset.pxt = 'c' + size;
+    if (new Set([...words.getClientRects()].map(line => Math.round(line.top))).size < 2) return;
+  }
+  title.dataset.pxt = 'c18';
 }
 /** The curved arrow of an exercise, drawn again in squares of the page: dots along the line, then the head. */
 function ink(bow: SVGSVGElement) {
@@ -100,6 +110,7 @@ function trail(svg: SVGSVGElement) {
     if (!claw || !at.e) continue;
     number.setAttribute('class', 'px-ink'); number.setAttribute('x', String(Math.round(at.e))); number.setAttribute('y', String(Math.round(at.f) + 5)); number.textContent = coin.textContent;
     leg.append(...stamp(claw, place(claw), unit / 2, 'px-claw'), ...stamp(coin.querySelector('circle')!, at, unit / 2, 'px-coin'), number);
+    number.setAttribute('x', String(Math.round(at.e - number.getComputedTextLength() / 2))); // a middle anchor can stand between two pixels
   }
 }
 /** The rival of New game stands on the ground of the painting behind the page, however high the page is. */

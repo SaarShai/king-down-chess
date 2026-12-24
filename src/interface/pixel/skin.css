@@ -122,6 +122,15 @@
   & .play-home .home-topbar-modes .kd-button { color: var(--p-cream); }
   & .play-home .home-topbar-modes .table-icon { color: var(--p-gold); filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
 
+  /* Every small board: flat stone with one light and one dark edge. The saved game lies flat, because a tilt bends the pixels. */
+  & .stone-tile { background-image: none; border: 0 solid transparent; border-image: url('./parts/stone.webp') 1 / var(--t) repeat; }
+  & .stone-tile[data-dark=true] { border-image-source: url('./parts/stone-dark.webp'); }
+  & .stone-tile.mini-last { background-image: linear-gradient(var(--last-move) 0 100%); }
+  & .play-home .mini-cell:not(#_) { background-color: #c7a789; }
+  & .play-home .mini-cell.mini-dark:not(#_) { background-color: #314f67; }
+  & .play-home .home-resume-wide .mini-board { transform: none; border: calc(2 * var(--u)) solid transparent; border-image: url('./parts/slot.webp') 6 / calc(6 * var(--u)) / calc(4 * var(--u)) repeat; }
+  & .mini-glyph { filter: none; }
+
   /* 6. New game. */
   & .setup-table { background: url('./art/versus-tall.webp') 50% calc(var(--floor, calc(240 * var(--u))) - 243 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-pool); }
   & .setup-table .setup-head h2::before, & .setup-table .setup-head h2::after { content: ''; display: inline-block; width: calc(7 * var(--u)); height: calc(6 * var(--u)); margin: 0 calc(-12 * var(--u)) 0 calc(5 * var(--u)); vertical-align: middle; background: url('./parts/gem.webp') 50% / 100% 100% no-repeat; }
@@ -187,7 +196,8 @@
   & .turn-page img, & .spell-page img { filter: none; }
   & .play-game .play-opp .play-rival-count.play-rival-count { background: none; border: 0 solid transparent; border-image: var(--px-chip); }
   & .play-game .play-detail .spell-page { padding-block: calc(2 * var(--u)); }
-  & .play-game[data-tray][data-layout=portrait] .play-detail .spell-page { grid-template-columns: calc(27 * var(--u)) 1fr; }
+  /* The rule of each card stands on two lines: the letters are wider than Paper's, so the painting gives them room. */
+  & .play-game[data-tray][data-layout=portrait] .play-detail .spell-page { grid-template-columns: calc(20 * var(--u)) 1fr; gap: calc(4 * var(--u)); & .spell-text { padding-right: calc(2 * var(--u)); } }
   & .play-game .spell-text .spell-note { word-spacing: 0 !important; }
   & .play-game .spell-text { gap: 0; & > * { line-height: calc(18 * var(--t)) !important; } }
   & .play-game .play-seat-ring { background: none; }

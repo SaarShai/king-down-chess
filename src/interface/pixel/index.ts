@@ -17,12 +17,14 @@ function grid() {
 }
 let watch: MediaQueryList | undefined;
 
-/** The letters that every page needs. The page waits a moment for them, so that no word changes its shape in view. */
+const load = (fonts: string[]) => Promise.all(fonts.map(font => document.fonts.load(font))).catch(() => {});
+/** The letters that every page needs. The page waits a moment for them, so that no word changes its shape in view.
+ * The large letters of a result and of a battle come directly after them. */
 export const ready = (): Promise<unknown> => Promise.race([
-  Promise.all(["14px 'KD Text 14'", "700 14px 'KD Text 14'", "16px 'KD Text 16'", "700 16px 'KD Text 16'", "18px 'KD Text 18'", "700 18px 'KD Text 18'",
-    "700 22px 'KD Text 22'", "700 18px 'KD Title 18'", "700 24px 'KD Title 24'"].map(font => document.fonts.load(font))).catch(() => {}),
+  load(["14px 'KD Text 14'", "700 14px 'KD Text 14'", "16px 'KD Text 16'", "700 16px 'KD Text 16'", "18px 'KD Text 18'", "700 18px 'KD Text 18'",
+    "700 22px 'KD Text 22'", "700 18px 'KD Title 18'", "700 24px 'KD Title 24'"]),
   new Promise(done => setTimeout(done, 1500)),
-]);
+]).then(() => { void load(["700 16px 'KD Title 16'", "700 28px 'KD Title 28'", "700 34px 'KD Title 34'", "700 24px 'KD Text 24'"]); });
 
 /** Put the pixel interface on the page, or take it off. It changes no control, no word and no saved choice. */
 export function wear(on: boolean): void {
