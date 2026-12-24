@@ -27,14 +27,37 @@
   }
   & .clip-names button[aria-pressed=true] { --side: #7a3d10; --face: #facd61; }
 
-  & .clip-try { width: 100%; min-height: 52px; background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); font-size: 1.25rem; }
+  & .clip-try { width: 100%; min-height: 52px; background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); font-size: 22px; }
   & .clip-try:active { border-image: var(--px-bar-down); }
   & .clip-rules { order: 2; }
-  & .clip-rules summary { min-height: 44px; padding-block: 10px; cursor: pointer; color: #7a3410; font-weight: 700; border-top: var(--u) solid var(--rule); }
+  & .clip-rules summary {
+    --face: #f3dcb2; --side: #a8743e; display: flex; align-items: center; justify-content: center; gap: calc(5 * var(--u)); min-height: 44px; cursor: pointer; list-style: none; color: #7a3410; font-weight: 700;
+    background: linear-gradient(var(--face) 0 0) 50% / calc(100% - 2 * var(--u)) calc(100% - 2 * var(--u)) no-repeat, linear-gradient(var(--side) 0 0);
+  }
+  & .clip-rules summary::-webkit-details-marker { display: none; }
+  & .clip-rules summary::before { content: ''; width: calc(7 * var(--u)); height: calc(7 * var(--u)); background: currentColor; -webkit-mask: url('../pixel/icons/play.webp') 0 0 / 100% 100% no-repeat; mask: url('../pixel/icons/play.webp') 0 0 / 100% 100% no-repeat; }
+  & .clip-rules[open] summary::before { width: calc(9 * var(--u)); height: calc(6 * var(--u)); -webkit-mask-image: url('../pixel/icons/down.webp'); mask-image: url('../pixel/icons/down.webp'); }
   & .clip-rules .fg-watch { border: 0; padding: 0; }
   & [data-clip] .fg-headline { font-weight: 500; }
   & [data-clip] > .fg-identity { padding: calc(4 * var(--u)) calc(10 * var(--u)) calc(3 * var(--u)); flex-wrap: nowrap; }
   & .fg-folio[data-clip] { align-content: start; }
+  & [data-clip] > .fg-detail-body { padding-top: calc(5 * var(--u)); }
+  & [data-clip] .fg-headline .fg-cost { margin-inline-end: calc(3 * var(--u)); }
+  /* A power has its name on its button already. */
+  & [data-clip] .fg-copy > .fg-identity { display: none; }
+  @media (max-width: 46em) {
+    /* The two powers of a king keep their place at the top; the king stands below them, and makes room for a clip. */
+    & .fg-folio:has(> .fg-king) { display: flex; flex-direction: column; }
+    & .fg-folio:has(> .fg-king) > * { flex: none; }
+    & .fg-folio:has(> .fg-king) > .fg-power-tabs { order: -1; padding-block: calc(4 * var(--u)); }
+    & [data-clip] > .fg-king { display: none; }
+    & [data-clip] > .clip > .clip-names { padding-top: 0; }
+    & .clip-match > .clip > .clip-names { padding-top: calc(5 * var(--u)); }
+  }
+  @media (max-width: 46em) and (max-height: 660px) {
+    & [data-clip] .fg-plate { display: none; }
+    & [data-clip] .fg-card-head .fg-identity { padding-block: calc(3 * var(--u)); }
+  }
 
   & .clip-lines li { display: grid; grid-template-columns: calc(26 * var(--u)) minmax(0, 1fr); gap: calc(5 * var(--u)); align-items: center; min-height: calc(27 * var(--u)); padding: calc(2 * var(--u)) 0; border-top-width: var(--u); }
   & .clip-lines li::before { content: ''; justify-self: center; width: calc(23 * var(--u)); height: calc(23 * var(--u)); image-rendering: pixelated; }

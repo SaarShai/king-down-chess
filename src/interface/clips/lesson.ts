@@ -37,7 +37,7 @@ const press = (label: string, fn: () => void, cls = '') => { const b = node('but
 /** The player of one page. `still` says if the reader wants no motion; `fail` runs when a picture does not load. */
 function player(page: string, still: () => boolean, fail: () => void): HTMLElement {
   const parts = PAGES[page].map(([id, name]) => { const clip = CLIPS.find(c => c.id === id)!, script = compile(clip); return { clip, script, name, high: heightOf(script) }; });
-  const box = node('section', 'clip'), stage = press('', tap, 'clip-stage'), canvas = node('canvas'), marks = node('span', 'clip-steps'), high = Math.max(...parts.map(p => p.high));
+  const box = node('section', 'clip'), stage = press('', tap, 'clip-stage'), canvas = node('canvas'), marks = node('span', 'clip-steps');
   const art = artFor([...new Set(parts.flatMap(p => picturesOf(p.clip)))]), sheet = document.createElement('canvas'), pen = canvas.getContext('2d')!;
   let part = parts[0], view: ReturnType<typeof clipView> | undefined, at = 0, last = 0, drawn = -1, step = 0, scale = 1, running = 0, rest = false, seen = false;
   marks.append(node('i'), node('i'), node('i')); marks.setAttribute('aria-hidden', 'true'); stage.append(canvas, marks);
@@ -53,9 +53,11 @@ function player(page: string, still: () => boolean, fail: () => void): HTMLEleme
   }
   /** One art pixel is a whole number of screen pixels. A narrow phone has no room for that: there the picture is drawn double and the browser makes it smaller. */
   function fit(): void {
-    const room = Math.min(stage.clientWidth + 6, innerHeight * .62 * WIDTH / high), dpr = devicePixelRatio || 1; if (room <= 6) return;
+    // The words and "Try it" stay in view: below the clip on a phone, beside it on a wide page.
+    const spare = innerHeight - (matchMedia('(min-width: 46.01em)').matches ? 150 : 318), dpr = devicePixelRatio || 1; if (!stage.clientWidth) return;
+    const room = Math.min(stage.clientWidth + 6, Math.max(190, spare * WIDTH / 372));
     const whole = Math.max(1, Math.floor(room * dpr / WIDTH)) / dpr, soft = whole < 1 && whole < .85 * Math.min(1, room / WIDTH), zoom = soft ? Math.min(1, room / WIDTH) : whole;
-    canvas.style.width = `${WIDTH * zoom}px`; canvas.style.height = `${part.high * zoom}px`; stage.style.height = `${high * zoom + (still() ? 28 : 0)}px`;
+    canvas.style.width = `${WIDTH * zoom}px`; canvas.style.height = `${part.high * zoom}px`; stage.style.height = `${part.high * zoom + (still() ? 28 : 0)}px`;
     scale = soft ? 2 : 1; canvas.toggleAttribute('data-soft', soft);
     if (canvas.width !== WIDTH * scale || canvas.height !== part.high * scale) { canvas.width = WIDTH * scale; canvas.height = part.high * scale; show(); }
   }
@@ -96,7 +98,8 @@ export function lesson(id: string, page: HTMLElement, still: () => boolean): voi
   const watch = (on: boolean) => { page.toggleAttribute('data-clip', on); page.scrollTop = 0; };
   const go = press('Try it', () => { watch(false); demo.querySelector<HTMLElement>('.fg-board [tabindex="0"]')?.focus({ preventScroll: true }); }, 'clip-try');
   // The words of the page stand below the clip: the picture says it first.
-  copy.append(page.querySelector('.fg-headline')!); copy.after(go);
+  const line = page.querySelector('.fg-headline')!, cost = id.startsWith('power/') && page.querySelector('.fg-cost'); if (cost) line.prepend(cost, ' ');
+  copy.append(line); copy.after(go);
   if (id.startsWith('piece/')) page.prepend(copy.querySelector('.fg-identity')!);
   if (notes) { const rules = node('details', 'clip-rules'); rules.append(node('summary', '', 'Full rules'), notes); body.append(rules); }
   demo.addEventListener('click', event => {
@@ -111,10 +114,10 @@ export function matchPage(pixel: boolean, still: () => boolean): HTMLElement {
   const page = node('article', 'fg-folio clip-match'), list = node('ul', 'clip-lines'); page.tabIndex = 0; page.setAttribute('aria-label', 'The match');
   for (const [icon, line] of [
     ['end', 'Undo works until you tap End turn.'],
-    ['king', 'Nothing you can play, and no check: a draw.'],
+    ['king', 'No check, but no move, card or power is possible: a draw.'],
     ['three', 'Same board, same cards, same turn, three times: a draw.'],
-    ['fire', 'While Firewall burns, nobody can capture this piece.'],
-    ['circle', 'Pale circle: the King protects this piece. A small pawn: pawns can still capture it.'],
+    ['fire', 'Firewall card: while the fire burns, nobody can capture this piece.'],
+    ['circle', 'Pale circle beside the King: nobody can capture this piece. With the pawn sign: only a pawn can capture it.'],
   ]) { const row = node('li', '', line); row.dataset.icon = icon; list.append(row); }
   if (pixel) { const clip = player('match', still, () => clip.remove()); page.append(clip); }
   page.append(list); return page;
