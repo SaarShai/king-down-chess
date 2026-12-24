@@ -225,8 +225,9 @@
 
   /* The rival: the bust keeps one size, and moves by whole pixels. */
   & .rival-seat::before { content: none; }
-  & .rival-seat { --size: calc(112 * var(--t)); bottom: calc(-17 * var(--t)); mask-image: none; }
-  & .rival-seat .rival-bust { mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 12 * var(--t)) no-repeat, url('./parts/fade.webp') 0 100% / calc(4 * var(--t)) calc(12 * var(--t)) repeat-x; -webkit-mask-composite: source-over; mask-composite: add; }
+  /* A low seat shows the crown and the face: the shoulders go down behind the board (--cut), the pixels keep their size. */
+  & .rival-seat { --size: calc(112 * var(--t)); --cut: round(up, max(0px, 97 * var(--t) - var(--rail-top) - var(--opp)), 1px); bottom: calc(-17 * var(--t) - var(--cut)); mask-image: none; }
+  & .rival-seat .rival-bust { mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 12 * var(--t) - var(--cut)) no-repeat, url('./parts/fade.webp') 0 calc(100% - var(--cut)) / calc(4 * var(--t)) calc(12 * var(--t)) repeat-x; -webkit-mask-composite: source-over; mask-composite: add; }
   & .rival-seat[data-active] .rival-stance { transform: none; }
   & .play-game .play-rival-mark { width: calc(9 * var(--u)); height: calc(13 * var(--u)); border: 0; background-color: transparent; background-size: 100% 100%; transform: none; }
   & .play-game .play-rival-mark:is(:first-child, :nth-child(4)) { top: calc(6px + var(--u)); }
