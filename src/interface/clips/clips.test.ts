@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseSync, transformSync } from 'rolldown/utils';
 import { describe, expect, it } from 'vitest';
-import { S, colorOf, sqName, typeOf } from '../../rules/engine';
+import { LETTERS, S, colorOf, sqName, typeOf } from '../../rules/engine';
+import { RELEASED_CARDS } from '../../content/cards';
 import { Game } from '../../game';
 import { refusalReason, unsafeTarget } from '../play/help/reasons';
 import { DraftTurn, isDirect } from '../play/turn';
@@ -21,7 +22,7 @@ function match(clip: Clip) {
   const script = compile(clip), game = new Game('RNBQKBNR', script.rules.rules); game.load(script.start);
   const scope: any = {
     game, draft: new DraftTurn(game), isDirect, S, colorOf, typeOf, sqName, refusalReason, unsafeTarget, player: 0, cpu: () => 1, selected: null, inspected: null, shown: null, ended: false, thinking: false,
-    refuse: noop, showChoice: () => { throw new Error('the match asks which move'); }, onlineActive: false, enemyRule: noop, PLAIN_KINGS: [], nameOf: noop, reading: 'normal', notice: '', gameHelp: null, arrangement: null, fault: null,
+    refuse: noop, asked: [], showChoice: (_square: number, options: unknown[]) => { if (!clip.beats.some(b => b[1][0] === '=')) throw new Error('the match asks which move'); scope.asked = options; }, cardCondition: noop, onlineActive: false, enemyRule: noop, PLAIN_KINGS: [], nameOf: noop, reading: 'normal', notice: '', gameHelp: null, arrangement: null, fault: null,
     resources: [], text: {}, sideText: {}, gameWords: (s: string) => s, readingText: {}, opponentLines: {}, saveBlocked: () => false, armedResource: () => null, lockedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop },
     armedCost: noop, armedStep: noop, cancelLine: noop, skipBoard: noop, clearChoice: noop, update: noop, announce: noop, cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop, playingAction: null, gauntletPrompt: false,
     coach: null, endSeal: noop, cells: [], choice: [], arena: { tap: noop, target: noop }, trySpotlight: null, gauntletRun: null, freezeArmed: () => false, learningEntry: () => ({ short: '' }), drama: { staged: noop }, showSavedEdit: noop, refusalForTap: () => '',
@@ -46,13 +47,18 @@ describe.each(CLIPS.map(c => [c.id, c] as const))('lesson clip %s', (_id, clip) 
         const over = script.ends.find(e => e.at === beat[0] + 250); expect(game.status).toBe(over ? over.mate ? 'checkmate' : 'stalemate' : 'playing');
       }
       else if (beat[1] === 'undo') { expect(scope.draft.length).toBe(1); scope.draft.undo(); scope.selected = scope.inspected = null; }
+      else if (beat[1][0] === '=') scope.stage(scope.asked.find((m: { promo: number }) => LETTERS[m.promo] === beat[1][1]));
       else if (beat[1] === 'again') { game.load(script.start); scope.draft = new DraftTurn(game); }
       else {
         const tap = script.taps.find(t => t.at === beat[0])!, chosen = scope.selected, before = board();
         if (tap.square !== undefined) scope.tap(tap.square);
         else scope.pressResource({ key: tagOf(tap.spot === 'power' ? clip.kings![0]!.power : tap.spot as never), side: 0, card: clip.hand ? 0 : null, subject: { kind: clip.hand ? 'card' : 'power', id: tap.spot }, control: { dataset: {} }, short: '' });
+        if (tap.rests) { // the figure cannot move now, or the card stays in the hand
+          expect(board()).toBe(before); expect(scope.draft.armed).toBe(null); if (tap.square !== undefined) expect(scope.draft.options(tap.square)).toEqual([]); continue;
+        }
         if (tap.no !== undefined) { expect(board()).toBe(before); expect(scope.selected, `after the refusal on ${tap.spot} the figure is still chosen`).toBe(chosen); continue; }
         const mark = script.marks.find(m => m.from === beat[0]);
+        if (mark?.asks) { expect(scope.asked.map((m: { promo: number }) => m.promo)).toEqual(mark.asks); continue; }
         if (mark) { expect(scope.selected ?? undefined, `chosen after ${tap.spot}`).toBe(mark.selected); continue; }
       }
       // After each move the match has the same board as the clip.
@@ -61,6 +67,13 @@ describe.each(CLIPS.map(c => [c.id, c] as const))('lesson clip %s', (_id, clip) 
     }
     expect(shown).toBe(script.plays.length);
   });
+});
+
+describe('each released card has a clip that starts at the card, or at the medal of the same power', () => {
+  const has = (id: string) => CLIPS.some(c => c.beats.some(b => b[1] === id || b[1] === 'power' && c.kings?.[0]?.power === id));
+  // Made on another branch tonight. When its clip is here, the test of the card runs by itself.
+  const LATER = ['Haste', 'Flight', 'Sacrifice', 'March', 'Leap'];
+  for (const { id, name } of RELEASED_CARDS) if (has(id) || !LATER.includes(id)) it(name, () => { expect(has(id), `${name} has no clip`).toBe(true); }); else it.todo(`${name} has no clip yet`);
 });
 
 describe('a clip cannot teach a false move', () => {
@@ -90,6 +103,11 @@ describe('a clip cannot teach a false move', () => {
     expect(broken('turn', { beats: [[900, 'b1'], [1800, 'c2'], [3600, 'undo']] })).toThrow('was good');
     expect(broken('turn', { beats: [[900, 'b1'], [1800, 'b4'], [3000, 'end'], [3600, 'undo']] })).toThrow('cannot be undone');
     expect(broken('draw', { beats: [[700, 'd7'], [1400, 'd6'], [2300, 'end'], [4900, 'again']] })).toThrow('has not ended');
+  });
+  it('stops at a card or a figure that can be used, and at a choice that the game does not offer', () => {
+    expect(broken('rest', { beats: [[700, 'Freeze', 'no']] })).toThrow('can be used');
+    expect(broken('rally', { beats: [[800, 'Rally'], [1700, 'b1'], [2600, 'b3'], [4300, 'd2', 'no']] })).toThrow('can be used');
+    expect(broken('morph', { beats: [[800, 'MorphP'], [1700, 'c2'], [3000, '=Q']] })).toThrow('does not ask');
   });
   it('draws the line from the friend that lends the move', () => {
     const script = compile({ ...byId('mimic'), fen: '7k/8/8/8/1N6/8/3R4/1B5K w - - 0 1', beats: [[1000, 'Mimic'], [2000, 'd2'], [3300, 'e3']] });
