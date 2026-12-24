@@ -286,6 +286,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
         down = undefined;
         if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) { swiped = true; setTimeout(() => stepKing(own, dx < 0 ? 1 : -1)); }
       });
+      // A mouse would drag the king's picture away and cancel the swipe.
+      node.addEventListener('dragstart', event => event.preventDefault());
       node.addEventListener('click', event => { if (swiped) { swiped = false; event.stopImmediatePropagation(); event.preventDefault(); } }, true);
     }
     if (!staticSeat) {
