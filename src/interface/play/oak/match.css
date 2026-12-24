@@ -303,8 +303,10 @@
 
   /* The table gives the digits a colour of their own, masking the paused row. */
   .play-game .play-clock[data-running=false] .play-clock-time { color: var(--tan); }
-  .play-game .play-clock[data-low=true] .play-clock-time { color: #ffdccf; }
-  .play-game .play-narrator :is(.play-check,.play-notice) { color: #ffdccf; }
+  /* Warm red is lost on warm wood, so a warning stands on a dark ember strip. */
+  .play-game :is(.play-clock[data-low=true] .play-clock-time, .play-narrator :is(.play-check,.play-notice)) {
+    width: fit-content; color: #ffc0a8; background: #4d130b; border-radius: 3px; padding-inline: 6px; text-shadow: none;
+  }
 
   /* the last move, too, is written in warm ink */
   .play-game .play-reader:not([data-floating=true]) { --silver: var(--tan); --honey: #ffe0a0; }

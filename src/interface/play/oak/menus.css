@@ -435,7 +435,7 @@
   .play-home .home-state-line > .kd-icon { color: var(--g-gold); }
 
   /* Whatever else can be pressed (rows, seats, words, game cards) gives way a little. */
-  [data-press]:not(.kd-switch, .home-quick) { translate: 0 1px; filter: brightness(.88); }
+  [data-press]:not(.kd-switch, .home-quick, .home-card:has(.home-resume-cta)) { translate: 0 1px; filter: brightness(.88); }
 
   /* THE PRESS. A button is a key that stands in a pocket cut into the wood. --press runs from 0 (up) to 1 (down): the key goes straight
      down, its side goes out of sight and the pocket opens above it. Nothing stretches, nothing flashes. fx/controls.ts sets data-press. */
@@ -444,18 +444,18 @@
     .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top :is(.fg-intro, .fg-back), .index-actions .kd-button, .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button, .play-scroll-panel .kd-button, .play-game :is(.play-turn-buttons > .kd-button, .play-turn-slip .kd-button, .play-menu-button, .online-actions .kd-button, .play-result-actions .kd-button, .result-next > .kd-button, .crown-print), .kd-daily-task .play-menu-button,
     :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice, .people-plain)) {
     --deep: 3px; --side: #17120f;
-    translate: 0 calc(var(--press) * var(--deep)); transform: none;
+    translate: 0 calc(var(--press, 0) * var(--deep)); transform: none;
     box-shadow:
-      0 calc(var(--deep) * (1 - var(--press))) 0 var(--side),
-      0 calc(var(--deep) * (0 - var(--press))) 0 1px rgb(24 8 2 / calc(var(--press) * .9)),
-      0 calc(var(--deep) * (1 - var(--press)) + 1px) 0 1px #180802b0,
-      0 calc(6px - 5px * var(--press)) calc(7px - 5px * var(--press)) #0009;
+      0 calc(var(--deep) * (1 - var(--press, 0))) 0 var(--side),
+      0 calc(var(--deep) * (0 - var(--press, 0))) 0 1px rgb(24 8 2 / calc(var(--press, 0) * .9)),
+      0 calc(var(--deep) * (1 - var(--press, 0)) + 1px) 0 1px #180802b0,
+      0 calc(6px - 5px * var(--press, 0)) calc(7px - 5px * var(--press, 0)) #0009;
     transition: --press .24s cubic-bezier(.3, 1.5, .5, 1), color .15s;
   }
   :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button, .guide-opening > .kd-button, .play-home .home-start .home-hero-new.table-secondary, .home-topbar .kd-button, .home-secondary-actions .kd-button,
     .home-start :is(.home-side-new, .all-games), .home-game-list .kd-button, .home-strip-head .table-secondary, .menu-preferences summary, .kd-x, .setup-head .kd-icon-button, .kd-gauntlet-start .kd-button, .kd-gauntlet-primary,
     .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top :is(.fg-intro, .fg-back), .index-actions .kd-button, .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button, .play-scroll-panel .kd-button, .play-game :is(.play-turn-buttons > .kd-button, .play-turn-slip .kd-button, .play-menu-button, .online-actions .kd-button, .play-result-actions .kd-button, .result-next > .kd-button, .crown-print), .kd-daily-task .play-menu-button,
-    :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice, .people-plain)):is([data-press], [aria-pressed=true]) { filter: brightness(calc(1 - var(--press) * .16)); }
+    :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice, .people-plain)):is([data-press], [aria-pressed=true]) { filter: brightness(calc(1 - var(--press, 0) * .16)); }
   :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button, .guide-opening > .kd-button, .play-home .home-start .home-hero-new.table-secondary, .home-topbar .kd-button, .home-secondary-actions .kd-button,
     .home-start :is(.home-side-new, .all-games), .home-game-list .kd-button, .home-strip-head .table-secondary, .menu-preferences summary, .kd-x, .setup-head .kd-icon-button, .kd-gauntlet-start .kd-button, .kd-gauntlet-primary,
     .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top :is(.fg-intro, .fg-back), .index-actions .kd-button, .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button, .play-scroll-panel .kd-button, .play-game :is(.play-turn-buttons > .kd-button, .play-turn-slip .kd-button, .play-menu-button, .online-actions .kd-button, .play-result-actions .kd-button, .result-next > .kd-button, .crown-print), .kd-daily-task .play-menu-button,
@@ -465,12 +465,13 @@
     .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top :is(.fg-intro, .fg-back), .index-actions .kd-button, .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button, .play-scroll-panel .kd-button, .play-game :is(.play-turn-buttons > .kd-button, .play-turn-slip .kd-button, .play-menu-button, .online-actions .kd-button, .play-result-actions .kd-button, .result-next > .kd-button, .crown-print), .kd-daily-task .play-menu-button,
     :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice, .people-plain))[data-press] { --press: 1; transition-duration: .05s; transition-timing-function: ease-out; }
   :is(.home-quick .play-gold, .home-resume-cta, .guide-opening > .kd-button, .index-actions .kd-button:last-child, .kd-gauntlet-primary, .home-invite-actions .kd-button:first-child, .kd-button[data-kind=main]:not(.panel-card)) { --deep: 4px; --side: #6e420c; }
-  /* On Home the press lands on the button and its gold face is the key. */
-  .home-quick[data-press] .play-gold { --press: 1; filter: brightness(calc(1 - var(--press) * .16)); transition-duration: .05s; transition-timing-function: ease-out; }
+  /* On Home the press lands on the button or the game card, and its gold face is the key. */
+  :is(.home-quick[data-press] .play-gold, .home-card[data-press] .home-resume-cta) { --press: 1; filter: brightness(calc(1 - var(--press, 0) * .16)); transition-duration: .05s; transition-timing-function: ease-out; }
   &[data-motion=reduce] :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button, .guide-opening > .kd-button, .play-home .home-start .home-hero-new.table-secondary, .home-topbar .kd-button, .home-secondary-actions .kd-button,
     .home-start :is(.home-side-new, .all-games), .home-game-list .kd-button, .home-strip-head .table-secondary, .menu-preferences summary, .kd-x, .setup-head .kd-icon-button, .kd-gauntlet-start .kd-button, .kd-gauntlet-primary,
     .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top :is(.fg-intro, .fg-back), .index-actions .kd-button, .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button, .play-scroll-panel .kd-button, .play-game :is(.play-turn-buttons > .kd-button, .play-turn-slip .kd-button, .play-menu-button, .online-actions .kd-button, .play-result-actions .kd-button, .result-next > .kd-button, .crown-print), .kd-daily-task .play-menu-button,
     :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice, .people-plain)) { transition: none; translate: none; }
   &[data-motion=reduce] [data-press]:not(.kd-switch) { translate: none; filter: brightness(.82); }
 } }
+/* Firefox before 128 has no @property: there a key goes down and up without the slide, so every use has a fallback. */
 @property --press { syntax: '<number>'; inherits: false; initial-value: 0; }
