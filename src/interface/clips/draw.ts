@@ -4,9 +4,9 @@
  * whole number of screen pixels.
  */
 import { colorOf, type Position } from '../../rules/engine';
-import { usesAllowed } from '../../powers-ui';
+import { usesOf as usesAllowed, farHalf, lostPiece, opens, stepNumbers } from './draw-powers';
 import atlas from '../../render/pixel/atlas.json';
-import { FILES, WIPE, tagOf, type Clip, type Script } from './script';
+import { FILES, ME, WIPE, tagOf, type Clip, type Script } from './script';
 import { army, cellOf, face, nameOf, planOf, shieldsOf, type Actor, type Look, type Pen, type Plan, type Scene } from './motion';
 
 const FRAMES = atlas.frames as unknown as Record<string, [x: number, y: number, w: number, h: number, pivot: number, below?: number]>;
@@ -122,8 +122,14 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     if (clip.kings?.[0]?.power === 'Mercy') s.sparks.push(() => glyph(PAWN, x + 12, y - 16));
   }
   let beat = 0;
+  /** A figure that is partly in the floor: only the part above it shows. */
+  function sink(a: Actor): void {
+    const [x, y] = footOf(a.x, a.y), key = `${nameOf(a.code, rules)}-${army(a.code)}-0`, [, , w, h, pivot, below = 0] = FRAMES[key], high = h - below - a.sunk!; if (high <= 0) return;
+    g.drawImage(figure(key, a.flip, a.look, a.gone), 0, 0, w, high, x - (a.flip ? w - pivot : pivot), y - high, w, high);
+  }
   function drawActor(a: Actor, index: number): void {
     if (a.hidden || a.gone >= 8) return;
+    if (a.sunk) { sink(a); return; }
     const [x, y] = footOf(a.x, a.y), low = a.crouch ?? (((beat + index) % 4 + 4) % 4 > 1); // neighbours in the list breathe at other times, so the picture never stands still
     put(a.frame ?? `${nameOf(a.code, rules)}-${army(a.code)}-${low ? 1 : 0}`, x + Math.round(a.dx), y + Math.round(a.dy - a.lift), a.flip, a.look, a.gone);
   }
@@ -182,7 +188,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     const chosen = lit(t), press = (spot: string) => script.taps.some(p => p.spot === spot && t >= p.at && t < p.at + 130);
     const spent = script.plays.find(p => p.mine && (p.move.power || p.move.via) && t >= p.at), turn = script.taps.find(p => p.spot === 'end');
     if (script.tray === 'power') {
-      const [x, y] = controlAt('power'), name = nameOfPower(clip), picture = art.picture(name), on = !!chosen || usesAllowed(clip.kings![0]!.power, rules.rules) === null && (script.marks.some(m => t >= m.from && t < m.to) || script.plays.some(p => p.mine && t >= p.at && t < p.at + p.ms)); g. /* an always-on power lights up while it changes a move */imageSmoothingEnabled = false;
+      const [x, y] = controlAt('power'), name = nameOfPower(clip), picture = art.picture(name), on = !!chosen || usesAllowed(clip.kings![0]!.power, rules.rules) === null && (script.marks.some(m => t >= m.from && t < m.to) || script.plays.some(p => p.mine && t >= p.at - 90 && t < p.at + p.ms)); g. /* an always-on power lights up while it changes a move */imageSmoothingEnabled = false;
       if (on) for (const [r, c] of [[29, LINE], [28, '#ffd768'], [25, LINE]] as const) disc(x, y, r, c);
       if (picture) g.drawImage(picture, x - 22, y - 22 + (press('power') ? 2 : 0), 44, 44);
       const uses = usesAllowed(clip.kings![0]!.power, rules.rules) ?? 0; // one stone for each use: a spent one goes dark, and with the last one the medal
@@ -277,8 +283,9 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
       const fallen = u - wait - 800; if (over.mate && fallen > 0) { king.look = fallen < 90 ? 'white' : 'plain'; king.gone = Math.min(8, Math.floor(clamp((fallen - 90) / 420) * 8)); }
     }
     for (const d of script.dangers) if (t >= d.at && t < d.until - (posed ? 0 : 450)) line(d.from, d.to, RED, 0, (t - d.at) / 260); // not the red corners: those say what I can capture
-    for (const a of s.actors) if (!a.hidden && !a.gone && colorOf(a.code) === script.start.turn && script.plays.some(p => p.shelters?.includes(a.sq) && t >= p.at + p.ms)) shelter(a, s); // it lasts as long as the king stays
-    for (const a of s.actors) if (!a.hidden && !(a.gone > 5)) shade(a);
+    for (const a of s.actors) if (!a.hidden && !a.gone && colorOf(a.code) === ME && script.plays.some(p => p.shelters?.includes(a.sq) && t >= p.at + p.ms)) shelter(a, s); // it lasts as long as the king stays
+    farHalf(script, t, rect, square);
+    for (const a of s.actors) if (!a.hidden && !(a.gone > 5) && !a.sunk) shade(a);
     for (const draw of s.ground) draw(pen);
     if (clip.threat && (!script.plays[0] || t < script.plays[0].at)) { const k = (t % 900) / 900 * 1.5; line(sq(clip.threat[0]), sq(clip.threat[1]), RED, 0, t > 650 ? 1 : k); }
     if (mark?.lender !== undefined && mark.selected !== undefined) { // blocks run from the friend that lends its move to the figure that borrows it
@@ -293,11 +300,14 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     const no = script.taps.find(p => p.no !== undefined && t >= p.at && t < p.at + 720); // this figure cannot go there: a red cross, and it shakes its head
     if (no) { const [x, y] = square(no.square!), u = t - no.at; if (u < 560 || u % 80 < 40) glyph(CROSS, x + 6, y + 4 - (u < 60 ? 0 : u < 120 ? 4 : 2)); }
     for (const draw of s.sparks) draw(pen);
-    tray(t); if (STRIP) rivalSide(t); if (withHand) hand(t);
+    stepNumbers(script, t, rect, square);
+    tray(t); if (STRIP) rivalSide(t);
+    lostPiece(script, t, [cards.length ? 180 : 162, trayTop + 66], footOf, cell, (code, x, y, gone) => put(`${nameOf(code, rules)}-${army(code)}-0`, x, y, false, 'silver', gone));
+    if (withHand) hand(t);
   }
   /** The edge of the board is gold in the player's turn and red in the opponent's. */
   function frameOf(t: number): void {
-    const done = script.taps.filter(p => p.spot === 'end' && t >= p.at + 200).at(-1), reply = script.plays.find(p => !p.mine && done && p.at > done.at), foe = !!done && (!reply || t < reply.at + reply.ms - (reply.melts ?? 0)), [ink, high] = foe ? ['#c8323c', '#ff7a5c'] : ['#d0973a', '#ffd768'], X = LEFT - 4, Y = TOP - 4, W = FILES * SIZE + 8, H = RANKS * SIZE + 8;
+    const done = script.taps.filter(p => p.spot === 'end' && t >= p.at + 200).at(-1), reply = script.plays.find(p => !p.mine && done && p.at > done.at), foe = opens(script, t) || !!done && (!reply || t < reply.at + reply.ms - (reply.melts ?? 0)), [ink, high] = foe ? ['#c8323c', '#ff7a5c'] : ['#d0973a', '#ffd768'], X = LEFT - 4, Y = TOP - 4, W = FILES * SIZE + 8, H = RANKS * SIZE + 8;
     for (const [x, y, w, h] of [[X, Y, W, 3], [X, Y + H - 3, W, 3], [X, Y, 3, H], [X + W - 3, Y, 3, H]] as const) rect(x, y, w, h, ink); rect(X, Y, W, 1, high); rect(X, Y, 1, H, high);
   }
   const sq = (name: string) => name.charCodeAt(0) - 97 + 8 * (name.charCodeAt(1) - 49);
