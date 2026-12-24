@@ -1136,6 +1136,8 @@ function home(newArmy = false) {
     const name = ['home-side-new', 'home-hero-new', 'home-summary', 'home-quick', 'home-friend', 'home-guide', 'home-practice', 'home-learn', 'home-daily-btn', 'home-film', 'home-signin', 'home-settings-btn', 'all-games'].find(name => active.classList.contains(name));
     focused = active.dataset.game ? `[data-game="${active.dataset.game}"]` : active.dataset.saved === 'computer' ? '[data-saved="computer"]' : name ? `.${name}` : undefined;
   }
+  // The rival stays in the picture of the match while its window closes (motion/door.ts).
+  const sitting = enteringHome ? root.querySelector<HTMLElement>('.play-game .rival-seat') : null, chair = sitting?.parentElement, beside = sitting?.nextSibling, suit = sitting?.closest<HTMLElement>('.play-game')?.dataset.rival;
   onlineActive = false; onlineState = undefined; people?.stopGame();
   gameHelp?.close(); closeGuidePanel();
   endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; engine.cancel(); stopCoach(); endEntry(); endCardFlight(); cancelCheckPulse(); casting?.cancel(); endReply = null;
@@ -1144,6 +1146,7 @@ function home(newArmy = false) {
   const old = root.querySelector<HTMLElement>('.play-game'), oldBoard = board; board = undefined;
   styles.next();
   if (old) old.inert = true;
+  if (old && sitting && chair && !sitting.isConnected) { chair.insertBefore(sitting, beside?.parentNode === chair ? beside : null); if (suit) old.dataset.rival = suit; }
   thinking = false; ended = false; fault = null; document.body.dataset.page = 'home';
   // Continue: the stored game, or the game in memory when its last write failed (decisions 3, 5 and 8).
   const saved = readStored(), memory = inMemory();
