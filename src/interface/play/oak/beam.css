@@ -52,8 +52,8 @@
     &::before { content: ''; position: absolute; inset: calc(50% - 4px) -4px auto; height: 8px; background: url('./beam.webp') 50% 0 / auto 8px repeat-x; }
   }
   /* Review game stays on the result: one wide Rematch and three equal plates (lead, 24 December). */
-  /* On a wide screen the result rail has Review game; the stud there touched the Menu button (critic, round B). */
-  .play-game[data-form=wide]:is([data-reading=result], [data-history-open=true]):not(#_beam) > .play-beam { display: none; }
+  /* The result has Review game, and an exercise of one turn has no past: the stud goes. In the wide result it touched the Menu button too (critic, round B). */
+  .play-game:is([data-reading=result], [data-seal], [data-form=wide][data-history-open=true]):not(#_beam) > .play-beam { display: none; }
   @media (prefers-reduced-motion: reduce) { .play-game .play-beam .beam-stud { transition: none !important; animation: none !important; } }
 } }
 /* The painted board is flat, so its first row ends at the board's edge. The beam lies below it, and only a press below it pulls the stud. */

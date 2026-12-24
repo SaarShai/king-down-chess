@@ -107,11 +107,14 @@
   & svg[data-ico=you] { --ico: url('./icons/you.webp'); --ico-w: calc(10 * var(--u)); }
 
   /* 4. Gold goes on, iron waits. */
-  & :is(.home-quick .play-gold, .opening-play .play-gold, .home-resume-cta, .setup-foot .kd-button[data-kind=main], .kd-gauntlet-primary, .play-game .result-next > .kd-button[data-kind=main], :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button[data-kind=main]:not(.panel-card), .guide-opening > .kd-button, .index-actions .kd-button:last-child) {
+  & :is(.home-quick .play-gold, .opening-play .play-gold, .home-resume-cta, .setup-foot .kd-button[data-kind=main], .kd-gauntlet-primary, .play-game .result-next > .kd-button[data-kind=main], .play-game .first-actions > .table-primary, :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button[data-kind=main]:not(.panel-card), .guide-opening > .kd-button, .index-actions .kd-button:last-child) {
     background: var(--px-in-bar); border: 0 solid transparent; border-image: var(--px-bar); clip-path: none; filter: none; color: var(--p-dark); --side: none;
   }
   & .home-quick .play-gold::before, & .home-quick .play-gold::after, & .opening-play .play-gold::before, & .opening-play .play-gold::after, & .home-quick.table-primary::before, & .home-quick.table-primary::after { content: none; }
-  & .home-quick:active .play-gold, & .opening-play:active .play-gold, & :is(.home-resume-cta, .setup-foot .kd-button[data-kind=main], .play-game .result-next > .kd-button[data-kind=main]):active { border-image: var(--px-bar-down); transform: none; }
+  & .home-quick:active .play-gold, & .opening-play:active .play-gold, & :is(.home-resume-cta, .setup-foot .kd-button[data-kind=main], .play-game .result-next > .kd-button[data-kind=main], .play-game .first-actions > .table-primary):active { border-image: var(--px-bar-down); transform: none; }
+  & .play-game .first-actions > .table-secondary { color: var(--p-cream); background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); clip-path: none; filter: none; box-shadow: none; }
+  & .play-game .first-actions > .table-secondary:active { border-image: var(--px-plate-down); }
+  & .play-game .first-actions > button::before, & .play-game .first-actions > button::after { content: none; }
   & .kd-button:active { transform: none; scale: none; filter: none; }
 
   & :is(.kd-segments:not([data-sliding], :has(.level-thumb)) .kd-segment[aria-checked=true], .level-thumb) { background: var(--px-in-tab); }

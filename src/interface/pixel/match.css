@@ -38,6 +38,9 @@
   & .first-chain.first-flight:not([data-hit]) span:nth-child(3) { background: none; border-image: url('./parts/tab-foe.webp') 6 fill / calc(6 * var(--u)) repeat; }
   /* Portraits: each figure in the same pixels, cut at the frame. */
   & .first-chain img { --pxk: 1; filter: none; object-fit: cover; object-position: 50% 0; inset: calc(3 * var(--u)); width: calc(100% - 6 * var(--u)); height: calc(100% - 6 * var(--u)); }
+  /* The figures of a piece link stand on the table, each above its name. */
+  & .finish-cast > div::before { content: none; }
+  & .finish-cast > div > img { inset: auto auto calc(11 * var(--u)); width: auto; height: 100%; object-fit: contain; object-position: 50% 100%; }
   & .first-flight > svg > path { visibility: hidden; }
   & .first-flight > svg > path.px-ink { visibility: visible; stroke: none; fill: var(--p-gold); shape-rendering: crispEdges; }
   & .first-flight > svg > path.px-ink.px-edge { fill: var(--p-dark); }

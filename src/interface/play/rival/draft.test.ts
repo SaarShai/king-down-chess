@@ -33,5 +33,5 @@ it('says what is new in plain words, with the name of the king power in play', (
   expect(newsLine('powers', rules(MERCY), 0)).toEqual(['New: your King has Mercy.', 'Tap the heart to see what it does.']);
   expect(newsLine('powers', rules(HOLY), 0)).toEqual(['New: your King has Holy Light.', 'Tap Holy Light to see what it does.']);
   expect(newsLine('powers', rules(HOLY), 1)[0]).toBe('New: your King has Darkness.');
-  expect(newsLine('cards', rules(HOLY), 0)).toEqual(['New: you both have these four cards.', 'Tap one to see what it does.']);
+  expect(newsLine('cards', rules(HOLY), 0)).toEqual(['New: you both have these cards.', 'Tap one to see what it does.']);
 });

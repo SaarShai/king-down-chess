@@ -55,7 +55,8 @@ export function watchDailyProgress(modes: HTMLElement, button: HTMLButtonElement
     tally.textContent = line.streak;
     note.replaceChildren(...[line.streak && tally, line.streak && line.puzzles && ' ', line.puzzles].filter(Boolean));
     if (note.childNodes.length) {
-      modes.append(note);
+      // The dot says that puzzles wait; words under the buttons are for a streak and for tomorrow.
+      if (line.streak || progress?.until) modes.append(note);
       description.textContent = [progress?.until ? 'Daily puzzles complete.' : progress?.ready ? '' : original?.replace(/\.?$/, '.'), note.textContent].filter(Boolean).join(' ');
     }
     if (progress?.ready || progress?.until) {
