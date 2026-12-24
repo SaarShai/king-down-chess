@@ -141,6 +141,8 @@ export interface GuideOptions {
     rule(id: string): string | undefined;
     example(id: string): string | undefined;
     status(id: string): string | undefined;
+    /** The colour of the rival, when this page is about its piece or power. */
+    rival?(id: string): 'White' | 'Black' | undefined;
     describe?(topic: LearnSubject): ReturnType<typeof import('./learning').learningEntry>;
   };
   backLabel?: string;

@@ -1,0 +1,16 @@
+/** The Guide speaks to the owner of a piece or power ("your pawns"). About the rival's, it names the side instead. */
+const RULES: readonly [RegExp, string][] = [
+  [/\bYour pawns cannot capture diagonally\. They capture\b/, '§ pawns capture'],
+  [/\bthen make your move\b/g, 'then move'],
+  [/\bAny of your (piece|pawn)s\b/g, 'Any § $1'], [/\bany of your (piece|pawn)s\b/g, 'any § $1'],
+  [/\b([Oo])ne of your (piece|pawn)s\b/g, '$1ne § $2'],
+  [/\bof your own (pieces|pawns)\b/g, '§ $1'], [/\bof your (pieces|pawns)\b/g, '§ $1'],
+  [/\b[Yy]our own (pieces|pawns)\b/g, '§ $1'], [/\b[Yy]our (pieces|pawns)\b/g, '§ $1'],
+  [/\byour pawn\b/g, 'a § pawn'], [/\bYour Rook, Bishop or Queen\b/g, 'A § Rook, Bishop or Queen'],
+  [/\bYour King\b/g, 'The § King'], [/\byour King\b/g, 'the § King'],
+  [/\b[Yy]our (half|back rank|home rank|first row|move|turn)\b/g, '§’s $1'],
+  [/\b[Yy]ou choose\b/g, '§ chooses'], [/\b[Yy]ou stop\b/g, '§ stops'], [/\b[Yy]ou\b/g, '§'],
+  [/ \(ranks 1 to 4 for Light\)/g, ''],
+];
+export const sideWords = (line: string, side: 'White' | 'Black') =>
+  RULES.reduce((words, [from, to]) => words.replace(from, to), line).replaceAll('§', side);

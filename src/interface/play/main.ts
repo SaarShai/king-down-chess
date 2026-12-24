@@ -4780,6 +4780,10 @@ function openGameGuide(source?: HTMLElement, requested?: LearnSubject, heldSquar
     cards: hands[player].map(id => 'card/' + id),
     powers,
     status: (id: string) => status.get(id),
+    rival(id: string) {
+      const theirs = kings[cpu()] && id === 'power/' + kings[cpu()]!.power && (side !== player || kings[player]?.power !== kings[cpu()]!.power);
+      return theirs || side !== player && id.startsWith('piece/') ? cpu() ? 'Black' as const : 'White' as const : undefined;
+    },
     describe: (topic: LearnSubject) => learningEntry(topic, game.context, undefined, side),
     example(id: string) {
       const power = kings[side]?.power;

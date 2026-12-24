@@ -8,6 +8,7 @@ import { FAIR_BAND_CARDS } from '../../../content/cards';
 import { G, M, S, parseSq } from '../../../rules/engine';
 import { pieces as pieceText } from '../texts';
 import { learningNotes } from '../learning-content';
+import { sideWords } from '../side-words';
 import { stoneTile } from '../stone-tiles';
 import { missingChessRule } from './chess-rule';
 import { demonstrate } from './movement';
@@ -76,14 +77,15 @@ function badge(e: Entry, match?: GuideOptions['match']) {
   if (!uses) return document.createDocumentFragment();
   return node('span', 'fg-cost', cost.resource === 'charges' && cost.tempo === 'free' ? 'Free · ' + uses : uses);
 }
-function notes(e: Entry) {
+type Tell = (line: string) => string;
+function notes(e: Entry, tell: Tell) {
   const box = node('div', 'fg-notes'), facts = node('dl');
   for (const fact of e.facts) {
     if (fact.text === e.headline) continue;
-    facts.append(node('dt', '', fact.label), node('dd', '', fact.text));
+    facts.append(node('dt', '', fact.label), node('dd', '', tell(fact.text)));
   }
   const watch = node('aside', 'fg-watch');
-  watch.append(node('strong', '', 'Watch out'), node('p', '', e.id === 'card/SkyLift' ? learningNotes.SkyLift[0] : e.watchOut));
+  watch.append(node('strong', '', 'Watch out'), node('p', '', tell(e.id === 'card/SkyLift' ? learningNotes.SkyLift[0] : e.watchOut)));
   box.append(facts, watch); return box;
 }
 
@@ -246,12 +248,12 @@ function demoBook(e: Entry) {
   body.append(board, note); box.append(choices, body); draw(); return box;
 }
 
-function identity(e: Entry, match?: GuideOptions['match']) {
+function identity(e: Entry, tell: Tell, match?: GuideOptions['match']) {
   const header = node('header', 'fg-identity'), name = node('div'), plate = node('div', 'fg-plate');
   plate.append(image(art(e))); if (e.section === 'piece') plate.append(image(art(e, true)));
   name.append(node('h2', '', e.name), badge(e, match));
   const rule = match?.rule(e.id);
-  header.append(plate, name, node('p', 'fg-headline', rule || shortRule(e)));
+  header.append(plate, name, node('p', 'fg-headline', tell(rule || shortRule(e))));
   const missing = missingChessRule(e.id, match?.classic);
   if (missing) header.append(node('p', 'fg-missing', missing));
   return header;
@@ -339,6 +341,9 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   const current = entryById.get(id ?? '');
   const found = current?.section === items[0].section ? current : items[0], e = options.king && focused ? kingFirst(found) : found;
   page.setAttribute('aria-label', e.name);
+  // A page about the rival's piece or power never says "your". Browsing the pieces speaks to the player again.
+  const rival = focused || e.section === 'power' ? match?.rival?.(e.id) : undefined;
+  const tell: Tell = line => rival ? sideWords(line, rival) : line;
   const king = kings.find(k => k.id === e.king);
   rail.dataset.section = e.section;
   if (!focused) for (const item of items) {
@@ -363,7 +368,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
       const b = button('', () => turn(tabs[index], cards[n + delta].id, '.fg-pager [aria-label="' + label + '"]')); b.setAttribute('aria-label', label); b.append(icon(glyph)); b.disabled = !cards[n + delta]; bar.append(b);
     }
     bar.append(button('All cards', () => turn(tabs[index], undefined, '.fg-rail button:nth-child(' + (n + 1) + ')'), 'fg-close'));
-    const header = node('div', 'fg-card-head'); header.append(bar, identity(e, match)); page.append(header);
+    const header = node('div', 'fg-card-head'); header.append(bar, identity(e, tell, match)); page.append(header);
   }
   if (king && !focused) {
     const crown = node('header', 'fg-king'); const copy = node('div');
@@ -377,10 +382,10 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
     browse(powers); page.append(crown, powers);
   }
   const body = node('div', 'fg-detail-body'), copy = node('section', 'fg-copy');
-  if (!isCard || focused) copy.append(identity(e, match));
+  if (!isCard || focused) copy.append(identity(e, tell, match));
   // A power can change both the legal move and the forbidden one. Swap notes and both examples together.
   const example = entryById.get(match?.example(e.id) ?? '') ?? e;
-  copy.append(notes(example));
+  copy.append(notes(example, tell));
   body.append(copy); page.append(body); spread.append(page);
   if (focused) {
     // Keep the board in sight until the player asks for a separate practice position.
@@ -389,7 +394,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
     const headline = copy.querySelector<HTMLElement>('.fg-headline')!;
     const warning = copy.querySelector<HTMLElement>('.fg-watch p')!;
     const full = [headline.textContent, warning.textContent];
-    if (summary) [headline.textContent, warning.textContent] = summary;
+    if (summary) [headline.textContent, warning.textContent] = summary.map(tell);
     // The catalogue introduces the special action. The brief must also say how to step.
     if (e.id === 'piece/M') headline.textContent = pieceText[M].short;
     if (e.id === 'piece/G') headline.textContent = pieceText[G].short;
