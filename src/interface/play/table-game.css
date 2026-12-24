@@ -105,7 +105,6 @@ body[data-page=game] #app { background: var(--night); }
   font: 700 .77rem/1.1 var(--font-reading); letter-spacing: 0; text-transform: none; color: #063630;
   background: var(--cost-fill, #aff6da); padding: 1px 5px 2px; border: 0; border-radius: 7px 0 6px; box-shadow: 0 2px 6px #04192261;
 }
-.play-own .play-card[data-cost=turn] { --cost: 'Uses turn'; --cost-fill: #ffe2a5; }
 .play-own .play-card[data-cost=copy] { --cost: 'Varies'; --cost-fill: #d6e8fc; }
 .play-game .play-own .play-card[aria-pressed=true] {
   transform: translateY(-4px); color: #1d241a; background: var(--table-fill); box-shadow: 0 0 0 2px #ffdb91,0 0 20px -4px #ffca66b8;
@@ -257,9 +256,6 @@ body[data-page=game] #app { background: var(--night); }
   .play-own .play-card [data-button-label]:has(span:nth-child(2)) { font-size: 11.75px; gap: .11em; }
 }
 @container (max-width: 49px) {
-  .play-game .play-own .play-card[data-cost=turn]:not([data-spent=true],[aria-pressed=true])::before {
-    inset: 3px 2px auto; padding-inline: 0; font-size: 11px; letter-spacing: -.02em;
-  }
   .play-own .play-card [data-button-label] { font-size: 11.6px; }
   .play-own .play-card [data-button-label] span { letter-spacing: -.03em; }
   .play-own .play-card [data-button-label]:has(span:nth-child(2)) {

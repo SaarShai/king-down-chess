@@ -68,7 +68,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
     selected: 12, inspected: 12, reading: 'normal', notice: '', gameHelp: null, arrangement: null, thinking: false,
     ended: false, saveBlocked: () => false, quietLine: () => undefined, onlineActive: false, gauntletActive: false, trySpotlight: null, rivalName: () => 'Shadow King', form: 'compact', choice: [], playingAction: null,
     checkLines: () => ({ mine: false, lines: [] }), game: { context: {}, rules: {} }, controls: { help: { textContent: '' }, setSlip: vi.fn() },
-    armedCost: () => 'Uses turn', armedStep: () => 'Choose a target.', fault: null,
+    armedCost: () => '', armedStep: () => 'Choose a target.', fault: null,
     skipBoard: noop, clearChoice: noop, update: noop, cue: noop, announce: vi.fn(), readingText, text, turnState: () => '',
     line: (_kind: string, words: string) => words, refusalReason: () => null, lockedLine: () => null, writer: { warning: '' },
     cancelLine: () => 'You cancel the card.',
@@ -91,7 +91,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   expect(primary).toContain('Mercy · King moves one or two squares.');
   page.updateTurnSlip();
   const [entry, detail, cancel] = page.controls.setSlip.mock.lastCall!;
-  expect([entry, detail]).toEqual(['Control · Uses turn', 'Choose a target.']);
+  expect([entry, detail]).toEqual(['Control', 'Choose a target.']);
   expect(cancel.label).toBe('Cancel');
   expect(cancel.setAttribute).toHaveBeenCalledWith('aria-label', 'Cancel Control');
   cancel.onPress();

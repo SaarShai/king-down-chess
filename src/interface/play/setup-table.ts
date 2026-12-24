@@ -607,7 +607,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       if (open) {
         const rule = el('span', 'gallery-card-rule');
         rule.id = `card-rule-${card.id}`;
-        rule.append(el('span', 'gallery-card-cost', cardCost(card.id, rules)), el('span', '', sentence(cardText(card.id, rules))));
+        const cost = cardCost(card.id, rules);
+        rule.append(...(cost ? [el('span', 'gallery-card-cost', cost)] : []), el('span', '', sentence(cardText(card.id, rules))));
         tile.setAttribute('aria-describedby', rule.id);
         tile.append(rule);
       }

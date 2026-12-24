@@ -137,9 +137,10 @@ export function costTag(moves: readonly Move[], rules: GameRules['rules']): 'fre
   return moves.every(free) ? 'free' : 'copy';
 }
 
+/** The words for a cost, or nothing for a card that uses the turn. */
 export function armedCost(moves: readonly Move[], rules: GameRules['rules']): string {
   const cost = costTag(moves, rules);
-  return cost === 'free' ? 'Free + move' : cost === 'turn' ? 'Uses turn' : 'Cost follows copied card';
+  return cost === 'free' ? 'Free + move' : cost === 'turn' ? '' : 'Cost follows copied card';
 }
 
 /** Position-specific reasons supplement the board's check, spent-card and wrong-turn messages. */
