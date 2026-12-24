@@ -135,7 +135,7 @@ export function lesson(entry: Entry, page: HTMLElement, still: () => boolean): v
   const go = press('Try it', () => { watch(false); demo.querySelector<HTMLElement>('.fg-board [tabindex="0"]')?.focus({ preventScroll: true }); }, 'clip-try');
   // The words of the page stand below the clip: the picture says it first.
   const line = page.querySelector('.fg-headline')!, cost = id.startsWith('power/') && page.querySelector('.fg-cost'); if (cost) line.prepend(cost, ' ');
-  copy.append(line); copy.after(go);
+  copy.append(line, ...copy.querySelectorAll('.fg-missing')); copy.after(go);
   if (id.startsWith('piece/')) page.prepend(copy.querySelector('.fg-identity')!);
   if (notes) { const rules = node('details', 'clip-rules'); rules.append(node('summary', '', 'Full rules'), notes); body.append(rules); }
   demo.addEventListener('click', event => {

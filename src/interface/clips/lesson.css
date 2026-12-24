@@ -55,6 +55,7 @@
   }
   /* A high phone keeps the clip in view while the lines move. */
   @media (min-height: 700px) { & .clip-match > .clip { position: sticky; z-index: 1; top: 0; } }
+  @media (max-width: 22em) { & .clip-names button { padding-inline: 0; font-size: 1rem; white-space: nowrap; } }
   @media (max-width: 46em) and (max-height: 660px) {
     & [data-clip] .fg-plate { display: none; }
     & [data-clip] .fg-card-head .fg-identity { padding-block: calc(3 * var(--u)); }
