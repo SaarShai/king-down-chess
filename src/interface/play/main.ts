@@ -20,6 +20,7 @@ import { openRecording } from './match-replay';
 import { armyGroups, pieceFinder } from './piece-finder';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
+import { turnPage, turnRows } from './turn-page';
 import { boardPress } from './board-press';
 import { pointRule, type PointRule } from './point-rule';
 import { bindNameSquares, namesControl, pieceLabels } from './piece-names';
@@ -3440,6 +3441,24 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   // A solved Daily Puzzle: its cheer can take more lines than the narrator box; the turn controls are hidden then,
   // so the box grows to the cheer (daily-puzzles.css).
   if (ended && gauntletPrompt && puzzleCheer) screen.dataset.puzzleCheer = 'true'; else delete screen.dataset.puzzleCheer;
+  // Once no more steps are possible, the draft can borrow the locked hand.
+  // Keep checks, exceptional instructions, clocks and puzzle prompts in their own reader.
+  if (draft.length && !onlineActive && !gauntletActive && !trySpotlight && !ended && !thinking &&
+      !shown && !notice && !choice.length && !saveBlocked() && !quietLine() && !scrollOpen &&
+      !screen.hasAttribute('data-clock') && screen.querySelector('.play-hand') &&
+      !checkLines(game.context, draft.position, player).lines.length) {
+    const rows = turnRows(draft);
+    if (rows) {
+      reader.dataset.hasLiveInfo = 'true';
+      detail.append(turnPage(rows, (move, before) => {
+        const card = resources.find(item => item.side === player && item.key === move.power)?.card;
+        if (card != null) return decorativeImage(el('img'), cardArt(player, card));
+        const actor = before.board[move.from];
+        return pieceView === 'symbols' ? image(actor) : art.figure(typeOf(actor), colorOf(actor), game.rules);
+      }));
+      return;
+    }
+  }
   const model = readerModel(looking);
   const hasCheck = checkLines(game.context, draft.position, player).mine;
   // A player waiting for a reply still needs to see the move they just sent on a short phone.

@@ -321,3 +321,44 @@
   .play-game[data-layout=portrait] .play-opp .play-power-copy small { font-size: min(.82rem, 1em, 17px); }
 } }
 @keyframes oak-dots { from { visibility: hidden; } to { visibility: visible; } }
+
+/* Use the space between the rail and Undo. The board and the buttons stay put. */
+@media (forced-colors: none) { :root:not(#_) {
+  .play-game[data-state=draft]:has(.turn-page):not([data-history-open=true]) {
+    & > .play-own, & .play-turn-slip { visibility: hidden; }
+    & > .play-reader:not([data-floating=true]) {
+      --paper-top: calc(var(--board-y) + var(--board) + var(--drop) + 16px);
+      top: var(--paper-top); height: calc(var(--turn-top,var(--commit-y)) - var(--paper-top) - 10px);
+      padding: 0; min-height: 0; max-height: none;
+    }
+    &[data-layout=wide] > .play-reader:not([data-floating=true]) {
+      --paper-top: calc(var(--reader-y) + 12px);
+      height: calc(var(--action-y) - var(--paper-top) - 18px);
+    }
+    & .play-detail { display: grid; place-items: center; overflow: auto; height: 100%; }
+    & .turn-page {
+      width: 100%; margin: 0; padding: 6px clamp(14px,5vw,26px); list-style: none;
+      border-radius: 9px; background: #faecd0 url('./card.webp') center / 100% auto;
+      box-shadow: 0 3px 8px #1d0a02a8;
+      color: #123437; text-shadow: none; font: 700 clamp(18px,1.25rem,24px)/1.12 var(--font-reading);
+    }
+    & .turn-page li {
+      font: inherit; min-height: clamp(50px,9.8dvh,92px); display: grid; align-items: center;
+      grid-template-columns: clamp(36px,12vw,62px) auto 1fr; gap: clamp(8px,3vw,16px);
+    }
+    & .turn-page li + li { border-top: 1px solid #80532259; }
+    & .turn-page img {
+      height: clamp(42px,8dvh,75px); width: 100%; max-width: none; object-fit: contain;
+      filter: drop-shadow(0 2px 1px #552c1740);
+    }
+    & .turn-page img.turn-card { object-fit: cover; border-radius: 5px; }
+    & .turn-page strong { font: 700 1em/1.16 var(--font-title); }
+    & .turn-page small { display: block; font: 500 .88em/1.2 var(--font-reading); color: #822a13; }
+    & .turn-page span { text-align: right; color: #613510; }
+    & .turn-page li:only-child { min-height: clamp(84px,15dvh,140px); }
+    & .turn-page li:only-child img { height: clamp(65px,11dvh,100px); }
+  }
+  @media (max-width: 350px), (max-height: 610px) {
+    .play-game[data-state=draft] .play-detail .turn-page { font-size: min(1.08rem,5.2vw); padding: 4px 12px; }
+  }
+} }
