@@ -295,6 +295,13 @@
 
   .play-game .play-own .play-card [data-button-label] { background: none; }
   .play-game[data-form=compact] .play-own .play-card { --in: 1px; }
+  /* "Earth Quake" stays inside its card */
+  @container (min-width: 49.1px) and (max-width: 76px) {
+    .play-game .play-own .play-card [data-button-label]:has(span:nth-child(2)) { font-size: max(11.75px, 19cqi); letter-spacing: -.01em; }
+  }
+  @container (min-width: 76.1px) and (max-width: 86px) {
+    .play-game .play-own .play-card [data-button-label]:has(span:nth-child(2)) { font-size: 14.5px; }
+  }
   /* the narrowest cards: a two-word name needs two lines, so the whole hand gets a higher paper foot */
   @container (max-width: 49px) {
     .play-game .play-own .play-hand:has([data-button-label] span:nth-child(2)) .play-card > img { height: calc(100% - 37px); }
