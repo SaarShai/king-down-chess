@@ -620,7 +620,7 @@ body[data-page=game] #app { background: var(--night); }
 .play-game[data-form=compact] .play-narr-copy > .learn-owner { display: none; }
 .play-game[data-form=compact] .play-narr-copy > :is(.play-notice,.play-check):has(~ .learn-short) { display: inline; margin-inline-end: 5px; }
 .play-game[data-form=compact] .play-narrator .play-headline { font-size: min(1.1rem, 20px); line-height: 1.07; }
-.play-game[data-form=compact] .play-narr-copy > :is(p,div):not(.play-headline) { font-size: clamp(15px, 5.45cqw, min(1rem, 18px)); line-height: 1.12; }
+.play-game[data-form=compact] .play-narr-copy > :is(p,div):not(.play-headline) { font-size: clamp(15px, 5.45cqw, min(1rem, 18px)); line-height: min(1.12em, 19px); }
 @container explanation (width < 18em) {
   .play-game[data-form=compact] .play-narrator .play-headline { font-size: clamp(16px, 6.1cqw, 20px); }
   .play-game[data-form=compact] .play-narr-copy:has(> .learn-short),
