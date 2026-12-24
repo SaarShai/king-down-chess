@@ -2,6 +2,7 @@ import { boardStates } from '../../render/effects/states';
 import { A, B, G, K, L, N, O, P, Q, R, S, TAG_POWER, colorOf, typeOf, type Move } from '../../rules/engine';
 import { cardName, POWER_NAME } from '../../powers-ui';
 import { armKey, isDirect, targetOf, type DraftTurn } from './turn';
+import { powerRefusal } from './power-refusal';
 import { pieces, text } from './texts';
 const reasons = {
   closed: 'Your move is ready. Tap End turn, or Undo to change it.',
@@ -42,6 +43,8 @@ export function refusalForTap(draft: DraftTurn, source: number | null, square: n
     if (x < 0 || x > 7 || y < 0 || y > 7) return reasons.ogreEdge;
     if (shown.board[x + y * 8]) return reasons.ogreBlocked;
   }
+  const power = source != null && powerRefusal(draft, source, square);
+  if (power) return power;
   const protection = states.find(state => state.sq === square && state.kind !== 'freeze' && enemy && !(state.exception === 'pawn' && type === P));
   if (protection) return `${protection.kind === 'ward' ? 'Ice Wall' : protection.kind === 'firewall' ? 'Firewall' : protection.kind === 'mercy' ? 'Mercy' : 'Holy Light'} protects that piece. Choose another target.`;
   // Armed effects use their action geometry before the actor's ordinary move rule.

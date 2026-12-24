@@ -125,7 +125,7 @@ describe('finished game share text and PNG card', () => {
     expectShare(summaryOfGame(game, 0, { resigned: 0 }), 0, 'I resigned before the first move.');
     const result = { winner: 0, reason: 'resignation' } as const;
     expectShare(summaryOfGame(game, 0, { opponent: 'person', result }), 0, 'My opponent resigned before the first move.');
-    expectShare(summaryOfGame(game, 0, { result }), 0, 'Bot Brain resigned before the first move.');
+    expectShare(summaryOfGame(game, 0, { result }), 0, 'Bot resigned before the first move.');
   });
 
   it('one move: resignation is in turn one', () => {

@@ -24,7 +24,7 @@ await withReleaseSite(origin, async url => {
       check(await driver.homeVisible(), 'Home is visible');
       check(await driver.backToPrivacy(), 'Back 4 leaves to the first page');
       check(await driver.forwardToHome(), 'Forward returns to Home');
-      check(await driver.startGame(), 'Play Bot Brain opens a game');
+      check(await driver.startGame(), 'Play opens a game');
       assertNoErrors(errors.filter(message => message.startsWith('pageerror:')));
       check(true, 'no page errors');
     } catch (error) { check(false, error.message); }

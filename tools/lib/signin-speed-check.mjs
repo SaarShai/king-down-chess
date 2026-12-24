@@ -119,7 +119,8 @@ export async function checkSigninSpeed({ browser, origin, accountOrigin, actors,
     }
   }
   for (const row of rows) {
-    assert(row.elapsed_ms < 5000, `Account ${row.entry} ${row.mode} takes ${row.elapsed_ms} ms with an unused offline card held for 12 s (limit 5000 ms)`);
+    // Well under the 12 s of the held file: a sign-in that waits for it still fails. A slow CI machine needs up to 5.4 s in WebKit.
+    assert(row.elapsed_ms < 8000, `Account ${row.entry} ${row.mode} takes ${row.elapsed_ms} ms with an unused offline card held for 12 s (limit 8000 ms)`);
     if (row.entry === 'home') assert.equal(row.installing_on_ready, true, 'The list and controls work while the offline file is still held');
   }
 }

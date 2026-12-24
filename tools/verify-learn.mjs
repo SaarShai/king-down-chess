@@ -265,6 +265,8 @@ async function stripFits(page, step, { hints = true } = {}) {
   const [hud, opp] = await Promise.all([box(page, '.kd-learn-hud'), box(page, '.play-opp')]);
   assert.ok(hud && opp, 'the strip and the opponent strip show');
   assert.equal(overlap(hud, opp), 0, `the strip (${JSON.stringify(hud)}) covers the opponent strip (${JSON.stringify(opp)})`);
+  const title = await box(page, '.play-opp .play-opponent-name');
+  assert.ok(title && !overlap(hud, title), `the Learn strip leaves the puzzle title visible (${JSON.stringify(title)})`);
   assert.ok(hud.height >= 44, 'the strip leaves room for a full tap target');
   assert.equal(await page.locator('.kd-learn-trail [data-status="current"]').count(), 1);
   const text = (await page.locator('.kd-learn-hud').innerText()).replace(/\s+/g, ' ');
@@ -362,7 +364,7 @@ try {
     note(`default / at ${viewport.width}x${viewport.height}: 0 Learn nodes, 0 controller chunk loads, 0 ${KEY} writes`);
     if (viewport.width === 1280) {
       await hit44(page, '.home-learn', 'Home Learn');
-      await hit44(page, '.home-quick', 'Play Bot Brain');
+      await hit44(page, '.home-quick', 'Play the Archer exercise');
       await hit44(page, '.home-practice', 'Home Practice');
       // Learn opens the map while an opening puzzle is still to do.
       await page.locator('.home-learn').click();
@@ -530,9 +532,9 @@ try {
     assert.equal(done.solved.length, 20);
     assert.ok(done.completedAt, 'completedAt is set');
     assert.match(await page.locator('.kd-learn-complete').innerText(), /All 22 solved!/i);
-    for (const name of ['Play Bot Brain', 'Review puzzles', 'Daily Puzzles', 'Home']) await page.getByRole('button', { name, exact: true }).waitFor();
-    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Play Bot Brain', 'the focus is on Play Bot Brain');
-    note('1280x800: the end screen shows "All 22 solved!", the three acts, Play Bot Brain, Review puzzles, Daily Puzzles and Home');
+    for (const name of ['Play Bot', 'Review puzzles', 'Daily Puzzles', 'Home']) await page.getByRole('button', { name, exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Play Bot', 'the focus is on Play Bot');
+    note('1280x800: the end screen shows "All 22 solved!", the three acts, Play Bot, Review puzzles, Daily Puzzles and Home');
     await shot(page, '09-complete-1280.png');
     await page.getByRole('button', { name: 'Review puzzles', exact: true }).click();
     await exerciseOn(page, 'shot');

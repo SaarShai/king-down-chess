@@ -1,5 +1,6 @@
 /* Keep all the mode icons in one row even on a short Home with a saved match. */
-.home-topbar-modes:has(.home-tomorrow) { padding-bottom: 1.45rem; }
+/* The page script keeps the line's place from the first picture (data-daily-line, next.html): Play stays where it is. */
+.home-topbar-modes:is(:has(.home-tomorrow), :where(:root[data-daily-line] *)) { padding-bottom: var(--daily-line); }
 .home-tomorrow {
   position: absolute; bottom: 0; inset-inline: 0; text-align: center;
   font: 400 .94rem/1.15 var(--font-reading); color: var(--silver);

@@ -46,3 +46,11 @@ it.each(['blocked', 'empty', 'timeout'] as const)('keeps a local copy if printin
   expect(bitmap.close).toHaveBeenCalledTimes(reason === 'blocked' ? 0 : 1);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it('prints on the page in the engine of Safari, where a worker can crash the tab', async () => {
+  vi.stubGlobal('navigator', { vendor: 'Apple Computer, Inc.' });
+  const { result, local, post, terminate } = print('jpeg');
+  expect(await result).toBe(local);
+  expect(post).not.toHaveBeenCalled();
+  expect(terminate).not.toHaveBeenCalled();
+});

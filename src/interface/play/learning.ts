@@ -46,7 +46,7 @@ export function learningEntry(subject: LearnSubject, context: GameRules, pos?: P
     if (subject.type === K) {
       if (power === 'Mercy' || power === 'DeathTouch') {
         full = `${power === 'DeathTouch' ? 'Move one square in any direction. ' : ''}${complete(captureWords(powerText(power, context.rules)))} Only a king can capture a Guard.`;
-        short = powerLines[power]!;
+        short = power === 'Mercy' ? 'With Mercy, move 1–2 squares. Capture only nearby pawns and Guards.' : powerLines[power]!;
       } else if (power === 'Darkness' && context.rules.darknessKingStep2) {
         const r = context.rules;
         short = 'Move one safe square, or two over an empty square.';

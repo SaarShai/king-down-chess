@@ -20,6 +20,7 @@ import { openRecording } from './match-replay';
 import { armyGroups, pieceFinder } from './piece-finder';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
+import { boardPress } from './board-press';
 import { pointRule, type PointRule } from './point-rule';
 import { bindNameSquares, namesControl, pieceLabels } from './piece-names';
 import { showGuides, turnGuides, type Guides } from './turn-guides';
@@ -47,7 +48,7 @@ import { gameBotOptions, legalBotMove, type BossPolicy } from '../../ai/bot-poli
 import { botPaceMs, PACE_KEY, paceWaitMs, thinkPauseOn } from '../../ai/pace';
 import { learningEntry, firstMinute, stepLine, subjectKey, type LearnSubject } from './learning';
 import { createGameHelp } from './help/panel';
-import { blockedReason, refusalReason, type Refusal } from './help/reasons';
+import { blockedReason, refusalReason, unsafeTarget, type Refusal } from './help/reasons';
 import { markHintSeen, readHints } from './hints';
 import { refusalForTap } from './refusals';
 import { lastReplySteps, replayController, undoReplayState, type ReplayStep } from './replay';
@@ -87,6 +88,8 @@ import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy,
 import { powersIntro } from './rival/draft';
 import { botArt, crownArt, pieceArt, pixelArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
+import { mercyCheck, mercyLimit } from './power-refusal';
+import { replyEffect, replyCheck, hasPowerReply } from './reply-effect';
 import { controlReason, enemyRule, mercyMate } from './rule-reasons';
 import { playScreen, showFilm, statusParts, type Art } from './home';
 import { openGate } from './title/gate';
@@ -1139,7 +1142,7 @@ function home(newArmy = false) {
     onSeal: openSeal,
     onGuide: () => shell.settled(() => shell.go({ place: 'guide' })),
     onFriend: source => openNewGame(source, { opponent: 'person' }),
-    onQuick: quickBot,
+    onQuick: quickBot, playOpens: playOpens(newcomer(saved), openingAtPlay()),
     resumeGauntlet: resumableGauntletRun,
     onResumeGauntlet: () => location.assign('?gauntlet=1'),
     // Daily and Gauntlet open their links (owner, 2026-12-04): ?daily=1 is the Daily Puzzles, ?gauntlet=1 the Gauntlet.
@@ -1567,14 +1570,13 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (gauntletPrompt) screen.dataset.puzzle = document.querySelector('.kd-daily-hud') ? 'daily' : 'learn';
   screen.dataset.hand = 'hand'; screen.dataset.coords = String(coords);
   // Opponent strip: name and level, the opponent's power with its uses, Menu.
-  // The name has two lines, Computer and the level; the computer's four cards are one group (option b1).
   // The Daily header names the task, so this row shows only what the opponent can use.
   const dailyHeader = screen.dataset.puzzle === 'daily' && document.querySelector<HTMLElement>('.kd-daily-hud');
-  const oppName = onlineActive ? onlineState?.opponent?.deleted ? 'Deleted player' : onlineState?.opponent?.handle ?? 'A player' : dailyHeader ? text.computer : gauntletBoss?.title ?? rivalName();
+  const oppName = onlineActive ? onlineState?.opponent?.deleted ? 'Deleted player' : onlineState?.opponent?.handle ?? 'A player' : dailyHeader ? rivalName() : gauntletBoss?.title ?? rivalName();
   const oppAvatar = onlineActive && onlineState?.opponent && !onlineState.opponent.computer && !onlineState.opponent.deleted ? onlineState.opponent.avatar ?? null : null;
   const opponent = el('div', 'play-opp'), who = el('strong');
   who.append(el('span', 'play-opponent-name', oppName));
-  who.append(el('small', 'opponent-clock', onlineActive ? '' : gauntletBoss?.tier ?? text[gameLevel] + (gauntletActive || trySpotlight ? '' : ' Bot')));
+  who.append(el('small', 'opponent-clock', onlineActive || dailyHeader ? '' : gauntletBoss?.tier ?? text[gameLevel]));
   const face = onlineActive ? profilePortrait(oppName, oppAvatar) : el('img', 'profile-portrait');
   if (face instanceof HTMLImageElement) decorativeImage(face, botArt(gauntletBoss?.portrait ?? computerPortrait(gameLevel)));
   if (gauntletPrompt) {
@@ -1649,15 +1651,12 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   const host = boardHost;
   const grid = el('div', 'play-grid'); grid.setAttribute('role', 'grid'); grid.setAttribute('aria-label', text.title); grid.setAttribute('aria-description', text.shortcuts);
   if (progressiveArt && !keep) grid.inert = true;
-  // The papercraft board takes a tap at pointerup; the click of the same tap must not count again. The event stamp
-  // holds when the pointerup handler is slow (an Ice Wall mark takes about 0.7 s with software WebGL), the clock does not.
-  let lastBoardPointerUp = 0, lastBoardPointerUpStamp = -Infinity;
+  const sameTap = boardPress(boardBox);
   // A touch hits the 3D picker. Focusing the flat button underneath can select a
   // different square for the keyboard and force two full style passes on release.
   grid.addEventListener('pointerdown', event => {
     if (event.pointerType === 'touch' && event.isPrimary && host.dataset.engine === 'papercraft') event.preventDefault();
   });
-  boardBox.addEventListener('pointerup', event => { lastBoardPointerUp = performance.now(); lastBoardPointerUpStamp = event.timeStamp; }, true);
   cells = Array.from({ length: 64 }, (_, square) => {
     const cell = el('button', 'play-square'); cell.type = 'button'; cell.tabIndex = square === cursor ? 0 : -1;
     cell.dataset.square = String(square); cell.dataset.dark = String(((square % 8) + (square >> 3)) % 2 === 0);
@@ -1669,7 +1668,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (rankLabelColumn(square, player)) cell.dataset.rank = sqName(square)[1]; cell.setAttribute('role', 'gridcell');
     cell.addEventListener('focus', () => { cells[cursor].tabIndex = -1; cursor = square; cell.tabIndex = 0; });
     cell.addEventListener('click', event => {
-      if (boardHost.dataset.engine === 'papercraft' && event.detail > 0 && (performance.now() - lastBoardPointerUp < 120 || event.timeStamp - lastBoardPointerUpStamp < 120)) return;
+      if (boardHost.dataset.engine === 'papercraft' && sameTap(event)) return;
       moveCursor(square); tap(square);
     });
     cell.addEventListener('pointerenter', event => {
@@ -1936,7 +1935,7 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
     }
     box.append(portrait, el('strong', 'vs-king', kingLabel(king?.king, s)));
     if (king) box.append(el('b', 'vs-power', POWER_NAME[king.power]));
-    box.append(el('small', 'vs-who', s !== player ? `${text[gameLevel]} Bot` : `${text.you} · ${s ? 'Black' : 'White'}`));
+    box.append(el('small', 'vs-who', s !== player ? text[gameLevel] : `${text.you} · ${s ? 'Black' : 'White'}`));
     return box;
   };
   const crowns: HTMLElement[] = [];
@@ -2247,6 +2246,7 @@ function tap(square: number, deliberate = true) {
       if (options.length > 1) { showChoice(square, options); return; }
       stage(options[0]); return;
     }
+    if (reason?.code === 'power' || reason?.code === 'in-check' && !draft.chain && unsafeTarget(draft, source, square)) { refuseAt(reason.line); return; }
     if (draft.chain && !enemy) { refuseAt(refusalForTap(draft, source, square)); return; }
   }
   const own = draft.chain ? [] : draft.options(square);
@@ -3172,8 +3172,8 @@ function update() {
     const used = (thinking ? game.pos : draft.position).used?.[cpu()] ?? 0;
     rivalGroup.control.querySelectorAll<HTMLElement>('.play-rival-mark').forEach((mark, k) => { mark.dataset.spent = String(!!(used >> k & 1)); });
     const left = game.context.rules.hands[cpu()].filter((_, k) => !(used >> k & 1)).length;
-    rivalGroup.control.querySelector('.play-rival-count')!.textContent = String(left);
-    rivalGroup.control.setAttribute('aria-label', `${text.cardsLeft(left)}. ${gameWords(rivalLine(used))}`); rivalGroup.control.setAttribute('aria-expanded', String(shown === rivalGroup));
+    nameHand(rivalGroup.control, left, used);
+    rivalGroup.control.setAttribute('aria-expanded', String(shown === rivalGroup));
   }
   screen.dataset.reading = reading; screen.dataset.borrow = 'false';
   const actions = net ? onlineActions(net) : undefined;
@@ -3264,7 +3264,10 @@ function whyResult(): ResultReason | null {
   return why.reason;
 }
 /** What a listener hears: the end, then the reason. */
-function spokenResult() { return [resultCause, whyResult()?.text].filter(Boolean).join(' '); }
+function spokenResult() {
+  const why = whyResult();
+  return [resultCause, why?.text.replace(/^Checkmate\. /, '')].filter(Boolean).join(' ');
+}
 function renderReader(actions?: HTMLElement, looking?: number) {
   if (!detail) return;
   if (detail.childElementCount && detail.dataset.mode === 'result' && reading === 'result') return;
@@ -3672,11 +3675,15 @@ function readerModel(looking?: number): ReaderModel {
       ? gauntletPrompt.replace(studyPrefix, '') || 'Find the winning move.' : '';
     // Frameless turns log: when history already lists the newest move directly below, do not duplicate it here.
     const quietIdle = idle && game.history.length > 0 && !puzzlePrompt && !notice && !check.mine;
-    const action = quietIdle && !onlineActive && game.history.at(-1);
-    const reason = action && controlReason(game.context, action.pos, action.move, form === 'compact');
+    const reply = !gauntletPrompt && !notice && hasPowerReply(game.history, player);
     // Use the first quiet turn for either side. A check, puzzle or connection warning takes priority.
     const fight = idle && !gauntletActive && !onlineActive && !game.history.length ? battleAt(game) : undefined;
-    if (fight) {
+    if (reply) {
+      if (check.mine) {
+        m.title = form === 'wide' && check.lines.length === 1 ? gameWords(check.lines[0]) : replyCheck(game.context, draft.position);
+        if (check.lines.includes(mercyCheck)) m.primary = [line('play-check', mercyLimit)];
+      }
+    } else if (fight) {
       m.state = ''; m.title = fight.title + '.';
       m.secondary = [line('play-instruction play-goal battle-line', `“${fight.line}”`)];
     } else if (idle && !gauntletActive && !trySpotlight && m.state === text.ready && fresh()) {
@@ -3688,8 +3695,6 @@ function readerModel(looking?: number): ReaderModel {
       Object.assign(m, { title: notice || (check.mine ? gameWords(check.lines[0]) : ''),
         primary: checks.slice(check.mine && !notice ? 1 : 0),
         secondary: quietIdle ? [] : [line('play-instruction', puzzlePrompt || (idle && last) || (fresh() ? opening : 'Choose a piece.'))] });
-      if (reason && form === 'compact') m.title = m.state + ' ' + reason;
-      else if (reason) m.secondary = [line('play-instruction', reason)];
     }
     // A phone (compact or tall form) shows the puzzle goal as the only line of the narrator, with no "Your turn." or
     // check line above it: so the goal fits also at 150% text. The board still marks a check.
@@ -3730,7 +3735,7 @@ function toggleScroll(kind: 'history', source: HTMLElement) {
   if (open && screen.dataset.layout === 'portrait') scrollPanel.scrollIntoView?.({ block: 'nearest' });
   (open ? scrollPanel.querySelector<HTMLButtonElement>('.play-scroll-collapse') : source)?.focus({ preventScroll: true });
 }
-const rivalName = () => gauntletActive || trySpotlight ? text.computer : kingLabel(game.rules.kings[cpu()]?.king, cpu());
+const rivalName = () => (gauntletActive && screen.dataset.puzzle !== 'daily') || trySpotlight ? text.computer : kingLabel(game.rules.kings[cpu()]?.king, cpu());
 function currentHistory() {
   return historyGroups(game.history, [], (before, move) => gameWords(recordLine(before, move, before.turn !== player)),
     (move, side) => `${move} · ${side === player ? text.you : onlineActive ? 'Opponent' : rivalName()}`, text.stagedTurn);
@@ -3788,7 +3793,10 @@ function renderHistory() {
     const steps = lines.map(line => game.history[Number(line.key.slice(1))]).filter(step => step?.move && !step.move.pass);
     const actor = steps.length && (steps[0].pos.turn === player ? 'You' : onlineActive ? 'Opponent' : rivalName());
     const short = actor ? actor + ' · ' + steps.map(step => slipMove(step.pos, step.move)).join(' + ') : item.line;
-    const record = el('span', 'play-history-record', short);
+    const effect = depth === 0 && hasPowerReply(steps, player)
+      ? replyEffect(game.context, steps) : '';
+    const record = el('span', 'play-history-record', effect || short);
+    if (effect) record.dataset.effect = '';
     record.dataset.historyKey = item.key;
     record.dataset.depth = String(depth);
     ink(record, item.key);
@@ -3955,6 +3963,13 @@ function addCards(parent: HTMLElement) {
 /** The accessible name of the computer's card group: each name and its used state (design section 5, b1). */
 const handName = () => onlineActive || gauntletActive || trySpotlight ? gameWords(readingBText.rivalCards) : `${rivalName()}’s cards`;
 const rivalLine = (used: number) => `${handName()}: ${game.context.rules.hands[cpu()].map((id, k) => `${cardName(id)}${used >> k & 1 ? `, ${readingBText.used.toLowerCase()}` : ''}`).join('; ')}.`;
+function nameHand(control: HTMLElement, left: number, used: number) {
+  const count = control.querySelector<HTMLElement>('.play-rival-count')!;
+  count.textContent = String(left);
+  count.dataset.unit = left === 1 ? 'card' : 'cards';
+  control.setAttribute('aria-label', `${handName()}: ${text.cardsLeft(left)}`);
+  control.setAttribute('aria-description', gameWords(rivalLine(used)));
+}
 /** The computer's four cards as one group in its strip (option b1): four small marks in the dealt order and one 44 px target. */
 function addRivalCards(parent: HTMLElement): Resource {
   const res: Resource = { subject: { kind: 'card', id: game.context.rules.hands[cpu()][0] }, side: cpu(), key: null, name: handName(), short: '', card: -1, control: button(handName(), { onPress: () => {
@@ -3962,8 +3977,8 @@ function addRivalCards(parent: HTMLElement): Resource {
     res.short = rivalLine((thinking ? game.pos : draft.position).used?.[cpu()] ?? 0); pressResource(res);
   } }) };
   res.control.classList.add('play-rival-cards');
-  res.control.append(el('span', 'play-rival-count', String(game.context.rules.hands[cpu()].length)));
-  res.control.setAttribute('aria-label', `${text.cardsLeft(game.context.rules.hands[cpu()].length)}. ${gameWords(rivalLine(0))}`);
+  res.control.append(el('span', 'play-rival-count'));
+  nameHand(res.control, game.context.rules.hands[cpu()].length, 0);
   res.control.prepend(...game.context.rules.hands[cpu()].map((_, k) => { const mark = el('span', 'play-rival-mark'); mark.style.backgroundImage = `url('${cardArt(cpu(), k)}')`; return mark; }));
   parent.append(res.control); return res;
 }

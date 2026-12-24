@@ -207,7 +207,9 @@ try {
   }
   // Each public page also answers without ".html" (a query stays), and the www host sends both addresses to the same
   // path on kingdown.dev. Vercel keeps the query on that redirect; a local server cannot show the host's part.
-  const www = config.routes.find(route => route.has);
+  // The test site has no www host: only its build holds staging.json, and that build has no such route.
+  const www = config.routes.find(route => route.has), staging = !!await exists(join(tree, 'staging.json'));
+  assert.equal(!!www, !staging, staging ? 'The staging tree has no host redirect' : 'The production tree redirects the www host');
   for (const page of CLEAN_PAGES) {
     const file = await readFile(join(tree, `static/${page}.html`), 'utf8');
     for (const query of ['', '?try=archer']) {
@@ -216,8 +218,7 @@ try {
       assert.match(response.headers.get('content-security-policy') ?? '', /script-src 'self' 'sha256-/, `/${page}`);
       assert.equal(await response.text(), file, `/${page} is its page`);
     }
-    assert(www, 'The production tree redirects the www host');
-    for (const path of [`/${page}`, `/${page}.html`]) assert.equal(path.replace(new RegExp(www.src), www.headers.Location), `https://kingdown.dev${path}`, `www ${path}`);
+    if (www) for (const path of [`/${page}`, `/${page}.html`]) assert.equal(path.replace(new RegExp(www.src), www.headers.Location), `https://kingdown.dev${path}`, `www ${path}`);
   }
   const apiStatus = await fetch(origin + '/api/status');
   assert.equal(apiStatus.headers.get('x-frame-options'), null);

@@ -35,6 +35,7 @@ export const typeOfFlags = (powers: boolean, cards: boolean): GameType => PLAY_C
 export const SKILLS: Record<Level, SkillName> = { casual: 'beginner', clever: 'casual', club: 'club' };
 /** Strong, no skill and any other value show and play as Club. */
 export const levelOf = (skill: unknown): Level => skill === 'beginner' ? 'casual' : skill === 'casual' ? 'clever' : 'club';
+export const levelName = (level: Level) => `${text[level]} ${text.computer}`;
 export const gameType = (rules: Pick<Rules, 'kings' | 'hands'>): GameType =>
   typeOfFlags(!!(rules.kings[0] || rules.kings[1]), rules.hands.some(hand => hand.length));
 /** The rules this page builds for a game type, its kings and its hands. */
@@ -180,8 +181,8 @@ export function keepCopy(raw: string | undefined): 'copied' | 'already' | 'full'
 /** The home line of a game that can continue: level, game type, whose turn. */
 export function continueLine(draft: DraftTurn, level: Level, player: Color = 0): string {
   const type = typeName[gameType(draft.game.rules)];
-  const turn = draft.game.pos.turn !== player ? text.thinking : draft.length ? text.draft : text.ready;
-  return `${text[level]} ${text.computer} · ${type} · ${turn}`;
+  const turn = draft.game.pos.turn !== player ? 'Thinking…' : draft.length ? text.draft : text.ready;
+  return `${levelName(level)} · ${type} · ${turn}`;
 }
 
 export function gameFacts(game: Game, playedMs: number): NonNullable<Save['summary']> {

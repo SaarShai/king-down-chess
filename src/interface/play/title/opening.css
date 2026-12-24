@@ -86,6 +86,7 @@ body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::after {
   --match-gap: 4px;
   --play-height: clamp(58px, 8.6dvh, 78px);
   --play-width: 316px;
+  --daily-line: 1.45rem;
 }
 @media (max-aspect-ratio: 11/10) {
   :root { --cover-base: 4dvh; }
@@ -110,6 +111,7 @@ body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::after {
   padding-bottom: var(--cover-base);
   grid-template-rows: auto var(--match-gap) var(--match-height) var(--cover-gap) var(--modes-pad) var(--modes-height);
 }
+:root[data-daily-line] #opening { padding-bottom: calc(var(--cover-base) + var(--daily-line)); }
 #opening:has(~ #boot-fault), body:has(.platform-message) #opening { display: none; }
 #opening .opening-play {
   width: min(.8 * var(--cover-width), var(--play-width)); box-sizing: border-box;
