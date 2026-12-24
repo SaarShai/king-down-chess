@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { dailyBarRoom, gameLayout, historyPanelBox, panelBox } from './layout';
 
@@ -72,6 +73,16 @@ it('gives the player row back to the board on a short lesson with no powers or c
   expect(small.board - normal.board).toBe(40);
   expect(small.own).toBe(44);
   expect(gameLayout(320, 520, 'cards', 2, 0, false, true)).toEqual(normal);
+});
+
+it('gives the empty player row of a Daily to the board when only the rival has a power', () => {
+  // Safari on an iPhone SE and an iPhone 14, and Chrome on a 360 px Android, under a one-line goal (67 px).
+  for (const [w, h, least] of [[375, 553, 246], [390, 664, 357], [360, 640, 333]]) {
+    const room = dailyBarRoom(67, w, h - 67, true);
+    expect(gameLayout(w, h - room, 'pieces', 2, 0, false, true).board, `${w}x${h}`).toBeGreaterThanOrEqual(least);
+  }
+  const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
+  expect(main).toContain("const setup = dailyBar && !game.context.rules.kings[player] && !cards(player) ? 'pieces' : gameType(game.context.rules);");
 });
 
 it('keeps the phone and short landscape places', () => {

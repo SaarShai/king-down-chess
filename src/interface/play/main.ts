@@ -4155,7 +4155,9 @@ function layout() {
   const fit = boardStyle !== 'classic' ? boardFit : 1, phoneFit = fit !== 1 && screen.clientWidth <= 500;
   keepRow = keepRoom();
   const hasHistory = game.history.length > 0;
-  const l = gameLayout(screen.clientWidth, screen.clientHeight, gameType(game.context.rules), fit, keepRow, hasHistory, !!dailyBar), changed = form !== l.form;
+  // Only the rival has a power or cards: the player's own row is empty, and a short puzzle gives it to the board.
+  const setup = dailyBar && !game.context.rules.kings[player] && !cards(player) ? 'pieces' : gameType(game.context.rules);
+  const l = gameLayout(screen.clientWidth, screen.clientHeight, setup, fit, keepRow, hasHistory, !!dailyBar), changed = form !== l.form;
   firstTurnY = !hasHistory && !onlineActive && !gauntletActive && !trySpotlight
     ? gameLayout(l.W, l.H, gameType(game.context.rules), fit, keepRow, true).readerY + 'px' : undefined;
   form = l.form;
