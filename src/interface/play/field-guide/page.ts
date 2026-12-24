@@ -191,12 +191,12 @@ function demoBook(e: Entry) {
       };
     });
     const outside = choices?.outside ?? 0;
-    turn.textContent = 'Practice · ' + (f.turn === 'white' ? 'White' : 'Black');
+    turn.textContent = (f.turn === 'white' ? 'White' : 'Black') + ' to move';
     const count = targets.length + outside;
     note.toggleAttribute('data-playing', !!cancel);
     const caption = cancel ? (f.caption === 'Select the marked square.' ? demo().frames[at + 1].caption : f.caption)
       : attempt?.caption ?? (selected ? selected + ' · ' + count + (count === 1 ? ' legal square.' : ' legal squares.')
-      : !at && f.marker?.type === 'tap' && targets.length ? 'Try a marked square.' : f.caption);
+      : !at && f.marker?.type === 'tap' && targets.length ? e.id === 'piece/A' && mode === 0 ? 'Shoot over the pawn.' : 'Try a marked square.' : f.caption);
     if (info.textContent !== caption) info.textContent = caption;
     info.hidden = !attempt && !selected && info.textContent === 'Select the marked square.';
     meta.textContent = outside ? outside + (outside === 1 ? ' square' : ' squares') + ' outside this view.' : '';
@@ -343,7 +343,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   if (!focused) for (const item of items) {
     const family = kings.find(k => k.id === item.king);
     const label = family ? family.id + ' King' : item.name;
-    const b = button('', () => turn(tabs[index], item.id, '.fg-rail [aria-current]')); b.setAttribute('aria-label', label);
+    const b = button('', () => turn(tabs[index], item.id, index === 0 && matchMedia('(max-width: 46em)').matches ? '.fg-choose' : '.fg-rail [aria-current]')); b.setAttribute('aria-label', label);
     if ((!isCard || id) && (item === e || family && item.king === e.king)) b.setAttribute('aria-current', 'true');
     if (match && [...match.pieces, ...match.powers, ...match.cards].includes(item.id)) b.dataset.present = '';
     const picture = family ? '/ui/emblems/' + family.art + '.webp' : art(item);
@@ -408,6 +408,30 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
     return book;
   }
   body.append(demoBook(example));
+  if (e.section === 'piece') {
+    // The piece directory replaces the practice page on narrow screens.
+    const chooser = button('All pieces', () => {
+      spread.setAttribute('data-browse', '');
+      rail.querySelector<HTMLButtonElement>('[aria-current]')?.focus();
+    }, 'fg-choose');
+    const close = () => { spread.removeAttribute('data-browse'); chooser.focus(); };
+    chooser.append(icon('next'));
+    copy.querySelector('.fg-identity > div:not(.fg-plate)')!.after(chooser);
+    rail.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && spread.hasAttribute('data-browse')) {
+        event.stopPropagation(); close();
+      }
+    });
+    const back = button('Back to ' + e.name, close, 'fg-return');
+    back.prepend(icon('back'));
+    spread.append(back);
+    const extras = node('details', 'fg-more');
+    extras.append(node('summary', '', 'Full rules'), copy.querySelector('.fg-notes')!);
+    body.append(extras);
+    if (e.id === 'piece/A' && !match?.rule(e.id)) {
+      copy.querySelector('.fg-headline')!.textContent = 'Step one square. To capture, shoot two squares straight or diagonally forward.';
+    }
+  }
   // Each page has a new rail. When the page is in the document, the row of the open entry comes into view in the rail.
   queueMicrotask(() => {
     const row = rail.querySelector('[aria-current="true"]')?.getBoundingClientRect(), box = rail.getBoundingClientRect();
