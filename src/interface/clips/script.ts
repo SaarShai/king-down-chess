@@ -106,7 +106,7 @@ export function compile(clip: Clip): Script {
     if (beat[2] === 'no') {
       const from = selected ?? wrong(at, 'no figure is chosen'), goes = (list: Move[]) => list.some(m => m.from === from && targetOf(pos, m) === square);
       if (square === undefined || goes(pool())) wrong(at, `the move to ${spot} is legal`);
-      if (!armed && clip.kings && !farStep(pos, from, square!) && !goes(rulesOf({ ...clip, kings: undefined }).legalMoves({ ...pos, haste: undefined }))) wrong(at, `the move to ${spot} is not legal in chess either`);
+      if (!armed && clip.kings && !farStep(pos, from, square!) && !goes(rulesOf({ ...clip, kings: undefined }).legalMoves(pos))) wrong(at, `the move to ${spot} is not legal in chess either`);
       taps.push({ at, spot, square, no: from }); continue;
     }
     taps.push({ at, spot, square }); close(at);
