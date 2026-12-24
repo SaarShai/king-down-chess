@@ -10,6 +10,7 @@ import './rivals.css';
 import './oak/match.css';
 import './first/battle.css';
 import './oak/menus.css';
+import './oak/tray.css';
 import '../../render/papercraft/Preview.css';
 import '../../render/papercraft/decree/reserve.css';
 import { crownResult, quietResult, showMate, skipHold, prepareMate, behindPortrait, afterLayout, afterFall } from '../crown/ending';
@@ -17,6 +18,7 @@ import { flashCheck, survivors } from '../crown/check';
 import { mark as tableMark } from './insignia';
 import { kingPortrait } from './king-portrait';
 import { openRecording } from './match-replay';
+import { liftCard } from './card-lift';
 import { armyGroups, pieceFinder } from './piece-finder';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
@@ -2298,7 +2300,7 @@ function stage(move: Move) {
   coach?.interact(); skipBoard();
   const card = armedResource(), before = draft.position; draft.stage(move);
   // A played card travels to its square; the card in the hand shows it as spent.
-  if (card?.card != null && !(boardHost.dataset.engine === 'papercraft' && pieceView !== 'symbols' && decreeOf(move))) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
+  if (card?.card != null && card.control.dataset.carried === undefined && !(boardHost.dataset.engine === 'papercraft' && pieceView !== 'symbols' && decreeOf(move))) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
   afterStage(before, move);
 }
 // Wait for the account lock before presenting a draft or a completed Undo. Leaving the
@@ -3121,6 +3123,8 @@ function update() {
     if (cell.getAttribute('aria-selected') !== pick) cell.setAttribute('aria-selected', pick);
   });
   screen.dataset.state = ended ? 'result' : thinking ? 'thinking' : choice.length ? 'choice' : draft.length ? 'draft' : 'ready';
+  // The tray shows one thing: the hand while the player chooses, End turn while a move waits (oak/tray.css).
+  screen.dataset.tray = thinking ? 'wait' : (draft.length || draft.chain) && !draft.armed ? 'seal' : 'hand';
   const watching = !!net && net.phase === 'their-move' && !ended && !fault;
   screen.toggleAttribute('data-watching', watching);
   if (net?.view) offerNextGame(net.view, watching);
@@ -3286,7 +3290,7 @@ function spokenResult() {
   return [resultCause, why?.text.replace(/^Checkmate\. /, '')].filter(Boolean).join(' ');
 }
 /** The chosen card's painting opens above the hand with one line beside its name. Cancel or Close beside the buttons folds it. */
-function openCard(res: Resource, words: string, locked = false) {
+function openCard(res: Resource, words: string, locked = false, note = '') {
   const face = res.control.querySelector('img')!.cloneNode() as HTMLImageElement;
   const card = el('div', 'spell-page'), copy = el('span', 'spell-text'), line = el('span', '', words);
   face.removeAttribute('style');
@@ -3296,6 +3300,8 @@ function openCard(res: Resource, words: string, locked = false) {
   card.setAttribute('aria-label', res.name);
   line.id = 'spell-action';
   copy.append(el('strong', 'play-title', res.name), line);
+  // The tray hides the words beside the buttons: the page carries the cost or the reason itself.
+  if (note) copy.append(el('em', 'spell-note', note));
   card.setAttribute('aria-describedby', line.id);
   card.append(face, copy);
   reader.dataset.hasLiveInfo = 'true';
@@ -3492,12 +3498,12 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   if (spell && spell === shown && spell.card != null && spell.subject.kind === 'card' && quiet && !notice &&
       !['salvation', 'sacrifice'].includes(spell.key ?? '')) {
     const cue = targetCue(spell.subject.id, draft.armedMoves, draft.now, selected, player);
-    openCard(spell, spell.key === 'ward' ? 'Choose a piece. It cannot be captured next turn.' : cue);
+    openCard(spell, spell.key === 'ward' ? 'Choose a piece. It cannot be captured next turn.' : cue, false, budgetLine(spell));
     return;
   }
   // A card that cannot be played now opens the same way: its rule above, the reason and Close beside the buttons.
   // Another card may stay armed under it: the slip then names both and Cancel still clears the armed one.
-  if (lockedPage()) { openCard(shown!, shown!.short, true); return; }
+  if (lockedPage()) { openCard(shown!, shown!.short, true, gameWords(notice)); return; }
   // Once no more steps are possible, the draft can borrow the locked hand.
   // Keep checks, exceptional instructions and puzzle prompts in their own reader.
   if (draft.length && !onlineActive && !gauntletActive && !trySpotlight && !ended && !thinking &&
@@ -3713,7 +3719,7 @@ function readerModel(looking?: number): ReaderModel {
     const ready = draw === 'theirs' ? 'Draw offered. Undo to accept.'
       : draw === 'mine' ? 'Draw offer sent. Your move is still unsent.'
       : checks.length ? (onlineActive ? 'Send turn, or undo.' : 'End turn, or undo.')
-      : onlineActive ? 'Not sent yet. Send turn or undo.' : 'End turn to confirm.';
+      : onlineActive ? 'Not sent yet. Send turn or undo.' : ''; // the gold button says it
     const next = (draw === 'mine' || draw === 'theirs') && draft.canFinish && !notice ? ready : help || freeText() || (draft.canFinish ? ready : text.mustContinue);
     const short = !checks.length && draft.length === 1 ? stagedSlip(draft).title.replace(/ · Staged$/, '') : '';
     const move = checks.length ? 'Check.' : short || stepLines().at(-1) || 'Move ready';
@@ -4041,6 +4047,20 @@ function addCards(parent: HTMLElement) {
     label.replaceChildren(...words.flatMap((word, i) => [...(i ? [' '] : []), el('span', '', word)]));
     res.control.classList.add('play-card'); res.control.dataset.frost = String(key === 'freeze'); res.control.style.setProperty('--fan-angle', `${(k - (r.hands[player].length - 1) / 2) * 4}deg`);
     res.control.style.setProperty('--fan-drop', `${Math.abs(k - (r.hands[player].length - 1) / 2) * 2}px`); resources.push(res); hand.append(res.control); trackCard(res.control, key === 'freeze');
+    // Pull a card up onto the board; hold it to open its page, the same page a tap opens.
+    liftCard(res.control, screen, {
+      ready: () => !!key && !thinking && !ended && !fault && !saveBlocked() && !arrangement && !choice.length && res.control.dataset.spent !== 'true' && (draft.armed === key || draft.armable(key)),
+      lift: () => {
+        if (draft.armed !== key) pressResource(res);
+        if (draft.armed !== key) return [];
+        return [...new Set(draft.armedMoves.map(move => isDirect(move) ? move.to : move.from))];
+      },
+      square: at => cells[at].getBoundingClientRect(),
+      drop: square => tap(square, false),
+      back: () => { if (draft.armed === key) pressResource(res); },
+      read: () => { if (shown !== res && draft.armed !== key) pressResource(res); },
+      name: res.name,
+    });
   });
 }
 /** The accessible name of the computer's card group: each name and its used state (design section 5, b1). */
@@ -4064,6 +4084,11 @@ function addRivalCards(parent: HTMLElement): Resource {
   nameHand(res.control, game.context.rules.hands[cpu()].length, 0);
   res.control.prepend(...game.context.rules.hands[cpu()].map((_, k) => { const mark = el('span', 'play-rival-mark'); mark.style.backgroundImage = `url('${cardArt(cpu(), k)}')`; return mark; }));
   parent.append(res.control); return res;
+}
+/** What an armed card costs, in the words of the slip and of the opened page. */
+function budgetLine(active: Resource) {
+  const cost = armedCost(draft.armedMoves, game.rules);
+  return cost === 'Free + move' ? 'You can still move' : cost || (active.card != null ? 'Uses your move' : active.name);
 }
 function updateTurnSlip() {
   if (ended || fault || thinking && !shown) { controls.setSlip('', ''); return; }
@@ -4091,7 +4116,7 @@ function updateTurnSlip() {
       controls.setSlip(cost ? `${active.name} · ${cost}` : active.name, armedStep(moves, draft.now, selected, player), cancel);
       return;
     }
-    const budget = cost === 'Free + move' ? 'You can still move' : cost || (active.card != null ? 'Uses your move' : active.name);
+    const budget = budgetLine(active);
     controls.setSlip(budget, '', cancel);
   } else {
     const { title, detail } = stagedSlip(draft);
