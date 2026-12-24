@@ -68,3 +68,10 @@ it('Home names the move to play, and the stored summary keeps its old form', () 
   expect(snapshot(new DraftTurn(game), null, 1, 1000).summary).toEqual({ moves: 3, captures: 0, playedMs: 1000 });
   expect(gameFacts(game, 1000).moves).toBe(3);
 });
+
+it('the result card counts only the player’s own captures', () => {
+  // White captures once (e4xd5); Black captures twice (Qd8xd5, Qd5xa2).
+  const game = match(null, 'e2-e4 d7-d5 e4xd5 Qd8xd5 Nb1-c3 Qd5xa2');
+  expect(gameFacts(game, 1000, 0).captures).toBe(1);
+  expect(gameFacts(game, 1000, 1).captures).toBe(2);
+});

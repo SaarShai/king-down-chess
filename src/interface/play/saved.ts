@@ -185,11 +185,12 @@ export function continueLine(draft: DraftTurn, level: Level, player: Color = 0):
   return `${levelName(level)} · ${type} · ${turn}`;
 }
 
-export function gameFacts(game: Game, playedMs: number): NonNullable<Save['summary']> {
+/** With `player`, captures counts that side's captures only (the result card); without it, both sides (the stored summary). */
+export function gameFacts(game: Game, playedMs: number, player?: Color): NonNullable<Save['summary']> {
   let moves = 0, captures = 0;
   for (const { pos, move } of game.history) {
     if (!move.pass) moves++;
-    captures += move.captures.filter(square => pos.board[square] && colorOf(pos.board[square]) !== pos.turn).length;
+    if (player === undefined || pos.turn === player) captures += move.captures.filter(square => pos.board[square] && colorOf(pos.board[square]) !== pos.turn).length;
   }
   return { moves, captures, playedMs: Math.floor(Math.max(0, playedMs)) };
 }
