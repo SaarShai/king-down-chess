@@ -42,7 +42,8 @@ export function hold(page: HTMLElement): boolean {
   shield.className = 'motion-shield'; shield.setAttribute('aria-hidden', 'true'); document.body.append(shield);
   page.dataset.meets = '';
   const down: Pose[] = [{ y: 6 }, { y: 40 }, { y: 130 }].map(pose => ({ ...pose, seen: true }));
-  // Start before the first pictures came: the kings are not hidden any more.
+  // Start before the pictures came: the king that was chosen last is there, alone, and nobody is hidden any more.
+  for (const stage of all(page, '.setup-figure')) [...stage.querySelectorAll('.king-portrait')].slice(0, -1).forEach(old => old.remove());
   for (const part of [...kings(page), vs]) part.style.removeProperty('visibility');
   for (const part of all(page, '.setup-head, .setup-seat-edit')) part.style.visibility = 'hidden';
   for (const part of all(page, '.setup-controls, .setup-foot, .setup-mode')) { part.style.visibility = 'hidden'; poses(part, down); }
