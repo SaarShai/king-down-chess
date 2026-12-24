@@ -2,7 +2,9 @@
 .setup-table[data-opponent=computer] {
   & .setup-mode, & .setup-summary, & .king-change:empty { display: none; }
   & .setup-head { padding-bottom: 6px; border: 0; }
-  & .setup-body { grid-template-rows: minmax(230px, 1fr) auto; padding-top: 0; overflow: hidden auto; }
+  /* the kings' row grows with the line that names a changed king: the panel under it never covers that line, the page scrolls */
+  & .setup-body { grid-template-rows: minmax(min-content, 1fr) auto; padding-top: 0; overflow: hidden auto; }
+  & .setup-match { min-height: 230px; }
 }
 .setup-table .setup-options { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .setup-table .setup-options > summary { padding: 0; border: 0; border-top: 1px solid #ffdca02e; border-radius: 0; background: none; box-shadow: none; }
