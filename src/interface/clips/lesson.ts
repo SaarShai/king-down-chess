@@ -12,15 +12,16 @@ import './lesson.css';
 type Part = readonly [id: string, name?: string];
 /** An entry of the Guide: `piece/A` Archer, `power/IceWall` Ice Wall, `card/Vault` Hop. */
 export interface Entry { id: string; name: string }
-/** Pages with two clips, each with a short name on its button. Any other page takes the clip with its own name, so a new clip needs no line here. */
+/** Pages with two or three clips, each with a short name on its button. Any other page takes the clip with its own name, so a new clip needs no line here. */
 const OWN: Record<string, readonly Part[]> = {
   'power/Mercy': [['shelter', 'Your pieces'], ['mercy', 'Your King']],
-  'power/Darkness': [['darkness', 'Your pawns'], ['dusk', 'Their pawns']],
+  'power/Darkness': [['darkness', 'Your pawns'], ['dusk', 'Their pawns'], ['nightking', 'Your King']],
+  'piece/M': [['maester', 'Any piece'], ['kingswap', 'Your King']],
 };
 const key = (s: string) => s.replace(/\W/g, '').toLowerCase();
 /** The clips of a page. A power starts at its medal and a card at its card, so neither takes the clip of the other. */
 export function clipsOf({ id, name }: Entry): readonly Part[] {
-  if (OWN[id]) return OWN[id];
+  if (OWN[id]) return OWN[id].filter(([part]) => CLIPS.some(c => c.id === part));
   const [section, own] = id.split('/'), names = [key(name), key(own)];
   const clip = CLIPS.find(c => (names.includes(key(c.id)) || names.includes(key(c.name))) && (section === 'piece' || c.mode === section + 's'));
   return clip ? [[clip.id]] : [];
