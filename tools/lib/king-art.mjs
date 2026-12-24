@@ -2,6 +2,24 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { env, shot } from './checks.mjs';
 
+/**
+ * page.screenshot without Playwright's wait for document.fonts.ready. On GitHub that wait never ended after
+ * Rematch (next-art-wait, "page.screenshot: Timeout 30000ms", last step "waiting for fonts to load...").
+ * The King boxes hold no text, so the fonts cannot change the result; the capture itself is unchanged.
+ * PW_TEST_SCREENSHOT_NO_FONTS_READY is Playwright's own switch for that one step. If a later Playwright drops it,
+ * the capture only waits for the fonts again. Any face still loading is named in the log.
+ */
+async function boardPicture(page, name) {
+  const loading = await page.evaluate(() => [...document.fonts].filter(face => face.status === 'loading').map(face => `${face.weight} ${face.family}`));
+  if (loading.length) console.log(`${name}: fonts still loading: ${loading.join(', ')}`);
+  const key = 'PW_TEST_SCREENSHOT_NO_FONTS_READY', before = process.env[key];
+  process.env[key] = '1';
+  try { return await shot(page, name); } finally {
+    if (before === undefined) delete process.env[key];
+    else process.env[key] = before;
+  }
+}
+
 /** The crown badge and foot shadow survive a missing WebGL texture. Check only the body between them. */
 export async function checkBodies(page, name) {
   const kings = await page.locator('.play-square[aria-label*=" King"]').evaluateAll(nodes => nodes.map(node => {
@@ -11,7 +29,7 @@ export async function checkBodies(page, name) {
       width: px(.30 * width), height: px(.38 * height) } };
   }));
   assert.equal(kings.length, 2);
-  const image = sharp(await shot(page, name)).greyscale();
+  const image = sharp(await boardPicture(page, name)).greyscale();
   for (const { label, box } of kings) {
     const pixels = (await image.clone().extract(box).raw().toBuffer()).sort();
     const range = pixels[Math.floor(.97 * pixels.length)] - pixels[Math.floor(.03 * pixels.length)];
