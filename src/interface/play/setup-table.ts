@@ -335,7 +335,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     // The first Bot game deals a chosen row (first-deal.ts), so its line does not say random. A friend game always draws.
     const manual = draft.options.arrangement === 'manual', random = friend || draft.back !== FIRST_DEAL ? 'random ' : '';
     const row = manual ? 'Same pieces for both' : `Same ${random}back row`;
-    if (friend) summary.replaceChildren('Friend starts · 3 days per move', el('br'), row);
+    if (friend) summary.replaceChildren('Friend starts. 3 days per move.', el('br'), row);
     else summary.textContent = draft.setup !== 'pieces' ? row : manual ? 'Arrange your back row' : `Both sides get the same ${random}back row`;
     heading.textContent = friend ? text.newGame : 'Your rival';
     if (friend) match.replaceChildren(seat(mine, true), el('span', 'setup-vs', 'VS'), seat((mine ^ 1) as Color, false));
@@ -549,8 +549,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
         return;
       }
       const count = usesAllowed(option.power, rules);
-      const cost = !count ? 'Always on' : count === 1 ? 'Once per game' : count + ' uses';
-      const lead = el('strong', '', POWER_NAME[option.power] + ' · ' + cost);
+      // No Always on tag and no dot: a power with uses names them in brackets (lead, 24 December).
+      const lead = el('strong', '', POWER_NAME[option.power] + (!count ? '' : count === 1 ? ' (once per game)' : ` (${count} uses)`));
       note.replaceChildren(lead, sentence(powerText(option.power, rules)));
     };
     const restore = () => explain(on ? chosen : null);
