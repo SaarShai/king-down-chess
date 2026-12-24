@@ -10,7 +10,7 @@
   & .play-game[data-form=wide] > .play-beam::before { background: var(--px-beam); height: calc(5 * var(--u)); }
   /* Beside a wide board: night until the valley of the board is there, the drawn title, one square line. */
   & .play-game[data-form=wide] { background: var(--p-night); }
-  & .play-game[data-form=wide]::before { content: none; }
+  & .play-game[data-form=wide]:not(:has(.play-board-host[data-engine=papercraft] > .kd-paper-board))::before { content: none; }
   & .play-game[data-form=wide]::after { margin-top: calc(-3 * var(--u)); height: calc(var(--rail-h) + 67px + 3 * var(--u)); }
   & .play-game[data-form=wide] .play-wordmark { background: url('./art/title.webp') 50% / calc(140 * var(--t)) auto no-repeat; filter: none; color: transparent; }
   & .play-game[data-form=wide] .play-opp::after { height: var(--u); background: #4a1f16; }
