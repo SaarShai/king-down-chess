@@ -1,0 +1,59 @@
+/* Every sheet and dialog: Settings, Menu, the questions before a big step, the choices of New game, messages and the pages that wait. */
+:root:not(#_#_#_)[data-gui=pixel] {
+  /* The case. A wide page shows the iron frame; on a phone the beam closes the sheet. */
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet, .kd-gauntlet-start)::after { border-image: var(--px-frame); }
+  @media (max-width: 599px) and (orientation: portrait) {
+    & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet)::after { border-image-source: none; background: var(--px-beam); }
+  }
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) { background: var(--px-oak); --groove: linear-gradient(#4a1f16 0 0) 50% 100% / calc(100% - 12 * var(--u)) var(--u) no-repeat; }
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) { background: var(--groove); }
+  & :is(.sheet-dialog, .setup-sheet) :is(.segment-row, .switch-setting, .settings-group) { border-color: #5a2413; }
+  & .panel-body { scrollbar-color: #a8641e #33170e; }
+
+  /* A choice: the chosen word stands on brass. */
+  & .kd-segments .kd-segment, & :is(.kd-segments:not(:has(.level-thumb)) .kd-segment[aria-checked=true], .kd-segments > .kd-bolt) { background: none; }
+  & .kd-segments .kd-segment:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-2 * var(--u)); }
+  & .kd-switch .kd-switch-track { border-image: var(--px-slot); }
+  & .kd-switch .kd-switch-knob { filter: none; background: url('./parts/stud-off.webp') 50% / calc(13 * var(--u)) auto no-repeat; }
+  & .kd-switch[aria-checked=true] .kd-switch-knob { background-image: url('./parts/stud.webp'); }
+
+  /* A button that opens a part of the sheet. */
+  & .menu-preferences summary { background: none; border-image: var(--px-plate); }
+  & .menu-preferences summary::after { width: calc(9 * var(--u)); height: calc(9 * var(--u)); border: 0; transform: none; margin: 0; background: var(--p-gold); -webkit-mask: url('./icons/down.webp') 50% / calc(9 * var(--u)) auto no-repeat; mask: url('./icons/down.webp') 50% / calc(9 * var(--u)) auto no-repeat; }
+  & .menu-preferences[open] summary::after { transform: none; scale: 1 -1; }
+  & .menu-preferences summary:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-3 * var(--u)); }
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.kd-x, .kd-icon-button, .panel-card, .king-choice, .people-plain, .kd-segment, [data-kind=main]) { background: none; }
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.kd-x, .kd-icon-button, .panel-card, .king-choice, .people-plain, .kd-segment)[aria-disabled=true] { border-image: var(--px-plate-off); color: #b9a48c; }
+
+  /* New game: kings with their powers, and the cards. Brackets hold what is chosen. */
+  & .king-house .kd-button.king-pick[aria-pressed=true] { border-image: var(--px-tab); color: var(--p-dark); }
+  & .king-house .king-pick[aria-pressed=true]::after, & .setup-sheet .king-grid .king-choice[aria-pressed=true]::after {
+    content: ''; display: block; right: calc(3 * var(--u)); top: calc(3 * var(--u)); width: calc(11 * var(--u)); height: calc(9 * var(--u)); background: var(--p-dark);
+    -webkit-mask: url('./icons/check.webp') 50% / calc(11 * var(--u)) auto no-repeat; mask: url('./icons/check.webp') 50% / calc(11 * var(--u)) auto no-repeat;
+  }
+  & .setup-sheet .king-grid .king-choice[aria-pressed=true]::after { background: var(--p-gold); }
+  & .setup-sheet .king-grid .kd-button.king-choice { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
+  & .setup-sheet .king-grid .king-choice[aria-pressed=true]:not(.panel-card) { background: none; border-image: var(--px-slot); outline: var(--u) solid var(--p-gold); outline-offset: calc(-2 * var(--u)); }
+  & .king-choice.king-choice img[src*='/powers/'] { filter: none; }
+  & .setup-sheet .king-figure img { filter: none; }
+  & .king-roster .power-rule { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
+  & .setup-sheet .panel-card { position: relative; background: none; border: 0 solid transparent; border-image: var(--px-slot); }
+  & .setup-sheet .panel-card[aria-pressed=true] { background: none; }
+  & .setup-sheet .panel-card[aria-pressed=true]::after { content: ''; display: block; position: absolute; inset: 0; width: auto; height: auto; margin: 0; opacity: 1; background: none; transform: none; border: 0 solid transparent; border-image: var(--px-brackets); pointer-events: none; }
+  & .setup-sheet .panel-card[aria-pressed=false] img { opacity: 1; filter: brightness(.55); }
+
+  /* Words that come and go, and the answers to an offer. */
+  & .kd-toast { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & .kd-toast .kd-button:not(.kd-x) { background: none; color: var(--p-gold); }
+  & .play-game .online-actions .kd-button { background: none; }
+  & .play-game .online-actions .kd-button:active { border-image: var(--px-plate-down); }
+  & .play-game .online-actions .kd-button[data-kind=main]:active, & .play-game .online-actions[data-claim=win] .kd-button:active { border-image: var(--px-bar-down); }
+
+  /* A page that waits, or cannot open. */
+  & .kd-dialog.page-wait { background: var(--px-oak); }
+  & .guide-opening.shell-page { background: var(--p-night); }
+  & .guide-opening .guide-back { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & .guide-opening .guide-rule-copy { background: none; border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
+  & .guide-rule-copy select { background: #fff6e4; border: var(--u) solid #a8743e; color: var(--p-dark); }
+  & .guide-rule-copy strong { color: #7a3410; }
+}

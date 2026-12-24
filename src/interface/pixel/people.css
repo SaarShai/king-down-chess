@@ -1,0 +1,61 @@
+/* Friends, invitations, sign-in and the pages that a link opens, and the games with friends on Home. */
+:root:not(#_#_#_)[data-gui=pixel] {
+  & .people-sheet-panel { background: none; }
+
+  /* A player: a face on 24 squares. A stranger shows the first letter on a chip. */
+  & .people-picture { background: none; border: 0; object-fit: contain; }
+  & .people-picture-small, & :is(.people-sheet, .setup-sheet) .people-row .people-picture { content: var(--face); width: calc(24 * var(--u)) !important; height: calc(24 * var(--u)) !important; margin: calc(-1 * var(--u)) !important; clip-path: none !important; background: none; }
+  & .people-picture-large, & .people-letter > .people-picture { content: var(--face); image-rendering: pixelated; object-fit: contain !important; object-position: 50% 50%; width: calc(48 * var(--u)) !important; height: calc(48 * var(--u)) !important; padding: 0; margin-inline: 0 !important; clip-path: none !important; background: #0b2a33; border: calc(4 * var(--u)) solid transparent; border-image: url('./people/frame.webp') 8 / calc(8 * var(--u)) repeat; box-sizing: content-box; }
+  & .people-letter > .people-picture { margin-top: calc(-28 * var(--u)) !important; }
+  & [src$='/kings/flame.webp'] { --face: url('./people/face-flame.webp'); }
+  & [src$='/kings/frost.webp'] { --face: url('./people/face-frost.webp'); }
+  & [src$='/kings/mud.webp'] { --face: url('./people/face-mud.webp'); }
+  & [src$='/kings/shadow.webp'] { --face: url('./people/face-shadow.webp'); }
+  & [src$='/kings/spirit.webp'] { --face: url('./people/face-spirit.webp'); }
+  & [src$='/kings/stratus.webp'] { --face: url('./people/face-stratus.webp'); }
+  & [src$='/archer-w.webp'] { --face: url('./people/face-archer.webp'); }
+  & [src$='/beast-w.webp'] { --face: url('./people/face-beast.webp'); }
+  & [src$='/bishop-w.webp'] { --face: url('./people/face-bishop.webp'); }
+  & [src$='/guard-w.webp'] { --face: url('./people/face-guard.webp'); }
+  & [src$='/knight-w.webp'] { --face: url('./people/face-knight.webp'); }
+  & [src$='/maester-w.webp'] { --face: url('./people/face-maester.webp'); }
+  & [src$='/ogre-w.webp'] { --face: url('./people/face-ogre.webp'); }
+  & [src$='/paladin-w.webp'] { --face: url('./people/face-paladin.webp'); }
+  & [src$='/pawn-w.webp'] { --face: url('./people/face-pawn.webp'); }
+  & [src$='/queen-w.webp'] { --face: url('./people/face-queen.webp'); }
+  & [src$='/rook-w.webp'] { --face: url('./people/face-rook.webp'); }
+  & :is(.people-sheet, .people-landing, .setup-sheet, .home-game-list, .home-strip) .profile-portrait:not(img) { background: none; border: 0 solid transparent; border-image: var(--px-chip); color: var(--p-gold); }
+
+  /* Rows, fields and quiet words. */
+  & :is(.people-sheet, .setup-sheet) .people-row { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
+  & .people-field :is(input, select, textarea), & .online-waiting .online-actions input[readonly] { background: #fff6e4; color: var(--p-dark); border: var(--u) solid #1c131c; outline: 0; }
+  & .people-field :is(input, textarea)::placeholder { color: #7a5638; opacity: 1; }
+  & .people-field :is(input, select, textarea):focus-visible { outline: var(--u) solid var(--p-gold); outline-offset: 0; }
+  & :is(.people-sheet, .setup-sheet) .people-plain.kd-button:not(.panel-card) { color: var(--p-gold); }
+  & .people-status { color: #ffc0ac; }
+  & .apple-sign-in.kd-button { background: none; border: 0 solid transparent; border-image: var(--px-plate); }
+
+  /* The pages behind a link: the valley, the drawn name of the game, a letter of parchment. */
+  & :is(.people-landing, .people-recovery, .online-recovery, .online-waiting), & .people-landing:has(.people-letter) { background: url('/ui/pixel-art/home-tall.webp') 50% 0 / calc(232 * var(--u)) auto no-repeat, var(--p-night); }
+  @media (min-width: 465px) { & :is(.people-landing, .people-recovery, .online-recovery, .online-waiting), & .people-landing:has(.people-letter) { background: url('/ui/pixel-art/home-wide.webp') 50% calc(-60 * var(--u)) / calc(960 * var(--u)) auto no-repeat, var(--p-night); } }
+  & :is(.people-recovery::before, .online-waiting::before, .online-recovery::before), & .people-landing .people-brand { width: calc(70 * var(--u)); aspect-ratio: auto; height: calc(40 * var(--u)); background: url('./art/title.webp') 50% 50% / contain no-repeat; filter: none; }
+  & .people-letter { background: none; border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
+  & .people-letter h2 { color: var(--p-dark); }
+  & .people-letter .people-small { color: #4b2a1a; }
+  & .people-letter .people-status { color: #8a2410; }
+  & .people-letter .people-fact { background: linear-gradient(#fff6e4 0 0) 50% / calc(100% - 2 * var(--t)) calc(100% - 2 * var(--t)) no-repeat, linear-gradient(#a8743e 0 0); color: var(--p-dark); }
+  & .people-letter .people-fact:last-child { background: none; color: #7a3410; }
+  & :is(.people-letter, .online-recovery, .people-recovery, .online-waiting, .people-landing) .kd-button { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & :is(.people-letter, .online-recovery, .people-recovery, .online-waiting, .people-landing) .kd-button:active { border-image: var(--px-plate-down); }
+  & :is(.people-letter, .online-recovery, .people-recovery, .online-waiting, .people-landing) .kd-button[data-kind=main] { border-image: var(--px-bar); color: var(--p-dark); }
+  & :is(.people-letter, .online-recovery, .people-recovery, .online-waiting, .people-landing) .kd-button[data-kind=main]:active { border-image: var(--px-bar-down); }
+  & .people-letter .people-plain.kd-button, & .people-letter .people-safety .kd-button { border-image-source: none; color: #7a3410; }
+  & .people-letter .people-safety { border-color: #cfa877; }
+  & .people-letter .kd-button:focus-visible { outline: var(--u) solid #7a3410; outline-offset: var(--u); }
+
+  /* Home with more than one game: each game on its own plank. */
+  & :is(.home-strip-card, .home-game-list) { background: var(--px-oak); border: 0 solid transparent; outline: var(--u) solid var(--ink); outline-offset: calc(-1 * var(--u)); }
+  & :is(.home-game-list .kd-button, .home-start .all-games) { background: none; border-image: var(--px-plate); }
+  & .home-invite-actions .kd-button:first-child { border-image: var(--px-bar); color: var(--p-dark); }
+  & .home-game-list > li + li { border-block-start: var(--u) solid #5a2413; }
+}

@@ -1,0 +1,36 @@
+/* Review game: the drawn bar with its handle, the list of moves, and the door to the last scene. */
+:root:not(#_#_#_)[data-gui=pixel] {
+  & .match-replay { background: var(--px-oak); }
+  & .match-replay::before { background: var(--px-beam); }
+  @media (min-aspect-ratio: 5/4) and (min-height: 560px) { & .match-replay::before { border-image: var(--px-frame); background: none; } }
+  & .match-replay-head { background: linear-gradient(#4a1f16 0 0) 50% 100% / 100% var(--u) no-repeat; }
+  & .match-replay .kd-button:not(.kd-x, .table-primary) { background: none; border-image: var(--px-plate); }
+  & .match-replay .kd-button:not(.kd-x, .table-primary):active { border-image: var(--px-plate-down); }
+  & .match-replay .kd-button.table-primary { border-image: var(--px-bar); color: var(--p-dark); }
+  & .match-replay .kd-button.table-primary:active { border-image: var(--px-bar-down); }
+  & .match-replay .kd-button:not(.kd-x, .table-primary):disabled { background: none; border-image: var(--px-plate-off); color: #a08c78; opacity: 1; }
+
+  /* The bar: a slot of nine rows, gold up to the handle. */
+  & .match-slider { -webkit-appearance: none; appearance: none; background: none; }
+  & .match-replay .match-slider::-webkit-slider-runnable-track {
+    height: calc(9 * var(--u)); border: 0 solid transparent;
+    background: linear-gradient(#33170e 0 0) right calc(2 * var(--u)) top 50% / calc(100% - 4 * var(--u) - var(--progress, 100%)) calc(5 * var(--u)) no-repeat, url('./review/fill.webp') calc(2 * var(--u)) 50% / calc(8 * var(--u)) calc(5 * var(--u)) repeat-x;
+    border-image: url('./review/track.webp') 4 4 / calc(4 * var(--u)) repeat;
+  }
+  & .match-replay .match-slider::-webkit-slider-thumb { width: calc(11 * var(--u)); height: calc(15 * var(--u)); margin-top: calc(-3 * var(--u)); border: 0; background: url('./review/knob.webp') 0 0 / 100% 100% no-repeat; }
+  & .match-replay .match-slider::-moz-range-track { height: calc(9 * var(--u)); border: 0 solid transparent; border-image: url('./review/track.webp') 4 4 fill / calc(4 * var(--u)) repeat; background: none; }
+  & .match-replay .match-slider::-moz-range-progress { height: calc(5 * var(--u)); background: url('./review/fill.webp') 0 0 / calc(8 * var(--u)) calc(5 * var(--u)) repeat-x; }
+  & .match-replay .match-slider::-moz-range-thumb { width: calc(11 * var(--u)); height: calc(15 * var(--u)); border: 0; background: url('./review/knob.webp') 0 0 / 100% 100% no-repeat; }
+  & .match-slider:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: 0; }
+
+  /* The list of moves. */
+  & .match-replay .match-jump { position: relative; background: none; border: 0 solid transparent; border-image: var(--px-slot); }
+  & .match-replay .match-jump[aria-current] { background: none; color: var(--p-gold); }
+  & .match-replay .match-jump[aria-current]::after { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: var(--px-brackets); pointer-events: none; }
+  & .match-jump:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-2 * var(--u)); }
+
+  /* The door to the last scene. */
+  & .crown-watch { background: none; border: 0 solid transparent; border-image: var(--px-plate); }
+  & .crown-watch:is(:focus-visible, :hover) { border-color: transparent; }
+  & .crown-watch::before { mask-image: none; background: url('./review/stop-end.webp') 50% 50% / calc(20 * var(--u)) auto no-repeat; inset: 0 auto 0 0; width: 40%; height: auto; }
+}

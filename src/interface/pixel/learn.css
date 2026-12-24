@@ -6,7 +6,7 @@
   @supports (width: round(1px, 1px)) { & :is(.kd-learn-scrim, .kd-daily-scrim) .kd-gauntlet-folio { --pad: round(clamp(14px, 4.85vw, 23px), var(--u)); } }
 
   /* The page: parchment in the iron frame. */
-  & .kd-learn-scrim .kd-learn-map { background: none; border: 0 solid transparent; border-image: var(--px-card); }
+  & .kd-learn-scrim .kd-learn-map { background: none; border: 0 solid transparent; border-image: var(--px-card); max-height: none; }
   & .kd-learn-map::after { inset: calc(-3 * var(--u)); border-image: var(--px-frame); }
   & .kd-learn-map::before { background: linear-gradient(#e0c09a 0 0) 53.27% 0 / var(--u) 100% no-repeat; }
   & .kd-learn-map .kd-learn-act { border-color: #e0c09a; }

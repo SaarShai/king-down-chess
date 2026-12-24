@@ -1,0 +1,118 @@
+/* The Guide: an oak case, a parchment page in the iron frame, the practice board, the list of cards, and the short page over a match. */
+:root:not(#_#_#_)[data-gui=pixel] {
+  & .field-guide {
+    --ink: #33170e; --rule: #cfa877; --leaf: #fbeccf; --page-gold: var(--p-gold); --night: #011118; --edge-ink: #1c131c;
+    background: var(--px-oak);
+  }
+  & .fg-top { position: relative; background: none; border-bottom: calc(2 * var(--u)) solid transparent; }
+  & .fg-top::after { content: ''; position: absolute; z-index: 1; inset: auto 0 calc(-4 * var(--u)); height: calc(4 * var(--u)); background: var(--px-beam); pointer-events: none; }
+  & .fg-top .fg-back, & .fg-top .fg-intro { background: none; border: 0 solid transparent; border-image: var(--px-plate); }
+  & .fg-top .fg-intro svg { color: var(--p-gold); }
+  & .field-guide .fg-all { color: var(--p-gold); }
+
+  /* Three sections: the chosen one stands on brass. */
+  & .fg-tabs { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
+  & .fg-tabs button { color: var(--p-tan); }
+  & .fg-tabs button[aria-current] { background: none; border: 0 solid transparent; border-image: var(--px-tab); color: var(--p-dark); }
+
+  /* The page. The frame is drawn on the page itself, so that it stays while the page moves. */
+  & .fg-folio, & .fg-rail[data-section=card] { background: var(--leaf); color: var(--ink); border: 0 solid transparent; border-image: var(--px-frame); border-image-outset: calc(3 * var(--u)); outline: 0; }
+  & .fg-folio:focus-visible { outline: 0; }
+  & .fg-copy, & .fg-plate { background: none; }
+  & .fg-plate img, & .fg-rail img { filter: none; }
+  & .fg-cost, & .fg-missing, & .fg-notes dt, & .fg-turn, & .fg-choose.fg-choose, & .fg-more summary { color: #7a3410; }
+  & .fg-meta { color: #5a3a22; }
+  & .fg-notes :is(dt, dd), & .fg-more summary { border-color: var(--rule); }
+  & .fg-watch { border-inline-start-color: #a02c12; }
+  & .fg-watch strong { color: #a02c12; }
+  & .fg-more summary { display: flex; align-items: center; justify-content: space-between; list-style: none; }
+  & .fg-more summary::-webkit-details-marker { display: none; }
+  & .fg-more summary::after { content: ''; width: calc(9 * var(--u)); height: calc(9 * var(--u)); background: currentColor; -webkit-mask: url('./icons/down.webp') 50% / calc(9 * var(--u)) auto no-repeat; mask: url('./icons/down.webp') 50% / calc(9 * var(--u)) auto no-repeat; }
+  & .fg-more[open] summary::after { scale: 1 -1; }
+  & .fg-king { background: #f0d3a0; border-bottom: var(--u) solid var(--rule); }
+  & .fg-pager, & .fg-card-head .fg-identity { border-color: var(--rule); }
+
+  /* What you choose on paper is paper with one dark edge. */
+  & .fg-demo-choices button:not(.fg-play), & .fg-pager button, & .fg-power-tabs button {
+    --side: #a8743e; --face: #fff6e4; border: 0; border-image-source: none; color: var(--p-dark);
+    background: linear-gradient(var(--face) 0 0) 50% / calc(100% - 2 * var(--u)) calc(100% - 2 * var(--u)) no-repeat, linear-gradient(var(--side) 0 0);
+    clip-path: polygon(var(--u) 0, calc(100% - var(--u)) 0, calc(100% - var(--u)) var(--u), 100% var(--u), 100% calc(100% - var(--u)), calc(100% - var(--u)) calc(100% - var(--u)), calc(100% - var(--u)) 100%, var(--u) 100%, var(--u) calc(100% - var(--u)), 0 calc(100% - var(--u)), 0 var(--u), var(--u) var(--u));
+  }
+  & .fg-demo-choices button:not(.fg-play)[aria-pressed=true], & .fg-power-tabs button[aria-pressed=true] { --side: #7a3d10; --face: #facd61; }
+  & .fg-pager button:disabled { --side: #cfa877; --face: var(--leaf); color: #7d5b3c; opacity: 1; }
+  & .fg-demo-choices .fg-play { background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }
+  & .fg-demo-choices .fg-play:active { border-image: var(--px-bar-down); }
+  & .fg-demo-choices .fg-play::before { content: ''; display: inline-block; width: calc(7 * var(--u)); height: calc(9 * var(--u)); margin-inline-end: calc(3 * var(--u)); border: 0; vertical-align: calc(-1 * var(--u)); background: var(--p-dark); -webkit-mask: url('./icons/play.webp') 50% / calc(7 * var(--u)) auto no-repeat; mask: url('./icons/play.webp') 50% / calc(7 * var(--u)) auto no-repeat; }
+  & .fg-demo-choices .fg-play[data-playing]::before { width: calc(7 * var(--u)); height: calc(7 * var(--u)); background: var(--p-dark); -webkit-mask: none; mask: none; vertical-align: 0; }
+  & .fg-demo-choices .fg-play[data-undo]::before { display: none; }
+  & .field-guide button:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-3 * var(--u)); }
+  & .fg-folio button:focus-visible, & .fg-rail[data-section=card] button:focus-visible { outline: var(--u) solid #7a3410; outline-offset: calc(-3 * var(--u)); }
+
+  /* The directory of pieces and kings on the oak: brackets hold the open one. */
+  & .fg-rail:not([data-section=card]) button { position: relative; background: none; color: var(--p-cream); }
+  & .fg-rail:not([data-section=card]) button[aria-current] { color: var(--p-gold); background: linear-gradient(#5a2413 0 0) 50% / calc(100% - 4 * var(--u)) calc(100% - 4 * var(--u)) no-repeat; }
+  & .fg-rail:not([data-section=card]) button[aria-current]::before { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: var(--px-brackets); pointer-events: none; }
+  & .fg-rail[data-section=card] button { border-block-end: var(--u) solid var(--rule); color: var(--ink); background: none; }
+  & .fg-rail[data-section=card] button:last-child { border-block-end: 0; }
+  & .fg-rail[data-section=card] button[aria-current] { background: #f4d89a; }
+  & .fg-rail[data-section=card] strong { color: var(--ink); }
+  & .fg-rail[data-section=card] .fg-preview { color: #4b2a1a; }
+  & .fg-rail[data-section=card] :is(.fg-cost, svg) { color: #7a3410; }
+  @media (hover: hover) { & .field-guide button.fg-play:enabled:hover { background: none; } & .fg-rail button:enabled:not([aria-current]):hover { background-color: #c98a4a40; } }
+
+  /* The practice board: drawn squares of a whole number of pixels in a drawn edge. */
+  & .fg-board { border: calc(5 * var(--u)) solid transparent; border-image: url('./guide/frame.webp') 6 / calc(6 * var(--u)) repeat; padding: 0; outline: 0; background: none; }
+  @supports (width: round(1px, 1px)) {
+    & .fg-board { grid-template-rows: repeat(5, round(down, 20%, var(--u))); place-content: center; background: #0b2a33; }
+    & .fg-board-row { grid-template-columns: repeat(5, round(down, 20%, var(--u))); justify-content: center; }
+  }
+  & .fg-board .stone-tile { background: url('./guide/light.webp') 0 0 / calc(32 * var(--u)) auto repeat !important; }
+  & .fg-board .stone-tile[data-dark=true] { background-image: url('./guide/dark.webp') !important; }
+  & .fg-board img { filter: none; }
+  & .fg-board [data-selected=true] { outline: 0; }
+  & .fg-board [data-selected=true]::before { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: url('./guide/from.webp') 4 / calc(4 * var(--u)) repeat; pointer-events: none; }
+  & .fg-board [data-legal=true]::after { width: calc(7 * var(--u)); height: calc(7 * var(--u)); aspect-ratio: auto; inset: calc(50% - 3.5 * var(--u)) auto auto calc(50% - 3.5 * var(--u)); border: 0; background: url('./guide/dot.webp') 0 0 / 100% 100% no-repeat; }
+  & .fg-board [data-legal=true]:has(img)::after { width: calc(31 * var(--u)); height: calc(31 * var(--u)); inset: calc(50% - 15.5 * var(--u)) auto auto calc(50% - 15.5 * var(--u)); border: 0; background: url('./guide/take.webp') 0 0 / 100% 100% no-repeat; }
+  & .fg-board [data-trace=true] { outline: var(--u) solid var(--p-gold); outline-offset: calc(-1 * var(--u)); }
+  & .field-guide .fg-board button:focus-visible { outline: calc(2 * var(--u)) solid var(--edge-ink); outline-offset: calc(-2 * var(--u)); }
+  & .fg-board[data-trying] { outline: 0; }
+  /* A small page has squares smaller than the drawn ring: there the edge of the square is red. */
+  @media (max-height: 660px) and (max-width: 46em) { & .fg-board [data-legal=true]:has(img)::after { width: auto; height: auto; inset: 0; background: none; border: calc(1.5 * var(--u)) solid #c8401c; } }
+  & .fg-coord { color: var(--p-dark); }
+  & .stone-tile[data-dark=true] .fg-coord { color: var(--p-cream); }
+
+  & .fg-marker.tap { background: none; border: 0 solid transparent; border-image: url('./guide/tap.webp') 3 fill / calc(3 * var(--u)) repeat; padding: calc(2 * var(--u)) calc(3 * var(--u)); color: var(--p-dark); }
+  & .fg-marker.cross { width: calc(13 * var(--u)); height: calc(13 * var(--u)); padding: 0; background: url('./guide/blocked.webp') 0 0 / 100% 100% no-repeat; color: transparent; overflow: hidden; }
+  & .fg-seal { background: var(--edge-ink); color: var(--p-cream); padding: var(--u) calc(2 * var(--u)); }
+  & .fg-seal::before { content: ''; position: absolute; inset: auto 0 100% auto; width: calc(11 * var(--u)); height: calc(12 * var(--u)); background: var(--sign) 50% / calc(11 * var(--u)) auto no-repeat; }
+  & [aria-label*=ward] > .fg-seal { --sign: url('./guide/ward.webp'); }
+  & [aria-label*=freeze] > .fg-seal { --sign: url('./guide/ice.webp'); }
+  & [aria-label*=firewall] > .fg-seal { --sign: url('./guide/fire.webp'); }
+
+  /* What flies over the practice board. */
+  & .fg-shot:not(.fg-arrow) { width: calc(5 * var(--u)); height: calc(5 * var(--u)); top: calc(50% - 2.5 * var(--u)); left: calc(50% - 2.5 * var(--u)); background: linear-gradient(var(--p-cream) 0 0) 50% / calc(3 * var(--u)) calc(3 * var(--u)) no-repeat, linear-gradient(#c8601c 0 0); }
+  & .fg-arrow { filter: none; }
+  & .fg-arrow::before { background: linear-gradient(#ab5614 0 20%, #fcbe3d 0 45%, #fff7c3 0 60%, #fcbe3d 0 80%, #ab5614 0 100%); }
+  & .fg-flame, & .fg-trail::before { background: url('./guide/fire.webp') 50% 60% / calc(22 * var(--u)) auto no-repeat; }
+  & .fg-trail::before { inset: 0; }
+
+  /* The short page over a match: the beam closes it on a phone, the frame on a wide page. */
+  & .field-guide[data-brief] { position: relative; }
+  & .field-guide[data-brief] .fg-top { border-bottom: 0; }
+  & .field-guide[data-brief] .fg-top::after { inset: 0 0 auto; }
+  & .field-guide[data-brief] .fg-folio { background: none; border-image: var(--px-card); border-image-outset: 0; }
+  & [data-beside] .field-guide[data-brief]::after { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: var(--px-frame); pointer-events: none; }
+  & [data-beside] .field-guide[data-brief] .fg-top::after { content: none; }
+  & .field-guide[data-brief] .fg-expand { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & [data-diagram] .field-guide[data-brief] .fg-expand { padding: calc(3 * var(--u)) calc(3 * var(--u)) calc(4 * var(--u)); }
+  & .fg-diagram { justify-self: center; }
+  @supports (width: round(1px, 1px)) { & [data-diagram] .fg-diagram { width: round(down, 100%, 10px); } }
+  & .fg-diagram > span { background: #d8bd8c; }
+  & .fg-diagram > :nth-child(even) { background: #6f8794; }
+  & .fg-diagram .fg-origin { background: var(--p-gold); outline: var(--t) solid #7a3d10; outline-offset: calc(-1 * var(--t)); }
+  & .fg-diagram .fg-dot::after { width: calc(3 * var(--u)); height: calc(3 * var(--u)); inset: calc(50% - 1.5 * var(--u)) auto auto calc(50% - 1.5 * var(--u)); background: url('./guide/dot-small.webp') 0 0 / 100% 100% no-repeat; }
+  & .fg-diagram .fg-take { outline: var(--u) solid #c8401c; outline-offset: calc(-1 * var(--u)); }
+
+  /* The list over a match: gold corners hold what can be opened. */
+  & .guide-dialog[data-index] .index-hit:not(.index-tile, :focus-visible, :active)::after { border: 0 solid transparent; border-image: var(--px-brackets); }
+}
