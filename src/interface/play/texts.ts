@@ -43,7 +43,7 @@ export const powerLines: Partial<Record<CardName, string>> = {
   Strike: 'Move any piece but a pawn or king like a queen; no capture.', Haste: 'Move one piece up to twice; neither move captures.',
   Flight: 'Move any piece but the king to an empty square in your half.', Sacrifice: 'Turn one of your pawns into a piece you lost (not a Guard).',
   March: 'Pawns can move 2 squares from any rank; both must be empty.', Leap: 'Your Rook, Bishop and Queen can jump over your own pawns.',
-  HolyLight: 'Pieces next to your king (not diagonal) cannot be captured.', Mercy: 'King moves 1–2 squares; only pawns capture its neighbours.',
+  HolyLight: 'Pieces next to your king (not diagonal) cannot be captured.', Mercy: 'King moves 1–2, captures only pawns and Guards, shelters neighbours.',
   DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back.', Darkness: 'King moves 1–2. Pawns also step diagonally ahead, capture straight.',
   Salvation: 'Return a lost piece (not a pawn or Guard) to your back rank.', MirrorB: 'Copy another card in your hand; that card stays.',
   Firewall: 'Protect your pieces for the next enemy turn; a push works.', EarthQuake: 'Push pieces away; kings and blocked or edge pieces stay.',
@@ -399,7 +399,7 @@ export const opponentLines: Partial<Record<PowerName, string>> = {
   Strike: 'Bot can move any piece but a pawn or king like a queen; no capture.', Haste: 'Bot can move one piece up to twice; neither move captures.',
   Flight: 'Bot can move any piece but the king to an empty square in its half.', Sacrifice: 'Bot can turn one of its pawns into a piece it lost (not a Guard).',
   March: 'Bot’s pawns can move 2 squares from any rank; both must be empty.', Leap: 'Bot’s Rook, Bishop and Queen can jump over its own pawns.',
-  HolyLight: 'Pieces next to Bot’s king (not diagonal) cannot be captured.', Mercy: 'Bot’s king moves 1–2 squares; only pawns capture its neighbours.',
+  HolyLight: 'Pieces next to Bot’s king (not diagonal) cannot be captured.', Mercy: 'Bot’s king moves 1–2, captures only pawns and Guards, shelters neighbours.',
   DeathTouch: 'Bot’s king captures without moving: 1 away, or 2 ahead or back.', Darkness: 'Bot’s king moves 1–2 squares. Its pawns also step diagonally ahead, capture straight.',
 } satisfies Record<PowerName, string>;
 /** A short label for one choice of several actions at one square. */

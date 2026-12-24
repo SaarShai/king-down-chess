@@ -32,6 +32,7 @@ const sharedRules: Record<string, string> = {
   Freeze: 'Freeze an enemy other than the King, then move. It cannot move next turn but still attacks.',
   Strike: 'Move a piece other than a pawn or King like a Queen. No capture. Use a normal move if it works.',
   Burn: 'One of your pieces captures like a Queen on d4, e4, d5 or e5. Not your pawns, Guard or King.',
+  Firewall: 'You can still move. Nobody can capture your pieces on the next turn.',
   Flight: 'Any piece but your King can fly to an empty square in your half. Pawns cannot land on your back rank.',
   Sacrifice: 'Replace a pawn with a piece you lost. You cannot bring back a King, pawn or Guard.',
 };
@@ -50,7 +51,7 @@ const quick: Record<string, [string, string]> = {
   SkyLift: ['Swap two of your pieces of different types, near or far.', learningNotes.SkyLift[0]],
   Freeze: [sharedRules.Freeze, 'It still attacks and can be captured. You cannot freeze the King or use Freeze in check.'],
   IceWall: ['One of your pieces cannot be captured next turn. You can still move.', 'No Kings. A push moves the piece and its shield. You cannot use Ice Wall in check.'],
-  Firewall: ['None of your pieces can be captured next turn. You can still move.', 'An Ogre can still push. You cannot use Firewall in check.'],
+  Firewall: [sharedRules.Firewall, 'An Ogre can still push. You cannot use Firewall in check.'],
 };
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => {
   const n = document.createElement(tag); n.className = cls; n.textContent = text; return n;
@@ -86,7 +87,9 @@ function notes(e: Entry, tell: Tell) {
   }
   const watch = node('aside', 'fg-watch');
   watch.append(node('strong', '', 'Watch out'), node('p', '', tell(e.id === 'card/SkyLift' ? learningNotes.SkyLift[0] : e.watchOut)));
-  box.append(facts, watch); return box;
+  box.append(facts, watch);
+  if (e.section === 'card') box.append(node('p', 'fg-one', 'One card per turn. It uses your move unless it says Free.'));
+  return box;
 }
 
 // The thumbnail and the full example use the same position and legal targets.
@@ -396,7 +399,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
     const full = [headline.textContent, warning.textContent];
     if (summary) [headline.textContent, warning.textContent] = summary.map(tell);
     // The catalogue introduces the special action. The brief must also say how to step.
-    if (e.id === 'piece/M') headline.textContent = pieceText[M].short;
+    if (e.id === 'piece/M') headline.textContent = tell(pieceText[M].short + ' On your first row, swap with your King at any distance.');
     if (e.id === 'piece/G') headline.textContent = pieceText[G].short;
     if (e.id === 'piece/S' && !match?.rule(e.id)) headline.textContent = pieceText[S].short;
     const expand = button('Practice', () => {

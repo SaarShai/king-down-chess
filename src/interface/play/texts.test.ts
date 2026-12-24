@@ -280,6 +280,6 @@ it('names the king across the board in every line of a match', () => {
   expect(say('It looked safe, but Bot had a card for it.')).toBe('It looked safe, but the Shadow King had a card for it.');
   expect(say('Your Pawn moves. Bot then had a forced checkmate.')).toBe('Your Pawn moves. The Shadow King then had a forced checkmate.');
   expect(say('Check: your Rook on a8 attacks Bot’s King on h8.')).toBe('Check: your Rook on a8 attacks the Shadow King on h8.');
-  expect(say(opponentLines.Mercy!)).toMatch(/^The Shadow King moves 1–2 squares/);
+  expect(say(opponentLines.Mercy!)).toMatch(/^The Shadow King moves 1–2, captures only pawns and Guards/);
   for (const line of Object.values(opponentLines)) expect(say(line)).not.toMatch(/\bBot\b|’s king|the the/i);
 });

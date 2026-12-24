@@ -52,9 +52,9 @@ import { gameJSON, readSave } from '../../screen/save';
 import type { SkillName } from '../../ai/skill';
 import { gameBotOptions, legalBotMove, type BossPolicy } from '../../ai/bot-policy';
 import { botPaceMs, PACE_KEY, paceWaitMs, thinkPauseOn } from '../../ai/pace';
-import { learningEntry, firstMinute, stepLine, subjectKey, type LearnSubject } from './learning';
+import { learningEntry, firstMinute, newPieces, stepLine, subjectKey, type LearnSubject } from './learning';
 import { createGameHelp } from './help/panel';
-import { blockedReason, refusalReason, unsafeTarget, type Refusal } from './help/reasons';
+import { blockedReason, refusalReason, shutIn, unsafeTarget, type Refusal } from './help/reasons';
 import { markHintSeen, readHints } from './hints';
 import { refusalForTap } from './refusals';
 import { lastReplySteps, replayController, undoReplayState, type ReplayStep } from './replay';
@@ -3821,8 +3821,12 @@ function readerModel(looking?: number): ReaderModel {
     if (colorOf(code) !== player) m.title = (colorOf(code) ? 'Black ' : 'White ') + m.title + (square == null ? '' : ' on ' + sqName(square));
     const blocked = square != null && (notice === text.noMoves || selected === square && colorOf(code) === player && !thinking
       && draft.open && !draft.armed && !draft.options(square).length);
-    if (blocked) m.title += ` is ${text.blocked.toLowerCase()}`;
-    if (blocked && (!notice || notice === text.noMoves)) parts.short.textContent = blockedReason(draft, square);
+    const why = blocked ? blockedReason(draft, square) : '';
+    // A new piece that is only shut in, as most are at the start, teaches its rule first.
+    const teach = blocked && (!notice || notice === text.noMoves) && newPieces.has(typeOf(code)) && shutIn(typeOf(code), why);
+    if (blocked && !teach) m.title += ` is ${text.blocked.toLowerCase()}`;
+    if (teach) parts.short.textContent += ` ${text.blocked}.`;
+    else if (blocked && (!notice || notice === text.noMoves)) parts.short.textContent = why;
     else m.primary = [...notices, ...checks];
     m.secondary = [parts.short];
   } else if (ended) {

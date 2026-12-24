@@ -44,6 +44,8 @@ const shut: Record<number, string> = {
   [L]: 'No empty square it can reach, and no enemy it can capture.',
 };
 
+const noShot = 'No empty square beside it, and no enemy it can shoot.';
+
 /** Why a piece of the side to move has no move of its own now. Each line states only what the rules and the board show. */
 export function blockedReason(draft: DraftTurn, square: number): string {
   const context = draft.game.context, pos = draft.now, type = typeOf(pos.board[square]), side = pos.turn;
@@ -73,9 +75,12 @@ export function blockedReason(draft: DraftTurn, square: number): string {
   if (darkness) return 'The squares ahead are not empty, and it has nothing to capture.';
   // An enemy can stand in range and still be safe from the shot, for example a Guard.
   if (type === A && [...[[2, 0], [-2, 0], [0, 2], [0, -2]], [2, 2 * ahead], [-2, 2 * ahead]]
-    .some(([dx, dy]) => step(dx, dy).some(sq => pos.board[sq] && colorOf(pos.board[sq]) !== side))) return 'No empty square beside it, and no enemy it can shoot.';
+    .some(([dx, dy]) => step(dx, dy).some(sq => pos.board[sq] && colorOf(pos.board[sq]) !== side))) return noShot;
   return shut[type] ?? general;
 }
+
+/** Only other pieces and the edge stop it: no check, freeze or second move. */
+export const shutIn = (type: number, why: string) => why === shut[type] || type === A && why === noShot;
 
 /** An empty destination was refused. Explain that path without ruling out the piece's other moves. */
 function pathReason(draft: DraftTurn, from: number, to: number) {

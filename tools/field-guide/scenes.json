@@ -1,7 +1,7 @@
 [
   {
     "id": "piece/A",
-    "headline": "Captures 2 squares away in a straight line, or 2 diagonally ahead. It stays on its square when it shoots.",
+    "headline": "Shoot 2 squares in a straight line, or 2 diagonally ahead. It stays on its square when it shoots.",
     "facts": [
       {
         "label": "Moves",
@@ -105,7 +105,7 @@
       }
     ],
     "contractDigest": "0fabaeb41aaf148aae8f3703abd085e0249bafa53cb6dd9d7d295aa0e41b498d",
-    "copyDigest": "e3d1e626ad72ffd2fb16ca70da0e65b4c0ba434abfaf6f8ad3087feeeeae41ed"
+    "copyDigest": "d985ae2dbdc9ebdd6bbb05b8147abc6c0af0317344db8b97b73b52ed6825cb2b"
   },
   {
     "id": "piece/S",
@@ -121,7 +121,7 @@
       },
       {
         "label": "Special",
-        "text": "You choose where the chain stops. It cannot capture a Guard."
+        "text": "Capture up to three times. Stop only when your King is safe. It cannot capture a Guard."
       }
     ],
     "watchOut": "A chain cannot continue onto a King. The Beast stops next to it and gives check.",
@@ -222,7 +222,7 @@
       }
     ],
     "contractDigest": "46781038dbadd6ac9ff001225ed075db2b9b383d0c66d1c0ac9f37a68763c71e",
-    "copyDigest": "c30b08c2aae70c6467d223ee331e7fcdba36f5a9b2d6c360e3d02f0d28e8e647"
+    "copyDigest": "72a81854b77649f92b30a89ede8776e5b8633bc6abae7b847fdfaa9bca017fa9"
   },
   {
     "id": "piece/G",
