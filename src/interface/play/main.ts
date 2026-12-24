@@ -1647,7 +1647,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   seatRings = [ownRing, opponentRing];
   finder = undefined;
   if (cards(player)) addCards(mine);
-  else if (!king && !gauntletActive && !arrangement && !onlineActive && !trySpotlight) {
+  // With Powers on and no cards, the row of new pieces stands beside the power, as in a game of pieces only (lead, 24 December).
+  else if (!gauntletActive && !arrangement && !onlineActive && !trySpotlight) {
     finder = makeFinder();
     mine.append(finder.root);
   }

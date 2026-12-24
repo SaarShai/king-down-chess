@@ -36,11 +36,18 @@
 }
 /* your own king, in the corner: one press changes it */
 .rival-you.kd-button {
-  position: absolute; z-index: 2; inset: 6px 12px auto auto; width: 58px; height: 74px; min-height: 0; padding: 0; border-radius: 12px; border: 2px solid #d9a94c; background: linear-gradient(#26444c, #0d2026); box-shadow: 0 3px 8px #0009; overflow: clip;
+  --tile-w: 58px; --tile-h: 74px;
+  position: absolute; z-index: 2; inset: 6px 8px auto auto; display: grid; justify-items: center; align-content: start; gap: 4px; width: auto; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 12px; background: none; box-shadow: none; overflow: visible;
   &::before, &::after { content: none; }
+  & .rival-you-frame { position: relative; width: var(--tile-w); height: var(--tile-h); border-radius: 12px; border: 2px solid #d9a94c; background: linear-gradient(#26444c, #0d2026); box-shadow: 0 3px 8px #0009; overflow: clip; }
   & .rival-you-figure { --king-h: 150px; position: absolute; inset: 0; }
   & .king-portrait { top: 4px; bottom: auto; height: 158px; translate: -50% 0; }
   & .rival-you-name { position: absolute; inset: auto 0 0; padding: 2px 0 3px; background: #0b1a1fe0; color: #fff4d8; font: 700 .8125rem/1.1 var(--font-reading); text-align: center; }
+  /* your king's name and Change, as plain as the rival's name and powers */
+  & .rival-you-caption { display: grid; justify-items: center; max-width: 112px; padding: 3px 8px 4px; border-radius: 8px; background: #0b1a1fd8; text-align: center; }
+  & .rival-you-caption strong { color: #fff4d8; font: 700 .875rem/1.15 var(--font-reading); }
+  & .rival-you-caption small { color: #ffce6b; font: 700 .875rem/1.2 var(--font-reading); }
+  & .rival-you-caption small::after { content: ' ›'; }
 }
 .setup-table[data-opponent=computer] {
   & .setup-mode, & .setup-summary, & .king-change:empty { display: none; }
@@ -60,7 +67,7 @@
   & .setup-body { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1.6fr) minmax(0, 1fr); align-items: stretch; align-content: stretch; }
   & .setup-match { grid-area: 1 / 1; } & .setup-controls { grid-area: 1 / 2; align-self: center; }
   & .rivals-stage { margin-inline: 0; overflow: visible; } & .rivals { --one: 280px; -webkit-mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); }
-  & .rival-copy { background: none; } & .rival-you.kd-button { inset: 8px auto auto 40px; width: 72px; height: 92px; }
+  & .rival-copy { background: none; } & .rival-you.kd-button { inset: 8px auto auto 40px; --tile-w: 72px; --tile-h: 92px; }
 } }
 /* A phone on its side: the king on the left, the choices on the right. */
 @media (max-height: 559px) and (min-width: 600px) { .setup-table[data-opponent=computer] {
@@ -68,11 +75,11 @@
   & .setup-match { grid-area: 1 / 1; min-height: 0; height: 100%; } & .setup-controls { grid-area: 1 / 2; align-self: stretch; overflow: hidden auto; }
   & .rivals-stage { margin-inline: 0; grid-template: minmax(0, 1fr) / 1fr 1fr; } & .rivals { grid-area: 1 / 1; --one: 170px; -webkit-mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); }
   & .rival-copy { grid-area: 1 / 2; align-content: center; justify-items: start; min-height: 0; padding: 0 8px 0 0; margin: 0; text-align: start; background: none; & .rival-name { font-size: 1.4rem; } & .rival-powers { flex-wrap: wrap; } & .rival-powers[data-none] ~ .rival-record { margin-bottom: 0; } }
-  & .rival-you.kd-button { inset: 0 6px auto auto; width: 48px; height: 58px; & .king-portrait { height: 126px; } }
+  & .rival-you.kd-button { inset: 0 6px auto auto; --tile-w: 48px; --tile-h: 58px; & .king-portrait { height: 126px; } }
 } }
 @media (max-height: 640px) and (orientation: portrait) {
   .rival-copy { min-height: 0; gap: 1px; padding-bottom: 12px; & .rival-effect { font-size: .9375rem; } }
-  .rival-you.kd-button { top: 0; width: 48px; height: 58px; }
+  .rival-you.kd-button { top: 0; --tile-w: 48px; --tile-h: 58px; }
 }
 
 /* The four cards of the deal, open in the fold (from the second designer's New game). */

@@ -44,9 +44,14 @@ export function rivalGallery(o: { pick(king: KingName, power?: PowerName): void;
       item.prepend(stage); item.querySelector('[data-button-label]')!.classList.add('kd-sr');
       return item;
     }));
-    const mine = el('span', 'rival-you-figure'); mine.append(kingPortrait(own, 0));
-    you.querySelector('.rival-you-figure')?.remove(); you.querySelector('.rival-you-name')?.remove();
-    you.prepend(mine, el('span', 'rival-you-name', 'You'));
+    // Your king stays a small tile (no second full figure), with its name and "Change" under it, as plain as the rival's name.
+    const frame = el('span', 'rival-you-frame'), mine = el('span', 'rival-you-figure'), caption = el('span', 'rival-you-caption');
+    mine.append(kingPortrait(own, 0)); frame.append(mine, el('span', 'rival-you-name', 'You'));
+    caption.append(el('strong', 'rival-you-king', kingLabel(own, 0)), el('small', '', 'Change'));
+    caption.setAttribute('aria-hidden', 'true');
+    you.querySelector('.rival-you-frame')?.remove(); you.querySelector('.rival-you-caption')?.remove();
+    you.prepend(frame, caption);
+    you.querySelector('[data-button-label]')!.textContent = `Your king: ${kingLabel(own, 0)}. Change king`;
   }
   /** The words follow the finger; the match follows when the row stands still. */
   function tell(king: KingName, power: PowerName | null) {
