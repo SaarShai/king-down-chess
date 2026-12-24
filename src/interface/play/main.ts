@@ -233,6 +233,8 @@ function warmFigures(of: Game) {
  *  them, and Paper and Painted ask for their painted art. The offline worker keeps the files of its own build: after a release an open page knows only the old names. */
 function warmStyle() {
   navigator.serviceWorker?.controller?.postMessage({ type: `kingdown-keep-${boardStyle}` });
+  // The install holds the phone's painting of Home; a wide screen keeps its own.
+  if (!matchMedia('(max-width: 640px)').matches) navigator.serviceWorker?.controller?.postMessage({ type: 'kingdown-keep-wide' });
 }
 /** The board code of the shown style beyond board-api: the papercraft board, and for Pixel its figures, in one trip, not
  *  one after another after the press. Without WebGL2 Pixel draws on its flat board. Its picture sheet comes after the code
