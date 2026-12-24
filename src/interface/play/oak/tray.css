@@ -99,6 +99,12 @@
 @media (forced-colors: none) { :root:not(#_) {
   .play-game[data-tray]:is(#tray-pages, [data-tray]):not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide]) {
     --discs: calc(14px + var(--disc) + 22px);
+    /* a small phone: the line that says what the rival's card did takes the whole reader, and the log does not say it again */
+    &[data-form=compact][data-layout=portrait] > .play-reader:not([data-floating=true]):has(.play-last) {
+      top: calc(var(--wood) + 8px); height: auto; max-height: 56px; overflow: hidden;
+      & .play-history-strip { display: none; }
+      & .play-last { font-size: 15px; line-height: 1.15; }
+    }
     /* a move waits: the hand has gone down; the page of the turn fills the space between the two discs and Undo */
     &[data-state=draft]:has(.turn-page) {
       & > .play-reader:not([data-floating=true]) {

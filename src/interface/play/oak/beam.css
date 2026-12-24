@@ -37,8 +37,13 @@
     /* the past has less colour */
     & .play-board-host { filter: sepia(.42) saturate(.72) brightness(.9); }
   }
+  /* On a phone the discs of the power and the Guide begin inside the beam's height: the beam takes no press from there down. */
+  .play-game[data-tray][data-layout=portrait] > .play-beam:not([hidden]) {
+    --bite: 0px; --cut: 8px; pointer-events: none;
+    &::after { content: ''; position: absolute; inset: var(--bite) 0 var(--cut); pointer-events: auto; }
+  }
   .play-game[data-tray][data-form=compact][data-layout=portrait] > .play-beam:not([hidden]) {
-    --size: 22px; --tall: 32px;
+    --size: 22px; --tall: 32px; --cut: 10px;
     & > .beam-words { top: calc(100% + 18px); }
   }
   .play-game[data-tray][data-form=wide]:not([data-online], [data-seal=hop], [data-history-open=true]) > .play-beam:not([hidden]) {
@@ -54,9 +59,6 @@
 /* The painted board is flat, so its first row ends at the board's edge. The beam lies below it, and only a press below it pulls the stud. */
 @media (forced-colors: none) { :root[data-board-style=classic]:not(#_) {
   .play-game[data-form=compact][data-layout=portrait] { --drop: 5px; }
-  .play-game[data-tray][data-layout=portrait] > .play-beam:not([hidden]) {
-    pointer-events: none;
-    &::after { content: ''; position: absolute; inset: max(0px, calc(var(--tall) / 2 - var(--drop) - 2px)) 0 0; pointer-events: auto; }
-  }
+  .play-game[data-tray][data-layout=portrait] > .play-beam:not([hidden]) { --bite: max(0px, calc(var(--tall) / 2 - var(--drop) - 2px)); }
 } }
 @keyframes beam-nudge { 0%, 100% { transform: none; } 40% { transform: translateX(-26px); } 75% { transform: translateX(3px); } }
