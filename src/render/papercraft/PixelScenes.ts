@@ -265,14 +265,14 @@ const freeze: Scene = {
       return;
     }
     if (!c.few) floor.shade(0, 24, 92, '#0a1c3c', ms < 90 ? .34 : ms < 170 ? .2 : ms < 240 ? .1 : 0);
-    flash(p, at, ms, '#5fe0ff', 'ice', 150, .75);
+    flash(p, at, ms, '#5fe0ff', 'ice', 125, .8);
     // Frost shoots along the stone to the next squares. It holds, then it draws back into the ice.
     const long = ms < 40 ? .7 : ms < 150 ? 1 : 1 - ease((ms - 150) / 190), gone = clamp((ms - 230) / 16, 0, 8);
     for (let i = 0; i < 11; i++) {
-      const turn = i / 11 * Math.PI * 2 + .22, far = (i % 2 ? 50 : 78) * long, ink = Math.sin(turn) > 0 ? p.layers.near(at, -2) : p.layers.near(at, 2);
+      const turn = i / 11 * Math.PI * 2 + .22, far = (i % 2 ? 44 : 66) * long, ink = Math.sin(turn) > 0 ? p.layers.near(at, -2) : p.layers.near(at, 2);
       ink.blade(Math.cos(turn) * 14, 6 + Math.sin(turn) * 9, Math.cos(turn) * far, Math.sin(turn) * far * .72 + (Math.sin(turn) > 0 ? 10 : 0), i % 2 ? 7 : 10, 'frost', 0, gone);
     }
-    forks(p, at, ms, 104, 'frost', 6, false);
+    forks(p, at, ms, 80, 'frost', 6, false);
     fling(p, at, ms - 40, c.few ? 7 : 14, 165, 26, 'frost', 30);
   },
 };
@@ -649,6 +649,8 @@ function loom(ink: PixelInk, top: number, open: number, gone: number, head: bool
     if (long > 6) ink.blade(side * mix(17 - i * 2, 9, open), y, side * Math.cos(a) * long, Math.sin(a) * long, 8, 'night', side * mix(-3, 11, open), gone);
   }
   if (!head) return;
+  // Its own body, wider than the prey, so that nobody takes the wings for wings of the prey.
+  if (top > 8) for (const side of [-1, 1]) ink.blade(side * 21, -5, side * -13, top + 14, 25, 'night', side * 5, gone);
   const neck = Math.max(-5, top - 16);
   ink.blade(0, neck, 0, Math.max(8, top + 24 - neck), 17, 'night', 0, gone);
   if (gone < 3 && top > 0) for (const eye of [-7, 3]) { ink.block(eye, top + 1, 4, 5, '#b04cff'); ink.block(eye + 1, top + 2, 2, 3, '#fff'); }
@@ -663,7 +665,7 @@ const deathTouch: Scene = {
     // A dark river on the floor joins the king and his prey for as long as the touch lasts.
     p.layers.floor(king);
     if (u > end) {
-      const a = end * long, b = Math.max(a + 2, u * long - 6);
+      const a = end * long, b = Math.max(a + 2, u * long + (c.h < 0 ? 12 : -6));
       for (let d = 16, i = 0; d < long - 14; d += 13, i++) {
         const k = d / long, bend = i % 2 ? 7 : -5;
         if (k <= u && k >= end) floor.stamp(`fx-dark-pool-${k > u - .1 || end && k < end + .1 ? 0 : 1}`, way.x * k - way.y / long * bend, way.y * k + way.x / long * bend + LIE, i % 2 > 0);
@@ -673,27 +675,25 @@ const deathTouch: Scene = {
     pool(p.layers.floor(at), 'dark-pool', c.t - 170, c.h >= 0 ? c.t - c.h + 230 : HOLD);
     if (c.king && c.t < 200) p.dress(c.king, 'violet', c.t < 100 ? 0 : (c.t - 100) / 12);
     // A shadow with wings leaves the king and flies to its prey.
-    const back = p.layers.near(at, -1), front = p.layers.near(at, 3), top = c.victim ? tall(c.victim) + 6 : 60;
+    const back = p.layers.near(at, -1), top = c.victim ? tall(c.victim) + 18 : 72;
     if (c.h < 0) {
-      const beat = Math.sin(c.t / 24), size = mix(.42, .7, u), open = clamp(c.t / 70) * (.72 + .28 * beat);
-      const x = way.x * (u - 1), y = way.y * (u - 1), ink = u < .06 ? p.layers.near(king, -1) : p.layers.air(at), own = u < .06 ? 0 : 1;
-      if (u < .94) {
-        wings(ink, open, 34 - 34 * size - y * own, 0, 'night', 1, size, x * own);
-        if (own) {
-          ink.blade(x, y + 40, 0, -46, 10, 'night', 5 * beat);
-          for (const eye of [-4, 2]) ink.block(Math.round(x) + eye, Math.round(y) + 30, 2, 3, '#f6e6ff');
-        }
-      } else loom(back, mix(top - 8, top, ease((c.t - 250) / 45)), ease((c.t - 250) / 45), 0, true);
+      const beat = Math.sin(c.t / 24), size = mix(.42, .8, u), open = clamp(c.t / 70) * (.72 + .28 * beat) * (1 - .7 * ease((u - .6) / .3));
+      const x = way.x * (u - 1), y = way.y * (u - 1) - 8 * u, ink = u < .06 ? p.layers.near(king, -1) : p.layers.air(at), own = u < .06 ? 0 : 1;
+      wings(ink, open, 34 - 34 * size - y * own, 0, 'night', 1, size, x * own);
+      if (own) {
+        ink.blade(x, y + 40, 0, -46, 10, 'night', 5 * beat);
+        for (const eye of [-4, 2]) ink.block(Math.round(x) + eye, Math.round(y) + 30, 2, 3, '#f6e6ff');
+      }
       return;
     }
-    // On the hit it stands over the prey and has it by the feet. Then its wings close, and all of it goes down into the pit.
+    // On the hit it stands over the prey and has it by the feet. Then its wings come down round it, and all of it goes into the pit.
+    // The prey stays in sight to the end.
     const shut = ease((c.h - 90) / 90), down = ease((c.h - 170) / 120), low = Math.round(top - down * (top + 6));
-    if (c.h < 100) loom(back, top, 1, 0, true);
-    else if (c.h < 300) loom(front, low, 1 - shut, clamp((c.h - 230) / 9, 0, 8), true);
-    if (c.victim && c.h < 100) p.dress(c.victim, c.h < 60 ? 'white' : 'violet', 0, undefined, at);
+    if (c.h < 300) loom(back, c.h < 100 ? top : low, 1 - .8 * shut, clamp((c.h - 230) / 9, 0, 8), true);
+    if (c.victim && c.h < 100) p.dress(c.victim, c.h < 60 ? 'white' : 'ghost', 0, undefined, at);
     else if (c.victim && c.h < 390) {
       p.mask(c.victim);
-      p.layers.near(at, 2).stamp(c.victim.frame, 0, 0, c.victim.foot.w < 0, 0, 'violet', (tall(c.victim) + 2) * ease((c.h - 120) / 160) + .5);
+      p.layers.near(at, 2).stamp(c.victim.frame, 0, 0, c.victim.foot.w < 0, 0, 'ghost', (tall(c.victim) + 2) * ease((c.h - 95) / 175) + .5);
     }
     play(p.layers.near(at, 4), 'hands', [[2, 30], [3, 170], [1, 60], [0, 60]], c.h);
     fling(p, at, c.h - 60, c.few ? 7 : 14, 150, 44, 'night', 44);
@@ -826,18 +826,18 @@ const ascent: Scene = {
 const salvation: Scene = {
   life: 640, still: [0, 300],
   draw(c, p) {
-    const UP = 250, at = p.square(c.target), now = p.at(c.target), floor = p.layers.floor(at), back = p.layers.near(at, -2), { h } = c;
+    const UP = 250, at = p.square(c.target), now = p.at(c.target), floor = p.layers.floor(at), { h } = c;
     if (h < 0) return;
     if (!c.few) floor.shade(0, 24, 96, '#141433', h < 40 ? .2 : h < 330 ? .4 : h < 390 ? .24 : h < 440 ? .1 : 0);
     // First a thread from the sky finds the square. Then heaven opens, and the lost piece comes up in it.
-    if (h < UP) floor.light(0, 6, mix(30, 120, ease(h / 200)), mix(24, 98, ease(h / 200)), '#ffc23a', .6);
-    else flash(p, at, h - UP, '#ffc23a', 'gold', 165, .9);
-    const wide = frameOf([[6, 30], [24, 30], [50, 270], [28, 50], [12, 50], [4, 40]], h);
+    // Its light stays on that one square: nobody else is saved.
+    const glow = h < UP ? .55 * ease(h / 120) : [.95, .6, .3, .12][frameOf(GLOW, h - UP)];
+    if (glow) floor.light(0, 6, 62, 50, '#ffc23a', glow);
+    const wide = frameOf([[6, 30], [24, 30], [56, 270], [34, 50], [20, 50]], h);
     heaven(floor, wide, h);
     pool(floor, 'light-pool', h + 30, 480);
     motes(p, at, h, c.few ? 3 : 7, 26);
-    // It stands: one star behind it, held for a moment, and gold flies off. Nothing touches the neighbours.
-    if (h >= UP && h < UP + 100) back.burst(0, 30, 62, 62, 12, .42, 'gold');
+    // It stands: the light is at its brightest, held for a moment, and gold flies off. Nothing touches the neighbours.
     fling(p, at, h - UP, c.few ? 6 : 12, 140, 52, 'gold', 40);
     if (!now) return;
     const deep = tall(now) + 2, sunk = Math.round(deep * (1 - ease((h - 40) / (UP - 60))));

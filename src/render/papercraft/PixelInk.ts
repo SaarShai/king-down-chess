@@ -4,7 +4,7 @@ import { cells } from './PixelGrid';
 const ROOM = 512;
 
 /** One colour on a drawing, from its light parts to its dark parts. The dark outline stays. */
-export type Look = 'white' | 'ice' | 'char' | 'violet' | 'gold' | 'teal' | 'silver' | 'fire' | 'night' | 'frost' | 'stone' | 'feather';
+export type Look = 'white' | 'ice' | 'char' | 'violet' | 'gold' | 'teal' | 'silver' | 'fire' | 'night' | 'frost' | 'stone' | 'feather' | 'ghost';
 export const LOOKS: Record<Look, readonly [string, string, string, string]> = {
   white: ['#fffaec', '#fffaec', '#fffaec', '#fffaec'],
   ice: ['#f4fdff', '#b7e2f5', '#79b2d8', '#4a75a8'], char: ['#e2521e', '#8a261e', '#542228', '#3a2230'],
@@ -12,7 +12,7 @@ export const LOOKS: Record<Look, readonly [string, string, string, string]> = {
   teal: ['#e6fff8', '#7ae8d0', '#26a69c', '#105c64'], silver: ['#ffffff', '#ceddf0', '#8ca4cc', '#506296'],
   fire: ['#fffbe0', '#ffd24a', '#ff7a1a', '#c02a14'], night: ['#c79af0', '#6a34a6', '#371a5c', '#160a28'],
   frost: ['#f2ffff', '#8df1f2', '#36b4cc', '#124e70'], stone: ['#fbeed2', '#d6b98c', '#96704a', '#42291c'],
-  feather: ['#ffffff', '#dcecfa', '#9dbbdc', '#3f5680'],
+  feather: ['#ffffff', '#dcecfa', '#9dbbdc', '#3f5680'], ghost: ['#ffffff', '#f0e2f8', '#bfa3d6', '#75568f'],
 };
 const looks = Object.keys(LOOKS) as Look[];
 /** The shapes that the card draws by itself, on the same grid and without a picture. */
