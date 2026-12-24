@@ -46,6 +46,15 @@ export function createGameHelp({ board, effects }: { board: HTMLElement; player?
   function clearHint() { hint?.remove(); hint = undefined; }
   function clearNotice() { clearTimeout(noticeTimer); notice?.remove(); notice = undefined; }
   function close() { active?.close(); clearNotice(); clearHint(); }
+  /** The time left beside the title of the promotion sheet: on a phone the sheet lies over the clock. The clock itself speaks to a screen reader. */
+  function showTime(face: string, low: boolean) {
+    const title = active?.element.querySelector('h2');
+    if (!title) return;
+    let time = title.querySelector<HTMLElement>('.daylight-help-time');
+    if (!time) { time = document.createElement('span'); time.className = 'daylight-help-time'; time.setAttribute('aria-hidden', 'true'); title.append(time); }
+    if (time.textContent !== face) time.textContent = face;
+    time.dataset.low = String(low);
+  }
 
   function openSheet(title: string, body: HTMLElement, source: HTMLElement, badge: string, onClose?: () => void) {
     close();
@@ -164,7 +173,7 @@ export function createGameHelp({ board, effects }: { board: HTMLElement; player?
   }
 
   return {
-    openPromotion, showRefusal, updateHint, close,
+    openPromotion, showTime, showRefusal, updateHint, close,
     startHints(newGame: boolean) { clearHint(); hints = startHints(newGame); },
   };
 }

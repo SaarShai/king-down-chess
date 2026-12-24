@@ -25,6 +25,8 @@
 :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) :is(h2,h3) {
   font: 700 clamp(1.12rem, 4.9vw, 1.4rem)/1.15 var(--font-title); color: inherit; letter-spacing: 0; text-transform: none;
 }
+/* On the smallest phones this title takes two lines beside the time: they fit the height of the Close button. */
+.daylight-help-sheet h2 { line-height: 1; }
 :is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) :is(.kd-button,.kd-segment,.kd-choice):not(.panel-card) {
   font: 700 1rem/1.16 var(--font-reading); text-transform: none; letter-spacing: 0;
   border-radius: 11px; border: 0; box-shadow: var(--table-glaze);

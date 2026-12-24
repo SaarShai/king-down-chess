@@ -9,7 +9,7 @@ Neither is a release receipt. A merge does not tell us which build a player has.
 
 **24 December 2026 · Saar, reported · Ship.** Asked whether he wants a mode with a fixed time for each turn, he said “yes. for launch”. The team chose 30 and 15 seconds, and what happens at zero: the move on the board is played, and a player with no move there loses on time.
 
-This covers Bot matches in this version. It adds a choice beside the whole-match clock and changes no rule of the game and nothing in the Bot. Friend games have no such clock. [Implementation](../../src/interface/play/time-up.ts). **Replaces:** nothing; Off stays the default.
+This covers Bot matches in this version. It adds a choice beside the whole-match clock and changes no rule of the game and nothing in the Bot. Friend games have no such clock. [Implementation](https://github.com/SaarShai/king-down-chess/blob/feat/thousand/src/interface/play/time-up.ts). **Replaces:** nothing; Off stays the default.
 
 ## KD-2026-12-23-MATCH-END
 

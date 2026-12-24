@@ -19,7 +19,7 @@ import { DraftTurn, isDirect } from './turn';
 // The play page's real functions run here with the real event bus, game and draft. A name that a test does not give is
 // a soft stub: it takes any call and does nothing.
 const file = new URL('./main.ts', import.meta.url), source = readFileSync(file, 'utf8');
-const names = ['tap', 'stage', 'afterStage', 'showSavedEdit', 'animate', 'skipBoard', 'undo', 'undoOrReplay', 'playReply', 'finish', 'reply', 'passTurn',
+const names = ['tap', 'bite', 'stage', 'afterStage', 'showSavedEdit', 'animate', 'skipBoard', 'undo', 'undoOrReplay', 'playReply', 'finish', 'reply', 'passTurn',
   'showResult', 'concede', 'puzzleWin', 'endEntry', 'receiveOnline', 'sendOnline'];
 const program = parseSync(file.pathname, source).program.body;
 const functions = program.filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end));
@@ -291,6 +291,15 @@ it('counts each finished full match once, and never a short battle', () => {
     act(at);
     expect(countGame).toHaveBeenCalledTimes(times);
   }
+});
+
+it('time that runs out under the open promotion sheet ends the match once', () => {
+  const countGame = vi.fn(), cue = vi.fn(); let open = true;
+  // To close the sheet draws the page, and that frame sees the end of the time too.
+  const gameHelp = { close() { if (open) { open = false; at.concede(true); } } };
+  const { at } = match('7k/P7/8/8/8/8/8/K7 w - - 0 1', { known: { countGame, cue, gameHelp, battleAt: () => undefined } });
+  at.concede(true);
+  expect(countGame).toHaveBeenCalledTimes(1); expect(cue.mock.calls).toEqual([['defeat']]);
 });
 
 async function online(setup: MatchSetup) {

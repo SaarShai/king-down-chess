@@ -74,6 +74,11 @@ class MockNode {
     for (const n of items) n.parentElement = this;
     this.children.unshift(...items);
   }
+  before(...nodes: MockNode[]) {
+    const row = this.parentElement!;
+    for (const n of nodes) n.parentElement = row;
+    row.children.splice(row.children.indexOf(this), 0, ...nodes);
+  }
   replaceChildren(...nodes: (MockNode | string)[]) {
     this.children = [];
     this.append(...nodes);

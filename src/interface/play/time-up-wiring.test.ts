@@ -11,7 +11,7 @@ import { DraftTurn } from './turn';
 // The real clock frame and the real End turn of main.ts, on a match of its own (the harness of tabs.test.ts).
 // A name that a test does not give takes any call.
 const file = new URL('./main.ts', import.meta.url), source = readFileSync(file, 'utf8');
-const program = parseSync(file.pathname, source).program.body, names = ['clockFrame', 'playAtZero', 'finish'];
+const program = parseSync(file.pathname, source).program.body, names = ['clockFrame', 'paintClock', 'playAtZero', 'showChoice', 'finish'];
 const functions = program.filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end));
 const code = transformSync(file.pathname, functions.join('\n')).code;
 const soft: any = new Proxy(function () {}, { get: (_, key) => key === 'then' ? undefined : key === Symbol.toPrimitive ? () => '' : soft, set: () => true, apply: () => undefined });
@@ -36,11 +36,11 @@ function match(preset: SpeedPreset, fen = '7k/8/8/8/8/8/P7/K7 w - - 0 1') {
     has: (own, key) => typeof key === 'string' && (key in own || !(key in globalThis)),
     get: (own, key) => key === Symbol.unscopables ? undefined : key in own ? own[key as string] : soft,
   });
-  const run = new Function('page', `with (page) { ${code}; return { clockFrame, finish }; }`)(scope);
+  const run = new Function('page', `with (page) { ${code}; return { clockFrame, showChoice, finish }; }`)(scope);
   /** Real frames each 100 ms for `ms`. */
   const wait = (ms: number) => { for (const end = now + ms; now < end;) { now = Math.min(end, now + 100); run.clockFrame(); } };
   run.clockFrame();
-  return { at: known, game, clock, draft, wait, frame: run.clockFrame as () => void, finish: run.finish as () => void };
+  return { at: known, game, clock, draft, wait, frame: run.clockFrame as () => void, choose: run.showChoice as (square: number, options: Move[]) => void, finish: run.finish as () => void };
 }
 
 it('at zero the move on the board is played once, the page says so, and the next turn is full', () => {
@@ -79,6 +79,14 @@ it('an open promotion becomes a Queen, and an open choice is made', () => {
   expect(pawn.game.history[0].move.promo).toBe(Q); expect(pawn.at.timeOut).not.toHaveBeenCalled();
   const ogre = match('turn15', '7k/8/8/4p3/3O4/8/8/K7 w - - 0 1'); ogre.at.choice = ogre.draft.at(sq('d4'), sq('e5')); ogre.wait(15_300);
   expect(ogre.game.history[0].move.captures).toEqual([sq('e5')]);
+});
+it('the promotion sheet shows the time left from its first moment, because on a phone it lies over the clock', () => {
+  const m = match('turn15', '7k/P7/8/8/8/8/8/K7 w - - 0 1'), showTime = vi.fn();
+  m.at.clockNode = { dataset: {}, querySelector: () => ({ textContent: '' }) }; m.at.gameHelp = { openPromotion: vi.fn(), showTime, close() {} };
+  m.wait(3_000); showTime.mockClear();
+  m.choose(sq('a8'), m.draft.at(sq('a7'), sq('a8')));
+  expect(m.at.gameHelp.openPromotion).toHaveBeenCalledTimes(1); expect(showTime.mock.calls).toEqual([['0:12', false]]);
+  m.wait(8_000); expect(showTime).toHaveBeenLastCalledWith('0:04', true);
 });
 it('a promotion opened at the end of the last second still becomes a Queen: to close its sheet draws the page first', () => {
   const m = match('turn15', '7k/P7/8/8/8/8/8/K7 w - - 0 1');
