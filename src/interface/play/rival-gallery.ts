@@ -19,6 +19,8 @@ export interface RivalState {
   /** The powers this king can bring to the match as it is set up now. */
   choices(king: KingName): KingChoice[];
   effect(power: PowerName): string;
+  /** Why this king cannot be chosen now (Cards on), or '' when it can. */
+  off(king: KingName): string;
 }
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, css = '', words = '') => Object.assign(document.createElement(tag), { className: css, textContent: words });
 /** The plain king of the Bot stands in the middle: a first game needs no choice, and there is a king to see on each side. */
@@ -37,7 +39,7 @@ export function rivalGallery(o: { pick(king: KingName, power?: PowerName): void;
   you.querySelector('[data-button-label]')!.classList.add('kd-sr');
   element.append(row, copy, you);
 
-  let state: RivalState | undefined, near: KingName | undefined, frame = 0, rest = 0, wide = 0, moving = false, lastSaid = '';
+  let state: RivalState | undefined, near: KingName | undefined, frame = 0, rest = 0, back = 0, wide = 0, moving = false, lastSaid = '';
   const items = () => [...row.children] as HTMLElement[];
   function build(own: KingName) {
     // Your own king leaves the row, unless the Bot has the same king: the rival always stands in the row.
@@ -61,10 +63,12 @@ export function rivalGallery(o: { pick(king: KingName, power?: PowerName): void;
   function tell(king: KingName, power: PowerName | null) {
     element.dataset.king = king.toLowerCase();
     name.textContent = kingLabel(king, 1);
+    const off = state!.off(king);
+    element.toggleAttribute('data-off', !!off);
     const legal = state!.choices(king);
     // A power chosen by keyboard keeps the focus when its row is drawn again.
     const held = powers.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.power : undefined;
-    powers.replaceChildren(...!power ? [] : legal.map(choice => {
+    powers.replaceChildren(...!power || off ? [] : legal.map(choice => {
       const coin = button(POWER_NAME[choice.power], { onPress: () => { if (choice.power !== power) o.pick(king, choice.power); } });
       const mark = el('img'); mark.src = powerMark(choice.power, true); mark.alt = '';
       coin.prepend(mark); coin.classList.add('rival-power'); coin.setAttribute('aria-pressed', String(choice.power === power)); coin.dataset.power = choice.power;
@@ -72,11 +76,15 @@ export function rivalGallery(o: { pick(king: KingName, power?: PowerName): void;
     }));
     if (held) powers.querySelector<HTMLElement>(`[data-power="${held}"]`)?.focus({ preventScroll: true });
     powers.toggleAttribute('data-none', !power);
-    effect.textContent = power ? state!.effect(power) : 'The same pieces as you. No powers.';
+    effect.textContent = off || (power ? state!.effect(power) : 'The same pieces as you. No powers.');
     const met = rivalRecord(kingLabel(king, 0));
     score.textContent = !met || !(met.you + met.king + met.draws) ? 'First meeting' : `You ${met.you}, ${kingLabel(king, 1)} ${met.king}`;
     // One Tab stop in the row, on the king in the middle; the arrow keys move along it. Tab never scrolls to another king.
-    items().forEach(item => { item.setAttribute('aria-pressed', String(item.dataset.king === king)); item.tabIndex = item.dataset.king === king ? 0 : -1; });
+    items().forEach(item => {
+      item.setAttribute('aria-pressed', String(item.dataset.king === king)); item.tabIndex = item.dataset.king === king ? 0 : -1;
+      const no = state!.off(item.dataset.king as KingName);
+      if (no) item.setAttribute('aria-disabled', 'true'); else item.removeAttribute('aria-disabled');
+    });
   }
   function paint() {
     frame = 0;
@@ -103,8 +111,14 @@ export function rivalGallery(o: { pick(king: KingName, power?: PowerName): void;
   }
   row.addEventListener('scroll', () => {
     frame ||= requestAnimationFrame(paint);
-    clearTimeout(rest);
-    rest = window.setTimeout(() => { moving = false; if (near && state && near !== state.king) { pulse('light'); sound('clink'); o.pick(near); } }, 130);
+    clearTimeout(rest); clearTimeout(back);
+    rest = window.setTimeout(() => {
+      moving = false;
+      if (!near || !state || near === state.king) return;
+      // A greyed king says why, then the row returns to the rival that is chosen.
+      if (state.off(near)) { said.textContent = `${kingLabel(near, 1)}. ${state.off(near)}`; back = window.setTimeout(() => { if (state) go(state.king); }, 1600); return; }
+      pulse('light'); sound('clink'); o.pick(near);
+    }, 130);
   }, { passive: true });
   row.addEventListener('keydown', event => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0, list = items(), next = list[list.findIndex(i => i.dataset.king === near) + step];
