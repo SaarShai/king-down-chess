@@ -77,7 +77,7 @@ describe('a clip cannot teach a false move', () => {
   });
   it('stops at a refusal that the rules do not give', () => {
     expect(broken('strike', { beats: [[800, 'c2'], [1900, 'Strike'], [3900, 'c4', 'no']] })).toThrow('is legal');
-    expect(broken('darkness', { beats: [[900, 'd2'], [2000, 'b4', 'no']] })).toThrow('not legal in chess either');
+    expect(broken('darkness', { beats: [[900, 'c2'], [2000, 'e4', 'no']] })).toThrow('not legal in chess either');
   });
   it('stops at a square where the game asks: capture or push', () => {
     expect(broken('ogre', { fen: '7k/8/8/8/8/2P5/2Or4/7K w - - 0 1' })).toThrow('the game asks which');
