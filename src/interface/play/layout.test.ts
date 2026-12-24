@@ -158,8 +158,10 @@ it('uses the space on a portrait tablet without stretching the controls or shift
 it('keeps a picked card readable at large text on a phone', () => {
   // The rule, the hand with its power coin, and the reason under it have 58, 52 and 44 px on an iPhone 14 in Safari.
   const table = readFileSync(new URL('./table-game.css', import.meta.url), 'utf8');
-  const caps = ['strong', 'span'].map(part => Number(table.match(new RegExp(`\\.play-slip-copy ${part} \\{ font-size: min\\([.\\d]+rem, (\\d+)px\\)`))?.[1]));
+  const caps = ['strong', 'span'].map(part => Number(table.match(new RegExp(`\\[data-layout\\]\\[data-form\\] \\.play-turn-slip \\.play-slip-copy ${part} \\{ font-size: [^;]*min\\([.\\d]+rem, (\\d+)px\\)`))?.[1]));
   expect(caps[0] * 1.14 + caps[1] * 1.1).toBeLessThanOrEqual(44);
+  // Beside Cancel an iPhone SE leaves 58 px: "Free · You can still move." needs letters that follow the width.
+  expect(table).toContain('.play-slip-copy strong { font-size: clamp(14px, 12.4cqw, min(1rem, 19px)); }');
   expect(table).toMatch(/@container \(max-width: 20rem\) \{\s*:root:not\(#_\) \.play-game\[data-layout=portrait\]\[data-form\]:has\(\.play-turn-slip:not\(\[hidden\]\)\) \.play-own:has\(\.play-hand\) \.play-power-copy small \{\s*position: absolute;/);
   expect(table).toContain('.play-narrator .play-headline { font-size: min(1.1rem, 20px); line-height: 1.07; }');
   expect(table).toContain('.play-narr-copy > :is(p,div):not(.play-headline) { font-size: clamp(15px, 5.45cqw, min(1rem, 18px)); line-height: min(1.12em, 19px); }');

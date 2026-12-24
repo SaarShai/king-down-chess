@@ -930,10 +930,10 @@ body[data-page=game] #app { background: var(--night); }
   width: max-content; padding: 0 5px; height: 18px; border-radius: 9px; font-size: 13px;
 }
 .play-rival-count::after { content: attr(data-unit); }
-/* Large text and a card's reason under the hand: both lines fit the 44 px slip, and the power's second line leaves the
-   short row, so its coin never lies on the rule above. The doubled root outranks the oak sheet, which loads later. */
-:root:not(#_) .play-game[data-layout=portrait][data-form] .play-turn-slip .play-slip-copy strong { font-size: min(1rem, 19px); }
-:root:not(#_) .play-game[data-layout=portrait][data-form] .play-turn-slip .play-slip-copy span { font-size: min(.95rem, 19px); }
+/* Large text and a card's reason under the hand: both lines fit the 44 px slip, or the narrow place beside Cancel. The power's
+   second line leaves the short row, so its coin never lies on the rule above. The doubled root outranks the oak sheet. */
+:root:not(#_) .play-game[data-layout][data-form] .play-turn-slip .play-slip-copy strong { font-size: clamp(14px, 12.4cqw, min(1rem, 19px)); }
+:root:not(#_) .play-game[data-layout][data-form] .play-turn-slip .play-slip-copy span { font-size: min(.95rem, 19px); }
 @container (max-width: 20rem) {
   :root:not(#_) .play-game[data-layout=portrait][data-form]:has(.play-turn-slip:not([hidden])) .play-own:has(.play-hand) .play-power-copy small {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);

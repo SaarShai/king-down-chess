@@ -36,5 +36,8 @@ it('gives the title of a scene its room on an iPhone SE in Safari, so "Capture t
   const css = readFileSync(new URL('./practice.css', import.meta.url), 'utf8');
   // The row is as wide as the board (249 px of 375): Skip, the title and Menu fit, the round portrait does not.
   expect(css).toMatch(/@media \(max-width: 360px\), \(max-width: 400px\) and \(max-height: 575px\) \{\s*\.play-game\[data-seal\] \.play-opp \{ gap: 4px; \}\s*\.play-game\[data-seal\] \.play-opp \.play-seat-ring \{ display: none; \}/);
-  expect(css.indexOf('.play-opponent-name { font-size: 1rem; }')).toBeGreaterThan(css.indexOf('font: 700 clamp(1rem, 4.6vw, 1.4rem)/1.1'));
+  // Two lines of large text must stay on the screen: upright 46 px of header, sideways 58 px. The upright rule comes last.
+  const base = css.indexOf('font: 700 clamp(1rem, 4.6vw, 1.4rem)/1.1'), low = css.indexOf('@media (max-height: 480px) { .play-game[data-seal] .play-opp .play-opponent-name { font-size: min(1.4rem, 3vw, 24px); } }');
+  expect(low).toBeGreaterThan(base);
+  expect(css.indexOf('.play-opponent-name { font-size: min(1rem, 18px); }')).toBeGreaterThan(low);
 });
