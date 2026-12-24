@@ -491,6 +491,9 @@ const art: Art = {
 let people: OnlineHost | undefined, peopleReady: Promise<OnlineHost> | undefined, onlineActive = false, onlineState: PeopleState | undefined;
 let peopleStatus: 'checking' | 'ready' | 'failed' = 'checking', accountNote = '';
 const peopleLoadError = 'Online play cannot load. Check your connection and try again.';
+// Blocked site data, not the connection, stops online play: say what helps.
+const peopleStorageError = 'Online play needs this browser to allow site data.';
+const peopleError = () => readStored().kind === 'blocked' ? peopleStorageError : peopleLoadError;
 const signInRetry = 'Sign-in does not finish. Try again.';
 let homePoll: ReturnType<typeof runPoll> | undefined;
 let enteredHomeAt = Date.now();
@@ -554,7 +557,7 @@ async function loadPeople() {
     // A provider return of a guest flow claimed the seat in init; its line shows on the game page (keep line).
     const claimed = people.takeClaim();
     peopleStatus = 'ready';
-    if (onlineNote === peopleLoadError) {
+    if (onlineNote === peopleLoadError || onlineNote === peopleStorageError) {
       onlineNote = '';
       if (document.body.dataset.page === 'home' && shell.route.place === 'play') home();
     }
@@ -582,7 +585,7 @@ async function loadPeople() {
     homeView?.element.querySelector('.home-signin')?.toggleAttribute('hidden', !canSignIn());
     return people;
   }).catch(error => {
-    peopleReady = undefined; peopleStatus = 'failed'; onlineNote = peopleLoadError;
+    peopleReady = undefined; peopleStatus = 'failed'; onlineNote = peopleError();
     showAccount();
     // The note must show on an open Home: with a stored session the top bar has no Sign in to explain the state.
     if (document.body.dataset.page === 'home' && shell.route.place === 'play') home();
@@ -623,7 +626,7 @@ function accountSignIn(source: HTMLButtonElement) {
         if (host.signedIn) done();
         else signInSheet(sheet, { ...host.host, start: host.startAccountSignIn }, { kind: 'account' }, done);
       } catch {
-        if (sheet.isOpen) sheet.show({ title: text.signIn, body: [el('p', '', peopleLoadError), button('Try again', { onPress: () => { void load(); } })] });
+        if (sheet.isOpen) sheet.show({ title: text.signIn, body: [el('p', '', peopleError()), button('Try again', { onPress: () => { void load(); } })] });
       }
     };
     void load();
@@ -714,7 +717,7 @@ function keepGame(source: HTMLElement) {
     };
     if (host.signedIn) after();
     else signInSheet(sheet, host.guestSignIn(), { kind: 'account' }, after);
-  }).catch(() => announce(peopleLoadError));
+  }).catch(() => announce(peopleError()));
 }
 /** "Challenge a friend" on the person-game card: the send-link flow. A guest signs in first, and the seat moves to the account. */
 function challengeFriend(source: HTMLElement) {
@@ -733,7 +736,7 @@ function challengeFriend(source: HTMLElement) {
     };
     if (host.signedIn) signedIn();
     else signInSheet(sheet, host.guestGame && host.guestHolds(host.guestGame) ? host.guestSignIn() : host.host, { kind: 'person' }, signedIn);
-  }).catch(() => announce(peopleLoadError));
+  }).catch(() => announce(peopleError()));
 }
 async function openOnline(id: string) {
   if (waitingMessage?.id !== id) waitingMessage = undefined;
@@ -4359,7 +4362,7 @@ function buildAccountSection() {
   else {
     const signIn = button(text.signIn, { onPress: () => fromSettings(accountSignIn) });
     signIn.setAttribute('aria-haspopup', 'dialog');
-    const note = peopleStatus === 'failed' ? peopleLoadError : accountNote;
+    const note = peopleStatus === 'failed' ? peopleError() : accountNote;
     if (note) section.append(el('p', 'account-note', note));
     section.append(signIn);
   }
