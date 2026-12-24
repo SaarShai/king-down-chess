@@ -3298,6 +3298,8 @@ function spokenResult() {
 }
 function renderReader(actions?: HTMLElement, looking?: number) {
   if (!detail) return;
+  // A power or card explained in the docked reader (only the rival's hand floats): the strip of the last move gives it room.
+  reader.toggleAttribute('data-explaining', !!shown && shown.card !== -1 && reading === 'normal');
   if (detail.childElementCount && detail.dataset.mode === 'result' && reading === 'result') return;
   // Resetting scroll on an empty reader forces a layout on the move tap. The normal narrator never scrolls.
   const wasNarrator = detail.dataset.mode === 'normal' && detail.firstElementChild?.classList.contains('play-narrator');
@@ -3472,8 +3474,6 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     && onlineState.draw === 'none' && !onlineState.claim && !onlineState.clock?.mine && !acting;
   const liveInfo = !!(arrangement || choice.length || shown || draft.armed || draft.length || selected != null || inspected != null || ended || thinking && !waitingForMove || notice || gauntletPrompt || spotlightIdle() || saveBlocked() || hasCheck || quietLine());
   reader.dataset.hasLiveInfo = String(looking != null || liveInfo || !game.history.length || model.title === text.openingGoal);
-  // A power or card explained in the docked reader (only the rival's hand floats): the strip of the last move gives it room.
-  reader.toggleAttribute('data-explaining', !!shown && shown.card !== -1 && reading === 'normal');
   const full = arrangement || choice.length || shown?.card === -1 || model.tools.length;
   const view = full ? readerView(model, form, nodes) : narratorView(model, nodes);
   if (saveBlocked() && !arrangement) view.classList.add('play-save-blocked');
