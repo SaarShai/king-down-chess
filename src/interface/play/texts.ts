@@ -357,6 +357,7 @@ const actionCue: Partial<Record<CardName, string>> = {
   Freeze: 'Choose an enemy to freeze. It still attacks.',
   IceWall: 'Choose one of your pieces to protect.',
   Strike: 'Pick a piece to move like a Queen. No capture.',
+  Mimic: 'Pick a piece to move like another of your pieces. No capture.',
   Haste: 'Pick a piece to move twice. No captures.',
   Flight: 'Pick a piece to fly to your half.',
   Sacrifice: 'Pick a pawn to trade for a lost piece.',

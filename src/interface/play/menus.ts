@@ -194,7 +194,7 @@ export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose():
 }
 
 export function gameMenu(s: Settings, o: {
-  saveLine: string; onClose(): void; onHome(): void; showHome?: boolean; onGuide?(): void; onNames?(): void; onHistory?(): void;
+  saveLine: string; onClose(): void; onHome(): void; showHome?: boolean; onGuide?(): void; onNames?(): void; onHistory?(): void; onReplay?(): void;
   onResign(source: HTMLButtonElement): void; showResign?: boolean; onlineActions?: HTMLElement;
 }): HTMLElement {
   const menu = el('div', 'game-menu'), head = el('header', 'menu-head');
@@ -205,6 +205,7 @@ export function gameMenu(s: Settings, o: {
   if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }));
   if (o.onGuide) exits.append(button(text.guide, { icon: 'learn', onPress: o.onGuide }));
   if (o.onNames) exits.append(button('Piece names', { onPress: o.onNames }));
+  if (o.onReplay) exits.append(button(text.replay, { onPress: o.onReplay }));
   if (exits.childElementCount) body.append(exits);
   if (o.saveLine) body.append(el('p', 'menu-note', o.saveLine));
   if (o.onlineActions?.childElementCount) body.append(o.onlineActions);
