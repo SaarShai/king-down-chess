@@ -53,9 +53,10 @@ it('selects the local loader, static and dynamic graph, AI worker, CSS and asset
   expect(precache).toEqual(['./', 'index.html', 'next.html', ...[
     'assets/root.js', 'assets/main.js', 'assets/shared.js', 'assets/workshop.js', 'assets/lesson.js',
     'assets/worker.js', 'assets/main.css', 'assets/font.woff2', 'assets/local.webp',
-    'ui/pieces/pawn-w.webp', 'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/crown-192.png', 'manifest.webmanifest',
+    'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/crown-192.png', 'manifest.webmanifest',
   ].sort()]);
-  expect(allowlist.filter(file => !precache.includes(file))).toEqual(['ui/emblems/frost.webp', 'ui/powers/ice-wall.webp']);
+  // The painted stills of Paper enter the cache on its choice (public/sw.js): Pixel is the first look.
+  expect(allowlist.filter(file => !precache.includes(file))).toEqual(['ui/emblems/frost.webp', 'ui/pieces/pawn-w.webp', 'ui/powers/ice-wall.webp']);
   expect(precache.every(file => allowlist.includes(file))).toBe(true);
 });
 
@@ -158,7 +159,7 @@ it('F7: the offline install does not fetch optional clip sheets', () => {
   expect(precache).toContain('assets/knight-Abcd1234.webp');
 });
 
-it('caches the pixel board style only on first use: a player who does not choose it does not install it', () => {
+it('installs the Pixel style, the first look, and leaves the painted stills of Paper for its choice', () => {
   const { bundle, files } = fixture();
   const own = ['assets/PixelBoard.js', 'assets/PixelFigures.js', 'assets/atlas.webp'], still = 'ui/pixel/knight-w.webp', card = 'ui/pixel-art/card-burn.webp';
   bundle['assets/PixelBoard.js'] = chunk('assets/PixelBoard.js', join(root, 'src/render/pixel/PixelBoard.ts'), [], [], [], ['assets/atlas.webp']);
@@ -166,7 +167,8 @@ it('caches the pixel board style only on first use: a player who does not choose
   bundle['assets/atlas.webp'] = asset('assets/atlas.webp'); files.push(...own, still, card);
   (bundle['assets/main.js'] as OutputChunk).dynamicImports.push('assets/PixelBoard.js', 'assets/PixelFigures.js');
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
-  for (const file of [...own, still, card]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+  for (const file of [...own, still, card]) { expect(allowlist).toContain(file); expect(precache).toContain(file); }
+  expect(allowlist).toContain('ui/pieces/pawn-w.webp'); expect(precache).not.toContain('ui/pieces/pawn-w.webp');
 });
 
 it('installs the board and caches the optional lens and landscape on first use', () => {

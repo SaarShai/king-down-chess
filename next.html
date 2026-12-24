@@ -128,6 +128,8 @@
         if (theme) theme.content = '#071c22';
         if (!paper) return;
         root.setAttribute('data-skin', 'paper'); root.setAttribute('data-skin-pending', '');
+        // The page preloads the files of this style (vite.config.ts, interface-home-preload); main.ts sets the same value.
+        root.setAttribute('data-board-style', board === 'paper' || board === 'pixel' ? board : style);
         setTimeout(function () { root.removeAttribute('data-skin-pending'); }, 2500);
       })();
     </script>

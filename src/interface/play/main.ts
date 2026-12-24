@@ -213,7 +213,8 @@ function setBoardStyle(style: BoardStyle) {
   if (style === 'paper') { try { sessionStorage.removeItem(PAPER_FAILED_KEY); } catch { /* private mode */ } }
   boardStyle = shownBoardStyle('', style, hasWebGL2());
   applyBoardStyle();
-  warmPixel();
+  warmStyle();
+  if (codeLoad) warmStyleCode();
 }
 const styles = boardPicker(() => boardStyle, () => board, setBoardStyle, rememberBoardStyle);
 /** The still figures of a position load beside the board code, so that they do not queue behind it. The paper board asks for the same pictures in the same mode. */
@@ -228,13 +229,22 @@ function warmFigures(of: Game) {
     firstFigures.set(src, image);
   }
 }
-/** Load the pixel board and its pictures for a player who chose it, so the first game opens at once and also without a connection.
- *  The offline worker keeps the files of its own build: after a release an open page knows only the old names. */
-function warmPixel() {
-  if (boardStyle !== 'pixel') return;
-  navigator.serviceWorker?.controller?.postMessage({ type: 'kingdown-keep-pixel' });
-  void import('../../render/pixel/PixelBoard').then(m => m.warmPixelBoard()).catch(() => {});
-  if (hasWebGL2()) void import('../../render/papercraft/PixelFigures').catch(() => {});
+/** Ask the offline worker to keep the files of the shown style: Pixel installs with the page, and an older worker or a
+ *  choice of Paper asks for them. The offline worker keeps the files of its own build: after a release an open page knows only the old names. */
+function warmStyle() {
+  if (boardStyle !== 'pixel' && boardStyle !== 'paper') return;
+  navigator.serviceWorker?.controller?.postMessage({ type: `kingdown-keep-${boardStyle}` });
+}
+/** The board code of the shown style beyond board-api: the papercraft board, and for Pixel its figures and their picture
+ *  sheet, all in one trip, not one after another after the press. Without WebGL2 Pixel draws on its flat board. */
+function warmStyleCode(): Promise<typeof import('../../render/papercraft/PapercraftView') | undefined> {
+  if (boardStyle === 'classic') return Promise.resolve(undefined);
+  const pixel = boardStyle === 'pixel', webgl2 = hasWebGL2();
+  if (pixel) {
+    void import('../../render/pixel/PixelBoardSheet').then(m => m.loadPixelArt()).catch(() => {});
+    void (webgl2 ? import('../../render/papercraft/PixelFigures') : import('../../render/pixel/PixelBoard')).catch(() => {});
+  }
+  return webgl2 ? import('../../render/papercraft/PapercraftView').catch(() => undefined) : Promise.resolve(undefined);
 }
 // The board code (the renderer and the sounds) loads when a game starts or continues, or in idle time after home
 // shows (launch decision 45): home does not wait for it.
@@ -264,7 +274,7 @@ const warmArmourIdle = () => {
 };
 const loadBoardCode = () => { if (boardStyle === 'classic' && !skinLoad) { skinLoad = new Image(); skinLoad.fetchPriority = 'high'; skinLoad.src = SKIN; } return codeLoad ??= (codeFailed ? refetchCode() : Promise.resolve())
   // The paper board's own code comes in the same trip. If it fails, the board falls back as before.
-  .then(() => Promise.all([import('../board-api'), import('../../render/sfx'), boardStyle === 'paper' ? import('../../render/papercraft/PapercraftView').catch(() => {}) : undefined]))
+  .then(() => Promise.all([import('../board-api'), import('../../render/sfx'), warmStyleCode()]))
   .then(([b, s, paper]) => { boardCode = b; sfx = s; paperCode = paper || undefined; s.setSound(sound); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => { paperSkin.setSound(on); arena.sound(on); }); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
 // Sound unlocks synchronously inside the user gesture (even before sfx loads), and recovers after iOS Safari audio interruption.
 // Defer bulk WAV preload until after the board draws its first frame so audio never blocks mobile first paint.
@@ -4971,13 +4981,13 @@ function warmAfterHome() {
   const ready = returning ? Promise.resolve() : boardCodeIn().then(() => boardAsked ? orLater(firstBoard) : undefined);
   void ready.then(() => loadPeople()).catch(() => {});
 }
-idle(() => { warmAfterHome(); warmPixel(); });
+idle(() => { warmAfterHome(); warmStyle(); });
 // The first press only resumes the sound (audio-context.ts). Safari (it has navigator.audioSession) keeps making the
 // context inside the press, after the press sets the page's audio session.
 // A piece link (its cover hides Home) opens it on its first touch.
 if (!('audioSession' in navigator)) idle(() => { if (sound && !tried && document.body.dataset.page === 'home') prepareSharedAudioContext(); });
 // Each deploy brings a new offline worker with an empty cache.
-navigator.serviceWorker?.addEventListener('controllerchange', warmPixel);
+navigator.serviceWorker?.addEventListener('controllerchange', warmStyle);
 setInterval(() => { if (onlineActive && onlineState) update(); }, 30_000);
 // A cached page resumes the same board. Keep its controller so visibility can wake the
 // poller, including the unsent turn and the receipt for a reply that never arrived.

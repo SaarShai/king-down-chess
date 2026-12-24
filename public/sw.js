@@ -118,12 +118,16 @@ self.addEventListener('activate', event => {
   })());
 });
 
-/** The files of the Pixel board style in this build. The install leaves them out; a player who chose Pixel asks for them. */
-const PIXEL = ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file));
-async function keepPixel() {
+/** The files of each board style in this build. The install keeps Pixel, the first look; a page asks again after an
+ *  update from a worker that left it out. The painted stills of Paper enter the cache when a player chooses Paper. */
+const STYLE_FILES = {
+  'kingdown-keep-pixel': ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file)),
+  'kingdown-keep-paper': ALLOWLIST.filter(file => /^ui\/pieces\/[\w-]+\.webp$/.test(file)),
+};
+async function keepStyle(files) {
   // The request can come before the activate event ends. It only adds files, as a fetch does, so it needs no active-worker check.
   // One failed file does not stop the others: it can enter the cache on use.
-  await Promise.all(PIXEL.map(file => asset(new Request(new URL(file, START))).catch(() => {})));
+  await Promise.all(files.map(file => asset(new Request(new URL(file, START))).catch(() => {})));
 }
 
 /** A bad address throws here. The static check for one is newer than the oldest supported browsers (Safari 16.4). */
@@ -133,8 +137,8 @@ function ownPage(source) {
 
 self.addEventListener('message', event => {
   const { data, source, ports } = event;
-  if (data?.type === 'kingdown-keep-pixel' && ownPage(source)) {
-    event.waitUntil(keepPixel()); return;
+  if (Object.hasOwn(STYLE_FILES, data?.type ?? '') && ownPage(source)) {
+    event.waitUntil(keepStyle(STYLE_FILES[data.type])); return;
   }
   if (data?.type !== 'kingdown-cache-policy' || typeof data.requestId !== 'string' || !data.requestId
     || !ownPage(source) || ports.length !== 1 || typeof ports[0]?.postMessage !== 'function') return;
