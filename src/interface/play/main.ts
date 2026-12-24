@@ -124,6 +124,7 @@ import { peopleSheet, type PeopleSheet } from '../people/screens/sheet';
 import { nameSheet, signInSheet } from '../people/screens/sign-in';
 import { arenaAudio } from './arena-audio';
 import { prepareSharedAudioContext, unlockSharedAudioContext } from '../../render/audio-context';
+import { boardCodeIn, boardCodeSettled } from './board-first';
 
 
 const root = document.querySelector<HTMLElement>('#app')!;
@@ -4951,7 +4952,14 @@ homePoll = runPoll(() => document.body.dataset.page === 'home' && shell.route.pl
       read: () => people!.pollHome(), fastStart: true, maxMs: Date.now() - enteredHomeAt < 60_000 ? 3000 : 15_000 }
   : undefined);
 const idle = (task: () => void) => 'requestIdleCallback' in window ? requestIdleCallback(task, { timeout: 2000 }) : setTimeout(task, 1000);
-idle(() => { loadBoardCode().then(() => boardAsked ? firstBoard : undefined).then(() => warmFigures(next.game), () => {}); void loadPeople().catch(() => {}); warmPixel(); });
+idle(() => {
+  const code = loadBoardCode();
+  void code.catch(() => {}).finally(boardCodeSettled);
+  code.then(() => boardAsked ? firstBoard : undefined).then(() => warmFigures(next.game), () => {});
+  // The account code follows the board code: a first press soon after Home shows has the line to itself (board-first.ts).
+  void boardCodeIn().then(() => loadPeople()).catch(() => {});
+  warmPixel();
+});
 // The first press only resumes the sound (audio-context.ts). Safari (it has navigator.audioSession) keeps making the
 // context inside the press, after the press sets the page's audio session.
 if (!('audioSession' in navigator)) idle(() => { if (sound) prepareSharedAudioContext(); });

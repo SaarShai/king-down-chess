@@ -1,4 +1,5 @@
 import { homePainting } from './painting';
+import { boardCodeIn } from '../board-first';
 
 /** All coordinates refer to the same 1440 × 960 painting, including the smaller phone copy. */
 export function valley(home: HTMLElement) {
@@ -48,10 +49,12 @@ export function valley(home: HTMLElement) {
     effect?.play(running);
     if (cover && !document.hidden && !opening) {
       opening = true;
-      void import('./sky').then(({ unveil }) => {
-        // After a press the board needs the connection: the sky stays painted.
-        if (!ended && !home.querySelector('.home-quick[aria-busy=true], .home-quick .play-loading')) return unveil(scene, painting.image);
-      }).then(() => { if (!ended) sync(); }).catch(() => { /* Keep the complete dusk painting offline. */ });
+      // After a press the board needs the connection: the sky stays painted. Its light also waits until the board code
+      // has come, so a press soon after Home shows does not share the line with the sky and its gold (board-first.ts).
+      const pressed = () => ended || !!home.querySelector('.home-quick[aria-busy=true], .home-quick .play-loading');
+      void boardCodeIn().then(() => pressed() ? undefined : import('./sky').then(({ unveil }) => {
+        if (!pressed()) return unveil(scene, painting.image);
+      }).then(() => { if (!ended) sync(); })).catch(() => { /* Keep the complete dusk painting offline. */ });
     }
     if (running && scene.hasAttribute('data-sky') && !loading) {
       loading = true;
