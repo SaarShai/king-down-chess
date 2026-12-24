@@ -6,6 +6,14 @@
 import { onTouch, pixel, still } from './play';
 import { CURVE, POSE, TIMES } from './times';
 
+/** The control that was pressed changes first, whole; then the squares spread from it. */
+const control = () => { const at = document.activeElement; return (at?.closest('.kd-segments') ?? at?.closest('button') ?? at)?.getBoundingClientRect(); };
+/** The control stands a little lower or wider in the other look: the plate covers both places. */
+const plate = (a: DOMRect, b: DOMRect) => {
+  const left = Math.min(a.left, b.left) - 4, top = Math.min(a.top, b.top) - 4, width = Math.max(a.right, b.right) + 4 - left, height = Math.max(a.bottom, b.bottom) + 4 - top;
+  return `M${left} ${top}h${width}v${height}h-${width}z`;
+};
+
 /** The squares that are open at one pose: a circle from `x`, `y` with a rough, drawn edge. `part` goes from 0 to 1. */
 export function squares(width: number, height: number, x: number, y: number, part: number, cell: number): string {
   const far = Math.hypot(Math.max(x, width - x), Math.max(y, height - y)) + cell * 2, reach = far * part;
@@ -19,16 +27,17 @@ export function squares(width: number, height: number, x: number, y: number, par
 
 export async function lookChange(change: () => Promise<boolean>): Promise<boolean> {
   if (still() || !document.startViewTransition) return change();
-  const from = document.activeElement?.getBoundingClientRect(), x = from?.width ? from.left + from.width / 2 : innerWidth / 2, y = from?.width ? from.top + from.height / 2 : innerHeight / 2;
+  const from = control(), x = from?.width ? from.left + from.width / 2 : innerWidth / 2, y = from?.width ? from.top + from.height / 2 : innerHeight / 2;
   let done = false;
   const way = document.startViewTransition(async () => { done = await change(); });
   // The page is a still picture until the new look is there. It must not stand still for long.
   const late = setTimeout(() => way.skipTransition(), 500), forget = onTouch(() => way.skipTransition());
   way.finished.then(forget, forget);
   way.ready.then(() => {
+    const to = control();
     const drawn = pixel(), beats = TIMES.look.pixel / POSE, cell = Math.max(48, Math.ceil(innerWidth / 16 / 8) * 8);
     const frames: Keyframe[] = !done ? [{ opacity: 1 }, { opacity: 1 }] : drawn
-      ? Array.from({ length: beats }, (_, i) => { const clipPath = squares(innerWidth, innerHeight, x, y, (i + 1) / beats, cell); return [{ clipPath, offset: i / beats }, { clipPath, offset: (i + 1) / beats }]; }).flat()
+      ? Array.from({ length: beats }, (_, i) => { const open = squares(innerWidth, innerHeight, x, y, i / (beats - 1), cell), clipPath = from?.width ? `path('${plate(from, to?.width ? to : from)}${open.slice(6, -2)}')` : open; return [{ clipPath, offset: i / beats }, { clipPath, offset: (i + 1) / beats }]; }).flat()
       : [{ clipPath: `circle(0 at ${x}px ${y}px)` }, { clipPath: `circle(${Math.hypot(innerWidth, innerHeight)}px at ${x}px ${y}px)` }];
     document.documentElement.animate(frames, { duration: !done ? 1 : TIMES.look[drawn ? 'pixel' : 'paper'], easing: drawn ? 'linear' : CURVE.heavy, pseudoElement: '::view-transition-new(root)' });
   }).catch(() => {});

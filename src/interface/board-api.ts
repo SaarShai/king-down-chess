@@ -47,6 +47,8 @@ export interface Board {
   hold?(square: number | null): void;
   /** Undo: the piece that stands on `to` again goes back there from `from`. False when this board has no way to show it. */
   back?(from: number, to: number): boolean;
+  /** The pieces on these squares jump once, each after its wait in ms: they can still play. A board without figures ignores it. */
+  rally?(squares: ReadonlyMap<number, number>): void;
   /** The match opening: the figures on `delays` (square: ms) fade in and rise into place, `ms` each. An empty map ends it. */
   arrive(delays: Map<number, number>, ms?: number, rise?: number): void;
   /** Remove the board. End playback and release input events, frames, and the size observer. */

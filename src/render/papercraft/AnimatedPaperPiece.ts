@@ -883,6 +883,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   setWait(on: boolean): void { this.setLift(on ? .1 * TILE_SIZE : 0); if (this.reducedMotion) { this.holdSpring(this.lift, this.lift.target); this.place(); } }
   /** Paper shows this way with its own picture (main.ts, rewindStep). */
   comeFrom(_x: number, _z: number): void {}
+  hop(_wait: number): void {}
   setLean(rx: number, rz = 0): void { this.lean.set(rx); this.rock.set(rz); this.wake(); }
   /** The square's centre on the board top; the fold line sits FOOT_OFFSET_Z toward the camera. */
   setWorldPos(x: number, y: number, z: number): void {

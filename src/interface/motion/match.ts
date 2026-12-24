@@ -15,7 +15,7 @@ export function watchMatch(screen: HTMLElement): void {
   function changeTray(from: string | undefined, to: string | undefined) {
     if (!pixel() || !from || from === to) return;
     const hand = all('.play-own > :is(.play-hand, .piece-finder)');
-    if (to === 'hand') for (const part of hand) poses(part, [{ y: 30 }, { y: 8 }, { y: -1 }], { by: 'translate' });
+    if (to === 'hand') for (const part of hand) { part.dataset.rises = ''; poses(part, [{ y: 30 }, { y: 8 }, { y: -1 }], { by: 'translate', done: () => { delete part.dataset.rises; } }); }
     else if (from === 'hand') for (const part of hand) poses(part, [{ y: 10, seen: true }, { y: 34, seen: true }], { by: 'translate' });
     if (to === 'seal') for (const plate of all('.play-turn-buttons > :not(.play-book)')) riseFace(plate, [{ y: 10 }, { y: -1 }]);
   }
@@ -23,18 +23,19 @@ export function watchMatch(screen: HTMLElement): void {
   /** The page of the turn comes out from under the beam. A second step folds it open, Undo folds it back. */
   function changePage() {
     const page = screen.querySelector<HTMLElement>('.play-detail .turn-page');
-    if (!page) { rows = []; height = foot = 0; return; }
+    if (!page) { rows = []; height = foot = 0; delete screen.dataset.folded; return; }
     const now = words(page), same = rows.length === now.length && rows.every((row, i) => row === now[i]);
     if (same) return;
     const before = rows.length, was = height, box = page.getBoundingClientRect(), wasFoot = foot;
     rows = now; height = box.height; foot = box.bottom;
     if (still()) return;
-    const u = unit(), tall = Math.ceil(box.height / u);
+    const u = unit();
     if (!before) {
-      if (pixel()) poses(page, [.6, .15].map(part => { const hidden = Math.round(tall * part); return { y: -hidden, cut: [hidden, -4, -4, -4] as Pose['cut'] }; }));
-      else glide(page, 'page', [{ transform: 'perspective(900px) rotateX(-84deg)', opacity: .4 }, { transform: 'perspective(900px) rotateX(5deg)', opacity: 1, offset: .72 }, { transform: 'perspective(900px) rotateX(0)', opacity: 1 }]);
+      // The piece lands first, and that shakes the page out. Its words are there already for a screen reader.
+      if (screen.querySelector('[data-walks]')) screen.dataset.folded = ''; else unfold(page);
       return;
     }
+    if (screen.dataset.folded !== undefined) return;
     // The page grows or shrinks round its middle: start from where its foot was, so the paper does not jump.
     const gap = box.bottom - wasFoot, part = Math.abs(was - box.height);
     if (part < 2) { const last = page.lastElementChild; if (last) turnRow(last); return; }
@@ -45,6 +46,16 @@ export function watchMatch(screen: HTMLElement): void {
       if (last && !pixel()) turnRow(last);
     }
   }
+  function unfold(page: HTMLElement) {
+    const tall = Math.ceil(page.getBoundingClientRect().height / unit());
+    if (pixel()) poses(page, [.6, .15].map(part => { const hidden = Math.round(tall * part); return { y: -hidden, cut: [hidden, -4, -4, -4] as Pose['cut'] }; }));
+    else glide(page, 'page', [{ transform: 'perspective(900px) rotateX(-84deg)', opacity: .4 }, { transform: 'perspective(900px) rotateX(5deg)', opacity: 1, offset: .72 }, { transform: 'perspective(900px) rotateX(0)', opacity: 1 }]);
+  }
+  function landed() {
+    if (screen.dataset.folded === undefined) return;
+    delete screen.dataset.folded;
+    const page = screen.querySelector<HTMLElement>('.play-detail .turn-page'); if (page && !still()) unfold(page);
+  }
   const turnRow = (row: Element) => {
     if (pixel()) poses(row, [{ y: -4 }, { y: 1 }]);
     else glide(row, 'page', [{ transform: 'perspective(600px) rotateX(-80deg)', opacity: 0 }, { transform: 'none', opacity: 1 }]);
@@ -53,6 +64,7 @@ export function watchMatch(screen: HTMLElement): void {
   function changePart(part: HTMLElement, name: string, was: string | null) {
     const now = part.getAttribute(name);
     if (now === was) return;
+    if (name === 'data-walks') { if (now === null) landed(); return; }
     if (name === 'data-active' && part.matches('.rival-seat')) { rival(part, now !== null); return; }
     if (name === 'data-check' && now === 'true' && part.matches('.play-seat-ring')) {
       if (pixel()) poses(part, [{ y: -2 }, { y: 1 }]);
@@ -86,7 +98,7 @@ export function watchMatch(screen: HTMLElement): void {
     if (screen.dataset.tray !== tray) { const from = tray; tray = screen.dataset.tray; changeTray(from, tray); }
     if (page) changePage();
   }).observe(screen, { subtree: true, childList: true, attributes: true, attributeOldValue: true,
-    attributeFilter: ['data-tray', 'data-active', 'data-check', 'data-not-now'] });
+    attributeFilter: ['data-tray', 'data-active', 'data-check', 'data-not-now', 'data-walks'] });
 }
 let keys = 0;
 

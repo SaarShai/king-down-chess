@@ -1617,6 +1617,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       releasePose();
       const own = generation, before = position, start = performance.now();
       busy = true; skipped = false;
+      // The page round the board can wait for the landing of a piece (interface/motion/match.ts).
+      if (!placed && motionOn() && !('kind' in action) && !action.power && action.from !== action.to) element.dataset.walks = '';
       activeCaptures = 'kind' in action ? [] : action.shove ? [action.shove.from] : action.captures;
       // Only the computer (or a replay) plays during the pop-up (a tap ends it): its move waits for the cards to stand.
       if (intro) { const left = intro.plan.uprightS - intro.t; if (left > 0) await wait(left * 1000, left * 1000); }
@@ -1652,6 +1654,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           } finally { sound.finish(); }
           // A blow the animation did not reach (no frames, a skip); once struck, contact() plays nothing more.
           sound.contact(handled, { combo: chain.combo, pieceType: pieceNameOf(before.board[action.from] ?? 0) });
+          delete element.dataset.walks;
           if (own === generation) onStand?.();
           if (own === generation) {
             position = structuredClone(after ?? rules.makeMove(before, action));
@@ -1668,7 +1671,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           clearTimeout(timer);
         }
         return { durationMs, blockedMs: performance.now() - start, skipped: skipped || own !== generation };
-      } finally { releaseSheets(); if (own === generation) { busy = false; applySelection(true); applyWait(); } }
+      } finally { delete element.dataset.walks; releaseSheets(); if (own === generation) { busy = false; applySelection(true); applyWait(); } }
     },
     showEffect(kind, square, turns = 1) {
       if (!position?.board[square] || !Number.isInteger(turns) || turns < 1) throw new Error('A mark needs a piece and a positive turn count.');
@@ -1718,6 +1721,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (immovableTap) shudderPiece(square!);
     },
     hold(square) { if (square !== waiting) { waiting = square; applyWait(); } },
+    rally(squares) { if (pixels && !symbols && !reduced && motionOn()) for (const [square, wait] of squares) cards.get(square)?.piece.hop(wait); },
     back(from, to) {
       const piece = cards.get(to)?.piece;
       if (!piece || !pixels || symbols || reduced || !motionOn()) return false;

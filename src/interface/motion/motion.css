@@ -1,6 +1,7 @@
 /* Motion: what a style sheet must hold for the poses and curves of this folder. The times are in times.ts. */
-.play-home[data-door] { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
-.play-home[data-door] * { pointer-events: none; }
+.play-home[data-door] { position: fixed; inset: 0; z-index: 10; }
+/* Into a match: the match is behind Home and takes every touch. On the way back Home is live at once. */
+.play-home[data-door=open], .play-home[data-door=open] * { pointer-events: none; }
 /* The edge of the opening window: the gold of the plate that was pressed, with its dark line. */
 .motion-rim { position: fixed; z-index: 11; inset: 0; pointer-events: none; contain: strict; }
 .motion-rim > i { position: absolute; inset: 0; background: #facd61; }
@@ -12,10 +13,12 @@
 
 /* The rivet of the newest capture stands beside the knob until the next move makes room for it. While the turn can still be
    undone it lies loose on the beam, a little high; End turn drives it in. */
-.play-game .play-beam i[data-fresh] { margin-left: calc((var(--from-knob, -11) - 8 * var(--nth, 0)) * var(--u, 2px)); }
+.play-game .play-beam i[data-fresh] { margin-left: calc((var(--from-knob, -17) - 8 * var(--nth, 0)) * var(--u, 2px)); }
 :root[data-gui=pixel] .play-beam { --from-knob: -19; }
 .play-game .play-beam i[data-loose] { margin-top: calc(-2 * var(--u, 2px)); }
 .play-game .play-beam i[data-coming] { visibility: hidden; }
+/* The page of the turn is folded away while the piece still walks (match.ts). */
+.play-game[data-folded] .turn-page { visibility: hidden; }
 
 /* Pixel. A drawn part has poses, so it never slides, turns, grows or fades between two of them. */
 :root:not(#_#_#_#_)[data-gui=pixel]:not([data-moves=off]) {
@@ -30,6 +33,8 @@
   /* The press: down in the same frame, one whole pixel, with the drawn face for "down". The way up is in press.ts. */
   & :is(.kd-button, .kd-x, .home-quick, .home-card, .list-row, .home-game-row, .menu-preferences summary) { --deep: var(--u); transition: none; }
   & .kd-button[data-press], & .home-quick[data-press] .play-gold, & .home-card[data-press] .home-resume-cta { --press: 1; filter: none; }
+  /* The pictures for "down" are there before the first press; without them that press shows no plate. */
+  &::after { content: ''; position: absolute; top: 0; left: 0; width: 0; height: 0; visibility: hidden; background: url('../pixel/parts/plate-down.webp'), url('../pixel/parts/bar-down.webp'), url('../pixel/parts/disc-down.webp'); }
   /* Down, the gold plate keeps its dark ink: the words can change under the finger. */
   & .play-game .play-turn-buttons > .kd-button[data-kind=main][data-press] { color: #33170e; }
   & [data-press]:not(.kd-switch) { translate: 0 var(--u); filter: none; }
@@ -42,6 +47,9 @@
   & .play-game .play-turn-buttons > *, & .play-game .play-own, & .play-game .play-own > *, & .play-game .play-own .play-card { transition: none; }
   & .play-game .play-own > .play-hand > .play-card { --tilt-x: 0deg; --tilt-y: 0deg; --hover-scale: 1; --arm-scale: 0; --glare: 0; --lift: calc(6 * var(--u)); --arm-progress: 1; }
   & .play-game[data-form=compact] .play-own > .play-hand > .play-card { --lift: calc(2 * var(--u)); }
+  /* The cards come up from below: each can be pressed at its final place from the first pose. */
+  & .play-game .play-own > [data-rises] .play-card::before { content: ''; display: block; position: absolute; inset: calc(-34 * var(--u)) 0 0; background: none; opacity: 0; }
+  & .play-game .play-seat-ring, & .play-game .play-reader [style*=scale] { scale: none !important; }
   /* the hand goes down behind the top edge of the gold, not behind a line in the wood */
   & .play-game:is([data-tray=seal], [data-tray=wait]):is(#tray-pages, [data-tray]) > .play-own { clip-path: inset(0 0 calc(var(--foot, 0px) + var(--fin) + 4px)); }
   & .rival-seat[data-active] .rival-bust { translate: 0 calc(-2 * var(--u)); }

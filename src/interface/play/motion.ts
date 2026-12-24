@@ -133,11 +133,7 @@ export async function screenChange(from: HTMLElement, to: HTMLElement, back = fa
   // The game's fade starts over the opaque page ground, after the Home artwork has left.
   if (!back) from.hidden = true;
   if (travel) { await travel; return; }
-  if (calm()) {
-    const fade = ms('--dur-reduced-in');
-    if (back) from.animate([{ opacity: 0 }], { duration: fade, fill: 'forwards' }); else to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade });
-    await new Promise(r => setTimeout(r, fade)); return;
-  }
+  if (calm()) return; // reduced motion: the other screen, at once
   if (!back) {
     await to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: time(120), easing: 'linear' }).finished;
   } else {

@@ -131,6 +131,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     mark(m) { marks = m; inner?.mark(m); },
     select(square, targets, captures) { selection = [square, targets, captures]; inner?.select(square, targets, captures); },
     hold(square) { held = square; inner?.hold?.(square); },
+    rally(squares) { inner?.rally?.(squares); },
     back: (from, to) => inner?.back?.(from, to) ?? false,
     arrive(delays, ms, rise) { arrival = inner ? undefined : [delays, ms, rise]; inner?.arrive(delays, ms, rise); },
     dispose() { disposed = true; inner?.dispose(); inner = undefined; },

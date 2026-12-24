@@ -25,12 +25,31 @@ const ring = (b: Box, outer: number, inner: number) => {
   return `polygon(${[...loop(outer), ...loop(inner).reverse()].map(([x, y]) => `${x}px ${y}px`).join(', ')})`;
 };
 
+/**
+ * The browser aims a touch at the picture of that moment, and Home is not whole yet. A press that ends the way back counts
+ * for the button that stands under the finger now.
+ */
+function passTouch(home: HTMLElement): void {
+  const life = new AbortController(), options = { capture: true, signal: life.signal };
+  setTimeout(() => life.abort(), 1000);
+  window.addEventListener('pointerdown', down => {
+    const aim = document.elementFromPoint(down.clientX, down.clientY)?.closest<HTMLElement>('button, a, summary');
+    if (!aim || !home.contains(aim) || aim.contains(down.target as Node)) { life.abort(); return; }
+    window.addEventListener('pointerdown', () => life.abort(), options);
+    window.addEventListener('click', click => {
+      life.abort();
+      if (aim.contains(click.target as Node)) return;
+      click.preventDefault(); click.stopImmediatePropagation(); aim.click();
+    }, options);
+  }, { ...options, once: true });
+}
+
 /** `home` lies over `game`. Resolves when the way is over, or at the first touch. */
 export function door(home: HTMLElement, button: Element | null | undefined, open: boolean): Promise<void> {
   const box = button?.getBoundingClientRect(), view = { width: innerWidth, height: innerHeight };
   if (still() || !box?.width) return Promise.resolve();
   const from: Box = box, u = unit(), { pixel: beats, paper, curve } = TIMES[open ? 'enter' : 'leave'];
-  home.dataset.door = '';
+  home.dataset.door = open ? 'open' : 'shut';
   const rim = document.createElement('div'), edges = [[2, 0], [3, 2]].map(() => document.createElement('i'));
   rim.className = 'motion-rim'; rim.setAttribute('aria-hidden', 'true'); rim.append(...edges); document.body.append(rim);
   const running: Animation[] = [];
@@ -57,6 +76,7 @@ export function door(home: HTMLElement, button: Element | null | undefined, open
       resolve();
     };
     const forget = onTouch(end);
+    if (!open) passTouch(home);
     void running[0].finished.then(end, end);
   });
 }

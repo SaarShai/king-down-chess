@@ -5,12 +5,12 @@
 import { onTouch, pixel, poses, settle, still, unit, type Pose } from './play';
 import { POSE, TIMES } from './times';
 
-/** Whole art pixels above (-) the place of rest, one for each pose: a hop on the spot, the fall, and two small bounces. */
+/** Whole art pixels above (-) the place of rest, one for each pose: a hop on the spot, the fall, and a bounce. */
 export function crownPath(x: number, y: number, count: number): Pose[] {
-  const hop = [-3, -5, -4], bounce = [-7, -9, -5, 0, -2, 0], fall = Math.max(3, count - hop.length - bounce.length);
+  const hop = [-3, -5, -4], bounce = [-7, -5, -2, 0], fall = Math.max(3, count - hop.length - bounce.length);
   const top = hop.at(-1)!;
   return [...hop.map(up => ({ x, y: y + up })),
-    ...Array.from({ length: fall }, (_, i) => { const k = (i + 1) / fall; return { x: Math.round(x * (1 - k)), y: Math.round((y + top) * (1 - k * k)) }; }),
+    ...Array.from({ length: fall }, (_, i) => { const k = (i + 1) / fall; return { x: Math.round(x * (1 - k)), y: Math.round((y + top) * (1 - k ** 1.5)) }; }),
     ...bounce.map(up => ({ x: 0, y: up }))];
 }
 

@@ -4,6 +4,8 @@ import type { Level } from './saved';
 import { text } from './texts';
 import { onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
 import { notch } from './fx/slides';
+import { pixel, whole } from '../motion/play';
+import { POSE } from '../motion/times';
 
 export function levelPill(value: Level, describe: (value: Level) => string, onChange: (value: Level) => void): HTMLElement {
   const pill = choiceGroup('Difficulty', LEVELS.map(level => ({ value: level, label: text[level] })), value);
@@ -22,12 +24,19 @@ export function levelPill(value: Level, describe: (value: Level) => string, onCh
   const move = (at: number) => {
     const x = Math.max(0, Math.min(LEVELS.length - 1, at)); // the channel ends here
     pill.dataset.under = String(Math.round(x) + 1);
-    thumb.style.transform = `translateX(${x * 100}%)`;
+    thumb.style.transform = pixel() ? `translateX(${whole(x * thumb.offsetWidth)}px)` : `translateX(${x * 100}%)`;
     thumb.style.setProperty('--pill-warmth', `${Math.min(100, Math.max(0, x - 1) * 100)}%`);
   };
   const rest = () => { spring.snap(current); delete pill.dataset.under; thumb.style.removeProperty('transform'); thumb.style.removeProperty('--pill-warmth'); };
   const settle = () => {
     glide?.cancel();
+    if (pixel() && !reducedMotion()) {
+      // Two drawn places on the way, then home. The first is there at once, so the plate never shows at the end first.
+      const start = spring.x, way = [.5, .85], place = (i: number) => { spring.snap(start + (current - start) * way[i]); move(spring.x); };
+      let age = 0; place(0);
+      glide = onFrame(dt => { const beat = Math.floor((age += dt) / POSE); if (!pill.isConnected || beat >= way.length) return false; place(beat); }, rest);
+      return;
+    }
     spring.to = current;
     glide = onFrame(dt => {
       if (!pill.isConnected) return false;
@@ -43,7 +52,7 @@ export function levelPill(value: Level, describe: (value: Level) => string, onCh
     note?.cancel();
     show(next); onChange(next); settle();
     sound('clink', { volume: .34, pitch: .96 - stop * .05 }); pulse('tick');
-    if (reducedMotion()) return;
+    if (reducedMotion() || pixel()) return;
     line.style.opacity = '0';
     note = tween(160, k => {
       line.style.opacity = String(k);

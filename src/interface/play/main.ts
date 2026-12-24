@@ -24,7 +24,7 @@ import { crownDown } from '../motion/crown';
 import { lookChange } from '../motion/look';
 import { watchMatch } from '../motion/match';
 import { off, pixel } from '../motion/play';
-import { TIMES } from '../motion/times';
+import { POSE, TIMES } from '../motion/times';
 import { armyGroups, pieceFinder } from './piece-finder';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
@@ -45,7 +45,7 @@ import { copyText } from '../../clipboard';
 import { mountShell, type Route } from './shell';
 import { pageWait } from './page-wait';
 import { quietCount, quietReset } from './quiet-count';
-import { guidePage, closeGuidePanel } from './guide-host';
+import { guidePage, closeGuidePanel, warmGuide } from './guide-host';
 import { button, closeX, icon, confirmDialog, errorState, liveRegion, setButtonState, targetChoice } from '../ui/kit.js';
 import { turnControls } from '../ui/turn-controls';
 import type { Board, Move, Pace, Position } from '../board-api';
@@ -2186,7 +2186,7 @@ function answerHold() {
     || fault || saveBlocked() || lockedLine()) return;
   selected = colorOf(code) === player ? square : null; inspected = square;
   shown = null; notice = ''; pulse('light');
-  update();
+  update(); warmGuide();
 }
 /** A plain move that a finger or a mouse has carried to its square. The board does not walk it there again. */
 let dropping = false;
@@ -2409,7 +2409,7 @@ function afterStage(before: Position, move: Move) {
   drama.staged(game.context, before, move, preview);
   showSavedEdit(() => {
     const after = onlineActive ? draft.position : preview;
-    void animate(before, move, after, !onlineActive);
+    void animate(before, move, after, !onlineActive).then(() => { if (move.power && draft.now === after && staged && !thinking && !ended && !off()) rally(move.to); });
     const action = playingAction;
     const panel = () => {
       update();
@@ -2428,6 +2428,12 @@ function afterStage(before: Position, move: Move) {
       afterStrikeFrame(boardBox, () => { if (playingAction === action && staged) panel(); });
     } else panel();
   });
+}
+/** A card is played and a move is still free: the pieces that can make it jump once, from the card outward. */
+function rally(from: number) {
+  const waits = new Map<number, number>();
+  for (const { power, pass, from: square } of draft.legal) if (!power && !pass && !waits.has(square)) waits.set(square, Math.min(3, Math.floor(Math.max(Math.abs(square % 8 - from % 8), Math.abs((square >> 3) - (from >> 3))) / 2)) * POSE);
+  board?.rally?.(waits);
 }
 /** Play one action on the board. Resolves when its playback ends (a board tap ends it at once). */
 function animate(before: Position, move: Move, after: Position, marksInUpdate = false): Promise<unknown> {
