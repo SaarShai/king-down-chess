@@ -94,3 +94,10 @@ it.each([true, false])('keeps the room of the picture from the first fit, and fi
   screen.dataset.finale = 'land'; changed();
   expect(placed).toHaveBeenCalledOnce();
 });
+
+it('leaves a solo result free of the print and keeps the menu action', () => {
+  const body = { dataset: { menuShare: '' } } as unknown as HTMLElement;
+  const action = pictureButton(won, 0, [null, null], () => {}, body, () => {});
+  expect(body.dataset).not.toHaveProperty('print');
+  expect(typeof action).toBe('function');
+});

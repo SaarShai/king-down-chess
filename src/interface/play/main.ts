@@ -3359,15 +3359,15 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const plain = result.cause;
     if (why) result.cause = resigned === cpu() || timedOutGame && why.kind !== 'time' || game.status === 'drawMaterial' ? `${result.cause} ${why.text}` : why.text;
     screen.querySelector<HTMLElement>('.play-opp .play-seat-ring')!.dataset.outcome = won ? 'loss' : lost ? 'win' : 'draw';
-    const card = el('section', 'play-result'), body = el('div', 'play-result-body'), seal = sealOf(outcome), numbers = el('div', 'play-result-numbers');
+    const card = el('section', 'play-result'), body = el('div', 'play-result-body'), seal = sealOf(outcome);
+    if (!fight) body.dataset.menuShare = '';
     card.dataset.outcome = outcome;
     if (boardStyle === 'pixel') card.dataset.kings = [player, player ^ 1].map(side => kingFile(side as Color)).join(' ');
     card.toggleAttribute('data-mercy', !!reason);
     const sheet = resultSheet({ ...gameFacts(game, elapsedGame()), moves: movesPlayed(game.history) }, player, gauntletBoss?.tier ?? text[gameLevel], rivalName());
-    for (const [value, label] of sheet.facts) { const cell = el('p'); cell.append(el('strong', '', value), ' ', el('small', '', label)); numbers.append(cell); }
     body.append(seal, el('h3', '', result.title), causeLine(result.cause, plain));
     card.toggleAttribute('data-why', !!why);
-    if (resultScore) {
+    if (resultScore && resultScore.you + resultScore.king > 1) {
       const { you, king } = resultScore, name = rivalName();
       const line = el('p', 'rival-score'), visible = el('span', '', `You ${you} · ${name} ${king}`);
       visible.setAttribute('aria-hidden', 'true');
@@ -3378,7 +3378,6 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     if (what) Object.assign(card.dataset, { whatifGraded: String(what.graded), whatifPlies: String(what.plies), whatifRevealMs: what.ms.toFixed(1) });
     if (what?.line) { const line = el('p', 'play-result-whatif', gameWords(what.line)); line.dataset.revealMs = what.ms.toFixed(1); body.append(line); }
     card.setAttribute('aria-label', sheet.players);
-    if (sheet.facts.length) body.append(numbers);
     // Keep the next game and the finished game on two rows.
     const actions = el('div', 'play-result-actions play-result-solo');
     // The battle leads to the full match when it is won, and to itself until then.
@@ -3386,7 +3385,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const starter = (label: string, run: () => void, kind?: 'main') => { const control: HTMLButtonElement = button(label, { kind, onPress: () => startOver(control, run) }); return control; };
     const rematch = !fight ? starter(text.rematch, () => { void start(); }, 'main') : won ? starter('Bring your whole army', wholeArmy, 'main') : starter('Try again', again, 'main');
     // The side shows on the plate; the name stays "Rematch" and the side is its description.
-    const side = el('span', 'play-result-side'); side.append(el('span', 'play-result-dot', ' · '), sheet.next);
+    const side = el('span', 'play-result-side'); side.append(sheet.next.replace('Play ', ' as '));
     side.id = 'play-result-side'; side.setAttribute('aria-hidden', 'true');
     if (!fight) { rematch.querySelector('[data-button-label]')!.append(side); rematch.setAttribute('aria-describedby', side.id); }
     const offers = !fight ? resultOffers(lost) : [won ? starter('New battle', again) : starter('Full match', wholeArmy)];
@@ -4733,6 +4732,11 @@ function finishActions(actions: HTMLElement) {
   const replay = buttons.find(item => item.classList.contains('play-result-review'));
   if (replay) rest.append(replay);
   for (const item of buttons) if (item.parentElement === actions) rest.append(item);
+  // A rematch has one full-width plate. A further puzzle choice keeps the two paired rows.
+  if (actions.classList.contains('play-result-solo') && primary && homeButton && rest.childElementCount < 3) {
+    rest.append(homeButton);
+    actions.classList.add('result-simple');
+  }
   if (main.childElementCount) actions.append(main);
   if (rest.childElementCount) actions.append(rest);
 }

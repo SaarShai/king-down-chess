@@ -60,7 +60,7 @@ function afterFilm(body: HTMLElement, placed: () => void) {
 /** The result shows a ready-to-share print. Menu still offers the full preview. `placed`: the print takes room on the card. */
 export function pictureButton(score: Score, player: Color, kings: Rules['kings'], announce: (s: string) => void, body: HTMLElement, placed: () => void, word = 'Share') {
   const card = pictureOf(score, player, kings);
-  if (score.outcome !== 'draw') {
+  if (score.outcome !== 'draw' && body.dataset.menuShare == null) {
     // The card keeps the picture's room from the start, so its first fit is also right when the picture lands.
     body.dataset.print = '';
     void import('./preview').then(({ thumbnail }) => thumbnail(body, card, announce, word)).catch(() => {}).then(() => {
