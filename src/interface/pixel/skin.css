@@ -22,8 +22,12 @@
   --px-brackets: url('./parts/brackets.webp') 10 / calc(10 * var(--u)) repeat;
   --px-title: url('./art/title.webp');
   --px-band: url('./parts/fade-left.webp') 0 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, url('./parts/fade-right.webp') 100% 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, linear-gradient(#000 0 0) 50% 0 / calc(100% - 48 * var(--u)) 100% no-repeat;
+  /* A colour under each frame: where a page does not start on a whole device pixel, the joins of the nine pieces let it through. */
+  --px-in: 50% / calc(100% - 4 * var(--u)) calc(100% - 4 * var(--u)) no-repeat;
+  --px-in-bar: linear-gradient(#eea930 0 0) var(--px-in); --px-in-tab: var(--px-in-bar); --px-in-plate: linear-gradient(#262835 0 0) var(--px-in); --px-in-plate-off: linear-gradient(#181f28 0 0) var(--px-in);
+  --px-in-slot: linear-gradient(#33170e 0 0) var(--px-in); --px-in-card: linear-gradient(#f1d6b0 0 0) var(--px-in); --px-in-chip: linear-gradient(#0f1c22 0 0) var(--px-in);
   /* the names that Oak Gate uses */
-  --g-light: none; --g-wood: var(--px-oak); --g-oak: var(--px-oak); --g-beam: url('./parts/beam.webp'); --g-iron: none; --g-plate: var(--px-plate); --g-bar: var(--px-bar);
+  --g-light: none; --g-wood: var(--px-oak); --g-oak: var(--px-oak); --g-beam: url('./parts/beam.webp'); --g-iron: var(--px-in-plate); --g-plate: var(--px-plate); --g-bar: var(--px-bar);
   --g-slot: var(--px-slot); --g-tab: var(--px-tab); --g-disc: var(--px-disc); --g-stud: url('./parts/stud.webp') 50% / calc(13 * var(--u)) auto no-repeat;
   --g-cream: var(--p-cream); --g-tan: var(--p-tan); --g-gold: var(--p-gold);
   --font-reading: 'KD Text 18', 'Alegreya Sans', 'Gill Sans', system-ui, sans-serif; --font-title: 'KD Title 24', Cinzel, 'Trajan Pro', serif;
@@ -104,22 +108,24 @@
 
   /* 4. Gold goes on, iron waits. */
   & :is(.home-quick .play-gold, .opening-play .play-gold, .home-resume-cta, .setup-foot .kd-button[data-kind=main], .kd-gauntlet-primary, .play-game .result-next > .kd-button[data-kind=main], :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button[data-kind=main]:not(.panel-card), .guide-opening > .kd-button, .index-actions .kd-button:last-child) {
-    background: none; border: 0 solid transparent; border-image: var(--px-bar); clip-path: none; filter: none; color: var(--p-dark); --side: none;
+    background: var(--px-in-bar); border: 0 solid transparent; border-image: var(--px-bar); clip-path: none; filter: none; color: var(--p-dark); --side: none;
   }
   & .home-quick .play-gold::before, & .home-quick .play-gold::after, & .opening-play .play-gold::before, & .opening-play .play-gold::after, & .home-quick.table-primary::before, & .home-quick.table-primary::after { content: none; }
   & .home-quick:active .play-gold, & .opening-play:active .play-gold, & :is(.home-resume-cta, .setup-foot .kd-button[data-kind=main], .play-game .result-next > .kd-button[data-kind=main]):active { border-image: var(--px-bar-down); transform: none; }
   & .kd-button:active { transform: none; scale: none; filter: none; }
 
+  & :is(.kd-segments:not([data-sliding], :has(.level-thumb)) .kd-segment[aria-checked=true], .level-thumb) { background: var(--px-in-tab); }
+
   /* The words of a slow or a broken connection, over any page. */
-  & :is(.kd-slow, .runtime-recovery) { color: var(--p-dark); border: 0 solid transparent; border-image: var(--px-card); background: none; padding: calc(6 * var(--u)) calc(8 * var(--u)); }
-  & :is(.kd-slow, .runtime-recovery) button { color: var(--p-cream); border: 0 solid transparent; border-image: var(--px-plate); background: none; padding-inline: calc(8 * var(--u)); }
+  & :is(.kd-slow, .runtime-recovery) { color: var(--p-dark); border: 0 solid transparent; border-image: var(--px-card); background: var(--px-in-card); padding: calc(6 * var(--u)) calc(8 * var(--u)); }
+  & :is(.kd-slow, .runtime-recovery) button { color: var(--p-cream); border: 0 solid transparent; border-image: var(--px-plate); background: var(--px-in-plate); padding-inline: calc(8 * var(--u)); }
   & :is(.kd-slow, .runtime-recovery) button:active { border-image: var(--px-plate-down); }
 
   /* 5. Home. */
   --vista: url('/ui/pixel-art/home-wide.webp');
   @media (max-width: 640px) { --vista: url('/ui/pixel-art/home-tall.webp'); }
   /* A warning lies on its own plate, in front of the figures. */
-  & .play-home .home-start .home-note { position: relative; z-index: 2; color: var(--p-cream); background: none; border: 0 solid transparent; border-image: var(--px-slot); padding: calc(4 * var(--u)) calc(6 * var(--u)); }
+  & .play-home .home-start .home-note { position: relative; z-index: 2; color: var(--p-cream); background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); padding: calc(4 * var(--u)) calc(6 * var(--u)); }
   & .title-valley { display: none; }
   & .play-home { background: var(--p-night); }
   & .play-home::after { content: none; }
@@ -167,7 +173,6 @@
   & .setup-table .setup-head h2::before, & .setup-table .setup-head h2::after { content: ''; display: inline-block; width: calc(7 * var(--u)); height: calc(6 * var(--u)); margin: 0 calc(-12 * var(--u)) 0 calc(5 * var(--u)); vertical-align: middle; background: url('./parts/gem.webp') 50% / 100% 100% no-repeat; }
   & .setup-table .setup-head h2::before { margin: 0 calc(5 * var(--u)) 0 calc(-12 * var(--u)); }
   & .setup-feature img { transform: none; rotate: none; }
-  & .level-thumb { background: none; }
   & .setup-table::before { content: none; }
   /* Two kings face to face: the figures of the board, two sizes; fine pixels where the page has the room for 160 rows. */
   & .setup-figures::before, & .setup-figures::after { background: none; }
@@ -227,13 +232,13 @@
   /* A phone on its side has little room, so its panel has the frame in small pixels. */
   & .play-game[data-form=compact][data-layout=wide]::after { border-image: url('./parts/frame.webp') 16 / calc(16 * var(--t)) repeat; }
   & .play-game[data-layout=portrait]::after { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(5 * var(--u)); border-image: none; }
-  & :is(.play-game .play-turn-buttons > .kd-button, .play-game .play-turn-slip .kd-button)::before { inset: 0; border: 0 solid transparent; border-image: var(--px-plate); background: none; filter: none; }
+  & :is(.play-game .play-turn-buttons > .kd-button, .play-game .play-turn-slip .kd-button)::before { inset: 0; border: 0 solid transparent; border-image: var(--px-plate); background: var(--px-in-plate); filter: none; }
   & :is(.play-game .play-turn-buttons > .kd-button, .play-game .play-turn-slip .kd-button):active::before { border-image: var(--px-plate-down); }
-  & .play-game .play-turn-buttons > .kd-button[data-kind=main]::before { border-image: var(--px-bar); }
+  & .play-game .play-turn-buttons > .kd-button[data-kind=main]::before { background: var(--px-in-bar); border-image: var(--px-bar); }
   & .play-game .play-turn-buttons > .kd-button[data-kind=main]:active::before { border-image: var(--px-bar-down); }
   & .play-game .play-turn-buttons > .kd-button[data-kind=main] { color: var(--p-dark); }
   & .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true] { color: var(--p-tan); }
-  & .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true]::before { border-image: var(--px-plate-off); background: none; filter: none; }
+  & .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true]::before { border-image: var(--px-plate-off); background: var(--px-in-plate-off); filter: none; }
   /* Guide is a round button in the tray only (oak/tray.css); beside other buttons it has the iron plate and its word. */
   & .play-game[data-tray]:not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide]) .play-turn-buttons > .play-book::before { border-image: none; background: var(--px-disc); }
   & .play-game .play-turn-buttons > .kd-button .table-icon { filter: none; color: var(--p-gold); }
@@ -249,10 +254,10 @@
   & .play-game .play-own .play-card[aria-pressed=true]::after { filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
   & .play-game .play-own .play-card[aria-pressed=true]::before { content: ''; display: block; position: absolute; inset: calc(-2 * var(--u)); z-index: 3; width: auto; height: auto; margin: 0; opacity: 1; background: none; border: 0 solid transparent; border-image: var(--px-brackets); pointer-events: none; }
   & .play-game .play-own .play-card .play-card-unavailable { width: calc(11 * var(--u)); height: calc(14 * var(--u)); background: url('./parts/lock.webp') 50% / 100% 100% no-repeat; filter: none; }
-  & .play-game .play-detail :is(.turn-page, .spell-page), & .play-game :is(.turn-page, .spell-page) { background: none; border: 0 solid transparent; border-image: var(--px-card); }
+  & .play-game .play-detail :is(.turn-page, .spell-page), & .play-game :is(.turn-page, .spell-page) { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); }
   & .turn-page li + li { border-top: var(--u) solid #e0c09a; }
   & .turn-page img, & .spell-page img { filter: none; }
-  & .play-game .play-opp .play-rival-count.play-rival-count { background: none; border: 0 solid transparent; border-image: var(--px-chip); }
+  & .play-game .play-opp .play-rival-count.play-rival-count { background: var(--px-in-chip); border: 0 solid transparent; border-image: var(--px-chip); }
   & .play-game .play-detail .spell-page { padding-block: calc(2 * var(--u)); }
   /* The rule of each card stands on two lines: the letters are wider than Paper's, so the painting gives them room. */
   & .play-game[data-tray][data-layout=portrait] .play-detail .spell-page { grid-template-columns: calc(20 * var(--u)) 1fr; gap: calc(4 * var(--u)); & .spell-text { padding-right: calc(2 * var(--u)); } }
@@ -264,6 +269,7 @@
   & .play-square .opening-crown { width: calc(21 * var(--t)) !important; height: calc(14 * var(--t)) !important; padding: 0; border: 0; background: url('./parts/crown-mark.webp') 50% / 100% 100% no-repeat; mask: none; -webkit-mask: none; & > * { display: none; } }
 
   & .play-game[data-tray] .play-own > .play-power { gap: 0; }
+  & .play-own .play-power-copy small { margin-top: var(--u); }
   & .play-game .play-opp .play-opponent-name { font-family: var(--font-title); }
 
   /* The rival: the bust keeps one size, and moves by whole pixels. */
