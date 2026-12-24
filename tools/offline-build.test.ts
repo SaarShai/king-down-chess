@@ -197,14 +197,16 @@ it('loads the court scenery and its styles with the first match', () => {
 
 it('keeps the living figures out of the install, and caches the ones that a match asked for', () => {
   const { bundle, files } = fixture();
-  const board = 'assets/PixelFigures-Abcd1234.js', cast = 'assets/PixelCast-Abcd1234.js', sheets = ['beast', 'king-shadow'].map(name => `assets/${name}-Abcd1234.png`);
+  const board = 'assets/PixelFigures-Abcd1234.js', cast = 'assets/PixelCast-Abcd1234.js', flat = 'assets/flat-Abcd1234.js', load = 'assets/load-Abcd1234.js', sheets = ['beast', 'king-shadow'].map(name => `assets/${name}-Abcd1234.png`);
   (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(board);
-  bundle[board] = chunk(board, join(root, 'src/render/papercraft/PixelFigures.ts'), [], [cast]);
-  bundle[cast] = chunk(cast, join(root, 'src/render/papercraft/PixelCast.ts'), [], [], [], sheets);
+  bundle[board] = chunk(board, join(root, 'src/render/papercraft/PixelFigures.ts'), [], [cast, flat]);
+  bundle[cast] = chunk(cast, join(root, 'src/render/papercraft/PixelCast.ts'), [load]);
+  bundle[flat] = chunk(flat, join(root, 'src/render/pixel/cast/flat.ts'), [load]);
+  bundle[load] = chunk(load, join(root, 'src/render/pixel/cast/load.ts'), [], [], [], sheets);
   for (const file of sheets) bundle[file] = asset(file);
-  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, board, cast, ...sheets]);
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, board, cast, flat, load, ...sheets]);
   expect(precache).toContain(board);
-  for (const file of [cast, ...sheets]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+  for (const file of [cast, flat, load, ...sheets]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
 });
 
 it('loads the selection gestures with the match and each bow drawing on demand', () => {

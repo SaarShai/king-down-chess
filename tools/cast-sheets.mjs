@@ -61,13 +61,14 @@ export async function readFigure(folder, name) {
   // At rest a figure is the approved drawing, pixel by pixel. Two of them look to the left in the approved picture and to
   // the right here (`mirror`). The foot of a turned drawing can be counted one column off: every cell gets the approved foot.
   approved ??= await raw(join(ROOT, 'src/render/pixel/atlas.webp'));
-  const other = (army, mirror, shift, cell = clips.stand.frames[0][0]) => {
+  const other = (army, mirror, shift, cell = clips.stand.frames[0][0], pairs) => {
     const [ax, ay, aw, ah, ap, ab = 0] = atlas.frames[`${name}-${army}-0`], [cx, cy, cw, ch, cp, cb = 0] = cells[cell]; let n = 0;
     for (let x = -80; x < 80; x++) for (let up = -20; up < 100; up++) {
       const px = (mirror ? -1 - x : x) + ap, py = ah - ab - 1 - up, p = ((ay + py) * approved.w + ax + px) * 4, qx = x + cp + shift, qy = ch - cb - 1 - up;
       const want = px >= 0 && py >= 0 && px < aw && py < ah && approved.data[p + 3] > 127 ? '#' + approved.data.subarray(p, p + 3).toString('hex') : '';
       const q = qx >= 0 && qy >= 0 && qx < cw && qy < ch ? numbers[(cy + qy) * w + cx + qx] : 0;
       if (want !== (q ? colours[army][q] : '')) n++;
+      pairs?.push([q, want]);
     }
     return n;
   };
@@ -83,12 +84,22 @@ export async function readFigure(folder, name) {
       rest = found; notes.push(`stand begins ${far[start]} pixels beside the approved drawing`);
     }
   }
+  // The shape is right to the pixel and only a colour is not: then the approved drawing gives the colour of that number.
+  // It must give the same one at every pixel, in both armies.
+  const inRest = new Set();
+  for (const army of ARMIES) {
+    const pairs = [], says = new Map(); other(army, mirror, shift, rest, pairs); let clear = true;
+    for (const [q, want] of pairs) { if (q) inRest.add(q); if (!q !== !want || q && (says.get(q) ?? want) !== want) clear = false; else if (q) says.set(q, want); }
+    const wrong = [...says].filter(([q, want]) => colours[army][q] !== want);
+    if (clear && wrong.length) { for (const [q, want] of wrong) colours[army][q] = want; notes.push(`${wrong.length} ${army} colours from the approved drawing`); }
+  }
   const left = Math.max(other('white', mirror, shift, rest), other('black', mirror, shift, rest));
   if (left) throw new Error(`the first picture of stand differs from the approved drawing in ${left} pixels`);
   if (shift) { for (const cell of cells) cell[4] += shift; notes.push(`foot moved by ${shift}`); }
 
   // The painters keep these colour codes for stars, lines and dust: such a clip needs no second star from the game.
-  const paint = new Set(json.codes.flatMap((code, i) => code >= 73 && code <= 78 ? [i] : []));
+  // (A colour that the figure wears at rest is not one of them.)
+  const paint = new Set(json.codes.flatMap((code, i) => code >= 73 && code <= 78 && !inRest.has(i) ? [i] : []));
   const painted = cells.map(([x, y, cw, ch]) => { for (let j = y; j < y + ch; j++) for (let i = x; i < x + cw; i++) if (paint.has(numbers[j * w + i])) return true; return false; });
   const fx = Object.entries(clips).filter(([, c]) => c.frames.some(f => painted[f[0]])).map(([k]) => k);
   const marks = { ...MARKS[name], ...json.marks }, starts = clip => clips[clip].frames.map((s => f => { const t = s; s += f[3]; return t; })(0));

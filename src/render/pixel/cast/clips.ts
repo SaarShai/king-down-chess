@@ -191,8 +191,10 @@ export class CastPlayer {
   ready(on: boolean, still = false): void {
     if (on === this.chosen) return;
     this.chosen = on;
-    // The finger wins over a calm loop and over a sign of his own.
+    // The finger wins over a calm loop and over a sign of his own. Put down, he goes back the way he came, quicker.
+    const posed = this.move?.kind === 'ready' ? this.move.t : this.loop ? this.loop.from : 0;
     this.loop = undefined; if (this.move?.kind === 'ready' || this.move?.kind === 'act') this.move = undefined;
+    if (!on && !still && !this.move && posed > 0) this.move = { kind: 'ready', reel: this.reels.get('ready')!, t: posed, rate: -2.5, end: Infinity, ground: true };
     if (on && !this.move) this.pose_(still);
   }
   private pose_(still = false): void {
@@ -221,7 +223,7 @@ export class CastPlayer {
     if (move.kind === 'blow') { move.t += ms; return true; }
     if (move.kind === 'walk') return true;
     move.t += ms * move.rate;
-    if (move.t >= move.end) { this.move = undefined; if (this.chosen && !this.loop) this.pose_(); }
+    if (move.t >= move.end || move.t <= 0 && move.rate < 0) { this.move = undefined; if (this.chosen && !this.loop) this.pose_(); }
     return true;
   }
   /** The game says that this blow is over and he is on his square. */

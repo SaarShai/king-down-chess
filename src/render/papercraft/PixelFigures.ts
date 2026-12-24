@@ -203,8 +203,8 @@ class PixelFigures implements PixelStage {
     const pose = attackPose(p.currentBank!.character, from.x / TILE_SIZE, to.x / TILE_SIZE, to.z - from.z, stationary, push);
     if (!pose) return;
     p.swing = { ...pose, to, stationary: stationary && !push, lead, follow, landed: false, time: 0 };
-    // A living push goes to the side. Up and down the board the Ogre keeps his approved drawings for it.
-    if (p.player && (push && pose.key.endsWith('-up') || push && pose.key.endsWith('-down') || !p.player.strike(lead, follow, p.bite, stationary, push))) p.player.cancel();
+    // A living push goes to the side: up and down the board the Ogre keeps his approved drawings. So does a king whose approved hand throws the power.
+    if (p.player && (/-(?:up|down|cast)$/.test(pose.key) || !p.player.strike(lead, follow, p.bite, stationary, push))) p.player.cancel();
     p.requestRender();
   }
   /** One moment of a slide. `gait`: he goes on his own feet; a living figure then says how far along he is. */

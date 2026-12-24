@@ -92,11 +92,11 @@ describe('a figure', () => {
     expect(walkAt(reel, 2, .999, 1000, true).along).toBeCloseTo(1, 1);
     expect(walkAt(reel, 2, 1, 1000).ms).toBeGreaterThan(300);
   });
-  it('is chosen: he takes the pose, breathes on the slow beat, and is put down at once', () => {
+  it('is chosen: he takes the pose, breathes on the slow beat, and goes back the way he came', () => {
     const player = new CastPlayer(tiny()); player.ready(true);
     expect(player.pose()!.cell).toBe(6); run(player, 220); expect(player.idling).toBe(true); expect(player.pose()!.cell).toBe(7);
     expect(player.beat(100)).toBe(true); expect(player.pose()!.cell).toBe(8); expect(player.beat(100)).toBe(true); expect(player.pose()!.cell).toBe(7);
-    player.ready(false); expect(player.pose()!.cell).toBe(0); expect(player.idling).toBe(false);
+    player.ready(false); expect(player.idling).toBe(false); run(player, 40); expect(player.pose()!.cell).toBe(6); run(player, 60); expect(player.busy).toBe(false); expect(player.pose()!.cell).toBe(0);
   });
   it('keeps one still pose when movement is reduced, and today\'s pose when the sheet has none', () => {
     const player = new CastPlayer(tiny()); player.ready(true, true); expect(player.busy).toBe(false); expect(player.pose()!.cell).toBe(7); expect(player.beat(500)).toBe(false);
@@ -132,7 +132,7 @@ describe('the moves of one character only', () => {
     run(player, 290); expect(player.acting).toBe(true); run(player, 60); expect(player.busy).toBe(false);
     player.strike(300, 300, 0, false); expect(player.act('swap', 310)).toBe(false); expect(player.blowing).toBe(true);
   });
-  it.each(['king-shadow', 'king-frost', 'king-flame', 'king-stratus', 'king-spirit'])('%s stays on his square when his power strikes, and gives his sign at the contact', name => {
+  it.each(['king-shadow', 'king-frost', 'king-flame', 'king-stratus', 'king-mud', 'king-spirit'])('%s stays on his square when his power strikes, and gives his sign at the contact', name => {
     const sheet = sheetOf(name), player = new CastPlayer(sheet), power = new Reel(sheet.clips.power), sign = sheet.marks.power!.sign!;
     expect(player.strike(360, 300, 0, true)).toBe(true); player.contact(); expect(player.pose()!.cell).toBe(power.cell(power.start(power.index(sign))));
     for (const clip of ['win', 'lose']) for (const ms of [-200, 0, 440, 900, 99999]) expect(sheet.cells[player.at(clip, ms)!.cell]).toBeDefined();
@@ -140,6 +140,7 @@ describe('the moves of one character only', () => {
   });
   it('a finger wins over a sign of his own', () => {
     const player = new CastPlayer(sheetOf('king-shadow')); player.act('check'); player.ready(true); expect(player.acting).toBe(false); expect(player.busy).toBe(true);
-    player.ready(false); expect(player.busy).toBe(false);
+    player.ready(false); expect(player.busy).toBe(false); // he had not begun to move
+    player.ready(true); run(player, 200); player.ready(false); player.walk(.1, 1, 500, true, false); expect(player.walking).toBe(true); // a move does not wait for it
   });
 });
