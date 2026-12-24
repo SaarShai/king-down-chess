@@ -1,0 +1,128 @@
+/* Learn: the map, the shelves of puzzles, the strip above a puzzle, the solved card and the end. */
+:root:not(#_#_#_)[data-gui=pixel] {
+  /* A picture that two rules use stands here once: the build writes it into the sheet at each place that names it. */
+  --way-map: url('./learn/map.webp');
+  /* The night behind the sheets of Learn and Daily. */
+  & dialog:is(.kd-learn-scrim, .kd-daily-scrim) { background: #011118e6; }
+  /* Whole pixels for the margin of a page, so that no line stands between two pixels. */
+  @supports (width: round(1px, 1px)) { & :is(.kd-learn-scrim, .kd-daily-scrim) .kd-gauntlet-folio { --pad: round(clamp(14px, 4.85vw, 23px), var(--u)); } }
+  /* A low page has the smaller margins that it has in Paper. */
+  @media (max-height: 740px), (min-width: 410px) and (max-height: 803px) { & :is(.kd-learn-scrim, .kd-daily-scrim) .kd-gauntlet-folio { --pad: 14px; } }
+  @media (max-height: 610px) { & .kd-daily-scrim .kd-gauntlet-folio.kd-daily-chronicle { --pad: 10px; } }
+
+  /* The page: parchment in the iron frame. */
+  & .kd-learn-scrim .kd-learn-map { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); max-height: none; }
+  /* On its side the page keeps the limit that it has in Paper, so that its top edge stays in view. */
+  @media (min-width: 540px) and (max-height: 559px) { & .kd-learn-scrim .kd-learn-map { max-height: 100%; } }
+  & .kd-learn-map::after { inset: calc(-3 * var(--u)); border-image: var(--px-frame); }
+  & .kd-learn-map::before { background: linear-gradient(#e0c09a 0 0) 53.27% 0 / var(--u) 100% no-repeat; }
+  & .kd-learn-map .kd-learn-act { border-color: #e0c09a; }
+
+  /* The map stands still, one drawn pixel to one pixel, and shows the castle. When the page is small it moves until the pin is in view. */
+  & .way-map { container-type: size; overflow: hidden; background: #a8641e; }
+  & .way-map::before, & .way-pin { --mx: calc((100cqw - 232 * var(--u)) / 2); --my: min(max(100cqh - 154 * var(--u), (24 - var(--sy)) * var(--u)), max((100cqh - 154 * var(--u)) / 2, (24 - var(--sy)) * var(--u))); }
+  @supports (width: round(1px, 1px)) { & .way-map::before, & .way-pin { --mx: round(down, (100cqw - 232 * var(--u)) / 2, 1px); --my: round(down, min(max(100cqh - 154 * var(--u), (24 - var(--sy)) * var(--u)), max((100cqh - 154 * var(--u)) / 2, (24 - var(--sy)) * var(--u))), 1px); } }
+  & .way-map::before { content: ''; position: absolute; left: var(--mx); top: var(--my); width: calc(232 * var(--u)); height: calc(154 * var(--u)); background: var(--way-map) 0 0 / 100% 100% no-repeat; }
+  & .way-map::after { content: ''; position: absolute; inset: 0; border: solid #a8641e; border-width: var(--u) 0; }
+  & .way-pin { left: calc(var(--mx) + (var(--sx) - 7) * var(--u)) !important; top: calc(var(--my) + (var(--sy) - 19) * var(--u)) !important; translate: none; width: calc(15 * var(--u)); height: calc(20 * var(--u)); aspect-ratio: auto; background: url('./learn/pin.webp') 0 0 / 100% 100% no-repeat; color: transparent; filter: none; }
+  & .way-pin::before { content: none; }
+  & .way-map:has([style="left:29%;top:96%"]) { --sx: 83; --sy: 154; }
+  & .way-map:has([style="left:39%;top:91%"]) { --sx: 95; --sy: 149; }
+  & .way-map:has([style="left:49%;top:86%"]) { --sx: 107; --sy: 145; }
+  & .way-map:has([style="left:47%;top:80%"]) { --sx: 112; --sy: 138; }
+  & .way-map:has([style="left:42%;top:77%"]) { --sx: 100; --sy: 133; }
+  & .way-map:has([style="left:51%;top:74%"]) { --sx: 97; --sy: 126; }
+  & .way-map:has([style="left:60%;top:71%"]) { --sx: 109; --sy: 122; }
+  & .way-map:has([style="left:55%;top:66%"]) { --sx: 122; --sy: 120; }
+  & .way-map:has([style="left:58%;top:61%"]) { --sx: 134; --sy: 117; }
+  & .way-map:has([style="left:64%;top:61%"]) { --sx: 127; --sy: 112; }
+  & .way-map:has([style="left:70%;top:59%"]) { --sx: 131; --sy: 106; }
+  & .way-map:has([style="left:76%;top:56%"]) { --sx: 144; --sy: 105; }
+  & .way-map:has([style="left:70%;top:54%"]) { --sx: 157; --sy: 103; }
+  & .way-map:has([style="left:77%;top:50%"]) { --sx: 170; --sy: 102; }
+  & .way-map:has([style="left:84%;top:47%"]) { --sx: 183; --sy: 99; }
+  & .way-map:has([style="left:78%;top:45%"]) { --sx: 182; --sy: 92; }
+  & .way-map:has([style="left:81%;top:42%"]) { --sx: 171; --sy: 87; }
+  & .way-map:has([style="left:87%;top:39%"]) { --sx: 183; --sy: 83; }
+  & .way-map:has([style="left:83%;top:36%"]) { --sx: 187; --sy: 78; }
+  & .way-map:has([style="left:81%;top:31%"]) { --sx: 179; --sy: 72; }
+
+  /* A puzzle on the shelf: gold is solved, the bright one is next, stone is shut. */
+  & .kd-learn-map .kd-learn-seal, & .kd-learn-map .kd-learn-seal:is([data-status=current], [data-status=won-clean]) { background: linear-gradient(#d1ae7d 0 0) var(--px-in); border: 0 solid transparent; border-image: url('./learn/tile-shut.webp') 6 fill / calc(6 * var(--u)) repeat; outline: 0; }
+  & .kd-learn-map .kd-learn-seal[data-status=won-clean] { background: linear-gradient(#f1c881 0 0) var(--px-in); border-image: url('./learn/tile-done.webp') 6 fill / calc(6 * var(--u)) repeat; }
+  & .kd-learn-map .kd-learn-seal[data-status=current] { background: none; border-image-source: none; }
+  & .kd-learn-map .kd-learn-seal[data-status=current]::before { content: ''; position: absolute; inset: calc(-2 * var(--u)); background: linear-gradient(#fff3e0 0 0) var(--px-in); border: 0 solid transparent; border-image: url('./learn/tile-now.webp') 8 fill / calc(8 * var(--u)) repeat; pointer-events: none; }
+  & .kd-learn-map .kd-learn-seal:focus-visible { outline: var(--u) solid var(--rust); outline-offset: calc(2 * var(--u)); }
+  & .kd-learn-seal .way-piece { content: var(--fig); inset: auto 0 calc(2 * var(--u)) !important; margin: 0 auto !important; width: min(var(--fw) * var(--u), 100% - 4 * var(--u)) !important; height: calc(25 * var(--u)) !important; object-fit: cover !important; object-position: 50% 100% !important; clip-path: none !important; opacity: 1; filter: none; }
+  & .kd-learn-seal .way-piece[data-card] { --fig: url('./learn/card-back.webp'); --fw: 35; inset: calc(2 * var(--u)) 0 auto !important; height: calc(23 * var(--u)) !important; }
+  @supports (width: round(1px, 1px)) { & .kd-learn-seal .way-piece { width: round(down, min(var(--fw) * var(--u), 100% - 4 * var(--u)), 2px) !important; } }
+  & .kd-learn-seal:disabled .way-piece { content: var(--shut, var(--fig)); }
+  & .kd-learn-map .kd-learn-seal:disabled img { opacity: 1; filter: none; }
+  & .kd-learn-seal .way-piece[src$='/archer-w.webp'] { --fig: url('./learn/fig-archer.webp'); --shut: url('./learn/fig-archer-shut.webp'); --fw: 33; }
+  & .kd-learn-seal .way-piece[src$='/beast-w.webp'] { --fig: url('./learn/fig-beast.webp'); --shut: url('./learn/fig-beast-shut.webp'); --fw: 37; }
+  & .kd-learn-seal .way-piece[src$='/beast-b.webp'] { --fig: url('./learn/fig-beast-b.webp'); --shut: url('./learn/fig-beast-b-shut.webp'); --fw: 37; }
+  & .kd-learn-seal .way-piece[src$='/ogre-w.webp'] { --fig: url('./learn/fig-ogre.webp'); --shut: url('./learn/fig-ogre-shut.webp'); --fw: 37; }
+  & .kd-learn-seal .way-piece[src$='/maester-w.webp'] { --fig: url('./learn/fig-maester.webp'); --shut: url('./learn/fig-maester-shut.webp'); --fw: 36; }
+  & .kd-learn-seal .way-piece[src$='/guard-w.webp'] { --fig: url('./learn/fig-guard.webp'); --shut: url('./learn/fig-guard-shut.webp'); --fw: 37; }
+  & .kd-learn-seal .way-piece[src$='/paladin-w.webp'] { --fig: url('./learn/fig-paladin.webp'); --shut: url('./learn/fig-paladin-shut.webp'); --fw: 33; }
+  & .kd-learn-seal .way-piece[src$='/king-spirit-w.webp'] { --fig: url('./learn/fig-spirit.webp'); --shut: url('./learn/fig-spirit-shut.webp'); --fw: 37; }
+  & .kd-learn-seal .way-piece[src$='/king-shadow-w.webp'] { --fig: url('./learn/fig-shadow.webp'); --shut: url('./learn/fig-shadow-shut.webp'); --fw: 28; }
+  & .kd-learn-seal .way-piece[src$='/king-flame-w.webp'] { --fig: url('./learn/fig-flame.webp'); --shut: url('./learn/fig-flame-shut.webp'); --fw: 36; }
+  & .kd-learn-seal .way-piece[src$='/king-frost-w.webp'] { --fig: url('./learn/fig-frost.webp'); --shut: url('./learn/fig-frost-shut.webp'); --fw: 34; }
+  & .kd-learn-seal .way-piece[src$='/king-mud-w.webp'] { --fig: url('./learn/fig-mud.webp'); --shut: url('./learn/fig-mud-shut.webp'); --fw: 37; }
+  & .kd-learn-seal .way-piece[src$='/king-stratus-w.webp'] { --fig: url('./learn/fig-stratus.webp'); --shut: url('./learn/fig-stratus-shut.webp'); --fw: 34; }
+  & .kd-learn-seal .way-piece[src$='card-burn.webp'] { --fig: url('./learn/card-burn.webp'); --shut: url('./learn/card-burn-shut.webp'); }
+  & .kd-learn-seal .way-piece[src$='card-skylift.webp'] { --fig: url('./learn/card-skylift.webp'); --shut: url('./learn/card-skylift-shut.webp'); }
+  & .kd-learn-seal .way-piece[src$='card-vault.webp'] { --fig: url('./learn/card-vault.webp'); --shut: url('./learn/card-vault-shut.webp'); }
+  & .kd-learn-seal .way-piece[src$='card-control.webp'] { --fig: url('./learn/card-control.webp'); --shut: url('./learn/card-control-shut.webp'); }
+  & .kd-learn-seal .way-piece[src$='card-mimic.webp'] { --fig: url('./learn/card-mimic.webp'); --shut: url('./learn/card-mimic-shut.webp'); }
+  & .kd-learn-seal .way-piece[src$='card-salvation.webp'] { --fig: url('./learn/card-salvation.webp'); --shut: url('./learn/card-salvation-shut.webp'); }
+  & .kd-learn-seal .way-piece[src$='card-sacrifice.webp'] { --fig: url('./learn/card-sacrifice.webp'); --shut: url('./learn/card-sacrifice-shut.webp'); }
+  & .kd-learn-seal .way-piece[src$='card-strike.webp'] { --fig: url('./learn/card-strike.webp'); --shut: url('./learn/card-strike-shut.webp'); }
+  & .kd-learn-seal .way-piece[src$='card-freeze.webp'] { --fig: url('./learn/card-freeze.webp'); --shut: url('./learn/card-freeze-shut.webp'); }
+  & .kd-learn-seal .way-piece[src$='card-firewall.webp'] { --fig: url('./learn/card-firewall.webp'); --shut: url('./learn/card-firewall-shut.webp'); }
+  & .kd-learn-seal .way-piece[src$='card-flight.webp'] { --fig: url('./learn/card-flight.webp'); --shut: url('./learn/card-flight-shut.webp'); }
+  & .kd-learn-check { top: calc(-3 * var(--u)); left: calc(-3 * var(--u)); width: calc(11 * var(--u)); height: calc(11 * var(--u)); background: url('./learn/check.webp') 0 0 / 100% 100% no-repeat; color: transparent; }
+
+  /* A finished act folds. */
+  & .kd-learn-fold::after { width: calc(9 * var(--u)); height: calc(9 * var(--u)); margin: 0; border: 0; transform: none; background: currentColor; -webkit-mask: url('./icons/down.webp') 50% / calc(9 * var(--u)) auto no-repeat; mask: url('./icons/down.webp') 50% / calc(9 * var(--u)) auto no-repeat; }
+  & .kd-learn-fold[aria-expanded=true]::after { transform: scaleY(-1); }
+  & .kd-learn-fold small { display: inline-block; padding-left: calc(12 * var(--u)); background: url('./learn/check.webp') 0 50% / calc(11 * var(--u)) auto no-repeat; }
+  & .kd-learn-fold small::first-letter { font-size: 0; color: transparent; }
+
+  /* Look it up: three small pages with a drawn group on each. */
+  & .kd-learn-scrim .kd-learn-map .kd-learn-tile.kd-button { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); }
+  & .kd-learn-scrim .kd-learn-map .kd-learn-tile.kd-button:active { filter: brightness(.93); }
+  & .kd-learn-cast img { visibility: hidden; }
+  & .kd-learn-cast::before { content: ''; position: absolute; left: calc(50% - var(--v, var(--w)) / 2); bottom: calc(-1 * var(--u)); width: var(--v, var(--w)); height: min(100% + 4 * var(--u), 38 * var(--u)); background: var(--group) 50% 0 / var(--w) auto no-repeat; }
+  /* A narrow page shows the middle of each group, so that nothing hangs over the edge of its tile. */
+  @supports (width: round(1px, 1px)) { @media (max-width: 389px) { & .kd-learn-cast::before { --v: min(var(--w), round(down, (100vw - 68px) / 3 - 4 * var(--u), 2 * var(--u))); } } }
+  & .kd-learn-cast[data-kind=pieces]::before { --group: url('./learn/shelf-pieces.webp'); --w: calc(50 * var(--u)); }
+  & .kd-learn-cast[data-kind=kings]::before { --group: url('./learn/shelf-kings.webp'); --w: calc(47 * var(--u)); }
+  & .kd-learn-cast[data-kind=cards]::before { --group: url('./learn/shelf-cards.webp'); --w: calc(48 * var(--u)); }
+
+  /* The strip above a puzzle. */
+  & .kd-gauntlet-hud:is(.kd-daily-hud, .kd-learn-hud) { background: #04242a; border-bottom: var(--u) solid #204254; }
+  /* The smallest page keeps the whole name of the act. */
+  @media (max-width: 359px) { & .kd-gauntlet-hud.kd-learn-hud { column-gap: calc(2 * var(--u)); padding-inline: calc(3 * var(--u)); & .kd-gauntlet-leave { padding-inline: calc(2 * var(--u)); } } }
+  & .kd-learn-trail { height: calc(2 * var(--u)); }
+  & .kd-learn-trail i { background: #204254; }
+  & .kd-learn-trail i[data-status=solved] { background: #64b0a0; }
+  & .kd-learn-trail i[data-status=current] { background: var(--p-gold); }
+
+  /* On a wide page the figure of a puzzle is larger than its place: the name keeps clear of it. */
+  & .play-game[data-form='wide'] .play-opponent-group > .play-seat-ring:has(> img[data-pxi]) { margin-inline: calc(4 * var(--u)) calc(7 * var(--u)); }
+
+  /* On a phone these words stand on the evening sky: a hard dark edge keeps them easy to read. */
+  &:has(:is(.kd-learn-hud, .kd-daily-hud)) .play-game:not([data-form='wide']) .play-opponent-group :is(strong, small, span, p) { text-shadow: var(--t) 0 #1c131c, calc(-1 * var(--t)) 0 #1c131c, 0 var(--t) #1c131c, 0 calc(-1 * var(--t)) #1c131c !important; }
+
+  /* The solved card, and the end of Learn. */
+  & .kd-learn-cheer.kd-gauntlet-folio { background: var(--px-oak); border: 0 solid transparent; border-image: var(--px-frame); border-image-outset: calc(2 * var(--u)); padding-bottom: calc(11 * var(--u)); --silver: var(--p-tan); }
+  /* A small page has no room for the corners of the frame beside the two buttons. */
+  @media (max-width: 359px), (min-width: 600px) and (max-height: 479px) { & .kd-learn-cheer.kd-gauntlet-folio { background: var(--px-in-slot); border-image: var(--px-slot); border-image-outset: 0; } }
+  /* A phone on its side: the card stands inside the iron of the tray. */
+  @media (min-width: 600px) and (max-height: 479px) { & .kd-learn-cheer.kd-gauntlet-folio { padding: calc(6 * var(--u)) calc(7 * var(--u)) calc(7 * var(--u)); translate: calc(-6 * var(--u)) calc(-6 * var(--u)); } }
+  & .kd-learn-cheer .kd-gauntlet-tag { color: var(--p-gold); }
+  & .kd-learn-cheer .kd-button:not(.kd-gauntlet-primary) { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & .kd-learn-cheer .kd-gauntlet-primary { background: var(--px-in-bar); border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }
+}

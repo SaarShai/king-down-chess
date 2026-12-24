@@ -32,7 +32,7 @@
     & .play-turn-buttons { position: absolute; inset: auto var(--side) var(--foot); width: auto; height: var(--fin); gap: 8px; pointer-events: none; }
     & .play-turn-buttons > * { pointer-events: auto; }
     & .play-turn-buttons > .play-book { position: absolute; inset: auto 0 auto auto; bottom: calc(var(--tray-h) - var(--foot) - 14px - var(--disc)); width: var(--disc); min-width: 0; height: var(--disc); padding: 0; overflow: visible; box-shadow: none; border-radius: 50%; }
-    & .play-turn-buttons > .play-book::before { border: 0; border-image: none; border-image-source: none; background: var(--g-disc); }
+    & .play-turn-buttons > .play-book::before { border: 0; border-image-source: none; background: var(--g-disc); }
     & .play-turn-buttons > .play-book .table-icon { width: 21px; height: 21px; }
     & .play-turn-buttons > .play-book [data-button-label] { position: absolute; top: calc(100% + 3px); font-size: 13px; line-height: 1.05; }
 
