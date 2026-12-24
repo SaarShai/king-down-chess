@@ -4645,7 +4645,6 @@ function menuFor(state?: PeopleState) {
   }
   // A plain Replay stays in Menu beside the beam: it plays the rival's last turn again.
   const again = undoReplayState(draft.length, replySteps.length, thinking || ended || !!fault || !!arrangement || saveBlocked());
-  if (again.enabled && again.replay) actions.append(button(text.replay, { onPress: () => closeMenu(undoOrReplay) }));
   if (state && !screen.hasAttribute('data-confirming')) {
     if (state.canOfferDraw) actions.append(button('Offer draw', { onPress: () => { void people!.controller!.offerDraw(); closeMenu(); } }));
     if (state.abortOpen) actions.append(button('End with no result', { onPress: () =>
@@ -4664,6 +4663,8 @@ function menuFor(state?: PeopleState) {
       update(); names?.show();
     }) : undefined,
     onHistory: game.history.length ? () => closeMenu(openGameHistory) : undefined,
+    // Replay stands with the other exits, so the menu has equal rows.
+    onReplay: again.enabled && again.replay ? () => closeMenu(undoOrReplay) : undefined,
     onResign: () => closeMenu(openResign),
     // A puzzle (Learn or Daily) has no Resign: a resign would end in a normal result card with no retry. Home is in the strip.
     showResign: !ended && !gauntletPrompt && !screen.hasAttribute('data-confirming'),
