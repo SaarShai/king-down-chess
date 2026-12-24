@@ -11,7 +11,7 @@ const RULES: readonly [RegExp, string][] = [
   [/\bYour ([Kk]ing)\b/g, 'The § $1'], [/\byour ([Kk]ing)\b/g, 'the § $1'],
   [/\b[Yy]our (half|first row|whole move|move|turn)\b/g, '§’s $1'],
   [/\b[Yy]ou choose\b/g, '§ chooses'], [/\b[Yy]ou stop\b/g, '§ stops'], [/\b[Yy]ou\b/g, '§'],
-  [/ \(ranks 1 to 4 for Light\)/g, ''],
+  [/ \(ranks 1 to 4 for White\)/g, ''],
 ];
 export const sideWords = (line: string, side: 'White' | 'Black') =>
   RULES.reduce((words, [from, to]) => words.replace(from, to), line).replaceAll('§', side);

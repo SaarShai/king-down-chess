@@ -17,7 +17,7 @@ it('names the side in every Guide line about a rival’s piece or power', () => 
   for (const line of lines) {
     const told = sideWords(line, 'Black');
     expect(told, line).not.toMatch(/\byou(r|rs)?\b|§/i);
-    expect(told, line).not.toMatch(/Black Black|the the|a a|for Light/i);
+    expect(told, line).not.toMatch(/Black Black|the the|a a|ranks 1 to 4/i);
     if (!/\byou(r)?\b/i.test(line)) expect(told).toBe(line);
   }
 });

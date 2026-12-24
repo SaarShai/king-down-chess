@@ -36,8 +36,6 @@ export interface Clip {
   beats: readonly Beat[];
   /** At most six words, in one to three lines beside End turn: only for what no picture can say. */
   say?: readonly string[];
-  /** Classic chess: castling and en passant. */
-  classic?: boolean;
   /** Speed Play: the time on the player's clock at the start. */
   clock?: number;
   /** The beaten opponent offers his crown in place of a move. The beat `accept` takes it. */
@@ -79,7 +77,7 @@ function attackers(rules: GameRules, pos: Position): { by: number[]; king: numbe
 
 export function rulesOf(clip: Clip): GameRules {
   const mode = clip.mode ?? 'pieces', kings = clip.kings ?? [null, null];
-  return new GameRules({ ...gameConfig('play').rules(mode, [...kings] as [KingChoice | null, KingChoice | null], [[...clip.hand ?? []], [...clip.hand ?? []]]), ...clip.classic && { classicChess: true } });
+  return new GameRules({ ...gameConfig('play').rules(mode, [...kings] as [KingChoice | null, KingChoice | null], [[...clip.hand ?? []], [...clip.hand ?? []]]) });
 }
 
 export function compile(clip: Clip): Script {

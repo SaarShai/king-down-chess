@@ -11,7 +11,7 @@ export const CARD_CLIPS: readonly Clip[] = [
     beats: [[900, 'SkyLift'], [1900, 'b1'], [3000, 'b2', 'no'], [4100, 'f3'], [6500, 'end']] },
   { id: 'firestarter', name: 'Fire Starter', hero: 'b5', crop: 'b5', ms: 8680, mode: 'cards', hand: ['FireStarter'],
     fen: '2b1r2k/1p6/8/1N6/8/8/8/7K w - - 0 1',
-    beats: [[1000, 'FireStarter'], [2000, 'b5'], [3300, 'b7', 'no'], [4600, 'e8'], [7100, 'end']], say: ['Like a queen,', 'first row only.'] },
+    beats: [[1000, 'FireStarter'], [2000, 'b5'], [3300, 'b7', 'no'], [4600, 'e8'], [7100, 'end']], say: ['Like a queen,', 'far row only.'] },
   { id: 'rally', name: 'Rally', hero: 'b1', crop: 'b1', ms: 9600, mode: 'cards', hand: ['Rally', 'Freeze', 'Vault'],
     fen: '7k/8/8/8/8/8/3N4/1R2b2K w - - 0 1', // the start of Haste, with a knight
     beats: [[800, 'Rally'], [1700, 'b1'], [2700, 'e1', 'no'], [3800, 'b3'], [5200, 'b3', 'no'], [6200, 'd2'], [7100, 'f3'], [8700, 'end']], stills: [2300, 5000, 8680] },

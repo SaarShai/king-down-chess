@@ -29,20 +29,18 @@ export function clipsOf({ id, name }: Entry): readonly Part[] {
 }
 /** The lines of "The match": a line opens its clip. The lines with a sign come first, and Paper has those alone; the others wait behind "More rules", where the clip of any new rule stands with its name. */
 const LINES: readonly (readonly [icon: string, clip: string, line: string])[] = [
-  ['end', 'turn', 'Undo works until you tap End turn.'],
+  ['end', 'turn', 'Undo works until your turn ends.'],
   ['king', 'draw', 'No check, but no move, card or power is possible: a draw.'],
   ['three', 'repeat', 'Same board, same cards, same turn, three times: a draw.'],
-  ['fire', 'firewall', 'Firewall card: while the fire burns, nobody can capture this piece.'],
+  ['fire', 'firewall', 'Firewall: nobody can capture this piece. Checkmate still works.'],
   ['circle', 'shelter', 'Pale circle beside the King: nobody can capture this piece. With the pawn sign, only a pawn can.'],
   ['', 'check', 'Check: save your King first.'],
   ['', 'cards', 'Both players have the same cards. Each works once.'],
   ['', 'free', 'A free card does not use your move.'],
-  ['', 'rest', 'A card with a lock has no target now.'],
-  ['', 'promotion', 'A pawn on the last row becomes a new piece.'],
+  ['', 'rest', 'You cannot play a locked card now.'],
+  ['', 'promotion', 'Last row: a Queen, Rook, Bishop or Knight.'],
   ['', 'crown', 'The beaten King can offer his crown. Accept it, and you win.'],
-  ['', 'clock', 'Speed Play: each turn that you end gives you seconds back.'],
-  ['', 'castling', 'Classic chess only: the King and a Rook move together, if both have not moved.'],
-  ['', 'enpassant', 'Classic chess only: a pawn captures a pawn that has just moved two squares past it.'],
+  ['', 'clock', 'Whole match clock: each turn that you end gives you seconds back.'],
 ];
 /** The clips of rules: they belong to no piece, power or card. */
 export function ruleClips(entries: readonly Entry[]): readonly Clip[] {

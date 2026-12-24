@@ -232,7 +232,7 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
     stand(hit, 'burn-column', v, [40, 45, 65, 65, 65, 65, 65, 60, 70, 80], [0, 1, 2, 3, 4, 2, 3, 5, 6, 7]); patch(hit, 'burn-scorch', v, [50, 60, 260, 190, 200, 400]);
     go(hit + 480, me, from, to, false); line.at(line.end, 160, () => {});
   } else if (tag === 'vault' || tag === 'leap') { const end = act(0, true); if (move.captures.length === 0) line.at(end, 120, () => {}); }
-  else if (!cardPlan({ line, hits, move, before, after, from, to, cell, on, me, go, fall, patch, stand, act })) { act(0); afterMove(move, after, { line, me, on, go, cell, to }); } // motion-cards.ts
+  else if (!cardPlan({ line, hits, move, before, after, from, to, cell, on, me, go, fall, patch, stand, act })) { act(0); afterMove(move, after, { line, me, to }); } // motion-cards.ts
 
   if (play.shelters && light({ line, play, rules, to, patch })) { /* motion-powers.ts */ } else
   if (play.shelters) { // the king's arrival makes the friends beside him safe
