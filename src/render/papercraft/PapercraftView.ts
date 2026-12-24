@@ -783,10 +783,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
   let activeCaptures: readonly number[] = [];
   let warned: number | undefined;
-  function drawMarks() {
+  function drawMarks(comes = !busy) {
     const shown = Object.keys(lit).length ? mergeMarks(plain, lit) : plain;
     // A king sees the check once, when it comes.
-    if (shown?.check !== warned && !busy) {
+    if (shown?.check !== warned && comes) {
       warned = shown?.check;
       const king = warned === undefined ? undefined : cards.get(warned);
       if (king && motionOn() && !stillBoard()) pixels?.sign(king.piece, 'check');
@@ -1633,7 +1633,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (options.liveInput && !('kind' in action)) position = structuredClone(after ?? rules.makeMove(before, action));
       try {
         if ('kind' in action) {
-          if (action.kind === 'check') { lit = { check: action.square }; drawMarks(); snd.check(); }
+          if (action.kind === 'check') { lit = { check: action.square }; drawMarks(true); snd.check(); }
           else await layKing(action.square, motionOn() && !reduced, own, action.still);
         } else {
           const silent = action.power === 'freeze';

@@ -34,7 +34,8 @@ const SHEET = /\/(?:cast\/sheets\/|cast\/(?:clips|load)|PixelCast)|\/assets\/(?:
 mkdirSync(a.out, { recursive: true });
 
 const E = await T.loadEngine(TREE);
-const kings = a.kings ? a.kings.split(',').map(k => { const [king, power] = k.split(':'); return { king, power }; }) : null;
+const POWERS = { Frost: ['Freeze', 'IceWall'], Flame: ['Strike', 'Haste'], Stratus: ['Flight', 'Sacrifice'], Mud: ['March', 'Leap'], Spirit: ['HolyLight', 'Mercy'], Shadow: ['DeathTouch', 'Darkness'] };
+const kings = a.kings ? a.kings.split(',').map(k => { const [king, power] = k.split(':'); if (!POWERS[king]?.includes(power)) throw new Error(`${k}: no such king and power`); return { king, power }; }) : null;
 /** A line of one match, or single moves from positions of their own. */
 async function script(fen, line, kings = null) {
   const { save, moves } = await T.build(TREE, { fen, kings, line }), game = new E.Game(undefined, save.rules); game.load(game.context.fromFen(fen));
@@ -68,7 +69,7 @@ async function match(browser, view, on) {
       await strip(pictures, `${a.out}/${view}-${name}`);
     }, board = code => page.evaluate(code => { const b = globalThis.__kdPaperBoard.board; new Function('b', code)(b); }, code);
     const light = 4, dark = 60, { before } = plies[0]; await page.evaluate(p => globalThis.__kdPaperBoard.board.setPosition(p), before); await P.advance(page, 400);
-    for (const sq of [27, 11, 14]) { await film(`chosen-${sq}`, [sq], 1400, () => board(`b.select(${sq}, [], [])`)); await film(`put-down-${sq}`, [sq], 500, () => board('b.select(null, [], [])')); }
+    for (const sq of [14, 7, 16]) { await film(`chosen-${sq}`, [sq], 1400, () => board(`b.select(${sq}, [${sq + 8}], [])`)); await film(`put-down-${sq}`, [sq], 500, () => board('b.select(null, [], [])')); }
     await film('check', [light], 1600, () => board(`void b.play({ kind: 'check', square: ${light} })`)); await board('b.highlight(null)');
     await film('mate', [light, dark], 4200, () => board(`void b.play({ kind: 'fall', square: ${dark} })`));
     turns.push({ lan: 'signs', ms: 0, stands: '' });
