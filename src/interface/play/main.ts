@@ -2186,6 +2186,9 @@ function answerHold() {
   shown = null; notice = ''; pulse('light');
   update();
 }
+/** A plain move that a finger or a mouse has carried to its square. The board does not walk it there again. */
+let dropping = false;
+const dropped = new WeakSet<Move>();
 const preparePieceDrag: PreparePieceDrag = from => {
   pressed = from;
   const turn = draft, position = draft.now, armed = draft.armed, count = draft.length, view = board;
@@ -2228,7 +2231,7 @@ const preparePieceDrag: PreparePieceDrag = from => {
       ghost?.remove(); preview?.remove();
       if (!prior || !usable() || selected !== source) return;
       markFocus = prior.focus;
-      if (to != null && targets.includes(to)) { tap(to, false); return; }
+      if (to != null && targets.includes(to)) { dropping = true; try { tap(to, false); } finally { dropping = false; } return; }
       selected = prior.selected; inspected = prior.inspected;
       drawMarks();
     },
@@ -2392,6 +2395,7 @@ function showSavedEdit(paint: () => void) {
   });
 }
 function afterStage(before: Position, move: Move) {
+  if (dropping && !move.captures.length && !move.power && !move.swap && !move.shove && !move.castle && !move.promo && move.from !== move.to) dropped.add(move);
   const now = draft.now; shown = null; resources.forEach(r => { r.hint = undefined; });
   lastActions = [...draft.steps, ...(draft.previewMove ? [{ before: draft.now, move: draft.previewMove }] : [])];
   // A Haste or Rage second move belongs to the same piece: keep it selected.
@@ -2437,7 +2441,7 @@ function animate(before: Position, move: Move, after: Position, marksInUpdate = 
     : !move.pass && newCheck(before, after) ? drawCheckIn : undefined;
   // The marks follow the landed move: a check that ends or starts shows at the landing.
   const taken = move.captures.at(-1), fallen = taken == null ? 0 : before.board[taken];
-  const done = board.play(move, after, () => { action.landed = after; if (fallen) beam?.strike(cells[taken!].getBoundingClientRect(), colorOf(fallen) ? 'black' : 'white'); checkCue?.(after); drawMarks(); if (playingAction === action) castBeat(move, before); }).catch(error => { refuse(String(error)); }).finally(() => {
+  const done = board.play(move, after, () => { action.landed = after; if (fallen) beam?.strike(cells[taken!].getBoundingClientRect(), colorOf(fallen) ? 'black' : 'white'); checkCue?.(after); drawMarks(); if (playingAction === action) castBeat(move, before); }, dropped.has(move)).catch(error => { refuse(String(error)); }).finally(() => {
     if (playingAction === action) {
       playingAction = null;
 

@@ -1609,7 +1609,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       syncPieces(true); syncEffects(false); applySelection(true);
       holdIntro();
     },
-    async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
+    async play(action: BoardAction, after?: Position, onStand?: () => void, placed = false): Promise<Playback> {
       muster.finish?.();
       if (!position) throw new Error('Set a position before playback.');
       if (busy) throw new Error('The board already plays an action.');
@@ -1640,7 +1640,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const sound = moveSound(before, action, rules, pace !== 'off' && !symbols, () => own === generation, options.armourSounds !== false, silent, !!(motionOn() || cast) && sceneOwnsLaunch(before, action));
           let handled = false;
           try {
-            if (motionOn()) { await animate(before, action, sound, own, chain.combo); if (own === generation && !skipped) foley.place(); }
+            // The player's hand has carried the piece already: it only lands, it does not walk there again.
+            if (placed && motionOn()) foley.place();
+            else if (motionOn()) { await animate(before, action, sound, own, chain.combo); if (own === generation && !skipped) foley.place(); }
             // No frames: the play screen still hears each capture (as the painted board's animateMove).
             // One impact for the whole move: a later victim of a chain (no frames, so no gap) asks for no second sound.
             else {
@@ -1654,7 +1656,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           if (own === generation) {
             position = structuredClone(after ?? rules.makeMove(before, action));
             lit = {};
-            syncPieces(skipped || !motionOn(), motionOn() && !reduced);
+            syncPieces(skipped || placed || !motionOn(), motionOn() && !reduced);
+            if (placed && !('kind' in action) && motionOn() && !reduced) { cards.get(action.to)?.piece.triggerLandingSettle?.(1); scene.pulseTileDip(action.to); juice('landing-dust', { toSquare: action.to }); }
             syncEffects();
           }
         }

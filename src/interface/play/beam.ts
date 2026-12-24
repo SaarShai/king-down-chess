@@ -45,12 +45,13 @@ export function matchBeam(screen: HTMLElement, host: BeamHost) {
   /** Rivets: every action while they have room; in a long match the captures only. */
   function update() {
     const { history } = host.game();
-    element.hidden = !history.length;
+    const taken = host.taken?.() ?? 0;
+    element.hidden = !history.length && !taken;
     element.toggleAttribute('data-still', !host.ready());
     if (looking && !host.ready()) leave(false);
     if (host.ready() && history.length > 3 && element.dataset.new === undefined && !seen()) element.dataset.new = '';
     const game = host.game(), next = game === counted && length >= 0 && history.length > length, first = length, ready = track.querySelectorAll('[data-loose]').length;
-    loosen(host.taken?.() ?? 0);
+    loosen(taken);
     if (length === history.length && game === counted) return;
     length = history.length; counted = game;
     const dense = length > 48;

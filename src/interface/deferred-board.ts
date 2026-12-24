@@ -102,11 +102,11 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
       effects.clear(); highlights = undefined; selection = undefined; held = null; yielded = undefined;
       inner?.setPosition(next, context);
     },
-    async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
+    async play(action: BoardAction, after?: Position, onStand?: () => void, placed?: boolean): Promise<Playback> {
       const b = inner ?? await current;
       // Keep the position after the move: a board that is lost from now on gives way to a fallback that shows it.
       if (after && !('kind' in action)) position = [structuredClone(after), rules];
-      return b.play(action, after, onStand);
+      return b.play(action, after, onStand, placed);
     },
     crown(square, act, still) { if (act === 'yield') yielded = square; inner?.crown?.(square, act, still); },
     showEffect(kind, square, turns = 1) {

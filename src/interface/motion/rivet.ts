@@ -32,11 +32,13 @@ export function driveRivet(from: DOMRect, rivet: HTMLElement, victim: 'white' | 
   const size = px ? u : 3, colours = SIDE[victim];
   const grains: Grain[] = Array.from({ length: 12 }, (_, i) => ({ x: start.x + ((i % 3) - 1) * from.width * .16, y: start.y + (Math.floor(i / 3) - 1.5) * from.height * .2,
     vx: (((i * 7) % 12) - 5.5) * 22, vy: -170 - ((i * 5) % 12) * 18, size: size * (i % 3 ? 2 : 3), colour: colours[i % 3] }));
-  grains.push({ ...start, ...aimed(start, to, landAt), size: size * 4, colour: GOLD });
+  const own = getComputedStyle(rivet), { backgroundImage, backgroundSize } = own, drawn = px && backgroundImage !== 'none';
+  // The gold one is the rivet itself, as it will stand on the beam.
+  grains.push({ ...start, ...aimed(start, to, landAt), size: drawn ? parseFloat(own.width) : size * 4, colour: GOLD });
   const layer = document.createElement('div');
   layer.className = 'motion-grains'; layer.setAttribute('aria-hidden', 'true');
   const line = to.y; // what falls past the beam is behind the oak
-  const nodes = grains.map(g => { const node = document.createElement('i'); Object.assign(node.style, { width: g.size + 'px', height: g.size + 'px', background: g.colour, ...(g.colour === GOLD && { boxShadow: `0 0 0 ${size}px #33170e` }) }); layer.append(node); return node; });
+  const nodes = grains.map(g => { const node = document.createElement('i'); Object.assign(node.style, { width: g.size + 'px', height: g.size + 'px', background: g.colour, ...(g.colour === GOLD && (drawn ? { background: `${backgroundImage} 50% / ${backgroundSize} no-repeat`, width: own.width, height: own.height } : { boxShadow: `0 0 0 ${size}px #33170e` })) }); layer.append(node); return node; });
   document.body.append(layer);
   const snap = (n: number) => px ? Math.round(n / u) * u : n, steps = px ? beats : 24, running: Animation[] = [];
   grains.forEach((g, i) => {
