@@ -45,7 +45,7 @@ const seatEffect: Record<PowerName, string> = {
   HolyLight: 'Shield four neighbours.', DeathTouch: 'King captures in place.',
   Freeze: 'Freeze an enemy piece.', IceWall: 'Shield a friendly piece.',
   Strike: 'Borrow a queen’s move.', Haste: 'Move one piece twice.',
-  Flight: 'Fly a piece back.', Sacrifice: 'A pawn revives a piece.',
+  Flight: 'Fly a piece to your half.', Sacrifice: 'A pawn revives a piece.',
 };
 
 type CreatedInvite = { id: string; message: string };

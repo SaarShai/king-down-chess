@@ -26,7 +26,7 @@ const resourceLimit: Record<string, RegExp> = {
   DeathTouch: /captures without moving.*2 ahead or back if clear/, Darkness: /[Kk]ing moves 1–2\..*also step diagonally; capture only straight/,
   Salvation: /lost piece \(not a pawn or Guard\).*back rank/, MirrorB: /that card stays/,
   Firewall: /No enemy capture next turn.*pushes and checkmate still work/, EarthQuake: /Kings and pieces with no room stay/,
-  Burn: /like a queen on d4, e4, d5 or e5.*no pawn, Guard, king/, FireStarter: /enemy back rank.*no pawn, Guard or king/,
+  Burn: /like a queen on d4, e4, d5, e5.*no pawn, Guard or king/, FireStarter: /enemy back rank.*no pawn, Guard or king/,
   Control: /capture like your piece beside it.*no pawn or king/, Rally: /different pieces.*neither move captures/,
   MorphP: /Knight or Bishop.*stays/, Mimic: /like another type.*no capture.*no pawn or king/, Vault: /Rook, Bishop or Queen over exactly one piece/,
   Curse: /one square.*no king, no pawn onto rank 1 or 8/, SkyLift: /two of (your|its) pieces of different types.*no pawn or king/,

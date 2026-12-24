@@ -47,7 +47,7 @@ export const powerLines: Partial<Record<CardName, string>> = {
   DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back if clear.', Darkness: 'King moves 1–2. Pawns also step diagonally; capture only straight.',
   Salvation: 'Return a lost piece (not a pawn or Guard) to your back rank.', MirrorB: 'Copy another card in your hand; that card stays.',
   Firewall: 'No enemy capture next turn; pushes and checkmate still work.', EarthQuake: 'Push pieces away. Kings and pieces with no room stay.',
-  Burn: 'Capture like a queen on d4, e4, d5 or e5; no pawn, Guard, king.', FireStarter: 'Capture on the enemy back rank; no pawn, Guard or king can act.',
+  Burn: 'Capture like a queen on d4, e4, d5, e5; no pawn, Guard or king.', FireStarter: 'Capture on the enemy back rank; no pawn, Guard or king can act.',
   Control: 'Move and capture like your piece beside it; no pawn or king.', Rally: 'Move up to two different pieces; neither move captures.',
   MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Move like another type you own; no capture, no pawn or king.',
   Vault: 'Hop a Rook, Bishop or Queen over exactly one piece.', Curse: 'Move an enemy one square; no king, no pawn onto rank 1 or 8.',
@@ -165,8 +165,8 @@ export function cardCondition(draft: DraftTurn, id: CardName, online = false): s
     March: 'Needs a pawn off its start rank with two clear squares ahead.', Leap: 'Needs a legal target beyond your pawn.',
     Burn: 'Needs a new capture on d4, e4, d5 or e5.', FireStarter: 'Needs a new capture on the enemy back rank.',
     Vault: 'Needs a legal target beyond one piece.', MirrorB: 'Needs another playable card in your hand.',
-    SkyLift: 'Needs two different pieces free to swap. No pawns, no kings.', MorphP: 'Needs an unfrozen pawn.',
-    Flight: 'Needs a piece that can fly.', Strike: 'No piece can use Strike now.',
+    SkyLift: 'Needs two types of piece free to swap. No pawns, no kings.', MorphP: 'No pawn can change now.',
+    Flight: 'No piece can fly now.', Strike: 'No piece can use Strike now.',
     Control: 'No piece gains a move from a friend next to it.', Mimic: 'Needs a new move borrowed from an allied piece.',
     EarthQuake: 'Needs a piece with room to be pushed.', Curse: 'No enemy can be moved now.',
     Haste: 'Needs a legal first move for Haste.', Rally: 'Needs a legal move without a capture.',
@@ -393,7 +393,7 @@ export function freeLine(action: string, canFinish: boolean, canMove: boolean): 
 }
 /** The computer's power, in the third person. The copy table's lines speak to the owner. */
 export const opponentLines: Partial<Record<PowerName, string>> = {
-  Freeze: 'Bot can stop a piece (not the king) for one turn. It still checks.', IceWall: 'Bot can protect a piece, not the king; a push still works.',
+  Freeze: 'Bot can stop an enemy (not the king) for one turn. It still checks.', IceWall: 'Bot can protect a piece, not the king; a push still works.',
   Strike: 'Bot can move any piece but a pawn or king like a queen; no capture.', Haste: 'Bot can move one piece up to twice; neither move captures.',
   Flight: 'Bot can move any piece but the king to an empty square in its half.', Sacrifice: 'Bot can turn one of its pawns into a piece it lost (not a Guard).',
   March: 'Bot’s pawns can move 2 squares from any rank; both must be empty.', Leap: 'Bot can jump a Rook, Bishop or Queen over its own pawns.',

@@ -2510,7 +2510,7 @@
   },
   {
     "id": "card/Firewall",
-    "headline": "You can still move. Nobody can capture your pieces on the next turn.",
+    "headline": "Nobody can capture your pieces on the next turn. You can still move.",
     "facts": [
       {
         "label": "Covers",
@@ -2623,7 +2623,7 @@
       }
     ],
     "contractDigest": "c3cc3193d34875d109e7f58c4ac63844691a62cde71d621da35baedab0148d0d",
-    "copyDigest": "d08971a3ce2185f2bc2de06cc3bba3b1c5fd05cade1957ab2365c970b80f5d30"
+    "copyDigest": "279cb762d5d8b16ba60386a490f4c9ab31cccb410f2ddf34a2f86ac5ce7a925b"
   },
   {
     "id": "card/Burn",

@@ -26,7 +26,7 @@ export const learningNotes: Record<string, Note> = {
     "Block its path or attack it with a protected piece."
   ],
   "King": [
-    "Never end in check. Approach a king only if he has Mercy.",
+    "Never end in check. Never step next to the other king, unless he has Mercy.",
     "Give check. Remove every safe reply to give checkmate."
   ],
   "Archer": [
