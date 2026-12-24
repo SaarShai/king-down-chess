@@ -33,6 +33,8 @@ try {
     await page.evaluate(() => document.fonts.ready);
     const readings = [];
     async function measure(state) {
+    // The tray slides the hand and the buttons (about 0.4 s): measure where they come to rest.
+    if (await screen.getAttribute('data-tray')) await page.waitForTimeout(700);
       const sample = await screen.evaluate(game => {
         const box = selector => game.querySelector(selector).getBoundingClientRect();
         // A waiting End turn stands pressed into the wood (oak/menus.css, --press). Its place is the box without that travel.
