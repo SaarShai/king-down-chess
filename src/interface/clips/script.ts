@@ -12,9 +12,9 @@ import { playLength } from './motion';
 /**
  * `[ms, spot]` is a tap of the player: a square, `power`, a card's ID or `end` (End turn). With `no`, the player tries a
  * square that the chosen figure cannot use: the engine must refuse it, and where a power changes a chess move, chess must allow it.
+ * A `no` without a chosen figure is a tap on a figure that cannot move now, or on a card without a target. `=N` and `=B` choose the knight or the bishop.
  * `[ms, 'foe', lan, square?, by?]` is a move of the opponent. With a square, that figure (or the one on `by`) attacks it first and the shield holds,
  * or the opponent's own frozen figure on it cannot move: the engine must refuse it now and allow it without the shield.
- * A `no` without a chosen figure is a tap on a figure that cannot move now, or on a card without a target. `=N` and `=B` choose the knight or the bishop.
  * `[ms, 'undo']` takes back a move that would lose the figure. `[ms, 'again']` puts the start back, for a second try in the same clip.
  */
 export type Beat = readonly [ms: number, spot: string, no?: 'no'] | readonly [ms: number, who: 'foe', lan: string, refused?: string, by?: string];
@@ -41,10 +41,10 @@ export interface Clip {
   stills?: readonly [number, number, number];
 }
 
-export interface Mark { from: number; to: number; selected?: number; /** who lends its move to the selected figure */ lender?: number; armed?: boolean; moves: number[]; captures: number[]; sources: number[]; /** the capture that comes next costs the selected figure too */ pays?: boolean; /** the pawn on the only source can become one of these: the game asks which */ asks?: number[] }
+export interface Mark { from: number; to: number; selected?: number; /** who lends its move to the selected figure */ lender?: number; armed?: boolean; moves: number[]; captures: number[]; sources: number[]; /** the capture that comes next costs the selected figure too */ pays?: boolean }
 export interface Play { at: number; ms: number; mine: boolean; move: Move; before: Position; after: Position; /** the square of a strike that the shield stops, or of a frozen figure */ refused?: number; /** who strikes there, if it is not the figure that moves */ striker?: number; /** the time at its end in which a shield breaks */ melts?: number; /** friends beside the king that his power protects from now on */ shelters?: number[]; /** the last capture of an open chain */ bite?: { from: number; to: number }; /** Undo: the figure goes back */ back?: boolean; /** the start comes back */ fresh?: boolean; /** no shield stops the strike: his own power forbids it */ shy?: boolean }
-export interface Tap { at: number; spot: string; square?: number; /** the figure that cannot go there */ no?: number; /** this figure cannot move now, or this card has no target now */ rests?: boolean }
-export interface Script { /** a card without a target is dark until then */ locks: { card: string; until: number }[]; clip: Clip; rules: GameRules; start: Position; plays: Play[]; marks: Mark[]; taps: Tap[]; /** a capture that the opponent could make now, until Undo */ dangers: { from: number; to: number; at: number; until: number }[]; /** an End turn that ends the game */ ends: { at: number; until: number; mate: boolean; king: number; by: number }[]; end: Position; tray: 'none' | 'power' | 'cards' | 'turn'; origin: number; ranks: number }
+export interface Tap { at: number; spot: string; square?: number; /** the figure that cannot go there */ no?: number }
+export interface Script { clip: Clip; rules: GameRules; start: Position; plays: Play[]; marks: Mark[]; taps: Tap[]; /** a capture that the opponent could make now, until Undo */ dangers: { from: number; to: number; at: number; until: number }[]; /** an End turn that ends the game */ ends: { at: number; until: number; mate: boolean; king: number; by: number }[]; end: Position; tray: 'none' | 'power' | 'cards' | 'turn'; origin: number; ranks: number }
 
 export const FILES = 5, RANKS = 4;
 /** The player has White. */
@@ -169,3 +169,8 @@ export function compile(clip: Clip): Script {
 export const WIPE = 420;
 export const isKing = (code: number) => typeOf(code) === K;
 export { colorOf };
+
+// What the clips of cards add.
+export interface Mark { /** the pawn on the only source can become one of these: the game asks which */ asks?: number[] }
+export interface Tap { /** this figure cannot move now, or this card has no target now */ rests?: boolean }
+export interface Script { /** a card without a target is dark until then */ locks: { card: string; until: number }[] }
