@@ -2319,6 +2319,8 @@ function tap(square: number, deliberate = true) {
   if (draft.armed && !own.length && !enemy) { refuseAt(refusalForTap(draft, source, square)); return; }
   // An armed mark, pawn change, returned piece or quake stages at its one square.
   if (draft.armed && own.length && own.every(isDirect)) { if (own.length > 1) showChoice(square, own); else stage(own[0]); return; }
+  // The card asks for the piece that acts first, so a tap on its victim gets that answer, not the victim's own rule.
+  if (draft.armed && enemy && source == null && !own.length && reason?.code === 'armed') { refuseAt(reason.line); return; }
   if (code) {
     inspected = square;
     if (own.length || colorOf(code) === player) {

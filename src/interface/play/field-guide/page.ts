@@ -30,6 +30,7 @@ const entryById = new Map(guide.entries.map(e => [e.id, e]));
 const sharedRules: Record<string, string> = {
   Freeze: 'Freeze an enemy other than the King, then move. It cannot move next turn but still attacks.',
   Strike: 'Move a piece other than a pawn or King like a Queen. No capture. Use a normal move if it works.',
+  Burn: 'One of your pieces captures like a Queen on d4, e4, d5 or e5. Not your pawns, Guard or King.',
   Flight: 'Any piece but your King can fly to an empty square in your half. Pawns cannot land on your back rank.',
   Sacrifice: 'Replace a pawn with a piece you lost. You cannot bring back a King, pawn or Guard.',
 };

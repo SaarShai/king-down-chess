@@ -357,25 +357,34 @@ const actionCue: Partial<Record<CardName, string>> = {
   Freeze: 'Choose an enemy to freeze. It still attacks.',
   IceWall: 'Choose one of your pieces to protect.',
   Strike: 'Pick a piece to move like a Queen. No capture.',
-  Mimic: 'Pick a piece to move like another. No capture.',
+  Mimic: 'Move a piece like another type you own. No capture.',
   Haste: 'Pick a piece to move twice. No captures.',
   Flight: 'Pick a piece to fly to your half.',
   Sacrifice: 'Pick a pawn to trade for a lost piece.',
   Salvation: 'Choose where a lost piece returns.',
   MirrorB: 'Copy a card. Keep the original.',
-  Firewall: 'Protect your pieces for one enemy turn.',
+  Firewall: 'Tap your King. Then make your move.',
   EarthQuake: 'Push pieces away from the target.',
-  Burn: 'Choose a piece to capture in the centre.',
+  Burn: 'Tap your piece that will capture.',
   FireStarter: 'Choose a piece to attack the back rank.',
-  Control: 'Pick a piece to copy its neighbour.',
+  Control: 'Move like your piece next to it. Pick a piece.',
   Rally: 'Pick the first of two pieces. No captures.',
   MorphP: 'Change a pawn into a Knight or Bishop.',
   Vault: 'Choose a Rook, Bishop or Queen to jump.',
   Curse: 'Choose an enemy piece to move.',
   SkyLift: 'Choose two different pieces to swap.',
 };
+/** The piece that acts is chosen, by the player or because only one can: what it can do now. */
+const targetStep: Partial<Record<CardName, string>> = {
+  Burn: 'Tap an enemy on d4, e4, d5 or e5.',
+  Mimic: 'Move it like another type you own. No capture.',
+  Control: 'Move it like your piece next to it.',
+  Strike: 'Move it like a Queen. No capture.',
+};
 export function targetCue(id: CardName, moves: readonly Move[], pos: Position, actor: number | null, viewer: Color) {
-  if (actor == null && moves.length && actionCue[id]) return actionCue[id]!;
+  // A piece that this card cannot move is no actor: the first step stands.
+  if (moves.length && actionCue[id] && !moves.some(move => move.from === actor)) return actionCue[id]!;
+  if (actor != null && moves.length && targetStep[id]) return targetStep[id]!;
   return armedStep(moves, pos, actor, viewer);
 }
 
