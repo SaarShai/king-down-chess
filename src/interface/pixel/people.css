@@ -58,4 +58,12 @@
   & :is(.home-game-list .kd-button, .home-start .all-games) { background: none; border-image: var(--px-plate); }
   & .home-invite-actions .kd-button:first-child { border-image: var(--px-bar); color: var(--p-dark); }
   & .home-game-list > li + li { border-block-start: var(--u) solid #5a2413; }
+  /* On the round door of Home a player is a letter or a face, and the gear stands in front. */
+  & .home-settings-btn .profile-portrait:not(img) { background: none; color: var(--p-gold); }
+  & .home-settings-btn .people-picture { content: var(--face); width: calc(24 * var(--u)) !important; height: calc(24 * var(--u)) !important; margin: 0 !important; clip-path: none !important; }
+  & .home-settings-btn .profile-portrait + .table-icon { background-color: var(--p-cream); padding: 0; width: calc(11 * var(--u)); height: calc(11 * var(--u)); right: calc(-2 * var(--u)); bottom: calc(-2 * var(--u)); }
+  /* A board of 64 small squares has room for a stone of each side, not for a letter. */
+  & :is(.home-strip-card, .home-game-list) .mini-glyph { width: calc(100% - var(--u)); height: calc(100% - var(--u)); object-fit: none; object-position: 99px 99px; background: linear-gradient(#fff6e4 0 0) 50% / calc(100% - 2 * var(--t)) calc(100% - 2 * var(--t)) no-repeat, linear-gradient(#5a3a22 0 0); }
+  & :is(.home-strip-card, .home-game-list) .mini-glyph-dark { background: linear-gradient(#2b2438 0 0) 50% / calc(100% - 2 * var(--t)) calc(100% - 2 * var(--t)) no-repeat, linear-gradient(#0d0a14 0 0); }
+  & :is(.home-strip-card, .home-game-list) .mini-board { border: calc(2 * var(--u)) solid transparent; border-image: url('./parts/slot.webp') 6 / calc(6 * var(--u)) / calc(4 * var(--u)) repeat; }
 }

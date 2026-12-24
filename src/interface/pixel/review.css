@@ -15,10 +15,10 @@
   & .match-replay .match-slider::-webkit-slider-runnable-track {
     height: calc(9 * var(--u)); border: 0 solid transparent;
     background: linear-gradient(#33170e 0 0) right calc(2 * var(--u)) top 50% / calc(100% - 4 * var(--u) - var(--progress, 100%)) calc(5 * var(--u)) no-repeat, url('./review/fill.webp') calc(2 * var(--u)) 50% / calc(8 * var(--u)) calc(5 * var(--u)) repeat-x;
-    border-image: url('./review/track.webp') 4 4 / calc(4 * var(--u)) repeat;
+    border-image: url('./review/track.webp') 2 / calc(2 * var(--u)) repeat;
   }
   & .match-replay .match-slider::-webkit-slider-thumb { width: calc(11 * var(--u)); height: calc(15 * var(--u)); margin-top: calc(-3 * var(--u)); border: 0; background: url('./review/knob.webp') 0 0 / 100% 100% no-repeat; }
-  & .match-replay .match-slider::-moz-range-track { height: calc(9 * var(--u)); border: 0 solid transparent; border-image: url('./review/track.webp') 4 4 fill / calc(4 * var(--u)) repeat; background: none; }
+  & .match-replay .match-slider::-moz-range-track { height: calc(9 * var(--u)); border: 0 solid transparent; border-image: url('./review/track.webp') 2 fill / calc(2 * var(--u)) repeat; background: none; }
   & .match-replay .match-slider::-moz-range-progress { height: calc(5 * var(--u)); background: url('./review/fill.webp') 0 0 / calc(8 * var(--u)) calc(5 * var(--u)) repeat-x; }
   & .match-replay .match-slider::-moz-range-thumb { width: calc(11 * var(--u)); height: calc(15 * var(--u)); border: 0; background: url('./review/knob.webp') 0 0 / 100% 100% no-repeat; }
   & .match-slider:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: 0; }

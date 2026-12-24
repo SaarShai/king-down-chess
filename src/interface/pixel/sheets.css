@@ -2,8 +2,11 @@
 :root:not(#_#_#_)[data-gui=pixel] {
   /* The case. A wide page shows the iron frame; on a phone the beam closes the sheet. */
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet, .kd-gauntlet-start)::after { border-image: var(--px-frame); }
+  /* No wood outside the iron: the page ends where the drawn frame ends. */
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet, .kd-gauntlet-start, .crown-offer .offer-panel) { clip-path: polygon(0 calc(2 * var(--u)), calc(1 * var(--u)) calc(2 * var(--u)), calc(1 * var(--u)) calc(1 * var(--u)), calc(2 * var(--u)) calc(1 * var(--u)), calc(2 * var(--u)) 0, calc(14 * var(--u)) 0, calc(14 * var(--u)) calc(1 * var(--u)), calc(100% - 14 * var(--u)) calc(1 * var(--u)), calc(100% - 14 * var(--u)) 0, calc(100% - 2 * var(--u)) 0, calc(100% - 2 * var(--u)) calc(1 * var(--u)), calc(100% - 1 * var(--u)) calc(1 * var(--u)), calc(100% - 1 * var(--u)) calc(2 * var(--u)), 100% calc(2 * var(--u)), 100% calc(14 * var(--u)), calc(100% - 1 * var(--u)) calc(14 * var(--u)), calc(100% - 1 * var(--u)) calc(100% - 14 * var(--u)), 100% calc(100% - 14 * var(--u)), 100% calc(100% - 2 * var(--u)), calc(100% - 1 * var(--u)) calc(100% - 2 * var(--u)), calc(100% - 1 * var(--u)) calc(100% - 1 * var(--u)), calc(100% - 2 * var(--u)) calc(100% - 1 * var(--u)), calc(100% - 2 * var(--u)) 100%, calc(100% - 14 * var(--u)) 100%, calc(100% - 14 * var(--u)) calc(100% - 1 * var(--u)), calc(14 * var(--u)) calc(100% - 1 * var(--u)), calc(14 * var(--u)) 100%, calc(2 * var(--u)) 100%, calc(2 * var(--u)) calc(100% - 1 * var(--u)), calc(1 * var(--u)) calc(100% - 1 * var(--u)), calc(1 * var(--u)) calc(100% - 2 * var(--u)), 0 calc(100% - 2 * var(--u)), 0 calc(100% - 14 * var(--u)), calc(1 * var(--u)) calc(100% - 14 * var(--u)), calc(1 * var(--u)) calc(14 * var(--u)), 0 calc(14 * var(--u))); }
   @media (max-width: 599px) and (orientation: portrait) {
     & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet)::after { border-image-source: none; background: var(--px-beam); }
+    & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet) { clip-path: none; }
   }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) { background: var(--px-oak); --groove: linear-gradient(#4a1f16 0 0) 50% 100% / calc(100% - 12 * var(--u)) var(--u) no-repeat; }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) { background: var(--groove); }
@@ -67,4 +70,32 @@
   & .guide-opening .guide-rule-copy { background: none; border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
   & .guide-rule-copy select { background: #fff6e4; border: var(--u) solid #a8743e; color: var(--p-dark); }
   & .guide-rule-copy strong { color: #7a3410; }
+
+  /* The choice of a new piece, and the small picture that explains a move: five squares wide, feet in the colour of the act. */
+  & .daylight-help-badge { background: none; border: 0 solid transparent; border-image: var(--px-chip); color: var(--p-gold); padding: calc(2 * var(--u)) calc(4 * var(--u)); }
+  & .daylight-help-diagram { background: #d8bd8c; outline: var(--u) solid var(--ink); }
+  & .daylight-help-diagram > .daylight-help-dark { background: #6f8794; }
+  & .daylight-help-diagram [data-mark]::before, & .daylight-help-legend span::before { width: calc(17 * var(--t)); height: calc(7 * var(--t)); inset: auto auto 8% calc(50% - 8.5 * var(--t)); border: 0; background: var(--foot) 0 0 / 100% 100% no-repeat; }
+  & :is(.daylight-help-diagram, .daylight-help-legend) [data-mark] { --foot: url('./guide/foot-move.webp'); }
+  & :is(.daylight-help-diagram, .daylight-help-legend) [data-mark=actor] { --foot: url('./guide/foot-actor.webp'); }
+  & :is(.daylight-help-diagram, .daylight-help-legend) :is([data-mark=effect], [data-mark=frost]) { --foot: url('./guide/foot-effect.webp'); }
+  & :is(.daylight-help-diagram, .daylight-help-legend) [data-mark=capture] { --foot: url('./guide/foot-capture.webp'); }
+  & .daylight-help-bubble { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); padding: calc(5 * var(--u)) calc(7 * var(--u)); }
+  & .daylight-help-refusal { color: #ffc0ac; }
+
+  /* The cover of a link, while the board gets ready. */
+  & #link-cover:not([hidden]) { background: url('/ui/pixel-art/home-tall.webp') 50% 0 / calc(232 * var(--u)) auto no-repeat, var(--p-night); }
+  @media (min-width: 465px) { & #link-cover:not([hidden]) { background: url('/ui/pixel-art/home-wide.webp') 50% calc(-60 * var(--u)) / calc(960 * var(--u)) auto no-repeat, var(--p-night); } }
+  & .link-title { content: url('./art/title.webp'); image-rendering: pixelated; width: calc(140 * var(--t)); height: calc(81 * var(--t)); }
+  & .link-piece { filter: none; }
+  & .link-mark i { rotate: none; width: calc(3 * var(--u)); height: calc(3 * var(--u)); background: var(--p-gold); }
+  & .link-again { background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }
+  & .link-again:active { border-image: var(--px-bar-down); }
+  & :is(.link-again, .link-home):focus-visible { outline: var(--u) solid var(--p-cream); }
+
+  /* The film: its own controls belong to the browser, the way back to the game. */
+  & .table-film .film-back { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & .table-film .film-back:active { border-image: var(--px-plate-down); }
+  & .table-film .film-back:focus-visible { outline: var(--u) solid var(--p-cream); }
+  & .film-notice { color: var(--p-cream); }
 }

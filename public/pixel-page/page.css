@@ -1,0 +1,21 @@
+/* Pages of text beside the game, in the Pixel look: oak, the iron frame, parchment and the drawn letters. One drawn pixel is 2 CSS px. */
+@font-face { font-family: 'KD Text 18'; src: url('./kd-text-18-regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'KD Text 18'; src: url('./kd-text-18-bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'KD Title 20'; src: url('./kd-title-20-bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'KD Title 28'; src: url('./kd-title-28-bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+:root[data-gui=pixel] {
+  image-rendering: pixelated; -webkit-font-smoothing: none; font-synthesis: none; font-kerning: none;
+  & body { background: url('./beam.webp') 50% 0 / 96px auto repeat-x, url('./oak.webp') 50% 0 / 256px auto #7b3c1c; color: #33170e; font: 18px/26px 'KD Text 18', 'Alegreya Sans', sans-serif; }
+  & nav { padding-top: 16px; font-size: 18px; }
+  & nav a { color: #facd61; }
+  & main { margin-top: 20px; background: #fbeccf; border: 0 solid transparent; border-radius: 0; border-image: url('./frame.webp') 16 / 32px repeat; border-image-outset: 6px; }
+  & h1 { font: 700 28px/36px 'KD Title 28', Cinzel, serif; letter-spacing: 0; color: #33170e; }
+  & h2 { font: 700 20px/26px 'KD Title 20', Cinzel, serif; color: #7a3410; }
+  & :is(p, li, .meta) { color: #33170e; font-size: 18px; }
+  & ul { list-style: none; padding-left: 20px; }
+  & li { position: relative; margin-bottom: 6px; }
+  & li::before { content: ''; position: absolute; left: -18px; top: 10px; width: 6px; height: 6px; background: #a8641e; }
+  & main a { color: #8a2410; }
+  & a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  @media (max-width: 600px) { & main { margin: 20px 14px 14px; padding: 26px 20px 28px; } }
+}
