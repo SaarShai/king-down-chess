@@ -1,0 +1,111 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import atlas from '../atlas.json';
+import { blowsOf, CastPlayer, FALL_BREAK_MS, FALL_MS, Reel, walkAt, walkOf, type CastSheet } from './clips';
+import { castText, castWhole } from './load';
+
+const FOLDER = new URL('./sheets/', import.meta.url), sheets = readdirSync(FOLDER).filter(f => f.endsWith('.png')).map(file => {
+  const bytes = new Uint8Array(readFileSync(new URL(file, FOLDER))), view = new DataView(bytes.buffer, bytes.byteOffset), width = view.getUint32(16), height = view.getUint32(20), data: Uint8Array[] = [];
+  for (let at = 8; at < bytes.length;) { const size = view.getUint32(at); if (String.fromCharCode(...bytes.subarray(at + 4, at + 8)) === 'IDAT') data.push(bytes.subarray(at + 8, at + 8 + size)); at += size + 12; }
+  const rows = inflateSync(Buffer.concat(data)), numbers = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) { expect(rows[y * (width + 1)]).toBe(0); numbers.set(rows.subarray(y * (width + 1) + 1, (y + 1) * (width + 1)), y * width); }
+  return { name: file.slice(0, -4), size: bytes.length, art: { sheet: castText(bytes), width, height, numbers } };
+});
+const sheetOf = (name: string) => sheets.find(s => s.name === name)!.art.sheet;
+const run = (player: CastPlayer, ms: number, look: (at: number) => void = () => {}, step = 1000 / 60) => { for (let t = 0; t < ms; t += step) { player.update(step); look(t + step); } };
+
+describe.each(sheets)('the sheet of $name', ({ name, art, size }) => {
+  const { sheet } = art;
+  it('is whole, small, and stands as the approved drawing does', () => {
+    expect(castWhole(art)).toBe(true);
+    expect(size).toBeLessThan(100 * 1024);
+    const [, , w, h] = (atlas.frames as unknown as Record<string, number[]>)[`${name}-white-0`], cell = sheet.cells[sheet.rest];
+    expect(Math.abs(cell[2] - w)).toBeLessThanOrEqual(1); expect(cell[3]).toBe(h);
+  });
+  it('is refused with one wrong colour number', () => {
+    const numbers = art.numbers.slice(); numbers[7] = sheet.codes;
+    expect(castWhole({ ...art, numbers })).toBe(false);
+  });
+  it.each([[320, 295], [360, 324], [242, 250], [198, 162]])('strikes in %i ms and is on the square in %i ms', (lead, follow) => {
+    const player = new CastPlayer(sheet), attack = sheet.marks.attack!, still = !attack.contact?.length;
+    if (!player.strike(lead, follow, 0, still)) return expect(sheet.clips.attack).toBeUndefined();
+    let near = 0;
+    run(player, lead + 200, t => { const p = player.pose()!; if (!still) { expect(p.near).toBeGreaterThanOrEqual(near - 1e-9); near = p.near; expect(p.on).toBe(0); if (t < lead * .5) expect(p.near).toBeLessThan(.7); } });
+    // The game is late: he waits just before the blow.
+    const reel = new Reel(sheet.clips.attack), hit = attack.contact?.[0] ?? attack.release!, before = player.pose()!.cell;
+    expect(before).toBe(reel.cell(hit - 1));
+    player.contact();
+    expect(player.pose()!.cell).toBe(reel.cell(hit)); if (!still) expect(player.pose()!.near).toBe(1);
+    let on = 0; run(player, follow, () => { const p = player.pose()!; expect(p.on).toBeGreaterThanOrEqual(on - 1e-9); on = p.on; });
+    if (!still) { expect(player.pose()!.on).toBe(1); expect(player.pose()!.x).toBeCloseTo(0); }
+    player.settle(); run(player, 3000);
+    expect(player.busy).toBe(false); expect(player.pose()!.cell).toBe(sheet.rest);
+  });
+  it('walks one to seven squares on the ground without a slide back, and lands on time', () => {
+    for (const squares of [1, 2, 7]) {
+      const player = new CastPlayer(sheet), ms = 260 + 260 * squares; let along = 0;
+      for (let t = 0; t <= ms; t += 1000 / 60) { const now = player.walk(Math.min(1, t / ms), squares, ms, true, false); if (now === undefined) return; expect(now).toBeGreaterThanOrEqual(along - .03); along = now; player.update(1000 / 60); }
+      expect(player.walk(1, squares, ms, true, false)).toBe(1);
+      run(player, 1500); expect(player.busy).toBe(false);
+    }
+  });
+  it('falls, breaks up and is gone', () => {
+    const player = new CastPlayer(sheet); if (!player.fall()) return;
+    expect(player.pose()!.white).toBe(true);
+    const end = Math.min(FALL_MS, new Reel(sheet.clips.fall).ms);
+    run(player, end - FALL_BREAK_MS - 20); expect(player.pose()!.gone).toBe(0); expect(player.pose()!.white).toBe(false);
+    run(player, FALL_BREAK_MS - 20); expect(player.pose()!.gone).toBeGreaterThan(.8); expect(player.falling).toBe(true);
+    run(player, 60); expect(player.falling).toBe(false);
+  });
+  it('gives a whole pose at every moment of every movement, also on a slow device', () => {
+    for (const half of [false, true]) for (const start of [(p: CastPlayer) => p.strike(300, 300, 2, false), (p: CastPlayer) => p.hit(), (p: CastPlayer) => p.fall(1.8), (p: CastPlayer) => p.fall(1, 1015), (p: CastPlayer) => p.ready(true), (p: CastPlayer) => p.stand()]) {
+      const player = new CastPlayer(sheet); player.half = half; start(player);
+      for (let t = 0; t < 6000; t += 40) { player.update(40); if (t === 320) player.contact(); player.beat(40); const p = player.pose(); if (p) { expect(sheet.cells[p.cell]).toBeDefined(); expect(Number.isFinite(p.x + p.y + p.near + p.on + p.gone)).toBe(true); } }
+    }
+  });
+});
+
+describe('the Beast', () => {
+  const sheet = sheetOf('beast'), reel = new Reel(sheet.clips.attack);
+  it('has three bites in one clip, each from the square of the one before', () => {
+    const blows = blowsOf(reel, sheet.marks.attack!.contact!);
+    expect(blows.map(b => Math.round(b.contact))).toEqual([333, 1032, 1698]);
+    for (const [i, b] of blows.entries()) { expect(b.from).toBe(i ? blows[i - 1].there : 0); expect(b.contact).toBeGreaterThan(b.back); expect(b.leave).toBeGreaterThan(b.contact); expect(b.there).toBeGreaterThan(b.leave); expect(Math.abs(reel.foot(b.there, 1) - 76 * (i + 1))).toBeLessThan(5); }
+  });
+  it('bites again before he has settled, and a cut ends everything', () => {
+    const player = new CastPlayer(sheet);
+    player.strike(320, 295, 0, false); player.contact(); run(player, 295); player.settle(); expect(player.landing).toBe(true);
+    player.strike(281, 295, 1, false); expect(player.blowing).toBe(true); expect(player.pose()!.near).toBe(0);
+    player.cancel(); expect(player.busy).toBe(false); expect(player.pose()).toMatchObject({ cell: sheet.rest, x: 0, y: 0, near: 0, on: 0, gone: 0, white: false });
+  });
+});
+
+const tiny = (more: Partial<CastSheet> = {}): CastSheet => ({ mirror: false, rest: 0, codes: 2, fx: [], cells: Array.from({ length: 9 }, () => [0, 0, 4, 4, 2, 0] as const), marks: { ready: { loop: 200 } }, colours: { white: [], black: [] },
+  clips: { stand: { loop: true, frames: [[0, 0, 0, 100], [1, 0, 0, 100]] }, step: { loop: false, frames: [[0, 0, 0, 100], [2, 0, 3, 100], [3, 40, 5, 100], [4, 80, 0, 100], [5, 80, 0, 100]] },
+    ready: { loop: false, frames: [[6, 0, 0, 200], [7, 0, 0, 100], [8, 0, 0, 100]] }, hit: { loop: false, frames: [[5, -3, 0, 100], [0, 0, 0, 100]] } }, ...more });
+describe('a figure', () => {
+  it('leaves his foot, takes the squares one by one and keeps the end of the step for after the move', () => {
+    const reel = new Reel(tiny().clips.step);
+    expect(walkOf(reel)).toEqual({ away: 100, there: 300 });
+    expect(walkAt(reel, 2, 0, 1000).along).toBe(0);
+    expect(walkAt(reel, 2, .999, 1000, true).along).toBeCloseTo(1, 1);
+    expect(walkAt(reel, 2, 1, 1000).ms).toBeGreaterThan(300);
+  });
+  it('is chosen: he takes the pose, breathes on the slow beat, and is put down at once', () => {
+    const player = new CastPlayer(tiny()); player.ready(true);
+    expect(player.pose()!.cell).toBe(6); run(player, 220); expect(player.idling).toBe(true); expect(player.pose()!.cell).toBe(7);
+    expect(player.beat(100)).toBe(true); expect(player.pose()!.cell).toBe(8); expect(player.beat(100)).toBe(true); expect(player.pose()!.cell).toBe(7);
+    player.ready(false); expect(player.pose()!.cell).toBe(0); expect(player.idling).toBe(false);
+  });
+  it('keeps one still pose when movement is reduced, and today\'s pose when the sheet has none', () => {
+    const player = new CastPlayer(tiny()); player.ready(true, true); expect(player.busy).toBe(false); expect(player.pose()!.cell).toBe(7); expect(player.beat(500)).toBe(false);
+    const { ready: _, ...clips } = tiny().clips, bare = new CastPlayer(tiny({ clips })); bare.ready(true); expect(bare.pose()).toBeUndefined();
+  });
+  it('stands through his loop one time', () => {
+    const player = new CastPlayer(tiny()); player.stand(); expect(player.beat(100)).toBe(true); expect(player.pose()!.cell).toBe(1); expect(player.beat(100)).toBe(true); expect(player.idling).toBe(false); expect(player.pose()!.cell).toBe(0);
+  });
+  it('does not strike with a movement that the sheet does not have', () => {
+    const player = new CastPlayer(tiny()); expect(player.strike(300, 300, 0, false)).toBe(false); expect(player.fall()).toBe(false); expect(player.busy).toBe(false);
+  });
+});

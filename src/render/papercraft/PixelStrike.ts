@@ -9,7 +9,7 @@ const DUST = '#efe4c8', DUST_MS = 220;
 const STAR_MS = 90, LAST_MS = 420;
 
 /** What an attack needs from a figure: where its foot stands on the screen (x, y, scale, side). */
-export interface Fighter { readonly foot: Vector4; readonly attack?: string; readonly side: number }
+export interface Fighter { readonly foot: Vector4; readonly attack?: string; readonly side: number; /** His own drawing holds the star of the blow. */ readonly starred?: boolean }
 
 /** A star of plain blocks. Each arm is one pixel wide, with a thick middle. */
 export function star(ink: PixelInk, r: number, colour: string): void {
@@ -59,7 +59,7 @@ export class PixelStrike implements DrawnStrike {
       ink.at(x, y);
       goldenArrow(ink, dx / long, dy / long, long * (1 + ms / flight));
     }
-    if ((flight || plan?.star) && ms >= 0 && ms < STAR_MS) {
+    if ((flight || plan?.star && !striker.starred) && ms >= 0 && ms < STAR_MS) {
       const r = ms < STAR_MS / 2 ? 9 : 6;
       ink.at(body.x, body.y + up);
       star(ink, r + 1, RIM); star(ink, r, GOLD); star(ink, Math.max(1, r - 4), LIGHT);

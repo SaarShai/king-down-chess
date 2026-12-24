@@ -801,6 +801,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     let list: ReturnType<typeof boardStates> = [];
     try { list = boardStates(rules, shown); } catch { list = []; }
     const paper = decrees.states(symbols ? [] : list);
+    pixels?.hold(list.filter(s => s.kind === 'freeze').map(s => s.sq));
     states.sync(symbols ? list : paper, { animate: animate && !stillBoard() });
   }
   const plans = new CapturePlans();
@@ -926,12 +927,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     });
   }
   /** Slide (and hop) a card from one square to another over ms; bow (world units) curves the path to its side. */
-  function glide(piece: AnimatedPaperPiece, from: number, to: number, ms: number, hop = 0, stopShort = 0, bow: number | { x: number; z: number } = 0, curve: (u: number) => number = ease, flank = 0): Promise<void> {
+  function glide(piece: AnimatedPaperPiece, from: number, to: number, ms: number, hop = 0, stopShort = 0, bow: number | { x: number; z: number } = 0, curve: (u: number) => number = ease, flank = 0, onFoot = false): Promise<void> {
     const a = where.get(piece) ?? squareToWorld(from, scene.flipped), b = squareToWorld(to, scene.flipped);
     const len = Math.hypot(b.x - a.x, b.z - a.z), k = len > 0 ? Math.max(0, 1 - stopShort / len) : 1;
     const side = typeof bow === 'object' ? bow : len > 0 ? { x: -(b.z - a.z) / len * bow, z: (b.x - a.x) / len * bow } : { x: 0, z: 0 };
     const end = { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
     const steps = hop > .25 * TILE_SIZE ? 1 : Math.max(1, Math.round(Math.max(Math.abs(b.x-a.x), Math.abs(b.z-a.z))/TILE_SIZE));
+    const gait = { ms, hop: hop / TILE_SIZE, stops: stopShort > 0, squares: Math.max(1, Math.round(Math.max(Math.abs(b.x-a.x), Math.abs(b.z-a.z))/TILE_SIZE)) };
     if (flank && len) { end.x -= (b.z - a.z) * flank / len; end.z += (b.x - a.x) * flank / len; }
     if (ms <= 0 || skipped) { setPos(piece, end.x, BOARD_Y, end.z); return Promise.resolve(); }
     return new Promise<void>(resolve => {
@@ -942,8 +944,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       skips.add(stop);
       const step = (dt: number) => {
         t += dt * 1000;
-        const u = Math.min(1, t / ms), e = curve(u), arc = 4 * u * (1 - u);
-        pixels?.stride(piece, b.x-a.x, steps, u);
+        const u = Math.min(1, t / ms);
+        // A living figure on his own feet says how far he is: then no foot slides over the stone.
+        const { along: e, arc } = pixels?.stride(piece, b.x-a.x, steps, u, onFoot ? gait : undefined) ?? { along: curve(u), arc: 4 * u * (1 - u) };
         setPos(piece, a.x + (end.x - a.x) * e + side.x * arc, BOARD_Y + hop * arc, a.z + (end.z - a.z) * e + side.z * arc);
         if (u >= 1) { stop(); return false; }
         return true;
@@ -1006,7 +1009,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (bank && motionOn() && !reduced) card.piece.play(bank, bank.kind === 'movement' ? { durationMs: ms }
       : { loop: true, durationMs: stepPace && bank.durationMs * stepPace });
     const arcRatio = ms && opts?.lift ? opts.lift(ms) : hopRatio || c.walkHop || 0;
-    const walk = glide(card.piece, from, to, ms, arcRatio > 0 && !reduced ? TILE_SIZE * arcRatio * hopScale : 0, stopShort, 0, opts?.curve ?? ease);
+    const walk = glide(card.piece, from, to, ms, arcRatio > 0 && !reduced ? TILE_SIZE * arcRatio * hopScale : 0, stopShort, 0, opts?.curve ?? ease, 0, !opts?.lift);
     if (ms) opts?.stride?.(ms);
     await walk;
   }
@@ -1053,6 +1056,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   /** The paladin leaves after its strike: a shield flash, then it falls back and fades (not a pop on sync). */
   async function foldAway(card: Card, heldMs = 0): Promise<void> {
     const speed = factor() * SACRIFICE_PACE;
+    pixels?.leave(card.piece, (TIMING.sacrificeFlash + SELF_REMOVAL_MS) * speed);
     await wait(TIMING.sacrificeFlash * speed + heldMs);
     card.piece.setFlash(0);
     for (const [sq, c] of cards) if (c === card) cards.delete(sq);
@@ -1192,7 +1196,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         // The gesture faces the defender. Turn during a leap and keep the
         // approach and recovery independent of the sprite loading time.
         const advance = (to: number, ms: number, hop: number, stop = 0) =>
-          glide(mover.piece, at, to, motionOn() ? ms*factor() : 0, TILE_SIZE*hop, stop, 0, moveCurve);
+          glide(mover.piece, at, to, motionOn() ? ms*factor() : 0, TILE_SIZE*hop, stop, 0, moveCurve, 0, true);
         for (const [i, victimSq] of victims.entries()) {
           const f = facingFor(at, victimSq, scene.flipped), victim = cards.get(victimSq);
           const dist = Math.max(Math.abs((victimSq & 7) - (at & 7)), Math.abs((victimSq >> 3) - (at >> 3)));
@@ -1253,7 +1257,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
               return;
             }
             const w0 = squareToWorld(at, scene.flipped), w1 = squareToWorld(victimSq, scene.flipped);
-            const fall = victim.piece.triggerDefeat(mode, w1.x - w0.x, w1.z - w0.z, Math.min(COLLAPSE_MS, DEFEAT_LIFE_MS[mode]) * factor(), blow).then(gone);
+            const fall = victim.piece.triggerDefeat(mode, w1.x - w0.x, w1.z - w0.z, Math.min(COLLAPSE_MS, DEFEAT_LIFE_MS[mode]) * factor(), blow).then(() => { if (!pixels?.linger(victim.piece, gone)) gone(); });
             others.push(wait(fall, 1800));
           };
           // The contact: the held frame, the thump, the hit sound and the death start in one tick (the contact beat's).
@@ -1317,7 +1321,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             if (victim) {
               const to = step.victim.to, slide = step.beats.find(b => b.name === 'slide')?.dir;
               victim.piece.square = to;
-              if (fx() && slide) victim.piece.triggerSkidLean(slide.x, slide.z, ogre ? .22 : undefined);
+              if (fx() && slide) { victim.piece.triggerSkidLean(slide.x, slide.z, ogre ? .22 : undefined); pixels?.shoved(victim.piece, slide.x); }
               others.push(glide(victim.piece, step.victim.from, to, motionOn() ? TIMING.shoveSlide * factor() : 0, ogre && fx() ? TILE_SIZE*.61 : 0, 0, 0, feelEase(FEEL.ogre.slideEase)).then(() => {
                 if (!live() || !fx()) return;
                 juice('landing-dust', { toSquare: to }); scene.pulseTileDip(to);

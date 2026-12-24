@@ -1,0 +1,112 @@
+import * as THREE from 'three';
+import { CastPlayer } from '../pixel/cast/clips';
+import { castNames, loadCast, type CastArt } from '../pixel/cast/load';
+
+/** The pictures of one living character on the graphics chip: one byte for each pixel, and its colours in both armies. */
+export interface CastTextures { art: CastArt; numbers: THREE.DataTexture; colours: THREE.DataTexture; fx: ReadonlySet<string> }
+/** What the living cast needs from a figure on the stone board. */
+export interface CastFigure {
+  readonly castName: string;
+  /** He stands on a square, free to move a little: not frozen, not down, not on his way. */
+  readonly free: boolean;
+  player?: CastPlayer;
+  join(art: CastTextures, player: CastPlayer): void;
+}
+export interface CastHost {
+  figures: ReadonlySet<CastFigure>;
+  upload(texture: THREE.Texture): void;
+  /** The board shows movement and no move plays. */
+  active(): boolean;
+  phone(): boolean;
+  /** Draw the figures again. The ground stays as it is. */
+  breathe(): void;
+}
+
+/** One beat of a calm figure. The drawings of a loop change 12 times a second; 6 are enough at rest. */
+const BEAT_MS = 160;
+/** Between two figures that move, the board is still. */
+const PAUSE_MS = 2800;
+/** Without a touch for this long, nobody moves any more. */
+const AWAY_MS = 60_000;
+
+/** Device memory is known only in Chromium. Safari says 4 processors on every iPhone, so the processors alone say nothing. */
+export function slowDevice(of: { deviceMemory?: number; hardwareConcurrency?: number } = navigator as never): boolean {
+  return of.deviceMemory !== undefined && (of.deviceMemory <= 3 || (of.hardwareConcurrency ?? 8) <= 4);
+}
+/** Who moves next: another part of the board each time, the same for the same turn. */
+export function nextIdlers<T>(free: readonly T[], turn: number, most: number): T[] {
+  const n = free.length, out = new Set<T>();
+  for (let i = 0; i < Math.min(n, most); i++) out.add(free[(turn * most * 5 + i * Math.max(1, Math.floor(n / most) + 1)) % n]);
+  return [...out];
+}
+
+/** The living figures on the stone board: their sheets, and the calm between two moves. */
+export class PixelCast {
+  private readonly arts = new Map<string, CastTextures>();
+  private readonly asked = new Set<string>();
+  private readonly names = new Set(castNames());
+  readonly half = slowDevice();
+  private timer = 0;
+  private turn = 0;
+  private quiet = 0;
+  private gone = false;
+  private readonly touched = () => { this.quiet = 0; if (!this.timer) this.plan(PAUSE_MS); };
+
+  constructor(private readonly host: CastHost) {
+    for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, this.touched, { passive: true });
+    this.plan(PAUSE_MS);
+  }
+
+  /** A new figure takes its sheet at once, or as soon as it is here. */
+  add(figure: CastFigure): void {
+    const name = figure.castName, art = this.arts.get(name);
+    if (art) { figure.join(art, new CastPlayer(art.art.sheet)); return; }
+    if (this.asked.has(name) || !this.names.has(name)) return;
+    this.asked.add(name);
+    void loadCast(name).then(art => { if (art && !this.gone) this.take(name, art); });
+  }
+  /** Bring a sheet to the graphics chip between two moves, never in one. */
+  private take(name: string, art: CastArt): void {
+    if (this.gone) return;
+    if (!this.host.active() && !document.hidden) { window.setTimeout(() => this.take(name, art), 400); return; }
+    const { sheet, numbers, width, height } = art, table = new Uint8Array(256 * 2 * 4);
+    [sheet.colours.white, sheet.colours.black].forEach((list, row) => list.forEach((colour, i) => {
+      if (i) table.set([1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16)).concat(255), (row * 256 + i) * 4);
+    }));
+    const texture = (data: Uint8Array<ArrayBuffer>, w: number, h: number, format: THREE.PixelFormat) => { const t = new THREE.DataTexture(data, w, h, format); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; this.host.upload(t); return t; };
+    const mine = { art, numbers: texture(numbers, width, height, THREE.RedFormat), colours: texture(table, 256, 2, THREE.RGBAFormat), fx: new Set(sheet.fx) };
+    this.arts.set(name, mine);
+    for (const figure of this.host.figures) if (figure.castName === name) figure.join(mine, new CastPlayer(sheet));
+  }
+
+  private plan(ms: number): void { window.clearTimeout(this.timer); this.timer = this.gone ? 0 : window.setTimeout(this.beat, ms); }
+  /** A chosen figure breathes too: begin at once. */
+  wake(): void { this.quiet = 0; this.plan(BEAT_MS); }
+  /** One timer for all, and only while there is something to do. It counts its own beats: no clock, no chance. */
+  private readonly beat = (): void => {
+    this.timer = 0;
+    if (this.gone || this.quiet >= AWAY_MS) return;
+    // A hidden page, a move, or a sheet over the board: nobody moves behind it.
+    if (!this.host.active() || document.querySelector('dialog[open],[aria-modal="true"]')) { this.quiet += 500; this.plan(500); return; }
+    const calm = [...this.host.figures].filter(f => f.player?.idling);
+    if (calm.length) {
+      let changed = false;
+      for (const f of calm) if (f.player!.beat(BEAT_MS)) changed = true;
+      if (changed) this.host.breathe();
+      this.quiet += BEAT_MS;
+      this.plan(calm.some(f => f.player!.idling) ? BEAT_MS : PAUSE_MS);
+      return;
+    }
+    this.quiet += PAUSE_MS;
+    if (!this.half) for (const f of nextIdlers([...this.host.figures].filter(f => f.free && f.player && !f.player.busy), this.turn++, this.host.phone() ? 2 : 3)) f.player!.stand();
+    this.plan([...this.host.figures].some(f => f.player?.idling) ? BEAT_MS : PAUSE_MS);
+  };
+
+  dispose(): void {
+    this.gone = true;
+    window.clearTimeout(this.timer);
+    for (const type of ['pointerdown', 'keydown'] as const) window.removeEventListener(type, this.touched);
+    for (const { numbers, colours } of this.arts.values()) { numbers.dispose(); colours.dispose(); }
+    this.arts.clear();
+  }
+}

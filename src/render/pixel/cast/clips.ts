@@ -1,0 +1,256 @@
+// The living figures: which drawing of a figure shows at which moment. No picture, no board and no clock in here: a board
+// tells it what happens (a walk, a blow, a hit, a fall) and how much time has passed, and asks for the pose.
+// The game owns the time and the square. A clip is fitted between the game's own moments: up to the contact it follows the
+// wind-up, then it waits for the blow, then it is on its square when the game is. What is left of it (a settling cloak) plays
+// after the move and ends at once when something new begins. tools/cast-sheets.mjs writes the sheets.
+export type CastCell = readonly [x: number, y: number, w: number, h: number, pivot: number, below?: number];
+/** A drawing, where its foot is (art pixels from the start, along the look and up), and for how long. */
+export type CastFrame = readonly [cell: number, x: number, y: number, ms: number];
+export interface CastClip { loop: boolean; frames: readonly CastFrame[] }
+export interface CastSheet {
+  /** The sheet looks to the right where the approved drawing looks to the left. */
+  mirror: boolean;
+  /** The approved standing figure. */
+  rest: number;
+  codes: number;
+  /** The clips that carry their own star, lines or dust. */
+  fx: readonly string[];
+  cells: readonly CastCell[];
+  clips: Readonly<Record<string, CastClip>>;
+  marks: { attack?: { contact?: number[]; release?: number }; ready?: { loop?: number | readonly [number, number] }; hit?: { from?: string }; fall?: { from?: string } };
+  colours: { white: readonly string[]; black: readonly string[] };
+}
+
+const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+
+/** One movement, ready to be read at any moment. */
+export class Reel {
+  private readonly at: number[] = [];
+  readonly ms: number = 0;
+  constructor(readonly clip: CastClip) { for (const frame of clip.frames) { this.at.push(this.ms); this.ms += frame[3]; } }
+  /** The frame at a moment. `half`: every second drawing only, for a slow device; the drawing at `keep` always shows. */
+  index(ms: number, half = false, keep = -1): number {
+    let t = this.clip.loop ? ((ms % this.ms) + this.ms) % this.ms : ms, i = 0;
+    t += .01;
+    while (i + 1 < this.at.length && this.at[i + 1] <= t) i++;
+    return half && i % 2 && i !== this.index(keep) ? i - 1 : i;
+  }
+  start(i: number): number { return this.at[i]; }
+  cell(ms: number, half = false, keep = -1): number { return this.clip.frames[this.index(ms, half, keep)][0]; }
+  /** Between two drawings the foot goes on evenly, so a slide has no steps. */
+  foot(ms: number, axis: 1 | 2): number {
+    const { frames } = this.clip, i = this.index(ms), next = frames[i + 1];
+    return next ? frames[i][axis] + (next[axis] - frames[i][axis]) * clamp((ms - this.at[i]) / frames[i][3]) : frames[i][axis];
+  }
+  get far(): number { return this.clip.frames.at(-1)![1]; }
+  /** The start of the first frame after `from` that passes the test. */
+  first(from: number, test: (frame: CastFrame, next: CastFrame | undefined) => boolean): number | undefined {
+    const { frames } = this.clip;
+    for (let i = this.index(from); i < frames.length; i++) if (test(frames[i], frames[i + 1])) return this.at[i];
+  }
+}
+
+/** The parts of one square of walk: he leaves his foot, he is on the next square, the end. */
+export function walkOf(reel: Reel) {
+  const { far } = reel, there = reel.first(0, f => f[1] >= far - 1) ?? reel.ms;
+  let away = 0;
+  for (const [i, f] of reel.clip.frames.entries()) if (reel.start(i) < there && f[1] <= 0) away = reel.start(i);
+  return { away, there };
+}
+/** A walk over whole squares, or one long bound. `u` is the game's own time from 0 to 1. The last tenth belongs to the foot that lands. */
+export function walkAt(reel: Reel, squares: number, u: number, ms: number, stops = false) {
+  const { away, there } = walkOf(reel), stride = there - away, rest = stops ? 0 : Math.min(reel.ms - there, ms * .1);
+  const all = away + stride * squares + rest, t = clamp(u) * all;
+  if (t <= away) return { ms: t, along: 0, rate: all / ms };
+  const gone = t - away, k = Math.min(squares - 1, Math.floor(gone / stride));
+  if (gone >= stride * squares) return { ms: there + gone - stride * squares, along: 1, rate: all / ms };
+  const at = away + gone - k * stride;
+  return { ms: at, along: (k + clamp(reel.foot(at, 1) / reel.far)) / squares, rate: all / ms };
+}
+
+/** One blow of an attack. A figure that captures three times in one move has three of them in one clip. */
+export interface Blow { from: number; back: number; contact: number; leave: number; there: number; settle: number; still: boolean }
+export function blowsOf(reel: Reel, contacts: readonly number[]): Blow[] {
+  const square = reel.far / contacts.length, still = !(square > 40), blows: Blow[] = [];
+  for (const [i, ms] of contacts.entries()) {
+    const contact = reel.start(reel.index(ms)), from = i ? blows[i - 1].there : 0;
+    if (still) { blows.push({ from, back: from, contact, leave: contact, there: contact, settle: contact, still }); continue; }
+    const hit = reel.foot(contact, 1), goal = (i + 1) * square;
+    // The far end of the wind-up: from here he goes to the one he hits.
+    let back = from, low = Infinity;
+    for (const [k, f] of reel.clip.frames.entries()) { const t = reel.start(k); if (t >= from && t < contact && f[1] <= low) { low = f[1]; back = t; } }
+    const there = reel.first(contact, (f, next) => f[1] >= goal - 5 && !(next && next[1] > f[1])) ?? reel.ms;
+    let leave = contact;
+    for (const [k, f] of reel.clip.frames.entries()) { const t = reel.start(k); if (t >= contact && t < there && f[1] <= hit + 4) leave = t; }
+    blows.push({ from, back, contact, leave, there, settle: there, still });
+  }
+  for (const blow of blows) blow.settle = blows.at(-1)!.settle;
+  return blows;
+}
+/** The longest that a taken figure is seen, and the end of it, in which it breaks into its pixels. */
+export const FALL_MS = 900, FALL_FLASH_MS = 70, FALL_BREAK_MS = 280;
+/** The hold on the hit, the most that the way to the square is hurried for it, and the least hold at any pace. */
+const HOLD_MS = 80, HURRY = 1.7, LEAST_MS = 45;
+
+/** What a board draws. `x` and `y` are art pixels from the foot, along the look of the sheet and up. */
+export interface CastPose {
+  cell: number; x: number; y: number;
+  /** In a blow: 0 on his own foot, 1 beside the one he hits; then 0 beside him, 1 on the square. */
+  near: number; on: number;
+  /** A fall: struck white, and how much of him is gone. */
+  white: boolean; gone: number;
+}
+type Move = { kind: 'walk' | 'tail' | 'hit' | 'fall' | 'ready'; reel: Reel; t: number; rate: number; end: number; ground: boolean }
+  | { kind: 'blow'; reel: Reel; blow: Blow; t: number; lead: number; follow: number; landed: boolean };
+
+/** One figure on the board. */
+export class CastPlayer {
+  private readonly reels = new Map<string, Reel>();
+  private readonly blows: Blow[];
+  private move?: Move;
+  private chosen = false;
+  private loop?: { reel: Reel; from: number; ms: number; t: number };
+  /** A slow device: every second drawing. */
+  half = false;
+
+  constructor(readonly sheet: CastSheet) {
+    for (const [name, clip] of Object.entries(sheet.clips)) this.reels.set(name, new Reel(clip));
+    const { contact, release } = sheet.marks.attack ?? {}, attack = this.reels.get('attack');
+    this.blows = attack ? blowsOf(attack, contact?.length ? contact : release === undefined ? [] : [release]) : [];
+  }
+
+  get busy(): boolean { return !!this.move; }
+  get blowing(): boolean { return this.move?.kind === 'blow'; }
+  get falling(): boolean { return this.move?.kind === 'fall'; }
+  get taking(): boolean { return this.move?.kind === 'hit'; }
+  get walking(): boolean { return this.move?.kind === 'walk'; }
+  /** He plays a drawn landing: no other dust. */
+  get landing(): boolean { return this.move?.kind === 'walk' || this.move?.kind === 'tail'; }
+  /** A calm loop (standing or chosen) that a slow beat moves on. */
+  get idling(): boolean { return !!this.loop && !this.move; }
+  has(name: string): boolean { return this.reels.has(name); }
+
+  /** A walk on the game's clock. Returns how far along he is (0 to 1), or undefined: this figure walks as before. */
+  walk(u: number, squares: number, ms: number, ground: boolean, stops: boolean): number | undefined {
+    const reel = ground ? this.reels.get('step') ?? this.reels.get('leap') : this.reels.get('leap') ?? this.reels.get('step');
+    if (!reel || !(ms > 0)) return;
+    const { ms: t, along, rate } = walkAt(reel, ground ? squares : 1, u, ms, stops);
+    this.loop = undefined;
+    this.move = u < 1 || stops ? { kind: 'walk', reel, t, rate: 0, end: Infinity, ground } : { kind: 'tail', reel, t, rate: clamp(rate, 1, 1.6), end: reel.ms, ground };
+    return along;
+  }
+  /** A blow: `lead` to the contact, `follow` from there to the square. False: this figure strikes as before. */
+  strike(lead: number, follow: number, turn: number, stationary: boolean, name = 'attack'): boolean {
+    const reel = this.reels.get(name), blow = name === 'attack' ? this.blows[Math.min(turn, this.blows.length - 1)] : undefined;
+    if (!reel || !blow || blow.still !== stationary) return false;
+    this.loop = undefined;
+    this.move = { kind: 'blow', reel, blow, t: 0, lead: Math.max(1, lead), follow: Math.max(1, follow), landed: false };
+    return true;
+  }
+  /** The game's own contact. */
+  contact(): void { if (this.move?.kind === 'blow' && !this.move.landed) { this.move.landed = true; this.move.t = 0; } }
+  /** He takes a blow and stays. */
+  hit(rate = 1): boolean { return this.play('hit', rate); }
+  /** He is taken. `rate`: the game's pace. `within`: all of it in this time, and it waits for its end there. */
+  fall(rate = 1, within?: number): boolean {
+    const reel = this.reels.get('fall'); if (!reel) return false;
+    const end = Math.min(FALL_MS, reel.ms);
+    this.loop = undefined;
+    this.move = { kind: 'fall', reel, t: 0, rate: within ? Math.max(1, end / within) : rate, end: within ? Math.max(end, within) : end, ground: true };
+    return true;
+  }
+  private play(kind: 'hit', rate: number): boolean {
+    const reel = this.reels.get(kind); if (!reel) return false;
+    this.loop = undefined; this.move = { kind, reel, t: 0, rate, end: reel.ms, ground: true }; return true;
+  }
+  /** Chosen by the player, or put down again. `still`: only the pose, no movement. */
+  ready(on: boolean, still = false): void {
+    if (on === this.chosen) return;
+    this.chosen = on;
+    if (this.loop || this.move?.kind === 'ready') { this.loop = undefined; if (this.move?.kind === 'ready') this.move = undefined; }
+    if (on && !this.move) this.pose_(still);
+  }
+  private pose_(still = false): void {
+    const reel = this.reels.get('ready'); if (!reel) return;
+    const [from, to] = this.readyLoop(reel);
+    if (still) this.loop = { reel, from, ms: 0, t: 0 };
+    else { this.move = { kind: 'ready', reel, t: 0, rate: 1, end: from, ground: true }; this.loop = { reel, from, ms: to - from, t: 0 }; }
+  }
+  private readyLoop(reel: Reel): [number, number] {
+    const loop = this.sheet.marks.ready?.loop;
+    return typeof loop === 'number' ? [loop, reel.ms] : loop ? [loop[0], Math.min(loop[1], reel.ms)] : [reel.start(reel.clip.frames.length - 1), reel.ms];
+  }
+  /** Begin the calm loop. */
+  stand(): void { const reel = this.reels.get('stand'); if (reel && !this.move && !this.loop && !this.chosen) this.loop = { reel, from: 0, ms: reel.ms, t: 0 }; }
+  get standing(): boolean { return !!this.loop && !this.chosen && !this.move; }
+  /** The slow beat of the calm loops. True when another drawing shows. `once`: a standing loop ends after one turn. */
+  beat(ms: number): boolean {
+    const { loop } = this; if (!loop || this.move) return false;
+    const before = loop.reel.index(loop.from + loop.t); loop.t += ms;
+    if (loop.t >= loop.ms) { if (!this.chosen) { this.loop = undefined; return true; } loop.t = loop.ms ? loop.t % loop.ms : 0; }
+    return loop.reel.index(loop.from + loop.t) !== before;
+  }
+  /** Time passes. True while a movement still has to be drawn. */
+  update(ms: number): boolean {
+    const { move } = this; if (!move) return false;
+    if (move.kind === 'blow') { move.t += ms; return true; }
+    if (move.kind === 'walk') return true;
+    move.t += ms * move.rate;
+    if (move.t >= move.end) { this.move = undefined; if (this.chosen && !this.loop) this.pose_(); }
+    return true;
+  }
+  /** The game says that this blow is over and he is on his square. */
+  settle(): void {
+    if (this.move?.kind !== 'blow') return;
+    const { reel, blow, t, follow } = this.move;
+    this.move = blow.still ? undefined : { kind: 'tail', reel, t: this.after(blow, t, follow).t, rate: 1, end: reel.ms, ground: true };
+    if (!this.move && this.chosen) this.pose_();
+  }
+  /** The game cuts everything short. A chosen figure stays chosen. */
+  cancel(): void { this.move = undefined; if (!this.chosen) this.loop = undefined; else if (!this.loop) this.pose_(); }
+
+  /** After the contact: hold, go to the square, settle. */
+  private after(blow: Blow, t: number, follow: number): { t: number; on: number } {
+    if (blow.still) return { t: blow.contact + t, on: 0 };
+    const hold = blow.leave - blow.contact, way = blow.there - blow.leave;
+    // First the hold gets shorter, then he hurries. The picture of the blow always shows.
+    const go = Math.min(way, Math.max(way / HURRY, follow - Math.min(hold, HOLD_MS)), Math.max(1, follow - Math.min(hold, LEAST_MS))), wait = Math.max(0, Math.min(hold, follow - go));
+    if (t < wait) return { t: blow.contact + t, on: 0 };
+    if (t < wait + go) return { t: blow.leave + (t - wait) * way / go, on: 1 };
+    return { t: blow.settle + t - wait - go, on: 2 };
+  }
+
+  pose(): CastPose | undefined {
+    const { move, loop, half } = this, still = { near: 0, on: 0, white: false, gone: 0 };
+    if (!move) {
+      if (loop) { const at = loop.from + loop.t; return { cell: loop.reel.cell(at, half), x: loop.reel.foot(at, 1), y: 0, ...still }; }
+      return this.chosen ? undefined : { cell: this.sheet.rest, x: 0, y: 0, ...still };
+    }
+    const { reel } = move;
+    if (move.kind === 'blow') {
+      const { blow, lead, follow, landed } = move, { from, back, contact } = blow;
+      if (!landed) {
+        const at = Math.min(contact - .02, from + (contact - from) * move.t / lead), x = reel.foot(at, 1), start = reel.foot(from, 1);
+        const cell = reel.cell(at, half), y = reel.foot(at, 2);
+        if (blow.still || at < back) return { ...still, cell, x: x - start, y };
+        const low = reel.foot(back, 1), near = clamp((x - low) / Math.max(1, reel.foot(contact, 1) - low));
+        return { ...still, cell, x: (low - start) * (1 - near), y, near };
+      }
+      const { t: at, on } = this.after(blow, move.t, follow), cell = reel.cell(at, half, contact), y = reel.foot(at, 2), x = reel.foot(at, 1);
+      if (blow.still) return { ...still, cell, x, y, near: 1 };
+      if (on === 2) return { ...still, cell, x: 0, y, near: 1, on: 1 };
+      const a = reel.foot(blow.leave, 1), b = reel.foot(blow.there, 1);
+      const hit = reel.foot(contact, 1), gone = on ? clamp((x - a) / (b - a)) : 0;
+      return { ...still, cell, x: on ? (a - hit) * (1 - gone) : x - hit, y, near: 1, on: gone };
+    }
+    const { t, end } = move, fall = move.kind === 'fall';
+    const at = Math.min(t, reel.ms - .02);
+    return { ...still, cell: reel.cell(at, half), x: move.kind === 'walk' || move.kind === 'tail' ? 0 : reel.foot(at, 1), y: move.ground ? reel.foot(at, 2) : 0,
+      white: fall && t < FALL_FLASH_MS, gone: fall ? clamp((t - end + FALL_BREAK_MS) / FALL_BREAK_MS) : 0 };
+  }
+  /** Which way a taken or a pushed figure goes in its own drawing: 1 along its look, -1 back, 0 neither. */
+  push(kind: 'hit' | 'fall'): number {
+    const far = this.reels.get(kind)?.far ?? 0;
+    return Math.abs(far) > 2 ? Math.sign(far) : this.sheet.marks[kind]?.from === 'front' ? -1 : 0;
+  }
+}
