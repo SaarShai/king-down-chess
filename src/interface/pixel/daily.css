@@ -52,7 +52,7 @@
   & :is(.kd-daily-scrim, .kd-daily-hud) .kd-gauntlet-heart[data-full=false]::before { background-image: url('./daily/heart-empty.webp'); opacity: 1; }
 
   /* The end of the run: the road lies dark behind the seals. */
-  & :is(.kd-daily-scrim, .kd-learn-scrim) .kd-gauntlet-chronicle { background: linear-gradient(#0a2329e0 0 0), url('./learn/map.webp') 50% 0 / calc(232 * var(--u)) auto no-repeat, #0a2329; --hairline: #204254; }
+  & :is(.kd-daily-scrim, .kd-learn-scrim) .kd-gauntlet-chronicle { background: linear-gradient(#0a2329e0 0 0), var(--way-map) 50% 0 / calc(232 * var(--u)) auto no-repeat, #0a2329; --hairline: #204254; }
   & .kd-daily-scrim .kd-gauntlet-stats { border-block: var(--u) solid var(--hairline); }
   & .kd-daily-scrim .kd-gauntlet-stat { background: none; border: 0 solid transparent; border-image: var(--px-chip); }
 

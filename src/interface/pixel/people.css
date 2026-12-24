@@ -10,12 +10,12 @@
   & :is(.people-picture-large, .people-letter > .people-picture):is([src*='/kings/'], [src$='-w.webp']) { content: normal; object-fit: none !important; object-position: -9999px 0; background: var(--bust), #0b2a33; background-clip: padding-box; image-rendering: pixelated; }
   & .people-letter > .people-picture { margin-top: calc(-28 * var(--u)) !important; }
   @media (max-height: 660px) { & .people-letter > .people-picture { width: calc(34 * var(--u)) !important; height: calc(34 * var(--u)) !important; margin-top: calc(-21 * var(--u)) !important; } }
-  & [src$='/kings/flame.webp'] { --face: url('./people/face-flame.webp'); --bust: url('/ui/pixel/king-flame-w.webp') 50% 0 / calc(45 * var(--u)) auto no-repeat; }
-  & [src$='/kings/frost.webp'] { --face: url('./people/face-frost.webp'); --bust: url('/ui/pixel/king-frost-w.webp') 50% 0 / calc(40 * var(--u)) auto no-repeat; }
-  & [src$='/kings/mud.webp'] { --face: url('./people/face-mud.webp'); --bust: url('/ui/pixel/king-mud-w.webp') 50% 0 / calc(51 * var(--u)) auto no-repeat; }
-  & [src$='/kings/shadow.webp'] { --face: url('./people/face-shadow.webp'); --bust: url('/ui/pixel/king-shadow-w.webp') 50% 0 / calc(49 * var(--u)) auto no-repeat; }
-  & [src$='/kings/spirit.webp'] { --face: url('./people/face-spirit.webp'); --bust: url('/ui/pixel/king-spirit-w.webp') 50% 0 / calc(47 * var(--u)) auto no-repeat; }
-  & [src$='/kings/stratus.webp'] { --face: url('./people/face-stratus.webp'); --bust: url('/ui/pixel/king-stratus-w.webp') 50% 0 / calc(42 * var(--u)) auto no-repeat; }
+  & [src$='/kings/flame.webp'], & .fg-rail[data-section=power] [src*='/flame'] { --face: url('./people/face-flame.webp'); --bust: url('/ui/pixel/king-flame-w.webp') 50% 0 / calc(45 * var(--u)) auto no-repeat; }
+  & [src$='/kings/frost.webp'], & .fg-rail[data-section=power] [src*='/frost'] { --face: url('./people/face-frost.webp'); --bust: url('/ui/pixel/king-frost-w.webp') 50% 0 / calc(40 * var(--u)) auto no-repeat; }
+  & [src$='/kings/mud.webp'], & .fg-rail[data-section=power] [src*='/mud'] { --face: url('./people/face-mud.webp'); --bust: url('/ui/pixel/king-mud-w.webp') 50% 0 / calc(51 * var(--u)) auto no-repeat; }
+  & [src$='/kings/shadow.webp'], & .fg-rail[data-section=power] [src*='/shadow'] { --face: url('./people/face-shadow.webp'); --bust: url('/ui/pixel/king-shadow-w.webp') 50% 0 / calc(49 * var(--u)) auto no-repeat; }
+  & [src$='/kings/spirit.webp'], & .fg-rail[data-section=power] [src*='/spirit'] { --face: url('./people/face-spirit.webp'); --bust: url('/ui/pixel/king-spirit-w.webp') 50% 0 / calc(47 * var(--u)) auto no-repeat; }
+  & [src$='/kings/stratus.webp'], & .fg-rail[data-section=power] [src*='/stratus'] { --face: url('./people/face-stratus.webp'); --bust: url('/ui/pixel/king-stratus-w.webp') 50% 0 / calc(42 * var(--u)) auto no-repeat; }
   & [src$='/archer-w.webp'] { --face: url('./people/face-archer.webp'); --bust: url('/ui/pixel/archer-w.webp') 50% 0 / calc(47 * var(--u)) auto no-repeat; }
   & [src$='/beast-w.webp'] { --face: url('./people/face-beast.webp'); --bust: url('/ui/pixel/beast-w.webp') 50% 0 / calc(53 * var(--u)) auto no-repeat; }
   & [src$='/bishop-w.webp'] { --face: url('./people/face-bishop.webp'); --bust: url('/ui/pixel/bishop-w.webp') 50% 0 / calc(40 * var(--u)) auto no-repeat; }
@@ -45,7 +45,7 @@
   @media (min-width: 465px) { & .people-landing:has(.people-letter) { background: url('/ui/pixel-art/home-wide.webp') 50% calc(-60 * var(--u)) / calc(960 * var(--u)) auto no-repeat, var(--p-night); } }
   & :is(.people-recovery, .online-recovery, .online-waiting, .people-landing:not(:has(.people-letter))) { background: var(--px-shade), url('/ui/pixel-art/home-tall.webp') 50% 0 / calc(232 * var(--u)) auto no-repeat, var(--p-night); }
   @media (min-width: 465px) { & :is(.people-recovery, .online-recovery, .online-waiting, .people-landing:not(:has(.people-letter))) { background: var(--px-shade), url('/ui/pixel-art/home-wide.webp') 50% calc(-60 * var(--u)) / calc(960 * var(--u)) auto no-repeat, var(--p-night); } }
-  & .people-recovery::before, & .online-waiting::before, & .online-recovery::before, & .people-landing .people-brand { width: calc(70 * var(--u)); aspect-ratio: auto; height: calc(40 * var(--u)); background: url('./art/title.webp') 50% 50% / contain no-repeat; filter: none; }
+  & .people-recovery::before, & .online-waiting::before, & .online-recovery::before, & .people-landing .people-brand { width: calc(70 * var(--u)); aspect-ratio: auto; height: calc(40 * var(--u)); background: var(--px-title) 50% 50% / contain no-repeat; filter: none; }
   & .people-letter { background: none; border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
   & .people-letter h2 { color: var(--p-dark); }
   & .people-letter .people-small { color: #4b2a1a; }
