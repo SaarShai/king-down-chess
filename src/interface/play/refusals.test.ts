@@ -42,7 +42,9 @@ it('closed turns and quiet follow-ups give a safe next step', () => {
  const draft=fixture('7k/7p/8/8/8/8/P7/K7 w - - 0 1');draft.stage(draft.at(parseSq('a2'),parseSq('a3'))[0]);
  expect(refusalForTap(draft,parseSq('a2'),parseSq('a4'))).toBe('Your move is ready. Tap End turn, or Undo to change it.');
  const game=new Game('RNBQKBNR',{...POWERS_BALANCED,kings:[{king:'Flame',power:'Haste'},null]});game.load(game.context.fromFen('7k/7p/8/8/3p4/8/8/KN6 w - - 0 1'));
- const haste=new DraftTurn(game);haste.arm('haste');haste.stage(haste.at(parseSq('b1'),parseSq('c3'))[0]);
+ const haste=new DraftTurn(game);haste.arm('haste');
+ expect(refusalForTap(haste,parseSq('b1'),parseSq('d4'))).toBe('Haste cannot capture. Tap a marked square.');
+ haste.stage(haste.at(parseSq('b1'),parseSq('c3'))[0]);
  expect(refusalForTap(haste,parseSq('c3'),parseSq('d4'))).toBe('This step cannot capture. Tap a ringed empty square, or select End turn.');
 });
 it('Burn and Mirror do not use an Archer shooting refusal', () => {

@@ -55,7 +55,7 @@ export function refusalForTap(draft: DraftTurn, source: number | null, square: n
     if (armed === 'ward') return typeOf(target) === K ? 'Ice Wall cannot protect the king. Tap a ringed piece of yours.' : 'Ice Wall needs one of your pieces. Tap a ringed piece of yours.';
     if (source == null || !active.some(m => m.from === source)) return `${title} needs a ringed actor or target. Tap a ringed square.`;
     // A Haste or Rally move can still swap or push, so its target can hold a piece.
-    if ((sample?.power === 'haste' || sample?.power === 'rally') && target) return `${title} cannot capture. Tap a ringed square.`;
+    if ((sample?.power === 'haste' || sample?.power === 'rally') && target) return `${title} cannot capture. Tap a marked square.`;
     if (['flight', 'strike', 'mimic', 'curse'].includes(sample?.power ?? '') && target) return `${title} needs an empty target. Tap a ringed empty square.`;
     if (sample?.power === 'burn' || sample?.power === 'firestarter') return `${title} needs an enemy in its capture zone on a clear queen’s line. Tap a ringed enemy piece.`;
     return `${title} cannot act there. Tap a ringed target, or cancel and read its rule with ?.`;
