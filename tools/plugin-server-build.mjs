@@ -110,7 +110,8 @@ export function vercelRoutes(site, { chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNE
   if (site && existsSync(resolve(site, 'solo-launch.json'))) {
     routes.push({ src: '^/$', dest: '/next.html' });
     routes.push({ handle: 'filesystem' });
-    routes.push({ src: '^/.*$', dest: '/next.html', status: 404, headers });
+    // A lost /assets/ file must not keep the one-year rule above: the browser would remember the 404.
+    routes.push({ src: '^/.*$', dest: '/next.html', status: 404, headers: { ...headers, 'Cache-Control': 'no-store' } });
   }
   return routes;
 }

@@ -20,6 +20,7 @@ it('gives the new page at / only for a tree with the launch marker', () => {
     for (const path of ['/j', '/j/']) expect(routes.find(route => route.src && new RegExp(route.src).test(path) && route.dest)?.dest, path).toBe('/join.html');
     expect(routes.at(-2)).toEqual({ handle: 'filesystem' });
     expect(routes.at(-1)).toMatchObject({ src: '^/.*$', dest: '/next.html', status: 404, headers: { 'X-Frame-Options': 'DENY' } });
+    expect(siteRoute({ routes }, '/assets/gone-abc123.js')).toMatchObject({ status: 404, headers: { 'Cache-Control': 'no-store' } });
   } finally { rmSync(site, { recursive: true, force: true }); }
 });
 it('requires revalidation for the runtime index and parts, with immutable hashed frames', () => {
