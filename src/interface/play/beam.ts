@@ -4,6 +4,8 @@
  */
 import type { Game } from '../../game';
 import type { Move, Position } from '../board-api';
+import { still } from '../motion/play';
+import { driveRivet, hammer } from '../motion/rivet';
 import { recording, stopMove } from './match-replay';
 import './oak/beam.css';
 
@@ -20,8 +22,10 @@ export interface BeamHost {
   tap(): void;
   tick(): void;
   reduced(): boolean;
-  /** The newest action was a capture: its rivet is in the beam. */
-  struck?(rivet: HTMLElement, step: { pos: Position; move: Move }): void;
+  /** The figures captured in a turn that can still be undone. Each lies loose on the beam until End turn drives it in. */
+  taken?(): number;
+  /** The board still shows an action, so its capture has not fallen yet. */
+  playing?(): boolean;
 }
 
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string) => Object.assign(document.createElement(tag), { className: css });
@@ -45,7 +49,8 @@ export function matchBeam(screen: HTMLElement, host: BeamHost) {
     element.toggleAttribute('data-still', !host.ready());
     if (looking && !host.ready()) leave(false);
     if (host.ready() && history.length > 3 && element.dataset.new === undefined && !seen()) element.dataset.new = '';
-    const game = host.game(), next = game === counted && length >= 0 && history.length > length, first = length;
+    const game = host.game(), next = game === counted && length >= 0 && history.length > length, first = length, ready = track.querySelectorAll('[data-loose]').length;
+    loosen(host.taken?.() ?? 0);
     if (length === history.length && game === counted) return;
     length = history.length; counted = game;
     const dense = length > 48;
@@ -59,10 +64,31 @@ export function matchBeam(screen: HTMLElement, host: BeamHost) {
       if (hit) rivet.dataset.hit = '';
       if (last) rivet.dataset.fresh = ''; // beside the knob, which stands on "now"
       track.append(rivet);
-      if (hit && next && i >= first) host.struck?.(rivet, history[i]);
+      if (hit && next && i >= first) { if (ready) hammer(rivet); else await_(rivet); }
     });
     element.setAttribute('aria-valuemin', '0'); element.setAttribute('aria-valuemax', String(length));
     if (!looking) place(length);
+  }
+  /** A rivet waits for its figure to fall. It never waits long: a skipped blow leaves it in its place. */
+  function await_(rivet: HTMLElement) {
+    if (still() || !host.playing?.()) return;
+    rivet.dataset.coming = '';
+    setTimeout(() => { delete rivet.dataset.coming; }, 2600);
+  }
+  function loosen(count: number) {
+    const loose = [...track.querySelectorAll<HTMLElement>('[data-loose]')];
+    loose.slice(count).forEach(rivet => rivet.remove());
+    for (let i = loose.length; i < count; i++) {
+      const rivet = document.createElement('i');
+      rivet.dataset.hit = rivet.dataset.fresh = rivet.dataset.loose = '';
+      rivet.style.setProperty('--at', '1'); rivet.style.setProperty('--nth', String(i));
+      track.append(rivet); await_(rivet);
+    }
+  }
+  /** The blow has landed: the captured figure falls from its square to the rivet that waits for it. */
+  function strike(square: DOMRect, victim: 'white' | 'black') {
+    const rivet = track.querySelector<HTMLElement>('i[data-coming]:not([data-falling])');
+    if (rivet) { rivet.dataset.falling = ''; driveRivet(square, rivet, victim); }
   }
   function place(step: number) {
     index = step;
@@ -122,5 +148,5 @@ export function matchBeam(screen: HTMLElement, host: BeamHost) {
   });
   element.addEventListener('blur', () => { if (!down) leave(); });
   update();
-  return { element, update, leave };
+  return { element, update, leave, strike };
 }

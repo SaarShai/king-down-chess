@@ -146,7 +146,7 @@ export async function screenChange(from: HTMLElement, to: HTMLElement, back = fa
   }
 }
 
-/** Pixel: the card leaves the hand, is small on its way and stands over its square; then the square breaks into light. */
+/** Pixel: the card leaves the hand and is small on its way to its square. */
 function cardHop(card: HTMLElement, host: HTMLElement, x: number, y: number): () => void {
   const face = card.querySelector('img'), u = unit(), bounds = host.getBoundingClientRect(), box = card.getBoundingClientRect();
   if (!face) return () => {};
@@ -156,7 +156,8 @@ function cardHop(card: HTMLElement, host: HTMLElement, x: number, y: number): ()
   host.append(small);
   const dx = (box.left + box.width / 2 - x) / u, dy = (box.top + box.height / 2 - y) / u;
   const at = (k: number, up: number) => ({ x: Math.round(dx * (1 - k)), y: Math.round(dy * (1 - k)) - up });
-  const flight = poses(small, [at(.3, 4), at(.75, 8), at(1, 3), at(1, 0)], { done: () => { small.remove(); burst('sparks', { x, y }, { count: 8, ms: 320, rise: 34 }); } });
+  // The board lights the square itself: the card only shows where that comes from.
+  const flight = poses(small, [at(.35, 4), at(.8, 8), at(1, 0)], { done: () => small.remove() });
   if (!flight) small.remove();
   return () => { settle(small); small.remove(); };
 }

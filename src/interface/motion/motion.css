@@ -8,8 +8,10 @@
 .motion-grains { position: fixed; inset: 0; z-index: 30; pointer-events: none; contain: strict; }
 .motion-grains > i { position: absolute; left: 0; top: 0; }
 
-/* The rivet of the newest capture stands beside the knob until the next move makes room for it. */
-.play-game .play-beam i[data-fresh] { margin-left: calc(-11 * var(--u, 2px)); }
+/* The rivet of the newest capture stands beside the knob until the next move makes room for it. While the turn can still be
+   undone it lies loose on the beam, a little high; End turn drives it in. */
+.play-game .play-beam i[data-fresh] { margin-left: calc((-11 - 6 * var(--nth, 0)) * var(--u, 2px)); }
+.play-game .play-beam i[data-loose] { margin-top: calc(-2 * var(--u, 2px)); }
 .play-game .play-beam i[data-coming] { visibility: hidden; }
 
 /* Pixel. A drawn part has poses, so it never slides, turns, grows or fades between two of them. */
@@ -30,9 +32,6 @@
   /* the hand goes down behind the top edge of the gold, not behind a line in the wood */
   & .play-game:is([data-tray=seal], [data-tray=wait]):is(#tray-pages, [data-tray]) > .play-own { clip-path: inset(0 0 calc(var(--foot, 0px) + var(--fin) + 4px)); }
   & .rival-seat[data-active] .rival-bust { translate: 0 calc(-2 * var(--u)); }
-  & .play-beam .beam-stud { transition: none; }
-  & .play-beam[data-held] .beam-stud { scale: none; filter: brightness(1.25); }
-  & .play-beam[data-new] .beam-stud { animation-timing-function: steps(3, end); }
   & .kd-switch .kd-switch-knob { transition: none; scale: none; }
   & .level-thumb { transition: none; }
   & .setup-options > summary .kd-icon { transition: none; }

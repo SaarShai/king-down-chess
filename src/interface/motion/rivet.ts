@@ -8,6 +8,7 @@ import { onTouch, pixel, poses, still, unit } from './play';
 export interface Grain { x: number; y: number; vx: number; vy: number; size: number; colour: string }
 type Point = { x: number; y: number };
 const GRAVITY = 2600; // CSS pixels for each second, each second
+const GOLD = '#facd61';
 const SIDE = { white: ['#fff3e0', '#d9b98c', '#b5533c'], black: ['#5b6484', '#38405c', '#1c2033'] };
 
 /** Where a grain is `ms` after the blow. The gold one has a set end: it reaches `to` when `ms` is `land`. */
@@ -16,22 +17,27 @@ export function aimed(from: Point, to: Point, land: number): { vx: number; vy: n
   const t = land / 1000; return { vx: (to.x - from.x) / t, vy: (to.y - from.y - GRAVITY * t * t / 2) / t };
 }
 
+/** The rivet goes in: it jumps, sinks and stands, and the beam takes the blow. */
+export function hammer(rivet: HTMLElement): void {
+  poses(rivet, [{ y: -2 }, { y: 1 }]);
+  const track = rivet.parentElement; if (track) poses(track, [{ y: 1 }]);
+}
+
 /** `from` is the square of the capture, `rivet` the new mark on the beam. Its state is final already; this shows how it came. */
-export function driveRivet(from: DOMRect, rivet: HTMLElement, victim: 'white' | 'black', struck?: () => void): void {
+export function driveRivet(from: DOMRect, rivet: HTMLElement, victim: 'white' | 'black'): void {
   const end = rivet.getBoundingClientRect(), px = pixel();
-  if (still() || !end.width || !from.width) return;
+  if (still() || !end.width || !from.width) { delete rivet.dataset.coming; return; }
   const u = unit(), to = { x: end.left + end.width / 2, y: end.top + end.height / 2 }, start = { x: from.left + from.width / 2, y: from.top + from.height * .45 };
   const total = TIMES.rivet[px ? 'pixel' : 'paper'], beats = Math.round(total / POSE), landAt = POSE * (beats - 3);
   const size = px ? u : 3, colours = SIDE[victim];
-  const grains: Grain[] = Array.from({ length: 9 }, (_, i) => ({ x: start.x + ((i % 3) - 1) * from.width * .16, y: start.y + (Math.floor(i / 3) - 1) * from.height * .2,
-    vx: (((i * 7) % 9) - 4) * 26, vy: -170 - ((i * 5) % 9) * 22, size: size * (i % 4 ? 1 : 2), colour: colours[i % 3] }));
-  grains.push({ ...start, ...aimed(start, to, landAt), size: size * 3, colour: '#facd61' });
+  const grains: Grain[] = Array.from({ length: 12 }, (_, i) => ({ x: start.x + ((i % 3) - 1) * from.width * .16, y: start.y + (Math.floor(i / 3) - 1.5) * from.height * .2,
+    vx: (((i * 7) % 12) - 5.5) * 22, vy: -170 - ((i * 5) % 12) * 18, size: size * (i % 3 ? 2 : 3), colour: colours[i % 3] }));
+  grains.push({ ...start, ...aimed(start, to, landAt), size: size * 4, colour: GOLD });
   const layer = document.createElement('div');
   layer.className = 'motion-grains'; layer.setAttribute('aria-hidden', 'true');
   const line = to.y; // what falls past the beam is behind the oak
-  const nodes = grains.map(g => { const node = document.createElement('i'); Object.assign(node.style, { width: g.size + 'px', height: g.size + 'px', background: g.colour }); layer.append(node); return node; });
+  const nodes = grains.map(g => { const node = document.createElement('i'); Object.assign(node.style, { width: g.size + 'px', height: g.size + 'px', background: g.colour, ...(g.colour === GOLD && { boxShadow: `0 0 0 ${size}px #33170e` }) }); layer.append(node); return node; });
   document.body.append(layer);
-  rivet.dataset.coming = '';
   const snap = (n: number) => px ? Math.round(n / u) * u : n, steps = px ? beats : 24, running: Animation[] = [];
   grains.forEach((g, i) => {
     const gold = i === grains.length - 1, frames: Keyframe[] = [];
@@ -47,10 +53,7 @@ export function driveRivet(from: DOMRect, rivet: HTMLElement, victim: 'white' | 
   const land = (shown: boolean) => {
     if (landed) return;
     landed = true; delete rivet.dataset.coming;
-    if (!shown) return;
-    struck?.();
-    poses(rivet, [{ y: -2 }, { y: 1 }]);
-    const track = rivet.parentElement; if (track) poses(track, [{ y: 1 }]);
+    if (shown) hammer(rivet);
   };
   const end_ = (shown: boolean) => { if (over) return; over = true; clearTimeout(timer); forget(); land(shown); running.forEach(a => a.cancel()); layer.remove(); };
   const timer = window.setTimeout(() => land(true), landAt), forget = onTouch(() => end_(false));

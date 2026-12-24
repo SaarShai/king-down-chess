@@ -21,7 +21,7 @@ import { openRecording } from './match-replay';
 import { liftCard } from './card-lift';
 import { matchBeam } from './beam';
 import { watchMatch } from '../motion/match';
-import { driveRivet } from '../motion/rivet';
+import { pixel } from '../motion/play';
 import { armyGroups, pieceFinder } from './piece-finder';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
@@ -1814,14 +1814,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       if (ended && fallen()) void board.play({ kind: 'fall', square: findKing(game.pos.board, game.pos.turn), still: true }).then(() => drawMarks()).catch(() => {});
     },
     tap: () => { if (ended) screen.querySelector<HTMLButtonElement>('.play-result-review')?.click(); else if (!draft.length) undoOrReplay(); },
-    // The rival's capture is in the record before the board has shown it: its rivet waits for the blow.
-    struck: (rivet, { pos, move }) => {
-      const at = move.captures.at(-1)!, victim = colorOf(pos.board[at]) ? 'black' : 'white', action = playingAction;
-      const fly = () => { if (rivet.isConnected) driveRivet(cells[at].getBoundingClientRect(), rivet, victim); };
-      if (!action || action.move !== move || !replyMotion()) { fly(); return; }
-      rivet.dataset.coming = '';
-      onFrame(() => { if (playingAction === action && !action.landed) return; return false; }, () => { delete rivet.dataset.coming; fly(); });
-    },
+    taken: () => ended || thinking ? 0 : draft.steps.reduce((n, { move }) => n + move.captures.length, draft.captures.length),
+    playing: () => !!playingAction && !playingAction.landed,
   });
   watchMatch(screen);
   screen.append(opponent, boardBox, reader, mine, controls.element, beam.element, scrollPanel, resignDialog.element);
@@ -2354,7 +2348,8 @@ function stage(move: Move) {
   coach?.interact(); skipBoard();
   const card = armedResource(), before = draft.position; draft.stage(move);
   // A played card travels to its square; the card in the hand shows it as spent.
-  if (card?.card != null && card.control.dataset.carried === undefined && !(boardHost.dataset.engine === 'papercraft' && pieceView !== 'symbols' && decreeOf(move))) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
+  // Paper's board opens the painting itself for some cards; in Pixel every card goes from the hand to its square.
+  if (card?.card != null && card.control.dataset.carried === undefined && (pixel() || !(boardHost.dataset.engine === 'papercraft' && pieceView !== 'symbols' && decreeOf(move)))) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
   afterStage(before, move);
 }
 // Wait for the account lock before presenting a draft or a completed Undo. Leaving the
@@ -2412,7 +2407,8 @@ function animate(before: Position, move: Move, after: Position, marksInUpdate = 
   const checkCue = turned ? (draft.length || replies().length ? finalCheckCue : drawCheckIn)
     : !move.pass && newCheck(before, after) ? drawCheckIn : undefined;
   // The marks follow the landed move: a check that ends or starts shows at the landing.
-  const done = board.play(move, after, () => { action.landed = after; checkCue?.(after); drawMarks(); if (playingAction === action) castBeat(move, before); }).catch(error => { refuse(String(error)); }).finally(() => {
+  const taken = move.captures.at(-1), fallen = taken == null ? 0 : before.board[taken];
+  const done = board.play(move, after, () => { action.landed = after; if (fallen) beam?.strike(cells[taken!].getBoundingClientRect(), colorOf(fallen) ? 'black' : 'white'); checkCue?.(after); drawMarks(); if (playingAction === action) castBeat(move, before); }).catch(error => { refuse(String(error)); }).finally(() => {
     if (playingAction === action) {
       playingAction = null;
 

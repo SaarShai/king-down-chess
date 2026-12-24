@@ -101,6 +101,7 @@ export function streak(from: Point, to: Point, {
 }
 
 export function edgeLight(element: Element, { ms = 420, width = 2.4, reverse = false }: EdgeOptions = {}): Effect {
+  if (pixel() && element.matches('.play-card')) return tween(0, () => {}); // the bright corners say it already
   return drawFor(ms, (ctx, progress) => {
     const box = element.getBoundingClientRect();
     if (!box.width || !box.height) return;
