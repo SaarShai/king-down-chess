@@ -64,7 +64,6 @@
     & .play-turn-buttons > .play-step-back .play-turn-action-label { font-size: min(1.05rem, 5.4vw, 20px); }
 
     /* an armed card: Cancel stands where the Guide stood */
-    /* margin 0: a timed game's room for the clock (table-game.css) pushed Cancel or Close over the card page */
     & .play-turn-slip:not([hidden]) { position: absolute; inset: 14px var(--side) auto auto; width: calc(2 * var(--disc) + 24px); height: var(--disc); margin: 0; display: flex; justify-content: end; pointer-events: auto; }
     & .play-turn-slip .play-slip-copy { display: none; }
     & .play-turn-slip .play-cancel-armed { padding-inline: 12px; height: var(--disc); }
