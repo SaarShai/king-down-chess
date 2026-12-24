@@ -1,5 +1,6 @@
 /* Every sheet and dialog: Settings, Menu, the questions before a big step, the choices of New game, messages and the pages that wait. */
 :root:not(#_#_#_)[data-gui=pixel] {
+  --px-title: url('./art/title.webp');
   /* The case. A wide page shows the iron frame; on a phone the beam closes the sheet. */
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet, .kd-gauntlet-start)::after { border-image: var(--px-frame); }
   /* No wood outside the iron: the page ends where the drawn frame ends. */
@@ -7,12 +8,14 @@
   @media (max-width: 599px) and (orientation: portrait) {
     & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet)::after { border-image-source: none; background: var(--px-beam); }
     & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet) { clip-path: none; }
-    & .setup-sheet .panel-head { padding-top: calc(5 * var(--u)); }
+    & .setup-sheet .panel-head { padding-top: calc(9 * var(--u)); }
   }
   /* In the iron frame the button of the head keeps clear of the brass corner. */
   @media (min-width: 600px) and (min-height: 480px) {
     & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head) { padding-top: calc(7 * var(--u)); padding-inline-end: calc(10 * var(--u)); }
   }
+  /* The word between the two kings of New game stays behind the open choices. */
+  & .setup-figures { isolation: isolate; }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) { background: var(--px-oak); --groove: linear-gradient(#4a1f16 0 0) 50% 100% / calc(100% - 12 * var(--u)) var(--u) no-repeat; }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) { background: var(--groove); }
   & :is(.sheet-dialog, .setup-sheet) :is(.segment-row, .switch-setting, .settings-group) { border-color: #5a2413; }
@@ -49,6 +52,10 @@
   & .setup-sheet .king-grid .king-choice[aria-pressed=true]:not(.panel-card) { background: none; border-image: var(--px-slot); outline: var(--u) solid var(--p-gold); outline-offset: calc(-2 * var(--u)); }
   & .king-choice.king-choice img[src*='/powers/'] { filter: none; }
   & .setup-sheet .king-figure img { filter: none; }
+  /* The kings beside their powers: where the row has the room, one step larger. */
+  @media (min-height: 820px) {
+    & .setup-sheet .king-house .king-portrait { width: auto !important; height: calc(66 * var(--t)) !important; margin: 0 !important; left: round(down, 50%, 1px); bottom: 0; translate: -50% 0; }
+  }
   & .king-roster .power-rule { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
   & .setup-sheet .panel-card { position: relative; background: none; border: 0 solid transparent; border-image: var(--px-slot); }
   & .setup-sheet .panel-card[aria-pressed=true] { background: none; }
@@ -98,7 +105,7 @@
   /* The cover of a link, while the board gets ready. */
   & #link-cover:not([hidden]) { background: var(--px-shade), url('/ui/pixel-art/home-tall.webp') 50% 0 / calc(232 * var(--u)) auto no-repeat, var(--p-night); }
   @media (min-width: 465px) { & #link-cover:not([hidden]) { background: var(--px-shade), url('/ui/pixel-art/home-wide.webp') 50% calc(-60 * var(--u)) / calc(960 * var(--u)) auto no-repeat, var(--p-night); } }
-  & .link-title { content: url('./art/title.webp'); image-rendering: pixelated; width: calc(140 * var(--t)); height: calc(81 * var(--t)); }
+  & .link-title { content: var(--px-title); image-rendering: pixelated; width: calc(140 * var(--t)); height: calc(81 * var(--t)); }
   & .link-piece { filter: none; }
   @media (min-height: 700px) { & .link-piece { height: calc(132 * var(--u)); } }
   & .link-state { color: var(--p-cream); }

@@ -1,5 +1,7 @@
 /* Learn: the map, the shelves of puzzles, the strip above a puzzle, the solved card and the end. */
 :root:not(#_#_#_)[data-gui=pixel] {
+  /* A picture that two rules use stands here once: the build writes it into the sheet at each place that names it. */
+  --way-map: url('./learn/map.webp');
   /* The night behind the sheets of Learn and Daily. */
   & dialog:is(.kd-learn-scrim, .kd-daily-scrim) { background: #011118e6; }
   /* Whole pixels for the margin of a page, so that no line stands between two pixels. */
@@ -15,7 +17,7 @@
   & .way-map { container-type: size; overflow: hidden; background: #a8641e; }
   & .way-map::before, & .way-pin { --mx: calc((100cqw - 232 * var(--u)) / 2); --my: min(max(100cqh - 154 * var(--u), (24 - var(--sy)) * var(--u)), max((100cqh - 154 * var(--u)) / 2, (24 - var(--sy)) * var(--u))); }
   @supports (width: round(1px, 1px)) { & .way-map::before, & .way-pin { --mx: round(down, (100cqw - 232 * var(--u)) / 2, 1px); --my: round(down, min(max(100cqh - 154 * var(--u), (24 - var(--sy)) * var(--u)), max((100cqh - 154 * var(--u)) / 2, (24 - var(--sy)) * var(--u))), 1px); } }
-  & .way-map::before { content: ''; position: absolute; left: var(--mx); top: var(--my); width: calc(232 * var(--u)); height: calc(154 * var(--u)); background: url('./learn/map.webp') 0 0 / 100% 100% no-repeat; }
+  & .way-map::before { content: ''; position: absolute; left: var(--mx); top: var(--my); width: calc(232 * var(--u)); height: calc(154 * var(--u)); background: var(--way-map) 0 0 / 100% 100% no-repeat; }
   & .way-map::after { content: ''; position: absolute; inset: 0; border: solid #a8641e; border-width: var(--u) 0; }
   & .way-pin { left: calc(var(--mx) + (var(--sx) - 7) * var(--u)) !important; top: calc(var(--my) + (var(--sy) - 19) * var(--u)) !important; translate: none; width: calc(15 * var(--u)); height: calc(20 * var(--u)); aspect-ratio: auto; background: url('./learn/pin.webp') 0 0 / 100% 100% no-repeat; color: transparent; filter: none; }
   & .way-pin::before { content: none; }

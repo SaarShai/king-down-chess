@@ -1,2 +1,2 @@
-// A page of text wears the look of the game: Pixel, unless this device chose another board style.
-try { if ((localStorage.getItem('kingdown.board-style') || 'pixel') === 'pixel') document.documentElement.dataset.gui = 'pixel'; } catch { /* no storage: the page stays as it is */ }
+// A page of text wears the look of the game: Pixel, unless this device chose another board style. Its sheet is asked for only then, before the first paint.
+try { if ((localStorage.getItem('kingdown.board-style') || 'pixel') === 'pixel') { document.documentElement.dataset.gui = 'pixel'; document.write('<link rel="stylesheet" href="./pixel-page/page.css" />'); } } catch { /* no storage: the page stays as it is */ }

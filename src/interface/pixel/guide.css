@@ -72,12 +72,6 @@
   & .fg-rail[data-section=power] button[aria-current] { background: linear-gradient(#5a2413 0 0) 50% / calc(100% - 2 * var(--u)) calc(100% - 2 * var(--u)) no-repeat, linear-gradient(var(--p-gold) 0 0); }
   & .fg-rail[data-section=power] button[aria-current]::before { content: none; }
   @media (max-width: 46em) and (max-height: 39em) { & .fg-rail[data-section=power] img { width: 24px; height: 24px; } }
-  & .fg-rail[data-section=power] [src*='/flame'] { --face: url('./people/face-flame.webp'); }
-  & .fg-rail[data-section=power] [src*='/frost'] { --face: url('./people/face-frost.webp'); }
-  & .fg-rail[data-section=power] [src*='/mud'] { --face: url('./people/face-mud.webp'); }
-  & .fg-rail[data-section=power] [src*='/shadow'] { --face: url('./people/face-shadow.webp'); }
-  & .fg-rail[data-section=power] [src*='/spirit'] { --face: url('./people/face-spirit.webp'); }
-  & .fg-rail[data-section=power] [src*='/stratus'] { --face: url('./people/face-stratus.webp'); }
 
   /* The powers wear the medals of the match. */
   & .field-guide [src*='/ui/powers/'] { content: var(--medal); image-rendering: pixelated; object-fit: contain; border-radius: 0; filter: none; }
