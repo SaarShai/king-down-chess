@@ -3,6 +3,10 @@
   /* Sheets of one family: oak in the iron frame. The frame stands a little outside, so that it stays when the sheet scrolls. */
   & .kd-daily-scrim .kd-gauntlet-folio, & .kd-learn-scrim .kd-learn-complete { background: var(--px-oak); border: 0 solid transparent; border-image: var(--px-frame); border-image-outset: calc(3 * var(--u)); color: var(--p-cream); --ivory: var(--p-cream); --parchment: var(--p-cream); --silver: var(--p-tan); --honey: var(--p-gold); --hairline: #4a1f16; }
   & .kd-daily-scrim .kd-gauntlet-folio::after, & .kd-learn-scrim .kd-learn-complete::after { content: none; }
+  @supports (anchor-name: --a) {
+    & .kd-daily-scrim .kd-gauntlet-folio, & .kd-learn-scrim .kd-learn-complete { anchor-name: --kd-folio; border-image-source: none; }
+    & .kd-daily-scrim:has(.kd-gauntlet-folio)::after, & .kd-learn-scrim:has(.kd-learn-complete)::after { content: ''; position: absolute; z-index: 8; place-self: stretch; position-anchor: --kd-folio; inset: calc(anchor(top) - 3 * var(--u)) calc(anchor(right) - 3 * var(--u)) calc(anchor(bottom) - 3 * var(--u)) calc(anchor(left) - 3 * var(--u)); border: 0 solid transparent; border-image: var(--px-frame); pointer-events: none; }
+  }
   & :is(.kd-daily-scrim, .kd-learn-complete) .kd-button:not(.kd-gauntlet-primary) { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
   & :is(.kd-daily-scrim, .kd-learn-complete) .kd-button:not(.kd-gauntlet-primary):active { border-image: var(--px-plate-down); }
   & :is(.kd-daily-scrim, .kd-learn-complete) .kd-gauntlet-primary, & .play-game .kd-daily-next-puzzle { background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }

@@ -30,6 +30,7 @@
     }
   }
   @media (max-width: 46em) { & .field-guide:not([data-brief]) .fg-spread { padding-block: calc(9 * var(--u)) max(calc(6 * var(--u)), env(safe-area-inset-bottom)); } & .field-guide:not([data-brief]) .fg-spread:has(.fg-rail[data-section=power], [data-browse]) { padding-top: calc(6 * var(--u)); } }
+  @media (max-width: 46em) and (max-height: 660px) { & .field-guide:not([data-brief]) .fg-spread:has(.fg-more) .fg-detail-body { padding: calc(4 * var(--u)) calc(7 * var(--u)) calc(6 * var(--u)); } }
   @media (max-width: 46em) and (max-height: 39em) { & .field-guide:not([data-brief]) .fg-spread.fg-spread { padding-block: calc(7 * var(--u)) calc(5 * var(--u)); } }
   & .fg-copy, & .fg-plate { background: none; }
   & .fg-plate img, & .fg-rail img { filter: none; }
@@ -123,8 +124,8 @@
   & .fg-board [data-trace=true] { outline: var(--u) solid var(--p-gold); outline-offset: calc(-1 * var(--u)); }
   & .field-guide .fg-board button:focus-visible { outline: calc(2 * var(--u)) solid var(--edge-ink); outline-offset: calc(-2 * var(--u)); }
   & .fg-board[data-trying] { outline: 0; }
-  /* A small page has squares smaller than the drawn ring: there the edge of the square is red. */
-  @media (max-height: 660px) and (max-width: 46em) { & .fg-board [data-legal=true]:has(img)::after { width: auto; height: auto; inset: 0; background: none; border: calc(1.5 * var(--u)) solid #c8401c; } }
+  /* A small page has squares smaller than the drawn ring, a wide page has larger ones: there the edge of the square is red. */
+  @media ((max-height: 660px) and (max-width: 46em)) or (min-width: 46.01em) { & .fg-board [data-legal=true]:has(img)::after { width: auto; height: auto; inset: 0; background: none; border: calc(1.5 * var(--u)) solid #c8401c; } }
   & .fg-coord { color: var(--p-dark); }
   & .stone-tile[data-dark=true] .fg-coord { color: var(--p-cream); }
 

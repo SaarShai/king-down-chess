@@ -33,4 +33,10 @@
   & .crown-watch { background: none; border: 0 solid transparent; border-image: var(--px-plate); }
   & .crown-watch:is(:focus-visible, :hover) { border-color: transparent; }
   & .crown-watch::before { mask-image: none; background: url('./review/small-broken.webp') 50% 50% / calc(41 * var(--u)) auto no-repeat; inset: 0 auto 0 0; width: 40%; height: auto; }
+  /* A low page has one line for the door: the small fallen crown and the words. */
+  @container review (height < 266px) {
+    & .crown-watch { padding: 0 calc(6 * var(--u)) 0 calc(17 * var(--u)); white-space: nowrap; }
+    & .crown-watch::before { left: calc(5 * var(--u)); width: calc(9 * var(--u)); background: url('./review/stop-end.webp') 50% 50% / calc(9 * var(--u)) auto no-repeat; }
+    & .crown-watch .table-icon { display: none; }
+  }
 }
