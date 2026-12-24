@@ -212,7 +212,10 @@ export function releaseDriver(page, url, touch = false) {
     },
     async openSoloSetup() {
       await action(newGame); await setup.waitFor();
-      // The first-visit control reveals Powers and Cards.
+      // One fold holds the clock, the powers and the cards of a game against the Bot.
+      const options = setup.locator('.setup-options:not([open]) > summary');
+      if (await options.isVisible()) await action(options);
+      // The first-visit control of a game with a friend reveals Powers and Cards.
       const more = setup.locator('[data-focus="fold"]');
       if (await more.count()) await action(more);
     },
