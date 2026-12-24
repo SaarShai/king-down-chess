@@ -2,6 +2,7 @@ import { burst, ease, onFrame, pulse, reducedMotion, sound, Spring, tween, type 
 import { bindControls } from "./fx/controls";
 import { door } from "../motion/door";
 import { rise, sink } from "../motion/screens";
+import { hold } from "../motion/meet";
 import { pixel, poses, settle, unit, whole } from "../motion/play";
 
 // Interface motion: the owner's choices (runs/motion/decisions.md) with the values of runs/motion/motion-spec.md.
@@ -351,7 +352,7 @@ document.addEventListener('kd-before-close', event => {
   ghost.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
   Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
   scrim.className = 'shell-dialog-scrim'; scrim.setAttribute('aria-hidden', 'true'); document.body.append(scrim, ghost);
-  if (sink(ghost, () => ghost.remove())) { scrim.remove(); return; }
+  if (dialog.dataset.starts !== undefined && hold(ghost) || sink(ghost, () => ghost.remove())) { scrim.remove(); return; }
   const duration = ms(calm() ? '--dur-reduced-out' : '--dur-sheet-out');
   scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration, fill: 'forwards' });
   void ghost.animate(calm() ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'none' }, { transform: `translateY(${innerHeight - box.top}px)` }], { duration, easing: token('--ease-in3'), fill: 'forwards' }).finished.then(() => { ghost.remove(); scrim.remove(); }, () => { ghost.remove(); scrim.remove(); });

@@ -15,6 +15,7 @@ import { levelPill } from './level-pill';
 import './oak/rivals.css';
 import { ms } from './motion';
 import { chosenKing, faceOff } from '../motion/screens';
+import { kingsArrive } from '../motion/meet';
 import { at, burst, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
 import { previewRules, cardLocked, changeDraft, customSetupEnabled, DOUBLE_KINDS, FAIR_BAND_CARDS, kingChoices, rollBotKing, mvpOptions, mvpPanel, onlinePanelOptions, poolLetters, poolLocked, restorePanel, selectCard, selectPiece, shownKing, type GameOptions, type NewGameDraft, type PanelMemory } from './new-game';
 import { hasCards, hasPowers, onlineFailedLine, typeOfFlags, type GameType } from './saved';
@@ -871,12 +872,13 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       event.preventDefault(); event.stopPropagation();
     };
     document.addEventListener('click', swallow, true); setTimeout(() => document.removeEventListener('click', swallow, true), ms('--dur-sheet-in') + 300);
+    if (!battle) dialog.dataset.starts = '';
     try { shut(); await d.onStart(battle ? battleDraft(draft) : draft, accepted); } finally { starting = false; }
   }
   return {
     element: dialog,
     open(source) {
-      opener = source; draw(); dialog.showModal(); heading.focus();
+      opener = source; draw(); dialog.showModal(); heading.focus(); kingsArrive(table);
       if (resumeAction === 'link' || resumeAction === 'name') {
         const action = resumeAction;
         resumeAction = undefined;

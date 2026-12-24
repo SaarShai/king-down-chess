@@ -1,0 +1,64 @@
+/**
+ * New game: two kings face each other, and Start game never takes them away. The choices drop out of the picture, the kings
+ * step up to each other and VS lands between them. The match is laid out under that page; its window opens out of VS.
+ */
+import { POSE } from './times';
+import { pixel, poses, still, type Pose } from './play';
+import { door } from './door';
+import { drawn } from './screens';
+
+const all = (page: Element, parts: string) => [...page.querySelectorAll<HTMLElement>(parts)];
+const kings = (page: Element) => [...page.querySelectorAll<HTMLImageElement>('.setup-figure .king-portrait')];
+
+/** The page opens: the kings walk in from their sides and the choices come up. A press finds each control at its place. */
+export function kingsArrive(page: Element): void {
+  if (!pixel() || still()) return;
+  const pair = [...kings(page), ...all(page, '.setup-vs')];
+  for (const part of pair) part.style.visibility = 'hidden';
+  void Promise.all(kings(page).map(drawn)).then(() => {
+    for (const part of pair) part.style.removeProperty('visibility');
+    pair.forEach((part, i) => poses(part, i > 1 ? [{ y: 400 }, { y: 400 }, { y: -4 }] : [40, 16, 5].map((far, beat) => ({ x: far * (i ? 1 : -1), y: beat === 1 ? -2 : 0 }))));
+  });
+  for (const part of all(page, '.setup-controls, .setup-foot')) poses(part, [{ y: 7 }, { y: 2 }]);
+}
+
+export interface Meeting {
+  /** The match stands under the page: open the window. */
+  open(): Promise<void>;
+  /** The match does not come: the page goes. Nothing happens after `open`. */
+  end(): void;
+}
+let held: Meeting | undefined;
+/** The meeting that Start game left on the screen, once. */
+export const meeting = (): Meeting | undefined => { const now = held; held = undefined; return now; };
+
+/** `page` is the copy that stays when New game closes. False: the page has no such way out, and it leaves as before. */
+export function hold(page: HTMLElement): boolean {
+  const vs = page.querySelector<HTMLElement>('.setup-vs'), box = page.getBoundingClientRect();
+  if (!pixel() || still() || !vs || box.width < innerWidth || box.height < innerHeight) return false;
+  held?.end();
+  // The copy is inert, so a press goes through it: this takes the press until the match is there.
+  const shield = document.createElement('i'), since = performance.now();
+  shield.className = 'motion-shield'; shield.setAttribute('aria-hidden', 'true'); document.body.append(shield);
+  page.dataset.meets = '';
+  const down: Pose[] = [{ y: 6 }, { y: 40 }, { y: 130 }].map(pose => ({ ...pose, seen: true }));
+  for (const part of all(page, '.setup-head, .setup-seat-edit')) part.style.visibility = 'hidden';
+  for (const part of all(page, '.setup-controls, .setup-foot, .setup-mode')) { part.style.visibility = 'hidden'; poses(part, down); }
+  kings(page).forEach((king, i) => { const side = i ? 1 : -1; king.style.transform = `translateX(calc(${side * -3} * var(--u)))`; poses(king, [{ x: side * 6 }, { x: side * -2, y: -1 }]); });
+  poses(vs, [{ y: -14 }, { y: 1 }], { delay: POSE });
+  let state: 'waits' | 'opens' | 'over' = 'waits';
+  const over = () => { state = 'over'; shield.remove(); page.remove(); };
+  held = {
+    async open() {
+      if (state !== 'waits') return;
+      state = 'opens';
+      const left = since + 5 * POSE - performance.now();
+      if (left > 0) await new Promise(done => setTimeout(done, left));
+      shield.remove();
+      await door(page, vs, true);
+      over();
+    },
+    end() { if (state === 'waits') over(); },
+  };
+  return true;
+}

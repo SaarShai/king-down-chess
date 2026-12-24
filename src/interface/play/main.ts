@@ -23,6 +23,7 @@ import { matchBeam } from './beam';
 import { crownDown } from '../motion/crown';
 import { lookChange } from '../motion/look';
 import { watchMatch } from '../motion/match';
+import { meeting, type Meeting } from '../motion/meet';
 import { off, pixel } from '../motion/play';
 import { POSE, TIMES } from '../motion/times';
 import { armyGroups, pieceFinder } from './piece-finder';
@@ -1327,16 +1328,19 @@ function openNewGame(source: HTMLElement, opts: { opponent?: 'computer' | 'perso
       remember: value => { try { if (value) sessionStorage.setItem(PANEL_KEY, JSON.stringify(value)); else sessionStorage.removeItem(PANEL_KEY); } catch { /* The current panel still keeps its draft. */ } },
       replacement, rival: savedRival,
       onStart: async (draft, acceptedSave) => {
+        const met = meeting();
         await shell.closeLayer();
-        if (shell.route !== startRoute) return;
+        if (shell.route !== startRoute) { met?.end(); return; }
         if (replacement() !== acceptedSave) {
+          met?.end();
           if (startPlace === 'play') home();
           else announce('A saved game changed. Check before starting.');
           return;
         }
         if (battleAt(draft.game)) { startBattle(); return; }
         next = draft;
-        void start(undefined, undefined, draft);
+        if (met) { cue('impact', { volume: .6 }); pulse('heavy'); }
+        void start(undefined, undefined, draft, { met }).finally(() => met?.end());
       },
       onInvite: draft => {
         next = draft; beforeTry = null; ({ setup, level, sideChoice, options } = draft);
@@ -1459,9 +1463,11 @@ interface StartOptions {
   quick?: boolean; replaceRoute?: boolean; keepBoard?: boolean;
   /** How the armies take their places: the short entrance of a second try, or a march from the end of the battle. A battle has its entrance without it. */
   arrival?: 'short' | { from: Position; player: Color };
+  /** The two kings of New game still stand on the screen: the match opens between them, with no Versus card. */
+  met?: Meeting;
 }
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
-async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; crown?: typeof crown; finished?: { resigned: Color | null; at: number } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute, keepBoard, arrival }: StartOptions = {}) {
+async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; crown?: typeof crown; finished?: { resigned: Color | null; at: number } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute, keepBoard, arrival, met }: StartOptions = {}) {
   // Only the next step of an exercise may pass a start that still runs. It never comes from a button on Home.
   if (starting && (from || !(gauntletPrompt && screen?.dataset.seal && resumed))) return;
   const battle = gauntletActive ? gauntletOpen : -1;
@@ -1930,7 +1936,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (coachable() && !coach) { coach = createCoachHost(game, player, engine); if (botThinks) coach.hold(true); }
   });
   // Play vs Bot goes straight to the board. Custom games still introduce both kings and their powers.
-  const versus = !quick && !resumed && !arrangement && !trySpotlight && !gauntletActive ? versusCard(loaded) : null;
+  const versus = !quick && !met && !resumed && !arrangement && !trySpotlight && !gauntletActive ? versusCard(loaded) : null;
   const entryAnnouncement = announcement;
   if (fromHome) {
     starting = own;
@@ -1941,7 +1947,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       screen.style.visibility = ''; cells[cursor].focus({ preventScroll: true });
       if (finished) focusResult();
       if (quick && homeScreen?.dataset.table === 'cover') openGate(homeScreen, screen, calm() ? 0 : time(340));
-      else if (homeScreen) { if (!versus) await screenChange(homeScreen, screen, false, from); homeScreen.remove(); }
+      else if (homeScreen) { if (!versus && !met) await screenChange(homeScreen, screen, false, from); homeScreen.remove(); }
     } finally { if (starting === own) starting = 0; }
   } else if (!versus && !opening) cells[cursor].focus({ preventScroll: true });
   if (own !== generation) return;
@@ -1952,6 +1958,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     cells[cursor].focus({ preventScroll: true });
   }
   if (versus) await versus;
+  void met?.open();
   const press = arrives && own === generation && !fault ? await armiesArrive(own, arrival) : undefined;
   if (own === generation && !onlineActive && !ended) enteredAt = performance.now();
   if (own === generation && fault) focusFault();

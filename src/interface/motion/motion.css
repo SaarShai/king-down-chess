@@ -6,6 +6,11 @@
 .motion-rim { position: fixed; z-index: 11; inset: 0; pointer-events: none; contain: strict; }
 .motion-rim > i { position: absolute; inset: 0; background: #facd61; }
 .motion-rim > i + i { background: #33170e; }
+/* Start game: the page of the two kings stays over the match, and its window opens above it. */
+.shell-dialog-ghost[data-meets] ~ .motion-rim { z-index: 102; }
+.shell-dialog-ghost[data-meets] .setup-vs { color: #facd61; }
+.shell-dialog-ghost[data-meets] .setup-vs::before { content: ''; position: absolute; z-index: -1; inset: calc(50% - 8.5 * var(--u)); width: auto; height: auto; background: url('../pixel/parts/badge.webp') 50% / 100% 100% no-repeat; }
+.motion-shield { position: fixed; inset: 0; z-index: 102; }
 .motion-crown { position: fixed; z-index: 30; pointer-events: none; background: 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
 .play-result[data-uncrowned] .kd-paper-diorama::before { visibility: hidden; }
 .motion-grains { position: fixed; inset: 0; z-index: 30; pointer-events: none; contain: strict; }
@@ -24,7 +29,9 @@
 :root:not(#_#_#_#_)[data-gui=pixel]:not([data-moves=off]) {
   /* A dialog comes up from the edge below it in two steps, as the sheets of screens.ts. A question stands at once. */
   & .kd-dialog:not(.shell-dialog-ghost) { animation: motion-up 168ms step-end; }
-  & .kd-dialog.kd-confirm, & .kd-sheet, & .kd-toast { animation: none; }
+  /* The choices of New game drop past the button below them. */
+  & .shell-dialog-ghost[data-meets] .setup-body { overflow: clip; overflow-clip-margin: 100vh; min-height: 0; }
+  & .kd-dialog.kd-confirm, & .kd-sheet, & .kd-toast, & .kd-dialog.new-game-panel { animation: none; }
   &[data-motion=reduce] .kd-dialog { animation: none; }
   /* A page of the Guide or of Learn steps in from its side (leaf, road): no soft fade over it. */
   & .fg-detail-body { animation: none; }

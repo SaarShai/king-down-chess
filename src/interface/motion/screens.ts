@@ -72,8 +72,12 @@ export function heartLost(row: HTMLElement, left: number): void {
   }
 }
 
-/** The drawn picture of a king: the skin puts its own over the file of the page. */
-const drawn = (king: HTMLImageElement) => /url\("?([^")]+)"?\)/.exec(getComputedStyle(king).content)?.[1] ?? king.src;
+/** The picture of a king is here, or it took too long. The skin puts its own drawing over the file of the page. */
+export function drawn(king: HTMLImageElement): Promise<unknown> {
+  const picture = new Image();
+  picture.src = /url\("?([^")]+)"?\)/.exec(getComputedStyle(king).content)?.[1] ?? king.src;
+  return Promise.race([picture.decode().catch(() => {}), new Promise(done => setTimeout(done, 400))]);
+}
 const stages = (row: Element) => [...row.querySelectorAll('.setup-figure')];
 /**
  * New game: the king you chose walks up from his own side and faces the other. The king before him stays until the new
@@ -87,16 +91,15 @@ export function faceOff(row: Element): (swipe: number, wait?: number) => void {
     stages(row).forEach((stage, i) => {
       const king = stage.querySelector<HTMLImageElement>('.king-portrait'), old = before[i];
       if (!king || !old || king.src === old.src) return;
-      const side = swipe || (i ? 1 : -1), picture = new Image();
+      const side = swipe || (i ? 1 : -1);
       const come = () => {
         if (!old.isConnected || old.parentElement !== stage) return;
         old.remove(); king.style.removeProperty('visibility');
         if (pixel()) poses(king, [{ x: side * 9 }, { x: side * 3, y: -2 }], { delay });
-        else glide(king, 'rival', [{ transform: `translateX(${side * 26}px)`, opacity: .4 }, { transform: 'none', opacity: 1 }], { delay });
+        else glide(king, 'rival', [{ transform: `translateX(${side * 26}px)` }, { transform: 'none' }], { delay });
       };
       settle(old); stage.prepend(old); king.style.visibility = 'hidden';
-      picture.src = drawn(king);
-      void Promise.race([picture.decode().catch(() => {}), new Promise(done => setTimeout(done, 400))]).then(come);
+      void drawn(king).then(come);
     });
   };
 }
