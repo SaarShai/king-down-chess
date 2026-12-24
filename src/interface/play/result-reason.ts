@@ -198,7 +198,10 @@ function bestBlow(game: Match, turns: readonly Turn[], winner: Color, mine: bool
   leads.push(leadOf(game.pos, winner));
   const steps = turns.map((turn, i) => ({ turn: i, blow: turn.side === winner, left: leads[i + 1] - leads[i] }));
   const blows = steps.filter(step => step.blow && step.left > 0), answers = steps.filter(step => step.left < 0);
-  cancelReplies(blows, answers);
+  // A loss on time pairs a reply with the blows of the piece that it captured back first, as the loss pass does.
+  const stepsOf = (turn: number) => game.history.slice(turns[turn].start, turns[turn].end).map((_, i) => turns[turn].start + i);
+  cancelReplies(blows, answers, stays && ((blow, answer) => answer.turn > blow.turn && stepsOf(answer.turn).some(back => game.history[back].move.captures
+    .some(square => stepsOf(blow.turn).some(step => game.history[step].move.captures.length > 0 && capturedBack(game, step, back, square))))));
   // The match with its trades taken out: `path[i]` is the lead before turn i, `floor[i]` the least lead from there on.
   const path = [leads[0]];
   for (const step of steps) path.push(path[step.turn] + step.left);
