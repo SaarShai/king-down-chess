@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Game } from '../../game';
 import { POWERS_BALANCED } from '../../rules/rules';
-import { parseSq } from '../../rules/engine';
+import { parseSq, type PieceType } from '../../rules/engine';
 import { DraftTurn } from './turn';
 import { turnRows } from './turn-page';
 
@@ -28,4 +28,14 @@ it('lists a card that carries a piece under the card name, so Undo still has one
   expect(rows).toHaveLength(1);
   expect(rows![0].route).toMatch(/^Bishop f1 → [a-h][1-8]$/);
   expect(rows![0].name).not.toBe('Bishop');
+});
+
+it('lists a capture by a card and a piece that Salvation brings back', () => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [null, null], hands: [['Vault'], []] });
+  game.load(game.context.fromFen('7k/8/8/8/4n3/8/4P3/K3R3 w - - 0 1'));
+  const before = game.pos;
+  const jump = { from: parseSq('e1'), to: parseSq('e4'), captures: [parseSq('e4')], power: 'vault' as const };
+  const back = { from: parseSq('a1'), to: parseSq('a1'), captures: [], drop: 4 as PieceType, power: 'salvation' as const };
+  const rows = turnRows({ open: false, chain: false, canFinish: true, steps: [{ before, move: jump }, { before, move: back }] } as unknown as DraftTurn);
+  expect(rows).toMatchObject([{ name: 'Hop', route: 'Rook e1 × e4', victim: 'Knight' }, { name: 'Salvation', route: /back on a1$/ }]);
 });

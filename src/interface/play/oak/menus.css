@@ -499,8 +499,8 @@
     & .play-result-cause { text-wrap: balance; font-size: min(1.26rem, 5.6vw); }
     & .result-next .kd-button { font-size: min(1.46rem,6.5vw); }
     & .result-tools .kd-button { font-size: min(1.05rem,4.45vw); padding-inline: 6px; }
-    & .result-tools .play-result-try { flex: 1.5; }
-    & .result-tools .play-result-home { flex: .85; }
+    /* Equal plates under Rematch: a long label must never squeeze Home to one letter a line. */
+    & .result-tools > .kd-button { flex: 1 1 0; min-width: 0; }
     & .result-tools :is(.play-result-review,.play-result-try) .table-icon { display: none; }
   }
   @media (max-width: 370px) {

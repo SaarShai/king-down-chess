@@ -3313,7 +3313,7 @@ function openCard(res: Resource, words: string, locked = false) {
 }
 /** Your own card that cannot be played now, read with nothing else under way. */
 function lockedPage() {
-  return !!shown && !!notice && shown.side === player && shown.card != null && shown.subject.kind === 'card' && !armedResource() &&
+  return !!shown && !!notice && shown.side === player && shown.card != null && shown.subject.kind === 'card' && shown !== armedResource() &&
     !gauntletActive && !onlineActive && !ended && !thinking && !draft.length && !choice.length && !saveBlocked() && !scrollOpen &&
     (form !== 'compact' || screen.dataset.layout === 'portrait');
 }
@@ -3497,7 +3497,8 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     return;
   }
   // A card that cannot be played now opens the same way: its rule above, the reason and Close beside the buttons.
-  if (!spell && lockedPage()) { openCard(shown!, shown!.short, true); return; }
+  // Another card may stay armed under it: the slip then names both and Cancel still clears the armed one.
+  if (lockedPage()) { openCard(shown!, shown!.short, true); return; }
   // Once no more steps are possible, the draft can borrow the locked hand.
   // Keep checks, exceptional instructions and puzzle prompts in their own reader.
   if (draft.length && !onlineActive && !gauntletActive && !trySpotlight && !ended && !thinking &&

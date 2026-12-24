@@ -10,22 +10,25 @@ export function turnRows(turn: DraftTurn) {
   if (turn.open || turn.chain || !turn.canFinish || turn.steps.length > 2) return;
   const rows = [];
   for (const { before, move } of turn.steps) {
+    const from = sqName(move.from), to = sqName(move.to);
+    if (move.power === 'salvation' && move.drop != null && !move.captures.length) {
+      rows.push({ move, before, name: spentName(move), route: pieces[move.drop].name + ' back on ' + to });
+      continue;
+    }
     const actor = before.board[move.from];
     if (!actor || move.promo || move.drop || move.shove || move.castle || move.swap || move.via) return;
-    const from = sqName(move.from), to = sqName(move.to);
     const name = pieces[typeOf(actor)].name;
     if (move.power === 'ward' || move.power === 'freeze') {
       rows.push({ move, before, name: spentName(move), route: name + ' on ' + from });
-    } else if (move.power) {
-      // A card that only carries a piece to another square reads like a move under the card's name.
-      if (!RELOCATIONS.has(move.power) || move.captures.length || move.to === move.from) return;
-      rows.push({ move, before, name: spentName(move), route: `${name} ${from} → ${to}` });
-    } else {
-      const capture = move.captures[0];
-      if (move.captures.length > 1 || (capture != null && capture !== move.to)) return;
-      const victim = capture == null ? '' : pieces[typeOf(before.board[capture])].name;
-      rows.push({ move, before, name, route: from + (victim ? ' × ' : ' → ') + to, victim });
+      continue;
     }
+    // A card that only carries a piece, or takes on its landing square, reads like a move under the card's name.
+    if (move.power && (!RELOCATIONS.has(move.power) || move.to === move.from)) return;
+    const capture = move.captures[0];
+    if (move.captures.length > 1 || (capture != null && capture !== move.to)) return;
+    const victim = capture == null ? '' : pieces[typeOf(before.board[capture])].name;
+    const route = (move.power ? name + ' ' : '') + from + (victim ? ' × ' : ' → ') + to;
+    rows.push({ move, before, name: move.power ? spentName(move) : name, route, victim });
   }
   return rows;
 }
