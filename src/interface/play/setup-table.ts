@@ -120,6 +120,10 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   let unfolded = false;
   // A rival with a power turns Powers on for both sides: say so once, in one short line (lead, 24 December).
   let poweredByRival = false;
+  // The plain rival that stood before a powered rival turned Powers on: going back to it turns them off again.
+  let plainRival: { king: KingName; choice: KingChoice | undefined } | null = null;
+  /** With Cards on, a king without an always-on power cannot play: it stays greyed, with this reason, and is not chosen. */
+  const noCards = (king: KingName) => hasCards(draft.setup) && !kingChoices('both').some(k => k.king === king) ? 'Not with cards. Turn Cards off to face this king.' : '';
   const setOptions = (change: Partial<GameOptions>) => edit({ options: { ...draft.options, ...change } });
   const edit = (change: Parameters<typeof changeDraft>[1]) => {
     cancelPerson();
@@ -203,11 +207,20 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     own: () => openChoice('king', match.querySelector<HTMLElement>('[data-focus="king"]')!),
     pick: (king, power) => {
       botRandom = false;
-      // Some kings bring a power that is a card. Such a match has no cards.
-      const cards = hasCards(draft.setup) && kingChoices('both').some(k => k.king === king);
+      // No switch changes alone: with Cards on, a king that cannot play with cards is refused (greyed in the row).
+      if (noCards(king)) return;
+      const cards = hasCards(draft.setup);
+      // Back to the plain rival that stood before: Powers go off again, as they were.
+      if (poweredByRival && plainRival && king === plainRival.king && !power) {
+        const { choice } = plainRival;
+        poweredByRival = false; plainRival = null;
+        edit({ setup: typeOfFlags(false, cards), options: { ...draft.options, opponentKing: choice } });
+        draw();
+        return;
+      }
       const legal = kingChoices(cards ? 'both' : 'powers').filter(k => k.king === king);
       if (!legal.length) return;
-      if (!hasPowers(draft.setup)) poweredByRival = true;
+      if (!hasPowers(draft.setup)) { poweredByRival = true; plainRival = { king: draft.game.rules.kings[draft.player ^ 1]?.king ?? PLAIN_KINGS[1], choice: draft.options.opponentKing }; }
       edit({ setup: typeOfFlags(true, cards), options: { ...draft.options, opponentKing: legal.find(k => k.power === power) ?? legal[0] } });
       draw();
     },
@@ -274,7 +287,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   }
   function setFeatures(names: readonly ('powers' | 'cards')[], on: boolean) {
     const powers = names.includes('powers'), cards = names.includes('cards'), before = shownKing(draft.setup, draft.options.king);
-    if (powers) poweredByRival = false;
+    if (powers) { poweredByRival = false; plainRival = null; }
     const options = cards && on ? { ...draft.options, cardPool: custom ? DEAL_CARDS : FAIR_BAND_CARDS } : draft.options;
     edit({ options, setup: typeOfFlags(powers ? on : hasPowers(draft.setup), cards ? on : hasCards(draft.setup)) });
     draw();
@@ -350,6 +363,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
         king: theirs?.king ?? PLAIN_KINGS[1], power: theirs?.power ?? null, own: kings[draft.player]?.king ?? PLAIN_KINGS[0],
         choices: king => { const all = kingChoices('powers').filter(k => k.king === king), both = hasCards(draft.setup) ? kingChoices('both').filter(k => k.king === king) : []; return both.length ? both : all; },
         effect: power => seatEffect[power].replace('your', 'its'),
+        off: noCards,
       });
     }
     // Cards can rule out a king that the player chose, for either side. The choice returns when cards go off.
@@ -359,9 +373,9 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       return chosen && draft.setup === 'both' && (chosen.king !== now.king || chosen.power !== now.power) ? { from: label(chosen, side), to: label(now, side) } : undefined;
     };
     const ownSwap = swapped(draft.options.king, mine), botSwap = friend ? undefined : swapped(draft.options.opponentKing, mine ^ 1), one = ownSwap ?? botSwap;
-    const yours = draft.game.rules.kings[draft.player];
+    const yours = draft.game.rules.kings[draft.player], theirs = draft.game.rules.kings[draft.player ^ 1];
     swap.textContent = ownSwap && botSwap ? panelText.changedKings(ownSwap.to, botSwap.to) : one ? panelText.changedKing(one.from, one.to)
-      : poweredByRival && !friend && yours && hasPowers(draft.setup) ? `Powers on. Your ${kingLabel(yours.king, draft.player)} has ${POWER_NAME[yours.power]}.` : '';
+      : poweredByRival && !friend && yours && theirs && hasPowers(draft.setup) ? `${kingLabel(theirs.king, (draft.player ^ 1) as Color)} needs Powers, so Powers are on. Your ${kingLabel(yours.king, draft.player)} has ${POWER_NAME[yours.power]}.` : '';
     swap.id = 'setup-king-change';
     if (friend && ownSwap) match.firstElementChild!.setAttribute('aria-describedby', `setup-own-king setup-own-power ${swap.id}`);
     if (friend && botSwap) match.lastElementChild!.setAttribute('aria-describedby', `setup-opponent-king setup-opponent-power ${swap.id}`);
