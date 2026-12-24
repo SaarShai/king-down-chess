@@ -1,21 +1,17 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import atlas from '../atlas.json';
 import { blowsOf, CastPlayer, FALL_BREAK_MS, FALL_MS, Reel, walkAt, walkOf, type CastSheet } from './clips';
-import { castText, castWhole } from './load';
+import { castArt, castWhole } from './load';
 
-const FOLDER = new URL('./sheets/', import.meta.url), sheets = readdirSync(FOLDER).filter(f => f.endsWith('.png')).map(file => {
-  const bytes = new Uint8Array(readFileSync(new URL(file, FOLDER))), view = new DataView(bytes.buffer, bytes.byteOffset), width = view.getUint32(16), height = view.getUint32(20), data: Uint8Array[] = [];
-  for (let at = 8; at < bytes.length;) { const size = view.getUint32(at); if (String.fromCharCode(...bytes.subarray(at + 4, at + 8)) === 'IDAT') data.push(bytes.subarray(at + 8, at + 8 + size)); at += size + 12; }
-  const rows = inflateSync(Buffer.concat(data)), numbers = new Uint8Array(width * height);
-  for (let y = 0; y < height; y++) { expect(rows[y * (width + 1)]).toBe(0); numbers.set(rows.subarray(y * (width + 1) + 1, (y + 1) * (width + 1)), y * width); }
-  return { name: file.slice(0, -4), size: bytes.length, art: { sheet: castText(bytes), width, height, numbers } };
-});
+const FOLDER = new URL('./sheets/', import.meta.url), sheets = await Promise.all(readdirSync(FOLDER).filter(f => f.endsWith('.png')).map(async file => {
+  const bytes = new Uint8Array(readFileSync(new URL(file, FOLDER)));
+  return { name: file.slice(0, -4), size: bytes.length, bytes, art: await castArt(bytes) };
+}));
 const sheetOf = (name: string) => sheets.find(s => s.name === name)!.art.sheet;
 const run = (player: CastPlayer, ms: number, look: (at: number) => void = () => {}, step = 1000 / 60) => { for (let t = 0; t < ms; t += step) { player.update(step); look(t + step); } };
 
-describe.each(sheets)('the sheet of $name', ({ name, art, size }) => {
+describe.each(sheets)('the sheet of $name', ({ name, art, size, bytes }) => {
   const { sheet } = art;
   it('is whole, small, and stands as the approved drawing does', () => {
     expect(castWhole(art)).toBe(true);
@@ -27,6 +23,7 @@ describe.each(sheets)('the sheet of $name', ({ name, art, size }) => {
     const numbers = art.numbers.slice(); numbers[7] = sheet.codes;
     expect(castWhole({ ...art, numbers })).toBe(false);
   });
+  it('is refused when half of the file is missing', () => expect(castArt(bytes.slice(0, size / 2))).rejects.toThrow());
   it.each([[320, 295], [360, 324], [242, 250], [198, 162]])('strikes in %i ms and is on the square in %i ms', (lead, follow) => {
     const player = new CastPlayer(sheet), attack = sheet.marks.attack!, still = !attack.contact?.length;
     if (!player.strike(lead, follow, 0, still)) return expect(sheet.clips.attack).toBeUndefined();

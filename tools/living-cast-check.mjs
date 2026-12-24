@@ -5,6 +5,7 @@
 //   --kings Frost:Freeze,Mud:March   with these kings and powers
 //   --flat   on the flat board of a device without WebGL 2
 //   --signs  in place of the match: films of a chosen figure, a check, a mate and the board at rest (needs --only on)
+//   --still   in place of the match: how often the board is drawn when nobody plays, in 20 s and after 90 s
 //   --fail lost|late   the sheets never come, or come 5 s late: the match must go on with the still figures
 // It counts page errors and requests, compares the length of every turn and where every figure stands after it.
 // The clock of the page is the script's own, so the times are the game's and not this machine's.
@@ -14,7 +15,7 @@ import sharp from 'sharp';
 const FRESH = process.env.FRESH ?? '/Users/za/Documents/king down (fresh)', TREE = new URL('..', import.meta.url).pathname.split('/').map(decodeURIComponent).join('/').replace(/\/$/, '');
 process.env.KD_METAL ??= '1';
 const T = await import(`${FRESH}/runs/thousand/kit/staging.mjs`), { P } = T;
-const { values: a } = parseArgs({ options: { url: { type: 'string', default: 'http://127.0.0.1:5614/' }, view: { type: 'string', default: 'both' }, engine: { type: 'string', default: 'chromium' }, out: { type: 'string', default: '/tmp/living-cast' }, film: { type: 'string', default: '' }, fail: { type: 'string', default: '' }, only: { type: 'string', default: '' }, kings: { type: 'string', default: '' }, flat: { type: 'boolean', default: false }, signs: { type: 'boolean', default: false }, set: { type: 'string', default: '' }, step: { type: 'string', default: '34' } } });
+const { values: a } = parseArgs({ options: { url: { type: 'string', default: 'http://127.0.0.1:5614/' }, view: { type: 'string', default: 'both' }, engine: { type: 'string', default: 'chromium' }, out: { type: 'string', default: '/tmp/living-cast' }, film: { type: 'string', default: '' }, fail: { type: 'string', default: '' }, only: { type: 'string', default: '' }, kings: { type: 'string', default: '' }, flat: { type: 'boolean', default: false }, signs: { type: 'boolean', default: false }, still: { type: 'boolean', default: false }, set: { type: 'string', default: '' }, step: { type: 'string', default: '34' } } });
 export const FEN = 'l3k1q1/6p1/1r3p2/s3p3/3S4/N7/PP1L2OP/R3K2R w KQ - 0 9';
 export const LINE = ['Sd4xe5xf6', 'g7xf6', 'Ld2-d5', 'Sa5-b4', 'Ld5xg8', 'Sb4xa3xa2xa1', 'Ke1-e2', 'La8xg2', 'Rh1-f1', 'Rb6xb2'];
 const bare = (row4, row5 = '8', side = 'w') => `4k3/8/8/${row5}/${row4}/8/8/4K3 ${side} - - 0 9`;
@@ -61,7 +62,11 @@ async function match(browser, view, on) {
   if (on && !a.fail) for (let i = 0, last = -1; i < 60; i++) { const n = (await lives()).living; if (n && n === last && i > 6) break; last = n; await page.waitForTimeout(120); await P.advance(page, 300); }
   const living = await lives(), turns = [], films = a.film === 'all' ? plies.map((_, i) => i + 1) : a.film.split(',').filter(Boolean).map(Number);
   await page.screenshot({ path: `${a.out}/${view}-${on ? 'on' : 'off'}-rest.png` });
-  if (a.signs) {
+  if (a.still) {
+    const drawn = () => page.evaluate(() => globalThis.__kdPaperBoard.scene.renderer.info.render.frame), wait = async s => { const from = await drawn(); for (let i = 0; i < s * 5; i++) await P.advance(page, 200); return await drawn() - from; };
+    const first = await wait(20); await wait(70); const away = await wait(20);
+    turns.push({ lan: `drawings at rest in 20 s: ${first}, after 90 s alone: ${away}`, ms: 0, stands: '' });
+  } else if (a.signs) {
     const film = async (name, squares, ms, act) => {
       const box = await page.evaluate(squares => { const H = globalThis.__kdPaperBoard, p = squares.map(s => H.screenOf(s, 0)), w = Math.abs(H.screenOf(1).x - H.screenOf(0).x); return { x: Math.min(...p.map(v => v.x)) - w * .8, y: Math.min(...p.map(v => v.y)) - w * 1.3, r: Math.max(...p.map(v => v.x)) + w * .8, b: Math.max(...p.map(v => v.y)) + w * .5 }; }, squares);
       const clip = { x: Math.max(0, Math.floor(box.x)), y: Math.max(0, Math.floor(box.y)), width: Math.ceil(box.r - box.x), height: Math.ceil(box.b - box.y) }, pictures = [];

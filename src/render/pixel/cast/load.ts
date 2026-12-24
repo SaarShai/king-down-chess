@@ -8,15 +8,22 @@ const urls = Object.fromEntries(Object.entries(import.meta.glob<string>('./sheet
 export interface CastArt { sheet: CastSheet; width: number; height: number; numbers: Uint8Array<ArrayBuffer> }
 export const castNames = () => Object.keys(urls);
 
-/** The figure's own text in its picture. */
-export function castText(file: Uint8Array): CastSheet {
-  const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+/** The movements and the colour numbers of a sheet. The numbers come straight from the file: a browser that draws a grey
+ *  picture may change them (Safari gives grey another profile). The copy tool writes one grey byte for each pixel, unfiltered. */
+export async function castArt(file: Uint8Array<ArrayBuffer>): Promise<CastArt> {
+  const view = new DataView(file.buffer, file.byteOffset, file.byteLength), packed: Uint8Array<ArrayBuffer>[] = []; let sheet: CastSheet | undefined, width = 0, height = 0;
   for (let at = 8; at + 12 <= file.length;) {
     const size = view.getUint32(at), type = String.fromCharCode(...file.subarray(at + 4, at + 8)), body = file.subarray(at + 8, at + 8 + size);
-    if (type === 'tEXt' && String.fromCharCode(...body.subarray(0, 5)) === 'cast\0') return JSON.parse(new TextDecoder().decode(body.subarray(5))) as CastSheet;
+    if (type === 'IHDR') { width = view.getUint32(at + 8); height = view.getUint32(at + 12); if (body[8] !== 8 || body.subarray(9, 13).some(Boolean)) throw new Error('not a grey picture'); }
+    if (type === 'tEXt' && String.fromCharCode(...body.subarray(0, 5)) === 'cast\0') sheet = JSON.parse(new TextDecoder().decode(body.subarray(5))) as CastSheet;
+    if (type === 'IDAT') packed.push(body);
     at += size + 12;
   }
-  throw new Error('no movements in the picture');
+  if (!sheet) throw new Error('no movements in the picture');
+  const rows = new Uint8Array(await new Response(new Blob(packed).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()), numbers = new Uint8Array(width * height);
+  if (rows.length !== (width + 1) * height) throw new Error('a short picture');
+  for (let y = 0; y < height; y++) { const at = y * (width + 1); if (rows[at]) throw new Error('a filtered picture'); numbers.set(rows.subarray(at + 1, at + 1 + width), y * width); }
+  return { sheet, width, height, numbers };
 }
 /** Every number has a colour and every cell is in the picture, or the sheet is not used. */
 export function castWhole({ sheet, width, height, numbers }: CastArt): boolean {
@@ -29,14 +36,7 @@ export function castWhole({ sheet, width, height, numbers }: CastArt): boolean {
 async function read(url: string): Promise<CastArt> {
   const answer = await fetch(url, { priority: 'low' } as RequestInit);
   if (!answer.ok) throw new Error(`${answer.status} ${url}`);
-  const blob = await answer.blob(), sheet = castText(new Uint8Array(await blob.arrayBuffer()));
-  // Grey is the number itself: no colour profile and no mixing with a clear ground may touch it.
-  const image = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), { width, height } = image;
-  const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
-  const g = canvas.getContext('2d', { willReadFrequently: true })!; g.drawImage(image, 0, 0); image.close();
-  const { data } = g.getImageData(0, 0, width, height), numbers = new Uint8Array(width * height);
-  for (let i = 0; i < numbers.length; i++) numbers[i] = data[i * 4];
-  const art = { sheet, width, height, numbers };
+  const art = await castArt(new Uint8Array(await answer.arrayBuffer()));
   if (!castWhole(art)) throw new Error(`a wrong sheet: ${url}`);
   return art;
 }
