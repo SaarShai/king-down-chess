@@ -30,6 +30,8 @@
   /* The press: down in the same frame, one whole pixel, with the drawn face for "down". The way up is in press.ts. */
   & :is(.kd-button, .kd-x, .home-quick, .home-card, .list-row, .home-game-row, .menu-preferences summary) { --deep: var(--u); transition: none; }
   & .kd-button[data-press], & .home-quick[data-press] .play-gold, & .home-card[data-press] .home-resume-cta { --press: 1; filter: none; }
+  /* Down, the gold plate keeps its dark ink: the words can change under the finger. */
+  & .play-game .play-turn-buttons > .kd-button[data-kind=main][data-press] { color: #33170e; }
   & [data-press]:not(.kd-switch) { translate: 0 var(--u); filter: none; }
   & .home-quick[data-press] { translate: none; }
   & .play-game .play-turn-buttons > .kd-button[data-press]::before, & .play-game .play-turn-slip .kd-button[data-press]::before { border-image: var(--px-plate-down); }
