@@ -8,23 +8,23 @@ const HOLD = 500; // ms
 export function watchPieceHold(board: HTMLElement, inspect: (target: HTMLElement) => ((picked?: number) => void) | undefined, answer?: () => void) {
   let down: PointerEvent | undefined;
   let held: { square?: number } | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const reset = () => { clearTimeout(timer); down = held = undefined; };
+  let timer: ReturnType<typeof setTimeout> | undefined, answered = false;
+  const reset = () => { clearTimeout(timer); answered = false; down = held = undefined; };
   board.addEventListener('pointerdown', event => {
     reset();
     if (!event.isPrimary || event.button !== 0) return;
     down = event;
-    if (answer) timer = setTimeout(answer, HOLD);
+    if (answer) timer = setTimeout(() => { answered = true; answer(); }, HOLD);
   }, true);
   board.addEventListener('pointermove', event => {
     if (down && (event.pointerId !== down.pointerId || pastTap(down, event))) reset();
   }, true);
   board.addEventListener('pointercancel', reset, true);
   board.addEventListener('pointerup', event => {
-    const press = down;
+    const press = down, long = answered; // the answer and the Guide always go together
     reset();
     if (!press || press.pointerId !== event.pointerId || pastTap(press, event)
-      || event.timeStamp - press.timeStamp < HOLD || !(press.target instanceof HTMLElement)) return;
+      || !long && event.timeStamp - press.timeStamp < HOLD || !(press.target instanceof HTMLElement)) return;
     const target = press.target, show = inspect(target);
     if (!show) return;
     // The painted board uses the grid. The 3D picker can hit a taller figure in front of

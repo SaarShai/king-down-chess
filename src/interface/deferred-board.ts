@@ -19,6 +19,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
   let motion: [Pace, boolean | null | undefined] | undefined, flipped: boolean | undefined, skin: string | undefined;
   let position: [Position, GameRules | undefined] | undefined, rules: GameRules | undefined;
   let symbols: [((piece: number) => HTMLImageElement) | undefined] | undefined, highlights: Highlights | undefined, marks: PlainMarks | undefined;
+  let held: number | null = null;
   let selection: [number | null, number[] | undefined, number[] | undefined] | undefined, arrival: [Map<number, number>, number | undefined, number | undefined] | undefined;
   let paused = false, coordinates: boolean | undefined;
   let yielded: number | undefined;
@@ -36,6 +37,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     if (highlights) b.highlight(highlights);
     if (marks) b.mark(marks);
     if (selection) b.select(...selection);
+    if (held != null) b.hold?.(held);
     if (arrival) b.arrive(...arrival);
     if (paused) b.pause();
   }
@@ -97,7 +99,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     setPosition(next, context) {
       if (context) rules = context;
       position = [structuredClone(next), context ?? rules];
-      effects.clear(); highlights = undefined; selection = undefined; yielded = undefined;
+      effects.clear(); highlights = undefined; selection = undefined; held = null; yielded = undefined;
       inner?.setPosition(next, context);
     },
     async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
@@ -128,6 +130,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     highlight(h) { highlights = h; inner?.highlight(h); },
     mark(m) { marks = m; inner?.mark(m); },
     select(square, targets, captures) { selection = [square, targets, captures]; inner?.select(square, targets, captures); },
+    hold(square) { held = square; inner?.hold?.(square); },
     arrive(delays, ms, rise) { arrival = inner ? undefined : [delays, ms, rise]; inner?.arrive(delays, ms, rise); },
     dispose() { disposed = true; inner?.dispose(); inner = undefined; },
     flip(black) { flipped = black; inner?.flip(black); },

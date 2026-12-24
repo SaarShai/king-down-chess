@@ -833,6 +833,17 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   function clearSelectionLift() {
     if (liftedCard) { liftedCard.piece.setLift(0); liftedCard = null; }
   }
+  let waiting: number | null = null, waits: Card | null = null;
+  /** The piece of a staged move hovers until End turn: then it lands, with its settle and its dust. */
+  function applyWait() {
+    const card = waiting == null || busy || symbols || stillBoard() ? null : cards.get(waiting) ?? null, before = waits;
+    waits = card;
+    if (before && before !== card) {
+      before.piece.setWait?.(false);
+      if (waiting == null && !busy && motionOn()) { before.piece.triggerLandingSettle?.(1); scene.pulseTileDip(before.piece.square); juice('landing-dust', { toSquare: before.piece.square }); }
+    }
+    card?.piece.setWait?.(true);
+  }
   function applySelection(force = false) {
     const k = JSON.stringify(selection);
     if (busy || (!force && k === shownSelection)) return;
@@ -1066,7 +1077,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   }
 
   async function animate(before: Position, action: Move, sound: ReturnType<typeof moveSound>, own: number, combo = 0): Promise<void> {
-    clearSelectionLift();
+    clearSelectionLift(); applyWait();
     const live = () => own === generation && !skipped && !disposed;
     const fx = () => motionOn() && !reduced;
     const mover = cards.get(action.from);
@@ -1536,7 +1547,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     for (const end of [...skips]) end();
     skips.clear();
     vfx.clear(); scene.clearHitStop(); decrees.stage?.skip();
-    if (options.liveInput && busy) { generation++; busy = false; syncPieces(true); syncEffects(false); applySelection(true); }
+    if (options.liveInput && busy) { generation++; busy = false; syncPieces(true); syncEffects(false); applySelection(true); applyWait(); }
     else if (busy) layFallen();   // a cut fall ends flat, with no motion
   }
   /** A context that stays lost for 3 s on a visible page goes to the host. A hidden page waits: a phone restores the context when the page comes back. */
@@ -1654,7 +1665,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           clearTimeout(timer);
         }
         return { durationMs, blockedMs: performance.now() - start, skipped: skipped || own !== generation };
-      } finally { releaseSheets(); if (own === generation) { busy = false; applySelection(true); } }
+      } finally { releaseSheets(); if (own === generation) { busy = false; applySelection(true); applyWait(); } }
     },
     showEffect(kind, square, turns = 1) {
       if (!position?.board[square] || !Number.isInteger(turns) || turns < 1) throw new Error('A mark needs a piece and a positive turn count.');
@@ -1703,6 +1714,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       selection = [square, targets, captures]; applySelection();
       if (immovableTap) shudderPiece(square!);
     },
+    hold(square) { if (square !== waiting) { waiting = square; applyWait(); } },
     crown: (square, act, still) => crown(square, act, 0, still),
     arrive(delays, ms = 900) {
       if (!delays.size) { scene.setReducedMotion(true); void scene.arrive(null, 1); scene.setReducedMotion(reduced); return; }

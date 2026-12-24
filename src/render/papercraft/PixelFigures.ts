@@ -302,6 +302,9 @@ class PixelFigures implements PixelStage {
   }
 }
 
+/** A drawn figure moves in poses: 84 ms each. */
+const ALOFT = 3, POSE = 84;
+
 interface Swing {
   key: string; side: number; mirror: number; offsetZ: number; to: THREE.Vector3; stationary: boolean;
   lead: number; follow: number; landed: boolean; time: number;
@@ -322,6 +325,9 @@ class Figure extends AnimatedPaperPiece implements Fighter {
   stepping?: number;
   direction = 1;
   settle = 0;
+  /** Whole art pixels over its square while its move waits, and the time since it left the ground. */
+  private aloft = 0;
+  private wait?: number;
   down = false;
   /** What a king does with his crown, in milliseconds at the normal pace. A rate of 0 has its own driver. */
   act?: { kind: CrownAct; ms: number; rate: number };
@@ -417,6 +423,12 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     this.requestRender();
   }
 
+  override setWait(on: boolean) {
+    if (on === (this.wait !== undefined)) return;
+    this.wait = on ? 0 : undefined; this.aloft = 0;
+    this.requestRender();
+  }
+
   override triggerLandingSettle(strength = 1) {
     if (!this.reducedMotion) { this.settle = 90 + 28 * strength; this.requestRender(); }
   }
@@ -434,6 +446,8 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     const moving = super.update(dt);
     if (this.settle > 0) this.settle = Math.max(0, this.settle - dt * 1000);
     if (this.fall) this.fall.ms += dt * 1000 * this.fall.rate;
+    const climbs = this.wait !== undefined && this.aloft < ALOFT;
+    if (climbs) { this.aloft = Math.min(ALOFT, Math.floor((this.wait! += dt * 1000) / POSE)); this.requestRender(); }
     const act = this.act, acting = !!act?.rate;
     // Another movement ends a pose. The crowning waits until he stands.
     if (acting && !HELD.has(act.kind) && (this.swing || this.stepping !== undefined)) this.act = undefined;
@@ -444,7 +458,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
       this.requestRender();
     }
     const swing = this.swing;
-    if (!swing) return moving || acting || this.settle > 0;
+    if (!swing) return moving || acting || climbs || this.settle > 0;
     swing.time += dt * 1000;
     if (swing.landed && swing.time >= swing.follow) this.swing = undefined;
     this.requestRender();
@@ -508,6 +522,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     // Whole art pixels share the lattice of the drawn ground, which counts from the lower left corner.
     const cell = Number.isInteger(zoom) ? zoom : 1;
     let x = Math.round((p.x+1)*width/2/cell)*cell, y = Math.round((p.y+1)*height/2/cell)*cell;
+    if (!swing && !fall) y += this.aloft * zoom;
     if (fall) { x += Math.round((5*flash + 4*broken)*fall.x*zoom); y += Math.round((3*flash*fall.y + 3*broken)*zoom); }
     const px = down ? h/2 : side < 0 ? w-pivot : pivot;
     const left = x-Math.round(px*zoom), bottom = y-Math.round((down ? 0 : below)*zoom);

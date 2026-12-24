@@ -880,6 +880,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.wake();
   }
   setLift(worldUnits: number): void { this.lift.set(worldUnits); this.wake(); }
+  setWait(on: boolean): void { this.setLift(on ? .1 * TILE_SIZE : 0); }
   setLean(rx: number, rz = 0): void { this.lean.set(rx); this.rock.set(rz); this.wake(); }
   /** The square's centre on the board top; the fold line sits FOOT_OFFSET_Z toward the camera. */
   setWorldPos(x: number, y: number, z: number): void {
