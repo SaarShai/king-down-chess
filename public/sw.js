@@ -129,7 +129,9 @@ const STYLE_FILES = {
   'kingdown-keep-classic': [...PAINTED_ART, ...ALLOWLIST.filter(file => file === 'interface/stone-refined-light.webp')],
 };
 /** The painted art of Paper and Painted from an older cache of this site. An open tab of an older page does not ask for
- *  it, so a Paper player who goes offline right after an update keeps the stills. It only adds public files. */
+ *  it, so a Paper player who goes offline right after an update keeps the stills. The names have no content hash: each
+ *  copy is checked against the server (a 304 keeps it, new bytes replace it); with no answer the old copy stays. It only
+ *  adds public files. */
 async function carryStyleArt(cache) {
   try {
     const files = [...new Set([...STYLE_FILES['kingdown-keep-paper'], ...STYLE_FILES['kingdown-keep-classic']])];
@@ -141,7 +143,14 @@ async function carryStyleArt(cache) {
         const request = new Request(new URL(file, START)), key = publicKey(request);
         if (!key || await cache.match(key, { ignoreVary: true })) continue;
         const hit = await old.match(key, { ignoreVary: true });
-        if (hit && cacheable(request, hit)) await cache.put(key, hit);
+        if (!hit || !cacheable(request, hit)) continue;
+        let kept = hit;
+        try {
+          const tag = hit.headers.get('ETag');
+          const answer = await fetch(tag ? new Request(request, { headers: { 'If-None-Match': tag }, cache: 'no-store' }) : new Request(request, { cache: 'reload' }));
+          if (answer.status !== 304 && cacheable(request, answer)) kept = answer;
+        } catch { /* No answer: the old copy is better than none. */ }
+        await cache.put(key, kept);
       }
     }
   } catch { /* A page asks for the art again (kingdown-keep-paper). */ }

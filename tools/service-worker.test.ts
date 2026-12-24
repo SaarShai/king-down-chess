@@ -878,14 +878,38 @@ it('carries the painted art of Paper and Painted from the older cache at the ins
   const still = 'ui/pieces/ogre-w.webp', skin = 'interface/stone-refined-light.webp', other = 'ui/cards/burn.webp';
   const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...files, still, skin, other])};`)
     .replace('const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(files.filter(file => file !== 'index.html' && !file.startsWith('audio/')))};`);
+  const face = 'ui/card-faces/burn.webp', fresh = 'ui/pieces/king-frost-b.webp';
+  const script2 = script.replace(JSON.stringify([...files, still, skin, other]), JSON.stringify([...files, still, skin, other, face, fresh]));
   const caches = storage(), old = await caches.open('kingdown-old');
-  for (const file of [still, other, 'ui/pieces/not-listed.webp']) old.entries.set(url(file), response(url(file)));
-  const w = worker(caches, version, [], undefined, script);
+  for (const file of [still, other, 'ui/pieces/not-listed.webp', face]) old.entries.set(url(file), response(url(file), { headers: { ETag: '"old"' } }, 'old bytes'));
+  old.entries.set(url(fresh), response(url(fresh), {}, 'old bytes'));
+  const w = worker(caches, version, [], undefined, script2);
+  w.fetch.mockImplementation(async (request: Request) => {
+    if (request.url === url(still)) return response(request.url, { status: 304 }, null as unknown as string); // unchanged
+    if (request.url === url(face) || request.url === url(fresh)) return response(request.url, {}, 'new bytes'); // changed, or no tag
+    return response(request.url);
+  });
   await w.fire('install').done();
   const kept = caches.entries.get(current)!.entries;
-  expect(kept.has(url(still))).toBe(true);
+  expect(await kept.get(url(still))!.text()).toBe('old bytes');
+  expect(await kept.get(url(face))!.text()).toBe('new bytes');
+  expect(await kept.get(url(fresh))!.text()).toBe('new bytes');
   for (const file of [other, skin, 'ui/pieces/not-listed.webp']) expect(kept.has(url(file))).toBe(false);
-  expect(w.fetch.mock.calls.map(([request]) => request.url)).not.toContain(url(still));
+  const asked = w.fetch.mock.calls.map(([request]) => request);
+  expect(asked.find(request => request.url === url(still))!.headers.get('If-None-Match')).toBe('"old"');
+  expect(asked.find(request => request.url === url(fresh))!.cache).toBe('reload');
+});
+
+it('keeps the old copy of the painted art when the server does not answer at the install', async () => {
+  const still = 'ui/pieces/ogre-w.webp';
+  const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...files, still])};`)
+    .replace('const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(files.filter(file => file !== 'index.html' && !file.startsWith('audio/')))};`);
+  const caches = storage(), old = await caches.open('kingdown-old');
+  old.entries.set(url(still), response(url(still), { headers: { ETag: '"old"' } }, 'old bytes'));
+  const w = worker(caches, version, [], undefined, script);
+  w.fetch.mockImplementation(async (request: Request) => { if (request.url === url(still)) throw new Error('offline'); return response(request.url); });
+  await w.fire('install').done();
+  expect(await caches.entries.get(current)!.entries.get(url(still))!.text()).toBe('old bytes');
 });
 
 it('shows the small card picture offline when the hand picture was never drawn, and keeps no copy under the wrong name', async () => {
