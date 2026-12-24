@@ -1,6 +1,5 @@
 /* Every sheet and dialog: Settings, Menu, the questions before a big step, the choices of New game, messages and the pages that wait. */
 :root:not(#_#_#_)[data-gui=pixel] {
-  --px-title: url('./art/title.webp');
   /* The case. A wide page shows the iron frame; on a phone the beam closes the sheet. */
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet, .kd-gauntlet-start)::after { border-image: var(--px-frame); }
   /* No wood outside the iron: the page ends where the drawn frame ends. */
