@@ -64,6 +64,7 @@
     <link rel="preload" href="/fonts/alegreya-sans-regular-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/interface/title.svg" as="image" fetchpriority="high" />
     <link rel="stylesheet" href="/src/interface/play/title/opening.css" />
+    <link rel="stylesheet" href="/src/interface/pixel/opening.css" />
     <link rel="stylesheet" href="/src/interface/play/title/link-cover.css" />
     <title>King Down</title>
     <meta name="application-name" content="King Down" />
@@ -95,7 +96,11 @@
           style = query.get('board') || (query.get('figures') === 'pixel' ? 'pixel' : null) || localStorage.getItem('kingdown.board-style');
         } catch (e) {}
         if (piece) window.kdPiece = '/ui/' + (style === 'pixel' ? 'pixel' : 'pieces') + '/' + piece[1] + '-w.webp';
-        var dusk = matchMedia('(max-width: 640px)').matches ? '/interface/dusk-phone.webp' : '/interface/dusk.webp';
+        // The Pixel look has a drawn picture, and its own first paint (interface/pixel/opening.css).
+        var pixel = style === 'pixel';
+        if (pixel) document.documentElement.setAttribute('data-look', 'pixel');
+        var dusk = pixel ? '/ui/pixel-art/home-' + (matchMedia('(max-width: 464px)').matches ? 'tall' : 'wide') + '.webp'
+          : matchMedia('(max-width: 640px)').matches ? '/interface/dusk-phone.webp' : '/interface/dusk.webp';
         // A link's board needs the dusk too: it follows the piece, with the page files.
         // The painting stays out of sight until all of it is here (data-dusk, title/opening.css).
         function show() { document.documentElement.setAttribute('data-dusk', ''); }

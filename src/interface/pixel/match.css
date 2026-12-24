@@ -1,0 +1,70 @@
+/* The match in every state: the beam, the first exercises, the first battle, the army in the tray, warnings, the result. */
+:root:not(#_#_#_)[data-gui=pixel] {
+  /* The knob on the iron beam, and the moves behind it as rivets. */
+  & .play-beam .beam-stud {
+    --size: calc(13 * var(--u)); background: url('./parts/stud.webp') 50% / 100% 100% no-repeat; filter: none; scale: none;
+    &::before { inset: 50% calc(100% + var(--u)) auto auto; width: calc(5 * var(--u)); height: calc(9 * var(--u)); translate: 0 -50%; rotate: none; scale: -1 1; border: 0; opacity: 1; background: var(--p-gold); -webkit-mask: url('./icons/chevron.webp') 50% / 100% auto no-repeat; mask: url('./icons/chevron.webp') 50% / 100% auto no-repeat; }
+  }
+  & .play-beam i { width: calc(4 * var(--u)); height: calc(3 * var(--u)); background: url('./parts/rivet.webp') 50% / 100% 100% no-repeat; }
+  & .play-beam i[data-hit] { width: calc(7 * var(--u)); height: calc(6 * var(--u)); rotate: none; background: url('./parts/gem.webp') 50% / 100% 100% no-repeat; }
+  & .play-game[data-form=wide] > .play-beam::before { background: var(--px-beam); height: calc(5 * var(--u)); }
+
+  /* The army in the tray: the piece that you look at stands between the bright corners. */
+  & .piece-finder button:is([aria-pressed=true], [data-looking]) { background: none; border: 0 solid transparent; border-image: var(--px-brackets); }
+  & .piece-finder img { filter: none; transition: none; }
+  & .piece-finder button[data-looking] img { translate: 0 calc(-2 * var(--u)); }
+  & .piece-finder[inert] { opacity: 1; filter: brightness(.7); }
+
+  /* The exercises: a row of squares that says what the turn does. */
+  & .first-chain { --diameter: calc(28 * var(--u)); }
+  & .first-chain::before { height: var(--u); background: #4a1f16; -webkit-mask: none; mask: none; }
+  & .first-chain span { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
+  & .first-chain span:has(img) { background: none; border-image: var(--px-tab); }
+  & .first-chain.first-flight span:nth-child(2) { transform: none; background: none; border-image: var(--px-slot); }
+  & .first-chain.first-flight:not([data-hit]) span:nth-child(3) { background: none; border-image: url('./parts/tab-foe.webp') 6 fill / calc(6 * var(--u)) repeat; }
+  & .first-chain img { filter: none; object-position: 50% 100%; bottom: calc(3 * var(--u)); height: calc(100% - 6 * var(--u)); }
+  & .first-flight > svg > path { visibility: hidden; }
+  & .first-flight > svg > path.px-ink { visibility: visible; stroke: none; fill: var(--p-gold); shape-rendering: crispEdges; }
+  & .first-flight > svg > path.px-ink.px-edge { fill: var(--p-dark); }
+  & .first-flight[data-shot]:not([data-hit]) > svg > path.px-ink { fill: var(--p-cream); opacity: 1; }
+  & .play-game[data-seal] .first-army { background: none; border-bottom: 0; }
+  & .first-army > div { border-bottom: calc(3 * var(--u)) solid #8b7560; }
+  & .first-army > div:nth-child(2n) { border-color: #345766; }
+  & .first-army > div[data-familiar] { border-color: var(--p-gold); background: none; }
+  & .first-army > div img { filter: none; left: 0; width: 100%; }
+  & .first-wall button { background: none; border: 0 solid transparent; border-image: var(--px-plate); }
+  & .first-awards span .table-icon { background: currentColor; border: 0; color: var(--p-cream); }
+  & .play-game[data-seal] .play-opp .play-seat-ring { background: none; }
+  & .first-guard { height: calc(2 * var(--u)); background: var(--p-gold); }
+  & .first-guard::before, & .first-guard::after { width: calc(5 * var(--u)); height: calc(5 * var(--u)); background: var(--p-cream); }
+  & .first-aim { filter: none; }
+  & .trap-ray { filter: none; }
+  & .trap-ray :is(path, polygon) { shape-rendering: crispEdges; }
+  & .trap-end > .trap-heart { filter: none; }
+  & .trap-medal { background: none; border: 0 solid transparent; border-image: var(--px-slot); }
+  & .first-light { background: none; border: var(--u) solid var(--p-gold); }
+  & .first-glint { background: none; }
+
+  /* Names and marks over the board keep to whole pixels. */
+  & .turn-guides .guide-name rect { rx: 0; stroke-width: calc(2 * var(--t)); shape-rendering: crispEdges; }
+  & .turn-guides .guide-name text { font: 700 calc(14 * var(--t)) 'KD Text 14', 'Alegreya Sans', sans-serif; }
+
+  /* A clock that runs low, a check, a notice: a dark ember strip. */
+  & .play-game :is(.play-clock[data-low=true] .play-clock-time, .play-narrator :is(.play-check, .play-notice)) { background: #3b120a; padding-inline: calc(3 * var(--u)); }
+
+  /* The result: two figures on the stones of the board, then the words. */
+  & .play-game .play-result .kd-paper-diorama { translate: 0 0; }
+  & .play-game .kd-paper-diorama-base { height: calc(5 * var(--u)); background: linear-gradient(#c9a27f 0 0) 0 0 / 100% var(--u) no-repeat, repeating-linear-gradient(90deg, #a98c78 0 calc(15 * var(--u)), #1c131c 0 calc(16 * var(--u)), #4c6678 0 calc(31 * var(--u)), #1c131c 0 calc(32 * var(--u))); }
+  & .play-game .play-result .play-result-seal { background: url('./parts/badge.webp') 50% / calc(17 * var(--u)) auto no-repeat; color: var(--p-gold); filter: none; }
+  & .play-game .play-result .play-result-seal::before, & .play-game .play-result .play-result-seal::after { height: var(--u); background: #4a1f16; opacity: 1; }
+  & .play-game .play-result-numbers { border-top: var(--u) solid #4a1f16; }
+  & .play-game .play-result-numbers p + p { border-color: #4a1f16; }
+  & .play-game .play-result-actions .kd-button { border: 0 solid transparent; border-image: var(--px-plate); background: none; }
+  & .play-game .play-result-actions .kd-button:active { border-image: var(--px-plate-down); }
+  & .play-game .play-result-actions .result-next > .kd-button[data-kind=main] { border-image: var(--px-bar); }
+  & .play-game .play-result-actions .result-next > .kd-button[data-kind=main]:active { border-image: var(--px-bar-down); }
+
+  /* The focus ring: one square line, thick enough to see on wood and on paper. */
+  & :is(button, a, input, select, textarea, summary, [role=tab], [role=button], [role=radio], [tabindex='0']):focus-visible:not(.play-square, .play-beam) { outline: calc(2 * var(--u)) solid var(--p-cream); outline-offset: 0; }
+  & .play-beam:focus-visible .beam-stud { outline: var(--u) solid var(--p-cream); outline-offset: var(--u); }
+}

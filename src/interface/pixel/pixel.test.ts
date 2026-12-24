@@ -10,7 +10,10 @@ it('dresses the page only while the Pixel look is on', () => {
     // One wrapper holds the whole sheet: outside it stands nothing.
     let depth = 0; const roots: string[] = []; let word = '';
     for (const c of css[name]) { if (c === '{') { if (!depth++) roots.push(word.trim()); word = ''; } else if (c === '}') { depth--; word = ''; } else word += c; }
-    expect(depth, name).toBe(0); expect(roots.filter(root => !root.startsWith('@keyframes px-')), name).toEqual([':root:not(#_#_#_)[data-gui=pixel]']);
+    expect(depth, name).toBe(0);
+    // The first paint comes before the skin: next.html marks it with data-look.
+    if (name === 'opening.css') expect(css[name].match(/:root\S*/g), name).toEqual([':root[data-look=pixel]', ':root[data-look=pixel]']);
+    else expect(roots.filter(root => !root.startsWith('@keyframes px-')), name).toEqual([':root:not(#_#_#_)[data-gui=pixel]']);
   }
 });
 
@@ -18,8 +21,11 @@ it('uses no blur, no round corner and no smooth colour change', () => {
   for (const name of skin) {
     expect(css[name], name).not.toMatch(/blur\(|(?:radial|conic)-gradient/);
     expect(css[name].match(/border-radius: (?!0)[^;]+/g), name).toBeNull();
-    // A linear gradient is allowed as one flat colour only.
-    for (const [all, body] of css[name].matchAll(/linear-gradient\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g)) expect(body, `${name}: ${all}`).toMatch(/^(#[\da-f]+|var\(--[\w-]+\)) 0 0$/);
+    // A linear gradient is allowed as one flat colour, or as stripes with a hard edge: each colour starts at 0, below the last one.
+    for (const [all, body] of css[name].matchAll(/linear-gradient\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g)) {
+      const flat = body.replace(/^\d+deg, /, '').replace(/calc\((?:[^()]|\([^()]*\))*\)/g, '1px');
+      expect(flat, `${name}: ${all}`).toMatch(/^(?:#[\da-f]+|var\(--[\w-]+\)) 0 [\w%]+(?:, #[\da-f]+ 0 [\w%]+)*$/);
+    }
   }
 });
 

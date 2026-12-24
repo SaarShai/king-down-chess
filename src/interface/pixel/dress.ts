@@ -49,6 +49,29 @@ function draw(root: HTMLElement) {
   const images = [...root.querySelectorAll<HTMLImageElement>('img')]; if (root instanceof HTMLImageElement) images.push(root);
   fit(images);
   ground();
+  for (const bow of root.querySelectorAll<SVGSVGElement>('.first-flight > svg:not([data-ink])')) ink(bow);
+}
+/** The curved arrow of an exercise, drawn again in squares of the page: dots along the line, then the head. */
+function ink(bow: SVGSVGElement) {
+  const [line, head] = bow.querySelectorAll('path'), wide = bow.getBoundingClientRect().width, unit = parseFloat(getComputedStyle(bow).getPropertyValue('--u')) || 2;
+  if (!line || !head || !wide) return;
+  bow.dataset.ink = '';
+  const cell = unit * bow.viewBox.baseVal.width / wide, cells = new Set<string>(), length = line.getTotalLength(), box = head.getBBox();
+  for (let at = 0; at < length; at += cell / 2) if (Math.floor(at / cell) % 5 < 3) { // three squares, then a gap of two
+    const p = line.getPointAtLength(at), x = Math.floor(p.x / cell), y = Math.floor(p.y / cell);
+    cells.add(`${x},${y}`).add(`${x},${y + 1}`);
+  }
+  for (let x = Math.floor(box.x / cell); x * cell < box.x + box.width; x++) for (let y = Math.floor(box.y / cell); y * cell < box.y + box.height; y++) {
+    const p = bow.createSVGPoint(); p.x = (x + .5) * cell; p.y = (y + .5) * cell;
+    if (head.isPointInFill(p)) cells.add(`${x},${y}`);
+  }
+  const draw = (name: string, down: number) => {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('class', name);
+    path.setAttribute('d', [...cells].map(at => { const [x, y] = at.split(',').map(Number); return `M${x * cell} ${(y + down) * cell}h${cell}v${cell}h${-cell}z`; }).join(''));
+    bow.append(path);
+  };
+  draw('px-ink px-edge', 1); draw('px-ink', 0);
 }
 /** The rival of New game stands on the ground of the painting behind the page, however high the page is. */
 let stage: Element | undefined;
