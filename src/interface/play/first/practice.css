@@ -39,7 +39,8 @@
 .first-chain img { width: 85%; height: 96%; object-fit: contain; }
 .play-game[data-seal][data-finale] .first-chain { visibility: hidden; }
 @media (max-height: 355px) { .play-game[data-seal] .first-chain { display: none; } }
-@media (max-width: 360px) {
+/* A narrow phone, and an iPhone SE in Safari: the scene shows the piece already, so the title gets its room. */
+@media (max-width: 360px), (max-width: 400px) and (max-height: 575px) {
   .play-game[data-seal] .play-opp { gap: 4px; }
   .play-game[data-seal] .play-opp .play-seat-ring { display: none; }
 }
@@ -48,6 +49,7 @@
 .play-game[data-seal] .play-opp .play-opponent-name {
   font: 700 clamp(1rem, 4.6vw, 1.4rem)/1.1 var(--font-title); text-wrap: balance; color: var(--ivory);
 }
+@media (max-width: 400px) and (max-height: 575px) { .play-game[data-seal] .play-opp .play-opponent-name { font-size: 1rem; } }
 .play-game[data-seal] .play-opp .play-opponent-group > strong { max-width: none; }
 .play-game[data-seal] .play-reader .play-instruction { color: var(--parchment); }
 .play-game[data-seal] .play-opp .play-seat-ring { background: radial-gradient(#ffe8ab,#c1996b 80%); border: 0; }
