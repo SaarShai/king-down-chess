@@ -69,7 +69,7 @@
   }
 
   .play-game[data-tray][data-form=compact][data-layout=portrait]:not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop]) {
-    --side: 8px; --foot: 5px; --disc: 40px; --hand-top: 68px; --hand-h: min(calc(var(--tray-h) - 78px), 150px); --peek: 26px; --lift: 5px;
+    --side: 8px; --foot: 5px; --disc: 44px; --hand-top: 72px; --hand-h: min(calc(var(--tray-h) - 78px), 150px); --peek: 26px; --lift: 5px;
     & > .play-reader:not([data-floating=true]) { top: calc(var(--wood) + 8px); min-height: 52px; max-height: 56px; }
     & .play-own > .play-power { top: 8px; }
     & .play-turn-buttons > .play-book { bottom: calc(var(--tray-h) - var(--foot) - 8px - var(--disc)); }
