@@ -48,3 +48,14 @@ it('the reading area has no dead rules or probes (check "code" fault 5)', () => 
     expect(main, name).not.toContain(name);
   }
 });
+
+// Lead, 24 December: at 390 x 844 a pressed power printed its rule over the cards and the last-move line.
+// The browser proof is in the lane pixel-first (scripts/pw.mjs, the longest rule, Pixel and Paper).
+it('keeps an explained power or card inside the docked reader on a phone', () => {
+  const main = read('main.ts'), css = read('reading-b.css');
+  expect(main).toContain("reader.toggleAttribute('data-explaining', !!shown && shown.card !== -1 && reading === 'normal');");
+  const rules = css.slice(css.indexOf('/* A power or card explained in the docked reader'));
+  expect(rules).toMatch(/\[data-explaining\]:not\(\[data-floating='true'\]\) > \.play-history-strip \{ display: none; \}/);
+  expect(rules).toContain('& > .play-detail { flex-shrink: 1; min-height: 0; }');
+  expect(rules).toContain('& .play-narrator { align-items: safe center; }');
+});
