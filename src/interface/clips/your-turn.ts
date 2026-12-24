@@ -111,7 +111,7 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
   }
   box.append(grid);
   if (first.length > 2) { const b = node('button', 'turn-lead'); b.type = 'button'; b.dataset.spot = first; b.setAttribute('aria-label', attempt.clip.name); cells.set(first, b); box.append(b); if (first === 'power') b.dataset.round = ''; }
-  say.append(node('b', '', 'Your turn.'), ` ${attempt.turn.say}`); box.append(say); const words = [...say.childNodes];
+  say.append(node('b', '', 'Your turn.'), ` ${attempt.turn.say}`); box.append(say); const words = [...say.childNodes]; grid.setAttribute('aria-label', say.textContent!);
   stop(attempt.turn.taps.find(s => cells.get(s)?.dataset.sq !== undefined)!);
 
   // A tap is a click. A drag chooses its piece at once, and the square under the finger at its end is the second tap.

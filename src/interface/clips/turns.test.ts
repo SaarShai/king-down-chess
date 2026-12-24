@@ -1,5 +1,6 @@
 import guide from 'virtual:field-guide';
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_DEAL } from '../../content/cards';
 import { K, colorOf, sqName, typeOf } from '../../rules/engine';
 import { CLIPS } from './clips';
 import { heightOf } from './draw';
@@ -18,7 +19,8 @@ it('Next goes from the Archer through every page with a turn, and ends at the ma
     const entry = guide.entries.find(e => e.id === page)!, clips = clipsOf(entry).map(([id]) => id).filter(id => id in TURNS); expect(clips, page).not.toHaveLength(0); expect(done).not.toContain(clips[0]);
     clips.forEach(id => done.add(id)); page = nextPage(clips.at(-1)!, guide.entries, id => done.has(id));
   }
-  expect(guide.entries.flatMap(e => clipsOf(e).map(([id]) => id)).filter(id => id in TURNS && !done.has(id))).toEqual([]);
+  const shown = guide.entries.filter(e => !e.id.startsWith('card/') || (DEFAULT_DEAL as readonly string[]).includes(e.id.slice(5))); // the Guide shows the cards of the deal
+  expect(shown.flatMap(e => clipsOf(e).map(([id]) => id)).filter(id => id in TURNS && !done.has(id))).toEqual([]);
 });
 
 describe.each(Object.keys(TURNS))('your turn: %s', id => {

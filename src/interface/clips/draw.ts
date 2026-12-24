@@ -215,7 +215,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     const last = script.plays.filter(p => p.mine && t >= p.at + p.ms * .7).at(-1), done = !!last && !last.back && !script.taps.some(e => e.spot === 'end' && e.at > last.at && t >= e.at + 160);
     if (turn && !live) plaque('End turn', ...controlAt('end'), 110, 34, done, press('end'));
     if (script.dangers.length) plaque('Undo', ...controlAt('undo'), 74, 34, done, press('undo'));
-    lostRook(script, t, [cards.length * NEXT + 52, trayTop + 66], footOf, cell, (code, x, y, gone) => put(`${nameOf(code, rules)}-${army(code)}-0`, x, y, false, 'silver', gone));
+    lostRook(script, t, live ? LOST : [cards.length * NEXT + 52, trayTop + 66], footOf, cell, (code, x, y, gone) => put(`${nameOf(code, rules)}-${army(code)}-0`, x, y, false, 'silver', gone));
   }
   function paint(card: string, X: number, Y: number, chosen: boolean): void {
     rect(X, Y, CARD.w, CARD.h, LINE); rect(X + 1, Y + 1, CARD.w - 2, CARD.h - 2, '#fbe6c6'); rect(X + 1, Y + CARD.h - 4, CARD.w - 2, 3, '#d9b98f');
@@ -260,6 +260,8 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
   const spotAt = (i: number): readonly [number, number] => { const tap = script.taps[i]; if (tap.square === undefined) return controlAt(tap.spot); const [x, y] = square(tap.square); return [x + 36, y + 40]; };
   const ringAt = ([cx, cy]: readonly [number, number], k: number) => { const r = 8 + Math.round(16 * k); for (let a = 0; a < 16; a++) pen.block(cx + Math.cos(a / 16 * 6.283) * r, cy + Math.sin(a / 16 * 6.283) * r * .8, k < .5 ? 4 : 2, k < .6 ? '#ffffff' : '#ffe9ae'); };
   const REST = [WIDTH - 50, height + 8] as const, REACH = 420;
+  /** In the player's turn a lost piece waits at the right end of the tray, after the words. */
+  const LOST = [324, trayTop + 66] as const;
   let posed = false; // a still: a finger that is on its way points at nothing, so it is not there
   function hand(t: number): void {
     const i = script.taps.findIndex(p => t < p.at + 40), taps = script.taps, foe = script.plays.find(p => !p.mine && t >= p.at - 250 && t < p.at + p.ms);
@@ -344,7 +346,9 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     for (const draw of s.sparks) draw(pen);
     stepNumbers(script, t, rect, square);
     tray(t); more.draw(t); if (STRIP) rivalSide(t);
-    lostPiece(script, t, [cards.length ? 180 : 162, trayTop + 66], footOf, cell, (code, x, y, gone) => put(`${nameOf(code, rules)}-${army(code)}-0`, x, y, false, 'silver', gone));
+    const ghost = (code: number, x: number, y: number, gone: number) => put(`${nameOf(code, rules)}-${army(code)}-0`, x, y, false, 'silver', gone), loss = script.plays[0];
+    lostPiece(script, t, live ? LOST : [cards.length ? 180 : 162, trayTop + 66], footOf, cell, ghost);
+    if (live && loss && !script.plays.some(p => p.mine) && t >= loss.at + loss.ms && loss.move.captures.length) { const since = posed ? 320 : t - loss.at - loss.ms; ghost(loss.before.board[loss.move.captures[0]], LOST[0], LOST[1] - (since < 320 ? Math.round(14 * (1 - since / 320)) : 0), since < 320 ? 6 - 2 * Math.floor(since / 107) : 0); } // the player sees what can come back
     if (live) finger(t, live); else if (withHand) hand(t);
   }
   /** The edge of the board is gold in the player's turn and red in the opponent's. */

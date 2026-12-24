@@ -21,7 +21,7 @@ function turnsFrom(rules: GameRules, start: Position): Line[] {
 
 /**
  * The goals: `x3` three captures; `xe5` the piece on e5 is captured; `only` the one legal turn; `mate`; `check`;
- * `push d7`; `safe c3 e3` these pieces stay and the opponent cannot capture them; `stop d4` the piece on d4 cannot move;
+ * `safe c3 e3` the opponent cannot capture these pieces, wherever they stand then; `stays e3` nor this piece, which has not moved; `stop d4` the piece on d4 cannot move;
  * `hits b6 d6` the piece that moved attacks both, and nothing can capture it; `fork b5` it attacks b5 and the king;
  * `free` a capture that costs nothing.
  */
@@ -35,8 +35,8 @@ export function linesThatDo(rules: GameRules, goal: string, start: Position): Li
       case 'only': return true;
       case 'mate': return rules.status(after) === 'checkmate';
       case 'check': return rules.inCheck(foe);
-      case 'push': return moves.some(m => m.shove && sqName(m.shove.from) === at[0]);
-      case 'safe': return squares.every(q => after.board[q] === start.board[q]) && !replies().some(m => squares.some(q => m.captures.includes(q)));
+      case 'safe': { const now = squares.map(q => moves.reduce((s, m) => m.from === s ? m.to : s, q)); return !replies().some(m => now.some(q => m.captures.includes(q))); }
+      case 'stays': return squares.every(q => after.board[q] === start.board[q]) && !replies().some(m => squares.some(q => m.captures.includes(q)));
       case 'stop': return after.board[squares[0]] === start.board[squares[0]] && !replies().some(m => m.from === squares[0]);
       case 'free': return taken.length > 0 && !replies().some(m => m.captures.includes(moves.at(-1)!.to));
       case 'fork': case 'hits': { if (word === 'fork' && !rules.inCheck(foe)) return false; const mine = rules.pseudoMoves({ ...after, turn: ME, haste: undefined }); return squares.every(q => mine.some(m => !m.power && !m.via && m.captures[0] === q)) && !replies().some(m => m.captures.includes(moves.at(-1)!.to)); }
