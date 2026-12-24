@@ -20,6 +20,8 @@ export interface BeamHost {
   tap(): void;
   tick(): void;
   reduced(): boolean;
+  /** The newest action was a capture: its rivet is in the beam. */
+  struck?(rivet: HTMLElement, step: { pos: Position; move: Move }): void;
 }
 
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string) => Object.assign(document.createElement(tag), { className: css });
@@ -33,7 +35,7 @@ export function matchBeam(screen: HTMLElement, host: BeamHost) {
   element.setAttribute('role', 'slider');
   element.setAttribute('aria-label', 'Look back through the match');
   words.setAttribute('aria-hidden', 'true');
-  let length = -1, index = 0, looking = false, down: { id: number; x: number } | null = null;
+  let length = -1, counted: Game | undefined, index = 0, looking = false, down: { id: number; x: number } | null = null;
 
   const seen = () => { try { return localStorage.getItem('kingdown.beam-seen') === '1'; } catch { return true; } };
   /** Rivets: every action while they have room; in a long match the captures only. */
@@ -43,17 +45,21 @@ export function matchBeam(screen: HTMLElement, host: BeamHost) {
     element.toggleAttribute('data-still', !host.ready());
     if (looking && !host.ready()) leave(false);
     if (host.ready() && history.length > 3 && element.dataset.new === undefined && !seen()) element.dataset.new = '';
-    if (length === history.length) return;
-    length = history.length;
+    const game = host.game(), next = game === counted && length >= 0 && history.length > length, first = length;
+    if (length === history.length && game === counted) return;
+    length = history.length; counted = game;
     const dense = length > 48;
     track.querySelectorAll('i').forEach(rivet => rivet.remove());
     history.forEach(({ move }, i) => {
       const hit = move.captures.length > 0;
-      if (i === length - 1 || dense && !hit) return;
+      const last = i === length - 1;
+      if (last && !hit || dense && !hit) return;
       const rivet = document.createElement('i');
       rivet.style.setProperty('--at', String((i + 1) / length));
       if (hit) rivet.dataset.hit = '';
+      if (last) rivet.dataset.fresh = ''; // beside the knob, which stands on "now"
       track.append(rivet);
+      if (hit && next && i >= first) host.struck?.(rivet, history[i]);
     });
     element.setAttribute('aria-valuemin', '0'); element.setAttribute('aria-valuemax', String(length));
     if (!looking) place(length);

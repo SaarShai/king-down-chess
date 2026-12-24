@@ -1,6 +1,8 @@
 import { A, G, L, M, O, S } from '../../../rules/engine';
 import { sealsEarned } from '../seals';
 import { pieces } from '../texts';
+import { door } from '../../motion/door';
+import { pixel } from '../../motion/play';
 
 // Prefer a piece that can use its special move through the opening rank of pawns.
 const introductions = [
@@ -91,6 +93,7 @@ export function openGate(home: HTMLElement, game: HTMLElement, duration: number)
   window.addEventListener('resize', clear, options);
   document.addEventListener('visibilitychange', clear, options);
   const reveal = () => { home.remove(); if (!dismiss) clear(); };
+  if (duration && pixel()) { home.inert = true; home.setAttribute('aria-hidden', 'true'); void door(home, home.querySelector('.play-gold'), true).then(reveal); return; }
   if (!duration || !scene || !board) { reveal(); return; }
   home.inert = true;
   home.setAttribute('aria-hidden', 'true');

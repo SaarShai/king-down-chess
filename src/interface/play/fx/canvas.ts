@@ -1,6 +1,9 @@
 import type { CastFamily } from '../cast';
 import { reducedMotion, setPaintHook, tween } from './clock';
 import { ease } from './curves';
+import { POSE } from '../../motion/times';
+import { pixel, poses, unit as artPixel } from '../../motion/play';
+import { harden } from '../../motion/harden';
 import type { BurstOptions, EdgeOptions, Effect, Point, SealOptions, ShakeOptions, StreakOptions, StrikeOptions } from './index';
 
 type Draw = (ctx: CanvasRenderingContext2D, progress: number) => void;
@@ -8,15 +11,21 @@ const painters = new Set<(ctx: CanvasRenderingContext2D) => void>();
 const brass = { light: '#fff6cf', body: '#e8b85a', edge: '#a87935' };
 let canvas: HTMLCanvasElement | undefined;
 let context: CanvasRenderingContext2D | null;
-let dirty = false;
+let dirty = false, drawn = false, shownAt = -Infinity;
 
 function paint(): void {
   if (!canvas || !context || (!painters.size && !dirty)) return;
   // A native dialog sits above every canvas attached to the page body.
   const host = document.querySelector('dialog:modal') ?? document.body;
   if (canvas.parentElement !== host) host.append(canvas);
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  const width = Math.round(window.innerWidth * ratio), height = Math.round(window.innerHeight * ratio);
+  // Pixel: the same drawings on the art grid, one canvas pixel for each art pixel, in poses. No soft edge is left.
+  const grid = pixel(), u = artPixel(), now = performance.now();
+  if (grid !== drawn) { drawn = grid; shownAt = -Infinity; canvas.style.imageRendering = grid ? 'pixelated' : ''; }
+  if (grid && painters.size && now - shownAt < POSE - 4) return;
+  shownAt = painters.size ? now : -Infinity;
+  const ratio = grid ? 1 / u : Math.min(window.devicePixelRatio || 1, 2);
+  const width = grid ? Math.ceil(window.innerWidth / u) : Math.round(window.innerWidth * ratio), height = grid ? Math.ceil(window.innerHeight / u) : Math.round(window.innerHeight * ratio);
+  canvas.style.width = grid ? `${width * u}px` : '100%'; canvas.style.height = grid ? `${height * u}px` : '100%';
   if (canvas.width !== width) canvas.width = width;
   if (canvas.height !== height) canvas.height = height;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -27,6 +36,7 @@ function paint(): void {
     draw(context);
     context.restore();
   }
+  if (grid && painters.size) harden(context, width, height);
   dirty = painters.size > 0;
 }
 
@@ -430,6 +440,12 @@ const shakes = new WeakMap<HTMLElement, Effect>();
 export function shake(element: HTMLElement, { ms = 220, amplitude = 3 }: ShakeOptions = {}): Effect {
   shakes.get(element)?.finish();
   if (reducedMotion() || ms <= 0 || amplitude <= 0) return tween(0, () => {});
+  if (pixel()) { // whole pixels, in poses; what hangs on the part (a padlock) swings against it
+    const wide = amplitude > 4 ? 2 : 1, list = [{ x: -wide }, { x: wide }].slice(0, Math.max(1, Math.round(ms / POSE)));
+    const run = poses(element, list, { channel: 'shake' }), lock = element.querySelector('.play-card-unavailable');
+    if (lock) poses(lock, list.map(({ x }) => ({ x: -2 * x, y: 1 })), { channel: 'shake' });
+    return { cancel: () => run?.cancel(), finish: () => run?.cancel() };
+  }
   const base = element.style.translate;
   const restore = () => { element.style.translate = base; shakes.delete(element); };
   const motion = tween(ms, (_, progress) => {

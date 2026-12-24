@@ -1,5 +1,6 @@
 import type { PulseKind, SoundName, SoundOptions } from './index';
 import { bindSlides } from './slides';
+import { pixel, poses } from '../../motion/play';
 
 // One press for every control. A key goes straight down at the touch, stays down under the finger, comes up when the
 // finger slides off and goes down again when it returns. This file only says what is down (data-press); the travel and
@@ -30,7 +31,11 @@ export function bindControls(play: Player, pulse: (kind: PulseKind) => void): vo
   const up = (el: HTMLElement, since: number) => {
     // A quick tap still shows the whole way down.
     const left = SHORTEST - (performance.now() - since);
-    const lift = () => { if (press?.element !== el || press.since === since) delete el.dataset.press; };
+    const lift = () => {
+      if (press?.element === el && press.since !== since || !('press' in el.dataset)) return;
+      delete el.dataset.press;
+      if (pixel()) poses(el, [{ y: -1 }], { channel: 'press' }); // a drawn key comes up one pixel too far, then rests
+    };
     if (left > 0) setTimeout(lift, left); else lift();
   };
   const strike = (el: HTMLElement) => {

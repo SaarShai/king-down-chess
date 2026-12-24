@@ -20,6 +20,8 @@ import { kingPortrait } from './king-portrait';
 import { openRecording } from './match-replay';
 import { liftCard } from './card-lift';
 import { matchBeam } from './beam';
+import { watchMatch } from '../motion/match';
+import { driveRivet } from '../motion/rivet';
 import { armyGroups, pieceFinder } from './piece-finder';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
@@ -1803,7 +1805,16 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       if (ended && fallen()) void board.play({ kind: 'fall', square: findKing(game.pos.board, game.pos.turn), still: true }).then(() => drawMarks()).catch(() => {});
     },
     tap: () => { if (ended) screen.querySelector<HTMLButtonElement>('.play-result-review')?.click(); else if (!draft.length) undoOrReplay(); },
+    // The rival's capture is in the record before the board has shown it: its rivet waits for the blow.
+    struck: (rivet, { pos, move }) => {
+      const at = move.captures.at(-1)!, victim = colorOf(pos.board[at]) ? 'black' : 'white', action = playingAction;
+      const fly = () => { if (rivet.isConnected) driveRivet(cells[at].getBoundingClientRect(), rivet, victim); };
+      if (!action || action.move !== move || !replyMotion()) { fly(); return; }
+      rivet.dataset.coming = '';
+      onFrame(() => { if (playingAction === action && !action.landed) return; return false; }, () => { delete rivet.dataset.coming; fly(); });
+    },
   });
+  watchMatch(screen);
   screen.append(opponent, boardBox, reader, mine, controls.element, beam.element, scrollPanel, resignDialog.element);
   pointNote?.clear();
   pointNote = pointRule(screen, grid, describePoint);
@@ -1904,7 +1915,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       if (homeWaits) leaveHome();
       screen.style.visibility = ''; cells[cursor].focus({ preventScroll: true });
       if (finished) focusResult();
-      if (quick && homeScreen?.dataset.table === 'cover') openGate(homeScreen, screen, calm() ? 0 : time(460));
+      if (quick && homeScreen?.dataset.table === 'cover') openGate(homeScreen, screen, calm() ? 0 : time(340));
       else if (homeScreen) { if (!versus) await screenChange(homeScreen, screen, false, from); homeScreen.remove(); }
     } finally { if (starting === own) starting = 0; }
   } else if (!versus && !opening) cells[cursor].focus({ preventScroll: true });

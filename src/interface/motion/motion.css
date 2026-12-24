@@ -1,0 +1,47 @@
+/* Motion: what a style sheet must hold for the poses and curves of this folder. The times are in times.ts. */
+.play-home[data-door] { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+.play-home[data-door] * { pointer-events: none; }
+/* The edge of the opening window: the gold of the plate that was pressed, with its dark line. */
+.motion-rim { position: fixed; z-index: 11; inset: 0; pointer-events: none; contain: strict; }
+.motion-rim > i { position: absolute; inset: 0; background: #facd61; }
+.motion-rim > i + i { background: #33170e; }
+.motion-grains { position: fixed; inset: 0; z-index: 30; pointer-events: none; contain: strict; }
+.motion-grains > i { position: absolute; left: 0; top: 0; }
+
+/* The rivet of the newest capture stands beside the knob until the next move makes room for it. */
+.play-game .play-beam i[data-fresh] { margin-left: calc(-11 * var(--u, 2px)); }
+.play-game .play-beam i[data-coming] { visibility: hidden; }
+
+/* Pixel. A drawn part has poses, so it never slides, turns, grows or fades between two of them. */
+:root:not(#_#_#_#_)[data-gui=pixel]:not([data-moves=off]) {
+  /* The press: down in the same frame, one whole pixel, with the drawn face for "down". The way up is in press.ts. */
+  & :is(.kd-button, .kd-x, .home-quick, .home-card, .list-row, .home-game-row, .menu-preferences summary) { --deep: var(--u); transition: none; }
+  & .kd-button[data-press], & .home-quick[data-press] .play-gold, & .home-card[data-press] .home-resume-cta { --press: 1; filter: none; }
+  & [data-press]:not(.kd-switch) { translate: 0 var(--u); filter: none; }
+  & .home-quick[data-press] { translate: none; }
+  & .play-game .play-turn-buttons > .kd-button[data-press]::before, & .play-game .play-turn-slip .kd-button[data-press]::before { border-image: var(--px-plate-down); }
+  & .play-game .play-turn-buttons > .kd-button[data-kind=main][data-press]::before { border-image: var(--px-bar-down); }
+  & .play-game :is(.play-turn-buttons > .play-book, .play-menu-button)[data-press]::before { border-image: none; background: var(--px-disc-down); }
+  & :is(.home-quick[data-press] .play-gold, .home-card[data-press] .home-resume-cta, .setup-foot .kd-button[data-kind=main][data-press], .play-result .kd-button[data-kind=main][data-press]) { border-image: var(--px-bar-down); }
+
+  & .play-game .play-turn-buttons > *, & .play-game .play-own, & .play-game .play-own > *, & .play-game .play-own .play-card { transition: none; }
+  & .play-game .play-own > .play-hand > .play-card { --tilt-x: 0deg; --tilt-y: 0deg; --hover-scale: 1; --arm-scale: 0; --glare: 0; --lift: calc(6 * var(--u)); --arm-progress: 1; }
+  & .play-game[data-form=compact] .play-own > .play-hand > .play-card { --lift: calc(2 * var(--u)); }
+  /* the hand goes down behind the top edge of the gold, not behind a line in the wood */
+  & .play-game:is([data-tray=seal], [data-tray=wait]):is(#tray-pages, [data-tray]) > .play-own { clip-path: inset(0 0 calc(var(--foot, 0px) + var(--fin) + 4px)); }
+  & .rival-seat[data-active] .rival-bust { translate: 0 calc(-2 * var(--u)); }
+  & .play-beam .beam-stud { transition: none; }
+  & .play-beam[data-held] .beam-stud { scale: none; filter: brightness(1.25); }
+  & .play-beam[data-new] .beam-stud { animation-timing-function: steps(3, end); }
+  & .kd-switch .kd-switch-knob { transition: none; scale: none; }
+  & .level-thumb { transition: none; }
+  & .setup-options > summary .kd-icon { transition: none; }
+
+  & .play-game > .card-carried { border-radius: 0; box-shadow: none; filter: none; background: none; border: 0 solid transparent; border-image: var(--px-card, none); }
+  & .play-game > .card-aim { border: 0 solid transparent; border-image: var(--px-brackets, none); background: none; box-shadow: none; border-radius: 0; }
+  & .play-game[data-carrying] :is(.play-hand > .play-card, .play-own > .play-power, .play-turn) { transition: none; }
+}
+
+/* A card on its way to its square (Pixel). */
+.play-game > .motion-card { position: absolute; z-index: 60; pointer-events: none; box-sizing: border-box; padding: var(--u, 2px); background: #fdf1d3; border: var(--u, 2px) solid #33170e; }
+.motion-card > img { display: block; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }

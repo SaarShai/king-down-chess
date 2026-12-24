@@ -1,5 +1,7 @@
 import { burst, ease, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from "./fx";
 import { bindControls } from "./fx/controls";
+import { door } from "../motion/door";
+import { pixel, poses, settle, unit, whole } from "../motion/play";
 
 // Interface motion: the owner's choices (runs/motion/decisions.md) with the values of runs/motion/motion-spec.md.
 // Durations and the plain curves are tokens in ui/tokens.css. The spring, heavy and back curves come from the
@@ -118,6 +120,14 @@ function carryPosition(from: HTMLElement, to: HTMLElement, back: boolean, source
 /** Screen change home to game, and back. The game fades at its final position so its squares take input at once. */
 export async function screenChange(from: HTMLElement, to: HTMLElement, back = false, source?: HTMLElement): Promise<void> {
   window.scrollTo(0, 0);
+  // A window in Home, from the button that was pressed: the match stands behind it already (motion/door.ts).
+  if (!calm() && root.dataset.moves !== 'off' && (back ? to : from).matches('.play-home')) {
+    const home = back ? to : from;
+    if (!back) { home.inert = true; home.setAttribute('aria-hidden', 'true'); }
+    await door(home, back ? home.querySelector('.home-resume-cta, .play-gold') : source, !back);
+    if (!back) home.hidden = true;
+    return;
+  }
   const travel = !calm() && carryPosition(from, to, back, source);
   // The game's fade starts over the opaque page ground, after the Home artwork has left.
   if (!back) from.hidden = true;
@@ -136,9 +146,25 @@ export async function screenChange(from: HTMLElement, to: HTMLElement, back = fa
   }
 }
 
+/** Pixel: the card leaves the hand, is small on its way and stands over its square; then the square breaks into light. */
+function cardHop(card: HTMLElement, host: HTMLElement, x: number, y: number): () => void {
+  const face = card.querySelector('img'), u = unit(), bounds = host.getBoundingClientRect(), box = card.getBoundingClientRect();
+  if (!face) return () => {};
+  const small = document.createElement('div'), w = 17 * u, h = 24 * u;
+  small.className = 'motion-card'; small.setAttribute('aria-hidden', 'true'); small.append(face.cloneNode());
+  Object.assign(small.style, { left: `${whole(x - bounds.left - w / 2)}px`, top: `${whole(y - bounds.top - h * .8)}px`, width: `${w}px`, height: `${h}px` });
+  host.append(small);
+  const dx = (box.left + box.width / 2 - x) / u, dy = (box.top + box.height / 2 - y) / u;
+  const at = (k: number, up: number) => ({ x: Math.round(dx * (1 - k)), y: Math.round(dy * (1 - k)) - up });
+  const flight = poses(small, [at(.3, 4), at(.75, 8), at(1, 3), at(1, 0)], { done: () => { small.remove(); burst('sparks', { x, y }, { count: 8, ms: 320, rise: 34 }); } });
+  if (!flight) small.remove();
+  return () => { settle(small); small.remove(); };
+}
+
 /** A played card goes to its target on the effect clock. */
 export function cardFly(card: HTMLElement, host: HTMLElement, x: number, y: number, _square: number, frost = false): () => void {
   if (reducedMotion()) return () => {};
+  if (pixel()) return cardHop(card, host, x, y);
   const box = card.getBoundingClientRect(), wrap = card.cloneNode(true) as HTMLElement;
   const bounds = host.getBoundingClientRect();
   wrap.classList.add('kd-card-fly'); wrap.setAttribute('aria-hidden', 'true'); wrap.inert = true;
@@ -170,6 +196,7 @@ export function trackCard(card: HTMLButtonElement, frost: boolean) {
   const lift = new Spring(0, 420, 26), tiltX = new Spring(0, 300, 22), tiltY = new Spring(0, 300, 22);
   let frame: Effect | undefined;
   const draw = () => {
+    if (pixel()) { card.style.setProperty('--pointer-lift', `${lift.to ? 2 * unit() : 0}px`); return; } // up or down: no tilt, no shine
     card.style.setProperty('--pointer-lift', `${lift.x}px`);
     card.style.setProperty('--tilt-x', `${tiltX.x}deg`);
     card.style.setProperty('--tilt-y', `${tiltY.x}deg`);
@@ -205,6 +232,7 @@ const armEffects = new WeakMap<HTMLElement, Effect>();
 export function armCard(card: HTMLElement, armed: boolean) {
   armEffects.get(card)?.finish();
   if (reducedMotion() || !card.closest('[data-hand="hand"]')) return;
+  if (pixel()) { poses(card, armed ? [{ y: 4 }, { y: -1 }] : [{ y: -4 }, { y: 1 }]); return; }
   const spring = new Spring(armed ? 0 : 1, 420, 26); spring.to = armed ? 1 : 0;
   const draw = () => card.style.setProperty('--arm-progress', String(spring.x));
   draw();
