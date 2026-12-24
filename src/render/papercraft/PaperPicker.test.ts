@@ -303,6 +303,36 @@ describe('PaperPicker', () => {
     picker.dispose();
   });
 
+  it('a new position between press and release keeps the tap; it still ends a running drag', () => {
+    // setPosition calls cancelDrag: the end of the opponent's move can land inside a tap (CI run 51480504542).
+    const { host: h, camera } = host(false, []), picker = new PaperPicker(h);
+    const rect = { left: 0, top: 0, width: 700, height: 700 };
+    const listeners = new Map<string, EventListener>();
+    const el = { addEventListener: (name: string, fn: EventListener) => listeners.set(name, fn),
+      removeEventListener: (name: string) => listeners.delete(name), getBoundingClientRect: () => rect } as unknown as HTMLElement;
+    const point = (square: string) => {
+      const [x, y] = groundNdc(camera, sq(square), false);
+      return { clientX: (x + 1) * rect.width / 2, clientY: (1 - y) * rect.height / 2 };
+    };
+    const hits: (number | null)[] = [], drops: (number | null)[] = [], starts: number[] = [];
+    for (const pointerType of ['mouse', 'touch']) {
+      const fire = (name: string, at: { clientX: number; clientY: number }) =>
+        listeners.get(name)!({ ...at, pointerId: 1, pointerType, isPrimary: true, button: 0, buttons: 1 } as unknown as Event);
+      hits.length = drops.length = starts.length = 0;
+      picker.listen(hit => hits.push(hit.square), () => ({ selected: null }), el,
+        from => ({ start: () => { starts.push(from); return true; }, move() {}, finish: to => drops.push(to) }));
+      fire('pointerdown', point('e2')); picker.cancelDrag(); fire('pointerup', point('e2'));
+      expect(hits).toEqual([sq('e2')]);
+      // The drag prepared on the old position does not start after the new one.
+      fire('pointerdown', point('e2')); picker.cancelDrag(); fire('pointermove', point('e4')); fire('pointerup', point('e4'));
+      expect(starts).toEqual([]);
+      fire('pointerdown', point('e2')); fire('pointermove', point('e4')); picker.cancelDrag(); fire('pointerup', point('e4'));
+      expect(drops).toEqual([null]);
+      expect(hits).toEqual([sq('e2')]);
+    }
+    picker.dispose();
+  });
+
   it('tracks desktop hover, ignores touch and phone viewports, and skips dying pieces', () => {
     const { host: h, camera, pieces } = host(false, [['e2', TILE_SIZE], ['e4', TILE_SIZE]]), picker = new PaperPicker(h);
     const e4 = pieces.get(sq('e4'))!;
