@@ -319,14 +319,5 @@
   .play-game[data-layout=portrait] .play-own .play-power-copy small { white-space: normal; line-height: 1.05; font-size: min(.86rem, 1.15em, 18px); }
   .play-game[data-form=compact] .play-history-record { font-size: min(.94rem, 18px); }
   .play-game[data-layout=portrait] .play-opp .play-power-copy small { font-size: min(.82rem, 1em, 17px); }
-  /* large text and a card's reason under the hand: both lines fit the 44 px slip, and the power's second line leaves the
-     short row, so its coin never lies on the rule above */
-  .play-game[data-layout=portrait] .play-turn-slip .play-slip-copy strong { font-size: min(1rem, 19px); }
-  .play-game[data-layout=portrait] .play-turn-slip .play-slip-copy span { font-size: min(.95rem, 19px); }
-  @container (max-width: 20rem) {
-    .play-game[data-layout=portrait]:has(.play-turn-slip:not([hidden])) .play-own:has(.play-hand) .play-power-copy small {
-      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
-    }
-  }
 } }
 @keyframes oak-dots { from { visibility: hidden; } to { visibility: visible; } }

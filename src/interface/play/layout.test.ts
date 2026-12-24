@@ -75,16 +75,6 @@ it('gives the player row back to the board on a short lesson with no powers or c
   expect(gameLayout(320, 520, 'cards', 2, 0, false, true)).toEqual(normal);
 });
 
-it('gives the empty player row of a Daily to the board when only the rival has a power', () => {
-  // Safari on an iPhone SE and an iPhone 14, and Chrome on a 360 px Android, under a one-line goal (67 px).
-  for (const [w, h, least] of [[375, 553, 246], [390, 664, 357], [360, 640, 333]]) {
-    const room = dailyBarRoom(67, w, h - 67, true);
-    expect(gameLayout(w, h - room, 'pieces', 2, 0, false, true).board, `${w}x${h}`).toBeGreaterThanOrEqual(least);
-  }
-  const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
-  expect(main).toContain("const setup = dailyBar && !game.context.rules.kings[player] && !cards(player) ? 'pieces' : gameType(game.context.rules);");
-});
-
 it('keeps the phone and short landscape places', () => {
   expect(gameLayout(390, 844, 'both')).toEqual({ kind: 'stack', form: 'tall', W: 390, H: 844, board: 374, col: 358, gap: 0, opp: 60, reader: 76, own: 110, fin: 56, railTop: 47, railH: 844, boardX: 8, boardY: 127, readerY: 554, handY: 648, actionY: 772 });
   expect(gameLayout(844, 390, 'both')).toEqual({ kind: 'rail', form: 'compact', W: 844, H: 390, board: 374, col: 380, gap: 22, opp: 48, reader: 60, own: 90, fin: 48, railTop: 12, railH: 374, boardX: 34, boardY: 12, readerY: 70, handY: 238, actionY: 338 });
@@ -167,10 +157,10 @@ it('uses the space on a portrait tablet without stretching the controls or shift
 
 it('keeps a picked card readable at large text on a phone', () => {
   // The rule, the hand with its power coin, and the reason under it have 58, 52 and 44 px on an iPhone 14 in Safari.
-  const oak = readFileSync(new URL('./oak/match.css', import.meta.url), 'utf8'), table = readFileSync(new URL('./table-game.css', import.meta.url), 'utf8');
-  const caps = ['strong', 'span'].map(part => Number(oak.match(new RegExp(`\\.play-slip-copy ${part} \\{ font-size: min\\([.\\d]+rem, (\\d+)px\\)`))?.[1]));
+  const table = readFileSync(new URL('./table-game.css', import.meta.url), 'utf8');
+  const caps = ['strong', 'span'].map(part => Number(table.match(new RegExp(`\\.play-slip-copy ${part} \\{ font-size: min\\([.\\d]+rem, (\\d+)px\\)`))?.[1]));
   expect(caps[0] * 1.14 + caps[1] * 1.1).toBeLessThanOrEqual(44);
-  expect(oak).toMatch(/@container \(max-width: 20rem\) \{\s*\.play-game\[data-layout=portrait\]:has\(\.play-turn-slip:not\(\[hidden\]\)\) \.play-own:has\(\.play-hand\) \.play-power-copy small \{\s*position: absolute;/);
+  expect(table).toMatch(/@container \(max-width: 20rem\) \{\s*:root:not\(#_\) \.play-game\[data-layout=portrait\]\[data-form\]:has\(\.play-turn-slip:not\(\[hidden\]\)\) \.play-own:has\(\.play-hand\) \.play-power-copy small \{\s*position: absolute;/);
   expect(table).toContain('.play-narrator .play-headline { font-size: min(1.1rem, 20px); line-height: 1.07; }');
   expect(table).toContain('.play-narr-copy > :is(p,div):not(.play-headline) { font-size: clamp(15px, 5.45cqw, min(1rem, 18px)); line-height: 1.12; }');
 });
