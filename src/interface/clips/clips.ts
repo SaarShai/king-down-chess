@@ -1,5 +1,6 @@
 /** The lesson clips. A clip is data only: script.ts plays it through the engine, draw.ts draws it. */
 import type { Clip } from './script';
+import { PIECE_CLIPS } from './pieces';
 
 export const CLIPS: readonly Clip[] = [
   // Pieces, powers of a king, cards: the order in which a player meets them.
@@ -64,6 +65,7 @@ export const CLIPS: readonly Clip[] = [
   { id: 'freeze', name: 'Freeze', hero: 'd4', threat: ['d4', 'd2'], crop: 'b1', ms: 8800, mode: 'powers', kings: [{ king: 'Frost', power: 'Freeze' }, null],
     fen: '7k/8/8/8/3q1p2/8/1P1R4/7K w - - 0 1',
     beats: [[1000, 'power'], [2000, 'd4'], [3400, 'b2'], [4200, 'b3'], [5200, 'end'], [5800, 'foe', 'f4-f3', 'd4']], stills: [620, 3000, 6250] },
+  ...PIECE_CLIPS,
 ];
 /** The mock-up page shows this many, from the first. `?all` shows them all. */
 export const SHOWN = 15;

@@ -51,7 +51,9 @@ describe.each(CLIPS.map(c => [c.id, c] as const))('lesson clip %s', (_id, clip) 
         const tap = script.taps.find(t => t.at === beat[0])!, chosen = scope.selected, before = board();
         if (tap.square !== undefined) scope.tap(tap.square);
         else scope.pressResource({ key: tagOf(tap.spot === 'power' ? clip.kings![0]!.power : tap.spot as never), side: 0, card: clip.hand ? 0 : null, subject: { kind: clip.hand ? 'card' : 'power', id: tap.spot }, control: { dataset: {} }, short: '' });
-        if (tap.no !== undefined) { expect(board()).toBe(before); expect(scope.selected, `after the refusal on ${tap.spot} the figure is still chosen`).toBe(chosen); continue; }
+        if (tap.no !== undefined) { // a figure that cannot help in check is chosen, but has no marks; an enemy that is no target lets my figure go
+          expect(board()).toBe(before); expect(scope.selected, `chosen after the refusal on ${tap.spot}`).toBe(tap.no === tap.square ? tap.square : tap.frees ? null : chosen); if (tap.no === tap.square) expect(scope.draft.options(tap.square)).toEqual([]); continue;
+        }
         const mark = script.marks.find(m => m.from === beat[0]);
         if (mark) { expect(scope.selected ?? undefined, `chosen after ${tap.spot}`).toBe(mark.selected); continue; }
       }
@@ -90,6 +92,11 @@ describe('a clip cannot teach a false move', () => {
     expect(broken('turn', { beats: [[900, 'b1'], [1800, 'c2'], [3600, 'undo']] })).toThrow('was good');
     expect(broken('turn', { beats: [[900, 'b1'], [1800, 'b4'], [3000, 'end'], [3600, 'undo']] })).toThrow('cannot be undone');
     expect(broken('draw', { beats: [[700, 'd7'], [1400, 'd6'], [2300, 'end'], [4900, 'again']] })).toThrow('has not ended');
+  });
+  it('stops at a tap on a figure that check does not stop', () => {
+    expect(broken('check', { beats: [[1700, 'd1', 'no'], [3400, 'c2']] })).toThrow('not check that stops it');
+    expect(sqName(compile(byId('check')).checks[0].from)).toBe('d4');
+    expect(compile(byId('king')).taps.find(t => t.no !== undefined)!.by!.map(sqName)).toEqual(['e4']);
   });
   it('draws the line from the friend that lends the move', () => {
     const script = compile({ ...byId('mimic'), fen: '7k/8/8/8/1N6/8/3R4/1B5K w - - 0 1', beats: [[1000, 'Mimic'], [2000, 'd2'], [3300, 'e3']] });

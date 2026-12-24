@@ -11,7 +11,8 @@ const ask = new URLSearchParams(location.search), bare = ask.has('bare') ? { wor
 const main = document.querySelector('main')!, calm = matchMedia('(prefers-reduced-motion: reduce)'), still = () => calm.matches || ask.has('still');
 const art = await artFor([...new Set(CLIPS.flatMap(picturesOf))]);
 let held: object | undefined, quiet = 0; addEventListener('scroll', () => { if (performance.now() > quiet) held = undefined; }, { passive: true }); // a tapped clip plays until the page moves
-const views = (ask.has('all') ? CLIPS : CLIPS.slice(0, SHOWN)).map(clip => {
+const only = (window as { clipIds?: string[] }).clipIds; // a page for one part of the clips
+const views = (only ? CLIPS.filter(c => only.includes(c.id)) : ask.has('all') ? CLIPS : CLIPS.slice(0, SHOWN)).map(clip => {
   const script = compile(clip), section = document.createElement('section'), title = document.createElement('h2'), button = document.createElement('button');
   title.textContent = clip.name; button.type = 'button'; button.setAttribute('aria-label', `Play ${clip.name} again`); section.id = clip.id; section.append(title, button); main.append(section);
   const canvas = document.createElement('canvas'), view = clipView(canvas, script, art, bare); button.append(canvas);
