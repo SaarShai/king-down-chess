@@ -1,6 +1,7 @@
 import './fonts.css';
 import './skin.css';
 import './minis.css';
+import './match.css';
 import { dress, undress } from './dress';
 
 /** The side of one drawn pixel in CSS pixels, and of one pixel of the small letters (half of it). Both are whole

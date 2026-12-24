@@ -52,12 +52,12 @@ it('does not start without a press or offer to replace a save or a linked activi
 });
 
 /** Run the script that asks for the first picture, and finish its files by hand. */
-function firstPicture(url: string) {
+function firstPicture(url: string, style: string | null = null) {
   const script = readFileSync('next.html', 'utf8').split('<script id="art-first">')[1].split('</script>')[0];
   const files: { src: string; onload(event: object): void; onerror(event: object): void }[] = [], root = new Set<string>();
   const window: { kdArt?: Promise<void> } = {}, gone = vi.fn();
   runInNewContext(script, {
-    window, URLSearchParams, location: new URL(url, 'https://example.test'), localStorage: { getItem: () => null }, matchMedia: () => ({ matches: true }),
+    window, URLSearchParams, location: new URL(url, 'https://example.test'), localStorage: { getItem: () => style }, matchMedia: () => ({ matches: true }),
     Image: class { src = ''; constructor() { files.push(this as never); } }, setTimeout: vi.fn(), addEventListener: vi.fn(),
     document: { documentElement: { setAttribute: (name: string) => root.add(name) } },
   });
@@ -79,6 +79,16 @@ it('shows the sharp painting only when its file is complete', async () => {
   link.files[0].onload({ type: 'load' });
   expect(link.root.size).toBe(0); expect(link.files[1].src).toBe('/interface/dusk-phone.webp');
   link.files[1].onload({ type: 'load' }); expect(link.root.has('data-dusk')).toBe(true);
+});
+
+it('asks for the drawn picture of the Pixel look, and never for the painting', () => {
+  for (const [url, style] of [['/', 'pixel'], ['/?board=pixel', null]] as const) {
+    const { files, root } = firstPicture(url, style);
+    expect(files.map(file => file.src)).toEqual(['/ui/pixel-art/home-tall.webp']); expect(root).toEqual(new Set(['data-look']));
+  }
+  expect(firstPicture('/', 'paper').root.size).toBe(0);
+  const css = readFileSync('src/interface/pixel/opening.css', 'utf8').replace(/\/\*[\s\S]*?\*\/|@font-face \{[^}]*\}/g, '');
+  expect(css.match(/^\S.*(?=\{)/gm)!.map(line => line.trim())).toEqual([':root[data-look=pixel]', '@media (min-width: 465px)']);
 });
 
 it('keeps the painting out of the picture below, and fades it only for a player who wants motion', () => {

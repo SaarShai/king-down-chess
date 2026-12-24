@@ -106,7 +106,8 @@
   & .play-home::after { content: none; }
   & .play-home[data-table=cover]::before {
     inset: 0; z-index: -3; margin: 0; width: auto; height: auto; max-height: none; opacity: 1; mask: none; animation: none;
-    background: url('./art/home-tall.webp') 50% calc(var(--pass-top) + .625 * var(--pass-height) - 285 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-night);
+    background: url('/ui/pixel-art/home-tall.webp') 50% calc(var(--pass-top) + .625 * var(--pass-height) - 285 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-night);
+    @media (min-width: 465px) { background: url('/ui/pixel-art/home-wide.webp') 50% calc(var(--pass-top) + .625 * var(--pass-height) - 345 * var(--u)) / calc(960 * var(--u)) auto no-repeat var(--p-night); }
   }
   & .play-home .title-letters { animation: none; }
   & .play-home .title-foil { display: none; }
