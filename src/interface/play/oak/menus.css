@@ -4,7 +4,7 @@
 @media (forced-colors: none) { :root:not(#_) {
   & {
     --g-light: radial-gradient(120% 60% at 50% 0, #ffe2ad0f, #0000), radial-gradient(130% 100% at 50% 40%, #0000 58%, #2a10044d);
-    --g-wood: url('./wood.webp') 50% 0 / 352px 704px; --g-oak: var(--g-light), var(--g-wood); --g-frame: url('./frame.webp') 108;
+    --g-wood: url('./wood.webp') 50% 0 / 352px 704px; --g-oak: var(--g-light), var(--g-wood); --g-frame: url('./frame.webp') 108; --g-beam: url('./beam.webp');
     --g-plate: url('./plate.webp') 48 fill / 9px; --g-bar: url('./bar.webp') 0 78 fill / 0 20px; --g-slot: url('./slot.webp') 40 fill / 12px;
     --g-tab: url('./tab.webp') 40 fill / 11px; --g-disc: url('./disc.webp') 50% / 100% 100% no-repeat;
     --g-stud: url('./stud.webp') 50% / 100% 100% no-repeat; --g-cream: #fff2d8; --g-tan: #ffeccb; --g-gold: #ffe0a0;
@@ -111,9 +111,8 @@
     position: relative; isolation: isolate;
   }
   .play-home .home-topbar-modes::before {
-    content: ''; position: absolute; z-index: -1; height: auto; inset: -2px calc(50% - 50vw - 1px) -60px; border: 5px solid transparent;
-    border-image: var(--g-frame) / 25px;
-    background: linear-gradient(#ffe2ad14, #0000 40%, #3d1d0633) padding-box, var(--g-wood) padding-box; border-radius: 8px;
+    content: ''; position: absolute; z-index: -1; height: auto; inset: -2px calc(50% - 50vw - 1px) -60px;
+    background: var(--g-beam) 50% 0 / auto 8px repeat-x, linear-gradient(#ffe2ad14, #0000 40%, #3d1d0633), var(--g-wood);
   }
   .play-home .home-topbar-modes .kd-button {
     color: var(--g-cream); text-shadow: 0 1px 2px #1a0700;
@@ -137,13 +136,15 @@
     isolation: isolate; position: relative;
   }
   .setup-table .setup-controls::before {
-    content: ''; position: absolute; z-index: -1; inset: -14px calc(50% - 50vw) -2px calc(50% - 50vw - 1px); border: 5px solid transparent; border-block-end-width: 0;
-    border-image: var(--g-frame) / 25px; background: linear-gradient(#ffe2ad14, #0000 40%) padding-box, var(--g-wood) padding-box; border-radius: 8px; border-image-width: 25px 25px 0;
+    content: ''; position: absolute; z-index: -1; inset: -14px calc(50% - 50vw) -2px calc(50% - 50vw - 1px); 
+    background: var(--g-beam) 50% 0 / auto 8px repeat-x, linear-gradient(#ffe2ad14, #0000 40%), var(--g-wood);
   }
   .setup-table .setup-foot {
     background: linear-gradient(#0000, #3d1d0655), var(--g-wood);
-    border: 0; box-shadow: 0 -5px 8px -3px #1b0b0399;
+    border: 0; box-shadow: none; position: relative;
   }
+  /* the foot is the same board: it reaches over the seam */
+  .setup-table .setup-foot::before { content: ''; position: absolute; inset: -5px 0 auto; height: 6px; background: var(--g-wood); pointer-events: none; }
   /* the two kings and the space between them say it: two letters, no coin */
   .setup-table .setup-vs { background: none; box-shadow: none; color: #f6e3b8; text-shadow: 0 1px 3px #04141a, 0 0 8px #04141a; }
   .setup-table .setup-controls :is(legend, .speed-label, .setup-more) {
@@ -163,8 +164,9 @@
     .setup-table .setup-foot {
       background: none; box-shadow: none;
     }
+    .setup-table .setup-foot::before { content: none; }
     .setup-table .setup-controls::before {
-      inset: -12px -18px -4px; border-block-end-width: 5px; border-image-width: 25px; background: var(--g-oak); background-clip: padding-box;
+      inset: -12px -18px -4px; border: 5px solid transparent; border-image: var(--g-frame) / 25px; border-radius: 8px; background: var(--g-oak); background-clip: padding-box;
     }
   }
   @media (min-width: 930px) and (min-height: 560px) {
@@ -190,6 +192,15 @@
   /* The Daily seals keep their own colours: they show which puzzle is solved. */
   .kd-gauntlet-start .kd-gauntlet-seal:not(.kd-daily-trail-seal) {
     background: radial-gradient(circle at 40% 30%, #4a3f38, #1f1814); color: var(--g-gold);
+  }
+
+  /* PLAY says it alone */
+  :is(.play-home .home-quick, .opening-play) [data-button-label]::before, :is(.play-home .home-quick, .opening-play) [data-button-label]::after { content: none; }
+
+  /* on a phone a sheet runs from edge to edge: the beam closes it, no corners */
+  @media (max-width: 599px) and (orientation: portrait) {
+    :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet) { border-radius: 0; }
+    :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet)::after { border-image-source: none; border-radius: 0; background: var(--g-beam) 50% 0 / auto 8px repeat-x; }
   }
 
   /* Room inside the plates */
@@ -426,6 +437,10 @@
     border-image-source: none; background: #fffaf0; box-shadow: inset 0 0 0 1px #a98f63; border-radius: 9px; color: #3a210c; text-shadow: none; filter: none;
   }
   .fg-demo-choices button:not(.fg-play):is([aria-pressed=true], [aria-selected=true], [aria-checked=true]) { background: #ecd9ab; box-shadow: inset 0 0 0 2px #a8742a; }
+
+  /* Guide over a match: the frame of a thing stands clear of its words */
+  .guide-dialog[data-index] .index-hit:not(.index-tile, :focus-visible, :active) { box-shadow: none; }
+  .guide-dialog[data-index] .index-hit:not(.index-tile, :focus-visible, :active)::after { content: ''; position: absolute; inset: 0 -3px; border: 1.5px solid #ffe498b8; border-radius: 9px; }
 
   /* the word Tap stands over the square, not over the king's face */
   .fg-marker.tap { inset: auto auto calc(100% - 1px) 50%; translate: -50% 0; z-index: 3; pointer-events: none; }

@@ -26,6 +26,12 @@
     inset: calc(var(--board-y) + var(--board) + var(--drop)) -1px 0;
   }
 
+  /* a panel that runs from edge to edge has no corners to hold: one iron beam closes it. Corner fittings belong to panels that stand free */
+  .play-game[data-layout=portrait]::after {
+    border-width: 0; border-image-source: none; border-radius: 0;
+    background: var(--g-beam) 50% 0 / auto calc(var(--c) * .32) repeat-x, var(--oak);
+  }
+
   /* low screens: the same frame, in a smaller size */
   .play-game[data-form=compact][data-layout=portrait] {
     --c: 17px;
@@ -56,7 +62,7 @@
 
   /* the scenery under the board stops at the panel */
   .play-game[data-layout=portrait] .play-board-host {
-    clip-path: inset(-600px -600px calc(-6px - var(--drop)) -600px);
+    clip-path: inset(-600px -600px calc(-1px - var(--drop)) -600px);
   }
   .play-game[data-layout=wide]::after {
     inset: -40px -40px -40px calc(var(--board-x) + var(--board) + var(--gap) - 18px);
@@ -104,17 +110,15 @@
   .play-game .play-turn-buttons > .kd-button[data-kind=main]:not([aria-disabled=true]) {
     text-shadow: 0 1px 0 #ffe79ab0;
   }
-  .play-game .play-turn-buttons > .kd-button[data-kind=main]:not([aria-disabled=true]) .table-icon {
-    filter: drop-shadow(0 1px 0 #ffe79ab0);
-  }
   .play-game .play-turn-buttons > .kd-button[data-kind=main] {
     color: #2c1a0a; padding-inline: 26px;
   }
   .play-game .play-turn-buttons > .kd-button[data-kind=main]::before {
     border-image: url('./bar.webp') 0 78 fill / 0 20px; border-width: 0;
   }
-  .play-game .play-turn-buttons > .kd-button[data-kind=main] .table-icon {
-    color: #5a3510;
+  /* End turn needs no picture: gold or iron says whether it can go */
+  .play-game .play-turn-buttons > .kd-button[data-kind=main] .table-icon:not(:only-child) {
+    display: none;
   }
   /* End turn: gold and raised when it can go; otherwise it lies flat in the wood, plain iron, like a bolt that is shut */
   .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true] {
@@ -122,9 +126,6 @@
   }
   .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true]::before {
     border-image: url('./plate.webp') 48 fill / 9px; filter: brightness(.8);
-  }
-  .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true] .table-icon {
-    color: #b89a6a;
   }
   .play-game .play-wait-dots i { background: #ffcf7a; }
   .play-game .play-turn [data-turn-state=wait] .play-wait-dots { animation: oak-dots .7s steps(1); } /* the seal goes first */
