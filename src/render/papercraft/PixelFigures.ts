@@ -425,7 +425,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
 
   override setWait(on: boolean) {
     if (on === (this.wait !== undefined)) return;
-    this.wait = on ? 0 : undefined; this.aloft = 0;
+    this.wait = on ? 0 : undefined; this.aloft = on && this.reducedMotion ? ALOFT : 0;
     this.requestRender();
   }
 

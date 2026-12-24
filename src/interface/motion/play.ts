@@ -10,11 +10,13 @@ const marks = (): DOMStringMap => globalThis.document?.documentElement?.dataset 
 /** The interface wears the pixel skin now (interface/pixel sets this mark). Read when a motion starts: the look can change in a match. */
 export const pixel = () => marks().gui === 'pixel';
 /** One answer for every motion here: the system setting, Motion speed Off, a hidden page and a page that cannot animate all go to the end at once. */
-export const still = () => typeof Element === 'undefined' || !Element.prototype?.animate || marks().motion === 'reduce' || marks().moves === 'off' || document.hidden;
+export const still = () => typeof Element === 'undefined' || !Element.prototype?.animate || marks().motion === 'reduce' || off() || document.hidden;
 /** One art pixel in CSS pixels. */
 export const unit = () => pixel() && parseFloat(document.documentElement.style.getPropertyValue('--u')) || 2;
 /** A length on the art grid. Paper keeps it as it is. */
 export const whole = (px: number) => { if (!pixel()) return px; const u = unit(); return Math.round(px / u) * u; };
+/** Off for a comparison: the page then moves as it did before this folder. */
+export const off = () => marks().moves === 'off';
 const fast = () => marks().motion === 'fast';
 
 /** x and y are art pixels away from the place of rest. `cut` hides a part from each side, in art pixels: a wipe. */

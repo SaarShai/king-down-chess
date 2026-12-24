@@ -20,9 +20,10 @@ import { kingPortrait } from './king-portrait';
 import { openRecording } from './match-replay';
 import { liftCard } from './card-lift';
 import { matchBeam } from './beam';
+import { crownDown } from '../motion/crown';
 import { lookChange } from '../motion/look';
 import { watchMatch } from '../motion/match';
-import { pixel } from '../motion/play';
+import { off, pixel } from '../motion/play';
 import { armyGroups, pieceFinder } from './piece-finder';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
@@ -1832,7 +1833,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       if (ended && fallen()) void board.play({ kind: 'fall', square: findKing(game.pos.board, game.pos.turn), still: true }).then(() => drawMarks()).catch(() => {});
     },
     tap: () => { if (ended) screen.querySelector<HTMLButtonElement>('.play-result-review')?.click(); else if (!draft.length) undoOrReplay(); },
-    taken: () => ended || thinking ? 0 : draft.steps.reduce((n, { move }) => n + move.captures.length, draft.captures.length),
+    taken: () => ended || thinking || off() ? 0 : draft.steps.reduce((n, { move }) => n + move.captures.length, draft.captures.length),
     playing: () => !!playingAction && !playingAction.landed,
   });
   watchMatch(screen);
@@ -2227,9 +2228,10 @@ const preparePieceDrag: PreparePieceDrag = from => {
       ghost.style.translate = `${event.clientX}px ${event.clientY}px`;
     },
     finish(to) {
-      ghost?.remove(); preview?.remove();
-      if (!prior || !usable() || selected !== source) return;
+      ghost?.remove();
+      if (!prior || !usable() || selected !== source) { preview?.remove(); return; }
       markFocus = prior.focus;
+      if (to == null || !targets.includes(to)) preview?.back(cells[from].getBoundingClientRect()); else preview?.remove();
       if (to != null && targets.includes(to)) { dropping = true; try { tap(to, false); } finally { dropping = false; } return; }
       selected = prior.selected; inspected = prior.inspected;
       drawMarks();
@@ -2394,7 +2396,7 @@ function showSavedEdit(paint: () => void) {
   });
 }
 function afterStage(before: Position, move: Move) {
-  if (dropping && !move.captures.length && !move.power && !move.swap && !move.shove && !move.castle && !move.promo && move.from !== move.to) dropped.add(move);
+  if (dropping && !off() && !move.captures.length && !move.power && !move.swap && !move.shove && !move.castle && !move.promo && move.from !== move.to) dropped.add(move);
   const now = draft.now; shown = null; resources.forEach(r => { r.hint = undefined; });
   lastActions = [...draft.steps, ...(draft.previewMove ? [{ before: draft.now, move: draft.previewMove }] : [])];
   // A Haste or Rage second move belongs to the same piece: keep it selected.
@@ -3543,6 +3545,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     }
     if (!screen.dataset.finale || document.fonts.status === 'loading') void document.fonts.ready.then(fitResult);
     if (back || reducedMotion() || card.hasAttribute('data-crowned')) return;
+    if (pixel()) { if (won) crownDown(card, screen.querySelector('.rival-bust'), rematch); return; }
     // The seal presses into the sheet once, then the light runs along Rematch.
     seal.animate([{ transform: 'scale(1.16)', opacity: 0 }, { transform: 'scale(.95)', opacity: 1, offset: .7 }, { transform: 'none' }], { duration: time(240), easing: 'cubic-bezier(.3, 0, .2, 1)' })
       .finished.then(() => { if (card.isConnected) edgeLight(rematch, { ms: 420, width: 2.4 }); }, () => {});
@@ -4364,7 +4367,7 @@ function drawMarks(looking?: number) {
   const spotlightSq = !picked && typeof trySpotlight !== 'undefined' && trySpotlight && typeof onlineActive !== 'undefined' && !onlineActive && !game.history.length && !draft.length && !thinking && !ended ? trySpotlight.square : null;
   // A staged move waits for End turn: its piece hovers over the new square until the player ends the turn.
   const staged = playingAction || thinking || ended || draft.chain ? undefined : draft.steps.filter(({ move }) => move.from !== move.to).at(-1)?.move.to;
-  board.hold?.(staged != null && draft.position.board[staged] && colorOf(draft.position.board[staged]) === player ? staged : null);
+  board.hold?.(staged != null && !off() && draft.position.board[staged] && colorOf(draft.position.board[staged]) === player ? staged : null);
   board.select(picked ? draft.chain ? draft.captures.at(-1)! : source : spotlightSq, targets, targets.filter(sq => draft.at(source!, sq)[0].captures.includes(sq)));
   const options = !playingAction && performance.now() < nextMarksAt ? [] : playingAction ? [playingAction.move] : picked ? draft.options(source) : !thinking && !ended ? draft.armedMoves : [];
   const pos = playingAction?.before ?? (thinking ? game.pos : draft.position);

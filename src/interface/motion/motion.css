@@ -5,6 +5,8 @@
 .motion-rim { position: fixed; z-index: 11; inset: 0; pointer-events: none; contain: strict; }
 .motion-rim > i { position: absolute; inset: 0; background: #facd61; }
 .motion-rim > i + i { background: #33170e; }
+.motion-crown { position: fixed; z-index: 30; pointer-events: none; background: 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+.play-result[data-uncrowned] .kd-paper-diorama::before { visibility: hidden; }
 .motion-grains { position: fixed; inset: 0; z-index: 30; pointer-events: none; contain: strict; }
 .motion-grains > i { position: absolute; left: 0; top: 0; }
 

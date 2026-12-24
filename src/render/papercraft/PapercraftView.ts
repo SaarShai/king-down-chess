@@ -836,7 +836,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   let waiting: number | null = null, waits: Card | null = null;
   /** The piece of a staged move hovers until End turn: then it lands, with its settle and its dust. */
   function applyWait() {
-    const card = waiting == null || busy || symbols || stillBoard() ? null : cards.get(waiting) ?? null, before = waits;
+    const card = waiting == null || busy || symbols ? null : cards.get(waiting) ?? null, before = waits;
     waits = card;
     if (before && before !== card) {
       before.piece.setWait?.(false);
