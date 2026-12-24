@@ -34,6 +34,8 @@
   & .kd-daily-start .way-piece:is([src$='/maester-w.webp'], [src$='/maester-b.webp']) { --cw: 40; --ch: 52; }
   & .kd-daily-start .way-piece:is([src$='/king-spirit-w.webp'], [src$='/king-spirit-b.webp']) { --cw: 47; --ch: 66; }
   & .kd-daily-start .way-piece[data-card] { content: url('./daily/card.webp'); --cw: 42; --ch: 56; }
+  /* A phone on its side has 20 rows for the picture: the whole crown of the card in small pixels. */
+  @media (max-height: 479px) { & .kd-daily-start .way-piece[data-card] { --cw: 21; --ch: 28; } }
 
   /* The numerals, and the seals of a run. */
   & .kd-daily-start .kd-daily-trail-seal, & .kd-daily-start .kd-daily-trail-seal:is([data-status=current], [data-status=won-clean], [data-status=won-retry]) { width: calc(14 * var(--u)); height: calc(14 * var(--u)); background: url('./daily/seal-mid-shut.webp') 0 0 / 100% 100% no-repeat; }
@@ -53,6 +55,8 @@
 
   /* The end of the run: the road lies dark behind the seals. */
   & :is(.kd-daily-scrim, .kd-learn-scrim) .kd-gauntlet-chronicle { background: linear-gradient(#0a2329e0 0 0), var(--way-map) 50% 0 / calc(232 * var(--u)) auto no-repeat, #0a2329; --hairline: #204254; }
+  /* A phone on its side: the sheet is wider than the road. */
+  @media (min-width: 600px) and (max-height: 479px) { & :is(.kd-daily-scrim, .kd-learn-scrim) .kd-gauntlet-chronicle { --way-map: none; } }
   & .kd-daily-scrim .kd-gauntlet-stats { border-block: var(--u) solid var(--hairline); }
   & .kd-daily-scrim .kd-gauntlet-stat { background: none; border: 0 solid transparent; border-image: var(--px-chip); }
 

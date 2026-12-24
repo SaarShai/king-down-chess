@@ -6,6 +6,9 @@
   & dialog:is(.kd-learn-scrim, .kd-daily-scrim) { background: #011118e6; }
   /* Whole pixels for the margin of a page, so that no line stands between two pixels. */
   @supports (width: round(1px, 1px)) { & :is(.kd-learn-scrim, .kd-daily-scrim) .kd-gauntlet-folio { --pad: round(clamp(14px, 4.85vw, 23px), var(--u)); } }
+  /* A low page has the smaller margins that it has in Paper. */
+  @media (max-height: 740px), (min-width: 410px) and (max-height: 803px) { & :is(.kd-learn-scrim, .kd-daily-scrim) .kd-gauntlet-folio { --pad: 14px; } }
+  @media (max-height: 610px) { & .kd-daily-scrim .kd-gauntlet-folio.kd-daily-chronicle { --pad: 10px; } }
 
   /* The page: parchment in the iron frame. */
   & .kd-learn-scrim .kd-learn-map { background: none; border: 0 solid transparent; border-image: var(--px-card); max-height: none; }
@@ -112,7 +115,9 @@
   /* The solved card, and the end of Learn. */
   & .kd-learn-cheer.kd-gauntlet-folio { background: var(--px-oak); border: 0 solid transparent; border-image: var(--px-frame); border-image-outset: calc(2 * var(--u)); padding-bottom: calc(11 * var(--u)); --silver: var(--p-tan); }
   /* A small page has no room for the corners of the frame beside the two buttons. */
-  @media (max-width: 359px) { & .kd-learn-cheer.kd-gauntlet-folio { background: none; border-image: var(--px-slot); border-image-outset: 0; } }
+  @media (max-width: 359px), (min-width: 600px) and (max-height: 479px) { & .kd-learn-cheer.kd-gauntlet-folio { background: none; border-image: var(--px-slot); border-image-outset: 0; } }
+  /* A phone on its side: the card stands inside the iron of the tray. */
+  @media (min-width: 600px) and (max-height: 479px) { & .kd-learn-cheer.kd-gauntlet-folio { padding: calc(6 * var(--u)) calc(7 * var(--u)) calc(7 * var(--u)); translate: calc(-6 * var(--u)) calc(-6 * var(--u)); } }
   & .kd-learn-cheer .kd-gauntlet-tag { color: var(--p-gold); }
   & .kd-learn-cheer .kd-button:not(.kd-gauntlet-primary) { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
   & .kd-learn-cheer .kd-gauntlet-primary { background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }

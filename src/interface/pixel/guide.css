@@ -18,6 +18,8 @@
   /* The page. The frame is drawn on the page itself, so that it stays while the page moves. */
   & .fg-folio, & .fg-rail[data-section=card] { background: var(--leaf); color: var(--ink); border: 0 solid transparent; border-image: var(--px-frame); border-image-outset: calc(3 * var(--u)); outline: 0; }
   & .fg-folio:focus-visible { outline: 0; }
+  /* A phone on its side: the words and the board keep clear of the iron. */
+  @media (min-width: 46.01em) and (max-height: 479px) { & .field-guide:not([data-brief]) .fg-detail-body { padding-inline: calc(8 * var(--u)); } }
   /* The frame lies over the words that move under it, where the browser can tie it to the page. */
   & .field-guide:not([data-brief]) .fg-spread { position: relative; }
   @supports (anchor-name: --a) {

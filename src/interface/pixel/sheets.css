@@ -14,6 +14,10 @@
   @media (min-width: 600px) and (min-height: 480px) {
     & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head) { padding-top: calc(7 * var(--u)); padding-inline-end: calc(10 * var(--u)); }
   }
+  /* The same on a phone on its side, which has no rows to give. */
+  @media (min-width: 600px) and (max-height: 479px) {
+    & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .setup-sheet) :is(.sheet-head, .menu-head, .panel-head) { padding-inline-end: calc(14 * var(--u)); }
+  }
   /* The word between the two kings of New game stays behind the open choices. */
   & .setup-figures { isolation: isolate; }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) { background: var(--px-oak); --groove: linear-gradient(#4a1f16 0 0) 50% 100% / calc(100% - 12 * var(--u)) var(--u) no-repeat; }
