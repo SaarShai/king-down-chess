@@ -89,7 +89,7 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void, c
   function fit(): void {
     const page = stage.closest('.fg-folio'), dpr = devicePixelRatio || 1; if (!page || !stage.clientWidth) return;
     // The sentence and "Try it", or the first lines of "The match", stay in view below the clip. On a wide page they stand beside it.
-    const below = matchMedia('(min-width: 46.01em)').matches ? 40 : page.matches('.clip-match') ? 200 : 132, spare = innerHeight - stage.getBoundingClientRect().top - page.scrollTop - below - (still() ? 28 : 0);
+    const below = matchMedia('(min-width: 46.01em)').matches ? 40 : page.matches('.clip-match') ? 200 : 132, spare = innerHeight - stage.getBoundingClientRect().top - (getComputedStyle(box).position === 'sticky' ? 0 : page.scrollTop) - below - (still() ? 28 : 0);
     const room = Math.min(stage.clientWidth + 6, Math.max(241, spare * WIDTH / part.high));
     const whole = Math.max(1, Math.floor(room * dpr / WIDTH)) / dpr, soft = whole < 1 && whole < .85 * Math.min(1, room / WIDTH), zoom = soft ? Math.min(1, room / WIDTH) : whole;
     canvas.style.width = `${WIDTH * zoom}px`; canvas.style.height = `${part.high * zoom}px`; stage.style.height = `${part.high * zoom + (still() ? 28 : 0)}px`;
