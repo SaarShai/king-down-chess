@@ -89,6 +89,7 @@
 /* Round C: every card name fits, and the short battle is a plate you can choose. */
 @media (forced-colors: none) { :root:not(#_) {
   .new-game-panel .setup-feature .setup-card-strip.kd-button { grid-column: 1 / -1; width: 100%; justify-self: stretch; }
+  .new-game-panel .setup-card-tile img { max-width: 46px; }
   .new-game-panel .setup-card-tile span { overflow: visible; white-space: normal; text-overflow: clip; text-align: center; font-size: .74rem; overflow-wrap: anywhere; }
-  .new-game-panel .setup-links > .kd-button[data-focus=battle] { justify-self: center; width: min(100%, 300px); min-height: 48px; margin-block: 2px 14px; padding-inline: 16px; background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); border-radius: 9px; color: var(--g-cream); text-shadow: 0 -1px 1px #000a; font: 700 1.05rem/1.1 var(--font-reading); }
+  .new-game-panel .setup-links > .kd-button[data-focus=battle] { justify-self: center; width: min(100%, 300px); min-height: 44px; margin-block: 0 4px; padding-inline: 16px; background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); border-radius: 9px; color: var(--g-cream); text-shadow: 0 -1px 1px #000a; font: 700 1.05rem/1.1 var(--font-reading); }
 }}
