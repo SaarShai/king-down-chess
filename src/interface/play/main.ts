@@ -1668,6 +1668,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   turnClock = el('span', 'turn-clock'); turnClock.hidden = true;
   turnClock.setAttribute('role', 'timer'); turnClock.setAttribute('aria-live', 'off');
   boardBox = el('div', 'play-board');
+  boardBox.addEventListener('pointerdown', () => { pressed = null; }, true);
   pieceHeld = watchPieceHold(boardBox, target => {
     const cell = target.closest<HTMLElement>('.play-square');
     // Heads in the back row extend beyond the grid cells. The paper picker can still identify them.
@@ -1679,7 +1680,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       // An empty square has nothing to read: a slow press there is a move.
       else { moveCursor(square); tap(square); }
     };
-  });
+  }, answerHold);
   if (!keep) { boardHost = el('div', 'play-board-host'); boardHost.style.visibility = 'hidden'; boardHost.setAttribute('aria-hidden', 'true'); }
   const host = boardHost;
   const grid = el('div', 'play-grid'); grid.setAttribute('role', 'grid'); grid.setAttribute('aria-label', text.title); grid.setAttribute('aria-description', text.shortcuts);
@@ -2163,7 +2164,19 @@ function boardEdges() {
   return { top: Math.min(...boxes.map(b => b.top)) - lip, bottom: Math.max(...boxes.map(b => b.bottom)) + lip,
     left: Math.min(...boxes.map(b => b.left)) - lip, right: Math.max(...boxes.map(b => b.right)) + lip };
 }
+/** The square of the present press, when it is not a legal target. */
+let pressed: number | null = null;
+/** A press became a hold: the piece is lifted and named now, as a tap would do. The Guide still opens on release. */
+function answerHold() {
+  const square = pressed, code = square == null ? 0 : draft?.position.board[square];
+  if (square == null || !code || draft.length || draft.armed || draft.chain || choice.length || ended || thinking || playingAction || arrangement
+    || fault || saveBlocked() || lockedLine()) return;
+  selected = colorOf(code) === player ? square : null; inspected = square;
+  shown = null; notice = ''; pulse('light');
+  update();
+}
 const preparePieceDrag: PreparePieceDrag = from => {
+  pressed = from;
   const turn = draft, position = draft.now, armed = draft.armed, count = draft.length, view = board;
   const usable = () => board === view && draft === turn && draft.now === position && draft.armed === armed && draft.length === count
     && !arrangement && !ended && !thinking && !playingAction && !fault && !choice.length && !saveBlocked() && !lockedLine();

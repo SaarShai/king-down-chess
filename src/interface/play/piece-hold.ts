@@ -1,14 +1,20 @@
 import { pastTap } from '../../render/tap';
 
+const HOLD = 500; // ms
+
 /** Read a piece on release. Leave taps, drags and keyboard activation to the board.
+ * `answer` runs while the finger is still down, when the press becomes a hold: the piece reacts then.
  * The picker acts on pointerup. The flat grid acts on the following click. */
-export function watchPieceHold(board: HTMLElement, inspect: (target: HTMLElement) => ((picked?: number) => void) | undefined) {
+export function watchPieceHold(board: HTMLElement, inspect: (target: HTMLElement) => ((picked?: number) => void) | undefined, answer?: () => void) {
   let down: PointerEvent | undefined;
   let held: { square?: number } | undefined;
-  const reset = () => { down = held = undefined; };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const reset = () => { clearTimeout(timer); down = held = undefined; };
   board.addEventListener('pointerdown', event => {
     reset();
-    if (event.isPrimary && event.button === 0) down = event;
+    if (!event.isPrimary || event.button !== 0) return;
+    down = event;
+    if (answer) timer = setTimeout(answer, HOLD);
   }, true);
   board.addEventListener('pointermove', event => {
     if (down && (event.pointerId !== down.pointerId || pastTap(down, event))) reset();
@@ -18,7 +24,7 @@ export function watchPieceHold(board: HTMLElement, inspect: (target: HTMLElement
     const press = down;
     reset();
     if (!press || press.pointerId !== event.pointerId || pastTap(press, event)
-      || event.timeStamp - press.timeStamp < 500 || !(press.target instanceof HTMLElement)) return;
+      || event.timeStamp - press.timeStamp < HOLD || !(press.target instanceof HTMLElement)) return;
     const target = press.target, show = inspect(target);
     if (!show) return;
     // The painted board uses the grid. The 3D picker can hit a taller figure in front of
