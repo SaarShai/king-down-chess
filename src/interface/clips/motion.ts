@@ -5,9 +5,9 @@
 import { A, K, M, N, P, colorOf, typeOf, type Position } from '../../rules/engine';
 import type { GameRules } from '../../game-rules';
 import { cardLender } from '../../render/effects/card-action';
+import { cardPlan } from './motion-cards';
 import atlas from '../../render/pixel/atlas.json';
 import type { Play } from './script';
-import { cardPlan } from './motion-cards';
 
 export const TIME = {
   stride: 150, square: 125, leap: 330, leapSquare: 70, stepIn: 230,
