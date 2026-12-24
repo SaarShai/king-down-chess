@@ -1448,13 +1448,20 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     const route = shell.route;
     root.querySelector('.home-load-fault')?.remove();
     if (from) setButtonState(from, { busy: true });
+    // Any other press in the wait (Friend, New game, Daily, Settings…) is a newer choice: this start yields to it.
+    let newer = false;
+    const other = (event: Event) => { const hit = (event.target as Element | null)?.closest?.('button, a[href], [role="button"]'); if (hit && hit !== from && hit.getAttribute('aria-disabled') !== 'true') newer = true; };
+    if (from) document.addEventListener('click', other, true);
     try { await loadBoardCode(); } catch {
+      document.removeEventListener('click', other, true);
       if (from) setButtonState(from, { busy: false });
       // An opening exercise that could not open must not hold the next press.
       if (gauntletPrompt && document.body.dataset.page === 'home') leaveGauntlet();
       if (shell.route === route) homeLoadFault(); else announce(text.loadFailed);
       return;
     }
+    document.removeEventListener('click', other, true);
+    if (newer) { if (from) setButtonState(from, { busy: false }); return; }
     if (starting || shell.route !== route) return;
     // A Gauntlet battle or puzzle that the player left (or that a newer one replaced) in the wait does not open.
     if (battle >= 0 && (!gauntletActive || battle !== gauntletOpen)) return;
