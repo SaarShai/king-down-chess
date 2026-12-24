@@ -178,8 +178,8 @@ function cardSheet(card: CardName) {
   const tile = () => $(`setup-card-${card}`);
   tile().focus();
   const dialog = sheet(`card:${card}`, cardName(card), () => { if (!stopped && !queue.closed()) { render(); tile().focus({ preventScroll: true }); } });
-  const body = dialog.querySelector<HTMLElement>('.sheet-body')!, rules = draft.options.kingPowers ? kingRules : DEFAULT_RULES;
-  body.innerHTML = `<div class="card-face"><span class="cf-art">${cardArt(card)}</span><span class="cf-text"><b>${cardName(card)}</b><small>${ruleLine(cardText(card, rules))}</small><span class="cf-cost">${cardCost(card, rules)}</span></span></div><label class="check"><input type="checkbox" aria-label="Use ${cardName(card)}"><span>Use ${cardName(card)}</span></label>`;
+  const body = dialog.querySelector<HTMLElement>('.sheet-body')!, rules = draft.options.kingPowers ? kingRules : DEFAULT_RULES, cost = cardCost(card, rules);
+  body.innerHTML = `<div class="card-face"><span class="cf-art">${cardArt(card)}</span><span class="cf-text"><b>${cardName(card)}</b><small>${ruleLine(cardText(card, rules))}</small>${cost ? `<span class="cf-cost">${cost}</span>` : ''}</span></div><label class="check"><input type="checkbox" aria-label="Use ${cardName(card)}"><span>Use ${cardName(card)}</span></label>`;
   const input = body.querySelector<HTMLInputElement>('input')!, count = dialog.querySelector('.foot-count')!;
   count.setAttribute('role', 'status');
   const sync = (error = '') => {

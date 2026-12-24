@@ -14,9 +14,9 @@ it('reads the turn cost from the legal actions, including a mixed Mirror hand an
   expect(armedCost(draft.armedMoves, game.rules)).toBe('Cost follows copied card');
   draft.arm('freeze');
   expect(armedCost(draft.armedMoves, game.rules)).toBe('Free + move');
-  expect(armedCost(draft.armedMoves, { ...game.rules, markFree: false })).toBe('Uses turn');
+  expect(armedCost(draft.armedMoves, { ...game.rules, markFree: false })).toBe('');
   draft.arm('haste');
-  expect(armedCost(draft.armedMoves, game.rules)).toBe('Uses turn');
+  expect(armedCost(draft.armedMoves, game.rules)).toBe('');
 });
 
 it('shows how much Mirror costs before a player spends it, using the legal copies', () => {

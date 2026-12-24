@@ -316,7 +316,7 @@ it.each([1280,390,320])('F-117 shows all cards in a bounded box at %s pixels', a
     expect(await grid.locator('.out').count()).toBe(DEAL_CARDS.length - DEFAULT_DEAL.length + 1);
     const tile=grid.locator('[data-card="Haste"] button'); await tile.click();
     expect(await frame.locator('#menu-sheet small').textContent()).not.toBe('');
-    expect(await frame.locator('#menu-sheet .cf-cost').textContent()).not.toBe('');
+    expect(await frame.locator('#menu-sheet .cf-cost').count()).toBe(0); // a card that uses the turn names no cost
     await frame.locator('#menu-close').click();
     expect(await tile.evaluate(e=>e===document.activeElement)).toBe(true);
     await frame.locator('#setup-toggle-cards').uncheck();
