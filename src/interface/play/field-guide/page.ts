@@ -76,7 +76,8 @@ function badge(e: Entry, match?: GuideOptions['match']) {
     : cost.resource === 'passive' ? 'Always on' : cost.uses + (cost.uses === 1 ? ' use' : ' uses');
   const uses = match?.status(e.id) ?? label;
   if (!uses) return document.createDocumentFragment();
-  return node('span', 'fg-cost', cost.resource === 'charges' && cost.tempo === 'free' ? 'Free · ' + uses : uses);
+  // The card page line reads "unless it says Free", so a free card in the hand says it too.
+  return node('span', 'fg-cost', cost.tempo === 'free' && uses !== 'Free' && uses !== 'Used' && e.id !== 'card/MirrorB' ? 'Free · ' + uses : uses);
 }
 type Tell = (line: string) => string;
 function notes(e: Entry, tell: Tell) {
