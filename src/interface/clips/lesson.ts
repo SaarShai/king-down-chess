@@ -103,7 +103,7 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void): 
   }
   function run(): void { if (!running && seen && view && !rest && !still()) { last = performance.now(); running = requestAnimationFrame(tick); } }
   function tick(now: number): void {
-    running = 0; if (!seen || rest || !box.isConnected || still()) return;
+    running = 0; if (!view || !seen || rest || !box.isConnected || still()) return;
     at += Math.min(100, now - last); last = now;
     if (at >= part.clip.ms * PASSES) { at = 0; rest = true; show(); say(); return; }
     const frame = Math.floor(at / STEP); if (frame !== drawn) { drawn = frame; draw(frame * STEP); }
@@ -119,6 +119,7 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void): 
 export function lesson(entry: Entry, page: HTMLElement, still: () => boolean): void {
   const { id } = entry, clips = clipsOf(entry); if (!clips.length) return;
   const body = page.querySelector<HTMLElement>('.fg-detail-body')!, copy = body.querySelector('.fg-copy')!, demo = body.querySelector<HTMLElement>('.fg-demo')!, notes = copy.querySelector('.fg-notes');
+  let ready = true; // without its pictures the page keeps the small board, and "Watch demo" plays on that board
   const watch = (on: boolean) => { page.toggleAttribute('data-clip', on); page.scrollTop = 0; };
   const go = press('Try it', () => { watch(false); demo.querySelector<HTMLElement>('.fg-board [tabindex="0"]')?.focus({ preventScroll: true }); }, 'clip-try');
   // The words of the page stand below the clip: the picture says it first.
@@ -127,10 +128,10 @@ export function lesson(entry: Entry, page: HTMLElement, still: () => boolean): v
   if (id.startsWith('piece/')) page.prepend(copy.querySelector('.fg-identity')!);
   if (notes) { const rules = node('details', 'clip-rules'); rules.append(node('summary', '', 'Full rules'), notes); body.append(rules); }
   demo.addEventListener('click', event => {
-    const play = (event.target as HTMLElement).closest('.fg-play'); if (!play || !/^(Watch demo|Replay)$/.test(play.textContent!)) return;
+    const play = (event.target as HTMLElement).closest('.fg-play'); if (!ready || !play || !/^(Watch demo|Replay)$/.test(play.textContent!)) return;
     event.stopImmediatePropagation(); watch(true); go.focus({ preventScroll: true });
   }, true);
-  body.before(player(clips, still, () => watch(false)).box); watch(true);
+  body.before(player(clips, still, () => { ready = false; watch(false); }).box); watch(true);
 }
 
 /** What a player asks about a match: lines, and one clip that shows the line that the player taps. Paper has the lines alone. */
