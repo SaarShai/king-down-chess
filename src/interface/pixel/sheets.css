@@ -7,6 +7,7 @@
   @media (max-width: 599px) and (orientation: portrait) {
     & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet)::after { border-image-source: none; background: var(--px-beam); }
     & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet) { clip-path: none; }
+    & .setup-sheet .panel-head { padding-top: calc(5 * var(--u)); }
   }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) { background: var(--px-oak); --groove: linear-gradient(#4a1f16 0 0) 50% 100% / calc(100% - 12 * var(--u)) var(--u) no-repeat; }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) { background: var(--groove); }
@@ -86,10 +87,12 @@
   & .daylight-help-refusal { color: #ffc0ac; }
 
   /* The cover of a link, while the board gets ready. */
-  & #link-cover:not([hidden]) { background: url('/ui/pixel-art/home-tall.webp') 50% 0 / calc(232 * var(--u)) auto no-repeat, var(--p-night); }
-  @media (min-width: 465px) { & #link-cover:not([hidden]) { background: url('/ui/pixel-art/home-wide.webp') 50% calc(-60 * var(--u)) / calc(960 * var(--u)) auto no-repeat, var(--p-night); } }
+  & #link-cover:not([hidden]) { background: var(--px-shade), url('/ui/pixel-art/home-tall.webp') 50% 0 / calc(232 * var(--u)) auto no-repeat, var(--p-night); }
+  @media (min-width: 465px) { & #link-cover:not([hidden]) { background: var(--px-shade), url('/ui/pixel-art/home-wide.webp') 50% calc(-60 * var(--u)) / calc(960 * var(--u)) auto no-repeat, var(--p-night); } }
   & .link-title { content: url('./art/title.webp'); image-rendering: pixelated; width: calc(140 * var(--t)); height: calc(81 * var(--t)); }
   & .link-piece { filter: none; }
+  @media (min-height: 700px) { & .link-piece { height: calc(132 * var(--u)); } }
+  & .link-state { color: var(--p-cream); }
   & .link-mark i { rotate: none; width: calc(3 * var(--u)); height: calc(3 * var(--u)); background: var(--p-gold); }
   & .link-again { background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }
   & .link-again:active { border-image: var(--px-bar-down); }

@@ -6,24 +6,26 @@
   & .people-picture { background: none; border: 0; object-fit: contain; }
   & .people-picture-small, & :is(.people-sheet, .setup-sheet) .people-row .people-picture { content: var(--face); width: calc(24 * var(--u)) !important; height: calc(24 * var(--u)) !important; margin: calc(-1 * var(--u)) !important; clip-path: none !important; background: none; }
   & .people-picture-large, & .people-letter > .people-picture { content: var(--face); image-rendering: pixelated; object-fit: contain !important; object-position: 50% 50%; width: calc(48 * var(--u)) !important; height: calc(48 * var(--u)) !important; padding: 0; margin-inline: 0 !important; clip-path: none !important; background: #0b2a33; border: calc(4 * var(--u)) solid transparent; border-image: url('./people/frame.webp') 8 / calc(8 * var(--u)) repeat; box-sizing: content-box; }
+  /* The large one shows the figure itself, from the head down, one drawn pixel for each cell. */
+  & :is(.people-picture-large, .people-letter > .people-picture):is([src*='/kings/'], [src$='-w.webp']) { content: normal; object-fit: none !important; object-position: -9999px 0; background: var(--bust), #0b2a33; image-rendering: pixelated; }
   & .people-letter > .people-picture { margin-top: calc(-28 * var(--u)) !important; }
-  & [src$='/kings/flame.webp'] { --face: url('./people/face-flame.webp'); }
-  & [src$='/kings/frost.webp'] { --face: url('./people/face-frost.webp'); }
-  & [src$='/kings/mud.webp'] { --face: url('./people/face-mud.webp'); }
-  & [src$='/kings/shadow.webp'] { --face: url('./people/face-shadow.webp'); }
-  & [src$='/kings/spirit.webp'] { --face: url('./people/face-spirit.webp'); }
-  & [src$='/kings/stratus.webp'] { --face: url('./people/face-stratus.webp'); }
-  & [src$='/archer-w.webp'] { --face: url('./people/face-archer.webp'); }
-  & [src$='/beast-w.webp'] { --face: url('./people/face-beast.webp'); }
-  & [src$='/bishop-w.webp'] { --face: url('./people/face-bishop.webp'); }
-  & [src$='/guard-w.webp'] { --face: url('./people/face-guard.webp'); }
-  & [src$='/knight-w.webp'] { --face: url('./people/face-knight.webp'); }
-  & [src$='/maester-w.webp'] { --face: url('./people/face-maester.webp'); }
-  & [src$='/ogre-w.webp'] { --face: url('./people/face-ogre.webp'); }
-  & [src$='/paladin-w.webp'] { --face: url('./people/face-paladin.webp'); }
-  & [src$='/pawn-w.webp'] { --face: url('./people/face-pawn.webp'); }
-  & [src$='/queen-w.webp'] { --face: url('./people/face-queen.webp'); }
-  & [src$='/rook-w.webp'] { --face: url('./people/face-rook.webp'); }
+  & [src$='/kings/flame.webp'] { --face: url('./people/face-flame.webp'); --bust: url('/ui/pixel/king-flame-w.webp') 50% 0 / calc(45 * var(--u)) auto no-repeat; }
+  & [src$='/kings/frost.webp'] { --face: url('./people/face-frost.webp'); --bust: url('/ui/pixel/king-frost-w.webp') 50% 0 / calc(40 * var(--u)) auto no-repeat; }
+  & [src$='/kings/mud.webp'] { --face: url('./people/face-mud.webp'); --bust: url('/ui/pixel/king-mud-w.webp') 50% 0 / calc(51 * var(--u)) auto no-repeat; }
+  & [src$='/kings/shadow.webp'] { --face: url('./people/face-shadow.webp'); --bust: url('/ui/pixel/king-shadow-w.webp') 50% 0 / calc(49 * var(--u)) auto no-repeat; }
+  & [src$='/kings/spirit.webp'] { --face: url('./people/face-spirit.webp'); --bust: url('/ui/pixel/king-spirit-w.webp') 50% 0 / calc(47 * var(--u)) auto no-repeat; }
+  & [src$='/kings/stratus.webp'] { --face: url('./people/face-stratus.webp'); --bust: url('/ui/pixel/king-stratus-w.webp') 50% 0 / calc(42 * var(--u)) auto no-repeat; }
+  & [src$='/archer-w.webp'] { --face: url('./people/face-archer.webp'); --bust: url('/ui/pixel/archer-w.webp') 50% 0 / calc(47 * var(--u)) auto no-repeat; }
+  & [src$='/beast-w.webp'] { --face: url('./people/face-beast.webp'); --bust: url('/ui/pixel/beast-w.webp') 50% 0 / calc(53 * var(--u)) auto no-repeat; }
+  & [src$='/bishop-w.webp'] { --face: url('./people/face-bishop.webp'); --bust: url('/ui/pixel/bishop-w.webp') 50% 0 / calc(40 * var(--u)) auto no-repeat; }
+  & [src$='/guard-w.webp'] { --face: url('./people/face-guard.webp'); --bust: url('/ui/pixel/guard-w.webp') 50% 0 / calc(48 * var(--u)) auto no-repeat; }
+  & [src$='/knight-w.webp'] { --face: url('./people/face-knight.webp'); --bust: url('/ui/pixel/knight-w.webp') 50% 0 / calc(49 * var(--u)) auto no-repeat; }
+  & [src$='/maester-w.webp'] { --face: url('./people/face-maester.webp'); --bust: url('/ui/pixel/maester-w.webp') 50% 0 / calc(40 * var(--u)) auto no-repeat; }
+  & [src$='/ogre-w.webp'] { --face: url('./people/face-ogre.webp'); --bust: url('/ui/pixel/ogre-w.webp') 50% 0 / calc(58 * var(--u)) auto no-repeat; }
+  & [src$='/paladin-w.webp'] { --face: url('./people/face-paladin.webp'); --bust: url('/ui/pixel/paladin-w.webp') 50% 0 / calc(66 * var(--u)) auto no-repeat; }
+  & [src$='/pawn-w.webp'] { --face: url('./people/face-pawn.webp'); --bust: url('/ui/pixel/pawn-w.webp') 50% 0 / calc(52 * var(--u)) auto no-repeat; }
+  & [src$='/queen-w.webp'] { --face: url('./people/face-queen.webp'); --bust: url('/ui/pixel/queen-w.webp') 50% 0 / calc(44 * var(--u)) auto no-repeat; }
+  & [src$='/rook-w.webp'] { --face: url('./people/face-rook.webp'); --bust: url('/ui/pixel/rook-w.webp') 50% 0 / calc(58 * var(--u)) auto no-repeat; }
   & :is(.people-sheet, .people-landing, .setup-sheet, .home-game-list, .home-strip) .profile-portrait:not(img) { background: none; border: 0 solid transparent; border-image: var(--px-chip); color: var(--p-gold); }
 
   /* Rows, fields and quiet words. */
@@ -36,9 +38,13 @@
   & .apple-sign-in.kd-button { background: none; border: 0 solid transparent; border-image: var(--px-plate); }
 
   /* The pages behind a link: the valley, the drawn name of the game, a letter of parchment. */
-  & :is(.people-landing, .people-recovery, .online-recovery, .online-waiting), & .people-landing:has(.people-letter) { background: url('/ui/pixel-art/home-tall.webp') 50% 0 / calc(232 * var(--u)) auto no-repeat, var(--p-night); }
-  @media (min-width: 465px) { & :is(.people-landing, .people-recovery, .online-recovery, .online-waiting), & .people-landing:has(.people-letter) { background: url('/ui/pixel-art/home-wide.webp') 50% calc(-60 * var(--u)) / calc(960 * var(--u)) auto no-repeat, var(--p-night); } }
-  & :is(.people-recovery::before, .online-waiting::before, .online-recovery::before), & .people-landing .people-brand { width: calc(70 * var(--u)); aspect-ratio: auto; height: calc(40 * var(--u)); background: url('./art/title.webp') 50% 50% / contain no-repeat; filter: none; }
+  /* Words that stand on the valley get a shade in steps. */
+  --px-shade: linear-gradient(#01111800 0 24%, #01111840 0 27%, #01111878 0 30%, #011118b0 0 100%);
+  & .people-landing:has(.people-letter) { background: url('/ui/pixel-art/home-tall.webp') 50% 0 / calc(232 * var(--u)) auto no-repeat, var(--p-night); }
+  @media (min-width: 465px) { & .people-landing:has(.people-letter) { background: url('/ui/pixel-art/home-wide.webp') 50% calc(-60 * var(--u)) / calc(960 * var(--u)) auto no-repeat, var(--p-night); } }
+  & :is(.people-recovery, .online-recovery, .online-waiting, .people-landing:not(:has(.people-letter))) { background: var(--px-shade), url('/ui/pixel-art/home-tall.webp') 50% 0 / calc(232 * var(--u)) auto no-repeat, var(--p-night); }
+  @media (min-width: 465px) { & :is(.people-recovery, .online-recovery, .online-waiting, .people-landing:not(:has(.people-letter))) { background: var(--px-shade), url('/ui/pixel-art/home-wide.webp') 50% calc(-60 * var(--u)) / calc(960 * var(--u)) auto no-repeat, var(--p-night); } }
+  & .people-recovery::before, & .online-waiting::before, & .online-recovery::before, & .people-landing .people-brand { width: calc(70 * var(--u)); aspect-ratio: auto; height: calc(40 * var(--u)); background: url('./art/title.webp') 50% 50% / contain no-repeat; filter: none; }
   & .people-letter { background: none; border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
   & .people-letter h2 { color: var(--p-dark); }
   & .people-letter .people-small { color: #4b2a1a; }
@@ -57,6 +63,7 @@
   & :is(.home-strip-card, .home-game-list) { background: var(--px-oak); border: 0 solid transparent; outline: var(--u) solid var(--ink); outline-offset: calc(-1 * var(--u)); }
   & :is(.home-game-list .kd-button, .home-start .all-games) { background: none; border-image: var(--px-plate); }
   & .home-invite-actions .kd-button:first-child { border-image: var(--px-bar); color: var(--p-dark); }
+  @media (min-width: 360px) { & .home-game-list .home-invite-actions .kd-button:first-child { padding-inline: calc(8 * var(--u)); } }
   & .home-game-list > li + li { border-block-start: var(--u) solid #5a2413; }
   /* On the round door of Home a player is a letter or a face, and the gear stands in front. */
   & .home-settings-btn .profile-portrait:not(img) { background: none; color: var(--p-gold); }
@@ -68,7 +75,7 @@
   & :is(.home-strip-card, .home-game-list) .mini-board { box-sizing: border-box; border: var(--u) solid var(--ink); background: #c7a789; margin: 0; }
   @supports (width: round(1px, 1px)) { & .home-strip-card .mini-board { width: calc(round(down, var(--preview), 8px) + 2 * var(--u)); height: calc(round(down, var(--preview), 8px) + 2 * var(--u)); } }
   & .home-strip-card .home-state-line { flex-wrap: nowrap; align-items: center; gap: calc(2 * var(--u)); }
-  & .home-strip-card .home-state-line svg[data-ico=chevron] { width: calc(5 * var(--u)) !important; }
+  & .home-strip-card .home-state-line svg[data-ico=chevron] { width: calc(5 * var(--u)) !important; translate: 0 calc(2 * var(--u)); }
   /* A friend across the board. */
   & .play-game .play-seat-ring > .profile-portrait:not(img) { background: none; border: 0 solid transparent; border-image: var(--px-chip); color: var(--p-gold); }
 }
