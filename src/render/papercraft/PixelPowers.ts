@@ -56,7 +56,8 @@ export interface Cast {
   over?: boolean;
 }
 
-interface Cover { kind: CoverKind; owner: number; sq: number; body: Body; born: number; free?: number; sure: boolean }
+/** `pawn`: this shelter does not hold a pawn off. */
+interface Cover { kind: CoverKind; owner: number; sq: number; body: Body; born: number; free?: number; sure: boolean; pawn?: boolean }
 
 const drawn = (piece: PaperPieceHandle | undefined): Body | undefined => piece && 'foot' in piece && 'frame' in piece ? piece as Body : undefined;
 const COVERS: Partial<Record<StateKind, CoverKind>> = { freeze: 'freeze', ward: 'ward', firewall: 'firewall', 'holy-light': 'light', mercy: 'light' };
@@ -133,8 +134,8 @@ export class PixelPowers implements PixelMagic {
     this.walkPace = undefined;
     const cast = this.read(before, move);
     if (!cast) return;
-    const { scene } = cast, casts = this.casts;
-    casts.add(cast);
+    const { scene } = cast, struck = new Set<number>();
+    this.casts.add(cast);
     this.promise(before, cast);
     if (scene.dash) this.walkPace = pace * scene.dash;
     if (scene.throws && cast.me && cast.victim) this.stage.swing(cast.me, cast.victim, scene.throws * pace, 320 * pace, true, false);
@@ -142,14 +143,18 @@ export class PixelPowers implements PixelMagic {
     const drive = (curve: (u: number) => number) => (u: number) => { cast.u = u; return curve(u); };
     return {
       lead: 0, pace, fixed: !!scene.throws, contact: scene.throws && scene.throws * pace,
-      hit: () => {
-        if (cast.h >= 0) return;
+      hit: square => {
+        // Each capture of a chain has its own contact, on its own square.
+        const next = move.captures.length > 1 && move.captures.includes(square) && !struck.has(square);
+        if (cast.h >= 0 && !next) return;
+        struck.add(square);
+        if (next) { cast.target = square; cast.victim = drawn(this.stage.scene.getPiece(square)); this.casts.add(cast); this.run(pace); }
         cast.h = 0;
         scene.land?.(cast, this.stage.scene);
       },
       lift: scene.fly && {
         carry: <P extends PaperPieceHandle>(glide: Glide<P>, piece: P, other?: P) =>
-          scene.fly!({ cast, glide: glide as Glide<never> as Glide, piece, other, pace, drive, scene: this.stage.scene }),
+          scene.fly!({ cast, glide: glide as Glide<never> as Glide, piece, other, pace, drive, scene: this.stage.scene, live: () => this.casts.has(cast) }),
         approach: <P extends PaperPieceHandle>(glide: Glide<P>, piece: P, ms: number, short: number) =>
           glide(piece, move.from, move.to, ms, (scene.high ?? .4) * TILE_SIZE, short * TILE_SIZE, STRAIGHT, drive(u => u * u * (3 - 2 * u))),
       },
@@ -216,10 +221,11 @@ export class PixelPowers implements PixelMagic {
       const kind = COVERS[s.kind], body = drawn(this.stage.scene.getPiece(s.sq));
       if (!kind || !body) { rest.push(s); continue; }
       const old = was.find(c => c.kind === kind && c.body === body && !next.includes(c));
-      if (old) { old.sq = s.sq; old.sure = true; next.push(old); continue; }
+      const pawn = s.exception === 'pawn';
+      if (old) { old.sq = s.sq; old.sure = true; old.pawn = pawn; next.push(old); continue; }
       // A guard that already stands goes on without a second start.
       const fresh = animate && !was.some(c => c.kind === kind && c.owner === s.owner);
-      next.push({ kind, owner: s.owner, sq: s.sq, body, born: fresh ? 0 : 1e6, sure: true });
+      next.push({ kind, owner: s.owner, sq: s.sq, body, born: fresh ? 0 : 1e6, sure: true, pawn });
     }
     const gone = animate ? this.covers.filter(c => !next.includes(c) && c.body.root.parent) : [];
     for (const c of gone) { c.free ??= 0; c.body.stepping = undefined; }
@@ -304,7 +310,7 @@ export class PixelPowers implements PixelMagic {
     if (!this.casts.size && !this.covers.length && !this.layers.visible) return;
     this.stage.project();
     this.layers.start();
-    for (const c of this.covers) if (c.born >= 0 && c.body.root.parent) coverOn(this, c.kind, c.body, c.born, c.free ?? -1);
+    for (const c of this.covers) if (c.born >= 0 && c.body.root.parent) coverOn(this, c.kind, c.body, c.born, c.free ?? -1, c.pawn);
     for (const cast of this.casts) {
       if (cast.over) this.after(cast);
       cast.scene.draw(cast, this);
