@@ -281,12 +281,7 @@
   .play-game[data-layout=portrait] .play-opp :is(.opponent-clock, .play-power-copy small) { color: #e8f1ef; }
 
   /* Warm red is lost on warm wood, so a warning stands on a dark ember strip. */
-<<<<<<< HEAD
   .play-game .play-narrator :is(.play-check,.play-notice) {
-=======
-  .play-game .play-clock[data-low=true] .play-clock-icon { color: #ffc0a8; }
-  .play-game :is(.play-clock[data-low=true] .play-clock-time, .play-narrator :is(.play-check,.play-notice)) {
->>>>>>> thousand/turn-clock
     width: fit-content; color: #ffc0a8; background: #4d130b; border-radius: 3px; padding-inline: 6px; text-shadow: none;
   }
 
