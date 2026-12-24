@@ -154,29 +154,17 @@
   & .setup-table .setup-head h2::before { margin: 0 calc(5 * var(--u)) 0 calc(-12 * var(--u)); }
   & .setup-feature img { transform: none; rotate: none; }
   & .level-thumb { background: none; }
-  & .setup-table::before, & .rivals-stage::before { content: none; }
-  & .rival-copy { background: none; }
-  & .rival-figure { scale: none; translate: none; }
-  & .rival-figure .king-portrait { filter: none; object-position: 50% 100%; }
-  & .rival-you .king-portrait { object-position: 50% 0; filter: none; }
-  /* A high page has room for the king in fine pixels: 160 rows, each one pixel of the page. */
-  @container (min-height: 320px) {
-    & .rival-figure .king-portrait:is([src*='king-shadow-b'], [src*='king-spirit-b'], [src*='king-flame-b'], [src*='king-frost-b'], [src*='king-mud-b'], [src*='king-stratus-b']) { width: auto !important; height: calc(160 * var(--u)) !important; margin: 0 !important; clip-path: none !important; translate: -50% 0; bottom: calc(4 * var(--u)); }
-    & .rival-figure [src*='king-shadow-b'] { content: url('./art/hero-shadow-b.webp'); }
-    & .rival-figure [src*='king-spirit-b'] { content: url('./art/hero-spirit-b.webp'); }
-    & .rival-figure [src*='king-flame-b'] { content: url('./art/hero-flame-b.webp'); }
-    & .rival-figure [src*='king-frost-b'] { content: url('./art/hero-frost-b.webp'); }
-    & .rival-figure [src*='king-mud-b'] { content: url('./art/hero-mud-b.webp'); }
-    & .rival-figure [src*='king-stratus-b'] { content: url('./art/hero-stratus-b.webp'); }
-  }
+  & .setup-table::before { content: none; }
   /* Two kings face to face: the figures of the board, two sizes; fine pixels where the page has the room for 160 rows. */
   & .setup-figures::before, & .setup-figures::after { background: none; }
   & .setup-figures .setup-seat-copy { background: url('./parts/pool.webp') 50% calc(5 * var(--u)) / calc(88 * var(--u)) calc(9 * var(--u)) no-repeat; }
   & .setup-figures .setup-vs { position: relative; z-index: 2; text-shadow: 0 var(--u) 0 var(--p-dark); }
   & .setup-figure .king-portrait { width: auto !important; height: calc(66 * var(--u)) !important; margin: 0 !important; clip-path: none !important; left: round(down, 50%, 1px); translate: -50% 0; bottom: 0; filter: none; }
-  /* A large king is higher than its box on a middle page: the sky above it is free. */
-  @container (min-height: 185px) and (min-width: 130px) { & .setup-figure .king-portrait { height: calc(132 * var(--u)) !important; } }
-  @container (min-height: 240px) and (min-width: 150px) {
+  & .setup-seat-power img { width: calc(22 * var(--t)) !important; height: calc(22 * var(--t)) !important; margin: -3px 0 -2px !important; }
+  @container (max-height: 124px) { & .setup-figure .king-portrait { height: calc(66 * var(--t)) !important; } }
+  @container (max-height: 60px) { & .setup-figure .king-portrait { top: 0; bottom: auto; clip-path: inset(0 0 calc(66 * var(--t) - 100cqh)) !important; } }
+  @container (min-height: 250px) and (min-width: 130px) { & .setup-figure .king-portrait { height: calc(132 * var(--u)) !important; } }
+  @container (min-height: 304px) and (min-width: 150px) {
     & .setup-figure .king-portrait { height: calc(160 * var(--u)) !important; }
     & .setup-figure [src*='king-shadow-w'] { content: url('./art/hero-shadow-w.webp'); }
     & .setup-figure [src*='king-shadow-b'] { content: url('./art/hero-shadow-b.webp'); }
@@ -191,22 +179,42 @@
     & .setup-figure [src*='king-stratus-w'] { content: url('./art/hero-stratus-w.webp'); }
     & .setup-figure [src*='king-stratus-b'] { content: url('./art/hero-stratus-b.webp'); }
   }
-  & .rival-you.kd-button { border: 0; border-image-source: none; background: none; }
-  & .rival-you .rival-you-caption { background: var(--ink); padding-inline: calc(3 * var(--u)); }
-  & .rival-you .rival-you-frame { border-color: transparent; background: var(--px-oak); }
-  & .rival-you .rival-you-frame::after {content: ''; display: block; position: absolute; inset: 0; width: auto; height: auto; margin: 0; opacity: 1; transform: none; background: none; border: 0 solid transparent; border-image: url('./parts/slot.webp') 6 / calc(6 * var(--u)) repeat; pointer-events: none; }
-  & .rival-you .rival-you-name { background: var(--ink); inset: auto calc(2 * var(--u)) calc(2 * var(--u)); }
+  /* With the choices closed and no powers, the sky above the kings is free: they can be higher than their box. */
+  @media (min-height: 660px) { @container (min-height: 240px) and (min-width: 130px) { & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure .king-portrait { height: calc(132 * var(--u)) !important; } } }
+  @media (min-height: 740px) { @container (min-height: 185px) and (min-width: 130px) { & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure .king-portrait { height: calc(132 * var(--u)) !important; } } }
+  @media (min-height: 800px) {
+    @container (min-height: 240px) and (min-width: 150px) {
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure .king-portrait { height: calc(160 * var(--u)) !important; }
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-shadow-w'] { content: url('./art/hero-shadow-w.webp'); }
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-shadow-b'] { content: url('./art/hero-shadow-b.webp'); }
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-spirit-w'] { content: url('./art/hero-spirit-w.webp'); }
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-spirit-b'] { content: url('./art/hero-spirit-b.webp'); }
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-flame-w'] { content: url('./art/hero-flame-w.webp'); }
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-flame-b'] { content: url('./art/hero-flame-b.webp'); }
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-frost-w'] { content: url('./art/hero-frost-w.webp'); }
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-frost-b'] { content: url('./art/hero-frost-b.webp'); }
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-mud-w'] { content: url('./art/hero-mud-w.webp'); }
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-mud-b'] { content: url('./art/hero-mud-b.webp'); }
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-stratus-w'] { content: url('./art/hero-stratus-w.webp'); }
+      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure [src*='king-stratus-b'] { content: url('./art/hero-stratus-b.webp'); }
+    }
+  }
   & .setup-table .setup-controls::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }
   & .setup-table .setup-foot { background: var(--px-oak); }
   & .setup-table .setup-foot::before { background: none; }
   /* A line between two rows is one drawn pixel, on the place of the 1 px border. */
   & .setup-table .setup-options > summary, & :is(.setup-speed, .setup-feature), & .setup-features .setup-more { border-top-color: transparent; background: linear-gradient(#4a1f16 0 0) 0 0 / 100% var(--u) no-repeat border-box; }
   @media (min-width: 465px) { & .setup-table { background: url('./art/versus-wide.webp') 50% calc(var(--floor, calc(240 * var(--u))) - 368 * var(--u)) / calc(960 * var(--u)) auto no-repeat var(--p-pool); } }
-  /* Two columns: the panel is one framed board, and the kings at the sides go away in dots. */
+  /* Two columns: the panel is one framed board. */
   @media (min-width: 930px) and (min-height: 560px), (min-width: 600px) and (max-height: 540px), (min-aspect-ratio: 5/4) and (max-height: 580px) {
     & .setup-table .setup-controls::before { background: var(--px-oak); background-clip: padding-box; border: calc(3 * var(--u)) solid transparent; border-image: var(--px-frame); border-radius: 0; }
     & .setup-table .setup-foot { background: none; }
-    & .setup-table .rivals { -webkit-mask: url('./parts/fade-left.webp') 0 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, url('./parts/fade-right.webp') 100% 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, linear-gradient(#000 0 0) 50% 0 / calc(100% - 48 * var(--u)) 100% no-repeat; mask: url('./parts/fade-left.webp') 0 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, url('./parts/fade-right.webp') 100% 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, linear-gradient(#000 0 0) 50% 0 / calc(100% - 48 * var(--u)) 100% no-repeat; }
+  }
+
+  /* A phone on its side: the choices scroll, so the frame stands on the box that scrolls, and just outside it. */
+  @media (max-height: 559px) and (min-width: 600px) {
+    & .setup-table[data-opponent=computer] .setup-controls { background: var(--px-oak); border: 0 solid transparent; border-image: url('./parts/frame.webp') 16 / calc(16 * var(--u)) / calc(5 * var(--u)) repeat; }
+    & .setup-table[data-opponent=computer] .setup-controls::before { content: none; }
   }
 
   /* 7. The match. */

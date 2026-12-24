@@ -118,7 +118,7 @@ function trail(svg: SVGSVGElement) {
     number.setAttribute('x', String(Math.round(at.e - number.getComputedTextLength() / 2))); // a middle anchor can stand between two pixels
   }
 }
-/** The rival of New game stands on the ground of the painting behind the page, however high the page is. */
+/** The kings of New game stand on the ground of the painting behind the page, however high the page is. */
 let stage: Element | undefined;
 const floor = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
   const table = stage?.closest<HTMLElement>('.setup-table'); if (!table) return;
@@ -126,7 +126,7 @@ const floor = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObse
   fit([...stage!.querySelectorAll('img')]);
 });
 function ground() {
-  const next = document.querySelector('.setup-table .rivals') ?? undefined;
+  const next = document.querySelector('.setup-table :is(.rivals, .setup-figure)') ?? undefined;
   if (next === stage) return;
   if (stage) floor?.unobserve(stage);
   stage = next; if (next) floor?.observe(next);
