@@ -169,6 +169,28 @@
     & .rival-figure [src*='king-mud-b'] { content: url('./art/hero-mud-b.webp'); }
     & .rival-figure [src*='king-stratus-b'] { content: url('./art/hero-stratus-b.webp'); }
   }
+  /* Two kings face to face: the figures of the board, two sizes; fine pixels where the page has the room for 160 rows. */
+  & .setup-figures::before, & .setup-figures::after { background: none; }
+  & .setup-figures .setup-seat-copy { background: url('./parts/pool.webp') 50% calc(5 * var(--u)) / calc(88 * var(--u)) calc(9 * var(--u)) no-repeat; }
+  & .setup-figures .setup-vs { position: relative; z-index: 2; text-shadow: 0 var(--u) 0 var(--p-dark); }
+  & .setup-figure .king-portrait { width: auto !important; height: calc(66 * var(--u)) !important; margin: 0 !important; clip-path: none !important; left: round(down, 50%, 1px); translate: -50% 0; bottom: 0; filter: none; }
+  /* A large king is higher than its box on a middle page: the sky above it is free. */
+  @container (min-height: 185px) and (min-width: 130px) { & .setup-figure .king-portrait { height: calc(132 * var(--u)) !important; } }
+  @container (min-height: 240px) and (min-width: 150px) {
+    & .setup-figure .king-portrait { height: calc(160 * var(--u)) !important; }
+    & .setup-figure [src*='king-shadow-w'] { content: url('./art/hero-shadow-w.webp'); }
+    & .setup-figure [src*='king-shadow-b'] { content: url('./art/hero-shadow-b.webp'); }
+    & .setup-figure [src*='king-spirit-w'] { content: url('./art/hero-spirit-w.webp'); }
+    & .setup-figure [src*='king-spirit-b'] { content: url('./art/hero-spirit-b.webp'); }
+    & .setup-figure [src*='king-flame-w'] { content: url('./art/hero-flame-w.webp'); }
+    & .setup-figure [src*='king-flame-b'] { content: url('./art/hero-flame-b.webp'); }
+    & .setup-figure [src*='king-frost-w'] { content: url('./art/hero-frost-w.webp'); }
+    & .setup-figure [src*='king-frost-b'] { content: url('./art/hero-frost-b.webp'); }
+    & .setup-figure [src*='king-mud-w'] { content: url('./art/hero-mud-w.webp'); }
+    & .setup-figure [src*='king-mud-b'] { content: url('./art/hero-mud-b.webp'); }
+    & .setup-figure [src*='king-stratus-w'] { content: url('./art/hero-stratus-w.webp'); }
+    & .setup-figure [src*='king-stratus-b'] { content: url('./art/hero-stratus-b.webp'); }
+  }
   & .rival-you.kd-button { border: 0; border-image-source: none; background: none; }
   & .rival-you .rival-you-caption { background: var(--ink); padding-inline: calc(3 * var(--u)); }
   & .rival-you .rival-you-frame { border-color: transparent; background: var(--px-oak); }
@@ -197,7 +219,8 @@
   & .play-game .play-turn-buttons > .kd-button[data-kind=main] { color: var(--p-dark); }
   & .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true] { color: var(--p-tan); }
   & .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true]::before { border-image: var(--px-plate-off); background: none; filter: none; }
-  & .play-game .play-turn-buttons > .play-book::before { border-image: none; background: var(--px-disc); }
+  /* Guide is a round button in the tray only (oak/tray.css); beside other buttons it has the iron plate and its word. */
+  & .play-game[data-tray]:not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide]) .play-turn-buttons > .play-book::before { border-image: none; background: var(--px-disc); }
   & .play-game .play-turn-buttons > .kd-button .table-icon { filter: none; color: var(--p-gold); }
   & :is(.play-game, .kd-daily-task) .play-menu-button::before { background: var(--px-disc); }
   & .play-game .play-power-coin { background: none; }
