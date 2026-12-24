@@ -94,6 +94,8 @@ const SQUARE = 76;
 export const FALL_MS = 900, FALL_FLASH_MS = 70, FALL_BREAK_MS = 280;
 /** The hold on the hit, the most that the way to the square is hurried for it, and the least hold at any pace. */
 const HOLD_MS = 80, HURRY = 1.7, LEAST_MS = 45;
+/** After a blow that another one can follow, he stays low for this long before he stands up. */
+const NEXT_MS = 160;
 
 /** What a board draws. `x` and `y` are art pixels from the foot, along the look of the sheet and up. */
 export interface CastPose {
@@ -105,7 +107,7 @@ export interface CastPose {
   /** A fall: struck white, and how much of him is gone. */
   white: boolean; gone: number;
 }
-type Move = { kind: 'walk' | 'tail' | 'hit' | 'act' | 'fall' | 'ready'; reel: Reel; t: number; rate: number; end: number; ground: boolean; struck?: boolean }
+type Move = { kind: 'walk' | 'tail' | 'hit' | 'act' | 'fall' | 'ready'; reel: Reel; t: number; rate: number; end: number; ground: boolean; struck?: boolean; /** until this moment he keeps the picture of another one */ low?: { until: number; at: number } }
   | { kind: 'blow'; reel: Reel; blow: Blow; t: number; lead: number; follow: number; landed: boolean; over?: Reel };
 
 /** One figure on the board. */
@@ -230,7 +232,8 @@ export class CastPlayer {
   settle(): void {
     if (this.move?.kind !== 'blow') return;
     const { reel, blow, t, follow, over } = this.move;
-    this.move = over ? { kind: 'tail', reel: over, t: this.stepOver(over, t, follow).t, rate: 1, end: over.ms, ground: true } : { kind: 'tail', reel, t: this.after(blow, t, follow).t, rate: 1, end: reel.ms, ground: true };
+    if (over) { this.move = { kind: 'tail', reel: over, t: this.stepOver(over, t, follow).t, rate: 1, end: over.ms, ground: true }; return; }
+    this.move = { kind: 'tail', reel, t: this.after(blow, t, follow).t, rate: 1, end: reel.ms, ground: true, low: { until: blow.settle, at: blow.there } };
   }
   /** The game cuts everything short. A chosen figure stays chosen. */
   cancel(): void { this.move = undefined; if (!this.chosen) this.loop = undefined; else if (!this.loop) this.pose_(); }
@@ -243,7 +246,7 @@ export class CastPlayer {
     const go = Math.min(way, Math.max(way / HURRY, follow - Math.min(hold, HOLD_MS)), Math.max(1, follow - Math.min(hold, LEAST_MS))), wait = Math.max(0, Math.min(hold, follow - go));
     if (t < wait) return { t: blow.contact + t, on: 0 };
     if (t < wait + go) return { t: blow.leave + (t - wait) * way / go, on: 1 };
-    return { t: blow.settle + t - wait - go, on: 2 };
+    return { t: blow.settle + t - wait - go - (blow.there < blow.settle ? NEXT_MS : 0), on: 2 };
   }
 
   /** After a contact from his own square: the blow holds, then he takes one step onto the square. */
@@ -277,7 +280,7 @@ export class CastPlayer {
         const low = reel.foot(back, 1), near = clamp((x - low) / Math.max(1, reel.foot(contact, 1) - low));
         return { ...still, cell, x: (low - start) * (1 - near), y, near };
       }
-      const { t: at, on } = this.after(blow, move.t, follow), cell = reel.cell(at, half, contact), y = reel.foot(at, 2), x = reel.foot(at, 1);
+      const { t: then, on } = this.after(blow, move.t, follow), at = on === 2 && then < blow.settle ? blow.there : then, cell = reel.cell(at, half, contact), y = reel.foot(at, 2), x = reel.foot(at, 1);
       if (blow.still) return { ...still, cell, x, y, near: 1 };
       if (on === 2) return { ...still, cell, x: 0, y, near: 1, on: 1 };
       const a = reel.foot(blow.leave, 1), b = reel.foot(blow.there, 1);
@@ -285,7 +288,7 @@ export class CastPlayer {
       return { ...still, cell, x: on ? (a - hit) * (1 - gone) : x - hit, y, near: 1, on: gone };
     }
     const { t, end } = move, fall = move.kind === 'fall';
-    const at = Math.min(t, reel.ms - .02);
+    const at = Math.min(move.low && t < move.low.until ? move.low.at : t, reel.ms - .02);
     return { ...still, cell: reel.cell(at, half), x: move.kind === 'walk' || move.kind === 'tail' ? 0 : reel.foot(at, 1), y: move.ground ? reel.foot(at, 2) : 0,
       white: !!move.struck && t < FALL_FLASH_MS, gone: fall ? clamp((t - end + FALL_BREAK_MS) / FALL_BREAK_MS) : 0 };
   }

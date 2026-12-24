@@ -70,6 +70,13 @@ describe('the Beast', () => {
     expect(blows.map(b => Math.round(b.contact))).toEqual([333, 1032, 1698]);
     for (const [i, b] of blows.entries()) { expect(b.from).toBe(i ? blows[i - 1].there : 0); expect(b.contact).toBeGreaterThan(b.back); expect(b.leave).toBeGreaterThan(b.contact); expect(b.there).toBeGreaterThan(b.leave); expect(Math.abs(reel.foot(b.there, 1) - 76 * (i + 1))).toBeLessThan(5); }
   });
+  it('stays low between two bites, and stands up after the last one', () => {
+    const player = new CastPlayer(sheet), low = reel.cell(blowsOf(reel, sheet.marks.attack!.contact!)[0].there, false);
+    player.strike(320, 295, 0, false); player.contact(); run(player, 295); player.settle();
+    run(player, 100, () => expect(player.pose()!.cell).toBe(low));
+    run(player, 120); expect(player.pose()!.cell).not.toBe(low);
+    player.strike(320, 295, 2, false); player.contact(); run(player, 330); player.settle(); expect(player.pose()!.cell).not.toBe(low);
+  });
   it('bites again before he has settled, and a cut ends everything', () => {
     const player = new CastPlayer(sheet);
     player.strike(320, 295, 0, false); player.contact(); run(player, 295); player.settle(); expect(player.landing).toBe(true);

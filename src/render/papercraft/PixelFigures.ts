@@ -211,6 +211,7 @@ class PixelFigures implements PixelStage {
   stride(p: AnimatedPaperPiece, dx: number, steps: number, progress: number, gait?: Gait): Stride | undefined {
     if (!(p instanceof Figure)) return;
     p.direction = progress < 1 ? Math.sign(dx) * facing(p.currentBank!.character) || 1 : 1;
+    if (progress < 1) p.faced = p.direction;
     p.stepping = progress < 1 ? Number(Math.abs(Math.sin(Math.PI * steps * progress)) < .3) : undefined;
     if (!gait || !p.player || p.swing) return;
     // One square is a step on the ground, also for a figure that leaps. A longer leap keeps the arc of the game: it may pass over a friend.
@@ -408,6 +409,8 @@ class Figure extends AnimatedPaperPiece implements Fighter {
   /** Takes him off the board after his own fall. */
   gone?: () => void;
   private drawn = '';
+  /** The side of his last step or blow. He looks there until he stands again. */
+  faced = 1;
   /** Where a finger finds him: the approved outline, also while his own drawing moves. */
   private readonly outline = new THREE.Vector4();
   frame = '';
@@ -501,7 +504,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
   private alive(crowned: boolean): CastPose | undefined {
     const { player } = this;
     if (!player || crowned || this.down || this.lyingFaceDown) return;
-    if (this.fall ? !player.falling : this.swing ? !player.blowing : this.stepping !== undefined ? !player.walking && !player.taking && !player.acting : this.settle > 0 && !player.busy) return;
+    if (this.fall ? !player.falling : this.swing ? !player.blowing : this.stepping !== undefined ? !player.landing && !player.taking && !player.acting : this.settle > 0 && !player.busy) return;
     return player.pose();
   }
   /** A living king who falls or wins, on the clock of the crown. The arm of the winner goes down the way it went up. */
@@ -620,7 +623,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
       const span = landed ? follow : lead;
       const frame = swingFrame(key, time, span, landed);
       this.show(`${key}-attack-${bank.army}-${frame}`);
-      side = swing.mirror;
+      side = this.faced = swing.mirror;
       if (!swing.stationary) {
         const t = time / Math.max(1, span);
         const beside = live ? player!.reach ?? pitch : attacks[key].reach, reach = beside * zoom * stage.unit(to);
@@ -635,6 +638,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
         foot.lerp(scratch, live ? live.near : landed ? 1 : THREE.MathUtils.smoothstep(t,.1,.98));
       }
     } else {
+      if (live && player!.landing) side = this.faced;
       const low = fall ? Number(fall.ms > FLASH_MS) : this.reducedMotion || this.down ? 0 : this.stepping ?? (this.settle ? 1 : breath(stage.beat, this.index));
       this.show(pose ? pose.frame : this.U.uReady.value && !fall && !this.down ? this.poised : `${bank.character}-${bank.army}-${low}`);
       scratch.copy(this.hingeGroup.position).applyQuaternion(this.hingeGroup.parent!.quaternion);

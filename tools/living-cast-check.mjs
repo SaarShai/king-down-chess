@@ -4,8 +4,11 @@
 //   --set moves|kings   in place of the match: one position for each kind of move of every figure (each in its own film)
 //   --kings Frost:Freeze,Mud:March   with these kings and powers
 //   --flat   on the flat board of a device without WebGL 2
-//   --signs  in place of the match: films of a chosen figure, a check, a mate and the board at rest (needs --only on)
+//   --signs  in place of the match: films of a chosen figure, a check, a mate and the board at rest 
 //   --still   in place of the match: how often the board is drawn when nobody plays, in 20 s and after 90 s
+//   --cut   every turn is broken off after 150, 450, 800 and 1300 ms, by skip() and by a new position in turn
+//   --turned   seen from Black's side     --pace fast|slow   at another speed
+//   --today <url>   the run without them comes from this server: an older version of the game
 //   --fail lost|late   the sheets never come, or come 5 s late: the match must go on with the still figures
 // It counts page errors and requests, compares the length of every turn and where every figure stands after it.
 // The clock of the page is the script's own, so the times are the game's and not this machine's.
@@ -15,7 +18,7 @@ import sharp from 'sharp';
 const FRESH = process.env.FRESH ?? '/Users/za/Documents/king down (fresh)', TREE = new URL('..', import.meta.url).pathname.split('/').map(decodeURIComponent).join('/').replace(/\/$/, '');
 process.env.KD_METAL ??= '1';
 const T = await import(`${FRESH}/runs/thousand/kit/staging.mjs`), { P } = T;
-const { values: a } = parseArgs({ options: { url: { type: 'string', default: 'http://127.0.0.1:5614/' }, view: { type: 'string', default: 'both' }, engine: { type: 'string', default: 'chromium' }, out: { type: 'string', default: '/tmp/living-cast' }, film: { type: 'string', default: '' }, fail: { type: 'string', default: '' }, only: { type: 'string', default: '' }, kings: { type: 'string', default: '' }, flat: { type: 'boolean', default: false }, signs: { type: 'boolean', default: false }, still: { type: 'boolean', default: false }, set: { type: 'string', default: '' }, step: { type: 'string', default: '34' } } });
+const { values: a } = parseArgs({ options: { url: { type: 'string', default: 'http://127.0.0.1:5614/' }, view: { type: 'string', default: 'both' }, engine: { type: 'string', default: 'chromium' }, out: { type: 'string', default: '/tmp/living-cast' }, film: { type: 'string', default: '' }, fail: { type: 'string', default: '' }, only: { type: 'string', default: '' }, kings: { type: 'string', default: '' }, flat: { type: 'boolean', default: false }, signs: { type: 'boolean', default: false }, still: { type: 'boolean', default: false }, cut: { type: 'boolean', default: false }, turned: { type: 'boolean', default: false }, pace: { type: 'string', default: '' }, today: { type: 'string', default: '' }, set: { type: 'string', default: '' }, step: { type: 'string', default: '34' } } });
 export const FEN = 'l3k1q1/6p1/1r3p2/s3p3/3S4/N7/PP1L2OP/R3K2R w KQ - 0 9';
 export const LINE = ['Sd4xe5xf6', 'g7xf6', 'Ld2-d5', 'Sa5-b4', 'Ld5xg8', 'Sb4xa3xa2xa1', 'Ke1-e2', 'La8xg2', 'Rh1-f1', 'Rb6xb2'];
 const bare = (row4, row5 = '8', side = 'w') => `4k3/8/8/${row5}/${row4}/8/8/4K3 ${side} - - 0 9`;
@@ -46,13 +49,14 @@ const { save, plies } = a.set ? await (async () => { const all = []; for (const 
   return { save: all[0].save, plies: all.flatMap(s => s.plies) }; })() : await script(FEN, LINE, kings);
 
 async function match(browser, view, on) {
+  const site = on ? a.url : a.today || a.url;
   const { context, page, tele } = await P.openPage(browser, { ...VIEWS[view], save, storage: { 'kingdown.board-style': 'pixel' } }), asked = [];
   page.on('request', r => { if (SHEET.test(r.url())) asked.push(r.url()); });
   if (a.fail) await page.route(/cast\/sheets\/[\w-]+\.png(?!\?)|\/assets\/(?:pawn|queen|beast|paladin|archer|king-\w+)-[\w-]+\.png/, async route => { if (a.fail === 'lost') return route.abort(); await new Promise(r => setTimeout(r, 5000)); return route.continue().catch(() => {}); });
   if (a.flat) await flatPage(page, view, on);
   // The page of a dev server can load itself a second time after a change of the code.
   else for (let go = 1; ; go++) try {
-    await page.goto(`${a.url}next.html${on ? '?living=1' : ''}`);
+    await page.goto(`${site}next.html${on ? '?living=1' : ''}`);
     await T.loadUntil(page, () => !!document.querySelector('.home-resume')); await P.pressSelector(page, '.home-resume', { touch: !!VIEWS[view].touch });
     await T.loadUntil(page, () => !!globalThis.__kdPaperBoard?.scene.pixels, null, { maxMs: 60000 });
     break;
@@ -61,8 +65,32 @@ async function match(browser, view, on) {
   const lives = () => a.flat ? { all: 0, living: new Set(asked).size, who: [] } : page.evaluate(() => { const f = [...globalThis.__kdPaperBoard.scene.pixels.figures]; return { all: f.length, living: f.filter(x => x.player).length, who: [...new Set(f.filter(x => x.player).map(x => x.castName))] }; });
   if (on && !a.fail) for (let i = 0, last = -1; i < 60; i++) { const n = (await lives()).living; if (n && n === last && i > 6) break; last = n; await page.waitForTimeout(120); await P.advance(page, 300); }
   const living = await lives(), turns = [], films = a.film === 'all' ? plies.map((_, i) => i + 1) : a.film.split(',').filter(Boolean).map(Number);
+  if (a.turned) { await page.evaluate(() => globalThis.__kdPaperBoard.board.flip(true)); await P.advance(page, 1500); }
+  if (a.pace) await page.evaluate(pace => globalThis.__kdPaperBoard.board.setMotion(pace), a.pace);
   await page.screenshot({ path: `${a.out}/${view}-${on ? 'on' : 'off'}-rest.png` });
-  if (a.still) {
+  // Every figure of the position, once, in its army, on its square.
+  const stands = async ply => {
+    if (!a.flat) return page.evaluate(wanted => { const on = [...globalThis.__kdPaperBoard.scene.pixels.figures].filter(f => f.square >= 0); return { count: on.length - wanted, stands: on.map(f => `${f.square}:${f.pieceCode}:${f.root.position.x.toFixed(2)},${f.root.position.z.toFixed(2)}${f.root.visible ? '' : ' HIDDEN'}`).sort().join(' ') }; }, ply.after.board.filter(Boolean).length);
+    // On the flat board: the picture at rest, without the breath, must be the one of today.
+    await P.advance(page, 1200); await page.evaluate(() => globalThis.__kdPaperBoard.board.setMotion('normal', true)); await P.advance(page, 60);
+    const picture = await page.evaluate(async () => { const data = new TextEncoder().encode(document.querySelector('canvas').toDataURL()); return [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(v => v.toString(16).padStart(2, '0')).join(''); });
+    await page.evaluate(() => globalThis.__kdPaperBoard.board.setMotion('normal', false)); return { count: 0, stands: picture };
+  };
+  if (a.cut) {
+    for (const [i, ply] of plies.entries()) for (const [n, ms] of [150, 450, 800, 1300].entries()) {
+      const way = (i + n) % 2 ? 'skip' : 'set';
+      await page.evaluate(({ before, after, move }) => { const { board } = globalThis.__kdPaperBoard; board.skip(); board.setPosition(before); globalThis.__turn = undefined; void board.play(move, after).then(r => { globalThis.__turn = { skipped: r.skipped }; }, e => { globalThis.__turn = { fault: e.message }; }); }, ply);
+      for (let t = 0; t < ms; t += 50) await P.advance(page, 50);
+      await page.evaluate(({ way, after }) => { const { board } = globalThis.__kdPaperBoard; if (way === 'skip') board.skip(); else board.setPosition(after); }, { way, after: ply.after });
+      await P.advance(page, 34);
+      const end = await page.evaluate(() => globalThis.__turn ?? { fault: 'the play did not end' }), now = await stands(ply);
+      turns.push({ lan: `${ply.lan} cut by ${way} at ${ms}`, ms: 0, ...(end.fault ? { fault: end.fault } : {}), ...now });
+      if (!a.flat && i % 3 === 2) { // no body stays when nothing else is played
+        await P.advance(page, 1600); const left = await page.evaluate(() => [...globalThis.__kdPaperBoard.scene.pixels.figures].filter(f => f.square < 0).length), later = await stands(ply);
+        if (left || later.stands !== now.stands) turns.at(-1).fault = `${left} bodies stay, or a figure moved after the cut`;
+      }
+    }
+  } else if (a.still) {
     const drawn = () => page.evaluate(() => globalThis.__kdPaperBoard.scene.renderer.info.render.frame), wait = async s => { const from = await drawn(); for (let i = 0; i < s * 5; i++) await P.advance(page, 200); return await drawn() - from; };
     const first = await wait(20); await wait(70); const away = await wait(20);
     turns.push({ lan: `drawings at rest in 20 s: ${first}, after 90 s alone: ${away}`, ms: 0, stands: '' });
@@ -75,9 +103,10 @@ async function match(browser, view, on) {
     }, board = code => page.evaluate(code => { const b = globalThis.__kdPaperBoard.board; new Function('b', code)(b); }, code);
     const light = 4, dark = 60, { before } = plies[0]; await page.evaluate(p => globalThis.__kdPaperBoard.board.setPosition(p), before); await P.advance(page, 400);
     for (const sq of [14, 7, 16]) { await film(`chosen-${sq}`, [sq], 1400, () => board(`b.select(${sq}, [${sq + 8}], [])`)); await film(`put-down-${sq}`, [sq], 500, () => board('b.select(null, [], [])')); }
-    await film('check', [light], 1600, () => board(`void b.play({ kind: 'check', square: ${light} })`)); await board('b.highlight(null)');
-    await film('mate', [light, dark], 4200, () => board(`void b.play({ kind: 'fall', square: ${dark} })`));
-    turns.push({ lan: 'signs', ms: 0, stands: '' });
+    const timed = action => board(`const t = performance.now(); globalThis.__turn = undefined; void b.play(${JSON.stringify(action)}).then(() => { globalThis.__turn = { ms: Math.round(performance.now() - t) }; })`);
+    const took = async lan => turns.push({ lan, stands: '', ...await page.evaluate(() => globalThis.__turn ?? { fault: 'no end' }) });
+    await film('check', [light], 1600, () => timed({ kind: 'check', square: light })); await took('check'); await board('b.highlight(null)');
+    await film('mate', [light, dark], 4200, () => timed({ kind: 'fall', square: dark })); await took('mate');
   } else for (const [i, ply] of plies.entries()) {
     await page.evaluate(({ before }) => { const { board } = globalThis.__kdPaperBoard; board.skip(); board.setPosition(before); }, ply);
     await P.advance(page, 60);
@@ -94,14 +123,8 @@ async function match(browser, view, on) {
     }
     if (clip) await strip(pictures, `${a.out}/${view}-turn${i + 1}`);
     turns.push({ lan: ply.lan, ...await page.evaluate(() => globalThis.__turn ?? { fault: 'no end' }) });
-    // Every figure of the position, once, in its army, on its square.
-    if (a.flat) { // the picture at rest, without the breath, must be the one of today
-      await P.advance(page, 1200); await page.evaluate(() => globalThis.__kdPaperBoard.board.setMotion('normal', true)); await P.advance(page, 60);
-      turns.at(-1).stands = await page.evaluate(async () => { const data = new TextEncoder().encode(document.querySelector('canvas').toDataURL()); return [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(v => v.toString(16).padStart(2, '0')).join(''); });
-      await page.evaluate(() => globalThis.__kdPaperBoard.board.setMotion('normal', false)); turns.at(-1).count = 0; continue;
-    }
-    turns.at(-1).stands = await page.evaluate(() => { const b = globalThis.__kdPaperBoard, S = b.scene.pixels; return [...S.figures].filter(f => f.square >= 0).map(f => `${f.square}:${f.pieceCode}:${f.root.position.x.toFixed(2)},${f.root.position.z.toFixed(2)}`).sort().join(' '); });
-    turns.at(-1).count = await page.evaluate(() => [...globalThis.__kdPaperBoard.scene.pixels.figures].filter(f => f.square >= 0).length) - ply.after.board.filter(Boolean).length;
+    Object.assign(turns.at(-1), await stands(ply));
+    if (a.flat) continue;
     if (!clip) await P.advance(page, 200);
   }
   await P.advance(page, 1500); await page.screenshot({ path: `${a.out}/${view}-${on ? 'on' : 'off'}-end.png` });
@@ -111,9 +134,10 @@ async function match(browser, view, on) {
 }
 /** The flat board alone on a page, behind the same handle as the stone board. */
 async function flatPage(page, view, on) {
+  const site = on ? a.url : a.today || a.url;
   const { width, height } = VIEWS[view], W = Math.floor(Math.min(width, height * 960 / 1024)), H = Math.floor(W * 1024 / 960);
   await page.route('**/flat-board.html*', route => route.fulfill({ contentType: 'text/html', body: `<meta name="viewport" content="width=device-width"><body style="margin:0;background:#222"><div id="b" style="position:relative;width:${W}px;height:${H}px"></div>` }));
-  await page.goto(`${a.url}flat-board.html${on ? '?living=1' : ''}`);
+  await page.goto(`${site}flat-board.html${on ? '?living=1' : ''}`);
   await page.evaluate(async W => {
     const { mountPixelBoard } = await import('/src/render/pixel/PixelBoard.ts'), board = mountPixelBoard(document.querySelector('#b'), () => {}, {});
     void board.ready().then(() => { globalThis.__flat = true; });
@@ -139,7 +163,7 @@ try {
     say(!on.errors.length, `${view} on: errors ${on.errors.length} ${on.errors.slice(0, 3).join(' | ')}`);
     say(a.fail ? true : on.living.living > 0, `${view} on: ${on.living.living} of ${on.living.all} figures live (${on.living.who.join(', ')}), requests ${on.asked}`);
     say(!on.left, `${view} on: ${on.left} taken figures left`);
-    for (const [i, turn] of on.turns.entries()) { const was = off?.turns[i]; say(!turn.fault && !turn.skipped && !turn.count && (!was || turn.ms <= was.ms + 17 && turn.stands === was.stands), `${view} ${i + 1} ${turn.lan}: ${turn.ms} ms${was ? `, today ${was.ms} ms${turn.stands === was.stands ? '' : ', ANOTHER PLACE'}` : ''}${turn.count ? `, ${turn.count} figures too many` : ''}${turn.fault ? ' ' + turn.fault : ''}`); }
+    for (const [i, turn] of on.turns.entries()) { const was = off?.turns[i]; say((!turn.fault || turn.fault === was?.fault) && !turn.skipped && !turn.count && (!was || turn.ms <= was.ms + 17 && turn.stands === was.stands), `${view} ${i + 1} ${turn.lan}: ${turn.ms} ms${was ? `, today ${was.ms} ms${turn.stands === was.stands ? '' : ', ANOTHER PLACE'}` : ''}${turn.count ? `, ${turn.count} figures too many` : ''}${turn.fault ? ' ' + turn.fault : ''}`); }
   }
 } finally { writeFileSync(`${a.out}/report.json`, JSON.stringify(report, null, 1)); await browser.close(); }
 console.log(faults ? `${faults} FAULTS` : 'no faults'); process.exit(faults ? 1 : 0);
