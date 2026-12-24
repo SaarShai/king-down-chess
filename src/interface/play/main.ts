@@ -11,6 +11,7 @@ import './oak/match.css';
 import './first/battle.css';
 import './oak/menus.css';
 import './oak/tray.css';
+import './oak/clock.css';
 import '../../render/papercraft/Preview.css';
 import '../../render/papercraft/decree/reserve.css';
 import { crownResult, quietResult, showMate, skipHold, prepareMate, behindPortrait, afterLayout, afterFall } from '../crown/ending';
@@ -260,7 +261,9 @@ function warmStyle() {
 function warmStyleCode(): Promise<typeof import('../../render/papercraft/PapercraftView') | undefined> {
   if (boardStyle === 'classic') return Promise.resolve(undefined);
   const webgl2 = hasWebGL2();
-  if (boardStyle === 'pixel') void (webgl2 ? import('../../render/papercraft/PixelFigures') : import('../../render/pixel/PixelBoard')).catch(() => {});
+  // Two separate imports: in one expression the build preloads the files of both.
+  if (boardStyle === 'pixel' && webgl2) void import('../../render/papercraft/PixelFigures').catch(() => {});
+  if (boardStyle === 'pixel' && !webgl2) void import('../../render/pixel/PixelBoard').catch(() => {});
   return webgl2 ? import('../../render/papercraft/PapercraftView').catch(() => undefined) : Promise.resolve(undefined);
 }
 /** The picture sheet of the Pixel figures. A board asks for it itself when it mounts. */
@@ -1806,7 +1809,6 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   controls.finish.querySelector<HTMLElement>('[data-button-label]')!.dataset.commitKey = 'Shift+Enter';
   clockNode = clock ? buildClock() : null; screen.toggleAttribute('data-clock', !!clock);
   if (clockNode) {
-    controls.buttons.insertBefore(clockNode, controls.finish);
     if (!clockTimer) clockTimer = window.setInterval(clockFrame, 100);
     wasLow = clock!.tick(performance.now()).low; paintClock();
   }
@@ -1847,7 +1849,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     playing: () => !!playingAction && !playingAction.landed,
   });
   watchMatch(screen);
-  screen.append(opponent, boardBox, reader, mine, controls.element, beam.element, scrollPanel, resignDialog.element);
+  screen.append(opponent, boardBox, reader, mine, controls.element, beam.element, ...clockNode ? [clockNode] : [], scrollPanel, resignDialog.element);
   pointNote?.clear();
   pointNote = pointRule(screen, grid, describePoint);
   screen.prepend(el('span', 'play-wordmark', text.title));
@@ -1917,7 +1919,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (own !== generation) return;
     if (finished && !onlineActive && host.dataset.engine === 'papercraft' && pieceView !== 'symbols' && fallen()) {
       const square = findKing(game.pos.board, game.pos.turn);
-      if (square >= 0) void view.play({ kind: 'fall', square }).catch(() => {});
+      // The game ended before this page opened: he lies there already, with no second fall and no close-up.
+      if (square >= 0) void view.play({ kind: 'fall', square, still: true }).catch(() => {});
     }
     // The first hints may use the flat grid before the tilted board supplies its projection.
     if (boardBox.querySelector('.turn-guides')) drawMarks();
@@ -2854,10 +2857,11 @@ function paintClock() {
   if (time.textContent !== face) time.textContent = face;
   if (!clockNode.dataset.gain) {
     const cap = clockNode.querySelector('.play-clock-cap')!;
-    const caption = thinking ? text.clockPaused : !clock.started ? text.clockFree : clock.running ? 'Running' : text.clockPaused;
+    const caption = !clock.started ? text.clockFree : clock.running ? 'Running' : text.clockPaused;
     if (cap.textContent !== caption) cap.textContent = caption;
   }
   clockNode.dataset.low = String(left <= lowTimeMs(clock.initialMs));
+  clockNode.dataset.free = String(!clock.started);
   clockNode.dataset.running = String(clock.running);
   clockNode.dataset.over = String(ended && left <= 0);
 }
@@ -3446,6 +3450,8 @@ function closeShown(res: Resource) { shown = null; notice = ''; update(); focusO
 let closeCard: HTMLButtonElement | undefined;
 function renderReader(actions?: HTMLElement, looking?: number) {
   if (!detail) return;
+  // A power or card explained in the docked reader (only the rival's hand floats): the strip of the last move gives it room.
+  reader.toggleAttribute('data-explaining', !!shown && shown.card !== -1 && reading === 'normal');
   if (detail.childElementCount && detail.dataset.mode === 'result' && reading === 'result') return;
   // Resetting scroll on an empty reader forces a layout on the move tap. The normal narrator never scrolls.
   const wasNarrator = detail.dataset.mode === 'normal' && detail.firstElementChild?.classList.contains('play-narrator');
