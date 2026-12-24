@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { FIRST_DEAL } from '../../first-deal';
-import { countGame, folded, loadProgress, markTried, newArmyIsNews, NO_PROGRESS, notePlayed, noteSetup, PROGRESS_KEY, readProgress, resultOffer, showNudge } from './progress';
+import { countGame, folded, loadProgress, newArmyIsNews, NO_PROGRESS, notePlayed, noteSetup, PROGRESS_KEY, readProgress, resultOffer, showNudge, type Progress } from './progress';
 
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }; };
 const source = (name: string) => readFileSync(`src/interface/play/${name}`, 'utf8');
@@ -45,18 +45,14 @@ it('a bad stored value reads as no progress', () => {
   const store = memory(); store.setItem(PROGRESS_KEY, '{oops');
   expect(loadProgress(store, '')).toEqual(NO_PROGRESS);
 });
-it('"Try Powers + Cards" shows for the first 5 finished games without Powers or Cards, and never again after one press', () => {
+it('"Try king powers" shows for the first 5 finished games without Powers or Cards', () => {
   const store = memory(), seen: boolean[] = [];
   for (let game = 1; game <= 7; game++) { countGame('pieces', store); seen.push(showNudge(loadProgress(store, ''), 'pieces')); }
   expect(seen).toEqual([true, true, true, true, true, false, false]);
-  // A game that had Powers or Cards has no offer.
+  // A game that had Powers or Cards has no offer of powers.
   expect(showNudge({ ...NO_PROGRESS, games: 1 }, 'both')).toBe(false);
   expect(showNudge({ ...NO_PROGRESS, games: 1 }, 'powers')).toBe(false);
   expect(showNudge({ ...NO_PROGRESS, games: 1 }, 'cards')).toBe(false);
-  const fresh = memory(); countGame('pieces', fresh);
-  expect(showNudge(loadProgress(fresh, ''), 'pieces')).toBe(true);
-  markTried(fresh);
-  for (let game = 2; game <= 5; game++) { countGame('pieces', fresh); expect(showNudge(loadProgress(fresh, ''), 'pieces')).toBe(false); }
 });
 it('a game with Powers or Cards ends the offer at its start or its end; a toggle on New Game does not', () => {
   const toggled = memory(); noteSetup('both', toggled); countGame('pieces', toggled);
@@ -73,18 +69,129 @@ it('a game with Powers or Cards ends the offer at its start or its end; a toggle
   expect(showNudge(loadProgress(resumed, '?games=2'), 'pieces')).toBe(true);
   expect(loadProgress(resumed, '').hasPlayedPowersOrCards).toBe(true);
 });
-it('a loss offers the next puzzle until the first act of Learn is solved; a win or a draw offers powers and cards', () => {
+it('the first losses offer the next puzzle until the first act of Learn is solved; then every result offers king powers', () => {
   const fresh = loadProgress(memory(), ''), open = vi.fn(() => true);
   expect(resultOffer(fresh, 'pieces', true, open)).toBe('puzzle');
   expect(resultOffer(fresh, 'pieces', true, () => false)).toBe('powers');
+  // A player who only loses meets king powers too, before the offer goes.
+  expect([1, 2, 3, 4, 5, 6].map(games => resultOffer({ ...fresh, games }, 'pieces', true, open))).toEqual(['puzzle', 'puzzle', 'puzzle', 'powers', 'powers', undefined]);
   open.mockClear();
   expect(resultOffer(fresh, 'pieces', false, open)).toBe('powers');
   // No offer at all once the player knows Powers or Cards, and the campaign is then not read.
   expect(resultOffer({ ...fresh, tried: true }, 'pieces', true, open)).toBeUndefined();
   expect(resultOffer(fresh, 'both', true, open)).toBeUndefined();
+  expect(resultOffer(fresh, 'cards', false, open)).toBeUndefined();
   expect(open).not.toHaveBeenCalled();
 });
-it('the result card puts the offer beside Rematch and ends it on the press; each game end counts once', () => {
+/** One match, with the marks that main.ts writes at its start and its end. */
+function play(store: ReturnType<typeof memory>, setup: 'pieces' | 'powers' | 'both', finished = true) {
+  noteSetup(setup, store); notePlayed(setup, store);
+  if (finished) countGame(setup, store);
+}
+const offerAfter = (store: ReturnType<typeof memory>, setup: 'pieces' | 'powers' | 'both', lost = false) => resultOffer(loadProgress(store, ''), setup, lost, () => true);
+it('the results offer one new thing at a time: king powers, then cards, then nothing', () => {
+  const store = memory();
+  play(store, 'pieces');
+  expect(offerAfter(store, 'pieces')).toBe('powers');
+  // The powers match starts and is left. It has met powers, and the finished one with powers offers cards.
+  play(store, 'powers', false);
+  expect(offerAfter(store, 'pieces')).toBeUndefined();
+  play(store, 'powers');
+  expect(offerAfter(store, 'powers')).toBe('cards');
+  expect(offerAfter(store, 'powers', true)).toBe('cards'); // Also after a loss, before a puzzle.
+  // The start of a match with cards ends the offer. The press alone writes nothing, so a reload in the exercise keeps it.
+  play(store, 'both', false);
+  expect(offerAfter(store, 'powers')).toBeUndefined();
+  play(store, 'both');
+  expect(offerAfter(store, 'both')).toBeUndefined();
+  expect(offerAfter(store, 'pieces')).toBeUndefined();
+});
+it('the offer of cards stays for 10 finished games, also when king powers came at the last chance', () => {
+  const store = memory(), offers: unknown[] = [];
+  for (let game = 1; game <= 5; game++) play(store, 'pieces');
+  expect(offerAfter(store, 'pieces')).toBe('powers');
+  for (let game = 6; game <= 11; game++) { play(store, 'powers'); offers.push(offerAfter(store, 'powers')); }
+  expect(offers).toEqual(['cards', 'cards', 'cards', 'cards', 'cards', undefined]);
+});
+it('a finished game with cards against a friend ends the offer of cards', () => {
+  const store = memory();
+  countGame('both', store); play(store, 'powers');
+  expect(offerAfter(store, 'powers')).toBeUndefined();
+});
+it('no stored progress goes back a step, in this version or in the one before it', () => {
+  // The rule of the version before: one offer of both, on a result without either.
+  const before = (p: Progress) => !p.tried && !p.hasPlayedPowersOrCards && p.games <= 5;
+  const now = (p: Partial<Progress>) => (['pieces', 'powers', 'both'] as const).map(setup => resultOffer(readProgress({ ...NO_PROGRESS, games: 2, ...p }), setup, false, () => true));
+  // Written by the version before.
+  expect(now({})).toEqual(['powers', 'cards', undefined]);
+  expect(now({ tried: true })).toEqual([undefined, undefined, undefined]);
+  expect(now({ tried: true, powers: true, cards: true, hasPlayedPowersOrCards: true })).toEqual([undefined, undefined, undefined]);
+  expect(now({ powers: true, cards: true, hasPlayedPowersOrCards: true })).toEqual([undefined, undefined, undefined]);
+  // King powers from New game, never cards: the next step only.
+  expect(now({ powers: true, hasPlayedPowersOrCards: true })).toEqual([undefined, 'cards', undefined]);
+  // Written by this version, read by the version before: the same five fields, and no offer comes back.
+  const store = memory(); play(store, 'pieces');
+  for (const setup of ['powers', 'both'] as const) {
+    play(store, setup);
+    const raw = JSON.parse(store.m.get(PROGRESS_KEY)!);
+    expect(Object.keys(raw).sort()).toEqual(Object.keys(NO_PROGRESS).sort());
+    expect(before(raw)).toBe(false);
+  }
+});
+it('the first line calls powers new, then cards, each until the player has made a turn', async () => {
+  const reload = async () => { vi.resetModules(); return import('./progress'); };
+  const store = memory();
+  let page = await reload();
+  expect(page.matchNews('pieces', store)).toBeUndefined();
+  expect(page.matchNews('powers', store)).toBe('powers');
+  play(store, 'powers', false); // The match starts; the player leaves or reloads before the first move.
+  page = await reload();
+  expect(page.matchNews('powers', store)).toBe('powers');
+  page.newsTold('powers', store);
+  expect(page.matchNews('powers', store)).toBeUndefined();
+  page = await reload();
+  expect(page.matchNews('powers', store)).toBeUndefined();
+  expect(page.matchNews('both', store)).toBe('cards');
+  play(store, 'both', false); page = await reload();
+  expect(page.matchNews('powers', store)).toBeUndefined();
+  expect(page.matchNews('both', store)).toBe('cards');
+  page.newsTold('cards', store); page = await reload();
+  expect(page.matchNews('both', store)).toBeUndefined();
+});
+it('after a powers match that ended before the first turn, the next match says what it adds', async () => {
+  vi.resetModules();
+  const page = await import('./progress'), store = memory();
+  expect(page.matchNews('powers', store)).toBe('powers');
+  play(store, 'powers'); // Resigned at once: the player has not made a turn.
+  expect(page.matchNews('powers', store)).toBe('powers');
+  expect(page.matchNews('both', store)).toBe('cards');
+  play(store, 'both', false); // A reload before the first turn.
+  expect(page.matchNews('both', store)).toBe('cards');
+  // Both at once from New game: king powers come first, also after a reload.
+  const both = memory();
+  expect(page.matchNews('both', both)).toBe('powers');
+  play(both, 'both', false);
+  expect(page.matchNews('both', both)).toBe('powers');
+  // The mark of an older version ends the first line too.
+  const old = memory(); old.setItem(PROGRESS_KEY, JSON.stringify({ ...NO_PROGRESS, games: 2, tried: true }));
+  expect(page.matchNews('powers', old)).toBeUndefined();
+  expect(page.matchNews('both', old)).toBeUndefined();
+});
+it('nothing is new for a player who has played with powers and cards, and a browser that keeps nothing says it once', async () => {
+  vi.resetModules();
+  const page = await import('./progress'), store = memory();
+  store.setItem(PROGRESS_KEY, JSON.stringify({ games: 9, powers: true, cards: true, tried: true, hasPlayedPowersOrCards: true }));
+  for (const setup of ['pieces', 'powers', 'cards', 'both'] as const) expect(page.matchNews(setup, store)).toBeUndefined();
+  const none = { getItem: () => { throw Error('blocked'); }, setItem: () => { throw Error('blocked'); } };
+  expect(page.matchNews('powers', none)).toBe('powers');
+  page.newsTold('powers', none);
+  expect(page.matchNews('powers', none)).toBeUndefined();
+});
+it('a look at the switches of New game writes nothing, so "Try cards" stays; only the start of a match does', () => {
+  expect(source('setup-table.ts')).not.toContain('noteSetup');
+  expect(source('main.ts').match(/noteSetup\(/g)).toHaveLength(1);
+});
+it('the result card puts the offer beside Rematch; each game end counts once', () => {
   const main = source('main.ts');
   // A Daily Puzzle or Gauntlet card keeps only Home: its own screens come next.
   expect(main).toContain("actions.append(...gauntletActive ? [] : [rematch, ...offers], button('Home'");
@@ -95,7 +202,9 @@ it('the result card puts the offer beside Rematch and ends it on the press; each
   expect(main).toContain('if (share) actions.append(share());');
   expect(main).toContain("if (result.querySelector('.play-result-try'))");
   expect(main).toMatch(/notePlayed\(setup\);/);
-  expect(main).toMatch(/onPress: \(\) => \{\n\s*markTried\(\);/);
+  // The first line reads the progress before this start changes it, and the first turn of the player ends it.
+  expect(main.indexOf('matchNews(freshDraft')).toBeLessThan(main.indexOf('noteSetup(setup);'));
+  expect(main).toContain('if (matchIsNew) { newsTold(matchIsNew); matchIsNew = undefined; }');
   // Solo checkmate or draw, solo resignation, a live online end. A reload of a finished card does not count, nor a puzzle or Gauntlet battle.
   expect(main.match(/countGame\(gameType\(game\.rules\)\)/g)).toHaveLength(3);
   expect(source('reading-b.css')).toContain('.play-game .play-result .play-result-solo { grid-template-columns: repeat(2, minmax(0, 1fr));');

@@ -18,7 +18,7 @@
 //    cover none. c. A press on the part of the pawn that still shows selects the pawn ('piece').
 // 3. Result card after a loss: "Next puzzle" opens an opening puzzle while the first act of Learn has one left. Escape clears
 //    the selected Archer. Map and browser Back go to Learn without reopening the puzzle. With the
-//    act solved, "Try powers & cards" starts a game with powers and cards, with no stop at the New Game panel.
+//    act solved, "Try king powers" starts a game with powers, and its result offers "Try cards", with no stop at the New Game panel.
 // 4. Flows, in a game with powers and cards: the Bot's cards button closes its panel on the second press and no tile
 //    edge is cut. History fits above End turn on desktop and below it on phones. Check the hand with History open
 //    on phones and after it closes on desktop. In the Field Guide each row of the card list has the height of its content, and no point of a row
@@ -425,23 +425,23 @@ async function offerPart(size) {
   const { context, page, errors } = await open(size, false, undefined, FIRST_ACT_SOLVED);
   assert.equal(await page.locator('.play-power-coin, .play-hand').count(), 0, `${size.name}: the first game has no powers and no cards`);
   await resignGame(page);
-  const offer = page.locator('.play-result').getByRole('button', { name: 'Try powers & cards', exact: true });
-  await offer.waitFor(); await page.evaluate(() => document.fonts.ready); await shot(page, `${size.name}-result-offer`);
-  const box = await offer.boundingBox();
-  await press(page, size, box.x + box.width / 2, box.y + box.height / 2);
-  const started = await page.locator('.play-result').waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false);
-  const panel = await page.locator('dialog.new-game-panel[open]').count();
-  if (!started || panel) fault(`${size.name} offer: "Try powers & cards" starts no game (result card gone = ${started}, New Game panel open = ${!!panel})`);
-  else {
+  // One new thing for each result: king powers, then cards. After that the offer does not come back.
+  for (const step of [{ name: 'Try king powers', shot: 'offer', type: 'powers' }, { name: 'Try cards', shot: 'cards', type: 'both' }]) {
+    const offer = page.locator('.play-result').getByRole('button', { name: step.name, exact: true });
+    await offer.waitFor(); await page.evaluate(() => document.fonts.ready); await shot(page, `${size.name}-result-${step.shot}`);
+    const box = await offer.boundingBox();
+    await press(page, size, box.x + box.width / 2, box.y + box.height / 2);
+    const started = await page.locator('.play-result').waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false);
+    const panel = await page.locator('dialog.new-game-panel[open]').count();
+    if (!started || panel) { fault(`${size.name} offer: "${step.name}" starts no game (result card gone = ${started}, New Game panel open = ${!!panel})`); break; }
     await ready(page);
     const state = await page.evaluate(() => ({ coin: document.querySelectorAll('.play-game .play-power-coin').length, hand: document.querySelectorAll('.play-game .play-hand').length, type: localStorage.getItem('kingdown.game-type'), place: location.hash, flipped: globalThis.__kdPaperBoard.scene.flipped }));
-    if (!state.coin || !state.hand || state.type !== 'both' || state.place !== '#game' || state.flipped) fault(`${size.name} offer: the started game is not a Powers + Cards game: ${JSON.stringify(state)}`);
-    else say(`ok ${size.name} offer: one press starts a game with powers and cards (${JSON.stringify(state)})`);
-    await shot(page, `${size.name}-offer-game`);
-    // The offer does not come back after the game that it started.
+    if (!state.coin || !!state.hand !== (step.type === 'both') || state.type !== step.type || state.place !== '#game' || state.flipped) fault(`${size.name} offer: "${step.name}" started another game: ${JSON.stringify(state)}`);
+    else say(`ok ${size.name} offer: one press on "${step.name}" starts its game (${JSON.stringify(state)})`);
+    await shot(page, `${size.name}-${step.shot}-game`);
     await resignGame(page);
-    if (await page.locator('.play-result .play-result-try').count()) fault(`${size.name} offer: the offer shows again after its game`);
   }
+  if (await page.locator('.play-result .play-result-try').count()) fault(`${size.name} offer: an offer shows again after the game with cards`);
   assertNoErrors(errors); await context.close();
 }
 /** A new player who loses goes to the opening puzzle, and New game stays on the card. Each way back goes to the Learn map, not to the puzzle again. */

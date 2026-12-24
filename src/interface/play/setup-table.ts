@@ -22,7 +22,7 @@ import { kingPortrait } from './king-portrait';
 import { keepSeats, plainSeat } from './rival/setup';
 import { battleDraft } from './first/battle';
 import { SPEED_TIMES, SPEED_PRESETS, isSpeedPreset, speedSentence, type SpeedPreset } from './solo-clock';
-import { folded, loadProgress, noteSetup } from './progress';
+import { folded, loadProgress } from './progress';
 import { cardLine, kingLabel, panelText, pieces, text } from './texts';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
@@ -121,7 +121,6 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   const edit = (change: Parameters<typeof changeDraft>[1]) => {
     cancelPerson();
     draft = pair(changeDraft(draft, change));
-    noteSetup(draft.setup);
   };
   const friendFoot = el('div', 'setup-friend-foot'), status = el('p', 'panel-status');
   status.setAttribute('role', 'status');

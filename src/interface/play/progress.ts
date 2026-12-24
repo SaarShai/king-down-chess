@@ -1,22 +1,24 @@
 /**
  * The player's progress on this device: the finished games, the first use of Powers and Cards, the first game played
- * with Powers or Cards, and the answer to the "Try Powers + Cards" offer. New Game folds Powers and Cards into "More"
- * until the player knows them; the result card offers both for the first 5 games. No DOM.
+ * with Powers or Cards, and the answer to the old "Try Powers + Cards" offer. New Game folds Powers and Cards into "More"
+ * until the player knows them; the result card offers one new thing at a time: king powers, then cards. No DOM.
  */
 import { FIRST_DEAL } from '../../first-deal';
 import { hasCards, hasPowers, type GameType } from './saved';
 
 export const PROGRESS_KEY = 'kingdown.progress';
-/** The result card offers Powers + Cards for this many finished games. */
-export const NUDGE_GAMES = 5;
+/** The result card offers king powers for this many finished games, and cards for this many. */
+export const NUDGE_GAMES = 5, CARD_GAMES = 10;
+/** A lost game gives the next puzzle first for this many finished games. Then a player who only loses meets king powers too. */
+export const PUZZLE_GAMES = 3;
 
 export interface Progress {
-  /** Finished games: solo and online. */
+  /** Finished games: solo and online. A short battle does not count. */
   games: number;
-  /** The player turned Powers on one time or more. */
+  /** A game with Powers started or finished one time or more. A look at the switch in New Game does not count. */
   powers: boolean;
   cards: boolean;
-  /** The player pressed "Try Powers + Cards". The offer does not come back. */
+  /** The player pressed "Try Powers + Cards" in an older version. No offer comes back. Nothing writes this mark now. */
   tried: boolean;
   /** A game with Powers or Cards started or finished one time or more. The offer does not come back. */
   hasPlayedPowersOrCards: boolean;
@@ -52,23 +54,22 @@ function save(change: (p: Progress) => Progress, store = local()): Progress {
   return now;
 }
 const withPowersOrCards = (setup: GameType) => hasPowers(setup) || hasCards(setup);
-/** Count a finished game. A game with Powers or Cards also ends the offer. */
+/** Count a finished game, also one with a friend. A game with Powers or Cards ends the offers of what it had. */
 export const countGame = (setup: GameType, store = local()) =>
-  save(p => ({ ...p, games: p.games + 1, hasPlayedPowersOrCards: p.hasPlayedPowersOrCards || withPowersOrCards(setup) }), store);
+  save(p => ({ ...p, games: p.games + 1, powers: p.powers || hasPowers(setup), cards: p.cards || hasCards(setup), hasPlayedPowersOrCards: p.hasPlayedPowersOrCards || withPowersOrCards(setup) }), store);
 /** Record the start of a game. A game with Powers or Cards ends the offer. */
 export const notePlayed = (setup: GameType, store = local()) => {
   if (withPowersOrCards(setup)) save(p => ({ ...p, hasPlayedPowersOrCards: true }), store);
 };
-/** Record a game type that the player turns on. */
+/** Record the game type of a match that starts. */
 export const noteSetup = (setup: GameType, store = local()) => {
   if (!withPowersOrCards(setup)) return;
   save(p => ({ ...p, powers: p.powers || hasPowers(setup), cards: p.cards || hasCards(setup) }), store);
 };
-export const markTried = (store = local()) => save(p => ({ ...p, tried: true }), store);
 
 /**
- * The New Game features inside "More". 0 games: Powers and Cards. After 1 game, or after Powers is on one time: Powers
- * comes out. After 2 games, or after Cards is on one time: Cards comes out too, and "More" goes. A feature that is on
+ * The New Game features inside "More". 0 games: Powers and Cards. After 1 game, or after a match with Powers: Powers
+ * comes out. After 2 games, or after a match with Cards: Cards comes out too, and "More" goes. A feature that is on
  * now is always out.
  */
 export function folded(p: Progress, setup: GameType): ('powers' | 'cards')[] {
@@ -76,14 +77,40 @@ export function folded(p: Progress, setup: GameType): ('powers' | 'cards')[] {
   return (['powers', 'cards'] as const).filter(name => !out[name]);
 }
 /**
- * "Try Powers + Cards" on the result card: in the first 5 finished games (`games` counts the game of this card), when
- * that game had no Powers and no Cards and no game had them before, until the player presses it one time.
+ * "Try king powers" on the result card: in the first 5 finished games (`games` counts the game of this card), when that
+ * game had no Powers and no Cards and no game had them before. The match that starts ends it, not the press.
  */
 export const showNudge = (p: Progress, setup: GameType): boolean =>
   !p.tried && !p.hasPlayedPowersOrCards && p.games <= NUDGE_GAMES && !withPowersOrCards(setup);
-/** The offer beside Review game. After a loss, the next puzzle comes first until the first act of Learn is solved. */
-export const resultOffer = (p: Progress, setup: GameType, lost: boolean, firstActOpen: () => boolean): 'puzzle' | 'powers' | undefined =>
-  !showNudge(p, setup) ? undefined : lost && firstActOpen() ? 'puzzle' : 'powers';
+/** "Try cards", after a finished game with Powers alone, until a game with Cards starts. */
+export const showCards = (p: Progress, setup: GameType): boolean =>
+  !p.tried && !p.cards && p.games <= CARD_GAMES && setup === 'powers';
+/** The offer beside Review game. After the first losses, the next puzzle comes first until the first act of Learn is solved. */
+export const resultOffer = (p: Progress, setup: GameType, lost: boolean, firstActOpen: () => boolean): 'puzzle' | 'powers' | 'cards' | undefined =>
+  showCards(p, setup) ? 'cards' : !showNudge(p, setup) ? undefined : lost && p.games <= PUZZLE_GAMES && firstActOpen() ? 'puzzle' : 'powers';
+
+const NEWS_KEY = 'kingdown.match-news';
+export type News = 'powers' | 'cards';
+const told = new Set<News>();
+/**
+ * What the first line of this match calls new: king powers in the first match that has them, cards in the first match
+ * with cards. Ask before `noteSetup` and `notePlayed`. It stays new until the player has made a turn (`newsTold`): a
+ * match that is left before that, or a reload, does not use it up.
+ */
+export function matchNews(setup: GameType, store = local()): News | undefined {
+  const p = loadProgress(store, '');
+  let open: string | null | undefined;
+  try { open = store?.getItem(NEWS_KEY); } catch { /* This visit remembers it. */ }
+  // Cards are the news after a powers match that ended before the player's first turn.
+  const news = hasPowers(setup) && !p.hasPlayedPowersOrCards ? 'powers' : hasCards(setup) && (open === 'cards' || !p.cards) ? 'cards' : hasPowers(setup) && open === 'powers' ? 'powers' : undefined;
+  if (!news || p.tried || told.has(news)) return undefined;
+  try { store?.setItem(NEWS_KEY, news); } catch { /* This visit remembers it. */ }
+  return news;
+}
+export function newsTold(news: News, store = local()): void {
+  told.add(news);
+  try { store?.setItem(NEWS_KEY, ''); } catch { /* This visit remembers it. */ }
+}
 
 const ARMY_KEY = 'kingdown.drawn-army';
 let armyTold = false;

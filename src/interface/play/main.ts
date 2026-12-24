@@ -81,11 +81,11 @@ import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, 
 import { answerOffer, beforeNewGame, onlineFailedLine, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, firstSquare, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
 import { movesPlayed } from './move-count';
-import { countGame, loadProgress, markTried, newArmyIsNews, notePlayed, noteSetup, resultOffer } from './progress';
+import { countGame, loadProgress, matchNews, newArmyIsNews, newsTold, notePlayed, noteSetup, resultOffer, type News } from './progress';
 import { SEAL_COUNT, sealsEarned } from './seals';
 import { openingAtPlay, storageBlocked } from './first/visit';
 import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesFor, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
-import { powersIntro } from './rival/draft';
+import { newsLine, nextStep } from './rival/draft';
 import { botArt, crownArt, pieceArt, pixelArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
 import { mercyCheck, mercyLimit } from './power-refusal';
@@ -292,6 +292,8 @@ let trySpotlight: TrySpotlight | null = null, cheered: TrySpotlight | null = nul
 let beforeTry: Choices | null = null;
 /** The opening help of this match says that the army is new (progress.ts). */
 let armyNews = false;
+/** What this match has for the first time. Its first line says so, in place of the goal (progress.ts). */
+let matchIsNew: News | undefined;
 let playedOptions = options;
 let gameLevel: Level = level, resigned: Color | null = null, liveGame = false;
 let resultSeen = false, resultScore: ReturnType<typeof rivalScore>;
@@ -1507,7 +1509,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   trySpotlight = freshDraft && 'spotlight' in freshDraft ? freshDraft.spotlight : null;
   // The battle has its own level, side and army. The choices of the player's next match stay.
   const fight = gauntletActive || onlineActive ? undefined : battleAt((resumed ?? freshDraft)?.game ?? game);
-  if (!memory) armyNews = !!freshDraft && !fight && !('spotlight' in freshDraft) && newArmyIsNews(freshDraft);
+  if (!memory) matchIsNew = fight || gauntletActive || onlineActive || freshDraft && 'spotlight' in freshDraft ? undefined : matchNews(freshDraft?.setup ?? gameType((resumed?.game ?? game).rules));
+  if (!memory) armyNews = !matchIsNew && !!freshDraft && !fight && !('spotlight' in freshDraft) && newArmyIsNews(freshDraft);
   if (resumed) {
     if (!memory) beforeTry = null;
     ({ game, draft } = resumed); level = resumed.level; gameLevel = fight ? BATTLE_LEVEL : level; player = resumed.player;
@@ -1911,7 +1914,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (own === generation && fault) focusFault();
   if (own === generation && announcement === entryAnnouncement && !notice && !fault) {
     const context = arrangement ? [arrangeText.instruction, arrangement.error ?? arrangeText.legal, arrangeText.keys].join(' ') : thinking ? '' : draft.length ? stepLines().join(' ') : replySteps.length ? replyText() : fresh() ? text.firstMinute : last;
-    announce([turnWords(controls.state.textContent), context].filter(Boolean).join(' '));
+    announce([openingWords(controls.state.textContent), context].filter(Boolean).join(' '));
   }
   // The computer moves first in a Dark game, and after Continue on its turn. Wait for the first board frame.
   if (own === generation && !onlineActive && !arrangement && !fault && !finished && game.pos.turn === cpu() && game.status === 'playing') void reply();
@@ -2550,6 +2553,7 @@ async function finish() {
   if (clock) flashGain(clock.turnEnd(turnAt).gainedMs);
   clearChoice(); save(true); coach?.committed();
   if (firstMatch() && !gauntletActive && !trySpotlight && !battleAt(game)) { matchPlayed = true; store(GAME_KEY, setup); }
+  if (matchIsNew) { newsTold(matchIsNew); matchIsNew = undefined; }
   drama.committed(game, mine);
   // A Daily Puzzle judges the turn: the Bot does not reply and the game end has no result card.
   if (gauntletActive && gauntletRun?.turnDone?.(game)) { draft = new DraftTurn(game); update(); return; }
@@ -2626,7 +2630,7 @@ async function reply() {
       if (game.status !== 'playing') { showResult(deadline); return; }
       // A tap during the search chooses a piece, never a move. The new draft supplies its legal targets.
       if (inspected != null && colorOf(game.pos.board[inspected]) === player) selected = inspected;
-      passTurn(false); update(); announce(`${replyText()} ${turnWords(game.inCheck ? text.check : text.ready)}`);
+      passTurn(false); update(); announce(`${replyText()} ${openingWords(game.inCheck ? text.check : text.ready)}`);
     };
     await played; if (own === generation) endReply?.();
   } catch {
@@ -2800,7 +2804,7 @@ function concede(onTime: boolean) {
   if (onTime) { casting?.cancel(); clearChoice(); selected = inspected = null; }
   while (draft.length) draft.undo(); draft.armed = null; shown = null; board?.setPosition(game.pos, game.context);
   arrangement = undefined;
-  ended = true; resigned = player; timedOutGame = onTime; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules));
+  ended = true; resigned = player; timedOutGame = onTime; liveGame = false; stopGameTime(); if (!gauntletActive && !battleAt(game)) countGame(gameType(game.rules));
   if (save(true)) store(ARRANGE_KEY, 'null');
   if (normalBotMatch()) rememberSoloResult();
   resultCause = resultLine(); reading = 'result'; update(); focusResult(); announce(`${replyText()} ${spokenResult()}`);
@@ -2893,7 +2897,7 @@ function lastKings() {
 }
 function showResult(deadline = armResult()) {
   gameHelp?.close(); closeStaleDialogs();
-  ended = true; thinking = false; liveGame = false; stopGameTime(); if (!gauntletActive) countGame(gameType(game.rules));
+  ended = true; thinking = false; liveGame = false; stopGameTime(); if (!gauntletActive && !battleAt(game)) countGame(gameType(game.rules));
   if (normalBotMatch()) rememberSoloResult();
   const status: Status = game.status, given = resigned === cpu();
   drama.ended(game, given ? 'crown' : undefined);
@@ -3475,7 +3479,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   const waitingForMove = onlineActive && onlineState?.phase === 'their-move' && onlineState.connection === 'online'
     && onlineState.draw === 'none' && !onlineState.claim && !onlineState.clock?.mine && !acting;
   const liveInfo = !!(arrangement || choice.length || shown || draft.armed || draft.length || selected != null || inspected != null || ended || thinking && !waitingForMove || notice || gauntletPrompt || spotlightIdle() || saveBlocked() || hasCheck || quietLine());
-  reader.dataset.hasLiveInfo = String(looking != null || liveInfo || !game.history.length || model.title === text.openingGoal);
+  reader.dataset.hasLiveInfo = String(looking != null || liveInfo || !game.history.length || !!matchIsNew && fresh() || model.title === text.openingGoal);
   const full = arrangement || choice.length || shown?.card === -1 || model.tools.length;
   const view = full ? readerView(model, form, nodes) : narratorView(model, nodes);
   if (saveBlocked() && !arrangement) view.classList.add('play-save-blocked');
@@ -3503,13 +3507,20 @@ function readFirstAct() {
 /** Beside Review game: New game, or the offer that suits the result (progress.ts). Next puzzle leaves New game in the row. */
 function resultOffers(lost: boolean): HTMLButtonElement[] {
   const offer = resultOffer(loadProgress(), gameType(game.rules), lost, readFirstAct);
-  if (offer === 'powers') return [tryAll(screen.dataset.finale === 'play')];
+  if (offer === 'powers') return [tryPowers()];
+  if (offer === 'cards') return [tryAll(screen.dataset.finale === 'play')];
   if (!offer) return [resultNewGame()];
   const puzzle = button('Next puzzle', { onPress: () => shell.go({ place: 'play', practice: 'learn', afterWarmup: true }) });
   puzzle.classList.add('play-result-puzzle');
   return [puzzle, resultNewGame()];
 }
-/** "Try Powers + Cards" beside Rematch: the first 5 finished games without both (progress.ts). One press ends the offer. */
+/** "Try king powers" beside Rematch: the same match with one new thing (progress.ts). */
+function tryPowers(): HTMLButtonElement {
+  const offer: HTMLButtonElement = button(panelText.tryPowers, { onPress: () => startOver(offer, () => { void start(undefined, offer, nextStep('powers', next, game)); }) });
+  offer.classList.add('play-result-try');
+  return offer;
+}
+/** "Try cards" after a match with powers: one card to try, then the match with both. The offer stays until that match starts. */
 function tryAll(covered = false): HTMLButtonElement {
   // Fetch the exercise beside the offer. A second press can skip even a slow download.
   const hopModule = !onlineActive && firstActOpen ? () => import('./first/hop').catch(() => null) : null;
@@ -3523,8 +3534,7 @@ function tryAll(covered = false): HTMLButtonElement {
     void start(undefined, undefined, match, { keepBoard: boardDrawn, replaceRoute: true });
   }
   const offer: HTMLButtonElement = button(panelText.tryAll, { onPress: () => {
-    markTried();
-    const match = pending ?? powersIntro(next), route = shell.route;
+    const match = pending ?? nextStep('both', next, game), route = shell.route;
     if (!hopModule || pending) { playDeal(match); return; }
     pending = match;
     setButtonState(offer, { label: 'Skip to game' });
@@ -3570,6 +3580,9 @@ function playedCard(side: Color, move?: Move): string | undefined {
   const k = game.context.rules.hands[side].indexOf(TAG_POWER[move.power as PowerTag] as never);
   return k < 0 ? undefined : cardArt(side, k);
 }
+/** The spoken first line: what this match has for the first time, else the goal or the state. */
+const openingWords = (state: string | null) =>
+  matchIsNew && detail.querySelector('.play-goal') ? newsLine(matchIsNew, game.rules, player).join(' ') : turnWords(state);
 /** A reply to a draw offer can itself be a move. Keep the move in the log under the turn. */
 function declinedByMove(state: PeopleState) {
   return state.notice?.kind === 'draw-declined' && state.received && state.received.seq === state.view?.revision;
@@ -3718,6 +3731,9 @@ function readerModel(looking?: number): ReaderModel {
     } else if (fight) {
       m.state = ''; m.title = fight.title + '.';
       m.secondary = [line('play-instruction play-goal battle-line', `“${fight.line}”`)];
+    } else if (matchIsNew && idle && m.state === text.ready && fresh()) {
+      const [title, action] = newsLine(matchIsNew, game.rules, player);
+      m.title = title; m.secondary = [line('play-instruction play-goal', action)];
     } else if (idle && !gauntletActive && !trySpotlight && m.state === text.ready && fresh()) {
       m.title = text.openingGoal;
       m.secondary = [line('play-instruction play-goal', armyNews ? text.newArmy : text.goalHelp)];

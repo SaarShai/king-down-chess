@@ -25,7 +25,7 @@ Each side starts with eight pawns on its second rank. Draw seven pieces from the
 
 The first Bot game of a new player on the website does not draw. It uses the back rank QRNAKBBS, which holds the Archer and the Beast that Home has just taught. The army waits until the player has made a turn with it: a match that is left before that does not count. Every later new game draws, and so does a game with a changed pool. A rematch keeps the army of the game before it.
 
-The one-time **Try powers & cards** offer after a Bot game starts you as White against the Shadow King with Darkness. New Game keeps its own king choices.
+After a Bot game, the result offers a new player one new thing at a time. **Try king powers** starts the same match with king powers and no cards. After a finished match with powers, **Try cards** adds the four cards. Both keep the army just played, and start you as White against the Shadow King with Darkness. The first line of each new match says what is new, until your first turn ends. New Game keeps its own king choices and can switch on both at any time.
 
 On a fresh New Game screen, **Add powers & cards** gives the pictured kings Mercy for White and Darkness for Black.
 The Friend preview keeps the host's Black king and leaves White to the invited player.
