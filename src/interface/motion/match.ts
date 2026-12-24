@@ -48,7 +48,9 @@ export function watchMatch(screen: HTMLElement): void {
   }
   function unfold(page: HTMLElement) {
     const tall = Math.ceil(page.getBoundingClientRect().height / unit());
-    if (pixel()) poses(page, [.6, .15].map(part => { const hidden = Math.round(tall * part); return { y: -hidden, cut: [hidden, -4, -4, -4] as Pose['cut'] }; }));
+    // One line slides out from under the beam. Two lines unroll, so the first thing that was played shows first.
+    const rolls = page.children.length > 1;
+    if (pixel()) poses(page, [.6, .15].map(part => { const hidden = Math.round(tall * part); return rolls ? { cut: [-4, -4, hidden, -4] as Pose['cut'] } : { y: -hidden, cut: [hidden, -4, -4, -4] as Pose['cut'] }; }));
     else glide(page, 'page', [{ transform: 'perspective(900px) rotateX(-84deg)', opacity: .4 }, { transform: 'perspective(900px) rotateX(5deg)', opacity: 1, offset: .72 }, { transform: 'perspective(900px) rotateX(0)', opacity: 1 }]);
   }
   function landed() {

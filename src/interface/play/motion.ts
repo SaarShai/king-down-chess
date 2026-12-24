@@ -352,6 +352,8 @@ document.addEventListener('kd-before-close', event => {
   ghost.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
   Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
   scrim.className = 'shell-dialog-scrim'; scrim.setAttribute('aria-hidden', 'true'); document.body.append(scrim, ghost);
+  // Pixel never fades: with reduced motion the page is just gone.
+  if (pixel() && calm()) { scrim.remove(); ghost.remove(); return; }
   if (dialog.dataset.starts !== undefined && hold(ghost) || sink(ghost, () => ghost.remove())) { scrim.remove(); return; }
   const duration = ms(calm() ? '--dur-reduced-out' : '--dur-sheet-out');
   scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration, fill: 'forwards' });

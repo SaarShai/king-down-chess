@@ -35,7 +35,10 @@
   &[data-motion=reduce] .kd-dialog { animation: none; }
   /* A page of the Guide or of Learn steps in from its side (leaf, road): no soft fade over it. */
   & .fg-detail-body { animation: none; }
-  &:not([data-motion=reduce]) :is(.kd-gauntlet-intro, .kd-gauntlet-draft, .kd-gauntlet-chronicle, .kd-learn-cheer) { animation: motion-up 168ms step-end; }
+  &:not([data-motion=reduce]) :is(.kd-gauntlet-intro, .kd-gauntlet-draft, .kd-gauntlet-chronicle, .kd-learn-cheer, .way-pin) { animation: motion-up 168ms step-end; }
+  /* Learn and Daily open out of their button on Home (door.ts): nothing fades or grows in that window. */
+  & :is(.kd-learn-scrim, .kd-daily-scrim) .kd-gauntlet-folio, & .kd-learn-complete .kd-gauntlet-seal { animation: none; }
+  & .kd-gauntlet-scrim::backdrop { background: none; }
 
   /* The press: down in the same frame, one whole pixel, with the drawn face for "down". The way up is in press.ts. */
   & :is(.kd-button, .kd-x, .home-quick, .home-card, .list-row, .home-game-row, .menu-preferences summary) { --deep: var(--u); transition: none; }
@@ -55,7 +58,7 @@
   & .play-game .play-own > .play-hand > .play-card { --tilt-x: 0deg; --tilt-y: 0deg; --hover-scale: 1; --arm-scale: 0; --glare: 0; --lift: calc(6 * var(--u)); --arm-progress: 1; }
   & .play-game[data-form=compact] .play-own > .play-hand > .play-card { --lift: calc(2 * var(--u)); }
   /* The cards come up from below: each can be pressed at its final place from the first pose. */
-  & .play-game .play-own > [data-rises] .play-card::before { content: ''; display: block; position: absolute; inset: calc(-34 * var(--u)) 0 0; background: none; opacity: 0; }
+  & .play-game .play-own > [data-rises] .play-card::before { content: ''; display: block; position: absolute; inset: calc(-34 * var(--u)) 0 0; background: none; opacity: 0; pointer-events: auto; }
   & .play-game .play-seat-ring, & .play-game .play-reader [style*=scale] { scale: none !important; }
   /* the hand goes down behind the top edge of the gold, not behind a line in the wood */
   & .play-game:is([data-tray=seal], [data-tray=wait]):is(#tray-pages, [data-tray]) > .play-own { clip-path: inset(0 0 calc(var(--foot, 0px) + var(--fin) + 4px)); }

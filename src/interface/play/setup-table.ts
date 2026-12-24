@@ -14,7 +14,8 @@ import { cardSummary, homeText, type Art } from './home';
 import { levelPill } from './level-pill';
 import './oak/rivals.css';
 import { ms } from './motion';
-import { chosenKing, faceOff } from '../motion/screens';
+import { off, pixel } from '../motion/play';
+import { chosenKing, faceOff, rise } from '../motion/screens';
 import { kingsArrive } from '../motion/meet';
 import { at, burst, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
 import { previewRules, cardLocked, changeDraft, customSetupEnabled, DOUBLE_KINDS, FAIR_BAND_CARDS, kingChoices, rollBotKing, mvpOptions, mvpPanel, onlinePanelOptions, poolLetters, poolLocked, restorePanel, selectCard, selectPiece, shownKing, type GameOptions, type NewGameDraft, type PanelMemory } from './new-game';
@@ -445,7 +446,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     if (!opening) return;
     sheetEffect?.cancel(); clearSheet();
     sound('pass'); pulse('light');
-    if (reducedMotion()) return;
+    if (reducedMotion() || rise(panel)) return;
     // The sheet fades in at its place, with no travel: each control takes a press at its final place from the first
     // frame. The pull and the close keep their slide (sheetFrame).
     const fade = (shown: number) => { panel.style.opacity = String(shown); scrim.style.opacity = String(shown); };
@@ -453,11 +454,13 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     sheetEffect = tween(ms('--dur-reduced-in'), fade, { curve: ease.lin, done: clearSheet });
   }
   const wideChoice = () => matchMedia('(min-width: 900px)').matches;
-  function sheetFrame(offset: number) {
-    sheetOffset = offset;
+  function sheetFrame(at: number) {
+    sheetOffset = at;
+    // Pixel: the finger moves it freely; alone it stands in three places on its way out, and the dark behind it never fades.
+    const steps = pixel() && !off(), offset = steps && !pull ? [1, .4, .08].find(step => at >= step) ?? 0 : at;
     panel.style.transform = `translate${wideChoice() && choice !== 'confirm' ? 'X' : 'Y'}(${offset * 100}%)`;
     // Opacity on the scrim only: the compositor fades it, and no descendant of the overlay restyles.
-    scrim.style.opacity = String(Math.min(1, Math.max(0, 1 - offset)));
+    scrim.style.opacity = steps ? '' : String(Math.min(1, Math.max(0, 1 - offset)));
   }
   function clearSheet() {
     sheetOffset = 0; panel.style.removeProperty('transform'); panel.style.removeProperty('opacity'); scrim.style.removeProperty('opacity');

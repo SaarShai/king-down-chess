@@ -1771,6 +1771,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     openGameGuide(book);
   } });
   book.classList.add('play-book');
+  // The finger is down: the pages can load before it goes up.
+  book.addEventListener('pointerdown', () => warmGuide());
   book.setAttribute('aria-haspopup', 'dialog');
   book.title = 'Open Guide. Hold to see piece names.';
   book.prepend(tableMark('guide'));

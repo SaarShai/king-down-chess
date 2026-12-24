@@ -3,6 +3,7 @@
  * takes it. Let go anywhere else and it comes back. Hold it still and its page opens, the same page a tap opens: one reader.
  */
 import { onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
+import { off, pixel, poses, unit, whole } from '../motion/play';
 import './oak/lift.css';
 
 export interface CardHost {
@@ -43,7 +44,9 @@ export function liftCard(card: HTMLButtonElement, screen: HTMLElement, host: Car
     const boxes = targets.map(square => ({ square, box: host.square(square) }));
     const cx = from.left + from.width / 2, foot = from.bottom, sx = new Spring(0, 700, 40), sy = new Spring(0, 700, 40), size = new Spring(1, 420, 30), lean = new Spring(0, 260, 17);
     let over: number | undefined, last = x;
-    const draw = () => { ghost.style.transform = `translate(${sx.x}px, ${sy.x}px) rotate(${lean.x}deg) scale(${size.x})`; };
+    // Pixel: the card stays under the finger on whole art pixels, upright, at its full size or at exactly half.
+    const drawn = pixel() && !off(), half = () => size.to < .8;
+    const draw = () => { if (drawn) { ghost.style.transform = `translate(${whole(sx.to)}px, ${whole(sy.to)}px)${half() ? ' scale(.5)' : ''}`; return; } ghost.style.transform = `translate(${sx.x}px, ${sy.x}px) rotate(${lean.x}deg) scale(${size.x})`; };
     const frame: Effect = onFrame(dt => { sx.step(dt); sy.step(dt); size.step(dt); lean.to *= .86; lean.step(dt); draw(); });
     move = (px, py) => {
       // The foot of the card points at the square, above the finger.
@@ -72,6 +75,7 @@ export function liftCard(card: HTMLButtonElement, screen: HTMLElement, host: Car
         host.back(); sound('pass');
         const { x: ax } = sx, { x: ay } = sy, s = size.x, a = lean.x;
         if (reducedMotion()) { done(); return; }
+        if (drawn) { const u = unit(), at = (k: number) => ({ x: Math.round(sx.to * k / u), y: Math.round(sy.to * k / u) }); ghost.style.transform = 'none'; poses(ghost, [at(.6), at(.2)], { done }); return; }
         tween(220, t => { ghost.style.transform = `translate(${ax * (1 - t)}px, ${ay * (1 - t)}px) rotate(${a * (1 - t)}deg) scale(${s + (1 - s) * t})`; }, { done });
         return;
       }
@@ -79,6 +83,7 @@ export function liftCard(card: HTMLButtonElement, screen: HTMLElement, host: Car
       const { x: ax } = sx, { x: ay } = sy, s = size.x;
       host.drop(square); pulse('medium');
       if (reducedMotion()) { done(); return; }
+      if (drawn) { ghost.style.transform = `translate(${whole(tx)}px, ${whole(ty)}px) scale(.5)`; poses(ghost, [{ y: -8 }, { y: 2 }], { done }); return; }
       tween(190, t => { ghost.style.transform = `translate(${ax + (tx - ax) * t}px, ${ay + (ty - ay) * t}px) scale(${s * (1 - .72 * t)})`; ghost.style.opacity = String(Math.min(1, (1 - t) * 2)); }, { done });
     };
     drop = () => { const square = over; stop?.(square); };

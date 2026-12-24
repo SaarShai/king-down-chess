@@ -3,7 +3,7 @@
  * step up to each other and VS lands between them. The match is laid out under that page; its window opens out of VS.
  */
 import { POSE } from './times';
-import { pixel, poses, still, type Pose } from './play';
+import { onTouch, pixel, poses, still, type Pose } from './play';
 import { door } from './door';
 import { drawn } from './screens';
 
@@ -42,6 +42,8 @@ export function hold(page: HTMLElement): boolean {
   shield.className = 'motion-shield'; shield.setAttribute('aria-hidden', 'true'); document.body.append(shield);
   page.dataset.meets = '';
   const down: Pose[] = [{ y: 6 }, { y: 40 }, { y: 130 }].map(pose => ({ ...pose, seen: true }));
+  // Start before the first pictures came: the kings are not hidden any more.
+  for (const part of [...kings(page), vs]) part.style.removeProperty('visibility');
   for (const part of all(page, '.setup-head, .setup-seat-edit')) part.style.visibility = 'hidden';
   for (const part of all(page, '.setup-controls, .setup-foot, .setup-mode')) { part.style.visibility = 'hidden'; poses(part, down); }
   kings(page).forEach((king, i) => { const side = i ? 1 : -1; king.style.transform = `translateX(calc(${side * -3} * var(--u)))`; poses(king, [{ x: side * 6 }, { x: side * -2, y: -1 }]); });
@@ -49,15 +51,19 @@ export function hold(page: HTMLElement): boolean {
   let state: 'waits' | 'opens' | 'over' = 'waits', breath = 0;
   // A slow phone needs longer for the match: the kings breathe in turn, so the page never looks frozen.
   const alive = setInterval(() => poses(kings(page)[breath++ % 2], [{ y: 1 }, { y: 1 }, { y: 1 }]), 6 * POSE);
-  const over = () => { state = 'over'; clearInterval(alive); shield.remove(); page.remove(); };
+  const limit = setTimeout(() => { if (state === 'waits') over(); }, 15000);
+  const over = () => { state = 'over'; clearInterval(alive); clearTimeout(limit); shield.remove(); page.remove(); };
   held = {
     async open() {
       if (state !== 'waits') return;
       state = 'opens';
-      const left = since + 5 * POSE - performance.now();
-      if (left > 0) await new Promise(done => setTimeout(done, left));
+      // The match is ready, so it takes every press from here. A press ends the meeting at once.
       clearInterval(alive); shield.remove();
-      await door(page, vs, true);
+      const left = since + 5 * POSE - performance.now();
+      let pressed = false, forget = () => {};
+      if (left > 0) await Promise.race([new Promise(done => setTimeout(done, left)), new Promise<void>(done => { forget = onTouch(() => { pressed = true; done(); }); })]);
+      forget();
+      if (!pressed) await door(page, vs, true);
       over();
     },
     end() { if (state === 'waits') over(); },
