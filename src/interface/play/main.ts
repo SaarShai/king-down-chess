@@ -227,7 +227,8 @@ function setBoardStyle(style: BoardStyle) {
   if (style === 'paper') { try { sessionStorage.removeItem(PAPER_FAILED_KEY); } catch { /* private mode */ } }
   boardStyle = shownBoardStyle('', style, hasWebGL2());
   applyBoardStyle();
-  warmPixel();
+  warmStyle();
+  if (codeLoad) { void warmStyleCode(); warmPixelSheet(); }
 }
 const styles = boardPicker(() => boardStyle, () => board, setBoardStyle, rememberBoardStyle, style => style === 'pixel' && !pixelGui ? loadPixelGui() : undefined);
 /** The still figures of a position load beside the board code, so that they do not queue behind it. The paper board asks for the same pictures in the same mode. */
@@ -242,13 +243,23 @@ function warmFigures(of: Game) {
     firstFigures.set(src, image);
   }
 }
-/** Load the pixel board and its pictures for a player who chose it, so the first game opens at once and also without a connection.
- *  The offline worker keeps the files of its own build: after a release an open page knows only the old names. */
-function warmPixel() {
-  if (boardStyle !== 'pixel') return;
-  navigator.serviceWorker?.controller?.postMessage({ type: 'kingdown-keep-pixel' });
-  void import('../../render/pixel/PixelBoard').then(m => m.warmPixelBoard()).catch(() => {});
-  if (hasWebGL2()) void import('../../render/papercraft/PixelFigures').catch(() => {});
+/** Ask the offline worker to keep the files of the shown style: Pixel installs with the page, an older worker asks for
+ *  them, and Paper and Painted ask for their painted art. The offline worker keeps the files of its own build: after a release an open page knows only the old names. */
+function warmStyle() {
+  navigator.serviceWorker?.controller?.postMessage({ type: `kingdown-keep-${boardStyle}` });
+}
+/** The board code of the shown style beyond board-api: the papercraft board, and for Pixel its figures, in one trip, not
+ *  one after another after the press. Without WebGL2 Pixel draws on its flat board. Its picture sheet comes after the code
+ *  (warmPixelSheet): on a slow line it would share the line with the code, and the board shows stand-ins until it comes. */
+function warmStyleCode(): Promise<typeof import('../../render/papercraft/PapercraftView') | undefined> {
+  if (boardStyle === 'classic') return Promise.resolve(undefined);
+  const webgl2 = hasWebGL2();
+  if (boardStyle === 'pixel') void (webgl2 ? import('../../render/papercraft/PixelFigures') : import('../../render/pixel/PixelBoard')).catch(() => {});
+  return webgl2 ? import('../../render/papercraft/PapercraftView').catch(() => undefined) : Promise.resolve(undefined);
+}
+/** The picture sheet of the Pixel figures. A board asks for it itself when it mounts. */
+function warmPixelSheet() {
+  if (boardStyle === 'pixel') void import('../../render/pixel/PixelBoardSheet').then(m => m.loadPixelArt()).catch(() => {});
 }
 // The board code (the renderer and the sounds) loads when a game starts or continues, or in idle time after home
 // shows (launch decision 45): home does not wait for it.
@@ -278,7 +289,7 @@ const warmArmourIdle = () => {
 };
 const loadBoardCode = () => { if (boardStyle === 'classic' && !skinLoad) { skinLoad = new Image(); skinLoad.fetchPriority = 'high'; skinLoad.src = SKIN; } return codeLoad ??= (codeFailed ? refetchCode() : Promise.resolve())
   // The paper board's own code comes in the same trip. If it fails, the board falls back as before.
-  .then(() => Promise.all([import('../board-api'), import('../../render/sfx'), boardStyle === 'paper' ? import('../../render/papercraft/PapercraftView').catch(() => {}) : undefined]))
+  .then(() => Promise.all([import('../board-api'), import('../../render/sfx'), warmStyleCode()]))
   .then(([b, s, paper]) => { boardCode = b; sfx = s; paperCode = paper || undefined; s.setSound(sound); paperSkin.setSound(s.isSoundEnabled()); if (!soundBound) { soundBound = true; s.onSoundChange(on => { paperSkin.setSound(on); arena.sound(on); }); } }, error => { codeLoad = undefined; codeFailed = true; throw error; }); };
 // Sound unlocks synchronously inside the user gesture (even before sfx loads), and recovers after iOS Safari audio interruption.
 // Defer bulk WAV preload until after the board draws its first frame so audio never blocks mobile first paint.
@@ -1656,7 +1667,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   seatRings = [ownRing, opponentRing];
   finder = undefined;
   if (cards(player)) addCards(mine);
-  else if (!king && !gauntletActive && !arrangement && !onlineActive && !trySpotlight) {
+  // With Powers on and no cards, the row of new pieces stands beside the power, as in a game of pieces only (lead, 24 December).
+  else if (!gauntletActive && !arrangement && !onlineActive && !trySpotlight) {
     finder = makeFinder();
     mine.append(finder.root);
   }
@@ -1719,6 +1731,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   gameHelp = createGameHelp({ board: boardBox, player, finish: onlineActive ? text.send : text.finish, effects: {
     onSheetOpen: sheet => sheetMotion(sheet, true, () => gameHelp?.close()),
     onSheetClose: (sheet, bounds) => sheetMotion(sheet, false, undefined, bounds),
+    // The board lost its note to a scroll or resize: the tray says the reason again until the next press.
+    onRefusalMoved: () => { if (boardNotice) { boardNotice = ''; update(); } },
   } }); // the choice box shows in the reading area
   const finalCheck = () => !onlineActive && !draft.chain && draft.now.turn !== player && game.context.inCheck(draft.now) && !draft.legal.length;
   controls = turnControls(onlineActive ? { ...text, finish: text.send } : text, {
@@ -2048,6 +2062,9 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
 
 /** End any board playback; a computer reply that only waits for its playback ends with it. */
 function skipBoard() { beat?.cancel(); casting?.cancel(); rewind?.finish(); boardReplay.cancel(); endCardFlight(); cancelCheckPulse(); board?.skip(); playingAction = null; endReply?.(); }
+function focusBoard() { cells[cursor]?.focus({ preventScroll: true }); }
+/** A control that the tray has hidden (inert) gives the focus to the board instead of dropping it on the page. */
+function focusOrBoard(control: HTMLElement) { if (control.closest('[inert]')) focusBoard(); else control.focus({ preventScroll: true }); }
 function moveCursor(square: number) { cells[cursor].tabIndex = -1; cursor = square; cells[cursor].tabIndex = 0; cells[cursor].focus({ preventScroll: true }); }
 document.addEventListener('keydown', gameKey);
 function gameKey(event: KeyboardEvent) {
@@ -2085,7 +2102,7 @@ function gameKey(event: KeyboardEvent) {
   if (arrangement) arrangement.selected = null;
   event.preventDefault(); clearChoice(); draft.armed = null; shown = null; selected = inspected = null; notice = '';
   if (reading !== 'result') reading = ended ? 'result' : 'normal';
-  update(); target.focus({ preventScroll: true }); if (cancelled) announce(cancelLine(cancelled.subject.kind));
+  update(); focusOrBoard(target); if (cancelled) announce(cancelLine(cancelled.subject.kind));
 }
 function key(event: KeyboardEvent) {
   if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing) {
@@ -2146,12 +2163,6 @@ function fitResult() {
 }
 /** The picture lands on the card after the first fit. The scene of a mate fits the card at its end. */
 function refit() { if (screen.dataset.finale !== 'play') fitResult(); }
-/** The outer edges of the squares, with the frame's lip beyond them. */
-function boardEdges() {
-  const boxes = cells.map(cell => cell.getBoundingClientRect()), lip = boxes[0].height * .4;
-  return { top: Math.min(...boxes.map(b => b.top)) - lip, bottom: Math.max(...boxes.map(b => b.bottom)) + lip,
-    left: Math.min(...boxes.map(b => b.left)) - lip, right: Math.max(...boxes.map(b => b.right)) + lip };
-}
 const preparePieceDrag: PreparePieceDrag = from => {
   const turn = draft, position = draft.now, armed = draft.armed, count = draft.length, view = board;
   const usable = () => board === view && draft === turn && draft.now === position && draft.armed === armed && draft.length === count
@@ -2177,8 +2188,8 @@ const preparePieceDrag: PreparePieceDrag = from => {
       const focus = to != null && targets.includes(to) ? to : undefined;
       if (focus !== markFocus) { markFocus = focus; drawMarks(); }
       if (event.pointerType === 'touch') {
-        preview ??= dragPreview(picture(code), picture, boardEdges);
-        preview.move(event, focus ?? null, () => ({ moves: draft.at(source, focus!), occupant: draft.position.board[focus!] }));
+        preview ??= dragPreview(picture(code));
+        preview.move(event, focus != null ? cells[focus].getBoundingClientRect() : null);
         return;
       }
       if (!ghost) {
@@ -2478,7 +2489,8 @@ function undo(focused = false) {
   showSavedEdit(() => {
     board?.setPosition(draft.position, game.context); update(); announce(text.undone);
     // The first turn has no reply to replay, so the button goes. An online turn paints late: take no focus from another control.
-    if (focused && !controls.undo.getClientRects().length && [document.body, controls.undo].includes(document.activeElement as HTMLElement)) cells[cursor]?.focus({ preventScroll: true });
+    // A hidden Undo keeps its rectangles (visibility: hidden in tray.css), so ask whether it can be seen.
+    if (focused && !(controls.undo.checkVisibility?.({ visibilityProperty: true }) ?? controls.undo.getClientRects().length > 0) && [document.body, controls.undo].includes(document.activeElement as HTMLElement)) cells[cursor]?.focus({ preventScroll: true });
     rewindStep(before, move);
   });
 }
@@ -3245,6 +3257,16 @@ function update() {
   screen.dataset.onlineAction = String(!!actions?.querySelector('.kd-button'));
   screen.dataset.readerActive = String(!!(selected != null || !draft.length && inspected != null || draft.armed || choice.length || notice || actions?.childElementCount));
   renderReader(actions); placeKeepLine(); renderHistory(); placeFloating();
+  // The tray hides the hand by style alone (oak/tray.css, same selector): a keyboard must not reach a card it cannot see (critic, 24 December).
+  const handHidden = matchMedia('(forced-colors: none)').matches && screen.matches(':is([data-tray=seal], [data-tray=wait]):not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide])');
+  const handRow = screen.querySelector<HTMLElement>('.play-own > .play-hand');
+  if (handRow && handRow.inert !== handHidden) handRow.inert = handHidden;
+  // The finder sets its own inert state each update (piece-finder.ts); hiding only adds to it.
+  if (finder && handHidden) finder.root.inert = true;
+  // Undo and End turn hide as the tray turns (tray.css); a keyboard on them moves to the board, not to the page.
+  const turnFocus = document.activeElement instanceof HTMLElement && document.activeElement.closest('.play-turn-buttons > *');
+  if (turnFocus && !turnFocus.matches('.play-book') && (screen.dataset.tray === 'hand' || screen.dataset.tray === 'wait' && turnFocus.matches('.play-step-back'))
+    && screen.matches(':not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop])')) focusBoard();
   if (screen.dataset.finale === 'play' && reading === 'result') afterLayout(detail, fitResult);
   else fitResult();
   drawMarks();
@@ -3365,7 +3387,7 @@ function lockedPage() {
     !gauntletActive && !onlineActive && !ended && !thinking && !draft.length && !choice.length && !saveBlocked() && !scrollOpen &&
     (form !== 'compact' || screen.dataset.layout === 'portrait');
 }
-function closeShown(res: Resource) { shown = null; notice = ''; update(); res.control.focus({ preventScroll: true }); }
+function closeShown(res: Resource) { shown = null; notice = ''; update(); focusOrBoard(res.control); }
 let closeCard: HTMLButtonElement | undefined;
 function renderReader(actions?: HTMLElement, looking?: number) {
   if (!detail) return;
@@ -3702,7 +3724,8 @@ function readerModel(looking?: number): ReaderModel {
   const check = choice.length || playingAction && !checkShown ? { mine: false, lines: [] as string[] }
     : checkLines(game.context, draft.position, player, onlineActive || gauntletActive || trySpotlight ? undefined : rivalName());
   const checks = res?.subject.kind === 'power' && check.lines.length ? [line('play-check', 'Check.')] : check.lines.map(t => line('play-check', t));
-  const help = controls.help.textContent ?? '', notices = notice && notice !== boardNotice ? [line('play-notice', notice)] : [];
+  // A refusal that the board says beside the square is not said again in the tray, as a notice or as the help line (critic, 24 December).
+  const helpText = controls.help.textContent ?? '', help = notice && boardNotice && helpText === boardNotice ? '' : helpText, notices = notice && notice !== boardNotice ? [line('play-notice', notice)] : [];
   const m: ReaderModel = { state: turnState(check.mine, code), title: '', named: false, headTools: [], primary: [], secondary: [], tools: [], summary: null };
   const enemy = code && colorOf(code) !== player && square !== selected && !ended && !shown && !notice && !choice.length && !saveBlocked();
   if (code && (looking != null || enemy)) {
@@ -3735,7 +3758,7 @@ function readerModel(looking?: number): ReaderModel {
   else if (res) {
     const parts = subjectModel(m, res.subject, res.side, active ? undefined : closeX(`Close ${res.name}`, () => {
       shown = null; notice = ''; reading = ended ? 'result' : 'normal'; update();
-      res.control.focus({ preventScroll: true });
+      focusOrBoard(res.control);
     }));
     if (!onlineActive && res.subject.kind === 'card' && res !== active && notice) {
       // The slip below the hand already says why this card cannot be played.
@@ -4023,7 +4046,7 @@ function rivalCardsModel(m: ReaderModel, res: Resource) {
     }
     return row;
   });
-  const close = closeX(`Close ${res.name}`, () => { shown = null; notice = ''; update(); res.control.focus({ preventScroll: true }); });
+  const close = closeX(`Close ${res.name}`, () => { shown = null; notice = ''; update(); focusOrBoard(res.control); });
   const list = el('div', 'play-rival-rows'); list.append(...rows);
   Object.assign(m, { title: res.name, named: true, headTools: [close], primary: [list] });
 }
@@ -4178,7 +4201,7 @@ function updateTurnSlip() {
 function cancelArmed(active: Resource) {
   const label = `Cancel ${active.name}`;
   const cancel = button(text.cancel, { onPress: () => {
-    pressResource(active); active.control.focus({ preventScroll: true });
+    pressResource(active); focusOrBoard(active.control);
   } });
   cancel.classList.add('play-cancel-armed');
   cancel.setAttribute('aria-label', label);
@@ -5128,7 +5151,8 @@ const idle = (task: () => void) => 'requestIdleCallback' in window ? requestIdle
 function warmAfterHome() {
   const code = loadBoardCode();
   void code.catch(() => {}).finally(boardCodeSettled);
-  code.then(() => boardAsked ? firstBoard : undefined).then(() => warmFigures(next.game), () => {});
+  // The Pixel sheet comes as soon as the code is in, also after a press: a board that waits for it shows stand-ins.
+  code.then(() => { warmPixelSheet(); return boardAsked ? firstBoard : undefined; }).then(() => warmFigures(next.game), () => {});
   // A stranger's account code waits for the board code, and after a press for the first board: the first minute's line
   // belongs to the board (board-first.ts). A stored session, a sign-in on its way back or blocked storage loads it at once.
   let returning = true;
@@ -5136,13 +5160,13 @@ function warmAfterHome() {
   const ready = returning ? Promise.resolve() : boardCodeIn().then(() => boardAsked ? orLater(firstBoard) : undefined);
   void ready.then(() => loadPeople()).catch(() => {});
 }
-idle(() => { warmAfterHome(); warmPixel(); });
+idle(() => { warmAfterHome(); warmStyle(); });
 // The first press only resumes the sound (audio-context.ts). Safari (it has navigator.audioSession) keeps making the
 // context inside the press, after the press sets the page's audio session.
 // A piece link (its cover hides Home) opens it on its first touch.
 if (!('audioSession' in navigator)) idle(() => { if (sound && !tried && document.body.dataset.page === 'home') prepareSharedAudioContext(); });
 // Each deploy brings a new offline worker with an empty cache.
-navigator.serviceWorker?.addEventListener('controllerchange', warmPixel);
+navigator.serviceWorker?.addEventListener('controllerchange', warmStyle);
 setInterval(() => { if (onlineActive && onlineState) update(); }, 30_000);
 // A cached page resumes the same board. Keep its controller so visibility can wake the
 // poller, including the unsent turn and the receipt for a reply that never arrived.

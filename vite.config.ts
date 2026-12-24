@@ -27,7 +27,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 // Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
 // The old title keeps its still kings when their motion is not cached (src/ui/title.ts).
-const firstUse = /\/src\/(?:(?:interface\/crown\/(?:fall|preview|quiet|court|replay)|interface\/finish\/run|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:finale|hop)|field-guide\/page|rival\/(?:seat|deal|opening)|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/(?:crowd|voices|music)|render\/pixel\/PixelBoard|render\/papercraft\/(?:Footprints|Landscape|ReadyPose|PixelFigures|decree\/Stage))\.ts|render\/papercraft\/lib\/paper-post\.js|render\/painted\/title-kings\.mjs)$/;
+const firstUse = /\/src\/(?:(?:interface\/crown\/(?:fall|preview|quiet|court|replay)|interface\/finish\/run|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:finale|hop)|field-guide\/page|rival\/(?:seat|deal|opening)|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/(?:crowd|voices|music)|render\/papercraft\/(?:Footprints|Landscape|ReadyPose|decree\/Stage))\.ts|render\/papercraft\/lib\/paper-post\.js|render\/painted\/title-kings\.mjs)$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 // /index.html uses these textures. Painted on the current page uses stone-refined-light.
 // Match sources because the small board and the old full board share a filename.
@@ -35,7 +35,12 @@ const legacyStone = (file: OutputBundle[string]) => file.type === 'asset' && fil
   path === 'docs/2d-first-pieces/board-art/stone-board.webp' || path === 'src/plugin/assets/stone-control.webp');
 const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|(?:foley|crowd|cast|music)\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
 // The hand crops (ui/hand) come at the first card game. Offline before that, the small faces stand in (play/main.ts).
-const launchPublic = /^(?:ui\/(?:(?:pieces|marks|card-faces)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
+// Pixel is the first look (owner, 24 December): its stills and pictures install. The painted stills of Paper (ui/pieces)
+// enter the cache when a player chooses Paper (public/sw.js, STYLE_FILES).
+const launchPublic = /^(?:ui\/(?:(?:pixel|pixel-art|marks)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
+// The art that only Paper and Painted show on this page: the painted card faces and the Painted board skin. A page that
+// shows one of them asks the worker for it (public/sw.js, STYLE_FILES); Pixel, the first look, never shows it.
+const paintedOwn = /^(?:ui\/card-faces\/[\w-]+\.webp|interface\/stone-refined-light\.webp)$/;
 // Old custom-piece saves still load their figures from ui/workshop. They use the runtime cache.
 const excludedPublic = /^(?:review\/king-down-demo\.mp4|interface\/(?:home-hero-[\w-]+|computer-king-[123]-(?:192|384))\.webp)$/;
 
@@ -73,7 +78,7 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
   return {
     allowlist: [...shell, ...files.filter(file => !excludedPublic.test(file)
       && (file === 'interface/pass.webp' || runtime.has(file) || home(file) || publicArt.test(file) || isCharacterRuntimeStartup(file))).sort()],
-    precache: [...shell, ...files.filter(file => install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp') || launchPublic.test(file)).sort()],
+    precache: [...shell, ...files.filter(file => !paintedOwn.test(file) && (install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp') || launchPublic.test(file))).sort()],
   };
 }
 
@@ -308,15 +313,28 @@ export default defineConfig(({ command }) => {
       const chunk = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith(source));
       if (chunk) need(chunk.fileName);
     }
+    // The pixel figures of a link in the Pixel style (the first look) and their picture sheet: they load after the
+    // papercraft board, one step after another, without this.
+    const pixelFiles = new Set<string>();
+    const pixelNeed = (name: string) => {
+      if (files.has(name) || skinFiles.has('/' + name) || existing.has('/' + name) || board.has(name) || pixelFiles.has(name)) return;
+      pixelFiles.add(name); const file = context.bundle![name];
+      if (file?.type === 'chunk') for (const next of [...file.imports, ...(file.viteMetadata?.importedCss ?? []), ...(file.viteMetadata?.importedAssets ?? [])]) pixelNeed(next);
+    };
+    const figures = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith('/papercraft/PixelFigures.ts'));
+    if (figures) pixelNeed(figures.fileName); // a test build has none
+    const pixel = [...pixelFiles].filter(name => /\.(?:js|css|webp)$/.test(name)).map(name => '/' + name);
+    if (figures && !pixel.some(name => /\/atlas-[\w-]+\.webp$/.test(name))) throw new Error('The pixel picture sheet is missing from the link preload');
     // A script adds these links after the painting (window.kdArt, next.html): as tags in the head, some eighty files
     // shared the line with it.
     const home = [...files].filter(name => !existing.has('/' + name)).map(name => '/' + name);
     // The script stands right after its wait in next.html, and so before the built stylesheet: a script after it
     // would wait for the styles too.
-    const add = `<script>(function (files, paper, link) {
-  function add(href) { var link = document.createElement('link'); if (/\\.css$/.test(href)) { link.rel = 'preload'; link.as = 'style'; } else link.rel = 'modulepreload'; link.crossOrigin = ''; link.href = href; document.head.appendChild(link); }
-  Promise.resolve(window.kdArt).then(function () { files.forEach(add); if (document.documentElement.getAttribute('data-skin') === 'paper') paper.forEach(add); if (window.kdPiece) link.forEach(add); });
-})(${JSON.stringify(home)}, ${JSON.stringify([...skinFiles])}, ${JSON.stringify([...board].map(name => '/' + name))});</script>`;
+    // A picture loads as an image with no CORS mode (PixelBoardSheet.ts): its preload has none either, or it loads twice.
+    const add = `<script>(function (files, paper, link, pixel) {
+  function add(href) { var link = document.createElement('link'); if (/\\.css$/.test(href)) { link.rel = 'preload'; link.as = 'style'; } else if (/\\.webp$/.test(href)) { link.rel = 'preload'; link.as = 'image'; } else link.rel = 'modulepreload'; if (link.as !== 'image') link.crossOrigin = ''; link.href = href; document.head.appendChild(link); }
+  Promise.resolve(window.kdArt).then(function () { var root = document.documentElement; files.forEach(add); if (root.getAttribute('data-skin') === 'paper') paper.forEach(add); if (window.kdPiece) { link.forEach(add); if (root.getAttribute('data-board-style') === 'pixel') pixel.forEach(add); } });
+})(${JSON.stringify(home)}, ${JSON.stringify([...skinFiles])}, ${JSON.stringify([...board].map(name => '/' + name))}, ${JSON.stringify(pixel)});</script>`;
     const after = /<script id="art-first">[\s\S]*?<\/script>/;
     // A page with no wait (a test build) takes the list at the end of its head.
     return after.test(_html) ? _html.replace(after, wait => wait + add) : _html.replace('</head>', () => add + '</head>');

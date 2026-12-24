@@ -331,10 +331,13 @@ body[data-page=game] #app { background: var(--night); }
 .turn-guides .guide-inspect { color: #95fff4; stroke-width: 2.8; }
 .turn-guides .guide-capture, .turn-guides .guide-both { color: #ff6650; stroke-width: 2.8; }
 .turn-guides .guide-capture .guide-edge, .turn-guides .guide-both .guide-edge { stroke: #4a0a05; stroke-width: 5; }
-.turn-guides .guide-special { color: #5dede1; opacity: .72; }
+.turn-guides :is(.guide-special, .guide-pick) { color: #5dede1; stroke-width: 2.8; }
+.turn-guides .guide-pick polygon { fill-opacity: .2; }
 .turn-guides .guide-gem { fill: #008d89; stroke: #ecffff; stroke-width: 1.6; }
 .turn-guides .guide-move circle:first-child { stroke: #14373f; stroke-width: 1.5; fill: #fff9d9; }
 .turn-guides .guide-move circle:last-child { stroke: #14373f; stroke-width: 1; fill: #11636a; }
+.turn-guides .guide-card circle:first-child { stroke: #102d34; stroke-width: 1.5; fill: #5dede1; }
+.turn-guides .guide-card circle:last-child { stroke: #102d34; stroke-width: 1; fill: #0b3a40; }
 .turn-guides polygon { fill: currentColor; fill-opacity: .13; stroke: none; }
 .turn-guides .guide-attack polygon { fill: #b4a3ff; fill-opacity: .23; }
 .turn-guides .guide-attack path { stroke: #302950; stroke-width: 3.6; stroke-dasharray: 3 2; }

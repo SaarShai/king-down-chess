@@ -27,43 +27,55 @@ export function rivalGallery(o: { pick(king: KingName, power?: PowerName): void;
   const element = el('div', 'rivals-stage'), row = el('div', 'rivals'), copy = el('div', 'rival-copy');
   row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Rival king');
   const name = el('strong', 'rival-name'), powers = el('div', 'rival-powers'), effect = el('p', 'rival-effect'), score = el('p', 'rival-record');
-  name.id = 'setup-opponent-king'; copy.setAttribute('aria-live', 'polite');
-  copy.append(name, powers, effect, score);
+  name.id = 'setup-opponent-king';
+  // One announcement for each settled choice, not one for every king that a swipe passes (critics, 24 December).
+  const said = el('p', 'kd-sr'); said.setAttribute('aria-live', 'polite');
+  copy.append(name, powers, effect, score, said);
   const you = button('Change your king', { onPress: o.own });
   you.classList.add('rival-you'); you.dataset.focus = 'king'; you.setAttribute('aria-haspopup', 'dialog');
   you.querySelector('[data-button-label]')!.classList.add('kd-sr');
   element.append(row, copy, you);
 
-  let state: RivalState | undefined, near: KingName | undefined, frame = 0, rest = 0, wide = 0, moving = false;
+  let state: RivalState | undefined, near: KingName | undefined, frame = 0, rest = 0, wide = 0, moving = false, lastSaid = '';
   const items = () => [...row.children] as HTMLElement[];
   function build(own: KingName) {
-    row.replaceChildren(...ROW.filter(king => king !== own).map(king => {
+    // Your own king leaves the row, unless the Bot has the same king: the rival always stands in the row.
+    row.replaceChildren(...ROW.filter(king => king !== own || king === state?.king).map(king => {
       const item = button(kingLabel(king, 1), { onPress: () => { if (king === near) return; go(king); } });
       item.classList.add('rival'); item.dataset.king = king;
       const stage = el('span', 'rival-figure'); stage.append(kingPortrait(king, 1));
       item.prepend(stage); item.querySelector('[data-button-label]')!.classList.add('kd-sr');
       return item;
     }));
-    const mine = el('span', 'rival-you-figure'); mine.append(kingPortrait(own, 0));
-    you.querySelector('.rival-you-figure')?.remove(); you.querySelector('.rival-you-name')?.remove();
-    you.prepend(mine, el('span', 'rival-you-name', 'You'));
+    // Your king stays a small tile (no second full figure), with its name and "Change" under it, as plain as the rival's name.
+    const frame = el('span', 'rival-you-frame'), mine = el('span', 'rival-you-figure'), caption = el('span', 'rival-you-caption');
+    mine.append(kingPortrait(own, 0)); frame.append(mine, el('span', 'rival-you-name', 'You'));
+    caption.append(el('strong', 'rival-you-king', kingLabel(own, 0)), el('small', '', 'Change'));
+    caption.setAttribute('aria-hidden', 'true');
+    you.querySelector('.rival-you-frame')?.remove(); you.querySelector('.rival-you-caption')?.remove();
+    you.prepend(frame, caption);
+    you.querySelector('[data-button-label]')!.textContent = `Your king: ${kingLabel(own, 0)}. Change king`;
   }
   /** The words follow the finger; the match follows when the row stands still. */
   function tell(king: KingName, power: PowerName | null) {
     element.dataset.king = king.toLowerCase();
     name.textContent = kingLabel(king, 1);
     const legal = state!.choices(king);
+    // A power chosen by keyboard keeps the focus when its row is drawn again.
+    const held = powers.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.power : undefined;
     powers.replaceChildren(...!power ? [] : legal.map(choice => {
       const coin = button(POWER_NAME[choice.power], { onPress: () => { if (choice.power !== power) o.pick(king, choice.power); } });
       const mark = el('img'); mark.src = powerMark(choice.power, true); mark.alt = '';
-      coin.prepend(mark); coin.classList.add('rival-power'); coin.setAttribute('aria-pressed', String(choice.power === power));
+      coin.prepend(mark); coin.classList.add('rival-power'); coin.setAttribute('aria-pressed', String(choice.power === power)); coin.dataset.power = choice.power;
       return coin;
     }));
+    if (held) powers.querySelector<HTMLElement>(`[data-power="${held}"]`)?.focus({ preventScroll: true });
     powers.toggleAttribute('data-none', !power);
     effect.textContent = power ? state!.effect(power) : 'The same pieces as you. No powers.';
     const met = rivalRecord(kingLabel(king, 0));
     score.textContent = !met || !(met.you + met.king + met.draws) ? 'First meeting' : `You ${met.you}, ${kingLabel(king, 1)} ${met.king}`;
-    items().forEach(item => item.setAttribute('aria-pressed', String(item.dataset.king === king)));
+    // One Tab stop in the row, on the king in the middle; the arrow keys move along it. Tab never scrolls to another king.
+    items().forEach(item => { item.setAttribute('aria-pressed', String(item.dataset.king === king)); item.tabIndex = item.dataset.king === king ? 0 : -1; });
   }
   function paint() {
     frame = 0;
@@ -114,8 +126,11 @@ export function rivalGallery(o: { pick(king: KingName, power?: PowerName): void;
     show(next: RivalState) {
       const first = !state, own = state?.own;
       state = next;
-      if (own !== next.own) build(next.own);
+      if (own !== next.own || !items().some(item => item.dataset.king === next.king)) build(next.own);
       tell(next.king, next.power);
+      const choice = `${next.king} ${next.power}`;
+      if (!first && choice !== lastSaid) said.textContent = `${kingLabel(next.king, 1)}. ${effect.textContent}`;
+      lastSaid = choice;
       if (near !== next.king || own !== next.own) { moving = !first; go(next.king, !first && own === next.own); near = next.king; frame ||= requestAnimationFrame(paint); }
     },
   };

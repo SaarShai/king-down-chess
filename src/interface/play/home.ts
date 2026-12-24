@@ -232,7 +232,8 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
           home.dataset.table = 'cover';
           const finished = Number(table?.element.dataset.earned) === SEAL_COUNT;
           trigger.hidden = finished;
-          (finished ? modes.querySelector<HTMLElement>('.home-learn') : trigger)?.focus({ preventScroll: true });
+          // Practice is no longer on Home (Learn starts the same exercises): the focus returns to Learn.
+          (trigger.isConnected && !finished ? trigger : modes.querySelector<HTMLElement>('.home-learn'))?.focus({ preventScroll: true });
         });
       };
       const trigger = button('Practice', { onPress: open });

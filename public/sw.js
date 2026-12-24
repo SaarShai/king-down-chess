@@ -73,6 +73,7 @@ self.addEventListener('install', event => {
         await cache.put(publicKey(request), response);
       }
     }));
+    await carryStyleArt(cache);
     // A pending delete can remove the name while this cache object stays open.
     await checkOwnCache();
     await self.skipWaiting();
@@ -118,12 +119,37 @@ self.addEventListener('activate', event => {
   })());
 });
 
-/** The files of the Pixel board style in this build. The install leaves them out; a player who chose Pixel asks for them. */
-const PIXEL = ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file));
-async function keepPixel() {
+/** The files of each board style in this build. The install keeps Pixel, the first look; a page asks again after an
+ *  update from a worker that left it out. The painted art of Paper and Painted (stills, card faces, and the Painted
+ *  board skin) enters the cache when a page shows that style. */
+const PAINTED_ART = ALLOWLIST.filter(file => /^ui\/(?:pieces|card-faces)\/[\w-]+\.webp$/.test(file));
+const STYLE_FILES = {
+  'kingdown-keep-pixel': ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file)),
+  'kingdown-keep-paper': PAINTED_ART,
+  'kingdown-keep-classic': [...PAINTED_ART, ...ALLOWLIST.filter(file => file === 'interface/stone-refined-light.webp')],
+};
+/** The painted art of Paper and Painted from an older cache of this site. An open tab of an older page does not ask for
+ *  it, so a Paper player who goes offline right after an update keeps the stills. It only adds public files. */
+async function carryStyleArt(cache) {
+  try {
+    const files = [...new Set([...STYLE_FILES['kingdown-keep-paper'], ...STYLE_FILES['kingdown-keep-classic']])];
+    if (!files.length) return;
+    for (const name of await caches.keys()) {
+      if (!name.startsWith('kingdown-') || name === CACHE) continue;
+      const old = await caches.open(name);
+      for (const file of files) {
+        const request = new Request(new URL(file, START)), key = publicKey(request);
+        if (!key || await cache.match(key, { ignoreVary: true })) continue;
+        const hit = await old.match(key, { ignoreVary: true });
+        if (hit && cacheable(request, hit)) await cache.put(key, hit);
+      }
+    }
+  } catch { /* A page asks for the art again (kingdown-keep-paper). */ }
+}
+async function keepStyle(files) {
   // The request can come before the activate event ends. It only adds files, as a fetch does, so it needs no active-worker check.
   // One failed file does not stop the others: it can enter the cache on use.
-  await Promise.all(PIXEL.map(file => asset(new Request(new URL(file, START))).catch(() => {})));
+  await Promise.all(files.map(file => asset(new Request(new URL(file, START))).catch(() => {})));
 }
 
 /** A bad address throws here. The static check for one is newer than the oldest supported browsers (Safari 16.4). */
@@ -133,8 +159,8 @@ function ownPage(source) {
 
 self.addEventListener('message', event => {
   const { data, source, ports } = event;
-  if (data?.type === 'kingdown-keep-pixel' && ownPage(source)) {
-    event.waitUntil(keepPixel()); return;
+  if (Object.hasOwn(STYLE_FILES, data?.type ?? '') && ownPage(source)) {
+    event.waitUntil(keepStyle(STYLE_FILES[data.type])); return;
   }
   if (data?.type !== 'kingdown-cache-policy' || typeof data.requestId !== 'string' || !data.requestId
     || !ownPage(source) || ports.length !== 1 || typeof ports[0]?.postMessage !== 'function') return;
@@ -194,7 +220,7 @@ async function asset(request) {
   let response;
   try { response = await fetch(request); }
   catch (error) {
-    // Offline, a hand card that was never drawn shows the small picture from the install.
+    // Offline, a hand card that was never drawn shows the small picture that Paper and Painted keep (STYLE_FILES).
     const small = new URL(request.url).pathname.includes('/ui/hand/')
       && await cache?.match(request.url.replace('/ui/hand/', '/ui/card-faces/'), { ignoreVary: true }).catch(() => undefined);
     if (small) return small;
