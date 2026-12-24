@@ -135,6 +135,8 @@ it.each([['Freeze', 'freeze', 'enemy'], ['IceWall', 'ward', 'protect']] as const
   const moves = draft.armedMoves;
   const options = turnGuides(draft.now, null, moves, !moves.every(isDirect), [], []);
   expect([...options.squares.keys()].sort()).toEqual([...new Set(moves.map(move => move.from))].sort());
+  // A piece the power acts on has four strong corners (showGuides), never a dot.
+  expect(new Set(options.squares.values())).toEqual(new Set(['special']));
   expect(targetCue(id, moves, draft.now, null, 0)).toContain(cue);
   expect(armedCost(moves, game.rules)).toBe('Free + move');
 });
@@ -142,4 +144,15 @@ it.each([['Freeze', 'freeze', 'enemy'], ['IceWall', 'ward', 'protect']] as const
 it('identifies an ambiguous Ogre capture or push with one combined marker', () => {
   const turn = position('7k/7p/8/4p3/3O4/8/8/K7 w - - 0 1');
   expect(choose(turn, 'd4').squares.get(sq('e5'))).toBe('both');
+});
+
+it('marks a card\'s empty square with a strong dot and a piece it acts on with corners', () => {
+  const turn = position('7k/8/8/8/8/8/3P4/K2N4 w - - 0 1');
+  const flight = { from: sq('d1'), to: sq('d4'), captures: [], power: 'flight' } as never;
+  const swap = { from: sq('d1'), to: sq('d2'), captures: [], swap: true } as never;
+  const { squares } = turnGuides(turn.now, sq('d1'), [flight, swap], false, [], []);
+  expect(squares.get(sq('d4'))).toBe('card');
+  expect(squares.get(sq('d2'))).toBe('special');
+  // Before the piece choice, the pieces the card can use.
+  expect(turnGuides(turn.now, null, [flight], true, [], []).squares.get(sq('d1'))).toBe('pick');
 });
