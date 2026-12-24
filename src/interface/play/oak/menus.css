@@ -494,6 +494,8 @@
 @media (forced-colors: none) { :root:not(#_) {
   /* "Rematch as Black" reads as one name. */
   .play-game .play-result .play-result-actions .play-result-side { font: inherit; }
+  /* Share stands at the edge of the card. In the column of the words it lay on the reason (320 px). */
+  .play-game .play-result:not([data-crowned]) .play-result-body > .crown-print { grid-area: auto; }
   .play-game .play-result:has(.result-simple) {
     & .play-result-body { gap: clamp(5px,1.3dvh,12px); }
     & .play-result-cause { text-wrap: balance; font-size: min(1.26rem, 5.6vw); }

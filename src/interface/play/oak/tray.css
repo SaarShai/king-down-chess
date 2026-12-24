@@ -18,6 +18,8 @@
 
     & > .play-reader:not([data-floating=true]) { position: absolute; inset: calc(var(--wood) + 15px) calc(var(--side) + 2 * var(--disc) + 24px) auto var(--side); padding: 0; height: auto; max-height: none; min-height: 66px; justify-content: center; }
     & > .play-reader:not([data-floating=true]) .play-detail { overflow: visible; }
+    /* with larger text, a check and a card's whole rule stay above the hand */
+    &:not([data-form=compact]) .play-narr-copy > .play-daily-rule { font-size: min(1.05rem, 20px); }
 
     /* two things to ask about, always in one corner: your king's power and the Guide */
     & > .play-own { position: absolute; inset: var(--tray-at); width: auto; height: auto; max-height: none; display: block; align-self: stretch; padding: 0; pointer-events: none; overflow: clip; clip-path: inset(0); transition: clip-path .3s; }
@@ -26,6 +28,7 @@
     & .play-own > .play-power :is(.play-seat-ring, .play-power-coin) { width: var(--disc); height: var(--disc); }
     & .play-own > .play-power .play-power-copy { width: auto; display: block; }
     & .play-own > .play-power .play-power-copy [data-button-label] { font-size: 13px; line-height: 1.05; white-space: nowrap; }
+    & .play-own > .play-power:not([data-coin=always]) .play-power-copy small { display: block; line-height: 1.1; text-align: center; }
 
     & .play-turn { pointer-events: none; position: absolute; inset: var(--tray-at); width: auto; height: auto; padding: 0; display: block; overflow: clip; }
     & .play-turn-buttons { position: absolute; inset: auto var(--side) var(--foot); width: auto; height: var(--fin); gap: 8px; pointer-events: none; }
@@ -98,6 +101,12 @@
 @media (forced-colors: none) { :root:not(#_) {
   .play-game[data-tray]:is(#tray-pages, [data-tray]):not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide]) {
     --discs: calc(14px + var(--disc) + 22px);
+    /* a small phone: the line that says what the rival's card did takes the whole reader, and the log does not say it again */
+    &[data-form=compact][data-layout=portrait] > .play-reader:not([data-floating=true]):has(.play-last) {
+      top: calc(var(--wood) + 8px); height: auto; max-height: 56px; overflow: hidden;
+      & .play-history-strip { display: none; }
+      & .play-last { font-size: 15px; line-height: 1.15; }
+    }
     /* a move waits: the hand has gone down; the page of the turn fills the space between the two discs and Undo */
     &[data-state=draft]:has(.turn-page) {
       & > .play-reader:not([data-floating=true]) {
@@ -125,7 +134,8 @@
       & .play-narr-copy:has(> .learn-short) {
         display: block; line-height: 1.15;
         & > .play-headline { display: inline; margin: 0 6px 0 0; }
-        & > .learn-short { display: inline; line-height: inherit; }
+        & > :is(.learn-short, .play-check, .play-notice) { display: inline; line-height: inherit; }
+        & > :is(.play-check, .play-notice) { margin-inline-end: 6px; }
       }
     }
     &[data-form=wide][data-state=draft]:has(.turn-page) > .play-reader:not([data-floating=true]) {

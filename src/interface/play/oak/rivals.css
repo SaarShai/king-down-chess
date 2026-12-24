@@ -1,61 +1,10 @@
-/* New game against the Bot (rival-gallery.ts): one row of kings to swipe. The king in the middle is the rival. */
-.rivals-stage {
-  --house: #9a6cff; position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; height: 100%; margin-inline: calc(50% - 50vw); isolation: isolate; overflow: clip;
-  &[data-king=flame] { --house: #ff7a2e; } &[data-king=frost] { --house: #7fd6ff; } &[data-king=mud] { --house: #d0a05a; }
-  &[data-king=spirit] { --house: #ffe6a0; } &[data-king=stratus] { --house: #a9c4ff; }
-  /* the light of the house behind the king */
-  &::before { content: ''; position: absolute; z-index: -1; inset: 0; background: radial-gradient(closest-side at 50% 42%, color-mix(in srgb, var(--house) 42%, #0000), #0000); transition: background .3s; pointer-events: none; }
-}
-.rivals {
-  display: flex; min-height: 0; overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; padding-inline: calc(50% - var(--one) / 2); --one: min(58vw, 300px); touch-action: pan-x;
-  &::-webkit-scrollbar { display: none; }
-  &[data-pull] { scroll-snap-type: none; cursor: grabbing; }
-}
-.rivals > .rival.kd-button {
-  flex: 0 0 var(--one); position: relative; height: 100%; min-width: 0; padding: 0; border: 0; background: none; box-shadow: none; scroll-snap-align: center; cursor: pointer; outline-offset: -6px;
-  &::before, &::after { content: none; }
-}
-.rival-figure {
-  --king-h: min(100cqh - 14px, 150cqw); position: absolute; inset: 0; display: block; container-type: size; transform-origin: 50% 96%;
-  scale: calc(1 - .4 * var(--away, 0)); translate: calc(var(--d, 0) * -16%) 0; filter: brightness(calc(1 - .62 * var(--away, 0))) saturate(calc(1 - .5 * var(--away, 0)));
-  & .king-portrait { bottom: 8px; filter: drop-shadow(0 0 1px #0008) drop-shadow(0 14px 14px #0009); }
-}
-.rival-copy {
-  display: grid; justify-items: center; align-content: start; gap: 3px; min-height: 124px; padding: 0 20px 10px; margin-top: -16px; text-align: center; pointer-events: none; z-index: 1;
-  background: linear-gradient(#0000, #06181dd0 26px);
-  & > * { margin: 0; pointer-events: auto; }
-  & .rival-name { font: 700 clamp(1.5rem, 7.6vw, 2.3rem)/1.1 var(--font-title); letter-spacing: .03em; color: #fff4d8; text-shadow: 0 2px 3px #0009, 0 0 18px color-mix(in srgb, var(--house) 60%, #0000); }
-  & .rival-effect { font: 400 1rem/1.3 var(--font-reading); color: #f3e6cb; text-wrap: balance; text-align: inherit; white-space: pre-line; }
-  & .rival-record { font: 600 .875rem/1.3 var(--font-reading); color: #ffce6b; }
-  & .rival-powers { display: flex; gap: 6px; } & .rival-powers { min-height: 36px; } & .rival-powers[data-none] { display: none; } & .rival-powers[data-none] ~ .rival-record { margin-bottom: 39px; }
-}
-.rival-power.kd-button {
-  min-height: 36px; padding: 2px 12px 2px 5px; gap: 6px; border-radius: 99px; border: 1px solid #0000; background: none; box-shadow: none; color: #d9ccb0; font: 600 1rem/1 var(--font-reading);
-  & img { width: 26px; height: 26px; opacity: .6; } &::before, &::after { content: none; }
-  &[aria-pressed=true] { background: #0a0f12a0; border-color: #e6b75c; color: #fff4d8; & img { opacity: 1; } }
-}
-/* your own king, in the corner: one press changes it */
-.rival-you.kd-button {
-  --tile-w: 58px; --tile-h: 74px;
-  position: absolute; z-index: 2; inset: 6px 8px auto auto; display: grid; justify-items: center; align-content: start; gap: 4px; width: auto; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 12px; background: none; box-shadow: none; overflow: visible;
-  &::before, &::after { content: none; }
-  & .rival-you-frame { position: relative; width: var(--tile-w); height: var(--tile-h); border-radius: 12px; border: 2px solid #d9a94c; background: linear-gradient(#26444c, #0d2026); box-shadow: 0 3px 8px #0009; overflow: clip; }
-  & .rival-you-figure { --king-h: 150px; position: absolute; inset: 0; }
-  & .king-portrait { top: 4px; bottom: auto; height: 158px; translate: -50% 0; }
-  & .rival-you-name { position: absolute; inset: auto 0 0; padding: 2px 0 3px; background: #0b1a1fe0; color: #fff4d8; font: 700 .8125rem/1.1 var(--font-reading); text-align: center; }
-  /* your king's name and Change, as plain as the rival's name and powers */
-  & .rival-you-caption { display: grid; justify-items: center; max-width: 112px; padding: 3px 8px 4px; border-radius: 8px; background: #0b1a1fd8; text-align: center; }
-  & .rival-you-caption strong { color: #fff4d8; font: 700 .875rem/1.15 var(--font-reading); }
-  & .rival-you-caption small { color: #ffce6b; font: 700 .875rem/1.2 var(--font-reading); }
-  & .rival-you-caption small::after { content: ' ›'; }
-}
+/* New game against the Bot: the two kings and the choices under them. */
 .setup-table[data-opponent=computer] {
   & .setup-mode, & .setup-summary, & .king-change:empty { display: none; }
   & .setup-head { padding-bottom: 6px; border: 0; }
-  & .setup-body { grid-template-rows: minmax(230px, 1fr) auto; padding-top: 0; overflow: hidden auto; }
-  & .setup-match:has(.rivals-stage) { display: block; min-height: 0; height: 100%; }
-  & .setup-figures:has(> .rivals-stage) { width: 100%; height: 100%; max-height: none; display: block; position: static; margin: 0; }
-  & .setup-figures:has(> .rivals-stage)::before, & .setup-figures:has(> .rivals-stage)::after { content: none; }
+  /* the kings' row grows with the line that names a changed king: the panel under it never covers that line, the page scrolls */
+  & .setup-body { grid-template-rows: minmax(min-content, 1fr) auto; padding-top: 0; overflow: hidden auto; }
+  & .setup-match { min-height: 230px; }
 }
 .setup-table .setup-options { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .setup-table .setup-options > summary { padding: 0; border: 0; border-top: 1px solid #ffdca02e; border-radius: 0; background: none; box-shadow: none; }
@@ -66,21 +15,12 @@
 @media (min-width: 930px) and (min-height: 560px) { .setup-table[data-opponent=computer] {
   & .setup-body { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1.6fr) minmax(0, 1fr); align-items: stretch; align-content: stretch; }
   & .setup-match { grid-area: 1 / 1; } & .setup-controls { grid-area: 1 / 2; align-self: center; }
-  & .rivals-stage { margin-inline: 0; overflow: visible; } & .rivals { --one: 280px; -webkit-mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); }
-  & .rival-copy { background: none; } & .rival-you.kd-button { inset: 8px auto auto 40px; --tile-w: 72px; --tile-h: 92px; }
 } }
 /* A phone on its side: the king on the left, the choices on the right. */
 @media (max-height: 559px) and (min-width: 600px) { .setup-table[data-opponent=computer] {
   & .setup-body { grid-template: minmax(0, 1fr) / minmax(0, 1.25fr) minmax(0, 1fr); overflow: hidden; }
   & .setup-match { grid-area: 1 / 1; min-height: 0; height: 100%; } & .setup-controls { grid-area: 1 / 2; align-self: stretch; overflow: hidden auto; }
-  & .rivals-stage { margin-inline: 0; grid-template: minmax(0, 1fr) / 1fr 1fr; } & .rivals { grid-area: 1 / 1; --one: 170px; -webkit-mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); }
-  & .rival-copy { grid-area: 1 / 2; align-content: center; justify-items: start; min-height: 0; padding: 0 8px 0 0; margin: 0; text-align: start; background: none; & .rival-name { font-size: 1.4rem; } & .rival-powers { flex-wrap: wrap; } & .rival-powers[data-none] ~ .rival-record { margin-bottom: 0; } }
-  & .rival-you.kd-button { inset: 0 6px auto auto; --tile-w: 48px; --tile-h: 58px; & .king-portrait { height: 126px; } }
 } }
-@media (max-height: 640px) and (orientation: portrait) {
-  .rival-copy { min-height: 0; gap: 1px; padding-bottom: 12px; & .rival-effect { font-size: .9375rem; } }
-  .rival-you.kd-button { top: 0; --tile-w: 48px; --tile-h: 58px; }
-}
 
 /* The four cards of the deal, open in the fold (from the second designer's New game). */
 .setup-feature[data-strip] { flex-wrap: wrap; }
@@ -101,8 +41,5 @@
   .new-game-panel .setup-links > .kd-button[data-focus=battle] { justify-self: center; width: min(100%, 300px); min-height: 44px; margin-block: 0 4px; padding-inline: 16px; background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); border-radius: 9px; color: var(--g-cream); text-shadow: 0 -1px 1px #000a; font: 700 1.05rem/1.1 var(--font-reading); }
 }}
 
-/* With Cards on, a king that cannot play with cards stays greyed (setup-table.ts says why). */
-.rival[aria-disabled=true] .rival-figure { filter: grayscale(1) brightness(.75); opacity: .7; }
-.rivals-stage[data-off] .rival-name { opacity: .6; }
 /* A king is swiped sideways to change it; the page still scrolls up and down. */
 .setup-table[data-opponent=computer] button.setup-seat { touch-action: pan-y; }

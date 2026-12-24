@@ -96,7 +96,7 @@ import { newsLine, nextStep } from './rival/draft';
 import { botArt, crownArt, pieceArt, pixelArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
 import { mercyCheck, mercyLimit } from './power-refusal';
-import { replyEffect, replyCheck, hasPowerReply } from './reply-effect';
+import { replyEffect, replyCheck, rivalTurn, hasPowerReply } from './reply-effect';
 import { controlReason, enemyRule, mercyMate } from './rule-reasons';
 import { playScreen, showFilm, statusParts, type Art } from './home';
 import { openGate } from './title/gate';
@@ -3867,6 +3867,12 @@ function readerModel(looking?: number): ReaderModel {
         m.title = form === 'wide' && check.lines.length === 1 ? gameWords(check.lines[0]) : replyCheck(game.context, draft.position);
         if (check.lines.includes(mercyCheck)) m.primary = [line('play-check', mercyLimit)];
       }
+      // The tray hides the log, so the line under "Your turn." says what the rival's card or power did. A small phone has three lines:
+      // there a check stands alone, and the effect takes the place of "Your turn.". A phone on its side and an online match keep the log.
+      if (!onlineActive && (form !== 'compact' || !check.mine && screen.dataset.layout === 'portrait')) {
+        const effect = replyEffect(game.context, rivalTurn(game.history, player).filter(step => !step.move.pass));
+        if (effect) { m.secondary = [line('play-last', effect)]; if (form === 'compact') m.state = ''; }
+      }
     } else if (fight) {
       m.state = ''; m.title = fight.title + '.';
       m.secondary = [line('play-instruction play-goal battle-line', `“${fight.line}”`)];
@@ -4252,8 +4258,8 @@ function pressResource(res: Resource) {
   if (ended) return; // after the end the result card keeps its place (reading decision 21)
   gameHelp?.close(); skipBoard();
   if (ended) return; // the last reply can end the game inside skipBoard: the result keeps its place (decision 129)
-  // A power that only explains itself closes with the press that opened it.
-  if (shown === res && res.subject.kind === 'power' && (res.side === cpu() || !res.key)) { closeShown(res); return; }
+  // A power that only explains itself, or says why it cannot act now, closes with the press that opened it.
+  if (shown === res && res.subject.kind === 'power' && (res.side === cpu() || !res.key || !!notice && draft.armed !== res.key)) { closeShown(res); return; }
   clearChoice();
   reading = 'normal'; shown = res;
   const reason = res.side === player && res.card != null && res.key ? refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() },
@@ -4264,7 +4270,7 @@ function pressResource(res: Resource) {
   else if (draft.armed === res.key) { if (res.key !== 'freeze') cue('tick'); draft.arm(res.key); keepChosen(); shown = null; res.hint = undefined; notice = ''; update(); announce(cancelLine(res.subject.kind)); return; }
   else if (spent) notice = text.spent;
   else if (thinking) notice = fault ? gameWords(sideText.computerFailed) : gameWords(text.wait);
-  else if (!draft.armable(res.key)) notice = draft.open ? text.noTarget : text.notYet;
+  else if (!draft.armable(res.key)) notice = !draft.open ? text.notYet : res.card == null && game.context.inCheck(draft.now) ? `${res.name} cannot stop the check.` : text.noTarget;
   else {
     draft.arm(res.key); keepChosen(); notice = '';
     if (draft.armed === res.key) paperSkin.playFlap('card-arm', res.key);
