@@ -53,9 +53,9 @@
   & .setup-mode, & .setup-summary, & .king-change:empty { display: none; }
   & .setup-head { padding-bottom: 6px; border: 0; }
   & .setup-body { grid-template-rows: minmax(230px, 1fr) auto; padding-top: 0; overflow: hidden auto; }
-  & .setup-match { display: block; min-height: 0; height: 100%; }
-  & .setup-figures { width: 100%; height: 100%; max-height: none; display: block; position: static; margin: 0; }
-  & .setup-figures::before, & .setup-figures::after { content: none; }
+  & .setup-match:has(.rivals-stage) { display: block; min-height: 0; height: 100%; }
+  & .setup-figures:has(> .rivals-stage) { width: 100%; height: 100%; max-height: none; display: block; position: static; margin: 0; }
+  & .setup-figures:has(> .rivals-stage)::before, & .setup-figures:has(> .rivals-stage)::after { content: none; }
 }
 .setup-table .setup-options { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .setup-table .setup-options > summary { padding: 0; border: 0; border-top: 1px solid #ffdca02e; border-radius: 0; background: none; box-shadow: none; }
@@ -104,3 +104,5 @@
 /* With Cards on, a king that cannot play with cards stays greyed (setup-table.ts says why). */
 .rival[aria-disabled=true] .rival-figure { filter: grayscale(1) brightness(.75); opacity: .7; }
 .rivals-stage[data-off] .rival-name { opacity: .6; }
+/* A king is swiped sideways to change it; the page still scrolls up and down. */
+.setup-table[data-opponent=computer] button.setup-seat { touch-action: pan-y; }
