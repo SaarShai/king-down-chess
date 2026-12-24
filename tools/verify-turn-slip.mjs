@@ -46,14 +46,16 @@ try {
         const cards = [...game.querySelectorAll('.play-hand .play-card')];
         const boxes = cards.flatMap(card => [card, card.querySelector('[data-button-label]')].map(node => node.getBoundingClientRect()));
         const hits = cards.map(card => {
-          const r = card.querySelector('[data-button-label]').getBoundingClientRect();
+          // Under an opened card the hand shrinks to a strip of paintings without titles; then the painting is the target.
+          const label = card.querySelector('[data-button-label]').getBoundingClientRect();
+          const r = label.width && label.height ? label : card.getBoundingClientRect();
           return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
         });
         const hitTitles = cards.filter((card, i) => card.contains(hits[i])).length;
         const covers = [...new Set(hits.filter((hit, i) => !cards[i].contains(hit)).map(hit => hit ? hit.tagName + '.' + hit.className : 'none'))];
         const overlap = r => Math.max(0, Math.min(r.right, slip.right) - Math.max(r.left, slip.left)) *
           Math.max(0, Math.min(r.bottom, slip.bottom) - Math.max(r.top, slip.top));
-        return { guide: place('.play-turn-buttons .play-book'), end: place(endButton), armed, guideOverlap: overlap(guide),
+        return { guide: place('.play-turn-buttons .play-book'), end: place(endButton), armed, page: !!game.querySelector('.spell-page'), turnPage: !!game.querySelector('.turn-page'), guideOverlap: overlap(guide),
           actions: actions.length, actionWidth: Math.min(guide.width, end.width, ...actions.map(r => r.width)),
           actionHeight: Math.min(guide.height, end.height, ...actions.map(r => r.height)),
           actionBottom: Math.max(...actions.map(r => r.bottom)), board: box('.play-board').width,
@@ -72,13 +74,15 @@ try {
       const at = width + 'px ' + state;
       assert.equal(sample.cards, 4, at);
       assert.equal(sample.overlap, 0, at + ' slip/card or title intersection in square pixels');
-      assert.equal(sample.hitTitles, 4, at + ' tappable card titles (covered by ' + sample.covers.join(', ') + ')');
+      // When no step is left, the turn page lies over the locked hand (turn-page.ts); every other state keeps each card tappable.
+      assert.equal(sample.hitTitles, sample.turnPage ? 0 : 4, at + ' tappable card titles (covered by ' + sample.covers.join(', ') + ')');
       assert.equal(sample.overflow, 0, at + ' horizontal overflow');
       assert.equal(sample.reserved, 46, at + ' permanent 44px slip row and 2px gap');
       assert.ok(sample.cardGap >= 2, at + ' clearance above the slip row');
       assert.ok(sample.actionWidth >= 48 && sample.actionHeight >= 48 && sample.actionBottom <= height, at + ' action targets');
       if (width === 320) assert.equal(sample.board, 304, at + ' board width');
-      assert.equal(sample.armed, state === 'Freeze' || state === 'Flight', at + ' Cancel replaces End turn for a card');
+      // A card that cannot be used now opens as a page with Close in the place of End turn.
+      assert.equal(sample.armed, state === 'Freeze' || state === 'Flight' || (state === 'Burn' && sample.page), at + ' Cancel or Close replaces End turn for a card');
       assert.equal(sample.guideOverlap, 0, at + ' Guide remains clear');
       if (sample.armed) {
         assert.equal(sample.actions, 2, at + ' Guide and Cancel share the action row');
