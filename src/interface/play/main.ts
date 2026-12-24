@@ -463,21 +463,24 @@ function announce(message: string) {
 }
 /**
  * A message over the board. Quiet notices have no sound or vibration.
- * With reduced motion each message closes after REDUCED_MESSAGE_MS.
+ * With reduced motion each message closes after REDUCED_MESSAGE_MS. `stay`: a reason waits for the next press or key.
  */
-function showGameMessage(message: string, { quiet = false } = {}) {
+function showGameMessage(message: string, { quiet = false, stay: reason = false } = {}) {
   screen.querySelector('.play-toast')?.remove();
   const notice = el('div', 'kd-toast play-toast');
   let stay: Effect | undefined;
   const close = () => {
     stay?.cancel(); notice.inert = true;
+    for (const type of ['pointerdown', 'keydown'] as const) document.removeEventListener(type, close, true);
     tween(160, t => { notice.style.opacity = String(1 - t); }, { curve: ease.EASE, done: () => notice.remove() });
   };
   notice.append(el('p', '', message), closeX('Close notice', close)); screen.append(notice); announce(message);
   notice.addEventListener('click', event => { if (!(event.target as Element).closest('button')) close(); });
   if (!quiet) { cue('ting'); pulse('light'); }
   tween(240, t => { notice.style.transform = `translateY(${14 * (1 - t)}px)`; }, { curve: ease.OVER });
-  if (!reducedMotion()) stay = later(1800, close);
+  // The press that brought the reason has ended, so the listener starts after it.
+  if (reason) setTimeout(() => { if (notice.isConnected && !notice.inert) for (const type of ['pointerdown', 'keydown'] as const) document.addEventListener(type, close, true); });
+  else if (!reducedMotion()) stay = later(1800, close);
   // The fx clock ends each effect at once with reduced motion, so this timer is a plain timeout.
   else { const timer = setTimeout(close, REDUCED_MESSAGE_MS); stay = { cancel: () => clearTimeout(timer), finish: close }; }
 }
@@ -5066,7 +5069,7 @@ function mountLinkedPuzzle(route: Route): boolean {
     gauntletRun = mountDailyPuzzles({
       play: playDailyPuzzle,
       trap: puzzleBoard,
-      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true }); else announce(line); },
+      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true, stay: true }); else announce(line); },
       // A solve plays the board's win moment (puzzleWin), as in Learn. The controller plays no win cue.
       solved: (line, more) => {
         // Keep the board still if the result takes fewer lines than the goal.
@@ -5113,7 +5116,7 @@ function mountLinkedPuzzle(route: Route): boolean {
         shell.go({ place: 'play', practice: 'learn' }, false, true);
         return false;
       },
-      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true }); else announce(line); },
+      notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true, stay: true }); else announce(line); },
       solved: line => { ended = true; resultCause = line; selected = inspected = null; puzzleHint = null; update(); puzzleWin(); },
       home: endGauntletAtHome,
       announce,
