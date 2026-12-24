@@ -44,7 +44,9 @@ import { Game, Engine } from '../../game';
 import { inApp } from '../../platform';
 import { gameJSON, readSave } from '../../screen/save';
 import type { SkillName } from '../../ai/skill';
-import { gameBotOptions, legalBotMove, type BossPolicy } from '../../ai/bot-policy';
+import { legalBotMove, type BossPolicy } from '../../ai/bot-policy';
+import { gameBotOptions } from './bot-match';
+import { beginBot } from './bot-switch';
 import { botPaceMs, PACE_KEY, paceWaitMs, thinkPauseOn } from '../../ai/pace';
 import { learningEntry, firstMinute, stepLine, subjectKey, type LearnSubject } from './learning';
 import { createGameHelp } from './help/panel';
@@ -1531,6 +1533,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (!previous.backRank) game.load(game.context.fromFen(toFen(previous.history[0]?.pos ?? previous.pos)));
     draft = new DraftTurn(game);
   }
+  if (!resumed && !gauntletActive && !onlineActive) beginBot(game, !!fight);
   if (fight) playedOptions = battleDraft({ options }).options;
   else if (freshDraft || resumed && !memory) playedOptions = options;
   seatFrame?.finish(); staged = silentStage = false;
