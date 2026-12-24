@@ -101,6 +101,9 @@
   & .kd-learn-trail i[data-status=solved] { background: #64b0a0; }
   & .kd-learn-trail i[data-status=current] { background: var(--p-gold); }
 
+  /* On a wide page the figure of a puzzle is larger than its place: the name keeps clear of it. */
+  & .play-game[data-form='wide'] .play-seat-ring:has(> .play-figure) { margin-inline: calc(4 * var(--u)) calc(7 * var(--u)); }
+
   /* The solved card, and the end of Learn. */
   & .kd-learn-cheer.kd-gauntlet-folio { background: var(--px-oak); border: 0 solid transparent; border-image: var(--px-frame); border-image-outset: calc(2 * var(--u)); --silver: var(--p-tan); }
   /* A small page has no room for the corners of the frame beside the two buttons. */

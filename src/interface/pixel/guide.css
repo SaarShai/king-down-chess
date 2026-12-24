@@ -153,6 +153,10 @@
   & .field-guide[data-brief] .fg-folio { background: none; border-image: var(--px-card); border-image-outset: 0; }
   & [data-beside] .field-guide[data-brief]::after { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: var(--px-frame); pointer-events: none; }
   & [data-beside] .field-guide[data-brief] .fg-top::after { content: none; }
+  /* The corners of the frame stay clear of the words, and two figures side by side stay clear of the name. */
+  & [data-beside] .field-guide[data-brief] { grid-template-rows: calc(46px + 6 * var(--u)) minmax(0, 1fr); }
+  & [data-beside] .field-guide[data-brief] .fg-top { padding: calc(5 * var(--u)) calc(15 * var(--u)) calc(2 * var(--u)); }
+  & [data-beside] .field-guide[data-brief] .fg-plate:has(img + img) { width: calc(38 * var(--u)); }
   & .field-guide[data-brief] .fg-expand { background: none; border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
   & [data-diagram] .field-guide[data-brief] .fg-expand { padding: calc(3 * var(--u)) calc(3 * var(--u)) calc(4 * var(--u)); }
   & .fg-diagram { justify-self: center; }
