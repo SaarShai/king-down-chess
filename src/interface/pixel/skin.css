@@ -173,6 +173,12 @@
   & .setup-table .setup-head h2::before, & .setup-table .setup-head h2::after { content: ''; display: inline-block; width: calc(7 * var(--u)); height: calc(6 * var(--u)); margin: 0 calc(-12 * var(--u)) 0 calc(5 * var(--u)); vertical-align: middle; background: url('./parts/gem.webp') 50% / 100% 100% no-repeat; }
   & .setup-table .setup-head h2::before { margin: 0 calc(5 * var(--u)) 0 calc(-12 * var(--u)); }
   & .setup-feature img { transform: none; rotate: none; }
+  /* Cards: two drawn backs in the row, and a parchment rim round each open card. */
+  & .setup-table .setup-deck img { content: url('./minis/back.webp'); width: calc(9 * var(--u)) !important; height: calc(13 * var(--u)) !important; margin: 0 !important; inset: -1px auto auto 0; border: 0; transform: none; clip-path: none !important; }
+  & .setup-table .setup-deck img:last-child { left: calc(4 * var(--u)); filter: drop-shadow(calc(-1 * var(--u)) 0 0 var(--p-dark)); }
+  & .setup-card-tile::before { content: ''; grid-area: 1 / 1; z-index: 1; width: 100%; max-width: 64px; aspect-ratio: 5 / 7; outline: var(--t) solid var(--p-dark); border: var(--u) solid #f3dfb3; box-sizing: border-box; }
+  & .new-game-panel .setup-card-tile::before { max-width: 42px; }
+  & .setup-card-tile img { grid-area: 1 / 1; border: 0; }
   & .setup-table::before { content: none; }
   /* Two kings face to face: the figures of the board, two sizes; fine pixels where the page has the room for 160 rows. */
   & .setup-figures::before, & .setup-figures::after { background: none; }
@@ -262,7 +268,7 @@
   /* The rule of each card stands on two lines: the letters are wider than Paper's, so the painting gives them room. */
   & .play-game[data-tray][data-layout=portrait] .play-detail .spell-page { grid-template-columns: calc(20 * var(--u)) 1fr; gap: calc(4 * var(--u)); & .spell-text { padding-right: calc(2 * var(--u)); } }
   & .play-game .spell-text .spell-note { word-spacing: 0 !important; }
-  & .play-game .spell-text { gap: 0; & > * { line-height: calc(18 * var(--t)) !important; } }
+  & .play-game .spell-text { gap: 0; & > * { line-height: round(down, 18px, var(--t)) !important; } }
   /* The medal of a side has one size. Paper moves it a little larger and smaller; here its light goes one step up and down. */
   & .play-game .play-seat-ring { background: none; transform: none; animation-name: px-breathe; animation-timing-function: step-end; }
   & .play-game .play-seat-ring[data-turn=false] { filter: brightness(.8); }
