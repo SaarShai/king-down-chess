@@ -223,7 +223,7 @@ it.each([1, 420, 810, 1300, 2250, 2570, 3370, 4400])('a tap at %i ms ends the fi
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it.each([300, 1300, 2570])('a tap on the visible Menu at %i ms opens it and ends the film', async ms => {
+it.each([[300, true], [1300, false], [2570, false], [3400, true]])('a Menu tap at %i ms opens it only when the fall scene leaves it in view (%s)', async (ms, opens) => {
   const { showMate } = await import('./ending');
   const { screen, reveal } = play(showMate);
   await vi.dynamicImportSettled();
@@ -235,7 +235,8 @@ it.each([300, 1300, 2570])('a tap on the visible Menu at %i ms opens it and ends
   const tap = new Event('click', { cancelable: true });
   Object.defineProperty(tap, 'target', { value: menu });
   screen.dispatchEvent(tap);
-  expect(tap.defaultPrevented).toBe(false);
+  // Hidden behind the scene, the tap only ends the film: it must not open a Menu the player cannot see.
+  expect(tap.defaultPrevented).toBe(!opens);
   expect(screen.dataset.finale).toBeUndefined();
 });
 

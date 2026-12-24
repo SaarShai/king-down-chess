@@ -119,11 +119,13 @@ function film({ screen, board, cells, square, army, threats = [], king, dark, wi
   const dismiss = () => { if (!signal.aborted && !ready) skip?.(); clear(); };
   const unavailable = () => review ? clear(false, true) : dismiss();
   function tap(e: MouseEvent) {
-    // Only visible controls receive taps. A tap on the film cannot start a rematch. The Menu stays above the film
-    // for its whole length: a tap whose target is the Menu (or Back) opens it, and the film ends at once.
+    // Only visible controls receive taps. A tap on the film cannot start a rematch. The film lets taps through
+    // (pointer-events: none), so the target alone does not prove the Menu is in view: the painted fall scene
+    // (fall.ts, 706 to 3336 ms) covers it. Before and after that scene a tap on the Menu (or Back) opens it.
     const target = e.target instanceof Element ? e.target : null;
-    const landing = root.hasAttribute('data-settling');
-    if (!(target?.closest('dialog') || target?.closest('.play-menu-button, .play-back') || (landing && target?.closest('.play-result-actions')))) {
+    const landing = root.hasAttribute('data-settling'), elapsed = performance.now() - start;
+    const menuVisible = elapsed < 700 * pace || elapsed >= 3336 * pace || landing;
+    if (!(target?.closest('dialog') || (menuVisible && target?.closest('.play-menu-button, .play-back')) || (landing && target?.closest('.play-result-actions')))) {
       e.preventDefault(); e.stopImmediatePropagation();
       if (ready) screen.querySelector<HTMLButtonElement>('.play-result-actions button')?.focus({ preventScroll: true });
     }
