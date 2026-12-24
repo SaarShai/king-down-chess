@@ -2,14 +2,15 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseSync, transformSync } from 'rolldown/utils';
 import { describe, expect, it } from 'vitest';
-import { S, colorOf, sqName, typeOf, type Move } from '../../rules/engine';
+import { LETTERS, S, colorOf, sqName, typeOf, type Move } from '../../rules/engine';
+import { RELEASED_CARDS } from '../../content/cards';
 import { Game } from '../../game';
 import { refusalReason, unsafeTarget } from '../play/help/reasons';
 import { DraftTurn, isDirect } from '../play/turn';
 import { YIELD_BEHIND } from '../play/yield';
 import { materialLead } from '../../ai/bot-sight';
 import { CLIPS } from './clips';
-import { PIECES, compile, tagOf, type Clip } from './script';
+import { compile, tagOf, type Clip } from './script';
 
 const byId = (id: string) => CLIPS.find(c => c.id === id)!;
 
@@ -23,7 +24,7 @@ function match(clip: Clip) {
   const script = compile(clip), game = new Game('RNBQKBNR', script.rules.rules); game.load(script.start);
   const scope: any = {
     game, draft: new DraftTurn(game), isDirect, S, colorOf, typeOf, sqName, refusalReason, unsafeTarget, player: 0, cpu: () => 1, selected: null, inspected: null, shown: null, ended: false, thinking: false,
-    refuse: noop, showChoice: (_square: number, options: Move[]) => { if (!options.every(m => m.promo)) throw new Error('the match asks which move'); scope.offered = options; }, onlineActive: false, enemyRule: noop, PLAIN_KINGS: [], nameOf: noop, reading: 'normal', notice: '', gameHelp: null, arrangement: null, fault: null,
+    refuse: noop, asked: [], showChoice: (_square: number, options: unknown[]) => { if (!clip.beats.some(b => b[1][0] === '=')) throw new Error('the match asks which move'); scope.offered = scope.asked = options; }, cardCondition: noop, onlineActive: false, enemyRule: noop, PLAIN_KINGS: [], nameOf: noop, reading: 'normal', notice: '', gameHelp: null, arrangement: null, fault: null,
     resources: [], text: {}, sideText: {}, gameWords: (s: string) => s, readingText: {}, opponentLines: {}, saveBlocked: () => false, armedResource: () => null, lockedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop },
     armedCost: noop, armedStep: noop, cancelLine: noop, skipBoard: noop, clearChoice: noop, update: noop, announce: noop, cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop, playingAction: null, gauntletPrompt: false,
     coach: null, endSeal: noop, cells: [], choice: [], arena: { tap: noop, target: noop }, trySpotlight: null, gauntletRun: null, freezeArmed: () => false, learningEntry: () => ({ short: '' }), drama: { staged: noop }, showSavedEdit: noop, refusalForTap: () => '',
@@ -49,17 +50,21 @@ describe.each(CLIPS.map(c => [c.id, c] as const))('lesson clip %s', (_id, clip) 
         const over = script.ends.find(e => e.at === beat[0] + 250); expect(game.status).toBe(over ? over.mate ? 'checkmate' : 'stalemate' : 'playing');
       }
       else if (beat[1] === 'undo') { expect(scope.draft.length).toBe(1); scope.draft.undo(); scope.selected = scope.inspected = null; }
-      else if (beat[1][0] === '=') { scope.stage(scope.offered.find((m: Move) => PIECES[m.promo!] === beat[1][1])); }
+      else if (beat[1][0] === '=') scope.stage(scope.asked.find((m: { promo: number }) => LETTERS[m.promo] === beat[1][1]));
       else if (beat[1] === 'again') { game.load(script.start); scope.draft = new DraftTurn(game); }
       else {
         const tap = script.taps.find(t => t.at === beat[0])!, chosen = scope.selected, before = board();
         if (tap.square !== undefined) scope.tap(tap.square);
         else scope.pressResource({ key: tagOf(tap.spot === 'power' ? clip.kings![0]!.power : tap.spot as never), side: 0, card: clip.hand ? 0 : null, subject: { kind: clip.hand ? 'card' : 'power', id: tap.spot }, control: { dataset: {} }, short: '' });
+        if (tap.rests) { // the figure cannot move now, or the card stays in the hand
+          expect(board()).toBe(before); expect(scope.draft.armed).toBe(null); if (tap.square !== undefined) expect(scope.draft.options(tap.square)).toEqual([]); continue;
+        }
         if (tap.no !== undefined) { // a figure that cannot help in check is chosen, but has no marks; an enemy that is no target lets my figure go
           expect(board()).toBe(before); expect(scope.selected, `chosen after the refusal on ${tap.spot}`).toBe(tap.no === tap.square ? tap.square : tap.frees ? null : chosen); if (tap.no === tap.square) expect(scope.draft.options(tap.square)).toEqual([]); continue;
         }
         if (script.picks.some(p => p.at === beat[0])) { expect(board(), 'the pawn waits for the choice').toBe(before); expect(scope.offered.map((m: Move) => m.promo)).toEqual(script.picks[0].types); continue; }
         const mark = script.marks.find(m => m.from === beat[0]);
+        if (mark?.asks) { expect(scope.asked.map((m: { promo: number }) => m.promo)).toEqual(mark.asks); continue; }
         if (mark) { expect(scope.selected ?? undefined, `chosen after ${tap.spot}`).toBe(mark.selected); continue; }
       }
       // After each move the match has the same board as the clip.
@@ -70,8 +75,20 @@ describe.each(CLIPS.map(c => [c.id, c] as const))('lesson clip %s', (_id, clip) 
   });
 });
 
+describe('each released card has a clip that starts at the card, or at the medal of the same power', () => {
+  const has = (id: string) => CLIPS.some(c => c.beats.some(b => b[1] === id || b[1] === 'power' && c.kings?.[0]?.power === id));
+  // Made on another branch tonight. When its clip is here, the test of the card runs by itself.
+  const LATER = ['Haste', 'Flight', 'Sacrifice', 'March', 'Leap'];
+  for (const { id, name } of RELEASED_CARDS) if (has(id) || !LATER.includes(id)) it(name, () => { expect(has(id), `${name} has no clip`).toBe(true); }); else it.todo(`${name} has no clip yet`);
+});
+
 describe('a clip cannot teach a false move', () => {
   const broken = (id: string, change: Partial<Clip>) => () => compile({ ...byId(id), ...change });
+  it('stops at a card or a figure that can be used, and at a choice that the game does not offer', () => {
+    expect(broken('rest', { beats: [[700, 'Freeze', 'no']] })).toThrow('can be used');
+    expect(broken('rally', { beats: [[800, 'Rally'], [1700, 'b1'], [2600, 'b3'], [4300, 'd2', 'no']] })).toThrow('can be used');
+    expect(broken('morph', { beats: [[800, 'MorphP'], [1700, 'c2'], [3000, '=Q']] })).toThrow('does not ask');
+  });
   it('stops at a capture that the rules do not allow', () => {
     expect(broken('archer', { beats: [[1000, 'd3'], [2300, 'd4']] })).toThrow('does nothing');
   });

@@ -1,4 +1,5 @@
 /** The lesson clips. A clip is data only: script.ts plays it through the engine, draw.ts draws it. */
+import { CARD_CLIPS } from './cards';
 import type { Clip } from './script';
 import { POWER_CLIPS, otherStarts } from './powers';
 import { PIECE_CLIPS } from './pieces';
@@ -63,6 +64,7 @@ const FIRST: readonly Clip[] = [
   { id: 'mercy', name: 'Mercy: your king', hero: 'd1', crop: 'b1', ms: 5280, mode: 'powers', kings: [{ king: 'Spirit', power: 'Mercy' }, null],
     fen: '7k/8/8/8/8/8/2PPP3/3K4 w - - 0 1',
     beats: [[900, 'd1'], [2200, 'd3'], [3700, 'end']] },
+  ...CARD_CLIPS,
   { id: 'freeze', name: 'Freeze', hero: 'd4', threat: ['d4', 'd2'], crop: 'b1', ms: 8800, mode: 'powers', kings: [{ king: 'Frost', power: 'Freeze' }, null],
     fen: '7k/8/8/8/3q1p2/8/1P1R4/7K w - - 0 1',
     beats: [[1000, 'power'], [2000, 'd4'], [3400, 'b2'], [4200, 'b3'], [5200, 'end'], [5800, 'foe', 'f4-f3', 'd4']], stills: [620, 3000, 6250] },
