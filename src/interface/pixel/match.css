@@ -88,7 +88,8 @@
   /* The result: the two kings and a crown stand on the plate that holds the words. Share stands at the right, so the plate keeps the middle. */
   & .play-game .play-result .kd-paper-diorama { translate: 0 0; width: calc(98 * var(--u)); }
   & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] { padding-inline-end: 0; }
-  & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] > :not(.crown-print, .play-result-cause:nth-last-child(-n + 2)) { max-width: calc(100% - 2 * var(--print-space)); }
+  & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] > :not(.crown-print) { max-width: calc(100% - 2 * var(--print-space)); }
+  & .play-game .play-result[data-fit~=numbers]:not([data-crowned]) .play-result-body[data-print] > .play-result-cause { max-width: 100%; }
   & .play-game .play-result .kd-paper-diorama::before { content: ''; position: absolute; left: calc(50% - 17 * var(--u)); bottom: calc(4 * var(--u)); width: calc(35 * var(--u)); height: calc(22 * var(--u)); background: url('./parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
   & .play-game .play-result[data-outcome=loss] .kd-paper-diorama::before { left: calc(50% - 20 * var(--u)); width: calc(41 * var(--u)); height: calc(28 * var(--u)); background-image: url('./parts/crown-broken.webp'); }
   & .play-game .play-result .kd-paper-diorama > img:nth-child(2):not(#_) { left: calc(3 * var(--u)); right: auto; }
