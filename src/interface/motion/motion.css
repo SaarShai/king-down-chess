@@ -11,7 +11,7 @@
 .shell-dialog-ghost[data-meets] .setup-vs { color: #facd61; }
 .shell-dialog-ghost[data-meets] .setup-vs::before { content: ''; position: absolute; z-index: -1; inset: calc(50% - 8.5 * var(--u)); width: auto; height: auto; background: url('../pixel/parts/badge.webp') 50% / 100% 100% no-repeat; }
 .motion-shield { position: fixed; inset: 0; z-index: 102; }
-.motion-crown { position: fixed; z-index: 30; pointer-events: none; background: 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+.motion-crown { position: fixed; z-index: 30; pointer-events: none; width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('../pixel/parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
 .play-result[data-uncrowned] .kd-paper-diorama::before { visibility: hidden; }
 .motion-grains { position: fixed; inset: 0; z-index: 30; pointer-events: none; contain: strict; }
 .motion-grains > i { position: absolute; left: 0; top: 0; }

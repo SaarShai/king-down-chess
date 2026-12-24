@@ -5,32 +5,44 @@
 import { onTouch, pixel, poses, settle, still, unit, type Pose } from './play';
 import { POSE, TIMES } from './times';
 
-/** Whole art pixels above (-) the place of rest, one for each pose: a hop on the spot, the fall, and a bounce. */
-export function crownPath(x: number, y: number, count: number): Pose[] {
-  const hop = [-3, -5, -4], bounce = [-7, -5, -2, 0], fall = Math.max(3, count - hop.length - bounce.length);
+/** The crown in art pixels, as `.motion-crown` draws it (parts/crown-small). */
+const WIDE = 35, HIGH = 21;
+
+/** Whole art pixels above (-) the place of rest, one for each pose: a hop on the spot, the fall, and a bounce. `room` is what the hop has over it. */
+export function crownPath(x: number, y: number, count: number, room = 9): Pose[] {
+  const hop = [-3, -5, -4].map(up => Math.max(up, -room)), bounce = [-7, -5, -2, 0], fall = Math.max(3, count - hop.length - bounce.length);
   const top = hop.at(-1)!;
   return [...hop.map(up => ({ x, y: y + up })),
     ...Array.from({ length: fall }, (_, i) => { const k = (i + 1) / fall; return { x: Math.round(x * (1 - k)), y: Math.round((y + top) * (1 - k ** 1.5)) }; }),
     ...bounce.map(up => ({ x: 0, y: up }))];
 }
+/** A short phone has no kings on the plate: the crown drops behind it, as into a slot. It stood 3 pixels behind the edge. */
+export const intoSlot = (path: readonly Pose[]): Pose[] => [...path.map(pose => ({ ...pose, cut: [0, 0, Math.max(0, 3 + pose.y!), 0] as Pose['cut'] })),
+  ...[7, 14].map(y => ({ x: 0, y, cut: [0, 0, 3 + y, 0] as Pose['cut'] }))];
 
 export function crownDown(card: HTMLElement, bust: HTMLElement | null, next: HTMLElement | null): void {
   if (!pixel() || still()) return;
   const jump = () => { if (next?.isConnected) poses(next, [{ y: -3 }, { y: 1 }]); };
+  const from = bust?.getBoundingClientRect(), u = unit(), high = HIGH * u, head = from && from.left + from.width / 2 - WIDE * u / 2;
+  if (!from?.width || head === undefined) { jump(); return; }
+  // It stands on the head at once: the bust under it is bare already.
+  const crown = document.createElement('i'), put = (left: number, top: number) => { crown.style.left = `${left}px`; crown.style.top = `${top}px`; };
+  crown.className = 'motion-crown'; crown.setAttribute('aria-hidden', 'true'); put(head, from.top);
+  document.body.append(crown);
   // The two kings of the plate are set after the card: look one frame later. Until then the plate shows no crown.
   card.dataset.uncrowned = '';
+  const gone = () => { crown.remove(); delete card.dataset.uncrowned; jump(); };
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    const stage = card.querySelector<HTMLElement>('.kd-paper-diorama'), mark = stage && getComputedStyle(stage, '::before'), u = unit();
-    const from = bust?.getBoundingClientRect(), box = stage?.getBoundingClientRect();
-    const image = mark?.backgroundImage;
-    if (!card.isConnected || !from?.width || !box?.width || !mark || !image || image === 'none') { delete card.dataset.uncrowned; jump(); return; }
-    const width = parseFloat(mark.width), height = parseFloat(mark.height), left = box.left + parseFloat(mark.left), top = box.bottom - parseFloat(mark.bottom) - height;
-    const crown = document.createElement('i');
-    crown.className = 'motion-crown'; crown.setAttribute('aria-hidden', 'true');
-    Object.assign(crown.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, backgroundImage: image });
-    document.body.append(crown);
-    const path = crownPath(Math.round((from.left + from.width / 2 - left - width / 2) / u), Math.round((from.top - top) / u), TIMES.crown.pixel / POSE);
+    const stage = card.querySelector<HTMLElement>('.kd-paper-diorama'), box = stage?.getBoundingClientRect(), plate = card.querySelector('h3')?.getBoundingClientRect();
+    if (!card.isConnected || !(box?.width || plate?.width)) { gone(); return; }
+    let left: number, top: number;
+    if (stage && box?.width) {
+      const mark = getComputedStyle(stage, '::before');
+      left = box.left + parseFloat(mark.left); top = box.bottom - parseFloat(mark.bottom) - high;
+    } else { left = plate!.left + Math.round((plate!.width / 2 - WIDE * u / 2) / u) * u; top = plate!.top - high + 3 * u; }
+    put(left, top);
+    const path = crownPath(Math.round((head - left) / u), Math.round((from.top - top) / u), TIMES.crown.pixel / POSE, Math.max(0, Math.floor(from.top / u) - 1));
     const forget = onTouch(() => settle(crown));
-    poses(crown, path, { done: () => { forget(); crown.remove(); delete card.dataset.uncrowned; jump(); } });
+    poses(crown, box?.width ? path : intoSlot(path), { done: () => { forget(); gone(); } });
   }));
 }
