@@ -124,7 +124,7 @@ self.addEventListener('activate', event => {
  *  board skin) enters the cache when a page shows that style. */
 const PAINTED_ART = ALLOWLIST.filter(file => /^ui\/(?:pieces|card-faces)\/[\w-]+\.webp$/.test(file));
 const STYLE_FILES = {
-  'kingdown-keep-pixel': ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file)),
+  'kingdown-keep-pixel': ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp|bin)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file)),
   'kingdown-keep-paper': PAINTED_ART,
   'kingdown-keep-classic': [...PAINTED_ART, ...ALLOWLIST.filter(file => file === 'interface/stone-refined-light.webp')],
 };

@@ -114,7 +114,7 @@ try {
   ];
   let installBytes = 0;
   for (const file of allowlist) {
-    assert(typeof file === 'string' && (fixedPublicFiles.includes(file) || isCharacterRuntimeStartup(file) || /^(?:assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|audio\/armour\/[\w-]+\.wav|audio\/(?:foley|crowd|cast|music)\/[\w-]+\.mp3|manifest\.webmanifest)$/.test(file)), `Public build file: ${file}`);
+    assert(typeof file === 'string' && (fixedPublicFiles.includes(file) || isCharacterRuntimeStartup(file) || /^(?:assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|bin|webp|png|svg|woff2)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|audio\/armour\/[\w-]+\.wav|audio\/(?:foley|crowd|cast|music)\/[\w-]+\.mp3|manifest\.webmanifest)$/.test(file)), `Public build file: ${file}`);
     assert(!file.startsWith('ui/workshop/') || !precache.includes(file), `Custom-piece art loads on first use: ${file}`);
     const info = await exists(join(tree, 'static', file === './' ? home : file));
     assert(info?.isFile(), `Offline file exists: ${file}`);

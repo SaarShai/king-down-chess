@@ -1,5 +1,6 @@
 import { browserTests } from './tools/lib/test-tiers.mjs';
 import { sourceErrorForms } from './tools/lib/error-forms.mjs';
+import { pixelSheet } from './tools/lib/pixel-sheet.ts';
 import { isCharacterRuntimePublic, isCharacterRuntimeStartup } from './tools/lib/character-runtime-public.mjs';
 import { privateRuntimeData, validateManifest, validateRuntimeImage } from './tools/lib/character-runtime-guard.mjs';
 import { splitManifest, writeRuntimeParts } from './tools/lib/character-runtime-split.mjs';
@@ -58,7 +59,7 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
       if (onDemand.test(facade) || (install && dynamic && firstUse.test(facade))) return;
       if (install && file.type === 'asset' && (legacyStone(file) || file.originalFileNames?.some(path => path.includes('docs/2d-first-pieces/')
         || path.includes('src/render/effects/') || path.includes('src/render/painted/')))) return;
-      if (!emitted.has(name) || !/^assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)$/.test(name)) throw new Error(`Invalid offline graph file: ${name}`);
+      if (!emitted.has(name) || !/^assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|bin|webp|png|svg|woff2)$/.test(name)) throw new Error(`Invalid offline graph file: ${name}`);
       selected.add(name);
       if (file.type === 'chunk') {
         for (const next of file.imports) visit(next);
@@ -274,7 +275,7 @@ export default defineConfig(({ command }) => {
       if (/\/src\/(?:turn|screen\/save|account\/(?:local|sync)|ai\/skill)\.ts$/.test(id)) return 'local-state';
     } }, input: { index: fileURLToPath(new URL('./index.html', import.meta.url)), next: fileURLToPath(new URL('./next.html', import.meta.url)), ...(process.env.KINGDOWN_TEST_PAGES === '1' ? { people: fileURLToPath(new URL('./people.html', import.meta.url)), moments: fileURLToPath(new URL('./moments.html', import.meta.url)), 'play-scenes': fileURLToPath(new URL('./play-scenes.html', import.meta.url)) } : {}) } } },
   css: { postcss: { plugins: [sharedSeatSelectors()] } },
-  plugins: [interfaceLayers(), sharedWorkerFiles(), { name: 'field-guide',
+  plugins: [interfaceLayers(), sharedWorkerFiles(), pixelSheet(), { name: 'field-guide',
     resolveId(id) { if (id === 'virtual:field-guide') return '\0field-guide'; },
     async load(id) {
       if (id !== '\0field-guide') return;

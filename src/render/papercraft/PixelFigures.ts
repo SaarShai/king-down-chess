@@ -94,7 +94,7 @@ class PixelFigures implements PixelStage {
   private readonly strikes = new Set<PixelStrike>();
   private readonly dusts = new Set<PixelDust>();
 
-  constructor(readonly scene: PaperBoardScene, private readonly cache: SpriteTextureCache, art: Sheet, active: () => boolean, late?: Promise<HTMLImageElement>) {
+  constructor(readonly scene: PaperBoardScene, private readonly cache: SpriteTextureCache, art: Sheet, active: () => boolean, late?: Promise<Sheet>) {
     const entry = cache.get(sheet) ?? cache.add(sheet, art, { deferUpload: true });
     const tex = this.texture = entry.texture;
     tex.flipY = tex.generateMipmaps = tex.premultiplyAlpha = false;
@@ -390,7 +390,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
   private show(frame: string) {
     if (this.frame === frame) return;
     this.frame = frame;
-    const [x,y,w,h] = cells[frame], { width, height } = this.stage.texture.image as HTMLImageElement;
+    const [x,y,w,h] = cells[frame], { width, height } = this.stage.texture.image as Sheet;
     this.uniforms.cell.value.set(x,y,w,h);
     this.U.uCell.value.set(x/width,1-(y+h)/height,w/width,h/height);
   }
