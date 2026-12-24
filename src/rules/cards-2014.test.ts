@@ -261,7 +261,7 @@ describe('Burn and FireStarter', () => {
 
   it('texts, and the other side unaffected', () => {
     expect(cardText('Burn')).toBe('one of your pieces (not a pawn or the king) takes an enemy piece on d4, e4, d5 or e5 as a queen would');
-    expect(cardText('FireStarter')).toBe('one of your pieces (not a pawn or the king) takes an enemy piece on the enemy back rank as a queen would');
+    expect(cardText('FireStarter')).toBe('one of your pieces (not a pawn or the king) takes an enemy piece on the enemy’s first row as a queen would');
     hands(['Burn', 'FireStarter'], []);
     expect(tags(fromFen('R3k3/8/8/3N4/8/8/r7/4K3 b - - 0 1'))).toEqual([]);
   });

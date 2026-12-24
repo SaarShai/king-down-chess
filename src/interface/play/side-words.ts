@@ -6,6 +6,7 @@ const RULES: readonly [RegExp, string][] = [
   [/\b([Oo])ne of your (piece|pawn)s\b/g, '$1ne § $2'],
   [/\bof your own (pieces|pawns)\b/g, '§ $1'], [/\bof your (pieces|pawns)\b/g, '§ $1'],
   [/\b[Yy]our own (pieces|pawns)\b/g, '§ $1'], [/\b[Yy]our (pieces|pawns)\b/g, '§ $1'],
+  [/\b[Yy]our own piece\b/g, 'its own piece'],
   [/\byour pawn\b/g, 'a § pawn'], [/\bYour Rook, Bishop or Queen\b/g, 'A § Rook, Bishop or Queen'],
   [/\bYour King\b/g, 'The § King'], [/\byour King\b/g, 'the § King'],
   [/\b[Yy]our (half|first row|whole move|move|turn)\b/g, '§’s $1'],
