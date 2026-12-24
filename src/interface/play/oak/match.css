@@ -420,4 +420,12 @@
     & .spell-text span { font-size: min(1.05rem,18px); }
     & .play-title { font-size: 20px; }
   }
+  /* A short phone leaves a low page under the board: narrow the painting and the type so the whole rule shows. */
+  .play-game[data-state=ready] .play-detail:has(> .spell-page) { container-type: size; }
+  @container (max-height: 130px) {
+    .play-game[data-state=ready] .play-detail .spell-page { grid-template-columns: 22% 1fr; gap: 10px; padding: 5px; }
+    .play-game[data-state=ready] .play-detail .spell-page .play-title { font-size: 18px; }
+    .play-game[data-state=ready] .play-detail .spell-page .spell-text { gap: 3px; }
+    .play-game[data-state=ready] .play-detail .spell-page .spell-text span { font-size: 15px; line-height: 1.15; }
+  }
 } }
