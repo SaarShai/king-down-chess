@@ -240,7 +240,9 @@ function warmStyle() {
 function warmStyleCode(): Promise<typeof import('../../render/papercraft/PapercraftView') | undefined> {
   if (boardStyle === 'classic') return Promise.resolve(undefined);
   const webgl2 = hasWebGL2();
-  if (boardStyle === 'pixel') void (webgl2 ? import('../../render/papercraft/PixelFigures') : import('../../render/pixel/PixelBoard')).catch(() => {});
+  // Two separate imports: in one expression the build preloads the files of both.
+  if (boardStyle === 'pixel' && webgl2) void import('../../render/papercraft/PixelFigures').catch(() => {});
+  if (boardStyle === 'pixel' && !webgl2) void import('../../render/pixel/PixelBoard').catch(() => {});
   return webgl2 ? import('../../render/papercraft/PapercraftView').catch(() => undefined) : Promise.resolve(undefined);
 }
 /** The picture sheet of the Pixel figures. A board asks for it itself when it mounts. */
