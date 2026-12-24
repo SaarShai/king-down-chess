@@ -214,10 +214,11 @@ self.addEventListener('fetch', event => {
       return;
     }
     // A shared piece or Daily link is not in the offline list. Offline, send it to the root link, which the cache answers.
-    const link = event.request.mode === 'navigate' && url.origin === self.location.origin
-      && /^\/(archer|beast|guard|knight|maester|ogre|paladin|daily)(?:\.html)?$/.exec(url.pathname);
+    const link = event.request.mode === 'navigate' && event.request.method === 'GET' && url.origin === self.location.origin
+      && ![...url.searchParams.keys()].some(key => AUTH_QUERY.test(key))
+      && /^\/(?:(archer|beast|guard|knight|maester|ogre|paladin)(?:\.html)?|(daily)\.html)$/.exec(url.pathname);
     if (link) {
-      const offline = new URL(link[1] === 'daily' ? '?daily=1' : `?try=${link[1]}`, START).href;
+      const offline = new URL(link[2] ? '?daily=1' : `?try=${link[1]}`, START).href;
       event.respondWith(fetch(event.request).catch(() => Response.redirect(offline, 302)));
     }
     return;
