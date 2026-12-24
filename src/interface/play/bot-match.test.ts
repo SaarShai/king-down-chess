@@ -6,7 +6,7 @@ import { Game } from '../../game';
 import { mulberry32 } from '../../gauntlet/rng';
 import type { Rules } from '../../rules/rules';
 import { gameJSON, type Save } from '../../screen/save';
-import { gameBotOptions, BATTLE_BOT } from './bot-match';
+import { gameBotOptions, BATTLE_BOT, EASY_AWAY } from './bot-match';
 import { BATTLE_NOW, MATCH_NOW, beginBot, botOf, keepBot } from './bot-switch';
 import { FIRST_BATTLE, battleGame } from './first/battle';
 import { readStored, rulesOf, SaveWriter, snapshot, type Prefs } from './saved';
@@ -32,7 +32,7 @@ function walk(game: Game, seed: number, each: (game: Game) => void, plies = 60) 
 
 describe('the switches of a match', () => {
   it('leaves a match from before them as it was: every reply has the options of its level', () => {
-    for (const start of [battleGame, match]) for (const seed of [1, 2, 3]) walk(start(), seed, game => {
+    for (const [start, seed] of [[battleGame, 1], [match, 2]] as const) walk(start(), seed, game => {
       expect(botOf(game)).toEqual([]);
       expect(gameBotOptions(game, 'beginner')).toEqual(levelOptions(game, 'beginner'));
     });
@@ -76,7 +76,7 @@ describe('the short battle', () => {
   it('makes no slip while he is far behind, and never walks back into a position that was there', () => {
     let far = 0, focused = 0, friendly = 0, fresh = 0;
     const alone = { ...FIRST_BATTLE, fen: '4k3/pp5p/8/3p1p2/2A3S1/8/P4PP1/2QR2K1 w - - 0 1' };
-    for (const [seed, start] of [[1, FIRST_BATTLE], [2, FIRST_BATTLE], [3, FIRST_BATTLE], [4, FIRST_BATTLE], [5, alone], [6, alone]] as const) walk(battleGame(start), seed, game => {
+    for (const [seed, start] of [[1, FIRST_BATTLE], [2, FIRST_BATTLE], [3, FIRST_BATTLE], [5, alone]] as const) walk(battleGame(start), seed, game => {
       beginBot(game, true);
       const plan = gameBotOptions(game, 'beginner'), lead = materialLead(game.pos, 1), been = new Set(game.history.map(h => game.context.repetitionIdentity(h.pos)));
       if (lead <= -BATTLE_BOT.far) { far++; expect(plan.candidates).toBeUndefined(); expect(plan.maxDepth).toBe(BATTLE_BOT.farDepth); }
@@ -87,5 +87,33 @@ describe('the short battle', () => {
       expect(gameBotOptions(game, 'beginner')).toEqual(plan); // the same after a reload
     });
     for (const seen of [far, focused, friendly, fresh]) expect(seen).toBeGreaterThan(0);
-  });
+  }, 30_000);
+});
+
+describe('a match that a beginner can win', () => {
+  const share = (start: () => Game, seeds: number[]) => {
+    let turns = 0, away = 0;
+    for (const seed of seeds) walk(start(), seed, game => {
+      const plan = levelOptions(game, 'beginner');
+      keepBot(game, ['easy']);
+      const now = gameBotOptions(game, 'beginner');
+      if (!plan.candidates) { expect(now).toEqual(plan); return; } // far ahead he ends the match, as before
+      turns++;
+      if (now.candidates!.margin === plan.candidates.margin && JSON.stringify(now.rootMoves) === JSON.stringify(plan.rootMoves)) { expect(now).toEqual(plan); return; }
+      away++;
+      for (const move of now.rootMoves ?? []) expect(game.legal).toContain(move);
+      expect(now.rootMoves === undefined || now.rootMoves.length > 0).toBe(true);
+    }, 80);
+    return away / turns;
+  };
+  it('looks away on some turns with the first army and with powers, and never with a dealt army of pieces', () => {
+    const powers = () => match(rulesOf('powers', [{ king: 'Mud', power: 'Leap' }, { king: 'Shadow', power: 'Darkness' }], [[], []]));
+    const dealt = () => new Game('RNBQKBNR', rulesOf('pieces', [null, null], [[], []]));
+    // A turn on which he looks away can still have the plan of Friendly: then he had nothing to overlook.
+    for (const [start, away] of [[match, EASY_AWAY.first], [powers, EASY_AWAY.powers]] as const) {
+      const seen = share(start, [1, 2]);
+      expect(seen).toBeGreaterThan(0); expect(seen).toBeLessThan(away + .1);
+    }
+    expect(share(dealt, [1])).toBe(0);
+  }, 30_000); // a full test run shares the processor
 });

@@ -7,6 +7,7 @@ import { gameBotOptions as levelOptions, type BossPolicy } from '../../ai/bot-po
 import { FINISH_DEPTH, FINISH_LEAD, materialLead } from '../../ai/bot-sight';
 import type { SearchOptions } from '../../ai/search';
 import type { SkillName } from '../../ai/skill';
+import { FIRST_DEAL } from '../../first-deal';
 import type { Game } from '../../game';
 import { botOf } from './bot-switch';
 import { roadPlan } from './crowns/strength';
@@ -14,8 +15,22 @@ import { roadPlan } from './crowns/strength';
 /** The Bot's options for his next action. */
 export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, boss?: BossPolicy): SearchOptions {
   const on = botOf(game);
-  if (!boss && skill === 'beginner' && on.includes('battle')) return battleOptions(game);
-  return levelOptions(game, skill, timeMs, boss);
+  if (boss || skill !== 'beginner' || !on.length) return levelOptions(game, skill, timeMs, boss);
+  if (on.includes('battle')) return battleOptions(game);
+  const away = on.includes('easy') ? easyAway(game) : 0;
+  return away ? roadPlan({ lo: 'beginner', hi: 'beginner', rate: 0, away }, game).options : levelOptions(game, skill, timeMs);
+}
+
+/**
+ * Switch `easy`: a beginner wins about one match in three against Friendly. He looks away on this share of his turns: he
+ * overlooks more, but he throws nothing away. Before it, scripted beginners won 18% with the first army and 30% with powers.
+ * With dealt armies of pieces only they won 40%, so there he stays as he was.
+ */
+export const EASY_AWAY = Object.freeze({ first: .4, powers: .2 });
+
+function easyAway({ backRank, rules }: Game): number {
+  if (rules.hands.some(hand => hand.length)) return 0;
+  return rules.kings.some(Boolean) ? EASY_AWAY.powers : backRank === FIRST_DEAL ? EASY_AWAY.first : 0;
 }
 
 /**

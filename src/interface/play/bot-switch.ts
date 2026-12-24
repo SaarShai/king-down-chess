@@ -5,10 +5,10 @@
  */
 import type { Game } from '../../game';
 
-const KNOWN = ['battle'] as const;
+const KNOWN = ['battle', 'easy'] as const;
 export type BotSwitch = (typeof KNOWN)[number];
 /** On in every new match, and on in every new short battle. Take a name out of its list to switch that change off. */
-export const MATCH_NOW: readonly BotSwitch[] = Object.freeze([]);
+export const MATCH_NOW: readonly BotSwitch[] = Object.freeze(['easy']);
 export const BATTLE_NOW: readonly BotSwitch[] = Object.freeze(['battle']);
 
 const kept = new WeakMap<Game, readonly BotSwitch[]>();
