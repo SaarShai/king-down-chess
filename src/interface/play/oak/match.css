@@ -363,37 +363,23 @@
   }
 } }
 
-/* The point stays above the finger. Only a legal destination unfolds the caption. */
+/* The held piece floats above the finger. On a legal square the caption stands above the board, outside it. */
+.drag-held {
+  position: fixed; pointer-events: none; z-index: 12; translate: -50% 0; display: grid; place-items: center;
+  width: 60px; height: 72px; filter: drop-shadow(0 4px 4px #170c05a6);
+}
+.drag-held img { width: 45px; height: 63px; object-fit: contain; }
 .drag-preview {
-  position: fixed; pointer-events: none; z-index: 12; translate: -50% 0; display: flex;
-  width: 60px; height: 72px; align-items: center; justify-content: center;
-  filter: drop-shadow(0 4px 4px #170c05a6);
+  position: fixed; pointer-events: none; z-index: 12; translate: -50% 0; display: flex; align-items: center; gap: 4px;
+  width: min(200px, 94vw); height: 58px; padding: 0 8px; box-sizing: border-box; border-radius: 9px;
+  background: #faecd0 url('./card.webp') center / 100% auto; box-shadow: 0 3px 8px #1d0a02a8; color: #2c1a0b;
 }
-.drag-preview img { width: 45px; height: 63px; object-fit: contain; }
-.drag-preview > span { display: none; }
-.drag-preview[data-legal] {
-  width: min(184px, 94vw); height: 60px; padding: 0 5px; box-sizing: border-box;
-  background: #0a2b31; border: 2px solid #efc478; border-radius: 12px; color: #fff2d8;
-}
-.drag-preview[data-legal] > span { display: grid; flex: 1; text-align: center; font: 700 min(1rem, 5vw)/1.05 var(--font-reading); }
-.drag-preview[data-legal] img { width: 32px; height: 49px; }
-.drag-preview span span { font-size: 1.46em; color: #ffdb8f; }
-.drag-preview[data-legal]::after {
-  content: ''; position: absolute; width: 13px; height: 13px; bottom: -9px; left: calc(50% + var(--point) - 7px);
-  background: #0a2b31; border-right: 2px solid #efc478; border-bottom: 2px solid #efc478; rotate: 45deg;
-}
+:is(.drag-held, .drag-preview)[hidden] { display: none; }
+.drag-preview > span { display: grid; flex: 1; text-align: center; font: 700 min(1rem, 5vw)/1.05 var(--font-reading); }
+.drag-preview img { width: 32px; height: 48px; object-fit: contain; }
+.drag-preview span span { font-size: 1.4em; color: #6a3a12; }
 
 @media (forced-colors: none) { :root:not(#_) {
-  .play-game .play-hand .play-card[data-cost]:not([data-not-now=true],[data-spent=true])::before {
-    content: 'Free'; position: absolute; z-index: 2; inset: 4px auto auto calc(var(--in) + 4px);
-    padding: 2px 6px 3px; background: #abf3d8; color: #083e35;
-    border-radius: 4px 0 6px; box-shadow: 0 1px 2px #08161592;
-    font: 700 clamp(12px,.94rem,16px)/1 var(--font-reading);
-    text-shadow: none; width: auto; height: auto; translate: 0 0; opacity: 1;
-  }
-  .play-game .play-hand .play-card[data-cost=copy]:not([data-not-now=true],[data-spent=true])::before {
-    content: 'Copy'; background: #ffe6b3; color: #4d3014;
-  }
   .play-game[data-state=ready] .play-detail button.spell-page {
     padding: 8px; height: min(100%, 206px); min-height: 0;
     border: 0; cursor: pointer; display: grid; grid-template-columns: 36% 1fr;

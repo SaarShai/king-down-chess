@@ -68,7 +68,7 @@ The styles are `src/interface/play/oak/match.css` and `menus.css`, with their pa
 
 Keep the clock and both board styles. Wait until the first board is ready before accepting a move. Delay the film and optional detail until needed. Keep the offline installation under 5 MB. When motion is off, keep the final position and feedback visible.
 
-After a match, keep the result and the next game in view. Put Share result in Menu. When the result offers a game with cards and powers, put New game in Menu too. Keep match review read-only.
+After a match, keep the result, Share and the next game in view: a sent win is how friends find the game. When the result offers a game with cards and powers, put New game in Menu too. Keep match review read-only.
 
 See `src/interface/play/main.ts:1214,1357–1379,1794–1811,2479–2485,3317–3327,3527–3569`, `src/interface/play/setup-table.ts:69–176` and `vite.config.ts:30–70,131–135`.
 

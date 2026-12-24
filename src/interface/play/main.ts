@@ -2103,6 +2103,12 @@ function fitResult() {
 }
 /** The picture lands on the card after the first fit. The scene of a mate fits the card at its end. */
 function refit() { if (screen.dataset.finale !== 'play') fitResult(); }
+/** The outer edges of the squares, with the frame's lip beyond them. */
+function boardEdges() {
+  const boxes = cells.map(cell => cell.getBoundingClientRect()), lip = boxes[0].height * .4;
+  return { top: Math.min(...boxes.map(b => b.top)) - lip, bottom: Math.max(...boxes.map(b => b.bottom)) + lip,
+    left: Math.min(...boxes.map(b => b.left)) - lip, right: Math.max(...boxes.map(b => b.right)) + lip };
+}
 const preparePieceDrag: PreparePieceDrag = from => {
   const turn = draft, position = draft.now, armed = draft.armed, count = draft.length, view = board;
   const usable = () => board === view && draft === turn && draft.now === position && draft.armed === armed && draft.length === count
@@ -2128,7 +2134,7 @@ const preparePieceDrag: PreparePieceDrag = from => {
       const focus = to != null && targets.includes(to) ? to : undefined;
       if (focus !== markFocus) { markFocus = focus; drawMarks(); }
       if (event.pointerType === 'touch') {
-        preview ??= dragPreview(picture(code), picture);
+        preview ??= dragPreview(picture(code), picture, boardEdges);
         preview.move(event, focus ?? null, () => ({ moves: draft.at(source, focus!), occupant: draft.position.board[focus!] }));
         return;
       }
@@ -3360,7 +3366,6 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     if (why) result.cause = resigned === cpu() || timedOutGame && why.kind !== 'time' || game.status === 'drawMaterial' ? `${result.cause} ${why.text}` : why.text;
     screen.querySelector<HTMLElement>('.play-opp .play-seat-ring')!.dataset.outcome = won ? 'loss' : lost ? 'win' : 'draw';
     const card = el('section', 'play-result'), body = el('div', 'play-result-body'), seal = sealOf(outcome);
-    if (!fight) body.dataset.menuShare = '';
     card.dataset.outcome = outcome;
     if (boardStyle === 'pixel') card.dataset.kings = [player, player ^ 1].map(side => kingFile(side as Color)).join(' ');
     card.toggleAttribute('data-mercy', !!reason);
@@ -3451,7 +3456,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   const spell = armedResource();
   if (spell && spell === shown && spell.card != null && spell.subject.kind === 'card' &&
       !gauntletActive && !onlineActive && !ended && !thinking && !draft.length && !choice.length &&
-      !notice && !saveBlocked() && !screen.hasAttribute('data-clock') && !scrollOpen &&
+      !notice && !saveBlocked() && !scrollOpen &&
       !['salvation', 'sacrifice'].includes(spell.key ?? '') && (form !== 'compact' || screen.dataset.layout === 'portrait')) {
     const face = spell.control.querySelector('img')!.cloneNode() as HTMLImageElement;
     const card = el('button', 'spell-page'), copy = el('span', 'spell-text');
@@ -3471,10 +3476,10 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     return;
   }
   // Once no more steps are possible, the draft can borrow the locked hand.
-  // Keep checks, exceptional instructions, clocks and puzzle prompts in their own reader.
+  // Keep checks, exceptional instructions and puzzle prompts in their own reader.
   if (draft.length && !onlineActive && !gauntletActive && !trySpotlight && !ended && !thinking &&
       !shown && !notice && !choice.length && !saveBlocked() && !quietLine() && !scrollOpen &&
-      !screen.hasAttribute('data-clock') && screen.querySelector('.play-hand') &&
+      screen.querySelector('.play-hand') &&
       !checkLines(game.context, draft.position, player).lines.length) {
     const rows = turnRows(draft);
     if (rows) {
@@ -4053,7 +4058,7 @@ function updateTurnSlip() {
       controls.setSlip(cost ? `${active.name} · ${cost}` : active.name, armedStep(moves, draft.now, selected, player), cancel);
       return;
     }
-    const budget = cost === 'Free + move' ? 'You can still move' : cost || (active.card != null ? 'Uses your move' : active.name);
+    const budget = cost === 'Free + move' ? 'Free. You can still move' : cost || (active.card != null ? 'Uses your move' : active.name);
     controls.setSlip(budget, '', cancel);
   } else {
     const { title, detail } = stagedSlip(draft);

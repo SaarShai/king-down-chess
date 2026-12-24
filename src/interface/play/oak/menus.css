@@ -492,11 +492,12 @@
 @property --press { syntax: '<number>'; inherits: false; initial-value: 0; }
 
 @media (forced-colors: none) { :root:not(#_) {
+  /* "Rematch as Black" reads as one name. */
+  .play-game .play-result .play-result-actions .play-result-side { font: inherit; }
   .play-game .play-result:has(.result-simple) {
     & .play-result-body { gap: clamp(5px,1.3dvh,12px); }
     & .play-result-cause { text-wrap: balance; font-size: min(1.26rem, 5.6vw); }
     & .result-next .kd-button { font-size: min(1.46rem,6.5vw); }
-    & .play-result-side { font: inherit; }
     & .result-tools .kd-button { font-size: min(1.05rem,4.45vw); padding-inline: 6px; }
     & .result-tools .play-result-try { flex: 1.5; }
     & .result-tools .play-result-home { flex: .85; }
