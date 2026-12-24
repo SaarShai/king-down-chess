@@ -2834,7 +2834,8 @@ function rememberSoloResult() {
 }
 /** The player's side ends the game: Resign, or a clock with no time left (`onTime`: the result reads "Out of time."). */
 function concede(onTime: boolean) {
-  gameHelp?.close(); generation++; engine.cancel(); holdCoach(false); board?.skip(); thinking = false;
+  gameHelp?.close(); if (ended) return; // to close the promotion sheet draws the page, and that frame can end the match on time
+  generation++; engine.cancel(); holdCoach(false); board?.skip(); thinking = false;
   if (onTime) { casting?.cancel(); clearChoice(); selected = inspected = null; }
   while (draft.length) draft.undo(); draft.armed = null; shown = null; board?.setPosition(game.pos, game.context);
   arrangement = undefined;

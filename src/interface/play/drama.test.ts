@@ -293,6 +293,15 @@ it('counts each finished full match once, and never a short battle', () => {
   }
 });
 
+it('time that runs out under the open promotion sheet ends the match once', () => {
+  const countGame = vi.fn(), cue = vi.fn(); let open = true;
+  // To close the sheet draws the page, and that frame sees the end of the time too.
+  const gameHelp = { close() { if (open) { open = false; at.concede(true); } } };
+  const { at } = match('7k/P7/8/8/8/8/8/K7 w - - 0 1', { known: { countGame, cue, gameHelp, battleAt: () => undefined } });
+  at.concede(true);
+  expect(countGame).toHaveBeenCalledTimes(1); expect(cue.mock.calls).toEqual([['defeat']]);
+});
+
 async function online(setup: MatchSetup) {
   const games = fixtureService({ createMatch, loadMatch });
   services.push(games);
