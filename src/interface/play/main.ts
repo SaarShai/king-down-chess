@@ -5022,6 +5022,10 @@ function mountLinkedPuzzle(route: Route): boolean {
         endGauntletAtHome();
         shell.settled(() => shell.go({ place: 'play', practice: 'daily' }));
       },
+      guide: section => {
+        endGauntletAtHome();
+        shell.settled(() => shell.go({ place: 'guide', section }));
+      },
       play: (round, replaceRoute) => { if (!replaceRoute) leaveMap(); return playPuzzle(round, replaceRoute); },
       toMap: () => {
         // A reload of a puzzle draws the map on the puzzle's entry. Then only the history goes back.
