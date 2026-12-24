@@ -16,7 +16,7 @@ export const CLIPS: readonly Clip[] = [
     beats: [[800, 'c2'], [2000, 'Strike'], [3300, 'e4', 'no'], [4600, 'f2'], [6500, 'end']], stills: [1500, 3600, 6200] },
   { id: 'beast', name: 'Beast', hero: 'c1', crop: 'b1', ms: 9280,
     fen: '7k/8/8/8/1pr1p3/3n4/2p5/2S4K w - - 0 1',
-    beats: [[900, 'c1'], [1900, 'c2'], [3700, 'd3'], [5500, 'c4'], [7700, 'end']], stills: [1500, 5400, 8000] },
+    beats: [[900, 'c1'], [1900, 'c2'], [3700, 'd3'], [5500, 'c4'], [7700, 'end']], stills: [1500, 5400, 7500] },
   { id: 'paladin', name: 'Paladin', hero: 'b1', crop: 'b1', ms: 9720,
     fen: '7k/K7/8/8/5p2/3p4/2P5/1L3r2 w - - 0 1',
     beats: [[800, 'b1'], [1700, 'd3'], [3700, 'end'], [4200, 'foe', 'f4-f3'], [5000, 'd3'], [6300, 'f1']], stills: [3500, 6200, 8250] },
