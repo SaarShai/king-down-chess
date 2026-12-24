@@ -94,6 +94,14 @@ function pathReason(draft: DraftTurn, from: number, to: number) {
   }
 }
 
+/** Could the piece on `source` act on `square` now, but for the safety of its own king? A pinned Ogre push, for example. */
+export function unsafeTarget(draft: DraftTurn, source: number, square: number): boolean {
+  const context = draft.game.context, pos = draft.now, type = typeOf(pos.board[source]);
+  return context.pseudoMoves(pos).some(move => !move.pass && move.from === source && armKey(move) === draft.armed
+    && (type === S && move.captures.length ? move.captures[0] : targetOf(move)) === square
+    && context.inCheck({ ...context.makeMove(pos, move), turn: pos.turn }));
+}
+
 /** Call before the tap changes the draft. A preview restriction is optional. */
 export function refusalReason(
   { draft, player, inputLocked, previewBlocked, lockedLine }: { draft: DraftTurn; player: Color; inputLocked?: boolean; previewBlocked?: boolean; lockedLine?: string },

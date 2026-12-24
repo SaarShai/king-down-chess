@@ -188,3 +188,15 @@ it('leaves out a Queen that the player won back long after the exchange', () => 
   expect(text(match(start, lost7), 0, lost)).toBe('The Rook captured your Queen on move 1.');
   expect(text(match(start, lost7 + ' Ra1xa2'), 0, lost)).toBeNull();
 });
+
+it('cancels the piece that a reply captured back before it pairs by value', () => {
+  // The Knight captures the Bishop and a Pawn and is captured back: a trade. The Knight on c3 stays lost.
+  const game = match('6k1/5ppp/8/b7/1n3P2/2NB2P1/7P/6K1 b - - 0 1', 'Nb4xd3 h2-h3 Nd3xf4 g3xf4 Ba5xc3 h3-h4');
+  expect(text(game, 0, lost)).toBe('The Bishop captured your Knight on move 3.');
+});
+
+it('does not name a Queen on time when the player won it back before the end', () => {
+  // The Rook captures the Queen; five turns later the player captures the enemy Queen, then loses both Rooks.
+  const game = match('3r3k/p4ppp/1q6/8/R2Q4/8/6PP/4R2K b - - 0 1', 'Rd8xd4 h2-h3 h7-h6 g2-g3 Qb6-e6 Re1xe6 f7xe6 Kh1-g1 Rd4xa4');
+  expect(text(game, 0, { resigned: 0, timedOut: true })).toBeNull();
+});

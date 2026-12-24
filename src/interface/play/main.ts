@@ -48,7 +48,7 @@ import { gameBotOptions, legalBotMove, type BossPolicy } from '../../ai/bot-poli
 import { botPaceMs, PACE_KEY, paceWaitMs, thinkPauseOn } from '../../ai/pace';
 import { learningEntry, firstMinute, stepLine, subjectKey, type LearnSubject } from './learning';
 import { createGameHelp } from './help/panel';
-import { blockedReason, refusalReason, type Refusal } from './help/reasons';
+import { blockedReason, refusalReason, unsafeTarget, type Refusal } from './help/reasons';
 import { markHintSeen, readHints } from './hints';
 import { refusalForTap } from './refusals';
 import { lastReplySteps, replayController, undoReplayState, type ReplayStep } from './replay';
@@ -2246,7 +2246,7 @@ function tap(square: number, deliberate = true) {
       if (options.length > 1) { showChoice(square, options); return; }
       stage(options[0]); return;
     }
-    if (reason?.code === 'power') { refuseAt(reason.line); return; }
+    if (reason?.code === 'power' || reason?.code === 'in-check' && !draft.chain && unsafeTarget(draft, source, square)) { refuseAt(reason.line); return; }
     if (draft.chain && !enemy) { refuseAt(refusalForTap(draft, source, square)); return; }
   }
   const own = draft.chain ? [] : draft.options(square);

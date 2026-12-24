@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseSync, transformSync } from 'rolldown/utils';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Game } from '../../game';
-import { colorOf, parseSq } from '../../rules/engine';
-import { POWERS_BALANCED } from '../../rules/rules';
+import { PLAIN_KINGS, S, colorOf, parseRule, parseSq, sqName, typeOf } from '../../rules/engine';
+import { DEFAULT_RULES, POWERS_BALANCED } from '../../rules/rules';
+import { PRESETS, designCode, fromPreset } from '../../workshop/model';
+import * as reasons from './help/reasons';
 import { armKey, DraftTurn, isDirect } from './turn';
 import { hasPowerReply, replyCheck } from './reply-effect';
 import { mercyCheck, mercyLimit } from './power-refusal';
@@ -392,4 +394,55 @@ it.each([
   expect(words).toContain('Rook on e8');
   if (king) expect(words).toContain('Mercy');
   if (gauntletActive) expect(title).toContain('Double check');
+});
+
+it('names a designed piece that gives check by its own name', () => {
+  const design = parseRule('design=' + designCode({ ...fromPreset(PRESETS.find(p => p.key === 'rook')!), name: 'Old Ward', letter: 'Y' })).design;
+  const game = new Game('RNBQKBNR', { ...DEFAULT_RULES, kings: [null, null], design });
+  game.load(game.context.fromFen('4t2k/8/8/8/8/8/5b2/4K3 w - - 0 1'));
+  expect(replyCheck(game.context, game.pos)).toBe('Double check from the Bishop on f2 and the Old Ward on e8.');
+});
+
+describe('a tap on an enemy with a piece selected', () => {
+  function tapOn(fen: string, rules: object, selected: number, square: number) {
+    const game = new Game('RNBQKBNR', { ...DEFAULT_RULES, hands: [[], []], ...rules });
+    game.load(game.context.fromFen(fen));
+    const scope = {
+      game, draft: new DraftTurn(game), player: 0, selected, inspected: null, thinking: false, ended: false, playingAction: null,
+      gauntletPrompt: null, fault: null, saveBlocked: () => false, coach: null, skipBoard() {}, endSeal() {},
+      cells: Array.from({ length: 64 }, () => ({ classList: { toggle() {} } })), arrangement: null, lastActions: [], notice: '',
+      onlineGameNotice: undefined, shown: null, armedResource: () => null, gameHelp: { close() {}, showRefusal() {} }, reading: 'normal',
+      choice: [], clearChoice() {}, arena: { target() {}, tap: () => false }, text, ...reasons, lockedLine: () => undefined,
+      refuse: vi.fn(), sideText: {}, learningEntry: () => ({ short: 'Its rule.' }), typeOf, colorOf, S, isDirect, sqName, PLAIN_KINGS,
+      afterStage: vi.fn(), showChoice: vi.fn(), stage: vi.fn(), refusalForTap: () => 'Not there.', trySpotlight: null, gauntletRun: null,
+      cue() {}, freezeArmed: () => false, update() {}, helpAvoid: () => [], enemyRule: (_c: unknown, _p: unknown, _s: number, short: string) => short,
+      onlineActive: false, announce: vi.fn(), nameOf: () => 'Enemy',
+    };
+    bind(['tap'], scope);
+    (scope as typeof scope & { tap(square: number): void }).tap(square);
+    return scope;
+  }
+  const ogre = { ...POWERS_BALANCED, hands: [[], []], kings: [{ king: 'Shadow', power: 'Darkness' }, { king: 'Spirit', power: 'Mercy' }] };
+  const pinned = '4r3/8/3k4/3n4/4O3/8/8/4K3 w - - 0 2', e4 = parseSq('e4');
+
+  it('says why a pinned Ogre cannot push the sheltered Knight', () => {
+    const page = tapOn(pinned, ogre, e4, parseSq('d5'));
+    expect(page.refuse).toHaveBeenCalledWith('Choose a move that keeps your king safe.', parseSq('d5'), expect.objectContaining({ code: 'in-check' }));
+    expect(page.announce).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['not a target of the pinned Ogre', pinned, ogre, e4, 'e8'],
+    ['not a target while the king is in check', '4r2k/n7/8/7n/8/8/R7/4K3 w - - 0 1', {}, parseSq('a2'), 'h5'],
+  ] as const)('still inspects an enemy that is %s', (_label, fen, rules, from, at) => {
+    const page = tapOn(fen, rules, from, parseSq(at));
+    expect(page.refuse).not.toHaveBeenCalled();
+    expect(page.inspected).toBe(parseSq(at));
+    expect(page.announce).toHaveBeenCalledWith(expect.stringMatching(/^Enemy /));
+  });
+
+  it('says why a piece cannot capture an enemy while that leaves its king in check', () => {
+    const page = tapOn('4r2k/n7/8/7n/8/8/R7/4K3 w - - 0 1', {}, parseSq('a2'), parseSq('a7'));
+    expect(page.refuse).toHaveBeenCalledWith('Choose a move that keeps your king safe.', parseSq('a7'), expect.objectContaining({ code: 'in-check' }));
+  });
 });

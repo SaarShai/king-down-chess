@@ -131,15 +131,37 @@ function wasFrozen(game: Match, turns: readonly Turn[], index: number, square: n
 
 interface Change { turn: number; left: number }
 
-/** Spend each reply once, first against the closest value, then against other captures in reach. */
-function cancelReplies(blows: Change[], answers: Change[]) {
-  for (const answer of answers.sort((a, b) => a.left - b.left)) while (answer.left < 0) {
-    const near = blows.filter(blow => blow.left > 0 && Math.abs(blow.turn - answer.turn) <= ANSWER);
+/**
+ * Spend each reply once, first against the closest value, then against other captures in reach. A reply that captured
+ * back the piece that made a blow pays for that piece's blows first (`tookBack`).
+ */
+function cancelReplies<T extends Change>(blows: T[], answers: T[], tookBack: (blow: T, answer: T) => boolean = () => false) {
+  answers.sort((a, b) => a.left - b.left);
+  for (const own of [true, false]) for (const answer of answers) while (answer.left < 0) {
+    const near = blows.filter(blow => blow.left > 0 && Math.abs(blow.turn - answer.turn) <= ANSWER && (!own || tookBack(blow, answer)));
     if (!near.length) break;
-    const apart = (blow: typeof answer) => Math.abs(blow.left + answer.left) * 100 + Math.abs(blow.turn - answer.turn);
+    const apart = (blow: T) => Math.abs(blow.left + answer.left) * 100 + Math.abs(blow.turn - answer.turn);
     const blow = near.reduce((a, b) => apart(a) <= apart(b) ? a : b), paid = Math.min(blow.left, -answer.left);
     blow.left -= paid; answer.left += paid;
   }
+}
+
+/** Did the capture on `square` at step `answer` capture the piece that captured at step `blow`? It follows that piece's own moves. */
+function capturedBack(game: Match, blow: number, answer: number, square: number): boolean {
+  const { pos, move } = game.history[blow], code = pos.board[move.from];
+  let at = move.from;
+  for (let step = blow; step < answer; step++) {
+    const { pos, move } = game.history[step];
+    if (pos.board[at] !== code) return false;
+    if (move.from === at && game.positionAfter(step + 1).board[move.to] === code) at = move.to;
+  }
+  return at === square && game.history[answer].pos.board[at] === code;
+}
+
+/** A gain that the winner kept: the lead stayed more than a pawn above the lead before turn `turn`, to the end. */
+function keptGain(game: Match, turns: readonly Turn[], winner: Color) {
+  const leads = [...turns.map(turn => leadOf(game.history[turn.start].pos, winner)), leadOf(game.pos, winner)];
+  return (turn: number) => leads.slice(turn + 1).every(lead => lead > leads[turn] + SHIPPED_VALUES[P]);
 }
 
 // Rank individual victims, even in a chain. An early lead must not hide a lost Queen.
@@ -150,24 +172,23 @@ function biggestLoss(game: Match, turns: readonly Turn[], winner: Color) {
       const { pos, move } = game.history[step];
       for (const sq of move.captures) {
         const code = pos.board[sq];
-        if (code && colorOf(code) !== side) victims.push({ step, turn, value: worth(code), left: side === winner ? worth(code) : -worth(code) });
+        if (code && colorOf(code) !== side) victims.push({ step, sq, turn, value: worth(code), left: side === winner ? worth(code) : -worth(code) });
       }
     }
     return victims;
   });
   const ours = losses.filter(v => v.left > 0);
-  cancelReplies(ours, losses.filter(v => v.left < 0));
+  cancelReplies(ours, losses.filter(v => v.left < 0), (blow, answer) => answer.step > blow.step && capturedBack(game, blow.step, answer.step, answer.sq));
   // A lead that came back later, to within a pawn, takes the loss out of the story.
-  const leads = [...turns.map(turn => leadOf(game.history[turn.start].pos, winner)), leadOf(game.pos, winner)];
-  const kept = (loss: { turn: number }) => leads.slice(loss.turn + 1).every(lead => lead > leads[loss.turn] + SHIPPED_VALUES[P]);
-  const biggest = ours.filter(v => v.left >= SHIPPED_VALUES[N] && kept(v)).sort((a, b) => b.value - a.value || b.turn - a.turn)[0];
+  const kept = keptGain(game, turns, winner);
+  const biggest = ours.filter(v => v.left >= SHIPPED_VALUES[N] && kept(v.turn)).sort((a, b) => b.value - a.value || b.turn - a.turn)[0];
   if (!biggest) return null;
   const clause = clausesOf(game, turns, biggest.turn, false).find(c => c.step === biggest.step);
   return clause && { ...clause, turn: biggest.turn };
 }
 
 /** The blow of the winner that moved the match most and stayed. */
-function bestBlow(game: Match, turns: readonly Turn[], winner: Color, mine: boolean, enough: number, includeCaptures: boolean): (Clause & { turn: number }) | null {
+function bestBlow(game: Match, turns: readonly Turn[], winner: Color, mine: boolean, enough: number, includeCaptures: boolean, stays?: (turn: number) => boolean): (Clause & { turn: number }) | null {
   // Only a capture, a promotion, a power or a piece that leaves changes the material, so most turns keep the lead of the turn before.
   const leads: number[] = [];
   turns.forEach((turn, i) => {
@@ -192,6 +213,8 @@ function bestBlow(game: Match, turns: readonly Turn[], winner: Color, mine: bool
     if (!clause || clause.value < gain / 2) continue;
     // The loss pass has already ruled out trades. Do not restore one through a whole-turn gain.
     if (!includeCaptures && clause.kind !== 'promotion' && clause.kind !== 'return') continue;
+    // A loss on time names only a capture that stayed lost, as a resignation does.
+    if (stays && clause.kind !== 'promotion' && clause.kind !== 'return' && !stays(turn)) continue;
     const score = (chance(before + gain) - chance(before) + gain / (mine ? 1800 : 4000)) * clause.weight;
     if (score >= enough && score >= top * EQUAL) { best = { ...clause, turn }; top = Math.max(top, score); }
   }
@@ -251,7 +274,7 @@ export function resultReason(game: Match, player: Color, { resigned = null, time
   const ahead = mine ? final : -final;
   if (timedOut && ahead < CLEARLY) return !mine && final >= CLEARLY ? line('You were ahead when your time ran out.', end - 1, 'time', lastTurn()) : null;
   const loss = !mine && !timedOut ? biggestLoss(game, turns, winner) : null;
-  const blow = loss ?? (ahead > -AHEAD ? bestBlow(game, turns, winner, mine, !mine ? ENOUGH.loss : resigned === null ? ENOUGH.win : ENOUGH.crown, mine || timedOut) : null);
+  const blow = loss ?? (ahead > -AHEAD ? bestBlow(game, turns, winner, mine, !mine ? ENOUGH.loss : resigned === null ? ENOUGH.win : ENOUGH.crown, mine || timedOut, !mine && timedOut ? keptGain(game, turns, winner) : undefined) : null);
   if (blow) return line(`${resigned === null ? 'Checkmate. ' : ''}${blow.words} on move ${moveOf(history, blow.step)}.`, blow.step, blow.kind, mine ? null : restart(blow.turn, BEFORE_BLOW));
   if (resigned !== null) return null;
   const by = mater(game, mine);
