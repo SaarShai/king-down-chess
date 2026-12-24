@@ -19,7 +19,7 @@ const FLIGHT: Clip = { id: 'flight', name: 'Flight', hero: 'c2', crop: 'b2', ran
   beats: [[900, 'power'], [1900, 'c2'], [3200, 'e4', 'no'], [4500, 'd4'], [6500, 'end']], stills: [1880, 4480, 6480] };
 const SACRIFICE: Clip = { id: 'sacrifice', name: 'Sacrifice', hero: 'c3', crop: 'b1', ms: 7800, mode: 'powers', kings: [{ king: 'Stratus', power: 'Sacrifice' }, null],
   fen: '7k/8/8/8/2n5/2P1R3/1P6/7K b - - 0 1',
-  beats: [[500, 'foe', 'Nc4xe3'], [2600, 'power'], [3800, 'c3'], [6300, 'end']], stills: [2560, 3780, 6280] };
+  beats: [[500, 'foe', 'Nc4xe3'], [2600, 'power'], [3800, 'c3'], [6300, 'end']], stills: [1440, 3780, 6280] };
 const MARCH: Clip = { id: 'march', name: 'March', hero: 'c3', crop: 'b1', ranks: 5, ms: 8800, mode: 'powers', kings: [{ king: 'Mud', power: 'March' }, null],
   fen: '7k/8/8/1p6/8/2P1P3/1P1P1P2/7K w - - 0 1',
   beats: [[900, 'c3'], [1900, 'c5'], [3400, 'end'], [3900, 'foe', 'b5-b4'], [4900, 'e3'], [5900, 'e5'], [7500, 'end']], stills: [1880, 5880, 7480] };
