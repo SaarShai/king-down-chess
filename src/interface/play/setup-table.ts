@@ -302,7 +302,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       // The four cards of the deal lie open in the fold; a tap opens the same list as View.
       const hand = draft.game.context.rules.hands[draft.player];
       if (on && !custom && hand.length) {
-        const strip = keyed(button('', { kind: 'quiet', onPress: () => view.click() }), 'cards-strip');
+        const strip = keyed(button('View cards', { kind: 'quiet', onPress: () => view.click() }), 'cards-strip');
         strip.classList.add('setup-card-strip'); strip.setAttribute('aria-label', 'View cards');
         strip.replaceChildren(...hand.slice(0, 4).map(card => {
           const tile = el('span', 'setup-card-tile'), at = RELEASED_CARDS.findIndex(c => c.id === card);

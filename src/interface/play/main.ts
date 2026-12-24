@@ -19,6 +19,7 @@ import { mark as tableMark } from './insignia';
 import { kingPortrait } from './king-portrait';
 import { openRecording } from './match-replay';
 import { liftCard } from './card-lift';
+import { matchBeam } from './beam';
 import { armyGroups, pieceFinder } from './piece-finder';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
@@ -358,6 +359,7 @@ let pieceHeld: ReturnType<typeof watchPieceHold>;
 let screen: HTMLElement, boardBox: HTMLElement, boardHost: HTMLElement, reader: HTMLElement, detail: HTMLElement, choiceBox: HTMLElement;
 let cells: HTMLButtonElement[] = [], choiceCancel: HTMLButtonElement, struck: { square: number; height: number } | undefined, beat: Effect | undefined, casting: Effect | undefined;
 let menuButton: HTMLButtonElement;
+let beam: ReturnType<typeof matchBeam> | undefined;
 let historyStrip: HTMLElement, historyButton: HTMLButtonElement, historyCompact: HTMLElement, scrollPanel: HTMLElement;
 let scrollOpen: 'history' | null = null, floatingSource: HTMLElement | null = null, swallowedPointer = false;
 let freshLine = newLine();
@@ -1774,7 +1776,22 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   scrollPanel.hidden = true; scrollOpen = null;
   controls.undo.classList.add('play-step-back');
   rewindAction(false);
-  screen.append(opponent, boardBox, reader, mine, controls.element, scrollPanel, resignDialog.element);
+  beam = matchBeam(screen, {
+    game: () => game, reduced: () => !replyMotion(), tick: () => pulse('tick'),
+    ready: () => !!board && !thinking && !playingAction && !choice.length && !fault && !arrangement && !draft.chain && !boardReplay.running && !saveBlocked() && !gameDialog && (!ended || reading === 'result'),
+    describe: (before, move) => gameWords(sentence(before, move, before.turn !== player, cards(before.turn))).replace(/ on (\w\d) and ends on \1/, ' on $1'),
+    show: ({ position, action }) => {
+      board!.select(null); board!.setPosition(position, game.context);
+      board!.mark(mergeMarks(stateMarks(game.context, position), resultMarks(position, action ? [action] : [])));
+    },
+    home: () => {
+      if (!board) return;
+      board.setPosition(ended ? game.pos : draft.position, game.context); drawMarks();
+      if (ended && fallen()) void board.play({ kind: 'fall', square: findKing(game.pos.board, game.pos.turn), still: true }).then(() => drawMarks()).catch(() => {});
+    },
+    tap: () => { if (ended) screen.querySelector<HTMLButtonElement>('.play-result-review')?.click(); else if (!draft.length) undoOrReplay(); },
+  });
+  screen.append(opponent, boardBox, reader, mine, controls.element, beam.element, scrollPanel, resignDialog.element);
   pointNote?.clear();
   pointNote = pointRule(screen, grid, describePoint);
   screen.prepend(el('span', 'play-wordmark', text.title));
@@ -3124,6 +3141,7 @@ function update() {
   });
   screen.dataset.state = ended ? 'result' : thinking ? 'thinking' : choice.length ? 'choice' : draft.length ? 'draft' : 'ready';
   // The tray shows one thing: the hand while the player chooses, End turn while a move waits (oak/tray.css).
+  beam?.update();
   screen.dataset.tray = thinking ? 'wait' : (draft.length || draft.chain) && !draft.armed ? 'seal' : 'hand';
   const watching = !!net && net.phase === 'their-move' && !ended && !fault;
   screen.toggleAttribute('data-watching', watching);
@@ -4261,7 +4279,8 @@ window.addEventListener('resize', () => {
   if (scrollOpen && !onlineActive && screen.dataset.layout === 'portrait') scrollPanel.scrollIntoView?.({ block: 'nearest' });
 });
 function drawMarks(looking?: number) {
-  if (!board) return;
+  beam?.update();
+  if (!board || screen.dataset.looking) return;
   if (arrangement && !ended) { board.select(arrangement.selected); board.mark(arrangement.marks()); return; }
   const source = looking ?? (draft.chain ? draft.previewMove!.from : selected);
   const picked = source != null && !thinking && !ended, targets = picked ? draft.targets(source) : [];
@@ -4585,6 +4604,9 @@ function menuFor(state?: PeopleState) {
       actions.append(another);
     }
   }
+  // A plain Replay stays in Menu beside the beam: it plays the rival's last turn again.
+  const again = undoReplayState(draft.length, replySteps.length, thinking || ended || !!fault || !!arrangement || saveBlocked());
+  if (again.enabled && again.replay) actions.append(button(text.replay, { onPress: () => closeMenu(undoOrReplay) }));
   if (state && !screen.hasAttribute('data-confirming')) {
     if (state.canOfferDraw) actions.append(button('Offer draw', { onPress: () => { void people!.controller!.offerDraw(); closeMenu(); } }));
     if (state.abortOpen) actions.append(button('End with no result', { onPress: () =>
