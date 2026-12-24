@@ -287,7 +287,7 @@ it('keeps the dusk theme with each board style and a renderer fallback', () => {
     document: { documentElement: root, querySelector: (selector: string) => selector === 'meta[name="theme-color"]' ? meta : null, querySelectorAll: () => [figure] },
     storeBoardStyle: vi.fn(), boardOverride: () => null, hasWebGL2: () => true,
     shownBoardStyle: (_query: string, choice: string) => choice, setPixelArt: vi.fn(), warmPixel: vi.fn(), paperLoad: 0, boardStyle: 'paper',
-    paperSkinHandle: {}, paperSkin: { dispose: vi.fn() }, skinReady: vi.fn(), PAPER_FAILED_KEY: 'paper-failed',
+    paperSkinHandle: {}, paperSkin: { dispose: vi.fn() }, skinReady: vi.fn(), wearPixel: vi.fn(), PAPER_FAILED_KEY: 'paper-failed',
     sessionStorage: { setItem: vi.fn(), removeItem: vi.fn() },
   };
   bind(['setPageSkin', 'applyBoardStyle', 'rememberBoardStyle', 'setBoardStyle', 'boardEngineFailed'], scope);
@@ -302,6 +302,7 @@ it('keeps the dusk theme with each board style and a renderer fallback', () => {
   expect([root.dataset.skin, meta.content]).toEqual([undefined, '#071c22']);
   expect(page.storeBoardStyle.mock.calls).toEqual([['classic'], ['paper']]);
   expect(page.warmPixel).toHaveBeenCalledTimes(2); // each choice asks; it loads files for Pixel only
+  expect(page.wearPixel).toHaveBeenCalledTimes(3); // each change also puts the pixel interface on or takes it off
   expect(page.sessionStorage.setItem).toHaveBeenCalledWith('paper-failed', '1');
   // Pixel keeps the paper page. A failed pixel board draws Painted on this page only: the next load tries Pixel again.
   page.sessionStorage.setItem.mockClear();

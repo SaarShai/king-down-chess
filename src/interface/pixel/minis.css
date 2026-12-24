@@ -1,0 +1,26 @@
+/* The rival's cards, each drawn at the size at which it is shown. */
+:root:not(#_#_#_)[data-gui=pixel] {
+  & .play-rival-mark[style*='card-back.'] { background-image: url('./minis/back.webp') !important; }
+  & .play-rival-mark[style*='card-burn.'] { background-image: url('./minis/burn.webp') !important; }
+  & .play-rival-mark[style*='card-control.'] { background-image: url('./minis/control.webp') !important; }
+  & .play-rival-mark[style*='card-curse.'] { background-image: url('./minis/curse.webp') !important; }
+  & .play-rival-mark[style*='card-earthquake.'] { background-image: url('./minis/earthquake.webp') !important; }
+  & .play-rival-mark[style*='card-firestarter.'] { background-image: url('./minis/firestarter.webp') !important; }
+  & .play-rival-mark[style*='card-firewall.'] { background-image: url('./minis/firewall.webp') !important; }
+  & .play-rival-mark[style*='card-flight.'] { background-image: url('./minis/flight.webp') !important; }
+  & .play-rival-mark[style*='card-freeze.'] { background-image: url('./minis/freeze.webp') !important; }
+  & .play-rival-mark[style*='card-haste.'] { background-image: url('./minis/haste.webp') !important; }
+  & .play-rival-mark[style*='card-icewall.'] { background-image: url('./minis/icewall.webp') !important; }
+  & .play-rival-mark[style*='card-leap.'] { background-image: url('./minis/leap.webp') !important; }
+  & .play-rival-mark[style*='card-march.'] { background-image: url('./minis/march.webp') !important; }
+  & .play-rival-mark[style*='card-mimic.'] { background-image: url('./minis/mimic.webp') !important; }
+  & .play-rival-mark[style*='card-mirrorb.'] { background-image: url('./minis/mirrorb.webp') !important; }
+  & .play-rival-mark[style*='card-morphp.'] { background-image: url('./minis/morphp.webp') !important; }
+  & .play-rival-mark[style*='card-rally.'] { background-image: url('./minis/rally.webp') !important; }
+  & .play-rival-mark[style*='card-rescue.'] { background-image: url('./minis/rescue.webp') !important; }
+  & .play-rival-mark[style*='card-sacrifice.'] { background-image: url('./minis/sacrifice.webp') !important; }
+  & .play-rival-mark[style*='card-salvation.'] { background-image: url('./minis/salvation.webp') !important; }
+  & .play-rival-mark[style*='card-skylift.'] { background-image: url('./minis/skylift.webp') !important; }
+  & .play-rival-mark[style*='card-strike.'] { background-image: url('./minis/strike.webp') !important; }
+  & .play-rival-mark[style*='card-vault.'] { background-image: url('./minis/vault.webp') !important; }
+}

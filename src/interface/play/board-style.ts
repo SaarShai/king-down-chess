@@ -7,13 +7,15 @@ export function nextMatchOnly(current: string, chosen: string) {
 }
 
 export function boardPicker(active: () => BoardStyle, table: () => Pick<Board, 'setFigures'> | undefined,
-    apply: (value: BoardStyle) => void, remember: (value: BoardStyle) => void) {
+    apply: (value: BoardStyle) => void, remember: (value: BoardStyle) => void, prepare?: (value: BoardStyle) => Promise<unknown> | undefined) {
   let pending: BoardStyle | undefined, revision = 0;
   return {
     get choice() { return pending ?? active(); },
     async choose(style: BoardStyle): Promise<boolean> {
       const view = table(), current = active(), request = ++revision;
-      const later = view && nextMatchOnly(current, style);
+      const later = view && nextMatchOnly(current, style), dress = prepare?.(style);
+      // The board and the interface change in one step, so the files of the new look come first.
+      if (dress) { await dress; if (view !== table() || request !== revision) return false; }
       if (view && current !== 'classic') {
         // Asking for the current figures also cancels a slower, superseded load.
         const figures = style === 'classic' ? current : style;
