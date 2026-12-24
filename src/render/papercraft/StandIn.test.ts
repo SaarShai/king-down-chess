@@ -48,6 +48,7 @@ it('wakes the board when the sheet is decoded later than the first frame', async
   const { stills, smallFigures, wake } = await setup(() => new Promise<void>(resolve => { done = resolve; }));
   const rook = stills.standIn(still, 'R');
   expect(rook.frame(false)).toBeNull();
+  await vi.waitFor(() => expect(done).toBeDefined()); // the sheet has its own file
   done(); await smallFigures(); await Promise.resolve();
   expect(wake).toHaveBeenCalled();
   expect(rook.frame(false)!.frames[0].url).toBe('small:rook-b');

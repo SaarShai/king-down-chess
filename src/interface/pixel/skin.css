@@ -122,8 +122,6 @@
   & :is(.kd-slow, .runtime-recovery) button:active { border-image: var(--px-plate-down); }
 
   /* 5. Home. */
-  --vista: url('/ui/pixel-art/home-wide.webp');
-  @media (max-width: 640px) { --vista: url('/ui/pixel-art/home-tall.webp'); }
   /* A warning lies on its own plate, in front of the figures. */
   & .play-home .home-start .home-note { position: relative; z-index: 2; color: var(--p-cream); background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); padding: calc(4 * var(--u)) calc(6 * var(--u)); }
   & .title-valley { display: none; }

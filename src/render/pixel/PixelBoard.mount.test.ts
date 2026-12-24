@@ -10,6 +10,8 @@ import type { MountOptions } from '../../interface/board-api';
 const sound = vi.hoisted(() => ({ stop: vi.fn(), cue: { start: vi.fn(), contact: vi.fn(), finish: vi.fn() } }));
 vi.mock('../sounds', () => ({ boardSounds: () => ({ stop: sound.stop, move: () => sound.cue, kingElement() {}, promote() {} }) }));
 vi.mock('../sfx', () => ({ snd: { check: vi.fn() } }));
+// The sheet has its own tests (PixelBoardSheet.test.ts).
+vi.mock('./PixelBoardSheet', async original => ({ ...await original<object>(), pixelSheet: async () => ({ sheet: { id: 'art' } }), loadPixelArt: async () => ({ id: 'art' }) }));
 import { mountPixelBoard, warmPixelBoard } from './PixelBoard';
 
 /** A canvas that writes down each drawing call. The board's own canvas is the first one. */
@@ -230,7 +232,7 @@ it('fetches its code, its sheet and each still picture for play without a connec
   const load = vi.fn(async (_url: string) => new Response('')); vi.stubGlobal('fetch', load);
   await warmPixelBoard(); const urls = load.mock.calls.map(([url]) => url);
   expect(urls.filter(url => url.startsWith('/ui/')).sort()).toEqual(readdirSync('public/ui/pixel').map(file => `/ui/pixel/${file}`).sort());
-  expect(urls.filter(url => !url.startsWith('/ui/')).map(url => url.replace(/^.*\/|\?.*$/g, ''))).toEqual(['PixelBoard.ts', 'atlas.webp']);
+  expect(urls.filter(url => !url.startsWith('/ui/')).map(url => url.replace(/^.*\/|\?.*$/g, ''))).toEqual(['PixelBoard.ts', 'atlas.bin']);
 });
 
 it('rings a square that a shot hit, fills the last move clearly, and outlines it for more contrast', async () => {

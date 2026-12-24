@@ -13,6 +13,18 @@ const host = () => ({ dataset: {}, replaceChildren() {}, nextElementSibling: { r
 
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
+it.each([[false, 'flat'], [true, 'a fault']] as const)('without the code of the Painted board, online %s: %s', async (onLine, result) => {
+  vi.stubGlobal('navigator', { onLine });
+  const flat = renderer(); engines.flat.mockReturnValue(flat);
+  vi.doMock('./painted-board', () => { throw new Error('no connection'); }); vi.resetModules();
+  const { mountBoard } = await import('./board-api'), board = mountBoard(host(), undefined, { engine: 'painted' });
+  board.setPosition(startPosition());
+  // The offline install leaves that code out. With a connection the page shows its Try again, as before.
+  if (result === 'flat') { await board.ready(); expect(flat.setPosition).toHaveBeenCalledOnce(); } else await expect(board.ready()).rejects.toThrow();
+  expect(engines.flat).toHaveBeenCalledTimes(onLine ? 0 : 1);
+  board.dispose(); vi.doMock('./painted-board', () => ({ mountPaintedBoard: engines.painted })); vi.resetModules();
+});
+
 it('starts Pixel directly on its flat board when the browser has no WebGL2 API', async () => {
   vi.stubGlobal('WebGL2RenderingContext', undefined);
   const flat = renderer(), node = host();

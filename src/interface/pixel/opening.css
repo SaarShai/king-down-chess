@@ -16,6 +16,9 @@
   & #opening .opening-play:enabled:active { transform: none; filter: none; }
   & #opening .opening-play [data-button-label] { font: 700 34px/38px 'KD Title 34', Cinzel, serif; letter-spacing: 0; padding: 0; }
 }
+/* Home's painting, named here and not in skin.css: before skin.css comes, the page would fetch the painting of the other looks. */
+:root[data-look=pixel] { --vista: url('/ui/pixel-art/home-wide.webp'); }
+@media (max-width: 640px) { :root[data-look=pixel] { --vista: url('/ui/pixel-art/home-tall.webp'); } }
 @media (min-width: 465px) { :root[data-look=pixel] { --first-sky: url('/ui/pixel-art/home-wide.webp') 50% calc(var(--pass-top) + .625 * var(--pass-height) - 690px) / 1920px auto no-repeat; } }
 @media (max-height: 700px) { :root[data-look=pixel] { --first-title: url('./art/title-small.webp'); --first-wide: 192px; --first-high: 114px; } }
 @media (min-aspect-ratio: 11/10) and (min-height: 760px) { :root[data-look=pixel] { --first-title: url('./art/title-wide.webp'); --first-wide: 480px; --first-high: 276px; } }
