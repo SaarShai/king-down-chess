@@ -7,7 +7,7 @@
     --rise: .46s cubic-bezier(.2, 1.15, .32, 1); --fall: .3s cubic-bezier(.5, 0, .75, .4);
     /* wood: where the oak begins. side: its inner edge. foot: the space below End turn. */
     --wood: calc(var(--board-y) + var(--board) + var(--drop)); --side: 12px; --foot: 20px; --disc: 44px;
-    --hand-top: 108px; --hand-h: min(calc(var(--tray-h) - 158px), 158px); --peek: 44px; --lift: 14px;
+    --hand-top: 108px; --hand-h: min(calc(var(--tray-h) - 158px), 158px); --peek: 44px; --lift: 14px; --cancel-y: calc(14px + var(--disc) + 19px);
     --tray-at: var(--wood) 0 0; --tray-h: calc(var(--usable-height) - var(--wood));
     display: block; padding: 0;
 
@@ -63,20 +63,21 @@
     & .play-turn-buttons > .play-step-back { flex: none; width: 96px; flex-direction: row; gap: 5px; }
     & .play-turn-buttons > .play-step-back .play-turn-action-label { font-size: min(1.05rem, 5.4vw, 20px); }
 
-    /* an armed card: Cancel stands where the Guide stood */
-    & .play-turn-slip:not([hidden]) { position: absolute; inset: 14px var(--side) auto auto; width: calc(2 * var(--disc) + 24px); height: var(--disc); margin: 0; display: flex; justify-content: end; pointer-events: auto; }
+    /* a chosen or locked card: Guide keeps its place and opens this card's page; Cancel or Close stands below it */
+    & .play-turn-slip:not([hidden]) { position: absolute; inset: var(--cancel-y) var(--side) auto auto; width: calc(2 * var(--disc) + 24px); height: var(--disc); margin: 0; display: flex; justify-content: end; pointer-events: auto; }
     & .play-turn-slip .play-slip-copy { display: none; }
     & .play-turn-slip .play-cancel-armed { padding-inline: 12px; height: var(--disc); }
-    &:has(.play-cancel-armed) :is(.play-own > .play-power, .play-book) { visibility: hidden; }
+    &:has(.play-cancel-armed) .play-own > .play-power { visibility: hidden; }
     &:has(.play-cancel-armed) > .play-reader:not([data-floating=true]) { right: calc(var(--side) + 92px); }
   }
 
   .play-game[data-tray][data-form=compact][data-layout=portrait]:not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop]) {
-    --side: 8px; --foot: 5px; --disc: 44px; --hand-top: 72px; --hand-h: min(calc(var(--tray-h) - 78px), 150px); --peek: 26px; --lift: 5px;
+    --side: 8px; --foot: 5px; --disc: 44px; --hand-top: 72px; --hand-h: min(calc(var(--tray-h) - 78px), 150px); --peek: 26px; --lift: 5px; --cancel-y: calc(8px + var(--disc) + 5px);
     & > .play-reader:not([data-floating=true]) { top: calc(var(--wood) + 8px); min-height: 52px; max-height: 56px; }
     & .play-own > .play-power { top: 8px; }
     & .play-turn-buttons > .play-book { bottom: calc(var(--tray-h) - var(--foot) - 8px - var(--disc)); }
-    & .play-turn-slip:not([hidden]) { top: 8px; }
+    /* 320 x 568: between the disc and the cards there is room for Cancel, not for a word under the disc */
+    &:has(.play-cancel-armed) .play-book [data-button-label] { clip-path: inset(50%); }
     & .play-turn-buttons > .play-step-back { width: 84px; }
   }
   /* a wide screen: the same tray inside the panel */
@@ -106,9 +107,10 @@
       & .play-detail { align-items: start; }
       & .play-detail .turn-page { max-height: 100%; overflow: hidden; }
     }
-    /* a card is open: its page stands above the hand; the hand steps down a little and keeps its names */
+    /* a card is chosen: the hand steps down a little, keeps its names, and stays there until Cancel or Close */
+    &[data-state=ready]:has(.play-cancel-armed) { --hand-top: 136px; --hand-h: min(calc(var(--tray-h) - 156px), 140px); }
+    /* its page stands above the hand */
     &[data-state=ready]:has(.spell-page) {
-      --hand-top: 136px; --hand-h: min(calc(var(--tray-h) - 156px), 140px);
       & > .play-own { visibility: visible; }
       & > .play-reader:not([data-floating=true]) { top: calc(var(--wood) + 12px); height: calc(var(--hand-top) - 32px); min-height: 0; }
       & .play-detail .spell-text span { font-size: 15px; line-height: 1.15; }
@@ -117,18 +119,27 @@
       & .play-detail .spell-page { grid-template-columns: 24% 1fr; gap: 10px; padding: 5px; height: 100%; }
       & .play-detail .spell-text { gap: 2px; }
     }
+    /* a power's rule stands beside its coin, clear of the hand: the name runs in, and the coin itself closes it */
+    &[data-layout=portrait] .play-reader[data-explaining][data-has-live-info]:not([data-floating=true]) {
+      & .play-narrator:has(.learn-short) > .play-art, & .play-narr-copy > .learn-owner, & .play-narr-tools > .kd-x { display: none; }
+      & .play-narr-copy:has(> .learn-short) {
+        display: block; line-height: 1.15;
+        & > .play-headline { display: inline; margin: 0 6px 0 0; }
+        & > .learn-short { display: inline; line-height: inherit; }
+      }
+    }
     &[data-form=wide][data-state=draft]:has(.turn-page) > .play-reader:not([data-floating=true]) {
       left: calc(var(--tray-x) + var(--side)); right: calc(100% - var(--tray-x) - var(--rail) + var(--disc) + 20px);
     }
+    &[data-form=wide][data-state=ready]:has(.play-cancel-armed) { --hand-top: 168px; --hand-h: min(calc(var(--tray-h) - 188px), 190px); }
     &[data-form=wide][data-state=ready]:has(.spell-page) {
-      --hand-top: 168px; --hand-h: min(calc(var(--tray-h) - 188px), 190px);
       & > .play-reader:not([data-floating=true]) { right: calc(100% - var(--tray-x) - var(--rail) + 2 * var(--disc) + 30px); }
       & .play-detail .spell-text span { font-size: 17px; }
       & .play-detail .spell-text .spell-note { font-size: 15px; }
       & .play-detail .spell-page .play-title { font-size: 22px; }
     }
+    &[data-form=compact][data-layout=portrait][data-state=ready]:has(.play-cancel-armed) { --hand-top: 112px; --hand-h: min(calc(var(--tray-h) - 120px), 120px); }
     &[data-form=compact][data-layout=portrait][data-state=ready]:has(.spell-page) {
-      --hand-top: 112px; --hand-h: min(calc(var(--tray-h) - 120px), 120px);
       & > .play-reader:not([data-floating=true]) { top: calc(var(--wood) + 8px); height: 98px; max-height: none; }
     }
   }

@@ -277,6 +277,24 @@ describe('the run on the game page', () => {
     expect(h.calls.notice).toEqual([]);
   });
 
+  it('a second right answer tells its own finish on the board, in the live region and on the Chronicle', async () => {
+    location.href = 'https://kingdown.dev/?daily=1&set=25&puzzle=3';
+    const h = host(), run = mountDailyPuzzles(h);
+    await flush();
+    const board = h.boards[0];
+    board.playLan(['Gg5-c1!']);
+    run.turnDone(board);
+    await flush();
+    h.calls.announce.length = 0;
+    expect(board.playLan(['Nd4xc2'])).toBe(1);
+    run.turnDone(board);
+    const head = 'Seal III · Crown: solved clean.', line = 'Your Knight captures on c2: checkmate.';
+    expect(h.calls.solved).toEqual([`${head} | ${line}`]);
+    expect(h.calls.announce).toEqual([`${head} ${line}`]);
+    vi.advanceTimersByTime(SOLVED_PAUSE_MS);
+    expect(doc.body.querySelector('.kd-daily-cheer')!.textContent).toBe(`${head} ${line}`);
+  });
+
   it.each(['finish', 'skip', 'leave'])('the last solve follows the actual checkmate scene on %s', async action => {
     const screen = new StubNode('section'); screen.className = 'play-game';
     doc.body.append(screen);

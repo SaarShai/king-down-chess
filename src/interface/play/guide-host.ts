@@ -7,6 +7,7 @@ import { GameRules } from '../../game-rules';
 import { kingDisplayName } from '../../king-label';
 import { gameConfig } from '../../rules/game-config';
 import { learningEntry, type LearnSubject } from './learning';
+import { sideWords } from './side-words';
 import type { GuideOptions } from './guide';
 
 let guide: typeof import('./field-guide/page') | undefined;
@@ -46,7 +47,8 @@ function pocketGuide(id: string | undefined, { match, custom }: GuideOptions = {
   function show() {
     const key = picker.value, item = entries.get(key)!;
     kind.textContent = [item.king ? kingDisplayName(item.king) + ' King' : item.kind.replace(' · ', ', '), match?.status(key) || item.uses].filter(Boolean).join(', ');
-    line.textContent = item.full;
+    const rival = match?.rival?.(key);
+    line.textContent = rival ? sideWords(item.full, rival) : item.full;
   }
   picker.value = id && entries.has(id) ? id : 'piece/A';
   picker.addEventListener('change', show);

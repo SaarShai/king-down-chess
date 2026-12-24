@@ -49,7 +49,7 @@ it('panels read the active rules and preserve approved copy', () => {
   const darkness = new GameRules({ ...POWERS_BALANCED, kings: [{ king: 'Shadow', power: 'Darkness' }, null] });
   expect(learningEntry({ kind: 'piece', type: P }, darkness).limits).toContain('Darkness overrides the base pawn rule');
   expect(learningEntry({ kind: 'card', id: 'March' }, darkness).limits).toContain('With Darkness, pawns capture only straight ahead.');
-  expect(learningEntry({ kind: 'card', id: 'Flight' }, context).limits).toContain('cannot land on your back rank');
+  expect(learningEntry({ kind: 'card', id: 'Flight' }, context).limits).toContain('cannot land on your first row');
   expect(learningEntry({ kind: 'card', id: 'EarthQuake' }, context).limits).toContain('A pawn cannot land on rank 1 or 8.');
   expect(learningEntry({ kind: 'piece', type: A }, context).isNew).toBe(true);
 });

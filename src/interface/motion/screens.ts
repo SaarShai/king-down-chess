@@ -110,10 +110,3 @@ export function chosenKing(portrait: Element | null, seal: Element | null, strik
   if (seal) poses(seal, [{ y: -4 }, { y: -2 }], { done: strike });
   return true;
 }
-
-/** New game: the next rival stands up when he is the one you will meet. */
-export function standUp(figure: Element | null | undefined): void {
-  if (!figure || !pixel()) return;
-  settle(figure);
-  poses(figure, [{ y: 3 }, { y: -1 }]);
-}

@@ -28,7 +28,7 @@ function page({ open = false, offer = true, load = true } = {}) {
     engine: { think }, legalBotMove: (_: unknown, move: unknown) => move, gameBotOptions: () => ({}), SKILLS: {}, gameLevel: 'casual', gauntletSkill: null, gauntletPolicy: undefined, later: noop,
     normalBotMatch: () => true, battleAt: () => undefined, crownTurn: (_: unknown, turn: number | null) => turn, crownOffer: (_: unknown, ask: { askedAt?: number }) => offer && ask.askedAt === undefined ? 14 : null,
     save: () => { saves.push(JSON.parse(JSON.stringify([scope.crown ?? null, scope.resigned]))); }, showResult: vi.fn(), pacedReplies: () => false, performance, calm: () => true, pieceView: 'figures', boardStyle: 'paper', boardHost: {},
-    findKing: () => 60, rivalName: () => 'Shadow King', arena: {}, sound: true, motion: 'normal', board: undefined, stopGameTime: noop, holdCoach: noop, update: noop, announce: noop, passTurn: noop, lastReplySteps: () => [], replyText: () => '', turnWords: () => '',
+    findKing: () => 60, rivalName: () => 'Shadow King', arena: {}, sound: true, motion: 'normal', board: undefined, stopGameTime: noop, holdCoach: noop, update: noop, announce: noop, passTurn: noop, lastReplySteps: () => [], replyText: () => '', openingWords: () => '',
     drama: { thinking: noop, replied: noop }, coach: null, turnText: () => '', turnActions: () => [], animate: async () => {}, cards: () => false, effectEndLines: () => [], sentence: () => '', inspected: null, DraftTurn: class {}, endReply: null, colorOf: () => 0,
     sideText: {}, text: { resigned: 'You resigned.', win: 'You win' }, focusFault: noop, crownLine: (rival: string) => `The ${rival} gave up his crown.`, mercyMate: () => '', timedOutGame: false,
   };
