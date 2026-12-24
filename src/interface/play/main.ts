@@ -2826,8 +2826,8 @@ function paintClock() {
     if (cap.textContent !== caption) cap.textContent = caption;
   }
   clockNode.dataset.low = String(left <= clock.lowMs);
-  clockNode.dataset.free = String(!clock.started);
   clockNode.dataset.running = String(clock.running);
+  clockNode.dataset.free = String(!clock.started);
   clockNode.dataset.over = String(ended && left <= 0);
   if (clock.eachTurn) lastSeconds(boardBox, cells, clock.running && left <= clock.lowMs);
 }
