@@ -19,6 +19,8 @@
   }
   /* The word between the two kings of New game stays behind the open choices. */
   & .setup-figures { isolation: isolate; }
+  /* The word "Cards" has the size of its drawn letters, as "Powers" beside it. */
+  & .setup-cards-name, & .setup-cards-name strong { font-size: 18px; }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) { background: var(--px-oak); --groove: linear-gradient(#4a1f16 0 0) 50% 100% / calc(100% - 12 * var(--u)) var(--u) no-repeat; }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) { background: var(--groove); }
   & :is(.sheet-dialog, .setup-sheet) :is(.segment-row, .switch-setting, .settings-group) { border-color: #5a2413; }
