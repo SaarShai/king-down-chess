@@ -369,7 +369,7 @@
     }
   }
   /* On a tall phone the hand stays whole and still; the opened card takes the words' place above it. */
-  @media (min-height: 820px) {
+  @media (min-height: 840px) {
     .play-game[data-layout=portrait][data-state=ready]:has(.spell-page):not([data-history-open=true]) {
       & > .play-own { visibility: visible; }
       /* The page starts just under the board's ledge: the words' place alone is too low for a rule. */
@@ -377,7 +377,7 @@
     }
   }
   /* On a short phone there is no room for both: the hand stays under an opened card as a row of small paintings. */
-  @media (max-height: 819.98px) { .play-game[data-layout=portrait][data-state=ready]:has(.spell-page):not([data-history-open=true]) {
+  @media (max-height: 839.98px) { .play-game[data-layout=portrait][data-state=ready]:has(.spell-page):not([data-history-open=true]) {
     --strip: clamp(46px, 7.5dvh, 70px);
     & > .play-own {
       visibility: visible; position: absolute; top: calc(var(--turn-top,var(--commit-y)) - var(--strip) - 10px);
