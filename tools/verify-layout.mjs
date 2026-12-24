@@ -137,7 +137,7 @@ try {
       assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
       await button(card, 'Review game').click();
       const review = page.locator('dialog.match-replay[open]');
-      const replay = button(review, 'Replay fall');
+      const replay = button(review, 'Watch the fall');
       await replay.waitFor();
       const controls = '.match-replay :is(button,.match-caption,.match-track)';
       const play = button(review, 'Play from start');

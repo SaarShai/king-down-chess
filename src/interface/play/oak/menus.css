@@ -490,3 +490,93 @@
 } }
 /* Firefox before 128 has no @property: there a key goes down and up without the slide, so every use has a fallback. */
 @property --press { syntax: '<number>'; inherits: false; initial-value: 0; }
+
+@media (forced-colors: none) { :root:not(#_) {
+  /* "Rematch as Black" reads as one name. */
+  .play-game .play-result .play-result-actions .play-result-side { font: inherit; }
+  .play-game .play-result:has(.result-simple) {
+    & .play-result-body { gap: clamp(5px,1.3dvh,12px); }
+    & .play-result-cause { text-wrap: balance; font-size: min(1.26rem, 5.6vw); }
+    & .result-next .kd-button { font-size: min(1.46rem,6.5vw); }
+    & .result-tools .kd-button { font-size: min(1.05rem,4.45vw); padding-inline: 6px; }
+    /* Home keeps its own width; the other plates share the rest, so a long label never squeezes Home to one letter a line. */
+    & .result-tools > .kd-button { flex: 1 1 0; min-width: 0; }
+    & .result-tools > .play-result-home { flex: 0 0 auto; }
+    & .result-tools :is(.play-result-review,.play-result-try) .table-icon { display: none; }
+  }
+  @media (max-width: 370px) {
+    .play-game .play-result .result-simple .result-tools .table-icon { display: none; }
+  }
+} }
+
+/* Halfway through the exercises, a quiet line under PLAY names the next one. */
+.home-quick .home-quick-next { display: block; margin-top: 2px; font: 700 clamp(.8rem, 3.4vw, 1rem)/1 var(--font-reading); letter-spacing: .06em; text-transform: none; opacity: .82; }
+
+/* Review game in oak (from the second designer, round B): it replaces the flat green window. */
+@media (forced-colors: none) { :root:not(#_) {
+  /* Review game: true Oak Gate wood, iron beam, gold play plaque & brass scrubber (replaces legacy flat dark-teal modal) */
+  .match-replay {
+    background: var(--g-oak); color: var(--g-cream); border-radius: 0;
+    box-shadow: 0 -6px 24px #000b; padding: 14px 10px 10px; position: fixed;
+    --silver: var(--g-tan); --hairline: #1b0b03;
+  }
+  .match-replay::before {
+    content: ''; position: absolute; inset: 0 0 auto; height: 8px; pointer-events: none; z-index: 4;
+    background: var(--g-beam) 50% 0 / auto 8px repeat-x;
+  }
+  @media (min-aspect-ratio: 5/4) and (min-height: 560px) {
+    .match-replay { border-radius: 9px; padding: 14px 14px 12px; }
+    .match-replay::before {
+      inset: 0; height: auto; border: 0 solid transparent;
+      border-image: var(--g-frame) / 24px round; background: none;
+    }
+  }
+  .match-replay-head {
+    padding: 0 4px 8px;
+    background: linear-gradient(#1b0b03 50%, #a8642a55 50%) 50% 100% / 100% 2px no-repeat;
+  }
+  .match-replay-head h3 { color: var(--g-cream); text-shadow: 0 2px 3px #1a0700; }
+  .match-replay .kd-button:not(.kd-x, .table-primary) {
+    background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); border-radius: 9px; corner-shape: round;
+    color: var(--g-cream); text-shadow: 0 -1px 1px #000a; box-shadow: 0 3px 0 #17120f, 0 5px 7px #0008;
+  }
+  .match-replay .kd-button.table-primary {
+    background: none; border: 0 solid transparent; border-image: var(--g-bar); border-radius: 6px; corner-shape: round;
+    color: #2c1a0a; text-shadow: 0 1px 0 #ffe79ab0; box-shadow: 0 4px 0 #6e420c, 0 6px 8px #0008;
+  }
+  .match-replay .kd-button.table-primary * { color: #2c1a0a; }
+  .match-replay .kd-button:disabled {
+    background: var(--g-iron); color: #9c8a74; opacity: .45; box-shadow: none;
+  }
+  .match-replay .match-caption { color: var(--g-cream); text-shadow: 0 1px 2px #1a0700; }
+  .match-replay .match-verdict { color: var(--g-gold); text-shadow: 0 1px 2px #1a0700; }
+  .match-replay .match-count { color: var(--g-gold); font-weight: 700; }
+  .match-replay .match-slider {
+    accent-color: #eab349;
+    background: transparent;
+  }
+  .match-replay .match-slider::-webkit-slider-runnable-track {
+    height: 10px; border-radius: 999px;
+    background: linear-gradient(90deg, #e5aa3e var(--progress, 100%), #241208 var(--progress, 100%));
+    border: 1px solid #160a03;
+    box-shadow: inset 0 2px 3px #0008, 0 1px #ffe0a024;
+  }
+  .match-replay .match-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 22px; height: 22px; margin-top: -7px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff4bf, #d9952a 68%, #7a4610);
+    border: 2px solid #2b1608;
+    box-shadow: 0 2px 4px #000a;
+  }
+  .match-replay .match-jump {
+    background: #1f0e0599; border: 1px solid #ffe0a022; box-shadow: none; color: var(--g-cream);
+  }
+  .match-replay .match-jump[aria-current] {
+    background: #3b200dc8; box-shadow: inset 0 0 0 1.5px var(--g-gold);
+  }
+  .match-replay .match-index, .match-replay .match-jump svg { color: var(--g-gold); }
+
+  /* Result: one wide Rematch, then three equal plates (lead, 24 December). */
+  .play-game .play-result .play-result-actions .result-tools:is(div) > .kd-button { flex: 1 1 0; min-width: 0; padding-inline: 6px; white-space: normal; text-wrap: balance; line-height: 1.05; }
+
+} }

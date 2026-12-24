@@ -3,6 +3,7 @@
  * The view models are pure functions; the render functions put each screen on the page.
  */
 import './learn.css';
+import '../play/oak/learn-shelf.css';
 import { puzzleSheet, routePin, vignette } from '../play/journey';
 import { pieceArt } from '../play/piece-art';
 import { button } from '../ui/kit.js';
@@ -54,7 +55,7 @@ export function mapView(s: LearnState, earned?: number): MapView {
   };
 }
 
-export function renderMap(s: LearnState, actions: { earned?: number; onPlay(index: number): void; onBack(): void; onPractice?(replay?: 0 | 2): void }): LearnView<LearnState> {
+export function renderMap(s: LearnState, actions: { earned?: number; onPlay(index: number): void; onBack(): void; onGuide?(section: string): void; onPractice?(replay?: 0 | 2): void }): LearnView<LearnState> {
   const scrim = el('dialog', 'kd-gauntlet-scrim kd-learn-scrim');
   const root = el('section', 'kd-gauntlet-folio kd-learn-map');
   const titleId = viewId('kd-learn-map-title');
@@ -96,6 +97,8 @@ export function renderMap(s: LearnState, actions: { earned?: number; onPlay(inde
     main.classList.add('kd-gauntlet-primary');
     preview.append(lesson, rule, main);
     for (const act of view.acts) {
+      // An act that is still shut is not a control. The Guide shows its kings and its cards now.
+      if (actions.onGuide && act.seals.every(seal => !seal.open)) continue;
       const row = el('section', 'kd-learn-act');
       const name = el('h3', 'kd-learn-act-name');
       const list = el('ol', 'kd-learn-seals');
@@ -167,6 +170,16 @@ export function renderMap(s: LearnState, actions: { earned?: number; onPlay(inde
       }
       row.append(name, list);
       acts.append(row);
+    }
+    if (actions.onGuide) {
+      const shelf = el('section', 'kd-learn-act kd-learn-guide'), name = el('h3', 'kd-learn-act-name', 'Look it up'), row = el('div', 'kd-learn-shelf');
+      for (const [label, section, pictures] of [['Pieces', 'New pieces', ['ogre-w', 'archer-w', 'beast-w']], ['Kings', 'The six Kings', ['king-spirit-w', 'king-flame-w', 'king-shadow-b']], ['Cards', 'Live cards', ['burn', 'freeze']]] as const) {
+        const tile = button(label, { kind: 'quiet', onPress: () => actions.onGuide!(section) }), group = el('span', 'kd-learn-cast');
+        tile.classList.add('kd-learn-tile'); group.dataset.kind = label.toLowerCase();
+        group.append(...pictures.map(name => Object.assign(el('img', ''), { alt: '', src: label === 'Cards' ? `/ui/hand/${name}.webp` : pieceArt(name) })));
+        tile.prepend(group); row.append(tile);
+      }
+      shelf.append(name, row); acts.append(shelf);
     }
     const foot = el('footer', 'kd-gauntlet-actions');
     foot.append(button('Home', { kind: 'quiet', onPress: () => actions.onBack() }));

@@ -157,3 +157,22 @@
   }
   .play-home[data-table=cover] .home-topbar-modes .table-icon { display: none; }
 }
+
+/* Foreground pieces sit on the same plaque as the early Play button. */
+.play-home .home-quick:has(.opening-cast) [data-button-label] {
+  text-transform: none; letter-spacing: .01em; padding: 0;
+  font: 700 min(6.3vw, 3.55dvh, 1.7rem)/1.05 var(--font-title);
+}
+.opening-cast {
+  position: absolute; inset: auto 7% calc(100% - 4px);
+  display: flex; align-items: end; justify-content: space-between;
+  height: min(15.7dvh, 35vw); pointer-events: auto;
+}
+.opening-cast img {
+  height: 100%; width: 36%; object-fit: contain; object-position: center bottom;
+  filter: drop-shadow(0 3px 3px #160803b5); transform: scaleX(-1);
+}
+.opening-cast img:nth-child(2) { width: 27%; height: 44%; }
+.opening-cast img:last-child { height: 90%; }
+@media (max-height: 670px) { .opening-cast { height: 13dvh; } }
+@media (max-height: 510px) and (orientation: landscape) { .opening-cast { display: none; } }

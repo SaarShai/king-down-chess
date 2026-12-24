@@ -88,7 +88,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   expect([page.selected, page.inspected, draft.armed]).toEqual([12, 12, 'control']);
   const { title, primary } = page.readerModel();
   expect(title).toBe('Control armed');
-  expect(primary).toContain('Mercy · King moves one or two squares.');
+  expect(primary).toContain('Mercy: King moves one or two squares.');
   page.updateTurnSlip();
   const [entry, detail, cancel] = page.controls.setSlip.mock.lastCall!;
   expect([entry, detail]).toEqual(['Control', 'Choose a target.']);
@@ -110,6 +110,8 @@ it('explains a locked card above the hand, its condition once below, and keeps i
     armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
     checkLines: () => ({ mine: false, lines: [] }), controls: { help: { textContent: '' }, setSlip: vi.fn() },
     line: (_kind: string, words: string) => words, closeX: vi.fn(), subjectModel: () => ({ short }), gameWords: (s: string) => s,
+    // The reader path, as on a short landscape screen where the card does not open across the hand.
+    lockedPage: () => false,
   };
   bind(['readerModel', 'updateTurnSlip', 'resourceLocked'], scope);
   const page = scope as typeof scope & {
@@ -120,7 +122,8 @@ it('explains a locked card above the hand, its condition once below, and keeps i
   const { primary, secondary } = page.readerModel();
   expect(primary[0] ?? secondary[0]).toBe(short);
   page.updateTurnSlip();
-  expect(scope.controls.setSlip).toHaveBeenCalledWith('Burn', 'No enemy stands on those squares.', undefined);
+  // The reader names the card; the slip gives only the reason.
+  expect(scope.controls.setSlip).toHaveBeenCalledWith('No enemy stands on those squares.', '', undefined);
   expect(page.resourceLocked(shown, false)).toBe(true);
   page.thinking = true;
   expect(page.resourceLocked(shown, false)).toBe(true);

@@ -331,7 +331,7 @@ body[data-page=game] #app { background: var(--night); }
 .turn-guides .guide-inspect { color: #95fff4; stroke-width: 2.8; }
 .turn-guides .guide-capture, .turn-guides .guide-both { color: #ff6650; stroke-width: 2.8; }
 .turn-guides .guide-capture .guide-edge, .turn-guides .guide-both .guide-edge { stroke: #4a0a05; stroke-width: 5; }
-.turn-guides .guide-special { color: #5dede1; }
+.turn-guides .guide-special { color: #5dede1; opacity: .72; }
 .turn-guides .guide-gem { fill: #008d89; stroke: #ecffff; stroke-width: 1.6; }
 .turn-guides .guide-move circle:first-child { stroke: #14373f; stroke-width: 1.5; fill: #fff9d9; }
 .turn-guides .guide-move circle:last-child { stroke: #14373f; stroke-width: 1; fill: #11636a; }
@@ -339,6 +339,19 @@ body[data-page=game] #app { background: var(--night); }
 .turn-guides .guide-attack polygon { fill: #b4a3ff; fill-opacity: .23; }
 .turn-guides .guide-attack path { stroke: #302950; stroke-width: 3.6; stroke-dasharray: 3 2; }
 .turn-guides .guide-attack path:last-child { stroke: #e1d8ff; stroke-width: 1.8; }
+/* What the move does: the exercises teach the same arrow and the same order. */
+.turn-guides .guide-outcome { stroke-width: 2.8; }
+.turn-guides .guide-outcome .guide-edge { stroke: #2b1405; stroke-width: 5.4; }
+.turn-guides .guide-shot { color: #ffdb7d; }
+.turn-guides .guide-outcome .guide-dots { stroke-dasharray: 2 6.5; }
+.turn-guides .guide-shot .guide-edge { stroke-opacity: .5; }
+.turn-guides .guide-push { color: #7ff5ea; }
+.turn-guides .guide-push .guide-edge { stroke: #06343a; }
+.turn-guides .guide-ghost { stroke: #7ff5ea; stroke-width: 2; stroke-dasharray: 4 5; fill-opacity: .1; }
+.turn-guides .guide-bite :is(circle, rect) { fill: #a81c10; stroke: #fff0d4; stroke-width: 1.7; }
+.turn-guides .guide-bite text { fill: #fff6df; stroke: none; font-family: var(--font-reading); font-weight: 800; }
+.turn-guides .guide-bite[data-later] :is(circle, rect) { fill: #ff8a74; stroke: #2a1210; stroke-width: 1.2; opacity: .7; }
+.turn-guides .guide-bite[data-later] text { fill: #ffc2b2; }
 :root:not([data-keys]) .play-result-actions button:focus-visible { outline: none; }
 :root:not([data-keys]) .play-result-actions .kd-button[data-kind=main]:focus-visible { box-shadow: var(--table-rise); }
 

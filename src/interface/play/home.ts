@@ -239,7 +239,7 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
       trigger.classList.add('home-practice');
       trigger.prepend(mark('learn'));
       trigger.hidden = earned === SEAL_COUNT;
-      modes.querySelector('.home-learn')?.before(trigger);
+      // Learn starts with the same exercises, so Practice stays only while its table is open.
       if (ongoing) open();
     },
     async showTrail(button: HTMLButtonElement) {
@@ -282,15 +282,11 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   topbar.setAttribute('aria-label', 'Utilities');
   const modes = el('nav', 'home-topbar-modes');
   modes.setAttribute('aria-label', 'More ways to play');
-  const intro = button('Intro', { onPress: showFilm });
-  intro.classList.add('home-film'); intro.prepend(mark('film'));
   const friend = button('Friend', { onPress: () => d.onFriend(friend) });
   friend.setAttribute('aria-label', 'Play a friend');
   friend.setAttribute('aria-haspopup', 'dialog');
   friend.classList.add('home-friend'); friend.prepend(mark('duel'));
   const learn = button('Learn', { onPress: () => d.onLearn(sealsEarned() === SEAL_COUNT) }); learn.classList.add('home-learn'); learn.prepend(mark('crown'));
-  const guide = button('Guide', { onPress: d.onGuide }); guide.classList.add('home-guide'); guide.prepend(mark('guide'));
-  guide.setAttribute('aria-label', 'Guide');
   const dailyBtn = button('Daily Puzzles', { onPress: () => d.onDaily(dailyBtn) });
   dailyBtn.classList.add('home-top-btn', 'home-daily-btn');
   const dailyDescription = el('span', '', 'Open the daily chess puzzles');
@@ -308,7 +304,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   dayName.append(el('span', 'kd-sr', ' Puzzles'));
   dailyBtn.prepend(mark('calendar'));
   view.daily(modes, dailyBtn, dailyDescription, d.dailyResumeLabel); // after the name: the streak stands beside it
-  modes.append(friend, dailyBtn, learn, guide, gauntletBtn);
+  modes.append(friend, dailyBtn, learn, gauntletBtn);
   const settingsBtn = button(text.settings, { onPress: () => d.onSettings(settingsBtn) });
   settingsBtn.classList.add('home-top-btn', 'home-settings-btn');
   settingsBtn.setAttribute('aria-label', text.settingsLabel);
@@ -318,7 +314,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   const signIn = button(text.signIn, { onPress: () => d.onSignIn?.(signIn) });
   signIn.classList.add('home-signin'); signIn.setAttribute('aria-haspopup', 'dialog');
   signIn.hidden = !d.account?.canSignIn;
-  end.append(signIn, settingsBtn); topbar.append(...introDone(d) ? [] : [intro], end);
+  end.append(signIn, settingsBtn); topbar.append(end);
   home.querySelector('.home-topbar')?.remove();
   home.prepend(topbar);
 
@@ -419,17 +415,33 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     main = gameCard(primary, true); main.classList.add('home-resume-wide'); start.append(main);
   } else {
     const actions = el('div', 'home-play-actions');
-    const quick = button('Play', { kind: 'main', onPress: () => d.onQuick(quick) });
+    // Only a first visit names the exercise and shows its pieces. Later, Play keeps its usual plaque.
+    const opening = d.playOpens === 0 ? ['Play the Archer', 'archer-w', 'pawn-b', 'queen-b'] : undefined;
+    // Play opens an exercise or the short battle: New game must not describe a Bot match that Play does not start.
+    const lesson = d.playOpens === 0 || d.playOpens === 1 || d.playOpens === 'battle';
+    const quick = button(opening?.[0] ?? 'Play', { kind: 'main', onPress: () => d.onQuick(quick) });
     const detail = playDetail(d.next, d.next.options.speed);
     quick.classList.add('home-quick', 'table-primary');
     quick.setAttribute('aria-label', d.playOpens === 0 ? 'Play the Archer exercise' : d.playOpens === 1 ? 'Play the Beast exercise'
       : d.playOpens === 'battle' ? 'Play a short battle against the Bot' : text.playBot);
-    quick.setAttribute('aria-describedby', 'home-match');
+    if (opening) {
+      // These are the pieces in the very next position. The whole group starts it.
+      const cast = el('span', 'opening-cast');
+      cast.setAttribute('aria-hidden', 'true');
+      for (const file of opening.slice(1)) {
+        const piece = el('img');
+        piece.alt = ''; piece.draggable = false; piece.src = pieceArt(file);
+        cast.append(piece);
+      }
+      quick.append(cast);
+    } else if (!lesson) quick.setAttribute('aria-describedby', 'home-match');
+    // Halfway through the exercises PLAY still names where it goes (lead and Saar's brief, 24 December).
+    if (d.playOpens === 1) quick.querySelector('[data-button-label]')?.append(el('small', 'home-quick-next', 'Beast exercise'));
     quick.prepend(el('span', 'play-gold'));
     newGame.classList.add('table-secondary');
     newGame.setAttribute('aria-label', text.newGame + ', ' + detail);
     const match = newGame.querySelector<HTMLElement>('[data-button-label]')!;
-    match.id = 'home-match'; match.textContent = detail;
+    match.id = 'home-match'; match.textContent = lesson ? text.newGame : detail;
     newGame.append(mark('setup'));
     actions.append(quick, newGame);
     start.append(actions);
