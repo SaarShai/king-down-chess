@@ -8,7 +8,7 @@ import type { Rules } from '../../rules/rules';
 import { gameJSON, type Save } from '../../screen/save';
 import { gameBotOptions, BATTLE_BOT, EASY_AWAY } from './bot-match';
 import { BATTLE_NOW, MATCH_NOW, beginBot, botOf, keepBot } from './bot-switch';
-import { FIRST_BATTLE, battleGame } from './first/battle';
+import { BATTLES, FIRST_BATTLE, battleGame } from './first/battle';
 import { readStored, rulesOf, SaveWriter, snapshot, type Prefs } from './saved';
 import { DraftTurn } from './turn';
 
@@ -88,6 +88,9 @@ describe('the short battle', () => {
     });
     for (const seen of [far, focused, friendly, fresh]) expect(seen).toBeGreaterThan(0);
   }, 30_000);
+  it('looks closer in the battles after the first: At the Door never has a Friendly turn', () => {
+    walk(battleGame(BATTLES[2]), 1, game => { beginBot(game, true); expect(gameBotOptions(game, 'beginner').candidates?.skill).not.toBe('beginner'); }, 30);
+  });
 });
 
 describe('a match that a beginner can win', () => {
