@@ -101,8 +101,9 @@ export function matchNews(setup: GameType, store = local()): News | undefined {
   const p = loadProgress(store, '');
   let open: string | null | undefined;
   try { open = store?.getItem(NEWS_KEY); } catch { /* This visit remembers it. */ }
-  const news = hasPowers(setup) && (open === 'powers' || !p.hasPlayedPowersOrCards) ? 'powers' : hasCards(setup) && (open === 'cards' || !p.cards) ? 'cards' : undefined;
-  if (!news || told.has(news)) return undefined;
+  // Cards are the news after a powers match that ended before the player's first turn.
+  const news = hasPowers(setup) && !p.hasPlayedPowersOrCards ? 'powers' : hasCards(setup) && (open === 'cards' || !p.cards) ? 'cards' : hasPowers(setup) && open === 'powers' ? 'powers' : undefined;
+  if (!news || p.tried || told.has(news)) return undefined;
   try { store?.setItem(NEWS_KEY, news); } catch { /* This visit remembers it. */ }
   return news;
 }

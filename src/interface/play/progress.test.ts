@@ -158,6 +158,25 @@ it('the first line calls powers new, then cards, each until the player has made 
   page.newsTold('cards', store); page = await reload();
   expect(page.matchNews('both', store)).toBeUndefined();
 });
+it('after a powers match that ended before the first turn, the next match says what it adds', async () => {
+  vi.resetModules();
+  const page = await import('./progress'), store = memory();
+  expect(page.matchNews('powers', store)).toBe('powers');
+  play(store, 'powers'); // Resigned at once: the player has not made a turn.
+  expect(page.matchNews('powers', store)).toBe('powers');
+  expect(page.matchNews('both', store)).toBe('cards');
+  play(store, 'both', false); // A reload before the first turn.
+  expect(page.matchNews('both', store)).toBe('cards');
+  // Both at once from New game: king powers come first, also after a reload.
+  const both = memory();
+  expect(page.matchNews('both', both)).toBe('powers');
+  play(both, 'both', false);
+  expect(page.matchNews('both', both)).toBe('powers');
+  // The mark of an older version ends the first line too.
+  const old = memory(); old.setItem(PROGRESS_KEY, JSON.stringify({ ...NO_PROGRESS, games: 2, tried: true }));
+  expect(page.matchNews('powers', old)).toBeUndefined();
+  expect(page.matchNews('both', old)).toBeUndefined();
+});
 it('nothing is new for a player who has played with powers and cards, and a browser that keeps nothing says it once', async () => {
   vi.resetModules();
   const page = await import('./progress'), store = memory();
