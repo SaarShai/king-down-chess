@@ -11,6 +11,7 @@ import './oak/match.css';
 import './first/battle.css';
 import './oak/menus.css';
 import './oak/tray.css';
+import './oak/clock.css';
 import '../../render/papercraft/Preview.css';
 import '../../render/papercraft/decree/reserve.css';
 import { crownResult, quietResult, showMate, skipHold, prepareMate, behindPortrait, afterLayout, afterFall } from '../crown/ending';
@@ -1781,7 +1782,6 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   controls.finish.querySelector<HTMLElement>('[data-button-label]')!.dataset.commitKey = 'Shift+Enter';
   clockNode = clock ? buildClock() : null; screen.toggleAttribute('data-clock', !!clock);
   if (clockNode) {
-    controls.buttons.insertBefore(clockNode, controls.finish);
     if (!clockTimer) clockTimer = window.setInterval(clockFrame, 100);
     wasLow = clock!.tick(performance.now()).low; paintClock();
   }
@@ -1819,7 +1819,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     },
     tap: () => { if (ended) screen.querySelector<HTMLButtonElement>('.play-result-review')?.click(); else if (!draft.length) undoOrReplay(); },
   });
-  screen.append(opponent, boardBox, reader, mine, controls.element, beam.element, scrollPanel, resignDialog.element);
+  screen.append(opponent, boardBox, reader, mine, controls.element, beam.element, ...clockNode ? [clockNode] : [], scrollPanel, resignDialog.element);
   pointNote?.clear();
   pointNote = pointRule(screen, grid, describePoint);
   screen.prepend(el('span', 'play-wordmark', text.title));
@@ -2795,10 +2795,11 @@ function paintClock() {
   if (time.textContent !== face) time.textContent = face;
   if (!clockNode.dataset.gain) {
     const cap = clockNode.querySelector('.play-clock-cap')!;
-    const caption = thinking ? text.clockPaused : !clock.started ? text.clockFree : clock.running ? 'Running' : text.clockPaused;
+    const caption = !clock.started ? text.clockFree : clock.running ? 'Running' : text.clockPaused;
     if (cap.textContent !== caption) cap.textContent = caption;
   }
   clockNode.dataset.low = String(left <= lowTimeMs(clock.initialMs));
+  clockNode.dataset.free = String(!clock.started);
   clockNode.dataset.running = String(clock.running);
   clockNode.dataset.over = String(ended && left <= 0);
 }
