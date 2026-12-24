@@ -180,7 +180,8 @@ export function planOf(play: Play, rules: GameRules, cell: Cell): Plan {
     }
     if (move.swap) { // both go at the same time, each on its own side of the way
       const sq = move.to, far = Math.hypot(to.x - from.x, to.y - from.y), ms = TIME.swap + 90 * far, bow = { x: -(to.y - from.y) / far * .34, y: (to.x - from.x) / far * .34 };
-      for (const [who, a, b, s] of [[me, from, to, 1], [(x: Scene) => on(x, sq), to, from, -1]] as const) line.at(at, ms, (k, _u, scene) => { const f = who(scene), u = ease(k), out = Math.sin(Math.PI * u) * s; f.x = mix(a.x, b.x, u) + bow.x * out; f.y = mix(a.y, b.y, u) + bow.y * out; f.lift = k < 1 ? Math.round(9 * Math.abs(Math.sin(Math.PI * u * Math.max(2, Math.round(far * 2))))) : 0; if (Math.abs(b.x - a.x) > .05 && k < 1) face(f, side(b.x - a.x)); });
+      const low = far > 1.5 && Math.abs(bow.x) < .01 ? -Math.sign(bow.y) * .28 : 0; // over a long way on the first row, one goes behind the others and one keeps its feet on the board
+      for (const [who, a, b, s] of [[me, from, to, 1], [(x: Scene) => on(x, sq), to, from, -1]] as const) line.at(at, ms, (k, _u, scene) => { const f = who(scene), u = ease(k), out = Math.sin(Math.PI * u) * s; f.x = mix(a.x, b.x, u) + bow.x * out; f.y = mix(a.y, b.y, u) + bow.y * out + low * Math.abs(out); f.lift = k < 1 ? Math.round(9 * Math.abs(Math.sin(Math.PI * u * Math.max(2, Math.round(far * 2))))) : 0; if (Math.abs(b.x - a.x) > .05 && k < 1) face(f, side(b.x - a.x)); });
       return at + ms;
     }
     return from.x === to.x && from.y === to.y ? line.at(at, TIME.land, () => {}).end : go(at, me, from, to, over || typeOf(code) === N);

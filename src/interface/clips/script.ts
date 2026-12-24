@@ -40,8 +40,8 @@ export interface Clip {
 
 export interface Mark { from: number; to: number; selected?: number; /** who lends its move to the selected figure */ lender?: number; armed?: boolean; moves: number[]; captures: number[]; sources: number[]; /** the capture that comes next costs the selected figure too */ pays?: boolean }
 export interface Play { at: number; ms: number; mine: boolean; move: Move; before: Position; after: Position; /** the square of a strike that the shield stops, or of a frozen figure */ refused?: number; /** who strikes there, if it is not the figure that moves */ striker?: number; /** the time at its end in which a shield breaks */ melts?: number; /** friends beside the king that his power protects from now on */ shelters?: number[]; /** the last capture of an open chain */ bite?: { from: number; to: number }; /** Undo: the figure goes back */ back?: boolean; /** the start comes back */ fresh?: boolean; /** no shield stops the strike: his own power forbids it */ shy?: boolean }
-export interface Tap { at: number; spot: string; square?: number; /** the figure that cannot go there */ no?: number }
-export interface Script { clip: Clip; rules: GameRules; start: Position; plays: Play[]; marks: Mark[]; taps: Tap[]; /** a capture that the opponent could make now, until Undo */ dangers: { from: number; to: number; at: number; until: number }[]; /** an End turn that ends the game */ ends: { at: number; until: number; mate: boolean; king: number; by: number }[]; end: Position; tray: 'none' | 'power' | 'cards' | 'turn'; origin: number; ranks: number }
+export interface Tap { at: number; spot: string; square?: number; /** the figure that cannot go there */ no?: number; /** the match lets that figure go */ frees?: boolean; /** who would capture the king on `king`, if the figure went there */ by?: number[]; king?: number }
+export interface Script { clip: Clip; rules: GameRules; start: Position; plays: Play[]; marks: Mark[]; taps: Tap[]; /** a capture that the opponent could make now, until Undo */ dangers: { from: number; to: number; at: number; until: number }[]; /** check: who attacks the player's king, until a move ends it */ checks: { from: number; to: number; at: number; until: number }[]; /** an End turn that ends the game */ ends: { at: number; until: number; mate: boolean; king: number; by: number }[]; end: Position; tray: 'none' | 'power' | 'cards' | 'turn'; origin: number; ranks: number }
 
 export const FILES = 5, RANKS = 4;
 const armKey = (m: Move) => m.via ?? m.power ?? null;
@@ -49,6 +49,13 @@ const targetOf = (pos: Position, m: Move) => m.shove?.from ?? (m.captures.length
 const isDirect = (m: Move) => m.from === m.to && !m.captures.length && !m.pass;
 const TAG: Partial<Record<PowerName | CardName, string>> = { IceWall: 'ward', Vault: 'vault', EarthQuake: 'quake', FireStarter: 'firestarter', MorphP: 'morphp', SkyLift: 'skylift', MirrorB: 'mirrorb' };
 export const tagOf = (id: PowerName | CardName) => TAG[id] ?? id.toLowerCase();
+
+/** The enemy figures that attack the king of the side to move. */
+function attackers(rules: GameRules, pos: Position): { by: number[]; king: number } {
+  const king = pos.board.findIndex(c => isKing(c) && colorOf(c) === pos.turn), by: number[] = [];
+  pos.board.forEach((c, sq) => { if (!c || colorOf(c) === pos.turn || isKing(c)) return; const board = new Uint8Array(64); board[king] = pos.board[king]; pos.board.forEach((d, q) => { if (d && (q === sq || colorOf(d) === pos.turn || isKing(d))) board[q] = d; }); if (rules.inCheck({ ...pos, board })) by.push(sq); });
+  return { by, king };
+}
 
 export function rulesOf(clip: Clip): GameRules {
   const mode = clip.mode ?? 'pieces', kings = clip.kings ?? [null, null];
@@ -94,10 +101,16 @@ export function compile(clip: Clip): Script {
     }
     const square = /^[a-h][1-8]$/.test(spot) ? parseSq(spot) : undefined;
     if (beat[2] === 'no') {
+      if (selected === null || square !== undefined && square !== selected && colorOf(pos.board[square]) === pos.turn && pos.board[square]) { // the king is in check, and this figure cannot help: no dots
+        if (square === undefined || !rules.inCheck(pos) || pool().some(m => m.from === square) || !rules.pseudoMoves(pos).some(m => m.from === square)) wrong(at, `${spot} can move, or it is not check that stops it`);
+        close(at); selected = square!; taps.push({ at, spot, square, no: square }); marks.push({ from: at, to: Infinity, selected: square, moves: [], captures: [], sources: [] }); continue;
+      }
       const from = selected ?? wrong(at, 'no figure is chosen'), goes = (list: Move[]) => list.some(m => m.from === from && targetOf(pos, m) === square);
       if (square === undefined || goes(pool())) wrong(at, `the move to ${spot} is legal`);
       if (!armed && clip.kings && !goes(rulesOf({ ...clip, kings: undefined }).legalMoves(pos))) wrong(at, `the move to ${spot} is not legal in chess either`);
-      taps.push({ at, spot, square, no: from }); continue;
+      const unsafe = rules.pseudoMoves(pos).find(m => m.from === from && !m.pass && armKey(m) === armed && targetOf(pos, m) === square), danger = unsafe && attackers(rules, { ...rules.makeMove(pos, unsafe), turn: pos.turn });
+      const frees = !!pos.board[square!] && !armed && !clip.kings && !danger; // as in the match, a tap on an enemy that is no target shows its rule and lets my figure go
+      taps.push({ at, spot, square, no: from, ...danger, ...frees && { frees } }); if (frees) { close(at); selected = null; } continue;
     }
     taps.push({ at, spot, square }); close(at);
     if (spot === 'end') {
@@ -147,9 +160,11 @@ export function compile(clip: Clip): Script {
     const { from, bites } = chain!, play = plays.at(-1)!, next = [...new Set(rules.legalMoves(base).filter(m => m.from === from && m.captures.length > bites.length && bites.every((b, i) => m.captures[i] === b)).map(m => m.captures[bites.length]))];
     marks.push({ from: play.at + play.ms, to: Infinity, selected: bites.at(-1)!, moves: [], captures: next, sources: [] }); void at;
   }
+  const states = [{ at: 0, pos: start }, ...plays.map(p => ({ at: p.fresh ? p.at : p.at + p.ms, pos: p.after }))], checks: Script['checks'] = []; // red lines while the player's king stands in check in the player's turn
+  states.forEach((s, i) => { if (s.pos.turn !== start.turn || !rules.inCheck(s.pos)) return; const { by, king } = attackers(rules, s.pos); for (const from of by) checks.push({ from, to: king, at: s.at, until: plays[i]?.at ?? clip.ms }); });
   close(clip.ms); if ((clip.say ?? []).join(' ').split(' ').length > 6) wrong(0, 'more than six words');
   const last = plays.at(-1); if (last && last.at + last.ms > clip.ms - WIPE) wrong(clip.ms, `the last move ends at ${last.at + last.ms}`);
-  return { clip, rules, start, plays, marks, taps, dangers, ends, end: pos, tray: clip.hand ? 'cards' : clip.kings?.[0] ? 'power' : taps.some(t => t.spot === 'end') ? 'turn' : 'none', origin: parseSq(clip.crop), ranks: clip.ranks ?? RANKS };
+  return { clip, rules, start, plays, marks, taps, dangers, checks, ends, end: pos, tray: clip.hand ? 'cards' : clip.kings?.[0] ? 'power' : taps.some(t => t.spot === 'end') ? 'turn' : 'none', origin: parseSq(clip.crop), ranks: clip.ranks ?? RANKS };
 }
 /** The end of a clip melts into its start in this time. */
 export const WIPE = 420;

@@ -277,6 +277,8 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
       const fallen = u - wait - 800; if (over.mate && fallen > 0) { king.look = fallen < 90 ? 'white' : 'plain'; king.gone = Math.min(8, Math.floor(clamp((fallen - 90) / 420) * 8)); }
     }
     for (const d of script.dangers) if (t >= d.at && t < d.until - (posed ? 0 : 450)) line(d.from, d.to, RED, 0, (t - d.at) / 260); // not the red corners: those say what I can capture
+    for (const c of script.checks) if (t >= c.at && t < c.until) line(c.from, c.to, RED, 0, (t - c.at) % 1400 / 420);
+    for (const p of script.taps) if (p.by && t >= p.at + 80 && t < p.at + 1100) for (const by of p.by) line(by, p.king!, RED, 0, (t - p.at - 80) / 260); // why it cannot go there
     for (const a of s.actors) if (!a.hidden && !a.gone && colorOf(a.code) === script.start.turn && script.plays.some(p => p.shelters?.includes(a.sq) && t >= p.at + p.ms)) shelter(a, s); // it lasts as long as the king stays
     for (const a of s.actors) if (!a.hidden && !(a.gone > 5)) shade(a);
     for (const draw of s.ground) draw(pen);
@@ -290,8 +292,8 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
     if (mark?.pays && mark.selected !== undefined && t > mark.to - 620) { corners(mark.selected, RED, 2 + pulse); line(mark.selected, script.taps.find(p => p.at === mark.to)!.square!, RED, 0, 1); } // both will leave
     if (mark?.selected !== undefined && lit(t) === 'Burn') line(mark.selected, script.taps.find(p => p.at === mark.to)!.square!, RED, 0, (t - mark.from - 200) / 420); // it goes there like a queen
     if (mark) { for (const q of mark.sources) if (seen(q)) corners(q, TEAL, 3 + pulse); for (const q of mark.moves) if (seen(q)) { if (s.actors.some(a => a.sq === q)) corners(q, TEAL, 2 + pulse); else dot(q, !!mark.armed, pulse); } for (const q of mark.captures) if (seen(q)) corners(q, RED, 2 + pulse); }
-    const no = script.taps.find(p => p.no !== undefined && t >= p.at && t < p.at + 720); // this figure cannot go there: a red cross, and it shakes its head
-    if (no) { const [x, y] = square(no.square!), u = t - no.at; if (u < 560 || u % 80 < 40) glyph(CROSS, x + 6, y + 4 - (u < 60 ? 0 : u < 120 ? 4 : 2)); }
+    const no = script.taps.find(p => p.no !== undefined && t >= p.at && t < p.at + (p.by ? 1100 : 720)); // this figure cannot go there: a red cross, and it shakes its head
+    if (no) { const [x, y] = square(no.square!), u = t - no.at; if (u < 560 || no.by && u < 940 || u % 80 < 40) glyph(CROSS, x + 6, y + 4 - (u < 60 ? 0 : u < 120 ? 4 : 2)); }
     for (const draw of s.sparks) draw(pen);
     tray(t); if (STRIP) rivalSide(t); if (withHand) hand(t);
   }
