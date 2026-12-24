@@ -1,0 +1,97 @@
+/* A lesson clip on a page of the Guide (lesson.ts), and the page "The match". The clip shows in the Pixel look only. */
+.clip-match { grid-column: 1 / -1; width: 100%; }
+.clip-lines { margin: 0; padding: 4px clamp(12px, 4vw, 28px) 12px; list-style: none; max-width: 40rem; }
+.clip-lines li { padding: .7rem 0; border-top: 1px solid var(--rule); font-size: 1.15rem; line-height: 1.25; text-wrap: pretty; }
+.clip-lines li:first-child { border-top: 0; }
+@media (max-width: 46em) { .clip-match.fg-folio { flex: 1; } }
+
+:root:not(#_#_#_)[data-gui=pixel] {
+  & .clip { background: #14191f; }
+  /* The page shows the clip or the small board. */
+  & [data-clip] .fg-demo, & .fg-folio:not([data-clip], .clip-match) :is(.clip, .clip-try) { display: none; }
+  & .clip-stage { position: relative; display: grid; justify-content: center; align-content: end; width: 100%; padding: 0; overflow: hidden; background: none; border-radius: 0; }
+  & .clip-stage canvas { display: block; image-rendering: pixelated; }
+  & .clip-stage canvas[data-soft] { image-rendering: auto; }
+  & .clip-stage:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-3 * var(--u)); box-shadow: none; }
+  /* The clip rests: the play sign of the game says that a tap shows it again. */
+  & .clip-stage[data-rest]::after { content: ''; position: absolute; top: calc(8 * var(--u)); right: calc(8 * var(--u)); width: calc(22 * var(--u)); height: calc(22 * var(--u)); border: 0 solid transparent; border-image: var(--px-plate); }
+  & .clip-stage[data-rest]::before { content: ''; position: absolute; z-index: 1; top: calc(15.5 * var(--u)); right: calc(15 * var(--u)); width: calc(7 * var(--u)); height: calc(7 * var(--u)); background: var(--p-cream); -webkit-mask: url('../pixel/icons/play.webp') 0 0 / 100% 100% no-repeat; mask: url('../pixel/icons/play.webp') 0 0 / 100% 100% no-repeat; }
+  & .clip-steps { display: flex; justify-content: center; align-items: center; gap: calc(5 * var(--u)); height: 28px; }
+  & .clip-steps[hidden] { display: none; }
+  & .clip-steps i { width: calc(6 * var(--u)); height: calc(6 * var(--u)); background: #4b5560; }
+  & .clip-steps i[data-on] { background: var(--p-gold); }
+  & .clip-names { display: flex; background: var(--leaf); padding: calc(4 * var(--u)) calc(7 * var(--u)); gap: calc(3 * var(--u)); }
+  & .clip-names button {
+    --side: #a8743e; --face: #fff6e4; flex: 1; border: 0; border-radius: 0; color: var(--p-dark);
+    background: linear-gradient(var(--face) 0 0) 50% / calc(100% - 2 * var(--u)) calc(100% - 2 * var(--u)) no-repeat, linear-gradient(var(--side) 0 0);
+  }
+  & .clip-names button[aria-pressed=true] { --side: #7a3d10; --face: #facd61; }
+
+  & .clip-try { width: 100%; min-height: 52px; background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); font-size: 22px; }
+  & .clip-try:active { border-image: var(--px-bar-down); }
+  & .clip-rules { order: 2; }
+  & .clip-rules summary {
+    --face: #f3dcb2; --side: #a8743e; display: flex; align-items: center; justify-content: center; gap: calc(5 * var(--u)); min-height: 44px; cursor: pointer; list-style: none; color: #7a3410; font-weight: 700;
+    background: linear-gradient(var(--face) 0 0) 50% / calc(100% - 2 * var(--u)) calc(100% - 2 * var(--u)) no-repeat, linear-gradient(var(--side) 0 0);
+  }
+  & .clip-rules summary::-webkit-details-marker { display: none; }
+  & .clip-rules summary::before { content: ''; width: calc(7 * var(--u)); height: calc(7 * var(--u)); background: currentColor; -webkit-mask: url('../pixel/icons/play.webp') 0 0 / 100% 100% no-repeat; mask: url('../pixel/icons/play.webp') 0 0 / 100% 100% no-repeat; }
+  & .clip-rules[open] summary::before { width: calc(9 * var(--u)); height: calc(6 * var(--u)); -webkit-mask-image: url('../pixel/icons/down.webp'); mask-image: url('../pixel/icons/down.webp'); }
+  & .clip-rules .fg-watch { border: 0; padding: 0; }
+  & [data-clip] .fg-headline { font-weight: 500; }
+  & [data-clip] > .fg-identity { padding: calc(4 * var(--u)) calc(10 * var(--u)) calc(3 * var(--u)); flex-wrap: nowrap; }
+  & .fg-folio[data-clip] { align-content: start; }
+  & [data-clip] > .fg-detail-body { padding-top: calc(5 * var(--u)); }
+  & [data-clip] .fg-headline .fg-cost { margin-inline-end: calc(3 * var(--u)); }
+  /* A power has its name on its button already. */
+  & [data-clip] .fg-copy > .fg-identity { display: none; }
+  @media (max-width: 46em) {
+    /* The two powers of a king keep their place at the top; the king stands below them, and makes room for a clip. */
+    & .fg-folio:has(> .fg-king) { display: flex; flex-direction: column; }
+    & .fg-folio:has(> .fg-king) > * { flex: none; }
+    & .fg-folio:has(> .fg-king) > .fg-power-tabs { order: -1; padding-block: calc(4 * var(--u)); }
+    & [data-clip] > .fg-king { display: none; }
+    & [data-clip] > .clip > .clip-names { padding-top: 0; }
+  }
+  /* A high phone keeps the clip in view while the lines move. */
+  @media (min-height: 700px) { & .clip-match > .clip { position: sticky; z-index: 1; top: 0; } }
+  @media (max-width: 22em) { & .clip-names button { padding-inline: 0; font-size: 1rem; white-space: nowrap; } }
+  @media (max-width: 46em) and (max-height: 660px) {
+    & [data-clip] .fg-plate { display: none; }
+    & [data-clip] .fg-card-head .fg-identity { padding-block: calc(3 * var(--u)); }
+  }
+
+  & .clip-match > .clip-lines, & .clip-rules > .clip-lines { padding-block: 0; }
+  & .clip-match > .clip-rules { margin: calc(4 * var(--u)) clamp(12px, 4vw, 28px); }
+  & .clip-rules > .clip-lines { padding-inline: 0; }
+  & .clip-lines li { position: relative; display: grid; grid-template-columns: calc(26 * var(--u)) minmax(0, 1fr); gap: calc(5 * var(--u)); align-items: center; min-height: calc(27 * var(--u)); padding: calc(2 * var(--u)) 0; border-top-width: var(--u); }
+  /* The whole line opens its clip. The line of the clip that plays is gold. */
+  & .clip-lines button { padding: 0; min-height: 0; border: 0; background: none; color: inherit; font: inherit; line-height: inherit; text-align: start; }
+  & .clip-lines li:has(button) { padding-inline-end: calc(14 * var(--u)); }
+  & .clip-lines button::before { content: ''; position: absolute; inset: 0; }
+  & .clip-lines button::after { content: ''; position: absolute; top: calc(50% - 3.5 * var(--u)); right: calc(3 * var(--u)); width: calc(7 * var(--u)); height: calc(7 * var(--u)); background: #a8743e; -webkit-mask: url('../pixel/icons/play.webp') 0 0 / 100% 100% no-repeat; mask: url('../pixel/icons/play.webp') 0 0 / 100% 100% no-repeat; }
+  & .clip-lines li:has([aria-pressed=true]) { background: #facd61; }
+  & .clip-lines [data-icon=''] { grid-template-columns: minmax(0, 1fr); min-height: 44px; padding-inline-start: calc(5 * var(--u)); }
+  & .clip-lines li[data-icon='']::before { display: none; }
+  & .clip-lines li::before { content: ''; justify-self: center; width: calc(23 * var(--u)); height: calc(23 * var(--u)); image-rendering: pixelated; }
+  & .clip-lines [data-icon=king]::before { background: url('./art/line-king.webp') 50% / contain no-repeat; }
+  & .clip-lines [data-icon=fire]::before { background: url('./art/line-fire.webp') 50% / contain no-repeat; }
+  & .clip-lines [data-icon=circle]::before { background: url('./art/line-circle.webp') 50% / contain no-repeat; }
+  & .clip-lines [data-icon=end]::before { content: 'End'; box-sizing: border-box; display: grid; place-items: center; width: calc(26 * var(--u)); height: calc(14 * var(--u)); border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); font-size: 14px; font-weight: 700; }
+  & .clip-lines [data-icon=three]::before { content: '3×'; height: auto; color: #7a3410; font: 700 22px/1 Cinzel, Georgia, serif; text-align: center; }
+
+  /* A wide page: the words on the left, the clip on the right. */
+  @media (min-width: 46.01em) {
+    & .fg-folio:is([data-clip], .clip-match:has(> .clip)) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; }
+    & [data-clip] > * { grid-column: 1 / -1; }
+    & [data-clip] > .clip, & .clip-match > .clip { grid-column: 2; width: min(46vw, 560px); margin: calc(8 * var(--u)); align-self: start; background: none; }
+    & [data-clip] > :is(.clip, .fg-detail-body) { grid-row: 2; }
+    & [data-clip]:has(> .fg-king) > :is(.clip, .fg-detail-body) { grid-row: 3; }
+    & [data-clip] > .fg-detail-body { align-self: start; grid-column: 1; grid-template-columns: minmax(0, 1fr); align-content: start; }
+    & [data-clip] > .fg-detail-body > * { grid-area: auto; }
+    & .clip-match > .clip-lines { grid-column: 1; grid-row: 1; padding-block: calc(8 * var(--u)) 0; }
+    & .clip-match:has(> .clip) { grid-template-rows: auto 1fr; }
+    & .clip-match > .clip { grid-row: 1 / span 2; }
+    & .clip-match > .clip-rules { grid-column: 1; align-self: start; max-width: calc(40rem - 56px); }
+  }
+}

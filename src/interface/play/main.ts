@@ -36,6 +36,7 @@ import { boardPress } from './board-press';
 import { pointRule, type PointRule } from './point-rule';
 import { bindNameSquares, namesControl, pieceLabels } from './piece-names';
 import { showGuides, turnGuides, type Guides } from './turn-guides';
+import { beastCount, lenderLine, lenderOf } from './turn-signs';
 import { reachMarks } from './attacks';
 import { boardGuide } from './board-guide';
 import type { PaperFlapKind, PaperSkinHandle } from './paper-skin';
@@ -4537,6 +4538,8 @@ function drawMarks(looking?: number) {
     const labels = names?.active ? pieceLabels(draft.position.board, nameOf)
       : firstLook ? pieceLabels(draft.position.board, nameOf).filter(item => item.text && firstLook.includes(item.text)) : [];
     showGuides(boardBox, player, guides, labels, namePick);
+    beastCount(controls.finish, draft);
+    lenderLine(boardBox, player, interactive ? lenderOf(draft, picked ? source : null, markFocus) : null);
   }
   // The last reply stays marked, below the active cues, while the player chooses and stages a move.
   const recent = (playingAction ? lastActions.slice(0, -1) : lastActions).filter(action => action.before.turn === cpu());
