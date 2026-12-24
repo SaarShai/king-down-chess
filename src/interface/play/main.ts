@@ -174,6 +174,14 @@ const paperFailed = () => { try { return sessionStorage.getItem(PAPER_FAILED_KEY
 const boardFit = boardFitOf();
 let boardStyle = shownBoardStyle(location.search, storedBoardStyle(), hasWebGL2() && !paperFailed());
 let paperLoad = 0;
+/** The interface of the Pixel look (src/interface/pixel). Without its files the paper page stays. */
+let pixelGui: typeof import('../pixel') | undefined;
+const loadPixelGui = () => import('../pixel').then(code => code.ready().then(() => { pixelGui = code; })).catch(() => {});
+function wearPixel(own: number): Promise<void> | undefined {
+  const wear = () => { if (own === paperLoad) pixelGui?.wear(boardStyle === 'pixel'); };
+  if (pixelGui || boardStyle !== 'pixel') { wear(); return; }
+  return loadPixelGui().then(wear);
+}
 const skinReady = () => { delete document.documentElement.dataset.skinPending; };
 function setPageSkin(paper: boolean) {
   const root = document.documentElement;
@@ -186,9 +194,10 @@ function applyBoardStyle() {
   setPixelArt(boardStyle === 'pixel');
   document.documentElement.dataset.boardStyle = boardStyle;
   setPageSkin(paper);
+  const gui = wearPixel(own);
   if (!paper) { paperSkin.dispose(); skinReady(); return; }
-  if (paperSkinHandle) { skinReady(); return; }
-  void import('./paper-skin').then(({ initPaperSkin }) => {
+  if (paperSkinHandle) { if (gui) void gui.then(skinReady); else skinReady(); return; }
+  void Promise.all([import('./paper-skin'), gui]).then(([{ initPaperSkin }]) => {
     if (own !== paperLoad || boardStyle === 'classic') return;
     paperSkinHandle = initPaperSkin({ enabled: true, sound: paperSkinSound, reducedMotion: paperSkinReduced });
   }).catch(() => {
@@ -220,7 +229,7 @@ function setBoardStyle(style: BoardStyle) {
   applyBoardStyle();
   warmPixel();
 }
-const styles = boardPicker(() => boardStyle, () => board, setBoardStyle, rememberBoardStyle);
+const styles = boardPicker(() => boardStyle, () => board, setBoardStyle, rememberBoardStyle, style => style === 'pixel' && !pixelGui ? loadPixelGui() : undefined);
 /** The still figures of a position load beside the board code, so that they do not queue behind it. The paper board asks for the same pictures in the same mode. */
 const firstFigures = new Map<string, HTMLImageElement>();
 function warmFigures(of: Game) {

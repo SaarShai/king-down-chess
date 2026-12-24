@@ -1,0 +1,183 @@
+/* The interface of the Pixel look: the same parts as Oak Gate, drawn on one grid. One drawn pixel is --u (2 CSS px);
+   small letters use half of it, --t. Each frame is cut into nine pieces: the corners never change, the edges and the
+   middle repeat, nothing is stretched. The places, sizes and words of the controls belong to the other sheets.
+   Every rule starts with one wrapper (three ids) that outranks them, so that a load order cannot change the look. */
+:root:not(#_#_#_)[data-gui=pixel] {
+  --ink: #1c131c; --p-cream: #fff3e0; --p-tan: #f1d6b0; --p-gold: #facd61; --p-dark: #33170e; --p-night: #011118; --p-pool: #011a20;
+  --px-plate: url('./parts/plate.webp') 7 fill / calc(7 * var(--u)) repeat;
+  --px-plate-down: url('./parts/plate-down.webp') 7 fill / calc(7 * var(--u)) repeat;
+  --px-plate-off: url('./parts/plate-off.webp') 7 fill / calc(7 * var(--u)) repeat;
+  --px-bar: url('./parts/bar.webp') 9 fill / calc(9 * var(--u)) repeat;
+  --px-bar-down: url('./parts/bar-down.webp') 9 fill / calc(9 * var(--u)) repeat;
+  --px-slot: url('./parts/slot.webp') 6 fill / calc(6 * var(--u)) repeat;
+  --px-tab: url('./parts/tab.webp') 6 fill / calc(6 * var(--u)) repeat;
+  --px-card: url('./parts/card.webp') 6 fill / calc(6 * var(--u)) repeat;
+  --px-card-off: url('./parts/card-off.webp') 6 fill / calc(6 * var(--u)) repeat;
+  --px-frame: url('./parts/frame.webp') 16 / calc(16 * var(--u)) repeat;
+  --px-chip: url('./parts/chip.webp') 4 fill / calc(4 * var(--u)) repeat;
+  --px-disc: url('./parts/disc.webp') 50% / calc(22 * var(--u)) auto no-repeat;
+  --px-disc-down: url('./parts/disc-down.webp') 50% / calc(22 * var(--u)) auto no-repeat;
+  --px-beam: url('./parts/beam.webp') 50% 0 / calc(48 * var(--u)) auto repeat-x;
+  --px-oak: url('./parts/oak.webp') 50% 0 / calc(128 * var(--u)) auto #7b3c1c;
+  --px-brackets: url('./parts/brackets.webp') 10 / calc(10 * var(--u)) repeat;
+  /* the names that Oak Gate uses */
+  --g-light: none; --g-wood: var(--px-oak); --g-oak: var(--px-oak); --g-beam: url('./parts/beam.webp'); --g-iron: none; --g-plate: var(--px-plate); --g-bar: var(--px-bar);
+  --g-slot: var(--px-slot); --g-tab: var(--px-tab); --g-disc: var(--px-disc); --g-stud: url('./parts/stud.webp') 50% / calc(13 * var(--u)) auto no-repeat;
+  --g-cream: var(--p-cream); --g-tan: var(--p-tan); --g-gold: var(--p-gold);
+  --font-reading: 'KD Text 18', 'Alegreya Sans', 'Gill Sans', system-ui, sans-serif; --font-title: 'KD Title 24', Cinzel, 'Trajan Pro', serif;
+  --font-body: var(--font-reading); --font-display: var(--font-title);
+
+  /* 1. What is never pixel art goes first: round corners, soft shadows, soft letters. */
+  & *, & *::before, & *::after { border-radius: 0 !important; text-shadow: none !important; box-shadow: none !important; backdrop-filter: none !important; }
+  & :is(img, canvas, div, section, span, button, nav, footer, i, ol, li, dialog, header, main), & *::before, & *::after { image-rendering: pixelated; }
+  & img[data-pxi] { width: var(--pw) !important; height: var(--ph) !important; margin: var(--pm) !important; max-width: none !important; max-height: none !important; min-width: 0 !important; object-fit: fill !important; clip-path: var(--pc) !important; filter: none; }
+
+  /* 2. Letters. dress.ts gives each text the drawing that is nearest to its size. */
+  & [data-pxt] { letter-spacing: 0 !important; word-spacing: 0 !important; -webkit-font-smoothing: none; font-synthesis: none; font-kerning: none; font-feature-settings: normal; }
+  & [data-pxt$=b] { word-spacing: calc(2 * var(--t)) !important; }
+  & [data-pxt=t14] { font: 400 calc(14 * var(--t))/1.14 'KD Text 14', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t14b] { font: 700 calc(14 * var(--t))/1.14 'KD Text 14', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t16] { font: 400 calc(16 * var(--t))/1.1875 'KD Text 16', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t16b] { font: 700 calc(16 * var(--t))/1.1875 'KD Text 16', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t16i] { font: italic 400 calc(16 * var(--t))/1.1875 'KD Text 16', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t18] { font: 400 calc(18 * var(--t))/1.1667 'KD Text 18', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t18b] { font: 700 calc(18 * var(--t))/1.1667 'KD Text 18', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t18i] { font: italic 400 calc(18 * var(--t))/1.1667 'KD Text 18', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t20b] { font: 700 calc(10 * var(--u))/1.2 'KD Text 20', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t22b] { font: 700 calc(11 * var(--u))/1.1819 'KD Text 22', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=t24b] { font: 700 calc(12 * var(--u))/1.1667 'KD Text 24', 'Alegreya Sans', sans-serif !important; }
+  & [data-pxt=c16] { font: 700 calc(16 * var(--t))/1.125 'KD Title 16', Cinzel, serif !important; }
+  & [data-pxt=c18] { font: 700 calc(18 * var(--t))/1.1112 'KD Title 18', Cinzel, serif !important; }
+  & [data-pxt=c20] { font: 700 calc(10 * var(--u))/1.2 'KD Title 20', Cinzel, serif !important; }
+  & [data-pxt=c24] { font: 700 calc(12 * var(--u))/1.1667 'KD Title 24', Cinzel, serif !important; }
+  & [data-pxt=c28] { font: 700 calc(14 * var(--u))/1.1429 'KD Title 28', Cinzel, serif !important; }
+  & [data-pxt=c34] { font: 700 calc(17 * var(--u))/1.1177 'KD Title 34', Cinzel, serif !important; }
+  & [data-pxt=c24x2] { font: 700 calc(24 * var(--u))/1.1667 'KD Title 24', Cinzel, serif !important; }
+
+  /* 3. Line drawings show the drawn icon in the colour of their text. */
+  & svg[data-ico] {
+    flex: none; width: calc(11 * var(--u)) !important; height: calc(11 * var(--u)) !important; background: currentColor; filter: none;
+    -webkit-mask: var(--ico) 50% / auto no-repeat; mask: var(--ico) 50% / auto no-repeat; -webkit-mask-size: var(--ico-w) auto; mask-size: var(--ico-w) auto;
+    & > * { display: none; }
+  }
+  & svg[data-ico=back] { --ico: url('./icons/back.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=bot] { --ico: url('./icons/bot.webp'); --ico-w: calc(10 * var(--u)); }
+  & svg[data-ico=calendar] { --ico: url('./icons/calendar.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=capture] { --ico: url('./icons/capture.webp'); --ico-w: calc(9 * var(--u)); }
+  & svg[data-ico=check] { --ico: url('./icons/check.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=chevron] { --ico: url('./icons/chevron.webp'); --ico-w: calc(5 * var(--u)); }
+  & svg[data-ico=clock] { --ico: url('./icons/clock.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=close] { --ico: url('./icons/close.webp'); --ico-w: calc(9 * var(--u)); }
+  & svg[data-ico=crown] { --ico: url('./icons/crown.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=down] { --ico: url('./icons/down.webp'); --ico-w: calc(9 * var(--u)); }
+  & svg[data-ico=duel] { --ico: url('./icons/duel.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=film] { --ico: url('./icons/film.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=guide] { --ico: url('./icons/guide.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=home] { --ico: url('./icons/home.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=learn] { --ico: url('./icons/learn.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=lock] { --ico: url('./icons/lock.webp'); --ico-w: calc(9 * var(--u)); }
+  & svg[data-ico=more] { --ico: url('./icons/more.webp'); --ico-w: calc(10 * var(--u)); }
+  & svg[data-ico=names] { --ico: url('./icons/names.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=next] { --ico: url('./icons/next.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=pause] { --ico: url('./icons/pause.webp'); --ico-w: calc(7 * var(--u)); }
+  & svg[data-ico=person] { --ico: url('./icons/person.webp'); --ico-w: calc(10 * var(--u)); }
+  & svg[data-ico=play] { --ico: url('./icons/play.webp'); --ico-w: calc(7 * var(--u)); }
+  & svg[data-ico=replay] { --ico: url('./icons/replay.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=rewind] { --ico: url('./icons/rewind.webp'); --ico-w: calc(10 * var(--u)); }
+  & svg[data-ico=settings] { --ico: url('./icons/settings.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=setup] { --ico: url('./icons/setup.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=share] { --ico: url('./icons/share.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=star] { --ico: url('./icons/star.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=tick] { --ico: url('./icons/tick.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=undo] { --ico: url('./icons/undo.webp'); --ico-w: calc(11 * var(--u)); }
+  & svg[data-ico=you] { --ico: url('./icons/you.webp'); --ico-w: calc(10 * var(--u)); }
+
+  /* 4. Gold goes on, iron waits. */
+  & :is(.home-quick .play-gold, .opening-play .play-gold, .home-resume-cta, .setup-foot .kd-button[data-kind=main], .kd-gauntlet-primary, .play-game .result-next > .kd-button[data-kind=main], :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button[data-kind=main]:not(.panel-card), .guide-opening > .kd-button, .index-actions .kd-button:last-child) {
+    background: none; border: 0 solid transparent; border-image: var(--px-bar); clip-path: none; filter: none; color: var(--p-dark); --side: none;
+  }
+  & .home-quick .play-gold::before, & .home-quick .play-gold::after, & .opening-play .play-gold::before, & .opening-play .play-gold::after, & .home-quick.table-primary::before, & .home-quick.table-primary::after { content: none; }
+  & .home-quick:active .play-gold, & .opening-play:active .play-gold, & :is(.home-resume-cta, .setup-foot .kd-button[data-kind=main], .play-game .result-next > .kd-button[data-kind=main]):active { border-image: var(--px-bar-down); transform: none; }
+  & .kd-button:active { transform: none; scale: none; filter: none; }
+
+  /* 5. Home. */
+  & .title-valley { display: none; }
+  & .play-home { background: var(--p-night); }
+  & .play-home::after { content: none; }
+  & .play-home[data-table=cover]::before {
+    inset: 0; z-index: -3; margin: 0; width: auto; height: auto; max-height: none; opacity: 1; mask: none; animation: none;
+    background: url('./art/home-tall.webp') 50% calc(var(--pass-top) + .625 * var(--pass-height) - 285 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-night);
+  }
+  & .play-home .title-letters { animation: none; }
+  & .play-home .title-foil { display: none; }
+  & .play-home .table-title img { content: url('./art/title.webp'); width: calc(140 * var(--u)); height: auto; max-width: none; margin-inline: calc((100% - 140 * var(--u)) / 2); filter: none; animation: none; }
+  & .opening-cast { height: calc(66 * var(--u)); inset: auto 6% calc(100% - var(--u)); }
+  & .opening-cast img, & .opening-cast img:nth-child(2), & .opening-cast img:last-child { height: 100%; filter: none; }
+  & .play-home .home-topbar-modes::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }
+  & .play-home .home-topbar-modes .kd-button { color: var(--p-cream); }
+  & .play-home .home-topbar-modes .table-icon { color: var(--p-gold); filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
+
+  /* 6. New game. */
+  & .setup-table { background: url('./art/versus-tall.webp') 50% calc(var(--floor, calc(240 * var(--u))) - 243 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-pool); }
+  & .setup-table .setup-head h2::before, & .setup-table .setup-head h2::after { content: ''; display: inline-block; width: calc(7 * var(--u)); height: calc(6 * var(--u)); margin: 0 calc(-12 * var(--u)) 0 calc(5 * var(--u)); vertical-align: middle; background: url('./parts/gem.webp') 50% / 100% 100% no-repeat; }
+  & .setup-table .setup-head h2::before { margin: 0 calc(5 * var(--u)) 0 calc(-12 * var(--u)); }
+  & .setup-feature img { transform: none; rotate: none; }
+  & .level-thumb { background: none; }
+  & .setup-table::before, & .rivals-stage::before { content: none; }
+  & .rival-copy { background: none; }
+  & .rival-figure { scale: none; translate: none; }
+  & .rival-figure .king-portrait { filter: none; object-position: 50% 100%; }
+  & .rival-you .king-portrait { object-position: 50% 0; filter: none; }
+  /* A high page has room for the king in fine pixels: 160 rows, each one pixel of the page. */
+  @container (min-height: 320px) {
+    & .rival-figure .king-portrait:is([src*='king-shadow-b'], [src*='king-spirit-b'], [src*='king-flame-b'], [src*='king-frost-b'], [src*='king-mud-b'], [src*='king-stratus-b']) { width: auto !important; height: calc(160 * var(--u)) !important; margin: 0 !important; clip-path: none !important; translate: -50% 0; bottom: calc(4 * var(--u)); }
+    & .rival-figure [src*='king-shadow-b'] { content: url('./art/hero-shadow-b.webp'); }
+    & .rival-figure [src*='king-spirit-b'] { content: url('./art/hero-spirit-b.webp'); }
+    & .rival-figure [src*='king-flame-b'] { content: url('./art/hero-flame-b.webp'); }
+  }
+  & .rival-you.kd-button { border: 0 solid transparent; border-image: var(--px-slot); background: none; }
+  & .rival-you.kd-button::after { content: ''; display: block; position: absolute; inset: 0; width: auto; height: auto; margin: 0; opacity: 1; transform: none; background: none; border: 0 solid transparent; border-image: url('./parts/slot.webp') 6 / calc(6 * var(--u)) repeat; pointer-events: none; }
+  & .rival-you .rival-you-name { background: var(--ink); inset: auto calc(2 * var(--u)) calc(2 * var(--u)); }
+  & .setup-table .setup-controls::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }
+  & .setup-table .setup-foot { background: var(--px-oak); }
+  & .setup-table .setup-foot::before { background: none; }
+  & .setup-table .setup-options > summary { border-top: var(--u) solid #4a1f16; }
+
+  /* 7. The match. */
+  & .play-game::after { background: var(--px-oak); border-image: var(--px-frame); }
+  & .play-game[data-layout=portrait]::after { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(5 * var(--u)); border-image: none; }
+  & :is(.play-game .play-turn-buttons > .kd-button, .play-game .play-turn-slip .kd-button)::before { inset: 0; border: 0 solid transparent; border-image: var(--px-plate); background: none; filter: none; }
+  & :is(.play-game .play-turn-buttons > .kd-button, .play-game .play-turn-slip .kd-button):active::before { border-image: var(--px-plate-down); }
+  & .play-game .play-turn-buttons > .kd-button[data-kind=main]::before { border-image: var(--px-bar); }
+  & .play-game .play-turn-buttons > .kd-button[data-kind=main]:active::before { border-image: var(--px-bar-down); }
+  & .play-game .play-turn-buttons > .kd-button[data-kind=main] { color: var(--p-dark); }
+  & .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true] { color: var(--p-tan); }
+  & .play-game .play-turn-buttons > .kd-button[data-kind=main][aria-disabled=true]::before { border-image: var(--px-plate-off); background: none; filter: none; }
+  & .play-game .play-turn-buttons > .play-book::before { border-image: none; background: var(--px-disc); }
+  & .play-game .play-turn-buttons > .kd-button .table-icon { filter: none; color: var(--p-gold); }
+  & :is(.play-game, .kd-daily-task) .play-menu-button::before { background: var(--px-disc); }
+  & .play-game .play-power-coin { background: none; }
+  & .play-game .play-power-coin::before { content: none; }
+  & .play-game .play-power-coin img { scale: none; width: 100%; height: 100%; object-fit: contain; background: none; border: 0; }
+  & .play-game .play-own .play-card::after { border: 0 solid transparent; border-image: var(--px-card); filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
+  & .play-game .play-own .play-card:is([data-not-now=true], [data-spent=true])::after { border-image: var(--px-card-off); filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
+  & .play-game .play-own .play-card[aria-pressed=true]::after { filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
+  & .play-game .play-own .play-card[aria-pressed=true]::before { content: ''; display: block; position: absolute; inset: calc(-2 * var(--u)); z-index: 3; width: auto; height: auto; margin: 0; opacity: 1; background: none; border: 0 solid transparent; border-image: var(--px-brackets); pointer-events: none; }
+  & .play-game .play-own .play-card .play-card-unavailable { width: calc(11 * var(--u)); height: calc(14 * var(--u)); background: url('./parts/lock.webp') 50% / 100% 100% no-repeat; filter: none; }
+  & .play-game .play-detail :is(.turn-page, .spell-page), & .play-game :is(.turn-page, .spell-page) { background: none; border: 0 solid transparent; border-image: var(--px-card); }
+  & .turn-page li + li { border-top: var(--u) solid #e0c09a; }
+  & .turn-page img, & .spell-page img { filter: none; }
+  & .play-game .play-opp .play-rival-count.play-rival-count { background: none; border: 0 solid transparent; border-image: var(--px-chip); }
+  & .play-game .play-detail .spell-page { padding-block: calc(2 * var(--u)); }
+  & .play-game .spell-text { gap: 0; & > * { line-height: calc(18 * var(--t)) !important; } }
+  & .play-game .play-seat-ring { background: none; }
+  & .play-square .opening-crown { width: calc(9 * var(--u)) !important; height: calc(7 * var(--u)) !important; padding: 0; border: 0; background: url('./parts/crown-mark.webp') 50% / 100% 100% no-repeat; mask: none; -webkit-mask: none; & > * { display: none; } }
+
+  /* The rival: the bust keeps one size, and moves by whole pixels. */
+  & .rival-seat::before { content: none; }
+  & .rival-seat { --size: calc(112 * var(--t)); bottom: calc(-17 * var(--t)); mask-image: none; }
+  & .rival-seat .rival-bust { mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 12 * var(--t)) no-repeat, url('./parts/fade.webp') 0 100% / calc(4 * var(--t)) calc(12 * var(--t)) repeat-x; -webkit-mask-composite: source-over; mask-composite: add; }
+  & .rival-seat[data-active] .rival-stance { transform: none; }
+  & .play-game .play-rival-mark { width: calc(9 * var(--u)); height: calc(13 * var(--u)); border: 0; background-color: transparent; background-size: 100% 100%; transform: none; }
+  & .play-game .play-rival-mark:is(:first-child, :nth-child(4)) { top: calc(6px + var(--u)); }
+}
