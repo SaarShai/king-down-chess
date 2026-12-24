@@ -318,8 +318,8 @@ try {
   assert.equal(new Set(lines).size, 12, 'twelve different power lines');
   assert.ok(lines.every(l => /^[A-Z][a-zA-Z ]+ \((\d per game|always on)\)\. [A-Z].+\.$/.test(l)), lines.join('\n'));
   assert.equal(lines[0], 'Freeze (1 per game). Freeze an enemy piece (not the king). Then make your move. The frozen piece cannot move on its next turn.');
-  assert.equal(lines[9], 'Mercy (always on). Your king steps 1–2 squares and jumps your pieces, but takes only a pawn or a guard. Your pieces next to it cannot be taken except by pawns.');
-  assert.ok(lines.includes('Darkness (always on). Your pawns may also step diagonally, and take only straight ahead. Your king may also step two squares in a straight line, over an empty square.'), lines.join('\n'));
+  assert.equal(lines[9], 'Mercy (always on). Your king steps 1–2 squares and jumps your pieces, but takes only a pawn or guard next to it. Your pieces next to it cannot be taken except by pawns.');
+  assert.ok(lines.includes('Darkness (always on). Your pawns may also step diagonally, and take only straight ahead. Your king may also step two empty squares in any direction.'), lines.join('\n'));
   await page.click('#pick-0 .power-choice button[data-power=""]');
   assert.deepEqual(await pressed(page, 0), ['Shadow', '']);
   assert.equal(await powerLine(page, 0), 'No power: a plain chess king.');

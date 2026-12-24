@@ -25,8 +25,8 @@ describe('the B reading area (decision 33)', () => {
     expect(css).toMatch(/\.play-b \.play-primary:has\(\.play-choice-summary\) \{ gap: 0; \}/);
   });
   it('splits a text into the sentences of the copy table', () => {
-    expect(sentences('Your Pawn on b2 cannot move on your next turn; it still attacks. The opponent\'s Pawn moves from h7 to h6.'))
-      .toEqual(['Your Pawn on b2 cannot move on your next turn; it still attacks.', 'The opponent\'s Pawn moves from h7 to h6.']);
+    expect(sentences('Your Pawn on b2 cannot act on your next turn; it still checks. The opponent\'s Pawn moves from h7 to h6.'))
+      .toEqual(['Your Pawn on b2 cannot act on your next turn; it still checks.', 'The opponent\'s Pawn moves from h7 to h6.']);
     expect(sentences('Choose a target.')).toEqual(['Choose a target.']);
     expect(sentences('')).toEqual([]);
     // A lower-case word after a full stop does not start a sentence (a square name such as "e5. then").
