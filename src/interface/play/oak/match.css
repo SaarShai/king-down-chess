@@ -370,9 +370,9 @@
     }
     & > .play-own .play-power { display: none; }
     & > .play-own .play-card {
-      height: 100%; margin: 0 2px; max-width: calc(var(--strip) * .78); align-self: stretch; grid-template-rows: minmax(0,1fr);
+      height: 100%; margin: 0 2px; max-width: calc(var(--strip) * .78); align-self: stretch;
     }
-    & > .play-own .play-card > img { grid-row: 1; }
+    & > .play-own .play-card > img { height: calc(100% - 10px); }
     & > .play-own .play-card [data-button-label] { display: none; }
     & > .play-reader:not([data-floating=true]) { height: calc(var(--turn-top,var(--commit-y)) - var(--paper-top) - var(--strip) - 20px); }
   }
