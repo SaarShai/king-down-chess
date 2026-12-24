@@ -184,7 +184,9 @@ const goalFit = page => page.evaluate(() => {
   const goal = document.querySelector('.play-reader .play-instruction'), clip = goal?.closest('.play-detail');
   if (!goal || !clip) return null;
   const g = goal.getBoundingClientRect(), c = clip.getBoundingClientRect();
-  return { text: goal.textContent, bottom: g.bottom, clip: c.bottom, lines: Math.round(g.height / parseFloat(getComputedStyle(goal).lineHeight)) };
+  // In the tray the goal stands beside the Guide's disc.
+  const guide = document.querySelector('.play-game[data-tray] .play-book')?.getBoundingClientRect();
+  return { text: goal.textContent, bottom: g.bottom, clip: c.bottom, clear: !guide || g.right <= guide.left || g.bottom <= guide.top, lines: Math.round(g.height / parseFloat(getComputedStyle(goal).lineHeight)) };
 });
 /** The game menu of a puzzle has no Resign (a resign ended in a normal result card with no retry) and no Learn row. */
 async function noResign(page, at) {
@@ -481,8 +483,12 @@ try {
     note(`375x667: the trap (the Beast stops on f6) shows its reason "${TRAP_WHY}", the start position comes back, 1 miss recorded`);
     await shot(page, '04-wrong-move-375.png');
     // Any other wrong move gives the general line.
+    // The reason stays until the next press: it outlives the time of an ordinary message, and the press on g1 closes it.
+    await page.waitForTimeout(5_000);
+    assert.equal(await page.locator('.play-toast', { hasText: TRAP_WHY }).count(), 1, 'the reason waits for the player');
+    await step(page, 'g1');
     await page.locator('.play-toast').waitFor({ state: 'detached', timeout: 8_000 });
-    for (const s of ['g1', 'f1', 'end']) await step(page, s);
+    for (const s of ['f1', 'end']) await step(page, s);
     await page.locator('.play-toast', { hasText: WRONG }).waitFor({ timeout: 10_000 });
     await puzzleOn(page, 1);
     assert.deepEqual((await stored(page)).misses, { 'tc-a2-beast-three-in-a-row': 2 });
@@ -599,9 +605,12 @@ try {
     assert.equal(new URL(page.url()).hash, '#learn');
     await page.locator('.kd-learn-map').getByRole('button', { name: 'Pieces', exact: true }).click();
     await page.locator('.field-guide').waitFor();
+    // The Guide's button says Home, and Back does the same. Learn then opens one map.
     await page.goBack();
+    await page.waitForFunction(() => document.body.dataset.page === 'home' && !document.querySelector('.field-guide') && !document.querySelector('[class*="kd-learn"]'));
+    await page.locator('.home-learn').click();
     await page.locator('.kd-learn-map').waitFor();
-    assert.equal(await page.locator('.kd-learn-scrim').count(), 1, 'Back from the Guide opens one map');
+    assert.equal(await page.locator('.kd-learn-scrim').count(), 1, 'Learn opens one map after the Guide');
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 0);
     const priorWrites = await saveWrites(page);
@@ -694,7 +703,7 @@ try {
     await context.close();
   }
 
-  // 8. Each goal: one line at 375x667, and the whole goal in the narrator with the phone's text at 150%.
+  // 8. Each goal: two lines at most at 375x667, clear of the Guide, and the whole goal in the narrator with the phone's text at 150%.
   for (const [viewport, adjust] of [[{ width: 375, height: 667 }, 100], [{ width: 375, height: 667 }, 150], [{ width: 390, height: 844 }, 150]]) {
     if (adjust !== 100 && engineName !== 'chromium') { console.log(`--  ${engineName}: the text-size-adjust cells run in Chromium only (no mobile context)`); continue; }
     const { context, page } = await open(viewport, { adjust, seed: archerSave });
@@ -706,9 +715,9 @@ try {
       const fit = await goalFit(page);
       assert.ok(fit, `puzzle ${index + 1}: the goal shows`);
       assert.ok(fit.bottom <= fit.clip + .5, `${size} text ${adjust}%: puzzle ${index + 1} goal "${fit.text}" ends at ${fit.bottom}, under the narrator edge ${fit.clip}`);
-      if (adjust === 100) assert.equal(fit.lines, 1, `${size}: puzzle ${index + 1} goal "${fit.text}" takes ${fit.lines} lines`);
+      if (adjust === 100) assert.ok(fit.lines <= 2 && fit.clear, `${size}: puzzle ${index + 1} goal "${fit.text}" takes ${fit.lines} lines, clear of the Guide: ${fit.clear}`);
     }
-    note(adjust === 100 ? `${size}: each of the 20 goals takes one line in the narrator` : `${size} with text-size-adjust 150% (mobile Chromium): each of the 20 goals is whole in the narrator box`);
+    note(adjust === 100 ? `${size}: each goal takes two lines at most in the narrator and clears the Guide` : `${size} with text-size-adjust 150% (mobile Chromium): each of the 20 goals is whole in the narrator box`);
     await context.close();
   }
 
