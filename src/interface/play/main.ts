@@ -95,7 +95,7 @@ import { newsLine, nextStep } from './rival/draft';
 import { botArt, crownArt, pieceArt, pixelArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
 import { mercyCheck, mercyLimit } from './power-refusal';
-import { replyEffect, replyCheck, hasPowerReply } from './reply-effect';
+import { replyEffect, replyCheck, rivalTurn, hasPowerReply } from './reply-effect';
 import { controlReason, enemyRule, mercyMate } from './rule-reasons';
 import { playScreen, showFilm, statusParts, type Art } from './home';
 import { openGate } from './title/gate';
@@ -3856,6 +3856,12 @@ function readerModel(looking?: number): ReaderModel {
       if (check.mine) {
         m.title = form === 'wide' && check.lines.length === 1 ? gameWords(check.lines[0]) : replyCheck(game.context, draft.position);
         if (check.lines.includes(mercyCheck)) m.primary = [line('play-check', mercyLimit)];
+      }
+      // The tray hides the log, so the line under "Your turn." says what the rival's card or power did. A small phone has three lines:
+      // there a check stands alone, and the effect takes the place of "Your turn.". A phone on its side and an online match keep the log.
+      if (!onlineActive && (form !== 'compact' || !check.mine && screen.dataset.layout === 'portrait')) {
+        const effect = replyEffect(game.context, rivalTurn(game.history, player).filter(step => !step.move.pass));
+        if (effect) { m.secondary = [line('play-last', effect)]; if (form === 'compact') m.state = ''; }
       }
     } else if (fight) {
       m.state = ''; m.title = fight.title + '.';

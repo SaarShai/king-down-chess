@@ -51,4 +51,12 @@
   .play-game[data-form=wide]:is([data-reading=result], [data-history-open=true]):not(#_beam) > .play-beam { display: none; }
   @media (prefers-reduced-motion: reduce) { .play-game .play-beam .beam-stud { transition: none !important; animation: none !important; } }
 } }
+/* The painted board is flat, so its first row ends at the board's edge. The beam lies below it, and only a press below it pulls the stud. */
+@media (forced-colors: none) { :root[data-board-style=classic]:not(#_) {
+  .play-game[data-form=compact][data-layout=portrait] { --drop: 5px; }
+  .play-game[data-tray][data-layout=portrait] > .play-beam:not([hidden]) {
+    pointer-events: none;
+    &::after { content: ''; position: absolute; inset: max(0px, calc(var(--tall) / 2 - var(--drop) - 2px)) 0 0; pointer-events: auto; }
+  }
+} }
 @keyframes beam-nudge { 0%, 100% { transform: none; } 40% { transform: translateX(-26px); } 75% { transform: translateX(3px); } }

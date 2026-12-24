@@ -68,12 +68,13 @@ export function replyEffect(rules: GameRules, steps: readonly Step[]): string {
   }
 }
 
-export function hasPowerReply(history: readonly Step[], player: number) {
-  for (let i = history.length - 1; i >= 0 && history[i].pos.turn !== player; i--) {
-    if (history[i].move.power) return true;
-  }
-  return false;
+/** The rival's last turn, in play order: nothing while the player's own step is the newest. */
+export function rivalTurn<T extends Step>(history: readonly T[], player: number): T[] {
+  let from = history.length;
+  while (from > 0 && history[from - 1].pos.turn !== player) from--;
+  return history.slice(from);
 }
+export const hasPowerReply = (history: readonly Step[], player: number) => rivalTurn(history, player).some(step => step.move.power);
 
 export function replyCheck(rules: GameRules, pos: Position) {
   const attacks = checkersOf(rules, pos);

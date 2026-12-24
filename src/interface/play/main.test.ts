@@ -8,7 +8,7 @@ import { DEFAULT_RULES, POWERS_BALANCED } from '../../rules/rules';
 import { PRESETS, designCode, fromPreset } from '../../workshop/model';
 import * as reasons from './help/reasons';
 import { armKey, DraftTurn, isDirect } from './turn';
-import { hasPowerReply, replyCheck } from './reply-effect';
+import { hasPowerReply, replyCheck, replyEffect, rivalTurn } from './reply-effect';
 import { mercyCheck, mercyLimit } from './power-refusal';
 import { checkLines, cardCondition, cardLine, readingText, text } from './texts';
 import { ObsoleteAction } from '../people/server';
@@ -397,7 +397,7 @@ it.each([
     trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: {} },
     armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
     controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
-    checkLines, hasPowerReply, replyCheck, mercyCheck, mercyLimit, fresh: () => false,
+    checkLines, hasPowerReply, replyCheck, replyEffect, rivalTurn, mercyCheck, mercyLimit, fresh: () => false,
   };
   bind(['readerModel'], scope);
   const { title, primary } = (scope as typeof scope & { readerModel(): { title: string; primary: string[] } }).readerModel();
@@ -406,6 +406,31 @@ it.each([
   expect(words).toContain('Rook on e8');
   if (king) expect(words).toContain('Mercy');
   if (gauntletActive) expect(title).toContain('Double check');
+});
+
+it.each([
+  { form: 'tall', layout: 'portrait', online: false, state: 'Your turn.', said: true },
+  { form: 'wide', layout: 'wide', online: false, state: 'Your turn.', said: true },
+  { form: 'compact', layout: 'portrait', online: false, state: '', said: true },
+  { form: 'compact', layout: 'wide', online: false, state: 'Your turn.', said: false },
+  { form: 'tall', layout: 'portrait', online: true, state: 'Your turn.', said: false },
+])('says what the card of the rival did under "Your turn." with %j', ({ form, layout, online, state, said }) => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [null, null], hands: [[], ['IceWall']] });
+  game.load(game.context.fromFen('2b3k1/3r1ppp/8/3p1n2/4Q3/8/6PP/R4B1K b - - 0 1'));
+  expect(game.playLan(['!W:d5', 'd5-d4'])).toBe(2);
+  const scope = {
+    game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: online,
+    ended: false, arrangement: null, writer: { warning: '' }, quietLine: () => undefined, notice: '',
+    selected: null, inspected: null, gauntletActive: false, gauntletRun: null, gauntletPrompt: null, puzzleCardRule: '',
+    trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: { layout } },
+    armedResource: () => null, saveBlocked: () => false, turnState: () => 'Your turn.', rivalName: () => 'Shadow King',
+    controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
+    checkLines, hasPowerReply, replyCheck, replyEffect, rivalTurn, mercyCheck, mercyLimit, fresh: () => false,
+  };
+  bind(['readerModel'], scope);
+  const model = (scope as typeof scope & { readerModel(): { state: string; secondary: string[] } }).readerModel();
+  expect(model.state).toBe(state);
+  expect(model.secondary).toEqual(said ? ['Ice Wall protects the Pawn on d4 from capture this turn.'] : []);
 });
 
 it('names a designed piece that gives check by its own name', () => {

@@ -287,7 +287,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   friend.setAttribute('aria-label', 'Play a friend');
   friend.setAttribute('aria-haspopup', 'dialog');
   friend.classList.add('home-friend'); friend.prepend(mark('duel'));
-  const learn = button('Learn', { onPress: () => d.onLearn(sealsEarned() === SEAL_COUNT) }); learn.classList.add('home-learn'); learn.prepend(mark('crown'));
+  const learn = button('Learn', { onPress: () => d.onLearn() }); learn.classList.add('home-learn'); learn.prepend(mark('crown'));
   const dailyBtn = button('Daily Puzzles', { onPress: () => d.onDaily(dailyBtn) });
   dailyBtn.classList.add('home-top-btn', 'home-daily-btn');
   const dailyDescription = el('span', '', 'Open the daily chess puzzles');
