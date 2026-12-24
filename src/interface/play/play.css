@@ -182,7 +182,7 @@ img { display: block; }
 /* Speed Play: the player's clock sits between Undo and End turn. It is no control: it takes no tap. */
 .play-clock { flex: none; display: grid; justify-items: center; align-content: center; gap: 1px; min-width: 64px; padding: 0 4px; color: var(--text); pointer-events: none; user-select: none; -webkit-user-select: none; font-variant-numeric: tabular-nums; }
 /* The row holds the colour change of pause, resume and low time (the paused colour is set here, the low colour comes from .play-clock). */
-.play-clock-row { display: inline-flex; align-items: center; gap: 4px; transition: color .15s linear; }
+.play-clock-row { position: relative; display: inline-flex; align-items: center; gap: 4px; transition: color .15s linear; }
 .play-clock-time { font: 700 1.0625rem/1.1 var(--font-title); letter-spacing: .02em; white-space: nowrap; }
 .play-clock-cap { max-width: 76px; text-align: center; text-wrap: balance; font: 600 .6875rem/1.1 var(--font-reading); color: var(--text-muted); }
 .play-clock-icon { display: none; width: 14px; height: 14px; flex: none; }
@@ -244,7 +244,8 @@ img { display: block; }
 /* Low time: red, bold and an icon. Colour is never the only cue. */
 .play-clock[data-low='true'] { color: var(--danger, #9b3324); }
 .play-clock[data-low='true'] .play-clock-time { font-weight: 800; }
-.play-clock[data-low='true'] .play-clock-icon { display: block; }
+/* Beside the digits, not in their row: the time keeps its place. */
+.play-clock[data-low='true'] .play-clock-icon { display: block; position: absolute; right: calc(100% + 2px); }
 /* Low time, paused (the Bot's turn): the icon stays, the digits go quiet to a brown red and a lighter weight. The colour
    keeps 4.5:1 on both skins (5.0:1 on the darkest paper table under the clock); paper-skin-hud.css repeats the weight. */
 .play-clock[data-low='true'][data-running='false'] .play-clock-row { color: #804a38; }
@@ -253,14 +254,14 @@ img { display: block; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion='reduce']) .play-clock[data-low='true'] .play-clock-icon { animation: play-clock-pop .5s ease-out 1; }
 }
-/* The last seconds of a quick turn: an ember line around the squares (board-edge.ts), dark under light for every board. */
+/* The last seconds of a quick turn: an ember line on three sides of the squares (board-edge.ts), dark under light for every board. */
 .play-last-seconds { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2; }
-.play-last-seconds polygon { fill: none; stroke: #4d130b; stroke-width: 7px; stroke-linejoin: round; }
-.play-last-seconds polygon + polygon { stroke: #ffc0a8; stroke-width: 3px; }
+.play-last-seconds polyline { fill: none; stroke: #3a0d05; stroke-width: 7px; stroke-linejoin: round; stroke-linecap: round; }
+.play-last-seconds polyline + polyline { stroke: #ff8f5a; stroke-width: 3px; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion='reduce']) .play-last-seconds { animation: play-last-seconds .25s ease-out 1; }
 }
-@media (forced-colors: active) { .play-last-seconds polygon + polygon { stroke: Mark; } }
+@media (forced-colors: active) { .play-last-seconds polyline + polyline { stroke: Mark; } }
 @keyframes play-last-seconds { from { opacity: 0; } }
 @keyframes play-clock-pop { 0% { transform: scale(1.6); } 100% { transform: scale(1); } }
 @media (forced-colors: active) {
