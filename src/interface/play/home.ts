@@ -418,7 +418,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     // Only a first visit names the exercise and shows its pieces. Later, Play keeps its usual plaque.
     const opening = d.playOpens === 0 ? ['Play the Archer', 'archer-w', 'pawn-b', 'queen-b'] : undefined;
     // Play opens an exercise or the short battle: New game must not describe a Bot match that Play does not start.
-    const lesson = d.playOpens === 0 || d.playOpens === 1 || d.playOpens === 'battle';
+    const exercise = d.playOpens === 0 || d.playOpens === 1 || d.playOpens === 'battle';
     const quick = button(opening?.[0] ?? 'Play', { kind: 'main', onPress: () => d.onQuick(quick) });
     const detail = playDetail(d.next, d.next.options.speed);
     quick.classList.add('home-quick', 'table-primary');
@@ -434,14 +434,14 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
         cast.append(piece);
       }
       quick.append(cast);
-    } else if (!lesson) quick.setAttribute('aria-describedby', 'home-match');
+    } else if (!exercise) quick.setAttribute('aria-describedby', 'home-match');
     // Halfway through the exercises PLAY still names where it goes (lead and Saar's brief, 24 December).
     if (d.playOpens === 1) quick.querySelector('[data-button-label]')?.append(el('small', 'home-quick-next', 'Beast exercise'));
     quick.prepend(el('span', 'play-gold'));
     newGame.classList.add('table-secondary');
     newGame.setAttribute('aria-label', text.newGame + ', ' + detail);
     const match = newGame.querySelector<HTMLElement>('[data-button-label]')!;
-    match.id = 'home-match'; match.textContent = lesson ? text.newGame : detail;
+    match.id = 'home-match'; match.textContent = exercise ? text.newGame : detail;
     newGame.append(mark('setup'));
     actions.append(quick, newGame);
     start.append(actions);
