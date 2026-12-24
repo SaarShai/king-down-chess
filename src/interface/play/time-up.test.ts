@@ -48,11 +48,19 @@ it('an open choice takes the strongest piece, and a capture goes before a push',
   for (const order of [open, [...open].reverse()]) expect(kindest(order)!.captures).toEqual([sq('e5')]);
   expect(kindest([])).toBeUndefined();
 });
-it('the first move of a Haste stands: the turn ends with it, also while the second move waits', () => {
+it('the first move of a Haste stands: the turn ends with it, and an open choice for the second move is made first', () => {
   const { game, draft } = setup('7k/7p/8/8/8/8/7P/KN6 w - - 0 1', { ...POWERS_BALANCED, kings: [{ king: 'Flame', power: 'Haste' }, null] });
   draft.stage(draft.legal.find(m => m.power === 'haste' && m.from === sq('b1'))!);
   expect(draft.open).toBe(true);
   const second = draft.options(draft.now.haste!); expect(second.length).toBeGreaterThan(0);
-  expect(atZero(draft, second)).toEqual({ do: 'end' });
+  expect(atZero(draft, [])).toEqual({ do: 'end' });
+  expect(atZero(draft, [second[0]])).toEqual({ do: 'stage', move: second[0] });
   draft.commit(); expect(game.pos.turn).toBe(1); expect(game.history.at(-1)!.move.pass).toBe(true);
+});
+it('an open promotion becomes a Queen also after the first move of a Haste', () => {
+  const { game, draft } = setup('8/7k/P7/8/8/8/8/KN6 w - - 0 1', { ...POWERS_BALANCED, kings: [{ king: 'Flame', power: 'Haste' }, null] });
+  draft.stage(draft.legal.find(m => m.power === 'haste' && m.from === sq('a6') && m.to === sq('a7'))!);
+  const step = atZero(draft, draft.at(sq('a7'), sq('a8'))); expect(step).toMatchObject({ do: 'stage', move: { promo: Q } });
+  draft.stage((step as { move: Move }).move); expect(atZero(draft, [])).toEqual({ do: 'end' });
+  draft.commit(); expect(game.pos.turn).toBe(1);
 });

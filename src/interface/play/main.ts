@@ -324,6 +324,8 @@ let clock: SoloClock | null = null, clockNode: HTMLElement | null = null, clockT
 const clockState = (): SoloClockState | null => clock ? clock.state(performance.now()) : null;
 /** The pieces that wait in the open promotion sheet (`choice` holds every other open choice). */
 let promoting: Move[] = [];
+/** A step of `playAtZero` runs. To close the promotion sheet draws the page, and that frame must not end the match. */
+let zeroStep = false;
 /** The level of the save. A battle is always Friendly, and the player's own level waits for his next match. */
 const ownLevel = () => battleAt(game) ? level : gameLevel;
 const prefs = () => ({ skill: SKILLS[ownLevel()], coords, sound, vibration, pace: motion });
@@ -2763,16 +2765,20 @@ function clockFrame() {
 }
 /** The time of a quick turn is over: play what stands on the board, one step per call. False: nothing stands there. */
 function playAtZero(): boolean {
+  if (zeroStep) return true;
   const step = atZero(draft, choice.length ? choice : promoting);
   if (!step) return false;
-  gameHelp?.close(); clearChoice();
-  if (step.do === 'bite') bite(step.source, step.square);
-  else if (step.do === 'stage') stage(step.move);
-  else {
-    void finish();
-    // A move that ends the match has its result: no line over it.
-    if (game.status === 'playing') showGameMessage(text.timePlayed, { quiet: true });
-  }
+  zeroStep = true;
+  try {
+    gameHelp?.close(); clearChoice();
+    if (step.do === 'bite') bite(step.source, step.square);
+    else if (step.do === 'stage') stage(step.move);
+    else {
+      void finish();
+      // A move that ends the match has its result: no line over it.
+      if (game.status === 'playing') showGameMessage(text.timePlayed, { quiet: true });
+    }
+  } finally { zeroStep = false; }
   return true;
 }
 /** The player's clock ran out: the game ends as a loss, "Out of time." */
