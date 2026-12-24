@@ -3,9 +3,10 @@
  * drawing is stored one time: one number for each pixel, and for each number its white and its black colour. The build
  * makes it from atlas.webp (tools/lib/pixel-sheet.ts); every pixel comes back exactly (PixelBoardSheet.test.ts).
  *
- * The bytes, before the deflate: a count of palettes; for each palette the drawings it serves (2 bytes, low byte first),
- * its colours (1 byte) and six bytes for each colour (red, green, blue for white, then for black). Then the pixels of all
- * drawings, row by row. Number 0 is a clear pixel; number n is colour n - 1.
+ * The bytes, before the deflate, with the low byte of each number first: the count of palettes (2 bytes); for each palette
+ * the count of drawings that it serves and the count of its colours (2 bytes each), then eight bytes for each colour (red,
+ * green, blue, alpha for white, then for black). Then the pixels of all drawings, row by row. Number 0 is clear in both
+ * armies; number n is colour n - 1. A palette of more than 255 colours has two bytes for each pixel.
  */
 export type Frame = readonly [x: number, y: number, w: number, h: number, pivot: number, below?: number];
 /** A drawing: its frame, and the same drawing in black. An effect has no second frame. */
@@ -24,23 +25,21 @@ export function drawings(frames: Record<string, Frame>, part: 'standing' | 'rest
 
 /** Draw a part into the pixels of a picture that is `width` wide. `at` gives the place of a frame there. */
 export function draw(bytes: Uint8Array, list: readonly Drawing[], frames: Record<string, Frame>, out: Uint32Array, width: number, at: (key: string) => readonly [x: number, y: number, ...unknown[]] = key => frames[key]): void {
-  const palettes: { until: number; white: Uint32Array; black: Uint32Array }[] = [];
-  let from = 1, until = 0;
-  for (let i = 0; i < bytes[0]; i++) {
-    const count = bytes[from + 2], white = new Uint32Array(256), black = new Uint32Array(256);
-    until += bytes[from] | bytes[from + 1] << 8; from += 3;
-    for (let n = 1; n <= count; n++, from += 6) {
-      white[n] = (255 << 24 | bytes[from + 2] << 16 | bytes[from + 1] << 8 | bytes[from]) >>> 0;
-      black[n] = (255 << 24 | bytes[from + 5] << 16 | bytes[from + 4] << 8 | bytes[from + 3]) >>> 0;
-    }
-    palettes.push({ until, white, black });
+  const palettes: { until: number; count: number; white: Uint32Array; black: Uint32Array }[] = [];
+  let from = 0, until = 0;
+  const two = () => bytes[from++] | bytes[from++] << 8;
+  for (let i = two(); i; i--) {
+    until += two();
+    const count = two(), white = new Uint32Array(count + 1), black = new Uint32Array(count + 1);
+    for (let n = 1; n <= count; n++) { white[n] = two() | two() << 16; black[n] = two() | two() << 16; }
+    palettes.push({ until, count, white, black });
   }
   let palette = 0;
   list.forEach(([key, dark], i) => {
     while (i >= palettes[palette].until) palette++;
-    const { white, black } = palettes[palette], [, , w, h] = frames[key], [x, y] = at(key), [bx, by] = dark ? at(dark) : [0, 0];
+    const { count, white, black } = palettes[palette], [, , w, h] = frames[key], [x, y] = at(key), [bx, by] = dark ? at(dark) : [0, 0];
     for (let row = 0; row < h; row++) for (let col = 0; col < w; col++) {
-      const n = bytes[from++];
+      const n = count > 255 ? two() : bytes[from++];
       if (!n) continue;
       out[(y + row) * width + x + col] = white[n];
       if (dark) out[(by + row) * width + bx + col] = black[n];

@@ -12,27 +12,31 @@ const at = (name: string) => fileURLToPath(new URL(`../../src/render/pixel/${nam
 
 /** The bytes of one part before the deflate. */
 export function packPart(list: readonly Drawing[], frames: Record<string, Frame>, pixels: Uint8Array, width: number): Buffer {
-  const colour = (x: number, y: number) => { const i = (y * width + x) * 4; if (pixels[i + 3] !== 0 && pixels[i + 3] !== 255) throw new Error(`atlas.webp has a half-clear pixel at ${x}, ${y}.`); return pixels[i + 3] ? pixels[i] << 16 | pixels[i + 1] << 8 | pixels[i + 2] : -1; };
-  const palettes: { drawings: number; numbers: Map<number, number> }[] = [], body: number[] = [];
+  const dots = new DataView(pixels.buffer, pixels.byteOffset), colours = new Map<number, number>([[0, 0]]), values = [0];
+  // The number of a colour in this sheet; a clear pixel is 0. A pair of them, white and black, is one number too.
+  const colour = (x: number, y: number) => {
+    const at = (y * width + x) * 4, value = pixels[at + 3] ? dots.getUint32(at, true) : 0;
+    if (!colours.has(value)) { colours.set(value, values.length); values.push(value); }
+    return colours.get(value)!;
+  };
+  const PAIR = 2 ** 24, two = (number: number) => [number & 255, number >> 8 & 255], four = (value: number) => [...two(value), ...two(value >>> 16)];
+  const palettes: { drawings: number[][]; numbers: Map<number, number> }[] = [];
   for (const [key, dark] of list) {
-    const [x, y, w, h] = frames[key], [bx, by] = dark ? frames[dark] : [x, y], ids: number[] = [];
-    for (let row = 0; row < h; row++) for (let col = 0; col < w; col++) {
-      const white = colour(x + col, y + row), black = colour(bx + col, by + row);
-      if (white < 0 !== black < 0) throw new Error(`${key} and ${dark} have different outlines.`);
-      ids.push(white < 0 ? -1 : white * 0x1000000 + black);
-    }
-    const used = new Set(ids); used.delete(-1);
-    let last = palettes.at(-1);
+    const [x, y, w, h] = frames[key], [bx, by] = dark ? frames[dark] : [x, y], pairs: number[] = [];
+    for (let row = 0; row < h; row++) for (let col = 0; col < w; col++) pairs.push(colour(x + col, y + row) * PAIR + colour(bx + col, by + row));
+    const last = palettes.at(-1), all = new Set([0, ...(last?.numbers.keys() ?? []), ...pairs]);
     // One byte for each pixel: a drawing whose colours do not fit starts the next palette.
-    if (!last || [...used].filter(id => !last!.numbers.has(id)).length + last.numbers.size > 255) palettes.push(last = { drawings: 0, numbers: new Map() });
-    if (used.size > 255) throw new Error(`${key} has more than 255 colours.`);
-    last.drawings++;
-    for (const id of ids) { if (id >= 0 && !last.numbers.has(id)) last.numbers.set(id, last.numbers.size + 1); body.push(id < 0 ? 0 : last.numbers.get(id)!); }
+    const own = last && all.size <= 256 ? last : { drawings: [], numbers: new Map<number, number>() };
+    if (own !== last) palettes.push(own);
+    own.drawings.push(pairs); own.numbers = new Map([...own === last ? all : new Set([0, ...pairs])].map((pair, number) => [pair, number]));
   }
-  if (palettes.length > 255) throw new Error('atlas.webp has too many colours.');
-  const three = (colour: number) => [colour >> 16 & 255, colour >> 8 & 255, colour & 255];
-  const head = palettes.flatMap(({ drawings, numbers }) => [drawings & 255, drawings >> 8, numbers.size, ...[...numbers.keys()].flatMap(id => [...three(Math.floor(id / 0x1000000)), ...three(id % 0x1000000)])]);
-  return Buffer.concat([Buffer.from([palettes.length, ...head]), Buffer.from(body)]);
+  const parts = [two(palettes.length)];
+  for (const { drawings, numbers } of palettes) {
+    parts.push(two(drawings.length), two(numbers.size - 1));
+    for (const pair of [...numbers.keys()].slice(1)) parts.push(four(values[Math.floor(pair / PAIR)]), four(values[pair % PAIR]));
+  }
+  for (const { drawings, numbers } of palettes) for (const pairs of drawings) parts.push(pairs.flatMap(pair => numbers.size > 256 ? two(numbers.get(pair)!) : [numbers.get(pair)!]));
+  return Buffer.concat(parts.map(part => Buffer.from(part)));
 }
 
 /** The frame list in the short form of src/render/pixel/frames-unpack.ts, or undefined when that form cannot hold it. */

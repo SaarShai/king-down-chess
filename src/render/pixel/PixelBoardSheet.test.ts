@@ -89,18 +89,19 @@ it('has a standing figure for every frame but the effects and the loose crowns',
   expect(standing('archer-black-1')).toBe('archer-black-1');
 });
 
-it('packs art with more than 255 colours, a lone black drawing and armies of two sizes', async () => {
+it('packs any art: many colours, soft pixels, two outlines, a lone black drawing and armies of two sizes', async () => {
   const small: Record<string, Frame> = { 'pawn-attack-white-0': [0, 0, 20, 20, 0], 'pawn-attack-black-0': [20, 0, 20, 20, 0], 'fx-a-0': [40, 0, 20, 20, 0], 'ogre-attack-black-0': [60, 0, 5, 5, 0], 'rook-attack-white-0': [65, 0, 5, 6, 0], 'rook-attack-black-0': [70, 0, 6, 6, 0] };
-  const pixels = new Uint8Array(80 * 20 * 4); // the two pawns have one outline; every pixel of the sheet has its own colour
-  for (let i = 0; i < 80 * 20; i++) pixels.set([i & 255, i >> 8, i % 7, 255], i * 4);
-  for (const [x, y] of [[3, 3], [23, 3], [50, 9]]) pixels.set([0, 0, 0, 0], (y * 80 + x) * 4);
-  expect(() => packPart(drawings(small, 'rest'), small, pixels, 80)).toThrow('more than 255 colours');
-  for (let i = 0; i < 80 * 20; i++) if (pixels[i * 4 + 3]) pixels.set([(i % 80 >> 2) * 9, (i / 80 >> 1) * 20, 7, 255], i * 4);
-  const list = drawings(small, 'rest'), bytes = packPart(list, small, pixels, 80), out = new Uint32Array(80 * 20);
+  const pixels = new Uint8Array(80 * 20 * 4), list = drawings(small, 'rest');
   expect(list).toContainEqual(['pawn-attack-white-0', 'pawn-attack-black-0']); expect(list).toContainEqual(['ogre-attack-black-0']); expect(list).toContainEqual(['rook-attack-white-0']);
-  draw(new Uint8Array(bytes), list, small, out, 80);
-  const got = new Uint8Array(out.buffer); for (const [x, y, w, h] of Object.values(small)) for (let r = y; r < y + h; r++) expect(got.slice((r * 80 + x) * 4, (r * 80 + x + w) * 4)).toEqual(pixels.slice((r * 80 + x) * 4, (r * 80 + x + w) * 4));
-  expect(() => draw(new Uint8Array([...bytes, 0]), list, small, out, 80)).toThrow('wrong length');
+  const own = (i: number) => [i & 255, i >> 8, i % 7, 255 - i % 9], few = (i: number) => [(i % 80 >> 2) * 9, (i / 80 >> 1) * 20, 7, 255];
+  for (const colour of [own, few]) { // each pixel its own colour, then a few colours
+    for (let i = 0; i < 80 * 20; i++) pixels.set(colour(i), i * 4);
+    for (const [x, y] of [[3, 3], [23, 3], [24, 5], [50, 9]]) pixels.set([0, 0, 0, 0], (y * 80 + x) * 4); // [24, 5] is clear in black only
+    const bytes = packPart(list, small, pixels, 80), out = new Uint32Array(80 * 20);
+    draw(new Uint8Array(bytes), list, small, out, 80);
+    const got = new Uint8Array(out.buffer); for (const [x, y, w, h] of Object.values(small)) for (let r = y; r < y + h; r++) expect(got.slice((r * 80 + x) * 4, (r * 80 + x + w) * 4)).toEqual(pixels.slice((r * 80 + x) * 4, (r * 80 + x + w) * 4));
+    expect(() => draw(new Uint8Array([...bytes, 0]), list, small, out, 80)).toThrow('wrong length');
+  }
 });
 
 it('gives the bytes back from the deflate', async () => { expect((await inflate(new Uint8Array(sheet.standing)))[0]).toBe(1); });
