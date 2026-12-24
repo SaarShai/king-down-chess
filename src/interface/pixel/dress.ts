@@ -86,9 +86,12 @@ function trail(svg: SVGSVGElement) {
     const [x0, x1, y0, y1] = [Math.min(...ends.map(p => p.x)), Math.max(...ends.map(p => p.x)), Math.min(...ends.map(p => p.y)), Math.max(...ends.map(p => p.y))].map(v => Math.floor(v / cell));
     for (let c = x0; c <= x1; c++) for (let r = y0; r <= y1; r++) {
       const p = svg.createSVGPoint(); p.x = (c + .5) * cell; p.y = (r + .5) * cell;
-      if (shape.isPointInFill(p.matrixTransform(back))) inside.add(`${c},${r}`);
+      const at = p.matrixTransform(back);
+      if (shape.isPointInFill(at) || kind === 'px-claw' && shape.isPointInStroke(at)) inside.add(`${c},${r}`);
     }
-    for (const at of inside) { const [c, r] = at.split(',').map(Number); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) edge.add(`${c + a},${r + b}`); }
+    // One dark square round the shape; the coin has a rim of two.
+    let last: Iterable<string> = inside;
+    for (let ring = kind === 'px-coin' ? 2 : 1; ring; ring--) { const next = new Set<string>(); for (const at of last) { const [c, r] = at.split(',').map(Number); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) next.add(`${c + a},${r + b}`); } for (const at of next) edge.add(at); last = next; }
     return [squares(edge, cell, `px-edge ${kind}`), squares(inside, cell, kind)];
   };
   for (const coin of svg.querySelectorAll<SVGGElement>('g > g:has(> circle)')) {
@@ -96,7 +99,7 @@ function trail(svg: SVGSVGElement) {
     for (const old of leg.querySelectorAll('.px-ink')) old.remove();
     if (!claw || !at.e) continue;
     number.setAttribute('class', 'px-ink'); number.setAttribute('x', String(Math.round(at.e))); number.setAttribute('y', String(Math.round(at.f) + 5)); number.textContent = coin.textContent;
-    leg.append(...stamp(claw, place(claw), unit / 2, 'px-claw'), ...stamp(coin.querySelector('circle')!, at, unit, 'px-coin'), number);
+    leg.append(...stamp(claw, place(claw), unit / 2, 'px-claw'), ...stamp(coin.querySelector('circle')!, at, unit / 2, 'px-coin'), number);
   }
 }
 /** The rival of New game stands on the ground of the painting behind the page, however high the page is. */

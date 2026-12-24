@@ -150,6 +150,13 @@
   & .setup-table .setup-foot { background: var(--px-oak); }
   & .setup-table .setup-foot::before { background: none; }
   & .setup-table .setup-options > summary { border-top: var(--u) solid #4a1f16; }
+  @media (min-width: 465px) { & .setup-table { background: url('./art/versus-wide.webp') 50% calc(var(--floor, calc(240 * var(--u))) - 368 * var(--u)) / calc(960 * var(--u)) auto no-repeat var(--p-pool); } }
+  /* Two columns: the panel is one framed board, and the kings at the sides go away in dots. */
+  @media (min-width: 930px) and (min-height: 560px), (min-width: 600px) and (max-height: 540px), (min-aspect-ratio: 5/4) and (max-height: 580px) {
+    & .setup-table .setup-controls::before { background: var(--px-oak); background-clip: padding-box; border: calc(3 * var(--u)) solid transparent; border-image: var(--px-frame); border-radius: 0; }
+    & .setup-table .setup-foot { background: none; }
+    & .setup-table .rivals { -webkit-mask: url('./parts/fade-left.webp') 0 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, url('./parts/fade-right.webp') 100% 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, linear-gradient(#000 0 0) 50% 0 / calc(100% - 48 * var(--u)) 100% no-repeat; mask: url('./parts/fade-left.webp') 0 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, url('./parts/fade-right.webp') 100% 0 / calc(24 * var(--u)) calc(4 * var(--u)) repeat-y, linear-gradient(#000 0 0) 50% 0 / calc(100% - 48 * var(--u)) 100% no-repeat; }
+  }
 
   /* 7. The match. */
   & .play-game::after { background: var(--px-oak); border-image: var(--px-frame); }
@@ -169,6 +176,7 @@
   & .play-game .play-power-coin img { scale: none; width: 100%; height: 100%; object-fit: contain; background: none; border: 0; }
   & .play-game .play-own .play-card::after { border: 0 solid transparent; border-image: var(--px-card); filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
   & .play-game .play-own .play-card:is([data-not-now=true], [data-spent=true])::after { border-image: var(--px-card-off); filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
+  & .play-game .play-own .play-hand:has([aria-pressed=true]) .play-card:not([aria-pressed=true]) > img { opacity: 1; filter: brightness(.65); }
   & .play-game .play-own .play-card:is([data-not-now=true], [data-spent=true]) > img { opacity: 1; filter: grayscale(.4) brightness(.6); }
   & .play-game .play-own .play-card:is([data-not-now=true], [data-spent=true]) :is([data-button-label], [data-button-label] span) { color: var(--p-tan); }
   & .play-game .play-own .play-card[aria-pressed=true]::after { filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
@@ -179,6 +187,8 @@
   & .turn-page img, & .spell-page img { filter: none; }
   & .play-game .play-opp .play-rival-count.play-rival-count { background: none; border: 0 solid transparent; border-image: var(--px-chip); }
   & .play-game .play-detail .spell-page { padding-block: calc(2 * var(--u)); }
+  & .play-game[data-tray][data-layout=portrait] .play-detail .spell-page { grid-template-columns: calc(27 * var(--u)) 1fr; }
+  & .play-game .spell-text .spell-note { word-spacing: 0 !important; }
   & .play-game .spell-text { gap: 0; & > * { line-height: calc(18 * var(--t)) !important; } }
   & .play-game .play-seat-ring { background: none; }
   & .play-square .opening-crown { width: calc(9 * var(--u)) !important; height: calc(7 * var(--u)) !important; padding: 0; border: 0; background: url('./parts/crown-mark.webp') 50% / 100% 100% no-repeat; mask: none; -webkit-mask: none; & > * { display: none; } }
