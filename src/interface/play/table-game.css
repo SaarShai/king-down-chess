@@ -623,8 +623,8 @@ body[data-page=game] #app { background: var(--night); }
 /* Keep the power's rule beside the reason it cannot be used. */
 .play-game[data-form=compact] .play-narr-copy > .learn-owner { display: none; }
 .play-game[data-form=compact] .play-narr-copy > :is(.play-notice,.play-check):has(~ .learn-short) { display: inline; margin-inline-end: 5px; }
-.play-game[data-form=compact] .play-narrator .play-headline { font-size: 1.1rem; line-height: 1.07; }
-.play-game[data-form=compact] .play-narr-copy > :is(p,div):not(.play-headline) { font-size: clamp(15px, 5.45cqw, 1rem); line-height: 1.12; }
+.play-game[data-form=compact] .play-narrator .play-headline { font-size: min(1.1rem, 20px); line-height: 1.07; }
+.play-game[data-form=compact] .play-narr-copy > :is(p,div):not(.play-headline) { font-size: clamp(15px, 5.45cqw, min(1rem, 18px)); line-height: min(1.12em, 19px); }
 @container explanation (width < 18em) {
   .play-game[data-form=compact] .play-narrator .play-headline { font-size: clamp(16px, 6.1cqw, 20px); }
   .play-game[data-form=compact] .play-narr-copy:has(> .learn-short),
@@ -927,3 +927,12 @@ body[data-page=game] #app { background: var(--night); }
   width: max-content; padding: 0 5px; height: 18px; border-radius: 9px; font-size: 13px;
 }
 .play-rival-count::after { content: attr(data-unit); }
+/* Large text and a card's reason under the hand: both lines fit the 44 px slip, and the power's second line leaves the
+   short row, so its coin never lies on the rule above. The doubled root outranks the oak sheet, which loads later. */
+:root:not(#_) .play-game[data-layout=portrait][data-form] .play-turn-slip .play-slip-copy strong { font-size: min(1rem, 19px); }
+:root:not(#_) .play-game[data-layout=portrait][data-form] .play-turn-slip .play-slip-copy span { font-size: min(.95rem, 19px); }
+@container (max-width: 20rem) {
+  :root:not(#_) .play-game[data-layout=portrait][data-form]:has(.play-turn-slip:not([hidden])) .play-own:has(.play-hand) .play-power-copy small {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+}

@@ -31,3 +31,10 @@ it('names where Skip and the last button go', () => {
   expect(source).toContain("if (skip) { back.setAttribute('aria-label', 'Skip to the battle');");
   expect(source).toContain("next.replaceChildren(host.bot ? 'Fight the Shadow King' : 'Home', mark('next'))");
 });
+
+it('gives the title of a scene its room on an iPhone SE in Safari, so "Capture the Queen" is whole', () => {
+  const css = readFileSync(new URL('./practice.css', import.meta.url), 'utf8');
+  // The row is as wide as the board (249 px of 375): Skip, the title and Menu fit, the round portrait does not.
+  expect(css).toMatch(/@media \(max-width: 360px\), \(max-width: 400px\) and \(max-height: 575px\) \{\s*\.play-game\[data-seal\] \.play-opp \{ gap: 4px; \}\s*\.play-game\[data-seal\] \.play-opp \.play-seat-ring \{ display: none; \}/);
+  expect(css.indexOf('.play-opponent-name { font-size: 1rem; }')).toBeGreaterThan(css.indexOf('font: 700 clamp(1rem, 4.6vw, 1.4rem)/1.1'));
+});
