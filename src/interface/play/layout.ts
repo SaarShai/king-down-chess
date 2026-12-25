@@ -40,12 +40,13 @@ function finishBoxes(x: number, y: number, w: number, h: number) {
 const DRAWN = .933;
 /** A match in an upright window. Both sides are as high as their parts, the board takes the rest, and the sky takes what the board cannot use. */
 function matchStack(W: number, H: number, setup: Setup, fit: number, line: number): GameLayout {
-  const cards = hasCards(setup), broad = W >= 576, compact = H < 760 && !broad || H < 700, foot = compact ? 6 : 14, x = compact ? 8 : broad ? 16 : 12, w = Math.min(W - 2 * x, 900), left = (W - w) / 2;
+  const cards = hasCards(setup), broad = W >= 576, compact = H < 760 && !broad || H < 700, foot = compact ? 6 : broad ? 14 : 8, x = compact ? 8 : broad ? 16 : 12, w = Math.min(W - 2 * x, 900), left = (W - w) / 2;
   const edge = W <= 500 && fit === 2 ? PHONE_EDGE : W <= 500 ? compact && W <= 375 ? 8 : 16 : Math.round(W * (1 - DRAWN));
   // above: his row, his scroll. below: your row, your scroll, the hand, the place that says what to do
   const shut = compact ? 38 : 52, head = compact ? 46 : broad ? 54 : 74, over = broad ? -12 : compact ? 14 : 34, drop = broad ? -Math.round(Math.min(W - edge, 868) * .078) : compact ? -9 : 12;
-  const lead = compact ? 4 : broad ? 40 : 72, gap = compact ? 5 : broad ? 8 : 10;
-  const handMin = compact ? 78 : broad ? 109 : 110, nextMin = compact ? 48 : 60;
+  // On a phone the wood takes at most a third of the height, so that the board keeps the whole width.
+  const lead = compact ? 4 : broad ? 40 : 56, gap = compact ? 5 : 8;
+  const handMin = compact ? 78 : broad ? 109 : 96, nextMin = compact ? 48 : 52;
   const beam = compact ? 9 : broad ? 2 : 10, table = lead + shut + gap + (broad ? 109 : (cards ? handMin + gap : 0) + nextMin) + foot + line;
   const above = head + shut + over, board = Math.max(8, Math.min(W - edge, 868, H - above - drop - beam - table));
   let spare = Math.max(0, H - above - board - drop - beam - table);
@@ -68,10 +69,10 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, line: numbe
       hand: cards ? box(left, below, w, handH) : none, ...finishBoxes(left, below + (cards ? handH + gap : 0), w, nextMin) };
   } else {
     const handH = cards ? handMin : 0;
-    mine = { bust: box(left + 12, y - 78, 112, 112), power: box(W - left - 188, y - 56, 136, 48), guide: box(left + w - 44, y - 54, 44, 44), log: box(left + 6, y, w - 12, shut + log),
+    mine = { bust: box(left + 12, y - 70, 112, 112), power: box(W - left - 188, y - 52, 136, 48), guide: box(left + w - 44, y - 50, 44, 44), log: box(left + 6, y, w - 12, shut + log),
       hand: cards ? box(left, below, w, handH) : none, ...finishBoxes(left, below + (cards ? handH + gap : 0), w, nextMin) };
   }
-  const t: Table = { top, open: stands ? 0 : (cards && !broad ? mine.wait.y - gap : H - foot) - mine.log.y, stands, shut, row, ...seat, ...mine };
+  const t: Table = { top, open: stands ? 0 : Math.max(shut + 2 * row, (cards && !broad ? mine.wait.y - gap : H - foot) - mine.log.y), stands, shut, row, ...seat, ...mine };
   return { kind: 'stack', form: compact ? 'compact' : 'tall', W, H, board, col: w, gap: 0, opp: head, reader: t.wait.h, own: t.hand.h || 44, fin: t.end.h, railTop: sky, railH: H,
     boardX: (W - board) / 2, boardY, readerY: t.wait.y, handY: t.hand.h ? t.hand.y : t.wait.y, actionY: t.end.y, table: t };
 }

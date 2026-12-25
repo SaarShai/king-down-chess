@@ -127,7 +127,7 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
     label();
   }
   root.addEventListener('click', event => {
-    if ((event.target as Element).closest('button:not(:disabled)')) return;
+    if ((event.target as Element).closest('button')) return; // an arrow at the end of the log is off by now, but the press was its own
     if (open || at !== null) back(); else set(true);
   });
   const keys = (event: KeyboardEvent) => {

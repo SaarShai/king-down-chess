@@ -40,7 +40,7 @@
 .scroll-move .scroll-words { font-weight: 500; }
 .scroll-move:hover { background: #7a4a221f; }
 .scroll-move[aria-current=step] { background: var(--new); }
-.scroll-move[data-later] { opacity: .5; }
+.scroll-move[data-later]:not(:last-child) { opacity: .5; } /* the newest one is the way back */
 :is(.scroll-move, .scroll-step, .scroll-toggle, .scroll-replay):focus-visible { outline: 2px solid #7c1a0d; outline-offset: -3px; }
 .foe-scroll:focus-visible { outline: 3px solid #fff2d8; outline-offset: 3px; }
 .match-scroll[data-open] .scroll-log, .play-game[data-stands] .scroll-log { visibility: visible; }
