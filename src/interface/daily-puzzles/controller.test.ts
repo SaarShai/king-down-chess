@@ -785,6 +785,25 @@ describe('earlier Daily sets', () => {
 });
 
 describe('the strip and the Chronicle', () => {
+  it('says on the last card that a device with a full storage keeps no result', () => {
+    const done = recordSolve(recordSolve(recordSolve(firstState(), day), day), day), next = () => doc.body.querySelector('.kd-daily-next')!.textContent;
+    let full = true;
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { if (full) throw new Error('full'); }, removeItem: () => {} });
+    dailyHistory().save(done);
+    const first = mountDailyPuzzles(host(), () => day);
+    expect(next()).toBe('This device cannot save your result.');
+    first.leave();
+    full = false; // The next visit writes it.
+    const second = mountDailyPuzzles(host(), () => day);
+    expect(next()).toBe('Three new puzzles tomorrow.');
+    second.leave();
+    // A set that ended after midnight offers the new one in place of the line. A lost result still says so.
+    for (const unsaved of [false, true]) {
+      const card = renderPuzzleChronicle(done, { onShare: async () => {}, onHome() {}, next: { label: 'Open Daily #2', open() {} }, unsaved });
+      expect((card.element as unknown as StubNode).querySelector('.kd-daily-next')?.textContent).toBe(unsaved ? 'This device cannot save your result.' : undefined);
+    }
+  });
+
   it('the strip in the pause after a solve keeps the solved seal title, with the seal in wax', () => {
     const s = recordSolve(firstState(), day);
     expect(sealNodes(solvedView(s, 0)).map(n => n.status)).toEqual(['won-clean', 'locked', 'locked']);

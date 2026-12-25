@@ -254,7 +254,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     const next = earlier ? { label: 'Play again', open: playAgain }
       : !preview && result.activeSetNumber !== current ? { label: 'Open Daily #' + current, open: currentSet } : undefined;
     show(renderPuzzleChronicle(result, {
-      ...navigation(), next,
+      ...navigation(), next, unsaved: progress?.unsaved(result.activeSetNumber),
       onShare: async () => {
         const legs = { copied: false, saved: false };
         const done = await shareDailyResult(result, card, defaultShareEnv(legs));
