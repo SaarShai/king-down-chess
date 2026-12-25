@@ -8,7 +8,6 @@ import { levelName, typeName, type GameType, type Level } from './saved';
 import type { storedTrail } from '../learn/trail';
 import { SEAL_COUNT, sealsEarned } from './seals';
 import { loadProgress } from './progress';
-import { lastRivalLine } from './rivals';
 import { sealTable } from './seal-table';
 import { watchDailyProgress } from '../daily-puzzles/home-progress';
 import { valley } from './title/valley';
@@ -22,7 +21,7 @@ import { pieceArt } from './piece-art';
 import { PLAIN_KINGS } from '../../rules/rules';
 import { cardOrder, deadlineLine, gameOrder, type HomeInvite, type PersonGame } from '../people/host/games';
 
-export { storedDailyProgress } from '../daily-puzzles/home-progress';
+export { dailyOpened, storedDailyProgress } from '../daily-puzzles/home-progress';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;
@@ -435,14 +434,13 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
         cast.append(piece);
       }
       quick.append(cast);
-    } else if (!exercise) quick.setAttribute('aria-describedby', 'home-match');
+    } else if (!exercise) quick.setAttribute('aria-description', detail);
     // Halfway through the exercises PLAY still names where it goes (lead and Saar's brief, 24 December).
     if (d.playOpens === 1) quick.querySelector('[data-button-label]')?.append(el('small', 'home-quick-next', 'Beast exercise'));
     quick.prepend(el('span', 'play-gold'));
     newGame.classList.add('table-secondary');
-    newGame.setAttribute('aria-label', text.newGame + ', ' + detail);
-    const match = newGame.querySelector<HTMLElement>('[data-button-label]')!;
-    match.id = 'home-match'; match.textContent = exercise ? text.newGame : detail;
+    // One name on every visit. What it starts with is a description, for a screen reader.
+    newGame.setAttribute('aria-description', detail);
     newGame.append(mark('setup'));
     actions.append(quick, newGame);
     start.append(actions);
@@ -478,10 +476,6 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   if (strip) start.append(secondary);
   if (d.status) start.prepend(el('p', 'home-note', d.status));
   const offer = d.offer(main); if (offer) start.append(offer);
-  if (!hasGame && !offer && !resumeRun && games.every(g => g.state === 'finished')) {
-    const last = lastRivalLine();
-    if (last) start.querySelector('.home-play-actions')?.append(el('p', 'home-rival', last));
-  }
   home.dataset.state = main === newGame ? 'new' : 'saved';
   const { dock } = view;
   const cover = !hasGame && !rows.length && !offer;

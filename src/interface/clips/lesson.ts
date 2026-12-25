@@ -19,7 +19,7 @@ export interface Entry { id: string; name: string }
 const OWN: Record<string, readonly Part[]> = {
   'power/Mercy': [['shelter', 'Your pieces', 'Only pawns can capture your pieces beside your King.'], ['mercy', 'Your King']],
   'power/Darkness': [['darkness', 'Your pawns'], ['dusk', 'Their pawns', 'When they have Darkness, their pawns capture straight ahead, not diagonally.'],
-    ['nightking', 'Your King', 'Your King can also move 2 squares in a line, over an empty square.']],
+    ['nightking', 'Your King', 'Your King can also move 2 empty squares in any direction.']],
   'piece/M': [['maester', 'Any piece'], ['kingswap', 'Your King', 'Both on your first row: it swaps with your King from any distance.']],
 };
 const key = (s: string) => s.replace(/\W/g, '').toLowerCase();
@@ -37,7 +37,7 @@ const LINES: readonly (readonly [icon: string, clip: string, line: string])[] = 
   ['king', 'draw', 'No check, but no move, card or power is possible: a draw.'],
   ['three', 'repeat', 'Same board, same cards, same turn, three times: a draw.'],
   ['fire', 'firewall', 'Firewall: nobody can capture this piece. Checkmate still works.'],
-  ['circle', 'shelter', 'Pale circle beside the King: nobody can capture this piece. With the pawn sign, only a pawn can.'],
+  ['circle', 'shelter', 'Pale ring beside the King: nobody can capture this piece. With a pawn sign, only a pawn can.'],
   ['', 'cards', 'Both players have the same cards. Each works once.'],
   ['', 'free', 'A free card does not use your move.'],
   ['', 'rest', 'You cannot play a locked card now.'],

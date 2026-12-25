@@ -144,7 +144,7 @@ function render(cardError = '') {
   const kingLine = (choice: KingChoice) => `${kingDisplayName(choice.king)} · ${POWER_NAME[choice.power]}`;
   $('kingPowers-count').textContent = o.kingPowers ? kingLine(pick) : '';
   $('setup-king-name').textContent = kingLine(pick);
-  $('setup-king-reason').textContent = setup.king && kingLine(setup.king) !== kingLine(pick) ? panelText.changedKing(kingLine(setup.king), kingLine(pick)) : '';
+  $('setup-king-reason').textContent = setup.king && kingLine(setup.king) !== kingLine(pick) ? `${kingLine(setup.king)} cannot play with cards, so ${kingLine(pick)} does. Turn cards off to get it back.` : '';
   $('setup-power-text').textContent = ruleLine(powerText(pick.power, kingRules));
   // The button is disabled and busy at once (F5). Its words are the owner's items W3 b ('Starting…' after 1 s) and W6 a
   // ('Start game' again while the error and Retry show).

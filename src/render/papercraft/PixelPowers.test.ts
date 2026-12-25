@@ -5,7 +5,7 @@ import { parseKings, POWERS_BALANCED } from '../../rules/rules';
 import { colorOf, type Move, type Position } from '../../rules/engine';
 import { boardStates } from '../effects/states';
 import { cells } from './PixelGrid';
-import { PixelPowers, type Body, type Ground } from './PixelPowers';
+import { PixelLayers, PixelPowers, type Body, type Ground } from './PixelPowers';
 import { SCENES } from './PixelScenes';
 import { FOOT_OFFSET_Z } from './AnimatedPaperPiece';
 import { squareToWorld, TILE_SIZE } from './types';
@@ -142,6 +142,17 @@ describe('PixelPowers', () => {
     expect(o.ticks.size).toBe(0);
   });
 
+  it('takes the ice away with a frozen piece that is captured in the same turn', () => {
+    const o = open('Freeze'), marks = boardStates(o.rules, o.after);
+    o.powers.begin(o.before, o.move, 1);
+    for (let t = 0; t < 660; t += 20) o.tick(20);
+    o.powers.states(marks); o.powers.skip(); o.tick(16);
+    expect(o.count()).toBeGreaterThan(0);
+    o.pieces.get(o.move.to)!.square = -1; // the board marks a dying figure in this way
+    o.powers.paint();
+    expect(o.count()).toBe(0);
+  });
+
   it('drops the promise of a cast whose mark never came', () => {
     const o = open('IceWall');
     o.powers.begin(o.before, o.move, 1);
@@ -185,6 +196,18 @@ describe('PixelPowers', () => {
     }
   });
 
+  it('hides no piece in the still picture of a borrowed walk', () => {
+    vi.useFakeTimers();
+    for (const name of ['Control', 'Mimic']) {
+      const o = open(name), air = vi.spyOn(o.powers.layers, 'air');
+      o.powers.still(o.before, o.move);
+      o.stand(o.after.board);
+      o.powers.paint();
+      expect(o.count(), name).toBeGreaterThan(0);
+      expect(air, name).not.toHaveBeenCalled(); // the spirit flies above every figure, so it must not stand still there
+    }
+  });
+
   it('gives each capture of a chain its own contact', () => {
     const rules = new GameRules({ ...POWERS_BALANCED, hands: [['Control'], ['Control']] } as ConstructorParameters<typeof GameRules>[0]);
     const before = rules.fromFen('4k3/6b1/5n2/4p3/2SN4/8/8/4K3 w - - 0 9'), move = rules.legalMoves(before).find(m => rules.toLan(before, m) === 'Nd4xe5xf6xg7!O')!;
@@ -204,6 +227,54 @@ describe('PixelPowers', () => {
     expect(s.count()).toBe(0);
     expect(s.ticks.size).toBe(0);
     expect(kick.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+
+  it('keeps before before and behind behind, also when the card of a captured figure goes up', () => {
+    const { ground, scene } = stage(), layers = new PixelLayers(ground), at = { x: 0, y: 0, at: { x: 0, y: 0, z: 1 } }, figure = .01, rank = 1.2;
+    layers.start();
+    const high = (step: number) => { layers.near(at, step); return Math.max(...scene.boardGroup.children.map(m => m.position.z === 1 ? m.position.y : -9)); };
+    expect(high(-1)).toBeLessThan(figure);
+    expect(high(-1)).toBeGreaterThan(figure - rank);
+    expect(high(3)).toBeGreaterThan(figure);
+    expect(high(3)).toBeLessThan(figure + rank);
+    layers.rises.push({ x: 0, z: 1, high: 1.4 });
+    expect(high(1)).toBeGreaterThan(1.4);
+    layers.dispose();
+  });
+
+  it('gives a promotion and the end of a Paladin their own moment', () => {
+    for (const kind of ['Promotion', 'Paladin'] as const) {
+      const o = open('Strike'), sq = o.move.from, me = o.pieces.get(sq)!, hit = o.powers.moment(kind, sq, 1)!;
+      for (let t = 0; t < 200; t += 20) o.tick(20);
+      hit(); hit();
+      let seen = 0;
+      for (let t = 0; t < 700; t += 20) { o.tick(20); seen = Math.max(seen, o.count()); }
+      expect(seen, kind).toBeGreaterThan(0);
+      if (kind === 'Paladin') {
+        // He is gone from the picture before the board takes his card away.
+        expect(me.root.visible).toBe(false);
+        me.root.removeFromParent();
+      }
+      for (let t = 0; t < 900; t += 20) o.tick(20);
+      expect(o.count(), kind).toBe(0);
+      expect(o.ticks.size, kind).toBe(0);
+      expect(me.root.visible, kind).toBe(true);
+      expect(o.powers.moment(kind, 40, 1), 'no figure stands there').toBeUndefined();
+    }
+  });
+
+  it('lights the square of the prey when a borrowed shot stays where it is', () => {
+    const rules = new GameRules({ ...POWERS_BALANCED, hands: [['Control'], ['Control']] } as ConstructorParameters<typeof GameRules>[0]);
+    const before = rules.fromFen('4k3/8/8/8/8/1p6/8/AN2K3 w - - 0 9'), move = rules.legalMoves(before).find(m => m.power === 'control' && m.from === m.to && m.captures.length === 1)!;
+    const s = stage(), floor = vi.spyOn(s.powers.layers, 'floor');
+    s.stand(before.board);
+    s.powers.position(rules);
+    s.powers.begin(before, move, 1)!.hit(move.captures[0]);
+    floor.mockClear();
+    s.tick(16);
+    const prey = s.powers.square(move.captures[0]), shooter = s.powers.square(move.from);
+    expect(floor.mock.calls.some(([at]) => at.x === prey.x && at.y === prey.y)).toBe(true);
+    expect(floor.mock.calls.some(([at]) => at.x === shooter.x && at.y === shooter.y && s.powers.layers.rises.length === 0)).toBe(false);
   });
 
   it('starts no second step of a March after a tap', async () => {

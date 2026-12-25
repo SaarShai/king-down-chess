@@ -22,7 +22,7 @@ const session = () => ({
   user: {
     id: UID, aud: 'authenticated', role: 'authenticated', email: 'ada@example.com', created_at: '2026-10-03T00:00:00Z',
     app_metadata: { provider: 'google', providers: ['google'] },
-    user_metadata: { full_name: 'Ada Lovelace', avatar_url: 'https://avatars.example/ada.png' },
+    user_metadata: { full_name: 'Ada Lovelace', avatar_url: 'https://lh3.googleusercontent.com/a/ada' },
   },
 });
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -51,7 +51,7 @@ async function open({ query = '', stored = null, row = null, down = false, phone
   const server = { row, requests: [], errors: null, scripts: [], phone };
   // The check site has no API. The launch preview answers 404 there; a closed status is what a closed API gives.
   await ctx.route(url => url.pathname === '/api/status', r => r.fulfill({ json: { account_access: 'closed', valid_for_ms: 0 } }));
-  await ctx.route('https://avatars.example/**', r => r.fulfill({ contentType: 'image/png', body: PNG }));
+  await ctx.route('https://lh3.googleusercontent.com/**', r => r.fulfill({ contentType: 'image/png', body: PNG }));
   await ctx.route(`${SUPABASE}/**`, async r => {
     const req = r.request(), url = new URL(req.url());
     server.requests.push({ method: req.method(), path: url.pathname, url, headers: req.headers(), body: req.postData(), t: Date.now() });

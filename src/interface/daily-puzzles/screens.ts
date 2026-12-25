@@ -5,7 +5,8 @@
 import './daily-puzzles.css';
 import { puzzleSheet, vignette } from '../play/journey';
 import { cardArt } from '../play/piece-art';
-import { button, setButtonState } from '../ui/kit.js';
+import { button, closeX, setButtonState } from '../ui/kit.js';
+import { text } from '../play/texts';
 import { heartLost } from '../motion/screens';
 import { SHARE_DONE } from '../gauntlet/chronicle';
 import { el, heartsLabel, trapTab, viewId, type BattleStatus, type GauntletView, type ShareOutcome } from '../gauntlet/view-types';
@@ -19,7 +20,7 @@ const ELEMENT: Readonly<Record<PuzzleCategory, string>> = {
 export const elementOf = (p: TacticPuzzle): string => ELEMENT[p.category];
 /** "Seal I · Warm-up". */
 export const sealName = (index: number): string => `Seal ${SEAL_NUMERALS[index]} · ${SEAL_TITLES[index]}`;
-export const RETRY_AT_ZERO = 'You can keep trying at zero hearts.';
+export const RETRY_AT_ZERO = 'No hearts left? You can still try.';
 
 export interface SealNode { index: number; status: BattleStatus; label: string }
 /** The three seals: gold for a clean solve, teal after a retry, a ring for the puzzle in play. */
@@ -119,7 +120,8 @@ interface DailyLinks {
   earlier?: boolean;
 }
 
-function links(foot: HTMLElement, primary: HTMLButtonElement, home: () => void, earlier?: () => void, next?: NextSet) {
+/** The actions of a sheet. Its way out is the round X in the corner, `close`: the last stop of the Tab key. */
+function links(foot: HTMLElement, primary: HTMLButtonElement, close: HTMLButtonElement, earlier?: () => void, next?: NextSet) {
   const controls = [primary];
   if (next) {
     const again = button(next.label, { onPress: next.open });
@@ -130,24 +132,22 @@ function links(foot: HTMLElement, primary: HTMLButtonElement, home: () => void, 
     foot.classList.add('kd-daily-links');
     controls.push(button('Earlier sets', { onPress: earlier }));
   }
-  controls.push(button('Home', { onPress: home }));
   foot.append(...controls);
-  return controls;
+  return [...controls, close];
 }
 
 // ---------------------------------------------------------------- the Start folio
 
 export interface PuzzleStartModel { state: DailyPuzzleState; puzzles: readonly TacticPuzzle[] }
-export interface PuzzleStartView { heading: string; tag: string; guidance: string; action: string; day: string; stops: { seal: string; element: string; name: string; status: BattleStatus }[] }
+export interface PuzzleStartView { heading: string; guidance: string; action: string; day: string; stops: { seal: string; element: string; name: string; status: BattleStatus }[] }
 
 export function puzzleStartView({ state, puzzles }: PuzzleStartModel): PuzzleStartView {
   const begun = state.puzzleIndex > 0 || state.missed;
   const nodes = sealNodes(state);
   return {
     heading: 'Daily Puzzles',
-    tag: 'Set ' + state.activeSetNumber,
     day: setDayLabel(state.activeSetNumber),
-    guidance: `A wrong move costs a heart. ${RETRY_AT_ZERO}`,
+    guidance: state.heartsLeft ? 'A wrong move costs a heart.' : RETRY_AT_ZERO,
     action: begun ? `Continue · Puzzle ${state.puzzleIndex + 1}` : 'Start',
     stops: puzzles.map((p, i) => ({ seal: sealName(i), element: elementOf(p), name: p.title, status: nodes[i].status })),
   };
@@ -165,8 +165,8 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: DailyLinks &
     const title = el('h2', 'kd-gauntlet-title', actions.earlier ? 'Daily #' + next.state.activeSetNumber : view.heading);
     title.id = titleId;
     title.tabIndex = -1;
-    head.append(title, el('span', 'kd-gauntlet-tag', actions.earlier ? setDateLabel(next.state.activeSetNumber) : view.tag));
-    if (!actions.earlier) head.append(el('span', 'kd-daily-day', view.day));
+    const close = closeX(text.close, actions.onBack);
+    head.append(title, el('span', 'kd-daily-day', actions.earlier ? setDateLabel(next.state.activeSetNumber) : view.day), close);
     const trail = el('ol', `kd-gauntlet-trail kd-daily-trail ${actions.onPick ? 'kd-daily-trail-preview' : 'kd-daily-trail-progress'}`);
     trail.setAttribute('aria-label', 'The three puzzles');
     const picks: HTMLButtonElement[] = [];
@@ -185,29 +185,28 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: DailyLinks &
         piece.addEventListener('error', () => { piece.src = small; }, { once: true });
         piece.src = cardArt('/ui/cards/back.webp');
       }
-      const subject = el('span', 'kd-gauntlet-trail-title', stop.element), name = el('span', 'kd-daily-trail-name', stop.name);
       if (actions.onPick) {
         const pick = el('button', 'kd-daily-trail-pick');
         pick.type = 'button';
         pick.setAttribute('aria-label', `Open ${stop.seal}: ${stop.element}, ${stop.name}`);
         pick.addEventListener('click', () => actions.onPick!(i as 0 | 1 | 2));
-        pick.append(seal, piece, tier, subject, name);
+        pick.append(seal, piece, tier);
         item.append(pick);
         picks.push(pick);
       } else {
         if (stop.status === 'current') item.setAttribute('aria-current', 'step');
         item.setAttribute('aria-label', sealNodes(next.state)[i].label + ', ' + stop.element + ', ' + stop.name);
-        item.append(seal, piece, tier, subject, name);
+        item.append(seal, piece, tier);
       }
       trail.append(item);
     });
     const hearts = el('p', 'kd-daily-hearts-line');
-    hearts.append(heartRow(next.state.heartsLeft), el('span', '', heartsLabel(next.state.heartsLeft, SET_HEARTS)));
+    hearts.append(heartRow(next.state.heartsLeft), el('span', '', view.guidance));
     const foot = el('footer', 'kd-gauntlet-actions');
     first = button(view.action, { kind: 'main', onPress: () => actions.onBegin() });
     first.classList.add('kd-gauntlet-primary');
-    controls = [...picks, ...links(foot, first, actions.onBack, actions.onEarlier)];
-    root.replaceChildren(head, trail, hearts, el('p', 'kd-gauntlet-lead', view.guidance), foot);
+    controls = [...picks, ...links(foot, first, close, actions.onEarlier)];
+    root.replaceChildren(head, trail, hearts, foot);
   };
   const back = actions.earlier && actions.onEarlier || actions.onBack;
   const stopKeys = sheetKeys(scrim, () => controls, back);
@@ -237,7 +236,7 @@ export function shareStatus(report: ShareReport | null): string {
   return '';
 }
 
-export function puzzleChronicleView(s: DailyPuzzleState): PuzzleChronicleView {
+export function puzzleChronicleView(s: DailyPuzzleState, unsaved = false): PuzzleChronicleView {
   const clean = s.results.filter(r => r === 'clean').length;
   return {
     heading: `Daily #${s.activeSetNumber} Complete!`,
@@ -245,7 +244,7 @@ export function puzzleChronicleView(s: DailyPuzzleState): PuzzleChronicleView {
     cleared: `${s.results.length}/3 puzzles`,
     clean: `${clean} of 3 clean`,
     streak: streakLabel(s),
-    next: 'Three new puzzles tomorrow.',
+    next: unsaved ? 'This device cannot save your result.' : 'Three new puzzles tomorrow.',
     stats: [
       { term: 'Puzzles', value: `${s.results.length}/3`, label: `${s.results.length} of 3 puzzles solved` },
       { term: 'First try', value: `${clean}/3`, label: `${clean} of 3 clean` },
@@ -259,7 +258,7 @@ export function puzzleChronicleView(s: DailyPuzzleState): PuzzleChronicleView {
  * The Chronicle. `cheer` is the line of the last puzzle when the run completes now: the Chronicle shows it, so no
  * toast stays under the sheet. A Chronicle that opens again later has no cheer.
  */
-export function renderPuzzleChronicle(s: DailyPuzzleState, actions: DailyLinks & { onShare(): Promise<ShareReport | void>; onHome(): void; next?: NextSet }, cheer?: string): GauntletView<DailyPuzzleState> {
+export function renderPuzzleChronicle(s: DailyPuzzleState, actions: DailyLinks & { onShare(): Promise<ShareReport | void>; onHome(): void; next?: NextSet; unsaved?: boolean }, cheer?: string): GauntletView<DailyPuzzleState> {
   const scrim = el('dialog', 'kd-gauntlet-scrim kd-daily-scrim');
   const sheet = el('div', 'kd-gauntlet-chronicle kd-gauntlet-folio kd-daily-chronicle');
   const titleId = viewId('kd-daily-chronicle-title');
@@ -284,7 +283,7 @@ export function renderPuzzleChronicle(s: DailyPuzzleState, actions: DailyLinks &
     if (node.isConnected && !sheet.contains(document.activeElement)) node.focus({ preventScroll: true });
   };
   const draw = (state: DailyPuzzleState) => {
-    const view = puzzleChronicleView(state);
+    const view = puzzleChronicleView(state, actions.unsaved);
     sheet.dataset.status = 'won';
     const title = el('h2', 'kd-gauntlet-title kd-gauntlet-chronicle-title', view.heading);
     title.id = titleId;
@@ -314,14 +313,15 @@ export function renderPuzzleChronicle(s: DailyPuzzleState, actions: DailyLinks &
     const foot = el('footer', 'kd-gauntlet-actions');
     share = button('Share result', { kind: 'main', onPress: () => { void runShare(); } });
     share.classList.add('kd-gauntlet-primary');
-    controls = links(foot, share, actions.onHome, actions.onEarlier, actions.next);
+    const close = closeX(text.close, actions.onHome);
+    controls = links(foot, share, close, actions.onEarlier, actions.next);
     status.textContent = '';
     const parts: HTMLElement[] = [el('p', 'kd-gauntlet-tag', view.tag), title];
     if (cheer) parts.push(el('p', 'kd-daily-cheer', cheer));
     parts.push(seals, stats);
     if (!actions.earlier && view.streak) parts.push(extras);
-    if (!actions.next) parts.push(el('p', 'kd-gauntlet-lead kd-daily-next', view.next));
-    sheet.replaceChildren(...parts, foot, status);
+    if (!actions.next || actions.unsaved) parts.push(el('p', 'kd-gauntlet-lead kd-daily-next', view.next));
+    sheet.replaceChildren(close, ...parts, foot, status);
   };
   const back = actions.earlier && actions.onEarlier || actions.onHome;
   const stopKeys = sheetKeys(scrim, () => controls, back);

@@ -237,6 +237,13 @@ export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, fli
     const [x, y] = corner(square), wash = lastMoveWash(square, opacity), s = 0.94 * pxPerTile;
     fill(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, s, r, wash.fill, wash.alpha);
     if (outline) { g.strokeStyle = INK; g.lineWidth = inkW; g.strokeRect(x + 0.06 * pxPerTile, y + 0.06 * pxPerTile, 0.88 * pxPerTile, 0.88 * pxPerTile); }
+    // The drawn board: a thin dark line, for amber alone is lost on the orange stones. One block thick, on whole pixels:
+    // a soft edge would mix with the amber and turn into another ink (inBlocks).
+    else if (drawn) {
+      const w = Math.ceil(pxPerTile / 36), n = Math.round(0.94 * pxPerTile), a = Math.round(x + 0.03 * pxPerTile), b = Math.round(y + 0.03 * pxPerTile);
+      g.fillStyle = HARD;
+      g.fillRect(a, b, n, w); g.fillRect(a, b + n - w, n, w); g.fillRect(a, b, w, n); g.fillRect(a + n - w, b, w, n);
+    }
   }
   for (const square of marks.hits ?? []) {
     const [cx, cy] = at(square);

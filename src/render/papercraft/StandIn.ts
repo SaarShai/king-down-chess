@@ -4,17 +4,22 @@
 import type { RuntimeBank } from '../painted/character-runtime.mjs';
 import type { SpriteTextureCache } from './AnimatedPaperPiece';
 
-// undefined: not decoded yet. null: this browser cannot decode it.
-let sheet: HTMLImageElement | null | undefined, decoding: Promise<void> | undefined, cells: Record<string, readonly number[]> = {};
-/** Load and decode the small sheet once. A Paper page asks for it beside the board code (play/main.ts, warmStyleCode). */
-export function smallFigures(): Promise<void> {
-  return decoding ??= (async () => {
-    const small = await import('./small-figures'), image = new Image();
-    image.src = small.SMALL_SHEET;
-    await image.decode();
-    sheet = image; cells = small.SMALL_CELLS;
-  })().catch(() => { sheet = null; decoding = undefined; });
-}
+// undefined: still on its way. null: lost, or late by more than SOON_MS; the letters stand there until it comes.
+let sheet: HTMLImageElement | null | undefined, coming: Promise<void> | undefined, soon: Promise<void> | undefined, cells: Record<string, readonly number[]> = {};
+const SOON_MS = 1000;
+/** Load and decode the small sheet once. A Paper page asks for it beside the board code (play/main.ts, warmStyleCode).
+ *  The next card asks again for a lost one. */
+const load = () => coming ??= (async () => {
+  const small = await import('./small-figures'), image = new Image();
+  image.src = small.SMALL_SHEET;
+  await image.decode();
+  sheet = image; cells = small.SMALL_CELLS;
+})().catch(() => { sheet = null; coming = soon = undefined; });
+/** Ends when the sheet is here, is lost, or is late. A line can hold one file for ever, so a board does not wait for it. */
+export const smallFigures = () => soon ??= new Promise<void>(done => {
+  const late = setTimeout(() => { sheet ??= null; done(); }, SOON_MS);
+  void load().then(() => { clearTimeout(late); done(); });
+});
 
 /** The same light and dark letter discs as Painted, available even without a single image. */
 function disc(letter: string, dark: boolean) {
@@ -40,7 +45,7 @@ function cut(image: HTMLImageElement, [x, y, w, h]: readonly number[]) {
 export async function standBehind(picture: HTMLImageElement, name: string) {
   const loaded = () => picture.complete && picture.naturalWidth > 0;
   if (loaded()) return;
-  await smallFigures();
+  await load();
   const cell = cells[name];
   if (!cell || !sheet || loaded()) return;
   picture.style.backgroundImage = `url(${cut(sheet, cell).toDataURL()})`;
@@ -77,6 +82,7 @@ export function figureStills(cache: SpriteTextureCache, wake: () => void) {
         frames: [{ url: token, timeMs: 0 }],
       };
       let standing: RuntimeBank | undefined;
+      if (!sheet) void load().then(() => { if (!disposed) wake(); });   // a late sheet takes the place of the letters
       return {
         url,
         ask: () => ask(url),

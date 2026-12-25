@@ -26,7 +26,7 @@ function screen({ online = false, free = false, end = 'playing', clock = null as
     draft: { canFinish: true, position: {}, commit: () => { game.status = end; return [{}]; } },
     drama: { committed: noop, handOver: noop },
     game, board: undefined, trySpotlight: null, matchIsNew: undefined, skipBoard: noop, turnText: noop, turnActions: noop, clearChoice: noop, save: noop, firstMatch: () => false,
-    showResult: noop, finalCheckCue: noop, reply: async () => {}, announce: noop, text: { sent: '' }, coach: null,
+    scroll: undefined, showResult: noop, finalCheckCue: noop, reply: async () => {}, announce: noop, text: { sent: '' }, coach: null,
   };
   runInNewContext(page, scope, { filename: filename.pathname });
   return { scope, seal, cancel, plate, edgeLight, finish: scope.finish as () => Promise<void>, passTurn: scope.passTurn as (out: boolean, sealed?: boolean) => void };

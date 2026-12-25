@@ -8,15 +8,21 @@ export function attackSquares(rules: GameRules, board: Uint8Array, from: number)
   const squares = new Set<number>();
   if (!board[from]) return squares;
   const side = colorOf(board[from]), target = piece(N, side ? 0 : 1);
-  const probe = board.slice(), moves: Move[] = [];
+  const probe = board.slice(), moves: Move[] = [], king = board.indexOf(piece(K, side ? 0 : 1));
+  const captured = (to: number) => { moves.length = 0; rules.genPiece(probe, from, 'attacks', moves); return moves.some(m => m.captures.includes(to)); };
   // genPiece reports captures only. Put an ordinary target on one empty or friendly square at a time.
   // Keep actual opposing pieces in place so a Guard or King retains its capture restrictions.
   for (let to = 0; to < board.length; to++) {
     if (to === from) continue;
-    if (!board[to] || colorOf(board[to]) === side) probe[to] = target;
-    moves.length = 0;
-    rules.genPiece(probe, from, 'attacks', moves);
-    if (moves.some(m => m.captures.includes(to))) squares.add(to);
+    const free = !board[to] || colorOf(board[to]) === side;
+    if (free) probe[to] = target;
+    if (captured(to)) squares.add(to);
+    // Beside a Mercy or Holy Light King an ordinary piece is safe, but the King himself is not: ask for him on that square.
+    else if (free && king >= 0 && Math.max(Math.abs((to & 7) - (king & 7)), Math.abs((to >> 3) - (king >> 3))) === 1) {
+      probe[to] = board[king]; probe[king] = target;
+      if (captured(to)) squares.add(to);
+      probe[king] = board[king];
+    }
     probe[to] = board[to];
   }
   return squares;

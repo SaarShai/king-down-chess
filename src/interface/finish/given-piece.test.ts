@@ -24,7 +24,7 @@ function scene(piece: typeof TRY_PIECES[number]) {
     fault: null, onlineActive: false, arrangement: undefined, player: 0, game, cells: [], selected: given, inspected: null, notice: '', choice: [],
     draft: { length: 0, chain: false, open: true, armed: null, position: game.pos, now: game.pos, previewMove: null, at: () => [], options: () => [{}] },
     colorOf,
-    saveBlocked: () => false, armedResource: () => null, refusalReason: () => null, isDirect: () => false, freezeArmed: () => false,
+    saveBlocked: () => false, armedResource: () => null, refusalReason: () => null, isDirect: () => false, freezeArmed: () => false, hitAgain: () => false,
   };
   const scope = new Proxy(at, {
     has: (own, key) => typeof key === 'string' && (key in own || !(key in globalThis)),

@@ -296,13 +296,13 @@ export const SACRIFICE_HIT = { hitStopMs: FEEL_PORT.paladin.sacHitStopMs, thump:
 export const KING_LAND = { thump: 0.75, dip: 0.036 } as const;
 const CARD_VFX: ReadonlySet<string> = new Set(Object.values(CARD_PAPER_TIMELINE));
 
-/** WebGL2 is there (the papercraft board needs it); false in Node and on old GPUs. */
-export function webgl2Available(doc: Document | undefined = globalThis.document): boolean {
+/** WebGL2 is there (the papercraft board needs it), with textures of `size` pixels; false in Node and on old GPUs. */
+export function webgl2Available(doc: Document | undefined = globalThis.document, size = 0): boolean {
   if (!doc) return false;
   try {
-    const gl = doc.createElement('canvas').getContext('webgl2');
+    const gl = doc.createElement('canvas').getContext('webgl2'), fits = !!gl && (!size || gl.getParameter(gl.MAX_TEXTURE_SIZE) >= size);
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    return !!gl;
+    return fits;
   } catch { return false; }
 }
 
@@ -318,7 +318,8 @@ const ease = feelEase(FEEL.pickup.travelEase);
 
 /** Mount the papercraft board in element. Throws when WebGL2 is not available (the caller falls back to PaintedView). */
 export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: PapercraftBoardOptions = {}): Board {
-  if (!webgl2Available(element.ownerDocument)) throw new Error('WebGL2 is not available for the papercraft board.');
+  // Firefox with its fingerprint protection has textures of 2048 pixels at most. The Pixel sheet is higher, so its flat board opens there.
+  if (!webgl2Available(element.ownerDocument, options.figures?.size)) throw new Error('WebGL2 is not available for the papercraft board.');
   const page = element.ownerDocument;
   let reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let pace: Pace = 'normal';
@@ -692,6 +693,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const pins = new Set<string>();
     try {
       const make = style === 'pixel' ? await pixelFactory() : undefined;
+      if (make && make.size > scene.renderer.capabilities.maxTextureSize) return false;
       if (!make) {
         // Play may finish while the pictures decode, including a promotion.
         for (;;) {
@@ -1041,10 +1043,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   /** The 3-beat accordion: the card folds, its art changes to the new piece at the fold, it pops open with a gold burst. */
   async function promote(card: Card | undefined, square: number, value: number, live: () => boolean, reveal?: () => void, speed = factor()): Promise<void> {
     if (!card || !motionOn() || reduced || !live()) return;
-    card.piece.setLean(0.95, 0); card.piece.setLift(TILE_SIZE * 0.12);
+    // On the Pixel board the pawn turns to light in place of a fold.
+    const crowned = reveal ? undefined : pixels?.powers.moment('Promotion', square, speed);
+    if (!pixels) { card.piece.setLean(0.95, 0); card.piece.setLift(TILE_SIZE * 0.12); }
     await wait(TIMING.promoteFold * speed);
     if (!live()) return;
-    card.piece.setLean(1.1, 0);
+    if (!pixels) card.piece.setLean(1.1, 0);
     await wait(TIMING.promoteSwap * speed);
     if (!live() || !value) return;
     // The art swap: the new piece's card replaces the folded one on its square, and pops open on its hinge.
@@ -1055,6 +1059,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     cards.set(square, next);
     if (!reveal) cues.promote();
     if (reveal) reveal();
+    else if (crowned) crowned();
     else vfx.play(PROMOTE_STAR.id, { toSquare: square, victim: next.piece, delayMs: Math.max(0, TIMING.promotePop * speed - 260) });
     await wait(TIMING.promotePop * speed);
   }
@@ -1378,7 +1383,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         // The Paladin gives itself up: its own cue (in place of a second hit), a sun halo, a soft held frame and thump.
         cues.paladinSacrifice(); sound.contact(true);
         if (fx() && mover.piece.square === action.to) {
-          juice('paladin-sacrifice', { toSquare: action.to, victim: mover.piece, pace: factor() * SACRIFICE_PACE });
+          const rises = pixels?.powers.moment('Paladin', action.to, factor() * SACRIFICE_PACE);
+          if (rises) rises();
+          else juice('paladin-sacrifice', { toSquare: action.to, victim: mover.piece, pace: factor() * SACRIFICE_PACE });
           others.push(foldAway(mover, impact(SACRIFICE_HIT.hitStopMs, SACRIFICE_HIT.thump)));
         }
       }
@@ -1393,7 +1400,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
    * dust veil and his own flourish), rebounds and rests. Behind the thick veil his card becomes his painted lying figure.
    * Every beat runs in the card's own tick, so the slam, the sound and the dust share one frame. He stays down (layFallen).
    */
-  function crown(square: number, act: CrownAct, wait = 0, still = false) {
+  function crown(square: number, act: CrownAct | 'rise', wait = 0, still = false) {
+    // He plays on. A mark that stays would put him down again at the next redraw of this position.
+    if (act === 'rise') { yielded = null; pixels?.cancel(); return; }
     const card = cards.get(square);
     if (act === 'yield') {
       if (atKnee() || !position) return;
@@ -1566,15 +1575,16 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     setFigures,
     async ready() {
       const urls = [...cards.values()].map(c => c.standIn?.url ?? c.piece.currentBank?.frames[0].url).filter((u): u is string => !!u && !u.startsWith('symbol:'));
-      // Every figure can be read as soon as the small sheet is decoded. A good line brings the stills in the same moment.
+      // Every figure can be read as soon as the small sheet is decoded; without it the letters stand there (StandIn.ts).
+      // A good line brings the stills in the same moment.
       const asked = Promise.allSettled(urls.map(u => cache.load(u, { figure: true })));
-      if (!pixels) await wait(smallFigures(), 1000);
+      if (!pixels) await wait(smallFigures());
       await wait(asked, STILLS_MS);
       if (disposed || contextLost) throw new Error('WebGL context lost before first papercraft frame.');
-      // Draw what has come by now before the page shows the board.
-      const drawn = scene.stats.draws;
-      scene.requestRender();
-      for (let i = 0; i < 30 && scene.stats.draws === drawn && !disposed && !contextLost; i++) await frame();
+      // Draw what has come by now before the page shows the board. With the sheet of Pixel the first picture of a slow phone
+      // comes 0.1 s after its draw, and the page stood there without a board: the second draw follows it.
+      const drawn = scene.stats.draws + (pixels ? 2 : 1);
+      for (let i = 0; i < 30 && scene.stats.draws < drawn && !disposed && !contextLost; i++) { scene.requestRender(); await frame(); }
       if (contextLost || (!disposed && scene.stats.draws === 0)) { endIntro(); throw new Error('Papercraft board failed to draw its first frame.'); }
       if (!disposed) pixels?.prepare(marks);
       if (!disposed) seatTimer = setTimeout(seat, SEAT_MS);
@@ -1698,6 +1708,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     resume() { scene.setPaused(false); scene.requestRender(); },
     setSymbols(next) {
       muster.finish?.();
+      if (busy) finish(); // a running capture would leave its new card on the board
       releasePose();
       symbols = next && symbolSet(next);
       scene.pixels = symbols ? undefined : pixels;

@@ -60,7 +60,7 @@ export interface Cast {
 interface Cover { kind: CoverKind; owner: number; sq: number; body: Body; born: number; free?: number; sure: boolean; pawn?: boolean }
 
 const drawn = (piece: PaperPieceHandle | undefined): Body | undefined => piece && 'foot' in piece && 'frame' in piece ? piece as Body : undefined;
-const COVERS: Partial<Record<StateKind, CoverKind>> = { freeze: 'freeze', ward: 'ward', firewall: 'firewall', 'holy-light': 'light', mercy: 'light' };
+const COVERS: Partial<Record<StateKind, CoverKind>> = { freeze: 'freeze', ward: 'ward', firewall: 'firewall', 'holy-light': 'holy', mercy: 'light' };
 const STRAIGHT = { x: 0, z: 0 };
 /** How long a cover needs to go. */
 export const MELT_MS = 300;
@@ -71,6 +71,8 @@ export class PixelLayers {
   private readonly sky: PixelInk;
   private readonly depths: PixelInk[] = [];
   private used: { ink: PixelInk; key: number }[] = [];
+  /** The squares of this frame on which a captured figure falls, and how high its card is in the order of drawing. */
+  readonly rises: { x: number; z: number; high: number }[] = [];
 
   constructor(private readonly stage: Ground) {
     this.ground = this.add(2.95);
@@ -83,6 +85,7 @@ export class PixelLayers {
   }
   start(): void {
     this.used = [];
+    this.rises.length = 0;
     this.ground.start(this.stage.zoom);
     this.sky.start(this.stage.zoom);
   }
@@ -91,9 +94,11 @@ export class PixelLayers {
   /** Over every figure. */
   air(at: Spot): PixelInk { return this.sky.at(at.x, at.y); }
   /** Just before (or, with a negative step, just behind) whoever stands there. A nearer figure still covers it.
-   * The figures sort by the middle of their cards, .8 to 1.3 above the stone. One rank is worth more than that. */
+   * A figure sorts by its foot, and one rank is worth 1.2 of height, so a small step to each side stays in its own rank.
+   * Only the card of a captured figure goes up in its fall: what stands before it goes up as well. */
   near(at: Spot, step = 1): PixelInk {
-    const high = at.at.y + (step > 0 ? 1.4 : .6) + step * .02, key = Math.round(at.at.z * 1e3) * 1e4 + Math.round(high * 1e3);
+    const rise = step > 0 ? this.rises.find(r => Math.abs(r.x - at.at.x) < .1 && Math.abs(r.z - at.at.z) < .1)?.high ?? 0 : -.55;
+    const high = at.at.y + .4 + rise + step * .02, key = Math.round(at.at.z * 1e3) * 1e4 + Math.round(high * 1e3);
     let row = this.used.find(r => r.key === key);
     if (!row) {
       const ink = this.depths[this.used.length] ??= this.add(3);
@@ -175,6 +180,18 @@ export class PixelPowers implements PixelMagic {
     this.hush = setTimeout(() => { this.casts.delete(cast); this.stage.scene.requestRender(); }, 900);
   }
   private hush?: ReturnType<typeof setTimeout>;
+  moment(kind: 'Promotion' | 'Paladin', square: number, pace: number): (() => void) | undefined {
+    const me = this.at(square), scene = SCENES[kind]!;
+    if (!me) return;
+    const { x, y, z } = me.root.position;
+    const cast: Cast = {
+      id: kind, move: { from: square, to: square, captures: [] }, index: 0, scene, t: 0, h: -1, u: 0, from: square, to: square, target: square, me,
+      trail: [{ at: { x, y, z }, t: 0, frame: me.frame, left: me.foot.w < 0 }], gap: 9, few: this.few,
+    };
+    this.casts.add(cast);
+    this.run(pace);
+    return () => { if (cast.h < 0) { cast.h = 0; scene.land?.(cast, this.stage.scene); } };
+  }
 
   private read(before: Position, move: Move): Cast | undefined {
     const rules = this.context, { scene } = this.stage;
@@ -189,7 +206,9 @@ export class PixelPowers implements PixelMagic {
     if (move.drop === undefined && !me) return; // a symbol
     return {
       id: name.id, move, index: name.index, scene: plan, t: 0, h: -1, u: 0,
-      from: move.from, to: move.to, target: touch ? move.captures[0] : move.to,
+      from: move.from, to: move.to,
+      // A figure that shoots stays where it is: the hit is on the square of its prey.
+      target: move.to === move.from && move.captures.length === 1 ? move.captures[0] : move.to,
       me, victim: body(move.captures[0]), other: move.swap || name.id === 'Freeze' ? body(move.to) : undefined, king: body(king), lender: body(lent),
       hand: rules.rules.hands[before.turn].length ? undefined : body(king),
       trail: [], gap: plan.gap ?? 9, few: this.few,
@@ -300,22 +319,29 @@ export class PixelPowers implements PixelMagic {
   at(sq: number): Body | undefined { return drawn(this.stage.scene.getPiece(sq)); }
   /** Every drawn figure on the board. */
   *bodies(): Iterable<Body> { for (let sq = 0; sq < 64; sq++) { const body = this.at(sq); if (body) yield body; } }
-  /** Leave the figure itself out of this frame: the power draws it. */
-  mask(body: Body): void { body.cardMesh.visible = false; this.masked.add(body); }
+  /** Leave the figure itself out of this frame: the power draws it. `whole`: its shade too. */
+  mask(body: Body, whole = false): void { body.cardMesh.visible = false; body.root.visible = !whole; this.masked.add(body); }
   private readonly masked = new Set<Body>();
 
   paint(): void {
-    for (const body of this.masked) body.cardMesh.visible = true;
+    for (const body of this.masked) body.cardMesh.visible = body.root.visible = true;
     this.masked.clear();
     if (!this.casts.size && !this.covers.length && !this.layers.visible) return;
     this.stage.project();
     this.layers.start();
-    for (const c of this.covers) if (c.born >= 0 && c.body.root.parent) coverOn(this, c.kind, c.body, c.born, c.free ?? -1, c.pawn);
+    for (const c of this.covers) if (c.born >= 0 && c.body.square >= 0 && c.body.root.parent) coverOn(this, c.kind, c.body, c.born, c.free ?? -1, c.pawn);
     for (const cast of this.casts) {
       if (cast.over) this.after(cast);
+      if (cast.victim && cast.h >= 0) this.rise(cast.victim, this.square(cast.target).at);
       cast.scene.draw(cast, this);
     }
     this.layers.finish();
+  }
+  private rise(body: Body, { x, y, z }: Spot['at']): void {
+    const { transform, scratch } = this.stage, deep = (high: number) => scratch.set(x, y + high, z).applyMatrix4(transform).z, foot = deep(0), step = deep(1) - foot;
+    body.cardMesh.updateWorldMatrix(true, false);
+    const card = scratch.setFromMatrixPosition(body.cardMesh.matrixWorld).applyMatrix4(transform).z;
+    this.layers.rises.push({ x, z, high: step ? Math.max(0, (card - foot) / step) : 0 });
   }
   /** A still picture: the board has set new figures for the end of the move, and the captured one is gone. */
   private after(cast: Cast): void {

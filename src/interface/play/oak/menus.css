@@ -171,7 +171,7 @@
   }
   @media (min-width: 930px) and (min-height: 560px) {
     .setup-table .setup-controls {
-      height: auto; align-self: center;
+      height: auto;
     }
     .setup-table .setup-controls::before {
       inset: -26px -30px;
@@ -425,7 +425,6 @@
   /* sheet heads: the round or brass button stands clear of the corner */
   @media (max-width: 599px) {
     :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head) > :is(.kd-x, .kd-button):last-child { margin-inline-end: 8px; }
-    .setup-sheet .panel-head > .kd-button[data-kind=main]:last-child { margin-inline-end: 14px; margin-block-start: 4px; }
   }
 
   /* the game list: a groove between one game and the next */

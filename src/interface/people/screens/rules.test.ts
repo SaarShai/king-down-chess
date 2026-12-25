@@ -63,7 +63,7 @@ it('saves the next ready name with no message when another player took the name,
 it('gives one line for each refusal of a link or an invite', () => {
   const refuse = (code: string, message = '') => new OnlineError(code as never, 409, message);
   expect(inviteProblem(refuse('OPEN_INVITE_LIMIT'), null)).toBe(personText.openLimit);
-  expect(inviteProblem(refuse('FRIEND_INVITE_LIMIT'), 'dana-r')).toBe('You sent dana-r 2 invites. Wait until dana-r accepts one.');
+  expect(inviteProblem(refuse('FRIEND_INVITE_LIMIT'), 'dana-r')).toBe('You sent dana-r 2 invites. Cancel one, or wait.');
   expect(inviteProblem(refuse('FRIEND_GAME_LIMIT', INVITE_NOTICES.gameLimit(6, 'dana-r')), 'dana-r')).toBe('You have 6 games with dana-r. Finish one of them first.');
   expect(inviteProblem(new OnlineError('FORBIDDEN', 403, INVITE_NOTICES.permission), 'dana-r')).toBe('dana-r does not take invites now.');
   expect(inviteProblem(new OnlineError('NOT_FOUND', 404, INVITE_NOTICES.notFound), 'zz')).toBe(personText.none);
@@ -76,9 +76,10 @@ it('gives one line for each refusal of a link or an invite', () => {
   expect(limitCount(faultOf(refuse('FRIEND_GAME_LIMIT', 'other words')))).toBe(5);
 });
 
-it('says the email code faults as the old form does', () => {
+it('says the email code faults as the old form does, but a refused send names another way to sign in', () => {
   expect(emailProblem({ code: 'user_banned', status: 403 }, true)).toBe(signInText.suspended);
   expect(emailProblem({ status: 429 }, false)).toBe(signInText.tooMany);
+  expect(emailProblem({ status: 429 }, true)).toBe('No code was sent. Try again later, or continue with Google.');
   expect(emailProblem(new TypeError('Failed to fetch'), true)).toBe(signInText.noReach);
   expect(emailProblem({ status: 500 }, true)).toBe(signInText.serviceFault);
   expect(emailProblem({ status: 400 }, true)).toBe(signInText.badAddress);

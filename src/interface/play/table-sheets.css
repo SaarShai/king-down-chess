@@ -25,6 +25,8 @@
 :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) :is(h2,h3) {
   font: 700 clamp(1.12rem, 4.9vw, 1.4rem)/1.15 var(--font-title); color: inherit; letter-spacing: 0; text-transform: none;
 }
+/* A question that waits for a press: its title starts where its text starts. */
+.kd-confirm .kd-sheet-head { padding-inline: 0; }
 /* On the smallest phones this title takes two lines beside the time: they fit the height of the Close button. */
 .daylight-help-sheet h2 { line-height: 1; }
 :is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) :is(.kd-button,.kd-segment,.kd-choice):not(.panel-card) {
@@ -289,9 +291,6 @@
 
 .game-menu .menu-exit > button:only-child { grid-column: 1/-1; }
 
-.setup-sheet .panel-head .setup-done.kd-button[data-kind=main] {
-  min-height: 44px; padding: 5px 16px; font: 700 1.08rem/1 var(--font-reading); flex: none;
-}
 .setup-sheet .panel-body { padding-bottom: max(14px, var(--safe-bottom)); }
 
 /* Match controls come first. The same settings stay grouped together on both screens. */

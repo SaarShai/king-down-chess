@@ -76,12 +76,12 @@ it('keeps the impact frame free and cancels a pending recoil on handover', () =>
   rival.leave();
 });
 
-it.each([['pixel', false], ['paper', false], ['pixel', true]] as const)('keeps the still king at the table after the last move (%s, symbols %s)', async (boardStyle, symbols) => {
-  const strong = { textContent: 'Bot' }, removed = vi.fn(), attributes = new Set(symbols ? ['data-symbols'] : []);
+it.each([['pixel', false, false], ['paper', false, false], ['pixel', true, false], ['pixel', true, true]] as const)('keeps the still king at the table after the last move (%s, symbols %s, match %s)', async (boardStyle, symbols, table) => {
+  const strong = { textContent: 'Bot' }, removed = vi.fn(), attributes = new Set([...symbols ? ['data-symbols'] : [], ...table ? ['data-log'] : []]);
   const { rival, style } = mount(node => ({ ...node(), hasAttribute: (name: string) => attributes.has(name), querySelector: () => Object.assign(node(), strong, {
     append: (el: { className: string; remove(): void }) => { if (el.className === 'rival-seat') Object.assign(el, { remove: removed, isConnected: true }); } }) }));
   style.boardStyle = boardStyle; await rival.seated; rival.leave(true);
-  expect(removed).toHaveBeenCalledTimes(symbols ? 1 : 0);
+  expect(removed).toHaveBeenCalledTimes(symbols && !table ? 1 : 0);
 });
 
 it('shows the bareheaded still only on a won result', () => {

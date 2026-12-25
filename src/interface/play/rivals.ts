@@ -63,16 +63,3 @@ export function rivalScore(at: number, name: string, store: Store | undefined = 
   const data = read(store);
   if (data?.last?.at === at && data.last.name === name) return data.scores[name];
 }
-
-export function lastRivalLine(store: Store | undefined = local()) {
-  const last = read(store)?.last;
-  if (!last) return;
-  const name = last.name;
-  switch (last.end) {
-    case 'win': return `The ${name} wants his crown back.`;
-    case 'mate': return `Your king fell to the ${name} last time.`;
-    case 'resign': return `The ${name} is ready for a rematch.`;
-    case 'time': return `The clock ran out last time. The ${name} is ready.`;
-    case 'draw': return `You and the ${name} have not settled it yet.`;
-  }
-}

@@ -69,7 +69,7 @@ describe('Refused taps', () => {
 
   it('explains why March is unavailable with a pawn on its start rank', () => {
     const rules: Partial<Rules> = { ...POWERS_BALANCED, hands: [['March'], ['March']] };
-    expect(card(draftAt('4k3/8/8/8/8/8/P7/4K3 w - - 0 5', rules), 0, 'march')?.line).toBe('March needs a pawn off its start rank.');
+    expect(card(draftAt('4k3/8/8/8/8/8/P7/4K3 w - - 0 5', rules), 0, 'march')?.line).toBe('March needs a pawn off its start row.');
     expect(card(draftAt('4k3/8/8/8/8/P7/8/4K3 w - - 0 5', rules), 0, 'march')).toBeNull();
   });
 
@@ -113,7 +113,7 @@ describe('Refused taps', () => {
     expect(board(draft, 'a5')?.code).toBe('no-moves');
     expect(board(draft, 'a6')?.code).toBe('not-yours');
     expect(board(draft, 'e2', 'e1')).toBeNull();
-    expect(refusalReason({ draft, player: 0 }, { kind: 'end' })?.code).toBe('no-moves');
+    expect(refusalReason({ draft, player: 0 }, { kind: 'end' })).toEqual({ code: 'no-moves', line: 'Move first.' });
     draft.stage(draft.at(sq('e1'), sq('e2'))[0]);
     expect(refusalReason({ draft, player: 0 }, { kind: 'end' })).toBeNull();
     // A move waits on the board: that is why another piece or square does nothing.
@@ -190,7 +190,7 @@ describe('Refused taps', () => {
     expect(card(wall, 0, 'firewall')).toEqual({ code: 'in-check', line: 'Not while you are in check.' });
     expect(card(wall, 1, 'mimic')).toEqual({ code: 'in-check', line: 'This card cannot stop the check.' });
     const boxedKing = draftAt('k3r3/3r1r2/8/8/8/8/1R6/4K3 w - - 0 5');
-    expect(board(boxedKing, 'e1')).toMatchObject({ code: 'in-check', line: 'Your king is in check and has no safe square. Stop the check another way.' });
+    expect(board(boxedKing, 'e1')).toMatchObject({ code: 'in-check', line: 'Your king has no safe square. Another piece must stop the check.' });
     const pinned = draftAt('k3r3/8/8/8/8/8/4R3/4K3 w - - 0 5');
     expect(pinned.game.inCheck).toBe(false);
     expect(board(pinned, 'd2', 'e2')).toMatchObject({ code: 'in-check', line: 'Choose a move that keeps your king safe.' });
@@ -217,9 +217,12 @@ describe('Refused taps', () => {
     expect(board(burn, 'd5', 'd1')).toBeNull();
     const mimic = armed('mimic', '4k3/8/8/8/8/8/P7/R1N1K3 w - - 0 5', 'Mimic');
     expect(board(mimic, 'a2')?.line).toBe('This piece cannot use Mimic.');
-    expect(board(mimic, 'h8')?.line).toBe('Move a piece like another type you own. No capture.');
+    expect(board(mimic, 'h8')?.line).toBe('Move a piece like another of yours. No capture.');
+    // A shut piece can use the card on a later turn, so its line says "now".
+    const rally = armed('rally', 'qabnrbka/pppppppp/8/8/8/8/PPPPPPPP/QABNRBKA w - - 0 5', 'Rally');
+    expect(board(rally, 'c1')?.line).toBe('It cannot use Rally now.');
     // A chosen piece that the card cannot move is no first step.
-    expect(board(mimic, 'h8', 'a2')?.line).toBe('Move a piece like another type you own. No capture.');
+    expect(board(mimic, 'h8', 'a2')?.line).toBe('Move a piece like another of yours. No capture.');
   });
 
   it('refuses a Guard capture by a Rook and allows a King capture', () => {

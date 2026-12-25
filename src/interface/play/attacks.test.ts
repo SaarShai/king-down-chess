@@ -39,6 +39,19 @@ it('uses the current pawn rule and direction without suggesting a legal step', (
   expect(attacks(fen, 'd5', dark)).toEqual(['d4']);
 });
 
+it('marks the squares beside a Mercy or Holy Light King that he may not enter', () => {
+  const king = (power: 'Mercy' | 'HolyLight') => new GameRules({ ...POWERS_BALANCED, kings: [{ king: 'Spirit', power }, null] });
+  for (const rules of [new GameRules(), king('Mercy'), king('HolyLight')]) {
+    const queen = attacks('4k3/8/8/8/3q4/8/8/5K2', 'd4', rules);
+    expect(queen).toEqual(expect.arrayContaining(['f2', 'g1']));
+    expect(queen).not.toContain('e2');
+    // A Bishop on e2 that the Rook protects: the King may not capture it.
+    expect(attacks('4r1k1/8/8/8/8/8/4b3/5K2', 'e8', rules)).toContain('e2');
+  }
+  // A Paladin never checks, so the King may step there and the square has no mark.
+  expect(attacks('4k3/8/8/8/3l4/8/8/5K2', 'd4', king('Mercy'))).not.toContain('f2');
+});
+
 const at = (fen: string, rules = new GameRules()) => rules.fromFen(fen + ' w - - 0 9');
 /** The pieces with the danger mark, and the most captures of one turn. */
 function reach(pos: Position, from: string, rules = new GameRules()) {

@@ -5,7 +5,7 @@ import { matchScroll, type ScrollTurn } from './scroll';
 class Part {
   parent: Part | null = null; children: (Part | string)[] = [];
   className = ''; id = ''; type = ''; disabled = false; hidden = false; inert = false;
-  dataset: Record<string, string> = {}; style: Record<string, string> = {};
+  dataset: Record<string, string> = {}; style: Record<string, string> & { setProperty(name: string, value: string): void } = Object.assign(Object.create({ setProperty(this: Record<string, string>, name: string, value: string) { this[name] = value; } }), {});
   scrollTop = 0; scrollHeight = 400; clientHeight = 100; offsetTop = 0; offsetHeight = 30;
   private attributes = new Map<string, string>(); private listeners: [string, (event: unknown) => void][] = [];
   constructor(readonly tag: string) {}
@@ -23,7 +23,7 @@ class Part {
   querySelectorAll(tag: string) { return this.all.filter(part => part.tag === tag); }
   querySelector(attribute: string) { return this.all.find(part => part.hasAttribute(attribute.slice(1, -1))) ?? null; }
   contains(target: unknown) { return target === this || this.all.includes(target as Part); }
-  closest() { let part: Part | null = this; while (part && (part.tag !== 'button' || part.disabled)) part = part.parent; return part; } // 'button:not(:disabled)'
+  closest() { let part: Part | null = this; while (part && part.tag !== 'button') part = part.parent; return part; }
   focus() { page.activeElement = this; }
   fire(kind: string, key = '') {
     let held = false, part: Part | null = this;
@@ -123,6 +123,27 @@ it('opens a closed scroll with the arrow and goes one move back; the arrows then
   later.fire('click');
   expect([scroll.looking, scroll.open, marked(), later.disabled]).toEqual([false, true, '3', true]);
   expect(host.home).toHaveBeenCalledOnce();
+});
+
+it('keeps the past open when the arrow reaches the first move and is off before its own press goes up', () => {
+  const { earlier, scroll, marked } = match([true, false]);
+  earlier.fire('click');
+  expect([earlier.disabled, scroll.open, scroll.looking, marked()]).toEqual([true, true, true, '1']);
+});
+
+it('marks only a piece that you lost, and gives a long line two rows', () => {
+  const { state, scroll, foe, mine } = match([true, false]);
+  state.turns = state.turns.map(turn => ({ ...turn, words: 'Rook captures Queen' })); scroll.update();
+  expect(foe.querySelectorAll('b').map(part => part.textContent)).toEqual(['Queen']);
+  expect(mine.querySelectorAll('b')).toEqual([]);
+  expect([foe.textContent, mine.textContent]).toEqual(['Rook captures Queen', 'Rook captures Queen']);
+  expect(foe.named('scroll-words').dataset.long).toBe('');
+});
+
+it('opens nothing from the rival’s scroll after the end of the match', () => {
+  const { state, scroll, foe } = match();
+  state.over = true; scroll.update();
+  expect(foe.disabled).toBe(true);
 });
 
 it('shows no other moment while the board is busy, and goes back to the match when it becomes busy', () => {

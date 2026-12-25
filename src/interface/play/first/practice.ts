@@ -121,7 +121,8 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
       boss: { title, tier: 'Practice', portrait: portrait() } }, !!screen);
     if (closed) return;
     if (reply) host.replay();
-    if (!extra || miss) host.announce(prompt);
+    // The eye reads the goal in the title. The first exercise ends without a pause for the ear, so its result comes first here.
+    if (!extra || miss) host.announce(miss || `${origin === 'play' && round.index === 1 && !initial ? 'Queen captured. Next: ' : ''}${title}. ${prompt}`);
   }
   function won(reward: string) {
     const delay = afterWin(round.index, !!extra, origin === 'practice');
@@ -186,7 +187,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
       }
       if (!extra) return sealLine(round, turn, square);
       if (!turn.length && square == null && !error) return ['Checkmate in one.', extra.puzzle.prompt.replace(/^Mate in 1\. /, '')];
-      if (turn.length && turn.steps[0].move.from === turn.steps[0].move.to) return ['The Archer stays put.', 'Shot ready. End turn to confirm.'];
+      if (turn.length && turn.steps[0].move.from === turn.steps[0].move.to) return ['It shoots from here.', 'End turn to shoot.'];
     },
     turnDone(game: Game) {
       if (closed || game !== (extra?.game ?? round.game)) return false;

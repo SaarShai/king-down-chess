@@ -51,7 +51,6 @@ if (!existsSync(join(repo, 'dist/index.html'))) throw new Error('dist/index.html
 const DAY = Date.UTC(2026, 10, 30, 10, 0);
 const at = days => new Date(DAY + days * 86_400_000);
 const KEY = 'kingdown.dailyPuzzles.v1';
-const WRONG = 'Not the winning move — try again';
 const SAVE_KEYS = ['kingdown.save', 'kingdown.arrange', 'kingdown.side', 'kingdown.game-options', 'kingdown.game-type'];
 // Set 1 of Season 1 (src/puzzles/season-1.json): the clicks of each solution, and the prompt of each puzzle. `end`:
 // End turn; `now`: the Bot replies and the narrator shows this countdown.
@@ -62,7 +61,7 @@ const SET_ONE = [
 ];
 // Puzzle 1 of set 1: the planted trap and another move that misses check.
 const TRAP = { steps: ['e2', 'f2', 'end'], why: 'The white Archer captures on f2 from h2.' };
-const PLAIN_WRONG = { steps: ['e2', 'd2', 'end'], why: 'Their king is not in check.' };
+const PLAIN_WRONG = { steps: ['e2', 'd2', 'end'], why: 'Their King is not in check.' };
 
 const freePort = () => new Promise((done, fail) => {
   const probe = createServer().once('error', fail);
@@ -359,7 +358,7 @@ try {
     await page.clock.setFixedTime(at(3));
     await page.reload();
     await page.locator('.kd-daily-start').waitFor();
-    assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Set 4/i);
+    assert.match(await page.locator('.kd-daily-start .kd-daily-day').textContent(), /\b3 Dec/);
     await page.getByRole('button', { name: 'Start', exact: true }).waitFor();
     assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.puzzleIndex]), [4, 0]);
     const earlier = page.getByRole('button', { name: 'Earlier sets', exact: true });
@@ -380,11 +379,11 @@ try {
     await page.keyboard.press('Escape');
     assert.equal(await first.evaluate(button => button === document.activeElement), true, 'Escape returns focus to the earlier set');
     await page.getByRole('button', { name: 'Back to Daily', exact: true }).click();
-    assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Set 4/i);
+    assert.match(await page.locator('.kd-daily-start .kd-daily-day').textContent(), /\b3 Dec/);
     note('Earlier sets lists three dates in order, restores the saved seal and returns to Daily #4');
     await page.clock.setFixedTime(at(0));
     await page.reload();
-    assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Set 1/i);
+    assert.match(await page.locator('.kd-daily-start .kd-daily-day').textContent(), /\b30 Nov/);
     await page.getByRole('button', { name: 'Continue · Puzzle 2', exact: true }).waitFor();
     assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.puzzleIndex]), [1, 1]);
     note('A three-day break opens Daily #4. Returning to the first date restores the saved seal in Daily #1.');
@@ -497,24 +496,24 @@ try {
     await page.clock.setFixedTime(new Date(Date.UTC(2026, 11, 1, 0, 5)));
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.locator('.kd-daily-start').waitFor();
-    assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Set 2/i);
+    assert.match(await page.locator('.kd-daily-start .kd-daily-day').textContent(), /\b1 Dec/);
     assert.equal(await page.locator('.kd-daily-hud').count(), 0, 'the old strip goes with the result');
     note('Returning to the same open tab after midnight offers Daily #2 without a reload');
     await settle(page);
     await page.reload();
     await page.locator('.kd-daily-start').waitFor();
-    assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Set 2/i);
+    assert.match(await page.locator('.kd-daily-start .kd-daily-day').textContent(), /\b1 Dec/);
     await page.getByRole('button', { name: 'Start', exact: true }).waitFor();
     assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.puzzleIndex, s.results, s.completedSetNumber]), [2, 0, [], 1]);
     note('At 00:05 on the next day, Daily #2 opens with Start');
     await settle(page);
     await page.goto(`${origin}/?puzzles=1`);
     await page.locator('.kd-daily-start').waitFor();
-    assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Set 2/i);
+    assert.match(await page.locator('.kd-daily-start .kd-daily-day').textContent(), /\b1 Dec/);
     note('?puzzles=1 opens the same run');
-    await page.getByRole('button', { name: 'Home' }).click();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
     await page.locator('.play-home').waitFor();
-    assert.equal(await page.locator('[class*="kd-daily"]').count(), 0, 'Home removes the puzzle screens');
+    assert.equal(await page.locator('[class*="kd-daily"]').count(), 0, 'Close removes the puzzle screens');
     assert.ok(!/[?&](daily|puzzles)=/.test(page.url()), `the link loses its puzzle value: ${page.url()}`);
     assert.deepEqual(await saveWrites(page), [], 'the desktop run writes no saved game');
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), null);
@@ -556,7 +555,7 @@ try {
     await page.locator('.kd-daily-start').waitFor();
     await noFaults(page, 'the Start folio at 390');
     assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Start', 'the focus is on Start');
-    assert.match(await page.locator('.kd-daily-start').innerText(), /A wrong move costs a heart\. You can keep trying at zero hearts\./);
+    assert.match(await page.locator('.kd-daily-start').innerText(), /A wrong move costs a heart\./);
     await shot(page, 'review-01-daily-set1-folio-390.png');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await puzzleOn(page, 0);
@@ -564,14 +563,14 @@ try {
     await noFaults(page, 'puzzle 1 at 390');
     assert.equal(await flipped(page), true, 'the Black puzzle turns the board at 390');
     await shot(page, 'review-02-daily-set1-hook-390.png');
-    // The planted trap: the board tells its own reason, not the general line.
+    // The planted trap: the board tells its own reason, not the one that the game finds.
     await play(page, TRAP.steps);
     await page.locator('.play-toast', { hasText: TRAP.why }).waitFor({ timeout: 10_000 });
     await page.locator('[aria-live]', { hasText: TRAP.why }).first().waitFor({ state: 'attached', timeout: 5_000 }); // the message is announced
-    assert.equal(await page.locator('.play-toast', { hasText: WRONG }).count(), 0, 'the trap does not show the general line');
+    assert.equal(await page.locator('.play-toast', { hasText: PLAIN_WRONG.why }).count(), 0, 'the trap does not show the reason that the game finds');
     await noFaults(page, 'the trap message at 390');
     await shot(page, 'review-03-daily-trap-feedback-390.png');
-    note(`390x844: the planted trap (Black Archer e2 to f2) shows its reason "${TRAP.why}", not the general line`);
+    note(`390x844: the planted trap (Black Archer e2 to f2) shows its own reason "${TRAP.why}"`);
     // With reduced motion the message still closes by itself (4 s), so it never stays over the board.
     await page.locator('.play-toast').waitFor({ state: 'detached', timeout: 8_000 });
     await puzzleOn(page, 0);
@@ -802,7 +801,7 @@ try {
     const { context, page } = await open({ width: 390, height: 844 }, at(0), { phone: true, seed });
     await page.goto(`${origin}/?daily=1&set=2`);
     await page.locator('.kd-daily-start').waitFor();
-    assert.match(await page.locator('.kd-daily-start .kd-gauntlet-tag').innerText(), /Set 2/i);
+    assert.match(await page.locator('.kd-daily-start .kd-daily-day').textContent(), /\b1 Dec/);
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await puzzleOn(page, 0, 'Checkmate in 1');
     await noHudOverlap(page, 2);

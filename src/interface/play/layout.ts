@@ -20,7 +20,7 @@ export interface Box { x: number; y: number; w: number; h: number }
  *  what to do: wait, or undo and end when a move waits. `stands`: no hand needs the room, so the log stands open; `shut` is the
  *  height of the scroll with one line. */
 export interface Table { top: number; open: number; stands: boolean; shut: number; row: number;
-  menu: Box; name: Box; cards: Box; face: Box; foe: Box; bust: Box; power: Box; guide: Box; log: Box; hand: Box; wait: Box; undo: Box; end: Box }
+  menu: Box; name: Box; cards: Box; face: Box; foe: Box; bust: Box; power: Box; guide: Box; log: Box; hand: Box; wait: Box; undo: Box; end: Box; first: Box }
 
 /** The page gutter round a phone board (W <= 500) in the papercraft slim-lip build (BoardFit.ts 2); build 1 keeps 16 / 8. */
 const PHONE_EDGE = 4;
@@ -34,6 +34,13 @@ function finishBoxes(x: number, y: number, w: number, h: number) {
   if (h >= 100) return { wait, undo: box(x, y, w, 44), end: box(x, y + 50, w, Math.min(60, h - 50)) };
   const side = Math.min(110, Math.max(88, w * .26));
   return { wait, undo: box(x, y, side, h), end: box(x + side + 8, y, w - side - 8, h) };
+}
+
+type Mine = Pick<Table, 'bust' | 'power' | 'guide' | 'log' | 'hand' | 'wait' | 'undo' | 'end'>;
+/** The first words of a match without cards: over the empty log, and on a small screen under the discs of your power and the Guide. */
+function firstWords({ log, wait, power }: Mine, small: boolean): { first: Box } {
+  const y = small && power.h ? power.y + 44 : log.y;
+  return { first: box(log.x + 6, y, wait.x + wait.w - log.x - 12, wait.y + wait.h - y) };
 }
 
 /** The part of a window's width that the squares may take: the drawn stone edge is wider than they are. */
@@ -56,9 +63,9 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, line: numbe
   const high = table + (broad ? 0 : log), top = H - high, sky = Math.round(spare * .6), boardY = sky + above, y = top + lead + line, below = y + shut + (broad ? 0 : log) + gap;
   // On a small phone the rival stands beside his scroll, so that his face is not behind it.
   const foeW = broad ? 284 : w - (compact ? 104 : 12), foeX = broad ? Math.round((W - foeW) / 2) + 1 : compact ? left + 4 : (W - foeW) / 2, nameX = compact ? left + 47 : broad ? foeX - 6 : left + 54;
-  const seat = { menu: box(left, sky + (compact ? 1 : broad ? 8 : 14), 44, 44), name: box(nameX, sky + (compact ? 1 : broad ? 6 : 14), broad ? 300 : W - nameX - (compact ? 100 : 130), 44),
-    cards: box(broad ? foeX + foeW + 14 : W - left - (compact ? 122 : 160), sky + (compact ? 0 : broad ? 58 : 28), 44, 44), face: compact ? box(W - left - 104, sky + 2, 112, head + shut) : box(W - left - 112 - (broad ? 0 : 8), sky + 2, 112, 112), foe: box(foeX, sky + head, foeW, shut) };
-  let mine;
+  const seat = { menu: box(left, sky + (compact ? 1 : broad ? 8 : 14), 44, 44), name: box(nameX, sky + (compact ? 1 : broad ? 6 : 14), broad ? 300 : W - nameX - (compact ? cards ? 134 : 100 : 110), 44),
+    cards: box(broad ? foeX + foeW + 14 : W - left - (compact ? 122 : 146), sky + (compact ? 0 : broad ? 58 : 28), 44, 44), face: compact ? box(W - left - 104, sky + 2, 112, head + shut) : box(W - left - 112 - (broad ? 0 : 8), sky + 2, 112, 112), foe: box(foeX, sky + head, foeW, shut) };
+  let mine: Mine;
   if (broad) {
     const side = Math.min(300, w * .35), logW = w - side - 28;
     mine = { bust: box(left + 62, y - 78, 112, 112), power: box(left + w - side, y + 2, side - 52, 48), guide: box(left + w - 44, y - 4, 44, 44), log: box(left + 6, y, logW, shut + log),
@@ -72,7 +79,7 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, line: numbe
     mine = { bust: box(left + 12, y - 70, 112, 112), power: box(W - left - 188, y - 52, 136, 48), guide: box(left + w - 44, y - 50, 44, 44), log: box(left + 6, y, w - 12, shut + log),
       hand: cards ? box(left, below, w, handH) : none, ...finishBoxes(left, below + (cards ? handH + gap : 0), w, nextMin) };
   }
-  const t: Table = { top, open: stands ? 0 : Math.max(shut + 2 * row, (cards && !broad ? mine.wait.y - gap : H - foot) - mine.log.y), stands, shut, row, ...seat, ...mine };
+  const t: Table = { top, open: stands ? 0 : Math.max(shut + 2 * row, (cards && !broad ? mine.wait.y - gap : H - foot) - mine.log.y), stands, shut, row, ...seat, ...mine, ...firstWords(mine, compact) };
   return { kind: 'stack', form: compact ? 'compact' : 'tall', W, H, board, col: w, gap: 0, opp: head, reader: t.wait.h, own: t.hand.h || 44, fin: t.end.h, railTop: sky, railH: H,
     boardX: (W - board) / 2, boardY, readerY: t.wait.y, handY: t.hand.h ? t.hand.y : t.wait.y, actionY: t.end.y, table: t };
 }
@@ -80,15 +87,15 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, line: numbe
 function matchRail(x: number, w: number, H: number, setup: Setup, line: number): Table {
   const cards = hasCards(setup), tall = H >= 640;
   if (tall) {
-    const handH = 109, lead = 78 + line, high = lead + (cards ? handH + 12 : 0) + 60 + 20, top = H - 16 - high, y = top + lead, seatY = 14;
-    return { top, open: 0, stands: true, shut: 64, row: 38, menu: box(x, seatY + 6, 44, 44), name: box(x + 56, seatY + 6, w - 180, 44), cards: box(x + w - 164, seatY + 52, 44, 44), face: box(x + w - 120, seatY, 112, 112), foe: none,
-      bust: box(x + 6, y - 106, 112, 112), power: box(x + 126, top + 24, w - 180, 48), guide: box(x + w - 44, top + 24, 44, 44), log: box(x, 122, w, top - 40 - 122),
+    const handH = 109, lead = 78 + line, high = lead + (cards ? handH : 0) + 12 + 60 + 20, top = H - 16 - high, y = top + lead, seatY = 14;
+    const mine = { bust: box(x + 6, y - 106, 112, 112), power: box(x + 126, top + 24, w - 180, 48), guide: box(x + w - 44, top + 24, 44, 44), log: box(x, 122, w, top - 40 - 122),
       hand: cards ? box(x, y, w, handH) : none, ...finishBoxes(x, H - 16 - 20 - 60, w, 60) };
+    return { top, open: 0, stands: true, shut: 64, row: 38, menu: box(x, seatY + 6, 44, 44), name: box(x + 56, seatY + 6, w - 180, 44), cards: box(x + w - 164, seatY + 52, 44, 44), face: box(x + w - 120, seatY, 112, 112), foe: none, ...mine, ...firstWords(mine, false) };
   }
   const power = setup === 'powers' || setup === 'both' ? 50 : 0, seatY = 6, foeY = seatY + 46, y = foeY + 42, below = y + 43, end = H - 8 - 48;
   const handH = cards ? Math.min(118, end - 6 - below) : 0, free = cards ? end : Math.min(end, below), room = cards ? 48 : Math.min(110, H - 8 - free);
-  return { top: 0, open: H - 8 - y - (cards ? 54 : 0), stands: false, shut: 38, row: 27, menu: box(x, seatY, 44, 44), name: box(x + 50, seatY, w - 160, 44), cards: box(x + w - 122, seatY, 44, 44), face: box(x + w - 104, seatY, 112, 84), foe: box(x + 4, foeY, w - 104, 38),
-    bust: none, power: power ? box(x + w - 94, y - 3, 44, 44) : none, guide: box(x + w - 44, y - 3, 44, 44), log: box(x + 4, y, w - 56 - power, 38), hand: cards ? box(x, end - 6 - handH, w, handH) : none, ...finishBoxes(x, free, w, room) };
+  const mine = { bust: none, power: power ? box(x + w - 94, y - 3, 44, 44) : none, guide: box(x + w - 44, y - 3, 44, 44), log: box(x + 4, y, w - 56 - power, 38), hand: cards ? box(x, end - 6 - handH, w, handH) : none, ...finishBoxes(x, free, w, room) };
+  return { top: 0, open: H - 8 - y - (cards ? 54 : 0), stands: false, shut: 38, row: 27, menu: box(x, seatY, 44, 44), name: box(x + 50, seatY, w - (cards ? 176 : 160), 44), cards: box(x + w - 122, seatY, 44, 44), face: box(x + w - 104, seatY, 112, 84), foe: box(x + 4, foeY, w - 104, 38), ...mine, ...firstWords(mine, true) };
 }
 
 /** `line`: one more row at the top of the reader (the guest keep line, docs/specs/guest-friend-links). The spare space pays first. */

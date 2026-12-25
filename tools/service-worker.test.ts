@@ -400,6 +400,29 @@ describe('cache writes', () => {
     }
   });
 
+  it('starts with an empty cache after an install whose cache did not keep its files', async () => {
+    const old = await storage().open('kingdown-old'), w = worker(), left = await w.caches.open(current), put = left.put.getMockImplementation()!;
+    w.caches.entries.set('kingdown-old', old);
+    // WebKit: the cache that an install left when the line broke. It takes this file without an error and does not have it.
+    left.put.mockImplementation(async (request, value) => { if (!String(request).endsWith('main.js')) await put(request, value); });
+    await expect(w.fire('install').done()).rejects.toThrow('Incomplete offline cache');
+    expect(w.skipWaiting).not.toHaveBeenCalled(); expect([...w.caches.entries.keys()]).toEqual(['kingdown-old']);
+    const next = worker(w.caches); await next.fire('install').done();
+    expect(next.skipWaiting).toHaveBeenCalledOnce(); expect(next.caches.entries.get(current)!.entries.has(url('/assets/main.js'))).toBe(true);
+  });
+
+  it('also starts with an empty cache when the code of the Painted board is the part that the cache did not keep', async () => {
+    const code = 'assets/painted-board.js', skin = 'interface/stone-refined-light.webp', all = [...files, code, skin];
+    const source = template.replace('const PAINTED_CODE = [];', `const PAINTED_CODE = ${JSON.stringify([code])};`).replace('const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(files.filter(file => file !== 'index.html'))};`);
+    const w = worker(storage(), version, all, undefined, source), left = await w.caches.open(current), put = left.put.getMockImplementation()!;
+    (await w.caches.open('kingdown-old')).entries.set(url(skin), response(skin));
+    left.put.mockImplementation(async (request, value) => { if (!(typeof request === 'string' ? request : request.url).endsWith(code)) await put(request, value); });
+    await expect(w.fire('install').done()).rejects.toThrow('The code of the Painted board did not come');
+    expect(w.skipWaiting).not.toHaveBeenCalled(); expect([...w.caches.entries.keys()]).toEqual(['kingdown-old']);
+    const next = worker(w.caches, version, all, undefined, source); await next.fire('install').done();
+    expect(next.skipWaiting).toHaveBeenCalledOnce(); expect(next.caches.entries.get(current)!.entries.has(url(code))).toBe(true);
+  });
+
   it('keeps a successful network response when an asset write fails', async () => {
     const w = worker(), cache = await w.caches.open(current);
     cache.put.mockRejectedValue(new Error('quota'));
@@ -763,6 +786,20 @@ it('opens the game offline at each public address, and preserves the private-cac
   expect(w.storageAccess).not.toHaveBeenCalled();
 });
 
+it('downloads a file one time for two requests, and asks the line again when the first download is held', async () => {
+  const still = 'ui/pieces/rook-w.webp', w = worker(storage(), version, [...files, still]);
+  const first = deferred<Response>(); w.fetch.mockImplementationOnce(() => first.promise);
+  const one = w.request(still), two = w.request(still); await w.timerStarted.promise;
+  first.resolve(response(still)); await Promise.all([one.response, two.response]);
+  expect(w.fetch).toHaveBeenCalledTimes(1);
+  // The line holds the next download for ever. A reload asks for the same file.
+  const other = 'ui/pawn.webp', before = w.timers.size; w.fetch.mockImplementationOnce(() => new Promise(() => {}));
+  w.request(other); await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledTimes(2));
+  const reload = w.request(other); await vi.waitFor(() => expect(w.timers.size).toBeGreaterThan(before));
+  for (const timeout of w.timers.values()) timeout();
+  expect((await reload.response!).ok).toBe(true); expect(w.fetch).toHaveBeenCalledTimes(3);
+});
+
 it.each([['assets/main.js', 'the old page'], ['assets/main-of-a-later-build.js', 'the game']])('keeps the old page after a visit when its files are of this build: %s gives %s', async (file, shown) => {
   const w = worker();
   await w.fire('install').done();
@@ -772,6 +809,27 @@ it.each([['assets/main.js', 'the old page'], ['assets/main-of-a-later-build.js',
   w.fetch.mockRejectedValue(new Error('offline'));
   const again = w.request('/index.html', { mode: 'navigate' }), answer = await again.response!; await again.done();
   if (shown === 'the old page') expect(await answer.text()).toBe(html); else expect(answer.headers.get('Location')).toBe(url('/'));
+});
+
+it('does not keep the old page when the line drops before all its code is here', async () => {
+  const script = template.replace('const OLD_PAGE = [];', 'const OLD_PAGE = ["assets/old-board.js"];'), w = worker(storage(), version, [...files, 'assets/old-board.js'], undefined, script);
+  const visit = async () => { const ask = w.request('/index.html', { mode: 'navigate' }), answer = await ask.response!; await ask.done(); return answer; };
+  const line = (drops: boolean) => w.fetch.mockImplementation(async (request: Request) => { if (drops && request.url.endsWith('old-board.js')) throw new Error('offline'); return response(request.url, {}, '<script type="module" src="/assets/main.js"></script>'); });
+  line(true); await visit(); w.fetch.mockRejectedValue(new Error('offline'));
+  expect((await visit()).headers.get('Location')).toBe(url('/'));
+  line(false); await visit(); w.fetch.mockRejectedValue(new Error('offline'));
+  expect((await visit()).status).toBe(200);
+});
+
+it.each([true, false])('ends the install for a Painted player only with the code of that board, so the version before it plays on: it comes %s', async comes => {
+  const skin = 'interface/stone-refined-light.webp', code = 'assets/painted-board-New12345.js';
+  const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...files, skin, code])};`).replace('const PAINTED_CODE = [];', `const PAINTED_CODE = ${JSON.stringify([code])};`);
+  const caches = storage(); await (await caches.open('kingdown-old')).put(url(skin), response(skin));
+  const w = worker(caches, version, files, undefined, script);
+  w.fetch.mockImplementation(async (request: Request) => { if (!comes && request.url === url(code)) throw new Error('offline'); return response(request.url); });
+  const install = w.fire('install').done();
+  if (comes) await install; else await expect(install).rejects.toThrow('Painted board did not come');
+  expect(w.skipWaiting).toHaveBeenCalledTimes(comes ? 1 : 0); expect(caches.entries.has('kingdown-old')).toBe(true);
 });
 
 it('recovers an offline online-page navigation without caching private responses', async () => {
@@ -865,7 +923,7 @@ it.each(['', 'not a url', 'https://other.test/'])('ignores a message from a wind
 });
 
 it('keeps the Pixel files of its own build when a page asks, and no other file', async () => {
-  const pixel = ['assets/PixelBoard-New12345.js', 'assets/atlas-New12345.bin', 'ui/pixel/ogre-w.webp', 'ui/pixel-art/card-burn.webp'];
+  const pixel = ['assets/PixelBoard-New12345.js', 'assets/atlas-New12345.wasm', 'ui/pixel/ogre-w.webp', 'ui/pixel-art/card-burn.webp'];
   const w = worker(storage(), version, [...files, 'ui/pieces/ogre-w.webp']), script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...pixel, 'ui/pieces/ogre-w.webp'])};`);
   await w.fire('message', { data: { type: 'kingdown-keep-pixel' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
   expect(w.fetch).not.toHaveBeenCalled(); // this build has no pixel file
@@ -896,6 +954,50 @@ it('keeps the painted art of Paper and Painted when a page that shows it asks, a
   own.fetch.mockClear();
   await own.fire('message', { data: { type: 'kingdown-keep-classic' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
   expect(own.fetch.mock.calls.map(([request]) => request.url)).toEqual([url(skin)]); // the rest is in the cache
+});
+
+it('keeps the code of the Daily when a page of its player asks, and no other file', async () => {
+  const daily = ['assets/controller-New12345.js', 'assets/controller-New12345.css', 'assets/chronicle-New12345.js'];
+  const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...daily, 'assets/page-New12345.js', 'ui/pieces/ogre-w.webp'])};`);
+  const own = worker(storage(), version, [], undefined, script);
+  own.fetch.mockImplementation(async request => response(request.url));
+  own.registration.active = { scriptURL: url('/sw.js'), state: 'activated' };
+  await own.fire('message', { data: { type: 'kingdown-keep-daily' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
+  expect([...own.caches.entries.get(current)!.entries.keys()].sort()).toEqual(daily.map(url).sort());
+});
+
+it('gets the code and the stone of the Painted board before its art', async () => {
+  const art = ['ui/pieces/ogre-w.webp', 'ui/card-faces/burn.webp'], skin = 'interface/stone-refined-light.webp', code = ['assets/painted-board-New12345.js', 'assets/PaintedView-New12345.js'];
+  const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...art, skin, ...code])};`).replace('const PAINTED_CODE = [];', `const PAINTED_CODE = ${JSON.stringify(code)};`);
+  const own = worker(storage(), version, [], undefined, script), asked: Record<string, number> = {}; let there = 0;
+  own.fetch.mockImplementation(async request => { asked[request.url] = there; await new Promise(done => setTimeout(done)); there++; if (request.url === url(skin)) throw new Error('offline'); return response(request.url); });
+  own.registration.active = { scriptURL: url('/sw.js'), state: 'activated' };
+  await own.fire('message', { data: { type: 'kingdown-keep-classic' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
+  // The number of answers before each request: a list starts when the one before it is there. A file that failed does not stop the next.
+  expect(asked).toEqual({ [url(skin)]: 0, [url(code[0])]: 0, [url(code[1])]: 0, [url(art[0])]: 3, [url(art[1])]: 3 });
+  expect(own.caches.entries.get(current)!.entries.size).toBe(4);
+});
+
+it('downloads a file one time when the page and the worker ask for it together, and tries again after a failure', async () => {
+  const own = worker(storage(), version, [...files, 'ui/cards/burn.webp']), answers: ((value: Response | Error) => void)[] = [], path = '/ui/cards/burn.webp';
+  own.fetch.mockImplementation(() => new Promise((done, fail) => { answers.push(value => value instanceof Error ? fail(value) : done(value)); }));
+  const first = own.fire('fetch', { request: new Request(url(path)) }).done(), second = own.fire('fetch', { request: new Request(url(path)) }).response!;
+  await vi.waitFor(() => expect(answers.length).toBe(1));
+  answers[0](new Error('offline')); await expect(first).rejects.toThrow('offline');
+  await vi.waitFor(() => expect(answers.length).toBe(2)); // the second asks itself
+  const third = own.fire('fetch', { request: new Request(url(path)) }).response!;
+  answers[1](response(url(path), {}, 'one copy'));
+  expect(await (await second).text()).toBe('one copy'); expect(await (await third).text()).toBe('one copy');
+  expect(own.fetch).toHaveBeenCalledTimes(2);
+});
+
+it('asks for a figure of the page as its own request, so that no movement data goes before it', async () => {
+  const own = worker(storage(), version, [...files, 'ui/pieces/ogre-w.webp', 'ui/cards/burn.webp']), get = async (path: string) => {
+    const request = new Request(url(path)); await own.fire('fetch', { request }).done();
+    const sent = own.fetch.mock.lastCall![0]; expect(sent.url).toBe(url(path)); return sent === request;
+  };
+  expect(await get('/ui/pieces/ogre-w.webp')).toBe(false);
+  expect(await get('/ui/cards/burn.webp')).toBe(true);
 });
 
 it('carries the painted art of Paper and Painted from the older cache at the install, and nothing else', async () => {

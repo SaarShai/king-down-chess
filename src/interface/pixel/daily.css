@@ -7,8 +7,8 @@
     & .kd-daily-scrim .kd-gauntlet-folio, & .kd-learn-scrim .kd-learn-complete { anchor-name: --kd-folio; border-image-source: none; }
     & .kd-daily-scrim:has(.kd-gauntlet-folio)::after, & .kd-learn-scrim:has(.kd-learn-complete)::after { content: ''; position: absolute; z-index: 8; place-self: stretch; position-anchor: --kd-folio; inset: calc(anchor(top) - 3 * var(--u)) calc(anchor(right) - 3 * var(--u)) calc(anchor(bottom) - 3 * var(--u)) calc(anchor(left) - 3 * var(--u)); border: 0 solid transparent; border-image: var(--px-frame); pointer-events: none; }
   }
-  & :is(.kd-daily-scrim, .kd-learn-complete) .kd-button:not(.kd-gauntlet-primary) { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
-  & :is(.kd-daily-scrim, .kd-learn-complete) .kd-button:not(.kd-gauntlet-primary):active { border-image: var(--px-plate-down); }
+  & :is(.kd-daily-scrim, .kd-learn-complete) .kd-button:not(.kd-gauntlet-primary, .kd-x) { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & :is(.kd-daily-scrim, .kd-learn-complete) .kd-button:not(.kd-gauntlet-primary, .kd-x):active { border-image: var(--px-plate-down); }
   & :is(.kd-daily-scrim, .kd-learn-complete) .kd-gauntlet-primary, & .play-game .kd-daily-next-puzzle { background: var(--px-in-bar); border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }
   & :is(.kd-daily-scrim, .kd-learn-complete) .kd-gauntlet-primary:active, & .play-game .kd-daily-next-puzzle:active { border-image: var(--px-bar-down); }
   & :is(.kd-daily-scrim, .kd-learn-complete) .kd-gauntlet-primary:focus-visible { outline: var(--u) solid var(--p-gold); outline-offset: 0; }

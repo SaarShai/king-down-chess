@@ -1,12 +1,13 @@
 // The Pixel sheet as the page downloads it: `virtual:pixel-sheet`, made from src/render/pixel/atlas.webp and atlas.json at
 // each build, so a change to the art needs no second step. The form is described in src/render/pixel/sheet-pack.ts.
 import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deflateRawSync } from 'node:zlib';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import sharp from 'sharp';
 import type { Plugin } from 'vite';
 import { unpackFrames } from '../../src/render/pixel/frames-unpack.ts';
-import { drawings, type Drawing, type Frame } from '../../src/render/pixel/sheet-pack.ts';
+import { draw, drawings, type Drawing, type Frame } from '../../src/render/pixel/sheet-pack.ts';
 
 const at = (name: string) => fileURLToPath(new URL(`../../src/render/pixel/${name}`, import.meta.url));
 
@@ -32,6 +33,7 @@ export function packPart(list: readonly Drawing[], frames: Record<string, Frame>
   }
   const parts = [two(palettes.length)];
   for (const { drawings, numbers } of palettes) {
+    if (numbers.size > 65536) throw new Error(`A Pixel drawing has ${numbers.size - 1} colours; two bytes hold 65535.`);
     parts.push(two(drawings.length), two(numbers.size - 1));
     for (const pair of [...numbers.keys()].slice(1)) parts.push(four(values[Math.floor(pair / PAIR)]), four(values[pair % PAIR]));
   }
@@ -64,7 +66,13 @@ export async function packSheet(level = 9) {
   const { data, info } = await sharp(at('atlas.webp')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   if (info.width !== width || info.height !== height) throw new Error(`atlas.json says ${width} x ${height}; atlas.webp is ${info.width} x ${info.height}.`);
   const part = (name: 'standing' | 'rest') => deflateRawSync(packPart(drawings(frames, name), frames, data, info.width), { level, memLevel: 9 });
-  return { standing: part('standing'), rest: part('rest') };
+  const sheet = { standing: part('standing'), rest: part('rest') }, back = new Uint8Array(data.length);
+  for (const name of ['standing', 'rest'] as const) draw(new Uint8Array(inflateRawSync(sheet[name])), drawings(frames, name), frames, new Uint32Array(back.buffer), width);
+  // A build with one wrong pixel stops here. A clear pixel has no colour.
+  for (const [key, [x, y, w, h]] of Object.entries(frames)) for (let row = y; row < y + h; row++) for (let i = (row * width + x) * 4; i < (row * width + x + w) * 4; i += 4) {
+    if (back[i + 3] !== data[i + 3] || data[i + 3] && (back[i] !== data[i] || back[i + 1] !== data[i + 1] || back[i + 2] !== data[i + 2])) throw new Error(`${key} does not come back from the packed Pixel sheet.`);
+  }
+  return sheet;
 }
 
 export function pixelSheet(): Plugin {
@@ -73,9 +81,9 @@ export function pixelSheet(): Plugin {
   return {
     name: 'pixel-sheet',
     configResolved(config) { build = config.command === 'build'; },
-    resolveId: { order: 'pre', handler(id) {
+    resolveId: { order: 'pre', handler(id, importer) {
       if (id === 'virtual:pixel-sheet') return '\0pixel-sheet';
-      if (build && /(?:^|\/)atlas\.json$/.test(id)) return '\0pixel-frames';
+      if (build && importer && /(?:^|\/)atlas\.json$/.test(id) && resolve(dirname(importer), id) === at('atlas.json')) return '\0pixel-frames';
     } },
     async load(id) {
       if (id === '\0pixel-frames') {
@@ -87,8 +95,10 @@ export function pixelSheet(): Plugin {
       if (build) packed = undefined;
       for (const name of ['atlas.webp', 'atlas.json']) this.addWatchFile(at(name));
       const { standing, rest } = await sheet();
-      // The name keeps it with the Pixel files of the offline worker (public/sw.js, STYLE_FILES).
-      const sheetUrl = build ? `import.meta.ROLLUP_FILE_URL_${this.emitFile({ type: 'asset', name: 'atlas.bin', source: rest })}` : JSON.stringify(url);
+      // The name keeps it with the Pixel files of the offline worker (public/sw.js, STYLE_FILES). It is no program: the ending is
+      // the one binary type for plain bytes that the release tools of each older version know. With a new type (.bin), an older
+      // version could not be published again: tools/deploy-keep-assets.mjs stops at a live file of an unknown type.
+      const sheetUrl = build ? `import.meta.ROLLUP_FILE_URL_${this.emitFile({ type: 'asset', name: 'atlas.wasm', source: rest })}` : JSON.stringify(url);
       return `export const standing = ${JSON.stringify(standing.toString('base64'))};\nexport const sheetUrl = ${sheetUrl};\n`;
     },
     configureServer(server) {

@@ -198,7 +198,7 @@ function portrait(table: HTMLElement, match: Match) {
     // hidden props, so its first frame only needs one layout.
     if (keepPortrait && table.isConnected && !document.hidden) queueMicrotask(() => requestAnimationFrame(release));
     else release();
-    if (keepPortrait && table.dataset.rival && !table.hasAttribute('data-symbols')) {
+    if (keepPortrait && table.dataset.rival && (table.hasAttribute('data-log') || !table.hasAttribute('data-symbols'))) {
       // Leave only the still portrait for the result, with no listeners or moving parts.
       root.dataset.hidden = ''; root.dataset.finished = '';
       root.removeAttribute('data-active'); neck.removeAttribute('style');

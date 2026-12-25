@@ -121,7 +121,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
     return center;
   };
   const below = !pickNames && labels.length === 1 && host.closest?.('[data-seal=shot], [data-seal=chain]');
-  const key = [pickNames, !!below, grain, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, ...outcomes.map(o => Object.values(o).join()), ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}`)].join('|');
+  const key = [pickNames, !!below, grain, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, ...outcomes.map(o => Object.values(o).join()), ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}:${!!n.under}`)].join('|');
   if (layer?.dataset.key === key) return;
   if (!layer) {
     layer = svg('svg', { class: 'turn-guides', 'aria-hidden': 'true', focusable: 'false' });
@@ -246,12 +246,13 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
       art.append(svg('polygon', { class: 'name-square', 'data-name-square': s, points: squareQuad(s, at).map(point).join(' ') }));
     }
   }
-  for (const { first, last, text, side } of labels) {
+  for (const { first, last, text, side, under } of labels) {
     const { x, y } = between(at(first), at(last), .5), quad = squareQuad(first, at);
     const span = Math.abs(quad[0].x - quad[1].x), size = Math.min(19, Math.max(11, span * .31));
     const width = Math.min(span * .97, size * (.52 * text.length + .55));
     const height = size * 1.28;
-    const labelY = below ? Math.max(...quad.map(p => p.y)) + height / 2 : y + span * .23;
+    // Below its square, or above the figure and its crown when a piece stands in front.
+    const labelY = !below ? y + span * .23 : under ? Math.min(...quad.map(p => p.y)) - span * .6 : Math.max(...quad.map(p => p.y)) + height / 2;
     const group = svg('g', { class: 'guide-name', 'data-side': side, 'data-cell': first,
       transform: `translate(${x} ${labelY})` });
     const box = svg('rect', { rx: size * .25, x: -width / 2, y: -height / 2, width, height });

@@ -19,6 +19,9 @@ export async function storedDailyProgress(now = new Date()) {
   if (run.puzzleIndex > 0 || run.missed) return { label: `${run.puzzleIndex}/${PUZZLES_PER_SET}` };
 }
 
+/** The player has opened the Daily on this device: opening a set saves it. */
+export const dailyOpened = () => loadDailyPuzzles() !== null;
+
 /** The days in a row up to this day or the day before, from the saved sets. Opening a set carries the count over. */
 export function storedDailyStreak(now = new Date()): number {
   const number = dailyNumber(now), live = [dateOfSet(number), dateOfSet(number - 1)];

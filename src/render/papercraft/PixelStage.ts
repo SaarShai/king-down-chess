@@ -52,6 +52,8 @@ export interface PixelMagic {
   position(rules: GameRules): void;
   begin(before: Position, move: Move, pace: number): BoardCast | undefined;
   still(before: Position, move: Move): void;
+  /** A moment that is no power: a pawn's promotion, or the Paladin who gives himself up. Call the answer at its contact. */
+  moment(kind: 'Promotion' | 'Paladin', square: number, pace: number): (() => void) | undefined;
   /** Draw what the marks put round the figures, and return the marks that are not drawn. */
   states(list: BoardState[], animate?: boolean): BoardState[];
 }

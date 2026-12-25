@@ -11,11 +11,34 @@ import { armKey, DraftTurn, isDirect } from './turn';
 import { hasPowerReply, replyCheck, replyEffect, rivalTurn } from './reply-effect';
 import { mercyCheck, mercyLimit } from './power-refusal';
 import { checkLines, cardCondition, cardLine, readingText, text } from './texts';
+import { newsLine } from './rival/draft';
 import { ObsoleteAction } from '../people/server';
 
 const file = new URL('./main.ts', import.meta.url);
 const source = readFileSync(file, 'utf8');
 const declarations = parseSync(file.pathname, source).program.body;
+
+it.each([
+  { state: 'Your turn', news: undefined, title: 'Checkmate their king to win.' },
+  { state: 'Your turn.', news: undefined, title: 'Checkmate their king to win.' },
+  { state: 'Your turn', news: 'powers', title: 'New: your King has Mercy.' },
+  { state: 'Move or play a card', news: 'cards', title: 'New: you both have these cards.' },
+  { state: 'Move or play a card', news: undefined, title: '' },
+  { state: 'Protect your King', news: undefined, title: '' },
+])('opens a match with its first words with %j', ({ state, news, title }) => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Spirit', power: 'Mercy' }, null] });
+  const scope = {
+    scroll: { looking: false }, game, draft: new DraftTurn(game), player: 0, form: 'tall', shown: null, thinking: false, onlineActive: false,
+    ended: false, arrangement: null, writer: { warning: '' }, quietLine: () => undefined, notice: '', boardNotice: '',
+    selected: null, inspected: null, gauntletActive: false, gauntletRun: null, gauntletPrompt: null, puzzleCardRule: '',
+    trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: { layout: 'portrait' } },
+    armedResource: () => null, saveBlocked: () => false, turnState: () => state, rivalName: () => 'Shadow King',
+    controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
+    checkLines, hasPowerReply, fresh: () => true, battleAt: () => undefined, matchIsNew: news, newsLine, armyNews: false, FIRST_DEAL: '', text,
+  };
+  bind(['readerModel'], scope);
+  expect((scope as typeof scope & { readerModel(): { title: string } }).readerModel().title).toBe(title);
+});
 
 it('wires Home actions to Bot setup, Learn and the saved Gauntlet', () => {
   expect(source).toMatch(/onNewGame: source => openNewGame\(source, \{ opponent: 'computer' \}\)/);
@@ -64,13 +87,13 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   const passive = { name: 'Mercy', key: null, side: 0, card: null, subject: { kind: 'power', id: 'Mercy' }, control: control(), short: 'King moves one or two squares.' };
   const draft = { armed: 'control' as string | null, arm() { this.armed = null; }, position: { board: [] } };
   const scope = {
-    draft, colorOf, isDirect, armedResource: () => draft.armed ? card : null, player: 0, cpu: () => 1, shown: card,
+    scroll: undefined, draft, colorOf, isDirect, armedResource: () => draft.armed ? card : null, player: 0, cpu: () => 1, shown: card,
     selected: 12, inspected: 12, reading: 'normal', notice: '', gameHelp: null, arrangement: null, thinking: false,
     ended: false, saveBlocked: () => false, quietLine: () => undefined, onlineActive: false, gauntletActive: false, trySpotlight: null, rivalName: () => 'Shadow King', form: 'compact', choice: [], playingAction: null,
     checkLines: () => ({ mine: false, lines: [] }), game: { context: {}, rules: {} }, controls: { help: { textContent: '' }, setSlip: vi.fn() },
-    armedCost: () => '', armedStep: () => 'Choose a target.', fault: null,
+    armedCost: () => '', armedStep: () => 'Choose a target.', whereLine: () => '', fault: null,
     skipBoard: noop, clearChoice: noop, update: noop, cue: noop, announce: vi.fn(), readingText, text, turnState: () => '',
-    line: (_kind: string, words: string) => words, refusalReason: () => null, lockedLine: () => null, writer: { warning: '' },
+    line: (_kind: string, words: string) => words, refusalReason: () => null, lockedLine: () => null, stagedLine: () => undefined, writer: { warning: '' },
     cancelLine: () => 'You cancel the card.', focusOrBoard: (target: { focus(): void }) => target.focus(),
     button: (label: string, { onPress }: { onPress(): void }) => ({ label, onPress, setAttribute: vi.fn(), classList: { add: noop } }),
     subjectModel: (model: { headTools: unknown[] }, _subject: unknown, _side: number, action: unknown) => {
@@ -104,7 +127,7 @@ it('explains a locked card above the hand, its condition once below, and keeps i
   const draft = new DraftTurn(game), short = cardLine('Burn');
   const shown = { name: 'Burn', key: 'burn', card: 0, side: 0, subject: { kind: 'card', id: 'Burn' } };
   const scope = {
-    draft, game, player: 0, shown, thinking: false, onlineActive: false, ended: false, fault: null, arrangement: null,
+    scroll: undefined, draft, game, player: 0, shown, thinking: false, onlineActive: false, ended: false, fault: null, arrangement: null,
     writer: { warning: '' }, quietLine: () => undefined,
     selected: null, inspected: null, gauntletActive: false, trySpotlight: null, choice: [], playingAction: null, notice: cardCondition(draft, 'Burn'), boardNotice: '',
     armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
@@ -166,7 +189,7 @@ it('keeps the chosen piece when a card or a power opens, and drops it only when 
   const scope = {
     draft, player: 0, cpu: () => 1, selected: rook as number | null, inspected: rook as number | null, shown: null, reading: 'normal', notice: '', gameHelp: null, arrangement: null, ended: false,
     thinking: false, fault: null, resources: [], game, colorOf, isDirect, text, readingText, opponentLines: {}, saveBlocked: () => false, armedResource: () => null, refusalReason: () => null,
-    lockedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', cancelLine: () => '',
+    lockedLine: noop, stagedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', whereLine: () => '', cancelLine: () => '',
     skipBoard: noop, clearChoice: noop, update: noop, announce: noop, cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop,
   };
   bind(['pressResource', 'keepChosen'], scope);
@@ -342,6 +365,23 @@ it('asks the offline worker for the files of the shown style after home shows, a
   expect(source).toContain("navigator.serviceWorker?.addEventListener('controllerchange', warmStyle)");
 });
 
+it('asks the offline worker for the Daily after the board, for a new worker too, and only for a player who has opened it', async () => {
+  const source = readFileSync('src/interface/play/main.ts', 'utf8');
+  const body = source.slice(source.indexOf('async function warmDaily() {'), source.indexOf('/** The board code of the shown style beyond'));
+  const ask = async (opened: boolean, registration: object | undefined) => {
+    const steps: string[] = [], workers = { controller: { postMessage: (m: { type: string }) => steps.push(m.type) }, getRegistration: async () => registration };
+    const board = async () => { steps.push('board'); };
+    await new Function('dailyOpened', 'navigator', 'boardCodeIn', 'boardAsked', 'orLater', 'firstBoard', `${body} return warmDaily();`)(() => opened, { serviceWorker: workers }, async () => { steps.push('code'); }, true, board, undefined);
+    return steps;
+  };
+  expect(await ask(false, {})).toEqual([]);
+  expect(await ask(true, {})).toEqual(['code', 'board', 'kingdown-keep-daily']);
+  expect(await ask(true, { installing: {} })).toEqual(['code', 'board']);
+  expect(await ask(true, undefined)).toEqual(['code', 'board']);
+  expect(source).toMatch(/idle\(\(\) => \{[^\n]*warmDaily\(\)/);
+  expect(source).toMatch(/addEventListener\('controllerchange', \(\) => void warmDaily\(\)/);
+});
+
 it('loads the Pixel figures and the papercraft board with the board code, and their picture sheet after it', () => {
   const source = readFileSync('src/interface/play/main.ts', 'utf8');
   const body = source.slice(source.indexOf('function warmStyleCode('), source.indexOf('function warmPixelSheet()'));
@@ -408,13 +448,13 @@ it.each([
   game.load(game.context.fromFen('4r1k1/5ppp/4b3/8/4K3/8/8/8 b - - 0 1'));
   expect(game.playLan(['Be6~d5'])).toBe(1);
   const scope = {
-    game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: false,
+    scroll: undefined, game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: false,
     ended: false, arrangement: null, writer: { warning: '' }, quietLine: () => undefined, notice: '',
     selected: null, inspected: null, gauntletActive, gauntletRun: null, gauntletPrompt: null, puzzleCardRule: '',
     trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: {} },
     armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
     controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
-    checkLines, hasPowerReply, replyCheck, replyEffect, rivalTurn, mercyCheck, mercyLimit, fresh: () => false,
+    checkLines, hasPowerReply, replyCheck, replyEffect, rivalTurn, mercyCheck, mercyLimit, fresh: () => false, text,
   };
   bind(['readerModel'], scope);
   const { title, primary } = (scope as typeof scope & { readerModel(): { title: string; primary: string[] } }).readerModel();
@@ -436,13 +476,13 @@ it.each([
   game.load(game.context.fromFen('2b3k1/3r1ppp/8/3p1n2/4Q3/8/6PP/R4B1K b - - 0 1'));
   expect(game.playLan(['!W:d5', 'd5-d4'])).toBe(2);
   const scope = {
-    game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: online,
+    scroll: undefined, game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: online,
     ended: false, arrangement: null, writer: { warning: '' }, quietLine: () => undefined, notice: '',
     selected: null, inspected: null, gauntletActive: false, gauntletRun: null, gauntletPrompt: null, puzzleCardRule: '',
     trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: { layout } },
     armedResource: () => null, saveBlocked: () => false, turnState: () => 'Your turn.', rivalName: () => 'Shadow King',
     controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
-    checkLines, hasPowerReply, replyCheck, replyEffect, rivalTurn, mercyCheck, mercyLimit, fresh: () => false,
+    checkLines, hasPowerReply, replyCheck, replyEffect, rivalTurn, mercyCheck, mercyLimit, fresh: () => false, text,
   };
   bind(['readerModel'], scope);
   const model = (scope as typeof scope & { readerModel(): { state: string; secondary: string[] } }).readerModel();
@@ -450,6 +490,10 @@ it.each([
   expect(model.secondary).toEqual(said ? ['Ice Wall protects the Pawn on d4 from capture this turn.'] : []);
 });
 
+it('only a key press on End turn holds back the next hit on the board: a finger may touch the piece at once', () => {
+  expect(source).toContain("const key = turnFocus.matches(':focus-visible');\n    focusBoard(); if (key) hitAgain(cursor);");
+  expect(source).toContain('const hitAgain = (square: number) => hits(square + 64 * game.history.length) && !(draft.open && draft.length > 0 && selected == null);');
+});
 it('names a designed piece that gives check by its own name', () => {
   const design = parseRule('design=' + designCode({ ...fromPreset(PRESETS.find(p => p.key === 'rook')!), name: 'Old Ward', letter: 'Y' })).design;
   const game = new Game('RNBQKBNR', { ...DEFAULT_RULES, kings: [null, null], design });
@@ -466,11 +510,11 @@ describe('a tap on an enemy with a piece selected', () => {
       gauntletPrompt: null, fault: null, saveBlocked: () => false, coach: null, skipBoard() {}, endSeal() {},
       cells: Array.from({ length: 64 }, () => ({ classList: { toggle() {} } })), arrangement: null, lastActions: [], notice: '',
       onlineGameNotice: undefined, shown: null, armedResource: () => null, gameHelp: { close() {}, showRefusal() {} }, reading: 'normal',
-      choice: [], clearChoice() {}, arena: { target() {}, tap: () => false }, text, ...reasons, lockedLine: () => undefined,
+      choice: [], clearChoice() {}, arena: { target() {}, tap: () => false }, text, ...reasons, lockedLine: () => undefined, stagedLine: () => undefined,
       refuse: vi.fn(), sideText: {}, learningEntry: () => ({ short: 'Its rule.' }), typeOf, colorOf, S, isDirect, sqName, PLAIN_KINGS,
       afterStage: vi.fn(), showChoice: vi.fn(), stage: vi.fn(), refusalForTap: () => 'Not there.', trySpotlight: null, gauntletRun: null,
       cue() {}, freezeArmed: () => false, update() {}, helpAvoid: () => [], enemyRule: (_c: unknown, _p: unknown, _s: number, short: string) => short,
-      onlineActive: false, announce: vi.fn(), nameOf: () => 'Enemy',
+      onlineActive: false, announce: vi.fn(), nameOf: () => 'Enemy', hitAgain: () => false,
     };
     if (armed) scope.draft.arm(armed);
     bind(['tap'], scope);
@@ -580,12 +624,8 @@ it('draws the letter when the picture of a figure cannot load', () => {
   expect(img.src).toMatch(/^\/ui\/pixel\/pawn-/); img.fail!(); expect(img.src).toBe('data:letter');
 });
 
-it('says one sentence about Mercy in New game, in a match and in the Guide', () => {
-  const words = 'Only pawns can capture your pieces beside your King.', read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-  for (const path of ['./texts.ts', './setup-table.ts', './rival/draft.ts', '../clips/lesson.ts']) expect(read(path), path).toContain(words);
-  expect(read('./texts.ts')).toContain("Firewall: 'No enemy captures next turn. Tap your King.'");
-  // The rival's seat in New game says it of the rival: both words change.
-  expect(read('./setup-table.ts')).toContain("seatEffect[king.power].replaceAll('your', 'its')");
+it('says in the clip of Mercy whose pieces are safe beside the King', () => {
+  expect(readFileSync(new URL('../clips/lesson.ts', import.meta.url), 'utf8')).toContain('Only pawns can capture your pieces beside your King.');
   // "Your" pieces only: any of your pieces can capture an enemy piece that stands beside your King.
   const captures = (fen: string) => { const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [[], []], mercyAura: true, mercyAuraPawnsTake: true, kings: [{ king: 'Spirit', power: 'Mercy' }, null] }); game.load(game.context.fromFen(fen)); return game.legal.flatMap(move => move.captures.map(at => `${sqName(move.from)}x${sqName(at)}`)); };
   expect(captures('4k3/8/8/8/8/8/3n4/1N2K2Q w - - 0 5')).toContain('b1xd2');

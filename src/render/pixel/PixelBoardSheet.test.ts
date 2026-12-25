@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import atlas from './atlas.json';
 import { draw, drawings, inflate, type Frame } from './sheet-pack';
 import { unpackFrames } from './frames-unpack';
-import { packFrames, packPart, packSheet } from '../../../tools/lib/pixel-sheet';
+import { packFrames, packPart, packSheet, pixelSheet as sheetPlugin } from '../../../tools/lib/pixel-sheet';
 
 const at = (name: string) => new URL(name, import.meta.url).pathname.replace(/%20/g, ' ');
 const frames = atlas.frames as unknown as Record<string, Frame>;
@@ -63,6 +63,13 @@ it('waits for no stand-in when the sheet is there', async () => {
   expect(art).toBe(await real); expect(late).toBeUndefined(); expect(drawn).toHaveLength(0);
 });
 
+it('needs no stand-in when the sheet comes while the board waits its one frame', async () => {
+  answers = [true]; const { pixelSheet, loadPixelArt } = await import('./PixelBoardSheet'), opening = pixelSheet();
+  await loadPixelArt(); // the clock of the page stands, so the frame is not over
+  const { sheet: art, late } = await opening;
+  expect(art).toBe(await loadPixelArt()); expect(late).toBeUndefined(); expect(drawn).toHaveLength(0);
+});
+
 it('opens with figures that breathe when the sheet is lost, and brings the real sheet when the line is back', async () => {
   answers = [false, false, false, true]; const { pixelSheet, loadPixelArt } = await import('./PixelBoardSheet'), opening = pixelSheet();
   await pass(150); const { sheet: art, late } = await opening;
@@ -79,6 +86,23 @@ it('opens with figures that breathe when the sheet is lost, and brings the real 
 it('never holds a match for a sheet that does not answer', async () => {
   const { pixelSheet } = await import('./PixelBoardSheet'), opening = pixelSheet(); await pass(200);
   expect((await opening).late).toBeInstanceOf(Promise);
+});
+
+it.each(['no inflate', 'no canvas'])('ends with an error when this browser cannot make any sheet (%s), so that the match can take other figures', async fault => {
+  answers = [true, true, true];
+  if (fault === 'no inflate') vi.stubGlobal('DecompressionStream', undefined);
+  else vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
+  const { pixelSheet } = await import('./PixelBoardSheet'); let end = '';
+  void pixelSheet().then(() => { end = 'sheet'; }, () => { end = 'error'; });
+  await pass(200); expect(end).toBe(''); // the real sheet has one more try, after 700 ms
+  await pass(1500); expect(end).toBe('error');
+});
+
+it('opens with the real sheet when only the first try of this browser failed', async () => {
+  answers = [true, true]; const inflater = DecompressionStream; vi.stubGlobal('DecompressionStream', undefined);
+  const { pixelSheet, loadPixelArt } = await import('./PixelBoardSheet'), opening = pixelSheet(); await pass(200);
+  vi.stubGlobal('DecompressionStream', inflater); await pass(700);
+  const { sheet: art, late } = await opening; expect(art).toBe(await loadPixelArt()); expect(late).toBeUndefined();
 });
 
 it('has a standing figure for every frame but the effects and the loose crowns', async () => {
@@ -102,6 +126,16 @@ it('packs any art: many colours, soft pixels, two outlines, a lone black drawing
     const got = new Uint8Array(out.buffer); for (const [x, y, w, h] of Object.values(small)) for (let r = y; r < y + h; r++) expect(got.slice((r * 80 + x) * 4, (r * 80 + x + w) * 4)).toEqual(pixels.slice((r * 80 + x) * 4, (r * 80 + x + w) * 4));
     expect(() => draw(new Uint8Array([...bytes, 0]), list, small, out, 80)).toThrow('wrong length');
   }
+  const many = new Uint8Array(new Uint32Array(300 * 300).map((_, i) => 0xff000000 + i).buffer), one: Record<string, Frame> = { 'fx-a-0': [0, 0, 300, 300, 0] };
+  expect(() => packPart([['fx-a-0']], one, many, 300)).toThrow('90000 colours');
 });
 
 it('gives the bytes back from the deflate', async () => { expect((await inflate(new Uint8Array(sheet.standing)))[0]).toBe(1); });
+
+it('has a file type that the release tools of an older version know, so that an undo can go out', async () => {
+  const plugin = sheetPlugin() as unknown as { configResolved(config: object): void; load(this: object, id: string): Promise<string> }, names: string[] = [];
+  plugin.configResolved({ command: 'build' });
+  await plugin.load.call({ addWatchFile() {}, emitFile: ({ name }: { name: string }) => { names.push(name); return 'sheet'; } }, '\0pixel-sheet');
+  // The types of tools/deploy-keep-assets.mjs in the public version of 24 December 2026 (b780f50dc). It stops at a live file of any other type.
+  expect(names).toHaveLength(1); expect(['js', 'mjs', 'css', 'json', 'svg', 'png', 'webp', 'woff2', 'wasm']).toContain(names[0].split('.').at(-1));
+}, 60_000);

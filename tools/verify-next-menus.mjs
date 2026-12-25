@@ -751,10 +751,12 @@ const cases = {
     await page.waitForFunction(() => !document.querySelector('.shell-departing'));
     check(await fills(), 'the book fills the window with a card open');
     await shot(page, 'guide-entry');
-    await book.getByRole('button', { name: 'All cards', exact: true }).click();
+    const all = book.getByRole('button', { name: 'All cards', exact: true });
+    if (!narrow) { check(!await all.count(), 'a wide window needs no way back to the list'); return; }
+    await all.click();
     await book.locator('.fg-spread[data-card="list"]').waitFor();
-    check(await rail.isVisible() && await folio.isVisible() === !narrow, 'All cards shows the card list again');
-    if (narrow) await shot(page, 'guide-back');
+    check(await rail.isVisible() && !await folio.isVisible(), 'All cards shows the card list again');
+    await shot(page, 'guide-back');
   },
   // A reload keeps the open section and entry of the Field Guide.
   async guide_reload(page, context, check) {
@@ -1013,8 +1015,8 @@ const cases = {
     await setup.locator('.setup-seat[data-focus="opponent"]').click();
     const own = await setup.locator('.setup-figures').getAttribute('data-own');
     await setup.locator(`.king-choice[data-king="${own === 'shadow' ? 'Frost' : 'Shadow'}"]`).click();
-    // The king choice keeps its sheet open for the power line: Done returns to Start game.
-    await setup.getByRole('button', { name: 'Done', exact: true }).click();
+    // The king choice keeps its sheet open for the power line: the round X returns to Start game.
+    await setup.getByRole('button', { name: text.close, exact: true }).click();
     await setup.getByRole('button', { name: homeText.startGame, exact: true }).click(); await ready(page);
     await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
     await page.locator('dialog[open]').getByRole('button', { name: text.resign, exact: true }).click();

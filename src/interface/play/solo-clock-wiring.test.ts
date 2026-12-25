@@ -118,7 +118,7 @@ it('Speed Play: a paused clock in low time has a quiet cue in each skin and in f
 
 it('the clock has one place of its own on the screen, not in the row of buttons that slides away', () => {
   expect(main).not.toMatch(/controls\.buttons\.(insertBefore|append)\(clockNode/);
-  expect(main).toContain('beam.element, ...clockNode ? [clockNode] : []');
+  expect(main).toMatch(/screen\.append\([^;]*, \.\.\.clockNode \? \[clockNode\] : \[\]/);
   const own = readFileSync(new URL('./oak/clock.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   expect(own).toMatch(/\.play-game > \.play-clock \{[^}]*position: absolute/);
   // Nothing on the screen may move it: no rule reads what is open or what waits.

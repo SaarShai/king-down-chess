@@ -1765,6 +1765,8 @@ export type CandidateRequest = Readonly<{
   prior?: number;
   /** Friendly on the website plays `GENTLE_PROFILE` (feel.ts). Only with `skill: 'beginner'`. */
   gentle?: true;
+  /** With `gentle`: a slip may lose up to this many centipawns, not 350. He then overlooks that a piece of his is attacked. */
+  careless?: number;
   /**
    * Friendly and Focused on the website: the choice after the search ends by its node allowance, the same on every
    * device, and may use what is left of the clock of the level. Without it that stage has 8 or 24 ms, and a slow
@@ -1772,7 +1774,8 @@ export type CandidateRequest = Readonly<{
    */
   steady?: true;
 }>;
-const profileOf = (request: CandidateRequest) => request.gentle ? GENTLE_PROFILE : FEEL_PROFILES[request.skill];
+const profileOf = (request: CandidateRequest) => !request.gentle ? FEEL_PROFILES[request.skill]
+  : request.careless ? { ...GENTLE_PROFILE, slipMax: request.careless } : GENTLE_PROFILE;
 
 export type ExactRoot = ScoredCandidate<Move> & { bound: 'exact'; depth: number; features: number; cashIn: boolean };
 export type BotChoiceReason = FeelReason | 'terminal' | 'noDepth' | 'principalOnly' | 'scoreConflict' | 'cashIn' | 'safetyFallback' | 'kingPrior';
@@ -2284,6 +2287,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     (request.archetype !== undefined && (typeof request.archetype !== 'string' || !Object.hasOwn(BOSS_STYLES, request.archetype))) ||
     (request.king !== undefined && !isKingName(request.king)) ||
     (request.gentle !== undefined && (request.gentle !== true || request.skill !== 'beginner')) ||
+    (request.careless !== undefined && (!request.gentle || !Number.isInteger(request.careless) || request.careless < GENTLE_PROFILE.slipMax || request.careless > 1000)) ||
     (request.steady !== undefined && (request.steady !== true || !FEEL_PROFILES[request.skill].attention)) ||
     (request.prior !== undefined && (!Number.isInteger(request.prior) || request.prior < 1 || request.prior > 200 || request.king === undefined)) ||
     opts.multiPv === 2 || (opts.temperature ?? 0) > 0 || opts.rng !== undefined)) throw new RangeError('Invalid search candidate request');

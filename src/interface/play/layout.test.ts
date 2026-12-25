@@ -149,8 +149,9 @@ it('keeps a picked card readable at large text on a phone', () => {
   // Beside Cancel an iPhone SE leaves 58 px: "Free · You can still move." needs letters that follow the width.
   expect(table).toContain('.play-slip-copy strong { font-size: clamp(14px, 12.4cqw, min(1rem, 19px)); }');
   // A card is armed and the reader shows the rival's power: the next step stays whole, and a long text never loses its first line.
-  expect(table).toMatch(/\.play-turn-slip:has\(\.play-cancel-armed\) \.play-slip-copy \{\s*& strong:has\(\+ span\) \{[^}]*\}\s*& span \{ font-size: min\(\.95rem, 15px\); line-height: 1\.05; \}/);
-  expect(table).toMatch(/@container \(max-width: 100px\) \{[^@]*& strong:has\(\+ span\) \{ position: absolute; clip-path: inset\(50%\); \}/);
+  // The slip always holds the second line, also when it is empty: then "Free · You can still move" must stay.
+  expect(table).toMatch(/\.play-turn-slip:has\(\.play-cancel-armed\) \.play-slip-copy \{\s*& strong:has\(\+ span:not\(:empty\)\) \{[^}]*\}\s*& span \{ font-size: min\(\.95rem, 15px\); line-height: 1\.05; \}/);
+  expect(table).toMatch(/@container \(max-width: 100px\) \{[^@]*& strong:has\(\+ span:not\(:empty\)\) \{ position: absolute; clip-path: inset\(50%\); \}/);
   expect(table).toContain('.play-game .play-narrator { color: var(--parchment); gap: 8px; align-items: safe center; }');
   expect(table).toMatch(/@container \(max-width: 20rem\) \{\s*:root:not\(#_\) \.play-game\[data-layout=portrait\]\[data-form\]:has\(\.play-turn-slip:not\(\[hidden\]\)\) \.play-own:has\(\.play-hand\) \.play-power-copy small \{\s*position: absolute;/);
   expect(table).toContain('.play-narrator .play-headline { font-size: min(1.1rem, 20px); line-height: 1.07; }');
@@ -168,7 +169,7 @@ it('gives the empty player row of a Daily to the board when only the rival has a
 });
 
 // The table of a match: the rival's things above the board, yours below it or beside it (the owner's choice, 25 December).
-const matchSizes = [[390, 844], [360, 640], [375, 553], [718, 937], [768, 1024], [1280, 800], [1440, 900], [844, 390]] as const;
+const matchSizes = [[390, 844], [360, 640], [320, 568], [375, 553], [718, 937], [768, 1024], [1280, 800], [1440, 900], [844, 390]] as const;
 const setups = ['pieces', 'powers', 'cards', 'both'] as const;
 const over = (a: Box, b: Box) => Math.min(a.x + a.w, b.x + b.w) > Math.max(a.x, b.x) && Math.min(a.y + a.h, b.y + b.h) > Math.max(a.y, b.y);
 const inside = (a: Box, b: Box) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w + 1 && a.y + a.h <= b.y + b.h + 1;
@@ -184,6 +185,9 @@ it.each(matchSizes)('gives each part of a match its own place at %s by %s', (w, 
     mine.forEach(([a, one], i) => mine.slice(i + 1).forEach(([b, two]) => expect(over(one, two), `${name}: ${a} and ${b}`).toBe(false)));
     expect(hand.h > 0, name).toBe(setup === 'cards' || setup === 'both');
     expect(over(undo, end), name).toBe(false);
+    if (hand.h && l.form === 'compact') expect(over(rival, cards), name).toBe(false); // his name ends where his cards begin
+    if (l.form === 'compact' && setup === 'powers') expect([t.power, guide].some(disc => over(disc, t.first)), `${name}: the first words stand under the discs`).toBe(false);
+    expect(t.first.h, `${name}: room for the first words`).toBeGreaterThanOrEqual(44);
     for (const box of [undo, end]) expect(inside(box, wait), name).toBe(true);
     for (const box of [menu, guide, undo, end]) expect(Math.min(box.w, box.h), `${name}: ${JSON.stringify(box)}`).toBeGreaterThanOrEqual(44);
     if (l.kind === 'rail') for (const [part, box] of mine) expect(box.x, `${name}: ${part}`).toBeGreaterThanOrEqual(l.boardX + l.board);

@@ -65,7 +65,7 @@ export async function checkRematchKings(browser, viewport) {
     for (const [seat, king] of [['king', mine], ['opponent', 'Shadow']]) {
       await press(setup.locator(`.setup-seat[data-focus="${seat}"]`));
       await press(setup.locator(`.king-choice[data-king="${king}"]`));
-      await press(button(setup, 'Done'));
+      await press(button(setup.locator('.setup-sheet'), 'Close'));
     }
     await press(button(setup, 'Start game'));
     const ready = page.locator('.play-game[data-state="ready"] .play-board-host[data-figures="paper"]');

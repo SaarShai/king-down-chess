@@ -5,8 +5,8 @@ import { plateClatter } from './vfx/Clatter';
 
 /** A Web Audio stand-in: enough nodes for paper-sound's chain, and a log of started sources. */
 function fakeAudio(state: AudioContextState = 'running') {
-  const log = { made: 0, started: 0, closed: 0, resumed: 0, masterGain: [] as number[], ctx: null as { currentTime: number } | null };
-  const param = () => ({ value: 0, setTargetAtTime(v: number) { log.masterGain.push(v); this.value = v; } });
+  const log = { made: 0, started: 0, closed: 0, resumed: 0, masterGain: [] as number[], fades: [] as number[][], ctx: null as { currentTime: number } | null };
+  const param = () => ({ value: 0, setTargetAtTime(v: number) { log.masterGain.push(v); this.value = v; }, setValueAtTime() {}, linearRampToValueAtTime(v: number, at: number) { log.fades.push([v, at]); } });
   const node = () => ({ connect() {}, disconnect() {} });
   class FakeContext {
     sampleRate = 48000; currentTime = 0; state = state; destination = node();
@@ -65,7 +65,8 @@ describe('createPaperFoley', () => {
     vi.spyOn(FakeContext.prototype,'createBufferSource').mockReturnValue({ ...source, disconnect() {}, buffer:null });
     expect(f.clatter(false)).toBe(true);
     f.setEnabled(false);
-    expect(source.stop).toHaveBeenCalledOnce();
+    expect(source.stop.mock.calls).toEqual([[.012]]); // a fade, and no click
+    expect(log.fades).toEqual([[0, .012]]);
     expect(f.clatter(false)).toBe(false);
     f.setEnabled(true);
     f.setReducedMotion(true);

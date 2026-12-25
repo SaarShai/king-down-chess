@@ -5,6 +5,16 @@ const here = 'src/interface/pixel/', sheets = readdirSync(here).filter(name => n
 const css = Object.fromEntries(sheets.map(name => [name, readFileSync(here + name, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')]));
 const skin = sheets.filter(name => name !== 'fonts.css');
 
+it('keeps an edge on each control where the system paints with its own few colours', () => {
+  const forced = css['skin.css'].split('@media (forced-colors: active) {')[1] ?? '';
+  expect(forced).toMatch(/& \.kd-button \{ border: 1px solid ButtonText; border-image-source: none; \}/);
+  expect(forced).toMatch(/\[aria-disabled=true\]\) \{ border: 1px dashed GrayText;/);
+  expect(forced).toMatch(/\[data-kind=main\]:not\(:disabled, \[aria-disabled=true\]\) \{ forced-color-adjust: none;/);
+});
+
+it('the short Guide cuts a wide card picture to its plate, so the picture never lies on the name', () => {
+  expect(css['guide.css']).toMatch(/\.field-guide\[data-brief\] \.fg-plate \[src\*='\/pixel-art\/card-'\] \{ max-width: 100%; object-fit: cover; \}/);
+});
 it('dresses the page only while the Pixel look is on', () => {
   for (const name of skin) {
     // One wrapper holds the whole sheet: outside it stands nothing.
@@ -34,6 +44,11 @@ it('takes a frame away in the form that the finished build keeps', () => {
   for (const name of skin) expect(css[name], name).not.toMatch(/border-image:\s*none/);
 });
 
+it('knows each stop of the journey map by its number', () => {
+  const stops = readFileSync('src/interface/play/journey.ts', 'utf8').split('const stops')[1].split(';')[0].match(/\[\d+,\d+\]/g)!;
+  stops.forEach((_, at) => expect(css['learn.css']).toContain(`.way-map[data-stop="${at}"]`));
+  for (const name of skin) expect(css[name], name + ': such a rule makes every change of a style slow').not.toMatch(/:has\([^)]*\[(?:style|data-pxi)/);
+});
 it('has every file that a sheet names', () => {
   const named = new Set(Object.values(css).flatMap(text => [...text.matchAll(/url\('\.\/([^']+)'\)/g)].map(m => m[1])));
   for (const file of named) expect(existsSync(here + file), file).toBe(true);

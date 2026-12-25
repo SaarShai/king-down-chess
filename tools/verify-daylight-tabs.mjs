@@ -131,6 +131,8 @@ for (const channel of ['webkit', 'chromium']) {
       // WebKit reports a load of this site that a reload or a navigation cancels as a page error. A refused load of
       // another origin still fails the case.
       page.on('pageerror', error => {
+        // WebKit also reports a ResizeObserver that resizes again in the same frame: no error, as entry.ts says too.
+        if (channel === 'webkit' && /^ResizeObserver loop completed with undelivered notifications\.?$/.test(error.message)) return;
         if (channel === 'webkit' && error.message.includes(`/${url.host}/`) && error.message.endsWith(' due to access control checks.')) return;
         errors.push(error.message);
       });
@@ -296,7 +298,7 @@ for (const channel of ['webkit', 'chromium']) {
         assert(box.height >= 36 && box.width >= 200 && box.x >= -1 && box.x + box.width <= width + 1 && box.y >= 0 && box.y + box.height <= height, `the scroll fits ${at}: ${JSON.stringify(box)}`);
         // A press on the Guide disc reaches the disc, from its upper edge down.
         assert.deepEqual(await page.evaluate(() => {
-          const disc = document.querySelector('.play-turn-buttons .play-book'), r = disc.getBoundingClientRect();
+          const disc = document.querySelector('.play-game .play-book'), r = disc.getBoundingClientRect();
           return [2, 6, 12, r.height / 2].filter(y => !disc.contains(document.elementFromPoint(r.x + r.width / 2, r.y + y)));
         }), [], `nothing covers the Guide disc at ${at}`);
         assert.equal(await marked.getAttribute('data-step'), '2', 'the newest move is marked');
@@ -366,14 +368,8 @@ for (const channel of ['webkit', 'chromium']) {
       await focusIs(guideButton);
       assert(await sameBoard());
       assert.equal(new URL(page.url()).hash, '#game');
-      await openMenu();
-      await button(menu(page), 'Move history').click();
-      const history = page.locator('dialog.history-dialog[open]');
-      await oneDialog(page, history);
-      assert.equal(await history.locator('.play-history-turn').count(), 2);
-      await button(history, 'Close moves').click();
-      await noDialog(page);
-      await focusIs(menuButton);
+      // The moves stand on the scroll of the match: the Menu has no list of its own.
+      assert.equal(await page.locator('.match-scroll .scroll-move').count(), 2);
       const resign = async () => {
         await openMenu();
         await button(menu(page), 'Resign').click();
@@ -443,10 +439,10 @@ for (const channel of ['webkit', 'chromium']) {
       release();
       await page.locator('.play-result').waitFor({ state: 'attached' });
       await noDialog(page);
-      await page.locator('.play-result').getByText('Shadow King wins').waitFor();
+      await page.locator('.play-result').getByRole('heading', { name: 'Shadow King wins', exact: true }).waitFor();
       await capture(page, `mate-${open.toLowerCase()}`);
       await page.reload();
-      await page.locator('.play-result').getByText('Shadow King wins').waitFor();
+      await page.locator('.play-result').getByRole('heading', { name: 'Shadow King wins', exact: true }).waitFor();
       await noDialog(page);
       const save = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
       assert.deepEqual(save.moves, ['a2-a3', 'Qd8-h4']);

@@ -85,12 +85,12 @@ export class Music {
   private duck() {
     if (!this.band || this.requested !== 'match') return;
     const gain = this.output.gain, now = this.ctx.currentTime;
-    const current = gain.value, release = Math.max(this.blow, this.speech, now + .032);
+    const current = gain.value, spoken = this.speech > now, level = spoken ? .4 : .59, release = Math.max(this.blow, this.speech, now + .032);
     gain.cancelScheduledValues(now);
     gain.setValueAtTime(current, now);
-    gain.linearRampToValueAtTime(.59, now + .032);
-    gain.setValueAtTime(.59, release);
-    gain.linearRampToValueAtTime(1, release + .45);
+    gain.linearRampToValueAtTime(level, now + .032);
+    gain.setValueAtTime(level, release);
+    gain.linearRampToValueAtTime(1, release + (spoken ? .9 : .45)); // lower under a word, and back more slowly after it
   }
 
   /** Resolve a pending cut even if the page was busy when the bar arrived. */

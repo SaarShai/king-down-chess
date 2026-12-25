@@ -13,23 +13,23 @@ import { markHintSeen, readHints, resetHints } from './hints';
 
 const context = new GameRules(POWERS_BALANCED);
 const pieceLimit: Record<number, RegExp> = {
-  [P]: /last rank/, [N]: /jump over pieces/, [B]: /block the path/, [R]: /block the path/, [Q]: /block it/,
+  [P]: /last row/, [N]: /jump over pieces/, [B]: /block the path/, [R]: /block the path/, [Q]: /block it/,
   [K]: /safe.*Only a king.*Guard/, [A]: /Step one square.*stay and shoot over pieces.*2 straight.*2 diagonally ahead/,
-  [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /Step, capture or swap one square/,
-  [O]: /push a neighbour \(not a king\) one square into empty space/, [L]: /even over allies.*Never checks.*Leaves after a non-pawn capture/,
+  [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /Step, capture or swap with yours/,
+  [O]: /push a piece \(no king\) into empty space and follow/, [L]: /jumps your pieces.*No check.*Dies if it captures a non-pawn/,
 };
 const resourceLimit: Record<string, RegExp> = {
-  Freeze: /\(not the king\) for one turn\. It still checks/, IceWall: /not the king.*push still works/,
-  Strike: /but a pawn or king like a queen.*no capture/, Haste: /neither move captures/, Flight: /but the king to an empty square in (your|its) half/,
-  Sacrifice: /pawns into a piece (you|it) lost \(not a Guard\)/, March: /2 squares from any rank.*both must be empty/, Leap: /[Jj]ump a Rook, Bishop or Queen over (your|its) own pawns/,
-  HolyLight: /No pawn checks (your|Bot’s) king\..*on its 4 sides cannot be captured/, Mercy: /Only pawns can capture your pieces beside your King|Beside Bot’s King, only pawns can capture its pieces/,
-  DeathTouch: /captures without moving.*2 ahead or back if clear/, Darkness: /[Kk]ing moves 1–2\..*also step diagonally; capture only straight/,
+  Freeze: /\(no king\) for one turn\. It still gives check/, IceWall: /not the king.*push still works/,
+  Strike: /like a queen, no capture.*Not with a pawn or king/, Haste: /without captures/, Flight: /but the king to an empty square in (your|its) half/,
+  Sacrifice: /pawns into a piece (you|it) lost \(not a Guard\)/, March: /always move 2 squares ahead.*both are empty/, Leap: /[Jj]ump a Rook, Bishop or Queen over (your|its) own pawns/,
+  HolyLight: /(Pawns cannot check your|No pawn checks Bot’s) king\..* No enemy can capture on its 4 sides/, Mercy: /moves 1–2\. Captures: pawn, Guard\. Only pawns capture beside him/,
+  DeathTouch: /captures without moving.*2 ahead or back if clear/, Darkness: /[Kk]ing moves 1–2\..*go ahead or diagonally, capture only ahead/,
   Salvation: /lost piece \(not a pawn or Guard\).*first row/, MirrorB: /that card stays/,
-  Firewall: /No enemy capture next turn.*pushes and checkmate still work/, EarthQuake: /Kings and pieces with no room stay/,
-  Burn: /like a queen on d4, e4, d5, e5.*no pawn, Guard or king/, FireStarter: /enemy’s first row.*no pawn, Guard or king/,
-  Control: /capture like your piece beside it.*no pawn or king/, Rally: /different pieces.*neither move captures/,
-  MorphP: /Knight or Bishop.*stays/, Mimic: /like another type.*no capture.*no pawn or king/, Vault: /Rook, Bishop or Queen over exactly one piece/,
-  Curse: /one square.*no king, no pawn onto rank 1 or 8/, SkyLift: /two of (your|its) pieces of different types.*no pawn or king/,
+  Firewall: /Enemies cannot capture next turn.*can push or checkmate/, EarthQuake: /pieces around it move away.*Kings stay/,
+  Burn: /as a queen on d4 e4 d5 e5.*Not with pawn, Guard, king/, FireStarter: /enemy’s first row.*Not with a pawn, Guard or king/,
+  Control: /capture like your piece next to it.*No pawn or king/, Rally: /different pieces, without captures/,
+  MorphP: /Knight or Bishop.*stays/, Mimic: /like another of (your|its) pieces\. No capture, pawn or king/, Vault: /Rook, Bishop or Queen over exactly one piece/,
+  Curse: /one square\. No king\. No pawn to an end row/, SkyLift: /two of (your|its) pieces of different types.*no pawn or king/,
 };
 const subjects: LearnSubject[] = [
   ...Object.keys(pieces).map(type => ({ kind: 'piece' as const, type: +type as PieceType })),
@@ -38,7 +38,7 @@ const subjects: LearnSubject[] = [
 ];
 it.each(subjects)('V1: the short rule states the main exception: $kind $id $type', subject => {
   const entry = learningEntry(subject, context);
-  const limit = subject.kind === 'card' && subject.id === 'March' ? /off its start rank.*two empty squares/ : subject.kind === 'piece' ? pieceLimit[subject.type] : resourceLimit[subject.id];
+  const limit = subject.kind === 'card' && subject.id === 'March' ? /off its start row.*two empty squares/ : subject.kind === 'piece' ? pieceLimit[subject.type] : resourceLimit[subject.id];
   expect(entry.short).toMatch(limit);
   expect(entry.full.length).toBeGreaterThan(20);
 });

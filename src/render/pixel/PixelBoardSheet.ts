@@ -13,6 +13,8 @@ const AGAIN_MS = [700, 3000, 12000, 30000];
  *  the stand-in has both standing drawings of each figure, so the figures stand and breathe, and only the attacks and
  *  effects wait for it. 150 ms made the first board of a new player on fast 4G slower than Paper's. */
 const GRACE_MS = 16;
+/** A browser that cannot make the stand-in (no inflate, no memory for a canvas) seldom makes the real sheet. The board gives it one more try. */
+const LAST_MS = 1500;
 
 /** A picture made from numbers. The taps read it back, so it stays in the main memory. */
 function picture(width: number, height: number, paint: (pixels: Uint32Array) => void): HTMLCanvasElement {
@@ -21,9 +23,9 @@ function picture(width: number, height: number, paint: (pixels: Uint32Array) => 
   paint(new Uint32Array(image.data.buffer)); g.putImageData(image, 0, 0);
   return canvas;
 }
-let unpacked: Promise<Uint8Array> | undefined;
+let unpacked: Uint8Array | undefined;
 /** The standing figures are part of this code, so they need no line. */
-const figures = () => unpacked ??= inflate(Uint8Array.from(atob(standingPart), c => c.charCodeAt(0)));
+const figures = async () => unpacked ??= await inflate(Uint8Array.from(atob(standingPart), c => c.charCodeAt(0)));
 
 /** One request for the sheet. A later try asks the line itself, not the browser's memory. */
 async function ask(again: boolean): Promise<Sheet> {
@@ -69,9 +71,15 @@ async function standInSheet(): Promise<Sheet> {
   return canvas;
 }
 
-/** The sheet for a board that opens now. When the real one is late, the board opens with the stand-in; `late` then brings the real one. */
+/** The sheet for a board that opens now. When the real one is late, the board opens with the stand-in; `late` then brings the real one.
+ *  It fails when this browser can make neither: then board-api.ts takes other figures, and the match starts. */
 export async function pixelSheet(): Promise<{ sheet: Sheet; late?: Promise<Sheet> }> {
-  const real = loadPixelArt(), soon = await Promise.race([real, new Promise<void>(end => setTimeout(end, GRACE_MS))]);
+  const real = loadPixelArt(), within = (ms: number) => Promise.race([real, new Promise<void>(end => setTimeout(end, ms))]);
+  const soon = await within(GRACE_MS);
   if (soon) return { sheet: soon };
-  try { return { sheet: await standInSheet(), late: real }; } catch { return { sheet: await real }; }
+  try { return { sheet: await standInSheet(), late: real }; } catch (error) {
+    const last = await within(LAST_MS);
+    if (!last) throw error;
+    return { sheet: last };
+  }
 }

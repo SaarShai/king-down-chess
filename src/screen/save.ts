@@ -24,6 +24,8 @@ export interface Save {
   clock?: { initialMs: number; incrementMs: number; leftMs: number; started: boolean };
   /** The Bot turn on which its king last held out his crown (play/yield.ts); `open`: the player has not answered. Local only, as the clock. */
   crown?: { at: number; open?: true };
+  /** The Bot switches that this match began with (play/bot-switch.ts). Missing: a match from before them. It goes to the account with its game. */
+  bot?: readonly string[];
 }
 /**
  * The fields of `Save` that are settings; the rest is the saved game. account/sync.ts keeps its own copy
@@ -40,7 +42,7 @@ export interface SaveRead { save: Save | null; unreadable: boolean; raw?: string
 /** Compare only game fields; settings and JSON key order can change without changing the game. */
 export function gameJSON(s: Save | null): string {
   const game: Partial<Save> | null = s ? { ...s } : null;
-  if (game) { for (const k of SETTINGS) delete game[k]; delete game.recovery; delete game.gameAt; delete game.summary; delete game.clock; delete game.crown; }
+  if (game) { for (const k of SETTINGS) delete game[k]; delete game.recovery; delete game.gameAt; delete game.summary; delete game.clock; delete game.crown; delete game.bot; }
   return JSON.stringify(game, (_k, v) => v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
 }
