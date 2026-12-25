@@ -14,7 +14,7 @@ export const between = (a: Box, b: Box, part: number, u: number): Box => {
   return { left: at(a.left, b.left), top: at(a.top, b.top), width: Math.max(4 * u, at(a.width, b.width)), height: Math.max(4 * u, at(a.height, b.height)) };
 };
 
-let pressed: { button: HTMLElement; at: number } | undefined;
+let pressed: { button: HTMLElement; at: number; box?: DOMRect } | undefined;
 /** The panels that came out of a button and are open now, the newest last. Its copy at the end wears the same classes. */
 const openers: { classes: string[]; button: HTMLElement }[] = [];
 /** What the player pressed a moment ago: a page that opens now comes from there. */
@@ -84,14 +84,27 @@ export function goesIn(ghost: HTMLElement, gone: () => void): boolean {
   return true;
 }
 
+/** Settings opens inside the Menu, which gets longer: the panel goes up to its new place and its lower edge runs down. */
+function unrolls(list: HTMLDetailsElement): void {
+  const panel = list.closest<HTMLElement>(PANEL), a = pressed?.box, u = unit();
+  if (!panel || !a || !list.contains(pressed!.button) || !pixel() || still() || second()) return;
+  const b = panel.getBoundingClientRect();
+  if (b.height - a.height < 8 * u) return;
+  const edge = document.createElement('div'), steps = [.14, .4, .68, .9].map(part => between(a, b, part, u));
+  edge.className = 'motion-plate'; edge.setAttribute('aria-hidden', 'true'); edge.popover = 'manual'; document.body.append(edge); edge.showPopover?.();
+  const forget = onTouch(() => { settle(panel); settle(edge); });
+  held(panel, steps.map(s => ({ translate: `0 ${s.top - b.top}px`, clipPath: `inset(0 0 ${Math.max(0, b.height - s.height)}px)` })), { channel: 'way', beat: STEP });
+  held(edge, steps.map(s => ({ left: `${b.left}px`, top: `${s.top}px`, width: `${b.width}px`, height: `${s.height}px` })), { beat: STEP, done: () => { forget(); edge.remove(); } });
+}
+
 /** A question stands at once (kd-confirm). Learn, Daily and New game have their own window (door.ts, meet.ts). */
 const PANEL = 'dialog.kd-dialog:not(.kd-confirm, .new-game-panel, .kd-gauntlet-scrim, .shell-dialog-ghost, :has(.setup-figures))';
 if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
   document.addEventListener('click', event => {
     const button = (event.target as Element | null)?.closest?.<HTMLElement>('button, a[href], summary');
-    if (button) pressed = { button, at: performance.now() };
+    if (button) pressed = { button, at: performance.now(), box: button.matches('summary') ? button.closest('dialog')?.getBoundingClientRect() : undefined };
   }, true);
   new MutationObserver(records => {
-    for (const { target } of records) if ((target as HTMLDialogElement).open && (target as Element).matches(PANEL)) comesOut(target as HTMLElement);
+    for (const { target } of records) if ((target as HTMLDialogElement).open) { if ((target as Element).matches(PANEL)) comesOut(target as HTMLElement); else if (target instanceof HTMLDetailsElement) unrolls(target); }
   }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['open'] });
 }

@@ -15,7 +15,7 @@ import { levelPill } from './level-pill';
 import './oak/rivals.css';
 import { ms } from './motion';
 import { off, pixel } from '../motion/play';
-import { chosenKing, drawn, faceOff, rise } from '../motion/screens';
+import { chosenKing, drawn, faceOff, rise, turnKings } from '../motion/screens';
 import { kingsArrive } from '../motion/meet';
 import { at, burst, ease, later, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from './fx';
 import { previewRules, cardLocked, changeDraft, customSetupEnabled, DOUBLE_KINDS, FAIR_BAND_CARDS, kingChoices, rollBotKing, mvpOptions, mvpPanel, onlinePanelOptions, poolLetters, poolLocked, restorePanel, selectCard, selectPiece, shownKing, type GameOptions, type NewGameDraft, type PanelMemory } from './new-game';
@@ -415,7 +415,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     else summary.textContent = draft.setup !== 'pieces' ? row : manual ? 'Arrange your first row' : `Both sides get the same ${random}first row`;
     heading.textContent = text.newGame;
     // Two kings face to face: yours on the left, the rival on the right; press or swipe a king to change it (lead, 24 December).
-    const meet = choice ? undefined : switched ? fadeKings() : faceOff(match);
+    const meet = choice ? undefined : switched ? turnKings(match) ?? fadeKings() : faceOff(match);
     match.replaceChildren(seat(mine, true), el('span', 'setup-vs', 'VS'), seat((mine ^ 1) as Color, false));
     meet?.(swipe);
     // Cards can rule out a king that the player chose, for either side. The choice returns when cards go off.

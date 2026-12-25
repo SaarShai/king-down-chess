@@ -140,10 +140,10 @@ function put(kind: string, screen: HTMLElement, box: { left: number; top: number
 }
 
 /** All poses are drawn once, side by side, and the strip steps through them: no timer, and each pose can be shown alone. */
-function spend(card: HTMLElement, screen: HTMLElement, ending: Ending, place = placeOf(card, screen), size = 1): void {
+function spend(card: HTMLElement, screen: HTMLElement, ending: Ending, place = placeOf(card, screen), size = 1, look = faceOf): void {
   const k = unit() / 2 * size, { draw, poses: count } = ENDINGS[ending], SIDE = 16, OVER = 40;
   let face: HTMLCanvasElement;
-  try { face = faceOf(card, unit() / 2); } catch { return; }
+  try { face = look(card, unit() / 2); } catch { return; }
   const over = screen.querySelector('.match-scroll')?.getBoundingClientRect(), gap = size < 1 ? 999 : over ? place.top + screen.getBoundingClientRect().top - over.bottom : 0;
   roof = gap > 0 ? Math.min(OVER, even(gap / k)) : 0;
   const wide = face.width + 2 * SIDE, tall = Math.max(face.height + OVER, Math.min(face.height + OVER + 180, Math.floor((place.foot - place.top) / k) + OVER)), strip = sheet(wide * count, tall), pen = strip.getContext('2d')!;
@@ -173,6 +173,32 @@ function deal(hand: HTMLElement, screen: HTMLElement): void {
     held(back, [...until, at(.55), at(.15), at(0), edgeOn, none, none], { beat: STEP, done: () => back.remove() });
     held(card, [...face, { opacity: 1, translate: `0 ${-3 * u}px` }, { opacity: 1, translate: `0 ${u}px` }], { beat: STEP, channel: 'deal', done: () => { if (!--left) forget(); } });
   });
+}
+
+/** His card as deal.ts shows it: the picture over all of it, and its name on a dark band. */
+function hisFace(item: HTMLElement, k: number, picture: HTMLImageElement): HTMLCanvasElement {
+  const box = item.getBoundingClientRect(), w = even(box.width / k), h = even(box.height / k), face = sheet(w, h), pen = face.getContext('2d')!, title = item.querySelector('b')!;
+  pen.imageSmoothingEnabled = false;
+  fill(pen, '#33170e', 0, 0, w, h); fill(pen, '#ffd67d', 2, 2, w - 4, h - 4);
+  const size = Math.max((w - 8) / picture.naturalWidth, (h - 8) / picture.naturalHeight), dw = picture.naturalWidth * size, dh = picture.naturalHeight * size;
+  pen.save(); pen.beginPath(); pen.rect(4, 4, w - 8, h - 8); pen.clip(); pen.drawImage(picture, (w - dw) / 2, (h - dh) / 2, dw, dh); fill(pen, '#0a181f', 4, h * .68, w - 8, h * .32); pen.restore();
+  pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.fillStyle = '#fff2c8'; pen.scale(1 / k, 1 / k); pen.font = getComputedStyle(title).font;
+  pen.fillText(title.textContent ?? '', Math.round(w * k / 2), Math.round(h * k * .83));
+  return face;
+}
+/** The rival plays a card: it comes out of his hand with its back up and turns over; when its time is over it ends as yours do. `from` is the middle of his card. The answer lets it go. */
+export function hisCard(item: HTMLElement, table: HTMLElement, from: { x: number; y: number }, art: string, name: CardName): (() => void) | undefined {
+  if (!pixel() || still() || second()) return;
+  const u = unit(), box = item.getBoundingClientRect(), field = table.getBoundingClientRect(), picture = new Image(), step = (n: number) => Math.round(n / u) * u;
+  picture.src = art; item.dataset.drawn = ''; item.querySelector<HTMLElement>('span')!.style.backgroundImage = `url("${art}")`; // the drawn picture, not the painted one
+  const far = { x: from.x - box.left - box.width / 2, y: from.y - box.top - box.height / 2 }, at = (part: number, wide = 1, up = 0): Keyframe => ({ transform: `translate(${step(far.x * part)}px, ${step(far.y * part) - up * u}px) scaleX(${wide})` });
+  held(item, [at(.8, .5), at(.4, .8), at(.1), at(0, .7, 2), at(0, .14, 3), at(0, .7, 2), at(0, 1, 1), at(0, 1, -1)], { beat: STEP });
+  for (const side of item.children) held(side, Array.from({ length: 5 }, () => ({ opacity: 0 })), { beat: STEP });
+  return () => {
+    if (!picture.naturalWidth || still()) return;
+    const place = { left: whole(box.left - field.left), top: whole(box.top - field.top), width: box.width, height: box.height, foot: field.height };
+    spend(item, table, endingOf(name), place, 1, (card, k) => hisFace(card, k, picture));
+  };
 }
 
 let screen: HTMLElement | undefined, forgetWait = () => {};

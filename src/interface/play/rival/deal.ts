@@ -2,6 +2,8 @@ import { hasDecree } from '../cast';
 import { cardPicture } from '../card-picture';
 import type { DramaCast } from '../drama';
 import { displayBox, face, present, timing, type Offer } from './card-play';
+import { hisCard } from '../../motion/cards';
+import type { CardName } from '../../../rules/rules';
 import './deal.css';
 
 export function hand(table: HTMLElement, point: (square: number) => (() => void) | undefined, palm: HTMLImageElement | null) {
@@ -53,7 +55,8 @@ export function hand(table: HTMLElement, point: (square: number) => (() => void)
     let fold: (() => void) | undefined;
     const stop = new AbortController();
     const still = quiet();
-    const expiry = still ? window.setTimeout(() => clear(), 1120) : undefined;
+    let ends: (() => void) | undefined;
+    const expiry = still ? window.setTimeout(() => { ends?.(); clear(); }, 1120) : undefined;
     clear = () => {
       offer = undefined;
       fold?.();
@@ -73,6 +76,7 @@ export function hand(table: HTMLElement, point: (square: number) => (() => void)
     };
     if (still) {
       item.dataset.still = '';
+      ends = hisCard(item, table, { x: from.x + from.width / 2, y: from.y + from.height / 2 }, picture, (play.via ?? play.name) as CardName);
       listen(clear);
       return;
     }
