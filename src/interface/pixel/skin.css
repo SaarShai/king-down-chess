@@ -192,7 +192,11 @@
   & .setup-seat-power img { width: calc(22 * var(--t)) !important; height: calc(22 * var(--t)) !important; margin: -3px 0 -2px !important; }
   @container (max-height: 124px) { & .setup-figure .king-portrait { height: calc(66 * var(--t)) !important; } }
   @container (max-height: 60px) { & .setup-figure .king-portrait { top: 0; bottom: auto; clip-path: inset(0 0 calc(66 * var(--t) - 100cqh)) !important; } }
+  @container (min-height: 196px) and (min-width: 130px) { & .setup-figure .king-portrait { height: calc(198 * var(--t)) !important; } }
   @container (min-height: 250px) and (min-width: 130px) { & .setup-figure .king-portrait { height: calc(132 * var(--u)) !important; } }
+  @media (max-width: 599px) and (max-height: 843px) and (orientation: portrait) {
+    & .setup-table[data-opponent=computer]:has(.setup-options[open]) .setup-figure .king-portrait { height: calc(66 * var(--u)) !important; top: auto; bottom: min(0px, 100cqh - 66 * var(--u)); clip-path: none !important; }
+  }
   & .setup-figure [src*='king-shadow-w'] { --hero: url('./art/hero-shadow-w.webp'); }
   & .setup-figure [src*='king-shadow-b'] { --hero: url('./art/hero-shadow-b.webp'); }
   & .setup-figure [src*='king-spirit-w'] { --hero: url('./art/hero-spirit-w.webp'); }
@@ -207,14 +211,6 @@
   & .setup-figure [src*='king-stratus-b'] { --hero: url('./art/hero-stratus-b.webp'); }
   @container (min-height: 304px) and (min-width: 150px) {
     & .setup-figure .king-portrait { height: calc(160 * var(--u)) !important; content: var(--hero); }
-  }
-  /* With the choices closed and no powers, the sky above the kings is free: they can be higher than their box. */
-  @media (min-height: 660px) { @container (min-height: 240px) and (min-width: 130px) { & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure .king-portrait { height: calc(132 * var(--u)) !important; } } }
-  @media (min-height: 740px) { @container (min-height: 185px) and (min-width: 130px) { & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure .king-portrait { height: calc(132 * var(--u)) !important; } } }
-  @media (min-height: 800px) {
-    @container (min-height: 240px) and (min-width: 150px) {
-      & .setup-table:not(:has(.setup-options[open])) .setup-figures[data-own=''][data-opponent=''] .setup-figure .king-portrait { height: calc(160 * var(--u)) !important; content: var(--hero); }
-    }
   }
   & .setup-table .setup-controls::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }
   @media (max-width: 365px) { & .setup-table .setup-controls::before { inset-block-start: -14px; } }

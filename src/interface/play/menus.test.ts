@@ -119,7 +119,9 @@ it('keeps Start game and both invite buttons inactive while choosing a power or 
   expect(setup).toContain('foot.append(start); table.append(head, body, foot)');
   expect(setup).toContain('head.inert = body.inert = foot.inert = true');
   expect(setup).toContain('head.inert = body.inert = foot.inert = false');
-  expect(setup).toContain("button('Done', { kind: 'main', onPress: closeChoice })");
+  // One way out of every sheet: the round X.
+  expect(setup).toContain('const dismiss = closeX(text.close, closeChoice);');
+  expect(setup).not.toContain("button('Done'");
   expect(setup).toContain('if (choice || closing) return;');
   expect(setup).toContain('if (busy || choice || closing) return;');
 });
