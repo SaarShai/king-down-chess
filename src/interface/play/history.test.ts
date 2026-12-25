@@ -69,7 +69,7 @@ it('the line of a rival action comes with its last blow, or with the landing of 
   };
   const castles = ['e2-e4', 'e7-e5', 'Ng1-f3', 'Ng8-f6', 'Bf1-c4', 'Bf8-c5', 'Nb1-c3', 'O-O'], captures = ['e2-e4', 'd7-d5', 'Nb1-c3', 'd5xe4'];
   expect(read(castles, {})).toBe('Knight b1 to c3');
-  expect(read(castles, { landed: {} })).toBe('King to g8');
+  expect(read(castles, { landed: {} })).toBe('King e8 to g8');
   expect(read(captures, {})).toBe('Knight b1 to c3');
   expect(read(captures, { hits: 1 })).toBe('Pawn captures Pawn');
   expect(read(captures, { landed: {} })).toBe('Pawn captures Pawn');
