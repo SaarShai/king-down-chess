@@ -69,7 +69,7 @@
 :root:not(#_#_#_#_#_#_) .play-game[data-time] > .play-reader .turn-clock { display: grid; column-gap: 6px; }
 :root:not(#_#_#_#_#_#_) .play-game[data-time][data-says=words] > .play-reader:has(.play-clip) .turn-clock { margin-inline-end: 30px; } /* the film sign has the corner */
 :root:not(#_#_#_#_#_#_) .play-game[data-time][data-says=scroll]:not([data-scroll-open], [data-looking]) {
-  & > .play-reader { visibility: inherit; & > :not(.play-detail) { visibility: hidden; } }
+  & > .play-reader { visibility: inherit; & > :not(.play-detail, .guest-keep) { visibility: hidden; } }
   & > .play-reader .turn-clock { position: absolute; top: 50%; right: 36px; translate: 0 -50%; margin: 0; }
   & > .match-scroll .scroll-mine { padding-inline-end: 148px; }
   & > .match-scroll .scroll-mine > .scroll-words[data-long] { font-size: min(.82rem, 13px); line-height: 1.12; -webkit-line-clamp: 3; }
