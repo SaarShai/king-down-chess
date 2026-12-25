@@ -42,7 +42,7 @@ The design of the joined version, 25 December 2026. It joins the two versions th
 - The rival's cards are a small fan beside his name. A press on them or on his power answers at the rival, not at your king.
 - A card that cannot be used now is dim as a whole, with its picture, and says why when you press it.
 - After a loss the board keeps its colours. The result stands above it, and no square is covered.
-- After a loss the result can offer "Show my mistake". It speaks only when the search is sure which turn cost the match. The board shows that turn, and "Play from here" goes on from it as a match that counts for nothing.
+- After a loss the result can offer "Show my mistake". It speaks only when the search is sure which turn cost the match. The board shows that turn, and "Retry move 14" goes on from it as a match that counts for nothing.
 - A lost Queen has the only big moment: in Pixel the board goes dark and her crown comes to rest in one last light. A touch ends it, and reduced motion leaves it out.
 - After a match with a friend the button says Rematch, because the friend must agree. A match with a friend shows the same bands; when three controls are needed, the third stands on your scroll.
 - The whole Guide stands in the menu of the match. The sign on your scroll plays one clip of the chosen piece, card or power, and Full rules there opens its page. The square under a piece is its target; a tall piece leaves the other targets in reach.

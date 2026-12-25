@@ -523,7 +523,8 @@ async function flowsPart(size) {
   const rival = page.locator('.play-rival-cards');
   const words = page.locator('.play-reader'), says = () => page.locator('.play-game').getAttribute('data-says');
   await rival.click(); await words.filter({ hasText: 'Their cards' }).waitFor(); await rest();
-  const named = await words.evaluate(node => { const board = document.querySelector('.play-grid').getBoundingClientRect(), r = node.getBoundingClientRect();
+  const named = await words.evaluate(node => { const cells = [...document.querySelectorAll('.play-grid .play-square')].map(cell => cell.getBoundingClientRect()), r = node.getBoundingClientRect(); // the squares as drawn, not the flat grid
+    const board = { left: Math.min(...cells.map(c => c.left)), top: Math.min(...cells.map(c => c.top)), right: Math.max(...cells.map(c => c.right)), bottom: Math.max(...cells.map(c => c.bottom)) };
     return { text: node.innerText, over: Math.min(r.right, board.right) - Math.max(r.left, board.left) > 1 && Math.min(r.bottom, board.bottom) - Math.max(r.top, board.top) > 1, cut: node.scrollHeight > node.clientHeight + 1 }; });
   if (named.over || named.cut || named.text.split(',').length !== 4) fault(`${size.name} flows: the Bot's four cards are not all named on your scroll, clear of the board: ${JSON.stringify(named)}`);
   else say(`ok ${size.name} flows: your scroll names the 4 cards of the Bot and covers no square`);
