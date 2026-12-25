@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { assertNoErrors, env, launch, shot, STEP, trapErrors } from './lib/checks.mjs';
 import { releaseDriver, text } from './lib/release-browser.mjs';
-import { guideFromMenu } from './lib/screen-names.mjs';
+import { DOUBLE_TAP } from './lib/screen-names.mjs';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const { outputFiles: [bundle] } = await build({ stdin: { resolveDir: repo, contents: `export { POWERS_BALANCED } from './src/rules/rules.ts';` }, bundle: true, platform: 'node', format: 'esm', write: false });
 const { POWERS_BALANCED } = await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
@@ -59,9 +59,12 @@ try {
     assert.equal(staged[0], staged[1], 'Sky Lift: both tap orders store one action');
     assert.equal(staged[2], staged[3], 'Mirror as Sky Lift: both tap orders store one action');
     if (touch) {
-      // The Guide of the match menu opens on the selected card and explains its limits.
+      // The sign on the scroll of a chosen card opens one clip and one line. Full rules opens the Guide on that card, with its limits.
       await tapAt(page, touch, page.locator('.play-hand .play-card', { hasText: 'Sky' }));
-      await guideFromMenu(page);
+      await page.locator('.play-game').getByRole('button', { name: 'See how Sky Lift works', exact: true }).click();
+      const clip = page.locator('dialog.clip-window[open]');
+      await clip.getByRole('heading', { name: 'Sky Lift', exact: true }).waitFor(); await page.waitForTimeout(DOUBLE_TAP);
+      await clip.getByRole('button', { name: 'Full rules', exact: true }).click();
       const sheet = page.getByRole('dialog', { name: 'Guide' }).locator('.fg-folio');
       await sheet.getByRole('heading', { name: 'Sky Lift', exact: true }).waitFor();
       assert.match(await sheet.innerText(), /A frozen piece cannot swap\./, 'Guide gives the Sky Lift limits');

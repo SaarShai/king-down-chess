@@ -430,7 +430,9 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     const line = el('span', 'home-state-line'); line.append(status, icon('next'));
     const left = game?.mine && game.state === 'playing' ? deadlineLine(game.deadline) : '';
     // The one card of a match with the Bot has no name over it: its last line names the rival.
-    state.append(line, el('span', '', left ? left + ' left' : local && wide ? `${name}, move ${preview.move}` : `${homeText.move} ${preview.move}`));
+    const last = el('span', '', left ? left + ' left' : local && wide ? name + ', ' : `${homeText.move} ${preview.move}`);
+    if (!left && local && wide) last.append(el('span', 'home-move', `move ${preview.move}`));
+    state.append(line, last);
     seat.append(face, copy, state);
     // Symbols, not figures: a square of this board is 11px.
     const board = miniBoard(preview, art.symbol);

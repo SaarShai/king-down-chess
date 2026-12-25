@@ -225,11 +225,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
       const run = Array.from({ length: 25 }, (_, i) => ({ x: curve.x(.12 + i / 24 * .76), y: curve.y(.12 + i / 24 * .76) }));
       stroke(run, [head(run[24], run[22], unit * .17)], gold || 'guide-shot', !o.staged);
     } else if (o.kind === 'push') {
-      // The piece's next place, and the way that it goes.
-      const quad = squareQuad(o.to, at).map(p => between(b, p, .7)), mark = svg('g', { class: 'guide-outcome guide-push' });
-      if (grid) mark.append(drawn(quad.map((p, i) => [p, between(p, quad[(i + 1) % 4], .3)] as [Point, Point]).concat(quad.map((p, i) => [between(p, quad[(i + 3) % 4], .3), p] as [Point, Point])), line, grid));
-      else mark.append(svg('polygon', { points: quad.map(point).join(' '), class: 'guide-ghost' }));
-      art.append(mark);
+      // Only the way that it goes: corners on its next place would say "tap here".
       stroke([between(a, b, .36), between(a, b, .92)], [head(between(a, b, .92), a, unit * .19)], 'guide-push');
     } else if (o.kind === 'swap') {
       const length = Math.hypot(b.x - a.x, b.y - a.y) || 1, from = between(a, b, Math.min(.28, unit * .36 / length)), to = between(a, b, 1 - Math.min(.18, unit * .3 / length));

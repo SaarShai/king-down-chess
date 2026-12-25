@@ -30,14 +30,13 @@ export function storedDailyStreak(now = new Date()): number {
 }
 
 /**
- * The line under the mode buttons: the streak first, then the puzzles. A streak starts on the second day in a row,
- * and a set that is not finished yet asks the player to keep it. Without a streak the line is only about the puzzles.
+ * The line under the mode buttons: the streak first, then the puzzles. A streak starts on the second day in a row.
+ * It only counts the days: a missed day must not feel like a loss. Without a streak the line is only about the puzzles.
  */
 export function dailyLine(streak: number, progress: Awaited<ReturnType<typeof storedDailyProgress>>): { streak: string; puzzles: string } {
   const puzzles = progress?.until ? 'New Daily puzzles tomorrow.' : progress?.ready ? 'Three new puzzles are ready.' : '';
   if (streak < 2) return { streak: '', puzzles };
-  return progress?.until ? { streak: `${streak}-day streak.`, puzzles }
-    : { streak: `Keep your ${streak}-day streak.`, puzzles: progress?.ready ? 'Three new puzzles.' : '' };
+  return { streak: `${streak} days in a row.`, puzzles: progress?.until ? puzzles : progress?.ready ? 'Three new puzzles.' : '' };
 }
 
 /** Each Home refresh replaces the buttons. Stop the previous reader before attaching the next one. */

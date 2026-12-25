@@ -141,7 +141,9 @@
   & .home-waits { position: relative; --fresh: min(8.5rem, 33%); }
   & .play-home .home-waits .home-resume-wide { all: revert; box-sizing: border-box; display: grid; grid-template: var(--board) var(--play) / auto minmax(0, 1fr); gap: 10px 12px; align-items: center; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: var(--g-cream); text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   & .play-home .home-waits .mini-board { box-sizing: border-box; grid-area: auto; width: var(--board); height: var(--board); margin: 0; transform: none; }
-  & .play-home .home-waits .home-seat { all: revert; min-width: 0; padding-right: calc(var(--fresh) + 8px); }
+  /* The third of the card that New match takes, counted from the column beside the board. */
+  & .play-home .home-waits .home-seat { all: revert; min-width: 0; padding-right: calc(min(8.5rem, 33% + (var(--board) + 12px) * .33) + 8px); }
+  & .home-move { white-space: nowrap; }
   & .play-home .home-waits :is(.home-game-copy, .home-state, .home-state-line, .home-state > span, .home-seat-name) { all: revert; display: block; font: 400 1rem/1.2 var(--font-reading); color: var(--g-tan); text-align: left; }
   & .play-home .home-waits :is(.home-seat-name, .home-state strong) { font: 700 1.125rem/1.2 var(--font-reading); color: var(--g-cream); overflow-wrap: anywhere; }
   & .play-home .home-waits .home-state strong::before, & .play-home .home-waits .home-resume-cta::before { content: none; }
@@ -205,7 +207,10 @@
 
   /* No plates and no cards: the kings stand on the wood. */
   & .play-home:has(.home-setup[hidden]) .home-duel { --feet: 0px; }
-  @media (max-width: 349px) { & .home-times .kd-segment { font-size: .875rem; } }
+  @media (max-width: 349px) {
+    & .home-times .kd-segment { font-size: .875rem; }
+    & .play-home .home-waits :is(.home-seat-name, .home-state strong) { font-size: 1rem; }
+  }
   /* Small phones. */
   @media (max-height: 50.6875rem) and (max-aspect-ratio: 112/100), (max-width: 21.8125rem) {
     & .play-home .home-stage .home-topbar-modes .kd-button { flex-direction: row; gap: 6px; }
@@ -229,6 +234,13 @@
   @media (max-height: 50.6875rem) and (max-aspect-ratio: 112/100), (max-width: 21.8125rem), (min-aspect-ratio: 112/100) and (max-height: 560px) {
     & .home-daily-btn > .table-icon { order: -2; }
     & .home-daily-btn > :is(.home-daily-dot, .home-daily-tick) { position: static; order: -1; flex: none; align-self: start; margin: 8px -2px 0 -14px; }
+  }
+  @media (max-height: 50.6875rem) and (max-aspect-ratio: 112/100), (max-width: 21.8125rem), (min-aspect-ratio: 112/100) {
+    /* The clock is no higher than the plates and the tiles, so that the kings stay where they are. */
+    & .home-choice:has(.home-times) { display: grid; grid-template-columns: minmax(0, 1fr); align-content: end; }
+    & .home-choice:has(.home-times) > :is(.home-choice-name, .home-times) { grid-area: 1 / 1; }
+    & .home-choice:has(.home-times) > .home-choice-name { align-self: start; justify-self: start; font-size: 1.125rem; }
+    & .home-choice:has(.home-times) > .home-line { grid-area: 2 / 1; }
   }
   /* A wide window: the plates lie in the wood beside the choices, and the cards between the kings. */
   @media (min-aspect-ratio: 112/100) {
@@ -254,6 +266,7 @@
     & .home-plate[data-seat=own] { right: calc(50% + var(--inner) / 2 + 12px); }
     & .home-plate[data-seat=other] { left: calc(50% + var(--inner) / 2 + 12px); }
     & .home-tile { padding: 2px; gap: 0; }
+    & .home-choice:has(.home-times) { padding-top: 28px; }
     & .play-home .home-stage .home-topbar-modes .kd-button { flex-direction: row; gap: 6px; }
     /* Rows and running games: the list on the left, Play and the doors on the right. */
     & .play-home[data-table=games] .home-duel { min-height: 104px; }

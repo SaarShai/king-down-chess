@@ -39,7 +39,7 @@ async function open(save, kept, marks = {}) {
 // The words under the board leave when the scroll says it all, so no words is an answer too.
 const guidance = async page => (await page.locator('.play-narr-copy:visible').allInnerTexts()).join('\n');
 // The first match with powers names the player's new power in place of the goal.
-const news = /^New: your King has Holy Light\.\s+A ring: nobody can capture that piece\.$/;
+const news = /^New: your King has Mercy\.\s+A pawn sign: only pawns can capture that piece\.$/;
 const goal = /^Checkmate their king to win\.$/;
 const writes = page => page.evaluate(() => window.writes);
 // The match stays hidden until its board has loaded: on a busy machine that is seconds after the state is ready.
@@ -63,7 +63,7 @@ try {
     assert.deepEqual((await writes(page)).map(w => [w.moves, w.staged]), [[0, 0]], 'the new game writes a save with no move');
     assert.match(await guidance(page), news, 'the first turn names the new power and where to read it');
     await driver.movePawn();
-    assert.doesNotMatch(await guidance(page), /New:|Holy Light/, 'the staged move replaces the news');
+    assert.doesNotMatch(await guidance(page), /New:|Mercy/, 'the staged move replaces the news');
     assert.deepEqual((await writes(page)).at(-1), { moves: 1, staged: 1, skill: 'beginner', pace: 'off', coords: true, sound: true }, 'a step writes the staged turn; reduced motion gives Off; sound is on by default');
     // The move waits for End turn. Two test players tapped another piece here, and their move went back without a word.
     await page.locator('.play-game').getByRole('gridcell', { name: /^d2 / }).click();
