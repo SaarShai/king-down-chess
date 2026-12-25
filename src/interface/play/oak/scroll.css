@@ -69,7 +69,8 @@
 .play-game[data-looking] { & .past-veil { opacity: 1; visibility: visible; } & .past-shade { opacity: .28; } & .turn-guides { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .match-scroll, .past-veil { transition: none; } }
 :root[data-motion=reduce] :is(.match-scroll, .past-veil) { transition: none; }
-@media (forced-colors: active) { .match-scroll, .foe-scroll { background: Canvas; color: CanvasText; border: 1px solid CanvasText; } .scroll-move[aria-current=step] { background: Highlight; color: HighlightText; } }
+/* Forced colours keep the plain table, which has no place for the scrolls and your king (main.ts leaves the scrolls out). */
+@media (forced-colors: active) { .play-game :is(.match-scroll, .foe-scroll, .own-bust) { display: none; } }
 
 /* Beside the board the glass ends where the player's side begins; on a phone on its side the wood is as high as the window. */
 .play-game[data-layout=wide] .past-veil { height: 100%; }
