@@ -79,7 +79,10 @@ it('the newest wish wins: a king who cannot join cards is chosen, and Cards goes
   const next = pickKing(setFeatures(start, ['cards'], false).seats, true, 'Frost')!;
   expect(next.draft.setup).toBe('powers'); expect(next.draft.game.rules.kings[0]?.king).toBe('Frost');
   const setup = readFileSync(new URL('./home-setup.ts', import.meta.url), 'utf8');
-  expect(setup).toContain("pickKing(alone ? setFeatures(host.seats(), ['cards'], false).seats : host.seats(), own, king, power)");
+  expect(setup).toContain("pickKing(why ? setFeatures(host.seats(), ['cards'], false).seats : host.seats(), own, king, power)");
+  // The page says it before the tap: the line of the kings stands from the start, and a tap on a king brings no other line.
+  expect(setup).toContain("alone = spare ? words.kingsAlone(cardless(draft()).map(kingDisplayName)) : '';");
+  expect(setup).toContain("told = power ? why : '';"); expect(setup).toContain("'home-line home-told', told || alone");
   expect(setup).not.toMatch(/refuse|cannot play with cards/);
 });
 
