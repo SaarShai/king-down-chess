@@ -19,7 +19,7 @@
     & > .play-opp > .play-menu-button { position: absolute; left: var(--t-menu-x); top: var(--t-menu-y); margin: 0; pointer-events: auto; }
     & > .play-opp > .play-opponent-group { position: static; display: block; }
     & .play-opponent-group > .play-seat-ring { display: none; }
-    & .play-opponent-group > strong { position: absolute; left: var(--t-name-x); top: var(--t-name-y); width: var(--t-name-w); height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 1px; pointer-events: none; }
+    & .play-opponent-group > strong { position: absolute; left: var(--t-name-x); top: var(--t-name-y); width: var(--t-name-w); max-width: none; height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 1px; pointer-events: none; }
     & .play-opponent-group > strong > .play-opponent-name { width: auto; max-width: 100%; overflow: clip; overflow-clip-margin: 4px; text-overflow: ellipsis; white-space: nowrap; font-size: min(1.5rem, 24px); line-height: 1.1; } /* a box of fixed size: its words grow only as far as they fit */
     &[data-form=compact] .play-opponent-group > strong > .play-opponent-name { font-size: min(1.1rem, 18px); }
     &[data-form=compact] .play-opponent-group:has(> .play-power) > strong { left: calc(var(--t-name-x) + 48px); width: calc(var(--t-name-w) - 48px); }
