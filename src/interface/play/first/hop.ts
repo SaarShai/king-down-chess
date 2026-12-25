@@ -2,6 +2,7 @@ import type { Game } from '../../../game';
 import { RELEASED_CARDS } from '../../../content/cards';
 import { CAMPAIGN } from '../../../puzzles/campaign';
 import { judgeTurn, puzzleGame } from '../../../puzzles/play';
+import { wrongReason } from '../../daily-puzzles/missed-mate';
 import { ownerWords } from '../../gauntlet/view-types';
 import { onDrama } from '../drama';
 import { cardPicture } from '../card-picture';
@@ -22,8 +23,9 @@ export function oneHop() {
     finish() {
       const verdict = judgeTurn(puzzle, game, trap);
       if (verdict.kind === 'solved') return '';
+      const why = wrongReason(game, puzzle.goal, puzzle.turns ?? 1);
       game.undo();
-      return verdict.kind === 'wrong' && verdict.trapWhy ? ownerWords(verdict.trapWhy) : 'The King gets away. Try again.';
+      return verdict.kind === 'wrong' && verdict.trapWhy ? ownerWords(verdict.trapWhy) : why;
     },
   };
 }
