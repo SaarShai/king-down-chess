@@ -1222,7 +1222,6 @@ function quickBot(source: HTMLButtonElement, fromLearn = false) {
 }
 /** The short battle (first/battle.ts). The next full match and the player's own level stay as they are. */
 function startBattle(from?: HTMLButtonElement, battle: Battle = FIRST_BATTLE, options: Pick<StartOptions, 'keepBoard' | 'replaceRoute' | 'arrival'> = {}) {
-  fought = true;
   void start(undefined, from, battleDraft(accepted(), battle), { quick: true, ...options });
 }
 /** Skip leaves a battle with no loss. A battle with a move in it asks first. */
@@ -1538,6 +1537,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     ({ game, draft } = resumed); level = resumed.level; gameLevel = fight ? BATTLE_LEVEL : level; player = resumed.player;
     if (!fight) setup = gameType(game.rules);
   } else if (fight && freshDraft) {
+    fought = true; // Not at the press: after a failed load the next press still opens the battle.
     if (beforeTry) ({ setup, level, sideChoice, options = options } = beforeTry);
     beforeTry = null;
     game = startOf(freshDraft as NewGameDraft); draft = new DraftTurn(game); gameLevel = BATTLE_LEVEL; player = freshDraft.player;
