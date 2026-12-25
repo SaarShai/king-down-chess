@@ -130,7 +130,8 @@ export type InviteLink = Invite & { url: string };
 // The replies that the routes build here. src/api/ios-build-8-replies.test.ts keeps the fields that old iOS builds read.
 type Me = { handle: string | null; icon: Icon | null };
 export type CreateReply = { view: Omit<View, 'invite'>; invite?: InviteLink };
-export type SettingsReply = { settings: PlayerSettings; me: Me };
+/** `deletion` only while a deletion waits: every signed-in device can then say so and keep the account. */
+export type SettingsReply = { settings: PlayerSettings; me: Me & { deletion?: { run_after: string } } };
 export type HandleReply = { me: Me; available?: true };
 export type RecordReply = Me & AccountNotices & { record: PlayerRecord; blocks: { user_id: string; handle: string | null }[]; next_blocks_after: string | null; history: HistoryEntry[]; next_before: string | null };
 export type LobbyReply = Lobby & { server_now: string };
@@ -175,8 +176,8 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
  const playerService = () => { if (!players) throw failure('UNAVAILABLE', 503, 'Account service is not configured'); return players; };
  const settings = async (actor: string, input: unknown = {}): Promise<SettingsReply> => {
   const service = playerService();
-  const [settings, { handle, icon }] = await Promise.all([service.settings(actor, parse(settingsSchema, input)), service.profile(actor)]);
-  return { settings, me: { handle, icon } };
+  const [settings, { handle, icon, deletion }] = await Promise.all([service.settings(actor, parse(settingsSchema, input)), service.profile(actor)]);
+  return { settings, me: { handle, icon, ...(deletion && { deletion: { run_after: deletion.run_after } }) } };
  };
  const block = async (actor: string, input: z.infer<typeof blockSchema>): Promise<BlockReply> => {
   const service = playerService(), { blocked: change, ...target } = input;
