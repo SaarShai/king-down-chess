@@ -1,9 +1,11 @@
-import { button, icon } from '../ui/kit.js';
+import { button, closeX, icon } from '../ui/kit.js';
 import type { Color, Rules } from '../../rules/engine';
 import type { DraftTurn } from './turn';
 import { kingLabel, panelText, text } from './texts';
 import { miniBoard, savedPreview, replayMiniBoard, stateText, type SavedPreview } from './mini-board';
-import { gauntletEnabled, type NewGameDraft } from './new-game';
+import { customSetupEnabled, gauntletEnabled, type NewGameDraft } from './new-game';
+import { homeSetup } from './home-setup';
+import { homeSeats, type Seats } from './setup-rules';
 import { levelName, typeName, type GameType, type Level } from './saved';
 import type { storedTrail } from '../learn/trail';
 import { SEAL_COUNT, sealsEarned } from './seals';
@@ -84,6 +86,8 @@ export interface PlayData {
   offer(fallback: HTMLButtonElement): HTMLElement | null;
   onContinue(source: HTMLButtonElement): void;
   onChange(source: HTMLButtonElement): void;
+  /** The match on the page changed: keep it. It is the match that Play starts. */
+  onSetup?(next: NewGameDraft): void;
   onNewGame?(source: HTMLButtonElement): void;
   onLearn(afterWarmup?: boolean): void;
   onSeal?(index: number): void;
@@ -190,7 +194,11 @@ export function showFilm() {
   return dialog;
 }
 
-function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
+/** The kings, army and cards of a draft: two drafts with the same words are the same match. */
+const matchKey = ({ setup, level, player, back, options, rules }: NewGameDraft) => JSON.stringify([setup, level, player, back, options, rules.kings, rules.hands]);
+
+function createHome(d: PlayData, art: Art) {
+  const learn = () => view.data.onLearn(true), quick: PlayData['onQuick'] = source => view.data.onQuick(source);
   const home = el('section', 'play-home'), horizon = el('div', 'horizon'), title = el('h1', 'table-title');
   const picture = el('img'); picture.alt = text.title; picture.src = '/interface/title.svg';
   const lettering = el('span', 'title-letters');
@@ -198,14 +206,45 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
   title.tabIndex = -1; title.append(lettering);
   horizon.append(title);
   const dock = el('div', 'home-stage');
-  home.append(horizon, dock);
+  let seats: Seats = homeSeats(d.next, false), rivalChosen = false;
+  const keep = (next: Seats) => {
+    rivalChosen ||= !next.botRandom; seats = next; view.data.next = next.draft; view.data.onSetup?.(next.draft);
+    home.querySelector('.home-quick[aria-description]')?.setAttribute('aria-description', playDetail(next.draft, next.draft.options.speed));
+  };
+  const setup = homeSetup({
+    seats: () => seats, change: keep, card: art.card, levelLine: level => homeText.levels[level],
+    waiting: () => {
+      const { shown } = view; if (!shown) return null;
+      const kings = shown.kings ?? [null, null], own = shown.player, other = (own ^ 1) as Color;
+      return { own: kings[own]?.king ?? PLAIN_KINGS[own], other: kings[other]?.king ?? PLAIN_KINGS[other], side: own };
+    },
+    first: () => firstVisit(view.data),
+    opened: choice => { if (choice) home.dataset.choice = choice; else delete home.dataset.choice; },
+  });
+  home.append(horizon, setup.duel, dock);
   const stopValley = valley(home);
   let stopDaily: (() => void) | undefined;
   // Preserve a half-played seal when a background account refresh replaces the buttons.
   let table: ReturnType<typeof sealTable> | undefined;
   let readTrail: typeof storedTrail | undefined;
-  return { element: home, focus: () => title.focus({ preventScroll: true }), dock,
-    dispose() { stopValley(); stopDaily?.(); },
+  // Escape goes one step back: from an open choice to the match, and from a new match to the one that waits.
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !home.isConnected || document.querySelector('dialog[open]')) return;
+    if (setup.close()) { event.preventDefault(); event.stopPropagation(); } else if (view.fresh) { event.preventDefault(); view.back(); }
+  };
+  document.addEventListener('keydown', escape);
+  const view = { element: home, focus: () => title.focus({ preventScroll: true }), dock, data: d, setup,
+    /** A match waits, and the player looks at the next one. */
+    fresh: false,
+    /** The match whose kings stand on the page. Null: the next one. */
+    shown: null as SavedPreview | null,
+    back() { view.fresh = false; playScreen(view.data, art, view); home.querySelector<HTMLElement>('.home-side-new')?.focus({ preventScroll: true }); },
+    /** The data of the page is new: the match on it is the one that Play starts. */
+    next() {
+      seats = homeSeats(view.data.next, rivalChosen);
+      if (matchKey(seats.draft) !== matchKey(view.data.next)) keep(seats);
+    },
+    dispose() { stopValley(); stopDaily?.(); document.removeEventListener('keydown', escape); },
     daily(...args: Parameters<typeof watchDailyProgress>) {
       stopDaily?.();
       stopDaily = watchDailyProgress(...args);
@@ -257,8 +296,7 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
             const score = button.querySelector('.home-learn-count') ?? el('span', 'home-learn-count');
             score.replaceChildren(button.querySelector('.table-icon')!, progress.tag);
             button.prepend(score);
-            button.querySelector('[data-button-label]')!.textContent = resume ? 'Learn →' : 'Learn';
-            if (progress.done) button.dataset.complete = 'true';
+                        if (progress.done) button.dataset.complete = 'true';
           }
           return progress;
         };
@@ -268,7 +306,10 @@ function createHome(art: Art, learn: () => void, quick: PlayData['onQuick']) {
       } catch { /* Keep Home playable with no storage or a missing campaign. */ }
     },
   };
+  return view;
 }
+/** Play opens an exercise or the short battle: there is no match to choose yet. */
+const firstVisit = (d: Pick<PlayData, 'playOpens'>) => d.playOpens === 0 || d.playOpens === 1 || d.playOpens === 'battle';
 
 export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof createHome>) {
   const games = [...d.people].sort(gameOrder);
@@ -277,7 +318,8 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   // Owner, 2026-12-04: a signed-in player sees every running game as a card in one scrolling strip, then + New Game.
   const strip = signedIn && (!!d.resume || running.length > 0);
   const primary = strip || d.resume ? undefined : running[0];
-  const view = previous ?? createHome(art, () => d.onLearn(true), d.onQuick), home = view.element;
+  const view = previous ?? createHome(d, art), home = view.element;
+  view.data = d; view.next();
   const topbar = el('nav', 'home-topbar'), end = el('div', 'home-topbar-end');
   topbar.setAttribute('aria-label', 'Utilities');
   const modes = el('nav', 'home-topbar-modes');
@@ -346,13 +388,15 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     row.append(profilePortrait(invite.name, invite.avatar), copy, actions);
     rows.push({ mine: invite.kind === 'incoming', deadline: null, state: invite.kind === 'incoming' ? 'setup' : 'finished', invite: true, row });
   }
-  // Play opens the New Game screen, where the player chooses the opponent and the army (owner, 2026-12-04).
   const hasGame = !!(strip || d.resume || primary);
-  const newGame = button(text.newGame, {
-    kind: hasGame ? 'quiet' : 'main', onPress: () => (d.onNewGame ?? d.onChange)(newGame),
-  });
-  newGame.classList.add(hasGame ? 'home-side-new' : 'home-hero-new');
-  newGame.setAttribute('aria-haspopup', 'dialog');
+  if (!hasGame) view.fresh = false;
+  /** A running game stands at the place of the tiles and the plates. New match brings them back. */
+  const waits = hasGame && !view.fresh;
+  const newGame = button(waits ? 'New match' : text.newGame, { onPress: () => {
+    if (!waits) { (d.onNewGame ?? d.onChange)(newGame); return; }
+    view.fresh = true; playScreen(d, art, view); home.querySelector<HTMLElement>('.home-quick')?.focus({ preventScroll: true });
+  } });
+  newGame.classList.add(waits ? 'home-side-new' : 'home-hero-new');
   let main = newGame;
   /** One running game as a card. The card is the Continue control: a button holds phrasing content only, so the parts are spans. */
   const gameCard = (game: PersonGame | undefined, wide: boolean) => {
@@ -382,9 +426,9 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     const left = game?.mine && game.state === 'playing' ? deadlineLine(game.deadline) : '';
     state.append(line, el('span', '', left ? left + ' left' : `${homeText.move} ${preview.move}`));
     seat.append(face, copy, state);
-    // Keep symbols in the compact multi-game strip, where a square can be 12px.
-    const rest = wide && art.figures && art.rest ? (code: number) => art.rest!(code, preview.kings) : undefined;
-    const board = miniBoard(preview, art.symbol, rest);
+    // Symbols, not figures: a square of this board is 11px.
+    const board = miniBoard(preview, art.symbol);
+    view.shown ??= preview;
     const resume = el('button', 'home-card home-resume'); resume.type = 'button';
     resume.setAttribute('aria-label', resumeLabel(name, statusText, preview.move) + (left ? ', ' + left + ' left' : ''));
     if (local) resume.dataset.saved = 'computer';
@@ -396,65 +440,49 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     resume.append(board, seat);
     // The wide card says its action in large words: it is the one Play or Continue control of a guest Home.
     if (wide) {
-      const enter = el('span', 'home-resume-cta', text.resume);
-      enter.append(mark('next')); resume.append(enter);
+      resume.append(el('span', 'home-resume-cta', text.resume));
     }
     rememberMove(d.previews, local ? 'computer' : game!.id, preview, board);
     return resume;
   };
-  if (strip) {
+  view.shown = null;
+  if (waits && (!strip || running.length + Number(!!d.resume) === 1 && !rows.length)) {
+    // One match: its small board and its words, New match beside them, and the gold Continue.
+    const box = el('div', 'home-waits');
+    main = gameCard(strip ? running[0] : primary, true); main.classList.add('home-resume-wide');
+    box.append(main, newGame); start.append(box);
+  } else if (waits) {
     start.classList.add('home-with-live');
-    const full = running.length + Number(!!d.resume) === 1 && !rows.length;
-    const cards = cardOrder(running, !!d.resume).map(game => gameCard(game, full));
-    for (const card of cards) card.classList.add(full ? 'home-resume-wide' : 'home-strip-card');
+    const cards = cardOrder(running, !!d.resume).map(game => gameCard(game, false));
+    for (const card of cards) card.classList.add('home-strip-card');
     const live = el('div', 'home-live');
     live.append(...activeShelf(cards, view.dock.querySelector('.home-strip')));
     start.append(live);
     main = cards[0];
-  } else if (d.resume || primary) {
-    main = gameCard(primary, true); main.classList.add('home-resume-wide'); start.append(main);
   } else {
     const actions = el('div', 'home-play-actions');
-    // Only a first visit names the exercise and shows its pieces. Later, Play keeps its usual plaque.
-    const opening = d.playOpens === 0 ? ['Play the Archer', 'archer-w', 'pawn-b', 'queen-b'] : undefined;
-    // Play opens an exercise or the short battle: New game must not describe a Bot match that Play does not start.
-    const exercise = d.playOpens === 0 || d.playOpens === 1 || d.playOpens === 'battle';
-    const quick = button(opening?.[0] ?? 'Play', { kind: 'main', onPress: () => d.onQuick(quick) });
-    const detail = playDetail(d.next, d.next.options.speed);
+    // Play opens an exercise or the short battle on a first visit: its name says so to a screen reader.
+    const quick = button('Play', { kind: 'main', onPress: () => d.onQuick(quick) });
     quick.classList.add('home-quick', 'table-primary');
     quick.setAttribute('aria-label', d.playOpens === 0 ? 'Play the Archer exercise' : d.playOpens === 1 ? 'Play the Beast exercise'
       : d.playOpens === 'battle' ? 'Play a short battle against the Bot' : text.playBot);
-    if (opening && !rows.length) {
-      // These are the pieces in the very next position. The whole group starts it.
-      const cast = el('span', 'opening-cast');
-      cast.setAttribute('aria-hidden', 'true');
-      for (const file of opening.slice(1)) {
-        const piece = el('img');
-        piece.alt = ''; piece.draggable = false; piece.src = pieceArt(file);
-        cast.append(piece);
-      }
-      quick.append(cast);
-    } else if (!exercise) quick.setAttribute('aria-description', detail);
-    // Halfway through the exercises PLAY still names where it goes (lead and Saar's brief, 24 December).
-    if (d.playOpens === 1) quick.querySelector('[data-button-label]')?.append(el('small', 'home-quick-next', 'Beast exercise'));
+    if (!firstVisit(d)) quick.setAttribute('aria-description', playDetail(view.data.next, view.data.next.options.speed));
     quick.prepend(el('span', 'play-gold'));
-    newGame.classList.add('table-secondary');
-    // One name on every visit. What it starts with is a description, for a screen reader.
-    newGame.setAttribute('aria-description', detail);
-    newGame.append(mark('setup'));
-    actions.append(quick, newGame);
+    actions.append(quick); main = quick;
+    // The page with the piece pool, for the owner's tests (?custom=1).
+    if (customSetupEnabled()) { newGame.classList.add('table-secondary'); newGame.setAttribute('aria-haspopup', 'dialog'); newGame.append(mark('setup')); actions.append(newGame); }
     start.append(actions);
   }
   const secondary = el('div', 'home-secondary-actions');
-  if (hasGame) { newGame.prepend(mark('setup')); secondary.append(newGame); }
+  if (waits && !newGame.parentElement) secondary.append(newGame);
   if (resumeRun) {
     const resume = button('Resume Gauntlet', { kind: 'quiet', onPress: () => resumeRun(resume) });
     secondary.append(resume);
   }
   if (!strip && secondary.childElementCount) start.append(secondary);
-  if (rows.length) {
+  if (rows.length && !view.fresh) {
     // With no running board, put a pending invite before the start buttons in both tap and reading order.
-    const before = !hasGame && rows.some(({ state, invite }) => state === 'waiting' || invite && state === 'setup')
+    const before = !waits && rows.some(({ state, invite }) => state === 'waiting' || invite && state === 'setup')
       ? start.querySelector('.home-play-actions') : null;
     rows.sort(gameOrder);
     const state = d.gamesList ?? { expanded: false }, list = el('ul', 'home-game-list');
@@ -473,17 +501,21 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
       all.classList.add('all-games'); all.setAttribute('aria-controls', list.id); start.insertBefore(all, before);
     }
   }
-  if (strip) start.append(secondary);
+  if (strip && secondary.childElementCount) start.append(secondary);
   if (d.status) start.prepend(el('p', 'home-note', d.status));
   const offer = d.offer(main); if (offer) start.append(offer);
-  home.dataset.state = main === newGame ? 'new' : 'saved';
+  home.dataset.state = waits ? 'saved' : 'new';
   const { dock } = view;
-  const cover = !hasGame && !rows.length && !offer;
-  home.dataset.table = cover ? 'cover' : rows.length || strip && !main.classList.contains('home-resume-wide') ? 'games' : 'return';
+  const listed = rows.length > 0 && !view.fresh, cover = !waits && !listed && !offer;
+  home.dataset.table = cover ? 'cover' : listed || strip && waits && !main.classList.contains('home-resume-wide') ? 'games' : 'return';
   if (cover && dock.querySelector('.seal-table')) {
     dock.querySelector('.home-start')?.remove(); dock.querySelector('.home-topbar-modes')?.remove();
   } else dock.replaceChildren();
-  dock.append(start, modes);
+  dock.append(view.setup.element, start, modes);
+  view.setup.update();
+  view.setup.element.hidden ||= waits || listed;
+  home.toggleAttribute('data-fresh', view.fresh);
+  if (view.fresh) end.replaceChildren(closeX('Back to your match', () => view.back()));
   if (cover) view.challenge(modes, topbar, d.onSeal);
   void view.showTrail(learn);
   return view;

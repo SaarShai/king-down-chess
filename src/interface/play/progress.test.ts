@@ -254,13 +254,12 @@ it('the result card puts the offer beside Rematch; each game end counts once', (
   expect(main).toContain('const up = !lost && normalBotMatch() ? offeredLevel(gameLevel) : undefined;');
   expect(source('reading-b.css')).toContain('.play-game .play-result .play-result-solo { grid-template-columns: repeat(2, minmax(0, 1fr));');
 });
-it('New Game starts the player as Light and reveals folded features on request', () => {
+it('New Game starts the player as Light and hides no switch behind a button', () => {
   const setup = source('setup-table.ts');
   expect(setup).not.toContain('homeText.side');
   expect(setup).not.toContain('sideText');
   expect(setup).toContain("if (draft.player || draft.sideChoice !== 'light') draft = changeDraft(draft, { sideChoice: 'light' });");
-  expect(setup).toContain('const inMore = custom || unfolded || !friend ? [] : folded(loadProgress(), draft.setup);');
-  expect(setup).toContain("toggle.setAttribute('aria-expanded', 'false');");
+  expect(setup).not.toMatch(/moreToggle|folded\(/);
   expect(source('main.ts')).toContain("let sideChoice: SideChoice = 'light'");
 });
 

@@ -140,14 +140,15 @@ export function mvpOptions(options: GameOptions, custom = customSetupEnabled()):
     arrangement: DEFAULT_OPTIONS.arrangement,
     cardPool: DEFAULT_OPTIONS.cardPool,
     king: options.king,
+    // Home names the rival, so the last choice stays for him too.
+    ...(options.opponentKing ? { opponentKing: options.opponentKing } : {}),
     ...(options.speed && options.speed !== 'off' ? { speed: options.speed } : {}),
   };
 }
 /** Normalize panel memory for default MVP so stale custom options or deals cannot lock hidden controls. */
 export function mvpPanel(memory: PanelMemory | null | undefined, custom = customSetupEnabled()): PanelMemory | null {
   if (!memory || custom) return memory ?? null;
-  // The Bot's king is a New Game choice now: it stays, and the exact preview stays with it.
-  const options = { ...mvpOptions(memory.options, false), ...(memory.options.opponentKing ? { opponentKing: memory.options.opponentKing } : {}) };
+  const options = mvpOptions(memory.options, false);
   const changed =
     memory.options.arrangement !== options.arrangement ||
     poolLetters(memory.options.pool, memory.options.seconds) !== poolLetters(options.pool, options.seconds) ||
@@ -243,7 +244,7 @@ export function changeDraft(draft: NewGameDraft, change: Partial<Choices>, rando
 /** A new random king for the Bot (on each New Game entry and on Random king): the deal follows it, so the shown king is the played king. */
 export const rollBotKing = (draft: NewGameDraft, random: () => number = Math.random): NewGameDraft =>
   changeDraft(draft, { options: { ...draft.options, opponentKing: randomKing(draft.setup, random) } }, random);
-/** The same settings as opening Set up and pressing Start game, including a fresh Bot king. */
+/** The match that Home shows: the same kings, cards and army. Only a draft without a rival gets a random one. */
 export function quickDraft(candidate: NewGameDraft, custom = customSetupEnabled()) {
   const options = mvpOptions(candidate.options, custom);
   const draft = changeDraft(candidate, { options, sideChoice: 'light' });

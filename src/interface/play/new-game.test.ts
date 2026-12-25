@@ -238,7 +238,8 @@ it('default MVP resets gated power-user options and custom panel deals without ?
     king,
     opponentKing: { king: 'Frost', power: 'IceWall' } as const,
   };
-  expect(mvpOptions(custom, false)).toEqual({ ...DEFAULT_OPTIONS, king });
+  // Home names both kings and keeps the last choice of each.
+  expect(mvpOptions(custom, false)).toEqual({ ...DEFAULT_OPTIONS, king, opponentKing: custom.opponentKing });
   expect(mvpOptions(custom, true)).toEqual(custom);
 
   const draft = createDraft(choices({ setup: 'both', options: custom }));
@@ -351,8 +352,14 @@ it('owner decision 2026-11-29: a stale panel memory with the old pool or old car
   for (const card of restorePanel(normal).rules.hands![0]) expect(FAIR_BAND_CARDS).toContain(card);
 });
 
-it('owner decision 2026-11-29: with Powers on and no ?custom=1, the bot king is random and a stale opponent king has no effect', () => {
-  const stale = mvpOptions(readOptions({ ...DEFAULT_OPTIONS, opponentKing: { king: 'Frost', power: 'IceWall' } }), false);
+it('the king that the player chose for the Bot plays, and a Bot without a chosen king gets a random one', () => {
+  const frost = { king: 'Frost', power: 'IceWall' } as const;
+  const chosen = mvpOptions(readOptions({ ...DEFAULT_OPTIONS, opponentKing: frost }), false);
+  for (const sideChoice of ['light', 'dark'] as const) for (let seed = 1; seed <= 10; seed++) {
+    const draft = createDraft(choices({ setup: 'powers', sideChoice, options: chosen }), seeded(seed));
+    expect(draft.rules.kings![draft.player ^ 1]).toEqual(frost);
+  }
+  const stale = mvpOptions(readOptions(DEFAULT_OPTIONS), false);
   expect(stale.opponentKing).toBeUndefined();
   for (const setup of ['powers', 'both'] as const) for (const sideChoice of ['light', 'dark'] as const) {
     const legal = kingChoices(setup), bots = new Set<string>();

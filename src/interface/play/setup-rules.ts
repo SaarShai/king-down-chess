@@ -5,9 +5,9 @@
 import { PLAIN_KINGS, type KingChoice } from '../../rules/rules';
 import type { KingName, PowerName } from '../../rules/engine';
 import { DEAL_CARDS } from '../../match/setup';
-import { changeDraft, FAIR_BAND_CARDS, kingChoices, shownKing, type NewGameDraft } from './new-game';
-import { hasCards, hasPowers, typeOfFlags } from './saved';
-import { keepSeats } from './rival/setup';
+import { changeDraft, FAIR_BAND_CARDS, kingChoices, mvpOptions, shownKing, type NewGameDraft } from './new-game';
+import { hasCards, hasPowers, PLAY_CONFIG, typeOfFlags } from './saved';
+import { keepSeats, plainSeat } from './rival/setup';
 
 export interface Seats {
   draft: NewGameDraft;
@@ -17,8 +17,6 @@ export interface Seats {
   plain: boolean;
   /** Nobody has chosen the king of the Bot. */
   botRandom: boolean;
-  /** A chosen king turned Powers on: this king stood there before, and choosing him again turns Powers off. */
-  poweredBy: { own: boolean; king: KingName; choice: KingChoice | null | undefined } | null;
 }
 export type Feature = 'powers' | 'cards';
 
@@ -32,24 +30,34 @@ export const canPlay = (draft: NewGameDraft, king: KingName): boolean => !hasCar
 export const changeSeats = (seats: Seats, change: Parameters<typeof changeDraft>[1]): Seats =>
   ({ ...seats, draft: keepSeats(changeDraft(seats.draft, change), seats.friend, seats.plain, seats.botRandom) });
 
-/** One rule for both seats. No switch changes alone: with Cards on, a king that cannot play with cards is refused (null). */
-export function pickKing(seats: Seats, own: boolean, king: KingName, power?: PowerName): Seats | null {
-  const { draft, poweredBy } = seats, key = own ? 'king' : 'opponentKing', cards = hasCards(draft.setup);
-  if (!canPlay(draft, king)) return null;
-  const chosen: Seats = { ...seats, ...own ? { plain: false } : { botRandom: false } };
-  if (poweredBy?.own === own && king === poweredBy.king && !power)
-    return changeSeats({ ...chosen, poweredBy: null }, { setup: typeOfFlags(false, cards), options: { ...draft.options, [key]: poweredBy.choice } });
-  const legal = kingChoices(cards ? 'both' : 'powers').filter(choice => choice.king === king);
-  if (!legal.length) return null;
-  return changeSeats({ ...chosen, poweredBy: hasPowers(draft.setup) ? poweredBy : { own, king: seatKing(draft, own), choice: draft.options[key] } },
-    { setup: typeOfFlags(true, cards), options: { ...draft.options, [key]: legal.find(choice => choice.power === power) ?? legal[0] } });
+/** The seats that Home shows for a draft: you are White, and the rival has a name also before anybody chose him. So Play
+ *  has nothing left to deal, and the match is the one on the page. */
+export function homeSeats(draft: NewGameDraft, rivalChosen: boolean): Seats {
+  const options = { ...mvpOptions(draft.options), opponentKing: draft.options.opponentKing ?? PLAY_CONFIG.seatKing(1) };
+  const seen = changeDraft(draft, { options, sideChoice: 'light' }), plain = plainSeat(seen), botRandom = !rivalChosen;
+  return { draft: keepSeats(seen, false, plain, botRandom), friend: false, plain, botRandom };
 }
 
-/** Turn Powers, Cards or both on or off. `stamp`: your king is new on his seat. `deal`: the four cards are new.
+/** Another king, or another power, for one seat. It never turns a switch. Null: he cannot play with cards, and Cards is on. */
+export function pickKing(seats: Seats, own: boolean, king: KingName, power?: PowerName): Seats | null {
+  const { draft } = seats, legal = kingChoices(hasCards(draft.setup) ? 'both' : 'powers').filter(choice => choice.king === king);
+  if (!legal.length) return null;
+  return changeSeats({ ...seats, ...own ? { plain: false } : { botRandom: false } },
+    { options: { ...draft.options, [own ? 'king' : 'opponentKing']: legal.find(choice => choice.power === power) ?? legal[0] } });
+}
+
+/** With Powers and Cards on, somebody else can stand on a seat than the king (or with another power than the one) that was
+ *  chosen for it. The choice stays in the options, so he is back when a switch goes off. */
+export function standIn(draft: NewGameDraft, own: boolean): { from: KingChoice; to: KingChoice } | undefined {
+  const from = draft.setup === 'both' ? draft.options[own ? 'king' : 'opponentKing'] : null, to = draft.game.rules.kings[sideOf(draft, own)];
+  return from && to && (from.king !== to.king || from.power !== to.power) ? { from, to } : undefined;
+}
+
+/** Turn Powers or Cards on or off; the other switch stays. `stamp`: your king is new on his seat. `deal`: the four cards are new.
  *  `pool`: every card can be dealt (?custom=1), else the fair ones. */
 export function setFeatures(seats: Seats, names: readonly Feature[], on: boolean, pool = false): { seats: Seats; stamp: KingName | null; deal: boolean } {
   const { draft } = seats, powers = names.includes('powers'), cards = names.includes('cards'), before = shownKing(draft.setup, draft.options.king);
-  const next = changeSeats(powers ? { ...seats, poweredBy: null } : seats, {
+  const next = changeSeats(seats, {
     options: cards && on ? { ...draft.options, cardPool: pool ? DEAL_CARDS : FAIR_BAND_CARDS } : draft.options,
     setup: typeOfFlags(powers ? on : hasPowers(draft.setup), cards ? on : hasCards(draft.setup)),
   });
