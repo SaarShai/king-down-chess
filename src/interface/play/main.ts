@@ -4653,7 +4653,7 @@ function layout() {
   if (l.table) {
     const { top, open, stands, shut, row, ...boxes } = l.table;
     if (gauntletPrompt) { // the goal of a puzzle has more room than your scroll: your king shows his whole crown over it, or he goes
-      if (boxes.paper.y - boxes.bust.y < 30) boxes.bust = { ...boxes.bust, w: 0, h: 0 };
+      if (boxes.paper.y - boxes.bust.y < 30 && boxes.paper.x < boxes.bust.x + boxes.bust.w) boxes.bust = { ...boxes.bust, w: 0, h: 0 };
       boxes.log = boxes.paper;
     }
     screen.toggleAttribute('data-stands', stands);
