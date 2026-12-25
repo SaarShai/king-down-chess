@@ -7,6 +7,5 @@ export const QUIET_SHOWN_FROM = QUIET_LIMIT - 10;
 
 /** The count that can decide the game, only near its limit. */
 export function quietCount(pos: Pick<Position, 'halfmove'>, rules: Pick<Rules, 'fiftyMove'>): string {
-  return rules.fiftyMove && pos.halfmove >= QUIET_SHOWN_FROM ? `${pos.halfmove} quiet actions · Draw at ${QUIET_LIMIT}.` : '';
+  return rules.fiftyMove && pos.halfmove >= QUIET_SHOWN_FROM ? `${pos.halfmove} moves without a capture or pawn move. Draw at ${QUIET_LIMIT}.` : '';
 }
-export const quietReset = 'A capture or a pawn move resets the count.';

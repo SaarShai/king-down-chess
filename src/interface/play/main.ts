@@ -50,7 +50,7 @@ import { pictureButton } from '../crown/share';
 import { copyText } from '../../clipboard';
 import { mountShell, type Route } from './shell';
 import { freshPage, loadPage, pageFailed, pageWait } from './page-wait';
-import { quietCount, quietReset } from './quiet-count';
+import { quietCount } from './quiet-count';
 import { guidePage, closeGuidePanel, warmGuide } from './guide-host';
 import { button, closeX, confirmDialog, errorState, liveRegion, setButtonState, targetChoice } from '../ui/kit.js';
 import { turnControls } from '../ui/turn-controls';
@@ -1124,19 +1124,11 @@ function puzzleTask(): Task {
   return { goal: task.goal, picture, line: !thin && more || youPlay(), more: thin ? more : '', replay: !!reply && !reply.own && !thin || undefined };
 }
 const youPlay = () => `You play ${player ? 'Black' : 'White'}`;
-/** Write the live count. False: the game is not near the limit. */
-function drawQuietCount(node: HTMLElement, { pos, context }: { pos: Pick<Position, 'halfmove'>; context: Game['context'] }) {
-  const count = quietCount(pos, context.rules);
-  if (count) node.replaceChildren(el('b', '', count), ' ', el('span', 'play-quiet-reset', quietReset));
-  return !!count;
-}
 /** The count of a match or a puzzle shows in the narrator. */
-function quietLine(short = false) {
+function quietLine() {
   if (ended || thinking || arrangement || choice.length || shown || draft.armed || selected != null || inspected != null) return;
-  const node = el('p', 'play-quiet-count');
-  if (!drawQuietCount(node, { pos: draft.position, context: game.context })) return;
-  if (short) node.lastChild!.remove();
-  return node;
+  const count = quietCount(draft.position, game.context.rules);
+  return count ? el('p', 'play-quiet-count', count) : undefined;
 }
 let resumableGauntletRaw: string | null = null;
 let resumableGauntletRun = false;
@@ -4058,7 +4050,7 @@ function readerModel(looking?: number): ReaderModel {
     m.primary.unshift(line('play-notice', writer.warning));
   }
   // Beside another line there is room for the count alone.
-  m.note = quietLine(!!(m.title || m.primary.length || m.secondary.length));
+  m.note = quietLine();
   // A small phone and a puzzle have three lines, and a check takes two: the count replaces the tip. A second attacker or a warning comes first.
   if (m.note && (form === 'compact' || gauntletPrompt)) {
     if (m.title && m.primary.length) m.note = undefined;

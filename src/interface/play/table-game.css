@@ -152,8 +152,7 @@ body[data-page=game] #app { background: var(--night); }
     max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - 4px);
   }
 }
-.play-quiet-count { margin: 0; color: var(--silver); font: 400 1rem/1.15 var(--font-reading); }
-.play-quiet-count b { display: inline-block; color: var(--honey); font-weight: 700; }
+.play-quiet-count { margin: 0; color: var(--honey); font: 700 1rem/1.15 var(--font-reading); }
 .play-narr-tools .kd-button, .play-choice-cancel, .play-choices .kd-button,
 .play-reader .online-actions .kd-button {
   min-height: 44px; padding: 6px 11px; background: var(--tide); color: var(--honey);

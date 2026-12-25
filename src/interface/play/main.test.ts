@@ -209,13 +209,12 @@ it('shows the quiet count of a match only while the player reads nothing else', 
   const scope = {
     screen: { dataset: {} as Record<string, string> }, ended: false, thinking: false, arrangement: null, choice: [] as number[], shown: null as object | null,
     selected: null as number | null, inspected: null as number | null, game: { context: { rules: { fiftyMove: true } } }, draft: { armed: null, position: { halfmove: 94 } },
-    quietReset: 'reset', quietCount: (pos: { halfmove: number }) => pos.halfmove >= 90 ? `${pos.halfmove}` : '',
-    el: (_tag: string, className: string, words = '') => ({ className, words, parts: [] as unknown[], replaceChildren(...parts: unknown[]) { this.parts = parts; }, get lastChild() { return { remove: () => this.parts.pop() }; } }),
+    quietCount: (pos: { halfmove: number }) => pos.halfmove >= 90 ? `${pos.halfmove}` : '',
+    el: (_tag: string, className: string, words = '') => ({ className, words }),
   };
-  bind(['quietLine', 'drawQuietCount'], scope);
-  const quietLine = (short?: boolean) => (scope as typeof scope & { quietLine(short?: boolean): { parts: { words?: string }[] } | undefined }).quietLine(short);
-  expect(quietLine()!.parts.map(part => part.words)).toEqual(['94', undefined, 'reset']);
-  expect(quietLine(true)!.parts.map(part => part.words), 'beside another line').toEqual(['94', undefined]);
+  bind(['quietLine'], scope);
+  const quietLine = () => (scope as typeof scope & { quietLine(): { words: string } | undefined }).quietLine();
+  expect(quietLine()!.words).toBe('94');
   for (const busy of [{ selected: 0 }, { inspected: 0 }, { shown: {} }, { choice: [1] }, { thinking: true }, { ended: true }, { draft: { armed: null, position: { halfmove: 89 } } }]) {
     const before = { ...scope };
     Object.assign(scope, busy);

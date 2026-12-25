@@ -3,6 +3,7 @@ import { pieceArt } from '../piece-art';
 import { reducedMotion } from '../fx';
 import type { SealRound } from '../seals';
 import { stillRect, type Point } from '../board-cursor';
+import { Q, typeOf } from '../../../rules/engine';
 import { blockArrow } from '../pixel-marks';
 import { flightGuides } from '../../../render/papercraft/vfx/Arrow';
 import { bendSide, bowFlight, shotCurve } from './flight';
@@ -54,6 +55,8 @@ export function showShot(screen: HTMLElement, round: SealRound) {
   const options = shots(round), marks = captureMarks(screen, options, aim);
   const actor = cell(round.cursor), targets = options.map(cell);
   let victim: Stood | undefined;
+  // The words name the Queen, so at rest one arrow goes to her. The Pawn stays a true shot with its own arrow.
+  const queen = options.find(s => typeOf(round.game.pos.board[s]) === Q);
   const align = () => {
     const box = stillRect(board);
     if (!box.width || !actor.isConnected) return;
@@ -76,7 +79,7 @@ export function showShot(screen: HTMLElement, round: SealRound) {
     aimAtVictim();
   };
   function aimAtVictim() {
-    for (const g of aim.querySelectorAll('g')) g.toggleAttribute('hidden', !!victim && Number(g.dataset.square) !== victim.square);
+    for (const g of aim.querySelectorAll('g')) g.toggleAttribute('hidden', Number(g.dataset.square) !== (victim?.square ?? queen));
   }
   actor.dataset.archer = '';
   board.append(aim);
