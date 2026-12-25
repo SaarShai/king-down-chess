@@ -67,6 +67,7 @@ export function comesOut(panel: HTMLElement): boolean {
 export function goesIn(ghost: HTMLElement, gone: () => void): boolean {
   const last = openers.map(({ classes }) => classes.every(name => ghost.classList.contains(name))).lastIndexOf(true), to = last < 0 ? undefined : openers.splice(last)[0].button;
   if (!pixel() || still() || older()) return false;
+  ghost.style.animation = 'none'; // the copy of a Menu would fade in like a new one (kd-fade)
   const a = to?.isConnected ? to.getBoundingClientRect() : undefined, b = ghost.getBoundingClientRect();
   if (!a || !seen(a) || !b.width) return false;
   opening(ghost, b, SHRINK.map(part => between(a, b, part, unit())), gone);
