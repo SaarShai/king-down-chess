@@ -242,8 +242,8 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
       art.append(mark);
     }
   }
-  // Before a loss: the red corners of a capture on both pieces, yours and the one that can capture it.
-  if (warning) for (const square of [warning.at, warning.from]) corners(square, 'capture', true);
+  // Before a loss: red corners on your piece alone. On the rival's piece they would say "capture this".
+  if (warning) corners(warning.at, 'capture', true);
   if (pickNames) {
     // A tall piece can hide a pawn behind it. Names lets a player choose by square.
     for (const { first, last } of labels) for (let s = first; s <= last; s++) {
