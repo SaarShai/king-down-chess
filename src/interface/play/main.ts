@@ -3511,7 +3511,9 @@ function openCard(res: Resource, words: string, locked = false, note = '') {
   reader.dataset.hasLiveInfo = 'true';
   detail.append(card);
   // A cut sentence says the wrong thing: without room for both, the reason stands alone. Guide has the rule.
-  if (locked && copy.offsetHeight > card.clientHeight - 6) copy.querySelector('.spell-note')?.remove();
+  // The Close button comes after this and lowers the page, so the size is read again before the next picture.
+  const fit = () => { if (locked && copy.offsetHeight > card.clientHeight - 6) copy.querySelector('.spell-note')?.remove(); };
+  fit(); requestAnimationFrame(fit);
   // Where the hand hides behind the opened card, a keyboard moves to the visible Cancel or Close instead of falling to the page.
   const focus = document.activeElement;
   if (focus && focus !== document.body && !screen.querySelector('.play-own')?.contains(focus)) return;

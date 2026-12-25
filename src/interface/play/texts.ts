@@ -169,7 +169,7 @@ export function cardCondition(draft: DraftTurn, id: CardName, online = false): s
     SkyLift: 'Needs two types of piece free to swap. No pawns, no kings.', MorphP: 'No pawn can change now.',
     Flight: 'No piece can fly now.', Strike: 'No piece can use Strike now.',
     Control: 'No piece can copy a move from its neighbour.', Mimic: 'No piece has a new move to copy.',
-    EarthQuake: 'Needs a piece with room to be pushed.', Curse: 'No target now.',
+    EarthQuake: 'Needs a piece with room to be pushed.', Curse: 'No enemy can be moved now.',
     Haste: 'Needs a legal first move for Haste.', Rally: 'Needs a legal move without a capture.',
   };
   return conditions[id] ?? 'No legal target for this card.';
