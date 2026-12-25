@@ -22,7 +22,7 @@ it('dresses the page only while the Pixel look is on', () => {
     for (const c of css[name]) { if (c === '{') { if (!depth++) roots.push(word.trim()); word = ''; } else if (c === '}') { depth--; word = ''; } else word += c; }
     expect(depth, name).toBe(0);
     // The first paint comes before the skin: next.html marks it with data-look.
-    if (name === 'opening.css') expect([...new Set(css[name].match(/:root\S*/g))], name).toEqual([':root[data-look=pixel]']);
+    if (name === 'opening.css') expect([...new Set(css[name].match(/:root\S*/g))].filter(root => !/^:root\[data-look=pixel\](\[data-kings\])?$/.test(root)), name).toEqual([]);
     else expect(roots.filter(root => !root.startsWith('@keyframes px-')), name).toEqual([':root:not(#_#_#_)[data-gui=pixel]']);
   }
 });

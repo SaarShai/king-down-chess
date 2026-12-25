@@ -3,9 +3,8 @@
    and the doors. The kings take the height that the wood leaves; no figure stands under a card or a plate.
    Every rule sits inside one wrapper that outranks the older sheets, so no rule needs !important. */
 :root:not(#_#_) {
+  /* Its measures (--edge to --board) stand in title/opening.css, because the first picture has them too. */
   & .play-home {
-    --edge: 14px; --doors: 4rem; --play: 3.75rem; --tile: 4.5rem; --plate: 3.625rem; --deal: 4.625rem; --inner: 480px;
-    --title: 280px; --title-top: 14px; --apart: -12px; --feet: calc(var(--deal) + 10px); --lift: 20px;
     align-items: stretch; padding: var(--safe-top) 0 0; min-height: 100dvh;
   }
   & .play-home .home-topbar { inset: calc(var(--safe-top) + 10px) max(10px, var(--safe-right)) auto max(10px, var(--safe-left)); pointer-events: none; }
@@ -24,9 +23,19 @@
   & .home-king > .king-portrait { position: absolute; bottom: 0; height: var(--tall, 160px); width: auto; margin: 0; max-width: none; translate: none; }
   & .home-king[data-seat=own] > .king-portrait { left: auto; right: 0; }
   & .home-king[data-seat=other] > .king-portrait { left: 0; }
-  @container (min-height: 410px) and (min-width: 330px) { & .home-king > .king-portrait { --tall: 240px; } }
-  @container (min-height: 610px) and (min-width: 470px) { & .home-king > .king-portrait { --tall: 320px; } }
-  @container (min-height: 780px) and (min-width: 700px) { & .home-king > .king-portrait { --tall: 480px; } }
+  /* The limits: the title, the king and the band of the cards under him (--feet) fit over each other. The first picture has the same ones (pixel/opening.css). */
+  @container (min-height: calc(430px + 4.625rem)) and (min-width: 330px) { & .home-king > .king-portrait { --tall: 240px; } }
+  @container (min-height: calc(544px + 4.625rem)) and (min-width: 470px) { & .home-king > .king-portrait { --tall: 320px; } }
+  @container (min-height: calc(706px + 4.625rem)) and (min-width: 700px) { & .home-king > .king-portrait { --tall: 480px; } }
+  @media (max-height: 50.6875rem) and (max-aspect-ratio: 112/100), (max-width: 21.8125rem) {
+    @container (min-height: calc(370px + 3.5rem)) and (min-width: 330px) and (max-height: calc(544px + 4.625rem)) { & .home-king > .king-portrait { --tall: 240px; } }
+  }
+  /* A wide window: the kings stand beside the title. */
+  @media (min-aspect-ratio: 112/100) {
+    @container (min-height: 410px) and (min-width: 330px) { & .home-king > .king-portrait { --tall: 240px; } }
+    @container (min-height: 600px) and (min-width: 470px) { & .home-king > .king-portrait { --tall: 320px; } }
+    @container (min-height: 780px) and (min-width: 700px) { & .home-king > .king-portrait { --tall: 480px; } }
+  }
 
   /* The four cards have their own band under the feet, also while Cards is off: a switch moves nobody. */
   & .home-deal { position: absolute; z-index: 2; bottom: 5px; left: 50%; translate: -50% 0; display: flex; gap: 4px; height: var(--deal); }
@@ -46,19 +55,20 @@
   & .play-home:is([data-choice], [data-table=return], [data-table=games]) .home-stage::before, & .home-stage:has(> .home-setup[hidden])::before { inset: 0; }
   & .home-setup { display: block; }
   & .home-setup[hidden], & .home-setup [hidden] { display: none; }
-  & .home-stage > .home-setup[hidden] + .home-start { padding-top: 18px; }
+  & .home-stage > .home-setup[hidden] + .home-start { padding-top: var(--head); }
   & .home-plates { display: flex; gap: 8px; height: var(--plate); margin-bottom: var(--lift); justify-content: center; }
   & .home-plate {
-    all: revert; box-sizing: border-box; flex: 1 1 0; max-width: 260px; min-width: 0; height: var(--plate); padding: 4px 8px 6px; border: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+    all: revert; box-sizing: border-box; flex: 1 1 0; max-width: 260px; min-width: 0; height: var(--plate); padding: 4px 8px 6px; border: 0; display: flex; align-items: center; gap: 8px;
     font: 400 1rem/1.12 var(--font-reading); color: var(--g-tan); background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); text-align: left; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   }
   & button.home-plate { cursor: pointer; }
-  & .home-plate-copy { min-width: 0; }
+  & .home-plate-copy { flex: 1; min-width: 0; }
   & .home-plate strong { display: block; font: 700 1.125rem/1.1 var(--font-reading); color: var(--g-cream); }
   & .home-plate-copy > span { display: block; }
   & .home-plate[data-swap] :is(strong, span) { color: var(--g-gold); }
   & .home-plate .home-medal { flex: none; width: 33px; height: 33px; }
   /* The arrow says that a press opens the choices of this plate. */
+  & .home-plate-end { flex: none; width: 14px; }
   & .home-plate > .kd-icon { flex: none; width: 14px; height: 14px; margin: 0; color: var(--g-tan); fill: none; stroke: currentColor; stroke-width: 3; }
 
   & .home-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; height: var(--tile); }
@@ -88,13 +98,28 @@
   & .play-home[data-table=games] { --feet: 0px; }
   & .play-home[data-table=games] .home-deal { display: none; }
   & .play-home[data-table=games] .home-duel { min-height: 236px; }
-  & .play-home .home-offer .kd-button { all: revert; box-sizing: border-box; min-height: 2.75rem; padding: 2px 14px 4px; border: 0 solid transparent; border-image: var(--g-plate); background: var(--g-iron); color: var(--g-cream); font: 700 1rem/1.1 var(--font-reading); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-  & .play-home .home-offer .kd-button :is(::before, ::after) { content: none; }
-  /* No room for whole kings under the title: the title stands alone. */
-  @container (max-height: 379px) { & .play-home[data-table=games] .home-king { display: none; } }
+  & .home-strip-card .home-state :is(strong, strong .text-part) { white-space: nowrap; }
+  & .play-home .home-live { align-self: stretch; width: 100%; }
+  /* An invite: who, then the answer. Accept is first and wide, Decline is plain, and the round button at the end reports or blocks. */
+  & .play-home .home-invite-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 3px; }
+  & .play-home .home-invite-row .profile-portrait { display: grid; }
+  & .play-home .home-invite-actions { grid-column: auto; display: flex; flex-wrap: nowrap; gap: 6px; }
+  & .play-home .home-invite-actions .kd-button { flex: none; padding-inline: 12px; }
+  & .play-home .home-invite-actions .kd-button:first-child:not(:only-child) { flex: 1 0 7.5rem; }
+  & .play-home .home-invite-actions .kd-icon-button { width: 44px; padding: 0; }
+  @media (max-width: 559px), (max-height: 560px) { & .play-home .home-invite-actions { grid-column: 1 / -1; } }
+  /* A kept game: its words, Open, and an X for "Not now". */
+  & .play-home .home-offer { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; padding: 4px 3px; border: 0; }
+  & .play-home .home-offer p { flex: 1 1 0; color: var(--g-cream); font: 400 1rem/1.15 var(--font-reading); }
+  /* The other match: beside Play, as New match stands beside the match that waits. */
+  & .play-home .home-start .home-change { all: revert; flex: none; box-sizing: border-box; width: min(8.5rem, 33%); height: var(--play); padding: 0 8px 2px; border: 0 solid transparent; border-image: var(--g-plate); background: var(--g-iron); color: var(--g-cream); font: 700 1.125rem/1.05 var(--font-reading); text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  & .play-home .home-start .home-change:active { translate: 0 2px; }
+  /* The kings stand under the title: smaller when the rows leave less room, and not at all when they would stand behind its letters. */
+  @container (max-height: 459px) { & .play-home[data-table=games] .home-king > .king-portrait { --tall: 160px; } }
+  @container (max-height: 374px) { & .play-home[data-table=games] .home-king { display: none; } }
 
   /* A match that waits: its small board and its words, New match beside them, and Continue at the place of Play. */
-  & .home-waits { position: relative; --board: 5.5rem; --fresh: min(8.5rem, 33%); }
+  & .home-waits { position: relative; --fresh: min(8.5rem, 33%); }
   & .play-home .home-waits .home-resume-wide { all: revert; box-sizing: border-box; display: grid; grid-template: var(--board) var(--play) / auto minmax(0, 1fr); gap: 10px 12px; align-items: center; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: var(--g-cream); text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   & .play-home .home-waits .mini-board { box-sizing: border-box; grid-area: auto; width: var(--board); height: var(--board); margin: 0; transform: none; }
   & .play-home .home-waits .home-seat { all: revert; min-width: 0; padding-right: calc(var(--fresh) + 8px); }
@@ -107,7 +132,8 @@
   & .play-home .home-waits .home-side-new { all: revert; box-sizing: border-box; position: absolute; top: calc((var(--board) - 3.625rem) / 2); right: 0; width: var(--fresh); height: 3.625rem; padding: 0 8px 2px; border: 0 solid transparent; border-image: var(--g-plate); background: var(--g-iron); color: var(--g-cream); font: 700 1.125rem/1.05 var(--font-reading); text-align: center; cursor: pointer; touch-action: manipulation; }
 
   /* The doors. */
-  & .play-home .home-stage .home-topbar-modes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; min-height: var(--doors); margin: 8px 0 0; padding: 0; border: 0; }
+  & .play-home .home-stage .home-topbar-modes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; min-height: var(--doors); margin: 8px 0 0; padding: 0 0 var(--line); border: 0; }
+  & .home-topbar-modes:has(.home-tomorrow) { --line: .75rem; }
   & .play-home .home-stage .home-topbar-modes::before { content: none; }
   & .play-home .home-stage .home-topbar-modes .kd-button { position: relative; flex-direction: column; gap: 4px; min-height: var(--doors); padding: 0; font: 700 1rem/1 var(--font-reading); color: var(--g-cream); background: none; }
 
@@ -156,55 +182,59 @@
   & .play-home:has(.home-setup[hidden]) .home-duel { --feet: 0px; }
   @media (max-width: 349px) { & .home-times .kd-segment { font-size: .875rem; } }
   /* Small phones. */
-  @media (max-height: 719px) and (max-aspect-ratio: 1/1), (max-width: 349px) {
-    & .play-home { --edge: 8px; --doors: 3rem; --play: 3.25rem; --tile: 3.75rem; --plate: 2.875rem; --deal: 3.75rem; --lift: 14px; --title: 192px; --title-top: 4px; }
+  @media (max-height: 50.6875rem) and (max-aspect-ratio: 112/100), (max-width: 21.8125rem) {
     & .play-home .home-stage .home-topbar-modes .kd-button { flex-direction: row; gap: 6px; }
-    & .home-waits { --board: 4.5rem; }
     & .home-tile { padding: 3px 2px; gap: 0; font-size: 1rem; & :is(strong, [data-button-label]) { font-size: 1rem; } }
     & .home-plate { padding: 2px 6px 4px; gap: 6px; & strong { font-size: 1rem; } }
     & .home-head { height: 3.125rem; }
     & .home-power { height: 3rem; font-size: 1rem; }
     & .home-who { left: 10px; top: 6px; & strong { font-size: 1.125rem; } }
   }
-  @media (max-height: 639px) and (max-aspect-ratio: 1/1) {
-    & .play-home { --title: 144px; }
+  /* No room for a line about tomorrow: the button Daily says it to a screen reader, and its mark to everybody. */
+  @media (max-height: 679px) and (max-aspect-ratio: 112/100) { & .home-topbar-modes:has(.home-tomorrow) { --line: 0px; & .home-tomorrow { display: none; } } }
+  @media (max-height: 639px) and (max-aspect-ratio: 112/100) {
     & .home-choice { padding-top: 12px; & :is(.level-room, .home-dim) { display: none; } }
+    & .play-home[data-table=games] .home-duel { min-height: 100px; }
     & .play-home:is([data-choice=own], [data-choice=other]) .home-duel { min-height: 164px; }
   }
-  @media (max-width: 480px) { & .play-home[data-signin] { --title-top: 62px; } }
-  /* A tablet, and the half window of a desk: the kings stand apart. */
-  @media (min-width: 560px) and (max-aspect-ratio: 112/100) { & .play-home { --apart: 14px; } }
-  @media (min-width: 560px) and (max-aspect-ratio: 112/100) and (min-resolution: 1.5dppx) { & .play-home { --title: 350px; } }
+  /* A phone has no room for two buttons beside the title: Sign in takes the other corner, and the title stays at its place. */
+  @media (max-width: 559px) { & .play-home .home-topbar .home-signin { position: absolute; left: 0; top: 0; } }
   /* A wide window: the plates lie in the wood beside the choices, and the cards between the kings. */
   @media (min-aspect-ratio: 112/100) {
-    & .play-home { --feet: -4px; }
     & .home-plates { display: contents; }
     & .home-plate { position: absolute; bottom: calc((100% - var(--plate)) / 2); width: 240px; max-width: none; }
     & .home-plate[data-seat=own] { right: calc(50% + var(--inner) / 2 + 85px); }
     & .home-plate[data-seat=other] { left: calc(50% + var(--inner) / 2 + 85px); }
     & .play-home .home-stage::before { inset: 0; }
-    & .home-tiles { margin-top: 22px; }
-    & .home-choice { min-height: calc(22px + var(--tile)); }
-    & .home-stage > .home-setup[hidden] + .home-start { padding-top: 22px; }
+    & .home-tiles { margin-top: var(--head); }
+    & .home-choice { min-height: calc(var(--head) + var(--tile)); }
   }
   @media (min-aspect-ratio: 112/100) and (min-width: 820px) and (min-height: 561px) {
-    & .play-home { --title: 420px; --title-top: 14px; --apart: 280px; --deal: 6rem; }
     & .home-deal { bottom: 12px; }
     & .home-deal-card { width: 6.5rem; }
     & .home-who { left: calc(50% + 190px); top: 34%; & strong { font-size: 1.75rem; } }
     @container (min-width: 1000px) { & .home-king > .king-portrait { --tall: 320px; } }
     @container (min-height: 560px) and (min-width: 1220px) { & .home-king > .king-portrait { --tall: 480px; } }
   }
-  @media (min-aspect-ratio: 112/100) and (min-width: 820px) and (min-height: 561px) and (max-height: 819px) { & .play-home { --title: 280px; } }
   /* A phone on its side. */
   @media (min-aspect-ratio: 112/100) and (max-height: 560px) {
-    & .play-home { --edge: 6px; --doors: 2.75rem; --play: 3rem; --tile: 3.5rem; --plate: 2.875rem; --deal: 4rem; --inner: min(400px, 60vw); --title: 140px; --title-top: 6px; --apart: min(200px, 25vw); }
     & .home-duel { min-height: 170px; }
     & .home-plate { width: calc((100vw - var(--inner)) / 2 - 24px); & strong { font-size: 1rem; } }
     & .home-plate[data-seat=own] { right: calc(50% + var(--inner) / 2 + 12px); }
     & .home-plate[data-seat=other] { left: calc(50% + var(--inner) / 2 + 12px); }
-    & .home-tiles { margin-top: 12px; }
     & .home-tile { padding: 2px; gap: 0; }
     & .play-home .home-stage .home-topbar-modes .kd-button { flex-direction: row; gap: 6px; }
+    /* Rows and running games: the list on the left, Play and the doors on the right. */
+    & .play-home[data-table=games] .home-duel { min-height: 104px; }
+    & .play-home[data-table=games] .home-stage {
+      display: grid; grid-template: repeat(4, max-content) 1fr / minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; align-items: start; align-content: start;
+      padding: var(--head) max(14px, var(--safe-right), 50% - 410px) calc(8px + var(--safe-bottom)) max(14px, var(--safe-left), 50% - 410px);
+    }
+    & .play-home[data-table=games] .home-start { display: contents; }
+    & .play-home[data-table=games] :is(.home-start > *, .home-topbar-modes) { grid-column: 2; min-width: 0; margin: 0 0 8px; }
+    & .play-home[data-table=games] .home-start > .home-live, & .play-home[data-table=games] .home-start:not(:has(.home-live)) > .home-game-list { grid-area: 1 / 1 / -1 / 2; }
+    & .play-home .home-strip-card .home-seat { display: grid; justify-items: start; & .home-state { width: auto; max-width: 100%; text-align: start; } }
+    /* Done stands beside the choice, in sight without scrolling. */
+    & .play-home .home-done.table-primary { position: absolute; top: var(--head); left: calc(50% + var(--inner) / 2 + 12px); width: calc((100vw - var(--inner)) / 2 - 24px); margin: 0; padding-inline: 8px; }
   }
 }
