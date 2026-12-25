@@ -6,6 +6,8 @@
  * and a moment may be longer but any touch ends it. Zero for Paper: the motion that the owner approved stays (play/motion.ts).
  */
 export const POSE = 84;
+/** Half a pose: a long way across the screen (a rod, a flying face, a plate) shows two places in the time of one pose. */
+export const STEP = POSE / 2;
 export const LIMIT = { reaction: 200, way: 350, moment: 1600 } as const;
 export type Kind = keyof typeof LIMIT;
 
@@ -37,6 +39,18 @@ export const TIMES = {
   beam: t('reaction', 2, 0),
   check: t('reaction', 2, 0),
   power: t('reaction', 2, 200, 'knock'),
+  // The match screen with two sides: scrolls, the past, the kings, the cards and the turn
+  unroll: t('way', 3, 240),
+  rollUp: t('reaction', 2, 200, 'leave'),
+  write: t('way', 4, 0),
+  past: t('way', 4, 320),
+  spoils: t('moment', 8, 0),
+  wince: t('way', 4, 0),
+  alarm: t('way', 4, 0),
+  deal: t('moment', 6, 0),
+  spend: t('moment', 7, 0),
+  lock: t('way', 4, 0),
+  yours: t('moment', 8, 0),
   // The ways between screens
   enter: t('way', 4, 320, 'heavy'),
   leave: t('way', 3, 260, 'heavy'),

@@ -1,0 +1,43 @@
+/**
+ * A look back. The colour runs out of the world from the scroll outwards, square by square; when the scroll closes, the
+ * colour comes out of it again. The grey glass (`.past-veil`) is there or gone from the first frame: these are its pictures
+ * on the way. Its holes, where the move of that moment keeps its colour, stay open all the time.
+ */
+import { held, onTouch, pixel, settle, still, unit } from './play';
+import { STEP, TIMES } from './times';
+
+export interface Rect { x: number; y: number; w: number; h: number }
+/** `a` without `b`: at most four rectangles. */
+export function without(a: Rect, b: Rect): Rect[] {
+  const left = Math.max(a.x, b.x), right = Math.min(a.x + a.w, b.x + b.w), top = Math.max(a.y, b.y), foot = Math.min(a.y + a.h, b.y + b.h);
+  if (left >= right || top >= foot) return [a];
+  return [{ x: a.x, y: a.y, w: a.w, h: top - a.y }, { x: a.x, y: foot, w: a.w, h: a.y + a.h - foot },
+    { x: a.x, y: top, w: left - a.x, h: foot - top }, { x: right, y: top, w: a.x + a.w - right, h: foot - top }].filter(({ w, h }) => w > 0 && h > 0);
+}
+/** The holes that main.ts cut into the glass: every closed box after the outline. */
+export const holesOf = (clip: string): Rect[] => [...clip.matchAll(/M([\d.-]+) ([\d.-]+)h([\d.]+)v([\d.]+)h/g)].map(([, x, y, w, h]) => ({ x: +x, y: +y, w: +w, h: +h }));
+
+/** The part of the glass that is grey. `part` goes from 0 to 1 and is how far the change has come from `x`, `y`. */
+export function grey(wide: number, high: number, x: number, y: number, part: number, cell: number, back: boolean, holes: readonly Rect[]): string {
+  const far = Math.hypot(Math.max(x, wide - x), Math.max(y, high - y)) + cell * 3, reach = far * part;
+  const list: Rect[] = [];
+  for (let row = 0; row * cell < high; row++) {
+    let run: Rect | undefined;
+    for (let column = 0; column * cell < wide; column++) {
+      const rough = ((column * 7 + row * 13 + column * row * 5) % 8) / 8 * cell * 3;
+      if ((Math.hypot((column + .5) * cell - x, (row + .5) * cell - y) + rough < reach) === back) { run = undefined; continue; }
+      if (run) run.w += cell; else list.push(run = { x: column * cell, y: row * cell, w: cell, h: cell });
+    }
+  }
+  const cut = holes.reduce((all, hole) => all.flatMap(rect => without(rect, hole)), list);
+  return `path('${cut.map(({ x, y, w, h }) => `M${x} ${y}h${w}v${h}h${-w}z`).join('') || 'M0 0'}')`;
+}
+
+export function past(screen: HTMLElement, looking: boolean): void {
+  const veil = screen.querySelector<HTMLElement>('.past-veil'), from = screen.querySelector('.match-scroll')?.getBoundingClientRect();
+  if (!veil || !from || !pixel() || still()) return;
+  const box = veil.getBoundingClientRect(), holes = holesOf(veil.style.clipPath), n = TIMES.past.pixel / STEP, cell = 12 * unit();
+  const x = Math.max(0, Math.min(box.width, from.left + from.width / 2 - box.left)), y = Math.max(0, Math.min(box.height, from.top + 20 - box.top));
+  const forget = onTouch(() => settle(veil));
+  held(veil, Array.from({ length: n }, (_, i) => ({ opacity: 1, visibility: 'visible', clipPath: grey(box.width, box.height, x, y, (i + 1) / (n + 1), cell, !looking, holes) })), { channel: 'past', beat: STEP, done: forget });
+}

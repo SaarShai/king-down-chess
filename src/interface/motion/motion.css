@@ -64,6 +64,22 @@
   & .play-game[data-carrying] :is(.play-hand > .play-card, .play-own > .play-power, .play-turn) { transition: none; }
 }
 
+/* The match with two sides (rolls.ts, past.ts, turn.ts). Its scrolls and its grey glass are drawn in steps, so no curve runs under them. */
+:root:not(#_#_#_#_)[data-gui=pixel]:not([data-moves=off], [data-moves=first]) .play-game {
+  & .match-scroll, & .past-veil { transition: none; }
+  /* The paper that is still rolled up stands over the lower rod while it runs. */
+  & .match-scroll::after, & .foe-scroll::after { content: ''; position: absolute; inset: auto 0 calc(var(--rod) - var(--u)); height: calc(4 * var(--u)); visibility: hidden; pointer-events: none; box-sizing: border-box; border: solid #33170e; border-width: var(--u) var(--u) 0; background: linear-gradient(#fff6e6 0 var(--u), #f1d6b0 0 calc(2 * var(--u)), #d9ae7d 0); }
+  & .motion-feed { position: absolute; overflow: clip; pointer-events: none; box-sizing: border-box; background: var(--paper-1); }
+  & .foe-scroll[data-new] > .motion-feed, & .match-scroll[data-new]:not([data-open]) > .motion-feed { background: var(--new); }
+  & .motion-feed > i { display: block; height: 100%; }
+  & .motion-feed > i > i { display: flex; align-items: center; gap: 8px; height: 100%; font-style: normal; }
+  & .motion-gold { position: absolute; z-index: -1; inset: calc(var(--rod) - 2px) 2px; background: var(--new); pointer-events: none; border-left: var(--u) solid #fffbe9; }
+  & .motion-gold[data-pale=true] { background: var(--paper-1); border-left-color: #eea930; }
+  & .play-turn-buttons > .kd-button[data-kind=main][data-press] { translate: 0 calc(3 * var(--u)); }
+  & .play-reader > .motion-yours { position: absolute; margin: 0; pointer-events: none; }
+  & .motion-yours i { display: inline-block; font-style: normal; white-space: nowrap; }
+}
+
 /* A card on its way to its square (Pixel). */
 .play-game > .motion-card { position: absolute; z-index: 60; pointer-events: none; box-sizing: border-box; padding: var(--u, 2px); background: #fdf1d3; border: var(--u, 2px) solid #33170e; }
 .motion-card > img { display: block; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }

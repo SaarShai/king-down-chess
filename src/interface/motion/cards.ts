@@ -1,0 +1,163 @@
+/**
+ * The cards of your hand in Pixel. They are dealt when a match opens, and a played card shows what it does: it burns, it
+ * freezes and breaks, or it tips off the table. The button of the card has its final place and state from the first frame;
+ * everything here lies over it, catches no touch, and any touch ends it.
+ */
+import type { CardName } from '../../rules/rules';
+import { onDrama } from '../play/drama';
+import { held, onTouch, pixel, poses, settle, still, unit } from './play';
+import { POSE, STEP } from './times';
+import './cards.css';
+
+export type Ending = 'burn' | 'freeze' | 'fall';
+const HOT: readonly CardName[] = ['Strike', 'Burn', 'FireStarter', 'Firewall', 'FirewallB', 'EarthQuake', 'EarthQuakeB', 'Curse', 'Sacrifice', 'Rage', 'RageB', 'DeathTouch', 'Darkness'];
+const COLD: readonly CardName[] = ['Freeze', 'IceWall'];
+/** What a card does when it is spent. Cards that help your own side tip off the table. */
+export const endingOf = (name: CardName): Ending => HOT.includes(name) ? 'burn' : COLD.includes(name) ? 'freeze' : 'fall';
+
+type Pen = CanvasRenderingContext2D;
+/** One art pixel is two pixels of the canvas, as in the pictures of the cards. */
+const even = (n: number) => Math.round(n / 2) * 2;
+const rough = (a: number, b: number) => ((a * 7 + b * 13 + a * b * 5) % 8) / 8;
+const sheet = (width: number, height: number) => { const made = document.createElement('canvas'); made.width = width; made.height = height; return made; };
+const fill = (pen: Pen, color: string, x: number, y: number, w: number, h: number) => { pen.fillStyle = color; pen.fillRect(even(x), even(y), even(w), even(h)); };
+
+/** How much of the card is left in each pose of the fire; at 0 only the embers fly. */
+export const LEFT = [.92, .74, .54, .34, .16, 0];
+function burn(pen: Pen, face: HTMLCanvasElement, i: number) {
+  const { width: w, height: h } = face, left = LEFT[i];
+  if (left) for (let x = 0; x < w; x += 4) {
+    const n = x / 4, wide = Math.min(4, w - x), y = Math.max(4, Math.min(h, even(h * left + (rough(n, i) - .5) * 12))), tongue = 10 + rough(n + 3, i + 2) * 16;
+    pen.drawImage(face, x, 0, wide, y, x, 0, wide, y);
+    for (const [color, from] of [['#33170e', tongue + 2], ['#c8401f', tongue], ['#f0a43e', tongue * .62], ['#ffe48a', tongue * .28]] as const) fill(pen, color, x, y - from, wide, from);
+    fill(pen, '#33170e', x, y, wide, 2);
+  }
+  for (let n = 0; n < 5; n++) fill(pen, n % 2 ? '#ffe48a' : '#f0a43e', w * (.1 + .19 * n) + (rough(n, i) - .5) * 12, h * left - 22 - 26 * rough(n + 1, 3) - 5 * i, i > 4 ? 2 : 4, i > 4 ? 2 : 4);
+}
+
+/** The middle of each piece of the broken card, as parts of its width and height. */
+const SHARDS = [[.18, .24], [.68, .16], [.46, .55], [.14, .84], [.86, .72]] as const;
+const FROST = [.3, .72], CRACK = 2;
+const shard = (x: number, y: number) => SHARDS.reduce((best, [sx, sy], n) => { const d = Math.hypot(x - sx, y - sy); return d < best.d ? { n, d } : best; }, { n: 0, d: 9 }).n;
+function freeze(pen: Pen, face: HTMLCanvasElement, i: number) {
+  const { width: w, height: h } = face, age = i - CRACK, reach = FROST[i] ?? 2;
+  for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) {
+    const near = (x / w + y / h) / 2 + rough(x / 4, y / 4) * .12, own = shard(x / w, y / h), wide = Math.min(4, w - x), high = Math.min(4, h - y);
+    const [sx] = SHARDS[own], fall = Math.max(0, age), dx = even((sx - .5) * 14 * fall), dy = even(fall * fall * (5 + 4 * rough(own, 3)));
+    pen.drawImage(face, x, y, wide, high, x + dx, y + dy, wide, high);
+    if (near >= reach) continue;
+    pen.globalAlpha = .7; fill(pen, '#bfe6ff', x + dx, y + dy, wide, high); pen.globalAlpha = 1;
+    if (age < 0 && near > reach - .07) fill(pen, '#f4fcff', x, y, wide, high);
+    if (age >= 0 && (shard((x + 4) / w, y / h) !== own || shard(x / w, (y + 4) / h) !== own)) fill(pen, age ? '#f4fcff' : '#1d4f7a', x + dx, y + dy, wide, high);
+  }
+}
+
+/** It hops, tips to the right and goes over the edge: a turn is drawn as steps of whole art pixels. */
+const TIP = [[-8, 0], [0, .1], [20, .22], [56, .34], [108, .44], [176, .5]] as const;
+function fall(pen: Pen, face: HTMLCanvasElement, i: number) {
+  const { width: w, height: h } = face, [drop, slope] = TIP[i];
+  for (let x = 0; x < w; x += 4) pen.drawImage(face, x, 0, 4, h, x, even(drop + (x - w / 2) * slope), 4, h);
+}
+export const ENDINGS: Readonly<Record<Ending, { draw: typeof burn; poses: number }>> = {
+  burn: { draw: burn, poses: LEFT.length }, freeze: { draw: freeze, poses: CRACK + 5 }, fall: { draw: fall, poses: TIP.length },
+};
+
+/** The card as it looks in the hand: parchment, dark edge, its picture and its name. `k`: CSS pixels in one pixel of the canvas. */
+function faceOf(card: HTMLElement, k: number): HTMLCanvasElement {
+  const box = card.getBoundingClientRect(), w = even(box.width / k), h = even(box.height / k), face = sheet(w, h), pen = face.getContext('2d')!;
+  const at = (node: Element) => { const r = node.getBoundingClientRect(); return { x: (r.left - box.left) / k, y: (r.top - box.top) / k, w: r.width / k, h: r.height / k }; };
+  pen.imageSmoothingEnabled = false;
+  fill(pen, '#33170e', 2, 0, w - 4, h); fill(pen, '#33170e', 0, 2, w, h - 4);
+  fill(pen, '#fce6c9', 2, 2, w - 4, h - 4); fill(pen, '#fff3e0', 2, 2, w - 4, 2); fill(pen, '#e0c09a', 2, h - 6, w - 4, 4);
+  const picture = card.querySelector('img'), label = card.querySelector('[data-button-label]');
+  if (picture?.naturalWidth) {
+    const p = at(picture), size = Math.max(p.w / picture.naturalWidth, p.h / picture.naturalHeight), dw = picture.naturalWidth * size, dh = picture.naturalHeight * size;
+    pen.save(); pen.beginPath(); pen.rect(4, 4, w - 8, Math.min(p.y + p.h, label ? at(label).y : h) - 4); pen.clip();
+    pen.drawImage(picture, Math.round(p.x + (p.w - dw) / 2), Math.round(p.y + (p.h - dh) / 2), Math.round(dw), Math.round(dh)); pen.restore();
+  }
+  pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.fillStyle = '#33170e'; pen.scale(1 / k, 1 / k);
+  for (const word of label?.querySelectorAll('span') ?? []) { const r = at(word); pen.font = getComputedStyle(word).font; pen.fillText(word.textContent ?? '', Math.round((r.x + r.w / 2) * k), Math.round((r.y + r.h / 2) * k)); }
+  return face;
+}
+
+/** The place of a card at rest in the hand, inside the match. Its lift is a transform, so its layout place does not have it. */
+function placeOf(card: HTMLElement, screen: HTMLElement) {
+  const hand = card.parentElement!, a = hand.getBoundingClientRect(), b = screen.getBoundingClientRect();
+  return { left: a.left - b.left + card.offsetLeft, top: a.top - b.top + card.offsetTop, width: card.offsetWidth, height: card.offsetHeight, foot: b.height };
+}
+function put(kind: string, screen: HTMLElement, box: { left: number; top: number; width: number; height: number }) {
+  const part = document.createElement('div');
+  part.className = kind; part.setAttribute('aria-hidden', 'true');
+  for (const side of ['left', 'top', 'width', 'height'] as const) part.style[side] = `${box[side]}px`;
+  screen.append(part);
+  return part;
+}
+
+/** All poses are drawn once, side by side, and the strip steps through them: no timer, and each pose can be shown alone. */
+function spend(card: HTMLElement, screen: HTMLElement, ending: Ending): void {
+  const k = unit() / 2, { draw, poses: count } = ENDINGS[ending], place = placeOf(card, screen), SIDE = 16, OVER = 40;
+  let face: HTMLCanvasElement;
+  try { face = faceOf(card, k); } catch { return; }
+  const wide = face.width + 2 * SIDE, tall = Math.max(face.height + OVER, Math.min(face.height + OVER + 180, Math.floor((place.foot - place.top) / k) + OVER)), strip = sheet(wide * count, tall), pen = strip.getContext('2d')!;
+  pen.imageSmoothingEnabled = false;
+  for (let i = 0; i < count; i++) {
+    pen.save(); pen.beginPath(); pen.rect(i * wide, 0, wide, tall); pen.clip(); pen.translate(i * wide + SIDE, OVER); draw(pen, face, i); pen.restore();
+  }
+  const box = put('motion-spend', screen, { left: place.left - SIDE * k, top: place.top - OVER * k, width: wide * k, height: tall * k });
+  strip.style.width = `${strip.width * k}px`; strip.style.height = `${tall * k}px`; box.append(strip);
+  const forget = onTouch(() => settle(strip));
+  held(strip, Array.from({ length: count }, (_, i) => ({ translate: `${-i * wide * k}px 0` })), { done: () => { forget(); box.remove(); } });
+}
+
+const BACK = '/ui/pixel-art/card-back.webp';
+/** Each card comes from the right edge of the hand with its back up, turns over in one thin pose and lands. */
+function deal(hand: HTMLElement, screen: HTMLElement): void {
+  const cards = [...hand.querySelectorAll<HTMLElement>(':scope > .play-card')], u = unit(), edge = hand.getBoundingClientRect().right - screen.getBoundingClientRect().left;
+  const moving: Element[] = [], forget = onTouch(() => moving.forEach(part => settle(part)));
+  let left = cards.length;
+  cards.forEach((card, i) => {
+    const place = placeOf(card, screen), back = put('motion-back', screen, place), far = edge - place.left, wait = i * POSE / STEP, thin = 5 * u;
+    back.style.backgroundImage = `url("${BACK}")`;
+    const at = (part: number): Keyframe => ({ visibility: 'visible', width: `${place.width}px`, translate: `${Math.round(far * part / u) * u}px 0` });
+    const none = { visibility: 'hidden', width: `${place.width}px`, translate: '0 0' }, edgeOn = { visibility: 'visible', width: `${thin}px`, translate: `${Math.round((place.width - thin) / 2 / u) * u}px 0` };
+    const until = Array.from({ length: wait }, () => none), face = Array.from({ length: wait + 4 }, () => ({ opacity: 0, translate: '0 0' }));
+    moving.push(back, card);
+    held(back, [...until, at(.55), at(.15), at(0), edgeOn, none, none], { beat: STEP, done: () => back.remove() });
+    held(card, [...face, { opacity: 1, translate: `0 ${-3 * u}px` }, { opacity: 1, translate: `0 ${u}px` }], { beat: STEP, channel: 'deal', done: () => { if (!--left) forget(); } });
+  });
+}
+
+let screen: HTMLElement | undefined, forgetWait = () => {};
+const played: HTMLElement[] = [];
+const handOf = () => screen?.isConnected ? screen.querySelector<HTMLElement>('.play-own > .play-hand') : null;
+
+/** The cards wait until the kings have met and the window of the match is open. A touch before that shows them at once. */
+onDrama('matchStart', ({ resumed, over, arranging }) => {
+  forgetWait(); played.length = 0;
+  const table = screen, hand = handOf();
+  if (!table || !hand || resumed || over || arranging || !pixel() || still() || !table.hasAttribute('data-log')) return;
+  hand.dataset.undealt = '';
+  const since = performance.now(), forget = onTouch(() => stop());
+  const look = setInterval(() => {
+    const ready = !document.querySelector('[data-meets], [data-door]') && getComputedStyle(hand).visibility === 'visible' && table.querySelector<HTMLElement>('.play-board-host')?.style.visibility !== 'hidden';
+    if (ready || !hand.isConnected || performance.now() - since > 15000) { stop(); if (ready && hand.isConnected) deal(hand, table); }
+  }, STEP);
+  const stop = forgetWait = () => { clearInterval(look); forget(); delete hand.dataset.undealt; forgetWait = () => {}; };
+});
+/** The card that is up is the card that is played. A card that the finger carried to its square has left the hand already. */
+onDrama('cardPlayed', ({ yours, staged, name }) => {
+  const card = yours && staged && handOf()?.querySelector<HTMLElement>(':scope > .play-card[aria-pressed=true]');
+  if (!card || !screen) return;
+  played.push(card);
+  if (pixel() && !still() && card.dataset.carried === undefined && getComputedStyle(card).visibility === 'visible') spend(card, screen, endingOf(name));
+});
+onDrama('undo', ({ yours, cast }) => {
+  const card = yours && cast?.kind === 'card' ? played.pop() : undefined;
+  if (card?.isConnected && pixel()) poses(card, [{ y: 20 }, { y: 5 }]);
+});
+onDrama('handOver', () => { played.length = 0; });
+
+export function watchCards(match: HTMLElement): void {
+  screen = match;
+  if (pixel() && !still()) new Image().src = BACK;
+}
