@@ -514,7 +514,7 @@ describe('a tap on an enemy with a piece selected', () => {
       refuse: vi.fn(), sideText: {}, learningEntry: () => ({ short: 'Its rule.' }), typeOf, colorOf, S, isDirect, sqName, PLAIN_KINGS,
       afterStage: vi.fn(), showChoice: vi.fn(), stage: vi.fn(), refusalForTap: () => 'Not there.', trySpotlight: null, gauntletRun: null,
       cue() {}, freezeArmed: () => false, update() {}, helpAvoid: () => [], enemyRule: (_c: unknown, _p: unknown, _s: number, short: string) => short,
-      onlineActive: false, announce: vi.fn(), nameOf: () => 'Enemy', hitAgain: () => false,
+      onlineActive: false, announce: vi.fn(), nameOf: () => 'Enemy', hitAgain: () => false, whereLine: () => '',
     };
     if (armed) scope.draft.arm(armed);
     bind(['tap'], scope);
@@ -561,7 +561,7 @@ it('puts the raised card down when another card is pressed, also a locked one', 
     draft, player: 0, cpu: () => 1, selected: null, inspected: null, shown: null as unknown, reading: 'normal', notice: '', gameHelp: null, arrangement: null, ended: false, onlineActive: false,
     thinking: false, fault: null, resources: [], game, colorOf, isDirect, text, readingText, opponentLines: {}, saveBlocked: () => false, armedResource: () => draft.armed ? flight : null, refusalReason: reasons.refusalReason, cardCondition: () => 'Needs a lost piece.',
     lockedLine: () => undefined, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', cancelLine: () => '',
-    skipBoard: noop, clearChoice: noop, update: noop, announce: vi.fn(), cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop,
+    skipBoard: noop, clearChoice: noop, update: noop, announce: vi.fn(), cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop, whereLine: () => '',
   };
   bind(['pressResource', 'keepChosen'], scope);
   const press = (scope as typeof scope & { pressResource(r: typeof flight): void }).pressResource;

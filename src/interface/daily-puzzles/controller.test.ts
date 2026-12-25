@@ -227,7 +227,7 @@ describe('the run on the game page', () => {
     h.boards[1].playLan([plainWrong(h.boards[1], setPuzzles(34)[2])]);
     expect(run.turnDone(h.boards[1])).toBe(true);
     await flush();
-    const plain = 'Their King can go to c6. Then no move gives checkmate. You can keep trying at zero hearts.';
+    const plain = 'Their King can go to c6. Then no move gives checkmate. No hearts left? You can still try.';
     expect(fx.hold.mock.calls).toEqual([[field, why], [field, plain]]);
     expect(h.calls.announce).toEqual([why, plain]);
     expect(h.calls.notice).toEqual([]);
@@ -727,7 +727,7 @@ describe('earlier Daily sets', () => {
     expect(rows()[3].textContent).toContain('✓');
     rows()[1].click();
     expect(buttonNamed('Continue · Puzzle 2')).toBe(doc.activeElement);
-    expect(doc.body.querySelector('.kd-daily-hearts-line .kd-gauntlet-hearts')!.getAttribute('aria-label')).toBe('1 of 2 hearts left');
+    expect(doc.body.querySelector('.kd-daily-hearts-line')!.querySelector('.kd-gauntlet-hearts')!.getAttribute('aria-label')).toBe('1 of 2 hearts left');
     key('Escape');
     expect(doc.activeElement).toBe(rows()[1]);
     key('Escape');

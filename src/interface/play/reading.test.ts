@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from '../../game';
 import { POWERS_BALANCED } from '../../rules/rules';
-import { KINGS, TAG_POWER, parseSq, type PowerName, type PowerTag } from '../../rules/engine';
+import { KINGS, TAG_POWER, parseSq, type Move, type PowerName, type PowerTag } from '../../rules/engine';
 import { DraftTurn } from './turn';
 import { rulesOf } from './saved';
 import { pieces, armedStep, cancelLine, checkLines, choiceLabel, choicePrompt, effectGroups, freeLine, opponentLines, readingText, selectionLines, stateDescriptions, text } from './texts';
@@ -140,5 +140,9 @@ describe('choices at one square (decision 22)', () => {
     for (const move of promotions) expect(choiceLabel(game.pos, move)).toBe(pieces[move.promo!].name);
     expect(choicePrompt([{ from: 1, to: 2, captures: [2] }, { from: 1, to: 2, captures: [], shove: { from: 2, to: 3 } }] as never)).toBe('Capture or push?');
     expect(choiceLabel(game.pos, { from: 4, to: 4, captures: [], power: 'salvation', drop: 7 } as never)).toBe('Archer');
+    // A Knight beside a Beast that plays Control: the same square, straight or by a chain.
+    const [b3, b4, c4] = ['b3', 'b4', 'c4'].map(parseSq), ways = [{ from: b3, to: b4, captures: [b4] }, { from: b3, to: b4, captures: [c4, b4] }, { from: b3, to: b3, captures: [b4] }] as never as Move[];
+    expect(ways.map(move => choiceLabel(game.pos, move))).toEqual(['Capture b4', 'Capture c4, then b4', 'Shoot b4']);
+    expect(choicePrompt(ways)).toBe('Choose one.');
   });
 });

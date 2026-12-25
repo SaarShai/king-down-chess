@@ -289,7 +289,7 @@ export const resultSheet = (facts: { moves: number; captures: number; playedMs: 
 export const readingText = {
   pickOwn: 'Choose one of your pieces.', pickEnemy: 'Choose an enemy piece.', pickAny: 'Choose a marked piece.',
   cancelCard: 'You cancel the card.', cancelPower: 'You cancel the power.', possible: 'Possible result:',
-  yourPower: 'Your power', computerPower: 'Bot’s power', capturePush: 'Capture or push?', returns: 'Choose the piece that returns.', newPiece: 'Choose the new piece.', mirror: 'Choose the card that Mirror copies.',
+  yourPower: 'Your power', computerPower: 'Bot’s power', capturePush: 'Capture or push?', returns: 'Choose the piece that returns.', newPiece: 'Choose the new piece.', mirror: 'Choose the card that Mirror copies.', way: 'Choose one.',
   mustMove: 'Move a piece to keep your king safe.',
 };
 const EFFECT_NAME = { freeze: 'Freeze', ward: 'Ice Wall', firewall: 'Firewall', 'holy-light': 'Holy Light', mercy: 'Mercy' } as const;
@@ -417,6 +417,7 @@ export function choiceLabel(before: Position, move: Move, card = false): string 
   if (move.promo) return pieces[move.promo].name;
   if (move.drop) return pieces[move.drop].name;
   if (move.via) return spentName(move);
+  if (move.captures.length) return `${move.from === move.to ? 'Shoot' : 'Capture'} ${move.captures.map(sqName).join(', then ')}`;
   return sentence(before, move, false, card);
 }
 /** The prompt above a choice of several actions at one square. */
@@ -425,6 +426,7 @@ export function choicePrompt(moves: readonly Move[]): string {
   if (moves.every(m => m.drop)) return readingText.returns;
   if (moves.every(m => m.promo)) return readingText.newPiece;
   if (moves.every(m => m.via)) return readingText.mirror;
+  if (moves.every(m => m.captures.length)) return readingText.way;
   return text.choiceFirst;
 }
 

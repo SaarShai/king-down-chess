@@ -45,7 +45,7 @@ export function previewMarks(rules: GameRules, pos: Position, moves: readonly Mo
   if (route.shove) {
     path(out, [route.shove.from, route.shove.to], C.enemy); ring(out, pos, route.shove.to, C.enemy, 'landing', .9, [5, 5]);
   } else if (route.swap) { path(out, [actor, t], C.friend); path(out, [t, actor], C.friend); }
-  else if (typeOf(pos.board[route.from]) === S && route.captures.length) {
+  else if (typeOf(pos.board[route.from]) === S && route.captures.length || route.captures.length > 1) {
     const rest = route.captures.slice(bites.length); path(out, [actor, ...rest], C.enemy);
     rest.slice(1).forEach(sq => ring(out, pos, sq, C.enemy, 'target', .9, [5, 5]));
   } else if (!direct) {

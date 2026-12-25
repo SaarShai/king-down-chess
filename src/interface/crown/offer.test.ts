@@ -131,8 +131,10 @@ it('guards taps from the first visible frame, including a press released after t
   expect(offer.dialog.dataset.phase).toBe('hold');
   vi.advanceTimersByTime(399);
   expect(tap()).toBe(false);
+  expect(offer.dialog.dataset.ready).toBeUndefined(); // the choice is not on the page while a press on it is lost
   offer.dialog.dispatchEvent(new Event('pointerdown'));
   vi.advanceTimersByTime(1);
+  expect(offer.dialog.dataset.ready).toBe('');
   expect(tap()).toBe(false);
   offer.dialog.dispatchEvent(new Event('pointerdown'));
   expect(tap()).toBe(true);

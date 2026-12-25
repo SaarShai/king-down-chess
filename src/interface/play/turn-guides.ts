@@ -49,8 +49,8 @@ export function turnGuides(pos: Position, source: number | null, options: readon
     if (move.pass) continue;
     if (move.from === move.to && !move.captures.length) {
       if (!move.pushes?.length && move.power !== 'firewall') routes.push([move.from]);
-    } else if (typeOf(before.board[move.from]) === S && move.captures.length) {
-      routes.push([move.from, ...move.captures]);
+    } else if (move.captures.length > 1 || typeOf(before.board[move.from]) === S && move.captures.length) {
+      routes.push([move.from, ...move.captures]); // a Beast, or a piece that Control or Mimic lends its chain
     } else {
       routes.push([move.from, targetOf(move)]);
     }
