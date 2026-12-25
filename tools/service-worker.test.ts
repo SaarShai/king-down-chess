@@ -400,6 +400,17 @@ describe('cache writes', () => {
     }
   });
 
+  it('starts with an empty cache after an install whose cache did not keep its files', async () => {
+    const old = await storage().open('kingdown-old'), w = worker(), left = await w.caches.open(current), put = left.put.getMockImplementation()!;
+    w.caches.entries.set('kingdown-old', old);
+    // WebKit: the cache that an install left when the line broke. It takes this file without an error and does not have it.
+    left.put.mockImplementation(async (request, value) => { if (!String(request).endsWith('main.js')) await put(request, value); });
+    await expect(w.fire('install').done()).rejects.toThrow('Incomplete offline cache');
+    expect(w.skipWaiting).not.toHaveBeenCalled(); expect([...w.caches.entries.keys()]).toEqual(['kingdown-old']);
+    const next = worker(w.caches); await next.fire('install').done();
+    expect(next.skipWaiting).toHaveBeenCalledOnce(); expect(next.caches.entries.get(current)!.entries.has(url('/assets/main.js'))).toBe(true);
+  });
+
   it('keeps a successful network response when an asset write fails', async () => {
     const w = worker(), cache = await w.caches.open(current);
     cache.put.mockRejectedValue(new Error('quota'));

@@ -76,8 +76,9 @@ self.addEventListener('install', event => {
       }
     }));
     await carryStyleArt(cache);
-    // A pending delete can remove the name while this cache object stays open.
-    await checkOwnCache();
+    // A pending delete can remove the name while this cache object stays open. In WebKit a cache that a broken install left
+    // can also take a file, report no error and not have it: then no later install could end. The next one starts with an empty cache.
+    await checkOwnCache().catch(async error => { await caches.delete(CACHE); throw error; });
     await self.skipWaiting();
   })());
 });
