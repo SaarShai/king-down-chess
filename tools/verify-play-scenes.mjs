@@ -169,6 +169,15 @@ try {
           }
           return top;
         };
+        // A box cuts only what stands in it. A button that takes its place from a part outside the box (the answers to an offer, in the foot) is whole.
+        window.playSceneHolds = (box, node) => {
+          for (let at = node; at && at !== box;) {
+            const away = /absolute|fixed/.test(getComputedStyle(at).position);
+            at = away ? at.offsetParent : at.parentElement;
+            if (!at || !box.contains(at)) return false;
+          }
+          return true;
+        };
       });
       await textSize(context, scale);
       let state;
@@ -214,7 +223,7 @@ try {
           }
           for (const role of ROLES) for (const control of await page.getByRole(role).all()) {
             if (!await control.isVisible() || await control.isDisabled() || await control.evaluate(outsideLayer)) continue;
-            if (await control.evaluate(restingCard)) continue;
+            if (await control.evaluate(restingCard) || await control.evaluate(underPile) || await control.evaluate(underSign) || await control.evaluate(inThePast)) continue;
             const label = `${role} "${(await control.getAttribute('aria-label') ?? await control.innerText()).trim().slice(0, 40)}"`;
             // The piece pool draws the tap target on the label around its screen-reader-only input.
             const poolInput = role === 'checkbox' && await control.evaluate(node => node.matches('.pool-row > input.kd-sr'));
@@ -223,6 +232,33 @@ try {
             if (cut) found.push(`${label} is cut by ${cut}`);
             try { await target.click({ trial: true, timeout: 1500 }); }
             catch (error) { found.push(`${label} takes no tap: ${/intercepts pointer events/.test(error.message) ? `${error.message.match(/<\w+[^>]*>/g)?.at(-1) ?? 'an element'} covers it` : error.message.split('\n')[0]}`); }
+          }
+          // A folded hand: one press on the pile opens it and does nothing else. Then each card passes the rules of an open hand.
+          const pile = page.locator('.play-game[data-folded] .play-hand:visible');
+          if (await pile.count() && !await pile.evaluate(outsideLayer)) {
+            found.push(...await page.evaluate(pileFaults));
+            const chosen = () => page.evaluate(() => JSON.stringify([document.querySelector('.play-game').dataset.armed ?? '', document.querySelectorAll('.play-card[aria-pressed="true"]').length, document.querySelector('.play-reader').innerText]));
+            const said = await chosen();
+            await pile.click({ timeout: 1500 }).catch(error => found.push(`the pile of cards takes no tap: ${error.message.split('\n')[0]}`));
+            if (!await page.waitForFunction(() => !document.querySelector('.play-game[data-folded]'), null, { timeout: 1500 }).then(() => true, () => false)) found.push('a press on the pile does not open the hand');
+            else {
+              await page.evaluate(() => Promise.allSettled(document.querySelector('.play-hand').getAnimations({ subtree: true }).filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished)));
+              if (await chosen() !== said) found.push('the press that opens the pile does more than open it');
+              for (const card of await page.locator('.play-hand .play-card:visible').all()) {
+                if (await card.isDisabled() || await card.evaluate(outsideLayer)) continue;
+                await card.click({ trial: true, timeout: 1500 }).catch(error => found.push(`card "${error.message.split('\n')[0]}" of the open hand takes no tap`));
+              }
+              found.push(...await page.evaluate(cutText), ...await page.evaluate(layoutFaults, ROLES), ...await page.evaluate(coveredCards));
+              await shot(page, `${picture}-open`);
+            }
+          }
+          // In the past nothing on the table acts: a press on your power only comes back to the match.
+          const past = page.locator('.play-game[data-looking] .play-own .play-power:visible');
+          if (await past.count()) {
+            const box = await past.boundingBox();
+            await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+            const now = await page.waitForFunction(() => !document.querySelector('.play-game[data-looking]'), null, { timeout: 1500 }).then(() => page.evaluate(() => document.querySelector('.play-game').dataset.armed || ''), () => 'the past');
+            if (now) found.push(`a press on your power in the past does not only come back to the match: ${now}`);
           }
           // Last: it writes other names in the page.
           found.push(...await page.evaluate(handFaults), ...await page.evaluate(cutText), ...await page.evaluate(coveredCards));
@@ -352,6 +388,19 @@ function outsideLayer(node) { const modal = window.playSceneModal(); return !!no
 /** In the page: a card of your hand while the other player's time is up. The game ends now, so the note of the claim can lie over it on a small screen. */
 function restingCard(node) { return node.matches('.play-hand .play-card') && !!node.closest('.play-game').querySelector('.online-actions[data-claim]'); }
 
+/** In the page: a card of a folded hand under the top one. The pile is one place for a press (pileFaults), and opens to the whole hand. */
+function underPile(node) { return !!node.closest('.play-game[data-folded] .play-hand') && !node.matches('[data-top]'); }
+
+/** In the page: your power and your cards while the board shows the past. A press there comes back to the match (outsidePanel in main.ts). */
+function inThePast(node) { return !!node.closest('.play-game[data-looking] .play-own :is(.play-power, .play-hand)'); }
+
+/** In the page: the button of your moves under words with a film sign. There the whole paper is that sign (oak/scroll.css), so the sign must take the press. */
+function underSign(node) {
+  if (!node.matches('.scroll-toggle')) return false;
+  const box = node.getBoundingClientRect();
+  return !!document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest('.play-clip');
+}
+
 /** In the page: the box that clips part of this control, if any (a scroll box can show all of it). */
 function cutBy(control) {
   let box = control.getBoundingClientRect();
@@ -389,11 +438,11 @@ function layoutFaults(roles) {
     }
   }
   // Two items in the same scroll box can scroll into view together.
-  const visibleBox = (box, node, scrollWith) => {
+  const visibleBox = (box, node, scrollWith, inner = node) => {
     let { left, right, top, bottom } = box;
     for (; node && node !== document.body; node = node.parentElement) {
       const style = getComputedStyle(node);
-      if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+      if (style.overflowX === 'visible' && style.overflowY === 'visible' || !window.playSceneHolds(node, inner)) continue;
       const edge = node.getBoundingClientRect();
       const shared = scrollWith && node.contains(scrollWith);
       if (style.overflowX !== 'visible' && !(shared && scrolls(style.overflowX))) { left = Math.max(left, edge.left); right = Math.min(right, edge.right); }
@@ -401,11 +450,11 @@ function layoutFaults(roles) {
     }
     return right - left > 1 && bottom - top > 1 ? { left, right, top, bottom } : null;
   };
-  const clip = (boxes, edge, scrollWith) => boxes.map(box => visibleBox(box, edge, scrollWith)).filter(Boolean);
+  const clip = (boxes, edge, scrollWith, inner) => boxes.map(box => visibleBox(box, edge, scrollWith, inner)).filter(Boolean);
   const groups = new Map(), switches = [];
   const add = (host, label, boxes, node = host) => {
     const edge = node === host ? host.parentElement : host;
-    const visible = clip(boxes, edge);
+    const visible = clip(boxes, edge, null, host);
     if (visible.some(box => box.left < -1)) out.push(`${label} crosses the left viewport edge`);
     if (visible.some(box => box.top < -1)) out.push(`${label} crosses the top viewport edge`);
     if (visible.some(box => box.right > width + 1)) out.push(`${label} crosses the right viewport edge`);
@@ -413,7 +462,7 @@ function layoutFaults(roles) {
     const card = host.closest('.play-game[data-hand="hand"] .play-hand .play-card');
     for (let group = modal ?? host.closest(regions); group; group = modal ? null : group.parentElement?.closest(regions)) {
       if (!groups.has(group)) groups.set(group, []);
-      groups.get(group).push({ node, label, boxes, edge, card });
+      groups.get(group).push({ node, label, boxes, edge, card, host });
     }
   };
   const selector = ['button', 'a[href]', 'input:not([type="hidden"])', 'label.pool-row', 'select', 'textarea', ...roles.map(role => `[role="${role}"]`)].join(', ');
@@ -460,11 +509,25 @@ function layoutFaults(roles) {
       // The painted cards fan out: their button boxes can overlap. Their labels and tap targets still have checks.
       if (a.card && b.card && a.card !== b.card && (a.node === a.card || b.node === b.card)) continue;
       if (!a.boxes.some(box => b.boxes.some(other => overlaps(box, other)))) continue;
-      const aBoxes = clip(a.boxes, a.edge, b.node);
-      const bBoxes = clip(b.boxes, b.edge, a.node);
+      const aBoxes = clip(a.boxes, a.edge, b.node, a.host);
+      const bBoxes = clip(b.boxes, b.edge, a.node, b.host);
       if (aBoxes.some(box => bBoxes.some(other => overlaps(box, other)))) out.push(`${a.label} overlaps ${b.label}`);
     }
   }
+  return out;
+}
+
+/** In the page: the pile of a folded hand stays on the screen, and each point of the 44 px in its middle is the pile. */
+function pileFaults() {
+  const hand = document.querySelector('.play-game[data-folded] .play-hand'), out = [];
+  const drawn = [...hand.querySelectorAll('.play-card')].map(card => card.getBoundingClientRect()).filter(box => box.width);
+  if (!drawn.length) return ['the pile of cards is empty'];
+  const pile = { left: Math.min(...drawn.map(b => b.left)), right: Math.max(...drawn.map(b => b.right)), top: Math.min(...drawn.map(b => b.top)), bottom: Math.max(...drawn.map(b => b.bottom)) };
+  if (pile.left < -.5 || pile.top < -.5 || pile.right > innerWidth + .5 || pile.bottom > innerHeight + .5) out.push('the pile of cards passes the screen edge');
+  const x = (pile.left + pile.right) / 2, y = (pile.top + pile.bottom) / 2;
+  for (const dx of [-21.5, 0, 21.5]) for (const dy of [-21.5, 0, 21.5]) if (!hand.contains(document.elementFromPoint(x + dx, y + dy))) out.push(`the pile of cards takes no tap ${dx} px, ${dy} px from its middle`);
+  if (hand.querySelectorAll('.play-card[data-top]').length !== 1) out.push('the pile of cards has no top card');
+  if (hand.getAttribute('aria-expanded') !== 'false') out.push('the pile of cards does not say that it is folded');
   return out;
 }
 
@@ -477,9 +540,11 @@ function handFaults() {
     if (label) label.textContent = name;
     const at = name && ` with ${name}`;
     if (own.closest('[inert]') || window.playSceneModal()) continue;
+    // The open list of the moves takes the place of your cards on a small screen (oak/bottom.css).
+    const list = !!own.closest('.play-game[data-scroll-open]');
     for (const card of own.querySelectorAll('.play-card')) {
       const edge = card.getBoundingClientRect();
-      if (!edge.width) continue;
+      if (!edge.width || list && !card.checkVisibility({ visibilityProperty: true })) continue;
       const called = `card "${card.querySelector('[data-button-label]')?.textContent.trim()}"`;
       if (edge.left < -.5 || edge.right > innerWidth + .5) out.push(`${called} passes the screen edge${at}`);
       // The hit test can start up to 1 px outside the box.
@@ -495,6 +560,7 @@ function handFaults() {
 function coveredCards() {
   const out = [], range = document.createRange(), name = card => card.querySelector('[data-button-label]')?.textContent.trim();
   for (const card of document.querySelectorAll('.play-hand .play-card')) {
+    if (card.matches('.play-game[data-folded] .play-hand .play-card:not([data-top])')) continue; // only the top card of a pile shows its name
     const walk = document.createTreeWalker(card.querySelector('[data-button-label]') ?? card, NodeFilter.SHOW_TEXT);
     letters: for (let text; (text = walk.nextNode());) for (let i = 0; i < text.length; i++) {
       if (!text.data[i].trim()) continue;
@@ -544,7 +610,7 @@ function foldFaults(full) {
   }
   for (const { node, label, boxes, text } of items) {
     for (let box = node.parentElement; box && !box.matches('.play-game'); box = box.matches('dialog') ? null : box.parentElement) {
-      if (!/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
+      if (!/auto|scroll/.test(getComputedStyle(box).overflowY) || !window.playSceneHolds(box, node)) continue;
       const edge = box.getBoundingClientRect(), top = edge.top + box.clientTop, bottom = top + box.clientHeight;
       const outside = boxes.filter(b => b.top < top - 1 || b.bottom > bottom + 1);
       if (!outside.length) continue;
