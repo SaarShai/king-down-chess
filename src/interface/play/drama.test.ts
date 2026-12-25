@@ -314,6 +314,13 @@ it('starts a win with the result, not with the older reply of the Bot', () => {
   }
 });
 
+it('says the count of the Beast exercise after each capture', () => {
+  const announce = vi.fn(), { move } = match('7k/6b1/5n2/4p3/3S4/8/8/B5K1 w - - 0 1', { known: {
+    announce, stepLines: () => ['Another capture is optional.'], controls: { state: { textContent: '' } }, gauntletRun: { sealLine: () => ['Beast captures. 1 of 3.', 'Again, or End turn.'] } } });
+  move('d4', 'e5');
+  expect(announce.mock.lastCall![0]).toMatch(/^Beast captures\. 1 of 3\. Again, or End turn\./);
+});
+
 it('counts each finished full match once, and never a short battle', () => {
   for (const act of [(at: Page) => at.concede(false), (at: Page) => at.showResult()]) for (const [battle, times] of [[undefined, 1], [{}, 0]] as const) {
     const countGame = vi.fn(), { at } = match('7k/5Q2/8/8/8/8/8/K7 b - - 0 1', { known: { countGame, battleAt: () => battle } });

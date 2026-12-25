@@ -2472,7 +2472,9 @@ function afterStage(before: Position, move: Move) {
       const state = checking ? 'Check. End turn, or undo.' : controls.state.textContent;
       const reason = !onlineActive && controlReason(game.context, before, move);
       const more = draft.chain ? whereLine(draft, draft.previewMove!.from) : '';
-      announce([stepLines().at(-1), state, more, reason, hint].filter(Boolean).join(' '));
+      // The Beast exercise needs three captures: its own count, not "another capture is optional".
+      const count = draft.chain && gauntletRun?.sealLine?.(draft, selected)?.join(' ');
+      announce([count || stepLines().at(-1), state, more, reason, hint].filter(Boolean).join(' '));
     };
     if (!onlineActive && action && boardHost.dataset.engine === 'papercraft' && !keyed && replyMotion() && pieceView !== 'symbols'
       && (move.captures.length || boardStyle === 'paper' && decreeOf(move))) {
