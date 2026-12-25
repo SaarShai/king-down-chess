@@ -2,6 +2,7 @@
 import type { Pool, PoolClient } from 'pg';
 import type { Options, Choice, SetupAdmission } from './setup';
 import type { Icon } from '../account/profile';
+import { allowedAvatarUrl } from '../account/public-config';
 import type { SkillName } from '../ai/skill';
 import type { CardName } from '../rules/rules';
 import type { MatchSetup, MatchSnapshot, PublicMatchRules } from './index';
@@ -25,6 +26,8 @@ type Client = Pool | PoolClient;
 const GAME = 'rating_policy,id,kind,speed,days_per_move,category,readings,colour_rule,engine_fingerprint,setup,rules,status,result,end_reason,turn,revision,draw_offer,snapshot,deadline_at,deadline_kind,moves,created_by,created_at,started_at,finished_at,updated_at,options,draw,deal,level,setup_deadline_at,rematch_offer,rematch_game_id,setup_admission';
 // to_jsonb reads guest_id also on a database without 0028, so account games work before that migration.
 const PLAYER = "p.seat,p.user_id,(to_jsonb(p)->>'guest_id')::uuid as guest_id,p.computer,p.handle_at_start,coalesce(pr.handle,case when to_jsonb(p)->>'guest_id' is not null then p.handle_at_start end) as handle,pr.icon," + 'p.power,p.choice,p.ready,p.action,p.turns_played,p.draw_offers,p.said,p.last_seen_at,(extract(epoch from statement_timestamp()-p.last_seen_at)*1000)::double precision as last_seen_ms,p.last_surface,p.active,p.ended_at';
+/** A page of an older version loads any https picture of another player, so only an address on the picture servers goes out. */
+export const pictureOf = (url: unknown): string | null => allowedAvatarUrl(url) ? url : null;
 /** SQL: no block either way between users `a` and `b`. */
 const unblocked = (a: string, b: string) => `not exists(select from public.relations where kind='block' and ((user_id=${a} and other_id=${b}) or (user_id=${b} and other_id=${a})))`;
 /** SQL: `viewer` may see when `other` was last seen (their "who sees that I am online", given in `setting`). */
@@ -74,7 +77,7 @@ export class PostgresMatchStore {
    and ($2::timestamptz is null or (i.created_at,i.token_hash)<($2::timestamptz,$3::text))
    order by i.created_at desc,i.token_hash desc limit $4`, [actor, before?.[0] ?? null, before?.[1] ?? null, limit + 1])).rows;
   return { invitations: rows.slice(0, limit).map(({ created_at: _at, cursor_at: _cursor, user_id, handle, icon, avatar, ...row }) => ({ ...row,
-   player: user_id ? { user_id, handle, icon, avatar: avatar ?? null } : null, expires_at: row.expires_at.toISOString() })),
+   player: user_id ? { user_id, handle, icon, avatar: pictureOf(avatar) } : null, expires_at: row.expires_at.toISOString() })),
    next_before: rows.length > limit ? `${rows[limit-1].cursor_at}|${rows[limit-1].invite_id}` : null };
  }
  async friends(actor: string, after?: string, limit = 20, handle?: string): Promise<FriendsPage> {
@@ -235,7 +238,7 @@ export class PostgresMatchStore {
    join public.game_players op on op.game_id=me.game_id and op.seat<>me.seat left join public.profiles pr on pr.id=op.user_id
    where me.user_id=$1 and me.active order by me.action='ready' desc,g.deadline_at asc nulls last,g.updated_at desc limit 100`, [actor]);
   return result.rows.map(({ op_user, op_guest, op_computer, op_seen, op_handle, op_icon, op_avatar, ...r }) => ({ ...r, created_at: r.created_at.toISOString(), open_until: r.open_until?.toISOString() ?? null, deadline_at: r.deadline_at?.toISOString() ?? null, updated_at: r.updated_at.toISOString(),
-   opponent: r.status === 'waiting' && !op_user ? null : { handle: op_handle ?? null, icon: op_icon ?? null, avatar: op_avatar ?? null, computer: op_computer, deleted: !op_user && !op_computer && !op_guest, ...(op_guest && { guest: true }), last_seen_ms: op_seen } }));
+   opponent: r.status === 'waiting' && !op_user ? null : { handle: op_handle ?? null, icon: op_icon ?? null, avatar: pictureOf(op_avatar), computer: op_computer, deleted: !op_user && !op_computer && !op_guest, ...(op_guest && { guest: true }), last_seen_ms: op_seen } }));
  }
  /** Open random games, oldest first. `switches` (JSON) keeps only games whose options contain those values. */
  async lobby(actor: string, { client = this.pool as Client, lock = false, switches, ratingPolicy }: { client?: Client; lock?: boolean; switches?: string; ratingPolicy?: RatingPolicy } = {}): Promise<LobbyEntry[]> {
@@ -256,14 +259,14 @@ export class PostgresMatchStore {
   const result = await client.query(`select ${unblocked('$1', '$2')} as unblocked, ${unblocked('$1', '$2')} and not (select quiet_mode from public.profiles where id=$1) as presets,
    coalesce((select ${online('$1', '$2', 'online_visible_to')} from public.profiles where id=$2), false) as online,
    kingdown_jobs.user_avatar($1, $2) as avatar`, [viewer, other]);
-  return result.rows[0];
+  return { ...result.rows[0], avatar: pictureOf(result.rows[0].avatar) };
  }
  /** The viewer's quiet mode: it hides a guest opponent's presets. */
  async quiet(client: Client, viewer: string): Promise<boolean> {
   return (await client.query('select quiet_mode from public.profiles where id=$1', [viewer])).rows[0]?.quiet_mode === true;
  }
  async avatar(client: Client, viewer: string, subject: string): Promise<string | null> {
-  return (await client.query('select kingdown_jobs.user_avatar($1,$2) as url', [viewer, subject])).rows[0]?.url ?? null;
+  return pictureOf((await client.query('select kingdown_jobs.user_avatar($1,$2) as url', [viewer, subject])).rows[0]?.url);
  }
  /** Games past their deadline, expired invitations, friends with no code after 7 days and random games after 24 hours. */
  async due(now: Date, limit = 100): Promise<string[]> {

@@ -301,6 +301,10 @@
     grid-column: 1 / -1;
   }
 }
+/* On a low phone the wood of the result has 176 px: the crest gives way, so that both rows of actions stand on the page. */
+@media (max-width: 575px) and (max-height: 759px) and (orientation: portrait) {
+  :root .play-game .play-result[data-crowned][data-fit~='numbers'] .play-result-body h3.crown-crest { --crest-width: 108px; }
+}
 /* Measure the space below the board. On a scored result leave room for
    the two rows of actions, the cause, the score and the three totals. */
 .play-game[data-layout=portrait][data-reading=result] .play-detail[data-mode=result]:has(.rival-score) { container-type: size; }

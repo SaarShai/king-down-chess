@@ -76,14 +76,23 @@ it('gives one line for each refusal of a link or an invite', () => {
   expect(limitCount(faultOf(refuse('FRIEND_GAME_LIMIT', 'other words')))).toBe(5);
 });
 
-it('says the email code faults as the old form does, but a refused send names another way to sign in', () => {
+it('says the email code faults as the old form does', () => {
   expect(emailProblem({ code: 'user_banned', status: 403 }, true)).toBe(signInText.suspended);
   expect(emailProblem({ status: 429 }, false)).toBe(signInText.tooMany);
-  expect(emailProblem({ status: 429 }, true)).toBe('No code was sent. Try again later, or continue with Google.');
   expect(emailProblem(new TypeError('Failed to fetch'), true)).toBe(signInText.noReach);
   expect(emailProblem({ status: 500 }, true)).toBe(signInText.serviceFault);
   expect(emailProblem({ status: 400 }, true)).toBe(signInText.badAddress);
   expect(emailProblem({ status: 400 }, false)).toBe(signInText.badCode);
+});
+
+it('a refused send says which wait helps, and names Google only to a player who has it', () => {
+  // The two refusals of the sign-in service: only the message is different.
+  const refused = (message: string) => ({ status: 429, code: 'over_email_send_rate_limit', message });
+  const soon = refused('For security purposes, you can only request this after 43 seconds.'), full = refused('email rate limit exceeded');
+  expect(emailProblem(soon, true, ['google', 'email'])).toBe('Too many tries. Wait a minute and try again.');
+  expect(emailProblem(full, true, ['google', 'email'])).toBe('No code was sent. Try again later, or continue with Google.');
+  // The app, a guest seat that is not saved, and a host with no list of ways.
+  for (const ways of [['apple', 'email'], ['email'], undefined] as const) expect(emailProblem(full, true, ways)).toBe('No code was sent. Try again later.');
 });
 
 it('keeps the code step for 1 hour in the old form\'s record, so a reload on either page keeps it', () => {

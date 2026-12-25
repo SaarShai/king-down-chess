@@ -502,7 +502,7 @@ it('names a designed piece that gives check by its own name', () => {
 });
 
 describe('a tap on an enemy with a piece selected', () => {
-  function tapOn(fen: string, rules: object, selected: number, square: number) {
+  function tapOn(fen: string, rules: object, selected: number, square: number, armed?: string) {
     const game = new Game('RNBQKBNR', { ...DEFAULT_RULES, hands: [[], []], ...rules });
     game.load(game.context.fromFen(fen));
     const scope = {
@@ -516,6 +516,7 @@ describe('a tap on an enemy with a piece selected', () => {
       cue() {}, freezeArmed: () => false, update() {}, helpAvoid: () => [], enemyRule: (_c: unknown, _p: unknown, _s: number, short: string) => short,
       onlineActive: false, announce: vi.fn(), nameOf: () => 'Enemy', hitAgain: () => false,
     };
+    if (armed) scope.draft.arm(armed);
     bind(['tap'], scope);
     (scope as typeof scope & { tap(square: number): void }).tap(square);
     return scope;
@@ -543,4 +544,91 @@ describe('a tap on an enemy with a piece selected', () => {
     const page = tapOn('4r2k/n7/8/7n/8/8/R7/4K3 w - - 0 1', {}, parseSq('a2'), parseSq('a7'));
     expect(page.refuse).toHaveBeenCalledWith('Choose a move that keeps your king safe.', parseSq('a7'), expect.objectContaining({ code: 'in-check' }));
   });
+
+  it('keeps the chosen piece on a second press while a card is up, and drops it without a card', () => {
+    const hands = { ...POWERS_BALANCED, hands: [['Flight'], []] }, a1 = parseSq('a1'), fen = '4k3/8/8/8/8/8/8/R3K3 w - - 0 1';
+    expect(tapOn(fen, hands, a1, a1, 'flight').selected).toBe(a1);
+    expect(tapOn(fen, hands, a1, a1).selected).toBeNull();
+  });
+});
+
+it('puts the raised card down when another card is pressed, also a locked one', () => {
+  const noop = () => {}, game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['Flight', 'Salvation'], []] });
+  const draft = new DraftTurn(game);
+  const res = (key: string, card: number) => ({ name: key, key, side: 0, card, subject: { kind: 'card', id: key }, control: { dataset: {} }, short: '' });
+  const flight = res('flight', 0), salvation = res('salvation', 1);
+  const scope = {
+    draft, player: 0, cpu: () => 1, selected: null, inspected: null, shown: null as unknown, reading: 'normal', notice: '', gameHelp: null, arrangement: null, ended: false, onlineActive: false,
+    thinking: false, fault: null, resources: [], game, colorOf, isDirect, text, readingText, opponentLines: {}, saveBlocked: () => false, armedResource: () => draft.armed ? flight : null, refusalReason: reasons.refusalReason, cardCondition: () => 'Needs a lost piece.',
+    lockedLine: () => undefined, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', cancelLine: () => '',
+    skipBoard: noop, clearChoice: noop, update: noop, announce: vi.fn(), cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop,
+  };
+  bind(['pressResource', 'keepChosen'], scope);
+  const press = (scope as typeof scope & { pressResource(r: typeof flight): void }).pressResource;
+  press(flight); expect(draft.armed).toBe('flight');
+  press(salvation);
+  expect([draft.armed, scope.shown, scope.notice]).toEqual([null, salvation, 'Needs a lost piece.']);
+  expect(scope.announce).toHaveBeenLastCalledWith(expect.not.stringContaining('still armed'));
+});
+
+it('takes "No move now" away after two seconds, counted from the last press, and leaves a newer line alone', () => {
+  vi.useFakeTimers();
+  try {
+    for (const [reduced, ms] of [[false, 2000], [true, 4000]] as const) {
+      const scope = { notice: '', boardNotice: '', noMoveTimer: undefined, REDUCED_MESSAGE_MS: 4000, setTimeout, clearTimeout, reducedMotion: () => reduced, freezeArmed: () => true, cue() {}, cells: [], update() {}, gameHelp: { showRefusal: () => false, close() {} }, announce() {} };
+      bind(['refuse'], scope);
+      const refuse = (scope as typeof scope & { refuse(message: string): void }).refuse;
+      refuse('No move now'); vi.advanceTimersByTime(ms - 500); expect(scope.notice).toBe('No move now');
+      // A second press gives its line the whole time again.
+      refuse('No move now'); vi.advanceTimersByTime(ms - 1); expect(scope.notice).toBe('No move now');
+      vi.advanceTimersByTime(1); expect(scope.notice).toBe('');
+      refuse('No move now'); refuse(text.staged); vi.advanceTimersByTime(9000); expect(scope.notice).toBe(text.staged);
+    }
+  } finally { vi.useRealTimers(); }
+});
+
+it('names the button of the match in the line for a waiting move', () => {
+  const made = declarations.find(node => node.type === 'VariableDeclaration' && (node.declarations[0].id as { name?: string }).name === 'stagedLine')!;
+  const line = (onlineActive: boolean) => { const scope = { onlineActive, text, out: undefined as unknown }; runInNewContext(transformSync(file.pathname, source.slice(made.start, made.end).replace('const stagedLine =', 'out =')).code, scope); return (scope.out as () => string)(); };
+  expect([line(false), line(true)]).toEqual(['Your move is ready. Tap End turn, or Undo to change it.', 'Your move is ready. Tap Send turn, or Undo to change it.']);
+});
+
+it('names the squares of the old moment that the board shows', () => {
+  const cell = () => { const a = new Map([['aria-description', 'Possible result.']]); return { a, getAttribute: (k: string) => a.get(k) ?? null, setAttribute: (k: string, v: string) => { a.set(k, v); }, removeAttribute: (k: string) => { a.delete(k); } }; };
+  const cells = [cell(), cell()], scope = {
+    cells, screen: {}, matchScroll: (_screen: unknown, host: object) => host, scrollTurns: null, lookReady: null, recording: () => ({ frame: (step: number) => ({ position: { board: [step, 0] } }) }),
+    game: {}, gameHelp: null, pointNote: null, pulse() {}, board: { select() {}, setPosition() {}, mark() {} }, mergeMarks() {}, stateMarks() {}, resultMarks() {}, holes() {}, squareLabel: (pos: { board: number[] }, square: number) => `${square}: ${pos.board[square]}`,
+  };
+  bind(['makeScroll', 'nameSquares'], scope);
+  (scope as unknown as { makeScroll(): { show(step: number): void } }).makeScroll().show(7);
+  expect(cells.map(({ a }) => [a.get('aria-label'), a.has('aria-description')])).toEqual([['0: 7', false], ['1: 0', false]]);
+  // The match names its own squares again only when the board shows it.
+  expect(source).toMatch(/scroll\?\.update\(\);\n  if \(!scroll\?\.looking\) nameSquares\(pos\);/);
+});
+
+it('says "First turn free" only while the match goes on', () => {
+  const cap = { textContent: '' }, time = { textContent: '' };
+  const scope = { clock: { leftAt: () => 30000, eachTurn: false, lowMs: 5000, started: false, running: false }, clockNode: { dataset: {} as Record<string, string>, querySelector: (s: string) => s.endsWith('cap') ? cap : time }, clockFace: () => '30', gameHelp: null, ended: false, text, performance };
+  bind(['paintClock'], scope);
+  const paint = (scope as typeof scope & { paintClock(): void }).paintClock;
+  paint(); expect([scope.clockNode.dataset.free, cap.textContent]).toEqual(['true', text.clockFree]);
+  scope.ended = true; paint(); expect([scope.clockNode.dataset.free, cap.textContent === text.clockFree]).toEqual(['false', false]);
+});
+
+it('draws the letter when the picture of a figure cannot load', () => {
+  const made = declarations.find(node => node.type === 'VariableDeclaration' && (node.declarations[0].id as { name?: string }).name === 'image')!;
+  const img = { src: '', alt: 'x', fail: undefined as (() => void) | undefined, addEventListener(_type: string, run: () => void) { this.fail = run; } };
+  const scope = { el: () => img, pieceArt: (id: string) => `/ui/pixel/${id}.webp`, nameOf: () => 'Pawn', kingFile: () => 'king', symbol: () => 'data:letter', typeOf, colorOf, K: 6, out: undefined as unknown };
+  runInNewContext(transformSync(file.pathname, source.slice(made.start, made.end).replace('const image =', 'out =')).code, scope);
+  (scope.out as (code: number, figure: boolean) => unknown)(1, true);
+  expect(img.src).toMatch(/^\/ui\/pixel\/pawn-/); img.fail!(); expect(img.src).toBe('data:letter');
+});
+
+it('says in the clip of Mercy whose pieces are safe beside the King', () => {
+  expect(readFileSync(new URL('../clips/lesson.ts', import.meta.url), 'utf8')).toContain('Only pawns can capture your pieces beside your King.');
+  // "Your" pieces only: any of your pieces can capture an enemy piece that stands beside your King.
+  const captures = (fen: string) => { const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [[], []], mercyAura: true, mercyAuraPawnsTake: true, kings: [{ king: 'Spirit', power: 'Mercy' }, null] }); game.load(game.context.fromFen(fen)); return game.legal.flatMap(move => move.captures.map(at => `${sqName(move.from)}x${sqName(at)}`)); };
+  expect(captures('4k3/8/8/8/8/8/3n4/1N2K2Q w - - 0 5')).toContain('b1xd2');
+  expect(captures('4k3/8/8/8/8/1n6/2pN4/4K3 b - - 0 5').filter(line => line.endsWith('d2'))).toEqual([]);
+  expect(captures('4k3/8/8/8/8/2p5/3N4/4K3 b - - 0 5')).toContain('c3xd2');
 });
