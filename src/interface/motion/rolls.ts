@@ -37,7 +37,7 @@ const lineOf = (place: Element): Line => {
 const made = (css: string) => { const node = document.createElement('i'); node.className = css; node.setAttribute('aria-hidden', 'true'); return node; };
 
 export function watchScrolls(screen: HTMLElement): (looked: boolean) => void {
-  let seen: { mine: Line; foe: Line; gold: 'mine' | 'foe' | ''; open: boolean; last: number } | undefined;
+  let seen: { mine: Line; foe: Line; gold: 'mine' | 'foe' | ''; open: boolean; last: number; says?: string } | undefined;
   /** Copies that lie on a scroll while they move. The page builds its lines again at each update: they go back on it. */
   const laid = new Map<HTMLElement, HTMLElement>();
   const lay = (scroll: HTMLElement, node: HTMLElement) => { laid.set(node, scroll); scroll.insertBefore(node, scroll.querySelector(':scope > .scroll-rod:last-of-type')); return () => { laid.delete(node); node.remove(); }; };
@@ -65,7 +65,7 @@ export function watchScrolls(screen: HTMLElement): (looked: boolean) => void {
     if (!mine || !foe || !line) return;
     for (const [node, scroll] of laid) if (node.parentNode !== scroll && scroll.isConnected) scroll.insertBefore(node, scroll.querySelector(':scope > .scroll-rod:last-of-type'));
     const rows = [...mine.querySelectorAll<HTMLElement>('.scroll-move')], last = rows.length ? Math.max(...rows.map(row => Number(row.dataset.step))) : -1;
-    const now = { mine: lineOf(line), foe: lineOf(foe), gold: (mine.hasAttribute('data-new') ? 'mine' : foe.hasAttribute('data-new') ? 'foe' : '') as 'mine' | 'foe' | '', open: mine.hasAttribute('data-open'), last };
+    const now = { mine: lineOf(line), foe: lineOf(foe), gold: (mine.hasAttribute('data-new') ? 'mine' : foe.hasAttribute('data-new') ? 'foe' : '') as 'mine' | 'foe' | '', open: mine.hasAttribute('data-open'), last, says: screen.dataset.says };
     const was = seen; seen = now;
     if (!was || !pixel() || still() || !mine.offsetHeight) return;
     if (now.open !== was.open) {
@@ -86,8 +86,8 @@ export function watchScrolls(screen: HTMLElement): (looked: boolean) => void {
     if (now.foe.words !== was.foe.words && now.gold === 'foe') {
       if (was.foe.words) feed(foe, foe, was.foe, now.foe); else roll(foe, 2 * (px(foe, '--rod') || 10), foe.offsetHeight);
     }
-    // Other words lie on your scroll (oak/say.css): your new line waits under them.
-    if (now.mine.words !== was.mine.words && now.gold === 'mine' && screen.dataset.says !== 'words') feed(mine, line, was.mine, now.mine);
+    // Other words lie on your scroll (oak/say.css): your new line waits under them. While your move waited for End turn the paper named it already: it stays.
+    if (now.mine.words !== was.mine.words && now.gold === 'mine' && now.says !== 'words' && was.says !== 'words') feed(mine, line, was.mine, now.mine);
     if (now.gold !== was.gold) {
       if (now.gold && (now.gold === 'mine' || was.foe.words)) gold(now.gold === 'mine' ? mine : foe, true);
       if (was.gold) gold(was.gold === 'mine' ? mine : foe, false);
