@@ -35,8 +35,7 @@ export function fixtureService(engine: FixtureEngine = { createMatch: (...args) 
  const text = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v.trim() : null;
  function userAvatar(viewer: string, subject: string | null): string | null {
   if (!viewer || !subject || viewer === subject || !unblocked(viewer, subject)) return null;
-  const linked = [...games.values()].some(g => g.players.includes(viewer) && g.players.includes(subject)
-   || g.invite?.recipient_actor && (g.invite.created_by === viewer && g.invite.recipient_actor === subject || g.invite.created_by === subject && g.invite.recipient_actor === viewer));
+  const linked = [...games.values()].some(g => (g.status === 'playing' || g.status === 'finished') && g.players.includes(viewer) && g.players.includes(subject));
   if (!linked) return null;
   const m = metadata.get(subject);
   if (!m || m.provider === 'email') return null;

@@ -28,6 +28,9 @@ const GAME = 'rating_policy,id,kind,speed,days_per_move,category,readings,colour
 const PLAYER = "p.seat,p.user_id,(to_jsonb(p)->>'guest_id')::uuid as guest_id,p.computer,p.handle_at_start,coalesce(pr.handle,case when to_jsonb(p)->>'guest_id' is not null then p.handle_at_start end) as handle,pr.icon," + 'p.power,p.choice,p.ready,p.action,p.turns_played,p.draw_offers,p.said,p.last_seen_at,(extract(epoch from statement_timestamp()-p.last_seen_at)*1000)::double precision as last_seen_ms,p.last_surface,p.active,p.ended_at';
 /** A page of an older version loads any https picture of another player, so only an address on the picture servers goes out. */
 export const pictureOf = (url: unknown): string | null => allowedAvatarUrl(url) ? url : null;
+/** SQL: the picture of `other` that `viewer` sees: only when both have a seat in one started game (0032 holds the same rule). */
+export const picture = (viewer: string, other: string) => `case when exists(select from public.game_players a join public.game_players b on b.game_id=a.game_id join public.games shared on shared.id=a.game_id
+ where a.user_id=${viewer} and b.user_id=${other} and shared.started_at is not null) then kingdown_jobs.user_avatar(${viewer},${other}) end`;
 /** SQL: no block either way between users `a` and `b`. */
 const unblocked = (a: string, b: string) => `not exists(select from public.relations where kind='block' and ((user_id=${a} and other_id=${b}) or (user_id=${b} and other_id=${a})))`;
 /** SQL: `viewer` may see when `other` was last seen (their "who sees that I am online", given in `setting`). */
@@ -71,7 +74,7 @@ export class PostgresMatchStore {
    to_char(i.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
    case when i.created_by=$1 then 'outgoing' else 'incoming' end as direction,
    case when (i.state='open' or i.state='cancelled' and g.end_reason='no_start') and i.expires_at<=statement_timestamp() then 'expired' else i.state end as state,
-   i.expires_at,g.options,p.id as user_id,p.handle,p.icon,kingdown_jobs.user_avatar($1,p.id) as avatar from public.game_invites i join public.games g on g.id=i.game_id
+   i.expires_at,g.options,p.id as user_id,p.handle,p.icon,${picture('$1', 'p.id')} as avatar from public.game_invites i join public.games g on g.id=i.game_id
    left join public.profiles p on p.id=case when i.created_by=$1 then i.recipient_id else i.created_by end
    where (i.created_by=$1 or i.recipient_id=$1 and ${unblocked('i.created_by', '$1')})
    and ($2::timestamptz is null or (i.created_at,i.token_hash)<($2::timestamptz,$3::text))
@@ -233,7 +236,7 @@ export class PostgresMatchStore {
     nullif(split_part(g.snapshot->>'fen',' ',6),'')::int as move,
     case when g.kind='friend' and g.status='waiting' then (select token_hash from public.game_invites where game_id=g.id) end as invite_id,
     case when g.status='waiting' then case when g.kind='random' then g.created_at+interval '24 hours' else (select expires_at from public.game_invites where game_id=g.id) end end as open_until,
-    op.user_id as op_user,to_jsonb(op)->>'guest_id' is not null as op_guest,op.computer as op_computer,case when ${online('$1', 'op.user_id', 'pr.online_visible_to')} then (extract(epoch from statement_timestamp()-op.last_seen_at)*1000)::double precision end as op_seen,coalesce(pr.handle,case when to_jsonb(op)->>'guest_id' is not null then op.handle_at_start end) as op_handle,pr.icon as op_icon,kingdown_jobs.user_avatar($1,op.user_id) as op_avatar
+    op.user_id as op_user,to_jsonb(op)->>'guest_id' is not null as op_guest,op.computer as op_computer,case when ${online('$1', 'op.user_id', 'pr.online_visible_to')} then (extract(epoch from statement_timestamp()-op.last_seen_at)*1000)::double precision end as op_seen,coalesce(pr.handle,case when to_jsonb(op)->>'guest_id' is not null then op.handle_at_start end) as op_handle,pr.icon as op_icon,${picture('$1', 'op.user_id')} as op_avatar
    from public.game_players me join public.games g on g.id=me.game_id
    join public.game_players op on op.game_id=me.game_id and op.seat<>me.seat left join public.profiles pr on pr.id=op.user_id
    where me.user_id=$1 and me.active order by me.action='ready' desc,g.deadline_at asc nulls last,g.updated_at desc limit 100`, [actor]);
@@ -258,7 +261,7 @@ export class PostgresMatchStore {
  async privacy(client: Client, viewer: string, other: string): Promise<{ presets: boolean; online: boolean; unblocked: boolean; avatar?: string | null }> {
   const result = await client.query(`select ${unblocked('$1', '$2')} as unblocked, ${unblocked('$1', '$2')} and not (select quiet_mode from public.profiles where id=$1) as presets,
    coalesce((select ${online('$1', '$2', 'online_visible_to')} from public.profiles where id=$2), false) as online,
-   kingdown_jobs.user_avatar($1, $2) as avatar`, [viewer, other]);
+   ${picture('$1', '$2')} as avatar`, [viewer, other]);
   return { ...result.rows[0], avatar: pictureOf(result.rows[0].avatar) };
  }
  /** The viewer's quiet mode: it hides a guest opponent's presets. */
@@ -266,7 +269,7 @@ export class PostgresMatchStore {
   return (await client.query('select quiet_mode from public.profiles where id=$1', [viewer])).rows[0]?.quiet_mode === true;
  }
  async avatar(client: Client, viewer: string, subject: string): Promise<string | null> {
-  return pictureOf((await client.query('select kingdown_jobs.user_avatar($1,$2) as url', [viewer, subject])).rows[0]?.url);
+  return pictureOf((await client.query(`select ${picture('$1::uuid', '$2::uuid')} as url`, [viewer, subject])).rows[0]?.url);
  }
  /** Games past their deadline, expired invitations, friends with no code after 7 days and random games after 24 hours. */
  async due(now: Date, limit = 100): Promise<string[]> {

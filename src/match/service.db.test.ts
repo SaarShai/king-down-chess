@@ -542,7 +542,7 @@ suite('PostgreSQL online games (real connections and processes)', () => {
    expect((await rows('select has_function_privilege($1,$2,$3) as allowed',[role,'kingdown_jobs.user_avatar(uuid, uuid)','EXECUTE']))[0].allowed,role).toBe(false);
  });
 
- it('exposes social opponent pictures only across shared games or invites and keeps email sign-in blank',async () => {
+ it('shows a picture of an opponent only across a started game and keeps email sign-in blank',async () => {
   const oauth = await user('social'), emailUser = await user('mail'), stranger = await user('stranger'), blocked = await user('blocked');
   const pic = 'https://lh3.googleusercontent.com/a/opponent-pic';
   await admin.query("update auth.users set raw_user_meta_data=$2,raw_app_meta_data=$3 where id=$1", [oauth, JSON.stringify({ avatar_url: `  ${pic}  ` }), JSON.stringify({ provider: 'google' })]);
@@ -552,16 +552,27 @@ suite('PostgreSQL online games (real connections and processes)', () => {
   await admin.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'follow')", [stranger, oauth]);
   expect((await games[0].friends(stranger, { limit: 10 })).friends[0]).not.toHaveProperty('avatar');
   expect((await rows('select kingdown_jobs.user_avatar($1,$2) as url',[stranger,oauth]))[0].url).toBeNull();
-  // Open link preview keeps creator picture hidden until the viewer joins or holds a named invite.
   const openGame = await games[0].create(oauth, { kind: 'friend', options: CLASSIC_OPTIONS, open_link: true });
   expect((await games[0].preview(stranger, openGame.invite!.token)).creator.avatar).toBeNull();
-  // Named invite shares the social picture both ways; email account returns null.
+  // An invitation by name is not a shared game, also after a decline.
   const namedGame = await games[0].create(oauth, { kind: 'friend', options: CLASSIC_OPTIONS, recipient_id: emailUser });
-  expect((await games[0].preview(emailUser, namedGame.invite!.token)).creator.avatar).toBe(pic);
-  expect((await games[0].invitations(emailUser)).invitations[0].player?.avatar).toBe(pic);
+  expect((await games[0].preview(emailUser, namedGame.invite!.token)).creator.avatar).toBeNull();
+  expect((await games[0].invitations(emailUser)).invitations[0].player?.avatar).toBeNull();
+  const asked = await games[0].create(stranger, { kind: 'friend', options: CLASSIC_OPTIONS, recipient_id: oauth });
+  expect(asked.invitation?.player).toMatchObject({ user_id: oauth, avatar: null });
+  expect((await games[0].view(stranger, asked.game_id)).invitation?.player?.avatar).toBeNull();
+  // Two seats in a game that has not started are not enough.
+  const early = await games[0].create(stranger, { kind: 'friend', options: DEFAULT_OPTIONS, recipient_id: oauth });
+  expect(await games[1].join(oauth, { invite_id: early.invite_id })).toMatchObject({ status: 'setup', opponent: { avatar: null } });
+  expect((await games[0].view(stranger, early.game_id)).opponent?.avatar).toBeNull();
+  expect((await games[0].inbox(stranger)).find(r => r.game_id === early.game_id)?.opponent?.avatar).toBeNull();
+  await games[0].declineInvite(oauth, asked.invite_id!);
+  expect((await games[0].invitations(stranger)).invitations[0].player?.avatar).toBeNull();
+  expect((await rows('select kingdown_jobs.user_avatar($1,$2) as url',[stranger,oauth]))[0].url).toBeNull(); // 0032: the function has the rule too
   expect((await games[0].invitations(oauth)).invitations[0].player?.avatar).toBeNull();
   await games[1].join(emailUser, { invite_id: namedGame.invite_id });
   expect((await games[0].view(emailUser, namedGame.game_id)).opponent?.avatar).toBe(pic);
+  expect((await games[0].invitations(emailUser)).invitations[0].player?.avatar).toBe(pic);
   expect((await games[0].view(oauth, namedGame.game_id)).opponent?.avatar).toBeNull();
   expect((await games[0].inbox(emailUser)).find(r => r.game_id === namedGame.game_id)?.opponent?.avatar).toBe(pic);
   // A block hides the picture immediately.
