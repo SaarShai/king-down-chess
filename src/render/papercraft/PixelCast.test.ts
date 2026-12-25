@@ -28,7 +28,9 @@ it('gives a figure its sheet, and leaves the one without a sheet as it is', asyn
   await vi.advanceTimersByTimeAsync(1);
   expect(pawn.player).toBeDefined(); expect(queen.player).toBeUndefined(); expect(odd.player).toBeUndefined();
   expect([...pawn.art!.colours.image.data!.subarray(257 * 4, 258 * 4)]).toEqual([0x10, 0x20, 0x30, 255]); // the black army, number 1
-  const late = new One('pawn'); cast.add(late); expect(late.player).toBeDefined(); expect(h.upload).toHaveBeenCalledTimes(2);
+  // The figures come first, then what the pawn needs to meet another one. Each sheet is two textures, and comes one time.
+  const late = new One('pawn'); cast.add(late); expect(late.player).toBeDefined(); expect(late.meets).toBeDefined(); expect(h.upload).toHaveBeenCalledTimes(6);
+  expect(vi.mocked(loadCast).mock.calls.map(([name]) => name)).toEqual(['pawn', 'queen', 'meet/pawn', 'meet/props']);
   cast.dispose();
 });
 it('does not bring a sheet to the board in the middle of a move', async () => {
