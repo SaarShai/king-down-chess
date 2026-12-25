@@ -2173,6 +2173,7 @@ function skipBoard(counts = true) {
   // A quick press ends the picture before the blow. The blow still counts, except at Undo: the figure speaks and the music answers.
   const action = playingAction;
   if (counts && action && !action.again) for (const square of action.move.captures.slice(action.hits ?? 0)) drama.contact(action, square, false);
+  if (counts) arena.skipped();
   playingAction = null; endReply?.();
 }
 function focusBoard() { cells[cursor]?.focus({ preventScroll: true }); }
@@ -2355,7 +2356,7 @@ const preparePieceDrag: PreparePieceDrag = from => {
       if (to == null || !targets.includes(to) && !(first && to === source)) preview?.back(cells[from].getBoundingClientRect()); else preview?.land();
       if (first && to === source) { undo(); return; } // carried home: that is Undo
       if (first && to != null && targets.includes(to)) {
-        skipBoard(); draft.undo(); drama.undone(game.context, first, draft.position);
+        skipBoard(false); draft.undo(); drama.undone(game.context, first, draft.position);
         selected = inspected = source; board?.setPosition(draft.position, game.context);
       }
       if (to != null && targets.includes(to)) { dropping = true; try { tap(to, false); } finally { dropping = false; } return; }

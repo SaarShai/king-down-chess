@@ -187,6 +187,8 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     get music() { return score.enabled; },
     setMusic: score.set,
     sound(on: boolean) { sound = on; score.sound(on); if (sound) warm(); else stop(); },
+    /** The board jumped to its end: a line that waits for a blow or a horn comes now. */
+    skipped() { voices?.skipped(); },
     target(square: number) { voices?.skipped(); voices?.target(square); },
     tap(square: number, piece: number) {
       return canSpeak() && cast && voices?.tap(square, piece, cast.kings[cast.you]);

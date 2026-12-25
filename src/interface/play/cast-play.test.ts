@@ -33,7 +33,7 @@ function screen({ hidden = false } = {}) {
     endSeal: noop, beat: undefined, rewind: undefined, boardReplay: { cancel: noop }, endCardFlight: noop, endReply: null, drawMarks: noop, refuse: noop,
     gameDialog: undefined, resignDialog: undefined, decision: undefined, draft, thinking: false, ended: false, onlineActive: false, writer: { blocked: false }, saveBlocked: () => false, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gameHelp: undefined,
     drama: { undone: noop, thinking: noop, replied: noop }, rivalName: () => 'Spirit King', crown: undefined, normalBotMatch: () => false,
-    clearChoice: noop, hits: noop, shown: null, resources: [], selected: null, inspected: null, notice: '', lastActions: [], save: noop, update: noop, announce: noop,
+    arena: { skipped: noop }, clearChoice: noop, hits: noop, shown: null, resources: [], selected: null, inspected: null, notice: '', lastActions: [], save: noop, update: noop, announce: noop,
     text: {}, cue: noop, pulse: noop, edgeLight: noop, holdCoach: noop, coach: null, controls: { undo: { querySelector: () => null } }, tween: noop, ease: {}, reducedMotion: () => true, colorOf: () => 0,
   };
   runInNewContext(page, scope, { filename: filename.pathname });

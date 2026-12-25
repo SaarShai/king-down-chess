@@ -60,7 +60,7 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
     addEventListener: (_: string, run: () => void, { signal }: { signal: AbortSignal }) => { listeners.add(run); signal.addEventListener('abort', () => listeners.delete(run)); },
   };
   const scope = {
-    boardStyle: 'classic', boardHost: { dataset: {} }, arena: { revealed: noop, boardReady: noop, target: noop, tap: () => false }, decreeOf,
+    boardStyle: 'classic', boardHost: { dataset: {} }, arena: { revealed: noop, boardReady: noop, target: noop, tap: () => false, skipped: noop }, decreeOf,
     receiveOnline(_state: PeopleState) {}, undoOrReplay() {}, tap(_square: number) {},
     saveBlocked: () => false, gauntletActive: false, gauntletPrompt: null, gauntletRun: null, gauntletSkill: null, gauntletBoss: null,
     onlineActive: true, onlineState: previous, shownRevision: mount ? -1 : previous.view!.revision,
