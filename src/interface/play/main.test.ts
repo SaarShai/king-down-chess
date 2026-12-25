@@ -11,11 +11,34 @@ import { armKey, DraftTurn, isDirect } from './turn';
 import { hasPowerReply, replyCheck, replyEffect, rivalTurn } from './reply-effect';
 import { mercyCheck, mercyLimit } from './power-refusal';
 import { checkLines, cardCondition, cardLine, readingText, text } from './texts';
+import { newsLine } from './rival/draft';
 import { ObsoleteAction } from '../people/server';
 
 const file = new URL('./main.ts', import.meta.url);
 const source = readFileSync(file, 'utf8');
 const declarations = parseSync(file.pathname, source).program.body;
+
+it.each([
+  { state: 'Your turn', news: undefined, title: 'Checkmate their king to win.' },
+  { state: 'Your turn.', news: undefined, title: 'Checkmate their king to win.' },
+  { state: 'Your turn', news: 'powers', title: 'New: your King has Mercy.' },
+  { state: 'Move or play a card', news: 'cards', title: 'New: you both have these cards.' },
+  { state: 'Move or play a card', news: undefined, title: '' },
+  { state: 'Protect your King', news: undefined, title: '' },
+])('opens a match with its first words with %j', ({ state, news, title }) => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Spirit', power: 'Mercy' }, null] });
+  const scope = {
+    scroll: { looking: false }, game, draft: new DraftTurn(game), player: 0, form: 'tall', shown: null, thinking: false, onlineActive: false,
+    ended: false, arrangement: null, writer: { warning: '' }, quietLine: () => undefined, notice: '', boardNotice: '',
+    selected: null, inspected: null, gauntletActive: false, gauntletRun: null, gauntletPrompt: null, puzzleCardRule: '',
+    trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: { layout: 'portrait' } },
+    armedResource: () => null, saveBlocked: () => false, turnState: () => state, rivalName: () => 'Shadow King',
+    controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
+    checkLines, hasPowerReply, fresh: () => true, battleAt: () => undefined, matchIsNew: news, newsLine, armyNews: false, FIRST_DEAL: '', text,
+  };
+  bind(['readerModel'], scope);
+  expect((scope as typeof scope & { readerModel(): { title: string } }).readerModel().title).toBe(title);
+});
 
 it('wires Home actions to Bot setup, Learn and the saved Gauntlet', () => {
   expect(source).toMatch(/onNewGame: source => openNewGame\(source, \{ opponent: 'computer' \}\)/);

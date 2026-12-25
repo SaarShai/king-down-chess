@@ -80,7 +80,7 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, line: numbe
 function matchRail(x: number, w: number, H: number, setup: Setup, line: number): Table {
   const cards = hasCards(setup), tall = H >= 640;
   if (tall) {
-    const handH = 109, lead = 78 + line, high = lead + (cards ? handH + 12 : 0) + 60 + 20, top = H - 16 - high, y = top + lead, seatY = 14;
+    const handH = 109, lead = 78 + line, high = lead + (cards ? handH : 0) + 12 + 60 + 20, top = H - 16 - high, y = top + lead, seatY = 14;
     return { top, open: 0, stands: true, shut: 64, row: 38, menu: box(x, seatY + 6, 44, 44), name: box(x + 56, seatY + 6, w - 180, 44), cards: box(x + w - 164, seatY + 52, 44, 44), face: box(x + w - 120, seatY, 112, 112), foe: none,
       bust: box(x + 6, y - 106, 112, 112), power: box(x + 126, top + 24, w - 180, 48), guide: box(x + w - 44, top + 24, 44, 44), log: box(x, 122, w, top - 40 - 122),
       hand: cards ? box(x, y, w, handH) : none, ...finishBoxes(x, H - 16 - 20 - 60, w, 60) };

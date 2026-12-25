@@ -3972,6 +3972,8 @@ function readerModel(looking?: number): ReaderModel {
     const reply = !gauntletPrompt && !notice && hasPowerReply(game.history, player);
     // Use the first quiet turn for either side. A check, puzzle or connection warning takes priority.
     const fight = idle && !gauntletActive && !onlineActive && !game.history.length ? battleAt(game) : undefined;
+    // The first words of a match (what is new, else the goal) take the place of a plain "your turn". turnState() says it without a full stop on the match table.
+    const plain = m.state === text.ready || m.state === 'Your turn';
     if (reply) {
       if (check.mine && scroll) m.secondary = checks;
       else if (check.mine) {
@@ -3987,10 +3989,10 @@ function readerModel(looking?: number): ReaderModel {
     } else if (fight) {
       m.state = ''; m.title = fight.title + '.';
       m.secondary = [line('play-instruction play-goal battle-line', `“${fight.line}”`)];
-    } else if (matchIsNew && idle && m.state === text.ready && fresh()) {
+    } else if (matchIsNew && idle && (plain || m.state === 'Move or play a card') && fresh()) {
       const [title, action] = newsLine(matchIsNew, game.rules, player);
       m.title = title; m.secondary = [line('play-instruction play-goal', action)];
-    } else if (idle && !gauntletActive && !trySpotlight && m.state === text.ready && fresh()) {
+    } else if (idle && !gauntletActive && !trySpotlight && plain && fresh()) {
       m.title = text.openingGoal;
       const army = armyNews ? text.newArmy : game.backRank === FIRST_DEAL ? text.firstArmy : '';
       m.secondary = army ? [line('play-instruction play-goal', army)] : [];

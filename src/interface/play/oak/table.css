@@ -92,6 +92,7 @@
       & .play-narr-copy:has(> :is(.learn-short, .play-notice)):has(> .play-headline) { display: block; text-align: left; & > * { display: inline; text-align: left; margin-inline: 0; } & > .learn-owner { display: none; } & > .play-headline { font-size: var(--say); margin-inline-end: .4em; } } /* the name leads its rule from the left, in one paragraph */
     }
     &[data-form=compact] > .play-reader:not([data-floating=true]) { --say: min(.95rem, 16px); & :is(.play-title, .play-headline) { font-size: min(1.2rem, 21px); line-height: 1.1; margin: 0; } & .play-narr-copy { gap: 0; } & .play-narr-copy > :is(p, div):not(.play-headline) { margin: 0; } }
+    @media (max-width: 340px) { &[data-form=compact] > .play-reader:not([data-floating=true]) { --say: min(.875rem, 14px); } } /* the longest rule keeps to three lines */
     &[data-words=turn] > .play-reader:not([data-floating=true]) { top: var(--t-end-y); height: var(--t-end-h); }
     &[data-words=end] > .play-reader:not([data-floating=true]) { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); & :is(.play-title, .play-headline) { font-size: min(1.15rem, 20px); } }
     &[data-words=none] > .play-reader:not([data-floating=true]) { visibility: hidden; }
