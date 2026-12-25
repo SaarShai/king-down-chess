@@ -216,7 +216,8 @@ export function gameMenu(s: Settings, o: {
   if (o.onNew) exits.append(button('New match', { onPress: o.onNew }));
   if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }));
   if (o.onGuide) exits.append(button(text.guide, { icon: 'learn', onPress: o.onGuide }));
-  if (o.onNames) exits.append(button('Piece names', { onPress: o.onNames }));
+  const names = o.onNames && button('Piece names', { onPress: o.onNames });
+  if (names && !o.table) exits.append(names);
   if (o.onReplay) exits.append(button(text.replay, { onPress: o.onReplay }));
   const resign: HTMLButtonElement = button(text.resign, { kind: 'danger', onPress: () => o.onResign(resign) });
   resign.classList.add('menu-resign'); menu.toggleAttribute('data-table', !!o.table);
@@ -229,6 +230,7 @@ export function gameMenu(s: Settings, o: {
   const open = el('summary', '', o.table ? 'More settings' : text.settings);
   const rows = el('div', 'menu-settings');
   rows.append(...controls(s, true, o.table ? false : undefined));
+  if (names && o.table) { names.classList.add('menu-names'); rows.append(names); }
   settings.append(open, rows);
   settings.open = !body.childElementCount && o.showResign === false;
   body.append(settings);

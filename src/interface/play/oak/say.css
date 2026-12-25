@@ -30,11 +30,14 @@
       & .play-narr-copy > :is(p, div):empty { display: none; }
       & .play-narr-copy > :is(.play-check, .play-notice) { color: #a32c17; font-weight: 700; }
       & .play-narr-copy .turn-clock { float: right; margin-inline-start: 8px; }
-      & .play-art { flex: none; width: 34px; height: 34px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; object-fit: cover; object-position: 50% 0; --pxk: 1; }
-      & .play-narr-tools { flex: none; margin: 0; align-self: flex-start; }
+      & .play-art { flex: none; width: 34px; height: 34px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; object-fit: contain; --pxk: 1; }
+      & .play-narrator > .play-art { display: block; }
+      /* The film sign stands beside the name alone: the sentence has the whole width. */
+      & .play-narr-tools { position: absolute; top: calc(var(--rod) + 3px); right: 12px; margin: 0; }
+      &:has(.play-clip) .play-headline { padding-inline-end: 34px; }
       &[data-fit='1'] { --say: min(1rem, 16px); --name: min(1.12rem, 18px); }
       &[data-fit='2'] { --say: min(.88rem, 14.5px); --name: min(1rem, 16px); }
-      &[data-fit='3'], &[data-fit='4'] { --say: min(.82rem, 13.5px); --name: min(.94rem, 15px); & .play-art { display: none; } }
+      &[data-fit='3'], &[data-fit='4'] { --say: min(.82rem, 13.5px); --name: min(.94rem, 15px); & .play-narrator > .play-art { display: none; } }
     }
     &[data-form=compact]:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true]) { --rod: 6px; --say: min(.95rem, 16px); --name: min(1.1rem, 18px); padding-inline: 10px;
       &[data-fit='2'] { --say: min(.86rem, 14px); --name: min(.94rem, 15px); } &[data-fit='3'], &[data-fit='4'] { --say: min(.8rem, 13px); --name: min(.88rem, 14px); } }
@@ -43,6 +46,21 @@
       & > .play-reader:not([data-floating=true]) { visibility: visible; }
       & > .match-scroll { visibility: visible; & .scroll-head, & .scroll-log { visibility: hidden; & * { visibility: hidden; } } &::before { background: var(--paper-1); } }
     }
+    /* HIS SCROLL ANSWERS for his cards and his power: the name and the rule run on in one line or two. Yours keeps your last move. */
+    &[data-says=theirs] {
+      & > .play-reader:not([data-floating=true]) {
+        visibility: visible; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); --say: min(1rem, 17px); --name: var(--say);
+        & .play-narr-copy { padding-inline-end: 34px; font-size: var(--say); line-height: 1.08; } & .play-narr-copy > * { display: inline; line-height: 1.08; padding: 0; } & .play-narr-tools { top: 50%; translate: 0 -50%; } & .play-clip::after { inset: -3px -10px; } & .play-narr-copy > * + *::before { content: ' '; } & .play-narrator > .play-art { display: none; }
+        &[data-fit='1'] { --say: min(.9rem, 15px); } &[data-fit='2'] { --say: min(.84rem, 14px); } &[data-fit='3'] { --say: min(.78rem, 12.5px); }
+      }
+      & .foe-scroll > :not(.scroll-rod) { visibility: hidden; }
+    }
+    /* The open list lies over your king and your clock: the time that runs stands in its corner. */
+    &[data-scroll-open]:is([data-layout=portrait], [data-form=compact]) > .play-clock {
+      --bar: 10px; --line: max(var(--t-row), min(44px, (var(--t-open) - 2 * var(--bar)) / 3)); /* the rows of oak/scroll.css: the list ends at the foot of its place */
+      z-index: 12; left: auto; right: calc(100% - var(--t-list-x) - var(--t-list-w) + 8px); top: calc(var(--t-list-y) + var(--t-open) - round(down, var(--t-open) - 2 * var(--bar) + 1px, var(--line)) - var(--bar) + 6px); background: #3b1a10; box-shadow: 0 0 0 2px #33170e; & > .play-clock-cap { display: none; } }
+    &[data-scroll-open][data-form=compact] > .play-clock { --bar: 6px; }
+    &[data-scroll-open][data-clock]:is([data-layout=portrait], [data-form=compact]) .scroll-log > * { padding-inline-end: 98px; }
     /* You would lose a piece. */
     &[data-loss][data-says=words] { & > .match-scroll::before { background: #ffcfb8; } & > .play-reader:not([data-floating=true]) { --ink: #8c1a0c; } }
 

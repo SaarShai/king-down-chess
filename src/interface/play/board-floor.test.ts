@@ -52,8 +52,5 @@ function covers(): Cover[] {
 }
 it('lets no scroll, card, button or wood cover a square, in any window', () => {
   const all = covers();
-  // One cover is known since 25 December: Painted draws your power up to 5 px over the first row in low windows. Take this line out when it is repaired.
-  const known = ({ part, w, h, fit, px }: Cover) => part === 'power' && fit === 1 && w >= 600 && w <= 844 && h >= 520 && h <= 680 && px <= 5;
-  expect(all.filter(one => !known(one))).toEqual([]);
-  expect(all.some(known), 'the power of Painted is off the squares now: take the exception out').toBe(true);
+  expect(all).toEqual([]);
 }, 30_000);

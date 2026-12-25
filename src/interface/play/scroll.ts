@@ -48,7 +48,8 @@ function footOf(act: { first(): void; later(): void; now(): void }) {
   let shown = '';
   return { element, first, later, now, draw(mode: Mode, oldest: boolean) {
     element.dataset.mode = mode;
-    const [name, icon] = mode === 'past' ? ['Earlier', 'back'] as const : mode === 'list' ? ['Close', 'close'] as const : ['Look back', 'replay'] as const;
+    // A clock, not a bent arrow: Undo stands at the same place a moment later.
+    const [name, icon] = mode === 'past' ? ['Earlier', 'back'] as const : mode === 'list' ? ['Close', 'close'] as const : ['Look back', 'clock'] as const;
     if (shown !== name) { shown = name; first.replaceChildren(mark(icon), label(name)); }
     first.hidden = mode === 'none'; first.disabled = mode === 'past' && oldest;
     later.hidden = now.hidden = mode !== 'past';
@@ -61,7 +62,7 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
   log.id = 'match-moves'; log.setAttribute('role', 'group'); log.setAttribute('aria-label', 'All moves');
   const mine = node('span', 'scroll-mine'), toggle = press('scroll-toggle', '', () => set(!open));
   mine.setAttribute('aria-hidden', 'true'); foe.setAttribute('aria-controls', log.id); toggle.setAttribute('aria-controls', log.id);
-  head.append(mine, toggle); root.append(node('i', 'scroll-rod'), head, log, node('i', 'scroll-rod'));
+  head.append(mine); root.append(node('i', 'scroll-rod'), head, toggle, log, node('i', 'scroll-rod'));
   const foot = footOf({ first: () => { if (open && at === null) back(); else step(1); }, later: () => step(-1), now: () => back() });
   // The play sign at the end of his last line shows it again.
   const again = press('scroll-replay', 'Watch the last reply again', () => { const play = host.replay(); if (open) set(false); play?.(); }); again.append(mark('film'));

@@ -58,6 +58,8 @@
   & .home-plate-copy > span { display: block; }
   & .home-plate[data-swap] :is(strong, span) { color: var(--g-gold); }
   & .home-plate .home-medal { flex: none; width: 33px; height: 33px; }
+  /* The arrow says that a press opens the choices of this plate. */
+  & .home-plate > .kd-icon { flex: none; width: 14px; height: 14px; margin: 0; color: var(--g-tan); fill: none; stroke: currentColor; stroke-width: 3; }
 
   & .home-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; height: var(--tile); }
   & .home-tile {
@@ -81,6 +83,15 @@
   & .play-home :is(.home-quick, .home-done) .play-gold { position: absolute; inset: 0; z-index: -1; background: none; border: 0 solid transparent; border-image: var(--g-bar); clip-path: none; }
   & .play-home :is(.home-quick, .home-done)::before, & .play-home :is(.home-quick, .home-done)::after, & .play-home :is(.home-quick, .home-done) :is(.play-gold, [data-button-label])::before, & .play-home :is(.home-quick, .home-done) :is(.play-gold, [data-button-label])::after { content: none; }
   & .play-home :is(.home-quick, .home-done) [data-button-label] { font: 700 1.75rem/1 var(--font-title); letter-spacing: .02em; padding: 0; text-transform: none; color: #2c1a0a; }
+
+  /* Rows of games and invites. Play has the gold; the buttons of a row are plain. A row belongs to no deal, so the cards wait. */
+  & .play-home[data-table=games] { --feet: 0px; }
+  & .play-home[data-table=games] .home-deal { display: none; }
+  & .play-home[data-table=games] .home-duel { min-height: 236px; }
+  & .play-home .home-offer .kd-button { all: revert; box-sizing: border-box; min-height: 2.75rem; padding: 2px 14px 4px; border: 0 solid transparent; border-image: var(--g-plate); background: var(--g-iron); color: var(--g-cream); font: 700 1rem/1.1 var(--font-reading); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  & .play-home .home-offer .kd-button :is(::before, ::after) { content: none; }
+  /* No room for whole kings under the title: the title stands alone. */
+  @container (max-height: 379px) { & .play-home[data-table=games] .home-king { display: none; } }
 
   /* A match that waits: its small board and its words, New match beside them, and Continue at the place of Play. */
   & .home-waits { position: relative; --board: 5.5rem; --fresh: min(8.5rem, 33%); }
@@ -160,6 +171,7 @@
     & .home-choice { padding-top: 12px; & :is(.level-room, .home-dim) { display: none; } }
     & .play-home:is([data-choice=own], [data-choice=other]) .home-duel { min-height: 164px; }
   }
+  @media (max-width: 480px) { & .play-home[data-signin] { --title-top: 62px; } }
   /* A tablet, and the half window of a desk: the kings stand apart. */
   @media (min-width: 560px) and (max-aspect-ratio: 112/100) { & .play-home { --apart: 14px; } }
   @media (min-width: 560px) and (max-aspect-ratio: 112/100) and (min-resolution: 1.5dppx) { & .play-home { --title: 350px; } }

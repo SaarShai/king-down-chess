@@ -644,12 +644,12 @@ it('says in the clip of Mercy whose pieces are safe beside the King', () => {
 
 const CALM = { phase: 'their-move', connection: 'online', draw: 'none', opponent: { handle: 'Dana' } }, MINE = { ...CALM, phase: 'your-move' };
 /** The two places of a turn's words: your scroll (says) and the foot (foot). `words`: what the reader holds; `buttons`: the buttons of a notice. */
-interface Place { net?: object; words?: string; buttons?: number; staged?: boolean; ends?: boolean; armed?: boolean; past?: boolean; ended?: boolean; blocked?: boolean; thinking?: boolean; danger?: boolean; next?: boolean; list?: boolean }
+interface Place { net?: object; words?: string; buttons?: number; staged?: boolean; ends?: boolean; armed?: boolean; past?: boolean; ended?: boolean; blocked?: boolean; thinking?: boolean; danger?: boolean; next?: boolean; list?: boolean; theirs?: boolean; low?: boolean }
 function placed(at: Place) {
-  const screen = { dataset: {} as Record<string, string>, loss: false, toggleAttribute(_: string, on: boolean) { screen.loss = on; }, hasAttribute: (name: string) => name === 'data-next' && !!at.next }, footLine = { textContent: '', hidden: false };
+  const screen = { dataset: {} as Record<string, string>, loss: false, style: { getPropertyValue: () => at.low ? '30px' : '48px' }, toggleAttribute(_: string, on: boolean) { screen.loss = on; }, hasAttribute: (name: string) => name === 'data-next' && !!at.next }, footLine = { textContent: '', hidden: false };
   const block = at.buttons === undefined ? null : { querySelectorAll: () => ({ length: at.buttons }) };
   const card = { name: 'Freeze', subject: { kind: 'card', id: 'Freeze' } };
-  const scope = { scroll: { looking: !!at.past, open: !!at.list }, gauntletPrompt: null, onTable: () => true, screen, footLine, reader: {}, fitWords() {}, foot, danger: at.danger ? {} : null,
+  const scope = { scroll: { looking: !!at.past, open: !!at.list }, gauntletPrompt: null, onTable: () => true, screen, footLine, reader: {}, fitWords() {}, shown: at.theirs ? { side: 1 } : null, foot, danger: at.danger ? {} : null,
     detail: { textContent: at.words ?? '', querySelector: () => block }, ended: !!at.ended, choice: [], arrangement: undefined, fault: null, saveBlocked: () => !!at.blocked, thinking: at.thinking ?? (at.net as { phase?: string } | undefined)?.phase === 'their-move',
     draft: { length: at.staged ? 1 : 0, canFinish: at.ends ?? true, armed: at.armed ? 'freeze' : null, armedMoves: [], now: {} }, selected: null, player: 0, armedResource: () => at.armed ? card : null, targetCue: () => 'Freeze which piece?',
     onlineActive: !!at.net, onlineState: at.net, people: undefined, rivalName: () => 'Shadow King' };
@@ -661,6 +661,8 @@ it.each<[string, Place, object]>([
   ['at rest your scroll keeps your last move', {}, { says: 'scroll', foot: 'Your turn' }],
   ['the rival thinks', { thinking: true }, { says: 'scroll', foot: 'Shadow King’s turn' }],
   ['a chosen piece', { words: 'Archer Shoots two squares away.' }, { says: 'words', foot: 'Your turn' }],
+  ['his cards or his power', { words: 'Their cards Freeze, Burn.', theirs: true }, { says: 'theirs', foot: 'Your turn' }],
+  ['his cards in a very low window', { words: 'Their cards Freeze, Burn.', theirs: true, low: true }, { says: 'words', foot: 'Your turn' }],
   ['a chosen card', { words: 'Freeze Stops a piece.', armed: true }, { says: 'words', words: 'end', foot: 'Freeze which piece?' }],
   ['a move that waits', { words: 'Pawn to e4', staged: true }, { says: 'words', words: 'none', foot: '' }],
   ['a move that loses a piece', { words: 'Knight to e5 Their Bishop can capture it here.', staged: true, danger: true }, { says: 'words', foot: '', loss: true }],

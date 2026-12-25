@@ -1251,6 +1251,8 @@ function home(newArmy = false) {
     onContinue: source => resumeGame(source, memory),
     onChange: source => openNewGame(source, { opponent: 'computer' }),
     onNewGame: source => openNewGame(source, { opponent: 'computer' }),
+    // Back of the browser closes an open choice on Home.
+    onChoice: close => { if (close) shell.settled(() => shell.openLayer(close)); else void shell.closeLayer(); },
     // Home holds the choices of the next match and hands each change back.
     onSetup: draft => { next = draft; beforeTry = null; ({ setup, level, sideChoice, options } = draft); store(GAME_KEY, setup); store(OPTIONS_KEY, JSON.stringify(options)); },
     onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup }),
@@ -3914,14 +3916,17 @@ function footWords(): string {
 function placeTableWords() {
   const waits = draft.length > 0 || !!draft.chain, block = detail.querySelector('.online-status');
   screen.dataset.words = saveBlocked() ? 'whole' : arrangement ? 'note' : ended || choice.length ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end' : waits ? 'none' : 'turn';
-  screen.dataset.says = !scroll!.looking && !scroll!.open && detail.textContent!.trim() ? 'words' : 'scroll';
+  // A tap on the rival's cards or power is answered on his scroll, not beside your king.
+  // The lowest windows have no room for a rule there.
+  const high = parseFloat(screen.style.getPropertyValue('--t-foe-h')) >= 38;
+  screen.dataset.says = scroll!.looking || scroll!.open || !detail.textContent!.trim() ? 'scroll' : high && shown && shown.side !== player && !ended ? 'theirs' : 'words';
   // Accept, Claim, Check again: the buttons of a notice stand in the foot, where the next step always stands.
   const buttons = block?.querySelectorAll('.online-actions .kd-button').length ?? 0;
   screen.dataset.notice = String(buttons); screen.toggleAttribute('data-loss', !!danger && !ended);
   const words = buttons ? '' : footWords();
   if (footLine.textContent !== words) footLine.textContent = words;
   footLine.hidden = !words;
-  if (screen.dataset.says === 'words') fitWords(reader);
+  if (screen.dataset.says !== 'scroll') fitWords(reader);
 }
 /** Where the words of a puzzle stand (oak/bottom.css): one line alone stands on the middle line of End turn. Undo and End turn take their place as soon as the turn can end. */
 function placeWords() {
@@ -4052,8 +4057,12 @@ function readerModel(looking?: number): ReaderModel {
     const reason = step && !onlineActive && controlReason(game.context, step.before, step.move);
     Object.assign(m, { title: waits ? waits + (stateMarks(game.context, draft.position).check != null ? ', check' : '') : move,
       primary: [line('play-step', reason ? next + ' ' + reason : next)] });
-    if (onTable() && danger && !m.primary[0].textContent) m.primary = [line('play-loss', danger.line)];
-    if (onTable() && step) { m.named = true; m.art = pieceImage(step.before.board[step.move.from] || (step.move.drop ? piece(step.move.drop, player) : step.before.board[step.move.to])); }
+    if (onTable() && danger && !notice) m.primary = [line('play-loss', danger.line)];
+    if (onTable() && step) {
+      // The piece that moves; a mark on an empty square has the picture of its card or power.
+      const mover = step.before.board[step.move.from] || (step.move.drop ? piece(step.move.drop, player) : step.before.board[step.move.to]), by = mover ? undefined : resources.find(item => item.side === player && item.key && item.key === (step.move.via ?? step.move.power));
+      m.named = true; m.art = mover ? pieceImage(mover) : by?.card != null ? cardArt(player, by.card) : by?.subject.kind === 'power' ? powerMark(by.subject.id, true) : undefined;
+    }
   } else if (spotlightIdle()) {
     Object.assign(m, { title: trySpotlight!.hint, primary: [...notices, ...checks] });
   } else if (code && !ended) {

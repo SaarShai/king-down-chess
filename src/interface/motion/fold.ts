@@ -8,9 +8,9 @@ import { STEP } from './times';
 /** How far each card still is from its place. It goes together at once, and comes out one step past its place. */
 export const TOGETHER = [.66, .3, .08], APART = [.74, .4, .14, -.02];
 export interface Spot { x: number; y: number }
-/** The steps of one card, in art pixels. `late`: the cards that lie far from the pile start later, so the hand closes and opens like a fan. */
+/** The steps of one card, in art pixels. `late`: the cards that lie far from the pile start later, so the hand closes and opens like a fan. Going out, a card has its full height already: it stays on its own row and covers no button under it. */
 export const way = (was: Spot, now: Spot, folded: boolean, late: number, u: number) =>
-  [...Array.from({ length: late }, () => 1), ...folded ? TOGETHER : APART].map(part => ({ x: Math.round((was.x - now.x) * part / u), y: Math.round((was.y - now.y) * part / u) }));
+  [...Array.from({ length: late }, () => 1), ...folded ? TOGETHER : APART].map(part => ({ x: Math.round((was.x - now.x) * part / u), y: folded ? Math.round((was.y - now.y) * part / u) : 0 }));
 
 /** `quiet` forgets what the page heard while the old places were read. */
 export function foldCards(screen: HTMLElement, folded: boolean, quiet: () => void): void {

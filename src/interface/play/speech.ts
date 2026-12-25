@@ -18,13 +18,15 @@ const known = new Map<string, string>();
 export function fitWords(reader: HTMLElement) {
   const words = reader.querySelector<HTMLElement>('.play-narrator, .online-status');
   if (!words) { delete reader.dataset.fit; return; }
-  const key = `${innerWidth}x${innerHeight} ${document.fonts.status} ${reader.parentElement?.dataset.notice} ${reader.parentElement?.hasAttribute('data-next')} ${!!words.querySelector('img[src]')} ${words.querySelectorAll('button').length} ${words.textContent}`;
+  const key = `${innerWidth}x${innerHeight} ${document.fonts.status} ${reader.parentElement?.dataset.says} ${reader.parentElement?.dataset.notice} ${reader.parentElement?.hasAttribute('data-next')} ${!!words.querySelector('img[src]')} ${words.querySelectorAll('button').length} ${words.textContent}`;
   const kept = known.get(key);
   if (kept !== undefined) { reader.dataset.fit = kept; return; }
+  // The sign has a larger place for a finger, which counts as width: the words alone are measured. The rods take their part of the height.
+  const copy = words.querySelector<HTMLElement>('.play-narr-copy') ?? words, rods = 2 * parseFloat(getComputedStyle(reader).paddingTop);
   let fit = 0;
   for (; fit < 4; fit++) {
     reader.dataset.fit = String(fit);
-    if (words.scrollHeight <= reader.clientHeight + 1 && words.scrollWidth <= words.clientWidth + 1) break;
+    if (copy.scrollHeight <= reader.clientHeight - rods + 1 && copy.scrollWidth <= copy.clientWidth + 1) break;
   }
   if (known.size > 400) known.clear();
   known.set(key, reader.dataset.fit!);

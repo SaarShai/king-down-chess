@@ -6,6 +6,7 @@
     & .menu-exit > .kd-button { width: auto; min-width: 0; min-height: 56px; margin: 0; padding: 4px 8px; font: 700 min(1.1rem, 19px)/1.1 var(--font-reading); &[data-kind=danger] { color: #ffb29c; } &:only-child { grid-column: 1 / -1; } }
     & .menu-quick { margin-block: 0; }
     & .menu-preferences { margin-top: 4px; }
+    & .menu-names { width: 100%; min-height: 48px; margin-top: 8px; }
     @media (max-height: 560px) { & .menu-exit > .kd-button { min-height: 46px; } }
   }
   /* A sheet of paper: the name, the clip, one line. */
