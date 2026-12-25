@@ -29,6 +29,7 @@
 //   At each step: no write of kingdown.save or the game settings, and no console or page error.
 // Usage: npm run check:browser learn, or npm run build && node tools/verify-learn.mjs [--out <folder>] (default: $TMPDIR/kingdown-learn-shots)
 // PLAYABLE_BROWSER=webkit runs it in WebKit; the default is Playwright's Chromium. The browser is silent (lib/silent.mjs).
+import { guideFromMenu, startBotMatch } from './lib/screen-names.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -454,19 +455,17 @@ try {
       assert.equal((await saveWrites(page)).length, 0, 'an unfinished shot does not write a match');
       assert.equal(await page.evaluate(k => localStorage.getItem(k), KEY), null, 'no unearned progress');
       assert.equal(await sealsStored(page), null, 'no unearned opening puzzle');
-      await page.locator('.home-hero-new').click();
-      // Set up opens New Game. Start game starts a solo game.
-      await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
+      await startBotMatch(page);
       await page.waitForSelector('.play-grid:not([inert])');
       await page.getByRole('button', { name: 'Menu', exact: true }).click();
       await page.locator('dialog.game-menu-dialog[open]').waitFor();
       const menu = page.locator('dialog.game-menu-dialog[open]');
       assert.equal(await menu.getByRole('button', { name: 'Piece names' }).count(), 1);
       assert.equal(await menu.getByRole('button', { name: 'Resign' }).count(), 1);
-      await page.keyboard.press('Escape');
-      await page.getByRole('button', { name: 'Guide', exact: true }).click();
+      await page.keyboard.press('Escape'); await menu.waitFor({ state: 'hidden' });
+      await guideFromMenu(page);
       await page.getByRole('dialog', { name: 'Guide' }).waitFor();
-      note('Home has PLAY and Learn. The board has Guide. Menu has Piece names and Resign.');
+      note('Home has PLAY and Learn. Menu has Guide, Piece names and Resign.');
     }
     await context.close();
   }
@@ -649,8 +648,7 @@ try {
   {
     const { context, page } = await open({ width: 390, height: 844 }, { seed: archerSave });
     await page.goto(`${origin}/`);
-    await page.locator('.home-hero-new').click();
-    await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
+    await startBotMatch(page);
     await gameReady(page);
     for (const action of ['e2', 'e4', 'end']) await step(page, action);
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.moves?.length >= 2);
@@ -802,8 +800,7 @@ try {
       Storage.prototype.setItem = function (k, value) { if (k === 'kingdown.save' && window.__refuseSave) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); return set.call(this, k, value); };
     });
     await page.goto(`${origin}/`);
-    await page.locator('.home-hero-new').click();
-    await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
+    await startBotMatch(page);
     await gameReady(page);
     await page.evaluate(() => { window.__refuseSave = true; });
     // A setting change writes the saved game; the write fails, and the game shows its "cannot save" message.

@@ -11,10 +11,10 @@ import { cutText } from './lib/cut-text.mjs';
 import { pauseClock } from './lib/page-clock.mjs';
 
 const gameScreen = scene => /^(online|solo)-/.test(scene);
-const withPanel = scene => gameScreen(scene) || ['new-game', 'setup-friend'].includes(scene);
+const withPanel = scene => gameScreen(scene) || ['new-game', 'setup-both', 'setup-powers', 'setup-bot', 'setup-clock', 'setup-friend'].includes(scene);
 // home-games, home-results, home-claim: the landscape Home (667x375, 844x390) splits its actions column between the name and the status of a game row.
 const homeRows = scene => ['home-games', 'home-results', 'home-claim'].includes(scene);
-const SIZES = [[320, 568], [360, 640], [390, 844], [667, 375, scene => withPanel(scene) || homeRows(scene)], [568, 320, withPanel], [736, 414, gameScreen], [900, 600, gameScreen], [844, 390, homeRows], [1280, 800]], SCALES = [100, 150];
+const SIZES = [[320, 568], [360, 640], [390, 844], [667, 375, scene => withPanel(scene) || homeRows(scene)], [568, 320, withPanel], [736, 414, gameScreen], [900, 600, gameScreen], [844, 390, homeRows], [718, 937, withPanel], [1280, 800]], SCALES = [100, 150];
 const ROLES = ['button', 'link', 'switch', 'radio', 'checkbox', 'tab', 'menuitem', 'option', 'slider', 'textbox', 'combobox'];
 const SENTINEL = 'kingdown-scene-sentinel';
 const groups = {
@@ -23,7 +23,7 @@ const groups = {
   3: ['1280x800'],
   // The two game-screen sizes: parts 1 and 2 came too near the job's time limit with them. 667x375 joined them:
   // on the runner the 1280x800 cases take far longer, and part 3 used 741 of its 840 seconds with both.
-  4: ['736x414', '900x600', '667x375'],
+  4: ['736x414', '900x600', '667x375', '718x937'],
 };
 const part = process.env.KINGDOWN_CHECK_PART || '';
 if (part && !Object.hasOwn(groups, part)) throw new Error(`Unknown KINGDOWN_CHECK_PART: ${part}`);
@@ -236,7 +236,7 @@ try {
       }
     } finally { await context.close(); }
   }
-  // The result sheet at eight sizes and three text sizes: the outcome, the cause, Rematch and the row stay inside the reader,
+  // The result sheet at eight sizes and three text sizes: the outcome, the cause and every button stay on the screen and cover no square,
   // and a rematch offer keeps the height of the card.
   const sheets = ['solo-win', 'online-loss', 'online-loss-offer'];
   for (const [width, height] of [[320, 568], [360, 640], [390, 844], [568, 320], [844, 390], [1024, 768], [1280, 800], [1440, 900]]) for (const scale of [100, 150, 200]) {
@@ -250,11 +250,13 @@ try {
       try {
         await openScene(page, scene);
         const sheet = await page.evaluate(() => {
-          const edge = document.querySelector('.play-reader').getBoundingClientRect(), out = [];
+          const board = document.querySelector('.play-grid').getBoundingClientRect(), out = [], full = document.documentElement.style.fontSize === '';
           for (const node of document.querySelectorAll('.play-result-body h3, .play-result-cause, .play-result-actions button')) {
             const box = node.getBoundingClientRect(), name = `"${node.textContent.trim().slice(0, 20)}"`;
             if (!node.checkVisibility({ visibilityProperty: true })) out.push(`${name} is hidden`);
-            else if (box.top < edge.top - 1 || box.bottom > edge.bottom + 1 || box.left < edge.left - 1 || box.right > edge.right + 1) out.push(`${name} leaves the reader`);
+            else if (box.top < -1 || box.bottom > innerHeight + 1 || box.left < -1 || box.right > innerWidth + 1) out.push(`${name} leaves the screen`);
+            // The board keeps its colours and every square stays in sight. A larger text size may lay its paper over the board.
+            else if (full && box.top < board.bottom - 1 && box.bottom > board.top + 1 && box.left < board.right - 1 && box.right > board.left + 1) out.push(`${name} covers a square`);
           }
           return { out, height: Math.round(document.querySelector('.play-result').getBoundingClientRect().height) };
         });
@@ -511,7 +513,7 @@ function coveredCards() {
 function foldFaults(full) {
   const out = [], range = document.createRange(), items = [];
   const name = node => [node.localName, ...node.classList].join('.');
-  const areas = ['.play-reader', ...(innerWidth > innerHeight && innerWidth < 1000 ? ['dialog.new-game-panel[open] .setup-controls'] : [])].join(', ');
+  const areas = ['.play-reader', '.play-result', '.home-choice', ...(innerWidth > innerHeight && innerWidth < 1000 ? ['dialog.new-game-panel[open] .setup-controls'] : [])].join(', ');
   for (const reader of document.querySelectorAll(areas)) {
     if (reader.closest('[inert]') || !reader.checkVisibility({ visibilityProperty: true })) continue;
     for (const control of reader.querySelectorAll('button, a[href]')) {

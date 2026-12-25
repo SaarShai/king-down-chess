@@ -2,6 +2,7 @@
  * seat with an account. Real emitted website and compiled server on the disposable test database. A loopback account
  * server answers the provider sign-in (a controlled WebKit page cannot use Playwright routes as its auth server).
  * No provider, production or other external request. Runs at 390x844 and 1280x800 on the browser in PLAYABLE_BROWSER. */
+import { LOOK_BACK } from './lib/screen-names.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -199,15 +200,16 @@ try {
       if (!reader || !detail || !line) return { missing: true };
       const box = node => { const r = node.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
       const r = box(reader), edge = reader.getBoundingClientRect();
-      // The words stand under the scroll of moves and beside the buttons: they cover neither the board, nor the scroll, nor a control.
-      const covered = [...document.querySelectorAll('.play-board, .match-scroll, .play-own button, .play-turn button')].filter(node => {
+      // Your scroll shows your last move or the words, never both at once. The words cover neither the board nor a control.
+      const scroll = document.querySelector('.match-scroll'), both = !!scroll?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && detail.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && detail.getClientRects().length > 0;
+      const covered = [...document.querySelectorAll('.play-board, .play-own button, .play-turn button')].filter(node => {
         const other = node.getBoundingClientRect();
         return node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && Math.min(edge.right, other.right) - Math.max(edge.left, other.left) > 1 && Math.min(edge.bottom, other.bottom) - Math.max(edge.top, other.top) > 1;
       }).map(node => node.className);
       const leaves = [...detail.querySelectorAll('*')].filter(node => !node.children.length && node.textContent.trim() && node.getClientRects().length)
         .map(node => ({ text: node.textContent.trim().slice(0, 40), ...box(node) }));
       const text = line.querySelector('p'), cut = !!text && text.scrollWidth > text.clientWidth + 1;
-      const out = { reader: r, covered, screen: innerHeight, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
+      const out = { reader: r, both, covered, screen: innerHeight, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
         overflow: detail.scrollHeight - detail.clientHeight, outside: leaves.filter(leaf => leaf.top < r.top - 1 || leaf.bottom > r.bottom + 1),
         buttons: Math.max(0, ...[...detail.querySelectorAll('.kd-button')].map(node => box(node).bottom)) };
       return out;
@@ -223,6 +225,7 @@ try {
       assert(got.reader.bottom <= got.screen, `${at}: the reader ends on the screen`);
       assert.deepEqual(got.covered, [], `${at}: the reader covers nothing`);
     }
+    assert(!got.both, `${at}: only one of your last move and the words shows`);
     assert(got.overflow <= 1, `${at}: the detail shows all its words`);
     assert.deepEqual(got.outside, [], `${at}: each text of the detail lies in the reader`);
   }
@@ -475,7 +478,7 @@ try {
     assert.equal((await http(guest, '/api/guest', undefined, 409)).code, 'SEAT_CLAIMED', 'The old key is refused');
     assert.equal((await http(guest, `/api/games/${game.id}`, undefined, 409)).code, 'SEAT_CLAIMED');
     row.third = await boardMove(page, game.id, () => http(C, `/api/games/${game.id}`));
-    // The result card of the person game: main's plates, with Challenge a friend in the slot of New game.
+    // The result card of the person game: main's plates, with Challenge a friend in the slot of the one offer.
     {
       const view = await http(A, `/api/games/${game.id}`);
       await http(A, `/api/games/${game.id}/commands`, { command_id: randomUUID(), expected_revision: view.revision, action: { type: 'resign' } });
@@ -483,7 +486,7 @@ try {
       await actions.waitFor();
       await page.locator('.play-result-actions [data-guest="challenge"]:not(.motion-copy)').waitFor(); // a copy of each button moves in first (motion)
       const labels = await actions.locator('button:not(.motion-copy) [data-button-label]').allTextContents();
-      assert.deepEqual(labels, ['Rematch', 'Home', 'Review game', 'Challenge a friend']);
+      assert.deepEqual(labels, ['Rematch', 'Home', LOOK_BACK, 'Challenge a friend']);
       row.result_plates = labels;
       await shot(page, `guest-result-card-${viewport.name}`);
       await page.getByRole('button', { name: 'Menu', exact: true }).click();

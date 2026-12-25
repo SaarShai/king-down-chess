@@ -6,6 +6,7 @@ import { build } from 'esbuild';
 import sharp from 'sharp';
 import { assertNoErrors, env, launch, trapErrors } from './lib/checks.mjs';
 import { checkBodies } from './lib/king-art.mjs';
+import { AGAIN, choice, CUSTOM_NEW_GAME, done, isOn, NEW_MATCH_ITEM, pickKing, pickLevel, plate, play, RETURNING, returning, showSetup, tile, turn } from './lib/screen-names.mjs';
 
 const { outputFiles: [copy] } = await build({
   stdin: {
@@ -78,18 +79,17 @@ async function signedIn(context, invites, redeem, polls = {}) {
 // the app has handled the late invite reply: only that reply can remove the invite row. The route must wait for the
 // Back. `preload` starts a local game first, so a faulty local start fails at once instead of after a slow import.
 // `reopen` presses New game again while the Back is held: the panel waits, and the game route goes first.
-// The New Game control of Home: below Play on a fresh Home, "New game" below the games of a saved or signed-in player.
-const NEW_GAME = '.home-hero-new, .home-side-new';
-const openSetup = page => page.locator('.play-home').locator(NEW_GAME).locator('visible=true').first();
-// Play starts the default Bot game in one tap (DESIGN.md); New game opens the panel, and Start game starts its game.
+// The sheet of a match opens from the Friend door. With ?custom=1 New game opens it for a match against the Bot too.
+const CUSTOM = `${NEXT}?custom=1`;
+const openSetup = page => page.locator('.play-home').locator(CUSTOM_NEW_GAME).locator('visible=true').first();
+const friendDoor = page => page.locator('.play-home').getByRole('button', { name: 'Play a friend', exact: true });
+// Play starts the match that Home shows (DESIGN.md).
 const QUICK = '.play-home .home-quick';
-const startFromPanel = async page => { await openSetup(page).click(); await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: homeText.startGame, exact: true }).click(); };
-// Against the Bot, the clock, Powers and Cards share one shut fold (setup-table.ts). A friend's game has no fold: its first-visit
-// control enables the options it reveals.
+const startMatch = async page => { await showSetup(page); await play(page).click(); };
+// With ?custom=1 the clock, Powers and Cards share one shut fold (setup-table.ts). A friend's game has no fold.
 const FOLD = '.setup-options:not([hidden])';
 const unfold = async setup => {
   await setup.page().waitForTimeout(550); // the same place within 500 ms is a double tap (double-hit.ts)
-  const fold = setup.locator('[data-focus="fold"]'); if (await fold.count()) return fold.click();
   const options = setup.locator(FOLD); if (await options.count() && !await options.evaluate(node => node.open)) await options.locator(':scope > summary').click();
 };
 /** Learn is the one door of Home to the Guide: Home, Learn, then a section. */
@@ -140,7 +140,7 @@ async function panelRace(page, context, check, action, game, { preload = false, 
   const invites = [{ ...invite('i1', 'ada'), game_id: game }], polls = {};
   let release; const held = new Promise(done => { release = done; });
   await signedIn(context, invites, async json => { await held; invites.length = 0; return json({ game_id: game, revision: 1, status: 'setup', seat: 0, kind: 'person', action: 'wait', deadline_at: null }); }, polls);
-  await page.goto(NEXT); await page.waitForSelector('.home-invite-row');
+  await page.goto(CUSTOM); await page.waitForSelector('.home-invite-row');
   const newGame = () => openSetup(page), panel = page.locator('dialog.new-game-panel');
   if (preload) {
     await newGame().click(); await page.waitForSelector('dialog.new-game-panel[open]');
@@ -210,9 +210,11 @@ const cases = {
   async code_fault(page, context, check) {
     const pattern = /\/assets\/board-api-[\w-]+\.js$/;
     await context.route(pattern, r => r.abort());
-    // Home has two ways into a game: Play, and Start game in the New game panel. Each one shows the fault.
-    for (const [way, press] of [['Play', () => page.locator(QUICK).click()], ['Start game', () => startFromPanel(page)]]) {
-      await page.goto(NEXT); await press();
+    // Play has two ways into a game: the first exercise, and the match that Home shows. Each one shows the fault.
+    for (const [way, press] of [['the first Play', () => page.locator(QUICK).click()], ['Play', () => startMatch(page)]]) {
+      await page.goto(NEXT);
+      if (way === 'Play') { await page.evaluate(marks => { for (const [key, value] of Object.entries(marks)) localStorage.setItem(key, value); }, RETURNING); await page.reload(); }
+      await press();
       await page.waitForFunction(() => document.querySelector('body > .kd-sr')?.textContent.includes('The board cannot load.'));
       check(await page.locator('.home-load-fault').isVisible(), `${way}: the board-code fault has a visible line`);
       check(await page.locator('.home-load-fault').textContent().catch(() => '') === text.loadFailed, `${way}: the visible line names the safe step`);
@@ -220,7 +222,7 @@ const cases = {
       check(await page.locator(QUICK).getAttribute('aria-busy') !== 'true', `${way}: Play takes a new press after the fault`);
     }
     await shot(page, 'code-fault');
-    await context.unroute(pattern); await startFromPanel(page); await ready(page);
+    await context.unroute(pattern); await startMatch(page); await ready(page);
     check(await page.locator('.home-load-fault').count() === 0, 'a new press clears the fault and opens the game');
     // A reload on an open result card: Home opens when the board code cannot load.
     await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
@@ -351,7 +353,7 @@ const cases = {
     await page.waitForTimeout(250);
     check(await page.locator('.home-army-block').count() === 0, 'the removed next-army block stays absent');
     // The piece pool is a customizer: New Game shows More options only with ?custom=1 (customSetupEnabled, new-game.ts).
-    await page.goto(`${NEXT}?custom=1`); await openSetup(page).click(); await unfold(page.locator('dialog.new-game-panel[open]'));
+    await page.goto(CUSTOM); await openSetup(page).click(); await unfold(page.locator('dialog.new-game-panel[open]'));
     await page.getByRole('button', { name: panelText.more, exact: true }).click();
     await page.getByRole('radio', { name: panelText.pool, exact: true }).click();
     check(await page.locator('.pool-row').evaluateAll(rows => rows.length === 15 && rows.every(row => row.textContent.trim())), 'each piece option keeps its name when art fails');
@@ -368,7 +370,7 @@ const cases = {
       await settled();
       const bad = await page.evaluate(reach => {
         window.scrollTo(0, 0);
-        const shown = [...document.querySelectorAll('.home-start .kd-button, .home-start .home-card, .home-topbar .kd-button, .home-topbar-modes .kd-button')].filter(n => n.checkVisibility({ visibilityProperty: true }) && n.getClientRects().length);
+        const shown = [...document.querySelectorAll('.home-start .kd-button, .home-start .home-card, .home-tile, .home-plate, .home-topbar .kd-button, .home-topbar-modes .kd-button')].filter(n => n.checkVisibility({ visibilityProperty: true }) && n.getClientRects().length);
         const box = n => n.getBoundingClientRect(), name = n => n.getAttribute('aria-label') ?? n.textContent.trim().slice(0, 30), end = reach ? Math.max(innerHeight, document.documentElement.scrollHeight) : innerHeight;
         const cut = shown.filter(n => { const r = box(n); return r.height < 44 || r.width < 44 || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > end; });
         const over = shown.flatMap((a, i) => shown.slice(i + 1).filter(b => { const r = box(a), s = box(b); return r.left < s.right - 1 && s.left < r.right - 1 && r.top < s.bottom - 1 && s.top < r.bottom - 1; }).map(b => `${name(a)} on ${name(b)}`));
@@ -413,6 +415,13 @@ const cases = {
     check(await page.evaluate(() => !!document.activeElement?.closest('.home-topbar')), 'the utilities come before the title');
     await page.locator('.play-home h1').focus(); await page.keyboard.press('Tab');
     check(await page.evaluate(() => !!document.activeElement?.matches('.home-quick')), 'the first Tab after the title goes to Play');
+    // A match later the two plates and the three tiles stand there too.
+    await page.evaluate(marks => { for (const [key, value] of Object.entries(marks)) localStorage.setItem(key, value); }, RETURNING);
+    await page.reload(); await tile(page, 'powers').waitFor(); await page.waitForSelector('.title-valley[data-sky]', { state: 'attached' }); await page.waitForTimeout(300);
+    await controls('returning'); await heads('returning'); await shot(page, 'home-wide-returning');
+    await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+    await controls('returning, 150% text', { reach: true });
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     if (size !== '1280x720' && size !== '1920x1080') return;
     // Both sides of each layout edge (title/opening.css, title/cover.css): the picture file, the tall window, the wide
     // window, and the two short windows.
@@ -495,54 +504,43 @@ const cases = {
     }
   },
   async panel(page, context, check) {
-    await page.goto(NEXT); await page.waitForSelector('.play-home');
-    const before = await saved(page), setup = page.locator('dialog.new-game-panel[open]');
-    // The choices of the panel: both kings, the difficulty, and what the fold says is on.
-    const words = async () => [...await setup.locator('.setup-seat-copy strong').allTextContents(), await setup.getByRole('radiogroup', { name: 'Difficulty', exact: true }).getByRole('radio', { checked: true }).textContent(),
-      await setup.locator(`${FOLD} > summary > :nth-child(2)`).textContent()].join(', ');
-    await openSetup(page).click();
-    const choices = await words();
-    check(await page.getByRole('radiogroup', { name: homeText.side, exact: true }).count() === 0, 'New Game has no side choice');
-    check(await page.getByRole('button', { name: panelText.more, exact: true }).count() === 0, 'New Game has no More options sheet');
-    // One fold holds the clock, Powers and Cards: shut and off on a first visit.
-    const fold = setup.locator(FOLD), title = fold.locator(':scope > summary');
-    check(await fold.count() === 1 && !await fold.evaluate(node => node.open) && await page.getByRole('switch').count() === 0, 'a first visit keeps the clock, Powers and Cards in one shut fold');
-    check((await title.innerText()).replace(/\s+/g, ' ').trim() === 'Clock, powers and cards Off', `the fold says that all three are off: ${await title.innerText()}`);
-    check(await title.evaluate(node => node.getBoundingClientRect().height >= 44), 'the fold is a 44 px target');
-    await shot(page, 'panel');
-    await title.click();
-    for (const name of ['Powers', 'Cards']) {
-      check(await page.getByRole('switch', { name, exact: true, checked: false }).count() === 1, `the open fold shows ${name}, off`);
-      await page.getByRole('switch', { name, exact: true }).click();
-      check(await page.getByRole('switch', { name, exact: true, checked: true }).count() === 1, `one press enables ${name}`);
+    // The choices of a match against the Bot stand on Home (owner, 25 December): two plates, two switches that move alone, the clock and Play.
+    await returning(context);
+    await page.goto(NEXT); await showSetup(page);
+    const before = await saved(page), start = page.locator('.play-home'), { width, height } = page.viewportSize();
+    check(await page.locator('dialog[open]').count() === 0, 'the choices open no sheet');
+    check(await page.getByRole('radiogroup', { name: homeText.side, exact: true }).count() === 0, 'Home has no side choice');
+    check(await start.getByRole('button', { name: panelText.more, exact: true }).count() === 0, 'Home has no More options sheet');
+    const parts = async label => {
+      const bad = await start.locator('.home-tile, .home-plate, .home-quick').evaluateAll(nodes => nodes.flatMap(node => { const r = node.getBoundingClientRect(), name = node.getAttribute('aria-label') ?? node.textContent.trim();
+        return [...!node.checkVisibility({ visibilityProperty: true }) ? [`${name} is hidden`] : [], ...r.width < 44 || r.height < 44 ? [`${name} ${Math.round(r.width)}x${Math.round(r.height)}`] : [], ...r.left < 0 || r.right > innerWidth ? [`${name} is cut at the side`] : [], ...node.scrollWidth > node.clientWidth + 1 ? [`${name} has a cut word`] : []]; }));
+      check(!bad.length && await start.locator('.home-tile:visible').count() === 3 && await start.locator('.home-plate:visible').count() === 2, `${label}: two plates, three tiles and Play show whole: ${bad.join(' | ')}`);
+    };
+    // Nothing on Home moves when a switch moves: the thumb finds Play and the doors where they were.
+    const places = () => start.locator('.home-quick, .home-tile, .home-plate, .home-friend, .home-daily-btn, .home-learn').evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }).join(' '));
+    const states = async () => `${await isOn(page, 'powers')},${await isOn(page, 'cards')}`;
+    check(await states() === 'false,false', `both switches are off at first: ${await states()}`);
+    await parts('off'); await shot(page, 'panel');
+    const still = await places();
+    for (const [name, want] of [['powers', 'true,false'], ['cards', 'true,true'], ['powers', 'false,true'], ['powers', 'true,true']]) {
+      await tile(page, name).click();
+      check(await states() === want, `${name} changes only itself: ${await states()}`);
+      check(await places() === still, `${name}: nothing on Home moves: ${still} then ${await places()}`);
     }
-    check((await title.innerText()).replace(/\s+/g, ' ').trim() === 'Clock, powers and cards', `the fold names what is on: ${await title.innerText()}`);
-    check(await words() !== choices, 'the open panel shows the new choices');
-    await shot(page, 'panel-both');
-    const { width, height } = page.viewportSize();
-    if (width < height && height >= 568) {
-      check(await page.locator('.setup-body').evaluate(body => body.scrollWidth <= body.clientWidth || getComputedStyle(body).overflowX === 'hidden'), 'setup cannot drift sideways');
-      // The open fold can make the body longer than a short phone: then it scrolls down, and each part comes whole between the header and Start.
-      const cut = await page.locator('.setup-body').evaluate(body => {
-        const frame = body.getBoundingClientRect(), was = body.scrollTop;
-        const items = [...body.querySelectorAll('.setup-figure, .setup-feature [role="switch"]')];
-        const bad = items.filter(item => {
-          item.scrollIntoView({ block: 'nearest' });
-          const { top, bottom } = item.getBoundingClientRect();
-          return top < frame.top - 1 || bottom > frame.bottom + 1;
-        }).length;
-        body.scrollTop = was;
-        return items.length === 4 ? bad : `${items.length} parts`;
-      });
-      check(cut === 0, `both kings and both switches come whole below the header: ${cut}`);
+    await parts('both on'); await shot(page, 'panel-both');
+    if (width < height) check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Home cannot drift sideways');
+    // The page of a plate and of the clock open inside the wood, each with its Done in sight.
+    for (const [name, open] of [['your king', () => plate(page, 'own')], ['the Bot', () => plate(page, 'other')], ['the clock', () => tile(page, 'clock')]]) {
+      await open().click(); await choice(page).waitFor();
+      check(await done(page).evaluate(node => { const r = node.getBoundingClientRect(); return r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.bottom <= Math.max(innerHeight, document.documentElement.scrollHeight); }), `${name}: Done is a whole target`);
+      check(await choice(page).evaluate(node => node.scrollWidth <= node.clientWidth + 1), `${name}: the page is not cut at the side`);
+      await shot(page, `choice-${name.split(' ').at(-1)}`);
+      await page.keyboard.press('Escape'); await choice(page).waitFor({ state: 'hidden' });
     }
-    await page.getByRole('button', { name: backHome(), exact: true }).click();
-    await page.waitForFunction(() => !history.state?.layer);
-    check(await saved(page) === before, 'Close keeps the save');
-    await shot(page, 'panel-closed');
-    // Home shows no line of the next game (owner, 2026-12-04): the panel shows the same choices when it opens again.
-    await openSetup(page).click();
-    check(/, Off$/.test(choices) && await words() === choices, `Close with no Start keeps the choices of the next game: ${choices}, then ${await words()}`);
+    const words = await start.locator('.home-tile, .home-plate').allInnerTexts();
+    check(await saved(page) === before, 'a choice writes no save');
+    await page.reload(); await showSetup(page);
+    check(await states() === 'true,true' && (await start.locator('.home-tile, .home-plate').allInnerTexts()).join() === words.join(), `the choices of the next match stay: ${words.join(' | ')}`);
   },
   async friend_side(page, context, check) {
     // A friend game (the Friend button of Home): the friend starts as White (KD-2026-12-19-FRIEND-FIRST), so each seat names
@@ -550,8 +548,16 @@ const cases = {
     await page.goto(NEXT); await page.waitForSelector('.play-home');
     await page.getByRole('button', { name: 'Play a friend', exact: true }).click();
     const setup = page.locator('dialog.new-game-panel[open]');
-    await setup.getByRole('radio', { name: 'Friend', exact: true, checked: true }).waitFor();
-    await unfold(setup);
+    await setup.getByRole('button', { name: panelText.inviteLink, exact: true }).waitFor();
+    check(await setup.getByRole('radio', { name: /^(?:Bot|Friend)$/ }).count() === 0, 'the sheet of a friend has no choice of the opponent');
+    check(await setup.getByRole('switch', { name: /^(?:Powers|Cards)$/ }).evaluateAll(nodes => nodes.length === 2 && nodes.every(node => node.checkVisibility())), 'both switches are in sight, with no fold and no button for two choices');
+    // No part of the sheet is cut at its side: a body that only hides what is too wide would hide a name or a switch.
+    const { width, height } = page.viewportSize();
+    if (width < height && height >= 568) {
+      const cut = await setup.locator('.setup-body').evaluate(body => { const frame = body.getBoundingClientRect(); return [...body.querySelectorAll('button, [role="switch"], .setup-figure, .setup-seat-copy, p')].filter(node => node.checkVisibility() && node.getClientRects().length)
+        .filter(node => { const r = node.getBoundingClientRect(); return r.left < frame.left - 1 || r.right > frame.right + 1; }).map(node => node.getAttribute('aria-label') ?? node.className); });
+      check(!cut.length, `setup cannot drift sideways, and nothing is cut at its side: ${cut.join(', ')}`);
+    }
     for (const name of ['Powers', text.cards]) {
       const toggle = setup.getByRole('switch', { name, exact: true });
       if (await toggle.getAttribute('aria-checked') === 'true') await toggle.click();
@@ -586,7 +592,7 @@ const cases = {
   async seat_tint(page, context, check) {
     // A known king has a quiet house tint only with Powers on. The Bot seat shows its random king (setup-table.ts), so both
     // seats have a tint. The tint changes in 180 ms (friend_side: reduced motion has none).
-    await page.goto(NEXT); await page.waitForSelector('.play-home');
+    await page.goto(CUSTOM); await page.waitForSelector('.play-home');
     await openSetup(page).click();
     const setup = page.locator('dialog.new-game-panel[open]'), powers = setup.getByRole('switch', { name: 'Powers', exact: true });
     await unfold(setup);
@@ -603,45 +609,50 @@ const cases = {
     check(await seatTints(setup) === ',', 'Powers off removes the tint');
   },
   async panel_refresh(page, context, check) {
-    // A signed-in player opens New game; a new invite arrives through the home poll and redraws Play. The open panel,
-    // its draft choice and the focus stay.
+    // A signed-in player opens the sheet of a match with a friend; a new invite arrives through the home poll and redraws Play.
+    // The open sheet, its draft choice and the focus stay.
     const invites = [invite('i1', 'ada')];
     await signedIn(context, invites);
     await page.goto(NEXT); await page.waitForSelector('.home-invite-row');
     const scene = await page.locator('.play-home .title-valley').elementHandle(), brand = await page.locator('.play-home .horizon').elementHandle();
-    const opener = openSetup(page), openerClass = await opener.evaluate(node => node.classList.contains('home-hero-new') ? 'home-hero-new' : 'home-side-new');
-    await opener.click(); await page.waitForSelector('dialog.new-game-panel[open]');
-    const level = page.getByRole('radiogroup', { name: 'Difficulty', exact: true });
-    await level.getByRole('radio', { name: text.club, exact: true }).click();
+    await friendDoor(page).click(); await page.waitForSelector('dialog.new-game-panel[open]');
+    const powers = page.locator('dialog.new-game-panel').getByRole('switch', { name: 'Powers', exact: true }), was = await powers.getAttribute('aria-checked');
+    await powers.click();
     invites.push(invite('i2', 'bo'));
     const refreshed = await page.waitForFunction(() => document.querySelectorAll('.home-invite-row').length === 2, null, { timeout: 15000 }).then(() => true, () => false);
     check(refreshed, 'a new invite redraws Play while the panel is open');
     check(await scene.evaluate(node => node === document.querySelector('.play-home .title-valley')) && await brand.evaluate(node => node === document.querySelector('.play-home .horizon')), 'the Home painting and title stay in place after the refresh');
     check(await page.locator('dialog.new-game-panel[open]').count() === 1, 'the panel stays open after the refresh');
-    check(await level.getByRole('radio', { name: text.club, exact: true }).getAttribute('aria-checked') === 'true', 'the draft choice stays after the refresh');
+    check(await powers.getAttribute('aria-checked') !== was, 'the draft choice stays after the refresh');
     check(await page.evaluate(() => !!document.activeElement?.closest('dialog.new-game-panel')), 'the focus stays in the panel after the refresh');
     await shot(page, 'panel-refresh');
     if (await page.locator('dialog.new-game-panel[open]').count()) {
       await page.locator('dialog.new-game-panel').getByRole('button', { name: backHome(), exact: true }).click();
       await page.waitForFunction(() => !history.state?.layer);
-      const back = await page.waitForFunction(name => document.activeElement?.classList.contains(name) && document.activeElement.isConnected, openerClass, { timeout: 3000 }).then(() => true, () => false);
-      check(back, 'Close returns the focus to New game on the redrawn Play');
+      check(await page.waitForFunction(() => document.activeElement?.matches('.play-home .home-friend')).then(() => true, () => false), 'Close returns the focus to the Friend door on the redrawn Play');
     }
+    // The choices on Home stay too when the next invite arrives.
+    await showSetup(page); await turn(page, 'powers', !await isOn(page, 'powers')); await pickLevel(page, text.club);
+    const words = () => page.locator('.play-home').locator('.home-tile, .home-plate').allInnerTexts(), chosen = (await words()).join();
+    invites.push(invite('i3', 'cy'));
+    await page.waitForResponse(reply => new URL(reply.url()).pathname === '/api/me/games', { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(400);
+    check(await tile(page, 'powers').isVisible() && (await words()).join() === chosen, `the switches, the kings and the level stay on Home after a refresh: ${chosen} then ${await words()}`);
   },
   async panel_first_invite(page, context, check) {
     // No games: Play shows the large Play button. The first invite redraws Play while the panel is open.
     const invites = [];
     await signedIn(context, invites);
-    await page.goto(NEXT); await openSetup(page).click(); await page.waitForSelector('dialog.new-game-panel[open]');
+    await page.goto(NEXT); await friendDoor(page).click(); await page.waitForSelector('dialog.new-game-panel[open]');
     invites.push(invite('i1', 'ada'));
     check(await page.waitForSelector('.home-invite-row', { timeout: 15000 }).then(() => true, () => false), 'the first invite redraws Play while the panel is open');
     check(await page.locator('dialog.new-game-panel[open]').count() === 1, 'the panel stays open after the first invite');
     await page.locator('dialog.new-game-panel').getByRole('button', { name: backHome(), exact: true }).click();
-    const back = await page.waitForFunction(control => { const a = document.activeElement; return !!a?.matches(control) && a.isConnected && a.getClientRects().length > 0; }, NEW_GAME, { timeout: 3000 }).then(() => true, () => false);
-    check(back, 'Close returns the focus to the visible New game on the redrawn Play');
+    const back = await page.waitForFunction(control => { const a = document.activeElement; return !!a?.matches(control) && a.isConnected && a.getClientRects().length > 0; }, '.play-home .home-friend', { timeout: 3000 }).then(() => true, () => false);
+    check(back, 'Close returns the focus to the visible Friend door on the redrawn Play');
   },
   async panel_accept(page, context, check) {
-    // Accept, then open New game before the reply. The reply opens the online game: the panel closes, and its history
+    // Accept, then open the sheet of a friend before the reply. The reply opens the online game: the panel closes, and its history
     // entry becomes the game, so Back returns to Play.
     const invites = [invite('i1', 'ada')], game = '00000000-0000-4000-8000-000000000001';
     let release; const held = new Promise(done => { release = done; });
@@ -649,7 +660,7 @@ const cases = {
     await page.goto(NEXT); await page.waitForSelector('.home-invite-row');
     const start = await page.evaluate(() => history.length);
     await page.getByRole('button', { name: 'Accept', exact: true }).click();
-    await openSetup(page).click(); await page.waitForSelector('dialog.new-game-panel[open]');
+    await friendDoor(page).click(); await page.waitForSelector('dialog.new-game-panel[open]');
     release();
     check(await page.waitForFunction(id => location.hash === `#online=${id}`, game).then(() => true, () => false), 'the late reply opens the online game');
     check(await page.waitForFunction(() => !document.querySelector('dialog.new-game-panel')).then(() => true, () => false), 'the panel leaves with the route change');
@@ -668,8 +679,8 @@ const cases = {
     await panelRace(page, context, check, homeText.startGame, '00000000-0000-4000-8000-000000000003', { preload: true });
   },
   async panel_double_reopen(page, context, check) {
-    // Close, then New game twice before the Back lands: one panel opens after the Back, with one history entry.
-    await page.goto(NEXT); await openSetup(page).waitFor();
+    // Close, then the Friend door twice before the Back lands: one panel opens after the Back, with one history entry.
+    await page.goto(NEXT); await friendDoor(page).waitFor();
     await page.evaluate(() => {
       const back = history.back.bind(history); window.kdBacks = []; history.back = () => { window.kdBacks.push(back); };
       if (window.navigation) {
@@ -680,7 +691,7 @@ const cases = {
         };
       }
     });
-    const start = await page.evaluate(() => history.length), change = openSetup(page), panel = page.locator('dialog.new-game-panel');
+    const start = await page.evaluate(() => history.length), change = friendDoor(page), panel = page.locator('dialog.new-game-panel');
     await change.click(); await page.waitForSelector('dialog.new-game-panel[open]');
     await panel.getByRole('button', { name: backHome(), exact: true }).click();
     check(await page.waitForFunction(() => window.kdBacks.length === 1).then(() => true, () => false), 'the Back of Close is held');
@@ -774,7 +785,7 @@ const cases = {
   },
   async home_piece_close(page, context, check) {
     // The card pool editor is a customizer (?custom=1); the default New Game shows the card gallery.
-    await page.goto(`${NEXT}?custom=1`); await openSetup(page).click(); await unfold(page.locator('dialog.new-game-panel[open]'));
+    await page.goto(CUSTOM); await openSetup(page).click(); await unfold(page.locator('dialog.new-game-panel[open]'));
     const preview = page.getByRole('button', { name: 'Edit cards', exact: true });
     await preview.press('Enter');
     // Cards are off at first, and the pool is then the fair band. The popup switch turns cards on with the full deal pool.
@@ -797,7 +808,8 @@ const cases = {
     let release; const held = new Promise(done => { release = done; }), blocks = [];
     await page.route('**/api/blocks', async route => { blocks.push(route.request().postDataJSON()); await held; return route.fulfill({ json: { blocked: true } }); });
     await openOnline(page, context, answer);
-    await page.locator('.online-status .online-actions .kd-button', { hasText: 'Decline draw' }).waitFor();
+    const decline = page.locator('.play-game').getByRole('button', { name: /^Decline(?: draw)?$/ });
+    await decline.waitFor();
     check(await page.locator('.play-game[data-online-action="true"]').count() === 1, 'a draw offer sets the mark');
     const before = await handTop(page);
     if (portrait) check(await noticeWhole(page), 'the draw offer and its controls show whole');
@@ -808,7 +820,7 @@ const cases = {
     check(reading === before, `the hand stays in place under a piece reader (${before} then ${reading})`);
     await shot(page, 'draw-offer-piece');
     await page.locator('.play-square[data-square="6"]').click();
-    await page.locator('.online-status .online-actions .kd-button', { hasText: 'Decline draw' }).waitFor();
+    await decline.waitFor();
     check(await handTop(page) === before, 'the hand stays in place when the reader closes');
     // A card opens beside the offer: the hand stays, and a tap in the middle of the next card still reaches that card.
     const cards = page.locator('.play-hand > .play-card:not([aria-disabled="true"])');
@@ -819,7 +831,7 @@ const cases = {
       check(await handTop(page) === before, 'the hand stays in place under an open card');
     }
     await page.keyboard.press('Escape');
-    await page.locator('.online-status .online-actions .kd-button', { hasText: 'Decline draw' }).waitFor();
+    await decline.waitFor();
     if (size === '390x844') {
       await page.getByRole('button', { name: text.menu, exact: true }).click();
       const control = page.locator('dialog.game-menu-dialog[open] .online-menu-actions .kd-button').last();
@@ -852,7 +864,8 @@ const cases = {
     await second.close();
   },
   async menu(page, context, check, size) {
-    await page.goto(NEXT); await startFromPanel(page); await ready(page);
+    await returning(context);
+    await page.goto(NEXT); await startMatch(page); await ready(page);
     const before = await saved(page);
     await page.getByRole('button', { name: text.menu, exact: true }).click();
     // The game actions come first: the settings open below them.
@@ -872,7 +885,11 @@ const cases = {
     await page.waitForTimeout(200); await shot(page, 'safe-menu');
     await page.getByRole('button', { name: text.homeLabel, exact: true }).click(); await page.waitForSelector('.play-home');
     check(sameSave(await saved(page), before), 'an immediate Menu exit keeps the save');
-    await startFromPanel(page); await ready(page);
+    await startMatch(page); await ready(page);
+    // New match in the menu leads to the choices on Home, and the saved match stays until Play asks.
+    await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: NEW_MATCH_ITEM, exact: true }).click();
+    check(await tile(page, 'powers').waitFor().then(() => true, () => false), 'New match in Menu shows the switches of Home');
+    await startMatch(page); await ready(page);
     await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
     await page.locator('dialog[open]').getByRole('button', { name: text.resign, exact: true }).click();
     await page.waitForSelector('.play-result', { state: 'attached' });
@@ -888,13 +905,13 @@ const cases = {
       return { ...snapshot(new DraftTurn(game), resigned, player, 125000), skill: 'casual', sound: true, pace: 'normal', gameAt: 500 };
     };
     const MATE = '7k/6pp/8/8/8/R7/8/6K1 w - - 0 1', KEY = 'kingdown.result';
-    // The card names the winner as the painted rival at the table: the king of the Bot's side (crown/court.ts).
+    // The scroll above the board says You win or You lose (owner, 25 December), and the reason below it.
     const ends = [
       ['win', ended(MATE, [['a3', 'a8']]), 'You win', 'Your Rook gave checkmate on move 1.'],
-      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'Spirit King wins', 'The Rook gave checkmate on move 1.'],
+      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'You lose', 'The Rook gave checkmate on move 1.'],
       ['draw', ended('k7/8/8/8/8/8/1p6/K7 w - - 0 1', [['a1', 'b2']]), 'Draw', 'Neither side can checkmate.'],
-      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'Shadow King wins', 'You resigned.'],
-      ['resign before a move', ended(null, [], { resigned: 0 }), 'Shadow King wins', 'You resigned.'],
+      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'You lose', 'You resigned.'],
+      ['resign before a move', ended(null, [], { resigned: 0 }), 'You lose', 'You resigned.'],
     ];
     const markOf = save => `${save.gameAt}|${gameJSON(save)}`;
     await context.addInitScript(() => {
@@ -936,13 +953,13 @@ const cases = {
       await page.reload(); await home(`${name}: a reload after Home opens Home`);
       await seed(save, null); await page.reload(); await home(`${name}: no mark opens Home`);
       await seed(save, markOf(save)); await page.goto(`${NEXT}?visit`); await home(`${name}: a new visit to the tab opens Home`);
-      // Rematch of the restored card: the same level and the other side, as on the first open.
+      // Play again of the restored card: the same level and the other side, as on the first open.
       await seed(save, markOf(save)); await page.reload(); await card();
-      await press(page.locator('.play-result-actions .kd-button').first());
+      await press(page.locator('.play-result').getByRole('button', { name: AGAIN, exact: true, includeHidden: true }));
       await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save')).resigned === null && !document.querySelector('.play-result'));
       const next = JSON.parse(await saved(page));
-      check(next.skill === 'casual' && next[save.white === 'human' ? 'black' : 'white'] === 'human', `${name}: Rematch keeps the level and swaps the side: ${next.skill} ${next.white}`);
-      check(await page.evaluate(key => sessionStorage.getItem(key) === null, KEY), `${name}: Rematch clears the mark`);
+      check(next.skill === 'casual' && next[save.white === 'human' ? 'black' : 'white'] === 'human', `${name}: Play again keeps the level and swaps the side: ${next.skill} ${next.white}`);
+      check(await page.evaluate(key => sessionStorage.getItem(key) === null, KEY), `${name}: Play again clears the mark`);
     }
     // The player's own checkmate, then a reload keeps the mark; Back opens Home.
     await page.evaluate(save => { localStorage.setItem('kingdown.save', save); location.hash = ''; }, JSON.stringify({ ...ends[0][1], moves: [] }));
@@ -953,9 +970,9 @@ const cases = {
     const entries = await page.evaluate(() => history.length);
     await page.reload(); await card();
     check(await page.evaluate(() => history.length) === entries, 'a reload adds no history entry');
-    // The card offers a game with powers and cards, so New game is in Menu (DESIGN.md).
+    // New match is in Menu (DESIGN.md).
     await page.getByRole('button', { name: text.menu, exact: true }).click();
-    await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: text.newGame, exact: true }).click(); await page.waitForSelector('dialog.new-game-panel[open]');
+    await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: NEW_MATCH_ITEM, exact: true }).waitFor();
     await page.keyboard.press('Escape'); await page.waitForSelector('dialog[open]', { state: 'detached' });
     await page.goBack(); await home('Back from the restored card opens Home');
     if (size !== '1280x720') return;
@@ -1011,20 +1028,16 @@ const cases = {
     // (main.ts), so it needs the other still of each king. Two equal kings have both stills from the first game, and
     // then no request is sure: the Bot gets a king that is not the player's king.
     await context.addInitScript(() => localStorage.setItem('kingdown.setup', 'powers'));
-    await page.goto(NEXT); await openSetup(page).click();
-    const setup = page.locator('dialog.new-game-panel[open]');
-    await setup.locator('.setup-seat[data-focus="opponent"]').click();
-    const own = await setup.locator('.setup-figures').getAttribute('data-own');
-    await setup.locator(`.king-choice[data-king="${own === 'shadow' ? 'Frost' : 'Shadow'}"]`).click();
-    // The king choice keeps its sheet open for the power line: the round X returns to Start game.
-    await setup.getByRole('button', { name: text.close, exact: true }).click();
-    await setup.getByRole('button', { name: homeText.startGame, exact: true }).click(); await ready(page);
+    await returning(context);
+    await page.goto(NEXT); await showSetup(page); await turn(page, 'powers', true);
+    await pickKing(page, 'other', /Shadow/.test(await plate(page, 'own').innerText()) ? 'Frost' : 'Shadow');
+    await play(page).click(); await ready(page);
     await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
     await page.locator('dialog[open]').getByRole('button', { name: text.resign, exact: true }).click();
     await page.waitForSelector('.play-result', { state: 'attached' });
     let failed = 0; await context.route('**/ui/pieces/*.webp', r => { failed++; return r.abort(); });
     // The base result layout has no height at 667x375. This case tests the retained board callback only.
-    const rematch = page.locator('.play-result-actions').locator('button', { hasText: text.rematch });
+    const rematch = page.locator('.play-result').locator('button', { hasText: AGAIN });
     if (await rematch.isVisible()) await rematch.click(); else await rematch.evaluate(n => n.click());
     await ready(page);
     check(failed > 0, 'the rematch asks for a new still');
