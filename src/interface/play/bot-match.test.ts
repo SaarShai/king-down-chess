@@ -54,7 +54,8 @@ describe('the switches of a match', () => {
     expect(writer.game(save, prefs, true)).toBe(true);
     const again = readStored().resume!.game;
     expect(botOf(again)).toEqual(BATTLE_NOW);
-    if (again.pos.turn === 1) expect(gameBotOptions(again, 'beginner')).toEqual(gameBotOptions(game, 'beginner'));
+    expect(again.backRank).toBe(''); // a dealt army never plays the battle Bot, so a battle must come back without one
+    expect(gameBotOptions(again, 'beginner')).toEqual(gameBotOptions(game, 'beginner'));
 
     const { bot: _bot, ...old } = save;
     expect(gameJSON(old as Save)).toBe(gameJSON(save)); // the same game: the switches are no change of it
