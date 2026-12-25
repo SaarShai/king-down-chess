@@ -31,6 +31,8 @@ it('shows the board picker at Home and in the game, including the next-match not
   expect(menus).toContain("button(text.guide, { icon: 'learn', onPress: o.onGuide })");
   expect(menus).toContain('if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }))');
   expect(menus).toContain("button('Piece names', { onPress: o.onNames })");
+  // The menu of a match has four plates; the names wait under "More settings".
+  expect(menus).toContain('if (names && !o.table) exits.append(names);');
   expect(menus).not.toMatch(/Learn the pieces|Field Guide|Saves and leaves/);
   expect(source('play/texts.ts')).toContain("guide: 'Guide'");
   expect(source('play/main.ts')).toContain("onGuide: ended || screen.hasAttribute('data-log') ? () => closeMenu(openGameGuide) : undefined");

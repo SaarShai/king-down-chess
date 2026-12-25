@@ -104,7 +104,7 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, more: numbe
   const beside = broad && lead < 60, tight = !beside && logY - squares < 48, left = beside ? 116 : 0, disc = tight && power ? 52 : 0;
   // No wood for the clock over your scroll: it stands at its right end.
   const inline = tight && timed && logY - 25 < squares + 2, right = beside && (power || timed) ? 146 : disc + (inline ? 92 : 0);
-  const bustY = Math.max(boardY + drawn.letters * board, beside ? logY + plate - 108 : logY - 104), bustH = logY + (beside ? plate : 8) - bustY, listY = Math.min(logY, Math.max(squares + (W <= 500 ? (drawn.letters - drawn.squares) * board + 2 : 6), waitY - gap - 230));
+  const bustY = Math.max(boardY + drawn.letters * board, beside ? logY + plate - 108 : logY - 104), bustH = logY + (beside ? plate : 8) - bustY, listY = Math.min(logY, Math.max(squares + Math.max(6, (drawn.letters - drawn.squares) * board + 2), waitY - gap - 230));
   const log = box(x + left, logY, w - left - right, plate), end = finishBoxes({ x, w, y: waitY, h: act }, line), round = tight || beside && timed && plate < 78;
   // The power is as high as a finger needs. In the lowest windows it gives up height, so it lies neither on the squares nor on the cards.
   const powerY = Math.max(squares + 2, round || beside && !timed ? logY + (plate - 46) / 2 : beside ? logY + plate - 46 : logY - 48), powerH = Math.min(46, (hand ? handY : waitY) - powerY);
@@ -115,7 +115,7 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, more: numbe
   // His row is as high as a finger needs. His scroll begins under it, and without room for both it shares the row with his name.
   const rival = rivalRow({ x, w, y: sky, h: head }, x + (broad ? 116 : head > 54 ? 90 : 86), theirs, head + (broad ? last : 0) + 2), low = Math.max(sky + head, rival.menu.y + 43), rest = sky + head + last - low, half = Math.round(rival.name.w * .4);
   const line2 = broad && rest < 20 ? { name: { ...rival.name, w: half - 8 }, foe: { ...rival.name, x: rival.name.x + half, w: rival.name.w - half } } : { foe: box(broad ? x + 112 : x, low, broad ? w - 112 : w, rest) };
-  const table: Table = { top: Math.round(top), stands: false, guide: none, row: broad ? 30 : 28, shut: log.h, open: Math.round(waitY - gap - listY),
+  const table: Table = { top: Math.round(Math.max(top, boardY + drawn.letters * board + 1)), stands: false, guide: none, row: broad ? 30 : 28, shut: log.h, open: Math.round(waitY - gap - listY),
     ...rival, ...line2, ...mine, after: afterBox(mine), verdict: box(x, 4, w, air + head + last - 4), pile: pileBox(mine.hand), list: box(x, listY, w, waitY - gap - listY), first: box(log.x + 6, log.y, log.w - 12, waitY + line + act - log.y), paper: paperBox(log, mine.hand, mine.power, top, waitY - gap, x, w) };
   return { kind: 'stack', form: tight || H < 760 && !broad || H < 700 ? 'compact' : 'tall', W, H, board, col: w, gap: 0, opp: head, reader: end.wait.h, own: hand || 44, fin: act, railTop: sky, railH: H,
     boardX: (W - board) / 2, boardY, readerY: waitY, handY: hand ? handY : waitY, actionY: end.end.y, table };
