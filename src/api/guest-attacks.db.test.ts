@@ -767,6 +767,21 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect((await call(`GET /api/games/${guest.gameId}`, { user: host })).status).toBe(200);
  });
 
+ it('counts a guest by the seat, so one address holds many players, and a busy door stops none of them', async () => {
+  const guests = [await seated(), await seated(), await seated()];
+  for (const guest of guests) for (let i = 0; i < 100; i++) expect((await call('GET /api/guest', { seat: guest.key })).status).toBe(200);
+  for (let i = 0; i < 181; i++) await call('GET /api/status?guest=1');
+  expect((await call('GET /api/status?guest=1')).status).toBe(429);
+  expect((await call('GET /api/guest', { seat: guests[0].key })).status).toBe(200);
+ }, 60_000);
+
+ it('refuses a closed link before the join window, and lets its own guest come back', async () => {
+  const guest = await seated();
+  for (let i = 0; i < 40; i++) expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: guest.token } })).body.code).toBe('INVITE_UNAVAILABLE');
+  expect((await call('POST /api/guest/join', { seat: guest.key, body: { token: guest.token } })).status).toBe(200);
+  await seated(); // the window is still open for a new link
+ }, 60_000);
+
  it('answers a short database fault in the switch read with a retryable 503 on each guest route and the claim, not GUEST_OFF', async () => {
   const guest = await seated(), open = await link(), keeper = await account('keeper'), logged = logs.length;
   const spy = vi.spyOn(runtime, 'query');
