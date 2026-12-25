@@ -63,6 +63,7 @@ export class PixelInk {
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D atlas;
+        uniform vec2 view;
         uniform float zoom;
         varying vec4 from, tint;
         varying vec2 corner, size;
@@ -83,6 +84,8 @@ export class PixelInk {
             float level = kind == 1 ? (1. - r)*3. : (r*size.x*.5 - from.y)/26.;
             if (level <= 0.) discard;
             float s = tint.a*min(3., floor(level) + step(step4, fract(level)/.4))/3.;
+            // The picture ends in the sky, so dusk gets thin there: no straight line through the sun.
+            if (kind == 2) { float up = (view.y - gl_FragCoord.y)/zoom/3.; s *= min(1., (floor(up) + step(step4, fract(up)))/9.); }
             return vec4(tint.rgb*s, s*from.w);
           }
           if (kind == 3) {

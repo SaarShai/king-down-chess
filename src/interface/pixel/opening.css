@@ -31,7 +31,7 @@
   & body:has(.platform-message) { background: #011a20 var(--vista) 50% 100% / cover no-repeat; image-rendering: pixelated; }
   & .platform-message { position: relative; padding: 30px 20px 28px; border: solid #33170e; border-width: 0 2px; border-radius: 0; background: #fce6c9; box-shadow: none; color: #33170e; font: 400 18px/21px 'KD Text 18', 'Alegreya Sans', sans-serif; }
   & .platform-message::before, & .platform-message::after { content: ''; position: absolute; inset: 0 -6px auto; height: 12px; box-sizing: border-box; border: 2px solid #33170e;
-    background: linear-gradient(90deg, #eea930 6px, #33170e 0 8px, #0000 0 calc(100% - 8px), #33170e 0 calc(100% - 6px), #eea930 0), linear-gradient(#fff6e6 0 4px, #f1d6b0 0 6px, #c18f62 0); }
+    background: linear-gradient(90deg, #eea930 0 6px, #33170e 0 8px, #0000 0 calc(100% - 8px), #33170e 0 calc(100% - 6px), #eea930 0 100%), linear-gradient(#fff6e6 0 4px, #f1d6b0 0 6px, #c18f62 0 100%); }
   & .platform-message::after { inset: auto -6px 0; }
   & .platform-message h1 { margin-bottom: 12px; font: 700 28px/32px 'KD Title 28', Cinzel, serif; }
   & .platform-message p { margin-bottom: 20px; }

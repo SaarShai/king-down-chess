@@ -41,7 +41,11 @@
     /* A note about another piece lies on the lower part of the paper: the goal stays in view. */
     &[data-words=note] > .play-reader:not([data-floating=true]) { top: calc(var(--t-log-y) + var(--t-log-h) + 2px); translate: 0 -100%; }
     &[data-words=note] .task-line { visibility: hidden; } /* never cut through a line */
-    &[data-words=note]:has(> .first-chain) > .play-reader:not([data-floating=true]) { top: var(--t-log-y); translate: none; } /* the drawing counts: it stays in view */
+    /* An exercise: the drawing counts, so the paper only says what to do now, in the place of the goal. */
+    &[data-words=note]:has(> .first-chain) {
+      & > .play-reader:not([data-floating=true]) { top: calc(var(--t-log-y) + 12px); translate: none; min-height: 0; background: none; outline: 0; & .play-headline { position: absolute; clip-path: inset(50%); } & .play-instruction:not(#_#_) { color: #33170e; } }
+      & > .task-paper > .task-words { visibility: hidden; }
+    }
 
     /* Why a move was wrong stands on the paper, under the goal. */
     & .task-paper:has(.trap-why) :is(.task-line, .task-replay) { display: none; }

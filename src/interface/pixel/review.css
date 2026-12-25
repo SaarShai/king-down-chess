@@ -51,6 +51,8 @@
     & .match-caption { font-size: 1rem; padding-inline: 0; word-spacing: calc(-1 * var(--t)); }
     & .match-controls:not([hidden]) { gap: calc(1 * var(--u)); }
   }
+  /* Beside the board of a small tablet the words fill the button alone. */
+  @container review (height < 266px) and (width < 300px) { & .crown-watch .table-icon { display: none; } }
   /* On a low phone the wood has 176 px: three lines of words between the two rows of buttons. */
   @media (max-width: 575px) and (max-height: 759px) and (orientation: portrait) {
     & .match-replay { padding-block: calc(2 * var(--u)) calc(1 * var(--u)); }

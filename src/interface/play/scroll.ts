@@ -152,6 +152,8 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
   /** The marked move again, the paper itself, or Now: the match comes back. */
   function back(focus = true) { if (open) set(false, focus); else if (at !== null) { leave(); label(); follow(); host.changed(); } }
   function update() {
+    // The match is over: the result needs the place of the list.
+    if (host.over()) { if (open) set(false, false, false); else leave(!host.busy?.()); }
     // The match goes on without this look back: your time ended, or your turn goes out. Its board comes back at once, never an old one that stays.
     if (at !== null && !host.ready()) leave(!host.busy?.());
     const next = host.turns(), sign = JSON.stringify(next);

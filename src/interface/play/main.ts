@@ -2274,6 +2274,8 @@ function answerHold() {
 }
 /** A plain move that a finger or a mouse has carried to its square. The board does not walk it there again. */
 let dropping = false;
+/** The squares of a waiting piece while a finger or a mouse carries it on. */
+let carried: Guides['squares'] | null = null;
 const dropped = new WeakSet<Move>();
 /** The one plain move of this turn, when it stands on this square and only waits for End turn: the piece can be carried on from here. */
 function waitingMove(square: number): Move | undefined {
@@ -2288,7 +2290,7 @@ const preparePieceDrag: PreparePieceDrag = from => {
   if (!usable()) return;
   const first = waitingMove(from), source = first ? first.from : draft.chain ? draft.previewMove!.from : from, code = draft.position.board[from];
   if (!code || colorOf(code) !== player || draft.chain && draft.captures.at(-1) !== from) return;
-  const targets = (first ? new DraftTurn(game) : draft).targets(source).filter(square => square !== from);
+  const reach = first ? new DraftTurn(game) : draft, targets = reach.targets(source).filter(square => square !== from);
   if (!targets.length && !first) return; // the only move can still be carried home
   let prior: { selected: number | null; inspected: number | null; focus: typeof markFocus } | undefined;
   let ghost: HTMLImageElement | undefined, preview: ReturnType<typeof dragPreview> | undefined;
@@ -2299,6 +2301,7 @@ const preparePieceDrag: PreparePieceDrag = from => {
       prior = { selected, inspected, focus: markFocus };
       if (!first) selected = source;
       inspected = from; markFocus = undefined;
+      if (first) carried = new Map([...turnGuides(reach.now, source, reach.options(source), false, [], []).squares].filter(([square]) => square !== from)); // where it can go, and its own square, which is Undo
       drawMarks();
       return true;
     },
@@ -2320,7 +2323,7 @@ const preparePieceDrag: PreparePieceDrag = from => {
       ghost.style.translate = `${event.clientX}px ${event.clientY}px`;
     },
     finish(to) {
-      ghost?.remove();
+      ghost?.remove(); carried = null;
       if (!prior || !usable() || !first && selected !== source) { preview?.remove(); return; }
       markFocus = prior.focus;
       if (to == null || !targets.includes(to) && !(first && to === source)) preview?.back(cells[from].getBoundingClientRect()); else preview?.land();
@@ -3802,6 +3805,8 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   if (saveBlocked() && !arrangement) view.classList.add('play-save-blocked');
   placeTurnClock(view);
   detail.append(view); if (full) fitReader(view, model); else fitNarrator();
+  // His scroll answers for his cards. The question of your friend keeps its buttons in the foot (oak/say.css).
+  if (asked && onlineState && onTable() && shown && shown.side !== player) { const question = el('section', 'online-status'); question.append(actions ?? onlineActions(people?.controller?.state() ?? onlineState)); detail.append(question); }
 }
 /** The mark of a power goes when it pushes the narrator's text below the reader. */
 function fitNarrator() {
@@ -3929,6 +3934,7 @@ function footWords(): string {
   if (screen.hasAttribute('data-next')) return ''; // "Next game" has this place
   const net = onlineActive ? people?.controller?.state() ?? onlineState : undefined, active = armedResource();
   if (net && ['sending', 'checking'].includes(net.phase) || net?.connection === 'auth') return '';
+  if (net?.clock?.mine && net.clock.left != null && net.clock.left <= 0) return ''; // your time is up: it is nobody's turn
   // The scroll holds the rule of the card, so the foot only says what to tap.
   if (active) return active.subject.kind === 'piece' ? '' : draft.armedMoves.some(move => move.from === selected) ? targetCue(active.subject.id, draft.armedMoves, draft.now, selected, player) : armedStep(draft.armedMoves, draft.now, null, player);
   if (draft.length || draft.chain) return '';
@@ -3961,6 +3967,7 @@ function placeWords() {
   const alone = !detail.querySelector('.play-narr-copy > :not(.play-headline), .online-status, .play-b');
   const opens = !hand() && !game.history.length && inspected == null && !shown && !!detail.querySelector('.play-goal');
   screen.dataset.words = saveBlocked() ? 'whole' : !scroll.looking && !ended && !choice.length && !arrangement && !draft.armed && !waits && alone ? 'turn' : scroll.looking || ended || choice.length || arrangement ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end' : opens && !waits ? 'open'
+    : waits && !notice && draft.captures.length > 2 && screen.querySelector(':scope > .first-chain') ? 'none' // three of three: the drawing is full, and End turn is next
     : waits ? notice && notice !== boardNotice || shown || inspected != null && inspected !== draft.steps.at(-1)?.move.to || freeText() ? 'note' : 'none' : 'wait';
 }
 /** The small turn state of the B reader (design section 4, column "Turn state"). */
@@ -4756,6 +4763,7 @@ function drawMarks(looking?: number) {
     if (guides) {
       if (readingPiece != null) guides.squares.set(readingPiece, 'inspect');
       attacks?.forEach((cue, sq) => { if (!guides.squares.has(sq)) guides.squares.set(sq, cue); });
+      carried?.forEach((cue, sq) => guides.squares.set(sq, cue));
       preview.rings = preview.rings.filter(ring => !guides.squares.has(ring.square) || ring.role === 'landing');
       const drawn = guides.outcomes && !screen.dataset.seal; // the marks over the board already show the outcome
       if (drawn) preview.rings = preview.rings.filter(ring => ring.role !== 'landing' && !guides.outcomes!.some(o => o.to === ring.square));

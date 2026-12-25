@@ -103,6 +103,15 @@ it.each([
   expect(m.marked()).toBe(String(m.state.turns[0].step));
 });
 
+it('makes room for the result when the match ends under an open list or a look back', () => {
+  for (const from of ['list', 'past']) {
+    const m = match(); if (from === 'list') m.toggle.fire('click'); else m.first.fire('click');
+    expect(m.scroll.open).toBe(true);
+    m.state.over = true; m.scroll.update();
+    expect([from, m.scroll.open, m.scroll.looking, m.screen.hasAttribute('data-scroll-open'), m.plates()]).toEqual([from, false, false, false, expect.not.arrayContaining(['Close', 'Earlier'])]);
+  }
+});
+
 it('folds without a word to the host, from the list and from the past', () => {
   const m = match(), told = m.host.changed;
   m.toggle.fire('click'); told.mockClear();

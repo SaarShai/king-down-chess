@@ -101,11 +101,13 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, more: numbe
   const width = Math.min(W, 760), pad = broad ? 12 : lead < 30 ? 6 : 10, x = (W - width) / 2 + pad, w = width - 2 * pad;
   const logY = top + lead, handY = logY + plate + gap, waitY = handY + (hand ? hand + gap : 0);
   // Little wood over your scroll: on a tablet your king, clock and power stand beside it. On a phone your king goes and the power has only its disc.
-  const beside = broad && lead < 60, tight = !beside && logY - squares < 48, left = beside ? 116 : 0, disc = tight && power ? 52 : 0;
+  const beside = broad && lead < 60, tight = !beside && logY - squares < 48, left = beside ? 116 : 0;
+  // The disc of the power never lies on the letters of the board: without the room it stands at the end of your scroll.
+  const aside = power && !beside && logY - 48 < boardY + drawn.letters * board, disc = aside ? 52 : 0;
   // No wood for the clock over your scroll: it stands at its right end.
   const inline = tight && timed && logY - 25 < squares + 2, right = beside && (power || timed) ? 146 : disc + (inline ? 92 : 0);
   const bustY = Math.max(boardY + drawn.letters * board, beside ? logY + plate - 108 : logY - 104), bustH = logY + (beside ? plate : 8) - bustY, listY = Math.min(logY, Math.max(squares + Math.max(6, (drawn.letters - drawn.squares) * board + 2), waitY - gap - 230));
-  const log = box(x + left, logY, w - left - right, plate), end = finishBoxes({ x, w, y: waitY, h: act }, line), round = tight || beside && timed && plate < 78;
+  const log = box(x + left, logY, w - left - right, plate), end = finishBoxes({ x, w, y: waitY, h: act }, line), round = aside || tight || beside && timed && plate < 78;
   // The power is as high as a finger needs. In the lowest windows it gives up height, so it lies neither on the squares nor on the cards.
   const powerY = Math.max(squares + 2, round || beside && !timed ? logY + (plate - 46) / 2 : beside ? logY + plate - 46 : logY - 48), powerH = Math.min(46, (hand ? handY : waitY) - powerY);
   const mine = { log, hand: hand ? box(x, handY, w, hand) : none, ...end, bust: bustH < 38 ? none : box(x, bustY, 112, bustH),

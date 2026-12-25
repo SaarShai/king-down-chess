@@ -47,6 +47,8 @@
       & > .play-detail { container-type: normal; position: static; display: block; margin: calc(var(--wood) + 4px) 8px 0; padding: 0; height: calc(var(--usable-height, 100dvh) - var(--wood) - 12px); max-height: none; overflow: visible !important; }
       & .play-result { position: static; animation: none; display: block; width: auto; max-width: none; height: 100%; min-height: 0; margin: 0; padding: 0; background: none; border: 0; }
     }
+    /* On a low phone Look back takes the free strip at the foot, so the first row of the board stays whole above it. */
+    &[data-form=compact][data-layout=portrait] > .play-reader.play-reader:not([data-floating=true]) > .play-detail { margin-top: min(calc(var(--wood) + 12px), max(calc(var(--wood) + 4px), var(--t-top))); }
     &[data-layout=wide] > .play-reader.play-reader:not([data-floating=true]) > .play-detail { margin: calc(var(--wood) + 14px) 0 0 var(--t-wait-x); width: var(--t-wait-w); height: calc(var(--usable-height, 100dvh) - var(--wood) - 38px); }
 
     & .play-result :is(.play-result-body, .result-tools) {
@@ -138,6 +140,8 @@
       &:has(> .play-own > .play-hand) > .play-own > .own-bust { top: calc(var(--ay) + var(--rod) - 2px - var(--t-bust-h)); }
       &[data-layout=wide][data-form=compact] > .play-own > .own-bust { visibility: hidden; } /* a phone on its side: the two scrolls fill the rail */
     }
+    /* Look back lies over the page, so Menu could not answer. */
+    &:has(> .play-reader > .play-detail[data-replaying]) > .play-opp > .play-menu-button { visibility: hidden; }
     /* The board keeps its colours after a loss (reading-b.css takes them for the older plate). */
     & .play-board.play-board { filter: none; }
   }

@@ -67,6 +67,8 @@
         &[data-fit] .play-narr-tools { top: 50%; }
         &[data-fit='1'] { --say: min(.875rem, 14px); } &[data-fit='2'] { --say: min(.84rem, 13.5px); } &[data-fit='3'] { --say: min(.78rem, 12.5px); }
       }
+      &:not([data-notice='0']) > .play-reader:not([data-floating=true]) .online-actions > .kd-button {
+        left: calc(var(--t-end-x) - var(--t-foe-x)); top: calc(var(--t-end-y) - var(--t-foe-y)); & ~ .kd-button { left: calc(var(--t-undo-x) - var(--t-foe-x)); } }
       & .foe-scroll > :not(.scroll-rod) { visibility: hidden; }
       & .foe-scroll[data-empty] { visibility: inherit; } /* before his first move the words still need their paper */
     }

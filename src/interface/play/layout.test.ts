@@ -164,6 +164,13 @@ it.each(matchSizes)('gives each part of a match its own place, clear of every sq
   }
 });
 
+it.each([[375, 667], [390, 700], [390, 740], [390, 844], [360, 640], [500, 800]])('keeps the disc of the power off the letters of the board at %s by %s', (w, h) => {
+  for (const setup of ['powers', 'both'] as const) for (const timed of [false, true]) {
+    const l = gameLayout(w, h, setup, 2, 0, true, false, timed), { power } = l.table!;
+    expect(power.y, `${setup}, clock ${timed}`).toBeGreaterThanOrEqual(l.boardY + .911 * l.board - 1);
+  }
+});
+
 it.each(matchSizes)('opens the moves over your scroll and your cards, with room for two or more, at %s by %s', (w, h) => {
   for (const setup of setups) {
     const { log, list, hand, wait, shut, open, row } = gameLayout(w, h, setup, 2).table!;
