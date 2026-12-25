@@ -412,7 +412,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     features.replaceChildren(...(['powers', 'cards'] as const).filter(name => !inMore.includes(name)).map(name => feature(name, name === 'powers' ? hasPowers(draft.setup) : hasCards(draft.setup))));
     if (inMore.length) features.append(moreToggle(inMore));
     if (custom) links.replaceChildren(openControl(panelText.more, 'more'));
-    else links.replaceChildren(...friend ? [] : [short]);
+    // It has no powers, no cards and no clock: with one of them on, it would forget what the player has just chosen.
+    else links.replaceChildren(...friend || draft.setup !== 'pieces' || (draft.options.speed ?? 'off') !== 'off' ? [] : [short]);
     links.hidden = !links.childElementCount;
     // A short wide screen has no row left in the controls: the link stands beside Start.
     if (low?.matches && !custom) foot.append(links); else controls.append(links);

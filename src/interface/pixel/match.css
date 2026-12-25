@@ -97,7 +97,7 @@
 
   /* Names and marks over the board keep to whole pixels. */
   & .turn-guides .guide-name rect { rx: 0; stroke-width: calc(2 * var(--t)); shape-rendering: crispEdges; }
-  & .turn-guides .guide-name text { -webkit-font-smoothing: none; font: 700 calc(14 * var(--t)) 'KD Text 14', 'Alegreya Sans', sans-serif; }
+  & .turn-guides .guide-name:not([data-small]) text { -webkit-font-smoothing: none; font: 700 calc(14 * var(--t)) 'KD Text 14', 'Alegreya Sans', sans-serif; }
 
   /* A clock that runs low, a check, a notice: a dark ember strip. */
   /* above the cards of a small phone there is room for four low lines */

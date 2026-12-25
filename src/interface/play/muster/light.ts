@@ -64,7 +64,13 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
       const night = dusk.createRadialGradient(x,y,0,x,y,span);
       for (const [at, tone] of [[.3,'#0908160a'],[.49,'#0908162e'],[.78,'#090816b8'],[1,'#090816df']] as const) night.addColorStop(at, tone);
       dusk.fillStyle = night; dusk.fillRect(0,0,innerWidth,innerHeight);
-      if (way?.width) dusk.clearRect(Math.floor(way.left-12), Math.floor(way.top-2), Math.ceil(way.width+24), Math.ceil(way.height+4));
+      if (way?.width) { // a soft hole: a hard box round the word looked like a fault
+        dusk.save(); dusk.globalCompositeOperation = 'destination-out';
+        dusk.translate(way.left + way.width/2, way.top + way.height/2); dusk.scale(way.width, way.height);
+        const hole = dusk.createRadialGradient(0,0,0,0,0,1);
+        hole.addColorStop(.5, '#000'); hole.addColorStop(1, '#0000');
+        dusk.fillStyle = hole; dusk.fillRect(-1,-1,2,2); dusk.restore();
+      }
       dither(dusk);
       return;
     }

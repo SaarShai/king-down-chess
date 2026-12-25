@@ -58,7 +58,17 @@ function draw(root: HTMLElement) {
   ground();
   for (const bow of root.querySelectorAll<SVGSVGElement>('.first-flight > svg:not([data-ink])')) ink(bow);
   for (const svg of root.querySelectorAll<SVGSVGElement>('.first-trail')) trail(svg);
-  for (const name of root.querySelectorAll<SVGGElement>('.guide-name')) tag(name);
+  tags([...root.querySelectorAll<SVGGElement>('.guide-name')]);
+}
+/** Pixel letters have no small size. On a small board, where two plates would lie on each other, all names keep the letters and the plates of turn-guides.ts. */
+function tags(names: SVGGElement[]) {
+  const crowded = names.length > 3 && names.some(name => {
+    const plate = name.querySelector('rect'), word = name.querySelector('text'), set = word?.getAttribute('textLength');
+    if (!plate || !word) return false;
+    word.removeAttribute('textLength'); const wide = word.getComputedTextLength() + 4; if (set) word.setAttribute('textLength', set);
+    return wide > plate.width.baseVal.value + 5;
+  });
+  for (const name of names) if (crowded) name.dataset.small = ''; else tag(name);
 }
 /** The name of a piece on the board: letters and plate on whole pixels of the page. */
 function tag(name: SVGGElement) {
