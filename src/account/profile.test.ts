@@ -18,8 +18,9 @@ describe('online profile rules', () => {
 
   it('a new name carries no phone number, no contact and no sexual word; an old one stays valid for a search', () => {
     for (const bad of ['call-07700900123', 'ann-12345']) { expect(newHandleProblem(bad), bad).toBe('Use at most 4 digits.'); expect(handleProblem(bad), bad).toBeNull(); }
-    for (const bad of ['send-nudes', 'n-u-d-e-s', 's3x-now', 'my-whatsapp', 'snapchat-me', 'kys-ann', 'kill-yourself']) expect(newHandleProblem(bad), bad).toBe('This handle is not available.');
-    for (const good of ['ann', 'jake-2009', 'essex-fan', 'middlesex', 'denuded', 'peacock', 'cocktail', 'brave-ogre-42', 'titan', 'dickens', 'thorny-rose', 'suicide-king']) expect(newHandleProblem(good), good).toBeNull();
+    for (const bad of ['send-nudes', 'n-u-d-e-s', 's3x-now', 'my-whatsapp', 'snapchat-me', 'kys-ann', 'kill-yourself', 'snap-jake-99', 'sendnude', 'my-insta']) expect(newHandleProblem(bad), bad).toBe('This handle is not available.');
+    for (const bad of ['jake-2009', 'ann2012']) expect(newHandleProblem(bad), bad).toBe('Do not use a year of birth.');
+    for (const good of ['ann', 'jake-1999', 'snapdragon', 'ann-2027', 'essex-fan', 'middlesex', 'denuded', 'peacock', 'cocktail', 'brave-ogre-42', 'titan', 'dickens', 'thorny-rose', 'suicide-king']) expect(newHandleProblem(good), good).toBeNull();
     for (const bad of ['ab', 'admin', 'gm_bob']) expect(newHandleProblem(bad), bad).toBe(handleProblem(bad));
   });
 

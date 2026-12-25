@@ -188,6 +188,15 @@ async function friend(host: string, guest: string) {
   await expect(safety.queue()).rejects.toMatchObject({ code: '42501' }); // the runtime role cannot read the queue
  }, 30000);
 
+ it('keeps each report, and lets no reporter stand before the others with more than three of a kind', async () => {
+  const [loud, quiet, other] = [await user('loud'), await user('quiet'), await user('other')];
+  const many: number[] = []; for (let i = 0; i < 5; i++) many.push((await safety.report(loud, { target: 'player', user_id: other, category: 'other' })).id);
+  const one = (await safety.report(quiet, { target: 'player', user_id: other, category: 'other' })).id;
+  const all = await owner.queue(), ids = all.map(row => row.id).filter(id => [...many, one].includes(id as number));
+  expect(ids).toEqual([...many.slice(0, 3), one, ...many.slice(3)]);
+  expect(all[0].open_total).toBe((await rows("select count(*)::int as n from public.reports where status='open'"))[0].n);
+ }, 30000);
+
  it('records support evidence under the verified reporter and keeps the report through action and appeal', async () => {
   const [a, b] = [await user('support-a'), await user('support-b')], game = await friend(a, b);
   const report = await owner.intake(a, { target: 'player', game_id: game, category: 'harassment', evidence: 'support/mail-001', note: 'The player supplied this game and time.' });
