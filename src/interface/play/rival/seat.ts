@@ -57,6 +57,7 @@ function portrait(table: HTMLElement, match: Match) {
   const magic = suit.release ? caster(table, root, armour, suit, pace) : null;
   const palm = suit.deal && table.querySelector('.play-rival-cards') ? new Image() : null;
 
+  table.dataset.foe = suit.king.toLowerCase();
   const seated = Promise.all((pixelArt() ? [bust] : images).map(image => image.decode())).then(() => {
     if (!root.isConnected) return;
     table.dataset.rival = suit.king.toLowerCase();

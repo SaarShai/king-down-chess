@@ -24,7 +24,7 @@ export const RELEASED_CARDS = [
   { id: 'Salvation', name: 'Salvation', availability: 'released', art: 'ui/cards/salvation.webp', fixtureId: 'card-salvation' },
   { id: 'MirrorB', name: 'Mirror', availability: 'released', art: 'ui/cards/mirrorb.webp', fixtureId: 'card-mirrorb' },
   { id: 'Firewall', name: 'Firewall', availability: 'released', art: 'ui/cards/firewall.webp', fixtureId: 'card-firewall' },
-  { id: 'EarthQuake', name: 'Earth Quake', availability: 'released', art: 'ui/cards/earthquake.webp', fixtureId: 'card-earthquake' },
+  { id: 'EarthQuake', name: 'Earthquake', availability: 'released', art: 'ui/cards/earthquake.webp', fixtureId: 'card-earthquake' },
   { id: 'Burn', name: 'Burn', availability: 'released', art: 'ui/cards/burn.webp', fixtureId: 'card-burn' },
   { id: 'FireStarter', name: 'Fire Starter', availability: 'released', art: 'ui/cards/firestarter.webp', fixtureId: 'card-firestarter' },
   { id: 'Control', name: 'Control', availability: 'released', art: 'ui/cards/control.webp', fixtureId: 'card-control' },

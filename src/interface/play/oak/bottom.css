@@ -19,8 +19,10 @@
       & > .play-card[data-spent=true] { display: block; visibility: hidden; } /* a used card leaves its place empty: the others keep theirs */
       & > .play-card > img { height: min(72px, 100% - 31px); --pxk: 1; }
       & > .play-card [data-button-label] { min-height: 24px; bottom: 2px; }
-      /* "Earth Quake" stays inside the narrowest cards: the lighter letters are narrower. All four names take them. */
+      /* "Fire Starter" stays inside the narrowest cards: the lighter letters are narrower. All four names take them. */
       @container (max-width: 76px) { & > .play-card [data-button-label] > span { font-weight: 400; } }
+      /* "Earthquake" is one long word: a hand with it has the lighter letters on every phone. */
+      @container (max-width: 90px) { &:has(> .play-card[data-long]) > .play-card [data-button-label] > span { font-weight: 400; } }
       & > .play-card[aria-pressed=true] { transform: translateY(calc(var(--arm-progress, 1) * -6px)); }
       /* A wide card shows its picture up to its edges: one and a half points for a drawn pixel, which is three pixels of a sharp screen. */
       @container (min-width: 128px) { & > .play-card > img { height: calc(100% - 31px); } @media (min-resolution: 1.9dppx) { & > .play-card > img { --pxk: 1.5; } } }

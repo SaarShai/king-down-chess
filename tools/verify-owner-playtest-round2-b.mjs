@@ -142,14 +142,14 @@ async function longResultRules(page,label,errors) {
  await stateRules(page,label);check(!errors.length,`${label}: no page errors ${errors}`);
  return data;
 }
-// The lead's review of PR 372: White has spent all four cards; after a2-a3 the computer mates with Mirror as Earth Quake on f4.
+// The lead's review of PR 372: White has spent all four cards; after a2-a3 the computer mates with Mirror as Earthquake on f4.
 const quakeMoves=['a2-a3','!Q:f4!Z'];
-const quakeCause='Checkmate. The opponent plays Mirror as Earth Quake on f4. The Rook on g4 moves to h4; The Knight on e4 moves to d4; The Rook on f5 moves to f6; The Queen on f3 moves to f2; The Bishop on g5 moves to h6; The Bishop on e5 moves to d6; The Pawn on e3 moves to d2.';
+const quakeCause='Checkmate. The opponent plays Mirror as Earthquake on f4. The Rook on g4 moves to h4; The Knight on e4 moves to d4; The Rook on f5 moves to f6; The Queen on f3 moves to f2; The Bishop on g5 moves to h6; The Bishop on e5 moves to d6; The Pawn on e3 moves to d2.';
 // Base 49f03ae77 has the same squares at these sizes: 35 px at 320x568 and 33 px at 568x320.
 const quakeScrollSizes=['320x568','360x640','568x320'],quakeSmallSquares={'320x568':34.99,'568x320':32.99};
 const quakeSizes=[[320,568],[360,640],[390,763],[390,844],[430,932],[768,1024],[844,390],[667,375],[568,320],[1440,900]];
 async function fixReply(context,lans) {
- // The engine's mating choice varies (Haste, Freeze, or Earth Quake on e4 or f4). The engine still thinks; the page then plays this legal reply.
+ // The engine's mating choice varies (Haste, Freeze, or Earthquake on e4 or f4). The engine still thinks; the page then plays this legal reply.
  await context.route('**/src/interface/play/main.ts*',async route=>{
   const response=await route.fetch();let body=await response.text();const anchor=': result.move;';
   assert(body.split(anchor).length===2,`reply anchor: ${anchor}`);
@@ -164,7 +164,7 @@ async function seedQuake(page) {
   const {Game}=await import('/src/game.ts'),{rulesOf}=await import('/src/interface/play/saved.ts');
   const hand=['MirrorB','EarthQuake','Freeze','Haste'],rules=rulesOf('cards',[null,null],[hand,hand]),fen='8/8/8/4brb1/4n1r1/4pqk1/P7/6K1 w - - 0 1 u15.0';
   const proof=new Game('RNBQKBNR',rules);proof.load(proof.context.fromFen(fen));
-  if(proof.playLan(moves)!==2||proof.status!=='checkmate')throw Error(`the real rules must accept the Earth Quake mate: ${proof.status}`);
+  if(proof.playLan(moves)!==2||proof.status!=='checkmate')throw Error(`the real rules must accept the Earthquake mate: ${proof.status}`);
   const game=new Game('RNBQKBNR',rules);game.load(game.context.fromFen(fen));
   if(game.status!=='playing')throw Error('the case must start in a live game');
   localStorage.setItem('kingdown.save',JSON.stringify({back:'',fen,moves:[],white:'human',black:'ai',skill:'club',coords:true,resigned:null,rules:game.rules,pace:'off',sound:false}));
@@ -174,8 +174,8 @@ async function seedQuake(page) {
 }
 async function quakeRules(page,label,errors,[width,height]) {
  const data=await resultData(page);
- check(JSON.stringify(data.save)===JSON.stringify(quakeMoves)&&Array.isArray(data.reply)&&data.reply.length===0,`${label}: the bot plays the Earth Quake mate: ${JSON.stringify({save:data.save,reply:data.reply})}`);
- check(data.causeText===quakeCause,`${label}: the result has the full Earth Quake cause: ${data.causeText}`);
+ check(JSON.stringify(data.save)===JSON.stringify(quakeMoves)&&Array.isArray(data.reply)&&data.reply.length===0,`${label}: the bot plays the Earthquake mate: ${JSON.stringify({save:data.save,reply:data.reply})}`);
+ check(data.causeText===quakeCause,`${label}: the result has the full Earthquake cause: ${data.causeText}`);
  check(data.fonts.every(px=>px>=14),`${label}: result text is 14 px or more: ${data.fonts}`);
  await visibleBounds(page,'.play-result-body h3');await visibleBounds(page,'.play-rematch-note');await visibleBounds(page,'.play-result-actions button',true);
  check(data.actions.length===3&&data.actions.every(({r,visible})=>visible&&r.left>=0&&r.right<=data.width&&r.top>=0&&r.bottom<=data.height),`${label}: all result buttons fit: ${JSON.stringify(data.actions)}`);

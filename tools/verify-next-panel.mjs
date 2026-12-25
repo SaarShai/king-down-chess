@@ -108,9 +108,9 @@ try {
     assert.equal(await page.locator('.panel-card input:checked').count(), 21);
     assert.equal(await page.locator('.card-count').innerText(), 'Randomized 4 cards hand.');
     await page.locator('.card-count').scrollIntoViewIfNeeded(); await shot(page, 'cards-all');
-    const keep = ['Ice Wall', 'Haste', 'Earth Quake', 'Sky Lift'];
+    const keep = ['Ice Wall', 'Haste', 'Earthquake', 'Sky Lift'];
     for (const box of await page.locator('.panel-card input').all()) { const name = (await box.getAttribute('aria-label')).slice(4); if (!keep.includes(name)) await box.uncheck(); }
-    assert.equal(await page.locator('.card-count').innerText(), 'Your 4 cards: Ice Wall, Haste, Earth Quake and Sky Lift.');
+    assert.equal(await page.locator('.card-count').innerText(), 'Your 4 cards: Ice Wall, Haste, Earthquake and Sky Lift.');
     await toggle(page, 'Use Sky Lift').click();
     assert.equal(await toggle(page, 'Use Sky Lift').isChecked(), true);
     assert.equal(await page.locator('.card-error').innerText(), 'You must select at least 4 cards');

@@ -17,7 +17,7 @@ const examples = {
   Salvation: ['Q@a8!R', 'Salvation brought back the Queen on a8.'],
   MirrorB: ['Nf5xe4!N!Z', 'Mirror as Burn captured your Queen on e4.'],
   Firewall: ['!P', 'Firewall prevents you from capturing this turn.'],
-  EarthQuake: ['!Q:e1', 'Earth Quake pushed 1 piece away from e1.'],
+  EarthQuake: ['!Q:e1', 'Earthquake pushed 1 piece away from e1.'],
   Burn: ['Nf5xe4!N', 'Burn captured your Queen on e4.'],
   FireStarter: ['Nf5xf1!T', 'Fire Starter captured your Bishop on f1.'],
   Control: ['Rd7-e8!O', 'Control: the Rook moved like a Bishop to e8.'],

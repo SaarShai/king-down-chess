@@ -254,7 +254,7 @@ it('the New game card line names the shown cards in pool order at four', async (
   const { DEFAULT_OPTIONS } = await import('./new-game');
   expect(cardSummary(DEFAULT_OPTIONS.cardPool)).toBe(`${DEFAULT_OPTIONS.cardPool.length} cards in the deck.`);
   expect(cardSummary(DEFAULT_OPTIONS.cardPool.slice(0, 5))).toBe('5 cards in the deck.');
-  expect(cardSummary(['SkyLift', 'EarthQuake', 'Haste', 'IceWall'])).toBe('Both players get Ice Wall, Haste, Earth Quake and Sky Lift.');
+  expect(cardSummary(['SkyLift', 'EarthQuake', 'Haste', 'IceWall'])).toBe('Both players get Ice Wall, Haste, Earthquake and Sky Lift.');
 });
 
 it('introduces both kings and names only the powers in play', async () => {

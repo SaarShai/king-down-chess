@@ -217,7 +217,7 @@ it('shows card names without the lab suffix and keeps deal names distinct', asyn
   const { DEAL_CARDS } = await import('./match/setup');
   expect(cardName('MirrorB')).toBe('Mirror');
   expect(cardName('MorphP')).toBe('Morph');
-  expect(cardName('EarthQuake')).toBe('Earth Quake');
+  expect(cardName('EarthQuake')).toBe('Earthquake');
   expect(cardName('SkyLift')).toBe('Sky Lift');
   expect(new Set(DEAL_CARDS.map(cardName)).size).toBe(DEAL_CARDS.length);
 });

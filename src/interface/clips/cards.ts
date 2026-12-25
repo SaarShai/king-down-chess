@@ -15,7 +15,7 @@ export const CARD_CLIPS: readonly Clip[] = [
   { id: 'rally', name: 'Rally', hero: 'b1', crop: 'b1', ms: 9600, mode: 'cards', hand: ['Rally', 'Freeze', 'Vault'],
     fen: '7k/8/8/8/8/8/3N4/1R2b2K w - - 0 1', // the start of Haste, with a knight
     beats: [[800, 'Rally'], [1700, 'b1'], [2700, 'e1', 'no'], [3800, 'b3'], [5200, 'b3', 'no'], [6200, 'd2'], [7100, 'f3'], [8700, 'end']], stills: [2300, 5000, 8680] },
-  { id: 'quake', name: 'Earth Quake', hero: 'd3', threat: ['c4', 'd3'], crop: 'b1', ranks: 5, ms: 7400, mode: 'cards', hand: ['EarthQuake', 'Freeze', 'Vault'],
+  { id: 'quake', name: 'Earthquake', hero: 'd3', threat: ['c4', 'd3'], crop: 'b1', ranks: 5, ms: 7400, mode: 'cards', hand: ['EarthQuake', 'Freeze', 'Vault'],
     fen: '7k/8/8/8/2p1p3/3Nnp2/2R5/7K w - - 0 1',
     beats: [[1200, 'EarthQuake'], [2500, 'd3'], [4700, 'end'], [5300, 'foe', 'b5-b4']], stills: [620, 2480, 6200] },
   { id: 'salvation', name: 'Salvation', hero: 'e3', crop: 'b1', ms: 7800, mode: 'cards', hand: ['Salvation', 'Burn'],

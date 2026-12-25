@@ -5,7 +5,7 @@ import { topicRules } from './position';
 import { parseSq, typeOf, LETTERS, colorOf } from '../../../rules/engine';
 
 const entries = compileBook().entries;
-it('the Earth Quake demo moves the Knight and pawn away and leaves the blocked Bishop in place', () => {
+it('the Earthquake demo moves the Knight and pawn away and leaves the blocked Bishop in place', () => {
   const quake = entries.find(e => e.id === 'card/EarthQuake')!;
   for (const demo of quake.demos) {
     expect(demo.frames.at(-1)?.lastAction?.pushes).toEqual([{ from: 'c4', to: 'b4' }, { from: 'd5', to: 'd6' }]);
