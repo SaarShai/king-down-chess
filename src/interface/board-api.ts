@@ -62,12 +62,9 @@ export function mountBoard(element: HTMLElement, onSquare: (square: number) => v
     element.nextElementSibling?.removeAttribute('data-projected');
     return mountPixelBoard(element, onSquare, options);
   };
-  // The offline install does not hold the code of the Painted board (public/sw.js). A player who chooses that look for the
-  // first time without a connection plays on the flat Pixel board, which the install holds.
-  const painted = () => import('./painted-board').then(m => m.mountPaintedBoard(element, onSquare, options), error => {
-    if (globalThis.navigator?.onLine !== false) throw error;
-    return flatPixel();
-  });
+  // The offline install does not hold the code of the Painted board (public/sw.js). When it does not come, the player plays
+  // on the flat Pixel board, which the install holds. A browser can say that it is online on a line that is dead.
+  const painted = () => import('./painted-board').then(m => m.mountPaintedBoard(element, onSquare, options), flatPixel);
   const fallback = (error: unknown) => { element.replaceChildren(); delete element.dataset.engine; try { options.onEngineFallback?.(error); } catch { /* the page keeps the painted board */ } return painted(); };
   if (options.engine !== 'papercraft' && options.engine !== 'pixel') return deferBoard(painted, undefined, 'painted');
   let pixel = options.engine === 'pixel';
