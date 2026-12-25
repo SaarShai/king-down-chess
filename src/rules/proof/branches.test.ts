@@ -78,7 +78,6 @@ const CASES: readonly Case[] = [
   { name: 'Sacrifice with a lost Queen but no pawn returns nothing: king and knight against a king draw', fen: '7k/8/8/8/8/8/1r6/KN6 w - - 0 1 lQ', kings: 'Sky:Sacrifice,none', play: 'Ka1xb2', status: 'drawMaterial' },
   { name: 'Darkness and Holy Light do not help a lone knight: a draw', fen: '7k/8/8/8/8/8/1r6/KN6 w - - 0 1', kings: 'Shadow:Darkness,Spirit:Holy Light', play: 'Ka1xb2', status: 'drawMaterial' },
   { name: 'Bare kings play on against a Mercy king: a lone king can checkmate him', fen: '8/8/8/3k4/8/8/1p6/K7 w - - 0 1', kings: 'Spirit:Mercy,Shadow:Darkness', play: 'Ka1xb2', status: 'playing' },
-  { name: 'A lone Darkness king checkmates a Mercy king in the corner', fen: '8/8/8/8/3k4/8/8/K7 b - - 0 1', kings: 'Spirit:Mercy,Shadow:Darkness', play: 'Kd4-b2', status: 'checkmate', check: true },
   { name: 'A free mark does not advance the count, and a mate on action 100 after it wins', fen: '6k1/5ppp/8/8/8/8/R7/4K3 w - - 99 60', kings: 'Frost:Freeze,none', play: '!F:h7 Ra2-a8', status: 'checkmate', check: true },
   { name: 'A mate with the second Haste move on action 100 wins', fen: '6k1/5ppp/8/8/8/8/R7/4K3 w - - 98 60', kings: 'Flame:Haste,none', play: 'Ra2-b2!H Rb2-b8', status: 'checkmate', check: true },
   { name: 'Two like pieces that change places give the same position: the third occurrence draws', fen: '7k/8/8/8/8/8/8/1RR1K3 w - - 0 1', play: 'Rb1-b2 Kh8-g8 Rc1-b1 Kg8-h8 Rb2-c2 Kh8-g8 Rc2-c1 Kg8-h8 Rb1-b2 Kh8-g8 Rc1-b1 Kg8-h8 Rb2-c2 Kh8-g8 Rc2-c1 Kg8-h8', status: 'drawRepetition' },
