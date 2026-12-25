@@ -228,8 +228,8 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     await host.play({ game: board, prompt, boss: { title: puzzle.title, tier: `Puzzle ${index + 1}`, portrait: vignetteSource(puzzle, false) } }, replaceRoute);
     if (closed) return;
     if (notice && line) host.notice(line);
-    // After the Bot's reply the game page itself says what he played and the new goal: a second message would cut it off.
-    else if (!game) host.announce(line ?? goalLine(puzzle));
+    // The game page itself says your side, the goal and the Bot's reply: a second message would cut them off.
+    else if (!game && line) host.announce(line);
   }
 
   function hint() {

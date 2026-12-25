@@ -2275,7 +2275,8 @@ const preparePieceDrag: PreparePieceDrag = from => {
       if (to != null && targets.includes(to)) { dropping = true; try { tap(to, false); } finally { dropping = false; } return; }
       selected = prior.selected; inspected = prior.inspected;
       // Let go on its own square: the finger only slid, and it meant this piece. A piece that was chosen before stays chosen.
-      if (to === from && prior.selected !== source && !draft.chain) { tap(from); return; }
+      // It only chooses: a piece that is put back is never the target of the piece or card that waits.
+      if (to === from && prior.selected !== source && !draft.chain && !draft.armed) { selected = inspected = null; tap(from); return; }
       drawMarks();
     },
   };
