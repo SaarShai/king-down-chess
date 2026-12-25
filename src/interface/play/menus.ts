@@ -16,7 +16,7 @@ export const supportsVibration = (): boolean =>
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;
 };
-export const SETTING_ORDER = ['board', 'pieces', 'coords', 'sound', 'music', 'crowd', 'voices', 'vibration', 'motion', 'pause'] as const;
+export const SETTING_ORDER = ['board', 'pieces', 'coords', 'danger', 'sound', 'music', 'crowd', 'voices', 'vibration', 'motion', 'pause'] as const;
 export type Setting = typeof SETTING_ORDER[number];
 
 /**
@@ -50,6 +50,8 @@ export interface Settings {
   crowd: boolean | undefined; setCrowd(on: boolean): void;
   currentBoardStyle?(): string;
   voices: boolean; setVoices(on: boolean): void;
+  /** Before End turn: red corners and a red line when you would lose a piece (warn.ts). Never against a person. */
+  danger: boolean; setDanger(on: boolean): void;
   pieceView: string; coords: boolean; sound: boolean; vibration: boolean; motion: string;
   /** The think pause of Friendly and Focused (ai/pace.ts). Off by default. */
   thinkPause: boolean; setThinkPause(on: boolean): void;
@@ -85,6 +87,7 @@ function controls(s: Settings, inGame = false): HTMLElement[] {
     board: styleSetting(s, inGame),
     pieces: changed(segmented(text.pieceView, [{ value: 'figures', label: text.figures }, { value: 'symbols', label: text.symbols }], s.pieceView, true), s.setPieceView),
     coords: switchSetting(text.coordinates, s.coords, s.setCoords),
+    danger: switchSetting('Danger marks', s.danger, s.setDanger),
     sound: switchSetting(text.sound, s.sound, s.setSound),
     music: switchSetting('Music', s.music, s.setMusic),
     crowd: switchSetting('Crowd', !!s.crowd, s.setCrowd),
@@ -101,7 +104,7 @@ function controls(s: Settings, inGame = false): HTMLElement[] {
     if (name === 'crowd' && s.crowd === undefined) continue;
     const row = all[name]; row.dataset.setting = name;
     if (name === 'vibration' && !supportsVibration()) row.hidden = true;
-    (name === 'board' || name === 'pieces' || name === 'coords' ? appearance : feel).append(row);
+    (name === 'board' || name === 'pieces' || name === 'coords' || name === 'danger' ? appearance : feel).append(row);
   }
   return [appearance, feel];
 }

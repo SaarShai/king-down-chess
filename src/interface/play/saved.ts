@@ -230,6 +230,10 @@ export interface Prefs { skill: SkillName; coords: boolean; sound: boolean; pace
 const VIBRATION_KEY = 'kingdown.vibration';
 export const storedVibration = (): boolean => storedChoice(VIBRATION_KEY, ['on', 'off']) === 'on';
 export const storeVibration = (prefs: Pick<Prefs, 'vibration'>): void => storeChoice(VIBRATION_KEY, prefs.vibration === false ? 'off' : 'on');
+const DANGER_KEY = 'kingdown.danger-marks';
+/** Danger marks are on from the start (the owner, 25 December). Set for each device. */
+export const dangerMarks = (): boolean => storedChoice(DANGER_KEY, ['on', 'off']) === 'on';
+export const storeDangerMarks = (on: boolean): void => storeChoice(DANGER_KEY, on ? 'on' : 'off');
 /** The settings fields in the old order (screen/settings.ts settingsOf). Queen, threats and labels stay as stored. */
 const settingsOf = (p: Prefs, stored: Partial<Save>): Partial<Save> => ({
   skill: p.skill, coords: p.coords, sound: p.sound,

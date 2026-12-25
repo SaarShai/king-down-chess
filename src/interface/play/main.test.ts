@@ -9,6 +9,8 @@ import { PRESETS, designCode, fromPreset } from '../../workshop/model';
 import * as reasons from './help/reasons';
 import { armKey, DraftTurn, isDirect } from './turn';
 import { said } from './scroll';
+import { foot, say } from './say';
+import { calmTurn } from './speech';
 import { readTask } from './task';
 import { hasPowerReply, replyCheck, replyEffect, rivalTurn } from './reply-effect';
 import { mercyCheck, mercyLimit } from './power-refusal';
@@ -25,8 +27,7 @@ it.each([
   { state: 'Your turn', news: undefined, title: 'Checkmate their king to win.' },
   { state: 'Your turn.', news: undefined, title: 'Checkmate their king to win.' },
   { state: 'Your turn', news: 'powers', title: 'New: your King has Mercy.' },
-  { state: 'Move or play a card', news: 'cards', title: 'New: you both have these cards.' },
-  { state: 'Move or play a card', news: undefined, title: '' },
+  { state: 'Your turn', news: 'cards', title: 'New: you both have these cards.' },
   { state: 'Protect your King', news: undefined, title: '' },
 ])('opens a match with its first words with %j', ({ state, news, title }) => {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Spirit', power: 'Mercy' }, null] });
@@ -38,9 +39,14 @@ it.each([
     armedResource: () => null, saveBlocked: () => false, turnState: () => state, rivalName: () => 'Shadow King',
     controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
     checkLines, hasPowerReply, fresh: () => true, battleAt: () => undefined, matchIsNew: news, newsLine, armyNews: false, FIRST_DEAL: '', text,
+    onTable: () => true, calmTurn, say, danger: null,
   };
   bind(['readerModel'], scope);
-  expect((scope as typeof scope & { readerModel(): { title: string } }).readerModel().title).toBe(title);
+  const model = (scope as typeof scope & { readerModel(): { state: string; title: string; secondary: string[] } }).readerModel();
+  expect(model.title).toBe(title);
+  // The foot says "Your turn", so your scroll says it no second time. A check stays.
+  expect(model.state).toBe(state === 'Protect your King' ? state : '');
+  if (title === text.openingGoal) expect(model.secondary).toEqual(['Tap a piece to see its moves.']);
 });
 
 it('wires Home actions to Bot setup, Learn and the saved Gauntlet', () => {
@@ -54,6 +60,7 @@ it('wires Home actions to Bot setup, Learn and the saved Gauntlet', () => {
 
 // Exercise the play screen's handlers with their live state, without mounting a renderer.
 function bind(names: string[], scope: object) {
+  if (!('onTable' in scope)) Object.assign(scope, { onTable: () => false }); // most cases read the words beside a board without the two scrolls
   const code = declarations.filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? ''))
     .map(node => source.slice(node.start, node.end)).join('\n');
   runInNewContext(transformSync(file.pathname, code).code, scope);
@@ -293,7 +300,7 @@ it('stores Sound off from an exercise, Learn or the Daily at the player\'s own l
     gauntletActive: true, gauntletPrompt: 'Checkmate in 1' as string | null, gauntletKeep: { level: 'casual' }, onlineActive: false,
     level: 'club', SKILLS: { casual: 'casual', club: 'club' }, readSave: () => ({ save: null }), prefs: () => ({ sound: false, skill: 'club' }),
     shell: { route: { place: 'game' } }, writer: { settings: store }, styles: { choice: 'pixel' }, arena: {}, soundBound: true,
-    paperSkin: { setSound: vi.fn() }, pieceView: 'figures', coords: true, sound: true, vibration: true, motion: 'normal', thinkPause: true, sfx: undefined,
+    paperSkin: { setSound: vi.fn() }, pieceView: 'figures', coords: true, sound: true, vibration: true, motion: 'normal', thinkPause: true, sfx: undefined, dangerMarks: () => true,
   };
   bind(['settings'], scope);
   const page = scope as typeof scope & { settings(): { setSound(on: boolean): void } };
@@ -635,27 +642,45 @@ it('says in the clip of Mercy whose pieces are safe beside the King', () => {
   expect(captures('4k3/8/8/8/8/2p5/3N4/4K3 b - - 0 5')).toContain('c3xd2');
 });
 
-const CALM = { phase: 'their-move', connection: 'online', draw: 'none' }, THEIRS = { ...CALM, phase: 'your-move', draw: 'theirs' };
-it.each([
-  ['one line while you wait', { net: CALM, watching: true, alone: true }, 'end'],
-  ['a piece that you look at while you wait', { net: CALM, watching: true }, 'note'],
-  ['"Next game" at the place of the line', { net: CALM, watching: true, alone: true, nextUp: {} }, 'none'],
-  ['a lost line beside "Next game"', { net: { ...CALM, connection: 'offline' }, watching: true, alone: true, nextUp: {} }, 'note'],
-  ['a draw offer with its buttons', { net: THEIRS, buttons: true }, 'note'],
-  ['a claim with its button while you wait', { net: CALM, watching: true, buttons: true }, 'note'],
-  ['a move that waits', { net: { ...CALM, phase: 'staged' }, staged: true }, 'none'],
-  ['a move that waits under a draw offer', { net: { ...THEIRS, phase: 'staged' }, staged: true }, 'note'],
-  ['a match with a Bot', { alone: true }, 'turn'],
-  ['a move that waits in a match with a Bot', { staged: true }, 'none'],
-])('puts the words beside or over the buttons, never on them: %s', (_, at: { net?: object; watching?: boolean; alone?: boolean; buttons?: boolean; staged?: boolean; nextUp?: object }, place) => {
-  const screen = { dataset: {} as Record<string, string>, hasAttribute: () => !!at.watching };
-  const scope = { scroll: { looking: false }, draft: { length: at.staged ? 1 : 0, canFinish: true, steps: [{ move: { to: 1 } }] }, screen, ended: false, choice: [], arrangement: undefined, onlineActive: !!at.net, onlineState: at.net, people: undefined,
-    detail: { querySelector: (query: string) => query.includes('.kd-button') ? at.buttons ? {} : null : query.includes('.play-goal') || query === '.online-status' ? null : at.alone ? null : {} },
-    hand: () => true, form: 'tall', game: { history: [{}] }, inspected: null, shown: null, notice: '', boardNotice: '', nextUp: at.nextUp, freeText: () => '', saveBlocked: () => false };
-  bind(['placeWords'], scope);
+const CALM = { phase: 'their-move', connection: 'online', draw: 'none', opponent: { handle: 'Dana' } }, MINE = { ...CALM, phase: 'your-move' };
+/** The two places of a turn's words: your scroll (says) and the foot (foot). `words`: what the reader holds; `buttons`: the buttons of a notice. */
+interface Place { net?: object; words?: string; buttons?: number; staged?: boolean; ends?: boolean; armed?: boolean; past?: boolean; ended?: boolean; blocked?: boolean; thinking?: boolean; danger?: boolean; next?: boolean; list?: boolean }
+function placed(at: Place) {
+  const screen = { dataset: {} as Record<string, string>, loss: false, toggleAttribute(_: string, on: boolean) { screen.loss = on; }, hasAttribute: (name: string) => name === 'data-next' && !!at.next }, footLine = { textContent: '', hidden: false };
+  const block = at.buttons === undefined ? null : { querySelectorAll: () => ({ length: at.buttons }) };
+  const card = { name: 'Freeze', subject: { kind: 'card', id: 'Freeze' } };
+  const scope = { scroll: { looking: !!at.past, open: !!at.list }, gauntletPrompt: null, onTable: () => true, screen, footLine, reader: {}, fitWords() {}, foot, danger: at.danger ? {} : null,
+    detail: { textContent: at.words ?? '', querySelector: () => block }, ended: !!at.ended, choice: [], arrangement: undefined, fault: null, saveBlocked: () => !!at.blocked, thinking: at.thinking ?? (at.net as { phase?: string } | undefined)?.phase === 'their-move',
+    draft: { length: at.staged ? 1 : 0, canFinish: at.ends ?? true, armed: at.armed ? 'freeze' : null, armedMoves: [], now: {} }, selected: null, player: 0, armedResource: () => at.armed ? card : null, targetCue: () => 'Freeze which piece?',
+    onlineActive: !!at.net, onlineState: at.net, people: undefined, rivalName: () => 'Shadow King' };
+  bind(['placeWords', 'placeTableWords', 'footWords'], scope);
   (scope as unknown as { placeWords(): void }).placeWords();
-  expect(screen.dataset.words).toBe(place);
-});
+  return { says: screen.dataset.says, words: screen.dataset.words, notice: screen.dataset.notice, foot: footLine.hidden ? '' : footLine.textContent, loss: screen.loss };
+}
+it.each<[string, Place, object]>([
+  ['at rest your scroll keeps your last move', {}, { says: 'scroll', foot: 'Your turn' }],
+  ['the rival thinks', { thinking: true }, { says: 'scroll', foot: 'Shadow King’s turn' }],
+  ['a chosen piece', { words: 'Archer Shoots two squares away.' }, { says: 'words', foot: 'Your turn' }],
+  ['a chosen card', { words: 'Freeze Stops a piece.', armed: true }, { says: 'words', words: 'end', foot: 'Freeze which piece?' }],
+  ['a move that waits', { words: 'Pawn to e4', staged: true }, { says: 'words', words: 'none', foot: '' }],
+  ['a move that loses a piece', { words: 'Knight to e5 Their Bishop can capture it here.', staged: true, danger: true }, { says: 'words', foot: '', loss: true }],
+  ['a Beast that must go on', { words: 'Beast', staged: true, ends: false }, { says: 'words', words: 'end', foot: '' }],
+  ['a look at the past', { past: true, words: 'Freeze' }, { says: 'scroll', foot: '' }],
+  ['a save that another tab changed', { blocked: true, words: 'Another tab' }, { words: 'whole', foot: '' }],
+  ['the end', { ended: true, words: 'You win' }, { words: 'wait', foot: '' }],
+  ['a friend thinks', { net: CALM }, { says: 'scroll', foot: 'Dana’s turn' }],
+  ['a friend thinks, and another game waits', { net: CALM, next: true }, { says: 'scroll', foot: '' }],
+  ['the list of moves is open', { list: true, words: 'Archer' }, { says: 'scroll', foot: 'Tap a move' }],
+  ['a friend without a name', { net: { ...CALM, opponent: undefined } }, { foot: 'Your opponent’s turn' }],
+  ['a friend thinks, and you are offline', { net: { ...CALM, connection: 'offline' }, words: 'You are offline.' }, { says: 'words', foot: 'Dana’s turn' }],
+  ['your turn against a friend', { net: MINE }, { says: 'scroll', foot: 'Your turn' }],
+  ['a draw offer', { net: { ...MINE, draw: 'theirs' }, words: 'Your opponent offers a draw.', buttons: 2 }, { says: 'words', foot: '', notice: '2' }],
+  ['a draw offer under a move that waits', { net: { ...MINE, phase: 'staged', draw: 'theirs' }, words: 'Pawn to e4 Draw offered. Undo to accept.', staged: true }, { says: 'words', foot: '', notice: '0' }],
+  ['his time is over', { net: { ...CALM, claim: 'win' }, words: 'Time is up. You can claim a win.', buttons: 1 }, { says: 'words', foot: '', notice: '1' }],
+  ['your turn goes out', { net: { ...CALM, phase: 'sending' }, words: 'Sending your turn…', buttons: 0, thinking: true }, { says: 'words', foot: '', notice: '0' }],
+  ['your turn is not confirmed', { net: { ...CALM, phase: 'checking' }, words: 'Checking your turn… Turn saved on this device.', buttons: 2, thinking: true }, { says: 'words', foot: '', notice: '2' }],
+  ['you are signed out', { net: { ...MINE, connection: 'auth' }, words: 'Sign in to send your turn.', buttons: 1 }, { says: 'words', foot: '', notice: '1' }],
+])('one place speaks at a time: %s', (_, at, place) => { expect(placed(at)).toMatchObject(place); });
 
 it('says in a match with a person whose turn it is, that you are offline and that your draw offer went out', () => {
   const says = (state?: object) => {
@@ -663,7 +688,7 @@ it('says in a match with a person whose turn it is, that you are offline and tha
     bind(['turnState'], scope);
     return (scope as unknown as { turnState(mine: boolean, code: number): string }).turnState(false, 0);
   };
-  expect(says(CALM)).toBe('Your opponent to move.');
+  expect(says(CALM)).toBe('Your opponent to move.'); // the foot says it with the name
   expect(says({ ...CALM, phase: 'your-move' })).toBe('Your turn');
   expect(says({ ...CALM, phase: 'your-move', connection: 'offline' })).toBe('Offline. Your turn waits, not sent yet.');
   expect(says({ ...CALM, phase: 'your-move', draw: 'mine' })).toBe('Draw offer sent. You can still move.');
