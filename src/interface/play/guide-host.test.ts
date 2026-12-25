@@ -56,6 +56,7 @@ beforeEach(() => {
   vi.stubGlobal('document', {
     createElement: () => new MockNode(),
     createElementNS: () => new MockNode(),
+    querySelectorAll: () => [],
   });
 });
 
@@ -119,8 +120,24 @@ it('the offline Guide gives the rules of the game that is played, not old number
   }
 });
 
-it('hears a Guide that cannot load while it warms up, also when only its style file fails', () => {
-  // The build wraps `import().then(ok, failed)` whole, so a style file that fails goes past `failed`, and the page shows its fault panel over End turn. `catch` stays outside.
-  const source = readFileSync(new URL('./guide-host.ts', import.meta.url), 'utf8');
-  expect(source).toMatch(/warmGuide = .*import\('\.\/field-guide\/page'\)\.then\(module => \{ guide = module; \}\)\.catch\(/);
+it('hears a Guide that cannot load while it warms up', async () => {
+  const lost = vi.fn(); process.on('unhandledRejection', lost);
+  vi.doMock('./field-guide/page', () => Promise.reject(new Error('offline')));
+  const { warmGuide } = await import('./guide-host'); warmGuide(); await waitTick(); await waitTick();
+  process.off('unhandledRejection', lost); expect(lost).not.toHaveBeenCalled();
+  // In the build a second function of `then` stands inside the loader of the style file, and never hears that file fail. `catch` stays outside.
+  expect(readFileSync(new URL('./guide-host.ts', import.meta.url), 'utf8')).not.toMatch(/import\('\.\/field-guide\/page'\)\.then/);
+});
+
+it('asks again for a style file that failed, before the Guide opens', async () => {
+  const load = vi.fn(async () => ({ fieldGuide: () => new MockNode(), closeGuidePanel: () => {} })); vi.doMock('./field-guide/page', () => load());
+  const asked: { onload(): void; onerror(): void; remove(): void }[] = [], head: unknown[] = [];
+  const failed = { sheet: null, remove: vi.fn(), cloneNode: () => ({ remove: vi.fn() }), after: (link: never) => { asked.push(link); } };
+  head.push({ sheet: {} }, failed); Object.assign(document, { querySelectorAll: () => head });
+  const { guidePage } = await import('./guide-host'), host = guidePage(undefined, undefined, () => {}, () => {}, { backLabel: 'Home' }) as unknown as MockNode;
+  await waitTick(); expect(asked).toHaveLength(1); expect(load).not.toHaveBeenCalled();
+  asked[0].onerror(); await waitTick(); expect(host.findAll(n => n.getAttribute('role') === 'status')[0].textContent).toBe('The Guide could not open.');
+  host.findAll(n => n.classList.contains('kd-button')).find(b => !b.classList.contains('guide-back'))!.click();
+  await waitTick(); expect(asked).toHaveLength(2); asked[1].onload(); await waitTick(); await waitTick();
+  expect(failed.remove).toHaveBeenCalled(); expect(host.replacedWith).toBeTruthy();
 });
