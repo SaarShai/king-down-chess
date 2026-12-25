@@ -63,16 +63,14 @@ export function judgeTurn(p: TacticPuzzle, game: Game, trap: PuzzleTrap | undefi
     return trap && starts.length === 1 && first === trap.lan ? { kind: 'wrong', trapWhy: trap.why } : { kind: 'wrong' };
   };
   if (game.pos.turn === solver || !starts.length) return wrong();
+  // A checkmate wins the game, so no goal and no written answer can call it wrong.
+  if (game.status === 'checkmate') return { kind: 'solved' };
   const key = game.context.positionKey(game.pos);
   return p.tree ? judgeByTree(p, game, p.tree, solver, key, wrong) : judgeByLine(p, game, starts.length, key, wrong);
 }
 
-/**
- * The judge of a puzzle with no tree: a checkmate, or the solver's turns of `solutionLans` by their end keys. Each
- * of these puzzles has one winning first action (the pack tests prove it), so a checkmate is always the solution.
- */
+/** The judge of a puzzle with no tree: the solver's turns of `solutionLans` by their end keys. */
 function judgeByLine(p: TacticPuzzle, game: Game, done: number, key: number, wrong: () => TurnVerdict): TurnVerdict {
-  if (game.status === 'checkmate') return { kind: 'solved' };
   const turns = solutionTurns(p), mine = turns.filter(t => t.solver);
   const expected = mine[done - 1];
   if (!expected || expected.key !== key || expected.identity !== game.context.repetitionIdentity(game.pos)) return wrong();
@@ -86,15 +84,15 @@ function judgeByLine(p: TacticPuzzle, game: Game, done: number, key: number, wro
 
 /**
  * The judge of a puzzle with a tree: each action of the game is an edge from the root, and the last node's key is
- * the game's key. The tree holds each winning action (src/puzzles/season-1.test.ts), so an action out of the tree is
- * wrong: also a checkmate that skips a free mark of the tree. At a node of the Bot, the Bot plays its longest defence.
+ * the game's key. The tree holds each winning action (src/puzzles/right-answers.test.ts), so an action out of the tree
+ * is wrong. At a node of the Bot, the Bot plays its longest defence.
  */
 function judgeByTree(p: TacticPuzzle, game: Game, root: PuzzleTreeNode, solver: Color, key: number, wrong: () => TurnVerdict): TurnVerdict {
   let node: PuzzleTreeNode | undefined = root;
   for (const h of game.history) if (!(node = node.moves[h.lan])) return wrong();
   if (node.key !== key) return wrong();
   if (isEnd(node)) {
-    if (MATE_GOALS.has(p.goal)) return game.status === 'checkmate' ? { kind: 'solved' } : wrong();
+    if (MATE_GOALS.has(p.goal)) return wrong(); // judgeTurn has already accepted each checkmate
     if (p.goal === 'only-save' && !DRAWS.has(game.status)) return wrong();
     return p.endKey === undefined || p.endKey === key ? { kind: 'solved' } : wrong();
   }
