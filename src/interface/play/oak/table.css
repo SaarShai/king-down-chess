@@ -89,7 +89,7 @@
       & :is(.play-title, .play-headline) { font-size: min(1.4rem, 25px); line-height: 1.15; color: #ffe7a8; }
       --say: min(1.05rem, 19px); & .play-narr-copy > :is(p, div):not(.play-headline) { font-size: var(--say); line-height: 1.15; }
       & .play-narrator :is(.play-check, .play-notice) { color: #ffe7a8; background: none; padding: 0; margin-inline: auto; }
-      & .play-narr-copy:has(> :is(.learn-short, .play-notice)):has(> .play-headline) { display: block; text-align: left; & > * { display: inline; text-align: left; margin-inline: 0; } & > .learn-owner { display: none; } & > .play-headline { font-size: var(--say); margin-inline-end: .4em; } } /* the name leads its rule from the left, in one paragraph */
+      & .play-narr-copy:has(> :is(.learn-short, .play-notice)):has(> .play-headline) { display: block; text-align: left; font-size: var(--say); line-height: 1.18; & > * { display: inline; text-align: left; margin-inline: 0; } & > .learn-owner { display: none; } & > .play-headline { margin-inline-end: .4em; } & > .play-headline, & .play-title { font-size: var(--say); line-height: inherit; } } /* the name leads its rule from the left, in one paragraph */
     }
     &[data-form=compact] > .play-reader:not([data-floating=true]) { --say: min(.95rem, 16px); & :is(.play-title, .play-headline) { font-size: min(1.2rem, 21px); line-height: 1.1; margin: 0; } & .play-narr-copy { gap: 0; } & .play-narr-copy > :is(p, div):not(.play-headline) { margin: 0; } }
     /* The longest rule keeps to three lines. */
