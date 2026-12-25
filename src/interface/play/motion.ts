@@ -3,7 +3,7 @@ import { bindControls } from "./fx/controls";
 import { door } from "../motion/door";
 import { rise, sink } from "../motion/screens";
 import { hold } from "../motion/meet";
-import { pixel, poses, settle, unit, whole } from "../motion/play";
+import { pixel, poses, second, settle, unit, whole } from "../motion/play";
 
 // Interface motion: the owner's choices (runs/motion/decisions.md) with the values of runs/motion/motion-spec.md.
 // Durations and the plain curves are tokens in ui/tokens.css. The spring, heavy and back curves come from the
@@ -48,7 +48,7 @@ bindControls(sound, pulse);
 
 /** A power goes back to rest when it is disarmed: a short bright bump (section 4). The halo is CSS, so it stops at once. */
 export function disarm(el: HTMLElement) {
-  if (calm()) return;
+  if (calm() || pixel() && !second()) return;
   const { strength: s, easing } = disarmStyle;
   el.animate([{ filter: 'brightness(1.08)' }, { filter: `brightness(${1.08 + .7 * s}) blur(${1.2 * s}px)`, offset: .5 }, { filter: 'brightness(1) blur(0px)' }], { duration: time(disarmStyle.ms), easing });
 }

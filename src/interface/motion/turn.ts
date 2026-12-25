@@ -3,6 +3,7 @@
  * the finger it sinks, and it goes down for the rival's turn. Your turn: the words jump up letter by letter and the cards hop.
  */
 import { held, onTouch, pixel, poses, settle, still, type Pose } from './play';
+import { fateOfKings } from './kings';
 import { STEP } from './times';
 
 export const LOCK: readonly Pose[] = [{ y: 56 }, { y: 30 }, { y: 10 }, { y: -4 }, { y: -4 }, { y: 1 }, { y: 1 }];
@@ -89,6 +90,7 @@ export function verdict(screen: HTMLElement, card: HTMLElement): void {
   const rest = [...card.querySelectorAll<HTMLElement>('.kd-button:not([data-kind=main])')].filter(button => button.offsetWidth);
   for (const thing of screen.querySelectorAll('.play-own > :is(.play-hand, .play-power, .play-book)')) poses(thing, [4, 14, 34, 70].map(y => ({ y, seen: true })), { by: 'translate', channel: 'leaves', beat: STEP });
   if (title?.textContent) hop(title, title, won ? JUMP : FALL, won ? '#fffbe9' : '#fff2d8', getComputedStyle(title).color);
+  if (!won) fateOfKings();
   const wait = 3 * STEP;
   if (main) comesUp(main, [{ y: 90 }, ...LOCK], wait);
   rest.forEach((button, i) => comesUp(button, [{ y: 90 }, { y: 24 }, { y: 10 }, { y: -2 }], wait + (4 + i) * STEP));

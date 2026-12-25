@@ -5,7 +5,7 @@
  */
 import type { CardName } from '../../rules/rules';
 import { onDrama } from '../play/drama';
-import { held, onTouch, pixel, poses, second, settle, still, unit } from './play';
+import { held, onTouch, pixel, poses, second, settle, still, unit, whole } from './play';
 import { POSE, STEP } from './times';
 import './cards.css';
 
@@ -140,11 +140,11 @@ function put(kind: string, screen: HTMLElement, box: { left: number; top: number
 }
 
 /** All poses are drawn once, side by side, and the strip steps through them: no timer, and each pose can be shown alone. */
-function spend(card: HTMLElement, screen: HTMLElement, ending: Ending): void {
-  const k = unit() / 2, { draw, poses: count } = ENDINGS[ending], place = placeOf(card, screen), SIDE = 16, OVER = 40;
+function spend(card: HTMLElement, screen: HTMLElement, ending: Ending, place = placeOf(card, screen), size = 1): void {
+  const k = unit() / 2 * size, { draw, poses: count } = ENDINGS[ending], SIDE = 16, OVER = 40;
   let face: HTMLCanvasElement;
-  try { face = faceOf(card, k); } catch { return; }
-  const over = screen.querySelector('.match-scroll')?.getBoundingClientRect(), gap = over ? place.top + screen.getBoundingClientRect().top - over.bottom : 0;
+  try { face = faceOf(card, unit() / 2); } catch { return; }
+  const over = screen.querySelector('.match-scroll')?.getBoundingClientRect(), gap = size < 1 ? 999 : over ? place.top + screen.getBoundingClientRect().top - over.bottom : 0;
   roof = gap > 0 ? Math.min(OVER, even(gap / k)) : 0;
   const wide = face.width + 2 * SIDE, tall = Math.max(face.height + OVER, Math.min(face.height + OVER + 180, Math.floor((place.foot - place.top) / k) + OVER)), strip = sheet(wide * count, tall), pen = strip.getContext('2d')!;
   pen.imageSmoothingEnabled = false;
@@ -175,28 +175,6 @@ function deal(hand: HTMLElement, screen: HTMLElement): void {
   });
 }
 
-/**
- * The hand closes up when a card leaves it, and opens for a card that comes back. The page has the final places at once:
- * the other cards are held where they were for `wait` beats and then step over. Call it before the page is drawn again.
- */
-export function closesUp(hand: HTMLElement, wait: number): void {
-  const cards = [...hand.querySelectorAll<HTMLElement>(':scope > .play-card')], was = cards.map(card => card.offsetWidth ? card.offsetLeft : undefined);
-  // The page marks the spent card in the same task: this runs before that is drawn.
-  const seen = new MutationObserver(() => {
-    seen.disconnect(); clearTimeout(late);
-    const u = unit(), moving: HTMLElement[] = [], forget = onTouch(() => moving.forEach(card => settle(card)));
-    let left = 0;
-    cards.forEach((card, i) => {
-      const from = was[i], gap = from === undefined || !card.offsetWidth ? 0 : Math.round((from - card.offsetLeft) / u) * u;
-      if (!gap) return;
-      moving.push(card); left++;
-      held(card, [...Array.from({ length: wait }, () => gap), gap, gap * .45, gap * .1, -Math.sign(gap) * u].map(x => ({ translate: `${Math.round(x / u) * u}px 0` })), { channel: 'close', done: () => { if (!--left) forget(); } });
-    });
-    if (!left) forget();
-  }), late = setTimeout(() => seen.disconnect(), 1000);
-  seen.observe(hand, { subtree: true, attributes: true, attributeFilter: ['data-spent'] });
-}
-
 let screen: HTMLElement | undefined, forgetWait = () => {};
 const played: HTMLElement[] = [];
 const handOf = () => screen?.isConnected ? screen.querySelector<HTMLElement>('.play-own > .play-hand') : null;
@@ -215,19 +193,24 @@ onDrama('matchStart', ({ resumed, over, arranging }) => {
   const stop = forgetWait = () => { clearInterval(look); forget(); delete hand.dataset.undealt; forgetWait = () => {}; };
 });
 /** The card that is up is the card that is played. A card that the finger carried to its square has left the hand already. */
-onDrama('cardPlayed', ({ yours, staged, name }) => {
+onDrama('cardPlayed', ({ yours, staged, name, to, targets }) => {
   const card = yours && staged && handOf()?.querySelector<HTMLElement>(':scope > .play-card[aria-pressed=true]');
   if (!card || !screen) return;
   played.push(card);
   if (!pixel() || still()) return;
   const stands = card.dataset.carried === undefined && getComputedStyle(card).visibility === 'visible';
-  if (!second()) closesUp(card.parentElement!, stands ? ENDINGS[endingOf(name)].poses : 0);
   if (stands) spend(card, screen, endingOf(name));
+  else if (card.dataset.carried === '' && !second()) {
+    // The finger let go of it over its square: it ends there, at half its size, as it ends in the hand.
+    const square = screen.querySelector(`.play-square[data-square="${targets[0] ?? to}"]`)?.getBoundingClientRect(), field = screen.getBoundingClientRect(), wide = card.offsetWidth / 2, high = card.offsetHeight / 2;
+    if (!square) return;
+    spend(card, screen, endingOf(name), { left: whole(square.left + square.width / 2 - wide / 2 - field.left), top: whole(square.top + square.height * .6 - high - field.top), width: wide, height: high, foot: field.height }, .5);
+    card.dataset.carried = 'ended';
+  }
 });
 onDrama('undo', ({ yours, cast }) => {
   const card = yours && cast?.kind === 'card' ? played.pop() : undefined;
   if (!card?.isConnected || !pixel()) return;
-  if (!second() && !still()) closesUp(card.parentElement!, 0);
   poses(card, [{ y: 20 }, { y: 5 }]);
 });
 onDrama('handOver', () => { played.length = 0; });

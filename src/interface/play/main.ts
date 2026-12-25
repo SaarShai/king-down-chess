@@ -29,6 +29,7 @@ import { watchMatch } from '../motion/match';
 import { meeting, type Meeting } from '../motion/meet';
 import { off, pixel } from '../motion/play';
 import { POSE, TIMES } from '../motion/times';
+import { facing, opens } from '../motion/versus';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
 import { turnPage, turnRows } from './turn-page';
@@ -2043,6 +2044,7 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
     if (leaving) return;
     leaving = true;
     cue('arrive'); pulse('light');
+    if (opens(card, word, clear)) return;
     const figures = [you, rival].map(box => box.querySelector<HTMLElement>('.vs-fig')!);
     const labels = [word, ...stage.querySelectorAll<HTMLElement>('.vs-king, .vs-power, .vs-who')];
     const paths = figures.map((figure, i) => ({ from: at(figure), to: at(seatRings[i]) }));
@@ -2067,6 +2069,8 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
     schedule(start, () => draw(ms, t => { node.style.opacity = String(t); node.style.transform = transform(t); }, curve));
   };
   if (reducedMotion()) { clear(); return loaded.then(() => {}, () => {}); }
+  const turned = facing(card, [you, rival], crowns, word, player, [k0?.king ?? '', k1?.king ?? '']);
+  if (!turned) {
   show(you, 0, 280, t => `translateX(${-40 * (1 - t)}px)`);
   show(rival, 90, 280, t => `translateX(${40 * (1 - t)}px)`);
   show(word, 420, 150, t => `scale(${1.3 - .3 * t})`, ease.in3);
@@ -2074,6 +2078,7 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
     show(node, 640 + i * 36, 220, t => `translateY(${8 * (1 - t)}px)`));
   // Whole art pixels: each still is 66 pixels high. The crowns land with the seal.
   for (const crown of crowns) show(crown, 230, 340, t => `translateY(${Math.round(-34 * (1 - t * t)) / .66}%)`, ease.lin);
+  }
   schedule(280, () => { cue('knock', { volume: .6 }); pulse('medium'); });
   schedule(370, () => { cue('knock', { pitch: .8, volume: .6 }); pulse('medium'); });
   schedule(570, () => { cue('impact', { volume: .6 }); cue('clink', { volume: .6 }); pulse('heavy'); });
