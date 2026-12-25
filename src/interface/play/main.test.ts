@@ -8,6 +8,7 @@ import { DEFAULT_RULES, POWERS_BALANCED } from '../../rules/rules';
 import { PRESETS, designCode, fromPreset } from '../../workshop/model';
 import * as reasons from './help/reasons';
 import { armKey, DraftTurn, isDirect } from './turn';
+import { said } from './scroll';
 import { readTask } from './task';
 import { hasPowerReply, replyCheck, replyEffect, rivalTurn } from './reply-effect';
 import { mercyCheck, mercyLimit } from './power-refusal';
@@ -588,15 +589,17 @@ it('names the button of the match in the line for a waiting move', () => {
   expect([line(false), line(true)]).toEqual(['Your move is ready. Tap End turn, or Undo to change it.', 'Your move is ready. Tap Send turn, or Undo to change it.']);
 });
 
-it('names the squares of the old moment that the board shows', () => {
+it('names the squares of the old moment that the board shows, and says its move', () => {
+  const spoken: string[] = [];
   const cell = () => { const a = new Map([['aria-description', 'Possible result.']]); return { a, getAttribute: (k: string) => a.get(k) ?? null, setAttribute: (k: string, v: string) => { a.set(k, v); }, removeAttribute: (k: string) => { a.delete(k); } }; };
   const cells = [cell(), cell()], scope = {
-    cells, screen: {}, matchScroll: (_screen: unknown, host: object) => host, scrollTurns: null, lookReady: null, recording: () => ({ frame: (step: number) => ({ position: { board: [step, 0] } }) }),
+    cells, screen: {}, matchScroll: (_screen: unknown, host: object) => host, said, scrollTurns: () => [{ step: 7, who: 'You', words: 'Pawn to e4', check: 'check' }], announce: (line: string) => { spoken.push(line); }, lookReady: null, recording: () => ({ frame: (step: number) => ({ position: { board: [step, 0] } }) }),
     game: {}, gameHelp: null, pointNote: null, pulse() {}, board: { select() {}, setPosition() {}, mark() {} }, mergeMarks() {}, stateMarks() {}, resultMarks() {}, holes() {}, squareLabel: (pos: { board: number[] }, square: number) => `${square}: ${pos.board[square]}`,
   };
   bind(['makeScroll', 'nameSquares'], scope);
   (scope as unknown as { makeScroll(): { show(step: number): void } }).makeScroll().show(7);
   expect(cells.map(({ a }) => [a.get('aria-label'), a.has('aria-description')])).toEqual([['0: 7', false], ['1: 0', false]]);
+  expect(spoken).toEqual(['You: Pawn to e4, check. This is the past.']);
   // The match names its own squares again only when the board shows it.
   expect(source).toMatch(/scroll\?\.update\(\);\n  if \(!scroll\?\.looking\) nameSquares\(pos\);/);
 });

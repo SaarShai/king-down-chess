@@ -21,7 +21,7 @@ import { mark as tableMark } from './insignia';
 import { kingPortrait } from './king-portrait';
 import { openRecording, recording } from './match-replay';
 import { liftCard } from './card-lift';
-import { matchScroll, type ScrollTurn } from './scroll';
+import { matchScroll, said, type ScrollTurn } from './scroll';
 import { readTask, taskPaper, type Task } from './task';
 import { moveWords } from './move-words';
 import { crownDown } from '../motion/crown';
@@ -4137,8 +4137,10 @@ function makeScroll() {
       board!.mark(mergeMarks(stateMarks(game.context, position), resultMarks(position, action ? [action] : [])));
       holes(action?.move);
       nameSquares(position); cells.forEach(cell => cell.removeAttribute('aria-description'));
+      const turn = scrollTurns().find(turn => turn.step === step);
+      announce(`${turn ? `${said(turn)}. ` : ''}This is the past.`);
     },
-    home: () => { if (board) { board.setPosition(ended ? game.pos : draft.position, game.context); drawMarks(); } },
+    home: () => { if (board) { board.setPosition(ended ? game.pos : draft.position, game.context); drawMarks(); announce('Back to the match.'); } },
     over: () => ended,
     replay: () => replySteps.length && lookReady() && !draft.length ? replayReply : undefined,
     changed: () => { gameHelp?.close(); shown = null; notice = ''; selected = inspected = null; update(); },

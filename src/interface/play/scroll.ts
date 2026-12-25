@@ -28,7 +28,7 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, words 
 const press = (css: string, label: string, act: () => void) => {
   const made = node('button', css); made.type = 'button'; if (label) made.setAttribute('aria-label', label); made.addEventListener('click', act); return made;
 };
-const said = (turn: ScrollTurn) => `${turn.who}: ${turn.words}${turn.check ? `, ${turn.check}` : ''}`;
+export const said = (turn: ScrollTurn) => `${turn.who}: ${turn.words}${turn.check ? `, ${turn.check}` : ''}`;
 
 export function matchScroll(screen: HTMLElement, host: ScrollHost) {
   const root = node('section', 'match-scroll'), foe = press('foe-scroll', '', () => set(!open)), head = node('div', 'scroll-head'), log = node('div', 'scroll-log');
