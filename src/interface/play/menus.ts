@@ -3,6 +3,7 @@ import { button, closeX, choiceGroup, switchRow } from '../ui/kit.js';
 import { apiOrigin, inApp } from '../../platform';
 import { text } from './texts';
 import { nextMatchOnly } from './board-style';
+import { strayHit } from './double-hit';
 import { onFrame, reducedMotion, Spring, type Effect } from './fx';
 
 type HapticsWindow = Window & { Capacitor?: { Plugins?: { Haptics?: { vibrate?: unknown } } } };
@@ -169,7 +170,7 @@ export function dismissSheet(dialog: HTMLDialogElement, onClose: () => void) {
       event.preventDefault(); onClose();
     });
   }
-  dialog.addEventListener('cancel', event => { event.preventDefault(); onClose(); });
+  dialog.addEventListener('cancel', event => { event.preventDefault(); if (!strayHit()) onClose(); });
 }
 
 export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose(): void }): HTMLDialogElement {
