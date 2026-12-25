@@ -180,7 +180,7 @@
   & .setup-table .setup-deck img { content: url('./minis/back.webp'); width: calc(9 * var(--u)) !important; height: calc(13 * var(--u)) !important; margin: 0 !important; inset: -1px auto auto 0; border: 0; transform: none; clip-path: none !important; }
   & .setup-table .setup-deck img:last-child { left: calc(4 * var(--u)); filter: drop-shadow(calc(-1 * var(--u)) 0 0 var(--p-dark)); }
   & .setup-card-tile::before { content: ''; grid-area: 1 / 1; z-index: 1; width: 100%; max-width: 64px; aspect-ratio: 5 / 7; outline: var(--t) solid var(--p-dark); border: var(--u) solid #f3dfb3; box-sizing: border-box; }
-  & .new-game-panel .setup-card-tile::before { max-width: 42px; }
+  & .new-game-panel .setup-card-tile::before { max-width: 34px; }
   & .setup-card-tile img { grid-area: 1 / 1; border: 0; }
   & .setup-table::before { content: none; }
   /* Two kings face to face: the figures of the board, two sizes; fine pixels where the page has the room for 160 rows. */

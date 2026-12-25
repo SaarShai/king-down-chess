@@ -326,7 +326,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     if (!on) return;
     const after = draft.game.rules.kings[draft.player] ?? shownKing(draft.setup, draft.options.king);
     if (powers || hasPowers(draft.setup) && (before.king !== after.king || before.power !== after.power)) stampKing(after.king);
-    if (cards) { dealCards(); table.querySelector('.setup-card-strip')?.scrollIntoView({ block: 'nearest' }); }
+    if (cards) dealCards();
   }
   function feature(name: 'powers' | 'cards', on: boolean) {
     const powers = name === 'powers', label = powers ? 'Powers' : text.cards, box = el('section', 'setup-feature');

@@ -65,7 +65,7 @@ function tag(name: SVGGElement) {
   const [plate, word] = [name.querySelector('rect'), name.querySelector('text')], at = name.transform.baseVal.consolidate()?.matrix, page = name.ownerSVGElement?.getBoundingClientRect();
   if (!plate || !word || !at || !page) return;
   word.removeAttribute('textLength'); word.removeAttribute('lengthAdjust');
-  const long = word.getComputedTextLength(), wide = 2 * Math.ceil(long / 2 + 4), high = 18, set = (el: Element, values: Record<string, number | string>) => { for (const key in values) el.setAttribute(key, String(values[key])); };
+  const long = word.getComputedTextLength(), wide = 2 * Math.ceil(long / 2 + 2), high = 18, set = (el: Element, values: Record<string, number | string>) => { for (const key in values) el.setAttribute(key, String(values[key])); };
   set(name, { transform: `translate(${Math.round(page.left + at.e) - page.left} ${Math.round(page.top + at.f) - page.top})` });
   set(plate, { x: -wide / 2, y: -high / 2, width: wide, height: high }); set(word, { x: -Math.round(long / 2), y: 5, 'text-anchor': 'start' });
 }
