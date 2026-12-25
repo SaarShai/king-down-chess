@@ -69,6 +69,7 @@ export const personText = {
   noNextGame: 'No other game waits for you now.',
   inviteSent: (name: string) => `Invite sent. ${name} can accept on Home.`,
   openLimit: 'You have 2 open links. Cancel one in Your games first.',
+  openInvites: 'You have 10 open invites. Cancel one in Your games first.',
   inviteLimit: (name: string) => `You sent ${name} 2 invites. Cancel one, or wait.`,
   gameLimit: (count: number, name: string) => `You have ${count} games with ${name}. Finish one of them first.`,
   closed: (name: string) => `${name} does not take invites now.`,

@@ -35,10 +35,13 @@ export interface MyProfile extends Settings {
   deletion: { requested_at: string; run_after: string } | null;
 }
 
+/** What a player gets who has not chosen: no "your turn" email and no reminder before a yes. Only this line decides it.
+ *  A choice that the player made always wins. */
+const EMAIL_DEFAULT = false;
 /** The alerts a player can choose by event and channel (part 01, section 4.6). */
 export const NOTIFY_DEFAULTS = {
-  turn: { email: true, push: false },
-  reminder: { email: true, push: false },
+  turn: { email: EMAIL_DEFAULT, push: false },
+  reminder: { email: EMAIL_DEFAULT, push: false },
   game_finished: { email: false, push: false },
 } as const;
 export type NotifyKind = keyof typeof NOTIFY_DEFAULTS;
@@ -67,6 +70,18 @@ export function handleProblem(handle: string): string | null {
   const plain = handle.replace(/[-_]/g, '').replace(/[013457]/g, c => LEET[c]);
   if (STEMS.test(plain) || parts.some(part => PARTS.has(part.replace(/[013457]/g, c => LEET[c])))) return 'This handle is not available.';
   return null;
+}
+
+/** A new name goes to other players with an invitation, so it carries no phone number, no contact and no sexual word.
+ * Only for a name that a player picks now: a name from before stays, and a search still finds it. */
+const CONTACT = /whatsapp|snapchat|telegram|onlyfans|nudes|penis|vagina|dildo|blowjob|killyourself/;
+const PRIVATE_PARTS = new Set(['sex', 'sexy', 'sext', 'nude', 'dick', 'cock', 'tits', 'boobs', 'horny', 'kys']);
+export function newHandleProblem(handle: string): string | null {
+  const problem = handleProblem(handle);
+  if (problem) return problem;
+  if (handle.replace(/\D/g, '').length > 4) return 'Use at most 4 digits.';
+  const plain = handle.replace(/[-_]/g, '').replace(/[013457]/g, c => LEET[c]);
+  return CONTACT.test(plain) || handle.split(/[-_]/).some(part => PRIVATE_PARTS.has(part.replace(/[013457]/g, c => LEET[c]))) ? 'This handle is not available.' : null;
 }
 
 /** A player's own dated moderation or appeal notice; no report evidence or other account IDs. */

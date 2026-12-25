@@ -342,7 +342,7 @@ suite('matchmaking through PostgreSQL', () => {
   expect(await service.inbox(actor)).toEqual([]);
   expect((await plugin.lobby(actor)).games.map(g => g.game_id)).toEqual([game.game_id]);
   expect(await plugin.create(actor, { kind: 'solo', options: DEFAULT_OPTIONS })).toMatchObject({ kind: 'solo', status: 'setup' });
-  await new AccountService(new PostgresMatchStore(runtime)).setHandle(actor, { handle: `new-${actor.slice(0, 8)}` });
+  await new AccountService(new PostgresMatchStore(runtime)).setHandle(actor, { handle: `new-${actor.replace(/\d/g, d => 'ghijkmnopq'[+d]).slice(0, 8)}` });
   expect(await plugin.accept(actor, game.game_id, 'casual')).toMatchObject({ game_id: game.game_id, status: 'setup' });
  });
  it('counts distinct players seen in 10 minutes and returns the count only at 10 or more', async () => {

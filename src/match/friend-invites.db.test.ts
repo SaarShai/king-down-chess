@@ -354,6 +354,15 @@ suite('friend invitation transactions', () => {
   if (action === 'accept') await join(sent);
   await send(); await expect(send()).rejects.toMatchObject({ code: 'FRIEND_INVITE_LIMIT' });
  });
+ it('one player has at most ten open invitations by name, to all players together', async () => {
+  const many = Array.from({ length: 11 }, () => randomUUID());
+  for (const [i, id] of many.entries()) { users.push(id); await admin.query('insert into auth.users(id) values($1)', [id]); await admin.query('update public.profiles set handle=$2 where id=$1', [id, `many-${'abcdefghijk'[i]}`]); }
+  const invite = (id: string) => services[0].create(users[0], { kind: 'friend', options: DEFAULT_OPTIONS, recipient_id: id });
+  const first = await invite(many[0]); for (const id of many.slice(1, 10)) await invite(id);
+  await expect(invite(many[10])).rejects.toMatchObject({ code: 'OPEN_INVITE_LIMIT', details: { count: 10 }, message: INVITE_NOTICES.namedOpen(10) });
+  await services[0].declineInvite(many[0], first.invite_id!); // A free place takes the next one.
+  expect(await invite(many[10])).toMatchObject({ status: 'waiting' });
+ });
  it('counts setup, playing and reverse games; retains old excess counts', async () => {
   await paired(6); await admin.query("update public.games set kind='friend',status='playing' where id=(select id from public.games limit 1)");
   await expect(send()).rejects.toMatchObject({ code: 'FRIEND_GAME_LIMIT', details: { count: 6, handle: 'rowan' }, message: INVITE_NOTICES.gameLimit(6, 'rowan') });

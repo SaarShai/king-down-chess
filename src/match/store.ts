@@ -63,6 +63,11 @@ export class PostgresMatchStore {
    join public.game_players b on b.game_id=a.game_id join public.games g on g.id=a.game_id
    where a.user_id=$1 and b.user_id=$2 and not a.computer and not b.computer and g.kind<>'solo' and g.status in ('setup','playing')`, [a, b])).rows[0].n;
  }
+ /** Open invitations by name of one sender, to all players together. */
+ async namedCount(client: Client, sender: string): Promise<number> {
+  return (await client.query(`select count(*)::int as n from public.game_invites i join public.games g on g.id=i.game_id
+   where i.created_by=$1 and i.recipient_id is not null and i.state='open' and i.expires_at>statement_timestamp() and g.status='waiting'`, [sender])).rows[0].n;
+ }
  async pendingCount(client: Client, sender: string, recipient: string | null): Promise<number> {
   return (await client.query(`select count(*)::int as n from public.game_invites i join public.games g on g.id=i.game_id
    where i.created_by=$1 and ${recipient ? 'i.recipient_id=$2' : 'i.recipient_id is null'} and i.state='open'

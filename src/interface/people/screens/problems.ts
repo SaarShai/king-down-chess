@@ -24,7 +24,7 @@ export function inviteProblem(error: unknown, name: string | null, online = true
   const fault = faultOf(error, online), line = serviceLine(fault);
   if (line) return line;
   switch (fault.code) {
-    case 'OPEN_INVITE_LIMIT': return personText.openLimit;
+    case 'OPEN_INVITE_LIMIT': return name ? personText.openInvites : personText.openLimit;
     case 'RATE_LIMITED': return personText.tooMany;
     case 'NOT_FOUND': return personText.none;
   }

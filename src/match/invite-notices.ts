@@ -4,6 +4,7 @@ export const INVITE_NOTICES = {
  namedLimit: (handle: string | null, count = 2) => `You sent ${handle ?? 'this player'} ${count} invitations. Wait until they accept one.`,
  namedSlot: 'A decline, cancellation or expiry frees a slot.',
  openLimit: 'You have 2 open link invitations. Cancel one or wait for it to end.',
+ namedOpen: (count: number) => `You have ${count} open invitations to players. Cancel one or wait for it to end.`,
  expired: 'This invitation is past its end time. Create a new game to invite again.',
  closed: 'This invitation is no longer open. Return to Your games.',
  permission: 'You cannot invite this player now. Choose another friend.',

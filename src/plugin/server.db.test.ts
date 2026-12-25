@@ -19,7 +19,7 @@ const SUMMARY = [ 'rating_policy', 'screen', 'colour', 'days_per_move', 'deadlin
 suite('ChatGPT tools on PostgreSQL', () => {
  // Every transaction on readOnly is read-only: any write fails (25006), so a tool that succeeds on it wrote nothing.
  let admin: pg.Pool, readOnly: pg.Pool;
- const users: string[] = [], closers: (() => Promise<void>)[] = [], tag = randomUUID().slice(0, 6);
+ const users: string[] = [], closers: (() => Promise<void>)[] = [], tag = randomUUID().replace(/\d/g, d => 'ghijkmnopq'[+d]).slice(0, 6);
  const rows = async (sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows;
  async function user(name: string) {
   const id = randomUUID(); users.push(id);

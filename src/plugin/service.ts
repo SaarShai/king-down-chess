@@ -3,7 +3,7 @@
  * also when the host replays an old tool result and drops the widget state. The actor is a verified user ID, never input. */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { handleProblem, ICONS } from '../account/profile';
+import { newHandleProblem, ICONS } from '../account/profile';
 import { fail, GameService, id, parse } from '../match/service';
 import type { PostgresMatchStore } from '../match/store';
 import type { CreationMode, RatingPolicy } from '../match/protocol';
@@ -82,8 +82,9 @@ export class PluginService {
     actor = id(actor); const { handle, icon, check } = parse(handleSchema, input);
     if (check) {
       if (handle === undefined || icon !== undefined) return fail('INVALID_INPUT', 400, 'Name one handle to check');
-      const name = handle.trim().toLowerCase(), problem = handleProblem(name);
+      const name = handle.trim().toLowerCase(), problem = newHandleProblem(name);
       if (problem) fail('INVALID_INPUT', 400, problem);
+      await this.store.friendTry(actor); // one counter with the friend search
       const taken = (await this.store.pool.query('select exists(select from public.profiles where handle=$1 and id<>$2) or exists(select from public.reserved_handles where handle=$1) as taken', [name, actor])).rows[0].taken;
       if (taken) fail('HANDLE_TAKEN', 409, 'This handle is taken');
     } else {

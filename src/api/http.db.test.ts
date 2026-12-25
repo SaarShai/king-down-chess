@@ -71,7 +71,7 @@ const plain = (view: View) => view.legal.find(lan => !lan.includes('!'))!;
 suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () => {
  let own: URL, admin: pg.Pool, runtime: pg.Pool, runtimeUrl: URL, server: Server, address: string, sign: (sub: string) => Promise<string>;
  let api: ReturnType<typeof createApiHandler>, options: ApiOptions;
- const role = `api_test_${randomUUID().replaceAll('-', '')}`, users: string[] = [], tag = randomUUID().slice(0, 6);
+ const role = `api_test_${randomUUID().replaceAll('-', '')}`, users: string[] = [], tag = randomUUID().replace(/\d/g, d => 'ghijkmnopq'[+d]).slice(0, 6);
  const rows = async (sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows;
  const locked = (sql: string) => withRoleLock(own.href, () => admin.query(sql));
  /** A website identity: a signed-in user with a handle, and the client the website would use. */

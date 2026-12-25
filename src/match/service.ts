@@ -22,6 +22,8 @@ const START_RECEIPTS = 20;
 const SETUP_REVISIONS = 100;
 // The engine keeps at most this many actions (worker.ts MAX_COMMANDS, the same in every released bundle). A copy: a worker.ts change makes a new engine fingerprint.
 const ENGINE_ACTIONS = 1000;
+/** The most open invitations by name of one player, to all players together. */
+export const NAMED_INVITES = 10;
 export const FRIEND_CODE_DAYS = 7; // a friend code in a game against a person (owner, 2026-10-11)
 // The one time for each move in a game against a person; there is no speed or days choice (owner, 2026-10-24; F-031). Older games keep 1 or 7.
 export const TURN_DAYS = 3 as const;
@@ -547,6 +549,8 @@ export class GameService {
   if (count >= 2) throw new MatchServiceError(recipient ? 'FRIEND_INVITE_LIMIT' : 'OPEN_INVITE_LIMIT', 409,
    recipient ? INVITE_NOTICES.namedLimit(await this.currentHandle(client, recipient), count) : INVITE_NOTICES.openLimit,
    { count, ...(recipient && { handle: await this.currentHandle(client, recipient) }) });
+  const named = recipient ? await this.store.namedCount(client, actor) : 0;
+  if (named >= NAMED_INVITES) throw new MatchServiceError('OPEN_INVITE_LIMIT', 409, INVITE_NOTICES.namedOpen(named), { count: named });
  }
  private async currentHandle(client: Parameters<PostgresMatchStore['privacy']>[0], user: string): Promise<string | null> {
   return (await client.query('select handle from public.profiles where id=$1', [user])).rows[0]?.handle ?? null;
@@ -873,7 +877,7 @@ export class GameService {
   const me = game.players[seat], guests = game.players.some(p => p.guest_id);
   // A block or my quiet mode hides the opponent's presets; their own setting decides if I see when they were last here.
   // A guest opponent can send presets too: only my quiet mode hides them (no block exists for a guest).
-  const sees = !opponent.user_id ? { presets: !opponent.guest_id || !me.user_id || !await this.store.quiet(client ?? this.store.pool, me.user_id), online: true, unblocked: true }
+  const sees = !opponent.user_id ? { presets: !opponent.guest_id || !me.user_id || !await this.store.quiet(client ?? this.store.pool, me.user_id), online: false, unblocked: true }
    : me.user_id ? await this.store.privacy(client ?? this.store.pool, me.user_id, opponent.user_id) : { presets: true, online: false, unblocked: true, avatar: null };
   const commands = await this.store.commands(game.id, since, client);
   const db = client ?? this.store.pool;

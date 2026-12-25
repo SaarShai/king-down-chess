@@ -1,7 +1,7 @@
 // The rules of the people screens that need no page (docs/specs/people-screens, issue 01): the ready name, the lines
 // of each server answer, the landing state, the email step and the share way.
 import { afterEach, expect, it, vi } from 'vitest';
-import { handleProblem } from '../../../account/profile';
+import { newHandleProblem } from '../../../account/profile';
 import { forgetEmailCode } from '../../../account/email-code';
 import { INVITE_NOTICES } from '../../../match/invite-notices';
 import { OnlineError } from '../../../online/client';
@@ -30,7 +30,7 @@ it('states the random pieces before the host makes a link', () => {
 it('makes only ready names that the server accepts: adjective-picture-number in the handle format', () => {
   for (const adjective of ADJECTIVES) for (const icon of PICTURES) for (let n = 10; n < 100; n++) {
     const handle = `${adjective}-${icon}-${n}`;
-    expect(handleProblem(handle), handle).toBeNull();
+    expect(newHandleProblem(handle), handle).toBeNull();
     expect(handle.length).toBeLessThanOrEqual(20);
   }
   expect(readyName(sequence(0, 0, 0))).toEqual({ handle: `${ADJECTIVES[0]}-${PICTURES[0]}-10`, icon: PICTURES[0] });
@@ -63,6 +63,7 @@ it('saves the next ready name with no message when another player took the name,
 it('gives one line for each refusal of a link or an invite', () => {
   const refuse = (code: string, message = '') => new OnlineError(code as never, 409, message);
   expect(inviteProblem(refuse('OPEN_INVITE_LIMIT'), null)).toBe(personText.openLimit);
+  expect(inviteProblem(refuse('OPEN_INVITE_LIMIT'), 'dana')).toBe(personText.openInvites);
   expect(inviteProblem(refuse('FRIEND_INVITE_LIMIT'), 'dana-r')).toBe('You sent dana-r 2 invites. Cancel one, or wait.');
   expect(inviteProblem(refuse('FRIEND_GAME_LIMIT', INVITE_NOTICES.gameLimit(6, 'dana-r')), 'dana-r')).toBe('You have 6 games with dana-r. Finish one of them first.');
   expect(inviteProblem(new OnlineError('FORBIDDEN', 403, INVITE_NOTICES.permission), 'dana-r')).toBe('dana-r does not take invites now.');

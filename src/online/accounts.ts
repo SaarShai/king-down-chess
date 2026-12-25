@@ -3,7 +3,7 @@
  * (the runtime role). The actor is a verified user ID, never input; other input is `unknown` and checked here. */
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
-import { CHALLENGE_FROM, handleProblem, ICONS, NOTIFY_DEFAULTS, ONLINE_VISIBLE_TO, RENAME_DAYS, type MyProfile, type NotifyKind, type NotifyPrefs, type AccountNotice, type AccountNotices } from '../account/profile';
+import { CHALLENGE_FROM, newHandleProblem, ICONS, NOTIFY_DEFAULTS, ONLINE_VISIBLE_TO, RENAME_DAYS, type MyProfile, type NotifyKind, type NotifyPrefs, type AccountNotice, type AccountNotices } from '../account/profile';
 import { fail, id, parse } from '../match/service';
 import type { PostgresMatchStore } from '../match/store';
 
@@ -67,7 +67,7 @@ export class AccountService {
    * Migration 0008 keeps every old handle reserved and refuses a reserved one. */
   async setHandle(actor: string, input: unknown): Promise<MyProfile> {
     actor = id(actor); const handle = parse(z.strictObject({ handle: z.string().max(40) }), input).handle.trim().toLowerCase();
-    const problem = handleProblem(handle); if (problem) fail('INVALID_INPUT', 400, problem);
+    const problem = newHandleProblem(handle); if (problem) fail('INVALID_INPUT', 400, problem);
     return this.store.transaction(async client => {
       await this.store.lockAccounts(client, [actor]);
       const row = (await client.query('select handle,handle_changed_at from public.profiles where id=$1 for update', [actor])).rows[0] ?? fail('NOT_FOUND', 404, 'Profile not found');
@@ -92,6 +92,7 @@ export class AccountService {
    * (as on most game sites): the blocked player's follow leaves their own list, so a silent 204 here would not hide it. */
   async relate(actor: string, input: unknown): Promise<void> {
     actor = id(actor); const { kind, ...target } = parse(relationSchema, input);
+    if (target.handle !== undefined) await this.store.friendTry(actor); // one counter with the friend search
     await this.store.transaction(async client => {
       const other = await who(client, actor, target), pair = 'user_id=$1 and other_id=$2 or user_id=$2 and other_id=$1';
       await this.store.lockAccounts(client, [actor, other]);

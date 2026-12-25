@@ -29,7 +29,7 @@ const later = (days: number) => new Date(Date.now() + days * DAY);
 suite('PostgreSQL accounts and safety (runtime role and owner)', () => {
  let own: URL, admin: pg.Pool, runtime: pg.Pool, games: GameService, accounts: AccountService, safety: SafetyService, owner: SafetyService;
  const role = `accounts_test_${randomUUID().replaceAll('-', '')}`, password = randomUUID();
- const users: string[] = [], tag = randomUUID().slice(0, 6);
+ const users: string[] = [], tag = randomUUID().replace(/\d/g, d => 'ghijkmnopq'[+d]).slice(0, 6);
  const rows = async (sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows;
  const locked = (sql: string) => withRoleLock(own.href, () => admin.query(sql));
  async function user(handle?: string) {
