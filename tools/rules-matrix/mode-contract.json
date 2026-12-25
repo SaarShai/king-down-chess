@@ -166,7 +166,8 @@
         "darknessKingStep2": true,
         "deathTouchReach": true,
         "deathTouchReachOrtho": true,
-        "deathTouchReachForwardBack": true
+        "deathTouchReachForwardBack": true,
+        "iceWallUses": 1
       },
       "kings": {
         "from": "caller"
@@ -220,7 +221,7 @@
         "strikeMode": "move",
         "strikeCaptures": false,
         "freezeUses": 1,
-        "iceWallUses": 2,
+        "iceWallUses": 1,
         "hasteSecond": "any",
         "hasteCaptures": false,
         "hasteApart": false,
@@ -314,7 +315,8 @@
         "darknessKingStep2": true,
         "deathTouchReach": true,
         "deathTouchReachOrtho": true,
-        "deathTouchReachForwardBack": true
+        "deathTouchReachForwardBack": true,
+        "iceWallUses": 1
       },
       "kings": {
         "from": "fixed",
@@ -368,7 +370,7 @@
         "strikeMode": "move",
         "strikeCaptures": false,
         "freezeUses": 1,
-        "iceWallUses": 2,
+        "iceWallUses": 1,
         "hasteSecond": "any",
         "hasteCaptures": false,
         "hasteApart": false,
@@ -466,7 +468,8 @@
         "darknessKingStep2": true,
         "deathTouchReach": true,
         "deathTouchReachOrtho": true,
-        "deathTouchReachForwardBack": true
+        "deathTouchReachForwardBack": true,
+        "iceWallUses": 1
       },
       "kings": {
         "from": "caller"
@@ -516,7 +519,7 @@
         "strikeMode": "move",
         "strikeCaptures": false,
         "freezeUses": 1,
-        "iceWallUses": 2,
+        "iceWallUses": 1,
         "hasteSecond": "any",
         "hasteCaptures": false,
         "hasteApart": false,
@@ -605,7 +608,7 @@
   },
   "digests": {
     "defaultRules": "0c2fad1580dae1d510b00ebb142ba7cc00b32a8773a0cc2b04a055eccbf0fc53",
-    "powersBalanced": "8dbb64df2fde84c5411bda88382ad1f6f81785bac952c6e7ddf9b7fd303d89e7"
+    "powersBalanced": "b72781c4e6ee43f37f3b335896edf9d52508a6701b3a5671ca0829a7405e189d"
   },
   "lab": {
     "declared": {
@@ -613,5 +616,5 @@
       "guardNextToKing": true
     }
   },
-  "digest": "c7d84ad32d37bac1df9e91ad8e26ce6d7b2b66660d6b6b8034ca8d6a43bcd21d"
+  "digest": "30ff072082ddc9b07eae0e1d4299ca0b3273a5869d6166a062dd212c4974d40f"
 }

@@ -75,7 +75,7 @@ describe('the contract equals the product', () => {
     expect(c.digests).toEqual({ defaultRules: digestOf(DEFAULT_RULES), powersBalanced: digestOf(POWERS_BALANCED) });
     expect(c.modes.pieces.base).toEqual({});
     for (const mode of ['powers', 'cards', 'both'] as const) expect(c.modes[mode].base).toEqual({ ...POWERS_BALANCED });
-    expect(Object.keys(c.modes.powers.base)).toHaveLength(17);
+    expect(Object.keys(c.modes.powers.base)).toHaveLength(18);
     for (const mode of CONTRACT_MODES) {
       expect(c.modes[mode].kings.from, mode).toBe(hasPowers(mode) ? 'caller' : 'fixed');
       expect(c.modes[mode].hands.from, mode).toBe(hasCards(mode) ? 'caller' : 'fixed');
