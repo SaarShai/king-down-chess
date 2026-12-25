@@ -38,8 +38,9 @@ export const openCustomSetup = async page => { await home(page).locator(CUSTOM_N
 
 /** Home with the choices of a Bot match in sight. A saved match stands in their place until New match is pressed. */
 export async function showSetup(page) {
-  await tile(page, 'powers').or(home(page).locator(NEW_MATCH)).first().waitFor();
-  if (!await tile(page, 'powers').isVisible()) await home(page).locator(NEW_MATCH).click();
+  // One of the two is hidden, so wait for the one in sight.
+  await tile(page, 'powers').or(home(page).locator(NEW_MATCH)).locator('visible=true').first().waitFor();
+  if (!await tile(page, 'powers').isVisible()) await home(page).locator(NEW_MATCH).locator('visible=true').first().click();
   await tile(page, 'powers').waitFor();
 }
 export const isOn = async (page, name) => await tile(page, name).getAttribute('aria-checked') === 'true';
@@ -69,9 +70,16 @@ export const AGAIN = 'Play again', REMATCH = 'Rematch';
 export const foot = page => page.locator('.play-game .play-foot');
 /** The menu of a match: it leads to the choices on Home. */
 export const NEW_MATCH_ITEM = 'New match';
-/** The Guide of a match stands in the menu. */
+/** The whole Guide stands in the menu of a match. */
 export async function guideFromMenu(page) {
   await button(page.locator('.play-opp'), 'Menu').click();
   const menu = page.locator('dialog.game-menu-dialog[open]'); await menu.waitFor(); await page.waitForTimeout(DOUBLE_TAP);
   await button(menu, 'Guide').click();
+}
+/** The sign on your scroll plays the clip of the chosen piece, card or power; "Full rules" there opens its page in the Guide. */
+export async function guideFromScroll(page, name) {
+  await button(page.locator('.play-game'), `See how ${name} works`).click();
+  const clip = page.locator('dialog.clip-window[open]');
+  await clip.getByRole('heading', { name, exact: true }).waitFor(); await page.waitForTimeout(DOUBLE_TAP);
+  await button(clip, 'Full rules').click();
 }

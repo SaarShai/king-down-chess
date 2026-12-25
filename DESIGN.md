@@ -45,7 +45,7 @@ The design of the joined version, 25 December 2026. It joins the two versions th
 - After a loss the result can offer "Show my mistake". It speaks only when the search is sure which turn cost the match. The board shows that turn, and "Retry move 12" starts again just before it, as a match that counts for nothing.
 - A lost Queen has the only big moment: in Pixel the board goes dark and her crown comes to rest in one last light. A touch ends it, and reduced motion leaves it out.
 - After a match with a friend the button says Rematch, because the friend must agree. A match with a friend shows the same bands; when three controls are needed, the third stands on your scroll.
-- The Guide stands in the menu of the match, and it opens on the piece, card or power that is chosen. The square under a piece is its target; a tall piece leaves the other targets in reach.
+- The whole Guide stands in the menu of the match. The sign on your scroll plays one clip of the chosen piece, card or power, and Full rules there opens its page. The square under a piece is its target; a tall piece leaves the other targets in reach.
 - End turn finishes a turn on this device. Send asks the service. Keep the position until its answer settles the turn, and show a win only when the service confirms it.
 
 ## Puzzles and lessons
