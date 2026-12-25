@@ -30,7 +30,7 @@ function page(clipboard = vi.fn(async (_text: string) => {})) {
   return clipboard;
 }
 /** The page of Alice with one wait that the test holds: her token read, the cache check or the server's reply. */
-async function setup(makeHost = onlineHost) {
+async function setup(makeHost = onlineHost, named = true) {
   const clipboard = page(), saved = memoryStorage(), toast = vi.fn(), open = vi.fn(), changed = vi.fn(), home = vi.fn();
   const blocked = latch(), release = latch(), signingOut = latch(), finishSignOut = latch();
   let actor: string | null = 'alice', token = 'alice', event = (_session: unknown) => {};
@@ -56,7 +56,7 @@ async function setup(makeHost = onlineHost) {
       requests.push({ path, method: init!.method!, as, signal: init!.signal! });
       await wait('reply');
       if (lost) { lost = false; throw new TypeError('Failed to fetch'); }
-      if (path.includes('/settings')) return Response.json({ me: { handle: name, icon: null }, settings: {} });
+      if (path.includes('/settings')) return Response.json({ me: { handle: named ? name : null, icon: null }, settings: {} });
       if (path.includes('/handle')) return Response.json({ me: { handle: 'alice-new', icon: null }, available: true });
       if (path.includes('/record')) return Response.json({ history: [] });
       if (path.includes('/friends')) return Response.json({ friends: [{ handle: `friend-of-${as!.slice(7)}`, icon: null }], next_after: null });
@@ -99,11 +99,13 @@ async function setup(makeHost = onlineHost) {
     /** Another tab changes the session, and this page does not know it yet. */
     unnoticed(user: string, key: string) { actor = user; token = key; }, event: (value: unknown) => event(value) };
 }
+/** Only a player with no name saves one. */
+const hasName = (call: Call) => call !== 'saveName';
 /** The wait of the call that the test holds. A call with two requests holds its last one. */
 const before = (call: Call) => call === 'link after create' || call === 'replaceLink, second request' ? 1 : call === 'refresh a game' ? 2 : call === 'find a name' ? 1 : 0;
 /** Start the call, hold its wait and let the page change. `acts` is the page after the change, before the late answer. */
 async function late(call: Call, stage: 'token' | 'cache' | 'reply', change: (h: Awaited<ReturnType<typeof setup>>) => Promise<unknown>) {
-  const h = await setup(); h.arm(stage, before(call));
+  const h = await setup(onlineHost, hasName(call)); h.arm(stage, before(call));
   const result = h.calls[call]().then(value => ({ value }), error => ({ error }));
   await h.blocked.promise; const sent = [...h.requests];
   await change(h);
@@ -237,7 +239,7 @@ it.each(['open link', 'named invitation'] as const)('Alice presses Join and the 
 
 // Controls: these pass before and after the repair.
 it.each([...presses, ...reads])('control: %s still works for the same session', async call => {
-  const h = await setup(); await h.calls[call](); await settle();
+  const h = await setup(onlineHost, hasName(call)); await h.calls[call](); await settle();
   const own = h.requests.filter(request => call === 'declineInvite' || call === 'acceptInvite' ? request.method === 'POST' : true);
   expect(own).toHaveLength(call === 'refresh' || call === 'refresh a game' ? 3 : call === 'link after create' || call === 'find' || call.startsWith('replaceLink') ? 2 : 1);
   expect(h.requests.every(request => request.as === 'Bearer alice' && !request.signal.aborted)).toBe(true);
@@ -248,7 +250,7 @@ it.each([...presses, ...reads])('control: %s still works for the same session', 
 });
 it.each(['token', 'cache', 'reply'] as const)('control: a token refresh of the same session in the %s wait keeps each call', async stage => {
   for (const call of [...presses, ...reads]) {
-    const h = await setup(); h.unnoticed('alice', jwt('alice-session', 1)); await h.host.signIn(); h.requests.length = 0;
+    const h = await setup(onlineHost, hasName(call)); h.unnoticed('alice', jwt('alice-session', 1)); await h.host.signIn(); h.requests.length = 0;
     h.arm(stage, before(call)); const result = h.calls[call](); await h.blocked.promise;
     h.unnoticed('alice', jwt('alice-session', 2)); h.event({ user: { id: 'alice' }, access_token: jwt('alice-session', 2) });
     h.release.release(); await result; await settle();

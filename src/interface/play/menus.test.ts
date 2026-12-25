@@ -130,6 +130,9 @@ it('keeps iOS safe areas and has no persistent shell bar', () => {
   expect(components).toMatch(/html\s*\{[^}]*-webkit-text-size-adjust:\s*100%/);
   expect(components).toMatch(/-webkit-touch-callout:\s*none/);
   expect(components).toMatch(/user-select:\s*none/);
+  // A double press marks no words on any screen; what a player types stays text.
+  expect(components).toMatch(/^body, dialog \{ -webkit-user-select: none; user-select: none; \}$/m);
+  expect(components).toMatch(/^input, textarea, \[contenteditable\] \{ -webkit-user-select: text; user-select: text; \}$/m);
   expect(tokens).toMatch(/--safe-top:\s*env\(safe-area-inset-top/);
   expect(shell + source('play/menus.css')).not.toContain('--daylight-bar');
   expect(shell + source('play/shell.ts')).not.toContain('shell-nav');

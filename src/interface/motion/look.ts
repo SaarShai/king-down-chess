@@ -26,6 +26,13 @@ export function squares(width: number, height: number, x: number, y: number, par
   return `path('${path || 'M0 0'}')`;
 }
 
+/** The press that ends the change goes to the page itself, not to the control under the finger: hand the click on. */
+export function handOn() {
+  addEventListener('click', event => {
+    if (event.target === document.documentElement) document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('button, summary, label, a, input')?.click();
+  }, { capture: true, once: true });
+}
+
 export async function lookChange(change: () => Promise<boolean>): Promise<boolean> {
   if (still() || !document.startViewTransition) return change();
   const from = control(), x = from?.width ? from.left + from.width / 2 : innerWidth / 2, y = from?.width ? from.top + from.height / 2 : innerHeight / 2;
@@ -46,7 +53,7 @@ export async function lookChange(change: () => Promise<boolean>): Promise<boolea
   // Until the end the browser gives each press to the page itself, and an open sheet would take it for a press outside and close. The next press is a real one.
   const sheets = [...document.querySelectorAll('dialog[open][closedby=any]')]; for (const sheet of sheets) sheet.setAttribute('closedby', 'closerequest');
   const open = () => { for (const sheet of sheets) sheet.setAttribute('closedby', 'any'); };
-  const late = setTimeout(() => way.skipTransition(), 500), forget = onTouch(() => way.skipTransition());
+  const late = setTimeout(() => way.skipTransition(), 500), forget = onTouch(() => { handOn(); way.skipTransition(); });
   const over = () => { forget(); delete root.dataset.changing; addEventListener('pointerdown', open, { capture: true, once: true }); };
   way.finished.then(over, over);
   way.ready.then(() => {

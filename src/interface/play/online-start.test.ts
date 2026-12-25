@@ -1,14 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { parseSync, transformSync } from 'rolldown/utils';
 import { expect, it, vi } from 'vitest';
+import { fixtureService } from '../../../tools/plugin-protocol-fixture';
+import { onlineClient } from '../../online/client';
+import { peopleController, type PeopleState } from '../people/controller';
+import { fakeServer, memoryStorage } from '../people/fake-server';
 import { guestRecovery } from '../people/guest';
 import { setupWaits } from '../people/host/games';
+import { onlineOptions } from '../people/host/index';
+import { peopleServer } from '../people/server';
 
 // A game against a person, from the first answer of the server to the board. The page's real functions run here on a
 // small stand-in page. Any other name takes any call.
 const file = new URL('./main.ts', import.meta.url), source = readFileSync(file, 'utf8'), program = parseSync(file.pathname, source).program.body;
-const functions = ['receiveOnline', 'openOnline', 'onlineRecovery', 'freshBoard', 'start'], values = ['refetchCode', 'loadBoardCode'];
-const code = transformSync(file.pathname, program.filter(node => node.type === 'FunctionDeclaration' ? functions.includes(node.id?.name ?? '')
+const functions = ['receiveOnline', 'openOnline', 'onlineRecovery', 'freshBoard', 'start', 'automaticReady'], values = ['refetchCode', 'loadBoardCode', 'automaticReadyAt'];
+const code = (own: object) => transformSync(file.pathname, program.filter(node => node.type === 'FunctionDeclaration' ? functions.includes(node.id?.name ?? '') && !(node.id!.name in own)
   : node.type === 'VariableDeclaration' && node.declarations.some(({ id }) => id.type === 'Identifier' && values.includes(id.name)))
   .map(node => source.slice(node.start, node.end)).join('\n').replace(/\bimport\('[^']*\/([\w-]+)'\)/g, "load('$1')")).code;
 const soft: any = new Proxy(function () {}, {
@@ -26,7 +32,7 @@ function page(own: object = {}) {
     has: (own, key) => typeof key === 'string' && (key in own || !(key in globalThis)),
     get: (own, key) => key === Symbol.unscopables ? undefined : key in own ? own[key as string] : soft,
   });
-  return { at, root: at.root, ...new Function('page', `with (page) { ${code}; return { receiveOnline, openOnline }; }`)(scope) };
+  return { at, root: at.root, ...new Function('page', `with (page) { ${code(own)}; return { receiveOnline, openOnline }; }`)(scope) };
 }
 
 it.each([
@@ -43,12 +49,17 @@ it.each([
 
 const settle = async (turns = 30) => { for (let i = 0; i < turns; i++) await new Promise(done => setTimeout(done)); };
 const answer = () => ({ phase: 'your-move', connection: 'online', view: { game_id: 'g', status: 'playing', seat: 0, revision: 3 }, game: { context: { rules: { kings: [null, null] } }, pos: { board: [] } }, draft: { position: { board: [] } } });
+/** What stands on the page, and the panel that the page puts on it. */
+function standing(seen: { panels: number }) {
+  const shown: any[] = [];
+  const root = { shown, append: (part: any) => { shown.push(part); }, replaceChildren: (...parts: any[]) => { shown.splice(0, shown.length, ...parts); }, querySelector: (name: string) => shown.find(part => name === '.online-recovery' ? part.host : '.' + part.name === name) ?? null };
+  const recoveryPanel = (kind: string, host: object) => { seen.panels++; const panel: any = { kind, host, get isConnected() { return shown.includes(panel); }, remove() { shown.splice(shown.indexOf(panel), 1); }, classList: { add() {} }, append() {}, querySelector: () => soft }; return panel; };
+  return { shown, root, recoveryPanel };
+}
 /** A page whose board code answers `load`. A board that opens ends the case: link-start.test.ts plays the rest of start. */
 function loading(load: () => Promise<unknown>, recovery = true) {
   const seen = { boards: 0, files: 0, panels: 0 }, freshPage = vi.fn(async (_here: () => boolean) => false), busy: boolean[] = [];
-  const shown: any[] = [];
-  const root = { shown, append: (part: any) => { shown.push(part); }, replaceChildren: (...parts: any[]) => { shown.splice(0, shown.length, ...parts); }, querySelector: (name: string) => name === '.online-recovery' ? shown.find(part => part.host) ?? null : null };
-  const recoveryPanel = (kind: string, host: object) => { seen.panels++; const panel: any = { kind, host, get isConnected() { return shown.includes(panel); }, remove() { shown.splice(shown.indexOf(panel), 1); }, classList: { add() {} }, append() {}, querySelector: () => soft }; return panel; };
+  const { shown, root, recoveryPanel } = standing(seen);
   const people: any = { signedIn: true, seatLost: () => false, guestHolds: () => false, host: { me: () => ({ handle: 'al' }) }, controller: { state: () => answer(), refresh: vi.fn() }, open: async (_: string, hear: (state: object) => void) => hear(answer()) };
   const made = page({
     root, people, loadPeople: async () => people, guestRecovery, freshPage, setButtonState: (_: unknown, state: { busy: boolean }) => busy.push(state.busy), shell: { route: { place: 'online', entry: 'g' }, go() {} },
@@ -100,4 +111,52 @@ it('still gives a line and Home when the panel does not load either', async () =
   p.receiveOnline(answer()); await settle();
   p.at.onlineActive = false; await settle(5);
   expect({ boards: p.seen.boards, shown: p.shown.map((part: any) => part.words) }).toEqual({ boards: 2, shown: ['The board cannot load.', 'Home'] });
+});
+
+/** The friend of a powers game, with the real controller and game rules: the host sent the link and left the page. Only the start of a board is a stand-in. */
+async function friend() {
+  const service = fixtureService(), server = fakeServer(service), seen = { boards: 0, panels: 0 }, { shown, root, recoveryPanel } = standing(seen);
+  for (const name of ['alice', 'bob']) await service.handle(name, { handle: name });
+  const { game_id } = await service.create('alice', { kind: 'friend', colour: 'black', options: onlineOptions('powers') });
+  await service.join('bob', (await service.invite('alice', game_id)).token);
+  const player = (name: string) => peopleController({ userId: name, storage: memoryStorage(), server: peopleServer(onlineClient({ token: async () => name, fetch: server.fetch, wait: async () => {} })) });
+  const bob = player('bob'), alice = player('alice');
+  const made = page({
+    root, guestRecovery, people: { signedIn: true, seatLost: () => false, guestHolds: () => false, host: { me: () => ({ handle: 'bob' }) }, linkFor: () => undefined, controller: bob }, shell: { route: { place: 'online', entry: game_id }, go() {} },
+    boardMisses: 0, boardCode: undefined, load: async () => ({ recoveryPanel }), document: { body: { dataset: { page: 'game' } }, querySelector: () => null },
+    start: async () => { seen.boards++; await new Promise(done => setTimeout(done)); if (server.offline) return; made.at.boardCode = {}; made.at.board = soft; root.replaceChildren('board'); },
+  });
+  bob.subscribe(made.receiveOnline);
+  return { ...made, seen, shown, server, bob, game_id, hostOpens: async () => { await alice.open(game_id); await alice.ready(); } };
+}
+
+it('a line that was dead before the game started takes no try from its board', async () => {
+  const p = await friend(), stop = p.bob.subscribe((state: PeopleState) => { if (state.phase === 'sending') p.server.offline = true; });
+  await p.bob.open(p.game_id); await settle(); stop();
+  p.server.offline = false; await p.bob.check(); await settle(5);
+  await p.hostOpens(); await p.bob.refresh(); await settle();
+  expect({ phase: p.bob.state().phase, shown: p.shown.map((part: any) => part.kind ?? part) }).toEqual({ phase: 'your-move', shown: ['board'] });
+});
+const waiting = ['Waiting for alice', 'The game starts when alice opens it.'];
+const lines = (shown: any[]) => shown.flatMap(part => part.children ?? [part]).filter((part: any) => !['section', 'button'].includes(part.tag)).map((part: any) => part.words ?? part);
+
+it('the friend who joins still reads who the game waits for after his seat is confirmed, and gets the board when that player comes', async () => {
+  const p = await friend(), read: string[] = [];
+  p.bob.subscribe((state: PeopleState) => { read.push(`${state.phase} ${state.view?.ready ?? ''}: ${lines(p.shown)[0]}`); });
+  await p.bob.open(p.game_id); await settle();
+  expect(read.slice(1)).toEqual(['setup false,false: Getting the game ready', 'sending false,false: Getting the game ready', 'setup true,false: Waiting for alice']);
+  const [first] = p.shown;
+  await p.bob.refresh(); await settle(5);
+  expect({ lines: lines(p.shown), boards: p.seen.boards, samePage: p.shown[0] === first }).toEqual({ lines: waiting, boards: 0, samePage: true });
+  await p.hostOpens(); await p.bob.refresh(); await settle();
+  expect({ phase: p.bob.state().phase, shown: p.shown, boards: p.seen.boards }).toEqual({ phase: 'your-move', shown: ['board'], boards: 1 });
+});
+it('a choice with no answer keeps its board with Check again, and the page returns when the answer comes', async () => {
+  const p = await friend(), stop = p.bob.subscribe((state: PeopleState) => { if (state.phase === 'sending') p.server.fail({ path: /commands/, kind: 'lost', times: 9 }); });
+  await p.bob.open(p.game_id); await settle(); stop();
+  expect({ phase: p.bob.state().phase, shown: p.shown }).toEqual({ phase: 'checking', shown: ['board'] });
+  p.server.clear(); await p.bob.check(); await settle(5);
+  expect({ phase: p.bob.state().phase, lines: lines(p.shown), board: p.at.board }).toEqual({ phase: 'setup', lines: waiting, board: undefined });
+  await p.hostOpens(); await p.bob.refresh(); await settle();
+  expect({ phase: p.bob.state().phase, shown: p.shown }).toEqual({ phase: 'your-move', shown: ['board'] });
 });

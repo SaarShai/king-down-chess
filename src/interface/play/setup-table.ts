@@ -921,7 +921,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       if ((event.target as Element).closest('.play-game, dialog[open]')) return;
       event.preventDefault(); event.stopPropagation();
     };
-    document.addEventListener('click', swallow, true); setTimeout(() => document.removeEventListener('click', swallow, true), ms('--dur-sheet-in') + 300);
+    const page = document;
+    page.addEventListener('click', swallow, true); setTimeout(() => page.removeEventListener('click', swallow, true), ms('--dur-sheet-in') + 300);
     if (!battle) dialog.dataset.starts = '';
     try { shut(); await d.onStart(battle ? battleDraft(draft) : draft, accepted); } finally { starting = false; }
   }

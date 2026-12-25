@@ -2,7 +2,7 @@
  * The line that a people screen shows for a failed call. No DOM. Server answers come through `faultOf`
  * (`server.ts`); sign-in answers have the fields of the sign-in service (`status`, `code`).
  */
-import { personText, recoveryText, signInText } from './copy';
+import { personText, recoveryText, signInText, type Way } from './copy';
 import { faultOf, type Fault } from '../server';
 
 /** The server's limit of games with one person (`checkPair` in `src/match/service.ts`). */
@@ -36,12 +36,15 @@ export function inviteProblem(error: unknown, name: string | null, online = true
   return recoveryText.service;
 }
 
-/** A failed email code step (S2), as the old form says it (`src/account/email-code.ts`), but for a refused send: the
- *  limit of emails is for one hour, so "wait a minute" would send the player into the same refusal. */
-export function emailProblem(error: unknown, sending: boolean): string {
-  const { status, code } = (error ?? {}) as { status?: unknown; code?: unknown };
+/** A failed email code step (S2), as the old form says it (`src/account/email-code.ts`).
+ *  The service refuses a send for two reasons, with one status and one code. A second code for the same address must wait
+ *  up to a minute: that message names the seconds, and the first code still works. The limit of emails for all players is
+ *  for one hour: a minute does not help. `ways`: Google is named only to a player who has it. */
+export function emailProblem(error: unknown, sending: boolean, ways: readonly Way[] = []): string {
+  const { status, code, message } = (error ?? {}) as { status?: unknown; code?: unknown; message?: unknown };
   if (code === 'user_banned') return signInText.suspended;
-  if (status === 429) return sending ? signInText.notSent : signInText.tooMany;
+  if (status === 429) return !sending || /after \d+ second/.test(String(message)) ? signInText.tooMany
+    : ways.includes('google') ? signInText.notSentGoogle : signInText.notSent;
   if (typeof status !== 'number' || status < 400) return signInText.noReach;
   if (status >= 500) return signInText.serviceFault;
   return sending ? signInText.badAddress : signInText.badCode;

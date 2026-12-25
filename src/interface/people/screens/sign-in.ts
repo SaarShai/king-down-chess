@@ -151,7 +151,7 @@ function emailStep(sheet: PeopleSheet, host: SignInHost, purpose: Purpose, done:
     if (!input.validity.valid) { say(status, signInText.badAddress); input.focus(); return; }
     setButtonState(send, { busy: true }); say(status);
     try { await host.sendCode(value); if (!sheet.isOpen) return; remember(host.storage, value, (host.now ?? Date.now)()); codeStep(sheet, host, purpose, done, value); }
-    catch (error) { if (!sheet.isOpen) return; setButtonState(send, {}); say(status, emailProblem(error, true)); input.focus(); }
+    catch (error) { if (!sheet.isOpen) return; setButtonState(send, {}); say(status, emailProblem(error, true, host.possibleWays?.())); input.focus(); }
   });
   sheet.show({ title: signInText.emailTitle, body: [node('p', '', signInText.emailLine), element], back: () => signInSheet(sheet, host, purpose, done) });
   input.focus();
@@ -169,7 +169,7 @@ function codeStep(sheet: PeopleSheet, host: SignInHost, purpose: Purpose, done: 
     if (again.getAttribute('aria-busy') === 'true') return;
     setButtonState(again, { busy: true }); say(status);
     try { await host.sendCode(address); if (!sheet.isOpen) return; remember(host.storage, address, (host.now ?? Date.now)()); codeStep(sheet, host, purpose, done, address); }
-    catch (error) { if (!sheet.isOpen) return; setButtonState(again, {}); say(status, emailProblem(error, true)); }
+    catch (error) { if (!sheet.isOpen) return; setButtonState(again, {}); say(status, emailProblem(error, true, host.possibleWays?.())); }
   });
   const element = form([field(signInText.code, input), status, go], async () => {
     if (go.getAttribute('aria-busy') === 'true') return;

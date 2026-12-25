@@ -38,7 +38,7 @@ dialog.crown-offer[open] {
 .crown-offer button::before, .crown-offer button::after { content: none; }
 .crown-offer button:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
 .crown-offer button:active { transform: translateY(2px); }
-.crown-offer:not([data-phase=hold]) .offer-panel { pointer-events: none; opacity: 0; }
+.crown-offer:not([data-phase=hold][data-ready]) .offer-panel { pointer-events: none; opacity: 0; }
 /* Leave the whole End turn row and a thumb's width below the choice.
    In landscape the panel sits beside the king, centred above that row. */
 @media (max-width: 599px), (pointer: coarse) {

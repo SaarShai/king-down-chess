@@ -469,7 +469,10 @@ const figure = (file: string) => {
   return picture;
 };
 const kingFile = (side: Color, rules: Pick<Rules, 'kings'> = game.context.rules) => `king-${(rules.kings[side]?.king ?? PLAIN_KINGS[side]).toLowerCase()}-${side ? 'b' : 'w'}`;
-const image = (code: number, figure = false) => { const img = el('img'); img.src = figure ? pieceArt(typeOf(code) === K ? kingFile(colorOf(code)) : `${nameOf(code).toLowerCase()}-${colorOf(code) ? 'b' : 'w'}`) : symbol(code); img.alt = ''; return img; };
+const image = (code: number, figure = false) => { const img = el('img'); img.src = figure ? pieceArt(typeOf(code) === K ? kingFile(colorOf(code)) : `${nameOf(code).toLowerCase()}-${colorOf(code) ? 'b' : 'w'}`) : symbol(code); img.alt = '';
+  // Without a connection the letter on its disc stands in: it needs no file.
+  if (figure) img.addEventListener('error', () => { img.src = symbol(code); }, { once: true });
+  return img; };
 const symbolImage = (code: number) => symbolImages.get(code & 31) ?? image(code);
 const symbolLoad = new AbortController();
 // A cancelled fetch during navigation must not start a fallback image in the departing page.
@@ -533,7 +536,9 @@ const REDUCED_MESSAGE_MS = 4000;
 /** The button that ends the turn has another name in a match with a friend. */
 const stagedLine = () => onlineActive ? text.staged.replace('End turn', 'Send turn') : text.staged;
 const lockedLine = () => onlineActive ? timeUpLine(people?.controller?.state() ?? onlineState) : undefined;
+let noMoveTimer: ReturnType<typeof setTimeout> | undefined;
 function refuse(message: string, square?: number, reason?: Refusal | null) {
+  clearTimeout(noMoveTimer);
   notice = message;
   if (square != null && !freezeArmed()) cue('no');
   if (square != null) { const cell = cells[square]; cell.classList.remove('square-error'); void cell.offsetWidth; cell.classList.add('square-error'); }
@@ -541,6 +546,9 @@ function refuse(message: string, square?: number, reason?: Refusal | null) {
   update();
   // The reader already names a blocked path. Leave the intervening pieces visible.
   if (reason && square != null && (reason.code !== 'path' || draft.length) && gameHelp?.showRefusal(reason, cells[square], helpAvoid())) { boardNotice = message; update(); }
+  // It asks for nothing, so it goes by itself. A line that says what to press stays until the next press.
+  // A plain timer: the fx clock ends each wait at once with reduced motion.
+  if (message === 'No move now') noMoveTimer = setTimeout(() => { if (notice === message) { notice = boardNotice = ''; gameHelp?.close(); update(); } }, reducedMotion() ? REDUCED_MESSAGE_MS : 2000);
   announce(message);
 }
 /** The choices that the person accepted: the stored setup and side choice, and the level of the saved game. */
@@ -851,11 +859,22 @@ function receiveOnline(state: PeopleState) {
     if (people && safetyShown(state.view, people.guestGame === state.view.game_id)) page.append(...playerSafety(people.safety, { game_id: state.view.game_id }, () => { void people?.refresh(); }));
     root.replaceChildren(page); title.focus({ preventScroll: true }); return;
   }
-  if (state.view && (state.phase === 'waiting' || state.phase === 'setup' && !arrangement) && !board) {
+  // A send with no answer shows its board, with Check again. Once it is settled, the page says again who the game waits for.
+  if (board && !mountingOnline && state.phase === 'setup' && !arrangement) {
+    closeStaleDialogs(); endEntry(); boardReplay.cancel(); board.dispose(); board = undefined; shownRevision = -1;
+  }
+  // The choice goes out from the waiting page: a board that opens for it would stay after the answer.
+  const choosing = state.phase === 'setup' || state.phase === 'sending' && state.view?.status === 'setup';
+  if (state.view && (state.phase === 'waiting' || choosing && !arrangement) && !board) {
+    boardMisses = 0; // Tries on a dead line before the game starts do not count for its board.
     // A poll must not dismiss a confirmation or the manual copy field while the invitation is unchanged.
     if (state.phase === 'waiting' && previous?.phase === 'waiting' && previous.view?.game_id === state.view.game_id
       && previous.view.invite_id === state.view.invite_id && previous.connection === state.connection
       && waitingAddress === people?.linkFor(state.view) && root.querySelector('.online-waiting')) return;
+    // Nor must it take the focus, or a press on Home, from a player who waits for the other one.
+    if (state.phase === 'setup' && previous?.phase === 'setup' && String(previous.view?.ready) === String(state.view.ready)
+      && previous.connection === state.connection && previous.notice === state.notice && previous.opponent?.handle === state.opponent?.handle
+      && root.querySelector('.online-waiting')) { automaticReady(state); return; }
     waitingAddress = people?.linkFor(state.view);
     const invited = state.phase === 'waiting' && state.view.invitation?.direction === 'outgoing' ? state.view.invitation.player : null;
     const box = el('section', 'online-waiting');
@@ -2367,7 +2386,7 @@ function tap(square: number, deliberate = true) {
   if (code) {
     inspected = square;
     if (own.length || colorOf(code) === player) {
-      selected = selected === square && (draft.length > 0 || square !== (trySpotlight?.square ?? gauntletRun?.lead)) ? null : square; if (selected == null) inspected = null; // a link scene keeps the piece it gave you
+      selected = !draft.armed && selected === square && (draft.length > 0 || square !== (trySpotlight?.square ?? gauntletRun?.lead)) ? null : square; if (selected == null) inspected = null; // a link scene keeps the piece it gave you
       const spoke = ownTurn && !enemy && !draft.armed && !draft.length && !draft.chain && arena.tap(square, typeOf(code));
       if (!spoke && selected != null && !freezeArmed()) cue('mark', { piece: typeOf(code), king: game.context.rules.kings[colorOf(code)]?.king ?? PLAIN_KINGS[colorOf(code)] });
       if (selected != null && !own.length) {
@@ -2892,12 +2911,12 @@ function paintClock() {
   gameHelp?.showTime(face, left <= clock.lowMs);
   if (!clockNode.dataset.gain) {
     const cap = clockNode.querySelector('.play-clock-cap')!;
-    const caption = !clock.started ? text.clockFree : clock.running ? 'Running' : text.clockPaused;
+    const caption = !clock.started && !ended ? text.clockFree : clock.running ? 'Running' : text.clockPaused;
     if (cap.textContent !== caption) cap.textContent = caption;
   }
   clockNode.dataset.low = String(left <= clock.lowMs);
   clockNode.dataset.running = String(clock.running);
-  clockNode.dataset.free = String(!clock.started);
+  clockNode.dataset.free = String(!clock.started && !ended);
   clockNode.dataset.over = String(ended && left <= 0);
   if (clock.eachTurn) lastSeconds(boardBox, cells, clock.running && left <= clock.lowMs);
 }
@@ -3268,13 +3287,13 @@ function update() {
   controls.element.inert = ended;
   // Keep the grid current without rewriting every square on the first frame of a capture.
   cells.forEach((cell, square) => {
-    const label = squareLabel(pos, square), pick = String(square === selected);
-    if (cell.getAttribute('aria-label') !== label) cell.setAttribute('aria-label', label);
+    const pick = String(square === selected);
     if (cell.getAttribute('aria-selected') !== pick) cell.setAttribute('aria-selected', pick);
   });
   screen.dataset.state = ended ? 'result' : thinking ? 'thinking' : choice.length ? 'choice' : draft.length ? 'draft' : 'ready';
   // The tray shows one thing: the hand while the player chooses, End turn while a move waits (oak/tray.css).
   scroll?.update();
+  if (!scroll?.looking) nameSquares(pos);
   screen.dataset.tray = thinking ? 'wait' : (draft.length || draft.chain) && !draft.armed ? 'seal' : 'hand';
   const watching = !!net && net.phase === 'their-move' && !ended && !fault;
   screen.toggleAttribute('data-watching', watching);
@@ -4088,6 +4107,13 @@ function holes(action?: Pick<Move, 'from' | 'to' | 'captures'>) {
   });
   for (const glass of pastVeil) glass.style.clipPath = `path(evenodd, "M0 0H${box.width}V${box.height}H0z${parts.join('')}")`;
 }
+/** The squares say what stands on the board that is shown: the match, or an old moment of it. */
+function nameSquares(pos: Position) {
+  cells.forEach((cell, square) => {
+    const label = squareLabel(pos, square);
+    if (cell.getAttribute('aria-label') !== label) cell.setAttribute('aria-label', label);
+  });
+}
 function makeScroll() {
   return matchScroll(screen, {
     turns: scrollTurns,
@@ -4099,6 +4125,7 @@ function makeScroll() {
       board!.select(null); board!.setPosition(position, game.context);
       board!.mark(mergeMarks(stateMarks(game.context, position), resultMarks(position, action ? [action] : [])));
       holes(action?.move);
+      nameSquares(position); cells.forEach(cell => cell.removeAttribute('aria-description'));
     },
     home: () => { if (board) { board.setPosition(ended ? game.pos : draft.position, game.context); drawMarks(); } },
     over: () => ended,
@@ -4396,6 +4423,8 @@ function pressResource(res: Resource) {
   // A power that only explains itself, or says why it cannot act now, closes with the press that opened it.
   if (shown === res && res.subject.kind === 'power' && (res.side === cpu() || !res.key || !!notice && draft.armed !== res.key)) { closeShown(res); return; }
   clearChoice();
+  // One card is up at most: another card of the hand, also a locked one, puts the first one down.
+  if (res.side === player && res.card != null && res.key && draft.armed && draft.armed !== res.key) { draft.armed = null; keepChosen(); }
   reading = 'normal'; shown = res;
   const reason = res.side === player && res.card != null && res.key ? refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() },
     { kind: 'card', index: res.card, key: res.key }) : null;
@@ -4566,7 +4595,8 @@ function drawMarks(looking?: number) {
     const trace = screen.hasAttribute('data-trace-reply') && !pending.length ? lastActions : pending;
     const readingPiece = enemy ?? (!picked && inspected != null && pos.board[inspected] && !draft.length && !draft.armed
       && !choice.length && !playingAction && !ended && !fault ? inspected : null);
-    const guides = interactive || readingPiece != null ? turnGuides(draft.now, picked ? source : null, options, chooseActor, draft.captures, trace) : null;
+    const guides = interactive || readingPiece != null ? turnGuides(draft.now, picked ? source : null, options, chooseActor, draft.captures, trace)
+      : choice.length ? { squares: new Map(), routes: [[choiceSquare]] } as Guides : null; // the square that the question is about
     cued = guides?.squares;
     if (guides) {
       if (readingPiece != null) guides.squares.set(readingPiece, 'inspect');
