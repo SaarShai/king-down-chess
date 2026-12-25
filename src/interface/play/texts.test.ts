@@ -240,12 +240,12 @@ it('ownership, check and result text follow a Dark player; the Light default sta
   check.load(check.context.fromFen('k7/R7/8/8/8/8/8/7K b - - 0 1'));
   expect(stateDescriptions(check.context, check.pos, 1)).toEqual([{ squares: [parseSq('a7'), parseSq('a8')], line: 'Check: Bot’s Rook on a7 attacks your King on a8.' }]);
   expect(resultText('checkmate', false, 0, 1).title).toBe('You win');
-  expect(resultText('checkmate', false, 1, 1).title).toBe('Bot wins');
-  expect(resultText('playing', true, 0, 0, true)).toEqual({ title: 'Bot wins', cause: 'Out of time.' });
+  expect(resultText('checkmate', false, 1, 1).title).toBe('You lose');
+  expect(resultText('playing', true, 0, 0, true)).toEqual({ title: 'You lose', cause: 'Out of time.' });
   expect(resultText('playing', 'crown', 1, 0, false, 'Shadow King')).toEqual({ title: 'You win', cause: 'The Shadow King gave up his crown.' });
   expect(resultText('playing', true, 0, 0).cause).toBe('You resigned.');
   expect(text.outOfTime).toBe('Bot wins. Out of time.');
-  expect(resultText('playing', true, 1, 1)).toEqual({ title: 'Bot wins', cause: 'You resigned.' });
+  expect(resultText('playing', true, 1, 1)).toEqual({ title: 'You lose', cause: 'You resigned.' });
   expect(resultText('checkmate', false, 1).title).toBe('You win');
 });
 

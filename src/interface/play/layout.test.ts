@@ -190,6 +190,26 @@ it.each(matchSizes)('folds your cards inside their own band at %s by %s', (w, h)
   }
 });
 
+const crosses = (a: Box, b: Box) => a.h > 0 && b.h > 0 && Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 1 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 1;
+// Low and odd windows too: Painted needs more height than they have, and its bands shrink there.
+const oddSizes = [[320, 480], [360, 560], [390, 568], [584, 670], [600, 520], [750, 610], [840, 680], [860, 690], [960, 800]] as const;
+it.each([...matchSizes, ...oddSizes])('no part of a match covers another at %s by %s', (w, h) => {
+  for (const setup of setups) for (const fit of [0, 1, 2]) for (const timed of [false, true]) {
+    const t = gameLayout(w, h, setup, fit, 0, true, false, timed).table!, rows: Partial<Record<keyof typeof t, Box>> = { menu: t.menu, name: t.name, medal: t.medal, cards: t.cards, foe: t.foe, clock: timed ? t.clock : undefined, power: t.power, log: t.log, hand: t.hand, undo: t.undo, end: t.end };
+    const parts = Object.entries(rows).filter((entry): entry is [string, Box] => !!entry[1]);
+    expect(parts.flatMap(([a, p], i) => parts.slice(i + 1).filter(([, q]) => crosses(p, q)).map(([b]) => `${a} on ${b}`)), `${setup} ${fit} ${timed}`).toEqual([]);
+  }
+});
+
+it.each([...matchSizes, ...oddSizes])('the result hangs over the board and its plates stand over the foot at %s by %s', (w, h) => {
+  for (const setup of setups) for (const fit of [1, 2]) {
+    const l = gameLayout(w, h, setup, fit), { verdict, after, undo, end } = l.table!;
+    expect(verdict.h, setup).toBeGreaterThanOrEqual(w < 576 || h < 700 ? 38 : 60); expect(after.h, setup).toBeGreaterThanOrEqual(30);
+    if (l.kind === 'stack') expect(verdict.y + verdict.h, setup).toBeLessThanOrEqual(l.boardY + l.board * .1);
+    for (const other of [verdict, undo, end]) expect(crosses(after, other), setup).toBe(false);
+  }
+});
+
 it('gives the medal of a rival its place when only he has a power', () => {
   for (const [w, h] of matchSizes) {
     const plain = gameLayout(w, h, 'pieces', 2), l = gameLayout(w, h, 'pieces', 2, 0, true, false, false, 'powers');

@@ -109,7 +109,7 @@ it('gives one large next step on each result: the whole army after a won battle,
   const from = source.indexOf('    const again = () => startBattle('), to = source.indexOf('    actions.append(...gauntletActive', from);
   const buttons = (fight: object | undefined, won: boolean) => {
     const calls: unknown[] = [], node = () => ({ append: noop, setAttribute: noop, querySelector: node, id: '' }) as any;
-    const scope: any = { fight, won, lost: !won, startOver: (_: unknown, run: () => void) => run(), boardDrawn: true, sheet: { next: 'Play Black' }, text: { rematch: 'Rematch' }, el: node, start: () => calls.push('full'), wholeArmy: () => calls.push('army'),
+    const scope: any = { fight, won, lost: !won, startOver: (_: unknown, run: () => void) => run(), boardDrawn: true, sheet: { next: 'Play Black' }, text: { rematch: 'Play again' }, el: node, start: () => calls.push('full'), wholeArmy: () => calls.push('army'),
       battleAgain: (_: unknown, win: boolean) => win ? 'next battle' : 'same battle', startBattle: (_: unknown, battle: string) => calls.push(battle), resultOffers: () => [],
       button: (label: string, { kind, onPress }: any) => ({ ...node(), label, main: kind === 'main', onPress }) };
     const all = runInNewContext(transformSync('main.ts', `(() => {${source.slice(from, to)} return [rematch, ...offers]; })()`).code, scope) as any[];
@@ -117,5 +117,5 @@ it('gives one large next step on each result: the whole army after a won battle,
   };
   expect(buttons({}, true)).toEqual([['Bring your whole army', true, 'army'], ['New battle', false, 'next battle']]);
   expect(buttons({}, false)).toEqual([['Try again', true, 'same battle'], ['Full match', false, 'army']]);
-  expect(buttons(undefined, true)).toEqual([['Rematch', true, 'full']]);
+  expect(buttons(undefined, true)).toEqual([['Play again', true, 'full']]);
 });

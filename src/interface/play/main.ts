@@ -3661,7 +3661,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     const again = () => startBattle(undefined, battleAgain(fight!, won), { keepBoard: boardDrawn, arrival: won ? undefined : 'short' });
     const starter = (label: string, run: () => void, kind?: 'main') => { const control: HTMLButtonElement = button(label, { kind, onPress: () => startOver(control, run) }); return control; };
     const rematch = !fight ? starter(text.rematch, () => { void start(); }, 'main') : won ? starter('Bring your whole army', wholeArmy, 'main') : starter('Try again', again, 'main');
-    // The side shows on the plate; the name stays "Rematch" and the side is its description.
+    // The side shows on the plate; the name stays "Play again" and the side is its description.
     const side = el('span', 'play-result-side'); side.append(sheet.next.replace('Play ', ' as '));
     side.id = 'play-result-side'; side.setAttribute('aria-hidden', 'true');
     if (!fight) { rematch.querySelector('[data-button-label]')!.append(side); rematch.setAttribute('aria-describedby', side.id); }
@@ -3788,18 +3788,18 @@ function readFirstAct() {
   }).catch(() => { /* The next puzzle stays on the card. */ });
   return firstActOpen;
 }
-/** Beside Review game: New game, and before it the offer that suits the result (progress.ts). */
+/** Beside Look back and Share: the one offer that suits the result (progress.ts). The choices of a new match stand on Home. */
 function resultOffers(lost: boolean): HTMLButtonElement[] {
   const up = !lost && normalBotMatch() ? offeredLevel(gameLevel) : undefined;
-  if (up) return [tryLevel(up), resultNewGame()];
+  if (up) return [tryLevel(up)];
   const offer = resultOffer(loadProgress(), gameType(game.rules), lost, readFirstAct, metPowers());
-  if (offer === 'powers') return [tryPowers(), resultNewGame()];
-  if (offer === 'cards') return [tryAll(screen.dataset.finale === 'play'), resultNewGame()];
-  if (!offer) return [resultNewGame()];
+  if (offer === 'powers') return [tryPowers()];
+  if (offer === 'cards') return [tryAll(screen.dataset.finale === 'play')];
+  if (!offer) return [];
   // The name says what opens: the Archer, then the Beast, then the puzzles that follow.
   const puzzle = button(['Archer puzzle', 'Beast puzzle'][sealsEarned()] ?? 'Next puzzle', { onPress: () => shell.go({ place: 'play', practice: 'learn', afterWarmup: true }) });
   puzzle.classList.add('play-result-puzzle');
-  return [puzzle, resultNewGame()];
+  return [puzzle];
 }
 /** "Try king powers" beside Rematch: the same match with one new thing (progress.ts). */
 function tryPowers(): HTMLButtonElement {
@@ -5206,7 +5206,9 @@ function finishActions(actions: HTMLElement) {
   const replay = buttons.find(item => item.classList.contains('play-result-review'));
   if (replay) rest.append(replay);
   for (const item of buttons) if (item.parentElement === actions) rest.append(item);
-  // A rematch has one full-width plate, and three equal ones below it.
+  // Where each one stands on the table: the gold step, the plate at its left, and the paper of your scroll.
+  for (const item of buttons) item.dataset.place = item === primary ? 'gold' : item === (decline ?? homeButton) ? 'left' : 'paper';
+  // The next match has one full-width plate, and up to three equal ones below it.
   if (actions.classList.contains('play-result-solo') && primary && homeButton && rest.childElementCount < 3) {
     rest.append(homeButton);
     actions.classList.add('result-simple');
@@ -5215,7 +5217,7 @@ function finishActions(actions: HTMLElement) {
   if (rest.childElementCount) actions.append(rest);
 }
 function reviewLastMove(verdict: string) {
-  const control: HTMLButtonElement = button('Review game', { onPress: () => {
+  const control: HTMLButtonElement = button('Look back', { onPress: () => {
     const view = board, recording = game;
     if (gameDialog || !view || !ended || reading !== 'result' || !recording.history.length) return;
     openRecording({
