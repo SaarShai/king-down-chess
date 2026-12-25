@@ -16,7 +16,7 @@ export function crownPath(x: number, y: number, count: number, room = 9): Pose[]
     ...Array.from({ length: fall }, (_, i) => { const k = (i + 1) / fall; return { x: Math.round(x * (1 - k)), y: Math.round((y + top) * (1 - k ** 1.5)) }; }),
     ...bounce.map(up => ({ x: 0, y: up }))];
 }
-/** A short phone has no kings on the plate: the crown drops behind it, as into a slot. It stood 3 pixels behind the edge. */
+/** A phone has no room over the plate: the crown drops behind it, as into a slot. It stood 3 pixels behind the edge. */
 export const intoSlot = (path: readonly Pose[]): Pose[] => [...path.map(pose => ({ ...pose, cut: [0, 0, Math.max(0, 3 + pose.y!), 0] as Pose['cut'] })),
   ...[7, 14].map(y => ({ x: 0, y, cut: [0, 0, 3 + y, 0] as Pose['cut'] }))];
 
@@ -43,6 +43,8 @@ export function crownDown(card: HTMLElement, bust: HTMLElement | null, next: HTM
     put(left, top);
     const path = crownPath(Math.round((head - left) / u), Math.round((from.top - top) / u), TIMES.crown.pixel / POSE, Math.max(0, Math.floor(from.top / u) - 1));
     const forget = onTouch(() => settle(crown));
-    poses(crown, box?.width ? path : intoSlot(path), { done: () => { forget(); gone(); } });
+    const title = card.querySelector('h3'), stays = !!box?.width || !!title && !['none', 'normal'].includes(getComputedStyle(title, '::after').content);
+    if (stays && title && !box?.width) poses(title, [{ y: 2 }, { y: 1 }], { channel: 'weight', by: 'translate', delay: (path.length - 4) * POSE, rest: true });
+    poses(crown, stays ? path : intoSlot(path), { done: () => { forget(); gone(); } });
   }));
 }

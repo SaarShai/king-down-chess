@@ -7,13 +7,13 @@ import { watchCards } from './cards';
 import { watchKings } from './kings';
 import { past } from './past';
 import { watchScrolls } from './rolls';
-import { plateLocks, plateSinks, verdict, yourTurn } from './turn';
+import { newMatch, plateLocks, plateSinks, verdict, yourTurn } from './turn';
 import { onDrama } from '../play/drama';
 import './motion.css';
 
 /** A match has just ended on this device. A match that was over when its page opened shows its result at once. */
 let ended = false;
-onDrama('matchStart', () => { ended = false; });
+onDrama('matchStart', () => { ended = false; newMatch(); });
 onDrama('matchEnd', () => { ended = true; });
 
 const words = (page: Element) => [...page.children].map(row => row.textContent ?? '');

@@ -40,34 +40,35 @@ export function plateSinks(screen: HTMLElement, ended: boolean, all: boolean): v
   if (words && ended) poses(words, [{ y: 7 }, { y: 2 }, { y: -1 }], { beat: STEP, delay: 5 * STEP, rest: true });
 }
 
-const JUMP: readonly Pose[] = [{ y: 5 }, { y: -4 }, { y: -6 }, { y: -4 }, { y: 1 }];
+const JUMP: readonly Pose[] = [{ y: 2 }, { y: -4 }, { y: -5 }, { y: -3 }, { y: 1 }];
 /**
- * Words that arrive letter by letter. A copy does it, so the page can write its own words again at any time. `words` holds
- * `title` (or is it). At most nine letters or groups of letters follow each other: a long line is not slower than a short one.
+ * A line that arrives word by word (`apart`), or all at once. A copy does it, so the page can write its own words again at
+ * any time. `words` holds `title` (or is it). Letter by letter looked broken: a word stood on two lines for a moment.
  */
-export function letters(words: HTMLElement, title: HTMLElement, jump: readonly Pose[] = JUMP, light = '#fffbe9', rest = '#facd61', after?: () => void): void {
-  const copy = words.cloneNode(true) as HTMLElement, line = title === words ? copy : copy.querySelector<HTMLElement>('.play-title, .play-headline')!, box = words.getBoundingClientRect(), out = (words.offsetParent ?? words.parentElement!).getBoundingClientRect(), most = 9;
-  copy.classList.add('motion-letters'); copy.setAttribute('aria-hidden', 'true'); copy.inert = true; copy.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+export function hop(words: HTMLElement, title: HTMLElement, jump: readonly Pose[] = JUMP, light = '#fffbe9', rest = '#facd61', apart = true): void {
+  const copy = words.cloneNode(true) as HTMLElement, line = title === words ? copy : copy.querySelector<HTMLElement>('.play-title, .play-headline')!, box = words.getBoundingClientRect(), out = (words.offsetParent ?? words.parentElement!).getBoundingClientRect();
+  copy.classList.add('motion-words'); copy.setAttribute('aria-hidden', 'true'); copy.inert = true; copy.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
   Object.assign(copy.style, { left: `${box.left - out.left}px`, top: `${box.top - out.top}px`, width: `${box.width}px`, height: `${box.height}px` });
-  // Whole words stay together at the end of a line.
-  const spans: HTMLElement[] = [];
-  const run = document.createElement('span'); run.dataset.pxt = 'no'; // one item, also in a title that is a grid; it keeps the letters of its title (pixel/dress.ts)
-  run.append(...line.textContent!.split(/(\s+)/).map(word => {
-    if (!word.trim()) return document.createTextNode(word);
-    const group = document.createElement('i'); group.append(...[...word].map(letter => { const span = document.createElement('i'); span.textContent = letter; spans.push(span); return span; })); return group;
-  }));
+  const list: HTMLElement[] = [], run = document.createElement('span'); // one item, also in a title that is a grid
+  if (line.dataset.pxt) run.dataset.pxt = 'no'; // it keeps the letters of its title; a title that has none yet gets them word by word (pixel/dress.ts)
+  // A space belongs to its word: it has the width that the letters give it.
+  run.append(...line.textContent!.match(/\S+\s*/g)!.map(text => { const word = document.createElement('i'); word.textContent = text; list.push(word); return word; }));
   line.replaceChildren(run);
   words.after(copy);
-  const wave = Math.max(1, spans.length / most), beats = Math.min(most, spans.length) + jump.length, forget = onTouch(() => settle(words));
-  held(words, Array.from({ length: beats }, () => ({ visibility: 'hidden' })), { channel: 'letters', beat: STEP, done: () => { forget(); copy.remove(); after?.(); } });
-  spans.forEach((span, i) => { held(span, [...Array.from({ length: Math.floor(i / wave) }, () => ({ visibility: 'hidden' })), ...jump.map(({ y }, beat) => ({ visibility: 'visible', color: beat < 3 ? light : rest, translate: `0 calc(${y} * var(--u))` }))], { beat: STEP }); });
+  // At most five steps from the first word to the last: a long line is not slower than a short one.
+  const wait = (i: number) => apart ? Math.floor(i * Math.min(1, 5 / list.length)) : 0, beats = wait(list.length - 1) + jump.length, forget = onTouch(() => settle(words));
+  held(words, Array.from({ length: beats }, () => ({ visibility: 'hidden' })), { channel: 'words', beat: STEP, done: () => { forget(); copy.remove(); } });
+  list.forEach((word, i) => { held(word, [...Array.from({ length: wait(i) }, () => ({ visibility: 'hidden' })), ...jump.map(({ y }, beat) => ({ visibility: 'visible', color: beat < 3 ? light : rest, translate: `0 calc(${y} * var(--u))` }))], { beat: STEP }); });
 }
 
+/** The first three turns of a match teach where the words stand; after them the line only hops once, as one. A check is told in full each time. */
+let turns = 0;
+export const newMatch = (): void => { turns = 0; };
 export function yourTurn(screen: HTMLElement): void {
   if (!pixel() || still()) return;
   [...screen.querySelectorAll('.play-own .play-card:not([data-spent=true], [data-not-now=true])')].forEach((card, i) => poses(card, [{ y: -2 }, { y: -3 }, { y: -1 }], { channel: 'ready', beat: STEP, delay: (4 + i * 2) * STEP, rest: true }));
   const words = screen.querySelector<HTMLElement>('.play-reader > .play-detail'), title = words?.querySelector<HTMLElement>('.play-title, .play-headline');
-  if (words && title?.textContent) letters(words, title);
+  if (words && title?.textContent) hop(words, title, JUMP, undefined, undefined, ++turns <= 3 || title.textContent.startsWith('Protect'));
 }
 
 /** The plate of these buttons is their own border, so a copy comes up and the button waits at its place, unseen. A finger finds it there at once. */
@@ -79,7 +80,7 @@ function comesUp(button: HTMLElement, list: readonly Pose[], delay: number): voi
   held(button, list.map(() => ({ opacity: 0 })), { beat: STEP, delay, done: () => copy.remove() });
   poses(copy, list, { beat: STEP, delay });
 }
-/** Won: the letters jump up. Lost or a draw: they fall and land heavily. */
+/** Won: the words jump up. Lost or a draw: they fall and land heavily. */
 const FALL: readonly Pose[] = [{ y: -26 }, { y: -12 }, { y: 2 }, { y: 1 }];
 /** The match is over. What the players used goes down behind the edge of the table; the verdict lands; Rematch locks in, and the other ways follow it. */
 export function verdict(screen: HTMLElement, card: HTMLElement): void {
@@ -87,8 +88,8 @@ export function verdict(screen: HTMLElement, card: HTMLElement): void {
   const won = card.dataset.outcome === 'win', title = card.querySelector<HTMLElement>('h3'), main = card.querySelector<HTMLElement>('.kd-button[data-kind=main]');
   const rest = [...card.querySelectorAll<HTMLElement>('.kd-button:not([data-kind=main])')].filter(button => button.offsetWidth);
   for (const thing of screen.querySelectorAll('.play-own > :is(.play-hand, .play-power, .play-book)')) poses(thing, [4, 14, 34, 70].map(y => ({ y, seen: true })), { by: 'translate', channel: 'leaves', beat: STEP });
-  if (title?.textContent) letters(title, title, won ? JUMP : FALL, won ? '#fffbe9' : '#fff2d8', getComputedStyle(title).color);
-  const wait = Math.min(9, title?.textContent?.length ?? 0) * STEP;
+  if (title?.textContent) hop(title, title, won ? JUMP : FALL, won ? '#fffbe9' : '#fff2d8', getComputedStyle(title).color);
+  const wait = 3 * STEP;
   if (main) comesUp(main, [{ y: 90 }, ...LOCK], wait);
   rest.forEach((button, i) => comesUp(button, [{ y: 90 }, { y: 24 }, { y: 10 }, { y: -2 }], wait + (4 + i) * STEP));
 }

@@ -14,7 +14,7 @@
 .shell-dialog-ghost[data-meets] .setup-vs::before { content: ''; position: absolute; z-index: -1; inset: calc(50% - 8.5 * var(--u)); width: auto; height: auto; background: url('../pixel/parts/badge.webp') 50% / 100% 100% no-repeat; }
 .motion-shield { position: fixed; inset: 0; z-index: 102; }
 .motion-crown { position: fixed; z-index: 30; pointer-events: none; width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('../pixel/parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
-.play-result[data-uncrowned] .kd-paper-diorama::before { visibility: hidden; }
+.play-result[data-uncrowned] .kd-paper-diorama::before, .play-result[data-uncrowned] h3::after { visibility: hidden; }
 
 /* The page of the turn is folded away while the piece still walks (match.ts). */
 .play-game[data-folded] .turn-page { visibility: hidden; }
@@ -79,8 +79,11 @@
   & .motion-gold { position: absolute; z-index: -1; inset: calc(var(--rod) - 2px) 2px; background: var(--new); pointer-events: none; border-left: var(--u) solid #fffbe9; }
   & .motion-gold[data-pale=true] { background: var(--paper-1); border-left-color: #eea930; }
   & .play-turn-buttons > .kd-button[data-kind=main][data-press] { translate: 0 calc(3 * var(--u)); }
-  & .motion-letters { position: absolute; margin: 0; pointer-events: none; }
-  & .motion-letters i { display: inline-block; font-style: normal; white-space: nowrap; }
+  /* You win: the crown that fell on the plate stays there. A phone has no room over the plate: there it drops behind it (crown.ts). */
+  &[data-log]:not([data-form=compact]) :is(.play-reader, .play-detail):has(.play-result[data-outcome=win]) { overflow: visible; }
+  &[data-log]:not([data-form=compact]) .play-result[data-outcome=win]:is([data-fit~=figures], :not(:has(.kd-paper-diorama))) h3:not(.motion-words) { position: relative; overflow: visible; &::after { content: ''; position: absolute; left: calc(50% - 17 * var(--u)); bottom: calc(100% - 3 * var(--u)); width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('../pixel/parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; pointer-events: none; } }
+  & .motion-words { position: absolute; margin: 0; pointer-events: none; }
+  & .motion-words i { display: inline-block; font-style: normal; white-space: pre; }
 }
 
 /* A card on its way to its square (Pixel). */
