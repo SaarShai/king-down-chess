@@ -51,8 +51,7 @@ export interface HomeSetup {
 const words = {
   you: 'You', bot: 'Bot', white: 'White', clock: 'Clock', done: 'Done', deal: 'The four cards', forCards: 'for cards',
   notWithCards: 'not with cards', once: 'Once per game.', uses: (n: number) => `${n} uses.`,
-  dim: 'Dim kings cannot play with cards.',
-  kingCannot: (king: string) => `The ${king} cannot play with cards.`, powerCannot: (power: string) => `${power} cannot be played with cards.`,
+  kingAlone: (king: string) => `The ${king} plays without cards.`, powerAlone: (power: string) => `${power} plays without cards.`,
 };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;
@@ -64,6 +63,9 @@ const sentence = (rule: string) => {
   const line = rule.replace(/\btakes\b/g, 'captures').replace(/\btaken\b/g, 'captured').replace(/\btake\b/g, 'capture');
   return `${line[0].toUpperCase()}${line.slice(1)}.`;
 };
+/** A power text says "you" to its owner. On the page of the Bot the owner is the Bot, and the enemy is you. */
+export const theirPower = (rule: string) => rule.replace(/\byour\b/g, 'their').replace(/\byou\b/g, 'they')
+  .replace(/^(freeze|protect|move|fly|turn) /, 'they $1 ').replace(/\ban enemy piece\b/g, 'one of your pieces').replace(/\ban enemy\b/g, 'a piece of yours').replace(/\benemy\b/g, 'your');
 
 export function homeSetup(host: HomeSetupHost): HomeSetup {
   const element = el('section', 'home-setup'), duel = el('div', 'home-duel');
@@ -139,10 +141,10 @@ export function homeSetup(host: HomeSetupHost): HomeSetup {
     const node = own && !powers ? el('div') : button(own ? words.you : words.bot, { onPress: () => open(seat) });
     node.className = 'home-plate'; node.dataset.seat = seat;
     const copy = el('span', 'home-plate-copy');
-    const [first, second] = swap ? [swap.from.king === swap.to.king ? POWER_NAME[swap.to.power] : name, words.forCards]
-      : own ? [words.you, powers ? name : words.white] : [words.bot, level];
-    copy.append(el('strong', '', swap ? `${first},` : first), ' ', el('span', '', second));
-    if (swap) node.dataset.swap = '';
+    const second = swap ? swap.from.king === swap.to.king ? POWER_NAME[swap.to.power] : name : own ? powers ? name : words.white : level;
+    copy.append(el('strong', '', own ? words.you : words.bot), ' ', el('span', '', second));
+    // "Spirit King, for cards": on a narrow plate the reason stands beside You (home.css), so no line ends with the comma.
+    if (swap) { const why = el('span', 'home-for'); why.append(el('i', '', ', '), words.forCards); copy.append(why); node.dataset.swap = ''; }
     if (node instanceof HTMLButtonElement) {
       copy.dataset.buttonLabel = ''; node.setAttribute('aria-haspopup', 'true');
       node.setAttribute('aria-label', [own ? words.you : words.bot, powers ? `${name}, ${POWER_NAME[king!.power]}` : '', swap ? words.forCards : '', own ? '' : level].filter(Boolean).join(', '));
@@ -171,10 +173,10 @@ export function homeSetup(host: HomeSetupHost): HomeSetup {
   }
 
   /* The page of a plate, and of the clock. */
-  let choice: HomeChoice | null = null, told = '';
+  let choice: HomeChoice | null = null, told = '', spare = false;
   function open(next: HomeChoice) {
     if (choice === next) return;
-    choice = next; told = ''; rule.hidden = true;
+    choice = next; told = ''; spare = next !== 'clock' && hasPowers(draft().setup) && hasCards(draft().setup); rule.hidden = true;
     host.opened(choice); update(); drawChoice();
     sound('tick', { volume: .4 }); pulse('light');
     (choiceBox.querySelector<HTMLElement>('[aria-pressed=true], [aria-checked=true]') ?? done).focus({ preventScroll: true });
@@ -210,6 +212,7 @@ export function homeSetup(host: HomeSetupHost): HomeSetup {
       radio.title = speedSentence(preset);
       radio.setAttribute('aria-label', `${SPEED_TIMES[preset].eachTurn ? panelText.eachTurn : panelText.wholeMatch}, ${clockWords(SPEED_TIMES[preset].initialMs)}`);
     });
+    const heading = el('p', 'home-choice-name', words.clock); heading.setAttribute('aria-hidden', 'true');
     const names = el('div', 'home-times-names'); names.setAttribute('aria-hidden', 'true');
     names.append(el('span', '', 'Each turn'), el('span', '', panelText.wholeMatch));
     group.querySelector('.kd-segments')!.before(names);
@@ -221,7 +224,7 @@ export function homeSetup(host: HomeSetupHost): HomeSetup {
       host.change(changeSeats(host.seats(), { options: value === 'off' ? rest : { ...rest, speed: value } }));
       line.textContent = speedAtZero(value); update(); sound('clink', { volume: .34 }); pulse('tick');
     });
-    return [group, line];
+    return [heading, group, line];
   }
 
   function levels() {
@@ -232,19 +235,19 @@ export function homeSetup(host: HomeSetupHost): HomeSetup {
   function kings(own: boolean) {
     const now = draft(), cards = hasCards(now.setup), side = (own ? now.player : now.player ^ 1) as Color, here = now.game.rules.kings[side]!;
     const rules = previewRules(now.game.context.rules), legal = kingChoices(cards ? 'both' : 'powers');
-    const refuse = (line: string) => { told = line; redraw(); sound('knock', { volume: .4 }); pulse('refuse'); };
-    const choose = (king: KingName, power?: PowerName) => {
+    // The newest wish wins: a king or a power that cannot join cards is chosen all the same, and Cards goes off with one line.
+    const choose = (king: KingName, power?: PowerName, alone = '') => {
       if (king === here.king && (!power || power === here.power)) { if (told) { told = ''; redraw(); } return; }
-      const next = pickKing(host.seats(), own, king, power);
+      const next = pickKing(alone ? setFeatures(host.seats(), ['cards'], false).seats : host.seats(), own, king, power);
       if (!next) return;
-      told = ''; host.change(next); update(); redraw();
+      told = alone; host.change(next); update(); redraw(); status.textContent = alone;
       sound('impact', { king, volume: .45 }); pulse('light');
     };
     const heads = el('div', 'home-heads'); heads.setAttribute('role', 'group'); heads.setAttribute('aria-label', own ? panelText.yourKing : panelText.botKing);
     for (const king of Object.keys(KINGS) as KingName[]) {
       const can = canPlay(now, king), name = nameOf(king);
-      const head = button(name, { onPress: () => can ? choose(king) : refuse(words.kingCannot(name)) });
-      head.classList.add('home-head'); head.dataset.king = king; head.dataset.focus = `king-${king}`; head.dataset.can = String(can);
+      const head = button(name, { onPress: () => choose(king, undefined, can ? '' : words.kingAlone(name)) });
+      head.classList.add('home-head'); head.dataset.king = king; head.dataset.focus = `king-${king}`;
       head.setAttribute('aria-pressed', String(king === here.king));
       const label = head.querySelector('[data-button-label]')!; label.classList.add('kd-sr');
       if (!can) label.append(`, ${words.notWithCards}`);
@@ -253,19 +256,18 @@ export function homeSetup(host: HomeSetupHost): HomeSetup {
     const powers = el('div', 'home-powers'); powers.setAttribute('role', 'group'); powers.setAttribute('aria-label', panelText.power);
     for (const power of KINGS[here.king]) {
       const can = legal.some(option => option.king === here.king && option.power === power);
-      const node = button(POWER_NAME[power], { onPress: () => can ? choose(here.king, power) : refuse(words.powerCannot(POWER_NAME[power])) });
-      node.classList.add('home-power'); node.dataset.power = power; node.dataset.focus = `power-${power}`; node.dataset.can = String(can);
+      const node = button(POWER_NAME[power], { onPress: () => choose(here.king, power, can ? '' : words.powerAlone(POWER_NAME[power])) });
+      node.classList.add('home-power'); node.dataset.power = power; node.dataset.focus = `power-${power}`;
       node.setAttribute('aria-pressed', String(power === here.power));
       if (!can) node.append(el('span', 'kd-sr', `, ${words.notWithCards}`));
       node.prepend(picture(powerMark(power, true))); powers.append(node);
     }
     // One place for the rule. The longest rule keeps its room, so a choice moves nothing.
-    const says = (power: PowerName) => { const uses = usesAllowed(power, rules), line = sentence(powerText(power, rules)); return uses ? `${uses === 1 ? words.once : words.uses(uses)} ${line}` : line; };
-    const room = el('div', 'home-rule'), line = el('p', 'home-line', told || says(here.power)); line.setAttribute('role', 'status');
+    const says = (power: PowerName) => { const uses = usesAllowed(power, rules), rule = powerText(power, rules), line = sentence(own ? rule : theirPower(rule)); return uses ? `${uses === 1 ? words.once : words.uses(uses)} ${line}` : line; };
+    const room = el('div', 'home-rule'), line = el('p', 'home-line', says(here.power)); line.setAttribute('role', 'status');
     room.dataset.longest = Object.values(KINGS).flat().map(says).reduce((a, b) => b.length > a.length ? b : a); room.append(line);
-    if (told) room.dataset.told = '';
-    // The reason is in sight, not only after a press.
-    return [heads, ...cards ? [el('p', 'home-line home-dim', words.dim)] : [], powers, room];
+    // With Cards on this line has its room from the start, so nothing moves when it speaks.
+    return [heads, ...spare ? [el('p', 'home-line home-told', told)] : [], powers, room];
   }
 
   function update() {

@@ -22,6 +22,11 @@
   & .home-tile[data-on=true] { border-image: var(--px-slot); }
   & button.home-plate:active { border-image: var(--px-plate-down); }
   & div.home-plate { background: var(--px-in-plate); }
+  /* A chosen level or time: the gold frame of home.css, no brass. */
+  & .play-home .home-choice .kd-segments.kd-segments :is(.level-thumb, .kd-bolt, .kd-segment[aria-checked=true]) { background: none; }
+  /* An invite waits: Accept is gold, and Play is iron. */
+  & .play-home .home-start[data-invited] .home-quick .play-gold { background: var(--px-in-plate); border-image: var(--px-plate); }
+  & .play-home .home-start[data-invited] .home-quick:active .play-gold { border-image: var(--px-plate-down); }
   & .play-home :is(.home-quick, .home-done):active .play-gold { border-image: var(--px-bar-down); }
   & .home-deal-card { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
   & .home-deal-rule { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }

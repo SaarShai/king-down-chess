@@ -2,6 +2,11 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { afterEach, expect, it, vi } from 'vitest';
 import { firstVisit, introDone, playDetail, resumeLabel } from './home';
+import { theirPower } from './home-setup';
+import { createDraft, DEFAULT_OPTIONS, previewRules } from './new-game';
+import { homeSeats, pickKing, setFeatures } from './setup-rules';
+import { KINGS } from '../../rules/engine';
+import { powerText } from '../../powers-ui';
 import { text } from './texts';
 import { storedTrail } from '../learn/trail';
 import { openState, recordSolve } from '../../puzzles/daily';
@@ -44,6 +49,36 @@ it('a first visit has no match to choose, and a match against a person wins over
   expect(firstVisit({ playOpens: 'match', people: [] })).toBe(false);
   // A stored choice would end the way of a new player: Play would open a full match and not the exercise.
   expect(source).toContain('if (!firstVisit(view.data)) view.data.onSetup?.(next.draft);');
+});
+
+it('says the powers of the Bot from your side: their king, your pieces', () => {
+  const rules = previewRules(createDraft({ setup: 'powers', level: 'casual', sideChoice: 'light', options: DEFAULT_OPTIONS }).game.context.rules);
+  for (const power of Object.values(KINGS).flat()) {
+    const line = theirPower(powerText(power, rules));
+    // "You" is never the owner of the power, and nobody is "the enemy".
+    expect(line, power).not.toMatch(/\byou\b|\benem/); expect(line, power).toMatch(/\b(?:their|they)\b/);
+  }
+  expect(theirPower(powerText('Darkness', rules))).toBe('their pawns may also step diagonally, and take only straight ahead; their king may also step two empty squares in any direction');
+  expect(theirPower(powerText('Freeze', rules))).toMatch(/^they freeze one of your pieces \(not the king\), then make their move/);
+  expect(theirPower(powerText('HolyLight', rules))).toMatch(/^your pawns cannot take their king; their pieces /);
+});
+
+it('the newest wish wins: a king who cannot join cards is chosen, and Cards goes off', () => {
+  const start = homeSeats(createDraft({ setup: 'both', level: 'casual', sideChoice: 'light', options: DEFAULT_OPTIONS }), false);
+  expect(pickKing(start, true, 'Frost')).toBeNull();
+  const next = pickKing(setFeatures(start, ['cards'], false).seats, true, 'Frost')!;
+  expect(next.draft.setup).toBe('powers'); expect(next.draft.game.rules.kings[0]?.king).toBe('Frost');
+  const setup = readFileSync(new URL('./home-setup.ts', import.meta.url), 'utf8');
+  expect(setup).toContain("pickKing(alone ? setFeatures(host.seats(), ['cards'], false).seats : host.seats(), own, king, power)");
+  expect(setup).not.toMatch(/refuse|cannot play with cards/);
+});
+
+it('one gold fill on a page: with an invite Accept is gold and Play is iron', () => {
+  expect(source).toContain("start.dataset.invited = ''; accept.classList.add('home-accept');");
+  const oak = readFileSync(new URL('./oak/home.css', import.meta.url), 'utf8');
+  expect(oak).toMatch(/\.home-start\[data-invited\] \.home-quick \{ & \.play-gold \{ background: var\(--g-iron\)/);
+  // A chosen level or time is a gold frame, never a second gold plate beside Done.
+  expect(oak).toMatch(/\.home-choice \.kd-segments :is\(\.level-thumb, \.kd-bolt\)[^{]*\{ background: none; border-image-source: none;/);
 });
 
 it('names the bot and shows the chosen powers and clock under Play, including the increment', () => {
