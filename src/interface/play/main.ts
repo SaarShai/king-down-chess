@@ -3401,7 +3401,9 @@ function update() {
   // It moves as the Bot starts to think: arrows on the button that says Waiting did nothing.
   const turnFocus = document.activeElement instanceof HTMLElement && document.activeElement.closest('.play-turn-buttons > *');
   if (turnFocus && !turnFocus.matches('.play-book') && ['hand', 'wait'].includes(screen.dataset.tray ?? '')
-    && screen.matches(':not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop])')) focusBoard();
+    && screen.matches(':not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop])')) {
+    focusBoard(); hitAgain(cursor); // the second hit of a double Enter on End turn does nothing on the board
+  }
   if (screen.dataset.finale === 'play' && reading === 'result') afterLayout(detail, fitResult);
   else fitResult();
   drawMarks();
