@@ -881,6 +881,8 @@ async function promotionGhost(page, size, openPromotion) {
 // ----- 6. The Coordinates switch -------------------------------------------------------------------------------------------
 async function coordsPart(size) {
   const { context, page, errors } = await open(size);
+  // The figures of the Pixel look breathe in slow steps, so two equal pictures in a row do not mean one pose. With reduced motion they stand.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const clip = await boardClip(page);
   /** The board at rest: two pictures in a row are equal. */
   const still = async () => { let last = await pixels(page, clip); for (let turn = 0; turn < 30; turn++) { await page.waitForTimeout(200); const now = await pixels(page, clip); if (now.data.equals(last.data)) return now; last = now; } assert.fail(`${size.name} coords: the board comes to rest`); };

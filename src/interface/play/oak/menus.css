@@ -171,7 +171,7 @@
   }
   @media (min-width: 930px) and (min-height: 560px) {
     .setup-table .setup-controls {
-      height: auto; align-self: center;
+      height: auto;
     }
     .setup-table .setup-controls::before {
       inset: -26px -30px;
