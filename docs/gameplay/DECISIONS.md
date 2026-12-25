@@ -5,6 +5,40 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-24-BEGINNER-BOT
+
+**24 December 2026 · Lead, reported · Try.** “A first battle you can lose, and a Bot that is kind with cards.” It changes the Friendly Bot of the website in new matches. Focused, Fierce, the Gauntlet and all rules stay as they are.
+
+Each change is a named switch in `src/interface/play/bot-switch.ts`. A match keeps the switches that it began with, in its save. So a match from before this change goes on with the Bot it had.
+
+- **`battle`:** In a short battle he is Focused on 70% of his turns, on 80% in The Open Gate and on all turns in At the Door. Ten points behind he is Focused on every turn, and twelve points behind he makes no slip. From his turn 16 he drives the king from a lead of two points. From turn 26 he offers his crown from two points behind. The start positions do not change.
+- **`easy`:** With the first army he is Focused for two turns. After that, on 60% of his quiet turns, a slip of his may cost more than before, up to a Rook. With powers and no cards it is 15% of his turns. So about once in a match he overlooks a Rook, a Beast or a smaller piece. He still looks closely at every take-back and every attack on his Queen, and a plain capture never awaits the piece that he moves. A dealt army of pieces needed no change.
+- **`hold`:** He plays one card in a match and keeps the others in his hand, unless he has no other move.
+
+Two scripted beginners measured it on the page's own Bot path. The range is 95%.
+
+| Won by the beginners | Before | Now | Goal |
+|---|---|---|---|
+| Strike First, the Beast opens | 93% (91 to 94) | 81% (78 to 84) | 60 to 80% |
+| Strike First, the Archer shoots the bishop | 88% (86 to 91) | 76% (73 to 79) | 60 to 80% |
+| Strike First, the Archer shoots the knight | 77% (74 to 80) | 65% (61 to 68) | 60 to 80% |
+| The Open Gate | 90% (87 to 93) | 78% (75 to 81) | 60 to 80% |
+| At the Door | 96% (93 to 97) | 80% (77 to 82) | 60 to 80% |
+| First full match | 18% (15 to 20) | 36% (32 to 39) | 30 to 40% |
+| Match with powers | 30% (26 to 35) | 37% (33 to 42) | 30 to 40% |
+| Match with powers and cards | 25% (22 to 29) | 38% (34 to 43) | 30 to 40% |
+| Match with cards only | 29% (25 to 34) | 37% (33 to 42) | 30 to 40% |
+
+- **Take-backs:** In the first match he takes back a lost piece in 69% of cases, 76% before, and a lost Queen in 62 of 65. In the other three he had a better move, the same as before.
+- **Cards:** The goal is that a card match is not lost more often than the same match without cards. With cards only the scripts now lose 52%, from 66%. The same dealt armies without cards: 54%. With powers and cards they lose 54%, from 71%. Powers without cards: 61%. The number of his cards counts, not a few strong ones. With two cards, or without Strike, Mimic, Sky Lift, Hop and Firewall, the players lost a match with cards only about as often as before.
+- **Tried and dropped:** A Friendly who “looks away” on 40% of his turns gave 33%. But he took back only 60% of lost pieces, and the test players felt it as a gift. A Bot who overlooks a mate in one made matches with powers endless.
+- **Draws and matches without an end:** 1 to 3% of battles, from 4 to 14%. In card matches they rise from 4% to 7 to 10%.
+- **Length:** The median battle lasts 14 to 16 turns. A lost battle lasts 26 to 32, because the Bot starts behind.
+- **Limit:** Scripts are not people. Test it with beginners before **Ship**.
+
+**Replaces:** Friendly in every turn of [the first battle](#kd-2026-12-23-first-battle), and one Friendly for all matches in [the match end](#kd-2026-12-23-match-end). The crown offer of that entry stays for full matches.
+[Branch and tests](https://github.com/SaarShai/king-down-chess/blob/thousand/bot-steps/src/interface/play/bot-match.test.ts).
+
 ## KD-2026-12-23-MATCH-END
 
 **23 December 2026 · Saar · Ship.** Asked whether a clearly beaten Bot may end the match, he chose “Yes, he offers you his crown”. He also approved the launch plan with an easier Friendly. Focused and Fierce keep their strength, and the rules of the game do not change.
