@@ -368,6 +368,23 @@ it.each(['pieces','powers','cards','both'] as const)('both players ready and pla
   } finally { await service.close(); }
 });
 
+it.each(['black', 'white'] as const)('Home tells the player who holds up a powers game to open it: a %s host who left', async colour => {
+  const service = fixtureService();
+  try {
+    for (const name of ['alice', 'bob']) await service.handle(name, { handle: name });
+    const made = await service.create('alice', { kind: 'friend', colour, options: onlineOptions('powers') }), link = await service.invite('alice', made.game_id), server = fakeServer(service);
+    const bob = peopleController({ userId: 'bob', storage: memoryStorage(), server: peopleServer(onlineClient({ token: async () => 'bob', fetch: server.fetch, wait: async () => {} })) });
+    const status = async (name: string) => personGame(await service.view(name, made.game_id)).status;
+    await bob.join({ token: link.token }); await bob.ready();
+    expect([await status('alice'), await status('bob')]).toEqual(['Open to start', 'Getting the game ready']);
+    if (colour === 'black') return;
+    // White is ready now, and Black has gone.
+    const alice = peopleController({ userId: 'alice', storage: memoryStorage(), server: peopleServer(onlineClient({ token: async () => 'alice', fetch: server.fetch, wait: async () => {} })) });
+    await alice.open(made.game_id); expect(await alice.ready()).toBe(true);
+    expect([await status('alice'), await status('bob')]).toEqual(['Getting the game ready', 'Open to start']);
+  } finally { await service.close(); }
+});
+
 it('person rules name the opponent and Send, while the shared bot copy stays intact', () => { const line="Bot: Mercy protects 4 pieces. Select End turn. Bot's turn ends. Your robot waits."; expect(personWords(line)).toBe("Opponent: Mercy protects 4 pieces. Select Send. Opponent's turn ends. Your robot waits."); expect(line).toContain('Bot:'); expect(personWords("The Bot's turn ends.")).toBe("The opponent's turn ends."); });
 
 it('a canceled game without a board has no result, rather than a draw', async () => {

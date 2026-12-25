@@ -116,7 +116,7 @@ import { ObsoleteAction } from '../people/server';
 import type { PeopleState } from '../people/controller';
 import { lastTurnOf } from '../people/replica';
 import { seatKingUnsaved } from '../people/seat-king';
-import { closedGameLine, homeInvite, personGame, personTurn, personWords, timeUpLine } from '../people/host/games';
+import { closedGameLine, homeInvite, personGame, personTurn, personWords, setupWaits, timeUpLine } from '../people/host/games';
 import { timeLeft, urgent } from '../people/words';
 import { runPoll } from '../../plugin/poll';
 import { waitingActions } from '../people/screens/waiting';
@@ -824,7 +824,11 @@ function receiveOnline(state: PeopleState) {
     const invited = state.phase === 'waiting' && state.view.invitation?.direction === 'outgoing' ? state.view.invitation.player : null;
     const box = el('section', 'online-waiting');
     const line = takeOnlineNotice(state); if (line) box.append(el('p', 'play-notice', line));
-    box.append(el('h1', '', state.phase === 'waiting' ? invited ? `Invite sent to ${invited.handle}` : 'Waiting for a player' : 'Getting the game ready'), onlineActions(state), button(text.home, { onPress: () => shell.go({ place: 'play' }) }));
+    // The other player can be away: the game starts when that page opens and confirms the seat.
+    const late = state.phase === 'setup' ? setupWaits(state.view) : undefined, absent = late === undefined || late === state.view.seat ? undefined : state.opponent?.handle;
+    box.append(el('h1', '', state.phase === 'waiting' ? invited ? `Invite sent to ${invited.handle}` : 'Waiting for a player' : absent ? `Waiting for ${absent}` : 'Getting the game ready'));
+    if (absent) box.append(el('p', '', `The game starts when ${absent} opens it.`));
+    box.append(onlineActions(state), button(text.home, { onPress: () => shell.go({ place: 'play' }) }));
     if (people && safetyShown(state.view, people.guestGame === state.view.game_id)) box.append(...playerSafety(people.safety, { game_id: state.view.game_id }, () => { void people?.refresh(); }));
     waitingMessage = undefined;
     root.replaceChildren(box);
