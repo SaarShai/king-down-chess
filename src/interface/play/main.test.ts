@@ -454,7 +454,7 @@ it.each([
     trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: {} },
     armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
     controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
-    checkLines, hasPowerReply, replyCheck, replyEffect, rivalTurn, mercyCheck, mercyLimit, fresh: () => false,
+    checkLines, hasPowerReply, replyCheck, replyEffect, rivalTurn, mercyCheck, mercyLimit, fresh: () => false, text,
   };
   bind(['readerModel'], scope);
   const { title, primary } = (scope as typeof scope & { readerModel(): { title: string; primary: string[] } }).readerModel();
@@ -482,7 +482,7 @@ it.each([
     trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: { layout } },
     armedResource: () => null, saveBlocked: () => false, turnState: () => 'Your turn.', rivalName: () => 'Shadow King',
     controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
-    checkLines, hasPowerReply, replyCheck, replyEffect, rivalTurn, mercyCheck, mercyLimit, fresh: () => false,
+    checkLines, hasPowerReply, replyCheck, replyEffect, rivalTurn, mercyCheck, mercyLimit, fresh: () => false, text,
   };
   bind(['readerModel'], scope);
   const model = (scope as typeof scope & { readerModel(): { state: string; secondary: string[] } }).readerModel();

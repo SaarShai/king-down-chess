@@ -296,7 +296,7 @@ for (const channel of ['webkit', 'chromium']) {
         assert(box.height >= 36 && box.width >= 200 && box.x >= -1 && box.x + box.width <= width + 1 && box.y >= 0 && box.y + box.height <= height, `the scroll fits ${at}: ${JSON.stringify(box)}`);
         // A press on the Guide disc reaches the disc, from its upper edge down.
         assert.deepEqual(await page.evaluate(() => {
-          const disc = document.querySelector('.play-turn-buttons .play-book'), r = disc.getBoundingClientRect();
+          const disc = document.querySelector('.play-game .play-book'), r = disc.getBoundingClientRect();
           return [2, 6, 12, r.height / 2].filter(y => !disc.contains(document.elementFromPoint(r.x + r.width / 2, r.y + y)));
         }), [], `nothing covers the Guide disc at ${at}`);
         assert.equal(await marked.getAttribute('data-step'), '2', 'the newest move is marked');
