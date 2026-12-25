@@ -18,8 +18,8 @@ export interface BeamHost {
   show(frame: BeamFrame): void;
   /** Put the present position back. */
   home(): void;
-  /** A press without a pull. */
-  tap(): void;
+  /** A press without a pull. True: the match goes on, so the beam also names the last move. */
+  tap(): boolean;
   tick(): void;
   reduced(): boolean;
   /** The figures captured in a turn that can still be undone. Each lies loose on the beam until End turn drives it in. */
@@ -32,14 +32,15 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string) => Obj
 
 export function matchBeam(screen: HTMLElement, host: BeamHost) {
   const element = node('div', 'play-beam'), track = node('div', 'beam-track'), stud = node('span', 'beam-stud'), words = node('p', 'beam-words');
-  const when = node('strong', ''), what = node('span', '');
-  words.append(when, what);
+  const when = node('strong', ''), what = node('span', ''), how = node('em', '');
+  how.textContent = 'Pull the gold ball left to look back.'; how.hidden = true;
+  words.append(when, what, how);
   track.append(stud); element.append(track, words);
   Object.assign(element, { tabIndex: 0 });
   element.setAttribute('role', 'slider');
   element.setAttribute('aria-label', 'Look back through the match');
   words.setAttribute('aria-hidden', 'true');
-  let length = -1, counted: Game | undefined, index = 0, looking = false, down: { id: number; x: number } | null = null;
+  let length = -1, counted: Game | undefined, index = 0, looking = false, down: { id: number; x: number } | null = null, telling: ReturnType<typeof setTimeout> | undefined;
 
   const seen = () => { try { return localStorage.getItem('kingdown.beam-seen') === '1'; } catch { return true; } };
   /** Rivets: every action while they have room; in a long match the captures only. */
@@ -97,9 +98,20 @@ export function matchBeam(screen: HTMLElement, host: BeamHost) {
     element.setAttribute('aria-valuenow', String(step));
     element.setAttribute('aria-valuetext', step === length ? 'Now' : `${stopMove(host.game(), step).spoken}. ${what.textContent}`);
   }
+  /** What a tap says, in the place of the tray's words: the last move and, until the first pull, what the ball is for. */
+  function tell() {
+    const { history } = host.game();
+    let step = history.length; while (step > 1 && history[step - 1].move.pass) step--;
+    const { action } = recording(host.game()).frame(step);
+    if (!action) return;
+    when.textContent = `Move ${stopMove(host.game(), step).move}`; what.textContent = host.describe(action.before, action.move); how.hidden = seen();
+    screen.dataset.told = ''; clearTimeout(telling); telling = setTimeout(hush, 3200);
+  }
+  function hush() { clearTimeout(telling); delete screen.dataset.told; how.hidden = true; }
   function look(step: number) {
     const next = Math.max(0, Math.min(length, step));
     if (looking && next === index) return;
+    hush();
     if (!looking) {
       looking = true; screen.dataset.looking = 'true'; delete element.dataset.new;
       try { localStorage.setItem('kingdown.beam-seen', '1'); } catch { /* The hint shows again. */ }
@@ -134,15 +146,17 @@ export function matchBeam(screen: HTMLElement, host: BeamHost) {
   const release = (event: PointerEvent, tap: boolean) => {
     if (event.pointerId !== down?.id) return;
     down = null; delete element.dataset.held;
-    if (looking) leave(); else if (tap && host.ready()) host.tap();
+    if (looking) leave(); else if (tap && host.ready() && host.tap()) tell();
   };
+  // The next press is about something else: the tray answers it.
+  screen.addEventListener('pointerdown', hush);
   element.addEventListener('pointerup', event => release(event, true));
   element.addEventListener('pointercancel', event => release(event, false));
   // The keys look and stay; Escape, End or a move away comes home.
   element.addEventListener('keydown', event => {
     const step = { ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1, ArrowUp: index + 1, Home: 0, End: length }[event.key];
     if (event.key === 'Escape' && looking) { event.preventDefault(); event.stopPropagation(); leave(); return; }
-    if ((event.key === 'Enter' || event.key === ' ') && !looking) { event.preventDefault(); if (host.ready()) host.tap(); return; }
+    if ((event.key === 'Enter' || event.key === ' ') && !looking) { event.preventDefault(); if (host.ready() && host.tap()) tell(); return; }
     if (step === undefined || !host.ready()) return;
     event.preventDefault(); event.stopPropagation();
     if (step >= length) leave(); else look(step);

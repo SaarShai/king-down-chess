@@ -1861,7 +1861,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       board.setPosition(ended ? game.pos : draft.position, game.context); drawMarks();
       if (ended && fallen()) void board.play({ kind: 'fall', square: findKing(game.pos.board, game.pos.turn), still: true }).then(() => drawMarks()).catch(() => {});
     },
-    tap: () => { if (ended) screen.querySelector<HTMLButtonElement>('.play-result-review')?.click(); else if (!draft.length) undoOrReplay(); },
+    tap: () => { if (ended) screen.querySelector<HTMLButtonElement>('.play-result-review')?.click(); else if (!draft.length) undoOrReplay(); return !ended; },
     taken: () => ended || thinking || off() ? 0 : draft.steps.reduce((n, { move }) => n + move.captures.length, draft.captures.length),
     playing: () => !!playingAction && !playingAction.landed,
   });

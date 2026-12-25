@@ -30,6 +30,17 @@
     & > .beam-words strong { font: 700 1.7rem/1.1 var(--font-title, inherit); }
     & > .beam-words span { font-size: 1.08rem; line-height: 1.3; }
   }
+  /* a tap: the last move in words, where the tray speaks. The cards and the buttons stay */
+  .play-game[data-tray][data-told]:not([data-looking]) {
+    & > .play-beam:not([hidden]) > .beam-words {
+      opacity: 1; visibility: visible; display: block; inset: calc(50% + 18px) calc(2 * var(--disc, 44px) + var(--side, 12px) + 24px) auto var(--side, 12px); text-align: start;
+      & > strong { font: 700 1rem/1.2 var(--font-reading); margin-inline-end: 6px; }
+      & > :is(span, em) { font-size: 1rem; line-height: 1.2; font-style: normal; }
+      & > em:not([hidden]) { display: block; }
+    }
+    &[data-form=compact][data-layout=portrait] > .play-beam:not([hidden]) > .beam-words { top: calc(50% + 7px); }
+    & > .play-reader { opacity: 0; }
+  }
   .play-game[data-looking] {
     & > .play-beam > .beam-words { opacity: 1; visibility: visible; }
     & > :is(.play-reader, .play-own, .play-turn) { opacity: 0; pointer-events: none; }
