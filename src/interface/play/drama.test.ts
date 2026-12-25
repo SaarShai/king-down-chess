@@ -294,6 +294,14 @@ it('tells the other ends once: resignation, the clock, a solved puzzle and a dra
   expect(end(at => at.showResult(), '7k/5Q2/8/8/8/8/8/K7 b - - 0 1')).toEqual(['matchEnd draw stalemate']);
 });
 
+it('starts a win with the result, not with the older reply of the Bot', () => {
+  for (const [play, said] of [[['a1-a2'], 'You win.'], [['a1-a2', 'h8-h7'], 'OLD REPLY. You win.']] as const) {
+    const announce = vi.fn(), { at } = match('7k/8/8/8/8/8/8/K7 w - - 0 1', { play: [...play], known: { announce, replyText: () => 'OLD REPLY.', spokenResult: () => 'You win.', fallen: () => false, resigned: null } });
+    at.showResult();
+    expect(announce).toHaveBeenLastCalledWith(said);
+  }
+});
+
 it('counts each finished full match once, and never a short battle', () => {
   for (const act of [(at: Page) => at.concede(false), (at: Page) => at.showResult()]) for (const [battle, times] of [[undefined, 1], [{}, 0]] as const) {
     const countGame = vi.fn(), { at } = match('7k/5Q2/8/8/8/8/8/K7 b - - 0 1', { known: { countGame, battleAt: () => battle } });

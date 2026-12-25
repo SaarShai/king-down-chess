@@ -3074,7 +3074,8 @@ function showResult(deadline = armResult()) {
   const show = () => {
     reading = 'result'; update();
     if (screen.dataset.finale) afterLayout(detail, focusResult); else focusResult();
-    announce(given ? spokenResult() : `${replyText()} ${spokenResult()}`);
+    // A win starts with the result. The last reply is older than the winning move.
+    announce(given || game.history.at(-1)?.pos.turn === player ? spokenResult() : `${replyText()} ${spokenResult()}`);
     if (gauntletActive) gauntletRun?.ended(status === 'checkmate' ? won ? 'win' : 'loss' : 'draw');
   };
   if (!fallen()) { deadline.stop(); cue('arrive'); pulse('light'); show(); return; }
