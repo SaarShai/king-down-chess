@@ -20,8 +20,8 @@ export const PLAY = '.home-quick';
 export const play = page => home(page).locator(PLAY);
 /** The saved match on Home: the whole card is Continue. */
 export const RESUME = '.home-resume';
-/** Beside a saved match: shows the switches and the plates of the next match. It opens no dialog. */
-export const NEW_MATCH = '.home-side-new';
+/** Beside a saved match (New match) or rows of games (Change match): shows the switches and the plates of the next match. It opens no dialog. */
+export const NEW_MATCH = '.home-side-new, .home-change';
 /** `name`: powers, cards or clock. Powers and Cards are switches; the clock opens its times. */
 export const tile = (page, name) => home(page).locator(`.home-tile[data-tile=${name}]`);
 /** `seat`: own or other. */
