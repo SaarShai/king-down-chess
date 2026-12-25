@@ -23,17 +23,18 @@ For Salvation and Sacrifice, it names the pieces that can return.
 
 - Home ticks the set of the local date. The start and result screens offer **Earlier sets**, newest first.
 - At midnight a new Daily opens. Keep a set in play under the player's fingers until they finish or leave.
-- Each set has three seals and two hearts. A wrong move costs one heart. The player can keep trying at zero.
+- Each set has three seals. A wrong move goes back and costs nothing ([25 December 2026](../../../gameplay/DECISIONS.md#kd-2026-12-25-no-lives)).
 - Count consecutive completed Daily dates. An uninterrupted board still earns its original date after midnight. Playing from Earlier sets earns no day.
-- A share gives the number, date and seals without revealing a move. Gold means first try and teal means solved after a retry.
+- A share gives the number and date without revealing a move. Every solved puzzle has a gold seal. “First try” stands under a puzzle solved with no wrong move.
 
 ## Storage and links
 
 The original key `kingdown.dailyPuzzles.v1` stays readable by older tabs. Save its progress before changing the active number.
 Each set has a separate local record under `kingdown.dailyPuzzles.v2.<number>`. The record `kingdown.dailyPuzzles.v2.legacy` lists the runs of the version before dated sets. Each run keeps its first and last completed number, its last date and its streak. A player gets one more run after an undo to that version, so the next release marks only the sets that the player solved.
-The old game did not store individual seals or hearts for sets before its active one. Never invent those scores.
+The old game did not store individual seals for sets before its active one. Never invent those scores.
 A date already credited by v1 counts once, even if its old set had a lower number.
-Keep the older tab's new solves without erasing existing seals or restoring spent hearts.
+Keep the older tab's new solves without erasing existing seals or a known wrong move.
+Each record still has `heartsLeft`, because the version before 25 December 2026 refuses a record without a number from 0 to 2. New sets write 2, and nothing reads it.
 
 If a write fails, keep progress in this tab through Home. Retry when the player opens the set again.
 Reloading or closing the tab loses any progress the device still refuses to save.
