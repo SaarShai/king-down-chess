@@ -175,7 +175,8 @@ export function lesson(entry: Entry, page: HTMLElement, still: () => boolean, ri
   function phase(now: Phase, clip: string): void {
     const held = slot.contains(document.activeElement) || now === 'done' && !!document.activeElement?.closest('.turn-board'), before = clip in TURNS && tried(clip);
     go.toggleAttribute('data-tried', before); go.setAttribute('aria-label', before ? 'Try it, done before' : 'Try it');
-    const again = press(now === 'done' ? 'Again' : 'Watch again', () => { if (now === 'done') { view.again(); phase('turn', clip); } else view.choose(index); }, 'clip-quiet');
+    const since = performance.now(); // "Watch again" comes under the finger that pressed "Try it" or "Again": the second tap of a quick pair is not for it
+    const again = press(now === 'done' ? 'Again' : 'Watch again', () => { if (now === 'done') { view.again(); phase('turn', clip); } else if (performance.now() - since > 400) view.choose(index); }, 'clip-quiet');
     const more = clips.findIndex(([part], i) => i > index && part in TURNS), next = press('Next', () => { if (more > 0) view.choose(more); else { const to = nextPage(clip, entries); open!(to === 'match' ? undefined : to); } }, 'clip-try');
     slot.toggleAttribute('data-two', now === 'done'); slot.replaceChildren(...now === 'clip' ? [go] : now === 'turn' ? [again] : [again, next]); if (held && now === 'turn') view.focus(); else if (held) (now === 'done' ? next : go).focus({ preventScroll: true });
     // On a small page the two buttons come into view below the words, and cover none of them.
