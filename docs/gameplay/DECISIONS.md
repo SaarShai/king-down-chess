@@ -9,12 +9,12 @@ Neither is a release receipt. A merge does not tell us which build a player has.
 
 **25 December 2026 · Lead, from the framework · Ship.** The Frost king has Ice Wall once a match, not twice. Asked about Mercy and Ice Wall, Saar said these questions “shouldn't need my decision. they should be based on the work we do in the gameplay framework” (reported).
 
-The Ice Wall card does not change: it already works once. A match, a save, a link or a Gauntlet run that began before keeps two walls to its end (`POWERS_OCTOBER`). [Implementation](https://github.com/SaarShai/king-down-chess/blob/feat/thousand/src/rules/readings.ts). **Replaces:** the two uses of [KD-2026-10-02-POWERS](#kd-2026-10-02-powers).
+The Ice Wall card does not change: it already works once. A match, a save or a Gauntlet run that began before keeps two walls to its end (`POWERS_OCTOBER`). A Gauntlet link starts a new run, so it plays today's powers. [Implementation](https://github.com/SaarShai/king-down-chess/blob/feat/thousand/src/rules/readings.ts). **Replaces:** the two uses of [KD-2026-10-02-POWERS](#kd-2026-10-02-powers).
 
 | Ice Wall's score, in percent (50 is even) | Two walls | One wall |
 |---|---|---|
-| Fierce Bot, 396 starts | 65.3 | 47.1 (43.6–50.6) |
-| Focused Bot, 165 starts | 63.3 | 50.5 |
+| Fierce Bot, 396 starts | 65.3 (62.0–68.6) | 47.1 (43.6–50.6) |
+| Focused Bot, 165 starts | 63.3 (58.0–68.4) | 50.5 (45.1–55.8) |
 
 Powers only, against the other eleven powers, both colours, 95% range in brackets. One cost: with the Fierce Bot, draws rise from 15 to 22 of 100 matches. The Focused Bot builds his wall on about turn 9. When he saved it until about turn 20, one wall scored 62.1 (56.7–67.3) on 165 learning starts. So a patient player may find it stronger than this table says. When this was written, a larger run on new starts was still playing.
 
