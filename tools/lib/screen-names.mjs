@@ -59,6 +59,8 @@ export const LOOK_BACK = 'Look back', EARLIER = 'Earlier', LATER = 'Later', NOW 
 /** After a match against the Bot. A friend must agree first, so there it is Rematch. */
 export const AGAIN = 'Play again', REMATCH = 'Rematch';
 export const foot = page => page.locator('.play-game .play-foot');
+/** The menu of a match: it leads to the choices on Home. */
+export const NEW_MATCH_ITEM = 'New match';
 /** The Guide of a match stands in the menu. */
 export async function guideFromMenu(page) {
   await button(page.locator('.play-opp'), 'Menu').click();
