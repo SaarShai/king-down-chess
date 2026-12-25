@@ -33,7 +33,7 @@ import { summaryOfGame } from './result-share';
 import { pictureButton } from '../crown/share';
 import { copyText } from '../../clipboard';
 import { mountShell, type Route } from './shell';
-import { pageWait } from './page-wait';
+import { loadPage, pageWait } from './page-wait';
 import { quietCount, quietReset } from './quiet-count';
 import { guidePage, closeGuidePanel } from './guide-host';
 import { button, closeX, icon, confirmDialog, errorState, liveRegion, setButtonState, targetChoice } from '../ui/kit.js';
@@ -83,7 +83,7 @@ import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, 
 import { answerOffer, beforeNewGame, onlineFailedLine, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, firstSquare, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
 import { movesPlayed } from './move-count';
-import { countGame, loadProgress, matchNews, newArmyIsNews, newsTold, notePlayed, noteSetup, resultOffer, type News } from './progress';
+import { countGame, countOffer, loadProgress, matchNews, metPowers, newArmyIsNews, newsTold, notePlayed, noteSetup, offeredLevel, resultOffer, type News } from './progress';
 import { SEAL_COUNT, sealsEarned } from './seals';
 import { openingAtPlay, storageBlocked } from './first/visit';
 import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesFor, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
@@ -93,7 +93,7 @@ import { boardPicker } from './board-style';
 import { mercyCheck, mercyLimit } from './power-refusal';
 import { replyEffect, replyCheck, hasPowerReply } from './reply-effect';
 import { controlReason, enemyRule, mercyMate } from './rule-reasons';
-import { playScreen, showFilm, statusParts, type Art } from './home';
+import { playScreen, showFilm, statusParts, type Art, dailyOpened } from './home';
 import { openGate } from './title/gate';
 import { handOffPlay } from './title/opening';
 import { clearResult, markedResult, markResult } from './result-mark';
@@ -102,6 +102,7 @@ import { newGamePanel } from './setup-table';
 import { atZero } from './time-up';
 import { lastSeconds } from './board-edge';
 import { SoloClock, clockFace, clockWords, incrementFlash, newClock, type SoloClockState } from './solo-clock';
+import { boardTime } from './board-time';
 import { dismissSheet, gameMenu, settingsSheet, swipeSheet, switchSetting, type Settings } from './menus';
 import { clearTry, parseTryPiece } from '../finish/route';
 import { afterSheets, SHEETS, STAYS } from './link-hold';
@@ -238,6 +239,15 @@ function warmFigures(of: Game) {
 function warmStyle() {
   navigator.serviceWorker?.controller?.postMessage({ type: `kingdown-keep-${boardStyle}` });
 }
+/** A player of the Daily keeps it without a connection: the worker of a new release starts without its code. The board
+ *  comes first. A worker that is being replaced gets no new file: `controllerchange` asks the next one. */
+async function warmDaily() {
+  if (!dailyOpened()) return;
+  await boardCodeIn();
+  if (boardAsked) await orLater(firstBoard);
+  const workers = navigator.serviceWorker, own = await workers?.getRegistration();
+  if (own && !own.installing && !own.waiting) workers.controller?.postMessage({ type: 'kingdown-keep-daily' });
+}
 /** The board code of the shown style beyond board-api: the papercraft board, and for Pixel its figures, in one trip, not
  *  one after another after the press. Without WebGL2 Pixel draws on its flat board. Its picture sheet comes after the code
  *  (warmPixelSheet): on a slow line it would share the line with the code, and the board shows stand-ins until it comes. */
@@ -321,7 +331,8 @@ const writer = new SaveWriter(line => {
   if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line);
   else announce(line);
 });
-const elapsedGame = () => playedMs + (enteredAt === undefined ? 0 : performance.now() - enteredAt);
+const boardNow = boardTime();
+const elapsedGame = () => playedMs + (enteredAt === undefined ? 0 : boardNow() - enteredAt);
 function stopGameTime() { playedMs = elapsedGame(); enteredAt = undefined; clock?.setRunning(false, performance.now()); }
 // Speed Play (solo-clock.ts): the player's clock of this solo game. It is null with Off, online, in a Gauntlet battle and in a puzzle.
 let clock: SoloClock | null = null, clockNode: HTMLElement | null = null, clockTimer = 0, clockSavedAt = 0, wasLow = false, timedOutGame = false;
@@ -1593,7 +1604,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     update(); drama.start(game, draft.position, player, 'puzzle', false, false);
     moveCursor(cursor);
     arena.boardReady(inLearn);
-    enteredAt = performance.now();
+    enteredAt = boardNow();
     return;
   }
   screen = el('section', 'play-game');
@@ -1919,7 +1930,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   }
   if (versus) await versus;
   const press = arrives && own === generation && !fault ? await armiesArrive(own, arrival) : undefined;
-  if (own === generation && !onlineActive && !ended) enteredAt = performance.now();
+  if (own === generation && !onlineActive && !ended) enteredAt = boardNow();
   if (own === generation && fault) focusFault();
   if (own === generation && announcement === entryAnnouncement && !notice && !fault) {
     const context = arrangement ? [arrangeText.instruction, arrangement.error ?? arrangeText.legal, arrangeText.keys].join(' ') : thinking ? '' : draft.length ? stepLines().join(' ') : replySteps.length ? replyText() : fresh() ? text.firstMinute : last;
@@ -2835,6 +2846,7 @@ function rememberSoloResult() {
   if (at === undefined) return;
   const end = rivalEnding(game, player, resigned, timedOutGame);
   if (end) resultScore = countRival(at, rivalName(), end);
+  if (!battleAt(game)) countOffer(gameLevel, end === 'win', gameType(game.rules));
 }
 /** The player's side ends the game: Resign, or a clock with no time left (`onTime`: the result reads "Out of time."). */
 function concede(onTime: boolean) {
@@ -3545,7 +3557,9 @@ function readFirstAct() {
 }
 /** Beside Review game: New game, or the offer that suits the result (progress.ts). Next puzzle leaves New game in the row. */
 function resultOffers(lost: boolean): HTMLButtonElement[] {
-  const offer = resultOffer(loadProgress(), gameType(game.rules), lost, readFirstAct);
+  const up = normalBotMatch() ? offeredLevel(gameLevel) : undefined;
+  if (up) return [tryLevel(up)];
+  const offer = resultOffer(loadProgress(), gameType(game.rules), lost, readFirstAct, metPowers());
   if (offer === 'powers') return [tryPowers()];
   if (offer === 'cards') return [tryAll(screen.dataset.finale === 'play')];
   if (!offer) return [resultNewGame()];
@@ -3556,6 +3570,12 @@ function resultOffers(lost: boolean): HTMLButtonElement[] {
 /** "Try king powers" beside Rematch: the same match with one new thing (progress.ts). */
 function tryPowers(): HTMLButtonElement {
   const offer: HTMLButtonElement = button(panelText.tryPowers, { onPress: () => startOver(offer, () => { void start(undefined, offer, nextStep('powers', next, game)); }) });
+  offer.classList.add('play-result-try');
+  return offer;
+}
+/** "Try Focused" after two wins in a row: one tap starts a new match with the same settings against the next Bot level. */
+function tryLevel(up: Level): HTMLButtonElement {
+  const offer: HTMLButtonElement = button(`Try ${text[up]}`, { onPress: () => startOver(offer, () => { void start(undefined, offer, quickDraft(changeDraft(next, { level: up, setup: gameType(game.rules) }))); }) });
   offer.classList.add('play-result-try');
   return offer;
 }
@@ -4947,7 +4967,7 @@ function mountLinkedPuzzle(route: Route): boolean {
   });
   const stillHere = () => openingPractice === wait && shell.route === route && location.search === search;
   const fail = () => { if (stillHere()) wait.failed(); };
-  if (daily) void import('../daily-puzzles/controller').then(({ mountDailyPuzzles }) => {
+  if (daily) void loadPage(() => import('../daily-puzzles/controller'), stillHere).then(({ mountDailyPuzzles }) => {
     if (!stillHere()) return;
     wait.close();
     gauntletRun = mountDailyPuzzles({
@@ -4969,7 +4989,7 @@ function mountLinkedPuzzle(route: Route): boolean {
       announce,
     });
   }).catch(fail);
-  else void import('../learn/controller').then(async ({ mountLearn }) => {
+  else void loadPage(() => import('../learn/controller'), stillHere).then(async ({ mountLearn }) => {
     const { withPractice } = await import('./first/book');
     if (!stillHere()) return;
     wait.close();
@@ -5047,13 +5067,14 @@ function warmAfterHome() {
   const ready = returning ? Promise.resolve() : boardCodeIn().then(() => boardAsked ? orLater(firstBoard) : undefined);
   void ready.then(() => loadPeople()).catch(() => {});
 }
-idle(() => { warmAfterHome(); warmStyle(); });
+idle(() => { warmAfterHome(); void warmDaily().catch(() => {}); warmStyle(); });
 // The first press only resumes the sound (audio-context.ts). Safari (it has navigator.audioSession) keeps making the
 // context inside the press, after the press sets the page's audio session.
 // A piece link (its cover hides Home) opens it on its first touch.
 if (!('audioSession' in navigator)) idle(() => { if (sound && !tried && document.body.dataset.page === 'home') prepareSharedAudioContext(); });
 // Each deploy brings a new offline worker with an empty cache.
 navigator.serviceWorker?.addEventListener('controllerchange', warmStyle);
+navigator.serviceWorker?.addEventListener('controllerchange', () => void warmDaily().catch(() => {}));
 setInterval(() => { if (onlineActive && onlineState) update(); }, 30_000);
 // A cached page resumes the same board. Keep its controller so visibility can wake the
 // poller, including the unsent turn and the receipt for a reply that never arrived.
