@@ -9,8 +9,8 @@ import { Actor, STEP_MS, flying, kindOf, meeting, type Act, type Beat, type Clip
 import type { CastTextures } from './PixelCast';
 
 const data = table as unknown as Meetings;
-/** One square in art pixels, and how much longer a turn may get at the normal pace. */
-const SQUARE = 76, LONGER_MS = 245;
+/** One square in art pixels, and how much longer a turn may get at the normal pace: a quarter of a second, less the frames that the waits round up to. */
+const SQUARE = 76, LONGER_MS = 225;
 
 /** What a meeting shows of a figure now. The figure reads it when it is drawn. */
 export interface Role {

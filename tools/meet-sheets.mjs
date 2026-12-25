@@ -127,10 +127,12 @@ async function props(from) {
   return { w, h, numbers, cells, clips, colours, notes: [] };
 }
 
+/** What the game adds to a story: the Beast gets up from the grave through his own bow, not in one picture. */
+const MORE = { 'beast paladin': { end: 1565, beats: [{ who: 'a', do: 'move', at: 1329, x: -21, ms: 1 }, { who: 'a', do: 'clip', at: 1330, clip: 'bow', from: 766 }] } };
 /** What the game reads. The words, and what only the films need, stay with the team. */
 export function data(meetings, things) {
   const some = object => Object.fromEntries(Object.entries(object).filter(([, v]) => v !== undefined && v !== null)), without = (o, ...keys) => o && Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
-  const story = (p, s) => some({ id: `${p.attacker} ${p.victim}`, ...Object.fromEntries(['before', 'attack', 'silent', 'rule', 'nothing', 'last', 'leaves', 'hold', 'end'].map(k => [k, s[k]])), friend: s.friend?.flatMap(([, beats]) => beats), beats: s.beats });
+  const story = (p, { ...s }) => { const more = MORE[`${p.attacker} ${p.victim}`]; if (more) { s.end = more.end; s.beats = [...s.beats, ...more.beats]; } return some({ id: `${p.attacker} ${p.victim}`, ...Object.fromEntries(['before', 'attack', 'silent', 'rule', 'nothing', 'last', 'leaves', 'hold', 'end'].map(k => [k, s[k]])), friend: s.friend?.flatMap(([, beats]) => beats), beats: s.beats }); };
   return {
     push: { at: meetings.push.at, ms: meetings.push.ms },
     things: Object.fromEntries(Object.entries(things).map(([name, { at }]) => [name, at])),

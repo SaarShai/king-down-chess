@@ -184,7 +184,8 @@ export function meeting(data: Meetings, e: Encounter): Script | undefined {
   }
   if (!story || story.rule) {
     const { stop, hit } = cell, high = stop + hit, thrown = !story?.nothing && !!pair.prop && pair.prop !== 'eyes' && THROWS.has(blow) && !KEEPS.has(e.victim) && !e.victim.startsWith('king-');
-    const bare = thrown && e.clips('fall-bare') ? '-bare' : '', taken = `hit${bare}`;
+    /** The story throws his hat: then he has none on his head. */ const worn = story?.beats.some(b => b.do === 'thing' && b.name === `${e.victim}-hat`);
+    const bare = (thrown || worn) && e.clips('fall-bare') ? '-bare' : '', taken = `hit${bare}`;
     if (chain && e.looks !== toward) v.push({ do: 'face', at: -40, to: toward });
     if (!e.friend) v.push({ do: 'flash', at: 0, ms: Math.min(50, stop) });
     v.push({ do: 'clip', at: 0, clip: e.clips(taken) ? taken : 'hit', wait: stop, rate: 1.3 });
@@ -229,7 +230,7 @@ export function meeting(data: Meetings, e: Encounter): Script | undefined {
     const b = { ...beat };
     if (b.do === 'face') b.to = b.to! * side;
     if (b.x !== undefined && b.do !== 'shake') b.x *= side;
-    if (b.do === 'thing') { if (side < 0) { b.x = -1; b.keys = b.keys?.map(([ms, x, y, turn, ...rest]) => [ms, -x, y, turn, ...rest] as Key); } things.push(b as Thing); }
+    if (b.do === 'thing') { if (story!.rule && b.name === `${e.victim}-hat`) b.at = Math.min(b.at, 50); if (side < 0) { b.x = -1; b.keys = b.keys?.map(([ms, x, y, turn, ...rest]) => [ms, -x, y, turn, ...rest] as Key); } things.push(b as Thing); }
     else if (b.do === 'dust') dusts.push(b);
     else (b.who === 'a' ? a : v).push(b);
   }

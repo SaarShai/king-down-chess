@@ -274,7 +274,7 @@ class PixelFigures implements PixelStage {
   /** This figure leaves its square in `ms`: whoever still falls under it is gone by then. */
   uncover(p: AnimatedPaperPiece, ms: number) {
     const { x, z } = p.root.position;
-    for (const f of this.figures) if (f !== p && f.player?.falling && Math.hypot(f.root.position.x - x, f.root.position.z - z) < TILE_SIZE * .5) f.player.hasten(ms);
+    for (const f of this.figures) if (f !== p) f.hurry(x, z, ms);
   }
   /** The game is ready with a taken figure. A living one may finish its fall; `gone` then takes it away. */
   linger(p: AnimatedPaperPiece, gone: () => void): boolean {
@@ -599,6 +599,8 @@ class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
     const fell = act.kind === 'fall', left = ACT_MS.cheer - act.ms, pose = player.at(fell ? 'lose' : 'win', fell || left > 260 ? act.ms : left);
     return pose && { ...pose, white: fell && act.ms < CROWN_OFF_MS };
   }
+  /** He falls on this square: he is gone in `ms`. His card is thrown aside, so the drawing's own place counts. */
+  hurry(x: number, z: number, ms: number) { const { fall, player } = this; if (fall && player?.falling && Math.hypot(fall.at.x - x, fall.at.z - z) < TILE_SIZE * .5) player.hasten(ms); }
   /** He falls where he stands. */
   leaves(rate: number) {
     this.swing = undefined;

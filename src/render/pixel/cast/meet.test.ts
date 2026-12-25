@@ -80,6 +80,9 @@ it('throws a hat only where the blow is heavy, and lets it bounce and lie', () =
   expect(Math.max(...heights)).toBeGreaterThan(60); expect(Math.min(...heights)).toBeGreaterThanOrEqual(3); expect(heights.at(-1)).toBe(3);
   expect(flying(hat, data.things[hat.name], 1100)).toBeUndefined();
 });
+it('never shows a hat twice: who loses it in the air has none on his head', () => {
+  for (const e of bouts()) { const s = meeting(data, e)!; if (s.things.some(t => t.name === `${e.victim}-hat`)) for (const b of s.v) if (b.do === 'clip' && b.at >= 0 && /^(?:hit|fall)/.test(b.clip!)) expect(b.clip, e.title).toMatch(/-bare$/); }
+});
 it('every clip that a meeting asks for is in a sheet', () => {
   for (const e of bouts()) { const s = meeting(data, e)!; for (const [who, beats] of [[e.attacker, s.a], [e.victim, s.v]] as const) for (const b of beats) if (b.do === 'clip') expect(clipsOf(who)(b.clip!), `${e.title}: ${who} ${b.clip}`).toBeDefined(); }
 });
