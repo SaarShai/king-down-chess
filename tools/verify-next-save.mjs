@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
 import { releaseDriver, text } from './lib/release-browser.mjs';
-import { isOn, pickKing, RETURNING, turn } from './lib/screen-names.mjs';
+import { isOn, pickKing, RETURNING, turn, UNDO_FIRST } from './lib/screen-names.mjs';
 const browser = await launch();
 const NEXT = new URL('next.html', env('PLAYABLE_URL')).href;
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -65,6 +65,11 @@ try {
     await driver.movePawn();
     assert.doesNotMatch(await guidance(page), /New:|Holy Light/, 'the staged move replaces the news');
     assert.deepEqual((await writes(page)).at(-1), { moves: 1, staged: 1, skill: 'beginner', pace: 'off', coords: true, sound: true }, 'a step writes the staged turn; reduced motion gives Off; sound is on by default');
+    // The move waits for End turn. Two test players tapped another piece here, and their move went back without a word.
+    await page.locator('.play-game').getByRole('gridcell', { name: /^d2 / }).click();
+    await page.locator('.play-game').getByText(UNDO_FIRST).locator('visible=true').first().waitFor({ timeout: 5000 });
+    assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('kingdown.save')); return [s.moves.length, s.staged]; }), [1, 1], 'a tap on another piece keeps the move that waits');
+    await page.locator('.play-game').getByRole('gridcell', { name: /^e4 .*Pawn/ }).waitFor();
     await button(page, text.undo).click();
     assert.deepEqual((await writes(page)).at(-1).moves, 0, 'Undo writes');
     assert.match(await guidance(page), news, 'Undo restores the news');

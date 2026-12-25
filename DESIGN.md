@@ -36,10 +36,11 @@ The design of the joined version, 25 December 2026. It joins the two versions th
 | The end | **You win** or **You lose**, and the reason | Look back, Share and one offer | Home, **Play again** |
 
 - A press on your scroll opens the list, and a second press closes it. A press on a line shows the board of that moment.
-- The warning names a real loss before End turn: the piece that you lose and the piece that captures it. An even trade is silent. It speaks only against the Bot, and Danger marks in Settings turns it off.
+- A move waits on the board until End turn. A tap on another piece keeps it and says "Undo first"; only Undo takes it back. This stands until the owner chooses.
+- The warning names a real loss before End turn: the piece that you lose and the piece that captures it. Only your piece in danger gets red corners, because red on the rival's piece reads as "capture this". An even trade is silent. It speaks only against the Bot, and Danger marks in Settings turns it off.
 - Your cards fold into a small pile while a piece is chosen, while a move stands, and while the rival thinks. The card on top can be played; when none can, the pile is grey. The first press on the pile only opens it. The owner compared this three times: "Fold away".
-- The rival's cards are a small fan beside his name. A press writes their names on your scroll.
-- A card that cannot be used now says why when you press it.
+- The rival's cards are a small fan beside his name. A press on them or on his power answers at the rival, not at your king.
+- A card that cannot be used now is dim as a whole, with its picture, and says why when you press it.
 - After a loss the board keeps its colours. The result stands above it, and no square is covered.
 - After a match with a friend the button says Rematch, because the friend must agree. A match with a friend shows the same bands; when three controls are needed, the third stands on your scroll.
 - The Guide stands in the menu of the match, and it opens on the piece, card or power that is chosen. The square under a piece is its target; a tall piece leaves the other targets in reach.
