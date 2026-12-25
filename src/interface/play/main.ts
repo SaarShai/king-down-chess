@@ -3859,7 +3859,9 @@ function placeWords() {
   const waits = draft.length > 0 || !!draft.chain;
   const alone = !detail.querySelector('.play-narr-copy > :not(.play-headline), .online-status, .play-b');
   const opens = !hand() && form !== 'wide' && !game.history.length && inspected == null && !shown && !!detail.querySelector('.play-goal');
-  screen.dataset.words = saveBlocked() ? 'whole' : !scroll.looking && !ended && !choice.length && !arrangement && !draft.armed && !waits && alone ? 'turn' : scroll.looking || ended || choice.length || arrangement ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end' : opens && !waits ? 'open'
+  // Home has the place of Undo while the other player thinks: one line stands beside it, more words stand over the scroll.
+  const waiting = screen.hasAttribute('data-watching') && !scroll.looking && !ended;
+  screen.dataset.words = saveBlocked() ? 'whole' : waiting ? alone ? 'end' : 'note' : !scroll.looking && !ended && !choice.length && !arrangement && !draft.armed && !waits && alone ? 'turn' : scroll.looking || ended || choice.length || arrangement ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end' : opens && !waits ? 'open'
     : waits ? notice && notice !== boardNotice || shown || inspected != null && inspected !== draft.steps.at(-1)?.move.to || freeText() || onlineActive && detail.querySelector('.online-status') ? 'note' : 'none' : 'wait';
 }
 /** The small turn state of the B reader (design section 4, column "Turn state"). */

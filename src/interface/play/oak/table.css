@@ -119,7 +119,7 @@
     & > .play-turn > .play-turn-buttons > .kd-button {
       position: absolute; margin: 0; min-width: 0; translate: none; pointer-events: auto; transition: none; flex-direction: row;
       &[data-kind=main] { inset: auto; left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font-size: min(1.4rem, 28px); white-space: nowrap; padding-inline: 8px; & .play-wait-dots { display: none; } }
-      &.play-step-back { inset: auto; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); gap: 8px; & .play-turn-action-label { font-size: min(1.1rem, 19px); } }
+      &:is(.play-step-back, .play-wait-home) { inset: auto; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); gap: 8px; & .play-turn-action-label { font-size: min(1.1rem, 19px); } }
     }
     &:not([data-tray=seal]) > .play-turn > .play-turn-buttons > :is(.play-step-back, [data-kind=main]:not(.play-next-game)), &[data-tray=seal][data-words=end] > .play-turn > .play-turn-buttons > [data-kind=main] { visibility: hidden; }
     & > .play-turn > .play-turn-slip:not([hidden]) {
