@@ -491,9 +491,11 @@ it('New game keeps the room of a power that is off, marks your present king in t
   // The whole sentence of the clock is spoken. The short rule is drawn, and its line stands there with Off too: nothing moves the switches.
   expect(root.querySelector('.speed-line')!.className).toContain('kd-sr');
   expect(root.querySelector('.speed-rule')!.getAttribute('aria-hidden')).toBe('true');
-  // With Powers off you play the plain white king, not the Flame King that waits for them.
+  // With Powers off every king plays the same: there is nothing to choose. With Powers on the Flame King that waited is back.
+  expect(root.querySelector('[data-focus="king"]')).toBeNull();
+  root.querySelector('[data-focus="powers-switch"]')!.click();
   root.querySelector('[data-focus="king"]')!.click();
-  expect(root.querySelectorAll('.king-choice').filter(choice => choice.getAttribute('aria-pressed') === 'true').map(choice => choice.dataset.king)).toEqual(['Spirit']);
+  expect(root.querySelectorAll('.king-choice').filter(choice => choice.getAttribute('aria-pressed') === 'true').map(choice => choice.dataset.king)).toEqual(['Flame']);
   const buttons = root.querySelectorAll('button').filter(button => ['Done', 'Close'].includes(button.getAttribute('aria-label') ?? button.textContent));
   expect(buttons.filter(button => button.classList.contains('kd-x'))).toHaveLength(1);
   expect(buttons.some(button => button.textContent === 'Done')).toBe(false);
