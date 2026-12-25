@@ -129,7 +129,7 @@ it('never shows a figure without his head, on the real sheet and on the stand-in
     // This is what the stand-in showed: his standing drawing in the low place of the king on his knee.
     expect(row([x, y, w, h, 0], h - frames[`king-${king}-kneel-${army}`][3]), `${king} ${army}, cut`).toBeGreaterThan(tip);
   }
-  for (const key of Object.keys(frames)) if (standing(key)) expect(placeOf(key, true)).toBe(frames[standing(key)!]);
+  for (const key of Object.keys(frames)) if (standing(key)) expect(placeOf(key, true)).toEqual(frames[standing(key)!]);
 });
 
 it('packs any art: many colours, soft pixels, two outlines, a lone black drawing and armies of two sizes', async () => {
