@@ -21,6 +21,7 @@ vi.mock('three', async (importOriginal) => {
     setClearColor() {}
     render() { this.renders++; }
     initTexture() {}
+    forceContextLoss() {}
     dispose() {}
   }
   return { ...real, WebGLRenderer: FakeRenderer };
@@ -84,7 +85,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const { PaperBoardScene, TILE_THICKNESS, HIT_STOP_MAX_MS, TILE_DIP } = await import('./PaperBoardScene');
-const { AnimatedPaperPiece, FOOT_OFFSET_Z, pieceScaleOf } = await import('./AnimatedPaperPiece');
+const { AnimatedPaperPiece, pieceScaleOf } = await import('./AnimatedPaperPiece');
 const { yScaleOf } = await import('./CardPose');
 const { stillBankOf } = await import('./PapercraftView');
 type Scene = InstanceType<typeof PaperBoardScene>;
@@ -132,7 +133,7 @@ describe('PaperBoardScene.setCoordinates', () => {
   });
 
   it('keeps the corner labels of the phone board hidden through the tiles\' arrival and a flip', async () => {
-    const s = makeScene({ fit: 2 }, 391);
+    const s = makeScene({ fit: 2 }, 451);
     const corners = s.boardGroup.getObjectByName('kd-board-corner-coords') as THREE.Mesh;
     s.setCoordinates(false);
     const landed = s.arrive(null, 300);
@@ -152,6 +153,44 @@ describe('PaperBoardScene.setCoordinates', () => {
 });
 
 describe('board geometry', () => {
+  it.each([390, 465, 1280])('keeps the landing under the plinth and out of picking during a turn at %i px', width => {
+    const s = makeScene({ fit: 2 }, width);
+    const floor = s.scene.getObjectByName('kd-stone-landing') as THREE.Mesh;
+    const base = s.boardGroup.getObjectByName('kd-board-mat') as THREE.Mesh;
+    const top = new THREE.Box3().setFromObject(floor), support = new THREE.Box3().setFromObject(base);
+    expect(top.max.y).toBeLessThan(0);
+    expect(top.min.x).toBeLessThan(support.min.x);
+    expect(top.max.x).toBeGreaterThan(support.max.x);
+    expect(top.max.z).toBeGreaterThan(support.max.z);
+    expect(top.max.z - support.max.z).toBeGreaterThan(.4); // exposed stone in front of the rail
+    expect(new THREE.Raycaster(new THREE.Vector3(0, 3, support.max.z + .3), new THREE.Vector3(0, -1, 0)).intersectObject(floor)).toHaveLength(0);
+    s.flip(true, true); advance(125);
+    expect(new THREE.Box3().setFromObject(floor).equals(top)).toBe(true);
+    s.dispose();
+  });
+
+  it('shows the side landings without moving a square or its tap target on resize', () => {
+    const full = makeScene({ canvas: undefined, fit: 2 }, 1280);
+    const inset = makeScene({ fit: 2 }, 1280);
+    const picker = new PaperPicker(full);
+    for (const [w, h] of [[728, 780], [386, 414], [867, 929]]) {
+      full.resize(w, h); inset.resize(w, h);
+      const left = parseFloat(full.canvas.style.marginLeft);
+      expect(w > 500 ? left < -20 : left === 0).toBe(true);
+      const rect = { left, top: 0, width: w - 2 * left, height: h };
+      for (let sq = 0; sq < 64; sq++) {
+        const { x, z } = squareToWorld(sq, false);
+        const v = new THREE.Vector3(x, 0, z);
+        const a = v.clone().project(inset.camera), b = v.project(full.camera);
+        const cx = w * (1 + a.x) / 2, cy = h * (1 - a.y) / 2;
+        expect(left + rect.width * (1 + b.x) / 2).toBeCloseTo(cx, 5);
+        expect(b.y).toBeCloseTo(a.y, 6);
+        expect(picker.pickClient(cx, cy, undefined, rect).square).toBe(sq);
+      }
+    }
+    inset.dispose(); full.dispose();
+  });
+
   function standee(s: Scene, square: number, type: typeof P | typeof R | typeof O, black = false) {
     const bank = stillBankOf(NAMES[type], black ? 'black' : 'white');
     const p = new AnimatedPaperPiece({ ...s.pieceOptions(), square, pieceCode: piece(type, black ? BLACK : WHITE), bank });
@@ -164,6 +203,38 @@ describe('board geometry', () => {
     return Array.from({ length: vertices.count }, (_, i) =>
       p.cardMesh.localToWorld(new THREE.Vector3().fromBufferAttribute(vertices, i)).project(s.camera));
   }
+
+  it.each([390, 1280])('recedes from the player through a turn without moving a foot or a square at %i px', viewport => {
+    const s = makeScene({ fit: 2 }, viewport);
+    const near = standee(s, 0, R), far = standee(s, 63, R, true);
+    const picker = new PaperPicker(s);
+    const feet = [near, far].map(p => p.root.position.clone());
+    advance(200);
+    const k = far.root.scale.x;
+    expect(k).toBeGreaterThan(.93);
+    expect(k).toBeLessThan(.98);
+    expect(far.root.scale.y).toBeCloseTo(k);
+    expect(near.root.scale.x).toBe(1);
+    expect([near, far].map(p => p.root.position)).toEqual(feet);
+    for (const flipped of [true, false]) {
+      s.flip(flipped, false);
+      advance(200);
+      expect(near.root.scale.x).toBeCloseTo(flipped ? k : 1);
+      expect(far.root.scale.x).toBeCloseTo(flipped ? 1 : k);
+      for (let sq = 0; sq < 64; sq++) {
+        const { x, z } = squareToWorld(sq, flipped);
+        const pt = new THREE.Vector3(x, 0, z).project(s.camera);
+        expect(picker.pickNdc(pt.x, pt.y).square).toBe(sq);
+      }
+    }
+    const draws = s.stats.draws;
+    advance(500);
+    expect(s.stats.draws).toBe(draws);
+    s.removePiece(far);
+    expect(far.root.scale.toArray()).toEqual([1, 1, 1]);
+    far.dispose();
+    s.dispose();
+  });
 
   it.each([[320, 304, 326], [390, 386, 414], [768, 614, 658], [1440, 960, 900]])('leaves a gap between adjacent rooks and ogres at %i px', (viewport, w, h) => {
     const s = makeScene(viewport > 1024 ? {} : { fit: 2 }, viewport);
@@ -190,17 +261,24 @@ describe('board geometry', () => {
     s.dispose();
   });
 
-  it('keeps both tablet end-rank labels below the a-file rook feet', () => {
-    const s = makeScene({ fit: 2 }, 768);
-    s.resize(614, 658);
+  it.each([[320, 304, 326], [390, 386, 414], [768, 614, 658], [1280, 728, 780]])('centres every rank and keeps the end digits clear of both rooks at %i px', (viewport, w, h) => {
+    const s = makeScene({ fit: 2 }, viewport);
+    s.resize(w, h);
     const labels = s.boardGroup.getObjectByName('kd-board-coords') as THREE.Mesh;
     const points = labels.geometry.getAttribute('position');
-    for (const [slot, square] of [[8, 56], [15, 0]]) {
-      const rook = standee(s, square, R, square === 56);
-      const foot = Math.min(...cardCorners(rook, s).map(v => v.y));
-      const labelTop = Math.max(...[0, 1, 2, 3].map(i =>
-        new THREE.Vector3().fromBufferAttribute(points, slot * 4 + i).project(s.camera).y));
-      expect((foot - labelTop) * s.size.height / 2).toBeGreaterThan(1);
+    for (const flipped of [false, true]) {
+      s.flip(flipped, false);
+      for (let row = 0; row < 8; row++) {
+        const square = flipped ? row * 8 + 7 : (7 - row) * 8, start = (row + 8) * 4;
+        expect((points.getZ(start) + points.getZ(start + 2)) / 2).toBeCloseTo(squareToWorld(square, flipped).z, 5);
+        if (row !== 0 && row !== 7) continue;
+        const rook = standee(s, square, R, square >= 56);
+        const left = Math.min(...cardCorners(rook, s).map(v => v.x));
+        const right = Math.max(...[0, 1, 2, 3].map(i =>
+          new THREE.Vector3().fromBufferAttribute(points, start + i).project(s.camera).x));
+        expect((left - right) * w / 2).toBeGreaterThan(1);
+        s.removePiece(rook); rook.dispose();
+      }
     }
     s.dispose();
   });
@@ -214,7 +292,25 @@ describe('board geometry', () => {
     s.dispose();
   });
 
-  it.each([[320, 304, 326], [390, 386, 414]])('keeps the rim and the pawn behind a rook legible at %i px', (viewport, w, h) => {
+  it.each([390, 1280])('projects one round disc for Pawn, Ogre and Rook at %i px', width => {
+    const s = makeScene({ fit: 2 }, width);
+    const bank = { ...stillBankOf('rook', 'white'), character: 'symbol', pivot: [48, 96] as [number, number],
+      canvasSize: [96, 96] as [number, number], registrationHeightPx: 96, bodyHeightPx: 96 };
+    const discs = [P, O, R].map((pieceCode, square) => {
+      const card = new AnimatedPaperPiece({ ...s.pieceOptions(true), square, pieceCode, bank });
+      s.addPiece(card);
+      return card;
+    });
+    advance(100);
+    const sizes = discs.map(p => new THREE.Box3().setFromPoints(cardCorners(p, s)).getSize(new THREE.Vector3()));
+    for (const size of sizes) {
+      expect(size.x).toBeCloseTo(sizes[0].x, 6);
+      expect(size.x * s.camera.aspect).toBeCloseTo(size.y, 6);
+    }
+    s.dispose();
+  });
+
+  it.each([[320, 304, 326], [390, 386, 414], [391, 387, 414], [402, 398, 426], [440, 436, 465], [450, 446, 478]])('keeps the rim and the pawn behind a rook legible at %i px', (viewport, w, h) => {
     const s = makeScene({ fit: 2 }, viewport);
     s.resize(w, h);
     const picker = new PaperPicker(s);
@@ -246,10 +342,7 @@ describe('board geometry', () => {
           ? (points.getX(slot * 4) + points.getX(slot * 4 + 2)) / 2
           : (points.getZ(slot * 4) + points.getZ(slot * 4 + 2)) / 2;
         const squareCentre = ((slot % 8) - 3.5) * TILE_SIZE;
-        if (slot === 8 || slot === 15) {
-          expect(center).toBeGreaterThan(squareCentre + FOOT_OFFSET_Z);
-          expect(center).toBeLessThan(squareCentre + TILE_SIZE / 2);
-        } else expect(center).toBeCloseTo(squareCentre);
+        expect(center).toBeCloseTo(squareCentre, 5);
         const left = new THREE.Vector3().fromBufferAttribute(points, slot * 4).project(s.camera);
         const right = new THREE.Vector3().fromBufferAttribute(points, slot * 4 + 1).project(s.camera);
         expect((right.x - left.x) * w / 2).toBeGreaterThan(7);
@@ -281,6 +374,29 @@ describe('board geometry', () => {
     s.dispose();
   });
 
+  it.each([[451, 447, 479], [580, 478, 512], [768, 640, 686], [1032, 829, 888], [1366, 868, 930]])(
+    'protects the touch area of the pawn in front of every back file at %i px', (viewport, w, h) => {
+      for (const flipped of [false, true]) {
+        const s = makeScene({ fit: 2 }, viewport);
+        s.resize(w, h); s.flip(flipped, false);
+        const picker = new PaperPicker(s);
+        const back = flipped ? 56 : 0, rank = back ^ 8;
+        for (let file = 0; file < 8; file++) {
+          standee(s, back + file, file % 2 ? R : O, flipped);
+          standee(s, rank + file, P, flipped);
+        }
+        for (let square = rank; square < rank + 8; square++) {
+          const { x, z } = squareToWorld(square, flipped);
+          const pt = new THREE.Vector3(x, 0, z).project(s.camera);
+          for (const dy of [-8, -4, 0, 4, 8]) {
+            const hit = picker.pickNdc(pt.x, pt.y - 2 * dy / h);
+            expect(hit.square, 'pawn on ' + square + ', offset ' + dy).toBe(square);
+          }
+        }
+        s.dispose();
+      }
+    });
+
   it('updates existing pieces, labels and cast shadows when only the page crosses the breakpoint', () => {
     const win = new EventTarget();
     vi.stubGlobal('window', win);
@@ -290,26 +406,34 @@ describe('board geometry', () => {
     const rook = standee(s, 0, R), pawn = standee(s, 8, P);
     const key = s.scene.children.find(o => o instanceof THREE.DirectionalLight && o.castShadow) as THREE.DirectionalLight;
     const sun = key.position.clone();
+    // The sun sits beyond the far right parapet. Every caster projects towards the near left.
+    expect(sun.x).toBeGreaterThan(0);
+    expect(sun.z).toBeLessThan(0);
     const reach = () => Math.hypot(key.position.x, key.position.z) / key.position.y;
     const wideReach = reach();
     const cross = (viewport: number) => { vi.stubGlobal('innerWidth', viewport); win.dispatchEvent(new Event('resize')); };
     // The wide rook narrows to its square on the full-size board too, and keeps its shape.
-    const full = rook.hingeGroup.scale.clone();
+    const full = rook.hingeGroup.scale.clone(), depth = rook.root.scale.z;
+    expect(depth).toBe(0.65);
     expect(full.x).toBeLessThan(1);
     expect(full.y).toBeCloseTo(full.x / 0.85, 10);
     expect(wideReach).toBeCloseTo(Math.hypot(1.2, 0.65) / 0.76, 8);
-    cross(391);
+    cross(451);
     const tile = s.boardGroup.getObjectByName('kd-tile-0') as THREE.Mesh;
     const slimGeo = tile.geometry, phone = pose(s);
     s.setCoordinates(false);
-    cross(390);
+    cross(450);
     expect(rook.hingeGroup.scale.x).toBeLessThan(0.92);
     expect(rook.hingeGroup.scale.y).toBe(0.736);
     expect(pawn.hingeGroup.scale.y).toBe(1);
     expect(reach() / wideReach).toBeCloseTo(0.76 / 3.2, 8);
+    expect(key.position.z).toBeLessThan(0);
+    expect(key.position.z / key.position.x).toBeCloseTo(sun.z / sun.x, 8);
     expect(s.boardGroup.getObjectByName('kd-board-coords')?.visible).toBe(false);
     expect(tile.geometry).toBe(slimGeo);
     expect(s.camera.position.x).toBeLessThan(phone.p.x);
+    cross(390);
+    expect(rook.hingeGroup.scale.y).toBe(0.736);
     cross(320);
     expect(rook.hingeGroup.scale.y).toBe(0.736);
     // A piece taken off the board returns to its plain size, and the compact pose returns with it.
@@ -318,9 +442,9 @@ describe('board geometry', () => {
     expect([rook.hingeGroup.scale.x, rook.hingeGroup.scale.y, rook.root.scale.z]).toEqual([1, 1, 1]);
     s.addPiece(rook);
     expect(rook.hingeGroup.scale.equals(phoneScale)).toBe(true);
-    cross(391);
+    cross(451);
     expect(rook.hingeGroup.scale.equals(full)).toBe(true);
-    expect(rook.root.scale.z).toBe(1);
+    expect(rook.root.scale.z).toBe(depth);
     expect(s.camera.position.equals(phone.p)).toBe(true);
     expect(s.boardGroup.getObjectByName('kd-board-corner-coords')?.visible).toBe(false);
     cross(1440);
@@ -572,7 +696,7 @@ describe('PaperBoardScene.pulseTileDip', () => {
   });
 
   it('rides the hover lift and restores it, and the corner glyph returns to rest height after a dip on a1', () => {
-    const s = makeScene({ fit: 2 }, 391);
+    const s = makeScene({ fit: 2 }, 451);
     const corners = s.boardGroup.getObjectByName('kd-board-corner-coords') as THREE.Mesh;
     expect(corners).toBeTruthy();
     const ys = () => Array.from({ length: 64 }, (_, i) => (corners.geometry.getAttribute('position') as THREE.BufferAttribute).getY(i));

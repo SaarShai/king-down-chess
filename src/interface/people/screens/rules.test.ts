@@ -24,7 +24,7 @@ it('says in the sign-in line what other players see: the game name and the sign-
   expect(signInText.private).toBe('Other players never see your email.');
 });
 it('states the random pieces before the host makes a link', () => {
-  expect(personText.time).toBe('Each player has 3 days for each move. Your pieces are random.');
+  expect(personText.time).toBe('3 days per move. Both get the same army.');
 });
 
 it('makes only ready names that the server accepts: adjective-picture-number in the handle format', () => {
@@ -63,7 +63,7 @@ it('saves the next ready name with no message when another player took the name,
 it('gives one line for each refusal of a link or an invite', () => {
   const refuse = (code: string, message = '') => new OnlineError(code as never, 409, message);
   expect(inviteProblem(refuse('OPEN_INVITE_LIMIT'), null)).toBe(personText.openLimit);
-  expect(inviteProblem(refuse('FRIEND_INVITE_LIMIT'), 'dana-r')).toBe('You sent dana-r 2 invites. Wait until dana-r accepts one.');
+  expect(inviteProblem(refuse('FRIEND_INVITE_LIMIT'), 'dana-r')).toBe('You sent dana-r 2 invites. Cancel one, or wait.');
   expect(inviteProblem(refuse('FRIEND_GAME_LIMIT', INVITE_NOTICES.gameLimit(6, 'dana-r')), 'dana-r')).toBe('You have 6 games with dana-r. Finish one of them first.');
   expect(inviteProblem(new OnlineError('FORBIDDEN', 403, INVITE_NOTICES.permission), 'dana-r')).toBe('dana-r does not take invites now.');
   expect(inviteProblem(new OnlineError('NOT_FOUND', 404, INVITE_NOTICES.notFound), 'zz')).toBe(personText.none);
@@ -83,6 +83,16 @@ it('says the email code faults as the old form does', () => {
   expect(emailProblem({ status: 500 }, true)).toBe(signInText.serviceFault);
   expect(emailProblem({ status: 400 }, true)).toBe(signInText.badAddress);
   expect(emailProblem({ status: 400 }, false)).toBe(signInText.badCode);
+});
+
+it('a refused send says which wait helps, and names Google only to a player who has it', () => {
+  // The two refusals of the sign-in service: only the message is different.
+  const refused = (message: string) => ({ status: 429, code: 'over_email_send_rate_limit', message });
+  const soon = refused('For security purposes, you can only request this after 43 seconds.'), full = refused('email rate limit exceeded');
+  expect(emailProblem(soon, true, ['google', 'email'])).toBe('Too many tries. Wait a minute and try again.');
+  expect(emailProblem(full, true, ['google', 'email'])).toBe('No code was sent. Try again later, or continue with Google.');
+  // The app, a guest seat that is not saved, and a host with no list of ways.
+  for (const ways of [['apple', 'email'], ['email'], undefined] as const) expect(emailProblem(full, true, ways)).toBe('No code was sent. Try again later.');
 });
 
 it('keeps the code step for 1 hour in the old form\'s record, so a reload on either page keeps it', () => {
@@ -119,7 +129,8 @@ it('gives one landing state for each answer of the server', () => {
   // A game code is parked: only the link token opens a game.
   expect(landingState(inviteKey('ABCDEF'), 'jo', undefined).kind).toBe('bad');
   expect(landingState(key, null, faultOf(new OnlineError('UNAUTHENTICATED', 401, '')))).toMatchObject({ kind: 'plain', inviter: null, facts: [] });
-  expect(landingState(key, 'jo', preview('alex'))).toEqual({ kind: 'valid', inviter: 'alex', icon: 'frost', facts: ['With powers', '3 days for each move', 'You play Dark'] });
+  expect(landingState(key, 'jo', preview('alex'))).toEqual({ kind: 'valid', inviter: 'alex', icon: 'frost', facts: ['With powers', '3 days per move', 'You go second as Black'] });
+  expect(landingState(key, 'jo', preview('alex', 'white')).facts.at(-1)).toBe('You start as White');
   expect(landingState(key, 'alex', preview('alex'))).toMatchObject({ kind: 'own', facts: [] });
   expect(landingState(key, 'jo', fault('INVITE_UNAVAILABLE', INVITE_NOTICES.expired)).kind).toBe('ended');
   expect(landingState(key, 'jo', fault('INVITE_UNAVAILABLE', INVITE_NOTICES.closed)).kind).toBe('ended');

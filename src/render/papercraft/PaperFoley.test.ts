@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PAPER_FOLEY_GAIN, createPaperFoley } from './PaperFoley';
 import { getSharedAudioContext, resetSharedAudioContextForTest } from '../audio-context';
+import { plateClatter } from './vfx/Clatter';
 
 /** A Web Audio stand-in: enough nodes for paper-sound's chain, and a log of started sources. */
 function fakeAudio(state: AudioContextState = 'running') {
-  const log = { made: 0, started: 0, closed: 0, resumed: 0, masterGain: [] as number[], ctx: null as { currentTime: number } | null };
-  const param = () => ({ value: 0, setTargetAtTime(v: number) { log.masterGain.push(v); this.value = v; } });
+  const log = { made: 0, started: 0, closed: 0, resumed: 0, masterGain: [] as number[], fades: [] as number[][], ctx: null as { currentTime: number } | null };
+  const param = () => ({ value: 0, setTargetAtTime(v: number) { log.masterGain.push(v); this.value = v; }, setValueAtTime() {}, linearRampToValueAtTime(v: number, at: number) { log.fades.push([v, at]); } });
   const node = () => ({ connect() {}, disconnect() {} });
   class FakeContext {
     sampleRate = 48000; currentTime = 0; state = state; destination = node();
@@ -44,6 +45,40 @@ const withWindow = (AudioContext: unknown) => vi.stubGlobal('window', { AudioCon
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('createPaperFoley', () => {
+  it('plays a prepared plate quietly through the existing context and stops on mute', () => {
+    const { log, FakeContext } = fakeAudio();
+    withWindow(FakeContext);
+    const pcm = plateClatter();
+    expect(Math.max(...pcm.map(Math.abs))).toBeLessThan(.16);
+    expect(Math.max(...pcm.slice(0,480))).toBeGreaterThan(.02);
+    expect(Math.max(...pcm.slice(-480).map(Math.abs))).toBeLessThan(.001);
+    expect(Math.abs(pcm[pcm.length-1])).toBe(0);
+    const worker = { onmessage: vi.fn(), terminate: vi.fn() };
+    vi.stubGlobal('Worker', class { constructor() { return worker; } });
+    vi.stubGlobal('AudioBuffer', class { copyToChannel() {} });
+    const f = createPaperFoley({ target:null, reducedMotion:false });
+    expect(f.clatter(false)).toBe(false);
+    f.unlock();
+    expect(f.clatter(false)).toBe(false);
+    worker.onmessage({ data:{ clatter:true, pcm } });
+    const source = { playbackRate:{ value:1 }, connect:vi.fn(), start:vi.fn(), stop:vi.fn() };
+    vi.spyOn(FakeContext.prototype,'createBufferSource').mockReturnValue({ ...source, disconnect() {}, buffer:null });
+    expect(f.clatter(false)).toBe(true);
+    f.setEnabled(false);
+    expect(source.stop.mock.calls).toEqual([[.012]]); // a fade, and no click
+    expect(log.fades).toEqual([[0, .012]]);
+    expect(f.clatter(false)).toBe(false);
+    f.setEnabled(true);
+    f.setReducedMotion(true);
+    expect(f.clatter(true)).toBe(false);
+    f.setReducedMotion(false);
+    expect(f.clatter(true)).toBe(true);
+    expect(source.playbackRate.value).toBeLessThan(1);
+    expect(log.made).toBe(1);
+    f.dispose();
+    expect(source.stop).toHaveBeenCalledTimes(2);
+  });
+
   it('is a silent no-op with no Web Audio (Node, SSR) and never throws', () => {
     expect(typeof window).toBe('undefined');
     const f = createPaperFoley();

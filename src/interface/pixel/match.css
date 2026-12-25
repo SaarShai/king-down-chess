@@ -1,0 +1,152 @@
+/* The match in every state: the beam, the first exercises, the first battle, the army in the tray, warnings, the result. */
+:root:not(#_#_#_)[data-gui=pixel] {
+  /* On a short phone the first line of the text stands clear of the iron rail. */
+  @media (max-height: 640px) { & .play-game[data-layout=portrait]:not([data-reading=result]) .play-reader { translate: 0 calc(2 * var(--u)); } }
+  /* Behind the board: night until the valley of the board is there, the drawn title, one square line. */
+  & .play-game { background: var(--p-night); }
+  & .play-game:not([data-puzzle], :has(.play-board-host[data-engine=papercraft] > .kd-paper-board))::before { content: none; }
+  /* The board draws its valley in blocks after it stands. Until then the night stays: Paper's painting does not show through. */
+  & .play-game:has(.play-board-host[data-court=pixel]) {
+    --art-valley: var(--pixel-valley, none); --art-crossing: var(--pixel-crossing, none); --art-river: var(--pixel-river, none);
+    --art-landing: var(--pixel-landing, none); --art-standard: var(--pixel-standard, none);
+  }
+  & .play-game[data-form=wide]::after { margin-top: calc(-3 * var(--u)); height: calc(var(--rail-h) + 67px + 3 * var(--u)); }
+  & .play-game[data-form=wide] .play-wordmark { background: var(--px-title) 50% / calc(140 * var(--t)) auto no-repeat; filter: none; color: transparent; }
+  & .play-game[data-form=wide] .play-opp::after { height: var(--u); background: #4a1f16; }
+  & .play-game[data-form=wide] .play-opp::before { width: calc(7 * var(--u)); height: calc(6 * var(--u)); bottom: calc(-13px - 2 * var(--u)); border: 0; rotate: none; translate: -50%; z-index: 1; background: url('./parts/gem.webp') 0 0 / 100% 100% no-repeat; }
+
+  /* The exercises: a row of squares that says what the turn does. */
+  & .first-chain { --diameter: round(clamp(40px, calc(var(--own) - 52px), calc(28 * var(--u))), calc(2 * var(--u))); }
+  & .first-chain::before { height: var(--u); background: #4a1f16; -webkit-mask: none; mask: none; }
+  & .first-chain span { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
+  & .first-chain span:has(img) { background: var(--px-in-tab); border-image: var(--px-tab); }
+  & .first-chain.first-flight span:nth-child(2) { transform: none; background: var(--px-in-slot); border-image: var(--px-slot); }
+  & .first-chain.first-flight:not([data-hit]) span:nth-child(3) { background: none; border-image: url('./parts/tab-foe.webp') 6 fill / calc(6 * var(--u)) repeat; }
+  /* Portraits: each figure in the same pixels, cut at the frame. */
+  & .first-chain img { --pxk: 1; filter: none; object-fit: cover; object-position: 50% 0; inset: calc(3 * var(--u)); width: calc(100% - 6 * var(--u)); height: calc(100% - 6 * var(--u)); }
+  /* The figures of a piece link stand on the table, each above its name. */
+  & .finish-cast > div::before { content: none; }
+  & .finish-cast > div > img { inset: auto auto calc(11 * var(--u)); width: auto; height: 100%; object-fit: contain; object-position: 50% 100%; }
+  & .first-flight > svg > path { visibility: hidden; }
+  & .first-flight > svg > path.px-ink { visibility: visible; stroke: none; fill: var(--p-gold); shape-rendering: crispEdges; }
+  & .first-flight > svg > path.px-ink.px-edge { fill: var(--p-dark); }
+  & .first-flight[data-shot]:not([data-hit]) > svg > path.px-ink { fill: var(--p-cream); opacity: 1; }
+  & .play-game[data-seal] .first-army { background: none; border-bottom: 0; }
+  & .first-army > div { border-bottom: calc(3 * var(--u)) solid #8b7560; }
+  & .first-army > div:nth-child(2n) { border-color: #345766; }
+  & .first-army > div[data-familiar] { border-color: var(--p-gold); background: none; }
+  & .first-army > div img { filter: none; left: 0; width: 100%; }
+  & .first-wall button { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); }
+  & .first-awards span .table-icon { background: currentColor; border: 0; color: var(--p-cream); }
+  & .play-game[data-seal] .play-opp .play-seat-ring { background: none; }
+  & .first-guard { height: calc(2 * var(--u)); background: var(--p-gold); }
+  & .first-guard::before, & .first-guard::after { width: calc(5 * var(--u)); height: calc(5 * var(--u)); background: var(--p-cream); }
+  & .first-aim { filter: none; }
+  & .trap-ray { filter: none; }
+  & .trap-ray :is(path, polygon) { shape-rendering: crispEdges; }
+  & .trap-end > .trap-heart { filter: none; }
+  & .trap-medal { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
+  & .first-light { background: none; border: var(--u) solid var(--p-gold); }
+  & .first-glint { background: none; }
+
+  /* The trail of the Beast: dress.ts draws each shape again in squares. */
+  & .first-trail :is(path, circle, text):not(.px-ink) { visibility: hidden; stroke-width: 1.1; }
+  & .first-trail .px-ink { stroke: none; filter: none; shape-rendering: crispEdges; }
+  & .first-trail path.px-ink { fill: var(--p-gold); }
+  & .first-trail path.px-ink.px-coin { fill: var(--p-night); }
+  & .first-trail path.px-ink.px-edge { fill: var(--p-dark); }
+  & .first-trail path.px-ink.px-edge.px-coin { fill: var(--p-gold); }
+  & .first-trail text.px-ink { font: 700 calc(14 * var(--t)) 'KD Text 14', 'Alegreya Sans', sans-serif; fill: var(--p-cream); text-anchor: start; text-rendering: geometricPrecision; }
+  & .first-trail [data-next] path.px-ink { fill: #fff3a6; }
+  & .first-trail [data-next] path.px-ink.px-coin { fill: var(--p-gold); }
+  & .first-trail [data-next] path.px-ink.px-edge { fill: var(--p-dark); }
+  & .first-trail [data-next] text.px-ink { fill: var(--p-dark); }
+  & .first-trail[data-bite] [data-next] .px-claw { visibility: hidden; }
+
+  /* The two kings before the match, on the same ground as New game. */
+  & .play-versus::before {
+    background: url('./art/versus-tall.webp') 50% calc(50dvh + 36 * var(--u) - 243 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-pool);
+    @media (min-width: 465px) { background: url('./art/versus-wide.webp') 50% calc(50dvh + 85 * var(--u) - 370 * var(--u)) / calc(960 * var(--u)) auto no-repeat #00191e; }
+  }
+  & .play-versus .vs-fig img { filter: none; }
+  & .play-versus .vs-mark { background: url('./parts/badge.webp') 50% / calc(17 * var(--u)) auto no-repeat; color: var(--p-gold); border: 0; }
+
+  /* The entrance of an army: the call of the king on a flat band that ends in dots. */
+  & .kd-muster canvas { image-rendering: pixelated; }
+  & .kd-muster .kd-muster-call { transform: translate(round(-50%, 1px), round(-50%, 1px)); }
+  & .kd-muster .kd-muster-call:not(.kd-muster-army) { background: none; isolation: isolate; }
+  & .kd-muster .kd-muster-call:not(.kd-muster-army)::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #150e1d; -webkit-mask: var(--px-band); mask: var(--px-band); }
+  & .kd-muster .kd-muster-call img { filter: none; }
+
+  /* The words that stand over the board while a finger holds a piece. */
+  & .drag-held { filter: none; }
+
+  /* Names and marks over the board keep to whole pixels. */
+  & .turn-guides .guide-name rect { rx: 0; stroke-width: calc(2 * var(--t)); shape-rendering: crispEdges; }
+  & .turn-guides .guide-name:not([data-small]) text { -webkit-font-smoothing: none; font: 700 calc(14 * var(--t)) 'KD Text 14', 'Alegreya Sans', sans-serif; }
+
+  /* A clock that runs low, a check, a notice: a dark ember strip. */
+  /* above the cards of a small phone there is room for four low lines */
+  & .play-game[data-form=compact][data-layout=portrait]:has(.play-own > .play-hand) .play-narr-copy:has(> :is(.learn-short, .play-goal)) {
+    font-size: calc(14 * var(--t)); line-height: calc(16 * var(--t));
+    & > * { line-height: inherit !important; }
+  }
+  & .play-game .play-narrator :is(.play-check, .play-notice) { background: #3b120a; padding-inline: calc(3 * var(--u)); }
+  /* The clock on the beam: a small dark plate of iron. With little time it is ember, and its light goes one step up and down. */
+  & .play-game > .play-clock { border-radius: 0; background: var(--px-in-chip); border: 0 solid transparent; border-image: var(--px-chip); box-shadow: none; }
+  & .play-game > .play-clock[data-low=true] { border-image-source: none; background: #a32c17; box-shadow: inset 0 0 0 var(--t) #ffc08f, 0 0 0 var(--u) var(--p-dark); }
+  & .play-game > .play-clock[data-low=true][data-running=false] { background: #5c1a10; box-shadow: inset 0 0 0 var(--t) #c98a6a, 0 0 0 var(--u) var(--p-dark); }
+  & .play-game > .play-clock[data-low=true][data-running=true] { animation-timing-function: step-end; }
+  & .play-game > .play-clock > .play-clock-cap.play-clock-cap { border-radius: 0; background: var(--p-dark); }
+
+  /* The letters of Pixel have fixed sizes, so "Earth Quake" needs two lines on a card up to 64 px wide: the whole hand gets the higher paper foot (oak/match.css does the same up to 49 px). */
+  @container (max-width: 64px) {
+    & .play-game .play-own .play-hand:has([data-button-label] span:nth-child(2)) { & .play-card > img { height: calc(100% - 37px); } & .play-card .play-reserve { bottom: 32px; } & .play-card [data-button-label] { inset: auto 5px 4px; min-height: 27px; padding: 0; align-content: center; flex-wrap: wrap; background: none; } }
+  }
+
+  /* The result: the two kings and a crown stand on the plate that holds the words. Share stands at the right, so the plate keeps the middle. */
+  & .play-game .play-result .kd-paper-diorama { translate: 0 0; width: calc(98 * var(--u)); }
+  & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] { padding-inline-end: 0; }
+  & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] > :not(.crown-print) { max-width: calc(100% - 2 * var(--print-space)); }
+  /* On a narrow phone the plate with the longest words has no room in the middle: plate and Share stand in the middle together. */
+  @container result (width < 330px) {
+    & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] { padding-inline-end: var(--print-space); }
+    & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] > :not(.crown-print) { max-width: 100%; }
+  }
+  & .play-game .play-result[data-fit~=numbers]:not([data-crowned]) .play-result-body[data-print] > .play-result-cause { max-width: 100%; }
+  /* The reason has the whole width there, so Share stands beside the plate and ends above the reason. */
+  & .play-game[data-layout=portrait] .play-result[data-fit~=numbers]:not([data-crowned]) .play-result-body[data-print] > .crown-print { align-self: start; margin-block: -4px auto; }
+  & .play-game .play-result .kd-paper-diorama::before { content: ''; position: absolute; left: calc(50% - 17 * var(--u)); bottom: calc(4 * var(--u)); width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('./parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+  & .play-game .play-result[data-outcome=loss] .kd-paper-diorama::before { left: calc(50% - 20 * var(--u)); width: calc(41 * var(--u)); height: calc(27 * var(--u)); background-image: url('./parts/crown-broken.webp'); }
+  /* The points of the broken crown stand over the edge of the table, as the crown of a win does. */
+  & .play-game[data-reading=result] :is(.play-reader:has(.play-result[data-outcome=loss]), .play-detail:has(> .play-result[data-outcome=loss])) { overflow: clip !important; overflow-clip-margin: 24px; }
+  & .play-game .play-result .kd-paper-diorama > img:not(#_) { filter: none; }
+  & .play-game .play-result .kd-paper-diorama > img:nth-child(2):not(#_) { left: calc(3 * var(--u)); right: auto; }
+  & .play-game .play-result .kd-paper-diorama > img:nth-child(3):not(#_) { left: auto; right: calc(3 * var(--u)); }
+  & .play-game .play-result:not([data-crowned]) .play-result-body h3 { box-sizing: border-box; display: grid; place-content: center; width: fit-content; min-width: min(calc(108 * var(--u)), 100%); max-width: 100%; margin-inline: auto; padding: calc(6 * var(--u)) calc(8 * var(--u)); border: 0 solid transparent; border-image: url('./parts/plate-triumph.webp') 11 fill / calc(11 * var(--u)) repeat; background: none; color: var(--p-gold); -webkit-text-fill-color: currentColor; }
+  & .play-game .play-result[data-outcome=loss]:not([data-crowned]) .play-result-body h3 { border-image-source: url('./parts/plate-requiem.webp'); color: #ffcfb0; }
+  & .play-game .play-result[data-outcome=draw]:not([data-crowned]) .play-result-body h3 { border-image-source: url('./parts/plate-accord.webp'); color: var(--p-cream); }
+  /* A small phone hides the two kings: there the plate has nothing to stand under. */
+  & .play-game:not([data-form=compact]) .play-result:not([data-crowned], [data-fit~=figures]) .play-result-body:has(> .kd-paper-diorama) > h3 { margin-top: calc(-1 * clamp(5px, 1.3dvh, 12px) - 7 * var(--u)); }
+  & .play-game .play-result:not([data-crowned], [data-fit~=figures]) .play-result-body > .kd-paper-diorama { z-index: 1; }
+  & .play-game .play-result:not([data-crowned], [data-fit~=figures]) .play-result-body > .kd-paper-diorama .kd-paper-diorama-base { visibility: hidden; }
+  & .play-game .kd-paper-diorama-base { height: calc(5 * var(--u)); background: linear-gradient(#c9a27f 0 0) 0 0 / 100% var(--u) no-repeat, repeating-linear-gradient(90deg, #a98c78 0 calc(15 * var(--u)), #1c131c 0 calc(16 * var(--u)), #4c6678 0 calc(31 * var(--u)), #1c131c 0 calc(32 * var(--u))); }
+  /* Share shows a small drawing. The picture that it sends is large, and its details are lost at this size. */
+  /* The drawn picture is there at once, also while the page still makes the picture to send. */
+  & .play-game .crown-print img { content: url('./parts/share.webp'); width: calc(44 * var(--t)); height: calc(30 * var(--t)); }
+  & .play-game .crown-print[data-loading] [data-button-label]::before { content: ''; display: block; width: calc(44 * var(--t)); height: calc(30 * var(--t)); margin: 0 auto 2px; background: url('./parts/share.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+  & .play-game .play-result .play-result-seal { background: url('./parts/badge.webp') 50% / calc(17 * var(--u)) auto no-repeat; color: var(--p-gold); filter: none; }
+  & .play-game .play-result .play-result-seal::before, & .play-game .play-result .play-result-seal::after { height: var(--u); background: #4a1f16; opacity: 1; }
+  & .play-game .play-result-numbers { border-top: var(--u) solid #4a1f16; }
+  & .play-game .play-result-numbers p + p { border-color: #4a1f16; }
+  & .play-game .play-result-actions .kd-button { border: 0 solid transparent; border-image: var(--px-plate); background: var(--px-in-plate); }
+  & .play-game .play-result-actions .kd-button:active { border-image: var(--px-plate-down); }
+  & .play-game .play-result-actions .result-next > .kd-button[data-kind=main] { background: var(--px-in-bar); border-image: var(--px-bar); }
+  & .play-game .play-result-actions .result-next > .kd-button[data-kind=main]:active { border-image: var(--px-bar-down); }
+
+  /* The star that runs along a line of check, and the stars of the end of a match. */
+  & .crown-glint { width: calc(21 * var(--u)) !important; background: url('./parts/glint.webp') 50% / 100% 100% no-repeat; image-rendering: pixelated; }
+
+  /* The focus ring: a dark line for the light grounds, and a gold one for the dark grounds. */
+  & :is(button, a, input, select, textarea, summary, [role=tab], [role=button], [role=radio], [tabindex='0']):focus-visible:not(.play-square) { outline: var(--u) solid var(--p-gold); outline-offset: var(--u); box-shadow: 0 0 0 var(--u) #1c131c !important; }
+}

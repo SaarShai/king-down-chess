@@ -2,6 +2,9 @@
 [hidden] { display: none !important; }
 html { font-size: 100%; background: var(--paper-tint) var(--surface-page) fixed; color: var(--text); font-family: var(--font-reading); line-height: var(--leading); font-synthesis: none; scrollbar-color: var(--border) var(--surface-page); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; }
+/* A double press marks no words, as in every game. The browser lets the words of an open dialog be marked, so it is named too. What a player types stays text. */
+body, dialog { -webkit-user-select: none; user-select: none; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
 button, input, select { font: inherit; }
 button, a, summary, select { touch-action: manipulation; }
 /* Controls and links that act as controls: no callout, no selection and no tap highlight (iOS needs P4). */
@@ -21,7 +24,6 @@ h2 { font-size: var(--type-heading); }
 h3 { font-size: var(--type-label); }
 p { font-size: var(--type-body); }
 .kd-muted, small { color: var(--text-muted); font-size: var(--type-small); }
-.kd-stack { display: grid; gap: var(--space-4); min-inline-size: 0; }
 .kd-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
 .kd-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .kd-button, .kd-nav a, .kd-segment, .kd-choice, .kd-switch, .kd-game-row, .kd-resource, summary, select {
@@ -45,7 +47,6 @@ p { font-size: var(--type-body); }
 .kd-x .kd-icon { inline-size: 22px; block-size: 22px; stroke-width: 2; }
 .kd-icon { inline-size: var(--icon-size); block-size: var(--icon-size); flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .kd-icon[data-icon='more'] { stroke-width: 3.6; }
-.kd-control { display: grid; gap: var(--space-2); justify-items: start; min-inline-size: 0; }
 .kd-reason { font-size: var(--type-small); color: var(--text-muted); max-inline-size: 40ch; }
 .kd-nav { display: flex; justify-content: space-evenly; gap: var(--space-2); padding: var(--space-2); background: var(--surface-raised); border-block-start: var(--line-width) solid var(--divider); }
 .kd-nav a { position: relative; isolation: isolate; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); text-decoration: none; border-color: transparent; padding-inline: var(--space-2); color: var(--text-muted); font: 600 .75rem/1.2 var(--font-title); letter-spacing: .08em; }
@@ -55,7 +56,7 @@ p { font-size: var(--type-body); }
 .kd-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding-block: var(--space-4); border-block-end: var(--line-width) solid var(--divider); }
 .kd-header h2 { flex: 1 1 10rem; min-inline-size: 0; overflow-wrap: anywhere; }
 .kd-game-row { display: flex; gap: var(--space-4); align-items: center; inline-size: 100%; text-align: start; border-radius: 0; border-width: 0 0 var(--line-width); border-color: var(--divider); padding-inline: 0; background: transparent; }
-.kd-game-copy { flex: 1; min-inline-size: 0; display: grid; gap: var(--space-1); }
+.kd-game-copy { min-inline-size: 0; display: grid; gap: var(--space-1); }
 .kd-portrait { inline-size: var(--portrait-size); block-size: var(--portrait-size); object-fit: contain; object-position: center 10%; background: var(--art-ground); border-radius: var(--radius-round); flex: none; }
 .kd-game-row .kd-pills { justify-content: start; }
 .kd-group { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
@@ -114,7 +115,6 @@ p { font-size: var(--type-body); }
 .kd-help { display: grid; gap: var(--space-4); }
 .kd-help-title { display: flex; align-items: center; gap: var(--space-3); }
 .kd-symbol { inline-size: 3rem; block-size: 3rem; padding: var(--space-2); background: var(--symbol-ground); border-radius: var(--radius-chip); }
-.kd-diagram { padding: var(--space-4); border: var(--line-width) dashed var(--border); border-radius: var(--radius-chip); background: var(--surface-muted); }
 .kd-help details summary { display: flex; align-items: center; }
 .kd-help details[open] summary { margin-block-end: var(--space-3); }
 .kd-target-choice { padding: var(--space-3); background: var(--surface-raised); border: var(--line-width) solid var(--border); border-radius: var(--radius-control); display: grid; gap: var(--space-2); }
@@ -123,7 +123,6 @@ p { font-size: var(--type-body); }
 .kd-sheet-head { display: flex; align-items: center; gap: var(--space-3); margin-block-end: var(--space-4); border-block-end: var(--line-width) solid var(--divider); }
 .kd-sheet-head h2 { flex: 1; min-inline-size: 0; }
 /* A sheet lives in this reserved dock. It is never a board overlay. */
-.kd-game-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--space-4); }
 .kd-game-board { min-inline-size: 0; }
 .kd-game-dock { min-inline-size: 0; display: grid; gap: var(--space-4); }
 .kd-dialog { border: var(--line-width) solid var(--divider); padding: var(--space-6); text-align: start; border-radius: var(--radius-surface); background: var(--surface-raised); color: var(--text); box-shadow: var(--elevation-panel); inline-size: min(var(--panel-max), calc(100% - var(--space-8))); max-block-size: calc(100dvh - var(--space-8)); overflow: auto; animation: kd-sheet-in var(--dur-sheet-in) var(--ease-out5); }
@@ -155,7 +154,6 @@ progress::-moz-progress-bar { background: var(--info); }
 @media (min-width: 64rem) {
   .kd-nav { border-block-start: 0; border-block-end: var(--line-width) solid var(--divider); justify-content: start; }
   .kd-nav a { flex: 0 1 auto; flex-direction: row; padding-inline: var(--space-6); }
-  .kd-game-layout { grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem); }
   .kd-sheet { border-radius: var(--radius-surface); }
 }
 @media (prefers-reduced-motion: reduce) {

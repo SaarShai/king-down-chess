@@ -1,6 +1,9 @@
-.platform-message { box-sizing: border-box; width: min(100%, var(--panel-max)); margin: 12vh auto 0; padding: var(--space-6); color: var(--text); font: var(--type-body)/var(--leading) var(--font-reading); }
+/* A message before the game (a player of the old version, an old link, a wrong address): one panel on the dusk of Home. */
+body:has(.platform-message) { display: grid; place-items: center; min-height: 100dvh; margin: 0; background: var(--night, #061a22) url('/interface/dusk.webp') 50% 100% / cover no-repeat; }
+.platform-message { box-sizing: border-box; width: min(100vw - 2 * var(--space-4), 26rem); padding: var(--space-6); border-radius: 12px; background: var(--surface-page); color: var(--text); font: var(--type-body)/var(--leading) var(--font-reading); text-align: center; box-shadow: 0 16px 40px rgb(0 0 0 / 0.45); }
+@media (max-width: 640px) { body:has(.platform-message) { background-image: url('/interface/dusk-phone.webp'); } }
 .platform-message h1 { margin: 0 0 var(--space-4); font: var(--weight-strong) var(--type-heading)/var(--leading-title) var(--font-title); }
 /* The script moves focus to the heading so that a screen reader reads it; the frame shows only on keyboard controls. */
 .platform-message h1:focus { outline: none; }
-.platform-message p { margin: 0 0 var(--space-6); }
+.platform-message p { margin: 0 0 var(--space-6); text-wrap: balance; }
 body { background: var(--surface-page); }

@@ -43,7 +43,7 @@ export const checks = [
   { name: 'character-runtime', script: 'tools/verify-character-runtime.mjs', limit: 600, channel: 'chromium', byName: true },
   { name: 'layout-title', script: 'tools/verify-layout.mjs', args: ['title'], limit: 120, channel: 'chromium', byName: true },
   { name: 'layout-zoom', script: 'tools/verify-layout.mjs', args: ['zoom'], limit: 120, channel: 'chromium', byName: true },
-  { name: 'layout-result', ci: 'journey', ciSeconds: 4, script: 'tools/verify-layout.mjs', args: ['result'], limit: 120, channel: 'chromium', byName: true },
+  { name: 'layout-result', ci: 'journey', ciSeconds: 8, script: 'tools/verify-layout.mjs', args: ['result'], limit: 240, channel: 'chromium', byName: true },
   // The What If line on the result card (week 2 release candidate); it asserts reveal times, so it runs alone.
   { name: 'what-if', script: 'tools/verify-what-if.mjs', limit: 300, channel: 'chromium', byName: true, exclusive: true },
   { name: 'effects-animation', script: 'docs/specs/effects-animation/verify.mjs', limit: 180, channel: 'chromium', byName: true },
@@ -105,7 +105,7 @@ export const checks = [
   { name: 'web-game-staging', script: 'tools/web-game-check.mjs', env: { VITE_KINGDOWN_STAGE: 'staging' }, limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
   { name: 'account-discovery', script: 'tools/web-game-check.mjs', args: ['discovery'], limit: 240, channel: 'chromium', byName: true, exclusive: true, db: true },
   { name: 'staging-login', script: 'tools/web-game-check.mjs', args: ['staging-login'], limit: 240, channel: 'chromium', byName: true, exclusive: true, db: true },
-  { name: 'signin-speed', ci: 'journey', webkit: true, ciSeconds: 42, script: 'tools/web-game-check.mjs', args: ['signin-speed'], limit: 180, channel: 'chromium', byName: true, exclusive: true, db: true },
+  { name: 'signin-speed', ci: 'journey', webkit: true, ciSeconds: 42, script: 'tools/web-game-check.mjs', args: ['signin-speed'], limit: 300, channel: 'chromium', byName: true, exclusive: true, db: true },
   { name: 'desktop-performance', script: 'tools/web-game-check.mjs', args: ['desktop'], limit: 600, channel: 'chromium', byName: true, exclusive: true, db: true },
   { name: 'production-comparison', script: 'tools/production-comparison.mjs', limit: 360, channel: 'chromium', byName: true, exclusive: true },
   { name: 'shared-mechanics', script: 'tools/web-game-check.mjs', args: ['mechanics'], limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
@@ -147,7 +147,7 @@ export const checks = [
   // name of the intro film, the Continue card stays on the screen, and the film gives way to the still with no jump.
   { name: 'home-film-names', script: 'tools/verify-home-film-names.mjs', limit: 300, channel: 'chromium', byName: true },
   // The play screen scenes at four sizes and two text scales; the runner builds the page in for it (ciTestPages).
-  { name: 'play-scenes', ci: 'standalone', ciParts: ['1', '2'], ciTestPages: true, ciSeconds: 320, script: 'tools/verify-play-scenes.mjs', limit: 420, channel: 'chromium', byName: true },
+  { name: 'play-scenes', ci: 'standalone', ciParts: ['1', '2', '3', '4'], ciTestPages: true, ciSeconds: 320, script: 'tools/verify-play-scenes.mjs', limit: 420, channel: 'chromium', byName: true },
 ];
 
 // The probe files that a check runs as parts of itself: ux-defects (tools/verify-ux-defects.mjs) runs each

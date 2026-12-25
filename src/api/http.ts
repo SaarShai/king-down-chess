@@ -242,7 +242,11 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    return games.claim(actor, input.seat_key);
   },
   'POST /api/games/:id/invite': (actor, id, body) => link(actor, id, parse(inviteSchema, body ?? {})),
-  'POST /api/invites/preview': (actor, _, body) => { const key = parse(redeemSchema, body); return games.preview(actor, 'invite_id' in key ? key : 'token' in key ? key.token : key.code); },
+  'POST /api/invites/preview': (actor, _, body, query) => {
+   const key = parse(redeemSchema, body);
+   if ('token' in key && query.get('resume') === '1') return games.preview(actor, key.token, true);
+   return games.preview(actor, 'invite_id' in key ? key : 'token' in key ? key.token : key.code);
+  },
   'POST /api/invites/redeem': (actor, _, body) => { const key = parse(redeemSchema, body); return games.join(actor, 'invite_id' in key ? key : 'token' in key ? key.token : key.code); },
   'GET /api/friends': (actor, _, __, query) => games.friends(actor, parse(friendsSchema, queryInput(query))),
   'POST /api/invites/:id/decline': (actor, id, body) => { parse(emptySchema, body); return games.declineInvite(actor, id); },

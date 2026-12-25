@@ -1,0 +1,44 @@
+.game-menu:has(> .crown-preview) > .sheet-body { display: none; }
+@media (min-width: 600px) {
+  :root .kd-dialog.sheet-dialog.game-menu-dialog:has(.crown-preview) {
+    inset: 0; margin: auto; width: min(48rem, 100% - 32px); height: fit-content;
+    max-height: calc(100dvh - 24px); border-radius: var(--radius-surface);
+  }
+  .crown-preview > div { width: min(100%, 27rem); margin-inline: auto; }
+}
+.crown-preview {
+  display: grid; gap: 12px; overflow-y: auto; overscroll-behavior: contain;
+  padding: 16px max(16px,var(--safe-right)) calc(14px + var(--safe-bottom)) max(16px,var(--safe-left));
+}
+.crown-preview > canvas {
+  display: block; width: 100%; max-width: calc((100dvh - 232px) * 1.90476); margin-inline: auto;
+  aspect-ratio: 1200/630; border-radius: 4px; box-shadow: 0 0 0 1px #d4b57288, 0 4px 14px #01070c6b;
+}
+.crown-preview > p { margin: 0; text-align: center; color: var(--ink-2, #dfedeb); }
+.crown-preview > div { display: grid; grid-template-columns: 1fr 1.24fr; gap: 8px; }
+.crown-preview .kd-button { min-height: 48px; }
+.crown-preview .play-result-copy { grid-column: 1 / -1; grid-row: 1; }
+@media (max-height: 480px) and (orientation: landscape) {
+  .crown-preview { grid-template-columns: 1fr minmax(148px, .5fr); align-items: center; gap: 8px 16px; }
+  .crown-preview > canvas { max-width: calc((100dvh - 121px) * 1.90476); grid-row: 1 / span 2; }
+  .crown-preview > div { display: flex; flex-direction: column-reverse; }
+}
+
+.play-game button.crown-print {
+  box-sizing: border-box; appearance: none; cursor: pointer; touch-action: manipulation;
+  position: absolute; inset: 0 0 0 auto; height: fit-content; align-self: center; margin: auto 0;
+  width: var(--print-width); min-width: 44px; min-height: 44px; padding: 2px 2px 3px;
+  display: grid; align-items: center; justify-items: center; gap: 2px;
+  color: var(--parchment); font: 600 1rem/1 var(--font-reading);
+  background: #102f34; border: 1px solid #477174; border-radius: 6px; corner-shape: bevel;
+}
+/* On results without a score, Share needs 2.32em inside the print's padding and border. */
+.crown-print [data-button-label] { font-size: min(1em, (var(--print-width) - 6px) / 2.4); }
+.crown-print :is(img, canvas) { display: block; width: 100%; height: auto; border-radius: 3px; }
+.play-game button.crown-print:is(:hover,:focus-visible) { color: #ffe6ad; border-color: #f3ca83; }
+.play-game button.crown-print:focus-visible { outline: 2px solid #ffdf7b; outline-offset: 2px; }
+.play-game button.crown-print:active { filter: brightness(1.2); }
+.play-game[data-finale] .crown-print, .play-result[data-presenting] .crown-print { visibility: hidden; }
+@container result (width < 345px) {
+  .play-game button.crown-print { font-size: .94rem; }
+}

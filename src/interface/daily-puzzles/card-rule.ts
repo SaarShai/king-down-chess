@@ -1,0 +1,30 @@
+import type { Game } from '../../game';
+import { cardName } from '../../powers-ui';
+import { TAG_POWER } from '../../rules/engine';
+import { cardLine, pieces } from '../play/texts';
+
+/** Name the rule of a lone card without showing a move. With two cards, the choice is part of the puzzle: name neither. */
+export function dailyCardRule(game: Game): string | undefined {
+  const hand = game.rules.hands[game.pos.turn];
+  if (!hand.length) return;
+  if (hand.length > 1) return 'Tap a card to read its rule.';
+  const card = hand[0];
+
+  if (card === 'Salvation' || card === 'Sacrifice') {
+    // Name every available return, even when only one of the choices wins.
+    const names = new Set<string>();
+    for (const move of game.legal) {
+      const piece = move.drop ?? move.promo;
+      if (move.power && TAG_POWER[move.power] === card && piece) names.add(pieces[piece].name);
+    }
+    if (names.size && names.size <= 2) {
+      const who = [...names].join(' or ');
+      return card === 'Salvation' ? `Salvation returns your ${who} to your first row.`
+        : `Sacrifice turns a pawn into your lost ${who}.`;
+    }
+  }
+  if (card === 'Burn') return 'Burn · Capture like a queen on the centre squares. Not with pawn, Guard, king.';
+  const name = cardName(card);
+  const rule = cardLine(card).replace(/; ([a-z])/g, (_, letter: string) => '. ' + letter.toUpperCase());
+  return rule.startsWith(name + ' ') ? rule : `${name} · ${rule}`;
+}

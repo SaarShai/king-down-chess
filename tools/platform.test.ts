@@ -20,6 +20,7 @@ it('gives the new page at / only for a tree with the launch marker', () => {
     for (const path of ['/j', '/j/']) expect(routes.find(route => route.src && new RegExp(route.src).test(path) && route.dest)?.dest, path).toBe('/join.html');
     expect(routes.at(-2)).toEqual({ handle: 'filesystem' });
     expect(routes.at(-1)).toMatchObject({ src: '^/.*$', dest: '/next.html', status: 404, headers: { 'X-Frame-Options': 'DENY' } });
+    expect(siteRoute({ routes }, '/assets/gone-abc123.js')).toMatchObject({ status: 404, headers: { 'Cache-Control': 'no-store' } });
   } finally { rmSync(site, { recursive: true, force: true }); }
 });
 it('requires revalidation for the runtime index and parts, with immutable hashed frames', () => {
@@ -55,17 +56,17 @@ it('keeps the launch legal facts and the old in-app deletion path', () => {
 });
 it('leads with the kingdown.dev paths and keeps the /play path second', () => {
   const plain = (page: string) => legal(page).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').replace(/&amp;/g, '&');
-  for (const page of ['support', 'terms', 'delete-data']) expect(legal(page), page).toContain('Last updated: 26 November 2026');
+  for (const page of ['support', 'terms', 'delete-data']) expect(legal(page), page).toContain('Last updated: 23 December 2026');
   const remove = plain('delete-data');
-  expect(remove.indexOf('Open Account & settings. In Account, choose Delete account and confirm.')).toBeGreaterThan(-1);
-  expect(remove.indexOf('Open Account & settings')).toBeLessThan(remove.indexOf('Settings → Account'));
+  expect(remove.indexOf('Open Settings, the gear on the home screen. Under Account, choose Delete account and confirm.')).toBeGreaterThan(-1);
+  expect(remove.indexOf('Open Settings, the gear')).toBeLessThan(remove.indexOf('Settings → Account'));
   const support = plain('support');
-  expect(support).toContain('Open kingdown.dev and select Play to play the computer. To play a person, select Play a friend and sign in.');
-  expect(support.indexOf('select Play a friend')).toBeLessThan(support.indexOf('Play King Down'));
+  expect(support).toContain('Open kingdown.dev and select Play to play the Bot. To play a person, select Friend and sign in.');
+  expect(support.indexOf('select Friend')).toBeLessThan(support.indexOf('Play King Down'));
   expect(support.match(/If you already have access to the King Down app in ChatGPT/g)?.length).toBeGreaterThanOrEqual(2);
-  expect(support.indexOf('After the game, select Player options, then Report player.')).toBeLessThan(support.indexOf('At /play, the Menu has Report player too.'));
+  expect(support.indexOf('open Menu and select Report player. You can do this after the game too.')).toBeLessThan(support.indexOf('At /play, the Menu has Report player too.'));
   const terms = plain('terms');
-  expect(terms.indexOf('select Play a friend on kingdown.dev and sign in')).toBeLessThan(terms.indexOf('The older online game at /play'));
+  expect(terms.indexOf('select Friend on kingdown.dev and sign in')).toBeLessThan(terms.indexOf('The older online game at /play'));
 });
 it('names King Down in the launch HTML before script execution', () => {
   const html = readFileSync('next.html', 'utf8');
@@ -78,14 +79,15 @@ it('names King Down in the launch HTML before script execution', () => {
   ]) expect(html).toContain(text);
 });
 
-it('uses the Daylight page colour before the styles load and in the launch manifest', () => {
+it('matches each page colour before styles load and uses the game surface in the launch manifest', () => {
+  const night = /--night: (#[0-9a-f]{6});/.exec(readFileSync('src/interface/play/table.css', 'utf8'))![1];
   const paper = /--paper-50: (#[0-9a-f]{6});/.exec(readFileSync('src/interface/ui/tokens.css', 'utf8'))![1];
-  for (const file of ['next.html', 'people.html']) {
+  for (const [file, colour] of [['next.html', night], ['people.html', paper]]) {
     const html = readFileSync(file, 'utf8');
-    expect(html, file).toContain(`name="theme-color" content="${paper}"`);
-    expect(html, file).toContain(`html { background: ${paper}; }`);
+    expect(html, file).toContain(`name="theme-color" content="${colour}"`);
+    expect(html, file).toContain(`html { background: ${colour}; }`);
   }
-  expect(readFileSync('vite.config.ts', 'utf8')).toContain(`background_color: '${paper}', theme_color: '${paper}'`);
+  expect(readFileSync('vite.config.ts', 'utf8')).toContain(`background_color: '${night}', theme_color: '${night}'`);
 });
 
 it('does not list parked features as current deletion data', () => {
@@ -129,14 +131,14 @@ const shareTags: [RegExp, string | undefined][] = [
   [/<meta property="og:description" content="([^"]*)"/g, undefined],
   [/<meta property="og:type" content="([^"]*)"/g, 'website'],
   [/<meta property="og:url" content="([^"]*)"/g, 'https://kingdown.dev/'],
-  [/<meta property="og:image" content="([^"]*)"/g, 'https://kingdown.dev/share-1200x630.jpg'],
+  [/<meta property="og:image" content="([^"]*)"/g, 'https://kingdown.dev/ui/faces-pixel/home.jpg'],
   [/<meta property="og:image:width" content="([^"]*)"/g, '1200'],
   [/<meta property="og:image:height" content="([^"]*)"/g, '630'],
   [/<meta property="og:image:alt" content="([^"]*)"/g, undefined],
   [/<meta name="twitter:card" content="([^"]*)"/g, 'summary_large_image'],
   [/<meta name="twitter:title" content="([^"]*)"/g, 'King Down'],
   [/<meta name="twitter:description" content="([^"]*)"/g, undefined],
-  [/<meta name="twitter:image" content="([^"]*)"/g, 'https://kingdown.dev/share-1200x630.jpg'],
+  [/<meta name="twitter:image" content="([^"]*)"/g, 'https://kingdown.dev/ui/faces-pixel/home.jpg'],
   [/<link rel="canonical" href="([^"]*)"/g, 'https://kingdown.dev/'],
 ];
 it.each([['next.html'], ['index.html'], ['join page']])('gives one set of share tags in the head of %s', page => {
@@ -145,14 +147,16 @@ it.each([['next.html'], ['index.html'], ['join page']])('gives one set of share 
   for (const [pattern, value] of shareTags) {
     const found = Array.from(head.matchAll(pattern), match => match[1]);
     expect(found, `${page}: ${pattern.source}`).toHaveLength(1);
-    if (value) expect(found[0], `${page}: ${pattern.source}`).toBe(value);
+    // The invite page says in its titles that it is an invitation; the other tags are those of the home page.
+    const wanted = page === 'join page' && /(og|twitter):title/.test(pattern.source) ? 'You are invited to a game of King Down' : value;
+    if (wanted) expect(found[0], `${page}: ${pattern.source}`).toBe(wanted);
     // A tag names no person, game or invite.
     expect(found[0], `${page}: ${pattern.source}`).not.toMatch(/#|\/g\/|\/j\b|join=/);
   }
   expect(html.match(/property="og:|name="twitter:|rel="canonical"/g)!.length, page).toBe(shareTags.length - 1);
 });
 it('ships the share picture as a 1200 x 630 JPEG under 300 KB', () => {
-  const jpeg = readFileSync('public/share-1200x630.jpg');
+  const jpeg = readFileSync('public/ui/faces-pixel/home.jpg');
   expect(jpeg.length).toBeLessThan(300_000);
   expect([jpeg[0], jpeg[1]]).toEqual([0xff, 0xd8]);
   // Walk the JPEG segments to the frame header (SOF0 to SOF3).

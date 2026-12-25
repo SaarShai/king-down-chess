@@ -413,6 +413,8 @@ describe('website API boundary', () => {
    expect([response.status, await response.json()]).toEqual([200, await games.preview.mock.results[0].value]);
    expect(games.preview).toHaveBeenLastCalledWith(alice, 'token' in body ? body.token : body.code);
   }
+  await call('/api/invites/preview?resume=1', { token, method: 'POST', body: { token: 'private-link' } });
+  expect(games.preview).toHaveBeenLastCalledWith(alice, 'private-link', true);
   for (const body of [{}, { token: 't', code: 'c' }, { code: 'c', actor: alice }]) expect((await call('/api/invites/preview', { token, method: 'POST', body })).status).toBe(400);
   for (const spy of [games.join, games.view, games.seen]) expect(spy).not.toHaveBeenCalled();
  });

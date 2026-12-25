@@ -30,6 +30,16 @@ suite('friend invitation transactions', () => {
  afterAll(async () => { if (pools) await Promise.all([...pools, admin].map(pool => pool.end())); });
  const rows = async (sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows;
  const send = (n = 0, command = randomUUID()) => services[n].create(users[0], { kind: 'friend', options: DEFAULT_OPTIONS, recipient_id: users[1] }, command);
+ it('opens a used link for the two seated players only, without issuing or accepting another invite', async () => {
+  const sent = await open(), link = sent.invite!.token;
+  expect((await services[0].preview(users[1], link, true)).resume_game_id).toBeUndefined();
+  await services[0].join(users[1], link);
+  for (const actor of users.slice(0, 2)) {
+   expect((await services[0].preview(actor, link, true)).resume_game_id).toBe(sent.game_id);
+   await expect(services[0].preview(actor, link)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
+  }
+  await expect(services[0].preview(users[2], link, true)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
+ });
  it('accepts the exact old join statement after migration 0022', async () => {
   const sent = await open();
   await admin.query('update public.game_invites set used_by=$2,used_at=$3 where token_hash=$1', [sent.invite_id, users[1], new Date()]);

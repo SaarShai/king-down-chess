@@ -115,6 +115,39 @@ it.each([['games', 'token'], ['games', 'policy'], ['game', 'token'], ['game', 'p
   else { expect(register).toHaveBeenCalledTimes(1); expect(controller.postMessage).toHaveBeenCalledTimes(1); }
 });
 
+describe('the signal of the account session', () => {
+  const held = () => { let release!: () => void; const promise = new Promise<void>(done => { release = done; }); return { promise, release }; };
+  it.each(['the session', 'the caller'] as const)('%s ends a call, also when both give a signal', async owner => {
+    for (const phase of ['token', 'fetch', 'empty answer'] as const) {
+      const session = new AbortController(), caller = new AbortController(), wait = held(), reached = held();
+      const stop = async (at: string) => { if (phase === at || phase === 'empty answer' && at === 'fetch') { reached.release(); await wait.promise; } };
+      const fetch = vi.fn<typeof globalThis.fetch>(async () => { await stop('fetch'); return phase === 'fetch' ? json(200, []) : new Response(null, { status: 204 }); });
+      const api = onlineClient({ token: async () => { await stop('token'); return 'jwt'; }, session: () => session.signal, fetch });
+      const pending = api.games(caller.signal).catch(error => error);
+      await reached.promise; (owner === 'the session' ? session : caller).abort(new Error('gone')); wait.release();
+      expect((await pending).message).toBe('gone'); expect(fetch).toHaveBeenCalledTimes(phase === 'token' ? 0 : 1);
+      if (phase !== 'token') expect(fetch.mock.calls[0][1]!.signal!.aborted).toBe(true);
+    }
+  });
+  it('ends a call in a browser that cannot join two signals', async () => {
+    vi.stubGlobal('AbortSignal', class extends AbortSignal { static override any(): never { throw new TypeError('missing'); } });
+    for (const owner of [0, 1]) {
+      const owners = [new AbortController(), new AbortController()], started = held();
+      const fetch = vi.fn<typeof globalThis.fetch>((_url, init) => new Promise((_resolve, reject) => { init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason), { once: true }); started.release(); }));
+      const pending = onlineClient({ token: async () => 'jwt', session: () => owners[0].signal, fetch }).games(owners[1].signal).catch(error => error);
+      await started.promise; owners[owner].abort(new Error('gone')); expect((await pending).message).toBe('gone');
+    }
+  });
+  it('a command that waits to try again stays with the session that starts it', async () => {
+    let session = new AbortController(), token = 'alice';
+    const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValue(new TypeError('network'));
+    const wait = vi.fn(async () => { session.abort(new Error('gone')); session = new AbortController(); token = 'bob'; });
+    const api = onlineClient({ token: async () => token, session: () => session.signal, fetch, wait });
+    await expect(api.command(gameId, 0, { type: 'resign' })).rejects.toThrow('gone'); expect(wait).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls.map(([, init]) => new Headers(init!.headers).get('Authorization'))).toEqual(['Bearer alice']);
+  });
+});
+
 it.each(['list', 'full', 'since'] as const)('rejects a %s read cancelled while its body arrives', async kind => {
   const abort = new AbortController(), response = json(200, kind === 'list' ? [] : view(2, [2]));
   let reading!: () => void, reject!: (reason: unknown) => void;

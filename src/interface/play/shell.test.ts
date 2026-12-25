@@ -32,7 +32,7 @@ it.each(guideEntries('Pieces'))('reads $name facts from pieceGuide', entry => {
   const context = new GameRules();
   const type = +entry.id as PieceType, source = pieceGuide(context, type);
   const facts = [source.moves, source.captures, source.special].filter(Boolean).join(' ').replace(/\bTakes\b/g, 'Captures').replace(/\btakes\b/g, 'captures').replace(/\btaken\b/g, 'captured').replace(/\btake\b/g, 'capture').replace('Select "Stop here" to end the chain.', 'Select End turn to end the chain.');
-  const extra = type === P ? ' The path must be clear. Choose a new piece on the last rank. No en passant in this game.' : type === K ? ' Stay out of attack. No castling in this game.' : '';
+  const extra = type === P ? ' The path must be clear. No en passant in this game.' : type === K ? ' Stay out of attack. No castling in this game.' : '';
   expect(pieces[type].full, entry.name).toBe(facts + extra);
   expect(entry.full, entry.name).toBe(facts + extra);
 });
@@ -75,7 +75,7 @@ it('gives the same optional move and safe end after a free action', () => {
   const followUp = 'After a free action, you can move a piece. If your king is safe, you can select End turn.';
   const steps = guideEntries('How a turn works');
   // The Guide pages (turn steps, and the Kings and Cards pages through learningPanel) name both finish buttons.
-  expect(guideFollowUp).toBe('After a free action, you can move a piece. If your king is safe, you can select End turn or Send.');
+  expect(guideFollowUp).toBe('After a free action, you can move a piece. If your king is safe, you can select End turn or Send turn.');
   for (const id of ['power', 'card']) expect(steps.find(entry => entry.id === id)?.full).toContain(guideFollowUp);
   expect(steps.find(entry => entry.id === 'finish')?.full).toContain('a free action that leaves your king safe');
   for (const [section, ids] of [['Kings and powers', ['Freeze', 'IceWall']], ['Cards', ['Freeze', 'IceWall', 'Firewall']]] as const) {
@@ -89,35 +89,36 @@ it('gives the same optional move and safe end after a free action', () => {
   }
 });
 it('uses short lines from the copy table', () => {
-  for (const section of guideSections.slice(0, 3)) for (const entry of guideEntries(section)) { expect(entry.short.length).toBeLessThanOrEqual(60); expect(entry.short).toMatch(/\.$/); }
+  // A piece has two lines of the reader on a 320 px phone. A power or a card shares them with Close.
+  for (const section of guideSections.slice(0, 3)) for (const entry of guideEntries(section)) { expect(entry.short.length).toBeLessThanOrEqual(section === 'Pieces' ? 87 : 70); expect(entry.short).toMatch(/\.$/); }
   expect(powerLines.Flight).toBe('Move any piece but the king to an empty square in your half.');
   expect(powerLines.MirrorB).toBe('Copy another card in your hand; that card stays.');
   expect(Object.fromEntries(guideEntries('Pieces').map(entry => [entry.name, entry.short]))).toEqual({
-    Pawn: 'Move forward; capture diagonally. Promote on the last rank.', Knight: 'Jump two squares, then one across; jump over pieces.',
-    Bishop: 'Move on a clear diagonal; pieces block the path.', Rook: 'Move on a clear rank or file; pieces block the path.',
-    Queen: 'Move on a clear rank, file or diagonal; pieces block it.', King: 'Move one safe square. Only a king can capture a Guard.',
-    Archer: 'Capture without moving: 2 straight, or 2 diagonally ahead.', Beast: 'Step one square, or capture next to it up to 3 times.',
-    Guard: 'Step one square; never capture. Only a king can capture it.', Maester: 'Step one square, or swap places with your piece next to it.',
-    Ogre: 'Push a neighbour one square away, then step in; not a king.', Paladin: 'Queen moves over own pieces; non-pawn captures remove both.',
+    Pawn: 'Move forward. Capture diagonally. Promote on the last row.', Knight: 'Move two squares, then one across. Can jump over pieces.',
+    Bishop: 'Move diagonally. Pieces block the path.', Rook: 'Move straight. Pieces block the path.',
+    Queen: 'Move straight or diagonally. Pieces block it.', King: 'Move one safe square. Only a king can capture a Guard.',
+    Archer: 'Step one square. Or stay and shoot over pieces: 2 straight, or 2 diagonally ahead.', Beast: 'Step one square, or capture next to it up to 3 times.',
+    Guard: 'Step one square, never capture. Only a king can capture it.', Maester: 'Step, capture or swap with yours.',
+    Ogre: 'Step or capture one square. Or push a piece (no king) into empty space and follow.', Paladin: 'Moves like a Queen and jumps your pieces. No check. Dies if it captures a non-pawn.',
   });
   const approved = {
-    Freeze: 'Stop an enemy except the king. It still attacks.', IceWall: 'Protect a piece, not the king; a push still works.',
-    Strike: 'Move any piece but a pawn or king like a queen; no capture.', Haste: 'Move one piece up to twice; neither move captures.',
+    Freeze: 'Stop an enemy (no king) for one turn. It still gives check.', IceWall: 'Protect a piece, not the king; a push still works.',
+    Strike: 'Move like a queen, no capture. Not with a pawn or king.', Haste: 'Move one piece once or twice, without captures.',
     Flight: 'Move any piece but the king to an empty square in your half.', Sacrifice: 'Turn one of your pawns into a piece you lost (not a Guard).',
-    March: 'Pawns can move 2 squares from any rank; both must be empty.', Leap: 'Your Rook, Bishop and Queen can jump over your own pawns.',
-    HolyLight: 'Pieces next to your king (not diagonal) cannot be captured.', Mercy: 'King moves 1–2 squares; only pawns capture its neighbours.',
-    DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back.', Darkness: 'Pawns also step diagonally, but capture only straight ahead.',
-    Salvation: 'Return a lost piece (not a pawn or Guard) to your back rank.', MirrorB: 'Copy another card in your hand; that card stays.',
-    Firewall: 'Protect your pieces for the next enemy turn; a push works.', EarthQuake: 'Push pieces away; kings and blocked or edge pieces stay.',
-    Burn: 'Capture like a queen on d4, e4, d5 or e5; no pawn or king.', FireStarter: 'Capture on the enemy back rank; no pawn or king can act.',
-    Control: 'Move and capture like your piece beside it; no pawn or king.', Rally: 'Move up to two different pieces; neither move captures.',
-    MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Move like another type you own; no capture, no pawn or king.',
-    Vault: 'Hop a Rook, Bishop or Queen over exactly one piece.', Curse: 'Move an enemy to an empty square; no king or last-rank pawn.',
+    March: 'Pawns can always move 2 squares ahead, if both are empty.', Leap: 'Jump a Rook, Bishop or Queen over your own pawns.',
+    HolyLight: 'Pawns cannot check your king. No enemy can capture on its 4 sides.', Mercy: 'King moves 1–2. Captures: pawn, Guard. Only pawns capture beside him.',
+    DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back if clear.', Darkness: 'King moves 1–2. Pawns go ahead or diagonally, capture only ahead.',
+    Salvation: 'Return a lost piece (not a pawn or Guard) to your first row.', MirrorB: 'Copy another card in your hand; that card stays.',
+    Firewall: 'Enemies cannot capture next turn, but can push or checkmate.', EarthQuake: 'Tap a square: pieces around it move away. Kings stay.',
+    Burn: 'Capture as a queen on d4 e4 d5 e5. Not with pawn, Guard, king.', FireStarter: 'Capture on the enemy’s first row. Not with a pawn, Guard or king.',
+    Control: 'Move or capture like your piece next to it. No pawn or king.', Rally: 'Move one or two different pieces, without captures.',
+    MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Move like another of your pieces. No capture, pawn or king.',
+    Vault: 'Hop a Rook, Bishop or Queen over exactly one piece.', Curse: 'Move an enemy one square. No king. No pawn to an end row.',
     SkyLift: 'Swap two of your pieces of different types; no pawn or king.',
   };
   expect(powerLines).toEqual(approved);
   for (const section of ['Kings and powers', 'Cards']) for (const entry of guideEntries(section)) {
-    const line = section === 'Cards' && entry.id === 'March' ? 'A pawn off its start rank can move two empty squares ahead.' : approved[entry.id as keyof typeof approved];
+    const line = section === 'Cards' && entry.id === 'March' ? 'A pawn off its start row can move two empty squares ahead.' : approved[entry.id as keyof typeof approved];
     expect(entry.short, entry.name).toBe(line);
   }
 });
@@ -130,12 +131,12 @@ it('names End turn in the Beast rule for both Guide and Full rule', () => {
 });
 it.each([
   ['checkmate', false, 1, 'You win', 'Checkmate.'],
-  ['checkmate', false, 0, 'Bot Brain wins', 'Checkmate.'],
-  ['playing', true, 0, 'Bot Brain wins', 'You resign.'],
-  ['stalemate', false, 1, 'Draw', 'No legal action and no check.'],
-  ['draw50', false, 1, 'Draw', 'No progress for 100 actions.'],
-  ['drawRepetition', false, 1, 'Draw', 'The same position occurs three times.'],
-  ['drawMaterial', false, 1, 'Draw', 'Insufficient material.'],
+  ['checkmate', false, 0, 'Bot wins', 'Checkmate.'],
+  ['playing', true, 0, 'Bot wins', 'You resigned.'],
+  ['stalemate', false, 1, 'Draw', 'No move left, and no check.'],
+  ['draw50', false, 1, 'Draw', 'Too long without a capture.'],
+  ['drawRepetition', false, 1, 'Draw', 'The same position, three times.'],
+  ['drawMaterial', false, 1, 'Draw', 'Neither side can checkmate.'],
 ] as const)('separates result %s from its cause', (status, resigned, side, title, cause) => {
   expect(resultText(status, resigned, side)).toEqual({ title, cause });
 });
@@ -261,4 +262,89 @@ it('an address edit releases a pending Back', async () => {
   await done;
   expect(later).toHaveBeenCalledOnce();
   expect(shell.route.place).toBe('guide');
+});
+
+it('opens Learn and Daily in the same document and restores each address', async () => {
+  const { addressRoute, routeHash } = await import('./shell');
+  for (const practice of ['daily', 'learn'] as const) {
+    const route = { place: 'play', practice } as const;
+    expect(routeHash(route)).toBe('#' + practice);
+    expect(addressRoute(routeHash(route))).toEqual(route);
+    // Reloading a practice board must lead to the same map, never an unrelated game.
+    expect(addressRoute(routeHash({ place: 'game', practice }))).toEqual(route);
+  }
+});
+
+it('goes back from a puzzle to the Learn map that opened it, then Home, with no copy of either', async () => {
+  const { shell, history, visit } = await historyShell();
+  shell.go({ place: 'play', practice: 'learn' });
+  shell.go({ place: 'game', practice: 'learn' }, false);
+  shell.go({ place: 'game', practice: 'learn' }, false, true); // the board opens on the same entry, also for the next puzzle
+  expect(shell.backToMap()).toBe(true);
+  expect(shell.backToMap(), 'a second press waits for the first').toBe(true);
+  expect(history.back).toHaveBeenCalledOnce();
+  visit(1);
+  expect(shell.route).toEqual({ place: 'play', practice: 'learn' });
+  expect(shell.backToMap(), 'the map itself has no map behind it').toBe(false);
+  shell.closeReading();
+  expect(history.back).toHaveBeenCalledTimes(2);
+  visit(0);
+  expect(shell.route).toEqual({ place: 'play' });
+});
+
+it('leaves Learn for Home from a puzzle entry past its map', async () => {
+  const { shell, history, visit } = await historyShell();
+  shell.go({ place: 'play', practice: 'learn' });
+  shell.go({ place: 'game', practice: 'learn' }, false);
+  shell.closeReading();
+  expect(history.go).toHaveBeenCalledWith(-2);
+  visit(0);
+  expect(shell.route).toEqual({ place: 'play' });
+});
+
+it('steps back from a scene to Home, so no entry behind Home opens a match', async () => {
+  const { shell, history, visit } = await historyShell();
+  shell.go({ place: 'game' }, false);
+  shell.closeReading();
+  expect(history.back).toHaveBeenCalledOnce();
+  visit(0);
+  expect(shell.route).toEqual({ place: 'play' });
+});
+
+it('gives the entry of a scene that went back to Home to the next place, with no Back that does nothing', async () => {
+  const { shell, history, visit } = await historyShell();
+  shell.go({ place: 'game' }, false);
+  shell.go({ place: 'play' }, false, true); // a tap on Home while the scene waits for its pictures
+  const pushed = vi.spyOn(history, 'pushState');
+  shell.go({ place: 'game' }, false);
+  expect(pushed).not.toHaveBeenCalled();
+  expect(shell.route).toEqual({ place: 'game' });
+  visit(0);
+  expect(shell.route).toEqual({ place: 'play' });
+  shell.go({ place: 'game' }, false);
+  expect(pushed, 'the first Home keeps its entry').toHaveBeenCalledOnce();
+});
+
+it('does not send a puzzle without a map behind it to the map', async () => {
+  const { shell, history } = await historyShell();
+  shell.go({ place: 'play', practice: 'learn' });
+  shell.go({ place: 'game', practice: 'learn' }, false, true);
+  expect(shell.backToMap()).toBe(false);
+  expect(history.back).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('leaves a local game for Learn with Home one Back away (direct entry %s)', async direct => {
+  const { shell, visit } = await historyShell();
+  shell.go({ place: 'game' }, false, direct);
+  shell.go({ place: 'play', practice: 'learn' });
+  shell.go({ place: 'game', practice: 'learn' }, false, true);
+  expect(location.hash).toBe('#learn');
+  visit(0);
+  expect(shell.route).toEqual({ place: 'play' });
+  visit(1);
+  expect(shell.route).toEqual({ place: 'game', practice: 'learn' });
+  expect(location.hash).toBe('#learn');
+  shell.closeReading();
+  visit(0);
+  expect(shell.route).toEqual({ place: 'play' });
 });

@@ -1,6 +1,7 @@
 import { mulberry32 } from '../../sim/rng';
 import { expect, it } from 'vitest';
-import { armyTypes, randomKing, rollBotKing, cardLocked, selectCard, selectPiece, onlinePanelOptions, singleKinds, DOUBLE_KINDS, changeDraft, createDraft, dealArmy, kingChoices, mvpOptions, mvpPanel, poolLetters, poolLocked, levelKey, readPanel, restorePanel, shownKing, readOptions, rulesFor, startOf, DEFAULT_OPTIONS, FAIR_BAND_CARDS, gauntletEnabled, customSetupEnabled, type Choices } from './new-game';
+import { armyTypes, randomKing, rollBotKing, cardLocked, selectCard, selectPiece, onlinePanelOptions, singleKinds, DOUBLE_KINDS, changeDraft, createDraft, dealArmy, kingChoices, mvpOptions, mvpPanel, poolLetters, poolLocked, levelKey, readPanel, restorePanel, shownKing, readOptions, rulesFor, startOf, DEFAULT_OPTIONS, FAIR_BAND_CARDS, gauntletEnabled, customSetupEnabled, firstArmy, type Choices } from './new-game';
+import { FIRST_DEAL } from '../../first-deal';
 import { gameType } from './saved';
 import { DEAL_CARDS } from '../../match/setup';
 import { A, G, K, M, N, O, P, R, colorOf } from '../../rules/engine';
@@ -392,8 +393,13 @@ it('Speed Play: the preset is a stored option; Off is the default and is not sto
   expect(readOptions({}).speed).toBeUndefined();
   expect(readOptions({ speed: 'off' }).speed).toBeUndefined();
   expect(readOptions({ speed: 'daily' }).speed).toBeUndefined();
-  for (const speed of ['fast', 'standard', 'long'] as const) expect(readOptions(JSON.parse(JSON.stringify({ ...DEFAULT_OPTIONS, speed }))).speed).toBe(speed);
+  for (const speed of ['turn30', 'turn15', 'fast', 'standard', 'long'] as const) expect(readOptions(JSON.parse(JSON.stringify({ ...DEFAULT_OPTIONS, speed }))).speed).toBe(speed);
   expect('speed' in DEFAULT_OPTIONS).toBe(false);
+});
+
+it('Speed Play: a choice that this version does not know reads as Off, as an older version reads quick turns', () => {
+  for (const speed of ['turn10', 'turn', 'TURN30', 15, null, {}]) expect('speed' in readOptions({ ...DEFAULT_OPTIONS, speed }), String(speed)).toBe(false);
+  expect(mvpPanel(readPanel({ setup: 'pieces', level: 'casual', sideChoice: 'light', options: { ...DEFAULT_OPTIONS, speed: 'turn10' }, opponent: 'computer', section: null }))!.options.speed).toBeUndefined();
 });
 
 it('Speed Play: the New Game memory (mvpOptions, mvpPanel, readPanel) keeps the preset, and the deal does not change', () => {
@@ -411,4 +417,23 @@ it('Speed Play: the New Game memory (mvpOptions, mvpPanel, readPanel) keeps the 
 
 it('Speed Play: an online invite never carries the solo clock', () => {
   expect('speed' in onlinePanelOptions({ ...DEFAULT_OPTIONS, speed: 'fast' })).toBe(false);
+});
+
+it('a new player starts with the army that Home teaches; every other game draws', () => {
+  const draft = createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light' }, mulberry32(4));
+  const first = firstArmy(draft, true);
+  expect(first.back).toBe(FIRST_DEAL);
+  expect(startOf(first).backRank).toBe(FIRST_DEAL);
+  // The taught army is a legal draw: its letters are in the pool, with two new types.
+  const pool = [...poolLetters(DEFAULT_OPTIONS.pool)];
+  for (const letter of FIRST_DEAL.replace('K', '')) { const at = pool.indexOf(letter); expect(at).toBeGreaterThanOrEqual(0); pool.splice(at, 1); }
+  expect(new Set(FIRST_DEAL.match(/[AGMOPS]/g)).size).toBe(2);
+  // Not new: the draw stays, and a preview of the taught army gives way to a draw.
+  expect(firstArmy(draft, false)).toBe(draft);
+  const later = firstArmy(first, false, mulberry32(9));
+  expect(later.back).not.toBe(FIRST_DEAL);
+  expect(startOf(later).backRank).toBe(later.back);
+  // A pool that the player changed draws from that pool.
+  const own = createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light', options: { ...draft.options, pool: draft.options.pool.filter(kind => kind !== 'S') } }, mulberry32(4));
+  expect(firstArmy(own, true).back).toBe(own.back);
 });

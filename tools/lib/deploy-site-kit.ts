@@ -11,6 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 export const liveCheck = fileURLToPath(new URL('../deploy-live-check.mjs', import.meta.url));
 export const keepAssets = fileURLToPath(new URL('../deploy-keep-assets.mjs', import.meta.url));
@@ -99,8 +100,11 @@ export const oldBuild = (): Record<string, string> => ({
   'assets/art-OldD1234.webp': 'old art',
 });
 
+/** The length and the ETag that the host sends for a stored file: the ETag is the MD5 of the bytes. */
+const stored = (body: string) => ({ 'content-length': String(Buffer.byteLength(body)), etag: `"${createHash('md5').update(body).digest('hex')}"` });
+
 /** A local site. `files` can change between requests; `/` serves `index.html`. */
-export async function site(files: () => Record<string, string>, challengeReply: { status?: number; type?: string | null; location?: string; path?: string; body?: string; cache?: string | null; drop?: number; delayMs?: number; delayAfterRoots?: number } = {}, access: Access = 'closed') {
+export async function site(files: () => Record<string, string>, challengeReply: { status?: number; type?: string | null; location?: string; path?: string; body?: string; cache?: string | null; drop?: number; delayMs?: number; delayAfterRoots?: number; headers?: Record<string, string> } = {}, access: Access = 'closed') {
   const requests: { path: string; method?: string; cookie?: string }[] = [];
   let active = 0, peak = 0;
   const server = createServer(async (req, res) => {
@@ -119,12 +123,16 @@ export async function site(files: () => Record<string, string>, challengeReply: 
       const api = apiPaths.includes(path);
       const type = challengeReply.type === undefined ? (api ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8') : challengeReply.type;
       const cache = challengeReply.cache === undefined && api ? 'no-store' : challengeReply.cache;
-      res.writeHead(challengeReply.status ?? (body === undefined ? 404 : 200), { ...(type ? { 'content-type': type } : {}), ...(cache ? { 'cache-control': cache } : {}), ...(challengeReply.location ? { location: challengeReply.location } : {}) }).end(challengeReply.body ?? body);
+      const reply = challengeReply.body ?? body;
+      const head: Record<string, string> = { ...(type ? { 'content-type': type } : {}), ...(cache ? { 'cache-control': cache } : {}), ...(challengeReply.location ? { location: challengeReply.location } : {}), ...(reply === undefined ? {} : stored(reply)), ...challengeReply.headers };
+      // An empty value in `headers` leaves that header out.
+      for (const [key, value] of Object.entries(head)) if (value === '') delete head[key];
+      res.writeHead(challengeReply.status ?? (body === undefined ? 404 : 200), head).end(reply);
       return;
     }
     if (body === undefined && siteRoute(req, res, path, files(), access)) return;
     if (body === undefined) { res.writeHead(404).end('not found'); return; }
-    res.writeHead(200, { 'content-type': contentType(path), 'set-cookie': 'visit=1; Path=/', ...(/^\/character-runtime\/assets\/[a-f0-9]{64}\.webp$/.test(path) ? {'cache-control':'public, max-age=31536000, immutable'} : {}) }).end(body);
+    res.writeHead(200, { 'content-type': contentType(path), ...stored(body), 'set-cookie': 'visit=1; Path=/', ...(/^\/character-runtime\/assets\/[a-f0-9]{64}\.webp$/.test(path) ? {'cache-control':'public, max-age=31536000, immutable'} : {}) }).end(body);
   });
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
   servers.push(server);

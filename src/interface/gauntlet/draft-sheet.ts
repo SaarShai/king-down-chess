@@ -8,6 +8,7 @@ import {
   cardArt, el, emblemArt, img, kingLine, ownerWords, pieceArt, pieceName, sentences, trapTab, viewId, warbandStrip,
   type DraftOption, type GauntletView,
 } from './view-types';
+import { cardArt as cardFile } from '../play/piece-art';
 import type { CardName, KingChoice } from '../../rules/rules';
 
 export interface DraftSheetModel {
@@ -26,9 +27,9 @@ const TAGS: Record<DraftOption['kind'], string> = { card: 'Card', piece: 'Piece'
 
 export function draftArt(option: DraftOption, king: KingChoice): string {
   if (option.kind === 'card' && option.card) return cardArt(option.card);
-  if (option.kind === 'piece' && option.newPiece) return pieceArt(option.newPiece, 'w', king.king) ?? '/ui/cards/back.webp';
+  if (option.kind === 'piece' && option.newPiece) return pieceArt(option.newPiece, 'w', king.king) ?? cardFile('/ui/cards/back.webp');
   if (option.kind === 'king' && option.king) return emblemArt(option.king.king);
-  return pieceArt('K', 'w', king.king) ?? '/ui/cards/back.webp';
+  return pieceArt('K', 'w', king.king) ?? cardFile('/ui/cards/back.webp');
 }
 
 /** One line of benefit: the run code's subtitle, or a line made from the option's fields. */
@@ -36,7 +37,7 @@ export function benefitLine(option: DraftOption): string {
   if (option.subtitle) return ownerWords(option.subtitle);
   if (option.kind === 'piece' && option.oldPiece && option.newPiece) return `${pieceName(option.oldPiece)} becomes ${pieceName(option.newPiece)}.`;
   if (option.kind === 'king' && option.king) return `Your king becomes the ${kingLine(option.king)}.`;
-  if (option.kind === 'arrange') return 'A new order for your back rank.';
+  if (option.kind === 'arrange') return 'A new order for your first row.';
   return '';
 }
 

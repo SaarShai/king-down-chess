@@ -19,8 +19,8 @@ export interface SignInHost {
   /** The ways that `ways` can report, from the build and the address only (no network, no storage). The sheet keeps a
    *  place for each, so the answer moves no control. With no list, the sheet shows a short line until the answer. */
   possibleWays?(): Way[];
-  /** A service way: the page leaves for the service and returns. */
-  start(way: Exclude<Way, 'email'>): Promise<void>;
+  /** Native sign-in completes here. A browser redirect completes on the return page. */
+  start(way: Exclude<Way, 'email'>): Promise<void | 'redirecting'>;
   sendCode(email: string): Promise<void>;
   verifyCode(email: string, code: string): Promise<void>;
   /** True when the name is free (`POST /api/me/handle` with `check`). */
@@ -82,7 +82,15 @@ export function signInSheet(sheet: PeopleSheet, host: SignInHost, purpose: Purpo
     const control: HTMLButtonElement = button(signInText.way(way), { onPress: () => {
       if (way === 'email') { emailStep(sheet, host, purpose, done); return; }
       setButtonState(control, { busy: true, label: signInText.opening(way) }); say(status);
-      host.start(way).then(() => { if (sheet.isOpen) done(); }, (error: unknown) => {
+      host.start(way).then(result => {
+        if (!sheet.isOpen) return;
+        if (result === 'redirecting') {
+          // Back can restore this sheet from the browser cache after a cancelled sign-in.
+          window.addEventListener('pageshow', () => setButtonState(control, { label: signInText.way(way) }), { once: true });
+          return;
+        }
+        done();
+      }, (error: unknown) => {
         if (!sheet.isOpen) return;
         setButtonState(control, { label: signInText.way(way) });
         const code = (error as { code?: unknown })?.code;
@@ -125,7 +133,7 @@ export function serviceDown(sheet: PeopleSheet, host: SignInHost, retry: () => v
   const retryFirst = !offline && (intent === 'account' || intent === 'join');
   const again = button(recoveryText.tryAgain, { kind: retryFirst ? 'main' : 'quiet', onPress: retry });
   const bot = button(recoveryText.computer, { kind: retryFirst ? 'quiet' : 'main', onPress: () => { sheet.close(); host.playComputer(); } });
-  sheet.show({ title: recoveryText.downTitle, body: [node('p', '', offline ? recoveryText.offline : recoveryText.downLine),
+  sheet.show({ title: recoveryText.downTitle, keepHeight: true, body: [node('p', '', offline ? recoveryText.offline : recoveryText.downLine),
     ...(retryFirst ? [again, bot] : [bot, again])] });
 }
 
@@ -143,7 +151,7 @@ function emailStep(sheet: PeopleSheet, host: SignInHost, purpose: Purpose, done:
     if (!input.validity.valid) { say(status, signInText.badAddress); input.focus(); return; }
     setButtonState(send, { busy: true }); say(status);
     try { await host.sendCode(value); if (!sheet.isOpen) return; remember(host.storage, value, (host.now ?? Date.now)()); codeStep(sheet, host, purpose, done, value); }
-    catch (error) { if (!sheet.isOpen) return; setButtonState(send, {}); say(status, emailProblem(error, true)); input.focus(); }
+    catch (error) { if (!sheet.isOpen) return; setButtonState(send, {}); say(status, emailProblem(error, true, host.possibleWays?.())); input.focus(); }
   });
   sheet.show({ title: signInText.emailTitle, body: [node('p', '', signInText.emailLine), element], back: () => signInSheet(sheet, host, purpose, done) });
   input.focus();
@@ -161,7 +169,7 @@ function codeStep(sheet: PeopleSheet, host: SignInHost, purpose: Purpose, done: 
     if (again.getAttribute('aria-busy') === 'true') return;
     setButtonState(again, { busy: true }); say(status);
     try { await host.sendCode(address); if (!sheet.isOpen) return; remember(host.storage, address, (host.now ?? Date.now)()); codeStep(sheet, host, purpose, done, address); }
-    catch (error) { if (!sheet.isOpen) return; setButtonState(again, {}); say(status, emailProblem(error, true)); }
+    catch (error) { if (!sheet.isOpen) return; setButtonState(again, {}); say(status, emailProblem(error, true, host.possibleWays?.())); }
   });
   const element = form([field(signInText.code, input), status, go], async () => {
     if (go.getAttribute('aria-busy') === 'true') return;

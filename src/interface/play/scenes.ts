@@ -7,6 +7,7 @@
  * refuses all else: the page sends no request to the game server or to a different host.
  * Add a scene: one entry in SCENES (records, steps, the selector that shows the state).
  */
+import { PAGE_ENGINE } from '../../account-game/engine-identity';
 import { memoryStorage } from '../people/fake-server';
 import { rulesOf } from './saved';
 import { panelText, text } from './texts';
@@ -36,9 +37,15 @@ const WITH_HAND = `${BOARD}:has(.play-hand > .play-card:nth-child(4):last-child)
 const knight = { control: '.play-square[data-square="6"]' };
 // The saved game's card on Home is the Continue button; its name also holds the opponent and the state.
 const resume = { control: '.home-resume[data-saved="computer"]' };
-// The Field Guide opens from Account & settings (owner, 2026-12-04). A section or entry change draws a new book; the
+// By its place: with no saved game the control's name also says the Bot and who starts.
+const NEW_GAME = { control: '.home-hero-new, .home-side-new' };
+// One fold of New game holds the clock, the powers, the cards and More options.
+const FOLD = { control: '.setup-options:not([open]) > summary' };
+// The state line of a turn with cards.
+const TURN = 'Move or play a card';
+// Learn on Home has a door to each section of the Guide. A section or entry change draws a new book; the
 // old one leaves with .shell-departing.
-const FIELD_GUIDE = [text.settingsLabel, 'Field Guide'], BOOK = '.field-guide:not(.shell-departing)';
+const LEARN = { control: '.home-learn' }, BOOK = '.field-guide:not(.shell-departing)';
 const ROW_0 = '00000000-0000-4000-8000-0000000000a0', ROW_A = '00000000-0000-4000-8000-0000000000a1', ROW_B = '00000000-0000-4000-8000-0000000000a2', ROW_C = '00000000-0000-4000-8000-0000000000a3', ROW_D = '00000000-0000-4000-8000-0000000000a4';
 // Ticket 17: a claim game (the friend's time is up), a result that the friend won, and a "Their move" game.
 const RESULT_GAMES = {
@@ -56,13 +63,14 @@ const SCENES: Record<string, Scene> = {
   // The opponent resigns, then offers a rematch: five controls under the result.
   'online-win-offer': { online: { ...LOSS, result: { winner: 0, reason: 'resignation' }, rematch_offer: 1, opponent: THEIR_MOVE.opponent }, ready: '.play-result' },
   'online-win-wait': { online: { ...LOSS, result: { winner: 0, reason: 'resignation' }, rematch_offer: 0, opponent: THEIR_MOVE.opponent }, ready: '.play-result' },
-  'online-draw-offer': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', draw_offer: 1 }, ready: '.online-status .online-actions .kd-button:last-child' },
+  'online-draw-offer': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', draw_offer: 1, engine_fingerprint: PAGE_ENGINE }, ready: '.online-status .online-actions .kd-button:last-child' },
   // The opponent's move time ends: Claim win.
+  'online-end': { online: { ...THEIR_MOVE, abort_open: true, deadline_at: new Date(Date.now() - 60_000).toISOString() }, ready: '.online-actions[data-claim=end]' },
   'online-claim': { online: { ...THEIR_MOVE, deadline_at: new Date(Date.now() - 60_000).toISOString() }, ready: '.online-status .online-actions .kd-button' },
-  // The opponent takes a pawn: the capture count shows in the opponent bar.
+  // The opponent takes a pawn, and it is your turn.
   'online-captured': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', fen: 'rnbqkbnr/ppp1pppp/8/8/4p3/P7/1PPP1PPP/RNBQKBNR w - - 0 3 lP',
     history: { initial_fen: START, actions: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] } },
-    ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child):has(.play-opp .play-store[data-empty="false"]) .play-opp .opponent-clock:not(:empty)' },
+    ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-reader .turn-clock' },
   'solo-result': { save: SOLO, steps: [resume, text.menu, text.resign, text.resign], ready: '.play-result' },
   // The Rook mates on the back rank (a3-a8); the King takes the last pawn (a1xb2): insufficient material.
   'solo-win': { save: { ...SOLO, back: '', fen: '7k/6pp/8/8/8/R7/8/6MK w - - 0 1', moves: [] },
@@ -70,30 +78,45 @@ const SCENES: Record<string, Scene> = {
   'solo-draw': { save: { ...SOLO, back: '', fen: 'k7/8/8/8/8/8/1p6/K7 w - - 0 1', moves: [] },
     steps: [resume, { control: '.play-square[data-square="0"]' }, { control: '.play-square[data-square="9"]' }, text.finish], ready: '.play-result' },
   'solo-turn': { save: SOLO_BOTH, steps: [resume],
-    ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: text.ready },
+    ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: TURN },
+  'solo-pawns': { save: { ...SOLO, rules: rulesOf('powers',
+      [{ king: 'Shadow', power: 'Darkness' }, { king: 'Mud', power: 'March' }], [[], []]) },
+    steps: [resume], ready: `${BOARD}[data-state="ready"] .play-book` },
   'solo-long-hand': { save: LONG_HAND, steps: [resume],
-    ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: text.ready },
-  // The computer takes a pawn: the capture count shows in the opponent bar.
+    ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: TURN },
+  // The Bot takes a pawn.
   'solo-captured': { save: { ...SOLO_BOTH, moves: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] }, steps: [resume],
-    ready: `${WITH_HAND}[data-state="ready"]:has(.play-opp .play-store[data-empty="false"]) .play-reader .play-title`, readyText: text.ready },
-  'online-their-move': { online: THEIR_MOVE, ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-opp .opponent-clock:not(:empty)' },
+    ready: `${WITH_HAND}[data-state="ready"] .play-reader .play-title`, readyText: TURN },
+  'online-your-move': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', engine_fingerprint: PAGE_ENGINE },
+    ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-reader .turn-clock' },
+  'online-their-move': { online: THEIR_MOVE, ready: '.play-game[data-online]:has(.play-hand > .play-card:nth-child(4):last-child) .match-scroll' },
+  // You wait, and another game waits for you.
+  'online-next-game': { online: THEIR_MOVE, games: { [ROW_A]: { ...THEIR_MOVE, game_id: ROW_A, turn: 0, action: 'ready', opponent: { ...THEIR_MOVE.opponent, handle: 'midnight-rook-42' } } },
+    ready: '.play-next-game:not([hidden])' },
   'solo-piece-reader': { save: SOLO_BOTH, steps: [resume, knight],
     ready: `${WITH_HAND} .play-reader:has(.learn-short) .play-title`, readyText: 'Knight' },
   'solo-card-reader': { save: SOLO_BOTH, steps: [resume, { control: '.play-hand .play-card:first-child' }],
-    ready: `${WITH_HAND}[data-armed="ward"] .play-reader .play-title`, readyText: 'Ice Wall' },
+    ready: `${WITH_HAND}[data-armed="ward"] .play-reader .play-detail`, readyText: 'Protect a piece, not the king; a push still works.' },
   'solo-staged': { save: SOLO_BOTH, steps: [resume, knight, { control: '.play-square[data-square="21"]' }],
     ready: `${WITH_HAND}[data-state="draft"] .play-turn:has(button:first-child:not([aria-disabled="true"]):not([data-mode="replay"])) [data-turn-state="ready"]`,
     readyText: text.finish },
   'solo-power-armed': { save: SOLO_POWERS, steps: [resume, { control: '.play-own .play-power' }],
-    ready: `${BOARD}[data-armed="freeze"] .play-reader .play-step`, readyText: text.armed },
+    ready: `${BOARD}[data-armed="freeze"] .play-reader .play-detail`, readyText: 'Stop an enemy (no king) for one turn. It still gives check.' },
   'menu': { save: SOLO, steps: [resume, text.menu], ready: 'dialog.game-menu-dialog[open]' },
   // Play on a fresh Home opens New Game (owner, 2026-12-04). A guest with a saved game has only the Continue card.
-  'new-game': { steps: [text.play], ready: 'dialog.new-game-panel[open]' },
-  'setup-powers': { steps: [text.play, { control: 'button.setup-more' }, panelText.yourKing], ready: '.setup-overlay:not([hidden]) [data-choice="king"]' },
-  'setup-cards': { steps: [text.play, 'Edit cards'], ready: '.setup-overlay:not([hidden]) [data-choice="cards"]' },
-  'home-signed-out': { ready: '.play-home[data-state="new"] .home-sign-in:not([hidden])' },
+  'new-game': { steps: [NEW_GAME], ready: 'dialog.new-game-panel[open]' },
+  'setup-powers': { steps: [NEW_GAME, { control: '[data-focus=king]' }], ready: '.setup-overlay:not([hidden]) [data-choice="king"]' },
+  'setup-cards': { steps: [NEW_GAME, FOLD, { control: '.setup-feature-edit' }], ready: '.setup-overlay:not([hidden]) [data-choice="cards"]' },
+  'home-signed-out': { ready: '.play-home[data-state="new"] .home-settings-btn' },
   'home-saved': { save: SOLO, ready: '.play-home[data-state="saved"] .home-resume[data-saved="computer"]' },
   // Signed in, with person games: each running game is a card in one strip (owner, 2026-12-04); long names in the cards.
+  'home-many': {
+    games: Object.fromEntries(['silent-castle-48', 'white-rook-91', 'brave-king-83', 'quiet-bishop-97', 'midnight-rook-42', 'swift-guard-86', 'wwwwwwwwwwwwwwwwwwww'].map((handle, index) => {
+      const game_id = ROW_0.slice(0, -1) + index;
+      return [game_id, { ...THEIR_MOVE, game_id, opponent: { ...THEIR_MOVE.opponent, handle } }];
+    })),
+    ready: '.play-home .home-strip[data-count="7"]',
+  },
   'home-games': { games: { [ROW_0]: { ...THEIR_MOVE, game_id: ROW_0, turn: 0, action: 'ready' }, [ROW_A]: { ...THEIR_MOVE, game_id: ROW_A, opponent: { ...THEIR_MOVE.opponent, handle: 'midnight-rook-42' } },
     [ROW_B]: { ...THEIR_MOVE, game_id: ROW_B, opponent: { ...THEIR_MOVE.opponent, handle: 'swift-guard-86' } } },
     ready: `.play-home .home-strip[data-count="3"] .home-resume[data-game="${ROW_B}"]` },
@@ -105,16 +128,17 @@ const SCENES: Record<string, Scene> = {
   // The same games with no saved computer game: the claim game is the first card of the strip, and its status has two parts.
   'home-claim': { games: RESULT_GAMES, invitations: [INVITATION],
     ready: `.play-home:has(.home-invite-row):has(.home-game-row[data-game="${ROW_D}"]) .home-resume[data-game] .home-state strong > .text-part` },
-  'setup-more': { steps: [text.play, panelText.more], ready: '.setup-overlay:not([hidden]) [data-choice="more"]' },
-  'setup-piece-pool': { steps: [text.play, panelText.more, panelText.pool],
+  'setup-more': { steps: [NEW_GAME, FOLD, panelText.more], ready: '.setup-overlay:not([hidden]) [data-choice="more"]' },
+  'setup-piece-pool': { steps: [NEW_GAME, FOLD, panelText.more, panelText.pool],
     ready: '.setup-overlay:not([hidden]) .pool-list .pool-row' },
-  'setup-friend': { steps: [text.play, 'Friend'], ready: 'dialog.new-game-panel[open] .setup-friend-foot:not([hidden])' },
-  'sign-in-home': { steps: [text.signIn], ready: 'dialog.account-sign-in:modal .people-ways button:nth-child(2)' },
-  // The three sections of the Field Guide. New pieces and The six Kings show an entry; Live cards shows the list first.
-  'guide-pieces': { steps: FIELD_GUIDE, ready: `${BOOK} .fg-rail[data-section="piece"] ~ .fg-folio .fg-demo` },
-  'guide-cards': { steps: [...FIELD_GUIDE, 'Live cards'], ready: `${BOOK} .fg-spread[data-card="list"] .fg-rail[data-section="card"]` },
-  'guide-kings': { steps: [...FIELD_GUIDE, 'The six Kings'], ready: `${BOOK} .fg-rail[data-section="power"] ~ .fg-folio .fg-king` },
-  'guide-card-detail': { steps: [...FIELD_GUIDE, 'Live cards', { control: `${BOOK} .fg-rail[data-section="card"] button` }],
+  'setup-friend': { steps: ['Play a friend'], ready: 'dialog.new-game-panel[open] .setup-friend-foot:not([hidden])' },
+  // Home has its own "Sign in", so this step names the one in Settings.
+  'sign-in-home': { steps: [text.settingsLabel, { control: '.settings-account [aria-haspopup="dialog"]' }], ready: 'dialog.account-sign-in:modal .people-ways button:nth-child(2)' },
+  // The three sections of the Guide. New pieces and The six Kings show an entry; Live cards shows the list first.
+  'guide-pieces': { steps: [LEARN, 'Pieces'], ready: `${BOOK} .fg-rail[data-section="piece"] ~ .fg-folio` },
+  'guide-cards': { steps: [LEARN, 'Cards'], ready: `${BOOK} .fg-spread[data-card="list"] .fg-rail[data-section="card"]` },
+  'guide-kings': { steps: [LEARN, 'Kings'], ready: `${BOOK} .fg-rail[data-section="power"] ~ .fg-folio` },
+  'guide-card-detail': { steps: [LEARN, 'Cards', { control: `${BOOK} .fg-rail[data-section="card"] button` }],
     ready: `${BOOK} .fg-spread[data-card="detail"] .fg-card-head h2` },
   'settings': { steps: [text.settingsLabel], ready: 'dialog.settings-sheet[open] .settings-account [aria-haspopup="dialog"]' },
 };
@@ -140,7 +164,7 @@ const answer = (path: string, method: string) => {
   if (method === 'GET' && path.startsWith('/api/games/') && scene?.games?.[path.slice(11)]) return json(view(scene.games[path.slice(11)]));
   if (method === 'GET' && path === `/api/games/${GAME}`) return json(view(scene?.online ?? {}));
   if (path === '/api/me/settings') return json({ settings: {}, me: { handle: 'alex', icon: 'flame' } });
-  if (path === '/api/me/games') return json({ games: Object.keys(scene?.games ?? {}).map(game_id => ({ game_id })), invitations: scene?.invitations ?? [], next_before: null });
+  if (path === '/api/me/games') return json({ games: Object.values(scene?.games ?? {}).map(view), invitations: scene?.invitations ?? [], next_before: null });
   if (path === '/api/me/record') return json({ handle: 'alex', icon: 'flame', record: {}, notices: [], blocks: [], history: [], next_before: null });
   if (method === 'POST' && path.endsWith('/seen')) return json(null, 204);
   return json({ code: 'NOT_FOUND', message: 'Not in the scene' }, 404);
@@ -175,6 +199,8 @@ if (!scene) {
 } else {
   sessionStorage.setItem('kingdown.title-seen', '1');
   localStorage.setItem('kingdown.solo-launch-seen', '1');
+  const look = new URLSearchParams(location.search).get('look'); // ?look=pixel shows the scene in that style
+  if (look) localStorage.setItem('kingdown.board-style', look);
   if (scene.save) localStorage.setItem('kingdown.save', JSON.stringify(scene.save));
   if (scene.games) localStorage.setItem('kingdown.auth', JSON.stringify(session));
   if (scene.online) { localStorage.setItem('kingdown.auth', JSON.stringify(session)); history.replaceState(null, '', `${location.search}#online=${GAME}`); }

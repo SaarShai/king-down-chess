@@ -128,7 +128,7 @@ describe('power texts follow the rules in force', () => {
     expect(powerText('Strike', rules)).toBe('move any of your pieces except a pawn or the king as if it were a queen, to an empty square');
     expect(powerText('Haste', rules)).toBe('move one piece twice in one turn (the second move is optional); neither move captures');
     // Strike and Flight move only an own piece (rules-round page 3).
-    expect(powerText('Flight', rules)).toBe('move any of your pieces except the king to any empty square in your half of the board');
+    expect(powerText('Flight', rules)).toBe('fly your piece (not the king) to an empty square in your half. No pawn on your first row');
     expect(powerText('HolyLight', rules)).toBe('enemy pawns cannot take your king');
     expect(powerText('Mercy', rules)).toBe('your king steps 1–2 squares and jumps your pieces (it takes only next to itself)');
     expect(powerText('Darkness', rules)).toBe('your pawns may also step diagonally and take straight ahead');
@@ -137,9 +137,9 @@ describe('power texts follow the rules in force', () => {
   it('reads the official kings’ powers rules', () => {
     const rules = { ...DEFAULT_RULES, ...POWERS_BALANCED };
     expect(powerText('HolyLight', rules)).toBe('enemy pawns cannot take your king; your pieces beside, in front of or behind it cannot be taken');
-    expect(powerText('Mercy', rules)).toBe('your king steps 1–2 squares and jumps your pieces, but takes only a pawn or a guard; your pieces next to it cannot be taken except by pawns');
+    expect(powerText('Mercy', rules)).toBe('your king steps 1–2 squares and jumps your pieces, but takes only a pawn or guard next to it; your pieces next to it cannot be taken except by pawns');
     expect(powerText('DeathTouch', rules)).toBe('your king takes an enemy next to it, or two squares away straight forward or back over an empty square, without moving \u2014 it can only take this way');
-    expect(powerText('Darkness', rules)).toBe('your pawns may also step diagonally, and take only straight ahead; your king may also step two squares in a straight line, over an empty square');
+    expect(powerText('Darkness', rules)).toBe('your pawns may also step diagonally, and take only straight ahead; your king may also step two empty squares in any direction');
   });
 });
 
@@ -148,13 +148,13 @@ describe('the power picker', () => {
     setRules(); // plain rules: the rulebook gives Freeze two uses, the official set one
     const freeze = powerOptions().flatMap(g => g.options).find(o => o.value === 'Frost:Freeze')!;
     expect(freeze.label).toBe('Freeze (1 per game)');
-    expect(powerOptions().flatMap(g => g.options).find(o => o.value === 'Spirit:Mercy')!.title).toContain('takes only a pawn or a guard');
+    expect(powerOptions().flatMap(g => g.options).find(o => o.value === 'Spirit:Mercy')!.title).toContain('takes only a pawn or guard next to it');
   });
 
   it('puts a `?rules=` preset over the official readings, as the game it starts plays them', () => {
     const opts = powerOptions(RULES_2017).flatMap(g => g.options);
     expect(opts.find(o => o.value === 'Frost:Freeze')!.label).toBe('Freeze (2 per game)');
-    expect(opts.find(o => o.value === 'Spirit:Mercy')!.title).toBe('your king steps 1–2 squares and jumps your pieces, but takes only a guard');
+    expect(opts.find(o => o.value === 'Spirit:Mercy')!.title).toBe('your king steps 1–2 squares and jumps your pieces, but takes only a guard next to it');
   });
 });
 
@@ -224,9 +224,9 @@ it('shows card names without the lab suffix and keeps deal names distinct', asyn
 
 it('shows each card cost under the rules in force', () => {
   for (const card of ['Freeze','IceWall','Firewall','Rescue'] as const) {
-    expect(cardCost(card, DEFAULT_RULES)).toBe('Uses your turn');
+    expect(cardCost(card, DEFAULT_RULES)).toBe('');
     expect(cardCost(card, { ...DEFAULT_RULES, markFree: true })).toBe('Free, then move');
   }
-  expect(cardCost('Strike', { ...DEFAULT_RULES, markFree: true })).toBe('Uses your turn');
+  expect(cardCost('Strike', { ...DEFAULT_RULES, markFree: true })).toBe('');
   expect(cardCost('MirrorB', DEFAULT_RULES)).toBe('Same cost as the copied card');
 });

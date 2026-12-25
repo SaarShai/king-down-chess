@@ -88,6 +88,10 @@ The first supported comparison is White score across distinct, paired starts wit
 
 The two December campaigns use a private, versioned registration bundle. An operator installs it independently of the game, the proposed manifest and returned results. The run cannot select a different reference. A missing bundle stops the run. The original staged plans and [historical criteria](balance/lab2-criteria-v1.json) are not permission to launch.
 
+The 1 December plans predate the [three-capture Beast limit](gameplay/DECISIONS.md#kd-2026-12-12-beast-03).
+The [archive check](../src/balance/lab2/campaign.ts#L136) expects the original rules with no `beastChainMax` field.
+Keep the plans staged. The runner still requires all current rules.
+
 Before retiring the old research folder, copy its `baselines`, `campaigns` and `tools` directories into a **new**, private `~/.config/king-down/registrations/lab2-v1/` on the machine that verifies the campaigns. Preserve the original bytes. Do not replace an existing registration. The `tools` files here are provenance inputs only: the verifier hashes them and never executes them. Keep this bundle and the original snapshot out of Git.
 
 Run `KINGDOWN_TEST_FILE=src/balance/lab2/campaign.test.ts npm test` to check the installed plans and frozen pilot positions. Without the bundle the independent [schedule reference](../tools/lab2-schedule-reference.ts) still checks both tracks in CI. It builds the starts and keys separately from the runner. The manifest’s historical command string remains part of its identity; pass the actual file to `--manifest`.

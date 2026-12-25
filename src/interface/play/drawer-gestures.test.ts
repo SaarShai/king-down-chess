@@ -23,7 +23,10 @@ class MockStyle {
 class MockNode {
   tagName: string;
   className = '';
-  textContent = '';
+  private ownText = '';
+  /** As in a page: the words of a node are its own and those of its children. */
+  get textContent(): string { return this.ownText + this.children.map(child => child.textContent ?? '').join(''); }
+  set textContent(value: string) { this.ownText = value; this.children = []; }
   type = '';
   id = '';
   tabIndex = 0;
@@ -58,6 +61,7 @@ class MockNode {
   constructor(tag = 'div') { this.tagName = tag.toUpperCase(); }
   get childElementCount() { return this.children.length; }
   get firstElementChild() { return this.children[0] ?? null; }
+  get lastElementChild(): MockNode | null { return this.children.at(-1) ?? null; }
   setAttribute(k: string, v: string) {
     this.attrs.set(k, String(v));
     if (k === 'class') this.className = String(v);
@@ -65,6 +69,7 @@ class MockNode {
   }
   getAttribute(k: string) { return this.attrs.get(k) ?? null; }
   removeAttribute(k: string) { this.attrs.delete(k); }
+  toggleAttribute(k: string, on = !this.attrs.has(k)) { if (on) this.attrs.set(k, ''); else this.attrs.delete(k); return on; }
   append(...nodes: (MockNode | string)[]) {
     for (const n of nodes) if (n instanceof MockNode) { n.parentElement = this; this.children.push(n); }
   }
@@ -72,6 +77,11 @@ class MockNode {
     const items = nodes.filter((n): n is MockNode => n instanceof MockNode);
     for (const n of items) n.parentElement = this;
     this.children.unshift(...items);
+  }
+  before(...nodes: MockNode[]) {
+    const row = this.parentElement!;
+    for (const n of nodes) n.parentElement = row;
+    row.children.splice(row.children.indexOf(this), 0, ...nodes);
   }
   replaceChildren(...nodes: (MockNode | string)[]) {
     this.children = [];
@@ -103,6 +113,8 @@ class MockNode {
   click() { this.dispatchEvent({ type: 'click', bubbles: true, detail: 0, clientX: 0, clientY: 0 }); }
   focus() { (globalThis.document as any).activeElement = this; }
   showModal() { this.open = true; }
+  scrollIntoView() {}
+  scrollTo() {}
   close() { this.open = false; }
   setPointerCapture() {}
   getBoundingClientRect() { return this.rect; }
@@ -180,6 +192,7 @@ function installDom() {
     preventDefault() { this.defaultPrevented = true; }
     stopPropagation() {}
   });
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.stubGlobal('CSS', { escape: (s: string) => s });
   vi.stubGlobal('HTMLDialogElement', undefined);
 }
@@ -382,4 +395,106 @@ it('does not leak pendingBack after a swipe dismiss under reduced motion', async
   expect(sheetEl.style.opacity).toBe('');
   expect(scrimEl.style.opacity).toBe('');
   panelHead.dispatchEvent({ type: 'pointerup', pointerId: 9, clientY: 100, timeStamp: 4020 });
+});
+
+it('the powers and the cards have independent switches in the fold of a Bot game', async () => {
+  const { createDraft } = await import('./new-game');
+  const next = createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light' });
+  const { panel, root } = await makePanel({ opponent: 'computer', next });
+  panel.open(new MockNode('button') as any);
+  const table = root.querySelector('.setup-table')!;
+  expect(table.dataset.setup).toBe('pieces');
+  expect(root.querySelector('[data-focus="fold"]')).toBeNull();
+  root.querySelector('[data-focus="powers-switch"]')!.click();
+  root.querySelector('[data-focus="cards-switch"]')!.click();
+  expect(table.dataset.setup).toBe('both');
+  expect(root.querySelector('.setup-cards-name')!.textContent).toBe('Cards');
+  const powers = root.querySelector('[data-focus="powers-switch"]')!;
+  expect(powers.getAttribute('aria-checked')).toBe('true');
+  expect(root.querySelector('[data-focus="cards-switch"]')!.getAttribute('aria-checked')).toBe('true');
+  powers.click();
+  expect(table.dataset.setup).toBe('cards');
+  root.querySelector('[data-focus="cards-switch"]')!.click();
+  expect(table.dataset.setup).toBe('pieces');
+});
+
+it('the setup table names each seat, says which row both sides get, and says when cards change a chosen king', async () => {
+  const { createDraft } = await import('./new-game');
+  const { FIRST_DEAL } = await import('../../first-deal');
+  const { DEFAULT_OPTIONS, firstArmy } = await import('./new-game');
+  const frost = { king: 'Frost', power: 'Freeze' } as const;
+  const next = createDraft({ setup: 'powers', level: 'casual', sideChoice: 'light', options: { ...DEFAULT_OPTIONS, king: { king: 'Spirit', power: 'Mercy' }, opponentKing: frost } });
+  vi.stubGlobal('location', { search: '?custom=1', href: 'https://kingdown.test/next.html?custom=1' });
+  const { panel, root } = await makePanel({ opponent: 'computer', next });
+  panel.open(new MockNode('button') as any);
+  const summary = root.querySelector('.setup-summary')!, change = root.querySelector('.king-change')!;
+  // Two kings face to face, each named, each with Change king.
+  expect(root.querySelector('[data-focus="king"]')!.getAttribute('aria-label')).toBe('You (White). Change king');
+  expect(root.querySelector('[data-focus="opponent"]')!.getAttribute('aria-label')).toBe('Frost King (Black). Change king');
+  expect(root.querySelector('[data-focus="cards"]')!.getAttribute('aria-label')).toBe('Edit cards');
+  expect(summary.textContent).toBe('Same random first row');
+  expect(change.children).toHaveLength(0);
+  // Each sentence is its own span, so a narrow page breaks the line between them.
+  const said = (line: MockNode) => line.children.map(part => part.textContent).join(' ');
+  const cards = () => root.querySelector('[data-focus="cards-switch"]')!.click();
+  cards();
+  expect(said(change)).toMatch(/^The Frost King cannot use cards\. You face the (Shadow|Spirit|Earth) King\.$/);
+  cards();
+  expect(change.children).toHaveLength(0);
+
+  // Both choices can go at one time. The taught first army is not random.
+  const both = firstArmy(createDraft({ setup: 'both', level: 'casual', sideChoice: 'light', options: { ...DEFAULT_OPTIONS, king: frost, opponentKing: frost } }), true);
+  expect(both.back).toBe(FIRST_DEAL);
+  const taught = await makePanel({ opponent: 'computer', next: both }), second = taught.root;
+  taught.panel.open(new MockNode('button') as any);
+  expect(second.querySelector('.setup-summary')!.textContent).toBe('Same first row');
+  expect(said(second.querySelector('.king-change')!)).toMatch(/^Neither king can use cards\. You are the .+ King and face the .+ King\.$/);
+});
+
+it('offers the short battle in New game only while clock, powers and cards are off, because it has none of them', async () => {
+  const { FIRST_BATTLE } = await import('./first/battle');
+  const chosen = await makePanel({ opponent: 'computer' });
+  chosen.panel.open(new MockNode('button') as any);
+  expect(chosen.root.querySelector('[data-focus="battle"]')).toBeNull();
+  const { createDraft } = await import('./new-game');
+  const { panel, root, data } = await makePanel({ opponent: 'computer', next: createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light' }) });
+  panel.open(new MockNode('button') as any);
+  root.querySelector('[data-focus="battle"]')!.click();
+  await vi.waitFor(() => expect(data.onStart).toHaveBeenCalledOnce());
+  expect((data.onStart.mock.calls as any)[0][0].fen).toBe(FIRST_BATTLE.fen);
+  const friend = await makePanel();
+  friend.panel.open(new MockNode('button') as any);
+  expect(friend.root.querySelector('[data-focus="battle"]')).toBeNull();
+});
+
+it('New game keeps the row under the switches when its content changes, so nothing moves under the finger', async () => {
+  const { createDraft } = await import('./new-game');
+  const { panel, root } = await makePanel({ opponent: 'computer', next: createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light' }) });
+  panel.open(new MockNode('button') as any);
+  const row = root.querySelector('.setup-links')!, kept = () => [row.getAttribute('data-keep') != null, !!row.hidden, row.children.length];
+  expect(kept()).toEqual([true, false, 1]);
+  root.querySelector('[data-focus="powers-switch"]')!.click();
+  expect(kept()).toEqual([true, false, 0]);
+  // The four cards of the deal take the same room in its place.
+  root.querySelector('[data-focus="cards-switch"]')!.click();
+  expect(kept()).toEqual([false, true, 0]);
+  expect(root.querySelector('.setup-card-strip')).not.toBeNull();
+});
+
+it('New game keeps the room of a power that is off, marks your present king in the picker and closes it with one X', async () => {
+  const { createDraft, DEFAULT_OPTIONS } = await import('./new-game');
+  const flame = { king: 'Flame', power: 'Strike' } as const;
+  const { panel, root } = await makePanel({ opponent: 'computer', next: createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light', options: { ...DEFAULT_OPTIONS, king: flame } }) });
+  panel.open(new MockNode('button') as any);
+  const power = () => root.querySelector('.setup-seat-power')!;
+  expect(power().getAttribute('aria-hidden')).toBe('true');
+  // The whole sentence of the clock is spoken. The short rule is drawn, and its line stands there with Off too: nothing moves the switches.
+  expect(root.querySelector('.speed-line')!.className).toContain('kd-sr');
+  expect(root.querySelector('.speed-rule')!.getAttribute('aria-hidden')).toBe('true');
+  // With Powers off you play the plain white king, not the Flame King that waits for them.
+  root.querySelector('[data-focus="king"]')!.click();
+  expect(root.querySelectorAll('.king-choice').filter(choice => choice.getAttribute('aria-pressed') === 'true').map(choice => choice.dataset.king)).toEqual(['Spirit']);
+  const buttons = root.querySelectorAll('button').filter(button => ['Done', 'Close'].includes(button.getAttribute('aria-label') ?? button.textContent));
+  expect(buttons.filter(button => button.classList.contains('kd-x'))).toHaveLength(1);
+  expect(buttons.some(button => button.textContent === 'Done')).toBe(false);
 });

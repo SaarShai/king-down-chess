@@ -23,7 +23,13 @@ export const portraitName = (king: KingName | null | undefined, side: Color) => 
 export const portraitSrc = (king: KingName | null | undefined, side: Color) => pixelArt() ? pieceArt(`king-${(king ?? PLAIN_KINGS[side]).toLowerCase()}-${side ? 'b' : 'w'}`) : `/ui/kings/${portraitName(king, side)}.webp`;
 export function kingPortrait(king: KingName | null | undefined, side: Color): HTMLImageElement {
   const img = document.createElement('img'), name = portraitName(king, side), frame = pixelArt() ? PIXEL_FRAME : KING_FRAME[name];
-  img.className = 'king-portrait'; img.src = portraitSrc(king, side); img.alt = '';
+  img.className = 'king-portrait'; img.alt = '';
+  // The board still also ships in the offline install.
+  img.addEventListener('error', () => {
+    const house = (king ?? PLAIN_KINGS[side]).toLowerCase();
+    img.src = `/ui/pieces/king-${house}-${side ? 'b' : 'w'}.webp`;
+  }, { once: true });
+  img.src = portraitSrc(king, side);
   img.style.setProperty('--fill', String(frame.fill)); img.style.setProperty('--foot', String(frame.foot));
   return img;
 }

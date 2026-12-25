@@ -16,7 +16,7 @@ const LONG = ['d2-d4', 'c7-c5', 'b2-b3', 'Ng8-f6', 'e2-e3', 'e7-e6', 'h2-h3', 'B
   'Rh1-h2', 'c5-c4', 'Bc1-d2', 'h7-h6', 'Qf3-d1', 'Qd8-c7', 'g2-g4', 'Nf6-g8', 'f2-f3', 'Qc7-a5', 'Ke1-e2', 'Nb8-c6', 'Ra1-c1', 'f7-f6',
   'Bf1-g2', 'c4-c3', 'b3-b4', 'Be7-d6', 'h3-h4', 'g7-g5', 'e3-e4', 'b7-b6', 'Rc1-b1', 'Nc6-e5', 'Rb1-b3', 'a7-a6', 'Ke2-f2', 'Ne5-d3', 'Kf2-e3', 'Qa5-a4'];
 const PLAIN = { kings: [null, null], hands: [[], []] };
-const ALLOWED_MATE = /^What if\? Round 1: Your Knight moves from h5 to f4\. Bot Brain then had a forced checkmate\.( Better: Your [^.]+\.)?$/;
+const ALLOWED_MATE = /^What if\? Move 1: Your Knight moves from h5 to f4\. The Shadow King then had a forced checkmate\.( Better: Your [^.]+\.)?$/;
 const CLEAN = /^What if\? No single move turned the game\.$/;
 const cases = [
   // Nh5-f4 leaves the back rank open: Ra8-a1 mates. A pawn move (luft) or Nh5-g3 keeps the game.

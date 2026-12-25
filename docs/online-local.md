@@ -24,7 +24,7 @@ The fixture file [tools/online-local-accounts.json](../tools/online-local-accoun
 
 ## How players and scripts sign in
 
-1. Open the printed `/next.html?as=<handle>` URL (for example `/next.html?as=test-a`), select `Play a person` (or `Join the game` on an invite link) and press a provider button such as `Continue with GitHub`. The stand-in completes the PKCE redirect immediately for that handle.
+1. Open the local page with `/next.html?as=test-a`. Select **Friend**, then **Get invite link**. Select **Continue with Google** to use the local test account. The waiting screen opens. Use **Copy link** to copy the same invitation again. In a separate browser, add `?as=test-b` before the link fragment. Select **Sign in to join**, **Continue with Google**, then **Join game**. The board opens for both players.
 2. Without `?as=` in the address, the sign-in button opens a local chooser page on the stand-in listing the four test accounts.
 3. For email sign-in (`test-d`), press `Continue with email`, enter `test-d@example.test` and enter any six-digit code such as `123456`.
 

@@ -53,6 +53,7 @@ export function worldToSquare(x: number, z: number, flipped: boolean): number | 
 
 /** Read-only view of a standee piece exposed to PaperPicker, PaperMarks, PaperStates, and PaperVfx. */
 export interface PaperPieceHandle {
+  readonly pixel?: import('./PixelStage').PixelPose;
   square: number;
   pieceCode: number;
   readonly root: THREE.Group;
@@ -67,9 +68,15 @@ export interface PaperPieceHandle {
    * Infinity past `reach`. A handle without it has no clear frame: its whole card is the figure.
    */
   figureGap?(uv: THREE.Vector2, reach: number): number;
-  setFlash(amount: number, color?: string): void;
+  setFlash(amount: number, color?: string, rim?: number): void;
   setTint(color: string | null, amount?: number): void;
   setLift(worldUnits: number): void;
+  /** Its move waits for End turn: it hovers a little over its square, and lands when the turn ends. */
+  setWait?(on: boolean): void;
+  /** It stands on its square already and is seen on the way there from this place (Undo). */
+  comeFrom?(x: number, z: number): void;
+  /** One small jump on the spot after `wait` milliseconds: this piece can still play. */
+  hop?(wait: number): void;
   setLean(rx: number, rz?: number): void;
   setWorldPos(x: number, y: number, z: number): void;
   triggerTremble(active: boolean): void;
@@ -87,6 +94,7 @@ export interface PaperPieceHandle {
 
 /** Minimal board-scene surface shared by PaperMarks, PaperStates, PaperPicker, and PaperVfx. */
 export interface PaperSceneHost {
+  readonly pixels?: import('./PixelStage').PixelStage;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;

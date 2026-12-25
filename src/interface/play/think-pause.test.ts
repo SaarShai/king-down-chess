@@ -32,10 +32,11 @@ function turn({ saved = false, search = '', skill = 'beginner' as SkillName, gau
     engine: { think: async () => { now += searchMs; return { move: { from: 8, to: 16, captures: [] } }; } },
     gameBotOptions: () => ({ candidates: { seed: SEED } }), legalBotMove: (_game: unknown, move: unknown) => move,
     game, cpu: () => 0, player: 1, generation: 1, SKILLS: [skill], gameLevel: 0, gauntletSkill, gauntletPolicy: undefined,
-    thinking: false, acting: '', fault: null, notice: '', last: '', lastActions: [], replySteps: [], draft: null, endReply: null,
+    thinking: false, inspected: null, acting: '', fault: null, notice: '', last: '', lastActions: [], replySteps: [], draft: null, endReply: null,
     holdCoach: noop, coach: null, update: noop, announce: noop, save: noop, passTurn: noop, showResult: noop, focusFault: noop, armResult: noop,
     calm: () => true, pieceView: 'figures', casting: undefined, board: undefined, animate: () => Promise.resolve(),
     turnText: () => '', turnActions: () => [], effectEndLines: () => [], sentence: () => '', cards: () => [], replyText: () => '', lastReplySteps: () => [],
+    drama: { thinking: noop, replied: noop }, crown: undefined, normalBotMatch: () => false,
     text: { computerFailed: 'failed', check: '', ready: '' }, sideText: { computerFailed: '', staysSaved: '' }, DraftTurn: class {},
   };
   runInNewContext(page, scope, { filename: filename.pathname });

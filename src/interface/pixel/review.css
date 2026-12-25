@@ -1,0 +1,62 @@
+/* Review game: the drawn bar with its handle, the list of moves, and the door to the last scene. */
+:root:not(#_#_#_)[data-gui=pixel] {
+  & .match-replay { background: var(--px-oak); }
+  & .match-replay::before { background: var(--px-beam); }
+  /* On a phone the panel is as wide as the tray behind it: one beam from side to side. */
+  @media (max-width: 599px) and (orientation: portrait) { & .match-replay { left: 0 !important; width: 100% !important; padding-inline: calc(6 * var(--u)); } }
+  /* On a wide page the tray keeps the brass corners, and this panel has a thin iron line. */
+  @media (min-aspect-ratio: 5/4) and (min-height: 560px) { & .match-replay::before { border-image: url('./parts/slot.webp') 4 / calc(4 * var(--u)) repeat; background: none; } }
+  & .match-replay-head { background: linear-gradient(#4a1f16 0 0) 50% 100% / 100% var(--u) no-repeat; }
+  & .match-replay .kd-button:not(.kd-x, .table-primary) { background: var(--px-in-plate); border-image: var(--px-plate); }
+  & .match-replay .kd-button:not(.kd-x, .table-primary):active { border-image: var(--px-plate-down); }
+  & .match-replay .kd-button.table-primary { background: var(--px-in-bar); border-image: var(--px-bar); color: var(--p-dark); }
+  & .match-replay .kd-button.table-primary:active { border-image: var(--px-bar-down); }
+  & .match-replay .kd-button:not(.kd-x, .table-primary):disabled { background: var(--px-in-plate-off); border-image: var(--px-plate-off); color: #a08c78; opacity: 1; }
+
+  /* The bar: a slot of nine rows, gold up to the handle. */
+  & .match-slider { -webkit-appearance: none; appearance: none; background: none; }
+  & .match-replay .match-slider::-webkit-slider-runnable-track {
+    height: calc(9 * var(--u)); border: 0 solid transparent;
+    background: linear-gradient(#33170e 0 0) right calc(2 * var(--u)) top 50% / calc(100% - 4 * var(--u) - var(--progress, 100%)) calc(5 * var(--u)) no-repeat, url('./review/fill.webp') calc(2 * var(--u)) 50% / calc(8 * var(--u)) calc(5 * var(--u)) repeat-x;
+    border-image: url('./review/track.webp') 2 / calc(2 * var(--u)) repeat;
+  }
+  & .match-replay .match-slider::-webkit-slider-thumb { width: calc(11 * var(--u)); height: calc(15 * var(--u)); margin-top: calc(-3 * var(--u)); border: 0; border-radius: 0; box-shadow: none; background: url('./review/knob.webp') 0 0 / 100% 100% no-repeat; }
+  & .match-replay .match-slider::-moz-range-track { height: calc(9 * var(--u)); border: 0 solid transparent; border-image: url('./review/track.webp') 2 fill / calc(2 * var(--u)) repeat; background: none; }
+  & .match-replay .match-slider::-moz-range-progress { height: calc(5 * var(--u)); background: url('./review/fill.webp') 0 0 / calc(8 * var(--u)) calc(5 * var(--u)) repeat-x; }
+  & .match-replay .match-slider::-moz-range-thumb { width: calc(11 * var(--u)); height: calc(15 * var(--u)); border: 0; border-radius: 0; box-shadow: none; background: url('./review/knob.webp') 0 0 / 100% 100% no-repeat; }
+  & .match-slider:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: 0; }
+
+  /* The list of moves. */
+  & .match-replay .match-jump { position: relative; background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
+  & .match-replay .match-jump[aria-current] { background: none; color: var(--p-gold); }
+  & .match-replay .match-jump[aria-current]::after { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: var(--px-brackets); pointer-events: none; }
+  & .match-jump:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-2 * var(--u)); }
+
+  /* The door to the last scene. */
+  & .crown-watch { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); }
+  & .crown-watch:focus-visible { border-color: transparent; }
+  @media (hover: hover) { & .crown-watch:hover { border-color: transparent; } }
+  & .crown-watch::before { mask-image: none; background: url('./parts/crown-broken.webp') 50% 50% / calc(41 * var(--u)) auto no-repeat; inset: 0 auto 0 0; width: 40%; height: auto; }
+  @container review (height >= 350px) and (width >= 370px) {
+    & .crown-watch { padding-left: calc(88 * var(--u)); }
+    & .crown-watch::before { width: calc(92 * var(--u)); background: url('./review/broken.webp') 50% 50% / calc(79 * var(--u)) auto no-repeat; }
+  }
+  /* A low page has one line for the door: its sign and the words, level with Moves. */
+  @container review (height < 266px) {
+    & .crown-watch { top: calc(7 * var(--u)); width: calc(100% - 158px); gap: calc(4 * var(--u)); padding: 0 calc(6 * var(--u)); white-space: nowrap; }
+    & .crown-watch::before { content: none; }
+    & .match-buttons .kd-button.table-primary { gap: calc(3 * var(--u)); padding-inline: calc(4 * var(--u)); }
+    /* The iron of the tray is just above: no second beam, and letters that keep the buttons on the page. */
+    & .match-replay::before { content: none; }
+    & .match-caption { font-size: 1rem; padding-inline: 0; word-spacing: calc(-1 * var(--t)); }
+    & .match-controls:not([hidden]) { gap: calc(1 * var(--u)); }
+  }
+  /* On a low phone the wood has 176 px: three lines of words between the two rows of buttons. */
+  @media (max-width: 575px) and (max-height: 759px) and (orientation: portrait) {
+    & .match-replay { padding-block: calc(2 * var(--u)) calc(1 * var(--u)); }
+    & .match-replay-head { padding-bottom: calc(2 * var(--u)); }
+    & .crown-watch { top: calc(2 * var(--u)); }
+    & .match-verdict { margin-block: 0; }
+    & .match-slider { margin-block: calc(-2 * var(--u)); }
+  }
+}

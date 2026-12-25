@@ -11,8 +11,9 @@ const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf
 const art = new URL('../../../public/ui/powers/', import.meta.url), powers = Object.keys(POWER_NAME) as PowerName[];
 
 it('each power has its own mark, so the two powers of a king differ, and no file is spare', () => {
-  expect(new Set(powers.map(powerMark)).size).toBe(12);
+  expect(new Set(powers.map(id => powerMark(id))).size).toBe(12);
   for (const pair of Object.values(KINGS)) expect(powerMark(pair[0])).not.toBe(powerMark(pair[1]));
+  expect(powers.map(id => powerMark(id, true).replace('/ui/marks/', '')).sort()).toEqual(readdirSync(new URL('../marks/', art)).sort());
   expect(powers.map(id => powerMark(id).replace('/ui/powers/', '')).sort()).toEqual(readdirSync(art).sort());
   expect(readdirSync(art).reduce((sum, file) => sum + statSync(new URL(file, art)).size, 0)).toBeLessThan(400_000);
 });
@@ -31,7 +32,7 @@ it.each([0, 1])('the hand coin of side %i shows the mark of its power', side => 
     usesAllowed: () => 2, POWER_TAG: {}, POWER_NAME, powerLines: {}, powerMark, resources: [], button: () => control, el, decorativeImage };
   runInNewContext(page, scope);
   (scope.addPower as (side: number, parent: unknown) => void)(side, el());
-  expect(decorativeImage.mock.calls.map(call => call[1])).toEqual([['/ui/powers/ice-wall.webp', '/ui/powers/darkness.webp'][side]]);
+  expect(decorativeImage.mock.calls.map(call => call[1])).toEqual([['/ui/marks/ice-wall.webp', '/ui/marks/darkness.webp'][side]]);
 });
 
 it('the mark is the whole coin: no second ring, and a spent mark is grey', () => {
@@ -64,6 +65,23 @@ it('the name of a power has no break inside a word, grows with the text size, an
   expect(css).toMatch(/\[data-form='wide'\] \.play-own \.play-card \[data-button-label\] \{ padding-inline: 5px; \}/);
 });
 
+it('avoids a scroll write on a move tap and still resets a scrollable reading panel', () => {
+  const main = read('./main.ts'), node = parseSync('main.ts', main).program.body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'renderReader')!;
+  const source = transformSync('main.ts', main.slice(node.start, node.end)).code;
+  const detail = {
+    dataset: { mode: 'normal' }, firstElementChild: { classList: { contains: (name: string): boolean => name === 'play-narrator' } },
+    replaceChildren() {}, scrollTop: 0,
+  };
+  const scope: Record<string, unknown> = { detail, reader: { toggleAttribute() {} }, shown: null, reading: 'normal', fault: 'art', boardBox: { querySelector: () => ({ isConnected: true, dataset: { fault: 'art' } }) } };
+  let writes = 0;
+  Object.defineProperty(detail, 'scrollTop', { set(value) { expect(value).toBe(0); writes++; } });
+  runInNewContext(source, scope);
+  const render = scope.renderReader as () => void;
+  render(); expect(writes).toBe(0);
+  detail.firstElementChild.classList.contains = () => false;
+  render(); expect(writes).toBe(1);
+});
+
 it('a resize runs the fit check of the narrator again: the mark goes when the text leaves the reader, and comes back', () => {
   const main = read('./main.ts'), body = parseSync('main.ts', main).program.body;
   const source = (name: string) => { const node = body.find(node => node.type === 'FunctionDeclaration' && node.id?.name === name)!; return main.slice(node.start, node.end); };
@@ -78,7 +96,9 @@ it('a resize runs the fit check of the narrator again: the mark goes when the te
   room = false; expect(fit()).toBe(false); // narrower
   expect(fit()).toBe(false);
   room = true; expect(fit()).toBe(true);
+  const measure = vi.spyOn(detail, 'scrollHeight', 'get');
   art.isConnected = false; art.src = null; expect(fit()).toBe(false); // the words of a move have no mark
+  expect(measure).not.toHaveBeenCalled();
   art.src = '/ui/powers/freeze.webp'; detail.querySelector = () => null; expect(fit()).toBe(false); // no narrator
   expect(source('layout')).toMatch(/else \{ fitResult\(\); fitNarrator\(\); \}/);
   expect(source('renderReader')).toContain('else fitNarrator();');
@@ -98,7 +118,7 @@ it('the reader shows the mark of a power that the player reads, and no picture f
     expect(view({})).not.toContain(nodes.art);
     expect(view({ art: '/cards/haste.webp', named: false })).not.toContain(nodes.art);
   } finally { vi.unstubAllGlobals(); }
-  expect(read('./main.ts')).toContain("subject.kind === 'power' ? { art: powerMark(subject.id) } : {}");
+  expect(read('./main.ts')).toContain("subject.kind === 'power' ? { art: powerMark(subject.id, true) } : {}");
 });
 
 it('the Guide shows the mark before each power name, with no name of its own', () => {

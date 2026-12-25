@@ -48,7 +48,7 @@ async function call<T>(name: string, answer: () => T, ms = slow): Promise<T> {
   if (fault) throw fault.code.startsWith('auth:') ? Object.assign(new Error(fault.code), { status: fault.status }) : new OnlineError(fault.code as never, fault.status, fault.message ?? `Fixture ${fault.code}`);
   return answer();
 }
-const preview = (handle: string, icon: Icon): JoinPreview => ({ code: 'ABCDEF', options: { kingPowers: false, cards: false } as JoinPreview['options'], colour: 'black', kind: 'friend', creator: { handle, icon }, expires_at: new Date(now + 6 * DAY).toISOString() });
+const preview = (handle: string, icon: Icon): JoinPreview => ({ code: 'ABCDEF', options: { kingPowers: false, cards: false } as JoinPreview['options'], colour: state === 'landing-valid' ? 'white' : 'black', kind: 'friend', creator: { handle, icon }, expires_at: new Date(now + 6 * DAY).toISOString() });
 
 const live = node('p', 'demo-toast'); live.setAttribute('role', 'status'); live.hidden = true;
 function toast(text: string) { toasts.push(text); live.textContent = text; live.hidden = false; }
@@ -64,7 +64,7 @@ const host: PersonHost & LandingHost = {
   checkName: handle => call(`checkName:${handle}`, () => !taken.has(handle), 100),
   saveName: name => call(`saveName:${name.handle}`, () => { me = { handle: name.handle, icon: name.icon }; }),
   changeName: () => toast('The name editor (S4) opens here. It is not in this stage.'),
-  playComputer: () => { calls.push('playComputer'); toast('Play Bot Brain opens here.'); },
+  playComputer: () => { calls.push('playComputer'); toast('Play Bot opens here.'); },
   recent: () => call('recent', () => recent, 100),
   known: () => call('known', () => players.slice(0, 3), 100),
   find: text => call(`find:${text}`, () => { const found = players.filter(p => p.handle.startsWith(text)); if (!found.length) throw new OnlineError('NOT_FOUND', 404, INVITE_NOTICES.notFound); return found; }, 100),
@@ -83,7 +83,7 @@ const host: PersonHost & LandingHost = {
     return guestOn === null ? undefined : {
       enabled: () => call('guestEnabled', () => guestOn === true, 100),
       join: () => call('guestJoin', () => { root.replaceChildren(node('h1', '', 'Joined as a guest'), node('p', '', 'The board opens here.')); }),
-      playBot: () => { calls.push('playBot'); toast('A Bot Brain game starts here.'); },
+      playBot: () => { calls.push('playBot'); toast('A Bot game starts here.'); },
     };
   },
 };
@@ -117,13 +117,15 @@ const STATES: Record<string, () => void> = {
   'landing-guest-off': () => { me = null; guestOn = false; landing(TOKEN); },
   'landing-guest-signed-in': () => { guestOn = true; landing(TOKEN); },
   'landing-guest-ended': () => { me = null; guestOn = true; faults.set('guestJoin', [{ code: 'INVITE_UNAVAILABLE', status: 409, message: INVITE_NOTICES.expired }]); landing(TOKEN); },
+  'landing-guest-refused': () => { me = null; guestOn = true; faults.set('guestJoin', [{ code: 'ACCOUNT_NEEDED', status: 403, message: 'Sign in to join this player.' }]); landing(TOKEN); },
+  'landing-guest-closed': () => { me = null; guestOn = true; faults.set('guestJoin', [{ code: 'GUEST_OFF', status: 403, message: 'New guest seats are closed. Sign in to join.' }]); landing(TOKEN); },
   'account': () => panel(recoveryPanel('account', { toPlay: host.toPlay, switchAccount: () => toast('Signed out. The sign-in sheet opens here.'), retry: () => {} }, 'alex')),
   'gone': () => panel(recoveryPanel('gone', { toPlay: host.toPlay, switchAccount: () => {}, retry: () => {} })),
   'down': () => panel(recoveryPanel('down', { toPlay: host.toPlay, switchAccount: () => {}, retry: () => toast('The game reads again.') })),
 };
 /** A stand-in for Play: the row that opens the sheet. */
 function open(start: (row: HTMLElement) => void) {
-  const row: HTMLButtonElement = button('Play a person', { onPress: () => start(row) });
+  const row: HTMLButtonElement = button('Play a friend', { onPress: () => start(row) });
   row.dataset.demoOpen = '';
   root.replaceChildren(node('h1', '', 'King Down'), node('p', 'people-muted', 'Test page: the Play screen is not part of this stage.'), row, live);
   start(row);
