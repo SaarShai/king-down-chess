@@ -52,25 +52,30 @@ export interface Board {
   /** Show or hide the a-h and 1-8 labels that the board draws itself (the papercraft board). The painted board draws none: its page shows them. */
   setCoordinates(shown: boolean): void;
 }
-/** How long a match waits for the code of the Painted board: a slow line brings its 110 KB in two seconds. */
-const PAINTED_MS = 8000;
+/** How long a match in Painted waits for the code of its board, and then for the code of the flat Pixel board in its place:
+ *  a slow line brings the 110 KB of Painted in two seconds. */
+const CODE_MS = 8000;
 /** Mount one board. The callback receives a1=0 through h8=63. With liveInput, a board tap can end playback. */
 /** `onArtError`: a rest still of a figure cannot load (no default: the old fallback stays). */
 /** Paper and Pixel share one stone board. Without WebGL2 each retains its own flat fallback. */
 export interface MountOptions { liveInput?: boolean; quiet?: boolean; daylight?: boolean; sceneHooks?: DaylightSceneHooks; plainMarks?: boolean; initialBoardArt?: string; progressiveArt?: boolean; armourSounds?: boolean; onArtError?: (url: string) => void; engine?: 'painted' | 'papercraft' | 'pixel'; onEngineFallback?: (error: unknown) => void; prepareDrag?: PreparePieceDrag; soloResult?: () => boolean }
 export function mountBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: MountOptions = {}): Board {
-  const flatPixel = async () => {
+  const flatCode = () => import('../render/pixel/PixelBoard');
+  const putFlat = async (code: ReturnType<typeof flatCode>) => {
     // A stone board that could not start leaves its canvas here, and this board would stand under it.
     element.replaceChildren();
-    const { mountPixelBoard } = await import('../render/pixel/PixelBoard');
+    const { mountPixelBoard } = await code;
     element.nextElementSibling?.removeAttribute('data-projected');
     return mountPixelBoard(element, onSquare, options);
   };
+  const flatPixel = () => putFlat(flatCode());
   // The offline install does not hold the code of the Painted board (public/sw.js). When it does not come, the player plays
   // on the flat Pixel board, which the install holds. A browser can say that it is online on a line that is dead, and a line
   // can hold the file with no answer and no error: then the match opens there after a wait.
-  const late = () => new Promise<never>((_, fail) => setTimeout(fail, PAINTED_MS, new Error('The code of the Painted board does not come.')));
-  const painted = () => Promise.race([import('./painted-board'), late()]).then(m => m.mountPaintedBoard(element, onSquare, options), flatPixel);
+  // Before the install is complete the line can hold that board too. No board is left then, so the page gets an error and
+  // offers Try again. The limit is on the code alone: a board that comes later must not draw under that message.
+  const inTime = <T>(code: Promise<T>) => Promise.race([code, new Promise<never>((_, fail) => setTimeout(fail, CODE_MS, new Error('The code of the board does not come.')))]);
+  const painted = () => inTime(import('./painted-board')).then(m => m.mountPaintedBoard(element, onSquare, options), () => putFlat(inTime(flatCode())));
   const fallback = (error: unknown) => { element.replaceChildren(); delete element.dataset.engine; try { options.onEngineFallback?.(error); } catch { /* the page keeps the painted board */ } return painted(); };
   if (options.engine !== 'papercraft' && options.engine !== 'pixel') return deferBoard(painted, undefined, 'painted');
   let pixel = options.engine === 'pixel';
