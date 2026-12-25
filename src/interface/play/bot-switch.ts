@@ -8,7 +8,7 @@ import type { Game } from '../../game';
 const KNOWN = ['battle', 'easy', 'hold'] as const;
 export type BotSwitch = (typeof KNOWN)[number];
 /** On in every new match, and on in every new short battle. Take a name out of its list to switch that change off. */
-export const MATCH_NOW: readonly BotSwitch[] = Object.freeze(['easy']); // `hold` waits until a card match against it has been played
+export const MATCH_NOW: readonly BotSwitch[] = Object.freeze(['easy']); // `hold` stays off: players notice the cards that he never plays (docs/gameplay/DECISIONS.md)
 export const BATTLE_NOW: readonly BotSwitch[] = Object.freeze(['battle']);
 
 const kept = new WeakMap<Game, readonly BotSwitch[]>();

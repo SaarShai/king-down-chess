@@ -19,7 +19,7 @@ Each change is a named switch in `src/interface/play/bot-switch.ts`. A match kee
 
 - **`battle`:** In a short battle he is Focused on 70% of his turns, on 80% in The Open Gate and on all turns in At the Door. Ten points behind he is Focused on every turn, and twelve points behind he makes no slip. From his turn 16 he drives the king from a lead of two points. From turn 26 he offers his crown from two points behind. The start positions do not change.
 - **`easy`:** With the first army he is Focused for two turns. After that, on 60% of his quiet turns, a slip of his may cost more than before, up to a Rook. With powers and no cards it is 15% of his turns. So about once in a match he overlooks a Rook, a Beast or a smaller piece. He still looks closely at every take-back and every attack on his Queen, and a plain capture never awaits the piece that he moves. A dealt army of pieces needed no change.
-- **`hold`:** He plays one card in a match and keeps the others in his hand, unless he has no other move. Off for now: nobody has played a card match against it.
+- **`hold`:** He plays one card in a match and keeps the others in his hand, unless he has no other move. Off: see **Played by test players** below.
 
 Two scripted beginners measured it on the page's own Bot path. The range is 95%.
 
@@ -35,12 +35,18 @@ Two scripted beginners measured it on the page's own Bot path. The range is 95%.
 | Match with powers and cards | 25% (22 to 29) | 38% (34 to 43) | 30 to 40% |
 | Match with cards only | 29% (25 to 34) | 37% (33 to 42) | 30 to 40% |
 
+The last two rows were measured with `hold`. It is off, so those two matches stay as in the column **Before**.
+
 - **Take-backs:** In the first match he takes back a lost piece in 69% of cases, 76% before, and a lost Queen in 62 of 65. In the other three he had a better move, the same as before.
 - **Cards:** The goal is that a card match is not lost more often than the same match without cards. With cards only the scripts now lose 52%, from 66%. The same dealt armies without cards: 54%. With powers and cards they lose 54%, from 71%. Powers without cards: 61%. The number of his cards counts, not a few strong ones. With two cards, or without Strike, Mimic, Sky Lift, Hop and Firewall, the players lost a match with cards only about as often as before.
 - **Tried and dropped:** A Friendly who “looks away” on 40% of his turns gave 33%. But he took back only 60% of lost pieces, and the test players felt it as a gift. A Bot who overlooks a mate in one made matches with powers endless.
 - **Draws and matches without an end:** 1 to 3% of battles, from 4 to 14%. In card matches they rise from 4% to 7 to 10%.
 - **Length:** The median battle lasts 14 to 16 turns. A lost battle lasts 26 to 32, because the Bot starts behind.
-- **Limit:** Scripts are not people. Test it with beginners before **Ship**.
+- **Played by test players:** On 25 December, six software players, each in the part of a different person, played the battle, the first match and a match with powers and cards on a phone page. They saw only the screen.
+  - **Battle:** all six won. "Play again" 7 to 9 of 10. Three wrote that his first loss is served to them.
+  - **First match:** the four careful players won, the two careless ones were mated. "Play again" 5 to 7. Of 16 pieces that they won for nothing, 11 were already attacked a turn before; players read that as a present. Of his 13 costly slips, 5 came when he was already six points behind, and none in the match of the weakest player.
+  - **`hold` stays off:** three of the four who met it wrote about the three cards that he never played, even when he gave up. Two players met both Bots, without being told: both preferred the one who plays his hand. The marks alone do not decide: "play again" was 7.5 with `hold` and 7.0 without it, four matches each.
+- **Limit:** Scripts and software players are not people. Test it with beginners before **Ship**.
 
 **Replaces:** Friendly in every turn of [the first battle](#kd-2026-12-23-first-battle), and one Friendly for all matches in [the match end](#kd-2026-12-23-match-end). The crown offer of that entry stays for full matches.
 [Branch and tests](https://github.com/SaarShai/king-down-chess/blob/thousand/bot-steps/src/interface/play/bot-match.test.ts).

@@ -2681,7 +2681,7 @@ async function crownAnswered(own: number, at: number, again = false): Promise<bo
       board: boardHost, king: game.rules.kings[side]?.king, side, name: rivalName(), motion, sound,
       mode: symbols ? 'symbols' : boardStyle, onAccept: () => answer(true), onDecline: () => answer(false),
       // The one place for the pose of a Pixel king who offers his crown. Until it is drawn he uses the pose of a resignation.
-      pixelPose: phase => { if (board === view && square >= 0) { if (phase === 'hold') view?.crown?.(square, 'yield'); if (phase === 'clear') view?.setPosition(game.pos, game.context); } },
+      pixelPose: phase => { if (board === view && square >= 0) { if (phase === 'hold') view?.crown?.(square, 'yield'); if (phase === 'return') view?.crown?.(square, 'rise'); if (phase === 'clear') view?.setPosition(game.pos, game.context); } },
     });
     crownScreen = offer;
     if (again) offer.restore();
