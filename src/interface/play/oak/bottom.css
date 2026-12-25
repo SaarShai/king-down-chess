@@ -54,6 +54,7 @@
     /* Your clock stands beside your king; its words stand at its right, or at its left where the scroll ends. */
     & > .play-clock { --clock-w: var(--t-clock-w); --clock-h: var(--t-clock-h); left: var(--t-clock-x); right: auto; top: var(--t-clock-y); bottom: auto; }
     &[data-form=compact][data-layout=portrait] > .play-clock > .play-clock-cap { left: auto; right: calc(100% + 7px); white-space: nowrap; }
+    &[data-form=compact][data-layout=portrait]:has(> .play-own > .play-power) > .play-clock > .play-clock-cap:not(#_) { visibility: hidden; } /* your power stands there */
 
     /* A short notice stands on your wood for its two seconds, never on the pieces. */
     & > .play-toast { left: calc(var(--t-log-x) + var(--t-log-w) / 2); top: var(--t-log-y); bottom: auto; max-width: var(--t-log-w); z-index: 10; }
