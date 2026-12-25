@@ -53,6 +53,10 @@ export function boardGuide(dialog: HTMLDialogElement, view: Index) {
   }
   function layout() {
     if (!dialog.hasAttribute('data-index') || !screen.isConnected) return;
+    // A match gives each part its place (layout.ts): the caption on your scroll, the buttons where Undo and End turn stand.
+    const table = screen.hasAttribute('data-log'), at = screen.getBoundingClientRect(), side = (name: string) => parseFloat(screen.style.getPropertyValue(`--t-${name}`)) || 0;
+    const spot = (part: string) => new DOMRect(at.x + side(part + '-x'), at.y + side(part + '-y'), side(part + '-w'), side(part + '-h'));
+    caption.toggleAttribute('data-paper', table);
     const box = footer.getBoundingClientRect(), clock = screen.querySelector('.play-clock')?.getBoundingClientRect();
     place(actions, box);
     const line = reader.getBoundingClientRect();
@@ -76,16 +80,28 @@ export function boardGuide(dialog: HTMLDialogElement, view: Index) {
     place(caption, new DOMRect(box.x, start, Math.max(0, right - box.x), Math.max(0, end - start)));
     caption.toggleAttribute('data-small', end - start < 68);
     caption.toggleAttribute('data-spoken', alone);
+    if (table) {
+      const wait = spot('wait'), log = spot('log');
+      place(actions, wait);
+      for (const [node, part] of [[all, 'undo'], [done, 'end']] as const) {
+        const r = spot(part);
+        place(node, new DOMRect(r.x - wait.x, r.y - wait.y, r.width, r.height));
+        Object.assign(node.style, { position: 'absolute', gridColumn: 'auto' });
+      }
+      place(caption, new DOMRect(log.x, log.y, log.width, side('shut') - (screen.hasAttribute('data-stands') ? 10 : 0)));
+      caption.toggleAttribute('data-small', true); caption.toggleAttribute('data-spoken', false);
+    }
     const types = ['piece'];
     for (const { key, target } of tools) {
-      const rect = target.getBoundingClientRect();
+      // The name of a rival stands over the word of the power, so only the disc has a frame.
+      const rect = (table && target.closest('.play-opp') && target.querySelector('.play-power-coin') || target).getBoundingClientRect();
       key.hidden = !rect.width || !rect.height;
       if (key.hidden) continue;
       if (target.classList.contains('play-power') && !types.includes('power')) types.push('power');
       if (target.classList.contains('play-card') && !types.includes('card')) types.push('card');
       // The frame of a power stands clear of its name. Below your own there is only the room above the cards.
       const under = cards !== undefined && target.closest('.play-own') ? Math.max(-6, Math.min(0, rect.bottom + 1 - cards)) : 0;
-      if (target.classList.contains('play-power')) place(key, rect, -8, under); else place(key, rect);
+      if (target.classList.contains('play-power')) place(key, rect, table ? -2 : -8, under); else place(key, rect);
     }
     const last = types.pop();
     detail.textContent = 'Select a ' + (types.length ? types.join(', ') + ' or ' : '') + last + '.';

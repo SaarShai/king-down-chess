@@ -3767,13 +3767,14 @@ function turnWords(state: string | null) {
   return goal ? `${text.openingGoal} ${goal.textContent}` : state;
 }
 /** A card or a power that you can play now. */
-const hand = () => resources.some(res => res.side === player && res.card != null && res.key && !resourceLocked(res, cardUsed(draft.position.used, player, res.card)));
+const hand = () => resources.some(res => { const used = res.card != null && cardUsed(draft.position.used, player, res.card); return res.side === player && res.card != null && res.key && !used && !resourceLocked(res, used); });
 /** Where the words of a match stand (oak/table.css): one line alone stands on the middle line of End turn. Undo and End turn take their place as soon as the turn can end. */
 function placeWords() {
   if (!scroll) return;
   const waits = draft.length > 0 || !!draft.chain;
   const alone = !detail.querySelector('.play-narr-copy > :not(.play-headline), .online-status, .play-b');
-  screen.dataset.words = !scroll.looking && !ended && !choice.length && !arrangement && !draft.armed && !waits && alone ? 'turn' : scroll.looking || ended || choice.length || arrangement ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end'
+  const opens = !hand() && form !== 'wide' && !game.history.length && inspected == null && !shown && !!detail.querySelector('.play-goal');
+  screen.dataset.words = !scroll.looking && !ended && !choice.length && !arrangement && !draft.armed && !waits && alone ? 'turn' : scroll.looking || ended || choice.length || arrangement ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end' : opens && !waits ? 'open'
     : waits ? notice && notice !== boardNotice || shown || inspected != null && inspected !== draft.steps.at(-1)?.move.to || freeText() || onlineActive && detail.querySelector('.online-status') ? 'note' : 'none' : 'wait';
 }
 /** The small turn state of the B reader (design section 4, column "Turn state"). */
@@ -3858,7 +3859,7 @@ function readerModel(looking?: number): ReaderModel {
     } else {
       m.primary = [...notices, ...(active && active.subject.kind !== 'piece' ? [line('play-step', targetCue(active.subject.id, draft.armedMoves, draft.now, selected, player))] : []), ...(active && res.hint && selected == null && !notice && active.subject.kind !== 'piece' && !['Freeze', 'IceWall', 'Haste'].includes(active.subject.id) ? [line('play-first-step', res.hint)] : []), ...checks];
     }
-    m.secondary = [...(parts.owner ? [parts.owner] : []), parts.short, line('play-mark-line', '')];
+    m.secondary = [...(parts.owner && !scroll ? [parts.owner] : []), parts.short, line('play-mark-line', '')];
     // The selected power already shows its name and crest below the board.
     if (res === active && res.subject.kind === 'power' && !notice && m.primary[0]) {
       m.art = undefined;
@@ -3869,6 +3870,8 @@ function readerModel(looking?: number): ReaderModel {
     }
     // The card stands up in the hand and says its own name: the words say what it does, then what to press.
     if (scroll && active && res === active) { m.title = ''; if (selected == null && !notice) m.primary = [parts.short]; }
+    // A press that cannot work says why, under the name. The next press takes the words away.
+    if (scroll && res !== active) { m.headTools = []; m.primary = notices.length ? notices : m.primary; }
     if (scroll) m.state = '';
   } else if (draft.length) {
     m.state ||= text.ready;
@@ -3995,8 +3998,9 @@ function scrollTurns(): ScrollTurn[] {
     const after = history[i + 1]?.pos ?? game.pos, side = pos.turn as Color;
     if (!move.pass) {
       const words = moveWords(pos, move), actor = pos.board[move.from] || (move.drop ? piece(move.drop, side) : pos.board[move.to]);
-      parts = parts ? { ...parts, code: actor, words: `${parts.words}, ${words}` }
-        : { step: 0, own: side === player, who: side === player ? text.you : onlineActive ? 'Opponent' : rivalName(), code: actor, words };
+      // A card on an empty square has no figure of its own: the piece that moves with it, or the King who plays it.
+      parts = parts ? { ...parts, code: actor || parts.code, words: `${parts.words}, ${words}` }
+        : { step: 0, own: side === player, who: side === player ? text.you : onlineActive ? 'Opponent' : rivalName(), code: actor || piece(K, side), words };
     }
     if (!parts || after.turn === side && i + 1 < history.length) return;
     const mate = i + 1 === history.length && game.status === 'checkmate';
@@ -4014,12 +4018,14 @@ function ownBust() {
 }
 const pastVeil = el('div', 'past-veil');
 /** The grey glass over the past has a hole for each square of the move, as high as the figure that stands there. */
-function holes(action?: Pick<Move, 'from' | 'to' | 'captures'>) {
+function holes(action?: Pick<Move, 'from' | 'to' | 'captures'>, at?: ArrayLike<number>) {
   if (!action) { pastVeil.style.clipPath = ''; return; }
-  const box = screen.getBoundingClientRect();
-  const parts = [...new Set([action.from, action.to, ...action.captures])].map(square => {
-    const { left, top, width, height } = cells[square].getBoundingClientRect(), x = left - box.left, y = top - box.top - height * .18;
-    return `M${x} ${y}h${width}v${height * 1.18}h${-width}z`;
+  const box = screen.getBoundingClientRect(), open = new Set([action.from, action.to, ...action.captures]);
+  const parts = [...open].map(square => {
+    const { left, top, width: w, height: h } = cells[square].getBoundingClientRect(), x = left - box.left, y = top - box.top;
+    // The head of a figure stands above its square. Two holes never overlap: evenodd would close them there.
+    const head = at?.[square] && !open.has(square + (player ? -8 : 8)) ? `h${w * .26}v${-h * .18}h${w * .48}v${h * .18}h${w * .26}` : `h${w}`;
+    return `M${x} ${y}${head}v${h}h${-w}z`;
   });
   pastVeil.style.clipPath = `path(evenodd, "M0 0H${box.width}V${box.height}H0z${parts.join('')}")`;
 }
@@ -4033,7 +4039,7 @@ function makeScroll() {
       gameHelp?.close(); pointNote?.clear(); pulse('tick');
       board!.select(null); board!.setPosition(position, game.context);
       board!.mark(mergeMarks(stateMarks(game.context, position), resultMarks(position, action ? [action] : [])));
-      holes(action?.move);
+      holes(action?.move, position.board);
     },
     home: () => { if (board) { board.setPosition(ended ? game.pos : draft.position, game.context); drawMarks(); } },
     replay: () => replySteps.length && lookReady() && !draft.length ? replayReply : undefined,
@@ -4279,12 +4285,12 @@ function updateTurnSlip() {
   if (shown?.side === player && shown !== active && notice && (active || !draft.length || !onlineActive && shown.subject.kind === 'card')) {
     // With nothing else under way, the reader above already names the card: the slip gives only the reason.
     if (!active && !draft.length) {
-      if (lockedPage()) {
+      if (lockedPage() && !scroll) {
         closeCard ??= button('Close', { onPress: () => { if (shown) closeShown(shown); } });
         closeCard.classList.add('play-cancel-armed');
         closeCard.setAttribute('aria-label', 'Close ' + shown.name);
       }
-      controls.setSlip(gameWords(notice), '', lockedPage() ? closeCard : cancel);
+      controls.setSlip(gameWords(notice), '', lockedPage() && !scroll ? closeCard : cancel);
       return;
     }
     const title = active ? `${shown.name}. ${active.name} is armed` : stagedSlip(draft).title;
@@ -4848,7 +4854,8 @@ function showDecision(prompt: ReturnType<typeof confirmDialog>, source: HTMLElem
 function placeGuide(dialog: HTMLDialogElement, board: Element) {
   const place = () => {
     const rect = board.getBoundingClientRect();
-    const across = innerWidth - rect.right, under = innerHeight - rect.bottom;
+    const wood = parseFloat(board.closest<HTMLElement>('[data-log][data-layout=portrait]')?.style.getPropertyValue('--t-top') ?? '');
+    const across = innerWidth - rect.right, under = wood ? innerHeight - wood + 4 : innerHeight - rect.bottom;
     const side = across >= 300 && under < 268;
     dialog.toggleAttribute('data-beside', side);
     dialog.toggleAttribute('data-diagram', side ? across >= 380 && innerHeight >= 360 : under >= 285 && innerWidth >= 360);
