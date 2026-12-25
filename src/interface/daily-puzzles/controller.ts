@@ -63,21 +63,19 @@ export interface PuzzleRun {
 
 /** The links that open the Daily Puzzles, and the preview values of a set or one puzzle. */
 const LINK_KEYS = ['daily', 'puzzles', 'set', 'puzzle', 'id'];
-/** Leave the solved board visible briefly when there is no checkmate scene. */
-export const SOLVED_PAUSE_MS = 900;
+/** The checkmate and its explanation stay in view before the result covers them. A press goes on at once. */
+export const SOLVED_PAUSE_MS = 3000;
 
 /** Practice and Daily share the same scene. It signals both the last frame and a skip with puzzle-fall. */
 function afterLastSolve(reveal: () => void) {
   const screen = document.body.querySelector('.play-game');
-  // The full scene mounts, and marks the screen, on the next frame. Its skip button is there at once.
-  if (screen && (screen.hasAttribute('data-finale') || screen.querySelector('.first-skip'))) {
-    screen.addEventListener('puzzle-fall', reveal, { once: true });
-    return () => screen.removeEventListener('puzzle-fall', reveal);
-  }
+  let pause: ReturnType<typeof setTimeout> | undefined;
   const finish = () => { cancel(); reveal(); };
-  const pause = setTimeout(finish, SOLVED_PAUSE_MS);
-  function cancel() { clearTimeout(pause); screen?.removeEventListener('click', finish, true); }
-  screen?.addEventListener('click', finish, true);
+  const look = () => { pause = setTimeout(finish, SOLVED_PAUSE_MS); screen?.addEventListener('click', finish, true); };
+  function cancel() { clearTimeout(pause); screen?.removeEventListener('puzzle-fall', look); screen?.removeEventListener('click', finish, true); }
+  // The full scene mounts, and marks the screen, on the next frame. Its skip button is there at once.
+  if (screen && (screen.hasAttribute('data-finale') || screen.querySelector('.first-skip'))) screen.addEventListener('puzzle-fall', look, { once: true });
+  else look();
   return cancel;
 }
 

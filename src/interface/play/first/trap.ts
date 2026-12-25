@@ -125,7 +125,7 @@ export function trapScene(screen: HTMLElement, move: Move, why: string, cost: bo
     retry() {
       detach?.();
       screen.dataset.trap = 'retry';
-      label.classList.remove('play-toast');
+      label.classList.remove('play-toast'); fitPaper(words.parentElement);
       if (!icon.contains(undo)) icon.replaceChildren(undo);
       if (shot && empty && spent) {
         // Leave a scar only on an empty square. Never cover a piece or suggest a new move.

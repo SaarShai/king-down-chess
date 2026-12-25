@@ -76,7 +76,7 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, line: numbe
       hand: cards ? box(left, below, w, handH) : none, ...finishBoxes(left, below + (cards ? handH + gap : 0), w, nextMin) };
   } else {
     const handH = cards ? handMin : 0;
-    mine = { bust: box(left + 12, y - 70, 112, 112), power: box(W - left - 188, y - 52, 136, 48), guide: box(left + w - 44, y - 50, 44, 44), log: box(left + 6, y, w - 12, shut + log),
+    mine = { bust: box(left + 12, y - 70, 112, 112), power: box(W - left - 206, y - 52, 154, 48), guide: box(left + w - 44, y - 50, 44, 44), log: box(left + 6, y, w - 12, shut + log),
       hand: cards ? box(left, below, w, handH) : none, ...finishBoxes(left, below + (cards ? handH + gap : 0), w, nextMin) };
   }
   const t: Table = { top, open: stands ? 0 : Math.max(shut + 2 * row, (cards && !broad ? mine.wait.y - gap : H - foot) - mine.log.y), stands, shut, row, ...seat, ...mine, ...firstWords(mine, compact) };
