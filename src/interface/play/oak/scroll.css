@@ -49,7 +49,7 @@
 .match-scroll[data-open] :is(.scroll-newer, .scroll-replay:not([hidden])), .play-game[data-stands] :is(.scroll-newer, .scroll-replay:not([hidden])) { display: grid; }
 .match-scroll[data-open] .scroll-number, .play-game[data-stands] .scroll-number { display: block; }
 .match-scroll[data-empty] :is(.scroll-step, .scroll-toggle, .scroll-number) { visibility: hidden; }
-.match-scroll[data-empty] { cursor: default; } .play-game .match-scroll[data-empty] .scroll-mine { display: flex; margin-inline-start: -44px; }
+.match-scroll[data-empty] { cursor: default; & .scroll-toggle { display: none; } & .scroll-none { white-space: nowrap; } } .play-game .match-scroll[data-empty] .scroll-mine { display: flex; margin-inline-start: -44px; }
 .play-game[data-form=wide] .foe-scroll { display: none; }
 .play-game[data-stands] {
   & .scroll-toggle { display: none; } & .match-scroll, & .foe-scroll { cursor: default; } & .match-scroll[data-new]::before { background: var(--paper-1); }

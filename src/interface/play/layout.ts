@@ -56,8 +56,8 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, line: numbe
   const high = table + (broad ? 0 : log), top = H - high, sky = Math.round(spare * .6), boardY = sky + above, y = top + lead + line, below = y + shut + (broad ? 0 : log) + gap;
   // On a small phone the rival stands beside his scroll, so that his face is not behind it.
   const foeW = broad ? 284 : w - (compact ? 104 : 12), foeX = broad ? Math.round((W - foeW) / 2) + 1 : compact ? left + 4 : (W - foeW) / 2, nameX = compact ? left + 47 : broad ? foeX - 6 : left + 54;
-  const seat = { menu: box(left, sky + (compact ? 1 : broad ? 8 : 14), 44, 44), name: box(nameX, sky + (compact ? 1 : broad ? 6 : 14), broad ? 300 : W - nameX - (compact ? 100 : 130), 44),
-    cards: box(broad ? foeX + foeW + 14 : W - left - (compact ? 122 : 160), sky + (compact ? 0 : broad ? 58 : 28), 44, 44), face: compact ? box(W - left - 104, sky + 2, 112, head + shut) : box(W - left - 112 - (broad ? 0 : 8), sky + 2, 112, 112), foe: box(foeX, sky + head, foeW, shut) };
+  const seat = { menu: box(left, sky + (compact ? 1 : broad ? 8 : 14), 44, 44), name: box(nameX, sky + (compact ? 1 : broad ? 6 : 14), broad ? 300 : W - nameX - (compact ? cards ? 134 : 100 : 130), 44),
+    cards: box(broad ? foeX + foeW + 14 : W - left - (compact ? 122 : 146), sky + (compact ? 0 : broad ? 58 : 28), 44, 44), face: compact ? box(W - left - 104, sky + 2, 112, head + shut) : box(W - left - 112 - (broad ? 0 : 8), sky + 2, 112, 112), foe: box(foeX, sky + head, foeW, shut) };
   let mine;
   if (broad) {
     const side = Math.min(300, w * .35), logW = w - side - 28;
@@ -87,7 +87,7 @@ function matchRail(x: number, w: number, H: number, setup: Setup, line: number):
   }
   const power = setup === 'powers' || setup === 'both' ? 50 : 0, seatY = 6, foeY = seatY + 46, y = foeY + 42, below = y + 43, end = H - 8 - 48;
   const handH = cards ? Math.min(118, end - 6 - below) : 0, free = cards ? end : Math.min(end, below), room = cards ? 48 : Math.min(110, H - 8 - free);
-  return { top: 0, open: H - 8 - y - (cards ? 54 : 0), stands: false, shut: 38, row: 27, menu: box(x, seatY, 44, 44), name: box(x + 50, seatY, w - 160, 44), cards: box(x + w - 122, seatY, 44, 44), face: box(x + w - 104, seatY, 112, 84), foe: box(x + 4, foeY, w - 104, 38),
+  return { top: 0, open: H - 8 - y - (cards ? 54 : 0), stands: false, shut: 38, row: 27, menu: box(x, seatY, 44, 44), name: box(x + 50, seatY, w - (cards ? 176 : 160), 44), cards: box(x + w - 122, seatY, 44, 44), face: box(x + w - 104, seatY, 112, 84), foe: box(x + 4, foeY, w - 104, 38),
     bust: none, power: power ? box(x + w - 94, y - 3, 44, 44) : none, guide: box(x + w - 44, y - 3, 44, 44), log: box(x + 4, y, w - 56 - power, 38), hand: cards ? box(x, end - 6 - handH, w, handH) : none, ...finishBoxes(x, free, w, room) };
 }
 

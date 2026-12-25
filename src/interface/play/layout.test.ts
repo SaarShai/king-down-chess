@@ -168,7 +168,7 @@ it('gives the empty player row of a Daily to the board when only the rival has a
 });
 
 // The table of a match: the rival's things above the board, yours below it or beside it (the owner's choice, 25 December).
-const matchSizes = [[390, 844], [360, 640], [375, 553], [718, 937], [768, 1024], [1280, 800], [1440, 900], [844, 390]] as const;
+const matchSizes = [[390, 844], [360, 640], [320, 568], [375, 553], [718, 937], [768, 1024], [1280, 800], [1440, 900], [844, 390]] as const;
 const setups = ['pieces', 'powers', 'cards', 'both'] as const;
 const over = (a: Box, b: Box) => Math.min(a.x + a.w, b.x + b.w) > Math.max(a.x, b.x) && Math.min(a.y + a.h, b.y + b.h) > Math.max(a.y, b.y);
 const inside = (a: Box, b: Box) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w + 1 && a.y + a.h <= b.y + b.h + 1;
@@ -184,6 +184,7 @@ it.each(matchSizes)('gives each part of a match its own place at %s by %s', (w, 
     mine.forEach(([a, one], i) => mine.slice(i + 1).forEach(([b, two]) => expect(over(one, two), `${name}: ${a} and ${b}`).toBe(false)));
     expect(hand.h > 0, name).toBe(setup === 'cards' || setup === 'both');
     expect(over(undo, end), name).toBe(false);
+    if (hand.h && l.form === 'compact') expect(over(rival, cards), name).toBe(false); // his name ends where his cards begin
     for (const box of [undo, end]) expect(inside(box, wait), name).toBe(true);
     for (const box of [menu, guide, undo, end]) expect(Math.min(box.w, box.h), `${name}: ${JSON.stringify(box)}`).toBeGreaterThanOrEqual(44);
     if (l.kind === 'rail') for (const [part, box] of mine) expect(box.x, `${name}: ${part}`).toBeGreaterThanOrEqual(l.boardX + l.board);

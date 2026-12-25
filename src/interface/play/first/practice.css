@@ -39,6 +39,8 @@
 .first-chain img { width: 85%; height: 96%; object-fit: contain; }
 .play-game[data-seal]:is([data-finale], [data-guide-index]) .first-chain { visibility: hidden; }
 @media (max-height: 355px) { .play-game[data-seal] .first-chain { display: none; } }
+/* A short phone: the drawing stands just above End turn, so that the words over it stay free. */
+@media (max-width: 400px) and (max-height: 600px) { .play-game[data-seal][data-layout=portrait] .first-chain:not(.finish-cast) { top: calc(var(--turn-top, var(--commit-y)) - var(--diameter) - 18px); } }
 /* A narrow phone, and an iPhone SE in Safari: the scene shows the piece already, so the title gets its room. */
 @media (max-width: 360px), (max-width: 400px) and (max-height: 575px) {
   .play-game[data-seal] .play-opp { gap: 4px; }

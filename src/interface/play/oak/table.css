@@ -27,6 +27,9 @@
     @media (max-width: 575px) { &[data-form=tall] .play-opponent-group > strong > .play-opponent-name { font-size: min(1.2rem, 20px); } }
     /* Name, power, cards and crown stand free of each other on a phone. */
     @media (max-width: 420px) { & .play-opponent-group .play-power-copy small { font-size: min(.95rem, 15px); } &[data-form=tall] .play-opponent-group:has(> .play-power) > strong > .play-opponent-name { font-size: min(1.125rem, 18px); } }
+    @media (max-width: 370px) { &[data-form=tall] .play-opponent-group .play-power-copy :is([data-button-label], small) { font-size: min(.875rem, 14px); } }
+    /* The smallest phone: name over name, and his medal says the power. */
+    @media (max-width: 340px) { &[data-form=compact] .play-opponent-group:has(> .play-rival-cards):has(> .play-power) { & > strong { justify-content: center; & > .play-opponent-name { white-space: normal; } } & .play-power-copy { display: none; } } }
     & .play-opponent-group > strong > .opponent-clock { margin: 0; }
     & .play-opponent-group:has(> .play-power) > strong { left: calc(var(--t-name-x) + 52px); width: calc(var(--t-name-w) - 52px); justify-content: start; & > .opponent-clock { display: none; } }
     & .play-opponent-group > .play-power { position: absolute; left: var(--t-name-x); top: var(--t-name-y); width: auto; height: 44px; min-height: 0; margin: 0; padding: 0; gap: 8px; display: flex; align-items: end; align-self: start; pointer-events: auto; overflow: visible; }
