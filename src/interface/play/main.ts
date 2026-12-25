@@ -1484,7 +1484,8 @@ function endOpening(hold = false) {
     generation++; endEntry(); board?.dispose(); board = undefined; screen.remove();
     document.body.dataset.page = 'home';
   }
-  if (opened && shell.route.place !== 'play') shell.go({ place: 'play' }, false, true);
+  // Home is the place again: while the route still said Daily, the next press on Daily went nowhere.
+  if (opened && (shell.route.place !== 'play' || shell.route.practice && !hold)) shell.go({ place: 'play' }, false, true);
   if (hold) heldLink = afterSheets(shell.settled, () => {
     heldLink = undefined;
     if (document.body.dataset.page !== 'home' || shell.route.place !== 'play' || starting || gauntletRun) return;

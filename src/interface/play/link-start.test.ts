@@ -105,6 +105,17 @@ it.each([0, 1, 2])('keeps Home whole for Settings, and opens the scene when the 
   expect(p.at.homeView).toBeUndefined();
 });
 
+it.each([['another button', false, { place: 'play' }], ['Settings', true, { place: 'play', practice: 'daily' }]] as const)('gives the place of a Daily puzzle that still loads back to Home: %s', async (_, sheet, route) => {
+  // The board code still loads when the player presses Daily again. The route said Daily, so that press and each later one did nothing.
+  const p = page();
+  Object.assign(p.at, { openingPractice: { close() {} } }); p.at.shell.route = { place: 'play', practice: 'daily' };
+  void p.real.playPuzzle({ game: p.puzzle, prompt: 'Checkmate in one.', boss: soft });
+  if (sheet) p.taps.Settings(); else p.real.homeTap({ target: { closest: () => p.button } });
+  expect({ puzzle: p.at.gauntletActive, route: p.at.shell.route }).toEqual({ puzzle: false, route });
+  p.boardCode.open(); await settle();
+  expect(p.at.document.body.dataset.page).toBe('home');
+});
+
 it('leaves the loading board alone when the player taps the busy PLAY again', async () => {
   const p = page(), busy = node({ matches: () => false, getAttribute: (name: string) => name === 'aria-disabled' ? 'true' : null });
   void p.real.openTry(soft);
