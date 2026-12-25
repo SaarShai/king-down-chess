@@ -20,7 +20,7 @@ export function crownPath(x: number, y: number, count: number, room = 9): Pose[]
 export function crownFlight(x: number, y: number, room = 9): Pose[] {
   const hop = [0, 0, 0, 2, -3, -3, -5, -5, -4].map(up => Math.max(up, -room)), top = hop.at(-1)!, FLY = 14;
   return [...hop.map(up => ({ x, y: y + up })),
-    ...Array.from({ length: FLY }, (_, i) => { const k = (i + 1) / FLY; return { x: Math.round(x * (1 - k ** .8)), y: Math.round((y + top) * (1 - k ** 1.7)) }; }),
+    ...Array.from({ length: FLY }, (_, i) => { const k = (i + 1) / FLY; return { x: Math.round(x * (1 - k ** .8)) + 0, y: Math.round((y + top) * (1 - k ** 1.7)) + 0 }; }),
     ...[-7, -9, -7, -4, 0, -2, -2, 0].map(up => ({ x: 0, y: up }))];
 }
 /** A drawn star that flashes once on whole art pixels: here the crown leaves, here it lies now. */

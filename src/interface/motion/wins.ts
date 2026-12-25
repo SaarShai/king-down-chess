@@ -55,7 +55,7 @@ function shot(on: Scene, strip: Element): void {
     on.toss('motion-arrow', 9, 5, middle(archer), middle(queen), 30, 9, arrow => {
       arrow.remove(); on.star(middle(queen));
       on.move(queen, [{ x: 4 }, { x: 5, y: 1 }, { x: 3, y: 1 }, { x: 1 }]);
-      on.toss('motion-crown-tiny', 13, 9, head(queen), head(archer), 34, 13, crown => {
+      on.toss('motion-crown-tiny', 13, 9, head(queen), head(archer), 22, 13, crown => {
         on.move(archer, [{ y: 2 }, { y: 1 }]); on.move(crown, [{ y: 2 }, { y: -3 }, { y: -2 }, { y: 0 }]);
         on.star({ x: head(archer).x + 6 * u, y: head(archer).y - 2 * u }, 4 * STEP);
       });

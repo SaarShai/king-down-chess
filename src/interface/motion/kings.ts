@@ -238,7 +238,7 @@ let danger: number | undefined, fate: { how: 'loss' | 'draw'; square?: number; s
 /** Before the page takes your king away: where he sat, and the square on which he fell. */
 function ended({ result, how }: DramaEvents['matchEnd']): void {
   const bust = kingOf(true)?.bust;
-  fate = result === 'win' ? undefined : { how: result, square: how === 'checkmate' ? danger : undefined, seat: bust && { src: bust.src, box: bust.getBoundingClientRect() } };
+  fate = result === 'win' ? undefined : { how: result, square: how === 'checkmate' ? danger : undefined, seat: how !== 'checkmate' && bust ? { src: bust.src, box: bust.getBoundingClientRect() } : undefined };
   stop();
 }
 /** With the verdict: your crown goes to the rival, who is glad of it, and your king goes down behind the table. A draw: the rival nods. */
@@ -251,7 +251,8 @@ export function fateOfKings(): void {
     const { box } = seat, out = table.getBoundingClientRect(), him = part('motion-king'), picture = new Image(), goes = begin();
     picture.src = seat.src.replace(/(?<!-bare)\.webp$/, '-bare.webp'); him.append(picture); table.append(him); nodes.add(him);
     Object.assign(him.style, { left: `${box.left - out.left}px`, top: `${box.top - out.top}px`, width: `${box.width}px`, height: `${box.height}px` });
-    poses(him, [1, 3, 3, 3, 3, 3, 12, 26, 44].map(y => ({ y, cut: [0, -9, y, -9] })), { beat: STEP, done: () => { goes(); him.remove(); nodes.delete(him); } });
+    // On a phone the verdict stands where he sat: he goes at once.
+    poses(him, (table.dataset.form === 'compact' ? [3, 16, 40] : [1, 3, 3, 3, 3, 3, 12, 26, 44]).map(y => ({ y, cut: [0, -9, y, -9] })), { beat: STEP, done: () => { goes(); him.remove(); nodes.delete(him); } });
   }
   if (!rival || !square && !seat) return;
   const crown = part('motion-crown'), HIGH = 21, from = square ? spot(square, .1) : { x: seat!.box.left + seat!.box.width / 2, y: seat!.box.top + HIGH / 2 * unit() };
