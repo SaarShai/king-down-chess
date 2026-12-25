@@ -39,6 +39,8 @@
     & .play-power-notches { display: none; } /* the words count the uses */
     & .play-opponent-group > .play-rival-cards { position: absolute; left: var(--t-cards-x); top: var(--t-cards-y); margin: 0; pointer-events: auto; }
     & .play-power-copy { width: auto; display: flex; align-items: baseline; gap: 6px; text-align: left; & [data-button-label] { font-size: min(1rem, 18px); line-height: 1.2; white-space: nowrap; } & small { font-size: min(.95rem, 17px); line-height: 1.2; white-space: nowrap; margin: 0; } }
+    /* Paper draws the beaten king at the end of a match: he keeps the place of the rival. */
+    & > .play-opp > .crown-bust { left: var(--t-face-x); top: var(--t-face-y); bottom: auto; translate: none; width: var(--t-face-w); height: var(--t-face-h); aspect-ratio: auto; z-index: 0; & img { height: auto; } }
     & .rival-seat { --size: var(--t-face-w); left: calc(var(--t-face-x) - var(--size) * .64); top: calc(var(--t-face-y) - var(--size) * .3); bottom: auto; right: auto; translate: none; --cut: calc(var(--t-face-w) - var(--t-face-h)); }
     &[data-form=tall] .rival-bust, &[data-form=wide] .rival-bust { mask: none; }
     & .play-seat-ring { border-image: none; background: none; &::before, &::after { content: none; } }
