@@ -19,6 +19,6 @@ export function moveWords(before: Position, move: Move): string {
   if (move.shove) return `${piece} pushes ${nameOf(before.board[move.shove.from])} to ${sqName(move.shove.to)}`;
   if (move.swap) return `${piece} swaps with ${nameOf(before.board[move.to])}`;
   const promo = move.promo ? `, now a ${pieces[move.promo].name}` : '';
-  if (move.captures.length) return `${piece} ${move.from === move.to && typeOf(before.board[move.from]) !== K ? 'shoots' : 'captures'} ${move.captures.length > 1 ? move.captures.length : nameOf(before.board[move.captures[0]])}${promo}`;
+  if (move.captures.length) return `${piece} ${move.from === move.to && typeOf(before.board[move.from]) !== K ? 'shoots' : 'captures'} ${move.captures.length > 1 ? move.captures.length : nameOf(before.board[move.captures[0]])}${move.selfRemove ? ' and dies' : ''}${promo}`;
   return `${piece} to ${to}${promo}`;
 }
