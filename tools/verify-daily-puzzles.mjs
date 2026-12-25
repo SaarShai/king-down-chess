@@ -17,7 +17,7 @@
 //   5. The phone's text at 150%: at 390x844 and 375x667 the paper shows its whole goal, and the Start folio fits; at 375x667 the
 //      Chronicle fits with both actions in view.
 //   6. WebKit at 390x844: puzzle 1, the Chronicle, and a 1200x630 share PNG (download and copy) with the status line.
-//   7. The board code loads (held by the check): Home stays in view under the strip. Back, or New game on this Home,
+//   7. The board code loads (held by the check): Home stays in view under the strip. Back, or the Friend door of this Home,
 //      leaves the puzzle: no puzzle and no normal game opens or saves later.
 //   8. 375x667 with the phone's text at 150% by text-size-adjust only (mobile Chromium): each prompt, a reason and each solution
 //      is whole on the paper, and no message goes over the next board. The puzzle menu has no Resign (step 3).
@@ -35,6 +35,7 @@
 // PLAYABLE_BROWSER=webkit runs steps 1 to 5 in WebKit; the clipboard text is then read in Chromium only.
 // PLAYABLE_SOFTWARE_GL=1 makes Chromium draw WebGL in software, as on the CI runner.
 // Every browser is silent (lib/silent.mjs).
+import { startBotMatch } from './lib/screen-names.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -578,9 +579,7 @@ try {
   {
     const { context, page } = await open({ width: 390, height: 844 }, at(0), { phone: true });
     await page.goto(`${origin}/`);
-    await page.locator('.home-hero-new').click();
-    // Play opens New Game; Start game there starts the solo game.
-    await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
+    await startBotMatch(page);
     await gameReady(page);
     await move(page, 'e2', 'e4');
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.moves?.length > 0);
@@ -739,7 +738,7 @@ try {
   // the player goes on with Back or with a button of Home. Neither may open the puzzle or a normal game later.
   for (const [way, link, leave] of [
     ['Back', '/', page => page.goBack()],
-    ['New game', '/?daily=1', page => page.getByRole('button', { name: 'New game', exact: true }).click()],
+    ['Play a friend', '/?daily=1', page => page.getByRole('button', { name: 'Play a friend', exact: true }).click()],
   ]) {
     const { context, page } = await open({ width: 375, height: 667 }, at(0));
     let release, held = 0;
@@ -763,7 +762,7 @@ try {
     await page.waitForTimeout(2500);
     const after = await page.evaluate(() => ({ page: document.body.dataset.page, hud: !!document.querySelector('.kd-gauntlet-hud'), board: !!document.querySelector('.play-game'), search: location.search }));
     assert.deepEqual(after, { page: 'home', hud: false, board: false, search: '' }, `${way} in the board load: ${JSON.stringify(after)}`);
-    if (way === 'New game') await page.locator('dialog.new-game-panel[open]').waitFor();
+    if (way === 'Play a friend') await page.locator('dialog.new-game-panel[open]').waitFor();
     const stray = (await writes(page)).filter(w => ['kingdown.save', 'kingdown.sync'].includes(w.key));
     assert.deepEqual(stray, [], `${way} in the board load writes no kingdown.save and no kingdown.sync`);
     note(`375x667: ${way} while the board code loads (the board code held) leaves the puzzle; no puzzle and no normal game opens later, no kingdown.save or kingdown.sync write`);

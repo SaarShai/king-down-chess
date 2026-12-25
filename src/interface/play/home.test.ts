@@ -51,8 +51,8 @@ it('the preview card is the Continue button: its name says the action, the oppon
 });
 
 it('the wide preview follows the player setting and keeps symbols for small multi-game boards', () => {
-  expect(source).toContain('wide && art.figures');
-  expect(source).toContain('miniBoard(preview, art.symbol, rest)');
+  // A square of the small board is 11 pixels: symbols read there, figures do not.
+  expect(source).toContain('miniBoard(preview, art.symbol)');
   expect(source).not.toMatch(/art\.figure\(|mini-painted/);
   expect(css).not.toMatch(/mini-painted/);
 });
@@ -67,10 +67,9 @@ it('keeps Daily Puzzles and Gauntlet in the utilities and the signed-in games in
   expect(source).toMatch(/gauntletBtn\.hidden = !gauntletEnabled\(\)/);
   expect(source).not.toContain('home-guide-btn');
   expect(source).toContain('home-strip');
-  expect(source).toContain('const newGame = button(text.newGame, {');
   // The door to New game keeps its name; the match that Play starts is only in the description of Play.
   expect(source).not.toContain('home-match');
-  expect(source).toContain("quick.setAttribute('aria-description', detail)");
+  expect(source).toContain("quick.setAttribute('aria-description', playDetail(");
   expect(source).not.toContain('home-summary');
   const menus = readFileSync(new URL('./menus.ts', import.meta.url), 'utf8');
   expect(menus).not.toMatch(/settings-learn|Field Guide/);
@@ -241,7 +240,7 @@ it('Home offers Sign in beside Settings only to a signed-out player of a build w
 });
 
 it('keeps the full Home and its Practice button under a status note', () => {
-  expect(source).toContain('const cover = !hasGame && !rows.length && !offer;');
+  expect(source).toContain('cover = !waits && !listed && !offer;');
 });
 
 it('keeps the top buttons of Home clear in the Home Screen app of an iPhone, where iOS fades the top of a page that scrolls', () => {

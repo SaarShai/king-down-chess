@@ -33,7 +33,7 @@ await withReleaseSite(origin, async url => {
         await picture('1-home');
         ok('Settings opens', await driver.openSettings());
         await picture('3-settings');
-        ok('Sign in from Settings opens the choices', await driver.openSignIn());
+        ok('Sign in from Settings offers Google', await driver.openSignIn());
         ok('no Facebook without ?facebook=1', !await driver.hasFacebook());
         await picture('2-signin');
         ok('Not now returns to Settings', await driver.closeSignIn());
@@ -50,13 +50,16 @@ await withReleaseSite(origin, async url => {
         await driver.openHome();
         ok('the first Play opens the exercise on a board of 64 squares, with Skip', await driver.openFirstExercise());
         ok('Skip opens the match on a board of 64 squares', await driver.skipToMatch());
-        ok('Guide opens from the board and closes', await driver.openBoardGuide());
+        ok('Guide opens from the menu of the match and closes', await driver.openBoardGuide());
         ok('Menu offers Piece names before a move', await driver.openMenu(true));
         await page.keyboard.press('Escape');
         ok('e2 to e4 moves the pawn', await driver.movePawn());
         await picture('6-game');
         ok('Menu keeps Home and Resign while a move is staged', await driver.openMenu(false));
         await picture('7-menu');
+        await page.keyboard.press('Escape');
+        ok('End turn brings a move of the Bot', await driver.endTurn());
+        await picture('8-reply');
         const pageErrors = errors.filter(message => message.startsWith('pageerror:'));
         assertNoErrors(pageErrors);
         ok('no page errors', true);

@@ -185,7 +185,8 @@ it('dev-gates power-user New Game customizers behind ?custom=1 and hides Vibrati
   expect(supportsVibration()).toBe(false);
   const setup = source('play/setup-table.ts');
   expect(setup).toContain('const custom = customSetupEnabled();');
-  expect(setup).toContain('const staticSeat = friend;');
+  // Without Powers every king plays the same, so there is nothing to choose.
+  expect(setup).toContain('const staticSeat = friend || !hasPowers(draft.setup);');
   const menus = source('play/menus.ts');
   expect(menus).toContain("if (name === 'vibration' && !supportsVibration()) row.hidden = true;");
 });

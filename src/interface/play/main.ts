@@ -1224,7 +1224,7 @@ function home(newArmy = false) {
   // Continue: the stored game, or the game in memory when its last write failed (decisions 3, 5 and 8).
   const saved = readStored(), memory = inMemory();
   const resume = memory ? { game, draft, level: ownLevel(), player } : saved.resume ? { ...saved.resume, level: levelOf(saved.save!.skill) } : null;
-  if (resume) level = resume.level; // the level of the next game starts at the saved game's level; it is written only when a new game starts
+  if (resume && enteringHome) level = resume.level; // the level of the next game starts at the saved game's level; it is written only when a new game starts. A refresh keeps the level that the player has just chosen
   next = firstArmy(newArmy ? createDraft(accepted()) : changeDraft(next, accepted()), !resume && taughtArmy(saved));
   const copy = saved.kind === 'kept' ? keepCopy(saved.raw) : null;
   const status = memory ? `${text.cannotSave} Keep this tab open.`
@@ -1251,6 +1251,8 @@ function home(newArmy = false) {
     onContinue: source => resumeGame(source, memory),
     onChange: source => openNewGame(source, { opponent: 'computer' }),
     onNewGame: source => openNewGame(source, { opponent: 'computer' }),
+    // Home holds the choices of the next match and hands each change back.
+    onSetup: draft => { next = draft; beforeTry = null; ({ setup, level, sideChoice, options } = draft); store(GAME_KEY, setup); store(OPTIONS_KEY, JSON.stringify(options)); },
     onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup }),
     onSeal: openSeal,
     onGuide: () => shell.settled(() => shell.go({ place: 'guide' })),
@@ -1284,7 +1286,11 @@ function quickBot(source: HTMLButtonElement, fromLearn = false) {
   shell.settled(() => {
     if (shell.route.place !== 'play' || !source.isConnected || starting || document.querySelector('dialog[open]')) return;
     // Never replace a save or discard a setup restored from sign-in in a shortcut.
-    if (replacement() || sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
+    if (sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
+    if (replacement()) {
+      const ask = confirmDialog({ title: text.newTitle, consequence: `Your saved game against ${savedRival()} ends.`, action: 'Start a new game', cancel: text.keepGame, fallback: source, onConfirm: () => { next = quickDraft(next); void start(undefined, source, next, { quick: true }); } });
+      ask.element.addEventListener('close', () => ask.element.remove()); root.append(ask.element); ask.open(source); return;
+    }
     const opens = playOpens(!fromLearn && newcomer(readStored()), openingAtPlay());
     if (typeof opens === 'number') { setButtonState(source, { busy: true }); void openSeal(opens, 'play'); return; }
     if (opens === 'battle') { startBattle(source); return; }
@@ -1888,7 +1894,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (run) scroll!.foe.append(run);
   watchMatch(screen);
   if (scroll) opponent.append(scroll.foe);
-  screen.append(opponent, boardBox, ...scroll && !gauntletPrompt ? pastVeil : [], reader, mine, controls.element, ...clockNode ? [clockNode] : [], ...scroll ? [scroll.element] : [], ...onTable() ? [footLine] : [], resignDialog.element);
+  screen.append(opponent, boardBox, ...scroll && !gauntletPrompt ? pastVeil : [], reader, mine, controls.element, ...clockNode ? [clockNode] : [], ...scroll ? [scroll.element] : [], ...onTable() ? [footLine] : [], ...scroll && 'foot' in scroll ? [scroll.foot] : [], resignDialog.element);
   pointNote?.clear();
   pointNote = pointRule(screen, grid, describePoint);
   screen.prepend(el('span', 'play-wordmark', text.title));
@@ -3973,7 +3979,7 @@ function readerModel(looking?: number): ReaderModel {
     if (looking != null) describeSwap(parts.short, looking);
     if (enemy) m.title = (colorOf(code) ? 'Black ' : 'White ') + m.title;
     m.title += ' on ' + sqName(square!);
-    if (enemy && onTable()) { m.art = pieceImage(code); m.headTools = [clipSign(pieces[typeOf(code)].name, () => { void openClip(pieceTopic(code), cells[square!], square!); })]; }
+    if (enemy && onTable()) { m.named = true; m.art = pieceImage(code); m.headTools = [clipSign(pieces[typeOf(code)].name, () => { void openClip(pieceTopic(code), cells[square!], square!); })]; }
     if (enemy && !onlineActive) parts.short.textContent = enemyRule(game.context, draft.position, square!, parts.short.textContent ?? '');
     m.secondary = [parts.short];
     return m;
@@ -4068,7 +4074,7 @@ function readerModel(looking?: number): ReaderModel {
     else if (blocked && (!notice || notice === text.noMoves)) parts.short.textContent = why;
     else m.primary = [...notices, ...checks];
     m.secondary = [parts.short];
-    if (onTable()) { m.art = pieceImage(code); m.headTools = [clipSign(pieces[typeOf(code)].name, () => { void openClip(pieceTopic(code), cells[square!], square!); })]; }
+    if (onTable()) { m.named = true; m.art = pieceImage(code); m.headTools = [clipSign(pieces[typeOf(code)].name, () => { void openClip(pieceTopic(code), cells[square!], square!); })]; }
   } else if (ended) {
     m.title = gauntletPrompt ? resultCause : 'Checkmate.'; // the checkmate hold, also when an online game has no draft; a result card has its own words
     if (gauntletPrompt && puzzleCheer) m.secondary = [line('play-instruction', puzzleCheer)]; // a solved Daily Puzzle: its explanation
@@ -4210,6 +4216,8 @@ function makeScroll() {
     turns: scrollTurns,
     figure: code => image(code, pieceView !== 'symbols'),
     ready: lookReady,
+    busy: () => !!playingAction || boardReplay.running,
+    free: () => !thinking && !draft.length && !draft.chain && !draft.armed,
     show: step => {
       const { position, action } = recording(game).frame(step);
       gameHelp?.close(); pointNote?.clear(); pulse('tick');
@@ -4614,7 +4622,6 @@ function layout() {
     screen.toggleAttribute('data-stands', stands);
     for (const [part, box] of Object.entries(boxes)) for (const [side, value] of Object.entries(box)) screen.style.setProperty(`--t-${part}-${side}`, `${value}px`);
     for (const [name, value] of Object.entries({ open, top, shut, row })) screen.style.setProperty(`--t-${name}`, `${value}px`);
-    scroll?.stand(stands);
     // A low window, or a hand: the paper of a puzzle has one line, and grows over the hand when it has more to say.
     screen.toggleAttribute('data-thin', boxes.log.h < 84);
     screen.toggleAttribute('data-disc', boxes.power.w < 100); // no room for the name of your power

@@ -1,27 +1,31 @@
 import assert from 'node:assert/strict';
 import { minTarget, noSidewaysScroll, trapErrors, assertNoErrors } from './checks.mjs';
+import { choice, closeChoice, CUSTOM_NEW_GAME, home, NEW_MATCH, openCustomSetup, panel, pickKing, pickLevel, plate, play, RESUME, RETURNING, showSetup, tile, turn } from './screen-names.mjs';
 
-// New game opens setup. Play starts immediately.
-export const newGame = page => page.locator('.play-home:not(.shell-departing) :is(.home-hero-new, .home-side-new)');
-export const setupTable = page => page.locator('dialog.new-game-panel[open]');
-/** Check that the Friend shortcut opens setup with the right opponent. */
+// Home holds the choices of a match against the Bot. The sheet is for a match with a friend, and for ?custom=1.
+export const setupTable = panel;
+/** Beside a saved match it is New match, which shows the choices on Home. With ?custom=1 it opens the sheet. */
+export const newGame = page => home(page).locator(CUSTOM_NEW_GAME).locator('visible=true').first();
+/** Check that the Friend door opens the sheet of a match with a friend. */
 export async function openFriendSetup(page) {
   await page.getByRole('button', { name: 'Play a friend', exact: true }).click();
-  await setupTable(page).getByRole('radio', { name: 'Friend', exact: true, checked: true }).waitFor();
+  await setupTable(page).getByRole('button', { name: 'Get invite link', exact: true }).waitFor();
 }
 
-/**
- * The clock, the powers and the cards of a Bot game share one fold (setup-table.ts). It is shut when New game opens and names what is on.
- * It is a <details>, so nothing inside it is in the accessibility tree until this press.
- */
-export async function openOptions(setup, on = 'Off') {
-  const fold = setup.locator('.setup-options'), title = fold.locator(':scope > summary');
-  assert.equal(await fold.evaluate(node => node.open), false, 'the fold is shut at first');
-  assert.equal((await title.innerText()).replace(/\s+/g, ' ').trim(), `Clock, powers and cards ${on}`, 'the fold says what is on');
-  assert.equal(await setup.getByRole('switch').count(), 0, 'a shut fold shows no switch');
-  const { height } = await title.boundingBox();
-  assert.ok(height >= 44, `the fold is a 44 px target: ${height}`);
-  await title.click();
+const states = async where => (await Promise.all(['Powers', 'Cards'].map(name => where.getByRole('switch', { name, exact: true }).getAttribute('aria-checked')))).join();
+/** The owner's rule of 25 December: Powers and Cards are two switches, and each one changes only itself. All four states, each switch from each state. */
+export async function switchesStandAlone(where, at) {
+  await where.getByRole('switch', { name: 'Powers', exact: true }).waitFor();
+  assert.equal(await where.getByRole('button', { name: /^(?:Basic|Both|Add powers.*|Add cards|Powers (?:and|&) cards)$/i }).count(), 0, `${at}: no button for two choices, and none for no choice`);
+  for (const [name, want] of [['Powers', 'true,false'], ['Cards', 'true,true'], ['Powers', 'false,true'], ['Cards', 'false,false'], ['Cards', 'false,true'], ['Powers', 'true,true'], ['Cards', 'true,false'], ['Powers', 'false,false']]) {
+    await where.getByRole('switch', { name, exact: true }).click();
+    assert.equal(await states(where), want, `${at}: ${name} changes only itself (powers, cards)`);
+  }
+}
+/** The fold of the sheet with ?custom=1. It is a <details>, so nothing inside it is in the accessibility tree until this press. */
+async function openOptions(setup) {
+  const title = setup.locator('.setup-options:not([open]) > summary');
+  if (await title.isVisible()) await title.click();
   await setup.getByRole('switch', { name: 'Powers', exact: true }).waitFor();
 }
 
@@ -30,44 +34,71 @@ export async function checkDaylightSetup(browser, origin) {
   const errors = trapErrors(page);
   try {
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    // Default MVP setup dev-gates power-user customizers (opponent king, card pool, piece pool, manual arrangement).
+    // A first visit: Play opens the first exercise, so Home shows no choice that this Play would not use.
     await page.goto(origin + '/next.html');
-    await newGame(page).click();
-    const mvpSetup = setupTable(page);
-    await mvpSetup.getByRole('button', { name: 'Start game', exact: true }).waitFor();
-    assert.equal(await mvpSetup.getByRole('button', { name: 'Opponent', exact: true }).count(), 0);
-    // New Game puts the clock, Powers and Cards in one fold. A first visit has all three off, and each switch changes alone.
-    await openOptions(mvpSetup);
-    assert.equal(await mvpSetup.getByRole('button', { name: 'More options', exact: true }).count(), 0);
-    assert.equal(await mvpSetup.getByRole('radiogroup', { name: 'Your side' }).count(), 0);
-    const value = async () => (await mvpSetup.locator('.setup-options > summary > :nth-child(2)').innerText()).trim();
-    for (const [name, other, on] of [['Powers', 'Cards', 'Powers'], ['Cards', 'Powers', 'Powers, Cards']]) {
-      const toggle = mvpSetup.getByRole('switch', { name, exact: true }), before = await mvpSetup.getByRole('switch', { name: other, exact: true }).getAttribute('aria-checked');
-      assert.equal(await toggle.getAttribute('aria-checked'), 'false', `${name} is off on a first visit`);
-      await toggle.click();
-      assert.equal(await toggle.getAttribute('aria-checked'), 'true');
-      assert.equal(await mvpSetup.getByRole('switch', { name: other, exact: true }).getAttribute('aria-checked'), before, `${name} leaves ${other} alone`);
-      assert.equal(await value(), on, 'the fold names what is on');
+    await page.evaluate(() => localStorage.setItem('kingdown.solo-launch-seen', '1'));
+    await play(page).waitFor();
+    assert.equal(await play(page).getAttribute('aria-label'), 'Play the Archer exercise');
+    assert.equal(await home(page).locator('.home-tile:visible, .home-plate:visible').count(), 0, 'a first visit has no switches and no plates');
+    // A match later the choices stand on Home, and both switches are off until the player turns them on.
+    await page.evaluate(marks => { for (const [key, value] of Object.entries(marks)) localStorage.setItem(key, value); }, RETURNING);
+    await page.reload();
+    await showSetup(page);
+    assert.equal(await page.locator('dialog[open]').count(), 0, 'the choices of a match open no sheet');
+    assert.equal(await home(page).getByRole('radiogroup', { name: 'Your side' }).count(), 0);
+    assert.equal(await states(home(page)), 'false,false', 'both switches are off at first');
+    assert.match(await plate(page, 'own').innerText(), /^You\b/);
+    assert.match(await plate(page, 'other').innerText(), /^Bot\b[\s\S]*Friendly/);
+    await switchesStandAlone(home(page), 'Home');
+    // The clock shows all its times at once, and touches neither switch.
+    assert.match(await tile(page, 'clock').innerText(), /Off/);
+    await tile(page, 'clock').click();
+    const times = choice(page).getByRole('radio');
+    assert.ok(await times.count() > 2, 'every time of the clock is in sight');
+    await times.last().click(); await closeChoice(page);
+    assert.doesNotMatch(await tile(page, 'clock').innerText(), /Off/, 'the tile names the chosen time');
+    assert.equal(await states(home(page)), 'false,false', 'the clock touches neither switch');
+    await pickLevel(page, 'Fierce');
+    assert.match(await plate(page, 'other').innerText(), /Fierce/);
+    // A king who cannot play with cards: the nearest one who can takes his place, his plate says it, and Cards off brings the first one back.
+    for (const seat of ['own', 'other']) {
+      await turn(page, 'powers', true); await turn(page, 'cards', false);
+      await pickKing(page, seat, 'Frost');
+      const first = await plate(page, seat).getAttribute('aria-label') ?? '', words = await plate(page, seat).innerText();
+      await turn(page, 'cards', true);
+      assert.equal(await states(home(page)), 'true,true', `${seat}: Cards goes on with the Frost King on the seat, and Powers stays on`);
+      assert.match(await plate(page, seat).innerText(), /cards/i, `${seat}: the plate says that this king stands here for the cards`);
+      assert.doesNotMatch(await plate(page, seat).getAttribute('aria-label') + await plate(page, seat).innerText(), /Frost/, `${seat}: a king who can play with cards took the place`);
+      assert.equal(await play(page).getAttribute('aria-disabled') ?? 'false', 'false', 'Play never waits for another king');
+      await turn(page, 'cards', false);
+      assert.deepEqual([await plate(page, seat).getAttribute('aria-label') ?? '', await plate(page, seat).innerText()], [first, words], `${seat}: Cards off brings the first king back`);
     }
-    // Viewing the 11 fair-band cards preserves the player's choice in either state.
-    const cards = mvpSetup.getByRole('switch', { name: 'Cards', exact: true });
-    for (const checked of ['true', 'false']) {
-      if (checked === 'false') await cards.click();
-      // With Cards on, the four cards of the deal lie under the switch: they open the same list as View.
-      assert.equal(await mvpSetup.locator('.setup-card-strip .setup-card-tile').count(), checked === 'true' ? 4 : 0);
-      await mvpSetup.locator('.setup-feature-edit').and(mvpSetup.getByRole('button', { name: 'View cards', exact: true })).click();
-      await mvpSetup.locator('.setup-sheet .card-gallery').waitFor();
-      assert.equal(await mvpSetup.locator('.gallery-card').count(), 11);
-      assert.equal(await mvpSetup.locator('[data-focus="cards-sheet-switch"]').getAttribute('aria-checked'), checked);
-      await page.goBack();
-      await mvpSetup.locator('.setup-overlay').waitFor({ state: 'hidden' });
-      assert.equal(await cards.getAttribute('aria-checked'), checked);
-    }
-    assert.equal(await mvpSetup.getByRole('radio', { name: 'Piece pool' }).count(), 0);
-    assert.equal(await mvpSetup.getByRole('radio', { name: 'Manual' }).count(), 0);
+    // The page of a plate marks the kings who cannot play with cards.
+    await turn(page, 'cards', true);
+    await plate(page, 'own').click();
+    for (const king of ['Frost', 'Flame', 'Stratus']) assert.match(await choice(page).locator(`[data-king="${king}"]`).first().innerText(), /not with cards/i, `${king} cannot play with cards`);
+    for (const king of ['Mud', 'Spirit', 'Shadow']) assert.doesNotMatch(await choice(page).locator(`[data-king="${king}"]`).first().innerText(), /not with cards/i, `${king} can play with cards`);
+    await page.goBack(); await choice(page).waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => document.activeElement?.closest('.home-plate')?.dataset.seat), 'own', 'Back of the browser closes the page of a plate, and the focus returns to the plate');
+    await minTarget(page, '.home-tile, .home-plate');
+    await noSidewaysScroll(page);
+    // The last choice stays for the next visit, and Play starts what Home shows.
+    await page.reload(); await showSetup(page);
+    assert.equal(await states(home(page)), 'true,true', 'the last choice stays');
+    await play(page).click();
+    await page.waitForFunction(() => document.querySelector('.play-game') && JSON.parse(localStorage.getItem('kingdown.save') ?? '{}').moves?.length === 0);
+    const save = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
+    assert.deepEqual([save.skill, save.rules.kings.every(Boolean), save.rules.hands.map(hand => hand.length)], ['club', true, [4, 4]], 'Play starts the match that Home showed: Fierce, with powers and cards');
+    await page.evaluate(() => { for (const key of ['save', 'game-options', 'game-type']) localStorage.removeItem('kingdown.' + key); });
+    // A match with a friend has the same two switches in sight, and no choice between Bot and Friend.
+    await page.goto(origin + '/next.html'); await play(page).waitFor();
+    await openFriendSetup(page);
+    assert.equal(await setupTable(page).getByRole('radio', { name: /^(?:Bot|Friend)$/ }).count(), 0, 'Home is the page of the Bot');
+    await switchesStandAlone(setupTable(page), 'Friend');
+    await page.goBack(); await setupTable(page).waitFor({ state: 'detached' });
     // ?custom=1 exposes the full power-user customizers unchanged.
     await page.goto(origin + '/next.html?custom=1');
-    await newGame(page).click();
+    await openCustomSetup(page);
     const setup = setupTable(page);
     await setup.getByRole('button', { name: 'Start game', exact: true }).waitFor();
     assert.equal(await setup.locator('input[type="checkbox"]').count(), 0);
@@ -76,6 +107,10 @@ export async function checkDaylightSetup(browser, origin) {
     assert.equal(await level.getByRole('radio', { name: 'Fierce' }).getAttribute('aria-checked'), 'true');
     await level.getByRole('radio', { checked: true }).press('Home');
     assert.equal(await level.getByRole('radio', { name: 'Friendly' }).getAttribute('aria-checked'), 'true');
+    // With Powers off both armies have their plain king. Powers is a switch of its own: a king never turns it.
+    await openOptions(setup);
+    await setup.getByRole('switch', { name: 'Powers', exact: true }).click();
+    assert.equal(await states(setup), 'true,false', '?custom=1: Powers changes only itself');
     await setup.getByRole('button', { name: 'You (White). Change king', exact: true }).click();
     const shadow = setup.locator('[data-focus="opponent"] .setup-figure img');
     // With Powers on, the Bot's seat shows its random king; a change of your king leaves it.
@@ -84,10 +119,6 @@ export async function checkDaylightSetup(browser, origin) {
     await setup.locator('[data-king="Frost"]').click();
     assert.equal(await shadow.getAttribute('src'), unknown);
     await page.keyboard.press('Escape');
-    // A king with a power turns Powers on, and the line under the kings says so.
-    assert.match(await setup.locator('.king-change').innerText(), /^The Frost King needs Powers, so Powers are on\.$/);
-    await openOptions(setup, 'Powers');
-    assert.equal(await setup.getByRole('switch', { name: 'Powers', exact: true }).getAttribute('aria-checked'), 'true');
     // The Cards box opens the card pool; the popup switch turns cards on.
     await setup.getByRole('button', { name: 'Edit cards', exact: true }).click();
     await setup.locator('[data-focus="cards-sheet-switch"]').click();
@@ -137,7 +168,7 @@ export async function checkDaylightSave(browser, origin) {
     // The launch page greets a returning player once; this check starts after that notice.
     await page.addInitScript(save => { localStorage.setItem('kingdown.solo-launch-seen', '1'); if (!localStorage.getItem('kingdown.save')) localStorage.setItem('kingdown.save', save); }, save);
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    // Home shows "+ New game" beside a saved game only to a signed-in player, so the save guard needs a session: a
+    // Home shows New match beside a saved match only to a signed-in player, so the save guard needs a session: a
     // stored one, and a stand-in for the account service. The last route goes first: no request reaches a real /api.
     await page.addInitScript(() => {
       const now = Math.floor(Date.now() / 1000);
@@ -151,23 +182,23 @@ export async function checkDaylightSave(browser, origin) {
       return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
     });
     await page.goto(origin + '/next.html');
-    await page.locator('.home-resume').waitFor();
-    await newGame(page).click();
-    const setup = setupTable(page);
-    await setup.getByRole('button', { name: 'Start game', exact: true }).click();
-    await setup.getByRole('heading', { name: 'Start a new game?' }).waitFor();
-    assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), save);
-    await setup.getByRole('button', { name: 'Keep my game' }).click();
-    await setup.getByRole('button', { name: 'Start game', exact: true }).click();
-    await setup.getByRole('heading', { name: 'Start a new game?' }).waitFor();
-    await page.goBack();
-    await setup.locator('.setup-overlay').waitFor({ state: 'hidden' });
-    await page.goBack();
-    await page.locator('.home-resume').waitFor();
-    assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), save);
-    await newGame(page).click();
-    await setup.getByRole('button', { name: 'Start game', exact: true }).click();
-    await setup.getByRole('button', { name: 'Start a new game', exact: true }).click();
+    await home(page).locator(RESUME).waitFor();
+    const kept = async at => assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), save, at);
+    // New match shows the choices on Home and touches nothing; Play asks before the saved match goes.
+    await home(page).locator(NEW_MATCH).click();
+    await tile(page, 'powers').waitFor();
+    assert.equal(await page.locator('dialog[open]').count(), 0, 'New match opens no sheet');
+    await kept('New match keeps the saved match');
+    const question = page.getByRole('heading', { name: 'Start a new game?' });
+    await play(page).click(); await question.waitFor();
+    await kept('the question keeps the saved match');
+    await page.getByRole('button', { name: 'Keep my game', exact: true }).click(); await question.waitFor({ state: 'hidden' });
+    await showSetup(page); await play(page).click(); await question.waitFor();
+    await page.goBack(); await question.waitFor({ state: 'hidden' });
+    await kept('Back keeps the saved match');
+    await page.reload(); await home(page).locator(RESUME).waitFor();
+    await showSetup(page); await play(page).click(); await question.waitFor();
+    await page.getByRole('button', { name: 'Start a new game', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.play-game') && JSON.parse(localStorage.getItem('kingdown.save'))?.moves.length === 0);
     // Home stays until the new board can draw (main.ts: progressive art), which is slow on a runner without a GPU.
     await page.locator('.home-topbar').waitFor({ state: 'hidden', timeout: 20000 });

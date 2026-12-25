@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { gameLayout, type Setup } from './layout';
+import { gameLayout, type Box, type Setup } from './layout';
 
 /**
  * The owner's fixed rule (25 December): nothing may ever make the board or the pieces smaller. board-floor.json holds the board of
@@ -29,3 +29,31 @@ it.each(['pieces', 'powers', 'cards', 'both'] as const)('never makes the board o
 it('never makes the board over one panel smaller than today', () => {
   expect(floor.rows.flatMap(row => [...smaller(row, 'pieces', true, row.panel), ...smaller(row, 'both', true, row.panelCards)])).toEqual([]);
 });
+
+/**
+ * A board of the same size is still smaller when something lies on it. So in every window no scroll, card, button or wood covers a
+ * square. `fit` 1 is also the flat board of Painted: its squares fill the whole box, so there the whole box must stay free.
+ * The open list, the goal of a puzzle and the folded cards count too.
+ */
+const squaresOf = (w: number, fit: number) => fit === 1 ? [0, 1] : w <= 500 ? [.063, .872] : [.0985, .851];
+interface Cover { part: string; w: number; h: number; setup: Setup; fit: number; px: number }
+function covers(): Cover[] {
+  const found: Cover[] = [];
+  for (const row of floor.rows) for (const fit of row.w > 500 ? [1, 2] : [row.fit]) for (const h of floor.heights) for (const setup of ['pieces', 'powers', 'cards', 'both'] as const)
+    for (const line of [0, 22]) for (const timed of [false, true]) {
+      const { w } = row, l = gameLayout(w, h, setup, fit, line, true, false, timed), { top, open: _open, shut: _shut, row: _row, stands: _stands, face: _face, bust: _bust, clock, ...boxes } = l.table!;
+      const [first, last] = squaresOf(w, fit), parts: Record<string, Box> = { ...boxes, ...timed && { clock }, ...l.kind === 'stack' && { wood: { x: 0, y: top, w, h: h - top } } };
+      for (const [part, one] of Object.entries(parts)) {
+        const px = Math.min(one.x + one.w, l.boardX + l.board) - Math.max(one.x, l.boardX) > 1 && one.h ? Math.min(one.y + one.h, l.boardY + last * l.board) - Math.max(one.y, l.boardY + first * l.board) : 0;
+        if (px > 1) found.push({ part, w, h, setup, fit, px });
+      }
+    }
+  return found;
+}
+it('lets no scroll, card, button or wood cover a square, in any window', () => {
+  const all = covers();
+  // One cover is known since 25 December: Painted draws your power up to 5 px over the first row in low windows. Take this line out when it is repaired.
+  const known = ({ part, w, h, fit, px }: Cover) => part === 'power' && fit === 1 && w >= 600 && w <= 844 && h >= 520 && h <= 680 && px <= 5;
+  expect(all.filter(one => !known(one))).toEqual([]);
+  expect(all.some(known), 'the power of Painted is off the squares now: take the exception out').toBe(true);
+}, 30_000);

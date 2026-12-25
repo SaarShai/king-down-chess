@@ -4,14 +4,27 @@
   /* A warning lies on its own plate, in front of the figures. */
   & .play-home .home-start .home-note { position: relative; z-index: 2; color: var(--p-cream); background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); padding: calc(4 * var(--u)) calc(6 * var(--u)); }
   & .title-valley { display: none; }
-  & .play-home { background: var(--p-night); }
-  & .play-home::after { content: none; }
-  & .play-home[data-table=cover]::before {
-    inset: 0; z-index: -3; margin: 0; width: auto; height: auto; max-height: none; opacity: 1; mask: none; animation: none;
-    background: url('/ui/pixel-art/home-tall.webp') 50% calc(var(--pass-top) + .625 * var(--pass-height) - 285 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-night);
-    @media (min-width: 465px) { background: url('/ui/pixel-art/home-wide.webp') 50% calc(var(--pass-top) + .625 * var(--pass-height) - 345 * var(--u)) / calc(960 * var(--u)) auto no-repeat var(--p-night); }
+  & .play-home { background: var(--p-pool); }
+  & .play-home::before, & .play-home::after { content: none; }
+  /* The valley stands still behind the kings: row 243 of the tall picture and row 368 of the wide one is the ground under their feet. */
+  & .home-duel::before {
+    content: ''; position: absolute; z-index: -1; inset: calc(-1 * var(--safe-top)) 0 calc(-1 * var(--plate)); --under: calc(var(--feet) + var(--plate));
+    background: url('./art/versus-tall.webp') 50% calc(100% - var(--under) + 57 * var(--u)) / calc(232 * var(--u)) auto no-repeat #011a20;
+    @media (min-width: 465px) { background: url('./art/versus-wide.webp') 50% calc(100% - var(--under) + 192 * var(--u)) / calc(960 * var(--u)) auto no-repeat #011a20; }
   }
-  & .home-resume-cta { font-weight: 700; font-size: 1.3rem; }
+  & .play-home .home-topbar .kd-x { background: var(--px-disc); border: 0; color: var(--p-cream); }
+  & .play-home .home-stage::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }
+  & .home-king > .king-portrait { content: var(--hero); }
+  /* The face of each king: the top of the large figure, one drawn pixel on each pixel of the screen. */
+  & .home-head { place-items: start center; padding: 4px 4px 6px; }
+  & .home-head > .king-portrait { content: var(--hero); height: calc(80 * var(--t)); }
+  @media (max-resolution: 1.4dppx) { & .home-head > .king-portrait { content: normal; height: 48px; } }
+  & .home-tile[data-on=true] { border-image: var(--px-slot); }
+  & button.home-plate:active { border-image: var(--px-plate-down); }
+  & div.home-plate { background: var(--px-in-plate); }
+  & .play-home :is(.home-quick, .home-done):active .play-gold { border-image: var(--px-bar-down); }
+  & .home-deal-card { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
+  & .home-deal-rule { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
   /* The other forms of Home: the same painting in its own pixels, with the sun where the painted sky has it. Its foot is as dark as the page. */
   & .play-home:not([data-table=cover])::before {
     inset: 0; width: auto; height: auto; max-height: none; margin: 0; opacity: 1; mask: none;
@@ -20,17 +33,9 @@
   }
   & .play-home .title-letters { animation: none; }
   & .play-home .title-foil { display: none; }
-  /* The margins give back what the drawing takes, so the box keeps the size of the painted title (100% by 55%). */
-  & .play-home .table-title img { --wide: calc(140 * var(--u)); --high: calc(81 * var(--u)); content: var(--px-title); width: var(--wide); height: var(--high); max-width: none; margin: round(calc((55% - var(--high)) / 2), 1px) round(calc((100% - var(--wide)) / 2), 1px); filter: none; animation: none; }
-  /* A phone on its side: the title in the small pixels, so that it is whole. */
-  @media (max-height: 480px) { & .play-home:not([data-table=cover]) .table-title img:not(#_) { --wide: calc(140 * var(--t)); --high: calc(81 * var(--t)); content: var(--px-title); } }
-  @media (max-height: 700px) { & .play-home .table-title img { --wide: calc(96 * var(--u)); --high: calc(57 * var(--u)); content: url('./art/title-small.webp'); } }
-  @media (min-aspect-ratio: 11/10) and (min-height: 760px) { & .play-home[data-table=cover] .table-title img { --wide: calc(240 * var(--u)); --high: calc(138 * var(--u)); content: url('./art/title-wide.webp'); } }
-  & .play-home:not([data-table=cover]) .table-title img { --wide: calc(96 * var(--u)); --high: calc(57 * var(--u)); content: url('./art/title-small.webp'); }
-  /* With your games below it, the box of the title is lower than the drawing: on a small screen the drawing grows only down, never over the top. */
-  @media (max-width: 729px) and (max-height: 760px), (max-height: 480px) { & .play-home[data-table=games] .table-title img:not(#_) { margin-block: 0 round(calc(55% - var(--high)), 1px); } }
-  & .opening-cast { height: calc(66 * var(--u)); inset: auto 6% calc(100% - var(--u)); }
-  & .opening-cast img, & .opening-cast img:nth-child(2), & .opening-cast img:last-child { height: 100%; filter: none; }
+  /* The title is drawn in whole pixels: home.css (Oak) gives its width for each window. */
+  & .play-home .table-title img { content: var(--px-title); width: var(--title); height: auto; max-width: none; margin: 0; filter: none; animation: none; }
+  @media (max-height: 719px) and (max-aspect-ratio: 1/1), (max-width: 349px) { & .play-home .table-title img { content: url('./art/title-small.webp'); } }
   & .play-home .home-topbar-modes::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }
   & .play-home .home-topbar-modes .kd-button { color: var(--p-cream); font-weight: 700; }
   & .play-home .home-seat-name { font-family: var(--font-title); text-transform: none; }
@@ -39,10 +44,7 @@
   /* The saved game lies flat, because a tilt bends the pixels. */
   & .play-home .mini-cell:not(#_) { background-color: #c7a789; }
   & .play-home .mini-cell.mini-dark:not(#_) { background-color: #314f67; }
-  & .play-home .home-resume-wide .mini-board { transform: none; border: calc(2 * var(--u)) solid transparent; border-image: url('./parts/slot.webp') 6 / calc(6 * var(--u)) / calc(4 * var(--u)) repeat; }
-  /* On a wide page the words of the saved game lie on their own dark plate, because the painting stands behind them. */
-  @media (min-width: 465px) { & .play-home .home-resume-wide .home-seat { border: 0 solid transparent; border-image: url('./parts/slot.webp') 6 fill / calc(6 * var(--u)) / calc(3 * var(--u)) repeat; } }
-
+  & .play-home .home-resume-wide .mini-board { transform: none; border: var(--u) solid var(--ink); background: #c7a789; }
   /* One weight for the words on every button of Home. */
   & .play-home .home-hero-new.table-secondary, & .play-home .home-hero-new.table-secondary [data-button-label] { font-weight: 700; }
 
@@ -72,18 +74,18 @@
   @media (max-width: 599px) and (max-height: 843px) and (orientation: portrait) {
     & .setup-table[data-opponent=computer]:has(.setup-options[open]) .setup-figure .king-portrait { height: calc(66 * var(--u)) !important; top: auto; bottom: min(0px, 100cqh - 66 * var(--u)); clip-path: none !important; }
   }
-  & .setup-figure [src*='king-shadow-w'] { --hero: url('./art/hero-shadow-w.webp'); }
-  & .setup-figure [src*='king-shadow-b'] { --hero: url('./art/hero-shadow-b.webp'); }
-  & .setup-figure [src*='king-spirit-w'] { --hero: url('./art/hero-spirit-w.webp'); }
-  & .setup-figure [src*='king-spirit-b'] { --hero: url('./art/hero-spirit-b.webp'); }
-  & .setup-figure [src*='king-flame-w'] { --hero: url('./art/hero-flame-w.webp'); }
-  & .setup-figure [src*='king-flame-b'] { --hero: url('./art/hero-flame-b.webp'); }
-  & .setup-figure [src*='king-frost-w'] { --hero: url('./art/hero-frost-w.webp'); }
-  & .setup-figure [src*='king-frost-b'] { --hero: url('./art/hero-frost-b.webp'); }
-  & .setup-figure [src*='king-mud-w'] { --hero: url('./art/hero-mud-w.webp'); }
-  & .setup-figure [src*='king-mud-b'] { --hero: url('./art/hero-mud-b.webp'); }
-  & .setup-figure [src*='king-stratus-w'] { --hero: url('./art/hero-stratus-w.webp'); }
-  & .setup-figure [src*='king-stratus-b'] { --hero: url('./art/hero-stratus-b.webp'); }
+  & :is(.setup-figure, .home-king, .home-head) [src*='king-shadow-w'] { --hero: url('./art/hero-shadow-w.webp'); }
+  & :is(.setup-figure, .home-king, .home-head) [src*='king-shadow-b'] { --hero: url('./art/hero-shadow-b.webp'); }
+  & :is(.setup-figure, .home-king, .home-head) [src*='king-spirit-w'] { --hero: url('./art/hero-spirit-w.webp'); }
+  & :is(.setup-figure, .home-king, .home-head) [src*='king-spirit-b'] { --hero: url('./art/hero-spirit-b.webp'); }
+  & :is(.setup-figure, .home-king, .home-head) [src*='king-flame-w'] { --hero: url('./art/hero-flame-w.webp'); }
+  & :is(.setup-figure, .home-king, .home-head) [src*='king-flame-b'] { --hero: url('./art/hero-flame-b.webp'); }
+  & :is(.setup-figure, .home-king, .home-head) [src*='king-frost-w'] { --hero: url('./art/hero-frost-w.webp'); }
+  & :is(.setup-figure, .home-king, .home-head) [src*='king-frost-b'] { --hero: url('./art/hero-frost-b.webp'); }
+  & :is(.setup-figure, .home-king, .home-head) [src*='king-mud-w'] { --hero: url('./art/hero-mud-w.webp'); }
+  & :is(.setup-figure, .home-king, .home-head) [src*='king-mud-b'] { --hero: url('./art/hero-mud-b.webp'); }
+  & :is(.setup-figure, .home-king, .home-head) [src*='king-stratus-w'] { --hero: url('./art/hero-stratus-w.webp'); }
+  & :is(.setup-figure, .home-king, .home-head) [src*='king-stratus-b'] { --hero: url('./art/hero-stratus-b.webp'); }
   @container (min-height: 304px) and (min-width: 150px) {
     & .setup-figure .king-portrait { height: calc(160 * var(--u)) !important; content: var(--hero); }
   }
