@@ -790,6 +790,7 @@ try {
     await puzzleOn(page, 0);
     assert.equal(await page.locator('.play-board-host').getAttribute('data-engine'), 'papercraft');
     for (const selected of ['true', 'false']) {
+      if (selected === 'false') await page.waitForTimeout(400); // a second hit inside 350 ms is the same finger (render/tap.ts)
       const tap = await square(page, 'f4').evaluate(cell => {
         const rect = cell.getBoundingClientRect();
         const init = { bubbles: true, clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2, pointerType: 'touch', isPrimary: true };
