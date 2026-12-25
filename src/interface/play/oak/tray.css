@@ -20,6 +20,11 @@
     & > .play-reader:not([data-floating=true]) .play-detail { overflow: visible; }
     /* with larger text, a check and a card's whole rule stay above the hand */
     &:not([data-form=compact]) .play-narr-copy > .play-daily-rule { font-size: min(1.05rem, 20px); }
+    /* above a hand, the reason of a wrong move has all the room to the cards */
+    &:has(.play-own > .play-hand) > .play-reader:has(.trap-why):not([data-floating=true]) {
+      height: calc(var(--hand-top) - 19px); max-height: none;
+      & .trap-why[data-long] { font-size: 1rem; line-height: 1.1; padding-block: 0; & .trap-medal { display: none; } }
+    }
 
     /* two things to ask about, always in one corner: your king's power and the Guide */
     & > .play-own { position: absolute; inset: var(--tray-at); width: auto; height: auto; max-height: none; display: block; align-self: stretch; padding: 0; pointer-events: none; overflow: clip; clip-path: inset(0); transition: clip-path .3s; }
@@ -44,6 +49,8 @@
     & .play-own > .play-hand > .play-card > img { height: calc(100% - 31px); }
     & .play-own > .play-hand > .play-card [data-button-label] { min-height: 24px; bottom: 2px; }
     & .play-own > .play-hand > .play-card[aria-pressed=true] { transform: translateY(calc(var(--arm-progress, 1) * -1 * var(--lift))); }
+    /* the finger also lifts the cards beside it; with one card chosen, the others stand on one line */
+    & .play-own > .play-hand:has(> [aria-pressed=true]) > .play-card:not([aria-pressed=true]) { transform: none; }
     /* a game without cards: your strange pieces stand in the same place */
     & .play-own:not(:has(> .play-hand)) > :is(.play-seat-ring, .play-player-name) { display: none; }
     & .play-own > .piece-finder { position: absolute; inset: calc(var(--hand-top) + 6px) var(--side) auto; width: auto; height: min(var(--hand-h), 128px); justify-content: center; align-items: stretch; transition: translate var(--rise);
@@ -82,6 +89,12 @@
     /* 320 x 568: between the disc and the cards there is room for Cancel, not for a word under the disc */
     &:has(.play-cancel-armed) .play-book [data-button-label] { clip-path: inset(50%); }
     & .play-turn-buttons > .play-step-back { width: 84px; }
+    /* above a hand there are three lines: the first words of a match run on */
+    &:has(.play-own > .play-hand) > .play-reader .play-narr-copy:has(> .play-goal) {
+      display: block;
+      & > .play-headline { display: inline; margin-inline-end: 5px; }
+      & > .play-goal { display: inline; }
+    }
   }
   /* a wide screen: the same tray inside the panel */
   .play-game[data-tray][data-form=wide]:not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop]) {
@@ -129,7 +142,8 @@
       & .play-detail .spell-text { gap: 2px; }
     }
     /* a power's rule stands beside its coin, clear of the hand: the name runs in, and the coin itself closes it */
-    &[data-layout=portrait] .play-reader[data-explaining][data-has-live-info]:not([data-floating=true]) {
+    &[data-layout=portrait] .play-reader[data-explaining][data-has-live-info]:not([data-floating=true]),
+    &[data-layout=portrait]:has(.play-own > .play-hand) > .play-reader:has(.learn-short):not([data-floating=true]) {
       & .play-narrator:has(.learn-short) > .play-art, & .play-narr-copy > .learn-owner, & .play-narr-tools > .kd-x { display: none; }
       & .play-narr-copy:has(> .learn-short) {
         display: block; line-height: 1.15;

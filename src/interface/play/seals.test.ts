@@ -28,7 +28,7 @@ describe('Three Seals at home', () => {
     const round = new SealRound(1);
     play(round, 'd4 e5 f6 g7');
     expect(round.finish()).toBe('solved');
-    expect(round.seal.reward).toBe('Three captures in one turn. Checkmate: your Bishop protects the Beast.');
+    expect(round.seal.reward).toBe('Checkmate! The King is attacked and has no way out.');
     const { context, pos } = round.game, alone = { ...pos, board: pos.board.slice() };
     expect(context.status(pos)).toBe('checkmate');
     alone.board[parseSq('a1')] = 0;

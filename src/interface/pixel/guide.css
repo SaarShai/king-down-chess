@@ -116,12 +116,13 @@
   & .fg-board [data-selected=true] { outline: 0; }
   & .fg-board [data-selected=true]::before { content: ''; position: absolute; inset: 0; border: 0 solid transparent; border-image: url('./guide/from.webp') 4 / calc(4 * var(--u)) repeat; pointer-events: none; }
   & .fg-board [data-legal=true]::after { width: calc(7 * var(--u)); height: calc(7 * var(--u)); aspect-ratio: auto; inset: calc(50% - 3.5 * var(--u)) auto auto calc(50% - 3.5 * var(--u)); border-radius: 0; border: 0; background: url('./guide/dot.webp') 0 0 / 100% 100% no-repeat; }
-  & .fg-board [data-legal=true]:has(img)::after { width: calc(31 * var(--u)); height: calc(31 * var(--u)); inset: calc(50% - 15.5 * var(--u)) auto auto calc(50% - 15.5 * var(--u)); border: 0; background: url('./guide/take.webp') 0 0 / 100% 100% no-repeat; }
+  /* A piece that can be captured stands in a red frame, as in the match. */
+  & .fg-board [data-legal=true]:has(img)::after { width: auto; height: auto; aspect-ratio: auto; inset: 0; border-radius: 0; background: none; border: calc(2 * var(--u)) solid #c8401c; box-shadow: none; }
+  /* The spear of a pawn reaches over the square beside it. */
+  & .fg-board button:has(img) { z-index: 1; }
   & .fg-board [data-trace=true] { outline: var(--u) solid var(--p-gold); outline-offset: calc(-1 * var(--u)); }
   & .field-guide .fg-board button:focus-visible { outline: calc(2 * var(--u)) solid var(--edge-ink); outline-offset: calc(-2 * var(--u)); }
   & .fg-board[data-trying] { outline: 0; }
-  /* A small page has squares smaller than the drawn ring, a wide page has larger ones: there the edge of the square is red. */
-  @media ((max-height: 660px) and (max-width: 46em)) or (min-width: 46.01em) { & .fg-board [data-legal=true]:has(img)::after { width: auto; height: auto; inset: 0; background: none; border: calc(2 * var(--u)) solid #c8401c; } }
   & .fg-coord { color: var(--p-dark); }
   & .stone-tile[data-dark=true] .fg-coord { color: #000; }
 

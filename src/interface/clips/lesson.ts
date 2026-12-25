@@ -29,12 +29,12 @@ export function clipsOf({ id, name }: Entry): readonly Part[] {
 }
 /** The lines of "The match": a line opens its clip. The lines with a sign come first, and Paper has those alone; the others wait behind "More rules", where the clip of any new rule stands with its name. */
 const LINES: readonly (readonly [icon: string, clip: string, line: string])[] = [
+  ['king', 'check', 'Check: save your King. No way to save him is checkmate: the game is over.'],
   ['end', 'turn', 'Undo works until your turn ends.'],
   ['king', 'draw', 'No check, but no move, card or power is possible: a draw.'],
   ['three', 'repeat', 'Same board, same cards, same turn, three times: a draw.'],
   ['fire', 'firewall', 'Firewall: nobody can capture this piece. Checkmate still works.'],
   ['circle', 'shelter', 'Pale circle beside the King: nobody can capture this piece. With the pawn sign, only a pawn can.'],
-  ['', 'check', 'Check: save your King first.'],
   ['', 'cards', 'Both players have the same cards. Each works once.'],
   ['', 'free', 'A free card does not use your move.'],
   ['', 'rest', 'You cannot play a locked card now.'],
@@ -136,7 +136,7 @@ export function lesson(entry: Entry, page: HTMLElement, still: () => boolean, ri
   const line = page.querySelector('.fg-headline')!, cost = id.startsWith('power/') && page.querySelector('.fg-cost'); if (cost) line.prepend(cost, ' ');
   copy.append(line, ...copy.querySelectorAll('.fg-missing')); copy.after(go);
   if (id.startsWith('piece/')) page.prepend(copy.querySelector('.fg-identity')!);
-  if (notes) { const rules = node('details', 'clip-rules'); rules.append(node('summary', '', 'Full rules'), notes); body.append(rules); }
+  if (notes) { const rules = node('details', 'clip-rules'); rules.append(node('summary', '', 'Full rules'), notes); body.append(rules); reveal(rules, () => notes); }
   demo.addEventListener('click', event => {
     const play = (event.target as HTMLElement).closest('.fg-play'); if (!ready || !play || !/^(Watch demo|Replay)$/.test(play.textContent!)) return;
     event.stopImmediatePropagation(); watch(true); go.focus({ preventScroll: true });
@@ -144,11 +144,14 @@ export function lesson(entry: Entry, page: HTMLElement, still: () => boolean, ri
   body.before(player(clips, still, () => { ready = false; watch(false); }, ([, , line]) => { words.data = said = line ?? own; }).box); watch(true);
 }
 
+/** The lines that open stand below the edge of the page: bring the first of them into view. */
+const reveal = (rules: HTMLDetailsElement, first: () => Element | null | undefined) => rules.addEventListener('toggle', () => { if (rules.open) first()?.scrollIntoView({ block: 'nearest' }); });
+
 /** What a player asks about a match: lines, and one clip that shows the line that the player taps. Paper has the lines alone. */
 export function matchPage(entries: readonly Entry[], pixel: boolean, still: () => boolean): HTMLElement {
   const page = node('article', 'fg-folio clip-match'), list = node('ul', 'clip-lines'), others = ruleClips(entries).filter(c => !LINES.some(([, id]) => id === c.id));
   page.tabIndex = 0; page.setAttribute('aria-label', 'The match'); page.append(list);
-  const more = node('details', 'clip-rules'), rest = node('ul', 'clip-lines'); more.append(node('summary', '', 'More rules'), rest);
+  const more = node('details', 'clip-rules'), rest = node('ul', 'clip-lines'); more.append(node('summary', '', 'More rules'), rest); reveal(more, () => rest.children[2] ?? rest.lastElementChild);
   const row = (icon: string, inside: Node | string) => { const li = node('li'); li.dataset.icon = icon; li.append(inside); (icon ? list : rest).append(li); };
   const plain = () => { more.remove(); list.replaceChildren(); for (const [icon, , line] of LINES) if (icon) row(icon, line); };
   if (!pixel) { plain(); return page; }

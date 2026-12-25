@@ -159,7 +159,7 @@ it('says the streak in words, asks to keep it before the set is done, and is sil
   const { dailyLine } = await import('../daily-puzzles/home-progress');
   expect(dailyLine(2, { ready: true })).toEqual({ streak: 'Keep your 2-day streak.', puzzles: 'Three new puzzles.' });
   expect(dailyLine(5, undefined)).toEqual({ streak: 'Keep your 5-day streak.', puzzles: '' });
-  expect(dailyLine(5, { label: 'Seal 2 of 3' })).toEqual({ streak: 'Keep your 5-day streak.', puzzles: '' });
+  expect(dailyLine(5, { label: '1/3' })).toEqual({ streak: 'Keep your 5-day streak.', puzzles: '' });
   expect(dailyLine(3, { until: 1 })).toEqual({ streak: '3-day streak.', puzzles: 'New Daily puzzles tomorrow.' });
   for (const streak of [0, 1]) {
     expect(dailyLine(streak, { ready: true })).toEqual({ streak: '', puzzles: 'Three new puzzles are ready.' });
@@ -181,7 +181,7 @@ it('shows the Daily tick and partial seal for their local date only', async () =
   vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'kingdown.dailyPuzzles.v1' ? JSON.stringify(run) : null });
   expect(await storedDailyProgress(date)).toBeUndefined();
   run = recordSolve(run, date);
-  expect(await storedDailyProgress(date)).toEqual({ label: 'Seal 2 of 3' });
+  expect(await storedDailyProgress(date)).toEqual({ label: '1/3' });
   expect(await storedDailyProgress(midnight)).toEqual({ ready: true });
   run = recordSolve(recordSolve(run, date), date);
   expect(await storedDailyProgress(date)).toEqual({ until: midnight.getTime() });
@@ -197,7 +197,7 @@ it.each([false, true])('keeps the Daily progress on Home if the device refuses w
   const history = dailyHistory();
   const first = recordSolve(history.open(date), date);
   history.save(first);
-  expect(await storedDailyProgress(date)).toEqual({ label: 'Seal 2 of 3' });
+  expect(await storedDailyProgress(date)).toEqual({ label: '1/3' });
   history.save(recordSolve(recordSolve(first, date), date));
   expect(await storedDailyProgress(date)).toEqual({ until: midnight.getTime() });
   expect(await storedDailyProgress(midnight)).toEqual({ ready: true });

@@ -16,7 +16,9 @@ export function nextStep(setup: 'powers' | 'both', next: NewGameDraft, last: Pic
 }
 /** The first line of a match that has king powers or cards for the first time: what is new, and the first thing to do. */
 export function newsLine(news: News, rules: Rules, player: Color): [title: string, action: string] {
-  if (news === 'cards') return ['New: you both have these cards.', 'Tap one to see what it does.'];
+  if (news === 'cards') return ['New: you both have these cards.', 'Tap one to read it.'];
   const power = rules.kings[player]!.power;
-  return [`New: your King has ${POWER_NAME[power]}.`, `Tap ${power === 'Mercy' ? 'the heart' : POWER_NAME[power]} to see what it does.`];
+  // Two powers put a sign beside the King from the first move: say what it means.
+  return [`New: your King has ${POWER_NAME[power]}.`, power === 'Mercy' ? 'A pawn sign: only pawns can capture that piece.'
+    : power === 'HolyLight' ? 'A ring: nobody can capture that piece.' : `Tap ${POWER_NAME[power]} to read it.`];
 }

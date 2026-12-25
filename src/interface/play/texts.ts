@@ -63,6 +63,7 @@ export function rematchLine(rematch: Rematch, seat: Color): string {
 export const text = {
   guide: 'Guide', signIn: 'Sign in', settings: 'Settings', settingsLabel: 'Settings',
   openingGoal: 'Checkmate their king to win.', goalHelp: 'Attack their king so no move can save it.',
+  firstArmy: 'The first row is mixed, and the same for both sides.',
   newArmy: 'New game, new army, the same for both sides. Tap a piece to see its move.',
   homeLabel: 'Home', backTo: (place: string) => `Back to ${place}`, kings: 'Kings', cards: 'Cards', rules: 'Rules',
   yourCards: 'Your cards', cardsLeft: (n: number) => `${n} ${n === 1 ? 'card' : 'cards'} left`, unlimited: 'Unlimited', yourGames: 'Your games', showAllGames: 'Show all games',
@@ -150,7 +151,7 @@ export function cardCondition(draft: DraftTurn, id: CardName, online = false): s
   if (first && moveNumber(pos) < first) return `Available from move ${first}.`;
   if (id === 'Burn' && !online) {
     const occupied = CAPITAL.some(sq => pos.board[sq] && colorOf(pos.board[sq]) !== side);
-    return occupied ? 'Burn adds no legal capture there.' : 'No enemy stands on those squares.';
+    return occupied ? 'Burn adds no capture now.' : 'No enemy stands on d4, e4, d5 or e5.';
   }
   if (id === 'Sacrifice' || id === 'Salvation') {
     const reserve = pos.lost?.slice(side * 16, side * 16 + 16);

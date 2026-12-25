@@ -47,6 +47,7 @@ function draw(root: HTMLElement) {
   for (const el of words) {
     if (el.matches('.play-result h3')) oneLine(el);
     else if (el.matches('[data-pxt=t16]:is(.spell-text > *)') && lines(el) > 2) el.dataset.pxt = 't14'; // the page of a card has room for two lines of its rule
+    else if (el.matches('[data-pxt=t16].learn-short') && lines(el) > 3) el.dataset.pxt = 't14'; // above the cards of a small phone
   }
   for (const svg of root.querySelectorAll<SVGElement>('svg.table-icon:not([data-ico]), svg.kd-icon:not([data-ico])')) {
     const name = svg.dataset.icon ? KIT[svg.dataset.icon] ?? svg.dataset.icon : drawn(svg.querySelector('path')?.getAttribute('d') ?? '');
@@ -146,6 +147,7 @@ function ground() {
 const halves = new Map<string, string>();
 function half(image: HTMLImageElement): string {
   const src = image.src, known = halves.get(src); if (known) return known;
+  if (!image.complete) return ''; // its size is known before its picture: a half made now would stay empty for the whole visit
   const w = image.naturalWidth / 8, h = image.naturalHeight / 8, from = document.createElement('canvas'), to = document.createElement('canvas'), odd = h % 2;
   from.width = w; from.height = h; to.width = Math.ceil(w / 2); to.height = Math.ceil(h / 2);
   const g = from.getContext('2d'), out = to.getContext('2d'); if (!g || !out) return '';
@@ -169,7 +171,7 @@ function fit(images: HTMLImageElement[]) {
     const s = getComputedStyle(image), w = parseFloat(s.width), h = parseFloat(s.height), cell = cellOf(image.getAttribute('src')!);
     if (!image.naturalWidth || !w || !h || s.objectFit === 'none') return;
     // A figure in a small box shows half its rows, so that its pixels are as large as those of the letters beside it.
-    const tiny = cell === 8 && (image.classList.contains('mini-glyph') || h < 60 && image.matches('.play-figure, .profile-portrait')), of = tiny ? 16 : cell;
+    const tiny = cell === 8 && (image.classList.contains('mini-glyph') || h < 60 && image.matches('.play-figure, .profile-portrait, .daylight-help-promotions img')), of = tiny ? 16 : cell;
     if (tiny) image.style.setProperty('--half', half(image)); else image.style.removeProperty('--half');
     const across = Math.ceil(image.naturalWidth / of), down = Math.ceil(image.naturalHeight / of), dpr = devicePixelRatio || 1, crop = s.objectFit === 'cover';
     const want = (crop ? Math.max : Math.min)(w / across, h / down) * dpr, step = Math.max(1, Math.round((parseFloat(s.getPropertyValue('--t')) || 1) * dpr));

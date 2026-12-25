@@ -39,7 +39,8 @@
   & img[data-pxi] { width: var(--pw) !important; height: var(--ph) !important; margin: var(--pm) !important; max-width: none !important; max-height: none !important; min-width: 0 !important; object-fit: fill !important; clip-path: var(--pc) !important; filter: none; }
 
   /* 2. Letters. dress.ts gives each text the drawing that is nearest to its size. */
-  & [data-pxt] { letter-spacing: 0 !important; word-spacing: 0 !important; -webkit-font-smoothing: none; font-synthesis: none; font-kerning: none; font-feature-settings: normal; }
+  /* dress.ts chooses the size after the phone has enlarged the text: the browser must not enlarge it a second time. */
+  & [data-pxt] { -webkit-text-size-adjust: none; text-size-adjust: none; letter-spacing: 0 !important; word-spacing: 0 !important; -webkit-font-smoothing: none; font-synthesis: none; font-kerning: none; font-feature-settings: normal; }
   & [data-pxt$=b] { word-spacing: calc(2 * var(--t)) !important; }
   & [data-pxt=t14] { font: 400 calc(14 * var(--t))/1.14 'KD Text 14', 'Alegreya Sans', sans-serif !important; }
   & [data-pxt=t14b] { font: 700 calc(14 * var(--t))/1.14 'KD Text 14', 'Alegreya Sans', sans-serif !important; }
@@ -168,7 +169,7 @@
   /* On a wide page the words of the saved game lie on their own dark plate, because the painting stands behind them. */
   @media (min-width: 465px) { & .play-home .home-resume-wide .home-seat { border: 0 solid transparent; border-image: url('./parts/slot.webp') 6 fill / calc(6 * var(--u)) / calc(3 * var(--u)) repeat; } }
   & .mini-glyph { filter: none; object-position: 50% 100%; }
-  & :is(.mini-glyph, .play-figure, .profile-portrait) { content: var(--half, normal); }
+  & :is(.mini-glyph, .play-figure, .profile-portrait, .daylight-help-promotions img) { content: var(--half, normal); }
 
   /* 6. New game. */
   & .setup-table { background: url('./art/versus-tall.webp') 50% calc(var(--floor, calc(240 * var(--u))) - 243 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-pool); }

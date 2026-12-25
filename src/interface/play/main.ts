@@ -65,7 +65,8 @@ import { blockedReason, refusalReason, shutIn, unsafeTarget, type Refusal } from
 import { markHintSeen, readHints } from './hints';
 import { refusalForTap } from './refusals';
 import { lastReplySteps, replayController, undoReplayState, type ReplayStep } from './replay';
-import { S, K, M, LETTERS, PLAIN_KINGS, colorOf, isMarkTag, findKing, parseSq, sqName, typeOf, TAG_POWER, type Color, type PowerTag, type Rules, type Status } from '../../rules/engine';
+import { S, K, M, G, LETTERS, PLAIN_KINGS, colorOf, isMarkTag, findKing, parseSq, sqName, typeOf, TAG_POWER, type Color, type PowerTag, type Rules, type Status } from '../../rules/engine';
+import { FIRST_DEAL } from '../../first-deal';
 import { toFen } from '../../rules/setup';
 import { RELEASED_CARDS } from '../../content/cards';
 import { POWER_NAME, POWER_TAG, cardName, coinState, usesAllowed } from '../../powers-ui';
@@ -3817,7 +3818,8 @@ function declinedByMove(state: PeopleState) {
 }
 /** Announce the goal only when it is the active instruction. */
 function turnWords(state: string | null) {
-  return detail.querySelector('.play-goal') ? `${text.openingGoal} ${text.newArmy}` : state;
+  const goal = detail.querySelector('.play-goal');
+  return goal ? `${text.openingGoal} ${goal.textContent}` : state;
 }
 /** The small turn state of the B reader (design section 4, column "Turn state"). */
 function turnState(mine: boolean, code: number): string {
@@ -3907,7 +3909,7 @@ function readerModel(looking?: number): ReaderModel {
     const draw = onlineActive && (people?.controller?.state() ?? onlineState)?.draw;
     const ready = draw === 'theirs' ? 'Draw offered. Undo to accept.'
       : draw === 'mine' ? 'Draw offer sent. Your move is still unsent.'
-      : checks.length ? (onlineActive ? 'Send turn, or undo.' : 'End turn, or undo.')
+      : checks.length ? (onlineActive ? 'Send turn, or undo.' : gauntletPrompt ? 'End turn to try it, or undo.' : 'End turn, or undo.')
       : onlineActive ? 'Not sent yet. Send turn or undo.' : ''; // the gold button says it
     const next = (draw === 'mine' || draw === 'theirs') && draft.canFinish && !notice ? ready : help || freeText() || (draft.canFinish ? ready : text.mustContinue);
     const short = !checks.length && draft.length === 1 ? stagedSlip(draft).title.replace(/\. Staged$/, '') : '';
@@ -3923,6 +3925,9 @@ function readerModel(looking?: number): ReaderModel {
     // The piece's own effect lines come before its general rule (reading decision 18).
     const parts = subjectModel(m, { kind: 'piece', type: typeOf(code) }, colorOf(code));
     if (square != null) describeSwap(parts.short, square);
+    // A Guard that is not on the board says nothing to a new player; how to win does.
+    if (typeOf(code) === K && !draft.now.board.some(c => c && typeOf(c) === G))
+      parts.short.textContent = parts.short.textContent!.replace(' Only a king can capture a Guard.', colorOf(code) === player ? '' : ' You never capture the King. Trap him.');
     if (colorOf(code) !== player) m.title = (colorOf(code) ? 'Black ' : 'White ') + m.title + (square == null ? '' : ' on ' + sqName(square));
     const blocked = square != null && (notice === text.noMoves || selected === square && colorOf(code) === player && !thinking
       && draft.open && !draft.armed && !draft.options(square).length);
@@ -3976,7 +3981,8 @@ function readerModel(looking?: number): ReaderModel {
       m.title = title; m.secondary = [line('play-instruction play-goal', action)];
     } else if (idle && !gauntletActive && !trySpotlight && m.state === text.ready && fresh()) {
       m.title = text.openingGoal;
-      m.secondary = armyNews ? [line('play-instruction play-goal', text.newArmy)] : [];
+      const army = armyNews ? text.newArmy : game.backRank === FIRST_DEAL ? text.firstArmy : '';
+      m.secondary = army ? [line('play-instruction play-goal', army)] : [];
     } else {
       const opening = form === 'wide' ? 'Select a piece for moves. Hold it for its rule.'
         : 'Tap for moves. Hold a piece for its rule.';

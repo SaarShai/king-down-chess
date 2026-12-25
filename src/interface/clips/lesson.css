@@ -43,8 +43,9 @@
   & .fg-folio[data-clip] { align-content: start; }
   & [data-clip] > .fg-detail-body { padding-top: calc(5 * var(--u)); }
   & [data-clip] .fg-headline .fg-cost { margin-inline-end: calc(3 * var(--u)); }
-  /* A power has its name on its button already. */
-  & [data-clip] .fg-copy > .fg-identity { display: none; }
+  /* A power has its name on its button already. The heading stays for a screen reader. */
+  & [data-clip] .fg-copy { position: relative; }
+  & [data-clip] .fg-copy > .fg-identity { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
   @media (max-width: 46em) {
     /* The two powers of a king keep their place at the top; the king stands below them, and makes room for a clip. */
     & .fg-folio:has(> .fg-king) { display: flex; flex-direction: column; }

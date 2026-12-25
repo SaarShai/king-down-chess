@@ -123,14 +123,14 @@ it('explains a locked card above the hand, its condition once below, and keeps i
   expect(primary[0] ?? secondary[0]).toBe(short);
   page.updateTurnSlip();
   // The reader names the card; the slip gives only the reason.
-  expect(scope.controls.setSlip).toHaveBeenCalledWith('No enemy stands on those squares.', '', undefined);
+  expect(scope.controls.setSlip).toHaveBeenCalledWith('No enemy stands on d4, e4, d5 or e5.', '', undefined);
   expect(page.resourceLocked(shown, false)).toBe(true);
   page.thinking = true;
   expect(page.resourceLocked(shown, false)).toBe(true);
   page.thinking = false;
   game.load(game.context.fromFen('7k/6pp/8/8/3p4/8/5PPP/3R2K1 w - - 0 9'));
   expect(page.resourceLocked(shown, false)).toBe(true);
-  expect(cardCondition(draft, 'Burn')).toBe('Burn adds no legal capture there.');
+  expect(cardCondition(draft, 'Burn')).toBe('Burn adds no capture now.');
   game.load(game.context.fromFen('7k/6pp/8/8/3p4/8/5PPP/R5K1 w - - 0 9'));
   expect(page.resourceLocked(shown, false)).toBe(false);
 });

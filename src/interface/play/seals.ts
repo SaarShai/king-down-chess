@@ -8,7 +8,7 @@ const seals = [
   { goal: 'Capture the Queen', fen: '6k1/3q1ppp/3p4/3A4/8/8/5PPP/6K1 w - - 0 1', start: 'd5',
     turns: ['Ad5*d7'], reward: 'The Archer shoots over the Pawn without moving.' },
   { goal: 'Capture three pieces', fen: '7k/6b1/5n2/4p3/3S4/8/8/B5K1 w - - 0 1', start: 'd4',
-    turns: ['Sd4xe5xf6xg7'], reward: 'Three captures in one turn. Checkmate: your Bishop protects the Beast.' },
+    turns: ['Sd4xe5xf6xg7'], reward: 'Checkmate! The King is attacked and has no way out.' },
   { goal: 'Trap the King', fen: '2s5/KPk5/1N6/2N5/1P6/8/8/8 b - - 0 1', start: 'c8',
     turns: ['Sc8-b8', 'Ka7-a6', 'Sb8xb7xb6'], reward: 'You stopped at two captures. That’s checkmate.' },
 ] as const;

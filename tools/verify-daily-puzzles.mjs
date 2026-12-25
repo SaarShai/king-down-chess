@@ -370,7 +370,8 @@ try {
     await noFaults(page, 'the list of earlier sets at 375', { fit: true });
     const colours = seals => seals.evaluateAll(items => items.slice(0, 2).map(item => {
       const style = getComputedStyle(item);
-      return [style.color, style.backgroundImage, style.backgroundColor];
+      // The Pixel look draws the small seal and the large one, so the picture differs and the colours do not.
+      return [style.color, document.documentElement.dataset.gui === 'pixel' ? '' : style.backgroundImage, style.backgroundColor];
     }));
     const miniature = await colours(first.locator('.kd-daily-small-seal'));
     await first.click();
@@ -392,7 +393,7 @@ try {
     await page.goBack();
     await page.locator('.play-home').waitFor();
     assert.equal(await page.locator('[class*="kd-daily"]').count(), 0, 'Back removes Daily');
-    const badge = page.getByRole('button', { name: 'Daily Puzzles', exact: true }).getByText('Seal 2 of 3', { exact: true });
+    const badge = page.getByRole('button', { name: 'Daily Puzzles', exact: true }).getByText('1/3', { exact: true });
     await badge.waitFor();
     await page.goForward();
     assert.equal(new URL(page.url()).searchParams.get('daily'), '1');

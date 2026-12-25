@@ -111,7 +111,7 @@ try {
     if (width === 1440 && !readings[0].tray) assert.equal(readings[0].readerGap, 12, 'no opening History allowance in the wide rail');
     const hand = screen.locator('.play-hand');
     await hand.getByRole('button', { name: 'Burn', exact: true }).click();
-    await slip.filter({ hasText: 'No enemy stands on those squares.' }).waitFor();
+    await slip.filter({ hasText: 'No enemy stands on d4, e4, d5 or e5.' }).waitFor();
     await measure('Burn');
     await square('e2').click();
     await screen.locator('.play-square[aria-selected="true"][aria-label^="e2 "]').waitFor();

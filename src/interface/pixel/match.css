@@ -112,6 +112,11 @@
   & .play-game .play-result .kd-paper-diorama { translate: 0 0; width: calc(98 * var(--u)); }
   & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] { padding-inline-end: 0; }
   & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] > :not(.crown-print) { max-width: calc(100% - 2 * var(--print-space)); }
+  /* On a narrow phone the plate with the longest words has no room in the middle: plate and Share stand in the middle together. */
+  @container result (width < 330px) {
+    & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] { padding-inline-end: var(--print-space); }
+    & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] > :not(.crown-print) { max-width: 100%; }
+  }
   & .play-game .play-result[data-fit~=numbers]:not([data-crowned]) .play-result-body[data-print] > .play-result-cause { max-width: 100%; }
   & .play-game .play-result .kd-paper-diorama::before { content: ''; position: absolute; left: calc(50% - 17 * var(--u)); bottom: calc(4 * var(--u)); width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('./parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
   & .play-game .play-result[data-outcome=loss] .kd-paper-diorama::before { left: calc(50% - 20 * var(--u)); width: calc(41 * var(--u)); height: calc(27 * var(--u)); background-image: url('./parts/crown-broken.webp'); }

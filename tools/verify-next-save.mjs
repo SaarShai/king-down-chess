@@ -36,7 +36,7 @@ async function open(save, kept) {
 }
 const guidance = page => page.locator('.play-narr-copy:visible').innerText();
 // The first match with powers names the player's new power in place of the goal.
-const news = /^New: your King has Holy Light\.\s+Tap Holy Light to see what it does\.$/;
+const news = /^New: your King has Holy Light\.\s+A ring: nobody can capture that piece\.$/;
 const goal = /^Checkmate their king to win\.$/;
 const writes = page => page.evaluate(() => window.writes);
 const ready = page => page.waitForFunction(lines => document.body.dataset.page === 'game' && lines.includes(document.querySelector('.play-state')?.textContent), [text.ready, text.first, text.check]);
