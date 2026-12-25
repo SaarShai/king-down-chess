@@ -25,7 +25,7 @@ const image = (path: string, cls = '') => `<img class="${cls}" src="${art(path)}
 const name = (word: string) => word[0].toUpperCase() + word.slice(1);
 export const ANY_RULES = 'Join the oldest open game, whatever its rules.';
 const pieceLines = { A: 'Shoots without moving.', L: 'Jumps over its own pieces.', G: 'Only a king takes it.', M: 'Swaps with a friend.', S: 'Up to 3 captures per turn.', O: 'Shoves a neighbour.', R: 'Moves in straight lines.', B: 'Moves on diagonals.', N: 'Jumps in an L.', Q: 'Moves in any line.' };
-/** The rules of a game with king powers or cards (`baseRules` in src/match/worker.ts, decision 188). */
+/** The rules of a game with king powers; a game without them plays DEFAULT_RULES (src/match/worker.ts). */
 export const kingRules = powersRules({ ...DEFAULT_RULES, ...POWERS_BALANCED });
 let stopped = false;
 let openSection: 'fairy' | 'cards' | 'kingPowers' | undefined;
@@ -178,8 +178,8 @@ function cardSheet(card: CardName) {
   const tile = () => $(`setup-card-${card}`);
   tile().focus();
   const dialog = sheet(`card:${card}`, cardName(card), () => { if (!stopped && !queue.closed()) { render(); tile().focus({ preventScroll: true }); } });
-  const body = dialog.querySelector<HTMLElement>('.sheet-body')!, cost = cardCost(card, kingRules);
-  body.innerHTML = `<div class="card-face"><span class="cf-art">${cardArt(card)}</span><span class="cf-text"><b>${cardName(card)}</b><small>${ruleLine(cardText(card, kingRules))}</small>${cost ? `<span class="cf-cost">${cost}</span>` : ''}</span></div><label class="check"><input type="checkbox" aria-label="Use ${cardName(card)}"><span>Use ${cardName(card)}</span></label>`;
+  const body = dialog.querySelector<HTMLElement>('.sheet-body')!, rules = draft.options.kingPowers ? kingRules : DEFAULT_RULES, cost = cardCost(card, rules);
+  body.innerHTML = `<div class="card-face"><span class="cf-art">${cardArt(card)}</span><span class="cf-text"><b>${cardName(card)}</b><small>${ruleLine(cardText(card, rules))}</small>${cost ? `<span class="cf-cost">${cost}</span>` : ''}</span></div><label class="check"><input type="checkbox" aria-label="Use ${cardName(card)}"><span>Use ${cardName(card)}</span></label>`;
   const input = body.querySelector<HTMLInputElement>('input')!, count = dialog.querySelector('.foot-count')!;
   count.setAttribute('role', 'status');
   const sync = (error = '') => {
