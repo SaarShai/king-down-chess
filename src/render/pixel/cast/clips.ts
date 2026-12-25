@@ -125,7 +125,7 @@ export interface CastPose {
   white: boolean; gone: number;
 }
 type Move = { kind: 'walk' | 'tail' | 'hit' | 'act' | 'fall' | 'ready'; reel: Reel; t: number; rate: number; end: number; ground: boolean; rise?: number; struck?: boolean; /** until this moment he keeps the picture of another one */ low?: { until: number; at: number } }
-  | { kind: 'blow'; reel: Reel; blow: Blow; t: number; lead: number; follow: number; landed: boolean; over?: Reel; /** the start of the drawing in which he draws himself in again */ home: number };
+  | { kind: 'blow'; reel: Reel; blow: Blow; t: number; lead: number; follow: number; /** he does not go to the square before this moment after the contact */ stay: number; landed: boolean; over?: Reel; /** the start of the drawing in which he draws himself in again */ home: number };
 
 /** One figure on the board. */
 export class CastPlayer {
@@ -170,13 +170,14 @@ export class CastPlayer {
     return along;
   }
   /** A blow: `lead` to the contact, `follow` from there to the square. `stationary`: he stays on his own square. `push`: he pushes, and takes nothing.
+   * `stay`: he waits so long after the contact before he goes to the square, so that the one he hit is seen.
    * False: this figure strikes as before. */
-  strike(lead: number, follow: number, turn: number, stationary: boolean, push = false): boolean {
+  strike(lead: number, follow: number, turn: number, stationary: boolean, push = false, stay = 0): boolean {
     const name = push ? this.reels.has('push') ? 'push' : 'bash' : stationary && !this.blows.get('attack')?.[0].still ? 'power' : 'attack', reel = this.reels.get(name), blows = this.blows.get(name);
     const blow = blows?.[Math.min(turn, blows.length - 1)], over = blow?.still && !stationary ? this.reels.get('step') : undefined;
     if (!reel || !blow || !blow.still && stationary || blow.still && !stationary && !over) return false;
     this.loop = undefined;
-    this.move = { kind: 'blow', reel, blow, t: 0, lead: Math.max(1, lead), follow: Math.max(1, follow), landed: false, over, home: over ? this.home(reel, blow.contact) : 0 };
+    this.move = { kind: 'blow', reel, blow, t: 0, lead: Math.max(1, lead), follow: Math.max(1, follow), stay: Math.min(stay, follow - 1), landed: false, over, home: over ? this.home(reel, blow.contact) : 0 };
     return true;
   }
   /** After a lunge from his own square: the drawing that is so much narrower than the one before it. */
@@ -217,6 +218,8 @@ export class CastPlayer {
     this.move = { kind: 'fall', reel, t: 0, rate: within ? Math.max(1, end / within) : rate, end: within ? Math.max(end, within) : end, ground: true, struck: !within };
     return true;
   }
+  /** Somebody uncovers his square soon: a fall that still plays is over within `ms`. */
+  hasten(ms: number): void { const { move } = this; if (move?.kind === 'fall') move.rate = Math.max(move.rate, (move.end - move.t) / Math.max(1, ms)); }
   /** Chosen by the player, or put down again. `still`: only the pose, no movement. */
   ready(on: boolean, still = false): void {
     if (on === this.chosen) return;
@@ -258,20 +261,32 @@ export class CastPlayer {
     if (move.t >= move.end || move.t <= 0 && move.rate < 0) { this.move = undefined; if (this.chosen && !this.loop) this.pose_(); }
     return true;
   }
-  /** The game says that this blow is over and he is on his square. */
-  settle(): void {
+  /** The game says that this blow is over and he is on his square. `within`: something else begins so soon that he hurries. */
+  settle(within = Infinity): void {
     if (this.move?.kind !== 'blow') return;
-    const { reel, blow, t, follow, over } = this.move;
-    if (over) { this.move = { kind: 'tail', reel: over, t: this.stepOver(this.move, over).t, rate: 1, end: over.ms, ground: true }; return; }
-    this.move = { kind: 'tail', reel, t: this.after(blow, t, follow).t, rate: 1, end: reel.ms, ground: true, low: { until: blow.settle, at: blow.there } };
+    const { reel, blow, t, follow, over, stay } = this.move, hurry = (left: number) => within < left ? Math.min(2.2, left / Math.max(1, within)) : 1;
+    if (over) { const at = this.stepOver(this.move, over).t; this.move = { kind: 'tail', reel: over, t: at, rate: hurry(over.ms - at), end: over.ms, ground: true }; return; }
+    const at = this.after(blow, t, follow, stay).t;
+    this.move = { kind: 'tail', reel, t: at, rate: hurry(reel.ms - at), end: reel.ms, ground: true, low: { until: blow.settle, at: blow.there } };
+  }
+  /** How long his own blow still plays when he is on the square. */
+  get tail(): number {
+    const blow = this.blows.get('attack')?.at(-1), step = this.reels.get('step');
+    return !blow ? 0 : !blow.still ? this.reels.get('attack')!.ms - blow.settle : step ? step.ms - walkOf(step).there : 0;
   }
   /** The game cuts everything short. A chosen figure stays chosen. */
   cancel(): void { this.move = undefined; if (!this.chosen) this.loop = undefined; else if (!this.loop) this.pose_(); }
 
   /** After the contact: hold, go to the square, settle. */
-  private after(blow: Blow, t: number, follow: number): { t: number; on: number } {
+  private after(blow: Blow, t: number, follow: number, stay = 0): { t: number; on: number } {
     if (blow.still) return { t: blow.contact + t, on: 0 };
     const hold = blow.leave - blow.contact, way = blow.there - blow.leave;
+    if (stay) {
+      // The blow plays out, he holds the last drawing of it, and then he goes.
+      const go = Math.max(1, Math.min(way, follow - stay));
+      if (t < stay) return { t: Math.min(blow.contact + t, blow.leave), on: 0 };
+      return t < stay + go ? { t: blow.leave + (t - stay) * way / go, on: 1 } : { t: blow.settle + t - stay - go - (blow.there < blow.settle ? NEXT_MS : 0), on: 2 };
+    }
     // First the hold gets shorter, then he hurries. The picture of the blow always shows.
     const go = Math.min(way, Math.max(way / HURRY, follow - Math.min(hold, HOLD_MS)), Math.max(1, follow - Math.min(hold, LEAST_MS))), wait = Math.max(0, Math.min(hold, follow - go));
     if (t < wait) return { t: blow.contact + t, on: 0 };
@@ -280,9 +295,9 @@ export class CastPlayer {
   }
 
   /** After a contact from his own square: the blow holds, he draws himself in, then he takes one step onto the square. */
-  private stepOver({ reel, blow, home, t, follow }: Extract<Move, { kind: 'blow' }>, step: Reel): { t: number; on: number; held: boolean } {
-    const { away, there } = walkOf(step), wait = clamp(follow * .3, LEAST_MS, 120), back = clamp(follow * .22, 0, 90), go = Math.max(1, follow - wait - back);
-    if (t < wait) return { t: blow.contact + t, on: 0, held: true };
+  private stepOver({ reel, blow, home, t, follow, stay }: Extract<Move, { kind: 'blow' }>, step: Reel): { t: number; on: number; held: boolean } {
+    const { away, there } = walkOf(step), back = clamp(follow * .22, 0, 90), wait = stay ? Math.max(LEAST_MS, stay - back) : clamp(follow * .3, LEAST_MS, 120), go = Math.max(1, follow - wait - back);
+    if (t < wait) return { t: stay ? Math.min(blow.contact + t, Math.max(blow.contact, home - 1)) : blow.contact + t, on: 0, held: true };
     // The last drawing of the lunge, and the first three after it.
     const from = reel.start(Math.max(0, reel.index(home) - 1)), all = Math.min(4 * 33, reel.ms - from);
     if (t < wait + back) return { t: from + (t - wait) / back * all, on: 0, held: true };
@@ -313,7 +328,7 @@ export class CastPlayer {
         const low = reel.foot(back, 1), near = clamp((x - low) / Math.max(1, reel.foot(contact, 1) - low));
         return { ...still, cell, x: (low - start) * (1 - near), y, near };
       }
-      const { t: then, on } = this.after(blow, move.t, follow), at = on === 2 && then < blow.settle ? blow.there : then, cell = reel.cell(at), y = reel.foot(at, 2), x = reel.foot(at, 1);
+      const { t: then, on } = this.after(blow, move.t, follow, move.stay), at = on === 2 && then < blow.settle ? blow.there : then, cell = reel.cell(at), y = reel.foot(at, 2), x = reel.foot(at, 1);
       if (blow.still) return { ...still, cell, x, y, near: 1 };
       if (on === 2) return { ...still, cell, x: 0, y, near: 1, on: 1 };
       const a = reel.foot(blow.leave, 1), b = reel.foot(blow.there, 1);
