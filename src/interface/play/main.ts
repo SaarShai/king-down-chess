@@ -81,7 +81,7 @@ import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, 
 import { answerOffer, beforeNewGame, onlineFailedLine, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, firstSquare, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
 import { movesPlayed } from './move-count';
-import { countGame, loadProgress, matchNews, newArmyIsNews, newsTold, notePlayed, noteSetup, resultOffer, type News } from './progress';
+import { countGame, countOffer, loadProgress, matchNews, metPowers, newArmyIsNews, newsTold, notePlayed, noteSetup, offeredLevel, resultOffer, type News } from './progress';
 import { SEAL_COUNT, sealsEarned } from './seals';
 import { openingAtPlay, storageBlocked } from './first/visit';
 import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesFor, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
@@ -2843,6 +2843,7 @@ function rememberSoloResult() {
   if (at === undefined) return;
   const end = rivalEnding(game, player, resigned, timedOutGame);
   if (end) resultScore = countRival(at, rivalName(), end);
+  if (!battleAt(game)) countOffer(gameLevel, end === 'win', gameType(game.rules));
 }
 /** The player's side ends the game: Resign, or a clock with no time left (`onTime`: the result reads "Out of time."). */
 function concede(onTime: boolean) {
@@ -3553,7 +3554,9 @@ function readFirstAct() {
 }
 /** Beside Review game: New game, or the offer that suits the result (progress.ts). Next puzzle leaves New game in the row. */
 function resultOffers(lost: boolean): HTMLButtonElement[] {
-  const offer = resultOffer(loadProgress(), gameType(game.rules), lost, readFirstAct);
+  const up = !lost && normalBotMatch() ? offeredLevel(gameLevel) : undefined;
+  if (up) return [tryLevel(up)];
+  const offer = resultOffer(loadProgress(), gameType(game.rules), lost, readFirstAct, metPowers());
   if (offer === 'powers') return [tryPowers()];
   if (offer === 'cards') return [tryAll(screen.dataset.finale === 'play')];
   if (!offer) return [resultNewGame()];
@@ -3564,6 +3567,12 @@ function resultOffers(lost: boolean): HTMLButtonElement[] {
 /** "Try king powers" beside Rematch: the same match with one new thing (progress.ts). */
 function tryPowers(): HTMLButtonElement {
   const offer: HTMLButtonElement = button(panelText.tryPowers, { onPress: () => startOver(offer, () => { void start(undefined, offer, nextStep('powers', next, game)); }) });
+  offer.classList.add('play-result-try');
+  return offer;
+}
+/** "Try Focused" after two wins in a row: one tap starts a new match with the same settings against the next Bot level. */
+function tryLevel(up: Level): HTMLButtonElement {
+  const offer: HTMLButtonElement = button(`Try ${text[up]}`, { onPress: () => startOver(offer, () => { void start(undefined, offer, quickDraft(changeDraft(next, { level: up, setup: gameType(game.rules) }))); }) });
   offer.classList.add('play-result-try');
   return offer;
 }
