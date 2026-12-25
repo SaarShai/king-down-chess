@@ -32,7 +32,7 @@
   .play-game[data-log][data-puzzle] {
     & > .play-own { visibility: visible; opacity: 1; }
     /* Without his power he has no row of his own: only his crown would look over the paper. So he is away, and the paper above the cards takes the whole width. */
-    &:not(:has(> .play-own > .play-power)) > .play-own > .own-bust { visibility: hidden; }
+    &:not(:has(> .play-own > .play-power)) > .play-own > :is(.own-bust, .motion-king) { visibility: hidden; }
     &[data-thin][data-form=tall]:not(:has(> .play-own > .play-power)) > .task-paper { left: var(--t-hand-x); width: var(--t-hand-w); }
     & .play-opp .opponent-clock { display: block; visibility: visible; }
     &[data-seal] > .play-reader:not([data-floating=true]) .play-instruction:not(#_) { font-size: min(1.5rem, 24px); font-weight: 700; color: #ffe7a8; text-wrap: balance; }

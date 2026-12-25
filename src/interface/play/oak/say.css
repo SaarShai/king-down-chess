@@ -69,6 +69,7 @@
       }
       &:not([data-notice='0']) > .play-reader:not([data-floating=true]) .online-actions > .kd-button {
         left: calc(var(--t-end-x) - var(--t-foe-x)); top: calc(var(--t-end-y) - var(--t-foe-y)); & ~ .kd-button { left: calc(var(--t-undo-x) - var(--t-foe-x)); } }
+      & > .play-reader:not([data-floating=true]) > .guest-keep:not(#_) { left: calc(var(--t-wait-x) - var(--t-foe-x)); top: calc(var(--t-wait-y) - var(--t-foe-y)); }
       & .foe-scroll > :not(.scroll-rod) { visibility: hidden; }
       & .foe-scroll[data-empty] { visibility: inherit; } /* before his first move the words still need their paper */
     }

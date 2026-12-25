@@ -4103,9 +4103,10 @@ function readerModel(looking?: number): ReaderModel {
     Object.assign(m, { title: waits ? waits + (stateMarks(game.context, draft.position).check != null ? ', check' : '') : move,
       primary: [line('play-step', reason ? next + ' ' + reason : next)] });
     if (onTable() && danger && !notice) m.primary = [line('play-loss', danger.line + (draft.chain && draft.targets(draft.previewMove!.from).length ? ' You can capture again.' : ''))];
-    if (onTable() && step) {
-      // The piece that moves; a mark on an empty square has the picture of its card or power.
-      const mover = step.before.board[step.move.from] || (step.move.drop ? piece(step.move.drop, player) : step.before.board[step.move.to]), by = mover ? undefined : resources.find(item => item.side === player && item.key && item.key === (step.move.via ?? step.move.power));
+    const acts = draft.previewMove ? { before: draft.now, move: draft.previewMove } : step;
+    if (onTable() && acts) {
+      // The piece that moves, also in the middle of its captures; a mark on an empty square has the picture of its card or power.
+      const mover = acts.before.board[acts.move.from] || (acts.move.drop ? piece(acts.move.drop, player) : acts.before.board[acts.move.to]), by = mover ? undefined : resources.find(item => item.side === player && item.key && item.key === (acts.move.via ?? acts.move.power));
       m.named = true; m.art = mover ? pieceImage(mover) : by?.card != null ? cardArt(player, by.card) : by?.subject.kind === 'power' ? powerMark(by.subject.id, true) : undefined;
     }
   } else if (spotlightIdle()) {
