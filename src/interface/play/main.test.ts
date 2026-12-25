@@ -527,15 +527,26 @@ it('puts the raised card down when another card is pressed, also a locked one', 
   expect(scope.announce).toHaveBeenLastCalledWith(expect.not.stringContaining('still armed'));
 });
 
-it('takes "No move now" away after two seconds, and leaves a newer line alone', () => {
-  const waits: [number, () => void][] = [];
-  const scope = { notice: '', boardNotice: '', freezeArmed: () => true, cue() {}, cells: [], update: vi.fn(), gameHelp: { showRefusal: () => false, close: vi.fn() }, announce() {}, later: (ms: number, run: () => void) => { waits.push([ms, run]); } };
-  bind(['refuse'], scope);
-  const refuse = (scope as typeof scope & { refuse(message: string): void }).refuse;
-  refuse('No move now'); expect([waits.length, waits[0][0], scope.notice]).toEqual([1, 2000, 'No move now']);
-  waits[0][1](); expect(scope.notice).toBe('');
-  refuse('No move now'); refuse('End turn or Undo'); expect(waits).toHaveLength(2);
-  waits[1][1](); expect(scope.notice).toBe('End turn or Undo');
+it('takes "No move now" away after two seconds, counted from the last press, and leaves a newer line alone', () => {
+  vi.useFakeTimers();
+  try {
+    for (const [reduced, ms] of [[false, 2000], [true, 4000]] as const) {
+      const scope = { notice: '', boardNotice: '', noMoveTimer: undefined, REDUCED_MESSAGE_MS: 4000, setTimeout, clearTimeout, reducedMotion: () => reduced, freezeArmed: () => true, cue() {}, cells: [], update() {}, gameHelp: { showRefusal: () => false, close() {} }, announce() {} };
+      bind(['refuse'], scope);
+      const refuse = (scope as typeof scope & { refuse(message: string): void }).refuse;
+      refuse('No move now'); vi.advanceTimersByTime(ms - 500); expect(scope.notice).toBe('No move now');
+      // A second press gives its line the whole time again.
+      refuse('No move now'); vi.advanceTimersByTime(ms - 1); expect(scope.notice).toBe('No move now');
+      vi.advanceTimersByTime(1); expect(scope.notice).toBe('');
+      refuse('No move now'); refuse(text.staged); vi.advanceTimersByTime(9000); expect(scope.notice).toBe(text.staged);
+    }
+  } finally { vi.useRealTimers(); }
+});
+
+it('names the button of the match in the line for a waiting move', () => {
+  const made = declarations.find(node => node.type === 'VariableDeclaration' && (node.declarations[0].id as { name?: string }).name === 'stagedLine')!;
+  const line = (onlineActive: boolean) => { const scope = { onlineActive, text, out: undefined as unknown }; runInNewContext(transformSync(file.pathname, source.slice(made.start, made.end).replace('const stagedLine =', 'out =')).code, scope); return (scope.out as () => string)(); };
+  expect([line(false), line(true)]).toEqual(['Your move is ready. Tap End turn, or Undo to change it.', 'Your move is ready. Tap Send turn, or Undo to change it.']);
 });
 
 it('names the squares of the old moment that the board shows', () => {
@@ -570,7 +581,14 @@ it('draws the letter when the picture of a figure cannot load', () => {
 });
 
 it('says one sentence about Mercy in New game, in a match and in the Guide', () => {
-  const words = 'Only pawns can capture pieces beside your King.', read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const words = 'Only pawns can capture your pieces beside your King.', read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
   for (const path of ['./texts.ts', './setup-table.ts', './rival/draft.ts', '../clips/lesson.ts']) expect(read(path), path).toContain(words);
   expect(read('./texts.ts')).toContain("Firewall: 'No enemy captures next turn. Tap your King.'");
+  // The rival's seat in New game says it of the rival: both words change.
+  expect(read('./setup-table.ts')).toContain("seatEffect[king.power].replaceAll('your', 'its')");
+  // "Your" pieces only: any of your pieces can capture an enemy piece that stands beside your King.
+  const captures = (fen: string) => { const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [[], []], mercyAura: true, mercyAuraPawnsTake: true, kings: [{ king: 'Spirit', power: 'Mercy' }, null] }); game.load(game.context.fromFen(fen)); return game.legal.flatMap(move => move.captures.map(at => `${sqName(move.from)}x${sqName(at)}`)); };
+  expect(captures('4k3/8/8/8/8/8/3n4/1N2K2Q w - - 0 5')).toContain('b1xd2');
+  expect(captures('4k3/8/8/8/8/1n6/2pN4/4K3 b - - 0 5').filter(line => line.endsWith('d2'))).toEqual([]);
+  expect(captures('4k3/8/8/8/8/2p5/3N4/4K3 b - - 0 5')).toContain('c3xd2');
 });

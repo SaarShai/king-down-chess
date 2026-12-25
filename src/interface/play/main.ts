@@ -515,8 +515,12 @@ function showGameMessage(message: string, { quiet = false, stay: reason = false 
 /** Each game message with reduced motion closes after this time (with motion: 1800 ms). Owner, 2026-12-01. */
 const REDUCED_MESSAGE_MS = 4000;
 
+/** The button that ends the turn has another name in a match with a friend. */
+const stagedLine = () => onlineActive ? text.staged.replace('End turn', 'Send turn') : text.staged;
 const lockedLine = () => onlineActive ? timeUpLine(people?.controller?.state() ?? onlineState) : undefined;
+let noMoveTimer: ReturnType<typeof setTimeout> | undefined;
 function refuse(message: string, square?: number, reason?: Refusal | null) {
+  clearTimeout(noMoveTimer);
   notice = message;
   if (square != null && !freezeArmed()) cue('no');
   if (square != null) { const cell = cells[square]; cell.classList.remove('square-error'); void cell.offsetWidth; cell.classList.add('square-error'); }
@@ -525,7 +529,8 @@ function refuse(message: string, square?: number, reason?: Refusal | null) {
   // The reader already names a blocked path. Leave the intervening pieces visible.
   if (reason && square != null && (reason.code !== 'path' || draft.length) && gameHelp?.showRefusal(reason, cells[square], helpAvoid())) { boardNotice = message; update(); }
   // It asks for nothing, so it goes by itself. A line that says what to press stays until the next press.
-  if (message === 'No move now') later(2000, () => { if (notice === message) { notice = boardNotice = ''; gameHelp?.close(); update(); } });
+  // A plain timer: the fx clock ends each wait at once with reduced motion.
+  if (message === 'No move now') noMoveTimer = setTimeout(() => { if (notice === message) { notice = boardNotice = ''; gameHelp?.close(); update(); } }, reducedMotion() ? REDUCED_MESSAGE_MS : 2000);
   announce(message);
 }
 /** The choices that the person accepted: the stored setup and side choice, and the level of the saved game. */
@@ -2312,9 +2317,9 @@ function tap(square: number, deliberate = true) {
   if (source == null && inspected != null && !draft.length && !draft.armed && !ended && (!code || !enemy && square === inspected)) {
     inspected = null; update(); announce(text.choose); return;
   }
-  const reason = refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine(), finish: onlineActive ? text.send : text.finish }, { kind: 'board', square, source });
+  const reason = refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine(), stagedLine: stagedLine() }, { kind: 'board', square, source });
   const refuseAt = (fallback: string) => refuse(reason?.line ?? fallback, square, reason);
-  if (!ended && !thinking && !draft.open && !draft.chain && !enemy) { refuseAt(text.staged); return; }
+  if (!ended && !thinking && !draft.open && !draft.chain && !enemy) { refuseAt(stagedLine()); return; }
   if (ended || thinking) {
     if (code) { inspected = square; selected = null; update(); announce(learningEntry({ kind: 'piece', type: typeOf(code) }, game.context, pos, colorOf(code)).short); }
     else refuseAt(ended ? text.final : fault ? sideText.computerFailed : thinking ? text.wait : text.staged);

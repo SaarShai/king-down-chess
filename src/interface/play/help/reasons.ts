@@ -148,7 +148,7 @@ function armedReason(draft: DraftTurn, player: Color, source: number | null, squ
 
 /** Call before the tap changes the draft. A preview restriction is optional. */
 export function refusalReason(
-  { draft, player, inputLocked, previewBlocked, lockedLine, finish = text.finish }: { draft: DraftTurn; player: Color; inputLocked?: boolean; previewBlocked?: boolean; lockedLine?: string; finish?: string },
+  { draft, player, inputLocked, previewBlocked, lockedLine, stagedLine = text.staged }: { draft: DraftTurn; player: Color; inputLocked?: boolean; previewBlocked?: boolean; lockedLine?: string; stagedLine?: string },
   tap: HelpTap,
 ): Refusal | null {
   if (draft.game.status !== 'playing') return null;
@@ -178,7 +178,8 @@ export function refusalReason(
     return reason('no-moves');
   }
 
-  if (!draft.open && !draft.chain) return reason('no-moves', draft.canFinish ? `${finish} or ${text.undo}` : undefined);
+  // The waiting move is the cause, not the piece under the tap.
+  if (!draft.open && !draft.chain) return reason('no-moves', stagedLine);
   const { square, source } = tap;
   const target = draft.position.board[square];
   const enemy = !!target && colorOf(target) !== player;
@@ -211,16 +212,18 @@ export function refusalReason(
 
   const power = source != null && (enemy || !target) && powerRefusal(draft, source, square);
   if (power) return reason('power', power);
-  if (actor != null && (checked() || unsafe)) {
+  // `checked` reads the board before the chain. A chain that may end here has already stopped the check.
+  if (actor != null && (checked() && !(draft.chain && draft.canFinish) || unsafe)) {
     if (actor === square && !draft.chain && !draft.armed && pos.board[actor]
       && !context.legalMoves(pos).some(move => move.from === actor)) return reason('in-check', blockedReason(draft, actor));
     return reason('in-check');
   }
-  if (enemy) return reason('not-yours');
+  // In a chain only this Beast can act, so another enemy piece gets the line of the chain below.
+  if (enemy && !(draft.chain && source != null)) return reason('not-yours');
   if (!target && source != null && !draft.chain && !draft.armed && pos.haste === undefined) {
     return reason('path', pathReason(draft, source, square) ?? chessHabit(draft, source, square));
   }
   // The second move of Haste or Rally, or a Beast chain: the piece can go on, but not here.
   if ((draft.chain || !target) && source != null && !draft.armed && draft.options(source).length) return reason('no-moves', 'Tap a marked square.');
-  return actor != null || draft.armed ? reason('no-moves') : null;
+  return actor != null || draft.armed ? reason('no-moves', draft.chain ? stagedLine : undefined) : null;
 }

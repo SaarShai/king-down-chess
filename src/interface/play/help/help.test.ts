@@ -116,9 +116,8 @@ describe('Refused taps', () => {
     expect(refusalReason({ draft, player: 0 }, { kind: 'end' })?.code).toBe('no-moves');
     draft.stage(draft.at(sq('e1'), sq('e2'))[0]);
     expect(refusalReason({ draft, player: 0 }, { kind: 'end' })).toBeNull();
-    // A move waits: the line says what to press, in the words of the button.
-    expect(board(draft, 'e2')).toEqual({ code: 'no-moves', line: 'End turn or Undo' });
-    expect(refusalReason({ draft, player: 0, finish: text.send }, { kind: 'board', square: sq('a5'), source: null })?.line).toBe('Send turn or Undo');
+    // A move waits on the board: that is why another piece or square does nothing.
+    for (const square of ['a5', 'c4']) expect(board(draft, square)?.line).toBe('Your move is ready. Tap End turn, or Undo to change it.');
   });
 
   it('names the first blocker on a refused line and keeps the other moves available', () => {
@@ -172,6 +171,13 @@ describe('Refused taps', () => {
     chain.bite(sq('d4'), sq('e5'));
     for (const at of ['g5', 'a1']) expect(board(chain, at, 'd4'), at).toEqual({ code: 'no-moves', line: 'Tap a marked square.' });
     expect(board(chain, 'f6', 'd4')).toBeNull();
+    // The Beast has captured the piece that gave check: the chain may end, so the king is no longer the cause.
+    const saved = draftAt('7k/8/8/8/8/5n2/6S1/R3K3 w - - 0 5');
+    saved.bite(sq('g2'), sq('f3'));
+    for (const at of ['a1', 'a5']) expect(board(saved, at, 'g2')?.line, at).toBe('Your move is ready. Tap End turn, or Undo to change it.');
+    const full = draftAt('7k/8/8/4p3/4p3/4p3/4p3/3S3K w - - 0 5');
+    for (const bite of ['e2', 'e3', 'e4']) full.bite(sq('d1'), sq(bite));
+    for (const at of ['a5', 'e5']) expect(board(full, at, 'd1')?.line, at).toBe('Your move is ready. Tap End turn, or Undo to change it.');
   });
 
   it('leaves a legal check reply alone and refuses Freeze and unsafe moves', () => {
