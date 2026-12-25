@@ -53,6 +53,7 @@
 // phone, small-phone; default all) select parts. The small phone (320x568, touch) runs only the parts that name it.
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
+import { AGAIN, choice, closeChoice, guideFromMenu, play, RETURNING, showSetup, startBotMatch, tile, turn } from './lib/screen-names.mjs';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
 import { DARK_ROOK_CASES, DARK_ROOK_SAVE } from '../src/render/papercraft/pick-fixtures.mjs';
 
@@ -60,6 +61,8 @@ const SIZES = [{ name: 'desktop', width: 1280, height: 800, touch: false }, { na
 const only = (name, all) => (process.env[name] ? process.env[name].split(',') : all);
 const parts = only('UI_SWEEP_PARTS', ['resign', 'pick', 'offer', 'flows', 'sheets', 'coords', 'firstopen', 'clock', 'history', 'actions']), sizes = SIZES.filter(s => only('UI_SWEEP_SIZES', SIZES.map(s => s.name)).includes(s.name));
 const DELAYS = [0, 16, 50, 100, 200];
+/** The words of a clock on Home (solo-clock.ts). */
+const CLOCK_WORD = { fast: /^3 min\b/ };
 const faults = [], say = line => console.log(line);
 const fault = line => { faults.push(line); say(`FAULT ${line}`); };
 
@@ -70,29 +73,27 @@ const ready = page => page.waitForFunction(() => {
   const board = globalThis.__kdPaperBoard, screen = document.querySelector('.play-game');
   return board && !board.intro.running() && !board.busy() && screen?.dataset.state === 'ready' && !document.querySelector('.play-grid')?.inert && !document.querySelector('dialog[open], .play-versus, .home-reveal-still');
 }, null, { timeout: 120000 });
-/** New game keeps the speed, Powers and Cards in one fold below the kings. */
-const openOptions = async panel => { const fold = panel.locator('.setup-options:not([open]) > summary'); if (await fold.count()) { await panel.page().waitForTimeout(520); await fold.click(); } }; // on a wide page the fold stands under New game: until then the press is a double tap (play/double-hit.ts)
+/** The sheet of a match with a friend: both switches are in sight. */
+const friendSheet = async page => { await page.locator('.play-home:not(.shell-departing)').getByRole('button', { name: 'Play a friend', exact: true }).click(); await page.locator('dialog.new-game-panel[open]').waitFor(); await page.waitForTimeout(520); return page.locator('dialog.new-game-panel[open]'); }; // until then a press at the same place is a double tap (play/double-hit.ts)
 async function powersAndCards(panel) {
-  await openOptions(panel);
   for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
 }
 /** A new page with a started game against the Bot: pieces only, or with powers and cards; `speed` picks a Speed Play choice (fast). */
 async function open(size, both = false, speed, saved = {}) {
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, serviceWorkers: 'block' });
-  await context.addInitScript(values => { for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value); }, saved);
+  await context.addInitScript(values => { for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value); }, { ...RETURNING, ...saved });
   const page = await context.newPage(); page.setDefaultTimeout(20000);
   const errors = trapErrors(page);
   await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
-  await page.getByRole('button', { name: /^New game\b/ }).click();
-  const panel = page.locator('dialog.new-game-panel[open]');
-  if (both) await powersAndCards(panel);
+  await showSetup(page);
+  if (both) for (const name of ['powers', 'cards']) await turn(page, name, true);
   if (speed) {
-    await openOptions(panel);
-    const clocks = panel.locator('.setup-speed:not([open]) summary'); if (await clocks.count()) await clocks.click();
-    const choice = panel.locator(`[data-focus="speed-${speed}"]`); await choice.click();
-    await panel.locator(`[data-focus="speed-${speed}"][aria-checked="true"]`).waitFor();
+    await tile(page, 'clock').click();
+    const time = choice(page).getByRole('radio', { name: CLOCK_WORD[speed] }); await time.click();
+    assert.equal(await time.getAttribute('aria-checked'), 'true', `${size.name}: the clock takes ${speed}`);
+    await closeChoice(page);
   }
-  await panel.getByRole('button', { name: 'Start game', exact: true }).click();
+  await play(page).click();
   await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
   assert.equal(await page.locator('.play-board-host').getAttribute('data-engine'), 'papercraft', `${size.name}: the board is the papercraft board`);
   return { context, page, errors };
@@ -107,7 +108,7 @@ async function openResign(page) {
   await row.click();
   await page.waitForFunction(() => !!document.querySelector('dialog.kd-dialog[open]:not(.sheet-dialog)'), null, { polling: 'raf' });
 }
-const rematch = async page => { await page.locator('.play-result').getByRole('button', { name: /^Rematch/ }).click(); await page.locator('.play-result').waitFor({ state: 'detached' }); await ready(page); };
+const rematch = async page => { await page.locator('.play-result').getByRole('button', { name: AGAIN, exact: true }).click(); await page.locator('.play-result').waitFor({ state: 'detached' }); await ready(page); };
 
 // ----- 1. Resign ---------------------------------------------------------------------------------------------------
 async function resignPart(size) {
@@ -405,10 +406,10 @@ async function pickPart(size) {
   const { context, page, errors } = await open(size);
   let withFront = await pressPawns(page, size, 'White', await scanBoard(page, size, 'White'));
   await shot(page, `${size.name}-board-light`);
-  // Rematch gives the other side: the board turns, and the Bot moves first.
+  // Play again gives the other side: the board turns, and the Bot moves first.
   await openResign(page); await confirmDialog(page).evaluate(node => Promise.all(node.getAnimations().map(a => a.finished)));
   await confirmDialog(page).locator('.kd-row button').click(); await page.locator('.play-result').waitFor(); await rematch(page);
-  assert.equal(await page.evaluate(() => globalThis.__kdPaperBoard.scene.flipped), true, `${size.name}: the rematch plays Dark`);
+  assert.equal(await page.evaluate(() => globalThis.__kdPaperBoard.scene.flipped), true, `${size.name}: the next match plays Dark`);
   withFront += await pressPawns(page, size, 'Black', await scanBoard(page, size, 'Black'));
   // A piece in front of a pawn that has no move (so no mark) is there in a start position of some side.
   assert.ok(withFront > 0, `${size.name} press: the case "a press on a pawn with the piece in front selected" ran`);
@@ -445,7 +446,7 @@ async function offerPart(size) {
   if (await page.locator('.play-result .play-result-try').count()) fault(`${size.name} offer: an offer shows again after the game with cards`);
   assertNoErrors(errors); await context.close();
 }
-/** A new player who loses goes to the opening puzzle. The card has one wide Rematch and three plates; New game is on Home. Each way back goes to the Learn map, not to the puzzle again. */
+/** A new player who loses goes to the opening puzzle. The result has one gold Play again; the choices of the next match are on Home. Each way back goes to the Learn map, not to the puzzle again. */
 async function puzzleOfferPart(size, leave = 'Map') {
   const { context, page, errors } = await open(size);
   await resignGame(page);
@@ -520,18 +521,19 @@ async function closeHistory(page, size) {
 async function flowsPart(size) {
   const { context, page, errors } = await open(size, true);
   const rest = () => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => 0))));
-  // a. The Bot's cards button.
-  const rival = page.locator('.play-rival-cards'), floating = () => page.locator('.play-reader').getAttribute('data-floating');
-  await rival.click(); await page.waitForFunction(() => document.querySelector('.play-reader')?.dataset.floating === 'true'); await rest();
-  const room = await page.evaluate(() => { const box = document.querySelector('.play-reader .play-detail').getBoundingClientRect(); return [...document.querySelectorAll('.play-rival-row')].map(row => { const r = row.getBoundingClientRect(); return [box.right - r.right, box.bottom - r.bottom]; }); });
-  if (room.length !== 4 || room.some(([right, below]) => right < 2.5 || below < 3.5)) fault(`${size.name} flows: the Bot's card tiles have no room for their edge in the panel (right, below: ${JSON.stringify(room)})`);
-  else say(`ok ${size.name} flows: the 4 tiles of the Bot's cards keep their edge in the panel`);
+  // a. The Bot's cards: a small fan. A press puts their names on your scroll, and a second press brings your move back.
+  const rival = page.locator('.play-rival-cards');
+  const words = page.locator('.play-reader'), says = () => page.locator('.play-game').getAttribute('data-says');
+  await rival.click(); await words.filter({ hasText: 'Their cards' }).waitFor(); await rest();
+  const named = await words.evaluate(node => { const board = document.querySelector('.play-grid').getBoundingClientRect(), r = node.getBoundingClientRect();
+    return { text: node.innerText, over: Math.min(r.right, board.right) - Math.max(r.left, board.left) > 1 && Math.min(r.bottom, board.bottom) - Math.max(r.top, board.top) > 1, cut: node.scrollHeight > node.clientHeight + 1 }; });
+  if (named.over || named.cut || named.text.split(',').length !== 4) fault(`${size.name} flows: the Bot's four cards are not all named on your scroll, clear of the board: ${JSON.stringify(named)}`);
+  else say(`ok ${size.name} flows: your scroll names the 4 cards of the Bot and covers no square`);
   await shot(page, `${size.name}-rival-cards`);
-  await rival.click(); await page.waitForTimeout(300);
-  const state = `${await rival.getAttribute('aria-expanded')}/${await floating()}`;
-  if (state !== 'false/false') fault(`${size.name} flows: the second press on the Bot's cards button leaves the panel open (expanded/floating = ${state})`);
-  else say(`ok ${size.name} flows: the second press on the Bot's cards button closes the panel`);
-  if (await floating() === 'true') { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
+  await page.waitForTimeout(520); await rival.click(); await page.waitForTimeout(300);
+  const state = `${await rival.getAttribute('aria-expanded')}/${await says()}`;
+  if (state !== 'false/scroll') fault(`${size.name} flows: the second press on the Bot's cards leaves their names on your scroll (expanded/says = ${state})`);
+  else say(`ok ${size.name} flows: the second press on the Bot's cards brings your move back`);
   // b. Your scroll rolls out. After it closes, the power and the hand take their presses.
   await oneTurn(page); await openHistory(page);
   const wrong = historyFault(await historyView(page));
@@ -547,7 +549,7 @@ async function flowsPart(size) {
   if (covered.length || buttons < 5) fault(`${size.name} flows: a control covers the own row (${buttons} buttons): ${covered.join('; ')}`);
   else say(`ok ${size.name} flows: no control covers the power or a card of the own row`);
   // c. The card list of the Field Guide.
-  await page.locator('.play-game').getByRole('button', { name: 'Guide', exact: true }).click();
+  await guideFromMenu(page);
   await page.locator('dialog.guide-dialog[open]').getByRole('button', { name: 'All topics', exact: true }).click();
   await page.locator('dialog.guide-dialog[open] .fg-tabs').getByRole('button', { name: 'Cards', exact: true }).click();
   await page.waitForFunction(() => document.querySelectorAll('dialog.guide-dialog[open] .fg-rail[data-section="card"] > button').length > 0);
@@ -802,11 +804,10 @@ async function sheetsPart(size) {
   // Answer the held requests before the unroute: an unroute sends them to the network, and a failed name lookup logs console errors.
   for (const route of held.splice(0)) await route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ external: { google: true, github: true } }) }).catch(() => {});
   await page.unroute(WAYS, hold);
-  await page.getByRole('button', { name: /^New game\b/ }).click();
-  const panel = page.locator('dialog.new-game-panel[open]'), CHOICE = 'dialog.new-game-panel[open] .setup-sheet';
+  const panel = await friendSheet(page), CHOICE = 'dialog.new-game-panel[open] .setup-sheet';
   await powersAndCards(panel);
   await page.evaluate(() => document.fonts.ready);
-  // a, b. The king and card choice sheets of New Game. Escape closes a choice; with no choice open it would close the panel.
+  // a, b. The king and card choice sheets of a match with a friend. Escape closes a choice; with no choice open it would close the panel.
   const choiceOpen = () => page.evaluate(() => { const overlay = document.querySelector('dialog.new-game-panel[open] .setup-overlay'); return !!overlay && !overlay.hidden; });
   const closeChoice = async () => { for (let i = 0; i < 3 && await choiceOpen(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); } assert.equal(await choiceOpen(), false, `${size.name} sheets: the choice sheet closes`); };
   const openChoice = key => async () => { const opener = panel.locator(`.setup-table > :not(.setup-overlay) [data-focus="${key}"]`); await opener.scrollIntoViewIfNeeded(); await opener.click(); };
@@ -814,7 +815,8 @@ async function sheetsPart(size) {
     prime: true, took: () => page.locator(`${CHOICE} [data-focus="Shadow"]`).getAttribute('aria-pressed').then(value => value === 'true') });
   await sheetCase(page, size, { name: 'card choice', sheet: `${CHOICE}[data-choice="cards"]`, key: 'Strike', open: openChoice('cards'), reset: closeChoice });
   // c. The Menu sheet of the game: Resign opens its confirm dialog.
-  await panel.getByRole('button', { name: 'Start game', exact: true }).click();
+  await page.keyboard.press('Escape'); await panel.waitFor({ state: 'detached' });
+  await startBotMatch(page);
   await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
   const closeDialogs = async () => { for (let i = 0; i < 4 && await page.locator('dialog[open]').count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); } await ready(page); await page.waitForTimeout(300); };
   await sheetCase(page, size, { name: 'Menu', sheet: 'dialog.game-menu-dialog[open]', key: '^Resign$', reset: closeDialogs,
@@ -923,8 +925,8 @@ async function coordsPart(size) {
   // A page load with the switch off: a new game shows a board with no labels, and the switch shows them.
   await setCoords(false);
   await page.reload();
-  await page.getByRole('button', { name: /^New game\b/ }).click();
-  await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
+  await showSetup(page); await play(page).click();
+  const question = page.getByRole('button', { name: 'Start a new game', exact: true }); if (await question.isVisible()) await question.click();
   await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
   const meshLoad = await labels(), loaded = await still(); await shot(page, `${size.name}-coords-off-after-load`);
   await setCoords(true);
@@ -937,7 +939,7 @@ async function coordsPart(size) {
 // ----- 7. First open of the card choice sheet --------------------------------------------------------------------------
 const CARDS_SHEET = 'dialog.new-game-panel[open] .setup-sheet[data-choice="cards"]';
 /**
- * A new context (no cache) at the New Game panel with Powers and Cards on; all pictures of the panel are complete. The
+ * A new context (no cache) at the sheet of a match with a friend, with Powers and Cards on; all pictures of the panel are complete. The
  * files in `fail` do not load. After arm(), each card picture waits at a gate until release(): so the pictures of the
  * sheet that the table did not load stay pending for as long as the case needs, on a fast or a slow machine.
  */
@@ -973,8 +975,7 @@ async function cardsTable(size, fail = []) {
     const response = await route.fetch(); await gate; await route.fulfill({ response });
   });
   await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
-  await page.getByRole('button', { name: /^New game\b/ }).click();
-  const panel = page.locator('dialog.new-game-panel[open]');
+  const panel = await friendSheet(page);
   await powersAndCards(panel);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(() => [...document.querySelectorAll('dialog.new-game-panel[open] img')].every(img => img.complete), null, { timeout: 30000 });
@@ -1256,24 +1257,26 @@ async function historyPart(size) {
   assertNoErrors(errors); await context.close();
 }
 
-// A narrow rail used to give Guide two full buttons and wrap the primary action.
+// A narrow rail used to wrap the primary action. A move stands on the board, so Undo and End turn show.
 async function actionsPart(size, speed) {
   const { context, page, errors } = await open(size, false, speed);
+  await page.locator('.play-square[data-square="12"]').click(); await page.locator('.play-square[data-square="28"]').click();
+  await page.locator('.play-game[data-state="draft"]').waitFor();
   for (const [width, height] of size.touch ? [[size.width, size.height]] : [[1211, 908], [1024, 768], [1280, 800]]) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => document.fonts.ready);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const result = await page.evaluate(() => {
-      const end = document.querySelector('.play-turn-buttons [data-turn-state]');
+      const buttons = [...document.querySelectorAll('.play-game .play-turn button')].filter(node => node.checkVisibility({ visibilityProperty: true })), named = word => buttons.find(node => node.textContent.trim().startsWith(word)), end = named('End turn');
       const lines = el => {
         const range = document.createRange();
         range.selectNodeContents(el);
         return new Set([...range.getClientRects()].map(rect => rect.top)).size;
       };
-      return { end: end.offsetWidth, guide: document.querySelector('.play-book').offsetWidth,
+      return { end: end.offsetWidth, undo: named('Undo')?.offsetWidth ?? Infinity,
         label: lines(end.querySelector('[data-button-label]')), king: lines(document.querySelector('.play-opponent-name')) };
     });
-    if (result.end < result.guide || result.label !== 1 || result.king !== 1) fault(`${width}×${height} turn controls (${speed ?? 'no clock'}): ${JSON.stringify(result)}`);
+    if (result.end < result.undo || result.label !== 1 || result.king !== 1) fault(`${width}×${height} turn controls (${speed ?? 'no clock'}): ${JSON.stringify(result)}`);
   }
   if (size.touch && !speed) {
     await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
