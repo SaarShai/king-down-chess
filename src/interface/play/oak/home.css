@@ -43,7 +43,7 @@
   /* The four cards have their own band under the feet, also while Cards is off: a switch moves nobody. */
   & .home-deal { position: absolute; z-index: 2; bottom: 5px; left: 50%; translate: -50% 0; display: flex; gap: 4px; height: var(--deal); }
   & .home-deal:empty { display: none; }
-  & .home-deal-card { all: revert; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px; width: min(5rem, 23vw); min-width: 0; height: 100%; padding: 5px 4px 4px; border: 0; cursor: pointer; font: 700 .94rem/1 var(--font-reading); color: #33170e; background: #f3dfb3; border-radius: 6px; text-align: center; touch-action: manipulation; }
+  & .home-deal-card { all: revert; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px; width: min(5rem, 23vw); min-width: 0; height: 100%; padding: 5px 4px 4px; border: 0; cursor: pointer; font: 700 min(.94rem, 4.7vw)/1 var(--font-reading); color: #33170e; background: #f3dfb3; border-radius: 6px; text-align: center; touch-action: manipulation; }
   & .home-deal-card > img { flex: 1 1 0; min-height: 0; width: 100%; object-fit: cover; }
   & .home-deal-card > [data-button-label] { white-space: nowrap; }
   & .home-deal-rule { position: absolute; z-index: 3; bottom: calc(var(--deal) + 10px); left: 50%; translate: -50% 0; box-sizing: border-box; width: min(100% - 24px, 420px); margin: 0; padding: 10px 14px; font: 400 1.05rem/1.2 var(--font-reading); color: #33170e; background: #f8e6c4; border-radius: 8px; text-align: center; }
@@ -185,10 +185,12 @@
   /* Off, a clock for each turn, a clock for the whole match: a gap between the three. */
   & .home-times .kd-segment:is(:nth-of-type(2), :nth-of-type(4)) { margin-left: 10px; }
   & .home-times :is(.home-times-names, .kd-segments) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  & .home-times-names { font: 400 1rem/1.25 var(--font-reading); color: var(--g-tan); text-align: center; }
+  /* Large text grows as far as six times stand beside each other. */
+  & .home-times { --most: max(16px, min(var(--inner), 100vw - 24px) * .05); }
+  & .home-times-names { font: 400 min(1rem, var(--most))/1.25 var(--font-reading); color: var(--g-tan); text-align: center; }
   & .home-times-names > span { grid-column: 2 / span 2; }
   & .home-times-names > span + span { grid-column: 4 / span 3; }
-  & .home-times .kd-segment { min-width: 0; min-height: 3rem; padding: 0; white-space: nowrap; font: 700 1rem/1 var(--font-reading); }
+  & .home-times .kd-segment { min-width: 0; min-height: 3rem; padding: 0; white-space: nowrap; font: 700 min(1rem, var(--most))/1 var(--font-reading); }
   & .home-choice .level-pill .kd-segment { min-height: 3rem; font: 700 1rem/1 var(--font-reading); }
   & .home-choice .level-pill :is(.level-line, .level-room::before) { font: 400 1rem/1.19 var(--font-reading); padding: 4px 0 0; margin: 0; color: var(--g-tan); }
 
@@ -209,7 +211,7 @@
   /* No plates and no cards: the kings stand on the wood. */
   & .play-home:has(.home-setup[hidden]) .home-duel { --feet: 0px; }
   @media (max-width: 349px) {
-    & .home-times .kd-segment { font-size: .875rem; }
+    & .home-times .kd-segment { font-size: min(.875rem, var(--most)); }
     & .play-home .home-waits :is(.home-seat-name, .home-state strong) { font-size: 1rem; }
   }
   /* Small phones. */
@@ -244,7 +246,7 @@
     /* The clock is no higher than the plates and the tiles, so that the kings stay where they are. */
     & .home-choice:has(.home-times) { display: grid; grid-template-columns: minmax(0, 1fr); align-content: end; }
     & .home-choice:has(.home-times) > :is(.home-choice-name, .home-times) { grid-area: 1 / 1; }
-    & .home-choice:has(.home-times) > .home-choice-name { align-self: start; justify-self: start; font-size: 1.125rem; }
+    & .home-choice:has(.home-times) > .home-choice-name { align-self: start; justify-self: start; font-size: min(1.125rem, 18px); }
     & .home-choice:has(.home-times) > .home-line { grid-area: 2 / 1; }
   }
   /* A wide window: the plates lie in the wood beside the choices, and the cards between the kings. */
@@ -300,6 +302,6 @@
       & .kd-segments { display: grid; grid-template-columns: 100%; grid-auto-rows: 2.75rem; } & .level-thumb { display: none; } & .kd-segment { min-height: 0; }
       & .kd-segments.kd-segments .kd-segment[aria-checked=true] { outline: 3px solid var(--g-gold); outline-offset: -3px; }
     }
-    & .play-home .home-done.table-primary { position: absolute; top: var(--head); left: calc(50% + var(--inner) / 2 + 12px); width: calc((100vw - var(--inner)) / 2 - 24px); margin: 0; padding-inline: 8px; }
+    & .play-home .home-done.table-primary { position: absolute; top: var(--head); left: calc(50% + var(--inner) / 2 + 12px); width: calc((100vw - var(--inner)) / 2 - 24px); margin: 0; padding-inline: 8px; & [data-button-label] { font-size: min(1.75rem, 28px); } }
   }
 }

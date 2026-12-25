@@ -421,7 +421,7 @@ function layoutFaults(roles) {
   const width = document.documentElement.clientWidth;
   const regions = [
     'header, footer, nav, [role="toolbar"]',
-    '.home-secondary-actions, .home-start, .home-card, .home-seat',
+    '.home-secondary-actions, .home-start, .home-card, .home-seat, .home-choice',
     '.play-opp, .play-own, .play-turn, .play-hand, .play-reader, .play-result',
     '.guide-entry-pane, .turn-steps',
   ].join(', ');
