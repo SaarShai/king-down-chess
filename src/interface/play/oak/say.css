@@ -51,6 +51,7 @@
       &[data-fit='4'] { & .play-narr-copy { font-size: var(--say); line-height: 1.1; } & .play-narr-copy > :not(:empty, .turn-clock) { display: inline; line-height: 1.1; } & .play-narr-copy > * + *::before { content: ' '; }
         &:has(.play-clip) { & .play-narr-copy::before { content: ''; float: right; width: 28px; height: 16px; } & .play-headline { padding: 0; } } }
     }
+    &[data-form=compact]:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true])[data-fit='1'] { & .play-narr-tools { top: calc(var(--rod) - 1px); } & .play-clip { height: 16px; &::after { inset: -14px -10px; } & .table-icon { width: 16px; height: 16px; } } } /* a low paper: the first line of the rule ends beside the film sign */
     &[data-form=compact]:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true]) { --rod: 6px; --say: min(1rem, 16px); --name: min(1.125rem, 18px); padding-inline: 10px;
       &[data-fit='1'] { --say: min(.875rem, 14px); --name: min(1rem, 16px); } &:is([data-fit='2'], [data-fit='3'], [data-fit='4']) { --say: min(.875rem, 14px); --name: var(--say); } }
     /* The scroll keeps its paper under the words: only its line, its arrow and its gold go. */
@@ -95,9 +96,12 @@
       & > .play-reader:not([data-floating=true]) .online-actions > .kd-button {
         position: absolute; margin: 0; min-width: 0; min-height: 0; z-index: 7; pointer-events: auto; white-space: nowrap;
         left: calc(var(--t-end-x) - var(--t-log-x)); top: calc(var(--t-end-y) - var(--t-log-y)); width: var(--t-end-w); height: var(--t-end-h);
-        & ~ .kd-button { left: calc(var(--t-undo-x) - var(--t-log-x)); width: var(--t-undo-w); }
+        font-size: min(1.1rem, 17.6px); /* the plates keep their size, so large text grows only as far as the words fit */
+        & ~ .kd-button { left: calc(var(--t-undo-x) - var(--t-log-x)); width: var(--t-undo-w); font-size: min(1rem, 16px); }
       }
     }
+    /* Beside a small board the plate at the left is too narrow for "Decline draw" on one line. */
+    &[data-form=compact][data-layout=wide]:not([data-notice='0']) > .play-reader:not([data-floating=true]) .online-actions > .kd-button { font-size: clamp(16px, var(--t-end-w) / 9.5, min(1.1rem, 17.6px)); padding-inline: 4px; & ~ .kd-button { font-size: clamp(14px, var(--t-undo-w) / 6.5, min(1rem, 16px)); line-height: 1.1; white-space: normal; } }
     &[data-notice='2'] > .play-turn > .play-turn-buttons > .play-wait-home { visibility: hidden; }
 
     /* The line that offers a guest to keep the match has its own row over the foot. */
