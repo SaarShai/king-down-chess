@@ -25,17 +25,11 @@
   & .play-home :is(.home-quick, .home-done):active .play-gold { border-image: var(--px-bar-down); }
   & .home-deal-card { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
   & .home-deal-rule { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
-  /* The other forms of Home: the same painting in its own pixels, with the sun where the painted sky has it. Its foot is as dark as the page. */
-  & .play-home:not([data-table=cover])::before {
-    inset: 0; width: auto; height: auto; max-height: none; margin: 0; opacity: 1; mask: none;
-    background: url('/ui/pixel-art/home-tall.webp') 50% calc(round(46px + .62 * min(66.7vw, 53dvh), 1px) - 285 * var(--u)) / calc(232 * var(--u)) auto no-repeat var(--p-night);
-    @media (min-width: 465px) { background: url('/ui/pixel-art/home-wide.webp') 50% calc(round(.413 * max(100vw, 128dvh), 1px) - 345 * var(--u)) / calc(960 * var(--u)) auto no-repeat var(--p-night); }
-  }
   & .play-home .title-letters { animation: none; }
   & .play-home .title-foil { display: none; }
   /* The title is drawn in whole pixels: home.css (Oak) gives its width for each window. */
   & .play-home .table-title img { content: var(--px-title); width: var(--title); height: auto; max-width: none; margin: 0; filter: none; animation: none; }
-  @media (max-height: 719px) and (max-aspect-ratio: 1/1), (max-width: 349px) { & .play-home .table-title img { content: url('./art/title-small.webp'); } }
+  @media (max-height: 50.6875rem) and (max-aspect-ratio: 112/100), (max-width: 21.8125rem) { & .play-home .table-title img { content: url('./art/title-small.webp'); } }
   & .play-home .home-topbar-modes::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }
   & .play-home .home-topbar-modes .kd-button { color: var(--p-cream); font-weight: 700; }
   & .play-home .home-seat-name { font-family: var(--font-title); text-transform: none; }
