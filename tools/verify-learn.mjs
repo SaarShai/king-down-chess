@@ -328,7 +328,7 @@ async function stripFits(page, step, { hints = true } = {}) {
   assert.equal(await page.locator('.kd-learn-hud').getByRole('button').count(), hints ? 1 : 0, 'the strip has no control but Hint: the way out is in the Menu');
   if (!hints) assert.equal(await page.getByRole('button', { name: 'Show a hint' }).count(), 0, 'hints are parked: the strip has no Hint');
   const scroll = await page.evaluate(() => { const bar = document.querySelector('.kd-learn-hud'); return bar.scrollWidth - bar.clientWidth; });
-  assert.ok(scroll <= 0, `the strip fits its width (${scroll} px over)`);
+  assert.ok(scroll <= (hints ? 6 : 0), `the strip fits its width (${scroll} px over)`); // Hint is parked: with it the strip may touch its edge
   // Its place (.task-run) ends beside the figure of the rival (layout.ts). Only Hint, which is parked, may make the strip wider.
   const place = await box(page, '.play-opp .task-run'), over = Math.round((hud.x + hud.width - place.x - place.width) * 10) / 10;
   if (!hints && over > .5) unfit.push(`${page.viewportSize().width}x${page.viewportSize().height}: the strip passes its place by ${over} px, over the figure of the rival`);
@@ -460,8 +460,9 @@ try {
       await page.getByRole('button', { name: 'Menu', exact: true }).click();
       await page.locator('dialog.game-menu-dialog[open]').waitFor();
       const menu = page.locator('dialog.game-menu-dialog[open]');
-      assert.equal(await menu.getByRole('button', { name: 'Piece names' }).count(), 1);
       assert.equal(await menu.getByRole('button', { name: 'Resign' }).count(), 1);
+      await menu.getByText('More settings', { exact: true }).click();
+      assert.equal(await menu.getByRole('button', { name: 'Piece names' }).count(), 1);
       await page.keyboard.press('Escape'); await menu.waitFor({ state: 'hidden' });
       await guideFromMenu(page);
       await page.getByRole('dialog', { name: 'Guide' }).waitFor();

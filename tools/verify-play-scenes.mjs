@@ -36,7 +36,8 @@ const textSize = (context, scale) => scale !== 100 && context.addInitScript(scal
   if (document.documentElement) { document.documentElement.style.fontSize = `${scale}%`; watch.disconnect(); }
 }).observe(document, { childList: true }), scale);
 const browser = await launch();
-const faults = [];
+const faults = [], push = faults.push.bind(faults);
+faults.push = (...lines) => { for (const line of lines) console.log(`!! ${line}`); return push(...lines); }; // a stopped run has told what it saw
 let links, cases = 0;
 
 // More options (the piece pool) is a ?custom=1 control: New Game has no side choice, so the default panel has no More options.
@@ -250,7 +251,9 @@ try {
       try {
         await openScene(page, scene);
         const sheet = await page.evaluate(() => {
-          const board = document.querySelector('.play-grid').getBoundingClientRect(), out = [], full = document.documentElement.style.fontSize === '';
+          // The 64 squares as they are drawn: the grid is a flat box and higher than the board that leans back.
+          const cells = [...document.querySelectorAll('.play-grid .play-square')].map(cell => cell.getBoundingClientRect());
+          const board = { left: Math.min(...cells.map(c => c.left)), top: Math.min(...cells.map(c => c.top)), right: Math.max(...cells.map(c => c.right)), bottom: Math.max(...cells.map(c => c.bottom)) }, out = [], full = document.documentElement.style.fontSize === '';
           for (const node of document.querySelectorAll('.play-result-body h3, .play-result-cause, .play-result-actions button')) {
             const box = node.getBoundingClientRect(), name = `"${node.textContent.trim().slice(0, 20)}"`;
             if (!node.checkVisibility({ visibilityProperty: true })) out.push(`${name} is hidden`);

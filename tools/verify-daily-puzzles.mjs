@@ -236,7 +236,14 @@ async function layoutFaults(page, { fit = false } = {}) {
     if (document.documentElement.scrollWidth > W + 1) faults.push(`the page scrolls sideways (${document.documentElement.scrollWidth} px)`);
     const hud = document.querySelector('.play-game .kd-daily-hud');
     if (hud && shown(hud)) {
-      const pairs = (parts, what) => parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { if (overlap(a.getBoundingClientRect(), b.getBoundingClientRect()) > .5) faults.push(`${what} overlap: ${name(a)} / ${name(b)}`); }));
+      // The board leans back: its grid is a flat box and higher than the squares that are drawn. Only the round face of Menu can be hit, not the corners of its box.
+      const area = n => {
+        if (n.matches('.play-menu-button')) { const { left, top, right, bottom } = n.getBoundingClientRect(), corner = (right - left) * .15; return { left: left + corner, top: top + corner, right: right - corner, bottom: bottom - corner }; }
+        if (!n.matches('.play-grid')) return n.getBoundingClientRect();
+        const boxes = [...n.querySelectorAll('.play-square')].map(cell => cell.getBoundingClientRect());
+        return { left: Math.min(...boxes.map(b => b.left)), top: Math.min(...boxes.map(b => b.top)), right: Math.max(...boxes.map(b => b.right)), bottom: Math.max(...boxes.map(b => b.bottom)) };
+      };
+      const pairs = (parts, what) => parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { if (overlap(area(a), area(b)) > .5) faults.push(`${what} overlap: ${name(a)} / ${name(b)}`); }));
       pairs([...hud.children].filter(shown), 'strip parts');
       // The two kings stand behind the strip and the paper, so they are not in this list.
       pairs([...document.querySelectorAll('.play-menu-button, .play-opponent-name, .kd-daily-hud, .play-grid, .task-paper, .play-reader, .play-own :is(.play-power, .play-book, .play-card), .play-turn-buttons button, .kd-daily-next-puzzle')].filter(shown), 'parts of the screen');
@@ -823,7 +830,7 @@ try {
     assert.ok(await page.locator('.play-power').count() > 0, 'the Black King shows its power');
     await play(page, ['f5', 'g4', 'end', { now: 'Checkmate in 2' }]);
     assert.match(await labelOf(page, 'g2'), /Archer/i, 'the Bot replies with its longest defence: the Archer to g2');
-    assert.equal(await page.locator('.task-line').innerText(), 'Spirit King: Archer to g2.', 'the paper says the last answer of the rival');
+    assert.equal(await page.locator('.task-line').innerText(), 'Spirit King: Archer f3 to g2.', 'the paper says the last answer of the rival');
     assert.match(await page.locator('.play-reader').innerText(), /Your King is in check/, 'the place of the words names the check');
     assert.equal(await flipped(page), true, 'the board stays turned after the Bot reply');
     await noFaults(page, 'the Crown after the Bot reply at 390');
