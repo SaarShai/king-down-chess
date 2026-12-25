@@ -1,5 +1,6 @@
 /** The Solo Gauntlet shared contract: the run state, the battles, the draft and the share summary. */
 import type { CardName, KingChoice, PieceType } from '../rules/engine';
+import type { PowerReading } from '../rules/readings';
 import type { SkillName } from '../ai/skill';
 
 export type { CardName, KingChoice, PieceType, SkillName };
@@ -50,8 +51,8 @@ export interface DraftOption {
 export interface GauntletRunState {
   version: 1;
   beastChainMax: number;
-  /** The power readings of the whole run. A run without this field began before 25 December 2026: october. */
-  readings: 'october' | 'december';
+  /** The power rules of the whole run, by name. A run without this field began before 25 December 2026: october. */
+  readings: PowerReading;
   id: string;
   mode: GauntletMode;
   dateKey: string | null;

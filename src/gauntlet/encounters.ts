@@ -1,6 +1,7 @@
 /** The boss table, the five-battle ladder, the starting warbands and the battle game. */
 import { Game } from '../game';
-import { LETTERS, NAMES, POWERS_BALANCED, POWERS_OCTOBER, type CardName, type KingChoice, type PieceType, type Rules } from '../rules/engine';
+import { LETTERS, NAMES, type CardName, type KingChoice, type PieceType, type Rules } from '../rules/engine';
+import { POWER_READINGS, TODAYS_READING } from '../rules/readings';
 import type { SkillName } from '../ai/skill';
 import { ALWAYS_ON, DEAL_CARDS, cardLabel, kingLabelText } from './cards';
 import { pickIndex, rngFor } from './rng';
@@ -162,7 +163,7 @@ export const battleStartFen = (playerBack: string, bossBack: string): string =>
 /** The rules of a battle: the balanced powers that the run began with, then each side's king and hand (White = the player). */
 export function battleRules(state: Pick<GauntletRunState, 'playerKing' | 'playerHand'> & Partial<Pick<GauntletRunState, 'readings'>>, battle: BattleSpec): Partial<Rules> {
   return {
-    ...(state.readings === 'october' ? POWERS_OCTOBER : POWERS_BALANCED),
+    ...POWER_READINGS[state.readings ?? TODAYS_READING],
     kings: [{ ...state.playerKing }, battle.bossKing ? { ...battle.bossKing } : null],
     hands: [[...state.playerHand], [...battle.bossHand]],
   };

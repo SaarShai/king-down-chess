@@ -19,6 +19,7 @@ import type { BoardView } from '../render/PaintedView';
 import { momentKind } from '../moment';
 import { setSound, snd } from '../render/sfx';
 import { Color, Move, NAMES, PieceType, Position, POWERS_BALANCED, S, colorOf, file as fileOf, findKing, sqName, typeOf, type Rules } from '../rules/engine';
+import { POWER_READINGS, readingOf } from '../rules/readings';
 import { toFen } from '../rules/setup';
 import { LESSONS } from '../lessons';
 import { recordLesson } from '../lesson-store';
@@ -711,8 +712,8 @@ export function connectPlay(view: BoardView, c: {
   function newGame(backRank?: string, fen?: string | null, rematch = false, dailyDate: string | null = null, players?: [Side, Side], initial = false): void {
     const setup = c.setup();
     let candidate: Game;
-    // A rematch with a hand gets the balanced readings (decision 188), also after an old printed save.
-    if (rematch) candidate = new Game(undefined, game.rules.hands.some(h => h.length) ? { ...game.rules, ...POWERS_BALANCED } : game.rules);
+    // A rematch is a new match: with a hand (decision 188, also after an old printed save) or with official powers it gets today's.
+    if (rematch) candidate = new Game(undefined, game.rules.hands.some(h => h.length) || readingOf(game.rules) ? { ...game.rules, ...POWERS_BALANCED } : game.rules);
     else {
       const k = kingsOf(setup);
       candidate = new Game(undefined, { ...withPowers(k), ...preset, kings: k });
@@ -1039,7 +1040,9 @@ export function connectPlay(view: BoardView, c: {
     else if (saved) {
       // A kings-only URL does not select a chain limit. A named preset does.
       const savedRules = { ...DEFAULT_RULES, ...recordedRules(saved.rules) };
-      const rulesDiffer = r.urlRules && JSON.stringify(savedRules) !== JSON.stringify({ ...game.rules, beastChainMax: preset?.beastChainMax ?? savedRules.beastChainMax });
+      // It does not end a game that began under older powers either: that game goes on with them (POWER_READINGS).
+      const asked: Partial<Rules>[] = preset ? [{}] : [{}, ...Object.values(POWER_READINGS)];
+      const rulesDiffer = r.urlRules && !asked.some(powers => JSON.stringify(savedRules) === JSON.stringify({ ...game.rules, ...powers, beastChainMax: preset?.beastChainMax ?? savedRules.beastChainMax }));
       if (rulesDiffer) {
         // The URL names a rule set and the autosave played a different one. Replaying the moves would
         // reinterpret them, so keep the URL's fresh game and let the next save overwrite the old one.

@@ -2,11 +2,13 @@ import { copyText } from '../clipboard';
 import { moveNumbers } from '../move-text';
 import type { Game } from '../game';
 import { kingsParam } from '../powers-ui';
-import { DEFAULT_RULES, POWERS_OCTOBER, RULES_2017, RULES_2021, type Rules } from '../rules/engine';
+import { DEFAULT_RULES, RULES_2017, RULES_2021, type Rules } from '../rules/engine';
+import { POWER_READINGS, TODAYS_READING } from '../rules/readings';
 import { toFen } from '../rules/setup';
 
-/** The `?rules=` presets: each sets every rule but the game's kings and design. `october`: the powers until 25 December 2026, for a match that began under them. */
-export const RULE_PRESETS: Readonly<Record<string, Readonly<Rules>>> = { 2017: RULES_2017, 2021: RULES_2021, october: Object.freeze({ ...DEFAULT_RULES, ...POWERS_OCTOBER }) };
+/** The `?rules=` presets: each sets every rule but the game's kings and design. `october` and the other older names of POWER_READINGS: for a match that began under those powers. */
+export const RULE_PRESETS: Readonly<Record<string, Readonly<Rules>>> = { 2017: RULES_2017, 2021: RULES_2021,
+  ...Object.fromEntries(Object.entries(POWER_READINGS).filter(([name]) => name !== TODAYS_READING).map(([name, powers]) => [name, Object.freeze({ ...DEFAULT_RULES, ...powers })])) };
 
 /** The `?rules=` name of the preset that these rules play, or null for the current rules. */
 export function rulesName(rules: Rules): string | null {

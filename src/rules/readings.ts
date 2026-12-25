@@ -1,0 +1,17 @@
+import { POWERS_BALANCED, POWERS_OCTOBER, type Rules } from './rules';
+
+/**
+ * Each set of official power rules that a match can have begun with, by name, oldest first. A match, a save, a link and a
+ * Gauntlet run keep their set to their end. The last set is today's. When a power changes, write out the set of before here,
+ * then give the new one a name.
+ */
+export const POWER_READINGS = {
+  october: POWERS_OCTOBER, // until 25 December 2026
+  wall: POWERS_BALANCED,   // Ice Wall once a match (KD-2026-12-25-ICE-WALL)
+} satisfies Record<string, Readonly<Partial<Rules>>>;
+export type PowerReading = keyof typeof POWER_READINGS;
+export const TODAYS_READING: PowerReading = 'wall';
+
+/** The name of the set that these rules play, or undefined for a match with no powers or with an older `?rules=` preset. */
+export const readingOf = (rules: Rules): PowerReading | undefined => (Object.keys(POWER_READINGS) as PowerReading[])
+  .find(name => (Object.entries(POWER_READINGS[name]) as [keyof Rules, unknown][]).every(([key, value]) => rules[key] === value));
