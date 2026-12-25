@@ -472,7 +472,7 @@ try {
     assert.deepEqual((await stored(page)).misses, { 'tc-a2-beast-three-in-a-row': 1 });
     note(`375x667: the trap (the Beast stops on f6) shows its reason "${TRAP_WHY}", the start position comes back, 1 miss recorded`);
     await shot(page, '04-wrong-move-375.png');
-    // Any other wrong move gives a reason that the game finds on the board.
+    // Any other wrong move gives the general line.
     await page.locator('.play-toast').waitFor({ state: 'detached', timeout: 8_000 });
     for (const s of ['g1', 'f1', 'end']) await step(page, s);
     await page.locator('.play-toast', { hasText: WRONG }).waitFor({ timeout: 10_000 });
