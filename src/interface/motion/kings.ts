@@ -172,7 +172,7 @@ interface Point { x: number; y: number }
 const spot = (part: Element, deep = .5): Point => { const { left, top, width, height } = part.getBoundingClientRect(); return { x: left + width / 2, y: top + height * deep }; };
 interface Flight { back?: boolean; wide?: number; high?: number; beats?: number; /** It stands so long before it flies. */ lead?: number; /** It goes out on its square and does not fall behind a king. */ ends?: boolean }
 /** Something small flies over the board: the coin of a captured piece to the king and down behind him, a medal to its square, a crown. */
-function fly(from: Point, to: Point, face: HTMLElement, arrive: () => void, { back = false, wide = COIN, high = wide, beats, lead = 0, ends = back }: Flight = {}): void {
+function fly(from: Point, to: Point, face: HTMLElement, arrive: (arrived: boolean) => void, { back = false, wide = COIN, high = wide, beats, lead = 0, ends = back }: Flight = {}): void {
   const box = table!.getBoundingClientRect(), u = unit(), goes = begin();
   const x = whole(to.x - box.left), y = whole(to.y - box.top);
   const way = facePath(Math.round((from.x - box.left - x) / u), Math.round((from.y - box.top - y) / u), beats);
@@ -186,11 +186,11 @@ function fly(from: Point, to: Point, face: HTMLElement, arrive: () => void, { ba
   for (const thing of [...sparks, node]) { nodes.add(thing); table!.append(thing); }
   const gone = (thing: HTMLElement) => { thing.remove(); nodes.delete(thing); };
   sparks.forEach((spark, i) => poses(spark, path.map((_, at) => { const { x = 0, y = 0 } = path[Math.max(0, at - 1 - i)]; return { x: x + (i ? -3 : 2), y: y + 2 + i }; }), { beat: STEP, done: () => gone(spark) }));
-  poses(node, path, { beat: STEP, done: () => {
+  poses(node, path, { beat: STEP, done: (arrived = true) => {
     if (!goes()) { gone(node); return; }
     if (!ends) { const falls = begin(); poses(node, DROP.map(({ y = 0 }) => ({ y: Math.round(y * high / COIN) })), { beat: STEP, done: () => { falls(); gone(node); } }); }
     else gone(node);
-    arrive();
+    arrive(arrived);
   } });
 }
 const coinFace = (coin: HTMLCanvasElement): HTMLElement => { const { canvas, pen } = sheet(FINE, FINE); pen.drawImage(coin, 0, 0); canvas.style.width = canvas.style.height = '100%'; return canvas; };
@@ -229,7 +229,7 @@ function cast({ yours, to, targets }: DramaEvents['powerCast']): void {
   if (king && !king.busy) act(king, 'answer', answerActs(roomOver(king)));
   if (!medal?.offsetWidth || !square) return;
   const face = medal.cloneNode() as HTMLElement, place = spot(square);
-  fly(spot(medal), place, face, () => glint(place.x, place.y), { wide: Math.round(medal.getBoundingClientRect().width / unit()), beats: 8, ends: true });
+  fly(spot(medal), place, face, arrived => { if (arrived) glint(place.x, place.y); }, { wide: Math.round(medal.getBoundingClientRect().width / unit()), beats: 8, ends: true });
   poses(medal.parentElement!, [{ y: 2 }, { y: 2 }, { y: -1 }, { y: -1 }], { beat: STEP, channel: 'cast' });
 }
 
@@ -258,7 +258,7 @@ export function fateOfKings(): void {
   const crown = part('motion-crown'), HIGH = 21, from = square ? spot(square, .1) : { x: seat!.box.left + seat!.box.width / 2, y: seat!.box.top + HIGH / 2 * unit() };
   glint(from.x + 10 * unit(), from.y);
   rival.due++; acting.add(rival);
-  fly(from, spot(rival.bust, .4), crown, () => { rival.due = Math.max(0, rival.due - 1); if (rival.bust.isConnected) act(rival, 'answer', answerActs(roomOver(rival))); }, { wide: 35, high: HIGH, beats: 14, lead: square ? 3 : 7 });
+  fly(from, spot(rival.bust, .4), crown, arrived => { rival.due = Math.max(0, rival.due - 1); if (arrived && rival.bust.isConnected) act(rival, 'answer', answerActs(roomOver(rival))); }, { wide: 35, high: HIGH, beats: 14, lead: square ? 3 : 7 });
 }
 
 function alarm(own: boolean): void {

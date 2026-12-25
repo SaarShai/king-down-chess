@@ -19,7 +19,7 @@ export function scene(host: () => Element = () => document.body) {
   const nodes = new Set<HTMLElement>(), parts = new Set<Element>();
   const end = () => { if (!live) return; live = false; forget(); for (const part of parts) settle(part); for (const node of nodes) node.remove(); };
   const forget = onTouch(end);
-  const move = (part: Element, list: readonly Pose[], options: MoveOptions = {}) => { parts.add(part); poses(part, list, { beat: STEP, ...options, done: () => { if (live) options.done?.(); } }); };
+  const move = (part: Element, list: readonly Pose[], options: MoveOptions = {}) => { parts.add(part); poses(part, list, { beat: STEP, ...options, done: arrived => { if (arrived === false) end(); else if (live) options.done?.(); } }); };
   const put = (css: string, at: Point, wide: number, high = wide) => {
     const node = document.createElement('i'), u = unit();
     node.className = css; node.setAttribute('aria-hidden', 'true');
@@ -37,7 +37,7 @@ export function scene(host: () => Element = () => document.body) {
     return node;
   };
   /** It is not there before its time. */
-  const waits = (part: Element, steps: number, then: () => void) => { parts.add(part); held(part, Array.from({ length: steps }, () => ({ opacity: 0 })), { channel: 'waits', beat: STEP, done: () => { if (live) then(); } }); };
+  const waits = (part: Element, steps: number, then: () => void) => { parts.add(part); held(part, Array.from({ length: steps }, () => ({ opacity: 0 })), { channel: 'waits', beat: STEP, done: arrived => { if (arrived === false) end(); else if (live) then(); } }); };
   const keep = (node: HTMLElement) => { nodes.add(node); };
   return { keep, move, put, star, toss, waits, end, live: () => live };
 }

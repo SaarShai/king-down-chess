@@ -37,28 +37,29 @@ export interface MoveOptions {
   rest?: boolean;
   /** How long each pose stands. STEP for a long way across the screen; POSE for all else. */
   beat?: number;
-  done?: () => void;
+  /** `arrived` is false when a touch ended it on its way: what would follow then does not start. */
+  done?: (arrived?: boolean) => void;
 }
-interface Live { animation: Animation; end(): void }
+interface Live { animation: Animation; end(arrived?: boolean): void }
 const lives = new Map<Element, Map<string, Live>>();
 
 function run(target: Element, frames: Keyframe[], timing: KeyframeAnimationOptions, { channel = 'move', part, done }: MoveOptions): Animation | undefined {
   const name = channel + (part ?? '');
   let own = lives.get(target);
-  own?.get(name)?.end();
+  own?.get(name)?.end(true);
   if (!own) lives.set(target, own = new Map());
   own = lives.get(target) ?? own; lives.set(target, own);
   let animation: Animation;
   try { animation = target.animate(frames, { ...timing, ...(part && { pseudoElement: part }) }); } catch { done?.(); return; }
   let ended = false;
-  const end = () => {
+  const end = (arrived = false) => {
     if (ended) return;
     ended = true; animation.cancel();
     if (own.get(name)?.end === end) { own.delete(name); if (!own.size) lives.delete(target); }
-    done?.();
+    done?.(arrived);
   };
   own.set(name, { animation, end });
-  animation.onfinish = animation.oncancel = end;
+  animation.onfinish = () => end(true); animation.oncancel = () => end();
   return animation;
 }
 
