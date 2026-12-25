@@ -12,7 +12,7 @@ import { HIT_RING, PLAIN, emptyMarks, outlineLastMove, type PlainMarks, type Pla
 import type { Pace } from '../PaintedView';
 import type { Board, BoardAction, MountOptions, Playback } from '../../interface/board-api';
 import { pixelPowers, type Cover, type Dress } from './powers';
-import { sheetUrl, loadPixelArt, pixelSheet, type Sheet } from './PixelBoardSheet';
+import { sheetUrl, loadPixelArt, pixelSheet, placeOf, type Sheet } from './PixelBoardSheet';
 import atlas from './atlas.json';
 import { living } from './cast/switch';
 import type { CastPlayer, CastPose } from './cast/clips';
@@ -71,7 +71,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   element.dataset.engine = 'pixel'; element.append(canvas);
   const sounds = boardSounds(), hooks = options.sceneHooks;
 
-  let art: Sheet | null = null, disposed = false, flipped = false, pace: Pace = 'normal', reduced = false, paused = false, coordinates = true;
+  let art: Sheet | null = null, standIn = false, disposed = false, flipped = false, pace: Pace = 'normal', reduced = false, paused = false, coordinates = true;
   let rules = new GameRules(), position: Position | null = null, generation = 0, busy = false, skipped = false, releaseHold = () => {};
   let marks: PlainMarks = emptyMarks(), selected: number | null = null, symbols: ((piece: number) => HTMLImageElement) | undefined;
   let cast: FlatCast | undefined; // the living figures (cast/flat.ts), when they are on
@@ -127,7 +127,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   function figure(key: string, flip: boolean, look: Look, gone: number): { image: HTMLCanvasElement; pivot: number; below: number } {
     const id = `${key}:${flip}:${look}:${gone}`, hit = cache.get(id);
     if (hit) return hit;
-    const cut = key.startsWith('cast:') ? cast!.cut(key) : undefined, [sx, sy, w, h, pivot, below = 0] = cut?.frame ?? FRAMES[key], small = document.createElement('canvas'); small.width = w; small.height = h;
+    const cut = key.startsWith('cast:') ? cast!.cut(key) : undefined, [sx, sy, w, h, pivot, below = 0] = cut?.frame ?? placeOf(key, standIn), small = document.createElement('canvas'); small.width = w; small.height = h;
     const g = small.getContext('2d', { willReadFrequently: true })!;
     if (flip) { g.translate(w, 0); g.scale(-1, 1); }
     g.drawImage(cut?.image ?? art!, sx, sy, w, h, 0, 0, w, h);
@@ -651,9 +651,9 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   document.addEventListener('visibilitychange', hide);
 
   const ready = pixelSheet().then(({ sheet, late }) => {
-    art = sheet; if (disposed) return; measure(); render(); canvas.style.visibility = ''; breathe();
+    art = sheet; standIn = !!late; if (disposed) return; measure(); render(); canvas.style.visibility = ''; breathe();
     if (living) void import('./cast/flat').then(({ FlatCast }) => { if (disposed) return; cast = new FlatCast(); sheets(); }).catch(() => {});
-    void late?.then(image => { if (disposed) return; art = image; cache.clear(); render(); });
+    void late?.then(image => { if (disposed) return; art = image; standIn = false; cache.clear(); render(); });
   });
   ready.catch(() => {});
   const fit = () => { if (art) { measure(); render(); } }, resize = new ResizeObserver(fit); resize.observe(element);

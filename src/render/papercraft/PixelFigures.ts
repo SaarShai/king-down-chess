@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { RuntimeBank } from '../painted/character-runtime.mjs';
-import { pixelSheet, type Sheet } from '../pixel/PixelBoardSheet';
+import { pixelSheet, placeOf, type Sheet } from '../pixel/PixelBoardSheet';
 import { AnimatedPaperPiece, FOOT_OFFSET_Z, maskGap, type AnimatedPaperPieceOptions, type PickMask, type SpriteTextureCache } from './AnimatedPaperPiece';
 import type { PaperBoardScene } from './PaperBoardScene';
 import type { PaperMarks } from './PaperMarks';
@@ -111,6 +111,8 @@ class PixelFigures implements PixelStage {
   zoom = 1;
   /** The approved sheet is on the board. */
   private readonly settled: Promise<void>;
+  /** Until then every figure stands, whole: see placeOf. */
+  standIn: boolean;
   /** The side the last blow came from; undefined for a shot. */
   blow?: number;
   private readonly ink: PixelInk;
@@ -130,7 +132,8 @@ class PixelFigures implements PixelStage {
     tex.anisotropy = 1;
     if (tex.image !== art && !late) this.draw(art); // an earlier board left its stand-in here
     else scene.renderer.initTexture(tex);
-    void late?.then(image => { if (!this.gone) this.draw(image); });
+    this.standIn = !!late;
+    void late?.then(image => { this.standIn = false; if (!this.gone) this.draw(image); });
     this.settled = Promise.resolve(late).then(() => {}, () => {});
     // Symbols can replace every card at once. Keep the sheet resident until
     // this table actually switches back to Paper or closes.
@@ -155,7 +158,7 @@ class PixelFigures implements PixelStage {
     this.texture.needsUpdate = true;
     this.scene.renderer.initTexture(this.texture);
     this.masks.clear();
-    for (const figure of this.figures) figure.requestRender();
+    for (const figure of this.figures) { if (figure.frame) figure.readPlace(); figure.requestRender(); }
     this.scene.requestRender();
   }
 
@@ -623,7 +626,11 @@ class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
   private show(frame: string) {
     if (this.frame === frame) return;
     this.frame = frame;
-    const [x,y,w,h] = cells[frame], { width, height } = this.stage.texture.image as Sheet;
+    this.readPlace();
+  }
+  /** Read the place of his picture on the sheet that is there now. */
+  readPlace() {
+    const [x,y,w,h] = placeOf(this.frame, this.stage.standIn), { width, height } = this.stage.texture.image as Sheet;
     this.uniforms.cell.value.set(x,y,w,h);
     this.U.uCell.value.set(x/width,1-(y+h)/height,w/width,h/height);
   }
@@ -796,7 +803,7 @@ class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
       if (Math.abs(dz) > .005) foot.z -= this.lift.x*(m[5] - y*m[7])/dz;
     }
     const world = stage.unit(foot) * zoom;
-    const still = cells[this.frame], [,,w,h,pivot,below = 0] = live ? from!.art.sheet.cells[live.cell] : still;
+    const still = placeOf(this.frame, stage.standIn), [,,w,h,pivot,below = 0] = live ? from!.art.sheet.cells[live.cell] : still;
     const down = Number(this.down);
     const flash = fall ? Math.min(1, fall.ms / FLASH_MS) : 0, broken = fall ? THREE.MathUtils.clamp((fall.ms - FLASH_MS) / BREAK_MS, 0, 1) : 0;
     u.white.value = Number(live ? live.white : !!fall && flash < 1 || !!pose?.white);

@@ -113,6 +113,25 @@ it('has a standing figure for every frame but the effects and the loose crowns',
   expect(standing('archer-black-1')).toBe('archer-black-1');
 });
 
+it('never shows a figure without his head, on the real sheet and on the stand-in', async () => {
+  const { placeOf, standing } = await import('./PixelBoardSheet'), art = await original();
+  const row = ([x, y, w]: Frame, down: number) => { let n = 0; for (let col = 0; col < w; col++) n += Number(art[((y + down) * atlas.width + x + col) * 4 + 3] > 0); return n; };
+  // The first row of a whole figure is the tip of a crown, a helmet or a hood. A cut goes flat through his shoulders.
+  const tip = 16, kings = ['stratus', 'flame', 'frost', 'mud', 'shadow', 'spirit'];
+  for (const king of kings) for (const army of ['white', 'black']) {
+    const [x, y, w, h] = frames[`king-${king}-${army}-0`];
+    for (const pose of ['bare', 'buckle', 'kneel']) {
+      const key = `king-${king}-${pose}-${army}`;
+      expect(row(placeOf(key, false), 0), `${key} on the real sheet`).toBeGreaterThan(0); expect(row(placeOf(key, false), 0), `${key} on the real sheet`).toBeLessThanOrEqual(tip);
+      expect(placeOf(key, true), `${key} on the stand-in`).toEqual(frames[`king-${king}-${army}-0`]);
+      expect(row(placeOf(key, true), 0)).toBeLessThanOrEqual(tip);
+    }
+    // This is what the stand-in showed: his standing drawing in the low place of the king on his knee.
+    expect(row([x, y, w, h, 0], h - frames[`king-${king}-kneel-${army}`][3]), `${king} ${army}, cut`).toBeGreaterThan(tip);
+  }
+  for (const key of Object.keys(frames)) if (standing(key)) expect(placeOf(key, true)).toBe(frames[standing(key)!]);
+});
+
 it('packs any art: many colours, soft pixels, two outlines, a lone black drawing and armies of two sizes', async () => {
   const small: Record<string, Frame> = { 'pawn-attack-white-0': [0, 0, 20, 20, 0], 'pawn-attack-black-0': [20, 0, 20, 20, 0], 'fx-a-0': [40, 0, 20, 20, 0], 'ogre-attack-black-0': [60, 0, 5, 5, 0], 'rook-attack-white-0': [65, 0, 5, 6, 0], 'rook-attack-black-0': [70, 0, 6, 6, 0] };
   const pixels = new Uint8Array(80 * 20 * 4), list = drawings(small, 'rest');

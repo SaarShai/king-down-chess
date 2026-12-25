@@ -54,6 +54,9 @@ export function standing(key: string): string | undefined {
   const name = /^(king-[a-z]+|[a-z]+)-/.exec(key)?.[1], army = /-(white|black)(-|$)/.exec(key)?.[1], rest = `${name}-${army}-0`;
   return FRAMES[rest] && rest;
 }
+/** The place of the drawing that a board shows. Until the real sheet is there it is always a whole standing figure: he does not
+ *  fit into the place of a lower drawing (a king on his knee, a long blow), and it would cut off his head. */
+export const placeOf = (key: string, standIn: boolean): Frame => FRAMES[standIn && standing(key) || key];
 /** A sheet with the layout of the real one. The figures breathe; in every other frame they stand still, and the effects are empty. */
 async function standInSheet(): Promise<Sheet> {
   const list = drawings(FRAMES, 'standing'), left = new Map<string, number>(); let width = 0, height = 0;
