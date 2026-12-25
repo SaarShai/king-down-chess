@@ -992,7 +992,7 @@ function takeOnlineNotice(state: PeopleState): string {
     kind === 'stale' && state.phase === 'staged' && state.draw === 'none' ? 'Game updated. Review your move.' :
     kind === 'illegal' ? 'This turn cannot play. Undo it, then choose again.' :
     kind === 'draw-declined' && !declinedByMove(state) ? 'Your opponent keeps playing.' :
-    kind === 'offline' ? state.phase === 'setup' ? 'You are offline.' : 'Offline. Your turn waits, not sent yet.' : '');
+    kind === 'offline' ? state.phase === 'staged' ? 'Offline. Your turn waits, not sent yet.' : 'You are offline.' : '');
   if (server || state.view?.status === 'setup') return server;
   const saved = onlineGameNotice?.line;
   if (state.view?.status !== 'playing') onlineGameNotice = undefined;
@@ -1046,7 +1046,7 @@ function onlineActions(state: PeopleState): HTMLElement {
   if (state.phase === 'sending') return block;
   const request = !!state.request && state.request !== 'turn';
   if (state.connection === 'auth') {
-    block.append(el('p', '', request ? 'Your request stays on this device.' : 'Your turn stays on this device.'), button('Sign in again', { kind: 'main', onPress: () => { if (onlineState) void onlineRecovery(onlineState); } }));
+    block.append(el('p', '', request ? 'Your request stays on this device.' : state.phase === 'staged' || state.phase === 'checking' ? 'Your turn stays on this device.' : 'Your game stays saved.'), button('Sign in again', { kind: 'main', onPress: () => { if (onlineState) void onlineRecovery(onlineState); } }));
     return block;
   }
   if (state.phase === 'checking') {
@@ -5143,7 +5143,7 @@ async function openClip(subject: LearnSubject, source: HTMLElement, side: Color,
   if (!here()) return;
   const guide = () => openGameGuide(source, subject, square), entry = learningEntry(subject, game.context, undefined, player);
   const id = subject.kind === 'piece' ? 'piece/' + LETTERS[subject.type] : `${subject.kind}/${subject.id}`;
-  const dialog = boardStyle !== 'pixel' || !filmFits(subject, side === player, game.context.rules.kings[side]?.power) ? null : await clipWindow({ entry: { id, name: entry.name }, line: entry.short, still: reducedMotion, here, onClose: closeGameDialog, onGuide: () => closeMenu(guide) });
+  const dialog = boardStyle !== 'pixel' || !filmFits(subject, side === player, game.context.rules.kings.map(king => king?.power)) ? null : await clipWindow({ entry: { id, name: entry.name }, line: entry.short, still: reducedMotion, here, onClose: closeGameDialog, onGuide: () => closeMenu(guide) });
   if (!here()) return;
   if (dialog) showGameDialog(dialog, undefined, source); else guide();
 }

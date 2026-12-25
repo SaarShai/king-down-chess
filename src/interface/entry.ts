@@ -15,7 +15,7 @@ function showRecovery() {
   const modal = document.querySelector('dialog:modal');
   (modal ?? document.body).append(bar);
   modal?.addEventListener('close', () => document.body.append(bar), { once: true });
-  message.textContent = 'Something went wrong. Reload to return to your saved game.';
+  message.textContent = 'Something went wrong. Reload to go on.';
 }
 const BENIGN_ERROR = /^(?:Script error\.?|ResizeObserver loop.*|AbortError.*)$/i;
 window.addEventListener('error', event => {

@@ -715,7 +715,8 @@ it('says in a match with a person whose turn it is, that you are offline and tha
   };
   expect(says(CALM)).toBe('Your opponent to move.'); // the foot says it with the name
   expect(says({ ...CALM, phase: 'your-move' })).toBe('Your turn');
-  expect(says({ ...CALM, phase: 'your-move', connection: 'offline' })).toBe('Offline. Your turn waits, not sent yet.');
+  expect(says({ ...CALM, phase: 'your-move', connection: 'offline' })).toBe('You are offline.');
+  expect(says({ ...CALM, phase: 'staged', connection: 'offline' })).toBe('Offline. Your turn waits, not sent yet.');
   expect(says({ ...CALM, phase: 'your-move', draw: 'mine' })).toBe('Draw offer sent. You can still move.');
   expect(says()).toBe('Shadow King’s turn');
 });
