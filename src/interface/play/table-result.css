@@ -97,6 +97,8 @@
 .play-game .play-result-actions .result-tools:has(.play-result-puzzle) .kd-button { white-space: nowrap; }
 .play-result-copy { color: var(--parchment); background: var(--night); border: 1px solid var(--hairline); }
 .play-detail[data-replaying] { visibility: hidden; }
+/* On a low phone Look back takes the free strip at the foot, so the first row of the board stays whole above it (oak/result.css does it for Pixel). */
+:root:not([data-gui=pixel]) .play-game[data-form=compact][data-layout=portrait] .play-detail[data-replaying] { translate: 0 clamp(0px, var(--t-top) - var(--wood) - 4px, 8px); }
 @media (min-aspect-ratio:5/4) and (min-height:640px) {
   .play-game .play-result { justify-content: center; gap: 28px; max-height: 100%; padding: 6px; }
   .play-game .play-result .play-result-body { gap: 11px; flex: 0 0 auto; }
