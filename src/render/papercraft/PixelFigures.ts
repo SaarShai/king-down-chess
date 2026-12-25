@@ -683,6 +683,8 @@ class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
       const [, dx, dz, life = 600] = args, { blow } = this.stage, long = Math.hypot(dx, dz) || 1;
       this.fall = { ms: 0, rate: Math.max(1, (FLASH_MS + BREAK_MS) / life), x: blow ?? dx / long, y: blow ? 0 : -dz / long, at: this.root.position.clone() };
       if (this.role?.as !== 'taken') this.player?.fall(this.fall.rate);
+      const { character, army } = this.currentBank!;
+      if (character === 'queen') this.stage.powers.queenLost(this, Math.sign(this.fall.x) || 1, `queen-${army}-0`, !!this.player);
     }
     return super.triggerDefeat(...args);
   }

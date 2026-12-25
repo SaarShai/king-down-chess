@@ -195,6 +195,16 @@ export class PixelPowers implements PixelMagic {
     return () => { if (cast.h < 0) { cast.h = 0; scene.land?.(cast, this.stage.scene); } };
   }
 
+  /** A Queen falls here. `side`: where the blow sends her crown. `frame`: her standing drawing. `alive`: she has a drawn fall of her own. */
+  queenLost(me: Body, side: number, frame: string, alive: boolean): void {
+    const { x, y, z } = me.root.position, { square } = me;
+    this.casts.add({
+      id: 'QueenLost', move: { from: square, to: square, captures: [] }, index: Number(alive), scene: SCENES.QueenLost!, t: 0, h: 0, u: side, from: square, to: square, target: square,
+      trail: [{ at: { x, y, z }, t: 0, frame, left: me.foot.w < 0 }], gap: 9, few: this.few,
+    });
+    this.run();
+  }
+
   private read(before: Position, move: Move): Cast | undefined {
     const rules = this.context, { scene } = this.stage;
     if (!rules || move.pass && !move.power) return;
