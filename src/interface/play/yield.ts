@@ -3,6 +3,7 @@ import type { Game } from '../../game';
 import { colorOf, P, Q, R, typeOf, type Color, type Position } from '../../rules/engine';
 import { materialLead } from '../../ai/bot-sight';
 import { SHIPPED_VALUES } from '../../ai/piece-values';
+import { botOf } from './bot-switch';
 
 /**
  * The Bot king offers his crown (KD-2026-12-23-MATCH-END): a clearly beaten Bot asks to end the match.
@@ -27,6 +28,8 @@ export const YIELD_AGAIN = 10;
 /** While the player has a mate on the board he waits, but not for ever: from this many turns behind he asks anyway.
  *  After one "Play on" he does not ask again before a mate: that player wants to give it. */
 export const YIELD_PATIENCE = 8;
+/** A short battle with the switch `battle` (bot-switch.ts): from this turn of his a smaller lead is enough, so that it ends. */
+export const BATTLE_LATE = Object.freeze({ from: 26, behind: 200, score: 200 });
 
 export interface CrownAsk {
   kind: MatchKind;
@@ -76,11 +79,13 @@ export function crownOffer(game: Game, ask: CrownAsk): number | null {
   if (game.history.at(-1)?.pos.turn === bot) return null; // in the middle of his own turn
   const starts = turnStarts(game, bot), turn = starts.length;
   if (turn < YIELD_FROM || (askedAt !== undefined && turn < askedAt + YIELD_AGAIN)) return null;
+  const late = turn >= BATTLE_LATE.from && !game.backRank && botOf(game).includes('battle');
+  const limit = late ? BATTLE_LATE : { behind: YIELD_BEHIND, score: YIELD_SCORE };
   let behind = 0;
-  while (behind < turn && materialLead(starts[turn - 1 - behind], bot) <= -YIELD_BEHIND) behind++;
+  while (behind < turn && materialLead(starts[turn - 1 - behind], bot) <= -limit.behind) behind++;
   if (behind < YIELD_TURNS) return null;
   const score = thought.shortlist?.principalScore ?? thought.score;
-  if (score > -YIELD_SCORE || !canFinish(starts[turn - 1], (bot ^ 1) as Color)) return null;
+  if (score > -limit.score || !canFinish(starts[turn - 1], (bot ^ 1) as Color)) return null;
   // The player is about to mate him: that ending is better than an offer.
   if (score <= -MATE && (askedAt !== undefined || behind < YIELD_PATIENCE)) return null;
   return hasHope(game) ? null : turn;
