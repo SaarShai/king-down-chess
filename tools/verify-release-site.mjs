@@ -51,11 +51,11 @@ await withReleaseSite(origin, async url => {
         ok('the first Play opens the exercise on a board of 64 squares, with Skip', await driver.openFirstExercise());
         ok('Skip opens the match on a board of 64 squares', await driver.skipToMatch());
         ok('Guide opens from the menu of the match and closes', await driver.openBoardGuide());
-        ok('Menu offers Piece names before a move', await driver.openMenu(true));
+        ok('Menu has its four plates, and Piece names under More settings before a move', await driver.openMenu(true));
         await page.keyboard.press('Escape');
         ok('e2 to e4 moves the pawn', await driver.movePawn());
         await picture('6-game');
-        ok('Menu keeps Home and Resign while a move is staged', await driver.openMenu(false));
+        ok('Menu keeps its four plates while a move is staged, without Piece names', await driver.openMenu(false));
         await picture('7-menu');
         await page.keyboard.press('Escape');
         ok('End turn brings a move of the Bot', await driver.endTurn());

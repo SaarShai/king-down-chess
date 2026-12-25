@@ -257,8 +257,12 @@ export function releaseDriver(page, url, touch = false) {
     async openMenu(canExplore = true) {
       await action(button(page, text.menu));
       await menu.waitFor();
-      return await button(menu, text.homeLabel).isVisible() && await button(menu, text.resign).isVisible()
-        && await button(menu, 'Piece names').isVisible() === canExplore;
+      const names = button(menu, 'Piece names');
+      for (const plate of [text.homeLabel, 'New match', text.guide, text.resign]) if (!await button(menu, plate).isVisible()) return false;
+      if (await names.isVisible()) return false; // it waits under More settings
+      await action(menu.locator('summary').filter({ hasText: 'More settings' }));
+      await menu.locator('details[open]').waitFor();
+      return await names.isVisible() === canExplore;
     },
     async openHistorySetup() {
       await page.goto(new URL('/privacy.html', url).href);
