@@ -118,7 +118,7 @@ The handclaps combine original percussion with [Kenney RPG Audio](https://kenney
 
 The game uses original English lines for 17 figures. Both armies share the 238 files in `public/audio/cast/`.
 Each scene was made as a short video in Google Flow on the owner's subscription, except those of the Flame, Sky, Earth and Spirit Kings and four lines of the Pawn, which came from Google's paid video API on the credits of the same plans. Only its cleaned and cut sound ships; the pictures do not.
-On 25 December 2026 the owner chose new words for 68 of these lines and approved each new recording; they replace the clips with the same names. All lines of the Frost and Shadow Kings are among them.
+On 25 December 2026 the owner chose new words for 68 of these lines and approved each new recording; they replace the clips with the same names. All lines of the Frost and Shadow Kings are among them. Four of the 68 are new cuts of the scenes from Google Flow. The other 64 came from the same paid video API: the scenes `frost-…`, `shadow-…` and `first-…`.
 The owner decided on 23 December 2026 to ship these voices, on from the start. The Google Flow terms that we found have no clear line about sound taken from a video; this table records the source.
 Google's help page for [Google Flow](https://support.google.com/flow/answer/16353333), read on 23 December 2026, answers the question of
 commercial use with the [Terms of Service](https://policies.google.com/terms) (effective 30 July 2026): Google does not claim ownership of
@@ -133,10 +133,10 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 
 | File | Line | Source |
 | --- | --- | --- |
-| `archer-fall-1.mp3` | Oh. Surprise. | Original script, Google Flow scene 9fd1be06 |
+| `archer-fall-1.mp3` | Oh good. Early finish. | Original script, Google video API scene first-archer-1 |
 | `archer-move-1.mp3` | Oh good. Walking. | Original script, Google Flow scene 65c891ea |
 | `archer-move-2.mp3` | [groan] | Original script, Google Flow scene 65c891ea |
-| `archer-poke-1.mp3` | Five. I counted. | Original script, Google Flow scene 02495373 |
+| `archer-poke-1.mp3` | I moved an eyebrow. Happy? | Original script, Google video API scene first-archer-1 |
 | `archer-poke-2.mp3` | [snort] I didn't laugh. | Original script, Google Flow scene 02495373 |
 | `archer-pushed-1.mp3` | Hey. I liked that tile. | Original script, Google Flow scene a670c4ed |
 | `archer-take-1.mp3` | Don't get up. | Original script, Google Flow scene e52f7840 |
@@ -151,26 +151,26 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `beast-move-2.mp3` | Sit. Stay. | Original script, Google Flow scene 7719cf6f |
 | `beast-poke-1.mp3` | Fingers! | Original script, Google Flow scene 16008614 |
 | `beast-poke-2.mp3` | Scratch! More! | Original script, Google Flow scene 16008614 |
-| `beast-take-1.mp3` | [roar] | Original script, Google Flow scene 6befdcd0 |
+| `beast-take-1.mp3` | Fetched. | Original script, Google video API scene first-beast-1 |
 | `beast-take-2.mp3` | [ptoo] Hat. | Original script, Google Flow scene 6befdcd0 |
 | `beast-tap-1.mp3` | Snacks! | Original script, Google Flow scene 1492ccb3 |
 | `beast-tap-2.mp3` | Bite? Now? | Original script, Google Flow scene 26172045 |
 | `beast-tap-3.mp3` | [pants] Walk?! | Original script, Google Flow scene 26172045 |
-| `bishop-back-1.mp3` | I'm back. Nobody say who! | Original script, Google Flow scene add4d513 |
+| `bishop-back-1.mp3` | Who missed me? And who didn't? | Original script, Google video API scene first-bishop-2 |
 | `bishop-fall-1.mp3` | But... who did it? | Original script, Google Flow scene add4d513 |
 | `bishop-leap-1.mp3` | Hold this. | Original script, Google Flow scene 9342fc2d |
-| `bishop-move-1.mp3` | Pardon. Reading. | Original script, Google Flow scene c3db308c |
-| `bishop-poke-1.mp3` | Page nine. Page nine. Page. NINE. | Original script, Google Flow scene 54f77c45 |
+| `bishop-move-1.mp3` | I was never in this room. | Original script, Google video API scene first-bishop-2 |
+| `bishop-poke-1.mp3` | I shall remember that finger. | Original script, Google video API scene first-bishop-1 |
 | `bishop-poke-2.mp3` | You lost my place. | Original script, Google Flow scene 54f77c45 |
 | `bishop-take-1.mp3` | My bookmark, please. | Original script, Google Flow scene 13279d61 |
 | `bishop-take-2.mp3` | So sorry, dear. | Original script, Google Flow scene f78e1dfb |
 | `bishop-take-3.mp3` | A clue. | Original script, Google Flow scene f78e1dfb |
 | `bishop-tap-1.mp3` | One more page. | Original script, Google Flow scene 39c477af |
 | `bishop-tap-2.mp3` | Don't tell me the end. | Original script, Google Flow scene 28cb87e8 |
-| `bishop-tap-3.mp3` | Saved the page. | Original script, Google Flow scene a8b9a5c7 |
-| `bishop-tap-4.mp3` | You do the voices. | Original script, Google Flow scene a8b9a5c7 |
-| `guard-fall-1.mp3` | See? | Original script, Google Flow scene 2251c751 |
-| `guard-move-1.mp3` | Sorry. | Original script, Google Flow scene bf897825 |
+| `bishop-tap-3.mp3` | Forgive me. I was plotting. | Original script, Google video API scene first-bishop-1 |
+| `bishop-tap-4.mp3` | Last night? I was nowhere. | Original script, Google video API scene first-bishop-1 |
+| `guard-fall-1.mp3` | Day off? | Original script, Google video API scene first-guard-1 |
+| `guard-move-1.mp3` | Sorry, floor. | Original script, Google Flow scene bf897825 |
 | `guard-move-2.mp3` | Oof. | Original script, Google Flow scene bf897825 |
 | `guard-poke-1.mp3` | Hello? | Original script, Google Flow scene 4b9be6e2 |
 | `guard-poke-2.mp3` | Whee! | Original script, Google Flow scene 2251c751 |
@@ -196,12 +196,12 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `king-earth-tap-2.mp3` | Mmm... what's the rush? | Original script, Google video API scene kearth101; made stone sound added |
 | `king-earth-tap-3.mp3` | Mud. Lovely mud. | Original script, Google video API scene kearth103; made stone sound added |
 | `king-earth-tap-4.mp3` | Give me a minute. | Original script, Google video API scene kearth103; made stone sound added |
-| `king-earth-win-1.mp3` | Good. Back to bed. | Original script, Google video API scene kearth106; made stone sound added |
-| `king-flame-check-1.mp3` | WHO! Who did that, please? | Original script, Google video API scene kf103; made fire added |
+| `king-earth-win-1.mp3` | See? Never argue with a hill. | Original script, Google video API scene first-king-earth-1; made stone sound added |
+| `king-flame-check-1.mp3` | Nobody panic. I'LL panic. | Original script, Google video API scene first-king-flame-1; made fire added |
 | `king-flame-check-2.mp3` | Tea, anyone? | Original script, Google video API scene kf103; made fire added |
-| `king-flame-lose-1.mp3` | Listen. It's so quiet. | Original script, Google video API scene kf105; made fire added |
+| `king-flame-lose-1.mp3` | That's not a tear. That's steam. | Original script, Google video API scene first-king-flame-1; made fire added |
 | `king-flame-move-1.mp3` | Walking it OFF. | Original script, Google video API scene kf102; made fire added |
-| `king-flame-poke-1.mp3` | I am. A quiet. LAKE! | Original script, Google video API scene kf110; made fire added |
+| `king-flame-poke-1.mp3` | My calm is in here SOMEWHERE. | Original script, Google video API scene first-king-flame-1; made fire added |
 | `king-flame-poke-2.mp3` | Eight... nine... | Original script, Google video API scene kf110; made fire added |
 | `king-flame-poke-3.mp3` | Ow! No, YOU'LL BURN YOURSELF! | Original script, Google video API scene kf108; made fire added |
 | `king-flame-power-1.mp3` | GO! If it suits you. | Original script, Google video API scene kf42; made fire added |
@@ -213,40 +213,40 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `king-flame-tap-3.mp3` | This is my CALM voice. | Original script, Google video API scene kf101; made fire added |
 | `king-flame-tap-4.mp3` | Count to three... yes? | Original script, Google video API scene kf107; made fire added |
 | `king-flame-win-1.mp3` | I stayed calm! I STAYED CALM! | Original script, Google video API scene kf105; made fire added |
-| `king-frost-check-1.mp3` | Nobody breathe on me. | Original script, Google Flow scene 0e8e5b69 |
-| `king-frost-check-2.mp3` | Don't push! It's slippery! | Original script, Google Flow scene 0e8e5b69 |
-| `king-frost-lose-1.mp3` | How strange. Warm toes. | Original script, Google Flow scene acc51294 |
-| `king-frost-move-1.mp3` | Whoa! Who FROZE this? | Original script, Google Flow scene db116029 |
-| `king-frost-poke-1.mp3` | You're melting my shoulder! | Original script, Google Flow scene eb1e7a4a |
-| `king-frost-poke-2.mp3` | You will chip me. | Original script, Google Flow scene eb1e7a4a |
-| `king-frost-power-1.mp3` | There. Now we're both c-cold. | Original script, Google Flow scene 871a28a3 |
-| `king-frost-power-2.mp3` | Take my coat. I'm f-fine. | Original script, Google Flow scene 871a28a3 |
-| `king-frost-swapped-1.mp3` | Could you make heated gloves? | Original script, Google Flow scene 83c18336 |
-| `king-frost-take-1.mp3` | Still warm. | Original script, Google Flow scene db116029 |
-| `king-frost-tap-1.mp3` | I am not c-cold. | Original script, Google Flow scene cbb366ca |
-| `king-frost-tap-2.mp3` | Shut the door. | Original script, Google Flow scene cbb366ca |
-| `king-frost-win-1.mp3` | At last! Light a fire! Small. | Original script, Google Flow scene acc51294 |
-| `king-shadow-check-1.mp3` | WHO APPROVED THIS?! | Original script, Google Flow scene 38e5e0d3 |
-| `king-shadow-check-2.mp3` | Please hold. I dropped something. | Original script, Google Flow scene 38e5e0d3 |
-| `king-shadow-lose-1.mp3` | Well. I'll get the lights. | Original script, Google Flow scene ed7a5256 |
-| `king-shadow-move-1.mp3` | Creep. Creep. Hello! | Original script, Google Flow scene 31608548 |
-| `king-shadow-move-2.mp3` | DARKNESS! Mind the step, everyone. | Original script, Google Flow scene 060fc4ec |
-| `king-shadow-move-3.mp3` | Excellent creeping. | Original script, Google Flow scene 059bc555 |
-| `king-shadow-poke-1.mp3` | CEASE! Kind regards. | Original script, Google Flow scene 1168a4f3 |
-| `king-shadow-poke-2.mp3` | Was that my cue? | Original script, Google Flow scene d37b2a43 |
-| `king-shadow-poke-3.mp3` | Knock slower. More fear. | Original script, Google Flow scene d37b2a43 |
-| `king-shadow-take-1.mp3` | DOOM! Nothing personal. | Original script, Google Flow scene 31608548 |
-| `king-shadow-take-2.mp3` | Boop. I mean, PERISH! | Original script, Google Flow scene 060fc4ec |
-| `king-shadow-take-3.mp3` | I only waved. | Original script, Google Flow scene 059bc555 |
-| `king-shadow-tap-1.mp3` | FEAR... Hi. | Original script, Google Flow scene 84f19eb9 |
-| `king-shadow-tap-2.mp3` | Yes? Oh, I mean, SPEAK! | Original script, Google Flow scene 84f19eb9 |
-| `king-shadow-tap-3.mp3` | Hello! How are... WHO GOES THERE?! | Original script, Google Flow scene 0e58b5d5 |
-| `king-shadow-tap-4.mp3` | [laugh] Is there a chair? | Original script, Google Flow scene 6254f569 |
-| `king-shadow-win-1.mp3` | Victory is MINE! Ours. Thank you. | Original script, Google Flow scene ed7a5256 |
+| `king-frost-check-1.mp3` | Nobody fetch a mop yet! | Original script, Google video API scene frost-r4 |
+| `king-frost-check-2.mp3` | I felt a drip. Nobody move. | Original script, Google video API scene frost-r3 |
+| `king-frost-lose-1.mp3` | I am not crying. I am thawing. | Original script, Google video API scene frost-r5 |
+| `king-frost-move-1.mp3` | If I hurry, I melt. | Original script, Google video API scene frost-r4 |
+| `king-frost-poke-1.mp3` | I am frozen solid. Not deaf. | Original script, Google video API scene frost-r6 |
+| `king-frost-poke-2.mp3` | Snowmen get patted. Kings do not. | Original script, Google video API scene frost-r2 |
+| `king-frost-power-1.mp3` | Now you are a proper temperature. | Original script, Google video API scene frost-r2 |
+| `king-frost-power-2.mp3` | You have walls now. You may decorate. | Original script, Google video API scene frost-r2 |
+| `king-frost-swapped-1.mp3` | You left it warm. Disgusting. | Original script, Google video API scene frost-r5 |
+| `king-frost-take-1.mp3` | He forgot to bring a coat. | Original script, Google video API scene frost-r4 |
+| `king-frost-tap-1.mp3` | You are warm. I forgive you. | Original script, Google video API scene frost-r1 |
+| `king-frost-tap-2.mp3` | Shut the door. The cold gets out. | Original script, Google video API scene frost-r1 |
+| `king-frost-win-1.mp3` | Splendid. Summer is cancelled this year. | Original script, Google video API scene frost-r3 |
+| `king-shadow-check-1.mp3` | The sun is early. Tell it no. | Original script, Google video API scene shadow-r5 |
+| `king-shadow-check-2.mp3` | Get off my shadow! That's me! | Original script, Google video API scene shadow-r5 |
+| `king-shadow-lose-1.mp3` | I have lost. I blame the sun. | Original script, Google video API scene shadow-r6 |
+| `king-shadow-move-1.mp3` | No footsteps. Just mild unease. | Original script, Google video API scene shadow-r3 |
+| `king-shadow-move-2.mp3` | Slowly. The dark has bad knees. | Original script, Google video API scene shadow-r7 |
+| `king-shadow-move-3.mp3` | Somewhere, a lamp is nervous. | Original script, Google video API scene shadow-r4 |
+| `king-shadow-poke-1.mp3` | The void is ticklish. Tell no one. | Original script, Google video API scene shadow-r2 |
+| `king-shadow-poke-2.mp3` | Stop. You are letting the dark out. | Original script, Google video API scene shadow-r2 |
+| `king-shadow-poke-3.mp3` | There is nothing in here. I looked. | Original script, Google video API scene shadow-r3 |
+| `king-shadow-take-1.mp3` | Do not fear the dark. There is soup. | Original script, Google video API scene shadow-r4 |
+| `king-shadow-take-2.mp3` | There is room in the dark. And cushions. | Original script, Google video API scene shadow-r7 and shadow-r4 |
+| `king-shadow-take-3.mp3` | Enter the void. Wipe your boots. | Original script, Google video API scene shadow-r5 |
+| `king-shadow-tap-1.mp3` | I am everywhere. It is exhausting. | Original script, Google video API scene shadow-r1 |
+| `king-shadow-tap-2.mp3` | Behold the void. It needs dusting. | Original script, Google video API scene shadow-r1 |
+| `king-shadow-tap-3.mp3` | I rule the night. Mornings are difficult. | Original script, Google video API scene shadow-r2 |
+| `king-shadow-tap-4.mp3` | The end is near. So is supper. | Original script, Google video API scene shadow-r1 |
+| `king-shadow-win-1.mp3` | Night rules. Cancel all morning plans. | Original script, Google video API scene shadow-r6 |
 | `king-sky-check-1.mp3` | My tummy did a flip! | Original script, Google video API scene ksky105 |
 | `king-sky-check-2.mp3` | Could we do this lower? | Original script, Google video API scene ksky105 |
 | `king-sky-lose-1.mp3` | Oh! Floor. Hello, floor. | Original script, Google video API scene ksky106 |
-| `king-sky-move-1.mp3` | Small flap. Phew. | Original script, Google video API scene ksky103 |
+| `king-sky-move-1.mp3` | Left foot. Right foot. No floor. | Original script, Google video API scene first-king-sky-1 |
 | `king-sky-poke-1.mp3` | Somebody hold my foot! | Original script, Google video API scene ksky102 |
 | `king-sky-poke-2.mp3` | Don't SPIN me! Where's up? | Original script, Google video API scene ksky102 |
 | `king-sky-poke-3.mp3` | Actually, I'm fine up here. | Original script, Google video API scene ksky107 |
@@ -259,7 +259,7 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `king-sky-tap-3.mp3` | Don't look down. I looked. | Original script, Google video API scene ksky103 |
 | `king-sky-tap-4.mp3` | What's it like... down there? | Original script, Google video API scene ksky107 |
 | `king-sky-win-1.mp3` | We're on top! Oh no. The top. | Original script, Google video API scene ksky106 |
-| `king-spirit-check-1.mp3` | I'm up! | Original script, Google video API scene kspirit105; made air and echo added |
+| `king-spirit-check-1.mp3` | Oh! You can see me?! | Original script, Google video API scene first-king-spirit-1; made air and echo added |
 | `king-spirit-check-2.mp3` | Five more minutes! | Original script, Google video API scene kspirit105; made air and echo added |
 | `king-spirit-lose-1.mp3` | Ah, well. Who wants a story? | Original script, Google video API scene kspirit42; made air and echo added |
 | `king-spirit-move-1.mp3` | Slippers... slippers... | Original script, Google video API scene kspirit107; made air and echo added |
@@ -274,22 +274,22 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `king-spirit-tap-2.mp3` | You have your mother's nose. | Original script, Google video API scene kspirit101; made air and echo added |
 | `king-spirit-tap-3.mp3` | Ah, Peter! Not Peter. | Original script, Google video API scene kspirit103; made air and echo added |
 | `king-spirit-tap-4.mp3` | Stay till I'm asleep? | Original script, Google video API scene kspirit103; made air and echo added |
-| `king-spirit-win-1.mp3` | We won? Were we playing? | Original script, Google video API scene kspirit42; made air and echo added |
-| `knight-back-1.mp3` | Gerald! You waited! | Original script, Google Flow scene df0e3c60 |
-| `knight-fall-1.mp3` | Run, Gerald, run! | Original script, Google Flow scene df0e3c60 |
+| `king-spirit-win-1.mp3` | Hooray! Shh... hooray. | Original script, Google video API scene first-king-spirit-1; made air and echo added |
+| `knight-back-1.mp3` | The cavalry returns! Mostly me. | Original script, Google video API scene first-knight-2 |
+| `knight-fall-1.mp3` | Do I get a ride home? | Original script, Google video API scene first-knight-2 |
 | `knight-move-1.mp3` | [hoofbeats] Whoa! | Original script, Google Flow scene 6030741f |
 | `knight-move-2.mp3` | Hup! Gerald, HUP! | Original script, Google Flow scene 6030741f |
 | `knight-poke-1.mp3` | Careful. Gerald bites. | Original script, Google Flow scene 2084f82a |
 | `knight-poke-2.mp3` | All right! There IS no horse! | Original script, Google Flow scene 2084f82a |
 | `knight-poke-3.mp3` | Hands off the cape! | Original script, Google Flow scene 9cfdcb76 |
 | `knight-poke-4.mp3` | I am NOT a pony! | Original script, Google Flow scene 9cfdcb76 |
-| `knight-pushed-1.mp3` | Gerald! Brakes! BRAKES! | Original script, Google Flow scene 1d386d27 |
+| `knight-pushed-1.mp3` | I am cavalry, not furniture! | Original script, Google video API scene first-knight-2 |
 | `knight-take-1.mp3` | [whinny] | Original script, Google Flow scene cd44d089 |
 | `knight-take-2.mp3` | Gerald did it! | Original script, Google Flow scene cd44d089 |
-| `knight-tap-1.mp3` | Steady, Gerald. | Original script, Google Flow scene 784b772a |
-| `knight-tap-2.mp3` | Gerald's just round the corner. | Original script, Google Flow scene b01f62fb |
-| `knight-tap-3.mp3` | Sugar lump? Gerald says yes. | Original script, Google Flow scene b01f62fb |
-| `maester-fall-1.mp3` | Oh! THAT'S the problem! | Original script, Google Flow scene 6a73ff99 |
+| `knight-tap-1.mp3` | My saddle's in the wash. | Original script, Google video API scene first-knight-1 |
+| `knight-tap-2.mp3` | I ride. No further questions. | Original script, Google video API scene first-knight-1 |
+| `knight-tap-3.mp3` | I do my own galloping. | Original script, Google video API scene first-knight-1 |
+| `maester-fall-1.mp3` | Right! Time for version two. | Original script, Google video API scene first-maester-1 |
 | `maester-move-1.mp3` | Stay in, screws! | Original script, Google Flow scene d3e6f442 |
 | `maester-move-2.mp3` | Goggles, goggles, nose. | Original script, Google Flow scene d3e6f442 |
 | `maester-poke-1.mp3` | Stop! You'll wake the wrench. | Original script, Google Flow scene b1ea6700 |
@@ -320,27 +320,27 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `ogre-tap-2.mp3` | Oh! Hi, friend! | Original script, Google Flow scene 9f9794b3 |
 | `ogre-tap-3.mp3` | You came BACK! | Original script, Google Flow scene d4eee22c |
 | `ogre-tap-4.mp3` | [rumble] Soon, tummy. Soon. | Original script, Google Flow scene cd3182d7 |
-| `paladin-back-1.mp3` | I'm back! Hugs! From the TOP! | Original script, Google Flow scene 92a05252 |
+| `paladin-back-1.mp3` | See? I'm terrible at leaving. | Original script, Google video API scene first-paladin-2 |
 | `paladin-fall-1.mp3` | No tears. Just mine. | Original script, Google Flow scene 92a05252 |
 | `paladin-leave-1.mp3` | My work is done! Farewell! | Original script, Google Flow scene e6c6a195 |
 | `paladin-leave-2.mp3` | That's me away! Wave! WAVE! | Original script, Google Flow scene 0e1f4196 |
 | `paladin-leave-3.mp3` | Don't turn round. I'm crying. | Original script, Google Flow scene 0e1f4196 |
-| `paladin-move-1.mp3` | Love YOU! | Original script, Google Flow scene 2d2cb036 |
+| `paladin-move-1.mp3` | I'm tiptoeing. The floor disagrees. | Original script, Google video API scene first-paladin-2 |
 | `paladin-move-2.mp3` | MISSED YOU ALREADY! | Original script, Google Flow scene 2d2cb036 |
-| `paladin-poke-1.mp3` | You're hugging me! With ONE finger! | Original script, Google Flow scene 35c3d5d6 |
+| `paladin-poke-1.mp3` | Not here! The pawns are watching. | Original script, Google video API scene first-paladin-2 |
 | `paladin-poke-2.mp3` | I'm fine! I'm just SO hugged! | Original script, Google Flow scene 35c3d5d6 |
 | `paladin-poke-3.mp3` | Hello again again again! | Original script, Google Flow scene 1eb4e597 |
 | `paladin-poke-4.mp3` | One little hug? | Original script, Google Flow scene 1eb4e597 |
 | `paladin-take-1.mp3` | Safe trip! | Original script, Google Flow scene 5f17bdb6 |
 | `paladin-take-2.mp3` | Och, I felt that. | Original script, Google Flow scene 5f17bdb6 |
-| `paladin-tap-1.mp3` | WHO NEEDS A HUG?! Just me? | Original script, Google Flow scene 5f3466ab |
+| `paladin-tap-1.mp3` | This is my fierce face. Too much? | Original script, Google video API scene first-paladin-1 |
 | `paladin-tap-2.mp3` | You've grown! Have you GROWN? | Original script, Google Flow scene 5f3466ab |
 | `paladin-tap-3.mp3` | You're my favourite. Don't tell. | Original script, Google Flow scene d662737f |
 | `pawn-fall-1.mp3` | I was SO close! | Original script, Google video API scene pawn202a |
 | `pawn-fall-2.mp3` | Worth it! | Original script, Google video API scene pawn202a |
 | `pawn-given-1.mp3` | Here. My spot. It's warm. | Original script, Google Flow scene f3cd48e8 |
 | `pawn-move-1.mp3` | [hup] | Original script, Google Flow scene 31f07922 |
-| `pawn-poke-1.mp3` | I'm a bell! | Original script, Google Flow scene 023fb079 |
+| `pawn-poke-1.mp3` | Wait! Is this the secret signal?! | Original script, Google video API scene first-pawn-1 |
 | `pawn-poke-2.mp3` | Can you do my boots? | Original script, Google Flow scene 8b873d52 |
 | `pawn-promote-1.mp3` | Mum! MUM! Look at me! | Original script, Google Flow scene f3cd48e8 |
 | `pawn-pushed-1.mp3` | Whoa, thanks, big guy! | Original script, Google Flow scene 46b53fa7 |
@@ -349,7 +349,7 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `pawn-tap-2.mp3` | Dear Mum. I'm taller now. | Original script, Google Flow scene 0680b501 |
 | `pawn-tap-3.mp3` | Which end's the front? | Original script, Google video API scene pawn201a |
 | `queen-back-1.mp3` | You kept my song! | Original script, Google Flow scene 862812ea |
-| `queen-fall-1.mp3` | One more dance? | Original script, Google Flow scene 862812ea |
+| `queen-fall-1.mp3` | I'm not falling. I'm curtsying. | Original script, Google video API scene first-queen-1 |
 | `queen-poke-1.mp3` | Darlings! One at a time! | Original script, Google Flow scene 90cdec8d |
 | `queen-poke-2.mp3` | Darling. Mind the dress. | Original script, Google Flow scene 90cdec8d |
 | `queen-poke-3.mp3` | Darling, it's in three. | Original script, Google Flow scene 1b22c8da |
@@ -358,18 +358,18 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 | `queen-tap-2.mp3` | You dance? Say you dance. | Original script, Google Flow scene ea11ff04 |
 | `rook-castle-1.mp3` | In you come, sire. Tea? | Original script, Google Flow scene 66ff3f50 |
 | `rook-fall-1.mp3` | Can I sit now? | Original script, Google Flow scene 66ff3f50 |
-| `rook-leap-1.mp3` | Everyone breathe in. Me too. | Original script, Google Flow scene 2d2ee9b1 |
+| `rook-leap-1.mp3` | Wait! Did I drop a brick? | Original script, Google video API scene first-rook-2 |
 | `rook-leap-2.mp3` | Don't squish, don't squish! | Original script, Google Flow scene 95ba8af3 |
 | `rook-move-1.mp3` | Mind your toes, loves. | Original script, Google Flow scene 9b3c2dd9 |
 | `rook-move-2.mp3` | Beep. Beep. Beep. | Original script, Google Flow scene 9b3c2dd9 |
-| `rook-poke-1.mp3` | Left a bit... ohh, there. | Original script, Google Flow scene 48062c99 |
+| `rook-poke-1.mp3` | Nobody's in. Try next door. | Original script, Google video API scene first-rook-2 |
 | `rook-poke-2.mp3` | Knock on me instead. | Original script, Google Flow scene 48062c99 |
 | `rook-pushed-1.mp3` | My back! My lovely BACK! | Original script, Google Flow scene 2d2ee9b1 |
 | `rook-pushed-2.mp3` | Oh! Nice push, pal! | Original script, Google Flow scene 95ba8af3 |
-| `rook-take-1.mp3` | Was that you? | Original script, Google Flow scene 9b89a6da |
+| `rook-take-1.mp3` | Sorry, love. No brakes. | Original script, Google video API scene first-rook-2 |
 | `rook-take-2.mp3` | Shh, bricks! | Original script, Google Flow scene 9b89a6da |
-| `rook-tap-1.mp3` | Baby upstairs. | Original script, Google Flow scene 458540eb |
-| `rook-tap-2.mp3` | She's asleep. | Original script, Google Flow scene 458540eb |
+| `rook-tap-1.mp3` | Lift with your knees, love. | Original script, Google video API scene first-rook-1 |
+| `rook-tap-2.mp3` | If you hear a crack, run. | Original script, Google video API scene first-rook-1 |
 | `rook-tap-3.mp3` | Easy! Loose roof! | Original script, Google Flow scene 0d8a4363 |
 
 ## Music for the board
