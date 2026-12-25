@@ -9,7 +9,7 @@
 :root[data-gui=pixel] .play-game[data-puzzle][data-state=result] > .play-turn { opacity: 1; }
 :root[data-gui=pixel] .play-turn-buttons > .motion-copy * { visibility: visible !important; }
 /* The two buttons of a solved lesson come up together; without this rule oak/task.css stops them in the built game. */
-:root:not(#_#_#_#_)[data-gui=pixel]:not([data-motion=reduce]) .play-game[data-log][data-puzzle] > .kd-learn-cheer { animation: motion-up 168ms step-end; }
+:root:not(#_#_#_#_)[data-gui=pixel]:not([data-moves=off], [data-motion=reduce]) .play-game[data-log][data-puzzle] > .kd-learn-cheer { animation: motion-up 168ms step-end; }
 /* The goal on the paper of a puzzle jumps word by word (turn.ts, hop). */
 :root[data-gui=pixel] .task-words > .motion-words { position: absolute; margin: 0; pointer-events: none; }
 :root[data-gui=pixel] .task-words > .motion-words i { display: inline-block; font-style: normal; white-space: pre; }
