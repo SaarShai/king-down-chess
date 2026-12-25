@@ -47,7 +47,6 @@ export const TIMES = {
   sheet: t('reaction', 2, 0),
   heart: t('reaction', 2, 200, 'leave'),
   // The three moments
-  rivet: t('moment', 9, 720),
   crown: t('moment', 15, 1260),
   look: t('moment', 7, 588),
 } as const;

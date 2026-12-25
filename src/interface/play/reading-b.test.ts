@@ -96,19 +96,8 @@ it('online action content takes the shared area before it renders', () => {
   expect(update).toMatch(/readerActive = String\([^;]*actions\?\.childElementCount/);
   expect(update).toContain('renderReader(actions)');
 });
-it('keeps space for three turns and opens the full list', () => {
-  expect(css).toContain(".play-game .play-history-record[data-depth='2']");
-  expect(css).toContain("top: var(--reader-y); height: auto; min-height: var(--reader); max-height: calc(var(--hand-y) - var(--reader-y) - 8px);");
-  expect(main).toContain("collapse.replaceChildren(icon('down'), el('span', '', 'Collapse'))");
-});
-it('shows the newest History record on one line with an ellipsis', () => {
-  expect(css).toContain('.play-history-record { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }');
-  expect(css).not.toMatch(/\.play-history-record \{[^}]*white-space: normal/);
-});
-it('stops the History arrow turn when the motion is reduced or Off', () => {
-  // motion.ts sets data-motion="reduce" for the system setting and for Off; the rule must beat the wide arrow rule.
+it('marks the page as still when the system or the player asks for no motion', () => {
   expect(motion).toContain("root.dataset.motion = reduce || pace === 'off' ? 'reduce' : pace;");
-  expect(css).toContain(":root[data-motion='reduce'] .play-game .play-history-toggle svg { transition: none; }");
 });
 it('removes the Effects control and its panel opener, and keeps the effect data functions', () => {
   expect(main).not.toMatch(/effectsButton|play-effects-toggle|toggleScroll\('effects'/);

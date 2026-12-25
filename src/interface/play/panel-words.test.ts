@@ -22,7 +22,7 @@ it('starts the words below the metal rail of the panel on every phone and tablet
   // A short phone has no room to spare: its own rule starts the words closer, and still below the rail.
   const tight = table.match(/\.play-reader\[data-has-live-info=true\]:not\(\[data-floating=true\]\) \{\s*top: calc\(var\(--board-y\) \+ var\(--board\) \+ (\d+px)\);/)![1];
   expect(px(tight) - short - corner * .25).toBeGreaterThanOrEqual(4);
-  const tall = table.match(/\[data-form=tall\]\[data-reading=normal\]:not\(\[data-history-open=true\],\[data-state=result\]\) > \.play-reader:not\(\[data-floating=true\]\) \{([^}]*)\}/)![1];
+  const tall = table.match(/\[data-form=tall\]\[data-reading=normal\]:not\(\[data-state=result\]\) > \.play-reader:not\(\[data-floating=true\]\) \{([^}]*)\}/)![1];
   expect(tall).toMatch(/inset: calc\(var\(--board-y\) \+ var\(--board\) \+ var\(--words\)\)/);
   expect(tall).toContain('justify-content: flex-start');
   // A solved Daily puzzle, a choice and every other state of the panel take the same start.
