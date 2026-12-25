@@ -2294,7 +2294,9 @@ function choosePortrait(square: number | null) {
   announce([entry.name, sqName(square), notice ? `${text.blocked}. ${blockedReason(draft, square)}` : '', entry.short].filter(Boolean).join(' '));
 }
 /** A finger that hits twice chose its piece once; it did not drop it again. */
-const hitAgain = hitTwice();
+const hits = hitTwice();
+/** In the next turn the same square is a new choice, however fast the reply came. */
+const hitAgain = (square: number) => hits(square + 64 * game.history.length);
 function tap(square: number, deliberate = true) {
   if (hitAgain(square)) return;
   const ownTurn = deliberate && !thinking && !ended && !playingAction;

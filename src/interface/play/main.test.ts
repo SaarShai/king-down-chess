@@ -452,6 +452,7 @@ it.each([
 
 it('only a key press on End turn holds back the next hit on the board: a finger may touch the piece at once', () => {
   expect(source).toContain("const key = turnFocus.matches(':focus-visible');\n    focusBoard(); if (key) hitAgain(cursor);");
+  expect(source).toContain('const hitAgain = (square: number) => hits(square + 64 * game.history.length);');
 });
 it('names a designed piece that gives check by its own name', () => {
   const design = parseRule('design=' + designCode({ ...fromPreset(PRESETS.find(p => p.key === 'rook')!), name: 'Old Ward', letter: 'Y' })).design;
