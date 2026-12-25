@@ -264,7 +264,7 @@ function warmStyle() {
  *  one after another after the press. Without WebGL2 Pixel draws on its flat board. Its picture sheet comes after the code
  *  (warmPixelSheet): on a slow line it would share the line with the code, and the board shows stand-ins until it comes. */
 function warmStyleCode(): Promise<typeof import('../../render/papercraft/PapercraftView') | undefined> {
-  if (boardStyle === 'classic') return Promise.resolve(undefined);
+  if (boardStyle === 'classic') { void import('../painted-board').catch(() => {}); return Promise.resolve(undefined); }
   const webgl2 = hasWebGL2();
   // Two separate imports: in one expression the build preloads the files of both.
   if (boardStyle === 'pixel' && webgl2) void import('../../render/papercraft/PixelFigures').catch(() => {});
@@ -514,6 +514,8 @@ function showGameMessage(message: string, { quiet = false, stay: reason = false 
 /** Each game message with reduced motion closes after this time (with motion: 1800 ms). Owner, 2026-12-01. */
 const REDUCED_MESSAGE_MS = 4000;
 
+/** The button that ends the turn has another name in a match with a friend. */
+const stagedLine = () => onlineActive ? text.staged.replace('End turn', 'Send turn') : text.staged;
 const lockedLine = () => onlineActive ? timeUpLine(people?.controller?.state() ?? onlineState) : undefined;
 function refuse(message: string, square?: number, reason?: Refusal | null) {
   notice = message;
@@ -919,7 +921,7 @@ function takeOnlineNotice(state: PeopleState): string {
     kind === 'stale' && state.phase === 'staged' && state.draw === 'none' ? 'Game updated. Review your move.' :
     kind === 'illegal' ? 'This turn cannot play. Undo it, then choose again.' :
     kind === 'draw-declined' && !declinedByMove(state) ? 'Your opponent keeps playing.' :
-    kind === 'offline' ? 'You are offline. Your unsent turn stays.' : '');
+    kind === 'offline' ? state.phase === 'setup' ? 'You are offline.' : 'Offline. Your turn waits, not sent yet.' : '');
   if (server || state.view?.status === 'setup') return server;
   const saved = onlineGameNotice?.line;
   if (state.view?.status !== 'playing') onlineGameNotice = undefined;
@@ -1787,6 +1789,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     refusedFinish: () => {
       if (arrangement || ended || fault) return;
       const reason = refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() }, { kind: 'end' });
+      if (reason?.code === 'no-moves' && choice.length) reason.line = choicePrompt(choice);
       if (reason) gameHelp?.showRefusal(reason, controls.finish, helpAvoid());
     },
   });
@@ -2373,9 +2376,9 @@ function tap(square: number, deliberate = true) {
   if (source == null && inspected != null && !draft.length && !draft.armed && !ended && (!code || !enemy && square === inspected)) {
     inspected = null; update(); announce(text.choose); return;
   }
-  const reason = refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() }, { kind: 'board', square, source });
+  const reason = refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine(), stagedLine: stagedLine() }, { kind: 'board', square, source });
   const refuseAt = (fallback: string) => refuse(reason?.line ?? fallback, square, reason);
-  if (!ended && !thinking && !draft.open && !draft.chain && !enemy) { refuseAt(text.staged); return; }
+  if (!ended && !thinking && !draft.open && !draft.chain && !enemy) { refuseAt(stagedLine()); return; }
   if (ended || thinking) {
     if (code) { inspected = square; selected = null; update(); announce(learningEntry({ kind: 'piece', type: typeOf(code) }, game.context, pos, colorOf(code)).short); }
     else refuseAt(ended ? text.final : fault ? sideText.computerFailed : thinking ? text.wait : text.staged);
@@ -4009,8 +4012,8 @@ function readerModel(looking?: number): ReaderModel {
       const army = armyNews ? text.newArmy : game.backRank === FIRST_DEAL ? text.firstArmy : '';
       m.secondary = army ? [line('play-instruction play-goal', army)] : [];
     } else {
-      const opening = form === 'wide' ? 'Select a piece for moves. Hold it for its rule.'
-        : 'Tap for moves. Hold a piece for its rule.';
+      const opening = form === 'wide' ? 'Select a piece to move. Hold it for help.'
+        : 'Tap a piece to move. Hold it for help.';
       Object.assign(m, { title: notice || (check.mine ? gameWords(check.lines[0]) : ''),
         primary: checks.slice(check.mine && !notice ? 1 : 0),
         secondary: quietIdle ? [] : [line('play-instruction', puzzlePrompt || (idle && last) || (fresh() ? opening : 'Choose a piece.'))] });
@@ -4408,7 +4411,7 @@ function pressResource(res: Resource) {
   }
   if (notice && reason) {
     if (reason.line === 'No move now' && res.subject.kind === 'card') reason.line = cardCondition(draft, res.subject.id, onlineActive);
-    if (reason.code === 'card-used' && !spent && reason.line === 'You used this card.') reason.line = 'Undo your last action to play another card.';
+    if (reason.code === 'card-used' && !spent && reason.line === 'You used this card.') reason.line = 'One card a turn. Undo to play another.';
     notice = reason.line;
   }
   if (notice && res.key !== 'freeze') { cue('no'); pulse('refuse'); shake(res.control, { ms: 200, amplitude: 3 }); }

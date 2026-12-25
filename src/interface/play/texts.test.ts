@@ -69,6 +69,14 @@ it('names a king Spirit King or Shadow King when Powers are off (owner, 2026-11-
   expect(kingLabel('Stratus', 0)).toBe('Sky King');
 });
 
+it.each([['g', 'Guard'], ['l', 'Paladin']])('does not say that a frozen %s still checks: a %s never gives check', (code, name) => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Frost', power: 'Freeze' }, null] });
+  game.load(game.context.fromFen(`7k/7p/${code}7/8/8/8/7P/K7 w - - 0 1`));
+  const draft = new DraftTurn(game); draft.arm('freeze');
+  const [freeze] = draft.at(parseSq('a6'), parseSq('a6'));
+  expect(sentence(game.pos, freeze)).toBe(`You use Freeze. The ${name} on a6 cannot act on its next turn.`);
+});
+
 it('names a power use and its active effect with the turn that ends it', () => {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Frost', power: 'Freeze' }, null] });
   game.load(game.context.fromFen('7k/7p/n7/8/8/8/7P/K7 w - - 0 1'));
@@ -79,6 +87,12 @@ it('names a power use and its active effect with the turn that ends it', () => {
   expect(effectLines(draft.position, game.context)).toEqual(['Frozen: Bot’s Knight on a6 cannot move on Bot’s next turn.']);
   draft.commit();
   expect(effectLines(game.pos, game.context)).toEqual(['Frozen: Bot’s Knight on a6 cannot move on this turn.']);
+  // A Paladin and a Guard never give check, frozen or not.
+  for (const piece of ['l', 'g']) {
+    game.load(game.context.fromFen(`7k/7p/${piece}7/8/8/8/7P/K7 w - - 0 1`));
+    const cold = new DraftTurn(game); cold.arm('freeze');
+    expect(sentence(game.pos, cold.at(parseSq('a6'), parseSq('a6'))[0])).toMatch(/ on a6 cannot act on its next turn\.$/);
+  }
 });
 
 it('uses the approved opponent form and correct articles for changed types', () => {
@@ -170,7 +184,7 @@ it('all released card effects name their real result and Mirror names the copied
 it('Beast continuation text follows a legal stop and the last capture', async () => {
   const { biteLine } = await import('./texts');
   const game = new Game('RNBQKBNR');
-  expect(biteLine(game.pos, parseSq('c5'), true)).toBe('Your Beast captures on c5; another adjacent capture is optional.');
+  expect(biteLine(game.pos, parseSq('c5'), true)).toBe('Your Beast captures on c5; you can capture again.');
   expect(biteLine(game.pos, parseSq('c5'))).toBe('Your Beast captures on c5.');
 });
 it('effect ends follow the marked piece through movement, capture and held turns', async () => {
@@ -193,7 +207,7 @@ it('required, optional and absent Beast continuations use the real draft', async
  const { draftSentences } = await import('./texts');
  const game = new Game('RNBQKBNR');game.load(game.context.fromFen('7k/7p/5p2/4p3/3S4/8/8/K7 w - - 0 1'));
  const draft=new DraftTurn(game);draft.bite(parseSq('d4'),parseSq('e5'));
- expect(draftSentences(draft).at(-1)).toBe('Your Beast captures on e5; another adjacent capture is optional.');
+ expect(draftSentences(draft).at(-1)).toBe('Your Beast captures on e5; you can capture again.');
  draft.bite(parseSq('d4'),parseSq('f6'));expect(draftSentences(draft).at(-1)).toBe('Your Beast captures on f6.');
  const required=new Game('RNBQKBNR');required.load(required.context.fromFen('7k/7p/8/r7/1p6/S7/8/K7 w - - 0 1'));
  const chain=new DraftTurn(required);chain.bite(parseSq('a3'),parseSq('b4'));expect(chain.canFinish).toBe(false);expect(draftSentences(chain).at(-1)).toBe('Your Beast captures on b4.');

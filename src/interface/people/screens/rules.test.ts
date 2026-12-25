@@ -63,7 +63,7 @@ it('saves the next ready name with no message when another player took the name,
 it('gives one line for each refusal of a link or an invite', () => {
   const refuse = (code: string, message = '') => new OnlineError(code as never, 409, message);
   expect(inviteProblem(refuse('OPEN_INVITE_LIMIT'), null)).toBe(personText.openLimit);
-  expect(inviteProblem(refuse('FRIEND_INVITE_LIMIT'), 'dana-r')).toBe('You sent dana-r 2 invites. Wait until dana-r accepts one.');
+  expect(inviteProblem(refuse('FRIEND_INVITE_LIMIT'), 'dana-r')).toBe('You sent dana-r 2 invites. Cancel one, or wait.');
   expect(inviteProblem(refuse('FRIEND_GAME_LIMIT', INVITE_NOTICES.gameLimit(6, 'dana-r')), 'dana-r')).toBe('You have 6 games with dana-r. Finish one of them first.');
   expect(inviteProblem(new OnlineError('FORBIDDEN', 403, INVITE_NOTICES.permission), 'dana-r')).toBe('dana-r does not take invites now.');
   expect(inviteProblem(new OnlineError('NOT_FOUND', 404, INVITE_NOTICES.notFound), 'zz')).toBe(personText.none);

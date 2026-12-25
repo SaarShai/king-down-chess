@@ -7,7 +7,7 @@ import { pixel } from '../../motion/play';
 // Prefer a piece that can use its special move through the opening rank of pawns.
 const introductions = [
   [O, 'Push a pawn and follow it.'],
-  [M, 'Step, capture or swap one square.'],
+  [M, 'Step, capture or swap with yours.'],
   [L, 'Move through your own pieces.'],
   [A, 'Shoot without moving.'],
   [S, 'Capture up to 3 times in one turn.'],

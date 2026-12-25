@@ -26,26 +26,27 @@
   & .way-map::after { content: ''; position: absolute; inset: 0; border: solid #a8641e; border-width: var(--u) 0; }
   & .way-pin { left: calc(var(--mx) + (var(--sx) - 7) * var(--u)) !important; top: calc(var(--my) + (var(--sy) - 19) * var(--u)) !important; translate: none; width: calc(15 * var(--u)); height: calc(20 * var(--u)); aspect-ratio: auto; background: url('./learn/pin.webp') 0 0 / 100% 100% no-repeat; color: transparent; filter: none; }
   & .way-pin::before { content: none; }
-  & .way-map:has([style="left:29%;top:96%"]) { --sx: 83; --sy: 154; }
-  & .way-map:has([style="left:39%;top:91%"]) { --sx: 95; --sy: 149; }
-  & .way-map:has([style="left:49%;top:86%"]) { --sx: 107; --sy: 145; }
-  & .way-map:has([style="left:47%;top:80%"]) { --sx: 112; --sy: 138; }
-  & .way-map:has([style="left:42%;top:77%"]) { --sx: 100; --sy: 133; }
-  & .way-map:has([style="left:51%;top:74%"]) { --sx: 97; --sy: 126; }
-  & .way-map:has([style="left:60%;top:71%"]) { --sx: 109; --sy: 122; }
-  & .way-map:has([style="left:55%;top:66%"]) { --sx: 122; --sy: 120; }
-  & .way-map:has([style="left:58%;top:61%"]) { --sx: 134; --sy: 117; }
-  & .way-map:has([style="left:64%;top:61%"]) { --sx: 127; --sy: 112; }
-  & .way-map:has([style="left:70%;top:59%"]) { --sx: 131; --sy: 106; }
-  & .way-map:has([style="left:76%;top:56%"]) { --sx: 144; --sy: 105; }
-  & .way-map:has([style="left:70%;top:54%"]) { --sx: 157; --sy: 103; }
-  & .way-map:has([style="left:77%;top:50%"]) { --sx: 170; --sy: 102; }
-  & .way-map:has([style="left:84%;top:47%"]) { --sx: 183; --sy: 99; }
-  & .way-map:has([style="left:78%;top:45%"]) { --sx: 182; --sy: 92; }
-  & .way-map:has([style="left:81%;top:42%"]) { --sx: 171; --sy: 87; }
-  & .way-map:has([style="left:87%;top:39%"]) { --sx: 183; --sy: 83; }
-  & .way-map:has([style="left:83%;top:36%"]) { --sx: 187; --sy: 78; }
-  & .way-map:has([style="left:81%;top:31%"]) { --sx: 179; --sy: 72; }
+  /* The stop by its number (journey.ts). `:has([style=…])` made each change of any style on the page look at all of it again: a slow phone lost two seconds before the first move. Keep `:has` away from what changes often. */
+  & .way-map[data-stop="0"] { --sx: 83; --sy: 154; }
+  & .way-map[data-stop="1"] { --sx: 95; --sy: 149; }
+  & .way-map[data-stop="2"] { --sx: 107; --sy: 145; }
+  & .way-map[data-stop="3"] { --sx: 112; --sy: 138; }
+  & .way-map[data-stop="4"] { --sx: 100; --sy: 133; }
+  & .way-map[data-stop="5"] { --sx: 97; --sy: 126; }
+  & .way-map[data-stop="6"] { --sx: 109; --sy: 122; }
+  & .way-map[data-stop="7"] { --sx: 122; --sy: 120; }
+  & .way-map[data-stop="8"] { --sx: 134; --sy: 117; }
+  & .way-map[data-stop="9"] { --sx: 127; --sy: 112; }
+  & .way-map[data-stop="10"] { --sx: 131; --sy: 106; }
+  & .way-map[data-stop="11"] { --sx: 144; --sy: 105; }
+  & .way-map[data-stop="12"] { --sx: 157; --sy: 103; }
+  & .way-map[data-stop="13"] { --sx: 170; --sy: 102; }
+  & .way-map[data-stop="14"] { --sx: 183; --sy: 99; }
+  & .way-map[data-stop="15"] { --sx: 182; --sy: 92; }
+  & .way-map[data-stop="16"] { --sx: 171; --sy: 87; }
+  & .way-map[data-stop="17"] { --sx: 183; --sy: 83; }
+  & .way-map[data-stop="18"] { --sx: 187; --sy: 78; }
+  & .way-map[data-stop="19"] { --sx: 179; --sy: 72; }
 
   /* A puzzle on the shelf: gold is solved, the bright one is next, stone is shut. */
   & .kd-learn-map .kd-learn-seal, & .kd-learn-map .kd-learn-seal:is([data-status=current], [data-status=won-clean]) { background: linear-gradient(#d1ae7d 0 0) var(--px-in); border: 0 solid transparent; border-image: url('./learn/tile-shut.webp') 6 fill / calc(6 * var(--u)) repeat; outline: 0; }
@@ -111,7 +112,7 @@
   & .kd-learn-trail i[data-status=current] { background: var(--p-gold); }
 
   /* On a wide page the figure of a puzzle is larger than its place: the name keeps clear of it. */
-  & .play-game[data-form='wide'] .play-opponent-group > .play-seat-ring:has(> img[data-pxi]) { margin-inline: calc(4 * var(--u)) calc(7 * var(--u)); }
+  & .play-game[data-form='wide'] .play-opponent-group > .play-seat-ring:has(> img[src*="/ui/pixel"]) { margin-inline: calc(4 * var(--u)) calc(7 * var(--u)); }
 
   /* On a phone these words stand on the evening sky: a hard dark edge keeps them easy to read. */
   &:has(:is(.kd-learn-hud, .kd-daily-hud)) .play-game:not([data-form='wide']) .play-opponent-group :is(strong, small, span, p) { text-shadow: var(--t) 0 #1c131c, calc(-1 * var(--t)) 0 #1c131c, 0 var(--t) #1c131c, 0 calc(-1 * var(--t)) #1c131c !important; }

@@ -154,7 +154,7 @@ it('Invite by name: Players you know, a search only from 2 letters, "No player h
     await field.fill('');
     await fail(page, 'invite:noor-k:pieces', { code: 'FRIEND_INVITE_LIMIT', status: 409 });
     await press(page, 'Send invite to noor-k');
-    await poll(() => sheet(page).getByRole('status').textContent()).toBe('You sent noor-k 2 invites. Wait until noor-k accepts one.');
+    await poll(() => sheet(page).getByRole('status').textContent()).toBe('You sent noor-k 2 invites. Cancel one, or wait.');
     await sheet(page).getByRole('button', { name: 'Back', exact: true }).click();
     await poll(() => title(page).textContent()).toBe('Play a friend');
   } finally { await page.close(); }
@@ -361,7 +361,7 @@ it('The link landing: signed out, Join signs in, takes the name and joins; an en
     await ended.getByRole('button', { name: 'Join game' }).click();
     await poll(() => ended.locator('.people-landing h2').textContent()).toBe('This invite has ended');
     expect(await ended.locator('.people-landing h2').evaluate(e => e === document.activeElement)).toBe(true);
-    expect(await ended.locator('.people-landing').innerText()).toContain('Invites last 7 days. jo-m can send you a new one.');
+    expect(await ended.locator('.people-landing').innerText()).toContain('It was used, cancelled or too old. Ask for a new one.');
     await ended.getByRole('button', { name: 'Invite jo-m to a new game' }).click();
     await poll(() => toasts(ended)).toEqual(['Invite sent to jo-m.']);
     expect(await calls(ended)).toContain('inviteBack:jo-m');
@@ -758,7 +758,7 @@ it('The guest landing: Join as guest with the switch on and no account; as on ma
   try {
     await ended.locator('[data-guest="play"]').click();
     await poll(() => ended.locator('.people-landing h2').textContent()).toBe('This invite has ended');
-    expect(await ended.locator('.people-landing').innerText()).toContain('Invites last 7 days. Your friend can send you a new one.');
+    expect(await ended.locator('.people-landing').innerText()).toContain('It was used, cancelled or too old. Ask for a new one.');
     expect(await ended.locator('.people-landing .kd-button').allTextContents()).toEqual(['Play Bot', 'Home']);
     expect(await ended.locator('.people-landing').innerText()).toContain('Do you play this game already? Open the link in the browser where you joined.');
     await ended.getByRole('button', { name: 'Play Bot' }).click();

@@ -33,8 +33,8 @@ export async function runKeepAssets(args, { env = process.env, output = console,
 
     // The content types of tools/deploy-live-check.mjs. The live check compares each file under assets/, so
     // a build file of another type stops here, before publication, and not after it.
-    const types = { js: ['text/javascript', 'application/javascript'], mjs: ['text/javascript', 'application/javascript'], css: ['text/css'], json: ['application/json'], svg: ['image/svg+xml'], png: ['image/png'], webp: ['image/webp'], woff2: ['font/woff2'], wasm: ['application/wasm'], bin: ['application/octet-stream'] };
-    const binary = ['png', 'webp', 'woff2', 'wasm', 'bin'];
+    const types = { js: ['text/javascript', 'application/javascript'], mjs: ['text/javascript', 'application/javascript'], css: ['text/css'], json: ['application/json'], svg: ['image/svg+xml'], png: ['image/png'], webp: ['image/webp'], woff2: ['font/woff2'], wasm: ['application/wasm'] };
+    const binary = ['png', 'webp', 'woff2', 'wasm'];
     const typeOf = file => types[extname(file).slice(1)];
     for (const file of readdirSync(join(folder, 'assets'))) if (!typeOf(file)) fault(2, `the build has no checked content type for assets/${file}`);
     const list = 'kept-files.json';

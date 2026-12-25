@@ -433,7 +433,7 @@ it('the setup table names each seat, says which row both sides get, and says whe
   expect(change.textContent).toBe('');
   const cards = () => root.querySelector('[data-focus="cards-switch"]')!.click();
   cards();
-  expect(change.textContent).toMatch(/^With cards, .+ replaces Frost King · Freeze\. Turn cards off to restore it\.$/);
+  expect(change.textContent).toMatch(/^Frost King · Freeze cannot play with cards, so .+ does\. Turn cards off to get it back\.$/);
   cards();
   expect(change.textContent).toBe('');
 
@@ -446,9 +446,13 @@ it('the setup table names each seat, says which row both sides get, and says whe
   expect(second.querySelector('.king-change')!.textContent).toMatch(/^With cards, your king is .+ and you face .+\. Turn cards off to restore your choices\.$/);
 });
 
-it('starts the short battle from New game and leaves the choices of the panel as they are', async () => {
+it('offers the short battle in New game only while clock, powers and cards are off, because it has none of them', async () => {
   const { FIRST_BATTLE } = await import('./first/battle');
-  const { panel, root, data } = await makePanel({ opponent: 'computer' });
+  const chosen = await makePanel({ opponent: 'computer' });
+  chosen.panel.open(new MockNode('button') as any);
+  expect(chosen.root.querySelector('[data-focus="battle"]')).toBeNull();
+  const { createDraft } = await import('./new-game');
+  const { panel, root, data } = await makePanel({ opponent: 'computer', next: createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light' }) });
   panel.open(new MockNode('button') as any);
   root.querySelector('[data-focus="battle"]')!.click();
   await vi.waitFor(() => expect(data.onStart).toHaveBeenCalledOnce());

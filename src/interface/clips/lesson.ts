@@ -19,7 +19,7 @@ export interface Entry { id: string; name: string }
 const OWN: Record<string, readonly Part[]> = {
   'power/Mercy': [['shelter', 'Your pieces', 'Only pawns can capture your pieces next to your King.'], ['mercy', 'Your King']],
   'power/Darkness': [['darkness', 'Your pawns'], ['dusk', 'Their pawns', 'When they have Darkness, their pawns capture straight ahead, not diagonally.'],
-    ['nightking', 'Your King', 'Your King can also move 2 squares in a line, over an empty square.']],
+    ['nightking', 'Your King', 'Your King can also move 2 empty squares in any direction.']],
   'piece/M': [['maester', 'Any piece'], ['kingswap', 'Your King', 'Both on your first row: it swaps with your King from any distance.']],
 };
 const key = (s: string) => s.replace(/\W/g, '').toLowerCase();
@@ -37,7 +37,7 @@ const LINES: readonly (readonly [icon: string, clip: string, line: string])[] = 
   ['king', 'draw', 'No check, but no move, card or power is possible: a draw.'],
   ['three', 'repeat', 'Same board, same cards, same turn, three times: a draw.'],
   ['fire', 'firewall', 'Firewall: nobody can capture this piece. Checkmate still works.'],
-  ['circle', 'shelter', 'Pale circle beside the King: nobody can capture this piece. With the pawn sign, only a pawn can.'],
+  ['circle', 'shelter', 'Pale ring beside the King: nobody can capture this piece. With a pawn sign, only a pawn can.'],
   ['', 'cards', 'Both players have the same cards. Each works once.'],
   ['', 'free', 'A free card does not use your move.'],
   ['', 'rest', 'You cannot play a locked card now.'],
@@ -58,7 +58,12 @@ const LATE = 10_000;
 const loaded = new Map<string, Promise<HTMLImageElement>>();
 const load = (url: string) => {
   let image = loaded.get(url);
-  if (!image) { const fresh = new Image(); fresh.src = url; loaded.set(url, image = Promise.race([fresh.decode().then(() => fresh), new Promise<never>((_, no) => setTimeout(no, LATE, new Error('No answer')))])); image.catch(() => loaded.delete(url)); }
+  if (!image) {
+    const fresh = new Image(); fresh.src = url; let late: ReturnType<typeof setTimeout>;
+    // The hanging request ends too, or the browser joins the next one to it.
+    const limit = new Promise<never>((_, no) => { late = setTimeout(() => { no(new Error('No answer')); fresh.src = ''; }, LATE); });
+    loaded.set(url, image = Promise.race([fresh.decode().then(() => fresh), limit]).finally(() => clearTimeout(late))); image.catch(() => loaded.delete(url));
+  }
   return image;
 };
 /** The figures, and the paintings of cards and medals that the match has too. */

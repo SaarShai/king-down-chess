@@ -57,9 +57,23 @@ function pocketGuide(id: string | undefined, { match, custom }: GuideOptions = {
   return section;
 }
 
+/** A file that failed leaves a sheet too: Chromium does not let its rules be read, WebKit has none in it. */
+const lost = (link: HTMLLinkElement) => { try { return !link.sheet?.cssRules.length; } catch { return true; } };
+/**
+ * The build's loader asks for a style file one time only. If the line was lost then, "Try again" opened a Guide without its style.
+ * So its style file (`page-*.css` in the build) is asked for again first, in its old place. Any other lost file is no reason to keep the Guide shut.
+ */
+async function guideFile() {
+  await Promise.all([...document.querySelectorAll<HTMLLinkElement>('head > link[rel=stylesheet][href*="/page-"]')].filter(lost).map(link => new Promise<void>((done, failed) => {
+    const again = link.cloneNode() as HTMLLinkElement;
+    again.onload = () => { link.remove(); done(); }; again.onerror = () => { again.remove(); failed(new Error('No style')); };
+    link.after(again);
+  })));
+  return import('./field-guide/page');
+}
 /** A held piece opens the Guide when the finger leaves: load it now, so that no empty page comes first. */
-// `catch` and not a second function of `then`: the build puts that one inside its loader of the style file, and a style file that fails would go past it.
-export const warmGuide = () => { if (!guide) void import('./field-guide/page').then(module => { guide = module; }).catch(() => {}); };
+// `catch` and not a second function of `then` around the import: the build puts that one inside its loader, and a style file that fails would go past it.
+export const warmGuide = () => { if (!guide) void guideFile().then(module => { guide = module; }).catch(() => {}); };
 /** Keep the shell and its Back action usable while the book loads. */
 export const guidePage: typeof Page = (...args) => {
   if (guide) return guide.fieldGuide(...args);
@@ -84,7 +98,7 @@ export const guidePage: typeof Page = (...args) => {
   const load = () => {
     status.textContent = 'Opening Guide…';
     page.replaceChildren(head, status);
-    void import('./field-guide/page').then(module => {
+    void guideFile().then(module => {
       guide = module;
       if (!page.isConnected) return;
       const focus = document.activeElement && page.contains(document.activeElement);

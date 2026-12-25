@@ -67,8 +67,8 @@ export class SealRound {
     }
     if (t.length) return t.steps[0].move.captures.length ? 'Shot ready. End turn to confirm.' : 'Step ready. End turn to confirm.';
     if (this.index === 0) return this.selected < 0 ? 'Tap the Archer to shoot.' : 'Shoot two squares away. Dots are steps.';
-    if (this.index === 1) return this.selected < 0 ? 'Select the white Beast. You have one turn.' : 'Capture a piece next to the Beast to start a chain.';
-    if (this.replyPlayed) return 'The white King steps away. Checkmate in one turn.';
+    if (this.index === 1) return this.selected < 0 ? 'Tap the white Beast. You have one turn.' : 'Capture a piece next to the Beast to start a chain.';
+    if (this.replyPlayed) return 'The white King runs. Checkmate him in one turn.';
     return trapPrompt.join(' ');
   }
   tap(sq: number): 'select' | 'step' | 'shot' | 'chain' | 'refuse' {
@@ -90,7 +90,7 @@ export class SealRound {
       if (paths.length === 1) move = paths[0];
     }
     if (!move) {
-      this.message = this.selected < 0 ? (this.index ? 'Select your Beast first.' : 'Select the Archer first.')
+      this.message = this.selected < 0 ? (this.index ? 'Tap your Beast first.' : 'Tap the Archer first.')
         : this.index ? 'Step to a dot or capture an adjacent enemy.' : 'The Archer steps one square or shoots exactly two.';
       return 'refuse';
     }
@@ -110,13 +110,13 @@ export class SealRound {
   }
   /** `answer`: the reply that the board shows after this try. A capture is its own reason; do not call it an escape. */
   miss(move: Move, answer?: { before: Position; move: Move }) {
-    if (this.index === 0) return move.captures.length ? 'That was a pawn. Look for the Queen’s crown.' : 'A step moves the Archer. A shot leaves it in place.';
+    if (this.index === 0) return move.captures.length ? 'That was a pawn. Look for the Queen’s crown.' : 'Stay put and shoot the Queen with the Archer.';
     if (this.index === 1) return move.captures.length ? 'You stopped early. A capture can lead to another.' : 'A step ends the turn. A capture can start a chain.';
     if (!this.replyPlayed && answer?.move.captures.length) {
       const name = (sq: number) => pieces[typeOf(answer.before.board[sq])].name;
-      return `The ${name(answer.move.from)} captures your ${name(answer.move.captures[0])}. Can a step threaten the King?`;
+      return `The ${name(answer.move.from)} captures your ${name(answer.move.captures[0])}. Can a step give check?`;
     }
-    if (!this.replyPlayed) return move.captures.length ? 'The King escapes the chain. Can you threaten it with a step?' : 'The King escapes. Try a different step.';
+    if (!this.replyPlayed) return move.captures.length ? 'The King got away. Try one step first, to give check.' : 'The King escapes. Try a different step.';
     return move.captures.length > 2 ? 'The Beast went too far. You can stop after a capture.' : 'The King can still escape. Try the last turn again.';
   }
   finish(): 'miss' | 'reply' | 'solved' | 'blocked' {

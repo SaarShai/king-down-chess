@@ -12,6 +12,7 @@ const stops = [[29,96],[39,91],[49,86],[47,80],[42,77],[51,74],[60,71],[55,66],[
 export function routePin(step: number) {
   const holder = document.createElement('div'), pin = document.createElement('span');
   holder.className = 'way-map';
+  holder.dataset.stop = String(step);
   holder.setAttribute('aria-hidden', 'true');
   const [x, y] = stops[step];
   holder.setAttribute('style', `--point:${y}%`);

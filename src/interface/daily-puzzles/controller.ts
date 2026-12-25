@@ -59,7 +59,7 @@ export interface PuzzleRun {
   leave(): void;
 }
 
-export const WRONG_MOVE = 'Not the winning move — try again';
+export const WRONG_MOVE = 'Not the right move — try again';
 /** The links that open the Daily Puzzles, and the preview values of a set or one puzzle. */
 const LINK_KEYS = ['daily', 'puzzles', 'set', 'puzzle', 'id'];
 /** Leave the solved board visible briefly when there is no checkmate scene. */

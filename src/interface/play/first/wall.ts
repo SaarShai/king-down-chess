@@ -21,7 +21,7 @@ export function wall() {
       const verdict = judgeTurn(puzzle, game, trap);
       if (verdict.kind === 'solved') return '';
       game.undo();
-      return verdict.kind === 'wrong' && verdict.trapWhy ? ownerWords(verdict.trapWhy) : 'Not the winning move — try again';
+      return verdict.kind === 'wrong' && verdict.trapWhy ? ownerWords(verdict.trapWhy) : 'Not the right move — try again';
     },
   };
 }

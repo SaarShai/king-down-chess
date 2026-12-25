@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { RuntimeBank } from '../painted/character-runtime.mjs';
+import atlas from '../pixel/atlas.json';
 
 // The kit's paperkit-3d draws Canvas2D textures at import; the helpers under test need none of it.
 vi.mock('./lib/paperkit-3d.js', () => ({
@@ -87,6 +88,11 @@ describe('papercraft view helpers', () => {
     const doc = { createElement: () => ({ getContext: () => null }) } as unknown as Document;
     expect(webgl2Available(doc)).toBe(false);
     expect(() => mountPapercraftBoard({ ownerDocument: doc } as unknown as HTMLElement)).toThrow(/WebGL2/);
+    // Textures of 2048 pixels are too small for the Pixel sheet: figures of other cells stood on the squares. Paper needs no such size.
+    const small = { createElement: () => ({ getContext: () => ({ MAX_TEXTURE_SIZE: 3379, getParameter: () => 2048, getExtension: () => null }) }) } as unknown as Document;
+    expect(webgl2Available(small)).toBe(true); expect(webgl2Available(small, 2048)).toBe(true); expect(webgl2Available(small, atlas.height)).toBe(false);
+    const figures = Object.assign(() => { throw new Error('mounted'); }, { size: atlas.height });
+    expect(() => mountPapercraftBoard({ ownerDocument: small } as unknown as HTMLElement, undefined, { figures })).toThrow(/WebGL2/);
   });
 
   it('preloads at most 24 banks for a selection, every turn-route bank before any walk or attack', () => {

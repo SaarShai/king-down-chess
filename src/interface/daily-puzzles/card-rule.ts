@@ -23,7 +23,7 @@ export function dailyCardRule(game: Game): string | undefined {
         : `Sacrifice turns a pawn into your lost ${who}.`;
     }
   }
-  if (card === 'Burn') return 'Burn · Capture like a queen in the four centre squares. No pawn, Guard or king.';
+  if (card === 'Burn') return 'Burn · Capture like a queen on the centre squares. Not with pawn, Guard, king.';
   const name = cardName(card);
   const rule = cardLine(card).replace(/; ([a-z])/g, (_, letter: string) => '. ' + letter.toUpperCase());
   return rule.startsWith(name + ' ') ? rule : `${name} · ${rule}`;

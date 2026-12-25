@@ -51,7 +51,7 @@ if (!existsSync(join(repo, 'dist/index.html'))) throw new Error('dist/index.html
 const DAY = Date.UTC(2026, 10, 30, 10, 0);
 const at = days => new Date(DAY + days * 86_400_000);
 const KEY = 'kingdown.dailyPuzzles.v1';
-const WRONG = 'Not the winning move — try again';
+const WRONG = 'Not the right move — try again';
 const SAVE_KEYS = ['kingdown.save', 'kingdown.arrange', 'kingdown.side', 'kingdown.game-options', 'kingdown.game-type'];
 // Set 1 of Season 1 (src/puzzles/season-1.json): the clicks of each solution, and the prompt of each puzzle. `end`:
 // End turn; `now`: the Bot replies and the narrator shows this countdown.
@@ -556,7 +556,7 @@ try {
     await page.locator('.kd-daily-start').waitFor();
     await noFaults(page, 'the Start folio at 390');
     assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Start', 'the focus is on Start');
-    assert.match(await page.locator('.kd-daily-start').innerText(), /A wrong move costs a heart\. You can keep trying at zero hearts\./);
+    assert.match(await page.locator('.kd-daily-start').innerText(), /A wrong move costs a heart\. No hearts left\? You can still try\./);
     await shot(page, 'review-01-daily-set1-folio-390.png');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await puzzleOn(page, 0);

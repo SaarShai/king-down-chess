@@ -22,7 +22,7 @@ export interface Battle {
 
 /** The first is the battle that ships; the others are its runners-up. A FEN that has shipped never changes: add a new row. */
 export const BATTLES: readonly [Battle, Battle, Battle] = Object.freeze([
-  Object.freeze({ id: 'strike-first', title: 'Strike First', line: 'My pawns are on your Archer and your Beast. Say goodbye.', fen: '4k2r/pp5p/2n1b3/3p1p2/2A3S1/8/P4PP1/2QR2K1 w - - 0 1' }),
+  Object.freeze({ id: 'strike-first', title: 'Strike First', line: 'My pawns attack your Archer and your Beast. Say goodbye.', fen: '4k2r/pp5p/2n1b3/3p1p2/2A3S1/8/P4PP1/2QR2K1 w - - 0 1' }),
   Object.freeze({ id: 'open-gate', title: 'The Open Gate', line: 'My gate is open. Do come in. Few come out.', fen: '2r2k2/6pp/2n1p3/5n2/2A1S3/6P1/1P3P2/2Q1R1K1 w - - 0 1' }),
   Object.freeze({ id: 'at-the-door', title: 'At the Door', line: 'A Knight at my door? How rude. I will send mine.', fen: '2r2k2/5pp1/3bp3/2n5/1A2NS2/6P1/1P3P2/2R1Q1K1 w - - 0 1' }),
 ]) as readonly [Battle, Battle, Battle];

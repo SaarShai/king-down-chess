@@ -86,7 +86,7 @@ export interface LearnEnv {
   now(): Date;
 }
 
-export const WRONG_MOVE = 'Not the winning move — try again';
+export const WRONG_MOVE = 'Not the right move — try again';
 export const HINT_UNDO = 'Undo your move. Then ask for a hint.';
 /** Hints are parked (KD-2026-12-13-HINTS). Set true, or open a link with `hints=on`, to bring them back unchanged. */
 export const HINTS_ON = false;

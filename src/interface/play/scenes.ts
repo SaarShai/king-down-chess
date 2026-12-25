@@ -97,7 +97,7 @@ const SCENES: Record<string, Scene> = {
     ready: `${WITH_HAND}[data-state="draft"] .play-turn:has(button:first-child:not([aria-disabled="true"]):not([data-mode="replay"])) [data-turn-state="ready"]`,
     readyText: text.finish },
   'solo-power-armed': { save: SOLO_POWERS, steps: [resume, { control: '.play-own .play-power' }],
-    ready: `${BOARD}[data-armed="freeze"] .play-reader .play-title`, readyText: 'Stop an enemy (not the king) for one turn. It still checks.' },
+    ready: `${BOARD}[data-armed="freeze"] .play-reader .play-title`, readyText: 'Stop an enemy (no king) for one turn. It still gives check.' },
   'menu': { save: SOLO, steps: [resume, text.menu], ready: 'dialog.game-menu-dialog[open]' },
   // Play on a fresh Home opens New Game (owner, 2026-12-04). A guest with a saved game has only the Continue card.
   'new-game': { steps: [NEW_GAME], ready: 'dialog.new-game-panel[open]' },

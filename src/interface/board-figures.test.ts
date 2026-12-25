@@ -13,16 +13,27 @@ const host = () => ({ dataset: {}, replaceChildren() {}, nextElementSibling: { r
 
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
-it.each([[false, 'flat'], [true, 'a fault']] as const)('without the code of the Painted board, online %s: %s', async (onLine, result) => {
+it.each([false, true])('plays on the flat Pixel board when the code of the Painted board does not come, online %s', async onLine => {
   vi.stubGlobal('navigator', { onLine });
   const flat = renderer(); engines.flat.mockReturnValue(flat);
   vi.doMock('./painted-board', () => { throw new Error('no connection'); }); vi.resetModules();
   const { mountBoard } = await import('./board-api'), board = mountBoard(host(), undefined, { engine: 'painted' });
   board.setPosition(startPosition());
-  // The offline install leaves that code out. With a connection the page shows its Try again, as before.
-  if (result === 'flat') { await board.ready(); expect(flat.setPosition).toHaveBeenCalledOnce(); } else await expect(board.ready()).rejects.toThrow();
-  expect(engines.flat).toHaveBeenCalledTimes(onLine ? 0 : 1);
+  // The offline install leaves that code out, and a browser can say online on a line that is dead.
+  await board.ready(); expect(flat.setPosition).toHaveBeenCalledOnce(); expect(engines.flat).toHaveBeenCalledOnce();
   board.dispose(); vi.doMock('./painted-board', () => ({ mountPaintedBoard: engines.painted })); vi.resetModules();
+});
+
+it('plays on the flat Pixel board when the line holds the code of the Painted board for ever', async () => {
+  vi.useFakeTimers(); const flat = renderer(); engines.flat.mockReturnValue(flat);
+  vi.doMock('./painted-board', () => new Promise(() => {})); vi.resetModules();
+  try {
+    const { mountBoard } = await import('./board-api'), board = mountBoard(host(), undefined, { engine: 'painted' });
+    board.setPosition(startPosition());
+    await vi.advanceTimersByTimeAsync(7900); expect(engines.flat).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200); await board.ready(); expect(flat.setPosition).toHaveBeenCalledOnce();
+    board.dispose();
+  } finally { vi.useRealTimers(); vi.doMock('./painted-board', () => ({ mountPaintedBoard: engines.painted })); vi.resetModules(); }
 });
 
 it('starts Pixel directly on its flat board when the browser has no WebGL2 API', async () => {
@@ -37,6 +48,32 @@ it('starts Pixel directly on its flat board when the browser has no WebGL2 API',
   expect(engines.painted).not.toHaveBeenCalled();
   expect(flat.setPosition).toHaveBeenCalledOnce();
   expect(node.nextElementSibling?.removeAttribute).toHaveBeenCalledWith('data-projected');
+  board.dispose();
+});
+
+// An old browser has no DecompressionStream, and a phone without free memory gives no canvas for the sheet.
+it('puts the figures of Paper on the stone board when this browser cannot make the Pixel figures', async () => {
+  vi.stubGlobal('WebGL2RenderingContext', class {});
+  const stone = renderer(), painted = renderer(); engines.stone.mockReturnValue(stone); engines.painted.mockReturnValue(painted);
+  engines.figures.mockRejectedValueOnce(new Error('no inflate'));
+  const board = mountBoard(host(), undefined, { engine: 'pixel' });
+  board.setPosition(startPosition());
+  await board.ready();
+  expect(stone.setPosition).toHaveBeenCalledOnce(); expect(engines.stone.mock.calls[0][2].figures).toBeUndefined(); expect(engines.flat).not.toHaveBeenCalled();
+  // The flat Pixel board needs the same sheet, so a lost context goes to Painted.
+  engines.stone.mock.calls[0][2].onArtError('webgl-context-lost');
+  await vi.waitFor(() => expect(painted.setPosition).toHaveBeenCalledOnce()); expect(engines.flat).not.toHaveBeenCalled();
+  board.dispose();
+});
+
+it('takes the Painted board when a browser without WebGL2 cannot make the Pixel figures', async () => {
+  vi.stubGlobal('WebGL2RenderingContext', undefined);
+  const flat = { ...renderer(), ready: async () => { throw new Error('no inflate'); } }, painted = renderer(), told = vi.fn();
+  engines.flat.mockReturnValue(flat); engines.painted.mockReturnValue(painted);
+  const board = mountBoard(host(), undefined, { engine: 'pixel', onEngineFallback: told });
+  board.setPosition(startPosition());
+  await board.ready();
+  expect(flat.dispose).toHaveBeenCalledOnce(); expect(painted.setPosition).toHaveBeenCalledOnce(); expect(told).toHaveBeenCalledOnce();
   board.dispose();
 });
 

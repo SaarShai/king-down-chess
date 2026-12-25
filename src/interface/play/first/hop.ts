@@ -23,7 +23,7 @@ export function oneHop() {
       const verdict = judgeTurn(puzzle, game, trap);
       if (verdict.kind === 'solved') return '';
       game.undo();
-      return verdict.kind === 'wrong' && verdict.trapWhy ? ownerWords(verdict.trapWhy) : 'The King gets away. Try again.';
+      return verdict.kind === 'wrong' && verdict.trapWhy ? ownerWords(verdict.trapWhy) : 'Not checkmate. Try again.';
     },
   };
 }

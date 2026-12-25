@@ -84,7 +84,7 @@ function menuButton(card: Picture, announce: (s: string) => void) {
       text.setAttribute('aria-label', 'Result text');
       open.parentElement?.querySelector('.play-result-copy')?.remove();
       open.before(text); text.focus(); text.select();
-      announce('The picture is unavailable. Copy the selected result text.');
+      announce('No picture this time. Copy the text instead.');
     } finally { setButtonState(open, { label: 'Share result' }); }
   } });
   open.classList.add('play-result-share');

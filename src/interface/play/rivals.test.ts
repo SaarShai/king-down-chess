@@ -27,7 +27,7 @@ it('keeps six rivalries on this device and returns the score only for the counte
   countRival(4, kingLabel('Mud', 1), 'time', store);
   expect(lastRivalLine(store)).toBe('The clock ran out last time. The Earth King is ready.');
   countRival(5, kingLabel('Stratus', 1), 'draw', store);
-  expect(lastRivalLine(store)).toBe('You and the Sky King have not settled it yet.');
+  expect(lastRivalLine(store)).toBe('Last time: a draw. The Sky King wants more.');
   expect(rivalScore(5, 'Sky King', store)).toEqual({ you: 0, king: 0, draws: 1 });
   countRival(6, kingLabel('Frost', 1), 'win', store);
   countRival(7, kingLabel('Flame', 0), 'time', store);

@@ -8,6 +8,7 @@ import { POWERS_BALANCED } from '../../rules/rules';
 import { parseSq } from '../../rules/engine';
 import { DraftTurn } from './turn';
 import { refusalForTap } from './refusals';
+import { powerRefusal } from './power-refusal';
 const fixture = (fen: string) => { const game = new Game('RNBQKBNR', { kings: [null, null] }); game.load(game.context.fromFen(fen)); return new DraftTurn(game); };
 it.each([
  ['7k/7p/8/8/8/8/8/KR6 w - - 0 1', null, 'c4', 'Select one of your pieces first.'],
@@ -73,7 +74,7 @@ it.each([
   ['4k3/4n3/8/8/8/8/8/K3R3', 'Darkness', 'HolyLight', 'e1', 'e7', 'Holy Light protects that piece from capture.'],
   ['8/8/8/8/8/4k3/3P4/K7', 'Mercy', 'HolyLight', 'd2', 'e3', 'Holy Light protects the enemy King from pawns.'],
   ['7k/8/8/8/8/4n3/3P4/K7', 'Darkness', 'Mercy', 'd2', 'e3', 'With Darkness, your pawns capture only straight ahead.'],
-  ['7k/8/8/8/8/4n3/8/R3K3', 'Darkness', 'Mercy', 'e1', 'e3', 'With Darkness, your King needs two empty squares to move two steps.'],
+  ['7k/8/8/8/8/4n3/8/R3K3', 'Darkness', 'Mercy', 'e1', 'e3', 'To go two squares, your King needs both of them empty.'],
   ['7k/8/8/8/8/4n3/4P3/R3K3', 'DeathTouch', 'Mercy', 'e1', 'e3', 'Death Touch needs an empty square between your King and its target.'],
   ['7k/8/8/8/8/8/8/R3K1n1', 'DeathTouch', 'Mercy', 'e1', 'g1', 'Death Touch reaches two squares only straight ahead or back.'],
 ] as const)('names the power on an illegal tap %s', (fen, white, black, from, to, line) => {
@@ -81,6 +82,19 @@ it.each([
   expect(draft.at(source, square)).toEqual([]);
   expect(refusalForTap(draft, source, square)).toBe(line);
   expect(refusalReason({ draft, player: 0 }, { kind: 'board', source, square })).toEqual({ code: 'power', line });
+});
+
+it.each<[string, PowerName, string, string, string?]>([
+  ['3qk3/8/8/8/8/8/P7/4K3', 'HolyLight', 'a2', 'd8'],
+  ['3qk3/8/8/8/8/8/P7/4K3', 'Mercy', 'a2', 'd8'],
+  ['3qk3/8/8/8/8/8/8/3RK3', 'HolyLight', 'd1', 'd8', 'Holy Light protects that piece from capture.'],
+  ['3qk3/8/8/8/8/8/8/3RK3', 'Mercy', 'd1', 'd8', 'Mercy protects that piece from capture.'],
+  ['3qk3/8/8/8/3P4/8/8/3RK3', 'HolyLight', 'd1', 'd8'],
+])('blames a shelter only when the piece could capture there without it: %s %s %s', (fen, shelter, from, to, line = '') => {
+  const draft = powered(fen, 'DeathTouch', shelter);
+  expect(powerRefusal(draft, parseSq(from), parseSq(to))).toBe(line);
+  // Without a true cause the tap goes on and shows the rule of the enemy piece.
+  expect(refusalReason({ draft, player: 0 }, { kind: 'board', source: parseSq(from), square: parseSq(to) })?.code).toBe(line ? 'power' : 'not-yours');
 });
 
 it('explains adjacent Mercy checks and two-square Death Touch, and leaves pawn captures legal', () => {

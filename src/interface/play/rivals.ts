@@ -73,6 +73,6 @@ export function lastRivalLine(store: Store | undefined = local()) {
     case 'mate': return `Your king fell to the ${name} last time.`;
     case 'resign': return `The ${name} is ready for a rematch.`;
     case 'time': return `The clock ran out last time. The ${name} is ready.`;
-    case 'draw': return `You and the ${name} have not settled it yet.`;
+    case 'draw': return `Last time: a draw. The ${name} wants more.`;
   }
 }

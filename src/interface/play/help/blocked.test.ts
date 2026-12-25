@@ -14,10 +14,10 @@ const draftOf = (fen: string, kings: [KingChoice | null, KingChoice | null] = [n
 };
 
 it.each([
-  ['Pawn', '7k/8/8/8/8/3p4/3P4/K7 w - - 0 1', 'd2', 'The square ahead is not empty, and it has nothing to capture.'],
+  ['Pawn', '7k/8/8/8/8/3p4/3P4/K7 w - - 0 1', 'd2', 'A piece blocks this pawn, and it has nothing to capture.'],
   ['Knight', '7k/8/8/8/8/P1P5/3P4/1NK5 w - - 0 1', 'b1', 'Every square it can jump to is blocked.'],
   ['Bishop', '7k/8/8/8/8/8/P1P5/1B1K4 w - - 0 1', 'b1', 'Pieces block every diagonal.'],
-  ['Rook', '7k/8/8/8/8/8/P7/RK6 w - - 0 1', 'a1', 'Pieces block its rank and file.'],
+  ['Rook', '7k/8/8/8/8/8/P7/RK6 w - - 0 1', 'a1', 'Its row and column are blocked.'],
   ['Queen', '7k/8/8/8/8/8/PP6/QK6 w - - 0 1', 'a1', 'Pieces block it on every side.'],
   ['King', '7k/8/8/8/8/8/PP6/KN6 w - - 0 1', 'a1', 'Every square around it is blocked.'],
   ['Archer', '7k/8/8/8/8/8/PP6/AK6 w - - 0 1', 'a1', 'No empty square beside it, and no enemy in shooting range.'],
@@ -27,7 +27,7 @@ it.each([
   ['Maester', '7k/8/8/8/8/8/ggK5/Mg6 w - - 0 1', 'a1', 'No empty square beside it, and nothing to capture or swap with.'],
   ['Ogre', '7k/8/8/8/P7/P1P5/PP6/OKN5 w - - 0 1', 'a1', 'No empty square beside it, and nothing it can capture or push.'],
   ['Paladin', '7k/8/8/8/8/2g5/gP6/LKg5 w - - 0 1', 'a1', 'No empty square it can reach, and no enemy it can capture.'],
-  ['a pinned Knight', '1r5k/8/8/8/8/8/1N6/1K6 w - - 0 1', 'b2', 'Any move it has now puts your king in check.'],
+  ['a pinned Knight', '1r5k/8/8/8/8/8/1N6/1K6 w - - 0 1', 'b2', 'If it moves, your king is in check.'],
   ['a King with attacked squares only', '7k/8/8/8/8/1q6/7P/K7 w - - 0 1', 'a1', 'Every move puts it under attack.'],
   ['a Knight that cannot stop the check', '1r5k/8/8/8/8/8/7N/1K6 w - - 0 1', 'h2', 'Your king is in check. This knight cannot stop the check.'],
 ])('names the real cause for %s', (_name, fen, square, reason) => {
@@ -52,7 +52,7 @@ it('follows the pawn rule of the king in play', () => {
   const dark: [KingChoice, null] = [{ king: 'Shadow', power: 'Darkness' }, null];
   const shut = draftOf('7k/8/8/8/8/2PPP3/3P4/K7 w - - 0 1', dark), at = parseSq('d2');
   expect(shut.options(at)).toEqual([]);
-  expect(blockedReason(shut, at)).toBe('The squares ahead are not empty, and it has nothing to capture.');
+  expect(blockedReason(shut, at)).toBe('Pieces block this pawn, and it has nothing to capture.');
 });
 it('a frozen piece says so before any other cause', () => {
   const at = parseSq('b1'), draft = draftOf('7k/7p/8/8/8/8/8/KN6 w - - 0 1', [null, { king: 'Frost', power: 'Freeze' }], [undefined, { sq: at }]);
@@ -90,10 +90,10 @@ it('every line stays true on the board, for each piece type and power, in random
         // A power or a card can move the piece out of the check. The line then does not rule the piece out.
         const helps = draft.legal.some(move => !move.pass && (move.from === at || move.swap && move.to === at));
         const checked = context.inCheck(draft.now) && line !== 'Frozen for this turn.';
-        expect(/king is in check/.test(line), where).toBe(checked && !helps);
+        expect(/^Your king (is in check|has no safe square)\./.test(line), where).toBe(checked && !helps);
         expect(line === 'Choose a move that keeps your king safe.', where).toBe(checked && helps);
         const own = context.pseudoMoves(draft.now).filter(move => move.from === at && !move.pass && !armKey(move));
-        if (/puts/.test(line)) expect(own.length, where).toBeGreaterThan(0);
+        if (/puts|^If it moves/.test(line)) expect(own.length, where).toBeGreaterThan(0);
         else if (!/check|king safe|Frozen|legal move|just moved/.test(line)) expect(own, where).toEqual([]);
       });
       const legal = game.legal; game.play(legal[Math.floor(rng() * legal.length)]);

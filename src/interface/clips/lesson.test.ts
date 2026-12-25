@@ -28,5 +28,5 @@ it('a picture without an answer gives up in the end, and the next page asks agai
   vi.useFakeTimers(); let asked = 0, answers = false;
   vi.stubGlobal('Image', class { src = ''; constructor() { asked++; } decode() { return answers ? Promise.resolve() : new Promise(() => {}); } });
   const first = expect(artFor(['late'])).rejects.toThrow('No answer'); await vi.advanceTimersByTimeAsync(10_000); await first; const before = asked;
-  answers = true; expect((await artFor(['late'])).picture('late')).toBeTruthy(); expect(asked).toBeGreaterThan(before);
+  answers = true; const art = await artFor(['late']); await vi.advanceTimersByTimeAsync(20_000); expect((art.picture('late') as HTMLImageElement).src, 'a picture that came stays').toContain('late'); expect(asked).toBeGreaterThan(before);
 });
