@@ -645,6 +645,7 @@ try {
     await page.goForward();
     assert.equal(new URL(page.url()).hash, '#learn');
     await page.locator('.kd-learn-map').waitFor();
+    await page.waitForTimeout(520); // a second press in the same place on a new screen is a double tap until then (play/double-hit.ts)
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 0);
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved, 'Back and Forward preserve the local save');

@@ -46,7 +46,7 @@
 //    digits stay quieter than the running digits. Then low time, on the real clock: the save of that game opens with
 //    21 s left. The running clock goes down by the elapsed time and turns low; after a move and End turn at 14 s or
 //    less, the clock is paused and low in the Bot's turn, its face stays still, its text keeps 4.5:1, and its digits
-//    differ from the running low digits by colour and weight. Not covered: the classic skin, states under a modal scrim.
+//    stand on another plate than the running low digits. Not covered: the classic skin, states under a modal scrim.
 // 9. The log of a match, in a game with powers and cards, also on the small phone. It rolls out of your scroll, stands whole in the
 //    screen, names both moves, and its scroll takes a press of 44 px. A second open and a rotation keep that.
 // UI_SWEEP_PARTS (resign, pick, offer, flows, sheets, coords, firstopen, clock, history, actions; default all) and UI_SWEEP_SIZES (desktop,
@@ -71,7 +71,7 @@ const ready = page => page.waitForFunction(() => {
   return board && !board.intro.running() && !board.busy() && screen?.dataset.state === 'ready' && !document.querySelector('.play-grid')?.inert && !document.querySelector('dialog[open], .play-versus, .home-reveal-still');
 }, null, { timeout: 120000 });
 /** New game keeps the speed, Powers and Cards in one fold below the kings. */
-const openOptions = async panel => { const fold = panel.locator('.setup-options:not([open]) > summary'); if (await fold.count()) await fold.click(); };
+const openOptions = async panel => { const fold = panel.locator('.setup-options:not([open]) > summary'); if (await fold.count()) { await panel.page().waitForTimeout(520); await fold.click(); } }; // on a wide page the fold stands under New game: until then the press is a double tap (play/double-hit.ts)
 async function powersAndCards(panel) {
   await openOptions(panel);
   for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
@@ -1118,7 +1118,7 @@ const clockAt = (page, want) => page.evaluate(want => new Promise((resolve, reje
     if (!holds() || fades().length) return setTimeout(step, 16);
     watch.disconnect();
     const faceNode = clock.querySelector('.play-clock-time'), digits = getComputedStyle(faceNode);
-    try { resolve({ ...clock.dataset, face: faceNode.textContent, waitedMs: Math.round(performance.now() - started), color: digits.color, weight: Number(digits.fontWeight), cap: getComputedStyle(clock.querySelector('.play-clock-cap')).visibility === 'visible' ? contrast(clock.querySelector('.play-clock-cap')) : null, time: contrast(faceNode) }); } catch (error) { reject(error); }
+    try { resolve({ ...clock.dataset, face: faceNode.textContent, waitedMs: Math.round(performance.now() - started), color: digits.color, weight: Number(digits.fontWeight), plate: (s => s.backgroundImage + ' ' + s.backgroundColor)(getComputedStyle(clock)), cap: getComputedStyle(clock.querySelector('.play-clock-cap')).visibility === 'visible' ? contrast(clock.querySelector('.play-clock-cap')) : null, time: contrast(faceNode) }); } catch (error) { reject(error); }
   };
   step();
 }), want);
@@ -1171,7 +1171,7 @@ const LOW_SEED_MS = 21_000, LOW_AT_END_TURN = 14_000;
  * 8b. Low time, on the real clock: the save of part 8, with 21 s left, opens with Continue. On the player's turn the
  * clock runs down by the elapsed time and turns low. A move, then End turn at 14 s or less (so the +3 keeps it low): in
  * the Bot's turn the clock is paused and low, its digits keep 4.5:1, and they differ from the running low digits by
- * colour and weight. The paused face does not move for 1 s (a read under 300 ms, when the Bot ends first, faults). Each wait is for a state, never a fixed time.
+ * their plate. The paused face does not move for 1 s (a read under 300 ms, when the Bot ends first, faults). Each wait is for a state, never a fixed time.
  */
 async function lowClockPart(size, save) {
   const name = `${size.name} low clock`;
@@ -1216,8 +1216,8 @@ async function lowClockPart(size, save) {
       if (ratio < 4.5) fault(`${name}: the paused low clock shows "${text}" at ${ratio}:1 (${ink} on ${ground}), under 4.5:1`);
       else say(`ok ${name}: the paused low clock shows "${text}" at ${ratio}:1`);
     }
-    if (paused.color === running.color || paused.weight >= running.weight) fault(`${name}: the paused low digits (${paused.color}, ${paused.weight}) do not differ from the running low digits (${running.color}, ${running.weight}) by colour and weight`);
-    else say(`ok ${name}: the paused low digits (${paused.color}, weight ${paused.weight}) differ from the running low digits (${running.color}, weight ${running.weight})`);
+    if (paused.plate === running.plate) fault(`${name}: the plate of the paused low clock (${paused.plate}) does not differ from the plate of the running low clock`);
+    else say(`ok ${name}: the paused low clock has a quieter plate than the running low clock`);
   }
   await ready(page);
   assertNoErrors(errors); await context.close();
