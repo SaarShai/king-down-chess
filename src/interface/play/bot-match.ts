@@ -13,8 +13,6 @@ import { fnv1a, mulberry32 } from '../../gauntlet/rng';
 import { botOf } from './bot-switch';
 import { roadPlan } from './crowns/strength';
 import { battleAt } from './first/battle';
-import { TAG_POWER } from '../../rules/engine';
-import type { CardName } from '../../rules/rules';
 
 /** The Bot's options for his next action. */
 export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, boss?: BossPolicy): SearchOptions {
@@ -22,7 +20,7 @@ export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, bo
   if (boss || skill !== 'beginner' || !on.length) return levelOptions(game, skill, timeMs, boss);
   if (on.includes('battle') && !game.backRank) return battleOptions(game); // a dealt army is never a battle, whatever a damaged save says
   const plan = on.includes('easy') ? easyOptions(game, timeMs) : levelOptions(game, skill, timeMs);
-  return on.includes('hold') && game.rules.hands[game.pos.turn].length ? only(game, plan, m => !m.power || !HELD.includes(TAG_POWER[m.power])) : plan;
+  return on.includes('hold') && holds(game) ? only(game, plan, m => !m.power) : plan;
 }
 
 /**
@@ -38,17 +36,27 @@ function easyOptions(game: Game, timeMs?: number): SearchOptions {
   const { backRank, context, pos, rules } = game, plan = levelOptions(game, 'beginner', timeMs), { candidates } = plan;
   const powers = rules.kings.some(Boolean), first = !powers && backRank === FIRST_DEAL && !rules.hands.some(hand => hand.length);
   if (first && game.history.length < 2 * EASY.calm) return levelOptions(game, 'casual', timeMs);
-  const share = powers ? EASY.powers : first ? EASY.first : 0;
+  // Cards have their own switch, `hold`.
+  const share = first ? EASY.first : powers && !rules.hands.some(hand => hand.length) ? EASY.powers : 0;
   // One roll for each position, the same after a reload.
   if (!candidates?.gentle || mulberry32(fnv1a(`easy|${context.positionKey(pos)}`))() >= share) return plan;
   return { ...plan, candidates: Object.freeze({ ...candidates, careless: EASY.slip, margin: EASY.slip }) };
 }
 
 /**
- * Switch `hold`: the cards that Friendly keeps in his hand, unless every legal move is one of them. A beginner does not see
- * them coming: Strike, Mimic and Sky Lift gave most of his sudden mates, Hop (Vault) and Firewall cost beginners the most games.
+ * Switch `hold`: Friendly plays this many cards in a match and keeps the others in his hand, unless every legal move is a
+ * card. Beginners lose by the number of his cards, not by a few strong ones: with two cards, or without the five strongest,
+ * they lost a match with cards only about as often as before.
  */
-export const HELD: readonly CardName[] = Object.freeze(['Strike', 'Mimic', 'SkyLift', 'Vault', 'Firewall']);
+export const CARDS_PLAYED = 1;
+
+function holds(game: Game): boolean {
+  const { history, pos, rules } = game, side = pos.turn;
+  if (!rules.hands[side].length || history.at(-1)?.pos.turn === side) return false; // he always ends a card that he began
+  let played = 0;
+  for (let bits = pos.used?.[side] ?? 0; bits; bits &= bits - 1) played++;
+  return played >= CARDS_PLAYED;
+}
 
 /**
  * Switch `battle`: a short battle that a beginner can lose. He is Focused on `calm` of his turns and Friendly on the

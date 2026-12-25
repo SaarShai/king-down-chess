@@ -6,12 +6,11 @@ import { Game } from '../../game';
 import { mulberry32 } from '../../gauntlet/rng';
 import type { Rules } from '../../rules/rules';
 import { gameJSON, type Save } from '../../screen/save';
-import { gameBotOptions, BATTLE_BOT, EASY, HELD } from './bot-match';
+import { gameBotOptions, BATTLE_BOT, CARDS_PLAYED, EASY } from './bot-match';
 import { BATTLE_NOW, MATCH_NOW, beginBot, botOf, keepBot } from './bot-switch';
 import { BATTLES, FIRST_BATTLE, battleGame } from './first/battle';
 import { readStored, rulesOf, SaveWriter, snapshot, type Prefs } from './saved';
 import { DraftTurn } from './turn';
-import { TAG_POWER } from '../../rules/engine';
 
 const store = () => {
   const data = new Map<string, string>();
@@ -136,17 +135,16 @@ describe('a match that a beginner can win', () => {
 
 describe('the cards of Friendly', () => {
   const kings: Rules['kings'] = [{ king: 'Mud', power: 'March' }, { king: 'Shadow', power: 'Darkness' }];
-  const held = (m: Game['legal'][number]) => !!m.power && HELD.includes(TAG_POWER[m.power]);
-  it('keeps the held cards in his hand, plays the others, and plays a held one when he has no other move', () => {
+  it('plays only so many cards, ends a card that he began, and plays another one when he has no other move', () => {
     let kept = 0, open = 0;
-    for (const [seed, hand] of [[1, ['Strike', 'Mimic', 'SkyLift', 'Freeze']], [2, ['Vault', 'Firewall', 'Burn', 'Flight']]] as const) walk(match(rulesOf('both', kings, [hand, hand])), seed, game => {
-      const plan = levelOptions(game, 'beginner');
+    for (const [seed, hand] of [[1, ['Strike', 'Mimic', 'SkyLift', 'Freeze']], [2, ['Vault', 'Firewall', 'Burn', 'Flight']]] as const) for (const [mode, theirs] of [['both', kings], ['cards', [null, null]]] as const) walk(match(rulesOf(mode, theirs, [hand, hand])), seed, game => {
+      const plan = levelOptions(game, 'beginner'), side = game.pos.turn, again = game.history.at(-1)?.pos.turn === side;
       keepBot(game, ['hold']);
-      const now = gameBotOptions(game, 'beginner'), from = plan.rootMoves ?? game.legal, moves = now.rootMoves ?? game.legal;
-      if (from.some(held) && !from.every(held)) { kept++; expect(moves).toEqual(from.filter(m => !held(m))); expect({ ...now, rootMoves: 0 }).toEqual({ ...plan, rootMoves: 0 }); }
-      else expect(now).toEqual(plan);
-      if (moves.some(m => m.power && !held(m))) open++;
-    }, 30);
+      const now = gameBotOptions(game, 'beginner'), from = plan.rootMoves ?? game.legal, bare = from.filter(m => !m.power);
+      const played = (game.pos.used?.[side] ?? 0).toString(2).replaceAll('0', '').length;
+      if (played < CARDS_PLAYED || again || !bare.length || bare.length === from.length) { expect(now).toEqual(plan); open++; }
+      else { kept++; expect(now).toEqual({ ...plan, rootMoves: bare }); }
+    }, 60);
     expect(kept).toBeGreaterThan(0); expect(open).toBeGreaterThan(0);
   });
   it('changes nothing in a match without cards', () => {
