@@ -1,6 +1,6 @@
 import { A, G, K, L, P, S, colorOf, findKing, typeOf, type Color, type Move, type Position } from '../../rules/engine';
 import type { GameRules } from '../../game-rules';
-import { boardStates } from '../../render/effects/states';
+import { boardStates, type BoardState } from '../../render/effects/states';
 import { PLAIN as C, emptyMarks, type PlainMarks, type PlainRing } from '../../render/plain-marks';
 import { checkersOf } from '../../move-text';
 import { targetOf } from './turn';
@@ -88,8 +88,11 @@ export function kingSquare(history: readonly { pos: Position }[], side: Color): 
   return -1;
 }
 
+const isShelter = (state: BoardState) => state.kind === 'mercy' || state.kind === 'holy-light';
+/** This square has a king who shelters the pieces beside him, or one of these pieces. */
+export const inShelter = (rules: GameRules, pos: Position, square: number) => boardStates(rules, pos).some(state => isShelter(state) && (state.sq === square || state.source === square));
 /** Current state supplies lasting marks. These end only when the engine ends the state. */
-export function stateMarks(rules: GameRules, pos: Position): PlainMarks {
+export function stateMarks(rules: GameRules, pos: Position, shelters = true): PlainMarks {
   const out = emptyMarks();
   // Haste: after the first move the side that does not move now can be in check.
   const other = { ...pos, turn: (pos.turn ^ 1) as Color }, checked = rules.inCheck(pos) ? pos : pos.haste !== undefined && rules.inCheck(other) ? other : undefined;
@@ -97,7 +100,7 @@ export function stateMarks(rules: GameRules, pos: Position): PlainMarks {
   const threats = checked && king >= 0 ? checkersOf(rules, checked) : [];
   if (king >= 0) out.check = king;
   if (threats.length) out.threats = threats;
-  for (const state of boardStates(rules, pos)) ring(out, pos, state.sq, state.kind === 'holy-light' || state.kind === 'mercy' ? C.holy : C.ice, 'state', state.kind === 'holy-light' ? 1.1 : 1.25);
+  for (const state of boardStates(rules, pos)) if (shelters || !isShelter(state)) ring(out, pos, state.sq, state.kind === 'holy-light' || state.kind === 'mercy' ? C.holy : C.ice, 'state', state.kind === 'holy-light' ? 1.1 : 1.25);
   return out;
 }
 export function mergeMarks(...marks: PlainMarks[]): PlainMarks {

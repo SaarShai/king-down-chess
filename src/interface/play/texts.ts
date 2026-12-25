@@ -352,10 +352,16 @@ export function selectionLines(rules: GameRules, pos: Position, square: number, 
   if (power && rule && rule.types.includes(typeOf(code)) && !usesAllowed(power, rules.rules)) lines.push(`${side === viewer ? 'Your' : 'Bot’s'} ${POWER_NAME[power]}: ${rule.line}`);
   return lines;
 }
+/** Mercy, opened: the rings on the board belong to the last sentence. The short line has no room for it. */
+export const mercyOpen = 'Moves 1–2. Captures only pawns and Guards. Only pawns can capture the pieces beside your King.';
 /** The next step of an armed power or card, from its legal moves: an actor first, or one target square. */
 export function armedStep(moves: readonly Move[], pos: Position, actor: number | null, viewer: Color = 0): string {
   const direct = (m: Move) => m.from === m.to && !m.captures.length && !m.pass;
-  if (actor != null || !moves.length || moves.every(direct)) return text.armed;
+  if (!moves.length || moves.every(direct)) return text.armed;
+  if (actor != null) {
+    const its = moves.filter(m => m.from === actor), name = pieces[typeOf(pos.board[actor])]?.name;
+    return !name || !its.length || its.every(direct) ? text.armed : its.every(m => m.captures.length) ? `The ${name} captures which piece?` : `Where does the ${name} go?`;
+  }
   const sides = new Set(moves.filter(m => !direct(m)).map(m => colorOf(pos.board[m.from])));
   return sides.size > 1 ? readingText.pickAny : sides.has(viewer) ? readingText.pickOwn : readingText.pickEnemy;
 }
@@ -385,7 +391,11 @@ const actionCue: Partial<Record<CardName, string>> = {
   SkyLift: 'Choose two different pieces to swap.',
 };
 /** The piece that acts is chosen, by the player or because only one can: what it can do now. */
-const targetStep: Partial<Record<CardName, string>> = {
+const targetStep: Partial<Record<CardName, string | ((piece: string) => string)>> = {
+  SkyLift: piece => `Swap the ${piece} with which piece?`,
+  Flight: piece => `Where does the ${piece} land?`,
+  Leap: piece => `Where does the ${piece} land?`,
+  Vault: piece => `Where does the ${piece} land?`,
   Burn: 'Tap an enemy on d4, e4, d5 or e5.',
   Mimic: 'Move it like another type you own. No capture.',
   Control: 'Move it like your piece next to it.',
@@ -394,7 +404,8 @@ const targetStep: Partial<Record<CardName, string>> = {
 export function targetCue(id: CardName, moves: readonly Move[], pos: Position, actor: number | null, viewer: Color) {
   // A piece that this card cannot move is no actor: the first step stands.
   if (moves.length && actionCue[id] && !moves.some(move => move.from === actor)) return actionCue[id]!;
-  if (actor != null && moves.length && targetStep[id]) return targetStep[id]!;
+  const step = targetStep[id];
+  if (actor != null && moves.length && step) return typeof step === 'string' ? step : step(pieces[typeOf(pos.board[actor])]?.name ?? 'piece');
   return armedStep(moves, pos, actor, viewer);
 }
 

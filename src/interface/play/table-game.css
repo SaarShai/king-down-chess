@@ -42,12 +42,12 @@ body[data-page=game] #app { background: var(--night); }
 .play-own:not(:has(.play-hand)) .play-player-name { margin-left: 4px; }
 .play-seat-ring[data-turn=true] { box-shadow: 0 0 0 2px #0c242b, 0 0 0 4px #f9c977, 0 0 16px #ffb86159; }
 .play-seat-ring[data-check=true] { box-shadow: 0 0 0 3px #ff987a,0 0 18px #ff634cad; }
-:is(.play-opp,.kd-daily-task) .play-menu-button.kd-icon-button {
+.play-opp .play-menu-button.kd-icon-button {
   background: #0b252b; color: var(--parchment); box-shadow: var(--table-glaze); border: none; border-radius: 50%;
   width: 44px; height: 44px; padding: 8px;
 }
-:is(.play-opp,.kd-daily-task) .play-menu-button .kd-icon { color: var(--parchment); filter: none; }
-:is(.play-opp,.kd-daily-task) .play-menu-button::before, :is(.play-opp,.kd-daily-task) .play-menu-button::after { content: none; }
+.play-opp .play-menu-button .kd-icon { color: var(--parchment); filter: none; }
+.play-opp .play-menu-button::before, .play-opp .play-menu-button::after { content: none; }
 .play-opp .play-rival-count {
   border-radius: 50%; background: var(--honey); color: #192523; border: 1px solid var(--night);
   font: 700 14px/1 var(--font-reading); box-shadow: none;
@@ -152,8 +152,7 @@ body[data-page=game] #app { background: var(--night); }
     max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - 4px);
   }
 }
-.play-quiet-count { margin: 0; color: var(--silver); font: 400 1rem/1.15 var(--font-reading); }
-.play-quiet-count b { display: inline-block; color: var(--honey); font-weight: 700; }
+.play-quiet-count { margin: 0; color: var(--honey); font: 700 1rem/1.15 var(--font-reading); }
 .play-narr-tools .kd-button, .play-choice-cancel, .play-choices .kd-button,
 .play-reader .online-actions .kd-button {
   min-height: 44px; padding: 6px 11px; background: var(--tide); color: var(--honey);

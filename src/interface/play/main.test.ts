@@ -8,6 +8,7 @@ import { DEFAULT_RULES, POWERS_BALANCED } from '../../rules/rules';
 import { PRESETS, designCode, fromPreset } from '../../workshop/model';
 import * as reasons from './help/reasons';
 import { armKey, DraftTurn, isDirect } from './turn';
+import { readTask } from './task';
 import { hasPowerReply, replyCheck, replyEffect, rivalTurn } from './reply-effect';
 import { mercyCheck, mercyLimit } from './power-refusal';
 import { checkLines, cardCondition, cardLine, readingText, text } from './texts';
@@ -91,7 +92,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
     selected: 12, inspected: 12, reading: 'normal', notice: '', gameHelp: null, arrangement: null, thinking: false,
     ended: false, saveBlocked: () => false, quietLine: () => undefined, onlineActive: false, gauntletActive: false, trySpotlight: null, rivalName: () => 'Shadow King', form: 'compact', choice: [], playingAction: null,
     checkLines: () => ({ mine: false, lines: [] }), game: { context: {}, rules: {} }, controls: { help: { textContent: '' }, setSlip: vi.fn() },
-    armedCost: () => '', armedStep: () => 'Choose a target.', whereLine: () => '', fault: null,
+    armedCost: () => '', armedStep: () => 'Choose a target.', whereLine: () => '', fault: null, mercyOpen: 'Mercy, open',
     skipBoard: noop, clearChoice: noop, update: noop, cue: noop, announce: vi.fn(), readingText, text, turnState: () => '',
     line: (_kind: string, words: string) => words, refusalReason: () => null, lockedLine: () => null, stagedLine: () => undefined, writer: { warning: '' },
     cancelLine: () => 'You cancel the card.', focusOrBoard: (target: { focus(): void }) => target.focus(),
@@ -208,14 +209,13 @@ it('shows the quiet count of a match only while the player reads nothing else', 
   const scope = {
     screen: { dataset: {} as Record<string, string> }, ended: false, thinking: false, arrangement: null, choice: [] as number[], shown: null as object | null,
     selected: null as number | null, inspected: null as number | null, game: { context: { rules: { fiftyMove: true } } }, draft: { armed: null, position: { halfmove: 94 } },
-    quietReset: 'reset', quietCount: (pos: { halfmove: number }) => pos.halfmove >= 90 ? `${pos.halfmove}` : '',
-    el: (_tag: string, className: string, words = '') => ({ className, words, parts: [] as unknown[], replaceChildren(...parts: unknown[]) { this.parts = parts; }, get lastChild() { return { remove: () => this.parts.pop() }; } }),
+    quietCount: (pos: { halfmove: number }) => pos.halfmove >= 90 ? `${pos.halfmove}` : '',
+    el: (_tag: string, className: string, words = '') => ({ className, words }),
   };
-  bind(['quietLine', 'drawQuietCount'], scope);
-  const quietLine = (short?: boolean) => (scope as typeof scope & { quietLine(short?: boolean): { parts: { words?: string }[] } | undefined }).quietLine(short);
-  expect(quietLine()!.parts.map(part => part.words)).toEqual(['94', undefined, 'reset']);
-  expect(quietLine(true)!.parts.map(part => part.words), 'beside another line').toEqual(['94', undefined]);
-  for (const busy of [{ selected: 0 }, { inspected: 0 }, { shown: {} }, { choice: [1] }, { thinking: true }, { ended: true }, { screen: { dataset: { puzzle: 'daily' } } }, { draft: { armed: null, position: { halfmove: 89 } } }]) {
+  bind(['quietLine'], scope);
+  const quietLine = () => (scope as typeof scope & { quietLine(): { words: string } | undefined }).quietLine();
+  expect(quietLine()!.words).toBe('94');
+  for (const busy of [{ selected: 0 }, { inspected: 0 }, { shown: {} }, { choice: [1] }, { thinking: true }, { ended: true }, { draft: { armed: null, position: { halfmove: 89 } } }]) {
     const before = { ...scope };
     Object.assign(scope, busy);
     expect(quietLine(), JSON.stringify(busy)).toBeUndefined();
@@ -223,28 +223,23 @@ it('shows the quiet count of a match only while the player reads nothing else', 
   }
 });
 
-it('pins the solver and the current Daily goal in the seal strip when a round opens', () => {
-  const node = (className: string) => ({ className, textContent: '', style: { minHeight: '' }, hidden: false });
-  const parts: ReturnType<typeof node>[] = [];
-  const task = { querySelector: (selector: string) => parts.find(part => part.className.includes(selector.slice(1))) ?? null, appendChild: vi.fn((part: ReturnType<typeof node>) => (parts.push(part), part)) };
-  const scope = {
-    document: { querySelector: (selector: string) => selector === '.kd-daily-hud' ? { querySelector: () => task } : null },
-    el: (_tag: string, className: string) => node(className), playPuzzle: vi.fn(), drawQuietCount: vi.fn((_node: unknown, game: { pos: { halfmove: number } }) => game.pos.halfmove >= 90),
-    studyPrefix: /^(?:Now )?mate in (\d+)(?: turns?)?\.\s*/i,
+it('says the goal of a puzzle on its paper: your side or a hint below it, then the reply of the rival, then the solution', () => {
+  const task = (over: object) => {
+    const scope = {
+      gauntletRun: null, gauntletBoss: { portrait: 'archer-b' }, gauntletPrompt: 'Mate in 2. The Archer shoots over a piece.', puzzleCardRule: '', puzzleCheer: '', ended: false,
+      game: { status: 'active' }, player: 1, readTask, scrollTurns: () => [] as object[], rivalName: () => 'Spirit King', screen: { hasAttribute: () => false }, youPlay: () => 'You play Black', ...over,
+    };
+    bind(['puzzleTask'], scope);
+    return (scope as typeof scope & { puzzleTask(): object }).puzzleTask();
   };
-  bind(['playDailyPuzzle', 'studyGoal'], scope);
-  const play = (scope as typeof scope & { playDailyPuzzle(round: unknown): void }).playDailyPuzzle;
-  for (const [side, prompt, expected] of [[1, 'Force mate within one turn.', 'Black: Checkmate in 1'], [0, 'Now mate in 2.', 'White: Checkmate in 2']] as const) {
-    const round = { game: { pos: { turn: side, halfmove: side ? 0 : 99 } }, prompt };
-    if (parts[0]) parts[0].style.minHeight = '70px';
-    play(round);
-    const [goal, count] = parts;
-    expect(goal.style.minHeight).toBe('');
-    expect(goal.textContent).toBe(expected);
-    expect(count.hidden, 'the count shows only near the limit').toBe(side === 1);
-    expect(scope.playPuzzle).toHaveBeenLastCalledWith(round);
-  }
-  expect(task.appendChild, 'the goal and its count, once').toHaveBeenCalledTimes(2);
+  const picture = 'archer-b';
+  expect(task({})).toEqual({ goal: 'Checkmate in 2', line: 'The Archer shoots over a piece.', more: '', picture });
+  expect(task({ gauntletPrompt: 'Mate in 1.' })).toEqual({ goal: 'Checkmate in 1', line: 'You play Black', more: '', picture });
+  expect(task({ screen: { hasAttribute: () => true } }), 'a thin paper gives the hint to the place of the words').toEqual({ goal: 'Checkmate in 2', line: 'You play Black', more: 'The Archer shoots over a piece.', picture });
+  expect(task({ scrollTurns: () => [{ own: false, words: 'Ogre to f7' }] })).toMatchObject({ line: 'Spirit King: Ogre to f7.' });
+  expect(task({ puzzleCardRule: 'Strike: a second move.' }), 'the rule of the card has the place of the words').toMatchObject({ line: 'You play Black', more: '' });
+  expect(task({ ended: true, game: { status: 'checkmate' }, puzzleCheer: 'The Archer checks h1.' })).toEqual({ goal: 'Checkmate', line: 'The Archer checks h1.', picture });
+  expect(task({ gauntletRun: { task: () => ({ goal: 'Capture the Queen', ask: 'Tap the Archer to shoot.' }) } })).toEqual({ goal: 'Capture the Queen', ask: 'Tap the Archer to shoot.' });
 });
 
 it('focuses the newest history turn and preserves scroll when that turn redraws', () => {

@@ -82,7 +82,7 @@ export function liftCard(card: HTMLButtonElement, screen: HTMLElement, host: Car
       const box = boxes.find(item => item.square === square)!.box, tx = box.left + box.width / 2 - cx, ty = box.top + box.height / 2 - foot + from.height * .1;
       const { x: ax } = sx, { x: ay } = sy, s = size.x;
       host.drop(square); pulse('medium');
-      if (reducedMotion()) { done(); return; }
+      if (reducedMotion() || card.dataset.carried === 'ended') { done(); return; }
       if (drawn) { ghost.style.transform = `translate(${whole(tx)}px, ${whole(ty)}px) scale(.5)`; poses(ghost, [{ y: -8 }, { y: 2 }], { done }); return; }
       tween(190, t => { ghost.style.transform = `translate(${ax + (tx - ax) * t}px, ${ay + (ty - ay) * t}px) scale(${s * (1 - .72 * t)})`; ghost.style.opacity = String(Math.min(1, (1 - t) * 2)); }, { done });
     };

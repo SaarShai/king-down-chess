@@ -2,10 +2,12 @@ import type { Game } from '../../game';
 import type { Board, Move, Position } from '../board-api';
 import type { ReplayStep } from '../play/replay';
 import { onDrama } from '../play/drama';
+import { knock } from '../motion/play';
 import { reducedMotion } from '../play/fx';
 import { targetOf } from '../play/turn';
 import { trapLabel, trapScene } from '../play/first/trap';
 import { mark } from '../play/insignia';
+import { fitPaper } from '../play/task';
 
 export interface TrapBoard {
   screen: HTMLElement;
@@ -43,11 +45,12 @@ function onNextInput(retry: () => void, signal: AbortSignal) {
 export function hold({ screen }: Pick<TrapBoard, 'screen'>, why: string) {
   const scope = new AbortController(), { label } = trapLabel(why, mark('undo'));
   label.classList.remove('play-toast');
-  screen.querySelector('.play-reader')!.append(label);
+  (screen.querySelector('.task-words') ?? screen.querySelector('.play-reader')!).append(label);
   screen.dataset.trap = 'retry';
+  const paper = label.closest('.task-paper'); fitPaper(paper); knock(paper);
   const clear = () => {
     if (scope.signal.aborted) return;
-    scope.abort(); leave(); label.remove(); delete screen.dataset.trap;
+    scope.abort(); leave(); label.remove(); delete screen.dataset.trap; fitPaper(paper);
   };
   const leave = onDrama('matchLeft', clear);
   onNextInput(clear, scope.signal);

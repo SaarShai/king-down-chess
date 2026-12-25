@@ -207,7 +207,7 @@ export function stripView(index: number): StripView {
   return { tag: 'Learn', step: 'Act ' + ROMAN[act.n - 1], act: act.title, label: `Learn. Puzzle ${index + 1} of ${TOTAL}. Act ${ROMAN[act.n - 1]}: ${act.title}.` };
 }
 
-export interface StripActions { onHint?(): void; onLeave(): void; /** The puzzle came from the map, so it goes back there. */ toMap?: boolean; progress?(): LearnState; earned?: number }
+export interface StripActions { onHint?(): void; progress?(): LearnState; earned?: number }
 export function renderStrip(index: number, actions: StripActions): LearnView<number> {
   const bar = el('div', 'kd-gauntlet-hud kd-learn-hud');
   bar.setAttribute('role', 'region');
@@ -216,8 +216,7 @@ export function renderStrip(index: number, actions: StripActions): LearnView<num
   const hint = onHint && button('Hint', { kind: 'quiet', onPress: () => onHint() });
   hint?.classList.add('kd-gauntlet-leave', 'kd-learn-hint');
   hint?.setAttribute('aria-label', 'Show a hint');
-  const leave = button(actions.toMap ? 'Learn map' : 'Home', { kind: 'quiet', onPress: () => actions.onLeave() });
-  leave.classList.add('kd-gauntlet-leave');
+  let won = -1;
   const draw = (at: number) => {
     const view = stripView(at);
     bar.title = view.label;
@@ -228,10 +227,13 @@ export function renderStrip(index: number, actions: StripActions): LearnView<num
     const earned = actions.earned;
     for (const i of actTrail(actInfo, earned)) {
       const notch = el('i', '');
-      const won = i === 'queen' ? !!earned : i === 'trap' ? earned === 3 : state?.solved.includes(CAMPAIGN[i].puzzle.id);
-      notch.dataset.status = won ? 'solved' : i === at ? 'current' : 'later';
+      const done = i === 'queen' ? !!earned : i === 'trap' ? earned === 3 : state?.solved.includes(CAMPAIGN[i].puzzle.id);
+      notch.dataset.status = done ? 'solved' : i === at ? 'current' : 'later';
       trail.append(notch);
     }
+    const count = trail.querySelectorAll('[data-status=solved]').length, here = trail.children[actTrail(actInfo, earned).indexOf(at)] as HTMLElement | undefined;
+    if (won >= 0 && count > won && here) here.dataset.fresh = ''; // motion/wins.ts stamps it
+    won = count;
     if (earned !== undefined && state) {
       view.tag = puzzleScore(state, earned).tag + ' solved';
       bar.title = view.label = `${view.tag}. ${view.step}. ${view.act}.`;
@@ -240,11 +242,11 @@ export function renderStrip(index: number, actions: StripActions): LearnView<num
     step.setAttribute('aria-label', view.label);
     const act = el('span', 'kd-gauntlet-hud-boss kd-learn-hud-act', view.act);
     act.setAttribute('aria-hidden', 'true');
-    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', view.tag), step, act, ...(hint ? [hint] : []), leave, trail);
+    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', view.tag), step, act, ...(hint ? [hint] : []), trail);
   };
   draw(index);
   document.body.append(bar);
-  return { element: bar, update: draw, focus: () => (hint ?? leave).focus(), dispose: () => bar.remove() };
+  return { element: bar, update: draw, focus: () => hint?.focus(), dispose: () => bar.remove() };
 }
 
 // ---------------------------------------------------------------- the solved card
@@ -273,7 +275,8 @@ export function renderCheer(view: CheerView, actions: { onNext(): void; onMap():
   const foot = el('footer', 'kd-gauntlet-actions');
   foot.append(next, map);
   card.append(el('p', 'kd-gauntlet-tag', view.tag), line, foot);
-  document.body.append(card);
+  // On the board the paper already tells the solution: the card adds its two buttons there (oak/task.css).
+  (document.querySelector('.play-game[data-puzzle]') ?? document.body).append(card);
   return { element: card, update() {}, focus: () => next.focus({ preventScroll: true }), dispose: () => card.remove() };
 }
 

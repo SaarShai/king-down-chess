@@ -24,6 +24,8 @@ export function withPractice(mount: typeof mountLearn, replayReply: () => void, 
     });
     return {
       ...book,
+      get exit() { return opening?.exit ?? book.exit; },
+      task: () => opening ? opening.task() : book.task(),
       get sealCursor() { return opening?.sealCursor; },
       turnDone: (game: Parameters<typeof book.turnDone>[0]) => opening?.turnDone(game) ?? book.turnDone(game),
       sealLine: (...args: Parameters<NonNullable<typeof opening>['sealLine']>) => opening?.sealLine(...args),

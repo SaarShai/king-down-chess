@@ -2,10 +2,11 @@
  * Whose turn it is, as something you see before you read. End turn comes up as a gold plate and locks into the table; under
  * the finger it sinks, and it goes down for the rival's turn. Your turn: the words jump up letter by letter and the cards hop.
  */
-import { held, onTouch, pixel, poses, settle, still, type Pose } from './play';
+import { held, onTouch, pixel, poses, second, settle, still, type Pose } from './play';
+import { fateOfKings } from './kings';
 import { STEP } from './times';
 
-const LOCK: readonly Pose[] = [{ y: 56 }, { y: 30 }, { y: 10 }, { y: -4 }, { y: -4 }, { y: 1 }, { y: 1 }];
+export const LOCK: readonly Pose[] = [{ y: 56 }, { y: 30 }, { y: 10 }, { y: -4 }, { y: -4 }, { y: 1 }, { y: 1 }];
 /** The drawn face of a control: its plate, its words and its icon. Its touch area is at the final place. */
 const face = (control: HTMLElement, list: readonly Pose[], delay = 0) => {
   poses(control, list, { part: '::before', beat: STEP, delay });
@@ -22,7 +23,7 @@ export function plateLocks(screen: HTMLElement, all: boolean): void {
 }
 /** The two plates as they looked when one of them was pressed. The page dims End turn, or calls it "Waiting", at once: that is not what goes down. */
 let pressed: { plates: Map<HTMLElement, HTMLElement>; at: number } | undefined;
-if (typeof window !== 'undefined') window.addEventListener('click', event => {
+globalThis.window?.addEventListener?.('click', event => {
   const row = (event.target as Element | null)?.closest?.('.play-turn-buttons > .kd-button')?.parentElement;
   if (row) pressed = { at: performance.now(), plates: new Map([...row.children].filter(plate => !plate.matches('.motion-copy')).map(plate => [plate as HTMLElement, plate.cloneNode(true) as HTMLElement])) };
 }, true);
@@ -41,6 +42,14 @@ export function plateSinks(screen: HTMLElement, ended: boolean, all: boolean): v
 }
 
 const JUMP: readonly Pose[] = [{ y: 2 }, { y: -4 }, { y: -5 }, { y: -3 }, { y: 1 }];
+/** The words of a title, and which of them start a line of it. */
+function wordsOf(title: HTMLElement): { text: string; starts: boolean }[] {
+  const walk = document.createTreeWalker(title, NodeFilter.SHOW_TEXT), nodes: Text[] = [], range = document.createRange();
+  while (walk.nextNode()) nodes.push(walk.currentNode as Text);
+  const topAt = (at: number) => { for (const node of nodes) { if (at < node.length) { range.setStart(node, at); range.setEnd(node, at + 1); return range.getBoundingClientRect?.().top ?? 0; } at -= node.length; } return 0; };
+  let line: number | undefined;
+  return [...title.textContent!.matchAll(/\S+\s*/g)].map(({ 0: text, index }) => { const top = topAt(index), starts = line !== undefined && top > line + 4; if (starts || line === undefined) line = top; return { text, starts }; });
+}
 /**
  * A line that arrives word by word (`apart`), or all at once. A copy does it, so the page can write its own words again at
  * any time. `words` holds `title` (or is it). Letter by letter looked broken: a word stood on two lines for a moment.
@@ -52,7 +61,8 @@ export function hop(words: HTMLElement, title: HTMLElement, jump: readonly Pose[
   const list: HTMLElement[] = [], run = document.createElement('span'); // one item, also in a title that is a grid
   if (line.dataset.pxt) run.dataset.pxt = 'no'; // it keeps the letters of its title; a title that has none yet gets them word by word (pixel/dress.ts)
   // A space belongs to its word: it has the width that the letters give it.
-  run.append(...line.textContent!.match(/\S+\s*/g)!.map(text => { const word = document.createElement('i'); word.textContent = text; list.push(word); return word; }));
+  const parts = wordsOf(title);
+  parts.forEach(({ text, starts }, i) => { const word = document.createElement('i'); word.textContent = parts[i + 1]?.starts ? text.trimEnd() : text; list.push(word); if (starts) run.append(document.createElement('br')); run.append(word); });
   line.replaceChildren(run);
   words.after(copy);
   // At most five steps from the first word to the last: a long line is not slower than a short one.
@@ -72,7 +82,7 @@ export function yourTurn(screen: HTMLElement): void {
 }
 
 /** The plate of these buttons is their own border, so a copy comes up and the button waits at its place, unseen. A finger finds it there at once. */
-function comesUp(button: HTMLElement, list: readonly Pose[], delay: number): void {
+export function comesUp(button: HTMLElement, list: readonly Pose[], delay: number): void {
   const copy = button.cloneNode(true) as HTMLElement, box = button.getBoundingClientRect(), out = (button.offsetParent ?? button.parentElement!).getBoundingClientRect();
   copy.classList.add('motion-copy'); copy.setAttribute('aria-hidden', 'true'); copy.inert = true; copy.removeAttribute('id');
   Object.assign(copy.style, { position: 'absolute', margin: '0', pointerEvents: 'none', left: `${box.left - out.left}px`, top: `${box.top - out.top}px`, width: `${box.width}px`, height: `${box.height}px` });
@@ -87,8 +97,10 @@ export function verdict(screen: HTMLElement, card: HTMLElement): void {
   if (!pixel() || still()) return;
   const won = card.dataset.outcome === 'win', title = card.querySelector<HTMLElement>('h3'), main = card.querySelector<HTMLElement>('.kd-button[data-kind=main]');
   const rest = [...card.querySelectorAll<HTMLElement>('.kd-button:not([data-kind=main])')].filter(button => button.offsetWidth);
-  for (const thing of screen.querySelectorAll('.play-own > :is(.play-hand, .play-power, .play-book)')) poses(thing, [4, 14, 34, 70].map(y => ({ y, seen: true })), { by: 'translate', channel: 'leaves', beat: STEP });
+  // Share comes to the place of the power, so after a loss or a draw only the cards are seen to go.
+  for (const thing of screen.querySelectorAll(won || second() ? '.play-own > :is(.play-hand, .play-power, .play-book)' : '.play-own > .play-hand')) poses(thing, [4, 14, 34, 70].map(y => ({ y, seen: true })), { by: 'translate', channel: 'leaves', beat: STEP });
   if (title?.textContent) hop(title, title, won ? JUMP : FALL, won ? '#fffbe9' : '#fff2d8', getComputedStyle(title).color);
+  if (!won) fateOfKings();
   const wait = 3 * STEP;
   if (main) comesUp(main, [{ y: 90 }, ...LOCK], wait);
   rest.forEach((button, i) => comesUp(button, [{ y: 90 }, { y: 24 }, { y: 10 }, { y: -2 }], wait + (4 + i) * STEP));

@@ -8,6 +8,7 @@ import { cardArt } from '../play/piece-art';
 import { button, closeX, setButtonState } from '../ui/kit.js';
 import { text } from '../play/texts';
 import { heartLost } from '../motion/screens';
+import { setFinished } from '../motion/wins';
 import { SHARE_DONE } from '../gauntlet/chronicle';
 import { el, heartsLabel, trapTab, viewId, type BattleStatus, type GauntletView, type ShareOutcome } from '../gauntlet/view-types';
 import { SEAL_NUMERALS, SEAL_TITLES, SET_HEARTS, isComplete, setDateLabel, setDayLabel, streakLabel, type DailyPuzzleState } from '../../puzzles/daily';
@@ -63,14 +64,11 @@ function heartRow(left: number): HTMLElement {
 
 // ---------------------------------------------------------------- the strip
 
-/** The strip: DAILY #N, the three seals, the hearts and Leave. Below them, the game page puts the goal and Menu in `.kd-daily-task`. */
-export function renderPuzzleHud(initial: DailyPuzzleState, actions: { onLeave(): void }): GauntletView<DailyPuzzleState> {
+/** The steps of the run: Daily #N, the three seals and the hearts. The game page puts them on the rival's side, in the place of his last move. */
+export function renderPuzzleHud(initial: DailyPuzzleState): GauntletView<DailyPuzzleState> {
   const bar = el('div', 'kd-gauntlet-hud kd-daily-hud');
   bar.setAttribute('role', 'region');
   bar.setAttribute('aria-label', 'Daily puzzles progress');
-  const leave = button('Home', { kind: 'quiet', onPress: () => actions.onLeave() });
-  leave.classList.add('kd-gauntlet-leave');
-  const task = el('div', 'kd-daily-task');
   let before: BattleStatus[] = [], hearts = initial.heartsLeft, drawn = '';
   const draw = (s: DailyPuzzleState) => {
     const at = s.puzzleIndex, done = isComplete(s), nodes = sealNodes(s);
@@ -84,12 +82,12 @@ export function renderPuzzleHud(initial: DailyPuzzleState, actions: { onLeave():
     before = nodes.map(node => node.status);
     bar.dataset.status = done ? 'won' : 'playing';
     bar.title = `Daily #${s.activeSetNumber}. Puzzle ${at + 1} of 3: ${SEAL_TITLES[at]}. ${heartsLabel(s.heartsLeft, SET_HEARTS)}.`;
-    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', `Daily #${s.activeSetNumber}`), seals, row, leave, task);
+    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', `Daily #${s.activeSetNumber}`), seals, row);
     if (s.heartsLeft < hearts) heartLost(row, s.heartsLeft);
     hearts = s.heartsLeft;
   };
   draw(initial);
-  return { element: bar, update: draw, focus: () => leave.focus(), dispose: () => bar.remove() };
+  return { element: bar, update: draw, focus() {}, dispose: () => bar.remove() };
 }
 
 /**
@@ -326,5 +324,6 @@ export function renderPuzzleChronicle(s: DailyPuzzleState, actions: DailyLinks &
   const back = actions.earlier && actions.onEarlier || actions.onHome;
   const stopKeys = sheetKeys(scrim, () => controls, back);
   draw(s);
+  if (cheer) setFinished(sheet);
   return { ...puzzleSheet(scrim, titleId, back, () => share, stopKeys), update: draw };
 }

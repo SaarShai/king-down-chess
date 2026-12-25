@@ -3,7 +3,7 @@ import { cardPicture } from '../card-picture';
 import kingCopy from './kings.json';
 import { closeGuidePanel, guidePage, guideSections, type GuideOptions } from '../guide';
 import { icon } from '../../ui/kit.js';
-import { leaf } from '../../motion/screens';
+import { leaf, under } from '../../motion/screens';
 import { mark } from '../insignia';
 import { FAIR_BAND_CARDS } from '../../../content/cards';
 import { G, M, S, parseSq } from '../../../rules/engine';
@@ -311,10 +311,11 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   const here = catalog.findIndex(e => e.id === id);
   function turn(section: string, id: string | undefined, selector: string) {
     const parent = book.parentElement, place = tabs.indexOf(section), entry = catalog.findIndex(e => e.id === id);
+    const old = book.querySelector<HTMLElement>('.fg-folio'), was = old?.getBoundingClientRect();
     go(section, id);
     const next = parent?.querySelector<HTMLElement>('.field-guide:not(.shell-departing)');
     // The page steps in; the wood round it and the tabs stand.
-    if (next && next !== book) leaf(next.querySelector<HTMLElement>('.fg-folio') ?? next, (place === index ? entry < here : place < index) ? -1 : 1);
+    if (next && next !== book) leaf(next.querySelector<HTMLElement>('.fg-folio') ?? next, (place === index ? entry < here : place < index) ? -1 : 1, under(next, old, was));
     const target = next?.querySelector<HTMLElement>(selector);
     if (target?.getClientRects().length && !target.matches(':disabled')) target.focus({ preventScroll: true });
     else next?.querySelector<HTMLElement>('.fg-folio')?.focus({ preventScroll: true });

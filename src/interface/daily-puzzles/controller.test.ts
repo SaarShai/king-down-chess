@@ -318,6 +318,9 @@ describe('the run on the game page', () => {
     if (action === 'leave') run.leave();
     screen.removeAttribute('data-finale');
     for (const fn of screen.listeners.get('puzzle-fall') ?? []) fn(event('puzzle-fall'));
+    vi.advanceTimersByTime(SOLVED_PAUSE_MS - 1);
+    expect(doc.body.querySelector('.kd-daily-chronicle'), 'the checkmate stays in view').toBeNull();
+    vi.advanceTimersByTime(1);
     expect(doc.body.querySelectorAll('.kd-daily-chronicle')).toHaveLength(action === 'leave' ? 0 : 1);
     vi.advanceTimersByTime(10_000);
     expect(fx.sound.mock.calls).toEqual(action === 'leave' ? [] : [['streakClear']]);
@@ -335,6 +338,7 @@ describe('the run on the game page', () => {
     vi.advanceTimersByTime(4000);
     expect(doc.body.querySelector('.kd-daily-chronicle')).toBeNull();
     for (const fn of screen.listeners.get('puzzle-fall') ?? []) fn(event('puzzle-fall'));
+    for (const fn of screen.listeners.get('click') ?? []) fn(event('click')); // a press goes on at once
     expect(doc.body.querySelectorAll('.kd-daily-chronicle')).toHaveLength(1);
   });
 

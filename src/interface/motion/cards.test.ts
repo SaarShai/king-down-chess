@@ -8,7 +8,10 @@ it('gives every card an ending that fits what it does', () => {
   const all = (names: CardName[]) => [...new Set(names.map(endingOf))];
   expect(all(['Strike', 'Burn', 'FireStarter', 'Firewall', 'EarthQuake', 'Curse', 'Sacrifice'])).toEqual(['burn']);
   expect(all(['Freeze', 'IceWall'])).toEqual(['freeze']);
-  expect(all(['March', 'Leap', 'Haste', 'Flight', 'Vault', 'Mimic', 'SkyLift', 'Salvation', 'Rally', 'Rescue', 'Control', 'Mirror', 'MirrorB'])).toEqual(['fall']);
+  expect(all(['March', 'Haste', 'Rally'])).toEqual(['fall']);
+  expect(all(['Flight', 'SkyLift', 'Leap', 'Vault'])).toEqual(['rise']);
+  expect(all(['Mimic', 'Control', 'Mirror', 'MirrorB'])).toEqual(['turn']);
+  expect(all(['Salvation', 'Rescue'])).toEqual(['light']);
 });
 
 it('keeps each ending in 5 to 7 poses, and the fire eats more of the card each time', () => {

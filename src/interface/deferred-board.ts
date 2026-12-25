@@ -19,7 +19,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
   let motion: [Pace, boolean | null | undefined] | undefined, flipped: boolean | undefined, skin: string | undefined;
   let position: [Position, GameRules | undefined] | undefined, rules: GameRules | undefined;
   let symbols: [((piece: number) => HTMLImageElement) | undefined] | undefined, highlights: Highlights | undefined, marks: PlainMarks | undefined;
-  let held: number | null = null;
+  let held: number | null = null, sheltered = true;
   let selection: [number | null, number[] | undefined, number[] | undefined] | undefined, arrival: [Map<number, number>, number | undefined, number | undefined] | undefined;
   let paused = false, coordinates: boolean | undefined;
   let yielded: number | undefined;
@@ -38,6 +38,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     if (marks) b.mark(marks);
     if (selection) b.select(...selection);
     if (held != null) b.hold?.(held);
+    if (!sheltered) b.shelters?.(false);
     if (arrival) b.arrive(...arrival);
     if (paused) b.pause();
   }
@@ -131,6 +132,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     mark(m) { marks = m; inner?.mark(m); },
     select(square, targets, captures) { selection = [square, targets, captures]; inner?.select(square, targets, captures); },
     hold(square) { held = square; inner?.hold?.(square); },
+    shelters(shown) { sheltered = shown; inner?.shelters?.(shown); },
     rally(squares) { inner?.rally?.(squares); },
     back: (from, to) => inner?.back?.(from, to) ?? false,
     arrive(delays, ms, rise) { arrival = inner ? undefined : [delays, ms, rise]; inner?.arrive(delays, ms, rise); },

@@ -76,7 +76,7 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, line: numbe
       hand: cards ? box(left, below, w, handH) : none, ...finishBoxes(left, below + (cards ? handH + gap : 0), w, nextMin) };
   } else {
     const handH = cards ? handMin : 0;
-    mine = { bust: box(left + 12, y - 70, 112, 112), power: box(W - left - 188, y - 52, 136, 48), guide: box(left + w - 44, y - 50, 44, 44), log: box(left + 6, y, w - 12, shut + log),
+    mine = { bust: box(left + 12, y - 70, 112, 112), power: box(W - left - 206, y - 52, 154, 48), guide: box(left + w - 44, y - 50, 44, 44), log: box(left + 6, y, w - 12, shut + log),
       hand: cards ? box(left, below, w, handH) : none, ...finishBoxes(left, below + (cards ? handH + gap : 0), w, nextMin) };
   }
   const t: Table = { top, open: stands ? 0 : Math.max(shut + 2 * row, (cards && !broad ? mine.wait.y - gap : H - foot) - mine.log.y), stands, shut, row, ...seat, ...mine, ...firstWords(mine, compact) };
@@ -152,26 +152,6 @@ export function gameLayout(W: number, H: number, setup: Setup, fit = 1, line = 0
   return { kind: 'rail', form: 'compact', W, H, board, col, gap, opp, reader, own, fin,
     railTop: boardY, railH: board, boardX, boardY, readerY, handY, actionY,
     ...!puzzle && { table: matchRail(boardX + board + gap, col, H, setup, line) } };
-}
-
-/** The Daily header with a one-line goal takes this room above the game. */
-const DAILY_BAR = 82;
-/**
- * The room above a Daily puzzle. `full` is the header and its gap; W and H are the game box below all of it. In a stacked game the
- * header also covers the opponent's row, so a longer goal does not move the board. `rival`: the row holds a power or cards,
- * and keeps its 44px. A rail stands beside the board, so nothing is covered there.
- */
-export function dailyBarRoom(full: number, W: number, H: number, rival = false): number {
-  if (W >= H * 1.25) return full;
-  // On short phones Home and Menu share a line. Put the goal in the empty
-  // opponent row, keeping the full row below the header if it has controls.
-  if (W <= 500 && H + full < 760) {
-    const boardTop = W <= 340 && H + full <= 600 ? 53 : 67;
-    return Math.max(0, full - (rival ? 6 : boardTop));
-  }
-  const room = (covered: number) => Math.max(DAILY_BAR, full - covered);
-  const tall = room(rival ? 22 : 74);
-  return H + full - tall >= 760 ? tall : room(rival ? 6 : 62);
 }
 
 /** A panel's top and height in the game box: below its control when 220 px fit above the floor, else above it. */

@@ -118,11 +118,11 @@
   .play-game .play-turn-buttons > .kd-button:focus-visible, .play-game .play-own .kd-button:focus-visible, .play-game .play-menu-button:focus-visible {
     outline: 3px solid #fff2d8; outline-offset: 2px;
   }
-  :is(.play-game, .kd-daily-task) .play-menu-button {
+  .play-game .play-menu-button {
     background: none; border-radius: 50%; color: var(--cream); isolation: isolate; overflow: visible;
   }
   .play-game .play-menu-button { position: relative; }
-  :is(.play-game, .kd-daily-task) .play-menu-button::before {
+  .play-game .play-menu-button::before {
     content: ''; display: block; position: absolute; z-index: -1; inset: 0; width: auto; height: auto; margin: 0; opacity: 1; transform: none; border: 0;
     background: url('./disc.webp') 50% / 100% 100% no-repeat;
   }

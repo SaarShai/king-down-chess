@@ -23,3 +23,12 @@
 .motion-back { z-index: 4; border: var(--u, 2px) solid #33170e; background: #fce6c9 50% / cover no-repeat; image-rendering: pixelated; box-shadow: inset 0 0 0 var(--u, 2px) #fce6c9; }
 .motion-spend { z-index: 61; overflow: hidden; }
 .motion-spend > canvas { display: block; max-width: none; image-rendering: pixelated; }
+
+/* The card that the rival plays is drawn like the one that ends (cards.ts, hisFace). */
+/* His name waits until his card is gone, as it does while the card stands there (rival/deal.css). */
+:root[data-gui=pixel] .play-game:has(> .motion-spend[data-his]) .play-opponent-group > :is(strong, .play-power) { opacity: 0; }
+:root:not(#_#_#_#_)[data-gui=pixel] .rival-card[data-drawn] { background: #ffd67d; clip-path: none; border: var(--u) solid #33170e; box-sizing: border-box;
+  &::before, & span, & b { clip-path: none; box-shadow: none; inset: var(--u); image-rendering: pixelated; }
+  & span { background-size: cover; background-position: center; }
+  & b { background: linear-gradient(transparent 66%, #0a181f 0); align-content: end; text-shadow: none; padding-bottom: .1em; }
+}

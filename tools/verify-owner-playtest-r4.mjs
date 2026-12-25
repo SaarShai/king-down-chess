@@ -24,7 +24,7 @@ async function clearBoard(page) {
 async function ownStep(page, selector, cancel) {
   await page.locator(selector).waitFor();
   assert.equal(await page.locator('.online-actions').count(), 0, 'the own action takes the reader');
-  await visibleBounds(page, selector); await visibleBounds(page, '.play-detail button', true);
+  await visibleBounds(page, selector); await visibleBounds(page, cancel === 'Cancel Freeze' ? '.play-cancel-armed' : '.play-detail button', true); // an armed card has its Cancel in the row of the buttons
   await page.getByRole('button', { name: cancel, exact: true }).waitFor(); await clearBoard(page);
 }
 async function manual(page, type = 'cards') {
@@ -95,14 +95,14 @@ const cases = {
   },
   async armedCard(page, context, size) {
     await online(page, context); const source = page.locator('.play-own .play-card').filter({ hasText: 'Freeze' });
-    await source.tap(); await ownStep(page, '.play-step', 'Cancel Freeze'); await shot(page, size, 'draw-armed-card');
+    await source.tap(); await ownStep(page, '.play-detail .learn-short', 'Cancel Freeze'); await shot(page, size, 'draw-armed-card');
     await page.getByRole('button', { name: 'Cancel Freeze', exact: true }).tap(); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
     await source.tap(); await cell(page, 57).tap(); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
     assert.equal(await source.getAttribute('data-spent'), 'true');
   },
   async armedPower(page, context, size) {
     await online(page, context, { power: true }); const source = page.locator('.play-own .play-power');
-    await source.tap(); await ownStep(page, '.play-step', 'Cancel Freeze'); await shot(page, size, 'draw-armed-power');
+    await source.tap(); await ownStep(page, '.play-detail .learn-short', 'Cancel Freeze'); await shot(page, size, 'draw-armed-power');
     await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
     await source.tap(); await cell(page, 57).tap(); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
     assert.equal(await source.getAttribute('data-spent'), 'true');

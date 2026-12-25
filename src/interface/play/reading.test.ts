@@ -96,7 +96,7 @@ describe('armed powers and cards (decision 19)', () => {
     const fire = cardsGame('6nk/7p/8/8/8/8/N6P/K7 w - - 0 1', ['FireStarter', 'Curse', 'Freeze', 'Salvation']);
     const draft = new DraftTurn(fire); draft.arm(tagOf('FireStarter'));
     expect(armedStep(draft.armedMoves, draft.now, null)).toBe(readingText.pickOwn);
-    expect(armedStep(draft.armedMoves, draft.now, parseSq('a2'))).toBe(text.armed);
+    expect(armedStep(draft.armedMoves, draft.now, parseSq('a2'))).toBe('The Knight captures which piece?');
     draft.arm(tagOf('FireStarter')); draft.arm(tagOf('Curse'));
     expect(armedStep(draft.armedMoves, draft.now, null)).toBe(readingText.pickEnemy);
     draft.arm(tagOf('Curse')); draft.arm(tagOf('Freeze'));

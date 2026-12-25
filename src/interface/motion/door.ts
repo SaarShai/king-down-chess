@@ -3,7 +3,8 @@
  * the first frame: it is drawn already, and it takes every touch at once. On the way back the window closes on that button.
  */
 import { CURVE, POSE, TIMES } from './times';
-import { onTouch, pixel, poses, settle, still, unit } from './play';
+import { held, onTouch, pixel, poses, second, settle, still, unit } from './play';
+import { between, pressedBox } from './ways';
 import './motion.css';
 
 type Box = { left: number; top: number; right: number; bottom: number };
@@ -44,18 +45,27 @@ function passTouch(home: HTMLElement): void {
   }, { ...options, once: true });
 }
 
+/** The way back to Home that runs now. A page that opens over Home at the same time holds it: one window at a time. */
+let shutting: { hold(): void; end(): void } | undefined;
+
 /** Pixel: a page that lies over Home (Learn, Daily) opens out of the button that asked for it, and closes on it again. */
 export function overlay(page: HTMLElement, button: () => Element | null, open: boolean, done?: () => void): boolean {
   if (!pixel() || still()) return false;
-  const box = button()?.getBoundingClientRect(), view = { width: innerWidth, height: innerHeight };
+  // From a solved lesson to the map: the match stays behind it until the map is open, and the map comes out of the Map button.
+  const way = open && !second() ? shutting : undefined, box = way && pressedBox() || button()?.getBoundingClientRect(), view = { width: innerWidth, height: innerHeight };
   if (!box?.width || !box.height) return false;
-  const u = unit(), all = OPEN.map(part => windowBox(box, view, part, u)), list = open ? all : [...all].reverse().slice(1);
+  way?.hold();
+  // Only the sheet grows out of the button, and it comes along with its window: the dark round it is there when the map stands.
+  const u = unit(), sheet = way && page.querySelector<HTMLElement>('.kd-gauntlet-folio'), goal = sheet?.getBoundingClientRect();
+  const all = goal ? OPEN.map(part => { const { left, top, width, height } = between(box, goal, part, u); return { left, top, right: left + width, bottom: top + height }; }) : OPEN.map(part => windowBox(box, view, part, u)), list = open ? all : [...all].reverse().slice(1);
+  const mid = (a: number, b: number, c: number, d: number) => `${Math.round((a + b - c - d) / 2 / u) * u}px`;
+  if (sheet && goal) held(sheet, list.map(b => ({ translate: `${mid(b.left, b.right, goal.left, goal.right)} ${mid(b.top, b.bottom, goal.top, goal.bottom)}` })), { channel: 'door' });
   // The page is the top layer, so the gold edge lies on it, just inside the window.
   const rim = document.createElement('div'), edge = document.createElement('i'), n = list.length;
   rim.className = 'motion-rim'; rim.setAttribute('aria-hidden', 'true'); rim.append(edge); page.append(rim);
   edge.animate(list.flatMap((b, i) => [i, i + 1].map(at => ({ clipPath: ring(b, 0, -2 * u), offset: at / n }))), { duration: n * POSE });
-  const forget = onTouch(() => settle(page));
-  poses(page, list.map(b => ({ cut: [b.top / u, (view.width - b.right) / u, (view.height - b.bottom) / u, b.left / u] })), { channel: 'door', done: () => { forget(); rim.remove(); done?.(); } });
+  const forget = onTouch(() => { settle(page); if (sheet) settle(sheet); });
+  poses(page, list.map(b => ({ cut: [b.top / u, (view.width - b.right) / u, (view.height - b.bottom) / u, b.left / u] })), { channel: 'door', done: () => { forget(); rim.remove(); way?.end(); done?.(); } });
   return true;
 }
 
@@ -85,13 +95,13 @@ export function door(home: HTMLElement, button: Element | null | undefined, open
     let over = false;
     const end = () => {
       if (over) return;
-      over = true; forget(); rim.remove(); home.style.transformOrigin = ''; delete home.dataset.door;
+      over = true; forget(); rim.remove(); if (!open) { shutting = undefined; home.style.removeProperty('visibility'); } home.style.transformOrigin = ''; delete home.dataset.door;
       if (open) home.style.visibility = 'hidden'; // the caller takes it away: until then it must not show again
       for (const animation of running) animation.cancel();
       resolve();
     };
     const forget = onTouch(end);
-    if (!open) passTouch(home);
+    if (!open) { passTouch(home); shutting = { hold() { for (const animation of running) animation.pause(); home.style.visibility = rim.style.visibility = 'hidden'; }, end }; }
     void running[0].finished.then(end, end);
   });
 }

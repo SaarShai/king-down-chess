@@ -3,9 +3,10 @@
 .play-own > .motion-king { z-index: -1; }
 /* A low seat cuts the shoulders behind the board: his poses end at the same line. */
 .rival-seat > .motion-king { clip-path: inset(0 0 var(--cut, 0px)); }
-.motion-king > canvas, .motion-spoil > canvas { display: block; position: absolute; left: 0; top: 0; max-width: none; image-rendering: pixelated; }
+.motion-king > :is(canvas, img), .motion-spoil > * { display: block; position: absolute; left: 0; top: 0; max-width: none; image-rendering: pixelated; }
 /* The captured piece flies over the board and goes down behind the king: both kings and the scrolls lie above it. */
 .play-game > :is(.motion-spoil, .motion-spark) { position: absolute; z-index: 1; pointer-events: none; }
+.motion-king > img, .motion-spoil > img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; }
 .motion-spark { width: calc(2 * var(--u, 2px)); height: calc(2 * var(--u, 2px)); background: #ffe48a; }
 .motion-spark + .motion-spark { background: #eea930; }
 

@@ -14,6 +14,9 @@
 .shell-dialog-ghost[data-meets] .setup-vs::before { content: ''; position: absolute; z-index: -1; inset: calc(50% - 8.5 * var(--u)); width: auto; height: auto; background: url('../pixel/parts/badge.webp') 50% / 100% 100% no-repeat; }
 .motion-shield { position: fixed; inset: 0; z-index: 102; }
 .motion-crown { position: fixed; z-index: 30; pointer-events: none; width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('../pixel/parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+.motion-trail { position: fixed; z-index: 29; pointer-events: none; background: #ffe48a; outline: var(--u) solid #33170e; }
+.motion-trail + .motion-trail { background: #eea930; }
+.motion-glint { position: fixed; z-index: 104; pointer-events: none; visibility: hidden; width: calc(21 * var(--u)); height: calc(21 * var(--u)); background: url('../pixel/parts/glint.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
 .play-result[data-uncrowned] .kd-paper-diorama::before, .play-result[data-uncrowned] h3::after { visibility: hidden; }
 
 /* The page of the turn is folded away while the piece still walks (match.ts). */

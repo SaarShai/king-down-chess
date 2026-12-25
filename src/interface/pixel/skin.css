@@ -248,7 +248,7 @@
   /* Guide is a round button in the tray only (oak/tray.css); beside other buttons it has the iron plate and its word. */
   & .play-game[data-tray]:not([data-reading=result], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide]) .play-turn-buttons > .play-book::before { border-image-source: none; background: var(--px-disc); }
   & .play-game .play-turn-buttons > .kd-button .table-icon { filter: none; color: var(--p-gold); }
-  & :is(.play-game, .kd-daily-task) .play-menu-button::before { background: var(--px-disc); }
+  & .play-game .play-menu-button::before { background: var(--px-disc); }
   & .play-game .play-power-coin { background: none; }
   & .play-game .play-power-coin::before { content: none; }
   & .play-game .play-power-coin img { scale: none; width: 100%; height: 100%; object-fit: contain; background: none; border: 0; }

@@ -35,14 +35,8 @@
 .play-game[data-seal=hop]:has(.first-skip) :is(.play-opp,.first-actions,.hop-hand) { visibility: hidden; }
 .play-game[data-seal=hop] .hop-hand {
   display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px;
-  height: clamp(52px,10vh,92px); top: auto;
-  bottom: calc(var(--usable-height) - var(--turn-top, var(--commit-y)) + clamp(12px,3vh,34px));
 }
 .hop-hand::before { content: none; }
-.hop-hand strong {
-  position: absolute; bottom: calc(100% + 9px); left: 0; right: 0; text-align: center; color: var(--honey);
-  font: 700 1rem/1.1 var(--font-title);
-}
 .hop-hand > div {
   position: relative; height: 100%; display: grid; align-items: end; border: 1px solid var(--honey);
   border-radius: 10px; overflow: hidden; background: var(--night); container-type: inline-size;
@@ -52,8 +46,4 @@
   position: relative; text-align: center; padding: 9px 0 2px;
   font: 700 min(.95rem, 22cqi)/1.08 var(--font-reading);
   background: linear-gradient(transparent,#081719 40%); color: var(--parchment);
-}
-@media (max-height: 660px) {
-  .play-game[data-seal=hop] .hop-hand { height: clamp(50px, calc(var(--commit-y) - var(--reader-y) - 80px), 74px); bottom: calc(var(--usable-height) - var(--turn-top,var(--commit-y)) + 10px); }
-  .hop-hand strong { font-size: .86rem; }
 }

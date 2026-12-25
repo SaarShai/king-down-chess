@@ -11,7 +11,7 @@ function row(known: Record<string, unknown>) {
   const code = ['const rivalName =', 'const oppName =', "who.append(el('small', 'opponent-clock'"].map(pick).join('\n');
   const parts: string[] = [];
   runInNewContext(transformSync('main.ts', code + '\nwho.append(oppName);').code, {
-    screen: { dataset: { puzzle: known.dailyHeader ? 'daily' : undefined } }, text, kingLabel, onlineActive: false, gauntletActive: false, trySpotlight: null, gauntletBoss: null, dailyHeader: null, gameLevel: 'casual', cpu: () => 1, game: { rules: { kings: [null, null] } },
+    screen: { dataset: { puzzle: known.dailyHeader ? 'daily' : undefined } }, text, kingLabel, onlineActive: false, gauntletActive: false, trySpotlight: null, gauntletBoss: null, gauntletPrompt: known.dailyHeader ? 'Mate in 1.' : null, gameLevel: 'casual', cpu: () => 1, game: { rules: { kings: [null, null] } },
     el: (_tag: string, _name: string, words: string) => words, who: { append: (words: string) => parts.push(words) }, ...known,
   });
   return parts.reverse();
