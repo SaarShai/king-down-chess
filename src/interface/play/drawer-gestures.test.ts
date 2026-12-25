@@ -443,7 +443,7 @@ it('the setup table names each seat, says which row both sides get, and says whe
   const taught = await makePanel({ opponent: 'computer', next: both }), second = taught.root;
   taught.panel.open(new MockNode('button') as any);
   expect(second.querySelector('.setup-summary')!.textContent).toBe('Same first row');
-  expect(second.querySelector('.king-change')!.textContent).toMatch(/^With cards, your king is .+ and you face .+\. Turn cards off to restore your choices\.$/);
+  expect(second.querySelector('.king-change')!.textContent).toMatch(/^With cards you play .+ and face .+\. Turn cards off to undo this\.$/);
 });
 
 it('offers the short battle in New game only while clock, powers and cards are off, because it has none of them', async () => {

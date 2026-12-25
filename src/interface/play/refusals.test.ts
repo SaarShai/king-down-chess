@@ -88,7 +88,7 @@ it.each<[string, PowerName, string, string, string?]>([
   ['3qk3/8/8/8/8/8/P7/4K3', 'HolyLight', 'a2', 'd8'],
   ['3qk3/8/8/8/8/8/P7/4K3', 'Mercy', 'a2', 'd8'],
   ['3qk3/8/8/8/8/8/8/3RK3', 'HolyLight', 'd1', 'd8', 'Holy Light protects that piece from capture.'],
-  ['3qk3/8/8/8/8/8/8/3RK3', 'Mercy', 'd1', 'd8', 'Mercy protects that piece from capture.'],
+  ['3qk3/8/8/8/8/8/8/3RK3', 'Mercy', 'd1', 'd8', 'With Mercy, only a pawn can capture it.'],
   ['3qk3/8/8/8/3P4/8/8/3RK3', 'HolyLight', 'd1', 'd8'],
 ])('blames a shelter only when the piece could capture there without it: %s %s %s', (fen, shelter, from, to, line = '') => {
   const draft = powered(fen, 'DeathTouch', shelter);
