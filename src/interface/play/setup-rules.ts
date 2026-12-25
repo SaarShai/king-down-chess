@@ -3,7 +3,7 @@
  * takes the seats and gives the next ones. Home (home-setup.ts) and New game (setup-table.ts) use the same rules.
  */
 import { PLAIN_KINGS, type KingChoice } from '../../rules/rules';
-import type { KingName, PowerName } from '../../rules/engine';
+import { KINGS, type KingName, type PowerName } from '../../rules/engine';
 import { DEAL_CARDS } from '../../match/setup';
 import { changeDraft, FAIR_BAND_CARDS, kingChoices, mvpOptions, shownKing, type NewGameDraft } from './new-game';
 import { hasCards, hasPowers, PLAY_CONFIG, typeOfFlags } from './saved';
@@ -26,6 +26,8 @@ const sideOf = (draft: NewGameDraft, own: boolean) => own ? draft.player : draft
 export const seatKing = (draft: NewGameDraft, own: boolean): KingName => draft.game.rules.kings[sideOf(draft, own)]?.king ?? PLAIN_KINGS[own ? 0 : 1];
 /** False: this king has no power that can join cards, and Cards is on. */
 export const canPlay = (draft: NewGameDraft, king: KingName): boolean => !hasCards(draft.setup) || kingChoices('both').some(choice => choice.king === king);
+/** The kings that turn Cards off when you choose them. */
+export const cardless = (draft: NewGameDraft): KingName[] => (Object.keys(KINGS) as KingName[]).filter(king => !canPlay(draft, king));
 /** A change of the draft that keeps both seats legal. */
 export const changeSeats = (seats: Seats, change: Parameters<typeof changeDraft>[1]): Seats =>
   ({ ...seats, draft: keepSeats(changeDraft(seats.draft, change), seats.friend, seats.plain, seats.botRandom) });

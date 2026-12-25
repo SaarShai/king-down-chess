@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createDraft, DEFAULT_OPTIONS, quickDraft, readOptions, type GameOptions } from './new-game';
 import type { GameType } from './saved';
-import { canPlay, homeSeats, pickKing, seatKing, setFeatures, standIn, type Seats } from './setup-rules';
+import { canPlay, cardless, homeSeats, pickKing, seatKing, setFeatures, standIn, type Seats } from './setup-rules';
 
 // The deals draw again until they fit, so the random numbers must change.
 const random = () => { let n = 7; return () => (n = n * 16807 % 2147483647) / 2147483647; };
@@ -62,6 +62,8 @@ it('Play starts exactly the match that Home shows, also from a stored choice', (
 it('refuses a king that cannot play with cards, and changes nothing', () => {
   const start = seats('cards');
   expect(canPlay(start.draft, 'Flame')).toBe(false); expect(pickKing(start, true, 'Flame')).toBeNull();
+  // The page of a king names them before the tap: each one of them, and nobody when Cards is off.
+  expect(cardless(start.draft)).toEqual(['Frost', 'Flame', 'Stratus']); expect(cardless(setFeatures(start, ['cards'], false).seats.draft)).toEqual([]);
   // He can play, but the choice of a king never turns Powers on.
   expect(canPlay(start.draft, 'Mud')).toBe(true); expect(pickKing(start, true, 'Mud')!.draft.setup).toBe('cards');
 });

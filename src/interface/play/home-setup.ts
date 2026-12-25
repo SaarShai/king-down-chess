@@ -20,9 +20,10 @@ import { levelPill } from './level-pill';
 import { changeDraft, customSetupEnabled, kingChoices, previewRules } from './new-game';
 import { powerMark } from './power-mark';
 import { hasCards, hasPowers, type Level } from './saved';
-import { canPlay, changeSeats, pickKing, seatKing, setFeatures, standIn, type Feature, type Seats } from './setup-rules';
+import { canPlay, cardless, changeSeats, pickKing, seatKing, setFeatures, standIn, type Feature, type Seats } from './setup-rules';
 import { clockWords, isSpeedPreset, speedAtZero, speedSentence, SPEED_PRESETS, SPEED_TIMES } from './solo-clock';
 import { kingLabel, panelText, text } from './texts';
+import { kingDisplayName } from '../../king-label';
 
 export type HomeChoice = 'own' | 'other' | 'clock';
 export interface HomeSetupHost {
@@ -51,7 +52,7 @@ export interface HomeSetup {
 const words = {
   you: 'You', bot: 'Bot', white: 'White', clock: 'Clock', done: 'Done', deal: 'The four cards', forCards: 'for cards',
   notWithCards: 'not with cards', once: 'Once per game.', uses: (n: number) => `${n} uses.`,
-  kingAlone: (king: string) => `The ${king} plays without cards.`, powerAlone: (power: string) => `${power} plays without cards.`,
+  kingAlone: (king: string) => `The ${king} plays without cards.`, kingsAlone: (kings: string[]) => `${kings.slice(0, -1).join(', ')} and ${kings.at(-1)} play without cards.`, powerAlone: (power: string) => `${power} plays without cards.`,
 };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;
@@ -173,10 +174,12 @@ export function homeSetup(host: HomeSetupHost): HomeSetup {
   }
 
   /* The page of a plate, and of the clock. */
-  let choice: HomeChoice | null = null, told = '', spare = false;
+  let choice: HomeChoice | null = null, told = '', spare = false, alone = '';
   function open(next: HomeChoice) {
     if (choice === next) return;
     choice = next; told = ''; spare = next !== 'clock' && hasPowers(draft().setup) && hasCards(draft().setup); rule.hidden = true;
+    // With Cards on the page says from the start who turns them off. The line stays while the page is open, so nothing moves.
+    alone = spare ? words.kingsAlone(cardless(draft()).map(kingDisplayName)) : '';
     host.opened(choice); update(); drawChoice();
     sound('tick', { volume: .4 }); pulse('light');
     (choiceBox.querySelector<HTMLElement>('[aria-pressed=true], [aria-checked=true]') ?? done).focus({ preventScroll: true });
@@ -235,12 +238,12 @@ export function homeSetup(host: HomeSetupHost): HomeSetup {
   function kings(own: boolean) {
     const now = draft(), cards = hasCards(now.setup), side = (own ? now.player : now.player ^ 1) as Color, here = now.game.rules.kings[side]!;
     const rules = previewRules(now.game.context.rules), legal = kingChoices(cards ? 'both' : 'powers');
-    // The newest wish wins: a king or a power that cannot join cards is chosen all the same, and Cards goes off with one line.
-    const choose = (king: KingName, power?: PowerName, alone = '') => {
+    // The newest wish wins: a king or a power that cannot join cards is chosen all the same, and Cards goes off. The page said so of the kings before; of a power one line says it.
+    const choose = (king: KingName, power?: PowerName, why = '') => {
       if (king === here.king && (!power || power === here.power)) { if (told) { told = ''; redraw(); } return; }
-      const next = pickKing(alone ? setFeatures(host.seats(), ['cards'], false).seats : host.seats(), own, king, power);
+      const next = pickKing(why ? setFeatures(host.seats(), ['cards'], false).seats : host.seats(), own, king, power);
       if (!next) return;
-      told = alone; host.change(next); update(); redraw(); status.textContent = alone;
+      told = power ? why : ''; host.change(next); update(); redraw(); status.textContent = why;
       sound('impact', { king, volume: .45 }); pulse('light');
     };
     const heads = el('div', 'home-heads'); heads.setAttribute('role', 'group'); heads.setAttribute('aria-label', own ? panelText.yourKing : panelText.botKing);
@@ -266,8 +269,7 @@ export function homeSetup(host: HomeSetupHost): HomeSetup {
     const says = (power: PowerName) => { const uses = usesAllowed(power, rules), rule = powerText(power, rules), line = sentence(own ? rule : theirPower(rule)); return uses ? `${uses === 1 ? words.once : words.uses(uses)} ${line}` : line; };
     const room = el('div', 'home-rule'), line = el('p', 'home-line', says(here.power)); line.setAttribute('role', 'status');
     room.dataset.longest = Object.values(KINGS).flat().map(says).reduce((a, b) => b.length > a.length ? b : a); room.append(line);
-    // With Cards on this line has its room from the start, so nothing moves when it speaks.
-    return [heads, ...spare ? [el('p', 'home-line home-told', told)] : [], powers, room];
+    return [heads, ...spare ? [el('p', 'home-line home-told', told || alone)] : [], powers, room];
   }
 
   function update() {
