@@ -64,6 +64,14 @@
    Words with a film sign speak about one thing: there the whole paper is that sign. */
 :root:not(#_#_#_#_#_#_) .play-game[data-says=words] > .match-scroll:not([data-open]) > .scroll-toggle { visibility: visible; &::before { visibility: hidden; } }
 :root:not(#_#_#_#_#_#_) .play-game[data-says=words] > .play-reader .play-clip::after { inset: -13px -12px calc(37px - var(--t-log-h)) calc(36px - var(--t-log-w)); }
+/* Against a person: your time alone is no sentence (data-time, main.ts). Your last move stays, and the time stands at the end of its line. */
+:root:not(#_#_#_#_#_#_) .play-game[data-time] > .play-reader .turn-clock { display: grid; column-gap: 6px; }
+:root:not(#_#_#_#_#_#_) .play-game[data-time][data-says=words] > .play-reader:has(.play-clip) .turn-clock { margin-inline-end: 30px; } /* the film sign has the corner */
+:root:not(#_#_#_#_#_#_) .play-game[data-time][data-says=scroll]:not([data-scroll-open], [data-looking]) {
+  & > .play-reader .turn-clock { visibility: visible; position: absolute; top: 50%; right: 36px; translate: 0 -50%; margin: 0; }
+  & > .match-scroll .scroll-mine { padding-inline-end: 148px; }
+  &[data-form=compact] > .match-scroll .scroll-mine { padding-inline-end: 116px; & > img { display: none; } }
+}
 .match-scroll[data-empty] { cursor: default; }
 .play-game[data-form=compact] :is(.match-scroll, .foe-scroll) { --rod: 6px; --say: min(1rem, 16px); --say-long: min(.88rem, 14px); }
 .play-game[data-form=compact] .match-scroll { --face-w: 38px; }
