@@ -125,6 +125,18 @@ it('opens a closed scroll with the arrow and goes one move back; the arrows then
   expect(host.home).toHaveBeenCalledOnce();
 });
 
+it('gives the focus to the other arrow at both ends, so the keyboard keeps its place', () => {
+  const { earlier, later, marked } = match([true, false, true]);
+  earlier.focus(); earlier.fire('click');
+  expect([marked(), page.activeElement]).toEqual(['2', earlier]);
+  earlier.fire('click');
+  expect([marked(), page.activeElement]).toEqual(['1', later]);
+  later.fire('click');
+  expect([marked(), page.activeElement]).toEqual(['2', later]);
+  later.fire('click');
+  expect([marked(), page.activeElement]).toEqual(['3', earlier]);
+});
+
 it('keeps the past open when the arrow reaches the first move and is off before its own press goes up', () => {
   const { earlier, scroll, marked } = match([true, false]);
   earlier.fire('click');

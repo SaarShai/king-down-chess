@@ -74,7 +74,9 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
     foe.toggleAttribute('data-new', !!theirs && theirs === seen[0]); root.toggleAttribute('data-new', !!last && last === seen[0]);
     mine.replaceChildren(...last ? line(last) : [node('span', 'scroll-none', 'Each move is written here')]); root.toggleAttribute('data-empty', !turns.length);
     number.textContent = index < 0 ? '' : `Move ${pairs.get(turns[index].step)}`;
+    const held = [older, newer].find(arrow => arrow === document.activeElement);
     older.disabled = index < 0 || index >= turns.length - 1; newer.disabled = index <= 0;
+    if (held?.disabled) (held === older ? newer : older).focus({ preventScroll: true }); // the end of the list: the keyboard keeps its place
     toggle.disabled = !turns.length; foe.disabled = stands || !turns.length || host.over(); replay.hidden = at !== null || !host.replay();
     foe.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-expanded', String(open));
     foe.setAttribute('aria-label', theirs ? `${said(theirs)}. All moves` : 'All moves');
