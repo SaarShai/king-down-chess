@@ -186,6 +186,8 @@ it.each(matchSizes)('gives each part of a match its own place at %s by %s', (w, 
     expect(hand.h > 0, name).toBe(setup === 'cards' || setup === 'both');
     expect(over(undo, end), name).toBe(false);
     if (hand.h && l.form === 'compact') expect(over(rival, cards), name).toBe(false); // his name ends where his cards begin
+    if (l.form === 'compact' && setup === 'powers') expect([t.power, guide].some(disc => over(disc, t.first)), `${name}: the first words stand under the discs`).toBe(false);
+    expect(t.first.h, `${name}: room for the first words`).toBeGreaterThanOrEqual(44);
     for (const box of [undo, end]) expect(inside(box, wait), name).toBe(true);
     for (const box of [menu, guide, undo, end]) expect(Math.min(box.w, box.h), `${name}: ${JSON.stringify(box)}`).toBeGreaterThanOrEqual(44);
     if (l.kind === 'rail') for (const [part, box] of mine) expect(box.x, `${name}: ${part}`).toBeGreaterThanOrEqual(l.boardX + l.board);

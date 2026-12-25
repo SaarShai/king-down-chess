@@ -50,4 +50,12 @@
     & .match-caption { font-size: 1rem; padding-inline: 0; word-spacing: calc(-1 * var(--t)); }
     & .match-controls:not([hidden]) { gap: calc(1 * var(--u)); }
   }
+  /* The smallest phones: three lines of words between the two rows of buttons. */
+  @media (max-width: 359px) and (max-height: 600px) and (orientation: portrait) {
+    & .match-replay { padding-block: calc(2 * var(--u)) calc(1 * var(--u)); }
+    & .match-replay-head { padding-bottom: calc(2 * var(--u)); }
+    & .crown-watch { top: calc(2 * var(--u)); }
+    & .match-verdict { margin-block: 0; }
+    & .match-slider { margin-block: calc(-2 * var(--u)); }
+  }
 }
