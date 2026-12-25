@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { way } from './fold';
 import { grey, holesOf, without } from './past';
 import { between, GROW, SHRINK } from './ways';
 
@@ -24,4 +25,12 @@ it('a panel grows out of the button and goes back into it, on whole art pixels',
   const boxes = [...GROW, ...SHRINK].map(part => between(button, page, part, 2));
   for (const box of boxes) for (const side of Object.values(box)) expect(side % 2).toBe(0);
   expect(boxes[0].left).toBeGreaterThan(boxes[3].left); expect(SHRINK.length).toBeLessThan(GROW.length);
+});
+it('the cards slide into the pile and out of it on whole art pixels, each step nearer to its place', () => {
+  const inHand = { x: 520, y: 700 }, inPile = { x: 48, y: 704 }, together = way(inHand, inPile, true, 1, 2), apart = way(inPile, inHand, false, 1, 2);
+  for (const { x, y } of [...together, ...apart]) expect([x % 1, y % 1].map(Math.abs)).toEqual([0, 0]);
+  // The first frame stands where the card was; each step after it is nearer. Going out, the last step goes a little too far and the page ends it.
+  expect([together[0], apart[0]]).toEqual([{ x: 236, y: -2 }, { x: -236, y: 2 }]);
+  for (const steps of [together, apart]) expect(steps.every(({ x }, i) => !i || Math.abs(x) < Math.abs(steps[i - 1].x))).toBe(true);
+  expect(Math.sign(apart.at(-1)!.x)).toBe(1); expect(together.length).toBeLessThan(apart.length);
 });

@@ -2,7 +2,7 @@
  * The scrolls of a match (play/scroll.ts) as things of parchment between two rods. The page holds the final state from the
  * first frame, and so does every touch area: only the drawn paper, its lower rod and a copy of the line move.
  */
-import { held, onTouch, pixel, poses, settle, still, unit } from './play';
+import { held, onTouch, pixel, settle, still, unit } from './play';
 import { STEP } from './times';
 
 /** How much of the way is shown in each step: out with a knock at the end, back in faster. */
@@ -37,7 +37,7 @@ const lineOf = (place: Element): Line => {
 const made = (css: string) => { const node = document.createElement('i'); node.className = css; node.setAttribute('aria-hidden', 'true'); return node; };
 
 export function watchScrolls(screen: HTMLElement): (looked: boolean) => void {
-  let seen: { mine: Line; foe: Line; gold: 'mine' | 'foe' | ''; open: boolean; last: number; tall: boolean; high: number } | undefined;
+  let seen: { mine: Line; foe: Line; gold: 'mine' | 'foe' | ''; open: boolean; last: number } | undefined;
   /** Copies that lie on a scroll while they move. The page builds its lines again at each update: they go back on it. */
   const laid = new Map<HTMLElement, HTMLElement>();
   const lay = (scroll: HTMLElement, node: HTMLElement) => { laid.set(node, scroll); scroll.insertBefore(node, scroll.querySelector(':scope > .scroll-rod:last-of-type')); return () => { laid.delete(node); node.remove(); }; };
@@ -64,37 +64,30 @@ export function watchScrolls(screen: HTMLElement): (looked: boolean) => void {
     const mine = screen.querySelector<HTMLElement>('.match-scroll'), foe = screen.querySelector<HTMLElement>('.foe-scroll'), line = mine?.querySelector<HTMLElement>('.scroll-mine');
     if (!mine || !foe || !line) return;
     for (const [node, scroll] of laid) if (node.parentNode !== scroll && scroll.isConnected) scroll.insertBefore(node, scroll.querySelector(':scope > .scroll-rod:last-of-type'));
-    const tall = screen.hasAttribute('data-stands'), rows = [...mine.querySelectorAll<HTMLElement>('.scroll-move')], last = rows.length ? Math.max(...rows.map(row => Number(row.dataset.step))) : -1;
-    const now = { mine: lineOf(line), foe: lineOf(foe), gold: (mine.hasAttribute('data-new') ? 'mine' : foe.hasAttribute('data-new') ? 'foe' : '') as 'mine' | 'foe' | '', open: mine.hasAttribute('data-open'), last, tall, high: mine.offsetHeight };
+    const rows = [...mine.querySelectorAll<HTMLElement>('.scroll-move')], last = rows.length ? Math.max(...rows.map(row => Number(row.dataset.step))) : -1;
+    const now = { mine: lineOf(line), foe: lineOf(foe), gold: (mine.hasAttribute('data-new') ? 'mine' : foe.hasAttribute('data-new') ? 'foe' : '') as 'mine' | 'foe' | '', open: mine.hasAttribute('data-open'), last };
     const was = seen; seen = now;
     if (!was || !pixel() || still() || !mine.offsetHeight) return;
-    const closed = parseFloat(screen.style.getPropertyValue('--t-shut')) || mine.offsetHeight, open = parseFloat(screen.style.getPropertyValue('--t-open')) || mine.offsetHeight;
-    if (now.open !== was.open && !tall) {
+    if (now.open !== was.open) {
+      // The lower rod runs from the edge of your scroll to the edge of the list, and back. Beside the board the list has its own place, over your king.
+      const at = (name: string) => parseFloat(screen.style.getPropertyValue(`--t-${name}`)) || 0, rods = 2 * (px(mine, '--rod') || 10), foot = at('list-y') + at('list-h'), meets = foot > at('log-y');
       if (now.open) {
-        roll(mine, closed, open);
+        roll(mine, meets ? Math.max(rods, at('log-y') + at('log-h') - mine.offsetTop) : rods, mine.offsetHeight);
         const hand = screen.querySelector('.play-own > .play-hand'); // the paper rolls over the cards: they go when it lies on them
-        if (hand) held(hand, OUT.map(() => ({ visibility: 'visible' })), { channel: 'under', beat: STEP });
-      } else roll(mine, open, closed);
+        if (hand && meets) held(hand, OUT.map(() => ({ visibility: 'visible' })), { channel: 'under', beat: STEP });
+      } else roll(mine, meets ? foot - at('log-y') : rods, mine.offsetHeight);
       return;
     }
     // The board shows another moment, or comes back from it: the lines follow it, and nothing new is written.
     if (looked || screen.hasAttribute('data-looking')) return;
     const newer = last > was.last;
     if (!newer) return;
-    if (tall && was.tall) {
-      if (now.high > was.high && was.high) roll(mine, was.high, now.high); // beside the board the paper gets one more line for each turn
-      const row = rows.find(button => Number(button.dataset.step) === last), log = row?.parentElement;
-      if (!row || !log) return;
-      if (foe.offsetHeight && now.foe.words !== was.foe.words) { if (was.foe.words) { feed(foe, foe, was.foe, now.foe); gold(foe, true); } else roll(foe, 2 * (px(foe, '--rod') || 10), foe.offsetHeight); }
-      const u = unit(), high = Math.round(row.offsetHeight / u), feeds = log.scrollHeight > log.clientHeight + 4 && getComputedStyle(row).gridColumnStart === '1';
-      for (const part of feeds ? rows : [row]) poses(part, [{ y: Math.round(high * .8), cut: [0, 0, part === row ? Math.round(high * .8) : 0, 0] }, { y: Math.round(high * .4), cut: [0, 0, part === row ? Math.round(high * .4) : 0, 0] }, { y: -1 }], { beat: STEP });
-      return;
-    }
-    if (tall || now.open) return;
+    if (now.open) return;
     if (now.foe.words !== was.foe.words && now.gold === 'foe') {
       if (was.foe.words) feed(foe, foe, was.foe, now.foe); else roll(foe, 2 * (px(foe, '--rod') || 10), foe.offsetHeight);
     }
-    if (now.mine.words !== was.mine.words && now.gold === 'mine') feed(mine, line, was.mine, now.mine);
+    // Other words lie on your scroll (oak/say.css): your new line waits under them.
+    if (now.mine.words !== was.mine.words && now.gold === 'mine' && screen.dataset.says !== 'words') feed(mine, line, was.mine, now.mine);
     if (now.gold !== was.gold) {
       if (now.gold && (now.gold === 'mine' || was.foe.words)) gold(now.gold === 'mine' ? mine : foe, true);
       if (was.gold) gold(was.gold === 'mine' ? mine : foe, false);
