@@ -104,7 +104,7 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, more: numbe
   const beside = broad && lead < 60, tight = !beside && logY - squares < 48, left = beside ? 116 : 0, disc = tight && power ? 52 : 0;
   // No wood for the clock over your scroll: it stands at its right end.
   const inline = tight && timed && logY - 25 < squares + 2, right = beside && (power || timed) ? 146 : disc + (inline ? 92 : 0);
-  const bustY = Math.max(boardY + drawn.letters * board, beside ? logY + plate - 108 : logY - 104), bustH = logY + (beside ? plate : 8) - bustY, listY = Math.min(logY, Math.max(squares + 6, waitY - gap - 230));
+  const bustY = Math.max(boardY + drawn.letters * board, beside ? logY + plate - 108 : logY - 104), bustH = logY + (beside ? plate : 8) - bustY, listY = Math.min(logY, Math.max(squares + (W <= 500 ? (drawn.letters - drawn.squares) * board + 2 : 6), waitY - gap - 230));
   const log = box(x + left, logY, w - left - right, plate), end = finishBoxes({ x, w, y: waitY, h: act }, line), round = tight || beside && timed && plate < 78;
   // The power is as high as a finger needs. In the lowest windows it gives up height, so it lies neither on the squares nor on the cards.
   const powerY = Math.max(squares + 2, round || beside && !timed ? logY + (plate - 46) / 2 : beside ? logY + plate - 46 : logY - 48), powerH = Math.min(46, (hand ? handY : waitY) - powerY);

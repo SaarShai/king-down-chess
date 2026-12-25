@@ -240,7 +240,7 @@ it('the result card puts the offer beside Rematch; each game end counts once', (
   expect(main).toContain("shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body, refit, fight && won ? 'Send' : undefined));");
   expect(main).toContain('if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce, body, refit));');
   expect(main).toContain('if (share) actions.append(share());');
-  expect(main).toContain("if (result.querySelector('.play-result-try'))");
+  expect(main).toContain("if (!table && result.querySelector('.play-result-try'))");
   expect(main).toMatch(/notePlayed\(setup\);/);
   // The first line reads the progress before this start changes it, and the first turn of the player ends it.
   expect(main.indexOf('matchNews(freshDraft')).toBeLessThan(main.indexOf('noteSetup(setup);'));

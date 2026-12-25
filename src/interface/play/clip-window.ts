@@ -1,0 +1,22 @@
+/** The small window of the Guide: one clip and one line about one piece, king or card. The whole page stays one press away. */
+import { button, closeX } from '../ui/kit.js';
+import { loadPage } from './page-wait';
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => { const node = document.createElement(tag); node.className = className; node.textContent = content; return node; };
+
+/** Null without a clip, or when its code does not load: then the page of the Guide opens instead. */
+export async function clipWindow(o: { entry: { id: string; name: string }; line: string; still(): boolean; here(): boolean; onClose(): void; onGuide(): void }): Promise<HTMLDialogElement | null> {
+  let box: HTMLElement | null = null;
+  const line = el('p', 'clip-line', o.line);
+  try {
+    const { clipBox } = await loadPage('guide', () => import('../clips/lesson'), o.here);
+    box = clipBox(o.entry, o.still, () => { box?.remove(); }, words => { line.textContent = words ?? o.line; });
+  } catch { return null; }
+  if (!box) return null;
+  const dialog = el('dialog', 'kd-dialog clip-window'), head = el('header', 'clip-head'), title = el('h2', '', o.entry.name);
+  title.id = 'clip-window-title'; title.tabIndex = -1; dialog.setAttribute('aria-labelledby', title.id);
+  head.append(title, closeX('Close', o.onClose));
+  const more = button('Full rules', { onPress: o.onGuide }); more.classList.add('clip-more');
+  dialog.append(head, box, line, more);
+  return dialog;
+}

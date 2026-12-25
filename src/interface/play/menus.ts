@@ -50,8 +50,8 @@ export interface Settings {
   crowd: boolean | undefined; setCrowd(on: boolean): void;
   currentBoardStyle?(): string;
   voices: boolean; setVoices(on: boolean): void;
-  /** Before End turn: red corners and a red line when you would lose a piece (warn.ts). Never against a person. */
-  danger: boolean; setDanger(on: boolean): void;
+  /** Before End turn: red corners and a red line when you would lose a piece (warn.ts). Never against a person: undefined, and its menu has no such switch. */
+  danger: boolean | undefined; setDanger(on: boolean): void;
   pieceView: string; coords: boolean; sound: boolean; vibration: boolean; motion: string;
   /** The think pause of Friendly and Focused (ai/pace.ts). Off by default. */
   thinkPause: boolean; setThinkPause(on: boolean): void;
@@ -82,12 +82,14 @@ function styleSetting(s: Settings, inGame: boolean) {
   });
 }
 const speeds = () => ['normal', 'fast', 'off'].map(value => ({ value, label: text[value as 'normal' | 'fast' | 'off'] }));
-function controls(s: Settings, inGame = false): HTMLElement[] {
+/** The five switches that stand open in the menu of a match. The others wait under "More settings". */
+const QUICK: readonly Setting[] = ['sound', 'music', 'voices', 'danger', 'motion'];
+function controls(s: Settings, inGame = false, quick?: boolean): HTMLElement[] {
   const all: Record<Setting, HTMLElement> = {
     board: styleSetting(s, inGame),
     pieces: changed(segmented(text.pieceView, [{ value: 'figures', label: text.figures }, { value: 'symbols', label: text.symbols }], s.pieceView, true), s.setPieceView),
     coords: switchSetting(text.coordinates, s.coords, s.setCoords),
-    danger: switchSetting('Danger marks', s.danger, s.setDanger),
+    danger: switchSetting('Danger marks', !!s.danger, s.setDanger),
     sound: switchSetting(text.sound, s.sound, s.setSound),
     music: switchSetting('Music', s.music, s.setMusic),
     crowd: switchSetting('Crowd', !!s.crowd, s.setCrowd),
@@ -96,13 +98,16 @@ function controls(s: Settings, inGame = false): HTMLElement[] {
     motion: changed(segmented(text.motion, speeds(), s.motion, true), s.setMotion),
     pause: switchSetting(text.thinkPause, s.thinkPause, s.setThinkPause),
   };
+  const show = (name: Setting) => !(name === 'crowd' && s.crowd === undefined || name === 'danger' && s.danger === undefined);
+  for (const name of SETTING_ORDER) all[name].dataset.setting = name;
+  if (quick) return QUICK.filter(show).map(name => all[name]);
   const appearance = el('section'), feel = el('section');
   const heading = inGame ? 'h4' : 'h3';
   appearance.append(el(heading, 'settings-heading', 'Appearance'));
   feel.append(el(heading, 'settings-heading', 'Sound & Motion'));
   for (const name of SETTING_ORDER) {
-    if (name === 'crowd' && s.crowd === undefined) continue;
-    const row = all[name]; row.dataset.setting = name;
+    if (!show(name) || quick === false && QUICK.includes(name)) continue;
+    const row = all[name];
     if (name === 'vibration' && !supportsVibration()) row.hidden = true;
     (name === 'board' || name === 'pieces' || name === 'coords' || name === 'danger' ? appearance : feel).append(row);
   }
@@ -200,31 +205,34 @@ export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose():
 export function gameMenu(s: Settings, o: {
   saveLine: string; onClose(): void; onHome(): void; showHome?: boolean; homeLabel?: string; onGuide?(): void; onNames?(): void; onHistory?(): void; onReplay?(): void;
   onResign(source: HTMLButtonElement): void; showResign?: boolean; onlineActions?: HTMLElement;
+  /** A match with its two scrolls: four plates, five switches, and the rest closed. */
+  table?: boolean; onNew?(): void;
 }): HTMLElement {
   const menu = el('div', 'game-menu'), head = el('header', 'menu-head');
   const title = el('h3', '', text.menu); title.id = 'game-menu-title'; title.tabIndex = -1;
   head.append(title, closeX('Close menu', o.onClose));
   const body = el('div', 'sheet-body'), exits = el('div', 'menu-exit');
   if (o.showHome !== false) exits.append(button(o.homeLabel ?? text.homeLabel, { onPress: o.onHome }));
+  if (o.onNew) exits.append(button('New match', { onPress: o.onNew }));
   if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }));
   if (o.onGuide) exits.append(button(text.guide, { icon: 'learn', onPress: o.onGuide }));
   if (o.onNames) exits.append(button('Piece names', { onPress: o.onNames }));
   if (o.onReplay) exits.append(button(text.replay, { onPress: o.onReplay }));
+  const resign: HTMLButtonElement = button(text.resign, { kind: 'danger', onPress: () => o.onResign(resign) });
+  resign.classList.add('menu-resign'); menu.toggleAttribute('data-table', !!o.table);
+  if (o.table && o.showResign !== false) exits.append(resign);
   if (exits.childElementCount) body.append(exits);
   if (o.saveLine) body.append(el('p', 'menu-note', o.saveLine));
   if (o.onlineActions?.childElementCount) body.append(o.onlineActions);
   const settings = el('details', 'menu-preferences');
-  const open = el('summary', '', text.settings);
+  if (o.table) { const quick = el('div', 'menu-settings menu-quick'); quick.append(...controls(s, true, true)); body.append(quick); }
+  const open = el('summary', '', o.table ? 'More settings' : text.settings);
   const rows = el('div', 'menu-settings');
-  rows.append(...controls(s, true));
+  rows.append(...controls(s, true, o.table ? false : undefined));
   settings.append(open, rows);
   settings.open = !body.childElementCount && o.showResign === false;
   body.append(settings);
-  if (o.showResign !== false) {
-    const resign: HTMLButtonElement = button(text.resign, { kind: 'danger', onPress: () => o.onResign(resign) });
-    resign.classList.add('menu-resign');
-    body.append(resign);
-  }
+  if (!o.table && o.showResign !== false) body.append(resign);
   menu.append(head, body);
   return menu;
 }

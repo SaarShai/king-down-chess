@@ -16,9 +16,9 @@ const at = (from: string, to: string) => (move: Move) => sqName(move.from) === f
 
 it('says a step, a capture and a promotion in plain words', () => {
   const { words } = told('4k3/P7/8/3p4/8/5N2/B7/4K3 w - - 0 1');
-  expect(words(at('f3', 'g5'))).toBe('Knight to g5');
+  expect(words(at('f3', 'g5'))).toBe('Knight f3 to g5');
   expect(words(at('a2', 'd5'))).toBe('Bishop captures Pawn');
-  expect(words(at('a7', 'a8'))).toMatch(/^Pawn to a8, now a (Queen|Rook|Bishop|Knight)$/);
+  expect(words(at('a7', 'a8'))).toMatch(/^Pawn a7 to a8, now a (Queen|Rook|Bishop|Knight)$/);
 });
 
 it('says what each new piece does: a shot, a chain, a push and a swap', () => {
@@ -42,7 +42,7 @@ it('names a power first, and the square or the piece that it touches', () => {
   expect(told(quiet, card('IceWall')).words(move => move.power === 'ward' && sqName(move.from) === 'a1')).toBe('Ice Wall on a1');
   expect(told(quiet, card('Firewall')).words(move => move.power === 'firewall')).toBe('Firewall');
   expect(told(quiet, card('Salvation')).words(move => move.power === 'salvation')).toMatch(/^Salvation: Queen back on [a-h]1$/);
-  expect(told(quiet, card('Leap')).words(move => move.power === 'leap')).toMatch(/^Leap: (Pawn|Knight|Rook|King) (to [a-h][1-8]|captures [A-Z][a-z]+)/);
+  expect(told(quiet, card('Leap')).words(move => move.power === 'leap')).toMatch(/^Leap: (Pawn|Knight|Rook|King) ([a-h][1-8] to [a-h][1-8]|captures [A-Z][a-z]+)/);
 });
 
 it('leaves no move of a released card or king power without its piece and its name', () => {

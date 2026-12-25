@@ -15,6 +15,7 @@ import './oak/top.css';
 import './oak/bottom.css';
 import './oak/result.css';
 import './oak/say.css';
+import './oak/menu.css';
 import './oak/clock.css';
 import '../../render/papercraft/Preview.css';
 import '../../render/papercraft/decree/reserve.css';
@@ -46,6 +47,7 @@ import { showGuides, turnGuides, type Guides } from './turn-guides';
 import { markWarning, turnWarning, warnsHere, type Warning } from './warn';
 import { foot, say } from './say';
 import { calmTurn, clipSign, fitWords } from './speech';
+import { clipWindow } from './clip-window';
 import { beastCount, lenderLine, lenderOf } from './turn-signs';
 import { reachMarks } from './attacks';
 import { boardGuide } from './board-guide';
@@ -439,6 +441,8 @@ let seatRings: [HTMLElement, HTMLElement];
 let turnClock: HTMLElement, turnClockTick = 0;
 /** The short words in the foot (say.ts), and what you would lose if you end the turn now. */
 let footLine: HTMLElement, danger: Warning | null = null;
+/** "New match" in the menu of a match: Home opens with the choices of the next one. The match waits there. */
+let setupNext = false;
 let staged = false, silentStage = false;
 const freezeArmed = () => draft.armed === 'freeze';
 
@@ -1271,6 +1275,7 @@ function home(newArmy = false) {
     root.replaceChildren(play.element, ...(old ? [old] : []));
   }
   if (enteringHome) { if (!shell.firstDraw) play.focus(); } else if (focused) (play.element.querySelector<HTMLElement>(focused) ?? homeSettingsButton())?.focus({ preventScroll: true });
+  if (setupNext) { setupNext = false; play.element.querySelector<HTMLElement>('.home-side-new')?.click(); }
   homePoll?.update();
   if (old) void screenChange(old, play.element, true).then(() => { old.remove(); oldBoard?.dispose(); }); else oldBoard?.dispose();
 }
@@ -3968,7 +3973,7 @@ function readerModel(looking?: number): ReaderModel {
     if (looking != null) describeSwap(parts.short, looking);
     if (enemy) m.title = (colorOf(code) ? 'Black ' : 'White ') + m.title;
     m.title += ' on ' + sqName(square!);
-    if (enemy && onTable()) { m.art = pieceImage(code); m.headTools = [clipSign(pieces[typeOf(code)].name, () => openGameGuide(cells[square!], { kind: 'piece', type: typeOf(code) }, square!))]; }
+    if (enemy && onTable()) { m.art = pieceImage(code); m.headTools = [clipSign(pieces[typeOf(code)].name, () => { void openClip(pieceTopic(code), cells[square!], square!); })]; }
     if (enemy && !onlineActive) parts.short.textContent = enemyRule(game.context, draft.position, square!, parts.short.textContent ?? '');
     m.secondary = [parts.short];
     return m;
@@ -4024,7 +4029,7 @@ function readerModel(looking?: number): ReaderModel {
     // A press that cannot work says why, under the name. The next press takes the words away.
     if (scroll && res !== active) { m.headTools = []; m.primary = notices.length ? notices : m.primary; }
     if (scroll) m.state = '';
-    if (onTable() && (res.subject.kind === 'card' || res.subject.kind === 'power')) { m.named = true; m.art = res.card == null ? (res.subject.kind === 'power' ? powerMark(res.subject.id, true) : undefined) : cardArt(res.side, res.card); m.headTools = [clipSign(res.name, () => openGameGuide(res.control, res.subject))]; }
+    if (onTable() && (res.subject.kind === 'card' || res.subject.kind === 'power')) { m.named = true; m.art = res.card == null ? (res.subject.kind === 'power' ? powerMark(res.subject.id, true) : undefined) : cardArt(res.side, res.card); m.headTools = [clipSign(res.name, () => { void openClip(res.subject, res.control); })]; }
   } else if (draft.length) {
     m.state ||= text.ready;
     const net = onlineActive ? people?.controller?.state() ?? onlineState : undefined, draw = net?.draw;
@@ -4063,7 +4068,7 @@ function readerModel(looking?: number): ReaderModel {
     else if (blocked && (!notice || notice === text.noMoves)) parts.short.textContent = why;
     else m.primary = [...notices, ...checks];
     m.secondary = [parts.short];
-    if (onTable()) { m.art = pieceImage(code); m.headTools = [clipSign(pieces[typeOf(code)].name, () => openGameGuide(cells[square!], { kind: 'piece', type: typeOf(code) }, square!))]; }
+    if (onTable()) { m.art = pieceImage(code); m.headTools = [clipSign(pieces[typeOf(code)].name, () => { void openClip(pieceTopic(code), cells[square!], square!); })]; }
   } else if (ended) {
     m.title = gauntletPrompt ? resultCause : 'Checkmate.'; // the checkmate hold, also when an online game has no draft; a result card has its own words
     if (gauntletPrompt && puzzleCheer) m.secondary = [line('play-instruction', puzzleCheer)]; // a solved Daily Puzzle: its explanation
@@ -4952,25 +4957,25 @@ function syncGameMenu(dialog: HTMLDialogElement, state?: PeopleState) {
   const menu = menuFor(state), body = dialog.querySelector<HTMLElement>('.sheet-body');
   if (!body) { dialog.append(menu); return; }
   const focus = document.activeElement;
-  const controls = ['.menu-exit', '.online-menu-actions', '.menu-resign'];
+  const controls = ['.menu-exit', '.online-menu-actions', '.sheet-body > .menu-resign'];
   for (const selector of controls) {
     const current = body.querySelector(selector), next = menu.querySelector(selector);
     if (current && next) current.replaceWith(next);
     else if (current) current.remove();
     else if (next && selector === '.menu-exit') body.prepend(next);
-    else if (next && selector === '.menu-resign') body.append(next);
-    else if (next) body.querySelector('.menu-preferences')?.before(next);
+    else if (next && selector.endsWith('.menu-resign')) body.append(next);
+    else if (next) body.querySelector('.menu-quick, .menu-preferences')?.before(next);
   }
   if (focus && !focus.isConnected) dialog.querySelector<HTMLElement>('.menu-head h3')?.focus({ preventScroll: true });
 }
 function menuFor(state?: PeopleState) {
-  const actions = el('div', 'online-menu-actions');
+  const actions = el('div', 'online-menu-actions'), table = onTable();
   const result = ended && detail.querySelector<HTMLElement>('.play-result');
   if (result) {
     const share = shareFor.get(result);
     actions.classList.toggle('menu-with-share', !!share);
     if (share) actions.append(share());
-    if (result.querySelector('.play-result-try')) {
+    if (!table && result.querySelector('.play-result-try')) {
       const another = button(text.newGame, { onPress: () => closeMenu(() => openNewGame(menuButton, { fromResult: true })) });
       another.setAttribute('aria-haspopup', 'dialog');
       actions.append(another);
@@ -4985,7 +4990,8 @@ function menuFor(state?: PeopleState) {
     if (people && state.view && safetyShown(state.view, people.guestGame === state.view.game_id)) actions.append(...playerSafety(people.safety, { game_id: state.view.game_id },
       () => { void people?.controller?.refresh(); }, closeMenu, menuButton, openPeopleLayer));
   }
-  return gameMenu(settings(), {
+  return gameMenu(onlineActive ? { ...settings(), danger: undefined } : settings(), {
+    table, onNew: table && !onlineActive ? () => closeMenu(() => { setupNext = true; home(true); }) : undefined,
     saveLine: !ended && !onlineActive && !gauntletActive ? writer.warning : '',
     onClose: () => closeMenu(),
     onHome: () => closeMenu(gauntletPrompt ? gauntletRun?.exit?.go ?? endGauntletAtHome : () => home(true)), homeLabel: gauntletRun?.exit?.label,
@@ -5063,6 +5069,21 @@ function placeGuide(dialog: HTMLDialogElement, board: Element) {
     window.removeEventListener('resize', place);
   }, { once: true });
   place();
+}
+/** The page of a piece. A king with a power has the page of that power. */
+function pieceTopic(code: number): LearnSubject {
+  const king = typeOf(code) === K ? game.context.rules.kings[colorOf(code)] : null;
+  return king ? { kind: 'power', id: king.power } : { kind: 'piece', type: typeOf(code) };
+}
+/** The play sign beside a name: one clip and one line. A look without clips opens the page of the Guide. */
+async function openClip(subject: LearnSubject, source: HTMLElement, square?: number) {
+  const page = screen, here = () => page === screen && page.isConnected && !document.querySelector('dialog[open]');
+  if (!here()) return;
+  const guide = () => openGameGuide(source, subject, square), entry = learningEntry(subject, game.context, undefined, player);
+  const id = subject.kind === 'piece' ? 'piece/' + LETTERS[subject.type] : `${subject.kind}/${subject.id}`;
+  const dialog = boardStyle !== 'pixel' ? null : await clipWindow({ entry: { id, name: entry.name }, line: entry.short, still: reducedMotion, here, onClose: closeGameDialog, onGuide: () => closeMenu(guide) });
+  if (!here()) return;
+  if (dialog) showGameDialog(dialog, undefined, source); else guide();
 }
 function openPuzzleGuide(type: number, source: HTMLElement) {
   if (gameDialog) return;
