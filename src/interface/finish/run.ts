@@ -79,7 +79,7 @@ export function mountFinish(initial: TryPieceDraft, host: Host) {
         return line ? [line, 'End turn or undo.'] : undefined;
       }
       if (square !== spot.square) return;
-      return miss ? [miss, spot.hint] : [spot.hint, 'Checkmate in one turn.'];
+      return [spot.hint, '']; // The goal and why a move was wrong stand on the paper.
     },
     turnDone(game: Game) {
       if (closed || board !== game) return false;
