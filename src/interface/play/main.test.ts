@@ -470,7 +470,7 @@ describe('a tap on an enemy with a piece selected', () => {
       refuse: vi.fn(), sideText: {}, learningEntry: () => ({ short: 'Its rule.' }), typeOf, colorOf, S, isDirect, sqName, PLAIN_KINGS,
       afterStage: vi.fn(), showChoice: vi.fn(), stage: vi.fn(), refusalForTap: () => 'Not there.', trySpotlight: null, gauntletRun: null,
       cue() {}, freezeArmed: () => false, update() {}, helpAvoid: () => [], enemyRule: (_c: unknown, _p: unknown, _s: number, short: string) => short,
-      onlineActive: false, announce: vi.fn(), nameOf: () => 'Enemy',
+      onlineActive: false, announce: vi.fn(), nameOf: () => 'Enemy', hitAgain: () => false,
     };
     bind(['tap'], scope);
     (scope as typeof scope & { tap(square: number): void }).tap(square);

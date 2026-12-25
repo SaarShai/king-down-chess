@@ -52,7 +52,7 @@ import { guidePage, closeGuidePanel, warmGuide } from './guide-host';
 import { button, closeX, icon, confirmDialog, errorState, liveRegion, setButtonState, targetChoice } from '../ui/kit.js';
 import { turnControls } from '../ui/turn-controls';
 import type { Board, Move, Pace, Position } from '../board-api';
-import type { PreparePieceDrag } from '../../render/tap';
+import { hitTwice, type PreparePieceDrag } from '../../render/tap';
 import { Game, Engine } from '../../game';
 import { inApp } from '../../platform';
 import { gameJSON, readSave } from '../../screen/save';
@@ -1721,7 +1721,11 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     return (square = cell ? Number(cell.dataset.square) : undefined) => {
       if (square == null || !boardBox.contains(target)) return;
       const code = draft.position.board[square];
-      if (code) openGameGuide(cells[square], { kind: 'piece', type: typeOf(code) }, square);
+      // A slow press on a marked piece is the capture (or the use of the armed card), not a question about that piece:
+      // a hand that cannot be quick could never capture anything.
+      const chosen = draft.chain ? draft.previewMove!.from : selected;
+      if (chosen != null ? draft.targets(chosen).includes(square) : draft.armed && draft.options(square).length) { moveCursor(square); tap(square); }
+      else if (code) openGameGuide(cells[square], { kind: 'piece', type: typeOf(code) }, square);
       // An empty square has nothing to read: a slow press there is a move.
       else { moveCursor(square); tap(square); }
     };
@@ -2266,6 +2270,8 @@ const preparePieceDrag: PreparePieceDrag = from => {
       if (to == null || !targets.includes(to)) preview?.back(cells[from].getBoundingClientRect()); else preview?.land();
       if (to != null && targets.includes(to)) { dropping = true; try { tap(to, false); } finally { dropping = false; } return; }
       selected = prior.selected; inspected = prior.inspected;
+      // Let go on its own square: the finger only slid, and it meant this piece. A piece that was chosen before stays chosen.
+      if (to === from && prior.selected !== source && !draft.chain) { tap(from); return; }
       drawMarks();
     },
   };
@@ -2330,7 +2336,10 @@ function makeFinder() {
     },
   });
 }
+/** A finger that hits twice chose its piece once; it did not drop it again. */
+const hitAgain = hitTwice();
 function tap(square: number, deliberate = true) {
+  if (hitAgain(square)) return;
   const ownTurn = deliberate && !thinking && !ended && !playingAction;
   if (ended && gauntletPrompt) return;
   if (fault === 'art' || saveBlocked()) return; // a fault waits for recovery
