@@ -39,9 +39,11 @@ try {
         const box = selector => game.querySelector(selector).getBoundingClientRect();
         // A waiting End turn stands pressed into the wood (oak/menus.css, --press). Its place is the box without that travel.
         const place = selector => box(selector).y - (parseFloat(getComputedStyle(game.querySelector(selector)).translate.split(' ')[1]) || 0);
-        const footer = box('.play-turn'), slip = box('.play-turn-slip');
-        const guide = box('.play-turn-buttons .play-book');
+        const footer = box('.play-turn');
+        const guide = box('.play-own .play-book');
         const armed = !!game.querySelector('.play-turn-slip:not([hidden]) .play-cancel-armed');
+        // On the table the slip is an empty sheet over the whole screen that takes no press: only Cancel stands on it, and the reader has the words.
+        const slip = !game.dataset.tray ? box('.play-turn-slip') : armed ? box('.play-cancel-armed') : new DOMRect();
         const endButton = armed ? '.play-cancel-armed' : '.play-turn-buttons > button:last-child', end = box(endButton);
         // A control that the tray has put away (hidden or faded out) is not a target.
         const actions = [...game.querySelectorAll('.play-turn-buttons > button, .play-cancel-armed')]
@@ -61,7 +63,7 @@ try {
         const covers = [...new Set(hits.filter((hit, i) => !cards[i].contains(hit)).map(hit => hit ? hit.tagName + '.' + hit.className : 'none'))];
         const overlap = r => Math.max(0, Math.min(r.right, slip.right) - Math.max(r.left, slip.left)) *
           Math.max(0, Math.min(r.bottom, slip.bottom) - Math.max(r.top, slip.top));
-        return { tray: game.dataset.tray ?? '', guide: place('.play-turn-buttons .play-book'), end: place(endButton), armed, page: !!game.querySelector('.spell-page'), turnPage: !!game.querySelector('.turn-page'), guideOverlap: overlap(guide),
+        return { tray: game.dataset.tray ?? '', guide: place('.play-own .play-book'), end: place(endButton), armed, page: !!game.querySelector('.spell-page'), turnPage: !!game.querySelector('.turn-page'), guideOverlap: overlap(guide),
           actions: actions.length, actionWidth: Math.min(guide.width, end.width, ...actions.map(r => r.width)),
           actionHeight: Math.min(guide.height, end.height, ...actions.map(r => r.height)),
           actionBottom: Math.max(...actions.map(r => r.bottom)), board: box('.play-board').width,
@@ -81,16 +83,18 @@ try {
       assert.equal(sample.cards, 4, at);
       assert.equal(sample.overlap, 0, at + ' slip/card or title intersection in square pixels');
       // When no step is left, the turn page lies over the locked hand (turn-page.ts); every other state keeps each card tappable.
-      assert.equal(sample.hitTitles, sample.turnPage ? 0 : 4, at + ' tappable card titles (covered by ' + sample.covers.join(', ') + ')');
+      // A move that waits for End turn puts the hand of the tray to rest (oak/tray.css, data-tray=seal): it takes no press until Undo.
+      assert.equal(sample.hitTitles, sample.turnPage || sample.tray === 'seal' ? 0 : 4, at + ' tappable card titles (covered by ' + sample.covers.join(', ') + ')');
       assert.equal(sample.overflow, 0, at + ' horizontal overflow');
-      // The tray (oak/tray.css) has no slip row: the hand, or End turn, fills it, and Cancel stands beside the Guide disc.
+      // The tray (oak/tray.css) has no slip row: the hand, or End turn, fills it, and Cancel stands in the place of Undo.
       if (!sample.tray) {
         assert.equal(sample.reserved, 46, at + ' permanent 44px slip row and 2px gap');
         assert.ok(sample.cardGap >= 2, at + ' clearance above the slip row');
       }
       const target = sample.tray ? 44 : 48; // the Guide disc of the tray is 44 px round
       assert.ok(sample.actionWidth >= target && sample.actionHeight >= target && sample.actionBottom <= height, at + ' action targets');
-      if (width === 320) assert.equal(sample.board, 304, at + ' board width');
+      // The tray gives the rival's cards and the scroll of the match their own rows: at 320 x 568 the board keeps 286 px.
+      if (width === 320) assert.equal(sample.board, sample.tray ? 286 : 304, at + ' board width');
       // A card that cannot be used now opens as a page with Close in the place of End turn.
       assert.equal(sample.armed, state === 'Freeze' || state === 'Flight' || (state === 'Burn' && sample.page), at + ' Cancel or Close replaces End turn for a card');
       assert.equal(sample.guideOverlap, 0, at + ' Guide remains clear');
@@ -117,7 +121,7 @@ try {
     await screen.locator('.play-square[aria-selected="true"][aria-label^="e2 "]').waitFor();
     await measure('piece selected');
     await square('e4').click();
-    await screen.locator('.play-reader').filter({ hasText: /e2.*e4/ }).waitFor();
+    await screen.locator('.play-reader').filter({ hasText: /e2.*e4|to e4/ }).waitFor({ state: 'attached' }); // End turn stands in its place on the table
     await slip.waitFor({ state: 'hidden' });
     assert.equal(await screen.getAttribute('data-state'), 'draft');
     assert.ok(await buttons.getByRole('button', { name: 'End turn', exact: true }).isEnabled());

@@ -39,9 +39,13 @@ const knight = { control: '.play-square[data-square="6"]' };
 const resume = { control: '.home-resume[data-saved="computer"]' };
 // By its place: with no saved game the control's name also says the Bot and who starts.
 const NEW_GAME = { control: '.home-hero-new, .home-side-new' };
-// The Guide opens from Home. A section or entry change draws a new book; the
+// One fold of New game holds the clock, the powers, the cards and More options.
+const FOLD = { control: '.setup-options:not([open]) > summary' };
+// The state line of a turn with cards.
+const TURN = 'Move or play a card';
+// Learn on Home has a door to each section of the Guide. A section or entry change draws a new book; the
 // old one leaves with .shell-departing.
-const FIELD_GUIDE = [text.guide], BOOK = '.field-guide:not(.shell-departing)';
+const LEARN = { control: '.home-learn' }, BOOK = '.field-guide:not(.shell-departing)';
 const ROW_0 = '00000000-0000-4000-8000-0000000000a0', ROW_A = '00000000-0000-4000-8000-0000000000a1', ROW_B = '00000000-0000-4000-8000-0000000000a2', ROW_C = '00000000-0000-4000-8000-0000000000a3', ROW_D = '00000000-0000-4000-8000-0000000000a4';
 // Ticket 17: a claim game (the friend's time is up), a result that the friend won, and a "Their move" game.
 const RESULT_GAMES = {
@@ -66,7 +70,7 @@ const SCENES: Record<string, Scene> = {
   // The opponent takes a pawn, and it is your turn.
   'online-captured': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', fen: 'rnbqkbnr/ppp1pppp/8/8/4p3/P7/1PPP1PPP/RNBQKBNR w - - 0 3 lP',
     history: { initial_fen: START, actions: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] } },
-    ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-opp .opponent-clock:not(:empty)' },
+    ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-reader .turn-clock' },
   'solo-result': { save: SOLO, steps: [resume, text.menu, text.resign, text.resign], ready: '.play-result' },
   // The Rook mates on the back rank (a3-a8); the King takes the last pawn (a1xb2): insufficient material.
   'solo-win': { save: { ...SOLO, back: '', fen: '7k/6pp/8/8/8/R7/8/6MK w - - 0 1', moves: [] },
@@ -74,35 +78,35 @@ const SCENES: Record<string, Scene> = {
   'solo-draw': { save: { ...SOLO, back: '', fen: 'k7/8/8/8/8/8/1p6/K7 w - - 0 1', moves: [] },
     steps: [resume, { control: '.play-square[data-square="0"]' }, { control: '.play-square[data-square="9"]' }, text.finish], ready: '.play-result' },
   'solo-turn': { save: SOLO_BOTH, steps: [resume],
-    ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: text.ready },
+    ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: TURN },
   'solo-pawns': { save: { ...SOLO, rules: rulesOf('powers',
       [{ king: 'Shadow', power: 'Darkness' }, { king: 'Mud', power: 'March' }], [[], []]) },
     steps: [resume], ready: `${BOARD}[data-state="ready"] .play-book` },
   'solo-long-hand': { save: LONG_HAND, steps: [resume],
-    ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: text.ready },
+    ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: TURN },
   // The Bot takes a pawn.
   'solo-captured': { save: { ...SOLO_BOTH, moves: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] }, steps: [resume],
-    ready: `${WITH_HAND}[data-state="ready"] .play-reader .play-title`, readyText: text.ready },
+    ready: `${WITH_HAND}[data-state="ready"] .play-reader .play-title`, readyText: TURN },
   'online-your-move': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', engine_fingerprint: PAGE_ENGINE },
-    ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-opp .opponent-clock:not(:empty)' },
-  'online-their-move': { online: THEIR_MOVE, ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-opp .opponent-clock:not(:empty)' },
+    ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-reader .turn-clock' },
+  'online-their-move': { online: THEIR_MOVE, ready: '.play-game[data-online]:has(.play-hand > .play-card:nth-child(4):last-child) .match-scroll' },
   // You wait, and another game waits for you.
   'online-next-game': { online: THEIR_MOVE, games: { [ROW_A]: { ...THEIR_MOVE, game_id: ROW_A, turn: 0, action: 'ready', opponent: { ...THEIR_MOVE.opponent, handle: 'midnight-rook-42' } } },
     ready: '.play-next-game:not([hidden])' },
   'solo-piece-reader': { save: SOLO_BOTH, steps: [resume, knight],
     ready: `${WITH_HAND} .play-reader:has(.learn-short) .play-title`, readyText: 'Knight' },
   'solo-card-reader': { save: SOLO_BOTH, steps: [resume, { control: '.play-hand .play-card:first-child' }],
-    ready: `${WITH_HAND}[data-armed="ward"] .play-reader .play-title`, readyText: 'Ice Wall' },
+    ready: `${WITH_HAND}[data-armed="ward"] .play-reader .play-detail`, readyText: 'Protect a piece, not the king; a push still works.' },
   'solo-staged': { save: SOLO_BOTH, steps: [resume, knight, { control: '.play-square[data-square="21"]' }],
     ready: `${WITH_HAND}[data-state="draft"] .play-turn:has(button:first-child:not([aria-disabled="true"]):not([data-mode="replay"])) [data-turn-state="ready"]`,
     readyText: text.finish },
   'solo-power-armed': { save: SOLO_POWERS, steps: [resume, { control: '.play-own .play-power' }],
-    ready: `${BOARD}[data-armed="freeze"] .play-reader .play-title`, readyText: 'Stop an enemy (no king) for one turn. It still gives check.' },
+    ready: `${BOARD}[data-armed="freeze"] .play-reader .play-detail`, readyText: 'Stop an enemy (no king) for one turn. It still gives check.' },
   'menu': { save: SOLO, steps: [resume, text.menu], ready: 'dialog.game-menu-dialog[open]' },
   // Play on a fresh Home opens New Game (owner, 2026-12-04). A guest with a saved game has only the Continue card.
   'new-game': { steps: [NEW_GAME], ready: 'dialog.new-game-panel[open]' },
   'setup-powers': { steps: [NEW_GAME, { control: '[data-focus=king]' }], ready: '.setup-overlay:not([hidden]) [data-choice="king"]' },
-  'setup-cards': { steps: [NEW_GAME, { control: '.setup-feature-edit' }], ready: '.setup-overlay:not([hidden]) [data-choice="cards"]' },
+  'setup-cards': { steps: [NEW_GAME, FOLD, { control: '.setup-feature-edit' }], ready: '.setup-overlay:not([hidden]) [data-choice="cards"]' },
   'home-signed-out': { ready: '.play-home[data-state="new"] .home-settings-btn' },
   'home-saved': { save: SOLO, ready: '.play-home[data-state="saved"] .home-resume[data-saved="computer"]' },
   // Signed in, with person games: each running game is a card in one strip (owner, 2026-12-04); long names in the cards.
@@ -124,17 +128,17 @@ const SCENES: Record<string, Scene> = {
   // The same games with no saved computer game: the claim game is the first card of the strip, and its status has two parts.
   'home-claim': { games: RESULT_GAMES, invitations: [INVITATION],
     ready: `.play-home:has(.home-invite-row):has(.home-game-row[data-game="${ROW_D}"]) .home-resume[data-game] .home-state strong > .text-part` },
-  'setup-more': { steps: [NEW_GAME, panelText.more], ready: '.setup-overlay:not([hidden]) [data-choice="more"]' },
-  'setup-piece-pool': { steps: [NEW_GAME, panelText.more, panelText.pool],
+  'setup-more': { steps: [NEW_GAME, FOLD, panelText.more], ready: '.setup-overlay:not([hidden]) [data-choice="more"]' },
+  'setup-piece-pool': { steps: [NEW_GAME, FOLD, panelText.more, panelText.pool],
     ready: '.setup-overlay:not([hidden]) .pool-list .pool-row' },
-  'setup-friend': { steps: [NEW_GAME, 'Friend'], ready: 'dialog.new-game-panel[open] .setup-friend-foot:not([hidden])' },
+  'setup-friend': { steps: ['Play a friend'], ready: 'dialog.new-game-panel[open] .setup-friend-foot:not([hidden])' },
   // Home has its own "Sign in", so this step names the one in Settings.
   'sign-in-home': { steps: [text.settingsLabel, { control: '.settings-account [aria-haspopup="dialog"]' }], ready: 'dialog.account-sign-in:modal .people-ways button:nth-child(2)' },
   // The three sections of the Guide. New pieces and The six Kings show an entry; Live cards shows the list first.
-  'guide-pieces': { steps: FIELD_GUIDE, ready: `${BOOK} .fg-rail[data-section="piece"] ~ .fg-folio .fg-demo` },
-  'guide-cards': { steps: [...FIELD_GUIDE, 'Cards'], ready: `${BOOK} .fg-spread[data-card="list"] .fg-rail[data-section="card"]` },
-  'guide-kings': { steps: [...FIELD_GUIDE, 'Kings'], ready: `${BOOK} .fg-rail[data-section="power"] ~ .fg-folio .fg-king` },
-  'guide-card-detail': { steps: [...FIELD_GUIDE, 'Cards', { control: `${BOOK} .fg-rail[data-section="card"] button` }],
+  'guide-pieces': { steps: [LEARN, 'Pieces'], ready: `${BOOK} .fg-rail[data-section="piece"] ~ .fg-folio` },
+  'guide-cards': { steps: [LEARN, 'Cards'], ready: `${BOOK} .fg-spread[data-card="list"] .fg-rail[data-section="card"]` },
+  'guide-kings': { steps: [LEARN, 'Kings'], ready: `${BOOK} .fg-rail[data-section="power"] ~ .fg-folio` },
+  'guide-card-detail': { steps: [LEARN, 'Cards', { control: `${BOOK} .fg-rail[data-section="card"] button` }],
     ready: `${BOOK} .fg-spread[data-card="detail"] .fg-card-head h2` },
   'settings': { steps: [text.settingsLabel], ready: 'dialog.settings-sheet[open] .settings-account [aria-haspopup="dialog"]' },
 };

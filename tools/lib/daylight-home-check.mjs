@@ -85,13 +85,13 @@ export async function checkDaylightSetup(browser, origin) {
     assert.equal(await shadow.getAttribute('src'), unknown);
     await page.keyboard.press('Escape');
     // A king with a power turns Powers on, and the line under the kings says so.
-    assert.match(await setup.locator('.king-change').innerText(), /^Your Frost King needs Powers, so Powers are on\. /);
+    assert.match(await setup.locator('.king-change').innerText(), /^The Frost King needs Powers, so Powers are on\.$/);
     await openOptions(setup, 'Powers');
     assert.equal(await setup.getByRole('switch', { name: 'Powers', exact: true }).getAttribute('aria-checked'), 'true');
     // The Cards box opens the card pool; the popup switch turns cards on.
     await setup.getByRole('button', { name: 'Edit cards', exact: true }).click();
     await setup.locator('[data-focus="cards-sheet-switch"]').click();
-    assert.match(await setup.locator('.king-change').innerText(), /Spirit King · Mercy replaces Frost King · Freeze/);
+    assert.match(await setup.locator('.king-change').innerText(), /^The Frost King cannot use cards\. You play as the Spirit King\.$/);
     assert.equal(await setup.locator('.panel-card').count(), 21);
     const freeze = setup.getByRole('button', { name: 'Freeze', exact: true });
     assert.equal(await freeze.getAttribute('aria-pressed'), 'true');

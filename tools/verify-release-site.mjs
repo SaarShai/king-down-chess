@@ -1,5 +1,5 @@
 import { env, shot, trapErrors, assertNoErrors } from './lib/checks.mjs';
-import { releaseContext, releaseDriver, releaseEngines, releaseRequestFailures, withReleaseSite } from './lib/release-browser.mjs';
+import { releaseContext, releaseDriver, releaseEngines, releaseRequestFailures, resizeNotice, withReleaseSite } from './lib/release-browser.mjs';
 
 const [address, pictures] = process.argv.slice(2);
 if (pictures) process.env.PLAYABLE_OUT = pictures;
@@ -18,7 +18,7 @@ await withReleaseSite(origin, async url => {
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
       page.setDefaultNavigationTimeout(20_000);
-      const errors = trapErrors(page);
+      const errors = trapErrors(page, touch ? resizeNotice : []); // the phone run is WebKit
       const bad = releaseRequestFailures(page);
       const driver = releaseDriver(page, url, touch);
       const ok = (point, pass, detail) => check(`${device} ${point}`, pass, detail);
@@ -38,7 +38,7 @@ await withReleaseSite(origin, async url => {
         await picture('2-signin');
         ok('Not now returns to Settings', await driver.closeSignIn());
         await driver.closeSettings();
-        ok('Guide opens from Home with three sections', await driver.openGuide());
+        ok('Guide opens from Learn with four sections', await driver.openGuide());
         for (const tab of driver.guideTabs) ok(`Guide section ${tab}`, await driver.selectGuideTab(tab));
         await picture('4-guide');
         await driver.backToHome();

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
+import { assertNoErrors, env, launch, shot, STEP, trapErrors } from './lib/checks.mjs';
 import { releaseDriver, text } from './lib/release-browser.mjs';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const { outputFiles: [bundle] } = await build({ stdin: { resolveDir: repo, contents: `export { POWERS_BALANCED } from './src/rules/rules.ts';` }, bundle: true, platform: 'node', format: 'esm', write: false });
@@ -53,6 +53,7 @@ try {
       staged.push(now.moves.at(-1));
       await page.getByRole('button', { name: text.undo, exact: true }).click();
       assert.equal((await lastSaved(page)).staged, 0, `${label}: Undo removes the step`);
+      await page.waitForTimeout(300 * STEP); // the board takes the step back for about 0.24 s: no finger is back on it before that
     }
     assert.equal(staged[0], staged[1], 'Sky Lift: both tap orders store one action');
     assert.equal(staged[2], staged[3], 'Mirror as Sky Lift: both tap orders store one action');

@@ -11,13 +11,13 @@ export function cutText() {
     if (!lines.length) continue;
     for (let node = host; node && node !== document.body; node = node.parentElement) {
       const style = getComputedStyle(node), edge = node.getBoundingClientRect();
-      if (edge.width <= 2 && edge.height <= 2 && style.clipPath === 'inset(50%)') continue textNodes;
+      if (style.clipPath === 'inset(50%)') continue textNodes; // nothing of it is on the screen: words for a screen reader
       if (edge.width <= 2 || edge.height <= 2) break; // a text for screen readers only
       if (/auto|scroll/.test(style.overflowX + style.overflowY)) { lines = [edge]; continue; }
       // A scroll shows a long turn in two lines at most; the button's name holds it in full.
       if (node.matches('.scroll-words')) { lines = [edge]; continue; }
-      // A Home game row and the "Next game" button cut a long name on one line with "…" on purpose; the row text and the button's name hold it in full.
-      if (node.matches('.home-game-row > strong, .next-name') && style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap') { lines = [edge]; continue; }
+      // A Home game row, the "Next game" button and the head of a match cut a long name on one line with "…" on purpose; the row text, the button's name and the last action hold it in full.
+      if (node.matches('.home-game-row > strong, .next-name, .play-opponent-name') && style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap') { lines = [edge]; continue; }
       // A box that draws an ellipsis cuts its text at the first part of a pixel.
       const slack = style.textOverflow === 'ellipsis' ? .05 : 1;
       if (/hidden|clip/.test(style.overflowX + style.overflowY) && lines.some(box => box.left < edge.left - slack || box.right > edge.right + slack || box.top < edge.top - 1 || box.bottom > edge.bottom + 1)) { out.push(`text "${words.slice(0, 40)}" is cut by ${name(node)}`); break; }

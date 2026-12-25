@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium, webkit } from 'playwright';
-import { answerCheckHost, CHECK_SITE_ENV } from './checks.mjs';
+import { answerCheckHost, CHECK_SITE_ENV, sheetRests } from './checks.mjs';
 import previewOrigin from '../release/preview-host.json' with { type: 'json' };
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
@@ -80,6 +80,9 @@ export async function releaseContext(browser, url, options) {
   return context;
 }
 
+/** WebKit reports an observer that resizes again in the same frame as a page error. */
+export const resizeNotice = [{ pattern: /^ResizeObserver loop completed with undelivered notifications\.?$/, reason: 'A notice, not a fault: entry.ts leaves it out of the error reports too' }];
+
 export function releaseRequestFailures(page) {
   const bad = [];
   page.on('requestfailed', request => {
@@ -98,10 +101,10 @@ export function releaseRequestFailures(page) {
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
-const guideSections = ['Pieces', 'Kings', 'Cards'];
+const guideSections = ['Pieces', 'Kings', 'Cards', 'Match'];
 
 export function releaseDriver(page, url, touch = false) {
-  const action = locator => touch ? locator.tap() : locator.click();
+  const action = async locator => { await sheetRests(page); await (touch ? locator.tap() : locator.click()); };
   const setup = dialog(page, text.newGame);
   const moreOptions = dialog(page, panelText.more);
   const pool = moreOptions.getByText(panelText.poolLock, { exact: true });
@@ -119,6 +122,11 @@ export function releaseDriver(page, url, touch = false) {
   const guide = page.locator('.field-guide:not(.shell-departing)');
   const sections = guide.getByRole('toolbar', { name: 'Guide sections', exact: true });
   const guideSection = name => button(sections, name);
+  // One fold holds the clock, the powers, the cards and More options of a game against the Bot.
+  const unfoldSetup = async () => {
+    const options = setup.locator('.setup-options:not([open]) > summary');
+    if (await options.isVisible()) await action(options);
+  };
 
   return {
     async openHome() {
@@ -133,7 +141,7 @@ export function releaseDriver(page, url, touch = false) {
     async redesignedHome() {
       await play.waitFor();
       return !await page.locator('.shell-nav').count() && !await button(home, 'Gauntlet').count() &&
-        (await Promise.all([/^New game\b/, 'Play a friend', 'Daily Puzzles', /^Learn\b/, text.guide, text.settingsLabel]
+        (await Promise.all([/^New game\b/, 'Play a friend', 'Daily Puzzles', /^Learn\b/, text.settingsLabel]
           .map(name => button(home, name).isVisible()))).every(Boolean);
     },
     async openSignIn() {
@@ -160,8 +168,10 @@ export function releaseDriver(page, url, touch = false) {
       await settingsSheet.waitFor({ state: 'hidden' });
       await waitHome();
     },
+    // Learn holds the way from Home to the Guide: one button for each section.
     async openGuide() {
-      await action(button(home, text.guide));
+      await action(button(home, /^Learn\b/));
+      await action(button(page.getByRole('dialog'), guideSections[0]));
       await guideSection(guideSections[0]).waitFor();
       return (await sections.getByRole('button').allTextContents()).join() === guideSections.join() &&
         await guideSection(guideSections[0]).getAttribute('aria-current') === 'page';
@@ -180,9 +190,10 @@ export function releaseDriver(page, url, touch = false) {
       return await button(setup, panelText.inviteLink).isVisible() && await button(setup, panelText.byName).isVisible() &&
         !/Choose cards|shared cards|No powers|In pool/i.test(await setup.innerText());
     },
-    async openMoreOptions() { await action(button(setup, panelText.more)); await moreOptions.waitFor(); },
+    async openMoreOptions() { await unfoldSetup(); await action(button(setup, panelText.more)); await moreOptions.waitFor(); },
     async sendInviteLink() { await action(button(setup.or(moreOptions), panelText.inviteLink)); await friendSignIn.waitFor(); return true; },
     async closeFriendSignIn() {
+      await page.waitForTimeout(520); // the sheet opens under the finger: until then a press is a double tap (play/double-hit.ts)
       await action(button(friendSignIn, signInText.notNow));
       await friendSignIn.waitFor({ state: 'hidden' });
       await setup.or(moreOptions).waitFor();
@@ -212,9 +223,7 @@ export function releaseDriver(page, url, touch = false) {
     },
     async openSoloSetup() {
       await action(newGame); await setup.waitFor();
-      // One fold holds the clock, the powers and the cards of a game against the Bot.
-      const options = setup.locator('.setup-options:not([open]) > summary');
-      if (await options.isVisible()) await action(options);
+      await unfoldSetup();
       // The first-visit control of a game with a friend reveals Powers and Cards.
       const more = setup.locator('[data-focus="fold"]');
       if (await more.count()) await action(more);

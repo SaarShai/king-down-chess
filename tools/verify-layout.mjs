@@ -101,7 +101,9 @@ try {
         });
         check(drift < 1, `${width}×${height}: the title and the reason share one middle`);
       }
-      for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
+      // Share stands beside the plate of the result, at the height of the plate: it can pass the top of the card, never the edge of the screen.
+      const screen = { top: 0, left: 0, right: width, bottom: height };
+      for (const part of layout.parts) check(part.visible && inside(part.box, part.label === 'Share' ? screen : layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
       const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
       // This first win offers king powers, and New game is always there (the match screen of 25 December).
       assert.deepEqual(names, ['Share', 'Rematch', 'Home', 'Review game', 'Try king powers', 'New game'], `${width}×${height} first win`);

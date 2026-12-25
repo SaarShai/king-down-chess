@@ -67,6 +67,23 @@ it('gives up the reason last, for the plain words, and brings it back when there
   expect([cause.textContent, card.dataset.fit]).toEqual([cause.dataset.full, '']);
 });
 
+it('the line of a rematch stands behind the reason when the buttons have no room, and has its own row again when they do', () => {
+  const cause = { textContent: 'You resigned.', dataset: { full: 'You resigned. The Archer shot your Queen on move 17.', plain: 'You resigned.' } as Record<string, string> };
+  const offer = { hidden: false, dataset: { short: 'Ada offers a rematch.' } };
+  let bottom = 640;
+  const row = { getBoundingClientRect: () => ({ bottom: 680 - (cause.textContent === cause.dataset.full ? 0 : 20) - (offer.hidden ? 20 : 0) }) };
+  const card = { dataset: { fit: '' }, getBoundingClientRect: () => ({ bottom }),
+    querySelector: (selector: string) => ({ '.play-result-actions': row, '.play-result-cause': cause, '.play-result-cause[data-plain]': cause, '.play-result-facts[data-short]': offer }[selector] ?? null) };
+  const scope: Record<string, unknown> = { detail: { querySelector: () => card, getBoundingClientRect: () => ({ bottom }) }, onlineActive: false, reading: 'result', getComputedStyle: () => ({ paddingBottom: '0px' }) };
+  runInNewContext(transformSync('main.ts', source('fitResult')).code, scope);
+  const run = () => { (scope.fitResult as () => void)(); return [cause.textContent, offer.hidden]; };
+  expect(run()).toEqual(['You resigned. Ada offers a rematch.', true]);
+  // The second look starts from the whole words, never from the joined line.
+  expect(run()).toEqual(['You resigned. Ada offers a rematch.', true]);
+  bottom = 700;
+  expect(run()).toEqual([cause.dataset.full, false]);
+});
+
 it('the series score gives its row to the reason before the reason loses its words (320 px with large text)', () => {
   const cause = { textContent: '', dataset: { full: 'Your Beast gave checkmate on move 6.', plain: 'Checkmate.' } };
   let bottom = 640;

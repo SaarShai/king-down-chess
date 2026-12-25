@@ -129,6 +129,7 @@
 .home-seat { border: 0; padding: 6px 0; gap: 8px; }
 .home-state { color: var(--honey); }
 .home-state strong, .home-seat-name, .home-game-row > strong { color: inherit; font: 700 1.1rem/1.15 var(--font-reading); letter-spacing: 0; }
+.home-seat-name { font-size: min(1.1rem, max(17.6px, 5.2vw)); } /* a name keeps its words whole with large text */
 .home-game-copy > span, .home-state > span:not(.home-state-line), .home-game-row > span:not(.profile-portrait) { color: var(--silver); font-size: 1rem; }
 .home-state [data-mine=true]::before { background: #ffc968; box-shadow: none; }
 .home-resume-cta {
@@ -207,7 +208,7 @@
   .home-strip-card .home-state-line { min-width: 0; justify-content: start; }
   .home-strip-card .home-state > span:last-child { flex-shrink: 0; font-size: .94rem; }
   .home-strip-card .home-state-line > .kd-icon { display: inline-block; color: var(--honey); }
-  .home-strip-card .home-seat-name { font-size: 1.16rem; }
+  .home-strip-card .home-seat-name { font-size: min(1.16rem, 18.6px); }
   .home-strip-card .mini-board { border: 1px solid #493822; box-shadow: 0 0 0 1px #d9b171,0 3px 0 #604123,0 6px 8px #0116; }
 }
 @media (max-width: 729px) and (max-height: 760px) {
@@ -218,7 +219,7 @@
   .home-strip-card { --preview: min(17vw,8dvh); padding: 6px 10px; gap: 9px; min-height: 55px; }
   .home-strip-page { gap: 5px; }
   .home-strip-card .home-state strong, .home-strip-card .home-game-copy span, .home-strip-card .home-state > span:last-child { font-size: .94rem; }
-  .home-strip-card .home-seat-name { font-size: 1.04rem; }
+  .home-strip-card .home-seat-name { font-size: min(1.04rem, 16.7px); }
   .home-game-list .home-invite-actions .kd-button { padding: 6px 9px; font-size: 1rem; }
   .home-game-list .home-game-row { padding-block: 6px; min-height: 44px; }
 

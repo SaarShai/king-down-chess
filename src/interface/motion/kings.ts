@@ -104,7 +104,8 @@ type Stood = DramaEvents['contact']['captured'];
 const coinKey = ({ piece, side }: Stood) => `${piece}-${side ? 'b' : 'w'}`;
 function prepareCoin(piece: Stood): void {
   const key = coinKey(piece);
-  if (!pixel() || still() || coins.has(key)) return;
+  // A King falls with the match, and no coin of him flies: his figures carry the name of his house, so there is no `king-b`.
+  if (piece.piece === 'king' || !pixel() || still() || coins.has(key)) return;
   coins.set(key, undefined);
   // The figures are saved eight times larger than they are drawn.
   void load(pieceArt(key)).then(image => { coins.set(key, drawn(coinOf(read(image, 8), !!piece.side), FINE, FINE)); }).catch(() => { coins.delete(key); });

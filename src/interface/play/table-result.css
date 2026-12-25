@@ -78,21 +78,21 @@
 .result-next, .result-tools { display: flex; align-items: stretch; gap: 7px; width: 100%; }
 .play-game .play-result-actions .kd-button {
   flex: 1 1 0; min-width: 44px; min-height: 48px; padding: 5px 4px; margin: 0; line-height: 1.1;
-  font: 700 1.06rem/1.1 var(--font-reading); letter-spacing: 0; text-transform: none; gap: 6px; color: var(--parchment); background: var(--tide); box-shadow: var(--table-glaze); border: 0;
+  font: 700 min(1.06rem, 18px)/1.1 var(--font-reading); letter-spacing: 0; text-transform: none; gap: 6px; color: var(--parchment); background: var(--tide); box-shadow: var(--table-glaze); border: 0;
 }
 .play-result-actions .kd-button .table-icon { width: 20px; height: 20px; }
 .play-result-actions [data-button-label] { color: inherit; font: inherit; text-transform: none; letter-spacing: 0; }
 .play-result-actions .kd-button:active { transform: scale(.975); }
 .play-game .play-result-actions .result-next [data-kind=main] {
   flex-grow: 2.2; min-height: 56px; background: var(--table-fill); color: #272011;
-  font-weight: 700; font-size: 1.21rem; margin: 0; box-shadow: var(--table-rise);
+  font-weight: 700; font-size: min(1.21rem, 21px); margin: 0; box-shadow: var(--table-rise);
 }
-.play-game .play-result-actions .play-result-side { font-size: 1rem; font-weight: 400; }
+.play-game .play-result-actions .play-result-side { font-size: min(1rem, 17px); font-weight: 400; }
 .play-result-actions .play-result-side, .play-result-actions .play-result-dot { display: inline; }
 .play-game .play-result-actions .play-result-try { flex-grow: 1.68; }
 .play-game .play-result-actions .play-result-try svg { color: var(--honey); }
 .play-result-actions .result-tools:has(.play-result-puzzle) .table-icon { display: none; }
-.play-game .play-result-actions .result-tools .kd-button { font-size: 1rem; }
+.play-game .play-result-actions .result-tools .kd-button { font-size: min(1rem, 17px); } /* the wood has one height: words grow only as far as the buttons still stand on it */
 .play-game .play-result-actions .result-tools:not(:has(.play-result-try)) .kd-button { flex: 1 1 auto; }
 .play-game .play-result-actions .result-tools:has(.play-result-puzzle) .kd-button { white-space: nowrap; }
 .play-result-copy { color: var(--parchment); background: var(--night); border: 1px solid var(--hairline); }
@@ -108,21 +108,21 @@
 @media (max-height: 759px), (max-width: 369px) {
   .play-game[data-reading=result] .play-reader:not([data-floating=true]):has(.play-result) { bottom: 3px; }
   .play-game .play-result { gap: 5px; padding: 0 2px 2px; }
-  .play-game .play-result-body h3 { font-size: 1.45rem; }
+  .play-game .play-result-body h3 { font-size: min(1.45rem, 23.2px); }
   .play-game .play-result .play-result-actions, .result-next, .result-tools { gap: 5px; }
   .play-game .play-result-actions .kd-button, .play-game .play-result-actions .result-next [data-kind=main] {
-    min-height: 44px; font-size: 1.04rem; gap: 4px; padding: 3px 4px; border-radius: 10px;
+    min-height: 44px; font-size: min(1.04rem, 17.6px); gap: 4px; padding: 3px 4px; border-radius: 10px;
   }
   .play-result .play-result-body { gap: 2px; }
   .play-result .play-result-body :is(.play-result-cause,.play-result-facts,.play-result-whatif),
-  .play-game .play-result-actions .result-tools .kd-button { font-size: .98rem; }
+  .play-game .play-result-actions .result-tools .kd-button { font-size: min(.98rem, 15.7px); }
   .play-result-actions .result-tools .table-icon { width: 16px; height: 16px; }
-  .play-game .play-result-actions .play-result-side { font-size: .94rem; }
+  .play-game .play-result-actions .play-result-side { font-size: min(.94rem, 16px); }
   .play-game .play-result .play-result-seal { display: none; }
 }
 @media (max-height: 635px) and (max-aspect-ratio:5/4) {
   .play-game .play-result[data-outcome] .play-result-body { min-height: 0; flex: 1 0 auto; max-height: none; }
-  .play-game .play-result-body h3 { font-size: 1.29rem; }
+  .play-game .play-result-body h3 { font-size: min(1.29rem, 20.6px); }
   .play-game .play-result-actions .play-result-try { min-height: 44px; }
 }
 @media (max-width: 349px) {
@@ -226,11 +226,11 @@
 /* A result can sit beside the board in a narrow column even on a wide display. */
 @container result (width < 21em) {
   .play-game .play-result .play-result-actions .kd-button {
-    font-size: min(1.05rem, 6.15cqw); padding: 3px 4px; gap: 4px; line-height: 1.05;
+    font-size: min(1.05rem, 6.15cqw, 17px); padding: 3px 4px; gap: 4px; line-height: 1.05;
   }
   .play-game .play-result .play-result-actions .result-tools .table-icon { display: none; }
-  .play-game .play-result .play-result-body :is(.play-result-facts,.play-result-cause) { font-size: min(1.05rem, 5.85cqw); }
-  .play-game .play-result .play-result-body h3 { font-size: min(1.5rem, 9cqw); }
+  .play-game .play-result .play-result-body :is(.play-result-facts,.play-result-cause) { font-size: min(1.05rem, 5.85cqw, 17px); }
+  .play-game .play-result .play-result-body h3 { font-size: min(1.5rem, 9cqw, 24px); }
 }
 
 
@@ -392,7 +392,7 @@
   margin-block: max(0px, (var(--crest-width) - var(--room)) / 4);
 }
 /* A card with the plain seal (the pixel board): a smaller title, on one line beside the picture, saves the totals. */
-.play-game .play-result:not([data-crowned])[data-fit~='seal'] .play-result-body h3 { font-size: min(1.6rem, 7cqw); }
+.play-game .play-result:not([data-crowned])[data-fit~='seal'] .play-result-body h3 { font-size: min(1.6rem, 7cqw, 25.6px); }
 @media (min-aspect-ratio:5/4) and (min-height:640px) {
   .play-game .play-result:not([data-crowned])[data-fit~='seal'] { gap: 14px; }
   .play-game .play-result:not([data-crowned])[data-fit~='seal'] .play-result-numbers { margin-block: 4px; padding-block: 12px; }

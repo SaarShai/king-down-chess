@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { CHECK_SITE_ENV, env, launch, shot } from './lib/checks.mjs';
+import { CHECK_SITE_ENV, env, launch, sheetRests, shot } from './lib/checks.mjs';
 import { newGame, openFriendSetup, setupTable } from './lib/daylight-home-check.mjs';
 
 const url = new URL('/next.html', env('PLAYABLE_URL'));
@@ -30,6 +30,7 @@ const mateSave = JSON.stringify({ back: '', fen: 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P
 
 async function oneDialog(page, dialog) {
   await dialog.waitFor();
+  await sheetRests(page);
   assert.equal(await page.locator('dialog[open]').count(), 1);
   assert.equal(await page.evaluate(() => !!history.state?.layer), true);
 }
@@ -354,6 +355,7 @@ for (const channel of ['webkit', 'chromium']) {
       const guide = page.locator('dialog.guide-dialog[open]');
       await oneDialog(page, guide);
       await guide.getByRole('heading', { name: 'Pawn', exact: true }).waitFor();
+      await page.waitForTimeout(520); // the sheet opens under the finger: until then a press there is a double tap (play/double-hit.ts)
       await button(guide, 'All topics').click();
       await guideSection(guide, 'Cards').click();
       await guide.locator('.fg-spread[data-card="list"]').waitFor();

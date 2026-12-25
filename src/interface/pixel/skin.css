@@ -152,6 +152,8 @@
   @media (max-height: 700px) { & .play-home .table-title img { --wide: calc(96 * var(--u)); --high: calc(57 * var(--u)); content: url('./art/title-small.webp'); } }
   @media (min-aspect-ratio: 11/10) and (min-height: 760px) { & .play-home[data-table=cover] .table-title img { --wide: calc(240 * var(--u)); --high: calc(138 * var(--u)); content: url('./art/title-wide.webp'); } }
   & .play-home:not([data-table=cover]) .table-title img { --wide: calc(96 * var(--u)); --high: calc(57 * var(--u)); content: url('./art/title-small.webp'); }
+  /* With your games below it, the box of the title is lower than the drawing: on a small screen the drawing grows only down, never over the top. */
+  @media (max-width: 729px) and (max-height: 760px), (max-height: 480px) { & .play-home[data-table=games] .table-title img:not(#_) { margin-block: 0 round(calc(55% - var(--high)), 1px); } }
   & .opening-cast { height: calc(66 * var(--u)); inset: auto 6% calc(100% - var(--u)); }
   & .opening-cast img, & .opening-cast img:nth-child(2), & .opening-cast img:last-child { height: 100%; filter: none; }
   & .play-home .home-topbar-modes::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }

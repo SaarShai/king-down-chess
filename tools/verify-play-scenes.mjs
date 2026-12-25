@@ -213,6 +213,7 @@ try {
           }
           for (const role of ROLES) for (const control of await page.getByRole(role).all()) {
             if (!await control.isVisible() || await control.isDisabled() || await control.evaluate(outsideLayer)) continue;
+            if (await control.evaluate(restingCard)) continue;
             const label = `${role} "${(await control.getAttribute('aria-label') ?? await control.innerText()).trim().slice(0, 40)}"`;
             // The piece pool draws the tap target on the label around its screen-reader-only input.
             const poolInput = role === 'checkbox' && await control.evaluate(node => node.matches('.pool-row > input.kd-sr'));
@@ -293,11 +294,14 @@ async function homeNameFaults() {
       const image = logos[0];
       await image.decode();
       const box = image.getBoundingClientRect();
+      // Pixel draws its own title with `content`: the shape comes from that picture.
+      const drawn = getComputedStyle(image).content.match(/^url\("(.+)"\)$/)?.[1], art = drawn ? Object.assign(new Image(), { src: drawn }) : image;
+      await art.decode();
       if (!image.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !box.width || !box.height ||
           box.top < -1 || box.left < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1) {
         out.push('The King Down title is hidden or cut on Home');
       }
-      if (Math.abs(box.width - box.height * image.naturalWidth / image.naturalHeight) > 1) out.push('The King Down title is distorted');
+      if (Math.abs(box.width - box.height * art.naturalWidth / art.naturalHeight) > 1) out.push('The King Down title is distorted');
     }
   }
   for (const name of document.querySelectorAll('.home-game-row > strong')) {
@@ -340,6 +344,9 @@ async function homeNameFaults() {
 /** In the page: a control must be active in this layer and visible without keyboard focus. */
 function outsideLayer(node) { const modal = window.playSceneModal(); return !!node.closest('[inert], .shell-skip:not(:focus-visible)') || !!modal && !modal.contains(node); }
 
+/** In the page: a card of your hand while the other player's time is up. The game ends now, so the note of the claim can lie over it on a small screen. */
+function restingCard(node) { return node.matches('.play-hand .play-card') && !!node.closest('.play-game').querySelector('.online-actions[data-claim]'); }
+
 /** In the page: the box that clips part of this control, if any (a scroll box can show all of it). */
 function cutBy(control) {
   let box = control.getBoundingClientRect();
@@ -362,7 +369,9 @@ function layoutFaults(roles) {
     '.guide-entry-pane, .turn-steps',
   ].join(', ');
   const hidden = '[inert], .kd-sr, .shell-skip:not(:focus-visible), script, style';
-  const shown = node => (!modal || modal.contains(node)) && !node.closest(hidden) &&
+  // A clip of 50% from each side leaves nothing on the screen: the words stay for a screen reader.
+  const clipped = node => { for (; node && node !== root; node = node.parentElement) if (getComputedStyle(node).clipPath === 'inset(50%)') return true; return false; };
+  const shown = node => (!modal || modal.contains(node)) && !node.closest(hidden) && !clipped(node) &&
     node.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   const short = label => label.trim().split('\n', 1)[0].slice(0, 40).trimEnd();
   const overlaps = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
@@ -436,11 +445,11 @@ function layoutFaults(roles) {
     for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) {
       const a = group[i], b = group[j];
       if (a.node.contains(b.node) || b.node.contains(a.node)) continue;
-      // A king's name sits in the clear top of his power's tap area (rival/seat.css): the two texts must stay apart.
-      const power = [a, b].find(item => item.node.matches?.('.play-opp .play-power'));
+      // A king's name sits in the clear top of the tap area of his power and of his cards: it must stay apart from the power's name and from the drawn cards.
+      const power = [a, b].find(item => item.node.matches?.('.play-opp :is(.play-power, .play-rival-cards)'));
       const king = power && (power === a ? b : a);
       if (king?.node.nodeType === Node.TEXT_NODE && king.node.parentElement.closest('.play-opponent-name')) {
-        const top = power.node.querySelector('[data-button-label]').getBoundingClientRect().top;
+        const top = Math.min(...[...power.node.querySelectorAll(power.node.matches('.play-power') ? '[data-button-label]' : '.play-rival-mark')].map(node => node.getBoundingClientRect().top));
         if (king.boxes.every(box => box.bottom <= top)) continue;
       }
       // The painted cards fan out: their button boxes can overlap. Their labels and tap targets still have checks.
@@ -454,7 +463,7 @@ function layoutFaults(roles) {
   return out;
 }
 
-/** In the page: with each power name, each card in your hand stays on the screen and takes a tap on 44 px. */
+/** In the page: with each power name, each card in your hand stays on the screen and takes a tap on 44 px. A hand that is locked (inert) after your move takes none. */
 function handFaults() {
   const own = document.querySelector('.play-own'), out = [];
   if (!own?.checkVisibility({ visibilityProperty: true })) return out;
@@ -471,7 +480,7 @@ function handFaults() {
       // The hit test can start up to 1 px outside the box.
       let tap = 0;
       for (let x = edge.left - 1; x < edge.right + 1; x += .5) if (document.elementFromPoint(x, edge.top + edge.height / 2)?.closest('.play-card') === card) tap += .5;
-      if (tap < 44) out.push(`${called} takes a tap on ${tap} px${at}`);
+      if (tap < 44 && !card.closest('[inert]') && !card.closest('.play-game')?.querySelector('.online-actions[data-claim]')) out.push(`${called} takes a tap on ${tap} px${at}`);
     }
   }
   return out;

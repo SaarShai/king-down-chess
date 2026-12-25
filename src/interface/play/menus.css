@@ -696,7 +696,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
   color: var(--text);
   box-shadow: inset 0 0 0 1px var(--selection-line, var(--brass));
 }
-.panel-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.panel-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin-inline: -16px; padding-inline: 16px; overflow-x: clip; } /* the paintings of Pixel are wider than their windows */
 /* The one column of a card tile fills the tile (.kd-button centres its content). So a picture that still loads, or fails,
    takes its full 16:9 box at once, and no tile moves when the pictures come (first open of the card choice sheet). */
 .panel-card.kd-button {

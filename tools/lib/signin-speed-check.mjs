@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { newGame, openFriendSetup, setupTable } from './daylight-home-check.mjs';
-import { env, trapErrors, assertNoErrors, shot } from './checks.mjs';
+import { env, trapErrors, assertNoErrors, sheetRests, shot } from './checks.mjs';
 
 export async function checkSigninSpeed({ browser, origin, accountOrigin, actors, tokens, tool, setAccountRequest }) {
   await mkdir(env('PLAYABLE_OUT'), { recursive: true });
@@ -93,6 +93,7 @@ export async function checkSigninSpeed({ browser, origin, accountOrigin, actors,
         const provider = page.getByRole('button', { name: 'Continue with Google', exact: true });
         await provider.waitFor({ timeout: 20_000 });
         row.options_ms = Date.now() - start;
+        await sheetRests(page);
         await provider.click();
       }
       if (entry === 'daylight') {
@@ -113,6 +114,9 @@ export async function checkSigninSpeed({ browser, origin, accountOrigin, actors,
       assert.deepEqual(auth, mode === 'restore' ? [] : [mode === 'refresh' ? 'refresh_token' : 'pkce']);
       assert.deepEqual(unexpected, []); assertNoErrors(errors);
       await shot(page, `signin-speed-${entry}-${mode}`);
+    } catch (error) {
+      await shot(page, 'signin-speed-fault').catch(() => {});
+      throw error;
     } finally {
       await writeFile(join(env('PLAYABLE_OUT'), 'signin-speed.json'), JSON.stringify(rows, null, 2));
       await context.close();

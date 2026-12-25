@@ -32,6 +32,8 @@
   font: 700 1rem/1.1 var(--font-reading); letter-spacing: 0; text-transform: none; border: 0;
   background: transparent; box-shadow: none;
 }
+/* A level is one word: large text grows only as far as its field. */
+.setup-body .level-pill .kd-segment { font-size: min(1rem, 6.4cqi); white-space: nowrap; }
 .setup-mode .kd-segment { display: inline-flex; align-items: center; justify-content: center; gap: 9px; font-size: 1.12rem; }
 .setup-mode .table-icon { width: 21px; height: 21px; }
 .setup-body .kd-segment[aria-checked=true], .setup-body .level-thumb {
@@ -140,7 +142,8 @@
 .vs-fig::after { max-width: 250px; left: 50%; transform: translateX(-50%); }
 .setup-seat-copy .setup-seat-power[hidden] { display: none; }
 @media (max-width: 365px) {
-  .setup-seat-copy strong, .setup-seat-who { font-size: .92rem; }
+  .setup-seat-copy strong, .setup-seat-who { font-size: min(.92rem, 16px); }
+  .setup-seat-edit, .setup-seat-power { font-size: min(1rem, 17px); }
   .setup-seat-effect { flex-basis: calc(100% + 16px); margin-inline: -8px; font-size: .9rem; line-height: 1.1; }
   .setup-figures { max-height: 268px; }
   .setup-vs { width: 32px; height: 32px; font-size: .86rem; }
@@ -168,6 +171,7 @@
   .setup-seat-copy { gap: 1px; padding-top: 2px; }
   /* Large text: the label keeps one line, so the seats do not push the choices beside them below the fold. */
   .setup-seat-edit { gap: 2px; white-space: nowrap; }
+  .setup-seat-copy strong, .setup-seat-who, .setup-seat-edit, .setup-seat-power { font-size: min(1rem, 16px); }
 }
 /* On a short phone, keep both opponent choices in one row above the kings. */
 @media (max-height: 480px) and (max-width: 599px) {
@@ -184,6 +188,7 @@
   .setup-seat-copy strong { font-size: min(1rem, 3.2vw); }
   .setup-seat-copy .setup-seat-edit { font-size: min(1rem, 3vw); }
   .setup-controls .level-line { padding-block: 0; }
+  .setup-table[data-opponent=computer] .setup-controls { align-content: start; padding-block-start: 14px; } /* the choices stand at the top beside the kings, not half below the fold */
 }
 @media (max-height: 540px) and (min-width: 600px) {
   .setup-match { grid-row: 2; min-height: 155px; }

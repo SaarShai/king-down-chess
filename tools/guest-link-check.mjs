@@ -18,7 +18,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { testDatabase } from './plugin-db-config.mjs';
 import { buildPluginServer } from './plugin-server-build.mjs';
 import { serveSite } from './web-online-check.mjs';
-import { assertNoErrors, env, launch, shot, STEP, trapErrors } from './lib/checks.mjs';
+import { assertNoErrors, env, launch, sheetRests, shot, STEP, trapErrors } from './lib/checks.mjs';
 
 const unregister = register();
 const connectionString = process.env.PLUGIN_TEST_DATABASE_URL;
@@ -193,29 +193,35 @@ try {
   const words = locator => locator.evaluate(node => (node.textContent ?? '').trim().replace(/\s+/g, ' '));
   /** Measure the guest reminder and the real online controls above the hand. */
   async function readerRoom(page, label, offer = false) {
+    await page.waitForTimeout(700); // the words slide into place with the tray (about 0.4 s): measure where they come to rest
     const got = await page.evaluate(() => {
       const reader = document.querySelector('.play-reader'), detail = reader?.querySelector(':scope > .play-detail'), line = reader?.querySelector(':scope > .guest-keep');
-      const own = document.querySelector('.play-own');
-      if (!reader || !detail || !line || !own) return { missing: true };
+      if (!reader || !detail || !line) return { missing: true };
       const box = node => { const r = node.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
-      const r = box(reader), hand = box(own).top;
+      const r = box(reader), edge = reader.getBoundingClientRect();
+      // The words stand under the scroll of moves and beside the buttons: they cover neither the board, nor the scroll, nor a control.
+      const covered = [...document.querySelectorAll('.play-board, .match-scroll, .play-own button, .play-turn button')].filter(node => {
+        const other = node.getBoundingClientRect();
+        return node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && Math.min(edge.right, other.right) - Math.max(edge.left, other.left) > 1 && Math.min(edge.bottom, other.bottom) - Math.max(edge.top, other.top) > 1;
+      }).map(node => node.className);
       const leaves = [...detail.querySelectorAll('*')].filter(node => !node.children.length && node.textContent.trim() && node.getClientRects().length)
         .map(node => ({ text: node.textContent.trim().slice(0, 40), ...box(node) }));
       const text = line.querySelector('p'), cut = !!text && text.scrollWidth > text.clientWidth + 1;
-      const out = { reader: r, hand, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
+      const out = { reader: r, covered, screen: innerHeight, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
         overflow: detail.scrollHeight - detail.clientHeight, outside: leaves.filter(leaf => leaf.top < r.top - 1 || leaf.bottom > r.bottom + 1),
         buttons: Math.max(0, ...[...detail.querySelectorAll('.kd-button')].map(node => box(node).bottom)) };
       return out;
     });
     const at = `${label}: ${JSON.stringify(got)}`;
-    assert(!got.missing, `${at}: the reader, the detail, the keep line and the hand show`);
+    assert(!got.missing, `${at}: the reader, the detail and the keep line show`);
     if (offer) {
       assert.equal(got.line, 0, `${at}: the keep line hides while the reader shows an offer`);
-      assert(got.buttons > 0 && got.buttons <= got.hand, `${at}: the offer buttons end above the hand`);
+      assert(got.buttons > 0 && got.buttons <= got.screen, `${at}: the offer buttons stand on the screen`);
     } else {
       assert(got.line > 0 && got.line <= 24, `${at}: the keep line is one row`);
       assert(!got.cut, `${at}: the line shows its whole text`);
-      assert(got.reader.bottom <= got.hand + 1, `${at}: the reader ends above the hand`);
+      assert(got.reader.bottom <= got.screen, `${at}: the reader ends on the screen`);
+      assert.deepEqual(got.covered, [], `${at}: the reader covers nothing`);
     }
     assert(got.overflow <= 1, `${at}: the detail shows all its words`);
     assert.deepEqual(got.outside, [], `${at}: each text of the detail lies in the reader`);
@@ -243,6 +249,8 @@ try {
     // Both devices are signed out. Check the account state before comparing their Home screens.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.locator('dialog[open]').getByRole('button', { name: 'Sign in', exact: true }).waitFor({ timeout: 30_000 * STEP });
+    await sheetRests(page);
+    await page.waitForTimeout(520); // on a wide screen X stands where Settings was pressed: until then the press is a double tap (play/double-hit.ts)
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
     await page.locator('dialog[open]').waitFor({ state: 'hidden' });
     return page.evaluate(() => [...document.querySelectorAll('button, a[href], [role="button"]')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
@@ -310,7 +318,7 @@ try {
     await settingsPage.reload();
     await settingsPage.locator('.home-settings-btn').click();
     const permission = settingsPage.getByRole('switch', { name: 'Allow guests on my open friend links' });
-    await permission.waitFor();
+    await permission.waitFor(); await sheetRests(settingsPage);
     assert.equal(await permission.getAttribute('aria-checked'), 'false', 'The host starts with signed-in players only');
     for (const expected of ['everyone', 'signed-in', 'everyone']) {
       const changed = settingsPage.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/api/me/profile');
@@ -438,7 +446,7 @@ try {
     if (viewport.claim === 'provider') {
       await keep.locator('[data-guest="keep-action"]').click();
       const provider = page.getByRole('button', { name: 'Continue with Google', exact: true });
-      await provider.waitFor();
+      await provider.waitFor(); await sheetRests(page);
       await shot(page, `guest-keep-sign-in-${viewport.name}`);
       accountFor = C;
       await provider.click();
@@ -473,8 +481,8 @@ try {
       await http(A, `/api/games/${game.id}/commands`, { command_id: randomUUID(), expected_revision: view.revision, action: { type: 'resign' } });
       const actions = page.locator('.play-result .play-result-actions');
       await actions.waitFor();
-      await page.locator('.play-result-actions [data-guest="challenge"]').waitFor();
-      const labels = await actions.locator('button [data-button-label]').allTextContents();
+      await page.locator('.play-result-actions [data-guest="challenge"]:not(.motion-copy)').waitFor(); // a copy of each button moves in first (motion)
+      const labels = await actions.locator('button:not(.motion-copy) [data-button-label]').allTextContents();
       assert.deepEqual(labels, ['Rematch', 'Home', 'Review game', 'Challenge a friend']);
       row.result_plates = labels;
       await shot(page, `guest-result-card-${viewport.name}`);
@@ -488,7 +496,7 @@ try {
       // Challenge a friend for an account: the present send-link flow makes a link at once.
       const made = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/games');
       made.catch(() => {});
-      await page.locator('.play-result-actions [data-guest="challenge"]').click();
+      await page.locator('.play-result-actions [data-guest="challenge"]:not(.motion-copy)').click();
       assert.equal((await made).status(), 201, 'Challenge a friend makes a link');
       await page.keyboard.press('Escape');
     }
@@ -554,7 +562,7 @@ try {
     const seat = await storedSeat(page); seatKeys.add(seat.key);
     const view = await http(0, `/api/games/${game.id}`);
     await http(0, `/api/games/${game.id}/commands`, { command_id: randomUUID(), expected_revision: view.revision, action: { type: 'resign' } });
-    const challenge = page.locator('.play-result-actions [data-guest="challenge"]');
+    const challenge = page.locator('.play-result-actions [data-guest="challenge"]:not(.motion-copy)');
     await challenge.waitFor();
     assert.equal(await page.locator('.play-result-actions').getByText('Report or block', { exact: true }).count(), 0, 'No Player options for a guest');
     await challenge.click();

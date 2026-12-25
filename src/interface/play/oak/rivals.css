@@ -68,6 +68,8 @@
 .new-game-panel .king-change-room > p { margin: 0; padding: 0; max-width: none; color: inherit; font: inherit; text-align: inherit; text-wrap: inherit; line-height: inherit; }
 @media (max-width: 929px) { .new-game-panel .setup-options .setup-feature { padding-block: 0; } }
 @media (max-width: 599px) { .setup-table[data-opponent=computer] { --stage: 129px; } }
+/* The sword and the smoke pass the edge of a phone: they end there, and the page has no room at its side. */
+@media (max-width: 599px) and (orientation: portrait) { .setup-table .setup-match { margin-inline: -16px; padding-inline: 16px; overflow-x: clip; } }
 /* Six times in one row: enlarged text stops where "15 min" would leave its field. */
 @container setup-controls (min-width: 15.01rem) { .setup-table .setup-options .setup-speed .kd-segment { font-size: min(1.02rem, 4.4cqi) !important; } }
 

@@ -2189,6 +2189,8 @@ function fitResult() {
   // The controls stay inside the gilt frame: above the bottom padding of the card.
   card.dataset.fit = '';
   delete card.dataset.tight;
+  const reason = card.querySelector<HTMLElement>('.play-result-cause'), offer = card.querySelector<HTMLElement>('.play-result-facts[data-short]');
+  if (offer?.hidden) { offer.hidden = false; reason!.textContent = reason!.dataset.alone!; }
   const cause = card.querySelector<HTMLElement>('.play-result-cause[data-plain]');
   if (cause) cause.textContent = cause.dataset.full!;
   // The card can have a fixed height (the paper skin): its controls must also stay above its bottom padding and frame.
@@ -2212,6 +2214,10 @@ function fitResult() {
   if (cause && card.querySelector('.rival-score') && row.getBoundingClientRect().bottom > edge() + 1) card.dataset.fit += ' score';
   if (cause && row.getBoundingClientRect().bottom > edge() + 1) card.dataset.fit = card.dataset.fit.replace(' score', '');
   if (cause && row.getBoundingClientRect().bottom > edge() + 1) cause.textContent = cause.dataset.plain!;
+  // The line of a rematch then stands behind the reason, without the next colour: every button stays on the card.
+  if (reason && offer && row.getBoundingClientRect().bottom > edge() + 1) {
+    reason.dataset.alone = reason.textContent!; reason.textContent += ` ${offer.dataset.short}`; offer.hidden = true;
+  }
   if (!onlineActive || reading !== 'result') return;
   const body = card.querySelector<HTMLElement>('.play-result-body');
   if (!body) return;
@@ -3557,7 +3563,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     if (said) body.append(causeLine(said, cause || said));
     block.toggleAttribute('data-why', !!why);
     const rematch = state.view ? rematchLine(state.rematch, state.view.seat) : '';
-    if (rematch) body.append(el('p', 'play-result-facts', rematch));
+    if (rematch) { const line = el('p', 'play-result-facts', rematch); line.dataset.short = rematch.split('. ')[0].replace(/\.?$/, '.'); body.append(line); }
     // The plates in main's order; "Challenge a friend" takes the slot of "New game" (docs/specs/guest-friend-links, decision 5)
     // only on the website, in a person game, with the join switch on. The switch is read once; an "on" draws the card again.
     const host = people, guestViewer = !!state.view && host?.guestGame === state.view.game_id;
@@ -5131,7 +5137,7 @@ function finishActions(actions: HTMLElement) {
   const primary = buttons.find(item => item.dataset.kind === 'main');
   if (primary) main.append(primary);
   if (decline) main.append(decline);
-  else if (homeButton) main.append(homeButton);
+  else if (homeButton && primary) main.append(homeButton); // without a main button, all stand in one row
   const replay = buttons.find(item => item.classList.contains('play-result-review'));
   if (replay) rest.append(replay);
   for (const item of buttons) if (item.parentElement === actions) rest.append(item);

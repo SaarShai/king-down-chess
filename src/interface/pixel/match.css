@@ -99,6 +99,11 @@
   & .play-game > .play-clock[data-low=true][data-running=true] { animation-timing-function: step-end; }
   & .play-game > .play-clock > .play-clock-cap.play-clock-cap { border-radius: 0; background: var(--p-dark); }
 
+  /* The letters of Pixel have fixed sizes, so "Earth Quake" needs two lines on a card up to 64 px wide: the whole hand gets the higher paper foot (oak/match.css does the same up to 49 px). */
+  @container (max-width: 64px) {
+    & .play-game .play-own .play-hand:has([data-button-label] span:nth-child(2)) { & .play-card > img { height: calc(100% - 37px); } & .play-card .play-reserve { bottom: 32px; } & .play-card [data-button-label] { inset: auto 5px 4px; min-height: 27px; padding: 0; align-content: center; flex-wrap: wrap; background: none; } }
+  }
+
   /* The result: the two kings and a crown stand on the plate that holds the words. Share stands at the right, so the plate keeps the middle. */
   & .play-game .play-result .kd-paper-diorama { translate: 0 0; width: calc(98 * var(--u)); }
   & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] { padding-inline-end: 0; }
