@@ -1,6 +1,6 @@
 import type { Color, KingName } from '../../rules/engine';
 import atlas from './atlas.json';
-import { loadPixelArt } from './PixelBoardSheet';
+import { loadPixelArt, type Sheet } from './PixelBoardSheet';
 
 type Frame = [x: number, y: number, w: number, h: number, pivot: number];
 const FRAMES = atlas.frames as unknown as Record<string, Frame>;
@@ -34,7 +34,7 @@ export function pixelOfferPortrait(stage: HTMLElement, king: KingName, side: Col
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
   if (!ctx) return null;
   const design = king.toLowerCase(), army = side ? 'black' : 'white', scene = new Image(), back = document.createElement('canvas'), dark = document.createElement('canvas');
-  let art: HTMLImageElement | undefined, gone = false, progress = 0, arrival = 0, backed = '';
+  let art: Sheet | undefined, gone = false, progress = 0, arrival = 0, backed = '';
   const get = (name: string) => FRAMES[`king-${design}-${name}`];
   canvas.style.cssText = 'right:auto;bottom:auto;image-rendering:pixelated';
   stage.append(canvas);

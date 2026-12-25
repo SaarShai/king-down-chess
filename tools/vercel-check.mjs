@@ -103,7 +103,8 @@ try {
   assert(!allowlist.includes('muse-connector.html'), 'The public Muse page bypasses the service worker');
   assert.deepEqual(allowlist.slice(0, 2), ['./', 'index.html']);
   assert.deepEqual(precache, allowlist.filter(file => precache.includes(file)), 'The install list is an ordered subset of public files');
-  for (const file of ['./', 'index.html', 'next.html']) assert(precache.includes(file), `The launch shell is offline: ${file}`);
+  // './' is next.html. The old page (index.html) stays public, but only a visit keeps it.
+  assert(precache.includes('./') && allowlist.includes(home), 'The launch shell is offline');
   assert(!allowlist.some(file => file.startsWith('character-runtime/') && !isCharacterRuntimeStartup(file)), 'Optional runtime art stays out of the worker');
   if (await exists(join(runtimeDir, 'index.json'))) assert(precache.includes('character-runtime/index.json'), 'The character index is offline');
   const fixedPublicFiles = ['./', 'index.html',
@@ -122,11 +123,11 @@ try {
   }
   assert(installBytes < 5_000_000, `The offline install is below 5 MB: ${installBytes} bytes`);
   const index = await readFile(join(tree, 'static/index.html'), 'utf8');
-  for (const html of [index, await readFile(join(tree, 'static', home), 'utf8')]) {
+  for (const [html, list] of [[index, allowlist], [await readFile(join(tree, 'static', home), 'utf8'), precache]]) {
     const entryFiles = [...html.matchAll(/(?:src|href)="(?:\.\/|\/)(assets\/[^"?]+)"/g)]
       .map(match => match[1]).filter(file => /\.(?:js|css)$/.test(file));
     assert(entryFiles.length > 0, 'The local page has a build entry');
-    for (const file of entryFiles) assert(precache.includes(file), `The local entry is offline: ${file}`);
+    for (const file of entryFiles) assert(list.includes(file), `The local entry is offline: ${file}`);
   }
   const archive = (await readdir(ENGINES)).filter(file => file.endsWith('.mjs')).sort();
   assert.deepEqual((await readdir(join(fn, 'runtime/engines'))).sort(), archive);

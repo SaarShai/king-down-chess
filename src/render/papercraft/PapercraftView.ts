@@ -296,13 +296,13 @@ export const SACRIFICE_HIT = { hitStopMs: FEEL_PORT.paladin.sacHitStopMs, thump:
 export const KING_LAND = { thump: 0.75, dip: 0.036 } as const;
 const CARD_VFX: ReadonlySet<string> = new Set(Object.values(CARD_PAPER_TIMELINE));
 
-/** WebGL2 is there (the papercraft board needs it); false in Node and on old GPUs. */
-export function webgl2Available(doc: Document | undefined = globalThis.document): boolean {
+/** WebGL2 is there (the papercraft board needs it), with textures of `size` pixels; false in Node and on old GPUs. */
+export function webgl2Available(doc: Document | undefined = globalThis.document, size = 0): boolean {
   if (!doc) return false;
   try {
-    const gl = doc.createElement('canvas').getContext('webgl2');
+    const gl = doc.createElement('canvas').getContext('webgl2'), fits = !!gl && (!size || gl.getParameter(gl.MAX_TEXTURE_SIZE) >= size);
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    return !!gl;
+    return fits;
   } catch { return false; }
 }
 
@@ -318,7 +318,8 @@ const ease = feelEase(FEEL.pickup.travelEase);
 
 /** Mount the papercraft board in element. Throws when WebGL2 is not available (the caller falls back to PaintedView). */
 export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: PapercraftBoardOptions = {}): Board {
-  if (!webgl2Available(element.ownerDocument)) throw new Error('WebGL2 is not available for the papercraft board.');
+  // Firefox with its fingerprint protection has textures of 2048 pixels at most. The Pixel sheet is higher, so its flat board opens there.
+  if (!webgl2Available(element.ownerDocument, options.figures?.size)) throw new Error('WebGL2 is not available for the papercraft board.');
   const page = element.ownerDocument;
   let reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let pace: Pace = 'normal';
@@ -692,6 +693,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const pins = new Set<string>();
     try {
       const make = style === 'pixel' ? await pixelFactory() : undefined;
+      if (make && make.size > scene.renderer.capabilities.maxTextureSize) return false;
       if (!make) {
         // Play may finish while the pictures decode, including a promotion.
         for (;;) {
@@ -1560,15 +1562,16 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     setFigures,
     async ready() {
       const urls = [...cards.values()].map(c => c.standIn?.url ?? c.piece.currentBank?.frames[0].url).filter((u): u is string => !!u && !u.startsWith('symbol:'));
-      // Every figure can be read as soon as the small sheet is decoded. A good line brings the stills in the same moment.
+      // Every figure can be read as soon as the small sheet is decoded; without it the letters stand there (StandIn.ts).
+      // A good line brings the stills in the same moment.
       const asked = Promise.allSettled(urls.map(u => cache.load(u, { figure: true })));
-      await wait(smallFigures(), 1000);
+      if (!pixels) await wait(smallFigures());
       await wait(asked, STILLS_MS);
       if (disposed || contextLost) throw new Error('WebGL context lost before first papercraft frame.');
-      // Draw what has come by now before the page shows the board.
-      const drawn = scene.stats.draws;
-      scene.requestRender();
-      for (let i = 0; i < 30 && scene.stats.draws === drawn && !disposed && !contextLost; i++) await frame();
+      // Draw what has come by now before the page shows the board. With the sheet of Pixel the first picture of a slow phone
+      // comes 0.1 s after its draw, and the page stood there without a board: the second draw follows it.
+      const drawn = scene.stats.draws + (pixels ? 2 : 1);
+      for (let i = 0; i < 30 && scene.stats.draws < drawn && !disposed && !contextLost; i++) { scene.requestRender(); await frame(); }
       if (contextLost || (!disposed && scene.stats.draws === 0)) { endIntro(); throw new Error('Papercraft board failed to draw its first frame.'); }
       if (!disposed) pixels?.prepare(marks);
       if (!disposed) seatTimer = setTimeout(seat, SEAT_MS);

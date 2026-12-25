@@ -3,7 +3,7 @@
 // (a renderer-free host with the same piece / tick / flip / reduced-motion contract), the kit's paperkit-3d printers
 // (Canvas2D) and the character-runtime loader (network). Node has no DOM, so a small document and Image stand in too.
 import * as THREE from 'three';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlainMarks } from '../plain-marks';
 import type { BoardState } from '../effects/states';
 import type { RuntimeBank } from '../painted/character-runtime.mjs';
@@ -194,7 +194,7 @@ function positionAfter(n: number): Position {
 }
 const ring = (square: number): PlainMarks => ({ rings: [{ square, color: PLAIN.actor, role: 'actor' }, { square: square + 8, color: PLAIN.move, role: 'target', shape: 'dot' }], paths: [], steps: [] });
 
-function mount(onArtError = vi.fn(), extra: { armourSounds?: boolean; liveInput?: boolean; sceneHooks?: import('../painted/scene.mjs').DaylightSceneHooks; moments?: import('./MomentSheets').MomentIndex; intro?: 'a' } = {}) {
+function mount(onArtError = vi.fn(), extra: { armourSounds?: boolean; liveInput?: boolean; sceneHooks?: import('../painted/scene.mjs').DaylightSceneHooks; moments?: import('./MomentSheets').MomentIndex; intro?: 'a'; figures?: import('./PapercraftView').PapercraftBoardOptions['figures'] } = {}) {
   const element = { ownerDocument: page, dataset: {} as Record<string, string>, append: vi.fn(), replaceChildren: vi.fn() } as unknown as HTMLElement;
   const board = mountPapercraftBoard(element, () => {}, { plainMarks: true, onArtError, ...extra });
   const scene = hoisted.scenes.at(-1) as Fake;
@@ -207,6 +207,9 @@ async function settle(scene: Fake, max = 600) {
   return max;
 }
 
+// The small figures have a file of their own, and ready() holds a board of the game until it is here (StandIn.test.ts has
+// the lost and the late file). These tests look at boards that do not wait for ready().
+beforeAll(async () => { await (await import('./StandIn')).smallFigures(); });
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }); });
 afterEach(() => { vi.useRealTimers(); hoisted.bankSet = null; vi.restoreAllMocks(); });
 
@@ -317,6 +320,16 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     await flush(); scene.tick();
     expect(shown(scene).filter(url => !STILL.test(url!))).toEqual([]);
     expect(card(), 'the same foot and size').toEqual(before);
+    board.dispose();
+  });
+
+  it.each([['Paper', 1], ['Pixel', 2]] as const)('shows the page after the first draw of %s that a slow phone has on its screen: draw %i', async (look, draws) => {
+    const none = () => {}, stage = { prepare: none, cancel: none, dispose: none, powers: { position: none, states: none, skip: none } };
+    const figures = look === 'Pixel' ? Object.assign(() => stage as never, { size: 0 }) : undefined, { board, scene } = mount(undefined, { figures });
+    let done = false; void board.ready().then(() => { done = true; });
+    const pass = async () => { for (let i = 0; i < 5; i++) { await flush(); await vi.advanceTimersByTimeAsync(20); } };
+    await pass(); expect(done).toBe(false);
+    for (let i = 1; i <= draws; i++) { (scene as unknown as { stats: { draws: number } }).stats.draws++; await pass(); expect(done).toBe(i === draws); }
     board.dispose();
   });
 

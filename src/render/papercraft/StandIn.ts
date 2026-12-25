@@ -1,20 +1,25 @@
 // A figure whose still is late or lost. The board never shows a square with a shadow and no figure: until the still of
-// public/ui/pieces is there, the card shows the same figure from a small sheet that comes with the code of the board.
+// public/ui/pieces is there, the card shows the same figure from a small sheet. The sheet has its own file, so that a
+// Pixel board does not wait for it. The offline install keeps it.
 import type { RuntimeBank } from '../painted/character-runtime.mjs';
 import type { SpriteTextureCache } from './AnimatedPaperPiece';
-import { SMALL_CELLS, SMALL_SHEET } from './small-figures';
 
-// undefined: not decoded yet. null: this browser cannot decode it.
-let sheet: HTMLImageElement | null | undefined, decoding: Promise<void> | undefined;
-/** Decode the small sheet once, in a few ms. It is part of the code, so it needs no line. */
-export function smallFigures(): Promise<void> {
-  return decoding ??= (async () => {
-    const image = new Image();
-    image.src = SMALL_SHEET;
-    await image.decode();
-    sheet = image;
-  })().catch(() => { sheet = null; });
-}
+// undefined: still on its way. null: lost, or late by more than SOON_MS; the letters stand there until it comes.
+let sheet: HTMLImageElement | null | undefined, coming: Promise<void> | undefined, soon: Promise<void> | undefined, cells: Record<string, readonly number[]> = {};
+const SOON_MS = 1000;
+/** Load and decode the small sheet once. A Paper page asks for it beside the board code (play/main.ts, warmStyleCode).
+ *  The next card asks again for a lost one. */
+const load = () => coming ??= (async () => {
+  const small = await import('./small-figures'), image = new Image();
+  image.src = small.SMALL_SHEET;
+  await image.decode();
+  sheet = image; cells = small.SMALL_CELLS;
+})().catch(() => { sheet = null; coming = soon = undefined; });
+/** Ends when the sheet is here, is lost, or is late. A line can hold one file for ever, so a board does not wait for it. */
+export const smallFigures = () => soon ??= new Promise<void>(done => {
+  const late = setTimeout(() => { sheet ??= null; done(); }, SOON_MS);
+  void load().then(() => { clearTimeout(late); done(); });
+});
 
 /** The same light and dark letter discs as Painted, available even without a single image. */
 function disc(letter: string, dark: boolean) {
@@ -38,10 +43,11 @@ function cut(image: HTMLImageElement, [x, y, w, h]: readonly number[]) {
 
 /** The small copy behind a page picture of the same still, until that picture has loaded. */
 export async function standBehind(picture: HTMLImageElement, name: string) {
-  const cell = SMALL_CELLS[name], loaded = () => picture.complete && picture.naturalWidth > 0;
-  if (!cell || loaded()) return;
-  await smallFigures();
-  if (!sheet || loaded()) return;
+  const loaded = () => picture.complete && picture.naturalWidth > 0;
+  if (loaded()) return;
+  await load();
+  const cell = cells[name];
+  if (!cell || !sheet || loaded()) return;
   picture.style.backgroundImage = `url(${cut(sheet, cell).toDataURL()})`;
   picture.addEventListener('load', () => { picture.style.backgroundImage = ''; }, { once: true });
 }
@@ -76,6 +82,7 @@ export function figureStills(cache: SpriteTextureCache, wake: () => void) {
         frames: [{ url: token, timeMs: 0 }],
       };
       let standing: RuntimeBank | undefined;
+      if (!sheet) void load().then(() => { if (!disposed) wake(); });   // a late sheet takes the place of the letters
       return {
         url,
         ask: () => ask(url),
@@ -83,7 +90,7 @@ export function figureStills(cache: SpriteTextureCache, wake: () => void) {
           if (standing && cache.has(standing.frames[0].url)) return standing;
           if (held) return null;
           if (sheet === undefined) { void smallFigures().then(wake); return null; }
-          if (sheet && SMALL_CELLS[name] && !cache.has(small)) cache.add(small, cut(sheet, SMALL_CELLS[name]));
+          if (sheet && cells[name] && !cache.has(small)) cache.add(small, cut(sheet, cells[name]));
           if (cache.has(small)) return figure;
           if (!cache.has(token)) cache.add(token, disc(letter, still.army === 'black'));
           return lettered;

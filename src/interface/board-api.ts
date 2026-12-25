@@ -57,26 +57,33 @@ export interface Board {
 /** Paper and Pixel share one stone board. Without WebGL2 each retains its own flat fallback. */
 export interface MountOptions { liveInput?: boolean; quiet?: boolean; daylight?: boolean; sceneHooks?: DaylightSceneHooks; plainMarks?: boolean; initialBoardArt?: string; progressiveArt?: boolean; armourSounds?: boolean; onArtError?: (url: string) => void; engine?: 'painted' | 'papercraft' | 'pixel'; onEngineFallback?: (error: unknown) => void; prepareDrag?: PreparePieceDrag; soloResult?: () => boolean }
 export function mountBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: MountOptions = {}): Board {
-  const painted = () => import('./painted-board').then(m => m.mountPaintedBoard(element, onSquare, options));
-  const fallback = (error: unknown) => { element.replaceChildren(); delete element.dataset.engine; try { options.onEngineFallback?.(error); } catch { /* the page keeps the painted board */ } return painted(); };
-  if (options.engine !== 'papercraft' && options.engine !== 'pixel') return deferBoard(painted, undefined, 'painted');
-  let pixel = options.engine === 'pixel';
   const flatPixel = async () => {
     const { mountPixelBoard } = await import('../render/pixel/PixelBoard');
     element.nextElementSibling?.removeAttribute('data-projected');
     return mountPixelBoard(element, onSquare, options);
   };
-  if (pixel && typeof globalThis.WebGL2RenderingContext !== 'function') return deferBoard(flatPixel, undefined, 'pixel');
+  // The offline install does not hold the code of the Painted board (public/sw.js). When it does not come, the player plays
+  // on the flat Pixel board, which the install holds. A browser can say that it is online on a line that is dead.
+  const painted = () => import('./painted-board').then(m => m.mountPaintedBoard(element, onSquare, options), flatPixel);
+  const fallback = (error: unknown) => { element.replaceChildren(); delete element.dataset.engine; try { options.onEngineFallback?.(error); } catch { /* the page keeps the painted board */ } return painted(); };
+  if (options.engine !== 'papercraft' && options.engine !== 'pixel') return deferBoard(painted, undefined, 'painted');
+  let pixel = options.engine === 'pixel';
+  // A browser that cannot unpack the Pixel figures (PixelBoardSheet.ts) still gets a board: Painted here, Paper's figures on the stone board.
+  if (pixel && typeof globalThis.WebGL2RenderingContext !== 'function') return deferBoard(flatPixel, fallback, 'pixel');
   return deferBoard(
-    lost => import('../render/papercraft/PapercraftView').then(async m => m.mountPapercraftBoard(element, onSquare, {
-      ...options, figures: pixel ? await m.pixelFactory() : undefined,
-      onFiguresChanged: isPixel => { pixel = isPixel; },
-      onArtError: url => {
-        // Every page falls back to the flat board. Try again would only open the same renderer on a device that lost it.
-        if (url === 'webgl-context-lost') lost(new Error('The WebGL context stays lost.'));
-        else options.onArtError?.(url);
-      },
-    })),
+    lost => import('../render/papercraft/PapercraftView').then(async m => {
+      const figures = pixel ? await m.pixelFactory().catch(() => undefined) : undefined;
+      pixel = !!figures;
+      return m.mountPapercraftBoard(element, onSquare, {
+        ...options, figures,
+        onFiguresChanged: isPixel => { pixel = isPixel; },
+        onArtError: url => {
+          // Every page falls back to the flat board. Try again would only open the same renderer on a device that lost it.
+          if (url === 'webgl-context-lost') lost(new Error('The WebGL context stays lost.'));
+          else options.onArtError?.(url);
+        },
+      });
+    }),
     error => pixel ? flatPixel() : fallback(error), 'papercraft', () => pixel ? 'pixel' : 'painted',
   );
 }

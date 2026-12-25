@@ -238,6 +238,8 @@ function warmFigures(of: Game) {
  *  them, and Paper and Painted ask for their painted art. The offline worker keeps the files of its own build: after a release an open page knows only the old names. */
 function warmStyle() {
   navigator.serviceWorker?.controller?.postMessage({ type: `kingdown-keep-${boardStyle}` });
+  // The install holds the phone's painting of Home; a wide screen keeps its own.
+  if (!matchMedia('(max-width: 640px)').matches) navigator.serviceWorker?.controller?.postMessage({ type: 'kingdown-keep-wide' });
 }
 /** A player of the Daily keeps it without a connection: the worker of a new release starts without its code. The board
  *  comes first. A worker that is being replaced gets no new file: `controllerchange` asks the next one. */
@@ -252,11 +254,12 @@ async function warmDaily() {
  *  one after another after the press. Without WebGL2 Pixel draws on its flat board. Its picture sheet comes after the code
  *  (warmPixelSheet): on a slow line it would share the line with the code, and the board shows stand-ins until it comes. */
 function warmStyleCode(): Promise<typeof import('../../render/papercraft/PapercraftView') | undefined> {
-  if (boardStyle === 'classic') return Promise.resolve(undefined);
+  if (boardStyle === 'classic') { void import('../painted-board').catch(() => {}); return Promise.resolve(undefined); }
   const webgl2 = hasWebGL2();
   // Two separate imports: in one expression the build preloads the files of both.
   if (boardStyle === 'pixel' && webgl2) void import('../../render/papercraft/PixelFigures').catch(() => {});
   if (boardStyle === 'pixel' && !webgl2) void import('../../render/pixel/PixelBoard').catch(() => {});
+  if (boardStyle === 'paper' && webgl2) void import('../../render/papercraft/small-figures').catch(() => {});
   return webgl2 ? import('../../render/papercraft/PapercraftView').catch(() => undefined) : Promise.resolve(undefined);
 }
 /** The picture sheet of the Pixel figures. A board asks for it itself when it mounts. */
