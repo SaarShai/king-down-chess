@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "engine": {
-  "sourceDigest": "d2dec3986a0c1179b2ac40909f1954aa00abb4eb39bbdfe975cf0c76d7ab957b"
+  "sourceDigest": "e887fcd8b6822b9fb21c8e15b63ca939aa7163ff111b78fbaad3ef81dbcc2eca"
  },
  "rate": {
   "caught": 16,
@@ -356,25 +356,25 @@
     "deathTouchReachForwardBack": true,
     "kings": [
      {
-      "king": "Mud",
-      "power": "March"
-     },
-     {
       "king": "Shadow",
       "power": "DeathTouch"
+     },
+     {
+      "king": "Spirit",
+      "power": "HolyLight"
      }
     ]
    },
-   "fen": "8/8/8/8/8/3k4/K7/8 b - - 0 1",
+   "fen": "5K2/3k4/8/8/8/8/8/8 w - - 0 1",
    "move": {
     "captures": [],
-    "from": 19,
-    "to": 10
+    "from": 61,
+    "to": 53
    },
-   "lan": "Kd3-c2",
+   "lan": "Kf8-f7",
    "first": {
     "oracle": "invariant check.attack-oracle",
-    "where": "product walk ply 8103"
+    "where": "product walk ply 262"
    }
   },
   {
@@ -410,27 +410,27 @@
    "rules": {
     "kings": [
      {
-      "king": "Stratus",
-      "power": "Flight"
+      "king": "Frost",
+      "power": "IceWall"
      },
      {
-      "king": "Mud",
-      "power": "March"
+      "king": "Flame",
+      "power": "Haste"
      }
     ],
     "maesterSwapEnemy": true
    },
-   "fen": "3Nmk2/3m4/8/8/8/8/8/5K2 b - - 0 1",
+   "fen": "1k6/8/8/8/8/8/3r4/2M2K2 w - - 0 1",
    "move": {
     "captures": [],
-    "from": 51,
+    "from": 2,
     "swap": true,
-    "to": 60
+    "to": 5
    },
-   "lan": "Md7<>e8",
+   "lan": "Mc1<>f1",
    "first": {
     "oracle": "invariant key.search-legal",
-    "where": "lab walk ply 3927"
+    "where": "lab walk ply 619"
    }
   },
   {
