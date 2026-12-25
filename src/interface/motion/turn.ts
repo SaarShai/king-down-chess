@@ -23,7 +23,7 @@ export function plateLocks(screen: HTMLElement, all: boolean): void {
 }
 /** The two plates as they looked when one of them was pressed. The page dims End turn, or calls it "Waiting", at once: that is not what goes down. */
 let pressed: { plates: Map<HTMLElement, HTMLElement>; at: number } | undefined;
-if (typeof window !== 'undefined') window.addEventListener('click', event => {
+globalThis.window?.addEventListener?.('click', event => {
   const row = (event.target as Element | null)?.closest?.('.play-turn-buttons > .kd-button')?.parentElement;
   if (row) pressed = { at: performance.now(), plates: new Map([...row.children].filter(plate => !plate.matches('.motion-copy')).map(plate => [plate as HTMLElement, plate.cloneNode(true) as HTMLElement])) };
 }, true);
