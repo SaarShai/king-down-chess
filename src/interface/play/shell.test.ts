@@ -102,18 +102,18 @@ it('uses short lines from the copy table', () => {
     Ogre: 'Step or capture one square. Or push a piece (no king) one square away and follow.', Paladin: 'Moves like a Queen, over your pieces too. No check. Dies if it captures a non-pawn.',
   });
   const approved = {
-    Freeze: 'Stop an enemy (not the king) for one turn. It still checks.', IceWall: 'Protect a piece, not the king; a push still works.',
-    Strike: 'Move any piece but a pawn or king like a queen; no capture.', Haste: 'Move one piece up to twice; neither move captures.',
+    Freeze: 'Stop an enemy (no king) for one turn. It still gives check.', IceWall: 'Protect a piece, not the king; a push still works.',
+    Strike: 'Move like a queen, no capture. Not with a pawn or king.', Haste: 'Move one piece once or twice, without captures.',
     Flight: 'Move any piece but the king to an empty square in your half.', Sacrifice: 'Turn one of your pawns into a piece you lost (not a Guard).',
     March: 'Pawns can always move 2 squares ahead, if both are empty.', Leap: 'Jump a Rook, Bishop or Queen over your own pawns.',
     HolyLight: 'Pawns cannot check your king. Your pieces on its 4 sides are safe.', Mercy: 'King moves 1–2. Captures: pawn, Guard. Only pawns capture beside him.',
     DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back if clear.', Darkness: 'King moves 1–2. Pawns go ahead or diagonally, capture only ahead.',
     Salvation: 'Return a lost piece (not a pawn or Guard) to your first row.', MirrorB: 'Copy another card in your hand; that card stays.',
-    Firewall: 'No enemy capture next turn; pushes and checkmate still work.', EarthQuake: 'Push pieces away. Kings and pieces with no room stay.',
-    Burn: 'Capture like a queen on d4, e4, d5, e5. Not with pawn or king.', FireStarter: 'Capture on the enemy’s first row; no pawn, Guard or king can act.',
-    Control: 'Move and capture like your piece beside it; no pawn or king.', Rally: 'Move up to two different pieces; neither move captures.',
-    MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Move like another type you own; no capture, no pawn or king.',
-    Vault: 'Hop a Rook, Bishop or Queen over exactly one piece.', Curse: 'Move an enemy one square; no king, no pawn onto rank 1 or 8.',
+    Firewall: 'Enemies cannot capture next turn, but can push or checkmate.', EarthQuake: 'Tap a square: pieces around it move away. Kings stay.',
+    Burn: 'Capture like a queen on d4, e4, d5, e5. Not with pawn or king.', FireStarter: 'Capture on the enemy’s first row. Not with a pawn, Guard or king.',
+    Control: 'A piece acts like your piece next to it. No pawn, no king.', Rally: 'Move one or two different pieces, without captures.',
+    MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Move like another of your pieces. No capture, pawn or king.',
+    Vault: 'Hop a Rook, Bishop or Queen over exactly one piece.', Curse: 'Move an enemy one square. No king. No pawn to an end row.',
     SkyLift: 'Swap two of your pieces of different types; no pawn or king.',
   };
   expect(powerLines).toEqual(approved);

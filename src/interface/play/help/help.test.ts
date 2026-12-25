@@ -213,9 +213,9 @@ describe('Refused taps', () => {
     expect(board(burn, 'd5', 'd1')).toBeNull();
     const mimic = armed('mimic', '4k3/8/8/8/8/8/P7/R1N1K3 w - - 0 5', 'Mimic');
     expect(board(mimic, 'a2')?.line).toBe('It cannot use Mimic now.');
-    expect(board(mimic, 'h8')?.line).toBe('Move a piece like another type you own. No capture.');
+    expect(board(mimic, 'h8')?.line).toBe('Move a piece like another of yours. No capture.');
     // A chosen piece that the card cannot move is no first step.
-    expect(board(mimic, 'h8', 'a2')?.line).toBe('Move a piece like another type you own. No capture.');
+    expect(board(mimic, 'h8', 'a2')?.line).toBe('Move a piece like another of yours. No capture.');
   });
 
   it('refuses a Guard capture by a Rook and allows a King capture', () => {

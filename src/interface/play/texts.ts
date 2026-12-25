@@ -39,18 +39,18 @@ export const pieces: Record<number, { name: string; short: string; full: string 
 };
 /** Short lines of the powers and cards, by engine ID. The Vault card shows as "Hop" (cardName). */
 export const powerLines: Partial<Record<CardName, string>> = {
-  Freeze: 'Stop an enemy (not the king) for one turn. It still checks.', IceWall: 'Protect a piece, not the king; a push still works.',
-  Strike: 'Move any piece but a pawn or king like a queen; no capture.', Haste: 'Move one piece up to twice; neither move captures.',
+  Freeze: 'Stop an enemy (no king) for one turn. It still gives check.', IceWall: 'Protect a piece, not the king; a push still works.',
+  Strike: 'Move like a queen, no capture. Not with a pawn or king.', Haste: 'Move one piece once or twice, without captures.',
   Flight: 'Move any piece but the king to an empty square in your half.', Sacrifice: 'Turn one of your pawns into a piece you lost (not a Guard).',
   March: 'Pawns can always move 2 squares ahead, if both are empty.', Leap: 'Jump a Rook, Bishop or Queen over your own pawns.',
   HolyLight: 'Pawns cannot check your king. Your pieces on its 4 sides are safe.', Mercy: 'King moves 1–2. Captures: pawn, Guard. Only pawns capture beside him.',
   DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back if clear.', Darkness: 'King moves 1–2. Pawns go ahead or diagonally, capture only ahead.',
   Salvation: 'Return a lost piece (not a pawn or Guard) to your first row.', MirrorB: 'Copy another card in your hand; that card stays.',
-  Firewall: 'No enemy capture next turn; pushes and checkmate still work.', EarthQuake: 'Push pieces away. Kings and pieces with no room stay.',
-  Burn: 'Capture like a queen on d4, e4, d5, e5. Not with pawn or king.', FireStarter: 'Capture on the enemy’s first row; no pawn, Guard or king can act.',
-  Control: 'Move and capture like your piece beside it; no pawn or king.', Rally: 'Move up to two different pieces; neither move captures.',
-  MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Move like another type you own; no capture, no pawn or king.',
-  Vault: 'Hop a Rook, Bishop or Queen over exactly one piece.', Curse: 'Move an enemy one square; no king, no pawn onto rank 1 or 8.',
+  Firewall: 'Enemies cannot capture next turn, but can push or checkmate.', EarthQuake: 'Tap a square: pieces around it move away. Kings stay.',
+  Burn: 'Capture like a queen on d4, e4, d5, e5. Not with pawn or king.', FireStarter: 'Capture on the enemy’s first row. Not with a pawn, Guard or king.',
+  Control: 'A piece acts like your piece next to it. No pawn, no king.', Rally: 'Move one or two different pieces, without captures.',
+  MorphP: 'Change your pawn into a Knight or Bishop; it stays here.', Mimic: 'Move like another of your pieces. No capture, pawn or king.',
+  Vault: 'Hop a Rook, Bishop or Queen over exactly one piece.', Curse: 'Move an enemy one square. No king. No pawn to an end row.',
   SkyLift: 'Swap two of your pieces of different types; no pawn or king.',
 } satisfies Record<PowerName | ReleasedCardId, string>;
 export const cardLine = (card: CardName): string => card === 'March'
@@ -79,7 +79,7 @@ export const text = {
   kept: 'A game from the earlier version cannot open here yet. It is kept.', cannotSave: 'This device cannot save the game.',
   otherTab: 'Your saved game changed in another tab. Load the newer game to continue.',
   keptFull: 'This game cannot open here. Another kept game uses the copy space. Both games stay saved.',
-  armed: 'Choose a target.', spent: 'You used this. It has no use left.', alwaysOn: 'Always on. It needs no tap.', left: 'left', noTarget: 'No legal target now.', notYet: 'You cannot use it at this step.', again: 'Move it again, or select End turn.', another: 'Move another piece, or select End turn.', after: 'Now make your move.', effects: 'Effects', history: 'Move history', noHistory: 'No action yet.', stagedTurn: 'This turn', 
+  armed: 'Choose a target.', spent: 'You have already used this.', alwaysOn: 'Always on. It needs no tap.', left: 'left', noTarget: 'No legal target now.', notYet: 'You cannot use it at this step.', again: 'Move it again, or select End turn.', another: 'Move another piece, or select End turn.', after: 'Now make your move.', effects: 'Effects', history: 'Move history', noHistory: 'No action yet.', stagedTurn: 'This turn', 
 };
 
 export const guideTabLabels = [text.pieces, text.kings, text.cards, text.rules] as const;
@@ -168,7 +168,7 @@ export function cardCondition(draft: DraftTurn, id: CardName, online = false): s
     Vault: 'Needs a legal target beyond one piece.', MirrorB: 'Needs another playable card in your hand.',
     SkyLift: 'Needs two types of piece free to swap. No pawns, no kings.', MorphP: 'No pawn can change now.',
     Flight: 'No piece can fly now.', Strike: 'No piece can use Strike now.',
-    Control: 'No piece gains a move from a friend next to it.', Mimic: 'Needs a new move borrowed from an allied piece.',
+    Control: 'No piece can copy a move from its neighbour.', Mimic: 'No piece has a new move to copy.',
     EarthQuake: 'Needs a piece with room to be pushed.', Curse: 'No enemy can be moved now.',
     Haste: 'Needs a legal first move for Haste.', Rally: 'Needs a legal move without a capture.',
   };
@@ -362,10 +362,10 @@ export function armedStep(moves: readonly Move[], pos: Position, actor: number |
 export const cancelLine = (kind: 'piece' | 'power' | 'card') => kind === 'card' ? readingText.cancelCard : readingText.cancelPower;
 /** The board marks legal targets. Give the reason for picking one, then the next action. */
 const actionCue: Partial<Record<CardName, string>> = {
-  Freeze: 'Choose an enemy to freeze. It still checks.',
+  Freeze: 'Freeze an enemy. It can still give check.',
   IceWall: 'Choose one of your pieces to protect.',
   Strike: 'Pick a piece to move like a Queen. No capture.',
-  Mimic: 'Move a piece like another type you own. No capture.',
+  Mimic: 'Move a piece like another of yours. No capture.',
   Haste: 'Pick a piece to move twice. No captures.',
   Flight: 'Pick a piece to fly to your half.',
   Sacrifice: 'Pick a pawn to trade for a lost piece.',
@@ -377,7 +377,7 @@ const actionCue: Partial<Record<CardName, string>> = {
   EarthQuake: 'Push pieces away from the target.',
   Burn: 'Tap your piece that will capture.',
   FireStarter: 'Choose a piece to attack the enemy’s first row.',
-  Control: 'Move like your piece next to it. Pick a piece.',
+  Control: 'Pick a piece to move like the one beside it.',
   Rally: 'Pick the first of two pieces. No captures.',
   MorphP: 'Change a pawn into a Knight or Bishop.',
   Vault: 'Choose a Rook, Bishop or Queen to jump.',
@@ -405,8 +405,8 @@ export function freeLine(action: string, canFinish: boolean, canMove: boolean): 
 }
 /** The computer's power, in the third person. The copy table's lines speak to the owner. */
 export const opponentLines: Partial<Record<PowerName, string>> = {
-  Freeze: 'Bot can stop an enemy (not the king) for one turn. It still checks.', IceWall: 'Bot can protect a piece, not the king; a push still works.',
-  Strike: 'Bot can move any piece but a pawn or king like a queen; no capture.', Haste: 'Bot can move one piece up to twice; neither move captures.',
+  Freeze: 'Bot can stop an enemy (no king) for one turn. It still gives check.', IceWall: 'Bot can protect a piece, not the king; a push still works.',
+  Strike: 'Bot can move like a queen, no capture. Not with a pawn or king.', Haste: 'Bot can move one piece once or twice, without captures.',
   Flight: 'Bot can move any piece but the king to an empty square in its half.', Sacrifice: 'Bot can turn one of its pawns into a piece it lost (not a Guard).',
   March: 'Bot’s pawns can always move 2 squares ahead, if both are empty.', Leap: 'Bot can jump a Rook, Bishop or Queen over its own pawns.',
   HolyLight: 'No pawn checks Bot’s king. Its pieces on his 4 sides are safe.', Mercy: 'Bot’s king moves 1–2. Captures: pawn, Guard. Only pawns capture beside him.',

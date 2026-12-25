@@ -4383,7 +4383,7 @@ function pressResource(res: Resource) {
   }
   if (notice && reason) {
     if (reason.line === 'No move now' && res.subject.kind === 'card') reason.line = cardCondition(draft, res.subject.id, onlineActive);
-    if (reason.code === 'card-used' && !spent && reason.line === 'You used this card.') reason.line = 'Undo your last action to play another card.';
+    if (reason.code === 'card-used' && !spent && reason.line === 'You used this card.') reason.line = 'One card a turn. Undo to play another.';
     notice = reason.line;
   }
   if (notice && res.key !== 'freeze') { cue('no'); pulse('refuse'); shake(res.control, { ms: 200, amplitude: 3 }); }
