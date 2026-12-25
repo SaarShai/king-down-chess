@@ -2898,7 +2898,7 @@ function offerNextGame(view: NonNullable<PeopleState['view']>, watching: boolean
 function paintNextGame() {
   const onward = screen?.querySelector<HTMLButtonElement>('.play-next-game');
   if (!onward) return;
-  const offered = screen.hasAttribute('data-watching') ? nextUp : undefined;
+  const offered = screen.hasAttribute('data-watching') && !asked ? nextUp : undefined; // a question comes first: one gold button
   onward.hidden = !offered; screen.toggleAttribute('data-next', !!offered); screen.querySelector('.play-wait-home')!.classList.toggle('play-home-tool', !!offered);
   onward.querySelector('.next-name')!.textContent = offered?.name ?? '';
   onward.setAttribute('aria-label', `Next game ${offered?.name ?? ''}`);
@@ -3697,6 +3697,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     side.id = 'play-result-side'; side.setAttribute('aria-hidden', 'true');
     if (!fight) { rematch.querySelector('[data-button-label]')!.append(side); rematch.setAttribute('aria-describedby', side.id); }
     const offers = !fight ? resultOffers(lost) : [won ? starter('New battle', again) : starter('Full match', wholeArmy)];
+    if (fight) offers[0].classList.add('play-result-try'); // it has a sign, as each button of that row
     actions.append(...gauntletActive ? [] : [rematch, ...offers], button('Home', { onPress: () => home() }));
     if (game.history.length) actions.append(reviewLastMove(joinSentences(result.title, result.cause)));
     const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });

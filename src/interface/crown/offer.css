@@ -28,7 +28,7 @@ dialog.crown-offer[open] {
 }
 .offer-panel p { margin: 0 0 6px; font: italic clamp(1.25rem, 5.7vw, 1.55rem)/1.1 var(--font-reading); }
 .crown-offer .offer-panel button {
-  min-height: clamp(46px, 6.4dvh, 57px); font: 700 clamp(1.125rem, 5vw, 1.3rem)/1.12 var(--font-reading);
+  min-height: clamp(46px, 6.4dvh, 57px); font: 700 clamp(1.125rem, 5vw, 1.3rem)/1.12 var(--font-reading); text-transform: none; letter-spacing: 0;
   border: 0 solid transparent; border-image: var(--g-plate); color: inherit; background: none;
   clip-path: none; text-shadow: 0 -1px 1px #000a; filter: drop-shadow(0 3px 4px #0b0300b0);
 }

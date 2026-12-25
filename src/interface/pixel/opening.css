@@ -25,6 +25,19 @@
   & #opening .opening-play:enabled:active { transform: none; filter: none; }
   & #opening .opening-play [data-button-label] { font: 700 28px/32px 'KD Title 28', Cinzel, serif; letter-spacing: 0; padding: 0; }
 }
+/* A message before the game (platform.css): the scroll of a match on the sky of Home. fonts.css names the same letters, but it comes with the game. */
+@font-face { font-family: 'KD Text 18'; src: url('./fonts/kd-text-18-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+:root[data-look=pixel] {
+  & body:has(.platform-message) { background: #011a20 var(--vista) 50% 100% / cover no-repeat; image-rendering: pixelated; }
+  & .platform-message { position: relative; padding: 30px 20px 28px; border: solid #33170e; border-width: 0 2px; border-radius: 0; background: #fce6c9; box-shadow: none; color: #33170e; font: 400 18px/21px 'KD Text 18', 'Alegreya Sans', sans-serif; }
+  & .platform-message::before, & .platform-message::after { content: ''; position: absolute; inset: 0 -6px auto; height: 12px; box-sizing: border-box; border: 2px solid #33170e;
+    background: linear-gradient(90deg, #eea930 6px, #33170e 0 8px, #0000 0 calc(100% - 8px), #33170e 0 calc(100% - 6px), #eea930 0), linear-gradient(#fff6e6 0 4px, #f1d6b0 0 6px, #c18f62 0); }
+  & .platform-message::after { inset: auto -6px 0; }
+  & .platform-message h1 { margin-bottom: 12px; font: 700 28px/32px 'KD Title 28', Cinzel, serif; }
+  & .platform-message p { margin-bottom: 20px; }
+  & .platform-message .kd-button { min-width: 200px; min-height: 54px; clip-path: none; background: none; border: 0 solid transparent; border-image: url('./parts/bar.webp') 9 fill / 18px repeat; image-rendering: pixelated; box-shadow: none; filter: none; color: #33170e; text-shadow: none; font: 700 28px/32px 'KD Title 28', Cinzel, serif; letter-spacing: 0; }
+  & .platform-message .kd-button::before, & .platform-message .kd-button::after { content: none; }
+}
 /* Home's painting, named here and not in skin.css: before skin.css comes, the page would fetch the painting of the other looks. */
 :root[data-look=pixel] { --vista: url('/ui/pixel-art/home-wide.webp'); }
 @media (max-width: 640px) { :root[data-look=pixel] { --vista: url('/ui/pixel-art/home-tall.webp'); } }

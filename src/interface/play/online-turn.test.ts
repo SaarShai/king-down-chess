@@ -76,13 +76,20 @@ function next(first: Offer[] | Error, second: Offer[] | Error = first) {
   const reply = (value: Offer[] | Error) => value instanceof Error ? Promise.reject(value) : Promise.resolve(value);
   const waitingGames = vi.fn().mockImplementationOnce(() => reply(first)).mockImplementation(() => reply(second)), toast = vi.fn();
   const screen = { isConnected: true, querySelector: (query: string) => query === '.play-wait-home' ? { classList: { toggle: (key: string, on: boolean) => { if (on) marks.add(key); else marks.delete(key); } } } : button, hasAttribute: (key: string) => marks.has(key), toggleAttribute: (key: string, on: boolean) => { if (on) marks.add(key); else marks.delete(key); } };
-  const scope = { nextUp: undefined, nextUpFor: '', findingNext: false, onlineActive: true, screen, people: { waitingGames, host: { toast } },
+  const scope = { nextUp: undefined, asked: null as string | null, nextUpFor: '', findingNext: false, onlineActive: true, screen, people: { waitingGames, host: { toast } },
     shell: { route: { place: 'online', entry: 'one' }, go: vi.fn(), settled: (run: () => void) => run() }, home: vi.fn(), showGameMessage: vi.fn(), personText: { noNextGame: 'none' }, placeWords: () => {} };
   bind(['offerNextGame', 'paintNextGame', 'openNextGame'], scope);
   const page = scope as typeof scope & { offerNextGame(view: object, watching: boolean): void; openNextGame(): Promise<void> };
   return { page, button, name, marks, waitingGames, toast, offer: async (watching = true, revision = 1) => { page.offerNextGame({ game_id: 'one', revision }, watching); await new Promise(done => setTimeout(done)); } };
 }
 const bo = { id: 'two', name: 'bo' }, cy = { id: 'three', name: 'cy' };
+
+it('lets the next game wait while a friend asks something', async () => {
+  const some = next([bo]); some.page.asked = 'win'; await some.offer();
+  expect(some.button.hidden).toBe(true);
+  some.page.asked = null; await some.offer();
+  expect(some.button.hidden).toBe(false);
+});
 
 it('offers the next game only while you wait and another game waits for you', async () => {
   const some = next([bo, cy]); await some.offer();

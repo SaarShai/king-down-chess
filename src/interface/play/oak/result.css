@@ -124,6 +124,8 @@
     }
     & .play-result .result-tools > .kd-button.kd-button[data-place=left] { left: calc(var(--t-undo-x) - var(--ax)); top: calc(var(--t-undo-y) - var(--ay)); } /* with few buttons Home is a child of the scroll */
     &[data-form=compact] .play-result .kd-button.kd-button:is([data-place=left], [data-place=gold]) { font-size: min(1.05rem, 17.6px); gap: 6px; &[data-place=gold] { font-size: 24px; @media (max-width: 374px) { &:not([aria-describedby]) { font: 700 20px/1 var(--font-reading); white-space: nowrap; } } } }
+    /* "Bring your whole army" is too long for the title letters on a narrow button. */
+    @media (max-width: 480px), (min-aspect-ratio: 1/1) { &[data-battle] .play-result:has([data-outcome=win]) .kd-button.kd-button.kd-button.kd-button[data-place=gold] { font: 700 18px/1 var(--font-reading); white-space: nowrap; } }
     /* "Accept rematch" is too long for the title letters on a phone. */
     @media (min-width: 375px) and (max-width: 480px) { & .play-result:has(.play-result-facts) .kd-button.kd-button.kd-button[data-place=gold]:not([aria-describedby]) { font: 700 22px/1 var(--font-reading); white-space: nowrap; } }
 

@@ -94,11 +94,6 @@
         left: calc(var(--t-end-x) - var(--t-log-x)); top: calc(var(--t-end-y) - var(--t-log-y)); width: var(--t-end-w); height: var(--t-end-h);
         & ~ .kd-button { left: calc(var(--t-undo-x) - var(--t-log-x)); width: var(--t-undo-w); }
       }
-      /* Three buttons: the next game is a small plate at the end of your scroll. */
-      &[data-next] > .play-reader:not([data-floating=true]) { padding-inline-end: 118px; }
-      /* The question is the next step, so it alone is gold. */
-      & > .play-turn > .play-turn-buttons > .play-next-game { background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); color: var(--g-cream); text-shadow: 0 -1px 1px #000a; & .next-name { color: inherit; } }
-      & > .play-turn > .play-turn-buttons > .play-next-game { left: calc(var(--t-log-x) + var(--t-log-w) - 110px); top: calc(var(--t-log-y) + (var(--t-log-h) - 44px) / 2); width: 100px; height: 44px; font-size: min(1rem, 16px); z-index: 10; & .table-icon { display: none; } }
     }
     &[data-notice='2'] > .play-turn > .play-turn-buttons > .play-wait-home { visibility: hidden; }
 
