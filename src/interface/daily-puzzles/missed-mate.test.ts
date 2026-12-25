@@ -1,0 +1,42 @@
+import { expect, it } from 'vitest';
+import type { Game } from '../../game';
+import { DAILY_SETS } from '../../puzzles/daily-sets';
+import { judgeTurn, puzzleGame } from '../../puzzles/play';
+import { seasonPuzzle } from '../../puzzles/season-1';
+import { sqName, type Move, type Position } from '../../rules/engine';
+import { wrongReason } from './missed-mate';
+
+/** Every complete turn from the position. */
+function turnsOf(game: Game, pos: Position, line: string[] = [], side = pos.turn): { lans: string[]; end: Position; move: Move; moves: number }[] {
+  return game.context.legalMoves(pos).flatMap(move => {
+    const end = game.context.makeMove(pos, move), lans = [...line, game.context.toLan(pos, move)];
+    return end.turn === side && game.context.status(end) === 'playing' ? turnsOf(game, end, lans, side) : [{ lans, end, move, moves: lans.length }];
+  });
+}
+
+/** The side to move cannot mate within `n` turns, by a plain full search. */
+const noMate = (game: Game, pos: Position, n: number): boolean => turnsOf(game, pos).every(t => {
+  const now = game.context.status(t.end);
+  return now !== 'checkmate' && (n === 1 || now !== 'playing' || turnsOf(game, t.end).some(d => game.context.status(d.end) !== 'playing' || noMate(game, d.end, n - 1)));
+});
+
+it('each wrong first turn of the launch days gets a true reason: the answer that it names is legal and stops the mate', () => {
+  let named = 0;
+  for (const id of DAILY_SETS.slice(27, 41).flat()) {
+    const p = seasonPuzzle(id)!, left = p.turns ?? 1, start = puzzleGame(p);
+    for (const { lans } of turnsOf(start, start.pos)) {
+      const game = puzzleGame(p);
+      game.playLan(lans);
+      const verdict = judgeTurn(p, game);
+      if (verdict.kind !== 'wrong' || verdict.trapWhy) continue;
+      const why = wrongReason(game, p.goal, left), at = `${id} ${lans.join(' ')}: ${why}`;
+      expect(why, at).toMatch(/^[A-Z][^—]{10,69}\.$/);
+      const answer = left > 1 && /^Their \w+ can (?:capture on|go to) (\w+)\./.exec(why);
+      if (!answer) continue;
+      named++;
+      expect(turnsOf(game, game.pos).some(d => d.moves === 1 && [d.move.to, ...d.move.captures].map(sqName).includes(answer[1])
+        && (game.context.status(d.end) !== 'playing' || noMate(game, d.end, left - 1))), at).toBe(true);
+    }
+  }
+  expect(named).toBeGreaterThan(300);
+});

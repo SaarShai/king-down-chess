@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { findModelNames as findNames } from '../../../tools/lib/model-names.mjs';
 import { firstState, recordMiss, recordSolve, setPuzzles, type DailyPuzzleState } from '../../puzzles/daily';
 import { DAILY_SETS } from '../../puzzles/daily-sets';
-import { WRONG_MOVE, isPuzzleLink, puzzlePrompt } from './controller';
+import { isPuzzleLink, puzzlePrompt } from './controller';
 import { puzzleChronicleView, puzzleStartView, sealName, sealNodes } from './screens';
 import { cardLink, drawDailyShareCard, dailyShareFilename } from './share';
 import type { CardContext } from '../play/result-share';
@@ -68,7 +68,7 @@ describe('the screens', () => {
     expect(view.streak).toBe('1-day streak');
   });
   it('every word a player sees: owner vocabulary, no parked word, no model name', () => {
-    const texts = [WRONG_MOVE, ...DAILY_SETS.flatMap((_, i) => setPuzzles(i + 1).flatMap(p => [puzzlePrompt(p), p.explanation])),
+    const texts = [...DAILY_SETS.flatMap((_, i) => setPuzzles(i + 1).flatMap(p => [puzzlePrompt(p), p.explanation])),
       JSON.stringify(puzzleStartView({ state: firstState(), puzzles: setPuzzles(1) })), JSON.stringify(puzzleChronicleView(complete([0, 0, 0])))];
     for (const text of texts) {
       expect(findModelNames(text), text).toEqual([]);

@@ -44,7 +44,7 @@ mkdirSync(out, { recursive: true });
 if (!existsSync(join(repo, 'dist/index.html'))) throw new Error('dist/index.html is missing: run npm run build first');
 
 const KEY = 'kingdown.learn.v1';
-const WRONG = 'Not the winning move — try again';
+const WRONG = 'Their king is not in check.';
 // The campaign trap of puzzle 2 (src/puzzles/campaign.ts): the Beast stops one capture early.
 const TRAP_WHY = 'The Beast stops one capture too early. It gives check only next to the king.';
 const SAVE_KEYS = ['kingdown.save', 'kingdown.arrange', 'kingdown.side', 'kingdown.game-options', 'kingdown.game-type'];
@@ -472,7 +472,7 @@ try {
     assert.deepEqual((await stored(page)).misses, { 'tc-a2-beast-three-in-a-row': 1 });
     note(`375x667: the trap (the Beast stops on f6) shows its reason "${TRAP_WHY}", the start position comes back, 1 miss recorded`);
     await shot(page, '04-wrong-move-375.png');
-    // Any other wrong move gives the general line.
+    // Any other wrong move gives a reason that the game finds on the board.
     await page.locator('.play-toast').waitFor({ state: 'detached', timeout: 8_000 });
     for (const s of ['g1', 'f1', 'end']) await step(page, s);
     await page.locator('.play-toast', { hasText: WRONG }).waitFor({ timeout: 10_000 });

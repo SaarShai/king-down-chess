@@ -8,7 +8,7 @@ import { LEARN_KEY, firstState, recordSolve, type LearnState } from '../../puzzl
 import { judgeTurn, puzzleGame, solutionTurns } from '../../puzzles/play';
 import { ownerWords } from '../gauntlet/view-types';
 import {
-  BOT_REPLIES, HINT_UNDO, LINK_KEY, SOLVED_PAUSE_MS, WRONG_MOVE, boardHint, goalLine, hintWords, hintsOn, learnLink, mountLearn,
+  BOT_REPLIES, HINT_UNDO, LINK_KEY, SOLVED_PAUSE_MS, boardHint, goalLine, hintWords, hintsOn, learnLink, mountLearn,
   type BoardHint, type LearnEnv, type LearnHost, type LearnScreens,
 } from './controller';
 import type { CheerView } from './screens';
@@ -277,7 +277,7 @@ describe('the run', () => {
     expect(h.board()).not.toBe(first);
     expect(h.board().pos).toEqual(start);
     expect(h.board().history).toEqual([]);
-    expect(h.notices).toEqual([WRONG_MOVE]);
+    expect(h.notices).toEqual(['Their king is not in check.']);
     expect(h.state!.misses).toEqual({ [CAMPAIGN[0].puzzle.id]: 1 });
     expect(h.state!.solved).toEqual([]);
     // The old board is not the run's board any more.
@@ -294,7 +294,6 @@ describe('the run', () => {
     await flush();
     expect(h.board().history).toEqual([]);
     expect(h.notices).toEqual([ownerWords(trap.why)]);
-    expect(h.notices[0]).not.toBe(WRONG_MOVE);
     expect(h.state!.misses).toEqual({ [CAMPAIGN[0].puzzle.id]: 1 });
   });
 

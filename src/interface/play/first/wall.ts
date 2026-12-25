@@ -2,6 +2,7 @@ import { CAMPAIGN } from '../../../puzzles/campaign';
 import { A, colorOf, typeOf } from '../../../rules/engine';
 import { judgeTurn, puzzleGame } from '../../../puzzles/play';
 import { ownerWords } from '../../gauntlet/view-types';
+import { wrongReason } from '../../daily-puzzles/missed-mate';
 
 /** Practice offers the campaign's diagonal shot without requiring another seal.
  * Only the campaign itself awards a campaign win. */
@@ -20,8 +21,9 @@ export function wall() {
     finish() {
       const verdict = judgeTurn(puzzle, game, trap);
       if (verdict.kind === 'solved') return '';
+      const why = wrongReason(game, puzzle.goal, puzzle.turns ?? 1);
       game.undo();
-      return verdict.kind === 'wrong' && verdict.trapWhy ? ownerWords(verdict.trapWhy) : 'Not the winning move — try again';
+      return verdict.kind === 'wrong' && verdict.trapWhy ? ownerWords(verdict.trapWhy) : why;
     },
   };
 }
