@@ -6,7 +6,7 @@ const css = ['play.css', 'reading-b.css', 'paper-skin-hud.css'].map(file => read
 const runs = main.slice(main.indexOf('const clockRuns'), main.indexOf('/** Both sides have played one turn'));
 
 it('Speed Play: the clock runs only while the board takes the player\'s input', () => {
-  for (const gate of ['!ended', '!thinking', '!arrangement', '!fault', '!playingAction', '!boardReplay.running', 'enteredAt !== undefined', '!document.hidden', "!document.querySelector('dialog[open]')", 'game.pos.turn === player'])
+  for (const gate of ['!ended', '!thinking', '!arrangement', '!fault', '!playingAction', '!boardReplay.running', 'enteredAt !== undefined', '!document.hidden', "!document.querySelector('dialog[open]')", 'game.pos.turn === player', '!(shown && shown === rivalGroup)'])
     expect(runs, gate).toContain(gate);
 });
 

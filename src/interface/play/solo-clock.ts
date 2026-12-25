@@ -33,6 +33,9 @@ export const speedSentence = (preset: Exclude<SpeedPreset, 'off'>): string => {
   return eachTurn ? `${initialMs / 1000} seconds for each turn. At zero, your turn ends. If you played nothing, you lose.`
     : `${initialMs / 60_000} minutes for the match, plus ${incrementMs / 1000} seconds each turn. At zero, you lose.`;
 };
+/** The short rule under the choices. Off has none, and its line keeps its room. */
+export const speedAtZero = (preset: SpeedPreset = 'off'): string =>
+  preset === 'off' ? '' : SPEED_TIMES[preset].eachTurn ? 'At zero without a move, you lose.' : 'At zero, you lose.';
 export const isSpeedPreset = (value: unknown): value is SpeedPreset => SPEED_PRESETS.includes(value as SpeedPreset);
 /** The stored shape of a running solo clock, written to `kingdown.save`. */
 export interface SoloClockState extends ClockTime { leftMs: number; started: boolean }

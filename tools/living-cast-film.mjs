@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-const FRESH = process.env.FRESH ?? '/Users/za/Documents/king down (fresh)', TREE = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '');
+const FRESH = process.env.FRESH ?? decodeURIComponent(new URL('../../..', import.meta.url).pathname).replace(/\/$/, ''), TREE = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '');
 process.env.KD_METAL ??= '1';
 const T = await import(`${FRESH}/runs/thousand/kit/staging.mjs`), { P } = T;
 const { values: a } = parseArgs({ options: { url: { type: 'string', default: 'http://127.0.0.1:5614/' }, out: { type: 'string' }, only: { type: 'string', default: 'beast,paladin,quiet' }, today: { type: 'boolean', default: false } } });

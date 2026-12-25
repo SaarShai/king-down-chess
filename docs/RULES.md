@@ -13,7 +13,7 @@ Play on an 8×8 chessboard. Move one piece per turn unless a power or card chang
 - **Material:** The game draws when it can rule out every possible mate. Bare kings, a lone bishop or knight against a bare king, and bishops confined to one colour are examples in Classic. Guards and Paladins cannot mate on their own, but can block escapes beside a minor piece. Powers and returns can keep the game alive.
 - **Online:** Resigning loses. Against another person you may offer a draw up to three times. An accepted offer draws. Filling the game history also draws at a turn boundary. Daily gives three days per move: setup or opening expiry can end an unstarted game; a later timeout loses.
 - **The Bot’s crown:** From his tenth turn, a clearly beaten Bot may offer you his crown. Accept it and you win, or choose **Play on**.
-- **Solo Speed Play:** Only your clock runs, after both opening turns. It rests while the Bot plays, a dialog is open or the page is hidden.
+- **Solo Speed Play:** Only your clock runs, after both opening turns. It rests while the Bot plays, a dialog or the Bot’s cards are open, or the page is hidden.
   - **Whole match:** Choose 3+3, 5+5 or 15+10. The first number is minutes; the second is seconds added once per completed turn. Running out loses.
   - **Quick turns:** Choose 30 or 15 seconds for each turn. Every turn starts with all of it, and a Beast chain or Haste is one turn. At zero the move that stands on the board is played, as if you had pressed End turn. An open promotion becomes a Queen, and a Beast that must capture again does so. With no move or free mark on the board, you lose one second after zero.
 

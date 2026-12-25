@@ -87,6 +87,8 @@
 
     /* A short notice stands on your wood for its two seconds, never on the pieces. */
     & > .play-toast { left: calc(var(--t-log-x) + var(--t-log-w) / 2); top: var(--t-log-y); bottom: auto; max-width: var(--t-log-w); z-index: 10; }
+    /* The move that just landed is news in the scroll: a brief notice stands on the wood over it, clear of the clock. */
+    & > .play-toast[data-brief] { left: var(--t-log-x); translate: 0 calc(-100% - 4px); }
 
     /* THE ONE PLACE THAT SAYS WHAT TO DO: words, or Undo and End turn */
     & > .play-reader:not([data-floating=true]) {

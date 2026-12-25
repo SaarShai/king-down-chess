@@ -25,7 +25,7 @@ import { powerMark } from './power-mark';
 import { kingPortrait } from './king-portrait';
 import { keepSeats, plainSeat } from './rival/setup';
 import { battleDraft } from './first/battle';
-import { SPEED_TIMES, SPEED_PRESETS, clockWords, isSpeedPreset, speedSentence, type SpeedPreset } from './solo-clock';
+import { SPEED_TIMES, SPEED_PRESETS, clockWords, isSpeedPreset, speedAtZero, speedSentence, type SpeedPreset } from './solo-clock';
 import { folded, loadProgress } from './progress';
 import { cardLine, kingLabel, panelText, pieces, text } from './texts';
 
@@ -171,7 +171,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   overlay.hidden = true; table.append(overlay); dialog.append(table);
   const level = levelPill(draft.level, value => homeText.levels[value], value => { edit({ level: value }); draw(); });
   // Speed Play: the player's clock in a game against Bot Brain. Off is the default; a Friend game has no clock.
-  // The buttons show the time and its group. What happens at zero is spoken, and a mouse finds it on the button.
+  // The buttons show the time and its group. The short rule stands under them; the whole sentence is spoken, and a mouse finds it on the button.
+  const speedRule = el('p', 'speed-rule'); speedRule.setAttribute('aria-hidden', 'true');
   const speedLine = el('p', 'speed-line kd-sr'); speedLine.setAttribute('aria-live', 'polite');
   const speedWords = (value: SpeedPreset) => value === 'off' ? panelText.speedOff : speedSentence(value);
   const speedChoices = choiceGroup(panelText.speed, SPEED_PRESETS.map(value => ({ value, label: value === 'off' ? text.off : SPEED_TIMES[value].label })), draft.options.speed ?? 'off');
@@ -200,10 +201,11 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   const syncSpeed = () => {
     const preset = draft.options.speed;
     speedValue.textContent = !preset || preset === 'off' ? 'Off' : SPEED_TIMES[preset].words;
+    speedRule.textContent = speedAtZero(preset) || '\u00a0'; // the line of Off is as high as the others
   };
   speedTitle.append(el('span', '', 'Your clock'), speedValue, icon('down'));
   speedChoices.addEventListener('kd-change', () => { syncSpeed(); draw(); });
-  speed.append(speedTitle, speedChoices, speedLine);
+  speed.append(speedTitle, speedChoices, speedRule, speedLine);
   speed.open = true; // the fold around it is closed: one press shows the choices, not two
   speed.addEventListener('toggle', () => {
     if (speed.open) speed.scrollIntoView({ block: 'nearest' });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANNOUNCE_MS, GRACE_MS, SPEED_PRESETS, SPEED_TIMES, SoloClock, clockFace, clockWords, incrementFlash, isSpeedPreset, lowTimeMs, newClock, presetOf, readClock, speedSentence } from './solo-clock';
+import { ANNOUNCE_MS, GRACE_MS, SPEED_PRESETS, SPEED_TIMES, SoloClock, clockFace, clockWords, incrementFlash, isSpeedPreset, lowTimeMs, newClock, presetOf, readClock, speedAtZero, speedSentence } from './solo-clock';
 
 const fresh = (preset: 'fast' | 'standard' | 'long' = 'fast', started = true) => new SoloClock({ ...newClock(preset)!, started });
 
@@ -220,5 +220,8 @@ describe('Quick turns: the same time for each turn', () => {
   it('says the time and what happens at zero', () => {
     expect(speedSentence('turn30')).toBe('30 seconds for each turn. At zero, your turn ends. If you played nothing, you lose.');
     expect(speedSentence('fast')).toBe('3 minutes for the match, plus 3 seconds each turn. At zero, you lose.');
+    // The line that everybody sees: at most eight words, and none for Off.
+    const quick = 'At zero without a move, you lose.', whole = 'At zero, you lose.';
+    expect(SPEED_PRESETS.map(speedAtZero)).toEqual(['', quick, quick, whole, whole, whole]);
   });
 });

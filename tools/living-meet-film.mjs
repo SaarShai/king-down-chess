@@ -9,7 +9,7 @@ import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-const FRESH = process.env.FRESH ?? '/Users/za/Documents/king down (fresh)';
+const FRESH = process.env.FRESH ?? decodeURIComponent(new URL('../../..', import.meta.url).pathname).replace(/\/$/, '');
 export const TREE = resolve(fileURLToPath(new URL('..', import.meta.url)));
 process.env.KD_METAL ??= '1';
 export const T = await import(`${FRESH}/runs/thousand/kit/staging.mjs`), { P } = T;

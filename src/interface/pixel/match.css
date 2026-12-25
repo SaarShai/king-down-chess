@@ -109,6 +109,8 @@
     & .play-game .play-result:not([data-crowned]) .play-result-body[data-print] > :not(.crown-print) { max-width: 100%; }
   }
   & .play-game .play-result[data-fit~=numbers]:not([data-crowned]) .play-result-body[data-print] > .play-result-cause { max-width: 100%; }
+  /* The reason has the whole width there, so Share stands beside the plate and ends above the reason. */
+  & .play-game[data-layout=portrait] .play-result[data-fit~=numbers]:not([data-crowned]) .play-result-body[data-print] > .crown-print { align-self: start; margin-block: -4px auto; }
   & .play-game .play-result .kd-paper-diorama::before { content: ''; position: absolute; left: calc(50% - 17 * var(--u)); bottom: calc(4 * var(--u)); width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('./parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
   & .play-game .play-result[data-outcome=loss] .kd-paper-diorama::before { left: calc(50% - 20 * var(--u)); width: calc(41 * var(--u)); height: calc(27 * var(--u)); background-image: url('./parts/crown-broken.webp'); }
   /* The points of the broken crown stand over the edge of the table, as the crown of a win does. */

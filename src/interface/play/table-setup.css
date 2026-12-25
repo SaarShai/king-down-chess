@@ -83,6 +83,8 @@
 .setup-speed[open] .speed-label svg { rotate: 180deg; }
 .speed-groups { padding-inline: 3px; color: var(--silver); }
 .speed-groups > span { font: 400 1rem/1.15 var(--font-reading); padding-block-end: 5px; }
+/* What happens at zero. Its line has its room with Off too, so the page does not move. */
+.speed-rule { margin: 0; min-height: calc(1.15em + 10px); padding-block: 5px; text-align: center; color: var(--silver); font: 400 1rem/1.15 var(--font-reading); }
 /* Two lines always: the page does not move when the choice changes. */
 .speed-line { text-align: center; text-wrap: balance; min-height: calc(2.3em + 10px); }
 .setup-features { gap: 0; }

@@ -515,6 +515,7 @@ function announce(message: string) {
 function showGameMessage(message: string, { quiet = false, stay: reason = false } = {}) {
   screen.querySelector('.play-toast')?.remove();
   const notice = el('div', 'kd-toast play-toast');
+  notice.toggleAttribute('data-brief', !reason);
   let stay: Effect | undefined;
   const close = () => {
     stay?.cancel(); notice.inert = true;
@@ -2803,9 +2804,9 @@ function takeCrown() {
 }
 /** The king of the losing side lies on the board: a checkmate, or a crown that the Bot gave up. */
 function fallen() { return game.status === 'checkmate' || resigned === cpu(); }
-/** The clock runs only while the board takes the player's input: no playback, no Bot Brain turn, no dialog, no hidden page. */
+/** The clock runs only while the board takes the player's input: no playback, no Bot Brain turn, no dialog, no open cards of the rival, no hidden page. */
 const clockRuns = () => !!clock && !ended && !thinking && !arrangement && !fault && !saveBlocked() && !playingAction && !boardReplay.running && enteredAt !== undefined
-  && !document.hidden && !document.querySelector('dialog[open]') && game.pos.turn === player && shell.route.place === 'game' && !!screen?.isConnected;
+  && !document.hidden && !document.querySelector('dialog[open]') && !(shown && shown === rivalGroup) && game.pos.turn === player && shell.route.place === 'game' && !!screen?.isConnected;
 /** The time in a game against a person: yours beside the turn message, theirs in the top strip. It paints again when its words change. */
 function paintOnlineClock(state: PeopleState) {
   clearTimeout(turnClockTick);
@@ -4048,7 +4049,7 @@ function readerModel(looking?: number): ReaderModel {
         if (effect) { m.secondary = [line('play-last', effect)]; if (form === 'compact') m.state = ''; }
       }
     } else if (fight) {
-      m.state = ''; m.title = fight.title + '.';
+      m.state = ''; m.title = text.openingGoal;
       m.secondary = [line('play-instruction play-goal battle-line', `“${fight.line}”`)];
     } else if (matchIsNew && idle && (plain || m.state === 'Move or play a card') && fresh()) {
       const [title, action] = newsLine(matchIsNew, game.rules, player);

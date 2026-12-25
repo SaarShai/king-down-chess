@@ -488,8 +488,9 @@ it('New game keeps the room of a power that is off, marks your present king in t
   panel.open(new MockNode('button') as any);
   const power = () => root.querySelector('.setup-seat-power')!;
   expect(power().getAttribute('aria-hidden')).toBe('true');
-  // The rule of the clock is spoken, not drawn: a line that comes and goes would move the switches.
+  // The whole sentence of the clock is spoken. The short rule is drawn, and its line stands there with Off too: nothing moves the switches.
   expect(root.querySelector('.speed-line')!.className).toContain('kd-sr');
+  expect(root.querySelector('.speed-rule')!.getAttribute('aria-hidden')).toBe('true');
   // With Powers off you play the plain white king, not the Flame King that waits for them.
   root.querySelector('[data-focus="king"]')!.click();
   expect(root.querySelectorAll('.king-choice').filter(choice => choice.getAttribute('aria-pressed') === 'true').map(choice => choice.dataset.king)).toEqual(['Spirit']);
