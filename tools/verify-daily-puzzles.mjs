@@ -51,7 +51,6 @@ if (!existsSync(join(repo, 'dist/index.html'))) throw new Error('dist/index.html
 const DAY = Date.UTC(2026, 10, 30, 10, 0);
 const at = days => new Date(DAY + days * 86_400_000);
 const KEY = 'kingdown.dailyPuzzles.v1';
-const WRONG = 'Not the right move — try again';
 const SAVE_KEYS = ['kingdown.save', 'kingdown.arrange', 'kingdown.side', 'kingdown.game-options', 'kingdown.game-type'];
 // Set 1 of Season 1 (src/puzzles/season-1.json): the clicks of each solution, and the prompt of each puzzle. `end`:
 // End turn; `now`: the Bot replies and the narrator shows this countdown.
@@ -62,7 +61,7 @@ const SET_ONE = [
 ];
 // Puzzle 1 of set 1: the planted trap and another move that misses check.
 const TRAP = { steps: ['e2', 'f2', 'end'], why: 'The white Archer captures on f2 from h2.' };
-const PLAIN_WRONG = { steps: ['e2', 'd2', 'end'], why: 'Their king is not in check.' };
+const PLAIN_WRONG = { steps: ['e2', 'd2', 'end'], why: 'Their King is not in check.' };
 
 const freePort = () => new Promise((done, fail) => {
   const probe = createServer().once('error', fail);
@@ -564,14 +563,14 @@ try {
     await noFaults(page, 'puzzle 1 at 390');
     assert.equal(await flipped(page), true, 'the Black puzzle turns the board at 390');
     await shot(page, 'review-02-daily-set1-hook-390.png');
-    // The planted trap: the board tells its own reason, not the general line.
+    // The planted trap: the board tells its own reason, not the one that the game finds.
     await play(page, TRAP.steps);
     await page.locator('.play-toast', { hasText: TRAP.why }).waitFor({ timeout: 10_000 });
     await page.locator('[aria-live]', { hasText: TRAP.why }).first().waitFor({ state: 'attached', timeout: 5_000 }); // the message is announced
-    assert.equal(await page.locator('.play-toast', { hasText: WRONG }).count(), 0, 'the trap does not show the general line');
+    assert.equal(await page.locator('.play-toast', { hasText: PLAIN_WRONG.why }).count(), 0, 'the trap does not show the reason that the game finds');
     await noFaults(page, 'the trap message at 390');
     await shot(page, 'review-03-daily-trap-feedback-390.png');
-    note(`390x844: the planted trap (Black Archer e2 to f2) shows its reason "${TRAP.why}", not the general line`);
+    note(`390x844: the planted trap (Black Archer e2 to f2) shows its own reason "${TRAP.why}"`);
     // With reduced motion the message still closes by itself (4 s), so it never stays over the board.
     await page.locator('.play-toast').waitFor({ state: 'detached', timeout: 8_000 });
     await puzzleOn(page, 0);

@@ -87,6 +87,25 @@ it('cancels a pending loop and fades an active loop on stop', async () => {
   } finally { vi.unstubAllGlobals(); }
 });
 
+it('fades a pick-up sound that a voice or a new pick stops, so the cut is no click', async () => {
+  vi.resetModules();
+  const start = vi.fn(), stop = vi.fn(), fade = vi.fn();
+  vi.stubGlobal('AudioContext', class {
+    destination = {}; state = 'running'; currentTime = 2; resume() { return Promise.resolve(); }
+    decodeAudioData() { return Promise.resolve({} as AudioBuffer); }
+    createBufferSource() { return { buffer: null, loop: false, playbackRate: { value: 1 }, connect() {}, start, stop }; }
+    createGain() { return { gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime: fade }, connect() {}, disconnect() {} }; }
+  });
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) })));
+  try {
+    const { selectPieceSound, setSound, stopSelection } = await import('./sfx'); setSound(true);
+    selectPieceSound(N); await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    stopSelection();
+    expect(fade).toHaveBeenCalledWith(0, 2.012);
+    expect(stop.mock.calls).toEqual([[2.012]]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it('finishes the current recording without a new repeat or an early stop', async () => {
   vi.resetModules();
   let decode!: (buffer: AudioBuffer) => void;

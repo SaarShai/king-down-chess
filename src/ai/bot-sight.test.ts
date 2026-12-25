@@ -113,6 +113,17 @@ describe('the plan of an ordinary match', () => {
     }
     expect(() => search(pos, { maxDepth: 1, candidates: { k: 6, margin: 300, skill: 'club', seed: 1, gentle: true } })).toThrow('Invalid search candidate request');
   });
+
+  it('a careless slip may cost more than a gentle one, only for Friendly and only up to its limit', () => {
+    // From a played match: the h-Pawn attacks his Rook on g8. A gentle slip still saves it, a careless one can overlook it.
+    const game = at('6rs/k1qp3P/p7/2P5/5PP1/2P1P3/6B1/2A1K2S b - - 0 38'), { pos } = game, rook = 62, request = { k: 6, margin: 560, skill: 'beginner', gentle: true } as const;
+    const leaves = (careless?: number) => Array.from({ length: 30 }, (_, seed) => game.context.makeMove(pos, search(pos, { maxDepth: 2, candidates: { ...request, seed, ...(careless && { careless }) } }).move!))
+      .filter(after => after.board[rook] === pos.board[rook] && game.context.legalMoves(after).some(m => m.captures.includes(rook))).length;
+    expect(leaves()).toBe(0); expect(leaves(560)).toBeGreaterThan(0); expect(leaves(560)).toBeLessThan(30);
+    for (const wrong of [{ gentle: undefined }, { careless: 200 }, { careless: 2000 }, { careless: 400.5 }]) {
+      expect(() => search(pos, { maxDepth: 1, candidates: { ...request, seed: 1, careless: 560, ...wrong } })).toThrow('Invalid search candidate request');
+    }
+  });
 });
 
 describe('the king hunt', () => {

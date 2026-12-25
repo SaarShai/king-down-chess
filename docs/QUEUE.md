@@ -15,6 +15,7 @@ The last column links the work or its baseline, not permission to run it. Keep t
 
 | ID | Question | Why / next proof | PR or branch |
 | --- | --- | --- | --- |
+| BEGINNER-BOT | Do real beginners win and enjoy the first battle and the first match? | [KD-2026-12-24-BEGINNER-BOT](gameplay/DECISIONS.md#kd-2026-12-24-beginner-bot) rests on scripts. Watch five people play the battle, one match and one card match; then **Ship** each switch or take it out. | [thousand/bot-steps](https://github.com/SaarShai/king-down-chess/tree/thousand/bot-steps) |
 | DAILY | When do we need more puzzles? | Before 21 February 2027. [Daily #84](gameplay/DECISIONS.md#kd-2026-12-23-daily) repeats set 1 unless new sets extend the table. | [thousand/daily](https://github.com/SaarShai/king-down-chess/tree/thousand/daily) |
 | T1-01 | Which starts and modes are comparable after the Beast cap? | Pin a fresh reference; separate Play, Match and Lab. Remove reused starts before counting confirmations. | [PR 522](https://github.com/SaarShai/king-down-chess/pull/522) |
 | T1-02 | Do linear and browser evaluators agree? | Reconcile overlapping returns first. Compare the [actual loaders](gameplay/bot-brain.json) on matched starts in both modes, with mirror controls and independent grading. | [PR 527](https://github.com/SaarShai/king-down-chess/pull/527) |

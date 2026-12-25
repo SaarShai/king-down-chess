@@ -237,7 +237,7 @@ export function shareStatus(report: ShareReport | null): string {
   return '';
 }
 
-export function puzzleChronicleView(s: DailyPuzzleState): PuzzleChronicleView {
+export function puzzleChronicleView(s: DailyPuzzleState, unsaved = false): PuzzleChronicleView {
   const clean = s.results.filter(r => r === 'clean').length;
   return {
     heading: `Daily #${s.activeSetNumber} Complete!`,
@@ -245,7 +245,7 @@ export function puzzleChronicleView(s: DailyPuzzleState): PuzzleChronicleView {
     cleared: `${s.results.length}/3 puzzles`,
     clean: `${clean} of 3 clean`,
     streak: streakLabel(s),
-    next: 'Three new puzzles tomorrow.',
+    next: unsaved ? 'This device cannot save your result.' : 'Three new puzzles tomorrow.',
     stats: [
       { term: 'Puzzles', value: `${s.results.length}/3`, label: `${s.results.length} of 3 puzzles solved` },
       { term: 'First try', value: `${clean}/3`, label: `${clean} of 3 clean` },
@@ -259,7 +259,7 @@ export function puzzleChronicleView(s: DailyPuzzleState): PuzzleChronicleView {
  * The Chronicle. `cheer` is the line of the last puzzle when the run completes now: the Chronicle shows it, so no
  * toast stays under the sheet. A Chronicle that opens again later has no cheer.
  */
-export function renderPuzzleChronicle(s: DailyPuzzleState, actions: DailyLinks & { onShare(): Promise<ShareReport | void>; onHome(): void; next?: NextSet }, cheer?: string): GauntletView<DailyPuzzleState> {
+export function renderPuzzleChronicle(s: DailyPuzzleState, actions: DailyLinks & { onShare(): Promise<ShareReport | void>; onHome(): void; next?: NextSet; unsaved?: boolean }, cheer?: string): GauntletView<DailyPuzzleState> {
   const scrim = el('dialog', 'kd-gauntlet-scrim kd-daily-scrim');
   const sheet = el('div', 'kd-gauntlet-chronicle kd-gauntlet-folio kd-daily-chronicle');
   const titleId = viewId('kd-daily-chronicle-title');
@@ -284,7 +284,7 @@ export function renderPuzzleChronicle(s: DailyPuzzleState, actions: DailyLinks &
     if (node.isConnected && !sheet.contains(document.activeElement)) node.focus({ preventScroll: true });
   };
   const draw = (state: DailyPuzzleState) => {
-    const view = puzzleChronicleView(state);
+    const view = puzzleChronicleView(state, actions.unsaved);
     sheet.dataset.status = 'won';
     const title = el('h2', 'kd-gauntlet-title kd-gauntlet-chronicle-title', view.heading);
     title.id = titleId;
@@ -321,7 +321,7 @@ export function renderPuzzleChronicle(s: DailyPuzzleState, actions: DailyLinks &
     if (cheer) parts.push(el('p', 'kd-daily-cheer', cheer));
     parts.push(seals, stats);
     if (!actions.earlier && view.streak) parts.push(extras);
-    if (!actions.next) parts.push(el('p', 'kd-gauntlet-lead kd-daily-next', view.next));
+    if (!actions.next || actions.unsaved) parts.push(el('p', 'kd-gauntlet-lead kd-daily-next', view.next));
     sheet.replaceChildren(close, ...parts, foot, status);
   };
   const back = actions.earlier && actions.onEarlier || actions.onHome;

@@ -20,7 +20,7 @@
 //    the selected Archer. Map and browser Back go to Learn without reopening the puzzle. With the
 //    act solved, "Try king powers" starts a game with powers, and its result offers "Try cards", with no stop at the New Game panel.
 // 4. Flows, in a game with powers and cards: the Bot's cards button closes its panel on the second press and no tile
-//    edge is cut. Move history opens from the Menu, fits in the screen and names both moves; the power and the hand take
+//    edge is cut. The log rolls out of your scroll, fits in the screen and names both moves; the power and the hand take
 //    their presses after it closes. In the Field Guide each row of the card list has the height of its content, and no point of a row
 //    belongs to another row.
 // 5. Sheets: the People sheet of Home, the Menu sheet, the promotion sheet and the king and card choice sheets of New Game take a
@@ -47,8 +47,8 @@
 //    21 s left. The running clock goes down by the elapsed time and turns low; after a move and End turn at 14 s or
 //    less, the clock is paused and low in the Bot's turn, its face stays still, its text keeps 4.5:1, and its digits
 //    differ from the running low digits by colour and weight. Not covered: the classic skin, states under a modal scrim.
-// 9. Move history, in a game with powers and cards, also on the small phone. It opens from the Menu, stands whole in the
-//    screen, names both moves, and its Close takes a press of 44 px. A second open and a rotation keep that.
+// 9. The log of a match, in a game with powers and cards, also on the small phone. It rolls out of your scroll, stands whole in the
+//    screen, names both moves, and its scroll takes a press of 44 px. A second open and a rotation keep that.
 // UI_SWEEP_PARTS (resign, pick, offer, flows, sheets, coords, firstopen, clock, history, actions; default all) and UI_SWEEP_SIZES (desktop,
 // phone, small-phone; default all) select parts. The small phone (320x568, touch) runs only the parts that name it.
 import assert from 'node:assert/strict';
@@ -489,24 +489,28 @@ async function oneTurn(page) {
   await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
   await page.waitForFunction(() => document.querySelectorAll('.match-scroll .scroll-move').length >= 2, null, { timeout: 120000 }); await ready(page);
 }
-/** The whole log in the Menu: Move history, in a dialog of its own. */
+/** The whole log of the match. On a wide screen it stands open; elsewhere a press on your scroll rolls it out. */
+const logStands = page => page.locator('.play-game[data-stands]').count().then(Boolean);
 async function openHistory(page) {
-  await page.locator('.play-game').getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: 'Move history', exact: true }).click();
-  await page.locator('.history-dialog[open]').waitFor(); await settle(page);
+  if (!await logStands(page)) await page.locator('.match-scroll .scroll-toggle').click();
+  await page.locator('.match-scroll[data-open], .play-game[data-stands] .match-scroll').waitFor(); await settle(page);
 }
-/** The open list: its box, whether it is whole in the screen, whether its Close takes a press, and its words. */
+/** The open log: its box, whether it is whole in the screen, whether its scroll takes the press that closes it, and its moves. */
 const historyView = page => page.evaluate(() => {
-  const dialog = document.querySelector('.history-dialog[open]'), r = dialog.getBoundingClientRect(), close = dialog.querySelector('[aria-label="Close moves"]'), c = close.getBoundingClientRect();
-  return { box: [r.left, r.top, r.right, r.bottom].map(Math.round), fits: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1, sideways: dialog.scrollWidth > dialog.clientWidth + 1,
-    close: [Math.round(c.width), Math.round(c.height)], pressed: close.contains(document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)), words: dialog.querySelector('.sheet-body').innerText };
+  const log = document.querySelector('.match-scroll .scroll-log'), r = log.getBoundingClientRect(), stands = !!document.querySelector('.play-game[data-stands]');
+  const head = document.querySelector('.match-scroll .scroll-head'), h = head.getBoundingClientRect(), t = document.querySelector('.match-scroll .scroll-toggle').getBoundingClientRect();
+  return { box: [r.left, r.top, r.right, r.bottom].map(Math.round), fits: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1, sideways: log.scrollWidth > log.clientWidth + 1,
+    // The whole head of the scroll closes it, and its press area reaches 10 px over both edges.
+    close: stands ? [44, 44] : [Math.round(h.width), Math.round(h.height) + 20], pressed: stands || !!document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2)?.closest('.match-scroll'),
+    words: [...log.querySelectorAll('.scroll-move')].map(move => move.getAttribute('aria-label')).join('; ') };
 });
-const historyFault = view => [!view.fits && 'it leaves the screen', view.sideways && 'it scrolls sideways', !view.pressed && 'its Close takes no press', Math.min(...view.close) < 44 && `its Close is ${view.close.join(' x ')} px`, !(/e3/.test(view.words) && /Shadow King/.test(view.words)) && `it does not name both moves (${view.words.slice(0, 80)})`].filter(Boolean).join(', ');
+const historyFault = view => [!view.fits && 'it leaves the screen', view.sideways && 'it scrolls sideways', !view.pressed && 'its scroll takes no press', Math.min(...view.close) < 44 && `its scroll is ${view.close.join(' x ')} px`, !(/e3/.test(view.words) && /Shadow King/.test(view.words)) && `it does not name both moves (${view.words.slice(0, 80)})`].filter(Boolean).join(', ');
 /** Close by a press (a tap on touch). */
 async function closeHistory(page, size) {
-  const box = await page.locator('.history-dialog[open]').getByRole('button', { name: 'Close moves', exact: true }).boundingBox();
+  if (await logStands(page)) return;
+  const box = await page.locator('.match-scroll .scroll-toggle').boundingBox();
   await press(page, size, box.x + box.width / 2, box.y + box.height / 2);
-  await page.locator('.history-dialog').waitFor({ state: 'detached' }); await settle(page);
+  await page.locator('.match-scroll:not([data-open])').waitFor(); await settle(page);
 }
 async function flowsPart(size) {
   const { context, page, errors } = await open(size, true);
@@ -523,10 +527,10 @@ async function flowsPart(size) {
   if (state !== 'false/false') fault(`${size.name} flows: the second press on the Bot's cards button leaves the panel open (expanded/floating = ${state})`);
   else say(`ok ${size.name} flows: the second press on the Bot's cards button closes the panel`);
   if (await floating() === 'true') { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
-  // b. Move history opens from the Menu. After it closes, the power and the hand take their presses.
+  // b. Your scroll rolls out. After it closes, the power and the hand take their presses.
   await oneTurn(page); await openHistory(page);
   const wrong = historyFault(await historyView(page));
-  if (wrong) fault(`${size.name} flows: Move history: ${wrong}`); else say(`ok ${size.name} flows: Move history fits in the screen and names both moves`);
+  if (wrong) fault(`${size.name} flows: the log: ${wrong}`); else say(`ok ${size.name} flows: the log fits in the screen and names both moves`);
   await shot(page, `${size.name}-history-open`);
   await closeHistory(page, size);
   const covered = await page.evaluate(() => [...document.querySelectorAll('.play-own button')].filter(b => b.getBoundingClientRect().height).flatMap(b => {
@@ -1228,7 +1232,7 @@ async function historyPart(size) {
   await oneTurn(page); await openHistory(page);
   const first = await historyView(page), wrong = historyFault(first);
   await shot(page, `${size.name}-history-first`);
-  if (wrong) fault(`${name}: ${wrong}`); else say(`ok ${name}: the list fits in the screen (${first.box.join(' ')}), names both moves, and its Close takes a press`);
+  if (wrong) fault(`${name}: ${wrong}`); else say(`ok ${name}: the list fits in the screen (${first.box.join(' ')}), names both moves, and its scroll takes a press`);
   // a. Close and a second open give the first open again.
   await closeHistory(page, size); await openHistory(page);
   const again = await historyView(page);
@@ -1243,7 +1247,7 @@ async function historyPart(size) {
       if (turned) fault(`${name}: at ${width}×${height} ${turned}`); else say(`ok ${name}: the open list fits at ${width}×${height}`);
     }
   }
-  await page.keyboard.press('Escape'); await page.locator('.history-dialog').waitFor({ state: 'detached' });
+  if (!await logStands(page)) { await page.locator('.match-scroll .scroll-toggle').focus(); await page.keyboard.press('Escape'); await page.locator('.match-scroll:not([data-open])').waitFor(); }
   assertNoErrors(errors); await context.close();
 }
 

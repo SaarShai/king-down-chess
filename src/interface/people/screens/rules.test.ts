@@ -76,9 +76,10 @@ it('gives one line for each refusal of a link or an invite', () => {
   expect(limitCount(faultOf(refuse('FRIEND_GAME_LIMIT', 'other words')))).toBe(5);
 });
 
-it('says the email code faults as the old form does', () => {
+it('says the email code faults as the old form does, but a refused send names another way to sign in', () => {
   expect(emailProblem({ code: 'user_banned', status: 403 }, true)).toBe(signInText.suspended);
   expect(emailProblem({ status: 429 }, false)).toBe(signInText.tooMany);
+  expect(emailProblem({ status: 429 }, true)).toBe('No code was sent. Try again later, or continue with Google.');
   expect(emailProblem(new TypeError('Failed to fetch'), true)).toBe(signInText.noReach);
   expect(emailProblem({ status: 500 }, true)).toBe(signInText.serviceFault);
   expect(emailProblem({ status: 400 }, true)).toBe(signInText.badAddress);

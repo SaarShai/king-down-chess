@@ -34,7 +34,8 @@ async function open(save, kept) {
   await driver.openHome();
   return { page, context, driver };
 }
-const guidance = page => page.locator('.play-narr-copy:visible').innerText();
+// The words under the board leave when the scroll says it all, so no words is an answer too.
+const guidance = async page => (await page.locator('.play-narr-copy:visible').allInnerTexts()).join('\n');
 // The first match with powers names the player's new power in place of the goal.
 const news = /^New: your King has Holy Light\.\s+A ring: nobody can capture that piece\.$/;
 const goal = /^Checkmate their king to win\.$/;

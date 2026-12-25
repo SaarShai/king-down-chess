@@ -296,7 +296,7 @@ for (const channel of ['webkit', 'chromium']) {
         assert(box.height >= 36 && box.width >= 200 && box.x >= -1 && box.x + box.width <= width + 1 && box.y >= 0 && box.y + box.height <= height, `the scroll fits ${at}: ${JSON.stringify(box)}`);
         // A press on the Guide disc reaches the disc, from its upper edge down.
         assert.deepEqual(await page.evaluate(() => {
-          const disc = document.querySelector('.play-turn-buttons .play-book'), r = disc.getBoundingClientRect();
+          const disc = document.querySelector('.play-game .play-book'), r = disc.getBoundingClientRect();
           return [2, 6, 12, r.height / 2].filter(y => !disc.contains(document.elementFromPoint(r.x + r.width / 2, r.y + y)));
         }), [], `nothing covers the Guide disc at ${at}`);
         assert.equal(await marked.getAttribute('data-step'), '2', 'the newest move is marked');
@@ -366,14 +366,8 @@ for (const channel of ['webkit', 'chromium']) {
       await focusIs(guideButton);
       assert(await sameBoard());
       assert.equal(new URL(page.url()).hash, '#game');
-      await openMenu();
-      await button(menu(page), 'Move history').click();
-      const history = page.locator('dialog.history-dialog[open]');
-      await oneDialog(page, history);
-      assert.equal(await history.locator('.play-history-turn').count(), 2);
-      await button(history, 'Close moves').click();
-      await noDialog(page);
-      await focusIs(menuButton);
+      // The moves stand on the scroll of the match: the Menu has no list of its own.
+      assert.equal(await page.locator('.match-scroll .scroll-move').count(), 2);
       const resign = async () => {
         await openMenu();
         await button(menu(page), 'Resign').click();
