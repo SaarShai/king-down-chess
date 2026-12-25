@@ -1,4 +1,4 @@
-import { button, closeX, icon } from '../ui/kit.js';
+import { asCloseX, button, closeX, icon } from '../ui/kit.js';
 import type { Color, Rules } from '../../rules/engine';
 import type { DraftTurn } from './turn';
 import { kingLabel, panelText, text } from './texts';
@@ -210,7 +210,9 @@ function createHome(d: PlayData, art: Art) {
   const dock = el('div', 'home-stage');
   let seats: Seats = homeSeats(d.next, false), rivalChosen = false;
   const keep = (next: Seats) => {
-    rivalChosen ||= !next.botRandom; seats = next; view.data.next = next.draft; view.data.onSetup?.(next.draft);
+    rivalChosen ||= !next.botRandom; seats = next; view.data.next = next.draft;
+    // Nothing is chosen on a first visit: a stored choice would say that a full match was played, and end the way of a new player.
+    if (!firstVisit(view.data)) view.data.onSetup?.(next.draft);
     home.querySelector('.home-quick[aria-description]')?.setAttribute('aria-description', playDetail(next.draft, next.draft.options.speed));
   };
   const setup = homeSetup({
@@ -315,8 +317,8 @@ function createHome(d: PlayData, art: Art) {
   };
   return view;
 }
-/** Play opens an exercise or the short battle: there is no match to choose yet. */
-const firstVisit = (d: Pick<PlayData, 'playOpens'>) => d.playOpens === 0 || d.playOpens === 1 || d.playOpens === 'battle';
+/** Play opens an exercise or the short battle: there is no match to choose yet. A match against a person wins over it: a guest finds it again here. */
+export const firstVisit = (d: Pick<PlayData, 'playOpens' | 'people'>) => !d.people.length && (d.playOpens === 0 || d.playOpens === 1 || d.playOpens === 'battle');
 
 export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof createHome>) {
   const games = [...d.people].sort(gameOrder);
@@ -364,8 +366,6 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   signIn.classList.add('home-signin'); signIn.setAttribute('aria-haspopup', 'dialog');
   signIn.hidden = !d.account?.canSignIn;
   end.append(signIn, settingsBtn); topbar.append(end);
-  // Two things at the top right: on a phone the title stands under them.
-  home.toggleAttribute('data-signin', !signIn.hidden);
   home.querySelector('.home-topbar')?.remove();
   home.prepend(topbar);
 
@@ -392,7 +392,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     );
     else actions.append(button('Dismiss', { onPress: () => d.onDismissInvite?.(invite.id) }));
     if (invite.kind === 'incoming' && d.onInvitePlayer) {
-      const player: HTMLButtonElement = button('Report or block', { onPress: () => d.onInvitePlayer!(invite.id, player) }); actions.append(player);
+      const player: HTMLButtonElement = button('Report or block', { icon: 'more', iconOnly: true, onPress: () => d.onInvitePlayer!(invite.id, player) }); actions.append(player);
     }
     row.append(profilePortrait(invite.name, invite.avatar), copy, actions);
     rows.push({ mine: invite.kind === 'incoming', deadline: null, state: invite.kind === 'incoming' ? 'setup' : 'finished', invite: true, row });
@@ -482,10 +482,16 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   }
   const secondary = el('div', 'home-secondary-actions');
   if (waits && !newGame.parentElement) secondary.append(newGame);
+  // A kept game is one more row: a press opens it, the X answers "Not now".
+  const offer = d.offer(main);
+  if (offer) {
+    const later = offer.querySelectorAll<HTMLButtonElement>('.kd-button')[1]; if (later) asCloseX(later, later.textContent!);
+    rows.push({ mine: false, deadline: null, state: 'finished', row: offer });
+  }
   // Rows stand at the place of the plates: Play starts the match of the two kings above, and this shows its choices.
   if (!waits && rows.length && !view.fresh && !firstVisit(d)) {
     const change = button('Change match', { kind: 'quiet', onPress: fresh }); change.classList.add('home-change');
-    secondary.append(change);
+    start.querySelector('.home-play-actions')!.append(change);
   }
   if (resumeRun) {
     const resume = button('Resume Gauntlet', { kind: 'quiet', onPress: () => resumeRun(resume) });
@@ -493,9 +499,8 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   }
   if (!strip && secondary.childElementCount) start.append(secondary);
   if (rows.length && !view.fresh) {
-    // With no running board, put a pending invite before the start buttons in both tap and reading order.
-    const before = !waits && rows.some(({ state, invite }) => state === 'waiting' || invite && state === 'setup')
-      ? start.querySelector('.home-play-actions') : null;
+    // With no running board the rows stand over Play, at the place of the tiles, in both tap and reading order.
+    const before = waits ? null : start.querySelector('.home-play-actions');
     rows.sort(gameOrder);
     const state = d.gamesList ?? { expanded: false }, list = el('ul', 'home-game-list');
     list.id = 'your-games'; list.setAttribute('aria-label', text.yourGames);
@@ -515,10 +520,9 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   }
   if (strip && secondary.childElementCount) start.append(secondary);
   if (d.status) start.prepend(el('p', 'home-note', d.status));
-  const offer = d.offer(main); if (offer) start.append(offer);
   home.dataset.state = waits ? 'saved' : 'new';
   const { dock } = view;
-  const listed = rows.length > 0 && !view.fresh, cover = !waits && !listed && !offer;
+  const listed = rows.length > 0 && !view.fresh, cover = !waits && !listed;
   home.dataset.table = cover ? 'cover' : listed || strip && waits && !main.classList.contains('home-resume-wide') ? 'games' : 'return';
   if (cover && dock.querySelector('.seal-table')) {
     dock.querySelector('.home-start')?.remove(); dock.querySelector('.home-topbar-modes')?.remove();

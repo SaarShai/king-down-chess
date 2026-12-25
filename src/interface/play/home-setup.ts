@@ -125,7 +125,7 @@ export function homeSetup(host: HomeSetupHost): HomeSetup {
     const next = setFeatures(host.seats(), [name], on, customSetupEnabled());
     host.change(next.seats); update();
     sound(on ? 'ting' : 'tick', { volume: on ? .5 : .4 }); pulse('light');
-    if (on && name === 'powers') for (const medal of row.querySelectorAll('.home-medal')) poses(medal, [{ y: -4 }, { y: -2 }, { y: 1 }], { rest: true });
+    if (on && name === 'powers') for (const medal of row.querySelectorAll('img.home-medal')) poses(medal, [{ y: -4 }, { y: -2 }, { y: 1 }], { rest: true });
     if (next.deal) [...deal.children].forEach((card, i) => {
       poses(card, [{ y: 20 }, { y: 8 }, { y: -2 }], { delay: i * STEP, rest: true });
       if (!off()) setTimeout(() => sound('pass', { volume: .5 }), i * STEP);
@@ -147,7 +147,8 @@ export function homeSetup(host: HomeSetupHost): HomeSetup {
       copy.dataset.buttonLabel = ''; node.setAttribute('aria-haspopup', 'true');
       node.setAttribute('aria-label', [own ? words.you : words.bot, powers ? `${name}, ${POWER_NAME[king!.power]}` : '', swap ? words.forCards : '', own ? '' : level].filter(Boolean).join(', '));
     }
-    node.replaceChildren(...powers && king ? [picture(powerMark(king.power, true), 'home-medal')] : [], copy, ...node instanceof HTMLButtonElement ? [icon('down')] : []);
+    // The medal and the arrow keep their places while they are not there, so a switch moves no word.
+    node.replaceChildren(powers && king ? picture(powerMark(king.power, true), 'home-medal') : el('span', 'home-medal'), copy, node instanceof HTMLButtonElement ? icon('down') : el('span', 'home-plate-end'));
     node.dataset.sig = JSON.stringify([powers, king, level, swap]);
     return node;
   }
