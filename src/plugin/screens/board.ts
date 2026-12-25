@@ -496,14 +496,23 @@ export function boardScreen(store: Store) {
       boardSheet(cardName(card), ...nodes);
       refreshCardSheet = update;
     } else {
-      const coin = coinState(pos, side, gameRules.rules, [], side === view.seat && !!armed, moves.map(c => c.move), canPlay() ? view.seat : null);
+      const read = () => coinState(pos!, side, gameRules.rules, [], side === view!.seat && !!armed, moves.map(c => c.move), canPlay() ? view!.seat : null);
+      const coin = read();
       if (!coin) return;
-      const nodes: HTMLElement[] = [text(coinWords(coin, pos)), text(ruleLine(powerText(coin.power, gameRules.rules)))];
-      if (canPlay() && side === view.seat && ['ready','armed'].includes(coin.state) && POWER_TAG[coin.power]) nodes.push(button('Use', () => {
+      const state = text(''), use = button('Use', () => {
         if (!canPlay()) return;
         armed = coin.power; selected = inspected = held = undefined; closeBoardSheet(); choices(named()); refresh();
-      }));
-      boardSheet(kingDisplayName(coin.king) + ' King', ...nodes);
+      });
+      // The moves can come from the server after this sheet opens: then "Use" comes too, as on a card.
+      const update = () => {
+        const now = read(); if (!now) return;
+        state.textContent = coinWords(now, pos!);
+        const usable = canPlay() && side === view!.seat && ['ready','armed'].includes(now.state) && !!POWER_TAG[now.power];
+        if (!usable && use === document.activeElement) sheet.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.focus({preventScroll:true});
+        if (usable && !use.isConnected) state.parentElement?.append(use); else if (!usable) use.remove();
+      };
+      boardSheet(kingDisplayName(coin.king) + ' King', state, text(ruleLine(powerText(coin.power, gameRules.rules))));
+      update(); refreshCardSheet = update;
     }
   }
   function strips() {
