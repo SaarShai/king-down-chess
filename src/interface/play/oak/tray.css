@@ -25,6 +25,11 @@
       height: calc(var(--hand-top) - 19px); max-height: none;
       & .trap-why[data-long] { font-size: 1rem; line-height: 1.1; padding-block: 0; & .trap-medal { display: none; } }
     }
+    /* without a hand it can go down to the place of the buttons */
+    &:not(:has(.play-own > .play-hand)) > .play-reader:has(.trap-why):not([data-floating=true]) {
+      height: calc(var(--tray-h) - var(--foot) - var(--fin) - 30px); max-height: none;
+      & .trap-why { align-items: start; }
+    }
 
     /* two things to ask about, always in one corner: your king's power and the Guide */
     & > .play-own { position: absolute; inset: var(--tray-at); width: auto; height: auto; max-height: none; display: block; align-self: stretch; padding: 0; pointer-events: none; overflow: clip; clip-path: inset(0); transition: clip-path .3s; }

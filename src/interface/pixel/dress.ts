@@ -47,7 +47,7 @@ function draw(root: HTMLElement) {
   for (const el of words) {
     if (el.matches('.play-result h3')) oneLine(el);
     else if (el.matches('[data-pxt=t16]:is(.spell-text > *)') && lines(el) > 2) el.dataset.pxt = 't14'; // the page of a card has room for two lines of its rule
-    else if (el.matches('[data-pxt=t16].learn-short') && lines(el) > 3) el.dataset.pxt = 't14'; // above the cards of a small phone
+    else if (el.matches('[data-pxt=t16].learn-short') && lines(el) > 3 || el.matches('[data-form=compact]:has(.play-own > .play-hand) .play-goal[data-pxt=t16]') && lines(el) > 1) el.dataset.pxt = 't14'; // above the cards of a small phone
   }
   for (const svg of root.querySelectorAll<SVGElement>('svg.table-icon:not([data-ico]), svg.kd-icon:not([data-ico])')) {
     const name = svg.dataset.icon ? KIT[svg.dataset.icon] ?? svg.dataset.icon : drawn(svg.querySelector('path')?.getAttribute('d') ?? '');

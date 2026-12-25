@@ -100,6 +100,11 @@
   & .turn-guides .guide-name text { -webkit-font-smoothing: none; font: 700 calc(14 * var(--t)) 'KD Text 14', 'Alegreya Sans', sans-serif; }
 
   /* A clock that runs low, a check, a notice: a dark ember strip. */
+  /* above the cards of a small phone there is room for four low lines */
+  & .play-game[data-form=compact][data-layout=portrait]:has(.play-own > .play-hand) .play-narr-copy:has(> :is(.learn-short, .play-goal)) {
+    font-size: calc(14 * var(--t)); line-height: calc(16 * var(--t));
+    & > * { line-height: inherit !important; }
+  }
   & .play-game .play-narrator :is(.play-check, .play-notice) { background: #3b120a; padding-inline: calc(3 * var(--u)); }
   /* The clock on the beam: a small dark plate of iron. With little time it is ember, and its light goes one step up and down. */
   & .play-game > .play-clock { border-radius: 0; background: var(--px-in-chip); border: 0 solid transparent; border-image: var(--px-chip); box-shadow: none; }
