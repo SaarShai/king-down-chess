@@ -2,6 +2,9 @@
 [hidden] { display: none !important; }
 html { font-size: 100%; background: var(--paper-tint) var(--surface-page) fixed; color: var(--text); font-family: var(--font-reading); line-height: var(--leading); font-synthesis: none; scrollbar-color: var(--border) var(--surface-page); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; }
+/* A double press marks no words, as in every game. The browser lets the words of an open dialog be marked, so it is named too. What a player types stays text. */
+body, dialog { -webkit-user-select: none; user-select: none; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
 button, input, select { font: inherit; }
 button, a, summary, select { touch-action: manipulation; }
 /* Controls and links that act as controls: no callout, no selection and no tap highlight (iOS needs P4). */

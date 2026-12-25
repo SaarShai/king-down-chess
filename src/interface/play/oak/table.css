@@ -103,7 +103,7 @@
     &[data-words=none] > .play-reader:not([data-floating=true]) { visibility: hidden; }
     /* The first words of a match without cards take the wood until the first move, for the log is still empty. */
     &[data-words=open] {
-      & > .play-reader:not([data-floating=true]) { left: calc(var(--t-log-x) + 6px); top: var(--t-log-y); width: calc(var(--t-wait-x) + var(--t-wait-w) - var(--t-log-x) - 12px); height: calc(var(--t-wait-y) + var(--t-wait-h) - var(--t-log-y)); }
+      & > .play-reader:not([data-floating=true]) { left: var(--t-first-x); top: var(--t-first-y); width: var(--t-first-w); height: var(--t-first-h); }
       & > .match-scroll { visibility: hidden; & * { visibility: hidden; } }
     }
     &[data-words=note] > .play-reader:not([data-floating=true]) {
