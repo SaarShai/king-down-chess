@@ -64,6 +64,10 @@ export interface LearnRun {
   moved(): void;
   ended(): void;
   leave(): void;
+  /** The one way out of a puzzle: the Menu shows it. */
+  readonly exit: { label: string; go(): void };
+  /** After the solve the paper of the puzzle says how. Before it the game page reads the prompt. */
+  task(): { goal: string; line: string; picture: string } | undefined;
 }
 
 /** The screens. The page uses ./screens; the unit tests give their own. */
@@ -143,6 +147,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
   let state: LearnState = openState(env.load());
   let earned = env.seals?.() ?? 0;
   let closed = false, playing: { index: number; game: Game; left: number } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
+  let told: { goal: string; line: string; picture: string } | undefined;
   let strip: LearnView<number> | null = null, sheet: LearnView<unknown> | null = null, hintLevel: 0 | 1 | 2 = 0, fromMap = false;
 
   /** Another tab can have solved puzzles since this one read the store, and the Guide over a puzzle marks its moves there: a write never drops them. */
@@ -157,7 +162,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
   const stripOn = (index: number) => {
     screens.frame(true);
     if (strip) strip.update(index);
-    else strip = screens.strip(index, { ...(hints && { onHint: hint }), onLeave: fromMap ? map : exit, toMap: fromMap, progress: () => state, earned: host.practice ? earned : undefined });
+    else strip = screens.strip(index, { ...(hints && { onHint: hint }), progress: () => state, earned: host.practice ? earned : undefined });
   };
   const stripOff = () => { strip?.dispose(); strip = null; };
 
@@ -221,7 +226,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     clearTimeout(pause); closeSheet(); clearHint();
     if (!game && state.current !== index && isOpen(state, index)) keep(openState(state, index));
     const puzzle = CAMPAIGN[index].puzzle, board = game ?? puzzleGame(puzzle);
-    playing = { index, game: board, left: game ? remainingTurns : puzzle.turns ?? 1 };
+    playing = { index, game: board, left: game ? remainingTurns : puzzle.turns ?? 1 }; told = undefined;
     stripOn(index);
     // After the Bot's reply, a mate goal counts down: "Mate in 2." becomes "Now mate in 1.".
     const prompt = game ? countdownPrompt(goalLine(puzzle), puzzle.goal, remainingTurns) : goalLine(puzzle);
@@ -248,10 +253,11 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     const id = CAMPAIGN[index].puzzle.id, wasComplete = isComplete(state);
     keep(recordSolve(state, id, env.now()));
     playing = null; clearHint();
-    host.solved(game.status === 'checkmate' ? 'Checkmate.' : 'Solved.');
     const last = isComplete(state) && (!wasComplete || index === TOTAL - 1);
     const missing = host.practice && nextOpeningPuzzle(state, earned) !== null;
-    const view = cheerView(index, last && !missing);
+    const view = cheerView(index, last && !missing), goal = game.status === 'checkmate' ? 'Checkmate' : 'Solved';
+    told = { goal, line: view.line, picture: vignetteSource(CAMPAIGN[index].puzzle, false) };
+    host.solved(`${goal}.`);
     strip?.update(index);
     const order = puzzleOrder(earned);
     const next = wasComplete ? order[order.indexOf(index) + 1] ?? 0 : mapTarget(state, earned);
@@ -301,6 +307,8 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     },
     moved() { clearHint(); },
     ended() {},
+    task: () => told,
+    get exit() { return fromMap ? { label: 'Learn map', go: map } : { label: 'Home', go: exit }; },
     leave: cleanup,
   };
 }

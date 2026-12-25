@@ -22,6 +22,7 @@ import { kingPortrait } from './king-portrait';
 import { openRecording, recording } from './match-replay';
 import { liftCard } from './card-lift';
 import { matchScroll, type ScrollTurn } from './scroll';
+import { readTask, taskPaper, type Task } from './task';
 import { moveWords } from './move-words';
 import { crownDown } from '../motion/crown';
 import { lookChange } from '../motion/look';
@@ -82,7 +83,7 @@ import { Arrangement, ARRANGE_KEY } from './arrange';
 import { PLAIN, type PlainMarks } from '../../render/plain-marks';
 import { afterStrikeFrame } from '../../render/papercraft/vfx/FirstFrame';
 import { boardFitOf } from '../../render/papercraft/BoardFit';
-import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
+import { actorMarks, inShelter, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
 import { castOf, decreeOf, showReserve } from './cast';
 import { drama } from './drama';
 import { rivalCard } from './rival';
@@ -92,10 +93,10 @@ import { battleAgain, crownTurn, isBattle, levelIn, playOpens } from './first/pa
 import { crownOffer } from './yield';
 import { passOn } from './muster/press';
 import { armedCost, costTag, targetCue, cardCondition, cardLine, chainPrompt, pieces, powerLines,  stagedSlip, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, kingWords, theirWords, rematchLine, resultSheet, resultText, crownLine } from './texts';
-import { readingText, checkLines, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText, panelText } from './texts';
+import { readingText, checkLines, mercyOpen, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText, panelText } from './texts';
 import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheetMotion, trackCard, time } from './motion';
 import { at, burst, castIn, closeIn, ease, edgeLight, hold, later, onFrame, pulse, reducedMotion, seal, SEAL_MS, setFxMotion, setVibration as setFxVibration, setPauseHook, shake, sound as cue, Spring, startFx, streak, strike, tween, type Effect } from './fx';
-import { dailyBarRoom, gameLayout, panelBox, type Form } from './layout';
+import { gameLayout, panelBox, type Form } from './layout';
 import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, type ReaderModel } from './reader';
 import { answerOffer, beforeNewGame, onlineFailedLine, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, firstSquare, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
@@ -342,7 +343,10 @@ let resultSeen = false, resultScore: ReturnType<typeof rivalScore>;
 let gauntletPolicy: BossPolicy | undefined;
 let gauntletActive = false, gauntletSkill: SkillName | null = null, gauntletBoss: { title: string; tier: string; portrait: string } | null = null;
 let gauntletRun: { moved(game: Game, draft: DraftTurn): void; ended(outcome: 'win' | 'loss' | 'draw'): void; leave(): void; turnDone?(game: Game): boolean;
-  readonly fromResult?: boolean; readonly menuHome?: boolean; readonly lead?: number; readonly sealCursor?: number; sealLine?(draft: DraftTurn, square: number | null): [string, string] | undefined } | null = null;
+  readonly fromResult?: boolean; readonly lead?: number;
+  /** The way out of a puzzle, in the Menu. */ readonly exit?: { label: string; go(): void };
+  /** The words of an exercise: its paper, and what to press now. */ task?(): Task | undefined;
+  readonly sealCursor?: number; sealLine?(draft: DraftTurn, square: number | null): [string, string] | undefined } | null = null;
 // The Daily Puzzles (a ?daily=1 or ?puzzles=1 link) use the Gauntlet seams; the narrator shows the puzzle's prompt.
 let gauntletPrompt: string | null = null;
 // Learn the pieces (a ?learn= link) uses the same seams; its hint marks squares and the card or power to press.
@@ -418,7 +422,7 @@ let pieceHeld: ReturnType<typeof watchPieceHold>;
 let screen: HTMLElement, boardBox: HTMLElement, boardHost: HTMLElement, reader: HTMLElement, detail: HTMLElement, choiceBox: HTMLElement;
 let cells: HTMLButtonElement[] = [], choiceCancel: HTMLButtonElement, struck: { square: number; height: number } | undefined, beat: Effect | undefined, casting: Effect | undefined;
 let menuButton: HTMLButtonElement;
-let scroll: ReturnType<typeof matchScroll> | undefined;
+let scroll: ReturnType<typeof matchScroll> | ReturnType<typeof taskPaper> | undefined;
 let floatingSource: HTMLElement | null = null, swallowedPointer = false;
 let freshLine = newLine();
 let seatFrame: Effect | undefined, rewind: Effect | undefined;
@@ -1089,42 +1093,27 @@ function preparePuzzleEnd(puzzle: Game) {
     if (gauntletPrompt && module.playsCloseUp(boardStyle === 'pixel' ? 'pixel' : boardHost.dataset.engine, pieceView, reducedMotion())) module.prepareFall(art);
   }).catch(() => {});
 }
-const studyPrefix = /^(?:Now )?mate in (\d+)(?: turns?)?\.\s*/i;
-function studyGoal(prompt: string) {
-  const count = prompt.match(studyPrefix)?.[1];
-  return count ? 'Checkmate in ' + count : '';
+/** What the paper of a puzzle says: the goal, then the last answer of the rival or the hint. After the solve it says how. */
+function puzzleTask(): Task {
+  const own = gauntletRun?.task?.();
+  if (own) return own;
+  const picture = gauntletBoss?.portrait;
+  if (ended) return { goal: game.status === 'checkmate' ? 'Checkmate' : 'Solved', line: puzzleCheer, picture };
+  const task = readTask(gauntletPrompt!), reply = scrollTurns()[0];
+  // A card puzzle needs the place of the words for the rule of its card, so the paper says your side.
+  const more = puzzleCardRule ? '' : reply && !reply.own ? `${rivalName()}: ${reply.words}.` : task.line, thin = screen.hasAttribute('data-thin');
+  return { goal: task.goal, picture, line: !thin && more || youPlay(), more: thin ? more : '' };
 }
-function playDailyPuzzle(round: Parameters<typeof playPuzzle>[0]) {
-  const hud = document.querySelector<HTMLElement>('.kd-daily-hud');
-  if (hud) {
-    const task = hud.querySelector<HTMLElement>('.kd-daily-task')!;
-    const goal = task.querySelector<HTMLElement>('.play-daily-goal') ?? task.appendChild(el('p', 'play-daily-goal play-instruction'));
-    const count = task.querySelector<HTMLElement>('.play-quiet-count') ?? task.appendChild(el('p', 'play-quiet-count'));
-    count.hidden = !drawQuietCount(count, round.game);
-    const prompt = round.prompt.replace(/^Force mate within (one|two|three) turns?\.$/, (_, n: string) =>
-      'Checkmate in ' + (['one', 'two', 'three'].indexOf(n) + 1));
-    goal.style.minHeight = '';
-    goal.textContent = `${round.game.pos.turn ? 'Black' : 'White'}: ${studyGoal(prompt) || prompt}`;
-  }
-  return playPuzzle(round);
-}
+const youPlay = () => `You play ${player ? 'Black' : 'White'}`;
 /** Write the live count. False: the game is not near the limit. */
 function drawQuietCount(node: HTMLElement, { pos, context }: { pos: Pick<Position, 'halfmove'>; context: Game['context'] }) {
   const count = quietCount(pos, context.rules);
   if (count) node.replaceChildren(el('b', '', count), ' ', el('span', 'play-quiet-reset', quietReset));
   return !!count;
 }
-/** The Daily header follows each staged step. An absent count keeps its line, so the board stays in its place. */
-function updateDailyCount() {
-  const node = gauntletPrompt && document.querySelector<HTMLElement>('.kd-daily-hud .play-quiet-count');
-  if (!node) return;
-  const near = !ended && drawQuietCount(node, { pos: draft.position, context: game.context });
-  if (near) node.hidden = false;
-  node.style.visibility = near ? '' : 'hidden';
-}
-/** The count of a match or a Learn puzzle shows in the narrator. The Daily header has its own. */
+/** The count of a match or a puzzle shows in the narrator. */
 function quietLine(short = false) {
-  if (screen.dataset.puzzle === 'daily' || ended || thinking || arrangement || choice.length || shown || draft.armed || selected != null || inspected != null) return;
+  if (ended || thinking || arrangement || choice.length || shown || draft.armed || selected != null || inspected != null) return;
   const node = el('p', 'play-quiet-count');
   if (!drawQuietCount(node, { pos: draft.position, context: game.context })) return;
   if (short) node.lastChild!.remove();
@@ -1663,6 +1652,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     // A trap holds the failed move in place until its answer lands.
     if (!trap) keep.setPosition(draft.position, game.context);
     if (pieceView === 'symbols') applyPieceView();
+    if (screen.dataset.puzzle === 'learn') screen.querySelector('.opponent-clock')!.textContent = gauntletBoss!.tier;
     update(); drama.start(game, draft.position, player, 'puzzle', false, false);
     moveCursor(cursor);
     arena.boardReady(inLearn);
@@ -1681,23 +1671,13 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (gauntletPrompt) screen.dataset.puzzle = document.querySelector('.kd-daily-hud') ? 'daily' : 'learn';
   screen.dataset.hand = 'hand'; screen.dataset.coords = String(coords);
   // Opponent strip: name and level, the opponent's power with its uses, Menu.
-  // The Daily header names the task, so this row shows only what the opponent can use.
-  const dailyHeader = screen.dataset.puzzle === 'daily' && document.querySelector<HTMLElement>('.kd-daily-hud');
-  const oppName = onlineActive ? onlineState?.opponent?.deleted ? 'Deleted player' : onlineState?.opponent?.handle ?? 'A player' : dailyHeader ? rivalName() : gauntletBoss?.title ?? rivalName();
+  const oppName = onlineActive ? onlineState?.opponent?.deleted ? 'Deleted player' : onlineState?.opponent?.handle ?? 'A player' : gauntletPrompt ? kingLabel(game.rules.kings[cpu()]?.king, cpu()) : gauntletBoss?.title ?? rivalName();
   const oppAvatar = onlineActive && onlineState?.opponent && !onlineState.opponent.computer && !onlineState.opponent.deleted ? onlineState.opponent.avatar ?? null : null;
   const opponent = el('div', 'play-opp'), who = el('strong');
   who.append(el('span', 'play-opponent-name', oppName));
-  who.append(el('small', 'opponent-clock', onlineActive || dailyHeader ? '' : gauntletBoss?.tier ?? text[gameLevel]));
+  who.append(el('small', 'opponent-clock', onlineActive || screen.dataset.puzzle === 'daily' ? '' : gauntletBoss?.tier ?? text[gameLevel]));
   const face = onlineActive ? profilePortrait(oppName, oppAvatar) : el('img', 'profile-portrait');
   if (face instanceof HTMLImageElement) decorativeImage(face, botArt(gauntletBoss?.portrait ?? computerPortrait(gameLevel)));
-  if (gauntletPrompt) {
-    who.title = gauntletPrompt;
-    if (screen.dataset.puzzle === 'learn') {
-      const goal = studyGoal(gauntletPrompt);
-      who.append(el('small', 'study-goal', (player ? 'Black' : 'White') + (goal ? ': ' + goal : ' to move')));
-    }
-    if (gauntletBoss?.portrait.includes('/cards/')) face.dataset.card = 'true';
-  }
   const opponentGroup = el('div', 'play-opponent-group');
   const opponentRing = el('span', 'play-seat-ring'); opponentRing.append(face);
   opponentGroup.append(opponentRing, who); opponent.append(opponentGroup);
@@ -1707,11 +1687,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   menuButton = button(text.menu, { icon: 'more', iconOnly: true, onPress: openMenuDialog });
   menuButton.classList.add('play-menu-button');
   menuButton.setAttribute('aria-haspopup', 'dialog');
-  if (dailyHeader) {
-    dailyHeader.toggleAttribute('data-rival', !!game.context.rules.kings[cpu()] || cards(cpu()));
-    dailyHeader.querySelector('.play-menu-button')?.remove();
-    dailyHeader.querySelector('.kd-daily-task')!.append(menuButton);
-  } else opponent.append(menuButton);
+  opponent.append(menuButton);
   // Your strip: your power and the four cards, or your king when the game has no powers.
   const mine = el('div', 'play-own'); mine.setAttribute('role', 'group'); mine.setAttribute('aria-label', text.you);
   const king = game.context.rules.kings[player];
@@ -1830,7 +1806,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   book.title = 'Open Guide. Hold to see piece names.';
   book.prepend(tableMark('guide'));
   // In a match you and the rival each have a side of the board (layout.ts): your king and Guide stand on yours.
-  if (gauntletPrompt || gauntletActive) controls.buttons.prepend(book); else mine.prepend(ownBust(), book);
+  if (gauntletActive && !gauntletPrompt) controls.buttons.prepend(book); else mine.prepend(ownBust(), book);
   names = namesControl(book, canShowNames, () => {
     pointNote?.clear();
     book.querySelector('[data-button-label]')!.textContent = names?.active ? 'Done' : text.guide;
@@ -1874,11 +1850,13 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   } });
   controls.undo.classList.add('play-step-back');
   rewindAction(false);
-  // A puzzle is one turn, so it has no scroll (layout.ts gives it no place either).
-  scroll = gauntletPrompt || gauntletActive ? undefined : makeScroll();
+  // A puzzle has the screen of a match: its goal lies where your scroll lies, and its steps stand where the rival's stands.
+  scroll = gauntletPrompt ? taskPaper(puzzleTask) : gauntletActive ? undefined : makeScroll();
+  const run = gauntletPrompt && document.querySelector<HTMLElement>('.kd-daily-hud, .kd-learn-hud');
+  if (run) scroll!.foe.append(run);
   watchMatch(screen);
   if (scroll) opponent.append(scroll.foe);
-  screen.append(opponent, boardBox, ...scroll ? pastVeil : [], reader, mine, controls.element, ...clockNode ? [clockNode] : [], ...scroll ? [scroll.element] : [], resignDialog.element);
+  screen.append(opponent, boardBox, ...scroll && !gauntletPrompt ? pastVeil : [], reader, mine, controls.element, ...clockNode ? [clockNode] : [], ...scroll ? [scroll.element] : [], resignDialog.element);
   pointNote?.clear();
   pointNote = pointRule(screen, grid, describePoint);
   screen.prepend(el('span', 'play-wordmark', text.title));
@@ -1994,6 +1972,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   void met?.open();
   const press = arrives && own === generation && !fault ? await armiesArrive(own, arrival) : undefined;
   if (own === generation && !onlineActive && !ended) enteredAt = boardNow();
+  if (own === generation) { sheltersUntil = performance.now() + 2000; setTimeout(() => drawMarks(), 2010); }
   if (own === generation && fault) focusFault();
   if (own === generation && announcement === entryAnnouncement && !notice && !fault) {
     const context = arrangement ? [arrangeText.instruction, arrangement.error ?? arrangeText.legal, arrangeText.keys].join(' ') : thinking ? '' : draft.length ? stepLines().join(' ') : replySteps.length ? replyText() : gauntletPrompt ? '' : fresh() ? text.firstMinute : last;
@@ -3256,7 +3235,6 @@ function update() {
     paintOnlineClock(state);
   }
   if (arrangement && !ended) { updateArrangement(); return; }
-  updateDailyCount();
   screen.querySelector('.play-grid')!.setAttribute('aria-description', text.shortcuts);
   cells.forEach(cell => cell.removeAttribute('data-arrange-fault'));
   const code = draft.position.board[inspected ?? selected ?? -1];
@@ -3946,6 +3924,7 @@ function readerModel(looking?: number): ReaderModel {
     } else {
       m.primary = [...notices, ...(active && active.subject.kind !== 'piece' ? [line('play-step', targetCue(active.subject.id, draft.armedMoves, draft.now, selected, player))] : []), ...(active && res.hint && selected == null && !notice && active.subject.kind !== 'piece' && !['Freeze', 'IceWall', 'Haste'].includes(active.subject.id) ? [line('play-first-step', res.hint)] : []), ...checks];
     }
+    if (res.side === player && res.subject.kind === 'power' && res.subject.id === 'Mercy') parts.short.textContent = mercyOpen;
     m.secondary = [...(parts.owner && !scroll ? [parts.owner] : []), parts.short, line('play-mark-line', '')];
     // The selected power already shows its name and crest below the board.
     if (res === active && res.subject.kind === 'power' && !notice && m.primary[0]) {
@@ -4011,17 +3990,20 @@ function readerModel(looking?: number): ReaderModel {
     m.secondary = [line('play-instruction play-daily-rule', warning + puzzleCardRule)];
   } else {
     const idle = selected == null && inspected == null && !draft.armed && !notice && !check.mine && (gauntletActive || !writer.warning);
-    // A puzzle keeps its goal in view also when the player is in check (Learn puzzle 5 starts in check).
-    const puzzlePrompt = gauntletPrompt && screen.dataset.puzzle === 'learn' && selected == null && inspected == null && !draft.armed && !notice
-      ? gauntletPrompt.replace(studyPrefix, '') || 'Find the winning move.' : '';
     // Frameless turns log: when history already lists the newest move directly below, do not duplicate it here.
-    const quietIdle = idle && game.history.length > 0 && !puzzlePrompt && !notice && !check.mine;
+    const quietIdle = idle && game.history.length > 0 && !notice && !check.mine;
     const reply = !gauntletPrompt && !notice && hasPowerReply(game.history, player);
     // Use the first quiet turn for either side. A check, puzzle or connection warning takes priority.
     const fight = idle && !gauntletActive && !onlineActive && !game.history.length ? battleAt(game) : undefined;
     // The first words of a match (what is new, else the goal) take the place of a plain "your turn". turnState() says it without a full stop on the match table.
     const plain = m.state === text.ready || m.state === 'Your turn';
-    if (reply) {
+    if (gauntletPrompt && selected == null && inspected == null && !draft.armed && !notice) {
+      // The paper has the goal, so this place says whose turn it is. An exercise says what to press.
+      const task = gauntletRun?.task?.() ?? puzzleTask(), side = youPlay(), ask = task.ask ?? task.more;
+      if (ask || task.line !== side) m.state = '';
+      if (!ask && task.line !== side) m.title = side;
+      m.secondary = check.mine && !task.line?.includes('in check') ? [line('play-check', 'Your King is in check.')] : ask ? [line('play-instruction', ask)] : [];
+    } else if (reply) {
       if (check.mine && scroll) m.secondary = checks;
       else if (check.mine) {
         m.title = form === 'wide' && check.lines.length === 1 ? gameWords(check.lines[0]) : replyCheck(game.context, draft.position);
@@ -4048,14 +4030,7 @@ function readerModel(looking?: number): ReaderModel {
         : 'Tap a piece to move. Hold it for help.';
       Object.assign(m, { title: notice || (check.mine && !scroll ? gameWords(check.lines[0]) : ''),
         primary: checks.slice(check.mine && !scroll && !notice ? 1 : 0),
-        secondary: quietIdle ? [] : [line('play-instruction', puzzlePrompt || (idle && !scroll && last) || (fresh() ? opening : scroll ? '' : 'Choose a piece.'))] });
-    }
-    // A phone (compact or tall form) shows the puzzle goal as the only line of the narrator, with no "Your turn." or
-    // check line above it: so the goal fits also at 150% text. The board still marks a check.
-    if (puzzlePrompt && form !== 'wide') Object.assign(m, { state: '', title: '', primary: [] });
-    if (screen.dataset.puzzle === 'daily' && !check.mine && !notice) {
-      m.state = '';
-      if (quietIdle) m.secondary = [];
+        secondary: quietIdle ? [] : [line('play-instruction', (idle && !scroll && last) || (fresh() ? opening : scroll ? '' : 'Choose a piece.'))] });
     }
   }
   if (onlineActive) { m.title = gameWords(m.title); m.state = gameWords(m.state); for (const node of [...m.primary, ...m.secondary]) { const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT); while (walk.nextNode()) walk.currentNode.textContent = gameWords(walk.currentNode.textContent ?? ''); } }
@@ -4492,19 +4467,13 @@ let firstTurnY: string | undefined;
 /** The layout classes of decision 34 (layout.ts). The game box is the viewport after the safe areas, so its size is W and H. */
 function layout() {
   if (!boardBox?.isConnected) return;
-  const dailyBar = gauntletPrompt && document.querySelector<HTMLElement>('.kd-daily-hud, .kd-learn-hud');
-  if (dailyBar) {
-    screen.style.setProperty('--gauntlet-bar', `${dailyBar.offsetHeight + 2}px`);
-    if (dailyBar.matches('.kd-daily-hud')) screen.style.setProperty('--gauntlet-bar',
-      `${dailyBarRoom(dailyBar.offsetHeight + 2, screen.clientWidth, screen.clientHeight, dailyBar.hasAttribute('data-rival'))}px`);
-  }
   // the slim-lip phone board (BoardFit.ts) changes only a board with the paper skin on a phone
   const fit = boardStyle !== 'classic' ? boardFit : 1, phoneFit = fit !== 1 && screen.clientWidth <= 500;
   keepRow = keepRoom();
   const hasHistory = game.history.length > 0;
   // Only the rival has a power or cards: the player's own row is empty, and a short puzzle gives it to the board.
-  const setup = dailyBar && !game.context.rules.kings[player] && !cards(player) ? 'pieces' : gameType(game.context.rules);
-  const l = gameLayout(screen.clientWidth, screen.clientHeight, setup, fit, keepRow, hasHistory, !!dailyBar || gauntletActive), changed = form !== l.form;
+  const setup = gauntletPrompt && !game.context.rules.kings[player] && !cards(player) ? 'pieces' : gameType(game.context.rules);
+  const l = gameLayout(screen.clientWidth, screen.clientHeight, setup, fit, keepRow, hasHistory, gauntletActive && !gauntletPrompt), changed = form !== l.form;
   firstTurnY = l.table ? `${l.readerY}px` : undefined; // the table keeps its places when the first move is there
   form = l.form;
   Object.assign(screen.dataset, { layout: l.kind === 'rail' ? 'wide' : 'portrait', form: l.form, short: String(l.form === 'compact'), hasHistory: String(hasHistory) });
@@ -4519,8 +4488,10 @@ function layout() {
     for (const [part, box] of Object.entries(boxes)) for (const [side, value] of Object.entries(box)) screen.style.setProperty(`--t-${part}-${side}`, `${value}px`);
     for (const [name, value] of Object.entries({ open, top, shut, row })) screen.style.setProperty(`--t-${name}`, `${value}px`);
     scroll?.stand(stands);
+    // A low window, or a hand: the paper of a puzzle has one line, and grows over the hand when it has more to say.
+    screen.toggleAttribute('data-thin', boxes.log.h < 84);
+    screen.style.setProperty('--t-more', `${(boxes.hand.h ? boxes.hand.y + boxes.hand.h : boxes.wait.y + boxes.wait.h) - boxes.log.y}px`);
   }
-  screen.toggleAttribute('data-board-only', !!dailyBar && l.form === 'compact' && l.kind === 'stack' && l.own === slip);
   const readerRoom = l.form === 'compact' && cards(player) && !gauntletPrompt ? 44 + keepRow : l.reader;
   const lift = l.kind === 'stack' ? Math.min(slip, Math.max(0, l.handY - l.boardY - l.board - readerRoom - 8)) : 0;
   const values = { board: l.board, opp: l.opp, own: l.own, fin: l.fin, reader: l.reader, 'usable-height': l.H, rail: l.col,
@@ -4541,6 +4512,12 @@ const fit = new ResizeObserver(() => {
 window.addEventListener('resize', () => {
   layout(); placeFloating();
 });
+/** The rings of the pieces beside a king say something only at the start, while his power is open, and while he or one of them is chosen. */
+let sheltersUntil = Infinity;
+function sheltersShown() {
+  const at = selected ?? inspected, open = shown?.subject.kind === 'power' && (shown.subject.id === 'Mercy' || shown.subject.id === 'HolyLight');
+  return open || performance.now() < sheltersUntil || at != null && inShelter(game.context, draft.position, at);
+}
 function drawMarks(looking?: number) {
   if (!board || screen.dataset.looking) return;
   if (arrangement && !ended) { board.select(arrangement.selected); board.mark(arrangement.marks()); return; }
@@ -4583,7 +4560,8 @@ function drawMarks(looking?: number) {
   }
   // Playback holds its target.
   // A finished game keeps the check marks of its last position; a landed move shows its own.
-  const state = stateMarks(game.context, playingAction?.landed ?? pos);
+  const shelters = sheltersShown(), state = stateMarks(game.context, playingAction?.landed ?? pos, shelters);
+  board.shelters?.(shelters);
   // A cue is a legal first step or a record of an action the player already took.
   // Use one marker per square, keeping check lines, lasting effects and forced landings.
   const interactive = cells.length > 0 && !ended && !thinking && !playingAction && !choice.length && !fault;
@@ -4885,18 +4863,18 @@ function menuFor(state?: PeopleState) {
   return gameMenu(settings(), {
     saveLine: !ended && !onlineActive && !gauntletActive ? writer.warning : '',
     onClose: () => closeMenu(),
-    onHome: () => closeMenu(gauntletPrompt ? endGauntletAtHome : () => home(true)),
-    showHome: !result && (!gauntletPrompt || !!gauntletRun?.menuHome) && !screen.hasAttribute('data-watching'),
+    onHome: () => closeMenu(gauntletPrompt ? gauntletRun?.exit?.go ?? endGauntletAtHome : () => home(true)), homeLabel: gauntletRun?.exit?.label,
+    showHome: !result && !screen.hasAttribute('data-watching'),
     onGuide: ended ? () => closeMenu(openGameGuide) : undefined,
     onNames: canShowNames() ? () => closeMenu(() => {
       selected = inspected = null;
       update(); names?.show();
     }) : undefined,
-    onHistory: game.history.length && !scroll ? /* a match has its scroll */ () => closeMenu(openGameHistory) : undefined,
+    onHistory: game.history.length && (!scroll || gauntletPrompt) ? /* a match has its scroll */ () => closeMenu(openGameHistory) : undefined,
     // Replay stands with the other exits, so the menu has equal rows.
-    onReplay: again.enabled && again.replay && !scroll ? () => closeMenu(undoOrReplay) : undefined,
+    onReplay: again.enabled && again.replay && (!scroll || gauntletPrompt) ? () => closeMenu(undoOrReplay) : undefined,
     onResign: () => closeMenu(openResign),
-    // A puzzle (Learn or Daily) has no Resign: a resign would end in a normal result card with no retry. Home is in the strip.
+    // A puzzle (Learn or Daily) has no Resign: a resign would end in a normal result card with no retry.
     showResign: !ended && !gauntletPrompt && !screen.hasAttribute('data-confirming'),
     onlineActions: actions,
   });
@@ -5289,17 +5267,11 @@ function mountLinkedPuzzle(route: Route): boolean {
     if (!stillHere()) return;
     wait.close();
     gauntletRun = mountDailyPuzzles({
-      play: playDailyPuzzle,
+      play: playPuzzle,
       trap: puzzleBoard,
       notice: line => { if (document.body.dataset.page === 'game' && screen?.isConnected) showGameMessage(line, { quiet: true, stay: true }); else announce(line); },
       // A solve plays the board's win moment (puzzleWin), as in Learn. The controller plays no win cue.
       solved: (line, more) => {
-        // Keep the board still if the result takes fewer lines than the goal.
-        const goal = document.querySelector<HTMLElement>('.kd-daily-hud .play-daily-goal');
-        if (goal && more) {
-          goal.style.minHeight = goal.getBoundingClientRect().height + 'px';
-          goal.textContent = line;
-        }
         ended = true; resultCause = line; puzzleCheer = more ?? ''; selected = inspected = null;
         update(); puzzleWin();
       },

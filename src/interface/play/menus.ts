@@ -194,14 +194,14 @@ export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose():
 }
 
 export function gameMenu(s: Settings, o: {
-  saveLine: string; onClose(): void; onHome(): void; showHome?: boolean; onGuide?(): void; onNames?(): void; onHistory?(): void; onReplay?(): void;
+  saveLine: string; onClose(): void; onHome(): void; showHome?: boolean; homeLabel?: string; onGuide?(): void; onNames?(): void; onHistory?(): void; onReplay?(): void;
   onResign(source: HTMLButtonElement): void; showResign?: boolean; onlineActions?: HTMLElement;
 }): HTMLElement {
   const menu = el('div', 'game-menu'), head = el('header', 'menu-head');
   const title = el('h3', '', text.menu); title.id = 'game-menu-title'; title.tabIndex = -1;
   head.append(title, closeX('Close menu', o.onClose));
   const body = el('div', 'sheet-body'), exits = el('div', 'menu-exit');
-  if (o.showHome !== false) exits.append(button(text.homeLabel, { onPress: o.onHome }));
+  if (o.showHome !== false) exits.append(button(o.homeLabel ?? text.homeLabel, { onPress: o.onHome }));
   if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }));
   if (o.onGuide) exits.append(button(text.guide, { icon: 'learn', onPress: o.onGuide }));
   if (o.onNames) exits.append(button('Piece names', { onPress: o.onNames }));

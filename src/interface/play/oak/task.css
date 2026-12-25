@@ -1,0 +1,100 @@
+/* A puzzle on the table of a match (task.ts). layout.ts gives the places: the paper lies where your scroll lies (--t-log-*),
+   the steps of the run stand where the rival's last move stands (--t-foe-*), and the buttons stand on Undo and End turn.
+   data-thin: the paper has one line, for a hand or a low window takes the room. --t-more is its height when it has more to say. */
+.play-game[data-puzzle] { top: var(--safe-top, 0px); }
+.task-paper {
+  --ink-1: #33170e; --ink-2: #7a4a2c; --ink-red: #a32c17;
+  all: unset; box-sizing: border-box; position: absolute; z-index: 4; left: var(--t-log-x); top: var(--t-log-y); width: var(--t-log-w); height: var(--t-log-h); padding: 10px 16px;
+  display: flex; align-items: center; justify-content: center; gap: 16px; overflow: hidden; pointer-events: none;
+  background: #fce6c9; color: var(--ink-1); border: 2px solid var(--ink-1); box-shadow: inset 0 0 0 2px #e3bd8f, 0 3px 0 #2a0f08;
+}
+/* The goal keeps its place from the first look to the solution: the picture and the first line never move, and the room below is for up to four lines. */
+.task-words { min-width: 0; flex: 1; align-self: start; display: flex; flex-direction: column; gap: 5px; margin-top: calc(var(--t-log-h) / 2 - 48px); }
+.task-goal { font: 700 min(2.05rem, 34px)/1.1 var(--font-reading); text-wrap: balance; }
+.task-paper[data-long] .task-goal { font-size: min(1.6rem, 27px); }
+.task-line { margin: 0; font: 500 min(1.1rem, 20px)/1.2 var(--font-reading); text-wrap: pretty; &:empty { display: none; } }
+.task-paper[data-full] .task-line { font-size: 1rem; }
+.task-picture { flex: none; height: min(104px, 100%); width: 96px; object-fit: contain; --pxk: 1; &[hidden] { display: none; } &[data-card] { width: 128px; } }
+/* The steps of the run: on the rival's side, on dark wood, so that the seals and the hearts keep their colours. */
+.task-run { all: unset; box-sizing: border-box; position: absolute; z-index: 1; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); display: flex; align-items: center; pointer-events: none; &:empty { display: none; } }
+
+@media (forced-colors: none) { :root:not(#_#_#_#_) {
+  & .task-run > .kd-gauntlet-hud {
+    position: relative; inset: auto; width: auto; height: 36px; min-height: 0; max-height: none; margin: 0; padding: 0 12px; display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 10px;
+    background: #1c131cd9; border: 2px solid #5a3a24; border-radius: 0; box-shadow: none; color: #fce6c9; font: 700 min(1rem, 18px)/1 var(--font-reading); letter-spacing: 0; white-space: nowrap; pointer-events: auto;
+    & > .kd-gauntlet-hud-seal { font-size: inherit; color: #ffe7a8; }
+    & > .kd-learn-trail { position: absolute; inset: auto 6px 3px; width: auto; }
+  }
+  .play-game[data-log][data-puzzle] {
+    & > .play-own { visibility: visible; opacity: 1; }
+    & .play-opp .opponent-clock { display: block; visibility: visible; }
+    &[data-seal] > .play-reader:not([data-floating=true]) .play-instruction:not(#_) { font-size: min(1.5rem, 24px); font-weight: 700; color: #ffe7a8; text-wrap: balance; }
+
+    /* A note about another piece lies on the lower part of the paper: the goal stays in view. */
+    &[data-words=note] > .play-reader:not([data-floating=true]) { top: calc(var(--t-log-y) + var(--t-log-h) + 2px); translate: 0 -100%; }
+    &[data-words=note]:has(> .first-chain) > .play-reader:not([data-floating=true]) { top: var(--t-log-y); translate: none; } /* the drawing counts: it stays in view */
+
+    /* Why a move was wrong stands on the paper, under the goal. */
+    & .task-paper:has(.trap-why) .task-line { display: none; }
+    & .task-words > .trap-why {
+      all: unset; display: flex; align-items: center; gap: 10px; font: 700 min(1.1rem, 20px)/1.15 var(--font-reading); color: var(--ink-red); text-wrap: pretty; pointer-events: auto;
+      & b { color: inherit; } & .trap-medal { width: 34px; }
+    }
+
+    /* A solved puzzle: the paper says how, and its buttons take the places of Undo and End turn. */
+    &[data-state=result] > :is(.play-reader, .play-turn) { visibility: hidden; & * { visibility: hidden; } }
+    & > :is(.first-actions, .kd-learn-cheer) { all: unset; position: absolute; inset: 0; z-index: 9; display: block; pointer-events: none; animation: none; }
+    & > .kd-learn-cheer { & > .kd-gauntlet-tag, & > .kd-learn-cheer-line { position: absolute; clip-path: inset(50%); } & > .kd-gauntlet-actions { display: contents; } }
+    & > .first-actions > button, & > .kd-learn-cheer .kd-button, & > .kd-daily-next-puzzle {
+      position: absolute; inset: auto; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); min-width: 0; min-height: 0; max-height: none; margin: 0; padding: 0 8px; font-size: min(1.1rem, 19px); pointer-events: auto; z-index: 9;
+      &:is(.table-primary, .kd-gauntlet-primary) { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font-size: min(1.2rem, 22px); }
+      &:is(.kd-daily-next-puzzle, :only-child:not(.kd-learn-cheer *)) { left: var(--t-wait-x); width: var(--t-wait-w); top: var(--t-end-y); height: var(--t-end-h); font-size: min(1.2rem, 22px); }
+    }
+
+    /* THE DRAWING of an exercise lies on the lower part of the paper. */
+    &:has(> .first-chain) .task-words { margin: 0; text-align: center; & .task-line { font-size: 1rem; } }
+    & > .first-chain {
+      --diameter: clamp(28px, calc(var(--t-log-h) - 104px), 48px);
+      z-index: 5; left: calc(var(--t-log-x) + 14px); right: auto; width: calc(var(--t-log-w) - 28px); top: calc(var(--t-log-y) + var(--t-log-h) - var(--diameter) - 14px); height: var(--diameter); bottom: auto;
+      &::before { background: linear-gradient(90deg, #0000, #b58a5c 20% 80%, #0000); }
+    }
+    & > .first-flight path:first-child { stroke: #a8641c; } & > .first-flight path:is(:nth-child(2), .px-ink) { fill: #a8641c; } & > .first-flight path.px-ink.px-edge { fill: #0000; }
+    & > .finish-cast > div { color: #33170e; text-shadow: none; }
+    /* The end of a linked puzzle: its words and the seven pieces stand on the paper. */
+    & > .finish-panel {
+      left: calc(var(--t-log-x) + 12px); top: calc(var(--t-log-y) + 6px); right: auto; bottom: auto; width: calc(var(--t-log-w) - 24px); height: calc(var(--t-log-h) - 12px); gap: 4px; justify-content: space-evenly; z-index: 8; color: #33170e;
+      & strong { color: #33170e; font-size: min(1.2rem, 20px); } & .finish-gallery span { color: #7a4a2c; margin-bottom: 4px; }
+    }
+    &:has(> .finish-panel) .task-paper > * { visibility: hidden; }
+    & > .first-army { border: 0; background: none; & strong { display: none; } }
+  }
+  .play-game[data-log][data-puzzle][data-form=compact] {
+    & .task-paper { padding: 4px 10px; gap: 10px; } & .task-words { gap: 2px; margin-top: calc(var(--t-log-h) / 2 - 40px); } & .task-picture { width: 72px; }
+    &:has(> .first-chain) .task-words { margin-top: 4px; }
+    & > .finish-cast { --diameter: 66px; top: calc(var(--t-log-y) + var(--t-log-h) - 70px); & > div > img { height: 44px; } }
+    & .task-goal { font-size: min(1.55rem, 24px); } & .task-paper[data-long] .task-goal { font-size: min(1.05rem, 18px); } & :is(.task-line, .task-words > .trap-why) { font-size: min(.95rem, 16px); line-height: 1.12; }
+  }
+  /* Beside the board the log has the height of a whole match: a task needs a small paper, and the steps of the run stand above it. */
+  .play-game[data-log][data-puzzle][data-form=wide] { --t-log-h: 172px !important; & .task-run { left: var(--t-log-x); top: calc(var(--t-log-y) - 44px); width: max-content; height: 36px; } }
+  /* One line of paper: a hand or a low window has the rest of the room. */
+  .play-game[data-log][data-puzzle][data-thin]:not(#_) {
+    & .task-paper { padding: 3px 12px; transition: height .15s; } & .task-picture { display: none; }
+    & .task-words { margin: 0; align-self: center; flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 12px; }
+    & .task-goal { font-size: min(1.35rem, 24px); }
+    &[data-trap] .task-paper { height: var(--t-more); z-index: 7; }
+    /* The answer: over the hand, down to the buttons. Where that is one line too, the first two lines of it. */
+    &[data-state=result] {
+      & .task-paper { height: min(var(--t-more), calc(var(--t-end-y) - var(--t-log-y) - 4px)); z-index: 7; }
+      & .task-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; line-height: 1.12; }
+      & :is(.task-goal, .task-line) { display: inline; font-size: 1rem; line-height: 1.12; } & .task-goal { margin-right: .5em; }
+      &:is([data-short=true], :has(> .kd-learn-cheer)):not(:has(.play-hand)) .task-words { -webkit-line-clamp: 2; }
+      &:has(> .kd-learn-cheer):not(:has(.play-hand)) .task-paper { height: var(--t-log-h); }
+    }
+    &:has(> .first-chain) { & .task-words { justify-content: start; } & .task-goal { font-size: min(1.15rem, 18px); } }
+    /* No room for words and pieces: the pieces stand in the line, and the words are spoken. */
+    & > .finish-panel { top: calc(var(--t-log-y) - 4px); height: 46px; & > strong:not(:has(input)), & .finish-gallery > span { position: absolute; clip-path: inset(50%); } & > strong:has(input) + .finish-gallery { display: none; } }
+    &:has(> .finish-panel) .task-paper { height: var(--t-log-h); }
+    & > .finish-cast { display: none; }
+    & > .first-chain { --diameter: 24px; justify-content: end; top: calc(var(--t-log-y) + var(--t-log-h) - 27px); &::before { content: none; } }
+  }
+} }

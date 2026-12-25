@@ -207,7 +207,7 @@ export function stripView(index: number): StripView {
   return { tag: 'Learn', step: 'Act ' + ROMAN[act.n - 1], act: act.title, label: `Learn. Puzzle ${index + 1} of ${TOTAL}. Act ${ROMAN[act.n - 1]}: ${act.title}.` };
 }
 
-export interface StripActions { onHint?(): void; onLeave(): void; /** The puzzle came from the map, so it goes back there. */ toMap?: boolean; progress?(): LearnState; earned?: number }
+export interface StripActions { onHint?(): void; progress?(): LearnState; earned?: number }
 export function renderStrip(index: number, actions: StripActions): LearnView<number> {
   const bar = el('div', 'kd-gauntlet-hud kd-learn-hud');
   bar.setAttribute('role', 'region');
@@ -216,8 +216,6 @@ export function renderStrip(index: number, actions: StripActions): LearnView<num
   const hint = onHint && button('Hint', { kind: 'quiet', onPress: () => onHint() });
   hint?.classList.add('kd-gauntlet-leave', 'kd-learn-hint');
   hint?.setAttribute('aria-label', 'Show a hint');
-  const leave = button(actions.toMap ? 'Learn map' : 'Home', { kind: 'quiet', onPress: () => actions.onLeave() });
-  leave.classList.add('kd-gauntlet-leave');
   let won = -1;
   const draw = (at: number) => {
     const view = stripView(at);
@@ -244,11 +242,11 @@ export function renderStrip(index: number, actions: StripActions): LearnView<num
     step.setAttribute('aria-label', view.label);
     const act = el('span', 'kd-gauntlet-hud-boss kd-learn-hud-act', view.act);
     act.setAttribute('aria-hidden', 'true');
-    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', view.tag), step, act, ...(hint ? [hint] : []), leave, trail);
+    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', view.tag), step, act, ...(hint ? [hint] : []), trail);
   };
   draw(index);
   document.body.append(bar);
-  return { element: bar, update: draw, focus: () => (hint ?? leave).focus(), dispose: () => bar.remove() };
+  return { element: bar, update: draw, focus: () => hint?.focus(), dispose: () => bar.remove() };
 }
 
 // ---------------------------------------------------------------- the solved card
@@ -277,7 +275,8 @@ export function renderCheer(view: CheerView, actions: { onNext(): void; onMap():
   const foot = el('footer', 'kd-gauntlet-actions');
   foot.append(next, map);
   card.append(el('p', 'kd-gauntlet-tag', view.tag), line, foot);
-  document.body.append(card);
+  // On the board the paper already tells the solution: the card adds its two buttons there (oak/task.css).
+  (document.querySelector('.play-game[data-puzzle]') ?? document.body).append(card);
   return { element: card, update() {}, focus: () => next.focus({ preventScroll: true }), dispose: () => card.remove() };
 }
 

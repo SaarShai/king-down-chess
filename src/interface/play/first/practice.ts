@@ -42,7 +42,7 @@ function medal(piece: string, title: string) {
 export function practice(index: number, host: Host, origin: 'play' | 'practice' | 'learn' = 'practice') {
   const initial = sealsEarned();
   let round = new SealRound(index), extra: ReturnType<typeof wall> | undefined;
-  let error = '', hold: AbortController | undefined;
+  let error = '', done = '', hold: AbortController | undefined;
   let arc: ReturnType<typeof lastArc>;
   let screen: HTMLElement | null = null, clear: (() => void) | undefined, closed = false;
   function readFor(ms: number, then?: () => void) {
@@ -78,18 +78,15 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
     hold?.abort();
     clear?.();
     screen = document.querySelector<HTMLElement>('.play-game[data-puzzle]')!;
-    screen.querySelectorAll('.first-home, .first-wall, .first-actions').forEach(el => el.remove());
-    const name = screen.querySelector<HTMLElement>('.play-opponent-name')!;
-    name.textContent = extra?.puzzle.title ?? round.seal.goal;
-    name.parentElement!.title = error || extra?.puzzle.prompt || round.instruction;
-    screen.querySelector<HTMLImageElement>('.play-opp .profile-portrait')!.src = portrait();
+    screen.querySelectorAll('.battle-skip, .first-wall, .first-actions').forEach(el => el.remove());
     screen.dataset.seal = extra ? 'wall' : ['shot', 'chain', 'trap'][round.index];
     const skip = origin === 'play' && host.bot;
-    const back = skip ? action('Skip', () => { rememberPlay(); skip(); }) : action(origin === 'learn' ? 'Map' : 'Home', host.home);
-    back.className = 'first-home';
-    if (skip) { back.setAttribute('aria-label', 'Skip to the battle'); back.append(mark('next')); }
-    else back.prepend(mark('back'));
-    screen.querySelector('.play-opp')?.prepend(back);
+    if (skip) {
+      const past = action('Skip', () => { rememberPlay(); skip(); });
+      past.className = 'battle-skip'; // the place that the short battle gives it
+      past.setAttribute('aria-label', 'Skip to the battle'); past.append(mark('next'));
+      screen.querySelector('.play-opp')?.append(past);
+    }
     if (extra) {
       const flight = guideFlight(screen), row = document.createElement('div');
       row.className = 'first-chain first-wall';
@@ -114,17 +111,18 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
   });
   function portrait() { return pieceArt(['archer-w', 'beast-w', 'beast-b'][round.index]); }
   async function open(miss = '', reply = false) {
-    error = miss;
+    error = miss; done = '';
     const prompt = miss || extra?.puzzle.prompt || round.instruction;
     const title = extra?.puzzle.title ?? round.seal.goal;
     await host.play({ game: extra?.game ?? round.game, prompt,
-      boss: { title, tier: 'Practice', portrait: portrait() } }, !!screen);
+      boss: { title, tier: extra ? 'Practice' : `Exercise ${round.index + 1} of ${origin === 'play' ? 2 : 3}`, portrait: portrait() } }, !!screen);
     if (closed) return;
     if (reply) host.replay();
     // The eye reads the goal in the title. The first exercise ends without a pause for the ear, so its result comes first here.
     if (!extra || miss) host.announce(miss || `${origin === 'play' && round.index === 1 && !initial ? 'Queen captured. Next: ' : ''}${title}. ${prompt}`);
   }
   function won(reward: string) {
+    done = reward;
     const delay = afterWin(round.index, !!extra, origin === 'practice');
     if (delay && screen) {
       const { signal } = readFor(delay, secondShot);
@@ -147,7 +145,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
       buttons.className = 'first-actions';
       next.className = 'table-primary';
       if (round.index === 2) {
-        screen?.querySelector('.first-home')?.remove();
+        screen?.querySelector('.battle-skip')?.remove();
         const medals = document.createElement('div');
         medals.className = 'first-chain first-awards';
         medals.append(medal('archer-w', 'Queen captured'), medal('beast-w', 'Three in a row'), medal('beast-b', 'King trapped'));
@@ -178,8 +176,12 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
   queueMicrotask(() => { if (!closed) void open(); });
   return {
     moved() {}, ended() {},
-    // The strip shows Skip in the place of Home, so the Menu has Home.
-    menuHome: origin === 'play' && !!host.bot,
+    exit: { label: origin === 'learn' ? 'Learn map' : 'Home', go: host.home },
+    /** The paper of the exercise: the goal, and after the solve what the piece did. `ask`: what to press now. */
+    task() {
+      if (done) return { goal: extra ? extra.puzzle.title : round.index ? round.goal : 'Queen captured', line: done };
+      return { goal: extra?.puzzle.title ?? round.seal.goal, ask: error || extra?.puzzle.prompt || round.instruction };
+    },
     get sealCursor() { return extra?.archer ?? round.cursor; },
     sealLine(turn: DraftTurn, square: number | null): [string, string] | undefined {
       if (round.index === 2 && !round.replyPlayed && !error && !turn.length && square == null) {
@@ -202,8 +204,6 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
       if (verdict.kind === 'miss') { retry(verdict.line, verdict.escape); return true; }
       if (verdict.kind === 'reply') { void open('', true); return true; }
       saveSeals(round.index + 1);
-      const title = screen?.querySelector('.play-opponent-name');
-      if (title) title.textContent = round.index ? round.goal : 'Queen captured';
       won(round.seal.reward);
       return true;
     },
@@ -211,7 +211,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
       closed = true; hold?.abort(); mount(); clear?.();
       if (screen) {
         delete screen.dataset.seal;
-        screen.querySelectorAll('.first-home, .first-wall, .first-actions, .first-awards, .first-army').forEach(node => node.remove());
+        screen.querySelectorAll('.battle-skip, .first-wall, .first-actions, .first-awards, .first-army').forEach(node => node.remove());
       }
     },
   };

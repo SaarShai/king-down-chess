@@ -25,7 +25,7 @@ function harness({ saved = null, search = '?learn=1', warm = 0, afterWarmup = fa
   const games: Game[] = [], hints: (BoardHint | null)[] = [], notices: string[] = [], said: string[] = [];
   let state = saved, map: { onPlay(i: number): void; onBack(): void } | null = null, mapState: LearnState | null = null;
   let cheer: { view: CheerView; actions: { onNext(): void; onMap(): void } } | null = null;
-  let strip: { index: number; actions: { onHint?(): void; onLeave(): void; toMap?: boolean } } | null = null;
+  let strip: { index: number; actions: { onHint?(): void } } | null = null;
   let completeHints: boolean | undefined;
   let complete: { onAgain(): void; onDaily(): void; onHome(): void } | null = null;
   const view = <M>(name: string, update: (m: M) => void = () => {}) => ({
@@ -154,7 +154,7 @@ describe('the run', () => {
     const h = harness({ warm: 3, afterWarmup: true });
     await vi.advanceTimersByTimeAsync(0);
     expect(h.log).not.toContain('map');
-    expect(h.strip?.actions.toMap).toBe(true);
+    expect(h.run.exit.label).toBe('Learn map');
     expect(h.board().pos).toEqual(puzzleGame(CAMPAIGN[2].puzzle).pos);
     expect(h.state!.solved).toEqual([CAMPAIGN[1].puzzle.id]);
     const game = h.board();
@@ -390,7 +390,7 @@ describe('the run', () => {
     h.map.onPlay(0);
     await flush();
     await solveOn(h, 0);
-    h.strip!.actions.onLeave();
+    h.run.exit.go();
     h.map.onBack();
     expect(h.log).toEqual(expect.arrayContaining(['dispose strip', 'frame false', `drop ${LINK_KEY}`, 'home']));
     expect(h.log.indexOf(`drop ${LINK_KEY}`)).toBeLessThan(h.log.indexOf('home'));
@@ -417,8 +417,8 @@ describe('the run', () => {
     const h = harness({ saved: solvedTo(3), toMap: () => false });
     h.map.onPlay(3);
     await flush();
-    expect(h.strip!.actions.toMap).toBe(true);
-    h.strip!.actions.onLeave();
+    expect(h.run.exit.label).toBe('Learn map');
+    h.run.exit.go();
     expect(h.log.at(-2)).toBe('map');
     expect(h.log).not.toContain('home');
     h.map.onBack();
@@ -426,8 +426,8 @@ describe('the run', () => {
 
     const direct = harness({ saved: solvedTo(3), search: '?learn=3' });
     await flush();
-    expect(direct.strip!.actions.toMap).toBe(false);
-    direct.strip!.actions.onLeave();
+    expect(direct.run.exit.label).toBe('Home');
+    direct.run.exit.go();
     expect(direct.log.at(-1)).toBe('home');
     expect(direct.log).not.toContain('map');
   });
@@ -438,7 +438,7 @@ describe('the run', () => {
     h.map.onPlay(0);
     await flush();
     behind = true;
-    h.strip!.actions.onLeave();
+    h.run.exit.go();
     expect(h.log.filter(x => x === 'map'), 'the page opens the map again').toHaveLength(1);
     expect(h.run.turnDone(h.board()), 'the puzzle takes no more turns').toBe(false);
   });

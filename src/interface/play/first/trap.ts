@@ -49,7 +49,7 @@ export function trapLabel(why: string, sign: Element, move?: Move) {
 /** Show only the mistake just played. Both ends of the line come from the actual reply. */
 export function trapScene(screen: HTMLElement, move: Move, why: string, cost: boolean, empty: boolean) {
   const paper = screen.querySelector<HTMLElement>('.play-board')!;
-  const reader = screen.querySelector<HTMLElement>('.play-reader')!;
+  const words = screen.querySelector<HTMLElement>('.task-words') ?? screen.querySelector<HTMLElement>('.play-reader')!;
   const cell = (n: number) => paper.querySelector<HTMLElement>('.play-square[data-square="' + n + '"]');
   const target = cell(targetOf(move)), from = cell(move.from) ?? target;
   const ray = svg('svg', { class: 'trap-ray', 'aria-hidden': 'true' });
@@ -71,7 +71,7 @@ export function trapScene(screen: HTMLElement, move: Move, why: string, cost: bo
   whole.append(svg('path', { d: 'M18 5C7 -6 -2 4 2 14Q4 21 18 31Q32 21 34 14C39 4 29 -6 18 5Z' }));
   const { label, icon } = trapLabel(why, cost ? whole : undo, move);
   // In Trap the King the existing puzzle prompt already carries this sentence.
-  if (screen.dataset.seal !== 'trap') reader.append(label);
+  if (screen.dataset.seal !== 'trap') words.append(label);
   function project() {
     if (!from || !target || !paper.isConnected) return;
     const box = stillRect(paper);

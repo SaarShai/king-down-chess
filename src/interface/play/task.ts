@@ -1,0 +1,49 @@
+/**
+ * The paper of a puzzle. It lies where your scroll lies in a match, and it says what to do from the first look to the
+ * solution: the goal in large words, one line below it, and in an exercise a small drawing. The rival's side has the
+ * steps of the run in the place of his last move. The parts have the same names as the scrolls of a match (scroll.ts).
+ */
+import './oak/task.css';
+
+export interface Task {
+  goal: string; line?: string;
+  /** What to press now (an exercise), or what a thin paper has no room for: the place of the words says it. */
+  ask?: string; more?: string;
+  /** The piece, king or card that the puzzle is about. */ picture?: string;
+}
+
+const COUNT: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3 };
+const MATE = /^(?:Now )?(?:force )?mate (?:with)?in (\d+|one|two|three)(?: turns?)?\.\s*/i;
+
+/** A prompt in two parts: "Mate in 1. The Ogre can push a Guard." is "Checkmate in 1" and the sentence after it. */
+export function readTask(prompt: string): Task {
+  const mate = prompt.match(MATE);
+  if (mate) return { goal: `Checkmate in ${COUNT[mate[1].toLowerCase()] ?? mate[1]}`, line: prompt.slice(mate[0].length) };
+  const late = prompt.match(/^(.+) and mate in (\d+)\.$/i); // "Your King is in check. Block it and mate in 1."
+  if (late) return { goal: `Checkmate in ${late[2]}`, line: `${late[1]}.` };
+  const end = prompt.search(/[.?!]\s/) + 1;
+  const goal = end ? prompt.slice(0, end) : prompt;
+  return { goal: goal.replace(/\.$/, ''), line: end ? prompt.slice(end).trim() : '' };
+}
+
+export function taskPaper(read: () => Task) {
+  const part = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string) => { const made = document.createElement(tag); made.className = css; return made; };
+  const root = part('section', 'task-paper'), goal = part('strong', 'task-goal'), line = part('p', 'task-line'), foe = part('div', 'task-run');
+  const picture = part('img', 'task-picture'), words = part('div', 'task-words');
+  root.setAttribute('aria-label', 'Your task');
+  picture.alt = ''; picture.draggable = false; picture.hidden = true;
+  words.append(goal, line); root.append(picture, words);
+  return {
+    element: root, foe,
+    update() {
+      const task = read();
+      if (goal.textContent !== task.goal) goal.textContent = task.goal;
+      if (line.textContent !== (task.line ?? '')) line.textContent = task.line ?? '';
+      if ((picture.getAttribute('src') ?? '') !== (task.picture ?? '')) { picture.src = task.picture ?? ''; picture.toggleAttribute('data-card', /\bcards?[-/]/.test(task.picture ?? '')); }
+      picture.hidden = !task.picture;
+      root.toggleAttribute('data-long', task.goal.length > 24); root.toggleAttribute('data-full', (task.line ?? '').length > 72);
+    },
+    open: false, looking: false,
+    contains: (_target: Node) => false, stand(_stands: boolean) {}, close(_focus?: boolean) {},
+  };
+}
