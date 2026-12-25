@@ -1,21 +1,22 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nextIdlers, PixelCast, slowDevice, type CastFigure, type CastTextures } from './PixelCast';
 import type { CastPlayer } from '../pixel/cast/clips';
+import { loadCast } from '../pixel/cast/load';
 
 vi.mock('../pixel/cast/load', () => {
   const frame = (cell: number) => [cell, 0, 0, 200] as const;
   const sheet = { mirror: false, rest: 0, codes: 2, fx: [], cells: [[0, 0, 1, 1, 0], [0, 0, 1, 1, 0]], clips: { stand: { loop: true, frames: [frame(0), frame(1)] } }, marks: {}, colours: { white: ['#000000', '#ffffff'], black: ['#000000', '#102030'] } };
-  return { castNames: () => ['pawn', 'queen'], loadCast: vi.fn(async (name: string) => name === 'queen' ? undefined : { sheet, width: 1, height: 1, numbers: new Uint8Array([1]) }) };
+  return { blocksOf: () => [], castNames: () => ['pawn', 'queen'], loadCast: vi.fn(async (name: string) => name === 'queen' ? undefined : { sheet, width: 1, height: 1, numbers: new Uint8Array([1]) }) };
 });
 
-beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout, clearTimeout })); vi.stubGlobal('document', { hidden: false, querySelector: () => null }); });
+beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout, clearTimeout })); vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false, querySelector: () => null })); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 class One implements CastFigure {
   free = true; player?: CastPlayer; art?: CastTextures;
   constructor(readonly castName: string) {}
   join(art: CastTextures, player: CastPlayer) { this.art = art; this.player = player; }
 }
-const host = (figures: One[]) => ({ figures: new Set(figures), upload: vi.fn(), active: vi.fn(() => true), phone: () => false, breathe: vi.fn() });
+const host = (figures: One[]) => ({ figures: new Set(figures), upload: vi.fn(), active: vi.fn(() => true), still: vi.fn(() => false), phone: () => false, breathe: vi.fn() });
 
 it('gives a figure its sheet, and leaves the one without a sheet as it is', async () => {
   const pawn = new One('pawn'), queen = new One('queen'), odd = new One('clown'), h = host([pawn, queen, odd]), cast = new PixelCast(h);
@@ -29,7 +30,24 @@ it('gives a figure its sheet, and leaves the one without a sheet as it is', asyn
 it('does not bring a sheet to the board in the middle of a move', async () => {
   const pawn = new One('pawn'), h = host([pawn]), cast = new PixelCast(h); h.active.mockReturnValue(false);
   cast.add(pawn); await vi.advanceTimersByTimeAsync(900); expect(h.upload).not.toHaveBeenCalled();
-  h.active.mockReturnValue(true); await vi.advanceTimersByTimeAsync(400); expect(pawn.player).toBeDefined(); cast.dispose();
+  h.active.mockReturnValue(true); await vi.advanceTimersByTimeAsync(600); expect(pawn.player).toBeDefined(); cast.dispose();
+});
+it('asks for nothing and wakes nobody while motion is off, and begins when it comes on', async () => {
+  const pawn = new One('pawn'), h = host([pawn]); h.active.mockReturnValue(false); h.still.mockReturnValue(true); vi.mocked(loadCast).mockClear();
+  const cast = new PixelCast(h); cast.add(pawn); await vi.advanceTimersByTimeAsync(4000);
+  expect(loadCast).not.toHaveBeenCalled(); expect(vi.getTimerCount()).toBe(0);
+  h.active.mockReturnValue(true); h.still.mockReturnValue(false); window.dispatchEvent(new Event('pointerdown')); await vi.advanceTimersByTimeAsync(3000);
+  expect(pawn.player).toBeDefined(); cast.dispose(); expect(vi.getTimerCount()).toBe(0);
+});
+it('ends a calm loop when motion goes off', async () => {
+  const pawn = new One('pawn'), h = host([pawn]), cast = new PixelCast(h); cast.add(pawn); await vi.advanceTimersByTimeAsync(1); pawn.player!.stand(); expect(pawn.player!.idling).toBe(true);
+  h.active.mockReturnValue(false); h.still.mockReturnValue(true); await vi.advanceTimersByTimeAsync(3000);
+  expect(pawn.player!.idling).toBe(false); expect(pawn.player!.pose()!.cell).toBe(0); expect(vi.getTimerCount()).toBe(0); cast.dispose();
+});
+it('does nothing on a hidden page', async () => {
+  const pawn = new One('pawn'), h = host([pawn]), cast = new PixelCast(h); cast.add(pawn); (document as unknown as { hidden: boolean }).hidden = true;
+  await vi.advanceTimersByTimeAsync(5000); expect(vi.getTimerCount()).toBe(0);
+  (document as unknown as { hidden: boolean }).hidden = false; document.dispatchEvent(new Event('visibilitychange')); expect(vi.getTimerCount()).toBe(1); cast.dispose();
 });
 it('moves a few figures at a time, rests between them, and stops when nobody is there', async () => {
   const all = Array.from({ length: 12 }, () => new One('pawn')), h = host(all), cast = new PixelCast(h);

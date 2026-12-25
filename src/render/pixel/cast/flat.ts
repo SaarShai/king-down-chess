@@ -7,10 +7,13 @@ export interface CastCut { image: HTMLCanvasElement; frame: [x: number, y: numbe
 
 export class FlatCast {
   private readonly arts = new Map<string, CastArt>();
-  /** The sheets of the characters in this position. */
-  ask(names: Iterable<string>): void { for (const name of new Set(names)) if (!this.arts.has(name)) void loadCast(name).then(art => { if (art) this.arts.set(name, art); }); }
+  private readonly asked = new Set<string>();
+  /** The sheets of the characters in this position, each one time: a lost one is asked for again by the next match. */
+  ask(names: Iterable<string>): void { for (const name of names) if (!this.asked.has(name)) { this.asked.add(name); void loadCast(name).then(art => { if (art) this.arts.set(name, art); }); } }
   /** A figure for one movement. Undefined: his sheet is not here, and he moves as before. */
   player(name: string): CastPlayer | undefined { const art = this.arts.get(name); return art && new CastPlayer(art.sheet); }
+  /** This player moves this character. A figure can become another one in the middle of a movement (a promotion, a card). */
+  fits(name: string, player?: CastPlayer): boolean { return !!player && this.arts.get(name)?.sheet === player.sheet; }
   /** `cast:<name>:<army>:<cell>` as a picture. The board keeps it at its own size. */
   cut(key: string): CastCut {
     const [, name, army, index] = key.split(':'), { sheet, numbers, width } = this.arts.get(name)!, [x, y, w, h, pivot, below = 0] = sheet.cells[Number(index)];

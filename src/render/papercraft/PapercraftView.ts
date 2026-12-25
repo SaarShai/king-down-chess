@@ -592,7 +592,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   function placeAt(piece: AnimatedPaperPiece, square: number) { const w = squareToWorld(square, scene.flipped); setPos(piece, w.x, BOARD_Y, w.z); }
 
   /** Show the position's pieces. hard: also put every kept card back at rest (after a skip or a new position). */
-  function syncPieces(hard: boolean, rise = false) {
+  function syncPieces(hard: boolean, rise = false, same = false) {
     if (!position) return;
     askStills();
     const board = position.board, next = new Map<number, Card>();
@@ -604,7 +604,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         if (hard) { placeAt(p, sq); p.setLean(0, 0); p.setLift(0); p.setFlash(0); p.resetLeanSpring(); p.play(stillFor(card)); }
       } else dropCard(card);
     }
-    if (hard) { for (const p of dying) { scene.removePiece(p); p.dispose(); } dying.clear(); }
+    if (hard) for (const p of dying) { if (same && pixels?.lingers(p)) continue; dying.delete(p); scene.removePiece(p); p.dispose(); }
     cards.clear();
     for (const [sq, card] of next) cards.set(sq, card);
     for (let sq = 0; sq < 64; sq++) if (board[sq] && !cards.has(sq)) cards.set(sq, makeCard(sq, board[sq], rise));
@@ -953,8 +953,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         t += dt * 1000;
         const u = Math.min(1, t / ms);
         // A living figure on his own feet says how far he is: then no foot slides over the stone.
-        const { along: e, arc } = pixels?.stride(piece, b.x-a.x, steps, u, onFoot ? gait : undefined) ?? { along: curve(u), arc: 4 * u * (1 - u) };
-        setPos(piece, a.x + (end.x - a.x) * e + side.x * arc, BOARD_Y + hop * arc, a.z + (end.z - a.z) * e + side.z * arc);
+        const { along: e, arc, same } = pixels?.stride(piece, b.x-a.x, steps, u, onFoot ? gait : undefined) ?? { along: curve(u), arc: 4 * u * (1 - u), same: false };
+        if (!same) setPos(piece, a.x + (end.x - a.x) * e + side.x * arc, BOARD_Y + hop * arc, a.z + (end.z - a.z) * e + side.z * arc);
         if (u >= 1) { stop(); return false; }
         return true;
       };
@@ -1335,7 +1335,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             if (victim) {
               const to = step.victim.to, slide = step.beats.find(b => b.name === 'slide')?.dir;
               victim.piece.square = to;
-              if (fx() && slide) { victim.piece.triggerSkidLean(slide.x, slide.z, ogre ? .22 : undefined); pixels?.shoved(victim.piece, slide.x); }
+              if (fx() && slide) { victim.piece.triggerSkidLean(slide.x, slide.z, ogre ? .22 : undefined); pixels?.shoved(victim.piece, slide.x, step.victim.from); }
               others.push(glide(victim.piece, step.victim.from, to, motionOn() ? TIMING.shoveSlide * factor() : 0, ogre && fx() ? TILE_SIZE*.61 : 0, 0, 0, feelEase(FEEL.ogre.slideEase)).then(() => {
                 if (!live() || !fx()) return;
                 juice('landing-dust', { toSquare: to }); scene.pulseTileDip(to);
@@ -1594,7 +1594,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         selection = [null, [], []]; applySelection(true);
         return;
       }
-      pixels?.cancel();
+      // A replay shows the end of a move that it has just played: a living figure may still end his fall there.
+      const same = !busy && !skipped && !fallen && context === rules && sameLineup(position, next);
+      pixels?.cancel(same);
       picker.cancelDrag();
       syncPickTarget();
       setHover(null);
@@ -1613,7 +1615,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       lit = {};
       shownSelection = JSON.stringify([null, [], []]); selection = [null, [], []];
       if (intro || !introArmed) endIntro();   // a pop-up that runs ends; one that waits for its first frame waits on
-      syncPieces(true); syncEffects(false); applySelection(true);
+      syncPieces(true, false, same); syncEffects(false); applySelection(true);
       holdIntro();
     },
     async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
@@ -1688,6 +1690,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (pace === 'off') stopCues();
       syncMotion();
       syncFoley();
+      if (motionOn()) pixels?.wake();
     },
     skip() { finish(); },
     // The play screen's hold (the checkmate's 90 ms): the scene's ticks stop, then go on.

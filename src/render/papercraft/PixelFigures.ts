@@ -175,7 +175,7 @@ class PixelFigures implements PixelStage {
     void import('./PixelCast').then(({ PixelCast }) => {
       if (this.gone || this.cast) return;
       const { scene } = this;
-      this.cast = new PixelCast({ figures: this.figures, active: () => this.active() && !scene.paused, phone: () => scene.isPhone, breathe: () => this.stone.breathe(), upload: t => scene.renderer.initTexture(t) });
+      this.cast = new PixelCast({ figures: this.figures, active: () => this.active() && !scene.paused, still: () => scene.reducedMotion, phone: () => scene.isPhone, breathe: () => this.stone.breathe(), upload: t => scene.renderer.initTexture(t) });
       for (const figure of this.figures) this.cast.add(figure);
     }).catch(() => {});
   }
@@ -213,10 +213,13 @@ class PixelFigures implements PixelStage {
     p.direction = progress < 1 ? Math.sign(dx) * facing(p.currentBank!.character) || 1 : 1;
     if (progress < 1) p.faced = p.direction;
     p.stepping = progress < 1 ? Number(Math.abs(Math.sin(Math.PI * steps * progress)) < .3) : undefined;
-    if (!gait || !p.player || p.swing) return;
+    if (!gait || !p.player) return;
+    // The slide of a blow belongs to the blow, to its last moment: after it he plays the end of his own attack.
+    if (p.swing) p.struck = gait;
+    if (p.struck === gait) return;
     // One square is a step on the ground, also for a figure that leaps. A longer leap keeps the arc of the game: it may pass over a friend.
-    const ground = gait.hop <= .25 || gait.squares === 1, along = p.player.walk(progress, gait.squares, gait.ms, ground, gait.stops);
-    return along === undefined ? undefined : { along, arc: ground ? 0 : 4 * along * (1 - along) };
+    const ground = gait.hop <= .25 || gait.squares === 1, along = p.player.walk(progress, gait.squares, gait.ms, ground, gait.stops, Math.abs(dx) < .1 * TILE_SIZE);
+    return along === undefined ? undefined : { along, arc: ground ? 0 : 4 * along * (1 - along), same: !p.stirs(along) && progress < 1 };
   }
   /** A king's own sign on his square: his power leaves his hand, or he sees the check. */
   sign(p: AnimatedPaperPiece, kind: 'power' | 'check') {
@@ -227,8 +230,8 @@ class PixelFigures implements PixelStage {
     if (p instanceof Figure && !p.reducedMotion && ms > 0 && p.player?.act('swap', ms)) p.requestRender();
   }
   /** Another figure pushes this one: he takes it, in the direction dx. */
-  shoved(p: AnimatedPaperPiece, dx: number) {
-    if (p instanceof Figure && p.player && !p.reducedMotion && p.player.hit()) { p.pushed = dx; p.requestRender(); }
+  shoved(p: AnimatedPaperPiece, dx: number, from: number) {
+    if (p instanceof Figure && p.player && !p.reducedMotion && !this.held(from) && p.player.hit()) { p.pushed = dx; p.requestRender(); }
   }
   /** A figure that gives itself up falls here, all of it in `ms`. */
   leave(p: AnimatedPaperPiece, ms: number) {
@@ -241,6 +244,7 @@ class PixelFigures implements PixelStage {
     p.gone = gone;
     return true;
   }
+  lingers(p: AnimatedPaperPiece) { return p instanceof Figure && !!p.gone; }
   /** A mated king's own drawn fall, on the board's clock. Undefined: he has none yet, and lies down as before. */
   topple(p: AnimatedPaperPiece, pace: number, landed: () => void): Promise<void> | undefined {
     if (!(p instanceof Figure) || !p.kneels) return;
@@ -284,6 +288,7 @@ class PixelFigures implements PixelStage {
       this.strikes.delete(s);
       this.scene.requestRender();
     });
+    strike.at = victim instanceof Figure ? victim.root.position.clone() : undefined;
     this.strikes.add(strike);
     return strike;
   }
@@ -302,22 +307,27 @@ class PixelFigures implements PixelStage {
     if (!this.strikes.size && !this.dusts.size && !this.ink.mesh.visible) return;
     this.project();
     this.ink.start(this.zoom);
-    for (const dust of this.dusts) {
-      const p = this.scratch.copy(dust.foot);
+    const place = (foot: THREE.Vector3) => {
+      const p = this.scratch.copy(foot);
       p.z += this.shift(p.z);
       p.applyMatrix4(this.transform);
-      dust.paint(this.ink.at((p.x + 1) * this.width / 2, (p.y + 1) * this.height / 2));
-    }
-    for (const strike of this.strikes) strike.paint(this.ink);
+      return { x: (p.x + 1) * this.width / 2, y: (p.y + 1) * this.height / 2 };
+    };
+    for (const dust of this.dusts) { const { x, y } = place(dust.foot); dust.paint(this.ink.at(x, y)); }
+    // The effect of a blow lies on the grid of the figures.
+    const cell = Number.isInteger(this.zoom) ? this.zoom : 1, grid = (v: number) => Math.round(v / cell) * cell;
+    for (const strike of this.strikes) { const p = strike.at && place(strike.at); strike.paint(this.ink, p && { x: grid(p.x), y: grid(p.y) }); }
     this.ink.finish();
   }
   get pitch() { this.project(); return pitch * this.zoom / blockOf(this.zoom); }
   get block() { this.project(); return blockOf(this.zoom) / this.scene.renderer.getPixelRatio(); }
   court(on: boolean) { this.stone.show(on); }
   private cancels = 0;
-  cancel() {
+  /** `same`: the board shows this position already, so a living figure may end his fall or his landing. */
+  cancel(same = false) {
     this.cancels++;
     for (const p of this.figures) {
+      if (same && (p.gone || p.player?.landing && !p.swing)) continue;
       p.down = false;
       p.act = undefined;
       p.swing = undefined;
@@ -383,7 +393,7 @@ class PixelFigures implements PixelStage {
 /** A walk on his own feet: its time, how many squares, the height of the game's own hop in squares, and whether it ends beside a victim. */
 export interface Gait { ms: number; squares: number; hop: number; stops: boolean }
 /** How far along the way, and how high in the hop, from 0 to 1. */
-export interface Stride { along: number; arc: number }
+export interface Stride { along: number; arc: number; /** nothing new to draw */ same?: boolean }
 
 interface Swing {
   key: string; side: number; mirror: number; offsetZ: number; to: THREE.Vector3; stationary: boolean;
@@ -415,7 +425,9 @@ class Figure extends AnimatedPaperPiece implements Fighter {
   private readonly outline = new THREE.Vector4();
   frame = '';
   private readonly index: number;
-  private fall?: { ms: number; rate: number; x: number; y: number; at: THREE.Vector3 };
+  /** The slide that his last blow went with. */
+  struck?: Gait;
+  private fall?: { ms: number; rate: number; x: number; y: number; at: THREE.Vector3; /** he gives himself up, and nobody takes his square */ own?: boolean };
   swing?: Swing;
   stepping?: number;
   direction = 1;
@@ -489,7 +501,12 @@ class Figure extends AnimatedPaperPiece implements Fighter {
 
   get castName() { return this.currentBank!.character; }
   get free() { return !this.swing && !this.fall && !this.act && !this.down && !this.settle && this.stepping === undefined && !this.lyingFaceDown && this.square >= 0 && !this.stage.held(this.square) && !this.U.uReady.value; }
-  get starred() { return !!this.player?.blowing && this.sheet!.fx.has('attack'); }
+  /** Only his own attack has an effect in his sheet: no push, and no power that leaves his hand. */
+  get burst() {
+    const { player, sheet, swing } = this, army = this.currentBank!.army as 'white' | 'black';
+    if (!sheet || !player?.blowing || !swing || swing.stationary || swing.key !== this.castName || !player.has('burst')) return;
+    return (ms: number) => { const cell = player.burst(ms); return cell === undefined ? undefined : sheet.blocks(cell, army); };
+  }
   get dusty() { return !!this.player?.landing && this.sheet!.fx.has('step'); }
   join(sheet: CastTextures, player: CastPlayer) {
     this.sheet = sheet;
@@ -517,7 +534,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
   /** He falls where he stands. */
   leaves() {
     this.swing = undefined;
-    this.fall = { ms: 0, rate: 1, x: 0, y: 0, at: this.root.position.clone() };
+    this.fall = { ms: 0, rate: 1, x: 0, y: 0, at: this.root.position.clone(), own: true };
     this.requestRender();
   }
 
@@ -554,7 +571,8 @@ class Figure extends AnimatedPaperPiece implements Fighter {
   }
 
   override triggerLandingSettle(strength = 1) {
-    if (!this.reducedMotion) { this.settle = 90 + 28 * strength; this.requestRender(); }
+    // A living figure lands in his own drawing.
+    if (!this.reducedMotion && !this.player) { this.settle = 90 + 28 * strength; this.requestRender(); }
   }
 
   override triggerDefeat(...args: Parameters<AnimatedPaperPiece['triggerDefeat']>) {
@@ -583,8 +601,8 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     const swing = this.swing, playing = this.lives(dt);
     if (!swing) return moving || acting || this.settle > 0 || playing;
     swing.time += dt * 1000;
-    if (swing.landed && swing.time >= swing.follow && this.arrived(swing)) { this.swing = undefined; this.player?.settle(); }
-    this.requestRender();
+    if (swing.landed && swing.time >= swing.follow && this.arrived(swing)) { this.swing = undefined; this.player?.settle(); this.drawn = ''; }
+    if (!this.player?.blowing || this.stirs()) this.requestRender();
     return true;
   }
   /** A living figure stands on the taken square before the game has brought him there by a frame or two: he waits for it. */
@@ -602,11 +620,15 @@ class Figure extends AnimatedPaperPiece implements Fighter {
       this.root.visible = true;
       if (!player.falling) { this.root.visible = false; this.requestRender(); this.gone?.(); return false; }
     }
-    if (!this.swing && !player.walking) {
-      const pose = player.pose(), now = pose ? `${pose.cell} ${pose.x} ${pose.y} ${pose.white} ${Math.floor(pose.gone * 8)}` : '';
-      if (now !== this.drawn) { this.drawn = now; this.stage.breathe(); }
-    }
+    if (!this.swing && !player.walking && this.stirs()) this.stage.breathe();
     return player.busy;
+  }
+  /** His drawing or his place is another one than at the last look. The drawings change 30 times a second, not with every frame. */
+  stirs(along = 0): boolean {
+    const p = this.player!.pose(), now = p ? `${p.cell} ${p.x} ${p.y} ${p.near} ${p.on} ${p.bound} ${p.white} ${Math.floor(p.gone * 8)} ${along}` : '';
+    if (now === this.drawn) return false;
+    this.drawn = now;
+    return true;
   }
 
   projectFeet() {
@@ -696,7 +718,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     } else if (player) { const [cx,cy] = still; u.cell.value.set(cx,cy,w,h); }
     if (u.row) u.row.value = live ? Number(bank.army !== 'white') : -1;
     // A living figure falls behind the one who takes his square.
-    this.cardMesh.renderOrder = swing ? 3.5 : live && fall ? 2.95 : 3;
+    this.cardMesh.renderOrder = swing ? 3.5 : live && fall && !fall.own ? 2.95 : 3;
     u.depth.value = p.z - (swing ? .0015 : .00055);
     this.turned = side;
     u.pin.value.set(x,y-sunk,zoom,live ? look : side);

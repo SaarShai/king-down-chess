@@ -156,7 +156,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     if (a.hidden || a.gone >= 8) return;
     const [fx, fy] = footOf(a.x, a.y);
     if (symbols) { const image = symbols(a.code), s = .66 * T; if (image.complete && image.naturalWidth) { ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 1 - a.gone / 8; ctx.drawImage(image, fx - s / 2 + snap(a.dx), Math.round(Y0 + (a.y + .5) * T - s / 2) + snap(a.dy - a.lift), s, s); ctx.globalAlpha = 1; } return; }
-    if (a.pose && cast) { // every sheet looks to the right
+    if (a.pose && cast?.fits(nameOf(a.code), a.player)) { // every sheet looks to the right
       const { cell, x, y, white, gone } = a.pose, left = a.flip !== looksLeft(a.code), broken = Math.floor(gone * 8); if (broken >= 8) return;
       const { image, pivot, below } = figure(`cast:${nameOf(a.code)}:${armyOf(a.code)}:${cell}`, left, white ? 'white' : a.look === 'fallen' ? 'plain' : a.look, Math.max(broken, a.gone));
       ctx.drawImage(image, fx + snap(Math.round(a.dx + (left ? -x : x))) - Math.round(pivot * Z), fy + snap(Math.round(a.dy - a.lift - y)) - image.height + Math.round(below * Z)); return;
@@ -275,11 +275,13 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   const wake = () => { if (!frame && !ticking && !disposed) frame = requestAnimationFrame(render); };
   function breathe(): void { clearInterval(breathTimer); breathTimer = window.setInterval(() => { if (document.hidden || paused || busy || calm() || symbols) return; beat = (beat + 1) % 4; wake(); }, BREATH_MS); }
   function rest(code: number, sq: number): Actor { const { x, y } = cell(sq); return { code, x, y, dx: 0, dy: 0, lift: 0, flip: false, look: 'plain', gone: 0, hidden: false }; }
+  /** The living figures of this position. With no movement on the board nothing is asked for. */
+  const sheets = () => { if (position && !calm()) cast?.ask([...position.board].filter(Boolean).map(nameOf)); };
   const lay = (a: Actor) => { a.look = 'fallen'; a.flip = a.x > 3; a.crouch = true; a.dx = 0; };
   function sync(): void {
     sparks = []; props = []; ground = []; covers.clear(); gait = {}; if (cache.size > 400) cache.clear(); shake = { x: 0, y: 0 }; actors = actors.filter(a => a.falls === generation && !a.hidden);
     if (!position) return;
-    cast?.ask([...position.board].filter(Boolean).map(nameOf));
+    sheets();
     if (art) measure(); // the page may have moved the board
     const held = shields();
     position.board.forEach((code, sq) => { if (code) { const a = rest(code, sq); for (const kind of held.get(sq) ?? []) { if (kind === 'freeze') { a.look = 'ice'; a.crouch = false; } cover(a, kind); } if (fallen?.square === sq && fallen.code === code) lay(a); actors.push(a); } });
@@ -361,7 +363,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     const player = far > .3 ? alive(a) : undefined, ground = !leap || Math.round(far) <= 1, long = Math.min(ms, 620); a.player = player; a.pose = undefined;
     let last = 0; if (act && player?.act(act, long)) return run(long, own, (t, elapsed) => { player.update(elapsed - last); last = elapsed; const u = ease(t); a.x = from.x + (to.x - from.x) * u; a.y = from.y + (to.y - from.y) * u; a.pose = t < 1 ? player.pose() : undefined; a.lift = Math.round(12 * Math.sin(Math.PI * u)); if (t === 1) { a.lift = 0; a.front = false; } });
     return run(calm() ? 160 : long, own, t => {
-      const along = player?.walk(t, ground ? Math.max(1, Math.round(far)) : 1, long, ground, false);
+      const along = player?.walk(t, ground ? Math.max(1, Math.round(far)) : 1, long, ground, false, Math.abs(to.x - from.x) < .1);
       if (along !== undefined) {
         a.x = from.x + (to.x - from.x) * along; a.y = from.y + (to.y - from.y) * along; a.lift = ground ? 0 : Math.round(24 * 4 * along * (1 - along)); a.crouch = undefined; a.pose = player!.pose();
         if (t === 1) { a.lift = 0; a.front = false; settle(a, player!, own); } return;
@@ -410,12 +412,16 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
       const { player, to, side } = blow, from = { x: a.x, y: a.y }, lead = plan.ms.slice(0, plan.hit).reduce((sum, ms) => sum + ms, 0);
       player.strike(lead, total - lead, blow.turn, !to, blow.push);
       const reach = to && { x: to.x - side * (player.reach ?? SQUARE) / SQUARE, y: to.y };
+      // What his blow does to the other one: thorns, fire, ice. It stays where that one stood.
+      let effect: number | undefined; const spark: Spark = () => { if (effect === undefined) return; const { image, pivot, below } = figure(`cast:${nameOf(a.code)}:${army}:${effect}`, side < 0, 'plain', 0), [x, y] = footOf(to!.x, to!.y); ctx.drawImage(image, x - Math.round(pivot * Z), y - image.height + Math.round(below * Z)); };
+      if (to && !blow.push) sparks.push(spark);
       const done = await live(a, player, total, own, ms => {
+        effect = player.burst(ms - lead);
         if (ms >= lead && !struck) { struck = true; player.contact(); hit(); }
         const pose = player.pose(); if (!to || !reach || !pose) return;
         const near = { x: from.x + (reach.x - from.x) * pose.near, y: from.y + (reach.y - from.y) * pose.near }; a.x = near.x + (to.x - near.x) * pose.on; a.y = near.y + (to.y - near.y) * pose.on;
       });
-      a.front = false; if (done) { if (to) { a.x = to.x; a.y = to.y; } settle(a, player, own); } return done;
+      sparks = sparks.filter(s => s !== spark); a.front = false; if (done) { if (to) { a.x = to.x; a.y = to.y; } settle(a, player, own); } return done;
     }
     const ok = await run(total, own, (_t, ms) => {
       let i = 0, left = ms; while (i < plan.ms.length - 1 && left >= plan.ms[i]) left -= plan.ms[i++];
@@ -465,7 +471,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     if (plan) {
       const own_ = blowOf(a, target, 1, turn), spot = stand(a, target, own_ ? SQUARE : plan.reach); if (own_) own_.side = spot.side;
       if (!await (gait.leap && gait.carry ? gait.carry(a, spot) : travel(a, spot, own, jump))) return false; if (jump) dust(a, own); face(a, spot.side);
-      if (!await swing(a, key, own, () => { hit(); fall = fell(target, { x: spot.side, y: 0 }, own, plan.up, plan.star && !own_); }, false, own_)) return false;
+      if (!await swing(a, key, own, () => { hit(); fall = fell(target, { x: spot.side, y: 0 }, own, plan.up, plan.star); }, false, own_)) return false;
       return fall;
     }
     // No drawn attack (symbols): a short lunge.
@@ -646,7 +652,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
 
   const ready = pixelSheet().then(({ sheet, late }) => {
     art = sheet; if (disposed) return; measure(); render(); canvas.style.visibility = ''; breathe();
-    if (living) void import('./cast/flat').then(({ FlatCast }) => { if (disposed) return; cast = new FlatCast(); if (position) cast.ask([...position.board].filter(Boolean).map(nameOf)); }).catch(() => {});
+    if (living) void import('./cast/flat').then(({ FlatCast }) => { if (disposed) return; cast = new FlatCast(); sheets(); }).catch(() => {});
     void late?.then(image => { if (disposed) return; art = image; cache.clear(); render(); });
   });
   ready.catch(() => {});
@@ -663,7 +669,9 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
         dragGrid = grid; pointer?.dispose();
         pointer = listenBoardPointer(grid, { prepare: options.prepareDrag, pick: e => { const r = grid.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * 8), y = Math.floor((e.clientY - r.top) / r.height * 8); return x < 0 || x > 7 || y < 0 || y > 7 ? null : flipped ? y * 8 + 7 - x : (7 - y) * 8 + x; } });
       }
-      pointer?.cancel(); interrupt(); releaseHold(); generation++; busy = false; endRuns(); effects.clear();
+      // A replay shows the end of a move that it has just played: a living figure may still end his fall there.
+      const same = !busy && context === rules && actors.some(a => a.falls === generation) && JSON.stringify(next) === JSON.stringify(position);
+      pointer?.cancel(); interrupt(); releaseHold(); if (!same) { generation++; endRuns(); } busy = false; effects.clear();
       if (fallen && (next.board[fallen.square] !== fallen.code || !mated(next, context))) fallen = null;
       rules = context; position = structuredClone(next); selected = null; sync();
     },
@@ -696,7 +704,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     setMotion(speed, reducedMotion = null) {
       const was = [calm(), pace === 'off']; pace = speed; reduced = reducedMotion ?? motionQuery.matches;
       if (busy && (calm() && !was[0] || pace === 'off' && !was[1])) finish(); // motion goes off during a move: show its end at once
-      if (calm()) releaseHold(); wake();
+      if (calm()) releaseHold(); sheets(); wake();
     },
     skip: finish,
     pause() { paused = true; }, resume() { paused = false; wake(); },

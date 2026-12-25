@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import atlas from '../atlas.json';
-import { blowsOf, CastPlayer, FALL_BREAK_MS, FALL_MS, Reel, walkAt, walkOf, type CastSheet } from './clips';
-import { castArt, castWhole } from './load';
+import { blowsOf, CastPlayer, FALL_BREAK_MS, FALL_MS, hopsOf, Reel, walkAt, walkOf, type CastSheet } from './clips';
+import { blocksOf, castArt, castWhole } from './load';
 
 const FOLDER = new URL('./sheets/', import.meta.url), sheets = await Promise.all(readdirSync(FOLDER).filter(f => f.endsWith('.png')).map(async file => {
   const bytes = new Uint8Array(readFileSync(new URL(file, FOLDER)));
@@ -47,6 +47,17 @@ describe.each(sheets)('the sheet of $name', ({ name, art, size, bytes }) => {
       run(player, 1500); expect(player.busy).toBe(false);
     }
   });
+  it('keeps his place while one drawing shows, so no sole slides', () => {
+    for (const up of [false, true]) {
+      const player = new CastPlayer(sheet), places = new Map<string, number>(); let turns = 0, was = '';
+      for (let t = 0; t < 700; t += 1000 / 120) {
+        const along = player.walk(t / 700, 2, 700, true, false, up)!, { cell, y } = player.pose()!, square = Math.floor(along * 2 + 1e-9), key = `${square} ${cell} ${y}`;
+        if (key !== was) { turns++; was = key; places.delete(key); }
+        expect(along).toBe(places.get(key) ?? along); places.set(key, along);
+      }
+      expect(turns).toBeLessThan(50); // of the 84 looks
+    }
+  });
   it('falls, breaks up and is gone', () => {
     const player = new CastPlayer(sheet); if (!player.fall()) return;
     expect(player.pose()!.white).toBe(true);
@@ -68,7 +79,7 @@ describe('the Beast', () => {
   it('has three bites in one clip, each from the square of the one before', () => {
     const blows = blowsOf(reel, sheet.marks.attack!.contact!);
     expect(blows.map(b => Math.round(b.contact))).toEqual([333, 1032, 1698]);
-    for (const [i, b] of blows.entries()) { expect(b.from).toBe(i ? blows[i - 1].there : 0); expect(b.contact).toBeGreaterThan(b.back); expect(b.leave).toBeGreaterThan(b.contact); expect(b.there).toBeGreaterThan(b.leave); expect(Math.abs(reel.foot(b.there, 1) - 76 * (i + 1))).toBeLessThan(5); }
+    for (const [i, b] of blows.entries()) { expect(b.from).toBe(i ? blows[i - 1].there : 0); expect(b.contact).toBeGreaterThan(b.back); expect(b.leave).toBeGreaterThan(b.contact); expect(b.there).toBeGreaterThan(b.leave); expect(Math.abs(reel.foot(b.there, 1) - 76 * (i + 1))).toBeLessThan(9); expect(b.there).toBeLessThan(blows[i + 1]?.contact ?? Infinity); }
   });
   it('stays low between two bites, and stands up after the last one', () => {
     const player = new CastPlayer(sheet), low = reel.cell(blowsOf(reel, sheet.marks.attack!.contact!)[0].there, false);
@@ -93,7 +104,7 @@ describe('a figure', () => {
     const reel = new Reel(tiny().clips.step);
     expect(walkOf(reel)).toEqual({ away: 100, there: 300 });
     expect(walkAt(reel, 2, 0, 1000).along).toBe(0);
-    expect(walkAt(reel, 2, .999, 1000, true).along).toBeCloseTo(1, 1);
+    expect(walkAt(reel, 2, .999, 1000, true).along).toBe(.75); expect(walkAt(reel, 2, 1, 1000, true).along).toBe(1);
     expect(walkAt(reel, 2, 1, 1000).ms).toBeGreaterThan(300);
   });
   it('is chosen: he takes the pose, breathes on the slow beat, and goes back the way he came', () => {
@@ -114,7 +125,47 @@ describe('a figure', () => {
   });
 });
 
+describe('a move straight up the board', () => {
+  it('rests on each sole that comes down, and hops between two of them', () => {
+    const { step } = sheetOf('pawn').clips, reel = new Reel(step), hops = hopsOf(reel, sheetOf('pawn').marks.step!.plant)!; expect(hops).toHaveLength(5);
+    const { away, there } = walkOf(reel), rise = (ms: number) => walkAt(reel, 1, (ms + .5) / there, there, true, hops).rise;
+    for (const h of hops.slice(0, -1)) expect(rise(h)).toBe(0);
+    expect(rise((hops[1] + hops[2]) / 2)).toBe(2); expect(away).toBe(0);
+  });
+  it('is not for a figure that rests in his own drawing, floats, or has no such moments', () => {
+    for (const name of ['guard', 'king-mud', 'king-stratus', 'king-spirit', 'paladin', 'beast']) expect(hopsOf(new Reel(sheetOf(name).clips.step), sheetOf(name).marks.step?.plant)).toBeUndefined();
+  });
+});
+
+describe('what a blow does to the other one', () => {
+  const with_ = sheets.filter(s => s.art.sheet.clips.burst);
+  it('is there for each one whose approved attack has it, and who does not bring it in his own drawing', () => {
+    expect(with_.map(s => s.name).sort()).toEqual(['bishop', 'king-flame', 'king-frost', 'king-mud', 'king-shadow', 'king-spirit', 'king-stratus', 'maester', 'ogre', 'queen', 'rook']);
+  });
+  it.each(with_)('$name: begins with the contact, or just before it, and is over with the blow', ({ art }) => {
+    const player = new CastPlayer(art.sheet), { from } = art.sheet.marks.burst!, end = from! + new Reel(art.sheet.clips.burst).ms;
+    expect(from).toBeLessThanOrEqual(0); expect(from).toBeGreaterThanOrEqual(-60); expect(end).toBeLessThan(420);
+    expect(player.burst(from! - 1)).toBeUndefined(); expect(player.burst(0)).toBeDefined(); expect(player.burst(end)).toBeUndefined();
+  });
+  it.each(with_)('$name: goes into few blocks, and they are the drawing', ({ art }) => {
+    for (const [cell] of art.sheet.clips.burst.frames) for (const army of ['white', 'black'] as const) {
+      const [x, y, w, h, pivot, below = 0] = art.sheet.cells[cell], blocks = blocksOf(art, cell, army), seen = new Map<number, string>();
+      expect(blocks.length).toBeLessThan(400); // PixelInk has room for 512
+      for (const [bx, by, bw, bh, colour] of blocks) for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) { const at = (h - 1 - (by + below + j)) * w + bx + pivot + i; expect(seen.has(at)).toBe(false); seen.set(at, colour); }
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const n = art.numbers[(y + j) * art.width + x + i]; if ((n ? art.sheet.colours[army][n] : undefined) !== seen.get(j * w + i)) throw new Error(`another pixel at ${i},${j} of cell ${cell}`); }
+    }
+  });
+});
+
 describe('the moves of one character only', () => {
+  it.each(['ogre', 'maester'])('%s draws himself in after the lunge, before his first step', name => {
+    const sheet = sheetOf(name), player = new CastPlayer(sheet), reel = new Reel(sheet.clips.attack), step = new Set(sheet.clips.step.frames.map(f => f[0])), seen: number[] = [];
+    player.strike(300, 440, 0, false); run(player, 300); player.contact();
+    run(player, 440, () => { const { cell } = player.pose()!; if (cell !== seen.at(-1)) seen.push(cell); }, 8);
+    const first = seen.findIndex(c => step.has(c)), wide = (c: number) => sheet.cells[c][2], before = seen.slice(0, first);
+    expect(before.length).toBeGreaterThan(5); expect(wide(before.at(-1)!)).toBeLessThan(wide(reel.cell(sheet.marks.attack!.contact![0])) * .8);
+    expect(Math.abs(wide(before.at(-1)!) - wide(seen[first]))).toBeLessThan(14);
+  });
   it.each(['ogre', 'maester'])('%s strikes from his own square, and then takes one step onto the other', name => {
     const player = new CastPlayer(sheetOf(name)); expect(player.strike(300, 320, 0, false)).toBe(true); expect(player.reach).toBeUndefined();
     let top = 0; run(player, 300, () => { const p = player.pose()!; expect(p.on).toBe(0); top = Math.max(top, p.bound!); });

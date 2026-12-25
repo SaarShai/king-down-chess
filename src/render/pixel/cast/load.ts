@@ -33,6 +33,20 @@ export function castWhole({ sheet, width, height, numbers }: CastArt): boolean {
     && Object.values(clips).every(c => c.frames.length > 0 && c.frames.every(f => !!cells[f[0]] && f[3] > 0)) && numbers.every(n => n < codes);
 }
 
+/** A cell as few whole blocks of one colour: [x, y, w, h, colour], from its foot, y upwards. */
+export type Blocks = readonly (readonly [x: number, y: number, w: number, h: number, colour: string])[];
+export function blocksOf({ sheet, numbers, width }: CastArt, index: number, army: 'white' | 'black'): Blocks {
+  const [cx, cy, w, h, pivot, below = 0] = sheet.cells[index], left = Array.from({ length: h }, (_, j) => numbers.slice((cy + j) * width + cx, (cy + j) * width + cx + w)), blocks: [number, number, number, number, string][] = [];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const n = left[j][i]; if (!n) continue;
+    let wide = 1, high = 1; while (i + wide < w && left[j][i + wide] === n) wide++;
+    while (j + high < h && left[j + high].subarray(i, i + wide).every(v => v === n)) high++;
+    for (let k = j; k < j + high; k++) left[k].fill(0, i, i + wide);
+    blocks.push([i - pivot, h - j - high - below, wide, high, sheet.colours[army][n]]);
+  }
+  return blocks;
+}
+
 async function read(url: string): Promise<CastArt> {
   const answer = await fetch(url, { priority: 'low' } as RequestInit);
   if (!answer.ok) throw new Error(`${answer.status} ${url}`);

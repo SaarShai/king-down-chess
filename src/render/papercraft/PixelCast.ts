@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { CastPlayer } from '../pixel/cast/clips';
-import { castNames, loadCast, type CastArt } from '../pixel/cast/load';
+import { blocksOf, castNames, loadCast, type Blocks, type CastArt } from '../pixel/cast/load';
 
 /** The pictures of one living character on the graphics chip: one byte for each pixel, and its colours in both armies. */
-export interface CastTextures { art: CastArt; numbers: THREE.DataTexture; colours: THREE.DataTexture; fx: ReadonlySet<string> }
+export interface CastTextures { art: CastArt; numbers: THREE.DataTexture; colours: THREE.DataTexture; fx: ReadonlySet<string>; /** a cell as blocks for the ink of the effects */ blocks(cell: number, army: 'white' | 'black'): Blocks }
 /** What the living cast needs from a figure on the stone board. */
 export interface CastFigure {
   readonly castName: string;
@@ -17,6 +17,8 @@ export interface CastHost {
   upload(texture: THREE.Texture): void;
   /** The board shows movement and no move plays. */
   active(): boolean;
+  /** The board shows no movement at all: less motion, or motion off. Then no sheet is asked for. */
+  still(): boolean;
   phone(): boolean;
   /** Draw the figures again. The ground stays as it is. */
   breathe(): void;
@@ -45,16 +47,19 @@ export function nextIdlers<T>(free: readonly T[], turn: number, most: number): T
 export class PixelCast {
   private readonly arts = new Map<string, CastTextures>();
   private readonly asked = new Set<string>();
+  /** Sheets that came in the middle of a move. */
+  private readonly late = new Map<string, CastArt>();
   private readonly names = new Set(castNames());
   readonly half = slowDevice();
   private timer = 0;
   private turn = 0;
   private quiet = 0;
   private gone = false;
-  private readonly touched = () => { this.quiet = 0; if (!this.timer) this.plan(PAUSE_MS); };
+  private readonly touched = () => { this.quiet = 0; if (!this.timer && !document.hidden) this.plan(PAUSE_MS); };
 
   constructor(private readonly host: CastHost) {
     for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, this.touched, { passive: true });
+    document.addEventListener('visibilitychange', this.touched);
     this.plan(PAUSE_MS);
   }
 
@@ -62,20 +67,21 @@ export class PixelCast {
   add(figure: CastFigure): void {
     const name = figure.castName, art = this.arts.get(name);
     if (art) { figure.join(art, new CastPlayer(art.art.sheet)); return; }
-    if (this.asked.has(name) || !this.names.has(name)) return;
+    if (this.asked.has(name) || !this.names.has(name) || this.host.still()) return;
     this.asked.add(name);
     void loadCast(name).then(art => { if (art && !this.gone) this.take(name, art); });
   }
   /** Bring a sheet to the graphics chip between two moves, never in one. */
   private take(name: string, art: CastArt): void {
     if (this.gone) return;
-    if (!this.host.active() && !document.hidden) { window.setTimeout(() => this.take(name, art), 400); return; }
+    if (!this.host.active() && !document.hidden) { this.late.set(name, art); this.plan(500); return; }
     const { sheet, numbers, width, height } = art, table = new Uint8Array(256 * 2 * 4);
     [sheet.colours.white, sheet.colours.black].forEach((list, row) => list.forEach((colour, i) => {
       if (i) table.set([1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16)).concat(255), (row * 256 + i) * 4);
     }));
     const texture = (data: Uint8Array<ArrayBuffer>, w: number, h: number, format: THREE.PixelFormat) => { const t = new THREE.DataTexture(data, w, h, format); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; this.host.upload(t); return t; };
-    const mine = { art, numbers: texture(numbers, width, height, THREE.RedFormat), colours: texture(table, 256, 2, THREE.RGBAFormat), fx: new Set(sheet.fx) };
+    const cut = new Map<string, Blocks>(), blocks = (cell: number, army: 'white' | 'black') => { const key = `${cell} ${army}`; let own = cut.get(key); if (!own) cut.set(key, own = blocksOf(art, cell, army)); return own; };
+    const mine: CastTextures = { art, numbers: texture(numbers, width, height, THREE.RedFormat), colours: texture(table, 256, 2, THREE.RGBAFormat), fx: new Set(sheet.fx), blocks };
     this.arts.set(name, mine);
     for (const figure of this.host.figures) if (figure.castName === name) figure.join(mine, new CastPlayer(sheet));
   }
@@ -86,9 +92,13 @@ export class PixelCast {
   /** One timer for all, and only while there is something to do. It counts its own beats: no clock, no chance. */
   private readonly beat = (): void => {
     this.timer = 0;
-    if (this.gone || this.quiet >= AWAY_MS) return;
+    // A hidden page wakes nobody: it comes back with an event, as a touch does.
+    if (this.gone || this.quiet >= AWAY_MS || document.hidden) return;
+    if (this.host.still()) { if ([...this.host.figures].filter(f => f.player?.rest()).length) this.host.breathe(); return; }
     // A hidden page, a move, or a sheet over the board: nobody moves behind it.
     if (!this.host.active() || document.querySelector('dialog[open],[aria-modal="true"]')) { this.quiet += 500; this.plan(500); return; }
+    for (const [name, art] of this.late) { this.late.delete(name); this.take(name, art); }
+    for (const f of this.host.figures) if (!f.player) this.add(f); // motion was off when he came
     const calm = [...this.host.figures].filter(f => f.player?.idling);
     if (calm.length) {
       let changed = false;
@@ -107,6 +117,7 @@ export class PixelCast {
     this.gone = true;
     window.clearTimeout(this.timer);
     for (const type of ['pointerdown', 'keydown'] as const) window.removeEventListener(type, this.touched);
+    document.removeEventListener('visibilitychange', this.touched);
     for (const { numbers, colours } of this.arts.values()) { numbers.dispose(); colours.dispose(); }
     this.arts.clear();
   }
