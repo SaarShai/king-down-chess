@@ -3768,11 +3768,12 @@ function turnWords(state: string | null) {
 }
 /** A card or a power that you can play now. */
 const hand = () => resources.some(res => res.side === player && res.card != null && res.key && !resourceLocked(res, cardUsed(draft.position.used, player, res.card)));
-/** Where the words of a match stand (oak/table.css). Undo and End turn take their place as soon as the turn can end. */
+/** Where the words of a match stand (oak/table.css): one line alone stands on the middle line of End turn. Undo and End turn take their place as soon as the turn can end. */
 function placeWords() {
   if (!scroll) return;
   const waits = draft.length > 0 || !!draft.chain;
-  screen.dataset.words = scroll.looking || ended || choice.length || arrangement ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end'
+  const alone = !detail.querySelector('.play-narr-copy > :not(.play-headline), .online-status, .play-b');
+  screen.dataset.words = !scroll.looking && !ended && !choice.length && !arrangement && !draft.armed && !waits && alone ? 'turn' : scroll.looking || ended || choice.length || arrangement ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end'
     : waits ? notice && notice !== boardNotice || shown || inspected != null && inspected !== draft.steps.at(-1)?.move.to || freeText() || onlineActive && detail.querySelector('.online-status') ? 'note' : 'none' : 'wait';
 }
 /** The small turn state of the B reader (design section 4, column "Turn state"). */
@@ -3804,7 +3805,7 @@ function readerModel(looking?: number): ReaderModel {
     secondary: [], tools: [], summary: null };
 
   if (scroll?.looking) return { state: '', title: 'This is the past', named: false, headTools: [], primary: [], tools: [], summary: null,
-    secondary: [line('play-instruction', screen.hasAttribute('data-tall') ? 'Press the newest move to go on.' : 'Close the scroll to go on.')] };
+    secondary: [line('play-instruction', screen.hasAttribute('data-stands') ? 'Press the newest move to go on.' : 'Close the scroll to go on.')] };
   const active = armedResource(), res = shown ?? active, square = looking ?? inspected ?? selected, code = draft.position.board[square ?? -1];
   const check = choice.length || playingAction && !checkShown ? { mine: false, lines: [] as string[] }
     : checkLines(game.context, draft.position, player, onlineActive || gauntletActive || trySpotlight ? undefined : rivalName());
@@ -4417,11 +4418,11 @@ function layout() {
   const advance = l.form === 'wide' ? slip : 0;
   screen.toggleAttribute('data-log', !!l.table);
   if (l.table) {
-    const { top, open, tall, row, ...boxes } = l.table;
-    screen.toggleAttribute('data-tall', tall);
+    const { top, open, stands, shut, row, ...boxes } = l.table;
+    screen.toggleAttribute('data-stands', stands);
     for (const [part, box] of Object.entries(boxes)) for (const [side, value] of Object.entries(box)) screen.style.setProperty(`--t-${part}-${side}`, `${value}px`);
-    for (const [name, value] of Object.entries({ open, top, row })) screen.style.setProperty(`--t-${name}`, `${value}px`);
-    scroll?.stand(tall);
+    for (const [name, value] of Object.entries({ open, top, shut, row })) screen.style.setProperty(`--t-${name}`, `${value}px`);
+    scroll?.stand(stands);
   }
   screen.toggleAttribute('data-board-only', !!dailyBar && l.form === 'compact' && l.kind === 'stack' && l.own === slip);
   const readerRoom = l.form === 'compact' && cards(player) && !gauntletPrompt ? 44 + keepRow : l.reader;

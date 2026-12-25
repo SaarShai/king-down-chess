@@ -61,7 +61,7 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
   function line(turn: ScrollTurn) {
     const words = node('span', 'scroll-words', turn.words);
     if (turn.check) words.append(', ', node('b', '', turn.check));
-    words.toggleAttribute('data-long', words.textContent!.length > 18);
+    const count = words.textContent!.length; if (count > 18) words.dataset.long = count > 24 ? 'very' : '';
     return [host.figure(turn.code), words];
   }
   /** Both lines, the number and the marked row, for the moment that the board shows. */
@@ -69,10 +69,10 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
     const index = place(), seen = index < 0 ? [] : turns.slice(index), last = seen.find(turn => turn.own), theirs = seen.find(turn => !turn.own);
     foe.replaceChildren(node('i', 'scroll-rod'), ...theirs ? line(theirs) : [], node('i', 'scroll-rod')); foe.toggleAttribute('data-empty', !theirs);
     foe.toggleAttribute('data-new', !!theirs && theirs === seen[0]); root.toggleAttribute('data-new', !!last && last === seen[0]);
-    mine.replaceChildren(...last ? line(last) : [node('span', 'scroll-none', 'Your moves')]); root.toggleAttribute('data-empty', !turns.length);
+    mine.replaceChildren(...last ? line(last) : [node('span', 'scroll-none', 'Each move is written here')]); root.toggleAttribute('data-empty', !turns.length);
     number.textContent = index < 0 ? '' : `Move ${pairs.get(turns[index].step)}`;
     older.disabled = index < 0 || index >= turns.length - 1; newer.disabled = index <= 0;
-    toggle.disabled = foe.disabled = !turns.length; replay.hidden = at !== null || !host.replay();
+    toggle.disabled = !turns.length; foe.disabled = stands || !turns.length; replay.hidden = at !== null || !host.replay();
     foe.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-expanded', String(open));
     foe.setAttribute('aria-label', theirs ? `${said(theirs)}. All moves` : 'All moves');
     toggle.setAttribute('aria-label', open ? 'Close the moves' : last ? `${said(last)}. All moves` : 'All moves');
