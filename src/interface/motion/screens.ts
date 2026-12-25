@@ -3,16 +3,19 @@
  * to be so. Pixel only draws a few poses; where Paper has an approved motion the caller keeps it (these return false).
  */
 import { off, glide, pixel, poses, settle, still, unit, type Pose } from './play';
+import { comesOut, goesIn } from './ways';
 
-/** A sheet or a dialog comes up from the edge below it, in two steps. */
+/** A sheet or a dialog comes out of what was pressed (ways.ts). When nothing was pressed it comes up from the edge below it. */
 export function rise(panel: HTMLElement): boolean {
   if (!pixel() || still()) return false;
+  if (comesOut(panel)) return true;
   poses(panel, [{ y: 14 }, { y: 3 }], { channel: 'sheet' });
   return true;
 }
-/** It drops out of the picture faster than it came. `ghost` is a copy: the real one has closed already. */
+/** It goes back in, or drops out of the picture, faster than it came. `ghost` is a copy: the real one has closed already. */
 export function sink(ghost: HTMLElement, gone: () => void): boolean {
   if (!pixel() || still()) return false;
+  if (goesIn(ghost, gone)) return true;
   poses(ghost, [{ y: 8 }, { y: 40 }], { channel: 'sheet', done: gone });
   return true;
 }

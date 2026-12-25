@@ -3,8 +3,9 @@
  * step up to each other and VS lands between them. The match is laid out under that page; its window opens out of VS.
  */
 import { POSE } from './times';
-import { onTouch, pixel, poses, still, type Pose } from './play';
-import { door } from './door';
+import { older, onTouch, pixel, poses, still, type Pose } from './play';
+import { cameFrom, opener } from './ways';
+import { door, overlay } from './door';
 import { drawn } from './screens';
 
 const all = (page: Element, parts: string) => [...page.querySelectorAll<HTMLElement>(parts)];
@@ -13,6 +14,8 @@ const kings = (page: Element) => [...page.querySelectorAll<HTMLImageElement>('.s
 /** The page opens: the kings walk in from their sides and the choices come up. A press finds each control at its place. */
 export function kingsArrive(page: Element): void {
   if (!pixel() || still()) return;
+  const from = opener(), frame = page.closest<HTMLElement>('dialog');
+  if (from && frame && !older() && overlay(frame, () => from, true)) cameFrom(frame, from);
   const pair = [...kings(page), ...all(page, '.setup-vs')];
   for (const part of pair) part.style.visibility = 'hidden';
   void Promise.all(kings(page).map(drawn)).then(() => {

@@ -2,22 +2,50 @@
  * What moves in a match because the state changed. main.ts writes the state on the page as it always did; this file sees
  * the change before the next frame is drawn and shows how the page got there. It changes no state and holds nothing back.
  */
-import { glide, pixel, poses, still, unit, type Pose } from './play';
+import { glide, older, pixel, poses, settleIn, still, unit, type Pose } from './play';
+import { watchCards } from './cards';
+import { watchKings } from './kings';
+import { past } from './past';
+import { watchScrolls } from './rolls';
+import { newMatch, plateLocks, plateSinks, verdict, yourTurn } from './turn';
+import { onDrama } from '../play/drama';
 import './motion.css';
+
+/** A match has just ended on this device. A match that was over when its page opened shows its result at once. */
+let ended = false;
+onDrama('matchStart', () => { ended = false; newMatch(); });
+onDrama('matchEnd', () => { ended = true; });
 
 const words = (page: Element) => [...page.children].map(row => row.textContent ?? '');
 
+/** Every touch, key or wheel ends what moves in the match, before anything else hears it. */
+let touched: HTMLElement | undefined;
+if (typeof window !== 'undefined') for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, () => { if (touched?.isConnected && !older()) settleIn(touched); }, { capture: true, passive: true });
+
 export function watchMatch(screen: HTMLElement): void {
   let tray = screen.dataset.tray, rows: string[] = [], height = 0, foot = 0;
+  let looking = screen.hasAttribute('data-looking'), plate = false;
+  const scrolls = watchScrolls(screen);
+  if (!older()) { watchKings(screen); watchCards(screen); touched = screen; }
   const all = <T extends HTMLElement>(css: string) => [...screen.querySelectorAll<T>(css)];
 
   /** The hand goes down behind the gold, or comes up. End turn and Undo do the opposite. The oak clips both. */
   function changeTray(from: string | undefined, to: string | undefined) {
     if (!pixel() || !from || from === to) return;
+    // A match with two sides keeps the hand on the table: only the plate of End turn comes and goes (changePlate).
+    if (screen.dataset.log !== undefined && !older()) { if (from === 'wait' && to === 'hand' && screen.dataset.state === 'ready' && screen.dataset.reading !== 'result') yourTurn(screen); return; }
     const hand = all('.play-own > .play-hand');
     if (to === 'hand') for (const part of hand) { part.dataset.rises = ''; poses(part, [{ y: 30 }, { y: 8 }, { y: -1 }], { by: 'translate', done: () => { delete part.dataset.rises; } }); }
     else if (from === 'hand') for (const part of hand) poses(part, [{ y: 10, seen: true }, { y: 34, seen: true }], { by: 'translate' });
     if (to === 'seal') for (const plate of all('.play-turn-buttons > :not(.play-book)')) riseFace(plate, [{ y: 10 }, { y: -1 }]);
+  }
+
+  /** End turn stands on the table as soon as the turn can end. */
+  function changePlate() {
+    const was = plate; plate = screen.dataset.tray === 'seal' && screen.dataset.words !== 'end';
+    if (plate === was || tray === undefined || older() || screen.dataset.log === undefined || screen.dataset.reading === 'result') return;
+    const all = tray !== screen.dataset.tray;
+    if (plate) plateLocks(screen, all); else if (!screen.hasAttribute('data-looking')) plateSinks(screen, screen.dataset.tray === 'wait', all);
   }
 
   /** The page of the turn comes out from under the beam. A second step folds it open, Undo folds it back. */
@@ -87,9 +115,9 @@ export function watchMatch(screen: HTMLElement): void {
   new MutationObserver(records => {
     if (!screen.isConnected) return;
     const seen = new Set<string>();
-    let page = false;
+    let page = false, rolls = false;
     for (const { type, target, attributeName, oldValue } of records) {
-      if (type === 'childList') { page ||= (target as Element).matches('.play-detail'); continue; }
+      if (type === 'childList') { const place = target as Element; page ||= place.matches('.play-detail'); rolls ||= place === screen || !!place.closest('.match-scroll, .foe-scroll'); continue; }
       const name = attributeName!, part = target as HTMLElement;
       if (part === screen) continue;
       // The first old value in this batch is the state that the player saw.
@@ -97,10 +125,20 @@ export function watchMatch(screen: HTMLElement): void {
       if (seen.has(key)) continue;
       seen.add(key); changePart(part, name, oldValue);
     }
+    const looked = looking !== screen.hasAttribute('data-looking');
+    if (screen.dataset.log !== undefined && !older()) {
+      if (looked) past(screen, !looking);
+      if (rolls || looked || seen.size || records.some(({ target }) => target === screen)) scrolls(looked);
+    }
+    looking = screen.hasAttribute('data-looking');
+    changePlate();
     if (screen.dataset.tray !== tray) { const from = tray; tray = screen.dataset.tray; changeTray(from, tray); }
     if (page) changePage();
+    // The result stands behind the last blow (crown/ending.ts). It makes its entrance when that film gives the screen back.
+    const result = ended && !older() && screen.dataset.finale !== 'play' && screen.querySelector<HTMLElement>('.play-detail > .play-result');
+    if (result) { ended = false; verdict(screen, result); }
   }).observe(screen, { subtree: true, childList: true, attributes: true, attributeOldValue: true,
-    attributeFilter: ['data-tray', 'data-active', 'data-check', 'data-not-now', 'data-walks'] });
+    attributeFilter: ['data-tray', 'data-words', 'data-looking', 'data-scroll-open', 'data-finale', 'data-active', 'data-check', 'data-not-now', 'data-walks'] });
 }
 let keys = 0;
 
