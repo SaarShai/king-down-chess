@@ -64,7 +64,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   const passive = { name: 'Mercy', key: null, side: 0, card: null, subject: { kind: 'power', id: 'Mercy' }, control: control(), short: 'King moves one or two squares.' };
   const draft = { armed: 'control' as string | null, arm() { this.armed = null; }, position: { board: [] } };
   const scope = {
-    draft, colorOf, isDirect, armedResource: () => draft.armed ? card : null, player: 0, cpu: () => 1, shown: card,
+    scroll: undefined, draft, colorOf, isDirect, armedResource: () => draft.armed ? card : null, player: 0, cpu: () => 1, shown: card,
     selected: 12, inspected: 12, reading: 'normal', notice: '', gameHelp: null, arrangement: null, thinking: false,
     ended: false, saveBlocked: () => false, quietLine: () => undefined, onlineActive: false, gauntletActive: false, trySpotlight: null, rivalName: () => 'Shadow King', form: 'compact', choice: [], playingAction: null,
     checkLines: () => ({ mine: false, lines: [] }), game: { context: {}, rules: {} }, controls: { help: { textContent: '' }, setSlip: vi.fn() },
@@ -104,7 +104,7 @@ it('explains a locked card above the hand, its condition once below, and keeps i
   const draft = new DraftTurn(game), short = cardLine('Burn');
   const shown = { name: 'Burn', key: 'burn', card: 0, side: 0, subject: { kind: 'card', id: 'Burn' } };
   const scope = {
-    draft, game, player: 0, shown, thinking: false, onlineActive: false, ended: false, fault: null, arrangement: null,
+    scroll: undefined, draft, game, player: 0, shown, thinking: false, onlineActive: false, ended: false, fault: null, arrangement: null,
     writer: { warning: '' }, quietLine: () => undefined,
     selected: null, inspected: null, gauntletActive: false, trySpotlight: null, choice: [], playingAction: null, notice: cardCondition(draft, 'Burn'), boardNotice: '',
     armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
@@ -408,7 +408,7 @@ it.each([
   game.load(game.context.fromFen('4r1k1/5ppp/4b3/8/4K3/8/8/8 b - - 0 1'));
   expect(game.playLan(['Be6~d5'])).toBe(1);
   const scope = {
-    game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: false,
+    scroll: undefined, game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: false,
     ended: false, arrangement: null, writer: { warning: '' }, quietLine: () => undefined, notice: '',
     selected: null, inspected: null, gauntletActive, gauntletRun: null, gauntletPrompt: null, puzzleCardRule: '',
     trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: {} },
@@ -436,7 +436,7 @@ it.each([
   game.load(game.context.fromFen('2b3k1/3r1ppp/8/3p1n2/4Q3/8/6PP/R4B1K b - - 0 1'));
   expect(game.playLan(['!W:d5', 'd5-d4'])).toBe(2);
   const scope = {
-    game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: online,
+    scroll: undefined, game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: online,
     ended: false, arrangement: null, writer: { warning: '' }, quietLine: () => undefined, notice: '',
     selected: null, inspected: null, gauntletActive: false, gauntletRun: null, gauntletPrompt: null, puzzleCardRule: '',
     trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: { layout } },

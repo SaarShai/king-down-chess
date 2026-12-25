@@ -3079,6 +3079,7 @@ function showResult(deadline = armResult()) {
     if (title) { title.textContent = given ? 'The crown is yours.' : 'Checkmate.'; detail.querySelector('.play-narrator .play-step')?.remove(); if (!tracking) riseNarrator(); }
     // The skip covers the board only: Menu and Back to home stay free.
     boardBox.append(skip);
+    scroll?.update(); // the move that gave mate stands on its scroll while the king falls
     screen.dataset.moment = moment;
     screen.dataset.state = 'result';
     // A quick End turn can beat the check. Keep its red corners under
@@ -3384,13 +3385,15 @@ function passTurn(out: boolean, sealed = false) {
   later(out ? 60 : returning, () => {
     if (!from.isConnected) return;
     if (out) cue('pass');
-    streak(at(from), at(to), { width: out ? 6 : 8, ms: out ? 340 : 360, onArrive: () => {
+    const arrive = () => {
       if (!to.isConnected) return;
       if (!out) cue('arrive');
       pulse(out ? 'tick' : 'light');
       const pop = new Spring(0, 420, 16); pop.v = out ? 1.6 : 2.6;
       onFrame(dt => { to.style.scale = String(1 + pop.step(dt)); if (pop.still) return false; }, () => { to.style.scale = ''; });
-    } });
+    };
+    // Your scroll, your cards and the words say that the turn is back: no line runs across the board for it.
+    if (scroll && !out) later(360, arrive); else streak(at(from), at(to), { width: out ? 6 : 8, ms: out ? 340 : 360, onArrive: arrive });
   });
 }
 
@@ -4056,14 +4059,13 @@ function ownBust() {
 /** Two glasses: one takes the colour, the other the light. */
 const pastVeil = [el('div', 'past-veil'), el('div', 'past-veil past-shade')];
 /** The grey glass over the past has a hole for each square of the move, as high as the figure that stands there. */
-function holes(action?: Pick<Move, 'from' | 'to' | 'captures'>, at?: ArrayLike<number>) {
+function holes(action?: Pick<Move, 'from' | 'to' | 'captures'>) {
   if (!action) { for (const glass of pastVeil) glass.style.clipPath = ''; return; }
   const box = screen.getBoundingClientRect(), open = new Set([action.from, action.to, ...action.captures]);
   const parts = [...open].map(square => {
     const { left, top, width: w, height: h } = cells[square].getBoundingClientRect(), x = left - box.left, y = top - box.top;
-    // The head of a figure stands above its square. Two holes never overlap: evenodd would close them there.
-    const head = at?.[square] && !open.has(square + (player ? -8 : 8)) ? `h${w * .26}v${-h * .18}h${w * .48}v${h * .18}h${w * .26}` : `h${w}`;
-    return `M${x} ${y}${head}v${h}h${-w}z`;
+    // Only the square: a hole for the head above it would show a patch of the next square in colour.
+    return `M${x} ${y}h${w}v${h}h${-w}z`;
   });
   for (const glass of pastVeil) glass.style.clipPath = `path(evenodd, "M0 0H${box.width}V${box.height}H0z${parts.join('')}")`;
 }
@@ -4077,7 +4079,7 @@ function makeScroll() {
       gameHelp?.close(); pointNote?.clear(); pulse('tick');
       board!.select(null); board!.setPosition(position, game.context);
       board!.mark(mergeMarks(stateMarks(game.context, position), resultMarks(position, action ? [action] : [])));
-      holes(action?.move, position.board);
+      holes(action?.move);
     },
     home: () => { if (board) { board.setPosition(ended ? game.pos : draft.position, game.context); drawMarks(); } },
     over: () => ended,
