@@ -50,6 +50,8 @@
     &[data-form=tall] .rival-bust, &[data-form=wide] .rival-bust { mask: none; }
     /* In a low row only his head stands over the scroll: the rest of him would lie on the squares. Pixel cuts his picture itself (--cut). */
     :root:not([data-gui=pixel]) &[data-form=compact] .rival-seat { clip-path: inset(-40px -40px calc(100% - var(--size) * .3 - var(--t-face-h)) -40px); }
+    /* Painted has a larger board, so his row is low in a tall window too: his cloak fades above the squares. */
+    :root:not([data-gui=pixel]) &:not([data-form=compact]) .rival-seat { --end: calc(var(--size) * .3 + var(--t-face-h)); mask: linear-gradient(#000 calc(var(--end) - 14px), #0000 var(--end)); }
     & .play-seat-ring { border-image: none; background: none; &::before, &::after { content: none; } }
     & .play-power-coin::after { content: none; }
     /* The way past the short battle: beside Menu. */

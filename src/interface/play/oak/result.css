@@ -34,6 +34,9 @@
    can do with this match; Home and the one gold button stand where Undo and End turn stood. The places come from layout.ts:
    --t-verdict-* for the scroll above and --t-after-* for the one below. main.ts gives each button its place (data-place). */
 @media (forced-colors: none) { :root:not(#_#_#_#_)[data-gui=pixel] {
+  /* The match is over and the result is on its way: your king stays while the other one falls. */
+  & .play-game[data-log][data-state=result]:not([data-reading=result], [data-puzzle]) > .play-own { opacity: 1; & > .own-bust { visibility: visible; } }
+
   & .play-game[data-log][data-reading=result] {
         --vx: var(--t-verdict-x); --vy: var(--t-verdict-y); --ax: var(--t-after-x); --aw: var(--t-after-w); --ay: var(--t-after-y); --ah: var(--t-after-h);
 
@@ -81,7 +84,7 @@
       &:has(.play-result-review) { --look: 1; }
       &:has(.result-tools > .kd-button:not(.play-result-review, .play-result-home)) { --more: 1; }
       &:has(.play-result-home[data-place=paper]) { --home: 1; }
-      &:has(.crown-print) { --sent: 1; }
+      &:has([data-print]) { --sent: 1; } /* its place is free from the start: Share comes a moment later (crown/share.ts) */
       & .play-result-actions { display: contents; }
     }
     & .play-result .result-tools {
