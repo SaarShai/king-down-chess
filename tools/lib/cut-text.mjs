@@ -14,8 +14,8 @@ export function cutText() {
       if (edge.width <= 2 && edge.height <= 2 && style.clipPath === 'inset(50%)') continue textNodes;
       if (edge.width <= 2 || edge.height <= 2) break; // a text for screen readers only
       if (/auto|scroll/.test(style.overflowX + style.overflowY)) { lines = [edge]; continue; }
-      // The closed History shows its newest record as a one-line preview; the open History and the button's name hold it in full.
-      if (node.matches('.play-history-record')) { lines = [edge]; continue; }
+      // A scroll shows a long turn in two lines at most; the button's name holds it in full.
+      if (node.matches('.scroll-words')) { lines = [edge]; continue; }
       // A Home game row and the "Next game" button cut a long name on one line with "…" on purpose; the row text and the button's name hold it in full.
       if (node.matches('.home-game-row > strong, .next-name') && style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap') { lines = [edge]; continue; }
       // A box that draws an ellipsis cuts its text at the first part of a pixel.

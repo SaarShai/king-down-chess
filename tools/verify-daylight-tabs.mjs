@@ -269,7 +269,7 @@ for (const channel of ['webkit', 'chromium']) {
       await button(setup, 'Start game').click();
       await page.waitForSelector('.play-grid:not([inert])');
       await noDialog(page);
-      assert.equal(await page.locator('.play-history-strip').isVisible(), false);
+      assert.equal(await page.locator('.match-scroll .scroll-move').count(), 0);
       await button(page, 'Menu').click();
       await oneDialog(page, menu(page));
       assert.equal(await button(menu(page), 'Move history').count(), 0);
@@ -288,38 +288,34 @@ for (const channel of ['webkit', 'chromium']) {
       await page.waitForSelector('.play-grid:not([inert])');
       await page.locator('.play-board-host').evaluate(board => { window.testBoard = board; });
       assert.equal(await page.locator('.play-game').getAttribute('data-hand'), 'hand');
-      // The iron beam took the place of Replay (beam.ts): a slider with one stop for each move. The keys look back and come home.
-      const beam = page.getByRole('slider', { name: 'Look back through the match', exact: true });
-      const beamWorks = async at => {
-        await beam.waitFor();
-        const box = await beam.boundingBox(), stud = await beam.locator('.beam-stud').boundingBox(), { width, height } = page.viewportSize();
-        assert(box.height >= 32 && box.width >= 200 && box.x >= -1 && box.x + box.width <= width + 1 && box.y >= 0 && box.y + box.height <= height, `the beam fits ${at}: ${JSON.stringify(box)}`);
-        assert(stud.width >= 22 && stud.x >= 0 && stud.x + stud.width <= width, `the stud is on the screen at ${at}: ${JSON.stringify(stud)}`);
-        assert.equal(await page.locator('.play-turn').getByRole('button', { name: 'Replay', exact: true }).count(), 0, 'one way to look back');
-        // A press on the stud reaches the beam, and a press on the Guide disc under it reaches the disc, from its upper edge down.
-        const reach = await page.evaluate(() => {
-          const at = (x, y) => document.elementFromPoint(x, y), stud = document.querySelector('.play-beam .beam-stud').getBoundingClientRect(), disc = document.querySelector('.play-turn-buttons .play-book'), r = disc.getBoundingClientRect();
-          return { stud: !!at(stud.x + stud.width / 2, stud.y + stud.height / 2)?.closest('.play-beam'), disc: [2, 6, 12, r.height / 2].filter(y => !disc.contains(at(r.x + r.width / 2, r.y + y))) };
-        });
-        assert.deepEqual(reach, { stud: true, disc: [] }, `the beam and the Guide disc each take their own presses at ${at}`);
-        assert.deepEqual([await beam.getAttribute('aria-valuemax'), await beam.getAttribute('aria-valuetext')], ['2', 'Now']);
-        await beam.focus(); await page.keyboard.press('ArrowLeft');
+      // Your scroll keeps the whole match (scroll.ts). Its arrow opens it and shows the board one move back; Escape comes home.
+      const scrollWorks = async at => {
+        const scroll = page.locator('.match-scroll'), arrow = button(scroll, 'Earlier move'), marked = scroll.locator('.scroll-move[aria-current="step"]');
+        await arrow.waitFor();
+        const box = await scroll.boundingBox(), { width, height } = page.viewportSize();
+        assert(box.height >= 36 && box.width >= 200 && box.x >= -1 && box.x + box.width <= width + 1 && box.y >= 0 && box.y + box.height <= height, `the scroll fits ${at}: ${JSON.stringify(box)}`);
+        // A press on the Guide disc reaches the disc, from its upper edge down.
+        assert.deepEqual(await page.evaluate(() => {
+          const disc = document.querySelector('.play-turn-buttons .play-book'), r = disc.getBoundingClientRect();
+          return [2, 6, 12, r.height / 2].filter(y => !disc.contains(document.elementFromPoint(r.x + r.width / 2, r.y + y)));
+        }), [], `nothing covers the Guide disc at ${at}`);
+        assert.equal(await marked.getAttribute('data-step'), '2', 'the newest move is marked');
+        await arrow.click();
         await page.waitForFunction(() => document.querySelector('.play-game')?.dataset.looking === 'true');
-        assert.match(await beam.getAttribute('aria-valuetext'), /e4/, 'one step back says the move that stands there');
-        assert.ok(await beam.locator('.beam-words').isVisible(), 'the words of the move show');
+        assert.match(await marked.getAttribute('aria-label'), /e4/, 'one step back marks the move that stands there');
         await page.keyboard.press('Escape');
         await page.waitForFunction(() => !('looking' in document.querySelector('.play-game').dataset));
-        assert.equal(await beam.getAttribute('aria-valuetext'), 'Now');
+        assert.equal(await marked.getAttribute('data-step'), '2');
         assert.match(await page.locator('.play-square[data-square="36"]').getAttribute('aria-label'), /Pawn/, 'the board comes back to now');
       };
-      await beamWorks(`${viewport.width} px`);
+      await scrollWorks(`${viewport.width} px`);
       const guideButton = button(page.locator('.play-game'), 'Guide');
       assert((await guideButton.boundingBox()).height >= 44);
       assert.equal(await button(page, 'Rule').count(), 0);
       if (phone) {
         await page.setViewportSize({ width: 360, height: 640 });
         assert.ok(await guideButton.isVisible(), 'Guide stays available at 360 px');
-        await beamWorks('360 px');
+        await scrollWorks('360 px');
         await page.setViewportSize(viewport);
       }
       const sameBoard = () => page.locator('.play-board-host').evaluate(board => board === window.testBoard);

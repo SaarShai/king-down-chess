@@ -114,10 +114,8 @@ async function setupPanels(page, width, height, wait = false) {
   await page.touchscreen.tap(outside.x + outside.width / 2, outside.y + outside.height / 2);
   assert.equal(await page.locator('.game-menu').count(), 0); assert.deepEqual(await row(page, wait ? 1 : 0), before);
   if (!wait) assert.equal(await cell(page, 0).getAttribute('aria-selected'), 'false', 'the outside input only closes Menu');
-  assert.equal(await page.locator('.play-history-strip').isVisible(), true, 'Manual keeps the scroll below the board');
-  await page.locator('.play-history-toggle').tap(); await page.locator('.play-scroll-panel').waitFor({ state: 'visible' });
-  assert.match(await page.locator('.play-panel-body').innerText(), /No action yet/);
-  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.match-scroll').isVisible(), true, 'Manual keeps the scroll below the board');
+  assert.equal(await page.locator('.match-scroll .scroll-move').count(), 0, 'no action yet');
 }
 async function inviteFromPanel(page, king, cards, named = false) {
   await page.locator('.home-hero-new, .home-top-new:visible, .home-side-new:visible').first().click();

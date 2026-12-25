@@ -136,7 +136,7 @@ try {
     await square('e4').click();
     await buttons.getByRole('button', { name: 'End turn', exact: true }).click();
     if (!await screen.getAttribute('data-tray')) await buttons.getByRole('button', { name: 'Replay', exact: true }).waitFor();
-    await screen.locator('.play-history-record[data-depth="1"]').first().waitFor({ state: 'attached' });
+    await screen.locator('.match-scroll .scroll-move').nth(1).waitFor({ state: 'attached' });
     await ready();
     await measure('first reply');
     for (const control of readings[0].tray ? ['guide'] : ['guide', 'end']) {
