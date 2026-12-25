@@ -16,9 +16,10 @@ export const usesOf = (power: PowerName, rules: Rules): number | null => usesAll
 export const opens = (script: Script, t: number): boolean => { const p = script.plays[0]; return script.start.turn !== ME && !!p && t < p.at + p.ms; };
 
 /** Flight: the far half of the board grows dark while the player chooses a square. */
-export function farHalf(script: Script, t: number, rect: Rect, corner: Corner): void {
-  const top = script.origin + 8 * (script.ranks - 1), armed = script.marks.filter(m => m.armed); if (!armed.length || top >> 3 < 4 || !script.plays.some(p => p.move.power === 'flight')) return;
-  const dark = Math.floor(5 * Math.min(1, (t - armed[0].from) / 200, 1 - (t - armed.at(-1)!.to) / 240)) / 5; if (dark <= 0) return;
+export function farHalf(script: Script, t: number, rect: Rect, corner: Corner, posed = false): void {
+  const top = script.origin + 8 * (script.ranks - 1), armed = script.marks.filter(m => m.armed), tool = script.taps.find(p => p.at === armed[0]?.from)?.spot;
+  if (top >> 3 < 4 || tool !== 'Flight' && !(tool === 'power' && script.clip.kings?.[ME]?.power === 'Flight')) return;
+  const dark = posed ? Number(t >= armed[0].from && t < armed.at(-1)!.to) : Math.floor(5 * Math.min(1, (t - armed[0].from) / 200, 1 - (t - armed.at(-1)!.to) / 240)) / 5; if (dark <= 0) return;
   const [x, y] = corner(top), high = ((top >> 3) - 3) * SIZE; rect(x, y, FILES * SIZE, high, `rgba(20,14,34,${.62 * dark})`); if (dark < 1) return;
   rect(x, y + high - 2, FILES * SIZE, 4, '#241827'); for (let i = 0; i < FILES * SIZE; i += 15) rect(x + i, y + high - 1, 9, 2, '#ffd768');
 }

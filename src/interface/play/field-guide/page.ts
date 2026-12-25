@@ -397,6 +397,8 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   const example = entryById.get(match?.example(e.id) ?? '') ?? e;
   // A clip shows the figures of the Pixel board and the rules of a normal match. Otherwise the page keeps its small board alone.
   const clip = pixelArt() && example === e && !match?.rule(e.id);
+  // "Next" on the board of a clip opens the page that builds on this one, or "The match" after the last one.
+  const onward = (to?: string) => turn(tabs[!to ? 3 : ['piece', 'power', 'card'].indexOf(to.split('/')[0])], to, '.clip-try');
   copy.append(notes(example, tell));
   body.append(copy); page.append(body); spread.append(page);
   if (focused) {
@@ -418,7 +420,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
       const demo = demoBook(example);
       body.append(demo);
       page.scrollTop = 0;
-      if (clip) lesson(e, page, stillDemo, !!rival);
+      if (clip) lesson(e, page, stillDemo, !!rival, onward, guide.entries);
       page.querySelector<HTMLButtonElement>('[data-clip] .clip-try, .fg-folio:not([data-clip]) .fg-play')?.focus({ preventScroll: true });
     }, 'fg-expand');
     expand.prepend(diagram(example));
@@ -451,7 +453,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
       copy.querySelector('.fg-headline')!.textContent = 'Step one square. To capture, shoot two squares straight or diagonally forward.';
     }
   }
-  if (clip) lesson(e, page, stillDemo, !!rival);
+  if (clip) lesson(e, page, stillDemo, !!rival, onward, guide.entries);
   // Each page has a new rail. When the page is in the document, the row of the open entry comes into view in the rail.
   queueMicrotask(() => {
     const row = rail.querySelector('[aria-current="true"]')?.getBoundingClientRect(), box = rail.getBoundingClientRect();

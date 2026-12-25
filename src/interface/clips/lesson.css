@@ -4,6 +4,7 @@
 .clip-lines li { padding: .7rem 0; border-top: 1px solid var(--rule); font-size: 1.15rem; line-height: 1.25; text-wrap: pretty; }
 .clip-lines li:first-child { border-top: 0; }
 @media (max-width: 46em) { .clip-match.fg-folio { flex: 1; } }
+@keyframes turn-done { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 
 :root:not(#_#_#_)[data-gui=pixel] {
   & .clip { background: #14191f; }
@@ -26,6 +27,29 @@
     background: linear-gradient(var(--face) 0 0) 50% / calc(100% - 2 * var(--u)) calc(100% - 2 * var(--u)) no-repeat, linear-gradient(var(--side) 0 0);
   }
   & .clip-names button[aria-pressed=true] { --side: #7a3d10; --face: #facd61; }
+
+  /* The player's turn: squares, a card or a medal, and few words over the canvas of the clip. */
+  & .clip-place { position: relative; scroll-margin-top: calc(4 * var(--u)); }
+  & .clip-steps[data-off] { visibility: hidden; }
+  & .turn-board { position: absolute; top: 0; left: 50%; translate: -50% 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  & .turn-squares { position: absolute; display: grid; grid-auto-rows: minmax(0, 1fr); }
+  & .turn-squares > [role=row] { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  & .turn-board button { min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; touch-action: manipulation; }
+  & .turn-board :is([data-own], .turn-lead) { touch-action: none; }
+  & .turn-board button:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-2 * var(--u)); box-shadow: none; }
+  & .turn-lead { position: absolute; }
+  & .turn-say { position: absolute; right: calc(4 * var(--u)); display: grid; align-content: center; color: var(--p-cream); line-height: 1.15; white-space: nowrap; pointer-events: none; }
+  & [data-wait] .turn-say { visibility: hidden; }
+  & .turn-say b { color: var(--p-gold); }
+  & .turn-done { width: calc(20 * var(--u)); height: calc(16 * var(--u)); overflow: hidden; text-indent: 200%; white-space: nowrap; background: var(--p-gold); -webkit-mask: url('../pixel/icons/check.webp') 50% / contain no-repeat; mask: url('../pixel/icons/check.webp') 50% / contain no-repeat; }
+  /* A pen draws the mark. */
+  @media (prefers-reduced-motion: no-preference) { & .turn-done { animation: turn-done .35s steps(7); } }
+  & .clip-go { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(4 * var(--u)); min-height: 52px; }
+  & .clip-go[data-two] { position: sticky; z-index: 1; bottom: calc(5 * var(--u)); grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); background: var(--leaf); }
+  & .clip-quiet { min-height: 52px; border: 0 solid transparent; border-image: var(--px-plate); background: none; color: var(--p-cream); font-size: 20px; }
+  & .clip-quiet:active { border-image: var(--px-plate-down); }
+  & .clip-try[data-tried]::after { content: ''; display: inline-block; width: calc(10 * var(--u)); height: calc(8 * var(--u)); margin-inline: calc(4 * var(--u)) calc(-14 * var(--u)); background: currentColor; -webkit-mask: url('../pixel/icons/check.webp') 50% / contain no-repeat; mask: url('../pixel/icons/check.webp') 50% / contain no-repeat; }
+  & .fg-folio:not([data-clip]) .clip-go { display: none; }
 
   & .clip-try { width: 100%; min-height: 52px; background: none; border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); font-size: 22px; }
   & .clip-try:active { border-image: var(--px-bar-down); }
