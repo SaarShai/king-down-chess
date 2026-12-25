@@ -113,6 +113,7 @@ export const guestText = {
   gameLimit: 'You have 3 games with no account. Finish one, or sign in to play more.',
   keep: 'Rejoin in this browser.', keepAction: 'Keep this game',
   keepYours: (friends: readonly string[]) => friends.length > 1 ? `Keep your ${friends.length} games` : `Keep your game with ${friends[0]}`,
+  whose: (name: string) => `This device is signed in as ${name}. The game moves to that account.`, keepAs: (name: string) => `Keep it as ${name}`,
   saving: 'Saving your seat…', saved: 'Your seat is saved to your account.',
   ownGame: 'This account plays the other side of this game. Sign in with another account to keep it.',
   claimed: 'This seat is saved to another account.', expired: 'This guest seat has expired.',

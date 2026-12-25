@@ -74,6 +74,13 @@ it('clears a lost mark written by another tab during the same claim', async () =
   expect(storage.getItem(SEAT_STORE)).toBeNull();
 });
 
+it('a claim with a lost answer keeps its key, until a new guest needs this browser', async () => {
+  const storage = memoryStorage(), seats = guestSeats({ storage, locks: undefined }), { seat } = await seats.ensure();
+  await seats.beginClaim(seat.key, 'account', null);
+  expect(await seats.drop(seat.key)).toBe(false); expect(seats.read()?.key).toBe(seat.key);
+  expect(await seats.drop(seat.key, true)).toBe(true); expect((await seats.ensure()).seat.key).not.toBe(seat.key);
+});
+
 it('a refused key is dropped with the lost mark; a claimed key is removed; another key is never touched', async () => {
   const storage = memoryStorage(), seats = guestSeats({ storage, locks: undefined });
   const first = (await seats.ensure()).seat;

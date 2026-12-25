@@ -796,6 +796,12 @@ function claimSeat(host: OnlineHost, sheet: PeopleSheet, after: (outcome: ClaimO
     else after(outcome);
   }, () => after({ ok: false, code: 'UNAVAILABLE', message: '' }));
 }
+/** An account that was signed in before the press can be somebody else's on a shared device: its name stands in one question first. */
+function askSeat(host: OnlineHost, sheet: PeopleSheet, next: () => void) {
+  const name = host.host.me()?.handle;
+  if (!name) { next(); return; } // no name yet: the name sheet comes, and it shows whose account this is
+  sheet.show({ title: guestText.keepAction, body: [el('p', '', guestText.whose(name)), button(guestText.keepAs(name), { kind: 'main', onPress: next })] });
+}
 /** The answer of a claim on the page: the game opens again as an account game when the claim moved it. */
 function claimShown(outcome: ClaimOutcome) {
   const id = onlineActive && shell.route.place === 'online' ? shell.route.entry : undefined;
@@ -822,8 +828,9 @@ function keepGame(source: HTMLElement) {
       sheet.close();
       if (onlineActive && shell.route.place === 'online') void openOnline(shell.route.entry!);
     };
-    if (host.signedIn) after();
-    else signInSheet(sheet, host.guestSignIn(), { kind: 'account' }, after);
+    if (!host.signedIn) signInSheet(sheet, host.guestSignIn(), { kind: 'account' }, after);
+    else if (host.guestGame && host.guestHolds(host.guestGame)) askSeat(host, sheet, after);
+    else after();
   }).catch(() => announce(peopleError()));
 }
 /** "Challenge a friend" on the person-game card: the send-link flow. A guest signs in first, and the seat moves to the account. */
@@ -841,7 +848,8 @@ function challengeFriend(source: HTMLElement) {
         send();
       });
     };
-    if (host.signedIn) signedIn();
+    if (host.signedIn && host.guestGame && host.guestHolds(host.guestGame)) askSeat(host, sheet, signedIn);
+    else if (host.signedIn) signedIn();
     else signInSheet(sheet, host.guestGame && host.guestHolds(host.guestGame) ? host.guestSignIn() : host.host, { kind: 'person' }, signedIn);
   }).catch(() => announce(peopleError()));
 }

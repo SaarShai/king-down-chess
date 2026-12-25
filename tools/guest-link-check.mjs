@@ -437,11 +437,15 @@ try {
       accountFor = C;
       await provider.click();
     } else {
-      // A session that this device already holds (signed in on another tab): Keep this game claims at once.
+      // A session that this device already holds (signed in on another tab): Keep this game names it and asks one time.
       await page.evaluate(session => localStorage.setItem('kingdown.auth', JSON.stringify(session)), sessionOf(C));
       await page.reload();
       await keep.waitFor();
       await keep.locator('[data-guest="keep-action"]').click();
+      const own = page.getByRole('button', { name: /^Keep it as / });
+      await own.waitFor(); await sheetRests(page);
+      await shot(page, `guest-keep-whose-${viewport.name}`);
+      await own.click();
     }
     const claim = await claimed;
     assert.equal(claim.status(), 200, 'The claim');

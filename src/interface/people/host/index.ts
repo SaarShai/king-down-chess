@@ -216,7 +216,7 @@ export function onlineHost(options: HostOptions) {
       catch (error) {
         // A key that the server refuses (claimed by an account, expired) goes; one new key tries again.
         if (attempt === 0 && error instanceof OnlineError && (error.code === 'SEAT_CLAIMED' || error.code === 'SEAT_INVALID')
-          && await seats.drop(seat.key)) continue;
+          && await seats.drop(seat.key, true)) continue;
         throw error;
       }
       await seats.addGame(view.game_id, seat.key);
