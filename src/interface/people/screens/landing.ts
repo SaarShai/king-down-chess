@@ -143,7 +143,7 @@ export function landingPage(host: LandingHost, fragment: string) {
     catch (error) {
       if (error instanceof ObsoleteAction) return;
       const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault);
-      if (fault.code === 'GUEST_OFF' || fault.code === 'ACCOUNT_NEEDED') { offer = false; render(landingState(key, null, undefined, known)); say(status, guestText.accountNeeded); }
+      if (fault.code === 'GUEST_OFF') { offer = false; render(landingState(key, null, undefined, known)); say(status, guestText.accountNeeded); }
       else if (fault.code === 'GUEST_GAME_LIMIT') say(status, guestText.gameLimit);
       else if (line || fault.code === 'RATE_LIMITED') say(status, line ?? personText.tooMany);
       else render(landingState(key, host.me()?.handle ?? null, fault, known));
@@ -175,7 +175,7 @@ export function landingPage(host: LandingHost, fragment: string) {
       case 'valid': case 'plain': if (guest) {
         const main: HTMLButtonElement = button(guestText.play, { kind: 'main', onPress: () => void playNow(main) });
         main.dataset.guest = 'play';
-        const other = plain(guestText.signIn, () => signIn(main)); other.dataset.guest = 'sign-in';
+        const other: HTMLButtonElement = plain(guestText.signIn, () => signIn(other)); other.dataset.guest = 'sign-in';
         actions.push(retry ? button('Try again', { kind: 'main', onPress: () => void read() }) : main, node('p', 'people-small people-guest-line', guestText.noAccount), other); break;
       } else {
         const main: HTMLButtonElement = button(host.me() ? landingText.join : landingText.signIn, { kind: 'main', onPress: () => void join(main) });

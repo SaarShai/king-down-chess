@@ -766,9 +766,9 @@ it('The guest landing: Join as guest with the switch on and no account; as on ma
   } finally { await ended.close(); }
 });
 
-it('The guest landing: a friend whose guest seat is refused reads why the page now asks for an account', async () => {
-  // The host did not allow guests (the default), or the operator closed guest seats while this page was open.
-  for (const state of ['landing-guest-refused', 'landing-guest-closed']) {
+it('The guest landing: a friend who finds guest seats closed reads why the page now asks for an account', async () => {
+  // The operator closed guest seats while this page was open.
+  for (const state of ['landing-guest-closed']) {
     const page = await open(state);
     try {
       await page.locator('[data-guest="play"]').click();
