@@ -99,7 +99,12 @@
     /* The answer: over the hand, down to the buttons. Where that is one line too, the first two lines of it. */
     &[data-state=result] {
       & .task-paper { height: min(var(--t-more), calc(var(--t-end-y) - var(--t-log-y) - 4px)); z-index: 7; }
-      &[data-form=compact]:not(:has(.play-hand)) .task-paper[data-fit]:not([data-fit='1']) { height: calc(var(--t-log-h) + 48px); margin-top: -48px; } /* a low phone: up over the edge of the solved board */
+      &[data-form=compact]:not([data-layout=wide], :has(.play-hand)) .task-paper[data-fit]:not([data-fit='1']) { height: calc(var(--t-log-h) + 48px); margin-top: -48px; } /* a low phone: up over the edge of the solved board */
+    }
+    /* A low, wide window: two buttons share one row, so that the answer has the other one. */
+    &[data-layout=wide][data-state=result] :is(.first-actions, .kd-gauntlet-actions):has(> button:nth-of-type(2)) > button {
+      left: var(--t-end-x); top: var(--t-end-y); width: calc(var(--t-end-w) * .3); height: var(--t-end-h);
+      &:is(.table-primary, .kd-gauntlet-primary) { left: calc(var(--t-end-x) + var(--t-end-w) * .32); width: calc(var(--t-end-w) * .68); }
     }
     &:not([data-state=result]):has(> .first-chain) { & .task-words { justify-content: start; } & .task-goal { font-size: min(1.15rem, 18px); } }
     /* No room for words and pieces: the pieces stand in the line, and the words are spoken. */
