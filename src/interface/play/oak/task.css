@@ -66,6 +66,7 @@
       position: absolute; inset: auto; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); min-width: 0; min-height: 0; max-height: none; margin: 0; padding: 0 8px; font-size: min(1.1rem, 19px); pointer-events: auto; z-index: 9;
       &:is(.table-primary, .kd-gauntlet-primary) { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font: 700 28px/1 var(--font-title); & [data-button-label] { font: inherit; } @media (max-width: 480px) { font-size: 24px; } }
       &:is(.kd-daily-next-puzzle, :only-child:not(.kd-learn-cheer *)) { left: var(--t-wait-x); width: var(--t-wait-w); top: var(--t-end-y); height: var(--t-end-h); font: 700 28px/1 var(--font-title); & [data-button-label] { font: inherit; } @media (max-width: 480px) { font-size: 24px; } }
+      &.table-primary[data-long] { @media (max-width: 480px) { font-size: 18px; white-space: nowrap; } } /* "Fight the Shadow King" on a phone */
     }
 
     /* THE DRAWING of an exercise lies on the lower part of the paper. */

@@ -82,8 +82,8 @@
   @media (max-width: 349px), (max-width: 819px) and (min-aspect-ratio: 112/100) and (max-height: 560px) { & .home-plate .home-medal { display: none; } }
   & .home-plate .home-medal { flex: none; width: 33px; height: 33px; }
   /* The arrow says that a press opens the choices of this plate. */
-  & .home-plate-end { flex: none; width: 14px; margin-inline: -4px; }
-  & .home-plate > .kd-icon { flex: none; width: 14px; height: 14px; margin: 0 -4px; color: var(--g-tan); fill: none; stroke: currentColor; stroke-width: 3; }
+  & .home-plate-end { flex: none; width: 14px; margin-inline: -4px 2px; }
+  & .home-plate > .kd-icon { flex: none; width: 14px; height: 14px; margin: 0 2px 0 -4px; color: var(--g-tan); fill: none; stroke: currentColor; stroke-width: 3; }
 
   & .home-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; height: var(--tile); }
   & .home-tile {
@@ -255,6 +255,12 @@
     & .play-home .home-stage::before { inset: 0; }
     & .home-tiles { margin-top: var(--head); }
     & .home-choice { min-height: calc(var(--head) + var(--tile)); }
+  }
+  /* Up to 85 px beside the choices, and always 12 px inside the window: an iPad on its side has less room than a laptop. */
+  @media (min-aspect-ratio: 112/100) and (min-height: 561px) {
+    & .home-plate { --side: calc((100vw - var(--inner)) / 2); width: min(240px, var(--side) - 24px); }
+    & .home-plate[data-seat=own] { right: calc(50% + var(--inner) / 2 + clamp(12px, var(--side) - 252px, 85px)); }
+    & .home-plate[data-seat=other] { left: calc(50% + var(--inner) / 2 + clamp(12px, var(--side) - 252px, 85px)); }
   }
   @media (min-aspect-ratio: 112/100) and (min-width: 820px) and (min-height: 561px) {
     & .home-deal { bottom: 12px; }

@@ -154,7 +154,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
         buttons.append(host.bot && origin !== 'learn' ? action('Play Bot', host.bot, true) : next);
       } else {
         if (origin === 'practice' && host.bot) buttons.append(action('Play Bot', host.bot));
-        if (origin === 'play' && endsOpening(round.index)) next.replaceChildren(host.bot ? 'Fight the Shadow King' : 'Home', mark('next'));
+        if (origin === 'play' && endsOpening(round.index)) { next.replaceChildren(host.bot ? 'Fight the Shadow King' : 'Home', mark('next')); next.toggleAttribute('data-long', !!host.bot); }
         buttons.append(next);
       }
       screen?.append(buttons);
