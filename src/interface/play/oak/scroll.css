@@ -29,7 +29,7 @@
 /* Many words stand in two lines, never cut; more words are smaller. */
 .scroll-words { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.08; text-wrap: balance; }
 .scroll-words b { color: var(--ink-red); }
-.scroll-why { font-weight: 500; }
+:is(.scroll-why, .scroll-said) { font-weight: 500; }
 .scroll-words[data-long] { font-size: var(--say-long); }
 .scroll-words[data-long=very] { font-size: calc(var(--say-long) - 1.5px); line-height: 1.02; }
 .scroll-none { color: var(--ink-2); }

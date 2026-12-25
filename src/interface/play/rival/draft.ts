@@ -18,7 +18,7 @@ export function nextStep(setup: 'powers' | 'both', next: NewGameDraft, last: Pic
 export function newsLine(news: News, rules: Rules, player: Color): [title: string, action: string] {
   if (news === 'cards') return ['New: you both have these cards.', 'Tap one to read it.'];
   const power = rules.kings[player]!.power;
-  // Two powers put a sign beside the King from the first move: say what it means.
-  return [`New: your King has ${POWER_NAME[power]}.`, power === 'Mercy' ? 'A pawn sign: only pawns can capture that piece.'
+  // Two powers work from the first move without a tap: say what they do. The signs of Mercy go after two seconds, so its words name no sign.
+  return [`New: your King has ${POWER_NAME[power]}.`, power === 'Mercy' ? 'He walks two squares. Only pawns can capture pieces beside him.'
     : power === 'HolyLight' ? 'A ring: nobody can capture that piece.' : `Tap ${POWER_NAME[power]} to read it.`];
 }

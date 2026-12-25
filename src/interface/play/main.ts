@@ -3732,7 +3732,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     actions.append(...gauntletActive ? [] : [rematch, ...offers], button('Home', { onPress: () => home() }));
     if (game.history.length) actions.append(reviewLastMove(joinSentences(result.title, result.cause)));
     const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });
-    if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body, refit, fight && won ? 'Send' : undefined));
+    if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body, refit));
     finishActions(actions);
     card.append(body, actions);
     if (fallen() && boardStyle !== 'pixel') crownResult(card, won, lastKings(), screen.dataset.finale === 'play');
@@ -3968,13 +3968,15 @@ function footWords(): string {
   if (draft.length || draft.chain) return '';
   return foot({ moment: thinking ? 'thinking' : 'rest', rival: !net ? rivalName() : !net.opponent?.deleted && net.opponent?.handle || 'Your opponent' });
 }
+/** The rival's scroll has room for a sentence. */
+function foeHigh() { return parseFloat(screen.style.getPropertyValue('--t-foe-h')) >= 38; }
 /** One place speaks at a time: your scroll shows your last move, or the words that lie on it. */
 function placeTableWords() {
   const waits = draft.length > 0 || !!draft.chain, block = detail.querySelector('.online-status');
   screen.dataset.words = saveBlocked() ? 'whole' : arrangement ? 'note' : ended || choice.length ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end' : waits ? 'none' : 'turn';
   // A tap on the rival's cards or power is answered on his scroll, not beside your king.
   // The lowest windows have no room for a rule there.
-  const high = parseFloat(screen.style.getPropertyValue('--t-foe-h')) >= 38;
+  const high = foeHigh();
   // Against a person your time alone is no sentence: your last move stays, and the time stands at its end (oak/scroll.css).
   const time = turnClock.hidden || !detail.contains(turnClock) ? '' : turnClock.textContent!.trim();
   screen.toggleAttribute('data-time', !!time);
@@ -4193,7 +4195,8 @@ function readerModel(looking?: number): ReaderModel {
       }
     } else if (fight) {
       m.state = ''; m.title = text.openingGoal;
-      m.secondary = [line('play-instruction play-goal battle-line', `“${fight.line}”`)];
+      // The threat is his: it stands on his scroll, under his name. A scroll too low for it leaves it here, with his name.
+      m.secondary = [onTable() && foeHigh() ? line('play-instruction play-goal', say({ moment: 'first', rival: '' })!.line!) : line('play-instruction play-goal battle-line', `${rivalName()}: “${fight.line}”`)];
     } else if (matchIsNew && idle && plain && fresh()) {
       const [title, action] = newsLine(matchIsNew, game.rules, player);
       m.title = title; m.secondary = [line('play-instruction play-goal', action)];
@@ -4298,6 +4301,7 @@ function makeScroll() {
     ready: lookReady,
     busy: () => !!playingAction || boardReplay.running,
     free: () => !thinking && !draft.length && !draft.chain && !draft.armed,
+    opening: () => foeHigh() && !onlineActive ? battleAt(game)?.line : undefined,
     show: step => {
       const { position, action } = recording(game).frame(step);
       gameHelp?.close(); pointNote?.clear(); pulse('tick');
