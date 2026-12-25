@@ -45,6 +45,8 @@ type ReplayOptions = {
   reduced(): boolean; current(): boolean; restore(): void;
   describe(pos: Position, move: Move): string;
   show(dialog: HTMLDialogElement): void; close(): void;
+  /** The stop that the board shows; the last one when the review closes. */
+  step?(index: number): void;
   copyMoves(): HTMLButtonElement;
 };
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, words = '') => {
@@ -110,7 +112,7 @@ export function openRecording(o: ReplayOptions) {
   row.append(previous, toggle, next); strip.append(caption, track, row); dialog.append(head, strip, list);
   function showStep(i: number) {
     const current = frame(i);
-    index = current.step;
+    index = current.step; o.step?.(index);
     const words = stopText(current, o.describe), verdict = node('span', 'match-verdict', o.verdict), over = index === length && !running;
     // The result keeps its row at every step, so the slider and the buttons stay under the finger.
     if (!over) verdict.dataset.later = '';
@@ -184,7 +186,7 @@ export function openRecording(o: ReplayOptions) {
   };
   const resize = new ResizeObserver(place);
   dialog.addEventListener('close', () => {
-    closed = true; revision++;
+    closed = true; revision++; o.step?.(length);
     window.clearTimeout(timer); resize.disconnect();
     document.removeEventListener('visibilitychange', visibility);
     window.removeEventListener('resize', place);

@@ -615,6 +615,16 @@ it('names the squares of the old moment that the board shows, and says its move'
   expect(source).toMatch(/scroll\?\.update\(\);\n  if \(!scroll\?\.looking\) nameSquares\(pos\);/);
 });
 
+it('takes both scrolls back with the board while "Look back" goes through a match that ended', () => {
+  const steps = [6, 4, 2].map(step => ({ step })), scope = { matchScroll: (_screen: unknown, host: object) => host, screen: {}, scrollTurns: () => steps, lookReady: null, reviewing: undefined as number | undefined };
+  bind(['makeScroll'], scope);
+  const { turns } = (scope as unknown as { makeScroll(): { turns(): { step: number }[] } }).makeScroll(), at = (step?: number) => { scope.reviewing = step; return turns().map(turn => turn.step); };
+  expect([at(), at(5), at(4), at(0)]).toEqual([[6, 4, 2], [4, 2], [4, 2], []]);
+  // The review tells each stop, and its end brings the match back.
+  const review = readFileSync('src/interface/play/match-replay.ts', 'utf8');
+  expect(review).toContain('index = current.step; o.step?.(index);'); expect(review).toContain('closed = true; revision++; o.step?.(length);');
+});
+
 it('says "First turn free" only while the match goes on', () => {
   const cap = { textContent: '' }, time = { textContent: '' };
   const scope = { clock: { leftAt: () => 30000, eachTurn: false, lowMs: 5000, started: false, running: false }, clockNode: { dataset: {} as Record<string, string>, querySelector: (s: string) => s.endsWith('cap') ? cap : time }, clockFace: () => '30', gameHelp: null, ended: false, text, performance };

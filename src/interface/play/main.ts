@@ -4170,6 +4170,8 @@ function closeFloating(focus = true) {
 }
 /** The turns of the match for the scroll, the newest first. A free card and the move after it are one turn. The game has the
  * rival's action before the board plays it: its line waits for the last blow, or for the landing of a move without one. */
+/** The moment of the match that "Look back" shows after the end: both scrolls go back with the board. */
+let reviewing: number | undefined;
 function scrollTurns(): ScrollTurn[] {
   const { history } = game, turns: ScrollTurn[] = [], plays = playingAction;
   const at = plays && !plays.again ? history.findIndex(step => step.move === plays.move) : -1;
@@ -4223,7 +4225,7 @@ function nameSquares(pos: Position) {
 const forcedColours = () => matchMedia('(forced-colors: active)').matches;
 function makeScroll() {
   return matchScroll(screen, {
-    turns: scrollTurns,
+    turns: () => reviewing === undefined ? scrollTurns() : scrollTurns().filter(turn => turn.step <= reviewing!),
     figure: code => image(code, pieceView !== 'symbols'),
     ready: lookReady,
     busy: () => !!playingAction || boardReplay.running,
@@ -5253,6 +5255,7 @@ function reviewLastMove(verdict: string) {
       describe: (before, move) => gameWords(sentence(before, move, before.turn !== player, cards(before.turn))),
       copyMoves: copyMovesButton,
       show: dialog => showGameDialog(dialog, undefined, control), close: closeGameDialog,
+      step: index => { reviewing = index < recording.history.length ? index : undefined; scroll?.update(); },
       restore: () => {
         drawMarks();
         if (fallen()) {
@@ -5262,7 +5265,7 @@ function reviewLastMove(verdict: string) {
       },
     });
   } });
-  control.prepend(tableMark('replay'));
+  control.prepend(tableMark('clock'));
   control.classList.add('play-result-review'); control.setAttribute('aria-haspopup', 'dialog');
   return control;
 }

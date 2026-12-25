@@ -12,7 +12,7 @@ const over = (view: View) => view.status === 'finished' || view.status === 'abor
 /** What a player can see change on Home (the server's time in a view changes with each read). */
 const face = (rows: Kept[]) => JSON.stringify(rows.map(({ view }) => [view.game_id, view.revision, view.status, view.action, view.opponent?.handle]));
 
-export function guestGames(storage: AccountStore, now: () => number = Date.now) {
+export function guestGames(storage: AccountStore, now: () => number = () => Date.now()) {
   function read(seat: string): Kept[] {
     try {
       const value = JSON.parse(storage.getItem(GUEST_GAMES) ?? 'null');
