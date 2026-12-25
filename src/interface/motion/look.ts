@@ -43,8 +43,11 @@ export async function lookChange(change: () => Promise<boolean>): Promise<boolea
     await Promise.race([document.fonts.ready, new Promise(go => setTimeout(go, 250))]);
   });
   // The page is a still picture until the new look is there. It must not stand still for long.
+  // Until the end the browser gives each press to the page itself, and an open sheet would take it for a press outside and close. The next press is a real one.
+  const sheets = [...document.querySelectorAll('dialog[open][closedby=any]')]; for (const sheet of sheets) sheet.setAttribute('closedby', 'closerequest');
+  const open = () => { for (const sheet of sheets) sheet.setAttribute('closedby', 'any'); };
   const late = setTimeout(() => way.skipTransition(), 500), forget = onTouch(() => way.skipTransition());
-  const over = () => { forget(); delete root.dataset.changing; };
+  const over = () => { forget(); delete root.dataset.changing; addEventListener('pointerdown', open, { capture: true, once: true }); };
   way.finished.then(over, over);
   way.ready.then(() => {
     const to = control();
