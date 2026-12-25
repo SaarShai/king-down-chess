@@ -67,11 +67,12 @@ export class AccountService {
    * Migration 0008 keeps every old handle reserved and refuses a reserved one. */
   async setHandle(actor: string, input: unknown): Promise<MyProfile> {
     actor = id(actor); const handle = parse(z.strictObject({ handle: z.string().max(40) }), input).handle.trim().toLowerCase();
-    const problem = newHandleProblem(handle); if (problem) fail('INVALID_INPUT', 400, problem);
+    const problem = newHandleProblem(handle);
     return this.store.transaction(async client => {
       await this.store.lockAccounts(client, [actor]);
       const row = (await client.query('select handle,handle_changed_at from public.profiles where id=$1 for update', [actor])).rows[0] ?? fail('NOT_FOUND', 404, 'Profile not found');
-      if (row.handle === handle) return this.profile(actor, client);
+      if (row.handle === handle) return this.profile(actor, client); // a name from before the newer rules stays
+      if (problem) fail('INVALID_INPUT', 400, problem);
       if (row.handle && row.handle_changed_at > new Date(Date.now() - RENAME_DAYS * DAY)) fail('NOT_ALLOWED', 409, `You can change your handle once in ${RENAME_DAYS} days`);
       try { await client.query('update public.profiles set handle=$2,handle_changed_at=case when handle is null then handle_changed_at else now() end where id=$1', [actor, handle]); }
       catch (error) { if ((error as { code?: string }).code === '23505') fail('HANDLE_TAKEN', 409, 'This handle is taken'); throw error; }

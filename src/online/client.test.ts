@@ -31,6 +31,15 @@ describe('online client', () => {
   expect(await api.record({notices_before:'9007199254740993'})).toEqual(page);
   expect(fetch.mock.calls[0][0]).toBe('/api/me/record?notices_before=9007199254740993');
  });
+ it('joins again when other guests have the places, and not at a real limit', async () => {
+  const wait = vi.fn(async () => {}), send = vi.fn<typeof fetch>()
+   .mockResolvedValueOnce(json(429, { code: 'RATE_LIMITED', message: 'Too many guest requests. Retry later.', busy: true }))
+   .mockResolvedValueOnce(json(200, { game_id: 'g' }))
+   .mockResolvedValueOnce(json(429, { code: 'RATE_LIMITED', message: 'Too many guests are joining. Wait one minute, then try again.' }));
+  const client = onlineClient({ token: async () => null, seat: () => 'key', fetch: send, wait });
+  expect(await client.guestJoin('t')).toMatchObject({ game_id: 'g' }); expect(wait).toHaveBeenCalledTimes(1);
+  await expect(client.guestJoin('t')).rejects.toMatchObject({ code: 'RATE_LIMITED' }); expect(send).toHaveBeenCalledTimes(3);
+ });
  it('sends a turn again when only the other requests of the player were in its way, and not after a limit for each minute', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>()
    .mockResolvedValueOnce(json(429, { code: 'RATE_LIMITED', message: 'Too many active requests', busy: true }))

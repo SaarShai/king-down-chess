@@ -19,9 +19,12 @@ export function serviceLine(fault: Fault): string | undefined {
   if (fault.kind === 'unknown' || fault.kind === 'down') return recoveryText.service;
 }
 
+/** A limit for a day or an hour: the page's own lines say "a minute" or name something to cancel, so the server's sentence shows. */
+export const longLimit = (fault: Fault): string | undefined => /\b(today|this hour)\b/.test(fault.message) ? fault.message : undefined;
+
 /** A refused "Send a link" or "Invite" in the Play a person sheet. `name` is the invited player (none for a link). */
 export function inviteProblem(error: unknown, name: string | null, online = true): string {
-  const fault = faultOf(error, online), line = serviceLine(fault);
+  const fault = faultOf(error, online), line = serviceLine(fault) ?? longLimit(fault);
   if (line) return line;
   switch (fault.code) {
     case 'OPEN_INVITE_LIMIT': return name ? personText.openInvites : personText.openLimit;

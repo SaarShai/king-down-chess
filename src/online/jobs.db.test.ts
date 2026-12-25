@@ -146,14 +146,14 @@ suite('online jobs (real PostgreSQL, fake clock)', () => {
  }, 60_000);
 
  it('gives the next account its turn before an account with more than 50 games is finished', async () => {
-  const [big, small] = [await user('big'), await user('sma')], order: string[] = [];
+  const [big, small] = [await user('big'), await user('sma')];
   const first = (await games[0].create(big, { kind: 'solo' })).game_id;
   // 60 more copies of the solo game, with their seats.
   await admin.query(`do $$ declare g uuid; n uuid; begin g := '${first}'; for i in 1..60 loop n := gen_random_uuid();
    insert into public.games select (jsonb_populate_record(t, jsonb_build_object('id', n))).* from public.games t where t.id=g;
    insert into public.game_players select (jsonb_populate_record(p, jsonb_build_object('game_id', n))).* from public.game_players p where p.game_id=g; end loop; end $$`);
   await admin.query(`insert into public.account_deletions(user_id,run_after) values($1,now()-interval '2 minutes'),($2,now()-interval '1 minute')`, [big, small]);
-  expect(await runDeletions(games[0], async () => { order.push('mail'); })).toBe(2);
+  expect(await runDeletions(games[0], undefined, Date.now() + 60_000)).toBe(2);
   expect(await rows('select id from auth.users where id=any($1)', [[big, small]])).toEqual([]);
   const done = await rows('select user_id from public.account_deletions where user_id=any($1) order by done_at', [[big, small]]);
   expect(done.map(row => row.user_id)).toEqual([small, big]);

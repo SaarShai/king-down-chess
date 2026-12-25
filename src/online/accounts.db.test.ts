@@ -86,6 +86,10 @@ async function friend(host: string, guest: string) {
   await admin.query('delete from auth.users where id=$1', [c]);
   expect(await rows('select reason,user_id from public.reserved_handles where handle=$1', [`cy-${tag}`])).toEqual([{ reason: 'deleted', user_id: null }]);
   await expect(accounts.setHandle(b, { handle: `cy-${tag}` })).rejects.toMatchObject({ code: 'HANDLE_TAKEN' });
+  // A name from before the newer rules stays, also when a page sends it again with a new picture; nobody can pick it now.
+  const before = await user(); await admin.query('update public.profiles set handle=$2 where id=$1', [before, `jo-2009-${tag}`]);
+  expect((await accounts.setHandle(before, { handle: `jo-2009-${tag}` })).handle).toBe(`jo-2009-${tag}`);
+  await expect(accounts.setHandle(before, { handle: `joe-2009-${tag}` })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   // One handle wanted twice at once; and a handle wanted while its owner leaves it: the lock lets nobody take it.
   const [d, e] = [await user(), await user()];
   const race = await Promise.allSettled([accounts.setHandle(d, { handle: `dee-${tag}` }), accounts.setHandle(e, { handle: `dee-${tag}` })]);

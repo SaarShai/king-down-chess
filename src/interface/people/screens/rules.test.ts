@@ -69,6 +69,9 @@ it('gives one line for each refusal of a link or an invite', () => {
   expect(inviteProblem(new OnlineError('FORBIDDEN', 403, INVITE_NOTICES.permission), 'dana-r')).toBe('dana-r does not take invites now.');
   expect(inviteProblem(new OnlineError('NOT_FOUND', 404, INVITE_NOTICES.notFound), 'zz')).toBe(personText.none);
   expect(inviteProblem(new OnlineError('RATE_LIMITED', 429, ''), 'dana-r')).toBe(personText.tooMany);
+  // A limit for a day: waiting a minute or cancelling an invitation does not help.
+  expect(inviteProblem(refuse('FRIEND_INVITE_LIMIT', INVITE_NOTICES.namedDay('dana-r')), 'dana-r')).toBe(INVITE_NOTICES.namedDay('dana-r'));
+  expect(inviteProblem(new OnlineError('RATE_LIMITED', 429, INVITE_NOTICES.manyDay), 'dana-r')).toBe(INVITE_NOTICES.manyDay);
   expect(inviteProblem(new OnlineError('UNAVAILABLE', 503, ''), null)).toBe(recoveryText.service);
   expect(inviteProblem(new TypeError('Failed to fetch'), null, false)).toBe(recoveryText.offline);
   expect(inviteProblem(new TypeError('Failed to fetch'), null, true)).toBe(recoveryText.service);

@@ -773,6 +773,10 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   for (let i = 0; i < 181; i++) await call('GET /api/status?guest=1');
   expect((await call('GET /api/status?guest=1')).status).toBe(429);
   expect((await call('GET /api/guest', { seat: guests[0].key })).status).toBe(200);
+  // Unknown keys have a limit of their own for each address; the seats that play go on.
+  for (let i = 0; i < 181; i++) await call('GET /api/guest', { seat: seatKey() });
+  expect((await call('GET /api/guest', { seat: seatKey() })).status).toBe(429);
+  expect((await call(`GET /api/games/${guests[1].gameId}`, { seat: guests[1].key })).status).toBe(200);
  }, 60_000);
 
  it('refuses a closed link before the join window, and lets its own guest come back', async () => {

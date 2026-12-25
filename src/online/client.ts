@@ -106,7 +106,16 @@ export function onlineClient({ token, seat, session, origin = '', fetch: send = 
       } finally { bound.cleanup(); }
     },
     /** Seat the guest on an open link (seat key only). The same key and link again give the same view. */
-    guestJoin: (token: string, signal?: AbortSignal) => call<View>('POST', '/api/guest/join', { token }, signal),
+    async guestJoin(token: string, signal?: AbortSignal): Promise<View> {
+      for (let attempt = 1; ; attempt++) {
+        try { return await call<View>('POST', '/api/guest/join', { token }, signal); }
+        catch (error) {
+          // A whole class can press at once. A random part keeps them from pressing together again.
+          if (!(error instanceof OnlineError && error.busy) || attempt >= tries) throw error;
+          await wait(500 * 2 ** (attempt - 1) * (1 + Math.random()));
+        }
+      }
+    },
     recoverGuestJoin: (token: string) => call<View>('POST', '/api/guest/join', { token, recover_only: true }),
     /** The guest's seat and games (seat key only). */
     guestStatus: (signal?: AbortSignal) => call<GuestReply>('GET', '/api/guest', undefined, signal),

@@ -99,10 +99,16 @@ function guard(req: IncomingMessage, res: ServerResponse, origin: string): strin
  if (req.headers.host?.toLowerCase() !== new URL(origin).host || !req.url?.startsWith('/')) { respond(res, 403, { code: 'FORBIDDEN', message: 'Untrusted host' }); return; }
  return new URL(req.url, origin).pathname;
 }
+/** The longest wait for a request body (at most 16 KB). */
+const BODY_MS = 10_000;
 async function readJson(req: IncomingMessage): Promise<unknown> {
  if (Number(req.headers['content-length']) > MAX_API_BODY) throw failure('INVALID_INPUT', 413, 'Request body too large');
  const chunks: Buffer[] = []; let bytes = 0;
- for await (const chunk of req.iterator({ destroyOnReturn: false })) { if ((bytes += chunk.length) > MAX_API_BODY) throw failure('INVALID_INPUT', 413, 'Request body too large'); chunks.push(chunk); }
+ // The body has a limit in time, as it has one in size.
+ let slow = false; const late = setTimeout(() => { slow = true; req.destroy(); }, BODY_MS);
+ try { for await (const chunk of req.iterator({ destroyOnReturn: false })) { if ((bytes += chunk.length) > MAX_API_BODY) throw failure('INVALID_INPUT', 413, 'Request body too large'); chunks.push(chunk); } }
+ catch (error) { throw slow ? failure('BAD_REQUEST', 408, 'The request took too long') : error; }
+ finally { clearTimeout(late); }
  if (!bytes) return undefined;
  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw failure('INVALID_INPUT', 400, 'Malformed JSON'); }
 }
@@ -286,7 +292,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
  // `open`: the status read and a join, which anybody can send. `play`: a guest seat, counted by its key, because a
  // school class or a family has one address and each active match reads about 20 times a minute.
  const doors = { open: { peer: minuteLimit(180), instance: minuteLimit(1800), active: 0 }, play: { peer: minuteLimit(1200), instance: minuteLimit(6000), active: 0 } };
- const seatCalls = minuteLimit(180, 10_000), badKeys = minuteLimit(180), accountCommand = minuteLimit(ACCOUNT_COMMANDS_PER_MINUTE, 10_000);
+ const seatCalls = minuteLimit(180, 10_000), badKeys = minuteLimit(180), goodSeats = new Set<string>(), accountCommand = minuteLimit(ACCOUNT_COMMANDS_PER_MINUTE, 10_000);
  const admitJoin = minuteLimit(GUEST_JOINS_PER_MINUTE), guestCommand = minuteLimit(GUEST_COMMANDS_PER_MINUTE), admitBeacon = funnelAdmission();
  // Read these options only in website builds to keep the plugin function unchanged.
  const recorder = import.meta.env?.KINGDOWN_ERROR_RECORDER !== false ? arguments[0] as ApiOptions : undefined;
@@ -345,7 +351,9 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   const peer = () => (behindVercel ? peerIp(req.headers['x-vercel-forwarded-for']) ?? peerIp(req.headers['x-real-ip']) : undefined) ?? peerIp(req.socket?.remoteAddress) ?? 'local';
   const admitGuest = (to: typeof doors.open, seat?: string) => {
    const busy = to.active >= MAX_ACTIVE_ENGINE - 1;
-   if (busy || seat && (badKeys.full(peer()) || !seatCalls(seat)) || !to.peer(peer()) || !to.instance('all')) {
+   // A seat that this instance has read already has its own limit and the one of its address, and no other.
+   const good = !!seat && goodSeats.has(seat);
+   if (busy || seat && (!good && badKeys.full(peer()) || !seatCalls(seat)) || !to.peer(peer()) || !good && !to.instance('all')) {
     res.setHeader('Retry-After', busy ? '1' : '60');
     throw new MatchServiceError('RATE_LIMITED', 429, 'Too many guest requests. Retry later.', busy ? { busy: true } : undefined);
    }
@@ -397,7 +405,9 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
       active++; held = true; return true;
      } }; actor = seatActor;
     } else {
-     const seat = await games.guestSeat(seatHash).catch(error => { if (error?.code === 'SEAT_INVALID') badKeys(peer()); throw error; }); guest = { guest: seat.id, hash: seatHash, name: seat.name }; actor = seat.id; }
+     const seat = await games.guestSeat(seatHash).catch(error => { if (error?.code === 'SEAT_INVALID') { badKeys(peer()); goodSeats.delete(seatHash); } throw error; });
+     if (goodSeats.size >= 10_000) goodSeats.clear();
+     goodSeats.add(seatHash); guest = { guest: seat.id, hash: seatHash, name: seat.name }; actor = seat.id; }
     if (route.method !== 'GET' && route.key !== 'POST /api/guest/join') {
      if (!admit) throw failure('UNAVAILABLE', 503, 'Website writes are not configured');
      if ((route.key === 'POST /api/games/:id/commands' || route.key === 'POST /api/games/:id/preview') && !guestCommand(actor)) throw failure('RATE_LIMITED', 429, 'Too many moves. Wait one minute, then try again.');

@@ -382,8 +382,11 @@ suite('friend invitation transactions', () => {
   try {
    today.mockResolvedValue(199); await services[0].create(users[0], { kind: 'solo' });
    today.mockResolvedValue(200); await expect(services[0].create(users[0], { kind: 'solo' })).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+   await expect(services[0].find(users[0], DEFAULT_OPTIONS)).rejects.toMatchObject({ code: 'RATE_LIMITED' });
   } finally { today.mockRestore(); }
   expect(await services[0].store.startedToday(admin as never, users[0])).toBe(1);
+  await admin.query("update public.games set created_at=created_at-interval '25 hours'");
+  expect(await services[0].store.startedToday(admin as never, users[0])).toBe(0);
  });
  it('counts setup, playing and reverse games; retains old excess counts', async () => {
   await paired(6); await admin.query("update public.games set kind='friend',status='playing' where id=(select id from public.games limit 1)");

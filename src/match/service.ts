@@ -69,7 +69,7 @@ export type Actor = string | GuestActor;
 export const SEAT_KEY = /^[A-Za-z0-9_-]{43}$/;
 export const GUEST_GAMES = 3, GUEST_SEAT_DAYS = 30;
 /** New guest seats that one host's links make in one hour (spec, Rules): one account cannot spend the global budget. */
-export const GUEST_HOST_SEATS = 20;
+export const GUEST_HOST_SEATS = 40;
 const SEAT_INVALID = 'This guest seat is not valid. Open the invitation again, or sign in.';
 const ACCOUNT_NEEDED = 'Sign in to play again with this player.';
 const actorOf = (actor: Actor): Actor => typeof actor === 'string' ? id(actor) : { guest: id(actor.guest) };
@@ -192,7 +192,7 @@ export class GameService {
    const recipient = send ? await this.recipient(client, actor, options) : null;
    await this.store.lockAccounts(client, [actor, recipient]);
    if (options.kind !== 'solo') await this.requireHandle(actor, client);
-   if (await this.store.startedToday(client, actor) >= STARTS_A_DAY) fail('RATE_LIMITED', 429, 'You started many games today. Finish some, and start again tomorrow.');
+   await this.dayLimit(client, actor);
    // `find` gives the player's own open table again. More of them would stand before the tables of other players.
    if (options.kind === 'random' && await this.store.waitingRandom(client, actor, game.rating_policy)) fail('NOT_ALLOWED', 409, 'You already have an open game. Wait for a player, or cancel it.');
    if (send) await this.checkSend(client, actor, recipient);
@@ -390,6 +390,7 @@ export class GameService {
    if (!made) return;
    await this.store.lockAccounts(client, [actor]);
    await this.requireHandle(actor, client);
+   await this.dayLimit(client, actor);
    if (!await this.store.insert(made, client)) return this.view(actor, made.id);
    return commandId === undefined ? this.render(made, seatOf(made, actor), { client, rules: true }) : this.receipt(client, made, actor, commandId, key);
   });
@@ -880,6 +881,9 @@ export class GameService {
    console.error('King Down sweep failed', { game_id: gameId, ...diagnostic(error) });
   }
   return ended;
+ }
+ private async dayLimit(client: Parameters<PostgresMatchStore['save']>[0], actor: string): Promise<void> {
+  if (await this.store.startedToday(client, actor) >= STARTS_A_DAY) fail('RATE_LIMITED', 429, 'You started many games today. Finish some, and start again tomorrow.');
  }
  private async write(client: Parameters<PostgresMatchStore['save']>[0], before: Game, next: Game, log: Log): Promise<void> {
   settle(next, log.received_at);

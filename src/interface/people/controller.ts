@@ -318,7 +318,7 @@ export function peopleController(options: ControllerOptions) {
       busy = false;
       if (obsolete(error)) return false;
       const fault = faultOf(error, online(), read);
-      if (settled(fault)) {
+      if (settled(fault) && !(read && fault.code === 'RATE_LIMITED')) { // a limit on the read says nothing about the command
         await receipts.drop(saved);
         if (signal.aborted) return false;
         pending = undefined;

@@ -160,6 +160,6 @@ describe('Muse tools', () => {
     const { call } = await connect(fixture => ({ create: fixture.create, command: fixture.command, view: fixture.view, inbox: fixture.inbox, previewDraft: fixture.previewDraft,
       toolTry: async () => { const { MatchServiceError } = await import('../match/service'); throw new MatchServiceError('RATE_LIMITED', 429, 'raw service text'); } }));
     const refused = await call('kingdown_new_game', { request_id: 'game-0006' });
-    expect(refused).toEqual({ error: true, text: 'Too many requests. Wait one minute, then try again.', data: { code: 'RATE_LIMITED' } });
+    expect(refused).toEqual({ error: true, text: 'Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day.', data: { code: 'RATE_LIMITED' } });
   });
 });
