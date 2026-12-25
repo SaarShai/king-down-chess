@@ -3,7 +3,7 @@
  * door.ts does it for whole screens; this does it for a panel that lies over the screen (Menu, Settings, Guide, a sheet).
  * The panel has its state from the first frame, and any touch ends the way.
  */
-import { held, older, onTouch, pixel, settle, still, unit } from './play';
+import { held, older, onTouch, pixel, second, settle, still, unit } from './play';
 import { STEP } from './times';
 
 type Box = { left: number; top: number; width: number; height: number };
@@ -29,7 +29,10 @@ function opening(panel: HTMLElement, b: Box, steps: readonly Box[], done: () => 
   const edge = document.createElement('div');
   edge.className = 'motion-plate'; edge.setAttribute('aria-hidden', 'true'); edge.popover = 'manual';
   document.body.append(edge); edge.showPopover?.();
-  const forget = onTouch(() => { settle(panel); settle(edge); });
+  // A small panel is bare wood on its way, and its words stand when it stands: a window on the move only cut them. Opacity, because a hidden control would lose the focus.
+  const words = full || second() ? [] : [...panel.children].filter(part => part instanceof HTMLElement || part instanceof SVGElement);
+  for (const part of words) held(part, steps.map(() => ({ opacity: 0 })), { channel: 'words', beat: STEP });
+  const forget = onTouch(() => { settle(panel); settle(edge); words.forEach(part => settle(part)); });
   held(panel, steps.map(s => {
     const left = full ? s.left - b.left : step((b.width - s.width) / 2), top = full ? s.top - b.top : step((b.height - s.height) / 2);
     return { translate: `${s.left - b.left - left}px ${s.top - b.top - top}px`, clipPath: `inset(${top}px ${b.width - s.width - left}px ${b.height - s.height - top}px ${left}px)` };

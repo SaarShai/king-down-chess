@@ -5,15 +5,16 @@
  */
 import type { CardName } from '../../rules/rules';
 import { onDrama } from '../play/drama';
-import { held, onTouch, pixel, poses, settle, still, unit } from './play';
+import { held, onTouch, pixel, poses, second, settle, still, unit } from './play';
 import { POSE, STEP } from './times';
 import './cards.css';
 
-export type Ending = 'burn' | 'freeze' | 'fall';
+export type Ending = 'burn' | 'freeze' | 'fall' | 'rise' | 'turn' | 'light';
 const HOT: readonly CardName[] = ['Strike', 'Burn', 'FireStarter', 'Firewall', 'FirewallB', 'EarthQuake', 'EarthQuakeB', 'Curse', 'Sacrifice', 'Rage', 'RageB', 'DeathTouch', 'Darkness'];
-const COLD: readonly CardName[] = ['Freeze', 'IceWall'];
-/** What a card does when it is spent. Cards that help your own side tip off the table. */
-export const endingOf = (name: CardName): Ending => HOT.includes(name) ? 'burn' : COLD.includes(name) ? 'freeze' : 'fall';
+const COLD: readonly CardName[] = ['Freeze', 'IceWall'], HIGH: readonly CardName[] = ['Flight', 'SkyLift', 'Leap', 'Vault'];
+const CHANGE: readonly CardName[] = ['Control', 'Mimic', 'Mirror', 'MirrorB', 'Morph', 'MorphB', 'MorphP', 'MorphS'], GOOD: readonly CardName[] = ['Salvation', 'Rescue', 'HolyLight', 'Mercy', 'Growth', 'GrowthB', 'Spawn', 'SpawnK', 'Spawn2', 'SpawnK2'];
+/** What a card does when it is spent: the same thing as on the board. A card that sends a piece on its way tips off the table. */
+export const endingOf = (name: CardName): Ending => HOT.includes(name) ? 'burn' : COLD.includes(name) ? 'freeze' : second() ? 'fall' : HIGH.includes(name) ? 'rise' : CHANGE.includes(name) ? 'turn' : GOOD.includes(name) ? 'light' : 'fall';
 
 type Pen = CanvasRenderingContext2D;
 /** One art pixel is two pixels of the canvas, as in the pictures of the cards. */
@@ -24,7 +25,21 @@ const fill = (pen: Pen, color: string, x: number, y: number, w: number, h: numbe
 
 /** How much of the card is left in each pose of the fire; at 0 only the embers fly. */
 export const LEFT = [.92, .74, .54, .34, .16, 0];
+/** The fire eats the card from the top down and stays in its slot: the flames stand on what is left, and nothing hangs in the air. */
 function burn(pen: Pen, face: HTMLCanvasElement, i: number) {
+  if (second()) { burnUp(pen, face, i); return; }
+  const { width: w, height: h } = face, left = LEFT[i];
+  pen.beginPath(); pen.rect(0, 0, w, h); pen.clip();
+  for (let x = 0; x < w; x += 4) {
+    const n = x / 4, wide = Math.min(4, w - x), y = Math.max(0, Math.min(h, even(h * (1 - left) + (rough(n, i) - .5) * 12))), tongue = 12 + rough(n + 3, i + 2) * 20;
+    if (left) pen.drawImage(face, x, y, wide, h - y, x, y, wide, h - y);
+    // The last pose is a low row of flames on the wood.
+    for (const [color, high] of [['#33170e', tongue + 2], ['#c8401f', tongue], ['#f0a43e', tongue * .62], ['#ffe48a', tongue * .28]] as const) fill(pen, color, x, y - high * (left ? 1 : .5), wide, high * (left ? 1 : .5));
+    if (left) fill(pen, '#33170e', x, y, wide, 4);
+  }
+  for (let n = 0; n < 5; n++) fill(pen, n % 2 ? '#ffe48a' : '#f0a43e', w * (.1 + .19 * n) + (rough(n, i) - .5) * 12, h * (1 - left) - 30 - 26 * rough(n + 1, 3) - 6 * i, 4, 4);
+}
+function burnUp(pen: Pen, face: HTMLCanvasElement, i: number) {
   const { width: w, height: h } = face, left = LEFT[i];
   if (left) for (let x = 0; x < w; x += 4) {
     const n = x / 4, wide = Math.min(4, w - x), y = Math.max(4, Math.min(h, even(h * left + (rough(n, i) - .5) * 12))), tongue = 10 + rough(n + 3, i + 2) * 16;
@@ -58,8 +73,39 @@ function fall(pen: Pen, face: HTMLCanvasElement, i: number) {
   const { width: w, height: h } = face, [drop, slope] = TIP[i];
   for (let x = 0; x < w; x += 4) pen.drawImage(face, x, 0, 4, h, x, even(drop + (x - w / 2) * slope), 4, h);
 }
+/** Flight: it crouches and shoots up, behind the scroll that hangs over the hand. `roof` is the room up to there. */
+const RISE = [8, -14, -52, -116, -200], AIR = 20;
+let roof = 0;
+function rise(pen: Pen, face: HTMLCanvasElement, i: number) {
+  const { width: w, height: h } = face, y = RISE[i] ?? -400;
+  pen.beginPath(); pen.rect(-AIR, -roof, w + 2 * AIR, h + roof + 40); pen.clip();
+  pen.drawImage(face, 0, y);
+  // The air under it: three lines that get shorter.
+  if (i) for (let n = 0; n < 3; n++) { const long = Math.max(0, 76 - 14 * i) - 16 * (n % 2), from = Math.min(h - 8, h + y + 12); if (long > 0) fill(pen, n % 2 ? '#ffe48a' : '#fffbe9', w * (.2 + .3 * n), Math.max(-roof, from), 4, Math.min(long, h - from)); }
+}
+const back = typeof Image === 'undefined' ? undefined : new Image();
+/** Control, Mimic, Mirror, Morph: it turns over, and another card seems to lie there; then it turns out of sight. */
+const TURN = [[.7, 0], [.14, 0], [.7, 1], [1, 1], [.5, 1], [.1, 1]] as const;
+function turn(pen: Pen, face: HTMLCanvasElement, i: number) {
+  const { width: w, height: h } = face, [part, over] = TURN[i], wide = Math.max(6, even(w * part)), x = even((w - wide) / 2), hop = part < .3 ? 6 : i === 3 ? 0 : 2;
+  if (over && back?.naturalWidth) { fill(pen, '#33170e', x, -hop, wide, h); if (wide > 12) { fill(pen, '#fce6c9', x + 2, 2 - hop, wide - 4, h - 4); pen.drawImage(back, x + 4, 4 - hop, wide - 8, h - 8); } } else pen.drawImage(face, x, -hop, wide, h);
+  // The edge that comes round catches the light.
+  if (part < 1) fill(pen, '#fffbe9', over ? x : x + wide - 4, -hop, 4, h);
+}
+/** Salvation, Rescue: it goes up in light, from its foot. */
+const LIT = [1.2, .82, .58, .34, .1, -.3];
+function light(pen: Pen, face: HTMLCanvasElement, i: number) {
+  const { width: w, height: h } = face, left = LIT[i];
+  pen.beginPath(); pen.rect(0, -roof, w, h + roof); pen.clip();
+  for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) {
+    const near = y / h + (rough(x / 4, y / 4) - .5) * .3 - left, wide = Math.min(4, w - x), high = Math.min(4, h - y);
+    if (near < 0) { pen.drawImage(face, x, y, wide, high, x, y, wide, high); if (near > -.12) fill(pen, near > -.06 ? '#fffbe9' : '#ffe48a', x, y, wide, high); }
+    else if (near < .5 && rough(x / 4 + 3, y / 4 + 5) > .8) fill(pen, near < .25 ? '#fffbe9' : '#facd61', x, y - near * 90, 4, 4);
+  }
+}
 export const ENDINGS: Readonly<Record<Ending, { draw: typeof burn; poses: number }>> = {
   burn: { draw: burn, poses: LEFT.length }, freeze: { draw: freeze, poses: CRACK + 5 }, fall: { draw: fall, poses: TIP.length },
+  rise: { draw: rise, poses: RISE.length }, turn: { draw: turn, poses: TURN.length }, light: { draw: light, poses: LIT.length },
 };
 
 /** The card as it looks in the hand: parchment, dark edge, its picture and its name. `k`: CSS pixels in one pixel of the canvas. */
@@ -98,6 +144,8 @@ function spend(card: HTMLElement, screen: HTMLElement, ending: Ending): void {
   const k = unit() / 2, { draw, poses: count } = ENDINGS[ending], place = placeOf(card, screen), SIDE = 16, OVER = 40;
   let face: HTMLCanvasElement;
   try { face = faceOf(card, k); } catch { return; }
+  const over = screen.querySelector('.match-scroll')?.getBoundingClientRect(), gap = over ? place.top + screen.getBoundingClientRect().top - over.bottom : 0;
+  roof = gap > 0 ? Math.min(OVER, even(gap / k)) : 0;
   const wide = face.width + 2 * SIDE, tall = Math.max(face.height + OVER, Math.min(face.height + OVER + 180, Math.floor((place.foot - place.top) / k) + OVER)), strip = sheet(wide * count, tall), pen = strip.getContext('2d')!;
   pen.imageSmoothingEnabled = false;
   for (let i = 0; i < count; i++) {
@@ -127,6 +175,28 @@ function deal(hand: HTMLElement, screen: HTMLElement): void {
   });
 }
 
+/**
+ * The hand closes up when a card leaves it, and opens for a card that comes back. The page has the final places at once:
+ * the other cards are held where they were for `wait` beats and then step over. Call it before the page is drawn again.
+ */
+export function closesUp(hand: HTMLElement, wait: number): void {
+  const cards = [...hand.querySelectorAll<HTMLElement>(':scope > .play-card')], was = cards.map(card => card.offsetWidth ? card.offsetLeft : undefined);
+  // The page marks the spent card in the same task: this runs before that is drawn.
+  const seen = new MutationObserver(() => {
+    seen.disconnect(); clearTimeout(late);
+    const u = unit(), moving: HTMLElement[] = [], forget = onTouch(() => moving.forEach(card => settle(card)));
+    let left = 0;
+    cards.forEach((card, i) => {
+      const from = was[i], gap = from === undefined || !card.offsetWidth ? 0 : Math.round((from - card.offsetLeft) / u) * u;
+      if (!gap) return;
+      moving.push(card); left++;
+      held(card, [...Array.from({ length: wait }, () => gap), gap, gap * .45, gap * .1, -Math.sign(gap) * u].map(x => ({ translate: `${Math.round(x / u) * u}px 0` })), { channel: 'close', done: () => { if (!--left) forget(); } });
+    });
+    if (!left) forget();
+  }), late = setTimeout(() => seen.disconnect(), 1000);
+  seen.observe(hand, { subtree: true, attributes: true, attributeFilter: ['data-spent'] });
+}
+
 let screen: HTMLElement | undefined, forgetWait = () => {};
 const played: HTMLElement[] = [];
 const handOf = () => screen?.isConnected ? screen.querySelector<HTMLElement>('.play-own > .play-hand') : null;
@@ -149,15 +219,20 @@ onDrama('cardPlayed', ({ yours, staged, name }) => {
   const card = yours && staged && handOf()?.querySelector<HTMLElement>(':scope > .play-card[aria-pressed=true]');
   if (!card || !screen) return;
   played.push(card);
-  if (pixel() && !still() && card.dataset.carried === undefined && getComputedStyle(card).visibility === 'visible') spend(card, screen, endingOf(name));
+  if (!pixel() || still()) return;
+  const stands = card.dataset.carried === undefined && getComputedStyle(card).visibility === 'visible';
+  if (!second()) closesUp(card.parentElement!, stands ? ENDINGS[endingOf(name)].poses : 0);
+  if (stands) spend(card, screen, endingOf(name));
 });
 onDrama('undo', ({ yours, cast }) => {
   const card = yours && cast?.kind === 'card' ? played.pop() : undefined;
-  if (card?.isConnected && pixel()) poses(card, [{ y: 20 }, { y: 5 }]);
+  if (!card?.isConnected || !pixel()) return;
+  if (!second() && !still()) closesUp(card.parentElement!, 0);
+  poses(card, [{ y: 20 }, { y: 5 }]);
 });
 onDrama('handOver', () => { played.length = 0; });
 
 export function watchCards(match: HTMLElement): void {
   screen = match;
-  if (pixel() && !still()) new Image().src = BACK;
+  if (pixel() && !still() && back) back.src = BACK;
 }

@@ -19,6 +19,8 @@ export const whole = (px: number) => { if (!pixel()) return px; const u = unit()
 export const off = () => marks().moves === 'off';
 /** The match screen moves as it did on 24 December, for a comparison. */
 export const older = () => marks().moves === 'first';
+/** The motions as they were approved on the morning of 25 December, before the repairs and the other screens. For a comparison. */
+export const second = () => marks().moves === 'second' || older() || off();
 const fast = () => marks().motion === 'fast';
 
 /** x and y are art pixels away from the place of rest. `cut` hides a part from each side, in art pixels: a wipe. */
