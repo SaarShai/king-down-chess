@@ -58,8 +58,8 @@ it.each([[390, 844], [768, 1024]])('starts the empty portrait reader at the boar
 
 it('centres the wide controls and keeps the hand and actions fixed as history appears', () => {
   for (const [w, h] of [[800, 640], [1024, 768], [1280, 800], [1440, 900], [1920, 1080]] as const) {
-    const l = gameLayout(w, h, 'both');
-    const opening = gameLayout(w, h, 'both', 1, 0, false);
+    const l = puzzle(w, h, 'both');
+    const opening = puzzle(w, h, 'both', 1, 0, false);
     expect(l).toEqual(opening);
     expect(Math.abs(l.railTop + l.railH / 2 - h / 2)).toBeLessThanOrEqual(.5);
     expect(l.board).toBeGreaterThanOrEqual(8 * 44);
@@ -135,55 +135,68 @@ it('keeps a picked card readable at large text on a phone', () => {
 });
 
 // The table of a match: the rival's things above the board, yours below it or beside it (the owner's choice, 25 December).
-const matchSizes = [[390, 844], [360, 640], [320, 568], [375, 553], [718, 937], [768, 1024], [1280, 800], [1440, 900], [844, 390]] as const;
+const matchSizes = [[390, 844], [360, 640], [320, 568], [375, 553], [412, 915], [718, 937], [768, 1024], [1024, 768], [1280, 800], [1440, 900], [1920, 1080], [844, 390], [667, 375]] as const;
 const setups = ['pieces', 'powers', 'cards', 'both'] as const;
-const over = (a: Box, b: Box) => Math.min(a.x + a.w, b.x + b.w) > Math.max(a.x, b.x) && Math.min(a.y + a.h, b.y + b.h) > Math.max(a.y, b.y);
+const over = (a: Box, b: Box) => Math.min(a.x + a.w, b.x + b.w) > Math.max(a.x, b.x) + 1 && Math.min(a.y + a.h, b.y + b.h) > Math.max(a.y, b.y) + 1;
 const inside = (a: Box, b: Box) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w + 1 && a.y + a.h <= b.y + b.h + 1;
+/** Where the first and the last row of squares lie in the box of the board: slim phone edge, full frame, and the flat board of Painted. */
+const rows = (w: number, fit: number) => fit === 1 ? [0, 1] : w <= 500 ? [.063, .872] : [.0985, .851];
 
-it.each(matchSizes)('gives each part of a match its own place at %s by %s', (w, h) => {
-  for (const setup of setups) for (const fit of [1, 2]) for (const line of [0, 22]) {
-    const l = gameLayout(w, h, setup, fit, line), t = l.table!, name = `${setup}, fit ${fit}, line ${line}`;
-    const { menu, name: rival, cards, face, foe, bust, power, guide, log, hand, wait, undo, end } = t, window = { x: 0, y: 0, w, h };
-    for (const [part, box] of Object.entries({ menu, rival, cards, face, foe, bust, power, guide, log, hand, wait, undo, end }))
-      expect(inside(box, window), `${name}: ${part} ${JSON.stringify(box)}`).toBe(true);
-    // Your things: the log, the hand, the words (they stand in the place of End turn), the power and the Guide.
-    const mine = Object.entries({ log, hand, wait, guide, power }).filter(([, box]) => box.w && box.h);
-    mine.forEach(([a, one], i) => mine.slice(i + 1).forEach(([b, two]) => expect(over(one, two), `${name}: ${a} and ${b}`).toBe(false)));
-    expect(hand.h > 0, name).toBe(setup === 'cards' || setup === 'both');
+it.each(matchSizes)('gives each part of a match its own place, clear of every square, at %s by %s', (w, h) => {
+  for (const setup of setups) for (const fit of [1, 2]) for (const line of [0, 22]) for (const timed of [false, true]) {
+    const l = gameLayout(w, h, setup, fit, line, true, false, timed), t = l.table!, name = `${setup}, fit ${fit}, line ${line}, clock ${timed}`;
+    const { menu, name: rival, medal, cards, foe, power, log, hand, wait, undo, end, list, paper } = t, window = { x: 0, y: 0, w, h }, clock = timed ? t.clock : undefined;
+    const parts = Object.entries({ menu, rival, medal, cards, foe, power, log, hand, wait, undo, end, ...clock && { clock } }).filter(([, one]) => one.w && one.h);
+    const [first, last] = rows(w, fit), squares = { x: l.boardX, y: l.boardY + first * l.board, w: l.board, h: (last - first) * l.board };
+    for (const [part, one] of [...parts, ['list', list], ['paper', paper], ['bust', t.bust], ['face', t.face]] as [string, Box][]) expect(inside(one, window), `${name}: ${part} ${JSON.stringify(one)}`).toBe(true);
+    for (const [part, one] of parts) expect(over(one, squares), `${name}: ${part} ${JSON.stringify(one)} on the squares`).toBe(false);
+    const apart = (group: [string, Box][]) => group.forEach(([a, one], i) => group.slice(i + 1).forEach(([b, two]) => expect(over(one, two), `${name}: ${a} and ${b}`).toBe(false)));
+    apart(parts.filter(([part]) => ['menu', 'rival', 'medal', 'cards'].includes(part)));
+    apart(parts.filter(([part]) => ['log', 'hand', 'wait', 'power', 'foe'].includes(part)));
+    if (clock) apart([['clock', clock], ['power', power], ['hand', hand]]);
+    expect([hand.h > 0, power.h > 0, medal.h > 0], name).toEqual([setup === 'cards' || setup === 'both', setup === 'powers' || setup === 'both', setup === 'powers' || setup === 'both']);
     expect(over(undo, end), name).toBe(false);
-    if (hand.h && l.form === 'compact') expect(over(rival, cards), name).toBe(false); // his name ends where his cards begin
-    if (l.form === 'compact' && setup === 'powers') expect([t.power, guide].some(disc => over(disc, t.first)), `${name}: the first words stand under the discs`).toBe(false);
-    expect(t.first.h, `${name}: room for the first words`).toBeGreaterThanOrEqual(44);
-    for (const box of [undo, end]) expect(inside(box, wait), name).toBe(true);
-    for (const box of [menu, guide, undo, end]) expect(Math.min(box.w, box.h), `${name}: ${JSON.stringify(box)}`).toBeGreaterThanOrEqual(44);
-    if (l.kind === 'rail') for (const [part, box] of mine) expect(box.x, `${name}: ${part}`).toBeGreaterThanOrEqual(l.boardX + l.board);
-    else {
-      // A tablet board is drawn a twelfth shorter than its box: it lies in perspective.
-      const wood = l.boardY + l.board * (w >= 576 ? 11 / 12 : 1);
-      expect(t.top, name).toBeGreaterThanOrEqual(wood);
-      for (const [part, box] of mine) expect(box.y, `${name}: ${part}`).toBeGreaterThanOrEqual(t.top);
-      expect(menu.y + 44, name).toBeLessThanOrEqual(l.boardY);
-    }
+    for (const one of [undo, end]) expect(inside(one, wait), name).toBe(true);
+    for (const one of [menu, undo, end, ...power.h ? [power, medal] : []]) expect(Math.min(one.w, one.h), `${name}: ${JSON.stringify(one)}`).toBeGreaterThanOrEqual(44);
+    expect(rival.w, `${name}: his name`).toBeGreaterThanOrEqual(66);
+    expect(t.first.h, `${name}: room for the first words`).toBeGreaterThanOrEqual(90);
+    if (l.kind === 'rail') for (const [part, one] of parts) expect(one.x, `${name}: ${part}`).toBeGreaterThanOrEqual(l.boardX + l.board);
   }
 });
 
-it.each(matchSizes)('opens the log inside the window, and keeps it open where no hand needs the room, at %s by %s', (w, h) => {
+it.each(matchSizes)('opens the moves over your scroll and your cards, with room for two or more, at %s by %s', (w, h) => {
   for (const setup of setups) {
-    const { table } = gameLayout(w, h, setup, 2), t = table!;
-    expect(t.shut, setup).toBeGreaterThanOrEqual(38);
-    if (t.stands) expect(t.log.h, setup).toBeGreaterThanOrEqual(t.shut + 2 * t.row); // two moves or more
-    else {
-      expect(t.log.h, setup).toBe(t.shut);
-      expect(t.open, setup).toBeGreaterThanOrEqual(t.shut + 2 * t.row);
-      expect(t.log.y + t.open, setup).toBeLessThanOrEqual(h);
-    }
+    const { log, list, hand, wait, shut, open, row } = gameLayout(w, h, setup, 2).table!;
+    expect([shut, open], setup).toEqual([log.h, list.h]);
+    expect(shut, setup).toBeGreaterThanOrEqual(44);
+    expect(open, setup).toBeGreaterThanOrEqual(52 + 2 * row);
+    expect(list.y + list.h, setup).toBeLessThanOrEqual(wait.y); // the foot stays free
+    if (hand.h && list.y + list.h > hand.y) expect(list.y + list.h, setup).toBeGreaterThanOrEqual(hand.y + hand.h - 1); // no half of a card looks out
   }
 });
 
-it.each([[390, 844], [360, 640], [375, 553]])('leaves the wood at most a third of a phone at %s by %s', (w, h) => {
-  for (const setup of setups) expect((h - gameLayout(w, h, setup, 2).table!.top) / h, setup).toBeLessThanOrEqual(1 / 3);
+it('gives the board the width of the window, and the same board with and without powers or cards', () => {
+  for (const setup of setups) for (const line of [0, 22]) for (const timed of [false, true]) {
+    const board = (w: number, h: number) => Math.round(gameLayout(w, h, setup, 2, line, true, false, timed).board);
+    expect([board(718, 937), board(390, 844), board(1440, 900)]).toEqual([694, 386, 873]);
+  }
 });
 
-it('has no table in a puzzle', () => {
+it.each(matchSizes)('folds your cards inside their own band at %s by %s', (w, h) => {
+  for (const setup of setups) for (const fit of [1, 2]) {
+    const { hand, pile } = gameLayout(w, h, setup, fit).table!;
+    expect(pile, setup).toEqual({ ...hand, w: Math.min(160, hand.w) });
+    if (hand.h) expect(inside(pile, hand), setup).toBe(true);
+  }
+});
+
+it('gives the medal of a rival its place when only he has a power', () => {
+  for (const [w, h] of matchSizes) {
+    const plain = gameLayout(w, h, 'pieces', 2), l = gameLayout(w, h, 'pieces', 2, 0, true, false, false, 'powers');
+    expect([l.table!.medal.w, l.table!.power.w, l.board]).toEqual([44, 0, plain.board]);
+  }
+});
+
+it('has no table in a battle over one panel', () => {
   for (const [w, h] of matchSizes) expect(puzzle(w, h, 'both').table).toBeUndefined();
 });

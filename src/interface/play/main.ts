@@ -3873,7 +3873,7 @@ function placeWords() {
   if (!scroll) return;
   const waits = draft.length > 0 || !!draft.chain;
   const alone = !detail.querySelector('.play-narr-copy > :not(.play-headline), .online-status, .play-b');
-  const opens = !hand() && form !== 'wide' && !game.history.length && inspected == null && !shown && !!detail.querySelector('.play-goal');
+  const opens = !hand() && !game.history.length && inspected == null && !shown && !!detail.querySelector('.play-goal');
   // Home has the place of Undo while the other player thinks: one line stands beside it, more words stand over the scroll.
   // "Next game" takes the place of that line; his time still runs beside his name.
   const waiting = screen.hasAttribute('data-watching') && !scroll.looking && !ended;
@@ -4536,8 +4536,8 @@ function layout() {
   keepRow = keepRoom();
   const hasHistory = game.history.length > 0;
   // Only the rival has a power or cards: the player's own row is empty, and a short puzzle gives it to the board.
-  const setup = gauntletPrompt && !game.context.rules.kings[player] && !cards(player) ? 'pieces' : gameType(game.context.rules);
-  const l = gameLayout(screen.clientWidth, screen.clientHeight, setup, fit, keepRow, hasHistory, gauntletActive && !gauntletPrompt), changed = form !== l.form;
+  const theirs = gameType(game.context.rules), setup = gauntletPrompt && !game.context.rules.kings[player] && !cards(player) ? 'pieces' : theirs;
+  const l = gameLayout(screen.clientWidth, screen.clientHeight, setup, fit, keepRow, hasHistory, gauntletActive && !gauntletPrompt, !!clockNode, theirs), changed = form !== l.form;
   firstTurnY = l.table ? `${l.readerY}px` : undefined; // the table keeps its places when the first move is there
   form = l.form;
   Object.assign(screen.dataset, { layout: l.kind === 'rail' ? 'wide' : 'portrait', form: l.form, short: String(l.form === 'compact'), hasHistory: String(hasHistory) });
@@ -4548,12 +4548,17 @@ function layout() {
   screen.toggleAttribute('data-log', !!l.table);
   if (l.table) {
     const { top, open, stands, shut, row, ...boxes } = l.table;
+    if (gauntletPrompt) { // the goal of a puzzle has more room than your scroll: your king shows his whole crown over it, or he goes
+      if (boxes.paper.y - boxes.bust.y < 30) boxes.bust = { ...boxes.bust, w: 0, h: 0 };
+      boxes.log = boxes.paper;
+    }
     screen.toggleAttribute('data-stands', stands);
     for (const [part, box] of Object.entries(boxes)) for (const [side, value] of Object.entries(box)) screen.style.setProperty(`--t-${part}-${side}`, `${value}px`);
     for (const [name, value] of Object.entries({ open, top, shut, row })) screen.style.setProperty(`--t-${name}`, `${value}px`);
     scroll?.stand(stands);
     // A low window, or a hand: the paper of a puzzle has one line, and grows over the hand when it has more to say.
     screen.toggleAttribute('data-thin', boxes.log.h < 84);
+    screen.toggleAttribute('data-disc', boxes.power.w < 100); // no room for the name of your power
     screen.style.setProperty('--t-more', `${(boxes.hand.h ? boxes.hand.y + boxes.hand.h : boxes.wait.y + boxes.wait.h) - boxes.log.y}px`);
   }
   const readerRoom = l.form === 'compact' && cards(player) && !gauntletPrompt ? 44 + keepRow : l.reader;
@@ -4930,7 +4935,7 @@ function menuFor(state?: PeopleState) {
     onClose: () => closeMenu(),
     onHome: () => closeMenu(gauntletPrompt ? gauntletRun?.exit?.go ?? endGauntletAtHome : () => home(true)), homeLabel: gauntletRun?.exit?.label,
     showHome: !result && !screen.hasAttribute('data-watching'),
-    onGuide: ended ? () => closeMenu(openGameGuide) : undefined,
+    onGuide: ended || screen.hasAttribute('data-log') ? () => closeMenu(openGameGuide) : undefined, // the table has no button for it
     onNames: canShowNames() ? () => closeMenu(() => {
       selected = inspected = null;
       update(); names?.show();

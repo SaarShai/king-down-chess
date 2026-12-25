@@ -3,24 +3,18 @@
 @media (forced-colors: none) { :root:not(#_#_#_#_) {
   .play-game[data-log] {
     /* YOU */
-    & > .play-own > :is(.play-seat-ring, .play-player-name) { display: none; }
-    & > .play-own > .own-bust { position: absolute; z-index: -1; left: var(--t-bust-x); top: var(--t-bust-y); width: var(--t-bust-w); height: var(--t-bust-h); object-fit: contain; object-position: 50% 100%; pointer-events: none; }
+    & > .play-own > :is(.play-seat-ring, .play-player-name, .play-book) { display: none; } /* the Guide stands in the menu */
+    & > .play-own > .own-bust { position: absolute; z-index: -1; left: var(--t-bust-x); top: var(--t-bust-y); width: var(--t-bust-w); height: var(--t-bust-h); object-fit: cover; object-position: 50% 0; pointer-events: none; }
     & > .play-own > .play-power {
       position: absolute; left: var(--t-power-x); top: var(--t-power-y); width: var(--t-power-w); height: var(--t-power-h); min-width: 0; min-height: 0; max-width: none; margin: 0; padding: 0;
       display: flex; flex-direction: row; align-items: center; gap: 8px; pointer-events: auto; overflow: visible;
       & :is(.play-seat-ring, .play-power-coin) { flex: none; width: 44px; height: 44px; margin: 0; }
       & .play-power-copy { flex-direction: column; gap: 0; & small { text-align: left; } }
     }
-    &[data-form=compact] > .play-own > .play-power .play-power-copy { position: absolute; clip-path: inset(50%); }
-    & > .play-own > .play-book {
-      position: absolute; left: var(--t-guide-x); top: var(--t-guide-y); width: 44px; height: 44px; min-width: 0; padding: 0; margin: 0; display: grid; place-items: center; pointer-events: auto;
-      background: none; border: 0; border-radius: 50%; box-shadow: none; color: var(--cream); isolation: isolate; overflow: visible;
-      &::before { content: ''; position: absolute; z-index: -1; inset: 0; border: 0; border-image: none; background: var(--g-disc, url('./disc.webp') 50% / 100% 100% no-repeat); }
-      & .table-icon { width: 22px; height: 22px; margin: 0; } & [data-button-label] { position: absolute; clip-path: inset(50%); }
-    }
+    &[data-disc] > .play-own > .play-power .play-power-copy { position: absolute; clip-path: inset(50%); }
     & > .play-own > .play-hand {
       position: absolute; inset: auto; left: var(--t-hand-x); top: var(--t-hand-y); width: var(--t-hand-w); height: var(--t-hand-h); margin: 0; padding: 0; translate: none; opacity: 1; pointer-events: auto;
-      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, min(138px, (100% - 21px) / 4)); justify-content: start; gap: 7px;
+      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, calc((100% - 21px) / 4)); justify-content: start; gap: 7px;
       & > .play-card { --in: 0px; width: auto; max-width: none; height: 100%; max-height: none; margin: 0; align-self: stretch; font-size: 1rem; transform: none; transition: filter .25s; }
       & > .play-card[data-spent=true] { display: block; visibility: hidden; } /* a used card leaves its place empty: the others keep theirs */
       & > .play-card > img { height: min(72px, 100% - 31px); --pxk: 1; }
@@ -30,9 +24,9 @@
     /* While a move waits or the rival plays, the hand rests: no padlocks. */
     &:is([data-tray=seal], [data-tray=wait]) .play-own .play-card[data-not-now=true]:not([data-spent=true]) { & .play-card-unavailable { display: none; } & > img { filter: brightness(.7) saturate(.6); opacity: 1; } }
 
-    /* Your clock hangs on the edge of your wood, over Guide; its words stand at its left. */
-    &:not([data-form=compact][data-layout=wide]) > .play-clock { left: calc(var(--t-guide-x) + 44px - var(--clock-w)); right: auto; top: calc(var(--t-top) + 5px - var(--clock-h) / 2); & > .play-clock-cap { left: auto; right: calc(100% + 7px); white-space: nowrap; } }
-    &[data-form=compact][data-layout=portrait] > .play-clock { top: calc(var(--t-top) - var(--clock-h)); }
+    /* Your clock stands beside your king; its words stand at its right, or at its left where the scroll ends. */
+    & > .play-clock { --clock-w: var(--t-clock-w); --clock-h: var(--t-clock-h); left: var(--t-clock-x); right: auto; top: var(--t-clock-y); bottom: auto; }
+    &[data-form=compact][data-layout=portrait] > .play-clock > .play-clock-cap { left: auto; right: calc(100% + 7px); white-space: nowrap; }
 
     /* A short notice stands on your wood for its two seconds, never on the pieces. */
     & > .play-toast { left: calc(var(--t-log-x) + var(--t-log-w) / 2); top: var(--t-log-y); bottom: auto; max-width: var(--t-log-w); z-index: 10; }
@@ -58,7 +52,6 @@
     @media (max-width: 575px) { & > .play-reader:not([data-floating=true]):has(.play-narr-copy > .play-headline ~ :is(p, div)) .play-detail { max-height: none; } }
     @media (max-width: 575px) { &[data-form=tall] > .play-reader:not([data-floating=true]) { --say: min(.95rem, 16px); & .play-narr-copy:has(> .play-headline):has(> :is(p, div):not(.play-headline)) { gap: 0; & > * { margin-block: 0; } & :is(.play-title, .play-headline) { font-size: min(1.2rem, 21px); line-height: 1.1; } } } }
     @media (max-width: 370px) { &[data-form=tall] > .play-reader:not([data-floating=true]) { --say: min(.875rem, 14px); } }
-    &[data-words=turn] > .play-reader:not([data-floating=true]) { top: var(--t-end-y); height: var(--t-end-h); }
     &[data-words=end] > .play-reader:not([data-floating=true]) { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); & :is(.play-title, .play-headline) { font-size: min(1.15rem, 20px); } }
     &[data-words=none] > .play-reader:not([data-floating=true]) { visibility: hidden; }
     /* The first words of a match without cards take the wood until the first move, for the log is still empty. */
@@ -98,8 +91,8 @@
       & .play-cancel-armed { position: absolute; inset: auto; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); margin: 0; pointer-events: auto; font-size: min(1.1rem, 19px); }
     }
 
-    /* The open log lies over the hand, and in the past nothing on the table acts. */
-    &[data-scroll-open] > .play-own > .play-hand { visibility: hidden; }
+    /* The open moves lie over your cards and your power, and in the past nothing on the table acts. */
+    &[data-scroll-open]:not([data-form=wide]) > .play-own > :is(.play-hand, .play-power) { visibility: hidden; }
     &[data-looking] { & > .play-own > :is(.play-power, .play-hand) { filter: saturate(.35) brightness(.62); pointer-events: none; } & > .play-turn { visibility: hidden; & * { visibility: hidden; } } }
   }
   /* A phone on its side: a clock stands in the place of the hint. */

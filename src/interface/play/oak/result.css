@@ -9,6 +9,8 @@
     &:is([data-state=choice], [data-reading=result], [data-words=whole]) { & > .play-own > *, & > .play-turn * { visibility: hidden; } }
     &[data-words=whole] { & > .match-scroll { visibility: hidden; } & > .play-reader * { justify-content: center; text-align: center; margin-inline: auto; } }
     &:is([data-state=choice], [data-reading=result], [data-words=whole]) > .play-reader:not([data-floating=true]) { left: 8px; top: calc(var(--wood) + 14px); width: auto; right: 8px; bottom: 8px; height: auto; }
+    /* A phone without cards has less wood than the result needs: it rises over the frame of the board. */
+    @media (max-width: 575px) { &[data-form=tall]:is([data-state=choice], [data-reading=result], [data-words=whole]) { --wood: min(var(--t-top), calc(var(--usable-height, 100dvh) - 276px)); } }
     /* The wood has a fixed height, so large text grows only as far as the reason and Share still stand on it (table-result.css does it for the buttons). */
     & .play-result .crown-print { font-size: min(.94rem, 16px); & [data-button-label] { white-space: nowrap; } }
     @media (min-width: 370px) { & .play-result .play-result-body :is(.play-result-cause, .play-result-facts, .play-result-whatif) { font-size: min(1.09rem, 18px); } }

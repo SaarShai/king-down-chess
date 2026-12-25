@@ -1,6 +1,6 @@
 /**
  * The setup of a match on Home: the tiles Powers, Cards and Clock, and the plates of the two kings with their choices.
- * The rules stand in setup-rules.ts, so a switch changes only itself. home.ts puts the element on the page and keeps the choice.
+ * The rules stand in setup-rules.ts. They are still those of New game: Cards can change a king, and a king can turn Powers on. home.ts puts the element on the page and keeps the choice.
  * Names that home.css uses, in Oak and in Pixel: .home-setup holds .home-tile (data-tile=powers|cards|clock, data-on) and
  * .home-plate (data-seat=own|other); .home-choice is the page of a plate, with .home-done.
  */
