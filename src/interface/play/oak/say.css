@@ -54,6 +54,8 @@
     &[data-form=compact]:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true])[data-fit='1'] { & .play-narr-tools { top: calc(var(--rod) - 1px); } & .play-clip { height: 16px; &::after { inset: -14px -10px; } & .table-icon { width: 16px; height: 16px; } } } /* a low paper: the first line of the rule ends beside the film sign */
     &[data-form=compact]:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true]) { --rod: 6px; --say: min(1rem, 16px); --name: min(1.125rem, 18px); padding-inline: 10px;
       &[data-fit='1'] { --say: min(.875rem, 14px); --name: min(1rem, 16px); } &:is([data-fit='2'], [data-fit='3'], [data-fit='4']) { --say: min(.875rem, 14px); --name: var(--say); } }
+    /* The lowest phones on their side: your time stands beside the goal, and the hint has no place under them. */
+    @media (max-height: 360px) { &[data-form=compact][data-layout=wide] > .play-reader .play-narr-copy:has(> .turn-clock:not([hidden])) :is(.turn-clock-left, .play-goal) { display: none; } &[data-form=compact][data-layout=wide] > .play-reader .play-narr-copy:has(> .turn-clock:not([hidden])) :is(.play-headline, .play-title) { font-size: 14px; line-height: 1.1; } }
     /* The scroll keeps its paper under the words: only its line, its arrow and its gold go. */
     &[data-says=words] {
       /* inherit, not visible: a match that still loads waits hidden behind Home. */

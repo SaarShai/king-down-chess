@@ -31,6 +31,8 @@
     /* Pixel: one size of plain letters in each window, in two lines where his cards and his power leave little room. */
     :root[data-gui=pixel] &:not([data-form=compact][data-layout=wide]) .play-opponent-group > strong > .play-opponent-name { font: 700 min(1.125rem, 18px)/1.05 var(--font-reading); letter-spacing: 0; text-transform: none; color: #fff3e0; }
     & .play-opponent-group > strong > .opponent-clock { margin: 0; font-size: min(1rem, 17px); line-height: 1; max-height: none; }
+    /* rival/seat.css takes his time away beside his power, but only when he sits: until then it pushed his name off a low screen. */
+    &[data-form=compact] .play-opponent-group:has(> .play-power) > strong > .opponent-clock { display: none; }
     /* A Bot's level stands in the menu, not under its name; an exercise shows its number there. The time of a friend always stands there. */
     &:not([data-online], [data-puzzle]) .play-opponent-group > strong > .opponent-clock, &:not([data-online]) .play-opponent-group:has(> :is(.play-power, .play-rival-cards)) > strong > .opponent-clock { display: none; }
     /* On a larger window his scroll hangs close under a friend's name: the time stands beside the name, on one line. */
