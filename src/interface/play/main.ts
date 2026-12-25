@@ -3303,6 +3303,7 @@ function update() {
   for (const { card, x } of cardPositions) {
     if (card.dataset.spent === 'true' || !x) continue;
     const gap = x - card.getBoundingClientRect().left;
+    if (gap) card.style.translate = `${gap}px`; // the first place at once: the first step of the tween comes a frame later
     if (gap) tween(300, t => { card.style.translate = `${gap * (1 - t)}px`; }, { curve: ease.EASE, done: () => { card.style.translate = ''; } });
   }
   if (rivalGroup) {
@@ -3951,7 +3952,7 @@ function readerModel(looking?: number): ReaderModel {
       const task = gauntletRun?.task?.() ?? puzzleTask(), side = youPlay(), ask = task.ask ?? task.more;
       if (ask || task.line !== side) m.state = '';
       if (!ask && task.line !== side) m.title = side;
-      m.secondary = check.mine ? [line('play-check', 'Your King is in check.')] : ask ? [line('play-instruction', ask)] : [];
+      m.secondary = check.mine && !task.line?.includes('in check') ? [line('play-check', 'Your King is in check.')] : ask ? [line('play-instruction', ask)] : [];
     } else if (reply) {
       if (check.mine && scroll) m.secondary = checks;
       else if (check.mine) {

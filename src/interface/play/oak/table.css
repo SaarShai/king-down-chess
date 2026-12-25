@@ -64,8 +64,9 @@
     }
     & > .play-own > .play-hand {
       position: absolute; inset: auto; left: var(--t-hand-x); top: var(--t-hand-y); width: var(--t-hand-w); height: var(--t-hand-h); margin: 0; padding: 0; translate: none; opacity: 1; pointer-events: auto;
-      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, min(138px, (100% - 21px) / 4)); /* a used card leaves the others as they are */ justify-content: start; gap: 7px;
+      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, min(138px, (100% - 21px) / 4)); justify-content: start; gap: 7px;
       & > .play-card { --in: 0px; width: auto; max-width: none; height: 100%; max-height: none; margin: 0; align-self: stretch; font-size: 1rem; transform: none; transition: filter .25s; }
+      & > .play-card[data-spent=true] { display: block; visibility: hidden; } /* a used card leaves its place empty: the others keep theirs */
       & > .play-card > img { height: min(72px, 100% - 31px); --pxk: 1; }
       & > .play-card [data-button-label] { min-height: 24px; bottom: 2px; }
       & > .play-card[aria-pressed=true] { transform: translateY(calc(var(--arm-progress, 1) * -6px)); }
@@ -88,6 +89,7 @@
       & .play-narrator { justify-content: center; } & .play-narr-copy { flex: 1 1 auto; min-width: 0; text-align: center; &:has(> .play-goal) { container-type: normal; } }
       & :is(.play-title, .play-headline) { font-size: min(1.4rem, 25px); line-height: 1.15; color: #ffe7a8; }
       --say: min(1.05rem, 19px); & .play-narr-copy > :is(p, div):not(.play-headline) { font-size: var(--say); line-height: 1.15; }
+      & .play-narr-copy > .play-step { color: #ffe7a8; font-weight: 700; } /* what to choose now */
       & .play-narrator :is(.play-check, .play-notice) { color: #ffe7a8; background: none; padding: 0; margin-inline: auto; }
       & .play-narr-copy:has(> :is(.learn-short, .play-notice)):has(> .play-headline) { display: block; text-align: left; & > * { display: inline; text-align: left; margin-inline: 0; } & > .learn-owner { display: none; } & > .play-headline { font-size: var(--say); margin-inline-end: .4em; } } /* the name leads its rule from the left, in one paragraph */
     }

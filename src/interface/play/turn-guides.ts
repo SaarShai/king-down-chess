@@ -16,13 +16,13 @@ export interface Guides {
   outcomes?: Outcome[];
 }
 
-function outcomesOf(pos: Position, options: readonly Move[], bites: readonly number[]): Outcome[] {
+function outcomesOf(pos: Position, options: readonly Move[], bites: readonly number[], staged = false): Outcome[] {
   const out = new Map<string, Outcome>();
   const add = (o: Outcome) => { const key = `${o.kind}:${o.kind === 'bite' ? '' : o.from}:${o.to}`, seen = out.get(key); if (!seen || (o.n ?? 0) < (seen.n ?? 0)) out.set(key, o); };
   for (const m of options) {
     const type = typeOf(pos.board[m.from]);
     if (m.shove) add({ kind: 'push', from: m.shove.from, to: m.shove.to });
-    else if (m.swap && !m.power) add({ kind: 'swap', from: m.from, to: m.to });
+    else if (m.swap && (staged || !m.power)) add({ kind: 'swap', from: m.from, to: m.to });
     else if (type === A && m.from === m.to && m.captures.length) add({ kind: 'shot', from: m.from, to: m.captures[0] });
     else if (type === S && m.captures.length) m.captures.forEach((to, i) => { if (i === bites.length + 1) add({ kind: 'bite', from: m.from, to, n: i + 1 }); });
   }
@@ -58,7 +58,7 @@ export function turnGuides(pos: Position, source: number | null, options: readon
     if (move.castle) routes.push([move.castle.from, move.castle.to]);
   }
   const outcomes = actors ? [] : outcomesOf(pos, options, bites);
-  for (const { before, move } of staged) for (const o of outcomesOf(before, [move], [])) if (o.kind === 'shot' || o.kind === 'swap') outcomes.push({ ...o, staged: true });
+  for (const { before, move } of staged) for (const o of outcomesOf(before, [move], [], true)) if (o.kind === 'shot' || o.kind === 'swap') outcomes.push({ ...o, staged: true });
   return { squares, routes, ...outcomes.length && { outcomes } };
 }
 
@@ -230,7 +230,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
       art.append(mark);
       stroke([between(a, b, .36), between(a, b, .92)], [head(between(a, b, .92), a, unit * .19)], 'guide-push');
     } else if (o.kind === 'swap') {
-      const from = between(a, b, .28), to = between(a, b, .82);
+      const length = Math.hypot(b.x - a.x, b.y - a.y) || 1, from = between(a, b, Math.min(.28, unit * .36 / length)), to = between(a, b, 1 - Math.min(.18, unit * .3 / length));
       stroke([from, to], [head(from, to, unit * .13), head(to, from, unit * .13)], gold || 'guide-push');
     } else {
       // The next bites already wear capture corners. One step further, a small quiet dot hints at what may follow; no numbers.
