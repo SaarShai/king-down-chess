@@ -366,14 +366,8 @@ for (const channel of ['webkit', 'chromium']) {
       await focusIs(guideButton);
       assert(await sameBoard());
       assert.equal(new URL(page.url()).hash, '#game');
-      await openMenu();
-      await button(menu(page), 'Move history').click();
-      const history = page.locator('dialog.history-dialog[open]');
-      await oneDialog(page, history);
-      assert.equal(await history.locator('.play-history-turn').count(), 2);
-      await button(history, 'Close moves').click();
-      await noDialog(page);
-      await focusIs(menuButton);
+      // The moves stand on the scroll of the match: the Menu has no list of its own.
+      assert.equal(await page.locator('.match-scroll .scroll-move').count(), 2);
       const resign = async () => {
         await openMenu();
         await button(menu(page), 'Resign').click();
