@@ -65,6 +65,7 @@ import { button, closeX, confirmDialog, errorState, liveRegion, setButtonState, 
 import { turnControls } from '../ui/turn-controls';
 import type { Board, Move, Pace, Position } from '../board-api';
 import { hitTwice, type PreparePieceDrag } from '../../render/tap';
+import { earlyPress } from './early-press';
 import { Game, Engine } from '../../game';
 import { inApp } from '../../platform';
 import { gameJSON, readSave } from '../../screen/save';
@@ -1680,7 +1681,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     while (i > 0 && h[i - 1].pos.turn === side) i--;
     if (h.length) { last = turnText(i, side === cpu()); lastActions = turnActions(i); }
     replySteps = lastReplySteps(game, cpu());
-    if (draft.steps.length) lastActions = [...draft.steps];
+    if (draft.length) lastActions = [...draft.steps, ...(draft.previewMove ? [{ before: draft.now, move: draft.previewMove }] : [])];
+    if (draft.previewMove) selected = draft.previewMove.from;
   }
   const practice = gauntletPrompt ? shell.route.practice : undefined;
   const inLearn = !!gauntletPrompt && (practice === 'learn' || (!practice && learnLink() && !puzzleLink()));
@@ -2526,7 +2528,8 @@ function afterStage(before: Position, move: Move) {
     if (!onlineActive && action && boardHost.dataset.engine === 'papercraft' && !keyed && replyMotion() && pieceView !== 'symbols'
       && (move.captures.length || boardStyle === 'paper' && decreeOf(move))) {
       board?.mark({ rings: [], paths: [], steps: [] });
-      afterStrikeFrame(boardBox, () => { if (playingAction === action && staged) panel(); });
+      const caught = earlyPress(screen);
+      afterStrikeFrame(boardBox, () => { if (playingAction === action && staged) panel(); caught(); });
     } else panel();
   });
 }
@@ -2619,6 +2622,7 @@ function newCheck(before: Position, after: Position) {
 }
 function undo(focused = false) {
   if (!draft.length || thinking || ended || saveBlocked()) return;
+  hits(-1);
   const before = draft.position, chain = draft.previewMove;
   const move = chain ? { ...chain, from: chain.captures.at(-2) ?? chain.from } : draft.steps.at(-1)?.move;
   gameHelp?.close();

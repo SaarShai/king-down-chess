@@ -101,4 +101,6 @@ it('a second hit on the same square within a third of a second does not count; a
   now = 200; expect(again(12)).toBe(true);
   now = 300; expect(again(20)).toBe(false);
   now = 700; expect(again(20)).toBe(false);
+  // Undo between two quick taps on one square: the second tap is the same move again.
+  now = 800; again(-1); now = 900; expect(again(20)).toBe(false);
 });

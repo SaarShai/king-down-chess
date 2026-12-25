@@ -156,7 +156,7 @@ it.each(['symbols', 'figures'])('updates the turn panel after a capture on the P
   let panel = 0, land = () => {};
   const { at, move } = match('4k3/8/8/8/3p4/1N6/8/4K3 w - - 0 9', { known: {
     pieceView, boardHost: { dataset: { engine: 'papercraft' } }, boardStyle: 'paper', update: () => { panel = at.draft.length; },
-    afterStrikeFrame: (_: unknown, paint: () => void) => { frames.push(paint); },
+    afterStrikeFrame: (_: unknown, paint: () => void) => { frames.push(paint); }, earlyPress: () => () => {}, hits: () => false,
     // Figures travel to the capture. Symbols have no travel, so their play ends at once.
     board: { setPosition() {}, skip() {}, mark() {}, play: () => pieceView === 'symbols' ? Promise.resolve() : new Promise<void>(done => { land = done; }) },
   } });

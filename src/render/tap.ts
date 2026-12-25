@@ -9,7 +9,7 @@ const SLIP = 24;
 const slipped = (down: Press, e: Press): boolean =>
   down.pointerType !== 'mouse' && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) <= SLIP;
 
-/** The second hit of a shaking finger: the same square again in less time than a person needs to change his mind. */
+/** The second hit of a shaking finger: the same square again in less time than a person needs to change his mind. A press on Undo between the two (-1) makes the second one a new tap. */
 export function hitTwice(now: () => number = () => performance.now()): (square: number) => boolean {
   let last = -1, at = -Infinity;
   return square => {
