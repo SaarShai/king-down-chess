@@ -43,7 +43,7 @@ export const powerLines: Partial<Record<CardName, string>> = {
   Strike: 'Move any piece but a pawn or king like a queen; no capture.', Haste: 'Move one piece up to twice; neither move captures.',
   Flight: 'Move any piece but the king to an empty square in your half.', Sacrifice: 'Turn one of your pawns into a piece you lost (not a Guard).',
   March: 'Pawns can move 2 squares from any rank; both must be empty.', Leap: 'Jump a Rook, Bishop or Queen over your own pawns.',
-  HolyLight: 'No pawn checks your king. Pieces on its 4 sides cannot be captured.', Mercy: 'King moves 1–2. Captures: pawn, Guard. Only pawns capture neighbours.',
+  HolyLight: 'No pawn checks your king. Pieces on its 4 sides cannot be captured.', Mercy: 'Only pawns can capture pieces beside your King.',
   DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back if clear.', Darkness: 'King moves 1–2. Pawns also step diagonally; capture only straight.',
   Salvation: 'Return a lost piece (not a pawn or Guard) to your first row.', MirrorB: 'Copy another card in your hand; that card stays.',
   Firewall: 'No enemy capture next turn; pushes and checkmate still work.', EarthQuake: 'Push pieces away. Kings and pieces with no room stay.',
@@ -372,7 +372,7 @@ const actionCue: Partial<Record<CardName, string>> = {
   Leap: 'Choose a Rook, Bishop or Queen to jump.',
   Salvation: 'Choose where a lost piece returns.',
   MirrorB: 'Copy a card. Keep the original.',
-  Firewall: 'Tap your King. Then make your move.',
+  Firewall: 'No enemy captures next turn. Tap your King.',
   EarthQuake: 'Push pieces away from the target.',
   Burn: 'Tap your piece that will capture.',
   FireStarter: 'Choose a piece to attack the enemy’s first row.',
@@ -408,7 +408,7 @@ export const opponentLines: Partial<Record<PowerName, string>> = {
   Strike: 'Bot can move any piece but a pawn or king like a queen; no capture.', Haste: 'Bot can move one piece up to twice; neither move captures.',
   Flight: 'Bot can move any piece but the king to an empty square in its half.', Sacrifice: 'Bot can turn one of its pawns into a piece it lost (not a Guard).',
   March: 'Bot’s pawns can move 2 squares from any rank; both must be empty.', Leap: 'Bot can jump a Rook, Bishop or Queen over its own pawns.',
-  HolyLight: 'No pawn checks Bot’s king. Pieces on its 4 sides cannot be captured.', Mercy: 'Bot’s king moves 1–2. Captures: pawn, Guard. Only pawns capture neighbours.',
+  HolyLight: 'No pawn checks Bot’s king. Pieces on its 4 sides cannot be captured.', Mercy: 'Only pawns can capture pieces beside Bot’s King.',
   DeathTouch: 'Bot’s king captures without moving: 1 away, or 2 ahead or back if clear.', Darkness: 'Bot’s king moves 1–2. Its pawns also step diagonally; capture only straight.',
 } satisfies Record<PowerName, string>;
 /** A short label for one choice of several actions at one square. */

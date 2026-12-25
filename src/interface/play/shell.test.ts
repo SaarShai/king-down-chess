@@ -106,7 +106,7 @@ it('uses short lines from the copy table', () => {
     Strike: 'Move any piece but a pawn or king like a queen; no capture.', Haste: 'Move one piece up to twice; neither move captures.',
     Flight: 'Move any piece but the king to an empty square in your half.', Sacrifice: 'Turn one of your pawns into a piece you lost (not a Guard).',
     March: 'Pawns can move 2 squares from any rank; both must be empty.', Leap: 'Jump a Rook, Bishop or Queen over your own pawns.',
-    HolyLight: 'No pawn checks your king. Pieces on its 4 sides cannot be captured.', Mercy: 'King moves 1–2. Captures: pawn, Guard. Only pawns capture neighbours.',
+    HolyLight: 'No pawn checks your king. Pieces on its 4 sides cannot be captured.', Mercy: 'Only pawns can capture pieces beside your King.',
     DeathTouch: 'King captures without moving: 1 away, or 2 ahead or back if clear.', Darkness: 'King moves 1–2. Pawns also step diagonally; capture only straight.',
     Salvation: 'Return a lost piece (not a pawn or Guard) to your first row.', MirrorB: 'Copy another card in your hand; that card stays.',
     Firewall: 'No enemy capture next turn; pushes and checkmate still work.', EarthQuake: 'Push pieces away. Kings and pieces with no room stay.',

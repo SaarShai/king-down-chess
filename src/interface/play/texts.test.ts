@@ -283,7 +283,7 @@ it('says "their" in a puzzle, where no king has a name', () => {
   expect(theirWords('Check: Bot’s Queen on d3 attacks your King on b3.')).toBe('Check: their Queen on d3 attacks your King on b3.');
   expect(theirWords('Your Pawn moves. Bot’s Rook captures.')).toBe('Your Pawn moves. Their Rook captures.');
   expect(theirWords('It looked safe, but Bot had a card for it.')).toBe('It looked safe, but the rival had a card for it.');
-  for (const line of Object.values(opponentLines)) expect(theirWords(line)).toMatch(/^(The rival|Their|No pawn checks their king)\b/);
+  for (const line of Object.values(opponentLines)) expect(theirWords(line)).toMatch(/^(The rival|Their|No pawn checks their king|Only pawns can capture pieces beside their King)\b/);
 });
 
 it('names the king across the board in every line of a match', () => {
@@ -293,6 +293,6 @@ it('names the king across the board in every line of a match', () => {
   expect(say('It looked safe, but Bot had a card for it.')).toBe('It looked safe, but the Shadow King had a card for it.');
   expect(say('Your Pawn moves. Bot then had a forced checkmate.')).toBe('Your Pawn moves. The Shadow King then had a forced checkmate.');
   expect(say('Check: your Rook on a8 attacks Bot’s King on h8.')).toBe('Check: your Rook on a8 attacks the Shadow King on h8.');
-  expect(say(opponentLines.Mercy!)).toMatch(/^The Shadow King moves 1–2\./);
+  expect(say(opponentLines.Mercy!)).toBe('Only pawns can capture pieces beside the Shadow King.');
   for (const line of Object.values(opponentLines)) expect(say(line)).not.toMatch(/\bBot\b|’s king|the the/i);
 });
