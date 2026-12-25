@@ -105,6 +105,7 @@ export const guestText = {
   otherBrowser: 'Do you play this game already? Open the link in the browser where you joined.',
   gameLimit: 'You have 3 games with no account. Finish one, or sign in to play more.',
   keep: 'Rejoin in this browser.', keepAction: 'Keep this game',
+  keepYours: (friends: readonly string[]) => friends.length > 1 ? `Keep your ${friends.length} games` : `Keep your game with ${friends[0]}`,
   saving: 'Saving your seat…', saved: 'Your seat is saved to your account.',
   ownGame: 'This account plays the other side of this game. Sign in with another account to keep it.',
   claimed: 'This seat is saved to another account.', expired: 'This guest seat has expired.',

@@ -17,7 +17,7 @@ import { clearDeletedAccount, deletedAccountKey } from '../../../account/local';
 import { peopleController, type PeopleController, type PeopleState } from '../controller';
 import { ObsoleteAction, peopleServer, type InviteKey, type PeopleServer } from '../server';
 import { bindSeatKing, preferredKing, seatKingKey } from '../seat-king';
-import { waitingGames } from './games';
+import { personGame, waitingGames } from './games';
 import { receiptKey, parseReceipt } from '../receipt';
 import { guestGames } from '../guest-games';
 import { guestSeats, visitStorage, type GuestSeat } from '../guest-seat';
@@ -443,7 +443,8 @@ export function onlineHost(options: HostOptions) {
    *  stay beside the account's matches until the player keeps them, because somebody else can sign in on the same device. */
   const guestHome = () => { const seat = app ? null : seats.read(); return seat ? guestRows.views(seat.id) : []; };
   /** One row for each match. A match that the account holds too shows as the account's. */
-  const homeViews = () => { const guest = guestHome().filter(row => !views.some(view => view.game_id === row.game_id)); return guest.length ? [...views, ...guest] : views; };
+  const apart = () => guestHome().filter(row => !views.some(view => view.game_id === row.game_id));
+  const homeViews = () => { const guest = apart(); return guest.length ? [...views, ...guest] : views; };
   let readingGuest: Promise<void> | undefined;
   const readGuestHome = (poll: boolean) => readingGuest ??= (async () => {
     const seat = app ? null : seats.read();
@@ -727,6 +728,8 @@ export function onlineHost(options: HostOptions) {
     get guestGame() { return guestPlay ? controller?.gameId : undefined; },
     /** This browser holds a guest seat key (website only). */
     get guestSeat() { return !app && !!seats.read(); },
+    /** Who this browser's guest plays with, while somebody is signed in who does not have these games yet. */
+    get unkept() { return session ? apart().map(view => personGame(view).name) : []; },
     /** The server refused this browser's key (claimed by an account or expired), and that seat held this game. */
     seatLost(gameId: string) { return !app && seats.lost(gameId); },
     /** This browser's live guest seat holds this game. */

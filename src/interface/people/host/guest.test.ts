@@ -229,6 +229,19 @@ it('a sign-in on Home keeps the guest\'s match there: it opens with the seat of 
   expect(t.calls.every(call => !(call.seat && call.auth))).toBe(true);
 });
 
+it('names the games to keep after a sign-in, and one claim moves them', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  await service.handle('carol', { handle: 'carol' });
+  const { host: home, rows } = await comeBack(t);
+  expect(home.unkept).toEqual([]); // Nobody is signed in: there is no account to keep them in.
+  await t.signIn(home, 'carol'); await home.refresh();
+  expect(home.unkept).toEqual(['alice']);
+  expect(await home.claimSeat()).toMatchObject({ ok: true, games: [id] }); await home.refresh();
+  expect(home.unkept).toEqual([]);
+  expect(rows()).toMatchObject([{ id, mine: true, status: 'Your turn' }]);
+});
+
 it('a match that the account holds too stands on Home once', async () => {
   const { t, host, id } = await playedAsGuest();
   host.stopGame();

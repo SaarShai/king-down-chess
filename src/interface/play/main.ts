@@ -808,6 +808,11 @@ function claimShown(outcome: ClaimOutcome) {
   if (outcome.ok ? outcome.game === id : !card && (outcome.code === 'SEAT_CLAIMED' || outcome.code === 'SEAT_INVALID')) void openOnline(id);
   else if (board) update();
 }
+/** From Settings: the games that somebody played here as a guest move to the account that is signed in now. */
+function keepSeat(host: OnlineHost, source: HTMLElement) {
+  const sheet = peopleSheet(source);
+  claimSeat(host, sheet, outcome => { sheet.close(); claimShown(outcome); void host.refresh(); });
+}
 /** "Keep this game" and the guest sign-in state: sign in, then claim the seat (or open the game again with no seat). */
 function keepGame(source: HTMLElement) {
   void loadPeople().then(host => {
@@ -4927,7 +4932,9 @@ function buildAccountSection() {
   section.append(el('h3', '', 'Account'));
   if (host && me && peopleStatus !== 'failed') {
     const name = me.handle ?? host.user?.name ?? 'Player';
+    const friends = host.unkept;
     section.append(profilePortrait(name, host.user?.avatar), el('p', '', name),
+      ...(friends.length ? [button(guestText.keepYours(friends), { kind: 'main', onPress: () => fromSettings(source => keepSeat(host, source)) })] : []),
       button('Sign out', { onPress: () => { void host.signOut().catch(() => announce('Sign-out cannot finish. Try again.')); } }),
       button('Blocked players', { onPress: () => fromSettings(source => openPeopleLayer(onClose => blockedPlayers(host.safety, source, onClose))) }),
       button('Delete account', { kind: 'danger', onPress: () => fromSettings(source => openPeopleLayer(onClose => deleteAccount(source, host.deletion, onClose))) }));
