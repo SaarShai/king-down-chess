@@ -6,7 +6,8 @@
 import { onDrama, type DramaEvents } from '../play/drama';
 import { pieceArt } from '../play/piece-art';
 import { glint } from './crown';
-import { held, onTouch, pixel, poses, second, settle, still, unit, whole, type Pose } from './play';
+import { living } from '../../render/pixel/cast/switch';
+import { fast, held, onTouch, pixel, poses, second, settle, still, unit, whole, type Pose } from './play';
 import { STEP } from './times';
 import './kings.css';
 
@@ -22,6 +23,10 @@ export function facePath(dx: number, dy: number, FLY = 7): Pose[] {
     return i === FLY - 1 ? { x: 0, y: 0 } : { x: Math.round(dx * left), y: Math.round(top * left - 10 * Math.sin(Math.PI * k)) };
   })];
 }
+/** Two living figures meet: the coin waits until the captured one goes down, so that his face is seen. */
+export const FALLS = 460;
+/** Where the coin leaves its square: over the head, or where the living figure lies. */
+const HEAD = living ? .62 : .3;
 /** Behind the king it falls out of sight. */
 export const DROP: readonly Pose[] = [{ y: 4 }, { y: 11 }];
 /** He has it: the crown jumps off his head and lands. `room` is what the crown has above it. */
@@ -170,9 +175,9 @@ const roomOver = ({ bust }: King) => Math.floor(Math.max(0, bust.getBoundingClie
 interface Point { x: number; y: number }
 /** The middle of a part, or the place at `deep` of its height. */
 const spot = (part: Element, deep = .5): Point => { const { left, top, width, height } = part.getBoundingClientRect(); return { x: left + width / 2, y: top + height * deep }; };
-interface Flight { back?: boolean; wide?: number; high?: number; beats?: number; /** It stands so long before it flies. */ lead?: number; /** It goes out on its square and does not fall behind a king. */ ends?: boolean }
+interface Flight { back?: boolean; wide?: number; high?: number; beats?: number; /** It stands so long before it flies. */ lead?: number; /** It goes out on its square and does not fall behind a king. */ ends?: boolean; /** So many ms nothing of it is seen. */ wait?: number }
 /** Something small flies over the board: the coin of a captured piece to the king and down behind him, a medal to its square, a crown. */
-function fly(from: Point, to: Point, face: HTMLElement, arrive: (arrived: boolean) => void, { back = false, wide = COIN, high = wide, beats, lead = 0, ends = back }: Flight = {}): void {
+function fly(from: Point, to: Point, face: HTMLElement, arrive: (arrived: boolean) => void, { back = false, wide = COIN, high = wide, beats, lead = 0, ends = back, wait = 0 }: Flight = {}): void {
   const box = table!.getBoundingClientRect(), u = unit(), goes = begin();
   const x = whole(to.x - box.left), y = whole(to.y - box.top);
   const way = facePath(Math.round((from.x - box.left - x) / u), Math.round((from.y - box.top - y) / u), beats);
@@ -180,15 +185,16 @@ function fly(from: Point, to: Point, face: HTMLElement, arrive: (arrived: boolea
   const path = back ? way.slice(1).reverse().filter((_, i) => i % 2 === 1) : [...Array.from({ length: lead }, () => ({ ...way[0], y: way[0].y! + 4 })), ...way];
   const node = part('motion-spoil'), sparks = [part('motion-spark'), part('motion-spark')];
   node.append(face);
-  const put = (thing: HTMLElement, w: number, h = w) => Object.assign(thing.style, { left: `${x - w / 2 * u}px`, top: `${y - h / 2 * u}px`, width: `${w * u}px`, height: `${h * u}px` });
+  const later = wait ? { delay: wait, rest: true } : {}, shown = (list: readonly Pose[]) => list.map(pose => ({ ...pose, seen: true }));
+  const put = (thing: HTMLElement, w: number, h = w) => Object.assign(thing.style, { left: `${x - w / 2 * u}px`, top: `${y - h / 2 * u}px`, width: `${w * u}px`, height: `${h * u}px`, visibility: wait ? 'hidden' : '' });
   put(node, wide, high);
   for (const spark of sparks) put(spark, 2);
   for (const thing of [...sparks, node]) { nodes.add(thing); table!.append(thing); }
   const gone = (thing: HTMLElement) => { thing.remove(); nodes.delete(thing); };
-  sparks.forEach((spark, i) => poses(spark, path.map((_, at) => { const { x = 0, y = 0 } = path[Math.max(0, at - 1 - i)]; return { x: x + (i ? -3 : 2), y: y + 2 + i }; }), { beat: STEP, done: () => gone(spark) }));
-  poses(node, path, { beat: STEP, done: (arrived = true) => {
+  sparks.forEach((spark, i) => poses(spark, shown(path.map((_, at) => { const { x = 0, y = 0 } = path[Math.max(0, at - 1 - i)]; return { x: x + (i ? -3 : 2), y: y + 2 + i }; })), { beat: STEP, ...later, done: () => gone(spark) }));
+  poses(node, shown(path), { beat: STEP, ...later, done: (arrived = true) => {
     if (!goes()) { gone(node); return; }
-    if (!ends) { const falls = begin(); poses(node, DROP.map(({ y = 0 }) => ({ y: Math.round(y * high / COIN) })), { beat: STEP, done: () => { falls(); gone(node); } }); }
+    if (!ends) { const falls = begin(); poses(node, shown(DROP.map(({ y = 0 }) => ({ y: Math.round(y * high / COIN) }))), { beat: STEP, done: () => { falls(); gone(node); } }); }
     else gone(node);
     arrive(arrived);
   } });
@@ -205,7 +211,7 @@ function struck({ by, yours, captured }: DramaEvents['contact']): void {
   const goal = winner?.bust ?? table.querySelector<HTMLElement>(yours ? '.match-scroll' : '.foe-scroll'), coin = coins.get(coinKey(captured));
   if (!goal?.offsetWidth || !square || !coin) { prepareCoin(captured); if (winner) act(winner, 'answer', answerActs(roomOver(winner))); return; }
   if (winner) { winner.due++; acting.add(winner); }
-  fly(spot(square, .3), spot(goal), coinFace(coin), () => { if (!winner) return; winner.due = Math.max(0, winner.due - 1); if (winner.bust.isConnected) act(winner, 'answer', answerActs(roomOver(winner))); });
+  fly(spot(square, HEAD), spot(goal), coinFace(coin), () => { if (!winner) return; winner.due = Math.max(0, winner.due - 1); if (winner.bust.isConnected) act(winner, 'answer', answerActs(roomOver(winner))); }, living ? { wait: FALLS * (fast() ? .5 : 1) } : {});
 }
 
 /** Undo draws the check of an earlier moment again: that is no new alarm. */
@@ -218,7 +224,7 @@ function returned({ yours, captured }: DramaEvents['undo']): void {
   if (!table?.isConnected || !pixel() || still() || !goal) return;
   for (const piece of captured) {
     const square = table.querySelector(`.play-square[data-square="${piece.square}"]`), coin = coins.get(coinKey(piece));
-    if (square && coin) fly(spot(square, .3), spot(goal), coinFace(coin), () => {}, { back: true });
+    if (square && coin) fly(spot(square, HEAD), spot(goal), coinFace(coin), () => {}, { back: true });
   }
 }
 

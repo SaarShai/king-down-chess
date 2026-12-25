@@ -14,6 +14,9 @@ import type { Board, BoardAction, MountOptions, Playback } from '../../interface
 import { pixelPowers, type Cover, type Dress } from './powers';
 import { sheetUrl, loadPixelArt, pixelSheet, type Sheet } from './PixelBoardSheet';
 import atlas from './atlas.json';
+import { living } from './cast/switch';
+import type { CastPlayer, CastPose } from './cast/clips';
+import type { FlatCast } from './cast/flat';
 
 const NAME: Record<number, string> = { [S]: 'beast', [Q]: 'queen', [L]: 'paladin', [M]: 'maester', [P]: 'pawn', [A]: 'archer', [O]: 'ogre', [N]: 'knight', [B]: 'bishop', [R]: 'rook', [G]: 'guard' };
 const FRAMES = atlas.frames as unknown as Record<string, [x: number, y: number, w: number, h: number, pivot: number, below?: number]>;
@@ -42,7 +45,7 @@ const INKS: Partial<Record<Look, readonly [Ink, Ink, Ink, Ink]>> = {
   teal: [[230, 255, 248], [122, 232, 208], [38, 166, 156], [16, 92, 100]], silver: [[255, 255, 255], [206, 222, 240], [140, 164, 204], [80, 98, 150]],
 };
 /** One figure on the board. x and y are screen squares (column, row from the top); lift and dx, dy are art pixels. */
-export interface Actor { code: number; x: number; y: number; dx: number; dy: number; lift: number; flip: boolean; look: Look; gone: number; hidden: boolean; frame?: string; crouch?: boolean; front?: boolean; /** art pixels under the floor */ sunk?: number; /** quarter turns in the air */ turn?: number }
+export interface Actor { code: number; x: number; y: number; dx: number; dy: number; lift: number; flip: boolean; look: Look; gone: number; hidden: boolean; frame?: string; crouch?: boolean; front?: boolean; /** art pixels under the floor */ sunk?: number; /** quarter turns in the air */ turn?: number; /** the drawing of a living figure, in place of `frame` */ pose?: CastPose; player?: CastPlayer; /** a taken figure that still falls, in this move */ falls?: number }
 /** The Archer and the Maester look to the left in their drawings, the others to the right or to the front. */
 const looksLeft = (code: number) => typeOf(code) === A || typeOf(code) === M;
 /** Turn a figure to the side it goes or strikes: -1 left, 1 right. */
@@ -71,6 +74,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   let art: Sheet | null = null, disposed = false, flipped = false, pace: Pace = 'normal', reduced = false, paused = false, coordinates = true;
   let rules = new GameRules(), position: Position | null = null, generation = 0, busy = false, skipped = false, releaseHold = () => {};
   let marks: PlainMarks = emptyMarks(), selected: number | null = null, symbols: ((piece: number) => HTMLImageElement) | undefined;
+  let cast: FlatCast | undefined; // the living figures (cast/flat.ts), when they are on
   let actors: Actor[] = [], sparks: Spark[] = [], props: Prop[] = [], ground: Spark[] = [], shake = { x: 0, y: 0 }, beat = 0, frame = 0, breathTimer = 0, dragGrid: HTMLElement | null = null, pointer: ReturnType<typeof listenBoardPointer> | undefined;
   const effects = new Map<number, { kind: 'frozen' | 'protected'; turns: number }>();
   let fallen: { square: number; code: number } | null = null; // the mated King lies until the position changes
@@ -123,10 +127,10 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   function figure(key: string, flip: boolean, look: Look, gone: number): { image: HTMLCanvasElement; pivot: number; below: number } {
     const id = `${key}:${flip}:${look}:${gone}`, hit = cache.get(id);
     if (hit) return hit;
-    const [sx, sy, w, h, pivot, below = 0] = FRAMES[key], small = document.createElement('canvas'); small.width = w; small.height = h;
+    const cut = key.startsWith('cast:') ? cast!.cut(key) : undefined, [sx, sy, w, h, pivot, below = 0] = cut?.frame ?? FRAMES[key], small = document.createElement('canvas'); small.width = w; small.height = h;
     const g = small.getContext('2d', { willReadFrequently: true })!;
     if (flip) { g.translate(w, 0); g.scale(-1, 1); }
-    g.drawImage(art!, sx, sy, w, h, 0, 0, w, h);
+    g.drawImage(cut?.image ?? art!, sx, sy, w, h, 0, 0, w, h);
     const inks = INKS[look];
     if (look === 'white' || inks || gone) {
       const data = g.getImageData(0, 0, w, h), d = data.data;
@@ -152,6 +156,11 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     if (a.hidden || a.gone >= 8) return;
     const [fx, fy] = footOf(a.x, a.y);
     if (symbols) { const image = symbols(a.code), s = .66 * T; if (image.complete && image.naturalWidth) { ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 1 - a.gone / 8; ctx.drawImage(image, fx - s / 2 + snap(a.dx), Math.round(Y0 + (a.y + .5) * T - s / 2) + snap(a.dy - a.lift), s, s); ctx.globalAlpha = 1; } return; }
+    if (a.pose && cast?.fits(nameOf(a.code), a.player)) { // every sheet looks to the right
+      const { cell, x, y, white, gone } = a.pose, left = a.flip !== looksLeft(a.code), broken = Math.floor(gone * 8); if (broken >= 8) return;
+      const { image, pivot, below } = figure(`cast:${nameOf(a.code)}:${armyOf(a.code)}:${cell}`, left, white ? 'white' : a.look === 'fallen' ? 'plain' : a.look, Math.max(broken, a.gone));
+      ctx.drawImage(image, fx + snap(Math.round(a.dx + (left ? -x : x))) - Math.round(pivot * Z), fy + snap(Math.round(a.dy - a.lift - y)) - image.height + Math.round(below * Z)); return;
+    }
     // Each figure breathes on its own beat, as in the approved army picture.
     const low = a.crouch ?? (calm() ? false : (beat + i * 3) % 4 > 1), base = `${nameOf(a.code)}-${armyOf(a.code)}-${low ? 1 : 0}`;
     const { image, pivot, below } = figure(a.frame ?? base, a.flip, a.look === 'fallen' ? 'plain' : a.look, a.gone);
@@ -199,7 +208,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
       else { block(sq, c - out, c + y, out - hole, 1, ink); block(sq, c + hole + 1, c + y, out - hole, 1, ink); }
     }
   }
-  const occupied = (sq: number) => !!position?.board[sq] || actors.some(a => !a.hidden && Math.round(a.x) === cell(sq).x && Math.round(a.y) === cell(sq).y);
+  const occupied = (sq: number) => !!position?.board[sq] || actors.some(a => !a.hidden && !a.falls && Math.round(a.x) === cell(sq).x && Math.round(a.y) === cell(sq).y);
   function dots(from: { x: number; y: number }, to: { x: number; y: number }, colour: string, until = 1): void {
     const [ax, ay] = [X0 + (from.x + .5) * T, Y0 + (from.y + .5) * T], [bx, by] = [X0 + (to.x + .5) * T, Y0 + (to.y + .5) * T], long = Math.hypot(bx - ax, by - ay), step = 12 * Z;
     for (let d = step; d < long * until - .35 * T; d += step) { const x = Math.round(ax + (bx - ax) * d / long), y = Math.round(ay + (by - ay) * d / long), s = snap(4); ctx.fillStyle = LINE; ctx.fillRect(x - s / 2 - snap(1), y - s / 2 - snap(1), s + 2 * snap(1), s + 2 * snap(1)); ctx.fillStyle = colour; ctx.fillRect(x - s / 2, y - s / 2, s, s); }
@@ -258,7 +267,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     ctx.drawImage(floor, 0, 0);
     drawMarks(false);
     for (const draw of ground) draw(ctx);
-    [...actors.map((a, i) => ({ front: !!a.front, y: a.y, draw: () => drawActor(a, i) })), ...props.map(prop => ({ front: !!prop.front, y: prop.y, draw: () => prop.draw(ctx) }))]
+    [...actors.map((a, i) => ({ front: !!a.front, y: a.y - (a.falls ? .01 : 0), draw: () => drawActor(a, i) })), ...props.map(prop => ({ front: !!prop.front, y: prop.y, draw: () => prop.draw(ctx) }))]
       .sort((p, q) => Number(p.front) - Number(q.front) || p.y - q.y).forEach(item => item.draw());
     drawMarks(true);
     for (const spark of sparks) spark(ctx);
@@ -266,10 +275,13 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   const wake = () => { if (!frame && !ticking && !disposed) frame = requestAnimationFrame(render); };
   function breathe(): void { clearInterval(breathTimer); breathTimer = window.setInterval(() => { if (document.hidden || paused || busy || calm() || symbols) return; beat = (beat + 1) % 4; wake(); }, BREATH_MS); }
   function rest(code: number, sq: number): Actor { const { x, y } = cell(sq); return { code, x, y, dx: 0, dy: 0, lift: 0, flip: false, look: 'plain', gone: 0, hidden: false }; }
+  /** The living figures of this position. With no movement on the board nothing is asked for. */
+  const sheets = () => { if (position && !calm()) cast?.ask([...position.board].filter(Boolean).map(nameOf)); };
   const lay = (a: Actor) => { a.look = 'fallen'; a.flip = a.x > 3; a.crouch = true; a.dx = 0; };
   function sync(): void {
-    sparks = []; props = []; ground = []; covers.clear(); gait = {}; if (cache.size > 400) cache.clear(); shake = { x: 0, y: 0 }; actors = [];
+    sparks = []; props = []; ground = []; covers.clear(); gait = {}; if (cache.size > 400) cache.clear(); shake = { x: 0, y: 0 }; actors = actors.filter(a => a.falls === generation && !a.hidden);
     if (!position) return;
+    sheets();
     if (art) measure(); // the page may have moved the board
     const held = shields();
     position.board.forEach((code, sq) => { if (code) { const a = rest(code, sq); for (const kind of held.get(sq) ?? []) { if (kind === 'freeze') { a.look = 'ice'; a.crouch = false; } cover(a, kind); } if (fallen?.square === sq && fallen.code === code) lay(a); actors.push(a); } });
@@ -329,12 +341,33 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
       steps.add(step); if (!ticking) { ticking = true; cancelAnimationFrame(frame); frame = 0; tickFrame = requestAnimationFrame(onFrame); }
     });
   }
+  // ---- the living figures: each movement has its own player, and the time of the move stays the one of today ----------
+  const alive = (a: Actor) => cast && !symbols && !calm() ? cast.player(nameOf(a.code)) : undefined;
+  /** Show a player's movement for as long as it is this figure's own. */
+  function live(a: Actor, player: CastPlayer, ms: number, own: number, more: (elapsed: number) => void = () => {}): Promise<boolean> {
+    let last = 0; a.player = player; a.pose = player.pose();
+    return run(ms, own, (_t, elapsed) => { if (a.player !== player) return; player.update(elapsed - last); last = elapsed; more(elapsed); a.pose = player.busy ? player.pose() : undefined; });
+  }
+  /** What is left of a movement plays beside the move. */
+  const settle = (a: Actor, player: CastPlayer, own: number) => { player.settle(); if (player.busy) void live(a, player, 1500, own); else a.pose = undefined; };
+  /** A taken figure falls in his own drawing. The move does not wait for his end. */
+  function drop(a: Actor, player: CastPlayer, own: number, dirX = 0): void {
+    const way = player.push('fall'); if (dirX && way) face(a, Math.sign(dirX) * way);
+    a.falls = own; a.look = 'plain'; a.dx = a.dy = 0; void live(a, player, 1000, own, () => { if (!player.falling) a.hidden = true; });
+  }
   /** Travel between two points in hops: one low hop for each square, or one high leap. */
-  function travel(a: Actor, to: { x: number; y: number }, own: number, leap: boolean, fast = 1): Promise<boolean> {
+  function travel(a: Actor, to: { x: number; y: number }, own: number, leap: boolean, fast = 1, act?: string): Promise<boolean> {
     const from = { x: a.x, y: a.y }, far = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)); if (far < .01) return Promise.resolve(true);
     if (Math.abs(to.x - from.x) > .05) face(a, to.x - from.x);
     const hops = leap ? 1 : Math.max(1, Math.round(far)), ms = (leap ? 300 + 40 * far : 130 + 95 * far) * fast * (gait.fast ?? 1); a.front = leap;
-    return run(calm() ? 160 : Math.min(ms, 620), own, t => {
+    const player = far > .3 ? alive(a) : undefined, ground = !leap || Math.round(far) <= 1, long = Math.min(ms, 620); a.player = player; a.pose = undefined;
+    let last = 0; if (act && player?.act(act, long)) return run(long, own, (t, elapsed) => { player.update(elapsed - last); last = elapsed; const u = ease(t); a.x = from.x + (to.x - from.x) * u; a.y = from.y + (to.y - from.y) * u; a.pose = t < 1 ? player.pose() : undefined; a.lift = Math.round(12 * Math.sin(Math.PI * u)); if (t === 1) { a.lift = 0; a.front = false; } });
+    return run(calm() ? 160 : long, own, t => {
+      const along = player?.walk(t, ground ? Math.max(1, Math.round(far)) : 1, long, ground, false, Math.abs(to.x - from.x) < .1);
+      if (along !== undefined) {
+        a.x = from.x + (to.x - from.x) * along; a.y = from.y + (to.y - from.y) * along; a.lift = ground ? 0 : Math.round(24 * 4 * along * (1 - along)); a.crouch = undefined; a.pose = player!.pose();
+        if (t === 1) { a.lift = 0; a.front = false; settle(a, player!, own); } return;
+      }
       const u = leap ? ease(t) : t < 1 ? clamp(t * 1.04) : 1; a.x = from.x + (to.x - from.x) * u; a.y = from.y + (to.y - from.y) * u;
       const hop = Math.abs(Math.sin(Math.PI * u * hops)); a.lift = calm() ? 0 : Math.round(hop * (leap ? 24 : gait.fast && gait.fast < .7 ? 2 : 5)); a.crouch = !calm() && hop < .3;
       if (t === 1) { a.lift = 0; a.front = false; }
@@ -354,6 +387,11 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   /** The contact: hold, flash, a small push, then the figure breaks into its pixels. */
   async function fell(victim: Actor, dir: { x: number; y: number }, own: number, up: number, shine: boolean): Promise<boolean> {
     const [x, y] = bodyPoint(victim, up); let r = 9; const spark: Spark = () => { star(x, y, r, GOLD); star(x, y, Math.max(1, r - 4), LIGHT); };
+    const player = alive(victim);
+    if (player?.fall(1.2)) {
+      if (shine) sparks.push(spark); drop(victim, player, own, dir.x);
+      const ok = await run(90, own, t => { r = t < .5 ? 9 : 6; }); sparks = sparks.filter(s => s !== spark); return ok && run(110, own, () => {});
+    }
     if (shine) sparks.push(spark); victim.look = 'white';
     if (!await run(90, own, t => { r = t < .5 ? 9 : 6; victim.dx = Math.round(dir.x * 5 * t); victim.dy = Math.round(dir.y * 3 * t); })) return false;
     sparks = sparks.filter(s => s !== spark); victim.look = 'plain'; victim.crouch = true;
@@ -364,9 +402,27 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     hooks?.onCaptureVictim?.(sq, nameOf(victim.code), armyOf(victim.code), heightOf(victim.code) / SQUARE * 112, element.getBoundingClientRect(), () => false);
     cue?.contact(hooks?.onCaptureContact?.(sq, !calm(), false) === true);
   }
+  /** A living blow: who strikes, where the other one stands (none: a shot), from which side, and which capture of the move it is. */
+  interface Blow { player: CastPlayer; to?: { x: number; y: number }; side: number; turn: number; push?: boolean }
+  const blowOf = (a: Actor, to: { x: number; y: number } | undefined, side: number, turn = 0, push = false): Blow | undefined => { const player = alive(a); if (!player?.strike(1, 1, turn, !to, push)) return; player.cancel(); return { player, to, side, turn, push }; };
   /** Play a figure's drawn attack. `hit` runs on the contact frame. */
-  async function swing(a: Actor, key: string, own: number, hit: () => void, behind = false): Promise<boolean> {
+  async function swing(a: Actor, key: string, own: number, hit: () => void, behind = false, blow?: Blow): Promise<boolean> {
     const plan = ATTACKS[key], army = armyOf(a.code), total = plan.ms.reduce((sum, ms) => sum + ms, 0); let struck = false; a.front = !behind;
+    if (blow) { // his own drawing goes from one square beside the other one to the hit, and then onto the square
+      const { player, to, side } = blow, from = { x: a.x, y: a.y }, lead = plan.ms.slice(0, plan.hit).reduce((sum, ms) => sum + ms, 0);
+      player.strike(lead, total - lead, blow.turn, !to, blow.push);
+      const reach = to && { x: to.x - side * (player.reach ?? SQUARE) / SQUARE, y: to.y };
+      // What his blow does to the other one: thorns, fire, ice. It stays where that one stood.
+      let effect: number | undefined; const spark: Spark = () => { if (effect === undefined) return; const { image, pivot, below } = figure(`cast:${nameOf(a.code)}:${army}:${effect}`, side < 0, 'plain', 0), [x, y] = footOf(to!.x, to!.y); ctx.drawImage(image, x - Math.round(pivot * Z), y - image.height + Math.round(below * Z)); };
+      if (to && !blow.push) sparks.push(spark);
+      const done = await live(a, player, total, own, ms => {
+        effect = player.burst(ms - lead);
+        if (ms >= lead && !struck) { struck = true; player.contact(); hit(); }
+        const pose = player.pose(); if (!to || !reach || !pose) return;
+        const near = { x: from.x + (reach.x - from.x) * pose.near, y: from.y + (reach.y - from.y) * pose.near }; a.x = near.x + (to.x - near.x) * pose.on; a.y = near.y + (to.y - near.y) * pose.on;
+      });
+      sparks = sparks.filter(s => s !== spark); a.front = false; if (done) { if (to) { a.x = to.x; a.y = to.y; } settle(a, player, own); } return done;
+    }
     const ok = await run(total, own, (_t, ms) => {
       let i = 0, left = ms; while (i < plan.ms.length - 1 && left >= plan.ms[i]) left -= plan.ms[i++];
       a.frame = `${key}-attack-${army}-${i}`; if (i >= plan.hit - 1) a.front = true; if (i >= plan.hit && !struck) { struck = true; hit(); }
@@ -396,12 +452,12 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   }
   /** The drawn attacks go sideways. The figure stands beside its victim, on the side it comes from; on a file, on the free side. */
   function stand(a: Actor, target: Actor, reach: number): { x: number; y: number; side: number } {
-    const dx = target.x - a.x, dy = target.y - a.y, far = reach / SQUARE, taken = (side: number) => actors.some(o => o !== a && o !== target && !o.hidden && Math.abs(o.x - (target.x - side * far)) < .5 && Math.abs(o.y - target.y) < .5), inside = (side: number) => target.x - side * far > -.2 && target.x - side * far < 7.2;
+    const dx = target.x - a.x, dy = target.y - a.y, far = reach / SQUARE, taken = (side: number) => actors.some(o => o !== a && o !== target && !o.hidden && !o.falls && Math.abs(o.x - (target.x - side * far)) < .5 && Math.abs(o.y - target.y) < .5), inside = (side: number) => target.x - side * far > -.2 && target.x - side * far < 7.2;
     const sides = Math.abs(dx) > .05 ? [Math.sign(dx), -Math.sign(dx)] : a.flip !== looksLeft(a.code) ? [-1, 1] : [1, -1], side = Math.abs(dx) > .05 ? (inside(sides[0]) ? sides[0] : sides[1]) : sides.find(s => inside(s) && !taken(s)) ?? sides.find(inside) ?? 1;
     // Another figure stands there: keep a little lower or higher, on the way he came, so both stay readable.
     return { x: target.x - side * far, y: target.y - (taken(side) ? .3 * Math.sign(dy) : 0), side };
   }
-  async function strike(a: Actor, target: Actor, sq: number, own: number, cue: ReturnType<typeof sounds.move>, ranged: boolean, jump: boolean): Promise<boolean> {
+  async function strike(a: Actor, target: Actor, sq: number, own: number, cue: ReturnType<typeof sounds.move>, ranged: boolean, jump: boolean, turn = 0): Promise<boolean> {
     if (calm()) { contact(sq, target, cue); target.hidden = true; return true; }
     const hit = () => { contact(sq, target, cue); hooks?.hold?.(45); }, name = nameOf(a.code), key = ranged && ATTACKS[`${name}-cast`] ? `${name}-cast` : name, drawn = ATTACKS[key], plan = symbols ? undefined : drawn;
     let fall: Promise<boolean> = Promise.resolve(true);
@@ -409,13 +465,13 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
       const dx = target.x - a.x, dy = target.y - a.y, long = Math.hypot(dx, dy) || 1, side = Math.abs(dx) > .05 ? Math.sign(dx) : a.x > 6.5 ? -1 : a.x < .5 ? 1 : a.flip !== looksLeft(a.code) ? -1 : 1; face(a, side);
       const shot = async () => { if (!await fly(a, target, plan ?? { ...drawn, tip: [0, 34] }, side, own)) return false; hit(); if (drawn.shot === 'shadow') void burst('shadow', target, side, own); return fell(target, { x: dx / long, y: dy / long }, own, 28, drawn.shot !== 'shadow'); };
       if (!plan) return await run(140, own, t => { a.dx = -Math.round(dx / long * 3 * t); a.dy = -Math.round(dy / long * 3 * t); }) && (a.dx = a.dy = 0, true) && shot(); // symbols: a short pull back, then the same shot
-      if (!await swing(a, key, own, () => { fall = shot(); })) return false;
+      if (!await swing(a, key, own, () => { fall = shot(); }, false, key.endsWith('-cast') ? undefined : blowOf(a, undefined, side))) return false;
       return fall;
     }
     if (plan) {
-      const spot = stand(a, target, plan.reach);
+      const own_ = blowOf(a, target, 1, turn), spot = stand(a, target, own_ ? SQUARE : plan.reach); if (own_) own_.side = spot.side;
       if (!await (gait.leap && gait.carry ? gait.carry(a, spot) : travel(a, spot, own, jump))) return false; if (jump) dust(a, own); face(a, spot.side);
-      if (!await swing(a, key, own, () => { hit(); fall = fell(target, { x: spot.side, y: 0 }, own, plan.up, plan.star); })) return false;
+      if (!await swing(a, key, own, () => { hit(); fall = fell(target, { x: spot.side, y: 0 }, own, plan.up, plan.star); }, false, own_)) return false;
       return fall;
     }
     // No drawn attack (symbols): a short lunge.
@@ -500,6 +556,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   }
   /** A figure that removes itself: a flash, then it rises and breaks into its pixels. */
   async function leave(a: Actor, own: number): Promise<void> {
+    const player = alive(a); if (player?.fall(1, 700)) { drop(a, player, own); await run(420, own, () => {}); return; }
     await run(420, own, t => { a.look = t < .2 ? 'white' : 'plain'; a.gone = Math.floor(t * 8); a.dy = -Math.round(6 * t); }); a.hidden = true;
   }
   // ---- the card and king powers -----------------------------------------------------------------------------------
@@ -512,7 +569,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     contact: (sq, victim) => contact(sq, victim, cue), hold: ms => { hooks?.hold?.(ms); }, sound: () => { if (live()) cue.contact(); },
   }); };
   async function act(move: Move, before: Position, after: Position, own: number, cue: ReturnType<typeof sounds.move>): Promise<void> {
-    const at = (sq: number) => actors.find(a => { const c = cell(sq); return !a.hidden && a.x === c.x && a.y === c.y; });
+    const at = (sq: number) => actors.find(a => { const c = cell(sq); return !a.hidden && !a.falls && a.x === c.x && a.y === c.y; });
     const me = at(move.from);
     cue.start();
     if (covers.size && !calm() && !still()) { // a figure whose ice or fire ends with this move comes free while the move plays
@@ -542,7 +599,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   }
   /** The figures walk, strike, push or change place. */
   async function figures(move: Move, before: Position, after: Position, own: number, cue: ReturnType<typeof sounds.move>, dress: Dress = {}): Promise<void> {
-    const at = (sq: number) => actors.find(a => { const c = cell(sq); return !a.hidden && a.x === c.x && a.y === c.y; });
+    const at = (sq: number) => actors.find(a => { const c = cell(sq); return !a.hidden && !a.falls && a.x === c.x && a.y === c.y; });
     const me = at(move.from), type = typeOf(before.board[move.from]), jump = type === N || type === L || !!dress.leap;
     if (move.pushes) { // Earth Quake: each pushed figure slides one square away
       const thrown = move.pushes.map(push => ({ a: at(push.from), from: cell(push.from), to: cell(push.to) })); cue.contact();
@@ -553,13 +610,14 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
       const changed = before.board.map((code, sq) => code !== after.board[sq] ? 1 : 0), touched = actors.filter(a => { for (let sq = 0; sq < 64; sq++) { const c = cell(sq); if (changed[sq] && a.x === c.x && a.y === c.y) return true; } return a === me; });
       await run(220, own, t => { for (const a of touched) a.look = !calm() && Math.floor(t * 4) % 2 === 0 ? 'white' : 'plain'; }); return;
     }
-    if (move.swap) { const other = at(move.to); await Promise.all([travel(me, cell(move.to), own, true), other && travel(other, cell(move.from), own, true)]); return; }
+    if (move.swap) { const other = at(move.to); await Promise.all([travel(me, cell(move.to), own, true, 1, 'swap'), other && travel(other, cell(move.from), own, true)]); return; }
     if (move.shove) {
       const pushed = at(move.shove.from), to = cell(move.shove.to), start = cell(move.shove.from), dir = { x: Math.sign(to.x - start.x), y: Math.sign(to.y - start.y) }, push = `${nameOf(me.code)}-${dir.x ? 'side' : dir.y < 0 ? 'up' : 'down'}`, plan = symbols || calm() ? undefined : ATTACKS[push];
-      const slide = async () => { cue.contact(); if (!pushed) return true; const ok = await run(230, own, t => { pushed.x = start.x + (to.x - start.x) * ease(t); pushed.y = start.y + (to.y - start.y) * ease(t); }); if (ok) dust(pushed, own); return ok; };
+      const slide = async () => { cue.contact(); if (!pushed) return true; const hurt = alive(pushed); if (hurt?.hit()) { const way = hurt.push('hit'); if (dir.x && way) face(pushed, dir.x * way); void live(pushed, hurt, 400, own); } const ok = await run(230, own, t => { pushed.x = start.x + (to.x - start.x) * ease(t); pushed.y = start.y + (to.y - start.y) * ease(t); }); if (ok) dust(pushed, own); return ok; };
       if (plan) { // the drawn push (open hands; the attack has fists) goes sideways, up or down; the pushed figure slides away on contact
-        if (!await travel(me, dir.x ? { x: start.x - dir.x * plan.reach / SQUARE, y: start.y - dir.y * .35 } : { x: start.x, y: start.y - dir.y * .85 }, own, false)) return; if (dir.x) face(me, dir.x);
-        let gone: Promise<boolean> = Promise.resolve(true); if (!await swing(me, push, own, () => { gone = slide(); }, dir.y > 0 && !dir.x) || !await gone) return;
+        const blow = dir.x && move.to === move.shove.from ? blowOf(me, start, dir.x, 0, true) : undefined;
+        if (!await travel(me, dir.x ? { x: start.x - dir.x * (blow ? SQUARE : plan.reach) / SQUARE, y: start.y - dir.y * .35 } : { x: start.x, y: start.y - dir.y * .85 }, own, false)) return; if (dir.x) face(me, dir.x);
+        let gone: Promise<boolean> = Promise.resolve(true); if (!await swing(me, push, own, () => { gone = slide(); }, dir.y > 0 && !dir.x, blow) || !await gone) return;
       } else {
         if (!await travel(me, { x: start.x - dir.x * .8, y: start.y - dir.y * .8 }, own, false)) return;
         if (!await run(140, own, t => { me.crouch = true; me.dx = -Math.round(dir.x * 6 * t); me.dy = -Math.round(dir.y * 5 * t); })) return;
@@ -568,7 +626,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
       await travel(me, cell(move.to), own, false); return;
     }
     if (move.castle) { const rook = at(move.castle.from); await Promise.all([travel(me, cell(move.to), own, false), rook && travel(rook, cell(move.castle.to), own, true)]); return; }
-    for (const sq of move.captures) { const victim = at(sq); if (victim && !await strike(me, victim, sq, own, cue, move.from === move.to, jump)) return; }
+    for (const [i, sq] of move.captures.entries()) { const victim = at(sq); if (victim && !await strike(me, victim, sq, own, cue, move.from === move.to, jump, i)) return; }
     if (move.selfRemove) { await leave(me, own); return; }
     const end = cell(move.to);
     if (me.x !== end.x || me.y !== end.y) { me.dx = me.dy = 0; if (!await (dress.carry && !move.captures.length ? dress.carry(me, end) : travel(me, end, own, jump && !move.captures.length))) return; if (jump && !calm()) dust(me, own); } // also a figure that took from afar and goes back
@@ -594,6 +652,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
 
   const ready = pixelSheet().then(({ sheet, late }) => {
     art = sheet; if (disposed) return; measure(); render(); canvas.style.visibility = ''; breathe();
+    if (living) void import('./cast/flat').then(({ FlatCast }) => { if (disposed) return; cast = new FlatCast(); sheets(); }).catch(() => {});
     void late?.then(image => { if (disposed) return; art = image; cache.clear(); render(); });
   });
   ready.catch(() => {});
@@ -610,14 +669,16 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
         dragGrid = grid; pointer?.dispose();
         pointer = listenBoardPointer(grid, { prepare: options.prepareDrag, pick: e => { const r = grid.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * 8), y = Math.floor((e.clientY - r.top) / r.height * 8); return x < 0 || x > 7 || y < 0 || y > 7 ? null : flipped ? y * 8 + 7 - x : (7 - y) * 8 + x; } });
       }
-      pointer?.cancel(); interrupt(); releaseHold(); generation++; busy = false; endRuns(); effects.clear();
+      // A replay shows the end of a move that it has just played: a living figure may still end his fall there.
+      const same = !busy && context === rules && actors.some(a => a.falls === generation) && JSON.stringify(next) === JSON.stringify(position);
+      pointer?.cancel(); interrupt(); releaseHold(); if (!same) { generation++; endRuns(); } busy = false; effects.clear();
       if (fallen && (next.board[fallen.square] !== fallen.code || !mated(next, context))) fallen = null;
       rules = context; position = structuredClone(next); selected = null; sync();
     },
     async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
       if (!position) throw new Error('Set a position before playback.');
       if (busy) throw new Error('The board already plays an action.');
-      await ready; const own = ++generation, before = position, start = performance.now(); busy = true; skipped = false;
+      await ready; const own = ++generation, before = position, start = performance.now(); actors = actors.filter(a => !a.falls); busy = true; skipped = false;
       try {
         if ('kind' in action) {
           if (action.kind === 'check') snd.check(); else await kingFalls(action.square, own);
@@ -643,7 +704,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     setMotion(speed, reducedMotion = null) {
       const was = [calm(), pace === 'off']; pace = speed; reduced = reducedMotion ?? motionQuery.matches;
       if (busy && (calm() && !was[0] || pace === 'off' && !was[1])) finish(); // motion goes off during a move: show its end at once
-      if (calm()) releaseHold(); wake();
+      if (calm()) releaseHold(); sheets(); wake();
     },
     skip: finish,
     pause() { paused = true; }, resume() { paused = false; wake(); },

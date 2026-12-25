@@ -21,7 +21,7 @@ export const off = () => marks().moves === 'off';
 export const older = () => marks().moves === 'first';
 /** The motions as they were approved on the morning of 25 December, before the repairs and the other screens. For a comparison. */
 export const second = () => marks().moves === 'second' || older() || off();
-const fast = () => marks().motion === 'fast';
+export const fast = () => marks().motion === 'fast';
 
 /** x and y are art pixels away from the place of rest. `cut` hides a part from each side, in art pixels: a wipe. */
 export interface Pose { x?: number; y?: number; cut?: [top: number, right: number, bottom: number, left: number]; seen?: boolean }

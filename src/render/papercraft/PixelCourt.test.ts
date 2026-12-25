@@ -27,6 +27,9 @@ it('keeps the ground out of the figures\' pass, and keeps its picture while only
     expect(renderer.render).toHaveBeenCalledTimes(1);
     court.breathe(); expect(frame()).toEqual([false, true]);
     expect(renderer.render).toHaveBeenCalledTimes(1);
+    // A living figure breathes six times a second. One breath soon after another does not count as movement of the board.
+    const quick = () => { court.breathe(); (world.onBeforeRender as unknown as Hook)(renderer, world, camera); (world.onAfterRender as unknown as Hook)(renderer, world, camera); vi.advanceTimersByTime(160); };
+    quick(); quick(); quick(); expect(renderer.render).toHaveBeenCalledTimes(1);
     // Another request in the same frame, a breath in the middle of a move, and a frame that nobody asked for by name.
     court.breathe(); host.requestRender(); frame(); expect(renderer.render).toHaveBeenCalledTimes(2);
     frame(); expect(renderer.render).toHaveBeenCalledTimes(3);

@@ -140,6 +140,7 @@ try {
       }), Math.min(width, height) < 600 ? [1080, 1350] : [1200, 630]);
       assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
       await button(card, 'Review game').click();
+      await page.waitForTimeout(520); // Previous step stands where Review game stood: until then the press is a double tap (play/double-hit.ts)
       const review = page.locator('dialog.match-replay[open]');
       const replay = button(review, 'Watch the fall');
       await replay.waitFor();

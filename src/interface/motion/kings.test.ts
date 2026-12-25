@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { alarmActs, answerActs, coinOf, crownOf, DROP, facePath, leanActs, winceActs, type Act } from './kings';
+import { alarmActs, answerActs, coinOf, crownOf, DROP, facePath, FALLS, leanActs, winceActs, type Act } from './kings';
+import { DOWN_MS } from '../../render/pixel/cast/meet';
 import { POSE, STEP, TIMES } from './times';
 
 const pixels = (width: number, height: number, at: (x: number, y: number) => number[]) =>
@@ -32,6 +34,13 @@ it('takes the crown from the two pictures of a king', () => {
   const crown = crownOf(full, bare);
   expect([...crown.slice(4, 8)]).toEqual([250, 200, 90, 255]);
   expect(crown.filter((v, i) => i % 4 === 3 && v)).toHaveLength(1);
+});
+
+it('two living figures: the coin waits for the fall, and nothing of it is seen before', () => {
+  expect(FALLS).toBeGreaterThan(300); expect(FALLS).toBeLessThan(DOWN_MS);
+  const source = readFileSync(new URL('./kings.ts', import.meta.url), 'utf8');
+  expect(source).toContain("visibility: wait ? 'hidden' : ''");
+  expect(source.match(/poses\((?:node|spark), shown\(/g)).toHaveLength(3);
 });
 
 it('strikes the coin with the head of the piece in its middle', () => {
