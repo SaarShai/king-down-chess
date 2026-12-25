@@ -16,8 +16,8 @@
 /* His last answer once more: the word of the scrolls (scroll.css). */
 .task-replay { all: unset; position: relative; align-self: start; font: 700 min(1rem, 18px)/1.2 var(--font-reading); color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; pointer-events: auto; &[hidden] { display: none; } &::after { content: ''; position: absolute; inset: -12px -14px; } &:focus-visible { outline: 2px solid var(--ink-1); outline-offset: 3px; } }
 .task-picture { flex: none; height: min(104px, 100%); width: 96px; object-fit: contain; --pxk: 1; &[hidden] { display: none; } &[data-card] { width: 128px; } }
-/* The steps of the run: on the rival's side, on dark wood, so that the seals and the hearts keep their colours. */
-.task-run { all: unset; box-sizing: border-box; position: absolute; z-index: 1; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); display: flex; align-items: center; pointer-events: none; &:empty { display: none; } }
+/* The steps of the run: on the rival's side under his name, clear of his chest, on dark wood, so that the seals and the hearts keep their colours. */
+.task-run { all: unset; box-sizing: border-box; position: absolute; z-index: 1; --from: max(var(--t-foe-x), var(--t-name-x) - 4px); left: var(--from); top: var(--t-foe-y); width: calc(var(--t-foe-x) + var(--t-foe-w) - var(--from)); height: var(--t-foe-h); display: flex; align-items: center; pointer-events: none; &:empty { display: none; } }
 
 @media (forced-colors: none) { :root:not(#_#_#_#_) {
   & .task-run > .kd-gauntlet-hud {
@@ -93,6 +93,13 @@
       & .task-words > .trap-why { display: block; font-size: inherit; line-height: inherit; } &:has(.trap-why) :is(.task-goal, .task-line) { display: none; }
     }
     &[data-fit='3'] .task-words { font-size: min(1.3rem, 20px); } &[data-fit='4'] .task-words { font-size: min(1.15rem, 18px); } &[data-fit='5'] .task-words { font-size: min(1rem, 15px); line-height: 1.14; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  }
+  /* Pixel: the paper is a scroll with two rods, as yours in a match. */
+  &[data-gui=pixel] .play-game[data-log][data-puzzle] .task-paper {
+    border: 0; box-shadow: none; overflow: clip; overflow-clip-margin: calc(2 * var(--u));
+    background: linear-gradient(90deg, var(--scroll-ink) var(--u), var(--scroll-paper) 0 calc(100% - var(--u)), var(--scroll-ink) 0) 50% / 100% calc(100% - 2 * var(--rod) + 2 * var(--u)) no-repeat;
+    &::before, &::after { content: ''; position: absolute; left: calc(-2 * var(--u)); right: calc(-2 * var(--u)); top: 0; height: var(--rod); background: var(--rods); }
+    &::after { top: auto; bottom: 0; }
   }
   /* A phone that enlarges all text by itself does not enlarge the words below the board: they have two lines of room. (A percentage sets the size, it is no limit: 100% only.) */
   .play-game[data-log][data-puzzle][data-layout=portrait] .play-narr-copy { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
