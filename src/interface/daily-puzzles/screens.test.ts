@@ -26,7 +26,7 @@ describe('the Daily Puzzles seams of main.ts', () => {
     expect(main).not.toMatch(/^import[^\n]*from '\.\.\/daily-puzzles\//m);
     expect(main).not.toMatch(/^import[^\n]*from '\.\.\/\.\.\/puzzles/m);
     expect(main).toMatch(/const daily = route\.practice === 'daily' \|\| puzzleLink\(\)/);
-    expect(main).toMatch(/if \(daily\) void import\('\.\.\/daily-puzzles\/controller'\)/);
+    expect(main).toMatch(/if \(daily\) void loadPage\('daily', \(\) => import\('\.\.\/daily-puzzles\/controller'\), free\)/);
     expect(main).toMatch(/if \(!mountLinkedPuzzle\(shell\.route\) && gauntletLink\(\)\) void import\('\.\.\/gauntlet\/controller'\)/);
     expect(main).toMatch(/q\.get\('daily'\) === '1' \|\| q\.get\('puzzles'\) === '1'/);
   });

@@ -33,7 +33,7 @@ import { summaryOfGame } from './result-share';
 import { pictureButton } from '../crown/share';
 import { copyText } from '../../clipboard';
 import { mountShell, type Route } from './shell';
-import { pageWait } from './page-wait';
+import { loadPage, pageFailed, pageWait } from './page-wait';
 import { quietCount, quietReset } from './quiet-count';
 import { guidePage, closeGuidePanel } from './guide-host';
 import { button, closeX, icon, confirmDialog, errorState, liveRegion, setButtonState, targetChoice } from '../ui/kit.js';
@@ -1281,7 +1281,7 @@ async function openSeal(index: number, origin: 'play' | 'practice' = 'practice')
   openingPractice?.close();
   // Another choice on Home ends the wait (endOpening), and gives Play back.
   const wait = openingPractice = { failed() {}, close: freeHomePlay };
-  const first = await import('./first/practice').catch(() => null);
+  const first = await import('./first/practice').catch(() => { pageFailed('practice'); return null; });
   if (openingPractice !== wait) return;
   if (!first) {
     openingPractice = undefined; freeHomePlay();
@@ -4954,8 +4954,10 @@ function mountLinkedPuzzle(route: Route): boolean {
     else home();
   });
   const stillHere = () => openingPractice === wait && shell.route === route && location.search === search;
-  const fail = () => { if (stillHere()) wait.failed(); };
-  if (daily) void import('../daily-puzzles/controller').then(({ mountDailyPuzzles }) => {
+  // A match that only this page holds must not go with a new page.
+  const free = () => stillHere() && !inMemory();
+  const fail = () => { pageFailed(daily ? 'daily' : 'learn'); if (stillHere()) wait.failed(); };
+  if (daily) void loadPage('daily', () => import('../daily-puzzles/controller'), free).then(({ mountDailyPuzzles }) => {
     if (!stillHere()) return;
     wait.close();
     gauntletRun = mountDailyPuzzles({
@@ -4977,7 +4979,7 @@ function mountLinkedPuzzle(route: Route): boolean {
       announce,
     });
   }).catch(fail);
-  else void import('../learn/controller').then(async ({ mountLearn }) => {
+  else void loadPage('learn', () => import('../learn/controller'), free).then(async ({ mountLearn }) => {
     const { withPractice } = await import('./first/book');
     if (!stillHere()) return;
     wait.close();
