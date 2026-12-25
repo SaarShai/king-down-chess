@@ -3678,15 +3678,15 @@ function readFirstAct() {
   }).catch(() => { /* The next puzzle stays on the card. */ });
   return firstActOpen;
 }
-/** Beside Review game: New game, or the offer that suits the result (progress.ts). Home has New game too. */
+/** Beside Review game: New game, and before it the offer that suits the result (progress.ts). */
 function resultOffers(lost: boolean): HTMLButtonElement[] {
   const offer = resultOffer(loadProgress(), gameType(game.rules), lost, readFirstAct);
-  if (offer === 'powers') return [tryPowers()];
-  if (offer === 'cards') return [tryAll(screen.dataset.finale === 'play')];
+  if (offer === 'powers') return [tryPowers(), resultNewGame()];
+  if (offer === 'cards') return [tryAll(screen.dataset.finale === 'play'), resultNewGame()];
   if (!offer) return [resultNewGame()];
   const puzzle = button('Next puzzle', { onPress: () => shell.go({ place: 'play', practice: 'learn', afterWarmup: true }) });
   puzzle.classList.add('play-result-puzzle');
-  return [puzzle];
+  return [puzzle, resultNewGame()];
 }
 /** "Try king powers" beside Rematch: the same match with one new thing (progress.ts). */
 function tryPowers(): HTMLButtonElement {
