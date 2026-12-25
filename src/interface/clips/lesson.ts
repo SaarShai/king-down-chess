@@ -53,10 +53,12 @@ export function ruleClips(entries: readonly Entry[]): readonly Clip[] {
 /** Twenty-five pictures a second: enough for drawn frames, and half the work of the screen's own rate. */
 const STEP = 40, PASSES = 3;
 
+/** A bad line can leave a picture without an answer: then the page takes the small board, and the next page asks again. */
+const LATE = 10_000;
 const loaded = new Map<string, Promise<HTMLImageElement>>();
 const load = (url: string) => {
   let image = loaded.get(url);
-  if (!image) { const fresh = new Image(); fresh.src = url; loaded.set(url, image = fresh.decode().then(() => fresh)); image.catch(() => loaded.delete(url)); }
+  if (!image) { const fresh = new Image(); fresh.src = url; loaded.set(url, image = Promise.race([fresh.decode().then(() => fresh), new Promise<never>((_, no) => setTimeout(no, LATE, new Error('No answer')))])); image.catch(() => loaded.delete(url)); }
   return image;
 };
 /** The figures, and the paintings of cards and medals that the match has too. */
@@ -77,7 +79,7 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void, c
   const open = ([id]: Part) => { const clip = CLIPS.find(c => c.id === id)!, script = compile(clip); return { clip, script, high: heightOf(script) }; };
   const box = node('section', 'clip'), place = node('div', 'clip-place'), stage = press('', tap, 'clip-stage'), canvas = node('canvas'), marks = node('span', 'clip-steps');
   const sheet = document.createElement('canvas'), pen = canvas.getContext('2d')!;
-  let now = 0, part = open(list[0]), view: ReturnType<typeof clipView> | undefined, at = 0, last = 0, drawn = -1, step = 0, scale = 1, running = 0, rest = false, seen = false, art: Art | undefined, live: Board | undefined;
+  let now = 0, part = open(list[0]), view: ReturnType<typeof clipView> | undefined, at = 0, last = 0, drawn = -1, step = 0, scale = 1, running = 0, rest = false, seen = false, asked = false, art: Art | undefined, live: Board | undefined;
   marks.append(node('i'), node('i'), node('i')); marks.setAttribute('aria-hidden', 'true'); stage.append(canvas, marks);
   const turns = () => !!phase && part.clip.id in TURNS;
   const choose = (i: number) => { now = i; part = open(list[i]); chosen(list[i]); start(); };
@@ -88,7 +90,7 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void, c
   place.append(stage); box.append(place);
   /** The board of the clip is the player's now: the gold bar takes the last picture of the clip away. */
   function act(): void {
-    if (live || !view || !art || !turns()) return; const { id } = part.clip;
+    if (live || !turns()) return; if (!view || !art) { asked = true; return; } const { id } = part.clip; // the pictures are still on their way: the turn starts with them
     live = yourTurn({ id, art, sheet, show: () => paint(), still, done: () => { markTried(id); phase!('done', id); } });
     stage.inert = true; place.append(live.box); live.fit(zoomed); rest = false; say(); phase!('turn', id); run(); for (const part of [box, place]) part.scrollIntoView({ block: 'nearest' }); // on a small phone "Try it" can stand below the picture
   }
@@ -123,8 +125,8 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void, c
   }
   /** Play the chosen clip from its first picture. */
   function start(): void {
-    live?.close(); live = art = undefined; stage.inert = false; at = step = 0; rest = false; view = undefined; say(); fit(); phase?.('clip', part.clip.id);
-    const mine = part; void artFor(picturesOf(mine.clip)).then(a => { if (part !== mine) return; art = a; view = clipView(sheet, mine.script, a); fit(); show(); run(); }, () => { if (box.isConnected) fail(); });
+    live?.close(); live = art = undefined; stage.inert = asked = false; at = step = 0; rest = false; view = undefined; say(); fit(); phase?.('clip', part.clip.id);
+    const mine = part; void artFor(picturesOf(mine.clip)).then(a => { if (part !== mine) return; art = a; view = clipView(sheet, mine.script, a); fit(); show(); run(); if (asked) act(); }, () => { if (box.isConnected) fail(); });
   }
   function run(): void { if (!running && seen && view && !rest && (!still() || live?.busy())) { last = performance.now(); running = requestAnimationFrame(tick); } }
   function tick(now: number): void {

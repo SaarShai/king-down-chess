@@ -1,9 +1,10 @@
 import guide from 'virtual:field-guide';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { CLIPS } from './clips';
-import { clipsOf, ruleClips } from './lesson';
+import { artFor, clipsOf, ruleClips } from './lesson';
 
 vi.mock('./lesson.css', () => ({}));
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 const page = (id: string) => clipsOf(guide.entries.find(e => e.id === id)!).map(([clip]) => clip);
 
 it('a clip comes to its page by its name', () => {
@@ -22,4 +23,10 @@ it('each clip has a place in the Guide, and a page with two clips names them', (
   expect(rules).toEqual(expect.arrayContaining(['turn', 'cards', 'draw']));
   expect(new Set([...rules, ...pages.flat().map(([id]) => id)])).toEqual(new Set(CLIPS.map(c => c.id)));
   for (const parts of pages) if (parts.length > 1) expect(parts.every(([, name]) => name)).toBe(true);
+});
+it('a picture without an answer gives up in the end, and the next page asks again', async () => {
+  vi.useFakeTimers(); let asked = 0, answers = false;
+  vi.stubGlobal('Image', class { src = ''; constructor() { asked++; } decode() { return answers ? Promise.resolve() : new Promise(() => {}); } });
+  const first = expect(artFor(['late'])).rejects.toThrow('No answer'); await vi.advanceTimersByTimeAsync(10_000); await first; const before = asked;
+  answers = true; expect((await artFor(['late'])).picture('late')).toBeTruthy(); expect(asked).toBeGreaterThan(before);
 });
