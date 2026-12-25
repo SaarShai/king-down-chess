@@ -68,8 +68,6 @@ export async function artFor(names: readonly string[]): Promise<Art> {
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => { const n = document.createElement(tag); n.className = cls; n.textContent = text; return n; };
 const press = (label: string, fn: () => void, cls = '') => { const b = node('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
 
-/** After each clip the player does it: a trial, behind its own address (`?do=1`), until the owner has seen it. */
-const DO = /[?&]do=1\b/.test(globalThis.location?.search ?? '');
 /** The clip plays, the player acts on its board, or the player has done it. */
 type Phase = 'clip' | 'turn' | 'done';
 interface Player { box: HTMLElement; choose(i: number): void; /** The clip has a turn for the player */ turns(): boolean; /** The player acts now */ act(): void; /** The same turn once more */ again(): void; focus(): void }
@@ -171,7 +169,7 @@ export function lesson(entry: Entry, page: HTMLElement, still: () => boolean, ri
     event.stopImmediatePropagation(); watch(true); go.focus({ preventScroll: true });
   }, true);
   // One place under the words: "Try it", then "Watch again", then the two ways on. Its height never changes.
-  const slot = node('div', 'clip-go'), acts = DO && !rival && !!open && doable(entry).length > 0; slot.append(go); copy.after(slot);
+  const slot = node('div', 'clip-go'), acts = !rival && !!open && doable(entry).length > 0; slot.append(go); copy.after(slot);
   function phase(now: Phase, clip: string): void {
     const held = slot.contains(document.activeElement) || now === 'done' && !!document.activeElement?.closest('.turn-board'), before = clip in TURNS && tried(clip);
     go.toggleAttribute('data-tried', before); go.setAttribute('aria-label', before ? 'Try it, done before' : 'Try it');

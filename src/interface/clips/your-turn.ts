@@ -62,6 +62,8 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
   /** Without motion nothing runs: the glow waits on a clock of its own, and then stays. */
   function rest(): void { clearTimeout(wait); if (still() && !over) wait = setTimeout(() => { if (closed || !still()) return; live.glow = { spot: attempt.next, at: t, stays: true }; redraw(); }, IDLE); }
 
+  /** The wish is a safe square, and the opponent can capture the piece on this one: the reason that the move goes back. */
+  const lost = () => { const { move, after } = attempt.script.plays.at(-1)!; return /^(free|hits|fork)\b/.test(attempt.turn.goal) && attempt.script.rules.legalMoves(after).some(m => m.captures.includes(move.to)); };
   const voice = (code: number) => sound('mark', { piece: typeOf(code), king: attempt.clip.kings?.[ME]?.king });
   function press(spot: string): void {
     if (closed || over || back) return;
@@ -76,12 +78,12 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
     if (answer === 'none' || answer === 'off') queued = [];
     renew(); const { aims } = attempt.turn;
     if (answer === 'done') { over = attempt.end(still()); if (aims) { live.aims = { from: attempt.script.plays.at(-1)!.move.to, on: aims, at: attempt.free }; over += 900; } }
-    if (over) renew(); else if (answer === 'off') back = attempt.free + 700;
-    if (still()) { t = Math.max(over, attempt.free); if (over) finish(); else if (back) { redraw(); clearTimeout(wait); wait = setTimeout(() => { if (!closed) reset(); }, 1200); return; } }
+    if (over) renew(); else if (answer === 'off') { const why = lost(); back = attempt.free + (why ? 1700 : 700); if (why) say.replaceChildren(node('b', '', 'Not safe.'), ' It can be captured.'); }
+    if (still()) { t = Math.max(over, attempt.free); if (over) finish(); else if (back) { redraw(); clearTimeout(wait); wait = setTimeout(() => { if (!closed) reset(); }, 1900); return; } }
     redraw(); rest();
   }
   /** The start comes back with the piece chosen, so that all its squares show. */
-  function reset(): void { keep(); wipe = still() ? 0 : 1; fresh = false; begin(); attempt.tap(attempt.next, t); renew(); redraw(); rest(); }
+  function reset(): void { say.replaceChildren(...words); keep(); wipe = still() ? 0 : 1; fresh = false; begin(); attempt.tap(attempt.next, t); renew(); redraw(); rest(); }
   function finish(): void {
     if (box.hasAttribute('data-done')) return; box.setAttribute('data-done', ''); clearTimeout(wait); pulse('success'); done();
     // The mark comes with the small sound of the piece that did it: the match has it when that piece is chosen.
