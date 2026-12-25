@@ -2843,7 +2843,7 @@ function offerNextGame(view: NonNullable<PeopleState['view']>, watching: boolean
   if (watching && nextUpFor !== key) {
     nextUpFor = key; nextUp = undefined;
     // A failed look leaves Home as the way on.
-    void people?.waitingGames(view.game_id).then(games => { if (nextUpFor === key) { nextUp = games[0]; paintNextGame(); } }, () => {});
+    void people?.waitingGames(view.game_id).then(games => { if (nextUpFor === key) { nextUp = games[0]; paintNextGame(); placeWords(); } }, () => {});
   }
   paintNextGame();
 }
@@ -3862,7 +3862,11 @@ function placeWords() {
   const opens = !hand() && form !== 'wide' && !game.history.length && inspected == null && !shown && !!detail.querySelector('.play-goal');
   // Home has the place of Undo while the other player thinks: one line stands beside it, more words stand over the scroll.
   const waiting = screen.hasAttribute('data-watching') && !scroll.looking && !ended;
-  screen.dataset.words = saveBlocked() ? 'whole' : waiting ? alone ? 'end' : 'note' : !scroll.looking && !ended && !choice.length && !arrangement && !draft.armed && !waits && alone ? 'turn' : scroll.looking || ended || choice.length || arrangement ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end' : opens && !waits ? 'open'
+  const net = onlineActive && !ended && !arrangement ? people?.controller?.state() ?? onlineState : undefined;
+  // Accept, Decline, Claim and Check again need more height than one line, and a waiting move must not hide a draw offer or a lost line.
+  const quiet = net?.connection === 'online' && net.draw === 'none';
+  const said = net && (detail.querySelector('.online-actions .kd-button') || waits && draft.canFinish && !draft.armed && !quiet);
+  screen.dataset.words = saveBlocked() ? 'whole' : said ? 'note' : waiting ? !alone ? 'note' : !nextUp ? 'end' : quiet ? 'none' : 'note' : !scroll.looking && !ended && !choice.length && !arrangement && !draft.armed && !waits && alone ? 'turn' : scroll.looking || ended || choice.length || arrangement ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end' : opens && !waits ? 'open'
     : waits ? notice && notice !== boardNotice || shown || inspected != null && inspected !== draft.steps.at(-1)?.move.to || freeText() || onlineActive && detail.querySelector('.online-status') ? 'note' : 'none' : 'wait';
 }
 /** The small turn state of the B reader (design section 4, column "Turn state"). */
