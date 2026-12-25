@@ -1117,7 +1117,7 @@ const clockAt = (page, want) => page.evaluate(want => new Promise((resolve, reje
     return { text: node.textContent, ink: hex(a), ground: hex(b), ratio: Math.round((Math.max(light(a), light(b)) + .05) / (Math.min(light(a), light(b)) + .05) * 100) / 100 };
   };
   const ancestors = []; for (let e = clock.parentElement; e; e = e.parentElement) ancestors.push(e);
-  const fades = () => [...clock.getAnimations({ subtree: true }), ...ancestors.flatMap(e => e.getAnimations())].filter(a => a.playState === 'running');
+  const fades = () => [...clock.getAnimations({ subtree: true }), ...ancestors.flatMap(e => e.getAnimations())].filter(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity); // the low clock burns without an end (oak/clock.css)
   const step = () => {
     if (performance.now() - started > 30000) { watch.disconnect(); return reject(new Error(`the clock state "${want}" does not come (${JSON.stringify({ ...clock.dataset, state: document.querySelector('.play-game')?.dataset.state, fades: fades().length })})`)); }
     if (!holds() || fades().length) return setTimeout(step, 16);
