@@ -782,6 +782,20 @@ it('keeps the wide painting of Home for a wide page that asks, and at an update 
   expect(caches.entries.get(current)!.entries.has(url(wide))).toBe(true);
 });
 
+it('downloads a file one time for two requests, and asks the line again when the first download is held', async () => {
+  const still = 'ui/pieces/rook-w.webp', w = worker(storage(), version, [...files, still]);
+  const first = deferred<Response>(); w.fetch.mockImplementationOnce(() => first.promise);
+  const one = w.request(still), two = w.request(still); await w.timerStarted.promise;
+  first.resolve(response(still)); await Promise.all([one.response, two.response]);
+  expect(w.fetch).toHaveBeenCalledTimes(1);
+  // The line holds the next download for ever. A reload asks for the same file.
+  const other = 'ui/pawn.webp', before = w.timers.size; w.fetch.mockImplementationOnce(() => new Promise(() => {}));
+  w.request(other); await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledTimes(2));
+  const reload = w.request(other); await vi.waitFor(() => expect(w.timers.size).toBeGreaterThan(before));
+  for (const timeout of w.timers.values()) timeout();
+  expect((await reload.response!).ok).toBe(true); expect(w.fetch).toHaveBeenCalledTimes(3);
+});
+
 it.each([['assets/main.js', 'the old page'], ['assets/main-of-a-later-build.js', 'the game']])('keeps the old page after a visit when its files are of this build: %s gives %s', async (file, shown) => {
   const w = worker();
   await w.fire('install').done();

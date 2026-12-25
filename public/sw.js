@@ -260,12 +260,13 @@ async function fresh(request, event) {
   }
 }
 
-/** Public assets use only their exact URL. */
-/** The page and keep() can ask for one file at the same time. One download is enough; WebKit does not join them itself. */
+/** Public assets use only their exact URL. The page and keep() can ask for one file at the same time. One download is
+ *  enough; WebKit does not join them itself. A line can hold a download for ever, so the next request waits for it only
+ *  as long as for a page, and then asks the line itself: a reload gets the file. */
 const loading = new Map();
 async function asset(request) {
-  const key = publicKey(request);
-  while (loading.has(key)) await loading.get(key);
+  const key = publicKey(request), first = loading.get(key);
+  if (first) await Promise.race([first, new Promise(resolve => setTimeout(resolve, PAGE_TIMEOUT_MS, null))]);
   const answer = load(request);
   loading.set(key, answer.then(() => {}, () => {}).then(() => { loading.delete(key); }));
   return answer;
