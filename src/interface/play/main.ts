@@ -3912,7 +3912,8 @@ function footWords(): string {
   if (screen.hasAttribute('data-next')) return ''; // "Next game" has this place
   const net = onlineActive ? people?.controller?.state() ?? onlineState : undefined, active = armedResource();
   if (net && ['sending', 'checking'].includes(net.phase) || net?.connection === 'auth') return '';
-  if (active) return active.subject.kind === 'piece' ? '' : targetCue(active.subject.id, draft.armedMoves, draft.now, selected, player);
+  // The scroll holds the rule of the card, so the foot only says what to tap.
+  if (active) return active.subject.kind === 'piece' ? '' : draft.armedMoves.some(move => move.from === selected) ? targetCue(active.subject.id, draft.armedMoves, draft.now, selected, player) : armedStep(draft.armedMoves, draft.now, null, player);
   if (draft.length || draft.chain) return '';
   return foot({ moment: thinking ? 'thinking' : 'rest', rival: !net ? rivalName() : !net.opponent?.deleted && net.opponent?.handle || 'Your opponent' });
 }
@@ -3923,7 +3924,10 @@ function placeTableWords() {
   // A tap on the rival's cards or power is answered on his scroll, not beside your king.
   // The lowest windows have no room for a rule there.
   const high = parseFloat(screen.style.getPropertyValue('--t-foe-h')) >= 38;
-  screen.dataset.says = scroll!.looking || scroll!.open || !detail.textContent!.trim() ? 'scroll' : high && shown && shown.side !== player && !ended ? 'theirs' : 'words';
+  // Against a person your time alone is no sentence: your last move stays, and the time stands at its end (oak/scroll.css).
+  const time = turnClock.hidden || !detail.contains(turnClock) ? '' : turnClock.textContent!.trim();
+  screen.toggleAttribute('data-time', !!time);
+  screen.dataset.says = scroll!.looking || scroll!.open || detail.textContent!.trim() === time ? 'scroll' : high && shown && shown.side !== player && !ended ? 'theirs' : 'words';
   // Accept, Claim, Check again: the buttons of a notice stand in the foot, where the next step always stands.
   const buttons = block?.querySelectorAll('.online-actions .kd-button').length ?? 0;
   screen.dataset.notice = String(buttons); screen.toggleAttribute('data-loss', !!danger && !ended);
@@ -3970,6 +3974,8 @@ function readerModel(looking?: number): ReaderModel {
     primary: [...(notice ? [line('play-notice', notice)] : []), ...(arrangementWaiting() ? [] : [line('play-arrange-rule', `${notice ? arrangeText.instruction + ' ' : ''}${arrangement.error ?? arrangeText.legal}`)])],
     secondary: [], tools: [], summary: null };
 
+  /** The last words on the paper: what a card costs, or why it cannot be used now. */
+  let tail: ReturnType<typeof line> | undefined;
   if (scroll?.looking && onTable()) return { state: '', title: '', named: false, headTools: [], primary: [], secondary: [], tools: [], summary: null };
   if (scroll?.looking) return { state: '', title: 'This is the past', named: false, headTools: [], primary: [], tools: [], summary: null,
     secondary: [line('play-instruction', screen.hasAttribute('data-stands') ? 'Tap the board to go on.' : 'Close the scroll to go on.')] };
@@ -4039,10 +4045,10 @@ function readerModel(looking?: number): ReaderModel {
       if (selected == null) m.secondary = [];
     }
     // The card stands up in the hand and says its own name: the words say what it does, then what to press.
-    if (onTable() && active && res === active) { m.title = res.name; m.primary = notices.length ? notices : [parts.short]; m.secondary = []; }
+    if (onTable() && active && res === active) { m.title = res.name; m.primary = notices.length ? notices : [parts.short]; m.secondary = []; if (!notices.length && res.card != null) tail = line('play-cost', budgetLine(res) + '.'); }
     else if (scroll && active && res === active) { m.title = ''; if (selected == null && !notice) m.primary = [parts.short]; }
     // A press that cannot work says why, under the name. The next press takes the words away.
-    if (scroll && res !== active) { m.headTools = []; m.primary = notices.length ? notices : m.primary; }
+    if (scroll && res !== active) { m.headTools = []; m.primary = notices.length ? notices : m.primary; if (onTable() && notices.length && res.side === player) { m.primary = [parts.short]; tail = notices[0]; } }
     if (scroll) m.state = '';
     if (onTable() && (res.subject.kind === 'card' || res.subject.kind === 'power')) { m.named = true; m.art = res.card == null ? (res.subject.kind === 'power' ? powerMark(res.subject.id, true) : undefined) : cardArt(res.side, res.card); m.headTools = [clipSign(res.name, () => { void openClip(res.subject, res.control); })]; }
   } else if (draft.length) {
@@ -4139,7 +4145,7 @@ function readerModel(looking?: number): ReaderModel {
       m.title = title; m.secondary = [line('play-instruction play-goal', action)];
     } else if (idle && !gauntletActive && !trySpotlight && plain && fresh()) {
       m.title = text.openingGoal;
-      const army = armyNews ? text.newArmy : game.backRank === FIRST_DEAL ? text.firstArmy : '';
+      const army = armyNews || game.backRank === FIRST_DEAL ? text.newArmy : '';
       m.secondary = army ? [line('play-instruction play-goal', army)] : onTable() ? [line('play-instruction play-goal', say({ moment: 'first', rival: '' })!.line!)] : [];
     } else {
       const opening = form === 'wide' ? 'Select a piece to move. Hold it for help.'
@@ -4157,6 +4163,7 @@ function readerModel(looking?: number): ReaderModel {
   if (onTable() && calmTurn(m.state)) m.state = ''; // the foot says it
   // Beside another line there is room for the count alone.
   m.note = quietLine();
+  if (tail) { m.note = tail; return m; }
   // A small phone and a puzzle have three lines, and a check takes two: the count replaces the tip. A second attacker or a warning comes first.
   if (m.note && (form === 'compact' || gauntletPrompt)) {
     if (m.title && m.primary.length) m.note = undefined;
