@@ -8,7 +8,7 @@ import './oak/scroll.css';
 import { mark } from './insignia';
 
 /** One turn: the actions of one player, up to the board that they left behind. */
-export interface ScrollTurn { step: number; own: boolean; who: string; code: number; words: string; check?: string }
+export interface ScrollTurn { step: number; own: boolean; who: string; code: number; words: string; check?: string; /** The always-on power that allows this move, the first time in a match (say.ts). */ why?: string }
 export interface ScrollHost {
   /** The newest turn first. */
   turns(): ScrollTurn[];
@@ -34,7 +34,7 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, words 
 const press = (css: string, label: string, act: () => void) => {
   const made = node('button', css); made.type = 'button'; if (label) made.setAttribute('aria-label', label); made.addEventListener('click', act); return made;
 };
-export const said = (turn: ScrollTurn) => `${turn.who}: ${turn.words}${turn.check ? `, ${turn.check}` : ''}`;
+export const said = (turn: ScrollTurn) => `${turn.who}: ${turn.words}${turn.check ? `, ${turn.check}` : ''}${turn.why ? `. ${turn.why.replace(/\.$/, '')}` : ''}`;
 
 type Mode = 'past' | 'list' | 'rest' | 'none';
 /** The buttons of the foot. They keep their places and their names while a state lasts, so the keyboard keeps its place too. */
@@ -65,7 +65,7 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
   head.append(mine); root.append(node('i', 'scroll-rod'), head, toggle, log, node('i', 'scroll-rod'));
   const foot = footOf({ first: () => { if (open && at === null) back(); else step(1); }, later: () => step(-1), now: () => back() });
   // The play sign at the end of his last line shows it again.
-  const again = press('scroll-replay', 'Watch the last reply again', () => { const play = host.replay(); if (open) set(false); play?.(); }); again.append(mark('film'));
+  const again = press('scroll-replay', 'Watch the last reply again', () => { const play = host.replay(); if (open) set(false); play?.(); }); again.append(mark('play')); // the film sign belongs to the Guide, a bent arrow to Undo
   let open = false, at: number | null = null, turns: ScrollTurn[] = [], rows: HTMLButtonElement[] = [], drawn: string | undefined;
 
   const now = () => turns[0]?.step, place = () => turns.findIndex(turn => turn.step === (at ?? now()));
@@ -89,18 +89,20 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
   let atEnd = true;
   log.addEventListener('scroll', () => { atEnd = log.scrollHeight - log.clientHeight - log.scrollTop < 8; });
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (atEnd && at === null) log.scrollTop = log.scrollHeight; }).observe(log);
-  function line(turn: ScrollTurn) {
-    const words = node('span', 'scroll-words');
+  /** `small`: the class of a figure that stands whole on a low scroll (pixel/dress.ts draws it with half its rows). */
+  function line(turn: ScrollTurn, small = '') {
+    const words = node('span', 'scroll-words'), figure = host.figure(turn.code); if (small) figure.className = small;
     // What you lost stands in red, as a check does.
     turn.words.split(/(?<=(?:captures|shoots) )(\w+)/).forEach((part, i) => words.append(i % 2 && !turn.own ? node('b', '', part) : part));
     if (turn.check) words.append(', ', node('b', '', turn.check));
+    if (small && turn.why) words.append(' ', node('span', 'scroll-why', turn.why));
     const count = words.textContent!.length; if (count > 28) words.dataset.long = count > 44 ? 'very' : '';
-    return [host.figure(turn.code), words];
+    return [figure, words];
   }
   /** Both lines, the marked row and the foot, for the moment that the board shows. */
   function label() {
     const index = place(), seen = index < 0 ? [] : turns.slice(index), last = seen.find(turn => turn.own), theirs = seen.find(turn => !turn.own);
-    foe.replaceChildren(node('i', 'scroll-rod'), ...theirs ? line(theirs) : [], node('i', 'scroll-rod')); foe.toggleAttribute('data-empty', !theirs);
+    foe.replaceChildren(node('i', 'scroll-rod'), ...theirs ? line(theirs, 'play-figure') : [], node('i', 'scroll-rod')); foe.toggleAttribute('data-empty', !theirs);
     foe.toggleAttribute('data-new', !!theirs && theirs === seen[0]); root.toggleAttribute('data-new', !!last && last === seen[0]);
     mine.replaceChildren(...last ? line(last) : [node('span', 'scroll-none', 'No move yet')]); root.toggleAttribute('data-empty', !turns.length);
     toggle.disabled = !turns.length; foe.disabled = !turns.length || host.over();
@@ -164,7 +166,11 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
     if (!open && at === null) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); back(); return; }
     const by = { ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1 }[event.key];
-    if (by) { event.preventDefault(); event.stopPropagation(); step(by as 1 | -1); }
+    if (!by) return;
+    // In the list the keyboard goes along with the marked row. Ask first: the play sign, where it may stand, is gone in the past.
+    const inside = log.contains(document.activeElement);
+    event.preventDefault(); event.stopPropagation(); step(by as 1 | -1);
+    if (inside) log.querySelector<HTMLElement>('[aria-current]')?.focus({ preventScroll: true });
   };
   for (const part of [root, foe, foot.element]) part.addEventListener('keydown', keys);
   return {

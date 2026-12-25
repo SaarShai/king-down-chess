@@ -17,6 +17,9 @@ const withCards = rulesOf('cards', [null, null], [[...hand], [...hand]]);
 it('names the piece that can capture yours, and marks both', () => {
   expect(after('4k2r/8/8/8/8/8/8/3QK3 w - - 0 1', 'd1', 'h5')).toEqual(['h5', 'h8', 'Their Rook can capture it here.']);
 });
+it('says on which square it stands when two of that kind could be meant', () => {
+  expect(after('4k2r/r7/8/8/8/8/8/3QK3 w - - 0 1', 'd1', 'h5')).toEqual(['h5', 'h8', 'Their Rook on h8 can capture it here.']);
+});
 it('says nothing when nothing falls: no "safe", no mark', () => {
   expect(after('4k2r/8/8/8/8/8/8/R3K3 w - - 0 1', 'a1', 'a8')).toBeNull();
   // The Rook on e7 is pinned: it has no legal capture.

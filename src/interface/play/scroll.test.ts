@@ -230,6 +230,23 @@ it('has a play sign at his last line, only at the newest moment, and closes the 
   expect([play.mock.calls.length, m.scroll.open]).toEqual([1, false]);
 });
 
+it('names the power behind a move on his scroll and to a screen reader, not in the list', () => {
+  const m = match([true, false]);
+  m.state.turns = m.state.turns.map((turn, i) => i ? turn : { ...turn, why: 'Darkness: he can move two squares.' }); m.scroll.update();
+  expect(m.foe.textContent).toBe('Pawn to e2 Darkness: he can move two squares.');
+  expect(m.foe.getAttribute('aria-label')).toBe('Shadow King: Pawn to e2. Darkness: he can move two squares. All moves');
+  expect(m.moves()[1].textContent).toBe('Pawn to e2');
+});
+
+it('keeps the keyboard on the marked line while the arrow keys walk through the list', () => {
+  const m = match([true, false, true, false]), sign = m.log.named('scroll-replay');
+  m.state.replay = vi.fn(); m.scroll.update();
+  m.toggle.fire('click'); sign.focus(); sign.fire('keydown', 'ArrowUp');
+  expect([sign.hidden, page.activeElement === m.moves()[2], m.marked()]).toEqual([true, true, '3']);
+  m.moves()[2].fire('keydown', 'ArrowUp');
+  expect([page.activeElement === m.moves()[1], m.marked()]).toEqual([true, '2']);
+});
+
 it('brings the match back at once when a reply is about to play, and says nothing to the page', () => {
   const m = match();
   m.scroll.present(); expect(m.host.home).not.toHaveBeenCalled();
