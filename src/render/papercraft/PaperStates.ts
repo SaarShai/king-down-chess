@@ -1,6 +1,6 @@
 // Lasting board states (effects/states.ts kinds) as paper on the papercraft board. Ported from the Phase 0B prototype
 // (labs/.../02-marks-vfx/scene/states3d.js) with the Gate #0 fixes:
-// - freeze: a frosted-vellum hexagonal prismFold round the figure folds up, paper snowflakes drift, the card turns cool;
+// - freeze: a clear ice shell folds up round the figure, paper snowflakes drift, the card turns cool;
 // - ward / firewall: an embossed 3-sheet extrudedLayerStack crest on a FlapSpring hinge in front of the figure's feet,
 //   with a deeper layer step so the three sheets read at board pitch; Frost's ward is blue-gold, the all-army
 //   firewall a crimson-gold flame shield with a warm rim on its tile;
@@ -13,9 +13,10 @@
 // With no states the root is hidden (zero draws). step(dt) reports whether another frame is needed.
 import * as THREE from 'three';
 import type { BoardState, StateKind } from '../effects/states';
+import { frozenPrism } from './vfx/Ice';
 import { createLife } from './lib/paper-life.js';
 import { FlapSpring } from './lib/paper-motion.js';
-import { extrudedLayerStack, hinge, makeCard, prismFold } from './lib/paperkit-3d.js';
+import { extrudedLayerStack, hinge, makeCard } from './lib/paperkit-3d.js';
 import { BOARD_Y, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from './types';
 import { FEEL_PORT, feelEase } from './feel-mix';
 
@@ -198,32 +199,14 @@ export class PaperStates {
   }
 
   private freeze(square: number, pc: PaperPieceHandle | undefined, tint: (c: string | null, a?: number) => void): Pick<Item, 'grp' | 'update' | 'release'> {
-    const p = squareToWorld(square, this.host.flipped), R = 1.75 * K, fp: number[][] = [];
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + Math.PI / 6; fp.push([Math.cos(a) * R, Math.sin(a) * R]); }
-    const wall = (P: Painter) => {
-      P.fill('#dcebf2');
-      P.draw(g => {
-        const r = rng(9); g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 0.03;
-        for (let i = 0; i < 9; i++) { const x = P.box.x0 + r() * P.box.w, y = P.box.y0 + r() * P.box.h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 0.8, y + r() * 0.9); g.stroke(); }
-        g.strokeStyle = 'rgba(63,110,150,0.55)'; g.lineWidth = 0.05; g.strokeRect(P.box.x0 + 0.06, P.box.y0 + 0.06, P.box.w - 0.12, P.box.h - 0.12);
-      });
-    };
+    const p = squareToWorld(square, this.host.flipped), R = 1.75 * K;
     const h = Math.max(4.9 * K, (pc?.height ?? 0) * 1.08);
-    const prism = prismFold(fp, { h, roof: 'pyramid', roofH: 1.3 * K, paper: this.host.paper, thickness: 0.03 * K, edgeWidth: 0.05 * K, center: true,
-      paints: { wall, roof: wall }, print: { pxPerUnit: 40 / K, effects: 0 } });
-    prism.traverse(o => {
-      const m = o as THREE.Mesh; if (!m.isMesh) return;
-      m.castShadow = false; m.receiveShadow = false; m.renderOrder = 3;
-      m.material = (Array.isArray(m.material) ? m.material : [m.material]).map((src, i) => {
-        const c = src.clone() as THREE.MeshStandardMaterial; src.dispose();
-        Object.assign(c, { transparent: true, opacity: i === 1 ? 0.85 : 0.34, depthWrite: false, side: THREE.DoubleSide });
-        c.color.set(i === 1 ? '#7fb2d4' : '#e8f3f8'); return c;
-      });
-    });
+    const prism = frozenPrism(pc);
+    prism.position.z = (pc?.root.position.z ?? p.z) - p.z - .35*K;
     const grp = new THREE.Group(); grp.name = 'freeze'; grp.position.set(p.x, BOARD_Y + 0.01, p.z + 0.35 * K); grp.add(prism);
     const frost = new THREE.Mesh(new THREE.CircleGeometry(R * 0.98, 6), new THREE.MeshLambertMaterial({ color: '#cfe1ee', transparent: true, opacity: 0, depthWrite: false }));
     frost.rotation.x = -Math.PI / 2; frost.rotation.z = Math.PI / 6; frost.position.y = 0.006; frost.receiveShadow = true; grp.add(frost);
-    const follow = prism.userData.follow as (p: number) => void;
+    const follow = (k: number) => { prism.scale.y = k; prism.visible = k > 0; };
     const top = new THREE.Vector3();
     if (!this.host.reducedMotion) this.ensureFlakes();
     prism.name = 'freeze-prism';
@@ -350,7 +333,7 @@ export class PaperStates {
       const pip = new THREE.Group(); pip.name = 'mercy-pawn-pip';
       const notchMat = new THREE.MeshBasicMaterial({ color: '#f6ecd6', transparent: true, opacity: 0, depthWrite: false });
       const inkMat = new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0, depthWrite: false });
-      const s = 0.24 * K, pawnShape = new THREE.Shape();
+      const s = 0.345 * K, pawnShape = new THREE.Shape();
       pawnShape.moveTo(-0.62 * s, 0); pawnShape.lineTo(0.62 * s, 0); pawnShape.lineTo(0.42 * s, 0.22 * s); pawnShape.lineTo(0.2 * s, 0.3 * s);
       pawnShape.lineTo(0.24 * s, 0.78 * s); pawnShape.lineTo(-0.24 * s, 0.78 * s); pawnShape.lineTo(-0.2 * s, 0.3 * s); pawnShape.lineTo(-0.42 * s, 0.22 * s); pawnShape.lineTo(-0.62 * s, 0);
       const notch = new THREE.Mesh(new THREE.CircleGeometry(0.95 * s * 1.25, 24), notchMat);
@@ -360,8 +343,8 @@ export class PaperStates {
       body.position.y = -0.55 * s; head.position.y = 0.42 * s;
       notch.position.z = ring.position.z = 0; body.position.z = head.position.z = 0.001;
       pip.add(notch, ring, body, head);
-      // flat on the tile, at the front (toward the camera) of the disc
-      pip.rotation.x = -Math.PI / 2; pip.position.set(0, BOARD_Y + 0.012, R * 0.92); pip.renderOrder = 2;
+      // Leave the pawn on the front right arc, clear of the next rank and the Spirit King's shield.
+      pip.rotation.x = -Math.PI / 2; pip.position.set(R * 0.71, BOARD_Y + 0.012, R * 0.49); pip.renderOrder = 2;
       grp.add(pip); pipMats = [notchMat, inkMat];
     }
     let on = 0;
@@ -389,6 +372,7 @@ export class PaperStates {
     o.traverse(n => {
       const m = n as THREE.Mesh;
       if (!m.isMesh) return;
+      if (n instanceof THREE.InstancedMesh) n.dispose();
       m.geometry?.dispose();
       for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
         for (const v of Object.values(mat)) if (v instanceof THREE.Texture && !this.keep.has(v)) v.dispose();

@@ -1,7 +1,7 @@
 import { createScene } from '/src/render/painted/scene.mjs';
 import * as pieces from '/src/rules/engine';
 import { GameRules } from '/src/game-rules';
-import { cardLender } from '/src/render/effects/card';
+import { cardLender } from '/src/render/effects/card-action';
 import { drawShelter } from '/src/render/effects/state-flare';
 import { drawSpell, SPELL_DURATIONS } from '/src/render/effects/card-spell';
 import { pips, ring } from '/src/render/effects/indications';

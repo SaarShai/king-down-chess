@@ -308,7 +308,7 @@ function foleyAudio(fetchOk: boolean) {
     createBuffer() { return { getChannelData: () => new Float32Array(8) }; }
     createBufferSource() {
       const source = { buffer: null as unknown, playbackRate: { value: 1 }, connect: (node: AudioNode) => node, disconnect() {}, stop() {},
-        start() { start(); buffers.push(source.buffer); rates.push(source.playbackRate.value); } };
+        start(at?: number) { start(at); buffers.push(source.buffer); rates.push(source.playbackRate.value); } };
       return source;
     }
     createBiquadFilter() { return { frequency, Q: param(), connect() {} }; }
@@ -317,6 +317,51 @@ function foleyAudio(fetchOk: boolean) {
   vi.stubGlobal('fetch', fetcher);
   return { start, frequency, output, buffers, rates, fetcher };
 }
+
+it('warms one room outside the gesture while the first hit can still use it immediately', async () => {
+  vi.resetModules();
+  const work: (() => void)[] = [];
+  vi.stubGlobal('requestIdleCallback', (run: () => void) => work.push(run));
+  foleyAudio(true);
+  try {
+    const { unlockSound, setSound } = await import('./sfx');
+    const gain = vi.spyOn(AudioContext.prototype,'createGain');
+    setSound(true);
+    unlockSound(false); unlockSound(false);
+    expect(work).toHaveLength(1);
+    expect(gain).not.toHaveBeenCalled();
+    work.shift()!();
+    expect(gain).toHaveBeenCalled();
+    unlockSound(false);
+    expect(work).toHaveLength(0);
+    gain.mockRestore();
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('starts the short body of a cut on the same clock tick as steel and keeps it silent on mute', async () => {
+  vi.resetModules();
+  const { start, frequency, buffers } = foleyAudio(true);
+  try {
+    const { unlockSound, preloadFoley, isFoleyReady, setSound, signature } = await import('./sfx');
+    vi.stubGlobal('requestIdleCallback',(run: () => void) => run());
+    setSound(true);
+    unlockSound(false);
+    expect(start.mock.calls).toEqual([[0]]); // The one-sample unlock plays before any attack.
+    start.mockClear();
+    buffers.length = 0;
+    preloadFoley();
+    await vi.waitFor(() => expect(isFoleyReady('sword-cleave')).toBe(true));
+    signature.cutSteel();
+    expect(buffers).toHaveLength(2);
+    expect(start.mock.calls).toEqual([[1],[1]]);
+    expect(frequency.setValueAtTime).not.toHaveBeenCalled();
+    signature.cutSteel();
+    expect(buffers[3]).toBe(buffers[1]);
+    setSound(false);
+    signature.cutSteel();
+    expect(start).toHaveBeenCalledTimes(4);
+  } finally { vi.unstubAllGlobals(); }
+});
 
 it('plays every Daylight foley cue at once as a warm synth while its file is not decoded, also offline', async () => {
   vi.resetModules();
@@ -348,7 +393,7 @@ it('plays every Daylight foley cue at once as a warm synth while its file is not
   } finally { random.mockRestore(); vi.unstubAllGlobals(); }
 });
 
-it('preloads the 34 foley files after unlock and then plays the decoded files with A/B takes and a small pitch variation', async () => {
+it('preloads the 37 foley files after unlock and then plays the decoded files with A/B takes and a small pitch variation', async () => {
   vi.resetModules();
   const { buffers, rates, fetcher } = foleyAudio(true);
   const log: { kind: string; cue: string; file?: string }[] = [];
@@ -356,8 +401,8 @@ it('preloads the 34 foley files after unlock and then plays the decoded files wi
   try {
     const { FOLEY_SAMPLES, isFoleyReady, playDaylightSound, setSound, snd, unlockSound } = await import('./sfx');
     const files = Object.values(FOLEY_SAMPLES);
-    expect(files).toHaveLength(34);
-    expect(new Set(files).size).toBe(34);
+    expect(files).toHaveLength(37);
+    expect(new Set(files).size).toBe(37);
     for (const file of files) expect(file).toMatch(/^\/audio\/foley\/[a-z0-9-]+\.mp3$/);
     setSound(true); unlockSound();
     await vi.waitFor(() => expect(isFoleyReady('ui-rewind')).toBe(true));
@@ -367,12 +412,33 @@ it('preloads the 34 foley files after unlock and then plays the decoded files wi
     snd.move(); snd.move(); snd.capture(); snd.capture(); playDaylightSound('tick');
     expect(buffers).toHaveLength(5);
     expect(buffers.every(buffer => (buffer as { decoded?: boolean }).decoded)).toBe(true);
-    expect(log.map(entry => entry.cue)).toEqual(['move-card-a', 'move-card-b', 'capture-heavy-a', 'capture-heavy-b', 'ui-tick']);
+    expect(log.map(entry => entry.cue)).toEqual(['move-piece-a', 'move-piece-b', 'capture-heavy-a', 'capture-heavy-b', 'ui-tick']);
     expect(log.every(entry => entry.kind === 'foley' && entry.file === FOLEY_SAMPLES[entry.cue as keyof typeof FOLEY_SAMPLES])).toBe(true);
     for (const [i, rate] of rates.entries()) {
       const base = i === 2 || i === 3 ? 1.1 : 1;
       expect(rate).toBeGreaterThanOrEqual(base * 2 ** (-35 / 1200));
       expect(rate).toBeLessThanOrEqual(base * 2 ** (35 / 1200));
+    }
+    setSound(false);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('keeps both turn chimes in tune and below the quietest capture', async () => {
+  vi.resetModules();
+  foleyAudio(true);
+  const log: { cue: string; pitch: number; volume: number }[] = [];
+  vi.stubGlobal('__kdAudioLog', log);
+  try {
+    const { isFoleyReady, playDaylightSound, setSound, unlockSound } = await import('./sfx');
+    setSound(true); unlockSound();
+    await vi.waitFor(() => expect(isFoleyReady('ui-arrive')).toBe(true));
+    log.length = 0;
+    playDaylightSound('ting'); playDaylightSound('arrive');
+    expect(log.map(e => e.cue)).toEqual(['ui-ting','ui-arrive']);
+    for (const e of log) {
+      expect(e.pitch).toBeCloseTo(2 ** (3 / 12)); // D to F, the key of the music
+      expect(e.volume).toBeGreaterThan(.28);
+      expect(e.volume).toBeLessThan(.35);
     }
     setSound(false);
   } finally { vi.unstubAllGlobals(); }

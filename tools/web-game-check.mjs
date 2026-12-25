@@ -80,7 +80,8 @@ try {
   savedAccess = (await pool.query('select enabled from public.web_account_access where singleton=true')).rows[0].enabled;
   await pool.query('update public.web_account_access set enabled=true where singleton=true');
   server = createServer((req, res) => { void (async () => {
-    if (signinSpeed && new URL(req.url, 'http://fixture').pathname === '/ui/pieces/pawn-w.webp') await new Promise(done => setTimeout(done, 12_000));
+    // The held file must be in the offline install (launchPublic, vite.config.ts), or nothing keeps the install busy.
+    if (signinSpeed && new URL(req.url, 'http://fixture').pathname === '/ui/pixel/pawn-w.webp') await new Promise(done => setTimeout(done, 12_000));
     await serveSite({ root: siteRoot, config: siteConfig, handler: app.handler }, req, res);
   })().catch(() => res.destroy()); });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
@@ -255,7 +256,7 @@ try {
   await joiner.goto(await page.locator('#friend-link').innerText());
   await joiner.waitForURL(url => new URL(url).pathname === '/next.html');
   assert.equal(new URL(joiner.url()).hash, `#join=${code}`, 'The join page keeps the invite key');
-  const joinGame = joiner.getByRole('button', { name: 'Join the game', exact: true });
+  const joinGame = joiner.getByRole('button', { name: 'Join game', exact: true });
   await joinGame.waitFor();
   await shot(joiner, 'web-join-link');
   const redeemed = joiner.waitForResponse(response => new URL(response.url()).pathname === '/api/invites/redeem');

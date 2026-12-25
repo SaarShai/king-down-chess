@@ -129,6 +129,16 @@ export interface Campaign {
 }
 
 export function validateCampaign(value: unknown): Campaign {
+  checkManifest(value, 'current');
+  return value as Campaign;
+}
+
+/** Verify the frozen plans in place. They cannot supply a Campaign to the runner. */
+export function checkOriginalPlan(value: unknown): void {
+  checkManifest(value, '2026-12-01');
+}
+
+function checkManifest(value: unknown, version: 'current' | '2026-12-01'): void {
   exactKeys(value, [
     'schema', 'id', 'track', 'status', 'commitSha', 'sourceId', 'targetDigest', 'analysisDigest',
     'seed', 'holdoutSeed', 'machine', 'hostGuard', 'workers', 'command', 'defaults', 'arms', 'contrasts',
@@ -142,7 +152,15 @@ export function validateCampaign(value: unknown): Campaign {
     positive(m.workers) && m.workers <= 4, 'Invalid seeds or workers');
   requireLab(m.machine === HOST.machine && same(m.hostGuard, HOST) &&
     same(m.command, ['run', '--manifest', 'gameplay/campaigns/' + FILES[m.track], '--machine', HOST.machine]), 'Invalid command or host guard');
-  requireLab(same(m.defaults, defaultsFor(m.track)), 'Rules, evaluator bytes, holds, pools or budget differ');
+  const expected = defaultsFor(m.track);
+  if (version === '2026-12-01') {
+    requireLab(m.status === 'staged-awaiting-game-pr', 'The original campaign must stay staged');
+    // Before the Beast cap, the rule was absent. Compare the exact old shape, including every other field.
+    const { beastChainMax: _cap, ...rules } = expected.rules;
+    requireLab(same(m.defaults, { ...expected, rules }), 'Original plan: Rules, evaluator bytes, holds, pools or budget differ');
+  } else {
+    requireLab(same(m.defaults, expected), 'Rules, evaluator bytes, holds, pools or budget differ');
+  }
   requireLab(same(m.contrasts, contrastsFor(m.track)), 'Campaign contrasts differ');
   requireLab(typeof m.commitSha === 'string' && /^[a-f0-9]{40}$/.test(m.commitSha) &&
     typeof m.sourceId === 'string' && /^kd-source-v1:[a-f0-9]{64}$/.test(m.sourceId) &&
@@ -166,7 +184,6 @@ export function validateCampaign(value: unknown): Campaign {
     requireLab(m.positionBank?.file === BANK && sha256(m.positionBank.sha256) &&
       same(m.positionBank.evaluators, ['linear', 'residual']) && m.positionBank.use === 'paired pilot', 'Invalid bank reference');
   } else requireLab(m.positionBank === null, 'Unexpected position bank');
-  return m;
 }
 
 export function registeredDraw(seed: number, block: number) {

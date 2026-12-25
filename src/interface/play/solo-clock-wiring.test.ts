@@ -21,8 +21,10 @@ it('Speed Play: one increment per turn, right after the commit and before the sa
 });
 
 it('Speed Play: a hidden page pauses and saves the clock; only a solo game has one', () => {
-  expect(main).toMatch(/addEventListener\('visibilitychange', \(\) => \{ if \(!clock\) return; clockFrame\(\);/);
-  expect(main).toMatch(/addEventListener\('pagehide', \(\) => \{ if \(clock/);
+  // On Home the clock of the match rests, so a page that hides there has nothing to save.
+  expect(main).toContain("const clockShown = () => !!clock && shell.route.place === 'game';");
+  expect(main).toMatch(/addEventListener\('visibilitychange', \(\) => \{ if \(!clockShown\(\)\) return; clockFrame\(\);/);
+  expect(main).toMatch(/addEventListener\('pagehide', \(\) => \{ if \(clockShown\(\)/);
   expect(main).toContain('const solo = !onlineActive && !gauntletActive && !trySpotlight;');
 });
 
@@ -89,7 +91,7 @@ it('Speed Play: the paused colour and the low colour change over 150 ms on the r
   expect(values(row?.body ?? '', 'transition')).toEqual(['color .15s linear']);
   // One transition only: a colour transition on the clock too would make the row's change lag behind it.
   expect(values(rules.find(r => r.selector === '.play-clock')?.body ?? '', 'transition')).toEqual([]);
-  expect(main, 'paintClock sets the low and the running state').toMatch(/clockNode\.dataset\.low = String\(left <= lowTimeMs\(clock\.initialMs\)\);\s*clockNode\.dataset\.running = String\(clock\.running\);/);
+  expect(main, 'paintClock sets the low and the running state').toMatch(/clockNode\.dataset\.low = String\(left <= clock\.lowMs\);\s*clockNode\.dataset\.running = String\(clock\.running\);/);
 });
 
 it('Speed Play: a paused clock in low time has a quiet cue in each skin and in forced colours, at 4.5:1 or more', () => {

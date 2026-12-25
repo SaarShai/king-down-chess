@@ -1,0 +1,470 @@
+/* The map and the evening challenges share the rim and type of the game table. */
+dialog:is(.kd-learn-scrim, .kd-daily-scrim) {
+  position: fixed; inset: 0; margin: 0; border: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  box-sizing: border-box;
+  --ink: #143437;
+  --rust: #88441b;
+  --page: #faefd6;
+  --pad: clamp(14px, 4.85vw, 23px);
+  background: radial-gradient(ellipse at center, #14383af5, #05181f 96%);
+  backdrop-filter: none; padding: calc(10px + var(--safe-top)) max(10px, var(--safe-right)) calc(13px + var(--safe-bottom)) max(10px, var(--safe-left));
+  grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr); color-scheme: dark;
+}
+body:has(.kd-learn-scrim,.kd-daily-scrim) { overflow: hidden; }
+:is(.kd-learn-scrim, .kd-daily-scrim) .kd-gauntlet-folio {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; align-content: start;
+  max-height: 100%; width: min(458px, 100%); padding: var(--pad); margin: auto;
+  background: linear-gradient(164deg,#1b4145,#0b282e 49%,#102e32);
+  color: var(--ivory); font: 400 1.1rem/1.26 var(--font-reading);
+  border-radius: 18px; border: 0; box-shadow: inset 0 1px #ffe8ad52, 0 0 0 1px #8eaa9955, 0 20px 50px -15px #031418c9;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #72978f transparent;
+}
+:is(.kd-learn-scrim,.kd-daily-scrim) .kd-gauntlet-folio::after { content: none; }
+.kd-learn-scrim .kd-learn-map {
+  background: linear-gradient(125deg,#fff8e8b3,transparent 50%,#ce995727), var(--paper-page,none), var(--page);
+  color-scheme: light; color: var(--ink); box-shadow: inset 0 0 0 1px #fffefa, 0 2px #c4a870, 0 4px #6a4821, 0 16px 60px #021014b3;
+}
+:is(.kd-learn-scrim, .kd-daily-scrim) .kd-gauntlet-head { align-items: center; gap: 5px; margin: 0; border: 0; padding: 0; }
+:is(.kd-learn-scrim, .kd-daily-scrim) .kd-gauntlet-title {
+  margin: 0; padding: 0; font: 700 clamp(1.25rem, 5.8vw, 1.75rem)/1.1 var(--font-title); letter-spacing: 0;
+  text-transform: none; color: var(--ivory); text-wrap: balance;
+}
+.kd-learn-map .kd-gauntlet-title { color: var(--ink); }
+:is(.kd-learn-scrim, .kd-daily-scrim) .kd-gauntlet-tag, .kd-learn-cheer .kd-gauntlet-tag {
+  color: var(--honey); padding: 0; min-height: 0; border: 0; border-radius: 0; text-shadow: none;
+  background: none; box-shadow: none; font: 700 1.05rem/1.2 var(--font-reading); letter-spacing: .02em; text-transform: none;
+}
+.kd-learn-map .kd-gauntlet-tag { color: var(--rust); font-variant-numeric: tabular-nums; }
+.kd-learn-map .kd-gauntlet-head { display: grid; grid-template-columns: minmax(0,1fr) auto; row-gap: 14px; }
+.way-map {
+  position: relative; grid-column: 1/-1; margin-inline: calc(-1 * var(--pad)); aspect-ratio: 3/2;
+  background: url('/interface/pass.webp') center / 100% 100% no-repeat,
+    #e7c88d url('/interface/pass-small.webp') center / 100% 100% no-repeat;
+  box-shadow: inset 0 0 0 1px #ae7b4350, 0 1px #fff6e2;
+}
+.way-pin {
+  position: absolute; translate: -50% -105%;
+  width: clamp(23px, 7vw, 34px); aspect-ratio: 1; display: grid; place-items: center; isolation: isolate;
+  font: 700 1rem/1 var(--font-reading); color: #fffced; text-shadow: 0 1px #450800; filter: drop-shadow(0 3px 1px #20160777);
+}
+.way-pin::before {
+  content: ''; position: absolute; inset: 0; background: linear-gradient(140deg, #e75c2d, #922017 65%); z-index: -1;
+  border: 2px solid #fff6ca; border-radius: 50% 50% 2px 50%; box-shadow: 0 0 0 1.5px #6e2910, inset 0 0 0 1px #8b2716; rotate: 45deg;
+}
+.kd-learn-map .kd-learn-preview {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 5px; padding: 0; margin: 0;
+  background: none; border: none; box-shadow: none; color: var(--ink);
+}
+.kd-learn-map .kd-learn-preview-title { color: inherit; font: 700 1.26rem/1.06 var(--font-reading); margin: 0; letter-spacing: 0; }
+.kd-learn-map .kd-learn-preview-rule { color: #324743; font: 400 1.06rem/1.18 var(--font-reading); margin: 0; }
+:is(.kd-learn-scrim, .kd-daily-scrim, .kd-learn-cheer) .kd-button, .play-game .kd-daily-next-puzzle,
+:is(.kd-daily-hud, .kd-learn-hud) .kd-gauntlet-leave {
+  border: 0; text-transform: none; font: 700 1.12rem/1.1 var(--font-reading); letter-spacing: 0; color: var(--parchment);
+  min-height: 46px; padding: 6px 12px; border-radius: 12px; background: transparent; box-shadow: var(--table-glaze); text-shadow: none;
+  cursor: pointer; transition: transform .14s var(--glide), filter .14s;
+}
+:is(.kd-learn-scrim, .kd-daily-scrim, .kd-learn-cheer, .kd-daily-hud, .kd-learn-hud) .kd-button::before,
+:is(.kd-learn-scrim, .kd-daily-scrim, .kd-learn-cheer, .kd-daily-hud, .kd-learn-hud) .kd-button::after,
+.play-game .kd-daily-next-puzzle::before, .play-game .kd-daily-next-puzzle::after { content: none; }
+:is(.kd-learn-scrim,.kd-daily-scrim,.kd-learn-cheer) .kd-gauntlet-primary, .play-game .kd-daily-next-puzzle {
+  min-height: 52px; background: var(--table-fill); box-shadow: var(--table-rise); color: #292113; font-size: 1.22rem;
+}
+.kd-learn-map .kd-button {
+  color: var(--ink); box-shadow: inset 0 0 0 1px #14544b47; min-height: 44px; width: 100%; place-self: stretch;
+}
+.kd-learn-map .kd-gauntlet-primary {
+  min-height: 52px; margin: 9px 0 0; text-align: center; color: white; background: linear-gradient(#24655d,#0d4442 75%);
+  box-shadow: inset 0 1px #559c8d, inset 0 -3px #092c2e, 0 6px 11px -8px #21200dcb; gap: 11px;
+}
+.kd-learn-map .kd-gauntlet-primary::after, .kd-daily-start .kd-gauntlet-primary::after, .kd-learn-cheer .kd-gauntlet-primary::after {
+  content: ''; position: static; display: inline-block; width: 18px; height: 16px; margin: 0 0 0 4px; background: currentColor;
+  clip-path: polygon(0 44%, 77% 44%, 43% 9%, 52% 0, 100% 50%, 52% 100%, 43% 91%, 77% 56%, 0 56%);
+}
+.kd-learn-map .kd-learn-acts { display: grid; gap: 0; container: acts / inline-size; }
+.kd-learn-map .kd-learn-act { gap: 7px; padding: 10px 0; border-top: 1px solid #53351c36; }
+.kd-learn-map .kd-learn-act:first-child { border: 0; padding-top: 0; }
+.kd-learn-map .kd-learn-act:last-child { padding-bottom: 0; }
+.kd-learn-map .kd-learn-act-name { display: flex; gap: 9px; color: #243c38; font: 700 1.09rem/1.2 var(--font-reading); }
+.kd-learn-map .kd-learn-act-name b { color: var(--rust); font: 700 .87rem/1.1 var(--font-title); letter-spacing: .03em; }
+.kd-learn-map .kd-learn-act-name small { margin-left: auto; color: #695843; font: 400 .96rem/1 var(--font-reading); }
+.kd-learn-map .kd-learn-seals:not([hidden]) {
+  display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px; list-style: none;
+  margin: 0; padding: 0; border: none; width: 100%; justify-content: start;
+}
+@container acts (width < 294px) {
+  .kd-learn-map .kd-learn-seals:not([hidden], .long-act) { gap: 3px; width: calc(100% + 10px); margin-inline: -5px; }
+}
+@container acts (width < 270px) {
+  .kd-learn-map .kd-learn-seals:not([hidden], .long-act) { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; }
+}
+.kd-learn-seals li { display: block; min-width: 0; }
+.kd-learn-map .kd-learn-seals.long-act { grid-template-columns: repeat(4, minmax(0,1fr)); }
+.kd-learn-map .kd-learn-seal {
+  display: grid; position: relative; place-items: center; width: 100%; min-width: 0; height: 54px; border-radius: 9px;
+  border: 1px solid #78593550; box-shadow: 0 1px #fff9; background: #8765320d; color: var(--ink);
+}
+.kd-learn-seal:enabled { cursor: pointer; }
+.kd-learn-map .kd-learn-seal[data-status=current] { border-color: #113d39; outline: 2px solid #236057; background: #fff9e8; }
+.kd-learn-map .kd-learn-seal[data-status=won-clean] {
+  background: linear-gradient(120deg,#ffdf8e,#efcd85); border-color: #b98c4a; box-shadow: inset 0 1px #ffffe5,0 1px #b58a49;
+}
+.kd-learn-map .kd-learn-seal:disabled { opacity: 1; }
+.kd-learn-map .kd-learn-seal:disabled img { opacity: .6; filter: saturate(.4); }
+.way-piece { object-fit: contain; width: 94%; height: 95%; position: absolute; inset: 0; margin: auto; pointer-events: none; }
+.way-piece[data-card] { object-fit: cover; border-radius: 6px; }
+:is(.kd-learn-scrim,.kd-daily-scrim) .kd-gauntlet-actions { display: grid; gap: 9px; grid-template-columns: 1fr; margin: 0; padding: 0; border: none; }
+.kd-learn-scrim .kd-learn-map :focus-visible { outline-color: #9b301c; outline-width: 3px; }
+@media (hover:hover) {
+  :is(.kd-learn-scrim, .kd-daily-scrim, .kd-learn-cheer) button:enabled:hover { filter: brightness(1.08); }
+}
+:is(.kd-learn-scrim, .kd-daily-scrim, .kd-learn-cheer) button:enabled:active { transform: scale(.97); }
+
+/* Daily has a row of the three pieces. The foot of each piece names its challenge. */
+.kd-daily-scrim .kd-daily-start {
+  background: radial-gradient(ellipse at 50% 29%,#204d51a8,#0c2c32bf 52%,#08242af2 85%),
+    linear-gradient(#08242ae0,#0f3439b8 46%,#08242a),var(--vista) center top / auto 86% no-repeat, #0a282f;
+}
+.kd-daily-scrim .kd-gauntlet-lead, .kd-daily-hearts-line, .kd-daily-scrim .kd-daily-cheer, .kd-learn-scrim .kd-learn-hints {
+  color: var(--silver); margin: 0; padding: 0; font: 400 1.07rem/1.22 var(--font-reading); text-wrap: pretty;
+}
+.kd-daily-scrim .kd-gauntlet-head + p { color: var(--parchment); font-size: 1.14rem; }
+.kd-daily-scrim .kd-daily-hearts-line {
+  display: flex; justify-content: flex-start; flex-wrap: wrap; align-items: center; gap: 9px; padding-top: 3px;
+  color: var(--ivory); font-weight: 700; margin-bottom: -7px;
+}
+:is(.kd-daily-scrim,.kd-daily-hud) .kd-gauntlet-heart::before {
+  color: #ff8768; font-size: 1.28rem; background: none; text-shadow: 0 2px #751814;
+}
+:is(.kd-daily-scrim,.kd-daily-hud) .kd-gauntlet-heart[data-full=false]::before { color: #ffbbad; text-shadow: none; opacity: .78; }
+.kd-daily-start .kd-daily-trail {
+  position: relative; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(3px,2vw,14px);
+  margin: 4px 0 1px; padding: 0 0 12px; border-bottom: 1px solid var(--hairline); width: 100%;
+}
+.kd-daily-start :is(.kd-gauntlet-trail-stop,.kd-daily-trail-pick) {
+  display: grid; position: relative; justify-items: center; align-content: start; width: 100%; gap: 3px; min-width: 0;
+  background: none; box-shadow: none; border: none; padding: 0; color: var(--ivory); opacity: 1;
+}
+.kd-daily-start .kd-gauntlet-trail-stop::before, .kd-daily-start .kd-gauntlet-trail-stop::after { content: none; }
+.kd-daily-start .way-piece {
+  position: static; width: min(100%, 110px); height: min(15dvh,120px); margin: 7px 0 5px;
+  object-fit: contain; filter: drop-shadow(0 0 1px #fff5e277) drop-shadow(0 7px 6px #031119cf);
+}
+.kd-daily-start .way-piece[data-card] { width: 72%; object-fit: cover; }
+.kd-daily-start [aria-current=step] .way-piece { filter: drop-shadow(0 0 1px #fff6e2) drop-shadow(0 6px 10px #ffb85175); }
+.kd-daily-start .kd-daily-trail-seal {
+  position: absolute; right: 1%; top: 0; display: grid; place-items: center;
+  font: 700 .88rem/1 var(--font-title); color: var(--ivory); background: #0c282e; box-shadow: 0 0 0 1px #9b9168;
+  width: 27px; height: 27px; z-index: 1; animation: none;
+}
+.kd-daily-start .kd-daily-trail-seal[data-status=current],
+.kd-daily-small-seal[data-status=current] { background: var(--night); box-shadow: 0 0 0 1.5px currentColor; color: var(--honey); }
+.kd-daily-start .kd-daily-trail-seal[data-status=won-clean],
+.kd-daily-small-seal[data-status=clean] { background: var(--table-fill); color: #382108; }
+.kd-daily-start .kd-daily-trail-seal[data-status=won-retry],
+.kd-daily-small-seal[data-status=retry] { background: #29685b; color: var(--ivory); }
+.kd-daily-start .kd-gauntlet-trail-tier {
+  color: var(--parchment); text-transform: none; font: 700 1.07rem/1.1 var(--font-reading);
+  letter-spacing: 0; text-wrap: balance; overflow-wrap: anywhere; white-space: normal;
+}
+.kd-daily-start [aria-current=step] .kd-gauntlet-trail-tier { color: var(--honey); }
+.kd-daily-start .kd-gauntlet-trail-title { color: var(--silver); font: 400 1rem/1.2 var(--font-reading); }
+/* The name of each puzzle and the day: with the figures, they say at once that this is another day. */
+.kd-daily-start .kd-daily-trail-name { color: var(--parchment); font: italic 400 .94rem/1.15 var(--font-reading); text-align: center; text-wrap: balance; }
+/* With large text on a small phone the names go first: the figures, the day and the actions stay in view. */
+.kd-daily-start .kd-daily-trail { container: daily-trail / inline-size; }
+@container daily-trail (max-width: 15em) { .kd-daily-start .kd-daily-trail-name { display: none; } }
+.kd-daily-start .kd-gauntlet-head:has(.kd-daily-day) { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; align-items: center; }
+.kd-daily-start .kd-gauntlet-head:has(.kd-daily-day) .kd-gauntlet-title { grid-row: 1 / 3; justify-self: start; }
+/* The date stays clear of the corner metal. */
+.kd-daily-start .kd-daily-day { grid-area: 1 / 2; margin-inline-end: 12px; color: var(--parchment); font: 700 1rem/1.1 var(--font-reading); white-space: nowrap; }
+.kd-daily-start .kd-gauntlet-head:has(.kd-daily-day) .kd-gauntlet-tag { grid-area: 2 / 2; }
+:is(.kd-daily-scrim,.kd-learn-scrim) .kd-gauntlet-chronicle {
+  text-align: center; align-items: center;
+  background: linear-gradient(#112c32d9,#0d2930ed 38%,#0a2329), url('/interface/pass.webp') center top/100% auto no-repeat,#0b2930;
+}
+:is(.kd-daily-scrim,.kd-learn-scrim) .kd-gauntlet-chronicle-title { color: var(--ivory); font-size: clamp(1.38rem,6.2vw,1.95rem); }
+:is(.kd-daily-scrim,.kd-learn-scrim) .kd-gauntlet-chronicle .kd-gauntlet-tag { margin: 0; }
+:is(.kd-daily-scrim,.kd-learn-scrim) :is(.kd-daily-big-seals,.kd-learn-done) { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; padding: 0; margin: 5px 0; }
+:is(.kd-daily-scrim,.kd-learn-scrim) :is(.kd-daily-big-seal,.kd-learn-done-act) { display: grid; gap: 10px; align-content: start; justify-items: center; }
+:is(.kd-daily-scrim,.kd-learn-scrim) .kd-gauntlet-chronicle .kd-gauntlet-seal {
+  display: grid; place-items: center; width: min(16vw, 67px); height: auto; aspect-ratio: 1;
+  background: radial-gradient(ellipse at 30% 5%,#ffe9aa,#d69b4b 67%,#835721); color: #442810;
+  box-shadow: inset 0 2px #ffedbf, inset 0 0 0 4px #b17327, inset 0 0 0 5px #ffe0a2, 0 0 0 1px #f8d28c, 0 4px #7c4116, 0 12px 17px -6px #0009;
+  font: 700 1.5rem/1 var(--font-title);
+}
+.kd-daily-scrim .kd-gauntlet-chronicle .kd-gauntlet-seal[data-status=won-retry] {
+  background: radial-gradient(ellipse at 30% 5%,#90b7b4,#3f7e7c 67%,#244952); color: #fff6df;
+  box-shadow: inset 0 2px #c1ded3, inset 0 0 0 4px #346263, inset 0 0 0 5px #bbdedc, 0 0 0 1px #90afa9, 0 4px #163c3e, 0 12px 17px -6px #0009;
+}
+:is(.kd-daily-scrim,.kd-learn-scrim) :is(.kd-daily-big-seal-words,.kd-learn-done-words) { display: grid; gap: 1px; color: var(--silver); }
+:is(.kd-daily-scrim,.kd-learn-scrim) :is(.kd-daily-big-seal-words,.kd-learn-done-words) b { font: 700 1.04rem/1.1 var(--font-reading); color: var(--ivory); text-transform: none; letter-spacing: 0; }
+:is(.kd-daily-scrim,.kd-learn-scrim) :is(.kd-daily-big-seal-words,.kd-learn-done-words) span { font: 400 1rem/1.1 var(--font-reading); color: var(--silver); }
+.kd-daily-scrim .kd-gauntlet-stats { margin: 0; padding: 10px 0; border-block: 1px solid var(--hairline); }
+.kd-daily-scrim .kd-gauntlet-stat dt { font: 400 1rem/1 var(--font-reading); text-transform: none; letter-spacing: 0; }
+.kd-daily-scrim .kd-gauntlet-streak { border: 0; background: transparent; color: var(--honey); font: 700 1.12rem/1.1 var(--font-reading); text-transform: none; box-shadow: none; }
+.kd-daily-scrim .kd-daily-share-status { font: 400 1rem/1.2 var(--font-reading); color: var(--parchment); }
+.kd-daily-scrim .kd-daily-share-status:empty { display: none; }
+/* Only the result sheet takes input. Keep its title in view with large text. */
+body:has(.kd-daily-chronicle) .kd-daily-hud { visibility: hidden; }
+.kd-daily-scrim .kd-daily-chronicle { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (max-height: 740px) {
+  .kd-daily-scrim .kd-daily-chronicle .kd-gauntlet-chronicle-title { font-size: min(1.38rem, 7vw); }
+}
+@media (max-height: 610px) {
+  .kd-daily-scrim .kd-gauntlet-folio.kd-daily-chronicle { gap: 6px; --pad: 10px; }
+  .kd-daily-scrim .kd-daily-chronicle .kd-gauntlet-stats { padding-block: 5px; }
+  .kd-daily-scrim .kd-daily-chronicle .kd-daily-big-seal { gap: 6px; }
+  .kd-daily-scrim .kd-daily-chronicle .kd-daily-big-seal .kd-gauntlet-seal { width: 44px; }
+}
+:root:not([data-keys]) :is(.kd-learn-scrim,.kd-daily-scrim,.kd-learn-cheer,.kd-daily-next-puzzle) :focus-visible { outline: none; }
+@media (max-height: 740px), (min-width: 410px) and (max-height: 803px) {
+  :is(.kd-learn-scrim,.kd-daily-scrim) .kd-gauntlet-folio { gap: 10px; --pad: 14px; }
+  .kd-learn-map .kd-gauntlet-head { row-gap: 10px; }
+  .way-map { max-height: max(68px, calc(100dvh - 435px - var(--safe-top) - var(--safe-bottom))); width: calc(100% + var(--pad) * 2); background-size: cover; background-position: center var(--point); }
+  .kd-learn-map .kd-learn-act { padding: 6px 0; }
+  .kd-learn-map .kd-gauntlet-primary { min-height: 46px; margin-top: 7px; }
+}
+@media (min-width: 840px) and (min-height: 560px) {
+  .kd-learn-scrim .kd-learn-map {
+    width: min(900px,95vw); grid-template-columns: 1.14fr 1fr; grid-template-rows: auto 1fr auto;
+    column-gap: 0; isolation: isolate; padding: 0;
+  }
+  .kd-learn-map .kd-gauntlet-head {
+    align-self: start; grid-area: 1/1/3; padding: 20px 20px 0;
+  }
+  .kd-learn-map .way-map { margin: 0 -20px; max-height: none; width: calc(100% + 40px); }
+  .kd-learn-map .kd-learn-preview { align-self: end; grid-area: 3/1; padding: 0 20px 20px; }
+  .kd-learn-map .kd-learn-acts { grid-area: 1/2/3; padding: 20px; align-content: center; gap: 16px; }
+  .kd-learn-map .kd-gauntlet-actions { grid-area: 3/2; align-self: end; padding: 0 20px 20px; }
+  .kd-learn-map .kd-gauntlet-actions .kd-button { min-height: 52px; }
+  .kd-learn-map::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(90deg,#c68b4712,transparent 4%,transparent 47%,#ad803127 52%,#5f411f5c 53.2%,#faf6ea 53.4%,#805d2426 54%,transparent 60%,transparent 95%,#c68b4712);
+  }
+  .kd-daily-scrim .kd-daily-start { width: min(94vw,560px); padding: 34px; gap: 20px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  /* Reveal the landscape. The primary button stays in its final position on the very first frame. */
+  :root:not([data-motion=reduce],[data-motion=off]) :is(.kd-daily-scrim,.kd-learn-scrim) .kd-gauntlet-folio { animation: unpack .18s var(--glide) both; }
+  :root:not([data-motion=reduce],[data-motion=off]) .way-pin { animation: arrival .36s var(--glide) .06s both; }
+  @keyframes unpack { from { opacity: .36; } }
+  @keyframes arrival { from { opacity: 0; transform: translateY(-8px) scale(1.2); } }
+}
+
+/* A round keeps the same board, tap targets and draft as an ordinary game. */
+.kd-gauntlet-hud:is(.kd-daily-hud,.kd-learn-hud) {
+  padding: 0 10px 0 14px; gap: 10px; row-gap: 0; min-height: 44px; max-height: none; height: auto;
+  background: linear-gradient(90deg,#12383d,#0b2a30); border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0;
+  box-shadow: none; color: var(--ivory); font: 700 1rem/1.15 var(--font-reading); letter-spacing: 0; text-transform: none;
+}
+:is(.kd-daily-hud,.kd-learn-hud) .kd-gauntlet-hud-seal {
+  background: none; border: none; box-shadow: none; color: var(--honey);
+  font: 700 1.03rem/1 var(--font-reading); margin: 0; padding: 0; text-transform: none; letter-spacing: 0;
+}
+.kd-learn-hud .kd-gauntlet-hud-boss {
+  color: var(--silver); font: 400 1rem/1.2 var(--font-reading); text-transform: none; letter-spacing: 0; min-width: 0;
+}
+.kd-gauntlet-hud.kd-daily-hud { column-gap: clamp(4px, 6vw - 1rem, 10px); }
+/* Scale the controls with the root font once. Leave the goal and prompts at
+   the full reading size when the browser also enlarges runs of text. */
+.kd-daily-hud > :not(.kd-daily-task),
+.play-game[data-puzzle] :is(.play-opponent-group, .play-turn-buttons) {
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+}
+.kd-daily-hud .kd-gauntlet-heart::before { font-size: clamp(18px, 1.28rem, 24px); }
+.kd-daily-hud .kd-gauntlet-hud-seals { gap: 4px; }
+.kd-daily-hud .kd-gauntlet-seal {
+  min-width: 1.25em; min-height: 1.25em;
+  background: var(--night); color: #b4cbc7; width: 22px; height: 22px; border: 1px solid #668a8c; box-shadow: none;
+  font: 700 .9rem/1 var(--font-reading); animation: none;
+}
+.kd-daily-hud .kd-gauntlet-seal[data-status=current] { color: var(--honey); border-color: var(--honey); }
+.kd-daily-hud .kd-gauntlet-seal[data-status=won-clean] { color: var(--night); border-color: var(--honey); background: var(--honey); }
+.kd-daily-hud .kd-gauntlet-seal[data-status=won-retry] { color: var(--night); border-color: #b1e3de; background: #b1e3de; }
+:is(.kd-daily-hud,.kd-daily-scrim) .kd-gauntlet-heart[data-full=false]::before { color: transparent; -webkit-text-stroke: 1px #ffbbaa; }
+:is(.kd-daily-hud,.kd-learn-hud) .kd-gauntlet-leave {
+  color: var(--ivory); font-size: 1rem; padding: 0 7px; margin: 0 0 0 auto; background: none; box-shadow: none; min-width: 44px; min-height: 44px;
+}
+.kd-daily-hud .play-daily-goal { font: 700 min(1.05rem, 5.9vw)/1.18 var(--font-reading); color: var(--parchment); }
+.play-game[data-puzzle] .play-turn-buttons { container: puzzle-turn / inline-size; }
+@container puzzle-turn (max-width: 14em) {
+  .play-game .play-turn-buttons .kd-button[data-kind=main] { font-size: 1.05rem; gap: 4px; }
+  .play-game .play-turn-buttons .kd-button .table-icon { display: none; }
+}
+.play-game[data-puzzle] { top: calc(var(--safe-top) + var(--gauntlet-bar)); }
+.play-game[data-puzzle=learn]::before {
+  background-image: url('/interface/pass.webp'); opacity: .105; mask-image: linear-gradient(transparent,black 20%,transparent 76%);
+}
+.play-game[data-puzzle] .play-opponent-group .play-seat-ring { background: radial-gradient(#ffe8ab,#c1996b 80%); border: 0; }
+.play-game[data-puzzle] .play-opponent-group img.profile-portrait { object-fit: contain; background: transparent; height: 108%; }
+.play-game[data-puzzle] .play-opponent-group img.profile-portrait[data-card] { object-fit: cover; height: 100%; }
+.play-game[data-puzzle] .play-opp .play-opponent-name {
+  font: 700 clamp(1.05rem, 4.55vw, 1.34rem)/1.09 var(--font-title); color: var(--parchment); white-space: normal; text-wrap: balance;
+}
+.play-game[data-puzzle] .play-opponent-group > strong { max-width: none; }
+/* The Daily header names the task. The opponent's row stays only for a power or cards, below that header. */
+.play-game[data-puzzle=daily] .play-opp { align-items: end; }
+.play-game[data-puzzle=daily] .play-opponent-group .play-seat-ring,
+body:has(.kd-daily-hud:not([data-rival])) .play-opponent-group { display: none; }
+body:has(.kd-daily-hud:not([data-rival])) .play-game .play-opp::before, body:has(.kd-daily-hud:not([data-rival])) .play-game .play-opp::after { content: none; }
+.play-game[data-puzzle] .play-opp .opponent-clock { display: none; }
+/* After a Daily reply, give the check and named move the space of the empty turn summary. */
+.play-game[data-puzzle=daily][data-layout=portrait][data-form=tall][data-has-history=true]:has(.play-turn-slip[hidden]):has(.play-reader[data-has-live-info=true]) {
+  --rack-start: calc(var(--turn-top) - var(--hand-clearance) - var(--rack-height));
+}
+.play-game[data-puzzle] .play-reader .play-instruction { font-weight: 700; color: var(--parchment); }
+.play-game[data-puzzle] .play-toast {
+  background: #2c2720; border: 1px solid #f8c67888; border-radius: 13px; box-shadow: 0 6px 16px #00101485; color: var(--parchment);
+}
+.play-game[data-puzzle] .play-toast p { font: 700 1.05rem/1.2 var(--font-reading); }
+.play-game[data-puzzle] .play-toast .kd-button { color: var(--parchment); }
+.kd-learn-cheer.kd-gauntlet-folio {
+  gap: 6px; padding: 13px; border: 1px solid #79ada670; border-radius: 16px;
+  box-shadow: 0 0 35px 12px #05191fe3, 0 2px #0b1a20; background: linear-gradient(#194347,#0e2d32); color: var(--parchment);
+}
+.kd-learn-cheer.kd-gauntlet-folio::after { content: none; }
+/* The result replaces the temporary Checkmate line once it is ready. */
+body:has(> .kd-learn-cheer) .play-game[data-puzzle=learn] :is(.play-reader,.play-own,.play-turn) { visibility: hidden; }
+.kd-learn-cheer .kd-gauntlet-tag { margin: 0; color: #93edcc; font-size: 1rem; }
+.kd-learn-cheer .kd-learn-cheer-line { color: var(--ivory); font: 700 clamp(1.1rem,5vw,1.3rem)/1.16 var(--font-reading); text-wrap: balance; letter-spacing: 0; }
+.kd-learn-cheer .kd-gauntlet-actions { display: grid; grid-template-columns: minmax(0,1fr) auto; margin: 6px 0 0; padding: 0; gap: 10px; }
+.kd-learn-cheer .kd-button { min-width: 68px; padding-inline: 10px; min-height: 46px; }
+:root:not([data-keys]) :is(.kd-daily-next-puzzle,.kd-learn-hud,.kd-daily-hud) :focus-visible,
+:root:not([data-keys]) .kd-daily-next-puzzle:focus-visible { outline: none; }
+@media (max-width: 379px) {
+  .kd-gauntlet-hud:is(.kd-daily-hud,.kd-learn-hud) { gap: 6px; row-gap: 0; padding-inline: 8px; }
+  .kd-daily-hud .kd-gauntlet-seal { width: 18px; height: 18px; font-size: .8rem; }
+  .kd-daily-hud .play-daily-goal { font-size: min(1rem, 5.9vw); }
+  .kd-learn-cheer .kd-gauntlet-primary { font-size: 1.1rem; }
+}
+/* Keep Home and Menu together above the goal. The header can still grow
+   with the text size, the goal and the quiet action count. */
+@media (max-width: 500px) and (max-height: 759px) and (orientation: portrait) {
+  .kd-gauntlet-hud.kd-daily-hud { column-gap: 4px; }
+  .kd-daily-hud .kd-gauntlet-leave { margin-right: 48px; }
+  .kd-gauntlet-hud.kd-daily-hud .kd-daily-task { position: static; min-height: 0; padding: 0 0 1px; }
+  .kd-daily-task > .play-menu-button { top: 0; right: 6px; }
+}
+/* Use the phone width for the controls even if the height limits the board. */
+@media (max-width: 500px) {
+  .play-game[data-puzzle=daily][data-layout=portrait] > * { --col: 10px; }
+}
+@media (min-aspect-ratio:5/4) {
+  .kd-learn-cheer.kd-gauntlet-folio { right: max(8px,var(--safe-right)); left: auto; transform: none; width: min(43vw,418px); }
+}
+@media (min-width: 540px) and (max-height: 559px) {
+  .kd-learn-scrim .kd-learn-map, .kd-daily-scrim .kd-daily-start {
+    width: min(840px,98%); grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 20px;
+    grid-template-rows: auto 1fr auto;
+  }
+  .kd-learn-map .kd-gauntlet-head { grid-area: 1/1/3; row-gap: 8px; }
+  .kd-learn-map .kd-learn-preview { grid-area: 3/1; }
+  .kd-learn-map .kd-learn-acts { grid-area: 1/2/3; }
+  .kd-learn-map .kd-gauntlet-actions { grid-area: 3/2; align-self: end; }
+  .kd-learn-map .way-map { max-height: clamp(52px,100dvh - 235px,204px); width: 100%; margin-inline: 0; border-radius: 6px; }
+  /* Keep both result actions in view beside the completed puzzles. */
+  .kd-daily-scrim .kd-daily-chronicle {
+    width: min(820px, 98%); grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); column-gap: 20px;
+  }
+  .kd-daily-chronicle > * { grid-column: 1; }
+  .kd-daily-chronicle .kd-gauntlet-extras { grid-area: 1/2/3; }
+  .kd-daily-chronicle .kd-daily-next { grid-area: 3/2; }
+  .kd-daily-chronicle .kd-gauntlet-actions { grid-area: 4/2/6; align-self: center; }
+  .kd-daily-chronicle .kd-daily-share-status { grid-column: 1/-1; }
+  .kd-daily-start .kd-gauntlet-head { grid-area: 1/1; }
+  .kd-daily-start .kd-gauntlet-head + p { grid-area: 2/1; }
+  .kd-daily-start .kd-daily-trail { grid-area: 3/1; }
+  .kd-daily-start .way-piece { height: 20dvh; }
+  .kd-daily-start .kd-daily-hearts-line { grid-area: 1/2; }
+  .kd-daily-start .kd-gauntlet-actions { grid-area: 3/2; align-self: end; }
+}
+@media (max-height: 520px) {
+  .kd-learn-cheer.kd-gauntlet-folio { gap: 3px; padding: 6px 9px; bottom: 4px; }
+  .kd-learn-cheer .kd-gauntlet-tag { font-size: .93rem; }
+  .kd-learn-cheer .kd-learn-cheer-line { font-size: 1rem; }
+  .kd-learn-cheer .kd-gauntlet-actions { margin-top: 1px; gap: 5px; }
+  .kd-learn-cheer .kd-button { min-height: 44px; min-width: 49px; font-size: 1rem; }
+  .kd-learn-cheer .kd-gauntlet-primary::after { content: none; }
+}
+
+.kd-daily-scrim .kd-gauntlet-stat { background: #08252bcc; border-radius: 8px; box-shadow: var(--table-glaze); }
+.kd-daily-scrim .kd-gauntlet-stat dt { color: var(--silver); }
+.kd-daily-scrim .kd-gauntlet-stat dd { color: var(--parchment); }
+.kd-daily-scrim .kd-gauntlet-chronicle .kd-gauntlet-tag, .kd-learn-complete .kd-gauntlet-tag { text-align: center; justify-self: center; }
+.play-game .kd-daily-next-puzzle { min-height: 44px; max-height: var(--fin); }
+.play-game[data-layout=wide][data-puzzle] .play-toast {
+  left: calc(var(--board-x) + var(--board) + var(--gap)); width: var(--rail); max-width: none; margin: 0; translate: none;
+}
+
+.kd-learn-map .kd-gauntlet-actions:has(button + button) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kd-learn-map .kd-gauntlet-actions button { padding-inline: 6px; }
+.kd-learn-check {
+  position: absolute; z-index: 2; top: -4px; left: -4px; display: grid; place-items: center;
+  width: 19px; height: 19px; border-radius: 50%; font: 800 13px/1 system-ui;
+  color: var(--parchment); background: #0a564a; box-shadow: 0 0 0 1px #ffffeb;
+}
+@media (max-width: 369px), (max-height: 620px) and (orientation: landscape) {
+  .kd-learn-map .kd-gauntlet-tag { font-size: .95rem; }
+  .kd-learn-map .kd-gauntlet-title { font-size: 1.08rem; }
+}
+
+@media (max-height: 680px) and (orientation: portrait) {
+  .kd-learn-map .way-map { max-height: max(68px, calc(100dvh - 467px - var(--safe-top) - var(--safe-bottom))); }
+  .kd-learn-map .kd-learn-preview-rule { font-size: 1rem; }
+}
+
+.kd-learn-trail {
+  display: flex; gap: 4px; position: absolute; inset: auto 0 0; height: 3px; pointer-events: none;
+}
+.kd-learn-trail i { flex: 1; background: #85b6b330; }
+.kd-learn-trail i[data-status=solved] { background: #76dac4; }
+.kd-learn-trail i[data-status=current] { background: var(--honey); }
+
+.kd-learn-map .kd-learn-act[data-done] { padding-block: 0; }
+.kd-learn-fold {
+  display: flex; gap: 9px; align-items: center; min-height: 44px; width: 100%; text-align: start;
+  border: 0; background: none; cursor: pointer; color: inherit; padding: 0; font: inherit;
+}
+.kd-learn-map .kd-learn-fold small { font-weight: 700; color: #0c5649; }
+.kd-learn-fold::after {
+  content: ''; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+  width: 7px; height: 7px; flex: none; margin: 0 4px 3px;
+}
+.kd-learn-fold[aria-expanded=true]::after { transform: rotate(225deg); }
+.kd-learn-map [data-done] .kd-learn-seals { margin-bottom: 9px; }
+@media (max-height: 680px) and (orientation: portrait) {
+  .kd-learn-map:has(.long-act:not([hidden])) .way-map { max-height: max(50px, calc(100dvh - 520px - var(--safe-top) - var(--safe-bottom))); }
+}
+
+.kd-learn-complete .kd-gauntlet-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.kd-learn-complete .kd-gauntlet-actions .kd-button { padding-inline: 4px; font-size: 1.04rem; }
+.kd-learn-complete .kd-gauntlet-actions :is(.kd-gauntlet-primary, :last-child) { grid-column: 1/-1; }
+.kd-learn-complete .kd-gauntlet-actions .kd-gauntlet-primary { font-size: 1.25rem; }
+.kd-learn-complete .kd-gauntlet-actions .kd-button:last-child { box-shadow: none; background: transparent; }
+.kd-learn-complete .kd-gauntlet-actions .kd-button:nth-child(2):nth-last-child(2) { grid-column: 1/-1; }
+@media (min-width: 540px) and (max-height: 480px) {
+  .kd-learn-scrim .kd-learn-complete { width: min(98%, 760px); display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
+  .kd-learn-complete .kd-gauntlet-actions { grid-area: 1/2/5; margin-block: 0; }
+  .kd-learn-complete .kd-gauntlet-actions .kd-button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce],[data-motion=off]) .kd-learn-complete .kd-gauntlet-seal { animation: learn-stamp .45s cubic-bezier(.19,.97,.2,1) .12s backwards; }
+  .kd-learn-complete li:nth-child(2) .kd-gauntlet-seal { animation-delay: .21s; }
+  .kd-learn-complete li:nth-child(3) .kd-gauntlet-seal { animation-delay: .3s; }
+}
+@keyframes learn-stamp {
+  from { transform: translateY(-5px) scale(1.25); opacity: 0; }
+  48% { transform: translateY(2px) scale(.95); }
+  to { transform: none; opacity: 1; }
+}
+
+/* The Learn strip and the first rank leave room for the title and goal on short phones. */
+.play-game[data-puzzle=learn][data-form=compact][data-layout=portrait] .play-opp .play-opponent-name {
+  font-size: clamp(min(1.05rem, 18px), 4.55vw, 18px);
+}
+.play-game[data-puzzle=learn] .play-opp .study-goal {
+  display: block; font: 700 1.01rem/1.1 var(--font-reading); color: var(--honey); margin-top: 3px;
+}
+@media (max-width: 360px), (max-height: 575px) {
+  .play-game[data-puzzle=learn] .play-opp .study-goal { font-size: .92rem; margin-top: 1px; }
+}

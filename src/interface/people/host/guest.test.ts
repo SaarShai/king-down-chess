@@ -32,6 +32,7 @@ async function setup(extra: Partial<HostOptions> = {}) {
   const created = await service.create('alice', { kind: 'friend', options: onlineOptions('pieces') }), link = await service.invite('alice', created.game_id);
   const server = fakeServer(service), calls: Call[] = [], refused = new Set<string>();
   const joined = new Map<string, string>();
+  let attempts = 0;
   const control: { loseJoin?: boolean; loseClaim?: boolean; hardStop?: boolean; claim?: { status: number; code: string; message?: string }; guestOn: boolean; countsOn?: boolean; fault?: boolean } = { guestOn: true };
   const fetch = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
     const url = new URL(String(input), 'http://fake'), headers = new Headers(init.headers), seat = headers.get(SEAT_HEADER), auth = headers.get('Authorization');
@@ -48,6 +49,7 @@ async function setup(extra: Partial<HostOptions> = {}) {
       if (url.pathname === '/api/guest') return Response.json({ games: joined.has(seat) ? [created.game_id] : [] });
       if (url.pathname === '/api/guest/join') {
         const input = JSON.parse(String(init.body));
+        if (!input.recover_only) attempts++;
         if (joined.get(seat) === input.token) return server.fetch('/api/games/' + created.game_id, { headers: forward });
         if (input.recover_only || !control.guestOn) return Response.json({ code: 'GUEST_OFF' }, { status: 403 });
         const reply = await server.fetch('/api/invites/redeem', { ...init, headers: forward });
@@ -81,7 +83,7 @@ async function setup(extra: Partial<HostOptions> = {}) {
     await host.signIn();
   };
   const alice = peopleController({ userId: 'alice', storage: memoryStorage(), server: peopleServer(onlineClient({ token: async () => 'alice', fetch: server.fetch, wait: async () => {} })) });
-  return { created, link, server, calls, refused, control, storage, tab, opened, options, onlineHost, alice, signIn };
+  return { created, link, server, calls, get joinAttempts() { return attempts; }, refused, control, storage, tab, opened, options, onlineHost, alice, signIn };
 }
 
 it('Play now: the key is stored before the join; the guest plays with only the seat header; Home data stays as signed out', async () => {
@@ -296,7 +298,7 @@ it('a provider sign-in of a guest flow marks the tab and returns to the game whi
   await host.host.guest!.join({ token: t.link.token });
   await host.open(t.created.game_id, () => {});
   const target = () => JSON.parse(t.tab.getItem('kingdown.account-signin')!).target;
-  await host.startGuestSignIn('google');
+  await expect(host.startGuestSignIn('google')).resolves.toBe('redirecting');
   expect(JSON.parse(t.tab.getItem('kingdown.account-signin')!)).toMatchObject({ flow: 'flow-12345678', claimSeatId: JSON.parse(t.storage.getItem(SEAT_STORE)!).id }); expect(started).toEqual(['google']); expect(assign).toHaveBeenCalledWith('https://auth.test/start');
   expect(target()).toBe(`/g/${t.created.game_id}`);
   // A finished game (the result card): the return opens "Play a person", whose sheet sends the link.
@@ -319,7 +321,7 @@ it('a failed Keep sign-in followed by a Settings provider return sends zero clai
   await host.open(t.created.game_id, () => {});
   await expect(host.startGuestSignIn('google')).rejects.toThrow('Provider unavailable');
   expect(t.tab.getItem('kingdown.account-signin')).toBeNull();
-  await host.startAccountSignIn('google');
+  await expect(host.startAccountSignIn('google')).resolves.toBe('redirecting');
   page.search = '?code=one-use-code&sb_flow_id=settings-flow';
   host.stopGame();
   const returned = t.onlineHost({ ...t.options, auth });
@@ -563,4 +565,18 @@ it('the landing beacon follows the counts switch: both switches off send nothing
   const before = t.calls.filter(call => call.path === '/api/status').length;
   expect([await host.host.guest!.enabled(), await host.host.guest!.counts!()]).toEqual([true, true]);
   expect(t.calls.filter(call => call.path === '/api/status').length).toBe(before + 1);
+});
+
+it('reopening a guest link reads just that seat and never makes a second join', async () => {
+  const t = await setup(), first = t.onlineHost(t.options), invite = { token: t.link.token };
+  expect(await first.host.guest!.resume!(invite)).toBeUndefined();
+  await first.host.guest!.join(invite);
+  const next = t.onlineHost(t.options);
+  expect(await next.host.guest!.resume!(invite)).toBe(t.created.game_id);
+  expect(await next.host.guest!.resume!({ token: 'z'.repeat(43) })).toBeUndefined();
+  t.control.guestOn = false;
+  expect(await next.host.guest!.resume!(invite)).toBe(t.created.game_id);
+  t.control.hardStop = true;
+  expect(await next.host.guest!.resume!(invite)).toBeUndefined();
+  expect(t.joinAttempts).toBe(1);
 });

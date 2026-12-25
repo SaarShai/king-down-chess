@@ -192,10 +192,12 @@ try {
   await square(page, 'e4').click();
   await page.getByRole('button', { name: 'End turn' }).click();
   await gameReady(page);
-  // Settings in the game menu: one change, then the same change back.
-  for (let i = 0; i < 2; i++) {
+  // Settings is a fold in the game menu: one change, then the same change back.
+  for (const shown of ['false', 'true']) {
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.locator('dialog.game-menu-dialog[open] .menu-preferences summary').click();
     await page.getByRole('switch', { name: /Coordinates/ }).click();
+    assert.equal(await page.locator('.play-game').getAttribute('data-coords'), shown, 'Coordinates changes the board of the battle');
     await page.keyboard.press('Escape');
     await page.locator('.game-menu-dialog').waitFor({ state: 'detached' });
   }

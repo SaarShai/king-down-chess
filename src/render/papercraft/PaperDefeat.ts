@@ -37,6 +37,8 @@ export const DEFEAT_UNITS = (4.3 * (TILE_SIZE / 4)) / 120;
 export interface DefeatFrame {
   /** Lean (rad, + tips the top away from the camera) and rock (rad, + tips the top to -x), from the upright card. */
   lean: number; rock: number;
+  /** Rotation above the planted hips (radians, positive toward screen right). */
+  bend?: number;
   /** The foot's offset (world units): x, up, z (+ toward the camera). */
   x: number; y: number; z: number;
   /** Squash about the foot. */
@@ -126,3 +128,104 @@ export const KING_FLOURISH: Readonly<Record<KingDesign, string>> = {
   spirit: 'his glow leaves the body and rises', shadow: 'dark motes drift up', frost: 'ice shards scatter',
   flame: 'embers rise from the scorch', mud: 'clods and leaves fall and the dust settles', stratus: 'his cloud rolls out along the floor',
 };
+
+/** The first frames of a painted fall need the direction of the blow. Keep the feet on the square
+ * until the shoulders give, then carry the painting away from the advancing attacker. */
+export interface Blow {
+  x: number; z: number; mode: DefeatMode; force: number; flank?: number;
+  /** A shot. True allows carry onto a free tile, false pins the paper in place. */
+  arrow?: boolean;
+  /** A diving spear or swinging hammer can send the crushed card sideways. */
+  swing?: boolean;
+  /** There is no stone beyond the last rank for a sliding landing. */
+  endRank?: boolean;
+}
+
+/** These attacks finish in loose shards. The remaining falls hold their painted last frame. */
+export const breaksApart = (hit?: Blow): boolean => hit?.mode==='cut' || !!hit?.swing || hit?.arrow != null;
+
+/** Signed space for a fall on screen. A free diagonal wins, a crowded file gets a shorter recoil.
+ * Read the position once on approach, before a capture removes the card or advances the attacker. */
+export function fallSpace(board: ArrayLike<number>, target: number, flipped: boolean, dir: { x: number; z: number }, swing = false): number {
+  const sign = flipped ? -1 : 1, x = target & 7, y = target >> 3;
+  const forward = -sign * Math.sign(dir.z);
+  const room = (side: number) => {
+    const file = x + sign * side;
+    if (file < 0 || file > 7) return 0;
+    const row = y + forward;
+    const across = !board[8 * y + file];
+    const clear = row >= 0 && row <= 7 && !board[8 * row + file];
+    return (across ? 0.55 : 0.15) + (clear ? 0.45 : 0);
+  };
+  // At the rim the hammer comes from the open side. Fold there instead
+  // of throwing the card back behind its attacker. A dive follows its file.
+  if (swing && !dir.x && (x===0 || x===7)) return sign * (x===0 ? -.15 : .15);
+  if (Math.abs(dir.x) > 0.51 || swing && dir.x) {
+    const side = Math.sign(dir.x);
+    return side * Math.max(0.18, room(side));
+  }
+  const left = room(-1), right = room(1);
+  if (swing) {
+    // For a vertical hammer blow the Paladin winds up on the opposite
+    // side of the fall. Prefer a free shoulder and a full square inside the rim.
+    const windUp = (side: number) => {
+      const file = x + sign*side, row = y - forward;
+      return (board[8*row+file] ? 0 : .49) + (file>0 && file<7 ? .28 : 0);
+    };
+    return left+windUp(1) > right+windUp(-1) ? -left : right;
+  }
+  return left > right ? -left : right;
+}
+
+export function recoilFrame(blow: Blow, elapsed: number): DefeatFrame {
+  const { x, z, mode, force } = blow;
+  const t = clamp(elapsed, 0, 1), flank = blow.flank ?? (x < 0 ? -1 : 1), side = Math.sign(flank);
+  const heavy = mode === 'crush', bitten = mode === 'bite', tossed = mode === 'thrown', cut = mode === 'cut';
+  const settle = clamp((t - 0.47) / 0.47, 0, 1);
+  // The blade stops against the waist. Bend the two panels towards each other,
+  // hold the planted boots, then uncoil into the flight as the panels part.
+  const brace = cut ? 1 - easeOut((t - .045) / .159) : 0;
+  const winded = !cut && breaksApart(blow) ? 1 - easeOut((t-.033)/.153) : 0;
+  const jolt = (0.65 + 0.35 * easeOut(t / 0.16) - .412*brace) * (1 - settle * settle * (3 - 2 * settle));
+  const shot = blow.arrow != null;
+  // The body takes the impulse in three stages. The shoulders snap back on
+  // contact, the boot rocks over its outside edge, then the floor lets go.
+  const plant = shot ? .226 : blow.swing ? .174 : heavy ? .158 : tossed ? .115 : .13;
+  const release = easeOut((t-(shot ? .096 : .066))/(.125+plant*.40));
+  // A released arrow catches up in the air. Its landing keeps the same beat
+  // whether a collapse sheet is ready or the standing pose takes the blow.
+  const landing = shot ? .68 : .745;
+  const carry = cut ? easeOut((t-.156)/.65) : easeOut((t-plant)/(landing-plant));
+  const size = Math.min(1.42, force);
+  const reach = tossed ? .63 : bitten ? .14-.32*carry : cut ? .52 : blow.arrow ? .99 : blow.swing ? .54 : .35;
+  const drift = TILE_SIZE * size * carry * reach;
+  const slip = flank * Math.abs(z) ** 3 * (cut ? .57 : tossed ? .48 : bitten ? .06 : blow.swing ? .58 : .19);
+  // Follow the weapon past the shoulder only when both the adjacent tile
+  // and its diagonal are open. Otherwise the defender folds in place.
+  const clear = blow.swing && Math.abs(flank) > .6 ? 1 : 0;
+  const fling = clear * side * (.51 + .08*Math.abs(x));
+  const lift = tossed ? .54 : blow.arrow ? .35 : blow.swing ? (heavy ? .19 : .29) + .11*clear : cut ? .22 : heavy ? 0 : .09;
+  // At a rim or an occupied square, fold in place. Only the Beast can pull the card back in.
+  const space = Math.min(1, Math.abs(flank) * 1.4);
+  const room = cut ? space * space : space;
+  const roll = side * (cut ? .67*(.19 + .81*room) : (tossed ? .65 : bitten ? .64 : .54)*(.38 + .62*room));
+  // Keep the split open until the panels turn into fragments at the floor beat.
+  const rip = cut ? easeOut((t - .14) / .24) : 0;
+  const crumble = cut ? clamp((t - .53) / .23, 0, 1) : breaksApart(blow) ? easeOut((t-.55)/.26) : 0;
+  const tip = (shot ? .56 : blow.swing ? (heavy ? .37 : .51) : tossed ? .46 : heavy ? .36 : .35)*(.46+.54*room);
+  const twist = (.68+.32*easeOut(t/.092))*(1-easeOut((t-.108)/.31));
+  const bend = cut ? 0 : side*tip*twist*Math.min(1.16,size);
+  const back = blow.endRank && drift>0 ? Math.min(drift,TILE_SIZE*.09) : drift;
+  return {
+    x: x*drift*(drift < 0 ? 1 : room) + TILE_SIZE*carry*(slip+fling),
+    y: TILE_SIZE*lift*(blow.endRank ? 2.4 : 4)*carry*(1-carry), z: z*back,
+    bend, lean: -z*jolt*.18*(cut ? 1 : .36+.64*release),
+    rock: -roll*jolt*size*(cut ? 1 : .085+release*(shot ? 1.08 : .95)) - (tossed ? side * carry * .69 * room : 0),
+    sx: 1 + (heavy ? (blow.swing ? .074 : .22)*(1-.84*carry) : cut ? .04 : -.05) * jolt,
+    sy: 1 + (heavy ? -(blow.swing ? .197 : .39)*(1-.92*carry) : bitten ? -.14 : .06) * jolt - .176*brace - (heavy ? .04 : .15)*winded,
+    opacity: 1 - crumble*crumble, split: rip || brace ? {
+      x: side * TILE_SIZE * ((.157 + .21*crumble) * rip * room + .087*brace), y: TILE_SIZE * (.072*rip-.024*brace),
+      tilt: side*(.54*brace-.2*rip), lowTilt: side*(.084*rip-.17*brace),
+    } : null,
+  };
+}

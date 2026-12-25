@@ -5,11 +5,12 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { assertNoErrors, env, trapErrors } from './lib/checks.mjs';
+import { checkRematchKings } from './lib/king-art.mjs';
 import { P, R, parseSq, releaseContext, releaseDriver, squareLabel, text } from './lib/release-browser.mjs';
 
 const out = env('PLAYABLE_OUT');
 mkdirSync(out, { recursive: true });
-const art = /\/(?:interface\/(?:stone-refined-light|computer-king-[^/]+)\.webp|ui\/(?:pieces\/[^/]+\.webp|icons\/[^/]+\.svg|(?:cards|emblems|powers)\/[^?]+)|assets\/[^/]+\.webp|docs\/2d-first-pieces\/[^?]+\.webp|character-runtime\/[^?]+)(?:\?.*)?$/;
+const art = /\/(?:interface\/(?:stone-refined-light|computer-king-[^/]+)\.webp|ui\/(?:pieces\/[^/]+\.webp|icons\/[^/]+\.svg|(?:cards|card-faces|hand|emblems|marks|powers)\/[^?]+)|assets\/[^/]+\.webp|docs\/2d-first-pieces\/[^?]+\.webp|character-runtime\/[^?]+)(?:\?.*)?$/;
 const rookSheet = /\/(?:assets\/rook-[^/]+|docs\/2d-first-pieces\/rook\/rook)\.webp(?:\?.*)?$/;
 const home = new URL('/next.html?board=painted', env('PLAYABLE_URL')).href;
 const board = '.play-board-host canvas';
@@ -72,6 +73,7 @@ async function checkStreamedRook(browser, device) {
     });
     await page.route(/\/ui\/pieces\//, async route => { await holdStills; await route.continue(); });
     await page.route(/\/character-runtime\//, route => route.abort());
+    await page.addInitScript(() => { try { if (!localStorage.getItem('kingdown.board-style')) localStorage.setItem('kingdown.board-style', 'paper'); } catch {} }); // Paper's figures: Pixel is the default look
     await page.addInitScript(observeBoard, 'figures');
     await page.addInitScript(pattern => {
       localStorage.setItem('kingdown.save', JSON.stringify({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', coords: true, link: null, daily: null, resigned: null, skill: 'beginner', sound: false, pace: 'off' }));
@@ -140,6 +142,8 @@ for (const [name, engine, device] of [
   const browser = await engine.launch();
   try {
     if (name === 'desktop') await checkStreamedRook(browser, device);
+    // Run Paper in Chromium at both sizes so the check exercises WebGL.
+    if (name === 'desktop') for (const viewport of [{ width: 390, height: 844 }, device.viewport]) await checkRematchKings(browser, viewport);
     for (const cards of ['Off', 'On']) for (const pieces of ['figures', 'symbols']) for (const fault of ['delay', 'failure']) {
       const reducedMotion = cards === 'On' && pieces === 'figures' && fault === 'delay' ? 'no-preference' : 'reduce';
       const context = await releaseContext(browser, home, { ...device, colorScheme: 'light', reducedMotion });
@@ -155,6 +159,7 @@ for (const [name, engine, device] of [
         if (fault === 'failure') return route.abort();
         await hold; await route.continue();
       });
+      await page.addInitScript(() => { try { if (!localStorage.getItem('kingdown.board-style')) localStorage.setItem('kingdown.board-style', 'paper'); } catch {} }); // Paper's stills: Pixel is the default look
       await page.addInitScript(observeBoard, pieces);
       const press = locator => name === 'phone' ? locator.tap() : locator.click();
       try {
@@ -172,7 +177,10 @@ for (const [name, engine, device] of [
         const first = await state(page);
         assert.deepEqual(first.light, [233, 230, 213, 255], 'draw the light square');
         assert.deepEqual(first.dark, [137, 151, 123, 255], 'draw the dark square');
-        assert.equal(first.letters.length, 32, 'draw every piece without art');
+        // Symbols are self-contained SVGs. Figures use letters until their images arrive.
+        const visiblePieces = frame => frame.letters.length + (pieces === 'symbols'
+          ? frame.images.filter(src => src.startsWith('data:image/svg+xml')).length : 0);
+        assert.equal(visiblePieces(first), 32, 'draw every piece without external art');
         assert.ok(stoneRequests, 'the art route applies to the board surface');
         assert.equal(await page.locator('.play-state').textContent(), text.first);
         assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')))).rules.hands[0].length > 0, cards === 'On');
@@ -202,7 +210,7 @@ for (const [name, engine, device] of [
         } else {
           assert.equal(await page.locator('.play-fault').count(), 0, 'play continues after the art fails');
           // Effects such as Freeze can draw pieces on a separate canvas.
-          assert.ok((await state(page)).letters.length > 0, 'pieces remain visible after the reply');
+          assert.ok(visiblePieces(await state(page)) > 0, 'pieces remain visible after the reply');
           const failed = await page.locator('.play-seat-ring img, .play-card img').evaluateAll(images => images.map(img => [img.complete, img.naturalWidth, img.style.visibility]));
           assert.ok(failed.length && failed.every(([complete, width, visibility]) => complete && width === 0 && visibility === 'hidden'), 'failed decorative pictures are hidden');
         }

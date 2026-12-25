@@ -5,7 +5,7 @@ import { POWERS_BALANCED } from '../../rules/rules';
 import { A, O, P, parseSq } from '../../rules/engine';
 import { DraftTurn } from './turn';
 import { previewMarks } from './marks';
-import { armedCost, cardCondition, effectLines, kingLabel, rematchLine, resultSheet, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
+import { armedCost, costTag, cardCondition, effectLines, kingLabel, kingWords, theirWords, opponentLines, rematchLine, resultSheet, resultText, stateDescriptions, routeLine, sentence, text } from './texts';
 
 it('reads the turn cost from the legal actions, including a mixed Mirror hand and whole-turn marks', () => {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['MirrorB', 'Freeze', 'Haste'], []] });
@@ -14,16 +14,34 @@ it('reads the turn cost from the legal actions, including a mixed Mirror hand an
   expect(armedCost(draft.armedMoves, game.rules)).toBe('Cost follows copied card');
   draft.arm('freeze');
   expect(armedCost(draft.armedMoves, game.rules)).toBe('Free + move');
-  expect(armedCost(draft.armedMoves, { ...game.rules, markFree: false })).toBe('Uses turn');
+  expect(armedCost(draft.armedMoves, { ...game.rules, markFree: false })).toBe('');
   draft.arm('haste');
-  expect(armedCost(draft.armedMoves, game.rules)).toBe('Uses turn');
+  expect(armedCost(draft.armedMoves, game.rules)).toBe('');
+});
+
+it('shows how much Mirror costs before a player spends it, using the legal copies', () => {
+  for (const [cards, tag] of [
+    [['Freeze'], 'free'],
+    [['Haste'], 'turn'],
+    [['Haste', 'Freeze'], 'copy'],
+    // Salvation cannot return a piece at the start. It must not make the price look variable.
+    [['IceWall', 'Salvation'], 'free'],
+  ] as const) {
+    const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['MirrorB', ...cards], []] });
+    const draft = new DraftTurn(game);
+    const copies = draft.legal.filter(move => move.via === 'mirrorb');
+    expect(copies.length, cards.join(', ')).toBeGreaterThan(0);
+    expect(costTag(copies, game.rules), cards.join(', ')).toBe(tag);
+    expect(costTag(copies, { ...game.rules, markFree: false })).toBe('turn');
+    expect(draft.armed).toBeNull();
+  }
 });
 
 it('identifies the missing reserve, a full back rank, and a card still waiting for its turn', () => {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['Salvation', 'Sacrifice', 'Haste'], []], fromMove: { Haste: 5 } });
   const draft = new DraftTurn(game);
-  expect(cardCondition(draft, 'Salvation')).toBe('Needs a captured ally.');
-  expect(cardCondition(draft, 'Sacrifice')).toContain('Needs a captured ally');
+  expect(cardCondition(draft, 'Salvation')).toBe('Needs a lost piece.');
+  expect(cardCondition(draft, 'Sacrifice')).toContain('Needs a lost piece');
   expect(cardCondition(draft, 'Haste')).toBe('Available from move 5.');
   const lost = Array(32).fill(0); lost[P] = 1; game.load({ ...game.pos, lost });
   expect(cardCondition(draft, 'Salvation')).toBe('Pawns and Guards cannot return.');
@@ -41,7 +59,7 @@ it('omits empty result stats and shows elapsed time for short played games', () 
 it('uses the public names for pieces, captures, the bot and difficulty levels', () => {
   expect(text.intro).toMatch(/\bnew pieces\b/i);
   expect([text.take, text.computer, text.casual, text.clever, text.club])
-    .toEqual(['Capture', 'Bot Brain', 'Friendly', 'Focused', 'Fierce']);
+    .toEqual(['Capture', 'Bot', 'Friendly', 'Focused', 'Fierce']);
   expect(Object.values(text).filter(value => typeof value === 'string' && /\b(?:computer|fairy pieces)\b/i.test(value))).toEqual([]);
 });
 
@@ -51,16 +69,24 @@ it('names a king Spirit King or Shadow King when Powers are off (owner, 2026-11-
   expect(kingLabel('Stratus', 0)).toBe('Sky King');
 });
 
+it.each([['g', 'Guard'], ['l', 'Paladin']])('does not say that a frozen %s still checks: a %s never gives check', (code, name) => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Frost', power: 'Freeze' }, null] });
+  game.load(game.context.fromFen(`7k/7p/${code}7/8/8/8/7P/K7 w - - 0 1`));
+  const draft = new DraftTurn(game); draft.arm('freeze');
+  const [freeze] = draft.at(parseSq('a6'), parseSq('a6'));
+  expect(sentence(game.pos, freeze)).toBe(`You use Freeze. The ${name} on a6 cannot act on its next turn.`);
+});
+
 it('names a power use and its active effect with the turn that ends it', () => {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Frost', power: 'Freeze' }, null] });
   game.load(game.context.fromFen('7k/7p/n7/8/8/8/7P/K7 w - - 0 1'));
   const draft = new DraftTurn(game); draft.arm('freeze');
   const [freeze] = draft.at(parseSq('a6'), parseSq('a6')); draft.stage(freeze);
-  expect(sentence(game.pos, freeze)).toBe('You use Freeze. The Knight on a6 cannot move on its next turn; it still attacks.');
+  expect(sentence(game.pos, freeze)).toBe('You use Freeze. The Knight on a6 cannot act on its next turn; it still checks.');
   expect(sentence(game.pos, freeze, true, true)).toMatch(/^The opponent plays Freeze\. Your Knight on a6/);
-  expect(effectLines(draft.position, game.context)).toEqual(['Frozen: Bot Brain’s Knight on a6 cannot move on Bot Brain’s next turn.']);
+  expect(effectLines(draft.position, game.context)).toEqual(['Frozen: Bot’s Knight on a6 cannot move on Bot’s next turn.']);
   draft.commit();
-  expect(effectLines(game.pos, game.context)).toEqual(['Frozen: Bot Brain’s Knight on a6 cannot move on this turn.']);
+  expect(effectLines(game.pos, game.context)).toEqual(['Frozen: Bot’s Knight on a6 cannot move on this turn.']);
 });
 
 it('uses the approved opponent form and correct articles for changed types', () => {
@@ -85,10 +111,18 @@ it('names every Holy Light square and the king that protects it in text and squa
   expect(effectLines(game.context.makeMove(game.pos, moved), game.context).join(' ')).not.toContain('Pawn on d5');
 });
 
+it('never says that Firewall protects a king: a check and a checkmate still work', () => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['Firewall'], []] });
+  game.load(game.context.fromFen('7k/7p/8/8/8/8/7P/K7 w - - 0 1'));
+  const draft = new DraftTurn(game);
+  draft.stage(draft.legal.find(m => m.power === 'firewall')!);
+  expect(effectLines(draft.position, game.context)).toEqual(['Firewall: your King on a1 can still be checkmated.', 'Firewall: your Pawn on h2 cannot be captured on Bot’s next turn.']);
+});
+
 it('names the check source and king on both squares, then clears the text when safe', () => {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [null, null] });
   game.load(game.context.fromFen('7k/7p/8/8/8/8/r7/K7 w - - 0 1'));
-  expect(stateDescriptions(game.context, game.pos)).toEqual([{ squares: [parseSq('a2'), parseSq('a1')], line: 'Check: Bot Brain’s Rook on a2 attacks your King on a1.' }]);
+  expect(stateDescriptions(game.context, game.pos)).toEqual([{ squares: [parseSq('a2'), parseSq('a1')], line: 'Check: Bot’s Rook on a2 attacks your King on a1.' }]);
   const move = game.legal.find(m => m.from === parseSq('a1') && m.to === parseSq('b1'))!;
   expect(effectLines(game.context.makeMove(game.pos, move), game.context)).toEqual([]);
 });
@@ -115,6 +149,11 @@ it('special actions use the exact result forms for both mover sides', async () =
     const dark = diagramFor({ kind: 'piece', type }, 1).frames[0];
     expect(sentence(dark.before, dark.move!, true)).toContain(type === O ? "the opponent's Ogre" : "The opponent's");
   }
+  // With Control a Paladin can shoot like an Archer. It stays put, so the line must still say that it leaves.
+  const shot = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['Control'], []] });
+  shot.load(shot.context.fromFen('7k/7p/8/8/2n5/8/2L5/KA6 w - - 0 1'));
+  const leaves = shot.legal.find(m => m.power === 'control' && m.from === parseSq('c2') && m.to === m.from && m.captures.length)!;
+  expect(sentence(shot.pos, leaves, false, true)).toBe('You play Control. Your Paladin shoots the Knight on c4; both leave the board.');
   const death = diagramFor({ kind: 'power', id: 'DeathTouch' }).frames[0];
   expect(sentence(death.before, death.move!)).toBe('Your King stays on c2 and captures the Pawn on c4.');
   expect(death.before.board[death.move!.from]).toBe(K);
@@ -123,7 +162,7 @@ it('all released card effects name their real result and Mirror names the copied
   const { diagramFor } = await import('./learning');
   const { RELEASED_CARDS } = await import('../../content/cards');
   const facts: Record<string, string> = {
-    Freeze: 'The Knight on c4 cannot move', IceWall: 'Your Archer on c3 cannot be captured', Strike: 'Your Guard moves from b2 to d4',
+    Freeze: 'The Knight on c4 cannot act', IceWall: 'Your Archer on c3 cannot be captured', Strike: 'Your Guard moves from b2 to d4',
     Haste: 'Your Knight moves from b1 to c3', Flight: 'Your Ogre moves from c5 to b2', Sacrifice: 'Your Pawn on c3 leaves and your lost Rook returns on c3',
     March: 'Your Pawn moves from c3 to c5', Leap: 'Your Rook moves from b1 to b4', Salvation: 'Your lost Bishop returns on c1',
     MirrorB: 'Mirror as Freeze', Firewall: 'Your pieces cannot be captured', EarthQuake: 'The Guard on d3 moves to e3; The Pawn on c4 moves to c5',
@@ -188,39 +227,42 @@ it('ownership, check and result text follow a Dark player; the Light default sta
   game.load(game.context.fromFen('k7/p7/8/8/8/N7/7P/7K b - - 0 1'));
   const draft = new DraftTurn(game); draft.arm('freeze');
   const [freeze] = draft.at(parseSq('a3'), parseSq('a3')); draft.stage(freeze);
-  expect(sentence(game.pos, freeze)).toBe('You use Freeze. The Knight on a3 cannot move on its next turn; it still attacks.');
-  expect(effectLines(draft.position, game.context, 1)).toEqual(['Frozen: Bot Brain’s Knight on a3 cannot move on Bot Brain’s next turn.']);
+  expect(sentence(game.pos, freeze)).toBe('You use Freeze. The Knight on a3 cannot act on its next turn; it still checks.');
+  expect(effectLines(draft.position, game.context, 1)).toEqual(['Frozen: Bot’s Knight on a3 cannot move on Bot’s next turn.']);
   expect(effectLines(draft.position, game.context)).toEqual(['Frozen: your Knight on a3 cannot move on your next turn.']);
   const check = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [null, null] });
   check.load(check.context.fromFen('k7/R7/8/8/8/8/8/7K b - - 0 1'));
-  expect(stateDescriptions(check.context, check.pos, 1)).toEqual([{ squares: [parseSq('a7'), parseSq('a8')], line: 'Check: Bot Brain’s Rook on a7 attacks your King on a8.' }]);
+  expect(stateDescriptions(check.context, check.pos, 1)).toEqual([{ squares: [parseSq('a7'), parseSq('a8')], line: 'Check: Bot’s Rook on a7 attacks your King on a8.' }]);
   expect(resultText('checkmate', false, 0, 1).title).toBe('You win');
-  expect(resultText('checkmate', false, 1, 1).title).toBe('Bot Brain wins');
-  expect(resultText('playing', true, 0, 0, true)).toEqual({ title: 'Bot Brain wins', cause: 'Out of time.' });
-  expect(resultText('playing', true, 0, 0).cause).toBe('You resign.');
-  expect(text.outOfTime).toBe('Bot Brain wins. Out of time.');
-  expect(resultText('playing', true, 1, 1)).toEqual({ title: 'Bot Brain wins', cause: 'You resign.' });
+  expect(resultText('checkmate', false, 1, 1).title).toBe('Bot wins');
+  expect(resultText('playing', true, 0, 0, true)).toEqual({ title: 'Bot wins', cause: 'Out of time.' });
+  expect(resultText('playing', 'crown', 1, 0, false, 'Shadow King')).toEqual({ title: 'You win', cause: 'The Shadow King gave up his crown.' });
+  expect(resultText('playing', true, 0, 0).cause).toBe('You resigned.');
+  expect(text.outOfTime).toBe('Bot wins. Out of time.');
+  expect(resultText('playing', true, 1, 1)).toEqual({ title: 'Bot wins', cause: 'You resigned.' });
   expect(resultText('checkmate', false, 1).title).toBe('You win');
 });
 
 it('the New game card line names the shown cards in pool order at four', async () => {
   const { cardSummary } = await import('./home');
   const { DEFAULT_OPTIONS } = await import('./new-game');
-  expect(cardSummary(DEFAULT_OPTIONS.cardPool)).toBe('Both players get the same 4 cards from this pool.');
-  expect(cardSummary(DEFAULT_OPTIONS.cardPool.slice(0, 5))).toBe('Both players get the same 4 cards from this pool.');
+  expect(cardSummary(DEFAULT_OPTIONS.cardPool)).toBe(`${DEFAULT_OPTIONS.cardPool.length} cards in the deck.`);
+  expect(cardSummary(DEFAULT_OPTIONS.cardPool.slice(0, 5))).toBe('5 cards in the deck.');
   expect(cardSummary(['SkyLift', 'EarthQuake', 'Haste', 'IceWall'])).toBe('Both players get Ice Wall, Haste, Earth Quake and Sky Lift.');
 });
 
-it('announces Versus when the kings have no powers', async () => {
+it('introduces both kings and names only the powers in play', async () => {
   const { versusLine } = await import('./texts');
-  expect(versusLine('Spirit King', '', 'Shadow King', '')).toBe('Your Spirit King has no power. Bot Brain’s Shadow King has no power.');
+  expect(versusLine('Spirit King', '', 'Shadow King', '')).toBe('Your Spirit King faces the Shadow King.');
+  expect(versusLine('Spirit King', 'Mercy', 'Earth King', 'March')).toBe('Your Spirit King with Mercy faces the Earth King with March.');
+  expect(versusLine('Shadow King', '', 'Frost King', 'Freeze')).toBe('Your Shadow King faces the Frost King with Freeze.');
 });
 
 it('names the next side of a rematch and replies to a decline', () => {
-  expect(rematchLine('mine', 0)).toBe('Waiting for a rematch answer. You play Black next.');
-  expect(rematchLine('theirs', 0)).toBe('Your opponent offers a rematch. You play Black next.');
-  expect(rematchLine('theirs', 1)).toBe('Your opponent offers a rematch. You play White next.');
-  expect(rematchLine('declined', 0)).toBe('Your opponent declined the rematch.');
+  expect(rematchLine('mine', 0)).toBe('Waiting for a reply. You play Black next.');
+  expect(rematchLine('theirs', 0)).toBe('Rematch offered. You play Black next.');
+  expect(rematchLine('theirs', 1)).toBe('Rematch offered. You play White next.');
+  expect(rematchLine('declined', 0)).toBe('Rematch declined.');
   for (const state of ['none', 'closed', 'accepted'] as const) expect(rematchLine(state, 0)).toBe('');
 });
 
@@ -234,11 +276,31 @@ it('keeps each MVP piece, king power and fair-band card line short, plain and in
   const darkPawn = learningEntry({ kind: 'piece', type: P }, new GameRules({ ...POWERS_BALANCED, kings: [{ king: 'Shadow', power: 'Darkness' }, null] })).short;
   const lines = [...Object.values(pieces).map(p => p.short), ...Object.values(KINGS).flat().map(id => powerLines[id]!), ...fairBand.map(cardLine), darkPawn];
   for (const line of lines) {
-    expect(line.length, line).toBeLessThanOrEqual(60);
-    expect(line.split(/\s+/).length, line).toBeLessThanOrEqual(14);
+    // A piece has two lines of the reader on a 320 px phone. A power or a card shares them with Close.
+    const own = Object.values(pieces).some(p => p.short === line);
+    expect(line.length, line).toBeLessThanOrEqual(own ? 87 : 70);
+    expect(line.split(/\s+/).length, line).toBeLessThanOrEqual(own ? 16 : 14);
     expect(line, line).toMatch(/^[A-Z].*\.$/);
   }
   for (const line of [...lines, ...Object.values(opponentLines)]) {
     expect(line, line).not.toMatch(/\b(Vault|[Cc]omputer|takes?|taken|adjacent|own type)\b/);
   }
+});
+
+it('says "their" in a puzzle, where no king has a name', () => {
+  expect(theirWords('Check: Bot’s Queen on d3 attacks your King on b3.')).toBe('Check: their Queen on d3 attacks your King on b3.');
+  expect(theirWords('Your Pawn moves. Bot’s Rook captures.')).toBe('Your Pawn moves. Their Rook captures.');
+  expect(theirWords('It looked safe, but Bot had a card for it.')).toBe('It looked safe, but the opponent had a card for it.');
+  for (const line of Object.values(opponentLines)) expect(theirWords(line)).toMatch(/^(The opponent|Their|No pawn checks their king)\b/);
+});
+
+it('names the king across the board in every line of a match', () => {
+  const say = (line: string) => kingWords(line, 'Shadow King');
+  expect(say('Both sides have a king.')).toBe('Both sides have a king.');
+  expect(say('Bot is thinking…')).toBe('The Shadow King is thinking…');
+  expect(say('It looked safe, but Bot had a card for it.')).toBe('It looked safe, but the Shadow King had a card for it.');
+  expect(say('Your Pawn moves. Bot then had a forced checkmate.')).toBe('Your Pawn moves. The Shadow King then had a forced checkmate.');
+  expect(say('Check: your Rook on a8 attacks Bot’s King on h8.')).toBe('Check: your Rook on a8 attacks the Shadow King on h8.');
+  expect(say(opponentLines.Mercy!)).toMatch(/^The Shadow King moves 1–2\./);
+  for (const line of Object.values(opponentLines)) expect(say(line)).not.toMatch(/\bBot\b|’s king|the the/i);
 });

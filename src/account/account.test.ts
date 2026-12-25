@@ -79,12 +79,22 @@ describe('Settings → Account', () => {
   });
 
   it('reads the name and picture Google and GitHub send, and drops a picture that is not https', () => {
-    expect(userOf({ user_metadata: { full_name: 'Ada', name: 'A', picture: 'https://g/p.png' }, app_metadata: { provider: 'google' } }))
-      .toEqual({ name: 'Ada', avatar: 'https://g/p.png', provider: 'google' });
-    expect(userOf({ user_metadata: { user_name: 'octo', avatar_url: 'https://gh/o.png' }, app_metadata: { provider: 'github' } }))
-      .toEqual({ name: 'octo', avatar: 'https://gh/o.png', provider: 'github' });
+    expect(userOf({ user_metadata: { full_name: 'Ada', name: 'A', picture: 'https://lh3.googleusercontent.com/a/p=s96-c' }, app_metadata: { provider: 'google' } }))
+      .toEqual({ name: 'Ada', avatar: 'https://lh3.googleusercontent.com/a/p=s96-c', provider: 'google' });
+    expect(userOf({ user_metadata: { user_name: 'octo', avatar_url: 'https://avatars.githubusercontent.com/u/1?v=4' }, app_metadata: { provider: 'github' } }))
+      .toEqual({ name: 'octo', avatar: 'https://avatars.githubusercontent.com/u/1?v=4', provider: 'github' });
     expect(userOf({ user_metadata: { avatar_url: 'javascript:alert(1)' } })).toEqual({ name: 'Player', avatar: null, provider: '' });
     expect(userOf(null)).toBeNull();
+  });
+
+  it('drops a picture from any other host, because the page of another player would load it', () => {
+    const avatar = (avatar_url: string) => userOf({ user_metadata: { avatar_url }, app_metadata: { provider: 'google' } })?.avatar;
+    for (const url of ['https://lh4.googleusercontent.com/a/p', 'https://avatars1.githubusercontent.com/u/1', 'https://platform-lookaside.fbsbx.com/platform/profilepic/?asid=1']) expect(avatar(url), url).toBe(url);
+    for (const url of ['https://tracker.example/p.png', 'http://lh3.googleusercontent.com/a/p', '//lh3.googleusercontent.com/a/p', 'https://lh3.googleusercontent.com',
+      'https://lh3.googleusercontent.com.tracker.example/p.png', 'https://lh3.googleusercontent.com@tracker.example/p.png', 'https://lh3.googleusercontent.com:8443/p.png',
+      'https://lh3.googleusercontent.com\\@tracker.example/p.png', 'https://tracker.example/https://lh3.googleusercontent.com/p.png', 'https://lh3xgoogleusercontent.com/p.png',
+      'https://1.2.3.4.bc.googleusercontent.com/p.png', 'https://storage.googleusercontent.com/p.png', 'https://raw.githubusercontent.com/a/b/p.png', 'https://scontent.xx.fbcdn.net/p.png'])
+      expect(avatar(url), url).toBeNull();
   });
 });
 

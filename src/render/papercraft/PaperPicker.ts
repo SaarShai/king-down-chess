@@ -138,7 +138,8 @@ export class PaperPicker {
       tap: (up, down) => onPick(pick(up), up, down),
     });
   }
-  cancelDrag(): void { this.pointer?.cancel(); }
+  /** setPosition calls this: the end of a move can land inside a tap, and that tap must still act. */
+  cancelDrag(): void { this.pointer?.endDrag(); }
 
   /** Listen for desktop pointer hover on an element (touch and phone viewports are ignored). dispose() removes the listeners. */
   listenHover(onHover: (hit: PickHit) => void, context: () => PickContext, el: HTMLElement = this.host.renderer.domElement): void {

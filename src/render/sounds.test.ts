@@ -1,7 +1,44 @@
 import { expect, it, vi } from 'vitest';
 import { fixtures } from '../../docs/specs/effects-animation/preview/signals/fixtures';
 import { boardSounds } from './sounds';
-import { snd } from './sfx';
+import { signature, snd } from './sfx';
+
+it('reserves one distinct cue for each weapon until the victim is hit', () => {
+  const board = boardSounds();
+  const cues = ['pawn','bishop','maester','king','queen','rook','ogre','knight'].map(piece => board.meleeHit(piece));
+  expect(cues).toEqual([signature.jab,signature.glass,signature.chime,signature.decree,signature.cutSteel,signature.ram,
+    signature.ogreShove,signature.plunge]);
+  expect(new Set(cues).size).toBe(8);
+  expect(board.meleeHit('paladin')).toBeUndefined();
+  expect(board.meleeHit('archer')).toBeUndefined();
+  expect(board.meleeHit('beast')).toBeUndefined();
+});
+
+it('swings once on the Paladin’s approach and leaves the sacrifice chord for the kneel', () => {
+  const hammer = vi.spyOn(signature,'swingHammer').mockImplementation(() => {});
+  const chord = vi.spyOn(signature,'paladinSacrifice').mockImplementation(() => {});
+  try {
+    const sounds = boardSounds();
+    sounds.windUp('paladin-lance',0);
+    expect(hammer).toHaveBeenCalledOnce();
+    expect(chord).not.toHaveBeenCalled();
+    sounds.paladinSacrifice();
+    expect(chord).toHaveBeenCalledOnce();
+  } finally { hammer.mockRestore(); chord.mockRestore(); }
+});
+
+it('plays one snarl on the wind-up per bite, including the first and last bite', () => {
+  const snarl = vi.spyOn(signature, 'beastSnarl').mockImplementation(() => {});
+  try {
+    const board = boardSounds();
+    for (let i = 0; i < 4; i++) {
+      board.windUp('beast-maul', i);
+      expect(snarl).toHaveBeenLastCalledWith(Math.min(2, i));
+      board.beastChain(i);
+    }
+    expect(snarl).toHaveBeenCalledTimes(4);
+  } finally { snarl.mockRestore(); }
+});
 
 it('silences Freeze when the web board requests it', () => {
   const { rules, before } = fixtures.freeze, action = rules.legalMoves(before).find(move => move.power === 'freeze')!;

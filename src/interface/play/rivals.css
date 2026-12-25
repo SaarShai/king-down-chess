@@ -1,0 +1,30 @@
+.home-rival, .play-result .rival-score {
+  margin: 0; text-align: center; text-wrap: balance;
+  font: 400 1rem/1.15 var(--font-reading); color: var(--silver);
+}
+.home-rival { text-shadow: 0 1px 3px #011217, 0 0 9px #031518; }
+.play-result .rival-score {
+  grid-column: 1 / -1; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+@media (max-height: 670px) {
+  .home-rival, .play-result .rival-score { font-size: .96rem; }
+  .play-home:has(.home-tomorrow) .home-rival { display: none; }
+}
+
+/* Keep the share picture in its own space beside a scored result. */
+.play-game .play-result-body[data-print]:has(.rival-score) {
+  --print-width: max(2.75rem, clamp(45px, 14cqw, 62px));
+}
+.play-game .play-result:not([data-crowned]) .play-result-body:has(.rival-score) .crown-print { grid-column: auto; }
+.play-game .play-result[data-fit~='seal'] .play-result-body:has(.rival-score) .play-result-seal { margin-bottom: 0; }
+@container result (width < 21em) {
+  .play-game .play-result .rival-score { font-size: min(1rem, 6.15cqw); }
+}
+@media (max-height: 635px) and (orientation: portrait) {
+  /* The crest leaves one line above the two rows of buttons. Draws have a longer cause beside their crest. */
+  :root .play-game .play-result[data-crowned]:not([data-crowned=draw])[data-fit~='numbers'] .play-result-body:has(.rival-score) {
+    grid-template-columns: 1fr auto auto 1fr; column-gap: 0;
+    & > .play-result-cause { grid-column: 2; }
+    & > .rival-score { grid-column: 3; margin-inline-start: .75rem; }
+  }
+}

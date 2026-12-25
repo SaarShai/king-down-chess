@@ -1,0 +1,313 @@
+/* A raised edge separates temporary choices from the table underneath. */
+:is(.kd-dialog:not(.new-game-panel,.guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) {
+  --text: var(--parchment); --text-muted: var(--silver); --info: var(--honey);
+  --surface-page: var(--night); --surface-muted: #0a2329; --surface-raised: #153940;
+  --divider: var(--hairline); --border: #42646a; --selection-fill: #2c5557; --selection-line: var(--honey);
+  --danger: #ff9f92; --warning: #ffcc76; --positive: #92eed2;
+  background: linear-gradient(148deg, #173c42, #0e2c33 38%, #0b272d 84%);
+  box-shadow: 0 -1px #9ad4cb42, 0 -16px 60px #020c1190;
+  color: var(--parchment); border: 0; border-radius: 23px;
+  font: 400 1.05rem/1.3 var(--font-reading);
+}
+:is(.kd-dialog:not(.new-game-panel,.guide-dialog),.kd-sheet,.people-sheet, .setup-sheet)::before,
+:is(.kd-dialog:not(.new-game-panel,.guide-dialog),.kd-sheet,.people-sheet, .setup-sheet)::after { content: none; }
+.kd-dialog:not(.new-game-panel,.guide-dialog)::backdrop, .kd-sheet::backdrop, .people-sheet::backdrop,
+.setup-scrim { background: #011014ab; }
+@media (max-width: 760px) {
+  .kd-dialog.sheet-dialog, .setup-sheet:not([data-choice=confirm]), .people-sheet, .kd-sheet:not(.kd-confirm) {
+    border-radius: 22px 22px 0 0;
+  }
+}
+:is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) {
+  color: var(--ivory); background: none; border-bottom: 1px solid var(--hairline);
+  padding: 10px 13px 8px 20px; min-height: 59px; box-shadow: none;
+}
+:is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) :is(h2,h3) {
+  font: 700 clamp(1.12rem, 4.9vw, 1.4rem)/1.15 var(--font-title); color: inherit; letter-spacing: 0; text-transform: none;
+}
+/* On the smallest phones this title takes two lines beside the time: they fit the height of the Close button. */
+.daylight-help-sheet h2 { line-height: 1; }
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) :is(.kd-button,.kd-segment,.kd-choice):not(.panel-card) {
+  font: 700 1rem/1.16 var(--font-reading); text-transform: none; letter-spacing: 0;
+  border-radius: 11px; border: 0; box-shadow: var(--table-glaze);
+  color: var(--parchment); background: #1e464c; min-height: 44px;
+  transition: transform .13s var(--glide), background-color .16s, color .16s;
+}
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) :is(.kd-button,.kd-segment,.kd-choice)::before,
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) :is(.kd-button,.kd-segment,.kd-choice)::after { content: none; }
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) .kd-button.kd-icon-button {
+  border-radius: 50%; min-width: 44px; width: 44px; height: 44px; color: var(--parchment); background: #0c2b31;
+}
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) .kd-button[data-kind=main] {
+  box-shadow: var(--table-rise); color: #272011; background: var(--table-fill); font-size: 1.14rem;
+}
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) .kd-button[data-kind=danger] {
+  color: #ffb3a2; background: #4f3030; box-shadow: inset 0 0 0 1px #f6988033; min-width: 6rem;
+}
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) .kd-button:active { transform: scale(.975); }
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) :is(p,small,label,a,strong,h4) { color: inherit; }
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) :is(.kd-supplement,.panel-note,.menu-note,.kd-reason) { color: var(--silver); font-size: .99rem; }
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) a:not(.kd-button) { color: var(--honey); text-underline-offset: 3px; }
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) .kd-segments {
+  border: 0; background: var(--night); box-shadow: inset 0 0 0 1px #9ad4cb22; border-radius: 12px; padding: 3px; gap: 0;
+}
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) .kd-segment:not(.panel-card) {
+  color: var(--silver); font-size: 1rem; background: transparent; box-shadow: none; padding: 4px 10px;
+}
+:is(.sheet-dialog,.kd-sheet,.setup-sheet,.people-sheet,.kd-confirm,.account-sign-in) :is(.kd-segment[aria-checked=true],.kd-button[aria-pressed=true]):not(.panel-card) {
+  color: #ffe3a5; background: #235058; box-shadow: inset 0 0 0 1px #75b8b47d;
+}
+:is(.sheet-dialog,.setup-table,.kd-sheet) .kd-switch {
+  background: transparent; color: var(--parchment); gap: 9px; min-height: 46px;
+}
+:is(.sheet-dialog,.setup-table,.kd-sheet) .kd-switch-indicator { color: var(--silver); font: 400 .94rem/1 var(--font-reading); gap: 7px; }
+:is(.sheet-dialog,.setup-table,.kd-sheet) .kd-switch-track {
+  width: 46px; height: 28px; inline-size: 46px; block-size: 28px; border: 0;
+  box-shadow: inset 0 0 0 1px #94b4b9a8; border-radius: 24px; background: #081f25; padding: 4px;
+}
+:is(.sheet-dialog,.setup-table,.kd-sheet) .kd-switch-track::before { content: none; }
+:is(.sheet-dialog,.setup-table,.kd-sheet) .kd-switch-knob {
+  width: 20px; height: 20px; inline-size: 20px; block-size: 20px; background: #bcd2d1;
+  border-radius: 50%; box-shadow: 0 2px 5px #00172066;
+}
+:is(.sheet-dialog,.setup-table,.kd-sheet) .kd-switch[aria-checked=true] .kd-switch-track { background: #79d9c5; box-shadow: none; }
+:is(.sheet-dialog,.setup-table,.kd-sheet) .kd-switch[aria-checked=true] .kd-switch-knob { background: #0d3238; transform: translateX(18px); }
+:is(.sheet-dialog,.setup-table,.kd-sheet) .kd-switch[aria-checked=true] .kd-switch-indicator { color: #98e3d1; }
+:is(.settings-group,.menu-settings) .segment-name,
+:is(.settings-group,.menu-settings) .switch-setting .kd-switch-copy strong { color: var(--parchment); font: 400 1.07rem/1.18 var(--font-reading); }
+:is(.settings-group,.menu-settings) .settings-heading, .settings-sheet .sheet-body h3,
+.setup-sheet :is(.kd-group legend, h3) {
+  color: var(--honey); font: 700 1.06rem/1.2 var(--font-reading); letter-spacing: normal; text-transform: none;
+}
+.settings-account { padding-block: 2px; }
+.settings-account:not(:has(.account-user)) { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.settings-account:has(button:only-of-type) h3 { margin: 0; flex-basis: auto; }
+.settings-account .kd-button { padding-inline: 24px; }
+.sheet-dialog .sheet-body { gap: 16px; padding-inline: max(16px, var(--safe-left)) max(16px, var(--safe-right)); }
+.sheet-dialog .menu-exit { display: grid; grid-template-columns: 1fr 1fr 1.25fr; border: 0; gap: 7px; padding: 3px 0 0; }
+.sheet-dialog .menu-exit .kd-button { min-height: 48px; padding: 7px; }
+.sheet-dialog .menu-exit:not(:has(> button:nth-child(3))) { grid-template-columns: 1fr 1fr; }
+.setup-sheet .panel-body { padding: 12px max(16px, var(--safe-right)) 20px max(16px, var(--safe-left)); }
+.setup-sheet .panel-section { gap: 13px; }
+.setup-sheet .panel-note { line-height: 1.24; font-size: 1.04rem; }
+.setup-sheet .setup-intro { color: var(--parchment); }
+.setup-sheet .king-grid { gap: 7px; }
+.setup-sheet .king-grid .kd-button.king-choice {
+  background: radial-gradient(ellipse at center, #336065aa, #15373e);
+  padding: 9px 2px; border-radius: 13px; position: relative;
+}
+.setup-sheet .king-grid .king-choice[aria-pressed=true]:not(.panel-card) {
+  background: radial-gradient(ellipse at center 60%, #ffe5a644, transparent), #34534e;
+  box-shadow: inset 0 0 0 2px var(--honey); color: var(--honey);
+}
+.setup-sheet .king-grid .king-choice[aria-pressed=true]::after {
+  position: absolute; right: 6px; top: 6px; content: '✓'; border-radius: 50%;
+  width: 20px; height: 20px; font: 700 .98rem/20px var(--font-reading); color: var(--night); background: var(--honey);
+}
+.setup-sheet .king-figure img { filter: drop-shadow(0 1px 2px #ffffff73) drop-shadow(0 3px 6px #01181d); }
+.setup-sheet .panel-card { color: var(--parchment); border-radius: 10px; padding: 6px; background: #0a2429; box-shadow: var(--table-glaze); }
+.setup-sheet .panel-card[aria-pressed=false] img { opacity: .66; }
+.setup-sheet .panel-card[aria-pressed=true] { color: var(--honey); background: var(--tide); box-shadow: inset 0 0 0 1px #ffcd7580; }
+.setup-sheet .panel-card .panel-card-rule { font: 400 .97rem/1.15 var(--font-reading); color: var(--silver); }
+@media (max-width: 365px) {
+  .sheet-dialog .sheet-body { padding-inline: 12px; }
+  .sheet-dialog .menu-exit { gap: 5px; }
+  .sheet-dialog .menu-exit .kd-button { padding-inline: 5px; font-size: .98rem; }
+  .sheet-dialog .kd-segment:not(.panel-card) { padding-inline: 5px; font-size: .94rem; }
+}
+@media (max-height: 690px) {
+  .sheet-dialog .sheet-body { gap: 7px; padding-block: 6px max(8px, var(--safe-bottom)); }
+  .sheet-dialog .menu-exit .kd-button { min-height: 44px; padding-block: 3px; }
+  :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) { padding-block: 4px; min-height: 52px; }
+  .setup-sheet .king-figure { --king-h: clamp(46px, 9dvh, 64px); }
+  .setup-sheet .panel-section { gap: 7px; }
+}
+@media (hover:hover) and (pointer:fine) {
+  :is(.sheet-dialog,.setup-sheet,.kd-sheet,.kd-confirm,.people-sheet) button:enabled:not([aria-disabled=true]):hover { filter: brightness(1.14); }
+}
+
+:is(.sheet-dialog,.setup-table,.kd-sheet) .kd-switch-state { color: inherit; font: inherit; }
+:is(.sheet-dialog,.setup-table,.kd-sheet) .kd-switch-knob::after { content: none; }
+.people-sheet-panel { background: transparent; color: var(--parchment); border: 0; box-shadow: none; border-radius: inherit; }
+.people-sheet-panel::before, .people-sheet-panel::after { content: none; }
+.people-sheet-head { padding: 3px 0 8px; }
+.people-sheet-body { line-height: 1.32; }
+.people-sheet .people-plain.kd-button:not(.panel-card), .setup-sheet .people-plain.kd-button:not(.panel-card) {
+  color: var(--honey); background: transparent; box-shadow: none;
+}
+:is(.people-sheet,.setup-sheet) .people-status { color: #ffb6a0; }
+:is(.people-sheet,.setup-sheet) .people-field input { background: #051e23; border-radius: 10px; border: 1px solid #83a9a4; color: var(--ivory); }
+:is(.people-sheet,.setup-sheet) .people-field input::placeholder { color: #a8c6be; }
+:is(.people-sheet,.setup-sheet) .people-small { color: var(--silver); font-size: .99rem; }
+:is(.people-sheet,.setup-sheet) .kd-button[aria-disabled=true]:not(.panel-card) { background: #132b30; color: var(--silver); box-shadow: inset 0 0 0 1px var(--hairline); }
+
+/* The same way out is available on a slow connection and on a failed first visit. */
+.kd-dialog.page-wait[open] {
+  display: grid; gap: 12px; margin: auto; padding: 24px;
+  width: min(352px, calc(100% - 32px)); max-height: calc(100dvh - 40px); overflow: auto;
+}
+.page-wait :is(h2,p), .guide-opening h1 { margin: 0; color: inherit; }
+.page-wait h2 { font: 700 1.36rem/1.3 var(--font-title); }
+.page-wait .kd-button { width: 100%; }
+.guide-opening.shell-page {
+  padding: max(18px,var(--safe-top)) 18px 18px; color: var(--ivory); background: var(--night);
+  min-height: 100dvh; width: 100%; max-width: none; margin: 0; font: 400 1.08rem/1.4 var(--font-reading);
+}
+.guide-opening > * { max-width: 32rem; margin-inline: auto; }
+.guide-opening .guide-head { position: static; padding: 0; background: none; border: none; box-shadow: none; }
+.guide-opening .guide-top { flex-wrap: wrap; gap: 16px; }
+.guide-opening h1 { font: 700 1.37rem/1.25 var(--font-title); }
+.guide-opening :is(.guide-back,.kd-button) {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 6px 16px; color: var(--parchment); background: var(--table-quiet);
+  border: none; box-shadow: var(--table-rim); border-radius: 12px; text-shadow: none;
+}
+.guide-opening .guide-back svg { width: 16px; }
+.guide-opening [role=status] { padding: 12px 0 24px; margin-inline: auto; }
+.guide-opening > .kd-button { width: 100%; color: #271d0e; background: var(--table-fill); box-shadow: var(--table-rise); }
+.guide-opening .kd-button::before, .guide-opening .kd-button::after { content: none; }
+.guide-opening .guide-rule-copy {
+  box-sizing: border-box; width: 100%; padding: 16px 18px; margin-block: 24px 8px;
+  background: #fff3d8; color: #123338; border-radius: 16px; font-size: 1.16rem;
+}
+.guide-rule-copy select {
+  width: 100%; min-height: 48px; font: inherit; font-weight: 700; border: 1px solid #876b43;
+  border-radius: 10px; background: #fffbf1; color: inherit; padding-inline: 12px;
+}
+.guide-rule-copy strong { display: block; font-size: .94em; margin-top: 1em; color: #265b53; }
+.guide-rule-copy p { margin: 5px 0 4px; }
+
+/* Each portrait and both of its powers share one row. */
+.setup-sheet .king-roster { gap: 8px; }
+.king-roster .power-rule {
+  position: sticky; top: -12px; z-index: 3; padding: 10px 2px; margin-top: -8px;
+  color: var(--parchment); background: #123238;
+  font-size: 1.03rem; text-wrap: pretty; box-shadow: 0 1px var(--hairline);
+}
+.king-roster .power-rule strong { display: block; color: var(--honey); }
+.king-roster .power-rule { min-height: 6.3em; line-height: 1.16; }
+.setup-sheet:has(.king-roster) .panel-body { scroll-padding-top: 7rem; }
+.king-house .king-pick[aria-pressed=true]::after {
+  display: block; position: absolute; right: 7px; top: 6px;
+  content: '✓'; color: var(--night); font: 700 1rem/1 var(--font-reading);
+}
+.king-house .king-pick { position: relative; }
+.king-houses { display: grid; gap: clamp(5px,1.3dvh,12px); }
+.king-house {
+  display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1fr) minmax(0,1fr);
+  gap: 6px; min-height: clamp(49px,9dvh,82px);
+}
+.king-house .king-figure { --king-h: clamp(34px,6.5dvh,63px); }
+.king-house .kd-button.king-choice {
+  font: 700 .96rem/1.1 var(--font-reading); display: grid; justify-content: center; align-content: center;
+  background: none; padding: 0; box-shadow: none; min-height: 46px;
+}
+.king-house .kd-button.king-choice[aria-pressed=true] { color: var(--honey); }
+.king-house .kd-button.king-pick {
+  padding: 5px 2px; min-height: 46px; min-width: 0; display: flex; flex-direction: column;
+  justify-content: center; gap: 4px; align-items: center; line-height: 1; font-size: 1rem;
+}
+.king-house .king-pick img { width: clamp(20px, 4dvh, 35px); aspect-ratio: 1; }
+.king-house .king-pick:nth-child(2):last-child { grid-column: span 2; }
+.king-house .kd-button.king-pick[aria-pressed=true] {
+  color: var(--night); background: var(--table-fill); box-shadow: var(--table-rise);
+}
+@media (max-height: 680px) {
+  .setup-sheet .king-house .king-figure { --king-h: 34px; }
+  .king-roster .power-rule { font-size: 1rem; }
+  .king-house .kd-button.king-pick { padding: 1px; }
+  .setup-sheet:is([data-choice=king],[data-choice=opponent]) { max-height: calc(100% - max(var(--safe-top), 6px)); }
+  .setup-sheet:has(.king-roster) .panel-body { padding-block: 4px 8px; }
+  .setup-sheet .king-roster { gap: 4px; }
+  .king-roster .power-rule { padding-block: 8px 3px; margin-top: 0; top: -4px; min-height: 6.2em; line-height: 1.1; }
+  .king-houses { gap: 4px; }
+  .king-house .kd-button.king-choice { gap: 1px; font-size: .92rem; }
+}
+@media (min-width: 540px) and (max-width: 899px) and (max-height: 540px) {
+  .king-houses { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 14px; }
+  .king-roster .power-rule { min-height: 3.5em; }
+  .king-house .kd-button.king-pick { font-size: .94rem; }
+  .king-house .king-pick[aria-pressed=true]::after { right: 3px; top: 3px; }
+  .king-roster .power-rule strong { display: inline; margin-inline-end: 6px; }
+  .setup-sheet .king-house .king-figure { --king-h: 28px; }
+  .king-house { min-height: 46px; }
+}
+
+/* On a short side-on phone the rule, three rows and Start all stay in reach. */
+@media (min-width: 540px) and (max-height: 390px) {
+  .setup-sheet:has(.king-roster) .panel-head { padding-block: 1px; min-height: 46px; }
+  .setup-sheet:has(.king-roster) .panel-head h2 { font-size: 1.06rem; text-align: left; }
+  .setup-sheet:has(.king-roster) .panel-body { padding-block: 0 3px; scroll-padding-top: 4.5rem; }
+  .king-roster [data-focus=random-king] { position: absolute; z-index: 4; right: calc(max(var(--safe-right),16px) + 58px); top: 1px; }
+  .king-roster .power-rule { top: 0; padding-block: 4px 2px; min-height: 3.75em; }
+  .king-houses { gap: 3px 14px; }
+  .king-house, .king-house .kd-button.king-choice, .king-house .kd-button.king-pick { min-height: 44px; }
+  .king-house .kd-button.king-pick { gap: 2px; }
+  .setup-sheet .king-house .king-figure { --king-h: 26px; }
+}
+
+@media (max-width: 539px) and (max-height: 625px) {
+  .setup-sheet[data-choice=opponent]:has(.king-roster) .panel-body { padding-block: 3px; }
+  [data-choice=opponent] .king-houses { gap: 3px; }
+  [data-choice=opponent] .king-house, [data-choice=opponent] .king-house .kd-button.king-choice,
+  [data-choice=opponent] .king-house .kd-button.king-pick { min-height: 44px; }
+  [data-choice=opponent] .king-house .kd-button.king-pick { gap: 2px; }
+  .setup-sheet[data-choice=opponent] .king-house .king-figure { --king-h: 26px; }
+}
+
+/* Keep the full menu in reach on short devices. Preserve the switch and button targets. */
+@media (max-height: 630px) {
+  .kd-dialog.sheet-dialog:has(.game-menu) { max-height: calc(100dvh - max(var(--safe-top),6px)); }
+  .game-menu .menu-head { min-height: 48px; padding-block: 2px; }
+  .game-menu .menu-settings .settings-heading { margin-block: 6px 0; }
+  .game-menu .menu-settings .segment-row { padding-block: 1px; }
+  .sheet-dialog .game-menu .sheet-body { padding-top: 3px; }
+}
+@media (min-width: 560px) and (max-height: 545px) {
+  .kd-dialog.sheet-dialog:has(.game-menu) {
+    inset: 0; margin: auto; width: min(792px,100% - 12px); border-radius: 18px;
+  }
+  .game-menu .menu-preferences[open] .menu-settings {
+    display: grid; column-gap: 26px; grid-template-columns: 1fr 1fr;
+  }
+  .game-menu .menu-settings .settings-heading { margin: 0 0 2px; }
+  .game-menu .menu-settings .kd-switch { min-height: 44px; }
+  .game-menu .menu-exit .kd-button { padding-inline: 4px; }
+}
+
+@media (min-width: 560px) and (max-height: 360px) {
+  .game-menu .menu-settings .kd-segment { padding-inline: 5px; font-size: .94rem; }
+  .game-menu .menu-settings .segment-row { padding-block: 0; column-gap: 4px; }
+  .game-menu .menu-settings .kd-segments { padding: 1px; }
+  .game-menu .menu-settings .segment-name { font-size: 1rem; }
+  .game-menu .sheet-body > .kd-button.menu-resign { margin-top: 2px; }
+  .sheet-dialog .game-menu .sheet-body { padding-block: 1px max(5px, var(--safe-bottom)); }
+}
+
+.game-menu .menu-exit > button:only-child { grid-column: 1/-1; }
+
+.setup-sheet .panel-head .setup-done.kd-button[data-kind=main] {
+  min-height: 44px; padding: 5px 16px; font: 700 1.08rem/1 var(--font-reading); flex: none;
+}
+.setup-sheet .panel-body { padding-bottom: max(14px, var(--safe-bottom)); }
+
+/* Match controls come first. The same settings stay grouped together on both screens. */
+.game-menu .menu-preferences { width: 100%; }
+.menu-preferences summary {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; cursor: pointer; font: 700 1.08rem/1.2 var(--font-reading);
+  min-height: 48px; padding: 8px 15px; list-style: none;
+  background: var(--table-quiet); border-radius: 10px; color: var(--parchment); box-shadow: var(--table-glaze);
+}
+.menu-preferences summary::-webkit-details-marker { display: none; }
+.menu-preferences summary::after {
+  content: ''; width: 9px; height: 9px; border: solid var(--honey); border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg); margin-inline-end: 4px;
+}
+.menu-preferences[open] summary::after { transform: translateY(2px) rotate(-135deg); }
+.menu-preferences summary:focus-visible { outline: 3px solid var(--honey); }
+.game-menu .menu-preferences { margin-top: 10px; }
+.game-menu .sheet-body > .menu-resign.kd-button {
+  width: auto; justify-self: start; margin-top: 16px; min-width: 102px; color: #ffbba9;
+  box-shadow: inset 0 0 0 1px #ffa68b47; background: #61382d54;
+}

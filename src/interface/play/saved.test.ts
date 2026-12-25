@@ -159,7 +159,7 @@ describe('decisions 2 and 3: staged steps and resume', () => {
     store.set(SAVE_KEY, JSON.stringify(handedOver()));
     const { kind, resume } = readStored();
     expect(kind).toBe('resume'); expect(resume!.game.pos.turn).toBe(1); expect(resume!.draft.length).toBe(0);
-    expect(continueLine(resume!.draft, 'clever')).toBe('Focused Bot Brain · Pieces · Bot Brain is thinking…');
+    expect(continueLine(resume!.draft, 'clever')).toBe('Focused Bot · Pieces · Thinking…');
   });
   it('a save that ends on a handed-over Haste step resumes with the linked pass played', () => {
     const draft = draftOf('7k/7p/8/8/8/8/7P/KN6 w - - 0 1', HASTE); draft.arm('haste'); step(draft, 'b1', 'c3');
@@ -174,8 +174,8 @@ describe('decisions 2 and 3: staged steps and resume', () => {
   });
   it('Continue names the level, the game type and whose turn', () => {
     const draft = draftOf(null, powers([{ king: 'Frost', power: 'Freeze' }, null]));
-    expect(continueLine(draft, 'club')).toBe(`Fierce Bot Brain · ${text.withPowers} · ${text.ready}`);
-    step(draft, 'e2', 'e4'); expect(continueLine(draft, 'casual')).toBe(`Friendly Bot Brain · ${text.withPowers} · ${text.draft}`);
+    expect(continueLine(draft, 'club')).toBe(`Fierce Bot · ${text.withPowers} · ${text.ready}`);
+    step(draft, 'e2', 'e4'); expect(continueLine(draft, 'casual')).toBe(`Friendly Bot · ${text.withPowers} · ${text.draft}`);
   });
   it('a FEN save resumes, and the rules this page builds read as the same rules after a merge', () => {
     const s = handedOver(powers([{ king: 'Frost', power: 'Freeze' }, null]));
@@ -396,11 +396,11 @@ describe('launch decision 10: a Dark game resumes', () => {
   it('opens it now: the player is Dark, on the player turn and on the bot turn', () => {
     store.set(SAVE_KEY, JSON.stringify({ ...handedOver(), white: 'ai', black: 'human' }));
     const mine = readStored(); expect(mine.kind).toBe('resume'); expect(mine.resume!.player).toBe(1);
-    expect(mine.resume!.game.pos.turn).toBe(1); expect(continueLine(mine.resume!.draft, 'club', 1)).toBe(`Fierce Bot Brain · Pieces · ${text.ready}`);
+    expect(mine.resume!.game.pos.turn).toBe(1); expect(continueLine(mine.resume!.draft, 'club', 1)).toBe(`Fierce Bot · Pieces · ${text.ready}`);
     const draft = darkGame(); step(draft, 'e7', 'e5'); draft.commit();
     store.set(SAVE_KEY, JSON.stringify({ ...snapshot(new DraftTurn(draft.game), null, 1), ...prefs }));
     const theirs = readStored(); expect(theirs.kind).toBe('resume'); expect(theirs.resume!.game.pos.turn).toBe(0);
-    expect(continueLine(theirs.resume!.draft, 'club', 1)).toBe(`Fierce Bot Brain · Pieces · ${text.thinking}`);
+    expect(continueLine(theirs.resume!.draft, 'club', 1)).toBe('Fierce Bot · Pieces · Thinking…');
     expect(keepCopy(JSON.stringify({ ...handedOver(), white: 'ai', black: 'human' }))).toBe('copied'); // the copy rule itself is unchanged
   });
   it('restores staged Dark steps: a move, a Haste turn and a card', () => {
@@ -676,7 +676,18 @@ describe('Speed Play: the clock in the save', () => {
     expect(timedOut(saved())).toBe(false);
     expect(timedOut(null)).toBe(false);
   });
+  it('a quick turn comes back in the middle, with its move on the board and the time that was left', () => {
+    const { w } = writer(); w.replace();
+    const draft = playedTurn(), clock = { ...newClock('turn15')!, leftMs: 4_200, started: true }; step(draft, 'd2', 'd4');
+    expect(w.game(snapshot(draft, null, 0, undefined, undefined, clock), prefs, true)).toBe(true);
+    const { resume } = readStored();
+    expect(resume!.clock).toEqual({ initialMs: 15_000, incrementMs: 15_000, leftMs: 4_200, started: true, eachTurn: true });
+    expect(resume!.draft.length).toBe(1); expect(new SoloClock(resume!.clock!).eachTurn).toBe(true);
+    // A loss on time reads "Out of time." as it does in a whole-match game.
+    expect(w.game(snapshot(playedTurn(), 0, 0, undefined, undefined, { ...clock, leftMs: 0 }), prefs, true)).toBe(true);
+    expect(readStored().kind).toBe('finished'); expect(timedOut(saved())).toBe(true);
+  });
   it('a new clock of each preset starts not started with all its time', () => {
-    for (const preset of ['fast', 'standard', 'long'] as const) expect(newClock(preset)).toMatchObject({ started: false });
+    for (const preset of ['turn30', 'turn15', 'fast', 'standard', 'long'] as const) expect(newClock(preset)).toMatchObject({ started: false });
   });
 });

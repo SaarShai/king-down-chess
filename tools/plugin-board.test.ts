@@ -861,10 +861,11 @@ it.each([[320, 568, 84], [320, 568, 180], [393, 852, 118], [820, 600, 34], [852,
     expect(await frame.locator('#reload').textContent()).toBe('Refresh the board');
     for (const button of await frame.locator('#board-sheet .sheet-body > button:visible').all()) {
       await button.scrollIntoViewIfNeeded();
-      expect(await button.evaluate(button => {
+      const bounds = await button.evaluate(button => {
         const r = button.getBoundingClientRect(), body = button.parentElement!.getBoundingClientRect();
-        return r.height >= 48 && r.top >= body.top && r.bottom <= body.bottom + 1;
-      })).toBe(true);
+        return { id: button.id, height: r.height, top: r.top - body.top, bottom: body.bottom - r.bottom, scale: getComputedStyle(button.closest('dialog')!).scale };
+      });
+      expect(bounds.height >= 48 && bounds.top >= 0 && bounds.bottom >= -1, JSON.stringify(bounds)).toBe(true);
     }
     await page.keyboard.press('Escape');
     await frame.locator('html').evaluate((_, next) => (window as any).harnessApp.routeView({...next,draw_offer:1}), next);

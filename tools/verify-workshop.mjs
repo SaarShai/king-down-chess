@@ -2017,7 +2017,7 @@ async function kings() {
   assert.equal(await name(p), 'Earth King', 'an open king stands on the plinth with his name');
   assert.match(await p.getAttribute('.pg-figure img', 'src'), /kings\/mud\.webp$/, 'the plinth shows his figure');
   assert.deepEqual(await p.$$eval('.pline', ls => ls.map(l => [l.dataset.power, l.querySelector('b').textContent, l.querySelector('.pt').textContent, !!l.querySelector('.coin img')])), [
-    ['March', 'March', 'Any pawn may step two squares from any rank.', true], ['Leap', 'Leap', 'A rook, bishop or queen passes over your own pawns.', true]], 'his two powers, each with its coin and its words');
+    ['March', 'March', 'Your pawns may step 2 empty squares ahead from any rank.', true], ['Leap', 'Leap', 'A rook, bishop or queen passes over your own pawns.', true]], 'his two powers, each with its coin and its words');
   assert.equal(await p.locator('.mini3, .pg-brushes .brush').count(), 0, 'no mini boards (decision 29), and no brushes');
   const plain = await marks(p);
   assert.deepEqual(plain, ['a1 move', 'b1 move', 'c1 move'], 'seated, the king adds no mark before a power is armed');

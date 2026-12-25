@@ -27,7 +27,7 @@ export const examples = {
   "darknessKing": {"pieces": [["king","b2"]],"moves": [["b2","d4"]],"text": "The King moves two squares over an empty square. This move cannot capture."},
   "salvation": {"pieces": [],"marks": ["c1"],"text": "Return a lost Bishop to an empty back-rank square."},
   "mirror": {"pieces": [["knight","c4","b"]],"marks": ["c4"],"text": "Copy Freeze. The Freeze card stays in your hand."},
-  "firewall": {"pieces": [["king","c3"],["pawn","b2"],["knight","d3"]],"marks": ["c3","b2","d3"],"text": "All your pieces are safe for the next opponent turn."},
+  "firewall": {"pieces": [["king","c3"],["pawn","b2"],["knight","d3"]],"marks": ["c3","b2","d3"],"text": "No captures next turn. Checkmate still works."},
   "earthquake": {"pieces": [["pawn","c4"],["guard","d3","b"],["king","b3"]],"moves": [["c4","c5"],["d3","e3"]],"marks": ["c3"],"text": "Push away from c3. The King stays."},
   "burn": {"pieces": [["archer","b2"],["pawn","d4","b"]],"moves": [["b2","d4"]],"text": "The Archer captures on a centre square and moves there."},
   "firestarter": {"pieces": [["ogre","b5"],["rook","b8","b"]],"moves": [["b5","b8"]],"text": "The Ogre captures the Rook on the real enemy back rank, b8.","crop": 3},

@@ -118,6 +118,59 @@ describe('Refused taps', () => {
     expect(refusalReason({ draft, player: 0 }, { kind: 'end' })).toBeNull();
   });
 
+  it('names the first blocker on a refused line and keeps the other moves available', () => {
+    const game = draftAt('2n1k1bs/p2pap1p/8/4p1P1/8/3PPK2/2r3SP/5B2 w - - 1 21');
+    expect(board(game, 'h3', 'f1')).toEqual({ code: 'path', line: 'Your Beast on g2 blocks the path.' });
+    expect(board(game, 'e2', 'f1')).toBeNull();
+    expect(board(game, 'f2', 'f1')?.line).toBe('The Bishop moves diagonally.');
+    const file = draftAt('4k3/8/8/8/n7/P7/8/R3K3 w - - 0 1', {
+      ...POWERS_BALANCED, kings: [{ king: 'Mud', power: 'Leap' }, null], leapUses: 0,
+    });
+    expect(board(file, 'a4', 'a1')).toBeNull();
+    expect(board(file, 'a5', 'a1')?.line).toBe('Their Knight on a4 blocks the path.');
+    const rank = draftAt('3k4/8/8/8/8/8/2p1Q3/7K w - - 0 1');
+    expect(board(rank, 'a2', 'e2')?.line).toBe('Their Pawn on c2 blocks the path.');
+  });
+
+  it('names an enemy that blocks a Paladin or a two-step Mercy King', () => {
+    const paladin = draftAt('7k/8/8/8/3n4/8/1P6/L5K1 w - - 0 5');
+    expect(board(paladin, 'e5', 'a1')).toEqual({ code: 'path', line: 'Their Knight on d4 blocks the path.' });
+    expect(board(paladin, 'c3', 'a1')).toBeNull();
+    const mercy: Partial<Rules> = { ...POWERS_BALANCED, kings: [{ king: 'Spirit', power: 'Mercy' }, null] };
+    expect(board(draftAt('7k/8/8/8/4K3/4p3/8/8 w - - 0 5', mercy), 'e2', 'e4')?.line).toBe('Their Pawn on e3 blocks the path.');
+    expect(board(draftAt('7k/8/8/8/4K3/4P3/8/8 w - - 0 5', mercy), 'e2', 'e4')).toBeNull();
+  });
+
+  it('names the Leap or the Hop that passes the blocker, only while it is legal', () => {
+    const fen = '7k/7p/8/8/8/8/P7/R6K w - - 0 5', leap: Partial<Rules> = { ...POWERS_BALANCED, kings: [{ king: 'Mud', power: 'Leap' }, null] };
+    expect(board(draftAt(fen, leap), 'a4', 'a1')?.line).toBe('Use Leap to pass your Pawn on a2.');
+    expect(board(draftAt(fen, { ...POWERS_BALANCED, hands: [['Vault'], []] }), 'a4', 'a1')?.line).toBe('Use Hop to pass your Pawn on a2.');
+    expect(board(draftAt(fen), 'a4', 'a1')?.line).toBe('Your Pawn on a2 blocks the path.');
+  });
+
+  it('tells a chess player that King Down has no castling and no en passant', () => {
+    const castle = draftAt('7k/7p/8/8/8/8/8/R3K2R w - - 0 5');
+    for (const to of ['g1', 'c1']) expect(board(castle, to, 'e1')).toEqual({ code: 'path', line: 'No castling in King Down.' });
+    expect(board(castle, 'e3', 'e1')?.line).toBe('This piece cannot move there.');
+    expect(board(draftAt('7k/7p/8/8/8/8/8/R3K3 w - - 0 5'), 'g1', 'e1')?.line).toBe('This piece cannot move there.');
+    const game = new Game('RNBQKBNR');
+    game.load(game.context.fromFen('7k/3p4/8/4P3/8/8/8/K7 b - - 0 5'));
+    game.playLan(['d7-d5']);
+    expect(board(new DraftTurn(game), 'd6', 'e5')).toEqual({ code: 'path', line: 'No en passant in King Down.' });
+    expect(board(new DraftTurn(game), 'f6', 'e5')?.line).toBe('This piece cannot move there.');
+  });
+
+  it('points to the marked squares when the second Haste move cannot reach a square', () => {
+    const draft = draftAt('7k/7p/8/8/8/8/8/KN6 w - - 0 5', { ...POWERS_BALANCED, kings: [{ king: 'Flame', power: 'Haste' }, null] });
+    draft.arm('haste'); draft.stage(draft.at(sq('b1'), sq('c3'))[0]);
+    expect(board(draft, 'c4', 'c3')).toEqual({ code: 'no-moves', line: 'Tap a marked square.' });
+    expect(board(draft, 'd5', 'c3')).toBeNull();
+    const chain = draftAt('7k/7p/5p2/4p3/3S4/8/8/K7 w - - 0 5');
+    chain.bite(sq('d4'), sq('e5'));
+    for (const at of ['g5', 'a1']) expect(board(chain, at, 'd4'), at).toEqual({ code: 'no-moves', line: 'Tap a marked square.' });
+    expect(board(chain, 'f6', 'd4')).toBeNull();
+  });
+
   it('leaves a legal check reply alone and refuses Freeze and unsafe moves', () => {
     const draft = draftAt('k3r3/8/8/8/8/8/P7/4K3 w - - 0 5', { ...POWERS_BALANCED, hands: [['Freeze'], []] });
     expect(draft.game.inCheck).toBe(true);
@@ -125,7 +178,7 @@ describe('Refused taps', () => {
     expect(board(draft, 'd1', 'e1')).toBeNull();
     expect(card(draft)).toMatchObject({ code: 'in-check', line: 'Freeze cannot stop a check.' });
     const boxedKing = draftAt('k3r3/3r1r2/8/8/8/8/1R6/4K3 w - - 0 5');
-    expect(board(boxedKing, 'e1')).toMatchObject({ code: 'in-check', line: 'Your king is in check and has no safe square. Block or capture the attacker.' });
+    expect(board(boxedKing, 'e1')).toMatchObject({ code: 'in-check', line: 'Your king is in check and has no safe square. Stop the check another way.' });
     const pinned = draftAt('k3r3/8/8/8/8/8/4R3/4K3 w - - 0 5');
     expect(pinned.game.inCheck).toBe(false);
     expect(board(pinned, 'd2', 'e2')).toMatchObject({ code: 'in-check', line: 'Choose a move that keeps your king safe.' });

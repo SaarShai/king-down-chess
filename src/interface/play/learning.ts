@@ -37,16 +37,20 @@ export function learningEntry(subject: LearnSubject, context: GameRules, pos?: P
     const guide = pieceGuide(context, subject.type);
     full = captureWords([guide.moves, guide.captures, guide.special].filter(Boolean).join(' '));
     if (subject.type === S && (!context.rules.beastChains || context.rules.beastChainMax !== 3)) short = guide.captures;
-    if (subject.type === P && context.rules.kings[side]?.power === 'Darkness') full = 'Move one square forward or diagonally forward to an empty square. Capture only straight ahead. Move two squares from the start rank on an empty file. Promote on the last rank.';
-    if (subject.type === P) full += ` The path must be clear. Choose a new piece on the last rank. ${passant ? 'En passant is allowed.' : 'No en passant in this game.'}`;
+    if (subject.type === P && context.rules.kings[side]?.power === 'Darkness') full = 'Move one square forward or diagonally forward to an empty square. Capture only straight ahead. Move two empty squares ahead from the start rank. On the last rank it becomes a Queen, Rook, Bishop or Knight.';
+    if (subject.type === P && power === 'March') {
+      short = 'Move 1 or 2 from any rank. Capture diagonally forward.';
+      full = 'Move one or two squares forward from any rank. Capture one square diagonally forward. On the last rank it becomes a Queen, Rook, Bishop or Knight.';
+    }
+    if (subject.type === P) full += ` The path must be clear. ${passant ? 'En passant is allowed.' : 'No en passant in this game.'}`;
     if (subject.type === K) {
       if (power === 'Mercy' || power === 'DeathTouch') {
         full = `${power === 'DeathTouch' ? 'Move one square in any direction. ' : ''}${complete(captureWords(powerText(power, context.rules)))} Only a king can capture a Guard.`;
-        short = powerLines[power]!;
+        short = power === 'Mercy' ? `Move 1–2. Capture only pawns and Guards next to it.${context.rules.kings[side ^ 1]?.power === 'Mercy' ? '' : ' The other king can check it.'}` : powerLines[power]!;
       } else if (power === 'Darkness' && context.rules.darknessKingStep2) {
         const r = context.rules;
-        short = 'Move one safe square, or two over an empty square.';
-        full += ` With Darkness, move two squares in a straight line over an empty square${r.darknessKingStepSafe && !r.darknessKingStepTakes ? ' that no enemy attacks' : ''}${r.darknessKingStepTakes ? '; you can also capture there' : ' to an empty square; this move cannot capture'}.`;
+        short = 'Move one safe square, or two if both are empty.';
+        full += ` With Darkness, move two squares in any direction over an empty square${r.darknessKingStepSafe && !r.darknessKingStepTakes ? ' that no enemy attacks' : ''}${r.darknessKingStepTakes ? '; you can also capture there' : ' to an empty square; this move cannot capture'}.`;
       }
       full += ` Stay out of attack. ${context.rules.classicChess ? 'Castling is allowed.' : 'No castling in this game.'}`;
     }
@@ -60,7 +64,6 @@ export function learningEntry(subject: LearnSubject, context: GameRules, pos?: P
   }
   let [limits, against] = learningNotes[isPiece ? name : subject.id];
   if (isPiece && passant) limits = limits.replace('No en passant in this game.', 'En passant is allowed.');
-  if (isPiece && context.rules.classicChess) limits = limits.replace('There is no castling in this game.', 'Castling is allowed.');
   if (isPiece && subject.type === P && context.rules.kings[side]?.power === 'Darkness') limits += ' Darkness overrides the base pawn rule: step forward or diagonally forward; capture only straight ahead.';
   if (isPiece && subject.type === P && context.rules.kings[side]?.power === 'March') limits += ' March also permits two steps forward from any rank if both squares are empty.';
   if (isPiece && subject.type === K && short !== pieces[K].short) limits += ` ${full}`;
@@ -75,10 +78,10 @@ export function firstMinute(draft: DraftTurn, player: Color = 0): boolean {
   return !(mine < 0 ? [] : h.slice(mine)).some(entry => real(entry.move)) && !draft.steps.some(h => real(h.move)) && !draft.captures.length;
 }
 const steps: Record<string, string> = {
-  Freeze: 'Tap a frosted square. Move or tap End turn.',
-  IceWall: 'Tap a ringed piece of yours. Then move a piece, or select End turn.',
+  Freeze: 'Choose a marked enemy. Then move a piece, or select End turn.',
+  IceWall: 'Choose a marked ally. Then move a piece, or select End turn.',
   Strike: 'Tap a ringed piece of yours, then an empty square on a queen’s line. This is your move.',
-  Haste: 'Tap a ringed piece, then an empty target. You can move that piece once more without a capture.',
+  Haste: 'Choose a marked piece, then a marked square.',
   Flight: 'Tap a ringed piece of yours, then an empty square in your half.',
   Sacrifice: 'Tap a ringed pawn of yours. Choose the lost piece that replaces it.',
   March: 'Tap a ringed pawn, then its target two squares forward.',
@@ -90,7 +93,7 @@ const steps: Record<string, string> = {
   Burn: 'Tap a ringed piece, then an enemy on d4, e4, d5 or e5 along a clear queen’s line.',
   FireStarter: 'Tap a ringed piece, then an enemy on the opponent’s back rank along a clear queen’s line.',
   Control: 'Tap a ringed piece, then a target it reaches with a different piece of yours next to it.',
-  Rally: 'Tap a ringed piece, then an empty target. You can then move a different piece without a capture.',
+  Rally: 'Tap a ringed piece, then a marked square. You can then move a different piece without a capture.',
   MorphP: 'Tap a ringed pawn. Choose Knight or Bishop as its new type.',
   Mimic: 'Tap a ringed piece, then an empty target it reaches like another piece of yours.',
   Vault: 'Tap a ringed Rook, Bishop or Queen, then a target beyond exactly one piece.',

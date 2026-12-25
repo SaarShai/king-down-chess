@@ -11,7 +11,7 @@ import { POWER_NAME, cardName } from '../../powers-ui';
 import { RELEASED_CARDS } from '../../content/cards';
 import { LETTERS, NAMES, type PieceType } from '../../rules/engine';
 import type { CardName, KingChoice, KingName } from '../../rules/rules';
-import { pieceArt as stillArt } from '../play/piece-art';
+import { cardArt as cardFile, pieceArt as stillArt } from '../play/piece-art';
 
 // ---- Frozen run contract (must stay equal to src/gauntlet/types.ts) ----
 export type GauntletMode = 'daily' | 'practice';
@@ -55,7 +55,7 @@ export const TIER_LABELS = ['Outpost', 'Vanguard', 'Champion', 'Warden', 'Sovere
 // ---- Words ----
 /** The owner's words in a line from the run code: "Hop", "Sky", "Sky Lift", "Earth", and "capture" (never "take"). */
 export const ownerWords = (text: string): string => text
-  .replace(/\bSkyLift\b/g, 'Sky Lift').replace(/\bMud\b/g, 'Earth').replace(/\bVault\b/g, 'Hop').replace(/\bvault\b/g, 'hop')
+  .replace(/\bSkyLift\b/g, 'Sky Lift').replace(/\bDeathTouch\b/g, 'Death Touch').replace(/\bMud\b/g, 'Earth').replace(/\bVault\b/g, 'Hop').replace(/\bvault\b/g, 'hop')
   .replace(/\bStratus\b/g, 'Sky').replace(/\bstratus\b/g, 'sky')
   .replace(/\btak(e|es|en|ing)\b/g, (_m, end: string) => ({ e: 'capture', es: 'captures', en: 'captured', ing: 'capturing' })[end]!)
   .replace(/\bTak(e|es|en|ing)\b/g, (_m, end: string) => ({ e: 'Capture', es: 'Captures', en: 'Captured', ing: 'Capturing' })[end]!);
@@ -129,7 +129,7 @@ export function pieceArt(letter: string, side: 'w' | 'b' = 'w', king: KingName =
 }
 export function cardArt(card: CardName): string {
   const art = RELEASED_CARDS.find(entry => entry.id === card)?.art;
-  return art ? `/${art}` : '/ui/cards/back.webp';
+  return cardFile(art ? `/${art}` : '/ui/cards/back.webp');
 }
 export const emblemArt = (king: KingName): string => `/ui/emblems/${king.toLowerCase()}.webp`;
 /** The bot portrait for a battle: the three existing faces grow with the ladder. */

@@ -144,12 +144,30 @@ try {
     assert.equal(view.turn, view.seat, 'The page seat moves now');
     const lan = view.legal.find(move => /^[a-h][1-8]-[a-h][1-8]$/.test(move)); assert(lan, 'A plain legal move');
     const [from, to] = lan.split('-');
-    await page.locator(`.play-square[data-square="${squareIndex(from)}"]`).click();
-    await page.locator(`.play-square[data-square="${squareIndex(to)}"]`).click();
+    // On a restored phone the renderer can refit its camera without a window
+    // resize. The tap targets and the artwork must agree on both outer files.
+    await page.waitForFunction(() => {
+      const host = document.querySelector('.play-board-host');
+      if (host?.dataset.engine !== 'papercraft') return !!host;
+      const cells = document.querySelectorAll('.play-grid .play-square');
+      return cells.length === 64 && window.__kdPaperBoard && [...cells].every(cell => {
+        const { x, y } = window.__kdPaperBoard.screenOf(Number(cell.dataset.square));
+        const r = cell.getBoundingClientRect();
+        return Math.abs(r.left + r.width / 2 - x) < 1 && Math.abs(r.top + r.height / 2 - y) < 1;
+      });
+    }, null, { timeout: 3000 * STEP });
+    const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
+    for (const square of [from, to]) {
+      const cell = page.locator(`.play-square[data-square="${squareIndex(square)}"]`);
+      if (touch) await cell.tap();
+      else await cell.click();
+      // The first tap chooses the piece: a lost tap fails here, at its own step (lanes/tap).
+      if (square === from) await page.locator(`.play-square[data-square="${squareIndex(from)}"][aria-selected="true"]`).waitFor({ state: 'attached', timeout: 10_000 * STEP });
+    }
     await page.locator('.play-game[data-can-finish="true"]').waitFor();
     const sent = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/games/${gameId}/commands`);
     sent.catch(() => {});
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('button', { name: 'Send turn', exact: true }).click();
     assert.equal((await sent).status(), 200, 'The board sends the turn');
     const after = await reader();
     assert.equal(after.revision, view.revision + 1); assert.equal(after.history.actions.at(-1), lan);
@@ -173,20 +191,12 @@ try {
   }
   /** The text of a control as written: innerText follows CSS text-transform. */
   const words = locator => locator.evaluate(node => (node.textContent ?? '').trim().replace(/\s+/g, ' '));
-  /** The keep line is one row, and the reader keeps its own words: each text of the detail lies in the reader, and the reader
-   * ends above the hand. `offer: true` puts a draw offer in the detail for the measure; the line then hides and the offer
-   * buttons end above the hand. The detail's own nodes come back after the measure. */
-  async function readerRoom(page, label, { offer = false, offerHand = true } = {}) {
-    const got = await page.evaluate(offer => {
+  /** Measure the guest reminder and the real online controls above the hand. */
+  async function readerRoom(page, label, offer = false) {
+    const got = await page.evaluate(() => {
       const reader = document.querySelector('.play-reader'), detail = reader?.querySelector(':scope > .play-detail'), line = reader?.querySelector(':scope > .guest-keep');
       const own = document.querySelector('.play-own');
       if (!reader || !detail || !line || !own) return { missing: true };
-      const kept = offer ? [...detail.childNodes] : [];
-      if (offer) {
-        const status = document.createElement('section'); status.className = 'online-status';
-        status.innerHTML = '<p class="play-turn-state">Your turn.</p><section class="online-actions"><p>Your opponent offers a draw.</p><button class="kd-button" type="button">Accept draw</button><button class="kd-button" type="button">Keep playing</button></section>';
-        detail.replaceChildren(status);
-      }
       const box = node => { const r = node.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
       const r = box(reader), hand = box(own).top;
       const leaves = [...detail.querySelectorAll('*')].filter(node => !node.children.length && node.textContent.trim() && node.getClientRects().length)
@@ -195,14 +205,13 @@ try {
       const out = { reader: r, hand, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
         overflow: detail.scrollHeight - detail.clientHeight, outside: leaves.filter(leaf => leaf.top < r.top - 1 || leaf.bottom > r.bottom + 1),
         buttons: Math.max(0, ...[...detail.querySelectorAll('.kd-button')].map(node => box(node).bottom)) };
-      if (offer) detail.replaceChildren(...kept);
       return out;
-    }, offer);
+    });
     const at = `${label}: ${JSON.stringify(got)}`;
     assert(!got.missing, `${at}: the reader, the detail, the keep line and the hand show`);
     if (offer) {
       assert.equal(got.line, 0, `${at}: the keep line hides while the reader shows an offer`);
-      if (offerHand) assert(got.buttons <= got.hand, `${at}: the offer buttons end above the hand`);
+      assert(got.buttons > 0 && got.buttons <= got.hand, `${at}: the offer buttons end above the hand`);
     } else {
       assert(got.line > 0 && got.line <= 24, `${at}: the keep line is one row`);
       assert(!got.cut, `${at}: the line shows its whole text`);
@@ -212,16 +221,13 @@ try {
     assert.deepEqual(got.outside, [], `${at}: each text of the detail lies in the reader`);
   }
   /** readerRoom at the viewport size and at a compact size of the same kind (375x667 phone, 844x390 rail). */
-  async function readerRooms(page, viewport, label) {
-    await readerRoom(page, `${label} ${viewport.name}`);
-    await readerRoom(page, `${label} ${viewport.name} offer`, { offer: true });
+  async function readerRooms(page, viewport, label, offer = false) {
+    await readerRoom(page, `${label} ${viewport.name}`, offer);
     const compact = viewport.width < viewport.height ? { width: 375, height: 667 } : { width: 844, height: 390 };
     await page.setViewportSize(compact);
     await page.locator(`.play-game[data-form="compact"]`).waitFor();
     await page.waitForTimeout(200);
-    await readerRoom(page, `${label} ${viewport.name} compact`);
-    // A compact reader with an offer reaches over the hand on main too (60 px reader, three rows of offer): here only the line hides.
-    await readerRoom(page, `${label} ${viewport.name} compact offer`, { offer: true, offerHand: false });
+    await readerRoom(page, `${label} ${viewport.name} compact`, offer);
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.locator(`.play-game:not([data-form="compact"])`).waitFor();
     // The board draws again after the resize (WebKit takes a moment): the next shot shows it.
@@ -234,8 +240,11 @@ try {
     await page.goto(origin + '/');
     await page.locator('.play-home').waitFor();
     await page.waitForLoadState('networkidle');
-    // Home draws Sign in after the account read. Both devices are signed out, so each must show it; a slow machine draws it late.
-    await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor({ timeout: 30_000 * STEP });
+    // Both devices are signed out. Check the account state before comparing their Home screens.
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Sign in', exact: true }).waitFor({ timeout: 30_000 * STEP });
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
+    await page.locator('dialog[open]').waitFor({ state: 'hidden' });
     return page.evaluate(() => [...document.querySelectorAll('button, a[href], [role="button"]')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
       .map(node => `${node.tagName.toLowerCase()}:${(node.getAttribute('aria-label') || node.textContent || '').trim().replace(/\s+/g, ' ')}`));
   };
@@ -245,7 +254,7 @@ try {
   browser = await launch({ headless: true });
   await mkdir(env('PLAYABLE_OUT'), { recursive: true });
 
-  // 1. Both switches off: the landing is the page of main (Join the game, Not now, and the sign-in sheet on Join).
+  // 1. With both switches off a visitor can sign in or return Home.
   {
     const offLink = await link(OFF_SENDER);
     for (const viewport of VIEWPORTS) {
@@ -266,7 +275,7 @@ try {
       await page.goto(offLink.url);
       await page.waitForURL(url => new URL(url).pathname === '/next.html');
       assert.equal(new URL(page.url()).hash, `#join=${offLink.token}`);
-      const join = page.getByRole('button', { name: 'Join the game', exact: true });
+      const join = page.getByRole('button', { name: 'Sign in to join', exact: true });
       await join.waitFor({ timeout: 10_000 });
       const elapsed = await page.evaluate(() => window.landingWait);
       release();
@@ -274,8 +283,8 @@ try {
       console.log(`Held status: landing controls in ${elapsed} ms at ${viewport.name}`);
       assert.equal(await page.locator('.people-landing').getAttribute('data-guest'), null, 'Switch off: no guest landing');
       assert.equal(await page.locator('[data-guest]').count(), 0, 'Switch off: no guest control');
-      assert(await page.getByRole('button', { name: 'Not now', exact: true }).isVisible(), 'Switch off: Not now as on main');
-      assert.equal(await page.getByText('Play now', { exact: true }).count(), 0);
+      assert(await page.getByRole('button', { name: 'Home', exact: true }).isVisible(), 'A visitor can return Home');
+      assert.equal(await page.getByText('Join as guest', { exact: true }).count(), 0);
       await shot(page, `guest-off-landing-${viewport.name}`);
       await join.click();
       await page.getByRole('button', { name: 'Continue with Google', exact: true }).waitFor();
@@ -322,10 +331,10 @@ try {
     assert.equal(new URL(page.url()).hash, `#join=${game.token}`, 'The link lands on the join page with its key');
     const play = page.locator('.people-landing[data-guest="on"] [data-guest="play"]');
     await play.waitFor();
-    assert.equal(await words(play), 'Play now');
-    assert.equal(await words(page.locator('.people-guest-line')), 'No account needed.');
-    assert.equal(await words(page.locator('.people-landing [data-guest="sign-in"]')), 'Have an account? Sign in');
-    assert.equal(await page.getByRole('button', { name: 'Join the game', exact: true }).count(), 0, 'No sign-in wall');
+    assert.equal(await words(play), 'Join as guest');
+    assert.equal(await words(page.locator('.people-guest-line')), 'No account needed. Play in this browser.');
+    assert.equal(await words(page.locator('.people-landing [data-guest="sign-in"]')), 'Sign in instead');
+    assert.equal(await page.getByRole('button', { name: 'Sign in to join', exact: true }).count(), 0, 'No sign-in wall');
     assert.equal(await page.getByRole('button', { name: 'Continue with Google', exact: true }).count(), 0, 'No sign-in sheet');
     await shot(page, `guest-landing-${viewport.name}`);
     // One tap: the seat and the board.
@@ -349,7 +358,7 @@ try {
     row.first = await boardMove(page, game.id, guestView);
     const keep = page.locator('.guest-keep[data-guest="keep"]');
     await keep.waitFor();
-    assert.equal(await words(keep.locator('p')), 'Your seat is in this browser.');
+    assert.equal(await words(keep.locator('p')), 'Rejoin in this browser.');
     assert.equal(await words(keep.locator('[data-guest="keep-action"]')), 'Keep this game');
     const [line, boardBox] = [await keep.boundingBox(), await page.locator('.play-board-host').boundingBox()];
     assert(line && boardBox, 'The keep line and the board have boxes');
@@ -372,6 +381,24 @@ try {
     await page.locator('.play-game[data-state="ready"]').waitFor();
     assert(await keep.locator('[data-guest="keep-action"]').evaluate(node => node === document.activeElement), 'Focus stays on Keep this game after a poll');
     await readerRoom(page, `keep line, your turn ${viewport.name}`);
+    // A real offer changes the layout and the available actions. Decline and keep the turn.
+    const beforeOffer = await guestView();
+    await http(A, `/api/games/${game.id}/commands`, {
+      command_id: randomUUID(), expected_revision: beforeOffer.revision, action: { type: 'draw', choice: 'offer' },
+    });
+    const accept = page.getByRole('button', { name: 'Accept draw', exact: true });
+    await accept.waitFor();
+    await readerRooms(page, viewport, 'draw offer', true);
+    const [declined] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/games/${game.id}/commands`),
+      page.getByRole('button', { name: 'Decline draw', exact: true }).click(),
+    ]);
+    assert.equal(declined.status(), 200, 'the server recorded the declined draw');
+    await accept.waitFor({ state: 'hidden' });
+    await keep.waitFor();
+    const afterOffer = await guestView();
+    assert.equal(afterOffer.draw_offer, null);
+    assert.equal(afterOffer.turn, beforeOffer.turn);
     // Reload: the same game and the same seat.
     await page.reload();
     await page.locator('.play-game .play-board-host').waitFor();
@@ -447,16 +474,17 @@ try {
       const actions = page.locator('.play-result .play-result-actions');
       await actions.waitFor();
       await page.locator('.play-result-actions [data-guest="challenge"]').waitFor();
-      const labels = await actions.evaluate(node => [...node.children].filter(child => child.matches('button, .kd-button')).map(child => (child.textContent ?? '').trim()));
-      assert.equal(labels.at(-1), 'Share result', 'The finished game has a share control');
-      const plates = labels.slice(0, -1);
-      const first = plates.slice(0, plates.indexOf('Player options'));
-      assert([[], ['Rematch'], ['Accept rematch', 'Decline'], ['Open rematch']].some(list => JSON.stringify(list) === JSON.stringify(first)), `Main's first plates: ${plates}`);
-      // Both sides moved before the resign, so Review last move follows the plates (main.ts: game.history.length).
-      assert.deepEqual(plates.slice(first.length), ['Player options', 'Challenge a friend', 'Back to home', 'Review last move'], 'The person card keeps main\'s plate count');
-      assert(!plates.includes('New game'));
+      const labels = await actions.locator('button [data-button-label]').allTextContents();
+      assert.deepEqual(labels, ['Rematch', 'Home', 'Review game', 'Challenge a friend']);
       row.result_plates = labels;
       await shot(page, `guest-result-card-${viewport.name}`);
+      await page.getByRole('button', { name: 'Menu', exact: true }).click();
+      const menu = page.locator('dialog.game-menu-dialog[open]');
+      await menu.getByRole('button', { name: 'Share result', exact: true }).waitFor();
+      // The card has no Report or block: Menu holds both for this opponent.
+      for (const name of [/^Report/, /^Block/]) await menu.getByRole('button', { name }).waitFor();
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'hidden' });
       // Challenge a friend for an account: the present send-link flow makes a link at once.
       const made = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/games');
       made.catch(() => {});
@@ -466,27 +494,42 @@ try {
     }
     // A second device opens the used link: Play now, then the ended line with the Bot button.
     {
-      const other = await guestContext(viewport), late = await other.newPage(), lateErrors = trapErrors(late, [...CANCELLED, { pattern: /Failed to load resource: the server responded with a status of 40[49]/, reason: 'The refused join of a used, expired or unknown link is the case under test' }]);
+      const other = await guestContext(viewport), late = await other.newPage();
+      const lateErrors = trapErrors(late, [...CANCELLED, { pattern: /^Failed to load resource: the server responded with a status of 40[349]\b/, reason: 'Each refusal is checked against its route, status and error code below' }]);
       late.setDefaultTimeout(15_000 * STEP);
-      const dead = async (url, state) => {
+      const refusals = [];
+      late.on('response', response => {
+        if (response.status() >= 400) refusals.push(response.json().then(body => [
+          response.url() === `${origin}/api/guest/join` && response.request().method() === 'POST',
+          response.status(), body.code,
+        ], () => ['Unexpected error without JSON']));
+      });
+      const dead = async (url, state, recover) => {
         await late.goto(url);
-        await late.locator('.people-landing[data-guest="on"] [data-guest="play"]').click();
+        const play = late.locator('.people-landing[data-guest="on"] [data-guest="play"]');
+        await play.waitFor();
+        // After the first attempt this browser has a seat. Only the server can
+        // tell whether it belongs to this link. A failed lookup must not join.
+        assert.deepEqual(await Promise.all(refusals.splice(0)), recover ? [[true, 403, 'GUEST_OFF']] : []);
+        await play.click();
         await late.locator(`.people-landing[data-state="${state}"]`).waitFor();
-        assert(await late.getByRole('button', { name: 'Play Bot Brain', exact: true }).isVisible(), `The ${state} line has the Bot button`);
+        assert.deepEqual(await Promise.all(refusals.splice(0)), [[true, state === 'bad' ? 404 : 409, 'INVITE_UNAVAILABLE']]);
+        assert(await late.getByRole('button', { name: 'Play Bot', exact: true }).isVisible(), `The ${state} line has the Bot button`);
         await shot(late, `guest-${state}-${viewport.name}-${url === game.url ? 'used' : 'other'}`);
       };
-      await dead(game.url, 'ended');
+      await dead(game.url, 'ended', false);
       assert.equal(await words(late.locator('#people-landing-title')), 'This invite has ended');
       const expired = await link(A);
       await pool.query("update public.game_invites set expires_at=now()-interval '1 second' where game_id=$1", [expired.id]);
-      await dead(expired.url, 'ended');
+      await dead(expired.url, 'ended', true);
       // An unknown key of the right form: the landing says the link does not open a game ("bad"), also with the Bot button.
-      await dead(`${origin}/j#${randomBytes(32).toString('base64url')}`, 'bad');
+      await dead(`${origin}/j#${randomBytes(32).toString('base64url')}`, 'bad', true);
       const lateSeat = await storedSeat(late);
       if (lateSeat?.key) seatKeys.add(lateSeat.key);
-      await late.getByRole('button', { name: 'Play Bot Brain', exact: true }).click();
+      await late.getByRole('button', { name: 'Play Bot', exact: true }).click();
       await late.waitForFunction(() => !location.hash.startsWith('#join='));
       await other.close(); assertNoErrors(lateErrors);
+      assert.equal(refusals.length, 0, 'No other request failed');
     }
     await context.close();
     // Only network faults while the device is offline.
@@ -513,7 +556,7 @@ try {
     await http(0, `/api/games/${game.id}/commands`, { command_id: randomUUID(), expected_revision: view.revision, action: { type: 'resign' } });
     const challenge = page.locator('.play-result-actions [data-guest="challenge"]');
     await challenge.waitFor();
-    assert.equal(await page.locator('.play-result-actions').getByText('Player options', { exact: true }).count(), 0, 'No Player options for a guest');
+    assert.equal(await page.locator('.play-result-actions').getByText('Report or block', { exact: true }).count(), 0, 'No Player options for a guest');
     await challenge.click();
     await page.getByRole('button', { name: 'Continue with Google', exact: true }).waitFor();
     await shot(page, `guest-challenge-sign-in-${viewport.name}`);

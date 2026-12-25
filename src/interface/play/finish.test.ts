@@ -14,22 +14,22 @@ import { markHintSeen, readHints, resetHints } from './hints';
 const context = new GameRules(POWERS_BALANCED);
 const pieceLimit: Record<number, RegExp> = {
   [P]: /last rank/, [N]: /jump over pieces/, [B]: /block the path/, [R]: /block the path/, [Q]: /block it/,
-  [K]: /safe.*Only a king.*Guard/, [A]: /without moving.*2 straight.*2 diagonally ahead/,
-  [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /swap places with your piece next to it/,
-  [O]: /Push a neighbour one square away.*not a king/, [L]: /over own pieces.*non-pawn captures remove both/,
+  [K]: /safe.*Only a king.*Guard/, [A]: /Step one square.*stay and shoot over pieces.*2 straight.*2 diagonally ahead/,
+  [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /Step, capture or swap one square/,
+  [O]: /push a neighbour \(not a king\) one square into empty space/, [L]: /even over allies.*Never checks.*Leaves after a non-pawn capture/,
 };
 const resourceLimit: Record<string, RegExp> = {
-  Freeze: /(not|except) the king.*(able to attack|still attacks)/, IceWall: /not the king.*push still works/,
+  Freeze: /\(not the king\) for one turn\. It still checks/, IceWall: /not the king.*push still works/,
   Strike: /but a pawn or king like a queen.*no capture/, Haste: /neither move captures/, Flight: /but the king to an empty square in (your|its) half/,
-  Sacrifice: /pawns into a piece (you|it) lost \(not a Guard\)/, March: /2 squares from any rank.*both must be empty/, Leap: /Rook, Bishop and Queen can jump over (your|its) own pawns/,
-  HolyLight: /next to (your|Bot Brain’s) king \(not diagonal\) cannot be captured/, Mercy: /1–2 squares.*only pawns capture its neighbours/,
-  DeathTouch: /captures without moving.*2 ahead or back/, Darkness: /capture only straight ahead/,
+  Sacrifice: /pawns into a piece (you|it) lost \(not a Guard\)/, March: /2 squares from any rank.*both must be empty/, Leap: /[Jj]ump a Rook, Bishop or Queen over (your|its) own pawns/,
+  HolyLight: /No pawn checks (your|Bot’s) king\..*on its 4 sides cannot be captured/, Mercy: /moves 1–2\. Captures: pawn, Guard\. Only pawns capture neighbours/,
+  DeathTouch: /captures without moving.*2 ahead or back if clear/, Darkness: /[Kk]ing moves 1–2\..*also step diagonally; capture only straight/,
   Salvation: /lost piece \(not a pawn or Guard\).*back rank/, MirrorB: /that card stays/,
-  Firewall: /your pieces.*next enemy turn.*push works/, EarthQuake: /kings and blocked or edge pieces stay/,
-  Burn: /like a queen on d4, e4, d5 or e5.*no pawn or king/, FireStarter: /enemy back rank.*no pawn or king/,
+  Firewall: /No enemy capture next turn.*pushes and checkmate still work/, EarthQuake: /Kings and pieces with no room stay/,
+  Burn: /like a queen on d4, e4, d5, e5.*no pawn, Guard or king/, FireStarter: /enemy back rank.*no pawn, Guard or king/,
   Control: /capture like your piece beside it.*no pawn or king/, Rally: /different pieces.*neither move captures/,
   MorphP: /Knight or Bishop.*stays/, Mimic: /like another type.*no capture.*no pawn or king/, Vault: /Rook, Bishop or Queen over exactly one piece/,
-  Curse: /empty square.*no king or last-rank pawn/, SkyLift: /two of (your|its) pieces of different types.*no pawn or king/,
+  Curse: /one square.*no king, no pawn onto rank 1 or 8/, SkyLift: /two of (your|its) pieces of different types.*no pawn or king/,
 };
 const subjects: LearnSubject[] = [
   ...Object.keys(pieces).map(type => ({ kind: 'piece' as const, type: +type as PieceType })),
@@ -100,15 +100,16 @@ it.each([0, 1] as const)('King help and its legal example use the power on side 
 
 it('reads the winning side and the result cause from the final game state', () => {
   expect(resultText('checkmate', false, 1)).toEqual({ title: 'You win', cause: 'Checkmate.' });
-  expect(resultText('checkmate', false, 1, 1)).toEqual({ title: 'Bot Brain wins', cause: 'Checkmate.' });
-  expect(resultText('playing', true, 0)).toEqual({ title: 'Bot Brain wins', cause: 'You resign.' });
-  expect(resultText('drawMaterial', false, 0)).toEqual({ title: 'Draw', cause: 'Insufficient material.' });
+  expect(resultText('checkmate', false, 1, 1)).toEqual({ title: 'Bot wins', cause: 'Checkmate.' });
+  expect(resultText('playing', true, 0)).toEqual({ title: 'Bot wins', cause: 'You resigned.' });
+  expect(resultText('drawMaterial', false, 0)).toEqual({ title: 'Draw', cause: 'Neither side can checkmate.' });
 });
 
 it('the result sheet names both players, the next side and three numbers from the saved facts', () => {
   expect(resultSheet({ moves: 7, captures: 1, playedMs: 179_999 }, 0, 'Friendly')).toEqual({
-    players: 'You · Light / Bot Brain · Friendly', next: 'Play Dark',
-    facts: [['7', 'Moves'], ['1', 'Captures'], ['2', 'Minutes']],
+    players: 'You · White / Friendly Bot', next: 'Play Black',
+    facts: [['7', 'Moves'], ['1', 'Capture'], ['2', 'Minutes']],
   });
-  expect(resultSheet({ moves: 0, captures: 0, playedMs: 0 }, 1, 'Fierce')).toMatchObject({ players: 'You · Dark / Bot Brain · Fierce', next: 'Play Light' });
+  expect(resultSheet({ moves: 1, captures: 0, playedMs: 5_000 }, 0, 'Friendly').facts).toEqual([['1', 'Move'], ['0', 'Captures'], ['< 1', 'min']]);
+  expect(resultSheet({ moves: 0, captures: 0, playedMs: 0 }, 1, 'Fierce')).toMatchObject({ players: 'You · Black / Fierce Bot', next: 'Play White' });
 });

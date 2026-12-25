@@ -99,6 +99,8 @@ it('reads the game again after a conflict and says that the opponent moved, and 
     // Bob answers before Alice's board reads again; then Alice offers a draw on the old view.
     const seen = (await bob('kingdown_get', { game_id }))._meta.view;
     await bob('kingdown_move', { game_id, command_id: 'bob-e5', expected_revision: seen.revision, lan: 'e7-e5' });
+    // A press during playback skips the animation. Wait for the board before testing the conflict.
+    await frame.locator('#board[aria-busy="false"][data-animating="false"]').waitFor();
     await frame.locator('#board-menu:not(:disabled)').click(); await frame.locator('#menu-draw').click(); await frame.locator('#board-sheet').getByRole('button', { name: 'Offer draw', exact: true }).click();
     await frame.locator('#error').filter({ hasText: moved }).waitFor();
     await frame.locator('#last-move').filter({ hasText: 'Black pawn e7 to e5' }).waitFor();

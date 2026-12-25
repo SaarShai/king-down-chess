@@ -16,51 +16,84 @@ export interface GameLayout {
 const PHONE_EDGE = 4;
 
 /** `line`: one more row at the top of the reader (the guest keep line, docs/specs/guest-friend-links). The spare space pays first. */
-export function gameLayout(W: number, H: number, _setup: Setup, fit = 1, line = 0, hasHistory = true): GameLayout {
+export function gameLayout(W: number, H: number, setup: Setup, fit = 1, line = 0, hasHistory = true, puzzle = false): GameLayout {
   if (W < H * 1.25) {
     const compact = H < 760, form = compact ? 'compact' : 'tall';
     const tight = W <= 340 && H <= 600;
     const scale = compact ? 1 : Math.min(1.2, Math.max(1, Math.min(W / 390, H / 844)));
     const opp = compact ? 48 : 60, reader = (compact ? 60 : 76) + line, fin = compact ? 48 : 56;
-    const { own, bottom, toBoard, toActions } = tight
+    const { own: handSpace, bottom, toBoard, toActions } = tight
       ? { own: 84, bottom: 4, toBoard: 3, toActions: 6 }
       : compact ? { own: 90, bottom: 6, toBoard: 17, toActions: 8 }
       : { own: Math.round(110 * scale), bottom: 16, toBoard: 20, toActions: 14 };
+    // In a short puzzle without cards, the player's name is the only thing in this row.
+    // The turn summary still has its full 44px. No move changes the board's position.
+    const own = puzzle && compact && setup === 'pieces' ? 44 : handSpace;
     const top = compact ? 2 : 6, toReader = compact ? 6 : 12, toHand = compact ? 3 : 18;
     const fixed = top + opp + toBoard + toReader + reader + toHand + own + toActions + fin + bottom;
     const edge = W <= 500 && fit === 2 ? PHONE_EDGE : compact && W <= 375 ? 8 : 16;
-    const board = Math.max(8, Math.min(W - edge, 640, H - fixed));
+    const board = Math.max(8, Math.min(W - edge, 868, H - fixed));
     const spare = Math.max(0, H - fixed - board);
     const railTop = top + Math.round(spare / 2), boardY = railTop + opp + toBoard;
     const actionY = H - bottom - fin;
-    const col = W <= 340 ? W - 16 : Math.min(W - 24, Math.max(0, board - 16));
+    const col = W <= 340 ? W - 16 : Math.min(W - 24, 688, Math.max(0, board - 16));
     return { kind: 'stack', form, W, H, board, col, gap: 0, opp, reader, own, fin, railTop, railH: H,
       boardX: (W - board) / 2, boardY, readerY: boardY + board + toReader + (W <= 500 && (compact || hasHistory) ? Math.floor(spare / 2) : 0),
       handY: actionY - toActions - own, actionY };
   }
-  const compact = H < 640;
-  const opp = compact ? 48 : 60, reader = (compact ? 60 : 76) + line, own = compact ? 90 : 124, fin = compact ? 48 : 56;
-  const gap = compact ? 22 : 56;
-  const board = Math.max(8, Math.min(704, H - (compact ? 16 : 112), W - gap - (compact ? 256 : 370)));
-  const col = Math.min(380, W - board - gap - 32);
-  const free = W - board - gap - col, boardX = Math.max(16, Math.round(free / 2));
-  const boardY = compact ? Math.max(12, Math.floor((H - board) / 2)) : (H - board) / 2;
-  const readerY = compact ? boardY + opp + 10 : boardY + opp + 26;
-  // The reader already holds two lines. The last record and its arrow need one more line of room.
-  const historyRoom = 32, openingHand = readerY + reader + 18;
-  const bottomHand = boardY + board - fin - (compact ? 10 : 18) - own;
-  const handY = compact ? bottomHand : Math.min(bottomHand, openingHand + (hasHistory ? historyRoom : 0));
-  const actionY = compact ? boardY + board - fin : Math.min(boardY + board - fin, openingHand + historyRoom + own + 16);
-  return { kind: 'rail', form: compact ? 'compact' : 'wide', W, H, board, col, gap, opp, reader, own, fin,
+  // A wide board and its controls share a vertical centre. Keep every control fixed as the history grows.
+  if (H >= 640) {
+    const gap = W >= 1130 ? 60 : 40, opp = 64, reader = 82 + line, own = 126, fin = 58;
+    const space = Math.min(420, Math.max(320, Math.round(W * .30)));
+    const board = Math.min(868, H - 72, W - gap - space - 64);
+    const col = Math.min(420, W - board - gap - 64);
+    const railH = Math.max(452 + line, Math.min(526, Math.round(board * .67)));
+    const boardX = Math.round((W - board - gap - col) / 2), boardY = (H - board) / 2;
+    const railTop = Math.round((H - railH) / 2);
+    const readerY = railTop + opp + 28;
+    const actionY = railTop + railH - fin - 44;
+    return { kind: 'rail', form: 'wide', W, H, board, col, gap, opp, reader, own, fin,
+      railTop, railH, boardX, boardY, readerY, handY: actionY - own - 16, actionY };
+  }
+  const opp = 48, reader = 60 + line, own = 90, fin = 48, gap = 22;
+  const board = Math.max(8, Math.min(704, H - 16, W - gap - 256));
+  const edge = W < 640 ? 8 : 16;
+  const col = Math.min(380, W - board - gap - edge * 2);
+  const free = W - board - gap - col, boardX = Math.max(edge, Math.round(free / 2));
+  const boardY = Math.max(12, Math.floor((H - board) / 2));
+  const readerY = boardY + opp + 10;
+  const handY = boardY + board - fin - 10 - own;
+  const actionY = boardY + board - fin;
+  return { kind: 'rail', form: 'compact', W, H, board, col, gap, opp, reader, own, fin,
     railTop: boardY, railH: board, boardX, boardY, readerY, handY, actionY };
 }
 
-/** The phone History list below the turn row, in the coordinates of the game box content. `turnBottom` is the bottom of
- *  the turn row on the screen, relative to the top of the game box; `scrollTop` is the scroll of the game box. The list
- *  keeps its place at any scroll: a scrolled box does not move it up over the turn row. */
-export function historyPanelBox(boxHeight: number, turnBottom: number, scrollTop: number) {
+/** The Daily header with a one-line goal takes this room above the game. */
+const DAILY_BAR = 82;
+/**
+ * The room above a Daily puzzle. `full` is the header and its gap; W and H are the game box below all of it. In a stacked game the
+ * header also covers the opponent's row, so a longer goal does not move the board. `rival`: the row holds a power or cards,
+ * and keeps its 44px. A rail stands beside the board, so nothing is covered there.
+ */
+export function dailyBarRoom(full: number, W: number, H: number, rival = false): number {
+  if (W >= H * 1.25) return full;
+  // On short phones Home and Menu share a line. Put the goal in the empty
+  // opponent row, keeping the full row below the header if it has controls.
+  if (W <= 500 && H + full < 760) {
+    const boardTop = W <= 340 && H + full <= 600 ? 53 : 67;
+    return Math.max(0, full - (rival ? 6 : boardTop));
+  }
+  const room = (covered: number) => Math.max(DAILY_BAR, full - covered);
+  const tall = room(rival ? 22 : 74);
+  return H + full - tall >= 760 ? tall : room(rival ? 6 : 62);
+}
+
+/** In the rail, History replaces the portraits above the controls. A phone keeps the list below the controls
+ *  at any scroll offset, with room for the heading and one move of three lines. */
+export function historyPanelBox(boxHeight: number, turnBottom: number, scrollTop: number, rail?: { top: number; turnTop: number }) {
+  if (rail) return { top: rail.top, height: Math.max(0, Math.min(boxHeight, rail.turnTop) - rail.top - 8) };
   const top = Math.round(turnBottom + scrollTop + 8);
-  return { top, height: Math.max(132, Math.round(boxHeight - top - 10)) };
+  return { top, height: Math.max(176, Math.round(boxHeight - top - 10)) };
 }
 
 /** A panel's top and height in the game box: below its control when 220 px fit above the floor, else above it. */

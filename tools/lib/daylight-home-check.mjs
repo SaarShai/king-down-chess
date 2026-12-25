@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import { minTarget, noSidewaysScroll, trapErrors, assertNoErrors } from './checks.mjs';
 
-// The New Game control of Home (owner, 2026-12-04): Play on a fresh Home, "+ New game" below the games of a signed-in
-// player. A guest with a saved game has only the Continue card.
+// New game opens setup. Play starts immediately.
 export const newGame = page => page.locator('.play-home:not(.shell-departing) :is(.home-hero-new, .home-side-new)');
 export const setupTable = page => page.locator('dialog.new-game-panel[open]');
-/** Home has one New game control (owner, 2026-11-29): a friend game starts there, with Friend in the Opponent switch. */
+/** Check that the Friend shortcut opens setup with the right opponent. */
 export async function openFriendSetup(page) {
-  await newGame(page).click();
-  await setupTable(page).getByRole('radio', { name: 'Friend', exact: true }).click();
+  await page.getByRole('button', { name: 'Play a friend', exact: true }).click();
+  await setupTable(page).getByRole('radio', { name: 'Friend', exact: true, checked: true }).waitFor();
 }
 
 export async function checkDaylightSetup(browser, origin) {
@@ -22,31 +21,39 @@ export async function checkDaylightSetup(browser, origin) {
     const mvpSetup = setupTable(page);
     await mvpSetup.getByRole('button', { name: 'Start game', exact: true }).waitFor();
     assert.equal(await mvpSetup.getByRole('button', { name: 'Opponent', exact: true }).count(), 0);
-    // New Game groups Powers and Cards under Add powers or cards on a first visit.
+    // New Game groups Powers and Cards under Add powers & cards on a first visit.
     assert.equal(await mvpSetup.getByRole('button', { name: 'More options', exact: true }).count(), 0);
     assert.equal(await mvpSetup.getByRole('radiogroup', { name: 'Your side' }).count(), 0);
-    await mvpSetup.getByRole('button', { name: 'Add powers or cards', exact: true }).click();
-    // The Cards box opens the Cards popup: the gallery of the 11 fair-band cards. Only the switch turns cards on.
-    await mvpSetup.getByRole('button', { name: 'View cards', exact: true }).click();
-    await mvpSetup.locator('.setup-sheet .card-gallery').waitFor();
-    assert.equal(await mvpSetup.locator('.gallery-card').count(), 11);
-    assert.equal(await mvpSetup.getByRole('switch', { name: 'Cards', exact: true }).getAttribute('aria-checked'), 'false');
+    await mvpSetup.getByRole('button', { name: 'Add powers & cards', exact: true }).click();
+    for (const name of ['Powers', 'Cards']) {
+      assert.equal(await mvpSetup.getByRole('switch', { name, exact: true }).getAttribute('aria-checked'), 'true');
+    }
+    // Viewing the 11 fair-band cards preserves the player's choice in either state.
+    const cards = mvpSetup.getByRole('switch', { name: 'Cards', exact: true });
+    for (const checked of ['true', 'false']) {
+      if (checked === 'false') await cards.click();
+      await mvpSetup.getByRole('button', { name: 'View cards', exact: true }).click();
+      await mvpSetup.locator('.setup-sheet .card-gallery').waitFor();
+      assert.equal(await mvpSetup.locator('.gallery-card').count(), 11);
+      assert.equal(await mvpSetup.locator('[data-focus="cards-sheet-switch"]').getAttribute('aria-checked'), checked);
+      await page.goBack();
+      await mvpSetup.locator('.setup-overlay').waitFor({ state: 'hidden' });
+      assert.equal(await cards.getAttribute('aria-checked'), checked);
+    }
     assert.equal(await mvpSetup.getByRole('radio', { name: 'Piece pool' }).count(), 0);
     assert.equal(await mvpSetup.getByRole('radio', { name: 'Manual' }).count(), 0);
-    await page.goBack();
-    await mvpSetup.locator('.setup-overlay').waitFor({ state: 'hidden' });
     // ?custom=1 exposes the full power-user customizers unchanged.
     await page.goto(origin + '/next.html?custom=1');
     await newGame(page).click();
     const setup = setupTable(page);
     await setup.getByRole('button', { name: 'Start game', exact: true }).waitFor();
     assert.equal(await setup.locator('input[type="checkbox"]').count(), 0);
-    const level = setup.getByRole('radiogroup', { name: 'Bot difficulty' });
+    const level = setup.getByRole('radiogroup', { name: 'Difficulty' });
     await level.getByRole('radio', { checked: true }).press('End');
     assert.equal(await level.getByRole('radio', { name: 'Fierce' }).getAttribute('aria-checked'), 'true');
     await level.getByRole('radio', { checked: true }).press('Home');
     assert.equal(await level.getByRole('radio', { name: 'Friendly' }).getAttribute('aria-checked'), 'true');
-    await setup.getByRole('button', { name: 'Your king', exact: true }).click();
+    await setup.getByRole('button', { name: /^You · White\. Change king$/ }).click();
     const shadow = setup.locator('[data-focus="opponent"] .setup-figure img');
     // With Powers on, the Bot's seat shows its random king; a change of your king leaves it.
     await setup.locator('[data-king="Flame"]').click();
@@ -58,7 +65,7 @@ export async function checkDaylightSetup(browser, origin) {
     // The Cards box opens the card pool; the popup switch turns cards on.
     await setup.getByRole('button', { name: 'Edit cards', exact: true }).click();
     await setup.locator('[data-focus="cards-sheet-switch"]').click();
-    assert.match(await setup.locator('.king-change').innerText(), /Spirit · Mercy replaces Frost · Freeze/);
+    assert.match(await setup.locator('.king-change').innerText(), /Spirit King · Mercy replaces Frost King · Freeze/);
     assert.equal(await setup.locator('.panel-card').count(), 21);
     const freeze = setup.getByRole('button', { name: 'Freeze', exact: true });
     assert.equal(await freeze.getAttribute('aria-pressed'), 'true');

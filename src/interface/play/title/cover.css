@@ -1,0 +1,159 @@
+@import './gate.css';
+
+/* The river points from the setting sun to the one play action. */
+.play-home[data-table=cover] {
+  --row-gap: var(--cover-gap);
+  background: #03141b;
+}
+.title-valley { display: none; }
+.play-home[data-table=cover]::before {
+  inset: 0; margin: 0; height: auto; max-height: none; z-index: -3;
+  background: var(--upper-sky);
+  mask-image: none;
+}
+.play-home[data-table=cover]::after {
+  z-index: -1; background: var(--foothills);
+}
+.play-home[data-table=cover] .title-valley {
+  display: block; position: absolute; z-index: -2; pointer-events: none;
+  top: var(--pass-top); width: var(--pass-width); height: var(--pass-height);
+}
+/* The blurred copy stands until the painting is complete (title/opening.css), and leaves with the moving layers. */
+.title-valley::before, .valley-low {
+  content: ''; position: absolute; inset: 0; background: var(--vista) center / 100% 100% no-repeat;
+  mask-image: linear-gradient(transparent, #000 .8%, #000 82%, transparent);
+}
+.valley-low { z-index: -1; background-image: var(--vista-low); }
+.title-valley[data-sky] .valley-low { display: none; }
+.title-valley:not([data-sky])::before { opacity: var(--dusk-seen); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .title-valley:not([data-sky])::before { transition: opacity .25s; }
+}
+/* Home with a saved match has the painting as a band: the same rule, whole or blurred. */
+:root:not([data-dusk]) .play-home:not([data-table=cover])::before { background-image: var(--vista-low); }
+.valley-dawn {
+  position: absolute; top: 62.5%; left: 50%; width: 44%; height: 39%;
+  margin-left: -22%; transform: translateY(-50%); opacity: .8; mix-blend-mode: screen;
+  background: radial-gradient(ellipse closest-side, #fffedc91 8%, #ffbd4936 37%, #ff9a3100 88%);
+}
+.valley-cinder {
+  position: absolute; top: 81%; width: 2px; height: 4px; border-radius: 50%;
+  background: #ffefad; box-shadow: 0 0 4px 1px #ff9f37, 0 0 13px 3px #ff8f2e77; opacity: 0;
+}
+.valley-cinder:nth-child(3n) { width: 3px; height: 6px; }
+.valley-cinder:nth-child(4n) { width: 1px; height: 2px; }
+.play-home[data-table=cover] .horizon {
+  flex: 1 0 auto; min-height: 48dvh; align-items: start;
+}
+.play-home[data-table=cover] .table-title {
+  width: var(--crown-width); padding-top: var(--crown-top);
+}
+.title-letters, .title-letters img { display: block; position: relative; }
+.play-home[data-table=cover] .title-letters img { animation: none; }
+.title-foil {
+  display: none; position: absolute; inset: 0; overflow: hidden;
+  mask: url('/interface/title.svg') center / contain no-repeat;
+}
+.play-home[data-table=cover] .title-foil {
+  display: block; mask-mode: luminance; opacity: .91;
+  background: linear-gradient(#fff7cb, #ecc66d 35%, #c58333 53%, #fff0a1 60%, #e8ae54 85%, #c78434);
+}
+.title-foil::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(106deg, transparent 34%, #fff5ca6e 46%, white 50%, #fff5d175 54%, transparent 66%);
+  transform: translateX(-80%);
+}
+.play-home[data-table=cover] .home-stage {
+  width: var(--cover-width); padding: 0 0 var(--cover-base);
+}
+.play-home[data-table=cover] .home-topbar .kd-button {
+  color: #ffefd0; background: #04161a94; border-radius: 7px; text-shadow: 0 1px 3px #000c;
+}
+.play-home[data-table=cover] .home-topbar-modes {
+  border: none; padding-top: var(--modes-pad);
+}
+.play-home[data-table=cover] .home-topbar-modes::before {
+  content: ''; position: absolute; top: 0; inset-inline: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, #dcb57050 26%, #ffe8b274, #dcb57050 74%, transparent);
+}
+.play-home[data-table=cover] .home-topbar-modes .kd-button {
+  font-weight: 400; font-size: min(var(--modes-size), 4.6vw); min-height: var(--modes-height); color: #fff2d9; padding-inline: 0;
+}
+.play-home[data-table=cover] .home-topbar-modes .table-icon { width: 23px; height: 23px; color: #ebc486; }
+
+/* The match settings are a second tap target with a separate, honest label. */
+.play-home .home-start .home-play-actions {
+  position: relative; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--match-gap);
+}
+.play-home .home-start .home-hero-new.table-secondary {
+  display: flex; flex-direction: row; width: fit-content; max-width: 100%; min-height: var(--match-height);
+  gap: 10px; padding: 6px 11px; text-wrap: balance; letter-spacing: .025em;
+  font: 400 1.09rem/1.15 var(--font-reading); color: #fff1d8;
+  background: transparent; box-shadow: none; text-shadow: 0 1px 3px #011217, 0 0 9px #031518;
+  border-radius: 8px; clip-path: none;
+}
+.play-home .home-hero-new.table-secondary .table-icon { width: 18px; height: 18px; }
+.play-home .home-hero-new.table-secondary::before, .play-home .home-hero-new.table-secondary::after { content: none; }
+.play-home .home-play-actions button:focus-visible { outline: 3px solid var(--ivory); outline-offset: 4px; }
+@media (hover: hover) and (pointer: fine) {
+  .play-home .home-start .home-hero-new.table-secondary:hover { background: #0c282caf; color: #ffd992; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .play-home .home-quick:hover .play-gold { transform: scale(1.025); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .play-home[data-table=cover] .title-letters { animation: crown-arrival .86s cubic-bezier(.24,.8,.28,1); }
+  :root:not([data-motion=reduce]) .play-home[data-lit][data-table=cover] .valley-dawn { animation: daybreak 4.8s ease-in-out infinite alternate; }
+  :root:not([data-motion=reduce]) .play-home[data-lit][data-table=cover] .valley-cinder { animation: valley-lift 8.6s linear infinite; }
+  :root:not([data-motion=reduce]) .play-home[data-lit][data-table=cover] .title-foil::before { animation: gold-pass 1.4s .16s ease-in-out; }
+  :root:not([data-motion=reduce]) .play-home[data-lit] .home-quick::before { animation: play-beacon 2s ease-in-out infinite alternate; }
+  .play-gold { transition: transform .25s var(--glide); }
+}
+.play-home[data-still] *, .play-home[data-still] *::before, .play-home[data-still] *::after { animation-play-state: paused !important; }
+@keyframes daybreak {
+  from { transform: translateY(-50%) scale(.72); opacity: .45; }
+  to { transform: translateY(-50%) scale(1.2); opacity: 1; }
+}
+@keyframes play-beacon {
+  from { opacity: .5; transform: scale(.9,.75); }
+  to { opacity: 1; transform: scale(1.08,1.18); }
+}
+@keyframes gold-pass { to { transform: translateX(80%); } }
+@keyframes crown-arrival { from { transform: translateY(-6%) scale(1.095); } }
+@keyframes valley-lift {
+  from { transform: translate(0, 0) rotate(30deg); }
+  17% { opacity: .8; }
+  45% { transform: translate(2.5vw, calc(-.2 * var(--pass-height))) rotate(-18deg); opacity: .38; }
+  62% { opacity: .88; }
+  to { transform: translate(5vw, calc(-.54 * var(--pass-height))) rotate(36deg) scale(.6); opacity: 0; }
+}
+@media (min-aspect-ratio: 19/10) {
+  .play-home[data-table=cover] .title-valley {
+    mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  }
+}
+@media (max-aspect-ratio: 11/10) {
+  .title-valley::before, .valley-low {
+    mask-image: radial-gradient(ellipse 2.7% 9% at 16.6% 6.4%, #000 48%, transparent),
+      radial-gradient(ellipse 2.7% 9% at 88.5% 6.4%, #000 48%, transparent),
+      radial-gradient(ellipse 8% 15% at 16.6% 14%, #000 44%, transparent),
+      radial-gradient(ellipse 8% 15% at 88.5% 14%, #000 44%, transparent),
+      linear-gradient(transparent, #000 18%, #000 78%, transparent);
+  }
+}
+@media (max-height: 670px) {
+  .play-home[data-table=cover] .home-topbar-modes .kd-button { gap: 3px; }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .play-home[data-table=cover] .home-stage { display: flex; }
+  .play-home[data-table=cover] .home-start, .play-home[data-table=cover] .home-topbar-modes { grid-area: auto; }
+  .play-home[data-table=cover] .horizon { min-height: 33dvh; }
+  .play-home[data-table=cover] .home-topbar-modes .kd-button { flex-direction: row; font-size: .91rem; }
+  .play-home[data-table=cover] .home-topbar-modes .table-icon { width: 18px; height: 18px; }
+}
+@media (max-height: 370px) and (orientation: landscape) {
+  .play-home[data-table=cover] .title-valley {
+    mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  }
+  .play-home[data-table=cover] .home-topbar-modes .table-icon { display: none; }
+}

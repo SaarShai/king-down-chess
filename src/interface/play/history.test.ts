@@ -6,8 +6,9 @@ import { Game } from '../../game';
 import { historyGroups, historyPreview, moveTranscript, newLine, removedHistoryLine } from './history';
 import { parseTranscript, replayTranscript } from '../../rules/transcript';
 import { toFen } from '../../rules/setup';
-import { gameLayout, panelBox } from './layout';
+import { gameLayout, historyPanelBox } from './layout';
 import { sentence } from './texts';
+import { hasPowerReply } from './reply-effect';
 const game = new Game('RNBQKBNR', { kings: [null, null] });
 const pos = game.pos, move = game.legal.find(m => m.from === 12 && m.to === 28)!;
 const history = [{ pos, move }, { pos, move }, { pos: { ...pos, turn: 1 as const }, move }];
@@ -25,7 +26,7 @@ it('puts staged steps first and reverses actions within each completed turn', ()
   expect(out.map(g => g.key)).toEqual(['draft', 't2', 't1']);
   expect(out[0].lines.map(l => l.line)).toEqual(['last', 'first']);
   expect(out[2].lines.map(l => l.key)).toEqual(['h1', 'h0']);
-  expect(out.map(g => g.title)).toEqual(['This turn', '2:1', '1:0']);
+  expect(out.map(g => g.title)).toEqual(['This turn', '1:1', '1:0']);
 });
 it('finds the exact step removed by Undo in a turn with several steps', () => {
   expect(removedHistoryLine(groups(['first', 'last']), groups(['first']))).toEqual({key:'d1',line:'last'});
@@ -46,15 +47,6 @@ it('Undo wipes only the removed record and keeps the next record in view', () =>
   const erased = { key: 'd1', line: 'removed' };
   expect(historyPreview(groups(['kept']), erased).map(l => l.line)).toEqual(['removed', 'kept']);
 });
-it('the open History in the wide rail covers the turn text and stops 8 px above the command tray', () => {
-  for (const [w, h] of [[1280, 800], [1440, 900]] as const) {
-    const l = gameLayout(w, h, 'both');
-    const panel = panelBox(l.actionY, l.readerY, l.readerY);
-    expect(panel.top).toBe(l.readerY);
-    expect(panel.top + panel.height).toBe(l.actionY - 8);
-  }
-});
-
 const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
 const page = transformSync('main.ts', parseSync('main.ts', main).program.body
   .filter(node => node.type === 'FunctionDeclaration' && ['historyRows', 'renderHistory', 'openGameHistory', 'toggleScroll', 'closeFloating'].includes(node.id?.name ?? ''))
@@ -72,14 +64,45 @@ function historyScreen({ reduce = false } = {}) {
   const game = { history: [] as string[] };
   const scope: Record<string, unknown> = {
     document: { querySelector: (selector: string) => selector === '.history-dialog .sheet-body' ? dialog.body : null, activeElement: null }, performance, historyStrip: node(), historyButton: node(), historyCompact: node(), scrollPanel: node(), scrollOpen: null,
-    game, text: { history: 'History', noHistory: 'No moves.' }, el: (_: string, name: string, words: string) => node(name, words), line: node, icon: node, closeX: node, calm: () => true, matchMedia: () => ({ matches: true }),
+    form: 'tall', game, player: 0, hasPowerReply, text: { history: 'History', noHistory: 'No moves.' }, el: (_: string, name: string, words: string) => node(name, words), line: node, icon: node, closeX: node, calm: () => true, matchMedia: () => ({ matches: true }),
     currentHistory: () => game.history.map((words, i) => ({ key: `t${i}`, title: `Turn ${i}`, lines: [{ key: `h${i}`, line: words }] })).reverse(),
     reducedMotion: () => reduce, time: (ms: number) => ms, freshLine: newLine(), placeFloating() {}, copyMovesButton: node, showGameDialog() {}, closeGameDialog() {},
-    screen: { scrollTop: 0 }, floatingSource: null, gameHelp: null, shown: null, update() {},
+    screen: { scrollTop: 0, dataset: { layout: 'portrait' } }, floatingSource: null, gameHelp: null, shown: null, update() {},
   };
   runInNewContext(page, scope);
   return { ink, colors, dialog, node, game, scope, draw: scope.renderHistory as () => void, wait: (ms: number) => vi.advanceTimersByTime(ms) };
 }
+it('shows the free card and move together in play order, without the preceding turn', () => {
+  const { scope, draw, node } = historyScreen();
+  const records: string[] = [];
+  const steps = ['Flight a2 → h4', 'Freeze h4', 'Pawn e7 → e5'].map((words, i) => ({
+    pos: { turn: i ? 1 : 0 }, move: { words },
+  }));
+  const line = (i: number) => ({ key: 'h' + i, line: steps[i].move.words });
+  Object.assign(scope, {
+    player: 0, onlineActive: true, game: { history: steps },
+    currentHistory: () => [{ lines: [line(2), line(1)] }, { lines: [line(0)] }],
+    slipMove: (_: unknown, step: { words: string }) => step.words,
+    el: (_: string, name: string, words: string) => {
+      if (name === 'play-history-record') records.push(words);
+      return node(name, words);
+    },
+  });
+  draw();
+  expect(records).toEqual(['Opponent · Freeze h4 + Pawn e7 → e5', 'You · Flight a2 → h4']);
+});
+it('names the last three complete turns, with each action in play order, even when the row is shortened', () => {
+  const { scope, draw, game, node } = historyScreen();
+  const label = vi.fn();
+  scope.historyButton = { ...node(), setAttribute: label };
+  draw();
+  expect(label).toHaveBeenCalledWith('aria-label', 'History: No moves.');
+  game.history.push('Earlier move.', 'Flight to h4.', 'Freeze h4.', 'Pawn to e5.', 'Pawn to e4.');
+  const line = (i: number) => ({ key: 'h' + i, line: game.history[i] });
+  scope.currentHistory = () => [[4], [3, 2], [1], [0]].map(turn => ({ lines: turn.map(line) }));
+  draw();
+  expect(label).toHaveBeenCalledWith('aria-label', 'History: Pawn to e4. Freeze h4. Pawn to e5. Flight to h4.');
+});
 it('only the new history line takes its ink, one time; a redraw keeps its place in the 160 ms and starts nothing again', () => {
   const { ink, game, draw, wait } = historyScreen();
   game.history.push('e2 to e4'); draw(); // the first draw of a game: Continue, a reload
@@ -151,6 +174,20 @@ it('a close of History sets the scroll of the screen back to 0 before the screen
   expect(scrollAtUpdate).toBe(40);
 });
 
-it('places the phone History list with the scroll of the screen', () => {
-  expect(main).toContain('historyPanelBox(box.height, turn.bottom - box.top, screen.scrollTop)');
+it.each([[1280, 800, 540, 644], [1024, 600, 502, 596]])('opens History over both portraits above the controls at %i × %i', (width, height, top, bottom) => {
+  const l = gameLayout(width, height, 'both'), values = new Map<string, string>();
+  const style = { getPropertyValue: (key: string) => values.get(key) ?? '', setProperty: (key: string, value: string) => values.set(key, value) };
+  for (const [key, size] of Object.entries({ 'board-x': l.boardX, board: l.board, gap: l.gap, rail: l.col, 'rail-top': l.railTop }))
+    style.setProperty('--' + key, size + 'px');
+  const node = { style, dataset: {}, setAttribute() {}, classList: { toggle() {} }, getBoundingClientRect: () => ({ top: 0, left: 0, width, height }) };
+  const place = main.slice(main.indexOf('function placeFloating()'), main.indexOf('function outsidePanel('));
+  runInNewContext(transformSync('main.ts', place + '\nplaceFloating();').code, {
+    screen: { ...node, scrollTop: 0, dataset: { layout: 'wide', form: l.form } }, reader: node,
+    scrollPanel: node, historyButton: node, controls: { element: { getBoundingClientRect: () => ({ top, bottom }) } },
+    text: {}, shown: null, reading: 'normal', scrollOpen: 'history', floatingSource: null, historyPanelBox,
+  });
+  expect(values.get('--panel-top')).toBe(l.railTop + 'px');
+  expect(values.get('--panel-height')).toBe(top - l.railTop - 8 + 'px');
+  expect(values.get('--panel-left')).toBe(l.boardX + l.board + l.gap + 'px');
+  expect(values.get('--panel-width')).toBe(l.col + 'px');
 });

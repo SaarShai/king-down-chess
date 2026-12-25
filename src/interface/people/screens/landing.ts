@@ -6,6 +6,7 @@
 import type { Icon } from '../../../account/profile';
 import type { JoinPreview } from '../../../match/protocol';
 import type { Options } from '../../../match/setup';
+import { rulesWords } from '../words';
 import { INVITE_NOTICES } from '../../../match/invite-notices';
 import { profilePortrait } from '../host/portrait';
 import { copyText } from '../../../clipboard';
@@ -22,8 +23,7 @@ import { playerSafety, type SafetyClient } from './safety';
 export type LandingKind = 'valid' | 'plain' | 'own' | 'ended' | 'limit' | 'bad';
 export interface Landing { kind: LandingKind; inviter: string | null; icon: Icon | null; avatar?: string | null; facts: string[]; count?: number }
 
-/** The rule words of the game choice. */
-export const rulesWords = (options: Options | null) => options?.kingPowers ? options.cards ? 'With powers and cards' : 'With powers' : options?.cards ? 'With cards' : 'Pieces';
+export { rulesWords };
 const factsOf = (preview: JoinPreview) => [rulesWords(preview.options), landingText.time, landingText.side(preview.colour === 'white')];
 
 /**
@@ -56,6 +56,7 @@ export interface LandingHost extends SignInHost {
   /** The signed-in player, or null when signed out. */
   me(): { handle: string | null; icon: Icon | null } | null;
   preview(key: InviteKey): Promise<JoinPreview>;
+  resumeGame?(id: string): void;
   /** Join, then open the board. */
   join(key: InviteKey): Promise<void>;
   /** "Invite {inviter} to a new game": an invite by name with the same rules. */
@@ -72,7 +73,7 @@ export interface LandingHost extends SignInHost {
    * (the landing sends its beacon only with it on), `join` seats a guest with no account and opens the board, `playBot`
    * starts a Bot game.
    */
-  guest?: { enabled(key?: InviteKey): Promise<boolean>; counts?(): Promise<boolean>; join(key: InviteKey): Promise<void>; playBot?(): void };
+  guest?: { enabled(key?: InviteKey): Promise<boolean>; resume?(key: InviteKey): Promise<string | undefined>; counts?(): Promise<boolean>; join(key: InviteKey): Promise<void>; playBot?(): void };
 }
 
 /** The page. It reads the invite at once. */
@@ -85,6 +86,13 @@ export function landingPage(host: LandingHost, fragment: string) {
   const read = async (checked?: boolean) => {
     say(status);
     if (!key) return render(landingState(key, null, undefined));
+    if (!host.me() && host.guest?.resume && host.resumeGame) {
+      const id = await host.guest.resume(key);
+      if (id && !host.me()) {
+        if (element.isConnected) host.resumeGame(id);
+        return;
+      }
+    }
     // The switch read runs beside the preview; a failed read is "off" (the page as on main).
     const enabled = checked !== undefined ? Promise.resolve(checked) : host.guest && !host.me() ? host.guest.enabled(key).catch(() => false) : Promise.resolve(false);
     // The page does not wait for a slow switch read: it draws the page of main, and an "on" that comes later draws the offer.
@@ -94,7 +102,14 @@ export function landingPage(host: LandingHost, fragment: string) {
       if (on === undefined) { late = true; void enabled.then(now => { if (now && late && !offer && !joining && element.isConnected && !host.me() && !document.querySelector('dialog[open]')) void read(now); }); }
       offer = guestOffer({ app: !host.guest, signedIn: !!host.me(), enabled: on === true });
     };
-    try { known = await host.preview(key); await offered(); render(landingState(key, host.me()?.handle ?? null, known)); }
+    try {
+      known = await host.preview(key);
+      if (known.resume_game_id && host.me() && host.resumeGame) {
+        if (element.isConnected) host.resumeGame(known.resume_game_id);
+        return;
+      }
+      await offered(); render(landingState(key, host.me()?.handle ?? null, known));
+    }
     catch (error) {
       await offered();
       const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault);
@@ -128,7 +143,7 @@ export function landingPage(host: LandingHost, fragment: string) {
     catch (error) {
       if (error instanceof ObsoleteAction) return;
       const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault);
-      if (fault.code === 'GUEST_OFF' || fault.code === 'ACCOUNT_NEEDED') { offer = false; render(landingState(key, null, undefined, known)); }
+      if (fault.code === 'GUEST_OFF' || fault.code === 'ACCOUNT_NEEDED') { offer = false; render(landingState(key, null, undefined, known)); say(status, guestText.accountNeeded); }
       else if (fault.code === 'GUEST_GAME_LIMIT') say(status, guestText.gameLimit);
       else if (line || fault.code === 'RATE_LIMITED') say(status, line ?? personText.tooMany);
       else render(landingState(key, host.me()?.handle ?? null, fault, known));
@@ -138,8 +153,9 @@ export function landingPage(host: LandingHost, fragment: string) {
     const url = host.href ?? location.href;
     setButtonState(control, { busy: true });
     try {
-      if (shareWay(host) === 'share') { try { await host.share!({ text: personText.share(host.me()?.handle ?? ''), url }); return; } catch (error) { if ((error as Error)?.name === 'AbortError') return; } }
+      if (shareWay(host) === 'share') { try { await host.share!({ text: personText.share(host.me()?.handle ?? '', url) }); return; } catch (error) { if ((error as Error)?.name === 'AbortError') return; } }
       if (await (host.copy ?? copyText)(url)) host.toast(personText.linkCopied);
+      else say(status, 'Copy the address from your browser and send it to your friend.');
     } finally { setButtonState(control, {}); }
   };
   const inviteBack = async (control: HTMLButtonElement, handle: string) => {
@@ -162,8 +178,8 @@ export function landingPage(host: LandingHost, fragment: string) {
         const other = plain(guestText.signIn, () => signIn(main)); other.dataset.guest = 'sign-in';
         actions.push(retry ? button('Try again', { kind: 'main', onPress: () => void read() }) : main, node('p', 'people-small people-guest-line', guestText.noAccount), other); break;
       } else {
-        const main: HTMLButtonElement = button(landingText.join, { kind: 'main', onPress: () => void join(main) });
-        actions.push(retry ? button('Try again', { kind: 'main', onPress: () => void read() }) : main, plain(landingText.notNow, () => host.toPlay())); break;
+        const main: HTMLButtonElement = button(host.me() ? landingText.join : landingText.signIn, { kind: 'main', onPress: () => void join(main) });
+        actions.push(retry ? button('Try again', { kind: 'main', onPress: () => void read() }) : main, plain(landingText.back, () => host.toPlay())); break;
       }
       case 'own': {
         const main: HTMLButtonElement = button(landingText.again, { kind: 'main', onPress: () => void sendAgain(main) });
@@ -173,15 +189,23 @@ export function landingPage(host: LandingHost, fragment: string) {
         if (host.named !== false && host.me()?.handle && state.inviter) {
           const handle = state.inviter, main: HTMLButtonElement = button(landingText.inviteBack(handle), { kind: 'main', onPress: () => void inviteBack(main, handle) });
           actions.push(main, plain(landingText.computer, () => host.playComputer()));
-        } else actions.push(computer());
+        } else actions.push(...(guest ? [node('p', 'people-small people-guest-line', guestText.otherBrowser)] : []), computer(), plain(landingText.back, () => host.toPlay()));
         break;
       case 'limit': actions.push(button(landingText.games, { kind: 'main', onPress: () => host.toPlay() })); break;
-      case 'bad': actions.push(computer()); break;
+      case 'bad': actions.push(computer(), plain(landingText.back, () => host.toPlay())); break;
     }
-    const lineText = lineOf(state);
-    if (host.safety && host.me() && state.inviter && state.kind !== 'own' && state.kind !== 'bad') actions.push(...playerSafety(host.safety, { handle: state.inviter }, host.safety.changed));
-    element.replaceChildren(node('h1', 'people-brand', landingText.brand), (host.photo ?? host.named === false) ? profilePortrait(state.inviter ?? 'A player', state.avatar ?? null) : picture(state.icon, 'large'), title,
+    const lineText = guest && state.kind === 'plain' && !state.facts.length ? landingText.time + '. Checkmate wins.' : lineOf(state);
+    if (host.safety && host.me() && state.inviter && state.kind !== 'own' && state.kind !== 'bad') {
+      const safety = node('div', 'people-safety');
+      safety.append(...playerSafety(host.safety, { handle: state.inviter }, host.safety.changed));
+      actions.push(safety);
+    }
+    const letter = node('section', 'people-letter');
+    const seal = state.inviter && (host.photo ?? host.named === false)
+      ? profilePortrait(state.inviter, state.avatar ?? null) : picture(state.icon, 'large');
+    letter.append(seal, title,
       ...(lineText ? [node('p', '', lineText)] : []), ...(state.facts.length ? [facts] : []), status, ...actions);
+    element.replaceChildren(node('h1', 'people-brand', landingText.brand), letter);
     element.dataset.state = state.kind;
     if (guest) element.dataset.guest = 'on'; else delete element.dataset.guest;
     if (restore) title.focus();
@@ -194,7 +218,7 @@ export function landingPage(host: LandingHost, fragment: string) {
 function titleOf(state: Landing): string {
   switch (state.kind) {
     case 'valid': return state.inviter ? landingText.title(state.inviter) : landingText.titlePlain;
-    case 'plain': return landingText.titlePlain;
+    case 'plain': return state.inviter ? landingText.title(state.inviter) : landingText.titlePlain;
     case 'own': return landingText.own;
     case 'ended': return landingText.ended;
     case 'limit': return landingText.limit(state.count ?? 0, state.inviter);
@@ -203,7 +227,8 @@ function titleOf(state: Landing): string {
 }
 function lineOf(state: Landing): string {
   switch (state.kind) {
-    case 'valid': case 'plain': return landingText.line;
+    case 'valid': return landingText.line;
+    case 'plain': return state.facts.length ? landingText.line : landingText.time + '. Sign in to see who invited you before you join.';
     case 'own': return landingText.ownLine;
     case 'ended': return landingText.endedLine(state.inviter);
     case 'limit': return landingText.limitLine;

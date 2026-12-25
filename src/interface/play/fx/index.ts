@@ -1,5 +1,3 @@
-import { bindControls } from './controls';
-import { pulse } from './pulse';
 
 export { ease, Spring } from './curves';
 export { hold, later, onFrame, reducedMotion, setFxMotion, setPauseHook, tween } from './clock';
@@ -36,7 +34,6 @@ let playSound: SoundPlayer | undefined;
 
 export function startFx(player: SoundPlayer): void {
   playSound = player;
-  if (typeof document !== 'undefined') bindControls(sound, pulse);
 }
 
 export function sound(name: SoundName, options?: SoundOptions): void { playSound?.(name, options); }

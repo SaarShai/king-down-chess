@@ -17,15 +17,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Highlights } from '../marks';
-import { PLAIN as C, type PlainMarks, type PlainRing } from '../plain-marks';
+import { HIT_RING, PLAIN as C, outlineLastMove, type PlainMarks, type PlainRing } from '../plain-marks';
 import { BOARD_SIZE, BOARD_Y, TILE_SIZE, squareToWorld, worldToSquare, type PaperPieceHandle, type PaperSceneHost } from './types';
 
 /** Prototype units: 1 square = 4. Every size below is in those units times K. */
 const K = TILE_SIZE / 4;
 const INK = '#3a291c', UMBER = 'rgba(78,56,21,0.88)', CREAM = '#f4ead6', CORE = '#fbf6ea', EDGE = '#d9c49a';
 const WAX = '#b8322a', WAX_DEEP = '#7e1f18', VERMILION = '#c8382a', CRIMSON = '#8c231b', GOLD = '#e2ad45';
-/** Last move: an antique ochre glaze (a deeper brass on light stone), framed by inked corner ticks. */
-const BRASS = '#c99a3c', BRASS_INK = '#5e4113';
+/** Last move: one clear amber fill, deeper on light stone. */
+const AMBER = '#e9a52f';
 
 /** The sizes of every mark. A review changes them here only. */
 export const TUNE = {
@@ -35,10 +35,10 @@ export const TUNE = {
   lift: 0.35,
   /** The gold ring's height over the lifted tile's live top. */
   ringGap: 0.015,
-  /** Last-move wash alpha over the 2D value: dark stone, and light stone (Gate #1: deeper, so e2-e4 reads at 390 px). */
-  washDark: 2.4, washLight: 2.9,
+  /** Last-move wash alpha over the 2D value: dark stone and light stone. */
+  washDark: 2.9, washLight: 3,
   /** The least wash alpha, so the from-square (the 2D value's half opacity) still reads; and the most. */
-  washFloor: 0.45, washMax: 0.78,
+  washFloor: 0.62, washMax: 0.78,
   /** Phone boosts (Gate #0). */
   phoneDot: 1.3, phoneRing: 1.3, phoneChit: 1.25, phoneInk: 1.5,
 } as const;
@@ -108,15 +108,7 @@ function tornRect(g: CanvasRenderingContext2D, x: number, y: number, s: number, 
 export function lastMoveWash(square: number, opacity: number): { fill: string; alpha: number } {
   const light = isLightSquare(square);
   const alpha = Math.min(TUNE.washMax, Math.max(TUNE.washFloor, opacity * (light ? TUNE.washLight : TUNE.washDark)));
-  return { fill: light ? shade(BRASS, -0.35) : shade(BRASS, 0.12), alpha };
-}
-
-/** Hand-inked corner ticks just inside a square's torn edge (canvas px): the frame that names the last move's squares. */
-function cornerTicks(g: CanvasRenderingContext2D, x: number, y: number, s: number, r: Rng, w: number, alpha: number): void {
-  const i = s * 0.1, L = s * 0.2;
-  for (const [cx, cy, sx, sy] of [[x + i, y + i, 1, 1], [x + s - i, y + i, -1, 1], [x + s - i, y + s - i, -1, -1], [x + i, y + s - i, 1, -1]]) {
-    inkPath(g, [[cx + sx * L, cy], [cx, cy], [cx, cy + sy * L]], w, r, BRASS_INK, { bleed: false, alpha });
-  }
+  return { fill: light ? shade(AMBER, -0.28) : shade(AMBER, 0.02), alpha };
 }
 
 // ---- Highlights -> PlainMarks -----------------------------------------------------------------------------------
@@ -211,29 +203,42 @@ export function planMarks(marks: PlainMarks, o: MarkPlanOptions): MarkPlan {
   // the sheet holds washes, slide dashes, diamonds, plain rings, check wash and threat lines; checkProgress is left out
   // on purpose: in 3D the check is embossed cards, so the 2k sheet never re-uploads per frame
   const slides = marks.paths.filter(p => !p.arc && p.squares.length >= 2), inkRings = marks.rings.filter(isSheetRing);
-  plan.sheetInk = !!(marks.shadows?.length || marks.check != null || marks.threats?.length || slides.length || inkRings.length);
-  plan.sheetKey = JSON.stringify([o.flipped, o.isPhone, marks.shadows ?? [], marks.check ?? null, marks.threats ?? [], slides,
+  plan.sheetInk = !!(marks.shadows?.length || marks.hits?.length || marks.check != null || marks.threats?.length || slides.length || inkRings.length);
+  plan.sheetKey = JSON.stringify([o.flipped, o.isPhone, marks.shadows ?? [], marks.hits ?? [], !!marks.shadows?.length && outlineLastMove(), marks.check ?? null, marks.threats ?? [], slides,
     inkRings.map(r => [r.square, r.color, r.shape ?? '', r.dash ? 1 : 0])]);
   return plan;
 }
 
+/** The drawn board's own strokes: straight, one dark edge, no wash and no torn paper. */
+const hardLine: typeof inked = (g, pts, w, _r, color, opts = {}) => {
+  g.save(); g.lineCap = 'butt'; g.lineJoin = 'miter'; g.setLineDash(opts.dash ?? []);
+  g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (opts.closed) g.closePath();
+  for (const [ink, width] of [['#17121f', w * 1.9], [color, w]] as const) { g.strokeStyle = ink; g.lineWidth = width; g.stroke(); }
+  g.restore();
+};
+const hardRect: typeof tornRect = (g, x, y, s, _r, color, alpha) => { g.save(); g.globalAlpha = alpha; g.fillStyle = color; g.fillRect(x, y, s, s); g.restore(); };
 /** Draw the flat ink of a mark set on the board sheet (canvas px; 1 square = pxPerTile). */
-export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, flipped: boolean, isPhone: boolean): void {
+export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, flipped: boolean, isPhone: boolean, outline = outlineLastMove(), drawn = false): void {
   const { pxPerTile, ppu: P, sheetPx, px } = sheetDims(isPhone);
   const r = rng(17), inkW = TUNE.inkW * P * (isPhone ? TUNE.phoneInk : 1);
   const at = (sq: number, lz = 0, lx = 0): Pt => { const p = squareToWorld(sq, flipped); return [px(p.x + lx), px(p.z + lz)]; };
   const corner = (sq: number) => at(sq, -TILE_SIZE / 2, -TILE_SIZE / 2);
   g.clearRect(0, 0, sheetPx, sheetPx);
-  // 1. last move: a torn-edge ochre glaze, deeper on light stone so it reads there as on dark, and inked corner ticks
-  //    (crisp at 390 px; the to-square's are darker than the from-square's)
-  const shadows = marks.shadows ?? [], top = Math.max(0, ...shadows.map(s => s.opacity));
-  for (const { square, opacity } of shadows) {
+  const stroke = drawn ? hardLine : inked, fill = drawn ? hardRect : tornRect;
+  // 1. last move: a torn-edge amber fill, deeper on light stone so it reads there as on dark; an outline with it where
+  //    the player asks for more contrast; and a red ring on each square that a shot hit
+  for (const { square, opacity } of marks.shadows ?? []) {
     const [x, y] = corner(square), wash = lastMoveWash(square, opacity), s = 0.94 * pxPerTile;
-    tornRect(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, s, r, wash.fill, wash.alpha);
-    cornerTicks(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, s, r, inkW * 0.75, opacity >= top ? 0.85 : 0.6);
+    fill(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, s, r, wash.fill, wash.alpha);
+    if (outline) { g.strokeStyle = INK; g.lineWidth = inkW; g.strokeRect(x + 0.06 * pxPerTile, y + 0.06 * pxPerTile, 0.88 * pxPerTile, 0.88 * pxPerTile); }
+  }
+  for (const square of marks.hits ?? []) {
+    const [cx, cy] = at(square);
+    g.beginPath(); g.arc(cx, cy, HIT_RING.radius * pxPerTile, 0, Math.PI * 2);
+    g.strokeStyle = HIT_RING.color; g.lineWidth = HIT_RING.width * pxPerTile; g.stroke();
   }
   // 2. check: a wax wash (the brackets are cards)
-  if (marks.check != null) { const [x, y] = corner(marks.check); tornRect(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, 0.94 * pxPerTile, r, WAX, 0.26); }
+  if (marks.check != null) { const [x, y] = corner(marks.check); fill(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, 0.94 * pxPerTile, r, WAX, 0.26); }
   // 3. threats: wax-red lines from the checker's foot to the edge of the king's square; a lob bends
   for (const th of marks.threats ?? []) {
     const a = at(th.sq, TUNE.footZ), k = at(th.king, 0.9 * K);
@@ -245,7 +250,7 @@ export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, fli
       return th.path === 'arc' ? [(1 - t) ** 2 * a[0] + 2 * t * (1 - t) * c[0] + t * t * k[0], (1 - t) ** 2 * a[1] + 2 * t * (1 - t) * c[1] + t * t * k[1]] : [a[0] + dx * t, a[1] + dy * t];
     });
     const cut = pts.findIndex(([x, y]) => x > x0 && x < x1 && y > y0 && y < y1); if (cut > 0) pts = pts.slice(0, cut + 1);
-    inked(g, pts, inkW * 1.15, r, WAX);
+    stroke(g, pts, inkW * 1.15, r, WAX);
   }
   // 4. slides: an ink dash printed on the tiles, with an inked arrowhead (a lob is a ribbon card)
   for (const p of marks.paths) {
@@ -253,9 +258,9 @@ export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, fli
     const pts = p.squares.map((s, i) => at(s, i === 0 ? TUNE.footZ : 0.2 * K)), dense: Pt[] = [];
     for (let i = 1; i < pts.length; i++) for (let j = 0; j < 6; j++) { const t = j / 6; dense.push([pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]); }
     dense.push(pts.at(-1)!);
-    inked(g, dense, inkW * 1.1, r, brushOf(p.color), { dash: [0.55 * K * P, 0.32 * K * P] });
+    stroke(g, dense, inkW * 1.1, r, brushOf(p.color), { dash: [0.55 * K * P, 0.32 * K * P] });
     const [ex, ey] = pts.at(-1)!, [qx, qy] = pts.at(-2)!, ang = Math.atan2(ey - qy, ex - qx), L = 0.5 * K * P;
-    inked(g, [[ex - Math.cos(ang - 0.5) * L, ey - Math.sin(ang - 0.5) * L], [ex, ey], [ex - Math.cos(ang + 0.5) * L, ey - Math.sin(ang + 0.5) * L]], inkW * 1.1, r, brushOf(p.color));
+    stroke(g, [[ex - Math.cos(ang - 0.5) * L, ey - Math.sin(ang - 0.5) * L], [ex, ey], [ex - Math.cos(ang + 0.5) * L, ey - Math.sin(ang + 0.5) * L]], inkW * 1.1, r, brushOf(p.color));
   }
   // 5. special diamonds (thickened, short gaps) and plain rings
   for (const ring of marks.rings) {
@@ -263,10 +268,10 @@ export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, fli
     const [cx, cy] = at(ring.square, 0.35 * K);
     if (ring.shape === 'special' || ring.shape === 'both') {
       const a = (ring.shape === 'both' ? 1.62 : 1.45) * K * P;
-      inked(g, [[cx - a, cy], [cx, cy - a], [cx + a, cy], [cx, cy + a]], inkW * 1.45, r, brushOf(ring.color), { closed: true, dash: ring.dash ? [0.5 * K * P, 0.2 * K * P] : null });
+      stroke(g, [[cx - a, cy], [cx, cy - a], [cx + a, cy], [cx, cy + a]], inkW * 1.45, r, brushOf(ring.color), { closed: true, dash: ring.dash ? [0.5 * K * P, 0.2 * K * P] : null });
       continue;
     }
-    inked(g, circlePts(cx, cy, 1.5 * K * P, 32), inkW * 1.1, r, brushOf(ring.color));
+    stroke(g, circlePts(cx, cy, 1.5 * K * P, 32), inkW * 1.1, r, brushOf(ring.color));
   }
 }
 
@@ -355,7 +360,7 @@ export class PaperMarks {
   private caps?: THREE.InstancedMesh;
   private capsPhone = -1;
   private beads?: THREE.InstancedMesh;
-  private brackets?: THREE.Mesh;
+  private readonly brackets: THREE.InstancedMesh;
   private gold?: THREE.Mesh;
   private hoverMesh?: THREE.Mesh;
   private hovered: number | null = null;
@@ -374,6 +379,11 @@ export class PaperMarks {
     this.createCanvas = options.createCanvas ?? ((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
     this.root.name = 'paper-marks';
     this.vcMat = this.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }));
+    // One instance lets check share the capture rings' warm shader.
+    // The first mate can beat the staged check even on the first turn.
+    const g = bracketGeometry(); this.geos.push(g);
+    this.brackets = this.instanced(g, this.vcMat, 1, 'check-brackets');
+    this.brackets.count = 1; this.brackets.visible = false;
     host.boardGroup.add(this.root);
   }
 
@@ -465,8 +475,9 @@ export class PaperMarks {
   private own<T extends THREE.Material>(m: T): T { this.mats.push(m); return m; }
 
   private applySheet(m: PlainMarks, plan: MarkPlan): void {
-    if (plan.sheetKey === this.sheetKey) return;
-    this.sheetKey = plan.sheetKey;
+    const drawn = !!this.host.pixels, key = plan.sheetKey + drawn;
+    if (key === this.sheetKey) return;
+    this.sheetKey = key;
     const { sheetPx } = sheetDims(this.host.isPhone);
     if (!this.sheet) {
       this.sheetCanvas = this.createCanvas(sheetPx, sheetPx);
@@ -487,9 +498,23 @@ export class PaperMarks {
       this.sheetCanvas.height = sheetPx;
     }
     const g = this.sheetCanvas!.getContext('2d');
-    if (g) drawInkSheet(g, m, this.host.flipped, this.host.isPhone);
+    if (g) drawInkSheet(g, m, this.host.flipped, this.host.isPhone, undefined, drawn);
+    if (g && drawn && plan.sheetInk) this.inBlocks(g, sheetPx, this.host.pixels!.pitch);
+    this.sheetTex!.magFilter = drawn ? THREE.NearestFilter : THREE.LinearFilter;
     this.sheetTex!.needsUpdate = true;
     this.sheet.visible = plan.sheetInk;
+  }
+
+  /** The same ink in the blocks of the drawn board, with a few even strengths and no soft edge. */
+  private inBlocks(g: CanvasRenderingContext2D, size: number, pitch: number): void {
+    const n = Math.round(SPAN / TILE_SIZE * pitch), small = this.createCanvas(n, n), s = small.getContext('2d', { willReadFrequently: true });
+    if (!s) return;
+    s.imageSmoothingQuality = 'high'; s.drawImage(g.canvas, 0, 0, n, n);
+    const image = s.getImageData(0, 0, n, n), { data } = image;
+    for (let i = 3; i < data.length; i += 4) data[i] = data[i] < 40 ? 0 : Math.round(data[i] / 32) * 32 - 1;
+    s.putImageData(image, 0, 0);
+    g.clearRect(0, 0, size, size);
+    g.save(); g.imageSmoothingEnabled = false; g.drawImage(small, 0, 0, size, size); g.restore();
   }
 
   private instanced(geo: THREE.BufferGeometry, mat: THREE.Material, cap: number, name: string): THREE.InstancedMesh {
@@ -541,9 +566,8 @@ export class PaperMarks {
 
     // check: embossed corner brackets
     if (plan.check != null) {
-      if (!this.brackets) { const g = bracketGeometry(); this.geos.push(g); this.brackets = new THREE.Mesh(g, this.vcMat); this.brackets.name = 'check-brackets'; this.root.add(this.brackets); }
       const p = squareToWorld(plan.check, host.flipped); this.brackets.position.set(p.x, BOARD_Y, p.z); this.brackets.visible = true;
-    } else if (this.brackets) this.brackets.visible = false;
+    } else this.brackets.visible = false;
 
     // per-mark cards: lob ribbons, step chits, target pins (few; rebuilt only when they change)
     const cardKey = JSON.stringify([plan.lobs, plan.chits, plan.pins, host.isPhone]);
@@ -716,6 +740,7 @@ export class PaperMarks {
     for (const p of this.trembling) p.triggerTremble(false);
     this.trembling = []; this.lifted = null; this.hovered = null;
     this.caps?.geometry.dispose(); this.caps?.dispose(); this.dots?.dispose(); this.beads?.dispose();
+    this.brackets.dispose();
     for (const g of this.geos) g.dispose();
     for (const m of this.mats) m.dispose();
     for (const t of this.texs) t.dispose();

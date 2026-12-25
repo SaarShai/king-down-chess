@@ -1,28 +1,22 @@
 /**
- * The Learn screens: the map of the 20 puzzles, the 32 px strip, the solved card and the end screen.
- * They use the Illuminated Folio styles of the Gauntlet (gauntlet.css) and its wax seals. No new look.
+ * The Learn screens draw the lesson road, the progress bar and the results.
  * The view models are pure functions; the render functions put each screen on the page.
  */
 import './learn.css';
+import { puzzleSheet, routePin, vignette } from '../play/journey';
+import { pieceArt } from '../play/piece-art';
 import { button } from '../ui/kit.js';
 import { el, ownerWords, trapTab, viewId, type BattleStatus } from '../gauntlet/view-types';
 import { CAMPAIGN, CAMPAIGN_ACTS, actOf } from '../../puzzles/campaign';
-import { isComplete, nextIndex, type LearnState } from '../../puzzles/campaign-store';
+import { isComplete, type LearnState } from '../../puzzles/campaign-store';
 import { ARCHER_RULE } from '../../puzzles/teaching-pack';
 
-export const TOTAL = CAMPAIGN.length;
+import { TOTAL, actTrail, nextOpeningPuzzle, isOpen, puzzleOrder, puzzleScore, mapTarget } from './trail';
+export { TOTAL, isOpen, mapTarget, solvedCount } from './trail';
 const ROMAN = ['I', 'II', 'III'] as const;
 
 /** One screen on the page: a redraw, a focus entry and a teardown. */
 export interface LearnView<M = never> { element: HTMLElement; update(model: M): void; focus(): void; dispose(): void }
-
-/** The solved count of a state. */
-export const solvedCount = (s: LearnState): number => CAMPAIGN.filter(step => s.solved.includes(step.puzzle.id)).length;
-/** The puzzle is open: solved (a replay), or the first puzzle that is not solved. */
-export const isOpen = (s: LearnState, index: number): boolean =>
-  index >= 0 && index < TOTAL && (s.solved.includes(CAMPAIGN[index].puzzle.id) || index <= nextIndex(s));
-/** The puzzle that the main action of the map opens. */
-export const mapTarget = (s: LearnState): number => isComplete(s) ? 0 : nextIndex(s);
 
 // ---------------------------------------------------------------- the map
 
@@ -35,49 +29,50 @@ function lessonPreview(index: number): { title: string; rule: string } {
   let rule = ownerWords(goal.replace(/^Mate in \d(?: turns?)?\. /, ''));
   if (puzzle.category === 'archer') rule = ARCHER_RULE;
   if (puzzle.category === 'guard') rule = 'Only a king can capture a Guard.';
-  return { title: `Lesson ${index + 1} · ${puzzle.title}`, rule };
+  return { title: puzzle.title, rule };
 }
 
 /** The map: three acts and their seals. Gold for a solved puzzle, a ring for the next one, dim for a locked one. */
-export function mapView(s: LearnState): MapView {
-  const next = isComplete(s) ? -1 : nextIndex(s);
+export function mapView(s: LearnState, earned?: number): MapView {
+  const next = isComplete(s) ? -1 : mapTarget(s, earned);
   const seal = (index: number): MapSeal => {
-    const solved = s.solved.includes(CAMPAIGN[index].puzzle.id), open = isOpen(s, index);
+    const solved = s.solved.includes(CAMPAIGN[index].puzzle.id), open = isOpen(s, index, earned);
     const status: BattleStatus = solved ? 'won-clean' : index === next ? 'current' : 'locked';
     const words = solved ? 'solved' : open ? 'next' : 'locked';
-    return { index, status, open, label: `Puzzle ${index + 1}, ${CAMPAIGN[index].puzzle.title}: ${words}` };
+    const title = CAMPAIGN[index].puzzle.title;
+    return { index, status, open, label: earned ? `${title}, ${words}` : `Puzzle ${index + 1}, ${title}: ${words}` };
   };
-  const solved = solvedCount(s);
+  const { wins: solved, tag } = puzzleScore(s, earned);
   return {
-    heading: 'Learn the pieces',
-    tag: `${solved}/${TOTAL}`,
-    action: isComplete(s) ? 'Play again' : solved ? 'Continue' : 'Start',
+    heading: 'Learn',
+    tag,
+    action: isComplete(s) ? 'Replay puzzle' : solved ? 'Continue' : 'Start',
     acts: CAMPAIGN_ACTS.map(act => ({
       n: act.n, name: `Act ${ROMAN[act.n - 1]}`, title: act.title,
-      seals: Array.from({ length: act.last - act.first + 1 }, (_, k) => seal(act.first + k)),
+      seals: puzzleOrder(earned).slice(act.first, act.last + 1).map(seal),
     })),
   };
 }
 
-export function renderMap(s: LearnState, actions: { onPlay(index: number): void; onBack(): void }): LearnView<LearnState> {
-  const scrim = el('div', 'kd-gauntlet-scrim kd-learn-scrim');
+export function renderMap(s: LearnState, actions: { earned?: number; onPlay(index: number): void; onBack(): void; onPractice?(replay?: 0 | 2): void }): LearnView<LearnState> {
+  const scrim = el('dialog', 'kd-gauntlet-scrim kd-learn-scrim');
   const root = el('section', 'kd-gauntlet-folio kd-learn-map');
   const titleId = viewId('kd-learn-map-title');
-  root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-labelledby', titleId);
   scrim.append(root);
   let main: HTMLButtonElement | null = null;
   const draw = (state: LearnState) => {
-    const view = mapView(state);
+    const earned = actions.onPractice ? actions.earned ?? 0 : undefined;
+    const view = mapView(state, earned);
+    const first = earned === undefined ? null : nextOpeningPuzzle(state, earned);
     const head = el('header', 'kd-gauntlet-head');
     const title = el('h2', 'kd-gauntlet-title', view.heading);
     title.id = titleId;
-    const tag = el('span', 'kd-gauntlet-tag', view.tag);
-    tag.setAttribute('aria-label', `${view.tag.replace('/', ' of ')} solved`);
+    const tag = el('span', 'kd-gauntlet-tag', view.tag + ' solved');
+    tag.setAttribute('aria-label', `${view.tag.replace('/', ' of ')} puzzles solved`);
     head.append(title, tag);
     const acts = el('div', 'kd-learn-acts');
-    const target = mapTarget(state);
+    const target = mapTarget(state, earned);
+    head.append(routePin(first ?? (isComplete(state) ? TOTAL - 1 : puzzleOrder(earned).indexOf(target))));
     const preview = el('div', 'kd-learn-preview');
     const lesson = el('h3', 'kd-learn-preview-title');
     lesson.id = viewId('kd-learn-preview-title');
@@ -86,37 +81,86 @@ export function renderMap(s: LearnState, actions: { onPlay(index: number): void;
     const showPreview = (index: number) => {
       const info = lessonPreview(index);
       lesson.textContent = info.title;
-      rule.textContent = info.rule;
+      rule.textContent = index === 0 && earned ? 'The Archer returns. Checkmate in one turn.' : info.rule;
     };
-    showPreview(target);
-    main = button(view.action, { kind: 'main', onPress: () => actions.onPlay(target) });
+    function openingPreview(step: number) {
+      lesson.textContent = ['Capture the Queen', 'Capture three pieces', 'Trap the King'][step];
+      rule.textContent = ['Shoot over a pawn with the Archer.', 'Make a chain of captures with the Beast.', 'Play the black Beast. Checkmate in two turns.'][step];
+    }
+    const previewNext = () => first === null ? showPreview(target) : openingPreview(first);
+    previewNext();
+    const action = first !== null && isComplete(state) ? 'Continue' : view.action;
+    main = button(action, { kind: 'main', onPress: () => first !== null ? actions.onPractice?.() : actions.onPlay(target) });
     main.setAttribute('aria-describedby', `${lesson.id} ${rule.id}`);
-    main.addEventListener('focus', () => showPreview(target));
+    main.addEventListener('focus', previewNext);
     main.classList.add('kd-gauntlet-primary');
     preview.append(lesson, rule, main);
     for (const act of view.acts) {
       const row = el('section', 'kd-learn-act');
       const name = el('h3', 'kd-learn-act-name');
-      name.append(el('b', '', act.name), el('span', '', act.title));
       const list = el('ol', 'kd-learn-seals');
       list.setAttribute('aria-label', `${act.name}: ${act.title}`);
       list.hidden = act.seals.every(seal => !seal.open);
-      if (list.hidden) name.append(el('small', 'kd-learn-act-locked', 'Locked'));
-      for (const node of act.seals) {
+      const stops = actTrail(CAMPAIGN_ACTS[act.n - 1], earned);
+      const label = [el('b', '', act.name), el('span', '', act.title)];
+      if (!(first !== null && act.n === 1) && act.seals.every(seal => seal.status === 'won-clean') && !act.seals.some(seal => seal.index === target)) {
+        const fold = el('button', 'kd-learn-fold');
+        fold.type = 'button';
+        list.id = viewId('kd-learn-review');
+        list.hidden = true;
+        fold.append(...label, el('small', '', '✓ ' + stops.length + '/' + stops.length));
+        fold.setAttribute('aria-controls', list.id);
+        fold.setAttribute('aria-expanded', 'false');
+        fold.addEventListener('click', () => {
+          list.hidden = !list.hidden;
+          fold.setAttribute('aria-expanded', String(!list.hidden));
+        });
+        row.dataset.done = 'true';
+        name.append(fold);
+      } else {
+        name.append(...label);
+        if (list.hidden) name.append(el('small', 'kd-learn-act-locked', 'Locked'));
+      }
+      if (stops.length > 6) list.classList.add('long-act');
+      for (const stop of stops) {
+        const warm = typeof stop !== 'number';
+        const step = stop === 'queen' ? 0 : stop === 'trap' ? 2 : stop === 1 ? 1 : -1;
+        const goalName = step === 0 ? 'Capture the Queen' : step === 2 ? 'Trap the King' : 'Capture three pieces';
+        const original = act.seals.find(seal => seal.index === stop);
+        const solved = warm ? (earned ?? 0) > step : original?.status === 'won-clean';
+        const isNext = first === null ? original?.status === 'current' : step === first;
+        const node = {
+          status: solved ? 'won-clean' : isNext ? 'current' : 'locked',
+          label: (earned !== undefined && step >= 0 ? goalName : typeof stop === 'number' ? CAMPAIGN[stop].puzzle.title : '') +
+            ', ' + (solved ? 'solved' : isNext ? 'next' : 'locked'),
+          open: !!solved || isNext || (earned === undefined && !!original?.open),
+        };
+
         const item = el('li', '');
         const seal = el('button', 'kd-learn-seal');
         seal.type = 'button';
         seal.dataset.status = node.status;
         seal.setAttribute('aria-label', node.label);
+        if (node.status === 'won-clean') {
+          const check = el('span', 'kd-learn-check', '✓'); check.setAttribute('aria-hidden', 'true');
+          seal.append(check);
+        }
         if (node.status === 'current') seal.setAttribute('aria-current', 'step');
-        const mark = el('span', 'kd-gauntlet-seal', String(node.index + 1));
-        mark.dataset.status = node.status;
-        mark.setAttribute('aria-hidden', 'true');
-        seal.append(mark);
+        if (warm) {
+          const figure = el('img', 'way-piece');
+          figure.alt = ''; figure.src = pieceArt(stop === 'queen' ? 'archer-w' : 'beast-b');
+          seal.append(figure); seal.dataset.seal = String(step + 1);
+        } else seal.append(vignette(CAMPAIGN[stop].puzzle));
+        seal.title = node.label;
         if (node.open) {
-          seal.addEventListener('focus', () => showPreview(node.index));
-          seal.addEventListener('blur', () => showPreview(target));
-          seal.addEventListener('click', () => { showPreview(node.index); actions.onPlay(node.index); });
+          const opener = earned !== undefined && step >= 0 && (warm || isNext);
+          const previewSeal = () => opener ? openingPreview(step) : showPreview(stop as number);
+          seal.addEventListener('focus', previewSeal);
+          seal.addEventListener('blur', previewNext);
+          seal.addEventListener('click', () => {
+            if (opener) actions.onPractice?.(step === 1 ? undefined : step as 0 | 2);
+            else actions.onPlay(stop as number);
+          });
         } else seal.disabled = true;
         item.append(seal);
         list.append(item);
@@ -125,28 +169,29 @@ export function renderMap(s: LearnState, actions: { onPlay(index: number): void;
       acts.append(row);
     }
     const foot = el('footer', 'kd-gauntlet-actions');
-    foot.append(button('Back to Home', { kind: 'quiet', onPress: () => actions.onBack() }));
+    foot.append(button('Home', { kind: 'quiet', onPress: () => actions.onBack() }));
     root.replaceChildren(head, preview, acts, foot);
+    root.dataset.open = String(view.acts.filter(act => act.seals.some(seal => seal.open)).length);
   };
   scrim.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.key === 'Escape') { event.preventDefault(); actions.onBack(); }
-    else trapTab(event, [...root.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]);
+    else trapTab(event, [...root.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].filter(control => !control.closest('[hidden]')));
   });
   draw(s);
   document.body.append(scrim);
-  return { element: scrim, update: draw, focus: () => main?.focus(), dispose: () => scrim.remove() };
+  return { ...puzzleSheet(scrim, titleId, actions.onBack, () => main), update: draw };
 }
 
 // ---------------------------------------------------------------- the strip
 
 export interface StripView { tag: string; step: string; act: string; label: string }
-/** The strip: LEARN, the step (n/20) and the act name. */
+/** The heading follows the act. Saved links still address the original puzzle numbers. */
 export function stripView(index: number): StripView {
   const act = actOf(index)!;
-  return { tag: 'Learn', step: `${index + 1}/${TOTAL}`, act: act.title, label: `Learn the pieces. Puzzle ${index + 1} of ${TOTAL}. Act ${ROMAN[act.n - 1]}: ${act.title}.` };
+  return { tag: 'Learn', step: 'Act ' + ROMAN[act.n - 1], act: act.title, label: `Learn. Puzzle ${index + 1} of ${TOTAL}. Act ${ROMAN[act.n - 1]}: ${act.title}.` };
 }
 
-export interface StripActions { onHint?(): void; onLeave(): void }
+export interface StripActions { onHint?(): void; onLeave(): void; /** The puzzle came from the map, so it goes back there. */ toMap?: boolean; progress?(): LearnState; earned?: number }
 export function renderStrip(index: number, actions: StripActions): LearnView<number> {
   const bar = el('div', 'kd-gauntlet-hud kd-learn-hud');
   bar.setAttribute('role', 'region');
@@ -155,17 +200,31 @@ export function renderStrip(index: number, actions: StripActions): LearnView<num
   const hint = onHint && button('Hint', { kind: 'quiet', onPress: () => onHint() });
   hint?.classList.add('kd-gauntlet-leave', 'kd-learn-hint');
   hint?.setAttribute('aria-label', 'Show a hint');
-  const leave = button('Leave', { kind: 'quiet', onPress: () => actions.onLeave() });
+  const leave = button(actions.toMap ? 'Learn map' : 'Home', { kind: 'quiet', onPress: () => actions.onLeave() });
   leave.classList.add('kd-gauntlet-leave');
-  leave.setAttribute('aria-label', 'Leave Learn the pieces');
   const draw = (at: number) => {
     const view = stripView(at);
     bar.title = view.label;
+    bar.dataset.puzzle = String(at + 1);
+    const actInfo = actOf(at)!, state = actions.progress?.();
+    const trail = el('span', 'kd-learn-trail');
+    trail.setAttribute('aria-hidden', 'true');
+    const earned = actions.earned;
+    for (const i of actTrail(actInfo, earned)) {
+      const notch = el('i', '');
+      const won = i === 'queen' ? !!earned : i === 'trap' ? earned === 3 : state?.solved.includes(CAMPAIGN[i].puzzle.id);
+      notch.dataset.status = won ? 'solved' : i === at ? 'current' : 'later';
+      trail.append(notch);
+    }
+    if (earned !== undefined && state) {
+      view.tag = puzzleScore(state, earned).tag + ' solved';
+      bar.title = view.label = `${view.tag}. ${view.step}. ${view.act}.`;
+    }
     const step = el('span', 'kd-learn-hud-step', view.step);
     step.setAttribute('aria-label', view.label);
     const act = el('span', 'kd-gauntlet-hud-boss kd-learn-hud-act', view.act);
     act.setAttribute('aria-hidden', 'true');
-    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', view.tag), step, act, ...(hint ? [hint] : []), leave);
+    bar.replaceChildren(el('span', 'kd-gauntlet-hud-seal', view.tag), step, act, ...(hint ? [hint] : []), leave, trail);
   };
   draw(index);
   document.body.append(bar);
@@ -176,7 +235,7 @@ export function renderStrip(index: number, actions: StripActions): LearnView<num
 
 export interface CheerView { tag: string; line: string; action: string }
 export function cheerView(index: number, last: boolean): CheerView {
-  return { tag: `Puzzle ${index + 1} solved`, line: ownerWords(CAMPAIGN[index].cheer), action: last ? 'See the result' : 'Next puzzle' };
+  return { tag: 'Puzzle solved', line: ownerWords(CAMPAIGN[index].cheer), action: last ? 'See the result' : 'Next puzzle' };
 }
 
 /** The solved card: the cheer line and Next puzzle. It sits below the board, so it covers no piece. */
@@ -192,6 +251,9 @@ export function renderCheer(view: CheerView, actions: { onNext(): void; onMap():
   next.classList.add('kd-gauntlet-primary');
   const map = button('Map', { kind: 'quiet', onPress: () => actions.onMap() });
   map.setAttribute('aria-label', 'Show the map');
+  card.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (event.key === 'Escape') { event.preventDefault(); actions.onMap(); }
+  });
   const foot = el('footer', 'kd-gauntlet-actions');
   foot.append(next, map);
   card.append(el('p', 'kd-gauntlet-tag', view.tag), line, foot);
@@ -202,28 +264,25 @@ export function renderCheer(view: CheerView, actions: { onNext(): void; onMap():
 // ---------------------------------------------------------------- the end screen
 
 export interface CompleteView { heading: string; tag: string; acts: { name: string; title: string }[]; hints: string }
-export function completeView(s: LearnState, showHints = true): CompleteView {
+export function completeView(s: LearnState, showHints = true, earned?: number): CompleteView {
   const hints = Object.values(s.hintsUsed).reduce((a, b) => a + b, 0);
   return {
-    heading: 'All 20 solved!',
-    tag: 'Learn the pieces',
+    heading: `All ${puzzleScore(s, earned).total} solved!`,
+    tag: 'Learn',
     acts: CAMPAIGN_ACTS.map(act => ({ name: `Act ${ROMAN[act.n - 1]}`, title: act.title })),
     hints: !showHints ? '' : hints ? `${hints} ${hints === 1 ? 'hint' : 'hints'}` : 'No hints',
   };
 }
 
-export function renderComplete(s: LearnState, actions: { onAgain(): void; onDaily(): void; onHome(): void }, hints = true): LearnView<LearnState> {
-  const scrim = el('div', 'kd-gauntlet-scrim kd-learn-scrim');
+export function renderComplete(s: LearnState, actions: { earned?: number; onBot?(): void; onAgain(): void; onDaily(): void; onHome(): void }, hints = true): LearnView<LearnState> {
+  const scrim = el('dialog', 'kd-gauntlet-scrim kd-learn-scrim');
   const sheet = el('section', 'kd-gauntlet-chronicle kd-gauntlet-folio kd-learn-complete');
   const titleId = viewId('kd-learn-complete-title');
-  sheet.setAttribute('role', 'dialog');
-  sheet.setAttribute('aria-modal', 'true');
-  sheet.setAttribute('aria-labelledby', titleId);
   sheet.dataset.status = 'won';
   scrim.append(sheet);
   let controls: HTMLButtonElement[] = [];
   const draw = (state: LearnState) => {
-    const view = completeView(state, hints);
+    const view = completeView(state, hints, actions.earned);
     const title = el('h2', 'kd-gauntlet-title kd-gauntlet-chronicle-title', view.heading);
     title.id = titleId;
     const acts = el('ol', 'kd-learn-done');
@@ -241,9 +300,12 @@ export function renderComplete(s: LearnState, actions: { onAgain(): void; onDail
       acts.append(item);
     });
     const foot = el('footer', 'kd-gauntlet-actions');
-    const again = button('Play again', { kind: 'main', onPress: () => actions.onAgain() });
-    again.classList.add('kd-gauntlet-primary');
-    controls = [again, button('Daily Puzzles', { kind: 'quiet', onPress: () => actions.onDaily() }), button('Back to Home', { kind: 'quiet', onPress: () => actions.onHome() })];
+    const again = button('Review puzzles', { kind: 'quiet', onPress: () => actions.onAgain() });
+    const bot = actions.onBot;
+    const daily = button('Daily Puzzles', { kind: bot ? 'quiet' : 'main', onPress: () => actions.onDaily() });
+    const home = button('Home', { kind: 'quiet', onPress: () => actions.onHome() });
+    controls = bot ? [button('Play Bot', { kind: 'main', onPress: bot }), daily, again, home] : [daily, again, home];
+    controls[0].classList.add('kd-gauntlet-primary');
     foot.append(...controls);
     sheet.replaceChildren(el('p', 'kd-gauntlet-tag', view.tag), title, acts, ...(view.hints ? [el('p', 'kd-gauntlet-lead kd-learn-hints', view.hints)] : []), foot);
   };
@@ -253,7 +315,7 @@ export function renderComplete(s: LearnState, actions: { onAgain(): void; onDail
   });
   draw(s);
   document.body.append(scrim);
-  return { element: scrim, update: draw, focus: () => controls[0]?.focus(), dispose: () => scrim.remove() };
+  return { ...puzzleSheet(scrim, titleId, actions.onHome, () => controls[0]), update: draw };
 }
 
 /** The game screen makes room for the strip (gauntlet.css reads this attribute). */

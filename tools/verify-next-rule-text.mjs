@@ -1,6 +1,6 @@
 // Rule text on the new page (rules-round page item 3): the New game power preview with Powers off shows the rules
-// that the game uses, and the Field Guide entries of Death Touch, Freeze and Flight show at a phone and a desktop
-// size, with no cut word and no sideways overflow. The Field Guide (owner, 2026-12-04) has its own approved words
+// that the game uses, and the Guide entries of Death Touch, Freeze and Flight show at a phone and a desktop
+// size, with no cut word and no sideways overflow. The Guide (owner, 2026-12-04) has its own approved words
 // (tools/field-guide/scenes.json): Death Touch and Flight keep a line for the repaired rule. Unit tests hold the
 // words; this check holds the page.
 import assert from 'node:assert/strict';
@@ -40,16 +40,30 @@ try {
     const { page, context } = await open(390, 844, 'pieces');
     const driver = releaseDriver(page, NEXT);
     await driver.openHome(); await driver.openSoloSetup();
-    await page.getByRole('button', { name: 'Your king', exact: true }).click();
-    const note = page.locator('dialog[open] .panel-note').last();
+    // "Add powers & cards" now turns both on (3d3f1724a): turn them off again for this case.
+    for (const name of ['Powers', 'Cards']) await page.getByRole('switch', { name, exact: true }).uncheck();
+    await page.getByRole('button', { name: /^You · White\. Change king$/ }).click();
+    const note = page.locator('dialog[open] .power-rule');
     await note.waitFor();
     // New Game says capture, never take (setup-table.ts sentence): the line of the rules with the owner's words.
     const owner = words => words.replace(/\btakes\b/g, 'captures').replace(/\btaken\b/g, 'captured').replace(/\btake\b/g, 'capture');
     const used = BUILT.map(id => owner(ruleLine(powerText(id, { ...DEFAULT_RULES, ...POWERS_BALANCED }))));
-    assert.ok(used.includes(await note.innerText()), `the preview gives the rules of the game: ${await note.innerText()}`);
-    assert.doesNotMatch(await note.innerText(), /\btak(?:e|es|en)\b/, 'the preview says capture, not take');
-    assert.equal(await page.locator('dialog[open]').getByText('Select a king to turn Powers on.').count(), 1, 'Powers stay off');
+    const seen = [];
+    for (const choice of await page.locator('dialog[open] .king-pick').all()) {
+      const id = (await choice.getAttribute('data-focus')).slice('power-'.length);
+      seen.push(id);
+      const expected = used[BUILT.indexOf(id)];
+      assert.ok(expected, 'unknown power in the picker: ' + id);
+      await choice.focus();
+      assert.equal(await choice.getAttribute('aria-description'), expected, id);
+      assert.ok((await note.textContent()).endsWith(expected), id + ' shows its rule on focus');
+      assert.doesNotMatch(await note.innerText(), /\btak(?:e|es|en)\b/, 'the preview says capture');
+      assert.equal(await choice.getAttribute('aria-pressed'), 'false', 'preview keeps Powers off');
+    }
+    assert.deepEqual(seen.sort(), [...BUILT].sort(), 'the picker previews every built-in power');
     await note.scrollIntoViewIfNeeded(); await page.waitForTimeout(800); await shot(page, 'new-game-powers-off-390');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.getByRole('switch', { name: 'Powers', exact: true }).getAttribute('aria-checked'), 'false');
     await context.close();
   }
   for (const [width, height] of [[390, 844], [1280, 800]]) {
@@ -59,14 +73,14 @@ try {
     for (const [king, name, line] of [['Shadow King', 'Death Touch', 'These squares give check.'], ['Frost King', 'Freeze'], ['Sky King', 'Flight', 'Any piece but your King']]) {
       await page.goto(NEXT + '#guide');
       const book = page.locator('.field-guide:not(.shell-departing)');
-      await book.getByRole('navigation', { name: 'Field Guide sections', exact: true }).getByRole('button', { name: 'The six Kings', exact: true }).click();
+      await book.getByRole('toolbar', { name: 'Guide sections', exact: true }).getByRole('button', { name: 'Kings', exact: true }).click();
       await book.locator('nav.fg-rail').getByRole('button', { name: king, exact: true }).click();
       const power = book.locator('nav.fg-power-tabs').getByRole('button', { name, exact: true });
       if (await power.getAttribute('aria-pressed') !== 'true') await power.click();
       await book.getByRole('heading', { level: 2, name, exact: true }).waitFor();
       await page.waitForFunction(() => !document.querySelector('.shell-departing'));
       const panel = book.locator('.fg-folio');
-      if (line) assert.match(await panel.innerText(), new RegExp(line), `${name}: the Field Guide gives the line of the rule`);
+      if (line) assert.match(await panel.innerText(), new RegExp(line), `${name}: the Guide gives the line of the rule`);
       await page.waitForTimeout(300);
       assert.equal(await whole(panel), true, `${name} at ${width}: words stay whole and the entry fits`);
       await panel.locator('.fg-watch').scrollIntoViewIfNeeded();
@@ -75,7 +89,7 @@ try {
     await context.close();
   }
   assertNoErrors();
-  console.log('ok next-rule-text: the Powers-off preview gives the rules of the game; the Death Touch, Freeze and Flight entries of the Field Guide keep whole words at 390 and 1280');
+  console.log('ok next-rule-text: the Powers-off preview gives the rules of the game; the Death Touch, Freeze and Flight entries of the Guide keep whole words at 390 and 1280');
 } finally {
   await browser.close();
 }

@@ -14,13 +14,14 @@ export interface DeferredBoard extends Board {
   readonly engine: 'pending' | 'papercraft' | 'painted' | 'pixel';
 }
 
-export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Board>, fallback?: (error: unknown) => Board | Promise<Board>, renderer: 'papercraft' | 'painted' | 'pixel' = 'papercraft'): DeferredBoard {
+export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Board>, fallback?: (error: unknown) => Board | Promise<Board>, renderer: 'papercraft' | 'painted' | 'pixel' = 'papercraft', fallbackEngine: () => 'painted' | 'pixel' = () => 'painted'): DeferredBoard {
   let inner: Board | undefined, engine: DeferredBoard['engine'] = 'pending', disposed = false;
   let motion: [Pace, boolean | null | undefined] | undefined, flipped: boolean | undefined, skin: string | undefined;
   let position: [Position, GameRules | undefined] | undefined, rules: GameRules | undefined;
   let symbols: [((piece: number) => HTMLImageElement) | undefined] | undefined, highlights: Highlights | undefined, marks: PlainMarks | undefined;
   let selection: [number | null, number[] | undefined, number[] | undefined] | undefined, arrival: [Map<number, number>, number | undefined, number | undefined] | undefined;
   let paused = false, coordinates: boolean | undefined;
+  let yielded: number | undefined;
   const effects = new Map<number, [kind: 'frozen' | 'protected', turns: number]>();
 
   function replay(b: Board) {
@@ -30,6 +31,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     if (skin) void b.setSkin(skin).catch(() => {});
     if (position) b.setPosition(position[0], position[1] ?? rules);
     for (const [square, [kind, turns]] of effects) { try { b.showEffect(kind, square, turns); } catch { /* the piece left */ } }
+    if (yielded !== undefined) b.crown?.(yielded, 'yield', true);
     if (symbols) b.setSymbols(...symbols);
     if (highlights) b.highlight(highlights);
     if (marks) b.mark(marks);
@@ -43,7 +45,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     const fb = candidate instanceof Promise ? await candidate : candidate;
     if (disposed) { fb.dispose(); throw error; }
     replay(fb);
-    if (replacing) { inner = fb; engine = 'painted'; }
+    if (replacing) { inner = fb; engine = fallbackEngine(); }
     try {
       await fb.ready();
       if (disposed) throw error;
@@ -52,7 +54,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
       inner = undefined; engine = 'pending';
       throw failure;
     }
-    inner = fb; engine = 'painted';
+    inner = fb; engine = fallbackEngine();
     return fb;
   }
   function lost(error: unknown) {
@@ -76,7 +78,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     } catch (error) {
       b?.dispose(); inner = undefined; engine = 'pending';
       if (disposed) throw error;
-      // No WebGL2, a lost context, a chunk that does not load: the painted board takes over with the same state.
+      // Each style has a flat renderer that takes over with the same state.
       return fallBack(error);
     }
   })();
@@ -87,11 +89,15 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
   return {
     get engine() { return engine; },
     ready: () => readyOnce,
+    async setFigures(style) {
+      const b = inner ?? await current;
+      return !disposed && (b.setFigures?.(style) ?? (style === 'pixel' && engine === 'pixel'));
+    },
     setSkin(url) { skin = url; return inner ? inner.setSkin(url) : Promise.resolve(); },
     setPosition(next, context) {
       if (context) rules = context;
       position = [structuredClone(next), context ?? rules];
-      effects.clear(); highlights = undefined; selection = undefined;
+      effects.clear(); highlights = undefined; selection = undefined; yielded = undefined;
       inner?.setPosition(next, context);
     },
     async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
@@ -100,8 +106,13 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
       if (after && !('kind' in action)) position = [structuredClone(after), rules];
       return b.play(action, after, onStand);
     },
+    crown(square, act, still) { if (act === 'yield') yielded = square; inner?.crown?.(square, act, still); },
     showEffect(kind, square, turns = 1) {
-      if (inner) return inner.showEffect(kind, square, turns);
+      if (inner) {
+        const visible = inner.showEffect(kind, square, turns);
+        effects.set(square, [kind, turns]);
+        return visible;
+      }
       const board = position?.[0].board;
       if (!board?.[square] || !Number.isInteger(turns) || turns < 1) throw new Error('A mark needs a piece and a positive turn count.');
       effects.set(square, [kind, turns]);

@@ -1,0 +1,45 @@
+/* The same press that loads the board lowers both crowns. Leave the game at its real size. */
+.play-home[data-parting] { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+.play-home[data-parting] * { pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) .play-home[data-lit] .title-valley::after {
+    content: ''; position: absolute; z-index: 2; left: 8%; width: 84%; top: 15.25%; height: 94.5%;
+    background: radial-gradient(ellipse 49% .7%, #fffcea, #fff58390 37%, transparent),
+      radial-gradient(ellipse 40% 4%, #ffffe6, #ffd66285 42%, transparent),
+      radial-gradient(ellipse closest-side, #ffffeb 4%, #ffed92e0 9%, #ffad4277 26%, #ff972328 53%, transparent);
+    transform: scale(.25); opacity: 0; mix-blend-mode: screen;
+    transition: transform .53s ease-in, opacity .28s ease-out;
+  }
+  .play-home[data-lit]:has(.home-quick[aria-busy=true]) .title-valley::after {
+    opacity: 1; transform: scale(1.8);
+  }
+  /* On a cold start the renderer may still be loading. Keep Starting… visible until the flight. */
+  .play-home:has(.play-loading) { --gate-fade: 75ms; }
+  body[data-page=game] .play-home[data-lit][data-table=cover]:has(.home-quick[aria-busy=true]):is([data-parting], :not(:has(.play-loading))) {
+    & .valley-west, & .valley-east {
+      transition: translate .38s ease-in-out, rotate .4s ease-in-out, scale .44s ease-in-out;
+      translate: 0 5%; scale: 1.13 1.04;
+    }
+    & .valley-west { rotate: 5deg; }
+    & .valley-east { rotate: -5deg; }
+    & .home-stage, & .home-topbar, & .horizon {
+      opacity: 0; transition: opacity var(--gate-fade, .24s) ease-in, transform .32s ease-in;
+    }
+    & .horizon { transform: translateY(-7%) scale(1.11); }
+    & .home-stage { transform: translateY(12%); }
+  }
+}
+.gate-rule {
+  position: absolute; left: 50%; transform: translateX(-50%); width: max-content;
+  color: #ffe9bf; font: 400 1rem/1.12 var(--font-reading);
+  white-space: nowrap; text-shadow: 0 1px 3px #04131a; pointer-events: none;
+}
+.gate-rule strong { color: #ffce76; }
+.piece-finder button[data-welcome] {
+  color: #ffda90; background: radial-gradient(ellipse at 50% 65%, #ffbe484a, transparent 73%);
+}
+.piece-finder button[data-welcome]::before {
+  content: ''; pointer-events: none; position: absolute; width: 6px; height: 6px;
+  left: calc(50% - 3px); top: -5px; transform: rotate(45deg);
+  background: #fff5b9; box-shadow: 0 0 0 1px #d39535, 0 0 9px 2px #ffae299f;
+}

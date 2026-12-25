@@ -97,7 +97,7 @@ export async function checkSigninSpeed({ browser, origin, accountOrigin, actors,
       }
       if (entry === 'daylight') {
         await page.locator(`.play-home [data-game="${game.game_id}"]`).waitFor({ timeout: 20_000 });
-        if (mode === 'sign-in') await setupTable(page).getByRole('textbox', { name: 'Game name' }).waitFor(); // the return resumes Invite by name
+        if (mode === 'sign-in') await setupTable(page).getByRole('textbox', { name: 'Friend’s name' }).waitFor(); // the return resumes Invite by name
         else await newGame(page).waitFor();
       } else {
         await page.locator(`#games-list [data-game-id="${game.game_id}"]`).waitFor({ timeout: 20_000 });
@@ -106,7 +106,10 @@ export async function checkSigninSpeed({ browser, origin, accountOrigin, actors,
       row.elapsed_ms = Date.now() - start;
       if (entry === 'home') row.installing_on_ready = await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration('/'))?.installing);
       console.log(`signin-speed ${env('PLAYABLE_BROWSER')} ${entry} ${mode}: list ready in ${row.elapsed_ms} ms; ${JSON.stringify(requests.filter(row => row.path.startsWith('/api/')))}`);
-      assert.equal(await page.evaluate(() => navigator.serviceWorker.getRegistration('/').then(Boolean)), entry !== 'direct', 'Only the two home pages start the offline install');
+      const installs = () => page.evaluate(() => navigator.serviceWorker.getRegistration('/').then(Boolean));
+      // The new Home registers when a board rests, or 30 to 38 s into a visit with no board (at-rest.ts).
+      if (entry === 'daylight') for (const end = Date.now() + 45_000; !await installs() && Date.now() < end;) await page.waitForTimeout(500);
+      assert.equal(await installs(), entry !== 'direct', 'Only the two home pages start the offline install');
       assert.deepEqual(auth, mode === 'restore' ? [] : [mode === 'refresh' ? 'refresh_token' : 'pkce']);
       assert.deepEqual(unexpected, []); assertNoErrors(errors);
       await shot(page, `signin-speed-${entry}-${mode}`);
@@ -116,7 +119,8 @@ export async function checkSigninSpeed({ browser, origin, accountOrigin, actors,
     }
   }
   for (const row of rows) {
-    assert(row.elapsed_ms < 5000, `Account ${row.entry} ${row.mode} takes ${row.elapsed_ms} ms with an unused offline card held for 12 s (limit 5000 ms)`);
+    // Well under the 12 s of the held file: a sign-in that waits for it still fails. A slow CI machine needs up to 5.4 s in WebKit.
+    assert(row.elapsed_ms < 8000, `Account ${row.entry} ${row.mode} takes ${row.elapsed_ms} ms with an unused offline card held for 12 s (limit 8000 ms)`);
     if (row.entry === 'home') assert.equal(row.installing_on_ready, true, 'The list and controls work while the offline file is still held');
   }
 }

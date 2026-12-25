@@ -1,0 +1,122 @@
+import { button } from '../ui/kit.js';
+import { mark } from './insignia';
+import { sqName } from '../../rules/engine';
+
+interface Item {
+  control: HTMLElement;
+  name: string;
+  read(): void;
+}
+interface Index {
+  screen: HTMLElement;
+  board: HTMLElement;
+  reader: HTMLElement;
+  footer: HTMLElement;
+  resources: Item[];
+  label(square: number): string;
+  read(square: number): void;
+  all(): void;
+  done(): void;
+}
+
+/** The actual board is the index. A modal keeps taps, drags and shortcuts out of the game. */
+export function boardGuide(dialog: HTMLDialogElement, view: Index) {
+  const { screen, board, reader, footer, resources } = view;
+  const title = document.createElement('h2'), detail = document.createElement('span');
+  title.append(mark('guide'), 'Guide');
+  title.tabIndex = -1;
+  const caption = document.createElement('div'), actions = document.createElement('div');
+  caption.className = 'index-caption';
+  actions.className = 'index-actions';
+  const done = button('Done', { onPress: view.done });
+  const all = button('All topics', { onPress: view.all });
+  done.prepend(mark('tick'));
+  all.append(mark('next'));
+  actions.append(all, done);
+  caption.append(title, detail);
+  dialog.dataset.index = '';
+  dialog.append(caption, actions);
+  const targets = new Map<number, HTMLButtonElement>();
+  function hit(name: string, read: () => void) {
+    const key = document.createElement('button');
+    key.type = 'button';
+    key.className = 'index-hit';
+    key.setAttribute('aria-label', name);
+    key.onclick = read;
+    dialog.insertBefore(key, actions);
+    return key;
+  }
+  const tools = resources.map(item => ({ target: item.control, key: hit(item.name, item.read) }));
+  function place(node: HTMLElement, rect: DOMRect, dx = 0, dy = 0) {
+    Object.assign(node.style, { left: rect.x + dx + 'px', top: rect.y + dy + 'px',
+      width: rect.width - 2 * dx + 'px', height: rect.height - 2 * dy + 'px' });
+  }
+  function layout() {
+    if (!dialog.hasAttribute('data-index') || !screen.isConnected) return;
+    const box = footer.getBoundingClientRect(), clock = footer.querySelector('.play-clock')?.getBoundingClientRect();
+    place(actions, box);
+    if (clock?.width) actions.style.gridTemplateColumns = [
+      Math.max(44, clock.left - box.left - 4) + 'px', (clock.width + 8) + 'px', '1fr',
+    ].join(' ');
+    const line = reader.getBoundingClientRect();
+    const hand = screen.querySelector<HTMLElement>('.play-own')?.getBoundingClientRect();
+    const bottom = hand?.height && hand.top > line.y ? Math.min(hand.top, box.top) : box.top;
+    const top = screen.dataset.layout === 'portrait' ? board.getBoundingClientRect().bottom : line.top;
+    place(caption, new DOMRect(box.x, top, box.width, Math.max(0, bottom - top)));
+    caption.toggleAttribute('data-small', bottom - top < 68);
+    const types = ['piece'];
+    for (const { key, target } of tools) {
+      const rect = target.getBoundingClientRect();
+      key.hidden = !rect.width || !rect.height;
+      if (key.hidden) continue;
+      if (target.classList.contains('play-power') && !types.includes('power')) types.push('power');
+      if (target.classList.contains('play-card') && !types.includes('card')) types.push('card');
+      place(key, rect);
+    }
+    const last = types.pop();
+    detail.textContent = 'Select a ' + (types.length ? types.join(', ') + ' or ' : '') + last + '.';
+    const active = new Set<number>();
+    for (const tile of board.querySelectorAll<SVGPolygonElement>('[data-name-square]')) {
+      const sq = Number(tile.dataset.nameSquare);
+      active.add(sq);
+      let key = targets.get(sq);
+      if (!key) {
+        key = hit(view.label(sq) + ', ' + sqName(sq), () => view.read(sq));
+        key.classList.add('index-tile');
+        key.dataset.at = sqName(sq);
+        targets.set(sq, key);
+      }
+      const rect = tile.getBoundingClientRect();
+      place(key, rect);
+      const matrix = tile.getScreenCTM();
+      if (matrix && rect.width) {
+        const points = Array.from(tile.points).map(p => p.matrixTransform(matrix));
+        key.style.clipPath = 'polygon(' + points.map(p => (p.x - rect.left) + 'px ' + (p.y - rect.top) + 'px').join(',') + ')';
+      }
+    }
+    for (const [sq, key] of targets) if (!active.has(sq)) { key.remove(); targets.delete(sq); }
+  }
+  const watch = new ResizeObserver(() => requestAnimationFrame(layout));
+  for (const object of [screen, board, reader, footer]) watch.observe(object);
+  const labels = new MutationObserver(layout);
+  labels.observe(board, { subtree: true, childList: true });
+  const stop = () => {
+    watch.disconnect(); labels.disconnect();
+    screen.removeAttribute('data-guide-index');
+    dialog.removeAttribute('data-index');
+  };
+  screen.setAttribute('data-guide-index', '');
+  dialog.addEventListener('close', stop, { once: true });
+  layout();
+  // A card that was just cancelled still springs back into the hand. Its frame follows until every card rests for 20 frames.
+  const spot = () => tools.map(({ target }) => { const { x, y, width, height } = target.getBoundingClientRect(); return [x, y, width, height].join(); }).join(' ');
+  let seen = spot(), still = 0;
+  const follow = () => {
+    if (!dialog.hasAttribute('data-index') || !screen.isConnected) return;
+    const now = spot();
+    if (now === seen) still++; else { seen = now; still = 0; layout(); }
+    if (still < 20) requestAnimationFrame(follow);
+  };
+  requestAnimationFrame(follow);
+  return stop;
+}

@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest';
 
 const pages = [
  { file: 'public/privacy.html', counters: 'how many new games, new boards, computer turns and reports you asked for on the website or in the ChatGPT app', deletion: 'badges, alerts and games against the computer' },
- { file: 'tools/solo-launch/privacy.html', counters: 'how many new games, new boards, computer turns, draft previews and reports you asked for on the website or through a connector', deletion: 'old progress data, alerts and games against the computer' },
+ { file: 'tools/solo-launch/privacy.html', counters: 'how many new games, new boards, Bot turns, draft previews and reports you asked for on the website or through a connector', deletion: 'old progress data, alerts and games against the Bot' },
 ];
 describe.each(pages)('$file', ({ file, counters, deletion }) => {
 const policy = readFileSync(file, 'utf8'), text = policy.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
@@ -119,13 +119,13 @@ test('the website policy names Meta as a recipient of the Muse connector, and Mu
 // supabase/migrations/0025_opponent_avatar.sql). The new path comes first; the old /play path stays second.
 test('the published policy says what other players see on kingdown.dev and where the picture loads from', () => {
  const policy = readFileSync('tools/solo-launch/privacy.html', 'utf8'), text = policy.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
- expect(policy).toContain('Last updated: 9 December 2026');
+ expect(policy).toContain('Last updated: 23 December 2026');
  expect(text).toContain('On kingdown.dev, other players see your game name, the picture from your sign-in service (or your initial if there is none) and the games you play with them.');
  expect(text).toContain('It loads from your sign-in service\'s servers also when they see it, so that service can see when it is shown.');
  expect(text).toContain('With an email code there is no picture.');
  expect(text).toContain('The game does not copy the provider name or photo to a new profile.');
  expect(text.indexOf('In a game against a person on kingdown.dev or at /play, open Menu and select Block player')).toBeGreaterThan(-1);
- expect(text.indexOf('On kingdown.dev, Account & settings has Blocked players, with Unblock for each player')).toBeLessThan(text.indexOf('At /play, Profile also lists blocked players'));
+ expect(text.indexOf('On kingdown.dev, Settings has Blocked players under Account, with Unblock for each player')).toBeLessThan(text.indexOf('At /play, Profile also lists blocked players'));
  expect(text.indexOf('To play a person, sign in on kingdown.dev')).toBeLessThan(text.indexOf('The older online game at /play'));
 });
 
@@ -139,4 +139,7 @@ test('the published policy covers the guest credential, seat expiry and daily in
  for (const words of ['/api/f', 'kingdown.funnel.v1', 'anonymous daily totals', 'at most once a day', 'That list stays on your device.']) {
   expect(counts).toContain(words);
  }
+ // The landing sends its beacon only when the status reply says counting is on (main.ts, route 'join': guest.counts()).
+ expect(counts).toContain('While counting is on and you open a friend link on the website, the browser sends a short message');
+ expect(counts).not.toContain('while counting is off');
 });

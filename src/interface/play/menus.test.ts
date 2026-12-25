@@ -11,25 +11,27 @@ import { KINGS } from '../../rules/engine';
 vi.mock('../../platform', async importOriginal => ({ ...await importOriginal<typeof import('../../platform')>(), apiOrigin: 'https://kingdown.test' }));
 const source = (name: string) => readFileSync(`src/interface/${name}`, 'utf8');
 
-it('uses the same settings in Account & settings and the game Menu; Board style shows on Home only', () => {
-  expect(SETTING_ORDER).toEqual(['board', 'pieces', 'coords', 'sound', 'vibration', 'motion', 'pause']);
+it('shows the board picker at Home and in the game, including the next-match notice for Painted', () => {
+  expect(SETTING_ORDER).toEqual(['board', 'pieces', 'coords', 'sound', 'music', 'crowd', 'voices', 'vibration', 'motion', 'pause']);
   // The Think pause switch (ai/pace.ts) is one more row of the same list, so both places show it.
   expect(source('play/menus.ts')).toContain('pause: switchSetting(text.thinkPause, s.thinkPause, s.setThinkPause)');
-  expect(source('play/texts.ts')).toContain("thinkPause: 'Bot Brain think pause'");
+  expect(source('play/texts.ts')).toContain("thinkPause: 'Pause before bot moves'");
   expect(settingsSheet).toBeTypeOf('function');
   expect(gameMenu).toBeTypeOf('function');
   const menus = source('play/menus.ts');
   expect(menus.match(/append\(\.\.\.controls\(s\)\)/g)).toHaveLength(1);
   expect(menus).toContain('rows.append(...controls(s, true))');
-  expect(menus).toContain("(name === 'board' && inGame)");
+  expect(menus).toContain("const settings = el('details', 'menu-preferences')");
+  expect(menus).toContain('board: styleSetting(s, inGame)');
+  expect(menus).not.toMatch(/name === 'board'.*row.hidden/);
+  expect(menus).toContain(" + ' starts next match.'");
+  expect(menus).toMatch(/value: 'paper'.*value: 'pixel'.*value: 'classic'/);
   expect(menus).toContain("button(text.guide, { icon: 'learn', onPress: o.onGuide })");
   expect(menus).toContain('if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }))');
-  // Learn the pieces (owner, 2026-12-01): a row with the play icon, beside the Guide row with its book icon.
-  expect(menus).toContain("const learn = button('Learn the pieces', { icon: 'play', onPress: o.onLearn })");
-  expect(menus).toContain("learn.setAttribute('aria-describedby', hint.id)");
-  expect(menus).toContain('Saves and leaves this match');
-  expect(menus).toContain("button('Field Guide', { icon: 'learn', onPress: o.onGuide })");
-  expect(source('play/texts.ts')).toContain("guide: 'Field Guide'");
+  expect(menus).toContain("button('Piece names', { onPress: o.onNames })");
+  expect(menus).not.toMatch(/Learn the pieces|Field Guide|Saves and leaves/);
+  expect(source('play/texts.ts')).toContain("guide: 'Guide'");
+  expect(source('play/main.ts')).toContain('onGuide: ended ? () => closeMenu(openGameGuide) : undefined');
   expect(menus).not.toContain('handView');
 });
 
@@ -64,19 +66,21 @@ it('iOS need P1: the About links use the public origin', () => {
     { name: 'Privacy', href: 'https://kingdown.test/privacy.html' },
     { name: 'Terms', href: 'https://kingdown.test/terms.html' },
     { name: 'Support', href: 'https://kingdown.test/support.html' },
+    { name: 'Credits', href: 'https://kingdown.test/credits.html' },
   ]);
 });
 it('owner playtest: true level lines and "Your side"', () => {
   expect(homeText.levels).toEqual({
     casual: 'Best for a first game.',
-    clever: 'Much stronger than Friendly. It makes some mistakes.',
-    club: 'The strongest level. Much stronger than Focused.',
+    clever: 'A tougher opponent that still makes mistakes.',
+    club: 'The strongest opponent.',
   });
   expect(Object.values(homeText.levels).join(' ')).not.toMatch(/mistakes often/);
   expect(homeText.side).toBe('Your side');
   // Owner, 2026-11-29: one New game button; the New Game sheet switches between Bot and Friend.
   expect(source('play/home.ts')).not.toContain('home-friend-btn');
   expect(source('play/home.ts')).toContain('secondary.append(newGame)');
+  expect(summaryLine({ level: 'casual', setup: 'pieces' })).toBe('Friendly · You start');
   expect(summaryLine({ level: 'clever', setup: 'both' })).toBe('Focused · With powers and cards');
 });
 it('launch decision 29: the Guide lists come from the content', () => {
@@ -105,15 +109,19 @@ it('launch decision 45: home does not wait for the board code or the symbol file
   expect(main).toMatch(/^shell\.start\(\);$/m);
   expect(main).not.toMatch(/symbolsReady\.then\(\(\) => shell\.start\(\)\)/);
 });
-it('keeps the hero action in the first view of a short screen after the wide hero rule', () => {
-  const menus = source('play/menus.css');
-  expect(menus).toMatch(/@media \(min-aspect-ratio: 5\/4\)[^]*?\.home-hero\s*\{[^}]*max-height: calc\(100dvh - 28px\)/);
+it('puts the opening board beside the actions on short landscape screens', () => {
+  const wide = source('play/table-home.css').split('@media (orientation: landscape) and (max-height: 610px)')[1].split('@media')[0];
+  expect(wide).toMatch(/\.seal-board\s*\{[^}]*grid-area: 1\/1\/4;[^}]*72dvh/);
+  expect(wide).toMatch(/\.seal-commit, \.home-start\s*\{ grid-area: 2\/2;/);
 });
-it('keeps Start game outside the inactive setup controls while options are open', () => {
+it('keeps Start game and both invite buttons inactive while choosing a power or card', () => {
   const setup = source('play/setup-table.ts');
   expect(setup).toContain('foot.append(start); table.append(head, body, foot)');
-  expect(setup).toContain('head.inert = body.inert = true');
-  expect(setup).not.toMatch(/(?:table|foot|start)\.inert\s*=\s*true/);
+  expect(setup).toContain('head.inert = body.inert = foot.inert = true');
+  expect(setup).toContain('head.inert = body.inert = foot.inert = false');
+  expect(setup).toContain("button('Done', { kind: 'main', onPress: closeChoice })");
+  expect(setup).toContain('if (choice || closing) return;');
+  expect(setup).toContain('if (busy || choice || closing) return;');
 });
 it('keeps iOS safe areas and has no persistent shell bar', () => {
   const components = source('ui/components.css'), shell = source('play/shell.css'), tokens = source('ui/tokens.css');
@@ -146,8 +154,9 @@ it('dev-gates power-user New Game customizers behind ?custom=1 and hides Vibrati
   expect(customSetupEnabled('?custom=0')).toBe(false);
   expect(customSetupEnabled('?custom=1')).toBe(true);
   expect(customSetupEnabled('?foo=bar&custom=1')).toBe(true);
-  // Option A: Papercraft is the default; ?board=painted / ?board=classic and the Classic style turn it off; no WebGL2 draws Classic.
-  expect(shownBoardStyle('')).toBe('paper');
+  // Pixel is the default (24 December); a stored Papercraft or Classic style stays. ?board=painted / ?board=classic and the Classic style turn Papercraft off; no WebGL2 draws Classic in its place.
+  expect(shownBoardStyle('')).toBe('pixel');
+  expect(shownBoardStyle('', undefined, false)).toBe('pixel');
   expect(shownBoardStyle('', 'paper', true)).toBe('paper');
   expect(shownBoardStyle('', 'classic', true)).toBe('classic');
   expect(shownBoardStyle('', 'paper', false)).toBe('classic');
@@ -163,19 +172,21 @@ it('dev-gates power-user New Game customizers behind ?custom=1 and hides Vibrati
   expect(boardOverride('?board=painted')).toBe('classic');
   expect(boardOverride('?board=paper')).toBe('paper');
   expect(boardOverride('?board=pixel')).toBe('pixel');
+  expect(boardOverride('?figures=pixel')).toBe('pixel');
+  expect(boardOverride('?figures=pixel&board=paper')).toBe('paper');
   expect(boardOverride('?board=other')).toBe(null);
   expect(supportsVibration()).toBe(false);
   const setup = source('play/setup-table.ts');
   expect(setup).toContain('const custom = customSetupEnabled();');
   expect(setup).toContain('const staticSeat = friend;');
   const menus = source('play/menus.ts');
-  expect(menus).toContain("if ((name === 'vibration' && !supportsVibration()) || (name === 'board' && inGame)) row.hidden = true;");
+  expect(menus).toContain("if (name === 'vibration' && !supportsVibration()) row.hidden = true;");
 });
 
 it('sets data-skin=paper before first paint in next.html and wires graceful WebGL2 fallback in board-api', () => {
   const html = readFileSync('next.html', 'utf8');
   expect(html).toContain("root.setAttribute('data-skin', 'paper')");
-  expect(html).toContain("html[data-skin='paper'] { background: #f2e9d6; }");
+  expect(html).toContain("html[data-skin='paper'] { background: #071c22; }");
   expect(html).toContain("localStorage.getItem('kingdown.board-style')");
   expect(html).toContain("typeof WebGL2RenderingContext === 'function'");
   expect(html).toContain("board !== 'painted' && board !== 'classic'");
@@ -187,7 +198,8 @@ it('sets data-skin=paper before first paint in next.html and wires graceful WebG
 it('wires /?try=<piece> spotlight launch in main.ts', () => {
   const main = source('play/main.ts');
   expect(main).toContain('const tried = tryDraftFromSearch(location.search, { options });');
-  expect(main).toContain("url.searchParams.delete('try');");
+  // The address keeps ?try while the scene is open, for a reload (finish/route.ts).
+  expect(main).toContain('if (tried) openTry(tried, sceneReload)');
   // After a try scene, Play a full game takes back the choices from before the link; the try writes none.
   expect(main).toContain('const accepted = () => beforeTry ?? { setup, level, sideChoice, options };');
   expect(main).toContain("beforeTry = 'spotlight' in freshDraft ? accepted() : null;");

@@ -13,8 +13,9 @@
         function show() {
           if (window.kdBooted || window.kingdownSupported === false || shown) return; shown = true;
           var draw = function () {
+            if (window.kdCover) { window.kdCover.fail(); return; }
             var box = document.createElement('section'), title = document.createElement('p'), line = document.createElement('p'), retry = document.createElement('button');
-            box.id = 'boot-fault'; box.style.cssText = 'max-width: 32rem; margin: 15vh auto 0; padding: 0 24px; font: 18px/1.45 system-ui, sans-serif; color: #2a2622';
+            box.id = 'boot-fault'; box.style.cssText = 'max-width: 32rem; margin: 15vh auto 0; padding: 24px; font: 18px/1.45 system-ui, sans-serif; color: #fff4dd; background: #071c22; border-radius: 1rem';
             title.style.cssText = 'font-size: 28px; font-weight: 700; margin: 0 0 12px'; title.textContent = 'King Down';
             line.id = 'boot-line'; line.style.margin = '0 0 20px';
             line.textContent = navigator.onLine === false ? 'You are offline. Connect to the internet, then try again.' : 'The game cannot load. Try again.';
@@ -25,22 +26,45 @@
           if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', draw); else draw();
         }
         // WebKit keeps a failed module preload in its memory cache across reloads: fetch each page file again first.
-        function reload() {
+        function reload(to) {
           var files = [].map.call(document.querySelectorAll('script[src], link[rel=modulepreload]'), function (node) { return fetch(node.src || node.href, { cache: 'reload' }).catch(function () {}); });
-          Promise.race([Promise.all(files), new Promise(function (done) { setTimeout(done, 4000); })]).then(function () { location.reload(); });
+          Promise.race([Promise.all(files), new Promise(function (done) { setTimeout(done, 4000); })]).then(function () { if (typeof to === 'string') location.replace(to); else location.reload(); });
         }
+        window.kdReload = reload;
         window.kdBootFault = show;
         window.addEventListener('error', function (event) { var t = event.target; if (t && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && (t.rel === 'modulepreload' || t.rel === 'stylesheet')))) show(); }, true);
+        // A stalled line: a wait in which no file finishes for 12 s says so, with the retry above. The waits are the
+        // first load, a link's scene, a busy button on Home after a press, and the two Opening lines.
+        var moved = 0, bar = null;
+        try { new PerformanceObserver(function () { moved = performance.now(); }).observe({ entryTypes: ['resource'] }); } catch (e) {}
+        setInterval(function () {
+          var cover = window.kdCover, waiting = !shown && !document.hidden && window.kingdownSupported !== false && !document.querySelector('.platform-message') &&
+            (!window.kdBooted || !!cover || !!document.querySelector('.play-home [aria-busy="true"], .people-loading, .page-wait[open]'));
+          if (!waiting) moved = performance.now();
+          var slow = waiting && performance.now() - moved >= 12000;
+          if (cover) cover.slow(slow);
+          if (bar && (cover || !slow)) { bar.remove(); bar = null; }
+          else if (!cover && slow && !bar && document.body) {
+            var line = document.createElement('p'), retry = document.createElement('button');
+            bar = document.createElement('aside'); bar.className = 'kd-slow';
+            line.setAttribute('role', 'status'); line.textContent = 'Slow connection. Try again.';
+            retry.type = 'button'; retry.textContent = 'Try again'; retry.onclick = function () { reload(); };
+            bar.append(line, retry); (document.querySelector('.page-wait[open]') || document.body).append(bar);
+          }
+        }, 1000);
       })();
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <!-- The build links the manifest only for the solo launch. -->
     <meta name="color-scheme" content="only light" />
-    <meta name="theme-color" content="#f5f0e4" />
+    <meta name="theme-color" content="#071c22" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/crown-192.png" />
     <link rel="apple-touch-icon" href="/icons/crown-192.png" />
     <link rel="preload" href="/fonts/cinzel-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/alegreya-sans-regular-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/interface/title.svg" as="image" fetchpriority="high" />
+    <link rel="stylesheet" href="/src/interface/play/title/opening.css" />
+    <link rel="stylesheet" href="/src/interface/play/title/link-cover.css" />
     <title>King Down</title>
     <meta name="application-name" content="King Down" />
     <meta name="description" content="Chess with new pieces, king powers and cards. Play on this device, or play a person online." />
@@ -49,45 +73,163 @@
     <meta property="og:description" content="Chess with new pieces, king powers and cards." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://kingdown.dev/" />
-    <meta property="og:image" content="https://kingdown.dev/share-1200x630.jpg" />
+    <meta property="og:image" content="https://kingdown.dev/ui/faces-pixel/home.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="King Down figures in battle on a chessboard terrace at sunset." />
+    <meta property="og:image:alt" content="Small pixel figures of King Down on a stone chessboard, the Beast in front of the Shadow King." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="King Down" />
     <meta name="twitter:description" content="Chess with new pieces, king powers and cards." />
-    <meta name="twitter:image" content="https://kingdown.dev/share-1200x630.jpg" />
+    <meta name="twitter:image" content="https://kingdown.dev/ui/faces-pixel/home.jpg" />
     <link rel="canonical" href="https://kingdown.dev/" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"King Down","url":"https://kingdown.dev/","image":"https://kingdown.dev/share-1200x630.jpg","description":"Chess with new pieces, king powers and cards.","genre":"Strategy","gamePlatform":"Web browser"}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"King Down","url":"https://kingdown.dev/","image":"https://kingdown.dev/ui/faces-pixel/home.jpg","description":"Chess with new pieces, king powers and cards.","genre":"Strategy","gamePlatform":"Web browser"}</script>
+    <script id="art-first">
+      // One picture first, then the page files, so that they do not share the line with it: 2.5 s at most. The
+      // picture is the dusk painting, or the piece of a piece link (its cover shows it). A press on Play ends the
+      // wait. vite.config.ts adds the file list after this script, and entry.ts waits too.
+      window.kdArt = new Promise(function (go) {
+        var piece, style = null, art = new Image();
+        try {
+          var query = new URLSearchParams(location.search);
+          piece = /^(archer|beast|ogre|paladin|knight|maester|guard)$/.exec((query.get('try') || '').trim().toLowerCase());
+          style = query.get('board') || (query.get('figures') === 'pixel' ? 'pixel' : null) || localStorage.getItem('kingdown.board-style');
+        } catch (e) {}
+        // Pixel is the default look: only a chosen Paper or Painted board shows the painted figure.
+        if (piece) window.kdPiece = '/ui/' + (/^(paper|classic|painted)$/.test(style || '') ? 'pieces' : 'pixel') + '/' + piece[1] + '-w.webp';
+        var dusk = matchMedia('(max-width: 640px)').matches ? '/interface/dusk-phone.webp' : '/interface/dusk.webp';
+        // A link's board needs the dusk too: it follows the piece, with the page files.
+        // The painting stays out of sight until all of it is here (data-dusk, title/opening.css).
+        function show() { document.documentElement.setAttribute('data-dusk', ''); }
+        art.onload = art.onerror = function (event) {
+          go();
+          if (window.kdPiece) { art = new Image(); art.onload = show; art.src = dusk; } else if (event.type === 'load') show();
+        };
+        art.fetchPriority = 'high';
+        art.src = window.kdPiece || dusk;
+        setTimeout(go, 2500);
+        addEventListener('click', function (event) { if (event.target.closest && event.target.closest('.opening-play')) go(); }, true);
+      });
+    </script>
     <script src="/browser-support.js"></script>
     <script>
       // The board style before the first paint (the same rule as shownBoardStyle in src/interface/play/new-game.ts):
-      // Papercraft by default; ?board=painted or ?board=classic, the stored Painted style, a failed paper board in this
-      // session or no WebGL2 keep the Painted look. ?board=paper forces Papercraft. Pixel (?board=pixel or the stored style)
-      // has the paper page too, and its board needs no WebGL2. The game stays hidden on the parchment
+      // Pixel by default (no stored style); it has the paper page, and its board needs no WebGL2. ?board=painted or
+      // ?board=classic and the stored Painted style keep the Painted look. The stored Papercraft style without WebGL2 or
+      // after a failed paper board in this session shows Painted too. ?board=paper forces Papercraft. The game stays hidden on the parchment
       // until the paper styles load (play/main.ts removes data-skin-pending; at most 2.5 s), so Daylight does not flash.
       (function () {
         var root = document.documentElement, board = null, style = null, failed = false;
-        try { board = new URLSearchParams(location.search).get('board'); } catch (e) {}
+        try { var query = new URLSearchParams(location.search); board = query.get('board') || (query.get('figures') === 'pixel' ? 'pixel' : null); } catch (e) {}
         try { style = localStorage.getItem('kingdown.board-style'); } catch (e) {}
         try { failed = sessionStorage.getItem('kingdown.paper-failed') === '1'; } catch (e) {}
-        var paper = board === 'paper' || board === 'pixel' || (board !== 'painted' && board !== 'classic' && (style === 'pixel' || (style !== 'classic' && !failed && typeof WebGL2RenderingContext === 'function')));
+        if (style !== 'paper' && style !== 'classic') style = 'pixel';
+        var paper = board === 'paper' || board === 'pixel' || (board !== 'painted' && board !== 'classic' && (style === 'pixel' || (style === 'paper' && !failed && typeof WebGL2RenderingContext === 'function')));
         var theme = document.querySelector('meta[name=theme-color]');
-        if (theme) theme.content = paper ? '#f2e9d6' : '#f5f0e4';
+        if (theme) theme.content = '#071c22';
         if (!paper) return;
         root.setAttribute('data-skin', 'paper'); root.setAttribute('data-skin-pending', '');
+        // The page preloads the files of this style (vite.config.ts, interface-home-preload); main.ts sets the same value.
+        root.setAttribute('data-board-style', board === 'paper' || board === 'pixel' ? board : style);
         setTimeout(function () { root.removeAttribute('data-skin-pending'); }, 2500);
       })();
     </script>
-    <style>html { background: #f5f0e4; } body { margin: 0; }
-      html[data-skin='paper'] { background: #f2e9d6; }
+    <style>html { background: #071c22; } body { margin: 0; }
+      html[data-skin='paper'] { background: #071c22; }
       html[data-skin-pending] #app:not(:has(.platform-message)) { opacity: 0; }
-      .runtime-recovery { position: fixed; z-index: 110; inset: auto 1rem max(1rem, env(safe-area-inset-bottom)); margin-inline: auto; max-width: 32rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .5rem .75rem; border: 1px solid #c9bfac; border-radius: .5rem; background: #f3ead7; color: #2a2622; font: 16px/1.35 system-ui, sans-serif; }
-      .runtime-recovery p { margin: 0; }
-      .runtime-recovery button { min-height: 44px; padding-inline: .75rem; border: 1px solid #8a6139; border-radius: .5rem; background: #fbf6ea; color: inherit; font: inherit; cursor: pointer; }</style>
+      .runtime-recovery, .kd-slow { position: fixed; z-index: 110; inset: auto 1rem max(1rem, env(safe-area-inset-bottom)); margin-inline: auto; max-width: 32rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .5rem .75rem; border: 1px solid #c9bfac; border-radius: .5rem; background: #f3ead7; color: #2a2622; font: 16px/1.35 system-ui, sans-serif; }
+      .kd-slow { inset: max(1rem, env(safe-area-inset-top)) 1rem auto; }
+      .runtime-recovery p, .kd-slow p { margin: 0; }
+      .runtime-recovery button, .kd-slow button { min-height: 44px; padding-inline: .75rem; border: 1px solid #8a6139; border-radius: .5rem; background: #fbf6ea; color: inherit; font: inherit; cursor: pointer; }</style>
   </head>
   <body>
+    <div id="link-cover" hidden>
+      <img class="link-title" src="/interface/title.svg" alt="King Down" />
+      <img class="link-piece" alt="" />
+      <p class="link-line"></p>
+      <p class="link-state" role="status">Opening the scene…</p>
+      <p class="link-mark" aria-hidden="true"><i></i><i></i><i></i></p>
+      <button class="link-again" type="button" hidden>Try again</button>
+      <a class="link-home" href="/">Home</a>
+    </div>
+    <script id="link-scene">
+      // A piece link (?try= and the seven piece pages that send it) never shows Home first: this cover stands from
+      // the first paint until the scene stands (main.ts calls settle). The lines are the titles of finish/scenes.ts.
+      (function () {
+        var cover = document.getElementById('link-cover'), here = location.href, params, piece;
+        var lines = {
+          archer: 'One arrow. Two Rooks. King down.',
+          beast: 'Three captures. One turn. King down.',
+          ogre: 'One shove. No captures. King down.',
+          paladin: 'The Paladin falls. So does the King.',
+          knight: 'One jump. No escape. King down.',
+          maester: 'Two pieces trade places. King down.',
+          guard: 'In check. One block. King down.'
+        };
+        try { params = new URLSearchParams(location.search); piece = (params.get('try') || '').trim().toLowerCase(); } catch (e) {}
+        if (!window.kingdownSupported || !/^(\/|\/next\.html)?$/.test(location.pathname) || !Object.prototype.hasOwnProperty.call(lines, piece)) return cover.remove();
+        var art = cover.querySelector('.link-piece'), state = cover.querySelector('.link-state'), again = cover.querySelector('.link-again');
+        var failed = false, late = false;
+        art.src = window.kdPiece;
+        art.alt = piece.charAt(0).toUpperCase() + piece.slice(1);
+        if (window.kdPiece.indexOf('/pixel/') > 0) art.classList.add('pixel');
+        cover.querySelector('.link-line').textContent = lines[piece];
+        cover.querySelector('.link-home').href = location.pathname || '/';
+        again.onclick = function () { window.kdReload(here); };
+        cover.hidden = false;
+        function say(text, stopped) { state.textContent = text; again.hidden = !stopped; cover.classList.toggle('link-stopped', stopped); }
+        window.kdCover = {
+          slow: function (on) {
+            if (failed || on === late) return;
+            late = on; say(on ? 'Slow connection. Try again.' : 'Opening the scene…', on);
+          },
+          fail: function () {
+            failed = true;
+            say(navigator.onLine === false ? 'You are offline. Connect to the internet, then try again.' : 'This scene cannot load. Try again.', true);
+          },
+          // The board page stands, or the scene did not come.
+          settle: function () {
+            if (!document.querySelector('.play-game[data-piece-link]')) return this.fail();
+            window.kdCover = null; cover.classList.add('link-gone'); setTimeout(function () { cover.remove(); }, 220);
+          }
+        };
+      })();
+    </script>
     <main id="app"></main>
+    <div id="opening" hidden>
+      <button class="opening-play" type="button" aria-label="Play King Down">
+        <span class="play-gold"></span><span data-button-label>Play</span>
+        <span class="play-loading" role="status"></span>
+      </button>
+    </div>
+    <script id="first-play">
+      // The HTML owns just this press. Only Home can decide whether to start a game.
+      (function () {
+        var opening = document.getElementById('opening'), play = opening.firstElementChild;
+        if (!window.kingdownSupported || !/^(\/|\/next\.html)?$/.test(location.pathname) ||
+            (location.hash && location.hash !== '#play')) return;
+        try {
+          for (var key of new URLSearchParams(location.search).keys()) {
+            if (!/^(board|utm_.*)$/.test(key)) return;
+          }
+          if (localStorage.getItem('kingdown.save') || localStorage.getItem('kingdown.save.kept') ||
+              localStorage.getItem('kingdown.gauntlet.run.v1') || sessionStorage.getItem('kingdown.new-game-return')) return;
+          if (!localStorage.getItem('kingdown.solo-launch-seen') && Object.keys(localStorage).some(function (key) { return key.startsWith('kingdown.'); })) return;
+        } catch (_) { return; }
+        play.onclick = function () {
+          if (play.disabled) return;
+          play.disabled = true;
+          play.setAttribute('aria-busy', 'true');
+          play.setAttribute('aria-label', 'Starting game');
+          play.lastElementChild.textContent = 'Starting…';
+        };
+        // Home has a line about the Daily puzzles for a player who comes back. Keep its place, so that Play does not move.
+        try {
+          if (localStorage.getItem('kingdown.three-seals.v1') > 0 || JSON.parse(localStorage.getItem('kingdown.progress') || '{}').games > 0 ||
+              Object.keys(localStorage).some(function (key) { return key.startsWith('kingdown.daily'); })) document.documentElement.setAttribute('data-daily-line', '');
+        } catch (_) { /* Home decides alone. */ }
+        opening.hidden = false;
+      })();
+    </script>
     <section id="browser-support" hidden style="max-width:30rem;margin:15vh auto;padding:24px;color:#262e2c;font:18px/1.5 sans-serif">
       <h1>King Down</h1>
       <p>This game needs a newer browser. Update your browser, then open the game again.</p>

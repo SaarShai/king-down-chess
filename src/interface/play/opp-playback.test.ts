@@ -14,7 +14,7 @@ import { peopleServer } from '../people/server';
 import { lastReplySteps, replayController, undoReplayState } from './replay';
 import { timeUpLine } from '../people/host/games';
 import { refusalReason } from './help/reasons';
-import { castOf } from './cast';
+import { castOf, decreeOf } from './cast';
 import { stateMarks } from './marks';
 import { DraftTurn } from './turn';
 
@@ -60,11 +60,12 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
     addEventListener: (_: string, run: () => void, { signal }: { signal: AbortSignal }) => { listeners.add(run); signal.addEventListener('abort', () => listeners.delete(run)); },
   };
   const scope = {
+    boardStyle: 'classic', boardHost: { dataset: {} }, arena: { revealed: noop, boardReady: noop, target: noop, tap: () => false }, decreeOf,
     receiveOnline(_state: PeopleState) {}, undoOrReplay() {}, tap(_square: number) {},
-    saveBlocked: () => false, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, 
+    saveBlocked: () => false, gauntletActive: false, gauntletPrompt: null, gauntletRun: null, gauntletSkill: null, gauntletBoss: null,
     onlineActive: true, onlineState: previous, shownRevision: mount ? -1 : previous.view!.revision,
-    onlineReconnecting: false, thinking: !previous.draft, generation: 1, reading: 'normal', ended: previous.phase === 'over',
-    mountingOnline: false, inApp, pieceView: reduce === 'symbols' ? 'symbols' : 'figures', motion: 'normal', fault: null, selected: null,
+    onlineReconnecting: false, draft: previous.draft, thinking: !previous.draft, generation: 1, reading: 'normal', ended: previous.phase === 'over',
+    mountingOnline: false, inApp, pieceView: reduce === 'symbols' ? 'symbols' : 'figures', motion: 'normal', fault: null, selected: null, inspected: null,
     board: {
       setPosition(pos: Position) { shown = toFen(pos); positions.push(shown); },
       async play(move: Move, after: Position, land?: () => void) {
@@ -84,11 +85,20 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
     onlineRecovery: noop, automaticReady: noop, closeFloating: noop, drawMarks: noop,
     beat: undefined, casting: undefined, castOf, castIn: (family: string, tiles: { square: number }[]) => { const cast = `${family} ${tiles.map(t => sqName(t.square)).join(' ')}`; casts.push(cast); return { cancel: () => cancels.push(cast), finish: noop }; }, nodes: { title: {} }, rewind: undefined, endCardFlight: noop, cancelCheckPulse: noop, endReply: null,
     passTurn: noop, endSeal: noop, onlineResult: () => 'You win.', closeStaleDialogs: noop, countGame: noop, gameType: noop, playOnlineKingResult: () => falls.push(shown),
+    drama: { arrived: noop },
     findKing, stateMarks, drawCheckIn: (pos: Position) => checks.push(toFen(pos)), endResult: undefined, mateHold: undefined,
     setTimeout: (run: () => void, ms: number) => { timers.set(++ids, { run, at: clock + ms }); return ids; }, clearTimeout: (id: number) => timers.delete(id),
     AbortController, closeIn: () => ({ cancel: noop, finish: noop }), reducedMotion: () => false,
     refuse: (error: string) => { throw new Error(error); },
-    cells: Array.from({ length: 64 }, (_, square) => ({ square, getBoundingClientRect: () => ({}), classList: { remove: noop } })), armedResource: noop, gameHelp: undefined, choice: [], refusalReason: noop, lockedLine: noop,
+    cells: Array.from({ length: 64 }, (_, square) => {
+      const classes = new Set<string>();
+      const classList = {
+        add: (name: string) => classes.add(name), remove: (name: string) => classes.delete(name),
+        contains: (name: string) => classes.has(name),
+        toggle(name: string, force = !classes.has(name)) { if (force) classes.add(name); else classes.delete(name); return force; },
+      };
+      return { square, getBoundingClientRect: () => ({}), classList };
+    }), armedResource: noop, gameHelp: undefined, choice: [], refusalReason: noop, lockedLine: noop,
     cue: noop, freezeArmed: () => false, typeOf: () => 1, colorOf: () => previous.view!.seat,
     PLAIN_KINGS: [], learningEntry: () => ({ short: '' }), nameOf: () => 'Pawn', sqName, text: {}, coach: null,
   };
@@ -235,6 +245,22 @@ it('plays one new turn when a draw offer arrives with it', async () => {
   expect(board.shown()).toBe(toFen(dark.state().position!));
 });
 
+it('a draw offer between two taps keeps the chosen piece; a new move does not', async () => {
+  const { light, dark } = await match();
+  await send(light, [['a2', 'a3']]);
+  await dark.refresh();
+  const board = boardFor(dark.state()), scope = board.scope as { selected: number | null; inspected: number | null };
+  dark.subscribe(board.scope.receiveOnline);
+  const pawn = parseSq('a7');
+  scope.selected = scope.inspected = pawn;
+  expect(await light.offerDraw()).toBe(true);
+  await dark.refresh();
+  expect(dark.state().draw).toBe('theirs');
+  expect([scope.selected, scope.inspected]).toEqual([pawn, pawn]);
+  await send(dark, [['a7', 'a6']]);
+  expect([scope.selected, scope.inspected]).toEqual([null, null]);
+});
+
 async function heldHaste() {
   const { light, dark } = await match(turns[4].setup);
   const board = boardFor(dark.state());
@@ -249,7 +275,10 @@ async function heldHaste() {
 it('ends playback on a board tap and acts on that tap', async () => {
   const { dark, board } = await heldHaste();
   const pawn = parseSq('h7');
+  const prior = board.scope.cells[parseSq('e4')].classList;
+  prior.add('square-error');
   board.scope.tap(pawn);
+  expect(prior.contains('square-error')).toBe(false);
   expect(board.scope.selected).toBe(pawn);
   expect(board.shown()).toBe(toFen(dark.state().position!));
   board.complete();

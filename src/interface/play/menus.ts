@@ -2,6 +2,7 @@
 import { button, closeX, choiceGroup, switchRow } from '../ui/kit.js';
 import { apiOrigin, inApp } from '../../platform';
 import { text } from './texts';
+import { nextMatchOnly } from './board-style';
 import { onFrame, reducedMotion, Spring, type Effect } from './fx';
 
 type HapticsWindow = Window & { Capacitor?: { Plugins?: { Haptics?: { vibrate?: unknown } } } };
@@ -14,7 +15,7 @@ export const supportsVibration = (): boolean =>
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;
 };
-export const SETTING_ORDER = ['board', 'pieces', 'coords', 'sound', 'vibration', 'motion', 'pause'] as const;
+export const SETTING_ORDER = ['board', 'pieces', 'coords', 'sound', 'music', 'crowd', 'voices', 'vibration', 'motion', 'pause'] as const;
 export type Setting = typeof SETTING_ORDER[number];
 
 /**
@@ -38,24 +39,55 @@ export function switchSetting(label: string, checked: boolean, onChange: (on: bo
   return row;
 }
 /** The About links (iOS need P1): in the app they open on the public site, not inside the app files. */
-export const aboutLinks = () => ['Privacy', 'Terms', 'Support'].map(name => ({ name, href: `${apiOrigin}/${name.toLowerCase()}.html` }));
+export const aboutLinks = () => ['Privacy', 'Terms', 'Support', 'Credits'].map(name => ({ name, href: `${apiOrigin}/${name.toLowerCase()}.html` }));
 const changed = (node: HTMLElement, handle: (value: string) => void) => { node.addEventListener('kd-change', event => handle((event as CustomEvent).detail.value)); return node; };
 
 export interface Settings {
-  /** 'paper' (Papercraft, the default), 'classic' (the painted board) or 'pixel' (the pixel board). Home settings only: a running game keeps its board. */
+  /** The choice for the next match and the style of the mounted board can differ for Painted. */
   boardStyle: string;
+  music: boolean; setMusic(on: boolean): void;
+  crowd: boolean | undefined; setCrowd(on: boolean): void;
+  currentBoardStyle?(): string;
+  voices: boolean; setVoices(on: boolean): void;
   pieceView: string; coords: boolean; sound: boolean; vibration: boolean; motion: string;
   /** The think pause of Friendly and Focused (ai/pace.ts). Off by default. */
   thinkPause: boolean; setThinkPause(on: boolean): void;
-  setBoardStyle(value: string): void; setPieceView(value: string): void; setCoords(on: boolean): void; setSound(on: boolean): void; setVibration(on: boolean): void; setMotion(value: string): void;
+  setBoardStyle(value: string): void | Promise<boolean>; setPieceView(value: string): void; setCoords(on: boolean): void; setSound(on: boolean): void; setVibration(on: boolean): void; setMotion(value: string): void;
+}
+function styleSetting(s: Settings, inGame: boolean) {
+  const choices = [{ value: 'paper', label: text.papercraft }, { value: 'pixel', label: text.pixel }, { value: 'classic', label: text.painted }];
+  const row = segmented(text.boardStyle, choices, s.boardStyle, true);
+  const note = el('div', 'board-style-note');
+  note.setAttribute('role', 'status');
+  row.append(note);
+  let chosen = s.boardStyle, change = 0;
+  const sayWhen = () => {
+    note.textContent = inGame && nextMatchOnly(s.currentBoardStyle?.() ?? s.boardStyle, chosen)
+      ? choices.find(c => c.value === chosen)!.label + ' starts next match.' : '';
+  };
+  sayWhen();
+  return changed(row, async value => {
+    const request = ++change;
+    const ok = await s.setBoardStyle(value);
+    if (request !== change) return;
+    if (ok !== false) { chosen = value; sayWhen(); return; }
+    row.querySelectorAll<HTMLButtonElement>('[role=radio]').forEach((radio, i) => {
+      const active = choices[i].value === chosen;
+      radio.setAttribute('aria-checked', String(active)); radio.tabIndex = active ? 0 : -1;
+    });
+    note.textContent = 'That style could not load.';
+  });
 }
 const speeds = () => ['normal', 'fast', 'off'].map(value => ({ value, label: text[value as 'normal' | 'fast' | 'off'] }));
 function controls(s: Settings, inGame = false): HTMLElement[] {
   const all: Record<Setting, HTMLElement> = {
-    board: changed(segmented(text.boardStyle, [{ value: 'paper', label: text.papercraft }, { value: 'classic', label: text.painted }, { value: 'pixel', label: text.pixel }], s.boardStyle, true), s.setBoardStyle),
+    board: styleSetting(s, inGame),
     pieces: changed(segmented(text.pieceView, [{ value: 'figures', label: text.figures }, { value: 'symbols', label: text.symbols }], s.pieceView, true), s.setPieceView),
     coords: switchSetting(text.coordinates, s.coords, s.setCoords),
     sound: switchSetting(text.sound, s.sound, s.setSound),
+    music: switchSetting('Music', s.music, s.setMusic),
+    crowd: switchSetting('Crowd', !!s.crowd, s.setCrowd),
+    voices: switchSetting('Voices', s.voices, s.setVoices),
     vibration: switchSetting('Vibration', s.vibration, s.setVibration),
     motion: changed(segmented(text.motion, speeds(), s.motion, true), s.setMotion),
     pause: switchSetting(text.thinkPause, s.thinkPause, s.setThinkPause),
@@ -65,8 +97,9 @@ function controls(s: Settings, inGame = false): HTMLElement[] {
   appearance.append(el(heading, 'settings-heading', 'Appearance'));
   feel.append(el(heading, 'settings-heading', 'Sound & Motion'));
   for (const name of SETTING_ORDER) {
+    if (name === 'crowd' && s.crowd === undefined) continue;
     const row = all[name]; row.dataset.setting = name;
-    if ((name === 'vibration' && !supportsVibration()) || (name === 'board' && inGame)) row.hidden = true;
+    if (name === 'vibration' && !supportsVibration()) row.hidden = true;
     (name === 'board' || name === 'pieces' || name === 'coords' ? appearance : feel).append(row);
   }
   return [appearance, feel];
@@ -139,7 +172,7 @@ export function dismissSheet(dialog: HTMLDialogElement, onClose: () => void) {
   dialog.addEventListener('cancel', event => { event.preventDefault(); onClose(); });
 }
 
-export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose(): void; onLearn?(): void; onGuide?(): void }): HTMLDialogElement {
+export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose(): void }): HTMLDialogElement {
   const dialog = el('dialog', 'kd-dialog sheet-dialog settings-sheet'), head = el('header', 'sheet-head');
   const title = el('h2', '', text.settings); title.id = 'account-settings-title'; title.tabIndex = -1;
   dialog.setAttribute('aria-labelledby', title.id);
@@ -154,45 +187,34 @@ export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose():
     about.append(link);
   }
   o.account.classList.add('settings-account');
-  // Learn: Home keeps Daily and Gauntlet at the top left, so Learn the pieces and the Field Guide open from here.
-  const learn = el('section', 'settings-learn');
-  if (o.onLearn || o.onGuide) {
-    learn.append(el('h3', '', 'Learn'));
-    const row = el('div', 'settings-learn-row');
-    if (o.onLearn) row.append(button('Learn the pieces', { icon: 'play', onPress: o.onLearn }));
-    if (o.onGuide) row.append(button('Field Guide', { icon: 'learn', onPress: o.onGuide }));
-    learn.append(row);
-  }
-  body.append(o.account, ...learn.childElementCount ? [learn] : [], group, about); dialog.append(head, body);
+  body.append(o.account, group, about); dialog.append(head, body);
   dismissSheet(dialog, o.onClose);
   swipeSheet(dialog, head, o.onClose);
   return dialog;
 }
 
 export function gameMenu(s: Settings, o: {
-  saveLine: string; onClose(): void; onHome(): void; onGuide(): void; onHistory?(): void;
+  saveLine: string; onClose(): void; onHome(): void; showHome?: boolean; onGuide?(): void; onNames?(): void; onHistory?(): void;
   onResign(source: HTMLButtonElement): void; showResign?: boolean; onlineActions?: HTMLElement;
-  /** Learn the pieces: the row opens the Learn map (?learn=1). main.ts gives it in a local game, not in an online game. */
-  onLearn?(): void;
 }): HTMLElement {
   const menu = el('div', 'game-menu'), head = el('header', 'menu-head');
   const title = el('h3', '', text.menu); title.id = 'game-menu-title'; title.tabIndex = -1;
   head.append(title, closeX('Close menu', o.onClose));
   const body = el('div', 'sheet-body'), exits = el('div', 'menu-exit');
-  exits.append(button(text.homeLabel, { onPress: o.onHome }), button(text.guide, { icon: 'learn', onPress: o.onGuide }));
+  if (o.showHome !== false) exits.append(button(text.homeLabel, { onPress: o.onHome }));
   if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }));
-  if (o.onLearn) {
-    const learn = button('Learn the pieces', { icon: 'play', onPress: o.onLearn });
-    const name = learn.querySelector<HTMLElement>('[data-button-label]')!;
-    const hint = el('small', 'menu-learn-hint', 'Saves and leaves this match');
-    name.id = 'menu-learn-label'; hint.id = 'menu-learn-hint';
-    learn.setAttribute('aria-labelledby', name.id); learn.setAttribute('aria-describedby', hint.id);
-    learn.classList.add('menu-learn'); learn.append(hint); exits.append(learn);
-  }
-  body.append(exits);
+  if (o.onGuide) exits.append(button(text.guide, { icon: 'learn', onPress: o.onGuide }));
+  if (o.onNames) exits.append(button('Piece names', { onPress: o.onNames }));
+  if (exits.childElementCount) body.append(exits);
   if (o.saveLine) body.append(el('p', 'menu-note', o.saveLine));
   if (o.onlineActions?.childElementCount) body.append(o.onlineActions);
-  const rows = el('div', 'menu-settings'); rows.append(...controls(s, true)); body.append(rows);
+  const settings = el('details', 'menu-preferences');
+  const open = el('summary', '', text.settings);
+  const rows = el('div', 'menu-settings');
+  rows.append(...controls(s, true));
+  settings.append(open, rows);
+  settings.open = !body.childElementCount && o.showResign === false;
+  body.append(settings);
   if (o.showResign !== false) {
     const resign: HTMLButtonElement = button(text.resign, { kind: 'danger', onPress: () => o.onResign(resign) });
     resign.classList.add('menu-resign');

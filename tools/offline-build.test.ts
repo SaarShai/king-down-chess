@@ -22,8 +22,10 @@ const asset = (name: string, assets: string[] = []) => ({
 
 function fixture() {
   const output = [
-    chunk('assets/root.js', join(root, 'index.html'), [], ['assets/main.js', 'assets/web-entry.js']),
-    chunk('assets/main.js', join(root, 'src/main.ts'), ['assets/shared.js'], ['assets/workshop.js', 'assets/client.js'], ['assets/main.css'], ['assets/worker.js']),
+    chunk('assets/next.js', join(root, 'next.html'), [], ['assets/main.js', 'assets/web-entry.js']),
+    chunk('assets/root.js', join(root, 'index.html'), [], ['assets/old.js', 'assets/web-entry.js']),
+    chunk('assets/old.js', join(root, 'src/main.ts'), ['assets/shared.js']),
+    chunk('assets/main.js', join(root, 'src/interface/play/main.ts'), ['assets/shared.js'], ['assets/workshop.js', 'assets/client.js'], ['assets/main.css'], ['assets/worker.js']),
     chunk('assets/shared.js', null, ['assets/main.js'], ['assets/portrait-idle.js']),
     chunk('assets/portrait-idle.js', join(root, 'src/interface/play/portrait-idle.ts'), ['assets/clip-data.js']), chunk('assets/clip-data.js', null),
     chunk('assets/workshop.js', join(root, 'src/workshop/ground.ts'), [], ['assets/lesson.js']),
@@ -40,7 +42,7 @@ function fixture() {
   ];
   const bundle = Object.fromEntries(output.map(file => [file.fileName, file])) as OutputBundle;
   const files = [...Object.keys(bundle), 'index.html', 'sw.js', 'manifest.webmanifest',
-    'ui/pieces/pawn-w.webp', 'ui/emblems/frost.webp', 'ui/powers/ice-wall.webp', 'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/icon-192.png',
+    'ui/pieces/pawn-w.webp', 'ui/emblems/frost.webp', 'ui/powers/ice-wall.webp', 'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/crown-192.png',
     'privacy.html', 'terms.html', 'support.html', 'delete-data.html',
     'ui/consent.mjs', 'ui/private.html', 'fonts/license.txt', 'icons/account.json',
     '.well-known/openai-apps-challenge', '.well-known/oauth-protected-resource', 'consent.mjs', 'auth/callback.html'];
@@ -50,13 +52,59 @@ function fixture() {
 it('selects the local loader, static and dynamic graph, AI worker, CSS and assets', () => {
   const { bundle, files } = fixture();
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
-  expect(precache).toEqual(['./', 'index.html', 'next.html', ...[
-    'assets/root.js', 'assets/main.js', 'assets/shared.js', 'assets/workshop.js', 'assets/lesson.js',
+  expect(precache).toEqual(['./', ...[
+    'assets/next.js', 'assets/main.js', 'assets/shared.js', 'assets/workshop.js', 'assets/lesson.js',
     'assets/worker.js', 'assets/main.css', 'assets/font.woff2', 'assets/local.webp',
-    'ui/pieces/pawn-w.webp', 'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/icon-192.png', 'manifest.webmanifest',
+    'ui/icons/pawn.svg', 'fonts/cinzel.woff2', 'icons/crown-192.png', 'manifest.webmanifest',
   ].sort()]);
-  expect(allowlist.filter(file => !precache.includes(file))).toEqual(['ui/emblems/frost.webp', 'ui/powers/ice-wall.webp']);
+  // The painted stills of Paper enter the cache on its choice (public/sw.js): Pixel is the first look.
+  expect(allowlist.filter(file => !precache.includes(file))).toEqual(['index.html', 'next.html', 'assets/old.js', 'assets/root.js', 'ui/emblems/frost.webp', 'ui/pieces/pawn-w.webp', 'ui/powers/ice-wall.webp']);
   expect(precache.every(file => allowlist.includes(file))).toBe(true);
+});
+
+it('leaves the old page out of the install, and the code of the Painted board for the choice of that look', () => {
+  const { bundle, files } = fixture();
+  const painted = 'assets/painted-board.js', view = 'assets/PaintedView.js', style = 'assets/PaintedView.css', stone = 'assets/stone.webp';
+  bundle[painted] = chunk(painted, join(root, 'src/interface/painted-board.ts'), [view, 'assets/shared.js']);
+  bundle[view] = chunk(view, join(root, 'src/render/PaintedView.ts'), [], [], [style], [stone]);
+  bundle[style] = asset(style); bundle[stone] = { ...asset(stone), originalFileNames: ['src/render/painted/stone.webp'] };
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(painted);
+  const selected = offlineCacheFiles(bundle, root, [...files, painted, view, style, stone]);
+  expect(selected.painted).toEqual([style, view, painted]); // no file that the install has, and its large art comes on first use
+  for (const file of [painted, view, style, stone, 'assets/old.js', 'index.html']) { expect(selected.allowlist).toContain(file); expect(selected.precache).not.toContain(file); }
+  expect(selected.precache).toContain('assets/shared.js');
+});
+
+it('installs the Pixel cards and leaves the painted card faces, the hand pictures and full detail for first use or a Paper choice', () => {
+  const { bundle, files } = fixture();
+  const thumb = 'ui/card-faces/freeze.webp', face = 'ui/cards/freeze.webp', hand = 'ui/hand/freeze.webp', pixel = 'ui/pixel-art/card-freeze.webp';
+  const painted = ['interface/stone-refined-light.webp'];
+  const selected = offlineCacheFiles(bundle, root, [...files, thumb, face, hand, pixel, ...painted, 'icons/crown-512.png']);
+  expect(selected.precache).toContain(pixel);
+  for (const file of [thumb, ...painted, face, hand, 'icons/crown-512.png']) {
+    expect(selected.allowlist).toContain(file);
+    expect(selected.precache).not.toContain(file);
+  }
+});
+
+it('installs the first exercises and their map, so that Play and Learn open offline', () => {
+  const { bundle, files } = fixture();
+  const parts = ['practice', 'book', 'finale'].map(name => `assets/${name}.js`);
+  for (const name of ['practice', 'book', 'finale']) bundle[`assets/${name}.js`] = chunk(`assets/${name}.js`, join(root, `src/interface/play/first/${name}.ts`));
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(...parts);
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...parts]);
+  expect(parts.map(file => precache.includes(file))).toEqual([true, true, false]);
+  expect(parts.every(file => allowlist.includes(file))).toBe(true);
+});
+
+it('loads the March drum and the full card paintings on demand', () => {
+  const { bundle, files } = fixture();
+  const art = ['ui/decree/drum.webp', 'ui/decree/embers.webp', 'ui/cards/march.webp', 'ui/cards/firestarter.webp', 'ui/cards/mirrorb.webp'];
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...art]);
+  for (const file of art) {
+    expect(allowlist).toContain(file);
+    expect(precache).not.toContain(file);
+  }
 });
 
 it('leaves the Guide clip code and what only it needs out of the install', () => {
@@ -68,9 +116,28 @@ it('leaves the Guide clip code and what only it needs out of the install', () =>
   expect(offlineCacheFiles(bundle, root, files).precache).toContain('assets/clip-data.js');
 });
 
-it.each(['play/field-guide/page', 'people/screens/landing'])('caches %s on first use and keeps it out of the Home install', path => {
+it('keeps the first lesson available when the player goes offline before opening Learn', () => {
   const { bundle, files } = fixture();
-  const page = chunk('assets/page.js', join(root, `src/interface/${path}.ts`), [], [], ['assets/page.css']);
+  const page = chunk('assets/learn.js', join(root, 'src/interface/learn/controller.ts'), [], [], ['assets/learn.css']);
+  bundle[page.fileName] = page;
+  bundle['assets/learn.css'] = asset('assets/learn.css');
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(page.fileName);
+  const selected = offlineCacheFiles(bundle, root, [...files, page.fileName, 'assets/learn.css']);
+  for (const file of [page.fileName, 'assets/learn.css']) expect(selected.precache).toContain(file);
+});
+
+it('keeps the Daily progress reader in the install even if Home loads it separately', () => {
+  const { bundle, files } = fixture();
+  const reader = chunk('assets/daily-save.js', join(root, 'src/puzzles/daily-save.ts'));
+  bundle[reader.fileName] = reader;
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(reader.fileName);
+  const { precache } = offlineCacheFiles(bundle, root, [...files, reader.fileName]);
+  expect(precache).toContain(reader.fileName);
+});
+
+it.each(['interface/crown/replay.ts', 'interface/play/field-guide/page.ts', 'interface/people/screens/landing.ts', 'interface/daily-puzzles/controller.ts', 'interface/play/title/sky.ts', 'interface/play/title/wind.ts', 'render/painted/title-kings.mjs'])('caches %s on first use and keeps it out of the Home install', path => {
+  const { bundle, files } = fixture();
+  const page = chunk('assets/page.js', join(root, `src/${path}`), [], [], ['assets/page.css']);
   bundle[page.fileName] = page;
   bundle['assets/page.css'] = asset('assets/page.css');
   (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(page.fileName);
@@ -108,20 +175,70 @@ it('F7: the offline install does not fetch optional clip sheets', () => {
   expect(precache).toContain('assets/knight-Abcd1234.webp');
 });
 
-it('caches the pixel board style only on first use: a player who does not choose it does not install it', () => {
+it('installs the Pixel style, the first look, and leaves the painted stills of Paper for its choice', () => {
   const { bundle, files } = fixture();
-  const own = ['assets/PixelBoard.js', 'assets/atlas.webp'], still = 'ui/pixel/knight-w.webp';
-  bundle['assets/PixelBoard.js'] = chunk('assets/PixelBoard.js', join(root, 'src/render/pixel/PixelBoard.ts'), [], [], [], ['assets/atlas.webp']);
-  bundle['assets/atlas.webp'] = asset('assets/atlas.webp'); files.push(...own, still);
-  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push('assets/PixelBoard.js');
+  const own = ['assets/PixelBoard.js', 'assets/PixelFigures.js', 'assets/atlas.wasm'], still = 'ui/pixel/knight-w.webp', card = 'ui/pixel-art/card-burn.webp';
+  bundle['assets/PixelBoard.js'] = chunk('assets/PixelBoard.js', join(root, 'src/render/pixel/PixelBoard.ts'), [], [], [], ['assets/atlas.wasm']);
+  bundle['assets/PixelFigures.js'] = chunk('assets/PixelFigures.js', join(root, 'src/render/papercraft/PixelFigures.ts'), ['assets/PixelBoard.js']);
+  bundle['assets/atlas.wasm'] = asset('assets/atlas.wasm'); files.push(...own, still, card);
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push('assets/PixelBoard.js', 'assets/PixelFigures.js');
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
-  for (const file of [...own, still]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+  for (const file of [...own, still, card]) { expect(allowlist).toContain(file); expect(precache).toContain(file); }
+  expect(allowlist).toContain('ui/pieces/pawn-w.webp'); expect(precache).not.toContain('ui/pieces/pawn-w.webp');
+});
+
+it('installs the board and caches the optional lens and landscape on first use', () => {
+  const { bundle, files } = fixture();
+  const board = 'assets/board.js', lens = 'assets/paper-post.js', feet = 'assets/Footprints.js';
+  const art = ['landing', 'valley', 'standard', 'river', 'crossing'].map(name => `ui/papercraft/${name}.webp`);
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(board);
+  bundle[board] = chunk(board, join(root, 'src/render/papercraft/PapercraftView.ts'), [], [lens, feet]);
+  bundle[feet] = chunk(feet, join(root, 'src/render/papercraft/Footprints.ts'));
+  bundle[lens] = chunk(lens, join(root, 'src/render/papercraft/lib/paper-post.js'));
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, board, lens, feet, ...art]);
+  expect(precache).toContain(board);
+  for (const file of [lens, feet, ...art]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+});
+
+it('loads the court scenery and its styles with the first match', () => {
+  const { bundle, files } = fixture();
+  const code = 'assets/Landscape.js', style = 'assets/Landscape.css';
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(code);
+  bundle[code] = chunk(code, join(root, 'src/render/papercraft/Landscape.ts'), [], [], [style]);
+  bundle[style] = asset(style);
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, code, style]);
+  for (const file of [code, style]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+});
+
+it('loads the selection gestures with the match and each bow drawing on demand', () => {
+  const { bundle, files } = fixture();
+  const code = 'assets/ReadyPose.js';
+  const frames = ['nock', 'taut', 'crest'].flatMap(name => ['w', 'b'].map(
+    team => `ui/papercraft/${name}-${team}.webp`));
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(code);
+  bundle[code] = chunk(code, join(root, 'src/render/papercraft/ReadyPose.ts'));
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, code, ...frames]);
+  for (const file of [code, ...frames]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+});
+
+it('defers the score, voices and spectators until their first use', () => {
+  const { bundle, files } = fixture();
+  const audio: string[] = [];
+  for (const [name, folder, sample] of [['music', 'music', 'tune-tense'], ['voices', 'cast', 'ogre-tap-1'], ['crowd', 'crowd', 'murmur-b']]) {
+    const code = 'assets/' + name + '.js';
+    (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(code);
+    bundle[code] = chunk(code, join(root, 'src/render/' + name + '.ts'));
+    audio.push(code, 'audio/' + folder + '/' + sample + '.mp3');
+  }
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...audio, 'audio/music/notes.json']);
+  for (const file of audio) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+  expect(allowlist).not.toContain('audio/music/notes.json');
 });
 
 it('caches released character sounds and foley only on first use', () => {
   const { bundle, files } = fixture();
-  const sounds = ['audio/armour/select-flame-r10-A.wav', 'audio/armour/select-guard-r10-C.wav', 'audio/foley/move-card-a.mp3', 'audio/foley/elem-shadow.mp3'];
-  const excluded = ['audio/armour/private.json', 'audio/other.wav', 'audio/armour/nested/file.wav', 'audio/other.mp3', 'audio/foley/nested/x.mp3', 'audio/foley/move-card-a.wav', 'audio/armour/select.mp3'];
+  const sounds = ['audio/armour/select-flame-r10-A.wav', 'audio/armour/select-guard-r10-C.wav', 'audio/foley/card-slide.mp3', 'audio/foley/elem-shadow.mp3'];
+  const excluded = ['audio/armour/private.json', 'audio/other.wav', 'audio/armour/nested/file.wav', 'audio/other.mp3', 'audio/foley/nested/x.mp3', 'audio/foley/card-slide.wav', 'audio/armour/select.mp3'];
   files.push(...sounds, ...excluded);
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
   for (const sound of sounds) { expect(allowlist).toContain(sound); expect(precache).not.toContain(sound); }
@@ -157,8 +274,8 @@ it('leaves the painted sheets, index and demo outside the install graph', () => 
 
 it('does not select an account entry just because it has the same chunk name', () => {
   const { bundle, files } = fixture();
-  (bundle['assets/main.js'] as OutputChunk).facadeModuleId = '/other/src/main.ts';
-  (bundle['assets/root.js'] as OutputChunk).facadeModuleId = join(root, 'account/index.html');
+  (bundle['assets/main.js'] as OutputChunk).facadeModuleId = '/other/src/interface/play/main.ts';
+  (bundle['assets/next.js'] as OutputChunk).facadeModuleId = join(root, 'account/next.html');
   expect(offlineCacheFiles(bundle, root, files).precache.filter(file => file.startsWith('assets/'))).toEqual([]);
 });
 
@@ -195,7 +312,7 @@ function site() {
   write('next.html', '<!doctype html><html><head><script type="module" src="/src/interface/entry.ts"></script></head><body></body></html>');
   write('src/interface/entry.ts', "import './platform'; await import('./play/main');");
   write('src/interface/platform.ts', 'console.log("shared platform");');
-  write('src/interface/play/main.ts', 'import "../platform"; console.log("new page");');
+  write('src/interface/play/main.ts', 'import "../platform"; void import("../../main"); console.log("new page");');
   write('src/entry.ts', "import './interface/platform'; await import('./main');");
   write('src/main.ts', "import './local.css'; import './shared'; new Worker(new URL('./ai/worker.ts', import.meta.url), { type: 'module' }); window.publicArt = import.meta.env.BASE_URL + 'ui/pawn.webp'; window.openWorkshop = () => import('./workshop'); window.signIn = () => import('./account/client');");
   write('src/local.css', '@font-face { font-family: Local; src: url(./font.woff2); } body { background-image: url(./art.svg); }');
@@ -223,6 +340,55 @@ const lists = (worker: string) => ({
   precache: JSON.parse(/const PRECACHE = (\[.*\]);/.exec(worker)![1]) as string[],
 });
 
+it('installs one copy of the modules shared by the game worker and its inline fallback', async () => {
+  const { dir, write } = site();
+  try {
+    write('src/main.ts', "import './game';");
+    write('src/game.ts', `window.start = () => new Worker(new URL('./ai/worker.ts', import.meta.url), { type: 'module' });
+      window.fallback = () => import('./ai/shared');`);
+    write('src/ai/worker.ts', "import { answer } from './shared'; self.onmessage = () => self.postMessage(answer());");
+    write('src/ai/shared.ts', "export const answer = () => 'shared-search-fixture';");
+    await compile(dir);
+    const read = (path: string) => readFileSync(join(dir, 'dist', path), 'utf8');
+    const { precache } = lists(read('sw.js'));
+    const modules = precache.filter(file => file.endsWith('.js'));
+    const entries = modules.filter(file => file.startsWith('assets/worker-'));
+    const shared = modules.filter(file => read(file).includes('shared-search-fixture'));
+    expect(entries).toHaveLength(1);
+    expect(shared).toHaveLength(1);
+    expect(read(entries[0])).toContain(shared[0].slice('assets/'.length));
+    const game = read(modules.find(file => read(file).includes('window.fallback'))!);
+    expect(game).toContain(entries[0].slice('assets/'.length));
+    expect(game).toContain(shared[0].slice('assets/'.length));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+it('keeps the current stones offline and warms both old textures only from the old page', async () => {
+  const { dir, write } = site();
+  try {
+    const images = ['docs/2d-first-pieces/board-art/stone-board.webp', 'src/plugin/assets/stone-control.webp', 'public/ui/stone-board.webp'];
+    for (const file of images) write(file, file);
+    write('src/local.css', images.map((file, i) => `.tile${i} { background: url('../${file}'); }`).join('\n'));
+    write('public/interface/stone-refined-light.webp', 'Painted');
+    write('public/interface/computer-king-1-96.webp', 'portrait');
+    write('public/interface/computer-king-1-384.webp', 'unused portrait');
+    await compile(dir);
+    const read = (path: string) => readFileSync(join(dir, 'dist', path), 'utf8');
+    const { allowlist, precache } = lists(read('sw.js'));
+    for (const file of ['ui/stone-board.webp', 'interface/computer-king-1-96.webp']) expect(precache).toContain(file);
+    // Only the Painted style of this page shows its skin: that page asks the worker for it (STYLE_FILES).
+    expect(allowlist).toContain('interface/stone-refined-light.webp'); expect(precache).not.toContain('interface/stone-refined-light.webp');
+    expect(existsSync(join(dir, 'dist/interface/computer-king-1-384.webp'))).toBe(false);
+    const stones = allowlist.filter(file => file.startsWith('assets/stone-'));
+    expect(stones).toHaveLength(3);
+    for (const file of stones) {
+      const old = read(file) !== 'public/ui/stone-board.webp';
+      expect(precache.includes(file)).toBe(!old);
+      expect(read('index.html').includes(file)).toBe(old);
+      expect(read('next.html')).not.toContain(file);
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 
 it('publishes only runtime effect metadata and omits provenance', async () => {
   const { dir, write } = site();
@@ -346,7 +512,7 @@ it('uses real build metadata for the worker, loader, lazy code, CSS and emitted 
     const assets = readdirSync(join(output, 'assets'));
     // The home chunk of the new page is a main-* file too.
     const named = (prefix: string, extension = 'js') => `assets/${assets.find(file => file.startsWith(prefix + '-') && file.endsWith('.' + extension) && !readFileSync(join(output, 'assets', file), 'utf8').includes('new page'))!}`;
-    for (const file of [named('index'), named('main'), named('worker'), named('workshop'), named('main', 'css'), named('font', 'woff2'), named('art', 'svg')]) {
+    for (const file of [named('next'), named('main'), named('worker'), named('workshop'), named('main', 'css'), named('font', 'woff2'), named('art', 'svg')]) {
       expect(file).not.toContain('undefined'); expect(precache).toContain(file);
       expect(readFileSync(join(output, file)).length).toBeGreaterThan(0);
     }
@@ -368,6 +534,8 @@ it('uses real build metadata for the worker, loader, lazy code, CSS and emitted 
     for (const path of ['/play/', '/g/game-id']) {
       for (const url of urls) expect(new URL(url, `https://kingdown.test${path}`).pathname, url).toBe(url);
     }
+    // The old page has its own entry, which the install leaves out.
+    for (const list of [allowlist, precache]) expect(list.includes('index.html')).toBe(list === allowlist);
     const next = readFileSync(join(output, 'next.html'), 'utf8');
     const preloads = [...next.matchAll(/<link\b[^>]*rel="modulepreload"[^>]*href="([^"]+)"/g)].map(match => match[1]);
     expect(preloads).toEqual([...new Set(preloads)]);
@@ -555,7 +723,7 @@ it('changes the cache version when only the worker implementation changes', asyn
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-it.each(["const VERSION = 'dev';", 'const ALLOWLIST = [];', 'const PRECACHE = [];'])('fails a build if the worker marker is absent or repeated: %s', async marker => {
+it.each(["const VERSION = 'dev';", 'const ALLOWLIST = [];', 'const PRECACHE = [];', 'const PAINTED_CODE = [];', 'const OLD_PAGE = [];'])('fails a build if the worker marker is absent or repeated: %s', async marker => {
   const { dir, write } = site();
   const original = readFileSync(resolve('public/sw.js'), 'utf8');
   try {
@@ -623,13 +791,14 @@ it('vercel check accepts only the Home stills and the computer portraits in the 
     // The empty index fails the next check after all worker files pass.
     expect(check(stills).stderr).toContain('The local page has a build entry');
     expect(check([...stills, film]).stderr).toContain(`Public build file: ${film}`);
-    const book = 'assets/page-Bk1.js', sound = 'audio/foley/move-card-a.mp3';
+    const book = 'assets/page-Bk1.js', sound = 'audio/foley/card-slide.mp3';
     mkdirSync(join(web, 'assets'));
     mkdirSync(join(web, 'audio/foley'), { recursive: true });
     writeFileSync(join(web, book), '/* field-guide */');
     writeFileSync(join(web, sound), '');
     expect(check([...stills, book, sound], [book, sound]).stderr).toContain('The local page has a build entry');
-    expect(check(stills, ['next.html']).stderr).toContain('The launch shell is offline: next.html');
+    expect(check(stills, ['./']).stderr).toContain('The launch shell is offline');
+    expect(check(stills, ['index.html', 'next.html']).stderr).toContain('The local page has a build entry'); // './' is next.html
     const legacyArt = 'ui/workshop/old.webp';
     mkdirSync(join(web, 'ui/workshop'), { recursive: true });
     writeFileSync(join(web, legacyArt), '');
@@ -638,20 +807,29 @@ it('vercel check accepts only the Home stills and the computer portraits in the 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }, 60_000);
 
-it('installs the portrait and square Home stills, caches the wide still on first use, and leaves films on the network', () => {
+it('keeps old stills available on first use and leaves the optional films on the network', () => {
   const { bundle, files } = fixture();
   const variants = ['portrait', 'square', 'wide'];
   const stills = variants.map(variant => `interface/reveal/hero-${variant}.webp`);
   const films = variants.map(variant => `interface/reveal/${variant}.mp4`);
   const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...stills, ...films, 'interface/reveal/wide.webm']);
-  expect(precache.filter(file => file.startsWith('interface/reveal/'))).toEqual(stills.slice(0, 2));
+  expect(precache.filter(file => file.startsWith('interface/reveal/'))).toEqual([]);
   expect(allowlist.filter(file => file.startsWith('interface/reveal/'))).toEqual(stills);
 });
 
-it('precaches the Home title logo', () => {
+it('installs the Home title and the phone backdrops, and caches the wide painting, the map and the old logo on first use', () => {
   const { bundle, files } = fixture();
-  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, 'interface/king-down-logo.webp']);
-  for (const list of [allowlist, precache]) expect(list).toContain('interface/king-down-logo.webp');
+  const core = ['interface/title.svg', 'interface/dusk-phone.webp', 'interface/pass-small.webp'];
+  const later = ['interface/dusk.webp', 'interface/pass.webp', 'interface/king-down-logo.webp'];
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...core, ...later]);
+  for (const item of core) {
+    expect(allowlist).toContain(item);
+    expect(precache).toContain(item);
+  }
+  for (const item of later) {
+    expect(allowlist).toContain(item);
+    expect(precache).not.toContain(item);
+  }
 });
 
 it('precaches the computer portraits that a saved game draws, and no larger size', () => {
@@ -661,16 +839,17 @@ it('precaches the computer portraits that a saved game draws, and no larger size
   for (const list of [allowlist, precache]) expect(list.filter(file => file.includes('computer-king'))).toEqual(faces);
 });
 
-it('adds both public pages and the interface graph', () => {
+it('adds the game page once, and the interface graph', () => {
   const { bundle, files } = fixture();
   const next = chunk('assets/next-page.js', join(root, 'src/interface/entry.ts'), [], ['assets/new-main.js']);
   const fonts = ['cinzel', 'alegreya-sans-regular', 'alegreya-sans-italic', 'alegreya-sans-bold'].map(name => `fonts/${name}-latin.woff2`);
   bundle[next.fileName] = next;
   bundle['assets/new-main.js'] = chunk('assets/new-main.js', join(root, 'src/interface/play/main.ts'), [], [], ['assets/new-main.css']);
   bundle['assets/new-main.css'] = asset('assets/new-main.css');
-  files.push('next.html', next.fileName, 'assets/new-main.js', 'assets/new-main.css', 'browser-support.js', 'interface/stone-refined-light.webp', ...fonts);
+  files.push('next.html', next.fileName, 'assets/new-main.js', 'assets/new-main.css', 'browser-support.js', ...fonts);
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
-  for (const file of ['index.html', 'next.html', next.fileName, 'assets/new-main.js', 'assets/new-main.css', 'browser-support.js', 'interface/stone-refined-light.webp', ...fonts]) {
+  for (const file of ['index.html', 'next.html']) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+  for (const file of ['./', next.fileName, 'assets/new-main.js', 'assets/new-main.css', 'browser-support.js', ...fonts]) {
     expect(allowlist, file).toContain(file); expect(precache, file).toContain(file);
   }
   for (const file of ['assets/account.js', 'assets/private-runtime.js', 'auth/callback.html']) expect(allowlist).not.toContain(file);

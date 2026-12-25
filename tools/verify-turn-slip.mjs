@@ -18,7 +18,7 @@ try {
     await page.evaluate(deal => sessionStorage.setItem('kingdown.new-game-return', JSON.stringify({
       setup: 'both', level: 'casual', sideChoice: 'light', opponent: 'computer', options: { speed: 'fast' }, deal,
     })), deal);
-    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('button', { name: /^New game/ }).click();
     await page.getByRole('button', { name: 'Start game', exact: true }).click();
     const screen = page.locator('.play-game'), buttons = screen.locator('.play-turn-buttons');
     const slip = screen.locator('.play-turn-slip');
@@ -35,8 +35,14 @@ try {
     async function measure(state) {
       const sample = await screen.evaluate(game => {
         const box = selector => game.querySelector(selector).getBoundingClientRect();
+        // A waiting End turn stands pressed into the wood (oak/menus.css, --press). Its place is the box without that travel.
+        const place = selector => box(selector).y - (parseFloat(getComputedStyle(game.querySelector(selector)).translate.split(' ')[1]) || 0);
         const footer = box('.play-turn'), slip = box('.play-turn-slip');
-        const undo = box('.play-turn-buttons > button:first-child'), end = box('.play-turn-buttons > button:last-child');
+        const guide = box('.play-turn-buttons .play-book');
+        const armed = !!game.querySelector('.play-turn-slip:not([hidden]) .play-cancel-armed');
+        const endButton = armed ? '.play-cancel-armed' : '.play-turn-buttons > button:last-child', end = box(endButton);
+        const actions = [...game.querySelectorAll('.play-turn-buttons > button, .play-cancel-armed')]
+          .map(button => button.getBoundingClientRect()).filter(r => r.width && r.height);
         const cards = [...game.querySelectorAll('.play-hand .play-card')];
         const boxes = cards.flatMap(card => [card, card.querySelector('[data-button-label]')].map(node => node.getBoundingClientRect()));
         const hits = cards.map(card => {
@@ -47,12 +53,18 @@ try {
         const covers = [...new Set(hits.filter((hit, i) => !cards[i].contains(hit)).map(hit => hit ? hit.tagName + '.' + hit.className : 'none'))];
         const overlap = r => Math.max(0, Math.min(r.right, slip.right) - Math.max(r.left, slip.left)) *
           Math.max(0, Math.min(r.bottom, slip.bottom) - Math.max(r.top, slip.top));
-        return { undo: undo.y, end: end.y, actionWidth: Math.min(undo.width, end.width), actionHeight: Math.min(undo.height, end.height),
-          actionBottom: Math.max(undo.bottom, end.bottom), board: box('.play-board').width,
-          overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth, game.scrollWidth - game.clientWidth),
-          cards: cards.length, hitTitles, covers, reserved: undo.top - footer.top, slipHeight: slip.height,
-          slipGap: slip.height ? undo.top - slip.bottom : null,
-          cardGap: (slip.height ? slip.top : footer.top) - Math.max(...boxes.map(r => r.bottom)),
+        return { guide: place('.play-turn-buttons .play-book'), end: place(endButton), armed, guideOverlap: overlap(guide),
+          actions: actions.length, actionWidth: Math.min(guide.width, end.width, ...actions.map(r => r.width)),
+          actionHeight: Math.min(guide.height, end.height, ...actions.map(r => r.height)),
+          actionBottom: Math.max(...actions.map(r => r.bottom)), board: box('.play-board').width,
+          // The painted valley runs past the screen edges and is clipped there: ask whether the screen can pan, and whether a control leaves it.
+          overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth, (game.scrollLeft = 1e4, game.scrollLeft),
+            ...[...game.querySelectorAll('button, .play-board, .play-card, .play-turn-slip, .play-reader')].map(node => node.getBoundingClientRect())
+              .filter(r => r.width && r.height).map(r => Math.round(Math.max(-r.left, r.right - innerWidth)))),
+          cards: cards.length, hitTitles, covers, reserved: guide.top - footer.top, slipHeight: slip.height,
+          slipGap: slip.height ? guide.top - slip.bottom : null,
+          // On phones the hand-cards grow into the idle slip row, down to the buttons (the Oak Gate look, approved 2026-12-23).
+          cardGap: (slip.height ? slip.top : guide.top) - Math.max(...boxes.map(r => r.bottom)),
           overlap: Math.max(...boxes.map(overlap)), readerGap: box('.play-own').top - box('.play-reader').bottom };
       });
       readings.push({ state, ...sample });
@@ -66,29 +78,38 @@ try {
       assert.ok(sample.cardGap >= 2, at + ' clearance above the slip row');
       assert.ok(sample.actionWidth >= 48 && sample.actionHeight >= 48 && sample.actionBottom <= height, at + ' action targets');
       if (width === 320) assert.equal(sample.board, 304, at + ' board width');
-      if (sample.slipHeight) {
+      assert.equal(sample.armed, state === 'Freeze' || state === 'Flight', at + ' Cancel replaces End turn for a card');
+      assert.equal(sample.guideOverlap, 0, at + ' Guide remains clear');
+      if (sample.armed) {
+        assert.equal(sample.actions, 2, at + ' Guide and Cancel share the action row');
+        assert.equal(sample.slipHeight, sample.actionHeight, at + ' armed card fills the action row');
+        assert.equal(sample.slipGap, -sample.actionHeight, at + ' Cancel is level with Guide');
+      } else if (sample.slipHeight) {
         assert.equal(sample.slipHeight, 44, at + ' slip height');
         assert.equal(sample.slipGap, 2, at + ' clearance below the slip');
       }
     }
     await slip.waitFor({ state: 'hidden' });
     await measure('idle');
-    if (width === 1440) assert.equal(readings[0].readerGap, 18, 'no opening History allowance in the wide rail');
+    if (width === 1440) assert.equal(readings[0].readerGap, 12, 'no opening History allowance in the wide rail');
     const hand = screen.locator('.play-hand');
     await hand.getByRole('button', { name: 'Burn', exact: true }).click();
-    await slip.filter({ hasText: 'Needs a new capture on d4, e4, d5 or e5.' }).waitFor();
+    await slip.filter({ hasText: 'No enemy stands on those squares.' }).waitFor();
     await measure('Burn');
     await square('e2').click();
     await screen.locator('.play-square[aria-selected="true"][aria-label^="e2 "]').waitFor();
     await measure('piece selected');
     await square('e4').click();
-    await slip.filter({ hasText: /e2.*e4.*Staged/ }).waitFor();
+    await screen.locator('.play-reader').filter({ hasText: /e2.*e4/ }).waitFor();
+    await slip.waitFor({ state: 'hidden' });
+    assert.equal(await screen.getAttribute('data-state'), 'draft');
+    assert.ok(await buttons.getByRole('button', { name: 'End turn', exact: true }).isEnabled());
     await measure('e2–e4');
     await buttons.getByRole('button', { name: 'Undo', exact: true }).click();
     await ready();
     await slip.waitFor({ state: 'hidden' });
     await measure('undo');
-    for (const [card, cost] of [['Freeze', 'Free + move'], ['Flight', 'Uses turn']]) {
+    for (const [card, cost] of [['Freeze', 'Free · You can still move'], ['Flight', 'Flight']]) {
       await hand.getByRole('button', { name: card, exact: true }).click();
       await slip.filter({ hasText: cost }).waitFor();
       await measure(card);
@@ -101,7 +122,7 @@ try {
     await screen.locator('.play-history-record[data-depth="1"]').first().waitFor({ state: 'attached' });
     await ready();
     await measure('first reply');
-    for (const control of ['undo', 'end']) {
+    for (const control of ['guide', 'end']) {
       const positions = readings.map(row => row[control]);
       assert.ok(Math.max(...positions) - Math.min(...positions) <= 1, width + 'px ' + control + ' vertical travel');
     }

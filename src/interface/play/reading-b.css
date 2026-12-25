@@ -17,40 +17,46 @@
 .play-game[data-layout='wide'] :is(.play-opp, .play-reader, .play-own, .play-turn) { left: calc(var(--board-x) + var(--board) + var(--gap)); width: var(--rail); }
 .play-game[data-layout='wide'] .play-opp { top: var(--rail-top); height: var(--opp); }
 .play-game[data-layout='wide'] .play-reader { top: calc(var(--rail-top) + var(--opp) + var(--scroll)); height: var(--reader); }
-.play-game[data-layout='wide'] .play-own { top: calc(var(--rail-top) + var(--opp) + var(--scroll) + var(--reader)); height: var(--own); padding-block: 0; }
+.play-game[data-layout='wide'] .play-own { top: calc(var(--rail-top) + var(--opp) + var(--scroll) + var(--reader)); height: var(--own); }
 .play-game[data-layout='wide'] .play-turn { top: calc(var(--rail-top) + var(--rail-h) - var(--fin)); height: var(--fin); }
 .play-game[data-layout] .play-reader { padding-inline: 5px; }
 .play-game[data-own-rows='0'] .play-own { display: none; }
 
 /* The identity and resources form one group. Menu keeps its own place at the edge. */
 .play-game .play-opp { gap: 8px; padding: 0; }
-.play-opponent-group { display: flex; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; }
+.play-opponent-group { display: flex; align-items: center; flex: 1 1 0; min-width: 0; }
 .play-opponent-group > .profile-portrait { flex: 0 0 32px; width: 32px; height: 40px; }
-.play-opponent-group > strong { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; font: 650 14px/17px var(--font-reading); overflow-wrap: normal; }
+.play-opponent-group > strong { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; overflow-wrap: normal; }
 .play-opponent-group > strong > * { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Until the king's portrait is here (a slow line, offline) his power stands beside his name: the name takes a second
+ * line and is not cut. A person's own name online keeps its one line. */
+.play-game:not([data-rival], [data-online]) .play-opponent-group:has(.play-power) > strong > .play-opponent-name { overflow: visible; white-space: normal; }
 .play-opponent-group > strong small { font-size: 14px; line-height: 17px; font-weight: 400; }
-.play-game .play-opp .play-power { flex: 0 0 88px; height: 60px; min-width: 0; padding: 0; }
 .play-game .play-opp > .kd-button:last-child { flex: 0 0 44px; padding: 0; min-width: 44px; margin-inline-start: auto; font-size: 14px; white-space: nowrap; }
 /* One 44 px target: a card stack and a readable count of the cards left. */
 .play-game .play-rival-cards.kd-button { position: relative; flex: 0 0 44px; min-width: 44px; min-height: 44px; height: 48px; padding: 0; gap: 0; border: 0; background: transparent; box-shadow: none; }
 .play-rival-cards [data-button-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.play-rival-mark { position: absolute; top: 6px; left: 4px; width: 23px; height: 31px; border: 1px solid #806b45; border-radius: 3px; background: #31494d center / cover no-repeat; transform: rotate(-8deg); }
+.play-rival-mark { position: absolute; top: 6px; left: 4px; border: 1px solid #806b45; border-radius: 3px; background: #31494d center / cover no-repeat; transform: rotate(-8deg); }
 .play-rival-mark:nth-child(2) { left: 8px; transform: rotate(-2deg); }
 .play-rival-mark:nth-child(3) { left: 12px; transform: rotate(4deg); }
 .play-rival-mark:nth-child(4) { left: 16px; transform: rotate(10deg); }
 .play-rival-mark[data-spent='true'] { filter: grayscale(1); opacity: .45; }
 .play-rival-count { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; min-width: 22px; height: 22px; border-radius: 11px; background: var(--text); color: var(--surface-raised); font: 650 14px/1 var(--font-reading); }
 .play-rival-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-/* The compact body has 86 px: the four rows go in one line of 44 px, and a long name takes two lines. */
-.play-b[data-form='compact'] .play-rival-rows { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.play-game .play-b[data-form='compact'] .play-rival-rows .kd-button { flex-direction: column; justify-content: center; align-items: center; gap: 0; padding-inline: 4px; font-size: 14px; line-height: 14px; text-align: center; white-space: normal; }
-.play-game .play-b[data-form='compact'] .play-rival-row small { line-height: 14px; }
 /* No text under 14 px (decision 34): the New tag of a name and the square names of a rule diagram. */
 .play-game .learn-new { font-size: 14px; }
 .play-game .learn-coordinate { font-size: 14px; }
 .play-game .kd-switch-state { font-size: 14px; }
-.play-rival-row.kd-button { min-height: 44px; height: 44px; padding: 0 8px; justify-content: space-between; font-size: 14px; line-height: 16px; overflow-wrap: normal; }
-.play-rival-row small { font-size: 14px; }
+.play-game .play-b .play-rival-row.kd-button {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 7px; min-height: 56px; padding: 4px 6px;
+  font-size: 16px; line-height: 16px; white-space: normal; text-align: start; overflow-wrap: normal;
+}
+.play-rival-row > img { grid-row: 1 / 3; width: 36px; height: 46px; border-radius: 3px; object-fit: cover; }
+.play-rival-row [data-button-label] { grid-row: 1 / 3; justify-self: start; }
+.play-rival-row[data-spent=true] { filter: grayscale(1); }
+.play-rival-row[data-spent=true] > img { opacity: .62; }
+.play-rival-row[data-spent=true] [data-button-label] { grid-row: 1; align-self: end; }
+.play-game .play-rival-row small { font-size: 14px; font-weight: 500; color: inherit; align-self: start; }
 
 /* The B reading area. The state line of play.css stays for the result; the normal reader has its own places. */
 .play-game[data-reading='normal'] .play-state-line { display: none; }
@@ -92,9 +98,9 @@
 .play-game[data-reading] .play-b :is(p, li) { margin: 0; }
 .play-game[data-reading] .play-b[data-form='tall'] :is(p, li) { font-size: 16px; line-height: 22px; }
 .play-game[data-reading] .play-b[data-form='wide'] :is(p, li) { font-size: 18px; line-height: 26px; }
-.play-game[data-reading] .play-b[data-form='wide'] :is(.learn-owner, .play-mark-line, .play-effect-end) { font-size: 15px; line-height: 20px; }
+.play-game[data-reading] .play-b[data-form='wide'] :is(.learn-owner, .play-mark-line) { font-size: 15px; line-height: 20px; }
 .play-game[data-reading] .play-b[data-form='compact'] :is(p, li) { font-size: 15px; line-height: 20px; }
-.play-game[data-reading] .play-b :is(.play-notice, .play-step, .play-free) { font-weight: 650; }
+.play-game[data-reading] .play-b :is(.play-notice, .play-step) { font-weight: 650; }
 .play-b .play-mark-line:empty { display: none; }
 .play-b .play-summary { min-width: 0; display: flex; align-items: center; }
 .play-b .kd-steps { padding: 0; border: 0; background: transparent; }
@@ -116,7 +122,7 @@
 .play-game .play-own { gap: 8px; padding: 12px 6px 8px; align-items: center; }
 .play-game[data-layout='wide'] .play-own { padding-block: 12px 8px; }
 .play-game .play-power { position: relative; display: flex; flex-direction: column; gap: 0; justify-content: center; align-items: center; background: transparent; box-shadow: none; border: 0; border-radius: 12px; color: var(--text); white-space: normal; text-align: center; font: 650 14px/16px var(--font-reading); }
-.play-game .play-own .play-power { flex: 0 0 72px; height: 100%; min-height: 44px; padding: 0; }
+.play-game .play-own .play-power { height: 100%; min-height: 44px; padding: 0; }
 .play-game .play-power [data-button-label] { max-width: 100%; }
 .play-game .play-power small { font: 400 14px/16px var(--font-reading); white-space: nowrap; }
 /* The mark is the whole coin: a disc with its own brass rim, 2% inside its picture. */
@@ -134,7 +140,6 @@
 .play-game .play-power[aria-pressed='true'] { animation: none; outline: none; filter: none; background: transparent; box-shadow: none; color: var(--text); }
 .play-game .play-power[aria-pressed='true'] .play-power-coin { box-shadow: 0 0 0 2px var(--main-edge), var(--power-depth); }
 .play-hand { display: flex; align-items: center; justify-content: center; flex: 1; min-width: 0; height: 100%; padding-inline: 4px; }
-.play-game[data-hand='hand'] .play-own .play-card { transform: translateY(var(--fan-drop)) rotate(var(--fan-angle)); }
 .play-game .play-own .play-card { position: relative; display: grid; grid-template-rows: 34px minmax(0, 1fr); flex: 1 1 0; min-width: 44px; max-width: 98px; height: 100%; min-height: 44px; padding: 0; margin-inline: -2px; gap: 0; align-items: stretch; justify-items: stretch; color: var(--text); background: var(--surface-raised); box-shadow: var(--card-edge); border: 0; border-radius: 7px; font: 650 14px/16px var(--font-reading); letter-spacing: 0; hyphens: none; overflow-wrap: normal; text-align: center; transform: translateY(var(--fan-drop)) rotate(var(--fan-angle)); transform-origin: 50% 100%; }
 .play-game .play-own .play-card img { position: static; grid-row: 2; grid-column: 1; width: 100%; height: 100%; object-fit: cover; object-position: center 35%; z-index: auto; }
 .play-game .play-own .play-card::after { display: none; }
@@ -184,13 +189,11 @@
 .play-game[data-reading='rule'] .play-reader { height: calc(var(--usable-height) - var(--own) - var(--fin)); }
 .play-game[data-layout='wide'][data-reading='rule'] .play-reader { height: calc(var(--rail-h) - var(--own) - var(--fin)); }
 .play-game[data-reading='rule'] .learn-short { font-size: 15px; line-height: 20px; }
-.play-game .play-result { animation: kd-fade 120ms linear both; }
 :root[data-motion='fast'] .play-game .play-result { animation-duration: 60ms; }
 /* The result can cover the idle board. Its actions stay in view. */
 .play-game[data-reading='result'] .play-state-line { display: none; }
 .play-game[data-reading='result'] .play-reader { height: auto; z-index: 3; overflow: visible; }
 .play-game[data-reading='result'] .play-detail { flex: none; background: var(--surface-page); }
-.play-game[data-reading='result'] .play-result { height: auto; }
 .play-game[data-form='compact'][data-reading='result'] .play-result-actions { flex-wrap: nowrap; }
 .play-game[data-form='compact'][data-reading='result'] .play-result-actions .kd-button { flex: 1 1 0; min-width: 0; padding-inline: 4px; font-size: 14px; }
 
@@ -251,10 +254,7 @@
 .play-panel-body h4 { margin: 0 0 8px; font: 650 14px/20px var(--font-reading); color: var(--text-muted); }
 .play-panel-body p { margin: 0 0 8px; font: 16px/22px var(--font-reading); }
 .play-scroll-panel[data-kind='history']::before, .play-scroll-panel[data-kind='history']::after { content: ''; display: block; height: 4px; flex: none; border-block: 1px solid var(--divider); border-radius: 50%; background: var(--surface-raised); }
-.play-ink-wipe { animation: play-ink-wipe 200ms linear both; }
 @keyframes play-ink-wipe { to { clip-path: inset(0 100% 0 0); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .play-ink-wipe { animation: none; } }
-:root[data-motion='off'] .play-ink-wipe { animation: none; }
 
 .play-game[data-layout][data-reading] .play-reader[data-floating='true'] :is(.learn-top, .play-head, .play-bhead) { position: sticky; top: 0; z-index: 2; background: var(--surface-raised); }
 
@@ -271,8 +271,6 @@
 .play-game[data-layout='portrait'][data-form='compact'][data-online-action='true']:has(.play-turn-slip[hidden]) {
   & .play-reader:not([data-floating='true']) { height: calc(var(--action-y) - 52px - var(--reader-y)); }
   & .play-own { top: calc(var(--action-y) - 50px); height: 48px; }
-  & .play-turn { pointer-events: none; }
-  & .play-turn > * { pointer-events: auto; }
 }
 .play-game[data-form='compact'] .online-status .online-actions { row-gap: 2px; }
 .play-game[data-form='compact'] .online-status .online-actions .kd-button { flex: 1 1 0; min-width: 0; font-size: 14px; }
@@ -311,7 +309,10 @@
 .play-game[data-layout] { background: var(--paper-tint, none) var(--surface-page); }
 .play-game[data-layout] .play-opp { top: var(--rail-top); height: var(--opp); border: 0; }
 .play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']) { top: var(--reader-y); height: auto; min-height: var(--reader); max-height: calc(var(--hand-y) - var(--reader-y) - 8px); padding: 0; gap: 4px; }
-.play-game[data-layout='portrait']:not([data-reading='result']) .play-reader:not([data-floating='true']) { top: calc(var(--board-y) + var(--board) + 8px); min-height: 0; max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - 12px); }
+/* `--words`: from the board's box down to the first line. The panel's frame starts `--drop` below that box, and its rail grows
+   with its corners, `--c` (oak/match.css). Short phones have their own, tighter start (table-game.css). */
+.play-game { --words: max(8px, calc(var(--drop, -16px) + var(--c, 25px) * .3 + 8.5px)); }
+.play-game[data-layout='portrait']:not([data-reading='result']) .play-reader:not([data-floating='true']) { top: calc(var(--board-y) + var(--board) + var(--words)); min-height: 0; max-height: calc(var(--hand-y) - var(--board-y) - var(--board) - var(--words) - 4px); }
 .play-game[data-layout]:not([data-reading='result']) .play-reader:not([data-floating='true']) > .play-detail { flex: 0 1 auto; padding: 0; }
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='false']:not([data-floating='true']) .play-narrator { min-height: 0; }
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='false']:not([data-floating='true']) .play-narrator h2 { font: 600 12px/1.2 var(--font-title); letter-spacing: .08em; text-transform: uppercase; color: var(--soft, var(--text-muted)); margin: 0 0 2px; }
@@ -357,12 +358,24 @@
 .play-game[data-layout='portrait'][data-form='compact'] .play-history-strip { margin-top: -4px; }
 /* A piece, card or power in the reader keeps its whole text; the closed log below shows its newest record only. */
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='true']:not([data-floating='true']) > .play-detail { flex-shrink: 0; }
+/* A power or card explained in the docked reader stays inside it, above the cards: the last move steps aside, the tag
+   joins the name's line, and a longer rule scrolls from its first line. */
+.play-game[data-layout='portrait'] .play-reader[data-explaining]:not([data-floating='true']) > .play-history-strip { display: none; }
+.play-game[data-layout='portrait']:not([data-reading='result']) .play-reader[data-explaining][data-has-live-info]:not([data-floating='true']) {
+  & > .play-detail { flex-shrink: 1; min-height: 0; }
+  & .play-narrator { align-items: safe center; }
+  & .play-narr-copy { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.5em; }
+  & .play-narr-copy > .learn-short { flex-basis: 100%; }
+}
 .play-game[data-layout]:not([data-reading='result']) .play-reader[data-has-live-info='true']:not([data-floating='true']) .play-history-record:not([data-depth='0']) { display: none; }
-/* The compact reader has one 44 px row: the name runs in before its short rule, so both lines of the rule show. */
+/* The compact reader has one 44 px row: the name runs in before its short rule, so each line of the rule shows (three on a 320 px phone). */
 .play-game[data-layout='portrait'][data-form='compact'] .play-narr-copy:has(> .learn-short) {
+  line-height: 1.12;
   & > .play-headline { display: inline; margin: 0 6px 0 0; }
   & > .learn-short { display: inline; }
 }
+/* With no cards beside it, your power's name has room for one line, clear of the reader above. */
+.play-game[data-layout='portrait'][data-form='compact'] .play-own:not(:has(> .play-hand)) .play-power [data-button-label] { white-space: nowrap; }
 .play-game[data-layout='portrait'][data-form='compact'] .play-history-record:not([data-depth='0']),
 .play-game[data-layout='portrait'][data-form='compact'] .play-reader:is([data-has-live-info='true'], :has(.online-status, > .guest-keep)) .play-history-strip { display: none; }
 @media (max-height: 369px) {
@@ -385,6 +398,20 @@
 .play-game[data-layout='portrait'][data-history-open='true'] .play-own .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .play-game[data-layout='portrait'][data-history-open='true'][data-hand='hand'] .play-own .play-card { height: 46px; --fan-angle: 0deg !important; --fan-drop: 0px !important; }
 .play-game[data-layout='portrait'][data-history-open='true'] .play-turn { top: calc(var(--history-start) + 108px); }
+/* An idle History needs neither the turn reminder nor space for a staged move.
+   Leave the hand and clock in reach, with at least one full entry below them. */
+.play-game[data-layout='portrait'][data-history-open='true']:not([data-online]):has(> .play-reader[data-has-live-info='false']) {
+  & > .play-reader { visibility: hidden; }
+  & > .play-own { top: calc(var(--history-start) + 6px); }
+  & > .play-turn { top: calc(var(--history-start) + 62px); }
+  & > .play-turn:has(.play-turn-slip[hidden]) { --slip-size: 0px; row-gap: 0; }
+  &:not(:has(.play-own :is(.play-hand, .play-power))) {
+    & > .play-own { display: none; }
+    & > .play-turn { top: calc(var(--history-start) + 6px); }
+  }
+  & .play-scroll-panel[data-kind='history'] { max-height: max(146px, calc(100% - var(--panel-top) - 8px)); }
+  & .play-panel-body h4 { margin-bottom: 2px; }
+}
 /* The result keeps its full rail height: its bottom is the board's bottom, not the raised tray. */
 .play-game[data-layout='wide'][data-form='wide'][data-reading='result'] .play-reader { --action-y: calc(var(--rail-top) + var(--rail-h) - var(--fin)); }
 .play-game[data-layout] .play-reader:not([data-floating='true']):has(.play-b, .online-status) {
@@ -420,6 +447,8 @@
 
 .play-seat-ring { flex: none; box-sizing: border-box; position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line-2, var(--divider)); border-radius: 50%; transform: scale(var(--breath, 1)); }
 .play-seat-ring > :is(.profile-portrait, .play-figure) { width: 100%; height: 100%; min-height: 0; object-fit: contain; border: 0; border-radius: 50%; }
+/* The small copy of a late picture (standBehind in StandIn.ts). */
+.play-figure { background: center / contain no-repeat; }
 .play-seat-ring > .play-power-coin { width: 100%; height: 100%; }
 .play-seat-ring[data-turn='true'] { border-color: var(--brass-p, var(--brass)); box-shadow: 0 0 0 1px var(--surface-page), 0 0 0 3px color-mix(in srgb, var(--brass), var(--main-edge)); }
 /* The rim of the mark is the ring: the turn edge stands clear of it, and the check below is as strong. The notches hang 4 px below the rim, and the turn edge 3 px. */
@@ -430,11 +459,10 @@
 .play-opponent-group > strong { font: 700 12px/15px var(--cinzel, var(--font-title)); }
 .play-opponent-group > strong small { font: 400 14px/16px var(--sans, var(--font-reading)); color: var(--soft, var(--text-muted)); }
 .play-game[data-online] .play-opponent-group .opponent-clock { overflow: visible; text-overflow: clip; white-space: normal; text-wrap: balance; }
-.play-game .play-opp .play-power { flex: 0 1 auto; min-width: 44px; flex-direction: row; gap: 3px; font-size: 13px; height: 44px; padding: 0 4px; color: var(--teal, var(--text)); }
+.play-game .play-opp .play-power { min-width: 44px; flex-direction: row; font-size: 13px; height: 44px; color: var(--teal, var(--text)); }
 .play-game .play-own .play-power { flex: none; width: min-content; min-width: 58px; }
 .play-game .play-own .play-power [data-button-label] { font: 700 .75rem/1.1 var(--cinzel, var(--font-title)); overflow-wrap: normal; }
 .play-game .play-own .play-power small { font-size: 12px; }
-.play-store { flex: none; display: grid; place-items: center; min-width: 24px; height: 24px; border: 1px solid var(--line, var(--divider)); border-radius: 50%; background: var(--raised, var(--surface-raised)); color: var(--soft, var(--text-muted)); font: 700 12px/1 var(--sans, var(--font-reading)); }
 .play-rival-mark { width: 18px; height: 26px; background-image: url('/ui/cards/back.webp') !important; }
 
 .play-game[data-hand='hand'] { --arm-lift: 18px; --hover-lift: 14px; --card-width: clamp(74px, calc(var(--own) * .67), 89px); }
@@ -505,9 +533,6 @@
 .play-game .play-opp .play-power { gap: 6px; padding: 0 8px; border: 1px solid var(--line, var(--divider)); background: var(--raised, var(--surface-raised)); }
 .play-power-copy { display: grid; gap: 0; min-width: 0; }
 .play-game .play-opp .play-power small { font-size: 12px; color: var(--soft, var(--text-muted)); }
-.play-store[data-empty='true'] { display: none; }
-/* Your counter has its own place between the power, as wide as its name, and the cards. Beside cards it is small, so each card keeps its name. */
-.play-own:has(> .play-hand) > .play-store { min-width: 20px; height: 20px; margin-inline: -2px -4px; }
 .play-game .play-rival-count { right: 1px; bottom: 4px; }
 .play-game .play-turn .kd-button:first-child { border-radius: 12px; }
 .play-game:not([data-online]) .play-turn [data-turn-state='ready'][data-free='true'] { background: var(--raised, var(--surface-raised)); }
@@ -534,7 +559,6 @@
 .play-result-seal svg { width: 50%; height: auto; }
 .play-result[data-outcome='loss'] .play-result-seal { color: #fff5de; background: radial-gradient(ellipse at 35% 25%, #a2815a, #896b4e); box-shadow: inset 0 0 0 4px #997d59, inset 0 0 0 5px #cdbb99, 0 2px 5px #57302325; }
 .play-result[data-outcome='draw'] .play-result-seal { color: #4e4638; background: radial-gradient(ellipse at 35% 25%, #e4dcc8, #b8ac91); box-shadow: inset 0 0 0 4px #c4b79b, inset 0 0 0 5px #ece4d4, 0 2px 5px #57302320; }
-.play-game .play-result-players { font: 400 13px/1.2 var(--sans, var(--font-reading)); color: var(--soft, var(--text-muted)); margin: 0; }
 /* Moves, Captures and Minutes in one ruled strip. */
 .play-result-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid #d9cdb4; padding-block: 4px; }
 .play-result-numbers p { display: grid; margin: 0; }
@@ -542,8 +566,6 @@
 .play-result-numbers strong { font: 500 20px/1.15 var(--cinzel, var(--font-title)); font-variant-numeric: tabular-nums; }
 .play-result-numbers small { font: 400 12px/1.2 var(--sans, var(--font-reading)); color: var(--soft, var(--text-muted)); }
 .play-result-side { white-space: nowrap; }
-.play-game .play-result-body:has(.play-result-winner) { container-type: inline-size; }
-.play-result-winner { white-space: nowrap; font-size: min(1em, 100cqi / var(--name, 1)); }
 .play-game .play-result-body :is(.play-result-cause, .play-result-facts) { font: 400 15px/1.1 var(--sans, var(--font-reading)); margin: 0; }
 .play-game .play-result-facts { color: var(--soft, var(--text-muted)); }
 /* The What If line (what-if.ts): an optional line after the cause, at most about three lines; fitResult takes it first. */
@@ -553,22 +575,8 @@
 .play-game .play-result-actions .kd-button { min-width: 44px; min-height: 44px; padding: 0 4px; text-align: center; }
 /* The reader clips its sides: the margin keeps the whole focus ring of Rematch in view. */
 .play-game .play-result-actions .kd-button[data-kind='main'] { grid-column: 1 / -1; min-height: 48px; margin-inline: calc(var(--focus-width) + var(--focus-offset)); border-radius: var(--radius-plate); font-family: var(--cinzel, var(--font-title)); }
-/* The solo card: Rematch across the card, then New game | Home. "Try Powers + Cards" (progress.ts) shares the Rematch
-   row: each takes half, and the side of Rematch goes on a second line. */
+/* The solo card. finishActions puts its buttons in two rows (table-result.css). */
 .play-game .play-result .play-result-solo { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.play-game .play-result .play-result-solo:has(.play-result-share) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.play-game .play-result .play-result-solo:has(.play-result-try):has(.play-result-share) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.play-game .play-result-solo:has(.play-result-try):has(.play-result-share) > .kd-button { grid-column: span 2; }
-.play-game .play-result-solo:has(.play-result-try):has(.play-result-share) > :is(.play-result-try, .kd-button[data-kind='main']) { grid-column: span 3; }
-.play-game .play-result-solo:has(> .play-result-try) > .kd-button[data-kind='main'] { grid-column: auto; margin-inline-end: 0; line-height: 1.15; }
-/* A short screen with Review last move and Share result: the four small actions share one row, so Share result stays in the card. */
-.play-game[data-form='compact'] .play-result .play-result-solo:has(.play-result-review):has(.play-result-share) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.play-game[data-form='compact'] .play-result-solo:has(.play-result-review):has(.play-result-share) > .kd-button:not([data-kind='main'], .play-result-try) { grid-column: auto; }
-.play-game[data-form='compact'] .play-result-solo:has(.play-result-review):has(.play-result-share) > :is(.play-result-try, .kd-button[data-kind='main']) { grid-column: span 2; }
-.play-game[data-form='compact'] .play-result-solo:not(:has(.play-result-try)):has(.play-result-review):has(.play-result-share) > .kd-button[data-kind='main'] { grid-column: 1 / -1; }
-.play-game[data-form='compact'] .play-result-solo:has(.play-result-share) > .play-result-review .kd-icon { display: none; }
-.play-game .play-result-solo:has(> .play-result-try) .play-result-side { display: block; }
-.play-game .play-result-solo:has(> .play-result-try) .play-result-dot { display: none; }
 .play-game .play-result-solo .play-result-try { min-height: 48px; margin-inline-end: calc(var(--focus-width) + var(--focus-offset)); line-height: 1.15; }
 .play-game .play-result-actions .kd-button:not([data-kind='main']) { border: 0; background: transparent; box-shadow: none; }
 .play-game[data-form='compact'] .play-result-body h3 { font-size: 26px; }
@@ -576,7 +584,6 @@
 .play-game[data-form='compact']:not([data-online]) .play-result-body { grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 10px; }
 .play-game[data-form='compact']:not([data-online]) .play-result-body > :not(.play-result-seal, h3) { grid-column: 1 / -1; }
 .play-game[data-form='compact'] .play-result-seal { width: 28px; height: 28px; }
-.play-game[data-form='compact'] .play-result-players { display: none; }
 .play-game[data-form='compact']:not([data-online]) .play-result { padding: 8px 4px 2px; }
 .play-game[data-form='compact']:not([data-online]) .play-result-body h3 { font-size: 20px; }
 .play-game[data-form='compact'] .play-result-numbers p { display: block; }
@@ -593,12 +600,11 @@
 .play-game[data-form='wide'] .play-result-seal { width: 68px; height: 68px; margin-bottom: 12px; }
 .play-game[data-form='wide'] .play-result-cause { font-size: 18px; }
 .play-game[data-form='wide'] .play-result-whatif { font-size: 15px; }
-.play-game[data-form='wide'] .play-result-players { font-size: 14px; margin-top: 8px; }
 .play-game[data-form='wide'] .play-result-numbers { padding-block: 14px; margin-top: 8px; }
 .play-game[data-form='wide'] .play-result-numbers strong { font-size: 26px; }
 .play-game[data-form='wide'] .play-result-numbers small { font-size: 14px; }
 /* A short reader leaves out the numbers, then the players line, then takes a small seal (fitResult in main.ts). */
-.play-result[data-fit~='numbers'] .play-result-numbers, .play-result[data-fit~='players'] .play-result-players { display: none; }
+.play-result[data-fit~='numbers'] .play-result-numbers { display: none; }
 .play-result[data-fit~='whatif'] .play-result-whatif { display: none; }
 .play-game .play-result[data-fit~='seal'] .play-result-seal { width: 28px; height: 28px; margin-bottom: 0; }
 .play-game[data-moment='win'] .play-board::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--brass-1, var(--brass)); mix-blend-mode: screen; opacity: var(--result-light, 0); }
@@ -642,23 +648,9 @@
   .play-game .play-opp .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @container (max-width: 239px) { .play-game .play-opp .play-seat-ring { display: none; } }
-/* A capture count takes 28 px of the bar. Under 340 px (a small phone, a 1024 px tablet), or up to 359 px in portrait
-   (a 375 px phone), the seat ring gives its place to it, so "Computer" shows whole and Menu stays clear. Under 240 px
-   the ring is already gone: the gaps and the count get smaller. */
-@container (max-width: 339px) { .play-game .play-opponent-group:has(> .play-store[data-empty='false']) > .play-seat-ring { display: none; } }
-@container (max-width: 359px) { .play-game[data-layout='portrait'] .play-opponent-group:has(> .play-store[data-empty='false']) > .play-seat-ring { display: none; } }
-@container (max-width: 239px) {
-  .play-game .play-opponent-group:has(> .play-store[data-empty='false']) { gap: 0; margin-inline-end: -8px; }
-  .play-game .play-opp .play-store { min-width: 20px; height: 20px; margin-inline-start: 2px; }
-}
 /* "Bot Brain" needs 80 px. A bar under 300 px (a landscape phone) gives it 2 px gaps, and the paper skin its phone letters
-   (paper-skin-hud.css). In a rail of 340 px or more (desktop) the count stands on the seat ring's corner: the name keeps the
-   28 px that the count took beside a long power name. Larger portrait bars keep both inline. */
+   (paper-skin-hud.css). */
 @container (max-width: 299px) { .play-game .play-opponent-group { gap: 2px; } }
-@container (min-width: 340px) {
-  .play-game[data-layout='wide'] .play-opponent-group:has(> .play-seat-ring) { position: relative; }
-  .play-game[data-layout='wide'] .play-opponent-group > .play-seat-ring ~ .play-store { position: absolute; top: -4px; left: -6px; }
-}
 /* A hand row under 260 px (a landscape phone) gives each card its whole width: the power shows its coin, and the cards
    do not fan or overlap. Under 240 px the names take 12 px tight letters, so "Salvation" fits. */
 @container (max-width: 259px) {
@@ -666,27 +658,17 @@
   .play-game .play-own .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .play-game[data-hand='hand'] .play-own .play-card { --fan-angle: 0deg !important; --fan-drop: 0px !important; margin-inline: 0; }
   .play-game .play-own .play-card [data-button-label] { padding: 0; }
-  .play-hand { padding-inline: 0; margin-inline-start: -4px; }
+  .play-hand { padding-inline: 0; }
 }
 @container (max-width: 239px) { .play-game[data-hand='hand'] .play-own .play-card { font-size: 12px; letter-spacing: -.03em; } }
 /* On a phone the fanned cards do not overlap, so the next card cannot cover a long name such as "Salvation". Under 360 px the hand also takes the side padding and 8 px of the power column ("Always on" needs 47 px). */
 @media (max-width: 400px) { .play-game[data-hand='hand'] .play-own .play-card { margin-inline: 0; } }
 /* The same on a landscape phone with a hand row from 260 to 300 px (736x414). */
 @container (max-width: 300px) { .play-game[data-hand='hand'] .play-own .play-card { margin-inline: 0; } }
-/* Your counter takes 6 px from each card: the cards do not overlap and the names take tight letters, so "Fire Starter" stays clear of the next card. */
-@container (max-width: 400px) { .play-game[data-hand='hand'] .play-own:has(> .play-store[data-empty='false']) .play-card { margin-inline: 0; letter-spacing: -.03em; } }
-@container (max-width: 340px) { .play-game[data-hand='hand'] .play-own:has(> .play-store[data-empty='false']) .play-card { font-size: 12px; } }
-@container (max-width: 300px) { .play-own:has(> .play-store[data-empty='false']) .play-hand { padding-inline: 0; } }
-/* A row that shows the coin only has no width left: the counter stands above the coin. */
-@container (max-width: 259px) { .play-own:has(> .play-hand) > .play-store { position: absolute; top: 0; left: 12px; margin: 0; } }
-/* The coin sits at the foot of its chip, so the counter above it never covers the mark. */
-@container (max-width: 300px) { .play-game[data-layout='wide'] .play-own:has(> .play-hand) > .play-power { justify-content: flex-end; } }
-@container (max-width: 259px) { .play-own:has(> .play-hand) > .play-power { justify-content: flex-end; } }
-/* A landscape row up to 300 px (736x414, 900x600) has no room for the power name, the counter and four cards: it shows the coin only, and the cards do not fan. */
+/* A landscape row up to 300 px (736x414, 900x600) has no room for the power name and four cards: it shows the coin only, and the cards do not fan. */
 @container (max-width: 300px) {
   .play-game[data-layout='wide'] .play-own:has(> .play-hand) > .play-power { min-width: 44px; }
   .play-game[data-layout='wide'] .play-own:has(> .play-hand) .play-power-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .play-game[data-layout='wide'] .play-own:has(> .play-hand) > .play-store { position: absolute; top: 0; left: 12px; margin: 0; }
   .play-game[data-hand='hand'][data-layout='wide'] .play-own .play-card { --fan-angle: 0deg !important; --fan-drop: 0px !important; }
   .play-game[data-layout='wide'] .play-hand { padding-inline: 0; }
 }
@@ -695,7 +677,6 @@
   /* Beside four cards, a name such as "Darkness" takes the narrow font, so "Salvation" fits its card. */
   .play-game .play-own:has(.play-hand) .play-power [data-button-label] { font: 700 12px/1.1 var(--sans, var(--font-reading)); letter-spacing: -.03em; }
   .play-hand { padding-inline: 0; }
-  @container (min-width: 301px) { .play-own:has(> .play-hand) > .play-store { margin-inline-end: 0; } }
 }
 
 .play-wordmark { display: none; }
@@ -763,7 +744,7 @@ body[data-page='game'] .play-home[hidden] { display: none; }
 .game-menu-dialog .game-menu .menu-resign[data-kind='danger']:is(:active, :focus-visible) { background: var(--danger-soft); }
 .play-game[data-reading='result'] .play-result:has(.play-result-copy) { max-height: 100%; }
 .play-game .play-result-body:has(.play-result-copy) { flex: 0 1 auto; min-height: 0; overflow: auto; }
-.play-game[data-form='compact'] .play-result-body:has(.play-result-copy) :is(.play-result-players, .play-result-whatif, .play-result-numbers) { display: none; }
+.play-game[data-form='compact'] .play-result-body:has(.play-result-copy) :is(.play-result-whatif, .play-result-numbers) { display: none; }
 .play-game[data-form='compact']:not([data-online]) .play-result-body:has(.play-result-copy) {
   --result-title-size: 16px;
   grid-template-columns: auto minmax(0, 1fr); align-content: start; column-gap: 6px;

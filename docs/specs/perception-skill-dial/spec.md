@@ -2,6 +2,10 @@
 
 Status: integrated for Milestone 2 (Class C; owner-approved for Play, Gauntlet, and online/plugin/Muse solo)
 
+Since 2026-12-23 an ordinary web match uses a gentler Friendly (`GENTLE_PROFILE`, `SIGHT`), and Friendly and Focused
+hunt the king when they are five points ahead. [KD-2026-12-23-MATCH-END](../../gameplay/DECISIONS.md#kd-2026-12-23-match-end)
+holds the numbers. The results below still describe the Gauntlet and the match server, which keep `FEEL_PROFILES`.
+
 ## Problem
 
 Friendly and Focused make mistakes from generic noise: a softmax over near-best moves and a uniform slip

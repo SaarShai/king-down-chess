@@ -16,18 +16,20 @@
 //    b. with the Rook selected, a press where the lifted Rook now covers a part of the pawn that showed at rest
 //    deselects the Rook ('selected': its own figure). At 1280x800 the lift must cover such a part; with touch it can
 //    cover none. c. A press on the part of the pawn that still shows selects the pawn ('piece').
-// 3. Result card: "Try Powers + Cards" starts a game with powers and cards, with no stop at the New Game panel.
+// 3. Result card after a loss: "Next puzzle" opens an opening puzzle while the first act of Learn has one left. Escape clears
+//    the selected Archer. Map and browser Back go to Learn without reopening the puzzle. With the
+//    act solved, "Try king powers" starts a game with powers, and its result offers "Try cards", with no stop at the New Game panel.
 // 4. Flows, in a game with powers and cards: the Bot's cards button closes its panel on the second press and no tile
-//    edge is cut; with History open no control covers a card or the power of the own row, no part of the list covers End
-//    turn, the power or a hand card, and the list stands whole on the screen; in the Field Guide each row of the card list has the height of its content, and no point of a row
+//    edge is cut. History fits above End turn on desktop and below it on phones. Check the hand with History open
+//    on phones and after it closes on desktop. In the Field Guide each row of the card list has the height of its content, and no point of a row
 //    belongs to another row.
-// 5. Sheets: the People sheet of Home, the Menu sheet, the Rule sheet and the king and card choice sheets of New Game take a
+// 5. Sheets: the People sheet of Home, the Menu sheet, the promotion sheet and the king and card choice sheets of New Game take a
 //    press on a control at its final place from the first frame. Presses go to that place 0, 16, 50 and 100 ms after the
 //    sheet opens; the click must land on the control, and the control must stand at its final place at the press. The
 //    People sheet also starts no CSS animation that moves it (paper skin only; a unit test guards the classic rule).
 //    Then the sign-in ways (or a failed request) come about 60 ms after the People sheet opens. Close and "Not now" move
 //    1 px or less from the first frame until rest. A press at the first-frame place of Close, 100 ms after the answer,
-//    lands on Close. Escape closes the Rule sheet: its close copy plays no CSS animation, and its opacity only falls.
+//    lands on Close. Escape closes the promotion sheet: its close copy plays no CSS animation, and its opacity only falls.
 // 6. Coordinates: the Coordinates switch of the Menu hides and shows a-h and 1-8 on the papercraft board (by pixels), and
 //    a new game after a page load with the switch off shows a board with no labels.
 // 7. First open: the card choice sheet of New Game, opened for the first time in a new context (no cache), holds each
@@ -45,22 +47,22 @@
 //    21 s left. The running clock goes down by the elapsed time and turns low; after a move and End turn at 14 s or
 //    less, the clock is paused and low in the Bot's turn, its face stays still, its text keeps 4.5:1, and its digits
 //    differ from the running low digits by colour and weight. Not covered: the classic skin, states under a modal scrim.
-// 9. History, in a game with powers and cards, also on the small phone: after one turn History opens below the turn row,
-//    with the screen at its top, and no part of the list covers End turn, the power or a hand card (5 points of each).
+// 9. History, in a game with powers and cards, also on the small phone. Keep all 64 squares visible.
+//    The list replaces the portraits on desktop. On phones the power and hand stay clear (5 points of each).
 //    A scroll of the screen, Collapse and a second open give the state of the first open: the same boxes, place and
-//    scroll, and no cover. Then, from a new open, a scroll and a resize keep the list at its place below the turn row.
+//    scroll, and no cover. Then, from a new open, a scroll and a resize keep the list in its place.
 //    Each scroll must move the screen where the screen can scroll. Where it cannot (desktop, phone 390x844), the scroll
 //    cases prove nothing, and their ok lines say so; on the small phone that is a fault.
-// UI_SWEEP_PARTS (resign, pick, offer, flows, sheets, coords, firstopen, clock, history; default all) and UI_SWEEP_SIZES (desktop,
+// UI_SWEEP_PARTS (resign, pick, offer, flows, sheets, coords, firstopen, clock, history, actions; default all) and UI_SWEEP_SIZES (desktop,
 // phone, small-phone; default all) select parts. The small phone (320x568, touch) runs only the parts that name it.
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
 import { DARK_ROOK_CASES, DARK_ROOK_SAVE } from '../src/render/papercraft/pick-fixtures.mjs';
 
-const SIZES = [{ name: 'desktop', width: 1280, height: 800, touch: false }, { name: 'phone', width: 390, height: 844, touch: true }, { name: 'small-phone', width: 320, height: 568, touch: true, only: ['history', 'sheets'] }];
+const SIZES = [{ name: 'desktop', width: 1280, height: 800, touch: false }, { name: 'phone', width: 390, height: 844, touch: true }, { name: 'small-phone', width: 320, height: 568, touch: true, only: ['history', 'sheets', 'actions'] }];
 const only = (name, all) => (process.env[name] ? process.env[name].split(',') : all);
-const parts = only('UI_SWEEP_PARTS', ['resign', 'pick', 'offer', 'flows', 'sheets', 'coords', 'firstopen', 'clock', 'history']), sizes = SIZES.filter(s => only('UI_SWEEP_SIZES', SIZES.map(s => s.name)).includes(s.name));
+const parts = only('UI_SWEEP_PARTS', ['resign', 'pick', 'offer', 'flows', 'sheets', 'coords', 'firstopen', 'clock', 'history', 'actions']), sizes = SIZES.filter(s => only('UI_SWEEP_SIZES', SIZES.map(s => s.name)).includes(s.name));
 const DELAYS = [0, 16, 50, 100, 200];
 const faults = [], say = line => console.log(line);
 const fault = line => { faults.push(line); say(`FAULT ${line}`); };
@@ -70,21 +72,26 @@ const press = (page, size, x, y) => size.touch ? page.touchscreen.tap(x, y) : pa
 /** The board stands, the pop-up is over, and the turn is the player's. */
 const ready = page => page.waitForFunction(() => {
   const board = globalThis.__kdPaperBoard, screen = document.querySelector('.play-game');
-  return board && !board.intro.running() && !board.busy() && screen?.dataset.state === 'ready' && !document.querySelector('.play-grid')?.inert && !document.querySelector('dialog[open]');
+  return board && !board.intro.running() && !board.busy() && screen?.dataset.state === 'ready' && !document.querySelector('.play-grid')?.inert && !document.querySelector('dialog[open], .play-versus, .home-reveal-still');
 }, null, { timeout: 120000 });
 /** A new page with a started game against the Bot: pieces only, or with powers and cards; `speed` picks a Speed Play choice (fast). */
-async function open(size, both = false, speed) {
+async function open(size, both = false, speed, saved = {}) {
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, serviceWorkers: 'block' });
+  await context.addInitScript(values => { for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value); }, saved);
   const page = await context.newPage(); page.setDefaultTimeout(20000);
   const errors = trapErrors(page);
   await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: /^New game\b/ }).click();
   const panel = page.locator('dialog.new-game-panel[open]');
   if (both) {
-    await panel.locator('.setup-more').click();
-    for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
+    await panel.getByRole('button', { name: 'Add powers & cards', exact: true }).click();
+    for (const key of ['powers', 'cards']) assert.equal(await panel.locator(`[data-focus="${key}-switch"]`).getAttribute('aria-checked'), 'true');
   }
-  if (speed) { const choice = panel.locator(`[data-focus="speed-${speed}"]`); await choice.scrollIntoViewIfNeeded(); await choice.click(); await panel.locator(`[data-focus="speed-${speed}"][aria-checked="true"]`).waitFor(); }
+  if (speed) {
+    await panel.locator('.setup-speed:not([open]) summary').click();
+    const choice = panel.locator(`[data-focus="speed-${speed}"]`); await choice.click();
+    await panel.locator(`[data-focus="speed-${speed}"][aria-checked="true"]`).waitFor();
+  }
   await panel.getByRole('button', { name: 'Start game', exact: true }).click();
   await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
   assert.equal(await page.locator('.play-board-host').getAttribute('data-engine'), 'papercraft', `${size.name}: the board is the papercraft board`);
@@ -144,7 +151,16 @@ function gridIn(changed, w, h, clip, step = 4, margin = 3) {
   return points;
 }
 const name = square => 'abcdefgh'[square % 8] + (1 + (square >> 3));
-const boardClip = page => page.evaluate(() => { const r = globalThis.__kdPaperBoard.scene.canvas.getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.floor(Math.min(innerWidth, r.right) - Math.max(0, r.x)), height: Math.floor(Math.min(innerHeight, r.bottom) - Math.max(0, r.y)) }; });
+// The canvas extends into the moving scenery. Compare the playing surface including the coordinate rails.
+// The outer files on the near rank are furthest apart. The far pieces stand a little above their squares.
+const boardClip = page => page.evaluate(() => {
+  const board = globalThis.__kdPaperBoard;
+  const corners = [0, 7, 56, 63].map(s => board.screenOf(s)).sort((a, b) => a.y - b.y);
+  const [far, , a, b] = corners;
+  const tile = Math.abs(b.x - a.x) / 7, margin = tile * .8;
+  const x = Math.max(0, Math.floor(Math.min(a.x, b.x) - margin)), y = Math.max(0, Math.floor(far.y - margin));
+  return { x, y, width: Math.min(innerWidth, Math.ceil(Math.max(a.x, b.x) + margin)) - x, height: Math.min(innerHeight, Math.ceil(a.y + tile * .9)) - y };
+});
 /** A full tint on one piece (magenta, or `color`), or off: the piece gets back the tint that it had (a state can tint a piece). */
 const tintPiece = (page, square, on, color = '#ff00ff') => page.evaluate(([square, on, color]) => new Promise(done => {
   const piece = globalThis.__kdPaperBoard.scene.getPiece(square), U = piece.U;
@@ -277,7 +293,7 @@ const tapText = tap => `tap ${JSON.stringify(tap)}`;
 async function pressPawns(page, size, side, visible) {
   await watchTaps(page);
   const flipped = await page.evaluate(() => globalThis.__kdPaperBoard.scene.flipped), rank = flipped ? 6 : 1;
-  // Only the own pawns, by the cell's label ("a7 Dark Pawn"): the Bot's first move can take a pawn of that row (a Paladin
+  // Only the own pawns, by the cell's label ("a7 Black Pawn"): the Bot's first move can take a pawn of that row (a Paladin
   // that ends on a7), and a press on the Bot's piece correctly selects nothing.
   const labels = await page.locator('.play-square').evaluateAll(nodes => Object.fromEntries(nodes.map(n => [n.dataset.square, n.getAttribute('aria-label')])));
   const pawns = [...visible.keys()].filter(square => square >> 3 === rank && visible.get(square).length && labels[square] === `${name(square)} ${side} Pawn`);
@@ -386,13 +402,13 @@ async function forcedPick(size) {
 async function pickPart(size) {
   await forcedPick(size);
   const { context, page, errors } = await open(size);
-  let withFront = await pressPawns(page, size, 'Light', await scanBoard(page, size, 'Light'));
+  let withFront = await pressPawns(page, size, 'White', await scanBoard(page, size, 'White'));
   await shot(page, `${size.name}-board-light`);
   // Rematch gives the other side: the board turns, and the Bot moves first.
   await openResign(page); await confirmDialog(page).evaluate(node => Promise.all(node.getAnimations().map(a => a.finished)));
   await confirmDialog(page).locator('.kd-row button').click(); await page.locator('.play-result').waitFor(); await rematch(page);
   assert.equal(await page.evaluate(() => globalThis.__kdPaperBoard.scene.flipped), true, `${size.name}: the rematch plays Dark`);
-  withFront += await pressPawns(page, size, 'Dark', await scanBoard(page, size, 'Dark'));
+  withFront += await pressPawns(page, size, 'Black', await scanBoard(page, size, 'Black'));
   // A piece in front of a pawn that has no move (so no mark) is there in a start position of some side.
   assert.ok(withFront > 0, `${size.name} press: the case "a press on a pawn with the piece in front selected" ran`);
   await shot(page, `${size.name}-board-dark`);
@@ -400,28 +416,63 @@ async function pickPart(size) {
 }
 
 // ----- 3. The offer on the result card -------------------------------------------------------------------------------
+const FIRST_ACT = ['tc-a1-archer-arrow-over-the-wall', 'tc-a2-beast-three-in-a-row', 'tc-a3-ogre-the-push', 'tc-a4-paladin-the-last-ride', 'tc-a5-guard-the-shield-that-stays', 'tc-a6-maester-trade-places'];
+// The welcome-back notice of a returning player is already read.
+const FIRST_ACT_SOLVED = { 'kingdown.solo-launch-seen': '1', 'kingdown.three-seals.v1': '3', 'kingdown.learn.v1': JSON.stringify({ version: 1, solved: FIRST_ACT, current: 0, misses: {}, hintsUsed: {}, completedAt: null }) };
+const resignGame = async page => { await openResign(page); await confirmDialog(page).evaluate(node => Promise.all(node.getAnimations().map(a => a.finished))); await confirmDialog(page).locator('.kd-row button').click(); await page.locator('.play-result').waitFor(); };
 async function offerPart(size) {
-  const { context, page, errors } = await open(size);
+  for (const leave of ['Map', 'Escape then Map', 'browser Back']) await puzzleOfferPart(size, leave);
+  const { context, page, errors } = await open(size, false, undefined, FIRST_ACT_SOLVED);
   assert.equal(await page.locator('.play-power-coin, .play-hand').count(), 0, `${size.name}: the first game has no powers and no cards`);
-  const resign = async () => { await openResign(page); await confirmDialog(page).evaluate(node => Promise.all(node.getAnimations().map(a => a.finished))); await confirmDialog(page).locator('.kd-row button').click(); await page.locator('.play-result').waitFor(); };
-  await resign();
-  const offer = page.locator('.play-result').getByRole('button', { name: 'Try Powers + Cards', exact: true });
-  await offer.waitFor(); await page.evaluate(() => document.fonts.ready); await shot(page, `${size.name}-result-offer`);
-  const box = await offer.boundingBox();
-  await press(page, size, box.x + box.width / 2, box.y + box.height / 2);
-  const started = await page.locator('.play-result').waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false);
-  const panel = await page.locator('dialog.new-game-panel[open]').count();
-  if (!started || panel) fault(`${size.name} offer: "Try Powers + Cards" starts no game (result card gone = ${started}, New Game panel open = ${!!panel})`);
-  else {
+  await resignGame(page);
+  // One new thing for each result: king powers, then cards. After that the offer does not come back.
+  for (const step of [{ name: 'Try king powers', shot: 'offer', type: 'powers' }, { name: 'Try cards', shot: 'cards', type: 'both' }]) {
+    const offer = page.locator('.play-result').getByRole('button', { name: step.name, exact: true });
+    await offer.waitFor(); await page.evaluate(() => document.fonts.ready); await shot(page, `${size.name}-result-${step.shot}`);
+    const box = await offer.boundingBox();
+    await press(page, size, box.x + box.width / 2, box.y + box.height / 2);
+    const started = await page.locator('.play-result').waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false);
+    const panel = await page.locator('dialog.new-game-panel[open]').count();
+    if (!started || panel) { fault(`${size.name} offer: "${step.name}" starts no game (result card gone = ${started}, New Game panel open = ${!!panel})`); break; }
     await ready(page);
     const state = await page.evaluate(() => ({ coin: document.querySelectorAll('.play-game .play-power-coin').length, hand: document.querySelectorAll('.play-game .play-hand').length, type: localStorage.getItem('kingdown.game-type'), place: location.hash, flipped: globalThis.__kdPaperBoard.scene.flipped }));
-    if (!state.coin || !state.hand || state.type !== 'both' || state.place !== '#game' || state.flipped) fault(`${size.name} offer: the started game is not a Powers + Cards game: ${JSON.stringify(state)}`);
-    else say(`ok ${size.name} offer: one press starts a game with powers and cards (${JSON.stringify(state)})`);
-    await shot(page, `${size.name}-offer-game`);
-    // The offer does not come back after the game that it started.
-    await resign();
-    if (await page.locator('.play-result .play-result-try').count()) fault(`${size.name} offer: the offer shows again after its game`);
+    if (!state.coin || !!state.hand !== (step.type === 'both') || state.type !== step.type || state.place !== '#game' || state.flipped) fault(`${size.name} offer: "${step.name}" started another game: ${JSON.stringify(state)}`);
+    else say(`ok ${size.name} offer: one press on "${step.name}" starts its game (${JSON.stringify(state)})`);
+    await shot(page, `${size.name}-${step.shot}-game`);
+    await resignGame(page);
   }
+  if (await page.locator('.play-result .play-result-try').count()) fault(`${size.name} offer: an offer shows again after the game with cards`);
+  assertNoErrors(errors); await context.close();
+}
+/** A new player who loses goes to the opening puzzle, and New game stays on the card. Each way back goes to the Learn map, not to the puzzle again. */
+async function puzzleOfferPart(size, leave = 'Map') {
+  const { context, page, errors } = await open(size);
+  await resignGame(page);
+  const card = page.locator('.play-result'), next = card.getByRole('button', { name: 'Next puzzle', exact: true });
+  await next.waitFor(); await page.evaluate(() => document.fonts.ready); await shot(page, `${size.name}-result-puzzle`);
+  if (!await card.getByRole('button', { name: 'New game', exact: true }).isVisible() || await card.locator('.play-result-try').count()) fault(`${size.name} offer: beside "Next puzzle" New game is missing, or the powers offer shows too`);
+  const box = await next.boundingBox();
+  await press(page, size, box.x + box.width / 2, box.y + box.height / 2);
+  const exercise = page.locator('.play-game[data-seal="shot"][data-state="ready"]');
+  if (await exercise.waitFor({ timeout: 10000 }).then(() => true, () => false)) say(`ok ${size.name} offer: after a loss "Next puzzle" opens the opening puzzle`);
+  else fault(`${size.name} offer: "Next puzzle" opens no opening puzzle`);
+  await ready(page);
+  await shot(page, `${size.name}-offer-puzzle`);
+  if (leave === 'browser Back') await page.goBack();
+  else {
+    if (leave === 'Escape then Map') {
+      const archer = exercise.locator('.play-square[data-archer]');
+      await archer.click();
+      assert.equal(await archer.getAttribute('aria-selected'), 'true', 'the Archer is selected');
+      await page.keyboard.press('Escape');
+      assert.equal(await archer.getAttribute('aria-selected'), 'false', 'Escape clears the selection on the board');
+    }
+    await exercise.getByRole('button', { name: 'Map', exact: true }).click();
+  }
+  const map = await page.locator('.kd-learn-map').waitFor({ timeout: 5000 }).then(() => true, () => false);
+  await page.waitForTimeout(600); // a second opening of the puzzle would show by now
+  if (!map || await exercise.count()) fault(`${size.name} offer: ${leave} from the opening puzzle does not stay on the Learn map`);
+  else say(`ok ${size.name} offer: ${leave} from the opening puzzle goes to the Learn map and stays there`);
   assertNoErrors(errors); await context.close();
 }
 
@@ -433,20 +484,14 @@ const settle = async page => {
 };
 /** A pawn move and End turn, the Bot's reply, then History open. */
 async function oneTurnThenHistory(page, size) {
-  let moved = false;
-  for (const from of [12, 11, 13, 10]) {
-    await page.locator(`.play-square[data-square="${from}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150);
-    const to = await page.evaluate(() => [...globalThis.__kdPaperBoard.marks.markedSquares][0] ?? null);
-    if (to == null) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); continue; }
-    await page.locator(`.play-square[data-square="${to}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); moved = true; break;
-  }
-  assert.ok(moved, `${size.name}: a pawn has a move`);
+  // The first step of the e-pawn is free in every first turn.
+  for (const square of [12, 20]) { await page.locator(`.play-square[data-square="${square}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150); }
   await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
   await page.locator('.play-history-toggle').waitFor(); await ready(page);
   await page.locator('.play-history-toggle').click(); await page.locator('.play-scroll-panel[data-kind="history"]').waitFor(); await settle(page);
 }
 /** The open History list and its neighbours: boxes (top, bottom), the place, the scroll of the screen and if it can scroll,
- *  and each of 5 points of End turn, the power and each hand card where the list or another node takes the press.
+ *  and each of 5 points of the exposed controls where the list or another node takes the press.
  *  `missing` names a control that is not there: with no control the cover test proves nothing. */
 const historyView = page => page.evaluate(() => {
   const box = node => { const r = node.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }, seen = node => !!node?.getBoundingClientRect().height;
@@ -455,14 +500,28 @@ const historyView = page => page.evaluate(() => {
   const controls = [['End turn', end], ['the power', document.querySelector('.play-own .play-power')], ...cards.map((card, k) => [`card ${k + 1}`, card])];
   const missing = [[!seen(list), 'the History list'], [!seen(screen), 'the screen'], [!cards.length, 'hand card'], ...controls.map(([name, node]) => [!seen(node), name])].filter(([gone]) => gone).map(([, name]) => name);
   if (missing.length) return { missing };
-  const covered = controls.flatMap(([name, node]) => {
+  const rail = screen.dataset.layout === 'wide';
+  const active = rail ? controls.slice(0, 1) : controls;
+  const covered = active.flatMap(([name, node]) => {
     const r = node.getBoundingClientRect();
     const under = [[0.5, 0.5], [0.15, 0.2], [0.85, 0.2], [0.15, 0.85], [0.85, 0.85]].map(([fx, fy]) => document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy))
       .filter(hit => !hit || (hit !== node && !node.contains(hit))).map(hit => hit ? (hit.closest('.play-scroll-panel') ? 'the History list' : hit.className || hit.tagName) : 'nothing');
     return [...new Set(under)].map(what => `${name} under ${what} at ${under.filter(u => u === what).length} of 5 points`);
   });
-  return { turn: box(document.querySelector('.play-turn')), own: box(document.querySelector('.play-own')), list: box(list), collapse: box(list.querySelector('.play-scroll-collapse')),
-    place: list.style.getPropertyValue('--panel-top'), height: innerHeight, scroll: screen.scrollTop, overflow: screen.scrollHeight > screen.clientHeight, controls: controls.length, covered };
+  const turn = box(document.querySelector('.play-turn')), r = list.getBoundingClientRect();
+  const squares = [...screen.querySelectorAll('.play-square')];
+  const boardInView = squares.length === 64 && squares.every(cell => {
+    const b = cell.getBoundingClientRect();
+    return b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight;
+  });
+  const fits = boardInView && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && (rail
+    ? r.left >= document.querySelector('.play-board').getBoundingClientRect().right && r.bottom <= turn[0] && !screen.scrollTop
+      && ['.play-opp', '.play-own'].every(s => getComputedStyle(screen.querySelector(s)).visibility === 'hidden')
+      && getComputedStyle(list.querySelector('.play-panel-body')).overflowY === 'auto'
+    : r.top >= turn[1]);
+  return { turn, rail, fits, boardInView, own: box(document.querySelector('.play-own')), list: box(list), collapse: box(list.querySelector('.play-scroll-collapse')),
+    place: list.style.getPropertyValue('--panel-top'), height: innerHeight, scroll: screen.scrollTop,
+    overflow: ['scroll', 'auto'].includes(getComputedStyle(screen).overflowY) && screen.scrollHeight > screen.clientHeight, controls: active.length, covered };
 });
 /** The keys of two History views that differ: the boxes, the place and the scroll. */
 const historyMoved = (first, view) => view.missing ? ['missing'] : ['turn', 'own', 'list', 'place', 'scroll'].filter(key => JSON.stringify(view[key]) !== JSON.stringify(first[key]));
@@ -471,10 +530,12 @@ const historyMoved = (first, view) => view.missing ? ['missing'] : ['turn', 'own
  *  can scroll and does not move is a fault; so is a screen that cannot scroll where `need` says it must. After a fault it
  *  gives null, and the case writes no ok line. */
 async function scrollScreen(page, size, step, need) {
-  const list = await page.locator('.play-scroll-panel[data-kind="history"]').boundingBox();
-  const overflow = await page.evaluate(() => { delete globalThis.__kdStill; const s = document.querySelector('.play-game'); return s.scrollHeight > s.clientHeight; });
+  const { overflow } = await historyView(page);
   if (!overflow) { if (!need) return 0; fault(`${size.name} history: ${step}: the screen does not scroll here, though it scrolls at the first open, so the case proves nothing`); return null; }
-  await page.mouse.move(size.width / 2, Math.min(size.height - 4, list.y + 6)); await page.mouse.wheel(0, 400);
+  // Opening the list may already have scrolled to the bottom. Prove the wheel itself can move the page.
+  await page.evaluate(() => { delete globalThis.__kdStill; document.querySelector('.play-game').scrollTop = 0; });
+  const list = await page.locator('.play-scroll-panel[data-kind="history"]').boundingBox();
+  await page.mouse.move(list.x + list.width / 2, Math.min(size.height - 4, list.y + 6)); await page.mouse.wheel(0, 400);
   const scrolled = await page.waitForFunction(() => {
     const top = document.querySelector('.play-game').scrollTop, w = globalThis.__kdStill ??= { top: -1, n: 0 };
     w.n = top > 0 && top === w.top ? w.n + 1 : 0; w.top = top;
@@ -506,28 +567,28 @@ async function flowsPart(size) {
   if (state !== 'false/false') fault(`${size.name} flows: the second press on the Bot's cards button leaves the panel open (expanded/floating = ${state})`);
   else say(`ok ${size.name} flows: the second press on the Bot's cards button closes the panel`);
   if (await floating() === 'true') { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
-  // b. One turn, then History open: the own row stays whole, and no part of the list covers End turn, the power or a card.
+  // b. The phone keeps the hand in view. Check the desktop hand as soon as History gives back the rail.
   await oneTurnThenHistory(page, size);
+  const view = await historyView(page);
+  if (view.missing) fault(`${size.name} flows: missing ${view.missing.join(', ')}`);
+  else if (!view.fits || view.collapse[1] > view.height || view.list[1] - view.list[0] < (size.touch ? 176 : 132) || view.covered.length) fault(`${size.name} flows: History or turn controls clipped: ${JSON.stringify(view)}`);
+  else say(`ok ${size.name} flows: History fits ${view.rail ? 'in the rail' : 'below End turn'}`);
+  await shot(page, `${size.name}-history-open`);
+  const closeHistory = async () => { await page.keyboard.press('Escape'); await page.locator('.play-scroll-panel[data-kind="history"]').waitFor({ state: 'hidden' }); };
+  if (view.rail) await closeHistory();
   const covered = await page.evaluate(() => [...document.querySelectorAll('.play-own button')].filter(b => b.getBoundingClientRect().height).flatMap(b => {
     const r = b.getBoundingClientRect();
     return [[0.5, 0.5], [0.5, 0.94], [0.2, 0.94], [0.8, 0.94]].map(([fx, fy]) => document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy))
       .filter(hit => !hit?.closest('.play-own')).map(hit => `${(b.getAttribute('aria-label') || b.textContent).trim().slice(0, 16)} under ${hit ? hit.className || hit.tagName : 'nothing'}`);
   }));
   const buttons = await page.locator('.play-own button').count();
-  if (covered.length || buttons < 5) fault(`${size.name} flows: with History open a control covers the own row (${buttons} buttons): ${covered.join('; ')}`);
-  else say(`ok ${size.name} flows: with History open no control covers the power or a card of the own row`);
-  // The list is on the screen with its heading and Collapse: the own row takes no height from it.
-  const view = await historyView(page);
-  if (view.missing) fault(`${size.name} flows: with History open there is no ${view.missing.join(', ')}, so the cover test proves nothing`);
-  else if (view.list[0] < view.turn[1] || view.list[1] > view.height || view.collapse[1] > view.height || view.list[1] - view.list[0] < 132 || view.scroll) fault(`${size.name} flows: with History open the list is not whole on the screen below the turn row: ${JSON.stringify(view)}`);
-  else if (view.covered.length) fault(`${size.name} flows: with History open a part of the list covers End turn, the power or a hand card: ${view.covered.join('; ')}`);
-  else say(`ok ${size.name} flows: with History open the list stands whole below the turn row (${view.list.join(' to ')} of ${view.height}), and no part of it covers End turn, the power or a hand card (${view.controls} controls, 5 points each)`);
-  await shot(page, `${size.name}-history-open`);
-  await page.keyboard.press('Escape'); await page.locator('.play-scroll-panel[data-kind="history"]').waitFor({ state: 'hidden' });
+  if (covered.length || buttons < 5) fault(`${size.name} flows: a control covers the own row (${buttons} buttons): ${covered.join('; ')}`);
+  else say(`ok ${size.name} flows: no control covers the power or a card of the own row`);
+  if (!view.rail) await closeHistory();
   // c. The card list of the Field Guide.
-  await page.locator('.play-game').getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: 'Field Guide', exact: true }).click();
-  await page.locator('dialog.guide-dialog[open] .fg-tabs button[aria-label="Live cards"]').click();
+  await page.locator('.play-game').getByRole('button', { name: 'Guide', exact: true }).click();
+  await page.locator('dialog.guide-dialog[open]').getByRole('button', { name: 'All topics', exact: true }).click();
+  await page.locator('dialog.guide-dialog[open] .fg-tabs').getByRole('button', { name: 'Cards', exact: true }).click();
   await page.waitForFunction(() => document.querySelectorAll('dialog.guide-dialog[open] .fg-rail[data-section="card"] > button').length > 0);
   await page.evaluate(() => Promise.all([...document.querySelectorAll('dialog.guide-dialog img')].map(image => image.complete ? 0 : new Promise(done => { image.onload = image.onerror = done; setTimeout(done, 3000); })))); await rest();
   const list = await page.evaluate(() => {
@@ -664,7 +725,7 @@ async function lateWays(size) {
   const handle = route => { if (mode === 'hold') held.push(route); else answer(route); };
   await watchClicks(page);
   await page.route(WAYS, handle);
-  const SIGN_IN = '.play-home:not(.shell-departing) .home-sign-in:not([hidden])';
+  const SIGN_IN = '.play-home:not(.shell-departing) .home-signin:not([hidden])';
   /** Home with no open dialog: Escape closes a sheet; a press that left Home (a game, a sign-in) loads the page again. */
   const home = async () => {
     for (let i = 0; i < 3 && await page.locator('dialog[open]').count().catch(() => 0); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
@@ -774,13 +835,13 @@ async function sheetsPart(size) {
   const closePeople = async () => { await shutPeople(); assert.equal(await page.locator('dialog.people-sheet').count(), 0, `${size.name} sheets: the People sheet closes`); };
   await page.route(WAYS, hold);
   await sheetCase(page, size, { name: 'People', sheet: PEOPLE, key: '^Close ', still: '.people-sheet-panel', steady: ':is(.people-sheet-body, .people-ways) > p[role="status"]:only-child', reset: closePeople,
-    open: () => page.locator('.play-home:not(.shell-departing) .home-sign-in:not([hidden])').click() });
+    open: () => page.locator('.play-home:not(.shell-departing) .home-signin:not([hidden])').click() });
   // A stopped case can leave the sheet open: close it with no assert, so the Play press below finds no modal dialog.
   await shutPeople();
   // Answer the held requests before the unroute: an unroute sends them to the network, and a failed name lookup logs console errors.
   for (const route of held.splice(0)) await route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ external: { google: true, github: true } }) }).catch(() => {});
   await page.unroute(WAYS, hold);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: /^New game\b/ }).click();
   const panel = page.locator('dialog.new-game-panel[open]'), CHOICE = 'dialog.new-game-panel[open] .setup-sheet';
   await panel.locator('.setup-more').click();
   for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
@@ -799,33 +860,44 @@ async function sheetsPart(size) {
   await sheetCase(page, size, { name: 'Menu', sheet: 'dialog.game-menu-dialog[open]', key: '^Resign$', reset: closeDialogs,
     open: () => page.locator('.play-game').getByRole('button', { name: 'Menu', exact: true }).click(),
     took: () => confirmDialog(page).waitFor({ timeout: 3000 }).then(() => true, () => false) });
-  // d. The Rule sheet of a pawn: its only control is Close. A missed press closes the sheet too (the shade takes it), so the click target counts.
-  const RULE = '.daylight-help-sheet';
-  const closeRule = async () => {
-    // Escape closes the sheet. When a late press closed it first, Escape clears the selection, and the next open selects again.
-    if (await page.locator(RULE).count()) { await page.keyboard.press('Escape'); await page.locator(RULE).waitFor({ state: 'detached' }); }
+  // d. The pawn rule now appears inline. Promotion still uses the help sheet and its close animation.
+  await page.locator('.play-square[data-square="12"]').click();
+  await page.locator('.play-square[data-square="12"][aria-selected="true"]').waitFor();
+  await page.getByText('Pawn', { exact: true }).first().waitFor();
+  await shot(page, `${size.name}-pawn-rule`);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await selected(page), [], 'Escape clears the selected pawn');
+
+  await page.addInitScript(() => {
+    localStorage.setItem('kingdown.save', JSON.stringify({
+      back: '', fen: '7k/P7/8/8/8/8/8/K7 w - - 0 1', moves: [], white: 'human', black: 'ai', sound: false,
+      rules: { kings: [null, null], hands: [[], []] },
+    }));
+  });
+  await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
+  await page.locator('.home-resume[data-saved="computer"]').click();
+  const sheet = '.daylight-help-sheet';
+  const closePromotion = async () => {
+    if (await page.locator(`${sheet}:not([aria-hidden="true"])`).count()) await page.keyboard.press('Escape');
+    await page.locator(sheet).waitFor({ state: 'detached' });
     await page.waitForTimeout(400);
   };
-  const openRule = async () => {
+  const openPromotion = async () => {
     await ready(page);
-    const selected = await page.locator('.play-square[aria-selected="true"]').evaluateAll(nodes => nodes.map(n => Number(n.dataset.square)));
-    if (selected.length !== 1 || selected[0] !== 12) {
-      if (selected.length) { await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('.play-square[aria-selected="true"]')); }
-      await page.locator('.play-square[data-square="12"]').click(); await page.locator('.play-square[data-square="12"][aria-selected="true"]').waitFor();
-    }
-    await page.locator('.daylight-help-info').click();
+    await page.locator('.play-square[data-square="48"]').click();
+    await page.locator('.play-square[data-square="56"]').click();
   };
-  await sheetCase(page, size, { name: 'Rule', sheet: RULE, key: '^Close ', open: openRule, reset: closeRule });
-  await ruleGhost(page, size, openRule);
+  await sheetCase(page, size, { name: 'Promotion', sheet, key: '^Close ', open: openPromotion, reset: closePromotion });
+  await promotionGhost(page, size, openPromotion);
   assertNoErrors(errors); await context.close();
   await lateWays(size);
 }
 
 /**
- * g. Escape closes the Rule sheet: the close ghost (a copy of the sheet) slides down and fades out. It plays no CSS
+ * g. Escape closes the promotion sheet: the close ghost (a copy of the sheet) slides down and fades out. It plays no CSS
  * animation (the paper open fade would run again on the copy), and its opacity only falls on each frame until removal.
  */
-async function ruleGhost(page, size, openRule) {
+async function promotionGhost(page, size, openPromotion) {
   // The recorder starts before the open, so a copy that comes early is seen too. Its first read is in the observer, at
   // insertion: a slow renderer can give the 180 ms close only one frame.
   await page.evaluate(() => {
@@ -840,12 +912,12 @@ async function ruleGhost(page, size, openRule) {
     };
     requestAnimationFrame(step);
   });
-  await openRule(); await page.locator('.daylight-help-sheet').waitFor();
+  await openPromotion(); await page.locator('.daylight-help-sheet').waitFor();
   await page.locator('.daylight-help-sheet').evaluate(sheet => Promise.all(sheet.getAnimations().map(a => a.finished.catch(() => {}))));
   const before = await page.evaluate(() => ({ open: !!document.querySelector('.daylight-help-sheet:not([aria-hidden="true"])'), born: globalThis.__kdRuleGhost.born, at: performance.now() }));
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => globalThis.__kdRuleGhost.gone, null, { timeout: 3000 }).catch(() => {});
-  const { frames, born, gone } = await page.evaluate(() => globalThis.__kdRuleGhost), name = `${size.name} sheets: the Rule close ghost`;
+  const { frames, born, gone } = await page.evaluate(() => globalThis.__kdRuleGhost), name = `${size.name} sheets: the promotion close ghost`;
   const rises = frames.filter((f, i) => i && f.opacity > frames[i - 1].opacity + .01).length, played = frames.filter(f => f.animation !== 'none').length;
   if (!before.open || before.born !== null) fault(`${name}: the sheet is not open at the Escape press (open ${before.open}, copy before ${before.born !== null}), so the case proves nothing`);
   else if (born === null || !gone) fault(`${name} gives no read (${born === null ? 'no copy seen' : 'not removed in 3 s'}, ${frames.length} frames)`);
@@ -857,7 +929,7 @@ async function ruleGhost(page, size, openRule) {
 // ----- 6. The Coordinates switch -------------------------------------------------------------------------------------------
 async function coordsPart(size) {
   const { context, page, errors } = await open(size);
-  const clip = await page.evaluate(() => { const r = globalThis.__kdPaperBoard.scene.canvas.getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.floor(Math.min(innerWidth, r.right) - Math.max(0, r.x)), height: Math.floor(Math.min(innerHeight, r.bottom) - Math.max(0, r.y)) }; });
+  const clip = await boardClip(page);
   /** The board at rest: two pictures in a row are equal. */
   const still = async () => { let last = await pixels(page, clip); for (let turn = 0; turn < 30; turn++) { await page.waitForTimeout(200); const now = await pixels(page, clip); if (now.data.equals(last.data)) return now; last = now; } assert.fail(`${size.name} coords: the board comes to rest`); };
   /** How many pixels differ between two pictures, and the box of those pixels. */
@@ -867,6 +939,7 @@ async function coordsPart(size) {
     await ready(page);
     await page.locator('.play-game').getByRole('button', { name: 'Menu', exact: true }).click();
     const menu = page.locator('dialog.game-menu-dialog[open]'), toggle = menu.getByRole('switch', { name: 'Coordinates' });
+    await menu.locator('.menu-preferences > summary').click();
     await toggle.waitFor(); await menu.evaluate(dialog => Promise.all(dialog.getAnimations().map(a => a.finished)));
     if (await toggle.getAttribute('aria-checked') !== String(on)) await toggle.click();
     assert.equal(await toggle.getAttribute('aria-checked'), String(on), `${size.name} coords: the switch is ${on ? 'on' : 'off'}`);
@@ -888,7 +961,7 @@ async function coordsPart(size) {
   // A page load with the switch off: a new game shows a board with no labels, and the switch shows them.
   await setCoords(false);
   await page.reload();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: /^New game\b/ }).click();
   await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: 'Start game', exact: true }).click();
   await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
   const meshLoad = await labels(), loaded = await still(); await shot(page, `${size.name}-coords-off-after-load`);
@@ -932,13 +1005,13 @@ async function cardsTable(size, fail = []) {
       }) };
   }; });
   let armed = false, release; const gate = new Promise(done => { release = done; });
-  await page.route(/\/ui\/cards\/[^/?]+\.webp(\?.*)?$/, async route => {
-    if (fail.some(file => route.request().url().includes(`/ui/cards/${file}.webp`))) { await route.abort(); return; }
+  await page.route(/\/ui\/card-faces\/[^/?]+\.webp(\?.*)?$/, async route => {
+    if (fail.some(file => route.request().url().includes(`/ui/card-faces/${file}.webp`))) { await route.abort(); return; }
     if (!armed) { await route.continue(); return; }
     const response = await route.fetch(); await gate; await route.fulfill({ response });
   });
   await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: /^New game\b/ }).click();
   const panel = page.locator('dialog.new-game-panel[open]');
   await panel.locator('.setup-more').click();
   for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
@@ -983,7 +1056,7 @@ async function firstOpenPart(size) {
   await rest.open();
   await rest.page.waitForFunction(sheet => { const images = [...document.querySelectorAll(`${sheet} img`)]; return images.length && images.every(img => img.complete && img.naturalWidth); }, CARDS_SHEET, { timeout: 30000 });
   await rest.page.evaluate(sheet => Promise.all([...document.querySelectorAll(`${sheet} img`)].map(img => img.decode().catch(() => 0))), CARDS_SHEET);
-  assert.ok(await atRest(rest.page, CARDS_SHEET, '^Close'), `${size.name} firstopen: the card choice sheet comes to rest`);
+  assert.ok(await atRest(rest.page, CARDS_SHEET, '^Done$'), `${size.name} firstopen: the card choice sheet comes to rest`);
   const loaded = await rest.page.evaluate(sheet => globalThis.__kdSweepSheet(sheet), CARDS_SHEET);
   assert.ok(loaded.tiles.length >= 4 && loaded.tiles.every(tile => tile.loaded), `${size.name} firstopen: the loaded sheet shows its card tiles`);
   await shot(rest.page, `${size.name}-firstopen-rest`);
@@ -1093,15 +1166,9 @@ const clockAt = (page, want) => page.evaluate(want => new Promise((resolve, reje
   };
   step();
 }), want);
-/** A move of a front pawn (squares 12, 11, 13, 10 in turn), by presses on the board. */
-async function clockMove(page, size) {
-  for (const from of [12, 11, 13, 10]) {
-    await page.locator(`.play-square[data-square="${from}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150);
-    const to = await page.evaluate(() => [...globalThis.__kdPaperBoard.marks.markedSquares][0] ?? null);
-    if (to == null) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); continue; }
-    await page.locator(`.play-square[data-square="${to}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); return;
-  }
-  assert.fail(`${size.name} clock: no front pawn has a move`);
+/** Move a fresh pawn one square on each turn, including after the low clock reload. */
+async function clockMove(page, from) {
+  for (const square of [from, from + 8]) { await page.locator(`.play-square[data-square="${square}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150); }
 }
 async function clockPart(size) {
   const { context, page, errors } = await open(size, false, 'fast');
@@ -1115,9 +1182,9 @@ async function clockPart(size) {
     return reads;
   };
   await read('first', clockAt(page, 'first')); await shot(page, `${size.name}-clock-paused`);
-  await clockMove(page, size); const [bot] = await endTurn('bot'); await read('bot', bot); await ready(page);
+  await clockMove(page, 12); const [bot] = await endTurn('bot'); await read('bot', bot); await ready(page);
   await read('running', clockAt(page, 'running')); await shot(page, `${size.name}-clock-running`);
-  await clockMove(page, size); const [gain, after] = await endTurn('gain', 'after'); await read('gain', gain); await read('after', after); await ready(page);
+  await clockMove(page, 11); const [gain, after] = await endTurn('gain', 'after'); await read('gain', gain); await read('after', after); await ready(page);
   const paused = ['first', 'bot', 'gain', 'after'].filter(name => states[name]);
   for (const name of paused) for (const part of ['cap', 'time']) {
     const { text, ratio, ink, ground } = states[name][part];
@@ -1171,7 +1238,7 @@ async function lowClockPart(size, save) {
   else say(`ok ${name}: the running clock goes ${start.face} to ${low.face} in ${Math.round(elapsed)} ms of real time and turns low`);
   const running = await clockAt(page, 'low-running').catch(error => { fault(`${name}: the running low state gives no read: ${error.message.split('\n')[0]}`); });
   await shot(page, `${size.name}-clock-low-running`);
-  await clockMove(page, size);
+  await clockMove(page, 10);
   await page.waitForFunction(at => { const c = document.querySelector('.play-clock'), [m, s] = c.querySelector('.play-clock-time').textContent.split(':'); return (Number(m) * 60 + Number(s)) * 1000 <= at; }, LOW_AT_END_TURN, { timeout: 15000 });
   const reads = [clockAt(page, 'low-paused')]; reads[0].catch(() => {});
   await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
@@ -1208,17 +1275,18 @@ async function historyPart(size) {
   const first = await historyView(page);
   await shot(page, `${size.name}-history-first`);
   if (first.missing) { fault(`${name}: at the first open there is no ${first.missing.join(', ')}, so the part proves nothing`); await context.close(); return; }
-  if (first.list[0] < first.turn[1] || first.list[1] - first.list[0] < 132 || first.scroll || first.covered.length) fault(`${name}: at the first open the list is not below the turn row, the screen is scrolled, or a part of the list covers End turn, the power or a hand card: ${JSON.stringify(first)}`);
-  else say(`ok ${name}: at the first open the list stands below the turn row (${first.list.join(' to ')} of ${first.height}, screen at its top), and no part of it covers End turn, the power or a hand card (${first.controls} controls, 5 points each)`);
+  if (!first.fits || first.list[1] - first.list[0] < 132 || first.covered.length) fault(`${name}: History or turn controls clipped: ${JSON.stringify(first)}`);
+  else say(`ok ${name}: the list fits ${first.rail ? 'in the rail' : 'below End turn'} (${first.list.join(' to ')} of ${first.height}, scroll ${first.scroll} px). Clear controls: ${first.controls}, 5 points each.`);
   if (size.only && !first.overflow) fault(`${name}: the screen does not scroll at the first open, so this size proves nothing`);
+  if (first.rail && first.overflow) fault(`${name}: the page scrolls behind the side panel`);
   const vacuous = first.overflow ? '' : '; this proves nothing at this size: the screen does not scroll';
   // a. A scroll, Collapse and a second open give the first open again.
   const scrolled = await scrollScreen(page, size, 'before Collapse', first.overflow);
   await collapseAndOpen(page, size);
   const again = await historyView(page), moved = historyMoved(first, again);
   await shot(page, `${size.name}-history-again`);
-  if (moved.length || again.covered.length || again.list[0] < again.turn[1]) fault(`${name}: after a scroll of ${scrolled} px, Collapse and a second open the list is not as at the first open (${moved.join(', ') || 'same boxes'}${again.covered?.length ? `; ${again.covered.join('; ')}` : ''}): ${JSON.stringify({ first, again })}`);
-  else if (scrolled !== null) say(`ok ${name}: after a scroll of ${scrolled} px, Collapse and a second open the list stands as at the first open, and no part of it covers End turn, the power or a hand card${vacuous}`);
+  if (moved.length || again.covered.length || !again.fits) fault(`${name}: after a scroll of ${scrolled} px, Collapse and a second open the list is not as at the first open (${moved.join(', ') || 'same boxes'}${again.covered?.length ? `; ${again.covered.join('; ')}` : ''}): ${JSON.stringify({ first, again })}`);
+  else if (scrolled !== null) say(`ok ${name}: after a scroll of ${scrolled} px, Collapse and a second open the list stands as at the first open, clear of the turn controls${vacuous}`);
   // b. From a new open with no scroll: a scroll, then a resize (a rotation, a browser bar). The list keeps its place.
   await collapseAndOpen(page, size);
   const start = await historyView(page), off = historyMoved(first, start);
@@ -1228,8 +1296,60 @@ async function historyPart(size) {
     await page.evaluate(() => window.dispatchEvent(new Event('resize'))); await settle(page);
     const resized = await historyView(page);
     await shot(page, `${size.name}-history-resize`);
-    if (resized.missing || resized.place !== first.place || resized.list[0] < resized.turn[1] || resized.covered.length) fault(`${name}: after a scroll of ${before} px and a resize the list leaves its place (${first.place} to ${resized.place}) or a part of it covers End turn, the power or a hand card: ${JSON.stringify(resized)}`);
-    else if (before !== null) say(`ok ${name}: after a scroll of ${before} px and a resize the list keeps its place (${resized.place}) below the turn row, and no part of it covers End turn, the power or a hand card${vacuous}`);
+    if (resized.missing || resized.place !== first.place || !resized.fits || resized.covered.length) fault(`${name}: after a scroll of ${before} px and a resize the list leaves its place (${first.place} to ${resized.place}) or clips a control: ${JSON.stringify(resized)}`);
+    else if (before !== null) say(`ok ${name}: after a scroll of ${before} px and a resize the list keeps its place (${resized.place}) clear of the turn controls${vacuous}`);
+  }
+  if (size.touch) {
+    await page.setViewportSize({ width: size.height, height: size.width });
+    await page.locator('.play-game[data-layout="wide"]').waitFor(); await settle(page);
+    const landscape = await historyView(page);
+    if (!landscape.rail || !landscape.fits || landscape.covered.length) fault(`${name}: landscape clips History: ${JSON.stringify(landscape)}`);
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await page.locator('.play-game[data-layout="portrait"]').waitFor(); await settle(page);
+    const back = await historyView(page);
+    if (!back.fits || back.covered.length || historyMoved(first, back).length) fault(`${name}: returning to portrait clips History: ${JSON.stringify(back)}`);
+  }
+  assertNoErrors(errors); await context.close();
+}
+
+// A narrow rail used to give Guide two full buttons and wrap the primary action.
+async function actionsPart(size, speed) {
+  const { context, page, errors } = await open(size, false, speed);
+  for (const [width, height] of size.touch ? [[size.width, size.height]] : [[1211, 908], [1024, 768], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const result = await page.evaluate(() => {
+      const end = document.querySelector('.play-turn-buttons [data-turn-state]');
+      const lines = el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set([...range.getClientRects()].map(rect => rect.top)).size;
+      };
+      return { end: end.offsetWidth, guide: document.querySelector('.play-book').offsetWidth,
+        label: lines(end.querySelector('[data-button-label]')), king: lines(document.querySelector('.play-opponent-name')) };
+    });
+    if (result.end < result.guide || result.label !== 1 || result.king !== 1) fault(`${width}×${height} turn controls (${speed ?? 'no clock'}): ${JSON.stringify(result)}`);
+  }
+  if (size.touch && !speed) {
+    await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+    for (const [width, height] of [[size.width, size.height], [size.height, size.width]]) {
+      await page.setViewportSize({ width, height });
+      await page.locator(`.play-game[data-layout="${width > height ? 'wide' : 'portrait'}"]`).waitFor();
+      const fits = await page.locator('.piece-finder button span').evaluateAll(labels => labels.length >= 2 && labels.every(label => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const text = range.getBoundingClientRect(), target = label.closest('button').getBoundingClientRect();
+        return text.width > 0 && text.left >= target.left - 1 && text.right <= target.right + 1;
+      }));
+      if (!fits) fault(`${width}×${height}: at 150% the first army's names must fit inside their own buttons`);
+      const clear = await page.locator('.play-opponent-name').evaluate(name => {
+        const range = document.createRange(); range.selectNodeContents(name);
+        const seat = document.querySelector('.rival-seat'); // Its clear border holds only smoke.
+        return range.getBoundingClientRect().right <= seat.getBoundingClientRect().left + seat.clientLeft;
+      });
+      if (!clear) fault(`${width}×${height}: at 150% the king's name crosses his portrait`);
+    }
   }
   assertNoErrors(errors); await context.close();
 }
@@ -1247,10 +1367,11 @@ try {
     if (runs('firstopen')) await firstOpenPart(size);
     if (runs('clock')) await clockPart(size);
     if (runs('history')) await historyPart(size);
+    if (runs('actions')) for (const speed of [undefined, 'fast']) await actionsPart(size, speed);
   }
 } finally { await browser.close(); }
 assert.equal(faults.length, 0, `${faults.length} fault(s):\n  ${faults.join('\n  ')}`);
-// A selection that runs no part proves nothing: small-phone runs only the History part and the late ways case.
+// A selection that runs no part proves nothing: small-phone runs only History, the late ways case and the turn controls.
 assert.ok(ran > 0, `no part ran for UI_SWEEP_PARTS=${parts} at UI_SWEEP_SIZES=${sizes.map(s => s.name)}`);
 if (process.env.UI_SWEEP_PARTS || process.env.UI_SWEEP_SIZES) say(`ok ui-sweep: the selected parts hold (${ran} runs: ${parts} at ${sizes.map(s => s.name)})`);
 else say('ok ui-sweep: the Resign confirm, the board picks, the result-card offer, the repaired flows, the sheet presses, the Coordinates switch, the first open of the card choice, the paused clock, the low clock and the History list hold');

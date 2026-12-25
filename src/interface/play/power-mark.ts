@@ -5,4 +5,4 @@ const FILE: Record<PowerName, string> = {
   March: 'march', Leap: 'leap', HolyLight: 'holy-light', Mercy: 'mercy', DeathTouch: 'death-touch', Darkness: 'darkness',
 };
 /** The mark of a power: a full enamel disc with its own brass rim. */
-export const powerMark = (power: PowerName) => `/ui/powers/${FILE[power]}.webp`;
+export const powerMark = (power: PowerName, small = false) => `/ui/${small ? 'marks' : 'powers'}/${FILE[power]}.webp`;

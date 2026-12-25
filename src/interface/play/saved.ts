@@ -18,8 +18,9 @@ import { toFen } from '../../rules/setup';
 import type { Pace } from '../../render/PaintedView';
 import { DraftTurn } from './turn';
 import { savedArrangement, type Arrangement, type ArrangementRecord } from './arrange';
-import { pieces, text } from './texts';
+import { panelText, pieces, text } from './texts';
 import { readClock, type SoloClockState } from './solo-clock';
+import { botOf, keepBot } from './bot-switch';
 
 type Save = SharedSave & { arrangement?: ArrangementRecord };
 
@@ -35,6 +36,7 @@ export const typeOfFlags = (powers: boolean, cards: boolean): GameType => PLAY_C
 export const SKILLS: Record<Level, SkillName> = { casual: 'beginner', clever: 'casual', club: 'club' };
 /** Strong, no skill and any other value show and play as Club. */
 export const levelOf = (skill: unknown): Level => skill === 'beginner' ? 'casual' : skill === 'casual' ? 'clever' : 'club';
+export const levelName = (level: Level) => `${text[level]} ${text.computer}`;
 export const gameType = (rules: Pick<Rules, 'kings' | 'hands'>): GameType =>
   typeOfFlags(!!(rules.kings[0] || rules.kings[1]), rules.hands.some(hand => hand.length));
 /** The rules this page builds for a game type, its kings and its hands. */
@@ -48,10 +50,10 @@ export const storedChoice = (key: string, values: readonly string[]): string => 
   try { const v = localStorage.getItem(key); return v && values.includes(v) ? v : values[0]; } catch { return values[0]; }
 };
 export const storeChoice = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
-/** The board style of this device: 'paper' (the papercraft board and skin, the default), 'classic' (the painted board) or 'pixel' (the pixel board with the paper skin). next.html reads the same key before the first paint. */
+/** The board style of this device: 'pixel' (the pixel figures with the paper skin, the default since 24 December), 'paper' (the papercraft board and skin) or 'classic' (the painted board). A stored choice stays. next.html reads the same key before the first paint. */
 export const BOARD_STYLE_KEY = 'kingdown.board-style';
 export type BoardStyle = 'paper' | 'classic' | 'pixel';
-export const storedBoardStyle = (): BoardStyle => storedChoice(BOARD_STYLE_KEY, ['paper', 'classic', 'pixel']) as BoardStyle;
+export const storedBoardStyle = (): BoardStyle => storedChoice(BOARD_STYLE_KEY, ['pixel', 'paper', 'classic']) as BoardStyle;
 export const storeBoardStyle = (style: BoardStyle): void => storeChoice(BOARD_STYLE_KEY, style);
 /** The stored game type of the next game (owner playtest section 2). A value of the earlier three types maps to the four: that "cards" had powers. */
 export const GAME_KEY = 'kingdown.game-type';
@@ -72,7 +74,7 @@ export interface Stored {
   /** The readable settings fields. */
   settings: Partial<Save>;
   /** The replayed game, its staged steps and the player's side (kind resume). */
-  resume?: { game: Game; draft: DraftTurn; player: Color; arrangement?: Arrangement; clock?: SoloClockState };
+  resume?: { game: Game; draft: DraftTurn; player: Color; arrangement?: Arrangement; clock?: SoloClockState; crown?: Save['crown'] };
 }
 /** The player's side of a solo save: Light when the person plays White, Dark when the person plays Black; else null. */
 export const playerOf = (save: Pick<Save, 'white' | 'black'>): Color | null =>
@@ -106,6 +108,13 @@ function restore(game: Game, staged: number, player: Color): DraftTurn {
   return draft;
 }
 
+/** The line when online play cannot load (Home and the Friend panel). Blocked site data, local or session, stops it, not the connection. */
+export function onlineFailedLine(): string {
+  let blocked = readStored().kind === 'blocked';
+  try { sessionStorage.getItem(SAVE_KEY); } catch { blocked = true; }
+  return blocked ? panelText.siteData : panelText.onlineFailed;
+}
+
 /** Read and sort the stored data. Call it again at each press: another tab can change the data. */
 export function readStored(): Stored {
   const read = readSave();
@@ -125,17 +134,20 @@ function sortSave(save: Save, raw: string | undefined, partial: boolean): Stored
   const kept: Stored = { kind: 'kept', save, raw, settings: save };
   if (partial) return kept;
   const player = playerOf(save), empty: Stored = { kind: 'empty', save, settings: save };
-  const game = savedGame(save);
+  const game = savedGame(save); keepBot(game, save.bot);
   const order = player === null ? undefined : savedArrangement(localStorage, game, player, save.arrangement);
   if (!save.moves.length && save.back !== '' && player !== 1 && !order) return empty;
   const staged = stagedPlies(game, save.staged);
   if (turnEnded(game, game.history.length - staged, save.resigned ?? null)) return { kind: 'finished', save, settings: save };
   if (player === null || !opens(save, game)) return save.moves.length ? kept : empty;
-  try { return { kind: 'resume', save, settings: save, resume: { game, draft: restore(game, staged, player), player, arrangement: order?.ready ? undefined : order?.draft, ...clockOf(save) } }; } catch { return kept; }
+  try { return { kind: 'resume', save, settings: save, resume: { game, draft: restore(game, staged, player), player, arrangement: order?.ready ? undefined : order?.draft, ...clockOf(save), crown: crownOf(save) } }; } catch { return kept; }
 }
 
 /** The stored solo clock of a save, when it has a good one. */
 const clockOf = (save: Save): { clock?: SoloClockState } => { const clock = readClock(save.clock); return clock ? { clock } : {}; };
+/** The last crown offer of a save. An unknown value is no offer. */
+const crownOf = ({ crown }: Save): Save['crown'] =>
+  crown && Number.isSafeInteger(crown.at) && crown.at > 0 ? { at: crown.at, ...(crown.open === true && { open: true }) } : undefined;
 /** A save that ended on the player's clock: the player resigned with no time left. The result then reads "Out of time." */
 export const timedOut = (save: Pick<Save, 'resigned' | 'white' | 'black' | 'clock'> | null | undefined): boolean =>
   !!save && save.resigned != null && save.resigned === playerOf(save) && readClock(save.clock)?.leftMs === 0;
@@ -177,15 +189,16 @@ export function keepCopy(raw: string | undefined): 'copied' | 'already' | 'full'
 /** The home line of a game that can continue: level, game type, whose turn. */
 export function continueLine(draft: DraftTurn, level: Level, player: Color = 0): string {
   const type = typeName[gameType(draft.game.rules)];
-  const turn = draft.game.pos.turn !== player ? text.thinking : draft.length ? text.draft : text.ready;
-  return `${text[level]} ${text.computer} · ${type} · ${turn}`;
+  const turn = draft.game.pos.turn !== player ? 'Thinking…' : draft.length ? text.draft : text.ready;
+  return `${levelName(level)} · ${type} · ${turn}`;
 }
 
-export function gameFacts(game: Game, playedMs: number): NonNullable<Save['summary']> {
+/** With `player`, captures counts that side's captures only (the result card); without it, both sides (the stored summary). */
+export function gameFacts(game: Game, playedMs: number, player?: Color): NonNullable<Save['summary']> {
   let moves = 0, captures = 0;
   for (const { pos, move } of game.history) {
     if (!move.pass) moves++;
-    captures += move.captures.filter(square => pos.board[square] && colorOf(pos.board[square]) !== pos.turn).length;
+    if (player === undefined || pos.turn === player) captures += move.captures.filter(square => pos.board[square] && colorOf(pos.board[square]) !== pos.turn).length;
   }
   return { moves, captures, playedMs: Math.floor(Math.max(0, playedMs)) };
 }
@@ -196,7 +209,7 @@ export function savedPlayTime(save: Save | null): number {
 }
 
 /** The game fields of the old page's snapshot() (screen/play.ts), in its order. The staged steps follow the handed-over plies. */
-export function snapshot(draft: DraftTurn, resigned: Color | null = null, player: Color = 0, playedMs?: number, arrangement?: Arrangement, clock?: SoloClockState | null): Save {
+export function snapshot(draft: DraftTurn, resigned: Color | null = null, player: Color = 0, playedMs?: number, arrangement?: Arrangement, clock?: SoloClockState | null, crown?: Save['crown']): Save {
   const game = draft.game, staged = draft.steps.map(step => game.context.toLan(step.before, step.move));
   const fen = toFen(game.history[0]?.pos ?? game.pos);
   return {
@@ -207,6 +220,8 @@ export function snapshot(draft: DraftTurn, resigned: Color | null = null, player
     rules: { ...game.rules },
     ...(playedMs !== undefined && { summary: gameFacts(game, playedMs) }),
     ...(clock && { clock }),
+    ...(crown && { crown }),
+    ...(botOf(game).length > 0 && { bot: botOf(game) }),
   };
 }
 
@@ -224,10 +239,12 @@ const settingsOf = (p: Prefs, stored: Partial<Save>): Partial<Save> => ({
   ...(stored.labels === true && { labels: true as const }),
 });
 
+const clockJSON = (save: Save | null) => JSON.stringify(save?.clock ?? null);
 /** The write rules: the game time, the old page's check for another tab, and one notice when the device cannot save. */
 export class SaveWriter {
   /** The game JSON that this page last read or wrote; another value in storage means another tab changed it. */
   private seen = gameJSON(null);
+  private seenClock = clockJSON(null);
   private live = gameJSON(null);
   private gameAt = 0;
   /** A player step on this page set the time. Until then a computer reply keeps the loaded time. */
@@ -244,10 +261,15 @@ export class SaveWriter {
 
   /** The page now plays this stored game (Continue). */
   load(save: Save | null): void {
-    this.seen = this.live = gameJSON(save); this.gameAt = gameTime(save); this.playerTime = false; this.fresh = false; this.blocked = false; this.lost = false; this.warning = '';
+    this.seen = this.live = gameJSON(save); this.seenClock = clockJSON(save); this.gameAt = gameTime(save); this.playerTime = false; this.fresh = false; this.blocked = false; this.lost = false; this.warning = '';
   }
   /** The next game write starts a new game: it replaces the stored data with no check for another tab. */
   replace(): void { this.fresh = true; this.blocked = false; this.warning = ''; }
+  /** Another tab changed the stored game or its clock since this page last read or wrote them. */
+  get changed(): boolean {
+    const { save, failed, unreadable } = readSave();
+    return !failed && !unreadable && (gameJSON(save) !== this.seen || clockJSON(save) !== this.seenClock);
+  }
   block(line: string): void { this.warning = line; this.blocked = true; this.fresh = false; if (line === text.cannotSave) this.fail(); else { this.lost = true; this.warn(line); } }
 
   /** Write the live game. `player`: a player step made this change. */
@@ -264,7 +286,7 @@ export class SaveWriter {
     if (!fresh && stored.save?.recovery !== undefined && this.gameAt === was) next.recovery = stored.save.recovery;
     this.live = json; this.fresh = false;
     if (!writeSave(next)) return this.fail();
-    this.seen = json; this.lost = false; this.warning = ''; this.stamp(); return true;
+    this.seen = json; this.seenClock = clockJSON(next); this.lost = false; this.warning = ''; this.stamp(); return true;
   }
 
   /** A setting change: the stored game and its time stay. With no stored data it writes the live game, as the old page does. */

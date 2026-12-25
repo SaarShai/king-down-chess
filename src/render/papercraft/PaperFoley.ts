@@ -35,6 +35,9 @@ export interface PaperFoley {
   rise(size?: number, pan?: number): boolean;
   /** Cardstock crease and slide: a capture. */
   capture(): boolean;
+  /** Quiet plates settling on the tile, or chips of a stone Rook. */
+  clatter(stone: boolean): boolean;
+  stopClatter(): void;
   /** A soft fold (a state comes on) or crinkle ('clear': it goes). */
   state(kind?: PaperFoleyState): boolean;
   /** Open (or resume) the audio context. Call it inside a user gesture. */
@@ -89,11 +92,43 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
   };
   startListening();
 
+  // The first crease can otherwise spend an entire frame synthesizing its noise at contact.
+  const prepared = new Map<number, AudioBuffer[]>();
+  let plates: AudioBuffer | undefined, ringing: AudioBufferSourceNode | undefined;
+  const stopClatter = () => {
+    if (!ringing) return;
+    try { ringing.stop(); } catch { /* already ended */ }
+    ringing = undefined;
+  };
+  let worker: Worker | undefined;
+  const stopWorker = () => { worker?.terminate(); worker = undefined; };
+  function prepare() {
+    if (!enabled || !sfx || worker || prepared.size || typeof Worker === 'undefined' || typeof AudioBuffer === 'undefined') return;
+    try {
+      worker = new Worker(new URL('./vfx/strike-foley.worker.ts', import.meta.url), { type: 'module' });
+      worker.onerror = event => { event.preventDefault(); stopWorker(); };
+      worker.onmessage = ({ data }) => {
+        if (!data || disposed) { stopWorker(); return; }
+        try {
+          const { size, pcm } = data, buffer = new AudioBuffer({ numberOfChannels: 1, length: pcm.length, sampleRate: 48000 });
+          buffer.copyToChannel(pcm, 0);
+          if (data.clatter) { plates = buffer; return; }
+          const choices = prepared.get(size) ?? [];
+          choices.push(buffer); prepared.set(size, choices);
+        } catch { stopWorker(); }
+      };
+    } catch { stopWorker(); }   // The kit synthesizes on demand without workers.
+  }
+  prepare();
+
   const live = () => !disposed && enabled && !!sfx?.ctx;
   const flap = (size: number, up: boolean, pan = 0, scale = 1) => {
     if (!live()) return false;
     try {
-      const played = sfx!.flap({ size, up, ...(pan && { pan }), ...(scale !== 1 && { gain: scale }) });
+      const choices = prepared.get(size);
+      const take = choices && up === (size === 0.3) ? choices.shift() : undefined;
+      if (take) choices!.push(take);
+      const played = sfx!.flap({ size, up, prepared: take, ...(pan && { pan }), ...(scale !== 1 && { gain: scale }) });
       if (played) traceAudio('paper', up ? 'flap-up' : 'flap-down', undefined, size, gain * scale);
       return played;
     } catch { return false; }
@@ -105,6 +140,25 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
     flip: () => (reduced ? false : flap(0.85, true)),
     rise: (size = 0.25, pan = 0) => (reduced ? false : flap(Math.min(1, Math.max(0, size)), true, Math.min(1, Math.max(-1, pan)))),
     capture: () => flap(0.65, false, 0, FEEL_PORT.captureFlapScale),
+    clatter(stone) {
+      const ctx = sfx?.ctx;
+      if (!enabled || disposed || reduced || !plates || !sfx || ctx?.state !== 'running' ||
+          (typeof document !== 'undefined' && document.hidden)) return false;
+      try {
+        // Share the paper room and mute control, bypassing the spacing between flaps.
+        stopClatter();
+        const source = ctx.createBufferSource();
+        source.buffer = plates;
+        source.playbackRate.value = stone ? .68 : 1;
+        source.connect(sfx.chain.bus);
+        source.onended = () => { source.disconnect(); if (ringing === source) ringing = undefined; };
+        source.start();
+        ringing = source;
+        traceAudio('paper', 'clatter', undefined, source.playbackRate.value, gain);
+        return true;
+      } catch { return false; }
+    },
+    stopClatter,
     state: (kind = 'freeze') => (reduced ? false : flap(0.2, kind !== 'clear')),
     unlock() {
       if (disposed || !enabled || !sfx) return false;
@@ -125,15 +179,15 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
     },
     setEnabled(on) {
       if (disposed) return;
-      enabled = on;
+      enabled = on; if (on) prepare(); else stopClatter();
       try { sfx?.setMuted(!on); } catch { /* no audio: nothing to mute */ }
     },
-    setReducedMotion(on) { reduced = on; },
+    setReducedMotion(on) { reduced = on; if (on) stopClatter(); },
     get enabled() { return enabled && !disposed; },
     get unlocked() { return !disposed && !!sfx?.ctx; },
     dispose() {
       if (disposed) return;
-      disposed = true;
+      disposed = true; stopWorker(); prepared.clear(); stopClatter(); plates = undefined;
       stopListening();
       watchedCtx?.removeEventListener?.('statechange', onStateChange);
       watchedCtx = null;

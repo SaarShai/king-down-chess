@@ -1,55 +1,10 @@
 import './paper-skin.css';
 import type { PaperSound } from '../../render/papercraft/lib/paper-sound.js';
 import { installBoardCursor } from './board-cursor';
-import { pieceArt } from './piece-art';
+import { kneelArt, pieceArt, poseArt } from './piece-art';
 import { unlockSharedAudioContext } from '../../render/audio-context';
 
 export type PaperFlapKind = 'sheet-open' | 'sheet-close' | 'card-arm' | 'turn-commit';
-
-export const PAPER_MOTION_CURVES = {
-  cardArm:
-    'linear(0, 0.0441, 0.1526, 0.2971, 0.4547, 0.6087, 0.7479, 0.866, 0.9601, 1.03, 1.0773, 1.1047, 1.1159, 1.1144, 1.1041, 1.0882, 1.0696, 1.0507, 1.0329, 1.0176, 1.0051, 0.9958, 0.9894, 0.9857, 0.9842, 0.9844, 0.9858, 0.988, 0.9905, 0.9931, 0.9956, 0.9977, 0.9994, 1.0004, 1.0009, 1.0007, 1)',
-  cardDisarm:
-    'linear(0, -0.0183, -0.0203, -0.0043, 0.0033, 0.0134, 0.0291, 0.0497, 0.0748, 0.1042, 0.1376, 0.175, 0.2161, 0.2609, 0.3092, 0.3611, 0.4163, 0.4749, 0.5367, 0.6018, 0.67, 0.7413, 0.8158, 0.8932, 0.9736, 0.9953, 0.9897, 0.9865, 0.9859, 0.9877, 0.9912, 0.9956, 1)',
-  waxPress: 'cubic-bezier(0.22, 0.92, 0.36, 1)',
-  waxRelease:
-    'linear(0, 0.0538, 0.18, 0.3404, 0.5073, 0.6624, 0.7953, 0.9013, 0.9799, 1.0332, 1.0649, 1.0795, 1.0814, 1.0748, 1.0632, 1.0494, 1.0356, 1.0231, 1.0126, 1.0045, 0.9987, 0.995, 0.9931, 0.9925, 0.9928, 0.9937, 0.9953, 0.9975, 1)',
-  waxStamp:
-    'linear(0, 0.0717, 0.2342, 0.4307, 0.6229, 0.7882, 0.9166, 1.0063, 1.061, 1.0872, 1.0923, 1.0836, 1.0675, 1.0488, 1.0308, 1.0157, 1.0043, 0.9966, 0.9922, 0.9905, 0.9907, 0.9919, 0.994, 0.9968, 1)',
-  sheetEnter:
-    'linear(0, 0.1739, 0.3245, 0.4538, 0.564, 0.6571, 0.735, 0.7993, 0.8519, 0.8941, 0.9275, 0.9534, 0.973, 0.9874, 0.9976, 1.0046, 1.009, 1.0117, 1.0131, 1.0137, 1.014, 1.014, 1.014, 1.0134, 1.0123, 1.0107, 1.0088, 1.0068, 1.0047, 1.0029, 1.0014, 1.0004, 1)',
-  sheetClose:
-    'linear(0, -0.0204, -0.0332, -0.0334, -0.0211, -0.0009, 0.0001, 0.0006, 0.0021, 0.0051, 0.0101, 0.0175, 0.0279, 0.0417, 0.0594, 0.0816, 0.1088, 0.1413, 0.1798, 0.2248, 0.2766, 0.3359, 0.4031, 0.4786, 0.5631, 0.657, 0.7608, 0.8749, 1)',
-  versusUnfold:
-    'linear(0, 0.0449, 0.1555, 0.3023, 0.4616, 0.6165, 0.7557, 0.8728, 0.9652, 1.033, 1.0779, 1.1033, 1.1126, 1.1099, 1.0988, 1.0826, 1.0643, 1.046, 1.0291, 1.0148, 1.0033, 0.9949, 0.9894, 0.9864, 0.9853, 0.9858, 0.9873, 0.9895, 0.9919, 0.9943, 0.9964, 0.9983, 0.9997, 1.0006, 1.0009, 1.0007, 1)',
-  versusCrest:
-    'linear(0, 0.0475, 0.1627, 0.3142, 0.4773, 0.6343, 0.7738, 0.8895, 0.9791, 1.043, 1.0838, 1.105, 1.1107, 1.105, 1.092, 1.0749, 1.0564, 1.0386, 1.0229, 1.0098, 0.9999, 0.9929, 0.9887, 0.9867, 0.9864, 0.9874, 0.9892, 0.9914, 0.9937, 0.9958, 0.9976, 0.999, 1)',
-  victoryStamp:
-    'linear(0, 0.1782, 0.3365, 0.4759, 0.5973, 0.7016, 0.7899, 0.863, 0.9223, 0.9687, 1.0034, 1.0279, 1.0435, 1.0518, 1.0548, 1.0521, 1.0435, 1.0329, 1.0219, 1.0116, 1.0029, 0.9965, 0.9926, 0.9911, 0.9917, 0.9936, 0.9962, 0.9986, 1)',
-  victoryRibbon:
-    'linear(0, 0.15, 0.2833, 0.4011, 0.5046, 0.5949, 0.673, 0.7401, 0.7972, 0.8452, 0.8851, 0.9178, 0.9441, 0.9649, 0.981, 0.993, 1.0018, 1.0078, 1.0117, 1.0141, 1.0153, 1.0158, 1.016, 1.016, 1.0155, 1.014, 1.0119, 1.0094, 1.0067, 1.0042, 1.002, 1.0006, 1)',
-} as const;
-
-export const PAPER_MOTION_MS = {
-  cardArm: 500,
-  cardDisarm: 340,
-  cardPart: 360,
-  waxPress: 85,
-  waxRelease: 260,
-  waxStamp: 240,
-  sheetEnter: 540,
-  sheetClose: 340,
-  sheetScrim: 300,
-  versusUnfold: 680,
-  versusStagger: 90,
-  versusCrestDelay: 280,
-  versusCrest: 360,
-  victoryStamp: 260,
-  victoryRibbon: 460,
-  reducedIn: 120,
-  reducedOut: 100,
-  reducedPress: 60,
-} as const;
 
 export interface PaperSkinOptions {
   enabled?: boolean;
@@ -112,6 +67,8 @@ const POWER_TO_KING: Readonly<Record<string, string>> = {
 };
 
 function resolveMatchKings(gameEl: Element | null, resultEl: Element): { ownSrc: string; oppSrc: string } {
+  const [own, opp] = resultEl.getAttribute('data-kings')?.split(' ') ?? [];
+  if (own && opp) return { ownSrc: pieceArt(own), oppSrc: pieceArt(opp) };
   let ownKing = 'spirit';
   let oppKing = 'shadow';
   let ownColor: 'w' | 'b' = 'w';
@@ -378,11 +335,11 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
     };
 
     if (outcome === 'win') {
-      diorama.append(base, makeKing('kd-paper-diorama-win', ownSrc), makeKing('kd-paper-diorama-lose', oppSrc));
+      diorama.append(base, makeKing('kd-paper-diorama-win', poseArt('cheer', ownSrc)), makeKing('kd-paper-diorama-lose', kneelArt(oppSrc)));
     } else if (outcome === 'loss') {
-      diorama.append(base, makeKing('kd-paper-diorama-lose', ownSrc), makeKing('kd-paper-diorama-win', oppSrc));
+      diorama.append(base, makeKing('kd-paper-diorama-lose', kneelArt(ownSrc)), makeKing('kd-paper-diorama-win', poseArt('cheer', oppSrc)));
     } else {
-      diorama.append(base, makeKing('kd-paper-diorama-draw-own', ownSrc), makeKing('kd-paper-diorama-draw-opp', oppSrc));
+      diorama.append(base, makeKing('kd-paper-diorama-draw-own', poseArt('greet', ownSrc)), makeKing('kd-paper-diorama-draw-opp', poseArt('greet', oppSrc)));
     }
     const numbers = body.querySelector('.play-result-numbers');
     if (numbers) body.insertBefore(diorama, numbers);
@@ -630,6 +587,7 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
   return {
     setSound(on: boolean) {
       if (disposed) return;
+      const changed = soundOn !== on;
       soundOn = on;
       try {
         sfx?.setMuted(!soundOn || reduced);
@@ -637,7 +595,8 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
         /* ignore */
       }
       if (soundOn && !reduced && hasAudioContext()) {
-        unlockSharedAudioContext();
+        // The page repeats its setting when the board code arrives. That is not a tap: no audio opens, and no voice loads.
+        if (changed) unlockSharedAudioContext();
         if (sfx) {
           resumeAndCheck(sfx);
         }

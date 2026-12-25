@@ -192,7 +192,7 @@ const SITES: Record<string, { sites: number; route?: Route; reason: string }> = 
   'tools/bench-engine.ts': { sites: 2, reason: 'engine microbenchmark harness; reads live rules directly with no simulator game' },
   'tools/bot-feel-lab.ts': { sites: 6, reason: 'product-equal by construction: cards games with POWERS_BALANCED (ratchet BYPASS)' },
   'tools/bot-feel-timing.ts': { sites: 3, reason: 'lab by design: the feel timing roots' },
-  'tools/field-guide/compile.ts': { sites: 2, reason: 'product-equal by construction: one power or card on POWERS_BALANCED' },
+  'src/interface/play/field-guide/position.ts': { sites: 1, reason: 'Guide uses the play configuration. The mode contract checks guideRules.' },
   'tools/fixtures/invite-38f8aefa/service.ts': { sites: 2, reason: 'a recorded service fixture; no simulator game' },
   'tools/fixtures/shared-mechanics.ts': { sites: 1, reason: 'a fixture check: reads the full rules of a recorded match snapshot; no simulator game' },
   'tools/gameplay/canon-gen.ts': { sites: 4, reason: 'canon snapshot reads default and balanced counts; fixed move probes use defaults or the Play mode builder; no simulator game' },
@@ -232,7 +232,10 @@ function guardFiles(dir: string): string[] {
 }
 function guardProblems(read: (file: string) => string = f => readFileSync(join(root, f), 'utf8')): string[] {
   const problems: string[] = [], seen = new Set<string>();
-  for (const file of ['src/sim', 'src/balance', 'src/ai', 'sim', 'tools'].flatMap(guardFiles)) {
+  // The compiler and the interactive Guide share one rules entry point.
+  const files = ['src/sim', 'src/balance', 'src/ai', 'sim', 'tools'].flatMap(guardFiles);
+  files.push('src/interface/play/field-guide/position.ts');
+  for (const file of files) {
     const text = code(read(file)), n = (text.match(SITE) ?? []).length;
     if (!n) continue;
     seen.add(file);
