@@ -91,6 +91,28 @@ it('connects the legal Account labels to their real handlers and keeps retry aft
   } finally { vi.unstubAllGlobals(); }
 });
 
+it('a deletion from the older page clears the records of this account on this device, and of nobody else', async () => {
+  const { installAccountControls } = await import('./launch');
+  class Element {
+    children: Element[] = []; textContent = ''; className = ''; type = ''; disabled = false;
+    onclick?: () => Promise<void>; setAttribute() {}
+    append(...nodes: Element[]) { this.children.push(...nodes); }
+    querySelectorAll(): Element[] { return this.children.filter(node => node.type === 'button'); }
+  }
+  const target = new Element(), top = {}, replace = vi.fn(), kept = new Map([['kingdown.people-draft.alice.game', 'private'], ['kingdown.people-draft.bob.game', 'keep']]);
+  vi.stubGlobal('window', { top, self: top }); vi.stubGlobal('confirm', () => true); vi.stubGlobal('location', { replace });
+  vi.stubGlobal('document', { createElement: () => new Element(), querySelector: () => target });
+  vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key), key: (i: number) => [...kept.keys()][i] ?? null, get length() { return kept.size; } });
+  try {
+    platform.inApp = false;
+    const deleteAccount = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+    await installAccountControls({ deleteAccount, disconnectMuse: vi.fn() }, { userId: 'alice', accessToken: 'token' }, false);
+    const [remove] = target.children[0].querySelectorAll();
+    await remove.onclick!(); expect(kept.size).toBe(2); // No request, no cleaning.
+    await remove.onclick!(); expect([...kept.keys()]).toEqual(['kingdown.people-draft.bob.game']); expect(replace).toHaveBeenCalledWith('/play/');
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it.each([undefined, false, true])('uses server muse=%s for account controls', async muse => {
   class Element {
     children: Element[] = []; textContent = ''; className = ''; type = '';

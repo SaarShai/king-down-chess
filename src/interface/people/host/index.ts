@@ -22,7 +22,7 @@ import { receiptKey, parseReceipt } from '../receipt';
 import { guestGames } from '../guest-games';
 import { guestSeats, visitStorage, type GuestSeat } from '../guest-seat';
 import type { ClaimOutcome } from '../guest';
-import { WAYS, guestText, type Way } from '../screens/copy';
+import { WAYS, guestText, leavingText, type Way } from '../screens/copy';
 import { accountData, AccountDataClosed, type AccountData } from '../../../account/data';
 import { toFen } from '../../../rules/setup';
 import { DraftTurn } from '../../play/turn';
@@ -95,7 +95,7 @@ export function onlineHost(options: HostOptions) {
   let guestPlay: { id: string; key: string; gate: AccountData } | undefined, guestEpoch = 0;
   let pendingClaim: ClaimOutcome | undefined, guestOpen: Promise<{ join: boolean; counts: boolean }> | undefined;
   let authPromise: Promise<Client> | undefined, session: AccountSession | null = null, user: User | null = null, writer: AccountData | undefined;
-  let profile: { handle: string | null; icon: Icon | null } | null = null, views: View[] = [], loading: Promise<void> | undefined;
+  let profile: { handle: string | null; icon: Icon | null; deletion?: { run_after: string } | null } | null = null, toldLeaving = '', views: View[] = [], loading: Promise<void> | undefined;
   let incomingInvites: InvitationRow[] = [], inviteUpdates: InvitationRow[] = [], cachedKnown: Player[] = [];
   let controller: ReturnType<typeof peopleController> | undefined, stop = () => {}, unsubscribe = () => {}, epoch = 0;
   // A read cannot recover a raw invite. Keep only this visit's open links and match the server's invitation ID.
@@ -371,6 +371,9 @@ export function onlineHost(options: HostOptions) {
         });
       } catch (error) { if (!(error instanceof AccountDataClosed || error instanceof ObsoleteAction)) throw error; }
     } else profile = null;
+    // The deletion was asked for on another device: a sign-in cancels it, but a device that stayed signed in must hear of it.
+    const leaving = profile?.deletion?.run_after;
+    if (leaving && leaving !== toldLeaving) { toldLeaving = leaving; options.toast(leavingText.told(leaving)); }
     options.changed();
     return current;
   }
@@ -810,6 +813,14 @@ export function onlineHost(options: HostOptions) {
       try { if (!writer) throw new AccountDataClosed(); await keepDraft(storage, session.userId, controller.state(), writer); return true; }
       catch { options.toast('This device cannot save your unsent turn. Send it before you close the page.'); return false; }
     },
+    /** The date after which the server deletes this account, while a request waits. */
+    get leaving() { return session ? profile?.deletion?.run_after : undefined; },
+    async keepAccount() {
+      const mark = epoch, me = await api.cancelDeletion();
+      if (mark !== epoch) return;
+      if (me.deletion) throw new Error('The deletion still waits');
+      profile = me; toldLeaving = ''; options.toast(leavingText.kept); options.changed();
+    },
     get deletion() {
       const opening = session, mark = epoch, gate = writer, signal = accountCalls();
       let expectedSignOut = false;
@@ -847,9 +858,16 @@ export function onlineHost(options: HostOptions) {
           // Auth events can reach this tab after the full reply and local cleanup.
           await current();
           expectedSignOut = true;
-          if (!await (await auth()).signOutSession(opening!)) throw new OnlineError('UNAUTHENTICATED', 401, 'The account changes.');
+          const client = await auth();
+          const out = await client.signOutSession(opening!).catch(async error => {
+            // The request is in. When this device has dropped the session and only the reply to the sign-out is lost, the receipt counts.
+            const live = await client.readSession().catch(() => opening);
+            if (live && sessionKey(live) === sessionKey(opening!)) throw error;
+            return true;
+          });
+          if (!out) throw new OnlineError('UNAUTHENTICATED', 401, 'The account changes.');
           if (session === opening && mark === epoch) reset();
-          options.toast('Deletion requested. Sign in before deletion to cancel.');
+          options.toast('Deletion requested. To keep your account, sign in before then.');
           return { runAfter: result.deletion.run_after, localCleared };
         },
       };

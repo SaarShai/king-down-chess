@@ -97,6 +97,13 @@ export const landingText = {
   computer: 'Play Bot',
 } as const;
 
+/** A waiting deletion, as each device says it. `runAfter` is the server's date: the deletion runs in the first night after it. */
+const day = (runAfter: string) => new Date(runAfter).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+export const leavingText = {
+  due: (runAfter: string) => `Your account is due for deletion after ${day(runAfter)}.`,
+  told: (runAfter: string) => `Your account is due for deletion after ${day(runAfter)}. To keep it, open Settings.`,
+  keep: 'Keep my account', kept: 'Your account stays.', failed: 'No reply. Your account is still due for deletion. Try again.',
+};
 /** The guest seat (docs/specs/guest-friend-links, "Screens (web)"). */
 export const guestText = {
   play: 'Join as guest', noAccount: 'No account needed. Play in this browser.', signIn: 'Sign in instead',

@@ -149,7 +149,7 @@ import { closedGameLine, homeInvite, personGame, personTurn, personWords, setupW
 import { timeLeft, urgent } from '../people/words';
 import { runPoll } from '../../plugin/poll';
 import { waitingActions } from '../people/screens/waiting';
-import { guestText, landingText, passingNote, personText, signInText } from '../people/screens/copy';
+import { guestText, landingText, leavingText, passingNote, personText, signInText } from '../people/screens/copy';
 import { challengeOffered, claimLine, guestRecovery, safetyShown, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, type ClaimOutcome } from '../people/guest';
 import { sendPersonLink } from '../people/screens/person';
 import { pageBeacon } from '../../diagnostics/funnel';
@@ -4933,11 +4933,17 @@ function buildAccountSection() {
   if (host && me && peopleStatus !== 'failed') {
     const name = me.handle ?? host.user?.name ?? 'Player';
     const friends = host.unkept;
+    const due = el('p', 'account-note', host.leaving ? leavingText.due(host.leaving) : '');
+    const keep: HTMLButtonElement = button(leavingText.keep, { kind: 'main', onPress: () => {
+      if (keep.getAttribute('aria-busy') === 'true') return;
+      setButtonState(keep, { busy: true }); void host.keepAccount().catch(() => { setButtonState(keep, {}); due.textContent = leavingText.failed; announce(leavingText.failed); });
+    } });
     section.append(profilePortrait(name, host.user?.avatar), el('p', '', name),
+      ...(host.leaving ? [due, keep] : []),
       ...(friends.length ? [button(guestText.keepYours(friends), { kind: 'main', onPress: () => fromSettings(source => keepSeat(host, source)) })] : []),
       button('Sign out', { onPress: () => { void host.signOut().catch(() => announce('Sign-out cannot finish. Try again.')); } }),
       button('Blocked players', { onPress: () => fromSettings(source => openPeopleLayer(onClose => blockedPlayers(host.safety, source, onClose))) }),
-      button('Delete account', { kind: 'danger', onPress: () => fromSettings(source => openPeopleLayer(onClose => deleteAccount(source, host.deletion, onClose))) }));
+      ...(host.leaving ? [] : [button('Delete account', { kind: 'danger', onPress: () => fromSettings(source => openPeopleLayer(onClose => deleteAccount(source, host.deletion, onClose))) })]));
   } else if (peopleStatus === 'checking') section.append(el('p', '', 'Checking sign-in…'));
   else {
     const signIn = button(text.signIn, { onPress: () => fromSettings(accountSignIn) });
