@@ -14,93 +14,124 @@ export interface GameLayout {
   table?: Table;
 }
 export interface Box { x: number; y: number; w: number; h: number }
-/** The two sides of a match (the owner's choice, 25 December): the rival's things above the board, yours below it.
- *  Above: menu, name (his medal and his name), cards (his hand), face, foe (his last move).
- *  Below: bust, power, guide, log (your last move; `open` is its height when it is rolled out), hand, and the place that says
- *  what to do: wait, or undo and end when a move waits. `stands`: no hand needs the room, so the log stands open; `shut` is the
- *  height of the scroll with one line. */
+/** The two sides of a match (the owner's choice, 25 December): the rival's things above the board, yours below it or beside it.
+ *  Above: face, name, cards (his hand), medal (his power), menu, and under them foe (his scroll).
+ *  Below: bust (your king on the edge of the wood), clock, power, log (your scroll), hand, and the foot that says what to do: wait,
+ *  or undo and end when a move waits. A press on a scroll opens the moves in `list`, over your scroll and your cards.
+ *  `top`: where the wood begins. `shut`: the height of your scroll. `open`: the height of the list. `row`: one line of it.
+ *  `first`: the place of a longer text without cards, your scroll and the foot. `paper`: the goal of a puzzle.
+ *  `stands` (the moves are always in view) and `guide` (a round button for the Guide) have no place in this table any more. */
 export interface Table { top: number; open: number; stands: boolean; shut: number; row: number;
-  menu: Box; name: Box; cards: Box; face: Box; foe: Box; bust: Box; power: Box; guide: Box; log: Box; hand: Box; wait: Box; undo: Box; end: Box; first: Box }
+  menu: Box; name: Box; medal: Box; cards: Box; face: Box; foe: Box; bust: Box; clock: Box; power: Box; guide: Box; log: Box; hand: Box; wait: Box; undo: Box; end: Box; first: Box; list: Box; paper: Box }
 
 /** The page gutter round a phone board (W <= 500) in the papercraft slim-lip build (BoardFit.ts 2); build 1 keeps 16 / 8. */
 const PHONE_EDGE = 4;
 
 const hasCards = (setup: Setup) => setup === 'cards' || setup === 'both';
+const hasPowers = (setup: Setup) => setup === 'powers' || setup === 'both';
 const box = (x: number, y: number, w: number, h: number): Box => ({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
 const none = box(0, 0, 0, 0);
-/** Undo beside End turn, or above it. */
-function finishBoxes(x: number, y: number, w: number, h: number) {
-  const wait = box(x, y, w, h);
-  if (h >= 100) return { wait, undo: box(x, y, w, 44), end: box(x, y + 50, w, Math.min(60, h - 50)) };
-  const side = Math.min(110, Math.max(88, w * .26));
-  return { wait, undo: box(x, y, side, h), end: box(x + side + 8, y, w - side - 8, h) };
+const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
+
+/** What a look draws in the box of the board, as parts of the box: the first row of squares, the last one, its letters, and the inner
+ *  edge of the frame below. `whole`: the width with the frame. Paper and Pixel draw a board that lies in perspective, Painted a flat one. */
+const SLIM = { top: .063, squares: .872, letters: .911, edge: .9, whole: 1 }, FULL = { top: .0985, squares: .851, letters: .887, edge: .8945, whole: 1.034 }, FLAT = { top: 0, squares: 1, letters: 1, edge: 1, whole: 1 };
+
+/** The board of 25 December (fb0ded6b3). The owner's fixed rule: nothing may ever make it smaller (board-floor.test.ts). */
+function floorStack(W: number, H: number, cards: boolean, fit: number): number {
+  const broad = W >= 576, low = H < 760 && !broad || H < 700, full = Math.min(868, W - (W > 500 ? Math.round(W * (1 - .933)) : fit === 2 ? PHONE_EDGE : low && W <= 375 ? 8 : 16));
+  return Math.max(8, Math.min(full, H - (broad ? (low ? 243 : 319) - Math.round(full * .078) : (low ? 199 : 358) + (cards ? low ? 83 : 104 : 0))));
+}
+const floorRail = (W: number, H: number) => H < 640 ? Math.max(8, Math.min(704, H - 16, W - 278)) : Math.min(868, H - 72, W - (W >= 1130 ? 60 : 40) - clamp(Math.round(W * .3), 320, 420) - 64);
+
+/** Heights in px, from the top: his row, his scroll, the air over the board, the wood before your scroll, your scroll, the cards, the foot, each gap, the edge of the window. */
+type Bands = [head: number, last: number, crown: number, lead: number, plate: number, hand: number, act: number, gap: number, foot: number];
+const BROAD: Bands[] = [[38, 32, 20, 4, 54, 60, 44, 3, 4], [38, 32, 22, 4, 56, 66, 44, 3, 4], [44, 40, 33, 5, 76, 100, 50, 6, 8], [58, 50, 38, 8, 88, 128, 58, 10, 14]];
+const PHONE: Bands[] = [[38, 32, 14, 6, 56, 56, 44, 3, 3], [44, 38, 17, 38, 70, 76, 48, 5, 6], [62, 48, 22, 64, 84, 112, 56, 8, 12]];
+const height = (bands: Bands) => 2 + bands.reduce((a, b) => a + b) + bands[7]; // two gaps: before the cards and after them
+/** The largest bands that fit into `room`. */
+function bandsFor(steps: Bands[], room: number): Bands {
+  const above = steps.findIndex(step => height(step) > room);
+  if (above <= 0) return above ? steps.at(-1)! : steps[0];
+  const low = steps[above - 1], high = steps[above], part = (room - height(low)) / (height(high) - height(low));
+  return low.map((n, i) => n + (high[i] - n) * part) as Bands;
 }
 
-type Mine = Pick<Table, 'bust' | 'power' | 'guide' | 'log' | 'hand' | 'wait' | 'undo' | 'end'>;
-/** The first words of a match without cards: over the empty log, and on a small screen under the discs of your power and the Guide. */
-function firstWords({ log, wait, power }: Mine, small: boolean): { first: Box } {
-  const y = small && power.h ? power.y + 44 : log.y;
-  return { first: box(log.x + 6, y, wait.x + wait.w - log.x - 12, wait.y + wait.h - y) };
+interface Row { x: number; w: number; /** The top of the row and its height. */ y: number; h: number }
+/** His row: his king, his name, his cards, his power and Menu at the right end. Beside the board the cards and the power stand under the name. In a narrow low row the name counts more than the king. */
+function rivalRow({ x, w, y, h }: Row, nameX: number, setup: Setup, faceH: number) {
+  const power = hasPowers(setup), cards = hasCards(setup), top = Math.max(0, y + (h - 44) / 2), menuX = x + w - 44, end = menuX - (cards && power ? 100 : cards || power ? 50 : 0);
+  const row = { menu: box(menuX, top, 44, 44), medal: power ? box(menuX - 50, top, 44, 44) : none, cards: cards ? box(end, top, 44, 44) : none, name: box(nameX, top, end - nameX - 8, 44), face: box(x, y, 112, faceH) };
+  if (h >= 76 && (cards || power)) return { ...row, name: box(nameX, y, menuX - nameX - 8, 32), medal: power ? box(nameX, y + h - 44, 44, 44) : none, cards: cards ? box(nameX + (power ? 50 : 0), y + h - 44, 44, 44) : none };
+  return row.name.w < 66 ? { ...row, name: box(x, top, end - x - 8, 44), face: none } : row;
+}
+/** The foot: words over its whole width, or Undo beside End turn. `line` more height at its top, for one more line of words. */
+function finishBoxes({ x, w, y, h }: Row, line: number) {
+  const side = Math.min(136, w * .34);
+  return { wait: box(x, y, w, h + line), undo: box(x, y + line, side, h), end: box(x + side + 8, y + line, w - side - 8, h) };
+}
+/** The goal of a puzzle has your scroll, and without cards the wood down to the foot. */
+function paperBox(log: Box, hand: Box, power: Box, top: number, bottom: number, x: number, w: number): Box {
+  if (hand.h) return log;
+  const y = Math.max(top + 6, power.y + power.h + 4, bottom - 172);
+  return bottom - y > log.h ? box(x, y, w, bottom - y) : log;
 }
 
-/** The part of a window's width that the squares may take: the drawn stone edge is wider than they are. */
-const DRAWN = .933;
-/** A match in an upright window. Both sides are as high as their parts, the board takes the rest, and the sky takes what the board cannot use. */
-function matchStack(W: number, H: number, setup: Setup, fit: number, line: number): GameLayout {
-  const cards = hasCards(setup), broad = W >= 576, compact = H < 760 && !broad || H < 700, foot = compact ? 6 : broad ? 14 : 8, x = compact ? 8 : broad ? 16 : 12, w = Math.min(W - 2 * x, 900), left = (W - w) / 2;
-  const edge = W <= 500 && fit === 2 ? PHONE_EDGE : W <= 500 ? compact && W <= 375 ? 8 : 16 : Math.round(W * (1 - DRAWN));
-  // above: his row, his scroll. below: your row, your scroll, the hand, the place that says what to do
-  const shut = compact ? 38 : 52, head = compact ? 46 : broad ? 54 : 74, over = broad ? -12 : compact ? 14 : 34, drop = broad ? -Math.round(Math.min(W - edge, 868) * .078) : compact ? -9 : 12;
-  // On a phone the wood takes at most a third of the height, so that the board keeps the whole width.
-  const lead = compact ? 4 : broad ? 40 : 56, gap = compact ? 5 : 8;
-  const handMin = compact ? 78 : broad ? 109 : 96, nextMin = compact ? 48 : 52;
-  const beam = compact ? 9 : broad ? 2 : 10, table = lead + shut + gap + (broad ? 109 : (cards ? handMin + gap : 0) + nextMin) + foot + line;
-  const above = head + shut + over, board = Math.max(8, Math.min(W - edge, 868, H - above - drop - beam - table));
-  let spare = Math.max(0, H - above - board - drop - beam - table);
-  // Without cards the log stands open where the hand would be: at least two rows. The sky takes the rest of the room.
-  const row = compact ? 27 : broad ? 29 : 32, room = cards ? 0 : broad ? gap + 109 : Math.min(spare, handMin + gap), stands = room >= 2 * row, log = stands ? room : 0;
-  if (!broad) spare -= log;
-  const high = table + (broad ? 0 : log), top = H - high, sky = Math.round(spare * .6), boardY = sky + above, y = top + lead + line, below = y + shut + (broad ? 0 : log) + gap;
-  // On a small phone the rival stands beside his scroll, so that his face is not behind it.
-  const foeW = broad ? 284 : w - (compact ? 104 : 12), foeX = broad ? Math.round((W - foeW) / 2) + 1 : compact ? left + 4 : (W - foeW) / 2, nameX = compact ? left + 47 : broad ? foeX - 6 : left + 54;
-  const seat = { menu: box(left, sky + (compact ? 1 : broad ? 8 : 14), 44, 44), name: box(nameX, sky + (compact ? 1 : broad ? 6 : 14), broad ? 300 : W - nameX - (compact ? cards ? 134 : 100 : 110), 44),
-    cards: box(broad ? foeX + foeW + 14 : W - left - (compact ? 122 : 146), sky + (compact ? 0 : broad ? 58 : 28), 44, 44), face: compact ? box(W - left - 104, sky + 2, 112, head + shut) : box(W - left - 112 - (broad ? 0 : 8), sky + 2, 112, 112), foe: box(foeX, sky + head, foeW, shut) };
-  let mine: Mine;
-  if (broad) {
-    const side = Math.min(300, w * .35), logW = w - side - 28;
-    mine = { bust: box(left + 62, y - 78, 112, 112), power: box(left + w - side, y + 2, side - 52, 48), guide: box(left + w - 44, y - 4, 44, 44), log: box(left + 6, y, logW, shut + log),
-      hand: cards ? box(left, below, logW + 12, 109) : none, ...finishBoxes(left + w - side, below, side, 109) };
-  } else if (compact) {
-    const power = setup === 'powers' || setup === 'both' ? 50 : 0, handH = cards ? handMin : 0;
-    mine = { bust: none, power: power ? box(left + w - 94, y - 3, 44, 44) : none, guide: box(left + w - 44, y - 3, 44, 44), log: box(left + 4, y, w - 56 - power, shut + log),
-      hand: cards ? box(left, below, w, handH) : none, ...finishBoxes(left, below + (cards ? handH + gap : 0), w, nextMin) };
-  } else {
-    const handH = cards ? handMin : 0;
-    mine = { bust: box(left + 12, y - 70, 112, 112), power: box(W - left - 206, y - 52, 154, 48), guide: box(left + w - 44, y - 50, 44, 44), log: box(left + 6, y, w - 12, shut + log),
-      hand: cards ? box(left, below, w, handH) : none, ...finishBoxes(left, below + (cards ? handH + gap : 0), w, nextMin) };
+/** A match in an upright window. The board takes the width, and both sides share what is left. */
+function matchStack(W: number, H: number, setup: Setup, fit: number, more: number, timed: boolean, theirs: Setup): GameLayout {
+  const cards = hasCards(setup), power = hasPowers(setup), broad = W >= 576, steps = broad ? BROAD : PHONE, drawn = fit === 1 ? FLAT : W <= 500 ? SLIM : FULL, span = drawn.edge - drawn.top;
+  const board = Math.max(floorStack(W, H, cards, fit), Math.min(W <= 500 ? W - (fit === 2 ? PHONE_EDGE : 8) : W * .967, 940, (H - height(steps[0])) / span));
+  const least = height(steps[0]) - (cards ? 0 : steps[0][3] + steps[0][5] + steps[0][7]), line = clamp(H - span * board - least, 0, more), room = H - span * board - line;
+  // In a very low window even the smallest bands are too high: then all but the foot shrink, never the board.
+  const bands = room < least ? steps[0].map((n, i) => i === 6 ? n : n * Math.max(0, room - 46) / (least - 46)) as Bands : bandsFor(steps, room);
+  let [head, last, crown, lead, plate, hand, act, gap] = bands, spare = room - height(bands);
+  if (!cards) { // The place of the cards goes to your scroll, the foot and your king. The sky takes what is left.
+    const free = Math.max(0, spare + lead + hand + gap), grow = Math.min(12, free * .1);
+    plate += grow; act += grow / 2; hand = 0; lead = Math.min(free - grow * 1.5, broad ? 84 : 66); spare = free - grow * 1.5 - lead;
   }
-  const t: Table = { top, open: stands ? 0 : Math.max(shut + 2 * row, (cards && !broad ? mine.wait.y - gap : H - foot) - mine.log.y), stands, shut, row, ...seat, ...mine, ...firstWords(mine, compact) };
-  return { kind: 'stack', form: compact ? 'compact' : 'tall', W, H, board, col: w, gap: 0, opp: head, reader: t.wait.h, own: t.hand.h || 44, fin: t.end.h, railTop: sky, railH: H,
-    boardX: (W - board) / 2, boardY, readerY: t.wait.y, handY: t.hand.h ? t.hand.y : t.wait.y, actionY: t.end.y, table: t };
-}
-/** The same two sides beside the board. With enough height the log stands open between them. */
-function matchRail(x: number, w: number, H: number, setup: Setup, line: number): Table {
-  const cards = hasCards(setup), tall = H >= 640;
-  if (tall) {
-    const handH = 109, lead = 78 + line, high = lead + (cards ? handH : 0) + 12 + 60 + 20, top = H - 16 - high, y = top + lead, seatY = 14;
-    const mine = { bust: box(x + 6, y - 106, 112, 112), power: box(x + 126, top + 24, w - 180, 48), guide: box(x + w - 44, top + 24, 44, 44), log: box(x, 122, w, top - 40 - 122),
-      hand: cards ? box(x, y, w, handH) : none, ...finishBoxes(x, H - 16 - 20 - 60, w, 60) };
-    return { top, open: 0, stands: true, shut: 64, row: 38, menu: box(x, seatY + 6, 44, 44), name: box(x + 56, seatY + 6, w - 180, 44), cards: box(x + w - 164, seatY + 52, 44, 44), face: box(x + w - 120, seatY, 112, 112), foe: none, ...mine, ...firstWords(mine, false) };
-  }
-  const power = setup === 'powers' || setup === 'both' ? 50 : 0, seatY = 6, foeY = seatY + 46, y = foeY + 42, below = y + 43, end = H - 8 - 48;
-  const handH = cards ? Math.min(118, end - 6 - below) : 0, free = cards ? end : Math.min(end, below), room = cards ? 48 : Math.min(110, H - 8 - free);
-  const mine = { bust: none, power: power ? box(x + w - 94, y - 3, 44, 44) : none, guide: box(x + w - 44, y - 3, 44, 44), log: box(x + 4, y, w - 56 - power, 38), hand: cards ? box(x, end - 6 - handH, w, handH) : none, ...finishBoxes(x, free, w, room) };
-  return { top: 0, open: H - 8 - y - (cards ? 54 : 0), stands: false, shut: 38, row: 27, menu: box(x, seatY, 44, 44), name: box(x + 50, seatY, w - (cards ? 176 : 160), 44), cards: box(x + w - 122, seatY, 44, 44), face: box(x + w - 104, seatY, 112, 84), foe: box(x + 4, foeY, w - 104, 38), ...mine, ...firstWords(mine, true) };
+  const air = spare * .55, sky = 2 + air * .35, boardY = 2 + air + head + last + crown - drawn.top * board, squares = boardY + drawn.squares * board, top = boardY + drawn.edge * board + spare - air;
+  const width = Math.min(W, 760), pad = broad ? 12 : lead < 30 ? 6 : 10, x = (W - width) / 2 + pad, w = width - 2 * pad;
+  const logY = top + lead, handY = logY + plate + gap, waitY = handY + (hand ? hand + gap : 0);
+  // Little wood over your scroll: on a tablet your king, clock and power stand beside it. On a phone your king goes and the power has only its disc.
+  const beside = broad && lead < 60, tight = !beside && logY - squares < 48, left = beside ? 116 : 0, right = beside && (power || timed) ? 146 : tight && power ? 52 : 0;
+  const bustY = Math.max(boardY + drawn.letters * board, beside ? logY + plate - 108 : logY - 104), bustH = logY + (beside ? plate : 8) - bustY, listY = Math.min(logY, Math.max(squares + 6, waitY - gap - 230));
+  const log = box(x + left, logY, w - left - right, plate), end = finishBoxes({ x, w, y: waitY, h: act }, line), disc = tight || beside && timed && plate < 78;
+  const mine = { log, hand: hand ? box(x, handY, w, hand) : none, ...end, bust: bustH < 38 ? none : box(x, bustY, 112, bustH),
+    power: !power ? none : disc ? box(x + w - 46, logY + (plate - 46) / 2, 46, 46) : beside ? box(x + w - 140, logY + (timed ? plate - 46 : (plate - 46) / 2), 140, 46) : box(x + w - 140, logY - 48, 140, 46),
+    clock: beside ? box(x + w - 140, logY + (power && !disc ? 0 : (plate - 28) / 2), 84, 28)
+      : tight ? box(x + w - right - 88, Math.max(squares + 2, logY - 25), 84, 23) : box(Math.min(x + 118, x + w - (power ? 230 : 0)), logY - 38, 84, 28) };
+  const table: Table = { top: Math.round(top), stands: false, guide: none, row: broad ? 30 : 28, shut: log.h, open: Math.round(waitY - gap - listY),
+    ...rivalRow({ x, w, y: sky, h: head }, x + (broad ? 116 : head > 54 ? 90 : 86), theirs, head + (broad ? last : 0) + 2), foe: box(broad ? x + 112 : x, sky + head, broad ? w - 112 : w, last),
+    ...mine, list: box(x, listY, w, waitY - gap - listY), first: box(log.x + 6, log.y, log.w - 12, waitY + line + act - log.y), paper: paperBox(log, mine.hand, mine.power, top, waitY - gap, x, w) };
+  return { kind: 'stack', form: tight || H < 760 && !broad || H < 700 ? 'compact' : 'tall', W, H, board, col: w, gap: 0, opp: head, reader: end.wait.h, own: hand || 44, fin: act, railTop: sky, railH: H,
+    boardX: (W - board) / 2, boardY, readerY: waitY, handY: hand ? handY : waitY, actionY: end.end.y, table };
 }
 
-/** `line`: one more row at the top of the reader (the guest keep line, docs/specs/guest-friend-links). The spare space pays first. */
-export function gameLayout(W: number, H: number, setup: Setup, fit = 1, line = 0, hasHistory = true, puzzle = false): GameLayout {
-  if (W < H * 1.25 && !puzzle) return matchStack(W, H, setup, fit, line);
+/** The same two sides beside the board, which has the whole height of the window. */
+function matchRail(W: number, H: number, setup: Setup, fit: number, line: number, timed: boolean, theirs: Setup): GameLayout {
+  const cards = hasCards(setup), power = hasPowers(setup), tall = H >= 640, drawn = fit === 1 ? FLAT : FULL, edge = tall ? 44 : 10;
+  const board = Math.max(floorRail(W, H), Math.min(tall ? 940 : 700, fit === 1 ? (H - 4) / 1.035 : H * (tall ? .97 : 1.07), (W - (tall ? 320 : 244) - edge) / drawn.whole));
+  const side = Math.min(420, W - drawn.whole * board - edge), start = (W - drawn.whole * board - edge / 2 - side) / 2, pad = tall ? 18 : 4, x = start + drawn.whole * board + edge / 2 + pad, w = side - 2 * pad;
+  const boardX = start + (drawn.whole - 1) / 2 * board, boardY = fit === 1 ? Math.min(H - board - 4, (H - .965 * board) / 2) /* heads rise over a flat board */ : Math.max(tall ? H * .016 : 4 - .0625 * board, (H - .94 * board) / 2);
+  const sky = tall ? 18 : 4, head = tall ? 78 : 42, last = tall ? 58 : 38, foot = tall ? 38 : 8, gap = tall ? 10 : 6, act = tall ? 60 : clamp(H * .12, 44, 58), hand = !cards ? 0 : tall ? 124 : clamp(H * .21, 74, 122);
+  const under = sky + head + last, waitY = H - foot - act - line, below = waitY - gap - (hand ? hand + gap : 0), plate = Math.min(tall ? 92 : clamp(H * .17, 62, 88), below - under - 4), logY = below - plate;
+  const tight = logY - 48 < under + 2, right = tight && power ? 52 : 0, top = tall ? logY - 74 : 0, bustY = Math.max(logY - 104, under + 2), bustH = logY + 8 - bustY;
+  // The moves open between his scroll and your king, or in a lower window over your scroll and your cards.
+  const over = logY - 112 - under < 190, listY = over ? Math.min(logY, Math.max(waitY - gap - 250, under + 6)) : under + 8, listEnd = over ? waitY - gap : logY - 112;
+  const log = box(x, logY, w - right, plate), end = finishBoxes({ x, w, y: waitY, h: act }, line);
+  const mine = { log, hand: hand ? box(x, logY + plate + gap, w, hand) : none, ...end, bust: bustH < 38 ? none : box(x, bustY, 112, bustH),
+    power: !power ? none : tight ? box(x + w - 46, logY + (plate - 46) / 2, 46, 46) : box(x + w - 140, logY - 48, 140, 46), clock: tight ? box(x + w - right - 88, logY - 12, 84, 23) : box(Math.min(x + 118, x + w - (power ? 230 : 0)), logY - 38, 84, 28) };
+  const table: Table = { top: Math.round(top), stands: false, guide: none, row: tall ? 32 : 27, shut: log.h, open: Math.round(listEnd - listY),
+    ...rivalRow({ x, w, y: sky, h: head }, x + (tall && w >= 330 ? 100 : tall ? 94 : 86), theirs, head + 2), foe: box(x, sky + head, w, last),
+    ...mine, list: box(x, listY, w, listEnd - listY), first: box(log.x + 6, log.y, log.w - 12, waitY + line + act - log.y), paper: paperBox(log, mine.hand, mine.power, Math.max(top, under), waitY - gap, x, w) };
+  return { kind: 'rail', form: tall ? 'wide' : 'compact', W, H, board, col: w, gap: x - boardX - board, opp: head, reader: end.wait.h, own: hand || 44, fin: act, railTop: 0, railH: H,
+    boardX, boardY, readerY: waitY, handY: hand ? logY + plate + gap : waitY, actionY: end.end.y, table };
+}
+
+/** `line`: one more row at the top of the reader (the guest keep line, docs/specs/guest-friend-links). The spare space pays first.
+ *  `timed`: you have a clock. `theirs`: what the rival has, when a puzzle gives you less. */
+export function gameLayout(W: number, H: number, setup: Setup, fit = 1, line = 0, hasHistory = true, puzzle = false, timed = false, theirs = setup): GameLayout {
+  if (!puzzle) return (W < H * 1.25 ? matchStack : matchRail)(W, H, setup, fit, line, timed, theirs);
   if (W < H * 1.25) {
     const compact = H < 760, form = compact ? 'compact' : 'tall';
     const tight = W <= 340 && H <= 600;
@@ -137,8 +168,7 @@ export function gameLayout(W: number, H: number, setup: Setup, fit = 1, line = 0
     const readerY = railTop + opp + 28;
     const actionY = railTop + railH - fin - 44;
     return { kind: 'rail', form: 'wide', W, H, board, col, gap, opp, reader, own, fin,
-      railTop, railH, boardX, boardY, readerY, handY: actionY - own - 16, actionY,
-      ...!puzzle && { table: matchRail(boardX + board + gap, col, H, setup, line) } };
+      railTop, railH, boardX, boardY, readerY, handY: actionY - own - 16, actionY };
   }
   const opp = 48, reader = 60 + line, own = 90, fin = 48, gap = 22;
   const board = Math.max(8, Math.min(704, H - 16, W - gap - 256));
@@ -150,8 +180,7 @@ export function gameLayout(W: number, H: number, setup: Setup, fit = 1, line = 0
   const handY = boardY + board - fin - 10 - own;
   const actionY = boardY + board - fin;
   return { kind: 'rail', form: 'compact', W, H, board, col, gap, opp, reader, own, fin,
-    railTop: boardY, railH: board, boardX, boardY, readerY, handY, actionY,
-    ...!puzzle && { table: matchRail(boardX + board + gap, col, H, setup, line) } };
+    railTop: boardY, railH: board, boardX, boardY, readerY, handY, actionY };
 }
 
 /** A panel's top and height in the game box: below its control when 220 px fit above the floor, else above it. */

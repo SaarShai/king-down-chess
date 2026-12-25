@@ -10,10 +10,11 @@ import { gameLayout, type Setup } from './layout';
  */
 interface Row { w: number; /** 2: the slim edge of a phone (BoardFit.ts), 1: the full frame. */ fit: 1 | 2; plain: number[]; cards: number[]; /** The board over one panel, without the table of a match. */ panel: number[]; panelCards: number[] }
 const floor = JSON.parse(readFileSync(new URL('./board-floor.json', import.meta.url), 'utf8')) as { heights: number[]; rows: Row[] };
-const smaller = (row: Row, setup: Setup, puzzle: boolean, today: number[]) => floor.heights.flatMap((h, i) => {
-  const { board } = gameLayout(row.w, h, setup, row.fit, 0, true, puzzle);
-  return board >= today[i] - .01 ? [] : [`${row.w}x${h} fit ${row.fit} ${setup}: ${Math.round(board * 10) / 10}, was ${today[i]}`];
-});
+/** Wider than a phone every look had the same board, so there both kinds of edge have the same floor. The line for a guest takes nothing from a match. */
+const smaller = (row: Row, setup: Setup, puzzle: boolean, today: number[]) => floor.heights.flatMap((h, i) => (row.w > 500 ? [1, 2] : [row.fit]).flatMap(fit => (puzzle ? [0] : [0, 22]).flatMap(line => {
+  const { board } = gameLayout(row.w, h, setup, fit, line, true, puzzle);
+  return board >= today[i] - .01 ? [] : [`${row.w}x${h} fit ${fit} line ${line} ${setup}: ${Math.round(board * 10) / 10}, was ${today[i]}`];
+})));
 
 it('knows every width from 320 to 1920 in steps of 20 px or less, and upright, square and wide windows', () => {
   const widths = floor.rows.map(row => row.w);

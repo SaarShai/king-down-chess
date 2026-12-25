@@ -84,8 +84,6 @@
     & > .finish-cast { --diameter: 66px; top: calc(var(--t-log-y) + var(--t-log-h) - 70px); & > div > img { height: 44px; } }
     & .task-goal { font-size: min(1.55rem, 24px); } & .task-paper[data-long] .task-goal { font-size: min(1.05rem, 18px); } & :is(.task-line, .task-words > .trap-why) { font-size: min(.95rem, 16px); line-height: 1.12; }
   }
-  /* Beside the board the log has the height of a whole match: a task needs a small paper, and the steps of the run stand above it. */
-  .play-game[data-log][data-puzzle][data-form=wide] { --t-log-h: 172px !important; & .task-run { left: var(--t-log-x); top: calc(var(--t-log-y) - 44px); width: max-content; height: 36px; } }
   /* A long text (task.ts measures it): smaller letters; then the whole paper for the words, a reason without the goal. */
   .play-game[data-log][data-puzzle]:not(#_#_) .task-paper[data-fit] {
     & :is(.task-line, .task-words > .trap-why) { font-size: 1rem; line-height: 1.14; } & .trap-medal { display: none; }

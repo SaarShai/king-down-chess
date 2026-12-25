@@ -31,7 +31,7 @@ it('shows the board picker at Home and in the game, including the next-match not
   expect(menus).toContain("button('Piece names', { onPress: o.onNames })");
   expect(menus).not.toMatch(/Learn the pieces|Field Guide|Saves and leaves/);
   expect(source('play/texts.ts')).toContain("guide: 'Guide'");
-  expect(source('play/main.ts')).toContain('onGuide: ended ? () => closeMenu(openGameGuide) : undefined');
+  expect(source('play/main.ts')).toContain("onGuide: ended || screen.hasAttribute('data-log') ? () => closeMenu(openGameGuide) : undefined");
   expect(menus).not.toContain('handView');
 });
 
