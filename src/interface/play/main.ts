@@ -1723,8 +1723,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
       const code = draft.position.board[square];
       // A slow press on a marked piece is the capture (or the use of the armed card), not a question about that piece:
       // a hand that cannot be quick could never capture anything.
-      const chosen = draft.chain ? draft.previewMove!.from : selected;
-      if (chosen != null ? draft.targets(chosen).includes(square) : draft.armed && draft.options(square).length) { moveCursor(square); tap(square); }
+      if (aimed(square)) { moveCursor(square); tap(square); }
       else if (code) openGameGuide(cells[square], { kind: 'piece', type: typeOf(code) }, square);
       // An empty square has nothing to read: a slow press there is a move.
       else { moveCursor(square); tap(square); }
@@ -2214,10 +2213,15 @@ function refit() { if (screen.dataset.finale !== 'play') fitResult(); }
 /** The square of the present press, when it is not a legal target. */
 let pressed: number | null = null;
 /** A press became a hold: the piece is lifted and named now, as a tap would do. The Guide still opens on release. */
+/** The square is a target of the chosen piece, or of the armed power or card: a slow press there is the action itself. */
+function aimed(square: number) {
+  const chosen = draft.chain ? draft.previewMove!.from : selected;
+  return chosen != null ? draft.targets(chosen).includes(square) : !!draft.armed && draft.options(square).length > 0;
+}
 function answerHold() {
   const square = pressed, code = square == null ? 0 : draft?.position.board[square];
   if (square == null || !code || draft.length || draft.armed || draft.chain || choice.length || ended || thinking || playingAction || arrangement
-    || fault || saveBlocked() || lockedLine()) return;
+    || fault || saveBlocked() || lockedLine() || aimed(square)) return;
   selected = colorOf(code) === player ? square : null; inspected = square;
   shown = null; notice = ''; pulse('light');
   update(); warmGuide();

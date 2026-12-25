@@ -19,7 +19,7 @@ import { DraftTurn, isDirect } from './turn';
 // The play page's real functions run here with the real event bus, game and draft. A name that a test does not give is
 // a soft stub: it takes any call and does nothing.
 const file = new URL('./main.ts', import.meta.url), source = readFileSync(file, 'utf8');
-const names = ['tap', 'bite', 'stage', 'afterStage', 'showSavedEdit', 'animate', 'skipBoard', 'undo', 'undoOrReplay', 'playReply', 'finish', 'reply', 'passTurn',
+const names = ['answerHold', 'aimed', 'tap', 'bite', 'stage', 'afterStage', 'showSavedEdit', 'animate', 'skipBoard', 'undo', 'undoOrReplay', 'playReply', 'finish', 'reply', 'passTurn',
   'showResult', 'concede', 'puzzleWin', 'endEntry', 'receiveOnline', 'sendOnline'];
 const program = parseSync(file.pathname, source).program.body;
 const functions = program.filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end));
@@ -84,6 +84,18 @@ function match(fen: string, { you = 0 as Color, rules = {} as Partial<Rules>, re
   const turn = async () => { await at.finish(); await vi.waitFor(() => expect(at.thinking).toBe(false)); };
   return { at, game, move, turn, ...heard };
 }
+
+it('keeps the chosen piece while a slow press rests on its target, and reads any other piece', () => {
+  const { at, move } = match('4k3/3q3p/3p4/3A4/8/8/8/4K3 w - - 0 9', { known: { choice: [], saveBlocked: () => false, lockedLine: () => false } });
+  move('d5');
+  at.pressed = square('d7'); at.answerHold();
+  expect([at.selected, at.aimed(square('d7')), at.aimed(square('h7'))]).toEqual([square('d5'), true, false]);
+  move('d7');
+  expect(at.draft.steps[0].move.captures).toEqual([square('d7')]);
+  at.undo();
+  at.selected = square('d5'); at.pressed = square('h7'); at.answerHold();
+  expect([at.selected, at.inspected]).toEqual([null, square('h7')]);
+});
 
 it('selects the piece tapped while the Bot thinks, using only the new position', async () => {
   const { at, move, turn } = match('7k/8/8/8/6p1/8/P6P/K7 w - - 0 9', { replies: ['g4-g3'] });
