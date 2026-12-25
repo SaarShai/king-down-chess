@@ -546,6 +546,7 @@
   @media (max-width: 575px) and (max-height: 759px) and (orientation: portrait) {
     .match-replay { padding-block: 8px 3px; }
     .match-replay-head { padding-bottom: 4px; }
+    .match-replay .crown-watch { top: 8px; }
     .match-replay .match-verdict { margin-block: 0; }
     .match-replay .match-slider { margin-block: -4px; }
   }
