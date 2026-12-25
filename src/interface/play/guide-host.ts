@@ -61,10 +61,10 @@ function pocketGuide(id: string | undefined, { match, custom }: GuideOptions = {
 const lost = (link: HTMLLinkElement) => { try { return !link.sheet?.cssRules.length; } catch { return true; } };
 /**
  * The build's loader asks for a style file one time only. If the line was lost then, "Try again" opened a Guide without its style.
- * So a style file that failed is asked for again first, in its old place.
+ * So its style file (`page-*.css` in the build) is asked for again first, in its old place. Any other lost file is no reason to keep the Guide shut.
  */
 async function guideFile() {
-  await Promise.all([...document.querySelectorAll<HTMLLinkElement>('head > link[rel=stylesheet]')].filter(lost).map(link => new Promise<void>((done, failed) => {
+  await Promise.all([...document.querySelectorAll<HTMLLinkElement>('head > link[rel=stylesheet][href*="/page-"]')].filter(lost).map(link => new Promise<void>((done, failed) => {
     const again = link.cloneNode() as HTMLLinkElement;
     again.onload = () => { link.remove(); done(); }; again.onerror = () => { again.remove(); failed(new Error('No style')); };
     link.after(again);
