@@ -24,6 +24,18 @@ it.each([false, true])('plays on the flat Pixel board when the code of the Paint
   board.dispose(); vi.doMock('./painted-board', () => ({ mountPaintedBoard: engines.painted })); vi.resetModules();
 });
 
+it('plays on the flat Pixel board when the line holds the code of the Painted board for ever', async () => {
+  vi.useFakeTimers(); const flat = renderer(); engines.flat.mockReturnValue(flat);
+  vi.doMock('./painted-board', () => new Promise(() => {})); vi.resetModules();
+  try {
+    const { mountBoard } = await import('./board-api'), board = mountBoard(host(), undefined, { engine: 'painted' });
+    board.setPosition(startPosition());
+    await vi.advanceTimersByTimeAsync(7900); expect(engines.flat).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200); await board.ready(); expect(flat.setPosition).toHaveBeenCalledOnce();
+    board.dispose();
+  } finally { vi.useRealTimers(); vi.doMock('./painted-board', () => ({ mountPaintedBoard: engines.painted })); vi.resetModules(); }
+});
+
 it('starts Pixel directly on its flat board when the browser has no WebGL2 API', async () => {
   vi.stubGlobal('WebGL2RenderingContext', undefined);
   const flat = renderer(), node = host();
