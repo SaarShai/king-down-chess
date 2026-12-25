@@ -4,6 +4,7 @@ Status: ready-for-human
 
 The [owner's decision of 2026-12-23](../daily-puzzles/issues/01-three-puzzle-daily.md) updated the calendar and save rules after Season 1.
 The implementation notes below describe the 2 December pack change.
+Since [25 December 2026](../../gameplay/DECISIONS.md#kd-2026-12-25-no-lives) a wrong move costs no heart.
 
 ## Goal
 
