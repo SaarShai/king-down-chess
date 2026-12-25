@@ -78,7 +78,9 @@ export function boardGuide(dialog: HTMLDialogElement, view: Index) {
       if (key.hidden) continue;
       if (target.classList.contains('play-power') && !types.includes('power')) types.push('power');
       if (target.classList.contains('play-card') && !types.includes('card')) types.push('card');
-      place(key, rect, target.classList.contains('play-power') ? -8 : 0); // its frame stands clear of the first and last letter of the name
+      // The frame of a power stands clear of its name. Below your own there is only the room above the cards.
+      const under = cards?.height && target.closest('.play-own') ? Math.max(-6, Math.min(0, rect.bottom + 1 - cards.top)) : 0;
+      if (target.classList.contains('play-power')) place(key, rect, -8, under); else place(key, rect);
     }
     const last = types.pop();
     detail.textContent = 'Select a ' + (types.length ? types.join(', ') + ' or ' : '') + last + '.';
