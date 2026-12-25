@@ -35,31 +35,16 @@
   overflow: auto; pointer-events: auto; touch-action: pan-y; display: flex; gap: 14px; color: var(--parchment); align-items: safe center;
   font: 700 clamp(1rem,4.7vw,1.27rem)/1.18 var(--font-reading); text-wrap: pretty;
 }
-.trap-medal {
-  box-sizing: border-box; flex: none; display: grid; place-items: center;
-  width: clamp(36px, calc(var(--reader) * .56), 56px); aspect-ratio: 1; border-radius: 50%;
-  background: radial-gradient(#a52b1d,#461921 78%); border: 1px solid #ffa273;
-  box-shadow: inset 0 0 0 3px #301821, 0 0 13px #ff450045;
-}
-.trap-medal svg { width: 65%; height: auto; }
-.trap-medal path { transform-origin: center; transform-box: fill-box; }
 .trap-why b { color: #ffb28d; }
 @media (max-width: 370px) {
   :root .play-game[data-puzzle=daily][data-trap] .play-reader .trap-why { gap: 9px; padding-inline: 2px; }
   :root .play-game[data-puzzle=daily][data-trap][data-form=compact] .play-reader .trap-why[data-long] {
     font-size: .95rem; line-height: 1.1; padding-block: 0; text-wrap: wrap;
   }
-  .play-game[data-form=compact]:has(.play-own :is(.play-hand,.play-power)) .trap-why[data-long] .trap-medal { display: none; }
-}
-.play-game:is([data-trap=reverse],[data-trap=retry]) .trap-medal {
-  color: #acf9e4; background: radial-gradient(#226f70,#0e393c); border-color: #8ce4d8;
-  box-shadow: inset 0 0 0 3px #05262b, 0 0 10px #1aeed833;
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduce]) .play-game:not([data-symbols]) {
     &[data-trap=aim] .trap-route { animation: trap-aim 220ms ease-out both; }
-    &[data-trap=reverse] .trap-medal svg { animation: trap-back 320ms ease-out; }
   }
 }
 @keyframes trap-aim { from { opacity: .3; } }
-@keyframes trap-back { from { transform: rotate(260deg); } }

@@ -44,7 +44,6 @@
   & .first-aim { filter: none; }
   & .trap-ray { filter: none; }
   & .trap-ray :is(path, polygon) { shape-rendering: crispEdges; }
-  & .trap-medal { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
   & .first-light { background: none; border: var(--u) solid var(--p-gold); }
   & .first-glint { background: none; }
 

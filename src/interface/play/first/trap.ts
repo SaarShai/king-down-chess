@@ -1,7 +1,6 @@
 import type { Move } from '../../board-api';
 import { targetOf } from '../turn';
 import { sqName } from '../../../rules/engine';
-import { mark } from '../insignia';
 import { fitPaper } from '../task';
 import { stillRect } from '../board-cursor';
 import { followCrop } from './crop';
@@ -26,16 +25,12 @@ function reason(line: string, move?: Move) {
   return text;
 }
 
-/** The sentence about a mistake, in the place of the prompt. Its round mark says that the move goes back. */
+/** The sentence about a mistake, in the place of the prompt. */
 export function trapLabel(why: string, move?: Move) {
   const label = document.createElement('div');
   label.className = 'trap-why play-toast';
   label.toggleAttribute('data-long', why.length > 60);
-  const icon = document.createElement('div');
-  icon.className = 'trap-medal';
-  icon.setAttribute('aria-hidden', 'true');
-  icon.append(mark('undo'));
-  label.append(icon, reason(why, move));
+  label.append(reason(why, move));
   return label;
 }
 
