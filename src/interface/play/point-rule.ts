@@ -60,6 +60,8 @@ export function pointRule(host: HTMLElement, grid: HTMLElement, describe: (targe
   host.addEventListener('pointerleave', clear);
   host.addEventListener('pointerdown', clear, true);
   host.addEventListener('focusin', event => {
+    // The page itself puts the focus on the board when a match opens. The note then hid the first words of the match.
+    if (!host.contains(event.relatedTarget as Node | null)) return;
     if (!(event.target instanceof HTMLElement) || !document.documentElement.hasAttribute('data-keys') || !event.target.matches(':focus-visible')) return;
     const cell = event.target.closest<HTMLElement>('.play-square');
     point(cell ? Number(cell.dataset.square) : control(event.target));

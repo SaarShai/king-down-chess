@@ -62,6 +62,8 @@ function play(options: Entrance | Whole) {
   const start = performance.now(), duration = (whole ? 4900 : 2950) * speed;
   const listen = { signal, capture: true };
   function skip(e: Event) {
+    // An arrow or Tab also does its own work, as a tap does: the first key on the board is not lost.
+    if ('key' in e && /^(?:Arrow|Tab)/.test(String(e.key))) { close(true); return; }
     e.stopImmediatePropagation();
     e.preventDefault();
     // A click with no detail came from a key or a screen reader.
