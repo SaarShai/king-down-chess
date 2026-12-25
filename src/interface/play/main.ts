@@ -818,6 +818,7 @@ function receiveOnline(state: PeopleState) {
     root.replaceChildren(page); title.focus({ preventScroll: true }); return;
   }
   if (state.view && (state.phase === 'waiting' || state.phase === 'setup' && !arrangement) && !board) {
+    boardMisses = 0; // Tries on a dead line before the game starts do not count for its board.
     // A poll must not dismiss a confirmation or the manual copy field while the invitation is unchanged.
     if (state.phase === 'waiting' && previous?.phase === 'waiting' && previous.view?.game_id === state.view.game_id
       && previous.view.invite_id === state.view.invite_id && previous.connection === state.connection
