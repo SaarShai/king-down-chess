@@ -745,7 +745,8 @@ try {
     await page.goto(`${origin}${link}`);
     if (link === '/') await page.getByRole('button', { name: 'Daily Puzzles', exact: true }).click();
     await page.getByRole('button', { name: 'Start', exact: true }).click();
-    await page.locator('.kd-daily-hud').waitFor();
+    await page.locator('.kd-daily-hud').waitFor({ state: 'attached' });
+    assert.equal(await page.locator('.kd-daily-hud').isVisible(), false, 'the strip does not lie over Home while the board loads');
     assert.ok(held > 0, 'the check holds at least one board chunk');
     assert.notEqual(await page.evaluate(() => document.body.dataset.page), 'game', 'the board waits for its code');
     assert.equal(await page.locator('.kd-daily-hud button, .kd-gauntlet-leave').count(), 0, 'the strip has no way out of its own in the load');

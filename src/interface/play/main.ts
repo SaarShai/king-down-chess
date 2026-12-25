@@ -30,7 +30,7 @@ import { watchMatch } from '../motion/match';
 import { meeting, type Meeting } from '../motion/meet';
 import { off, pixel } from '../motion/play';
 import { POSE, TIMES } from '../motion/times';
-import { facing, opens } from '../motion/versus';
+import { facing, GLANCE, opens, seenBefore } from '../motion/versus';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
 import { turnPage, turnRows } from './turn-page';
@@ -396,7 +396,7 @@ function stopCoach() { botThinks = false; coach?.stop(); coach = null; }
 let endResult: (() => void) | undefined, endReply: (() => void) | null = null, starting = 0, endVersus: (() => void) | null = null, endArrival: (() => void) | null = null;
 let endCardFlight = () => {}, checkFrame: Effect | undefined, checkPulse: { square: number; threats: PlainMarks['threats']; progress: number } | null = null, mateHold: Effect | undefined;
 let playedMs = 0, enteredAt: number | undefined;
-let lastActions: MarkAction[] = [], playingAction: (MarkAction & { landed?: Position; again?: boolean }) | null = null, markFocus: number | undefined, nextMarksAt = 0;
+let lastActions: MarkAction[] = [], playingAction: (MarkAction & { landed?: Position; hits?: number; again?: boolean }) | null = null, markFocus: number | undefined, nextMarksAt = 0;
 // The last input was a key: only keyboard focus on a square gives the candidate sentence (reading decision 22).
 let keyed = false;
 document.addEventListener('keydown', () => {
@@ -1896,6 +1896,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
         const victim = playingAction?.before.board[square], move = playingAction?.move;
         if (!victim || !move) return false;
         if (!playingAction!.again) drama.contact(playingAction!, square, animated);
+        playingAction!.hits = (playingAction!.hits ?? 0) + 1;
+        if (!draft.length) scroll?.update(); // the line of the rival's capture comes with the blow
         if (!sceneSound) cue('impact');
         if (animated) {
           shake(seatRings[colorOf(victim) === player ? 0 : 1], { amplitude: 4, ms: 260 }); pulse('medium');
@@ -2023,7 +2025,7 @@ function retryFault() {
   skinUrl = `${SKIN}?retry=${generation}`; // WebKit keeps a failed image in its memory cache.
   fault = null; endEntry(); board?.dispose(); board = undefined; void start({ game, draft, level: ownLevel(), player });
 }
-/** Calm Versus starts the game at 1800 ms or when the player skips it. */
+/** Calm Versus starts the game at 1800 ms or when the player skips it. After the first rematch of a visit it is only a glance. */
 function versusCard(loaded: Promise<unknown>): Promise<void> {
   const card = el('section', 'play-versus'), stage = el('div', 'vs-stage');
   const skip = button('Skip Versus', { onPress: () => leave(true) });
@@ -2092,7 +2094,11 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
     schedule(start, () => draw(ms, t => { node.style.opacity = String(t); node.style.transform = transform(t); }, curve));
   };
   if (reducedMotion()) { clear(); return loaded.then(() => {}, () => {}); }
-  const turned = facing(card, [you, rival], crowns, word, player, [k0?.king ?? '', k1?.king ?? '']);
+  const names = [k0?.king ?? '', k1?.king ?? ''], brief = seenBefore(player, names), turned = facing(card, [you, rival], crowns, word, player, names, brief);
+  if (brief) {
+    board!.setMotion('off'); setMotion(); // the board has turned to your new side already: the match opens on a board that stands
+    schedule(GLANCE, () => leave(false));
+  } else {
   if (!turned) {
   show(you, 0, 280, t => `translateX(${-40 * (1 - t)}px)`);
   show(rival, 90, 280, t => `translateX(${40 * (1 - t)}px)`);
@@ -2106,6 +2112,7 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
   schedule(370, () => { cue('knock', { pitch: .8, volume: .6 }); pulse('medium'); });
   schedule(570, () => { cue('impact', { volume: .6 }); cue('clink', { volume: .6 }); pulse('heavy'); });
   schedule(1440, () => leave(false));
+  }
   return Promise.all([wait, loaded.catch(() => {})]).then(() => {});
 }
 
@@ -2486,7 +2493,7 @@ function animate(before: Position, move: Move, after: Position, marksInUpdate = 
   const checkCue = turned ? (draft.length || replies().length ? finalCheckCue : drawCheckIn)
     : !move.pass && newCheck(before, after) ? drawCheckIn : undefined;
   // The marks follow the landed move: a check that ends or starts shows at the landing.
-  const done = board.play(move, after, () => { action.landed = after; checkCue?.(after); drawMarks(); if (playingAction === action) castBeat(move, before); }, dropped.has(move)).catch(error => { refuse(String(error)); }).finally(() => {
+  const done = board.play(move, after, () => { action.landed = after; scroll?.update(); checkCue?.(after); drawMarks(); if (playingAction === action) castBeat(move, before); }, dropped.has(move)).catch(error => { refuse(String(error)); }).finally(() => {
     if (playingAction === action) {
       playingAction = null;
 
@@ -2537,7 +2544,7 @@ function playReply(steps: readonly ReplayStep[], view: Board, live = false) {
   return boardReplay.play(steps, view, game.context, () => own === generation && board === view,
     () => { playingAction = null; view.setPosition(draft.position, game.context); screen.dataset.replaying = 'false'; drawMarks(); },
     (pos, step) => { if (step) casting?.cancel(); playingAction = step ? { before: pos, move: step.move, again: !live } : null; drawMarks(); },
-    step => { if (playingAction) playingAction.landed = step.after; if (live && newCheck(step.before, step.after)) drawCheckIn(step.after); drawMarks(); if (playingAction?.move === step.move && pieceView !== 'symbols') castBeat(step.move, step.before); })
+    step => { if (playingAction) playingAction.landed = step.after; if (live) scroll?.update(); if (live && newCheck(step.before, step.after)) drawCheckIn(step.after); drawMarks(); if (playingAction?.move === step.move && pieceView !== 'symbols') castBeat(step.move, step.before); })
     .catch(error => refuse(String(error)));
 }
 /** A card's finale where it changed the board, for both players (cast.ts); none on a hidden page or after the game end. */
@@ -2749,7 +2756,7 @@ async function reply() {
     // The status changes when the board has shown the reply, not before (fault C2). A board tap ends both at once.
     endReply = () => {
       endReply = null; if (own !== generation) return;
-      thinking = false; acting = ''; notice = ''; draft = new DraftTurn(game); replySteps = lastReplySteps(game, cpu());
+      thinking = false; acting = ''; notice = ''; playingAction = null; draft = new DraftTurn(game); replySteps = lastReplySteps(game, cpu());
       if (game.status !== 'playing') { showResult(deadline); return; }
       // A tap during the search chooses a piece, never a move. The new draft supplies its legal targets.
       if (inspected != null && colorOf(game.pos.board[inspected]) === player) selected = inspected;
@@ -2995,14 +3002,15 @@ function drawCheckIn(pos: Position) {
   });
 }
 /**
- * The checkmate hold: the threat lines stand and the mated king takes one beat, then `then` runs (600 ms; reduced
- * motion: a plain 300 ms pause). A timer, not the effect clock, ends it: it also ends on a hidden page.
+ * The checkmate hold: the threat lines stand and the mated king takes one beat, then `then` runs. The lines need 280 ms
+ * to be seen; a player who saw them before End turn (`heardCheck`) waits half of that. Paper's film has its own clock
+ * (600 ms), and reduced motion a plain 300 ms pause. A timer, not the effect clock, ends it: it also ends on a hidden page.
  */
 function holdMate(square: number, then: () => void, tracking = false, heardCheck = false): Effect {
   const reduce = reducedMotion(), beat = reduce || tracking ? undefined : closeIn(cells[square].getBoundingClientRect());
   if (!reduce && !heardCheck) cue('check', { volume: .37 });
   const end = () => { clearTimeout(timer); beat?.cancel(); if (mateHold === hold) mateHold = undefined; };
-  const timer = setTimeout(() => hold.finish(), reduce ? 300 : 600);
+  const timer = setTimeout(() => hold.finish(), reduce ? 300 : tracking ? 600 : heardCheck ? 140 : 280);
   const hold: Effect = mateHold = { cancel: end, finish: () => { end(); then(); } };
   return hold;
 }
@@ -4067,11 +4075,15 @@ function closeFloating(focus = true) {
   update();
   if (focus && target?.isConnected) target.focus({ preventScroll: true });
 }
-/** The turns of the match for the scroll, the newest first. A free card and the move after it are one turn. */
+/** The turns of the match for the scroll, the newest first. A free card and the move after it are one turn. The game has the
+ * rival's action before the board plays it: its line waits for the last blow, or for the landing of a move without one. */
 function scrollTurns(): ScrollTurn[] {
-  const { history } = game, turns: ScrollTurn[] = [];
+  const { history } = game, turns: ScrollTurn[] = [], plays = playingAction;
+  const at = plays && !plays.again ? history.findIndex(step => step.move === plays.move) : -1;
+  const shown = at < 0 ? history.length : plays!.landed || (plays!.hits ?? 0) >= (plays!.move.captures.length || 1) ? at + 1 : at;
   let parts: ScrollTurn | undefined;
   history.forEach(({ pos, move }, i) => {
+    if (i >= shown) return;
     const after = history[i + 1]?.pos ?? game.pos, side = pos.turn as Color;
     if (!move.pass) {
       const words = moveWords(pos, move), actor = pos.board[move.from] || (move.drop ? piece(move.drop, side) : pos.board[move.to]);
@@ -4079,7 +4091,7 @@ function scrollTurns(): ScrollTurn[] {
       parts = parts ? { ...parts, code: actor || parts.code, words: `${parts.words}, ${words}` }
         : { step: 0, own: side === player, who: side === player ? text.you : onlineActive ? 'Opponent' : rivalName(), code: actor || piece(K, side), words };
     }
-    if (!parts || after.turn === side && i + 1 < history.length) return;
+    if (!parts || after.turn === side && i + 1 < shown) return;
     const mate = i + 1 === history.length && game.status === 'checkmate';
     turns.unshift({ ...parts, words: gameWords(parts.words), step: i + 1, check: mate ? 'checkmate' : stateMarks(game.context, after).check != null ? 'check' : '' });
     parts = undefined;

@@ -748,7 +748,8 @@ try {
     await page.route(/\/assets\/board-api-[^/]*\.js$/, async route => { held++; await gate; await route.continue(); });
     await page.goto(`${origin}/?learn=1`);
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await page.locator('.kd-learn-hud').waitFor();
+    await page.locator('.kd-learn-hud').waitFor({ state: 'attached' });
+    assert.equal(await page.locator('.kd-learn-hud').isVisible(), false, 'the strip does not lie over Home while the board loads');
     await page.waitForFunction(() => performance.getEntriesByType('resource').length > 0);
     assert.ok(held > 0, 'the check holds at least one board chunk');
     assert.notEqual(await page.evaluate(() => document.body.dataset.page), 'game', 'the board waits for its code');
