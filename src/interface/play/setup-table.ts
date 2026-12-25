@@ -11,6 +11,7 @@ import { nameSheet, signInSheet } from '../people/screens/sign-in';
 import type { PeopleSheet } from '../people/screens/sheet';
 import { ObsoleteAction } from '../people/server';
 import { cardSummary, homeText, type Art } from './home';
+import { theirPower } from './home-setup';
 import { levelPill } from './level-pill';
 import './oak/rivals.css';
 import { ms } from './motion';
@@ -594,6 +595,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     }
     const note = el('p', 'panel-note power-rule');
     const rules = previewRules(draft.game.context.rules);
+    // The king of the other side: his power, told from your side.
+    const says = (power: PowerName) => sentence(own ? powerText(power, rules) : theirPower(powerText(power, rules)));
     const explain = (option: KingChoice | null) => {
       if (!option) {
         note.textContent = 'Choose a king and one power.';
@@ -602,7 +605,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       const count = usesAllowed(option.power, rules);
       // No Always on tag and no dot: a power with uses names them in brackets (lead, 24 December).
       const lead = el('strong', '', POWER_NAME[option.power] + (!count ? '' : count === 1 ? ' (once per game)' : ` (${count} uses)`));
-      note.replaceChildren(lead, sentence(powerText(option.power, rules)));
+      note.replaceChildren(lead, says(option.power));
     };
     const restore = () => explain(on ? chosen : null);
     note.setAttribute('role', 'status');
@@ -631,7 +634,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
         choose.setAttribute('aria-label', name + ' · ' + POWER_NAME[power]);
         choose.setAttribute('aria-pressed', String(on && picked && chosen!.power === power));
         choose.prepend(emblem(power));
-        choose.setAttribute('aria-description', sentence(powerText(power, rules)));
+        choose.setAttribute('aria-description', says(power));
         choose.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') explain(option); });
         choose.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse') restore(); });
         choose.addEventListener('focus', () => explain(option));

@@ -17,7 +17,7 @@ export const cardName = (card: CardName): string => RELEASED_CARDS.find(entry =>
 /** A free card and a copy name their cost. A card that uses the turn says nothing. */
 export const cardCost = (card: CardName, r: Rules = DEFAULT_RULES): string =>
   card === 'MirrorB' || card === 'Mirror' ? 'Same cost as the copied card'
-  : r.markFree && ['Freeze', 'IceWall', 'Firewall', 'Rescue'].includes(card) || card === 'GrowthB' ? 'Free, then move' : '';
+  : r.markFree && ['Freeze', 'IceWall', 'Firewall', 'Rescue'].includes(card) || card === 'GrowthB' ? 'Free' : '';
 
 /**
  * One line per power, as a player reads it, under the rules in force (the balance-lab readings of
