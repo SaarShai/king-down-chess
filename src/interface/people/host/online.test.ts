@@ -93,7 +93,8 @@ it('describes the actual pending request without reporting an unconfirmed result
   expect(personTurn({ ...claim, phase: 'checking' })).toBe('Checking the result…');
   expect(personTurn({ ...claim, phase: 'checking', connection: 'offline' })).toBe('You are offline. The result is not confirmed.');
   expect(personTurn({ ...claim, phase: 'checking', connection: 'auth' })).toBe('Sign in to check the result.');
-  expect(personTurn({ ...claim, request: 'draw', claim: null })).toBe('Sending your draw decision…');
+  expect(personTurn({ ...claim, request: 'draw', claim: null })).toBe('Sending your offer…');
+  expect(personTurn({ ...claim, request: 'draw', claim: null, draw: 'theirs' })).toBe('Sending your answer…');
 });
 
 it('a reload restores only this account and revision of the unsent turn', async () => {

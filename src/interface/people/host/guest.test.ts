@@ -7,6 +7,8 @@ import { onlineClient, SEAT_HEADER } from '../../../online/client';
 import { draftKey, onlineOptions, type HostOptions } from './index';
 import { guestSeats, SEAT_STORE } from '../guest-seat';
 import { guestRecovery } from '../guest';
+import { GUEST_GAMES } from '../guest-games';
+import { personGame } from './games';
 import { receiptKey, receiptOf } from '../receipt';
 
 type Call = { method: string; path: string; url: string; auth: string | null; seat: string | null };
@@ -86,9 +88,9 @@ async function setup(extra: Partial<HostOptions> = {}) {
   return { created, link, server, calls, get joinAttempts() { return attempts; }, refused, control, storage, tab, opened, options, onlineHost, alice, signIn };
 }
 
-it('Play now: the key is stored before the join; the guest plays with only the seat header; Home data stays as signed out', async () => {
+it('Play now: the key is stored before the join; the guest plays with only the seat header; Home shows the match and stays signed out', async () => {
   const t = await setup(), host = t.onlineHost(t.options);
-  const signedOutHome = { views: host.views, invites: host.incomingInvites, updates: host.inviteUpdates, signedIn: host.signedIn, user: host.user, me: host.host.me(), userId: host.userId };
+  const signedOutHome = { invites: host.incomingInvites, updates: host.inviteUpdates, signedIn: host.signedIn, user: host.user, me: host.host.me(), userId: host.userId };
   expect(await host.host.guest!.enabled()).toBe(true);
   await host.host.guest!.join({ token: t.link.token });
   const record = JSON.parse(t.storage.getItem(SEAT_STORE)!);
@@ -114,9 +116,101 @@ it('Play now: the key is stored before the join; the guest plays with only the s
   expect(seatCalls.some(call => call.path.endsWith('/commands'))).toBe(true);
   expect(t.calls.every(call => !(call.seat && call.auth))).toBe(true);
   expect(t.calls.every(call => !call.url.includes(record.key))).toBe(true);
-  // Home reads these: a guest game changes none of them (no session, no views), so Home renders the same markup.
-  expect({ views: host.views, invites: host.incomingInvites, updates: host.inviteUpdates, signedIn: host.signedIn, user: host.user, me: host.host.me(), userId: host.userId }).toEqual(signedOutHome);
-  expect(host.views).toEqual([]);
+  // Home reads these: a guest game gives no session and no invites, only its own row.
+  expect({ invites: host.incomingInvites, updates: host.inviteUpdates, signedIn: host.signedIn, user: host.user, me: host.host.me(), userId: host.userId }).toEqual(signedOutHome);
+  expect(host.views.map(view => view.game_id)).toEqual([t.created.game_id]);
+  host.stopGame();
+});
+
+/** The browser closes and opens again at the plain address: a new page with the same storage. */
+async function comeBack(t: Awaited<ReturnType<typeof setup>>) {
+  const changed = vi.fn(), host = t.onlineHost({ ...t.options, changed });
+  await host.init();
+  return { host, changed, rows: () => host.views.map(personGame) };
+}
+async function playedAsGuest() {
+  const t = await setup(), host = t.onlineHost(t.options), id = t.created.game_id;
+  await host.host.guest!.join({ token: t.link.token });
+  await host.open(id, () => {}); await t.alice.open(id);
+  t.alice.stage(t.alice.state().draft!.at(12, 28)[0]); expect(await t.alice.send()).toBe(true);
+  await host.controller!.refresh();
+  return { t, host, id };
+}
+const row = { name: 'alice', state: 'playing' };
+
+it('a guest who closed the browser finds the match on Home, at the own turn and at the friend\'s turn', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  const mine = await comeBack(t);
+  // The last known row stands before the server answers, with its small board.
+  expect(mine.rows()).toMatchObject([{ ...row, id, mine: true, status: 'Your turn' }]);
+  expect(mine.rows()[0].preview).not.toBeNull(); expect(mine.changed).toHaveBeenCalled();
+  expect(mine.host.signedIn).toBe(false);
+  // The row opens the match with the seat of this browser.
+  await mine.host.open(id, () => {});
+  expect(mine.host.guestGame).toBe(id);
+  mine.host.controller!.stage(mine.host.controller!.state().draft!.at(52, 36)[0]);
+  expect(await mine.host.controller!.send()).toBe(true);
+  mine.host.stopGame();
+  const theirs = await comeBack(t);
+  expect(theirs.rows()).toMatchObject([{ ...row, id, mine: false, status: 'Their turn' }]);
+  // The friend moves while Home is open: the next look shows the turn, and an unchanged look draws nothing.
+  await theirs.host.refresh(); theirs.changed.mockClear();
+  await theirs.host.pollHome(); expect(theirs.changed).not.toHaveBeenCalled();
+  await t.alice.refresh(); t.alice.stage(t.alice.state().draft!.at(11, 27)[0]); expect(await t.alice.send()).toBe(true);
+  await theirs.host.pollHome();
+  expect(theirs.changed).toHaveBeenCalledTimes(1); expect(theirs.rows()).toMatchObject([{ id, mine: true, status: 'Your turn' }]);
+});
+
+it('a seat from before this row existed finds its match through the server', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame(); t.storage.removeItem(GUEST_GAMES);
+  const back = await comeBack(t);
+  await back.host.refresh();
+  expect(back.rows()).toMatchObject([{ ...row, id, mine: true }]); expect(back.changed).toHaveBeenCalled();
+});
+
+it.each(['offline', 'fault', 'hardStop'] as const)('a read that fails (%s) keeps the last known row of a guest', async kind => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  if (kind === 'offline') t.server.offline = true; else t.control[kind] = true;
+  const back = await comeBack(t);
+  await back.host.refresh(); await back.host.pollHome();
+  expect(back.rows()).toMatchObject([{ ...row, id, mine: true }]);
+  expect(back.host.guestSeat).toBe(true);
+});
+
+it('a match that ended while the guest was away shows its result for a day', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame(); expect(await t.alice.resign()).toBe(true);
+  const back = await comeBack(t);
+  await back.host.refresh();
+  expect(back.rows()).toMatchObject([{ id, state: 'finished', mine: false, status: 'You win' }]);
+  vi.useFakeTimers({ now: Date.now() + 86_400_001, toFake: ['Date'] });
+  try {
+    expect(back.rows()).toEqual([]);
+    // The server still lists it; it does not come back.
+    await back.host.refresh(); expect(back.rows()).toEqual([]);
+  } finally { vi.useRealTimers(); }
+});
+
+it('a seat that an account took over leaves Home, here and in a browser that comes back later', async () => {
+  const { t, host, id } = await playedAsGuest();
+  const key = JSON.parse(t.storage.getItem(SEAT_STORE)!).key;
+  host.stopGame();
+  // Taken over from another device: this browser hears it at its next look.
+  t.refused.add(key);
+  const back = await comeBack(t);
+  await back.host.refresh();
+  expect(back.rows()).toEqual([]); expect(back.host.guestSeat).toBe(false); expect(back.host.seatLost(id)).toBe(true);
+  expect(t.storage.getItem(GUEST_GAMES)).toBeNull(); expect(back.changed).toHaveBeenCalled();
+});
+
+it('a claim in this browser takes the guest\'s row away: the account has the match', async () => {
+  const { t, host } = await playedAsGuest();
+  await t.signIn(host);
+  expect((await host.claimSeat()).ok).toBe(true);
+  expect(t.storage.getItem(GUEST_GAMES)).toBeNull();
   host.stopGame();
 });
 

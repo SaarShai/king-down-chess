@@ -136,7 +136,7 @@ import { afterSheets, SHEETS, STAYS } from './link-hold';
 import { createTryPieceDraft, isTryScene, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { createCoachHost, whatIfLine, type CoachHost } from './what-if';
 import { allowedAvatarUrl } from '../../account/public-config';
-import { AUTH_KEY, SIGN_IN_FLOW_KEY, hasSignInCallback } from '../../account/session';
+import { AUTH_KEY, SEAT_STORE, SIGN_IN_FLOW_KEY, hasSignInCallback } from '../../account/session';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
 import type { OnlineHost } from '../people/host/index';
 import { ObsoleteAction } from '../people/server';
@@ -1060,7 +1060,7 @@ function onlineActions(state: PeopleState): HTMLElement {
   }
   else if (state.draw === 'theirs' && state.phase !== 'staged') {
     block.dataset.draw = '';
-    const accept = button('Accept draw', { onPress: () => onlineDecision('draw', accept, state) });
+    const accept = button('Accept draw', { kind: 'main', onPress: () => onlineDecision('draw', accept, state) });
     const keep = button('Decline draw', { onPress: () => { void people!.controller!.answerDraw(false); } });
     block.append(accept, keep);
   }
@@ -3787,7 +3787,8 @@ function renderReader(actions?: HTMLElement, looking?: number) {
 function fitNarrator() {
   const view = detail.querySelector('.play-narrator');
   if (view && !nodes.art.isConnected && nodes.art.getAttribute('src')) view.prepend(nodes.art);
-  if (view && nodes.art.isConnected && detail.scrollHeight > detail.clientHeight) nodes.art.remove();
+  // On the scroll the figure has its own column (oak/say.css): it never goes because its picture came late.
+  if (view && !onTable() && nodes.art.isConnected && detail.scrollHeight > detail.clientHeight) nodes.art.remove();
 }
 /** The first act of Learn has a puzzle to solve. Only a saved run loads the campaign, and the card then draws again if the act is solved. */
 let firstActOpen = true;
@@ -5514,7 +5515,7 @@ const tried = tryDraftFromSearch(location.search, { options });
 // The address keeps it, so a reload opens the scene again, in the same history entry.
 // The cover of the link (next.html) goes when the scene stands, or says that it cannot.
 if (tried) openTry(tried, sceneReload).finally(() => (globalThis as { kdCover?: { settle(): void } | null }).kdCover?.settle());
-homePoll = runPoll(() => document.body.dataset.page === 'home' && shell.route.place === 'play' && people?.signedIn
+homePoll = runPoll(() => document.body.dataset.page === 'home' && shell.route.place === 'play' && (people?.signedIn || people?.guestSeat && people.views.length)
   ? { view: people.views.find(view => view.status === 'playing' || view.status === 'waiting' || view.status === 'setup') ?? 'waiting for a join',
       read: () => people!.pollHome(), fastStart: true, maxMs: Date.now() - enteredHomeAt < 60_000 ? 3000 : 15_000 }
   : undefined);
@@ -5525,9 +5526,9 @@ function warmAfterHome() {
   // The Pixel sheet comes as soon as the code is in, also after a press: a board that waits for it shows stand-ins.
   code.then(() => { warmPixelSheet(); return boardAsked ? firstBoard : undefined; }).then(() => warmFigures(next.game), () => {});
   // A stranger's account code waits for the board code, and after a press for the first board: the first minute's line
-  // belongs to the board (board-first.ts). A stored session, a sign-in on its way back or blocked storage loads it at once.
+  // belongs to the board (board-first.ts). A stored session, a guest's seat, a sign-in on its way back or blocked storage loads it at once.
   let returning = true;
-  try { returning = hasSignInCallback(location.href) || localStorage.getItem(AUTH_KEY) !== null || sessionStorage.getItem(SIGN_IN_FLOW_KEY) !== null; } catch { /* Blocked storage. */ }
+  try { returning = hasSignInCallback(location.href) || localStorage.getItem(AUTH_KEY) !== null || localStorage.getItem(SEAT_STORE) !== null || sessionStorage.getItem(SIGN_IN_FLOW_KEY) !== null; } catch { /* Blocked storage. */ }
   const ready = returning ? Promise.resolve() : boardCodeIn().then(() => boardAsked ? orLater(firstBoard) : undefined);
   void ready.then(() => loadPeople()).catch(() => {});
 }

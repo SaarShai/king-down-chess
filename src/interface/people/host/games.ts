@@ -115,7 +115,7 @@ export function personTurn(state: Pick<PeopleState, 'phase' | 'connection'> & Pa
     if (action === 'claim') return state.claim === 'win' ? 'Claiming the win…' : 'Ending the game…';
     if (action === 'resign') return 'Resigning…';
     if (action === 'abort') return 'Ending the game…';
-    if (action === 'draw') return 'Sending your draw decision…';
+    if (action === 'draw') return state.draw === 'theirs' ? 'Sending your answer…' : 'Sending your offer…';
     if (action === 'rematch') return 'Sending your rematch decision…';
     return 'Sending your choice…';
   }

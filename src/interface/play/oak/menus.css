@@ -413,9 +413,6 @@
   .fg-rail[data-section=card] img { box-shadow: 0 0 0 2px #fffaf0, 0 0 0 3px #1c120c, 0 2px 4px #0006; }
   .fg-power-tabs button:is([aria-pressed=true], [aria-selected=true], [aria-current]) { background: #ecd9ab; box-shadow: inset 0 0 0 2px #a8742a; color: #3a210c; }
 
-  /* a draw on offer: Accept speaks in gold */
-  .play-game .online-actions[data-draw] .kd-button:first-child { color: var(--g-gold); }
-
   /* the small boards of the game list take the colours of the real one */
   .home-game-list .mini-board, .home-strip .mini-board { border-color: #8a6334; }
   :is(.home-game-list, .home-strip) .mini-cell:not(.mini-last) { background-color: #d9cfb4; }
