@@ -9,6 +9,7 @@ import { past } from './past';
 import { watchScrolls } from './rolls';
 import { newMatch, plateLocks, plateSinks, verdict, yourTurn } from './turn';
 import { onDrama } from '../play/drama';
+import './wins';
 import './motion.css';
 
 /** A match has just ended on this device. A match that was over when its page opened shows its result at once. */

@@ -2,8 +2,9 @@
  * Sheets, pages and the small events outside the match. Each function gets the page in its final state and shows how it came
  * to be so. Pixel only draws a few poses; where Paper has an approved motion the caller keeps it (these return false).
  */
-import { off, glide, pixel, poses, settle, still, unit, type Pose } from './play';
+import { off, glide, pixel, poses, second, settle, still, unit, type Pose } from './play';
 import { comesOut, goesIn } from './ways';
+import { roadOpens } from './wins';
 
 /** A sheet or a dialog comes out of what was pressed (ways.ts). When nothing was pressed it comes up from the edge below it. */
 export function rise(panel: HTMLElement): boolean {
@@ -46,6 +47,7 @@ export function road(map: HTMLElement): void {
   const done = stops.slice(0, next ? stops.indexOf(next) : undefined).reverse().find(stop => stop.dataset.status === 'won-clean');
   const stamp = done?.querySelector('.kd-learn-check');
   if (pixel()) {
+    if (!second()) { roadOpens(map, stamp, next); return; }
     if (stamp) poses(stamp, [{ y: -5 }, { y: 1 }]);
     if (next) poses(next, [{ y: 0 }, { y: 0 }, { y: -3 }, { y: 1 }]);
     return;

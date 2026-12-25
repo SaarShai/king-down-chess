@@ -5,7 +5,7 @@
 import { held, onTouch, pixel, poses, settle, still, type Pose } from './play';
 import { STEP } from './times';
 
-const LOCK: readonly Pose[] = [{ y: 56 }, { y: 30 }, { y: 10 }, { y: -4 }, { y: -4 }, { y: 1 }, { y: 1 }];
+export const LOCK: readonly Pose[] = [{ y: 56 }, { y: 30 }, { y: 10 }, { y: -4 }, { y: -4 }, { y: 1 }, { y: 1 }];
 /** The drawn face of a control: its plate, its words and its icon. Its touch area is at the final place. */
 const face = (control: HTMLElement, list: readonly Pose[], delay = 0) => {
   poses(control, list, { part: '::before', beat: STEP, delay });
@@ -72,7 +72,7 @@ export function yourTurn(screen: HTMLElement): void {
 }
 
 /** The plate of these buttons is their own border, so a copy comes up and the button waits at its place, unseen. A finger finds it there at once. */
-function comesUp(button: HTMLElement, list: readonly Pose[], delay: number): void {
+export function comesUp(button: HTMLElement, list: readonly Pose[], delay: number): void {
   const copy = button.cloneNode(true) as HTMLElement, box = button.getBoundingClientRect(), out = (button.offsetParent ?? button.parentElement!).getBoundingClientRect();
   copy.classList.add('motion-copy'); copy.setAttribute('aria-hidden', 'true'); copy.inert = true; copy.removeAttribute('id');
   Object.assign(copy.style, { position: 'absolute', margin: '0', pointerEvents: 'none', left: `${box.left - out.left}px`, top: `${box.top - out.top}px`, width: `${box.width}px`, height: `${box.height}px` });

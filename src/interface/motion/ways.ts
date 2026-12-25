@@ -66,6 +66,13 @@ export function comesOut(panel: HTMLElement): boolean {
   opening(panel, b, GROW.map(part => between(a, b, part, unit())), () => {});
   return true;
 }
+/** A small panel that the game itself opens comes out of the thing that it is about. The answer: how many steps that takes. */
+export function comesFrom(panel: HTMLElement, from: HTMLElement): number {
+  const a = from.getBoundingClientRect(), b = panel.getBoundingClientRect();
+  if (!pixel() || still() || !seen(a) || !b.width) return 0;
+  opening(panel, b, GROW.map(part => between(a, b, part, unit())), () => {});
+  return GROW.length;
+}
 /** `ghost` is the copy of a panel that has closed. */
 export function goesIn(ghost: HTMLElement, gone: () => void): boolean {
   const last = openers.map(({ classes }) => classes.every(name => ghost.classList.contains(name))).lastIndexOf(true), to = last < 0 ? undefined : openers.splice(last)[0].button;

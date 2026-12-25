@@ -8,6 +8,7 @@ import { cardArt } from '../play/piece-art';
 import { button, closeX, setButtonState } from '../ui/kit.js';
 import { text } from '../play/texts';
 import { heartLost } from '../motion/screens';
+import { setFinished } from '../motion/wins';
 import { SHARE_DONE } from '../gauntlet/chronicle';
 import { el, heartsLabel, trapTab, viewId, type BattleStatus, type GauntletView, type ShareOutcome } from '../gauntlet/view-types';
 import { SEAL_NUMERALS, SEAL_TITLES, SET_HEARTS, isComplete, setDateLabel, setDayLabel, streakLabel, type DailyPuzzleState } from '../../puzzles/daily';
@@ -326,5 +327,6 @@ export function renderPuzzleChronicle(s: DailyPuzzleState, actions: DailyLinks &
   const back = actions.earlier && actions.onEarlier || actions.onHome;
   const stopKeys = sheetKeys(scrim, () => controls, back);
   draw(s);
+  if (cheer) setFinished(sheet);
   return { ...puzzleSheet(scrim, titleId, back, () => share, stopKeys), update: draw };
 }

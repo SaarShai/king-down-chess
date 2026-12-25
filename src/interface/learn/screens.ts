@@ -218,6 +218,7 @@ export function renderStrip(index: number, actions: StripActions): LearnView<num
   hint?.setAttribute('aria-label', 'Show a hint');
   const leave = button(actions.toMap ? 'Learn map' : 'Home', { kind: 'quiet', onPress: () => actions.onLeave() });
   leave.classList.add('kd-gauntlet-leave');
+  let won = -1;
   const draw = (at: number) => {
     const view = stripView(at);
     bar.title = view.label;
@@ -228,10 +229,13 @@ export function renderStrip(index: number, actions: StripActions): LearnView<num
     const earned = actions.earned;
     for (const i of actTrail(actInfo, earned)) {
       const notch = el('i', '');
-      const won = i === 'queen' ? !!earned : i === 'trap' ? earned === 3 : state?.solved.includes(CAMPAIGN[i].puzzle.id);
-      notch.dataset.status = won ? 'solved' : i === at ? 'current' : 'later';
+      const done = i === 'queen' ? !!earned : i === 'trap' ? earned === 3 : state?.solved.includes(CAMPAIGN[i].puzzle.id);
+      notch.dataset.status = done ? 'solved' : i === at ? 'current' : 'later';
       trail.append(notch);
     }
+    const count = trail.querySelectorAll('[data-status=solved]').length, here = trail.children[actTrail(actInfo, earned).indexOf(at)] as HTMLElement | undefined;
+    if (won >= 0 && count > won && here) here.dataset.fresh = ''; // motion/wins.ts stamps it
+    won = count;
     if (earned !== undefined && state) {
       view.tag = puzzleScore(state, earned).tag + ' solved';
       bar.title = view.label = `${view.tag}. ${view.step}. ${view.act}.`;
