@@ -5339,7 +5339,11 @@ function mountLinkedPuzzle(route: Route): boolean {
       },
       guide: section => {
         endGauntletAtHome();
-        shell.settled(() => shell.go({ place: 'guide', section }));
+        shell.settled(() => {
+          shell.go({ place: 'guide', section });
+          // The Learn sheet still closes on the screen, so the shell saw an open dialog and moved no focus.
+          root.querySelector<HTMLElement>(':scope > :not(.shell-departing) h1')?.focus({ preventScroll: true });
+        });
       },
       play: (round, replaceRoute) => { if (!replaceRoute) leaveMap(); return playPuzzle(round, replaceRoute); },
       toMap: () => {
