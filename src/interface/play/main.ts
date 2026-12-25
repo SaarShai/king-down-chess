@@ -4589,7 +4589,8 @@ function drawMarks(looking?: number) {
     const trace = screen.hasAttribute('data-trace-reply') && !pending.length ? lastActions : pending;
     const readingPiece = enemy ?? (!picked && inspected != null && pos.board[inspected] && !draft.length && !draft.armed
       && !choice.length && !playingAction && !ended && !fault ? inspected : null);
-    const guides = interactive || readingPiece != null ? turnGuides(draft.now, picked ? source : null, options, chooseActor, draft.captures, trace) : null;
+    const guides = interactive || readingPiece != null ? turnGuides(draft.now, picked ? source : null, options, chooseActor, draft.captures, trace)
+      : choice.length ? { squares: new Map(), routes: [[choiceSquare]] } as Guides : null; // the square that the question is about
     cued = guides?.squares;
     if (guides) {
       if (readingPiece != null) guides.squares.set(readingPiece, 'inspect');

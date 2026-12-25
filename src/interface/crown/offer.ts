@@ -70,6 +70,9 @@ export function openCrownOffer(options: CrownOfferOptions): CrownOffer {
     if (next !== 'clear' && (next === 'hold') !== (phase === 'hold')) asks(panel, next === 'hold');
     phase = next;
     dialog.dataset.phase = next;
+    // The choice shows when a press on it counts, never before.
+    delete dialog.dataset.ready;
+    if (next === 'hold') timer = window.setTimeout(() => { dialog.dataset.ready = ''; }, 400);
     pose?.(next);
   }
   function close() {

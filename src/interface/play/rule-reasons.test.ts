@@ -80,6 +80,16 @@ it('keeps the pawn exception when Darkness changes the capture direction', () =>
   expect(mercyShield(game.context, game.pos, to)).toBe('Mercy lets only pawns capture it.');
 });
 
+it('says that Firewall protects a piece, and does not send a king to capture the Guard behind it', () => {
+  const game = new Game('RNBQKBNR', rulesOf('both', [null, null], [['Control'], ['Firewall']]));
+  game.load(game.context.fromFen('6k1/3p4/4g3/8/8/8/8/6K1 b - - 0 9'));
+  game.play(game.legal.find(m => m.power === 'firewall')!);
+  const rule = (at: string) => enemyRule(game.context, { ...game.pos, turn: 0 }, parseSq(at), 'Its rule.');
+  expect(rule('d7')).toBe('Firewall protects it from capture. Its rule.');
+  expect(rule('e6')).toBe('Firewall protects it from capture, even by a king. Step one square, never capture.');
+  expect(rule('g8')).toBe('Its rule.');
+});
+
 it('names Mercy only when the mated King could otherwise capture the attacker', () => {
   const game = position('4r2k/2r5/8/8/8/7P/1q6/K7 w - - 0 10');
   expect(game.status).toBe('checkmate');

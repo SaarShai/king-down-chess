@@ -34,13 +34,15 @@ export function pixelOfferPortrait(stage: HTMLElement, king: KingName, side: Col
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
   if (!ctx) return null;
   const design = king.toLowerCase(), army = side ? 'black' : 'white', scene = new Image(), back = document.createElement('canvas'), dark = document.createElement('canvas');
-  let art: Sheet | undefined, gone = false, progress = 0, arrival = 0, backed = '';
+  let art: Sheet | undefined, placed = false, gone = false, progress = 0, arrival = 0, backed = '';
   const get = (name: string) => FRAMES[`king-${design}-${name}`];
   canvas.style.cssText = 'right:auto;bottom:auto;image-rendering:pixelated';
   stage.append(canvas);
   const resize = new ResizeObserver(() => draw(progress, arrival)); resize.observe(stage);
   void loadPixelArt().then(image => { if (gone) return; art = image; draw(progress, arrival); }).catch(() => canvas.remove());
-  scene.onload = () => draw(progress, arrival); scene.src = SCENE; // offline: the plain dusk colour stays
+  // He comes with the ruin behind him. Without the picture (offline, or a slow line) he stands before the plain dusk colour.
+  const place = () => { if (gone || placed && !scene.naturalWidth) return; placed = true; draw(progress, arrival); };
+  scene.onload = scene.onerror = place; scene.src = SCENE; setTimeout(place, 1500);
 
   /** The ruin behind him, drawn one time for each size. Its mirror picture goes on at both sides of a wide window,
    * and the terrace has a front wall under his feet. */
@@ -70,7 +72,7 @@ export function pixelOfferPortrait(stage: HTMLElement, king: KingName, side: Col
   function draw(t: number, a: number): void {
     progress = t; arrival = a;
     const host = canvas.offsetParent ?? stage, wide = host.clientWidth, high = host.clientHeight;
-    if (!ctx || gone || !art || !wide || !high) return;
+    if (!ctx || gone || !art || !placed || !wide || !high) return;
     const ratio = devicePixelRatio, block = offerBlock(stage.clientWidth, stage.clientHeight, ratio);
     const w = Math.ceil(wide * ratio / block), h = Math.ceil(high * ratio / block);
     if (canvas.width !== w) canvas.width = w;

@@ -537,9 +537,14 @@
     background: linear-gradient(#1b0b03 50%, #a8642a55 50%) 50% 100% / 100% 2px no-repeat;
   }
   .match-replay-head h3 { color: var(--g-cream); text-shadow: 0 2px 3px #1a0700; }
+  /* On a phone on its side the panel covers the row of the rival whole: no slice of his name above it. */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .match-replay:not([data-watching]) { top: 8px !important; height: calc(100dvh - 16px) !important; }
+    .match-replay::before { content: none; }
+  }
   /* On a low phone the wood has 176 px: the words and the two rows of buttons all stand on the page. */
   @media (max-width: 575px) and (max-height: 759px) and (orientation: portrait) {
-    .match-replay { padding-block: 4px 3px; }
+    .match-replay { padding-block: 8px 3px; }
     .match-replay-head { padding-bottom: 4px; }
     .match-replay .match-verdict { margin-block: 0; }
     .match-replay .match-slider { margin-block: -4px; }
