@@ -3402,7 +3402,9 @@ function update() {
   const turnFocus = document.activeElement instanceof HTMLElement && document.activeElement.closest('.play-turn-buttons > *');
   if (turnFocus && !turnFocus.matches('.play-book') && ['hand', 'wait'].includes(screen.dataset.tray ?? '')
     && screen.matches(':not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop])')) {
-    focusBoard(); hitAgain(cursor); // the second hit of a double Enter on End turn does nothing on the board
+    // The second hit of a double Enter on End turn does nothing on the board. A finger or a mouse may touch that piece at once.
+    const key = turnFocus.matches(':focus-visible');
+    focusBoard(); if (key) hitAgain(cursor);
   }
   if (screen.dataset.finale === 'play' && reading === 'result') afterLayout(detail, fitResult);
   else fitResult();

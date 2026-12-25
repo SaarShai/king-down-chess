@@ -450,6 +450,9 @@ it.each([
   expect(model.secondary).toEqual(said ? ['Ice Wall protects the Pawn on d4 from capture this turn.'] : []);
 });
 
+it('only a key press on End turn holds back the next hit on the board: a finger may touch the piece at once', () => {
+  expect(source).toContain("const key = turnFocus.matches(':focus-visible');\n    focusBoard(); if (key) hitAgain(cursor);");
+});
 it('names a designed piece that gives check by its own name', () => {
   const design = parseRule('design=' + designCode({ ...fromPreset(PRESETS.find(p => p.key === 'rook')!), name: 'Old Ward', letter: 'Y' })).design;
   const game = new Game('RNBQKBNR', { ...DEFAULT_RULES, kings: [null, null], design });
