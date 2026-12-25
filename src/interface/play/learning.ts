@@ -65,7 +65,7 @@ export function learningEntry(subject: LearnSubject, context: GameRules, pos?: P
   let [limits, against] = learningNotes[isPiece ? name : subject.id];
   if (isPiece && passant) limits = limits.replace('No en passant in this game.', 'En passant is allowed.');
   if (isPiece && subject.type === P && context.rules.kings[side]?.power === 'Darkness') limits += ' Darkness overrides the base pawn rule: step forward or diagonally forward; capture only straight ahead.';
-  if (isPiece && subject.type === P && context.rules.kings[side]?.power === 'March') limits += ' March also permits two steps forward from any rank if both squares are empty.';
+  if (isPiece && subject.type === P && context.rules.kings[side]?.power === 'March') limits += ' March also permits two steps forward from any row if both squares are empty.';
   if (isPiece && subject.type === K && short !== pieces[K].short) limits += ` ${full}`;
   if (!isPiece && subject.id === 'March' && context.rules.kings[side]?.power === 'Darkness') limits = limits.replace('Pawns still capture on a forward diagonal.', 'With Darkness, pawns capture only straight ahead.');
   if (!isPiece && isFreeMark(subject.id, context)) limits += ` ${freeActionFollowUp}`;

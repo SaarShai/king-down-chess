@@ -162,14 +162,14 @@ export function cardCondition(draft: DraftTurn, id: CardName, online = false): s
     if (rules.sacrificeBehind) return 'You must have fewer pieces, counting neither pawns nor kings.';
   }
   const conditions: Partial<Record<CardName, string>> = {
-    Freeze: 'Needs an enemy other than the king.', IceWall: 'Needs an ally other than the king.',
+    Freeze: 'Needs an enemy other than the king.', IceWall: 'Needs a piece other than your king.',
     March: 'Needs a pawn off its start row with two clear squares ahead.', Leap: 'Needs a legal target beyond your pawn.',
     Burn: 'Needs a new capture on d4, e4, d5 or e5.', FireStarter: 'Needs a new capture on the enemy’s first row.',
     Vault: 'Needs a legal target beyond one piece.', MirrorB: 'Needs another playable card in your hand.',
     SkyLift: 'Needs two types of piece free to swap. No pawns, no kings.', MorphP: 'No pawn can change now.',
     Flight: 'No piece can fly now.', Strike: 'No piece can use Strike now.',
     Control: 'No piece can copy a move from its neighbour.', Mimic: 'No piece has a new move to copy.',
-    EarthQuake: 'Needs a piece with room to be pushed.', Curse: 'No enemy can be moved now.',
+    EarthQuake: 'Needs a piece with room to be pushed.', Curse: 'No target now.',
     Haste: 'Needs a legal first move for Haste.', Rally: 'Needs a legal move without a capture.',
   };
   return conditions[id] ?? 'No legal target for this card.';

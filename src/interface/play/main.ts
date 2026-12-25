@@ -4980,7 +4980,7 @@ function openGameGuide(source?: HTMLElement, requested?: LearnSubject, heldSquar
       const power = kings[side]?.power;
       const colour = side ? 'Black' : 'White';
       if (id === 'piece/P' && power === 'Darkness') return `Darkness lets ${colour} pawns step straight or diagonally forward. They capture only straight ahead.`;
-      if (id === 'piece/P' && power === 'March') return `March lets ${colour} pawns move two squares forward from any rank. Both squares must be empty.`;
+      if (id === 'piece/P' && power === 'March') return `March lets ${colour} pawns move two squares forward from any row. Both squares must be empty.`;
       if (id === 'piece/K' && power === 'DeathTouch') return `The ${colour} King steps one square or captures without moving. It reaches one square, or two ahead or back if clear.`;
       if (id === 'piece/K' && power === 'Mercy') return `The ${colour} King steps 1 or 2 squares, also over friends. It captures only a pawn or Guard next to it.${kings[side ^ 1]?.power === 'Mercy' ? '' : ' The other King can give it check.'}`;
       if (id === 'piece/K' && power === 'Darkness') return `The ${colour} King can move one square, or two empty squares in any direction. It must land on a safe square.`;
