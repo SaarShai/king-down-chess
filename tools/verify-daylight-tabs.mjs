@@ -131,6 +131,8 @@ for (const channel of ['webkit', 'chromium']) {
       // WebKit reports a load of this site that a reload or a navigation cancels as a page error. A refused load of
       // another origin still fails the case.
       page.on('pageerror', error => {
+        // WebKit also reports a ResizeObserver that resizes again in the same frame: no error, as entry.ts says too.
+        if (channel === 'webkit' && /^ResizeObserver loop completed with undelivered notifications\.?$/.test(error.message)) return;
         if (channel === 'webkit' && error.message.includes(`/${url.host}/`) && error.message.endsWith(' due to access control checks.')) return;
         errors.push(error.message);
       });
@@ -437,10 +439,10 @@ for (const channel of ['webkit', 'chromium']) {
       release();
       await page.locator('.play-result').waitFor({ state: 'attached' });
       await noDialog(page);
-      await page.locator('.play-result').getByText('Shadow King wins').waitFor();
+      await page.locator('.play-result').getByRole('heading', { name: 'Shadow King wins', exact: true }).waitFor();
       await capture(page, `mate-${open.toLowerCase()}`);
       await page.reload();
-      await page.locator('.play-result').getByText('Shadow King wins').waitFor();
+      await page.locator('.play-result').getByRole('heading', { name: 'Shadow King wins', exact: true }).waitFor();
       await noDialog(page);
       const save = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
       assert.deepEqual(save.moves, ['a2-a3', 'Qd8-h4']);
