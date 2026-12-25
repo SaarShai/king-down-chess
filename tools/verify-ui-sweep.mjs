@@ -468,7 +468,12 @@ async function puzzleOfferPart(size, leave = 'Map') {
       await page.keyboard.press('Escape');
       assert.equal(await archer.getAttribute('aria-selected'), 'false', 'Escape clears the selection on the board');
     }
-    await exercise.getByRole('button', { name: 'Map', exact: true }).click();
+    // The puzzle has the screen of a match: its one way out is in the Menu.
+    await exercise.getByRole('button', { name: 'Menu', exact: true }).click();
+    const menu = page.locator('dialog.game-menu-dialog[open]'), out = menu.getByRole('button', { name: 'Learn map', exact: true });
+    await out.waitFor();
+    await menu.evaluate(dialog => Promise.all(dialog.getAnimations().map(a => a.finished)));
+    await out.click();
   }
   const map = await page.locator('.kd-learn-map').waitFor({ timeout: 5000 }).then(() => true, () => false);
   await page.waitForTimeout(600); // a second opening of the puzzle would show by now
