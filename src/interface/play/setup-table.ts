@@ -213,7 +213,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   const options = el('details', 'setup-options'), optionsTitle = el('summary'), optionsValue = el('span');
   optionsTitle.append(el('span', '', 'Clock, powers and cards'), optionsValue, icon('down'));
   options.append(optionsTitle);
-  options.addEventListener('toggle', () => { if (options.open) options.scrollIntoView({ block: 'end' }); });
+  // In large text the page scrolls: go right to its end, or the first press on a choice pulls it the last few pixels.
+  options.addEventListener('toggle', () => { if (options.open) { options.scrollIntoView({ block: 'end' }); body.scrollTop = body.scrollHeight; } });
   controls.prepend(level, speed);
 
   const seatKing = (own: boolean) => draft.game.rules.kings[own ? draft.player : draft.player ^ 1]?.king ?? PLAIN_KINGS[own ? 0 : 1];

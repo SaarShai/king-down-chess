@@ -16,7 +16,7 @@
 .king-change-room > *, .level-room > *, .level-room::before { grid-area: 1 / 1; }
 .king-change-room > [aria-hidden] { visibility: hidden; }
 .king-change-room span { display: inline-block; }
-.level-room::before { content: attr(data-longest); visibility: hidden; padding-block: 5px; font: 400 1rem/1.15 var(--font-reading); text-align: center; }
+.level-room::before { content: attr(data-longest); visibility: hidden; padding-block: 5px; font: 400 1rem/1.15 var(--font-reading); line-height: round(up, 1.15em, 1px); text-align: center; }
 .setup-table[data-opponent=person] .king-change-room:has(.king-change:empty) { display: none; }
 .setup-table .setup-options { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .setup-table .setup-options > summary { padding: 0; border: 0; border-top: 1px solid #ffdca02e; border-radius: 0; background: none; box-shadow: none; }
@@ -64,10 +64,12 @@
 .new-game-panel .king-change-room { padding: 2px 0 6px; color: var(--ivory, #fff4dc); font: 400 1rem/1.1875 var(--font-reading); text-align: center; text-wrap: balance; }
 .new-game-panel .king-change-room > p { margin: 0; padding: 0; max-width: none; color: inherit; font: inherit; text-align: inherit; text-wrap: inherit; line-height: inherit; }
 @media (max-width: 929px) { .new-game-panel .setup-options .setup-feature { padding-block: 0; } }
-@media (max-width: 599px) { .setup-table[data-opponent=computer] { --stage: 130px; } }
+@media (max-width: 599px) { .setup-table[data-opponent=computer] { --stage: 129px; } }
 /* Six times in one row: enlarged text stops where "15 min" would leave its field. */
 @container setup-controls (min-width: 15.01rem) { .setup-table .setup-options .setup-speed .kd-segment { font-size: min(1.02rem, 4.4cqi) !important; } }
 
+/* "On" keeps the room of "Off", so View beside it stays in place in large text too. */
+.new-game-panel .setup-feature .kd-switch-state { min-width: 1.6em; text-align: end; }
 /* The four cards of the deal, open in the fold (from the second designer's New game). */
 .setup-feature[data-strip]:has(.setup-feature-edit) { row-gap: 0; }
 .setup-feature .setup-card-strip.kd-button {
