@@ -19,8 +19,8 @@ it('names whose turn it is in the foot', () => {
   expect(foot({ moment: 'thing', rival })).toBe('Choose a piece'); expect(foot({ moment: 'staged', rival })).toBe('');
 });
 it('tells how far the Maester goes and who changes places with him', () => {
-  expect(matchRule(M, true, 'x')).toBe('Moves one square. Swaps with a friend beside it or your king.');
-  expect(matchRule(M, false, 'x')).toBe('Moves one square. Swaps with a friend beside it or its king.');
+  expect(matchRule(M, true, 'x')).toBe('Steps one square to move or capture. Swaps with a friend beside it or your king.');
+  expect(matchRule(M, false, 'x')).toBe('Steps one square to move or capture. Swaps with a friend beside it or its king.');
   expect(matchRule(N, true, 'It jumps.')).toBe('It jumps.');
 });
 it.each([
