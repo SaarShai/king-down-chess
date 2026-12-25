@@ -31,7 +31,7 @@ function screen({ reduce = false, hidden = false, taken = false, start = true, c
     gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, countGame: noop, rememberSoloResult: vi.fn(), gameType: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
     trySpotlight: null, isTryScene: () => false, toFen: () => '',
     drama: { ended: noop, thinking: noop, replied: noop },
-    game, onlineActive: false, mercyMate: () => '', cpu: () => 1, text: { win: 'You win', loss: 'You lose' },
+    game, scroll: undefined, onlineActive: false, mercyMate: () => '', cpu: () => 1, text: { win: 'You win', loss: 'You lose' },
     board: { skip: noop, setPosition: noop, play, setMotion: noop }, detail: { querySelector: (selector: string) => narrator[selector] ?? null },
     findKing: () => taken ? -1 : 60, kingSquare: () => 60,
     button: () => { const skip = { classList: { add: noop }, addEventListener: noop, focus: noop, remove: noop }; skips.push(skip); return skip; },
