@@ -20,8 +20,8 @@
 //    the selected Archer. Map and browser Back go to Learn without reopening the puzzle. With the
 //    act solved, "Try king powers" starts a game with powers, and its result offers "Try cards", with no stop at the New Game panel.
 // 4. Flows, in a game with powers and cards: the Bot's cards button closes its panel on the second press and no tile
-//    edge is cut. History fits above End turn on desktop and below it on phones. Check the hand with History open
-//    on phones and after it closes on desktop. In the Field Guide each row of the card list has the height of its content, and no point of a row
+//    edge is cut. Move history opens from the Menu, fits in the screen and names both moves; the power and the hand take
+//    their presses after it closes. In the Field Guide each row of the card list has the height of its content, and no point of a row
 //    belongs to another row.
 // 5. Sheets: the People sheet of Home, the Menu sheet, the promotion sheet and the king and card choice sheets of New Game take a
 //    press on a control at its final place from the first frame. Presses go to that place 0, 16, 50 and 100 ms after the
@@ -47,12 +47,8 @@
 //    21 s left. The running clock goes down by the elapsed time and turns low; after a move and End turn at 14 s or
 //    less, the clock is paused and low in the Bot's turn, its face stays still, its text keeps 4.5:1, and its digits
 //    differ from the running low digits by colour and weight. Not covered: the classic skin, states under a modal scrim.
-// 9. History, in a game with powers and cards, also on the small phone. Keep all 64 squares visible.
-//    The list replaces the portraits on desktop. On phones the power and hand stay clear (5 points of each).
-//    A scroll of the screen, Collapse and a second open give the state of the first open: the same boxes, place and
-//    scroll, and no cover. Then, from a new open, a scroll and a resize keep the list in its place.
-//    Each scroll must move the screen where the screen can scroll. Where it cannot (desktop, phone 390x844), the scroll
-//    cases prove nothing, and their ok lines say so; on the small phone that is a fault.
+// 9. Move history, in a game with powers and cards, also on the small phone. It opens from the Menu, stands whole in the
+//    screen, names both moves, and its Close takes a press of 44 px. A second open and a rotation keep that.
 // UI_SWEEP_PARTS (resign, pick, offer, flows, sheets, coords, firstopen, clock, history, actions; default all) and UI_SWEEP_SIZES (desktop,
 // phone, small-phone; default all) select parts. The small phone (320x568, touch) runs only the parts that name it.
 import assert from 'node:assert/strict';
@@ -487,75 +483,31 @@ const settle = async page => {
   await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => 0))));
   await page.waitForFunction(() => { const list = document.querySelector('.play-scroll-panel'); return !list || list.hidden || list.style.opacity === ''; }, null, { polling: 'raf' });
 };
-/** A pawn move and End turn, the Bot's reply, then History open. */
-async function oneTurnThenHistory(page, size) {
+/** A pawn move and End turn, then the Bot's reply. */
+async function oneTurn(page) {
   // The first step of the e-pawn is free in every first turn.
   for (const square of [12, 20]) { await page.locator(`.play-square[data-square="${square}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150); }
   await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
-  await page.locator('.play-history-toggle').waitFor(); await ready(page);
-  await page.locator('.play-history-toggle').click(); await page.locator('.play-scroll-panel[data-kind="history"]').waitFor(); await settle(page);
+  await page.waitForFunction(() => document.querySelector('.play-beam')?.getAttribute('aria-valuemax') >= '2', null, { timeout: 120000 }); await ready(page);
 }
-/** The open History list and its neighbours: boxes (top, bottom), the place, the scroll of the screen and if it can scroll,
- *  and each of 5 points of the exposed controls where the list or another node takes the press.
- *  `missing` names a control that is not there: with no control the cover test proves nothing. */
+/** The tray shows no log. The Menu keeps it: Move history, in a dialog of its own. */
+async function openHistory(page) {
+  await page.locator('.play-game').getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: 'Move history', exact: true }).click();
+  await page.locator('.history-dialog[open]').waitFor(); await settle(page);
+}
+/** The open list: its box, whether it is whole in the screen, whether its Close takes a press, and its words. */
 const historyView = page => page.evaluate(() => {
-  const box = node => { const r = node.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }, seen = node => !!node?.getBoundingClientRect().height;
-  const list = document.querySelector('.play-scroll-panel[data-kind="history"]'), screen = document.querySelector('.play-game');
-  const end = [...document.querySelectorAll('.play-turn button')].find(b => /End turn/i.test(b.textContent)), cards = [...document.querySelectorAll('.play-own .play-card')].filter(seen);
-  const controls = [['End turn', end], ['the power', document.querySelector('.play-own .play-power')], ...cards.map((card, k) => [`card ${k + 1}`, card])];
-  const missing = [[!seen(list), 'the History list'], [!seen(screen), 'the screen'], [!cards.length, 'hand card'], ...controls.map(([name, node]) => [!seen(node), name])].filter(([gone]) => gone).map(([, name]) => name);
-  if (missing.length) return { missing };
-  const rail = screen.dataset.layout === 'wide';
-  const active = rail ? controls.slice(0, 1) : controls;
-  const covered = active.flatMap(([name, node]) => {
-    const r = node.getBoundingClientRect();
-    const under = [[0.5, 0.5], [0.15, 0.2], [0.85, 0.2], [0.15, 0.85], [0.85, 0.85]].map(([fx, fy]) => document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy))
-      .filter(hit => !hit || (hit !== node && !node.contains(hit))).map(hit => hit ? (hit.closest('.play-scroll-panel') ? 'the History list' : hit.className || hit.tagName) : 'nothing');
-    return [...new Set(under)].map(what => `${name} under ${what} at ${under.filter(u => u === what).length} of 5 points`);
-  });
-  const turn = box(document.querySelector('.play-turn')), r = list.getBoundingClientRect();
-  const squares = [...screen.querySelectorAll('.play-square')];
-  const boardInView = squares.length === 64 && squares.every(cell => {
-    const b = cell.getBoundingClientRect();
-    return b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight;
-  });
-  const fits = boardInView && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && (rail
-    ? r.left >= document.querySelector('.play-board').getBoundingClientRect().right && r.bottom <= turn[0] && !screen.scrollTop
-      && ['.play-opp', '.play-own'].every(s => getComputedStyle(screen.querySelector(s)).visibility === 'hidden')
-      && getComputedStyle(list.querySelector('.play-panel-body')).overflowY === 'auto'
-    : r.top >= turn[1]);
-  return { turn, rail, fits, boardInView, own: box(document.querySelector('.play-own')), list: box(list), collapse: box(list.querySelector('.play-scroll-collapse')),
-    place: list.style.getPropertyValue('--panel-top'), height: innerHeight, scroll: screen.scrollTop,
-    overflow: ['scroll', 'auto'].includes(getComputedStyle(screen).overflowY) && screen.scrollHeight > screen.clientHeight, controls: active.length, covered };
+  const dialog = document.querySelector('.history-dialog[open]'), r = dialog.getBoundingClientRect(), close = dialog.querySelector('[aria-label="Close moves"]'), c = close.getBoundingClientRect();
+  return { box: [r.left, r.top, r.right, r.bottom].map(Math.round), fits: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1, sideways: dialog.scrollWidth > dialog.clientWidth + 1,
+    close: [Math.round(c.width), Math.round(c.height)], pressed: close.contains(document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)), words: dialog.querySelector('.sheet-body').innerText };
 });
-/** The keys of two History views that differ: the boxes, the place and the scroll. */
-const historyMoved = (first, view) => view.missing ? ['missing'] : ['turn', 'own', 'list', 'place', 'scroll'].filter(key => JSON.stringify(view[key]) !== JSON.stringify(first[key]));
-/** A wheel of 400 px on the top strip of the open list, so the screen scrolls and not the list body. The wait goes on
- *  (each frame, 15 s at most) until the scroll is above 0 and stands still for 3 frames; it gives the scroll. A screen that
- *  can scroll and does not move is a fault; so is a screen that cannot scroll where `need` says it must. After a fault it
- *  gives null, and the case writes no ok line. */
-async function scrollScreen(page, size, step, need) {
-  const { overflow } = await historyView(page);
-  if (!overflow) { if (!need) return 0; fault(`${size.name} history: ${step}: the screen does not scroll here, though it scrolls at the first open, so the case proves nothing`); return null; }
-  // Opening the list may already have scrolled to the bottom. Prove the wheel itself can move the page.
-  await page.evaluate(() => { delete globalThis.__kdStill; document.querySelector('.play-game').scrollTop = 0; });
-  const list = await page.locator('.play-scroll-panel[data-kind="history"]').boundingBox();
-  await page.mouse.move(list.x + list.width / 2, Math.min(size.height - 4, list.y + 6)); await page.mouse.wheel(0, 400);
-  const scrolled = await page.waitForFunction(() => {
-    const top = document.querySelector('.play-game').scrollTop, w = globalThis.__kdStill ??= { top: -1, n: 0 };
-    w.n = top > 0 && top === w.top ? w.n + 1 : 0; w.top = top;
-    if (w.n < 3) return false; delete globalThis.__kdStill; return top;
-  }, null, { polling: 'raf', timeout: 15000 }).then(h => h.jsonValue()).catch(() => 0);
-  if (!scrolled) { fault(`${size.name} history: ${step}: the screen can scroll but does not move, so the case proves nothing`); return null; }
-  return scrolled;
-}
-/** Collapse by a press (a tap on touch), then History open again, at rest. */
-async function collapseAndOpen(page, size) {
-  const collapse = await page.locator('.play-scroll-panel[data-kind="history"] .play-scroll-collapse').boundingBox();
-  assert.ok(collapse, `${size.name} history: the open list shows its Collapse`);
-  await press(page, size, collapse.x + collapse.width / 2, collapse.y + collapse.height / 2);
-  await page.locator('.play-scroll-panel').waitFor({ state: 'hidden' });
-  await page.locator('.play-history-toggle').click(); await page.locator('.play-scroll-panel[data-kind="history"]').waitFor(); await settle(page);
+const historyFault = view => [!view.fits && 'it leaves the screen', view.sideways && 'it scrolls sideways', !view.pressed && 'its Close takes no press', Math.min(...view.close) < 44 && `its Close is ${view.close.join(' x ')} px`, !(/e3/.test(view.words) && /Shadow King/.test(view.words)) && `it does not name both moves (${view.words.slice(0, 80)})`].filter(Boolean).join(', ');
+/** Close by a press (a tap on touch). */
+async function closeHistory(page, size) {
+  const box = await page.locator('.history-dialog[open]').getByRole('button', { name: 'Close moves', exact: true }).boundingBox();
+  await press(page, size, box.x + box.width / 2, box.y + box.height / 2);
+  await page.locator('.history-dialog').waitFor({ state: 'detached' }); await settle(page);
 }
 async function flowsPart(size) {
   const { context, page, errors } = await open(size, true);
@@ -572,15 +524,12 @@ async function flowsPart(size) {
   if (state !== 'false/false') fault(`${size.name} flows: the second press on the Bot's cards button leaves the panel open (expanded/floating = ${state})`);
   else say(`ok ${size.name} flows: the second press on the Bot's cards button closes the panel`);
   if (await floating() === 'true') { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
-  // b. The phone keeps the hand in view. Check the desktop hand as soon as History gives back the rail.
-  await oneTurnThenHistory(page, size);
-  const view = await historyView(page);
-  if (view.missing) fault(`${size.name} flows: missing ${view.missing.join(', ')}`);
-  else if (!view.fits || view.collapse[1] > view.height || view.list[1] - view.list[0] < (size.touch ? 176 : 132) || view.covered.length) fault(`${size.name} flows: History or turn controls clipped: ${JSON.stringify(view)}`);
-  else say(`ok ${size.name} flows: History fits ${view.rail ? 'in the rail' : 'below End turn'}`);
+  // b. Move history opens from the Menu. After it closes, the power and the hand take their presses.
+  await oneTurn(page); await openHistory(page);
+  const wrong = historyFault(await historyView(page));
+  if (wrong) fault(`${size.name} flows: Move history: ${wrong}`); else say(`ok ${size.name} flows: Move history fits in the screen and names both moves`);
   await shot(page, `${size.name}-history-open`);
-  const closeHistory = async () => { await page.keyboard.press('Escape'); await page.locator('.play-scroll-panel[data-kind="history"]').waitFor({ state: 'hidden' }); };
-  if (view.rail) await closeHistory();
+  await closeHistory(page, size);
   const covered = await page.evaluate(() => [...document.querySelectorAll('.play-own button')].filter(b => b.getBoundingClientRect().height).flatMap(b => {
     const r = b.getBoundingClientRect();
     return [[0.5, 0.5], [0.5, 0.94], [0.2, 0.94], [0.8, 0.94]].map(([fx, fy]) => document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy))
@@ -589,7 +538,6 @@ async function flowsPart(size) {
   const buttons = await page.locator('.play-own button').count();
   if (covered.length || buttons < 5) fault(`${size.name} flows: a control covers the own row (${buttons} buttons): ${covered.join('; ')}`);
   else say(`ok ${size.name} flows: no control covers the power or a card of the own row`);
-  if (!view.rail) await closeHistory();
   // c. The card list of the Field Guide.
   await page.locator('.play-game').getByRole('button', { name: 'Guide', exact: true }).click();
   await page.locator('dialog.guide-dialog[open]').getByRole('button', { name: 'All topics', exact: true }).click();
@@ -1274,44 +1222,25 @@ async function lowClockPart(size, save) {
  *  so only the small phone (320x568) can show it; at desktop and phone 390x844 the scroll cases prove nothing. */
 async function historyPart(size) {
   const { context, page, errors } = await open(size, true), name = `${size.name} history`;
-  await oneTurnThenHistory(page, size);
-  const first = await historyView(page);
+  await oneTurn(page); await openHistory(page);
+  const first = await historyView(page), wrong = historyFault(first);
   await shot(page, `${size.name}-history-first`);
-  if (first.missing) { fault(`${name}: at the first open there is no ${first.missing.join(', ')}, so the part proves nothing`); await context.close(); return; }
-  if (!first.fits || first.list[1] - first.list[0] < 132 || first.covered.length) fault(`${name}: History or turn controls clipped: ${JSON.stringify(first)}`);
-  else say(`ok ${name}: the list fits ${first.rail ? 'in the rail' : 'below End turn'} (${first.list.join(' to ')} of ${first.height}, scroll ${first.scroll} px). Clear controls: ${first.controls}, 5 points each.`);
-  if (size.only && !first.overflow) fault(`${name}: the screen does not scroll at the first open, so this size proves nothing`);
-  if (first.rail && first.overflow) fault(`${name}: the page scrolls behind the side panel`);
-  const vacuous = first.overflow ? '' : '; this proves nothing at this size: the screen does not scroll';
-  // a. A scroll, Collapse and a second open give the first open again.
-  const scrolled = await scrollScreen(page, size, 'before Collapse', first.overflow);
-  await collapseAndOpen(page, size);
-  const again = await historyView(page), moved = historyMoved(first, again);
-  await shot(page, `${size.name}-history-again`);
-  if (moved.length || again.covered.length || !again.fits) fault(`${name}: after a scroll of ${scrolled} px, Collapse and a second open the list is not as at the first open (${moved.join(', ') || 'same boxes'}${again.covered?.length ? `; ${again.covered.join('; ')}` : ''}): ${JSON.stringify({ first, again })}`);
-  else if (scrolled !== null) say(`ok ${name}: after a scroll of ${scrolled} px, Collapse and a second open the list stands as at the first open, clear of the turn controls${vacuous}`);
-  // b. From a new open with no scroll: a scroll, then a resize (a rotation, a browser bar). The list keeps its place.
-  await collapseAndOpen(page, size);
-  const start = await historyView(page), off = historyMoved(first, start);
-  if (off.length) fault(`${name}: a new open is not as the first open (${off.join(', ')}), so the resize case cannot start: ${JSON.stringify(start)}`);
-  else {
-    const before = await scrollScreen(page, size, 'before the resize', first.overflow);
-    await page.evaluate(() => window.dispatchEvent(new Event('resize'))); await settle(page);
-    const resized = await historyView(page);
-    await shot(page, `${size.name}-history-resize`);
-    if (resized.missing || resized.place !== first.place || !resized.fits || resized.covered.length) fault(`${name}: after a scroll of ${before} px and a resize the list leaves its place (${first.place} to ${resized.place}) or clips a control: ${JSON.stringify(resized)}`);
-    else if (before !== null) say(`ok ${name}: after a scroll of ${before} px and a resize the list keeps its place (${resized.place}) clear of the turn controls${vacuous}`);
-  }
+  if (wrong) fault(`${name}: ${wrong}`); else say(`ok ${name}: the list fits in the screen (${first.box.join(' ')}), names both moves, and its Close takes a press`);
+  // a. Close and a second open give the first open again.
+  await closeHistory(page, size); await openHistory(page);
+  const again = await historyView(page);
+  if (historyFault(again) || String(again.box) !== String(first.box)) fault(`${name}: the second open is not as the first (${first.box} to ${again.box}) ${historyFault(again)}`);
+  else say(`ok ${name}: Close and a second open give the same list in the same place`);
+  // b. A rotation and back.
   if (size.touch) {
-    await page.setViewportSize({ width: size.height, height: size.width });
-    await page.locator('.play-game[data-layout="wide"]').waitFor(); await settle(page);
-    const landscape = await historyView(page);
-    if (!landscape.rail || !landscape.fits || landscape.covered.length) fault(`${name}: landscape clips History: ${JSON.stringify(landscape)}`);
-    await page.setViewportSize({ width: size.width, height: size.height });
-    await page.locator('.play-game[data-layout="portrait"]').waitFor(); await settle(page);
-    const back = await historyView(page);
-    if (!back.fits || back.covered.length || historyMoved(first, back).length) fault(`${name}: returning to portrait clips History: ${JSON.stringify(back)}`);
+    for (const [width, height] of [[size.height, size.width], [size.width, size.height]]) {
+      await page.setViewportSize({ width, height });
+      await page.locator(`.play-game[data-layout="${width > height ? 'wide' : 'portrait'}"]`).waitFor({ state: 'attached' }); await settle(page);
+      const turned = historyFault(await historyView(page));
+      if (turned) fault(`${name}: at ${width}×${height} ${turned}`); else say(`ok ${name}: the open list fits at ${width}×${height}`);
+    }
   }
+  await page.keyboard.press('Escape'); await page.locator('.history-dialog').waitFor({ state: 'detached' });
   assertNoErrors(errors); await context.close();
 }
 
