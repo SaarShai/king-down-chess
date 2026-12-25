@@ -185,7 +185,7 @@ export function sentence(before: Position, move: Move, computer = false, card = 
     const who = computer ? `${rival} ${card ? 'plays' : 'uses'} ${spentName(move)}` : `You ${card ? 'play' : 'use'} ${spentName(move)}`;
     switch (move.power) {
       // A Paladin and a Guard never give check, so the line does not say that a frozen one can.
-      case 'freeze': return `${who}. ${computer ? 'Your' : 'The'} ${at(move.from)} cannot act next turn${[L, G].includes(typeOf(before.board[move.from])) ? '' : ', but can give check'}.`;
+      case 'freeze': return `${who}. ${computer ? 'Your' : 'The'} ${at(move.from)} cannot act on ${computer ? 'your' : 'its'} next turn${[L, G].includes(typeOf(before.board[move.from])) ? '' : '; it still checks'}.`;
       case 'ward': return `${who}. ${computer ? "The rival's" : 'Your'} ${at(move.from)} cannot be captured on ${computer ? 'your' : 'the rival’s'} next turn.`;
       case 'firewall': return `${who}. ${computer ? "The rival's" : 'Your'} pieces cannot be captured on ${computer ? 'your' : 'the rival’s'} next turn.`;
       case 'quake': case 'quakeb': return `${who} on ${sqName(move.from)}. ${(move.pushes ?? []).map(p => `The ${at(p.from)} moves to ${sqName(p.to)}`).join('; ')}.`;
@@ -213,7 +213,7 @@ export function sentence(before: Position, move: Move, computer = false, card = 
   }
   return `${compact && computer ? piece : actor} moves from ${sqName(move.from)} to ${sqName(move.to)}${promo}.`;
 }
-export const biteLine = (_before: Position, square: number, optional = false) => `Your Beast captures on ${sqName(square)}${optional ? '; another adjacent capture is optional' : ''}.`;
+export const biteLine = (_before: Position, square: number, optional = false) => `Your Beast captures on ${sqName(square)}${optional ? '; you can capture again' : ''}.`;
 /** The latest capture offers a continuation only when both the stop and the next capture are legal. */
 export function draftSentences(draft: DraftTurn, card = false): string[] {
   return [...draft.steps.map(step => sentence(step.before, step.move, false, card)), ...draft.captures.map((square, i) => biteLine(draft.now, square, i === draft.captures.length - 1 && draft.canFinish && draft.targets(draft.previewMove!.from).length > 0))];

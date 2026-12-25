@@ -127,5 +127,5 @@ it('names the Frost King and keeps the frozen piece, square and status in the re
   const g = new Game('RNBQKBNR');
   g.load(g.context.fromFen('r5k1/pp3ppp/8/2q5/8/2N5/PP3PPP/2R1K3 w - - 0 14'));
   const action = { from: parseSq('c5'), to: parseSq('c5'), captures: [], power: 'freeze' as const };
-  expect(sentence(g.pos, action, true, false, true, 'Frost King')).toBe('Frost King uses Freeze. Your Queen on c5 cannot act next turn, but can give check.');
+  expect(sentence(g.pos, action, true, false, true, 'Frost King')).toBe('Frost King uses Freeze. Your Queen on c5 cannot act on your next turn; it still checks.');
 });
