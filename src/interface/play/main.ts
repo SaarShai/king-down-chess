@@ -2295,8 +2295,8 @@ function choosePortrait(square: number | null) {
 }
 /** A finger that hits twice chose its piece once; it did not drop it again. */
 const hits = hitTwice();
-/** In the next turn the same square is a new choice, however fast the reply came. */
-const hitAgain = (square: number) => hits(square + 64 * game.history.length);
+/** In the next turn the same square is a new choice, however fast the reply came. So is a piece that a free card just marked: nothing is chosen yet that a second hit could drop. */
+const hitAgain = (square: number) => hits(square + 64 * game.history.length) && !(draft.open && draft.length > 0 && selected == null);
 function tap(square: number, deliberate = true) {
   if (hitAgain(square)) return;
   const ownTurn = deliberate && !thinking && !ended && !playingAction;
