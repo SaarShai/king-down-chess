@@ -20,7 +20,7 @@ import { DraftTurn, isDirect } from './turn';
 // a soft stub: it takes any call and does nothing.
 const file = new URL('./main.ts', import.meta.url), source = readFileSync(file, 'utf8');
 const names = ['tap', 'bite', 'stage', 'afterStage', 'showSavedEdit', 'animate', 'skipBoard', 'undo', 'undoOrReplay', 'playReply', 'finish', 'reply', 'passTurn',
-  'showResult', 'concede', 'puzzleWin', 'endEntry', 'receiveOnline', 'sendOnline'];
+  'showResult', 'concede', 'puzzleWin', 'endEntry', 'receiveOnline', 'sendOnline', 'replayReply'];
 const program = parseSync(file.pathname, source).program.body;
 const functions = program.filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end));
 const mounted = source.match(/^ +(drama\.start\(.+\);)$/gm)!, contact = source.match(/^ {6}onCaptureContact: (\([\s\S]+?^ {6}\}),$/m)![1];

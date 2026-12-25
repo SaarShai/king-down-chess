@@ -20,7 +20,7 @@ import { DraftTurn } from './turn';
 
 const filename = new URL('./main.ts', import.meta.url);
 const source = readFileSync(filename, 'utf8');
-const names = ['receiveOnline', 'skipBoard', 'tap', 'undoOrReplay', 'playReply', 'replyMotion', 'newCheck', 'holdMate', 'armResult', 'castBeat'];
+const names = ['receiveOnline', 'skipBoard', 'tap', 'undoOrReplay', 'replayReply', 'playReply', 'replyMotion', 'newCheck', 'holdMate', 'armResult', 'castBeat'];
 const declarations = parseSync(filename.pathname, source).program.body
   .filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? ''));
 // Run the play screen's real live-update and Replay handlers with a recording board.
