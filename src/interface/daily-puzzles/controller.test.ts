@@ -70,7 +70,7 @@ class StubNode {
   querySelectorAll(selector: string): StubNode[] { return this.children.flatMap(child => [...(child.matches(selector) ? [child] : []), ...child.querySelectorAll(selector)]); }
   querySelector(selector: string): StubNode | null { return this.querySelectorAll(selector)[0] ?? null; }
 }
-let doc: { body: StubNode; documentElement: { dataset: Record<string, string> }; activeElement: StubNode | null; createElement(tag: string): StubNode; querySelectorAll(selector: string): StubNode[]; listeners: Map<string, Listener[]>; addEventListener(type: string, fn: Listener): void; removeEventListener(type: string, fn: Listener): void };
+let doc: { body: StubNode; documentElement: { dataset: Record<string, string> }; activeElement: StubNode | null; createElement(tag: string): StubNode; createElementNS(space: string, tag: string): StubNode; querySelectorAll(selector: string): StubNode[]; listeners: Map<string, Listener[]>; addEventListener(type: string, fn: Listener): void; removeEventListener(type: string, fn: Listener): void };
 const key = (name: string) => { const e = event('keydown', { key: name }); for (const fn of doc.listeners.get('keydown') ?? []) fn(e); return e; };
 const buttonNamed = (name: string) => doc.body.querySelectorAll('button').find(b => b.querySelector('[data-button-label]')?.textContent === name);
 
@@ -81,7 +81,7 @@ beforeEach(() => {
   fx.sound.mockClear(); fx.pulse.mockClear(); fx.hold.mockClear();
   const listeners = new Map<string, Listener[]>();
   doc = {
-    body: new StubNode('body'), documentElement: { dataset: {} }, activeElement: null, createElement: tag => new StubNode(tag), listeners,
+    body: new StubNode('body'), documentElement: { dataset: {} }, activeElement: null, createElement: tag => new StubNode(tag), createElementNS: (_space, tag) => new StubNode(tag), listeners,
     querySelectorAll: selector => doc.body.querySelectorAll(selector),
     addEventListener: (type, fn) => { listeners.set(type, [...listeners.get(type) ?? [], fn]); },
     removeEventListener: (type, fn) => { listeners.set(type, (listeners.get(type) ?? []).filter(f => f !== fn)); },

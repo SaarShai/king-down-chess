@@ -3359,6 +3359,7 @@ function update() {
   for (const { card, x } of cardPositions) {
     if (card.dataset.spent === 'true' || !x) continue;
     const gap = x - card.getBoundingClientRect().left;
+    if (gap) card.style.translate = `${gap}px`; // at once: the first step of the tween comes one frame later
     if (gap) tween(300, t => { card.style.translate = `${gap * (1 - t)}px`; }, { curve: ease.EASE, done: () => { card.style.translate = ''; } });
   }
   if (rivalGroup) {

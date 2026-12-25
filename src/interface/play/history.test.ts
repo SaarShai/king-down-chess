@@ -6,6 +6,7 @@ import { Game } from '../../game';
 import { historyGroups, moveTranscript, newLine } from './history';
 import { parseTranscript, replayTranscript } from '../../rules/transcript';
 import { toFen } from '../../rules/setup';
+import { POWERS_BALANCED } from '../../rules/rules';
 import { sentence } from './texts';
 import { moveWords } from './move-words';
 import type { ScrollTurn } from './scroll';
@@ -58,7 +59,7 @@ function historyScreen({ reduce = false } = {}) {
   return { ink, colors, dialog, node, game, scope, draw: scope.renderHistory as () => void, wait: (ms: number) => vi.advanceTimersByTime(ms) };
 }
 it('writes a free card and the move after it as one turn of the scroll, the newest turn first', () => {
-  const played = new Game('RNBQKBNR', { kings: [{ king: 'Frost', power: 'Freeze' }, null] });
+  const played = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Frost', power: 'Freeze' }, null] });
   const freeze = played.legal.find(m => m.power === 'freeze')!;
   played.play(freeze);
   expect(played.playLan(['e2-e4', 'e7-e5'])).toBe(2);
