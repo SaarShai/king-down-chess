@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const waitTick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -116,4 +117,10 @@ it('the offline Guide gives the rules of the game that is played, not old number
     for (const change of picker.listeners.get('change')!) change({});
     expect(line.textContent, id).toBe(learningEntry({ kind: 'power', id }, play).full);
   }
+});
+
+it('hears a Guide that cannot load while it warms up, also when only its style file fails', () => {
+  // The build wraps `import().then(ok, failed)` whole, so a style file that fails goes past `failed`, and the page shows its fault panel over End turn. `catch` stays outside.
+  const source = readFileSync(new URL('./guide-host.ts', import.meta.url), 'utf8');
+  expect(source).toMatch(/warmGuide = .*import\('\.\/field-guide\/page'\)\.then\(module => \{ guide = module; \}\)\.catch\(/);
 });

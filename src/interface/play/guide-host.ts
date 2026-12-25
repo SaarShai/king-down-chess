@@ -58,7 +58,8 @@ function pocketGuide(id: string | undefined, { match, custom }: GuideOptions = {
 }
 
 /** A held piece opens the Guide when the finger leaves: load it now, so that no empty page comes first. */
-export const warmGuide = () => { if (!guide) void import('./field-guide/page').then(module => { guide = module; }, () => {}); };
+// `catch` and not a second function of `then`: the build puts that one inside its loader of the style file, and a style file that fails would go past it.
+export const warmGuide = () => { if (!guide) void import('./field-guide/page').then(module => { guide = module; }).catch(() => {}); };
 /** Keep the shell and its Back action usable while the book loads. */
 export const guidePage: typeof Page = (...args) => {
   if (guide) return guide.fieldGuide(...args);
