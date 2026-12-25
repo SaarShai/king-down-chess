@@ -256,7 +256,7 @@
   --crest-width: min(98%, 44dvh);
   width: var(--crest-width); height: auto; margin: 0 auto; padding: 0;
 }
-:root .play-game .play-result[data-fit~='figures'] .play-result-body h3.crown-crest { --crest-width: min(92%, 32dvh); }
+:root .play-game .play-result[data-fit~='figures'] .play-result-body h3.crown-crest { --crest-width: min(92%, 31dvh); }
 /* With every trim made (large text on a short phone), the last pixels come from the space above the actions. */
 :root .play-game[data-short] .play-result[data-fit~='numbers']:not([data-online]) { gap: 2px; }
 :root .play-game .play-result[data-outcome=loss] .crown-crest > span {

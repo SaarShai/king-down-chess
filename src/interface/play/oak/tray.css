@@ -89,6 +89,8 @@
   .play-game[data-tray][data-form=compact][data-layout=portrait]:not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop]) {
     --side: 8px; --foot: 5px; --disc: 44px; --hand-top: 72px; --hand-h: min(calc(var(--tray-h) - 78px), 150px); --peek: 26px; --lift: 5px; --cancel-y: calc(8px + var(--disc) + 5px);
     & > .play-reader:not([data-floating=true]) { top: calc(var(--wood) + 8px); min-height: 52px; max-height: 56px; }
+    /* with nothing below it (a Learn puzzle), a long goal in large text uses the tray */
+    &:not(:has(.play-own > :is(.play-hand, .piece-finder))) > .play-reader:not([data-floating=true]) { max-height: calc(var(--tray-h) - 24px); }
     & .play-own > .play-power { top: 8px; }
     & .play-turn-buttons > .play-book { bottom: calc(var(--tray-h) - var(--foot) - 8px - var(--disc)); }
     /* 320 x 568: between the disc and the cards there is room for Cancel, not for a word under the disc */

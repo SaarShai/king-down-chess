@@ -78,7 +78,7 @@ try {
       check(await button(card, 'Rematch').evaluate(node => node === document.activeElement), `${width}×${height}: Rematch takes focus`);
       const layout = await card.evaluate(card => {
         const box = node => node.getBoundingClientRect().toJSON();
-        const emblems = [...card.querySelectorAll('.play-result-seal, .kd-paper-diorama')].filter(n => n.checkVisibility());
+        const emblems = [...card.querySelectorAll('.play-result-seal, .kd-paper-diorama, h3.crown-crest > img:not(.crown-victor)')].filter(n => n.checkVisibility());
         const content = card.querySelectorAll('h3, .play-result-cause, .rival-score, .crown-print, .play-result-actions button');
         return { card: box(card), reader: box(card.closest('.play-reader')), emblems: emblems.length,
           parts: [...emblems, ...content].map(node => ({ label: node.textContent.trim() || 'emblem', visible: node.checkVisibility(), box: box(node) })) };
@@ -92,13 +92,13 @@ try {
       check(layout.emblems === (small ? 0 : 1), `${width}×${height}: ${small ? 'no emblem takes room from the words' : 'exactly one emblem'}`);
       // In Paper's short portrait layout the cause shares a line with the totals.
       if (look !== 'paper' || width > height || height > 635) {
-        const drift = await card.evaluate((card, small) => {
+        const drift = await card.evaluate((card, plain) => {
           const middle = selector => {
             const box = card.querySelector(selector).getBoundingClientRect();
             return box.left + box.width / 2;
           };
-          return Math.max(...['.play-result-cause', ...small ? [] : ['.kd-paper-diorama']].map(s => Math.abs(middle(s) - middle('h3'))));
-        }, small);
+          return Math.max(...['.play-result-cause', ...plain ? [] : ['.kd-paper-diorama']].map(s => Math.abs(middle(s) - middle('h3'))));
+        }, small || look === 'paper');
         check(drift < 1, `${width}×${height}: the two kings, the title and the reason share one middle`);
       }
       for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
@@ -150,7 +150,8 @@ try {
         return node.scrollWidth <= node.clientWidth && label.scrollWidth <= label.clientWidth;
       }), `${width}×${height}: Play from start fits beside the step buttons`);
       const panel = await review.boundingBox();
-      check(Math.abs(panel.width - layout.reader.width) < 1, `${width}×${height}: Review uses the result width`);
+      // On a phone the Pixel panel is as wide as the tray behind it.
+      check(Math.abs(panel.width - (look !== 'paper' && width < 600 && height > width ? width : layout.reader.width)) < 1, `${width}×${height}: Review uses the result width`);
       if (width === 375 && height === 553) check(panel.width >= width - 24, 'the short phone uses its width below the board');
       if (width === 667 && height === 375) {
         const board = await page.locator('.play-grid').boundingBox();

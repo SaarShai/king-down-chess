@@ -74,6 +74,12 @@ const ready = page => page.waitForFunction(() => {
   const board = globalThis.__kdPaperBoard, screen = document.querySelector('.play-game');
   return board && !board.intro.running() && !board.busy() && screen?.dataset.state === 'ready' && !document.querySelector('.play-grid')?.inert && !document.querySelector('dialog[open], .play-versus, .home-reveal-still');
 }, null, { timeout: 120000 });
+/** New game keeps the speed, Powers and Cards in one fold below the kings. */
+const openOptions = async panel => { const fold = panel.locator('.setup-options:not([open]) > summary'); if (await fold.count()) await fold.click(); };
+async function powersAndCards(panel) {
+  await openOptions(panel);
+  for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
+}
 /** A new page with a started game against the Bot: pieces only, or with powers and cards; `speed` picks a Speed Play choice (fast). */
 async function open(size, both = false, speed, saved = {}) {
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, serviceWorkers: 'block' });
@@ -83,11 +89,9 @@ async function open(size, both = false, speed, saved = {}) {
   await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
   await page.getByRole('button', { name: /^New game\b/ }).click();
   const panel = page.locator('dialog.new-game-panel[open]');
-  if (both) {
-    await panel.getByRole('button', { name: 'Add powers & cards', exact: true }).click();
-    for (const key of ['powers', 'cards']) assert.equal(await panel.locator(`[data-focus="${key}-switch"]`).getAttribute('aria-checked'), 'true');
-  }
+  if (both) await powersAndCards(panel);
   if (speed) {
+    await openOptions(panel);
     await panel.locator('.setup-speed:not([open]) summary').click();
     const choice = panel.locator(`[data-focus="speed-${speed}"]`); await choice.click();
     await panel.locator(`[data-focus="speed-${speed}"][aria-checked="true"]`).waitFor();
@@ -844,8 +848,7 @@ async function sheetsPart(size) {
   await page.unroute(WAYS, hold);
   await page.getByRole('button', { name: /^New game\b/ }).click();
   const panel = page.locator('dialog.new-game-panel[open]'), CHOICE = 'dialog.new-game-panel[open] .setup-sheet';
-  await panel.locator('.setup-more').click();
-  for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
+  await powersAndCards(panel);
   await page.evaluate(() => document.fonts.ready);
   // a, b. The king and card choice sheets of New Game. Escape closes a choice; with no choice open it would close the panel.
   const choiceOpen = () => page.evaluate(() => { const overlay = document.querySelector('dialog.new-game-panel[open] .setup-overlay'); return !!overlay && !overlay.hidden; });
@@ -1014,8 +1017,7 @@ async function cardsTable(size, fail = []) {
   await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
   await page.getByRole('button', { name: /^New game\b/ }).click();
   const panel = page.locator('dialog.new-game-panel[open]');
-  await panel.locator('.setup-more').click();
-  for (const key of ['powers', 'cards']) { const toggle = panel.locator(`[data-focus="${key}-switch"]`); await toggle.scrollIntoViewIfNeeded(); if (await toggle.getAttribute('aria-checked') !== 'true') await toggle.click(); await panel.locator(`[data-focus="${key}-switch"][aria-checked="true"]`).waitFor(); }
+  await powersAndCards(panel);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(() => [...document.querySelectorAll('dialog.new-game-panel[open] img')].every(img => img.complete), null, { timeout: 30000 });
   const opener = panel.locator('.setup-table > :not(.setup-overlay) [data-focus="cards"]'); await opener.scrollIntoViewIfNeeded();

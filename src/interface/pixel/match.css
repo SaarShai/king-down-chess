@@ -9,7 +9,7 @@
   & .play-beam i[data-hit] { width: calc(7 * var(--u)); height: calc(6 * var(--u)); rotate: none; background: url('./parts/gem.webp') 50% / 100% 100% no-repeat; }
   & .play-game[data-form=wide] > .play-beam::before { background: var(--px-beam); height: calc(5 * var(--u)); }
   /* On a short phone the first line of the text stands clear of the iron rail. */
-  @media (max-height: 640px) { & .play-game[data-layout=portrait] .play-reader { translate: 0 calc(2 * var(--u)); } }
+  @media (max-height: 640px) { & .play-game[data-layout=portrait]:not([data-reading=result]) .play-reader { translate: 0 calc(2 * var(--u)); } }
   /* Behind the board: night until the valley of the board is there, the drawn title, one square line. */
   & .play-game { background: var(--p-night); }
   & .play-game:not([data-puzzle], :has(.play-board-host[data-engine=papercraft] > .kd-paper-board))::before { content: none; }
@@ -128,6 +128,8 @@
   & .play-game .play-result .kd-paper-diorama > img:nth-child(2):not(#_) { left: calc(3 * var(--u)); right: auto; }
   & .play-game .play-result .kd-paper-diorama > img:nth-child(3):not(#_) { left: auto; right: calc(3 * var(--u)); }
   & .play-game .play-result:not([data-crowned]) .play-result-body h3 { box-sizing: border-box; display: grid; place-content: center; width: fit-content; min-width: calc(108 * var(--u)); max-width: 100%; margin-inline: auto; padding: calc(6 * var(--u)) calc(8 * var(--u)); border: 0 solid transparent; border-image: url('./parts/plate-triumph.webp') 11 fill / calc(11 * var(--u)) repeat; background: none; color: var(--p-gold); -webkit-text-fill-color: currentColor; }
+  /* A small phone: a lower plate, so that the title, two lines of words and both rows of buttons fit. */
+  & .play-game[data-form=compact][data-layout=portrait] .play-result:not([data-crowned], [data-fit~=seal]) .play-result-body h3 { padding-block: calc(4 * var(--u)); }
   & .play-game .play-result[data-outcome=loss]:not([data-crowned]) .play-result-body h3 { border-image-source: url('./parts/plate-requiem.webp'); color: #ffcfb0; }
   & .play-game .play-result[data-outcome=draw]:not([data-crowned]) .play-result-body h3 { border-image-source: url('./parts/plate-accord.webp'); color: var(--p-cream); }
   & .play-game .play-result:not([data-crowned], [data-fit~=figures]) .play-result-body:has(> .kd-paper-diorama) > h3 { margin-top: calc(-1 * clamp(5px, 1.3dvh, 12px) - 7 * var(--u)); }

@@ -70,7 +70,7 @@ try {
     const { page, context } = await open(width, height);
     // The six Kings opens one king; the king's two powers are tabs. A change draws a new book, and the old one leaves
     // with .shell-departing.
-    for (const [king, name, line] of [['Shadow King', 'Death Touch', 'These squares give check.'], ['Frost King', 'Freeze'], ['Sky King', 'Flight', 'Any piece but your King']]) {
+    for (const [king, name, line] of [['Shadow King', 'Death Touch', 'captures an enemy piece next to it without moving'], ['Frost King', 'Freeze'], ['Sky King', 'Flight', 'Any piece but your King']]) {
       await page.goto(NEXT + '#guide');
       const book = page.locator('.field-guide:not(.shell-departing)');
       await book.getByRole('toolbar', { name: 'Guide sections', exact: true }).getByRole('button', { name: 'Kings', exact: true }).click();
