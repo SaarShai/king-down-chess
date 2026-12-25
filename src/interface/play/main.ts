@@ -11,7 +11,9 @@ import './oak/match.css';
 import './first/battle.css';
 import './oak/menus.css';
 import './oak/tray.css';
-import './oak/table.css';
+import './oak/top.css';
+import './oak/bottom.css';
+import './oak/result.css';
 import './oak/clock.css';
 import '../../render/papercraft/Preview.css';
 import '../../render/papercraft/decree/reserve.css';
@@ -3866,7 +3868,7 @@ function turnWords(state: string | null) {
 }
 /** A card or a power that you can play now. */
 const hand = () => resources.some(res => { const used = res.card != null && cardUsed(draft.position.used, player, res.card); return res.side === player && res.card != null && res.key && !used && !resourceLocked(res, used); });
-/** Where the words of a match stand (oak/table.css): one line alone stands on the middle line of End turn. Undo and End turn take their place as soon as the turn can end. */
+/** Where the words of a match stand (oak/bottom.css): one line alone stands on the middle line of End turn. Undo and End turn take their place as soon as the turn can end. */
 function placeWords() {
   if (!scroll) return;
   const waits = draft.length > 0 || !!draft.chain;

@@ -678,7 +678,7 @@ it('shows Ready while you arrange your first row, with the words over it', () =>
   (scope as unknown as { updateArrangement(): void }).updateArrangement();
   expect(screen.dataset).toMatchObject({ state: 'arrange', tray: 'seal', words: 'note' });
   // Home and Undo share one place: without it Home filled the whole height of the window.
-  expect(readFileSync(new URL('./oak/table.css', import.meta.url), 'utf8')).toMatch(/&:is\(\.play-step-back, \.play-wait-home\) \{ inset: auto; left: var\(--t-undo-x\)/);
+  expect(readFileSync(new URL('./oak/bottom.css', import.meta.url), 'utf8')).toMatch(/&:is\(\.play-step-back, \.play-wait-home\) \{ inset: auto; left: var\(--t-undo-x\)/);
 });
 
 it('lets you look back while the other player thinks, not while a Bot thinks', () => {

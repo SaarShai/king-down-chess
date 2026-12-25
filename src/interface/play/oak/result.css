@@ -1,0 +1,28 @@
+/* The table of a match, third of three: the blow that ends it, the result, and a choice that needs the whole wood. */
+@media (forced-colors: none) { :root:not(#_#_#_#_) {
+  .play-game[data-log] {
+    /* The blow that ends the match has the screen for itself. */
+    & > .play-opp > :is(.play-opponent-group, .rival-seat), & > .play-opp .foe-scroll, & > :is(.foe-scroll, .match-scroll) { transition: opacity .2s, height .2s cubic-bezier(.2, .8, .3, 1); }
+    &[data-finale=play] { & > .play-opp > :is(.play-opponent-group, .rival-seat), & > :is(.foe-scroll, .match-scroll), & > .play-own > .own-bust { opacity: 0; } }
+
+    /* The result and a choice take the whole wood. */
+    &:is([data-state=choice], [data-reading=result], [data-words=whole]) { & > .play-own > *, & > .play-turn * { visibility: hidden; } }
+    &[data-words=whole] { & > .match-scroll { visibility: hidden; } & > .play-reader * { justify-content: center; text-align: center; margin-inline: auto; } }
+    &:is([data-state=choice], [data-reading=result], [data-words=whole]) > .play-reader:not([data-floating=true]) { left: 8px; top: calc(var(--wood) + 14px); width: auto; right: 8px; bottom: 8px; height: auto; }
+    /* The wood has a fixed height, so large text grows only as far as the reason and Share still stand on it (table-result.css does it for the buttons). */
+    & .play-result .crown-print { font-size: min(.94rem, 16px); & [data-button-label] { white-space: nowrap; } }
+    @media (min-width: 370px) { & .play-result .play-result-body :is(.play-result-cause, .play-result-facts, .play-result-whatif) { font-size: min(1.09rem, 18px); } }
+    &[data-reading=result] > .play-reader:not([data-floating=true]) { top: calc(var(--wood) + 4px); padding-top: 4px; overflow: hidden; & .play-detail { height: calc(100% + 4px); max-height: none; margin-top: -4px; padding-top: 4px; overflow: hidden; } & .play-result[data-crowned] { padding-bottom: 0; } }
+    @media (min-width: 576px) { &[data-layout=portrait] .play-result { width: 100%; max-width: 480px; margin-inline: auto; &[data-fit~=seal] .play-result-seal { display: none; }
+      /* The crest of Paper is higher than the plate of Pixel: with the buttons below it, the last row fell off the page. On this broad wood they stand beside it. */
+      &[data-crowned] { max-width: 702px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: end; align-content: center; gap: 16px; } } }
+  }
+  .play-game[data-log][data-layout=wide] {
+    /* The result, a choice and a warning need more wood than a match without cards has: it grows upward. */
+    --wood: var(--t-top);
+    &[data-form=wide]:is([data-state=choice], [data-reading=result], [data-words=whole]) { --wood: min(var(--t-top), calc(var(--usable-height) - 304px)); & > .match-scroll { visibility: hidden; } }
+    &:is([data-state=choice], [data-reading=result], [data-words=whole]) > .play-reader:not([data-floating=true]) { left: var(--t-wait-x); top: calc(var(--wood) + 14px); right: auto; bottom: 24px; width: var(--t-wait-w); }
+    /* On a phone on its side the result fills the whole rail: the rival's row, with Menu, stays above it for the finger. */
+    &[data-form=compact][data-reading=result] > .play-opp { z-index: 6; }
+  }
+} }
