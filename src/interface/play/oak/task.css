@@ -93,10 +93,10 @@
       & :is(.task-goal, .task-line) { display: inline; font-size: inherit; line-height: inherit; } & .task-goal { margin-right: .5em; }
       & .task-words > .trap-why { display: block; font-size: inherit; line-height: inherit; } &:has(.trap-why) :is(.task-goal, .task-line) { display: none; }
     }
-    &[data-fit='3'] .task-words { font-size: min(1.3rem, 20px); } &[data-fit='4'] .task-words { font-size: min(1.15rem, 18px); } &[data-fit='5'] .task-words { font-size: min(1rem, 15px); line-height: 1.14; -webkit-text-size-adjust: 120%; text-size-adjust: 120%; }
+    &[data-fit='3'] .task-words { font-size: min(1.3rem, 20px); } &[data-fit='4'] .task-words { font-size: min(1.15rem, 18px); } &[data-fit='5'] .task-words { font-size: min(1rem, 15px); line-height: 1.14; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   }
-  /* A phone that enlarges all text by itself: the words below the board stay whole. */
-  .play-game[data-log][data-puzzle][data-layout=portrait] .play-narr-copy { -webkit-text-size-adjust: 125%; text-size-adjust: 125%; &:has(.play-quiet-count) { -webkit-text-size-adjust: 110%; text-size-adjust: 110%; } }
+  /* A phone that enlarges all text by itself does not enlarge the words below the board: they have two lines of room. (A percentage sets the size, it is no limit: 100% only.) */
+  .play-game[data-log][data-puzzle][data-layout=portrait] .play-narr-copy { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .play-game[data-log][data-puzzle]:not(#_#_):has(.task-paper[data-fit=drawing]) > .first-chain { --diameter: 34px; }
   /* One line of paper: a hand or a low window has the rest of the room. */
   .play-game[data-log][data-puzzle][data-thin]:not(#_) {
