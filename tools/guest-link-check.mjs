@@ -442,10 +442,10 @@ try {
       const home = await context.newPage(), homeErrors = trapErrors(home, CANCELLED);
       const blank = await guestContext(viewport), other = await blank.newPage(), otherErrors = trapErrors(other, CANCELLED);
       const [withSeat, without] = [await homeControls(home), await homeControls(other)];
-      // The guest's match stands on Home: Continue takes the place of Play, and New match stands beside it. All else is the same.
+      // The guest's match stands on Home: Continue takes the place of Play, and New match stands beside it. All else is the same, also Play a friend.
       const ofMatch = withSeat.filter(name => /^button:(?:Continue: |New match$)/.test(name));
       assert.equal(ofMatch.length, 2, `Home shows a guest the match with Continue and New match: ${withSeat.join(' | ')}`);
-      assert.deepEqual(withSeat.filter(name => !ofMatch.includes(name)), without.filter(name => !/^button:Play\b/.test(name)), 'Home keeps its other controls for a guest');
+      assert.deepEqual(withSeat.filter(name => !ofMatch.includes(name)), without.filter(name => !/^button:Play(?! a friend$)\b/.test(name)), 'Home keeps its other controls for a guest');
       row.home_controls = withSeat.length;
       await shot(home, `guest-home-${viewport.name}`);
       await home.close(); await blank.close(); assertNoErrors(homeErrors); assertNoErrors(otherErrors);
