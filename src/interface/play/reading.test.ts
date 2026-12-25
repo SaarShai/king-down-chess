@@ -100,6 +100,8 @@ describe('armed powers and cards (decision 19)', () => {
     draft.arm(tagOf('FireStarter')); draft.arm(tagOf('Curse'));
     expect(armedStep(draft.armedMoves, draft.now, null)).toBe(readingText.pickEnemy);
     draft.arm(tagOf('Curse')); draft.arm(tagOf('Freeze'));
+    expect(armedStep(draft.armedMoves, draft.now, null)).toBe(readingText.pickEnemy);
+    draft.arm(tagOf('Freeze')); draft.arm(tagOf('Salvation'));
     expect(armedStep(draft.armedMoves, draft.now, null)).toBe(text.armed);
   });
 

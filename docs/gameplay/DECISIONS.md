@@ -16,7 +16,7 @@ Every solved puzzle gets the same gold seal. The result and the shared picture a
 The save on the device keeps its number of hearts, because the version before refuses a day without it. New days write 2, and nothing reads it. No account or server stores it.
 
 **Replaces:** the two hearts, the teal seal and the result tiles “Puzzles”, “First try” and “Hearts” of the [Daily](../specs/daily-puzzles/issues/01-three-puzzle-daily.md).
-[Branch and tests](https://github.com/SaarShai/king-down-chess/tree/thousand/no-lives/src/puzzles/daily.test.ts).
+[Branch and tests](https://github.com/SaarShai/king-down-chess/blob/thousand/no-lives/src/puzzles/daily.test.ts).
 
 ## KD-2026-12-25-GUEST-LINKS
 
