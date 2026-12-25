@@ -32,13 +32,10 @@
 
 /* PIXEL: THE RESULT HANGS OVER THE BOARD in the rival's scroll, and the board stays as the match left it. Your scroll holds what you
    can do with this match; Home and the one gold button stand where Undo and End turn stood. The places come from layout.ts:
-   --t-verdict-* for the scroll above and --t-after-* for the one below, else from the parts that they replace. */
+   --t-verdict-* for the scroll above and --t-after-* for the one below. main.ts gives each button its place (data-place). */
 @media (forced-colors: none) { :root:not(#_#_#_#_)[data-gui=pixel] {
   & .play-game[data-log][data-reading=result] {
-        --vx: var(--t-verdict-x, var(--t-wait-x)); --vw: var(--t-verdict-w, var(--t-wait-w)); --vy: var(--t-verdict-y, 4px); --vh: var(--t-verdict-h, calc(var(--t-foe-y) + var(--t-foe-h) - 4px));
-    --ax: var(--t-after-x, var(--t-log-x)); --aw: var(--t-after-w, calc(var(--t-wait-x) + var(--t-wait-w) - var(--t-log-x))); --ay: var(--t-after-y, var(--t-log-y)); --ah: var(--t-after-h, min(var(--t-log-h), 84px));
-    &:has(> .play-own > .play-hand) { --ax: var(--t-after-x, var(--t-wait-x)); --aw: var(--t-after-w, var(--t-wait-w)); --ah: var(--t-after-h, min(var(--t-hand-h), 84px)); --ay: var(--t-after-y, calc(var(--t-hand-y) + round(down, (var(--t-hand-h) - var(--ah)) / 2, 1px))); }
-    &[data-layout=wide] { --vy: var(--t-verdict-y, var(--t-face-y)); --vh: var(--t-verdict-h, min(180px, var(--t-log-y) - 112px - var(--t-face-y))); &[data-form=compact] { --vh: var(--t-verdict-h, calc(var(--t-log-y) - 6px - var(--t-face-y))); } }
+        --vx: var(--t-verdict-x); --vy: var(--t-verdict-y); --ax: var(--t-after-x); --aw: var(--t-after-w); --ay: var(--t-after-y); --ah: var(--t-after-h);
 
     /* The reader covers the screen without catching a finger, so both scrolls take their place from the screen. What it says keeps the
        place on the wood: the review of the match stands there (match-replay.ts takes that box). */
@@ -58,7 +55,7 @@
 
     /* ABOVE: how it ended, and one line why. */
     & .play-result .play-result-body.play-result-body {
-      left: var(--vx); top: var(--vy); width: var(--vw); height: var(--vh); z-index: 2; max-width: none; padding: var(--rod) 12px; overflow: visible; container: verdict / size;
+      left: var(--vx); top: var(--vy); width: var(--t-verdict-w); height: var(--t-verdict-h); z-index: 2; max-width: none; padding: var(--rod) 12px; overflow: visible; container: verdict / size;
       display: grid; grid-template-columns: auto minmax(0, max-content); align-content: center; justify-content: center; justify-items: center; gap: 0; text-align: center;
       & > :is(.play-result-seal, .play-result-numbers, .rival-score, .play-result-whatif) { display: none; }
       & > :is(h3, p) { grid-column: 2; }
@@ -79,7 +76,7 @@
     & .play-result {
       --more: 0; --home: 0; --sent: 0; --cell: calc((var(--aw) - 12px) / (1 + var(--more) + var(--home) + var(--sent)));
       &:has(.result-tools > .kd-button:not(.play-result-review, .play-result-home)) { --more: 1; }
-      &:has(.result-next > .kd-button:not([data-kind=main], .play-result-home)):has(.result-tools > .play-result-home) { --home: 1; }
+      &:has(.play-result-home[data-place=paper]) { --home: 1; }
       &:has(.crown-print) { --sent: 1; }
       & .play-result-actions { display: contents; }
     }
@@ -88,7 +85,7 @@
       & > .play-result-review { margin-inline-end: calc(var(--sent) * var(--cell)); }
       &:has(> :is(.play-result-try, .play-result-puzzle)) > .play-result-new.kd-button { display: none; }
     }
-    & .play-result :is(.result-tools > .kd-button, button.crown-print) {
+    & .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) {
       min-width: 0; min-height: 0; width: var(--cell); height: auto; margin-block: 0; padding: 0 2px; flex: none; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; white-space: normal;
       background: none; border: 0; border-image: none; box-shadow: none; color: #1c131c; font: 700 min(1.05rem, 18px)/1.05 var(--font-reading);
       & .table-icon { display: block; flex: none; color: #1c131c; }
@@ -97,9 +94,9 @@
       @media (max-width: 480px) { flex-direction: column; gap: 2px; font-size: min(1rem, 16px); }
       @media (max-width: 380px) { font-size: 14px; }
     }
-    &[data-layout=wide] .play-result :is(.result-tools > .kd-button, button.crown-print) { flex-direction: column; gap: 2px; font-size: min(1rem, 16px); }
+    &[data-layout=wide] .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { flex-direction: column; gap: 2px; font-size: min(1rem, 16px); }
     /* Share is built inside the words above (crown/share.ts) and stands second in this row. */
-    & .play-result .play-result-body button.crown-print {
+    & .play-result .play-result-body.play-result-body.play-result-body button.crown-print {
       position: absolute; left: calc(var(--ax) - var(--vx) + 6px + var(--cell)); top: calc(var(--ay) - var(--vy) + var(--rod)); right: auto; bottom: auto; align-self: auto; justify-self: auto; height: calc(var(--ah) - 2 * var(--rod)); translate: none;
       & > :is(img, canvas) { display: none; }
       & > [data-button-label] { display: flex; flex-direction: inherit; align-items: center; gap: inherit; font: inherit;
@@ -107,12 +104,13 @@
     }
 
     /* THE FOOT: Home, or Decline beside an offer, and one gold button. */
-    & .play-result .kd-button.kd-button:is(.result-next > *, .result-simple .play-result-home, .play-result-actions:not(:has(.result-next)) .play-result-home) {
+    & .play-result .kd-button.kd-button:is([data-place=left], [data-place=gold]) {
       position: absolute; z-index: 2; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); min-width: 0; min-height: 0; max-width: none; margin: 0; padding: 0 6px; flex: none; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; pointer-events: auto;
       font: 700 min(1.1rem, 19px)/1 var(--font-reading); & .table-icon { display: block; }
-      &[data-kind=main] { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font: 700 min(1.4rem, 24px)/1 var(--font-reading); color: var(--p-dark); &[aria-describedby] { font: 700 28px/1 var(--font-title); } & .play-result-side { display: none; } }
+      &[data-place=gold] { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font: 700 min(1.4rem, 24px)/1 var(--font-reading); color: var(--p-dark); &[aria-describedby] { font: 700 28px/1 var(--font-title); } & .play-result-side { display: none; } }
     }
-    &[data-form=compact] .play-result .kd-button.kd-button:is(.result-next > *, .result-simple .play-result-home) { font-size: min(1.05rem, 17.6px); gap: 6px; &[data-kind=main] { font-size: min(1.2rem, 21px); &[aria-describedby] { font-size: 24px; } } }
+    & .play-result .result-tools > .kd-button.kd-button[data-place=left] { left: calc(var(--t-undo-x) - var(--ax)); top: calc(var(--t-undo-y) - var(--ay)); } /* with few buttons Home is a child of the scroll */
+    &[data-form=compact] .play-result .kd-button.kd-button:is([data-place=left], [data-place=gold]) { font-size: min(1.05rem, 17.6px); gap: 6px; &[data-place=gold] { font-size: min(1.2rem, 21px); &[aria-describedby] { font-size: 24px; } } }
 
     /* What belongs to the play is gone; your king stays on the edge of the scroll below. The rival's crown still leaves from his place. */
     & > .play-own { opacity: 1; }
