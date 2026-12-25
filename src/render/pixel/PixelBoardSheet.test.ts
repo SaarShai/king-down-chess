@@ -63,6 +63,13 @@ it('waits for no stand-in when the sheet is there', async () => {
   expect(art).toBe(await real); expect(late).toBeUndefined(); expect(drawn).toHaveLength(0);
 });
 
+it('needs no stand-in when the sheet comes while the board waits its one frame', async () => {
+  answers = [true]; const { pixelSheet, loadPixelArt } = await import('./PixelBoardSheet'), opening = pixelSheet();
+  await loadPixelArt(); // the clock of the page stands, so the frame is not over
+  const { sheet: art, late } = await opening;
+  expect(art).toBe(await loadPixelArt()); expect(late).toBeUndefined(); expect(drawn).toHaveLength(0);
+});
+
 it('opens with figures that breathe when the sheet is lost, and brings the real sheet when the line is back', async () => {
   answers = [false, false, false, true]; const { pixelSheet, loadPixelArt } = await import('./PixelBoardSheet'), opening = pixelSheet();
   await pass(150); const { sheet: art, late } = await opening;
@@ -102,6 +109,8 @@ it('packs any art: many colours, soft pixels, two outlines, a lone black drawing
     const got = new Uint8Array(out.buffer); for (const [x, y, w, h] of Object.values(small)) for (let r = y; r < y + h; r++) expect(got.slice((r * 80 + x) * 4, (r * 80 + x + w) * 4)).toEqual(pixels.slice((r * 80 + x) * 4, (r * 80 + x + w) * 4));
     expect(() => draw(new Uint8Array([...bytes, 0]), list, small, out, 80)).toThrow('wrong length');
   }
+  const many = new Uint8Array(new Uint32Array(300 * 300).map((_, i) => 0xff000000 + i).buffer), one: Record<string, Frame> = { 'fx-a-0': [0, 0, 300, 300, 0] };
+  expect(() => packPart([['fx-a-0']], one, many, 300)).toThrow('90000 colours');
 });
 
 it('gives the bytes back from the deflate', async () => { expect((await inflate(new Uint8Array(sheet.standing)))[0]).toBe(1); });
