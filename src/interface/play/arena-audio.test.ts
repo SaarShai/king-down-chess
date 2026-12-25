@@ -3,7 +3,7 @@ import { Game } from '../../game';
 import type { Color, Move } from '../../rules/engine';
 import { drama } from './drama';
 import { DraftTurn } from './turn';
-import { arenaAudio, special } from './arena-audio';
+import { arenaAudio, shoved, special } from './arena-audio';
 import { getSharedAudioContext, resetSharedAudioContextForTest } from '../../render/audio-context';
 
 const crowd = vi.hoisted(() => ({ warm: vi.fn(), turn: vi.fn(), end: vi.fn(), stop: vi.fn(), reset: vi.fn() }));
@@ -195,9 +195,12 @@ it('gives a special move to the figure that has something to say about it', () =
   expect(who({ piece: 'knight', cast: card('Salvation') })).toEqual(['knight back']);
   expect(who({ piece: 'pawn', promo: 'queen', cast: card('Sacrifice') })).toEqual(['queen back', 'pawn given']);
   expect(who({ piece: 'pawn', promo: 'queen' })).toEqual(['pawn promote']);
+  expect(who({ piece: 'pawn', promo: 'queen', cast: card('March') })).toEqual(['pawn promote']);
   expect(who({ piece: 'bishop', leapt: true, cast: card('Vault') })).toEqual(['bishop leap']);
   expect(who({ piece: 'king', castled: true })).toEqual(['rook castle']);
   expect(who({})).toEqual([]);
+  const by = (side: number, pushed: string, own: number) => shoved({ by: side, pushed: at(pushed, own) } as never);
+  expect([by(1, 'archer', 0), by(1, 'rook', 0), by(1, 'pawn', 0), by(1, 'rook', 1)]).toEqual(['archer', 'rook', null, null]);
 });
 
 it('counts the bites that stand on the board, also when a quick next bite skips a blow or Undo takes one back', async () => {
@@ -215,6 +218,14 @@ it('counts the bites that stand on the board, also when a quick next bite skips 
   drama.undone(game.context, bite(45), game.pos); // before its blow
   stage(45); stage(54); land(54); // the next victim comes before the blow
   expect(asked().at(-1)).toBe('beast again 2');
+});
+
+it('lets the king say the line of the power that he uses', async () => {
+  const { game, move, asked } = await captures('4k3/pp3ppp/8/8/3b4/8/PP1Q1PPP/4K3 w - - 0 9', takes(27), 0);
+  const cast = (power: Move['power']) => { voices.say.mockClear(); drama.staged(game.context, game.pos, { ...move, to: move.from, captures: [], power }, game.pos); return asked(); };
+  expect(cast('ward')).toEqual(['king power 2']);
+  expect(cast('freeze')).toEqual(['king power 1']);
+  expect(cast('sacrifice')).toEqual([]); // the pawn or the figure that comes back speaks
 });
 
 it('keeps the word and the counts when a puzzle opens its board again after a reply, and stops when the player leaves', async () => {

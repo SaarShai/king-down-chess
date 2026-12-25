@@ -1,4 +1,4 @@
-import { colorOf, G, typeOf } from '../../rules/engine';
+import { colorOf, G, typeOf, type CardName } from '../../rules/engine';
 import { onDrama, type DramaEvents, type DramaMove, type PieceName } from './drama';
 import { storedChoice, storeChoice } from './saved';
 import { hasSharedAudioContext, useAmbientAudio } from '../../render/audio-context';
@@ -18,10 +18,16 @@ export function special({ by, piece, pushed, swapped, promo, cast, castled, leap
     : swapped.piece === 'pawn' ? [['maester', 'swap-pawn'], ['maester', 'swap-friend']] : [['maester', 'swap-friend']];
   if (cast?.name === 'Salvation' && piece) return [[piece, 'back']];
   if (cast?.name === 'Sacrifice' && promo) return [[promo, 'back'], ['pawn', 'given']];
-  if (promo && piece === 'pawn' && !cast) return [['pawn', 'promote']];
+  if (promo && piece === 'pawn') return [['pawn', 'promote']];
   if (castled) return [['rook', 'castle']];
   return leapt && piece ? [[piece, 'leap']] : [];
 }
+
+/** The rival's Ogre pushes your figure. Only a line that thanks nobody fits, so the first `pushed` line of these four. */
+export const shoved = ({ by, pushed }: DramaMove): PieceName | null =>
+  pushed && pushed.side !== by && ['archer', 'guard', 'rook', 'knight'].includes(pushed.piece) ? pushed.piece : null;
+/** Each king's power lines, by the power: the words fit what he does. The pawn or the returned figure speaks for a Sacrifice. */
+const POWER_LINE: Partial<Record<CardName, number>> = { Freeze: 0, IceWall: 1, Strike: 0, Haste: 1, Flight: 0 };
 
 /** The public event stream has no search data. Only count a turn once the board hands it over. */
 export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CROWD_AVAILABLE) {
@@ -104,6 +110,8 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
   onDrama('replyMove', move => {
     mated = move.mate;
     horn = move.check !== null && !online; // a live reply has no horn
+    const figure = shoved(move);
+    if (figure) seen(() => say(figure, 'pushed', 0, online));
   });
   onDrama('undo', move => {
     if (move.captured.length) { if (landed) bites = Math.max(0, bites - 1); landed = true; }
@@ -123,10 +131,10 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
   // A live rival's turn is told before the board shows it, so its answers wait for the board.
   const power = (yours: boolean) => { if (yours) score.answer('power'); else seen(() => score.answer('power')); };
   onDrama('cardPlayed', ({ yours }) => power(yours));
-  onDrama('powerCast', ({ yours }) => {
+  onDrama('powerCast', ({ yours, name }) => {
     power(yours);
     horn = false; // it is told before its move, so the horn of an earlier move can stand here
-    if (yours) say('king', 'power');
+    if (yours && name in POWER_LINE) say('king', 'power', POWER_LINE[name]);
   });
   onDrama('check', ({ yours }) => {
     if (yours && online && !mated) seen(() => score.answer('check'));
