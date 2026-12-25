@@ -171,6 +171,10 @@ describe('Refused taps', () => {
     chain.bite(sq('d4'), sq('e5'));
     for (const at of ['g5', 'a1']) expect(board(chain, at, 'd4'), at).toEqual({ code: 'no-moves', line: 'Tap a marked square.' });
     expect(board(chain, 'f6', 'd4')).toBeNull();
+    // The Beast has captured the piece that gave check: the chain may end, so the king is no longer the cause.
+    const saved = draftAt('7k/8/8/8/8/5n2/6S1/R3K3 w - - 0 5');
+    saved.bite(sq('g2'), sq('f3'));
+    for (const at of ['a1', 'a5']) expect(board(saved, at, 'g2')?.line, at).toBe('Your move is ready. Tap End turn, or Undo to change it.');
     const full = draftAt('7k/8/8/4p3/4p3/4p3/4p3/3S3K w - - 0 5');
     for (const bite of ['e2', 'e3', 'e4']) full.bite(sq('d1'), sq(bite));
     for (const at of ['a5', 'e5']) expect(board(full, at, 'd1')?.line, at).toBe('Your move is ready. Tap End turn, or Undo to change it.');
@@ -205,15 +209,18 @@ describe('Refused taps', () => {
     const burn = armed('burn', '4k3/8/8/3q4/8/8/PG6/3NK3 w - - 0 5', 'Burn');
     expect(board(burn, 'd5')?.line).toBe('Tap your piece that will capture.');
     expect(board(burn, 'e8')?.line).toBe('Tap your piece that will capture.');
-    expect(board(burn, 'a2')?.line).toBe('It cannot use Burn now.');
-    expect(board(burn, 'b2')?.line).toBe('It cannot use Burn now.');
-    expect(board(burn, 'b2', 'd1')?.line).toBe('It cannot use Burn now.');
+    expect(board(burn, 'a2')?.line).toBe('This piece cannot use Burn.');
+    expect(board(burn, 'b2')?.line).toBe('This piece cannot use Burn.');
+    expect(board(burn, 'b2', 'd1')?.line).toBe('This piece cannot use Burn.');
     expect(board(burn, 'c3', 'd1')?.line).toBe('Cancel the card to move here.');
     expect(board(burn, 'h8', 'd1')?.line).toBe('Tap an enemy on d4, e4, d5 or e5.');
     expect(board(burn, 'd5', 'd1')).toBeNull();
     const mimic = armed('mimic', '4k3/8/8/8/8/8/P7/R1N1K3 w - - 0 5', 'Mimic');
-    expect(board(mimic, 'a2')?.line).toBe('It cannot use Mimic now.');
+    expect(board(mimic, 'a2')?.line).toBe('This piece cannot use Mimic.');
     expect(board(mimic, 'h8')?.line).toBe('Move a piece like another of yours. No capture.');
+    // A shut piece can use the card on a later turn, so its line says "now".
+    const rally = armed('rally', 'qabnrbka/pppppppp/8/8/8/8/PPPPPPPP/QABNRBKA w - - 0 5', 'Rally');
+    expect(board(rally, 'c1')?.line).toBe('It cannot use Rally now.');
     // A chosen piece that the card cannot move is no first step.
     expect(board(mimic, 'h8', 'a2')?.line).toBe('Move a piece like another of yours. No capture.');
   });

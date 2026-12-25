@@ -55,7 +55,7 @@ export function blockedReason(draft: DraftTurn, square: number): string {
   if (context.inCheck(pos) && draft.legal.some(move => !move.pass && (move.from === square || move.swap && move.to === square))) return lines['in-check'];
   const own = context.pseudoMoves(pos).filter(move => move.from === square && !move.pass && !armKey(move));
   if (context.inCheck(pos)) return type === K
-    ? 'Your king has no safe square. Another piece must stop the check.'
+    ? `Your king has no safe square. ${draft.legal.some(move => !move.pass && pos.board[move.from] && colorOf(pos.board[move.from]) === side) ? 'Another piece must stop the check.' : 'Stop the check another way.'}`
     : `Your king is in check. ${context.theName(type, 'This')} cannot stop the check.`;
   if (own.length) return own.every(move => context.inCheck({ ...context.makeMove(pos, move), turn: side }))
     ? type === K ? 'Every move puts it under attack.' : 'If it moves, your king is in check.' : general;
@@ -126,6 +126,14 @@ export function unsafeTarget(draft: DraftTurn, source: number, square: number): 
     && context.inCheck({ ...context.makeMove(pos, move), turn: pos.turn }));
 }
 
+/** A piece type that a card or power never moves. Any other piece can use it on a later turn, so its line says "now". */
+function never(id: string, type: number): boolean {
+  if (id === 'March' || id === 'MorphP' || id === 'Sacrifice') return type !== P;
+  if (id === 'Leap' || id === 'Vault') return type !== R && type !== B && type !== Q;
+  if (id === 'Haste' || id === 'Rally') return false;
+  return type === K || type === P && id !== 'Flight' || type === G && (id === 'Burn' || id === 'FireStarter');
+}
+
 /** An armed card or power refuses a square: say who can use it, how to make the ordinary move, or the next step again. */
 function armedReason(draft: DraftTurn, player: Color, source: number | null, square: number): string | undefined {
   const { armed, armedMoves } = draft, context = draft.game.context, pos = draft.now, target = pos.board[square];
@@ -140,15 +148,15 @@ function armedReason(draft: DraftTurn, player: Color, source: number | null, squ
   }
   // A move that this card gives, but that leaves the King in check, keeps its own reason.
   const gives = (from: number | null) => context.pseudoMoves(pos).some(move => move.from === from && armKey(move) === armed);
-  if (target && colorOf(target) === player && armedMoves.some(move => colorOf(pos.board[move.from]) === player)) {
-    return gives(square) ? undefined : `It cannot use ${cardName(id)} now.`;
+  if (target && colorOf(target) === player && armedMoves.some(move => pos.board[move.from] && colorOf(pos.board[move.from]) === player)) {
+    return gives(square) ? undefined : never(id, typeOf(target)) ? `This piece cannot use ${cardName(id)}.` : `It cannot use ${cardName(id)} now.`;
   }
   return gives(source) && unsafeTarget(draft, source!, square) ? undefined : targetCue(id, armedMoves, pos, source, player);
 }
 
 /** Call before the tap changes the draft. A preview restriction is optional. */
 export function refusalReason(
-  { draft, player, inputLocked, previewBlocked, lockedLine }: { draft: DraftTurn; player: Color; inputLocked?: boolean; previewBlocked?: boolean; lockedLine?: string },
+  { draft, player, inputLocked, previewBlocked, lockedLine, stagedLine = text.staged }: { draft: DraftTurn; player: Color; inputLocked?: boolean; previewBlocked?: boolean; lockedLine?: string; stagedLine?: string },
   tap: HelpTap,
 ): Refusal | null {
   if (draft.game.status !== 'playing') return null;
@@ -180,7 +188,7 @@ export function refusalReason(
   }
 
   // The waiting move is the cause, not the piece under the tap.
-  if (!draft.open && !draft.chain) return reason('no-moves', text.staged);
+  if (!draft.open && !draft.chain) return reason('no-moves', stagedLine);
   const { square, source } = tap;
   const target = draft.position.board[square];
   const enemy = !!target && colorOf(target) !== player;
@@ -213,7 +221,8 @@ export function refusalReason(
 
   const power = source != null && (enemy || !target) && powerRefusal(draft, source, square);
   if (power) return reason('power', power);
-  if (actor != null && (checked() || unsafe)) {
+  // `checked` reads the board before the chain. A chain that may end here has already stopped the check.
+  if (actor != null && (checked() && !(draft.chain && draft.canFinish) || unsafe)) {
     if (actor === square && !draft.chain && !draft.armed && pos.board[actor]
       && !context.legalMoves(pos).some(move => move.from === actor)) return reason('in-check', blockedReason(draft, actor));
     return reason('in-check');
@@ -224,5 +233,5 @@ export function refusalReason(
   }
   // The second move of Haste or Rally, or a Beast chain: the piece can go on, but not here.
   if ((draft.chain || !target) && source != null && !draft.armed && draft.options(source).length) return reason('no-moves', 'Tap a marked square.');
-  return actor != null || draft.armed ? reason('no-moves', draft.chain ? text.staged : undefined) : null;
+  return actor != null || draft.armed ? reason('no-moves', draft.chain ? stagedLine : undefined) : null;
 }

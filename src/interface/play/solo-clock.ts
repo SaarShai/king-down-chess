@@ -30,7 +30,7 @@ export const SPEED_TIMES: Record<Exclude<SpeedPreset, 'off'>, ClockTime & { labe
 /** The panel line of a timed preset: the time, and what happens at zero. */
 export const speedSentence = (preset: Exclude<SpeedPreset, 'off'>): string => {
   const { initialMs, incrementMs, eachTurn } = SPEED_TIMES[preset];
-  return eachTurn ? `${initialMs / 1000} seconds a turn. At zero your turn ends. No move made? You lose.`
+  return eachTurn ? `${initialMs / 1000} seconds a turn. At zero your turn ends. Nothing done? You lose.`
     : `${initialMs / 60_000} minutes for the match, plus ${incrementMs / 1000} seconds each turn. At zero, you lose.`;
 };
 export const isSpeedPreset = (value: unknown): value is SpeedPreset => SPEED_PRESETS.includes(value as SpeedPreset);

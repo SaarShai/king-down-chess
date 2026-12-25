@@ -44,7 +44,7 @@ export const TURNS: Readonly<Record<string, Turn>> = {
 
   // The powers of the kings.
   leap: asPower(LEAP, 'card/Vault'),
-  march: { say: 'Hit both Rooks.', crop: 'b2', fen: '7k/8/1r1r4/8/8/2P1P3/8/7K w - - 0 1', taps: ['c3', 'c5'], goal: 'hits b6 d6', aims: ['b6', 'd6'], next: 'power/Darkness' },
+  march: { say: 'Attack both.', crop: 'b2', fen: '7k/8/1r1r4/8/8/2P1P3/8/7K w - - 0 1', taps: ['c3', 'c5'], goal: 'hits b6 d6', aims: ['b6', 'd6'], next: 'power/Darkness' },
   darkness: { say: 'Capture a Rook.', fen: '7k/8/8/8/8/3r1r2/2P2P2/7K w - - 0 1', taps: ['f2', 'f3'], goal: 'x1', next: 'power/DeathTouch' },
   dusk: { say: 'Capture safely.', fen: '7k/8/8/8/2p5/2n5/3p4/2R1n2K w - - 0 1', taps: ['c1', 'e1'], goal: 'free', reply: ['e1', 'd2'], next: 'power/DeathTouch' },
   nightking: { say: 'Save your King.', crop: 'd1', fen: '7k/8/8/8/4p3/8/4r3/3r3K w - - 0 1', taps: ['h1', 'h3'], goal: 'only', next: 'power/DeathTouch' },

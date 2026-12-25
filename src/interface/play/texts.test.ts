@@ -74,7 +74,7 @@ it('names a power use and its active effect with the turn that ends it', () => {
   game.load(game.context.fromFen('7k/7p/n7/8/8/8/7P/K7 w - - 0 1'));
   const draft = new DraftTurn(game); draft.arm('freeze');
   const [freeze] = draft.at(parseSq('a6'), parseSq('a6')); draft.stage(freeze);
-  expect(sentence(game.pos, freeze)).toBe('You use Freeze. The Knight on a6 cannot move next turn, but still gives check.');
+  expect(sentence(game.pos, freeze)).toBe('You use Freeze. The Knight on a6 cannot act next turn, but can give check.');
   expect(sentence(game.pos, freeze, true, true)).toMatch(/^The rival plays Freeze\. Your Knight on a6/);
   expect(effectLines(draft.position, game.context)).toEqual(['Frozen: Bot’s Knight on a6 cannot move on Bot’s next turn.']);
   draft.commit();
@@ -83,7 +83,7 @@ it('names a power use and its active effect with the turn that ends it', () => {
   for (const piece of ['l', 'g']) {
     game.load(game.context.fromFen(`7k/7p/${piece}7/8/8/8/7P/K7 w - - 0 1`));
     const cold = new DraftTurn(game); cold.arm('freeze');
-    expect(sentence(game.pos, cold.at(parseSq('a6'), parseSq('a6'))[0])).toMatch(/ on a6 cannot move next turn\.$/);
+    expect(sentence(game.pos, cold.at(parseSq('a6'), parseSq('a6'))[0])).toMatch(/ on a6 cannot act next turn\.$/);
   }
 });
 
@@ -225,7 +225,7 @@ it('ownership, check and result text follow a Dark player; the Light default sta
   game.load(game.context.fromFen('k7/p7/8/8/8/N7/7P/7K b - - 0 1'));
   const draft = new DraftTurn(game); draft.arm('freeze');
   const [freeze] = draft.at(parseSq('a3'), parseSq('a3')); draft.stage(freeze);
-  expect(sentence(game.pos, freeze)).toBe('You use Freeze. The Knight on a3 cannot move next turn, but still gives check.');
+  expect(sentence(game.pos, freeze)).toBe('You use Freeze. The Knight on a3 cannot act next turn, but can give check.');
   expect(effectLines(draft.position, game.context, 1)).toEqual(['Frozen: Bot’s Knight on a3 cannot move on Bot’s next turn.']);
   expect(effectLines(draft.position, game.context)).toEqual(['Frozen: your Knight on a3 cannot move on your next turn.']);
   const check = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [null, null] });

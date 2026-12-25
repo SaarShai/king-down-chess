@@ -513,6 +513,8 @@ function showGameMessage(message: string, { quiet = false, stay: reason = false 
 /** Each game message with reduced motion closes after this time (with motion: 1800 ms). Owner, 2026-12-01. */
 const REDUCED_MESSAGE_MS = 4000;
 
+/** The button that ends the turn has another name in a match with a friend. */
+const stagedLine = () => onlineActive ? text.staged.replace('End turn', 'Send turn') : text.staged;
 const lockedLine = () => onlineActive ? timeUpLine(people?.controller?.state() ?? onlineState) : undefined;
 function refuse(message: string, square?: number, reason?: Refusal | null) {
   notice = message;
@@ -918,7 +920,7 @@ function takeOnlineNotice(state: PeopleState): string {
     kind === 'stale' && state.phase === 'staged' && state.draw === 'none' ? 'Game updated. Review your move.' :
     kind === 'illegal' ? 'This turn cannot play. Undo it, then choose again.' :
     kind === 'draw-declined' && !declinedByMove(state) ? 'Your opponent keeps playing.' :
-    kind === 'offline' ? 'Offline. Your turn waits, not sent yet.' : '');
+    kind === 'offline' ? state.phase === 'setup' ? 'You are offline.' : 'Offline. Your turn waits, not sent yet.' : '');
   if (server || state.view?.status === 'setup') return server;
   const saved = onlineGameNotice?.line;
   if (state.view?.status !== 'playing') onlineGameNotice = undefined;
@@ -1783,6 +1785,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     refusedFinish: () => {
       if (arrangement || ended || fault) return;
       const reason = refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() }, { kind: 'end' });
+      if (reason?.code === 'no-moves' && choice.length) reason.line = choicePrompt(choice);
       if (reason) gameHelp?.showRefusal(reason, controls.finish, helpAvoid());
     },
   });
@@ -2358,9 +2361,9 @@ function tap(square: number, deliberate = true) {
   if (source == null && inspected != null && !draft.length && !draft.armed && !ended && (!code || !enemy && square === inspected)) {
     inspected = null; update(); announce(text.choose); return;
   }
-  const reason = refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() }, { kind: 'board', square, source });
+  const reason = refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine(), stagedLine: stagedLine() }, { kind: 'board', square, source });
   const refuseAt = (fallback: string) => refuse(reason?.line ?? fallback, square, reason);
-  if (!ended && !thinking && !draft.open && !draft.chain && !enemy) { refuseAt(text.staged); return; }
+  if (!ended && !thinking && !draft.open && !draft.chain && !enemy) { refuseAt(stagedLine()); return; }
   if (ended || thinking) {
     if (code) { inspected = square; selected = null; update(); announce(learningEntry({ kind: 'piece', type: typeOf(code) }, game.context, pos, colorOf(code)).short); }
     else refuseAt(ended ? text.final : fault ? sideText.computerFailed : thinking ? text.wait : text.staged);
