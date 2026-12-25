@@ -212,7 +212,7 @@ class PixelFigures implements PixelStage {
     const strike = new PixelStrike(striker, victim instanceof Figure ? victim : undefined, flight, s => {
       this.strikes.delete(s);
       this.scene.requestRender();
-    });
+    }, Number(/^beast-maul-(\d)/.exec(id)?.[1] ?? 1), this.scene.profile.tier === 'low');
     this.strikes.add(strike);
     return strike;
   }

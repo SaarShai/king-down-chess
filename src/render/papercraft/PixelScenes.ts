@@ -1,15 +1,16 @@
 // What each power draws, and when. Three stages in each one: a wind-up before the contact, one strong shape on it, and a
 // quick clean end. The drawings are the approved `fx-*` cells; loose grains are plain blocks. Sizes are art pixels.
-import type { PixelInk, Look } from './PixelInk';
+import { LOOKS, type PixelInk, type Look } from './PixelInk';
 import type { Body, Cast, PixelPowers, Spot } from './PixelPowers';
 import type { Glide } from './PixelStage';
 import type { PaperBoardScene } from './PaperBoardScene';
 import { cells } from './PixelGrid';
 import { colorOf } from '../../rules/engine';
+import { FOOT_OFFSET_Z } from './AnimatedPaperPiece';
 import { BOARD_Y, TILE_SIZE, squareToWorld, type PaperPieceHandle } from './types';
 
 const STRAIGHT = { x: 0, z: 0 };
-export type CoverKind = 'freeze' | 'ward' | 'firewall' | 'light';
+export type CoverKind = 'freeze' | 'ward' | 'firewall' | 'light' | 'holy';
 interface Flight {
   cast: Cast; glide: Glide; piece: PaperPieceHandle; other?: PaperPieceHandle; pace: number; scene: PaperBoardScene;
   /** Report how far the flight is (0 to 1) while the curve runs. */
@@ -72,7 +73,7 @@ function grain(ink: PixelInk, x: number, y: number, size: number, colour: string
 const between = (p: PixelPowers, a: Spot, b: Spot) => ({ x: (b.x - a.x) / p.stage.zoom, y: (b.y - a.y) / p.stage.zoom });
 /** Two puffs run out to the sides of a foot. */
 function puffs(p: PixelPowers, at: Spot, ms: number, far = 20, big = true): void {
-  const reel: Reel = big ? [[1, 40], [2, 50], [3, 50], [4, 80], [5, 60]] : [[1, 60], [4, 70], [5, 60]];
+  const reel: Reel = big ? [[1, 40], [2, 90], [4, 80], [5, 60]] : [[1, 60], [4, 70], [5, 60]];
   if (ms < 0) return;
   for (const side of [-1, 1]) play(p.layers.near(at, 2), 'quake-dust', reel, ms, side * Math.round(far + 10 * ease(ms / 200)), 0, side < 0);
 }
@@ -98,6 +99,85 @@ function burnUp(c: Cast, p: PixelPowers, look: Look): void {
   // The falling card leaves its square; its drawing stays there. So it keeps the depth of the square.
   p.dress(c.victim, c.h < 70 ? 'white' : look, Math.floor(clamp((c.h - 90) / 300) * 8), undefined, p.square(c.target));
 }
+/** Light in held steps: full on the hit, then two weaker ones. */
+const GLOW: Reel = [[0, 90], [1, 70], [2, 90], [3, 90]];
+/** A power lights the squares and the figures round it for a moment. `far` is in art pixels; one square is 65. */
+function flash(p: PixelPowers, at: Spot, ms: number, colour: string, look: Look, far: number, strong: number, reel = GLOW): void {
+  const i = frameOf(reel, ms);
+  if (i < 0) return;
+  const part = 1 - i / reel.length;
+  p.layers.floor(at).light(0, 8, far, far * .82, colour, strong * part);
+  for (const body of p.bodies()) {
+    const dx = body.root.position.x - at.at.x, dz = body.root.position.z - at.at.z, long = Math.hypot(dx, dz) / TILE_SIZE;
+    if (long < .3 || long > far / 65 + .4) continue;
+    const side = Math.abs(dx) < .4 * TILE_SIZE ? 0 : dx < 0 ? 1 : -1;
+    // Light on both edges would look like a mark round the figure behind the hit.
+    if (!side && dz < 0) continue;
+    const ink = p.layers.near(p.foot(body), .6), gone = Math.min(6, i * 2 + (long > 1.7 ? 2 : 0));
+    if (body.cardMesh.visible) ink.rim(body.frame, side, body.foot.w < 0, look, gone);
+  }
+}
+/** The stone round a power goes dark before the hit and gets its light back in three steps. The figures keep theirs.
+ * It covers the whole canvas, so a slow device does without it. */
+function dusk(p: PixelPowers, at: Spot, c: Cast, colour: string, strong: number, from = 0): void {
+  const k = ease((c.t - from) / 220), after = c.h < 90 ? 1 : c.h < 170 ? .6 : c.h < 240 ? .28 : 0;
+  if (!c.few) p.layers.floor(at).shade(0, 24, c.h < 0 ? mix(220, 84, k) : 84, colour, strong * (c.h < 0 ? k : after));
+}
+/** Grains leave a hit in every direction, fall in a bow and die two or three squares away. At first they are streaks. */
+function fling(p: PixelPowers, at: Spot, ms: number, count: number, far: number, high: number, look: Look, up = 24): void {
+  for (let i = 0; i < count; i++) {
+    const u = ms / (300 + i * 53 % 160);
+    if (u <= 0 || u >= .9) continue;
+    const turn = i * 2.39996 + .4, run = far * (.55 + .45 * (i * 7 % 10) / 9), rise = high * (.5 + .5 * (i * 3 % 7) / 6);
+    const place = (k: number) => { const out = 1 - (1 - k) ** 1.7; return [Math.cos(turn) * mix(24, run, out), Math.sin(turn) * .8 * mix(24, run, out) + up * (1 - k) + 4 * rise * k * (1 - k)] as const; };
+    const [x, y] = place(u), [ax, ay] = place(Math.max(0, u - .16 * (1 - u)));
+    const ink = Math.sin(turn) > .2 ? p.layers.near(at, -2) : p.layers.air(at), size = i % 3 ? 3 : 4;
+    if (u < .5) ink.blade(ax, ay, x - ax, y - ay, size, look);
+    else { const [light, , body, dark] = LOOKS[look]; grain(ink, x, y, u < .8 ? size - 1 : 1, u < .7 ? light : body, dark); }
+  }
+}
+/** Whoever stands next to a square, as steps of length 1 on the picture. */
+function crowd(p: PixelPowers, at: Spot): [number, number][] {
+  const out: [number, number][] = [];
+  for (const { root: { position: { x, z } } } of p.bodies()) {
+    const dx = x - at.at.x, dy = at.at.z - z, long = Math.hypot(dx, dy);
+    if (long > .3 * TILE_SIZE && long < 1.6 * TILE_SIZE) out.push([dx / long, dy / long]);
+  }
+  return out;
+}
+/** Tongues of fire from one root. One that would reach a neighbour stays short, so nobody else looks hit. */
+function tongue(ink: PixelInk, near: [number, number][], x: number, y: number, dx: number, dy: number, wide: number, bend: number): void {
+  const long = Math.hypot(dx, dy) || 1, k = near.some(([a, b]) => (a * dx + b * dy) / long > .8) ? .5 : 1;
+  ink.flame(x, y, dx * k, dy * k, wide, bend * k);
+}
+/** The hit of fire: it runs out over the stone in tongues of different length and draws back into its root. */
+function blaze(p: PixelPowers, at: Spot, ms: number, far: number, few: boolean): void {
+  if (ms < 0 || ms > 220) return;
+  const near = crowd(p, at), n = few ? 7 : 11, open = ms < 40 ? .75 : ms < 100 ? 1 : 1 - ease((ms - 100) / 120);
+  for (let i = 0; i < n; i++) {
+    const turn = (i + .3 * (i % 3)) / n * Math.PI * 2, x = Math.cos(turn), y = Math.sin(turn), long = far * open * (.6 + .4 * (i * 7 % 5) / 4);
+    tongue(y > 0 ? p.layers.near(at, -2) : p.layers.near(at, 2), near, x * 12, 5 + y * 8, x * long, y * long * .68, 13 - i % 3 * 2, i % 2 ? 6 : -6);
+  }
+}
+/** The hit of lightning or frost: forks run over the stone. Those of lightning jump. */
+function forks(p: PixelPowers, at: Spot, ms: number, far: number, look: Look, count: number, jumps = true): void {
+  if (ms < 0 || ms > 130) return;
+  const floor = p.layers.floor(at), jump = jumps ? Math.floor(ms / 45) : 0, open = ms < 90 ? 1 : .6;
+  for (let i = 0; i < count; i++) {
+    const turn = (i + .4) / count * Math.PI * 2 + jump * .35, x = Math.cos(turn), y = Math.sin(turn), long = far * open * (.62 + .38 * (i * 3 % 4) / 3);
+    floor.bolt(x * 8, 5 + y * 5, x * long, y * long * .72, 5, look, 13);
+    // A thinner branch leaves near the root.
+    if (i % 2) floor.bolt(x * 20, 5 + y * 14, Math.cos(turn + .6) * long * .6, Math.sin(turn + .6) * long * .44, 3, look, 8);
+  }
+}
+/** Light from the sky: one broad shaft and thin ones at its sides, which shift in held steps. */
+function heaven(ink: PixelInk, wide: number, ms: number): void {
+  if (wide <= 0) return;
+  ink.beam(0, 2, wide < 10 ? wide : Math.round(wide * .64), 2, 'gold');
+  if (wide < 20) return;
+  const step = Math.floor(ms / 70) % 2 * 2;
+  for (const [x, w, low] of [[-.48, 5, 5], [.5, 5, 7], [-.68, 2, 12], [.72, 2, 9]]) ink.beam(Math.round(x * wide) + (w > 3 ? step : -step), low, w, 2, 'gold');
+}
 const FIRE = ['#fffbe0', '#ffd24a', '#ff8a1e', '#d63a16'], EMBER = '#4a1420';
 const ICE = ['#c4fff6', '#44d8e0'], FROST = '#15304a';
 const GOLD = ['#fffdeb', '#f5b838'], BRONZE = '#6e3f14';
@@ -114,9 +194,17 @@ function pawnSign(ink: PixelInk, x: number, y: number): void {
 /** Ice, a wall, fire or light round one figure: `ms` since it started, `free` since it ended (or -1). */
 export function coverOn(p: PixelPowers, kind: CoverKind, body: Body, ms: number, free: number, pawn = false): void {
   const at = p.foot(body), floor = p.under(body), front = p.layers.near(at, 1), m = free < 0 ? 0 : clamp(free / 300);
-  if (kind === 'light') {
+  if (kind === 'light' || kind === 'holy') {
+    const stone = p.layers.floor(floor);
+    if (kind === 'holy') {
+      // Holy Light falls from above on each friend of the king. Then the stone under them stays lit.
+      const fall = free < 0 ? frameOf([[1, 60], [2, 200], [1, 60]], ms) : -1;
+      stone.light(0, 1, fall > 0 ? 58 : 31, fall > 0 ? 42 : 21, '#ffc93c', (fall > 0 ? .35 + .25 * fall : .55) * (1 - Math.floor(m * 4) / 4));
+      play(stone, 'light-shaft', [[0, 60], [1, 200], [2, 60]], free < 0 ? ms : -1);
+      if (fall > 1) p.dress(body, 'gold', 4);
+    }
     // One quiet ring on the floor. It opens once, then it stands still.
-    p.layers.floor(floor).stamp(`fx-light-pool-${free >= 0 ? 5 : ms < 60 ? 1 : ms < 140 ? 2 : 4}`, 0, LIE, false, Math.floor(m * 8));
+    stone.stamp(`fx-light-pool-${free >= 0 ? 5 : ms < 60 ? 1 : ms < 140 ? 2 : 4}`, 0, LIE, false, Math.floor(m * 8));
     if (pawn && free < 0 && ms > 140) pawnSign(p.layers.near(at, 3), 17, -9);
     return;
   }
@@ -148,7 +236,10 @@ function stream(c: Cast, p: PixelPowers, to: Spot, arrive: number, inks: readonl
   const way = hand && between(p, to, hand), far = way ? Math.hypot(way.x, way.y) : 0;
   if (way && far > 60) {
     const k = clamp(c.t / arrive), u = k * k * (3 - 2 * k);
-    ink.stamp(`fx-freeze-burst-${c.t < 40 ? 0 : 1}`, way.x * (1 - u), mix(way.y + 44, 30, u) + 16 * Math.sin(Math.PI * u), Math.floor(c.t / 50) % 2 > 0);
+    // A lance of ice. Its point leads, and splinters break off behind it.
+    const place = (k: number) => [way.x * (1 - k), mix(way.y + 44, 30, k) + 16 * Math.sin(Math.PI * k)] as const, [x, y] = place(u), [ax, ay] = place(Math.max(0, u - .02));
+    const dx = u > .02 ? x - ax : -way.x, dy = u > .02 ? y - ay : -way.y, long = Math.hypot(dx, dy) || 1, size = Math.min(1, c.t / 80);
+    for (const [back, side, wide] of [[52, 0, 9], [30, -7, 5], [30, 7, 5]]) ink.blade(x - (dx * back + dy * side) / long * size, y - (dy * back - dx * side) / long * size, dx / long * (back + (side ? -4 : 8)) * size, dy / long * (back + (side ? -4 : 8)) * size, wide, 'frost');
   }
   for (let i = 0; i < n; i++) {
     if (way && far > 60) {
@@ -166,13 +257,23 @@ function stream(c: Cast, p: PixelPowers, to: Spot, arrive: number, inks: readonl
 const freeze: Scene = {
   life: 700, still: [900, 900],
   draw(c, p) {
-    const HIT = 250, at = c.other ? p.foot(c.other) : p.square(c.to), ms = c.t - HIT;
+    const HIT = 250, at = c.other ? p.foot(c.other) : p.square(c.to), ms = c.t - HIT, floor = p.layers.floor(at);
     if (ms < 0) {
-      lie(p.layers.floor(at), 'freeze-floor', [[0, 90], [1, 90], [2, 90]], c.t - 40);
+      lie(floor, 'freeze-floor', [[0, 90], [1, 90], [2, 90]], c.t - 40);
+      if (!c.few) floor.shade(0, 24, mix(190, 92, ease(c.t / HIT)), '#0a1c3c', .34 * ease(c.t / 140));
       stream(c, p, at, HIT, ICE, FROST);
+      return;
     }
-    // One star of ice on the hit; its points fly out and fall.
-    play(p.layers.air(at), 'freeze-burst', [[0, 40], [1, 40], [2, 70], [3, 60], [4, 60], [5, 70], [6, 70]], c.t - HIT + 70, 0, 31);
+    if (!c.few) floor.shade(0, 24, 92, '#0a1c3c', ms < 90 ? .34 : ms < 170 ? .2 : ms < 240 ? .1 : 0);
+    flash(p, at, ms, '#5fe0ff', 'ice', 125, .8);
+    // Frost shoots along the stone to the next squares. It holds, then it draws back into the ice.
+    const long = ms < 40 ? .7 : ms < 150 ? 1 : 1 - ease((ms - 150) / 190), gone = clamp((ms - 230) / 16, 0, 8);
+    for (let i = 0; i < 11; i++) {
+      const turn = i / 11 * Math.PI * 2 + .22, far = (i % 2 ? 44 : 66) * long, ink = Math.sin(turn) > 0 ? p.layers.near(at, -2) : p.layers.near(at, 2);
+      ink.blade(Math.cos(turn) * 14, 6 + Math.sin(turn) * 9, Math.cos(turn) * far, Math.sin(turn) * far * .72 + (Math.sin(turn) > 0 ? 10 : 0), i % 2 ? 7 : 10, 'frost', 0, gone);
+    }
+    forks(p, at, ms, 80, 'frost', 6, false);
+    fling(p, at, ms - 40, c.few ? 7 : 14, 165, 26, 'frost', 30);
   },
 };
 const iceWall: Scene = {
@@ -180,8 +281,12 @@ const iceWall: Scene = {
   draw(c, p) {
     const at = p.square(c.from);
     if (c.t < 200) lie(p.layers.floor(at), 'freeze-floor', [[0, 60], [1, 60], [2, 80]], c.t - 20);
-    c.other = undefined;
-    if (c.hand !== c.me) stream(c, p, at, 200, ICE, FROST);
+    // A friend gets the wall, so nothing flies at it: the cold gathers round it, and the king who calls it turns to ice for a moment.
+    if (c.hand && c.hand !== c.me && c.t < 190) p.dress(c.hand, 'ice', c.t < 110 ? 0 : (c.t - 110) / 11);
+    if (c.hand !== c.me) stream({ ...c, hand: undefined }, p, at, 200, ICE, FROST);
+    // The blocks shoot out of the stone: cold light and splinters to all sides.
+    flash(p, at, c.t - 215, '#5fe0ff', 'ice', 115, .7);
+    fling(p, at, c.t - 215, c.few ? 5 : 11, 120, 34, 'frost', 12);
   },
 };
 /** The army of the king who casts. */
@@ -194,6 +299,8 @@ const firewall: Scene = {
     if (!king) return;
     const at = p.under(king), ink = p.layers.floor(at);
     lie(ink, 'burn-scorch', [[0, 40], [1, 40], [2, 90], [3, 90], [4, 90], [5, 90]], c.t);
+    flash(p, at, c.t - 40, '#ff7a1a', 'fire', 130, .8);
+    blaze(p, at, c.t - 40, 62, c.few);
     const side = c.king ? before(c, p) : [];
     for (const body of side) {
       const to = p.under(body), way = between(p, at, to), far = Math.max(Math.abs(to.at.x - at.at.x), Math.abs(to.at.z - at.at.z)) / TILE_SIZE;
@@ -207,28 +314,54 @@ const firewall: Scene = {
 };
 
 const strike: Scene = {
-  life: 420, gap: .3, still: [600, 90], high: .12, land: thud(.03, .5),
-  async fly({ cast, glide, piece, pace, drive }) {
+  life: 480, gap: .3, still: [600, 100], high: .5, land: thud(.06, .9),
+  async fly({ cast, glide, piece, pace, drive, scene }) {
+    // One low, long leap that comes down hard. It stays under the heads of the figures behind the square.
     piece.square = cast.to;
-    await glide(piece, cast.from, cast.to, 400 * pace, .1 * TILE_SIZE, 0, STRAIGHT, drive(u => u * u * (2.2 - 1.2 * u)));
+    await glide(piece, cast.from, cast.to, 400 * pace, Math.min(.62, roof(cast.from, cast.to, scene.flipped)) * TILE_SIZE, 0, STRAIGHT, drive(u => ease(u / .9)));
   },
   draw(c, p) {
-    const from = p.square(c.from);
-    lie(p.layers.floor(from), 'burn-scorch', [[1, 60], [2, 90], [3, 90], [4, 90], [5, 90]], c.t);
-    // Tufts of fire stand in the way that the figure came, the old ones lower.
-    c.trail.forEach((m, i) => play(p.layers.near(p.spot(m.at.x, m.at.z), -1), 'burn-column', [[1, 70], [5, 50], [1, 60], [6, 70], [0, 60], [7, 60]], c.t - m.t, 0, 0, i % 2 > 0));
-    if (c.me && c.h < 0 && c.t < 90) p.dress(c.me, 'gold');
-    if (c.h < 0) return;
-    const at = p.square(c.target);
+    const from = p.square(c.from), at = p.square(c.target), { me } = c, way = between(p, from, at), far = Math.hypot(way.x, way.y) || 1;
+    dusk(p, at, c, '#1c0d2c', .42);
+    lie(p.layers.floor(from), 'burn-scorch', [[1, 50], [2, 90], [3, 90], [4, 90], [5, 90]], c.t);
+    const floor = p.layers.floor(at);
+    fling(p, from, c.t, c.few ? 3 : 6, 60, 18, 'fire', 6);
+    // Small fires on the stone show the way that it came.
+    c.trail.forEach((m, i) => { if (i) play(p.layers.near(p.spot(m.at.x, m.at.z), -2), 'burn-column', [[1, 60], [5, 40], [1, 60], [6, 90], [0, 90], [7, 90]], c.t - m.t, 0, 0, i % 2 > 0); });
+    if (c.h < 0) {
+      // The stone already glows where it will come down.
+      const k = ease(c.t / 380), beat = Math.floor(c.t / 45) % 2 ? 4 : -4;
+      floor.light(0, 4, mix(16, 64, k), mix(12, 50, k), '#ff7a1a', .3 + .5 * k);
+      if (!me) return;
+      if (c.t < 60 || c.u > .45) p.dress(me, c.t < 60 ? 'white' : 'gold');
+      // A comet: the flames stream back along its way, first down, then level.
+      const tail = p.layers.near(p.foot(me), -1), long = 30 + 60 * clamp(c.u * 2), drop = mix(-26, 14, c.u);
+      if (c.t > 30) for (const [side, size, wide] of [[-10, .66, 9], [10, .66, 9], [0, 1, 17]]) tail.flame(-way.y / far * side, 20 + way.x / far * side, -way.x / far * long * size, (-way.y / far * long + drop) * size, wide, side ? -beat : beat);
+      return;
+    }
+    flash(p, at, c.h, '#ff8a1e', 'fire', 165, .9);
+    if (c.h > 40) play(floor, 'quake-crack', [[1, 40], [2, HOLD]], c.h - 40, 0, -11, false, clamp((c.h - 300) / 20, 0, 8));
+    lie(floor, 'burn-scorch', [[2, 120], [3, 110], [4, 110], [5, 100]], c.h);
+    // One held picture: fire in every direction over the stone, the figure white in it.
+    blaze(p, at, c.h, 104, c.few);
     burnUp(c, p, 'char');
-    lie(p.layers.floor(at), 'burn-scorch', [[2, 90], [3, 110], [4, 110], [5, 100]], c.h);
-    play(p.layers.near(at, 2), 'firewall', [[1, 40], [4, 80], [3, 70], [2, 60], [0, 60], [5, 70]], c.h);
+    // Then fire jumps out of the crack to both sides.
+    const near = crowd(p, at);
+    if (c.h > 40 && c.h < 320) for (let i = 0; i < 8; i++) {
+      const side = i % 2 ? 1 : -1, k = (i >> 1) / 3, up = Math.sin(Math.PI * clamp((c.h - 40 - i * 9) / 210)), a = mix(1.05, .2, k);
+      tongue(p.layers.near(at, -1), near, side * (14 + 12 * k), 2, side * Math.cos(a) * 66 * up, Math.sin(a) * 58 * up, 11 - 3 * k, side * -(4 + 3 * Math.sin(c.h / 30 + i)));
+    }
+    fling(p, at, c.h - 15, c.few ? 8 : 18, 175, 34, 'fire', 14);
+    if (me && c.h < 150) p.dress(me, c.h < 90 ? 'white' : 'gold');
   },
 };
 const haste: Scene = {
   life: 260, gap: .55, dash: .55, still: [120, -1],
   draw(c, p) {
-    puffs(p, p.square(c.from), c.t, 14, false);
+    const start = p.square(c.from);
+    puffs(p, start, c.t, 14, false);
+    flash(p, start, c.t, '#ff9a2a', 'fire', 84, .7, [[0, 60], [1, 50], [2, 50]]);
+    fling(p, start, c.t, c.few ? 3 : 6, 80, 16, 'fire', 6);
     echoes(c, p, 'gold');
     const me = c.me;
     if (!me || c.h >= 0 || c.t - (c.trail.at(-1)?.t ?? 0) > 110) return;
@@ -264,13 +397,16 @@ const flight: Scene = {
     puffs(p, from, c.t, 14, false);
     feathers(p, from, c.t - 60, c.few ? 2 : 4, 34);
     if (me && c.h < 220) {
-      // The wings open on the back, beat three times and fold.
-      const u = c.h >= 0 ? 1 : c.u, i = c.h >= 0 ? (c.h < 60 ? 1 : 0) : u < .1 ? 0 : u > .88 ? 1 : [1, 3, 2][Math.floor(u * 9) % 3];
-      p.layers.near(p.foot(me), -1).stamp(`fx-wing-${i}`, 0, Math.round(tall(me) * .56), false, c.h > 90 ? (c.h - 90) / 15 : c.t < 45 ? 3 : 0);
+      // Great wings open on the back, beat three times in held steps, stand wide on the landing and fold.
+      const beat = c.h >= 0 ? 1 - .7 * ease((c.h - 90) / 90) : c.u > .9 ? 1 : [.95, .55, .2, .6][Math.floor(c.u * 13) % 4];
+      wings(p.layers.near(p.foot(me), -1), clamp(c.t / 90) * beat, 0, c.h > 130 ? (c.h - 130) / 11 : 0, 'feather', mix(.75, .35, beat), .78);
     }
     if (c.h < 0) return;
+    // The wind of the landing runs out over the stone.
     const at = p.square(c.target);
-    puffs(p, at, c.h, 20, false);
+    flash(p, at, c.h, '#bfe6ff', 'silver', 105, .6);
+    puffs(p, at, c.h, 24);
+    fling(p, at, c.h - 10, c.few ? 4 : 9, 105, 20, 'feather', 10);
     feathers(p, at, c.h, c.few ? 3 : 6, 44);
   },
 };
@@ -303,9 +439,11 @@ const leap: Scene = {
     play(p.layers.floor(from), 'step-crack', [[0, 40], [1, 260]], c.t, 0, 0, false, clamp((c.t - 160) / 17, 0, 8));
     if (c.h < 0) return;
     const at = p.square(c.target);
-    play(p.layers.floor(at), 'step-crack', [[0, 40], [1, 420]], c.h, 0, 0, false, clamp((c.h - 240) / 26, 0, 8));
-    puffs(p, at, c.h, 21);
-    rubble(p, at, c.h, c.few ? 3 : 6, 1);
+    play(p.layers.floor(at), 'quake-crack', [[0, 30], [1, 40], [2, HOLD]], c.h, 0, -11, false, clamp((c.h - 260) / 24, 0, 8));
+    puffs(p, at, c.h, 24);
+    puffs(p, at, c.h - 40, 46, false);
+    rubble(p, at, c.h, c.few ? 3 : 6, 1.3);
+    fling(p, at, c.h, c.few ? 5 : 11, 150, 40, 'stone', 8);
   },
 };
 /** Small stones hop out of a landing and lie still. */
@@ -329,6 +467,10 @@ const hop: Scene = {
     play(p.layers.near(from, 2), 'cloud', [[1, 60], [4, 80], [5, 80]], c.t, 0, 2);
     // A dotted arc of small clouds shows whom it went over.
     if (c.h < 0) echoesOfAir(c, p);
+    if (c.over) {
+      const way = between(p, from, p.square(c.target));
+      for (const [k, cell] of [[.1, 1], [.3, 2], [.5, 2], [.7, 1]]) p.layers.air(from).stamp(`fx-cloud-${cell}`, way.x * k, way.y * k + 200 * k * (1 - k));
+    }
     if (c.h >= 0) puffs(p, p.square(c.target), c.h, 18, false);
   },
   gap: .5,
@@ -362,9 +504,14 @@ const skyLift: Scene = {
 const lend = (look: Look, ring: string, shape: boolean): Scene => ({
   life: 420, gap: .7, still: [150, -1],
   draw(c, p) {
-    const JOIN = 240, { me, lender } = c;
+    const JOIN = shape ? 130 : 240, { me, lender } = c, end = squareToWorld(c.to, p.stage.scene.flipped);
+    // The borrowed shape goes the way, also a little past its square. Then it stands there as itself again.
+    if (me && c.t > 380 && Math.hypot(me.root.position.x - end.x, me.root.position.z - FOOT_OFFSET_Z - end.z) < .12 * TILE_SIZE) c.u = 1;
     if (lender) {
-      const home = p.foot(lender);
+      const home = p.foot(lender), light = LOOKS[look][2], glow = c.t < 180 ? .7 : c.t < 260 ? .4 : 0;
+      // One light on the two: this one lends, that one borrows.
+      p.layers.floor(home).light(0, 6, 54, 44, light, glow);
+      if (me && c.h < 0) p.layers.floor(p.under(me)).light(0, 6, 54, 44, light, c.t < 180 ? .7 : .4);
       lie(p.layers.floor(home), ring, RING, c.t);
       if (c.t < 150 && Math.floor(c.t / 50) % 2 === 0) p.dress(lender, look);
       if (me && c.t > 40 && c.t < JOIN) {
@@ -376,12 +523,17 @@ const lend = (look: Look, ring: string, shape: boolean): Scene => ({
     echoes(c, p, look);
     if (c.h < 0 && c.t >= JOIN) {
       if (c.t < JOIN + 60) p.dress(me, 'white');
-      else if (shape && lender) { p.mask(me); p.layers.near(p.foot(me)).stamp(lender.frame, 0, 0, lender.foot.w < 0, 0, look); }
+      else if (shape && lender && !c.u) { p.mask(me); p.layers.near(p.foot(me)).stamp(lender.frame, 0, 0, lender.foot.w < 0, 0, look); }
       else p.dress(me, look);
     }
     if (c.h < 0) return;
+    const hit = p.square(c.target);
+    if (c.victim) {
+      flash(p, hit, c.h, LOOKS[look][2], look, 120, .7);
+      fling(p, hit, c.h - 30, c.few ? 4 : 8, 110, 30, look, 30);
+    }
     burnUp(c, p, look);
-    lie(p.layers.floor(p.square(c.target)), ring, RING, c.h);
+    lie(p.layers.floor(hit), ring, RING, c.h);
     if (c.h < 60) p.dress(me, 'white'); else if (c.h < 130) p.dress(me, look);
   },
 });
@@ -406,6 +558,7 @@ const march: Scene = {
       if (ms < 0) return;
       play(p.layers.floor(at), 'step-crack', [[0, 40], [1, 380]], ms, 0, 0, at.at.z > 0, clamp((ms - 220) / 25, 0, 8));
       puffs(p, at, ms, 19);
+      fling(p, at, ms, c.few ? 3 : 6, 84, 22, 'stone', 6);
     };
     for (const m of c.trail) if (!m.frame) stomp(p.spot(m.at.x, m.at.z), c.t - m.t);
     if (c.h >= 0) { stomp(p.square(c.target), c.h); rubble(p, p.square(c.target), c.h, c.few ? 2 : 4, .8); }
@@ -434,16 +587,24 @@ const mercy = (jump: boolean): Scene => ({
     if (c.h < 0) return;
     const at = p.square(c.target);
     burnUp(c, p, 'gold');
+    flash(p, at, c.h, '#ffc23a', 'gold', 120, .7);
+    const wide = frameOf([[26, 90], [14, 50], [6, 40]], c.h);
+    heaven(p.layers.floor(at), wide, c.h);
     lie(p.layers.floor(at), 'light-pool', RING, c.h);
     motes(p, at, c.h, c.few ? 4 : 8, 14);
   },
 });
 const shadowWalk: Scene = {
-  life: 430, gap: .6, still: [700, 170],
+  life: 430, gap: .6, still: [700, 60],
   draw(c, p) {
     lie(p.layers.floor(p.square(c.from)), 'dark-pool', RING, c.t);
     echoes(c, p, 'violet');
     if (c.h < 0) { if (c.me && c.t < 120) p.dress(c.me, 'violet'); return; }
+    const hit = p.square(c.target);
+    flash(p, hit, c.h, '#9a3cf0', 'violet', 130, .7);
+    // Shadows shoot up behind the prey.
+    if (c.h < 130) for (let i = 0; i < 7; i++) p.layers.near(hit, -1).blade((i - 3) * 7, 2, (i - 3) * 11, (c.h < 40 ? 48 : 70) - Math.abs(i - 3) * 9 + i % 2 * 8, 9, 'night', (i - 3) * 3, clamp((c.h - 80) / 7, 0, 8));
+    fling(p, hit, c.h - 30, c.few ? 5 : 10, 130, 34, 'night', 34);
     burnUp(c, p, 'violet');
     lie(p.layers.floor(p.square(c.target)), 'dark-pool', RING, c.h);
     if (c.me && c.h < 90) p.dress(c.me, 'violet');
@@ -451,15 +612,19 @@ const shadowWalk: Scene = {
 };
 /** A quiet step of Darkness: down into a pool of shadow, and up out of another one. */
 const darkSink: Scene = {
-  life: 300, still: [600, 170],
+  life: 300, still: [600, 40],
   async fly({ cast, glide, piece, pace, drive }) {
     piece.square = cast.to;
     await glide(piece, cast.from, cast.to, 560 * pace, 0, 0, STRAIGHT, drive(u => u < .5 ? 0 : 1));
   },
   draw(c, p) {
-    const from = p.layers.floor(p.square(c.from)), me = c.me, ms = c.h >= 0 ? 560 + c.h : Math.min(c.t, 559);
-    pool(from, 'dark-pool', ms, 270);
-    pool(p.layers.floor(p.square(c.target)), 'dark-pool', ms - 200, 440);
+    const home = p.square(c.from), goal = p.square(c.target), me = c.me, ms = c.h >= 0 ? 560 + c.h : Math.min(c.t, 559);
+    // The light leaves the square where he goes down, and comes back where he comes up.
+    const dark = Math.sin(Math.PI * clamp(ms / 660));
+    p.layers.floor(home).light(0, 4, 78, 62, '#12062a', .75 * clamp(Math.sin(Math.PI * clamp(ms / 330)) * 1.4), 1);
+    p.layers.floor(goal).light(0, 4, 78, 62, '#12062a', .75 * clamp(Math.sin(Math.PI * clamp((ms - 200) / 460)) * 1.4) * dark, 1);
+    pool(p.layers.floor(home), 'dark-pool', c.over ? 200 : ms, 270);
+    pool(p.layers.floor(goal), 'dark-pool', ms - 200, 440);
     if (!me) return;
     if (c.h >= 0) { if (c.h < 80) p.dress(me, 'violet'); return; }
     p.mask(me);
@@ -467,25 +632,71 @@ const darkSink: Scene = {
     p.layers.near(p.foot(me)).stamp(me.frame, 0, 0, me.foot.w < 0, 0, ms > 30 ? 'violet' : undefined, sunk);
   },
 };
+/** Big wings: `open` 0 to 1, `wide` how far they reach to the sides, `low` how far they go down. */
+function wings(ink: PixelInk, open: number, low: number, gone: number, look: Look, wide = 1, size = 1, x = 0): void {
+  for (const side of [-1, 1]) for (let i = 7; i >= 0; i--) {
+    // The long feathers stand high at the outer end, the short ones hang near the body.
+    const a = mix(1.45, mix(1.28, mix(.7, -.55, wide), i / 7), open), long = (92 - i * 6.5) * mix(.35, 1, open) * size, arm = 6 + (7 - i) * 3.4 * open * size;
+    ink.blade(x + side * arm, 34 - low + (7 - i) * 2.4 * open * size, side * Math.cos(a) * long, Math.sin(a) * long, (i < 2 ? 7 : 6) * (.4 + .6 * size), look, side * -(6 + 5 * open) * size, gone);
+  }
+}
+/** The shadow stands over its prey: a head with two eyes above it, and wings that come down round it like a cloak. */
+function loom(ink: PixelInk, top: number, open: number, gone: number, head: boolean): void {
+  for (const side of [-1, 1]) for (let i = 6; i >= 0; i--) {
+    // The first feathers reach far out, the last ones hang down close to the prey.
+    const a = mix(mix(-1.2, -1.5, i / 6), mix(.62, -1.2, i / 6), open), y = top - i * 1.5, long = Math.min(mix(66, 84 - i * 3, open), a < 0 ? (y + 5) / -Math.sin(a) : 99);
+    // No feather goes below the floor.
+    if (long > 6) ink.blade(side * mix(17 - i * 2, 9, open), y, side * Math.cos(a) * long, Math.sin(a) * long, 8, 'night', side * mix(-3, 11, open), gone);
+  }
+  if (!head) return;
+  // Its own body, wider than the prey, so that nobody takes the wings for wings of the prey.
+  if (top > 8) for (const side of [-1, 1]) ink.blade(side * 21, -5, side * -13, top + 14, 25, 'night', side * 5, gone);
+  const neck = Math.max(-5, top - 16);
+  ink.blade(0, neck, 0, Math.max(8, top + 24 - neck), 17, 'night', 0, gone);
+  if (gone < 3 && top > 0) for (const eye of [-7, 3]) { ink.block(eye, top + 1, 4, 5, '#b04cff'); ink.block(eye + 1, top + 2, 2, 3, '#fff'); }
+}
 const deathTouch: Scene = {
-  life: 380, throws: 300, still: [260, 60], land: thud(.04, .3),
+  life: 480, throws: 300, still: [300, 90], land: thud(.04, .3),
   draw(c, p) {
     const at = p.square(c.target), king = p.square(c.from), way = between(p, king, at);
-    const floor = p.layers.floor(king), long = Math.hypot(way.x, way.y) || 1, run = clamp(c.t / 190), end = c.h >= 0 ? clamp((c.h - 60) / 160) : 0;
-    // The shadow runs along the floor from the king to its prey.
-    for (let d = 16, i = 0; d < long - 14; d += 13, i++) {
-      const u = d / long;
-      if (u > run || u < end) continue;
-      const bend = i % 2 ? 7 : -5;
-      floor.stamp(`fx-dark-pool-${u > run - .1 || u < end + .1 ? 0 : 1}`, way.x * u - way.y / long * bend, way.y * u + way.x / long * bend + LIE, i % 2 > 0);
+    const long = Math.hypot(way.x, way.y) || 1, u = ease((c.t - 70) / 200), end = c.h >= 0 ? ease((c.h - 90) / 170) : 0, floor = p.layers.floor(king);
+    dusk(p, at, c, '#12062a', .5);
+    flash(p, at, c.h, '#b04cff', 'violet', 150, .8);
+    // A dark river on the floor joins the king and his prey for as long as the touch lasts.
+    p.layers.floor(king);
+    if (u > end) {
+      const a = end * long, b = Math.max(a + 2, u * long + (c.h < 0 ? 12 : -6));
+      for (let d = 16, i = 0; d < long - 14; d += 13, i++) {
+        const k = d / long, bend = i % 2 ? 7 : -5;
+        if (k <= u && k >= end) floor.stamp(`fx-dark-pool-${k > u - .1 || end && k < end + .1 ? 0 : 1}`, way.x * k - way.y / long * bend, way.y * k + way.x / long * bend + LIE, i % 2 > 0);
+      }
+      floor.blade(way.x / long * b, way.y / long * b, -way.x / long * (b - a), -way.y / long * (b - a), 13, 'night', 5 * Math.sin(c.t / 45));
     }
-    const pit = p.layers.floor(at), hands = p.layers.near(at, 2);
-    pool(pit, 'dark-pool', c.t - 120, c.h >= 0 ? c.t - c.h + 60 : HOLD);
-    if (c.king && c.t < 200) p.dress(c.king, 'violet', c.t < 120 ? 0 : (c.t - 120) / 10);
-    // The hands come up, close on the hit and pull it down.
-    if (c.h < 0) play(hands, 'hands', [[0, 40], [1, 50], [2, HOLD]], c.t - 160);
-    else play(hands, 'hands', [[3, 150], [1, 60], [0, 60]], c.h);
-    burnUp(c, p, 'violet');
+    pool(p.layers.floor(at), 'dark-pool', c.t - 170, c.h >= 0 ? c.t - c.h + 230 : HOLD);
+    if (c.king && c.t < 200) p.dress(c.king, 'violet', c.t < 100 ? 0 : (c.t - 100) / 12);
+    // A shadow with wings leaves the king and flies to its prey.
+    const back = p.layers.near(at, -1), top = c.victim ? tall(c.victim) + 18 : 72;
+    if (c.h < 0) {
+      const beat = Math.sin(c.t / 24), size = mix(.42, .8, u), open = clamp(c.t / 70) * (.72 + .28 * beat) * (1 - .7 * ease((u - .6) / .3));
+      const x = way.x * (u - 1), y = way.y * (u - 1) - 8 * u, ink = u < .06 ? p.layers.near(king, -1) : p.layers.air(at), own = u < .06 ? 0 : 1;
+      wings(ink, open, 34 - 34 * size - y * own, 0, 'night', 1, size, x * own);
+      if (own) {
+        ink.blade(x, y + 40, 0, -46, 10, 'night', 5 * beat);
+        for (const eye of [-4, 2]) ink.block(Math.round(x) + eye, Math.round(y) + 30, 2, 3, '#f6e6ff');
+      }
+      return;
+    }
+    // On the hit it stands over the prey and has it by the feet. Then its wings come down round it, and all of it goes into the pit.
+    // The prey stays in sight to the end.
+    const shut = ease((c.h - 90) / 90), down = ease((c.h - 170) / 120), low = Math.round(top - down * (top + 6));
+    if (c.h < 300) loom(back, c.h < 100 ? top : low, 1 - .8 * shut, clamp((c.h - 230) / 9, 0, 8), true);
+    if (c.victim && c.h < 100) p.dress(c.victim, c.h < 60 ? 'white' : 'ghost', 0, undefined, at);
+    else if (c.victim && c.h < 390) {
+      p.mask(c.victim);
+      p.layers.near(at, 2).stamp(c.victim.frame, 0, 0, c.victim.foot.w < 0, 0, 'ghost', (tall(c.victim) + 2) * ease((c.h - 95) / 175) + .5);
+    }
+    play(p.layers.near(at, 4), 'hands', [[2, 30], [3, 170], [1, 60], [0, 60]], c.h);
+    fling(p, at, c.h - 60, c.few ? 7 : 14, 150, 44, 'night', 44);
   },
 };
 const COLUMN: Reel = [[0, 30], [2, 50], [3, 60], [4, 60], [2, 60], [5, 60], [6, 60], [7, 60]];
@@ -494,7 +705,10 @@ const burn: Scene = {
   draw(c, p) {
     const at = p.square(c.target), from = p.square(c.from), way = between(p, from, at), long = Math.hypot(way.x, way.y) || 1, hand = p.layers.air(from), GO = 330, HIT = 530;
     const sx = way.x / long * 22, sy = 34 + way.y / long * 12;
+    dusk(p, at, c, '#1c0d2c', .4, 200);
     if (c.h < 0) {
+      const glow = p.layers.floor(from), size = c.t < GO ? 56 * ease(c.t / 200) : 0;
+      glow.light(sx, sy - 24, size, size * .82, '#ff7a1a', .5);
       if (c.t < GO) {
         for (let i = 0; i < 18; i++) {
           const k = clamp((c.t - i * 11) / 110), turn = i * 2.4 + 2 * k, far = 28 * (1 - k) + 4;
@@ -509,52 +723,131 @@ const burn: Scene = {
         const u = clamp(k - n) ** 1.4;
         if (k > n) hand.stamp(`fx-burn-ball-${frame}`, mix(sx, way.x, u), mix(sy, way.y + 24, u) + 14 * Math.sin(Math.PI * clamp(k - n)));
       };
-      ball(.4, 5); ball(.22, 4); ball(0, Math.floor(c.t / 40) % 4);
+      ball(.4, 5); ball(.22, 4);
+      // Flames stream back from the ball as it flies.
+      const place = (n: number) => { const u = clamp(n) ** 1.4; return [mix(sx, way.x, u), mix(sy, way.y + 24, u) + 14 * Math.sin(Math.PI * clamp(n))] as const; }, [x, y] = place(k), [ax, ay] = place(k - .12), run = Math.hypot(x - ax, y - ay) || 1;
+      for (const [side, far, wide] of [[-7, 26, 6], [7, 26, 6], [0, 44, 11]]) hand.flame(x - (y - ay) / run * side, y + (x - ax) / run * side, -(x - ax) / run * far, -(y - ay) / run * far, wide, Math.floor(c.t / 40) % 2 ? 4 : -4);
+      ball(0, Math.floor(c.t / 40) % 4);
       return;
+    }
+    flash(p, at, c.h, '#ff7a1a', 'fire', 165, .85);
+    blaze(p, at, c.h, 88, c.few);
+    const near = crowd(p, at);
+    // Tongues of fire lean out behind the pillar, each at its own beat.
+    if (c.h > 30 && c.h < 330) for (let i = 0; i < 6; i++) {
+      const side = i % 2 ? 1 : -1, k = (i >> 1) / 2, up = Math.sin(Math.PI * clamp((c.h - 30 - i * 12) / 240)), a = mix(1.15, .35, k);
+      tongue(p.layers.near(at, -1), near, side * (10 + 12 * k), 3, side * Math.cos(a) * 62 * up, Math.sin(a) * 74 * up, 11 - 3 * k, side * -(4 + 3 * Math.sin(c.h / 30 + i)));
     }
     burnUp(c, p, 'char');
     lie(p.layers.floor(at), 'burn-scorch', [[2, 90], [3, 200], [4, 120], [5, 110]], c.h, clamp((c.h - 430) / 11, 0, 8));
     play(p.layers.near(at, 2), 'burn-column', COLUMN, c.h);
-    if (!c.few) sparks(p, at, c.h, 7);
+    fling(p, at, c.h - 15, c.few ? 7 : 15, 165, 38, 'fire', 26);
   },
 };
-/** Embers jump out of a fire. */
-function sparks(p: PixelPowers, at: Spot, ms: number, count: number): void {
+const sacrifice: Scene = {
+  life: 560, still: [280, 170], land: thud(.05, .7),
+  draw(c, p) {
+    const at = p.square(c.target), top = 104, sky = p.layers.air(at), now = p.at(c.target), floor = p.layers.floor(at), shake = c.h < 0 && c.t > 190 ? Math.floor(c.t / 33) % 2 : 0;
+    // A storm draws in over the square: the middle cloud first, then one on each side.
+    dusk(p, at, c, '#0c1030', .5);
+    const reel: Reel = c.h < 200 ? [[0, 50], [1, 60], [2, 90], [3, HOLD]] : [[4, 90], [5, 90]];
+    for (const [x, y, late] of [[-34, 7, 70], [34, 9, 110], [0, 0, 0]]) play(sky, 'storm', reel, c.h < 200 ? c.t - late : c.h - 200, x + shake, top + y);
+    if (c.h < 0) {
+      if (c.me && c.t > 170) p.dress(c.me, Math.floor(c.t / 40) % 2 ? 'white' : 'silver');
+      // Two thin forks try the way down.
+      if (c.t > 150 && Math.floor(c.t / 45) % 2) play(p.layers.near(at, 2), 'bolt', [[0, HOLD]], c.t, c.t < 220 ? -9 : 7, 24);
+      return;
+    }
+    flash(p, at, c.h, '#8fb4ff', 'silver', 170, .85);
+    // The lightning splits over the stone. The bolt stands behind the new piece, so that one sees at once who comes.
+    forks(p, at, c.h, 100, 'silver', 6);
+    if (c.h < 80) p.layers.near(at, -1).blade(0, 0, 0, top + 6, 22, 'silver');
+    const bolt: Reel = [[1, 90], [2, 50], [1, 40], [0, 50]], back = p.layers.near(at, -1), i = frameOf(bolt, c.h);
+    if (i >= 0) { back.stamp(`fx-bolt-${i}`); back.chip(`fx-bolt-${i}`, 0, 0, cells[`fx-bolt-${i}`][2], 26, 0, 92, true); }
+    play(floor, 'step-crack', [[0, 40], [1, HOLD]], c.h, 0, 0, false, clamp((c.h - 260) / 24, 0, 8));
+    fling(p, at, c.h - 20, c.few ? 6 : 13, 160, 40, 'silver', 30);
+    if (now && c.h < 45) p.dress(now, 'white');
+    if (now) crownOf(p, at, c.h - 120, tall(now), c.few ? 5 : 9);
+  },
+};
+/** Gold sparks burst from the head of a new queen and fall to both sides. */
+function crownOf(p: PixelPowers, at: Spot, ms: number, high: number, count: number): void {
   for (let i = 0; i < count; i++) {
-    const u = (ms - i * 13) / 300, turn = i * 2.4 + .7;
+    const u = ms / (380 + i * 23 % 120);
     if (u <= 0 || u >= 1) continue;
-    grain(p.layers.near(at, 3), Math.cos(turn) * (18 + 22 * u), 14 + (30 + i * 9 % 22) * 2 * u * (1.35 - u), u < .5 ? 3 : 2, FIRE[Math.min(3, Math.floor(u * 4))], EMBER);
+    const a = Math.PI * (i + .5) / count, out = 1 - (1 - u) ** 2;
+    grain(p.layers.near(at, 3), Math.cos(a) * 48 * out, high * .7 + Math.sin(a) * 44 * out - 46 * u * u, u < .45 ? 4 : u < .75 ? 3 : 2, GOLD[i % 2], BRONZE);
   }
 }
-const sacrifice: Scene = {
-  life: 520, still: [280, 60], land: thud(.05, .7),
+const promotion: Scene = {
+  life: 640,
   draw(c, p) {
-    const at = p.square(c.target), top = 80, sky = p.layers.air(at), now = p.at(c.target);
-    const reel: Reel = c.h < 260 ? [[0, 50], [1, 60], [2, 90], [3, HOLD]] : [[4, 90], [5, 90]];
-    play(sky, 'storm', reel, c.h < 260 ? c.t : c.h - 260, c.h < 0 && c.t > 190 ? Math.floor(c.t / 33) % 2 : 0, top);
-    if (c.h < 0) { if (c.me && c.t > 170) p.dress(c.me, Math.floor(c.t / 40) % 2 ? 'white' : 'silver'); return; }
-    play(p.layers.near(at, 2), 'bolt', [[1, 60], [2, 50], [1, 40], [0, 50]], c.h);
-    lie(p.layers.floor(at), 'light-pool', [[2, 60], [3, 80], [4, 90], [5, 90]], c.h);
-    if (now && (c.h < 90 || c.h < 220 && Math.floor(c.h / 45) % 2)) p.dress(now, 'white');
+    // The pawn turns to light from its feet to its head. The light goes up to the sky, and the new piece stands in it.
+    const at = p.square(c.target), now = p.at(c.target), floor = p.layers.floor(at);
+    dusk(p, at, c, '#141433', .4);
+    pool(floor, 'light-pool', c.t, 280 + 360);
+    if (c.h < 0) {
+      floor.light(0, 6, mix(24, 80, ease(c.t / 280)), mix(20, 66, ease(c.t / 280)), '#ffc23a', .6);
+      if (now) p.dress(now, 'gold', 0, Math.ceil(tall(now) * clamp(c.t / 170)));
+      motes(p, at, c.t, c.few ? 4 : 8, 16);
+      return;
+    }
+    flash(p, at, c.h, '#ffc23a', 'gold', 165, .9, [[0, 130], [1, 80], [2, 80], [3, 80]]);
+    if (c.h < 90) floor.burst(0, 5, 84, 62, 12, .42, 'gold');
+    const wide = frameOf([[50, 130], [32, 60], [16, 50], [6, 50]], c.h);
+    heaven(floor, wide, c.h);
+    if (now) { if (c.h < 90) p.dress(now, 'white'); else if (c.h < 220) p.dress(now, 'gold'); }
+    crownOf(p, at, c.h - 60, now ? tall(now) : 60, c.few ? 6 : 12);
+    fling(p, at, c.h - 40, c.few ? 5 : 10, 140, 50, 'gold', 40);
+  },
+};
+/** The Paladin gives himself up: he turns to gold from the foot up, wings of light open, and he goes up in the light. */
+const ascent: Scene = {
+  life: 2400,
+  draw(c, p) {
+    const at = p.square(c.target), { me, h: ms } = c, floor = p.layers.floor(at);
+    if (ms < 0) return;
+    // The board takes the card away a little later. Until then it stays out of the picture.
+    if (ms > 560) { if (me?.root.parent) p.mask(me, true); else if (ms > 680) c.h = this.life; }
+    if (!c.few) floor.shade(0, 24, 90, '#141433', ms < 60 ? .15 : ms < 400 ? .32 : ms < 470 ? .18 : ms < 530 ? .08 : 0);
+    if (ms < 480) floor.light(0, 6, mix(30, 120, ease(ms / 180)), mix(24, 98, ease(ms / 180)), '#ffc23a', ms < 400 ? .6 : .3);
+    const wide = frameOf([[8, 60], [26, 60], [44, 260], [24, 60], [10, 60], [4, 50]], ms);
+    heaven(floor, wide, ms);
+    pool(floor, 'light-pool', ms + 50, 480);
+    motes(p, at, ms - 60, c.few ? 5 : 12, 24);
+    if (!me || ms > 560) return;
+    p.mask(me);
+    const rise = clamp((ms - 200) / 360), high = Math.round(74 * rise ** 1.7), ink = p.layers.near(at), left = me.foot.w < 0, frame = c.trail[0].frame, gone = clamp((ms - 400) / 20, 0, 8);
+    if (ms > 150) wings(p.layers.near(at, -1), ease((ms - 150) / 110), -high, gone, 'gold', .2, .9);
+    if (ms < 200) ink.stamp(frame, 0, 0, left);
+    ink.stamp(frame, 0, high, left, gone, ms < 60 ? 'white' : 'gold', 0, ms < 200 && ms >= 60 ? Math.ceil((tall(me) + 2) * (ms - 60) / 140) : undefined);
   },
 };
 const salvation: Scene = {
-  life: 800, still: [0, 250],
+  life: 640, still: [0, 300],
   draw(c, p) {
-    const at = p.square(c.target), now = p.at(c.target);
-    pool(p.layers.floor(at), 'light-pool', c.h + 60, 560);
-    play(p.layers.near(at, -2), 'light-shaft', [[0, 40], [1, 380], [2, 160]], c.h, 0, 0, false, clamp((c.h - 460) / 16, 0, 7));
-    motes(p, at, c.h - 30, c.few ? 6 : 12, 30);
+    const UP = 250, at = p.square(c.target), now = p.at(c.target), floor = p.layers.floor(at), { h } = c;
+    if (h < 0) return;
+    if (!c.few) floor.shade(0, 24, 96, '#141433', h < 40 ? .2 : h < 330 ? .4 : h < 390 ? .24 : h < 440 ? .1 : 0);
+    // First a thread from the sky finds the square. Then heaven opens, and the lost piece comes up in it.
+    // Its light stays on that one square: nobody else is saved.
+    const glow = h < UP ? .55 * ease(h / 120) : [.95, .6, .3, .12][frameOf(GLOW, h - UP)];
+    if (glow) floor.light(0, 6, 62, 50, '#ffc23a', glow);
+    const wide = frameOf([[6, 30], [24, 30], [56, 270], [34, 50], [20, 50]], h);
+    heaven(floor, wide, h);
+    pool(floor, 'light-pool', h + 30, 480);
+    motes(p, at, h, c.few ? 3 : 7, 26);
+    // It stands: the light is at its brightest, held for a moment, and gold flies off. Nothing touches the neighbours.
+    fling(p, at, h - UP, c.few ? 6 : 12, 140, 52, 'gold', 40);
     if (!now) return;
-    // It comes up out of the light, all gold, and takes its own colours when it stands.
-    const deep = tall(now) + 2, sunk = Math.round(deep * (1 - ease(c.h / 300)));
+    const deep = tall(now) + 2, sunk = Math.round(deep * (1 - ease((h - 40) / (UP - 60))));
     if (sunk > 0) { p.mask(now); p.layers.near(p.foot(now)).stamp(now.frame, 0, 0, now.foot.w < 0, 0, 'gold', sunk); }
-    else if (c.h < 430) p.dress(now, c.h < 340 || c.h > 390 ? 'gold' : 'white');
+    else if (h < 430) p.dress(now, h > UP && h < UP + 80 ? 'white' : 'gold', h > 380 ? 4 : 0);
   },
 };
 
 export const SCENES: Partial<Record<string, Scene>> = {
   Freeze: freeze, IceWall: iceWall, Firewall: firewall, Strike: strike, Haste: haste, Flight: flight, Leap: leap, Vault: hop, SkyLift: skyLift,
   Control: lend('teal', 'teal-pool', false), Mimic: lend('silver', 'freeze-ring', true), March: march, Mercy: mercy(false), MercyHop: mercy(true),
-  Darkness: shadowWalk, DarkSink: darkSink, DeathTouch: deathTouch, Burn: burn, Sacrifice: sacrifice, Salvation: salvation,
+  Darkness: shadowWalk, DarkSink: darkSink, DeathTouch: deathTouch, Burn: burn, Sacrifice: sacrifice, Salvation: salvation, Promotion: promotion, Paladin: ascent,
 };
