@@ -44,7 +44,9 @@
       &[data-fit='1'] { --say: min(1rem, 16px); --name: min(1.125rem, 18px); }
       &[data-fit='2'] { --say: min(.875rem, 14px); --name: min(1rem, 16px); }
       &[data-fit='3'], &[data-fit='4'] { --say: min(.875rem, 14px); --name: var(--say); & .play-narrator > .play-art { display: none; } }
-      &[data-fit='4'] { --say: min(.8rem, 13px); }
+      /* The smallest paper: the name and the rule run on in one text, round the film sign. */
+      &[data-fit='4'] { & .play-narr-copy { font-size: var(--say); line-height: 1.1; } & .play-narr-copy > :not(:empty, .turn-clock) { display: inline; line-height: 1.1; } & .play-narr-copy > * + *::before { content: ' '; }
+        &:has(.play-clip) { & .play-narr-copy::before { content: ''; float: right; width: 28px; height: 16px; } & .play-headline { padding: 0; } } }
     }
     &[data-form=compact]:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true]) { --rod: 6px; --say: min(1rem, 16px); --name: min(1.125rem, 18px); padding-inline: 10px;
       &[data-fit='1'] { --say: min(.875rem, 14px); --name: min(1rem, 16px); } &:is([data-fit='2'], [data-fit='3'], [data-fit='4']) { --say: min(.875rem, 14px); --name: var(--say); } }

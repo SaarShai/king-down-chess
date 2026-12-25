@@ -87,7 +87,7 @@
   & > .foot-now { left: calc(var(--t-end-x) + var(--later) + 8px); width: calc(var(--t-end-w) - var(--later) - 8px); font-size: min(1.4rem, 26px); }
 }
 :root:not(#_#_#_#_#_) .play-game[data-form=compact] > .scroll-foot > .kd-button { gap: 5px; padding-inline: 2px; &:not(.foot-now) { font-size: min(1rem, 17px); } & .table-icon { width: 16px; height: 16px; } }
-@media (max-width: 345px) { :root:not(#_#_#_#_#_) .play-game > .scroll-foot[data-mode=rest] > .foot-first .table-icon { display: none; } }
+@media (max-width: 345px), (max-width: 740px) and (max-height: 420px) { :root:not(#_#_#_#_#_) .play-game > .scroll-foot[data-mode=rest] > .foot-first .table-icon { display: none; } }
 /* The buttons of a notice stand there (oak/say.css). */
 :root:not(#_#_#_#_#_) .play-game[data-back=rest][data-notice]:not([data-notice='0']) > .scroll-foot > .foot-first { visibility: hidden; }
 /* The list and the past have the foot alone. */

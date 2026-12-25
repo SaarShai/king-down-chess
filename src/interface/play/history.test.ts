@@ -91,6 +91,14 @@ it('writes a free card and the move after it as one turn of the scroll, the newe
     { who: 'You', own: true, words: `${moveWords(played.history[0].pos, freeze)}, Pawn e2 to e4`, step: 2 },
   ]);
 });
+it('names an always-on power in the first turn that needs it, and not again', () => {
+  const played = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [null, { king: 'Shadow', power: 'Darkness' }] });
+  expect(played.playLan(['e2-e4', 'e7-d6', 'a2-a3', 'a7-b6'])).toBe(4);
+  const { scope } = historyScreen();
+  Object.assign(scope, { game: played, player: 0, onlineActive: false, text: { you: 'You' }, rivalName: () => 'Shadow King', moveWords, whyMove,
+    gameWords: (words: string) => words, stateMarks: () => ({}), piece: () => 0 });
+  expect((scope.scrollTurns as () => ScrollTurn[])().map(turn => turn.why)).toEqual([undefined, undefined, 'Darkness: pawns can step diagonally.', undefined]);
+});
 it('only the new history line takes its ink, one time; a redraw keeps its place in the 160 ms and starts nothing again', () => {
   const { ink, game, draw, wait, dialog, node } = historyScreen();
   dialog.body = node();

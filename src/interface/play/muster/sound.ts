@@ -2,8 +2,8 @@ import { getSharedAudioContext, hasSharedAudioContext, traceAudio } from '../../
 import type { KingName } from '../../../rules/engine';
 
 const lines: Record<KingName, [string, string]> = {
-  Shadow: ['shadow-tap-1', 'FEAR… Hi.'],
-  Frost: ['frost-tap-2', 'Shut the door.'],
+  Shadow: ['shadow-poke-3', 'There is nothing in here. I looked.'],
+  Frost: ['frost-tap-2', 'Shut the door. The cold gets out.'],
   Flame: ['flame-tap-2', 'Is something burning? Me.'],
   Stratus: ['sky-poke-1', 'Somebody hold my foot!'],
   Spirit: ['spirit-tap-1', 'Listening.'],

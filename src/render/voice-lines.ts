@@ -33,6 +33,6 @@ export const VOICE_LINES: Readonly<Record<string, Readonly<Partial<Record<VoiceM
  * A very short word cannot reach the loudness of a sentence, so it gets only a part of the difference.
  */
 export const TRIM: Readonly<Record<string, number>> = {
-  'guard-tap-2': 3.5, 'archer-take-2': 3.5, 'archer-take-3': 2, 'guard-move-2': 2.5, 'guard-fall-1': 2.5, 'guard-move-1': 2, 'king-earth-win-1': 1.5, 'king-earth-take-2': 1.5,
-  'knight-take-1': -2.2, 'bishop-take-2': -2.8, 'rook-take-2': -2.8, 'rook-tap-2': -3, 'king-sky-poke-2': -2, 'king-sky-take-1': -2, 'king-sky-check-1': -1.8, 'beast-tap-1': -1.8,
+  'guard-tap-2': 3.5, 'archer-take-2': 3.5, 'archer-take-3': 2, 'guard-move-2': 2.5, 'king-earth-take-2': 1.5, 'archer-poke-1': 1.8, 'rook-leap-1': 1.5,
+  'knight-take-1': -2.2, 'bishop-take-2': -2.8, 'rook-take-2': -2.8, 'knight-tap-1': -1.8, 'beast-take-1': -1.8, 'king-sky-poke-2': -2, 'king-sky-take-1': -2, 'king-sky-check-1': -1.8, 'beast-tap-1': -1.8,
 };
