@@ -82,6 +82,8 @@
   & .motion-gold { position: absolute; z-index: -1; inset: calc(var(--rod) - 2px) 2px; background: var(--new); pointer-events: none; border-left: var(--u) solid #fffbe9; }
   & .motion-gold[data-pale=true] { background: var(--paper-1); border-left-color: #eea930; }
   & .play-turn-buttons > .kd-button[data-kind=main][data-press] { translate: 0 calc(3 * var(--u)); }
+  /* The plate comes up from under the button's own box, so the box may not cut it (reading-b.css). */
+  & .play-turn .play-turn-buttons > .kd-button[data-turn-state=ready] { overflow: visible; }
   /* You win: the crown that fell on the plate stays there. A phone has no room over the plate: there it drops behind it (crown.ts). */
   &[data-log]:not([data-form=compact]) :is(.play-reader, .play-detail):has(.play-result[data-outcome=win]) { overflow: visible; }
   &[data-log]:not([data-form=compact]) .play-result[data-outcome=win]:is([data-fit~=figures], :not(:has(.kd-paper-diorama))) h3:not(.motion-words) { position: relative; overflow: visible; &::after { content: ''; position: absolute; left: calc(50% - 17 * var(--u)); bottom: calc(100% - 3 * var(--u)); width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('../pixel/parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; pointer-events: none; } }

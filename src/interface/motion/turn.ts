@@ -57,7 +57,8 @@ function wordsOf(title: HTMLElement): { text: string; starts: boolean }[] {
 export function hop(words: HTMLElement, title: HTMLElement, jump: readonly Pose[] = JUMP, light = '#fffbe9', rest = '#facd61', apart = true): void {
   const copy = words.cloneNode(true) as HTMLElement, line = title === words ? copy : copy.querySelector<HTMLElement>('.play-title, .play-headline')!, box = words.getBoundingClientRect(), out = (words.offsetParent ?? words.parentElement!).getBoundingClientRect();
   copy.classList.add('motion-words'); copy.setAttribute('aria-hidden', 'true'); copy.inert = true; copy.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
-  Object.assign(copy.style, { left: `${box.left - out.left}px`, top: `${box.top - out.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+  // A line that lies in a column of a grid would count its place from that column.
+  Object.assign(copy.style, { gridArea: 'auto', left: `${box.left - out.left}px`, top: `${box.top - out.top}px`, width: `${box.width}px`, height: `${box.height}px` });
   const list: HTMLElement[] = [], run = document.createElement('span'); // one item, also in a title that is a grid
   if (line.dataset.pxt) run.dataset.pxt = 'no'; // it keeps the letters of its title; a title that has none yet gets them word by word (pixel/dress.ts)
   // A space belongs to its word: it has the width that the letters give it.
@@ -87,7 +88,7 @@ export function yourTurn(screen: HTMLElement): void {
 export function comesUp(button: HTMLElement, list: readonly Pose[], delay: number): void {
   const copy = button.cloneNode(true) as HTMLElement, box = button.getBoundingClientRect(), out = (button.offsetParent ?? button.parentElement!).getBoundingClientRect();
   copy.classList.add('motion-copy'); copy.setAttribute('aria-hidden', 'true'); copy.inert = true; copy.removeAttribute('id');
-  Object.assign(copy.style, { position: 'absolute', margin: '0', pointerEvents: 'none', left: `${box.left - out.left}px`, top: `${box.top - out.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+  Object.assign(copy.style, { position: 'absolute', gridArea: 'auto', margin: '0', pointerEvents: 'none', left: `${box.left - out.left}px`, top: `${box.top - out.top}px`, width: `${box.width}px`, height: `${box.height}px` });
   button.after(copy);
   held(button, list.map(() => ({ opacity: 0 })), { beat: STEP, delay, done: () => copy.remove() });
   poses(copy, list, { beat: STEP, delay });
