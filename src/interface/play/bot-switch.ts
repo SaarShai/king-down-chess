@@ -14,7 +14,7 @@ export const BATTLE_NOW: readonly BotSwitch[] = Object.freeze(['battle']);
 const kept = new WeakMap<Game, readonly BotSwitch[]>();
 /** The switches of this match. None: the Bot of the matches before them. */
 export const botOf = (game: Game): readonly BotSwitch[] => kept.get(game) ?? [];
-/** A new match takes the switches of today. */
+/** A new match takes the switches that are on now. */
 export const beginBot = (game: Game, battle: boolean): void => { kept.set(game, battle ? BATTLE_NOW : MATCH_NOW); };
 /** A saved match brings its own. A name that this page does not know is left out. */
 export const keepBot = (game: Game, saved: unknown): void => { kept.set(game, KNOWN.filter(name => Array.isArray(saved) && saved.includes(name))); };
