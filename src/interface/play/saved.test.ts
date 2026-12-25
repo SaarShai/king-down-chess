@@ -11,7 +11,7 @@ import { toFen } from '../../rules/setup';
 import { DraftTurn } from './turn';
 import { DEAL_CARDS } from '../../match/setup';
 import { ARRANGE_KEY, Arrangement } from './arrange';
-import { answerOffer, beforeNewGame, continueLine, gameKeyOf, gameType, keepCopy, KEPT_KEY, keptOffer, levelOf, OFFERED_KEY, readStored, rulesOf, SaveWriter, SKILLS, savedPlayTime, snapshot, storedChoice, storedGameType, storedVibration, storeVibration, GAME_KEY, type Prefs } from './saved';
+import { answerOffer, beforeNewGame, continueLine, gameKeyOf, gameType, keepCopy, KEPT_KEY, keptOffer, LEVEL_KEY, levelOf, OFFERED_KEY, readStored, rulesOf, SaveWriter, SKILLS, savedPlayTime, snapshot, storedChoice, storedGameType, storedLevel, storedVibration, storeVibration, GAME_KEY, type Prefs } from './saved';
 import { text } from './texts';
 import { readOptions } from './new-game';
 import { timedOut } from './saved';
@@ -398,6 +398,11 @@ describe('decisions 9 and 10: stored choices and levels', () => {
     store.set('kingdown.setup', 'powers'); expect(storedGameType()).toBe('powers');
     store.set(GAME_KEY, 'cards'); expect(storedGameType()).toBe('cards');
     store.set(GAME_KEY, 'lab'); store.set('kingdown.setup', 'lab'); expect(storedGameType()).toBe('pieces');
+  });
+  it('keeps the level that you chose for the next match; none or a bad value leaves it to the saved match', () => {
+    expect(storedLevel()).toBe('');
+    store.set(LEVEL_KEY, 'club'); expect(storedLevel()).toBe('club');
+    store.set(LEVEL_KEY, 'strong'); expect(storedLevel()).toBe('');
   });
   it('maps each skill to a level, and Strong or none to Club; the next write has club', () => {
     expect(['beginner', 'casual', 'club', 'strong', undefined, 7].map(levelOf)).toEqual(['casual', 'clever', 'club', 'club', 'club', 'club']);
