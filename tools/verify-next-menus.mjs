@@ -377,28 +377,32 @@ const cases = {
         const shown = [...document.querySelectorAll('.home-start .kd-button, .home-start .home-card, .home-tile, .home-plate, .home-topbar .kd-button, .home-topbar-modes .kd-button')].filter(n => n.checkVisibility({ visibilityProperty: true }) && n.getClientRects().length);
         const box = n => n.getBoundingClientRect(), name = n => n.getAttribute('aria-label') ?? n.textContent.trim().slice(0, 30), end = reach ? Math.max(innerHeight, document.documentElement.scrollHeight) : innerHeight;
         const cut = shown.filter(n => { const r = box(n); return r.height < 44 || r.width < 44 || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > end; });
-        const over = shown.flatMap((a, i) => shown.slice(i + 1).filter(b => { const r = box(a), s = box(b); return r.left < s.right - 1 && s.left < r.right - 1 && r.top < s.bottom - 1 && s.top < r.bottom - 1; }).map(b => `${name(a)} on ${name(b)}`));
+        // The whole row of a saved match is Continue, and New match lies on it: there the press must reach New match.
+        const reached = n => { const r = box(n); return n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); };
+        const over = shown.flatMap((a, i) => shown.slice(i + 1).filter(b => { const r = box(a), s = box(b); if (a.matches('.home-resume') && /^New match/.test(name(b)) && reached(b)) return false; return r.left < s.right - 1 && s.left < r.right - 1 && r.top < s.bottom - 1 && s.top < r.bottom - 1; }).map(b => `${name(a)} on ${name(b)}`));
         return [...shown.length < 6 ? [`only ${shown.length} controls`] : [], ...cut.map(n => { const r = box(n); return `${name(n)} ${[r.left, r.top, r.width, r.height].map(Math.round)}`; }), ...over, ...document.documentElement.scrollWidth > innerWidth ? ['the page scrolls sideways'] : []];
       }, reach);
       check(!bad.length, `${label}: each Home control is 44 px or more in width and height, inside the ${reach ? 'page' : 'window'}, and clear of the others: ${bad.join(' | ')}`);
     };
-    // Compare the keyboard outline with the unfocused picture underneath its centre line.
-    // The round Settings button has no straight edges to sample.
+    // The keyboard outline must stand out from the picture on one of its two sides: the painting outside it, or the dark
+    // line that the ring brings inside. Only its visible pixels count (the gear of a signed-in player lies on one corner).
     const ring = async label => {
       const utility = page.locator('.home-topbar .home-settings-btn');
-      await page.evaluate(() => document.activeElement?.blur()); const plain = await page.screenshot();
-      await page.keyboard.press('Shift'); await utility.focus();
+      await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Shift'); await utility.focus();
       const at = await utility.evaluate(n => { const css = getComputedStyle(n), r = n.getBoundingClientRect(), c = document.createElement('canvas').getContext('2d'); c.fillStyle = css.outlineColor; c.fillRect(0, 0, 1, 1);
-        return { shown: n.matches(':focus-visible') && css.outlineStyle === 'solid' && parseFloat(css.outlineWidth) >= 2, blur: css.backdropFilter, colour: [...c.getImageData(0, 0, 1, 1).data], offset: parseFloat(css.outlineOffset) + parseFloat(css.outlineWidth) / 2, box: [r.left, r.top, r.right, r.bottom].map(Math.round) }; });
+        const wide = parseFloat(css.outlineWidth), offset = parseFloat(css.outlineOffset);
+        return { shown: n.matches(':focus-visible') && css.outlineStyle === 'solid' && wide >= 2, blur: css.backdropFilter, colour: [...c.getImageData(0, 0, 1, 1).data], wide, box: [r.left - offset - wide / 2, r.top - offset - wide / 2, r.right + offset + wide / 2, r.bottom + offset + wide / 2], round: parseFloat(css.borderTopLeftRadius) >= Math.min(r.width, r.height) / 2 || css.borderTopLeftRadius.endsWith('%') }; });
+      const { data, info } = await sharp(await page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true }), scale = info.width / page.viewportSize().width;
       const lum = rgb => [...rgb].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
-      const { data, info } = await sharp(plain).removeAlpha().raw().toBuffer({ resolveWithObject: true }), light = lum(at.colour.slice(0, 3)), [left, top, right, bottom] = at.box;
-      const radius = (right - left) / 2 + at.offset;
-      const edge = Array.from({ length: Math.floor(2 * Math.PI * radius) }, (_, i) => {
-        const angle = i / radius;
-        return [Math.floor((left + right) / 2 + radius * Math.cos(angle)), Math.floor((top + bottom) / 2 + radius * Math.sin(angle))];
-      }).filter(([x, y]) => x >= 0 && x < info.width && y >= 0 && y < info.height);
-      const clear = edge.filter(([x, y]) => { const i = (y * info.width + x) * 3, [a, b] = [light, lum(data.subarray(i, i + 3))].sort((m, n) => n - m); return (a + .05) / (b + .05) >= 3; }).length / edge.length;
-      check(at.shown && at.colour[3] === 255 && at.blur === 'none' && edge.length > 40 && clear >= .85, `${label}: the utilities have a solid focus ring at 3:1, and no blur: ${JSON.stringify(at)} ${edge.length} ${clear.toFixed(2)}`);
+      const pixel = ([x, y]) => { const i = (Math.floor(y * scale) * info.width + Math.floor(x * scale)) * 3; return [...data.subarray(i, i + 3)]; }, far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+      const contrast = (a, b) => { const [high, low] = [lum(a), lum(b)].sort((m, n) => n - m); return (high + .05) / (low + .05); };
+      const [left, top, right, bottom] = at.box, middle = [(left + right) / 2, (top + bottom) / 2], colour = at.colour.slice(0, 3);
+      // One point for each CSS pixel of the ring, with its direction to the outside.
+      const line = at.round ? Array.from({ length: Math.floor(Math.PI * (right - left)) }, (_, i) => { const angle = i * 2 / (right - left), out = [Math.cos(angle), Math.sin(angle)]; return { at: middle.map((m, k) => m + out[k] * (right - left) / 2), out }; })
+        : [...Array.from({ length: Math.floor(right - left) - 8 }, (_, i) => [{ at: [left + 4 + i, top], out: [0, -1] }, { at: [left + 4 + i, bottom], out: [0, 1] }]).flat(), ...Array.from({ length: Math.floor(bottom - top) - 8 }, (_, i) => [{ at: [left, top + 4 + i], out: [-1, 0] }, { at: [right, top + 4 + i], out: [1, 0] }]).flat()];
+      const whole = line.filter(p => p.at[0] >= 4 && p.at[0] < info.width / scale - 4 && p.at[1] >= 4 && p.at[1] < info.height / scale - 4), seen = whole.filter(p => far(pixel(p.at), colour) < 24);
+      const beside = (p, by) => contrast(colour, pixel(p.at.map((v, k) => v + p.out[k] * by * (at.wide / 2 + 1.5)))), clear = seen.filter(p => beside(p, 1) >= 3 || beside(p, -1) >= 3).length / Math.max(1, seen.length);
+      check(at.shown && at.colour[3] === 255 && at.blur === 'none' && whole.length > 40 && seen.length / whole.length >= .75 && clear >= .9, `${label}: the utilities have a solid focus ring at 3:1, and no blur: ${JSON.stringify(at)} ${whole.length} points, ${(seen.length / whole.length).toFixed(2)} seen, ${clear.toFixed(2)} clear`);
     };
     const heads = async label => {
       if (await page.locator('.title-valley[data-sky]').count() === 0) return;
@@ -441,8 +445,12 @@ const cases = {
     await context.addInitScript(s => localStorage.setItem('kingdown.save', s), JSON.stringify(save));
     await page.goto(NEXT); await page.waitForSelector('.home-resume');
     await controls('saved'); await ring('saved');
-    const painted = () => page.locator('.play-home').evaluate(async n => { const css = getComputedStyle(n, '::before'), img = new Image(); img.src = css.backgroundImage.match(/url\("(.*?)"\)/)?.[1] ?? ''; await img.decode().catch(() => {});
-      return img.naturalWidth > 0 && parseFloat(css.width) >= innerWidth - 1 && parseFloat(css.height) >= innerHeight * .9; });
+    // In Pixel the painting lies behind the kings, from the top of the window to the wood; the other looks paint the whole page.
+    const painted = () => page.evaluate(async () => { const pixel = document.documentElement.dataset.gui === 'pixel', n = document.querySelector(pixel ? '.home-duel' : '.play-home'), css = getComputedStyle(n, '::before'), img = new Image(); img.src = css.backgroundImage.match(/url\("(.*?)"\)/)?.[1] ?? ''; await img.decode().catch(() => {});
+      if (!(img.naturalWidth > 0) || parseFloat(css.width) < innerWidth - 1) return false;
+      if (!pixel) return parseFloat(css.height) >= innerHeight * .9;
+      const top = n.getBoundingClientRect().top + parseFloat(css.top), wood = document.querySelector('.home-stage').getBoundingClientRect().top;
+      return top <= 0 && top + parseFloat(css.height) >= wood; });
     check(await painted(), 'a saved game keeps the painting over the window');
     await shot(page, 'home-wide-saved');
     await page.locator('.home-resume').click(); await ready(page);
