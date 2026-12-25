@@ -16,6 +16,7 @@ import { checkLines, cardCondition, cardLine, readingText, text } from './texts'
 import { newsLine } from './rival/draft';
 import { ObsoleteAction } from '../people/server';
 
+import { personTurn } from '../people/host/games';
 const file = new URL('./main.ts', import.meta.url);
 const source = readFileSync(file, 'utf8');
 const declarations = parseSync(file.pathname, source).program.body;
@@ -629,4 +630,58 @@ it('says in the clip of Mercy whose pieces are safe beside the King', () => {
   expect(captures('4k3/8/8/8/8/8/3n4/1N2K2Q w - - 0 5')).toContain('b1xd2');
   expect(captures('4k3/8/8/8/8/1n6/2pN4/4K3 b - - 0 5').filter(line => line.endsWith('d2'))).toEqual([]);
   expect(captures('4k3/8/8/8/8/2p5/3N4/4K3 b - - 0 5')).toContain('c3xd2');
+});
+
+const CALM = { phase: 'their-move', connection: 'online', draw: 'none' }, THEIRS = { ...CALM, phase: 'your-move', draw: 'theirs' };
+it.each([
+  ['one line while you wait', { net: CALM, watching: true, alone: true }, 'end'],
+  ['a piece that you look at while you wait', { net: CALM, watching: true }, 'note'],
+  ['"Next game" at the place of the line', { net: CALM, watching: true, alone: true, nextUp: {} }, 'none'],
+  ['a lost line beside "Next game"', { net: { ...CALM, connection: 'offline' }, watching: true, alone: true, nextUp: {} }, 'note'],
+  ['a draw offer with its buttons', { net: THEIRS, buttons: true }, 'note'],
+  ['a claim with its button while you wait', { net: CALM, watching: true, buttons: true }, 'note'],
+  ['a move that waits', { net: { ...CALM, phase: 'staged' }, staged: true }, 'none'],
+  ['a move that waits under a draw offer', { net: { ...THEIRS, phase: 'staged' }, staged: true }, 'note'],
+  ['a match with a Bot', { alone: true }, 'turn'],
+  ['a move that waits in a match with a Bot', { staged: true }, 'none'],
+])('puts the words beside or over the buttons, never on them: %s', (_, at: { net?: object; watching?: boolean; alone?: boolean; buttons?: boolean; staged?: boolean; nextUp?: object }, place) => {
+  const screen = { dataset: {} as Record<string, string>, hasAttribute: () => !!at.watching };
+  const scope = { scroll: { looking: false }, draft: { length: at.staged ? 1 : 0, canFinish: true, steps: [{ move: { to: 1 } }] }, screen, ended: false, choice: [], arrangement: undefined, onlineActive: !!at.net, onlineState: at.net, people: undefined,
+    detail: { querySelector: (query: string) => query.includes('.kd-button') ? at.buttons ? {} : null : query.includes('.play-goal') || query === '.online-status' ? null : at.alone ? null : {} },
+    hand: () => true, form: 'tall', game: { history: [{}] }, inspected: null, shown: null, notice: '', boardNotice: '', nextUp: at.nextUp, freeText: () => '', saveBlocked: () => false };
+  bind(['placeWords'], scope);
+  (scope as unknown as { placeWords(): void }).placeWords();
+  expect(screen.dataset.words).toBe(place);
+});
+
+it('says in a match with a person whose turn it is, that you are offline and that your draw offer went out', () => {
+  const says = (state?: object) => {
+    const scope = { onlineActive: !!state, onlineState: state, people: undefined, personTurn, scroll: {}, ended: false, thinking: !state, rivalName: () => 'Shadow King', choice: [], draft: [], gauntletPrompt: null, hand: () => false, declinedByMove: () => false };
+    bind(['turnState'], scope);
+    return (scope as unknown as { turnState(mine: boolean, code: number): string }).turnState(false, 0);
+  };
+  expect(says(CALM)).toBe('Your opponent to move.');
+  expect(says({ ...CALM, phase: 'your-move' })).toBe('Your turn');
+  expect(says({ ...CALM, phase: 'your-move', connection: 'offline' })).toBe('Offline. Your turn waits, not sent yet.');
+  expect(says({ ...CALM, phase: 'your-move', draw: 'mine' })).toBe('Draw offer sent. You can still move.');
+  expect(says()).toBe('Shadow King’s turn');
+});
+
+it('shows Ready while you arrange your first row, with the words over it', () => {
+  const nothing = () => {}, screen = { dataset: {} as Record<string, string>, querySelector: () => ({ setAttribute: nothing }), querySelectorAll: () => [] };
+  const scope = { arrangement: { faults: [], canReady: true, position: nothing }, arrangementWaiting: () => false, arrangementLocked: () => false, thinking: true, arrangeText: {}, text: {}, notice: '', fault: null, reading: 'normal', saveBlocked: () => false,
+    controls: { finish: { querySelector: () => ({}) }, update: nothing, element: {} }, screen, cells: [], game: {}, board: undefined, rewindAction: nothing, renderReader: nothing, renderHistory: nothing, placeFloating: nothing, drawMarks: nothing };
+  bind(['updateArrangement'], scope);
+  (scope as unknown as { updateArrangement(): void }).updateArrangement();
+  expect(screen.dataset).toMatchObject({ state: 'arrange', tray: 'seal', words: 'note' });
+  // Home and Undo share one place: without it Home filled the whole height of the window.
+  expect(readFileSync(new URL('./oak/table.css', import.meta.url), 'utf8')).toMatch(/&:is\(\.play-step-back, \.play-wait-home\) \{ inset: auto; left: var\(--t-undo-x\)/);
+});
+
+it('lets you look back while the other player thinks, not while a Bot thinks', () => {
+  const ready = source.match(/const lookReady = \(\) => ([^\n]*);/)![1];
+  const scope = { board: {}, thinking: true, screen: { hasAttribute: () => true }, playingAction: null, choice: [], fault: null, arrangement: undefined, draft: {}, boardReplay: {}, saveBlocked: () => false, gameDialog: undefined, ended: false };
+  expect(runInNewContext(ready, scope)).toBe(true);
+  expect(runInNewContext(ready, { ...scope, screen: { hasAttribute: () => false } })).toBe(false);
+  expect(runInNewContext(ready, { ...scope, playingAction: {} })).toBe(false);
 });

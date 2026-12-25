@@ -906,6 +906,7 @@ function receiveOnline(state: PeopleState) {
   }
   if (!board || mountingOnline) return;
   const previousRevision = shownRevision, changed = shownRevision !== state.view.revision, wasWaiting = thinking;
+  if (changed || wasWaiting && state.phase !== 'their-move') scroll?.present();
   notice = takeOnlineNotice(state);
   // A draw offer is a new revision with no move: the piece that the player has chosen stays chosen.
   const mine = !thinking && previousRevision >= 0 && draft ? { selected, inspected, at: toFen(draft.position) } : undefined;
@@ -2843,7 +2844,7 @@ function offerNextGame(view: NonNullable<PeopleState['view']>, watching: boolean
   if (watching && nextUpFor !== key) {
     nextUpFor = key; nextUp = undefined;
     // A failed look leaves Home as the way on.
-    void people?.waitingGames(view.game_id).then(games => { if (nextUpFor === key) { nextUp = games[0]; paintNextGame(); } }, () => {});
+    void people?.waitingGames(view.game_id).then(games => { if (nextUpFor === key) { nextUp = games[0]; paintNextGame(); placeWords(); } }, () => {});
   }
   paintNextGame();
 }
@@ -3194,6 +3195,7 @@ function updateArrangement() {
     undoReason: text.noStep, finishReason: fault ? text.loadFailed : saveBlocked() ? writer.warning : locked ? wait ? arrangeText.wait : arrangeText.confirming : a.error ?? '' });
   screen.dataset.state = wait ? 'arrange-wait' : 'arrange'; screen.dataset.canFinish = String(a.canReady && !locked);
   screen.dataset.reading = reading; screen.dataset.borrow = 'false'; screen.dataset.readerActive = 'true';
+  screen.dataset.tray = 'seal'; screen.dataset.words = 'note'; // Ready shows, and the words stand over it, not on it
   controls.element.inert = false;
   const grid = screen.querySelector<HTMLElement>('.play-grid')!;
   grid.inert = locked || !!fault || saveBlocked();
@@ -3859,7 +3861,14 @@ function placeWords() {
   const waits = draft.length > 0 || !!draft.chain;
   const alone = !detail.querySelector('.play-narr-copy > :not(.play-headline), .online-status, .play-b');
   const opens = !hand() && form !== 'wide' && !game.history.length && inspected == null && !shown && !!detail.querySelector('.play-goal');
-  screen.dataset.words = saveBlocked() ? 'whole' : !scroll.looking && !ended && !choice.length && !arrangement && !draft.armed && !waits && alone ? 'turn' : scroll.looking || ended || choice.length || arrangement ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end' : opens && !waits ? 'open'
+  // Home has the place of Undo while the other player thinks: one line stands beside it, more words stand over the scroll.
+  // "Next game" takes the place of that line; his time still runs beside his name.
+  const waiting = screen.hasAttribute('data-watching') && !scroll.looking && !ended;
+  const net = onlineActive && !ended && !arrangement ? people?.controller?.state() ?? onlineState : undefined;
+  // Accept, Decline, Claim and Check again need more height than one line, and a waiting move must not hide a draw offer or a lost line.
+  const quiet = net?.connection === 'online' && net.draw === 'none';
+  const said = net && (detail.querySelector('.online-actions .kd-button') || waits && draft.canFinish && !draft.armed && !quiet);
+  screen.dataset.words = saveBlocked() ? 'whole' : said ? 'note' : waiting ? !alone ? 'note' : !nextUp ? 'end' : quiet ? 'none' : 'note' : !scroll.looking && !ended && !choice.length && !arrangement && !draft.armed && !waits && alone ? 'turn' : scroll.looking || ended || choice.length || arrangement ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end' : opens && !waits ? 'open'
     : waits ? notice && notice !== boardNotice || shown || inspected != null && inspected !== draft.steps.at(-1)?.move.to || freeText() || onlineActive && detail.querySelector('.online-status') ? 'note' : 'none' : 'wait';
 }
 /** The small turn state of the B reader (design section 4, column "Turn state"). */
@@ -3867,7 +3876,7 @@ function turnState(mine: boolean, code: number): string {
   const state = onlineActive && (people?.controller?.state() ?? onlineState), onlineLine = state && personTurn(state);
   // The scrolls say what happened, so in a match the words say only what to do now.
   if (scroll && !ended && !onlineLine && thinking) return `${rivalName()}’s turn`;
-  if (scroll && !ended) return onlineLine && state.phase !== 'your-move' && !(state.phase === 'their-move' && state.draw === 'none' && !state.claim && !state.clock?.mine && state.connection === 'online') ? onlineLine
+  if (scroll && !ended) return onlineLine ? onlineLine
     : state && state.phase === 'your-move' && declinedByMove(state) ? 'Draw declined.' : choice.length || draft.length || thinking ? '' : mine ? gauntletPrompt ? 'Your King is in check' : 'Protect your King' : hand() ? 'Move or play a card' : 'Your turn';
   if (onlineLine) return onlineLine;
   if (ended && gauntletPrompt) return resultCause; // a solved Daily Puzzle
@@ -4098,7 +4107,8 @@ function scrollTurns(): ScrollTurn[] {
   });
   return turns;
 }
-const lookReady = () => !!board && !thinking && !playingAction && !choice.length && !fault && !arrangement && !draft.chain && !boardReplay.running && !saveBlocked() && !gameDialog && !ended;
+/** In the other player's turn of an online game you can look back too: receiveOnline brings the match back before his move plays. */
+const lookReady = () => !!board && (!thinking || screen.hasAttribute('data-watching')) && !playingAction && !choice.length && !fault && !arrangement && !draft.chain && !boardReplay.running && !saveBlocked() && !gameDialog && !ended;
 /** Your king, as large as the rival's portrait. Pixel has a drawn bust; the other looks show the figure of the board. */
 function ownBust() {
   const picture = el('img', 'own-bust'); picture.alt = ''; picture.draggable = false;
@@ -4142,7 +4152,7 @@ function makeScroll() {
     },
     home: () => { if (board) { board.setPosition(ended ? game.pos : draft.position, game.context); drawMarks(); announce('Back to the match.'); } },
     over: () => ended,
-    replay: () => replySteps.length && lookReady() && !draft.length ? replayReply : undefined,
+    replay: () => replySteps.length && !thinking && lookReady() && !draft.length ? replayReply : undefined,
     changed: () => { gameHelp?.close(); shown = null; notice = ''; selected = inspected = null; update(); },
   });
 }

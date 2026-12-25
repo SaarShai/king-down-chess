@@ -154,5 +154,7 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
     /** On a wide screen the log stands open beside the board. */
     stand(next: boolean) { if (stands === next) return; if (open) set(false, false, false); stands = next; label(); log.scrollTop = log.scrollHeight; },
     close: (focus = false) => back(focus),
+    /** The board of the match again, without a word to the host: a new move is about to play on it. */
+    present: () => leave(),
   };
 }
