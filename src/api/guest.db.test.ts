@@ -242,12 +242,15 @@ suite('guest seats over the website API (runtime role)', () => {
   // A join with no invite row spends nothing: junk keys and tokens cannot shut the door on real guests.
   for (let i = 0; i < 40; i++) statuses.push((await call('POST /api/guest/join', { seat: seatKey(), body: { token: i % 2 ? 'x'.repeat(43) : 'x' } })).status);
   expect(statuses.every(status => status === 404 || status === 400)).toBe(true);
-  expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token } })).status).toBe(200);
-  // A join that finds the invite row counts, also when it is refused: 1 + 29 refused, then the 31st gets 429.
+  const own = seatKey(), join = async (seat: string) => (await call('POST /api/guest/join', { seat, body: { token } })).status;
+  expect(await join(own)).toBe(200);
+  // A closed link spends nothing: 40 other guests on it leave the window as it is.
+  for (let i = 0; i < 40; i++) expect(await join(seatKey())).toBe(409);
+  // The guest who plays on it joins again and counts: 1 + 29, then the 31st gets 429. A closed link still says so.
   const counted: number[] = [];
-  for (let i = 0; i < 30; i++) counted.push((await call('POST /api/guest/join', { seat: seatKey(), body: { token } })).status);
-  expect(counted.slice(0, 29).every(status => status === 409)).toBe(true);
-  expect(counted[29]).toBe(429);
+  for (let i = 0; i < 30; i++) counted.push(await join(own));
+  expect(counted.slice(0, 29).every(status => status === 200)).toBe(true);
+  expect([counted[29], await join(seatKey())]).toEqual([429, 409]);
   api = createApiHandler(options);
   const key = seatKey(), { gameId, token: second } = await link(await account('moves'));
   await call('POST /api/guest/join', { seat: key, body: { token: second } });

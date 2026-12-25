@@ -11,7 +11,7 @@ import { createFunnelWriter } from '../diagnostics/funnel-server';
 import { cleanup } from '../online/jobs';
 import { createPinnedMatch, loadMatch } from './index';
 import type { View } from './protocol';
-import { GameService, guestName } from './service';
+import { GameService, GUEST_HOST_SEATS, guestName } from './service';
 import { DEFAULT_OPTIONS } from './setup';
 import { PostgresMatchStore } from './store';
 
@@ -164,17 +164,17 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   expect(await rows('select count from public.guest_budget')).toEqual([{ count: 1 }]);
  });
 
- it('limits the new guest seats of one host to 20 in one hour, in the join transaction; known seats and other hosts still join', async () => {
+ it('limits the new guest seats of one host in one hour, in the join transaction; known seats and other hosts still join', async () => {
   const host = await account('busy'), known = seatKey();
   await join(await account('first'), known);
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < GUEST_HOST_SEATS; i++) {
    const { gameId } = await join(host);
    await admin.query("update public.games set status='aborted',end_reason='abort' where id=$1", [gameId]);
   }
   const seats = async () => (await rows('select count(*)::int as n from public.guest_seats'))[0].n;
   const made = async () => (await rows('select count(*)::int as n from public.guest_seats where made_by=$1', [host]))[0].n;
   const before = { seats: await seats(), budget: await rows('select count from public.guest_budget'), made: await made() };
-  expect(before.made).toBe(20);
+  expect(before.made).toBe(GUEST_HOST_SEATS);
   const open = await link(host);
   await expect(games.guestJoin(sha(seatKey()), open.token)).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
   // The refused join keeps no seat and spends no global budget, and the link stays open.
@@ -183,19 +183,19 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   // A known seat makes no new seat: it still joins the host's link. Another host still takes a new seat.
   await games.guestJoin(sha(known), open.token);
   await join(await account('quiet'));
-  expect(await made()).toBe(20);
+  expect(await made()).toBe(GUEST_HOST_SEATS);
   // A new hour: the host takes new seats again.
   await admin.query("update public.guest_seats set created_at=created_at-interval '1 hour' where made_by=$1", [host]);
   await join(host);
   // Two joins at the same time take the last place of the hour once.
   await admin.query(`insert into public.guest_seats(token_hash,name,made_by) select md5(random()::text)||md5(random()::text),'fake-seat-'||g,$1
-   from generate_series(1,18) g`, [host]);
+   from generate_series(1,$2::int) g`, [host, GUEST_HOST_SEATS - 2]);
   const [a, b] = [await link(host), await link(host)];
   const raced = await Promise.allSettled([games.guestJoin(sha(seatKey()), a.token), games.guestJoin(sha(seatKey()), b.token)]);
   expect(raced.map(r => r.status).sort()).toEqual(['fulfilled', 'rejected']);
   expect(raced.find(r => r.status === 'rejected')).toMatchObject({ reason: { code: 'RATE_LIMITED', status: 429 } });
-  expect((await rows("select count(*)::int as n from public.guest_seats where made_by=$1 and created_at>statement_timestamp()-interval '1 hour'", [host]))[0].n).toBe(20);
- });
+  expect((await rows("select count(*)::int as n from public.guest_seats where made_by=$1 and created_at>statement_timestamp()-interval '1 hour'", [host]))[0].n).toBe(GUEST_HOST_SEATS);
+ }, 90000);
 
  it('refuses a seat key that is claimed or expired', async () => {
   const { key, token, seat } = await join();

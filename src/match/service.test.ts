@@ -145,7 +145,7 @@ describe('game service failure boundaries', () => {
   ['options with no cards and no powers', {kind:'solo',options:DEFAULT_OPTIONS}, null],
  ])('records the balanced readings for %s as the worker plays it (decision 188)', async (_name, input, readings) => {
   const games: { readings: string | null }[] = [], insert = vi.fn(async (game: { readings: string | null }) => { games.push(game); throw new Error('stop'); });
-  const writer = new GameService({transaction:(write: (client: object) => unknown) => write({}),lockAccounts:vi.fn(),insert,pool:{}} as unknown as PostgresMatchStore);
+  const writer = new GameService({transaction:(write: (client: object) => unknown) => write({}),lockAccounts:vi.fn(),startedToday:async () => 0,insert,pool:{}} as unknown as PostgresMatchStore);
   vi.mocked(createMatch).mockResolvedValue({close,exportSave:async () => JSON.stringify({engine:'sha256:'+'a'.repeat(64)})} as unknown as LocalMatch);
   await expect(writer.create(actor,input)).rejects.toThrow('stop');
   expect(games[0].readings).toBe(readings);

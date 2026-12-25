@@ -35,6 +35,8 @@ export const picture = (viewer: string, other: string) => `case when exists(sele
 export const unblocked = (a: string, b: string) => `not exists(select from public.relations where kind='block' and ((user_id=${a} and other_id=${b}) or (user_id=${b} and other_id=${a})))`;
 /** SQL: the name of the opponent `op` (its profile `pr`) that `viewer` reads. After a block it is the name that the game began with, so a new name stays hidden. */
 export const nameOf = (viewer: string) => `case when ${unblocked(viewer, 'op.user_id')} then coalesce(pr.handle,case when to_jsonb(op)->>'guest_id' is not null then op.handle_at_start end) else op.handle_at_start end`;
+/** SQL: the name of the other player `p` of an invitation `i`, as `viewer` reads it. After a block it is the name that this game began with, if they joined it. */
+export const inviteName = (viewer: string) => `case when ${unblocked(viewer, 'p.id')} then p.handle else (select seat.handle_at_start from public.game_players seat where seat.game_id=i.game_id and seat.user_id=p.id) end as handle`;
 /** SQL: `viewer` may see when `other` was last seen (their "who sees that I am online", given in `setting`). */
 const online = (viewer: string, other: string, setting: string) => `${unblocked(viewer, other)} and (${setting}='everyone' or ${setting}='mutual'
  and exists(select from public.relations where user_id=${viewer} and other_id=${other} and kind='follow') and exists(select from public.relations where user_id=${other} and other_id=${viewer} and kind='follow'))`;
@@ -94,7 +96,7 @@ export class PostgresMatchStore {
    to_char(i.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
    case when i.created_by=$1 then 'outgoing' else 'incoming' end as direction,
    case when (i.state='open' or i.state='cancelled' and g.end_reason='no_start') and i.expires_at<=statement_timestamp() then 'expired' else i.state end as state,
-   i.expires_at,g.options,p.id as user_id,p.handle,p.icon,${picture('$1', 'p.id')} as avatar from public.game_invites i join public.games g on g.id=i.game_id
+   i.expires_at,g.options,p.id as user_id,${inviteName('$1')},p.icon,${picture('$1', 'p.id')} as avatar from public.game_invites i join public.games g on g.id=i.game_id
    left join public.profiles p on p.id=case when i.created_by=$1 then i.recipient_id else i.created_by end
    -- A cancelled invitation leaves the list of the invited player, so that the open ones stay in view.
    where (i.created_by=$1 or i.recipient_id=$1 and (i.state<>'cancelled' or g.end_reason='no_start') and ${unblocked('i.created_by', '$1')})

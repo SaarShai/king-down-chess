@@ -569,9 +569,9 @@ suite('guest seats under attack over the website API (runtime role)', () => {
    const held = [seatKey(), seatKey(), seatKey()].map(slow);
    try {
     await vi.waitFor(() => expect(readers).toBe(3));
-    for (const route of ['POST /api/guest/join', `POST /api/games/${randomUUID()}/commands`]) {
-     expect((await call(route, { seat: seatKey(), body: {} })).status).toBe(429);
-    }
+    expect((await call('POST /api/guest/join', { seat: seatKey(), body: {} })).status).toBe(429);
+    // The door of the seats that play is another one: an unknown key is refused there before its body.
+    expect((await call(`POST /api/games/${randomUUID()}/commands`, { seat: seatKey(), body: {} })).status).toBe(401);
     expect(readers).toBe(3);
     expect(taken.filter(actor => actor.startsWith('guest:'))).toEqual([]);
     const made = await call('POST /api/games', { user: host, body: { kind: 'friend', options: CLASSIC, command_id: randomUUID() } });

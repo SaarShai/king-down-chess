@@ -35,13 +35,10 @@ export interface MyProfile extends Settings {
   deletion: { requested_at: string; run_after: string } | null;
 }
 
-/** What a player gets who has not chosen: no "your turn" email and no reminder before a yes. Only this line decides it.
- *  A choice that the player made always wins. */
-const EMAIL_DEFAULT = false;
 /** The alerts a player can choose by event and channel (part 01, section 4.6). */
 export const NOTIFY_DEFAULTS = {
-  turn: { email: EMAIL_DEFAULT, push: false },
-  reminder: { email: EMAIL_DEFAULT, push: false },
+  turn: { email: true, push: false },
+  reminder: { email: true, push: false },
   game_finished: { email: false, push: false },
 } as const;
 export type NotifyKind = keyof typeof NOTIFY_DEFAULTS;

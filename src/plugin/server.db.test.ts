@@ -623,6 +623,9 @@ suite('ChatGPT tools on PostgreSQL', () => {
   expect(await rows('select updated_at from public.profiles where id=$1',[actor])).toEqual(before);
   expect((await reader.ok('kingdown_handle', { handle, check: true })).structuredContent).toEqual({ available: true });
   expect((await player.call('kingdown_handle', { handle: 'ab', check: true }))._meta.code).toBe('INVALID_INPUT');
+  const checker = await connect(await user('checks'), readOnly), codes = new Set<string | undefined>();
+  for (let i = 0; i < 61; i++) codes.add((await checker.call('kingdown_handle', { handle: `free-${tag}`, check: true }))._meta.code); // the minute can change in between
+  expect([...codes].every(code => code === undefined || code === 'RATE_LIMITED')).toBe(true);
   expect((await player.call('kingdown_handle', { icon: 'photo' })).isError).toBe(true);
   const other = await connect(await user('profile-other'));
   expect((await other.call('kingdown_handle', { handle, check: true }))._meta.code).toBe('HANDLE_TAKEN');

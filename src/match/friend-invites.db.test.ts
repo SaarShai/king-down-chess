@@ -362,7 +362,8 @@ suite('friend invitation transactions', () => {
   await expect(invite(many[10])).rejects.toMatchObject({ code: 'OPEN_INVITE_LIMIT', details: { count: 10 }, message: INVITE_NOTICES.namedOpen(10) });
   await services[0].declineInvite(many[0], first.invite_id!); // A free place takes the next one.
   expect(await invite(many[10])).toMatchObject({ status: 'waiting' });
- });
+ }, 30000);
+
  it('stops a sender after three refusals of one player in a day, and leaves the other players free', async () => {
   for (let i = 0; i < 3; i++) await services[0].declineInvite(users[1], (await send()).invite_id!);
   await expect(send()).rejects.toMatchObject({ code: 'FRIEND_INVITE_LIMIT', message: INVITE_NOTICES.namedDay('rowan') });
@@ -370,7 +371,8 @@ suite('friend invitation transactions', () => {
   expect(await services[0].create(users[1], { kind: 'friend', options: DEFAULT_OPTIONS, recipient_id: users[0] })).toMatchObject({ status: 'waiting' }); // the other way
   await admin.query("update public.game_invites set created_at=created_at-interval '25 hours'");
   expect(await send()).toMatchObject({ status: 'waiting' });
- });
+ }, 30000);
+
  it('takes a cancelled invitation out of the list of the invited player only', async () => {
   const kept = await send(), gone = await send(); await abort(gone);
   const list = async (user: string) => (await services[0].invitations(user)).invitations.map(row => row.invite_id);

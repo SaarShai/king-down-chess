@@ -26,6 +26,14 @@ export function commandLimit(action: { type?: unknown; choice?: unknown } | null
   if (action?.type === 'rematch' && action.choice !== 'decline') return 'kingdown_create';
   return undefined;
 }
+/** The name checks of each player in this minute. A check writes nothing, so this instance counts them in its memory. */
+let checks = { minute: 0, by: new Map<string, number>() };
+function checkTry(actor: string): void {
+  const minute = Math.floor(Date.now() / 60_000);
+  if (checks.minute !== minute) checks = { minute, by: new Map() };
+  const count = (checks.by.get(actor) ?? 0) + 1; checks.by.set(actor, count);
+  if (count > 60) fail('RATE_LIMITED', 429, 'Too many name checks. Wait one minute, then try again.');
+}
 export class PluginService {
   private games: GameService; private safety: SafetyService; private accounts: AccountService; private playerSettings: SettingsService;
   constructor(private store: PostgresMatchStore, inviteSecret = process.env.KINGDOWN_INTERNAL_SECRET) { this.games = new GameService(store, inviteSecret); this.safety = new SafetyService(store); this.accounts = new AccountService(store); this.playerSettings = new SettingsService(store.pool); }
@@ -84,7 +92,7 @@ export class PluginService {
       if (handle === undefined || icon !== undefined) return fail('INVALID_INPUT', 400, 'Name one handle to check');
       const name = handle.trim().toLowerCase(), problem = newHandleProblem(name);
       if (problem) fail('INVALID_INPUT', 400, problem);
-      await this.store.friendTry(actor); // one counter with the friend search
+      checkTry(actor);
       const taken = (await this.store.pool.query('select exists(select from public.profiles where handle=$1 and id<>$2) or exists(select from public.reserved_handles where handle=$1) as taken', [name, actor])).rows[0].taken;
       if (taken) fail('HANDLE_TAKEN', 409, 'This handle is taken');
     } else {
