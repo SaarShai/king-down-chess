@@ -1,6 +1,7 @@
 import type { guidePage as Page } from './guide';
 import { button } from '../ui/kit.js';
 import { text } from './texts';
+import { loadPage } from './page-wait';
 import { A, B, G, K, KINGS, L, LETTERS, M, N, O, P, Q, R, S } from '../../rules/engine';
 import { DEAL_CARDS, FAIR_BAND_CARDS } from '../../content/cards';
 import { GameRules } from '../../game-rules';
@@ -76,10 +77,12 @@ export const guidePage: typeof Page = (...args) => {
   page.className = 'shell-page guide-page guide-opening';
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
+  // The Guide over a match or a puzzle never loads the page again: it gives the rules without the demos, and no second try.
+  const over = () => !!page.closest('dialog');
   const load = () => {
     status.textContent = 'Opening Guide…';
     page.replaceChildren(head, status);
-    void import('./field-guide/page').then(module => {
+    void loadPage(() => import('./field-guide/page'), () => page.isConnected && !over()).then(module => {
       guide = module;
       if (!page.isConnected) return;
       const focus = document.activeElement && page.contains(document.activeElement);
@@ -90,8 +93,7 @@ export const guidePage: typeof Page = (...args) => {
       if (!page.isConnected) return;
       const offline = navigator.onLine === false;
       status.textContent = offline ? 'Connect to see the demos.' : 'The Guide could not open.';
-      const retry = button('Try again', { onPress: load });
-      page.replaceChildren(head, ...(offline ? [pocketGuide(args[1], options)] : []), status, retry);
+      page.replaceChildren(head, ...(offline || over() ? [pocketGuide(args[1], options)] : []), status, ...(over() ? [] : [button('Try again', { onPress: load })]));
     });
   };
   load();

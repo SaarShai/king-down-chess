@@ -33,7 +33,7 @@ import { summaryOfGame } from './result-share';
 import { pictureButton } from '../crown/share';
 import { copyText } from '../../clipboard';
 import { mountShell, type Route } from './shell';
-import { pageWait } from './page-wait';
+import { loadPage, pageWait } from './page-wait';
 import { quietCount, quietReset } from './quiet-count';
 import { guidePage, closeGuidePanel } from './guide-host';
 import { button, closeX, icon, confirmDialog, errorState, liveRegion, setButtonState, targetChoice } from '../ui/kit.js';
@@ -4955,7 +4955,7 @@ function mountLinkedPuzzle(route: Route): boolean {
   });
   const stillHere = () => openingPractice === wait && shell.route === route && location.search === search;
   const fail = () => { if (stillHere()) wait.failed(); };
-  if (daily) void import('../daily-puzzles/controller').then(({ mountDailyPuzzles }) => {
+  if (daily) void loadPage(() => import('../daily-puzzles/controller'), stillHere).then(({ mountDailyPuzzles }) => {
     if (!stillHere()) return;
     wait.close();
     gauntletRun = mountDailyPuzzles({
@@ -4977,7 +4977,7 @@ function mountLinkedPuzzle(route: Route): boolean {
       announce,
     });
   }).catch(fail);
-  else void import('../learn/controller').then(async ({ mountLearn }) => {
+  else void loadPage(() => import('../learn/controller'), stillHere).then(async ({ mountLearn }) => {
     const { withPractice } = await import('./first/book');
     if (!stillHere()) return;
     wait.close();
