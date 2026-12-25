@@ -85,6 +85,9 @@ it('keeps Daily Puzzles and Gauntlet in the utilities and the signed-in games in
   expect(source).not.toContain('home-guide-btn');
   expect(source).toContain('home-strip');
   expect(source).toContain('const newGame = button(text.newGame, {');
+  // The door to New game keeps its name; the match that Play starts is only in the description of Play.
+  expect(source).not.toContain('home-match');
+  expect(source).toContain("quick.setAttribute('aria-description', detail)");
   expect(source).not.toContain('home-summary');
   const menus = readFileSync(new URL('./menus.ts', import.meta.url), 'utf8');
   expect(menus).not.toMatch(/settings-learn|Field Guide/);

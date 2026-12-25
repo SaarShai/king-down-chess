@@ -461,3 +461,17 @@ it('offers the short battle in New game only while clock, powers and cards are o
   friend.panel.open(new MockNode('button') as any);
   expect(friend.root.querySelector('[data-focus="battle"]')).toBeNull();
 });
+
+it('New game keeps the row under the switches when its content changes, so nothing moves under the finger', async () => {
+  const { createDraft } = await import('./new-game');
+  const { panel, root } = await makePanel({ opponent: 'computer', next: createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light' }) });
+  panel.open(new MockNode('button') as any);
+  const row = root.querySelector('.setup-links')!, kept = () => [row.getAttribute('data-keep') != null, !!row.hidden, row.children.length];
+  expect(kept()).toEqual([true, false, 1]);
+  root.querySelector('[data-focus="powers-switch"]')!.click();
+  expect(kept()).toEqual([true, false, 0]);
+  // The four cards of the deal take the same room in its place.
+  root.querySelector('[data-focus="cards-switch"]')!.click();
+  expect(kept()).toEqual([false, true, 0]);
+  expect(root.querySelector('.setup-card-strip')).not.toBeNull();
+});

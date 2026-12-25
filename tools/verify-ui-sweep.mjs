@@ -16,7 +16,7 @@
 //    b. with the Rook selected, a press where the lifted Rook now covers a part of the pawn that showed at rest
 //    deselects the Rook ('selected': its own figure). At 1280x800 the lift must cover such a part; with touch it can
 //    cover none. c. A press on the part of the pawn that still shows selects the pawn ('piece').
-// 3. Result card after a loss: "Next puzzle" opens an opening puzzle while the first act of Learn has one left. Escape clears
+// 3. Result card after a loss: "Archer puzzle" opens an opening puzzle while the first act of Learn has one left. Escape clears
 //    the selected Archer. Map and browser Back go to Learn without reopening the puzzle. With the
 //    act solved, "Try king powers" starts a game with powers, and its result offers "Try cards", with no stop at the New Game panel.
 // 4. Flows, in a game with powers and cards: the Bot's cards button closes its panel on the second press and no tile
@@ -449,14 +449,14 @@ async function offerPart(size) {
 async function puzzleOfferPart(size, leave = 'Map') {
   const { context, page, errors } = await open(size);
   await resignGame(page);
-  const card = page.locator('.play-result'), next = card.getByRole('button', { name: 'Next puzzle', exact: true });
+  const card = page.locator('.play-result'), next = card.getByRole('button', { name: 'Archer puzzle', exact: true });
   await next.waitFor(); await page.evaluate(() => document.fonts.ready); await shot(page, `${size.name}-result-puzzle`);
-  if (!await card.getByRole('button', { name: 'Home', exact: true }).isVisible() || await card.locator('.play-result-try').count()) fault(`${size.name} offer: beside "Next puzzle" Home is missing, or the powers offer shows too`);
+  if (!await card.getByRole('button', { name: 'Home', exact: true }).isVisible() || await card.locator('.play-result-try').count()) fault(`${size.name} offer: beside "Archer puzzle" Home is missing, or the powers offer shows too`);
   const box = await next.boundingBox();
   await press(page, size, box.x + box.width / 2, box.y + box.height / 2);
   const exercise = page.locator('.play-game[data-seal="shot"][data-state="ready"]');
-  if (await exercise.waitFor({ timeout: 10000 }).then(() => true, () => false)) say(`ok ${size.name} offer: after a loss "Next puzzle" opens the opening puzzle`);
-  else fault(`${size.name} offer: "Next puzzle" opens no opening puzzle`);
+  if (await exercise.waitFor({ timeout: 10000 }).then(() => true, () => false)) say(`ok ${size.name} offer: after a loss "Archer puzzle" opens the opening puzzle`);
+  else fault(`${size.name} offer: "Archer puzzle" opens no opening puzzle`);
   await ready(page);
   await shot(page, `${size.name}-offer-puzzle`);
   if (leave === 'browser Back') await page.goBack();

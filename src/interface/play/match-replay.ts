@@ -111,12 +111,14 @@ export function openRecording(o: ReplayOptions) {
   function showStep(i: number) {
     const current = frame(i);
     index = current.step;
-    caption.textContent = stopText(current, o.describe);
-    if (index === length && !running) caption.append(node('span', 'match-verdict', o.verdict));
+    const words = stopText(current, o.describe), verdict = node('span', 'match-verdict', o.verdict), over = index === length && !running;
+    // The result keeps its row at every step, so the slider and the buttons stay under the finger.
+    if (!over) verdict.dataset.later = '';
+    caption.replaceChildren(words, verdict);
     const at = stopMove(game, index);
     count.textContent = at.short;
     slider.value = String(index);
-    slider.setAttribute('aria-valuetext', `${at.spoken}. ${caption.textContent}`);
+    slider.setAttribute('aria-valuetext', `${at.spoken}. ${words}${over ? ` ${o.verdict}` : ''}`);
     slider.style.setProperty('--progress', `${100 * index / length}%`);
     previous.disabled = index === 0; next.disabled = index === length;
     const label = running ? 'Pause' : index === length ? 'Play from start' : 'Play';

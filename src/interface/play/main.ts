@@ -3742,7 +3742,8 @@ function resultOffers(lost: boolean): HTMLButtonElement[] {
   if (offer === 'powers') return [tryPowers()];
   if (offer === 'cards') return [tryAll(screen.dataset.finale === 'play')];
   if (!offer) return [resultNewGame()];
-  const puzzle = button('Next puzzle', { onPress: () => shell.go({ place: 'play', practice: 'learn', afterWarmup: true }) });
+  // The name says what opens: the Archer, then the Beast, then the puzzles that follow.
+  const puzzle = button(['Archer puzzle', 'Beast puzzle'][sealsEarned()] ?? 'Next puzzle', { onPress: () => shell.go({ place: 'play', practice: 'learn', afterWarmup: true }) });
   puzzle.classList.add('play-result-puzzle');
   return [puzzle];
 }
@@ -4548,7 +4549,8 @@ function drawMarks(looking?: number) {
     const firstLook = interactive && screen.dataset.puzzle === 'learn' && !draft.length && !draft.armed &&
       !game.history.length && selected == null && inspected == null && !shown && !notice && gauntletPrompt;
     const labels = names?.active ? pieceLabels(draft.position.board, nameOf)
-      : firstLook ? pieceLabels(draft.position.board, nameOf).filter(item => item.text && firstLook.includes(item.text)) : [];
+      : firstLook ? pieceLabels(draft.position.board, nameOf).filter(item => item.text && firstLook.includes(item.text))
+        .map(item => ({ ...item, under: !!draft.position.board[item.first + (player ? 8 : -8)] })) : [];
     showGuides(boardBox, player, guides, labels, namePick);
     beastCount(controls.finish, draft);
     lenderLine(boardBox, player, interactive ? lenderOf(draft, picked ? source : null, markFocus) : null);

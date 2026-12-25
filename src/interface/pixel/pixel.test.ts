@@ -5,6 +5,9 @@ const here = 'src/interface/pixel/', sheets = readdirSync(here).filter(name => n
 const css = Object.fromEntries(sheets.map(name => [name, readFileSync(here + name, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')]));
 const skin = sheets.filter(name => name !== 'fonts.css');
 
+it('the short Guide cuts a wide card picture to its plate, so the picture never lies on the name', () => {
+  expect(css['guide.css']).toMatch(/\.field-guide\[data-brief\] \.fg-plate \[src\*='\/pixel-art\/card-'\] \{ max-width: 100%; object-fit: cover; \}/);
+});
 it('dresses the page only while the Pixel look is on', () => {
   for (const name of skin) {
     // One wrapper holds the whole sheet: outside it stands nothing.

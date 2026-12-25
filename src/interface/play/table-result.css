@@ -152,6 +152,7 @@
 }
 .match-caption { margin: 0; text-align: center; color: var(--ivory); font: 700 1.26rem/1.22 var(--font-reading); padding-inline: 10px; text-wrap: balance; }
 .match-verdict { display: block; margin: .3rem 0; color: var(--honey); font: 700 1rem/1.12 var(--font-reading); text-align: center; }
+.match-verdict[data-later] { visibility: hidden; }
 .match-buttons .table-icon { width: 22px; height: 22px; }
 .match-slider {
   --progress: 100%; flex: 1; min-width: 10px; height: 44px; cursor: ew-resize; touch-action: pan-y;
