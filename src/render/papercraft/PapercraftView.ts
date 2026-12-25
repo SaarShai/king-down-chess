@@ -1484,7 +1484,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       }).catch(() => {});
       return;
     }
-    if (still || card.symbol) { layFallen(); return; } // Review restores the last pose, without another blow or cue.
+    if (still) { layFallen(); return; } // Review restores the last pose, without another blow or cue.
+    if (card.symbol) { layFallen(); options.sceneHooks?.onKingImpact?.(square, false); return; } // A symbol lies down at once, with the sound and the pulse.
     // His painted bow: its sheet loads with the mating move (movesSheets); a late one waits a little here.
     if (!card.symbol && !momentFor(card, key)) await wait(loadSheet(key), 400);
     if (!live() || cards.get(square) !== card) return;
