@@ -15,8 +15,8 @@ const context = new GameRules(POWERS_BALANCED);
 const pieceLimit: Record<number, RegExp> = {
   [P]: /last row/, [N]: /jump over pieces/, [B]: /block the path/, [R]: /block the path/, [Q]: /block it/,
   [K]: /safe.*Only a king.*Guard/, [A]: /Step one square.*stay and shoot over pieces.*2 straight.*2 diagonally ahead/,
-  [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /Step, capture or swap with yours/,
-  [O]: /push a piece \(no king\) into empty space and follow/, [L]: /jumps your pieces.*No check.*Dies if it captures a non-pawn/,
+  [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /Step, capture or swap with a friend/,
+  [O]: /push a piece \(no king\) into empty space and follow/, [L]: /jumps friends.*No check.*Dies if it captures a non-pawn/,
 };
 const resourceLimit: Record<string, RegExp> = {
   Freeze: /\(no king\) for one turn\. It still gives check/, IceWall: /not the king.*push still works/,

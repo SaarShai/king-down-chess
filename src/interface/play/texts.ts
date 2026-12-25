@@ -33,9 +33,9 @@ export const pieces: Record<number, { name: string; short: string; full: string 
   [A]: piece(A, 'Archer', 'Step one square. Or stay and shoot over pieces: 2 straight, or 2 diagonally ahead.'),
   [S]: piece(S, 'Beast', 'Step one square, or capture next to it up to 3 times.'),
   [G]: piece(G, 'Guard', 'Step one square, never capture. Only a king can capture it.'),
-  [M]: piece(M, 'Maester', 'Step, capture or swap with yours.'),
+  [M]: piece(M, 'Maester', 'Step, capture or swap with a friend.'),
   [O]: piece(O, 'Ogre', 'Step or capture one square. Or push a piece (no king) into empty space and follow.'),
-  [L]: piece(L, 'Paladin', 'Moves like a Queen and jumps your pieces. No check. Dies if it captures a non-pawn.'),
+  [L]: piece(L, 'Paladin', 'Moves like a Queen and jumps friends. No check. Dies if it captures a non-pawn.'),
 };
 /** Short lines of the powers and cards, by engine ID. The Vault card shows as "Hop" (cardName). */
 export const powerLines: Partial<Record<CardName, string>> = {
