@@ -6,13 +6,15 @@
 .motion-rim { position: fixed; z-index: 11; inset: 0; pointer-events: none; contain: strict; }
 .motion-rim > i { position: absolute; inset: 0; background: #facd61; }
 .motion-rim > i + i { background: #33170e; }
+/* The gold edge round a panel on its way out of a button, or back into it (ways.ts). */
+.motion-plate { position: fixed; inset: auto; margin: 0; padding: 0; pointer-events: none; overflow: hidden; z-index: 103; box-sizing: border-box; background: none; border: calc(2 * var(--u, 2px)) solid #facd61; outline: var(--u, 2px) solid #33170e; }
 /* Start game: the page of the two kings stays over the match, and its window opens above it. */
 .shell-dialog-ghost[data-meets] ~ .motion-rim { z-index: 102; }
 .shell-dialog-ghost[data-meets] .setup-vs { color: #facd61; }
 .shell-dialog-ghost[data-meets] .setup-vs::before { content: ''; position: absolute; z-index: -1; inset: calc(50% - 8.5 * var(--u)); width: auto; height: auto; background: url('../pixel/parts/badge.webp') 50% / 100% 100% no-repeat; }
 .motion-shield { position: fixed; inset: 0; z-index: 102; }
 .motion-crown { position: fixed; z-index: 30; pointer-events: none; width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('../pixel/parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
-.play-result[data-uncrowned] .kd-paper-diorama::before { visibility: hidden; }
+.play-result[data-uncrowned] .kd-paper-diorama::before, .play-result[data-uncrowned] h3::after { visibility: hidden; }
 
 /* The page of the turn is folded away while the piece still walks (match.ts). */
 .play-game[data-folded] .turn-page { visibility: hidden; }
@@ -62,6 +64,26 @@
   & .play-game > .card-carried { border-radius: 0; box-shadow: none; filter: none; background: none; border: 0 solid transparent; border-image: var(--px-card, none); }
   & .play-game > .card-aim { border: 0 solid transparent; border-image: var(--px-brackets, none); background: none; box-shadow: none; border-radius: 0; }
   & .play-game[data-carrying] :is(.play-hand > .play-card, .play-own > .play-power, .play-turn) { transition: none; }
+}
+
+/* The match with two sides (rolls.ts, past.ts, turn.ts). Its scrolls and its grey glass are drawn in steps, so no curve runs under them. */
+:root:not(#_#_#_#_)[data-gui=pixel]:not([data-moves=off], [data-moves=first]) .play-game {
+  & .match-scroll, & .past-veil { transition: none; }
+  /* The paper that is still rolled up stands over the lower rod while it runs. */
+  & .match-scroll::after, & .foe-scroll::after { content: ''; position: absolute; inset: auto 0 calc(var(--rod) - var(--u)); height: calc(4 * var(--u)); visibility: hidden; pointer-events: none; box-sizing: border-box; border: solid #33170e; border-width: var(--u) var(--u) 0; background: linear-gradient(#fff6e6 0 var(--u), #f1d6b0 0 calc(2 * var(--u)), #d9ae7d 0); }
+  & .motion-feed { position: absolute; overflow: clip; pointer-events: none; box-sizing: border-box; }
+  /* The copies of the old and the new line pass; the line itself waits under them. */
+  & .foe-scroll[data-feeds] > :is(img, .scroll-words), & .match-scroll[data-feeds] .scroll-mine > * { visibility: hidden; }
+  & .motion-feed > i { display: block; height: 100%; }
+  & .motion-feed > i > i { display: flex; align-items: center; gap: 8px; height: 100%; font-style: normal; }
+  & .motion-gold { position: absolute; z-index: -1; inset: calc(var(--rod) - 2px) 2px; background: var(--new); pointer-events: none; border-left: var(--u) solid #fffbe9; }
+  & .motion-gold[data-pale=true] { background: var(--paper-1); border-left-color: #eea930; }
+  & .play-turn-buttons > .kd-button[data-kind=main][data-press] { translate: 0 calc(3 * var(--u)); }
+  /* You win: the crown that fell on the plate stays there. A phone has no room over the plate: there it drops behind it (crown.ts). */
+  &[data-log]:not([data-form=compact]) :is(.play-reader, .play-detail):has(.play-result[data-outcome=win]) { overflow: visible; }
+  &[data-log]:not([data-form=compact]) .play-result[data-outcome=win]:is([data-fit~=figures], :not(:has(.kd-paper-diorama))) h3:not(.motion-words) { position: relative; overflow: visible; &::after { content: ''; position: absolute; left: calc(50% - 17 * var(--u)); bottom: calc(100% - 3 * var(--u)); width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('../pixel/parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; pointer-events: none; } }
+  & .motion-words { position: absolute; margin: 0; pointer-events: none; }
+  & .motion-words i { display: inline-block; font-style: normal; white-space: pre; }
 }
 
 /* A card on its way to its square (Pixel). */

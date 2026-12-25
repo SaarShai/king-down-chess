@@ -17,6 +17,8 @@ export const unit = () => pixel() && parseFloat(document.documentElement.style.g
 export const whole = (px: number) => { if (!pixel()) return px; const u = unit(); return Math.round(px / u) * u; };
 /** Off for a comparison: the page then moves as it did before this folder. */
 export const off = () => marks().moves === 'off';
+/** The match screen moves as it did on 24 December, for a comparison. */
+export const older = () => marks().moves === 'first';
 const fast = () => marks().motion === 'fast';
 
 /** x and y are art pixels away from the place of rest. `cut` hides a part from each side, in art pixels: a wipe. */
@@ -29,6 +31,10 @@ export interface MoveOptions {
   /** The property that carries the place. `translate` replaces the resting value, `transform` adds to it. */
   by?: 'transform' | 'translate';
   delay?: number;
+  /** The part stands at rest until its delay is over. Without this it waits in its first pose, as a thing that arrives does. */
+  rest?: boolean;
+  /** How long each pose stands. STEP for a long way across the screen; POSE for all else. */
+  beat?: number;
   done?: () => void;
 }
 interface Live { animation: Animation; end(): void }
@@ -58,7 +64,7 @@ function run(target: Element, frames: Keyframe[], timing: KeyframeAnimationOptio
 export function poses(target: Element, list: readonly Pose[], options: MoveOptions = {}): Animation | undefined {
   const shown = fast() && list.length > 1 ? list.filter((_, i) => (list.length - i) % 2 === 1) : list;
   if (still() || !shown.length) { options.done?.(); return; }
-  const u = unit(), by = options.by ?? 'transform', px = (n = 0) => `${n * u}px`;
+  const u = unit(), by = options.by ?? 'transform', beat = options.beat ?? POSE, px = (n = 0) => `${n * u}px`;
   const draw = ({ x, y, cut, seen }: Pose): Keyframe => ({
     [by]: by === 'transform' ? `translate(${px(x)}, ${px(y)})` : `${px(x)} ${px(y)}`,
     ...(cut && { clipPath: `inset(${cut.map(px).join(' ')})` }),
@@ -67,7 +73,15 @@ export function poses(target: Element, list: readonly Pose[], options: MoveOptio
   const n = shown.length;
   // Each pose is its own pair of equal frames, so nothing is ever drawn between two poses.
   const frames = shown.flatMap((pose, i) => [{ ...draw(pose), offset: i / n }, { ...draw(pose), offset: (i + 1) / n }]);
-  return run(target, frames, { duration: n * POSE, delay: options.delay, fill: options.delay ? 'backwards' : 'none', composite: by === 'transform' && !shown[0].cut ? 'add' : 'replace' }, options);
+  return run(target, frames, { duration: n * beat, delay: options.delay, fill: options.delay && !options.rest ? 'backwards' : 'none', composite: by === 'transform' && !shown[0].cut ? 'add' : 'replace' }, options);
+}
+
+/** Any property in held frames: nothing is drawn between two of them. For what a Pose cannot say (a length, a mask, a path). */
+export function held(target: Element, frames: readonly Keyframe[], options: MoveOptions = {}): Animation | undefined {
+  const shown = fast() && frames.length > 1 ? frames.filter((_, i) => (frames.length - i) % 2 === 1) : frames, n = shown.length;
+  if (still() || !n) { options.done?.(); return; }
+  return run(target, shown.flatMap((frame, i) => [{ ...frame, offset: i / n }, { ...frame, offset: (i + 1) / n }]),
+    { duration: n * (options.beat ?? POSE), delay: options.delay, fill: options.delay ? 'backwards' : 'none' }, options);
 }
 
 /** Paper: one curve from the table. */
@@ -80,6 +94,10 @@ export function glide(target: Element, name: Motion, frames: Keyframe[], options
 /** End the motion of one part, or of every part, at its last state. */
 export function settle(target?: Element): void {
   for (const own of target ? [lives.get(target)] : [...lives.values()]) for (const live of [...own?.values() ?? []]) live.end();
+}
+/** The same for everything that moves on one screen. */
+export function settleIn(screen: Element): void {
+  for (const [target, own] of [...lives]) if (screen.contains(target)) for (const live of [...own.values()]) live.end();
 }
 /** For tests and for the rest check: how many motions run now. */
 export const running = () => [...lives.values()].reduce((n, own) => n + own.size, 0);
