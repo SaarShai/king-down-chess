@@ -43,8 +43,8 @@
     }
     /* A card that cannot be played now is only dull, never locked: a press on it says why. */
     & .play-own .play-card .play-card-unavailable { display: none; }
-    /* Whose turn it is stands in the middle of the window, also beside Look back. Words that need more room give way to the right. */
-    &[data-back=rest]:not([data-armed]:not([data-armed=''])) > .play-foot:not(#_) { left: var(--t-wait-x); width: var(--t-wait-w); display: flex; align-items: center; justify-content: center; &[hidden] { display: none; }
+    /* Whose turn it is stands in the middle of the window, also beside Look back or Home. Words that need more room give way to the right. */
+    &:is([data-back=rest], [data-watching]):not([data-armed]:not([data-armed=''])) > .play-foot:not(#_) { left: var(--t-wait-x); width: var(--t-wait-w); display: flex; align-items: center; justify-content: center; &[hidden] { display: none; }
       &::before, &::after { content: ''; flex: 1 1 0; } &::before { min-width: calc(var(--t-undo-x) + var(--t-undo-w) - var(--t-wait-x) + 6px); } }
     /* While a move waits or the rival plays, the hand rests. */
     &:is([data-tray=seal], [data-tray=wait]) .play-own .play-card[data-not-now=true]:not([data-spent=true]) { & .play-card-unavailable { display: none; } & > img { filter: brightness(.7) saturate(.6); opacity: 1; } }

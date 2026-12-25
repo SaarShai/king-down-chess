@@ -30,9 +30,11 @@
     @media (max-width: 380px) { &[data-layout=portrait] .play-opponent-group:has(> .play-power) > strong > .play-opponent-name { font-size: min(1rem, 16px); } }
     /* Pixel: one size of plain letters in each window, in two lines where his cards and his power leave little room. */
     :root[data-gui=pixel] &:not([data-form=compact][data-layout=wide]) .play-opponent-group > strong > .play-opponent-name { font: 700 min(1.125rem, 18px)/1.05 var(--font-reading); letter-spacing: 0; text-transform: none; color: #fff3e0; }
-    & .play-opponent-group > strong > .opponent-clock { margin: 0; font-size: min(1rem, 17px); line-height: 1; }
+    & .play-opponent-group > strong > .opponent-clock { margin: 0; font-size: min(1rem, 17px); line-height: 1; max-height: none; }
     /* A Bot's level stands in the menu, not under its name; an exercise shows its number there. The time of a friend always stands there. */
     &:not([data-online], [data-puzzle]) .play-opponent-group > strong > .opponent-clock, &:not([data-online]) .play-opponent-group:has(> :is(.play-power, .play-rival-cards)) > strong > .opponent-clock { display: none; }
+    /* On a larger window his scroll hangs close under a friend's name: the time stands beside the name, on one line. */
+    @media (min-width: 576px) { &[data-form=tall][data-online] .play-opponent-group > strong { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; & > .play-opponent-name { flex: 0 1 auto; } & > .opponent-clock { flex: none; } } }
     /* Beside the board his time stands on the second line, after his power and his cards. */
     &[data-form=wide] .play-opponent-group:has(> :is(.play-power, .play-rival-cards)) > strong { overflow: visible; & > .opponent-clock { position: absolute; left: 54px; top: calc(100% + 16px); } }
     &[data-form=wide] .play-opponent-group:has(> .play-power):has(> .play-rival-cards) > strong > .opponent-clock { left: 108px; }
