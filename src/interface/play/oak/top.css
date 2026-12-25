@@ -47,9 +47,11 @@
     /* Paper draws the beaten king at the end of a match: he keeps the place of the rival. */
     & > .play-opp > .crown-bust { left: var(--t-face-x); top: var(--t-face-y); bottom: auto; translate: none; width: var(--t-face-w); height: var(--t-face-h); aspect-ratio: auto; z-index: 0; & img { height: auto; } }
     & .rival-seat { --size: var(--t-face-w); left: calc(var(--t-face-x) - var(--size) * .64); top: calc(var(--t-face-y) - var(--size) * .3); bottom: auto; right: auto; translate: none; --cut: calc(var(--t-face-w) - var(--t-face-h)); }
-    &[data-form=tall] .rival-bust, &[data-form=wide] .rival-bust { mask: none; }
+    &[data-form=wide] .rival-bust { mask: none; } @media (min-width: 576px) { &[data-form=tall] .rival-bust { mask: none; } } /* on a phone his cut is the same before and after his scroll opens */
     /* In a low row only his head stands over the scroll: the rest of him would lie on the squares. Pixel cuts his picture itself (--cut). */
     :root:not([data-gui=pixel]) &[data-form=compact] .rival-seat { clip-path: inset(-40px -40px calc(100% - var(--size) * .3 - var(--t-face-h)) -40px); }
+    /* A small phone has no room for him: there he is half as big, and whole. Never a crown alone. */
+    &[data-form=compact][data-layout=portrait] .rival-seat { --size: 56px; --cut: 0px; clip-path: none; left: calc(var(--t-name-x) - 64px - var(--size) * .64); top: calc(var(--t-foe-y) - 45px - var(--size) * .3); & .rival-bust { mask: none; } }
     /* Painted has a larger board, so his row is low in a tall window too: his cloak fades above the squares. */
     :root:not([data-gui=pixel]) &:not([data-form=compact]) .rival-seat { --end: calc(var(--size) * .3 + var(--t-face-h)); mask: linear-gradient(#000 calc(var(--end) - 14px), #0000 var(--end)); }
     & .play-seat-ring { border-image: none; background: none; &::before, &::after { content: none; } }

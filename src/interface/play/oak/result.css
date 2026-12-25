@@ -59,21 +59,22 @@
     /* ABOVE: how it ended, and one line why. */
     & .play-result .play-result-body.play-result-body {
       left: var(--vx); top: var(--vy); width: var(--t-verdict-w); height: var(--t-verdict-h); z-index: 2; max-width: none; padding: var(--rod) 12px; overflow: visible; container: verdict / size;
-      display: grid; grid-template-columns: auto minmax(0, max-content); align-content: center; justify-content: center; justify-items: center; gap: 0; text-align: center;
+      display: grid; grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr); align-content: center; align-items: center; justify-items: center; gap: 0; text-align: center;
       & > :is(.play-result-seal, .play-result-numbers, .rival-score, .play-result-whatif) { display: none; }
-      & > :is(h3, p) { grid-column: 2; }
+      /* The crown stands beside the title, and this pair and the line below it each stand in the middle. */
+      & > h3 { grid-area: 1 / 3; } & > p { grid-column: 1 / -1; }
       & > h3 { display: block; box-sizing: border-box; width: auto; min-width: 0; max-width: 100%; margin: 0; padding: 0; border: 0; border-image: none; background: none; font: 700 28px/1.05 var(--font-title); color: #1c131c; -webkit-text-fill-color: currentColor; }
       & > :is(.play-result-cause, .play-result-facts) { box-sizing: border-box; max-width: 100%; margin: 2px 0 0; padding: 0; font: 400 min(1.05rem, 18px)/1.12 var(--font-reading); color: var(--scroll-ink); text-wrap: balance; }
       & > .play-result-facts { font-weight: 700; }
       /* The two kings kneel and cheer on the board itself. Here stands the crown alone: the box where it lands (motion/crown.ts). */
-      & > .kd-paper-diorama { grid-area: 1 / 1 / 4 / 2; align-self: center; display: block; position: relative; width: calc(35 * var(--u)); height: calc(21 * var(--u)); max-width: none; margin: 0 14px 0 0; padding: 0; translate: none; background: none; & > * { display: none; } &::before { left: 0; bottom: 0; } }
-      & > .kd-paper-diorama[data-outcome=loss] { width: calc(41 * var(--u)); height: calc(27 * var(--u)); &::before { left: 0; } }
+      & > .kd-paper-diorama { grid-area: 1 / 2; align-self: center; display: block; position: relative; width: calc(35 * var(--u)); height: calc(21 * var(--u)); max-width: none; margin: 0 14px 0 0; padding: 0; translate: none; background: none; & > * { display: none; } &::before { left: 0; bottom: 0; } }
+      & > .kd-paper-diorama[data-outcome=loss] { width: calc(41 * var(--u)); height: calc(27 * var(--u)); margin-block: -3px -10px; &::before { left: 0; } }
       & > .kd-paper-diorama[data-outcome=draw] { display: none; }
     }
     /* A high scroll sets the crown over the words. A low one has a smaller title, and a low narrow one gives its width to the words: the crown then drops behind the title. */
-    @container verdict (min-height: 105px) { & .play-result .play-result-body.play-result-body > .kd-paper-diorama { grid-area: 1 / 1 / 2 / 3; margin: 0 0 6px; } & .play-result .play-result-body.play-result-body > .kd-paper-diorama[data-outcome=loss] { margin: 0; } & .play-result .play-result-body.play-result-body > :is(h3, p) { grid-column: 1 / 3; } & .play-result .play-result-body.play-result-body > h3 { font-size: 34px; } & .play-result[data-outcome=loss] .play-result-body.play-result-body > h3 { font-size: 28px; } }
-    /* An offer of a new match is a third line. On a small phone the words take two lines and grow no further than the scroll. */
-    @container verdict (max-height: 104px) { & .play-result .play-result-body.play-result-body:has(> .play-result-facts:not([hidden])) { & > h3 { font-size: 24px; } & > p:not(#_) { margin: 0; line-height: 1.05; } } }
+    @container verdict (min-height: 105px) { & .play-result .play-result-body.play-result-body > .kd-paper-diorama { grid-area: 1 / 1 / 2 / -1; margin: 0 0 6px; } & .play-result .play-result-body.play-result-body > .kd-paper-diorama[data-outcome=loss] { margin: 0; } & .play-result .play-result-body.play-result-body > :is(h3, p) { grid-area: auto / 1 / auto / -1; } & .play-result .play-result-body.play-result-body > h3 { font-size: 34px; } }
+    /* An offer of a new match is a third line: the crown then stands beside all three. On a small phone the words take two lines and grow no further than the scroll. */
+    @container verdict (max-height: 104px) { & .play-result .play-result-body.play-result-body:has(> .play-result-facts:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); & > :is(h3, p) { grid-area: auto / 2; } & > h3 { font-size: 24px; } & > p:not(#_) { margin: 0; line-height: 1.05; } & > .kd-paper-diorama { grid-area: 1 / 1 / 4 / 2; justify-self: end; margin-block: 0; } } }
     @container verdict (max-width: 440px) and (max-height: 104px) { & .play-result .play-result-body.play-result-body { & > h3 { font-size: 24px; } & > p:not(#_) { font-size: min(1.05rem, 16px); line-height: 1.05; } &:has(> .play-result-facts:not([hidden])) > p:not(#_) { font-size: 14px; } } }
     @container verdict (max-height: 62px) { & .play-result .play-result-body.play-result-body { & > h3 { font-size: 24px; } & > p:not(#_) { margin: 0; font-size: 14px; } &:has(> .play-result-facts:not([hidden])) > .play-result-cause { position: absolute; clip-path: inset(50%); } } }
     @container verdict (max-width: 440px) and (max-height: 104px) { & .play-result .play-result-body.play-result-body > .kd-paper-diorama { display: none; } }
@@ -98,10 +99,15 @@
       & .table-icon { display: block; flex: none; color: #1c131c; }
       & > [data-button-label] { white-space: normal; font: inherit; }
       &:active { background: #7a4a2c2e; }
+      /* Every button of this row has a sign: a puzzle, or the next Bot. */
+      &:is(.play-result-puzzle, .play-result-try):not(:has(.table-icon))::before { content: ''; flex: none; display: block; position: static; width: calc(11 * var(--u)); height: calc(11 * var(--u)); margin: 0; background: currentColor; -webkit-mask: var(--sign) 50% / contain no-repeat; mask: var(--sign) 50% / contain no-repeat; }
+      &.play-result-try { --sign: url('../../pixel/icons/star.webp'); } &.play-result-puzzle { --sign: url('../../pixel/icons/learn.webp'); }
       @media (max-width: 480px) { flex-direction: column; gap: 2px; font-size: min(1rem, 16px); }
       @media (max-width: 380px) { font-size: 14px; }
     }
     &[data-layout=wide] .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { flex-direction: column; gap: 2px; font-size: min(1rem, 16px); }
+    /* "Challenge a friend" takes two lines under its sign: all signs of that row start at the same height. */
+    @media (max-width: 480px) { & .play-result:has([data-guest=challenge]) :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { justify-content: flex-start; padding-top: max(0px, (var(--ah) - 2 * var(--rod) - 26px - 2.1em) / 2); } }
     /* Share is built inside the words above (crown/share.ts) and stands second in this row. */
     & .play-result .play-result-body.play-result-body.play-result-body button.crown-print {
       position: absolute; left: calc(var(--ax) - var(--vx) + 6px + var(--look) * var(--cell)); top: calc(var(--ay) - var(--vy) + var(--rod)); right: auto; bottom: auto; align-self: auto; justify-self: auto; height: calc(var(--ah) - 2 * var(--rod)); translate: none;
@@ -114,10 +120,12 @@
     & .play-result .kd-button.kd-button:is([data-place=left], [data-place=gold]) {
       position: absolute; z-index: 2; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); min-width: 0; min-height: 0; max-width: none; margin: 0; padding: 0 6px; flex: none; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; pointer-events: auto;
       font: 700 min(1.1rem, 19px)/1 var(--font-reading); & .table-icon { display: block; }
-      &[data-place=gold] { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font: 700 min(1.4rem, 24px)/1 var(--font-reading); color: var(--p-dark); &[aria-describedby] { font: 700 28px/1 var(--font-title); } & .play-result-side { display: none; } }
+      &[data-place=gold] { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font: 700 28px/1 var(--font-title); color: var(--p-dark); & .play-result-side { display: none; } }
     }
     & .play-result .result-tools > .kd-button.kd-button[data-place=left] { left: calc(var(--t-undo-x) - var(--ax)); top: calc(var(--t-undo-y) - var(--ay)); } /* with few buttons Home is a child of the scroll */
-    &[data-form=compact] .play-result .kd-button.kd-button:is([data-place=left], [data-place=gold]) { font-size: min(1.05rem, 17.6px); gap: 6px; &[data-place=gold] { font-size: min(1.2rem, 21px); &[aria-describedby] { font-size: 24px; } } }
+    &[data-form=compact] .play-result .kd-button.kd-button:is([data-place=left], [data-place=gold]) { font-size: min(1.05rem, 17.6px); gap: 6px; &[data-place=gold] { font-size: 24px; @media (max-width: 374px) { &:not([aria-describedby]) { font: 700 20px/1 var(--font-reading); white-space: nowrap; } } } }
+    /* "Accept rematch" is too long for the title letters on a phone. */
+    @media (min-width: 375px) and (max-width: 480px) { & .play-result:has(.play-result-facts) .kd-button.kd-button.kd-button[data-place=gold]:not([aria-describedby]) { font: 700 22px/1 var(--font-reading); white-space: nowrap; } }
 
     /* What belongs to the play is gone; your king stays on the edge of the scroll below. The rival's crown still leaves from his place. */
     & > .play-own { opacity: 1; }

@@ -16,20 +16,22 @@
 /* His last answer once more: the word of the scrolls (scroll.css). */
 .task-replay { all: unset; position: relative; align-self: start; font: 700 min(1rem, 18px)/1.2 var(--font-reading); color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; pointer-events: auto; &[hidden] { display: none; } &::after { content: ''; position: absolute; inset: -12px -14px; } &:focus-visible { outline: 2px solid var(--ink-1); outline-offset: 3px; } }
 .task-picture { flex: none; height: min(104px, 100%); width: 96px; object-fit: contain; --pxk: 1; &[hidden] { display: none; } &[data-card] { width: 128px; } }
-/* The steps of the run: on the rival's side under his name, clear of his chest, on dark wood, so that the seals keep their colours. */
-.task-run { all: unset; box-sizing: border-box; position: absolute; z-index: 1; --from: max(var(--t-foe-x), var(--t-name-x) - 4px); left: var(--from); top: var(--t-foe-y); width: calc(var(--t-foe-x) + var(--t-foe-w) - var(--from)); height: var(--t-foe-h); display: flex; align-items: center; pointer-events: none; &:empty { display: none; } }
+/* The steps of the run stand on the rival's scroll, where a match shows his last move. */
+.task-run { all: unset; box-sizing: border-box; position: absolute; z-index: 1; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); display: flex; pointer-events: none; &:empty { display: none; } }
 
 @media (forced-colors: none) { :root:not(#_#_#_#_) {
   & .task-run > .kd-gauntlet-hud {
-    position: relative; inset: auto; width: auto; height: 36px; min-height: 0; max-height: none; margin: 0; padding: 0 12px; display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 10px;
-    background: #1c131cd9; border: 2px solid #5a3a24; border-radius: 0; box-shadow: none; color: #fce6c9; font: 700 min(1rem, 18px, 4.6vw)/1 var(--font-reading); letter-spacing: 0; white-space: nowrap; pointer-events: auto; max-width: 100%; box-sizing: border-box;
-    & > .kd-gauntlet-hud-seal { font-size: inherit; color: #ffe7a8; }
-    & > .kd-learn-trail { position: absolute; inset: auto 6px 3px; width: auto; }
+    --edge: var(--rod, 6px); position: relative; inset: auto; width: 100%; height: 100%; min-height: 0; max-height: none; margin: 0; padding: var(--edge) 14px; display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 12px;
+    background: #fce6c9; border: solid #33170e; border-width: 0 2px; border-radius: 0; box-shadow: none; color: #33170e; font: 700 min(1rem, 18px, 4.6vw)/1 var(--font-reading); letter-spacing: 0; white-space: nowrap; pointer-events: auto; max-width: 100%; box-sizing: border-box;
+    & > .kd-gauntlet-hud-seal { font-size: inherit; color: inherit; }
+    &::before, &::after { content: ''; position: absolute; left: -4px; right: -4px; top: 0; height: var(--edge); background: var(--rods, linear-gradient(#fff6e6, #f1d6b0 55%, #c18f62)); box-shadow: var(--rods-edge, 0 0 0 1px #33170e); } &::after { top: auto; bottom: 0; }
+    & > .kd-learn-trail { display: none; } /* the words say how many are solved */
     /* The name of the act shows whole or not at all: a line that is too long drops it below the edge. */
-    &.kd-learn-hud { flex-wrap: wrap; align-content: flex-start; padding-top: calc(16px - .6em); gap: 24px 10px; overflow: clip; & > span:not(.kd-learn-trail) { flex: none; max-width: none; } }
+    &.kd-learn-hud { flex-wrap: wrap; align-content: flex-start; padding-top: calc(var(--t-foe-h) / 2 - .6em); gap: 24px 10px; overflow: clip; overflow-clip-margin: 4px; & > span:not(.kd-learn-trail) { flex: none; max-width: none; } & > .kd-learn-hud-act.kd-learn-hud-act { color: #7a4a2c; } }
   }
   .play-game[data-log][data-puzzle] {
     & > .play-own { visibility: visible; opacity: 1; }
+    &:not(:has(> .play-own > .play-power)) > .play-own > .own-bust { visibility: hidden; } /* without his power he has no row of his own: only his crown would look over the paper */
     & .play-opp .opponent-clock { display: block; visibility: visible; }
     &[data-seal] > .play-reader:not([data-floating=true]) .play-instruction:not(#_) { font-size: min(1.5rem, 24px); font-weight: 700; color: #ffe7a8; text-wrap: balance; }
 
@@ -55,8 +57,8 @@
     & > .kd-learn-cheer { & > .kd-gauntlet-tag, & > .kd-learn-cheer-line { position: absolute; clip-path: inset(50%); } & > .kd-gauntlet-actions { display: contents; } }
     & > .first-actions > button, & > .kd-learn-cheer .kd-button, & > .kd-daily-next-puzzle {
       position: absolute; inset: auto; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); min-width: 0; min-height: 0; max-height: none; margin: 0; padding: 0 8px; font-size: min(1.1rem, 19px); pointer-events: auto; z-index: 9;
-      &:is(.table-primary, .kd-gauntlet-primary) { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font-size: min(1.4rem, 22.4px); }
-      &:is(.kd-daily-next-puzzle, :only-child:not(.kd-learn-cheer *)) { left: var(--t-wait-x); width: var(--t-wait-w); top: var(--t-end-y); height: var(--t-end-h); font-size: min(1.4rem, 22.4px); }
+      &:is(.table-primary, .kd-gauntlet-primary) { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font: 700 28px/1 var(--font-title); & [data-button-label] { font: inherit; } @media (max-width: 480px) { font-size: 24px; } }
+      &:is(.kd-daily-next-puzzle, :only-child:not(.kd-learn-cheer *)) { left: var(--t-wait-x); width: var(--t-wait-w); top: var(--t-end-y); height: var(--t-end-h); font: 700 28px/1 var(--font-title); & [data-button-label] { font: inherit; } @media (max-width: 480px) { font-size: 24px; } }
     }
 
     /* THE DRAWING of an exercise lies on the lower part of the paper. */
@@ -103,6 +105,7 @@
     &::before, &::after { content: ''; position: absolute; left: calc(-2 * var(--u)); right: calc(-2 * var(--u)); top: 0; height: var(--rod); background: var(--rods); }
     &::after { top: auto; bottom: 0; }
   }
+  & .task-run > .kd-gauntlet-hud { &::before, &::after { left: calc(-2 * var(--u)); right: calc(-2 * var(--u)); box-shadow: none; } }
   /* A phone that enlarges all text by itself does not enlarge the words below the board: they have two lines of room. (A percentage sets the size, it is no limit: 100% only.) */
   .play-game[data-log][data-puzzle][data-layout=portrait] .play-narr-copy { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .play-game[data-log][data-puzzle]:not(#_#_):has(.task-paper[data-fit=drawing]) > .first-chain { --diameter: 34px; }

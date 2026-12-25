@@ -19,6 +19,8 @@
       & > .play-card[data-spent=true] { display: block; visibility: hidden; } /* a used card leaves its place empty: the others keep theirs */
       & > .play-card > img { height: min(72px, 100% - 31px); --pxk: 1; }
       & > .play-card [data-button-label] { min-height: 24px; bottom: 2px; }
+      /* "Earth Quake" stays inside the narrowest cards: the lighter letters are narrower. All four names take them. */
+      @container (max-width: 76px) { & > .play-card [data-button-label] > span { font-weight: 400; } }
       & > .play-card[aria-pressed=true] { transform: translateY(calc(var(--arm-progress, 1) * -6px)); }
       /* A wide card shows its picture up to its edges: one and a half points for a drawn pixel, which is three pixels of a sharp screen. */
       @container (min-width: 128px) { & > .play-card > img { height: calc(100% - 31px); } @media (min-resolution: 1.9dppx) { & > .play-card > img { --pxk: 1.5; } } }
@@ -39,7 +41,12 @@
       &:not([data-dull]) > .play-card > img { filter: none; opacity: 1; }
       &[data-dull] > .play-card { filter: grayscale(.7) brightness(.72); }
     }
-    /* While a move waits or the rival plays, the hand rests: no padlocks. */
+    /* A card that cannot be played now is only dull, never locked: a press on it says why. */
+    & .play-own .play-card .play-card-unavailable { display: none; }
+    /* Whose turn it is stands in the middle of the window, also beside Look back. Words that need more room give way to the right. */
+    &[data-back=rest]:not([data-armed]:not([data-armed=''])) > .play-foot:not(#_) { left: var(--t-wait-x); width: var(--t-wait-w); display: flex; align-items: center; justify-content: center; &[hidden] { display: none; }
+      &::before, &::after { content: ''; flex: 1 1 0; } &::before { min-width: calc(var(--t-undo-x) + var(--t-undo-w) - var(--t-wait-x) + 6px); } }
+    /* While a move waits or the rival plays, the hand rests. */
     &:is([data-tray=seal], [data-tray=wait]) .play-own .play-card[data-not-now=true]:not([data-spent=true]) { & .play-card-unavailable { display: none; } & > img { filter: brightness(.7) saturate(.6); opacity: 1; } }
 
     /* Your clock stands beside your king; its words stand at its right, or at its left where the scroll ends. */
@@ -96,10 +103,11 @@
     & > .play-turn > .play-turn-buttons { position: absolute; inset: 0; width: auto; height: auto; display: block; margin: 0; padding: 0; pointer-events: none; }
     & > .play-turn > .play-turn-buttons > .kd-button {
       position: absolute; margin: 0; min-width: 0; translate: none; pointer-events: auto; transition: none; flex-direction: row;
-      &[data-kind=main] { inset: auto; left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font-size: min(1.4rem, 28px); white-space: nowrap; padding-inline: 8px; & .play-wait-dots { display: none; } }
+      &[data-kind=main] { inset: auto; left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font: 700 28px/1 var(--font-title); white-space: nowrap; padding-inline: 8px; & [data-button-label] { font: inherit; } & .play-wait-dots { display: none; } }
       &:is(.play-step-back, .play-wait-home) { inset: auto; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); gap: 8px; & .play-turn-action-label { font-size: min(1.1rem, 19px); white-space: nowrap; } }
     }
     &[data-form=compact] > .play-turn > .play-turn-buttons > :is(.play-step-back, .play-wait-home) .play-turn-action-label { font-size: min(1.1rem, 17.6px); }
+    &[data-form=compact] > .play-turn > .play-turn-buttons > [data-kind=main] { font-size: 24px; }
     & > .play-turn > .play-turn-buttons > .play-wait-home [data-button-label] { white-space: nowrap; }
     & > .play-turn > .play-turn-buttons > .play-next-game { font-size: min(1.4rem, 22.4px); & .next-name { font-size: min(.88rem, 14px); } }
     &:not([data-tray=seal]) > .play-turn > .play-turn-buttons > :is(.play-step-back, [data-kind=main]:not(.play-next-game)), &[data-tray=seal][data-words=end] > .play-turn > .play-turn-buttons > [data-kind=main] { visibility: hidden; }
