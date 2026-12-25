@@ -25,10 +25,12 @@ const own = new Set([...Object.values(PIECE_CHOREOGRAPHY).map(c => c.strikeVfx a
 const FLASH_MS = 90, BREAK_MS = 300;
 type Still = RuntimeBank & { planted?: Sole[] };
 
-/** Load the approved sheet only when the player chooses Pixel. A late or lost one never holds the board: see PixelBoardSheet.ts. */
+/** Load the approved sheet only when the player chooses Pixel. A late or lost one never holds the board: see PixelBoardSheet.ts.
+ *  `size` is the texture that the sheet needs: a smaller one would show parts of other figures (PapercraftView.ts). */
 export async function loadFigures() {
   const { sheet: art, late } = await pixelSheet();
-  return (scene: PaperBoardScene, cache: SpriteTextureCache, active: () => boolean) => new PixelFigures(scene, cache, art, active, late);
+  return Object.assign((scene: PaperBoardScene, cache: SpriteTextureCache, active: () => boolean) => new PixelFigures(scene, cache, art, active, late),
+    { size: Math.max(art.width, art.height) });
 }
 
 // The face is a camera-facing rectangle on integral device-pixel boundaries.

@@ -296,13 +296,13 @@ export const SACRIFICE_HIT = { hitStopMs: FEEL_PORT.paladin.sacHitStopMs, thump:
 export const KING_LAND = { thump: 0.75, dip: 0.036 } as const;
 const CARD_VFX: ReadonlySet<string> = new Set(Object.values(CARD_PAPER_TIMELINE));
 
-/** WebGL2 is there (the papercraft board needs it); false in Node and on old GPUs. */
-export function webgl2Available(doc: Document | undefined = globalThis.document): boolean {
+/** WebGL2 is there (the papercraft board needs it), with textures of `size` pixels; false in Node and on old GPUs. */
+export function webgl2Available(doc: Document | undefined = globalThis.document, size = 0): boolean {
   if (!doc) return false;
   try {
-    const gl = doc.createElement('canvas').getContext('webgl2');
+    const gl = doc.createElement('canvas').getContext('webgl2'), fits = !!gl && (!size || gl.getParameter(gl.MAX_TEXTURE_SIZE) >= size);
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    return !!gl;
+    return fits;
   } catch { return false; }
 }
 
@@ -318,7 +318,8 @@ const ease = feelEase(FEEL.pickup.travelEase);
 
 /** Mount the papercraft board in element. Throws when WebGL2 is not available (the caller falls back to PaintedView). */
 export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: PapercraftBoardOptions = {}): Board {
-  if (!webgl2Available(element.ownerDocument)) throw new Error('WebGL2 is not available for the papercraft board.');
+  // Firefox with its fingerprint protection has textures of 2048 pixels at most. The Pixel sheet is higher, so its flat board opens there.
+  if (!webgl2Available(element.ownerDocument, options.figures?.size)) throw new Error('WebGL2 is not available for the papercraft board.');
   const page = element.ownerDocument;
   let reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let pace: Pace = 'normal';
@@ -692,6 +693,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const pins = new Set<string>();
     try {
       const make = style === 'pixel' ? await pixelFactory() : undefined;
+      if (make && make.size > scene.renderer.capabilities.maxTextureSize) return false;
       if (!make) {
         // Play may finish while the pictures decode, including a promotion.
         for (;;) {
