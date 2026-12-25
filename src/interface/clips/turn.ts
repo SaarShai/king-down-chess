@@ -64,6 +64,8 @@ export class Attempt {
     const armed = this.tap(this.next, at); if (armed !== 'chosen' || this.holds(spot)) return armed;
     const { beats, script } = this; if (this.tap(spot, at) !== 'chosen') { this.beats = beats; this.script = script; } return 'chosen';
   }
+  /** The moves of the player to tell in words. Each bite of a Beast holds the whole chain so far, so the last one tells it all, from the first board. */
+  get told(): Pick<Script['plays'][number], 'before' | 'move'>[] { const mine = this.script.plays.filter(p => p.mine), last = mine.at(-1); return last?.bite ? [{ before: mine[0].before, move: last.move }] : mine; }
   /** After the good move: his king falls, or he attacks and the shield holds. A `still` board shows the good move alone. Gives the time at which all has ended. */
   end(still = false): number {
     const at = this.free, mate = this.script.rules.status(this.script.end) === 'checkmate', { reply } = this.turn; if (!mate && (still || !reply)) return at + 150;

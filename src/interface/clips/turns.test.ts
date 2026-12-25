@@ -4,6 +4,7 @@ import { DEFAULT_DEAL } from '../../content/cards';
 import { K, colorOf, sqName, typeOf } from '../../rules/engine';
 import { CLIPS } from './clips';
 import { heightOf } from './draw';
+import { sentence } from '../play/texts';
 import { clipsOf, nextPage } from './lesson';
 import { compile } from './script';
 import { Attempt } from './turn';
@@ -30,6 +31,11 @@ describe.each(Object.keys(TURNS))('your turn: %s', id => {
     const a = fresh();
     for (const spot of turn.taps) { expect(a.next, 'what glows').toBe(spot); a.tap(spot, a.free + 100); }
     expect(a.done).toBe(true); expect(() => a.end(), 'the reply is legal, and the shield alone stops the attack').not.toThrow(); expect(heightOf(a.script)).toBe(heightOf(compile(clip)));
+  });
+  it('the words for a screen reader name every figure', () => {
+    const a = fresh(); for (const spot of turn.taps) a.tap(spot, a.free + 100);
+    const words = a.told.map(p => sentence(p.before, p.move)).join(' '); expect(words).toMatch(/^(Your?|The) .*\.$/); expect(words).not.toMatch(/ {2}|\bthe  ?on\b|undefined/);
+    if (id === 'beast') expect(words).toBe('Your Beast captures the Pawn on e2, then the Pawn on d3, then the Knight on c4 and ends on c4.');
   });
   it('one turn alone does what is wished', () => {
     const a = fresh(), good = linesThatDo(a.script.rules, turn.goal, a.script.end);

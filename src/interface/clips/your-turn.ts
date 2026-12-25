@@ -89,7 +89,7 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
     // The mark comes with the small sound of the piece that did it: the match has it when that piece is chosen.
     const { move, before, after } = attempt.script.plays.filter(p => p.mine).at(-1)!, who = [after.board[move.to], before.board[move.from]].find(c => c && colorOf(c) === ME); if (who) voice(who); else sound('ting');
     // The eye sees a mark, the ear hears the move.
-    say.replaceChildren(node('span', 'turn-done', [...attempt.script.plays.filter(p => p.mine).map(p => sentence(p.before, p.move)), attempt.script.ends[0]?.mate ? 'Checkmate.' : 'Done.'].join(' ')));
+    say.replaceChildren(node('span', 'turn-done', [...attempt.told.map(p => sentence(p.before, p.move)), attempt.script.ends[0]?.mate ? 'Checkmate.' : 'Done.'].join(' ')));
   }
 
   function tick(ms: number): void {
