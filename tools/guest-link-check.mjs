@@ -201,7 +201,17 @@ try {
       const box = node => { const r = node.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
       const r = box(reader), edge = reader.getBoundingClientRect();
       // Your scroll shows your last move or the words, never both at once. The words cover neither the board nor a control.
-      const scroll = document.querySelector('.match-scroll'), both = !!scroll?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && detail.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && detail.getClientRects().length > 0;
+      const seen = node => !!node?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && node.getClientRects().length > 0;
+      const scroll = document.querySelector('.match-scroll'), clock = detail.querySelector('.turn-clock');
+      const said = [...detail.querySelectorAll('*')].filter(node => !node.closest('.turn-clock') && ([...node.childNodes].some(child => child.nodeType === 3 && child.data.trim()) || node.matches('img, svg, button, input')) && seen(node));
+      const both = seen(scroll) && said.length > 0;
+      // With a clock your time alone is no sentence: it stands at the end of your last move, and on none of its words.
+      const time = seen(scroll) && seen(clock) ? clock.getBoundingClientRect() : null;
+      const move = !time ? [] : [...scroll.querySelectorAll('.scroll-mine .scroll-words')].filter(seen).flatMap(node => {
+        const own = node.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(node);
+        return [...range.getClientRects()].filter(line => line.width > 0 && line.top < own.bottom - 1);
+      });
+      const onMove = move.filter(line => Math.min(time.right, line.right) - Math.max(time.left, line.left) > 1 && Math.min(time.bottom, line.bottom) - Math.max(time.top, line.top) > 1).length;
       const covered = [...document.querySelectorAll('.play-board, .play-own button, .play-turn button')].filter(node => {
         const other = node.getBoundingClientRect();
         return node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && Math.min(edge.right, other.right) - Math.max(edge.left, other.left) > 1 && Math.min(edge.bottom, other.bottom) - Math.max(edge.top, other.top) > 1;
@@ -209,7 +219,7 @@ try {
       const leaves = [...detail.querySelectorAll('*')].filter(node => !node.children.length && node.textContent.trim() && node.getClientRects().length)
         .map(node => ({ text: node.textContent.trim().slice(0, 40), ...box(node) }));
       const text = line.querySelector('p'), cut = !!text && text.scrollWidth > text.clientWidth + 1;
-      const out = { reader: r, both, covered, screen: innerHeight, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
+      const out = { reader: r, both, onMove, time: time ? clock.textContent.trim() : null, move: move.length, covered, screen: innerHeight, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
         overflow: detail.scrollHeight - detail.clientHeight, outside: leaves.filter(leaf => leaf.top < r.top - 1 || leaf.bottom > r.bottom + 1),
         buttons: Math.max(0, ...[...detail.querySelectorAll('.kd-button')].map(node => box(node).bottom)) };
       return out;
@@ -226,6 +236,8 @@ try {
       assert.deepEqual(got.covered, [], `${at}: the reader covers nothing`);
     }
     assert(!got.both, `${at}: only one of your last move and the words shows`);
+    assert(!got.time || got.move > 0, `${at}: your last move shows beside your time`);
+    assert.equal(got.onMove, 0, `${at}: your time stands on no word of your last move`);
     assert(got.overflow <= 1, `${at}: the detail shows all its words`);
     assert.deepEqual(got.outside, [], `${at}: each text of the detail lies in the reader`);
   }
@@ -371,7 +383,7 @@ try {
     await accountMove(A, game.id);
     await page.locator('.play-game[data-state="ready"]').waitFor();
     assert(await keep.locator('[data-guest="keep-action"]').evaluate(node => node === document.activeElement), 'Focus stays on Keep this game after a poll');
-    await readerRoom(page, `keep line, your turn ${viewport.name}`);
+    await readerRooms(page, viewport, 'keep line, your turn');
     // A real offer changes the layout and the available actions. Decline and keep the turn.
     const beforeOffer = await guestView();
     await http(A, `/api/games/${game.id}/commands`, {
