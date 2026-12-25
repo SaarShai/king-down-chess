@@ -286,7 +286,7 @@ for (const engine of [chromium, webkit]) {
     await page.screenshot({path:`${out}/${label}.png`});
     if(setup==='both') {
      await page.locator('.play-card').first().tap();
-     const armed = await page.locator('.play-step').boundingBox(), cancel = await page.getByRole('button',{name:'Cancel Freeze',exact:true}).boundingBox();
+     const armed = await page.locator('.play-detail .learn-short').boundingBox(), cancel = await page.getByRole('button',{name:'Cancel Freeze',exact:true}).boundingBox();
      check(armed && armed.y>=reader.y && armed.y+armed.height<=reader.bottom+1, `${label}: armed next step stays in view`);
      check(cancel && cancel.width>=44 && cancel.height>=44 && cancel.y+cancel.height<=reader.bottom+1, `${label}: armed Cancel stays in view`);
      await page.screenshot({path:`${out}/${label}-armed.png`}); await page.keyboard.press('Escape');
@@ -365,8 +365,8 @@ for (const engine of [chromium, webkit]) {
      check(boxes.result.bottom<=height,`${label}: result bottom ${boxes.result.bottom}, screen bottom ${height}`);
     } else {
      await page.locator(state==='armed-power'?'.play-own .play-power':'.play-own .play-card').filter({hasText:'Freeze'}).tap();
-     check(await page.locator('.play-step').innerText()==='Choose a target.',`${label}: full target instruction`);
-     await visibleBounds(page,'.play-step');await visibleBounds(page,'.play-detail button',true);
+     check(await page.locator('.play-detail .learn-short').innerText()==='Stop an enemy (no king) for one turn. It still gives check.',`${label}: full target instruction`);
+     await visibleBounds(page,'.play-detail .learn-short');await visibleBounds(page,'.play-cancel-armed',true);
     }
    }
    const metrics=await stateRules(page,label);check(!errors.length,`${label}: no page errors ${errors}`);

@@ -13,6 +13,8 @@
 .task-goal { font: 700 min(2.05rem, 34px)/1.1 var(--font-reading); text-wrap: balance; }
 .task-paper[data-long] .task-goal { font-size: min(1.6rem, 27px); }
 .task-line { margin: 0; font: 500 min(1.1rem, 20px)/1.2 var(--font-reading); text-wrap: pretty; &:empty { display: none; } }
+/* His last answer once more: the word of the scrolls (scroll.css). */
+.task-replay { all: unset; position: relative; align-self: start; font: 700 min(1rem, 18px)/1.2 var(--font-reading); color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; pointer-events: auto; &[hidden] { display: none; } &::after { content: ''; position: absolute; inset: -12px -14px; } &:focus-visible { outline: 2px solid var(--ink-1); outline-offset: 3px; } }
 .task-picture { flex: none; height: min(104px, 100%); width: 96px; object-fit: contain; --pxk: 1; &[hidden] { display: none; } &[data-card] { width: 128px; } }
 /* The steps of the run: on the rival's side, on dark wood, so that the seals and the hearts keep their colours. */
 .task-run { all: unset; box-sizing: border-box; position: absolute; z-index: 1; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); display: flex; align-items: center; pointer-events: none; &:empty { display: none; } }
@@ -35,7 +37,11 @@
     &[data-words=note]:has(> .first-chain) > .play-reader:not([data-floating=true]) { top: var(--t-log-y); translate: none; } /* the drawing counts: it stays in view */
 
     /* Why a move was wrong stands on the paper, under the goal. */
-    & .task-paper:has(.trap-why) .task-line { display: none; }
+    & .task-paper:has(.trap-why) :is(.task-line, .task-replay) { display: none; }
+    &:not([data-state=ready]) .task-replay { visibility: hidden; }
+    /* The move is taken back: the words say so. The heart breaks in the round mark while his answer plays. */
+    &[data-trap=retry] .task-words > .trap-why { & .trap-medal { display: none; } & > span::before { content: 'Try again. '; } }
+    &[data-seal=finish]:not([data-state=result]) .task-line:not(:empty)::before { content: 'Try again. '; }
     & .task-words > .trap-why {
       all: unset; display: flex; align-items: center; gap: 10px; font: 700 min(1.1rem, 20px)/1.15 var(--font-reading); color: var(--ink-red); text-wrap: pretty; pointer-events: auto;
       & b { color: inherit; } & .trap-medal { width: 34px; }
@@ -87,8 +93,10 @@
       & :is(.task-goal, .task-line) { display: inline; font-size: inherit; line-height: inherit; } & .task-goal { margin-right: .5em; }
       & .task-words > .trap-why { display: block; font-size: inherit; line-height: inherit; } &:has(.trap-why) :is(.task-goal, .task-line) { display: none; }
     }
-    &[data-fit='3'] .task-words { font-size: min(1.3rem, 20px); } &[data-fit='4'] .task-words { font-size: min(1.15rem, 18px); } &[data-fit='5'] .task-words { font-size: min(1rem, 15px); line-height: 1.14; }
+    &[data-fit='3'] .task-words { font-size: min(1.3rem, 20px); } &[data-fit='4'] .task-words { font-size: min(1.15rem, 18px); } &[data-fit='5'] .task-words { font-size: min(1rem, 15px); line-height: 1.14; -webkit-text-size-adjust: 120%; text-size-adjust: 120%; }
   }
+  /* A phone that enlarges all text by itself: the words below the board stay whole. */
+  .play-game[data-log][data-puzzle][data-layout=portrait] .play-narr-copy { -webkit-text-size-adjust: 125%; text-size-adjust: 125%; &:has(.play-quiet-count) { -webkit-text-size-adjust: 110%; text-size-adjust: 110%; } }
   .play-game[data-log][data-puzzle]:not(#_#_):has(.task-paper[data-fit=drawing]) > .first-chain { --diameter: 34px; }
   /* One line of paper: a hand or a low window has the rest of the room. */
   .play-game[data-log][data-puzzle][data-thin]:not(#_) {

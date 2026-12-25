@@ -79,6 +79,14 @@
 }
 .daylight-help-promotions img { width: 32px; height: 38px; object-fit: contain; flex: none; }
 .daylight-help-promotions [data-button-label] { overflow-wrap: anywhere; }
+/* Below the board there is room for two rows. More than four pieces (Sacrifice) stand in three or four columns, so that none lies below the window. */
+@media (min-width: 360px) {
+  .daylight-help-sheet:not([data-placement="side"]) .daylight-help-promotions:has(> :nth-child(5)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    & .kd-button { padding-inline: 5px; gap: 4px; }
+  }
+}
+@media (min-width: 600px) { .daylight-help-sheet:not([data-placement="side"]) .daylight-help-promotions:has(> :nth-child(5)) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 .daylight-help-bubble {
   position: fixed;

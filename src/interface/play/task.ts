@@ -10,6 +10,7 @@ export interface Task {
   /** What to press now (an exercise), or what a thin paper has no room for: the place of the words says it. */
   ask?: string; more?: string;
   /** The piece, king or card that the puzzle is about. */ picture?: string;
+  /** The line is the last answer of the rival: it can be seen again. */ replay?: boolean;
 }
 
 const COUNT: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3 };
@@ -46,13 +47,15 @@ export function fitPaper(paper: Element | null) {
   step(0);
 }
 
-export function taskPaper(read: () => Task) {
+export function taskPaper(read: () => Task, replay?: () => void) {
   const part = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string) => { const made = document.createElement(tag); made.className = css; return made; };
   const root = part('section', 'task-paper'), goal = part('strong', 'task-goal'), line = part('p', 'task-line'), foe = part('div', 'task-run');
   const picture = part('img', 'task-picture'), words = part('div', 'task-words');
   root.setAttribute('aria-label', 'Your task');
   picture.alt = ''; picture.draggable = false; picture.hidden = true;
-  words.append(goal, line); root.append(picture, words);
+  const again = part('button', 'task-replay');
+  again.type = 'button'; again.textContent = 'Replay'; again.hidden = true; again.addEventListener('click', () => replay?.());
+  words.append(goal, line, again); root.append(picture, words);
   let last = '';
   return {
     element: root, foe,
@@ -61,7 +64,7 @@ export function taskPaper(read: () => Task) {
       if (goal.textContent !== task.goal) goal.textContent = task.goal;
       if (line.textContent !== (task.line ?? '')) line.textContent = task.line ?? '';
       if ((picture.getAttribute('src') ?? '') !== (task.picture ?? '')) { picture.src = task.picture ?? ''; picture.toggleAttribute('data-card', /\bcards?[-/]/.test(task.picture ?? '')); }
-      picture.hidden = !task.picture;
+      picture.hidden = !task.picture; again.hidden = !task.replay;
       root.toggleAttribute('data-long', task.goal.length > 24);
       const { form, state, trap, thin } = root.parentElement?.dataset ?? {}, now = [task.goal, task.line, form, state, trap, thin, innerWidth, innerHeight].join('|');
       if (now !== last) { last = now; fitPaper(root); }

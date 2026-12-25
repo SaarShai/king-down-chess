@@ -1121,7 +1121,7 @@ function puzzleTask(): Task {
   const task = readTask(gauntletPrompt!), reply = scrollTurns()[0];
   // A card puzzle needs the place of the words for the rule of its card, so the paper says your side.
   const more = puzzleCardRule ? '' : reply && !reply.own ? `${rivalName()}: ${reply.words}.` : task.line, thin = screen.hasAttribute('data-thin');
-  return { goal: task.goal, picture, line: !thin && more || youPlay(), more: thin ? more : '' };
+  return { goal: task.goal, picture, line: !thin && more || youPlay(), more: thin ? more : '', replay: !!reply && !reply.own && !thin || undefined };
 }
 const youPlay = () => `You play ${player ? 'Black' : 'White'}`;
 /** Write the live count. False: the game is not near the limit. */
@@ -1870,7 +1870,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   controls.undo.classList.add('play-step-back');
   rewindAction(false);
   // A puzzle has the screen of a match: its goal lies where your scroll lies, and its steps stand where the rival's stands.
-  scroll = gauntletPrompt ? taskPaper(puzzleTask) : gauntletActive ? undefined : makeScroll();
+  scroll = gauntletPrompt ? taskPaper(puzzleTask, replayPuzzleReply) : gauntletActive ? undefined : makeScroll();
   const run = gauntletPrompt && document.querySelector<HTMLElement>('.kd-daily-hud, .kd-learn-hud');
   if (run) scroll!.foe.append(run);
   watchMatch(screen);
@@ -3867,7 +3867,7 @@ function turnState(mine: boolean, code: number): string {
   // The scrolls say what happened, so in a match the words say only what to do now.
   if (scroll && !ended && !onlineLine && thinking) return `${rivalName()}’s turn`;
   if (scroll && !ended) return onlineLine && state.phase !== 'your-move' && !(state.phase === 'their-move' && state.draw === 'none' && !state.claim && !state.clock?.mine && state.connection === 'online') ? onlineLine
-    : state && state.phase === 'your-move' && declinedByMove(state) ? 'Draw declined.' : choice.length || draft.length || thinking ? '' : mine ? 'Protect your King' : hand() ? 'Move or play a card' : 'Your turn';
+    : state && state.phase === 'your-move' && declinedByMove(state) ? 'Draw declined.' : choice.length || draft.length || thinking ? '' : mine ? gauntletPrompt ? 'Your King is in check' : 'Protect your King' : hand() ? 'Move or play a card' : 'Your turn';
   if (onlineLine) return onlineLine;
   if (ended && gauntletPrompt) return resultCause; // a solved Daily Puzzle
   if (thinking) return onlineActive || gauntletActive || trySpotlight ? text.thinking : `${rivalName()}’s turn.`;
@@ -4021,7 +4021,8 @@ function readerModel(looking?: number): ReaderModel {
       const task = gauntletRun?.task?.() ?? puzzleTask(), side = youPlay(), ask = task.ask ?? task.more;
       if (ask || task.line !== side) m.state = '';
       if (!ask && task.line !== side) m.title = side;
-      m.secondary = check.mine && !task.line?.includes('in check') ? [line('play-check', 'Your King is in check.')] : ask ? [line('play-instruction', ask)] : [];
+      if (check.mine) m.title = 'Your King is in check';
+      m.secondary = ask ? [line('play-instruction', ask)] : [];
     } else if (reply) {
       if (check.mine && scroll) m.secondary = checks;
       else if (check.mine) {
