@@ -1,62 +1,78 @@
 /* The scrolls of a match (scroll.ts): paper between two rods. layout.ts gives the places (--t-foe-*, --t-log-*), so
    nothing else moves when a scroll opens. The scroll of the newest move is gold, the other one is pale. */
 .match-scroll, .foe-scroll {
-  --ink-1: #33170e; --ink-2: #7a4a2c; --ink-red: #a32c17; --paper-1: #fce6c9; --new: #f9d47f; --rod: 10px; --head: var(--t-shut);
-  all: unset; position: absolute; box-sizing: border-box; color: var(--ink-1); font: 500 min(1rem, 19px)/1.2 var(--font-reading); pointer-events: auto; cursor: pointer;
+  --ink-1: #33170e; --ink-2: #7a4a2c; --ink-red: #a32c17; --paper-1: #fce6c9; --paper-2: #efd3ab; --new: #f9d47f; --rod: 10px; --say: min(1.12rem, 18px); --say-long: min(1rem, 16px); --face-w: 30px; --face-h: 40px;
+  all: unset; position: absolute; box-sizing: border-box; color: var(--ink-1); font: 700 var(--say)/1.15 var(--font-reading); pointer-events: auto; cursor: pointer;
   -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
 }
 .match-scroll { z-index: 8; left: var(--t-log-x); top: var(--t-log-y); width: var(--t-log-w); height: var(--t-log-h); transition: height .2s cubic-bezier(.2, .8, .3, 1); }
-/* The moves lie over your scroll and your cards: a low head with the arrows, and under it the rows. */
-.match-scroll[data-open] { --head: 52px; left: var(--t-list-x); top: var(--t-list-y); width: var(--t-list-w); height: var(--t-open); }
-.foe-scroll { z-index: 1; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); display: flex; align-items: center; gap: 8px; padding: var(--rod) 14px; }
+/* The moves lie over your scroll and your cards. Whole rows only, three at least: the paper stands on the lower edge of its place, and what is left over stays wood. */
+.match-scroll[data-open] {
+  --row: max(var(--t-row), min(44px, (var(--t-open) - 2 * var(--rod)) / 3)); --high: calc(round(down, var(--t-open) - 2 * var(--rod) + 1px, var(--row)) + 2 * var(--rod));
+  left: var(--t-list-x); top: calc(var(--t-list-y) + var(--t-open) - var(--high)); width: var(--t-list-w); height: var(--high);
+}
+.foe-scroll { z-index: 1; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); display: flex; align-items: center; gap: 8px; padding: var(--rod) 14px; --face-h: min(34px, var(--t-foe-h) - 2 * var(--rod)); }
 .foe-scroll[data-empty] { visibility: hidden; }
 .match-scroll::before, .foe-scroll::before { content: ''; position: absolute; z-index: -1; inset: calc(var(--rod) - 2px) 0; background: var(--paper-1); border: solid var(--ink-1); border-width: 0 2px; }
 .foe-scroll[data-new]::before, .match-scroll[data-new]:not([data-open])::before { background: var(--new); }
 .scroll-rod { position: absolute; left: -4px; right: -4px; top: 0; height: var(--rod); box-sizing: border-box; pointer-events: none; border-radius: 4px; border: 1px solid var(--ink-1); background: linear-gradient(90deg, #eea930 7px, #33170e 7px 8px, #0000 8px calc(100% - 8px), #33170e calc(100% - 8px) calc(100% - 7px), #eea930 calc(100% - 7px)), linear-gradient(#fff6e6, #f1d6b0 55%, #c18f62); }
 .scroll-rod:last-child { top: auto; bottom: 0; }
-.scroll-head { position: absolute; inset: var(--rod) 0 auto; height: calc(var(--head) - 2 * var(--rod)); display: flex; align-items: center; }
-.scroll-step, .scroll-toggle, .scroll-replay { all: unset; position: relative; flex: none; width: 44px; height: 100%; display: grid; place-items: center; cursor: pointer; }
-.scroll-step::after, .scroll-toggle::after, .scroll-replay::after { content: ''; position: absolute; inset: -10px 0; }
-.scroll-step::before { content: ''; width: 9px; height: 9px; border: solid var(--ink-2); border-width: 0 0 3px 3px; rotate: 45deg; }
-.scroll-step.scroll-newer::before { rotate: 225deg; }
-.scroll-step:disabled { opacity: .28; cursor: default; }
-.scroll-mine { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px; }
-.scroll-number { display: none; width: 78px; text-align: center; font-weight: 700; white-space: nowrap; }
-.scroll-newer, .scroll-replay { display: none; }
-.scroll-replay { width: auto; padding-inline: 10px; margin-inline-start: 6px; font-weight: 700; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
-.scroll-replay[hidden] { display: none; }
-.scroll-toggle { margin-inline-start: auto; }
-.scroll-toggle::before { content: ''; width: 9px; height: 9px; border: solid var(--ink-2); border-width: 0 3px 3px 0; rotate: 45deg; translate: 0 -3px; }
-.match-scroll[data-open] .scroll-toggle::before { rotate: 225deg; translate: 0 3px; }
-.scroll-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.scroll-head { position: absolute; inset: var(--rod) 0; }
+.scroll-mine { height: 100%; box-sizing: border-box; padding-inline: 14px; display: flex; align-items: center; gap: 10px; }
+/* The whole paper is the button that opens the moves. */
+.scroll-toggle { all: unset; position: absolute; inset: calc(-1 * var(--rod)) 0; cursor: pointer; }
+.scroll-toggle:disabled { cursor: default; }
+/* Many words stand in two lines, never cut; more words are smaller. */
+.scroll-words { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.08; text-wrap: balance; }
 .scroll-words b { color: var(--ink-red); }
-/* Many words stand in two lines, never cut. */
-.scroll-words[data-long] { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: min(1rem, 16px); line-height: 1; }
-:is(.scroll-move .scroll-words[data-long=very], .play-game[data-form=compact] .scroll-words[data-long]) { font-size: min(.8125rem, 14px); line-height: 1; }
-.scroll-none { color: var(--ink-2); padding-inline-start: 14px; }
-:is(.match-scroll, .foe-scroll) img { flex: none; width: 26px; height: 26px; object-fit: cover; object-position: 50% 0; --pxk: 1; }
-.scroll-move .scroll-words[data-long] { font-size: min(.875rem, 14px); }
-/* Whole rows only: no line is cut at the edge of the paper. */
-.scroll-log { visibility: hidden; position: absolute; inset: calc(var(--head) - var(--rod)) 2px auto; height: round(down, var(--t-open) - var(--head), var(--t-row)); display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: var(--t-row); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c18f62 #0000; padding-inline: 6px; }
-.scroll-move { all: unset; box-sizing: border-box; min-width: 0; padding-inline: 4px; display: flex; align-items: center; gap: 6px; cursor: pointer; overflow: hidden; }
-.scroll-move .scroll-words { font-weight: 500; font-size: min(1rem, 16px); }
-@media (hover: hover) { .scroll-move:hover { background: #7a4a221f; } }
+.scroll-words[data-long] { font-size: var(--say-long); }
+.scroll-words[data-long=very] { font-size: calc(var(--say-long) - 1.5px); line-height: 1.02; }
+.scroll-none { color: var(--ink-2); }
+:is(.match-scroll, .foe-scroll) img { flex: none; width: var(--face-w); height: var(--face-h); max-height: 100%; object-fit: contain; --pxk: 1; }
+
+/* ALL MOVES: one on each line, the last one gold. */
+.scroll-log { visibility: hidden; position: absolute; inset: var(--rod) 2px; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--row, 44px); align-content: start; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c18f62 #0000; --face-w: 28px; --face-h: calc(var(--row, 44px) - 6px); }
+.scroll-move { all: unset; grid-column: 1; box-sizing: border-box; min-width: 0; padding-inline: 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; overflow: hidden; }
+.scroll-move[data-side=theirs] { background: var(--paper-2); }
+.scroll-move .scroll-words { font-size: min(1.06rem, 17px); }
+.scroll-move .scroll-words[data-long] { font-size: min(.94rem, 15px); }
+.scroll-move .scroll-words[data-long=very] { font-size: min(.88rem, 14px); }
+@media (hover: hover) { .scroll-move:hover { box-shadow: inset 4px 0 var(--ink-2); } }
 .scroll-move[aria-current=step] { background: var(--new); }
-.scroll-move[data-later]:not(:last-child) { opacity: .5; } /* the newest one is the way back */
-:is(.scroll-move, .scroll-step, .scroll-toggle, .scroll-replay):focus-visible { outline: 2px solid #7c1a0d; outline-offset: -3px; }
+.scroll-move[data-later] { opacity: .5; }
+/* The play sign at the end of his last line: the reply once more. */
+.scroll-replay { all: unset; grid-column: 1; justify-self: end; width: 48px; display: grid; place-items: center; cursor: pointer; color: var(--ink-2); & .table-icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } }
+.scroll-replay[hidden] { display: none; }
+.scroll-move:has(+ .scroll-replay:not([hidden])) { padding-inline-end: 48px; }
+:is(.scroll-move, .scroll-toggle, .scroll-replay):focus-visible { outline: 2px solid #7c1a0d; outline-offset: -3px; }
 .foe-scroll:focus-visible { outline: 3px solid #fff2d8; outline-offset: 3px; }
-.match-scroll[data-open] .scroll-log, .play-game[data-stands] .scroll-log { visibility: visible; }
-.match-scroll[data-open] .scroll-mine, .play-game[data-stands] .scroll-mine { display: none; }
-.match-scroll[data-open] :is(.scroll-newer, .scroll-replay:not([hidden])), .play-game[data-stands] :is(.scroll-newer, .scroll-replay:not([hidden])) { display: grid; }
-.match-scroll[data-open] .scroll-number, .play-game[data-stands] .scroll-number { display: block; }
-.match-scroll[data-empty] :is(.scroll-step, .scroll-toggle, .scroll-number) { visibility: hidden; }
-.match-scroll[data-empty] { cursor: default; & .scroll-toggle { display: none; } & .scroll-none { white-space: nowrap; } } .play-game .match-scroll[data-empty] .scroll-mine { display: flex; margin-inline-start: -44px; }
-.play-game[data-stands] {
-  & .scroll-toggle { display: none; } & .match-scroll, & .foe-scroll { cursor: default; } & .match-scroll[data-new]::before { background: var(--paper-1); }
-  & .scroll-replay { margin-inline-start: auto; }
+.match-scroll[data-open] { & .scroll-log { visibility: visible; } & .scroll-head { display: none; } }
+.match-scroll[data-empty] { cursor: default; }
+.play-game[data-form=compact] :is(.match-scroll, .foe-scroll) { --rod: 6px; --say: min(1rem, 16px); --say-long: min(.88rem, 14px); }
+.play-game[data-form=compact] .match-scroll { --face-w: 26px; --face-h: 34px; }
+.play-game[data-form=wide] :is(.match-scroll, .foe-scroll) { --say: min(1.25rem, 20px); --say-long: min(1.06rem, 17px); }
+.play-game:is([data-reading=result], [data-seal], [data-state=arrange], [data-state=arrange-wait], [data-state=choice]) :is(.match-scroll, .scroll-foot), .play-game:not([data-log]) :is(.match-scroll, .foe-scroll, .scroll-foot) { display: none; }
+
+/* THE FOOT (scroll.ts): Look back at rest; Earlier, Later and Now in the past; Close beside the list. data-back on .play-game tells which. */
+:root:not(#_#_#_#_#_) .play-game > .scroll-foot {
+  position: absolute; inset: 0; z-index: 6; width: auto; height: auto; display: block; margin: 0; padding: 0; pointer-events: none;
+  & > .kd-button {
+    position: absolute; display: inline-flex; margin: 0; min-width: 0; min-height: 0; translate: none; transition: none; pointer-events: auto; flex-direction: row; justify-content: center; gap: 8px; padding-inline: 6px; white-space: nowrap;
+    top: var(--t-undo-y); height: var(--t-undo-h); font-size: min(1.1rem, 19px); --later: clamp(84px, var(--t-end-w) * .4, 136px);
+    & [data-button-label] { white-space: nowrap; width: auto; position: static; }
+    & .table-icon { flex: none; width: 19px; height: 19px; }
+    &:disabled { opacity: .45; cursor: default; }
+    &[hidden] { display: none; }
+  }
+  & > .foot-first { left: var(--t-undo-x); width: var(--t-undo-w); }
+  & > .foot-later { left: var(--t-end-x); width: var(--later); }
+  & > .foot-now { left: calc(var(--t-end-x) + var(--later) + 8px); width: calc(var(--t-end-w) - var(--later) - 8px); font-size: min(1.4rem, 26px); }
 }
-.play-game[data-form=compact] { & :is(.match-scroll, .foe-scroll) { --rod: 6px; font-size: min(.95rem, 16px); } & .match-scroll[data-open] { --head: 40px; } & .scroll-mine { gap: 6px; } & .match-scroll:not([data-open]) :is(.scroll-step, .scroll-toggle) { width: 38px; } }
-.play-game:is([data-reading=result], [data-seal], [data-state=arrange], [data-state=arrange-wait], [data-state=choice]) .match-scroll, .play-game:not([data-log]) :is(.match-scroll, .foe-scroll) { display: none; }
+:root:not(#_#_#_#_#_) .play-game[data-form=compact] > .scroll-foot > .kd-button { gap: 5px; padding-inline: 2px; &:not(.foot-now) { font-size: min(1rem, 17px); } & .table-icon { width: 16px; height: 16px; } }
+/* The buttons of a notice stand there (oak/say.css). */
+:root:not(#_#_#_#_#_) .play-game[data-back=rest][data-notice]:not([data-notice='0']) > .scroll-foot > .foot-first { visibility: hidden; }
+/* The list and the past have the foot alone. */
+:root:not(#_#_#_#_#_) .play-game:is([data-back=list], [data-back=past]) > .play-turn { visibility: hidden; & * { visibility: hidden; } }
 
 /* The past has no colour: a grey glass lies over the board and the sky (a blend, because Safari's engine draws no backdrop filter here). Holes in it (main.ts) leave the move in colour. */
 .past-veil { position: absolute; inset: 0; bottom: auto; height: var(--t-top); z-index: 1; pointer-events: none; opacity: 0; visibility: hidden; background: #857d74; mix-blend-mode: color; transition: opacity .2s, visibility .2s; }
@@ -77,8 +93,5 @@
     linear-gradient(var(--ink-1) 0 0) 0 0 / 100% var(--u) no-repeat, linear-gradient(var(--ink-1) 0 0) 0 100% / 100% var(--u) no-repeat,
     linear-gradient(#ffe48a 0 calc(2 * var(--u)), #eea930 0 calc(3 * var(--u)), #a8601c 0) 0 0 / calc(4 * var(--u)) 100% no-repeat, linear-gradient(#ffe48a 0 calc(2 * var(--u)), #eea930 0 calc(3 * var(--u)), #a8601c 0) 100% 0 / calc(4 * var(--u)) 100% no-repeat,
     linear-gradient(#fff6e6 0 calc(2 * var(--u)), #f1d6b0 0 calc(3 * var(--u)), #c18f62 0); }
-  & .scroll-step::before { border: 0; rotate: none; width: calc(11 * var(--u)); height: calc(9 * var(--u)); background: url('../../pixel/parts/scroll-back.webp') 50% / 100% 100% no-repeat; }
-  & .scroll-step.scroll-newer::before { rotate: none; scale: -1 1; }
-  & .scroll-toggle::before { border: 0; rotate: none; translate: none; width: calc(9 * var(--u)); height: calc(6 * var(--u)); background: url('../../pixel/parts/scroll-down.webp') 50% / 100% 100% no-repeat; }
-  & .match-scroll[data-open] .scroll-toggle::before { rotate: none; translate: none; scale: 1 -1; }
+  & :is(.match-scroll, .foe-scroll) img { image-rendering: pixelated; }
 }
