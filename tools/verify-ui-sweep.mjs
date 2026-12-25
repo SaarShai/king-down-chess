@@ -62,7 +62,7 @@ const only = (name, all) => (process.env[name] ? process.env[name].split(',') : 
 const parts = only('UI_SWEEP_PARTS', ['resign', 'pick', 'offer', 'flows', 'sheets', 'coords', 'firstopen', 'clock', 'history', 'actions']), sizes = SIZES.filter(s => only('UI_SWEEP_SIZES', SIZES.map(s => s.name)).includes(s.name));
 const DELAYS = [0, 16, 50, 100, 200];
 /** The words of a clock on Home (solo-clock.ts). */
-const CLOCK_WORD = { fast: /^3 min\b/ };
+const CLOCK_WORD = { fast: /\b3 min/ };
 const faults = [], say = line => console.log(line);
 const fault = line => { faults.push(line); say(`FAULT ${line}`); };
 
