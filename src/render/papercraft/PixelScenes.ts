@@ -128,12 +128,15 @@ function dusk(p: PixelPowers, at: Spot, c: Cast, colour: string, strong: number,
   const k = ease((c.t - from) / 220), after = c.h < 90 ? 1 : c.h < 170 ? .6 : c.h < 240 ? .28 : 0;
   if (!c.few) p.layers.floor(at).shade(0, 24, c.h < 0 ? mix(220, 84, k) : 84, colour, strong * (c.h < 0 ? k : after));
 }
-/** Grains leave a hit in every direction, fall in a bow and die two or three squares away. At first they are streaks. */
-function fling(p: PixelPowers, at: Spot, ms: number, count: number, far: number, high: number, look: Look, up = 24): void {
+/** Grains leave a hit in every direction, fall in a bow and die two or three squares away. At first they are streaks.
+ * None flies towards a figure in `spare`. */
+function fling(p: PixelPowers, at: Spot, ms: number, count: number, far: number, high: number, look: Look, up = 24, spare: [number, number][] = []): void {
   for (let i = 0; i < count; i++) {
     const u = ms / (300 + i * 53 % 160);
     if (u <= 0 || u >= .9) continue;
-    const turn = i * 2.39996 + .4, run = far * (.55 + .45 * (i * 7 % 10) / 9), rise = high * (.5 + .5 * (i * 3 % 7) / 6);
+    const turn = i * 2.39996 + .4;
+    if (spare.some(([a, b]) => a * Math.cos(turn) + b * Math.sin(turn) > .75)) continue;
+    const run = far * (.55 + .45 * (i * 7 % 10) / 9), rise = high * (.5 + .5 * (i * 3 % 7) / 6);
     const place = (k: number) => { const out = 1 - (1 - k) ** 1.7; return [Math.cos(turn) * mix(24, run, out), Math.sin(turn) * .8 * mix(24, run, out) + up * (1 - k) + 4 * rise * k * (1 - k)] as const; };
     const [x, y] = place(u), [ax, ay] = place(Math.max(0, u - .16 * (1 - u)));
     const ink = Math.sin(turn) > .2 ? p.layers.near(at, -2) : p.layers.air(at), size = i % 3 ? 3 : 4;
@@ -457,7 +460,8 @@ const leap: Scene = {
     puffs(p, at, c.h, 24);
     puffs(p, at, c.h - 40, 46, false);
     rubble(p, at, c.h, c.few ? 3 : 6, 1.3);
-    fling(p, at, c.h, c.few ? 5 : 11, 150, 40, 'stone', 8);
+    // A splinter on the helmet of the friend that it jumped over would look like a hit.
+    fling(p, at, c.h, c.few ? 5 : 11, 150, 40, 'stone', 8, crowd(p, at));
   },
 };
 /** Small stones hop out of a landing and lie still. */
