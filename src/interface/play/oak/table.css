@@ -1,7 +1,7 @@
 /* A match has two sides (the owner's choice, 25 December): the rival's things above the board, yours on the wood below it,
    or both beside it on a wide screen. layout.ts gives each part its place (--t-<part>-x, -y, -w, -h), so a part can move
    without a change here. main.ts sets data-log for a match, data-tray (hand, seal: a move waits, wait: the rival thinks)
-   and data-words: where the words stand (wait: the whole place, end: beside Undo, note: over the scroll, none).
+   and data-words: where the words stand (turn: one line at the height of End turn, wait: the whole place, end: beside Undo, note: over the scroll, none).
    The wrapper outranks the older sheets of the panel, also the Pixel skin, so no rule here needs !important. */
 @media (forced-colors: none) { :root:not(#_#_#_#_) {
   .play-game[data-log] {
@@ -19,6 +19,8 @@
     & .play-opponent-group > strong { position: absolute; left: var(--t-name-x); top: var(--t-name-y); width: var(--t-name-w); height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 1px; pointer-events: none; }
     & .play-opponent-group > strong > .play-opponent-name { width: auto; overflow: visible; white-space: nowrap; font-size: 1.5rem; line-height: 1.1; }
     &[data-form=compact] .play-opponent-group > strong > .play-opponent-name { font-size: 1.1rem; }
+    &[data-form=compact] .play-opponent-group:has(> .play-power) > strong { left: calc(var(--t-name-x) + 48px); }
+    @media (max-width: 575px) { &[data-form=tall] .play-opponent-group > strong > .play-opponent-name { font-size: 1.2rem; } }
     & .play-opponent-group > strong > .opponent-clock { margin: 0; }
     & .play-opponent-group:has(> .play-power) > strong { left: calc(var(--t-name-x) + 52px); justify-content: start; & > .opponent-clock { display: none; } }
     & .play-opponent-group > .play-power { position: absolute; left: var(--t-name-x); top: var(--t-name-y); width: auto; height: 44px; min-height: 0; margin: 0; padding: 0; gap: 8px; display: flex; align-items: end; align-self: start; pointer-events: auto; overflow: visible; }
@@ -58,6 +60,13 @@
     /* While a move waits or the rival plays, the hand rests: no padlocks. */
     &:is([data-tray=seal], [data-tray=wait]) .play-own .play-card[data-not-now=true]:not([data-spent=true]) { & .play-card-unavailable { display: none; } & > img { filter: brightness(.7) saturate(.6); opacity: 1; } }
 
+    /* Your clock hangs on the edge of your wood, over Guide; its words stand at its left. */
+    &:not([data-form=compact][data-layout=wide]) > .play-clock { left: calc(var(--t-guide-x) + 44px - var(--clock-w)); right: auto; top: calc(var(--t-top) + 5px - var(--clock-h) / 2); & > .play-clock-cap { left: auto; right: calc(100% + 7px); white-space: nowrap; } }
+    &[data-form=compact][data-layout=portrait] > .play-clock { top: calc(var(--t-top) - var(--clock-h)); }
+
+    /* A short notice stands on your wood for its two seconds, never on the pieces. */
+    & > .play-toast { left: calc(var(--t-log-x) + var(--t-log-w) / 2); top: var(--t-log-y); bottom: auto; max-width: var(--t-log-w); z-index: 10; }
+
     /* THE ONE PLACE THAT SAYS WHAT TO DO: words, or Undo and End turn */
     & > .play-reader:not([data-floating=true]) {
       position: absolute; inset: auto; left: var(--t-wait-x); top: var(--t-wait-y); width: var(--t-wait-w); height: var(--t-wait-h); min-height: 0; max-height: none; margin: 0; padding: 0; translate: none; z-index: 5;
@@ -69,6 +78,7 @@
       & .play-narrator :is(.play-check, .play-notice) { color: #ffe7a8; background: none; padding: 0; margin-inline: auto; }
     }
     &[data-form=compact] > .play-reader:not([data-floating=true]) { & :is(.play-title, .play-headline) { font-size: 1.2rem; line-height: 1.1; margin: 0; } & .play-narr-copy { gap: 0; } & .play-narr-copy > :is(p, div):not(.play-headline) { font-size: .95rem; margin: 0; } }
+    &[data-words=turn] > .play-reader:not([data-floating=true]) { top: var(--t-end-y); height: var(--t-end-h); }
     &[data-words=end] > .play-reader:not([data-floating=true]) { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); & :is(.play-title, .play-headline) { font-size: 1.15rem; } }
     &[data-words=none] > .play-reader:not([data-floating=true]) { visibility: hidden; }
     &[data-words=note] > .play-reader:not([data-floating=true]) {
