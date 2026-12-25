@@ -62,6 +62,7 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
   /** Without motion nothing runs: the glow waits on a clock of its own, and then stays. */
   function rest(): void { clearTimeout(wait); if (still() && !over) wait = setTimeout(() => { if (closed || !still()) return; live.glow = { spot: attempt.next, at: t, stays: true }; redraw(); }, IDLE); }
 
+  const voice = (code: number) => sound('mark', { piece: typeOf(code), king: attempt.clip.kings?.[ME]?.king });
   function press(spot: string): void {
     if (closed || over || back) return;
     if (t < attempt.free) { queued.push(spot); return; } // the move before still plays, and quick fingers keep their order
@@ -71,7 +72,7 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
       if (!attempt.chosen) answer = attempt.pick(spot, t);
       if (answer === 'none') { live.nudge = t; sound('tick', { volume: .5 }); }
     }
-    if (answer === 'chosen') { const m = attempt.script.marks.at(-1)!; if (m.selected === undefined) sound('lift'); else sound('mark', { piece: typeOf(attempt.script.end.board[m.selected]) }); pulse('tick'); }
+    if (answer === 'chosen') { const m = attempt.script.marks.at(-1)!; if (m.selected === undefined) sound('lift'); else voice(attempt.script.end.board[m.selected]); pulse('tick'); }
     if (answer === 'none' || answer === 'off') queued = [];
     renew(); const { aims } = attempt.turn;
     if (answer === 'done') { over = attempt.end(still()); if (aims) { live.aims = { from: attempt.script.plays.at(-1)!.move.to, on: aims, at: attempt.free }; over += 900; } }
@@ -82,7 +83,9 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
   /** The start comes back with the piece chosen, so that all its squares show. */
   function reset(): void { keep(); wipe = still() ? 0 : 1; fresh = false; begin(); attempt.tap(attempt.next, t); renew(); redraw(); rest(); }
   function finish(): void {
-    if (box.hasAttribute('data-done')) return; box.setAttribute('data-done', ''); clearTimeout(wait); sound('ting'); pulse('success'); done();
+    if (box.hasAttribute('data-done')) return; box.setAttribute('data-done', ''); clearTimeout(wait); pulse('success'); done();
+    // The mark comes with the small sound of the piece that did it: the match has it when that piece is chosen.
+    const { move, before, after } = attempt.script.plays.filter(p => p.mine).at(-1)!, who = [after.board[move.to], before.board[move.from]].find(c => c && colorOf(c) === ME); if (who) voice(who); else sound('ting');
     // The eye sees a mark, the ear hears the move.
     say.replaceChildren(node('span', 'turn-done', [...attempt.script.plays.filter(p => p.mine).map(p => sentence(p.before, p.move)), attempt.script.ends[0]?.mate ? 'Checkmate.' : 'Done.'].join(' ')));
   }
