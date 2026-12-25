@@ -5,7 +5,7 @@
 import { held, onTouch, pixel, poses, settle, still, type Pose } from './play';
 import { STEP } from './times';
 
-const LOCK: readonly Pose[] = [{ y: 30 }, { y: 16 }, { y: 5 }, { y: -4 }, { y: -4 }, { y: 1 }, { y: 1 }];
+const LOCK: readonly Pose[] = [{ y: 56 }, { y: 30 }, { y: 10 }, { y: -4 }, { y: -4 }, { y: 1 }, { y: 1 }];
 /** The drawn face of a control: its plate, its words and its icon. Its touch area is at the final place. */
 const face = (control: HTMLElement, list: readonly Pose[], delay = 0) => {
   poses(control, list, { part: '::before', beat: STEP, delay });
@@ -15,18 +15,28 @@ const face = (control: HTMLElement, list: readonly Pose[], delay = 0) => {
 /** `all`: Undo comes with it. It stands already when only the words gave the place of End turn back. */
 export function plateLocks(screen: HTMLElement, all: boolean): void {
   if (!pixel() || still()) return;
-  const buttons = [...screen.querySelectorAll<HTMLElement>('.play-turn-buttons > .kd-button')].filter(button => all || button.dataset.kind === 'main').filter(button => button.checkVisibility?.({ visibilityProperty: true }) ?? true);
-  for (const button of buttons) face(button, button.dataset.kind === 'main' ? LOCK : [{ y: 16 }, { y: 6 }, { y: -2 }, { y: 0 }], button.dataset.kind === 'main' ? 0 : 2 * STEP);
+  const buttons = [...screen.querySelectorAll<HTMLElement>('.play-turn-buttons > .kd-button:not(.motion-copy)')].filter(button => all || button.dataset.kind === 'main').filter(button => button.checkVisibility?.({ visibilityProperty: true }) ?? true);
+  for (const button of buttons) face(button, LOCK); // Undo stands on the plate and comes up with it
   // The plate knocks when it locks: what lies on the table feels it.
   for (const thing of screen.querySelectorAll('.match-scroll, .play-own > .play-power, .play-own > .play-book, .play-own .play-card')) poses(thing, [{ y: 1 }], { channel: 'knock', delay: 5 * STEP, rest: true });
 }
+/** The two plates as they looked when one of them was pressed. The page dims End turn, or calls it "Waiting", at once: that is not what goes down. */
+let pressed: { plates: Map<HTMLElement, HTMLElement>; at: number } | undefined;
+if (typeof window !== 'undefined') window.addEventListener('click', event => {
+  const row = (event.target as Element | null)?.closest?.('.play-turn-buttons > .kd-button')?.parentElement;
+  if (row) pressed = { at: performance.now(), plates: new Map([...row.children].filter(plate => !plate.matches('.motion-copy')).map(plate => [plate as HTMLElement, plate.cloneNode(true) as HTMLElement])) };
+}, true);
 /** The plate goes down behind the edge of the table. After End turn it was pressed already, so it starts lower. */
 export function plateSinks(screen: HTMLElement, ended: boolean, all: boolean): void {
   if (!pixel() || still()) return;
-  for (const button of screen.querySelectorAll<HTMLElement>('.play-turn-buttons > .kd-button:is([data-kind=main], .play-step-back):not(.play-next-game)')) if (all || button.dataset.kind === 'main')
-    poses(button, (ended && button.dataset.kind === 'main' ? [3, 3, 9, 22, 40] : [6, 20, 40]).map(y => ({ y, seen: true })), { by: 'translate', beat: STEP });
+  for (const button of screen.querySelectorAll<HTMLElement>('.play-turn-buttons > .kd-button:is([data-kind=main], .play-step-back):not(.play-next-game, .motion-copy)')) {
+    const main = button.dataset.kind === 'main', copy = pressed && performance.now() - pressed.at < 900 ? pressed.plates.get(button) : undefined;
+    if (!all && !main) continue;
+    if (copy) { pressed!.plates.delete(button); delete copy.dataset.press; copy.classList.add('motion-copy'); copy.setAttribute('aria-hidden', 'true'); copy.inert = true; button.after(copy); }
+    poses(copy ?? button, (ended && main ? [3, 3, 9, 22, 40] : [6, 24, 64]).map(y => ({ y, seen: true })), { by: 'translate', beat: STEP, done: () => copy?.remove() });
+  }
   const words = screen.querySelector('.play-reader');
-  if (words) held(words, [6, 6, 6, 6, 6].map(() => ({ visibility: 'hidden' })).slice(0, ended ? 5 : 2), { channel: 'after', beat: STEP });
+  if (words) held(words, [6, 6, 6, 6, 6].map(() => ({ visibility: 'hidden' })).slice(0, ended ? 5 : 3), { channel: 'after', beat: STEP });
   if (words && ended) poses(words, [{ y: 7 }, { y: 2 }, { y: -1 }], { beat: STEP, delay: 5 * STEP, rest: true });
 }
 

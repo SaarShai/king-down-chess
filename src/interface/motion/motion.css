@@ -6,8 +6,8 @@
 .motion-rim { position: fixed; z-index: 11; inset: 0; pointer-events: none; contain: strict; }
 .motion-rim > i { position: absolute; inset: 0; background: #facd61; }
 .motion-rim > i + i { background: #33170e; }
-/* A panel on its way out of a button, or back into it (ways.ts): a plate of the same wood with the same gold edge. */
-.motion-plate { position: fixed; inset: auto; margin: 0; padding: 0; pointer-events: none; overflow: hidden; z-index: 103; box-sizing: border-box; border: 0; background: #7a3518; box-shadow: inset 0 0 0 var(--u, 2px) #33170e, inset 0 0 0 calc(3 * var(--u, 2px)) #facd61, inset 0 0 0 calc(4 * var(--u, 2px)) #33170e; }
+/* The gold edge round a panel on its way out of a button, or back into it (ways.ts). */
+.motion-plate { position: fixed; inset: auto; margin: 0; padding: 0; pointer-events: none; overflow: hidden; z-index: 103; box-sizing: border-box; background: none; border: calc(2 * var(--u, 2px)) solid #facd61; outline: var(--u, 2px) solid #33170e; }
 /* Start game: the page of the two kings stays over the match, and its window opens above it. */
 .shell-dialog-ghost[data-meets] ~ .motion-rim { z-index: 102; }
 .shell-dialog-ghost[data-meets] .setup-vs { color: #facd61; }

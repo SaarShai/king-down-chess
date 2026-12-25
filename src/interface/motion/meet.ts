@@ -4,7 +4,7 @@
  */
 import { POSE } from './times';
 import { older, onTouch, pixel, poses, still, type Pose } from './play';
-import { opener } from './ways';
+import { cameFrom, opener } from './ways';
 import { door, overlay } from './door';
 import { drawn } from './screens';
 
@@ -15,7 +15,7 @@ const kings = (page: Element) => [...page.querySelectorAll<HTMLImageElement>('.s
 export function kingsArrive(page: Element): void {
   if (!pixel() || still()) return;
   const from = opener(), frame = page.closest<HTMLElement>('dialog');
-  if (from && frame && !older()) overlay(frame, () => from, true);
+  if (from && frame && !older() && overlay(frame, () => from, true)) cameFrom(frame, from);
   const pair = [...kings(page), ...all(page, '.setup-vs')];
   for (const part of pair) part.style.visibility = 'hidden';
   void Promise.all(kings(page).map(drawn)).then(() => {
