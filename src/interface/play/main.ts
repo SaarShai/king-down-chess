@@ -1888,7 +1888,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (run) scroll!.foe.append(run);
   watchMatch(screen);
   if (scroll) opponent.append(scroll.foe);
-  screen.append(opponent, boardBox, ...scroll && !gauntletPrompt ? pastVeil : [], reader, mine, controls.element, ...clockNode ? [clockNode] : [], ...scroll ? [scroll.element] : [], ...onTable() ? [footLine] : [], resignDialog.element);
+  screen.append(opponent, boardBox, ...scroll && !gauntletPrompt ? pastVeil : [], reader, mine, controls.element, ...clockNode ? [clockNode] : [], ...scroll ? [scroll.element] : [], ...onTable() ? [footLine] : [], ...scroll && 'foot' in scroll ? [scroll.foot] : [], resignDialog.element);
   pointNote?.clear();
   pointNote = pointRule(screen, grid, describePoint);
   screen.prepend(el('span', 'play-wordmark', text.title));
@@ -4210,6 +4210,8 @@ function makeScroll() {
     turns: scrollTurns,
     figure: code => image(code, pieceView !== 'symbols'),
     ready: lookReady,
+    busy: () => !!playingAction || boardReplay.running,
+    free: () => !thinking && !draft.length && !draft.chain && !draft.armed,
     show: step => {
       const { position, action } = recording(game).frame(step);
       gameHelp?.close(); pointNote?.clear(); pulse('tick');
@@ -4614,7 +4616,6 @@ function layout() {
     screen.toggleAttribute('data-stands', stands);
     for (const [part, box] of Object.entries(boxes)) for (const [side, value] of Object.entries(box)) screen.style.setProperty(`--t-${part}-${side}`, `${value}px`);
     for (const [name, value] of Object.entries({ open, top, shut, row })) screen.style.setProperty(`--t-${name}`, `${value}px`);
-    scroll?.stand(stands);
     // A low window, or a hand: the paper of a puzzle has one line, and grows over the hand when it has more to say.
     screen.toggleAttribute('data-thin', boxes.log.h < 84);
     screen.toggleAttribute('data-disc', boxes.power.w < 100); // no room for the name of your power
