@@ -411,6 +411,18 @@ describe('cache writes', () => {
     expect(next.skipWaiting).toHaveBeenCalledOnce(); expect(next.caches.entries.get(current)!.entries.has(url('/assets/main.js'))).toBe(true);
   });
 
+  it('also starts with an empty cache when the code of the Painted board is the part that the cache did not keep', async () => {
+    const code = 'assets/painted-board.js', skin = 'interface/stone-refined-light.webp', all = [...files, code, skin];
+    const source = template.replace('const PAINTED_CODE = [];', `const PAINTED_CODE = ${JSON.stringify([code])};`).replace('const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(files.filter(file => file !== 'index.html'))};`);
+    const w = worker(storage(), version, all, undefined, source), left = await w.caches.open(current), put = left.put.getMockImplementation()!;
+    (await w.caches.open('kingdown-old')).entries.set(url(skin), response(skin));
+    left.put.mockImplementation(async (request, value) => { if (!(typeof request === 'string' ? request : request.url).endsWith(code)) await put(request, value); });
+    await expect(w.fire('install').done()).rejects.toThrow('The code of the Painted board did not come');
+    expect(w.skipWaiting).not.toHaveBeenCalled(); expect([...w.caches.entries.keys()]).toEqual(['kingdown-old']);
+    const next = worker(w.caches, version, all, undefined, source); await next.fire('install').done();
+    expect(next.skipWaiting).toHaveBeenCalledOnce(); expect(next.caches.entries.get(current)!.entries.has(url(code))).toBe(true);
+  });
+
   it('keeps a successful network response when an asset write fails', async () => {
     const w = worker(), cache = await w.caches.open(current);
     cache.put.mockRejectedValue(new Error('quota'));
