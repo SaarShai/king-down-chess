@@ -5,6 +5,13 @@ const here = 'src/interface/pixel/', sheets = readdirSync(here).filter(name => n
 const css = Object.fromEntries(sheets.map(name => [name, readFileSync(here + name, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')]));
 const skin = sheets.filter(name => name !== 'fonts.css');
 
+it('keeps an edge on each control where the system paints with its own few colours', () => {
+  const forced = css['skin.css'].split('@media (forced-colors: active) {')[1] ?? '';
+  expect(forced).toMatch(/& \.kd-button \{ border: 1px solid ButtonText; border-image-source: none; \}/);
+  expect(forced).toMatch(/\[aria-disabled=true\]\) \{ border: 1px dashed GrayText;/);
+  expect(forced).toMatch(/\[data-kind=main\]:not\(:disabled, \[aria-disabled=true\]\) \{ forced-color-adjust: none;/);
+});
+
 it('dresses the page only while the Pixel look is on', () => {
   for (const name of skin) {
     // One wrapper holds the whole sheet: outside it stands nothing.

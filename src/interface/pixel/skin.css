@@ -303,5 +303,13 @@
   & .rival-seat[data-active] .rival-stance { transform: none; }
   & .play-game .play-rival-mark { width: calc(9 * var(--u)); height: calc(13 * var(--u)); border: 0; background-color: transparent; background-size: 100% 100%; transform: none; }
   & .play-game .play-rival-mark:is(:first-child, :nth-child(4)) { top: calc(6px + var(--u)); }
+  /* Forced colours paint over each fill and hide the drawn frames. A plain edge keeps every control a control,
+     a ready End turn takes the system's own strong pair, and a control that waits is dashed. */
+  @media (forced-colors: active) {
+    & .kd-button { border: 1px solid ButtonText; border-image-source: none; }
+    & .kd-button:is(:disabled, [aria-disabled=true]) { border: 1px dashed GrayText; color: GrayText; }
+    & .kd-button svg[data-ico] { color: inherit; }
+    & .play-game .play-turn-buttons > .kd-button[data-kind=main]:not(:disabled, [aria-disabled=true]) { forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText; }
+  }
 }
 @keyframes px-breathe { 50% { filter: brightness(1.14); } }
