@@ -2148,7 +2148,13 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
 }
 
 /** End any board playback; a computer reply that only waits for its playback ends with it. */
-function skipBoard() { beat?.cancel(); casting?.cancel(); rewind?.finish(); boardReplay.cancel(); endCardFlight(); cancelCheckPulse(); board?.skip(); playingAction = null; endReply?.(); }
+function skipBoard(counts = true) {
+  beat?.cancel(); casting?.cancel(); rewind?.finish(); boardReplay.cancel(); endCardFlight(); cancelCheckPulse(); board?.skip();
+  // A quick press ends the picture before the blow. The blow still counts, except at Undo: the figure speaks and the music answers.
+  const action = playingAction;
+  if (counts && action && !action.again) for (const square of action.move.captures.slice(action.hits ?? 0)) drama.contact(action, square, false);
+  playingAction = null; endReply?.();
+}
 function focusBoard() { cells[cursor]?.focus({ preventScroll: true }); }
 /** A control that the tray has hidden (inert) gives the focus to the board instead of dropping it on the page. */
 function focusOrBoard(control: HTMLElement) { if (control.closest('[inert]')) focusBoard(); else control.focus({ preventScroll: true }); }
@@ -2616,7 +2622,7 @@ function undo(focused = false) {
   const before = draft.position, chain = draft.previewMove;
   const move = chain ? { ...chain, from: chain.captures.at(-2) ?? chain.from } : draft.steps.at(-1)?.move;
   gameHelp?.close();
-  skipBoard(); clearChoice(); draft.undo(); shown = null; resources.forEach(r => { r.hint = undefined; }); selected = draft.chain ? draft.previewMove!.from : null; inspected = null; notice = '';
+  skipBoard(false); clearChoice(); draft.undo(); shown = null; resources.forEach(r => { r.hint = undefined; }); selected = draft.chain ? draft.previewMove!.from : null; inspected = null; notice = '';
   lastActions = [...draft.steps, ...(draft.previewMove ? [{ before: draft.now, move: draft.previewMove }] : [])];
   if (move) drama.undone(game.context, move, draft.position);
   showSavedEdit(() => {
