@@ -1560,9 +1560,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     setFigures,
     async ready() {
       const urls = [...cards.values()].map(c => c.standIn?.url ?? c.piece.currentBank?.frames[0].url).filter((u): u is string => !!u && !u.startsWith('symbol:'));
-      // Every figure can be read as soon as the small sheet is decoded. A good line brings the stills in the same moment.
+      // Every figure can be read as soon as the small sheet is decoded; without it the letters stand there (StandIn.ts).
+      // A good line brings the stills in the same moment.
       const asked = Promise.allSettled(urls.map(u => cache.load(u, { figure: true })));
-      if (!pixels) await wait(smallFigures(), 1000);
+      if (!pixels) await wait(smallFigures());
       await wait(asked, STILLS_MS);
       if (disposed || contextLost) throw new Error('WebGL context lost before first papercraft frame.');
       // Draw what has come by now before the page shows the board.
