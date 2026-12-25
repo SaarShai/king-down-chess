@@ -56,7 +56,7 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, line: numbe
   const high = table + (broad ? 0 : log), top = H - high, sky = Math.round(spare * .6), boardY = sky + above, y = top + lead + line, below = y + shut + (broad ? 0 : log) + gap;
   // On a small phone the rival stands beside his scroll, so that his face is not behind it.
   const foeW = broad ? 284 : w - (compact ? 104 : 12), foeX = broad ? Math.round((W - foeW) / 2) + 1 : compact ? left + 4 : (W - foeW) / 2, nameX = compact ? left + 47 : broad ? foeX - 6 : left + 54;
-  const seat = { menu: box(left, sky + (compact ? 1 : broad ? 8 : 14), 44, 44), name: box(nameX, sky + (compact ? 1 : broad ? 6 : 14), broad ? 300 : W - nameX - (compact ? cards ? 134 : 100 : 130), 44),
+  const seat = { menu: box(left, sky + (compact ? 1 : broad ? 8 : 14), 44, 44), name: box(nameX, sky + (compact ? 1 : broad ? 6 : 14), broad ? 300 : W - nameX - (compact ? cards ? 134 : 100 : 110), 44),
     cards: box(broad ? foeX + foeW + 14 : W - left - (compact ? 122 : 146), sky + (compact ? 0 : broad ? 58 : 28), 44, 44), face: compact ? box(W - left - 104, sky + 2, 112, head + shut) : box(W - left - 112 - (broad ? 0 : 8), sky + 2, 112, 112), foe: box(foeX, sky + head, foeW, shut) };
   let mine;
   if (broad) {
