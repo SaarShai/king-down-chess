@@ -45,7 +45,7 @@ it('wires Home actions to Bot setup, Learn and the saved Gauntlet', () => {
   expect(source).toMatch(/onNewGame: source => openNewGame\(source, \{ opponent: 'computer' \}\)/);
   expect(source).toContain("onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup })");
   expect(source).toContain('afterWarmup: route.afterWarmup');
-  expect(source).toContain("onDaily: () => shell.go({ place: 'play', practice: 'daily' })");
+  expect(source).toContain("else shell.go({ place: 'play', practice: 'daily' }); }),");
   expect(source).toContain('resumeGauntlet: resumableGauntletRun');
   expect(source).toContain("onResumeGauntlet: () => location.assign('?gauntlet=1')");
 });

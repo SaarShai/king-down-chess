@@ -1240,7 +1240,8 @@ function home(newArmy = false) {
     resumeGauntlet: resumableGauntletRun,
     onResumeGauntlet: () => location.assign('?gauntlet=1'),
     // Daily and Gauntlet open their links (owner, 2026-12-04): ?daily=1 is the Daily Puzzles, ?gauntlet=1 the Gauntlet.
-    onDaily: () => shell.go({ place: 'play', practice: 'daily' }),
+    // A button of Home that ends a loading puzzle leaves the address of Daily here: then the list opens again on it.
+    onDaily: () => shell.settled(() => { if (shell.route.practice === 'daily' && !openingPractice) mountLinkedPuzzle(shell.route); else shell.go({ place: 'play', practice: 'daily' }); }),
     onGauntlet: () => location.assign('?gauntlet=1'),
     onSettings: openSettings, onSignIn: accountSignIn,
     account: { signedIn: !!people?.signedIn, canSignIn: canSignIn(), name: me?.handle ?? people?.user?.name, avatar: people?.user?.avatar },
