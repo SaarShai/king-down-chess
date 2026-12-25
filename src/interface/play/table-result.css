@@ -161,6 +161,13 @@
 .match-track { padding-inline: 10px; }
 .match-count { min-width: 7.2em; white-space: nowrap; color: var(--honey); font-variant-numeric: tabular-nums; text-align: right; }
 .match-buttons > .kd-button { min-width: 44px; min-height: 52px; flex: 0 1 22%; }
+/* A low panel (the height comes from the result): the three buttons stay whole. */
+.match-replay { container: review / size; }
+@container review (height < 232px) {
+  .match-buttons > .kd-button { min-height: 44px; }
+  .match-controls:not([hidden]) { gap: 2px; }
+  .match-verdict { margin-block: 0; }
+}
 /* Reserve the label first. The arrows can give up space down to their tap size. */
 .match-buttons .kd-button.table-primary {
   background: var(--table-fill); color: #272011; box-shadow: var(--table-rise); font-size: 1.1rem;

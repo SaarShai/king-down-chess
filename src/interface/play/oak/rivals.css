@@ -9,8 +9,9 @@
   & .setup-figures { height: 100%; max-height: none; margin: 0 auto; grid-template-rows: minmax(var(--stage, 134px), 1fr) auto; }
   & .setup-seat-copy { gap: 3px; }
   & .setup-seat-power { flex-wrap: nowrap; white-space: nowrap; }
-  & .setup-seat-power[data-off] { visibility: hidden; }
 }
+/* Without powers a seat keeps the room of its power and names none, also in a friend match. */
+.setup-table .setup-seat-power[data-off] { visibility: hidden; }
 /* The longest text stands unseen in the same place, so a shorter one, or none, takes the same room at every text size. */
 .king-change-room, .level-room { display: grid; }
 .king-change-room > *, .level-room > *, .level-room::before { grid-area: 1 / 1; }

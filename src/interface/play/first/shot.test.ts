@@ -40,8 +40,8 @@ it('counts staged bites consistently without revealing checkmate', () => {
   ['e5', 'f6', 'g7'].forEach((square, i) => {
     round.tap(parseSq(square));
     expect(sealLine(round, round.turn, null)).toEqual(['Beast captures. ' + (i+1) + ' of 3.',
-      i < 2 ? 'Again, or End turn.' : 'End turn or undo.']);
+      i < 2 ? 'Capture again.' : 'End turn or undo.']);
   });
   round.undo();
-  expect(sealLine(round, round.turn, null)?.[1]).toBe('Again, or End turn.');
+  expect(sealLine(round, round.turn, null)?.[1]).toBe('Capture again.');
 });

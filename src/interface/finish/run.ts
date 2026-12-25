@@ -74,7 +74,7 @@ export function mountFinish(initial: TryPieceDraft, host: Host) {
     sealLine(turn: DraftTurn, square: number | null): [string, string] | undefined {
       const spot = scene.spotlight;
       if (turn.length) {
-        if (turn.chain) return [turn.captures.length + ' of 3 captured.', turn.captures.length < 3 ? 'Again, or End turn.' : 'End turn or undo.'];
+        if (turn.chain) return [turn.captures.length + ' of 3 captured.', turn.captures.length < 3 ? 'Capture again.' : 'End turn or undo.'];
         const line = actionLine(turn);
         return line ? [line, 'End turn or undo.'] : undefined;
       }

@@ -4061,7 +4061,8 @@ function readerModel(looking?: number): ReaderModel {
         : 'Tap a piece to move. Hold it for help.';
       Object.assign(m, { title: notice || (check.mine && !scroll ? gameWords(check.lines[0]) : ''),
         primary: checks.slice(check.mine && !scroll && !notice ? 1 : 0),
-        secondary: quietIdle ? [] : [line('play-instruction', (idle && !scroll && last) || (fresh() ? opening : scroll ? '' : 'Choose a piece.'))] });
+        // The paper of an exercise stands over these lines: there is room for the notice alone.
+        secondary: quietIdle || notice && screen.hasAttribute('data-seal') ? [] : [line('play-instruction', (idle && !scroll && last) || (fresh() ? opening : scroll ? '' : 'Choose a piece.'))] });
     }
   }
   if (onlineActive) { m.title = gameWords(m.title); m.state = gameWords(m.state); for (const node of [...m.primary, ...m.secondary]) { const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT); while (walk.nextNode()) walk.currentNode.textContent = gameWords(walk.currentNode.textContent ?? ''); } }
