@@ -487,7 +487,7 @@ it.each([
   bind(['readerModel'], scope);
   const model = (scope as typeof scope & { readerModel(): { state: string; secondary: string[] } }).readerModel();
   expect(model.state).toBe(state);
-  expect(model.secondary).toEqual(said ? ['Ice Wall protects the Pawn on d4 from capture this turn.'] : []);
+  expect(model.secondary).toEqual(said ? ['Ice Wall: you cannot capture the Pawn on d4 now.'] : []);
 });
 
 it('only a key press on End turn holds back the next hit on the board: a finger may touch the piece at once', () => {
