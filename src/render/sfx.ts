@@ -254,7 +254,8 @@ export function playArmour(name: Sample, loop = false, { pitch = 1, volume = 1 }
     source.playbackRate.value = pitch * (exact ? 1 : 1 + (Math.random() - .5) * .06);
     const level = volume * (WALK_LEVEL[name] ?? 1) * (name === 'knightLandA' || name === 'knightLandB' ? FEEL_PORT.knight.landVolume : 1);
     const out = bus(c).steps ?? bus(c).master;
-    if ((loop || name === 'bishopMove' || level !== 1) && typeof c.createGain === 'function') {
+    // Each take can be cancelled, and it needs its own gain to fade: a stop in the middle of a wave is a click.
+    if (typeof c.createGain === 'function') {
       gain = c.createGain(); gain.gain.value = level; gain.connect(out);
     }
     source.connect(gain ?? out);
