@@ -57,6 +57,8 @@ export interface PuzzleRun {
   moved(): void;
   ended(): void;
   leave(): void;
+  /** The one way out of a puzzle: the Menu shows it. */
+  readonly exit: { label: string; go(): void };
 }
 
 export const WRONG_MOVE = 'Not the right move — try again';
@@ -154,7 +156,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
   const closeSheet = () => { sheet?.dispose(); sheet = null; };
   const on = () => {
     document.documentElement.dataset.gauntlet = 'on';
-    hud ??= renderPuzzleHud(state, { onLeave: exit });
+    hud ??= renderPuzzleHud(state);
     if (!hud.element.isConnected) document.body.append(hud.element);
     hud.update(state);
   };
@@ -332,6 +334,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     },
     moved() {},
     ended() {},
+    exit: { label: 'Home', go: exit },
     leave: cleanup,
   };
 }

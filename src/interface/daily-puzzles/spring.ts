@@ -43,7 +43,7 @@ function onNextInput(retry: () => void, signal: AbortSignal) {
 export function hold({ screen }: Pick<TrapBoard, 'screen'>, why: string) {
   const scope = new AbortController(), { label } = trapLabel(why, mark('undo'));
   label.classList.remove('play-toast');
-  screen.querySelector('.play-reader')!.append(label);
+  (screen.querySelector('.task-words') ?? screen.querySelector('.play-reader')!).append(label);
   screen.dataset.trap = 'retry';
   const clear = () => {
     if (scope.signal.aborted) return;

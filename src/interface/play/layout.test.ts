@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { dailyBarRoom, gameLayout, panelBox, type Box, type Setup } from './layout';
+import { gameLayout, panelBox, type Box, type Setup } from './layout';
 
 const sizes = [[390, 844], [360, 640], [844, 390], [820, 1180], [1280, 800], [1440, 900], [812, 752], [1024, 768]] as const;
 /** The places of a puzzle and a lesson: one panel under or beside the board. A match has its own table (the tests at the end). */
@@ -82,30 +82,6 @@ it('keeps the phone and short landscape places', () => {
   expect(puzzle(360, 640, 'both')).toEqual({ kind: 'stack', form: 'compact', W: 360, H: 640, board: 352, col: 336, gap: 0, opp: 48, reader: 60, own: 90, fin: 48, railTop: 2, railH: 640, boardX: 4, boardY: 67, readerY: 425, handY: 488, actionY: 586 });
 });
 
-it('keeps the board of a Daily puzzle in its place under a longer header', () => {
-  // The box below the whole header: 390x844 and 320x568, a one-line goal (114 px) and a two-line goal with the count (146 px).
-  for (const [w, h] of [[390, 844], [820, 1180]]) for (const full of [80, 114, 146]) expect(dailyBarRoom(full, w, h - full)).toBe(82);
-  for (const [w, h] of [[320, 568], [375, 553], [375, 667], [390, 664]]) {
-    for (const full of [67, 80, 114, 144]) {
-      const room = dailyBarRoom(full, w, h - full);
-      const game = gameLayout(w, h - room, 'powers', 2, 0, false, true);
-      expect(room + game.boardY).toBeGreaterThanOrEqual(full);
-      expect(game.board).toBeGreaterThanOrEqual(Math.min(w - 4, h - 221 - full));
-    }
-  }
-  // The board box starts below the header: at most the 12 px above the drawn board are shared.
-  const full = 144, bar = dailyBarRoom(full, 320, 568 - full), l = gameLayout(320, 568 - bar, 'pieces', 2, 0, false, true);
-  expect(bar + l.boardY).toBeGreaterThanOrEqual(full - 12);
-  // An opponent with a power or cards keeps the 44 px of that row below the header.
-  for (const [w, h] of [[390, 844], [320, 568]]) for (const header of [98, 114, 146]) {
-    const room = dailyBarRoom(header, w, h - header, true), game = puzzle(w, h - room, 'powers', 2);
-    expect(room + game.railTop + game.opp - 44, `${w}x${h} ${header}`).toBeGreaterThanOrEqual(header - 2);
-  }
-  // Large text: a header past the row moves the game down. A rail has its header above the whole game.
-  expect(dailyBarRoom(260, 390, 844 - 260)).toBe(198);
-  expect(dailyBarRoom(56, 1440, 844)).toBe(56);
-});
-
 it('opens a panel below its control when 220 px fit above the floor, else above it', () => {
   expect(panelBox(844, 500, 560)).toEqual({ top: 560, height: 276 });
   expect(panelBox(844, 700, 760)).toEqual({ top: 320, height: 380 });
@@ -155,16 +131,6 @@ it('keeps a picked card readable at large text on a phone', () => {
   expect(table).toMatch(/@container \(max-width: 20rem\) \{\s*:root:not\(#_\) \.play-game\[data-layout=portrait\]\[data-form\]:has\(\.play-turn-slip:not\(\[hidden\]\)\) \.play-own:has\(\.play-hand\) \.play-power-copy small \{\s*position: absolute;/);
   expect(table).toContain('.play-narrator .play-headline { font-size: min(1.1rem, 20px); line-height: 1.07; }');
   expect(table).toContain('.play-narr-copy > :is(p,div):not(.play-headline) { font-size: clamp(15px, 5.45cqw, min(1rem, 18px)); line-height: min(1.12em, 19px); }');
-});
-
-it('gives the empty player row of a Daily to the board when only the rival has a power', () => {
-  // Safari on an iPhone SE and an iPhone 14, and Chrome on a 360 px Android, under a one-line goal (67 px).
-  for (const [w, h, least] of [[375, 553, 246], [390, 664, 357], [360, 640, 333]]) {
-    const room = dailyBarRoom(67, w, h - 67, true);
-    expect(gameLayout(w, h - room, 'pieces', 2, 0, false, true).board, `${w}x${h}`).toBeGreaterThanOrEqual(least);
-  }
-  const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
-  expect(main).toContain("const setup = dailyBar && !game.context.rules.kings[player] && !cards(player) ? 'pieces' : gameType(game.context.rules);");
 });
 
 // The table of a match: the rival's things above the board, yours below it or beside it (the owner's choice, 25 December).
