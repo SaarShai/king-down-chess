@@ -39,7 +39,8 @@ export function showChain(screen: HTMLElement, round: ChainStart) {
   const tally = chainTally();
   const track = document.createElement('div');
   track.className = 'first-chain';
-  track.setAttribute('role', 'status');
+  // One picture with one name. A live row would read its bare digits aloud over each capture.
+  track.setAttribute('role', 'img');
   const sockets = [1, 2, 3].map(n => {
     const socket = document.createElement('span');
     socket.textContent = String(n);

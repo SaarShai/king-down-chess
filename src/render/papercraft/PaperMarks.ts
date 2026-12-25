@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Highlights } from '../marks';
-import { HIT_RING, PLAIN as C, outlineLastMove, type PlainMarks, type PlainRing } from '../plain-marks';
+import { HIT_RING, PLAIN as C, clearMarks, outlineLastMove, type PlainMarks, type PlainRing } from '../plain-marks';
 import { BOARD_SIZE, BOARD_Y, TILE_SIZE, squareToWorld, worldToSquare, type PaperPieceHandle, type PaperSceneHost } from './types';
 
 /** Prototype units: 1 square = 4. Every size below is in those units times K. */
@@ -224,7 +224,7 @@ const hardLine: typeof inked = (g, pts, w, _r, color, opts = {}) => {
 };
 const hardRect: typeof tornRect = (g, x, y, s, _r, color, alpha) => { g.save(); g.globalAlpha = alpha; g.fillStyle = color; g.fillRect(x, y, s, s); g.restore(); };
 /** Draw the flat ink of a mark set on the board sheet (canvas px; 1 square = pxPerTile). */
-export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, flipped: boolean, isPhone: boolean, outline = outlineLastMove(), drawn = false): void {
+export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, flipped: boolean, isPhone: boolean, outline = outlineLastMove(), drawn = false, clear = drawn && clearMarks()): void {
   const { pxPerTile, ppu: P, sheetPx, px } = sheetDims(isPhone);
   const r = rng(17), inkW = TUNE.inkW * P * (isPhone || drawn ? TUNE.phoneInk : 1); // drawn: at least two blocks thick on each board
   const at = (sq: number, lz = 0, lx = 0): Pt => { const p = squareToWorld(sq, flipped); return [px(p.x + lx), px(p.z + lz)]; };
@@ -237,6 +237,12 @@ export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, fli
     const [x, y] = corner(square), wash = lastMoveWash(square, opacity), s = 0.94 * pxPerTile;
     fill(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, s, r, wash.fill, wash.alpha);
     if (outline) { g.strokeStyle = INK; g.lineWidth = inkW; g.strokeRect(x + 0.06 * pxPerTile, y + 0.06 * pxPerTile, 0.88 * pxPerTile, 0.88 * pxPerTile); }
+    // One block thick, on whole pixels: a soft edge would mix with the amber and turn into another ink (inBlocks).
+    else if (clear) {
+      const w = Math.ceil(pxPerTile / 36), n = Math.round(0.94 * pxPerTile), a = Math.round(x + 0.03 * pxPerTile), b = Math.round(y + 0.03 * pxPerTile);
+      g.fillStyle = HARD;
+      g.fillRect(a, b, n, w); g.fillRect(a, b + n - w, n, w); g.fillRect(a, b, w, n); g.fillRect(a + n - w, b, w, n);
+    }
   }
   for (const square of marks.hits ?? []) {
     const [cx, cy] = at(square);
@@ -331,7 +337,7 @@ function bracketGeometry(): THREE.BufferGeometry {
       // the L opens toward the square's centre
       const L: Pt[] = [[0, 0], [a, 0], [a, w], [w, w], [w, a], [0, a]].map(([x, z]) => [ox - sx * x, oz - sz * z]);
       if (sx * sz < 0) L.reverse();
-      parts.push(flatShape(L, k > 1 ? 0.045 : 0.04, k > 1 ? WAX_DEEP : WAX, k > 1 ? 0.012 : 0.05));
+      parts.push(flatShape(L, k > 1 ? 0.045 : 0.04, k > 1 ? clearMarks() ? CREAM : WAX_DEEP : WAX, k > 1 ? 0.012 : 0.05));
     }
   }
   return merged(parts);

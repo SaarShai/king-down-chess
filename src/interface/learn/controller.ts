@@ -91,7 +91,6 @@ export const HINT_UNDO = 'Undo your move. Then ask for a hint.';
 /** Hints are parked (KD-2026-12-13-HINTS). Set true, or open a link with `hints=on`, to bring them back unchanged. */
 export const HINTS_ON = false;
 export function hintsOn(search: string): boolean { return HINTS_ON || new URLSearchParams(search).get('hints') === 'on'; }
-export const BOT_REPLIES = 'Bot replies. Your turn.';
 export const LINK_KEY = 'learn';
 /** The pause after a solve, so the board shows the win first. */
 export const SOLVED_PAUSE_MS = 900;
@@ -213,7 +212,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
 
   /**
    * Open puzzle `index` on a new board: its start position (also after a wrong move), or `game` after the Bot's
-   * reply. `line` goes to the live region when the board is ready: the goal, the wrong-move line or the reply.
+   * reply. `line` goes to the live region when the board is ready: the goal or the wrong-move line.
    * `direct`: open the puzzle also when it is locked: a `?learn=<n>` link (for proof pictures), and a retry or the
    * reply of the puzzle in play. The progress stays.
    */
@@ -229,7 +228,8 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     await host.play({ game: board, prompt, boss: { title: puzzle.title, tier: `Puzzle ${index + 1}`, portrait: vignetteSource(puzzle, false) } }, replaceRoute);
     if (closed) return;
     if (notice && line) host.notice(line);
-    else host.announce(line ?? goalLine(puzzle));
+    // The game page itself says your side, the goal and the Bot's reply: a second message would cut them off.
+    else if (!game && line) host.announce(line);
   }
 
   function hint() {
@@ -293,7 +293,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
       }
       if (verdict.kind === 'reply') {
         game.playLan(verdict.lans);
-        void open(index, { game, line: BOT_REPLIES, remainingTurns: verdict.remainingTurns, direct: true });
+        void open(index, { game, remainingTurns: verdict.remainingTurns, direct: true });
         return true;
       }
       solved(index, game);

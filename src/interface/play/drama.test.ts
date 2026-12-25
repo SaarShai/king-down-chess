@@ -19,7 +19,7 @@ import { DraftTurn, isDirect } from './turn';
 // The play page's real functions run here with the real event bus, game and draft. A name that a test does not give is
 // a soft stub: it takes any call and does nothing.
 const file = new URL('./main.ts', import.meta.url), source = readFileSync(file, 'utf8');
-const names = ['tap', 'bite', 'stage', 'afterStage', 'showSavedEdit', 'animate', 'skipBoard', 'undo', 'undoOrReplay', 'playReply', 'finish', 'reply', 'passTurn',
+const names = ['answerHold', 'aimed', 'tap', 'bite', 'stage', 'afterStage', 'showSavedEdit', 'animate', 'skipBoard', 'undo', 'undoOrReplay', 'playReply', 'finish', 'reply', 'passTurn',
   'showResult', 'concede', 'puzzleWin', 'endEntry', 'receiveOnline', 'sendOnline'];
 const program = parseSync(file.pathname, source).program.body;
 const functions = program.filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end));
@@ -85,6 +85,18 @@ function match(fen: string, { you = 0 as Color, rules = {} as Partial<Rules>, re
   return { at, game, move, turn, ...heard };
 }
 
+it('keeps the chosen piece while a slow press rests on its target, and reads any other piece', () => {
+  const { at, move } = match('4k3/3q3p/3p4/3A4/8/8/8/4K3 w - - 0 9', { known: { choice: [], saveBlocked: () => false, lockedLine: () => false } });
+  move('d5');
+  at.pressed = square('d7'); at.answerHold();
+  expect([at.selected, at.aimed(square('d7')), at.aimed(square('h7'))]).toEqual([square('d5'), true, false]);
+  move('d7');
+  expect(at.draft.steps[0].move.captures).toEqual([square('d7')]);
+  at.undo();
+  at.selected = square('d5'); at.pressed = square('h7'); at.answerHold();
+  expect([at.selected, at.inspected]).toEqual([null, square('h7')]);
+});
+
 it('selects the piece tapped while the Bot thinks, using only the new position', async () => {
   const { at, move, turn } = match('7k/8/8/8/6p1/8/P6P/K7 w - - 0 9', { replies: ['g4-g3'] });
   move('a2', 'a3');
@@ -97,6 +109,15 @@ it('selects the piece tapped while the Bot thinks, using only the new position',
   expect(at.draft.length).toBe(0);
   move('h4');
   expect(at.draft.canFinish).toBe(true);
+});
+
+it.each([[true, undefined], [false, 'true']])('shows the way of the reply with a still arrow only when nothing moves (motion %s)', async (moves, trace) => {
+  const screen = { dataset: {} as Record<string, string>, querySelector: () => null }, drawMarks = vi.fn(() => screen.dataset.traceReply);
+  const { move, turn } = match('7k/8/8/8/6p1/8/P6P/K7 w - - 0 9', { replies: ['g4-g3'], known: { screen, drawMarks, replyMotion: () => moves } });
+  move('a2', 'a3');
+  await turn();
+  expect(screen.dataset.traceReply).toBe(trace);
+  if (!moves) expect(drawMarks).toHaveLastReturnedWith('true');
 });
 
 it.each([
@@ -283,6 +304,21 @@ it('tells the other ends once: resignation, the clock, a solved puzzle and a dra
   expect(end(at => at.concede(true))).toEqual(['matchEnd loss timeout']);
   expect(end(at => at.puzzleWin(), quiet, { gauntletActive: true, gauntletPrompt: 'Win the Queen.' })).toEqual(['matchEnd win solved']);
   expect(end(at => at.showResult(), '7k/5Q2/8/8/8/8/8/K7 b - - 0 1')).toEqual(['matchEnd draw stalemate']);
+});
+
+it('starts a win with the result, not with the older reply of the Bot', () => {
+  for (const [play, said] of [[['a1-a2'], 'You win.'], [['a1-a2', 'h8-h7'], 'OLD REPLY. You win.']] as const) {
+    const announce = vi.fn(), { at } = match('7k/8/8/8/8/8/8/K7 w - - 0 1', { play: [...play], known: { announce, replyText: () => 'OLD REPLY.', spokenResult: () => 'You win.', fallen: () => false, resigned: null } });
+    at.showResult();
+    expect(announce).toHaveBeenLastCalledWith(said);
+  }
+});
+
+it('says the count of the Beast exercise after each capture', () => {
+  const announce = vi.fn(), { move } = match('7k/6b1/5n2/4p3/3S4/8/8/B5K1 w - - 0 1', { known: {
+    announce, stepLines: () => ['Another capture is optional.'], controls: { state: { textContent: '' } }, gauntletRun: { sealLine: () => ['Beast captures. 1 of 3.', 'Again, or End turn.'] } } });
+  move('d4', 'e5');
+  expect(announce.mock.lastCall![0]).toMatch(/^Beast captures\. 1 of 3\. Again, or End turn\./);
 });
 
 it('counts each finished full match once, and never a short battle', () => {

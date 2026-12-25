@@ -27,6 +27,20 @@ it('keeps exercise 3 in Learn, after exercise 2', () => {
   expect(press(2, 'learn')).toEqual({ battle: 0, home: 0, next: 1, opened: null });
 });
 
+it('says the goal of an exercise, and first the result of the one before it', async () => {
+  const open = outer.body.body.find((node: any) => node.type === 'FunctionDeclaration' && node.id.name === 'open');
+  const say = async (index: number, origin: 'play' | 'learn', miss = '') => {
+    const announce = vi.fn(), scope: any = { error: '', extra: undefined, closed: false, initial: 0, origin, screen: undefined, portrait: () => '',
+      round: { index, seal: { goal: ['Capture the Queen', 'Capture three pieces'][index] }, instruction: 'Tap it.' }, host: { play: async () => {}, announce } };
+    await runInNewContext(transformSync(file.pathname, source.slice(open.start, open.end)).code + `\nopen(${JSON.stringify(miss)});`, scope);
+    return announce.mock.lastCall![0];
+  };
+  expect(await say(0, 'play')).toBe('Capture the Queen. Tap it.');
+  expect(await say(1, 'play')).toBe('Queen captured. Next: Capture three pieces. Tap it.');
+  expect(await say(1, 'learn')).toBe('Capture three pieces. Tap it.');
+  expect(await say(1, 'play', 'Two is not enough.')).toBe('Two is not enough.');
+});
+
 it('names where Skip and the last button go', () => {
   expect(source).toContain("if (skip) { back.setAttribute('aria-label', 'Skip to the battle');");
   expect(source).toContain("next.replaceChildren(host.bot ? 'Fight the Shadow King' : 'Home', mark('next'))");

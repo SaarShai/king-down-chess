@@ -26,6 +26,9 @@ export const lastMoveInk = (opacity: number) => PLAIN.last + Math.round(opacity 
 
 /** Where the player asks for more contrast, an outline also names the last move's squares, so that they read without colour. */
 export const outlineLastMove = () => typeof matchMedia === 'function' && matchMedia('(prefers-contrast: more), (forced-colors: active)').matches;
+/** On trial, off: `?marks=clear` gives the drawn board's last move a thin dark line and its check corners a cream edge, for eyes that lose amber on light stone. */
+const trial = typeof location === 'object' && new URLSearchParams(location.search).get('marks') === 'clear';
+export const clearMarks = () => trial;
 /** The red ring on a square that a shot hit from a distance: its radius and line width, in squares. */
 export const HIT_RING = { color: '#c0261c', radius: .33, width: .075 } as const;
 

@@ -20,7 +20,6 @@ import { finishLine } from '../../puzzles/finish-line';
 import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
 import { copyText } from '../../clipboard';
-import { kingLabel } from '../play/texts';
 import { downloadBlob } from '../gauntlet/share';
 import { vignetteSource } from '../play/journey';
 import { ownerWords } from '../gauntlet/view-types';
@@ -294,9 +293,9 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         return true;
       }
       if (verdict.kind === 'reply') {
-        const side = game.pos.turn, rival = kingLabel(game.rules.kings[side]?.king, side);
+        // The game page says the reply and the new task when the board stands. A second message here would cut it off.
         game.playLan(verdict.lans);
-        void open(game, verdict.remainingTurns).then(() => { if (!closed) host.announce(`The ${rival} replies. Your turn.`); });
+        void open(game, verdict.remainingTurns);
         return true;
       }
       const index = state.puzzleIndex;

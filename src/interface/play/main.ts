@@ -52,7 +52,7 @@ import { guidePage, closeGuidePanel, warmGuide } from './guide-host';
 import { button, closeX, icon, confirmDialog, errorState, liveRegion, setButtonState, targetChoice } from '../ui/kit.js';
 import { turnControls } from '../ui/turn-controls';
 import type { Board, Move, Pace, Position } from '../board-api';
-import type { PreparePieceDrag } from '../../render/tap';
+import { hitTwice, type PreparePieceDrag } from '../../render/tap';
 import { Game, Engine } from '../../game';
 import { inApp } from '../../platform';
 import { gameJSON, readSave } from '../../screen/save';
@@ -73,6 +73,7 @@ import { POWER_NAME, POWER_TAG, cardName, coinState, usesAllowed } from '../../p
 import { cardPicture } from './card-picture';
 import { powerMark } from './power-mark';
 import { DraftTurn, isDirect, armKey } from './turn';
+import { taskLine, whereLine } from './spoken';
 import { Arrangement, ARRANGE_KEY } from './arrange';
 import { PLAIN, type PlainMarks } from '../../render/plain-marks';
 import { afterStrikeFrame } from '../../render/papercraft/vfx/FirstFrame';
@@ -1722,7 +1723,10 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     return (square = cell ? Number(cell.dataset.square) : undefined) => {
       if (square == null || !boardBox.contains(target)) return;
       const code = draft.position.board[square];
-      if (code) openGameGuide(cells[square], { kind: 'piece', type: typeOf(code) }, square);
+      // A slow press on a marked piece is the capture (or the use of the armed card), not a question about that piece:
+      // a hand that cannot be quick could never capture anything.
+      if (aimed(square)) { moveCursor(square); tap(square); }
+      else if (code) openGameGuide(cells[square], { kind: 'piece', type: typeOf(code) }, square);
       // An empty square has nothing to read: a slow press there is a move.
       else { moveCursor(square); tap(square); }
     };
@@ -1988,8 +1992,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   if (own === generation && !onlineActive && !ended) enteredAt = performance.now();
   if (own === generation && fault) focusFault();
   if (own === generation && announcement === entryAnnouncement && !notice && !fault) {
-    const context = arrangement ? [arrangeText.instruction, arrangement.error ?? arrangeText.legal, arrangeText.keys].join(' ') : thinking ? '' : draft.length ? stepLines().join(' ') : replySteps.length ? replyText() : fresh() ? text.firstMinute : last;
-    announce([openingWords(controls.state.textContent), context].filter(Boolean).join(' '));
+    const context = arrangement ? [arrangeText.instruction, arrangement.error ?? arrangeText.legal, arrangeText.keys].join(' ') : thinking ? '' : draft.length ? stepLines().join(' ') : replySteps.length ? replyText() : gauntletPrompt ? '' : fresh() ? text.firstMinute : last;
+    announce([openingWords(controls.state.textContent), context, gauntletPrompt && taskLine(player, gauntletPrompt)].filter(Boolean).join(' '));
   }
   // The computer moves first in a Dark game, and after Continue on its turn. Wait for the first board frame.
   if (own === generation && !onlineActive && !arrangement && !fault && !finished && game.pos.turn === cpu() && game.status === 'playing') void reply();
@@ -2212,10 +2216,15 @@ function refit() { if (screen.dataset.finale !== 'play') fitResult(); }
 /** The square of the present press, when it is not a legal target. */
 let pressed: number | null = null;
 /** A press became a hold: the piece is lifted and named now, as a tap would do. The Guide still opens on release. */
+/** The square is a target of the chosen piece, or of the armed power or card: a slow press there is the action itself. */
+function aimed(square: number) {
+  const chosen = draft.chain ? draft.previewMove!.from : selected;
+  return chosen != null ? draft.targets(chosen).includes(square) : !!draft.armed && draft.options(square).length > 0;
+}
 function answerHold() {
   const square = pressed, code = square == null ? 0 : draft?.position.board[square];
   if (square == null || !code || draft.length || draft.armed || draft.chain || choice.length || ended || thinking || playingAction || arrangement
-    || fault || saveBlocked() || lockedLine()) return;
+    || fault || saveBlocked() || lockedLine() || aimed(square)) return;
   selected = colorOf(code) === player ? square : null; inspected = square;
   shown = null; notice = ''; pulse('light');
   update(); warmGuide();
@@ -2268,6 +2277,9 @@ const preparePieceDrag: PreparePieceDrag = from => {
       if (to == null || !targets.includes(to)) preview?.back(cells[from].getBoundingClientRect()); else preview?.land();
       if (to != null && targets.includes(to)) { dropping = true; try { tap(to, false); } finally { dropping = false; } return; }
       selected = prior.selected; inspected = prior.inspected;
+      // Let go on its own square: the finger only slid, and it meant this piece. A piece that was chosen before stays chosen.
+      // It only chooses: a piece that is put back is never the target of the piece or card that waits.
+      if (to === from && prior.selected !== source && !draft.chain && !draft.armed) { selected = inspected = null; tap(from); return; }
       drawMarks();
     },
   };
@@ -2332,7 +2344,10 @@ function makeFinder() {
     },
   });
 }
+/** A finger that hits twice chose its piece once; it did not drop it again. */
+const hitAgain = hitTwice();
 function tap(square: number, deliberate = true) {
+  if (hitAgain(square)) return;
   const ownTurn = deliberate && !thinking && !ended && !playingAction;
   if (ended && gauntletPrompt) return;
   if (fault === 'art' || saveBlocked()) return; // a fault waits for recovery
@@ -2406,7 +2421,9 @@ function tap(square: number, deliberate = true) {
     update();
     if (reason && notice && notice !== text.noMoves && gameHelp?.showRefusal(reason, cells[square], helpAvoid())) { boardNotice = notice; update(); }
     const rule = enemy && !onlineActive ? enemyRule(game.context, pos, square, short) : short;
-    announce(`${nameOf(code)} ${sqName(square)}. ${[notice === text.noMoves ? `${text.blocked}. ${blockedReason(draft, square)}` : notice, rule].filter(Boolean).join(' ')}`);
+    // The marks on the board, in words: where the chosen piece can go. It comes before the rule, so that a second press can cut the rule off.
+    const where = selected === square ? whereLine(draft, square) : '';
+    announce(`${nameOf(code)} ${sqName(square)}. ${[notice === text.noMoves ? `${text.blocked}. ${blockedReason(draft, square)}` : notice, where, rule].filter(Boolean).join(' ')}`);
   } else refuseAt(refusalForTap(draft, source, square));
 }
 /** One capture of a Beast chain. */
@@ -2458,7 +2475,10 @@ function afterStage(before: Position, move: Move) {
       }
       const state = checking ? 'Check. End turn, or undo.' : controls.state.textContent;
       const reason = !onlineActive && controlReason(game.context, before, move);
-      announce([stepLines().at(-1), state, reason, hint].filter(Boolean).join(' '));
+      const more = draft.chain ? whereLine(draft, draft.previewMove!.from) : '';
+      // The Beast exercise needs three captures: its own count, not "another capture is optional".
+      const count = draft.chain && gauntletRun?.sealLine?.(draft, selected)?.join(' ');
+      announce([count || stepLines().at(-1), state, more, reason, hint].filter(Boolean).join(' '));
     };
     if (!onlineActive && action && boardHost.dataset.engine === 'papercraft' && !keyed && replyMotion() && pieceView !== 'symbols'
       && (move.captures.length || boardStyle === 'paper' && decreeOf(move))) {
@@ -2755,7 +2775,10 @@ async function reply() {
       if (game.status !== 'playing') { showResult(deadline); return; }
       // A tap during the search chooses a piece, never a move. The new draft supplies its legal targets.
       if (inspected != null && colorOf(game.pos.board[inspected]) === player) selected = inspected;
-      passTurn(false); update(); announce(`${replyText()} ${openingWords(game.inCheck ? text.check : text.ready)}`);
+      passTurn(false); update();
+      // With all animation off the Bot's piece only stands on a new square: the still arrow of Replay shows its way.
+      if (replySteps.length && !replyMotion()) { screen.dataset.traceReply = 'true'; drawMarks(); }
+      announce(`${replyText()} ${openingWords(game.inCheck ? text.check : text.ready)}`);
     };
     await played; if (own === generation) endReply?.();
   } catch {
@@ -3061,7 +3084,8 @@ function showResult(deadline = armResult()) {
   const show = () => {
     reading = 'result'; update();
     if (screen.dataset.finale) afterLayout(detail, focusResult); else focusResult();
-    announce(given ? spokenResult() : `${replyText()} ${spokenResult()}`);
+    // A win starts with the result. The last reply is older than the winning move.
+    announce(given || game.history.at(-1)?.pos.turn === player ? spokenResult() : `${replyText()} ${spokenResult()}`);
     if (gauntletActive) gauntletRun?.ended(status === 'checkmate' ? won ? 'win' : 'loss' : 'draw');
   };
   if (!fallen()) { deadline.stop(); cue('arrive'); pulse('light'); show(); return; }
@@ -3374,9 +3398,12 @@ function update() {
   // The finder sets its own inert state each update (piece-finder.ts); hiding only adds to it.
   if (finder && handHidden) finder.root.inert = true;
   // Undo and End turn hide as the tray turns (tray.css); a keyboard on them moves to the board, not to the page.
+  // It moves as the Bot starts to think: arrows on the button that says Waiting did nothing.
   const turnFocus = document.activeElement instanceof HTMLElement && document.activeElement.closest('.play-turn-buttons > *');
-  if (turnFocus && !turnFocus.matches('.play-book') && (screen.dataset.tray === 'hand' || screen.dataset.tray === 'wait' && turnFocus.matches('.play-step-back'))
-    && screen.matches(':not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop])')) focusBoard();
+  if (turnFocus && !turnFocus.matches('.play-book') && ['hand', 'wait'].includes(screen.dataset.tray ?? '')
+    && screen.matches(':not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop])')) {
+    focusBoard(); hitAgain(cursor); // the second hit of a double Enter on End turn does nothing on the board
+  }
   if (screen.dataset.finale === 'play' && reading === 'result') afterLayout(detail, fitResult);
   else fitResult();
   drawMarks();
@@ -4396,7 +4423,7 @@ function pressResource(res: Resource) {
   const owner = res.card == null ? ` ${res.side === cpu() ? readingText.computerPower : readingText.yourPower}${res.key ? '' : ', always on'}.` : '';
   const active = armedResource();
   const pending = active && active !== res ? ` ${active.name} is still armed.` : '';
-  const armed = active === res ? [armedCost(draft.armedMoves, game.rules), armedStep(draft.armedMoves, draft.now, selected, player)].filter(Boolean).join('. ') : '';
+  const armed = active === res ? [armedCost(draft.armedMoves, game.rules), armedStep(draft.armedMoves, draft.now, selected, player), whereLine(draft, selected)].filter(Boolean).join('. ') : '';
   announce(`${res.name}.${owner} ${short} ${notice || armed}${res.hint ? ` ${res.hint}` : ''}${pending}`.trim());
 }
 function applyPieceView() { screen?.toggleAttribute('data-symbols', pieceView === 'symbols'); board?.setSymbols(pieceView === 'symbols' ? symbolImage : undefined); setMotion(); }

@@ -89,6 +89,7 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
     findKing, stateMarks, drawCheckIn: (pos: Position) => checks.push(toFen(pos)), endResult: undefined, mateHold: undefined,
     setTimeout: (run: () => void, ms: number) => { timers.set(++ids, { run, at: clock + ms }); return ids; }, clearTimeout: (id: number) => timers.delete(id),
     AbortController, closeIn: () => ({ cancel: noop, finish: noop }), reducedMotion: () => false,
+    hitAgain: () => false, whereLine: () => '',
     refuse: (error: string) => { throw new Error(error); },
     cells: Array.from({ length: 64 }, (_, square) => {
       const classes = new Set<string>();

@@ -121,7 +121,8 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
       boss: { title, tier: 'Practice', portrait: portrait() } }, !!screen);
     if (closed) return;
     if (reply) host.replay();
-    if (!extra || miss) host.announce(prompt);
+    // The eye reads the goal in the title. The first exercise ends without a pause for the ear, so its result comes first here.
+    if (!extra || miss) host.announce(miss || `${origin === 'play' && round.index === 1 && !initial ? 'Queen captured. Next: ' : ''}${title}. ${prompt}`);
   }
   function won(reward: string) {
     const delay = afterWin(round.index, !!extra, origin === 'practice');
