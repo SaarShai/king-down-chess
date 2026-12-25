@@ -4,11 +4,6 @@
   & .match-replay::before { background: var(--px-beam); }
   /* On a phone the panel is as wide as the tray behind it: one beam from side to side. */
   @media (max-width: 599px) and (orientation: portrait) { & .match-replay { left: 0 !important; width: 100% !important; padding-inline: calc(6 * var(--u)); } }
-  /* On a phone on its side the panel covers the row of the rival whole: no slice of his name above it. */
-  @media (max-height: 500px) and (orientation: landscape) {
-    & .match-replay:not([data-watching]) { top: 8px !important; height: calc(100dvh - 16px) !important; }
-    & .match-replay::before { content: none; }
-  }
   /* On a wide page the tray keeps the brass corners, and this panel has a thin iron line. */
   @media (min-aspect-ratio: 5/4) and (min-height: 560px) { & .match-replay::before { border-image: url('./parts/slot.webp') 4 / calc(4 * var(--u)) repeat; background: none; } }
   & .match-replay-head { background: linear-gradient(#4a1f16 0 0) 50% 100% / 100% var(--u) no-repeat; }

@@ -145,6 +145,12 @@ it('shows one legal bite at a time, even with three captures in reach', () => {
   expect(choose(turn, 'd4').routes).toEqual([[sq('d4'), sq('e5'), sq('f6')]]);
 });
 
+it('points a chain that Control lends to a Knight at each capture in its order', () => {
+  const turn = position('7k/8/8/8/1pp5/1N6/8/K7 w - - 0 1');
+  const move = { from: sq('b3'), to: sq('b4'), captures: [sq('c4'), sq('b4')], power: 'control' } as never;
+  expect(turnGuides(turn.now, null, [], false, [], [{ before: turn.now, move }]).routes).toEqual([[sq('b3'), sq('c4'), sq('b4')]]);
+});
+
 it.each([['Freeze', 'freeze', 'enemy'], ['IceWall', 'ward', 'protect']] as const)('shows valid %s targets and the effect', (id, key, cue) => {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Frost', power: id }, null] });
   const draft = new DraftTurn(game);
