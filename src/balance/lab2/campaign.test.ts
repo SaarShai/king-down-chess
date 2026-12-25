@@ -6,6 +6,7 @@ import { afterAll, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => { process.env.KING_DOWN_RESULTS_DIR = `${process.env.TMPDIR ?? '/tmp'}/kingdown-lab-test-${process.pid}`; });
 
+import { POWERS_OCTOBER } from '../../rules/rules';
 import { canonical, digest, sourceId } from '../../sim/identity';
 import { checkHost, checkOriginalPlan, defaultsFor, registrationRoot, HOST, registeredDraw, scheduleRegistered, splitRegistered,
   validateCampaign, type Campaign, type Track } from './campaign';
@@ -106,7 +107,7 @@ it('matches every scheduled key and several draws from the independent campaign 
 
 it.each(['T1-02', 'T1-03'] as const)('checks the December %s plan without making it executable', track => {
   const current = staged(track);
-  const { beastChainMax, ...rules } = current.defaults.rules;
+  const { beastChainMax, ...kept } = current.defaults.rules, rules = { ...kept, ...POWERS_OCTOBER };
   expect(beastChainMax).toBe(3);
   const original = { ...current, defaults: { ...current.defaults, rules } };
   const before = canonical(original);
