@@ -5,6 +5,7 @@
 import { glide, older, pixel, poses, settleIn, still, unit, type Pose } from './play';
 import { watchCards } from './cards';
 import { watchKings } from './kings';
+import { foldCards } from './fold';
 import { past } from './past';
 import { watchScrolls } from './rolls';
 import { newMatch, plateLocks, plateSinks, verdict, yourTurn } from './turn';
@@ -25,7 +26,7 @@ if (typeof window !== 'undefined') for (const type of ['pointerdown', 'keydown',
 
 export function watchMatch(screen: HTMLElement): void {
   let tray = screen.dataset.tray, rows: string[] = [], height = 0, foot = 0;
-  let looking = screen.hasAttribute('data-looking'), plate = false;
+  let looking = screen.hasAttribute('data-looking'), folded = screen.hasAttribute('data-folded'), plate = false;
   const scrolls = watchScrolls(screen);
   if (!older()) { watchKings(screen); watchCards(screen); touched = screen; }
   const all = <T extends HTMLElement>(css: string) => [...screen.querySelectorAll<T>(css)];
@@ -52,7 +53,7 @@ export function watchMatch(screen: HTMLElement): void {
   /** The page of the turn comes out from under the beam. A second step folds it open, Undo folds it back. */
   function changePage() {
     const page = screen.querySelector<HTMLElement>('.play-detail .turn-page');
-    if (!page) { rows = []; height = foot = 0; delete screen.dataset.folded; return; }
+    if (!page) { rows = []; height = foot = 0; delete screen.dataset.pageShut; return; }
     const now = words(page), same = rows.length === now.length && rows.every((row, i) => row === now[i]);
     if (same) return;
     const before = rows.length, was = height, box = page.getBoundingClientRect(), wasFoot = foot;
@@ -61,10 +62,10 @@ export function watchMatch(screen: HTMLElement): void {
     const u = unit();
     if (!before) {
       // The piece lands first, and that shakes the page out. Its words are there already for a screen reader.
-      if (screen.querySelector('[data-walks]')) screen.dataset.folded = ''; else unfold(page);
+      if (screen.querySelector('[data-walks]')) screen.dataset.pageShut = ''; else unfold(page);
       return;
     }
-    if (screen.dataset.folded !== undefined) return;
+    if (screen.dataset.pageShut !== undefined) return;
     // The page grows or shrinks round its middle: start from where its foot was, so the paper does not jump.
     const gap = box.bottom - wasFoot, part = Math.abs(was - box.height);
     if (part < 2) { const last = page.lastElementChild; if (last) turnRow(last); return; }
@@ -83,8 +84,8 @@ export function watchMatch(screen: HTMLElement): void {
     else glide(page, 'page', [{ transform: 'perspective(900px) rotateX(-84deg)', opacity: .4 }, { transform: 'perspective(900px) rotateX(5deg)', opacity: 1, offset: .72 }, { transform: 'perspective(900px) rotateX(0)', opacity: 1 }]);
   }
   function landed() {
-    if (screen.dataset.folded === undefined) return;
-    delete screen.dataset.folded;
+    if (screen.dataset.pageShut === undefined) return;
+    delete screen.dataset.pageShut;
     const page = screen.querySelector<HTMLElement>('.play-detail .turn-page'); if (page && !still()) unfold(page);
   }
   const turnRow = (row: Element) => {
@@ -113,7 +114,7 @@ export function watchMatch(screen: HTMLElement): void {
     if (bust && pixel()) poses(bust, active ? [{ y: 3 }, { y: -1 }] : [{ y: -1 }, { y: 1 }]);
   }
 
-  new MutationObserver(records => {
+  const watch = new MutationObserver(records => {
     if (!screen.isConnected) return;
     const seen = new Set<string>();
     let page = false, rolls = false;
@@ -132,14 +133,16 @@ export function watchMatch(screen: HTMLElement): void {
       if (rolls || looked || seen.size || records.some(({ target }) => target === screen)) scrolls(looked);
     }
     looking = screen.hasAttribute('data-looking');
+    if (folded !== screen.hasAttribute('data-folded')) { folded = !folded; if (!older()) foldCards(screen, folded, () => watch.takeRecords()); }
     changePlate();
     if (screen.dataset.tray !== tray) { const from = tray; tray = screen.dataset.tray; changeTray(from, tray); }
     if (page) changePage();
     // The result stands behind the last blow (crown/ending.ts). It makes its entrance when that film gives the screen back.
     const result = ended && !older() && screen.dataset.finale !== 'play' && screen.querySelector<HTMLElement>('.play-detail > .play-result');
     if (result) { ended = false; verdict(screen, result); }
-  }).observe(screen, { subtree: true, childList: true, attributes: true, attributeOldValue: true,
-    attributeFilter: ['data-tray', 'data-words', 'data-looking', 'data-scroll-open', 'data-finale', 'data-active', 'data-check', 'data-not-now', 'data-walks'] });
+  });
+  watch.observe(screen, { subtree: true, childList: true, attributes: true, attributeOldValue: true,
+    attributeFilter: ['data-tray', 'data-words', 'data-looking', 'data-folded', 'data-scroll-open', 'data-finale', 'data-active', 'data-check', 'data-not-now', 'data-walks'] });
 }
 let keys = 0;
 
