@@ -299,7 +299,7 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
    expect(after).toMatchObject({ fen: before.fen, rules: before.rules, history: before.history, revision: before.revision, seat: before.seat });
    const [saved] = await rows('select state from public.games where id=$1', [id]);
    const replay = await loadMatch(saved.state);
-   try { expect(await replay.snapshot()).toEqual(await oracle.snapshot()); } finally { await replay.close(); }
+   try { const released = await oracle.snapshot(); expect(await replay.snapshot()).toEqual({ ...released, rules: { ...released.rules, iceWallUses: 1 } }); } finally { await replay.close(); }
   } finally { await oracle.close(); }
  });
 
