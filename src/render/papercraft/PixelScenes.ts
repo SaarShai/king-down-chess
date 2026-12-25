@@ -117,6 +117,11 @@ function flash(p: PixelPowers, at: Spot, ms: number, colour: string, look: Look,
     if (body.cardMesh.visible) ink.rim(body.frame, side, body.foot.w < 0, look, gone);
   }
 }
+/** Light on one square only: nobody else is meant. */
+function glow(p: PixelPowers, at: Spot, ms: number, colour: string, strong: number, far = 62): void {
+  const i = frameOf(GLOW, ms);
+  if (i >= 0) p.layers.floor(at).light(0, 6, far, far * .82, colour, strong * [1, .6, .3, .12][i]);
+}
 /** The stone round a power goes dark before the hit and gets its light back in three steps. The figures keep theirs.
  * It covers the whole canvas, so a slow device does without it. */
 function dusk(p: PixelPowers, at: Spot, c: Cast, colour: string, strong: number, from = 0): void {
@@ -150,13 +155,14 @@ function tongue(ink: PixelInk, near: [number, number][], x: number, y: number, d
   const long = Math.hypot(dx, dy) || 1, k = near.some(([a, b]) => (a * dx + b * dy) / long > .8) ? .5 : 1;
   ink.flame(x, y, dx * k, dy * k, wide, bend * k);
 }
-/** The hit of fire: it runs out over the stone in tongues of different length and draws back into its root. */
+/** The hit of fire: it runs out over the stone in tongues of different length and draws back into its root.
+ * It stays behind the figure in it, so that one sees who burns. */
 function blaze(p: PixelPowers, at: Spot, ms: number, far: number, few: boolean): void {
   if (ms < 0 || ms > 220) return;
   const near = crowd(p, at), n = few ? 7 : 11, open = ms < 40 ? .75 : ms < 100 ? 1 : 1 - ease((ms - 100) / 120);
   for (let i = 0; i < n; i++) {
     const turn = (i + .3 * (i % 3)) / n * Math.PI * 2, x = Math.cos(turn), y = Math.sin(turn), long = far * open * (.6 + .4 * (i * 7 % 5) / 4);
-    tongue(y > 0 ? p.layers.near(at, -2) : p.layers.near(at, 2), near, x * 12, 5 + y * 8, x * long, y * long * .68, 13 - i % 3 * 2, i % 2 ? 6 : -6);
+    tongue(p.layers.near(at, y > 0 ? -2 : -1), near, x * 12, 5 + y * 8, x * long, y * long * .68, 13 - i % 3 * 2, i % 2 ? 6 : -6);
   }
 }
 /** The hit of lightning or frost: forks run over the stone. Those of lightning jump. */
@@ -200,7 +206,11 @@ export function coverOn(p: PixelPowers, kind: CoverKind, body: Body, ms: number,
       // Holy Light falls from above on each friend of the king. Then the stone under them stays lit.
       const fall = free < 0 ? frameOf([[1, 60], [2, 200], [1, 60]], ms) : -1;
       stone.light(0, 1, fall > 0 ? 58 : 31, fall > 0 ? 42 : 21, '#ffc93c', (fall > 0 ? .35 + .25 * fall : .55) * (1 - Math.floor(m * 4) / 4));
-      play(stone, 'light-shaft', [[0, 60], [1, 200], [2, 60]], free < 0 ? ms : -1);
+      // A ray that is thin on high and as wide as the figure below, in steps.
+      if (fall > 0) for (const [part, colour] of [[1, '#f5b838'], [.72, '#ffe68c'], [.4, '#fffdeb']] as const) for (let i = 0; i < 9; i++) {
+        const w = Math.round((26 - i * 2.8) * part * (fall > 1 ? 1 : .5));
+        if (w > 1) stone.block(-(w >> 1), i * 12, w, 12, colour);
+      }
       if (fall > 1) p.dress(body, 'gold', 4);
     }
     // One quiet ring on the floor. It opens once, then it stands still.
@@ -281,11 +291,15 @@ const iceWall: Scene = {
   draw(c, p) {
     const at = p.square(c.from);
     if (c.t < 200) lie(p.layers.floor(at), 'freeze-floor', [[0, 60], [1, 60], [2, 80]], c.t - 20);
-    // A friend gets the wall, so nothing flies at it: the cold gathers round it, and the king who calls it turns to ice for a moment.
+    // A gift from the king: he turns to ice for a moment, and a few flakes go in a high bow to his friend. No lance: that is an attack.
     if (c.hand && c.hand !== c.me && c.t < 190) p.dress(c.hand, 'ice', c.t < 110 ? 0 : (c.t - 110) / 11);
-    if (c.hand !== c.me) stream({ ...c, hand: undefined }, p, at, 200, ICE, FROST);
+    const way = c.hand && c.hand !== c.me ? between(p, at, p.foot(c.hand)) : undefined;
+    if (way) for (let i = 0; i < 7; i++) {
+      const k = (c.t - 10 - i * 13) / 130, u = k * k * (3 - 2 * k);
+      if (k > 0 && k < 1) p.layers.air(at).stamp(i ? `fx-freeze-burst-0` : 'fx-freeze-burst-1', way.x * (1 - u) + 22 * Math.sin(Math.PI * u), mix(way.y + 44, 26, u) + 34 * Math.sin(Math.PI * u), i % 2 > 0, Math.min(6, i));
+    } else if (c.hand !== c.me) stream({ ...c, hand: undefined }, p, at, 200, ICE, FROST);
     // The blocks shoot out of the stone: cold light and splinters to all sides.
-    flash(p, at, c.t - 215, '#5fe0ff', 'ice', 115, .7);
+    glow(p, at, c.t - 250, '#5fe0ff', .9, 72);
     fling(p, at, c.t - 215, c.few ? 5 : 11, 120, 34, 'frost', 12);
   },
 };
@@ -299,7 +313,7 @@ const firewall: Scene = {
     if (!king) return;
     const at = p.under(king), ink = p.layers.floor(at);
     lie(ink, 'burn-scorch', [[0, 40], [1, 40], [2, 90], [3, 90], [4, 90], [5, 90]], c.t);
-    flash(p, at, c.t - 40, '#ff7a1a', 'fire', 130, .8);
+    glow(p, at, c.t - 40, '#ff7a1a', .85, 84);
     blaze(p, at, c.t - 40, 62, c.few);
     const side = c.king ? before(c, p) : [];
     for (const body of side) {
@@ -397,14 +411,14 @@ const flight: Scene = {
     puffs(p, from, c.t, 14, false);
     feathers(p, from, c.t - 60, c.few ? 2 : 4, 34);
     if (me && c.h < 220) {
-      // Great wings open on the back, beat three times in held steps, stand wide on the landing and fold.
-      const beat = c.h >= 0 ? 1 - .7 * ease((c.h - 90) / 90) : c.u > .9 ? 1 : [.95, .55, .2, .6][Math.floor(c.u * 13) % 4];
-      wings(p.layers.near(p.foot(me), -1), clamp(c.t / 90) * beat, 0, c.h > 130 ? (c.h - 130) / 11 : 0, 'feather', mix(.75, .35, beat), .78);
+      // Great wings open on the back and beat in held steps: high, level, low, level. They stand high on the landing and are gone.
+      const beat = c.h >= 0 || c.u > .9 ? 0 : [0, .55, 1.05, .5][Math.floor(c.u * 11) % 4];
+      wings(p.layers.near(p.foot(me), -1), clamp(c.t / 90), beat * 5, c.h > 90 ? (c.h - 90) / 14 : 0, 'feather', mix(.35, .6, beat), beat > .8 ? .62 : .7, 0, beat);
     }
     if (c.h < 0) return;
     // The wind of the landing runs out over the stone.
     const at = p.square(c.target);
-    flash(p, at, c.h, '#bfe6ff', 'silver', 105, .6);
+    glow(p, at, c.h, '#fff0cf', .45);
     puffs(p, at, c.h, 24);
     fling(p, at, c.h - 10, c.few ? 4 : 9, 105, 20, 'feather', 10);
     feathers(p, at, c.h, c.few ? 3 : 6, 44);
@@ -439,7 +453,7 @@ const leap: Scene = {
     play(p.layers.floor(from), 'step-crack', [[0, 40], [1, 260]], c.t, 0, 0, false, clamp((c.t - 160) / 17, 0, 8));
     if (c.h < 0) return;
     const at = p.square(c.target);
-    play(p.layers.floor(at), 'quake-crack', [[0, 30], [1, 40], [2, HOLD]], c.h, 0, -11, false, clamp((c.h - 260) / 24, 0, 8));
+    play(p.layers.floor(at), 'quake-crack', [[0, 30], [1, 40], [2, HOLD]], c.h, 0, 2, false, clamp((c.h - 260) / 24, 0, 8));
     puffs(p, at, c.h, 24);
     puffs(p, at, c.h - 40, 46, false);
     rubble(p, at, c.h, c.few ? 3 : 6, 1.3);
@@ -504,19 +518,22 @@ const skyLift: Scene = {
 const lend = (look: Look, ring: string, shape: boolean): Scene => ({
   life: 420, gap: .7, still: [150, -1],
   draw(c, p) {
-    const JOIN = shape ? 130 : 240, { me, lender } = c, end = squareToWorld(c.to, p.stage.scene.flipped);
+    const JOIN = shape ? 190 : 240, { me, lender } = c, end = squareToWorld(c.to, p.stage.scene.flipped);
     // The borrowed shape goes the way, also a little past its square. Then it stands there as itself again.
     if (me && c.t > 380 && Math.hypot(me.root.position.x - end.x, me.root.position.z - FOOT_OFFSET_Z - end.z) < .12 * TILE_SIZE) c.u = 1;
     if (lender) {
       const home = p.foot(lender), light = LOOKS[look][2], glow = c.t < 180 ? .7 : c.t < 260 ? .4 : 0;
       // One light on the two: this one lends, that one borrows.
       p.layers.floor(home).light(0, 6, 54, 44, light, glow);
-      if (me && c.h < 0) p.layers.floor(p.under(me)).light(0, 6, 54, 44, light, c.t < 180 ? .7 : .4);
+      if (me && c.h < 0 && !(c.victim && c.t > 330)) p.layers.floor(p.under(me)).light(0, 6, 54, 44, light, c.t < 180 ? .7 : .4);
       lie(p.layers.floor(home), ring, RING, c.t);
       if (c.t < 150 && Math.floor(c.t / 50) % 2 === 0) p.dress(lender, look);
       if (me && c.t > 40 && c.t < JOIN) {
-        const u = ease((c.t - 40) / (JOIN - 40)), way = between(p, home, p.foot(me));
-        p.layers.air(home).stamp(lender.frame, way.x * u, way.y * u + 12 * Math.sin(Math.PI * u), lender.foot.w < 0, 3, look);
+        const way = between(p, home, p.foot(me));
+        for (const [late, gone] of [[36, 5], [18, 3], [0, 0]]) {
+          const u = ease((c.t - 40 - late) / (JOIN - 40));
+          if (u > 0) p.layers.air(home).stamp(lender.frame, way.x * u, way.y * u + 12 * Math.sin(Math.PI * u), lender.foot.w < 0, gone, look);
+        }
       }
     }
     if (!me) return;
@@ -529,11 +546,11 @@ const lend = (look: Look, ring: string, shape: boolean): Scene => ({
     if (c.h < 0) return;
     const hit = p.square(c.target);
     if (c.victim) {
-      flash(p, hit, c.h, LOOKS[look][2], look, 120, .7);
+      if (c.h < 130) glow(p, hit, c.h, LOOKS[look][2], .8, 74);
       fling(p, hit, c.h - 30, c.few ? 4 : 8, 110, 30, look, 30);
     }
     burnUp(c, p, look);
-    lie(p.layers.floor(hit), ring, RING, c.h);
+    if (!c.victim) lie(p.layers.floor(hit), ring, RING, c.h);
     if (c.h < 60) p.dress(me, 'white'); else if (c.h < 130) p.dress(me, look);
   },
 });
@@ -554,14 +571,14 @@ const march: Scene = {
     if (live()) await step(mid, cast.to);
   },
   draw(c, p) {
-    const stomp = (at: Spot, ms: number) => {
+    const stomp = (at: Spot, ms: number, last: boolean) => {
       if (ms < 0) return;
       play(p.layers.floor(at), 'step-crack', [[0, 40], [1, 380]], ms, 0, 0, at.at.z > 0, clamp((ms - 220) / 25, 0, 8));
-      puffs(p, at, ms, 19);
-      fling(p, at, ms, c.few ? 3 : 6, 84, 22, 'stone', 6);
+      puffs(p, at, ms, last ? 27 : 19, last);
+      fling(p, at, ms, c.few ? 3 : last ? 10 : 4, last ? 104 : 60, last ? 34 : 14, 'stone', 6);
     };
-    for (const m of c.trail) if (!m.frame) stomp(p.spot(m.at.x, m.at.z), c.t - m.t);
-    if (c.h >= 0) { stomp(p.square(c.target), c.h); rubble(p, p.square(c.target), c.h, c.few ? 2 : 4, .8); }
+    for (const m of c.trail) if (!m.frame) stomp(p.spot(m.at.x, m.at.z), c.t - m.t, false);
+    if (c.h >= 0) { stomp(p.square(c.target), c.h, true); rubble(p, p.square(c.target), c.h, c.few ? 3 : 6, 1); }
   },
 };
 /** Motes of light go up round a figure. */
@@ -587,9 +604,7 @@ const mercy = (jump: boolean): Scene => ({
     if (c.h < 0) return;
     const at = p.square(c.target);
     burnUp(c, p, 'gold');
-    flash(p, at, c.h, '#ffc23a', 'gold', 120, .7);
-    const wide = frameOf([[26, 90], [14, 50], [6, 40]], c.h);
-    heaven(p.layers.floor(at), wide, c.h);
+    glow(p, at, c.h, '#ffc23a', .9, 74);
     lie(p.layers.floor(at), 'light-pool', RING, c.h);
     motes(p, at, c.h, c.few ? 4 : 8, 14);
   },
@@ -621,10 +636,10 @@ const darkSink: Scene = {
     const home = p.square(c.from), goal = p.square(c.target), me = c.me, ms = c.h >= 0 ? 560 + c.h : Math.min(c.t, 559);
     // The light leaves the square where he goes down, and comes back where he comes up.
     const dark = Math.sin(Math.PI * clamp(ms / 660));
-    p.layers.floor(home).light(0, 4, 78, 62, '#12062a', .75 * clamp(Math.sin(Math.PI * clamp(ms / 330)) * 1.4), 1);
-    p.layers.floor(goal).light(0, 4, 78, 62, '#12062a', .75 * clamp(Math.sin(Math.PI * clamp((ms - 200) / 460)) * 1.4) * dark, 1);
+    p.layers.floor(home).light(0, 4, 56, 44, '#12062a', .7 * clamp(Math.sin(Math.PI * clamp(ms / 330)) * 1.4), 1);
+    p.layers.floor(goal).light(0, 4, 56, 44, '#12062a', .7 * clamp(Math.sin(Math.PI * clamp((ms - 200) / 460)) * 1.4) * dark, 1);
     pool(p.layers.floor(home), 'dark-pool', c.over ? 200 : ms, 270);
-    pool(p.layers.floor(goal), 'dark-pool', ms - 200, 440);
+    pool(p.layers.floor(goal), 'dark-pool', ms - 110, 530);
     if (!me) return;
     if (c.h >= 0) { if (c.h < 80) p.dress(me, 'violet'); return; }
     p.mask(me);
@@ -632,11 +647,11 @@ const darkSink: Scene = {
     p.layers.near(p.foot(me)).stamp(me.frame, 0, 0, me.foot.w < 0, 0, ms > 30 ? 'violet' : undefined, sunk);
   },
 };
-/** Big wings: `open` 0 to 1, `wide` how far they reach to the sides, `low` how far they go down. */
-function wings(ink: PixelInk, open: number, low: number, gone: number, look: Look, wide = 1, size = 1, x = 0): void {
+/** Big wings: `open` 0 to 1, `wide` how far they reach to the sides, `low` how far they go down, `beat` the turn of a stroke. */
+function wings(ink: PixelInk, open: number, low: number, gone: number, look: Look, wide = 1, size = 1, x = 0, beat = 0): void {
   for (const side of [-1, 1]) for (let i = 7; i >= 0; i--) {
     // The long feathers stand high at the outer end, the short ones hang near the body.
-    const a = mix(1.45, mix(1.28, mix(.7, -.55, wide), i / 7), open), long = (92 - i * 6.5) * mix(.35, 1, open) * size, arm = 6 + (7 - i) * 3.4 * open * size;
+    const a = mix(1.45, mix(1.28, mix(.7, -.55, wide), i / 7), open) - beat, long = (92 - i * 6.5) * mix(.35, 1, open) * size, arm = 6 + (7 - i) * 3.4 * open * size;
     ink.blade(x + side * arm, 34 - low + (7 - i) * 2.4 * open * size, side * Math.cos(a) * long, Math.sin(a) * long, (i < 2 ? 7 : 6) * (.4 + .6 * size), look, side * -(6 + 5 * open) * size, gone);
   }
 }
@@ -730,8 +745,8 @@ const burn: Scene = {
       ball(0, Math.floor(c.t / 40) % 4);
       return;
     }
-    flash(p, at, c.h, '#ff7a1a', 'fire', 165, .85);
-    blaze(p, at, c.h, 88, c.few);
+    glow(p, at, c.h, '#ff7a1a', .95, 92);
+    blaze(p, at, c.h, 76, c.few);
     const near = crowd(p, at);
     // Tongues of fire lean out behind the pillar, each at its own beat.
     if (c.h > 30 && c.h < 330) for (let i = 0; i < 6; i++) {
@@ -740,8 +755,9 @@ const burn: Scene = {
     }
     burnUp(c, p, 'char');
     lie(p.layers.floor(at), 'burn-scorch', [[2, 90], [3, 200], [4, 120], [5, 110]], c.h, clamp((c.h - 430) / 11, 0, 8));
-    play(p.layers.near(at, 2), 'burn-column', COLUMN, c.h);
-    fling(p, at, c.h - 15, c.few ? 7 : 15, 165, 38, 'fire', 26);
+    // First one sees him white in the light, then the pillar closes over him. The sparks go up more than out.
+    play(p.layers.near(at, 2), 'burn-column', COLUMN, c.h - 60);
+    fling(p, at, c.h - 45, c.few ? 7 : 14, 92, 52, 'fire', 30);
   },
 };
 const sacrifice: Scene = {
@@ -758,12 +774,12 @@ const sacrifice: Scene = {
       if (c.t > 150 && Math.floor(c.t / 45) % 2) play(p.layers.near(at, 2), 'bolt', [[0, HOLD]], c.t, c.t < 220 ? -9 : 7, 24);
       return;
     }
-    flash(p, at, c.h, '#8fb4ff', 'silver', 170, .85);
+    flash(p, at, c.h, '#6f90f0', 'silver', 150, .62);
     // The lightning splits over the stone. The bolt stands behind the new piece, so that one sees at once who comes.
-    forks(p, at, c.h, 100, 'silver', 6);
-    if (c.h < 80) p.layers.near(at, -1).blade(0, 0, 0, top + 6, 22, 'silver');
+    forks(p, at, c.h, 74, 'silver', 6);
+    if (c.h < 110) for (const [x, w] of [[-9, 9], [8, 7], [0, 15]]) p.layers.near(at, -1).bolt(x, top, -x * .4, -top - 3, w, 'silver', 12);
     const bolt: Reel = [[1, 90], [2, 50], [1, 40], [0, 50]], back = p.layers.near(at, -1), i = frameOf(bolt, c.h);
-    if (i >= 0) { back.stamp(`fx-bolt-${i}`); back.chip(`fx-bolt-${i}`, 0, 0, cells[`fx-bolt-${i}`][2], 26, 0, 92, true); }
+    if (i >= 0) { back.stamp(`fx-bolt-${i}`); back.chip(`fx-bolt-${i}`, 0, 0, cells[`fx-bolt-${i}`][2], 30, 0, 90, true); }
     play(floor, 'step-crack', [[0, 40], [1, HOLD]], c.h, 0, 0, false, clamp((c.h - 260) / 24, 0, 8));
     fling(p, at, c.h - 20, c.few ? 6 : 13, 160, 40, 'silver', 30);
     if (now && c.h < 45) p.dress(now, 'white');
@@ -831,8 +847,8 @@ const salvation: Scene = {
     if (!c.few) floor.shade(0, 24, 96, '#141433', h < 40 ? .2 : h < 330 ? .4 : h < 390 ? .24 : h < 440 ? .1 : 0);
     // First a thread from the sky finds the square. Then heaven opens, and the lost piece comes up in it.
     // Its light stays on that one square: nobody else is saved.
-    const glow = h < UP ? .55 * ease(h / 120) : [.95, .6, .3, .12][frameOf(GLOW, h - UP)];
-    if (glow) floor.light(0, 6, 62, 50, '#ffc23a', glow);
+    if (h < UP) floor.light(0, 6, 62, 50, '#ffc23a', .55 * ease(h / 120));
+    else glow(p, at, h - UP, '#ffc23a', .95);
     const wide = frameOf([[6, 30], [24, 30], [56, 270], [34, 50], [20, 50]], h);
     heaven(floor, wide, h);
     pool(floor, 'light-pool', h + 30, 480);
