@@ -458,7 +458,7 @@ it('names a designed piece that gives check by its own name', () => {
 });
 
 describe('a tap on an enemy with a piece selected', () => {
-  function tapOn(fen: string, rules: object, selected: number, square: number) {
+  function tapOn(fen: string, rules: object, selected: number, square: number, armed?: string) {
     const game = new Game('RNBQKBNR', { ...DEFAULT_RULES, hands: [[], []], ...rules });
     game.load(game.context.fromFen(fen));
     const scope = {
@@ -472,6 +472,7 @@ describe('a tap on an enemy with a piece selected', () => {
       cue() {}, freezeArmed: () => false, update() {}, helpAvoid: () => [], enemyRule: (_c: unknown, _p: unknown, _s: number, short: string) => short,
       onlineActive: false, announce: vi.fn(), nameOf: () => 'Enemy',
     };
+    if (armed) scope.draft.arm(armed);
     bind(['tap'], scope);
     (scope as typeof scope & { tap(square: number): void }).tap(square);
     return scope;
@@ -499,4 +500,77 @@ describe('a tap on an enemy with a piece selected', () => {
     const page = tapOn('4r2k/n7/8/7n/8/8/R7/4K3 w - - 0 1', {}, parseSq('a2'), parseSq('a7'));
     expect(page.refuse).toHaveBeenCalledWith('Choose a move that keeps your king safe.', parseSq('a7'), expect.objectContaining({ code: 'in-check' }));
   });
+
+  it('keeps the chosen piece on a second press while a card is up, and drops it without a card', () => {
+    const hands = { ...POWERS_BALANCED, hands: [['Flight'], []] }, a1 = parseSq('a1'), fen = '4k3/8/8/8/8/8/8/R3K3 w - - 0 1';
+    expect(tapOn(fen, hands, a1, a1, 'flight').selected).toBe(a1);
+    expect(tapOn(fen, hands, a1, a1).selected).toBeNull();
+  });
+});
+
+it('puts the raised card down when another card is pressed, also a locked one', () => {
+  const noop = () => {}, game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['Flight', 'Salvation'], []] });
+  const draft = new DraftTurn(game);
+  const res = (key: string, card: number) => ({ name: key, key, side: 0, card, subject: { kind: 'card', id: key }, control: { dataset: {} }, short: '' });
+  const flight = res('flight', 0), salvation = res('salvation', 1);
+  const scope = {
+    draft, player: 0, cpu: () => 1, selected: null, inspected: null, shown: null as unknown, reading: 'normal', notice: '', gameHelp: null, arrangement: null, ended: false, onlineActive: false,
+    thinking: false, fault: null, resources: [], game, colorOf, isDirect, text, readingText, opponentLines: {}, saveBlocked: () => false, armedResource: () => draft.armed ? flight : null, refusalReason: reasons.refusalReason, cardCondition: () => 'Needs a lost piece.',
+    lockedLine: () => undefined, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', cancelLine: () => '',
+    skipBoard: noop, clearChoice: noop, update: noop, announce: vi.fn(), cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop,
+  };
+  bind(['pressResource', 'keepChosen'], scope);
+  const press = (scope as typeof scope & { pressResource(r: typeof flight): void }).pressResource;
+  press(flight); expect(draft.armed).toBe('flight');
+  press(salvation);
+  expect([draft.armed, scope.shown, scope.notice]).toEqual([null, salvation, 'Needs a lost piece.']);
+  expect(scope.announce).toHaveBeenLastCalledWith(expect.not.stringContaining('still armed'));
+});
+
+it('takes "No move now" away after two seconds, and leaves a newer line alone', () => {
+  const waits: [number, () => void][] = [];
+  const scope = { notice: '', boardNotice: '', freezeArmed: () => true, cue() {}, cells: [], update: vi.fn(), gameHelp: { showRefusal: () => false, close: vi.fn() }, announce() {}, later: (ms: number, run: () => void) => { waits.push([ms, run]); } };
+  bind(['refuse'], scope);
+  const refuse = (scope as typeof scope & { refuse(message: string): void }).refuse;
+  refuse('No move now'); expect([waits.length, waits[0][0], scope.notice]).toEqual([1, 2000, 'No move now']);
+  waits[0][1](); expect(scope.notice).toBe('');
+  refuse('No move now'); refuse('End turn or Undo'); expect(waits).toHaveLength(2);
+  waits[1][1](); expect(scope.notice).toBe('End turn or Undo');
+});
+
+it('names the squares of the old moment that the board shows', () => {
+  const cell = () => { const a = new Map([['aria-description', 'Possible result.']]); return { a, getAttribute: (k: string) => a.get(k) ?? null, setAttribute: (k: string, v: string) => { a.set(k, v); }, removeAttribute: (k: string) => { a.delete(k); } }; };
+  const cells = [cell(), cell()], scope = {
+    cells, screen: {}, matchScroll: (_screen: unknown, host: object) => host, scrollTurns: null, lookReady: null, recording: () => ({ frame: (step: number) => ({ position: { board: [step, 0] } }) }),
+    game: {}, gameHelp: null, pointNote: null, pulse() {}, board: { select() {}, setPosition() {}, mark() {} }, mergeMarks() {}, stateMarks() {}, resultMarks() {}, holes() {}, squareLabel: (pos: { board: number[] }, square: number) => `${square}: ${pos.board[square]}`,
+  };
+  bind(['makeScroll', 'nameSquares'], scope);
+  (scope as unknown as { makeScroll(): { show(step: number): void } }).makeScroll().show(7);
+  expect(cells.map(({ a }) => [a.get('aria-label'), a.has('aria-description')])).toEqual([['0: 7', false], ['1: 0', false]]);
+  // The match names its own squares again only when the board shows it.
+  expect(source).toMatch(/scroll\?\.update\(\);\n  if \(!scroll\?\.looking\) nameSquares\(pos\);/);
+});
+
+it('says "First turn free" only while the match goes on', () => {
+  const cap = { textContent: '' }, time = { textContent: '' };
+  const scope = { clock: { leftAt: () => 30000, eachTurn: false, lowMs: 5000, started: false, running: false }, clockNode: { dataset: {} as Record<string, string>, querySelector: (s: string) => s.endsWith('cap') ? cap : time }, clockFace: () => '30', gameHelp: null, ended: false, text };
+  bind(['paintClock'], scope);
+  const paint = (scope as typeof scope & { paintClock(): void }).paintClock;
+  paint(); expect([scope.clockNode.dataset.free, cap.textContent]).toEqual(['true', text.clockFree]);
+  scope.ended = true; paint(); expect([scope.clockNode.dataset.free, cap.textContent === text.clockFree]).toEqual(['false', false]);
+});
+
+it('draws the letter when the picture of a figure cannot load', () => {
+  const made = declarations.find(node => node.type === 'VariableDeclaration' && (node.declarations[0].id as { name?: string }).name === 'image')!;
+  const img = { src: '', alt: 'x', fail: undefined as (() => void) | undefined, addEventListener(_type: string, run: () => void) { this.fail = run; } };
+  const scope = { el: () => img, pieceArt: (id: string) => `/ui/pixel/${id}.webp`, nameOf: () => 'Pawn', kingFile: () => 'king', symbol: () => 'data:letter', typeOf, colorOf, K: 6, out: undefined as unknown };
+  runInNewContext(transformSync(file.pathname, source.slice(made.start, made.end).replace('const image =', 'out =')).code, scope);
+  (scope.out as (code: number, figure: boolean) => unknown)(1, true);
+  expect(img.src).toMatch(/^\/ui\/pixel\/pawn-/); img.fail!(); expect(img.src).toBe('data:letter');
+});
+
+it('says one sentence about Mercy in New game, in a match and in the Guide', () => {
+  const words = 'Only pawns can capture pieces beside your King.', read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  for (const path of ['./texts.ts', './setup-table.ts', './rival/draft.ts', '../clips/lesson.ts']) expect(read(path), path).toContain(words);
+  expect(read('./texts.ts')).toContain("Firewall: 'No enemy captures next turn. Tap your King.'");
 });

@@ -148,7 +148,7 @@ function armedReason(draft: DraftTurn, player: Color, source: number | null, squ
 
 /** Call before the tap changes the draft. A preview restriction is optional. */
 export function refusalReason(
-  { draft, player, inputLocked, previewBlocked, lockedLine }: { draft: DraftTurn; player: Color; inputLocked?: boolean; previewBlocked?: boolean; lockedLine?: string },
+  { draft, player, inputLocked, previewBlocked, lockedLine, finish = text.finish }: { draft: DraftTurn; player: Color; inputLocked?: boolean; previewBlocked?: boolean; lockedLine?: string; finish?: string },
   tap: HelpTap,
 ): Refusal | null {
   if (draft.game.status !== 'playing') return null;
@@ -178,7 +178,7 @@ export function refusalReason(
     return reason('no-moves');
   }
 
-  if (!draft.open && !draft.chain) return reason('no-moves');
+  if (!draft.open && !draft.chain) return reason('no-moves', draft.canFinish ? `${finish} or ${text.undo}` : undefined);
   const { square, source } = tap;
   const target = draft.position.board[square];
   const enemy = !!target && colorOf(target) !== player;

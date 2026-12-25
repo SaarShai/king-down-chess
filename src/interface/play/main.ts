@@ -451,7 +451,10 @@ const figure = (file: string) => {
   return picture;
 };
 const kingFile = (side: Color, rules: Pick<Rules, 'kings'> = game.context.rules) => `king-${(rules.kings[side]?.king ?? PLAIN_KINGS[side]).toLowerCase()}-${side ? 'b' : 'w'}`;
-const image = (code: number, figure = false) => { const img = el('img'); img.src = figure ? pieceArt(typeOf(code) === K ? kingFile(colorOf(code)) : `${nameOf(code).toLowerCase()}-${colorOf(code) ? 'b' : 'w'}`) : symbol(code); img.alt = ''; return img; };
+const image = (code: number, figure = false) => { const img = el('img'); img.src = figure ? pieceArt(typeOf(code) === K ? kingFile(colorOf(code)) : `${nameOf(code).toLowerCase()}-${colorOf(code) ? 'b' : 'w'}`) : symbol(code); img.alt = '';
+  // Without a connection the letter on its disc stands in: it needs no file.
+  if (figure) img.addEventListener('error', () => { img.src = symbol(code); }, { once: true });
+  return img; };
 const symbolImage = (code: number) => symbolImages.get(code & 31) ?? image(code);
 const symbolLoad = new AbortController();
 // A cancelled fetch during navigation must not start a fallback image in the departing page.
@@ -521,6 +524,8 @@ function refuse(message: string, square?: number, reason?: Refusal | null) {
   update();
   // The reader already names a blocked path. Leave the intervening pieces visible.
   if (reason && square != null && (reason.code !== 'path' || draft.length) && gameHelp?.showRefusal(reason, cells[square], helpAvoid())) { boardNotice = message; update(); }
+  // It asks for nothing, so it goes by itself. A line that says what to press stays until the next press.
+  if (message === 'No move now') later(2000, () => { if (notice === message) { notice = boardNotice = ''; gameHelp?.close(); update(); } });
   announce(message);
 }
 /** The choices that the person accepted: the stored setup and side choice, and the level of the saved game. */
@@ -2307,7 +2312,7 @@ function tap(square: number, deliberate = true) {
   if (source == null && inspected != null && !draft.length && !draft.armed && !ended && (!code || !enemy && square === inspected)) {
     inspected = null; update(); announce(text.choose); return;
   }
-  const reason = refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() }, { kind: 'board', square, source });
+  const reason = refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine(), finish: onlineActive ? text.send : text.finish }, { kind: 'board', square, source });
   const refuseAt = (fallback: string) => refuse(reason?.line ?? fallback, square, reason);
   if (!ended && !thinking && !draft.open && !draft.chain && !enemy) { refuseAt(text.staged); return; }
   if (ended || thinking) {
@@ -2336,7 +2341,7 @@ function tap(square: number, deliberate = true) {
   if (code) {
     inspected = square;
     if (own.length || colorOf(code) === player) {
-      selected = selected === square && (draft.length > 0 || square !== (trySpotlight?.square ?? gauntletRun?.lead)) ? null : square; if (selected == null) inspected = null; // a link scene keeps the piece it gave you
+      selected = !draft.armed && selected === square && (draft.length > 0 || square !== (trySpotlight?.square ?? gauntletRun?.lead)) ? null : square; if (selected == null) inspected = null; // a link scene keeps the piece it gave you
       const spoke = ownTurn && !enemy && !draft.armed && !draft.length && !draft.chain && arena.tap(square, typeOf(code));
       if (!spoke && selected != null && !freezeArmed()) cue('mark', { piece: typeOf(code), king: game.context.rules.kings[colorOf(code)]?.king ?? PLAIN_KINGS[colorOf(code)] });
       if (selected != null && !own.length) {
@@ -2853,12 +2858,12 @@ function paintClock() {
   gameHelp?.showTime(face, left <= clock.lowMs);
   if (!clockNode.dataset.gain) {
     const cap = clockNode.querySelector('.play-clock-cap')!;
-    const caption = !clock.started ? text.clockFree : clock.running ? 'Running' : text.clockPaused;
+    const caption = !clock.started && !ended ? text.clockFree : clock.running ? 'Running' : text.clockPaused;
     if (cap.textContent !== caption) cap.textContent = caption;
   }
   clockNode.dataset.low = String(left <= clock.lowMs);
   clockNode.dataset.running = String(clock.running);
-  clockNode.dataset.free = String(!clock.started);
+  clockNode.dataset.free = String(!clock.started && !ended);
   clockNode.dataset.over = String(ended && left <= 0);
   if (clock.eachTurn) lastSeconds(boardBox, cells, clock.running && left <= clock.lowMs);
 }
@@ -3227,13 +3232,13 @@ function update() {
   controls.element.inert = ended;
   // Keep the grid current without rewriting every square on the first frame of a capture.
   cells.forEach((cell, square) => {
-    const label = squareLabel(pos, square), pick = String(square === selected);
-    if (cell.getAttribute('aria-label') !== label) cell.setAttribute('aria-label', label);
+    const pick = String(square === selected);
     if (cell.getAttribute('aria-selected') !== pick) cell.setAttribute('aria-selected', pick);
   });
   screen.dataset.state = ended ? 'result' : thinking ? 'thinking' : choice.length ? 'choice' : draft.length ? 'draft' : 'ready';
   // The tray shows one thing: the hand while the player chooses, End turn while a move waits (oak/tray.css).
   scroll?.update();
+  if (!scroll?.looking) nameSquares(pos);
   screen.dataset.tray = thinking ? 'wait' : (draft.length || draft.chain) && !draft.armed ? 'seal' : 'hand';
   const watching = !!net && net.phase === 'their-move' && !ended && !fault;
   screen.toggleAttribute('data-watching', watching);
@@ -4030,6 +4035,13 @@ function holes(action?: Pick<Move, 'from' | 'to' | 'captures'>, at?: ArrayLike<n
   });
   for (const glass of pastVeil) glass.style.clipPath = `path(evenodd, "M0 0H${box.width}V${box.height}H0z${parts.join('')}")`;
 }
+/** The squares say what stands on the board that is shown: the match, or an old moment of it. */
+function nameSquares(pos: Position) {
+  cells.forEach((cell, square) => {
+    const label = squareLabel(pos, square);
+    if (cell.getAttribute('aria-label') !== label) cell.setAttribute('aria-label', label);
+  });
+}
 function makeScroll() {
   return matchScroll(screen, {
     turns: scrollTurns,
@@ -4041,6 +4053,7 @@ function makeScroll() {
       board!.select(null); board!.setPosition(position, game.context);
       board!.mark(mergeMarks(stateMarks(game.context, position), resultMarks(position, action ? [action] : [])));
       holes(action?.move, position.board);
+      nameSquares(position); cells.forEach(cell => cell.removeAttribute('aria-description'));
     },
     home: () => { if (board) { board.setPosition(ended ? game.pos : draft.position, game.context); drawMarks(); } },
     over: () => ended,
@@ -4338,6 +4351,8 @@ function pressResource(res: Resource) {
   // A power that only explains itself, or says why it cannot act now, closes with the press that opened it.
   if (shown === res && res.subject.kind === 'power' && (res.side === cpu() || !res.key || !!notice && draft.armed !== res.key)) { closeShown(res); return; }
   clearChoice();
+  // One card is up at most: another card of the hand, also a locked one, puts the first one down.
+  if (res.side === player && res.card != null && res.key && draft.armed && draft.armed !== res.key) { draft.armed = null; keepChosen(); }
   reading = 'normal'; shown = res;
   const reason = res.side === player && res.card != null && res.key ? refusalReason({ draft, player, inputLocked: thinking, lockedLine: lockedLine() },
     { kind: 'card', index: res.card, key: res.key }) : null;

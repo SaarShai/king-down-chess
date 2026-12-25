@@ -116,6 +116,9 @@ describe('Refused taps', () => {
     expect(refusalReason({ draft, player: 0 }, { kind: 'end' })?.code).toBe('no-moves');
     draft.stage(draft.at(sq('e1'), sq('e2'))[0]);
     expect(refusalReason({ draft, player: 0 }, { kind: 'end' })).toBeNull();
+    // A move waits: the line says what to press, in the words of the button.
+    expect(board(draft, 'e2')).toEqual({ code: 'no-moves', line: 'End turn or Undo' });
+    expect(refusalReason({ draft, player: 0, finish: text.send }, { kind: 'board', square: sq('a5'), source: null })?.line).toBe('Send turn or Undo');
   });
 
   it('names the first blocker on a refused line and keeps the other moves available', () => {
