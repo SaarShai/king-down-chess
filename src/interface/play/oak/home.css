@@ -229,7 +229,11 @@
     & .play-home:is([data-choice=own], [data-choice=other]) .home-duel { min-height: 164px; }
   }
   /* A phone has no room for two buttons beside the title, or over the right king: Sign in takes the other corner, and the title stays at its place. */
-  @media (max-width: 559px), (min-aspect-ratio: 112/100) and (max-height: 560px) { & .play-home .home-topbar .home-signin { position: absolute; left: 0; top: 0; } }
+  @media (max-width: 559px), (min-aspect-ratio: 112/100) and (max-height: 560px) {
+    & .play-home .home-topbar .home-signin { position: absolute; left: 0; top: 0; }
+    /* The page of a king has his name in this corner. */
+    & .play-home:is([data-choice=own], [data-choice=other]) .home-topbar .home-signin { visibility: hidden; }
+  }
   /* Where a door has its picture beside its word, the mark of Daily sits on the corner of the picture. */
   @media (max-height: 50.6875rem) and (max-aspect-ratio: 112/100), (max-width: 21.8125rem), (min-aspect-ratio: 112/100) and (max-height: 560px) {
     & .home-daily-btn > .table-icon { order: -2; }

@@ -66,8 +66,8 @@ export function personGame(view: View): PersonGame {
     : state === 'setup' ? setupWaits(view) === view.seat ? 'Open to start' : 'Getting the game ready'
     : offer === 'rematch' ? `${view.result?.winner == null ? 'Draw' : view.result.winner === view.seat ? 'You win' : 'You lose'}. Wants a rematch`
     : state === 'finished' ? view.result?.winner == null ? 'Draw' : view.result.winner === view.seat ? 'You win' : 'You lose'
-    : claim ? `Time is up · ${view.abort_open ? 'end the game' : 'claim the win'}`
-    : (mine ? 'Your turn' : late && view.action === 'ready' ? 'Time is up' : 'Their turn') + (offer === 'draw' ? ' · Draw offered' : '');
+    : claim ? `Time is up. ${view.abort_open ? 'End the game' : 'Claim the win'}`
+    : (mine ? 'Your turn' : late && view.action === 'ready' ? 'Time is up' : 'Their turn') + (offer === 'draw' ? '. Draw offered' : '');
   return { ...(offer && { offer }), id: view.game_id, name, avatar, mine, deadline: view.deadline_at, state, status, preview: game ? savedPreview(new DraftTurn(game), view.seat) : null, view };
 }
 export function homeInvite(invitation: InvitationRow, now = Date.now()): HomeInvite {

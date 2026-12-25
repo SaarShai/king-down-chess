@@ -3904,7 +3904,7 @@ function resultChallenge() {
   return control;
 }
 function resultNewGame() {
-  const newGameBtn = button(text.newGame, { onPress: () => openNewGame(newGameBtn, { fromResult: true }) });
+  const newGameBtn = button('New match', { onPress: () => openNewGame(newGameBtn, { fromResult: true }) });
   newGameBtn.classList.add('play-result-new');
   newGameBtn.setAttribute('aria-haspopup', 'dialog');
   return newGameBtn;
