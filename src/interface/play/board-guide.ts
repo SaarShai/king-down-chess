@@ -67,13 +67,14 @@ export function boardGuide(dialog: HTMLDialogElement, view: Index) {
       .map(node => node.getBoundingClientRect()).filter(r => r.width && r.top < bottom && r.bottom > top) : [];
     const right = Math.min(box.right, ...discs.map(r => r.left - 8));
     // In the tray, All topics and Done stand in the same band, so no button covers the names of the cards.
-    const room = bottom - (portrait && hand ? Math.max(top, hand.top) : top), band = cards !== undefined && room >= 96;
+    const start = cards !== undefined && portrait && hand ? Math.max(top, hand.top + 10) : top; // below the beam of the tray
+    const room = bottom - start, band = cards !== undefined && room >= 82; // one line and the buttons
     // A small phone has no room for both: the buttons take the place of the words, which a screen reader still has.
     const alone = cards !== undefined && !band && portrait && room >= 50;
     if (band || alone) place(actions, new DOMRect(box.x + (band ? 12 : 0), bottom - (band ? 54 : (room + 46) / 2), Math.max(0, right - box.x - (band ? 12 : 0)), 46));
     const end = band ? bottom - 58 : bottom;
-    place(caption, new DOMRect(box.x, top, Math.max(0, right - box.x), Math.max(0, end - top)));
-    caption.toggleAttribute('data-small', end - top < 68);
+    place(caption, new DOMRect(box.x, start, Math.max(0, right - box.x), Math.max(0, end - start)));
+    caption.toggleAttribute('data-small', end - start < 68);
     caption.toggleAttribute('data-spoken', alone);
     const types = ['piece'];
     for (const { key, target } of tools) {
