@@ -87,6 +87,7 @@ export function faults(c: Case): string[] {
   let game: Game;
   try { game = play(open(c), c.play ?? ''); } catch (error) { return [(error as Error).message]; }
   const legal = lans(game), all = new Set(legal);
+  if (game.status !== 'playing' && (c.legal || c.only)) out.push(`the game is over (${game.status}), so no move can be asked for`);
   if (!['legal', 'illegal', 'only', 'status', 'check', 'turn', 'board'].some(key => key in c)) out.push('the case asks nothing');
   for (const lan of words(c.legal)) if (!all.has(lan)) out.push(`${lan} must be legal`);
   for (const lan of words(c.illegal)) if (all.has(lan)) out.push(`${lan} must not be legal`);

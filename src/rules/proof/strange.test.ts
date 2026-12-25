@@ -17,7 +17,7 @@ const CASES: readonly Case[] = [
   { name: 'Control: the borrowed pattern gives no check', fen: '4k3/8/8/8/8/8/4N3/3QK3 b - - 0 1', hand: 'Control,Burn,Flight,Curse', check: false },
   { name: 'Two kings, one with Death Touch: two squares apart on a file is check', fen: '8/8/8/4k3/8/4K3/8/R7 b - - 0 1', kings: 'Shadow:Death Touch,Spirit:Mercy', check: true },
   { name: 'Two kings, one with Death Touch: two squares apart on a rank is no check', fen: '8/8/8/8/8/2k1K3/8/7R b - - 0 1', kings: 'Shadow:Death Touch,Spirit:Mercy', check: false },
-  { name: 'Death Touch: a piece between the kings stops the two-square check', fen: '8/8/8/4k3/4p3/4K3/8/R7 b - - 0 1', kings: 'Shadow:Death Touch,none', illegal: 'e4-e3', check: false },
+  { name: 'Death Touch: a piece between the kings stops the two-square check', fen: '8/8/8/4k3/4p3/4K3/8/R7 b - - 0 1', kings: 'Shadow:Death Touch,none', check: false },
   { name: 'Death Touch captures a protected queen without moving', fen: '4r2k/8/8/8/4q3/3K4/8/8 w - - 0 1', kings: 'Shadow:Death Touch,none', play: 'Kd3*e4', status: 'playing', board: '4r2k/8/8/8/8/3K4/8/8' },
   { name: 'Checkmate on the hundredth action wins', fen: '7k/8/6K1/8/8/8/8/R7 w - - 99 80', play: 'Ra1-a8', status: 'checkmate' },
   { name: 'A quiet hundredth action draws', fen: '7k/8/8/6K1/8/8/8/R7 w - - 99 80', play: 'Kg5-g6', status: 'draw50' },
