@@ -379,7 +379,6 @@
     text-shadow: 0 -1px 1px #000a; filter: none;
   }
   .play-game .online-actions .kd-button[data-kind=main], .play-game .online-actions[data-claim=win] .kd-button { border-image: var(--g-bar); color: #2c1a0a; text-shadow: 0 1px 0 #ffe79ab0; padding-inline: 26px; }
-  .home-invite-actions .kd-button:first-child { border-image: var(--g-bar); border-image-width: 0 12px; color: #2c1a0a; text-shadow: 0 1px 0 #ffe79ab0; }
   .play-game .online-actions .kd-button::before, .play-game .online-actions .kd-button::after { content: none; }
 
   /* Large text turns the difficulty row into a list and hides the sliding tab: the brass goes on the chosen row */
@@ -478,7 +477,7 @@
     .home-start :is(.home-side-new, .all-games), .home-game-list .kd-button, .home-strip-head .table-secondary, .menu-preferences summary, .kd-x, .setup-head .kd-icon-button, .kd-gauntlet-start .kd-button, .kd-gauntlet-primary,
     .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top :is(.fg-intro, .fg-back), .index-actions .kd-button, .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button, .play-game :is(.play-turn-buttons > .kd-button, .play-turn-slip .kd-button, .play-menu-button, .online-actions .kd-button, .play-result-actions .kd-button, .result-next > .kd-button, .crown-print), .kd-daily-task .play-menu-button,
     :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice, .people-plain))[data-press] { --press: 1; transition-duration: .05s; transition-timing-function: ease-out; }
-  :is(.home-quick .play-gold, .home-resume-cta, .guide-opening > .kd-button, .index-actions .kd-button:last-child, .kd-gauntlet-primary, .home-invite-actions .kd-button:first-child, .kd-button[data-kind=main]:not(.panel-card)) { --deep: 4px; --side: #6e420c; }
+  :is(.home-quick .play-gold, .home-resume-cta, .guide-opening > .kd-button, .index-actions .kd-button:last-child, .kd-gauntlet-primary, .kd-button[data-kind=main]:not(.panel-card)) { --deep: 4px; --side: #6e420c; }
   /* On Home the press lands on the button or the game card, and its gold face is the key. */
   :is(.home-quick[data-press] .play-gold, .home-card[data-press] .home-resume-cta) { --press: 1; filter: brightness(calc(1 - var(--press, 0) * .16)); transition-duration: .05s; transition-timing-function: ease-out; }
   &[data-motion=reduce] :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button, .guide-opening > .kd-button, .play-home .home-start .home-hero-new.table-secondary, .home-topbar .kd-button, .home-secondary-actions .kd-button,

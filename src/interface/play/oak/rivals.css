@@ -10,6 +10,11 @@
   & .setup-seat-copy { gap: 3px; }
   & .setup-seat-power { flex-wrap: nowrap; white-space: nowrap; }
 }
+/* The page of the door Friend: no row "Bot / Friend", so the kings take its place. */
+.setup-table[data-known][data-opponent=person] {
+  & .setup-mode { display: none; }
+  & .setup-body { grid-template-rows: minmax(min-content, 1fr) auto; }
+}
 /* Without powers a seat keeps the room of its power and names none, also in a friend match. */
 .setup-table .setup-seat-power[data-off] { visibility: hidden; }
 /* The longest text stands unseen in the same place, so a shorter one, or none, takes the same room at every text size. */

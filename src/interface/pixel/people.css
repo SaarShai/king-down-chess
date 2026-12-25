@@ -63,7 +63,6 @@
   /* Home with more than one game: each game on its own plank. */
   & :is(.home-strip-card, .home-game-list) { background: var(--px-oak); border: 0 solid transparent; outline: var(--u) solid var(--ink); outline-offset: calc(-1 * var(--u)); }
   & :is(.home-game-list .kd-button, .home-start .all-games) { background: var(--px-in-plate); border-image: var(--px-plate); }
-  & .home-invite-actions .kd-button:first-child { background: var(--px-in-bar); border-image: var(--px-bar); color: var(--p-dark); }
   @media (min-width: 360px) { & .home-game-list .home-invite-actions .kd-button:first-child { padding-inline: calc(8 * var(--u)); } }
   @media (max-width: 359px) { & .home-game-list .home-invite-actions .kd-button:first-child { padding-inline: calc(6 * var(--u)); } & .home-strip-card .home-state-line svg[data-ico=chevron] { margin-inline: calc(-1 * var(--u)) calc(-5 * var(--u)); } }
   & .home-game-list > li + li { border-block-start: var(--u) solid #5a2413; }

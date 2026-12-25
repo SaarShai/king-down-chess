@@ -7,7 +7,7 @@
  * .home-choice is the page of a plate or of the clock, with .home-done.
  */
 import './oak/home.css';
-import { button, choiceGroup, switchRow } from '../ui/kit.js';
+import { button, choiceGroup, icon, switchRow } from '../ui/kit.js';
 import { KINGS, type Color, type KingName, type PowerName } from '../../rules/engine';
 import { RELEASED_CARDS } from '../../content/cards';
 import { cardText, POWER_NAME, powerText, usesAllowed } from '../../powers-ui';
@@ -147,7 +147,7 @@ export function homeSetup(host: HomeSetupHost): HomeSetup {
       copy.dataset.buttonLabel = ''; node.setAttribute('aria-haspopup', 'true');
       node.setAttribute('aria-label', [own ? words.you : words.bot, powers ? `${name}, ${POWER_NAME[king!.power]}` : '', swap ? words.forCards : '', own ? '' : level].filter(Boolean).join(', '));
     }
-    node.replaceChildren(...powers && king ? [picture(powerMark(king.power, true), 'home-medal')] : [], copy);
+    node.replaceChildren(...powers && king ? [picture(powerMark(king.power, true), 'home-medal')] : [], copy, ...node instanceof HTMLButtonElement ? [icon('down')] : []);
     node.dataset.sig = JSON.stringify([powers, king, level, swap]);
     return node;
   }

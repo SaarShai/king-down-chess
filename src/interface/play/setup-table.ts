@@ -143,12 +143,15 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   const modes = choiceGroup(panelText.opponent, [{ value: 'computer', label: text.computer }, { value: 'person', label: 'Friend' }], opponent);
   modes.querySelector('legend')!.classList.add('kd-sr');
   modes.querySelectorAll('button').forEach((btn, i) => btn.prepend(mark(i ? 'duel' : 'bot')));
-  modes.addEventListener('kd-change', event => {
-    const { value } = (event as CustomEvent<{ value: typeof opponent }>).detail;
+  const versus = (value: typeof opponent) => {
     if (value === opponent) return;
     cancelPerson(); opponent = value; draft = pair(draft); draw();
-  });
+  };
+  modes.addEventListener('kd-change', event => versus((event as CustomEvent<{ value: typeof opponent }>).detail.value));
   mode.append(modes);
+  // The door Friend has said who the rival is: Home holds the match against the Bot.
+  const known = d.opponent === 'person' && !custom;
+  mode.hidden = known; table.toggleAttribute('data-known', known);
 
   head.append(button(d.backLabel ?? 'Back to Home', { icon: 'back', iconOnly: true, onPress: () => close() }), heading, summary);
   desk.append(match, swapRoom); controls.append(features, links); body.append(mode, desk, controls);
@@ -382,7 +385,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     const row = manual ? 'Same pieces for both' : `Same ${random}first row`;
     if (friend) summary.replaceChildren('Friend starts. 3 days per move.', el('br'), row);
     else summary.textContent = draft.setup !== 'pieces' ? row : manual ? 'Arrange your first row' : `Both sides get the same ${random}first row`;
-    heading.textContent = text.newGame;
+    heading.textContent = known && friend ? 'Play a friend' : text.newGame;
     // Two kings face to face: yours on the left, the rival on the right; press or swipe a king to change it (lead, 24 December).
     const meet = choice ? undefined : switched ? turnKings(match) ?? fadeKings() : faceOff(match);
     match.replaceChildren(seat(mine, true), el('span', 'setup-vs', 'VS'), seat((mine ^ 1) as Color, false));
@@ -853,7 +856,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
         d.remember({ ...pending, opponent: 'person', action });
         signingIn = true;
         // "Play the computer" in the sign-in recovery view: the Computer side of the switch, with Start game.
-        signInSheet(sheet, { ...host, playComputer: () => modes.querySelector<HTMLElement>('[role="radio"]')?.click() }, { kind: 'person' }, named);
+        signInSheet(sheet, { ...host, playComputer: () => versus('computer') }, { kind: 'person' }, named);
       }
     } catch { if (current()) status.textContent = onlineFailedLine(); }
     finally { if (current()) busy = false; }
