@@ -1686,6 +1686,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     resume() { scene.setPaused(false); scene.requestRender(); },
     setSymbols(next) {
       muster.finish?.();
+      if (busy) finish(); // a running capture would leave its new card on the board
       releasePose();
       symbols = next && symbolSet(next);
       scene.pixels = symbols ? undefined : pixels;
