@@ -22,9 +22,10 @@
     & .play-opponent-group > strong { position: absolute; left: var(--t-name-x); top: var(--t-name-y); width: var(--t-name-w); max-width: none; height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 1px; pointer-events: none; }
     & .play-opponent-group > strong > .play-opponent-name { width: auto; max-width: 100%; overflow: clip; overflow-clip-margin: 4px; text-overflow: ellipsis; white-space: nowrap; font-size: min(1.5rem, 24px); line-height: 1.1; } /* a box of fixed size: its words grow only as far as they fit */
     &[data-form=compact] .play-opponent-group > strong > .play-opponent-name { font-size: min(1.1rem, 18px); }
+    @media (max-width: 1100px) and (orientation: landscape) { &[data-form=wide] .play-opponent-group > strong > .play-opponent-name { font-size: min(1.1rem, 18px); } }
     &[data-form=compact] .play-opponent-group:has(> .play-power) > strong { left: calc(var(--t-name-x) + 48px); width: calc(var(--t-name-w) - 48px); }
     @media (max-width: 370px) { &[data-form=compact] .play-opponent-group:has(> .play-power) > strong > .play-opponent-name { font-size: min(1rem, 16px); } }
-    @media (max-width: 720px) and (orientation: landscape) { &[data-form=compact] .play-opponent-group > strong > .play-opponent-name { font-size: min(.9rem, 15px); text-overflow: clip; @media (max-width: 600px) { font: 700 min(.8rem, 12px)/1.1 var(--font-reading); } } }
+    @media (max-width: 720px) and (orientation: landscape) { &[data-form=compact] .play-opponent-group > strong > .play-opponent-name { font: 700 min(.9rem, 15px)/1.1 var(--font-reading); @media (max-width: 600px) { font-size: min(.8rem, 12px); } } }
     @media (max-width: 575px) { &[data-form=tall] .play-opponent-group > strong > .play-opponent-name { font-size: min(1.2rem, 20px); } }
     /* Name, power, cards and crown stand free of each other on a phone. */
     @media (max-width: 420px) { & .play-opponent-group .play-power-copy small { font-size: min(.95rem, 15px); } &[data-form=tall] .play-opponent-group:has(> .play-power) > strong > .play-opponent-name { font-size: min(1.125rem, 18px); } }
@@ -138,7 +139,9 @@
     &[data-words=whole] { & > .match-scroll { visibility: hidden; } & > .play-reader * { justify-content: center; text-align: center; margin-inline: auto; } }
     &:is([data-state=choice], [data-reading=result], [data-words=whole]) > .play-reader:not([data-floating=true]) { left: 8px; top: calc(var(--wood) + 14px); width: auto; right: 8px; bottom: 8px; height: auto; }
     &[data-reading=result] > .play-reader:not([data-floating=true]) { top: calc(var(--wood) + 8px); overflow: hidden; & .play-detail { height: 100%; overflow: hidden; } }
-    @media (min-width: 576px) { &[data-layout=portrait] .play-result { width: 100%; max-width: 480px; margin-inline: auto; &[data-fit~=seal] .play-result-seal { display: none; } } }
+    @media (min-width: 576px) { &[data-layout=portrait] .play-result { width: 100%; max-width: 480px; margin-inline: auto; &[data-fit~=seal] .play-result-seal { display: none; }
+      /* The crest of Paper is higher than the plate of Pixel: with the buttons below it, the last row fell off the page. On this broad wood they stand beside it. */
+      &[data-crowned] { max-width: 702px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: end; align-content: center; gap: 16px; } } }
   }
   .play-game[data-log][data-layout=wide] {
     /* The result, a choice and a warning need more wood than a match without cards has: it grows upward. */
