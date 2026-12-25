@@ -134,7 +134,7 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
   });
   const drop = (e: PointerEvent, ok: boolean) => { const was = down; down = undefined; live.held = undefined; if (!was?.moved) return; const spot = ok ? under(e)?.dataset.spot : undefined; if (spot && spot !== was.spot) press(spot); else if (still()) redraw(); };
   box.addEventListener('pointerup', e => drop(e, true)); box.addEventListener('pointercancel', e => drop(e, false));
-  box.addEventListener('click', e => { const spot = (e.target as HTMLElement).closest<HTMLElement>('[data-spot]')?.dataset.spot; if (spot && !(dragged && e.detail)) press(spot); dragged = false; });
+  box.addEventListener('click', e => { const spot = (e.target as HTMLElement).closest<HTMLElement>('[data-spot]')?.dataset.spot ?? 'tray'; if (!(dragged && e.detail)) press(spot); dragged = false; }); // the medal of a power that always works is no tool: a tap there shows the piece that moves
 
   starts();
   return {
