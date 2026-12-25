@@ -94,12 +94,12 @@ it('uses short lines from the copy table', () => {
   expect(powerLines.Flight).toBe('Move any piece but the king to an empty square in your half.');
   expect(powerLines.MirrorB).toBe('Copy another card in your hand; that card stays.');
   expect(Object.fromEntries(guideEntries('Pieces').map(entry => [entry.name, entry.short]))).toEqual({
-    Pawn: 'Move forward. Capture diagonally. Promote on the last rank.', Knight: 'Move two squares, then one across. Can jump over pieces.',
+    Pawn: 'Move forward. Capture diagonally. Promote on the last row.', Knight: 'Move two squares, then one across. Can jump over pieces.',
     Bishop: 'Move diagonally. Pieces block the path.', Rook: 'Move straight. Pieces block the path.',
     Queen: 'Move straight or diagonally. Pieces block it.', King: 'Move one safe square. Only a king can capture a Guard.',
     Archer: 'Step one square. Or stay and shoot over pieces: 2 straight, or 2 diagonally ahead.', Beast: 'Step one square, or capture next to it up to 3 times.',
-    Guard: 'Step one square, never capture. Only a king can capture it.', Maester: 'Step, capture or swap one square.',
-    Ogre: 'Step, capture, or push a neighbour (not a king) one square into empty space and follow.', Paladin: 'Moves like a Queen, even over allies. Never checks. Leaves after a non-pawn capture.',
+    Guard: 'Step one square, never capture. Only a king can capture it.', Maester: 'Step, capture or swap with yours.',
+    Ogre: 'Step or capture one square. Or push a piece (no king) one square away and follow.', Paladin: 'Moves like a Queen, over your pieces too. No check. Dies if it captures a non-pawn.',
   });
   const approved = {
     Freeze: 'Stop an enemy (not the king) for one turn. It still checks.', IceWall: 'Protect a piece, not the king; a push still works.',

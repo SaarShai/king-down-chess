@@ -13,10 +13,10 @@ import { markHintSeen, readHints, resetHints } from './hints';
 
 const context = new GameRules(POWERS_BALANCED);
 const pieceLimit: Record<number, RegExp> = {
-  [P]: /last rank/, [N]: /jump over pieces/, [B]: /block the path/, [R]: /block the path/, [Q]: /block it/,
+  [P]: /last row/, [N]: /jump over pieces/, [B]: /block the path/, [R]: /block the path/, [Q]: /block it/,
   [K]: /safe.*Only a king.*Guard/, [A]: /Step one square.*stay and shoot over pieces.*2 straight.*2 diagonally ahead/,
-  [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /Step, capture or swap one square/,
-  [O]: /push a neighbour \(not a king\) one square into empty space/, [L]: /even over allies.*Never checks.*Leaves after a non-pawn capture/,
+  [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /Step, capture or swap with yours/,
+  [O]: /push a piece \(no king\) one square away and follow/, [L]: /over your pieces too.*No check.*Dies if it captures a non-pawn/,
 };
 const resourceLimit: Record<string, RegExp> = {
   Freeze: /\(not the king\) for one turn\. It still checks/, IceWall: /not the king.*push still works/,

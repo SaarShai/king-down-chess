@@ -24,7 +24,7 @@ const piece = (type: PieceType, name: string, short: string) => {
   return { name, short, full: full + extra };
 };
 export const pieces: Record<number, { name: string; short: string; full: string }> = {
-  [P]: piece(P, 'Pawn', 'Move forward. Capture diagonally. Promote on the last rank.'),
+  [P]: piece(P, 'Pawn', 'Move forward. Capture diagonally. Promote on the last row.'),
   [N]: piece(N, 'Knight', 'Move two squares, then one across. Can jump over pieces.'),
   [B]: piece(B, 'Bishop', 'Move diagonally. Pieces block the path.'),
   [R]: piece(R, 'Rook', 'Move straight. Pieces block the path.'),
@@ -33,9 +33,9 @@ export const pieces: Record<number, { name: string; short: string; full: string 
   [A]: piece(A, 'Archer', 'Step one square. Or stay and shoot over pieces: 2 straight, or 2 diagonally ahead.'),
   [S]: piece(S, 'Beast', 'Step one square, or capture next to it up to 3 times.'),
   [G]: piece(G, 'Guard', 'Step one square, never capture. Only a king can capture it.'),
-  [M]: piece(M, 'Maester', 'Step, capture or swap one square.'),
-  [O]: piece(O, 'Ogre', 'Step, capture, or push a neighbour (not a king) one square into empty space and follow.'),
-  [L]: piece(L, 'Paladin', 'Moves like a Queen, even over allies. Never checks. Leaves after a non-pawn capture.'),
+  [M]: piece(M, 'Maester', 'Step, capture or swap with yours.'),
+  [O]: piece(O, 'Ogre', 'Step or capture one square. Or push a piece (no king) one square away and follow.'),
+  [L]: piece(L, 'Paladin', 'Moves like a Queen, over your pieces too. No check. Dies if it captures a non-pawn.'),
 };
 /** Short lines of the powers and cards, by engine ID. The Vault card shows as "Hop" (cardName). */
 export const powerLines: Partial<Record<CardName, string>> = {
