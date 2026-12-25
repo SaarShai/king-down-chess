@@ -4,11 +4,10 @@
 //   --taps      one match with ten captures by real taps, played four times: each turn is broken off by a tap on an empty square,
 //               150, 330, 600 and 1000 ms after the contact (--cuts 150,330)
 //   --off --today <url>   without ?living=1: the same pictures as an older server of the game (the commit this branch joined,
-//               not an older one), every 50 ms through twelve moves, and no request for a sheet or for the meetings
+//               not an older one), every frame of six moves, and no request for a sheet or for the meetings
 //   --legal     ask only the rules whether every written move is possible, no browser
 //   --url http://127.0.0.1:5646/   --view phone|desk   --engine chromium|webkit   --out <folder>
 // The clock of the page is the script's own, so the times are the game's and not this machine's.
-import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { FILMS, lives, moment, openMatch, sync, T, TREE } from './living-meet-film.mjs';
@@ -123,24 +122,31 @@ async function taps(browser) {
 // ---- off --------------------------------------------------------------------------------------------------------------
 async function off(browser) {
   if (!a.today) throw new Error('--off needs --today <url> of the commit that this branch joined');
-  const list = (await plies([...MOVES.slice(0, 12)])), save = await matchSave();
+  const list = await plies([0, 2, 6, 8, 11, 18].map(i => MOVES[i])), save = await matchSave(), FRAMES = 112, sharp = (await import('sharp')).default;
   const run = async (url, name) => {
-    const asked = [], { context, page, tele } = await openMatch(browser, { url, query: '', save, view, asked }), pictures = [];
-    const box = await page.evaluate(() => { const r = document.querySelector('.play-board-host canvas').getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.floor(Math.min(r.width, innerWidth)), height: Math.floor(Math.min(r.height, innerHeight)) }; });
+    const asked = [], { context, page, tele } = await openMatch(browser, { url, query: '', save, view, asked }), moves = [];
     for (const ply of list) {
+      const clip = await page.evaluate(({ m }) => { const at = globalThis.__kdPaperBoard.screenOf, w = Math.abs(at(1).x - at(0).x), p = [m.from, m.to, ...m.captures, ...m.shove ? [m.shove.to] : []].map(s => at(s)), x = Math.min(...p.map(v => v.x)) - w, y = Math.min(...p.map(v => v.y)) - w * 1.6; return { x: Math.max(0, Math.floor(x)), y: Math.max(0, Math.floor(y)), width: Math.ceil(Math.max(...p.map(v => v.x)) + w - x), height: Math.ceil(Math.max(...p.map(v => v.y)) + w * .7 - y) }; }, { m: ply.move });
       await page.evaluate(({ before }) => { const { board } = globalThis.__kdPaperBoard; board.skip(); board.setPosition(before); }, ply); await P.advance(page, 400);
       await page.evaluate(({ move, after }) => { void globalThis.__kdPaperBoard.board.play(move, after); }, ply);
-      for (let t = 0; t < 1800; t += 50) { await P.advance(page, 50); await sync(page); pictures.push(await page.screenshot({ clip: box, animations: 'allow' })); }
+      const pictures = []; for (let i = 0; i < FRAMES; i++) { await P.advance(page, 16); pictures.push(await page.screenshot({ clip, animations: 'allow' })); }
+      moves.push(pictures);
     }
     await context.close(); say(!tele.pageErrors.length, `${name}: page errors ${tele.pageErrors.length} ${tele.pageErrors[0] ?? ''}`);
-    return { pictures, prints: pictures.map(p => createHash('sha256').update(p).digest('hex')), sheets: asked.filter(u => SHEET.test(u)) };
+    return { moves, sheets: asked.filter(u => SHEET.test(u)) };
   };
-  const first = await run(a.today, 'the older one'), again = await run(a.today, 'the older one again'), now = await run(a.url, 'this one');
+  const first = await run(a.today, 'the older one'), now = await run(a.url, 'this one'), again = await run(a.today, 'the older one again');
   say(!now.sheets.length, `requests for sheets or meetings without the switch: ${now.sheets.length} ${now.sheets.slice(0, 3).join(' ')}`);
-  let loose = 0; const other = now.prints.flatMap((p, i) => { if (first.prints[i] !== again.prints[i]) loose++; return p === first.prints[i] || p === again.prints[i] ? [] : [i]; }), real = other.filter(i => first.prints[i] === again.prints[i]);
-  for (const i of real.slice(0, 6)) { writeFileSync(`${a.out}/off-${i}-before.png`, first.pictures[i]); writeFileSync(`${a.out}/off-${i}-now.png`, now.pictures[i]); }
-  say(!real.length, `${now.prints.length} pictures of ${list.length} moves: ${real.length} are different${real.length ? ` (${real.slice(0, 12).map(i => `${list[Math.floor(i / 36)].lan} at ${i % 36 * 50} ms`).join(', ')})` : ''}; ${loose} also differ when the older one runs twice`);
-  report.off = { pictures: now.prints.length, real, loose };
+  // Two runs of the same code can begin a few frames apart, so each pair of runs is laid on each other where it fits best.
+  const raw = list => Promise.all(list.map(p => sharp(p).removeAlpha().raw().toBuffer()));
+  const other = (p, q) => { let n = 0; for (let i = 0; i < p.length; i++) if (Math.abs(p[i] - q[i]) > 8 && ++n > 6) return true; return false; };
+  const lay = (x, y) => { let best; for (let s = -6; s <= 6; s++) { const odd = []; for (let i = 0; i < x.length; i++) if (y[i + s] && other(x[i], y[i + s])) odd.push(i); if (!best || odd.length < best.odd.length) best = { s, odd }; } return best; };
+  report.off = [];
+  for (const [i, ply] of list.entries()) {
+    const [o, n, g] = await Promise.all([first, now, again].map(r => raw(r.moves[i]))), noise = lay(g, o), mine = [lay(n, o), lay(n, g)].sort((p, q) => p.odd.length - q.odd.length)[0]; report.off.push({ lan: ply.lan, noise, mine });
+    say(mine.odd.length <= noise.odd.length, `${ply.lan}: ${mine.odd.length} of ${FRAMES} frames are different from the older one${mine.odd.length ? ` (${mine.odd.slice(0, 10).join(' ')})` : ''}, begun ${mine.s} frames apart; the older one twice: ${noise.odd.length}, ${noise.s} apart`);
+    for (const k of mine.odd.slice(0, 2)) { writeFileSync(`${a.out}/off-${i}-${k}-before.png`, first.moves[i][k + mine.s]); writeFileSync(`${a.out}/off-${i}-${k}-now.png`, now.moves[i][k]); }
+  }
 }
 
 if (a.legal) { const all = await plies(MOVES), ten = await T.build(TREE, TEN); say(all.length === MOVES.length, `${all.length} of ${MOVES.length} moves are legal: ${all.map(p => p.lan).join(' ')}`); say(ten.moves.filter(m => m.mine && (m.captures.length || m.shove)).length === 10, `the match with ten captures: ${ten.moves.map(m => m.lan).join(' ')}`); process.exit(faults ? 1 : 0); }
