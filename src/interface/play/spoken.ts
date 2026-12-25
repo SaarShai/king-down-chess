@@ -1,4 +1,4 @@
-import { sqName } from '../../rules/engine';
+import { sqName, type Color } from '../../rules/engine';
 import { isDirect, type DraftTurn } from './turn';
 
 /** The most squares that one sentence names. A Queen in the open would take half a minute to hear. */
@@ -26,3 +26,6 @@ export function whereLine(draft: DraftTurn, source: number | null): string {
   return [captures.length && `It can capture on ${list(captures)}.`, pushes.length && `It can push the piece on ${list(pushes)}.`,
     moves.length && `It can go to ${list(moves)}.`].filter(Boolean).join(' ');
 }
+
+/** What a puzzle asks and which side you have. On the screen both stand above the board; a screen reader meets them after 64 squares. */
+export const taskLine = (player: Color, prompt: string) => `You play ${player ? 'Black' : 'White'}. ${prompt}`;

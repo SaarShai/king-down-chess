@@ -8,7 +8,7 @@ import { LEARN_KEY, firstState, recordSolve, type LearnState } from '../../puzzl
 import { judgeTurn, puzzleGame, solutionTurns } from '../../puzzles/play';
 import { ownerWords } from '../gauntlet/view-types';
 import {
-  BOT_REPLIES, HINT_UNDO, LINK_KEY, SOLVED_PAUSE_MS, WRONG_MOVE, boardHint, goalLine, hintWords, hintsOn, learnLink, mountLearn,
+  HINT_UNDO, LINK_KEY, SOLVED_PAUSE_MS, WRONG_MOVE, boardHint, goalLine, hintWords, hintsOn, learnLink, mountLearn,
   type BoardHint, type LearnEnv, type LearnHost, type LearnScreens,
 } from './controller';
 import type { CheerView } from './screens';
@@ -340,7 +340,8 @@ describe('the run', () => {
     await flush();
     expect(game.history.map(x => x.lan)).toEqual(['R@g1!R', 'Kg8-h8']);
     expect(h.board()).toBe(game);
-    expect(h.said.at(-1)).toBe(BOT_REPLIES);
+    // The page says the reply itself; the controller sends nothing that would cut it off.
+    expect(h.said).toEqual([goalLine(CAMPAIGN[index].puzzle)]);
     // The second turn's goal counts down.
     expect(h.log.filter(l => l.startsWith('play '))).toEqual(['play Mate in 2. Two captured pieces can come back.', 'play Now mate in 1. Two captured pieces can come back.']);
     game.playLan(['!S:f6=B']);
