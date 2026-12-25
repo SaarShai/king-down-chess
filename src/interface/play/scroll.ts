@@ -25,6 +25,8 @@ export interface ScrollHost {
   replay(): (() => void) | undefined;
   over(): boolean;
   changed(): void;
+  /** What he says before his first move. */
+  opening?(): string | undefined;
   /** The place of Look back is free: no Undo, no Cancel, no Home and no notice stands there. */
   free?(): boolean;
 }
@@ -96,18 +98,18 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
     turn.words.split(/(?<=(?:captures|shoots) )(\w+)/).forEach((part, i) => words.append(i % 2 && !turn.own ? node('b', '', part) : part));
     if (turn.check) words.append(', ', node('b', '', turn.check));
     if (small && turn.why) words.append(' ', node('span', 'scroll-why', turn.why));
-    const count = words.textContent!.length; if (count > 28) words.dataset.long = count > 44 ? 'very' : '';
-    return [figure, words];
+    return [figure, fit(words)];
   }
+  function fit(words: HTMLElement) { const count = words.textContent!.length; if (count > 28) words.dataset.long = count > 44 ? 'very' : ''; return words; }
   /** Both lines, the marked row and the foot, for the moment that the board shows. */
   function label() {
-    const index = place(), seen = index < 0 ? [] : turns.slice(index), last = seen.find(turn => turn.own), theirs = seen.find(turn => !turn.own);
-    foe.replaceChildren(node('i', 'scroll-rod'), ...theirs ? line(theirs, 'play-figure') : [], node('i', 'scroll-rod')); foe.toggleAttribute('data-empty', !theirs);
+    const index = place(), seen = index < 0 ? [] : turns.slice(index), last = seen.find(turn => turn.own), theirs = seen.find(turn => !turn.own), opening = theirs ? undefined : host.opening?.();
+    foe.replaceChildren(node('i', 'scroll-rod'), ...theirs ? line(theirs, 'play-figure') : opening ? [fit(node('span', 'scroll-words', `“${opening}”`))] : [], node('i', 'scroll-rod')); foe.toggleAttribute('data-empty', !theirs && !opening);
     foe.toggleAttribute('data-new', !!theirs && theirs === seen[0]); root.toggleAttribute('data-new', !!last && last === seen[0]);
     mine.replaceChildren(...last ? line(last) : [node('span', 'scroll-none', 'No move yet')]); root.toggleAttribute('data-empty', !turns.length);
     toggle.disabled = !turns.length; foe.disabled = !turns.length || host.over();
     foe.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-expanded', String(open));
-    foe.setAttribute('aria-label', theirs ? `${said(theirs)}. All moves` : 'All moves');
+    foe.setAttribute('aria-label', theirs ? `${said(theirs)}. All moves` : opening ? `Your enemy says: “${opening}”` : 'All moves');
     toggle.setAttribute('aria-label', open ? 'Close the moves' : last ? `${said(last)}. All moves` : 'All moves');
     log.inert = !open; root.toggleAttribute('data-looking', at !== null);
     for (const button of rows) {

@@ -30,7 +30,7 @@ it('draws the next army after a game from a set position', () => {
 });
 it('says what is new in plain words, with the name of the king power in play', () => {
   const rules = (king: KingChoice) => nextStep('powers', next(king), { backRank: FIRST_DEAL }).game.rules;
-  expect(newsLine('powers', rules(MERCY), 0)).toEqual(['New: your King has Mercy.', 'A pawn sign: only pawns can capture that piece.']);
+  expect(newsLine('powers', rules(MERCY), 0)).toEqual(['New: your King has Mercy.', 'He walks two squares. Only pawns can capture pieces beside him.']);
   expect(newsLine('powers', rules(HOLY), 0)).toEqual(['New: your King has Holy Light.', 'A ring: nobody can capture that piece.']);
   expect(newsLine('powers', rules(HOLY), 1)[0]).toBe('New: your King has Darkness.');
   expect(newsLine('cards', rules(HOLY), 0)).toEqual(['New: you both have these cards.', 'Tap one to read it.']);
