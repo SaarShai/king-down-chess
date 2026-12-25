@@ -43,7 +43,7 @@ describe('Muse tools', () => {
     expect(made.error).toBe(false);
     expect(made.text).toMatch(/^New game against the computer\. You are White\. Your move\./);
     expect(made.data).toMatchObject({ against: 'computer', colour: 'white', your_turn: true, computer: [], level: 'beginner', link: `https://kingdown.test/g/${made.data.game_id}` });
-    expect(made.data.back_rank).toMatch(/^Back rank from a to h: /);
+    expect(made.data.back_rank).toMatch(/^Lineup from a to h: /);
     expect(toolTry).toHaveBeenCalledWith('alice', 'kingdown_create');
     // The same request ID gives the same game.
     expect((await call('kingdown_new_game', { request_id: 'game-0001', level: 'beginner' })).data.game_id).toBe(made.data.game_id);

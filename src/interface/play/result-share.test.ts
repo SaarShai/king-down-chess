@@ -16,7 +16,7 @@ describe('buildResultShareText', () => {
     expect(buildResultShareText(win)).toBe([
       'King Down · I won by checkmate in 24 moves (Focused).',
       'My king: Spirit · Mercy',
-      'My army: Guard, Ogre and Paladin, with classic pieces',
+      'My lineup: Guard, Ogre and Paladin, with classic pieces',
       'Star piece: Ogre',
       SHARE_TAGLINE,
       SHARE_URL,
@@ -26,7 +26,7 @@ describe('buildResultShareText', () => {
     const text = buildResultShareText(loss);
     expect(text.split('\n')[0]).toBe('King Down · I lost by checkmate in 31 moves (Fierce).');
     expect(text).not.toContain('My king');
-    expect(text).toContain('My army: Archer, Beast and Guard, with classic pieces');
+    expect(text).toContain('My lineup: Archer, Beast and Guard, with classic pieces');
   });
   it('resignations, draws and online games', () => {
     expect(resultLine({ outcome: 'win', ending: 'resign', turns: 12 })).toBe('I won in 12 moves. The enemy king gave up his crown.');

@@ -1016,7 +1016,7 @@ try {
     }
     const seatLine = async () => {
       assert.equal(await frame.locator('[data-seat-id="last-move"]').textContent(), '', 'N03: the arrangement has no engine letters');
-      assert(!await frame.locator('body').innerText().then(text => text.includes('Your back rank')), 'N03: the page has no back-rank text');
+      assert(!await frame.locator('body').innerText().then(text => text.includes('Your lineup')), 'N03: the page has no lineup text');
     };
     const swapped = (order, a, b) => { const row = [...order]; [row[a], row[b]] = [row[b], row[a]]; return row.join(''); };
     async function seatFits(state) {
@@ -1172,7 +1172,7 @@ try {
     await seatShow(fullRead);
     const boardLabel = await frame.locator('#board').getAttribute('aria-label');
     await frame.locator('#board').press('ArrowRight');
-    assert.equal(await frame.locator('#board').getAttribute('aria-label'), 'Your back rank, b1. Enter selects a piece.');
+    assert.equal(await frame.locator('#board').getAttribute('aria-label'), 'Your lineup, b1. Enter selects a piece.');
     await page.evaluate(() => { window.rejectNextGet = true; });
     await clickButton(page, frame.locator('#seat-ready:not(:disabled):not([aria-disabled="true"])')); await frame.locator('#retry').waitFor({ timeout: 5000 * STEP });
     assert.equal(await page.evaluate(() => window.harnessWidgetState.privateContent.pending.name),'kingdown_get','A failed start read stays pending');

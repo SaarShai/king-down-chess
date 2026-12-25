@@ -5,6 +5,17 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-25-LINEUP
+
+**25 December 2026 · Saar · Ship.** “let's call these "lineups" (the term "lineup") as the 'official' term for the first rank arrangement.”
+
+A lineup is the king and seven pieces on the first rank, in their order. Players read this word wherever the game means that set: a new match, a rematch, a friend's match, your own order and the shared picture.
+“First row” stays the word for the place on the board, as in “return a lost piece to your first row”. “Your whole army” stays for all your pieces, with the pawns.
+Saved games, links and code keep their names (`army`, `backRank`, `arrangement`), so old saves and links still open. Dated studies keep the words of their day. No rule changes.
+
+**Replaces:** army, back rank, first row, first rank sorting and starting arrangement as names for this set.
+[Rules with the new word](https://github.com/SaarShai/king-down-chess/blob/thousand/join-main/docs/RULES.md).
+
 ## KD-2026-12-25-NO-LIVES
 
 **25 December 2026 · Saar · Ship.** “i don't like players having "lives" for puzzles.”

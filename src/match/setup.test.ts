@@ -53,7 +53,7 @@ describe('game setup options', () => {
   it('allows classic only with fairy off, and arrangement only with fairy on', () => {
     expect(validate(opts({ classic: true }))).toMatch(/Classic/);
     expect(validate(opts({ fairy: false, arrangement: false, classic: true }))).toBeNull();
-    expect(validate(opts({ fairy: false, arrangement: true }))).toMatch(/Arrangement/);
+    expect(validate(opts({ fairy: false, arrangement: true }))).toMatch(/manual lineup/);
   });
   it('keeps at least 4 cards from the 21 of the deal list (spec Q20)', () => {
     expect(validate(opts({ cards: true }))).toBeNull();

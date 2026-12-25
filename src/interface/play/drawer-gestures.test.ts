@@ -432,7 +432,7 @@ it('the setup table names each seat, says which row both sides get, and says whe
   expect(root.querySelector('[data-focus="king"]')!.getAttribute('aria-label')).toBe('You (White). Change king');
   expect(root.querySelector('[data-focus="opponent"]')!.getAttribute('aria-label')).toBe('Frost King (Black). Change king');
   expect(root.querySelector('[data-focus="cards"]')!.getAttribute('aria-label')).toBe('Edit cards');
-  expect(summary.textContent).toBe('Same random first row');
+  expect(summary.textContent).toBe('Same random lineup');
   expect(change.children).toHaveLength(0);
   // Each sentence is its own span, so a narrow page breaks the line between them.
   const said = (line: MockNode) => line.children.map(part => part.textContent).join(' ');
@@ -447,7 +447,7 @@ it('the setup table names each seat, says which row both sides get, and says whe
   expect(both.back).toBe(FIRST_DEAL);
   const taught = await makePanel({ opponent: 'computer', next: both }), second = taught.root;
   taught.panel.open(new MockNode('button') as any);
-  expect(second.querySelector('.setup-summary')!.textContent).toBe('Same first row');
+  expect(second.querySelector('.setup-summary')!.textContent).toBe('Same lineup');
   expect(said(second.querySelector('.king-change')!)).toMatch(/^Neither king can use cards\. You are the .+ King and face the .+ King\.$/);
 });
 

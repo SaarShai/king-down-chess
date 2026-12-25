@@ -24,7 +24,7 @@ it('says in the sign-in line what other players see: the game name and the sign-
   expect(signInText.private).toBe('Other players never see your email.');
 });
 it('states the random pieces before the host makes a link', () => {
-  expect(personText.time).toBe('3 days per move. Both get the same army.');
+  expect(personText.time).toBe('3 days per move. Both get the same lineup.');
 });
 
 it('makes only ready names that the server accepts: adjective-picture-number in the handle format', () => {

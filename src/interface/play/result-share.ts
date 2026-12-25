@@ -96,7 +96,7 @@ export function buildResultShareText(s: ResultShareSummary): string {
   const lines = [`King Down · ${resultLine(s).replace(/\.$/, '')}${level}.`];
   const king = kingLine(s.king);
   if (king) lines.push(`My king: ${king}`);
-  lines.push(`My army: ${armyLine(s.army)}`);
+  lines.push(`My lineup: ${armyLine(s.army)}`);
   if (s.signature && isNew(s.signature)) lines.push(`Star piece: ${PIECE_NAME[s.signature]}`);
   lines.push(SHARE_TAGLINE, SHARE_URL);
   return lines.join('\n');
@@ -375,7 +375,7 @@ export function renderResultShareCard(summary: ResultShareSummary, ctx: CardCont
   const star = summary.signature && isNew(summary.signature) ? summary.signature : null;
   ctx.save();
   ctx.font = `700 15px ${fonts.title}`; ctx.fillStyle = T.ink3; ctx.textBaseline = 'alphabetic';
-  spaced(ctx, 'MY ARMY', left + 4, top + 300, 4);
+  spaced(ctx, 'MY LINEUP', left + 4, top + 300, 4);
   ctx.restore();
   const r = 33, gap = 86;
   army.forEach((t, i) => pieceToken(ctx, t, left + 38 + i * gap, top + 352, r, fonts, t === star));

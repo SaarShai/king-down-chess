@@ -78,7 +78,7 @@ function oldDraw(o: Options, rng: () => number): Draw {
 }
 const oldAdmissionKings = (o: Options): KingChoice[] => o.kingPowers ? Object.entries(KINGS).flatMap(([king, powers]) => powers.filter(power => !o.cards || OLD_ALWAYS_ON.includes(power)).map(power => ({ king: king as KingChoice['king'], power }))) : [];
 function oldArrangementError(row: string, army: string, admission: { bishopsOpposite: boolean; guardAdjacent: boolean }): string | null {
-  if ([...row].sort().join('') !== [...army].sort().join('')) return 'Use the same pieces as the army.';
+  if ([...row].sort().join('') !== [...army].sort().join('')) return 'Use the same pieces as the lineup.';
   const bishops = [...row].flatMap((p, i) => (p === 'B' ? [i] : []));
   if (admission.bishopsOpposite && bishops.length === 2 && (bishops[0] + bishops[1]) % 2 === 0) return 'Bishops must stand on opposite colours.';
   if (admission.guardAdjacent && row.includes('G') && Math.abs(row.indexOf('G') - row.indexOf('K')) !== 1) return 'The guard must stand next to the king.';

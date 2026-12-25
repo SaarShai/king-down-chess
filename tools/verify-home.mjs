@@ -31,7 +31,7 @@ try {
     assert.equal(await page.locator('#new-game-warn').isVisible(), true, 'New game keeps the existing warning');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#home-head').isVisible(), true, 'Cancel returns to Home');
-    assert.equal(await page.locator('#home-today').count(), 0, "Today's army is parked (docs/PARKED.md)");
+    assert.equal(await page.locator('#home-today').count(), 0, "Today's lineup is parked (docs/PARKED.md)");
     await context.close();
     const ended = await open(MATE);
     assert.equal(await ended.page.locator('#home-main .label').innerText(), 'Rematch');
@@ -49,7 +49,7 @@ try {
     assert.equal(await ended.page.locator('#back-to-game').isVisible(), true, 'Review opens the saved game');
     await ended.context.close();
     const rematch = await open({ ...MATE, black: 'ai' });
-    assert.equal(await rematch.page.locator('#home-detail').innerText(), 'Same army. You play Black.');
+    assert.equal(await rematch.page.locator('#home-detail').innerText(), 'Same lineup. You play Black.');
     await rematch.page.click('#home-main');
     await waitForUi(rematch.page, ui => ui.lan.length === 1, null, { timeout: 15000 });
     const next = await rematch.page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));

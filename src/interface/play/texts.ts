@@ -63,10 +63,10 @@ export function rematchLine(rematch: Rematch, seat: Color): string {
 export const text = {
   guide: 'Guide', signIn: 'Sign in', settings: 'Settings', settingsLabel: 'Settings',
   openingGoal: 'Checkmate their king to win.', goalHelp: 'Attack their king so no move can save it.',
-  newArmy: 'New army, same for both sides. Tap a piece to see its moves.',
+  newArmy: 'New lineup, same for both sides. Tap a piece to see its moves.',
   homeLabel: 'Home', backTo: (place: string) => `Back to ${place}`, kings: 'Kings', cards: 'Cards', rules: 'Rules',
   yourCards: 'Your cards', cardsLeft: (n: number) => `${n} ${n === 1 ? 'card' : 'cards'} left`, unlimited: 'Unlimited', yourGames: 'Your games', showAllGames: 'Show all games',
-  rematchHint: 'Select Rematch to play at the same level.', casual: 'Friendly', clever: 'Focused', club: 'Fierce', computerFailed: 'Bot cannot play. Open Menu and select Home.', title: 'King Down', intro: 'Chess with new pieces. Checkmate wins.', army: 'This game’s army', level: 'Bot level', playBot: 'Play against the Bot', pieces: 'Pieces', computer: 'Bot', you: 'You', menu: 'Menu', undo: 'Undo', replay: 'Replay', finish: 'End turn', send: 'Send turn', close: 'Close',
+  rematchHint: 'Select Rematch to play at the same level.', casual: 'Friendly', clever: 'Focused', club: 'Fierce', computerFailed: 'Bot cannot play. Open Menu and select Home.', title: 'King Down', intro: 'Chess with new pieces. Checkmate wins.', army: 'This game’s lineup', level: 'Bot level', playBot: 'Play against the Bot', pieces: 'Pieces', computer: 'Bot', you: 'You', menu: 'Menu', undo: 'Undo', replay: 'Replay', finish: 'End turn', send: 'Send turn', close: 'Close',
   setup: 'Game', withPowers: 'With powers', withCards: 'With cards', withBoth: 'With powers and cards',
   noPowers: 'Kings have no powers. Players have no cards.', powersNote: 'Each king has one power. Players have no cards.', cardsNote: 'Both players get the same four cards. Kings have no powers.', bothNote: 'Each king has an always-on power. Both players get the same four cards.',
   ready: 'Your turn.', first: 'Your turn. You move first.', firstMinute: 'Tap a piece to see how it moves.', draft: '', notFinal: '', check: 'Check. Your king is attacked.', thinking: 'Bot is thinking…', choose: 'Choose a piece, then a marked square.', staged: 'Your move is ready. Tap End turn, or Undo to change it.', continue: 'Capture again, or select End turn.', endChain: 'No more captures.', mustContinue: 'Capture again to keep your king safe.', noStep: 'No step to undo.', needMove: 'Complete a legal move first.', choiceFirst: 'Choose an action, or cancel.', wait: 'Bot is choosing its action.', sent: 'This turn is final. Bot now plays.', invalid: 'Select one of your pieces first.', final: 'The game is over.', cancel: 'Cancel', take: 'Capture', push: 'Push', promote: 'Promote to', coordinates: 'Coordinates', sound: 'Sound', on: 'On', motion: 'Motion speed', thinkPause: 'Pause before bot moves', normal: 'Normal', fast: 'Fast', off: 'Off', home: 'Back to home', resign: 'Resign', resignTitle: 'Resign this game?', resignCause: 'Bot wins.', resignStaged: 'Bot wins. Your unfinished move will be discarded.', keepPlaying: 'Keep playing', rematch: 'Play again', newGame: 'New game', result: 'Game result', win: 'You win. Checkmate.', loss: 'Bot wins. Checkmate.', resigned: 'Bot wins. You resign.', outOfTime: 'Bot wins. Out of time.', timePlayed: 'Time! Your turn ended.', clockLabel: 'Your clock', clockFree: 'Not started', clockPaused: 'Paused', stalemate: 'Draw. No move left, and no check.', draw50: 'Draw. Too long without a capture.', drawRepetition: 'Draw. The same position, three times.', drawMaterial: 'Draw. Neither side can checkmate.', noMoves: 'This piece has no legal action.', blocked: 'Blocked for now', kingSwap: 'Step, capture or swap one square. Or swap with your King along your first row.', undone: 'Last step removed.', loading: 'Loading the board.', loadFailed: 'The board cannot load. Reload the page.', last: 'Last action', steps: 'Turn steps', shortcuts: 'On the board, arrows move and Enter selects. Shift+Enter commits a staged turn. On the board and turn controls, Z undoes or replays and M toggles sound. Escape clears.', commitHint: 'Shift+Enter to end your turn.', sendHint: 'Shift+Enter to send your turn.', openBoard: 'Open board', small: 'This view is too small for the board.',
@@ -453,9 +453,9 @@ export const panelText = {
   more: 'More options', speed: 'Speed Play', speedOff: 'No clock.', eachTurn: 'Quick turns', wholeMatch: 'Whole match', tryPowers: 'Try king powers', tryAll: 'Try cards', inviteLink: 'Get invite link',
   opponent: 'Opponent', player: 'Player', options: 'Game options', pieces: 'Pieces', powers: 'With powers', cards: 'With cards',
   allPieces: 'All pieces', pool: 'Piece pool', poolLock: 'Keep at least 7 pieces in the pool.',
-  arrangement: 'Starting arrangement', random: 'Random', manual: 'Manual',
-  randomLine: 'The pieces on the first row start in a random order.',
-  manualLine: 'Arrange your pieces on the board before the first move.',
+  arrangement: 'Lineup order', random: 'Random', manual: 'Manual',
+  randomLine: 'The pieces on your first row start in a random order.',
+  manualLine: 'Arrange your lineup on the board before the first move.',
   yourKing: 'Your king', power: 'King power', unavailable: "With cards, this king's powers come as cards.",
   changedKing: (from: string, to: string, own: boolean) => `The ${from} cannot use cards. You ${own ? 'play as' : 'face'} the ${to}.`,
   changedKings: (own: string, bot: string) => `Neither king can use cards. You are the ${own} and face the ${bot}.`,
@@ -474,8 +474,8 @@ export const panelText = {
 } as const;
 /** The same board step for a solo game and each online seat (owner playtest 90). */
 export const arrangeText = {
-  title: 'Arrange your first row', instruction: 'Tap two pieces to swap.',
-  keys: 'Arrows move along your first row. Enter or Space picks and swaps.',
+  title: 'Arrange your lineup', instruction: 'Tap two pieces to swap.',
+  keys: 'Arrows move along your lineup. Enter or Space picks and swaps.',
   ready: 'Ready', confirming: 'Confirming your choice…', legal: 'Select Ready to start.', wait: 'Ready. Wait for the other player.',
-  choose: 'Choose a piece on your first row.', selected: 'Choose a second piece.',
+  choose: 'Choose a piece in your lineup.', selected: 'Choose a second piece.',
 };

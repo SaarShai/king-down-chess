@@ -37,7 +37,7 @@ export function benefitLine(option: DraftOption): string {
   if (option.subtitle) return ownerWords(option.subtitle);
   if (option.kind === 'piece' && option.oldPiece && option.newPiece) return `${pieceName(option.oldPiece)} becomes ${pieceName(option.newPiece)}.`;
   if (option.kind === 'king' && option.king) return `Your king becomes the ${kingLine(option.king)}.`;
-  if (option.kind === 'arrange') return 'A new order for your first row.';
+  if (option.kind === 'arrange') return 'A new order for your lineup.';
   return '';
 }
 

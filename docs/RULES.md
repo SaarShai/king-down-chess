@@ -24,11 +24,11 @@ Each king keeps the same score with either colour. Without king powers, the Bot 
 
 In Play a person, the friend you invite plays White and moves first. This applies when you invite by name, invite a previous opponent or send a link.
 
-Each side starts with eight pawns on its second rank. Draw seven pieces from the pool and add a king. Both sides get the same back rank. In manual setup each may arrange those pieces differently. The pool letters show the available copies, not a fixed layout. You can start with at most one Guard and one Beast.
+Each side starts with eight pawns on its second rank. Draw seven pieces from the pool and add a king. These eight pieces, in their order on the first rank, are the **lineup**. Both sides start with the same lineup. In manual setup, each may then put its own lineup in another order. The pool letters show the available copies, not a fixed layout. You can start with at most one Guard and one Beast.
 
-On the website, **Play** first gives a new player two exercises and a short battle from a set position. The battle counts in the score. The first full Bot match after it does not draw. It uses the back rank QRNAKBBS, which holds the Archer and the Beast that Home has just taught. The army waits until the player has made a turn with it: a match that is left before that does not count. Every later full match draws, and so does a game with a changed pool. A rematch keeps the army, swaps the colours and deals the cards again, with the Bot and with a friend. With king powers, each player in a Bot match also keeps their king; two friends choose again.
+On the website, **Play** first gives a new player two exercises and a short battle from a set position. The battle counts in the score. The first full Bot match after it does not draw. It uses the lineup QRNAKBBS, which holds the Archer and the Beast that Home has just taught. This lineup waits until the player has made a turn with it: a match that is left before that does not count. Every later full match draws, and so does a game with a changed pool. A rematch keeps the lineup, swaps the colours and deals the cards again, with the Bot and with a friend. With king powers, each player in a Bot match also keeps their king; two friends choose again.
 
-After a Bot game, the result offers a new player one new thing at a time. **Try king powers** starts the same match with king powers and no cards. After a finished match with powers, **Try cards** adds the four cards. Both keep the army just played, and start you as White against the Shadow King with Darkness. The first line of each new match says what is new, until your first turn ends. New Game keeps its own king choices and can switch on both at any time.
+After a Bot game, the result offers a new player one new thing at a time. **Try king powers** starts the same match with king powers and no cards. After a finished match with powers, **Try cards** adds the four cards. Both keep the lineup just played, and start you as White against the Shadow King with Darkness. The first line of each new match says what is new, until your first turn ends. New Game keeps its own king choices and can switch on both at any time.
 
 On a fresh New Game screen, **Add powers & cards** gives the pictured kings Mercy for White and Darkness for Black.
 The Friend preview keeps the host's Black king and leaves White to the invited player.
@@ -37,7 +37,7 @@ The Bot can match your king when you select that pairing.
 
 | Setting | Current game |
 | --- | --- |
-| Random army pool | QOLRRBBNNAAGMMS |
+| Random lineup pool | QOLRRBBNNAAGMMS |
 | New piece types | Archer, Paladin, Guard, Maester, Beast, Ogre |
 | Require two different new types when available | Play: yes; Match: no |
 | Guard starts next to its king | yes |

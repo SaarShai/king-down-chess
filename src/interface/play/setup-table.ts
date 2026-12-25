@@ -382,9 +382,9 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     table.dataset.setup = draft.setup;
     // The first Bot game deals a chosen row (first-deal.ts), so its line does not say random. A friend game always draws.
     const manual = draft.options.arrangement === 'manual', random = friend || draft.back !== FIRST_DEAL ? 'random ' : '';
-    const row = manual ? 'Same pieces for both' : `Same ${random}first row`;
+    const row = manual ? 'Same pieces for both' : `Same ${random}lineup`;
     if (friend) summary.replaceChildren('Your friend moves first. 3 days per move.', el('br'), row);
-    else summary.textContent = draft.setup !== 'pieces' ? row : manual ? 'Arrange your first row' : `Both sides get the same ${random}first row`;
+    else summary.textContent = draft.setup !== 'pieces' ? row : manual ? 'Arrange your lineup' : `Both sides get the same ${random}lineup`;
     heading.textContent = known && friend ? 'Play a friend' : text.newGame;
     // Two kings face to face: yours on the left, the rival on the right; press or swipe a king to change it (lead, 24 December).
     const meet = choice ? undefined : switched ? turnKings(match) ?? fadeKings() : faceOff(match);

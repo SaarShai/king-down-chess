@@ -24,7 +24,7 @@ export function homeState({ game, sides, level, linkSide, staged, result }: Home
   const finished = !staged && (game.status !== 'playing' || result !== '');
   const you = linkSide ?? (sides[0] === 'human' ? 0 : 1);
   // A rematch of a two-person game is against the computer, and the person plays Black (`rematchPlayers`).
-  const rematch = `Same army. You play ${you === 0 ? 'Black' : 'White'}.`;
+  const rematch = `Same lineup. You play ${you === 0 ? 'Black' : 'White'}.`;
   const oneDevice = linkSide == null && sides.every(s => s === 'human');
   const side = (staged ? last?.pos.turn ?? game.pos.turn : game.pos.turn) === 0 ? 'White' : 'Black';
   let detail: string;
@@ -53,5 +53,5 @@ export function shouldShowHome(params: URLSearchParams, gate: { hasSave: boolean
 export function todayDeal(day: Date, context: GameRules = new GameRules()) {
   const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   const words = day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
-  return { date, label: `Play today's army · ${words}`, army: context.randomBackRank(mulberry32(+date.replace(/-/g, ''))) };
+  return { date, label: `Play today's lineup · ${words}`, army: context.randomBackRank(mulberry32(+date.replace(/-/g, ''))) };
 }

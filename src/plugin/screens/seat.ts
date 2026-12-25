@@ -59,7 +59,7 @@ function ownBoard(view: View) {
   node.onkeydown = event => {
     const v = current(); if (!v || locked()) return;
     const delta = ({ ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[event.key];
-    if (delta) { event.preventDefault(); cursor = seatSquare(v.seat, Math.max(0, Math.min(7, (cursor % 8) + delta * (v.seat === 1 ? -1 : 1)))); board.setPreview(cursor); node.setAttribute('aria-label', `Your back rank, ${sqName(cursor)}. Enter selects a piece.`); }
+    if (delta) { event.preventDefault(); cursor = seatSquare(v.seat, Math.max(0, Math.min(7, (cursor % 8) + delta * (v.seat === 1 ? -1 : 1)))); board.setPreview(cursor); node.setAttribute('aria-label', `Your lineup, ${sqName(cursor)}. Enter selects a piece.`); }
     else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); tap(cursor); }
   };
   const layer = document.createElement('div'); layer.id = 'seat-veil-layer'; layer.className = 'board-layer';
@@ -110,7 +110,7 @@ function render() {
   if (choice.king) $<HTMLImageElement>('seat-king').querySelector('img')!.src = art(`ui/emblems/${choice.king.king.toLowerCase()}.webp`);
   const error = validateChoice(view.options, { army: view.draw!, hand: view.deal ?? [] }, choice, view.setup_admission);
   const piece = selected === null ? '' : NAMES[LETTERS.indexOf(choice.order[selected % 8])];
-  text('seat-context', ready ? 'Waiting for the other player.' : error ?? (selected === null ? needs.order ? 'Select one back-rank piece, then another, to swap them.' : 'Choose your king, then press Ready.' : `Select a marked piece to swap the ${piece} with it.`));
+  text('seat-context', ready ? 'Waiting for the other player.' : error ?? (selected === null ? needs.order ? 'Select two pieces in your lineup to swap them.' : 'Choose your king, then press Ready.' : `Select a marked piece to swap the ${piece} with it.`));
   text('seat-note', ready ? days === null ? '' : `${them} has ${days} ${days === 1 ? 'day' : 'days'} to choose.` : choice.order.includes('G') && needs.order ? 'The guard stays next to the king.' : '');
   text('last-move', '');
   const kings: [KingChoice | null, KingChoice | null] = [null,null]; kings[view.seat] = choice.king; const context = new GameRules({ kings }); board.setRules(context);

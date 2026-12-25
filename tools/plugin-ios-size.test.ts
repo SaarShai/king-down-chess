@@ -84,7 +84,7 @@ it.each([[393, 852, 102, 118, 380, 380], [320, 568, 63, 84, 215, 175], [320, 568
     await page.touchscreen.tap(setupBoard.x + 88 * setupBoard.width / 960, setupBoard.y + 936 * setupBoard.width / 960);
     expect(await frame.locator('html').evaluate(() => (window as any).setupTouchGuard), 'A setup piece keeps its touch drag guard').toBe(true);
     await frame.locator('#seat-shuffle').click();
-    expect(await frame.locator('#seat-context').textContent()).toBe('Select one back-rank piece, then another, to swap them.');
+    expect(await frame.locator('#seat-context').textContent()).toBe('Select two pieces in your lineup to swap them.');
     expect(await frame.locator('#seat-note').textContent()).toBe('The guard stays next to the king.');
     const canvasWidth = () => frame.locator('#board canvas').evaluate(e => e.getBoundingClientRect().width);
     const textFits = () => frame.locator(':is(#context-text, [data-seat-id="context-text"]):visible').evaluate(async e => {
@@ -601,7 +601,7 @@ it('keeps a usable board, seat and move at 200% zoom (197 CSS px, insets 51/59)'
       await expect.poll(() => canvasWidth(frame), { message: all ? 'all-features seat' : 'seat' }).toBeGreaterThanOrEqual(192);
       if (!all) {
         await frame.locator('#seat-shuffle').click();
-        await frame.locator('#seat-context').filter({ hasText: 'Select one back-rank piece' }).waitFor();
+        await frame.locator('#seat-context').filter({ hasText: 'Select two pieces' }).waitFor();
         await waitForBoardPaint(frame);
         await expect.poll(() => canvasWidth(frame), { message: 'seat after Shuffle' }).toBeGreaterThanOrEqual(192);
       }

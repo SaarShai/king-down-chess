@@ -196,11 +196,11 @@ export function newGameDialog(start: (s: Setup) => void, preset: () => Partial<R
       if (line.textContent !== text) line.textContent = text; // a live region: say only a change
     }
     for (const r of radios('army')) r.checked = r.value === draft.army;
-    $('side-army-label').textContent = 'Army';
-    const name = { random: 'Random army', classic: 'Chess' }[draft.army];
+    $('side-army-label').textContent = 'Lineup';
+    const name = { random: 'Random lineup', classic: 'Chess' }[draft.army];
     $('side-army-value').textContent = name;
     $('new-game-summary').replaceChildren(...[name, ...draft.picks.map((p, c) => `${SIDE[c]}: ${powersOn(draft) && p.power ? POWER_NAME[p.power] : 'No power'}.`)].map(text => { const row = document.createElement('span'); row.textContent = text; return row; }));
-    $('army-line').textContent = { random: 'A new army for each game.', classic: 'The chess starting army.' }[draft.army];
+    $('army-line').textContent = { random: 'A new lineup for each game.', classic: 'The chess lineup.' }[draft.army];
     const context = new GameRules({ ...(powersOn(draft) ? POWERS_BALANCED : {}), ...preset(), kings: kingsOf(draft) });
     const code = draft.army === 'classic' ? CLASSIC_CHESS : [...new Set(POOL)].join('');
     $('army-strip').innerHTML = [...code].map(p => {

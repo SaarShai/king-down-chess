@@ -16,9 +16,9 @@ export function ranks(game: Game) {
   row.className = 'first-chain first-army';
   row.setAttribute('role', 'img');
   const order = backRank(game);
-  row.setAttribute('aria-label', 'Your army, from left to right. ' + order.map(p => p.name).join(', '));
+  row.setAttribute('aria-label', 'Your lineup, from left to right. ' + order.map(p => p.name).join(', '));
   const label = document.createElement('strong');
-  label.textContent = 'Your army';
+  label.textContent = 'Your lineup';
   row.append(label);
   for (const { file, familiar } of order) {
     const slot = document.createElement('div'), figure = document.createElement('img');

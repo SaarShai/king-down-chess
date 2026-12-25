@@ -49,14 +49,14 @@ it('offers Rematch and review after the game ends', () => {
   const game = new Game('RNBQKBNR');
   game.playLan(['f2-f3', 'e7-e5', 'g2-g4', 'Qd8-h4']);
   expect(state(game, { result: 'Black wins by checkmate' })).toMatchObject({
-    action: 'Rematch', detail: 'Same army. You play Black.', progress: 'Finished', review: true, result: 'Black wins by checkmate',
+    action: 'Rematch', detail: 'Same lineup. You play Black.', progress: 'Finished', review: true, result: 'Black wins by checkmate',
   });
   // Pass-and-play is parked: the rematch of a two-person game is against the computer, with the person as Black.
-  expect(state(game, { sides: ['human', 'human'], result: 'Black wins by checkmate' }).detail).toBe('Same army. You play Black.');
+  expect(state(game, { sides: ['human', 'human'], result: 'Black wins by checkmate' }).detail).toBe('Same lineup. You play Black.');
   const live = new Game('RNBQKBNR');
   live.playLan(['e2-e4']);
   expect(state(live, { sides: ['ai', 'human'], result: 'Black resigns — White wins' })).toMatchObject({
-    action: 'Rematch', detail: 'Same army. You play White.', progress: 'Finished', review: true, result: 'Black resigns — White wins',
+    action: 'Rematch', detail: 'Same lineup. You play White.', progress: 'Finished', review: true, result: 'Black resigns — White wins',
   });
 });
 
@@ -80,7 +80,7 @@ it('opens Home once for a save and keeps position links clear', () => {
 
 it('shows the local day and the real Today army', () => {
   expect(todayDeal(new Date(2026, 9, 9, 12))).toEqual({
-    date: '2026-10-09', label: "Play today's army · Fri 9 Oct", army: 'AROGKANM',
+    date: '2026-10-09', label: "Play today's lineup · Fri 9 Oct", army: 'AROGKANM',
   });
 });
 
