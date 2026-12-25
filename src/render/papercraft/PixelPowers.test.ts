@@ -196,6 +196,18 @@ describe('PixelPowers', () => {
     }
   });
 
+  it('hides no piece in the still picture of a borrowed walk', () => {
+    vi.useFakeTimers();
+    for (const name of ['Control', 'Mimic']) {
+      const o = open(name), air = vi.spyOn(o.powers.layers, 'air');
+      o.powers.still(o.before, o.move);
+      o.stand(o.after.board);
+      o.powers.paint();
+      expect(o.count(), name).toBeGreaterThan(0);
+      expect(air, name).not.toHaveBeenCalled(); // the spirit flies above every figure, so it must not stand still there
+    }
+  });
+
   it('gives each capture of a chain its own contact', () => {
     const rules = new GameRules({ ...POWERS_BALANCED, hands: [['Control'], ['Control']] } as ConstructorParameters<typeof GameRules>[0]);
     const before = rules.fromFen('4k3/6b1/5n2/4p3/2SN4/8/8/4K3 w - - 0 9'), move = rules.legalMoves(before).find(m => rules.toLan(before, m) === 'Nd4xe5xf6xg7!O')!;

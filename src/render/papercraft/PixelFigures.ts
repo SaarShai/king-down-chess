@@ -218,7 +218,8 @@ class PixelFigures implements PixelStage {
   }
   dust(id: string, foot: THREE.Vector3 | undefined): DrawnStrike | undefined {
     if (!foot || id !== 'landing-dust' && id !== 'ogre-shove') return;
-    const dust = new PixelDust(foot.clone(), d => {
+    // Some callers give the centre of the square and some the feet on it. The dust lies at the feet.
+    const row = Math.floor(foot.z / TILE_SIZE + 4) - 3.5, dust = new PixelDust(foot.clone().setZ(row * TILE_SIZE + FOOT_OFFSET_Z), d => {
       this.dusts.delete(d);
       this.scene.requestRender();
     });
