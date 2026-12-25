@@ -137,3 +137,26 @@ it('a line that was dead before the game started takes no try from its board', a
   await p.hostOpens(); await p.bob.refresh(); await settle();
   expect({ phase: p.bob.state().phase, shown: p.shown.map((part: any) => part.kind ?? part) }).toEqual({ phase: 'your-move', shown: ['board'] });
 });
+const waiting = ['Waiting for alice', 'The game starts when alice opens it.'];
+const lines = (shown: any[]) => shown.flatMap(part => part.children ?? [part]).filter((part: any) => !['section', 'button'].includes(part.tag)).map((part: any) => part.words ?? part);
+
+it('the friend who joins still reads who the game waits for after his seat is confirmed, and gets the board when that player comes', async () => {
+  const p = await friend(), read: string[] = [];
+  p.bob.subscribe((state: PeopleState) => { read.push(`${state.phase} ${state.view?.ready ?? ''}: ${lines(p.shown)[0]}`); });
+  await p.bob.open(p.game_id); await settle();
+  expect(read.slice(1)).toEqual(['setup false,false: Getting the game ready', 'sending false,false: Getting the game ready', 'setup true,false: Waiting for alice']);
+  const [first] = p.shown;
+  await p.bob.refresh(); await settle(5);
+  expect({ lines: lines(p.shown), boards: p.seen.boards, samePage: p.shown[0] === first }).toEqual({ lines: waiting, boards: 0, samePage: true });
+  await p.hostOpens(); await p.bob.refresh(); await settle();
+  expect({ phase: p.bob.state().phase, shown: p.shown, boards: p.seen.boards }).toEqual({ phase: 'your-move', shown: ['board'], boards: 1 });
+});
+it('a choice with no answer keeps its board with Check again, and the page returns when the answer comes', async () => {
+  const p = await friend(), stop = p.bob.subscribe((state: PeopleState) => { if (state.phase === 'sending') p.server.fail({ path: /commands/, kind: 'lost', times: 9 }); });
+  await p.bob.open(p.game_id); await settle(); stop();
+  expect({ phase: p.bob.state().phase, shown: p.shown }).toEqual({ phase: 'checking', shown: ['board'] });
+  p.server.clear(); await p.bob.check(); await settle(5);
+  expect({ phase: p.bob.state().phase, lines: lines(p.shown), board: p.at.board }).toEqual({ phase: 'setup', lines: waiting, board: undefined });
+  await p.hostOpens(); await p.bob.refresh(); await settle();
+  expect({ phase: p.bob.state().phase, shown: p.shown }).toEqual({ phase: 'your-move', shown: ['board'] });
+});

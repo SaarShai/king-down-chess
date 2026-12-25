@@ -817,12 +817,22 @@ function receiveOnline(state: PeopleState) {
     if (people && safetyShown(state.view, people.guestGame === state.view.game_id)) page.append(...playerSafety(people.safety, { game_id: state.view.game_id }, () => { void people?.refresh(); }));
     root.replaceChildren(page); title.focus({ preventScroll: true }); return;
   }
-  if (state.view && (state.phase === 'waiting' || state.phase === 'setup' && !arrangement) && !board) {
+  // A send with no answer shows its board, with Check again. Once it is settled, the page says again who the game waits for.
+  if (board && !mountingOnline && state.phase === 'setup' && !arrangement) {
+    closeStaleDialogs(); endEntry(); boardReplay.cancel(); board.dispose(); board = undefined; shownRevision = -1;
+  }
+  // The choice goes out from the waiting page: a board that opens for it would stay after the answer.
+  const choosing = state.phase === 'setup' || state.phase === 'sending' && state.view?.status === 'setup';
+  if (state.view && (state.phase === 'waiting' || choosing && !arrangement) && !board) {
     boardMisses = 0; // Tries on a dead line before the game starts do not count for its board.
     // A poll must not dismiss a confirmation or the manual copy field while the invitation is unchanged.
     if (state.phase === 'waiting' && previous?.phase === 'waiting' && previous.view?.game_id === state.view.game_id
       && previous.view.invite_id === state.view.invite_id && previous.connection === state.connection
       && waitingAddress === people?.linkFor(state.view) && root.querySelector('.online-waiting')) return;
+    // Nor must it take the focus, or a press on Home, from a player who waits for the other one.
+    if (state.phase === 'setup' && previous?.phase === 'setup' && String(previous.view?.ready) === String(state.view.ready)
+      && previous.connection === state.connection && previous.notice === state.notice && previous.opponent?.handle === state.opponent?.handle
+      && root.querySelector('.online-waiting')) { automaticReady(state); return; }
     waitingAddress = people?.linkFor(state.view);
     const invited = state.phase === 'waiting' && state.view.invitation?.direction === 'outgoing' ? state.view.invitation.player : null;
     const box = el('section', 'online-waiting');
