@@ -29,7 +29,7 @@ The design of the joined version, 25 December 2026. It joins the two versions th
 | --- | --- | --- | --- |
 | Your turn | his last move, gold when it is new | your last move | Look back, "Your turn" |
 | A piece, a card or a power is chosen | the same | its name and its rule, with a sign that plays a clip | the same, or Cancel |
-| A move stands on the board | the same | the move | Undo, **End turn** |
+| A move stands on the board | the same | the whole turn: the card, then each move | Undo, **End turn** |
 | The move loses a piece | the same | red words that name both pieces | Undo, **End turn** |
 | Look back | the move before | the move that the grey board shows | Earlier, Later, **Now** |
 | The list of moves | the same | one move on each line, the last one gold | Close |
@@ -42,6 +42,8 @@ The design of the joined version, 25 December 2026. It joins the two versions th
 - The rival's cards are a small fan beside his name. A press on them or on his power answers at the rival, not at your king.
 - A card that cannot be used now is dim as a whole, with its picture, and says why when you press it.
 - After a loss the board keeps its colours. The result stands above it, and no square is covered.
+- After a loss the result can offer "Show my mistake". It speaks only when the search is sure which turn cost the match. The board shows that turn, and "Play from here" goes on from it as a match that counts for nothing.
+- A lost Queen has the only big moment: in Pixel the board goes dark and her crown comes to rest in one last light. A touch ends it, and reduced motion leaves it out.
 - After a match with a friend the button says Rematch, because the friend must agree. A match with a friend shows the same bands; when three controls are needed, the third stands on your scroll.
 - The Guide stands in the menu of the match, and it opens on the piece, card or power that is chosen. The square under a piece is its target; a tall piece leaves the other targets in reach.
 - End turn finishes a turn on this device. Send asks the service. Keep the position until its answer settles the turn, and show a win only when the service confirms it.
@@ -51,6 +53,7 @@ The design of the joined version, 25 December 2026. It joins the two versions th
 - A Daily, a Learn puzzle and an exercise have the bands of a match. The scroll above holds the day and its steps. The paper below holds the goal in large words and one line.
 - The goal keeps its place from the first look to the solution. A long text gets smaller letters, then the whole paper: no reason is cut off.
 - Teach one decision at a time. End turn stays available during a Beast chain, and its colour never gives the answer away.
+- A streak only counts: "7 days in a row." Nothing asks the player to keep it, so a missed day never feels like a loss.
 - Home and Learn share one count. Keep all 22 wins, the puzzle numbers and the saved moves. Practice leaves the saved match as it was.
 
 ## Oak Gate: what the controls are made of
