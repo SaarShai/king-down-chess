@@ -5,7 +5,8 @@
  */
 import { onDrama, type DramaEvents } from '../play/drama';
 import { pieceArt } from '../play/piece-art';
-import { held, onTouch, pixel, poses, settle, still, unit, whole, type Pose } from './play';
+import { living } from '../../render/pixel/cast/switch';
+import { fast, held, onTouch, pixel, poses, settle, still, unit, whole, type Pose } from './play';
 import { STEP } from './times';
 import './kings.css';
 
@@ -21,6 +22,8 @@ export function facePath(dx: number, dy: number): Pose[] {
     return i === FLY - 1 ? { x: 0, y: 0 } : { x: Math.round(dx * left), y: Math.round(top * left - 10 * Math.sin(Math.PI * k)) };
   })];
 }
+/** Two living figures meet: the coin waits until the captured one goes down, so that his face is seen. */
+export const FALLS = 460;
 /** Behind the king it falls out of sight. */
 export const DROP: readonly Pose[] = [{ y: 4 }, { y: 11 }];
 /** He has it: the crown jumps off his head and lands. `room` is what the crown has above it. */
@@ -170,21 +173,23 @@ const roomOver = ({ bust }: King) => Math.floor(Math.max(0, bust.getBoundingClie
 function fly(square: Element, goal: Element, coin: HTMLCanvasElement, arrive: () => void, back = false): void {
   const from = square.getBoundingClientRect(), to = goal.getBoundingClientRect(), box = table!.getBoundingClientRect(), u = unit(), goes = begin();
   const x = whole(to.left + to.width / 2 - box.left), y = whole(to.top + to.height / 2 - box.top);
-  const way = facePath(Math.round((from.left + from.width / 2 - box.left - x) / u), Math.round((from.top + from.height * .3 - box.top - y) / u));
+  const way = facePath(Math.round((from.left + from.width / 2 - box.left - x) / u), Math.round((from.top + from.height * (living ? .62 : .3) - box.top - y) / u));
   // Undo: the short way back, and it is over when it stands on its square.
   const path = back ? way.slice(1).reverse().filter((_, i) => i % 2 === 1) : way;
   const node = part('motion-spoil'), face = sheet(FINE, FINE), sparks = [part('motion-spark'), part('motion-spark')];
   face.pen.drawImage(coin, 0, 0); face.canvas.style.width = face.canvas.style.height = `${COIN * u}px`; node.append(face.canvas);
-  const put = (thing: HTMLElement, size: number) => Object.assign(thing.style, { left: `${x - size / 2 * u}px`, top: `${y - size / 2 * u}px` });
+  // Until the coin starts, nothing of it is seen.
+  const wait = back || !living ? 0 : FALLS * (fast() ? .5 : 1), later = wait ? { delay: wait, rest: true } : {}, shown = (list: readonly Pose[]) => list.map(pose => ({ ...pose, seen: true }));
+  const put = (thing: HTMLElement, size: number) => Object.assign(thing.style, { left: `${x - size / 2 * u}px`, top: `${y - size / 2 * u}px`, visibility: wait ? 'hidden' : '' });
   put(node, COIN); node.style.width = node.style.height = `${COIN * u}px`;
   for (const spark of sparks) put(spark, 2);
   for (const thing of [...sparks, node]) { nodes.add(thing); table!.append(thing); }
   const gone = (thing: HTMLElement) => { thing.remove(); nodes.delete(thing); };
-  sparks.forEach((spark, i) => poses(spark, path.map((_, at) => { const { x = 0, y = 0 } = path[Math.max(0, at - 1 - i)]; return { x: x + (i ? -3 : 2), y: y + 2 + i }; }), { beat: STEP, done: () => gone(spark) }));
-  poses(node, path, { beat: STEP, done: () => {
+  sparks.forEach((spark, i) => poses(spark, shown(path.map((_, at) => { const { x = 0, y = 0 } = path[Math.max(0, at - 1 - i)]; return { x: x + (i ? -3 : 2), y: y + 2 + i }; })), { beat: STEP, ...later, done: () => gone(spark) }));
+  poses(node, shown(path), { beat: STEP, ...later, done: () => {
     if (!goes() || back) { gone(node); return; }
     const falls = begin();
-    poses(node, DROP, { beat: STEP, done: () => { falls(); gone(node); } });
+    poses(node, shown(DROP), { beat: STEP, done: () => { falls(); gone(node); } });
     arrive();
   } });
 }
