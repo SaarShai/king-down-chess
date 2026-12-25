@@ -20,6 +20,24 @@
       & > .play-card > img { height: min(72px, 100% - 31px); --pxk: 1; }
       & > .play-card [data-button-label] { min-height: 24px; bottom: 2px; }
       & > .play-card[aria-pressed=true] { transform: translateY(calc(var(--arm-progress, 1) * -6px)); }
+      /* A wide card shows its picture up to its edges: one and a half points for a drawn pixel, which is three pixels of a sharp screen. */
+      @container (min-width: 128px) { & > .play-card > img { height: calc(100% - 31px); } @media (min-resolution: 1.9dppx) { & > .play-card > img { --pxk: 1.5; } } }
+    }
+    /* YOUR CARDS AS A PILE (pile.ts): a small stack at the left end of their place. The rest of the place stays wood, and nothing else moves.
+       Each card stands by its own margin, never by a transform: motion/cards.css moves them. The card that you can play lies on top. */
+    &[data-folded] > .play-own > .play-hand {
+      left: var(--t-pile-x); top: var(--t-pile-y); width: var(--t-pile-w); height: var(--t-pile-h); display: flex; align-items: flex-start; gap: 0; cursor: pointer;
+      --pile: min(76px, (var(--t-hand-w) - 21px) / 4); --high: min(var(--t-pile-h), 72px);
+      & > .play-card { flex: none; width: var(--pile); height: var(--high); margin: round(down, (var(--t-pile-h) - var(--high)) / 2, 2px) calc(16px - var(--pile)) 0 0; }
+      & > .play-card[data-spent=true] { display: none; }
+      & > .play-card:not([data-not-now=true]) { order: 1; }
+      & > .play-card[data-top] { order: 2; }
+      & > .play-card > img { height: calc(100% - 27px); }
+      & > .play-card [data-button-label] { min-height: 20px; }
+      & > .play-card:not([data-top]) [data-button-label] { opacity: 0; }
+      & .play-card-unavailable { display: none; }
+      &:not([data-dull]) > .play-card > img { filter: none; opacity: 1; }
+      &[data-dull] > .play-card { filter: grayscale(.7) brightness(.72); }
     }
     /* While a move waits or the rival plays, the hand rests: no padlocks. */
     &:is([data-tray=seal], [data-tray=wait]) .play-own .play-card[data-not-now=true]:not([data-spent=true]) { & .play-card-unavailable { display: none; } & > img { filter: brightness(.7) saturate(.6); opacity: 1; } }

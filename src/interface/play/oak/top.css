@@ -28,6 +28,8 @@
     /* Beside his power and his cards a long name takes two lines. */
     @media (max-width: 575px) { &[data-layout=portrait] .play-opponent-group:has(> .play-power) > strong > .play-opponent-name { line-height: 1; white-space: normal; } }
     @media (max-width: 380px) { &[data-layout=portrait] .play-opponent-group:has(> .play-power) > strong > .play-opponent-name { font-size: min(1rem, 16px); } }
+    /* Pixel: one size of plain letters in each window, in two lines where his cards and his power leave little room. */
+    :root[data-gui=pixel] &:not([data-form=compact][data-layout=wide]) .play-opponent-group > strong > .play-opponent-name { font: 700 min(1.125rem, 18px)/1.05 var(--font-reading); letter-spacing: 0; text-transform: none; color: #fff3e0; }
     & .play-opponent-group > strong > .opponent-clock { margin: 0; font-size: min(1rem, 17px); line-height: 1; }
     /* The level of a Bot stands under a name that has the row for itself. The time of a friend always stands there. */
     &:not([data-online]) .play-opponent-group:has(> :is(.play-power, .play-rival-cards)) > strong > .opponent-clock { display: none; }
@@ -39,7 +41,7 @@
     & .play-opponent-group > .play-power .play-power-coin { width: 44px; height: 44px; display: grid; flex: none; margin: 0; }
     & .play-opponent-group > .play-power .play-power-copy { position: absolute; clip-path: inset(50%); }
     & .play-power-notches { display: none; } /* the words count the uses */
-    & .play-opponent-group > .play-rival-cards { position: absolute; left: var(--t-cards-x); top: var(--t-cards-y); z-index: 2; height: 44px; margin: 0; pointer-events: auto; & .play-rival-count { bottom: -4px; } }
+    & .play-opponent-group > .play-rival-cards { position: absolute; left: var(--t-cards-x); top: var(--t-cards-y); z-index: 2; width: var(--t-cards-w); min-width: 0; height: 44px; margin: 0; pointer-events: auto; & .play-rival-count { bottom: -4px; } }
     &[data-form=compact] .play-rival-count { bottom: 3px; } /* the count hangs over the foot of the button, which ends above his scroll */
     & .play-power-copy { width: auto; display: flex; align-items: baseline; gap: 6px; text-align: left; & [data-button-label] { font-size: min(1rem, 18px); line-height: 1.2; white-space: nowrap; } & small { font-size: min(.95rem, 17px); line-height: 1.2; white-space: nowrap; margin: 0; } }
     /* Paper draws the beaten king at the end of a match: he keeps the place of the rival. */
@@ -60,3 +62,12 @@
   }
   .play-game[data-log][data-form=compact][data-layout=wide]::after { inset: 0 0 0 calc(var(--t-wait-x) - 8px); width: auto; height: auto; }
 } }
+/* Pixel: the paper of a scroll and its rods, for the result (result.css) and the goal of an exercise (task.css). The scrolls of the match draw the same in scroll.css. */
+:root[data-gui=pixel] .play-game[data-log] {
+  --scroll-ink: #33170e; --scroll-paper: #fce6c9; --rod: calc(5 * var(--u));
+  --rods: linear-gradient(90deg, #33170e 0 var(--u), #0000 0 calc(4 * var(--u)), #33170e 0 calc(5 * var(--u)), #0000 0 calc(100% - 5 * var(--u)), #33170e 0 calc(100% - 4 * var(--u)), #0000 0 calc(100% - var(--u)), #33170e 0),
+    linear-gradient(#33170e 0 0) 0 0 / 100% var(--u) no-repeat, linear-gradient(#33170e 0 0) 0 100% / 100% var(--u) no-repeat,
+    linear-gradient(#ffe48a 0 calc(2 * var(--u)), #eea930 0 calc(3 * var(--u)), #a8601c 0) 0 0 / calc(4 * var(--u)) 100% no-repeat, linear-gradient(#ffe48a 0 calc(2 * var(--u)), #eea930 0 calc(3 * var(--u)), #a8601c 0) 100% 0 / calc(4 * var(--u)) 100% no-repeat,
+    linear-gradient(#fff6e6 0 calc(2 * var(--u)), #f1d6b0 0 calc(3 * var(--u)), #c18f62 0);
+  &[data-form=compact] { --rod: calc(3 * var(--u)); }
+}

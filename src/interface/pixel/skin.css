@@ -195,6 +195,10 @@
   & .rival-seat[data-active] .rival-stance { transform: none; }
   & .play-game .play-rival-mark { width: calc(9 * var(--u)); height: calc(13 * var(--u)); border: 0; background-color: transparent; background-size: 100% 100%; transform: none; }
   & .play-game .play-rival-mark:is(:first-child, :nth-child(4)) { top: calc(6px + var(--u)); }
+  /* In a match his cards stand in a small row beside his name, as far apart as their place allows. A press tells their names; a used one is dark. */
+  & .play-game[data-log] .play-rival-mark { --step: round(down, min(22px, (var(--t-cards-w) - 9 * var(--u)) / 3), 1px); top: calc(22px - 7 * var(--u)); left: 0; outline: var(--t) solid var(--p-dark);
+    &:nth-child(2) { left: var(--step); } &:nth-child(3) { left: calc(2 * var(--step)); } &:nth-child(4) { left: calc(3 * var(--step)); } &[data-spent=true] { opacity: 1; filter: grayscale(1) brightness(.4); } }
+  & .play-game[data-log] .play-opp .play-rival-count.play-rival-count { clip-path: inset(50%); }
   /* Forced colours paint over each fill and hide the drawn frames. A plain edge keeps every control a control,
      a ready End turn takes the system's own strong pair, and a control that waits is dashed. */
   @media (forced-colors: active) {
