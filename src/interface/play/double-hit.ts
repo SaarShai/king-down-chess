@@ -1,5 +1,5 @@
 /** Two hits inside this time and this distance are one finger that shook, or an old habit of the mouse. */
-const TIME = 350, NEAR = 24;
+const TIME = 500, NEAR = 24;
 const sheetOf = (target: EventTarget | null): Element | null => (target as Element | null)?.closest?.('dialog, .setup-overlay') ?? null;
 
 /**
