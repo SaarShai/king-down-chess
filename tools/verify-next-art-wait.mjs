@@ -136,19 +136,24 @@ async function checkStreamedRook(browser, device) {
   }
 }
 
+/** The same start with free art: the time from Play until the board takes input, in ms. */
+async function freeStart(browser, device, { name, cards, pieces, reducedMotion }) {
+  const context = await releaseContext(browser, home, { ...device, colorScheme: 'light', reducedMotion });
+  try {
+    const page = await context.newPage(), driver = releaseDriver(page, home, name === 'phone');
+    await page.addInitScript(() => { try { if (!localStorage.getItem('kingdown.board-style')) localStorage.setItem('kingdown.board-style', 'paper'); } catch {} });
+    await returning(page); await page.addInitScript(observeBoard, pieces);
+    await page.goto(home, { waitUntil: 'domcontentloaded' }); await driver.openSoloSetup();
+    if (await isOn(page, 'cards') !== (cards === 'On')) await (name === 'phone' ? tile(page, 'cards').tap() : tile(page, 'cards').click());
+    const start = Date.now(); await driver.startGame(); await ready(page, { timeout: 20_000 });
+    return Date.now() - start;
+  } finally { await context.close(); }
+}
+
 /** Tells a board that waits for its art from a slow machine: does the board open while the art is still held, and how long does the same start take with free art? */
 async function whySlow(browser, device, { page, name, cards, pieces, reducedMotion, cells, began }) {
   const opened = await ready(page, { timeout: 20_000 }).then(() => Date.now() - began, () => null);
-  const context = await releaseContext(browser, home, { ...device, colorScheme: 'light', reducedMotion });
-  let free = 'failed';
-  try {
-    const twin = await context.newPage(), driver = releaseDriver(twin, home, name === 'phone');
-    await twin.addInitScript(() => { try { if (!localStorage.getItem('kingdown.board-style')) localStorage.setItem('kingdown.board-style', 'paper'); } catch {} });
-    await returning(twin); await twin.addInitScript(observeBoard, pieces);
-    await twin.goto(home, { waitUntil: 'domcontentloaded' }); await driver.openSoloSetup();
-    if (await isOn(twin, 'cards') !== (cards === 'On')) await (name === 'phone' ? tile(twin, 'cards').tap() : tile(twin, 'cards').click());
-    const start = Date.now(); await driver.startGame(); await ready(twin, { timeout: 20_000 }); free = `${Date.now() - start} ms`;
-  } catch (error) { free = `failed: ${String(error).slice(0, 120)}`; } finally { await context.close(); }
+  const free = await freeStart(browser, device, { name, cards, pieces, reducedMotion }).then(ms => `${ms} ms`, error => `failed: ${String(error).slice(0, 120)}`);
   return `Squares after ${cells} ms, input after ${opened ?? 'more than 25000'} ms while the art is held. The same start with free art: ${free}.`;
 }
 
@@ -158,6 +163,9 @@ for (const [name, engine, device] of [
 ]) {
   const browser = await engine.launch();
   try {
+    // The first game of an engine on a new machine is slow by itself. Measured in WebKit on fresh Linux machines, 26 December: 5.7 to 7.5 s.
+    // Every later start took 0.7 to 1.1 s, with held art too. So one start goes before the cases, and its time is only written down.
+    console.log(`${name}: the first start on this machine, with free art and no limit: ${await freeStart(browser, device, { name, cards: 'Off', pieces: 'figures', reducedMotion: 'reduce' })} ms`);
     if (name === 'desktop') await checkStreamedRook(browser, device);
     // Run Paper in Chromium at both sizes so the check exercises WebGL.
     if (name === 'desktop') for (const viewport of [{ width: 390, height: 844 }, device.viewport]) await checkRematchKings(browser, viewport);
