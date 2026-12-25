@@ -68,7 +68,7 @@
       & > .play-result-facts { font-weight: 700; }
       /* The two kings kneel and cheer on the board itself. Here stands the crown alone: the box where it lands (motion/crown.ts). */
       & > .kd-paper-diorama { grid-area: 1 / 2; align-self: center; display: block; position: relative; width: calc(35 * var(--u)); height: calc(21 * var(--u)); max-width: none; margin: 0 14px 0 0; padding: 0; translate: none; background: none; & > * { display: none; } &::before { left: 0; bottom: 0; } }
-      & > .kd-paper-diorama[data-outcome=loss] { width: calc(41 * var(--u)); height: calc(27 * var(--u)); margin-block: -3px -10px; &::before { left: 0; } }
+      & > .kd-paper-diorama[data-outcome=loss] { width: calc(41 * var(--u)); height: calc(27 * var(--u)); margin-block: -3px -4px; &::before { left: 0; } }
       & > .kd-paper-diorama[data-outcome=draw] { display: none; }
     }
     /* A high scroll sets the crown over the words. A low one has a smaller title, and a low narrow one gives its width to the words: the crown then drops behind the title. */
