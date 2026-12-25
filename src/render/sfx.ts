@@ -17,6 +17,22 @@ const playingSamples = new Set<AudioBufferSourceNode>();
 const accents = new Set<(seconds: number, cue: FoleyCue | 'mateImpact' | 'kingDown') => void>();
 /** Speech and music yield to a blow, check or power when it sounds. */
 export function onAccent(fn: (seconds: number, cue: FoleyCue | 'mateImpact' | 'kingDown') => void) { accents.add(fn); return () => accents.delete(fn); }
+const louds = new Set<(clear: number, cue: string) => void>();
+/** Each effect on the board tells when it is out of the way of a voice: `clear` seconds from now it stays under speech. */
+export function onLoud(fn: (clear: number, cue: string) => void) { louds.add(fn); return () => louds.delete(fn); }
+/** 12 dB under the loud part of a voice: every voice file is levelled to -17 dB. */
+const UNDER_SPEECH = 10 ** (-29 / 20);
+/** The seconds of a sound until it stays under speech. It looks from the end, so a long sound with a long tail is found soon. */
+export function clearAfter(buffer: AudioBuffer, level = 1): number {
+  if (typeof buffer.getChannelData !== 'function' || !buffer.sampleRate) return Math.min(.3, buffer.duration);
+  const data = buffer.getChannelData(0), step = Math.round(buffer.sampleRate * .02), limit = (UNDER_SPEECH / level) ** 2 * step;
+  for (let end = data.length; end > 0; end -= step) {
+    let sum = 0;
+    for (let i = Math.max(0, end - step); i < end; i++) sum += data[i] * data[i];
+    if (sum > limit) return end / buffer.sampleRate;
+  }
+  return 0;
+}
 const speeches = new Set<(seconds: number) => void>();
 /** A figure starts to speak: the music steps back until it has finished. */
 export function onSpeech(fn: (seconds: number) => void) { speeches.add(fn); return () => speeches.delete(fn); }
@@ -121,18 +137,22 @@ function bus(c: AudioContext): Bus {
 /** Optional layers share the same limiter as the board. */
 export const soundOutput = (c: AudioContext) => bus(c).master;
 
-/** Make room between the blow and the next move. Never attenuate strikes, checks or powers. */
-export function makeRoomForCrowd(c: AudioContext, seconds: number) {
-  const { steps, buttons } = bus(c), t = c.currentTime, until = t + Math.min(1.15, seconds * .72);
+/** Footsteps and buttons step back. Never attenuate strikes, checks or powers. */
+function makeRoom(c: AudioContext, seconds: number, level: number) {
+  const { steps, buttons } = bus(c), t = c.currentTime, until = t + Math.max(.055, seconds);
   for (const node of [steps, buttons]) if (node) {
     const gain = node.gain;
     gain.cancelScheduledValues(t);
     gain.setValueAtTime(gain.value, t);
-    gain.linearRampToValueAtTime(.29, t + .055);
-    gain.setValueAtTime(.29, until);
+    gain.linearRampToValueAtTime(level, t + .055);
+    gain.setValueAtTime(level, until);
     gain.linearRampToValueAtTime(1, until + .32);
   }
 }
+/** Make room between the blow and the next move. */
+export function makeRoomForCrowd(c: AudioContext, seconds: number) { makeRoom(c, Math.min(1.15, seconds * .72), .29); }
+/** A word stands above the walk and the buttons that sound with it. 0 seconds: the voice stops. */
+export function makeRoomForVoice(c: AudioContext, seconds: number) { makeRoom(c, seconds, seconds ? .4 : 1); }
 
 const samples = {
   knightSelect: 'select-armour-A', pawnSelect: 'select-armour-B',
@@ -456,6 +476,7 @@ interface Foley {
   body?: number;
 }
 
+const QUIET_CUES = /^(ui-|card-slide|move-piece-|land-thump)/;
 /**
  * Play a foley cue: the decoded file at once, else the fallback synth at once while the file loads. Each take has
  * a ±35 cent pitch variation unless the cue is exact.
@@ -466,6 +487,10 @@ function playFoley(f: Foley, { pitch = 1, volume = 1 }: { pitch?: number; volume
   const cue = typeof f.cue === 'function' ? f.cue() : f.cue;
   const rate = pitch * (f.pitch ?? 1) * (f.exact ? 1 : cents(70)), level = volume * (f.gain ?? 1);
   const buffer = foleyBuffers.get(cue);
+  if (louds.size && !QUIET_CUES.test(cue)) {
+    const clear = buffer ? clearAfter(buffer, level) / rate : .3;
+    for (const fn of louds) fn(clear, cue);
+  }
   if (/^(capture-heavy-|chain-slash|archer-hit|ogre-slam|sword-cleave|paladin-sacrifice|check-horn|elem-|king-topple|promote-crown)/.test(cue)) {
     for (const fn of accents) fn(buffer ? buffer.duration / rate : .35, cue);
   }
@@ -479,8 +504,7 @@ function playFoley(f: Foley, { pitch = 1, volume = 1 }: { pitch?: number; volume
     try {
       source = c.createBufferSource(); source.buffer = buffer; source.playbackRate.value = rate;
       gain = c.createGain(); gain.gain.value = level;
-      const quiet = /^(ui-|card-slide|move-piece-|land-thump)/.test(cue);
-      source.connect(gain); gain.connect(quiet ? bus(c).buttons ?? bus(c).fx : bus(c).fx);
+      source.connect(gain); gain.connect(QUIET_CUES.test(cue) ? bus(c).buttons ?? bus(c).fx : bus(c).fx);
       const active = source, out = gain;
       source.onended = () => { playingSamples.delete(active); out.disconnect(); };
       const at = c.currentTime;
@@ -672,7 +696,10 @@ export function playEndingCue(cue: EndingCue, options: EndingOptions & { volume?
   const pitch = options.pitch ?? def.pitch;
   if (!enabled || volume <= 0 || hidden()) return;
   const lasts = cue === 'mateImpact' ? .65 : cue === 'kingDown' ? options.dur ?? def.dur : 0;
-  if (lasts) for (const fn of accents) fn(lasts, cue as 'mateImpact' | 'kingDown');
+  if (lasts) {
+    for (const fn of louds) fn(lasts, cue);
+    for (const fn of accents) fn(lasts, cue as 'mateImpact' | 'kingDown');
+  }
   play((c, out, t, p) => renderWarmEnding(c, out, t, cue, { ...options, pitch: p }), pitch, volume);
   traceAudio('ending', cue, undefined, pitch, volume);
 }

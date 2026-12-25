@@ -69,37 +69,53 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
   }
   let moves: DramaEvents['moveCommitted'][] = [];
   const remember = (move: DramaEvents['moveCommitted']) => { moves.push(move); voices?.move(move); };
+  /** A puzzle opens its board again after each written reply. That is the same match for the figures: the word that sounds goes on. */
+  let parting: ReturnType<typeof setTimeout> | undefined;
   onDrama('matchStart', start => {
+    const same = parting !== undefined && start.mode === 'puzzle' && !!cast && cast.you === start.you && cast.kings[cast.you] === start.kings[start.you];
+    clearTimeout(parting);
+    parting = undefined;
     cast = start;
     const { over, mode } = start;
     score.enter(over);
-    voices?.reset();
+    if (!same) voices?.reset();
     online = mode === 'online';
     match = !over;
     moves = [];
-    bites = 0; mated = false;
+    bites = 0; landed = true; mated = false;
     audience?.reset();
     warm();
   });
   // The figures speak for themselves: yours when they walk, strike, fall or stand in check. The other army stays silent.
-  let bites = 0, mated = false, horn = false, crowned = false;
-  const say = (piece: PieceName | null, moment: VoiceMoment, nth?: number) => {
-    return !!(canSpeak() && cast) && !!voices?.say(piece, cast.kings[cast.you], moment, { nth, horn });
+  let bites = 0, landed = true, mated = false, horn = false, crowned = false;
+  const say = (piece: PieceName | null, moment: VoiceMoment, nth?: number, live?: boolean) => {
+    return !!(canSpeak() && cast) && !!voices?.say(piece, cast.kings[cast.you], moment, { nth, horn, live });
   };
   onDrama('moveStaged', move => {
     horn = move.check !== null;
     crowned = !!move.promo;
+    if (move.captured.length) {
+      if (!landed) bites++; // a quick next bite came before the blow of this one
+      landed = false;
+    }
     if (!move.yours || move.captured.length || special(move).some(line => say(...line))) return;
     if (!move.cast) say(move.piece, 'move');
   });
-  onDrama('replyMove', move => { mated = move.mate; horn = move.check !== null; });
-  onDrama('undo', move => { if (move.captured.length) bites = Math.max(0, bites - 1); });
+  onDrama('replyMove', move => {
+    mated = move.mate;
+    horn = move.check !== null && !online; // a live reply has no horn
+  });
+  onDrama('undo', move => {
+    if (move.captured.length) { if (landed) bites = Math.max(0, bites - 1); landed = true; }
+    voices?.undone();
+  });
   onDrama('contact', ({ yours, piece, captured }) => {
     score.answer(yours ? 'capture' : 'loss');
     if (!cast) return;
     if (!yours) { if (captured.side === cast.you) say(captured.piece, 'fall'); return; }
     if (captured.side === cast.you) return;
     bites++;
+    landed = true;
     if (crowned && piece === 'pawn' && say('pawn', 'promote')) return;
     if (piece === 'beast' && bites > 1) { if (bites < 4) say(piece, 'again', bites - 2); }
     else say(piece, piece === 'paladin' && captured.piece !== 'pawn' ? 'leave' : 'take');
@@ -107,16 +123,20 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
   // A live rival's turn is told before the board shows it, so its answers wait for the board.
   const power = (yours: boolean) => { if (yours) score.answer('power'); else seen(() => score.answer('power')); };
   onDrama('cardPlayed', ({ yours }) => power(yours));
-  onDrama('powerCast', ({ yours }) => { power(yours); if (yours) say('king', 'power'); });
+  onDrama('powerCast', ({ yours }) => {
+    power(yours);
+    horn = false; // it is told before its move, so the horn of an earlier move can stand here
+    if (yours) say('king', 'power');
+  });
   onDrama('check', ({ yours }) => {
-    if (yours && online && !mated) seen(() => score.answer('check')); // a live reply has no horn
-    if (yours && !mated) seen(() => say('king', 'check'));
+    if (yours && online && !mated) seen(() => score.answer('check'));
+    if (yours && !mated) seen(() => say('king', 'check', undefined, online));
   });
   onDrama('moveCommitted', remember);
   onDrama('replyMove', remember);
   onDrama('handOver', ({ check }) => {
     voices?.target();
-    bites = 0;
+    bites = 0; landed = true;
     const turn = moves;
     moves = [];
     const update = score.handover(turn, check !== null);
@@ -127,7 +147,8 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     seen(() => {
       score.end();
       if (audible()) audience?.end(result, how === 'checkmate' || how === 'crown');
-      voices?.stop(false);
+      voices?.end();
+      horn = false;
       if (result !== 'draw') {
         const won = result === 'win', name = cast && voices?.has(cast.kings[cast.you], won ? 'win' : 'lose') ? 'king' : 'guard';
         const you = cast?.you;
@@ -137,7 +158,12 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     });
     moves = [];
   });
-  onDrama('matchLeft', () => { score.home(); epoch++; queued = []; match = ready = false; audience?.reset(); voices?.reset(); moves = []; });
+  onDrama('matchLeft', ({ over }) => {
+    score.home(); epoch++; queued = []; match = ready = false; audience?.reset(); moves = [];
+    voices?.undone();
+    if (cast?.mode === 'puzzle' && !over) parting = setTimeout(() => { parting = undefined; voices?.reset(); }, 500);
+    else voices?.reset();
+  });
   const stop = () => { audience?.stop(); voices?.stop(); };
   document.addEventListener('visibilitychange', () => document.hidden ? stop() : warm());
   return {
