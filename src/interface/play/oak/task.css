@@ -93,12 +93,14 @@
       & :is(.task-goal, .task-line) { display: inline; font-size: inherit; line-height: inherit; } & .task-goal { margin-right: .5em; }
       & .task-words > .trap-why { display: block; font-size: inherit; line-height: inherit; } &:has(.trap-why) :is(.task-goal, .task-line) { display: none; }
     }
-    &[data-fit='3'] .task-words { font-size: min(1.3rem, 20px); } &[data-fit='4'] .task-words { font-size: min(1.15rem, 18px); } &[data-fit='5'] .task-words { font-size: min(1rem, 15px); line-height: 1.14; }
+    &[data-fit='3'] .task-words { font-size: min(1.3rem, 20px); } &[data-fit='4'] .task-words { font-size: min(1.15rem, 18px); } &[data-fit='5'] .task-words { font-size: min(1rem, 15px); line-height: 1.14; -webkit-text-size-adjust: 120%; text-size-adjust: 120%; }
   }
+  /* A phone that enlarges all text by itself: the words below the board stay whole. */
+  .play-game[data-log][data-puzzle][data-layout=portrait] .play-narr-copy { -webkit-text-size-adjust: 125%; text-size-adjust: 125%; &:has(.play-quiet-count) { -webkit-text-size-adjust: 110%; text-size-adjust: 110%; } }
   .play-game[data-log][data-puzzle]:not(#_#_):has(.task-paper[data-fit=drawing]) > .first-chain { --diameter: 34px; }
   /* One line of paper: a hand or a low window has the rest of the room. */
   .play-game[data-log][data-puzzle][data-thin]:not(#_) {
-    & .task-paper { padding: 3px 12px; &[data-fit] { --grow: max(8px, calc(2.3rem + 10px - var(--t-log-h))); height: calc(var(--t-log-h) + var(--grow)); margin-top: calc(4px - var(--grow)); } } & .task-picture { display: none; }
+    & .task-paper { padding: 3px 12px; &[data-fit] { --grow: max(8px, calc(2.3rem + 9px - var(--t-log-h))); height: calc(var(--t-log-h) + var(--grow)); margin-top: calc(4px - var(--grow)); } } & .task-picture { display: none; }
     & .task-words { margin: 0; align-self: center; flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 12px; }
     & .task-goal { font-size: min(1.35rem, 24px); }
     &[data-trap] .task-paper { height: var(--t-more); z-index: 7; }

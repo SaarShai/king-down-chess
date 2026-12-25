@@ -824,7 +824,7 @@ try {
     await play(page, ['f5', 'g4', 'end', { now: 'Checkmate in 2' }]);
     assert.match(await labelOf(page, 'g2'), /Archer/i, 'the Bot replies with its longest defence: the Archer to g2');
     assert.equal(await page.locator('.task-line').innerText(), 'Spirit King: Archer to g2.', 'the paper says the last answer of the rival');
-    assert.match(await page.locator('.play-reader').innerText(), /You play Black/, 'your side moves to the place of the words');
+    assert.match(await page.locator('.play-reader').innerText(), /Your King is in check/, 'the place of the words names the check');
     assert.equal(await flipped(page), true, 'the board stays turned after the Bot reply');
     await noFaults(page, 'the Crown after the Bot reply at 390');
     // A puzzle shows no log on the table. The Menu keeps it.
