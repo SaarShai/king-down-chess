@@ -210,19 +210,22 @@ it('keeps the chosen piece when a card or a power opens, and drops it only when 
 it('shows the quiet count of a match only while the player reads nothing else', () => {
   const scope = {
     screen: { dataset: {} as Record<string, string> }, ended: false, thinking: false, arrangement: null, choice: [] as number[], shown: null as object | null,
-    selected: null as number | null, inspected: null as number | null, game: { context: { rules: { fiftyMove: true } } }, draft: { armed: null, position: { halfmove: 94 } },
+    selected: null as number | null, inspected: null as number | null, game: { context: { rules: { fiftyMove: true } } }, draft: { armed: null, length: 0, position: { halfmove: 94 } },
+    again: '', repeatLine: () => scope.again,
     quietCount: (pos: { halfmove: number }) => pos.halfmove >= 90 ? `${pos.halfmove}` : '',
     el: (_tag: string, className: string, words = '') => ({ className, words }),
   };
   bind(['quietLine'], scope);
   const quietLine = () => (scope as typeof scope & { quietLine(): { words: string } | undefined }).quietLine();
   expect(quietLine()!.words).toBe('94');
-  for (const busy of [{ selected: 0 }, { inspected: 0 }, { shown: {} }, { choice: [1] }, { thinking: true }, { ended: true }, { draft: { armed: null, position: { halfmove: 89 } } }]) {
+  for (const busy of [{ selected: 0 }, { inspected: 0 }, { shown: {} }, { choice: [1] }, { thinking: true }, { ended: true }, { draft: { armed: null, length: 0, position: { halfmove: 89 } } }]) {
     const before = { ...scope };
     Object.assign(scope, busy);
     expect(quietLine(), JSON.stringify(busy)).toBeUndefined();
     Object.assign(scope, before);
   }
+  scope.again = 'twice'; expect(quietLine()!.words, 'a repeated position is nearer to a draw').toBe('twice');
+  scope.draft.length = 1; expect(quietLine()!.words, 'the staged move leaves that position').toBe('94');
 });
 
 it('says the goal of a puzzle on its paper: your side or a hint below it, then the reply of the rival, then the solution', () => {
