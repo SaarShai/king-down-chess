@@ -24,6 +24,10 @@ it('says a step, a capture and a promotion in plain words', () => {
 it('says what each new piece does: a shot, a chain, a push and a swap', () => {
   const archer = told('4k3/8/8/8/3p4/8/3A4/4K3 w - - 0 1');
   expect(archer.words(move => move.from === move.to && !!move.captures.length)).toBe('Archer shoots Pawn');
+  // A Paladin dies with the piece that it captures, but not with a pawn.
+  const paladin = told('4k3/8/8/8/3n1p2/4L3/8/K7 w - - 0 1');
+  expect(paladin.words(move => !!move.selfRemove)).toBe('Paladin captures Knight and dies');
+  expect(paladin.words(at('e3', 'f4'))).toBe('Paladin captures Pawn');
   const beast = told('4k3/8/8/8/5p2/4p3/3S4/K7 w - - 0 1');
   expect(beast.words(move => move.captures.length === 2)).toBe('Beast captures 2');
   const ogre = told('4k3/8/8/8/3p4/3O4/8/K7 w - - 0 1');

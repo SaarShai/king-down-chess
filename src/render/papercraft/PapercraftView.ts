@@ -1484,7 +1484,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       }).catch(() => {});
       return;
     }
-    if (still || card.symbol) { layFallen(); return; } // Review restores the last pose, without another blow or cue.
+    if (still) { layFallen(); return; } // Review restores the last pose, without another blow or cue.
+    if (card.symbol) { layFallen(); options.sceneHooks?.onKingImpact?.(square, false); return; } // A symbol lies down at once, with the sound and the pulse.
     // His painted bow: its sheet loads with the mating move (movesSheets); a late one waits a little here.
     if (!card.symbol && !momentFor(card, key)) await wait(loadSheet(key), 400);
     if (!live() || cards.get(square) !== card) return;
@@ -1734,7 +1735,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           if (own === generation) {
             position = structuredClone(after ?? rules.makeMove(before, action));
             lit = {};
-            syncPieces(skipped || placed || !motionOn(), motionOn() && !reduced);
+            syncPieces(skipped || placed || !motionOn(), motionOn() && !reduced && !placed);
             if (placed && !('kind' in action) && motionOn() && !reduced) { cards.get(action.to)?.piece.triggerLandingSettle?.(1); scene.pulseTileDip(action.to); juice('landing-dust', { toSquare: action.to }); }
             syncEffects();
           }
