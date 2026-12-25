@@ -16,7 +16,7 @@ it('says in words what the marks show: captures first, then the free squares', (
 });
 
 it('names a few squares and counts the rest, so that a Queen is not half a minute long', () => {
-  expect(whereLine(draftOf('7k/8/8/8/3Q4/8/8/K7 w - - 0 1'), parseSq('d4'))).toMatch(/^It can go to ([a-h][1-8], ){7}[a-h][1-8] and \d+ more\.$/);
+  expect(whereLine(draftOf('8/7k/8/8/3Q4/8/8/K7 w - - 0 1'), parseSq('d4'))).toMatch(/^It can go to ([a-h][1-8], ){7}[a-h][1-8] and \d+ more\.$/);
 });
 
 it('says nothing for a piece without a legal action', () => {
