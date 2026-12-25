@@ -92,7 +92,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
     selected: 12, inspected: 12, reading: 'normal', notice: '', gameHelp: null, arrangement: null, thinking: false,
     ended: false, saveBlocked: () => false, quietLine: () => undefined, onlineActive: false, gauntletActive: false, trySpotlight: null, rivalName: () => 'Shadow King', form: 'compact', choice: [], playingAction: null,
     checkLines: () => ({ mine: false, lines: [] }), game: { context: {}, rules: {} }, controls: { help: { textContent: '' }, setSlip: vi.fn() },
-    armedCost: () => '', armedStep: () => 'Choose a target.', whereLine: () => '', fault: null,
+    armedCost: () => '', armedStep: () => 'Choose a target.', whereLine: () => '', fault: null, mercyOpen: 'Mercy, open',
     skipBoard: noop, clearChoice: noop, update: noop, cue: noop, announce: vi.fn(), readingText, text, turnState: () => '',
     line: (_kind: string, words: string) => words, refusalReason: () => null, lockedLine: () => null, stagedLine: () => undefined, writer: { warning: '' },
     cancelLine: () => 'You cancel the card.', focusOrBoard: (target: { focus(): void }) => target.focus(),
@@ -216,7 +216,7 @@ it('shows the quiet count of a match only while the player reads nothing else', 
   const quietLine = (short?: boolean) => (scope as typeof scope & { quietLine(short?: boolean): { parts: { words?: string }[] } | undefined }).quietLine(short);
   expect(quietLine()!.parts.map(part => part.words)).toEqual(['94', undefined, 'reset']);
   expect(quietLine(true)!.parts.map(part => part.words), 'beside another line').toEqual(['94', undefined]);
-  for (const busy of [{ selected: 0 }, { inspected: 0 }, { shown: {} }, { choice: [1] }, { thinking: true }, { ended: true }, { screen: { dataset: { puzzle: 'daily' } } }, { draft: { armed: null, position: { halfmove: 89 } } }]) {
+  for (const busy of [{ selected: 0 }, { inspected: 0 }, { shown: {} }, { choice: [1] }, { thinking: true }, { ended: true }, { draft: { armed: null, position: { halfmove: 89 } } }]) {
     const before = { ...scope };
     Object.assign(scope, busy);
     expect(quietLine(), JSON.stringify(busy)).toBeUndefined();

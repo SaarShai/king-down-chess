@@ -179,13 +179,15 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
     exit: { label: origin === 'learn' ? 'Learn map' : 'Home', go: host.home },
     /** The paper of the exercise: the goal, and after the solve what the piece did. `ask`: what to press now. */
     task() {
+      const last = !extra && round.index === 2;
       if (done) return { goal: extra ? extra.puzzle.title : round.index ? round.goal : 'Queen captured', line: done };
-      return { goal: extra?.puzzle.title ?? round.seal.goal, ask: error || extra?.puzzle.prompt || round.instruction };
+      // The first two exercises have a drawing on the paper, the third has its piece.
+      return { goal: extra?.puzzle.title ?? round.seal.goal, picture: last ? portrait() : undefined, line: last ? round.replyPlayed ? 'Checkmate in one turn.' : trapPrompt[1] : '', ask: error || extra?.puzzle.prompt || round.instruction };
     },
     get sealCursor() { return extra?.archer ?? round.cursor; },
     sealLine(turn: DraftTurn, square: number | null): [string, string] | undefined {
       if (round.index === 2 && !round.replyPlayed && !error && !turn.length && square == null) {
-        return [...trapPrompt];
+        return [trapPrompt[0], '']; // the paper says the rest
       }
       if (!extra) return sealLine(round, turn, square);
       if (!turn.length && square == null && !error) return ['Checkmate in one.', extra.puzzle.prompt.replace(/^Mate in 1\. /, '')];

@@ -27,21 +27,23 @@ export function readTask(prompt: string): Task {
 }
 
 /** A long text gets smaller letters (1), then the whole paper without the picture (2), there in smaller letters too (3 to 5).
+ * Above a drawing the letters get smaller, then the drawing.
  * The Pixel look changes the letters in a microtask after each step, so the paper is measured in the one after it. */
 export function fitPaper(paper: Element | null) {
   if (!(paper instanceof HTMLElement) || !paper.matches('.task-paper')) return;
   const words = paper.querySelector<HTMLElement>('.task-words')!, screen = paper.parentElement;
-  const chain = screen?.querySelector<HTMLElement>(':scope > .first-chain:not(.finish-cast)'), run = String(+(paper.dataset.run ?? 0) + 1);
+  const drawing = screen?.querySelector<HTMLElement>(':scope > .first-chain:not(.finish-cast)'), chain = drawing?.offsetHeight ? drawing : null, run = String(+(paper.dataset.run ?? 0) + 1);
   paper.dataset.run = run; paper.removeAttribute('data-fit');
   if (chain && screen!.hasAttribute('data-thin')) return; // one line: the drawing stands beside the words
-  const step = (level: number) => queueMicrotask(() => {
+  const steps = chain ? ['1', 'drawing'] : ['1', '2', '3', '4', '5'];
+  const step = (at: number) => queueMicrotask(() => {
     if (paper.dataset.run !== run || !paper.isConnected) return;
     const end = chain ? chain.offsetTop - paper.offsetTop : paper.clientHeight - 4;
     if (words.offsetTop >= 1 && words.offsetTop + words.offsetHeight <= end) return;
-    paper.dataset.fit = String(level);
-    if (level < (chain ? 1 : 5)) step(level + 1);
+    paper.dataset.fit = steps[at];
+    if (steps[at + 1]) step(at + 1);
   });
-  step(1);
+  step(0);
 }
 
 export function taskPaper(read: () => Task) {

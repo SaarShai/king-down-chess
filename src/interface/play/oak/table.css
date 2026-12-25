@@ -127,7 +127,7 @@
     &[data-looking] { & > .play-own > :is(.play-power, .play-hand) { filter: saturate(.35) brightness(.62); pointer-events: none; } & > .play-turn { visibility: hidden; & * { visibility: hidden; } } }
 
     /* The blow that ends the match has the screen for itself. */
-    & > .play-opp > :is(.play-opponent-group, .rival-seat), & > .play-opp .foe-scroll, & > :is(.foe-scroll, .match-scroll) { transition: opacity .2s; }
+    & > .play-opp > :is(.play-opponent-group, .rival-seat), & > .play-opp .foe-scroll, & > :is(.foe-scroll, .match-scroll) { transition: opacity .2s, height .2s cubic-bezier(.2, .8, .3, 1); }
     &[data-finale=play] { & > .play-opp > :is(.play-opponent-group, .rival-seat), & > :is(.foe-scroll, .match-scroll), & > .play-own > .own-bust { opacity: 0; } }
 
     /* The result and a choice take the whole wood. */
