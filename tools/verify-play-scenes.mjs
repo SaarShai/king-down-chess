@@ -20,10 +20,11 @@ const SENTINEL = 'kingdown-scene-sentinel';
 const groups = {
   1: ['320x568', '360x640', '1024x768', '1440x900'],
   2: ['390x844', '568x320', '844x390'],
-  3: ['1280x800'],
+  // The runner is 2.5 times slower than the Mac. There 1280x800 took 394 of the job's 840 seconds, so 718x937 (90 s on the Mac) came here from part 4.
+  3: ['1280x800', '718x937'],
   // The two game-screen sizes: parts 1 and 2 came too near the job's time limit with them. 667x375 joined them:
-  // on the runner the 1280x800 cases take far longer, and part 3 used 741 of its 840 seconds with both.
-  4: ['736x414', '900x600', '667x375', '718x937'],
+  // with 1280x800 and 667x375 part 3 used 741 of its 840 seconds.
+  4: ['736x414', '900x600', '667x375'],
 };
 const part = process.env.KINGDOWN_CHECK_PART || '';
 if (part && !Object.hasOwn(groups, part)) throw new Error(`Unknown KINGDOWN_CHECK_PART: ${part}`);
@@ -334,10 +335,12 @@ async function homeNameFaults() {
     else {
       const image = logos[0];
       await image.decode();
-      const box = image.getBoundingClientRect();
       // Pixel draws its own title with `content`: the shape comes from that picture.
       const drawn = getComputedStyle(image).content.match(/^url\("(.+)"\)$/)?.[1], art = drawn ? Object.assign(new Image(), { src: drawn }) : image;
       await art.decode();
+      // A picture from the style sheet has no size until the page has it too, and no event says when.
+      for (const end = performance.now() + 5000; !image.getBoundingClientRect().height && performance.now() < end;) await new Promise(requestAnimationFrame);
+      const box = image.getBoundingClientRect();
       if (!image.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !box.width || !box.height ||
           box.top < -1 || box.left < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1) {
         out.push('The King Down title is hidden or cut on Home');
@@ -472,7 +475,17 @@ function layoutFaults(roles) {
       document.getElementById(control.getAttribute('aria-labelledby'))?.textContent ??
       control.innerText ?? '');
     const mark = control.querySelector('.kd-switch-indicator');
-    add(control, `control "${label}"`, [control.getBoundingClientRect()]);
+    // Continue on Home is a button without a drawn edge around its whole card, and New match stands on the free part of that card.
+    // Its drawn parts (the small board and the gold bar) and its words keep clear of New match, and each point of New match is New match.
+    const drawn = control.matches('.home-waits .home-resume-wide') ? [...control.querySelectorAll('.mini-board, .home-resume-cta')].filter(shown) : [];
+    add(control, `control "${label}"`, (drawn.length ? drawn : [control]).map(node => node.getBoundingClientRect()));
+    if (control.matches('.home-waits .home-side-new')) {
+      const { left, top, width, height } = control.getBoundingClientRect();
+      for (const x of [2, width / 4, width / 2, width * 3 / 4, width - 2]) for (const y of [2, height / 2, height - 2]) {
+        const hit = document.elementFromPoint(left + x, top + y);
+        if (hit && !control.contains(hit)) out.push(`control "${label}" takes no tap at ${Math.round(x)}, ${Math.round(y)} of its box`);
+      }
+    }
     if (mark) {
       const tile = control.parentElement;
       const track = visibleBox(mark.getBoundingClientRect(), mark.parentElement, tile);

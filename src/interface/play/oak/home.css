@@ -112,7 +112,8 @@
   & .play-home[data-table=games] { --feet: 0px; }
   & .play-home[data-table=games] .home-deal { display: none; }
   & .play-home[data-table=games] .home-duel { min-height: 236px; }
-  & .home-strip-card .home-state :is(strong, strong .text-part) { white-space: nowrap; }
+  /* "Time is up. Claim the win" is wider than a narrow card, and than a row with large text: it takes two lines there. */
+  & .home-strip-card .home-state strong { white-space: nowrap; min-width: 0; & > .text-part { white-space: normal; } }
   & .play-home .home-live { align-self: stretch; width: 100%; }
   /* An invite: who, then the answer. Accept is first and wide, Decline is plain, and the round button at the end reports or blocks. */
   & .play-home .home-invite-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 3px; }

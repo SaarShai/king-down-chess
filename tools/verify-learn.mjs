@@ -345,8 +345,9 @@ async function stripFits(page, step, { hints = true } = {}) {
   for (const word of ['/22 solved', step, ...(hints ? ['HINT'] : [])]) assert.match(text, new RegExp(word, 'i'), `the strip shows ${word}`);
   assert.equal(await page.locator('.kd-learn-hud').getByRole('button').count(), hints ? 1 : 0, 'the strip has no control but Hint: the way out is in the Menu');
   if (!hints) assert.equal(await page.getByRole('button', { name: 'Show a hint' }).count(), 0, 'hints are parked: the strip has no Hint');
-  const scroll = await page.evaluate(() => { const bar = document.querySelector('.kd-learn-hud'); return bar.scrollWidth - bar.clientWidth; });
-  assert.ok(scroll <= (hints ? 6 : 0), `the strip fits its width (${scroll} px over)`); // Hint is parked: with it the strip may touch its edge
+  // The rods of the paper stand out 4 px at both ends, so the words count, not the scroll width of the strip.
+  const past = await page.evaluate(() => { const bar = document.querySelector('.kd-learn-hud'), end = bar.getBoundingClientRect(); return Math.max(...[...bar.children].filter(node => node.checkVisibility()).map(node => { const r = node.getBoundingClientRect(); return Math.max(r.right - end.right, end.left - r.left); })); });
+  assert.ok(past <= 0, `the words of the strip stand inside it (${past} px past its edge)`);
   // Its place (.task-run) ends beside the figure of the rival (layout.ts). Only Hint, which is parked, may make the strip wider.
   const place = await box(page, '.play-opp .task-run'), over = Math.round((hud.x + hud.width - place.x - place.width) * 10) / 10;
   if (!hints && over > .5) unfit.push(`${page.viewportSize().width}x${page.viewportSize().height}: the strip passes its place by ${over} px, over the figure of the rival`);

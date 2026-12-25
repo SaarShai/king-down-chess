@@ -136,6 +136,22 @@ async function checkStreamedRook(browser, device) {
   }
 }
 
+/** Tells a board that waits for its art from a slow machine: does the board open while the art is still held, and how long does the same start take with free art? */
+async function whySlow(browser, device, { page, name, cards, pieces, reducedMotion, cells, began }) {
+  const opened = await ready(page, { timeout: 20_000 }).then(() => Date.now() - began, () => null);
+  const context = await releaseContext(browser, home, { ...device, colorScheme: 'light', reducedMotion });
+  let free = 'failed';
+  try {
+    const twin = await context.newPage(), driver = releaseDriver(twin, home, name === 'phone');
+    await twin.addInitScript(() => { try { if (!localStorage.getItem('kingdown.board-style')) localStorage.setItem('kingdown.board-style', 'paper'); } catch {} });
+    await returning(twin); await twin.addInitScript(observeBoard, pieces);
+    await twin.goto(home, { waitUntil: 'domcontentloaded' }); await driver.openSoloSetup();
+    if (await isOn(twin, 'cards') !== (cards === 'On')) await (name === 'phone' ? tile(twin, 'cards').tap() : tile(twin, 'cards').click());
+    const start = Date.now(); await driver.startGame(); await ready(twin, { timeout: 20_000 }); free = `${Date.now() - start} ms`;
+  } catch (error) { free = `failed: ${String(error).slice(0, 120)}`; } finally { await context.close(); }
+  return `Squares after ${cells} ms, input after ${opened ?? 'more than 25000'} ms while the art is held. The same start with free art: ${free}.`;
+}
+
 for (const [name, engine, device] of [
   ['phone', webkit, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }],
   ['desktop', chromium, { viewport: { width: 1280, height: 800 } }],
@@ -172,9 +188,11 @@ for (const [name, engine, device] of [
         if (await isOn(page, 'cards') !== (cards === 'On')) await press(tile(page, 'cards'));
         const began = Date.now();
         await driver.startGame();
+        const cells = Date.now() - began;
         // The limit ends at the board that takes input: the Versus intro (1.8 s with motion) follows it.
         await ready(page, { timeout: 5000 }).catch(() => {});
-        assert.ok(Date.now() - began < 5000, 'the first frame does not wait for the held art (limit: five seconds)');
+        const took = Date.now() - began;
+        assert.ok(took < 5000, `${label}: the first frame does not wait for the held art (limit: five seconds). ${took < 5000 ? '' : await whySlow(browser, device, { page, name, cards, pieces, reducedMotion, cells, began })}`);
         await page.locator('.play-versus').waitFor({ state: 'hidden', timeout: 5000 });
         assert.ok(await page.locator(board).isVisible(), 'the canvas shows before the board takes input');
         const first = await state(page);

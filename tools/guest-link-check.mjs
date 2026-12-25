@@ -204,10 +204,12 @@ try {
       const seen = node => !!node?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && node.getClientRects().length > 0;
       const scroll = document.querySelector('.match-scroll'), clock = detail.querySelector('.turn-clock');
       const said = [...detail.querySelectorAll('*')].filter(node => !node.closest('.turn-clock') && ([...node.childNodes].some(child => child.nodeType === 3 && child.data.trim()) || node.matches('img, svg, button, input')) && seen(node));
-      const both = seen(scroll) && said.length > 0;
+      // The words lie on the paper of the scroll, so the paper stays: its own words count.
+      const moves = [...scroll?.querySelectorAll('*') ?? []].filter(node => [...node.childNodes].some(child => child.nodeType === 3 && child.data.trim()) && seen(node));
+      const both = moves.length > 0 && said.length > 0;
       // With a clock your time alone is no sentence: it stands at the end of your last move, and on none of its words.
-      const time = seen(scroll) && seen(clock) ? clock.getBoundingClientRect() : null;
-      const move = !time ? [] : [...scroll.querySelectorAll('.scroll-mine .scroll-words')].filter(seen).flatMap(node => {
+      const time = !said.length && seen(clock) ? clock.getBoundingClientRect() : null;
+      const move = !time ? [] : [...scroll?.querySelectorAll('.scroll-mine .scroll-words') ?? []].filter(seen).flatMap(node => {
         const own = node.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(node);
         return [...range.getClientRects()].filter(line => line.width > 0 && line.top < own.bottom - 1);
       });
@@ -216,10 +218,18 @@ try {
         const other = node.getBoundingClientRect();
         return node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && Math.min(edge.right, other.right) - Math.max(edge.left, other.left) > 1 && Math.min(edge.bottom, other.bottom) - Math.max(edge.top, other.top) > 1;
       }).map(node => node.className);
-      const leaves = [...detail.querySelectorAll('*')].filter(node => !node.children.length && node.textContent.trim() && node.getClientRects().length)
+      // The answers to an offer stand at the foot, in the places of Undo and End turn. Each holds its own words, on the screen, and covers neither the board nor the scroll nor the other answer.
+      const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      const answers = [...detail.querySelectorAll('.online-actions .kd-button')].filter(seen), foot = answers.filter(node => node.getBoundingClientRect().top >= edge.bottom - 1);
+      const loose = foot.filter(node => {
+        const own = node.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(node);
+        const text = range.getBoundingClientRect(), others = [document.querySelector('.play-board'), reader, ...answers.filter(other => other !== node)].filter(Boolean);
+        return text.left < own.left || text.right > own.right || text.top < own.top || text.bottom > own.bottom || own.left < 0 || own.right > innerWidth || own.bottom > innerHeight || others.some(other => meet(own, other.getBoundingClientRect()));
+      }).map(node => node.textContent.trim());
+      const leaves = [...detail.querySelectorAll('*')].filter(node => !node.children.length && node.textContent.trim() && node.getClientRects().length && !foot.some(button => button.contains(node)))
         .map(node => ({ text: node.textContent.trim().slice(0, 40), ...box(node) }));
       const text = line.querySelector('p'), cut = !!text && text.scrollWidth > text.clientWidth + 1;
-      const out = { reader: r, both, onMove, time: time ? clock.textContent.trim() : null, move: move.length, covered, screen: innerHeight, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
+      const out = { reader: r, both, onMove, time: time ? clock.textContent.trim() : null, move: move.length, moves: moves.length, said: said.length, foot: foot.length, loose, covered, screen: innerHeight, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
         overflow: detail.scrollHeight - detail.clientHeight, outside: leaves.filter(leaf => leaf.top < r.top - 1 || leaf.bottom > r.bottom + 1),
         buttons: Math.max(0, ...[...detail.querySelectorAll('.kd-button')].map(node => box(node).bottom)) };
       return out;
@@ -237,9 +247,11 @@ try {
     }
     assert(!got.both, `${at}: only one of your last move and the words shows`);
     assert(!got.time || got.move > 0, `${at}: your last move shows beside your time`);
+    assert(got.moves + got.said > 0, `${at}: your last move or the words show`);
     assert.equal(got.onMove, 0, `${at}: your time stands on no word of your last move`);
     assert(got.overflow <= 1, `${at}: the detail shows all its words`);
-    assert.deepEqual(got.outside, [], `${at}: each text of the detail lies in the reader`);
+    assert.deepEqual(got.outside, [], `${at}: each text of the detail lies in the reader, or on its own answer at the foot`);
+    assert.deepEqual(got.loose, [], `${at}: each answer at the foot holds its words and covers nothing`);
   }
   /** readerRoom at the viewport size and at a compact size of the same kind (375x667 phone, 844x390 rail). */
   async function readerRooms(page, viewport, label, offer = false) {
@@ -430,10 +442,10 @@ try {
       const home = await context.newPage(), homeErrors = trapErrors(home, CANCELLED);
       const blank = await guestContext(viewport), other = await blank.newPage(), otherErrors = trapErrors(other, CANCELLED);
       const [withSeat, without] = [await homeControls(home), await homeControls(other)];
-      // The guest's match stands on Home: Continue takes the place of Play, and New match stands beside it. All else is the same.
+      // The guest's match stands on Home: Continue takes the place of Play, and New match stands beside it. All else is the same, also Play a friend.
       const ofMatch = withSeat.filter(name => /^button:(?:Continue: |New match$)/.test(name));
       assert.equal(ofMatch.length, 2, `Home shows a guest the match with Continue and New match: ${withSeat.join(' | ')}`);
-      assert.deepEqual(withSeat.filter(name => !ofMatch.includes(name)), without.filter(name => !/^button:Play\b/.test(name)), 'Home keeps its other controls for a guest');
+      assert.deepEqual(withSeat.filter(name => !ofMatch.includes(name)), without.filter(name => !/^button:Play(?! a friend$)\b/.test(name)), 'Home keeps its other controls for a guest');
       row.home_controls = withSeat.length;
       await shot(home, `guest-home-${viewport.name}`);
       await home.close(); await blank.close(); assertNoErrors(homeErrors); assertNoErrors(otherErrors);
