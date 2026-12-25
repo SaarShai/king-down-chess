@@ -91,7 +91,7 @@ import { boardPicker } from './board-style';
 import { mercyCheck, mercyLimit } from './power-refusal';
 import { replyEffect, replyCheck, hasPowerReply } from './reply-effect';
 import { controlReason, enemyRule, mercyMate } from './rule-reasons';
-import { playScreen, showFilm, statusParts, type Art } from './home';
+import { playScreen, showFilm, statusParts, type Art, dailyOpened } from './home';
 import { openGate } from './title/gate';
 import { handOffPlay } from './title/opening';
 import { clearResult, markedResult, markResult } from './result-mark';
@@ -236,6 +236,15 @@ function warmFigures(of: Game) {
  *  them, and Paper and Painted ask for their painted art. The offline worker keeps the files of its own build: after a release an open page knows only the old names. */
 function warmStyle() {
   navigator.serviceWorker?.controller?.postMessage({ type: `kingdown-keep-${boardStyle}` });
+}
+/** A player of the Daily keeps it without a connection: the worker of a new release starts without its code. The board
+ *  comes first. A worker that is being replaced gets no new file: `controllerchange` asks the next one. */
+async function warmDaily() {
+  if (!dailyOpened()) return;
+  await boardCodeIn();
+  if (boardAsked) await orLater(firstBoard);
+  const workers = navigator.serviceWorker, own = await workers?.getRegistration();
+  if (own && !own.installing && !own.waiting) workers.controller?.postMessage({ type: 'kingdown-keep-daily' });
 }
 /** The board code of the shown style beyond board-api: the papercraft board, and for Pixel its figures, in one trip, not
  *  one after another after the press. Without WebGL2 Pixel draws on its flat board. Its picture sheet comes after the code
@@ -5046,13 +5055,14 @@ function warmAfterHome() {
   const ready = returning ? Promise.resolve() : boardCodeIn().then(() => boardAsked ? orLater(firstBoard) : undefined);
   void ready.then(() => loadPeople()).catch(() => {});
 }
-idle(() => { warmAfterHome(); warmStyle(); });
+idle(() => { warmAfterHome(); void warmDaily().catch(() => {}); warmStyle(); });
 // The first press only resumes the sound (audio-context.ts). Safari (it has navigator.audioSession) keeps making the
 // context inside the press, after the press sets the page's audio session.
 // A piece link (its cover hides Home) opens it on its first touch.
 if (!('audioSession' in navigator)) idle(() => { if (sound && !tried && document.body.dataset.page === 'home') prepareSharedAudioContext(); });
 // Each deploy brings a new offline worker with an empty cache.
 navigator.serviceWorker?.addEventListener('controllerchange', warmStyle);
+navigator.serviceWorker?.addEventListener('controllerchange', () => void warmDaily().catch(() => {}));
 setInterval(() => { if (onlineActive && onlineState) update(); }, 30_000);
 // A cached page resumes the same board. Keep its controller so visibility can wake the
 // poller, including the unsent turn and the receipt for a reply that never arrived.

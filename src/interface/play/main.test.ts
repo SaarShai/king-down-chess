@@ -338,6 +338,23 @@ it('asks the offline worker for the files of the shown style after home shows, a
   expect(source).toContain("navigator.serviceWorker?.addEventListener('controllerchange', warmStyle)");
 });
 
+it('asks the offline worker for the Daily after the board, for a new worker too, and only for a player who has opened it', async () => {
+  const source = readFileSync('src/interface/play/main.ts', 'utf8');
+  const body = source.slice(source.indexOf('async function warmDaily() {'), source.indexOf('/** The board code of the shown style beyond'));
+  const ask = async (opened: boolean, registration: object | undefined) => {
+    const steps: string[] = [], workers = { controller: { postMessage: (m: { type: string }) => steps.push(m.type) }, getRegistration: async () => registration };
+    const board = async () => { steps.push('board'); };
+    await new Function('dailyOpened', 'navigator', 'boardCodeIn', 'boardAsked', 'orLater', 'firstBoard', `${body} return warmDaily();`)(() => opened, { serviceWorker: workers }, async () => { steps.push('code'); }, true, board, undefined);
+    return steps;
+  };
+  expect(await ask(false, {})).toEqual([]);
+  expect(await ask(true, {})).toEqual(['code', 'board', 'kingdown-keep-daily']);
+  expect(await ask(true, { installing: {} })).toEqual(['code', 'board']);
+  expect(await ask(true, undefined)).toEqual(['code', 'board']);
+  expect(source).toMatch(/idle\(\(\) => \{[^\n]*warmDaily\(\)/);
+  expect(source).toMatch(/addEventListener\('controllerchange', \(\) => void warmDaily\(\)/);
+});
+
 it('loads the Pixel figures and the papercraft board with the board code, and their picture sheet after it', () => {
   const source = readFileSync('src/interface/play/main.ts', 'utf8');
   const body = source.slice(source.indexOf('function warmStyleCode('), source.indexOf('function warmPixelSheet()'));
