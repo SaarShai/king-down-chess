@@ -19,6 +19,7 @@ export interface ScrollHost {
   home(): void;
   /** Play the last turns again, or nothing when there is nothing to play. */
   replay(): (() => void) | undefined;
+  over(): boolean;
   changed(): void;
 }
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, words = '') => {
@@ -59,7 +60,9 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
     if (top < log.scrollTop) log.scrollTop = top; else if (bottom > log.scrollTop + log.clientHeight) log.scrollTop = bottom - log.clientHeight;
   }
   function line(turn: ScrollTurn) {
-    const words = node('span', 'scroll-words', turn.words);
+    const words = node('span', 'scroll-words');
+    // What you lost stands in red, as a check does.
+    turn.words.split(/(?<=(?:captures|shoots) )(\w+)/).forEach((part, i) => words.append(i % 2 && !turn.own ? node('b', '', part) : part));
     if (turn.check) words.append(', ', node('b', '', turn.check));
     const count = words.textContent!.length; if (count > 18) words.dataset.long = count > 24 ? 'very' : '';
     return [host.figure(turn.code), words];
@@ -72,7 +75,7 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
     mine.replaceChildren(...last ? line(last) : [node('span', 'scroll-none', 'Each move is written here')]); root.toggleAttribute('data-empty', !turns.length);
     number.textContent = index < 0 ? '' : `Move ${pairs.get(turns[index].step)}`;
     older.disabled = index < 0 || index >= turns.length - 1; newer.disabled = index <= 0;
-    toggle.disabled = !turns.length; foe.disabled = stands || !turns.length; replay.hidden = at !== null || !host.replay();
+    toggle.disabled = !turns.length; foe.disabled = stands || !turns.length || host.over(); replay.hidden = at !== null || !host.replay();
     foe.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-expanded', String(open));
     foe.setAttribute('aria-label', theirs ? `${said(theirs)}. All moves` : 'All moves');
     toggle.setAttribute('aria-label', open ? 'Close the moves' : last ? `${said(last)}. All moves` : 'All moves');
@@ -115,6 +118,7 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
       button.append(...line(turn));
       return button;
     }));
+    root.style.setProperty('--rows', String(Math.max(1, pair)));
     // The reader keeps the place where they read; at the newest end the log follows the match.
     log.scrollTop = !end && (open || stands) ? kept : log.scrollHeight;
   }

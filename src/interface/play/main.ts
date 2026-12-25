@@ -1838,7 +1838,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   scroll = gauntletPrompt || gauntletActive ? undefined : makeScroll();
   watchMatch(screen);
   if (scroll) opponent.append(scroll.foe);
-  screen.append(opponent, boardBox, ...scroll ? [pastVeil] : [], reader, mine, controls.element, ...clockNode ? [clockNode] : [], ...scroll ? [scroll.element] : [], resignDialog.element);
+  screen.append(opponent, boardBox, ...scroll ? pastVeil : [], reader, mine, controls.element, ...clockNode ? [clockNode] : [], ...scroll ? [scroll.element] : [], resignDialog.element);
   pointNote?.clear();
   pointNote = pointRule(screen, grid, describePoint);
   screen.prepend(el('span', 'play-wordmark', text.title));
@@ -3774,7 +3774,7 @@ function placeWords() {
   const waits = draft.length > 0 || !!draft.chain;
   const alone = !detail.querySelector('.play-narr-copy > :not(.play-headline), .online-status, .play-b');
   const opens = !hand() && form !== 'wide' && !game.history.length && inspected == null && !shown && !!detail.querySelector('.play-goal');
-  screen.dataset.words = !scroll.looking && !ended && !choice.length && !arrangement && !draft.armed && !waits && alone ? 'turn' : scroll.looking || ended || choice.length || arrangement ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end' : opens && !waits ? 'open'
+  screen.dataset.words = saveBlocked() ? 'whole' : !scroll.looking && !ended && !choice.length && !arrangement && !draft.armed && !waits && alone ? 'turn' : scroll.looking || ended || choice.length || arrangement ? 'wait' : draft.armed || waits && !draft.canFinish ? 'end' : opens && !waits ? 'open'
     : waits ? notice && notice !== boardNotice || shown || inspected != null && inspected !== draft.steps.at(-1)?.move.to || freeText() || onlineActive && detail.querySelector('.online-status') ? 'note' : 'none' : 'wait';
 }
 /** The small turn state of the B reader (design section 4, column "Turn state"). */
@@ -4016,10 +4016,11 @@ function ownBust() {
   picture.src = pixelArt() ? `/ui/pixel-art/${kingFile(player)}.webp` : pieceArt(kingFile(player));
   return picture;
 }
-const pastVeil = el('div', 'past-veil');
+/** Two glasses: one takes the colour, the other the light. */
+const pastVeil = [el('div', 'past-veil'), el('div', 'past-veil past-shade')];
 /** The grey glass over the past has a hole for each square of the move, as high as the figure that stands there. */
 function holes(action?: Pick<Move, 'from' | 'to' | 'captures'>, at?: ArrayLike<number>) {
-  if (!action) { pastVeil.style.clipPath = ''; return; }
+  if (!action) { for (const glass of pastVeil) glass.style.clipPath = ''; return; }
   const box = screen.getBoundingClientRect(), open = new Set([action.from, action.to, ...action.captures]);
   const parts = [...open].map(square => {
     const { left, top, width: w, height: h } = cells[square].getBoundingClientRect(), x = left - box.left, y = top - box.top;
@@ -4027,7 +4028,7 @@ function holes(action?: Pick<Move, 'from' | 'to' | 'captures'>, at?: ArrayLike<n
     const head = at?.[square] && !open.has(square + (player ? -8 : 8)) ? `h${w * .26}v${-h * .18}h${w * .48}v${h * .18}h${w * .26}` : `h${w}`;
     return `M${x} ${y}${head}v${h}h${-w}z`;
   });
-  pastVeil.style.clipPath = `path(evenodd, "M0 0H${box.width}V${box.height}H0z${parts.join('')}")`;
+  for (const glass of pastVeil) glass.style.clipPath = `path(evenodd, "M0 0H${box.width}V${box.height}H0z${parts.join('')}")`;
 }
 function makeScroll() {
   return matchScroll(screen, {
@@ -4042,6 +4043,7 @@ function makeScroll() {
       holes(action?.move, position.board);
     },
     home: () => { if (board) { board.setPosition(ended ? game.pos : draft.position, game.context); drawMarks(); } },
+    over: () => ended,
     replay: () => replySteps.length && lookReady() && !draft.length ? replayReply : undefined,
     changed: () => { gameHelp?.close(); shown = null; notice = ''; selected = inspected = null; update(); },
   });
@@ -4801,9 +4803,9 @@ function menuFor(state?: PeopleState) {
       selected = inspected = null;
       update(); names?.show();
     }) : undefined,
-    onHistory: game.history.length ? () => closeMenu(openGameHistory) : undefined,
+    onHistory: game.history.length && !scroll ? /* a match has its scroll */ () => closeMenu(openGameHistory) : undefined,
     // Replay stands with the other exits, so the menu has equal rows.
-    onReplay: again.enabled && again.replay ? () => closeMenu(undoOrReplay) : undefined,
+    onReplay: again.enabled && again.replay && !scroll ? () => closeMenu(undoOrReplay) : undefined,
     onResign: () => closeMenu(openResign),
     // A puzzle (Learn or Daily) has no Resign: a resign would end in a normal result card with no retry. Home is in the strip.
     showResign: !ended && !gauntletPrompt && !screen.hasAttribute('data-confirming'),

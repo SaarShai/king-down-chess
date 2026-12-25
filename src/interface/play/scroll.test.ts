@@ -40,8 +40,8 @@ afterEach(() => { vi.unstubAllGlobals(); });
 /** `sides`: who played each turn, the oldest first. Turn n leaves the board of step n. */
 function match(sides = [true, false, true, false]) {
   const make = (side: boolean, i: number): ScrollTurn => ({ step: i + 1, own: side, who: side ? 'You' : 'Shadow King', code: 1, words: `Pawn to e${i + 1}`, check: '' });
-  const state = { turns: sides.map(make).reverse(), ready: true, replay: undefined as (() => void) | undefined };
-  const host = { turns: () => state.turns, figure: () => new Part('img') as unknown as HTMLElement, ready: () => state.ready, show: vi.fn(), home: vi.fn(), replay: () => state.replay, changed: vi.fn() };
+  const state = { turns: sides.map(make).reverse(), ready: true, over: false, replay: undefined as (() => void) | undefined };
+  const host = { turns: () => state.turns, figure: () => new Part('img') as unknown as HTMLElement, ready: () => state.ready, show: vi.fn(), home: vi.fn(), replay: () => state.replay, over: () => state.over, changed: vi.fn() };
   const screen = new Part('div'), scroll = matchScroll(screen as unknown as HTMLElement, host);
   const root = scroll.element as unknown as Part, foe = scroll.foe as unknown as Part;
   scroll.update();
