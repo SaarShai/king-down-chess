@@ -51,7 +51,7 @@ if (!existsSync(join(repo, 'dist/index.html'))) throw new Error('dist/index.html
 const DAY = Date.UTC(2026, 10, 30, 10, 0);
 const at = days => new Date(DAY + days * 86_400_000);
 const KEY = 'kingdown.dailyPuzzles.v1';
-const WRONG = 'Not the winning move — try again';
+const WRONG = 'Not the right move — try again';
 const SAVE_KEYS = ['kingdown.save', 'kingdown.arrange', 'kingdown.side', 'kingdown.game-options', 'kingdown.game-type'];
 // Set 1 of Season 1 (src/puzzles/season-1.json): the clicks of each solution, and the prompt of each puzzle. `end`:
 // End turn; `now`: the Bot replies and the narrator shows this countdown.

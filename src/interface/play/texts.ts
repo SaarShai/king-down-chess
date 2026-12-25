@@ -184,7 +184,8 @@ export function sentence(before: Position, move: Move, computer = false, card = 
   if (move.power) {
     const who = computer ? `${rival} ${card ? 'plays' : 'uses'} ${spentName(move)}` : `You ${card ? 'play' : 'use'} ${spentName(move)}`;
     switch (move.power) {
-      case 'freeze': return `${who}. ${computer ? 'Your' : 'The'} ${at(move.from)} cannot act on ${computer ? 'your next turn' : 'its next turn'}; it still checks.`;
+      // A Paladin and a Guard never give check, so the line does not say that a frozen one does.
+      case 'freeze': return `${who}. ${computer ? 'Your' : 'The'} ${at(move.from)} cannot move next turn${[L, G].includes(typeOf(before.board[move.from])) ? '' : ', but still gives check'}.`;
       case 'ward': return `${who}. ${computer ? "The rival's" : 'Your'} ${at(move.from)} cannot be captured on ${computer ? 'your' : 'the rival’s'} next turn.`;
       case 'firewall': return `${who}. ${computer ? "The rival's" : 'Your'} pieces cannot be captured on ${computer ? 'your' : 'the rival’s'} next turn.`;
       case 'quake': case 'quakeb': return `${who} on ${sqName(move.from)}. ${(move.pushes ?? []).map(p => `The ${at(p.from)} moves to ${sqName(p.to)}`).join('; ')}.`;
