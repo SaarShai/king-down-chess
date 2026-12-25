@@ -3970,9 +3970,10 @@ function readerModel(looking?: number): ReaderModel {
     if (scroll) m.state = '';
   } else if (draft.length) {
     m.state ||= text.ready;
-    const draw = onlineActive && (people?.controller?.state() ?? onlineState)?.draw;
+    const net = onlineActive ? people?.controller?.state() ?? onlineState : undefined, draw = net?.draw;
     const ready = scroll && !draw ? '' : draw === 'theirs' ? 'Draw offered. Undo to accept.'
       : draw === 'mine' ? 'Draw offer sent. Your move is still unsent.'
+      : scroll && net?.connection === 'offline' ? personTurn(net)!
       : checks.length ? (onlineActive ? 'Send turn, or undo.' : gauntletPrompt ? 'End turn to try it, or undo.' : 'End turn, or undo.')
       : onlineActive ? 'Not sent yet. Send turn or undo.' : ''; // the gold button says it
     const next = (draw === 'mine' || draw === 'theirs') && draft.canFinish && !notice ? ready : help || freeText() || (draft.canFinish ? ready : text.mustContinue);

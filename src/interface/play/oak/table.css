@@ -118,8 +118,8 @@
     &[data-words=note] > .play-reader:not([data-floating=true]) {
       z-index: 9; left: calc(var(--t-log-x) - 4px); top: var(--t-log-y); width: calc(var(--t-log-w) + 8px); height: auto; min-height: var(--t-shut); padding: 4px 12px; box-sizing: border-box; background: #33170e; outline: 2px solid #c98f50;
     }
-    /* On a small screen without cards the scroll stands close above Undo and End turn. There the note grows up, or on a phone on its side it stands below them: Home and Ready stay free. */
-    &[data-form=compact][data-words=note]:is([data-watching], [data-state^=arrange]):not(:has(> .play-own > .play-hand)) {
+    /* On a small screen without cards the scroll stands close above Undo and End turn. There the note grows up, or on a phone on its side it stands below them: Home, Undo and Ready stay free. */
+    &[data-form=compact][data-words=note]:is([data-watching], [data-state^=arrange], [data-online][data-tray=seal]):not(:has(> .play-own > .play-hand)) {
       &[data-layout=portrait] > .play-reader:not([data-floating=true]) { top: auto; bottom: calc(100% - var(--t-end-y) + 6px); }
       &[data-layout=wide] > .play-reader:not([data-floating=true]) { top: calc(var(--t-end-y) + var(--t-end-h) + 6px); }
     }
