@@ -175,6 +175,9 @@ async function friend(host: string, guest: string) {
   await accounts.relate(child, { kind: 'block', user_id: other });
   const after = await read(); expect(after).not.toContain(fresh); expect(after).toContain(old);
   expect((await accounts.relations(other))[0]).toMatchObject({ user_id: child, handle: null });
+  // Both block now, so each list hides the other name. The name returns when that player ends the block.
+  expect((await accounts.relations(child))[0]).toMatchObject({ user_id: other, handle: null });
+  await accounts.unrelate(other, { kind: 'block', user_id: child });
   expect((await accounts.relations(child))[0].handle).toBe(await handleOf(other));
  }, 30000);
 

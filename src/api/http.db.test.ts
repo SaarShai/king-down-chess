@@ -361,7 +361,7 @@ suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () 
    // These reads use only SELECT and these built-in expressions. A helper call needs a review.
    // kingdown_jobs.user_avatar (migration 0025) is a reviewed read-only helper: stable, it returns one picture address.
    // to_jsonb reads the guest_id column (0028) also on a database without it; it is a built-in with no side effect.
-   const expressions = new Set(['extract', 'statement_timestamp', 'coalesce', 'exists', 'select', 'not', 'and', 'or', 'in', 'kingdown_jobs.user_avatar', 'to_jsonb']);
+   const expressions = new Set(['extract', 'statement_timestamp', 'coalesce', 'exists', 'select', 'not', 'and', 'or', 'in', 'else', 'kingdown_jobs.user_avatar', 'to_jsonb']);
    for (const statement of sql) {
     const text = statement.replace(/'(?:[^']|'')*'/g, "''");
     expect(text).toMatch(/^select\s/i); expect(text).not.toMatch(/[";]|\b(insert|update|delete|merge|call|copy|create|alter|drop|truncate|set|lock|into)\b/i);

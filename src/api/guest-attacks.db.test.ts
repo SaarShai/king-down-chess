@@ -585,15 +585,16 @@ suite('guest seats under attack over the website API (runtime role)', () => {
    taken.length = 0;
    expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: 'y'.repeat(43) } })).status).toBe(404);
    expect(taken).toEqual([]);
-   const open = await link();
-   expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: open.token } })).status).toBe(200);
+   const open = await link(), own = seatKey();
+   expect((await call('POST /api/guest/join', { seat: own, body: { token: open.token } })).status).toBe(200);
    expect(taken.filter(actor => actor.startsWith('guest:'))).toHaveLength(1);
    // A badly formed token stops before the switch read.
    calls.length = 0;
    const bad = await call('POST /api/guest/join', { seat: seatKey(), body: { token: 'short' } });
    expect([bad.status, bad.body.code, calls]).toEqual([400, 'INVALID_INPUT', []]);
-   // A spent join window refuses the next join before the switch read and before a write slot.
-   for (let i = 0; i < 29; i++) expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: open.token } })).status).toBe(409);
+   // A spent join window refuses the next join before the switch read and before a write slot. Only the guest who plays on
+   // the link spends it: another key on a closed link costs nothing.
+   for (let i = 0; i < 29; i++) expect((await call('POST /api/guest/join', { seat: own, body: { token: open.token } })).status).toBe(200);
    calls.length = 0; taken.length = 0;
    const shut = await call('POST /api/guest/join', { seat: seatKey(), body: { token: open.token } });
    expect([shut.status, shut.body.code, shut.headers.get('Retry-After'), calls, taken]).toEqual([429, 'RATE_LIMITED', '60', [], []]);

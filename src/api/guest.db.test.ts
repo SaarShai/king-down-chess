@@ -246,11 +246,12 @@ suite('guest seats over the website API (runtime role)', () => {
   expect(await join(own)).toBe(200);
   // A closed link spends nothing: 40 other guests on it leave the window as it is.
   for (let i = 0; i < 40; i++) expect(await join(seatKey())).toBe(409);
-  // The guest who plays on it joins again and counts: 1 + 29, then the 31st gets 429. A closed link still says so.
+  // The guest who plays on it joins again and counts: 1 + 29, then the 31st gets 429. A full window refuses each
+  // join before a database read, so a closed link says 429 too until the minute ends.
   const counted: number[] = [];
   for (let i = 0; i < 30; i++) counted.push(await join(own));
   expect(counted.slice(0, 29).every(status => status === 200)).toBe(true);
-  expect([counted[29], await join(seatKey())]).toEqual([429, 409]);
+  expect([counted[29], await join(seatKey())]).toEqual([429, 429]);
   api = createApiHandler(options);
   const key = seatKey(), { gameId, token: second } = await link(await account('moves'));
   await call('POST /api/guest/join', { seat: key, body: { token: second } });
