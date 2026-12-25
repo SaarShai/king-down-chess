@@ -74,7 +74,7 @@ function match(fen: string, { you = 0 as Color, rules = {} as Partial<Rules>, re
     boardReplay: replayController(), replyMotion: () => true, cells: Array.from({ length: 64 }, () => soft), sealing: [], resources: [], choice: [], lastActions: [], replySteps: [], detail: { querySelectorAll: () => [], querySelector: () => null },
     selected: null, inspected: null, thinking: false, ended: false, fault: null, arrangement: undefined, clock: null, coach: null, playingAction: null, scroll: undefined, endReply: null, endResult: undefined, checkShown: false, keyed: false,
     onlineActive: false, gauntletActive: false, gauntletPrompt: null, gauntletRun: null, gauntletSkill: null, trySpotlight: null, generation: 1, gameLevel: 0, SKILLS: ['casual'],
-    enemyRule, learningEntry: () => ({ short: '' }), stepLines: () => [], effectEndLines: () => [], turnActions: () => [],
+    secondTry: () => false, enemyRule, learningEntry: () => ({ short: '' }), stepLines: () => [], effectEndLines: () => [], turnActions: () => [],
     engine: { cancel() {}, think: async () => ({ move: pick(replies.shift()!), score: 271828, depth: 9, pv: ['271828'] }) }, gameBotOptions: () => ({}), legalBotMove: (_: Game, move: Move) => move, document: { hidden: false },
     later: (_: number, run: () => void) => { run(); }, armResult: () => ({ stop() {}, late: false }), button: () => soft, reducedMotion: () => true, holdMate: () => soft,
     board: { setPosition() {}, skip() {}, play: async (move: Move & { kind?: string }, _after: Position, land?: () => void) => { if (!move.kind) move.captures.forEach(sq => at.onCaptureContact(sq, true)); land?.(); } },
@@ -321,9 +321,9 @@ it('says the count of the Beast exercise after each capture', () => {
   expect(announce.mock.lastCall![0]).toMatch(/^Beast captures\. 1 of 3\. Capture again\./);
 });
 
-it('counts each finished full match once, and never a short battle', () => {
-  for (const act of [(at: Page) => at.concede(false), (at: Page) => at.showResult()]) for (const [battle, times] of [[undefined, 1], [{}, 0]] as const) {
-    const countGame = vi.fn(), { at } = match('7k/5Q2/8/8/8/8/8/K7 b - - 0 1', { known: { countGame, battleAt: () => battle } });
+it('counts each finished full match once, and never a short battle or one more try from a turn', () => {
+  for (const act of [(at: Page) => at.concede(false), (at: Page) => at.showResult()]) for (const [battle, again, times] of [[undefined, false, 1], [{}, false, 0], [undefined, true, 0]] as const) {
+    const countGame = vi.fn(), { at } = match('7k/5Q2/8/8/8/8/8/K7 b - - 0 1', { known: { countGame, battleAt: () => battle, secondTry: () => again } });
     act(at);
     expect(countGame).toHaveBeenCalledTimes(times);
   }

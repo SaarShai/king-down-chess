@@ -163,7 +163,7 @@ it('explains a locked card above the hand, its condition once below, and keeps i
   page.thinking = false;
   game.load(game.context.fromFen('7k/6pp/8/8/3p4/8/5PPP/3R2K1 w - - 0 9'));
   expect(page.resourceLocked(shown, false)).toBe(true);
-  expect(cardCondition(draft, 'Burn')).toBe('Burn adds no capture now.');
+  expect(cardCondition(draft, 'Burn')).toBe('Nothing to capture with it now.');
   game.load(game.context.fromFen('7k/6pp/8/8/3p4/8/5PPP/R5K1 w - - 0 9'));
   expect(page.resourceLocked(shown, false)).toBe(false);
 });
@@ -661,7 +661,7 @@ function placed(at: Place) {
   const card = { name: 'Freeze', subject: { kind: 'card', id: 'Freeze' } };
   const scope = { scroll: { looking: !!at.past, open: !!at.list }, gauntletPrompt: null, onTable: () => true, screen, footLine, reader: {}, fitWords() {}, shown: at.theirs ? { side: 1 } : null, foot, danger: at.danger ? {} : null,
     detail: { textContent: at.words ?? '', querySelector: () => block }, ended: !!at.ended, choice: [], arrangement: undefined, fault: null, saveBlocked: () => !!at.blocked, thinking: at.thinking ?? (at.net as { phase?: string } | undefined)?.phase === 'their-move',
-    draft: { length: at.staged ? 1 : 0, canFinish: at.ends ?? true, armed: at.armed ? 'freeze' : null, armedMoves: [], now: {} }, selected: null, player: 0, armedResource: () => at.armed ? card : null, targetCue: () => 'Freeze which piece?',
+    draft: { length: at.staged ? 1 : 0, canFinish: at.ends ?? true, armed: at.armed ? 'freeze' : null, armedMoves: [], now: {} }, selected: null, player: 0, armedResource: () => at.armed ? card : null, targetCue: () => 'Freeze which piece?', armedStep: () => 'Choose an enemy piece.',
     onlineActive: !!at.net, onlineState: at.net, people: undefined, rivalName: () => 'Shadow King' };
   bind(['placeWords', 'placeTableWords', 'footWords'], scope);
   (scope as unknown as { placeWords(): void }).placeWords();
@@ -673,7 +673,7 @@ it.each<[string, Place, object]>([
   ['a chosen piece', { words: 'Archer Shoots two squares away.' }, { says: 'words', foot: 'Your turn' }],
   ['his cards or his power', { words: 'Their cards Freeze, Burn.', theirs: true }, { says: 'theirs', foot: 'Your turn' }],
   ['his cards in a very low window', { words: 'Their cards Freeze, Burn.', theirs: true, low: true }, { says: 'words', foot: 'Your turn' }],
-  ['a chosen card', { words: 'Freeze Stops a piece.', armed: true }, { says: 'words', words: 'end', foot: 'Freeze which piece?' }],
+  ['a chosen card', { words: 'Freeze Stops a piece.', armed: true }, { says: 'words', words: 'end', foot: 'Choose an enemy piece.' }],
   ['a move that waits', { words: 'Pawn to e4', staged: true }, { says: 'words', words: 'none', foot: '' }],
   ['a move that loses a piece', { words: 'Knight to e5 Their Bishop can capture it here.', staged: true, danger: true }, { says: 'words', foot: '', loss: true }],
   ['a Beast that must go on', { words: 'Beast', staged: true, ends: false }, { says: 'words', words: 'end', foot: '' }],

@@ -15,6 +15,9 @@
     /* Beside a button at the left the words take the rest of the foot. */
     &:is([data-armed]:not([data-armed='']), [data-watching], [data-tray=seal], [data-back=rest], [data-back=list]) > .play-foot { left: var(--t-end-x); width: var(--t-end-w); }
 
+    /* A card that cannot be used now is dim, and its words say why. A padlock would say "later in the game". */
+    & .play-own .play-card > .play-card-unavailable { display: none; }
+
     /* THE WORDS ON THE PAPER */
     & > .play-reader:not([data-floating=true]) { visibility: hidden; }
     &:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true]) {
@@ -44,19 +47,22 @@
       &[data-fit='1'] { --say: min(1rem, 16px); --name: min(1.125rem, 18px); }
       &[data-fit='2'] { --say: min(.875rem, 14px); --name: min(1rem, 16px); }
       &[data-fit='3'], &[data-fit='4'] { --say: min(.875rem, 14px); --name: var(--say); & .play-narrator > .play-art { display: none; } }
-      &[data-fit='4'] { --say: min(.8rem, 13px); }
+      /* The smallest paper: the name and the rule run on in one text, round the film sign. */
+      &[data-fit='4'] { & .play-narr-copy { font-size: var(--say); line-height: 1.1; } & .play-narr-copy > :not(:empty, .turn-clock) { display: inline; line-height: 1.1; } & .play-narr-copy > * + *::before { content: ' '; }
+        &:has(.play-clip) { & .play-narr-copy::before { content: ''; float: right; width: 28px; height: 16px; } & .play-headline { padding: 0; } } }
     }
     &[data-form=compact]:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true]) { --rod: 6px; --say: min(1rem, 16px); --name: min(1.125rem, 18px); padding-inline: 10px;
       &[data-fit='1'] { --say: min(.875rem, 14px); --name: min(1rem, 16px); } &:is([data-fit='2'], [data-fit='3'], [data-fit='4']) { --say: min(.875rem, 14px); --name: var(--say); } }
     /* The scroll keeps its paper under the words: only its line, its arrow and its gold go. */
     &[data-says=words] {
-      & > .play-reader:not([data-floating=true]) { visibility: visible; }
-      & > .match-scroll { visibility: visible; & .scroll-head, & .scroll-log { visibility: hidden; & * { visibility: hidden; } } &::before { background: var(--paper-1); } }
+      /* inherit, not visible: a match that still loads waits hidden behind Home. */
+      & > .play-reader:not([data-floating=true]) { visibility: inherit; }
+      & > .match-scroll { visibility: inherit; & .scroll-head, & .scroll-log { visibility: hidden; & * { visibility: hidden; } } &::before { background: var(--paper-1); } }
     }
     /* HIS SCROLL ANSWERS for his cards and his power: the name and the rule run on in one line or two. Yours keeps your last move. */
     &[data-says=theirs] {
       & > .play-reader:not([data-floating=true]) {
-        visibility: visible; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); --say: min(1rem, 17px); --name: var(--say);
+        visibility: inherit; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); --say: min(1rem, 17px); --name: var(--say);
         & .play-narrator { min-height: 0; } &:has(.play-clip) .play-headline { padding: 0; } & .play-narr-copy { padding-inline-end: 34px; font-size: var(--say); line-height: 1.08; } & .play-narr-copy > * { display: inline; line-height: 1.08; padding: 0; } & .play-narr-tools { top: 50%; translate: 0 -50%; } & .play-clip::after { inset: -3px -10px; } & .play-narr-copy > * + *::before { content: ' '; } & .play-narrator > .play-art { display: none; }
         &[data-fit] .play-narr-tools { top: 50%; }
         &[data-fit='1'] { --say: min(.875rem, 14px); } &[data-fit='2'] { --say: min(.84rem, 13.5px); } &[data-fit='3'] { --say: min(.78rem, 12.5px); }

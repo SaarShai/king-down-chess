@@ -118,6 +118,7 @@ The handclaps combine original percussion with [Kenney RPG Audio](https://kenney
 
 The game uses original English lines for 17 figures. Both armies share the 238 files in `public/audio/cast/`.
 Each scene was made as a short video in Google Flow on the owner's subscription, except those of the Flame, Sky, Earth and Spirit Kings and four lines of the Pawn, which came from Google's paid video API on the credits of the same plans. Only its cleaned and cut sound ships; the pictures do not.
+On 25 December 2026 the owner chose new words for 68 of these lines and approved each new recording; they replace the clips with the same names. All lines of the Frost and Shadow Kings are among them.
 The owner decided on 23 December 2026 to ship these voices, on from the start. The Google Flow terms that we found have no clear line about sound taken from a video; this table records the source.
 Google's help page for [Google Flow](https://support.google.com/flow/answer/16353333), read on 23 December 2026, answers the question of
 commercial use with the [Terms of Service](https://policies.google.com/terms) (effective 30 July 2026): Google does not claim ownership of

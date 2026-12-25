@@ -64,6 +64,15 @@ export const countGame = (setup: GameType, store = local()) =>
 export const notePlayed = (setup: GameType, store = local()) => {
   if (withPowersOrCards(setup)) save(p => ({ ...p, hasPlayedPowersOrCards: true }), store);
 };
+const SECOND_TRY = 'kingdown.second-try';
+/** A match that goes on from a turn of a finished match counts for nothing. Its first moves tell it from the next match, also after a reload. */
+export const noteSecondTry = (moves: readonly string[] | undefined, store = local()) => {
+  try { store?.setItem(SECOND_TRY, moves?.join(' ') ?? ''); } catch { /* It counts then. */ }
+};
+export function secondTry(history: readonly { lan: string }[], store = local()): boolean {
+  let moves = ''; try { moves = store?.getItem(SECOND_TRY) ?? ''; } catch { /* It counts then. */ }
+  return !!moves && `${history.map(({ lan }) => lan).join(' ')} `.startsWith(`${moves} `);
+}
 /** Record the game type of a match that starts. */
 export const noteSetup = (setup: GameType, store = local()) => {
   if (!withPowersOrCards(setup)) return;

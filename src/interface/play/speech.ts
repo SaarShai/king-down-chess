@@ -26,10 +26,9 @@ export function fitWords(reader: HTMLElement) {
   if (kept !== undefined) { reader.dataset.fit = kept; return; }
   // The sign has a larger place for a finger, which counts as width: the words alone are measured. The rods take their part of the height.
   const copy = words.querySelector<HTMLElement>('.play-narr-copy') ?? words, rods = 2 * parseFloat(getComputedStyle(reader).paddingTop);
-  let fit = 0;
-  for (; fit < 4; fit++) {
+  for (let fit = 0; fit <= 4; fit++) {
     reader.dataset.fit = String(fit); dressed?.(words);
-    if (copy.scrollHeight <= reader.clientHeight - rods + 1 && copy.scrollWidth <= copy.clientWidth + 1) break;
+    if (fit < 4 && copy.scrollHeight <= reader.clientHeight - rods + 1 && copy.scrollWidth <= copy.clientWidth + 1) break;
   }
   if (known.size > 400) known.clear();
   known.set(key, reader.dataset.fit!);

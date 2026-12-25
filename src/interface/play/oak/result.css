@@ -91,7 +91,7 @@
     & .play-result .result-tools {
       left: var(--ax); top: var(--ay); width: var(--aw); height: var(--ah); padding: var(--rod) 6px; display: flex; gap: 0; align-items: stretch;
       & > .play-result-review { margin-inline-end: calc(var(--sent) * var(--cell)); } &:not(:has(> .play-result-review)) { padding-inline-start: calc(6px + var(--sent) * var(--cell)); }
-      &:has(> :is(.play-result-try, .play-result-puzzle)) > .play-result-new.kd-button { display: none; }
+      &:has(> :is(.play-result-try, .play-result-puzzle, .play-result-turn)) > .play-result-new.kd-button { display: none; }
     }
     & .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) {
       min-width: 0; min-height: 0; width: var(--cell); height: auto; margin-block: 0; padding: 0 2px; flex: none; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; white-space: normal;
@@ -100,14 +100,14 @@
       & > [data-button-label] { white-space: normal; font: inherit; }
       &:active { background: #7a4a2c2e; }
       /* Every button of this row has a sign: a puzzle, or the next Bot. */
-      &:is(.play-result-puzzle, .play-result-try):not(:has(.table-icon))::before { content: ''; flex: none; display: block; position: static; width: calc(11 * var(--u)); height: calc(11 * var(--u)); margin: 0; background: currentColor; -webkit-mask: var(--sign) 50% / contain no-repeat; mask: var(--sign) 50% / contain no-repeat; }
-      &.play-result-try { --sign: url('../../pixel/icons/star.webp'); } &.play-result-puzzle { --sign: url('../../pixel/icons/learn.webp'); }
+      &:is(.play-result-puzzle, .play-result-try, .play-result-turn):not(:has(.table-icon))::before { content: ''; flex: none; display: block; position: static; width: calc(11 * var(--u)); height: calc(11 * var(--u)); margin: 0; background: currentColor; -webkit-mask: var(--sign) 50% / contain no-repeat; mask: var(--sign) 50% / contain no-repeat; }
+      &.play-result-try { --sign: url('../../pixel/icons/star.webp'); } &.play-result-puzzle { --sign: url('../../pixel/icons/learn.webp'); } &.play-result-turn { --sign: url('../../pixel/icons/rewind.webp'); }
       @media (max-width: 480px) { flex-direction: column; gap: 2px; font-size: min(1rem, 16px); }
       @media (max-width: 380px) { font-size: 14px; }
     }
     &[data-layout=wide] .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { flex-direction: column; gap: 2px; font-size: min(1rem, 16px); }
-    /* "Challenge a friend" takes two lines under its sign: all signs of that row start at the same height. */
-    @media (max-width: 480px) { & .play-result:has([data-guest=challenge]) :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { justify-content: flex-start; padding-top: max(0px, (var(--ah) - 2 * var(--rod) - 26px - 2.1em) / 2); } }
+    /* "Challenge a friend" and "Show my mistake" take two lines under their sign: all signs of that row start at the same height. */
+    @media (max-width: 480px) { & .play-result:has([data-guest=challenge], .play-result-turn) :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { justify-content: flex-start; padding-top: max(0px, (var(--ah) - 2 * var(--rod) - 26px - 2.1em) / 2); } }
     /* Share is built inside the words above (crown/share.ts) and stands second in this row. */
     & .play-result .play-result-body.play-result-body.play-result-body button.crown-print {
       position: absolute; left: calc(var(--ax) - var(--vx) + 6px + var(--look) * var(--cell)); top: calc(var(--ay) - var(--vy) + var(--rod)); right: auto; bottom: auto; align-self: auto; justify-self: auto; height: calc(var(--ah) - 2 * var(--rod)); translate: none;

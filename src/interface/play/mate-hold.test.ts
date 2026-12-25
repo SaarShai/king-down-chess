@@ -28,13 +28,13 @@ function screen({ reduce = false, hidden = false, taken = false, start = true, c
   };
   const scope: Record<string, unknown> = {
     saveBlocked: () => false, quietLine: () => undefined, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gauntletPrompt: null,
-    gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, countGame: noop, rememberSoloResult: vi.fn(), gameType: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
+    gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, countGame: noop, secondTry: () => false, rememberSoloResult: vi.fn(), gameType: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
     trySpotlight: null, isTryScene: () => false, toFen: () => '',
     drama: { ended: noop, thinking: noop, replied: noop },
     game, scroll: undefined, onlineActive: false, mercyMate: () => '', cpu: () => 1, text: { win: 'You win', loss: 'You lose' },
     board: { skip: noop, setPosition: noop, play, setMotion: noop }, detail: { querySelector: (selector: string) => narrator[selector] ?? null },
     findKing: () => taken ? -1 : 60, kingSquare: () => 60,
-    button: () => { const skip = { classList: { add: noop }, addEventListener: noop, focus: noop, remove: noop }; skips.push(skip); return skip; },
+    button: () => { const skip = { classList: { add: noop }, addEventListener: noop, focus: noop, remove: noop, setAttribute: noop }; skips.push(skip); return skip; },
     screen: { append: vi.fn(), dataset: {}, isConnected: false }, boardBox: { append: vi.fn(), style: { setProperty: noop } },
     checkShown, cue: vi.fn(), pulse: noop, riseNarrator: noop, hold: noop, ease: { lin: (t: number) => t, out2: (t: number) => t }, shake: effect, burst: effect, boardStyle: 'paper', at: noop, tween: effect,
     later: (ms: number, run: () => void) => { const timer = setTimeout(run, ms); return { cancel: () => clearTimeout(timer), finish: noop }; },

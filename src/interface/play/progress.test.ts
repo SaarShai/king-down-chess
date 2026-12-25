@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { FIRST_DEAL } from '../../first-deal';
-import { countGame, countOffer, loadProgress, metPowers, newArmyIsNews, NO_PROGRESS, notePlayed, noteSetup, offeredLevel, PROGRESS_KEY, readProgress, resultOffer, showNudge, type Progress } from './progress';
+import { countGame, countOffer, loadProgress, metPowers, newArmyIsNews, NO_PROGRESS, notePlayed, noteSecondTry, noteSetup, offeredLevel, PROGRESS_KEY, readProgress, resultOffer, secondTry, showNudge, type Progress } from './progress';
 
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }; };
 const source = (name: string) => readFileSync(`src/interface/play/${name}`, 'utf8');
@@ -24,6 +24,17 @@ it('QA reads visit 1, after 1 game and after 2 games from the URL, and the URL w
   expect(loadProgress(store, '?tried=1').tried).toBe(true);
   expect(loadProgress(store, '?games=x').games).toBe(3);
   expect(JSON.parse(store.m.get(PROGRESS_KEY)!)).toEqual({ games: 3, powers: true, cards: true, tried: false, hasPlayedPowersOrCards: false });
+});
+it('knows one more try from a turn by the moves before it, until the next match starts', () => {
+  const store = memory(), row = (...moves: string[]) => moves.map(lan => ({ lan }));
+  expect(secondTry(row('e2-e4'), store)).toBe(false);
+  noteSecondTry(['e2-e4', 'e7-e5'], store);
+  expect(secondTry(row('e2-e4', 'e7-e5', 'd2-d4'), store)).toBe(true);
+  expect(secondTry(row('e2-e4', 'e7-e5'), store)).toBe(true);
+  expect(secondTry(row('e2-e4', 'e7-e6', 'd2-d4'), store)).toBe(false);
+  expect(secondTry(row('e2-e4'), store)).toBe(false);
+  noteSecondTry(undefined, store);
+  expect(secondTry(row('e2-e4', 'e7-e5', 'd2-d4'), store)).toBe(false);
 });
 it('a bad stored value reads as no progress', () => {
   expect(readProgress(null)).toEqual(NO_PROGRESS);
