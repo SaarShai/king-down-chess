@@ -16,7 +16,7 @@
 /* His last answer once more: the word of the scrolls (scroll.css). */
 .task-replay { all: unset; position: relative; align-self: start; font: 700 min(1rem, 18px)/1.2 var(--font-reading); color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; pointer-events: auto; &[hidden] { display: none; } &::after { content: ''; position: absolute; inset: -12px -14px; } &:focus-visible { outline: 2px solid var(--ink-1); outline-offset: 3px; } }
 .task-picture { flex: none; height: min(104px, 100%); width: 96px; object-fit: contain; --pxk: 1; &[hidden] { display: none; } &[data-card] { width: 128px; } }
-/* The steps of the run: on the rival's side under his name, clear of his chest, on dark wood, so that the seals and the hearts keep their colours. */
+/* The steps of the run: on the rival's side under his name, clear of his chest, on dark wood, so that the seals keep their colours. */
 .task-run { all: unset; box-sizing: border-box; position: absolute; z-index: 1; --from: max(var(--t-foe-x), var(--t-name-x) - 4px); left: var(--from); top: var(--t-foe-y); width: calc(var(--t-foe-x) + var(--t-foe-w) - var(--from)); height: var(--t-foe-h); display: flex; align-items: center; pointer-events: none; &:empty { display: none; } }
 
 @media (forced-colors: none) { :root:not(#_#_#_#_) {
@@ -39,12 +39,12 @@
     /* Why a move was wrong stands on the paper, under the goal. */
     & .task-paper:has(.trap-why) :is(.task-line, .task-replay) { display: none; }
     &:not([data-state=ready]) .task-replay { visibility: hidden; }
-    /* The move is taken back: the words say so. The heart breaks in the round mark while his answer plays. */
-    &[data-trap=retry] .task-words > .trap-why { & .trap-medal { display: none; } & > span::before { content: 'Try again. '; } }
+    /* The move is taken back: the words say so. */
+    &[data-trap=retry] .task-words > .trap-why > span::before { content: 'Try again. '; }
     &[data-seal=finish]:not([data-state=result]) .task-line:not(:empty)::before { content: 'Try again. '; }
     & .task-words > .trap-why {
       all: unset; display: flex; align-items: center; gap: 10px; font: 700 min(1.1rem, 20px)/1.15 var(--font-reading); color: var(--ink-red); text-wrap: pretty; pointer-events: auto;
-      & b { color: inherit; } & .trap-medal { width: 34px; }
+      & b { color: inherit; }
     }
 
     /* A solved puzzle: the paper says how, and its buttons take the places of Undo and End turn. */
@@ -86,7 +86,7 @@
   }
   /* A long text (task.ts measures it): smaller letters; then the whole paper for the words, a reason without the goal. */
   .play-game[data-log][data-puzzle]:not(#_#_) .task-paper[data-fit] {
-    & :is(.task-line, .task-words > .trap-why) { font-size: 1rem; line-height: 1.14; } & .trap-medal { display: none; }
+    & :is(.task-line, .task-words > .trap-why) { font-size: 1rem; line-height: 1.14; }
     &:not([data-fit='1'], [data-fit=drawing]) {
       padding-block: 2px; & .task-picture { display: none; } & .task-words { display: block; margin: 0; align-self: center; font-size: min(1.5rem, 24px); line-height: 1.17; }
       & :is(.task-goal, .task-line) { display: inline; font-size: inherit; line-height: inherit; } & .task-goal { margin-right: .5em; }

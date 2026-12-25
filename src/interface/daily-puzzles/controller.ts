@@ -24,7 +24,7 @@ import { downloadBlob } from '../gauntlet/share';
 import { vignetteSource } from '../play/journey';
 import { ownerWords } from '../gauntlet/view-types';
 import { pulse, sound } from '../play/fx';
-import { RETRY_AT_ZERO, renderPuzzleChronicle, renderPuzzleHud, renderPuzzleNext, renderPuzzleStart, sealName, type ShareReport } from './screens';
+import { renderPuzzleChronicle, renderPuzzleHud, renderPuzzleNext, renderPuzzleStart, sealName, type ShareReport } from './screens';
 import { watchDailyDate } from './day-change';
 import { renderEarlierSets } from './earlier';
 import { renderDailyShareCard, shareDailyResult } from './share';
@@ -272,11 +272,9 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
       if (verdict.kind === 'wrong') {
         // The game's refusal cue: the same sound and buzz as a tap that the board refuses.
         sound('no'); pulse('refuse');
-        const cost = state.heartsLeft > 0;
         keep(recordMiss(state));
         // Only a planted mistake belongs to the written replay.
-        const why = verdict.trapWhy ? ownerWords(verdict.trapWhy) : wrongReason(game, puzzle.goal, playing.left);
-        const line = cost && state.heartsLeft === 0 ? `${why} ${RETRY_AT_ZERO}` : why;
+        const line = verdict.trapWhy ? ownerWords(verdict.trapWhy) : wrongReason(game, puzzle.goal, playing.left);
         const reply = verdict.trapWhy && host.trap && trapReply(game, puzzle.trap?.reply);
         if (reply) host.trap?.()?.screen.setAttribute('data-trap', 'opening');
         void open().then(() => {
@@ -285,7 +283,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
           if (!field) host.notice(line);
           else {
             host.announce(line);
-            if (reply) spring(field, reply, line, cost); else hold(field, line);
+            if (reply) spring(field, reply, line); else hold(field, line);
           }
         });
         return true;
@@ -304,7 +302,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
       // The strip stamps the solved seal and keeps its title until the next puzzle opens.
       hud?.update(solvedView(state, index));
       playing = null;
-      const head = `${sealName(index)}: solved${state.results[index] === 'clean' ? ' clean' : ''}.`, line = finishLine(puzzle, game), cheer = `${head} ${line}`;
+      const head = `${sealName(index)}: solved.`, line = finishLine(puzzle, game), cheer = `${head} ${line}`;
       const last = isComplete(state);
       // host.solved plays the board's win moment and its cue (main.ts puzzleWin), so the controller plays none.
       // The narrator of the solved board shows the cheer: no message goes over the next board.

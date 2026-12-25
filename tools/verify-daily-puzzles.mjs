@@ -2,11 +2,11 @@
 // It starts its own `vite preview` of dist/ on a free loopback port and stops it at the end. The page clock is fixed,
 // so the next-day rules run in seconds.
 //   1. The default page (/) at 375x667 and 1280x800: no puzzle node, chunk or storage key, no error.
-//   A puzzle has the screen of a match: the goal and one line lie on the paper (.task-paper), the seals and the hearts
+//   A puzzle has the screen of a match: the goal and one line lie on the paper (.task-paper), the seals
 //   stand on the rival's side (.task-run), and the round Menu has the one way out.
 //   2. 375x667: ?daily=1, Start, puzzle 1 (Black to move: the board turns) solved by real clicks, and three days later
 //      the new set opens with the earlier seals preserved. Home in the Menu leaves the puzzle.
-//   3. 1280x800: the Start folio, a wrong move (Rule C: the reason, the start position again, one heart less), the
+//   3. 1280x800: the Start folio, a wrong move (Rule C: the reason, the start position again, no count of tries), the
 //      three puzzles of Season 1 set 1 solved by real clicks (a Black mate, the only save by the 50-move draw, and the
 //      Crown in two turns: the Bot replies and the goal counts down), the Chronicle, the 1200x630 share PNG, the
 //      Chronicle again on the same day, and the next local date opens set 2. ?puzzles=1 opens the same run.
@@ -209,10 +209,11 @@ async function move(page, from, to) {
 /** One screen: the goal on the paper, the steps of the run on the rival's side, and one way out, the Menu of the match. */
 async function matchScreen(page, set = 1) {
   for (const [selector, what] of [['.task-run > .kd-daily-hud', 'the steps of the run stand on the rival\'s side'], ['.task-run .kd-gauntlet-seals', 'the seals'],
-    ['.task-run .kd-gauntlet-hearts', 'the hearts'], ['.task-paper .task-goal', 'the goal lies on the paper'], ['.play-menu-button', 'one Menu']]) {
+    ['.task-paper .task-goal', 'the goal lies on the paper'], ['.play-menu-button', 'one Menu']]) {
     assert.equal(await page.locator(selector).count(), 1, `${what}: one time`);
     assert.ok(await page.locator(selector).isVisible(), `${what}: in view`);
   }
+  assert.equal(await page.locator('.kd-gauntlet-heart, .kd-gauntlet-hearts').count(), 0, 'a puzzle has no hearts');
   assert.equal(await page.locator('.kd-daily-hud button, .kd-gauntlet-leave').count(), 0, 'the strip has no second way out');
   assert.match((await page.locator('.kd-daily-hud').innerText()).replace(/\s+/g, ' '), new RegExp(`^DAILY #${set}\\b`, 'i'));
   await noFaults(page, `Daily #${set} at ${page.viewportSize().width}x${page.viewportSize().height}`);
@@ -278,7 +279,7 @@ async function layoutFaults(page, { fit = false } = {}) {
     if (sheet) {
       const r = sheet.getBoundingClientRect();
       if (r.top < -.5) faults.push(`the sheet starts above the screen (${Math.round(r.top)} px)`);
-      const parts = [...sheet.querySelectorAll('.kd-gauntlet-actions > *, .kd-gauntlet-stat, .kd-daily-big-seal, .kd-gauntlet-trail-stop, .kd-gauntlet-title, .kd-daily-cheer')].filter(shown);
+      const parts = [...sheet.querySelectorAll('.kd-gauntlet-actions > *, .kd-daily-big-seal, .kd-gauntlet-trail-stop, .kd-gauntlet-title, .kd-daily-cheer')].filter(shown);
       parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { if (overlap(a.getBoundingClientRect(), b.getBoundingClientRect()) > 1) faults.push(`sheet parts overlap: ${name(a)} / ${name(b)}`); }));
       if (fit) for (const action of sheet.querySelectorAll('.kd-gauntlet-actions > .kd-button')) { const b = action.getBoundingClientRect(); if (b.bottom > H + .5 || b.top < 0) faults.push(`${name(action)} is not in the screen`); }
       if (document.querySelector('.play-toast')) faults.push('a message stays under the sheet');
@@ -364,7 +365,7 @@ try {
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await puzzleOn(page, 0);
     await matchScreen(page);
-    note('375x667: DAILY #1, the seals and the hearts stand on the rival\'s side, the goal lies on the paper, and Menu is the one way out');
+    note('375x667: DAILY #1 and the seals stand on the rival\'s side, the goal lies on the paper, and Menu is the one way out');
     assert.equal(await flipped(page), true, 'a Black puzzle turns the board: Black at the bottom');
     assert.match(await labelOf(page, 'e2'), /Archer/i, 'the Black Archer is on e2');
     await shot(page, '02-puzzle1-phone-375.png');
@@ -380,7 +381,7 @@ try {
     await puzzleOn(page, 1);
     assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.puzzleIndex, s.results]), [1, 1, ['clean']]);
     assert.equal(await flipped(page), false, 'a White puzzle shows White at the bottom');
-    note('375x667: puzzle 1, Black to move, on a turned board: solved by real clicks (Black Archer e2 to f3, End turn): a clean gold seal; puzzle 2 (White) opens unturned');
+    note('375x667: puzzle 1, Black to move, on a turned board: solved by real clicks (Black Archer e2 to f3, End turn): a gold seal; puzzle 2 (White) opens unturned');
     await assertSilent(page, 'step 2, 375x667');
     await page.clock.setFixedTime(at(3));
     await page.reload();
@@ -392,7 +393,7 @@ try {
     await earlier.click();
     assert.deepEqual(await page.locator('.kd-daily-date').evaluateAll(rows => rows.map(row => row.dataset.number)), ['3', '2', '1']);
     const first = page.getByRole('button', { name: 'Daily #1, 30 Nov 2026, continue puzzle 2' });
-    assert.equal(await first.locator('[data-status=clean]').count(), 1, 'the list shows the first seal');
+    assert.equal(await first.locator('[data-status=solved]').count(), 1, 'the list shows the first seal');
     await noFaults(page, 'the list of earlier sets at 375', { fit: true });
     const colours = seals => seals.evaluateAll(items => items.slice(0, 2).map(item => {
       const style = getComputedStyle(item);
@@ -450,8 +451,8 @@ try {
     await page.keyboard.press('Escape');
     await page.locator('.game-menu').waitFor({ state: 'detached' });
     note('1280x800: the game menu of a Daily Puzzle has one Home and no Resign');
-    // Rule C: a wrong move gives the reason and the start position again, and costs one heart.
-    const before = await labelOf(page, 'e2');
+    // Rule C: a wrong move gives the reason and the start position again, and the strip does not count it.
+    const before = await labelOf(page, 'e2'), strip = await page.locator('.kd-daily-hud').innerHTML();
     await play(page, PLAIN_WRONG.steps);
     // The reason stays on the paper until the next touch.
     await reasonOn(page, PLAIN_WRONG.why);
@@ -459,8 +460,9 @@ try {
     await noFaults(page, 'the reason at 1280');
     assert.equal(await labelOf(page, 'e2'), before, 'the Archer is back on e2');
     assert.doesNotMatch(await labelOf(page, 'd2'), /Archer/i, 'd2 is empty again');
-    assert.deepEqual(await stored(page).then(s => [s.puzzleIndex, s.missed, s.heartsLeft]), [0, true, 1]);
-    note(`Rule C in the page: e2 to d2 shows "${PLAIN_WRONG.why}", the start position comes back, 1 of 2 hearts left`);
+    assert.deepEqual(await stored(page).then(s => [s.puzzleIndex, s.missed, s.heartsLeft]), [0, true, 2]);
+    assert.equal(await page.locator('.kd-daily-hud').innerHTML(), strip, 'the strip shows no wrong move');
+    note(`Rule C in the page: e2 to d2 shows "${PLAIN_WRONG.why}", the start position comes back, and the strip stays as it was`);
     await assertSilent(page, 'step 3, 1280x800');
     await play(page, SET_ONE[0].steps);
     // The solution stands on the paper of the solved board, not as a message over the next board. The seal by name is spoken.
@@ -471,27 +473,28 @@ try {
     await puzzleOn(page, 1);
     assert.equal(await page.locator('.play-toast').count(), 0, 'no message over puzzle 2');
     note('1280x800: the solution of puzzle 1 stands on the paper of the solved board; puzzle 2 opens with no message on it');
-    assert.deepEqual(await seals(page), ['won-retry', 'current', 'locked']);
-    note('1280x800: puzzle 1 solved after the retry: a teal seal');
+    assert.deepEqual(await seals(page), ['won-clean', 'current', 'locked']);
+    note('1280x800: puzzle 1 solved after a wrong move: the same gold seal');
     await shot(page, '03-puzzle2-desktop-1280.png');
     await play(page, SET_ONE[1].steps);
     // The only save: the Guard blocks at the hundredth half-move, and the 50-move draw solves the puzzle.
     await solvedOn(page, 1);
-    assert.equal((await seals(page))[1], 'won-clean', 'the strip shows the clean seal');
+    assert.equal((await seals(page))[1], 'won-clean', 'the strip shows the gold seal');
     await noFaults(page, 'the solution of puzzle 2 at 1280');
     assert.deepEqual(await stored(page).then(s => [s.puzzleIndex, s.results]), [2, ['retry', 'clean']]);
     await shot(page, 'review-06-daily-only-save-1280.png');
     await nextPuzzle(page).click();
     await puzzleOn(page, 2);
-    note('1280x800: puzzle 2, the only save, solved (Guard b1 to a2: the 50-move draw): a clean seal');
+    note('1280x800: puzzle 2, the only save, solved (Guard b1 to a2: the 50-move draw): a gold seal');
     await shot(page, '04-puzzle3-crown-1280.png');
     await play(page, SET_ONE[2].steps);
     await page.locator('.kd-daily-chronicle').waitFor({ timeout: 15_000 });
     const done = await stored(page);
     assert.deepEqual([done.results, done.completedSetNumber, done.completedOnDate, done.streak], [['retry', 'clean', 'clean'], 1, '2026-11-30', 1]);
     assert.match(await page.locator('.kd-daily-chronicle').innerText(), /Three new puzzles tomorrow/);
-    note('1280x800: the Crown in two turns: Beast f6 to g6, the Bot replies, the goal says "Checkmate in 1", Beast g6 to h7 mates; the Chronicle shows 3/3 and "Three new puzzles tomorrow"');
-    assert.match(await page.locator('.kd-daily-chronicle .kd-daily-cheer').innerText(), /^Seal III · Crown: solved clean\. /);
+    assert.deepEqual(await page.$$eval('.kd-daily-big-seal', nodes => nodes.map(n => `${n.firstElementChild.dataset.status} ${n.querySelector('.kd-daily-big-seal-words').lastElementChild.textContent}`)), ['won-clean Solved', 'won-clean First try', 'won-clean First try'], 'three equal seals, and the words praise each first try');
+    note('1280x800: the Crown in two turns: Beast f6 to g6, the Bot replies, the goal says "Checkmate in 1", Beast g6 to h7 mates; the Chronicle shows three gold seals and "Three new puzzles tomorrow"');
+    assert.match(await page.locator('.kd-daily-chronicle .kd-daily-cheer').innerText(), /^Seal III · Crown: solved\. /);
     assert.equal(await page.locator('.play-toast').count(), 0, 'no message stays under the Chronicle');
     assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Share result', 'the focus is on Share result');
     await noFaults(page, 'the Chronicle at 1280');
@@ -506,8 +509,9 @@ try {
     assert.deepEqual(pngSize(png), { width: 1200, height: 630 });
     if (engine(browser) === 'chromium') {
       const text = await page.evaluate(() => navigator.clipboard.readText());
-      assert.equal(text.split('\n')[0], '⚔️ King Down Daily #1 · 3/3 · 🥈🥇🥇');
-      assert.equal(text.split('\n')[1], '30 Nov 2026 · 1-day streak');
+      assert.equal(text.split('\n')[0], '⚔️ King Down Daily #1');
+      assert.equal(text.split('\n')[1], 'All three solved, two on the first try ✅⭐⭐');
+      assert.equal(text.split('\n')[2], '30 Nov 2026 · 1-day streak');
       assert.ok(!/today/i.test(text), 'the share text has no parked word');
       note(`share: a 1200x630 PNG and the text "${text.split('\n').join(' / ')}"`);
       assert.equal(await page.locator('.kd-daily-share-status').innerText(), 'Picture saved. Result copied.');
@@ -587,7 +591,7 @@ try {
     await page.locator('.kd-daily-start').waitFor();
     await noFaults(page, 'the Start folio at 390');
     assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Start', 'the focus is on Start');
-    assert.match(await page.locator('.kd-daily-start').innerText(), /A wrong move costs a heart\./);
+    assert.doesNotMatch(await page.locator('.kd-daily-start').innerText(), /heart|wrong|left/i, 'the start page speaks of no penalty');
     await shot(page, 'review-01-daily-set1-folio-390.png');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await puzzleOn(page, 0);
@@ -616,7 +620,7 @@ try {
     assert.equal(await page.locator('.trap-why').count(), 0, 'the next press takes the reason away');
     assert.equal(await page.locator('.task-line').innerText(), 'You play Black', 'your side comes back to the paper');
     await play(page, rest);
-    await page.waitForFunction(() => document.querySelector('.kd-daily-hud .kd-gauntlet-seal')?.dataset.status === 'won-retry', null, { timeout: 10_000 });
+    await page.waitForFunction(() => document.querySelector('.kd-daily-hud .kd-gauntlet-seal')?.dataset.status === 'won-clean', null, { timeout: 10_000 });
     await solvedOn(page, 0);
     goalStays(goal, await goalBox(page), 'after the solution');
     await noFaults(page, 'the solution of puzzle 1 at 390');
@@ -841,7 +845,7 @@ try {
     assert.match(await labelOf(page, 'h2'), /Archer/i, 'the Archer blocks on h2');
     await play(page, ['h3', 'h2', 'end']);
     await page.locator('.kd-daily-chronicle').waitFor({ timeout: 15_000 });
-    assert.match(await page.locator('.kd-daily-chronicle .kd-daily-cheer').innerText(), /^Seal III · Crown: solved clean\. Approach first\./);
+    assert.match(await page.locator('.kd-daily-chronicle .kd-daily-cheer').innerText(), /^Seal III · Crown: solved\. Approach first\./);
     assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.results, s.completedSetNumber]), [7, ['clean', 'clean', 'clean'], 7]);
     await noFaults(page, 'the Chronicle at 390', { fit: true });
     await shot(page, 'review-07-daily-chronicle-390.png');

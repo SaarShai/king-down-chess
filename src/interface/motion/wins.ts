@@ -85,12 +85,11 @@ function seal(on: Scene, screen: HTMLElement, goal: HTMLElement): void {
     goal.after(ring);
   }
   on.waits(goal, 14, () => {}); if (ring) on.keep(ring);
-  const flying = on.toss('motion-seal', 14, 14, from, middle(goal), 26, 14, node => {
+  on.toss('motion-seal', 14, 14, from, middle(goal), 26, 14, node => {
     node.remove(); ring?.remove();
     on.move(goal, [{ y: 2 }, { y: 2 }, { y: -2 }, { y: -1 }]); on.star(middle(goal));
     for (const other of goal.parentElement?.children ?? []) if (other !== goal) on.move(other, [{ y: 1 }, { y: 1 }], { channel: 'knock' });
   });
-  if (goal.dataset.status === 'won-retry') flying.dataset.retry = '';
 }
 
 let last = 0, now: Scene | undefined;

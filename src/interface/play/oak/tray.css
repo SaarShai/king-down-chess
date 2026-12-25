@@ -20,7 +20,7 @@
     /* above a hand, the reason of a wrong move has all the room to the cards */
     &:has(.play-own > .play-hand) > .play-reader:has(.trap-why):not([data-floating=true]) {
       height: calc(var(--hand-top) - 19px); max-height: none;
-      & .trap-why[data-long] { font-size: 1rem; line-height: 1.1; padding-block: 0; & .trap-medal { display: none; } }
+      & .trap-why[data-long] { font-size: 1rem; line-height: 1.1; padding-block: 0; }
     }
     /* without a hand it can use the rest of the tray */
     &:not(:has(.play-own > .play-hand)) > .play-reader:has(.trap-why):not([data-floating=true]) {

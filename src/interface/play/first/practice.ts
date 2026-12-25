@@ -169,7 +169,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
     void open(miss).then(() => {
       if (closed || !escape) return;
       const field = host.trap();
-      if (field) spring(field, escape, miss, false);
+      if (field) spring(field, escape, miss);
     });
   }
   // Let Play or Learn attach its turn reader before the first frame, even on a warm board.

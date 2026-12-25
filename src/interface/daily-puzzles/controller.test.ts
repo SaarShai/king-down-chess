@@ -151,7 +151,7 @@ describe('the run on the game page', () => {
     expect(h.calls.solved).toHaveLength(1);
   });
 
-  it('a wrong move plays the refusal cue, costs a heart and shows the message on the new board', async () => {
+  it('a wrong move plays the refusal cue and shows the message on the new board', async () => {
     const h = host(), run = mountDailyPuzzles(h, () => day);
     expect(doc.activeElement).toBe(buttonNamed('Start'));
     buttonNamed('Start')!.click();
@@ -165,7 +165,7 @@ describe('the run on the game page', () => {
     await flush();
     expect(h.boards).toHaveLength(2);
     expect(h.calls.notice).toEqual(['Their King is not in check.']);
-    expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 1, missed: true, puzzleIndex: 0 });
+    expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ missed: true, puzzleIndex: 0 });
   });
 
   it.each([
@@ -227,30 +227,33 @@ describe('the run on the game page', () => {
     h.boards[1].playLan([plainWrong(h.boards[1], setPuzzles(34)[2])]);
     expect(run.turnDone(h.boards[1])).toBe(true);
     await flush();
-    const plain = 'Their King can go to c6. Then no move gives checkmate. No hearts left? You can still try.';
+    const plain = 'Their King can go to c6. Then no move gives checkmate.';
     expect(fx.hold.mock.calls).toEqual([[field, why], [field, plain]]);
     expect(h.calls.announce).toEqual([why, plain]);
     expect(h.calls.notice).toEqual([]);
   });
 
-  it('zero hearts explains accuracy and leaves the puzzle open for more attempts', async () => {
-    store.set('kingdown.dailyPuzzles.v1', JSON.stringify(recordMiss(firstState())));
+  it('a wrong move says why each time, counts nothing and leaves the puzzle open', async () => {
+    // A day saved by the page before, with one heart left.
+    store.set('kingdown.dailyPuzzles.v1', JSON.stringify({ ...recordMiss(firstState()), heartsLeft: 1 }));
     const h = host(), run = mountDailyPuzzles(h, () => day);
     buttonNamed('Continue · Puzzle 1')!.click();
+    const strip = doc.body.querySelector('.kd-daily-hud')!, before = strip.textContent;
     const puzzle = setPuzzles(1)[0], board = h.boards[0];
     board.playLan([puzzle.trap!.lan]);
     expect(run.turnDone(board)).toBe(true);
     await flush();
-    expect(h.calls.notice).toEqual([`${ownerWords(puzzle.trap!.why)} No hearts left? You can still try.`]);
-    expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 0, missed: true, puzzleIndex: 0 });
-    expect(doc.body.querySelector('.kd-gauntlet-hearts')!.getAttribute('aria-label')).toMatch(/No hearts left\? You can still try/);
+    expect(h.calls.notice).toEqual([ownerWords(puzzle.trap!.why)]);
+    expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ missed: true, puzzleIndex: 0 });
+    expect(strip.textContent).toBe(before);
+    expect(doc.body.querySelector('.kd-gauntlet-hearts')).toBeNull();
     h.boards[1].playLan([puzzle.trap!.lan]);
     expect(run.turnDone(h.boards[1])).toBe(true);
     await flush();
     expect(h.calls.notice[1]).toBe(ownerWords(puzzle.trap!.why));
     solve(h.boards[2], 0);
     expect(run.turnDone(h.boards[2])).toBe(true);
-    expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 0, results: ['retry'], puzzleIndex: 1 });
+    expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ results: ['retry'], puzzleIndex: 1 });
   });
 
   it('a solve keeps the board and its explanation until Next puzzle opens the next board once', async () => {
@@ -263,8 +266,8 @@ describe('the run on the game page', () => {
     expect(fx.sound).not.toHaveBeenCalled();
     expect(fx.pulse).not.toHaveBeenCalled();
     // The narrator of the solved board shows the cheer: the seal line, and the explanation under it.
-    expect(h.calls.solved).toEqual([`Seal I · Warm-up: solved clean. | ${setPuzzles(1)[0].explanation}`]);
-    expect(h.calls.announce).toEqual([`Seal I · Warm-up: solved clean. ${setPuzzles(1)[0].explanation}`]);
+    expect(h.calls.solved).toEqual([`Seal I · Warm-up: solved. | ${setPuzzles(1)[0].explanation}`]);
+    expect(h.calls.announce).toEqual([`Seal I · Warm-up: solved. ${setPuzzles(1)[0].explanation}`]);
     expect(h.calls.notice).toEqual([]);
     const strip = doc.body.children.find(n => n.classList.contains('kd-daily-hud'))!;
     const seals = strip.querySelectorAll('.kd-gauntlet-seal');
@@ -293,7 +296,7 @@ describe('the run on the game page', () => {
     h.calls.announce.length = 0;
     expect(board.playLan(['Nd4xc2'])).toBe(1);
     run.turnDone(board);
-    const head = 'Seal III · Crown: solved clean.', line = 'Your Knight captures on c2: checkmate.';
+    const head = 'Seal III · Crown: solved.', line = 'Your Knight captures on c2: checkmate.';
     expect(h.calls.solved).toEqual([`${head} | ${line}`]);
     expect(h.calls.announce).toEqual([`${head} ${line}`]);
     vi.advanceTimersByTime(SOLVED_PAUSE_MS);
@@ -357,7 +360,7 @@ describe('the run on the game page', () => {
     h.calls.announce.length = 0;
     treeTurn(board, setPuzzles(1)[2]);
     expect(run.turnDone(board)).toBe(true);
-    const cheer = `Seal III · Crown: solved clean. ${setPuzzles(1)[2].explanation}`;
+    const cheer = `Seal III · Crown: solved. ${setPuzzles(1)[2].explanation}`;
     expect(h.calls.notice).toEqual([]);
     expect(h.calls.announce).toEqual([cheer]);
     vi.advanceTimersByTime(SOLVED_PAUSE_MS);
@@ -385,7 +388,7 @@ describe('the run on the game page', () => {
     await flush();
     expect(h.calls.notice).toEqual([ownerWords(puzzle.trap!.why)]);
     expect(fx.sound.mock.calls).toEqual([['no']]);
-    expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 1, missed: true });
+    expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ missed: true });
   });
 
   it('a Black puzzle opens with Black to move and solves', async () => {
@@ -611,7 +614,7 @@ describe('a Daily left open across local midnight', () => {
     other.save(recordMiss(other.open(new Date())));
     solve(h.boards[0], 0);
     run.turnDone(h.boards[0]);
-    expect(saved()).toMatchObject({ activeSetNumber: 2, heartsLeft: 1 });
+    expect(saved()).toMatchObject({ activeSetNumber: 2, missed: true });
     expect(dailyHistory().read(1)?.results).toEqual(['clean']);
     run.leave();
   });
@@ -650,8 +653,8 @@ describe('a Daily left open across local midnight', () => {
   });
 
   it.each([
-    ['better', ['clean', 'clean', 'clean'], '3/3'],
-    ['worse', ['retry', 'retry', 'retry'], '0/3'],
+    ['better', ['clean', 'clean', 'clean'], 'First try'],
+    ['worse', ['retry', 'retry', 'retry'], 'Solved'],
   ] as const)('shows and shares the stored result when another tab ends the same set with a %s one', async (_name, results, firstTry) => {
     vi.setSystemTime(day);
     const h = host(), run = mountDailyPuzzles(h);
@@ -659,7 +662,7 @@ describe('a Daily left open across local midnight', () => {
     const stored = finished(firstState(), [...results]);
     dailyHistory().save(stored);
     // The board of this tab stays in play: one miss, then its three solves.
-    if (firstTry === '3/3') {
+    if (firstTry === 'First try') {
       h.boards[0].playLan([plainWrong(h.boards[0], setPuzzles(1)[0])]);
       expect(run.turnDone(h.boards[0])).toBe(true);
       await flush();
@@ -671,7 +674,7 @@ describe('a Daily left open across local midnight', () => {
       buttonNamed('Next puzzle')!.click();
     }
     const result = await crown(run, h.boards.at(-1)!, 1);
-    expect(result.querySelectorAll('dd').map(node => node.textContent)).toContain(firstTry);
+    expect(result.querySelectorAll('.kd-daily-big-seal-words').map(node => node.children[1].textContent)).toEqual([firstTry, firstTry, firstTry]);
     expect(share.card).toHaveBeenLastCalledWith(stored);
     expect(dailyHistory().read(1)).toEqual(stored);
     run.leave();
@@ -731,7 +734,6 @@ describe('earlier Daily sets', () => {
     expect(rows()[3].textContent).toContain('✓');
     rows()[1].click();
     expect(buttonNamed('Continue · Puzzle 2')).toBe(doc.activeElement);
-    expect(doc.body.querySelector('.kd-daily-hearts-line')!.querySelector('.kd-gauntlet-hearts')!.getAttribute('aria-label')).toBe('1 of 2 hearts left');
     key('Escape');
     expect(doc.activeElement).toBe(rows()[1]);
     key('Escape');
@@ -753,7 +755,7 @@ describe('earlier Daily sets', () => {
     buttonNamed('Continue · Puzzle 2')!.click();
     solve(h.boards[0], 1);
     expect(run.turnDone(h.boards[0])).toBe(true);
-    expect(dailyHistory().read(1)).toMatchObject({ puzzleIndex: 2, results: ['clean', 'retry'], heartsLeft: 1 });
+    expect(dailyHistory().read(1)).toMatchObject({ puzzleIndex: 2, results: ['clean', 'retry'] });
     buttonNamed('Next puzzle')!.click();
     const board = h.boards.at(-1)!;
     for (let i = 0; i < 2; i++) {
@@ -764,7 +766,7 @@ describe('earlier Daily sets', () => {
     vi.advanceTimersByTime(SOLVED_PAUSE_MS);
     expect(doc.body.querySelector('.kd-daily-chronicle')!.textContent).toContain('30 Nov 2026');
     expect(doc.body.querySelector('.kd-daily-chronicle')!.textContent).not.toMatch(/tomorrow|streak/i);
-    expect(dailyHistory().read(1)).toMatchObject({ results: ['clean', 'retry', 'clean'], heartsLeft: 1, streak: 0 });
+    expect(dailyHistory().read(1)).toMatchObject({ results: ['clean', 'retry', 'clean'], streak: 0 });
     expect(store.get('kingdown.dailyPuzzles.v1')).toBe(before);
     buttonNamed('Earlier sets')!.click();
     buttonNamed('Back to Daily')!.click();

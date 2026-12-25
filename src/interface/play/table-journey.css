@@ -124,18 +124,10 @@ body:has(.kd-learn-scrim,.kd-daily-scrim) { overflow: hidden; }
   background: radial-gradient(ellipse at 50% 29%,#204d51a8,#0c2c32bf 52%,#08242af2 85%),
     linear-gradient(#08242ae0,#0f3439b8 46%,#08242a),var(--vista) center top / auto 86% no-repeat, #0a282f;
 }
-.kd-daily-scrim .kd-gauntlet-lead, .kd-daily-hearts-line, .kd-daily-scrim .kd-daily-cheer, .kd-learn-scrim .kd-learn-hints {
+.kd-daily-scrim .kd-gauntlet-lead, .kd-daily-scrim .kd-daily-cheer, .kd-learn-scrim .kd-learn-hints {
   color: var(--silver); margin: 0; padding: 0; font: 400 1.07rem/1.22 var(--font-reading); text-wrap: pretty;
 }
 .kd-daily-scrim .kd-gauntlet-head + p { color: var(--parchment); font-size: 1.14rem; }
-.kd-daily-scrim .kd-daily-hearts-line {
-  display: flex; justify-content: flex-start; flex-wrap: wrap; align-items: center; gap: 9px; padding-top: 3px;
-  color: var(--ivory); font-weight: 700; margin-bottom: -7px;
-}
-:is(.kd-daily-scrim,.kd-daily-hud) .kd-gauntlet-heart::before {
-  color: #ff8768; font-size: 1.28rem; background: none; text-shadow: 0 2px #751814;
-}
-:is(.kd-daily-scrim,.kd-daily-hud) .kd-gauntlet-heart[data-full=false]::before { color: #ffbbad; text-shadow: none; opacity: .78; }
 .kd-daily-start .kd-daily-trail {
   position: relative; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(3px,2vw,14px);
   margin: 4px 0 1px; padding: 0 0 12px; border-bottom: 1px solid var(--hairline); width: 100%;
@@ -159,9 +151,7 @@ body:has(.kd-learn-scrim,.kd-daily-scrim) { overflow: hidden; }
 .kd-daily-start .kd-daily-trail-seal[data-status=current],
 .kd-daily-small-seal[data-status=current] { background: var(--night); box-shadow: 0 0 0 1.5px currentColor; color: var(--honey); }
 .kd-daily-start .kd-daily-trail-seal[data-status=won-clean],
-.kd-daily-small-seal[data-status=clean] { background: var(--table-fill); color: #382108; }
-.kd-daily-start .kd-daily-trail-seal[data-status=won-retry],
-.kd-daily-small-seal[data-status=retry] { background: #29685b; color: var(--ivory); }
+.kd-daily-small-seal[data-status=solved] { background: var(--table-fill); color: #382108; }
 .kd-daily-start .kd-gauntlet-trail-tier {
   color: var(--parchment); text-transform: none; font: 700 1.07rem/1.1 var(--font-reading);
   letter-spacing: 0; text-wrap: balance; overflow-wrap: anywhere; white-space: normal;
@@ -188,15 +178,10 @@ body:has(.kd-learn-scrim,.kd-daily-scrim) { overflow: hidden; }
   box-shadow: inset 0 2px #ffedbf, inset 0 0 0 4px #b17327, inset 0 0 0 5px #ffe0a2, 0 0 0 1px #f8d28c, 0 4px #7c4116, 0 12px 17px -6px #0009;
   font: 700 1.5rem/1 var(--font-title);
 }
-.kd-daily-scrim .kd-gauntlet-chronicle .kd-gauntlet-seal[data-status=won-retry] {
-  background: radial-gradient(ellipse at 30% 5%,#90b7b4,#3f7e7c 67%,#244952); color: #fff6df;
-  box-shadow: inset 0 2px #c1ded3, inset 0 0 0 4px #346263, inset 0 0 0 5px #bbdedc, 0 0 0 1px #90afa9, 0 4px #163c3e, 0 12px 17px -6px #0009;
-}
 :is(.kd-daily-scrim,.kd-learn-scrim) :is(.kd-daily-big-seal-words,.kd-learn-done-words) { display: grid; gap: 1px; color: var(--silver); }
 :is(.kd-daily-scrim,.kd-learn-scrim) :is(.kd-daily-big-seal-words,.kd-learn-done-words) b { font: 700 1.04rem/1.1 var(--font-reading); color: var(--ivory); text-transform: none; letter-spacing: 0; }
 :is(.kd-daily-scrim,.kd-learn-scrim) :is(.kd-daily-big-seal-words,.kd-learn-done-words) span { font: 400 1rem/1.1 var(--font-reading); color: var(--silver); }
-.kd-daily-scrim .kd-gauntlet-stats { margin: 0; padding: 10px 0; border-block: 1px solid var(--hairline); }
-.kd-daily-scrim .kd-gauntlet-stat dt { font: 400 1rem/1 var(--font-reading); text-transform: none; letter-spacing: 0; }
+.kd-daily-scrim .kd-daily-big-seal-words .kd-daily-first { color: var(--honey); font-weight: 700; }
 .kd-daily-scrim .kd-gauntlet-streak { border: 0; background: transparent; color: var(--honey); font: 700 1.12rem/1.1 var(--font-reading); text-transform: none; box-shadow: none; }
 .kd-daily-scrim .kd-daily-share-status { font: 400 1rem/1.2 var(--font-reading); color: var(--parchment); }
 .kd-daily-scrim .kd-daily-share-status:empty { display: none; }
@@ -208,7 +193,6 @@ body:has(.kd-daily-chronicle) .kd-daily-hud { visibility: hidden; }
 }
 @media (max-height: 610px) {
   .kd-daily-scrim .kd-gauntlet-folio.kd-daily-chronicle { gap: 6px; --pad: 10px; }
-  .kd-daily-scrim .kd-daily-chronicle .kd-gauntlet-stats { padding-block: 5px; }
   .kd-daily-scrim .kd-daily-chronicle .kd-daily-big-seal { gap: 6px; }
   .kd-daily-scrim .kd-daily-chronicle .kd-daily-big-seal .kd-gauntlet-seal { width: 44px; }
 }
@@ -267,7 +251,6 @@ body:has(.kd-daily-chronicle) .kd-daily-hud { visibility: hidden; }
 .play-game[data-puzzle] :is(.play-opponent-group, .play-turn-buttons) {
   -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
-.kd-daily-hud .kd-gauntlet-heart::before { font-size: clamp(18px, 1.28rem, 24px); }
 .kd-daily-hud .kd-gauntlet-hud-seals { gap: 4px; }
 .kd-daily-hud .kd-gauntlet-seal {
   min-width: 1.25em; min-height: 1.25em;
@@ -276,8 +259,6 @@ body:has(.kd-daily-chronicle) .kd-daily-hud { visibility: hidden; }
 }
 .kd-daily-hud .kd-gauntlet-seal[data-status=current] { color: var(--honey); border-color: var(--honey); }
 .kd-daily-hud .kd-gauntlet-seal[data-status=won-clean] { color: var(--night); border-color: var(--honey); background: var(--honey); }
-.kd-daily-hud .kd-gauntlet-seal[data-status=won-retry] { color: var(--night); border-color: #b1e3de; background: #b1e3de; }
-:is(.kd-daily-hud,.kd-daily-scrim) .kd-gauntlet-heart[data-full=false]::before { color: transparent; -webkit-text-stroke: 1px #ffbbaa; }
 :is(.kd-daily-hud,.kd-learn-hud) .kd-gauntlet-leave {
   color: var(--ivory); font-size: 1rem; padding: 0 7px; margin: 0 0 0 auto; background: none; box-shadow: none; min-width: 44px; min-height: 44px;
 }
@@ -334,7 +315,6 @@ body:has(.kd-daily-chronicle) .kd-daily-hud { visibility: hidden; }
   .kd-daily-start .kd-gauntlet-head + p { grid-area: 2/1; }
   .kd-daily-start .kd-daily-trail { grid-area: 3/1; }
   .kd-daily-start .way-piece { height: 20dvh; }
-  .kd-daily-start .kd-daily-hearts-line { grid-area: 1/2; }
   .kd-daily-start .kd-gauntlet-actions { grid-area: 3/2; align-self: end; }
 }
 @media (max-height: 520px) {
@@ -346,9 +326,6 @@ body:has(.kd-daily-chronicle) .kd-daily-hud { visibility: hidden; }
   .kd-learn-cheer .kd-gauntlet-primary::after { content: none; }
 }
 
-.kd-daily-scrim .kd-gauntlet-stat { background: #08252bcc; border-radius: 8px; box-shadow: var(--table-glaze); }
-.kd-daily-scrim .kd-gauntlet-stat dt { color: var(--silver); }
-.kd-daily-scrim .kd-gauntlet-stat dd { color: var(--parchment); }
 .kd-daily-scrim .kd-gauntlet-chronicle .kd-gauntlet-tag, .kd-learn-complete .kd-gauntlet-tag { text-align: center; justify-self: center; }
 .play-game .kd-daily-next-puzzle { min-height: 44px; max-height: var(--fin); }
 .play-game[data-layout=wide][data-puzzle] .play-toast {

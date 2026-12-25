@@ -113,12 +113,13 @@ The cards Freeze, Ice Wall, Strike, Haste, Flight, Sacrifice and Leap have the e
 
 ## 6. Daily Puzzles
 
-Everyone sees the same three puzzles on the same local date. A wrong move costs one heart. You can keep trying at zero hearts.
+Everyone sees the same three puzzles on the same local date. A wrong move goes back, and the game says why. Try as often as you like.
+The result names each puzzle that you solved on the first try.
 
 At midnight, a new set opens. If you are playing, finish your set or leave it for later.
 After your first match, exercise or Daily, a dot on Daily shows when three new puzzles are ready. Opening the set clears the dot.
-Open **Earlier sets** from the start or result to continue with the same seals and hearts.
+Open **Earlier sets** from the start or result to continue with the same seals.
 Finish the Daily to add its date to your streak. If midnight passes during play, that finish still counts for the date you started.
 Playing from Earlier sets never changes your streak. Home ticks only the set for the current date.
 
-[Owner's decision, 23 December 2026](specs/daily-puzzles/issues/01-three-puzzle-daily.md)
+[Owner's decision, 23 December 2026](specs/daily-puzzles/issues/01-three-puzzle-daily.md) · [No lives in puzzles, 25 December 2026](gameplay/DECISIONS.md#kd-2026-12-25-no-lives)
