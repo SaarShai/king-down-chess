@@ -75,6 +75,8 @@ let ending: AudioBufferSourceNode | undefined;
 let busyUntil = 0;
 /** Until when the last effect is louder than speech, and when the last word ends. An echo after the last word holds nobody up. */
 let loudUntil = -Infinity, wordsUntil = -Infinity;
+/** The same moment as `loudUntil` while a raised weapon holds the voices back for its blow. */
+let raisedUntil = NaN;
 let greetings = new Greetings();
 
 /** Fetch one clip at a time. */
@@ -207,7 +209,7 @@ const AFTER_BLOW = 260, AFTER_LOUD = 90, BREATH = 350, REST_SOON = .9, TOO_LATE 
 /** How far a line steps back while a blow lands. No word is cut. */
 const SPOKEN = .88, UNDER_BLOW = .6;
 /** `from`: when the sound that the line answers came. Undefined: it has not come yet. */
-let waiting: { moment: VoiceMoment; cue?: string; from?: number; timer: ReturnType<typeof setTimeout> } | undefined;
+let waiting: { moment: VoiceMoment; cue?: string; from?: number; pause: number; attempt: () => void; timer: ReturnType<typeof setTimeout> } | undefined;
 let accentAt = -Infinity, spokeAt = -Infinity;
 let turns = new Map<string, number>();
 /** The owner likes the amount of talk as it is. So each special line takes the place of one later line that is not a figure's first. */
@@ -231,7 +233,7 @@ export function say(piece: PieceName | null, king: KingName, moment: VoiceMoment
   hush();
   const id = `${key}-${(nth ?? said % lines) + 1}`, answers = live ? undefined : horn && moment !== 'check' ? BLOWS.includes(moment) ? HORN_AFTER_BLOW : HORN : ANSWERS[moment];
   const pause = answers ? AFTER_BLOW : PAUSE[moment] ?? (piece === 'beast' && moment !== 'fall' ? AFTER_BITE : AFTER_BLOW), late = moment === 'win' || moment === 'lose' ? AFTER_THE_END : TOO_LATE;
-  const line: NonNullable<typeof waiting> = waiting = { moment, cue: answers?.[0], from: answers ? undefined : asked, timer: setTimeout(attempt, answers ? 60 : pause) };
+  const line: NonNullable<typeof waiting> = waiting = { moment, cue: answers?.[0], from: answers ? undefined : asked, pause, attempt, timer: setTimeout(attempt, answers ? 60 : pause) };
   function attempt() {
     const at = performance.now(), from = line.from ??= at - asked >= answers![1] ? at - pause : undefined;
     // Nothing follows the last word of a match, so it may wait for the fall of the king and the flourish.
@@ -244,8 +246,16 @@ export function say(piece: PieceName | null, king: KingName, moment: VoiceMoment
 }
 /** Does this king have a line for that moment? */
 export const has = (king: KingName, moment: VoiceMoment) => count(kings[king], moment) > 0;
-/** A tap makes the board jump to its end, and a horn or a push that was still to come never sounds: speak without it. */
-export function skipped() { if (waiting) waiting.from ??= performance.now() - AFTER_BLOW; }
+/** A tap or a quick End turn makes the board jump to its end. A horn, a push or a blow that was still to come never sounds:
+ * speak without it, before the other side answers. */
+export function skipped() {
+  const now = performance.now();
+  if (loudUntil === raisedUntil) loudUntil = Math.min(loudUntil, now - AFTER_LOUD);
+  if (!waiting || waiting.moment in QUIET) return;
+  waiting.from = Math.min(waiting.from ?? now, now - waiting.pause);
+  clearTimeout(waiting.timer);
+  waiting.attempt();
+}
 function hush() { if (waiting) clearTimeout(waiting.timer); waiting = undefined; }
 
 /** End the line that sounds, softly. */
@@ -263,7 +273,8 @@ export function fade(seconds = .06) {
 }
 onLoud((clear, cue) => {
   const now = performance.now();
-  loudUntil = Math.max(loudUntil, now + (WIND_UP.test(cue) ? Math.max(BLOW_NEXT, clear * 1000) : clear * 1000));
+  const raised = WIND_UP.test(cue), until = now + (raised ? Math.max(BLOW_NEXT, clear * 1000) : clear * 1000);
+  if (until > loudUntil) { loudUntil = until; raisedUntil = raised ? until : NaN; }
   if (waiting?.cue && cue.startsWith(waiting.cue)) waiting.from ??= now;
 });
 onAccent((duration, cue) => {

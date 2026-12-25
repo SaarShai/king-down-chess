@@ -239,6 +239,16 @@ it('speaks soon when a tap makes the board jump to its end, so that no horn come
   expect(said()).toHaveLength(2);
 });
 
+it('speaks at once when a quick press ends the picture between the raised weapon and its blow', async () => {
+  const { said } = await speaking();
+  signature.beastSnarl();
+  vi.advanceTimersByTime(120);
+  say('ogre', 'Shadow', 'take');
+  skipped();
+  drop(); // the reply comes at once
+  expect(said()).toEqual(['ogre-take-1']);
+});
+
 it('waits for the push and for the bell that a line answers, not for a fixed time', async () => {
   const { said, finish } = await speaking();
   say('pawn', 'Shadow', 'pushed');
