@@ -19,7 +19,7 @@ const ELEMENT: Readonly<Record<PuzzleCategory, string>> = {
 export const elementOf = (p: TacticPuzzle): string => ELEMENT[p.category];
 /** "Seal I · Warm-up". */
 export const sealName = (index: number): string => `Seal ${SEAL_NUMERALS[index]} · ${SEAL_TITLES[index]}`;
-export const RETRY_AT_ZERO = 'You can keep trying at zero hearts.';
+export const RETRY_AT_ZERO = 'No hearts left? You can still try.';
 
 export interface SealNode { index: number; status: BattleStatus; label: string }
 /** The three seals: gold for a clean solve, teal after a retry, a ring for the puzzle in play. */

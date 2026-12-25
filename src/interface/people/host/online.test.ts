@@ -386,7 +386,7 @@ it.each(['win', 'end'] as const)('an available %s claim replaces the waiting mes
   const position = { phase: 'their-move', connection: 'online', claim } as const;
   expect(personTurn(position)).toBe(claim === 'win' ? 'Time is up. You can claim a win.' : 'Time is up. Too few moves for a win.');
   expect(personTurn({ ...position, phase: 'checking' })).toBe('Checking your turn…');
-  expect(personTurn({ ...position, connection: 'offline' })).toBe('You are offline. Your unsent turn stays.');
+  expect(personTurn({ ...position, connection: 'offline' })).toBe('Offline. Your turn waits, not sent yet.');
 });
 
 it.each([
@@ -395,7 +395,7 @@ it.each([
   ['sending', 'online', 'Sending your turn…'],
   ['checking', 'online', 'Checking your turn…'],
   ['their-move', 'online', 'Your opponent to move.'],
-  ['staged', 'offline', 'You are offline. Your unsent turn stays.'],
+  ['staged', 'offline', 'Offline. Your turn waits, not sent yet.'],
   ['your-move', 'online', undefined],
 ] as const)('turn words use the phase %s and connection %s', (phase, connection, expected) => {
   expect(personTurn({ phase, connection })).toBe(expected);

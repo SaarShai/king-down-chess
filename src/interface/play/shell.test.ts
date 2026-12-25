@@ -133,9 +133,9 @@ it.each([
   ['checkmate', false, 1, 'You win', 'Checkmate.'],
   ['checkmate', false, 0, 'Bot wins', 'Checkmate.'],
   ['playing', true, 0, 'Bot wins', 'You resigned.'],
-  ['stalemate', false, 1, 'Draw', 'No legal action and no check.'],
-  ['draw50', false, 1, 'Draw', 'No progress for 100 actions.'],
-  ['drawRepetition', false, 1, 'Draw', 'The same position occurs three times.'],
+  ['stalemate', false, 1, 'Draw', 'No move left, and no check.'],
+  ['draw50', false, 1, 'Draw', '100 turns without a capture.'],
+  ['drawRepetition', false, 1, 'Draw', 'The same position, three times.'],
   ['drawMaterial', false, 1, 'Draw', 'Neither side can checkmate.'],
 ] as const)('separates result %s from its cause', (status, resigned, side, title, cause) => {
   expect(resultText(status, resigned, side)).toEqual({ title, cause });

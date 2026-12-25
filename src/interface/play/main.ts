@@ -918,7 +918,7 @@ function takeOnlineNotice(state: PeopleState): string {
     kind === 'stale' && state.phase === 'staged' && state.draw === 'none' ? 'Game updated. Review your move.' :
     kind === 'illegal' ? 'This turn cannot play. Undo it, then choose again.' :
     kind === 'draw-declined' && !declinedByMove(state) ? 'Your opponent keeps playing.' :
-    kind === 'offline' ? 'You are offline. Your unsent turn stays.' : '');
+    kind === 'offline' ? 'Offline. Your turn waits, not sent yet.' : '');
   if (server || state.view?.status === 'setup') return server;
   const saved = onlineGameNotice?.line;
   if (state.view?.status !== 'playing') onlineGameNotice = undefined;

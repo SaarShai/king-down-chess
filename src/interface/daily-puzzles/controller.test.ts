@@ -222,7 +222,7 @@ describe('the run on the game page', () => {
     h.boards[1].playLan([plainWrong(h.boards[1], setPuzzles(34)[2])]);
     expect(run.turnDone(h.boards[1])).toBe(true);
     await flush();
-    const plain = `${WRONG_MOVE}. You can keep trying at zero hearts.`;
+    const plain = `${WRONG_MOVE}. No hearts left? You can still try.`;
     expect(fx.hold.mock.calls).toEqual([[field, why], [field, plain]]);
     expect(h.calls.announce).toEqual([why, plain]);
     expect(h.calls.notice).toEqual([]);
@@ -236,7 +236,7 @@ describe('the run on the game page', () => {
     board.playLan([puzzle.trap!.lan]);
     expect(run.turnDone(board)).toBe(true);
     await flush();
-    expect(h.calls.notice).toEqual([`${ownerWords(puzzle.trap!.why)} You can keep trying at zero hearts.`]);
+    expect(h.calls.notice).toEqual([`${ownerWords(puzzle.trap!.why)} No hearts left? You can still try.`]);
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 0, missed: true, puzzleIndex: 0 });
     expect(doc.body.querySelector('.kd-gauntlet-hearts')!.getAttribute('aria-label')).toMatch(/keep trying at zero hearts/);
     h.boards[1].playLan([puzzle.trap!.lan]);

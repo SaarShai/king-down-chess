@@ -28,7 +28,7 @@ const FREEZE: Turn = { say: 'Save both Knights.', fen: '7k/8/8/8/3q4/3p4/1N3N2/7
 const SHIELD: Turn = { say: 'Shield your Queen.', fen: '7k/8/8/8/1r1r4/8/1P1Q4/3K4 w - - 0 1', taps: ['IceWall', 'd2'], goal: 'safe d2', reply: ['d2', 'd4'], next: 'card/Firewall' };
 const STRIKE: Turn = { say: 'Strike for checkmate.', crop: 'b5', fen: '2k5/1ppp4/3R4/8/8/8/8/K7 w - - 0 1', taps: ['Strike', 'd6', 'f8'], goal: 'mate', next: 'card/Burn' };
 const HASTE: Turn = { say: 'Move twice: mate.', crop: 'd5', fen: '6k1/3p1ppp/8/3P3R/8/8/8/K7 w - - 0 1', taps: ['Haste', 'h5', 'e5', 'e8'], goal: 'mate', next: 'card/Mimic' };
-const FLIGHT: Turn = { say: 'Fly and fork.', fen: '8/8/4k3/1q6/8/8/5N2/7K w - - 0 1', taps: ['Flight', 'f2', 'd4'], goal: 'fork b5', aims: ['b5', 'e6'], next: 'card/Sacrifice' };
+const FLIGHT: Turn = { say: 'Attack two.', fen: '8/8/4k3/1q6/8/8/5N2/7K w - - 0 1', taps: ['Flight', 'f2', 'd4'], goal: 'fork b5', aims: ['b5', 'e6'], next: 'card/Sacrifice' };
 const SACRIFICE: Turn = { say: 'Checkmate now.', crop: 'b5', foe: 'Rf8xf5', fen: '3k1r2/3P4/4P3/5Q2/8/8/8/K7 b - - 0 1', taps: ['Sacrifice', 'd7'], goal: 'mate', next: 'match' };
 const LEAP: Turn = { say: 'Capture the Queen.', crop: 'a1', fen: '7k/8/8/4q3/8/2P5/1P6/B6K w - - 0 1', taps: ['Leap', 'a1', 'e5'], goal: 'xe5', next: 'card/Vault' };
 
@@ -44,7 +44,7 @@ export const TURNS: Readonly<Record<string, Turn>> = {
 
   // The powers of the kings.
   leap: asPower(LEAP, 'card/Vault'),
-  march: { say: 'Fork the Rooks.', crop: 'b2', fen: '7k/8/1r1r4/8/8/2P1P3/8/7K w - - 0 1', taps: ['c3', 'c5'], goal: 'hits b6 d6', aims: ['b6', 'd6'], next: 'power/Darkness' },
+  march: { say: 'Hit both Rooks.', crop: 'b2', fen: '7k/8/1r1r4/8/8/2P1P3/8/7K w - - 0 1', taps: ['c3', 'c5'], goal: 'hits b6 d6', aims: ['b6', 'd6'], next: 'power/Darkness' },
   darkness: { say: 'Capture a Rook.', fen: '7k/8/8/8/8/3r1r2/2P2P2/7K w - - 0 1', taps: ['f2', 'f3'], goal: 'x1', next: 'power/DeathTouch' },
   dusk: { say: 'Capture safely.', fen: '7k/8/8/8/2p5/2n5/3p4/2R1n2K w - - 0 1', taps: ['c1', 'e1'], goal: 'free', reply: ['e1', 'd2'], next: 'power/DeathTouch' },
   nightking: { say: 'Save your King.', crop: 'd1', fen: '7k/8/8/8/4p3/8/4r3/3r3K w - - 0 1', taps: ['h1', 'h3'], goal: 'only', next: 'power/DeathTouch' },

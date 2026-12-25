@@ -118,7 +118,7 @@ export function personTurn(state: Pick<PeopleState, 'phase' | 'connection'> & Pa
     return 'Sending your choice…';
   }
   if (state.connection === 'auth') return 'Sign in to send your turn.';
-  if (state.connection === 'offline') return 'You are offline. Your unsent turn stays.';
+  if (state.connection === 'offline') return 'Offline. Your turn waits, not sent yet.';
   // Your clock ran out (controller `late`): the controls lock until the server ends the game.
   if (state.phase === 'their-move' && state.clock?.mine) return TIME_UP;
   if (state.phase === 'waiting') return 'Waiting for a player';
