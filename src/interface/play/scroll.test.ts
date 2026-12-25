@@ -103,6 +103,17 @@ it.each([
   expect(m.marked()).toBe(String(m.state.turns[0].step));
 });
 
+it('folds without a word to the host, from the list and from the past', () => {
+  const m = match(), told = m.host.changed;
+  m.toggle.fire('click'); told.mockClear();
+  m.scroll.fold();
+  expect([m.scroll.open, m.screen.hasAttribute('data-scroll-open')]).toEqual([false, false]);
+  m.first.fire('click'); expect(m.scroll.looking).toBe(true); told.mockClear();
+  m.scroll.fold();
+  expect([m.scroll.looking, m.screen.dataset.looking]).toEqual([false, undefined]);
+  expect(m.host.home).toHaveBeenCalled(); expect(told).not.toHaveBeenCalled();
+});
+
 it('closes the log when a new turn comes, and leaves the focus where it is', () => {
   const m = match();
   m.toggle.fire('click');

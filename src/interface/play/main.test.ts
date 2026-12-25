@@ -695,6 +695,7 @@ it.each<[string, Place, object]>([
   ['a friend thinks', { net: CALM }, { says: 'scroll', foot: 'Dana’s turn' }],
   ['a friend thinks, and another game waits', { net: CALM, next: true }, { says: 'scroll', foot: '' }],
   ['the list of moves is open', { list: true, words: 'Archer' }, { says: 'scroll', foot: 'Tap a move' }],
+  ['a friend offers a draw, and you open the list first', { net: MINE, list: true, buttons: 2, words: 'Dana offers a draw.' }, { says: 'scroll', foot: 'Tap a move' }],
   ['a friend without a name', { net: { ...CALM, opponent: undefined } }, { foot: 'Your opponent’s turn' }],
   ['a friend thinks, and you are offline', { net: { ...CALM, connection: 'offline' }, words: 'You are offline.' }, { says: 'words', foot: 'Dana’s turn' }],
   ['your turn against a friend', { net: MINE }, { says: 'scroll', foot: 'Your turn' }],

@@ -68,6 +68,7 @@
         &[data-fit='1'] { --say: min(.875rem, 14px); } &[data-fit='2'] { --say: min(.84rem, 13.5px); } &[data-fit='3'] { --say: min(.78rem, 12.5px); }
       }
       & .foe-scroll > :not(.scroll-rod) { visibility: hidden; }
+      & .foe-scroll[data-empty] { visibility: inherit; } /* before his first move the words still need their paper */
     }
     /* The open list lies over your king and your clock: the time that runs stands in its corner. */
     &[data-scroll-open]:is([data-layout=portrait], [data-form=compact]) > .play-clock {
@@ -95,6 +96,8 @@
       }
       /* Three buttons: the next game is a small plate at the end of your scroll. */
       &[data-next] > .play-reader:not([data-floating=true]) { padding-inline-end: 118px; }
+      /* The question is the next step, so it alone is gold. */
+      & > .play-turn > .play-turn-buttons > .play-next-game { background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); color: var(--g-cream); text-shadow: 0 -1px 1px #000a; & .next-name { color: inherit; } }
       & > .play-turn > .play-turn-buttons > .play-next-game { left: calc(var(--t-log-x) + var(--t-log-w) - 110px); top: calc(var(--t-log-y) + (var(--t-log-h) - 44px) / 2); width: 100px; height: 44px; font-size: min(1rem, 16px); z-index: 10; & .table-icon { display: none; } }
     }
     &[data-notice='2'] > .play-turn > .play-turn-buttons > .play-wait-home { visibility: hidden; }

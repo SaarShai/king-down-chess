@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { Game } from '../../game';
 import { parseSq } from '../../rules/engine';
 import { POWERS_BALANCED } from '../../rules/rules';
-import { DraftTurn } from './turn';
+import { armKey, DraftTurn } from './turn';
+import { rulesOf } from './saved';
 import { armedStep, effectGroups, selectionLines, stateDescriptions } from './texts';
 
 describe('the merged reading area from Dark', () => {
@@ -35,6 +36,14 @@ describe('the merged reading area from Dark', () => {
     const draft = new DraftTurn(game); draft.arm('strike');
     expect(draft.armedMoves.length).toBeGreaterThan(0);
     expect(armedStep(draft.armedMoves, draft.now, null, 1)).toBe('Choose one of your pieces.');
+  });
+
+  it('names the King when a card can only stand on him', () => {
+    const game = new Game('RNBQKBNR', rulesOf('cards', [{ king: 'Spirit', power: 'HolyLight' }, { king: 'Shadow', power: 'DeathTouch' }], [['Firewall'], ['Freeze']] as never));
+    game.load(game.context.fromFen('k7/7p/8/8/8/8/PPP4P/1K6 w - - 0 1'));
+    const draft = new DraftTurn(game); draft.arm(armKey(draft.legal.find(move => armKey(move) && move.from === parseSq('b1') && move.to === parseSq('b1'))!)!);
+    expect(draft.armedMoves.length).toBeGreaterThan(0);
+    expect(armedStep(draft.armedMoves, draft.now, null, 0)).toBe('Tap your king.');
   });
 });
 

@@ -282,6 +282,7 @@ const BYPASS: readonly { file: string; sites: readonly string[]; reason: string 
   { file: 'src/gauntlet/encounters.ts', sites: ['pb:956488c7e8ae'], reason: 'battleRules: product shape, the player always has a king; the contract test runs it' },
   { file: 'src/interface/people/controller.ts', sites: ['lit:69d0e465f8e8'], reason: 'setupGame: the set-up preview board of a people game (one seat king, printed readings); the live rules come from the server; modes.md does not list it' },
   { file: 'src/interface/play/learning-diagrams.ts', sites: ['pb:afab3409d137', 'lit:85eccdd6c7bd'], reason: 'a lesson diagram: product shape over the context rules' },
+  { file: 'src/interface/play/say.ts', sites: ['lit:8a528e13d926'], reason: 'a copy of the live rules without one power, to name the reason why a move is legal; no game is built' },
   { file: 'src/interface/play/power-refusal.ts', sites: ['lit:0dc9172dfeef'], reason: 'a copy of the live rules without one power, to name the reason why a square refuses; no game is built' },
   { file: 'src/new-game.ts', sites: ['lit:dd323d41ae65'], reason: 'old dialog preview (:204); the contract test pins and runs it' },
   { file: 'src/plugin/screens/seat.ts', sites: ['lit:27b11a8f7aa2'], reason: 'the seat preview board (:116): one king, printed readings; not the live game (modes.md section 2)' },

@@ -286,7 +286,7 @@ export const resultSheet = (facts: { moves: number; captures: number; playedMs: 
 
 // Stage "reading": the reading area of the game screen (launch decisions 17 to 22). The viewer is the player's side.
 export const readingText = {
-  pickOwn: 'Choose one of your pieces.', pickEnemy: 'Choose an enemy piece.', pickAny: 'Choose a marked piece.',
+  pickKing: 'Tap your king.', pickOwn: 'Choose one of your pieces.', pickEnemy: 'Choose an enemy piece.', pickAny: 'Choose a marked piece.',
   cancelCard: 'You cancel the card.', cancelPower: 'You cancel the power.', possible: 'Possible result:',
   yourPower: 'Your power', computerPower: 'Bot’s power', capturePush: 'Capture or push?', returns: 'Choose the piece that returns.', newPiece: 'Choose the new piece.', mirror: 'Choose the card that Mirror copies.', way: 'Choose one.',
   mustMove: 'Move a piece to keep your king safe.',
@@ -358,6 +358,7 @@ export function armedStep(moves: readonly Move[], pos: Position, actor: number |
   const direct = (m: Move) => m.from === m.to && !m.captures.length && !m.pass;
   if (!moves.length) return text.armed;
   if (moves.every(direct)) { // a card that lands on one square: whose piece stands there?
+    if (moves.every(m => typeOf(pos.board[m.from]) === K && colorOf(pos.board[m.from]) === viewer)) return readingText.pickKing;
     const on = new Set(moves.map(m => pos.board[m.from] ? colorOf(pos.board[m.from]) : null));
     return on.size > 1 || on.has(null) ? text.armed : on.has(viewer) ? readingText.pickOwn : readingText.pickEnemy;
   }

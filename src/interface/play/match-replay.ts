@@ -45,7 +45,7 @@ type ReplayOptions = {
   reduced(): boolean; current(): boolean; restore(): void;
   describe(pos: Position, move: Move): string;
   show(dialog: HTMLDialogElement): void; close(): void;
-  /** The turn that cost the match: Look back opens on it, says what it cost, and its gold button plays on from there. */
+  /** The turn that cost the match: Look back opens on it, says what it cost, and its gold button starts again before it. */
   turn?: { stop: number; line: string; play(): void };
   /** The stop that the board shows; the last one when the review closes. */
   step?(index: number): void;
@@ -79,7 +79,8 @@ export function openRecording(o: ReplayOptions) {
   let index = length, revision = 0, running = false, closed = false, timer = 0;
   const active = () => !closed && dialog.open && o.current();
   const { turn } = o;
-  const toggle = button(turn ? 'Play from here' : 'Play', { onPress: () => turn ? turn.play() : running ? pause() : play() });
+  // The turn has its number: the button starts there, whatever step the board shows now.
+  const toggle = button(turn ? `Retry move ${stopMove(game, turn.stop).move}` : 'Play', { onPress: () => turn ? turn.play() : running ? pause() : play() });
   toggle.classList.add('table-primary');
   const previous = button('Previous step', { iconOnly: true, icon: 'back', onPress: () => seek(index - 1) });
   const next = button('Next step', { iconOnly: true, icon: 'next', onPress: () => seek(index + 1) });

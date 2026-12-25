@@ -22,7 +22,7 @@ The save on the device keeps its number of hearts, because the version before re
 
 **25 December 2026 · Saar, reported · Ship.** After a loss against the Bot, the game can show the turn that cost the match, and the player can go on from there.
 
-The result has the button “Show my mistake” when the search finds one clear turn. The board shows that turn and one sentence says what it cost. “Play from here” starts a new match at that turn. This second try changes no score, no level and no record. Matches against a person and puzzles do not have it. [Implementation](https://github.com/SaarShai/king-down-chess/blob/feat/thousand/src/interface/play/turning-point/moment.ts). **Replaces:** nothing.
+The result has the button “Show my mistake” when the search finds one clear turn. The board shows that turn and one sentence says what it cost. The gold button names that turn, for example “Retry move 12”, and starts a new match just before it. This second try changes no score, no level and no record. Matches against a person and puzzles do not have it. [Implementation](https://github.com/SaarShai/king-down-chess/blob/feat/thousand/src/interface/play/turning-point/moment.ts). **Replaces:** nothing.
 
 ## KD-2026-12-25-GUEST-LINKS
 

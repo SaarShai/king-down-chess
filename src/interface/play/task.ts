@@ -70,6 +70,6 @@ export function taskPaper(read: () => Task, replay?: () => void) {
       if (now !== last) { last = now; fitPaper(root); }
     },
     open: false, looking: false,
-    contains: (_target: Node) => false, stand(_stands: boolean) {}, close(_focus?: boolean) {}, present() {},
+    contains: (_target: Node) => false, stand(_stands: boolean) {}, close(_focus?: boolean) {}, fold() {}, present() {},
   };
 }

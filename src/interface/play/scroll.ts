@@ -182,6 +182,8 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
     /** No layout has the list open beside the board any more. Goes with `stands` in layout.ts. */
     stand(_next: boolean) {},
     close: (focus = false) => back(focus),
+    /** The list closes and the match comes back, without a word to the host: it draws right after this. */
+    fold: () => { if (open) set(false, false, false); else if (at !== null) { leave(); label(); } },
     /** The board of the match again, without a word to the host: a new move is about to play on it. */
     present: () => leave(),
   };

@@ -607,6 +607,8 @@ function clearInviteLinkStatus() {
 let onlineGameNotice: { id: string; line: string; revision?: number } | undefined;
 /** The next game that waits for you, looked up one time after each turn you send. */
 let nextUp: { id: string; name: string } | undefined, nextUpFor = '', findingNext = false;
+/** The question that stands on your scroll in a match with a friend. */
+let asked: string | null = null;
 let waitingMessage: { id: string; message: string } | undefined, waitingAddress: string | undefined, focusAfterSend = false;
 const automaticReadyAt = new Map<string, number>();
 function automaticReady(state: PeopleState) {
@@ -2287,7 +2289,7 @@ const preparePieceDrag: PreparePieceDrag = from => {
   const first = waitingMove(from), source = first ? first.from : draft.chain ? draft.previewMove!.from : from, code = draft.position.board[from];
   if (!code || colorOf(code) !== player || draft.chain && draft.captures.at(-1) !== from) return;
   const targets = (first ? new DraftTurn(game) : draft).targets(source).filter(square => square !== from);
-  if (!targets.length) return;
+  if (!targets.length && !first) return; // the only move can still be carried home
   let prior: { selected: number | null; inspected: number | null; focus: typeof markFocus } | undefined;
   let ghost: HTMLImageElement | undefined, preview: ReturnType<typeof dragPreview> | undefined;
   const picture = (piece: number) => pieceView === 'symbols' ? image(piece) : art.figure(typeOf(piece), colorOf(piece), game.rules);
@@ -3346,6 +3348,9 @@ function update() {
     if (cell.getAttribute('aria-selected') !== pick) cell.setAttribute('aria-selected', pick);
   });
   screen.dataset.state = ended ? 'result' : thinking ? 'thinking' : choice.length ? 'choice' : draft.length ? 'draft' : 'ready';
+  // A question of your friend, or your claim: its words and its buttons lie on your scroll, so an open list makes room when it arrives.
+  const asks = net && !ended ? net.claim ?? (net.draw === 'theirs' ? 'draw' : null) : null;
+  if (asks !== asked) { asked = asks; if (asks) scroll?.fold(); }
   // The tray shows one thing: the hand while the player chooses, End turn while a move waits (oak/tray.css).
   scroll?.update();
   if (!scroll?.looking) nameSquares(pos);
@@ -3942,7 +3947,7 @@ function placeTableWords() {
   // Accept, Claim, Check again: the buttons of a notice stand in the foot, where the next step always stands.
   const buttons = block?.querySelectorAll('.online-actions .kd-button').length ?? 0;
   screen.dataset.notice = String(buttons); screen.toggleAttribute('data-loss', !!danger && !ended);
-  const words = buttons ? '' : footWords();
+  const words = buttons && !scroll!.open ? '' : footWords();
   if (footLine.textContent !== words) footLine.textContent = words;
   footLine.hidden = !words;
   if (screen.dataset.says !== 'scroll') fitWords(reader);
@@ -4057,7 +4062,8 @@ function readerModel(looking?: number): ReaderModel {
     }
     // The card stands up in the hand and says its own name: the words say what it does, then what to press.
     if (onTable() && active && res === active) { m.title = res.name; m.primary = notices.length ? notices : [parts.short]; m.secondary = []; if (!notices.length && res.card != null) tail = line('play-cost', budgetLine(res) + '.'); }
-    else if (scroll && active && res === active) { m.title = ''; if (selected == null && !notice) m.primary = [parts.short]; }
+    // A puzzle has one place for words, and the King alone has no corners on the board: the rule ends with the tap that it needs.
+    else if (scroll && active && res === active) { m.title = ''; if (selected == null && !notice) { m.primary = [parts.short]; if (armedStep(draft.armedMoves, draft.now, null, player) === readingText.pickKing) parts.short.textContent += ` ${readingText.pickKing}`; } }
     // A press that cannot work says why, under the name. The next press takes the words away.
     if (scroll && res !== active) { m.headTools = []; m.primary = notices.length ? notices : m.primary; if (onTable() && notices.length && res.side === player) { m.primary = [parts.short]; tail = notices[0]; } }
     if (scroll) m.state = '';
@@ -5267,12 +5273,12 @@ function finishActions(actions: HTMLElement) {
   if (main.childElementCount) actions.append(main);
   if (rest.childElementCount) actions.append(rest);
 }
-/** After a loss to the Bot the offer makes room for the turn that cost the match, once the search is sure of it. */
+/** After a loss to the Bot the offer makes room for the turn that cost the match, once the search is sure of it. Without an offer it is Look back that opens on this turn. */
 function showCostlyTurn(card: HTMLElement, verdict: string) {
   const source = game, side = player;
   if (!normalBotMatch() || timedOutGame || battleAt(source)) return;
   void import('./turning-point').then(({ costlyTurn }) => costlyTurn(source, side, () => game === source && ended && reading === 'result')).then(turn => {
-    const offer = card.querySelector<HTMLElement>('.play-result-try, .play-result-puzzle');
+    const offer = card.querySelector<HTMLElement>('.play-result-try, .play-result-puzzle') ?? card.querySelector<HTMLElement>('.play-result-review');
     if (!turn || !offer || !card.isConnected) return;
     const control = reviewLastMove(verdict, turn);
     control.dataset.place = offer.dataset.place;
