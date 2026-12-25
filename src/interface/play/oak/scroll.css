@@ -2,7 +2,7 @@
    nothing else moves when a scroll opens. The scroll of the newest move is gold, the other one is pale. */
 .match-scroll, .foe-scroll {
   --ink-1: #33170e; --ink-2: #7a4a2c; --ink-red: #a32c17; --paper-1: #fce6c9; --new: #f9d47f; --rod: 10px;
-  all: unset; position: absolute; box-sizing: border-box; color: var(--ink-1); font: 500 1rem/1.2 var(--font-reading); pointer-events: auto; cursor: pointer;
+  all: unset; position: absolute; box-sizing: border-box; color: var(--ink-1); font: 500 min(1rem, 19px)/1.2 var(--font-reading); pointer-events: auto; cursor: pointer;
   -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
 }
 .match-scroll { z-index: 8; left: var(--t-log-x); top: var(--t-log-y); width: var(--t-log-w); height: var(--t-log-h); transition: height .2s cubic-bezier(.2, .8, .3, 1); }
@@ -30,14 +30,15 @@
 .scroll-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .scroll-words b { color: var(--ink-red); }
 /* Many words stand in two lines, never cut. */
-.scroll-words[data-long] { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-:is(.scroll-move .scroll-words[data-long=very], .play-game[data-form=compact] .scroll-words[data-long]) { font-size: .8125rem; line-height: 1; }
+.scroll-words[data-long] { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: min(1rem, 16px); line-height: 1; }
+:is(.scroll-move .scroll-words[data-long=very], .play-game[data-form=compact] .scroll-words[data-long]) { font-size: min(.8125rem, 14px); line-height: 1; }
 .scroll-none { color: var(--ink-2); padding-inline-start: 14px; }
 :is(.match-scroll, .foe-scroll) img { flex: none; width: 26px; height: 26px; object-fit: cover; object-position: 50% 0; --pxk: 1; }
+.scroll-move .scroll-words[data-long] { font-size: min(.875rem, 14px); }
 /* Whole rows only: no line is cut at the edge of the paper. */
 .scroll-log { visibility: hidden; position: absolute; inset: calc(var(--t-shut) - var(--rod)) 2px auto; height: round(down, max(var(--t-open), var(--t-log-h)) - var(--t-shut), var(--t-row)); display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: var(--t-row); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c18f62 #0000; padding-inline: 6px; }
 .scroll-move { all: unset; box-sizing: border-box; min-width: 0; padding-inline: 4px; display: flex; align-items: center; gap: 6px; cursor: pointer; overflow: hidden; }
-.scroll-move .scroll-words { font-weight: 500; }
+.scroll-move .scroll-words { font-weight: 500; font-size: min(1rem, 16px); }
 .scroll-move:hover { background: #7a4a221f; }
 .scroll-move[aria-current=step] { background: var(--new); }
 .scroll-move[data-later]:not(:last-child) { opacity: .5; } /* the newest one is the way back */
@@ -56,10 +57,10 @@
 }
 .play-game[data-form=wide] {
   & .match-scroll { height: min(var(--t-log-h), calc(var(--t-shut) + var(--rows, 1) * var(--t-row))); } /* one more line for each turn, up to the whole height */
-  & .scroll-move .scroll-words[data-long=very] { font-size: 1rem; line-height: 1.1; }
+  & .scroll-move .scroll-words { font-size: min(1rem, 18px); } & .scroll-move .scroll-words[data-long=very] { font-size: min(1rem, 16px); line-height: 1.1; }
 }
 /* A small phone: the open scroll is as wide as the hand that it covers. */
-.play-game[data-form=compact] { & :is(.match-scroll, .foe-scroll) { --rod: 6px; font-size: .95rem; } & .match-scroll[data-open] { width: calc(var(--t-wait-w) - 8px); } & .scroll-mine { gap: 6px; } & .match-scroll:not([data-open]) :is(.scroll-step, .scroll-toggle) { width: 38px; } }
+.play-game[data-form=compact] { & :is(.match-scroll, .foe-scroll) { --rod: 6px; font-size: min(.95rem, 16px); } & .match-scroll[data-open] { width: calc(var(--t-wait-w) - 8px); } & .scroll-mine { gap: 6px; } & .match-scroll:not([data-open]) :is(.scroll-step, .scroll-toggle) { width: 38px; } }
 .play-game:is([data-reading=result], [data-seal], [data-state=arrange], [data-state=arrange-wait], [data-state=choice]) .match-scroll, .play-game:not([data-log]) :is(.match-scroll, .foe-scroll) { display: none; }
 
 /* The past has no colour: a grey glass lies over the board and the sky (a blend, because Safari's engine draws no backdrop filter here). Holes in it (main.ts) leave the move in colour. */

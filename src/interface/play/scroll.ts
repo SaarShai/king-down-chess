@@ -64,7 +64,7 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
     // What you lost stands in red, as a check does.
     turn.words.split(/(?<=(?:captures|shoots) )(\w+)/).forEach((part, i) => words.append(i % 2 && !turn.own ? node('b', '', part) : part));
     if (turn.check) words.append(', ', node('b', '', turn.check));
-    const count = words.textContent!.length; if (count > 18) words.dataset.long = count > 24 ? 'very' : '';
+    const count = words.textContent!.length; if (count > 16) words.dataset.long = count > 24 ? 'very' : '';
     return [host.figure(turn.code), words];
   }
   /** Both lines, the number and the marked row, for the moment that the board shows. */
