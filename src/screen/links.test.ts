@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Game } from '../game';
 import { LESSONS } from '../lessons';
-import { parseKings, POWERS_BALANCED, RULES_2017, RULES_2021 } from '../rules/engine';
+import { parseKings, POWERS_BALANCED, POWERS_OCTOBER, RULES_2017, RULES_2021 } from '../rules/engine';
 import { toFen } from '../rules/setup';
 import { connectLinks, gameUrl, movesText, rulesName } from './links';
 
@@ -62,6 +62,8 @@ describe('gameLink', () => {
     { name: '2017', rules: { ...POWERS_BALANCED, ...RULES_2017, kings: parseKings('frost:freeze') } },
     { name: '2021', rules: { ...RULES_2021 } },
     { name: null, rules: { ...POWERS_BALANCED, kings: parseKings('frost:freeze') } },
+    // A match that began before 25 December 2026: its link must open under its own readings.
+    { name: 'october', rules: { ...POWERS_OCTOBER, kings: parseKings('frost:icewall') } },
     { name: null, rules: {} },
   ])('names the preset of the live game rules: $name', ({ name, rules }) => {
     const game = new Game('RNBQKBNR', rules);

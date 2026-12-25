@@ -35,6 +35,18 @@ describe('gauntlet store', () => {
     expect(JSON.parse(st.data.get(RUN_KEY)!).practice.beastChainMax).toBe(0);
   });
 
+  it('finishes a run that began before 25 December 2026 under the readings of October', () => {
+    const st = stub(), run = pickStarter(createPracticeRun('p1'), 0), readings = () => { const r = restoreBattleGame(loadRun('practice', st)!)!.game.rules; return r.iceWallUses; };
+    saveRun(run, st);
+    expect(readings()).toBe(1);
+    const { readings: _, ...old } = run;
+    st.data.set(RUN_KEY, JSON.stringify({ version: 1, practice: old }));
+    expect(readings()).toBe(2);
+    saveRun(loadRun('practice', st)!, st);
+    expect(JSON.parse(st.data.get(RUN_KEY)!).practice.readings).toBe('october');
+    expect(readings()).toBe(2);
+  });
+
   it('opens a Daily only on its own UTC day and once; a bare link after 00:00 UTC gives the open run of the day before', () => {
     const day = '2026-12-05', next = '2026-12-06', at = (key: string) => new Date(`${key}T12:00:00Z`);
     const open = pickStarter(createDailyRun(day), 0), won = winRun(open);

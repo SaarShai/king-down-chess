@@ -5,6 +5,12 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-25-ICE-WALL
+
+**25 December 2026 · Lead, from the framework · Ship.** The Frost king has Ice Wall once a match, not twice. Asked about Mercy and Ice Wall, Saar said these questions “shouldn't need my decision. they should be based on the work we do in the gameplay framework” (reported).
+
+The Ice Wall card does not change: it already works once. A match, a save, a link or a Gauntlet run that began before keeps two walls to its end (`POWERS_OCTOBER`). **Replaces:** the two uses of [KD-2026-10-02-POWERS](#kd-2026-10-02-powers). ICE-WALL-EVIDENCE
+
 ## KD-2026-12-24-QUICK-TURNS
 
 **24 December 2026 · Saar, reported · Ship.** Asked whether he wants a mode with a fixed time for each turn, he said “yes. for launch”. The team chose 30 and 15 seconds, and what happens at zero: the move on the board is played, and a player with no move there loses on time.

@@ -9,7 +9,7 @@ import { stamp } from '../../account/sync';
 import { canon, canWriteLocal, gameTime, localAccess, KEPT_KEY, OFFERED_KEY } from '../../account/local';
 import { gameJSON, readSave, savedGame, storedSettings, writeSave, SAVE_KEY, type Save as SharedSave } from '../../screen/save';
 import { finishLinkedTurn, stagedPlies, turnEnded } from '../../turn';
-import type { Rules } from '../../rules/rules';
+import { POWERS_OCTOBER, type Rules } from '../../rules/rules';
 import { gameConfig, type GameMode } from '../../rules/game-config';
 import { KINGS, colorOf, typeOf, type Color } from '../../rules/engine';
 import { RELEASED_CARDS } from '../../content/cards';
@@ -90,7 +90,9 @@ function opens(save: Save, game: Game): boolean {
   const r = game.rules;
   if (!Array.isArray(r.kings) || r.kings.length !== 2 || !r.kings.every(knownKing)) return false;
   if (!Array.isArray(r.hands) || r.hands.length !== 2 || !r.hands.every(hand => Array.isArray(hand) && hand.every(card => CARDS.has(card)))) return false;
-  return canon(r) === canon(new GameRules({ ...rulesOf(gameType(r), r.kings, r.hands), beastChainMax: r.beastChainMax }).rules);
+  const type = gameType(r), own = { kings: r.kings, hands: r.hands, beastChainMax: r.beastChainMax };
+  // A match that began before 25 December 2026 finishes under the readings of October.
+  return [rulesOf(type, r.kings, r.hands), ...type === 'pieces' ? [] : [POWERS_OCTOBER]].some(base => canon(r) === canon(new GameRules({ ...base, ...own }).rules));
 }
 
 /** Take the staged plies off the replayed game and stage them again, so Undo and End turn work after a reload. */

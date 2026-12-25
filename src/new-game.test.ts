@@ -75,7 +75,7 @@ describe('New game setup', () => {
 
   it('the picker shows the official count and one-line rule of each power', () => {
     const frost = powerOptions().find(g => g.king === 'Frost')!.options;
-    expect(frost.map(o => o.label)).toEqual(['Freeze (1 per game)', 'Ice Wall (2 per game)']);
+    expect(frost.map(o => o.label)).toEqual(['Freeze (1 per game)', 'Ice Wall (1 per game)']);
     expect(frost[0].title).toBe('freeze an enemy piece (not the king), then make your move: the frozen piece cannot move on its next turn');
     expect(powerOptions().map(g => g.king)).toEqual(['Frost', 'Flame', 'Stratus', 'Mud', 'Spirit', 'Shadow']);
   });

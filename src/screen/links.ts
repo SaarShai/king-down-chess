@@ -2,11 +2,11 @@ import { copyText } from '../clipboard';
 import { moveNumbers } from '../move-text';
 import type { Game } from '../game';
 import { kingsParam } from '../powers-ui';
-import { RULES_2017, RULES_2021, type Rules } from '../rules/engine';
+import { DEFAULT_RULES, POWERS_OCTOBER, RULES_2017, RULES_2021, type Rules } from '../rules/engine';
 import { toFen } from '../rules/setup';
 
-/** The `?rules=` presets: each sets every rule but the game's kings and design. */
-export const RULE_PRESETS: Readonly<Record<string, Readonly<Rules>>> = { 2017: RULES_2017, 2021: RULES_2021 };
+/** The `?rules=` presets: each sets every rule but the game's kings and design. `october`: the powers until 25 December 2026, for a match that began under them. */
+export const RULE_PRESETS: Readonly<Record<string, Readonly<Rules>>> = { 2017: RULES_2017, 2021: RULES_2021, october: Object.freeze({ ...DEFAULT_RULES, ...POWERS_OCTOBER }) };
 
 /** The `?rules=` name of the preset that these rules play, or null for the current rules. */
 export function rulesName(rules: Rules): string | null {

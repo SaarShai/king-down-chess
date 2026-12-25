@@ -42,7 +42,7 @@ it('panels read the active rules and preserve approved copy', () => {
   expect(learningEntry({ kind: 'piece', type: P }, context).full).toContain('No en passant');
   expect(learningEntry({ kind: 'piece', type: K }, new GameRules({ classicChess: true })).full).not.toContain('No castling');
   expect(learningEntry({ kind: 'power', id: 'Freeze' }, context).uses).toBe('1 use per game');
-  expect(learningEntry({ kind: 'power', id: 'IceWall' }, context).uses).toBe('2 uses per game');
+  expect(learningEntry({ kind: 'power', id: 'IceWall' }, context).uses).toBe('1 use per game');
   expect(learningEntry({ kind: 'power', id: 'Mercy' }, context).full).toContain('except by pawns');
   expect(learningEntry({ kind: 'card', id: 'Vault' }, context).name).toBe('Hop');
   expect(stepLine({ kind: 'card', id: 'March' })).toContain('Tap');

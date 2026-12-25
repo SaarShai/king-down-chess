@@ -50,6 +50,8 @@ export interface DraftOption {
 export interface GauntletRunState {
   version: 1;
   beastChainMax: number;
+  /** The power readings of the whole run. A run without this field began before 25 December 2026: october. */
+  readings: 'october' | 'december';
   id: string;
   mode: GauntletMode;
   dateKey: string | null;

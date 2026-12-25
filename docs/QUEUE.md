@@ -45,6 +45,6 @@ The last column links the work or its baseline, not permission to run it. Keep t
 | T2-04 | Guard Crossing | Establish the current Guard’s draw effect before adding a promotion. | [PR 500](https://github.com/SaarShai/king-down-chess/pull/500) |
 | T2-05 | Far Maester swap | Restore landing constraints before testing new shots and chains. | [PR 500](https://github.com/SaarShai/king-down-chess/pull/500) |
 | T2-06 | Bring back nondefault cards | Reopen when the default deck is understood; compare Mirror with Control explicitly. | [PR 494](https://github.com/SaarShai/king-down-chess/pull/494) |
-| T2-07 | Rework Curse, Earth Quake, Rally, Ice Wall or Fire Starter | Require a measured problem with the existing reading before changing one effect. | [PR 494](https://github.com/SaarShai/king-down-chess/pull/494) |
+| T2-07 | Rework Curse, Earth Quake, Rally or Fire Starter | Require a measured problem with the existing reading before changing one effect. | [PR 494](https://github.com/SaarShai/king-down-chess/pull/494) |
 | T2-08 | Siege | Start with one board and a player outcome before designing a campaign. | [PR 507](https://github.com/SaarShai/king-down-chess/pull/507) |
 | T2-09 | Workshop intake and new pieces | Reopen after the current roster has witnessed interactions and the intake criteria separate controls. Keep [criterion 4b separate from the strongest-phase judgment](gameplay/DECISIONS.md#kd-2026-12-13-phase). See the [lean-build ticket](specs/park-lean/spec.md). | [PR 511](https://github.com/SaarShai/king-down-chess/pull/511) |

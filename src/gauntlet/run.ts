@@ -31,6 +31,7 @@ function createRun(mode: GauntletMode, seed: string, dateKey: string | null): Ga
   return {
     version: 1,
     beastChainMax: DEFAULT_RULES.beastChainMax,
+    readings: 'december',
     id: mode === 'daily' ? `daily-${dateKey}` : `practice-${seed}`,
     mode, dateKey, seed,
     dailyNumber: dateKey ? dailyNumber(dateKey) : null,
