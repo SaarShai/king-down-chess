@@ -430,12 +430,14 @@ it('the setup table names each seat, says which row both sides get, and says whe
   expect(root.querySelector('[data-focus="opponent"]')!.getAttribute('aria-label')).toBe('Frost King (Black). Change king');
   expect(root.querySelector('[data-focus="cards"]')!.getAttribute('aria-label')).toBe('Edit cards');
   expect(summary.textContent).toBe('Same random first row');
-  expect(change.textContent).toBe('');
+  expect(change.children).toHaveLength(0);
+  // Each sentence is its own span, so a narrow page breaks the line between them.
+  const said = (line: MockNode) => line.children.map(part => part.textContent).join(' ');
   const cards = () => root.querySelector('[data-focus="cards-switch"]')!.click();
   cards();
-  expect(change.textContent).toMatch(/^The Frost King cannot use cards\. You face the (Shadow|Spirit|Earth) King\.$/);
+  expect(said(change)).toMatch(/^The Frost King cannot use cards\. You face the (Shadow|Spirit|Earth) King\.$/);
   cards();
-  expect(change.textContent).toBe('');
+  expect(change.children).toHaveLength(0);
 
   // Both choices can go at one time. The taught first army is not random.
   const both = firstArmy(createDraft({ setup: 'both', level: 'casual', sideChoice: 'light', options: { ...DEFAULT_OPTIONS, king: frost, opponentKing: frost } }), true);
@@ -443,7 +445,7 @@ it('the setup table names each seat, says which row both sides get, and says whe
   const taught = await makePanel({ opponent: 'computer', next: both }), second = taught.root;
   taught.panel.open(new MockNode('button') as any);
   expect(second.querySelector('.setup-summary')!.textContent).toBe('Same first row');
-  expect(second.querySelector('.king-change')!.textContent).toMatch(/^Neither king can use cards\. You are the .+ King and face the .+ King\.$/);
+  expect(said(second.querySelector('.king-change')!)).toMatch(/^Neither king can use cards\. You are the .+ King and face the .+ King\.$/);
 });
 
 it('offers the short battle in New game only while clock, powers and cards are off, because it has none of them', async () => {
@@ -474,4 +476,21 @@ it('New game keeps the row under the switches when its content changes, so nothi
   root.querySelector('[data-focus="cards-switch"]')!.click();
   expect(kept()).toEqual([false, true, 0]);
   expect(root.querySelector('.setup-card-strip')).not.toBeNull();
+});
+
+it('New game keeps the room of a power that is off, marks your present king in the picker and closes it with one X', async () => {
+  const { createDraft, DEFAULT_OPTIONS } = await import('./new-game');
+  const flame = { king: 'Flame', power: 'Strike' } as const;
+  const { panel, root } = await makePanel({ opponent: 'computer', next: createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light', options: { ...DEFAULT_OPTIONS, king: flame } }) });
+  panel.open(new MockNode('button') as any);
+  const power = () => root.querySelector('.setup-seat-power')!;
+  expect(power().getAttribute('aria-hidden')).toBe('true');
+  // The rule of the clock is spoken, not drawn: a line that comes and goes would move the switches.
+  expect(root.querySelector('.speed-line')!.className).toContain('kd-sr');
+  // With Powers off you play the plain white king, not the Flame King that waits for them.
+  root.querySelector('[data-focus="king"]')!.click();
+  expect(root.querySelectorAll('.king-choice').filter(choice => choice.getAttribute('aria-pressed') === 'true').map(choice => choice.dataset.king)).toEqual(['Spirit']);
+  const buttons = root.querySelectorAll('button').filter(button => ['Done', 'Close'].includes(button.getAttribute('aria-label') ?? button.textContent));
+  expect(buttons.filter(button => button.classList.contains('kd-x'))).toHaveLength(1);
+  expect(buttons.some(button => button.textContent === 'Done')).toBe(false);
 });
