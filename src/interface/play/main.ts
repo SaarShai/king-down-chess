@@ -1251,6 +1251,8 @@ function home(newArmy = false) {
     onContinue: source => resumeGame(source, memory),
     onChange: source => openNewGame(source, { opponent: 'computer' }),
     onNewGame: source => openNewGame(source, { opponent: 'computer' }),
+    // Back of the browser closes an open choice on Home.
+    onChoice: close => { if (close) shell.settled(() => shell.openLayer(close)); else void shell.closeLayer(); },
     // Home holds the choices of the next match and hands each change back.
     onSetup: draft => { next = draft; beforeTry = null; ({ setup, level, sideChoice, options } = draft); store(GAME_KEY, setup); store(OPTIONS_KEY, JSON.stringify(options)); },
     onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup }),
