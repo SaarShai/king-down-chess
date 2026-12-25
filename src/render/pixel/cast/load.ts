@@ -3,10 +3,13 @@
 // A sheet that does not come, or comes wrong, is no fault: that figure stays the still one of today.
 import type { CastSheet } from './clips';
 
-const urls = Object.fromEntries(Object.entries(import.meta.glob<string>('./sheets/*.png', { query: '?url', import: 'default', eager: true }))
-  .map(([file, url]) => [/([\w-]+)\.png$/.exec(file)![1], url]));
+const named = (files: Record<string, string>) => Object.entries(files).map(([file, url]) => [/^\.\/sheets\/(.+)\.png$/.exec(file)![1], url]);
+const own = Object.fromEntries(named(import.meta.glob<string>('./sheets/*.png', { query: '?url', import: 'default', eager: true })));
+/** `meet/<name>`: what the figure needs when he meets another one, and `meet/props`: what somebody loses (tools/meet-sheets.mjs).
+ * The small ones stay files too: a match without them must not carry them. */
+const urls: Record<string, string> = { ...own, ...Object.fromEntries(named(import.meta.glob<string>('./sheets/meet/*.png', { query: '?url&no-inline', import: 'default', eager: true }))) };
 export interface CastArt { sheet: CastSheet; width: number; height: number; numbers: Uint8Array<ArrayBuffer> }
-export const castNames = () => Object.keys(urls);
+export const castNames = () => Object.keys(own);
 
 /** The movements and the colour numbers of a sheet. The numbers come straight from the file: a browser that draws a grey
  *  picture may change them (Safari gives grey another profile). The copy tool writes one grey byte for each pixel, unfiltered. */
