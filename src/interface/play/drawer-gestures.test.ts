@@ -433,7 +433,7 @@ it('the setup table names each seat, says which row both sides get, and says whe
   expect(change.textContent).toBe('');
   const cards = () => root.querySelector('[data-focus="cards-switch"]')!.click();
   cards();
-  expect(change.textContent).toMatch(/^With cards, .+ replaces Frost King · Freeze\. Turn cards off to restore it\.$/);
+  expect(change.textContent).toMatch(/^Frost King · Freeze cannot play with cards, so .+ does\. Turn cards off to get it back\.$/);
   cards();
   expect(change.textContent).toBe('');
 

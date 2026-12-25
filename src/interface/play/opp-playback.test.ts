@@ -98,7 +98,7 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
         toggle(name: string, force = !classes.has(name)) { if (force) classes.add(name); else classes.delete(name); return force; },
       };
       return { square, getBoundingClientRect: () => ({}), classList };
-    }), armedResource: noop, gameHelp: undefined, choice: [], refusalReason: noop, lockedLine: noop,
+    }), armedResource: noop, gameHelp: undefined, choice: [], refusalReason: noop, lockedLine: noop, stagedLine: noop,
     cue: noop, freezeArmed: () => false, typeOf: () => 1, colorOf: () => previous.view!.seat,
     PLAIN_KINGS: [], learningEntry: () => ({ short: '' }), nameOf: () => 'Pawn', sqName, text: {}, coach: null,
   };

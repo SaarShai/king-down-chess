@@ -70,7 +70,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
     checkLines: () => ({ mine: false, lines: [] }), game: { context: {}, rules: {} }, controls: { help: { textContent: '' }, setSlip: vi.fn() },
     armedCost: () => '', armedStep: () => 'Choose a target.', fault: null,
     skipBoard: noop, clearChoice: noop, update: noop, cue: noop, announce: vi.fn(), readingText, text, turnState: () => '',
-    line: (_kind: string, words: string) => words, refusalReason: () => null, lockedLine: () => null, writer: { warning: '' },
+    line: (_kind: string, words: string) => words, refusalReason: () => null, lockedLine: () => null, stagedLine: () => undefined, writer: { warning: '' },
     cancelLine: () => 'You cancel the card.', focusOrBoard: (target: { focus(): void }) => target.focus(),
     button: (label: string, { onPress }: { onPress(): void }) => ({ label, onPress, setAttribute: vi.fn(), classList: { add: noop } }),
     subjectModel: (model: { headTools: unknown[] }, _subject: unknown, _side: number, action: unknown) => {
@@ -166,7 +166,7 @@ it('keeps the chosen piece when a card or a power opens, and drops it only when 
   const scope = {
     draft, player: 0, cpu: () => 1, selected: rook as number | null, inspected: rook as number | null, shown: null, reading: 'normal', notice: '', gameHelp: null, arrangement: null, ended: false,
     thinking: false, fault: null, resources: [], game, colorOf, isDirect, text, readingText, opponentLines: {}, saveBlocked: () => false, armedResource: () => null, refusalReason: () => null,
-    lockedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', cancelLine: () => '',
+    lockedLine: noop, stagedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', cancelLine: () => '',
     skipBoard: noop, clearChoice: noop, update: noop, announce: noop, cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop,
   };
   bind(['pressResource', 'keepChosen'], scope);
@@ -466,7 +466,7 @@ describe('a tap on an enemy with a piece selected', () => {
       gauntletPrompt: null, fault: null, saveBlocked: () => false, coach: null, skipBoard() {}, endSeal() {},
       cells: Array.from({ length: 64 }, () => ({ classList: { toggle() {} } })), arrangement: null, lastActions: [], notice: '',
       onlineGameNotice: undefined, shown: null, armedResource: () => null, gameHelp: { close() {}, showRefusal() {} }, reading: 'normal',
-      choice: [], clearChoice() {}, arena: { target() {}, tap: () => false }, text, ...reasons, lockedLine: () => undefined,
+      choice: [], clearChoice() {}, arena: { target() {}, tap: () => false }, text, ...reasons, lockedLine: () => undefined, stagedLine: () => undefined,
       refuse: vi.fn(), sideText: {}, learningEntry: () => ({ short: 'Its rule.' }), typeOf, colorOf, S, isDirect, sqName, PLAIN_KINGS,
       afterStage: vi.fn(), showChoice: vi.fn(), stage: vi.fn(), refusalForTap: () => 'Not there.', trySpotlight: null, gauntletRun: null,
       cue() {}, freezeArmed: () => false, update() {}, helpAvoid: () => [], enemyRule: (_c: unknown, _p: unknown, _s: number, short: string) => short,
