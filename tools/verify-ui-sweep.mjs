@@ -53,7 +53,7 @@
 // phone, small-phone; default all) select parts. The small phone (320x568, touch) runs only the parts that name it.
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { AGAIN, choice, closeChoice, guideFromMenu, play, RETURNING, showSetup, startBotMatch, tile, turn } from './lib/screen-names.mjs';
+import { AGAIN, choice, CLOSE_LIST, closeChoice, guideFromMenu, play, RETURNING, showSetup, startBotMatch, tile, turn } from './lib/screen-names.mjs';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
 import { DARK_ROOK_CASES, DARK_ROOK_SAVE } from '../src/render/papercraft/pick-fixtures.mjs';
 
@@ -495,26 +495,24 @@ async function oneTurn(page) {
   await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
   await page.waitForFunction(() => document.querySelectorAll('.match-scroll .scroll-move').length >= 2, null, { timeout: 120000 }); await ready(page);
 }
-/** The whole log of the match. On a wide screen it stands open; elsewhere a press on your scroll rolls it out. */
-const logStands = page => page.locator('.play-game[data-stands]').count().then(Boolean);
+/** The whole log of the match: a press on your scroll rolls it out, and Close at the foot rolls it up. */
+const closeList = page => page.locator('.play-game').getByRole('button', { name: CLOSE_LIST, exact: true });
 async function openHistory(page) {
-  if (!await logStands(page)) await page.locator('.match-scroll .scroll-toggle').click();
-  await page.locator('.match-scroll[data-open], .play-game[data-stands] .match-scroll').waitFor(); await settle(page);
+  await page.locator('.match-scroll .scroll-toggle').click();
+  await page.locator('.match-scroll[data-open]').waitFor(); await closeList(page).waitFor(); await settle(page); await page.waitForTimeout(520);
 }
-/** The open log: its box, whether it is whole in the screen, whether its scroll takes the press that closes it, and its moves. */
+/** The open log: its box, whether it is whole in the screen, whether Close takes the press, one move on each line, and its moves. */
 const historyView = page => page.evaluate(() => {
-  const log = document.querySelector('.match-scroll .scroll-log'), r = log.getBoundingClientRect(), stands = !!document.querySelector('.play-game[data-stands]');
-  const head = document.querySelector('.match-scroll .scroll-head'), h = head.getBoundingClientRect(), t = document.querySelector('.match-scroll .scroll-toggle').getBoundingClientRect();
+  const log = document.querySelector('.match-scroll .scroll-log'), r = log.getBoundingClientRect(), rows = [...log.querySelectorAll('.scroll-move')].map(move => move.getBoundingClientRect());
+  const shut = [...document.querySelectorAll('.play-game button')].find(node => node.checkVisibility({ visibilityProperty: true }) && (node.getAttribute('aria-label') ?? node.textContent.trim()) === 'Close'), t = shut?.getBoundingClientRect() ?? new DOMRect();
   return { box: [r.left, r.top, r.right, r.bottom].map(Math.round), fits: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1, sideways: log.scrollWidth > log.clientWidth + 1,
-    // The whole head of the scroll closes it, and its press area reaches 10 px over both edges.
-    close: stands ? [44, 44] : [Math.round(h.width), Math.round(h.height) + 20], pressed: stands || !!document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2)?.closest('.match-scroll'),
+    close: [Math.round(t.width), Math.round(t.height)], pressed: !!shut?.contains(document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2)), single: rows.every((row, i) => !i || rows[i - 1].bottom <= row.top + 1),
     words: [...log.querySelectorAll('.scroll-move')].map(move => move.getAttribute('aria-label')).join('; ') };
 });
-const historyFault = view => [!view.fits && 'it leaves the screen', view.sideways && 'it scrolls sideways', !view.pressed && 'its scroll takes no press', Math.min(...view.close) < 44 && `its scroll is ${view.close.join(' x ')} px`, !(/e3/.test(view.words) && /Shadow King/.test(view.words)) && `it does not name both moves (${view.words.slice(0, 80)})`].filter(Boolean).join(', ');
+const historyFault = view => [!view.fits && 'it leaves the screen', view.sideways && 'it scrolls sideways', !view.pressed && 'its Close takes no press', !view.single && 'two moves share a line', Math.min(...view.close) < 44 && `its Close is ${view.close.join(' x ')} px`, !(/e3/.test(view.words) && /Shadow King/.test(view.words)) && `it does not name both moves (${view.words.slice(0, 80)})`].filter(Boolean).join(', ');
 /** Close by a press (a tap on touch). */
 async function closeHistory(page, size) {
-  if (await logStands(page)) return;
-  const box = await page.locator('.match-scroll .scroll-toggle').boundingBox();
+  const box = await closeList(page).boundingBox();
   await press(page, size, box.x + box.width / 2, box.y + box.height / 2);
   await page.locator('.match-scroll:not([data-open])').waitFor(); await settle(page);
 }
@@ -1238,7 +1236,7 @@ async function historyPart(size) {
   await oneTurn(page); await openHistory(page);
   const first = await historyView(page), wrong = historyFault(first);
   await shot(page, `${size.name}-history-first`);
-  if (wrong) fault(`${name}: ${wrong}`); else say(`ok ${name}: the list fits in the screen (${first.box.join(' ')}), names both moves, and its scroll takes a press`);
+  if (wrong) fault(`${name}: ${wrong}`); else say(`ok ${name}: the list fits in the screen (${first.box.join(' ')}), names both moves, one on each line, and Close takes a press`);
   // a. Close and a second open give the first open again.
   await closeHistory(page, size); await openHistory(page);
   const again = await historyView(page);
@@ -1253,7 +1251,7 @@ async function historyPart(size) {
       if (turned) fault(`${name}: at ${width}×${height} ${turned}`); else say(`ok ${name}: the open list fits at ${width}×${height}`);
     }
   }
-  if (!await logStands(page)) { await page.locator('.match-scroll .scroll-toggle').focus(); await page.keyboard.press('Escape'); await page.locator('.match-scroll:not([data-open])').waitFor(); }
+  await closeList(page).focus(); await page.keyboard.press('Escape'); await page.locator('.match-scroll:not([data-open])').waitFor();
   assertNoErrors(errors); await context.close();
 }
 
