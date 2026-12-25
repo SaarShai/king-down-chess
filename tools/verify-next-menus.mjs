@@ -84,8 +84,15 @@ const openSetup = page => page.locator('.play-home').locator(NEW_GAME).locator('
 // Play starts the default Bot game in one tap (DESIGN.md); New game opens the panel, and Start game starts its game.
 const QUICK = '.play-home .home-quick';
 const startFromPanel = async page => { await openSetup(page).click(); await page.locator('dialog.new-game-panel[open]').getByRole('button', { name: homeText.startGame, exact: true }).click(); };
-// The first-visit control enables the options it reveals.
-const unfold = async setup => { const fold = setup.locator('[data-focus="fold"]'); if (await fold.count()) await fold.click(); };
+// Against the Bot, the clock, Powers and Cards share one shut fold (setup-table.ts). A friend's game has no fold: its first-visit
+// control enables the options it reveals.
+const FOLD = '.setup-options:not([hidden])';
+const unfold = async setup => {
+  const fold = setup.locator('[data-focus="fold"]'); if (await fold.count()) return fold.click();
+  const options = setup.locator(FOLD); if (await options.count() && !await options.evaluate(node => node.open)) await options.locator(':scope > summary').click();
+};
+/** Learn is the one door of Home to the Guide: Home, Learn, then a section. */
+const openGuide = async (page, section) => { await page.locator('.play-home .home-learn').click(); await page.locator('.kd-learn-map').getByRole('button', { name: section, exact: true }).click(); await page.waitForSelector(BOOK); };
 // The static check site has no /api: this is the answer of the status read of a guest (src/online/client.ts, `status`) when the service is closed.
 const statusClosed = route => route.fulfill({ json: { account_access: 'closed', valid_for_ms: 0, guest_join: false, guest_counts: false } });
 // The painting of Home, and the crown and helmet of each king in it (parts of its width and height; the thin cross is out).
@@ -305,12 +312,12 @@ const cases = {
     await page.keyboard.press('Tab');
     check(await page.locator('.shell-skip').evaluate(node => node === document.activeElement && node.matches(':focus-visible') && getComputedStyle(node).transform === 'none'), 'the first Tab on Home focuses and shows the skip link');
     // A route change in the app still moves the focus: to the title of the new page, and Back returns it to the control
-    // that opened the page (shell.ts). The one Guide is on Home (DESIGN.md). The shown skip link covers the top bar on a
+    // that opened the page (shell.ts). Learn on Home is the door to the Guide. The shown skip link covers the top bar on a
     // phone: blur it first.
-    await page.evaluate(() => document.activeElement?.blur()); await page.locator('.home-guide').click(); await page.waitForSelector('.field-guide');
+    await page.evaluate(() => document.activeElement?.blur()); await openGuide(page, 'Pieces');
     check(await page.waitForFunction(() => document.activeElement?.matches('.field-guide h1'), null, { timeout: 3000 }).then(() => true, () => false), `the Guide moves the focus to its title: ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
     await page.goBack(); await page.waitForSelector('.play-home .home-topbar');
-    check(await page.evaluate(() => document.activeElement?.matches('.play-home .home-guide')), `Back to Home moves the focus to the Guide button: ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
+    check(await page.evaluate(() => document.activeElement?.matches('.play-home .home-learn')), `Back to Home moves the focus to Learn, the door to the Guide: ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
   },
   async home_art(page, context, check) {
     // The painted stills of Paper: Pixel is the default look since 24 December.
@@ -322,24 +329,28 @@ const cases = {
     // Intro loads the film on demand (DESIGN.md): it plays in its own layer over Home, whole, in the shape of the window.
     await page.waitForTimeout(1500);
     check(!films.length && await page.locator('video').count() === 0, `Home loads no film before Intro: ${films}`);
-    const intro = page.locator('.home-film'), film = page.locator('dialog.table-film[open] video');
+    // The film stands in the head of the Guide, behind Learn.
+    await openGuide(page, 'Pieces'); await page.waitForFunction(() => !document.querySelector('.shell-departing'));
+    check(!films.length && await page.locator('video').count() === 0, `the Guide loads no film before Intro: ${films}`);
+    const intro = page.getByRole('button', { name: 'Watch the intro', exact: true }), film = page.locator('dialog.table-film[open] video');
     await intro.click();
     await page.waitForFunction(() => { const v = document.querySelector('dialog.table-film[open] video'); return v?.readyState >= 2 && v.currentTime > 0; });
     const { width, height } = page.viewportSize(), shape = width / height <= .78 ? 'portrait' : width / height <= 1.25 ? 'square' : 'wide';
     check(await film.evaluate((v, shape) => new RegExp(`${shape}[^/]*\\.mp4$`).test(v.src) && new RegExp(`${shape}[^/]*\\.webp$`).test(v.poster), shape), `the film and its still have the ${shape} shape of the window: ${await film.evaluate(v => `${v.src} ${v.poster}`)}`);
     check(await film.evaluate(v => { const r = v.getBoundingClientRect(); return getComputedStyle(v).objectFit === 'contain' && Math.abs(r.width - innerWidth) <= 1 && Math.abs(r.height - innerHeight) <= 1; }), 'the film shows whole, with no cut edge');
-    // The Home title does not cover the film lettering: each point of the title box is film.
-    check(await page.evaluate(() => { const r = document.querySelector('.play-home h1').getBoundingClientRect(); return [.1, .5, .9].every(x => [.2, .5, .8].every(y => document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)?.closest('dialog.table-film'))); }), 'the Home title clears the film lettering while it plays');
+    // The page under the film does not cover its lettering: each point of the head of the Guide is film.
+    check(await page.evaluate(() => { const r = document.querySelector('.field-guide h1').getBoundingClientRect(); return [.1, .5, .9].every(x => [.2, .5, .8].every(y => document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)?.closest('dialog.table-film'))); }), 'the Guide title clears the film lettering while it plays');
     const back = page.locator('.film-back');
     check(await back.evaluate(n => { const r = n.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }), 'Back is a 44 px target over the film');
     await shot(page, 'home-film');
     await back.click(); await film.waitFor({ state: 'detached' });
-    check(await page.locator(QUICK).isVisible(), 'Back closes the film and Home stays');
+    check(await intro.isVisible() && await page.locator(BOOK).count() === 1, 'Back closes the film and the Guide stays');
+    await page.waitForFunction(() => !history.state?.layer);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForTimeout(250);
     check(await page.locator('.home-army-block').count() === 0, 'the removed next-army block stays absent');
     // The piece pool is a customizer: New Game shows More options only with ?custom=1 (customSetupEnabled, new-game.ts).
-    await page.goto(`${NEXT}?custom=1`); await openSetup(page).click();
+    await page.goto(`${NEXT}?custom=1`); await openSetup(page).click(); await unfold(page.locator('dialog.new-game-panel[open]'));
     await page.getByRole('button', { name: panelText.more, exact: true }).click();
     await page.getByRole('radio', { name: panelText.pool, exact: true }).click();
     check(await page.locator('.pool-row').evaluateAll(rows => rows.length === 15 && rows.every(row => row.textContent.trim())), 'each piece option keeps its name when art fails');
@@ -484,32 +495,45 @@ const cases = {
   },
   async panel(page, context, check) {
     await page.goto(NEXT); await page.waitForSelector('.play-home');
-    const before = await saved(page), summary = page.locator('dialog.new-game-panel[open] .setup-summary');
+    const before = await saved(page), setup = page.locator('dialog.new-game-panel[open]');
+    // The choices of the panel: both kings, the difficulty, and what the fold says is on.
+    const words = async () => [...await setup.locator('.setup-seat-copy strong').allTextContents(), await setup.getByRole('radiogroup', { name: 'Difficulty', exact: true }).getByRole('radio', { checked: true }).textContent(),
+      await setup.locator(`${FOLD} > summary > :nth-child(2)`).textContent()].join(', ');
     await openSetup(page).click();
-    const choices = await summary.textContent();
-    // On the first visit a single press enables both features.
+    const choices = await words();
     check(await page.getByRole('radiogroup', { name: homeText.side, exact: true }).count() === 0, 'New Game has no side choice');
     check(await page.getByRole('button', { name: panelText.more, exact: true }).count() === 0, 'New Game has no More options sheet');
-    const fold = page.getByRole('button', { name: 'Add powers & cards', exact: true });
-    check(await fold.getAttribute('aria-expanded') === 'false', 'a first visit groups Powers and Cards under Add powers & cards');
+    // One fold holds the clock, Powers and Cards: shut and off on a first visit.
+    const fold = setup.locator(FOLD), title = fold.locator(':scope > summary');
+    check(await fold.count() === 1 && !await fold.evaluate(node => node.open) && await page.getByRole('switch').count() === 0, 'a first visit keeps the clock, Powers and Cards in one shut fold');
+    check((await title.innerText()).replace(/\s+/g, ' ').trim() === 'Clock, powers and cards Off', `the fold says that all three are off: ${await title.innerText()}`);
+    check(await title.evaluate(node => node.getBoundingClientRect().height >= 44), 'the fold is a 44 px target');
     await shot(page, 'panel');
-    await fold.click();
-    check(await fold.count() === 0, 'the switches replace Add powers & cards');
+    await title.click();
     for (const name of ['Powers', 'Cards']) {
+      check(await page.getByRole('switch', { name, exact: true, checked: false }).count() === 1, `the open fold shows ${name}, off`);
+      await page.getByRole('switch', { name, exact: true }).click();
       check(await page.getByRole('switch', { name, exact: true, checked: true }).count() === 1, `one press enables ${name}`);
     }
+    check((await title.innerText()).replace(/\s+/g, ' ').trim() === 'Clock, powers and cards Powers, Cards', `the fold names what is on: ${await title.innerText()}`);
+    check(await words() !== choices, 'the open panel shows the new choices');
     await shot(page, 'panel-both');
     const { width, height } = page.viewportSize();
     if (width < height && height >= 568) {
       check(await page.locator('.setup-body').evaluate(body => body.scrollWidth <= body.clientWidth), 'setup cannot drift sideways');
-      check(await page.locator('.setup-body').evaluate(body => {
-        const frame = body.getBoundingClientRect();
+      // The open fold can make the body longer than a short phone: then it scrolls down, and each part comes whole between the header and Start.
+      const cut = await page.locator('.setup-body').evaluate(body => {
+        const frame = body.getBoundingClientRect(), was = body.scrollTop;
         const items = [...body.querySelectorAll('.setup-figure, .setup-feature [role="switch"]')];
-        return items.length === 4 && items.every(item => {
+        const bad = items.filter(item => {
+          item.scrollIntoView({ block: 'nearest' });
           const { top, bottom } = item.getBoundingClientRect();
-          return top >= frame.top - 1 && bottom <= frame.bottom + 1;
-        });
-      }), 'both kings and both switches fit below the header');
+          return top < frame.top - 1 || bottom > frame.bottom + 1;
+        }).length;
+        body.scrollTop = was;
+        return items.length === 4 ? bad : `${items.length} parts`;
+      });
+      check(cut === 0, `both kings and both switches come whole below the header: ${cut}`);
     }
     await page.getByRole('button', { name: backHome(), exact: true }).click();
     await page.waitForFunction(() => !history.state?.layer);
@@ -517,15 +541,15 @@ const cases = {
     await shot(page, 'panel-closed');
     // Home shows no line of the next game (owner, 2026-12-04): the panel shows the same choices when it opens again.
     await openSetup(page).click();
-    check(!!choices && await summary.textContent() === choices, `Close keeps the choices: ${choices}`);
+    check(/, Off$/.test(choices) && await words() === choices, `Close with no Start keeps the choices of the next game: ${choices}, then ${await words()}`);
   },
   async friend_side(page, context, check) {
-    // A friend game (New game, then Friend): the friend starts as White (KD-2026-12-19-FRIEND-FIRST), so each seat names
+    // A friend game (the Friend button of Home): the friend starts as White (KD-2026-12-19-FRIEND-FIRST), so each seat names
     // its side and shows the king of that side, also with Powers and Cards off.
     await page.goto(NEXT); await page.waitForSelector('.play-home');
-    await openSetup(page).click();
+    await page.getByRole('button', { name: 'Play a friend', exact: true }).click();
     const setup = page.locator('dialog.new-game-panel[open]');
-    await setup.getByRole('radio', { name: 'Friend', exact: true }).click();
+    await setup.getByRole('radio', { name: 'Friend', exact: true, checked: true }).waitFor();
     await unfold(setup);
     for (const name of ['Powers', text.cards]) {
       const toggle = setup.getByRole('switch', { name, exact: true });
@@ -533,7 +557,7 @@ const cases = {
     }
     const seats = await setup.locator('.setup-seat').evaluateAll(nodes => nodes.map(node => { const img = node.querySelector('.setup-figure img');
       return [node.querySelector('.setup-seat-who')?.textContent, node.querySelector('.setup-seat-copy strong')?.textContent, img?.getAttribute('src'), img?.complete && img.naturalWidth > 0 ? 'drawn' : 'no picture'].join(', '); }));
-    check(seats.join(' | ') === `You · Black, ${kingDisplayName('Shadow')} King, /ui/pixel/king-shadow-b.webp, drawn | Friend · White, ${kingDisplayName('Spirit')} King, /ui/pixel/king-spirit-w.webp, drawn`, `each friend seat names its side and shows its king: ${seats.join(' | ')}`);
+    check(seats.join(' | ') === `You (Black), ${kingDisplayName('Shadow')} King, /ui/pixel/king-shadow-b.webp, drawn | Friend (White), ${kingDisplayName('Spirit')} King, /ui/pixel/king-spirit-w.webp, drawn`, `each friend seat names its side and shows its king: ${seats.join(' | ')}`);
     check(await setup.locator('.setup-figure img').evaluateAll(nodes => nodes.every(node => !/grayscale/.test(getComputedStyle(node).filter))), 'a seat with a known side is not grey');
     check(await seatTints(setup) === ',', 'Powers off has no house tint');
     // A tint layer paints its full box on each frame of a sheet slide (WebKit CI, no GPU): no tint, no layer.
@@ -707,8 +731,14 @@ const cases = {
     check(bar === 'Pieces*,Kings,Cards', `the Guide opens on Pieces, with three sections: ${bar}`);
     const fills = () => book.evaluate(node => { const r = node.getBoundingClientRect(), root = document.documentElement; return Math.abs(r.width - innerWidth) < 1 && Math.abs(r.height - innerHeight) < 1 && root.scrollWidth <= innerWidth && root.scrollHeight <= innerHeight; });
     check(await fills(), 'the book fills the window, and the page does not scroll');
+    check(await folio.isVisible() && await rail.isVisible() === !narrow, narrow ? 'a narrow window opens on the practice page alone' : 'a wide window shows the piece list and a piece');
+    if (narrow) {
+      await book.getByRole('button', { name: 'All pieces', exact: true }).click();
+      check(await rail.isVisible() && !await folio.isVisible() && await rail.getByRole('button').count() === 12, 'All pieces shows the list of twelve pieces alone');
+    }
     await rail.getByRole('button', { name: pieces[M].name, exact: true }).click();
     await book.getByRole('heading', { level: 2, name: pieces[M].name, exact: true }).waitFor();
+    check(await folio.isVisible() && await rail.isVisible() === !narrow, narrow ? 'a narrow window shows the open piece alone' : 'a wide window keeps the piece list beside the open piece');
     check(await book.locator('nav.fg-rail[aria-label="Pieces"]').count() === 1, 'the named entry list is navigation');
     check(await rail.locator('button[aria-current="true"]').getAttribute('aria-label') === pieces[M].name, 'the entry list marks the open entry');
     check(await unbroken(page, book.locator('.fg-folio').locator('h2, .fg-headline, .fg-notes dt, .fg-notes dd, .fg-watch p')), 'entry text keeps each word on one line');
@@ -721,15 +751,19 @@ const cases = {
     await page.waitForFunction(() => !document.querySelector('.shell-departing'));
     check(await fills(), 'the book fills the window with a card open');
     await shot(page, 'guide-entry');
-    await book.getByRole('button', { name: 'All cards', exact: true }).click();
+    const all = book.getByRole('button', { name: 'All cards', exact: true });
+    if (!narrow) { check(!await all.count(), 'a wide window needs no way back to the list'); return; }
+    await all.click();
     await book.locator('.fg-spread[data-card="list"]').waitFor();
-    check(await rail.isVisible() && await folio.isVisible() === !narrow, 'All cards shows the card list again');
-    if (narrow) await shot(page, 'guide-back');
+    check(await rail.isVisible() && !await folio.isVisible(), 'All cards shows the card list again');
+    await shot(page, 'guide-back');
   },
   // A reload keeps the open section and entry of the Field Guide.
   async guide_reload(page, context, check) {
     await page.goto(`${NEXT}#guide`);
     const book = page.locator(BOOK);
+    await page.waitForSelector(BOOK);
+    if (page.viewportSize().width <= 736) await book.getByRole('button', { name: 'All pieces', exact: true }).click(); // a narrow window opens on the practice page
     await book.locator('nav.fg-rail').getByRole('button', { name: pieces[M].name, exact: true }).click();
     const heading = book.getByRole('heading', { level: 2, name: pieces[M].name, exact: true });
     await heading.waitFor();
@@ -739,7 +773,7 @@ const cases = {
   },
   async home_piece_close(page, context, check) {
     // The card pool editor is a customizer (?custom=1); the default New Game shows the card gallery.
-    await page.goto(`${NEXT}?custom=1`); await openSetup(page).click();
+    await page.goto(`${NEXT}?custom=1`); await openSetup(page).click(); await unfold(page.locator('dialog.new-game-panel[open]'));
     const preview = page.getByRole('button', { name: 'Edit cards', exact: true });
     await preview.press('Enter');
     // Cards are off at first, and the pool is then the fair band. The popup switch turns cards on with the full deal pool.
@@ -981,8 +1015,8 @@ const cases = {
     await setup.locator('.setup-seat[data-focus="opponent"]').click();
     const own = await setup.locator('.setup-figures').getAttribute('data-own');
     await setup.locator(`.king-choice[data-king="${own === 'shadow' ? 'Frost' : 'Shadow'}"]`).click();
-    // The king choice keeps its sheet open for the power line: Done returns to Start game.
-    await setup.getByRole('button', { name: 'Done', exact: true }).click();
+    // The king choice keeps its sheet open for the power line: the round X returns to Start game.
+    await setup.getByRole('button', { name: text.close, exact: true }).click();
     await setup.getByRole('button', { name: homeText.startGame, exact: true }).click(); await ready(page);
     await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
     await page.locator('dialog[open]').getByRole('button', { name: text.resign, exact: true }).click();

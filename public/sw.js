@@ -6,6 +6,8 @@
 const VERSION = 'dev';
 const ALLOWLIST = [];
 const PRECACHE = [];
+const PAINTED_CODE = [];
+const OLD_PAGE = [];
 const POLICY = 'public-build-v1';
 const INSTALL_POLICY = 'public-install-v1';
 const CACHE = `kingdown-${VERSION}`;
@@ -73,9 +75,15 @@ self.addEventListener('install', event => {
         await cache.put(publicKey(request), response);
       }
     }));
-    await carryStyleArt(cache);
-    // A pending delete can remove the name while this cache object stays open.
-    await checkOwnCache();
+    try {
+      await carryStyleArt(cache);
+      // A pending delete can remove the name while this cache object stays open.
+      await checkOwnCache();
+    } catch (error) {
+      // In WebKit a cache that a broken install left can take a file, report no error and not have it: then no later install
+      // could end. The next one starts with an empty cache.
+      await caches.delete(CACHE); throw error;
+    }
     await self.skipWaiting();
   })());
 });
@@ -120,13 +128,19 @@ self.addEventListener('activate', event => {
 });
 
 /** The files of each board style in this build. The install keeps Pixel, the first look; a page asks again after an
- *  update from a worker that left it out. The painted art of Paper and Painted (stills, card faces, and the Painted
- *  board skin) enters the cache when a page shows that style. */
-const PAINTED_ART = ALLOWLIST.filter(file => /^ui\/(?:pieces|card-faces)\/[\w-]+\.webp$/.test(file));
+ *  update from a worker that left it out. The painted art of Paper and Painted (stills, card faces, the dusk
+ *  painting, the oak of the interface, and the Painted board skin) enters the cache when a page shows that style, and so
+ *  does the code of the Painted board. Paper keeps that code too: its board is the one that a Paper page shows when the
+ *  browser loses WebGL2. */
+const PAINTED_SKIN = 'interface/stone-refined-light.webp';
+const PAINTED_ART = ALLOWLIST.filter(file => /^(?:ui\/(?:pieces|card-faces)\/[\w-]+|ui\/stone-board|interface\/(?:dusk|dusk-phone|pass-small)|assets\/(?:wood|bar|frame|plate|tab|card|disc|ring)-[\w-]{8})\.webp$/.test(file));
+/** The lists of a style come one after another: with everything at once, the code of the Painted board took 3 s on a slow line. */
 const STYLE_FILES = {
-  'kingdown-keep-pixel': ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file)),
-  'kingdown-keep-paper': PAINTED_ART,
-  'kingdown-keep-classic': [...PAINTED_ART, ...ALLOWLIST.filter(file => file === 'interface/stone-refined-light.webp')],
+  'kingdown-keep-pixel': [ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp|wasm)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file))],
+  'kingdown-keep-paper': [PAINTED_ART, PAINTED_CODE],
+  'kingdown-keep-classic': [[...PAINTED_CODE, PAINTED_SKIN], PAINTED_ART],
+  // The code of the Daily and of Learn, for a player who has opened the Daily: each release gives it a new name.
+  'kingdown-keep-daily': [ALLOWLIST.filter(file => /^assets\/(?:controller|chronicle)-[\w-]+\.(?:js|css)$/.test(file))],
 };
 /** The painted art of Paper and Painted from an older cache of this site. An open tab of an older page does not ask for
  *  it, so a Paper player who goes offline right after an update keeps the stills. First every old copy is copied with no
@@ -136,7 +150,7 @@ const STYLE_FILES = {
 async function carryStyleArt(cache) {
   const copied = [];
   try {
-    const files = [...new Set([...STYLE_FILES['kingdown-keep-paper'], ...STYLE_FILES['kingdown-keep-classic']])];
+    const files = [...PAINTED_ART, PAINTED_SKIN].filter(file => ALLOWLIST.includes(file));
     if (!files.length) return;
     for (const name of await caches.keys()) {
       if (!name.startsWith('kingdown-') || name === CACHE) continue;
@@ -162,11 +176,21 @@ async function carryStyleArt(cache) {
     } catch { /* The old copy is better than none. */ }
   };
   await Promise.all(Array.from({ length: Math.min(6, copied.length) }, async () => { while (copied.length) await check(copied.shift()); }));
+  // Code has a new name in each build, so there is no old copy of it. An older cache with the skin of the Painted board is
+  // from a page that showed it, or from a build that installed it for everybody: get the code of that board now.
+  // Without all of it this install fails, as with a lost file of the list: the version before it still plays that board offline.
+  if (!PAINTED_CODE.length || !await has(cache, [PAINTED_SKIN])) return;
+  await keep([PAINTED_CODE]);
+  if (!await has(cache, PAINTED_CODE)) throw new Error('The code of the Painted board did not come');
 }
-async function keepStyle(files) {
+async function has(cache, files) {
+  for (const file of files) if (!await cache.match(new URL(file, START).href, { ignoreVary: true })) return false;
+  return true;
+}
+async function keep(lists) {
   // The request can come before the activate event ends. It only adds files, as a fetch does, so it needs no active-worker check.
   // One failed file does not stop the others: it can enter the cache on use.
-  await Promise.all(files.map(file => asset(new Request(new URL(file, START))).catch(() => {})));
+  for (const files of lists) await Promise.all(files.map(file => ALLOWLIST.includes(file) && asset(new Request(new URL(file, START))).catch(() => {})));
 }
 
 /** A bad address throws here. The static check for one is newer than the oldest supported browsers (Safari 16.4). */
@@ -177,7 +201,7 @@ function ownPage(source) {
 self.addEventListener('message', event => {
   const { data, source, ports } = event;
   if (Object.hasOwn(STYLE_FILES, data?.type ?? '') && ownPage(source)) {
-    event.waitUntil(keepStyle(STYLE_FILES[data.type])); return;
+    event.waitUntil(keep(STYLE_FILES[data.type])); return;
   }
   if (data?.type !== 'kingdown-cache-policy' || typeof data.requestId !== 'string' || !data.requestId
     || !ownPage(source) || ports.length !== 1 || typeof ports[0]?.postMessage !== 'function') return;
@@ -194,8 +218,18 @@ self.addEventListener('message', event => {
   })());
 });
 
+/** The old page (index.html) is not in the install. A visit keeps it for offline play when each file that it names is of
+ *  this build, and only after all its code is here: half of it would stand still on "Loading the board". */
+async function keepOldPage(cache, request, response) {
+  const named = [...(await response.clone().text()).matchAll(/"\/(assets\/[^"?]+)"/g)].map(([, file]) => file), files = [...new Set([...named, ...OLD_PAGE])];
+  if (!cacheable(request, response) || !files.every(file => ALLOWLIST.includes(file))) return;
+  await keep([files]);
+  if (await has(cache, files)) await cache.put(INDEX, response);
+}
+
 /** Network first. Keep the install shell for offline use and for a host that fails. */
 async function page(request, event) {
+  const key = publicKey(request);
   const cache = await caches.open(CACHE).catch(() => null);
   const network = fetch(request);
   event.waitUntil(network.then(() => {}, () => {}));
@@ -203,10 +237,14 @@ async function page(request, event) {
   const timeout = new Promise(resolve => { timer = setTimeout(resolve, PAGE_TIMEOUT_MS, null); });
   try {
     const first = await Promise.race([network, timeout]);
+    if (first && cache && key === INDEX) event.waitUntil(keepOldPage(cache, request, first.clone()).catch(() => {}));
     if (first && first.status < 500) return first;
   } catch { /* Use the cache when offline. */ }
   finally { clearTimeout(timer); }
-  return (await cache?.match(publicKey(request), { ignoreVary: true }).catch(() => undefined)) ?? network;
+  // next.html is the page of the root link: the install keeps one copy.
+  const kept = await cache?.match(key === NEXT ? START : key, { ignoreVary: true }).catch(() => undefined);
+  // Offline, the address of an old page that was never open here goes to the game, which has the same saved games.
+  return kept ?? (key === INDEX ? network.catch(() => Response.redirect(START, 302)) : network);
 }
 
 /** Runtime startup files change with each deploy. Use the network first, keep the fresh copy, and use the
@@ -228,8 +266,18 @@ async function fresh(request, event) {
   }
 }
 
-/** Public assets use only their exact URL. */
+/** Public assets use only their exact URL. The page and keep() can ask for one file at the same time. One download is
+ *  enough; WebKit does not join them itself. A line can hold a download for ever, so the next request waits for it only
+ *  as long as for a page, and then asks the line itself: a reload gets the file. */
+const loading = new Map();
 async function asset(request) {
+  const key = publicKey(request), first = loading.get(key);
+  if (first) await Promise.race([first, new Promise(resolve => setTimeout(resolve, PAGE_TIMEOUT_MS, null))]);
+  const answer = load(request);
+  loading.set(key, answer.then(() => {}, () => {}).then(() => { loading.delete(key); }));
+  return answer;
+}
+async function load(request) {
   const cache = await caches.open(CACHE).catch(() => null);
   // Module requests carry Origin; install requests do not. Ignore only Vary.
   const hit = await cache?.match(request, { ignoreVary: true }).catch(() => undefined);
@@ -267,6 +315,9 @@ self.addEventListener('fetch', event => {
     }
     return;
   }
-  event.respondWith(key === START || key === INDEX || key === NEXT ? page(event.request, event)
-    : FRESH.has(key) ? fresh(event.request, event) : asset(event.request));
+  // A figure that a page asks for stands on it now. The browser puts a picture behind the movement data of the board
+  // (500 KB), but not a request of the worker itself.
+  const request = key.includes('/ui/pieces/') ? new Request(key) : event.request;
+  event.respondWith(key === START || key === INDEX || key === NEXT ? page(request, event)
+    : FRESH.has(key) ? fresh(request, event) : asset(request));
 });

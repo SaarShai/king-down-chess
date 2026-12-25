@@ -100,6 +100,8 @@ export function onlineHost(options: HostOptions) {
   // A read cannot recover a raw invite. Keep only this visit's open links and match the server's invitation ID.
   const links = new Map<string, { id: string; address: string }>();
   let retryStart: { input: string; command: string } | undefined;
+  // An email code works once. The code that the service took stays here until the account has loaded, for the session that it made.
+  let accepted: { email: string; code: string; session: string } | undefined;
   function linkFor(view: View) {
     if (view.status !== 'waiting' || view.invitation?.player) return;
     const saved = links.get(view.game_id);
@@ -520,7 +522,21 @@ export function onlineHost(options: HostOptions) {
       return startSignIn(way, game ? '/g/' + game : '/play/friend');
     },
     sendCode: async email => { cancelAccountSignIn(returnHost); return (await auth()).sendEmailCode(email); },
-    verifyCode: async (email, code) => { await (await auth()).verifyEmailCode(email, code); await signIn(); void refresh(); },
+    verifyCode: async (email, code) => {
+      const client = await auth(), live = accepted && await client.readSession();
+      if (!accepted || accepted.email !== email || accepted.code !== code || !live || sessionKey(live) !== accepted.session) {
+        accepted = undefined;
+        accepted = { email, code, session: sessionKey(await client.verifyEmailCode(email, code)) };
+      }
+      try { await signIn(); accepted = undefined; }
+      catch (error) {
+        // With a session but no profile, the page would ask for a new name in place of the player's own one.
+        epoch++; closeSafety(); session = null; profile = null; views = []; incomingInvites = []; inviteUpdates = []; cachedKnown = [];
+        options.changed();
+        throw error;
+      }
+      void refresh();
+    },
     checkName: async handle => (await api.handle({ handle, check: true })).available === true,
     saveName: async (name: ReadyName) => { profile = (await api.handle(name)).me; },
     playComputer: options.playBotBrain ?? options.playBot ?? options.home, storage: sessionStorage,

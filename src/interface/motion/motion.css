@@ -1,0 +1,97 @@
+/* Motion: what a style sheet must hold for the poses and curves of this folder. The times are in times.ts. */
+.play-home[data-door] { position: fixed; inset: 0; z-index: 10; }
+/* Into a match: the match is behind Home and takes every touch. On the way back Home is live at once. */
+.play-home[data-door=open], .play-home[data-door=open] * { pointer-events: none; }
+/* The edge of the opening window: the gold of the plate that was pressed, with its dark line. */
+.motion-rim { position: fixed; z-index: 11; inset: 0; pointer-events: none; contain: strict; }
+.motion-rim > i { position: absolute; inset: 0; background: #facd61; }
+.motion-rim > i + i { background: #33170e; }
+/* The gold edge round a panel on its way out of a button, or back into it (ways.ts). */
+.motion-plate { position: fixed; inset: auto; margin: 0; padding: 0; pointer-events: none; overflow: hidden; z-index: 103; box-sizing: border-box; background: none; border: calc(2 * var(--u, 2px)) solid #facd61; outline: var(--u, 2px) solid #33170e; }
+/* Start game: the page of the two kings stays over the match, and its window opens above it. */
+.shell-dialog-ghost[data-meets] ~ .motion-rim { z-index: 102; }
+.shell-dialog-ghost[data-meets] .setup-vs { color: #facd61; }
+.shell-dialog-ghost[data-meets] .setup-vs::before { content: ''; position: absolute; z-index: -1; inset: calc(50% - 8.5 * var(--u)); width: auto; height: auto; background: url('../pixel/parts/badge.webp') 50% / 100% 100% no-repeat; }
+.motion-shield { position: fixed; inset: 0; z-index: 102; }
+.motion-crown { position: fixed; z-index: 30; pointer-events: none; width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('../pixel/parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+.play-result[data-uncrowned] .kd-paper-diorama::before, .play-result[data-uncrowned] h3::after { visibility: hidden; }
+
+/* The page of the turn is folded away while the piece still walks (match.ts). */
+.play-game[data-folded] .turn-page { visibility: hidden; }
+
+/* Pixel. A drawn part has poses, so it never slides, turns, grows or fades between two of them. */
+:root:not(#_#_#_#_)[data-gui=pixel]:not([data-moves=off]) {
+  /* A dialog comes up from the edge below it in two steps, as the sheets of screens.ts. A question stands at once. */
+  & .kd-dialog:not(.shell-dialog-ghost) { animation: motion-up 168ms step-end; }
+  /* The choices of New game drop past the button below them. */
+  & .shell-dialog-ghost[data-meets] .setup-body { overflow: clip; overflow-clip-margin: 100vh; min-height: 0; }
+  & .kd-dialog.kd-confirm, & .kd-sheet, & .kd-toast, & .kd-dialog.new-game-panel { animation: none; }
+  &[data-motion=reduce] .kd-dialog { animation: none; }
+  /* A page of the Guide or of Learn steps in from its side (leaf, road): no soft fade over it. */
+  & .fg-detail-body { animation: none; }
+  &:not([data-motion=reduce]) :is(.kd-gauntlet-intro, .kd-gauntlet-draft, .kd-gauntlet-chronicle, .kd-learn-cheer, .way-pin) { animation: motion-up 168ms step-end; }
+  /* Learn and Daily open out of their button on Home (door.ts): nothing fades or grows in that window. */
+  & :is(.kd-learn-scrim, .kd-daily-scrim) .kd-gauntlet-folio, & .kd-learn-complete .kd-gauntlet-seal { animation: none; }
+  & .kd-gauntlet-scrim::backdrop { background: none; }
+
+  /* The press: down in the same frame, one whole pixel, with the drawn face for "down". The way up is in press.ts. */
+  & :is(.kd-button, .kd-x, .home-quick, .home-card, .list-row, .home-game-row, .menu-preferences summary) { --deep: var(--u); transition: none; }
+  & .kd-button[data-press], & .home-quick[data-press] .play-gold, & .home-card[data-press] .home-resume-cta { --press: 1; filter: none; }
+  /* The pictures for "down" are there before the first press; without them that press shows no plate. */
+  &::after { content: ''; position: absolute; top: 0; left: 0; width: 0; height: 0; visibility: hidden; background: url('../pixel/parts/plate-down.webp'), url('../pixel/parts/bar-down.webp'), url('../pixel/parts/disc-down.webp'); }
+  /* Down, the gold plate keeps its dark ink: the words can change under the finger. */
+  & .play-game .play-turn-buttons > .kd-button[data-kind=main][data-press] { color: #33170e; }
+  & [data-press]:not(.kd-switch) { translate: 0 var(--u); filter: none; }
+  & .home-quick[data-press] { translate: none; }
+  & .play-game .play-turn-buttons > .kd-button[data-press]::before, & .play-game .play-turn-slip .kd-button[data-press]::before { border-image: var(--px-plate-down); }
+  & .play-game .play-turn-buttons > .kd-button[data-kind=main][data-press]::before { border-image: var(--px-bar-down); }
+  & .play-game :is(.play-turn-buttons > .play-book, .play-menu-button)[data-press]::before { border-image: none; background: var(--px-disc-down); }
+  & :is(.home-quick[data-press] .play-gold, .home-card[data-press] .home-resume-cta, .setup-foot .kd-button[data-kind=main][data-press], .play-result .kd-button[data-kind=main][data-press]) { border-image: var(--px-bar-down); }
+
+  & .play-game .play-turn-buttons > *, & .play-game .play-own, & .play-game .play-own > *, & .play-game .play-own .play-card { transition: none; }
+  & .play-game .play-own > .play-hand > .play-card { --tilt-x: 0deg; --tilt-y: 0deg; --hover-scale: 1; --arm-scale: 0; --glare: 0; --lift: calc(6 * var(--u)); --arm-progress: 1; }
+  & .play-game[data-form=compact] .play-own > .play-hand > .play-card { --lift: calc(2 * var(--u)); }
+  /* The cards come up from below: each can be pressed at its final place from the first pose. */
+  & .play-game .play-own > [data-rises] .play-card::before { content: ''; display: block; position: absolute; inset: calc(-34 * var(--u)) 0 0; background: none; opacity: 0; pointer-events: auto; }
+  & .play-game .play-seat-ring, & .play-game .play-reader [style*=scale] { scale: none !important; }
+  /* the hand goes down behind the top edge of the gold, not behind a line in the wood */
+  & .play-game:not([data-log]):is([data-tray=seal], [data-tray=wait]):is(#tray-pages, [data-tray]) > .play-own { clip-path: inset(0 0 calc(var(--foot, 0px) + var(--fin) + 4px)); }
+  & .rival-seat[data-active] .rival-bust { translate: 0 calc(-2 * var(--u)); }
+  & .kd-switch .kd-switch-knob { transition: none; scale: none; }
+  & .level-thumb { transition: none; }
+  & .setup-options > summary .kd-icon { transition: none; }
+
+  & .play-game > .card-carried { border-radius: 0; box-shadow: none; filter: none; background: none; border: 0 solid transparent; border-image: var(--px-card, none); }
+  & .play-game > .card-aim { border: 0 solid transparent; border-image: var(--px-brackets, none); background: none; box-shadow: none; border-radius: 0; }
+  & .play-game[data-carrying] :is(.play-hand > .play-card, .play-own > .play-power, .play-turn) { transition: none; }
+}
+
+/* The match with two sides (rolls.ts, past.ts, turn.ts). Its scrolls and its grey glass are drawn in steps, so no curve runs under them. */
+:root:not(#_#_#_#_)[data-gui=pixel]:not([data-moves=off], [data-moves=first]) .play-game {
+  & .match-scroll, & .past-veil { transition: none; }
+  /* The paper that is still rolled up stands over the lower rod while it runs. */
+  & .match-scroll::after, & .foe-scroll::after { content: ''; position: absolute; inset: auto 0 calc(var(--rod) - var(--u)); height: calc(4 * var(--u)); visibility: hidden; pointer-events: none; box-sizing: border-box; border: solid #33170e; border-width: var(--u) var(--u) 0; background: linear-gradient(#fff6e6 0 var(--u), #f1d6b0 0 calc(2 * var(--u)), #d9ae7d 0); }
+  & .motion-feed { position: absolute; overflow: clip; pointer-events: none; box-sizing: border-box; }
+  /* The copies of the old and the new line pass; the line itself waits under them. */
+  & .foe-scroll[data-feeds] > :is(img, .scroll-words), & .match-scroll[data-feeds] .scroll-mine > * { visibility: hidden; }
+  & .motion-feed > i { display: block; height: 100%; }
+  & .motion-feed > i > i { display: flex; align-items: center; gap: 8px; height: 100%; font-style: normal; }
+  & .motion-gold { position: absolute; z-index: -1; inset: calc(var(--rod) - 2px) 2px; background: var(--new); pointer-events: none; border-left: var(--u) solid #fffbe9; }
+  & .motion-gold[data-pale=true] { background: var(--paper-1); border-left-color: #eea930; }
+  & .play-turn-buttons > .kd-button[data-kind=main][data-press] { translate: 0 calc(3 * var(--u)); }
+  /* You win: the crown that fell on the plate stays there. A phone has no room over the plate: there it drops behind it (crown.ts). */
+  &[data-log]:not([data-form=compact]) :is(.play-reader, .play-detail):has(.play-result[data-outcome=win]) { overflow: visible; }
+  &[data-log]:not([data-form=compact]) .play-result[data-outcome=win]:is([data-fit~=figures], :not(:has(.kd-paper-diorama))) h3:not(.motion-words) { position: relative; overflow: visible; &::after { content: ''; position: absolute; left: calc(50% - 17 * var(--u)); bottom: calc(100% - 3 * var(--u)); width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('../pixel/parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; pointer-events: none; } }
+  & .motion-words { position: absolute; margin: 0; pointer-events: none; }
+  & .motion-words i { display: inline-block; font-style: normal; white-space: pre; }
+}
+
+/* A card on its way to its square (Pixel). */
+.play-game > .motion-card { position: absolute; z-index: 60; pointer-events: none; box-sizing: border-box; padding: var(--u, 2px); background: #fdf1d3; border: var(--u, 2px) solid #33170e; }
+.motion-card > img { display: block; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+@keyframes motion-up { 0% { translate: 0 calc(14 * var(--u, 2px)); } 50% { translate: 0 calc(3 * var(--u, 2px)); } 100% { translate: 0 0; } }
+
+/* The look changes through a picture of the old page (look.ts). A press goes through the pictures to the new page. */
+::view-transition { pointer-events: none; }
+:root[data-changing] .kd-dialog * { transition: none !important; }
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }

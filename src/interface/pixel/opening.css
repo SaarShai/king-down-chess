@@ -1,0 +1,24 @@
+/* The first paint of the Pixel look, before any script of the game: the sky, the title and Play stand where Home puts
+   them (skin.css, 5. Home). next.html sets data-look with the same rule as the board style. For another look no file here loads. */
+@font-face { font-family: 'KD Title 34'; src: url('./fonts/kd-title-34-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+:root[data-look=pixel] {
+  background: #011118;
+  --first-title: url('./art/title.webp'); --first-wide: 280px; --first-high: 162px;
+  --first-sky: url('/ui/pixel-art/home-tall.webp') 50% calc(var(--pass-top) + .625 * var(--pass-height) - 570px) / 464px auto no-repeat;
+  & body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::before {
+    image-rendering: pixelated;
+    background: var(--first-title) 50% calc(env(safe-area-inset-top, 0px) + var(--crown-top) + round(calc((.55 * var(--crown-width) - var(--first-high)) / 2), 1px)) / var(--first-wide) auto no-repeat, var(--first-sky) #011118;
+  }
+  & body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::after { content: none; }
+  & #opening .play-gold { clip-path: none; background: none; border: 0 solid transparent; border-image: url('./parts/bar.webp') 9 fill / 18px repeat; image-rendering: pixelated; }
+  & #opening .play-gold::before, & #opening .play-gold::after { content: none; }
+  & #opening .opening-play { color: #33170e; text-shadow: none; }
+  & #opening .opening-play:enabled:active { transform: none; filter: none; }
+  & #opening .opening-play [data-button-label] { font: 700 34px/38px 'KD Title 34', Cinzel, serif; letter-spacing: 0; padding: 0; }
+}
+/* Home's painting, named here and not in skin.css: before skin.css comes, the page would fetch the painting of the other looks. */
+:root[data-look=pixel] { --vista: url('/ui/pixel-art/home-wide.webp'); }
+@media (max-width: 640px) { :root[data-look=pixel] { --vista: url('/ui/pixel-art/home-tall.webp'); } }
+@media (min-width: 465px) { :root[data-look=pixel] { --first-sky: url('/ui/pixel-art/home-wide.webp') 50% calc(var(--pass-top) + .625 * var(--pass-height) - 690px) / 1920px auto no-repeat; } }
+@media (max-height: 700px) { :root[data-look=pixel] { --first-title: url('./art/title-small.webp'); --first-wide: 192px; --first-high: 114px; } }
+@media (min-aspect-ratio: 11/10) and (min-height: 760px) { :root[data-look=pixel] { --first-title: url('./art/title-wide.webp'); --first-wide: 480px; --first-high: 276px; } }

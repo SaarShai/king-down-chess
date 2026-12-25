@@ -80,7 +80,7 @@ a, button, summary, [tabindex] { outline-offset: 3px; }
 }
 :root[data-motion=reduce] .play-home * { transition: none !important; animation: none !important; }
 :root[data-motion=reduce] :is(.kd-button, .kd-segment, .kd-choice, .table-primary, .table-secondary,
-  .speed-label svg, .setup-figure .king-portrait, .piece-finder button, .piece-finder img) {
+  .speed-label svg, .setup-figure .king-portrait) {
   transition: none !important;
 }
 

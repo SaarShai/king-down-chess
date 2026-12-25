@@ -53,25 +53,55 @@ export function boardGuide(dialog: HTMLDialogElement, view: Index) {
   }
   function layout() {
     if (!dialog.hasAttribute('data-index') || !screen.isConnected) return;
-    const box = footer.getBoundingClientRect(), clock = footer.querySelector('.play-clock')?.getBoundingClientRect();
+    // A match gives each part its place (layout.ts): the caption on your scroll, the buttons where Undo and End turn stand.
+    const table = screen.hasAttribute('data-log'), at = screen.getBoundingClientRect(), side = (name: string) => parseFloat(screen.style.getPropertyValue(`--t-${name}`)) || 0;
+    const spot = (part: string) => new DOMRect(at.x + side(part + '-x'), at.y + side(part + '-y'), side(part + '-w'), side(part + '-h'));
+    caption.toggleAttribute('data-paper', table);
+    const box = footer.getBoundingClientRect(), clock = screen.querySelector('.play-clock')?.getBoundingClientRect();
     place(actions, box);
-    if (clock?.width) actions.style.gridTemplateColumns = [
-      Math.max(44, clock.left - box.left - 4) + 'px', (clock.width + 8) + 'px', '1fr',
-    ].join(' ');
     const line = reader.getBoundingClientRect();
     const hand = screen.querySelector<HTMLElement>('.play-own')?.getBoundingClientRect();
-    const bottom = hand?.height && hand.top > line.y ? Math.min(hand.top, box.top) : box.top;
-    const top = screen.dataset.layout === 'portrait' ? board.getBoundingClientRect().bottom : line.top;
-    place(caption, new DOMRect(box.x, top, box.width, Math.max(0, bottom - top)));
-    caption.toggleAttribute('data-small', bottom - top < 68);
+    // In the tray the hand lies below the words: the caption stops above the cards (oak/tray.css). Sideways the cards stand higher than their row.
+    const tops = screen.dataset.tray ? [...screen.querySelectorAll<HTMLElement>('.play-hand .play-card')].map(node => node.getBoundingClientRect()).filter(r => r.height).map(r => r.top) : [];
+    const cards = tops.length ? Math.min(...tops) : undefined, portrait = screen.dataset.layout === 'portrait';
+    const bottom = cards !== undefined ? Math.min(cards, box.top) : hand?.height && hand.top > line.y ? Math.min(hand.top, box.top) : box.top;
+    const top = portrait ? Math.max(board.getBoundingClientRect().bottom, clock?.width ? clock.bottom + 2 : 0) : line.top;
+    // The tray keeps the power and Guide discs at the right of the same band: the words stop before them.
+    const discs = screen.dataset.tray ? [...screen.querySelectorAll<HTMLElement>('.play-own .play-power, .play-turn-buttons .play-book')]
+      .map(node => node.getBoundingClientRect()).filter(r => r.width && r.top < bottom && r.bottom > top) : [];
+    const right = Math.min(box.right, ...discs.map(r => r.left - 8));
+    // In the tray, All topics and Done stand in the same band, so no button covers the names of the cards.
+    const start = cards !== undefined && portrait && hand ? Math.max(top, hand.top + 10) : top; // below the beam of the tray
+    const room = bottom - start, band = cards !== undefined && room >= 82; // one line and the buttons
+    // A small phone has no room for both: the buttons take the place of the words, which a screen reader still has.
+    const alone = cards !== undefined && !band && portrait && room >= 50;
+    if (band || alone) place(actions, new DOMRect(box.x + (band ? 12 : 0), bottom - (band ? 54 : (room + 46) / 2), Math.max(0, right - box.x - (band ? 12 : 0)), 46));
+    const end = band ? bottom - 58 : bottom;
+    place(caption, new DOMRect(box.x, start, Math.max(0, right - box.x), Math.max(0, end - start)));
+    caption.toggleAttribute('data-small', end - start < 68);
+    caption.toggleAttribute('data-spoken', alone);
+    if (table) {
+      const wait = spot('wait'), log = spot('log');
+      place(actions, wait);
+      for (const [node, part] of [[all, 'undo'], [done, 'end']] as const) {
+        const r = spot(part);
+        place(node, new DOMRect(r.x - wait.x, r.y - wait.y, r.width, r.height));
+        Object.assign(node.style, { position: 'absolute', gridColumn: 'auto' });
+      }
+      place(caption, new DOMRect(log.x, log.y, log.width, side('shut') - (screen.hasAttribute('data-stands') ? 10 : 0)));
+      caption.toggleAttribute('data-small', true); caption.toggleAttribute('data-spoken', false);
+    }
     const types = ['piece'];
     for (const { key, target } of tools) {
-      const rect = target.getBoundingClientRect();
+      // The name of a rival stands over the word of the power, so only the disc has a frame.
+      const rect = (table && target.closest('.play-opp') && target.querySelector('.play-power-coin') || target).getBoundingClientRect();
       key.hidden = !rect.width || !rect.height;
       if (key.hidden) continue;
       if (target.classList.contains('play-power') && !types.includes('power')) types.push('power');
       if (target.classList.contains('play-card') && !types.includes('card')) types.push('card');
-      place(key, rect);
+      // The frame of a power stands clear of its name. Below your own there is only the room above the cards.
+      const under = cards !== undefined && target.closest('.play-own') ? Math.max(-6, Math.min(0, rect.bottom + 1 - cards)) : 0;
+      if (target.classList.contains('play-power')) place(key, rect, table ? -2 : -8, under); else place(key, rect);
     }
     const last = types.pop();
     detail.textContent = 'Select a ' + (types.length ? types.join(', ') + ' or ' : '') + last + '.';

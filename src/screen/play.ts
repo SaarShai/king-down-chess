@@ -37,6 +37,7 @@ import { connectPreviously } from '../ui/previously';
 import { pieceArt } from '../ui/guide';
 import { connectLinks } from './links';
 import { gameJSON, readSave, savedGame, writeSave, type Save } from './save';
+import { botOf, keepBot } from '../interface/play/bot-switch';
 import { canWriteLocal, gameTime } from '../account/local';
 import type { connectSettings } from './settings';
 import { connectMoments, soundsFor } from './moments';
@@ -806,6 +807,8 @@ export function connectPlay(view: BoardView, c: {
       // The rules the game is playing, so opening the save without its URL replays the same game
       // (`?rules=2017`, `?kings=…`; docs/TAKEOVER-PLAN.md §2).
       rules: { ...live.game.rules },
+      // This page plays the Bot of before these switches, but it keeps them for the current page.
+      ...(botOf(live.game).length > 0 && { bot: botOf(live.game) }),
     };
   }
 
@@ -928,6 +931,7 @@ export function connectPlay(view: BoardView, c: {
   function replay(s: Save): { game: Game; staged: number; played: number } | undefined {
     try {
       const candidate = savedGame(s), played = candidate.history.length;
+      keepBot(candidate, s.bot);
       const staged = played < s.moves.length ? 0 : stagedPlies(candidate, s.staged);
       // A staged turn stays open for End turn; only a handed-over turn that stops mid-way (an old link) is finished.
       if (!staged) finishLinkedTurn(candidate);

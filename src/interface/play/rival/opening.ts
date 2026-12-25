@@ -1,6 +1,6 @@
 import type { DramaEvents } from '../drama';
 import { kingLabel } from '../texts';
-import { landing, meeting, muster } from './arrival';
+import { landing, meeting } from './arrival';
 import './opening.css';
 
 function part(parent: HTMLElement, name: string, label = '') {
@@ -11,15 +11,9 @@ function part(parent: HTMLElement, name: string, label = '') {
   return node;
 }
 
-/** `of`: the same picture on the table. It is asked for in the same mode, and its small copy stands in for a late one. */
-function paint(parent: HTMLElement, path: string, of?: HTMLImageElement) {
+function paint(parent: HTMLElement, path: string) {
   const art = new Image();
   art.alt = ''; art.draggable = false;
-  if (of) {
-    art.crossOrigin = 'anonymous';
-    art.style.backgroundImage = of.style.backgroundImage;
-    art.addEventListener('load', () => { art.style.backgroundImage = ''; }, { once: true });
-  }
   art.src = path;
   parent.append(art);
   return art;
@@ -54,24 +48,6 @@ export async function challenge(table: HTMLElement, match: DramaEvents['matchSta
     return { side, slot, name, light, square };
   });
   const sun = part(stage, 'dawn'), versus = part(stage, 'versus', 'VS');
-  const keys = [...table.querySelectorAll<HTMLElement>('.piece-finder:not([inert]) button[data-piece]')];
-  stage.toggleAttribute('data-small-army', keys.length <= 4);
-  const army = keys.map((key, i) => {
-    const piece = part(stage, 'champion');
-    const { width, x, delay } = muster(i, keys.length);
-    const slot = place(piece, x - width / 2, 11, width, 78);
-    const figure = { ...slot, height: slot.height * .77 };
-    const source = key.querySelector('img')!;
-    const portraits = (key.dataset.origins?.split(' ') ?? []).map(sq => {
-      const target = table.querySelector('.play-square[data-square="' + sq + '"]')!;
-      const image = paint(piece, source.src, source);
-      image.style.height = '77%';
-      if (!image.style.backgroundImage) art.push(image);
-      return { target, image };
-    });
-    const caption = part(piece, 'caption', key.textContent ?? '');
-    return { piece, figure, portraits, caption, delay };
-  });
   const [start] = await Promise.all([playable, ...art.map(image => image.decode())]);
   if (signal.aborted || !table.isConnected || !table.hasAttribute('data-first-look') || table.dataset.fault) return close();
   const elapsed = performance.now() - start;
@@ -105,10 +81,9 @@ export async function challenge(table: HTMLElement, match: DramaEvents['matchSta
       return 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')';
     }
     const ends = sides.map(({ slot, square }) => square && land(slot, square));
-    const paths = army.map(({ figure, portraits }) => portraits.map(({ target }) => land(figure, target)));
     table.setAttribute('data-meeting', '');
     table.append(stage);
-    const duel = army.length ? 940 : 1350;
+    const duel = 1350;
     seated = window.setTimeout(() => table.removeAttribute('data-meeting'), (duel + 160) * rate - elapsed);
     function run(node: HTMLElement, start: number, duration: number, frames: Keyframe[]) {
       actions.push(node.animate(frames, { delay: start * rate - elapsed, duration: duration * rate, fill: 'both' }));
@@ -145,21 +120,5 @@ export async function challenge(table: HTMLElement, match: DramaEvents['matchSta
       { opacity: 0, transform: 'scale(2.6)' }, { opacity: 1, transform: 'scale(.87)', offset: .2 },
       { opacity: 1, transform: 'none', offset: .7 }, { opacity: 0, transform: 'scale(.6)' },
     ]);
-    for (const [i, { piece, portraits, caption, delay }] of army.entries()) {
-      // Copies of a piece share the introduction, then separate to show the actual back rank.
-      for (const [j, { image }] of portraits.entries()) {
-        const end = paths[i][j];
-        run(image, 1570 + delay / 3, 310, [
-          { opacity: 1, transform: 'none', easing: 'cubic-bezier(.35,.08,.37,1)' },
-          { opacity: 1, transform: end, offset: .8 }, { opacity: 0, transform: end },
-        ]);
-      }
-      run(caption, 1550, 100, [{ opacity: 1 }, { opacity: 0 }]);
-      run(piece, 965 + delay, 290 - delay / 2, [
-        { opacity: 0, transform: 'translateY(30%) scale(.42)', easing: 'ease-out' },
-        { opacity: 1, transform: 'translateY(-3%) scale(1.08)', offset: .58 },
-        { opacity: 1, transform: 'none' },
-      ]);
-    }
   }
 }

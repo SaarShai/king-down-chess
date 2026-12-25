@@ -4,13 +4,16 @@
  * until the player knows them; the result card offers one new thing at a time: king powers, then cards. No DOM.
  */
 import { FIRST_DEAL } from '../../first-deal';
-import { hasCards, hasPowers, type GameType } from './saved';
+import { hasCards, hasPowers, type GameType, type Level } from './saved';
 
 export const PROGRESS_KEY = 'kingdown.progress';
 /** The result card offers king powers for this many finished games, and cards for this many. */
 export const NUDGE_GAMES = 5, CARD_GAMES = 10;
 /** A lost game gives the next puzzle first for this many finished games. Then a player who only loses meets king powers too. */
 export const PUZZLE_GAMES = 3;
+/** An offer that the player leaves alone comes on three cards, and then rests for ten finished games. */
+export const OFFER_CARDS = 3, OFFER_REST = 10;
+const comesBack = (games: number) => games >= 0 && games % (OFFER_CARDS + OFFER_REST) < OFFER_CARDS;
 
 export interface Progress {
   /** Finished games: solo and online. A short battle does not count. */
@@ -78,16 +81,57 @@ export function folded(p: Progress, setup: GameType): ('powers' | 'cards')[] {
 }
 /**
  * "Try king powers" on the result card: in the first 5 finished games (`games` counts the game of this card), when that
- * game had no Powers and no Cards and no game had them before. The match that starts ends it, not the press.
+ * game had no Powers and no Cards and no game had them before. Then it rests and comes back. The match that starts ends
+ * it, not the press.
  */
 export const showNudge = (p: Progress, setup: GameType): boolean =>
-  !p.tried && !p.hasPlayedPowersOrCards && p.games <= NUDGE_GAMES && !withPowersOrCards(setup);
-/** "Try cards", after a finished game with Powers alone, until a game with Cards starts. */
-export const showCards = (p: Progress, setup: GameType): boolean =>
-  !p.tried && !p.cards && p.games <= CARD_GAMES && setup === 'powers';
+  !p.tried && !p.hasPlayedPowersOrCards && (p.games <= NUDGE_GAMES || comesBack(p.games - NUDGE_GAMES - OFFER_REST - 1)) && !withPowersOrCards(setup);
+/** "Try cards", after a finished game with Powers alone, until a game with Cards starts. `met`: the first game with Powers can come late. */
+export const showCards = (p: Progress, setup: GameType, met?: number): boolean =>
+  !p.tried && !p.cards && (p.games <= CARD_GAMES || met !== undefined && comesBack(p.games - met)) && setup === 'powers';
 /** The offer beside Review game. After the first losses, the next puzzle comes first until the first act of Learn is solved. */
-export const resultOffer = (p: Progress, setup: GameType, lost: boolean, firstActOpen: () => boolean): 'puzzle' | 'powers' | 'cards' | undefined =>
-  showCards(p, setup) ? 'cards' : !showNudge(p, setup) ? undefined : lost && p.games <= PUZZLE_GAMES && firstActOpen() ? 'puzzle' : 'powers';
+export const resultOffer = (p: Progress, setup: GameType, lost: boolean, firstActOpen: () => boolean, met?: number): 'puzzle' | 'powers' | 'cards' | undefined =>
+  showCards(p, setup, met) ? 'cards' : !showNudge(p, setup) ? undefined : lost && p.games <= PUZZLE_GAMES && firstActOpen() ? 'puzzle' : 'powers';
+
+/** The next Bot level, on the card of the second win in a row. */
+const OFFERS_KEY = 'kingdown.offers', LEVEL_WINS = 2, UP: Partial<Record<Level, Level>> = { casual: 'clever', clever: 'club' };
+interface Offers {
+  level?: Level;
+  /** Wins in a row at this level, the cards that had the next level since its last rest, and the games that it still rests. */
+  wins: number; cards: number; rest: number;
+  /** The finished games at the first one with Powers. */
+  met?: number;
+  /** The offer on the last card. */
+  last?: 'level' | ReturnType<typeof resultOffer>;
+}
+function readOffers(store = local()): Offers {
+  let v: Partial<Record<keyof Offers, unknown>> = {};
+  try { v = JSON.parse(store?.getItem(OFFERS_KEY) ?? 'null') ?? {}; } catch { /* No offers yet. */ }
+  const count = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : 0;
+  return { level: v.level as Level, wins: count(v.wins), cards: count(v.cards), rest: count(v.rest), met: count(v.met) || undefined, last: v.last as Offers['last'] };
+}
+/**
+ * A Bot game at `level` ended: choose what its card offers. Call it once, after `countGame`. After two wins in a row the
+ * next level and the offer of powers or cards take turns, so a new thing has the first card.
+ */
+export function countOffer(level: Level, won: boolean, setup: GameType, store = local()): void {
+  const p = loadProgress(store, ''), was = readOffers(store), same = was.level === level;
+  const now: Offers = { ...was, level, wins: won ? (same ? was.wins : 0) + 1 : 0, cards: same ? was.cards : 0, rest: same ? was.rest : 0 };
+  if (hasPowers(setup)) now.met ??= p.games;
+  now.last = resultOffer(p, setup, false, () => false, now.met);
+  if (now.rest) now.rest--;
+  else if (UP[level] && now.wins >= LEVEL_WINS && (!now.last || now.last === was.last)) {
+    now.last = 'level';
+    if (++now.cards === OFFER_CARDS) { now.cards = 0; now.rest = OFFER_REST; }
+  }
+  try { store?.setItem(OFFERS_KEY, JSON.stringify(now)); } catch { /* No next level on the card. */ }
+}
+/** The next level that the card of the last Bot game offers, also after a reload. */
+export const offeredLevel = (level: Level, store = local()): Level | undefined => {
+  const offers = readOffers(store);
+  return offers.last === 'level' && offers.level === level ? UP[level] : undefined;
+};
+export const metPowers = (store = local()) => readOffers(store).met;
 
 const NEWS_KEY = 'kingdown.match-news';
 export type News = 'powers' | 'cards';

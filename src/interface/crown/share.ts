@@ -60,14 +60,13 @@ function afterFilm(body: HTMLElement, placed: () => void) {
 /** The result shows a ready-to-share print. Menu still offers the full preview. `placed`: the print takes room on the card. */
 export function pictureButton(score: Score, player: Color, kings: Rules['kings'], announce: (s: string) => void, body: HTMLElement, placed: () => void, word = 'Share') {
   const card = pictureOf(score, player, kings);
-  if (score.outcome !== 'draw') {
-    // The card keeps the picture's room from the start, so its first fit is also right when the picture lands.
-    body.dataset.print = '';
-    void import('./preview').then(({ thumbnail }) => thumbnail(body, card, announce, word)).catch(() => {}).then(() => {
-      if (!body.querySelector('.crown-print')) delete body.dataset.print;
-      afterFilm(body, placed);
-    });
-  }
+  // Every result offers its picture, a draw too: both kings still stand, and the line asks a friend to end one.
+  // The card keeps the picture's room from the start, so its first fit is also right when the picture lands.
+  body.dataset.print = '';
+  void import('./preview').then(({ thumbnail }) => thumbnail(body, card, announce, word)).catch(() => {}).then(() => {
+    if (!body.querySelector('.crown-print')) delete body.dataset.print;
+    afterFilm(body, placed);
+  });
   return () => menuButton(card, announce);
 }
 
@@ -85,7 +84,7 @@ function menuButton(card: Picture, announce: (s: string) => void) {
       text.setAttribute('aria-label', 'Result text');
       open.parentElement?.querySelector('.play-result-copy')?.remove();
       open.before(text); text.focus(); text.select();
-      announce('The picture is unavailable. Copy the selected result text.');
+      announce('No picture this time. Copy the text instead.');
     } finally { setButtonState(open, { label: 'Share result' }); }
   } });
   open.classList.add('play-result-share');

@@ -1,3 +1,4 @@
+import { GameRules } from '../../game-rules';
 import { boardStates } from '../../render/effects/states';
 import { G, K, P, colorOf, file, rank, typeOf } from '../../rules/engine';
 import type { DraftTurn } from './turn';
@@ -15,7 +16,7 @@ export function powerRefusal(draft: DraftTurn, from: number, to: number) {
   const two = Math.max(dx, Math.abs(dy)) === 2 && (dx === 0 || dy === 0 || dx === Math.abs(dy));
   const enemy = board[to] && colorOf(board[to]) !== turn;
   if (actor === K && two && power === 'Darkness' && rules.darknessKingStep2 && !rules.darknessKingStepTakes
-    && (board[(from + to) / 2] || enemy)) return 'With Darkness, your King needs two empty squares to move two steps.';
+    && (board[(from + to) / 2] || enemy)) return 'To go two squares, your King needs both of them empty.';
   if (!enemy) return '';
   if (actor === K && power === 'Mercy' && !rules.mercyCaptures && adjacent(from, to) && target !== G && target !== P) return mercyLimit;
   if (actor === P && dy === (turn ? -1 : 1)) {
@@ -27,10 +28,12 @@ export function powerRefusal(draft: DraftTurn, from: number, to: number) {
     if (dx) return 'Death Touch reaches two squares only straight ahead or back.';
     if (board[(from + to) / 2]) return 'Death Touch needs an empty square between your King and its target.';
   }
-  for (const state of boardStates(context, draft.now)) {
-    if (state.sq !== to) continue;
-    if (state.kind === 'holy-light') return 'Holy Light protects that piece from capture.';
-    if (state.kind === 'mercy' && !(actor === P && state.exception === 'pawn')) return 'Mercy protects that piece from capture.';
-  }
-  return '';
+  const shelter = boardStates(context, draft.now).find(state => state.sq === to
+    && (state.kind === 'holy-light' || state.kind === 'mercy' && !(actor === P && state.exception === 'pawn')));
+  if (!shelter) return '';
+  // The shelter is the cause only when this piece could capture there without it. A pawn cannot reach a far queen anyway.
+  const open = new GameRules({ ...rules, kings: turn ? [null, rules.kings[1]] : [rules.kings[0], null] });
+  if (!open.pseudoMoves(draft.now).some(m => m.from === from && m.captures[0] === to)) return '';
+  if (shelter.kind === 'mercy' && shelter.exception === 'pawn') return 'With Mercy, only a pawn can capture it.';
+  return `${shelter.kind === 'mercy' ? 'Mercy' : 'Holy Light'} protects that piece from capture.`;
 }

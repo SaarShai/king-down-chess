@@ -230,7 +230,7 @@ function lineOf(state: Landing): string {
     case 'valid': return landingText.line;
     case 'plain': return state.facts.length ? landingText.line : landingText.time + '. Sign in to see who invited you before you join.';
     case 'own': return landingText.ownLine;
-    case 'ended': return landingText.endedLine(state.inviter);
+    case 'ended': return landingText.endedLine;
     case 'limit': return landingText.limitLine;
     case 'bad': return landingText.badLine;
   }

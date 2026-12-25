@@ -19,11 +19,11 @@ export function dailyCardRule(game: Game): string | undefined {
     }
     if (names.size && names.size <= 2) {
       const who = [...names].join(' or ');
-      return card === 'Salvation' ? `Salvation returns your ${who} to your back rank.`
+      return card === 'Salvation' ? `Salvation returns your ${who} to your first row.`
         : `Sacrifice turns a pawn into your lost ${who}.`;
     }
   }
-  if (card === 'Burn') return 'Burn · Capture like a queen in the four centre squares. No pawn, Guard or king.';
+  if (card === 'Burn') return 'Burn · Capture like a queen on the centre squares. Not with pawn, Guard, king.';
   const name = cardName(card);
   const rule = cardLine(card).replace(/; ([a-z])/g, (_, letter: string) => '. ' + letter.toUpperCase());
   return rule.startsWith(name + ' ') ? rule : `${name} · ${rule}`;

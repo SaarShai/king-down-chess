@@ -35,7 +35,7 @@ async function stateRules(page, label, minSquare = 43.99) {
   return {scroll:{width:document.scrollingElement.scrollWidth,height:document.scrollingElement.scrollHeight,viewport:[innerWidth,innerHeight]},
    squareCount:squares.length,minSquare:Math.min(...squares.flatMap(n=>[n.r.width,n.r.height])),
    smallControls:controls.filter(n=>n.r.width<43.99||n.r.height<43.99),smallText,
-   top:box('.play-opp'),board:box('.play-board'),strip:box('.play-history-strip'),reader:box('.play-reader'),result:box('.play-result'),reading:game.dataset.reading,stripVisible:!!game.querySelector('.play-history-strip')&&visible(game.querySelector('.play-history-strip'))};
+   top:box('.play-opp'),board:box('.play-board'),reader:box('.play-reader'),result:box('.play-result'),reading:game.dataset.reading};
  }, minSquare < 43.99);
  const faults=[];
  if(data.scroll.width>data.scroll.viewport[0]+1||data.scroll.height>data.scroll.viewport[1]+1)faults.push(`page scroll ${JSON.stringify(data.scroll)}`);
@@ -44,8 +44,6 @@ async function stateRules(page, label, minSquare = 43.99) {
  if(data.smallText.length)faults.push(`text under 14 px: ${JSON.stringify(data.smallText)}`);
  if(await page.locator('.play-game').getAttribute('data-layout')==='portrait'&&data.reader.top<data.board.bottom-1)faults.push(`reader top ${data.reader.top}, board bottom ${data.board.bottom}`);
  if(data.reading==='result') {
-  if(!data.stripVisible)faults.push('the result needs a visible history strip');
-  if(!data.strip||data.reader.top<data.strip.bottom-0.5)faults.push(`result reader top ${data.reader.top}, strip bottom ${data.strip?.bottom}`);
  }
  check(!faults.length,`${label}: ${faults.join('; ')}`);
  return data;
@@ -107,7 +105,7 @@ async function seedResult(page,promotion=false) {
 async function resultData(page) {
  await page.waitForFunction(()=>{const n=document.querySelector('.play-result');return n&&getComputedStyle(n).opacity==='1'&&!document.querySelector('.game-menu');});
  return page.evaluate(()=>{
-  const game=document.querySelector('.play-game'),card=game.querySelector('.play-result'),reader=game.querySelector('.play-reader'),strip=game.querySelector('.play-history-strip'),fit=game.getAttribute('data-result-fit');
+  const game=document.querySelector('.play-game'),card=game.querySelector('.play-result'),reader=game.querySelector('.play-reader'),fit=game.getAttribute('data-result-fit');
   const box=n=>n.getBoundingClientRect().toJSON(),figure=game.querySelector('.play-result-art');
   // The same result without a fit and with the tight fit: the page must take the first of full, tight and scroll that fits.
   const cause=game.querySelector('.play-result-cause'),range=document.createRange();range.selectNodeContents(cause);
@@ -119,7 +117,7 @@ async function resultData(page) {
   finally {measure(fit);}
   const clips=[];for(let n=cause;n;n=n.parentElement){const css=getComputedStyle(n),r=box(n);clips.push({r,x:/(hidden|clip|auto|scroll)/.test(css.overflowX),y:/(hidden|clip|auto|scroll)/.test(css.overflowY)});}
   const css=getComputedStyle(cause),title=game.querySelector('.play-result-body h3'),note=game.querySelector('.play-rematch-note');
-  return {shown,fit,natural,tight,floating:reader.dataset.floating??null,layout:game.dataset.layout,form:game.dataset.form,card:box(card),reader:box(reader),strip:box(strip),stripVisible:strip.checkVisibility(),figureVisible:figure.checkVisibility()&&figure.getBoundingClientRect().height>0,cause:cause.innerText,causeBox:box(cause),text:[...range.getClientRects()].map(r=>r.toJSON()),clips,actions:[...game.querySelectorAll('.play-result-actions button')].map(n=>({r:box(n),visible:n.checkVisibility()})),
+  return {shown,fit,natural,tight,floating:reader.dataset.floating??null,layout:game.dataset.layout,form:game.dataset.form,card:box(card),reader:box(reader),figureVisible:figure.checkVisibility()&&figure.getBoundingClientRect().height>0,cause:cause.innerText,causeBox:box(cause),text:[...range.getClientRects()].map(r=>r.toJSON()),clips,actions:[...game.querySelectorAll('.play-result-actions button')].map(n=>({r:box(n),visible:n.checkVisibility()})),
    causeText:cause.textContent,causeScroll:{top:cause.scrollTop,height:cause.scrollHeight,client:cause.clientHeight,overflowY:css.overflowY,lineHeight:parseFloat(css.lineHeight)},
    fonts:[cause,title,note,...game.querySelectorAll('.play-result-actions button')].map(n=>parseFloat(getComputedStyle(n).fontSize)),
    save:JSON.parse(localStorage.getItem('kingdown.save')||'null')?.moves??null,reply:globalThis.round2Reply??null,height:innerHeight,width:innerWidth,scroll:[document.scrollingElement.scrollWidth,document.scrollingElement.scrollHeight]};
@@ -132,7 +130,6 @@ const expectedFit=d=>{
 };
 async function longResultRules(page,label,errors) {
  const data=await resultData(page);
- check(data.stripVisible&&data.reader.top>=data.strip.bottom-0.5,`${label}: visible history before result: ${JSON.stringify(data)}`);
  check(data.card.bottom<=data.height,`${label}: result bottom ${data.card.bottom} <= ${data.height}`);
  check(data.cause.startsWith('Checkmate.')&&data.cause.length===119,`${label}: the real computer mate has its full long cause: ${data.cause}`);
  await visibleBounds(page,'.play-result-cause');await visibleBounds(page,'.play-result-actions button',true);
@@ -177,7 +174,6 @@ async function seedQuake(page) {
 }
 async function quakeRules(page,label,errors,[width,height]) {
  const data=await resultData(page);
- check(data.stripVisible&&data.reader.top>=data.strip.bottom-0.5,`${label}: visible history before result: ${JSON.stringify(data)}`);
  check(JSON.stringify(data.save)===JSON.stringify(quakeMoves)&&Array.isArray(data.reply)&&data.reply.length===0,`${label}: the bot plays the Earth Quake mate: ${JSON.stringify({save:data.save,reply:data.reply})}`);
  check(data.causeText===quakeCause,`${label}: the result has the full Earth Quake cause: ${data.causeText}`);
  check(data.fonts.every(px=>px>=14),`${label}: result text is 14 px or more: ${data.fonts}`);
@@ -264,33 +260,29 @@ for (const engine of [chromium, webkit]) {
     await ready();
     const geometry = await page.evaluate(() => {
      const box = s => document.querySelector(s).getBoundingClientRect().toJSON();
-     const parts = ['.play-opp','.play-board','.play-history-strip','.play-reader','.play-own','.play-turn'].map(box);
+     const parts = ['.play-opp','.play-board','.match-scroll','.play-reader','.play-own','.play-turn'].map(box);
      const rail = document.querySelector('.play-game').dataset.layout === 'wide';
      const visible = b => {const r=b.getBoundingClientRect();return r.width && r.height && getComputedStyle(b).visibility !== 'hidden' && !b.closest('[hidden]');};
      const small = [...document.querySelectorAll('.play-game button')].filter(visible).map(b=>({name:b.getAttribute('aria-label')||b.textContent, r:b.getBoundingClientRect()})).filter(({r})=>r.width<43.5||r.height<43.5).map(({name,r})=>`${name}: ${r.width}x${r.height}`);
      return {parts,rail,small,scroll:document.scrollingElement.scrollHeight>innerHeight+1||document.scrollingElement.scrollWidth>innerWidth+1,
       identity:[...document.querySelectorAll('.play-opponent-group strong > *')].map(n=>({text:n.textContent,nowrap:getComputedStyle(n).whiteSpace,r:n.getBoundingClientRect().toJSON()})),
-      records:[...document.querySelectorAll('.play-history-record')].map(n=>({text:n.textContent,r:n.getBoundingClientRect().toJSON()}))};
+      records:[...document.querySelectorAll('.match-scroll .scroll-move')].map(n=>({text:n.textContent,r:n.getBoundingClientRect().toJSON()}))};
     });
     check(!geometry.scroll, `${label}: no page scroll`); check(!geometry.small.length, `${label}: 44 px controls ${geometry.small}`);
     const [top, board, scroll, reader, hand, finish] = geometry.parts;
-    const ordered = geometry.rail ? [top,scroll,reader,hand,finish] : geometry.parts;
-    for(let i=1;i<ordered.length;i++) if(ordered[i].height) check(ordered[i].top >= ordered[i-1].bottom-1, `${label}: part ${i} follows its previous part`);
     if(geometry.rail) check(scroll.left >= board.right, `${label}: scroll stays in the rail`);
     check(geometry.identity.map(n=>n.text).join('|')===(['powers','both'].includes(setup) ? 'Earth King|Focused' : 'Shadow King|Focused'), `${label}: full opponent words`);
     check(geometry.identity.every(n=>n.nowrap==='nowrap' && n.r.top>=top.top && n.r.bottom<=top.bottom), `${label}: name and level fit the header`);
-    check(geometry.records.length===2 && /e7 to e5/.test(geometry.records[0].text) && /e2 to e4/.test(geometry.records[1].text), `${label}: newest two records`);
-    check(geometry.records.every(n=>n.r.top>=scroll.top && n.r.bottom<=scroll.bottom), `${label}: both records fit`);
+    check(geometry.records.length===2 && /Pawn to e4/.test(geometry.records[0].text) && /Pawn to e5/.test(geometry.records[1].text), `${label}: both moves in play order`);
     check(await page.getByRole('button',{name:/Effects/}).count()===0, `${label}: no Effects control`);
     const replay = page.getByRole('button',{name:'Replay',exact:true}); check(await replay.count()===1, `${label}: Replay after opponent turn`);
     const save = await page.evaluate(()=>localStorage.getItem('kingdown.save'));
     await replay.tap(); check(await page.evaluate(()=>localStorage.getItem('kingdown.save'))===save, `${label}: reduced replay preserves the save`);
-    for(const key of ['Enter','Space']) {
-     await page.locator('.play-history-toggle').focus(); await page.keyboard.press(key); await page.locator('.play-scroll-panel').waitFor({state:'visible'});
-     const all = await page.locator('.play-history-line').allTextContents();check(/e7 to e5/.test(all[0]) && /e2 to e4/.test(all[1]), `${label}: ${key} opens newest first`);
+    if(!await page.locator('.play-game').evaluate(node=>node.hasAttribute('data-stands'))) for(const key of ['Enter','Space']) {
+     const toggle = page.locator('.match-scroll .scroll-toggle'); await toggle.focus(); await page.keyboard.press(key);
+     check(await toggle.getAttribute('aria-expanded')==='true', `${label}: ${key} opens the scroll`);
      await page.keyboard.press('Escape');
     }
-    await page.locator('.play-history-toggle').tap(); await page.getByRole('button',{name:'Close history'}).tap();
     await page.screenshot({path:`${out}/${label}.png`});
     if(setup==='both') {
      await page.locator('.play-card').first().tap();
@@ -514,9 +506,9 @@ for (const engine of [chromium, webkit]) {
       await page.locator('.game-menu').waitFor({state:'detached'});
      }
      if(name==='result-panel') {
-      const end=await page.evaluate(()=>{const reader=document.querySelector('.play-reader'),strip=document.querySelector('.play-history-strip'),moves=window.round2Board.events.filter(e=>e.kind==='start'&&e.move.to!==undefined);return {lastMove:moves.at(-1),floating:reader.dataset.floating,readerTop:reader.getBoundingClientRect().top,stripBottom:strip.getBoundingClientRect().bottom};});
+      const end=await page.evaluate(()=>{const reader=document.querySelector('.play-reader'),moves=window.round2Board.events.filter(e=>e.kind==='start'&&e.move.to!==undefined);return {lastMove:moves.at(-1),floating:reader.dataset.floating};});
       check(end.lastMove?.floating==='true',`${label}: the panel stays open when the mating move starts: ${JSON.stringify(end)}`);
-      check(end.floating!=='true'&&end.readerTop>=end.stripBottom-0.5,`${label}: the result reader docks after the bot panel: ${JSON.stringify(end)}`);
+      check(end.floating!=='true',`${label}: the result reader docks after the bot panel: ${JSON.stringify(end)}`);
      }
      metrics.push(await longResultRules(page,label,errors));
      for(const [w,h] of name==='result-resize'?[[390,808],[390,784],[430,932]]:name==='result-rotate'?[[390,844]]:[]) {

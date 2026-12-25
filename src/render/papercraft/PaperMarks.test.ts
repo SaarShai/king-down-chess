@@ -164,13 +164,13 @@ describe('drawInkSheet', () => {
   });
 
   /** The strokes and the arcs that the sheet draws. */
-  const drawn = (marks: Partial<PlainMarks>, outline = false) => {
-    const g = stubContext(), strokes: unknown[] = [], frames: number[][] = [], arcs: number[][] = [];
+  const drawn = (marks: Partial<PlainMarks>, outline = false, pixel = false) => {
+    const g = stubContext(), strokes: unknown[] = [], frames: number[][] = [], arcs: number[][] = [], bars: number[][] = [];
     const extra: Record<string, unknown> = { stroke: () => strokes.push((g as unknown as Record<string, unknown>).strokeStyle),
-      strokeRect: (...box: number[]) => frames.push(box), arc: (...ring: number[]) => arcs.push(ring) };
+      strokeRect: (...box: number[]) => frames.push(box), fillRect: (...box: number[]) => bars.push(box), arc: (...ring: number[]) => arcs.push(ring) };
     const ctx = new Proxy(g, { get: (t, k: string) => extra[k] ?? (t as unknown as Record<string, unknown>)[k] });
-    drawInkSheet(ctx as unknown as CanvasRenderingContext2D, { rings: [], paths: [], steps: [], ...marks }, false, false, outline);
-    return { fills: g.fills, strokes, frames, arcs };
+    drawInkSheet(ctx as unknown as CanvasRenderingContext2D, { rings: [], paths: [], steps: [], ...marks }, false, false, outline, pixel);
+    return { fills: g.fills, strokes, frames, arcs, bars };
   };
   const shadows = [{ square: sq('e2'), opacity: 0.12 }, { square: sq('e4'), opacity: 0.24 }];
 
@@ -180,6 +180,15 @@ describe('drawInkSheet', () => {
     expect(plain.strokes).toHaveLength(2);                                     // the torn edge of each fill, and no corner ticks
     expect(plain.frames).toEqual([]);
     expect(drawn({ shadows }, true).frames).toHaveLength(2);
+  });
+
+  it('gives each last-move square of the drawn board one thin dark line, and the printed board none', () => {
+    const { bars, strokes } = drawn({ shadows }, false, true), lines = bars.filter(([, , w, h]) => Math.min(w, h) * 20 < Math.max(w, h));
+    expect(bars).toHaveLength(2 + 8);                                          // two fills, four sides each
+    expect(lines).toHaveLength(8);
+    for (const box of lines) expect(box.every(Number.isInteger)).toBe(true);
+    expect(strokes).toEqual([]);                                               // no torn edge on the drawn board
+    expect(drawn({ shadows }).bars).toEqual([]);
   });
 
   it('rings the square that a shot hit in red, in its middle, and never as a target', () => {

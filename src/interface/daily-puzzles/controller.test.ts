@@ -2,7 +2,7 @@
 // short pause after a solve, the cheer of each puzzle, the keys of the sheets and the words of a share.
 // The browser proof of a whole run is tools/verify-daily-puzzles.mjs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { firstState, recordMiss, recordSolve, setPuzzles, type DailyPuzzleState } from '../../puzzles/daily';
+import { firstState, recordMiss, recordSolve, setDayLabel, setPuzzles, type DailyPuzzleState } from '../../puzzles/daily';
 import { dailyHistory } from '../../puzzles/daily-history';
 import { solutionTurns } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
@@ -16,7 +16,7 @@ vi.mock('./spring', async original => ({ ...await original<object>(), hold: fx.h
 const share = vi.hoisted(() => ({ card: vi.fn(async (_state: unknown) => ({ canvas: null, blob: null, text: '', filename: '' })) }));
 vi.mock('./share', () => ({ renderDailyShareCard: share.card, shareDailyResult: async () => 'copied' }));
 
-const { SOLVED_PAUSE_MS, WRONG_MOVE, mountDailyPuzzles, previewSet, solvedView } = await import('./controller');
+const { SOLVED_PAUSE_MS, mountDailyPuzzles, previewSet, solvedView } = await import('./controller');
 const { ownerWords } = await import('../gauntlet/view-types');
 const { SHARE_FAILED, renderPuzzleChronicle, sealNodes, shareStatus } = await import('./screens');
 
@@ -70,7 +70,7 @@ class StubNode {
   querySelectorAll(selector: string): StubNode[] { return this.children.flatMap(child => [...(child.matches(selector) ? [child] : []), ...child.querySelectorAll(selector)]); }
   querySelector(selector: string): StubNode | null { return this.querySelectorAll(selector)[0] ?? null; }
 }
-let doc: { body: StubNode; documentElement: { dataset: Record<string, string> }; activeElement: StubNode | null; createElement(tag: string): StubNode; querySelectorAll(selector: string): StubNode[]; listeners: Map<string, Listener[]>; addEventListener(type: string, fn: Listener): void; removeEventListener(type: string, fn: Listener): void };
+let doc: { body: StubNode; documentElement: { dataset: Record<string, string> }; activeElement: StubNode | null; createElement(tag: string): StubNode; createElementNS(space: string, tag: string): StubNode; querySelectorAll(selector: string): StubNode[]; listeners: Map<string, Listener[]>; addEventListener(type: string, fn: Listener): void; removeEventListener(type: string, fn: Listener): void };
 const key = (name: string) => { const e = event('keydown', { key: name }); for (const fn of doc.listeners.get('keydown') ?? []) fn(e); return e; };
 const buttonNamed = (name: string) => doc.body.querySelectorAll('button').find(b => b.querySelector('[data-button-label]')?.textContent === name);
 
@@ -81,7 +81,7 @@ beforeEach(() => {
   fx.sound.mockClear(); fx.pulse.mockClear(); fx.hold.mockClear();
   const listeners = new Map<string, Listener[]>();
   doc = {
-    body: new StubNode('body'), documentElement: { dataset: {} }, activeElement: null, createElement: tag => new StubNode(tag), listeners,
+    body: new StubNode('body'), documentElement: { dataset: {} }, activeElement: null, createElement: tag => new StubNode(tag), createElementNS: (_space, tag) => new StubNode(tag), listeners,
     querySelectorAll: selector => doc.body.querySelectorAll(selector),
     addEventListener: (type, fn) => { listeners.set(type, [...listeners.get(type) ?? [], fn]); },
     removeEventListener: (type, fn) => { listeners.set(type, (listeners.get(type) ?? []).filter(f => f !== fn)); },
@@ -142,7 +142,8 @@ describe('the run on the game page', () => {
       expect(board.history.length).toBeGreaterThan(played);
       expect(board.pos.turn).toBe(board.history[0].pos.turn);
       expect(h.play.mock.calls[i + 1][0]).toMatchObject({ game: board, prompt: line });
-      expect(h.calls.announce.at(-1)).toBe(activeSetNumber === 7 ? 'The Spirit King replies. Your turn.' : 'The Shadow King replies. Your turn.');
+      // The page says the reply itself (main.ts); a second message here would cut it off.
+      expect(h.calls.announce).toEqual([]);
     }
     treeTurn(board, puzzle);
     expect(run.turnDone(board)).toBe(true);
@@ -163,18 +164,18 @@ describe('the run on the game page', () => {
     expect(fx.pulse.mock.calls).toEqual([['refuse']]);
     await flush();
     expect(h.boards).toHaveLength(2);
-    expect(h.calls.notice).toEqual(['Their king is not in check.']);
+    expect(h.calls.notice).toEqual(['Their King is not in check.']);
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 1, missed: true, puzzleIndex: 0 });
   });
 
   it.each([
     [14, 1, ['Sf8-g7'], 'Their Beast can capture on g7.'],
     [1, 3, ['Sf6-g6', 'Sg6-g7'], 'Their Ogre can capture on g7.'],
-    [10, 2, ['Mc8-b8'], 'Their king can escape to a6.'],
+    [10, 2, ['Mc8-b8'], 'Their King can escape to a6.'],
     [83, 2, ['Od4-c4'], 'Their Guard can block on e5.'],
     [62, 2, ['Sb3-b2'], 'Their Maester can swap with the King.'],
     [5, 2, ['Ab6*d6'], 'Stalemate: their King has no move, so it is a draw.'],
-    [1, 3, ['Sf6-e6'], WRONG_MOVE],
+    [1, 3, ['Sf6-e6'], 'Their Ogre can go to f8. Then no move gives checkmate.'],
     [34, 3, ['a7-a8=Q'], 'Stalemate: their King has no move, so it is a draw.'],
     [28, 2, ['Ag6*e8'], 'Stalemate: their King has no move, so it is a draw.'],
     [30, 2, ['Ke1-f1'], 'Stalemate: they have no move, so it is a draw.'],
@@ -197,10 +198,14 @@ describe('the run on the game page', () => {
     ['the-empty-berth', 'Sa4-a5', 'Their King can capture on a5.'],
     ['the-house-special', 'Sf4xe5', 'Their Queen can capture on e5.'],
     ['either-occupant', 'Rd4xb4', 'Their King can capture on b4.'],
-    ['an-even-reckoning', 'g7-g8=Q', 'Their Bishop can block on f8.'],
+    ['an-even-reckoning', 'g7-g8=Q', 'Another move wins more.'],
     ['an-open-shutter', 'Of5-g4', 'Their King can capture on g4.'],
     ['the-last-waltz', 'Mh3xg2', 'Their Rook can capture on g2.'],
-  ])('%s names a legal answer to %s', async (id, move, reason) => {
+    ['an-unbroken-line', 'Kh6-g6', 'Their Maester can swap with the King. Then no move gives checkmate.'],
+    ['a-measured-reply', 'Kf5-g5', 'Their King can go to h2. Then there is no checkmate in 2.'],
+    ['a-long-exhale', 'Lb6-c6', 'That still loses. Look for the draw.'],
+    ['table-manners', 'Kf3-e3', 'Another move wins more.'],
+  ])('%s gives a true reason for %s', async (id, move, reason) => {
     location.href = `https://kingdown.dev/?daily=1&id=${id}`;
     const h = host(), run = mountDailyPuzzles(h, () => day);
     expect(h.boards[0].playLan([move])).toBe(1);
@@ -222,7 +227,7 @@ describe('the run on the game page', () => {
     h.boards[1].playLan([plainWrong(h.boards[1], setPuzzles(34)[2])]);
     expect(run.turnDone(h.boards[1])).toBe(true);
     await flush();
-    const plain = `${WRONG_MOVE}. You can keep trying at zero hearts.`;
+    const plain = 'Their King can go to c6. Then no move gives checkmate. You can keep trying at zero hearts.';
     expect(fx.hold.mock.calls).toEqual([[field, why], [field, plain]]);
     expect(h.calls.announce).toEqual([why, plain]);
     expect(h.calls.notice).toEqual([]);
@@ -236,9 +241,9 @@ describe('the run on the game page', () => {
     board.playLan([puzzle.trap!.lan]);
     expect(run.turnDone(board)).toBe(true);
     await flush();
-    expect(h.calls.notice).toEqual([`${ownerWords(puzzle.trap!.why)} You can keep trying at zero hearts.`]);
+    expect(h.calls.notice).toEqual([`${ownerWords(puzzle.trap!.why)} No hearts left? You can still try.`]);
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 0, missed: true, puzzleIndex: 0 });
-    expect(doc.body.querySelector('.kd-gauntlet-hearts')!.getAttribute('aria-label')).toMatch(/keep trying at zero hearts/);
+    expect(doc.body.querySelector('.kd-gauntlet-hearts')!.getAttribute('aria-label')).toMatch(/No hearts left\? You can still try/);
     h.boards[1].playLan([puzzle.trap!.lan]);
     expect(run.turnDone(h.boards[1])).toBe(true);
     await flush();
@@ -275,6 +280,24 @@ describe('the run on the game page', () => {
     expect(h.boards).toHaveLength(2);
     // No message goes over the next board (it covered squares and the King's power, and stayed with reduced motion).
     expect(h.calls.notice).toEqual([]);
+  });
+
+  it('a second right answer tells its own finish on the board, in the live region and on the Chronicle', async () => {
+    location.href = 'https://kingdown.dev/?daily=1&set=25&puzzle=3';
+    const h = host(), run = mountDailyPuzzles(h);
+    await flush();
+    const board = h.boards[0];
+    board.playLan(['Gg5-c1!']);
+    run.turnDone(board);
+    await flush();
+    h.calls.announce.length = 0;
+    expect(board.playLan(['Nd4xc2'])).toBe(1);
+    run.turnDone(board);
+    const head = 'Seal III · Crown: solved clean.', line = 'Your Knight captures on c2: checkmate.';
+    expect(h.calls.solved).toEqual([`${head} | ${line}`]);
+    expect(h.calls.announce).toEqual([`${head} ${line}`]);
+    vi.advanceTimersByTime(SOLVED_PAUSE_MS);
+    expect(doc.body.querySelector('.kd-daily-cheer')!.textContent).toBe(`${head} ${line}`);
   });
 
   it.each(['finish', 'skip', 'leave'])('the last solve follows the actual checkmate scene on %s', async action => {
@@ -348,7 +371,7 @@ describe('the run on the game page', () => {
     expect(s.results).toEqual(['clean', 'clean', 'clean']);
   });
 
-  it('the planted trap shows its own reason, not the general line', async () => {
+  it('the planted trap shows its own reason, not one that the game finds', async () => {
     const h = host(), run = mountDailyPuzzles(h, () => day);
     buttonNamed('Start')!.click();
     await flush();
@@ -357,7 +380,6 @@ describe('the run on the game page', () => {
     expect(run.turnDone(board)).toBe(true);
     await flush();
     expect(h.calls.notice).toEqual([ownerWords(puzzle.trap!.why)]);
-    expect(h.calls.notice[0]).not.toBe(WRONG_MOVE);
     expect(fx.sound.mock.calls).toEqual([['no']]);
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 1, missed: true });
   });
@@ -391,7 +413,7 @@ describe('the run on the game page', () => {
     store.set('kingdown.dailyPuzzles.v1', saved);
     location.href = 'https://kingdown.dev/?daily=1&set=7';
     const h = host(), run = mountDailyPuzzles(h, () => day);
-    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toBe('Set 7');
+    expect(doc.body.querySelector('.kd-daily-day')!.textContent).toBe(setDayLabel(7));
     buttonNamed('Start')!.click();
     const board = h.boards[0];
     expect(board.history).toEqual([]);
@@ -511,7 +533,7 @@ describe('the run on the game page', () => {
 
   it('Tab stays on the two actions of a sheet', () => {
     mountDailyPuzzles(host(), () => day);
-    const begin = buttonNamed('Start'), back = buttonNamed('Home');
+    const begin = buttonNamed('Start'), back = buttonNamed('Close');
     expect(doc.activeElement).toBe(begin);
     key('Tab');
     expect(doc.activeElement).toBe(back);
@@ -535,7 +557,7 @@ describe('a Daily left open across local midnight', () => {
     expect(saved().activeSetNumber).toBe(1);
     vi.advanceTimersByTime(1);
     expect(saved().activeSetNumber).toBe(2);
-    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toBe('Set 2');
+    expect(doc.body.querySelector('.kd-daily-day')!.textContent).toBe(setDayLabel(2));
     expect(doc.body.querySelector('.kd-daily-hud')).toBeNull();
     expect(doc.activeElement).toBe(buttonNamed('Start'));
     expect(dailyHistory().read(1)).toEqual(seed);
@@ -673,7 +695,7 @@ describe('a Daily left open across local midnight', () => {
     location.href = 'https://kingdown.dev/?daily=1&set=7';
     mountDailyPuzzles(host());
     tick();
-    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toBe('Set 7');
+    expect(doc.body.querySelector('.kd-daily-day')!.textContent).toBe(setDayLabel(7));
     expect(store.size).toBe(0);
   });
 });
@@ -705,11 +727,11 @@ describe('earlier Daily sets', () => {
     expect(rows()[3].textContent).toContain('✓');
     rows()[1].click();
     expect(buttonNamed('Continue · Puzzle 2')).toBe(doc.activeElement);
-    expect(doc.body.querySelector('.kd-daily-hearts-line')?.textContent).toContain('1 of 2');
+    expect(doc.body.querySelector('.kd-daily-hearts-line .kd-gauntlet-hearts')!.getAttribute('aria-label')).toBe('1 of 2 hearts left');
     key('Escape');
     expect(doc.activeElement).toBe(rows()[1]);
     key('Escape');
-    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toContain('Set 5');
+    expect(doc.body.querySelector('.kd-daily-day')!.textContent).toBe(setDayLabel(5));
     expect(doc.listeners.get('keydown')).toHaveLength(1);
   });
 
@@ -785,6 +807,25 @@ describe('earlier Daily sets', () => {
 });
 
 describe('the strip and the Chronicle', () => {
+  it('says on the last card that a device with a full storage keeps no result', () => {
+    const done = recordSolve(recordSolve(recordSolve(firstState(), day), day), day), next = () => doc.body.querySelector('.kd-daily-next')!.textContent;
+    let full = true;
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { if (full) throw new Error('full'); }, removeItem: () => {} });
+    dailyHistory().save(done);
+    const first = mountDailyPuzzles(host(), () => day);
+    expect(next()).toBe('This device cannot save your result.');
+    first.leave();
+    full = false; // The next visit writes it.
+    const second = mountDailyPuzzles(host(), () => day);
+    expect(next()).toBe('Three new puzzles tomorrow.');
+    second.leave();
+    // A set that ended after midnight offers the new one in place of the line. A lost result still says so.
+    for (const unsaved of [false, true]) {
+      const card = renderPuzzleChronicle(done, { onShare: async () => {}, onHome() {}, next: { label: 'Open Daily #2', open() {} }, unsaved });
+      expect((card.element as unknown as StubNode).querySelector('.kd-daily-next')?.textContent).toBe(unsaved ? 'This device cannot save your result.' : undefined);
+    }
+  });
+
   it('the strip in the pause after a solve keeps the solved seal title, with the seal in wax', () => {
     const s = recordSolve(firstState(), day);
     expect(sealNodes(solvedView(s, 0)).map(n => n.status)).toEqual(['won-clean', 'locked', 'locked']);

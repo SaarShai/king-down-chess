@@ -4,6 +4,21 @@ type Press = Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>;
 export const pastTap = (down: Press, e: Press): boolean =>
   Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > (down.pointerType === 'mouse' ? 6 : 12);
 
+/** A finger that shakes slides a little and still ends on the square where it began: that is a tap on it. */
+const SLIP = 24;
+const slipped = (down: Press, e: Press): boolean =>
+  down.pointerType !== 'mouse' && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) <= SLIP;
+
+/** The second hit of a shaking finger: the same square again in less time than a person needs to change his mind. */
+export function hitTwice(now: () => number = () => performance.now()): (square: number) => boolean {
+  let last = -1, at = -Infinity;
+  return square => {
+    const twice = square === last && now() - at < 350;
+    last = square; at = now();
+    return twice;
+  };
+}
+
 /** The game owns move legality. The renderer supplies the square below the pointer. */
 export interface PieceDrag {
   start(): boolean;
@@ -61,7 +76,8 @@ export function listenBoardPointer(element: HTMLElement, {
     if (!press || press.pointerId !== event.pointerId || !event.isPrimary) return;
     tryStart(event);
     const dropped = active ? pick?.(event) ?? null : null;
-    const isTap = !moved;
+    const start = moved && !active && slipped(press, event) ? pick?.(press) ?? null : null;
+    const isTap = !moved || start != null && start === pick?.(event);
     if (!isTap) lastDragEnd = event.timeStamp;
     const running = clear();
     if (running) running.finish(dropped);

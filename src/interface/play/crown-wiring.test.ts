@@ -61,6 +61,16 @@ it('plays the move that he had found when the player goes on, and remembers the 
   expect(p.scope.showResult).not.toHaveBeenCalled();
 });
 
+it('gets the king off his knee when the player goes on, and leaves him there when the crown is taken', async () => {
+  const p = page(), calls: string[] = [];
+  p.scope.board = { crown: (_: number, act: string) => calls.push(act), setPosition: () => calls.push('position') };
+  const offer = await p.wait() as any, show = (...phases: string[]) => { calls.length = 0; phases.forEach(offer.pixelPose); return calls; };
+  expect(show('lift', 'hold', 'accept', 'clear')).toEqual(['yield', 'position']);
+  expect(show('lift', 'hold', 'return', 'clear')).toEqual(['yield', 'rise', 'position']);
+  offer.onDecline();
+  await p.done;
+});
+
 it('stands again after a reload, before any search', async () => {
   const p = page({ open: true }); const offer = await p.wait();
   expect(p.restore).toHaveBeenCalledOnce();

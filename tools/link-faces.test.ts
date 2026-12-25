@@ -4,6 +4,9 @@ import sharp from 'sharp';
 import { expect, it } from 'vitest';
 import { TRY_PIECES, SCENES } from '../src/interface/finish/scenes';
 import { sceneURL } from '../src/interface/finish/route';
+import { Game } from '../src/game';
+import { ALL_PUZZLES } from '../src/puzzles';
+import { SEASON_1 } from '../src/puzzles/season-1';
 import { PLAIN_KINGS } from '../src/rules/engine';
 
 const raw = (path: string) => readFileSync(new URL('../public/' + path, import.meta.url));
@@ -61,16 +64,29 @@ it.each(TRY_PIECES)('%s shares its scene and a chat-sized capture outside the ga
   expect(await sharp(picture).metadata()).toMatchObject({ format: 'jpeg', width: 1200, height: 630 });
 });
 
-it('gives the Daily its own page and a picture with no position on it', async () => {
-  const page = raw('daily.html').toString(), picture = raw('ui/faces/daily.jpg');
+it('gives the Daily its own page and a picture', async () => {
+  const page = raw('daily.html').toString(), picture = raw('ui/faces-pixel/daily.jpg');
   for (const tag of [
-    'property="og:url" content="https://kingdown.dev/daily.html"', 'property="og:image" content="https://kingdown.dev/ui/faces/daily.jpg"',
+    'property="og:url" content="https://kingdown.dev/daily.html"', 'property="og:image" content="https://kingdown.dev/ui/faces-pixel/daily.jpg"',
+    'name="twitter:image" content="https://kingdown.dev/ui/faces-pixel/daily.jpg"',
     'property="og:title" content="King Down Daily: three new puzzles every day"', 'name="twitter:card" content="summary_large_image"',
     'rel="canonical" href="https://kingdown.dev/"',
   ]) expect(page).toContain(tag);
   let target = '';
   runInNewContext(forward(page), { URL, location: { href: 'https://preview.test/daily.html?via=group', replace: (url: string) => { target = url; } } });
   expect(target).toBe('https://preview.test/next.html?via=group&daily=1');
-  expect(picture.byteLength).toBeLessThan(300_000);
+  expect(picture.byteLength).toBeLessThan(260_000);
   expect(await sharp(picture).metadata()).toMatchObject({ format: 'jpeg', width: 1200, height: 630 });
+});
+
+it('asks a true question on the Daily picture, and gives no Daily away', () => {
+  // The board of public/ui/faces-pixel/daily.jpg: "Mate in one? Your Beast captures up to three in one turn."
+  const fen = '4K1k1/3RSppp/8/8/8/8/8/8 w - - 0 20', game = new Game(), context = game.context, start = context.fromFen(fen);
+  const mates = context.legalMoves(start).filter(move => {
+    const after = context.makeMove(start, move);
+    return context.inCheck(after) && !context.legalMoves(after).length;
+  });
+  expect(mates.map(move => context.toLan(start, move)).sort()).toEqual(['Se7xf7xg7', 'Se7xf7xg7xh7']);
+  const board = fen.split(' ')[0];
+  expect([...SEASON_1, ...ALL_PUZZLES].filter(p => p.fen.split(' ')[0] === board).map(p => p.id)).toEqual([]);
 });

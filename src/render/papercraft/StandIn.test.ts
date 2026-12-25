@@ -48,6 +48,7 @@ it('wakes the board when the sheet is decoded later than the first frame', async
   const { stills, smallFigures, wake } = await setup(() => new Promise<void>(resolve => { done = resolve; }));
   const rook = stills.standIn(still, 'R');
   expect(rook.frame(false)).toBeNull();
+  await vi.waitFor(() => expect(done).toBeDefined()); // the sheet has its own file
   done(); await smallFigures(); await Promise.resolve();
   expect(wake).toHaveBeenCalled();
   expect(rook.frame(false)!.frames[0].url).toBe('small:rook-b');
@@ -58,6 +59,33 @@ it('writes the letter of the piece when even the small sheet cannot be decoded',
   await smallFigures();
   expect(stills.standIn(still, 'R').frame(false)!.frames[0].url).toBe('letter:R:black');
   expect(words).toEqual(['R']);
+});
+
+it('writes the letters after a second when the line holds the file of the small sheet, and the figure takes their place', async () => {
+  vi.useFakeTimers();
+  try {
+    let come!: () => void; const file = new Promise<void>(resolve => { come = resolve; });
+    vi.doMock('./small-figures', async original => { await file; return original(); });
+    const { stills, smallFigures, wake } = await setup(() => Promise.resolve());
+    const rook = stills.standIn(still, 'R');
+    expect(rook.frame(false)).toBeNull();
+    const soon = smallFigures();
+    await vi.advanceTimersByTimeAsync(1000); await soon;
+    expect(wake).toHaveBeenCalled(); wake.mockClear();
+    expect(rook.frame(false)!.frames[0].url).toBe('letter:R:black');
+    come(); vi.useRealTimers();
+    await vi.waitFor(() => expect(wake).toHaveBeenCalled());
+    expect(rook.frame(false)!.frames[0].url).toBe('small:rook-b');
+  } finally { vi.useRealTimers(); vi.doUnmock('./small-figures'); }
+});
+
+it('asks again for a lost small sheet when the next card comes', async () => {
+  let tries = 0;
+  const { stills, smallFigures, wake } = await setup(() => tries++ ? Promise.resolve() : Promise.reject(new Error('lost')));
+  await smallFigures();
+  expect(stills.standIn(still, 'R').frame(false)!.frames[0].url).toBe('letter:R:black');
+  await vi.waitFor(() => expect(wake).toHaveBeenCalled());
+  expect(stills.standIn(still, 'R').frame(false)!.frames[0].url).toBe('small:rook-b');
 });
 
 it('never blurs a card that already holds a pose of its own', async () => {

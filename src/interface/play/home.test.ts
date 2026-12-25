@@ -2,8 +2,6 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { afterEach, expect, it, vi } from 'vitest';
 import { introDone, playDetail, resumeLabel } from './home';
-import { meetPiece, ruleTop } from './title/gate';
-import { A, G, L, M, O, P, S } from '../../rules/engine';
 import { text } from './texts';
 import { storedTrail } from '../learn/trail';
 import { openState, recordSolve } from '../../puzzles/daily';
@@ -35,21 +33,6 @@ it.each([true, false])('keeps the opening pose while the sky is ready but the ki
     for (const side of ['ivory', 'onyx']) expect(masks.get('--' + side + '-mask')).toContain('data:image/svg+xml');
     expect(reveal).toHaveBeenCalledWith('data-sky', '');
   } finally { vi.unstubAllGlobals(); }
-});
-
-it('introduces a piece from this game and prefers one that can act on turn one', () => {
-  expect(meetPiece([A, O, S])?.type).toBe(O);
-  expect(meetPiece([G, M, A])?.type).toBe(M);
-  expect(meetPiece([L, A])?.type).toBe(L);
-  for (const type of [O, M, L, A, S, G]) expect(meetPiece([type])).toMatchObject({ type, rule: expect.any(String) });
-  expect(meetPiece([])).toBeUndefined();
-  expect(meetPiece([P])).toBeUndefined();
-});
-
-it('keeps the welcome rule clear of the goal, all portraits and the turn buttons', () => {
-  expect(ruleTop(18, 344, 418, 509, 586)).toBe(380);
-  expect(ruleTop(18, 400, 424, 468, 516)).toBe(483);
-  expect(ruleTop(32, 400, 424, 502, 516)).toBeUndefined();
 });
 
 it('names the bot and shows the chosen powers and clock under Play, including the increment', () => {
@@ -85,14 +68,19 @@ it('keeps Daily Puzzles and Gauntlet in the utilities and the signed-in games in
   expect(source).not.toContain('home-guide-btn');
   expect(source).toContain('home-strip');
   expect(source).toContain('const newGame = button(text.newGame, {');
+  // The door to New game keeps its name; the match that Play starts is only in the description of Play.
+  expect(source).not.toContain('home-match');
+  expect(source).toContain("quick.setAttribute('aria-description', detail)");
   expect(source).not.toContain('home-summary');
   const menus = readFileSync(new URL('./menus.ts', import.meta.url), 'utf8');
   expect(menus).not.toMatch(/settings-learn|Field Guide/);
-  expect(source).toContain('modes.append(friend, dailyBtn, learn, guide, gauntletBtn)');
-  expect(source).toContain("button('Guide', { onPress: d.onGuide })");
-  expect(source).toContain("button('Learn', { onPress: () => d.onLearn(sealsEarned() === SEAL_COUNT) })");
+  // Learn is the one door to the exercises, the Guide and the film.
+  expect(source).toContain('modes.append(friend, dailyBtn, learn, gauntletBtn)');
+  expect(source).not.toContain("button('Guide'");
+  expect(source).not.toContain("button('Intro'");
+  expect(source).toContain("button('Learn', { onPress: () => d.onLearn() })");
   const fg = readFileSync(new URL('./field-guide/page.ts', import.meta.url), 'utf8');
-  expect(fg).toContain("const short = ['Pieces', 'Kings', 'Cards'];");
+  expect(fg).toContain("const short = ['Pieces', 'Kings', 'Cards', 'Match'];");
   expect(fg).not.toContain("'Start'");
 });
 
@@ -157,7 +145,7 @@ it('says the streak in words, asks to keep it before the set is done, and is sil
   const { dailyLine } = await import('../daily-puzzles/home-progress');
   expect(dailyLine(2, { ready: true })).toEqual({ streak: 'Keep your 2-day streak.', puzzles: 'Three new puzzles.' });
   expect(dailyLine(5, undefined)).toEqual({ streak: 'Keep your 5-day streak.', puzzles: '' });
-  expect(dailyLine(5, { label: 'Seal 2 of 3' })).toEqual({ streak: 'Keep your 5-day streak.', puzzles: '' });
+  expect(dailyLine(5, { label: '1/3' })).toEqual({ streak: 'Keep your 5-day streak.', puzzles: '' });
   expect(dailyLine(3, { until: 1 })).toEqual({ streak: '3-day streak.', puzzles: 'New Daily puzzles tomorrow.' });
   for (const streak of [0, 1]) {
     expect(dailyLine(streak, { ready: true })).toEqual({ streak: '', puzzles: 'Three new puzzles are ready.' });
@@ -179,7 +167,7 @@ it('shows the Daily tick and partial seal for their local date only', async () =
   vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'kingdown.dailyPuzzles.v1' ? JSON.stringify(run) : null });
   expect(await storedDailyProgress(date)).toBeUndefined();
   run = recordSolve(run, date);
-  expect(await storedDailyProgress(date)).toEqual({ label: 'Seal 2 of 3' });
+  expect(await storedDailyProgress(date)).toEqual({ label: '1/3' });
   expect(await storedDailyProgress(midnight)).toEqual({ ready: true });
   run = recordSolve(recordSolve(run, date), date);
   expect(await storedDailyProgress(date)).toEqual({ until: midnight.getTime() });
@@ -195,7 +183,7 @@ it.each([false, true])('keeps the Daily progress on Home if the device refuses w
   const history = dailyHistory();
   const first = recordSolve(history.open(date), date);
   history.save(first);
-  expect(await storedDailyProgress(date)).toEqual({ label: 'Seal 2 of 3' });
+  expect(await storedDailyProgress(date)).toEqual({ label: '1/3' });
   history.save(recordSolve(recordSolve(first, date), date));
   expect(await storedDailyProgress(date)).toEqual({ until: midnight.getTime() });
   expect(await storedDailyProgress(midnight)).toEqual({ ready: true });

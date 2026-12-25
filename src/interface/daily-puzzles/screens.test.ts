@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { findModelNames as findNames } from '../../../tools/lib/model-names.mjs';
 import { firstState, recordMiss, recordSolve, setPuzzles, type DailyPuzzleState } from '../../puzzles/daily';
 import { DAILY_SETS } from '../../puzzles/daily-sets';
-import { WRONG_MOVE, isPuzzleLink, puzzlePrompt } from './controller';
+import { isPuzzleLink, puzzlePrompt } from './controller';
 import { puzzleChronicleView, puzzleStartView, sealName, sealNodes } from './screens';
 import { cardLink, drawDailyShareCard, dailyShareFilename } from './share';
 import type { CardContext } from '../play/result-share';
@@ -26,7 +26,7 @@ describe('the Daily Puzzles seams of main.ts', () => {
     expect(main).not.toMatch(/^import[^\n]*from '\.\.\/daily-puzzles\//m);
     expect(main).not.toMatch(/^import[^\n]*from '\.\.\/\.\.\/puzzles/m);
     expect(main).toMatch(/const daily = route\.practice === 'daily' \|\| puzzleLink\(\)/);
-    expect(main).toMatch(/if \(daily\) void import\('\.\.\/daily-puzzles\/controller'\)/);
+    expect(main).toMatch(/if \(daily\) void loadPage\('daily', \(\) => import\('\.\.\/daily-puzzles\/controller'\), free\)/);
     expect(main).toMatch(/if \(!mountLinkedPuzzle\(shell\.route\) && gauntletLink\(\)\) void import\('\.\.\/gauntlet\/controller'\)/);
     expect(main).toMatch(/q\.get\('daily'\) === '1' \|\| q\.get\('puzzles'\) === '1'/);
   });
@@ -51,10 +51,11 @@ describe('the screens', () => {
   });
   it('the Start folio offers Begin, then Resume at the puzzle in play', () => {
     const fresh = puzzleStartView({ state: firstState(), puzzles: setPuzzles(1) });
-    expect(fresh).toMatchObject({ heading: 'Daily Puzzles', tag: 'Set 1', action: 'Start' });
+    expect(fresh).toMatchObject({ heading: 'Daily Puzzles', action: 'Start' });
     expect(fresh.stops.map(stop => stop.seal)).toEqual(['Seal I · Warm-up', 'Seal II · Tactic', 'Seal III · Crown']);
     expect(fresh.stops).toHaveLength(3);
-    expect(fresh.guidance).toMatch(/^A wrong move costs a heart.*keep trying at zero hearts/);
+    expect(fresh.guidance).toBe('A wrong move costs a heart.');
+    expect(puzzleStartView({ state: { ...firstState(), heartsLeft: 0 }, puzzles: setPuzzles(1) }).guidance).toBe('No hearts left? You can still try.');
     const later = puzzleStartView({ state: recordSolve(firstState(), day), puzzles: setPuzzles(1) });
     expect(later.action).toBe('Continue · Puzzle 2');
     expect(later.guidance).toBe(fresh.guidance);
@@ -68,7 +69,7 @@ describe('the screens', () => {
     expect(view.streak).toBe('1-day streak');
   });
   it('every word a player sees: owner vocabulary, no parked word, no model name', () => {
-    const texts = [WRONG_MOVE, ...DAILY_SETS.flatMap((_, i) => setPuzzles(i + 1).flatMap(p => [puzzlePrompt(p), p.explanation])),
+    const texts = [...DAILY_SETS.flatMap((_, i) => setPuzzles(i + 1).flatMap(p => [puzzlePrompt(p), p.explanation])),
       JSON.stringify(puzzleStartView({ state: firstState(), puzzles: setPuzzles(1) })), JSON.stringify(puzzleChronicleView(complete([0, 0, 0])))];
     for (const text of texts) {
       expect(findModelNames(text), text).toEqual([]);

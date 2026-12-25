@@ -28,3 +28,11 @@ export const VOICE_LINES: Readonly<Record<string, Readonly<Partial<Record<VoiceM
   'king-earth': { tap: 4, poke: 3, move: 3, take: 2, check: 2, win: 1, lose: 1 },
   'king-spirit': { tap: 4, poke: 3, move: 3, take: 2, check: 2, win: 1, lose: 1 },
 };
+/**
+ * Clips that are clearly louder or softer than the others, in dB. The files are levelled by their energy; this is by loudness (ITU BS.1770).
+ * A very short word cannot reach the loudness of a sentence, so it gets only a part of the difference.
+ */
+export const TRIM: Readonly<Record<string, number>> = {
+  'guard-tap-2': 3.5, 'archer-take-2': 3.5, 'archer-take-3': 2, 'guard-move-2': 2.5, 'guard-fall-1': 2.5, 'guard-move-1': 2, 'king-earth-win-1': 1.5, 'king-earth-take-2': 1.5,
+  'knight-take-1': -2.2, 'bishop-take-2': -2.8, 'rook-take-2': -2.8, 'rook-tap-2': -3, 'king-sky-poke-2': -2, 'king-sky-take-1': -2, 'king-sky-check-1': -1.8, 'beast-tap-1': -1.8,
+};

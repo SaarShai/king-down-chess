@@ -209,17 +209,16 @@ try {
   note('desktop battle 1: a real move and reply, two Settings changes, 0 bytes written to kingdown.save and the 4 other game keys');
 
   // Reload in the battle: Resume Run gives the same moves and the same board.
-  const before = { state: await runState(page), board: await boardLabels(page), history: await page.locator('.play-history-toggle').getAttribute('aria-label') };
+  const before = { state: await runState(page), board: await boardLabels(page) };
   await page.reload();
   await page.getByRole('button', { name: 'Resume Run', exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Begin Daily', exact: true }).count(), 0, 'a Daily with a saved run has no Begin');
   await page.getByRole('button', { name: 'Resume Run', exact: true }).click();
   await gameReady(page);
-  const after = { state: await runState(page), board: await boardLabels(page), history: await page.locator('.play-history-toggle').getAttribute('aria-label') };
+  const after = { state: await runState(page), board: await boardLabels(page) };
   assert.deepEqual(after.state.activeMoves, before.state.activeMoves, 'the moves come back');
   assert.deepEqual(after.board, before.board, 'the 64 squares come back');
-  assert.equal(after.history, before.history, 'the history comes back');
-  note(`reload: Resume Run (no Begin Daily) restores ${before.state.activeMoves.length} moves (${before.state.activeMoves.join(' ')}), all 64 squares and the history line`);
+  note(`reload: Resume Run (no Begin Daily) restores ${before.state.activeMoves.length} moves (${before.state.activeMoves.join(' ')}) and all 64 squares`);
 
   // Battles 1 to 4 end by the QA hook; each opens the draft, a spoil starts the next battle.
   for (let battle = 1; battle <= 5; battle++) {

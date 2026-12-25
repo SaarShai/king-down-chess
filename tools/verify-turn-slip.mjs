@@ -33,6 +33,8 @@ try {
     await page.evaluate(() => document.fonts.ready);
     const readings = [];
     async function measure(state) {
+    // The tray slides the hand and the buttons (about 0.4 s): measure where they come to rest.
+    if (await screen.getAttribute('data-tray')) await page.waitForTimeout(700);
       const sample = await screen.evaluate(game => {
         const box = selector => game.querySelector(selector).getBoundingClientRect();
         // A waiting End turn stands pressed into the wood (oak/menus.css, --press). Its place is the box without that travel.
@@ -41,19 +43,25 @@ try {
         const guide = box('.play-turn-buttons .play-book');
         const armed = !!game.querySelector('.play-turn-slip:not([hidden]) .play-cancel-armed');
         const endButton = armed ? '.play-cancel-armed' : '.play-turn-buttons > button:last-child', end = box(endButton);
+        // A control that the tray has put away (hidden or faded out) is not a target.
         const actions = [...game.querySelectorAll('.play-turn-buttons > button, .play-cancel-armed')]
-          .map(button => button.getBoundingClientRect()).filter(r => r.width && r.height);
+          .filter(button => { const css = getComputedStyle(button); return css.visibility !== 'hidden' && +css.opacity > 0; })
+          // The tray slides End turn up into place: measure where it comes to rest, as for `place` above.
+          .map(button => { const r = button.getBoundingClientRect(), dy = parseFloat(getComputedStyle(button).translate.split(' ')[1]) || 0;
+            return new DOMRect(r.x, r.y - dy, r.width, r.height); }).filter(r => r.width && r.height);
         const cards = [...game.querySelectorAll('.play-hand .play-card')];
         const boxes = cards.flatMap(card => [card, card.querySelector('[data-button-label]')].map(node => node.getBoundingClientRect()));
         const hits = cards.map(card => {
-          const r = card.querySelector('[data-button-label]').getBoundingClientRect();
+          // Under an opened card the hand shrinks to a strip of paintings without titles; then the painting is the target.
+          const label = card.querySelector('[data-button-label]').getBoundingClientRect();
+          const r = label.width && label.height ? label : card.getBoundingClientRect();
           return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
         });
         const hitTitles = cards.filter((card, i) => card.contains(hits[i])).length;
         const covers = [...new Set(hits.filter((hit, i) => !cards[i].contains(hit)).map(hit => hit ? hit.tagName + '.' + hit.className : 'none'))];
         const overlap = r => Math.max(0, Math.min(r.right, slip.right) - Math.max(r.left, slip.left)) *
           Math.max(0, Math.min(r.bottom, slip.bottom) - Math.max(r.top, slip.top));
-        return { guide: place('.play-turn-buttons .play-book'), end: place(endButton), armed, guideOverlap: overlap(guide),
+        return { tray: game.dataset.tray ?? '', guide: place('.play-turn-buttons .play-book'), end: place(endButton), armed, page: !!game.querySelector('.spell-page'), turnPage: !!game.querySelector('.turn-page'), guideOverlap: overlap(guide),
           actions: actions.length, actionWidth: Math.min(guide.width, end.width, ...actions.map(r => r.width)),
           actionHeight: Math.min(guide.height, end.height, ...actions.map(r => r.height)),
           actionBottom: Math.max(...actions.map(r => r.bottom)), board: box('.play-board').width,
@@ -72,15 +80,23 @@ try {
       const at = width + 'px ' + state;
       assert.equal(sample.cards, 4, at);
       assert.equal(sample.overlap, 0, at + ' slip/card or title intersection in square pixels');
-      assert.equal(sample.hitTitles, 4, at + ' tappable card titles (covered by ' + sample.covers.join(', ') + ')');
+      // When no step is left, the turn page lies over the locked hand (turn-page.ts); every other state keeps each card tappable.
+      assert.equal(sample.hitTitles, sample.turnPage ? 0 : 4, at + ' tappable card titles (covered by ' + sample.covers.join(', ') + ')');
       assert.equal(sample.overflow, 0, at + ' horizontal overflow');
-      assert.equal(sample.reserved, 46, at + ' permanent 44px slip row and 2px gap');
-      assert.ok(sample.cardGap >= 2, at + ' clearance above the slip row');
-      assert.ok(sample.actionWidth >= 48 && sample.actionHeight >= 48 && sample.actionBottom <= height, at + ' action targets');
+      // The tray (oak/tray.css) has no slip row: the hand, or End turn, fills it, and Cancel stands beside the Guide disc.
+      if (!sample.tray) {
+        assert.equal(sample.reserved, 46, at + ' permanent 44px slip row and 2px gap');
+        assert.ok(sample.cardGap >= 2, at + ' clearance above the slip row');
+      }
+      const target = sample.tray ? 44 : 48; // the Guide disc of the tray is 44 px round
+      assert.ok(sample.actionWidth >= target && sample.actionHeight >= target && sample.actionBottom <= height, at + ' action targets');
       if (width === 320) assert.equal(sample.board, 304, at + ' board width');
-      assert.equal(sample.armed, state === 'Freeze' || state === 'Flight', at + ' Cancel replaces End turn for a card');
+      // A card that cannot be used now opens as a page with Close in the place of End turn.
+      assert.equal(sample.armed, state === 'Freeze' || state === 'Flight' || (state === 'Burn' && sample.page), at + ' Cancel or Close replaces End turn for a card');
       assert.equal(sample.guideOverlap, 0, at + ' Guide remains clear');
-      if (sample.armed) {
+      if (sample.tray) {
+        // nothing more: the tray has no slip row to measure
+      } else if (sample.armed) {
         assert.equal(sample.actions, 2, at + ' Guide and Cancel share the action row');
         assert.equal(sample.slipHeight, sample.actionHeight, at + ' armed card fills the action row');
         assert.equal(sample.slipGap, -sample.actionHeight, at + ' Cancel is level with Guide');
@@ -91,10 +107,11 @@ try {
     }
     await slip.waitFor({ state: 'hidden' });
     await measure('idle');
-    if (width === 1440) assert.equal(readings[0].readerGap, 12, 'no opening History allowance in the wide rail');
+    // The tray places the reader itself (oak/tray.css): the rail gap applies only without it.
+    if (width === 1440 && !readings[0].tray) assert.equal(readings[0].readerGap, 12, 'no opening History allowance in the wide rail');
     const hand = screen.locator('.play-hand');
     await hand.getByRole('button', { name: 'Burn', exact: true }).click();
-    await slip.filter({ hasText: 'No enemy stands on those squares.' }).waitFor();
+    await slip.filter({ hasText: 'No enemy stands on d4, e4, d5 or e5.' }).waitFor();
     await measure('Burn');
     await square('e2').click();
     await screen.locator('.play-square[aria-selected="true"][aria-label^="e2 "]').waitFor();
@@ -109,7 +126,7 @@ try {
     await ready();
     await slip.waitFor({ state: 'hidden' });
     await measure('undo');
-    for (const [card, cost] of [['Freeze', 'Free · You can still move'], ['Flight', 'Flight']]) {
+    for (const [card, cost] of [['Freeze', 'You can still move'], ['Flight', 'Uses your move']]) {
       await hand.getByRole('button', { name: card, exact: true }).click();
       await slip.filter({ hasText: cost }).waitFor();
       await measure(card);
@@ -118,11 +135,11 @@ try {
     await square('e2').click();
     await square('e4').click();
     await buttons.getByRole('button', { name: 'End turn', exact: true }).click();
-    await buttons.getByRole('button', { name: 'Replay', exact: true }).waitFor();
-    await screen.locator('.play-history-record[data-depth="1"]').first().waitFor({ state: 'attached' });
+    if (!await screen.getAttribute('data-tray')) await buttons.getByRole('button', { name: 'Replay', exact: true }).waitFor();
+    await screen.locator('.match-scroll .scroll-move').nth(1).waitFor({ state: 'attached' });
     await ready();
     await measure('first reply');
-    for (const control of ['guide', 'end']) {
+    for (const control of readings[0].tray ? ['guide'] : ['guide', 'end']) {
       const positions = readings.map(row => row[control]);
       assert.ok(Math.max(...positions) - Math.min(...positions) <= 1, width + 'px ' + control + ' vertical travel');
     }

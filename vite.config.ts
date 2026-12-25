@@ -1,5 +1,7 @@
 import { browserTests } from './tools/lib/test-tiers.mjs';
 import { sourceErrorForms } from './tools/lib/error-forms.mjs';
+import { netPack } from './tools/lib/net-pack.ts';
+import { pixelSheet } from './tools/lib/pixel-sheet.ts';
 import { isCharacterRuntimePublic, isCharacterRuntimeStartup } from './tools/lib/character-runtime-public.mjs';
 import { privateRuntimeData, validateManifest, validateRuntimeImage } from './tools/lib/character-runtime-guard.mjs';
 import { splitManifest, writeRuntimeParts } from './tools/lib/character-runtime-split.mjs';
@@ -27,7 +29,7 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
 // Account and clip code is outside the local game. Other secondary features can cache on first use.
 const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portrait-idle)\.ts$/;
 // The old title keeps its still kings when their motion is not cached (src/ui/title.ts).
-const firstUse = /\/src\/(?:(?:interface\/crown\/(?:fall|preview|quiet|court|replay)|interface\/finish\/run|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:finale|hop)|field-guide\/page|rival\/(?:seat|deal|opening)|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/(?:crowd|voices|music|pixel\/cast\/flat)|render\/papercraft\/(?:Footprints|Landscape|PixelCast|ReadyPose|decree\/Stage))\.ts|render\/papercraft\/lib\/paper-post\.js|render\/painted\/title-kings\.mjs)$/;
+const firstUse = /\/src\/(?:(?:interface\/painted-board|interface\/crown\/(?:fall|preview|quiet|court|replay)|interface\/finish\/run|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:finale|hop)|field-guide\/page|rival\/(?:seat|deal|opening)|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/(?:crowd|voices|music|pixel\/cast\/flat)|render\/papercraft\/(?:Footprints|Landscape|PixelCast|ReadyPose|decree\/Stage))\.ts|render\/papercraft\/lib\/paper-post\.js|render\/painted\/title-kings\.mjs)$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 // /index.html uses these textures. Painted on the current page uses stone-refined-light.
 // Match sources because the small board and the old full board share a filename.
@@ -40,16 +42,21 @@ const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|(?:foley|crowd|cast|music)\
 const launchPublic = /^(?:ui\/(?:(?:pixel|pixel-art|marks)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
 // The art that only Paper and Painted show on this page: the painted card faces and the Painted board skin. A page that
 // shows one of them asks the worker for it (public/sw.js, STYLE_FILES); Pixel, the first look, never shows it.
-const paintedOwn = /^(?:ui\/card-faces\/[\w-]+\.webp|interface\/stone-refined-light\.webp)$/;
+const paintedOwn = /^(?:ui\/card-faces\/[\w-]+\.webp|ui\/stone-board\.webp|interface\/(?:stone-refined-light|dusk|dusk-phone|pass-small)\.webp)$/;
+// The oak and iron of the painted interface: the Pixel look has its own drawn parts (interface/pixel/parts).
+const oakArt = (file: OutputBundle[string] | undefined) => file?.type === 'asset' && !!file.originalFileNames?.some(path => path.includes('src/interface/play/oak/'));
 // Old custom-piece saves still load their figures from ui/workshop. They use the runtime cache.
 const excludedPublic = /^(?:review\/king-down-demo\.mp4|interface\/(?:home-hero-[\w-]+|computer-king-[123]-(?:192|384))\.webp)$/;
 
-/** Keep the local game playable from a fresh install. Cache secondary art and feature code on first use. */
+/** Keep the local game playable from a fresh install. Cache secondary art and feature code on first use. The old page (index.html)
+ *  is not a part of the install: offline, its address opens the game (public/sw.js), and `old` is its code, which the worker keeps
+ *  after a visit. `painted` is the code of the Painted look,
+ *  which the worker keeps when a page shows that look. */
 export function offlineCacheFiles(bundle: OutputBundle, root: string, files: string[]) {
-  const local = new Set(['src/main.ts', 'src/entry.ts', 'index.html', 'next.html', 'src/interface/entry.ts', 'src/ai/worker.ts'].map(file => resolve(root, file).replaceAll('\\', '/')));
+  const game = ['next.html', 'src/interface/entry.ts', 'src/ai/worker.ts'], oldPage = ['src/main.ts', 'src/entry.ts', 'index.html'];
   const emitted = new Set(files);
-  const graph = (install: boolean) => {
-    const selected = new Set<string>();
+  const graph = (install: boolean, roots: string[]) => {
+    const selected = new Set<string>(), local = new Set(roots.map(file => resolve(root, file).replaceAll('\\', '/')));
     const visit = (name: string, dynamic = false) => {
       if (selected.has(name) || name.endsWith('.map') || /^assets\/(?:tap|slam)-[\w-]+\.webp$/.test(name)) return;
       const file = bundle[name];
@@ -72,13 +79,16 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
     }
     return selected;
   };
-  const runtime = graph(false), install = graph(true);
+  const runtime = graph(false, [...game, ...oldPage]), install = graph(true, game), painted = graph(true, ['src/interface/painted-board.ts']), old = graph(true, oldPage);
   const shell = ['./', 'index.html', 'next.html'];
   const home = (file: string) => file === 'browser-support.js' || file === 'interface/dusk.webp' || file === 'interface/dusk-phone.webp' || file === 'interface/title.svg' || file === 'interface/pass-small.webp' || launchArt.test(file);
   return {
     allowlist: [...shell, ...files.filter(file => !excludedPublic.test(file)
       && (file === 'interface/pass.webp' || runtime.has(file) || home(file) || publicArt.test(file) || isCharacterRuntimeStartup(file))).sort()],
-    precache: [...shell, ...files.filter(file => !paintedOwn.test(file) && (install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp') || launchPublic.test(file))).sort()],
+    // './' is next.html: one copy answers both addresses.
+    precache: ['./', ...files.filter(file => !paintedOwn.test(file) && !oakArt(bundle[file]) && (install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp') || launchPublic.test(file))).sort()],
+    painted: [...painted].filter(file => !install.has(file)).sort(),
+    old: [...old].filter(file => !install.has(file)).sort(),
   };
 }
 
@@ -153,15 +163,15 @@ function offlineBuild(): Plugin {
       const template = readFileSync(join(publicDir, 'sw.js'), 'utf8');
       const hash = createHash('sha256').update(template); // a change to the worker itself is a new version too
       for (const f of files.filter(file => !file.startsWith('character-runtime/') || isCharacterRuntimeStartup(file) || file === 'character-runtime/manifest.json')) hash.update(f).update(readFileSync(join(outDir, f)));
-      const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
-      if (!precache.every(file => allowlist.includes(file))) throw new Error('Offline file is not public');
+      const { allowlist, precache, painted, old } = offlineCacheFiles(bundle, root, files);
+      if (![...precache, ...painted, ...old].every(file => allowlist.includes(file))) throw new Error('Offline file is not public');
       const installBytes = precache.reduce((bytes, file) => bytes + statSync(join(outDir, file === './' ? 'next.html' : file)).size, 0);
       if (installBytes >= 5_000_000) throw new Error(`Offline install is ${installBytes} bytes (limit: 5 MB)`);
       let sw = template;
-      for (const [marker, value] of [["const VERSION = 'dev';", `const VERSION = '${hash.digest('hex').slice(0, 12)}';`], ['const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify(allowlist)};`], ['const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(precache)};`]]) {
+      for (const [marker, value] of [["const VERSION = 'dev';", `const VERSION = '${hash.digest('hex').slice(0, 12)}';`], ['const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify(allowlist)};`], ['const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(precache)};`], ['const PAINTED_CODE = [];', `const PAINTED_CODE = ${JSON.stringify(painted)};`], ['const OLD_PAGE = [];', `const OLD_PAGE = ${JSON.stringify(old)};`]]) {
         if (sw.split(marker).length !== 2) throw new Error(`sw.js template marker missing or repeated: ${marker}`);
         sw = sw.replace(marker, value);
-        if (sw.includes(marker)) throw new Error(`sw.js template marker remains: ${marker}`);
+        if (value !== marker && sw.includes(marker)) throw new Error(`sw.js template marker remains: ${marker}`);
       }
       writeFileSync(join(outDir, 'sw.js'), sw);
     },
@@ -265,7 +275,8 @@ export default defineConfig(({ command }) => {
   // A source such as name.worker.ts needs a single extension in the offline file list.
   worker: { format: 'es', rolldownOptions: { output: { entryFileNames: chunk => 'assets/' + chunk.name.replaceAll('.', '-') + '-[hash].js' } } },
   // The old screens and the new interface. The fixture page and the painted moments demo are test pages.
-  build: { copyPublicDir: false, target: buildTarget,
+  // The letters and the large kings of the pixel interface stay files: a page then loads only those that it shows.
+  build: { copyPublicDir: false, target: buildTarget, assetsInlineLimit: file => /\/interface\/pixel\/(?:fonts\/|art\/(?:hero|versus)-)/.test(file) ? false : undefined,
     rollupOptions: { output: { manualChunks(id) {
       // Keep a single extension on the shared Three.js chunk when the preview lens splits out.
       if (id.endsWith('/three/build/three.core.js')) return 'three-core';
@@ -274,7 +285,7 @@ export default defineConfig(({ command }) => {
       if (/\/src\/(?:turn|screen\/save|account\/(?:local|sync)|ai\/skill)\.ts$/.test(id)) return 'local-state';
     } }, input: { index: fileURLToPath(new URL('./index.html', import.meta.url)), next: fileURLToPath(new URL('./next.html', import.meta.url)), ...(process.env.KINGDOWN_TEST_PAGES === '1' ? { people: fileURLToPath(new URL('./people.html', import.meta.url)), moments: fileURLToPath(new URL('./moments.html', import.meta.url)), 'play-scenes': fileURLToPath(new URL('./play-scenes.html', import.meta.url)) } : {}) } } },
   css: { postcss: { plugins: [sharedSeatSelectors()] } },
-  plugins: [interfaceLayers(), sharedWorkerFiles(), { name: 'field-guide',
+  plugins: [interfaceLayers(), sharedWorkerFiles(), pixelSheet(), netPack(), { name: 'field-guide',
     resolveId(id) { if (id === 'virtual:field-guide') return '\0field-guide'; },
     async load(id) {
       if (id !== '\0field-guide') return;

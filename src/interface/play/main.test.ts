@@ -8,14 +8,37 @@ import { DEFAULT_RULES, POWERS_BALANCED } from '../../rules/rules';
 import { PRESETS, designCode, fromPreset } from '../../workshop/model';
 import * as reasons from './help/reasons';
 import { armKey, DraftTurn, isDirect } from './turn';
-import { hasPowerReply, replyCheck } from './reply-effect';
+import { hasPowerReply, replyCheck, replyEffect, rivalTurn } from './reply-effect';
 import { mercyCheck, mercyLimit } from './power-refusal';
 import { checkLines, cardCondition, cardLine, readingText, text } from './texts';
+import { newsLine } from './rival/draft';
 import { ObsoleteAction } from '../people/server';
 
 const file = new URL('./main.ts', import.meta.url);
 const source = readFileSync(file, 'utf8');
 const declarations = parseSync(file.pathname, source).program.body;
+
+it.each([
+  { state: 'Your turn', news: undefined, title: 'Checkmate their king to win.' },
+  { state: 'Your turn.', news: undefined, title: 'Checkmate their king to win.' },
+  { state: 'Your turn', news: 'powers', title: 'New: your King has Mercy.' },
+  { state: 'Move or play a card', news: 'cards', title: 'New: you both have these cards.' },
+  { state: 'Move or play a card', news: undefined, title: '' },
+  { state: 'Protect your King', news: undefined, title: '' },
+])('opens a match with its first words with %j', ({ state, news, title }) => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Spirit', power: 'Mercy' }, null] });
+  const scope = {
+    scroll: { looking: false }, game, draft: new DraftTurn(game), player: 0, form: 'tall', shown: null, thinking: false, onlineActive: false,
+    ended: false, arrangement: null, writer: { warning: '' }, quietLine: () => undefined, notice: '', boardNotice: '',
+    selected: null, inspected: null, gauntletActive: false, gauntletRun: null, gauntletPrompt: null, puzzleCardRule: '',
+    trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: { layout: 'portrait' } },
+    armedResource: () => null, saveBlocked: () => false, turnState: () => state, rivalName: () => 'Shadow King',
+    controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
+    checkLines, hasPowerReply, fresh: () => true, battleAt: () => undefined, matchIsNew: news, newsLine, armyNews: false, FIRST_DEAL: '', text,
+  };
+  bind(['readerModel'], scope);
+  expect((scope as typeof scope & { readerModel(): { title: string } }).readerModel().title).toBe(title);
+});
 
 it('wires Home actions to Bot setup, Learn and the saved Gauntlet', () => {
   expect(source).toMatch(/onNewGame: source => openNewGame\(source, \{ opponent: 'computer' \}\)/);
@@ -64,14 +87,14 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   const passive = { name: 'Mercy', key: null, side: 0, card: null, subject: { kind: 'power', id: 'Mercy' }, control: control(), short: 'King moves one or two squares.' };
   const draft = { armed: 'control' as string | null, arm() { this.armed = null; }, position: { board: [] } };
   const scope = {
-    draft, colorOf, isDirect, armedResource: () => draft.armed ? card : null, player: 0, cpu: () => 1, shown: card,
+    scroll: undefined, draft, colorOf, isDirect, armedResource: () => draft.armed ? card : null, player: 0, cpu: () => 1, shown: card,
     selected: 12, inspected: 12, reading: 'normal', notice: '', gameHelp: null, arrangement: null, thinking: false,
     ended: false, saveBlocked: () => false, quietLine: () => undefined, onlineActive: false, gauntletActive: false, trySpotlight: null, rivalName: () => 'Shadow King', form: 'compact', choice: [], playingAction: null,
     checkLines: () => ({ mine: false, lines: [] }), game: { context: {}, rules: {} }, controls: { help: { textContent: '' }, setSlip: vi.fn() },
-    armedCost: () => '', armedStep: () => 'Choose a target.', fault: null,
+    armedCost: () => '', armedStep: () => 'Choose a target.', whereLine: () => '', fault: null,
     skipBoard: noop, clearChoice: noop, update: noop, cue: noop, announce: vi.fn(), readingText, text, turnState: () => '',
-    line: (_kind: string, words: string) => words, refusalReason: () => null, lockedLine: () => null, writer: { warning: '' },
-    cancelLine: () => 'You cancel the card.',
+    line: (_kind: string, words: string) => words, refusalReason: () => null, lockedLine: () => null, stagedLine: () => undefined, writer: { warning: '' },
+    cancelLine: () => 'You cancel the card.', focusOrBoard: (target: { focus(): void }) => target.focus(),
     button: (label: string, { onPress }: { onPress(): void }) => ({ label, onPress, setAttribute: vi.fn(), classList: { add: noop } }),
     subjectModel: (model: { headTools: unknown[] }, _subject: unknown, _side: number, action: unknown) => {
       model.headTools = [action]; return { short: { textContent: passive.short } };
@@ -88,7 +111,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
   expect([page.selected, page.inspected, draft.armed]).toEqual([12, 12, 'control']);
   const { title, primary } = page.readerModel();
   expect(title).toBe('Control armed');
-  expect(primary).toContain('Mercy · King moves one or two squares.');
+  expect(primary).toContain('Mercy: King moves one or two squares.');
   page.updateTurnSlip();
   const [entry, detail, cancel] = page.controls.setSlip.mock.lastCall!;
   expect([entry, detail]).toEqual(['Control', 'Choose a target.']);
@@ -104,12 +127,14 @@ it('explains a locked card above the hand, its condition once below, and keeps i
   const draft = new DraftTurn(game), short = cardLine('Burn');
   const shown = { name: 'Burn', key: 'burn', card: 0, side: 0, subject: { kind: 'card', id: 'Burn' } };
   const scope = {
-    draft, game, player: 0, shown, thinking: false, onlineActive: false, ended: false, fault: null, arrangement: null,
+    scroll: undefined, draft, game, player: 0, shown, thinking: false, onlineActive: false, ended: false, fault: null, arrangement: null,
     writer: { warning: '' }, quietLine: () => undefined,
-    selected: null, inspected: null, gauntletActive: false, trySpotlight: null, choice: [], playingAction: null, notice: cardCondition(draft, 'Burn'),
+    selected: null, inspected: null, gauntletActive: false, trySpotlight: null, choice: [], playingAction: null, notice: cardCondition(draft, 'Burn'), boardNotice: '',
     armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
     checkLines: () => ({ mine: false, lines: [] }), controls: { help: { textContent: '' }, setSlip: vi.fn() },
     line: (_kind: string, words: string) => words, closeX: vi.fn(), subjectModel: () => ({ short }), gameWords: (s: string) => s,
+    // The reader path, as on a short landscape screen where the card does not open across the hand.
+    lockedPage: () => false,
   };
   bind(['readerModel', 'updateTurnSlip', 'resourceLocked'], scope);
   const page = scope as typeof scope & {
@@ -120,14 +145,15 @@ it('explains a locked card above the hand, its condition once below, and keeps i
   const { primary, secondary } = page.readerModel();
   expect(primary[0] ?? secondary[0]).toBe(short);
   page.updateTurnSlip();
-  expect(scope.controls.setSlip).toHaveBeenCalledWith('Burn', 'No enemy stands on those squares.', undefined);
+  // The reader names the card; the slip gives only the reason.
+  expect(scope.controls.setSlip).toHaveBeenCalledWith('No enemy stands on d4, e4, d5 or e5.', '', undefined);
   expect(page.resourceLocked(shown, false)).toBe(true);
   page.thinking = true;
   expect(page.resourceLocked(shown, false)).toBe(true);
   page.thinking = false;
   game.load(game.context.fromFen('7k/6pp/8/8/3p4/8/5PPP/3R2K1 w - - 0 9'));
   expect(page.resourceLocked(shown, false)).toBe(true);
-  expect(cardCondition(draft, 'Burn')).toBe('Burn adds no legal capture there.');
+  expect(cardCondition(draft, 'Burn')).toBe('Burn adds no capture now.');
   game.load(game.context.fromFen('7k/6pp/8/8/3p4/8/5PPP/R5K1 w - - 0 9'));
   expect(page.resourceLocked(shown, false)).toBe(false);
 });
@@ -163,7 +189,7 @@ it('keeps the chosen piece when a card or a power opens, and drops it only when 
   const scope = {
     draft, player: 0, cpu: () => 1, selected: rook as number | null, inspected: rook as number | null, shown: null, reading: 'normal', notice: '', gameHelp: null, arrangement: null, ended: false,
     thinking: false, fault: null, resources: [], game, colorOf, isDirect, text, readingText, opponentLines: {}, saveBlocked: () => false, armedResource: () => null, refusalReason: () => null,
-    lockedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', cancelLine: () => '',
+    lockedLine: noop, stagedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', whereLine: () => '', cancelLine: () => '',
     skipBoard: noop, clearChoice: noop, update: noop, announce: noop, cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop,
   };
   bind(['pressResource', 'keepChosen'], scope);
@@ -208,7 +234,7 @@ it('pins the solver and the current Daily goal in the seal strip when a round op
   };
   bind(['playDailyPuzzle', 'studyGoal'], scope);
   const play = (scope as typeof scope & { playDailyPuzzle(round: unknown): void }).playDailyPuzzle;
-  for (const [side, prompt, expected] of [[1, 'Force mate within one turn.', 'Black · Checkmate in 1'], [0, 'Now mate in 2.', 'White · Checkmate in 2']] as const) {
+  for (const [side, prompt, expected] of [[1, 'Force mate within one turn.', 'Black: Checkmate in 1'], [0, 'Now mate in 2.', 'White: Checkmate in 2']] as const) {
     const round = { game: { pos: { turn: side, halfmove: side ? 0 : 99 } }, prompt };
     if (parts[0]) parts[0].style.minHeight = '70px';
     play(round);
@@ -300,7 +326,7 @@ it('keeps the dusk theme with each board style and a renderer fallback', () => {
     document: { documentElement: root, querySelector: (selector: string) => selector === 'meta[name="theme-color"]' ? meta : null, querySelectorAll: () => [figure] },
     storeBoardStyle: vi.fn(), boardOverride: () => null, hasWebGL2: () => true,
     shownBoardStyle: (_query: string, choice: string) => choice, setPixelArt: vi.fn(), warmStyle: vi.fn(), codeLoad: undefined, paperLoad: 0, boardStyle: 'paper',
-    paperSkinHandle: {}, paperSkin: { dispose: vi.fn() }, skinReady: vi.fn(), PAPER_FAILED_KEY: 'paper-failed',
+    paperSkinHandle: {}, paperSkin: { dispose: vi.fn() }, skinReady: vi.fn(), wearPixel: vi.fn(), PAPER_FAILED_KEY: 'paper-failed',
     sessionStorage: { setItem: vi.fn(), removeItem: vi.fn() },
   };
   bind(['setPageSkin', 'applyBoardStyle', 'rememberBoardStyle', 'setBoardStyle', 'boardEngineFailed'], scope);
@@ -315,6 +341,7 @@ it('keeps the dusk theme with each board style and a renderer fallback', () => {
   expect([root.dataset.skin, meta.content]).toEqual([undefined, '#071c22']);
   expect(page.storeBoardStyle.mock.calls).toEqual([['classic'], ['paper']]);
   expect(page.warmStyle).toHaveBeenCalledTimes(2); // each choice asks the worker for the files of its style
+  expect(page.wearPixel).toHaveBeenCalledTimes(3); // each change also puts the pixel interface on or takes it off
   expect(page.sessionStorage.setItem).toHaveBeenCalledWith('paper-failed', '1');
   // Pixel keeps the paper page. A failed pixel board draws Painted on this page only: the next load tries Pixel again.
   page.sessionStorage.setItem.mockClear();
@@ -336,6 +363,23 @@ it('asks the offline worker for the files of the shown style after home shows, a
   expect(body).toContain('controller?.postMessage({ type: `kingdown-keep-${boardStyle}` })');
   expect(source).toMatch(/idle\(\(\) => \{[^\n]*warmStyle\(\); \}\);/);
   expect(source).toContain("navigator.serviceWorker?.addEventListener('controllerchange', warmStyle)");
+});
+
+it('asks the offline worker for the Daily after the board, for a new worker too, and only for a player who has opened it', async () => {
+  const source = readFileSync('src/interface/play/main.ts', 'utf8');
+  const body = source.slice(source.indexOf('async function warmDaily() {'), source.indexOf('/** The board code of the shown style beyond'));
+  const ask = async (opened: boolean, registration: object | undefined) => {
+    const steps: string[] = [], workers = { controller: { postMessage: (m: { type: string }) => steps.push(m.type) }, getRegistration: async () => registration };
+    const board = async () => { steps.push('board'); };
+    await new Function('dailyOpened', 'navigator', 'boardCodeIn', 'boardAsked', 'orLater', 'firstBoard', `${body} return warmDaily();`)(() => opened, { serviceWorker: workers }, async () => { steps.push('code'); }, true, board, undefined);
+    return steps;
+  };
+  expect(await ask(false, {})).toEqual([]);
+  expect(await ask(true, {})).toEqual(['code', 'board', 'kingdown-keep-daily']);
+  expect(await ask(true, { installing: {} })).toEqual(['code', 'board']);
+  expect(await ask(true, undefined)).toEqual(['code', 'board']);
+  expect(source).toMatch(/idle\(\(\) => \{[^\n]*warmDaily\(\)/);
+  expect(source).toMatch(/addEventListener\('controllerchange', \(\) => void warmDaily\(\)/);
 });
 
 it('loads the Pixel figures and the papercraft board with the board code, and their picture sheet after it', () => {
@@ -404,13 +448,13 @@ it.each([
   game.load(game.context.fromFen('4r1k1/5ppp/4b3/8/4K3/8/8/8 b - - 0 1'));
   expect(game.playLan(['Be6~d5'])).toBe(1);
   const scope = {
-    game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: false,
+    scroll: undefined, game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: false,
     ended: false, arrangement: null, writer: { warning: '' }, quietLine: () => undefined, notice: '',
     selected: null, inspected: null, gauntletActive, gauntletRun: null, gauntletPrompt: null, puzzleCardRule: '',
     trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: {} },
     armedResource: () => null, saveBlocked: () => false, turnState: () => '', rivalName: () => 'Shadow King',
     controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
-    checkLines, hasPowerReply, replyCheck, mercyCheck, mercyLimit, fresh: () => false,
+    checkLines, hasPowerReply, replyCheck, replyEffect, rivalTurn, mercyCheck, mercyLimit, fresh: () => false, text,
   };
   bind(['readerModel'], scope);
   const { title, primary } = (scope as typeof scope & { readerModel(): { title: string; primary: string[] } }).readerModel();
@@ -421,6 +465,35 @@ it.each([
   if (gauntletActive) expect(title).toContain('Double check');
 });
 
+it.each([
+  { form: 'tall', layout: 'portrait', online: false, state: 'Your turn.', said: true },
+  { form: 'wide', layout: 'wide', online: false, state: 'Your turn.', said: true },
+  { form: 'compact', layout: 'portrait', online: false, state: '', said: true },
+  { form: 'compact', layout: 'wide', online: false, state: 'Your turn.', said: false },
+  { form: 'tall', layout: 'portrait', online: true, state: 'Your turn.', said: false },
+])('says what the card of the rival did under "Your turn." with %j', ({ form, layout, online, state, said }) => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [null, null], hands: [[], ['IceWall']] });
+  game.load(game.context.fromFen('2b3k1/3r1ppp/8/3p1n2/4Q3/8/6PP/R4B1K b - - 0 1'));
+  expect(game.playLan(['!W:d5', 'd5-d4'])).toBe(2);
+  const scope = {
+    scroll: undefined, game, draft: new DraftTurn(game), player: 0, form, shown: null, thinking: false, onlineActive: online,
+    ended: false, arrangement: null, writer: { warning: '' }, quietLine: () => undefined, notice: '',
+    selected: null, inspected: null, gauntletActive: false, gauntletRun: null, gauntletPrompt: null, puzzleCardRule: '',
+    trySpotlight: null, choice: [], playingAction: null, spotlightIdle: () => false, screen: { dataset: { layout } },
+    armedResource: () => null, saveBlocked: () => false, turnState: () => 'Your turn.', rivalName: () => 'Shadow King',
+    controls: { help: { textContent: '' } }, line: (_kind: string, words: string) => words, gameWords: (s: string) => s,
+    checkLines, hasPowerReply, replyCheck, replyEffect, rivalTurn, mercyCheck, mercyLimit, fresh: () => false, text,
+  };
+  bind(['readerModel'], scope);
+  const model = (scope as typeof scope & { readerModel(): { state: string; secondary: string[] } }).readerModel();
+  expect(model.state).toBe(state);
+  expect(model.secondary).toEqual(said ? ['Ice Wall protects the Pawn on d4 from capture this turn.'] : []);
+});
+
+it('only a key press on End turn holds back the next hit on the board: a finger may touch the piece at once', () => {
+  expect(source).toContain("const key = turnFocus.matches(':focus-visible');\n    focusBoard(); if (key) hitAgain(cursor);");
+  expect(source).toContain('const hitAgain = (square: number) => hits(square + 64 * game.history.length) && !(draft.open && draft.length > 0 && selected == null);');
+});
 it('names a designed piece that gives check by its own name', () => {
   const design = parseRule('design=' + designCode({ ...fromPreset(PRESETS.find(p => p.key === 'rook')!), name: 'Old Ward', letter: 'Y' })).design;
   const game = new Game('RNBQKBNR', { ...DEFAULT_RULES, kings: [null, null], design });
@@ -437,11 +510,11 @@ describe('a tap on an enemy with a piece selected', () => {
       gauntletPrompt: null, fault: null, saveBlocked: () => false, coach: null, skipBoard() {}, endSeal() {},
       cells: Array.from({ length: 64 }, () => ({ classList: { toggle() {} } })), arrangement: null, lastActions: [], notice: '',
       onlineGameNotice: undefined, shown: null, armedResource: () => null, gameHelp: { close() {}, showRefusal() {} }, reading: 'normal',
-      choice: [], clearChoice() {}, arena: { target() {}, tap: () => false }, text, ...reasons, lockedLine: () => undefined,
+      choice: [], clearChoice() {}, arena: { target() {}, tap: () => false }, text, ...reasons, lockedLine: () => undefined, stagedLine: () => undefined,
       refuse: vi.fn(), sideText: {}, learningEntry: () => ({ short: 'Its rule.' }), typeOf, colorOf, S, isDirect, sqName, PLAIN_KINGS,
       afterStage: vi.fn(), showChoice: vi.fn(), stage: vi.fn(), refusalForTap: () => 'Not there.', trySpotlight: null, gauntletRun: null,
       cue() {}, freezeArmed: () => false, update() {}, helpAvoid: () => [], enemyRule: (_c: unknown, _p: unknown, _s: number, short: string) => short,
-      onlineActive: false, announce: vi.fn(), nameOf: () => 'Enemy',
+      onlineActive: false, announce: vi.fn(), nameOf: () => 'Enemy', hitAgain: () => false,
     };
     bind(['tap'], scope);
     (scope as typeof scope & { tap(square: number): void }).tap(square);

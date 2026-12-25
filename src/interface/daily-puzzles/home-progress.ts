@@ -16,8 +16,11 @@ export async function storedDailyProgress(now = new Date()) {
     return;
   }
   if (isComplete(run)) return { until: nextMidnight(now) };
-  if (run.puzzleIndex > 0 || run.missed) return { label: `Seal ${run.puzzleIndex + 1} of ${PUZZLES_PER_SET}` };
+  if (run.puzzleIndex > 0 || run.missed) return { label: `${run.puzzleIndex}/${PUZZLES_PER_SET}` };
 }
+
+/** The player has opened the Daily on this device: opening a set saves it. */
+export const dailyOpened = () => loadDailyPuzzles() !== null;
 
 /** The days in a row up to this day or the day before, from the saved sets. Opening a set carries the count over. */
 export function storedDailyStreak(now = new Date()): number {
@@ -50,12 +53,12 @@ export function watchDailyProgress(modes: HTMLElement, button: HTMLButtonElement
     if (revision !== id) return;
     mark.remove(); note.remove();
     description.textContent = original;
-    button.setAttribute('aria-describedby', description.id);
     const line = dailyLine(storedDailyStreak(), progress);
     tally.textContent = line.streak;
     note.replaceChildren(...[line.streak && tally, line.streak && line.puzzles && ' ', line.puzzles].filter(Boolean));
     if (note.childNodes.length) {
-      modes.append(note);
+      // The dot says that puzzles wait; words under the buttons are for a streak and for tomorrow.
+      if (line.streak || progress?.until) modes.append(note);
       description.textContent = [progress?.until ? 'Daily puzzles complete.' : progress?.ready ? '' : original?.replace(/\.?$/, '.'), note.textContent].filter(Boolean).join(' ');
     }
     if (progress?.ready || progress?.until) {
@@ -63,10 +66,13 @@ export function watchDailyProgress(modes: HTMLElement, button: HTMLButtonElement
       mark.id = ''; mark.textContent = progress.ready ? '' : '✓';
       button.append(mark);
     } else if (progress?.label) {
-      mark.className = mark.id = 'home-daily-progress';
+      // The tally stands beside the drawing, as on Learn, so the names under the drawings stay on one line.
+      const score = button.querySelector('.home-learn-count') ?? Object.assign(document.createElement('span'), { className: 'home-learn-count' });
+      mark.className = 'home-daily-progress'; mark.id = '';
       mark.textContent = progress.label;
-      button.append(mark);
-      button.setAttribute('aria-describedby', `${description.id} ${mark.id}`);
+      score.append(...button.querySelectorAll('svg'), mark);
+      button.prepend(score);
+      description.textContent = `${original?.replace(/\.?$/, '.')} ${progress.label.replace('/', ' of ')} solved.`;
     }
   }
   const otherTab = (event: StorageEvent) => {

@@ -1,4 +1,4 @@
-import type { InboxEntry, InvitationRow, View } from '../../../match/protocol';
+import type { InboxEntry, InvitationRow, Seat, View } from '../../../match/protocol';
 import { levelName, levelOf } from '../../play/saved';
 import { DraftTurn } from '../../play/turn';
 import { savedPreview, type SavedPreview } from '../../play/mini-board';
@@ -48,6 +48,8 @@ export function waitingGames(rows: InboxEntry[], except: string): { id: string; 
     .sort(gameOrder);
   return cardOrder(games, false).flatMap(game => game ? [{ id: game.id, name: game.name }] : []);
 }
+/** The seat that a joined game waits for. Its page confirms the seat when it opens, and Black's page waits for White's (controller `ready`). */
+export const setupWaits = ({ ready }: Pick<View, 'ready'>): Seat | undefined => !ready ? undefined : !ready[0] ? 0 : !ready[1] ? 1 : undefined;
 export function personGame(view: View): PersonGame {
   const game = replicaOf(view) ?? positionOf(view), opponent = view.opponent;
   const invited = view.status === 'waiting' && view.invitation?.direction === 'outgoing' ? view.invitation.player : null;
@@ -61,7 +63,7 @@ export function personGame(view: View): PersonGame {
     : view.status === 'finished' && theirs(view.rematch_offer) && !view.rematch_game_id && view.rematch_allowed !== false && !opponent?.deleted ? 'rematch' : undefined;
   const status = view.status === 'aborted' ? closedGameLine(view) : state === 'waiting'
     ? invited ? 'Invite sent' : 'Waiting for a player'
-    : state === 'setup' ? 'Getting the game ready'
+    : state === 'setup' ? setupWaits(view) === view.seat ? 'Open to start' : 'Getting the game ready'
     : offer === 'rematch' ? `${view.result?.winner == null ? 'Draw' : view.result.winner === view.seat ? 'You won' : 'They won'} · Wants a rematch`
     : state === 'finished' ? view.result?.winner == null ? 'Draw' : view.result.winner === view.seat ? 'You win' : 'They win'
     : claim ? `Time is up · ${view.abort_open ? 'end the game' : 'claim the win'}`
@@ -118,7 +120,9 @@ export function personTurn(state: Pick<PeopleState, 'phase' | 'connection'> & Pa
     return 'Sending your choice…';
   }
   if (state.connection === 'auth') return 'Sign in to send your turn.';
-  if (state.connection === 'offline') return 'You are offline. Your unsent turn stays.';
+  // Nothing of yours waits in the other player's turn, and a turn that is on its way may have arrived.
+  if (state.connection === 'offline') return state.phase === 'their-move' || state.phase === 'waiting' ? 'You are offline.'
+    : state.phase === 'sending' || state.phase === 'checking' ? 'Offline. Your turn is not confirmed yet.' : 'Offline. Your turn waits, not sent yet.';
   // Your clock ran out (controller `late`): the controls lock until the server ends the game.
   if (state.phase === 'their-move' && state.clock?.mine) return TIME_UP;
   if (state.phase === 'waiting') return 'Waiting for a player';

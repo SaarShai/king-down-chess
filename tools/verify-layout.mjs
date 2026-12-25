@@ -66,7 +66,10 @@ try {
         return result && getComputedStyle(result).opacity === '1';
       }, null, { timeout: 5000 });
       await page.evaluate(() => document.fonts.ready);
+      // Paper keeps its painted crest. In Pixel the king who won and the king who fell stand over the title; a small phone gives their place to the words.
+      const small = look !== 'paper' && await page.locator('.play-game').getAttribute('data-form') === 'compact', emblem = card.locator('.kd-paper-diorama');
       if (look === 'paper') await card.locator('h3.crown-crest > img:not(.crown-victor)').evaluate(image => image.decode());
+      else if (!small) for (const king of ['win', 'lose']) await emblem.locator('.kd-paper-diorama-' + king).evaluate(image => image.decode());
       const share = button(card, 'Share');
       await share.waitFor();
       assert.equal(await page.locator('.crown-ending').count(), 0, 'reduced motion skips the cinematic');
@@ -76,7 +79,7 @@ try {
       const layout = await card.evaluate(card => {
         const box = node => node.getBoundingClientRect().toJSON();
         const emblems = [...card.querySelectorAll('.play-result-seal, .kd-paper-diorama, h3.crown-crest > img:not(.crown-victor)')].filter(n => n.checkVisibility());
-        const content = card.querySelectorAll('h3, .play-result-cause, .rival-score, .play-result-numbers p, .crown-print, .play-result-actions button');
+        const content = card.querySelectorAll('h3, .play-result-cause, .rival-score, .crown-print, .play-result-actions button');
         return { card: box(card), reader: box(card.closest('.play-reader')), emblems: emblems.length,
           parts: [...emblems, ...content].map(node => ({ label: node.textContent.trim() || 'emblem', visible: node.checkVisibility(), box: box(node) })) };
       });
@@ -86,26 +89,25 @@ try {
       if (width === 768 && height === 1024) check(layout.card.height <= layout.reader.height,
         'the tablet result needs no scrolling for the last pixel');
       check(inside(layout.card, layout.reader), `${width}×${height}: the chronicle card fits in the reader`);
-      // Paper keeps its crest on every screen. Pixel drops its small emblem where the words need the room.
-      check(look === 'paper' ? layout.emblems === 1 : layout.emblems <= 1, `${width}×${height}: exactly one emblem even on a small phone`);
-      // In the short portrait layout the cause shares a line with the totals.
-      if (width > height || height > 635) {
-        const drift = await card.evaluate(card => {
+      check(layout.emblems === (small ? 0 : 1), `${width}×${height}: ${small ? 'no emblem takes room from the words' : 'exactly one emblem'}`);
+      // In Paper's short portrait layout the cause shares a line with the totals.
+      if (look !== 'paper' || width > height || height > 635) {
+        const drift = await card.evaluate((card, plain) => {
           const middle = selector => {
             const box = card.querySelector(selector).getBoundingClientRect();
             return box.left + box.width / 2;
           };
-          return Math.max(...['.play-result-cause', '.play-result-numbers p:nth-child(2)'].map(s => Math.abs(middle(s) - middle('h3'))));
-        });
-        check(drift < 1, `${width}×${height}: Checkmate and the middle total stay under the crown`);
+          return Math.max(...['.play-result-cause', ...plain ? [] : ['.kd-paper-diorama']].map(s => Math.abs(middle(s) - middle('h3'))));
+        }, small || look === 'paper');
+        check(drift < 1, `${width}×${height}: the two kings, the title and the reason share one middle`);
       }
       for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
       const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
-      // This first win offers king powers. The menu keeps New game and Share result within reach.
-      assert.deepEqual(names, ['Share', 'Rematch', 'Home', 'Review game', 'Try king powers'], `${width}×${height} first win`);
+      // This first win offers king powers, and New game is always there (the match screen of 25 December).
+      assert.deepEqual(names, ['Share', 'Rematch', 'Home', 'Review game', 'Try king powers', 'New game'], `${width}×${height} first win`);
       const cut = await page.evaluate(cutText);
       check(!cut.length, `${width}×${height}: ${cut.join(', ')}`);
-      await noOverlap(page, '.play-result :is(h3, .play-result-cause, .rival-score, .play-result-numbers p, .crown-print, .play-result-actions button)');
+      await noOverlap(page, '.play-result :is(h3, .play-result-cause, .rival-score, .crown-print, .play-result-actions button)');
       await insideViewport(page, '.play-result');
       await noSidewaysScroll(page);
       const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
@@ -139,7 +141,7 @@ try {
       assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
       await button(card, 'Review game').click();
       const review = page.locator('dialog.match-replay[open]');
-      const replay = button(review, 'Replay fall');
+      const replay = button(review, 'Watch the fall');
       await replay.waitFor();
       const controls = '.match-replay :is(button,.match-caption,.match-track)';
       const play = button(review, 'Play from start');
@@ -148,7 +150,8 @@ try {
         return node.scrollWidth <= node.clientWidth && label.scrollWidth <= label.clientWidth;
       }), `${width}×${height}: Play from start fits beside the step buttons`);
       const panel = await review.boundingBox();
-      check(Math.abs(panel.width - layout.reader.width) < 1, `${width}×${height}: Review uses the result width`);
+      // On a phone the Pixel panel is as wide as the tray behind it.
+      check(Math.abs(panel.width - (look !== 'paper' && width < 600 && height > width ? width : layout.reader.width)) < 1, `${width}×${height}: Review uses the result width`);
       if (width === 375 && height === 553) check(panel.width >= width - 24, 'the short phone uses its width below the board');
       if (width === 667 && height === 375) {
         const board = await page.locator('.play-grid').boundingBox();

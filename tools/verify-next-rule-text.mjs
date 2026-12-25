@@ -40,9 +40,9 @@ try {
     const { page, context } = await open(390, 844, 'pieces');
     const driver = releaseDriver(page, NEXT);
     await driver.openHome(); await driver.openSoloSetup();
-    // "Add powers & cards" now turns both on (3d3f1724a): turn them off again for this case.
-    for (const name of ['Powers', 'Cards']) await page.getByRole('switch', { name, exact: true }).uncheck();
-    await page.getByRole('button', { name: /^You · White\. Change king$/ }).click();
+    // A stored game with pieces only keeps both switches off.
+    for (const name of ['Powers', 'Cards']) assert.equal(await page.getByRole('switch', { name, exact: true }).getAttribute('aria-checked'), 'false', name + ' is off');
+    await page.getByRole('button', { name: 'You (White). Change king', exact: true }).click();
     const note = page.locator('dialog[open] .power-rule');
     await note.waitFor();
     // New Game says capture, never take (setup-table.ts sentence): the line of the rules with the owner's words.
@@ -70,7 +70,7 @@ try {
     const { page, context } = await open(width, height);
     // The six Kings opens one king; the king's two powers are tabs. A change draws a new book, and the old one leaves
     // with .shell-departing.
-    for (const [king, name, line] of [['Shadow King', 'Death Touch', 'These squares give check.'], ['Frost King', 'Freeze'], ['Sky King', 'Flight', 'Any piece but your King']]) {
+    for (const [king, name, line] of [['Shadow King', 'Death Touch', 'captures an enemy piece next to it without moving'], ['Frost King', 'Freeze'], ['Sky King', 'Flight', 'Any piece but your King']]) {
       await page.goto(NEXT + '#guide');
       const book = page.locator('.field-guide:not(.shell-departing)');
       await book.getByRole('toolbar', { name: 'Guide sections', exact: true }).getByRole('button', { name: 'Kings', exact: true }).click();

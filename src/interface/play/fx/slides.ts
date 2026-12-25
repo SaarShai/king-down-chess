@@ -1,6 +1,13 @@
 import { onFrame, reducedMotion } from './clock';
 import { Spring } from './curves';
 import type { Effect, PulseKind, SoundName } from './index';
+import { POSE } from '../../motion/times';
+import { pixel, poses, unit, whole } from '../../motion/play';
+
+/** The plates that are on their way. */
+const moving = new Set<Effect>();
+/** All plates stand in their places now: the page changes its look and has another motion. */
+export const seatPlates = () => { for (const run of [...moving]) run.finish(); moving.clear(); };
 
 type Sound = (name: SoundName, volume: number, pitch: number) => void;
 
@@ -17,13 +24,14 @@ export function bindSlides(sound: Sound, pulse: (kind: PulseKind) => void): void
   const draw = ({ places, node, spring }: Bolt) => {
     const x = Math.max(0, Math.min(places.length - 1, spring.x)), low = Math.max(0, Math.min(places.length - 2, Math.floor(x))), part = x - low;
     const a = places[low], b = places[low + 1], mix = (from: number, to: number) => from + (to - from) * part;
-    node.style.width = `${mix(a.offsetWidth, b.offsetWidth)}px`;
-    node.style.transform = `translateX(${mix(a.offsetLeft, b.offsetLeft)}px)`;
+    node.style.width = `${whole(mix(a.offsetWidth, b.offsetWidth))}px`;
+    node.style.transform = `translateX(${whole(mix(a.offsetLeft, b.offsetLeft))}px)`;
     const near = Math.round(x);
     places.forEach((place, i) => place.toggleAttribute('data-under', i === near));
   };
   const clear = (bolt: Bolt) => {
-    bolt.run?.cancel(); bolt.node.remove(); delete bolt.track.dataset.sliding;
+    if (bolt.run) { moving.delete(bolt.run); bolt.run.cancel(); }
+    bolt.node.remove(); delete bolt.track.dataset.sliding;
     bolt.places.forEach(place => place.removeAttribute('data-under')); bolts.delete(bolt.track);
   };
   /** The bolt exists only while it moves; at rest the chosen place is brass by itself. */
@@ -40,15 +48,28 @@ export function bindSlides(sound: Sound, pulse: (kind: PulseKind) => void): void
   };
   const seat = (bolt: Bolt) => {
     bolt.spring.to = chosen(bolt.places);
+    // Pixel: the plate is in two places on its way, then home. Paper: the approved spring.
+    const start = bolt.spring.x, places = [.55, .9]; let age = -1;
     bolt.run = onFrame(dt => {
       if (!bolt.track.isConnected) return false;
+      if (pixel()) {
+        const beat = age < 0 ? (age = 0) : Math.floor((age += dt) / POSE);
+        if (beat >= places.length) return false;
+        bolt.spring.x = start + (bolt.spring.to - start) * places[beat]; draw(bolt);
+        return;
+      }
       bolt.spring.step(dt); draw(bolt);
       if (bolt.spring.still) return false;
     }, () => clear(bolt));
+    moving.add(bolt.run);
   };
 
   document.addEventListener('kd-change', event => {
     const group = event.target as HTMLElement, detail = (event as CustomEvent<{ previous?: number; checked?: boolean }>).detail;
+    if (group.matches('.kd-switch') && pixel()) {
+      const knob = group.querySelector<HTMLElement>('.kd-switch-knob'), slot = knob?.parentElement;
+      if (knob && slot) { const way = Math.round((slot.clientWidth - knob.offsetWidth) / unit()) * (detail.checked ? -1 : 1); poses(knob, [{ x: Math.round(way * .55) }, { x: Math.round(way * .15) }]); }
+    }
     if (group.matches('.kd-switch')) { sound('tick', detail.checked ? .62 : .5, detail.checked ? 1.12 : .78); pulse('tick'); return; }
     const track = group.querySelector<HTMLElement>('.kd-segments:not(:has(> .level-thumb))');
     if (!track || detail.previous === undefined) return;
@@ -83,7 +104,7 @@ export function bindSlides(sound: Sound, pulse: (kind: PulseKind) => void): void
       const { row, node, travel } = drag.knob;
       if (!node.style.transform) { if (Math.abs(dx) < 4) return; row.setPointerCapture(drag.id); node.style.transition = 'none'; }
       const x = drag.knob.at = Math.max(0, Math.min(1, drag.from + dx / travel));
-      node.style.transform = `translateX(${x * travel}px)`;
+      node.style.transform = `translateX(${whole(x * travel)}px)`;
       return;
     }
     const { track, places } = drag;

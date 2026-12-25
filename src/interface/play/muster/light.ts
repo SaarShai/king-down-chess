@@ -2,6 +2,7 @@ import type { Stage } from '../../../render/papercraft/Muster';
 import type { Actor } from './figures';
 import type { KingName } from '../../../rules/engine';
 import { pieceArt, pixelArt } from '../piece-art';
+import { dither } from './dither';
 import './muster.css';
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
@@ -12,6 +13,8 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
   const veil = document.createElement('div'), call = document.createElement('div');
   const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
   const image = new Image(), name = document.createElement('b');
+  // The Pixel look draws the light and the dark in blocks of two CSS pixels, with no soft tone between them (dither.ts).
+  const cell = pixelArt() ? 2 : 0, shade = cell ? document.createElement('canvas') : undefined;
   veil.className = 'kd-muster';
   call.className = 'kd-muster-call';
   call.setAttribute('role', 'status');
@@ -22,7 +25,7 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
     caption.textContent = line;
     call.append(image, name, caption);
   } else {
-    image.src = '/ui/crown/triumph.webp';
+    image.src = cell ? '/ui/pixel-art/crest-triumph.webp' : '/ui/crown/triumph.webp';
     name.textContent = 'Your whole army';
     call.classList.add('kd-muster-army');
     call.append(image, name);
@@ -33,6 +36,7 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
     if (king) image.src = '/ui/pieces/king-' + king.toLowerCase() + (dark ? '-b' : '-w') + '.webp';
     else image.hidden = true;
   };
+  if (shade) { veil.append(shade); veil.style.background = 'none'; }
   veil.append(canvas, call);
   document.body.append(veil);
   let box: DOMRect, x = 0, y = 0, span = 0;
@@ -41,15 +45,35 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
     x = box.left + box.width/2;
     y = box.top + box.height*.52;
     span = Math.min(box.width, innerWidth, innerHeight);
-    const dpr = Math.min(2, devicePixelRatio);
-    canvas.width = innerWidth*dpr;
-    canvas.height = innerHeight*dpr;
+    const dpr = cell ? 1/cell : Math.min(2, devicePixelRatio);
+    for (const part of shade ? [canvas, shade] : [canvas]) {
+      part.width = Math.ceil(innerWidth*dpr);
+      part.height = Math.ceil(innerHeight*dpr);
+      if (cell) { part.style.width = part.width*cell+'px'; part.style.height = part.height*cell+'px'; }
+    }
     g?.scale(dpr,dpr);
+    if (cell) { x = Math.round(x); y = Math.round(y); }
     veil.style.setProperty('--x', x+'px');
     veil.style.setProperty('--y', y+'px');
     veil.style.setProperty('--span', span+'px');
     // The dark stays off Skip: a player who wants to leave the entrance must be able to read it.
-    const way = document.querySelector('.play-game .battle-skip')?.getBoundingClientRect();
+    const way = document.querySelector('.play-game .battle-skip')?.getBoundingClientRect(), dusk = shade?.getContext('2d');
+    if (shade) {
+      if (!dusk) return;
+      dusk.scale(dpr,dpr);
+      const night = dusk.createRadialGradient(x,y,0,x,y,span);
+      for (const [at, tone] of [[.3,'#0908160a'],[.49,'#0908162e'],[.78,'#090816b8'],[1,'#090816df']] as const) night.addColorStop(at, tone);
+      dusk.fillStyle = night; dusk.fillRect(0,0,innerWidth,innerHeight);
+      if (way?.width) { // a soft hole: a hard box round the word looked like a fault
+        dusk.save(); dusk.globalCompositeOperation = 'destination-out';
+        dusk.translate(way.left + way.width/2, way.top + way.height/2); dusk.scale(way.width, way.height);
+        const hole = dusk.createRadialGradient(0,0,0,0,0,1);
+        hole.addColorStop(.5, '#000'); hole.addColorStop(1, '#0000');
+        dusk.fillStyle = hole; dusk.fillRect(-1,-1,2,2); dusk.restore();
+      }
+      dither(dusk);
+      return;
+    }
     veil.style.maskImage = way?.width ? `radial-gradient(ellipse ${way.width}px ${way.height}px at ${way.left + way.width/2}px ${way.top + way.height/2}px, #0000 45%, #000)` : '';
   }
   fit();
@@ -62,7 +86,7 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
     if (still || !g) return;
     if (king) image.style.opacity = String(clamp((1490 - t)/210));
     veil.style.opacity = String(clamp(((king ? 2950 : 4900)-t)/330));
-    call.style.transform = 'translate(-50%,-50%) scale(' + (1-.22*(1-show)) + ')';
+    call.style.transform = cell ? '' : 'translate(-50%,-50%) scale(' + (1-.22*(1-show)) + ')';
     g.clearRect(0,0,innerWidth,innerHeight);
     g.globalCompositeOperation = 'lighter';
     const unit = span/8.6;
@@ -127,6 +151,7 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
         g.fillRect(cx+Math.sin(a)*d,cy+Math.cos(a)*d*.5-unit*u*(1-u)*3,unit*.04,unit*.09);
       }
     }
+    if (cell) dither(g);
   }
   return { draw, remove() { observer.disconnect(); veil.remove(); } };
 }

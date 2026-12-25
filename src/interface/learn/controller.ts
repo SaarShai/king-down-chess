@@ -16,6 +16,7 @@ import {
 import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import { sealsEarned } from '../play/seals';
 import { vignetteSource } from '../play/journey';
+import { wrongReason } from '../daily-puzzles/missed-mate';
 import { ownerWords } from '../gauntlet/view-types';
 import { pulse, sound } from '../play/fx';
 import type { TacticPuzzle } from '../../puzzles';
@@ -33,6 +34,8 @@ export interface LearnHost {
   /** Start a normal Bot game only when this does not displace another game. */
   bot?(): void;
   daily?(): void;
+  /** Look a piece, a king or a card up. Learn is the one door to the Guide on Home. */
+  guide?(section: string): void;
   /** Open a puzzle on the game screen. The narrator shows `prompt` while the player chooses. */
   play(round: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }, replaceRoute?: boolean): Promise<void>;
   /** A short message over the board. */
@@ -65,7 +68,7 @@ export interface LearnRun {
 
 /** The screens. The page uses ./screens; the unit tests give their own. */
 export interface LearnScreens {
-  map(s: LearnState, actions: { earned?: number; onPlay(index: number): void; onBack(): void; onPractice?(replay?: 0 | 2): void }): LearnView<LearnState>;
+  map(s: LearnState, actions: { earned?: number; onPlay(index: number): void; onBack(): void; onGuide?(section: string): void; onPractice?(replay?: 0 | 2): void }): LearnView<LearnState>;
   strip(index: number, actions: StripActions): LearnView<number>;
   cheer(view: CheerView, actions: { onNext(): void; onMap(): void }): LearnView;
   complete(s: LearnState, actions: { earned?: number; onBot?(): void; onAgain(): void; onDaily(): void; onHome(): void }, hints?: boolean): LearnView<LearnState>;
@@ -84,12 +87,10 @@ export interface LearnEnv {
   now(): Date;
 }
 
-export const WRONG_MOVE = 'Not the winning move — try again';
 export const HINT_UNDO = 'Undo your move. Then ask for a hint.';
 /** Hints are parked (KD-2026-12-13-HINTS). Set true, or open a link with `hints=on`, to bring them back unchanged. */
 export const HINTS_ON = false;
 export function hintsOn(search: string): boolean { return HINTS_ON || new URLSearchParams(search).get('hints') === 'on'; }
-export const BOT_REPLIES = 'Bot replies. Your turn.';
 export const LINK_KEY = 'learn';
 /** The pause after a solve, so the board shows the win first. */
 export const SOLVED_PAUSE_MS = 900;
@@ -141,12 +142,13 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
   const asked = learnLink(search), hints = hintsOn(search);
   let state: LearnState = openState(env.load());
   let earned = env.seals?.() ?? 0;
-  let closed = false, playing: { index: number; game: Game } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
+  let closed = false, playing: { index: number; game: Game; left: number } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
   let strip: LearnView<number> | null = null, sheet: LearnView<unknown> | null = null, hintLevel: 0 | 1 | 2 = 0, fromMap = false;
 
-  /** Another tab can have solved puzzles since this one read the store: a write never drops them. */
+  /** Another tab can have solved puzzles since this one read the store, and the Guide over a puzzle marks its moves there: a write never drops them. */
   const keep = (next: LearnState) => {
-    state = { ...next, solved: [...new Set([...(env.load()?.solved ?? []), ...next.solved])] };
+    const saved = env.load();
+    state = { ...next, solved: [...new Set([...(saved?.solved ?? []), ...next.solved])], ...(saved?.tried && { tried: saved.tried }) };
     env.save(state);
   };
   const show = <M>(view: LearnView<M>) => { sheet?.dispose(); sheet = view as LearnView<unknown>; view.focus(); };
@@ -192,6 +194,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     stripOff(); fromMap = true;
     const practice = host.practice;
     show(screens.map(state, { earned: practice ? earned : undefined, onPlay: index => { void open(index); }, onBack: exit,
+      onGuide: host.guide && (section => { cleanup(); host.guide?.(section); }),
       onPractice: practice ? opening : undefined,
     }));
   }
@@ -209,7 +212,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
 
   /**
    * Open puzzle `index` on a new board: its start position (also after a wrong move), or `game` after the Bot's
-   * reply. `line` goes to the live region when the board is ready: the goal, the wrong-move line or the reply.
+   * reply. `line` goes to the live region when the board is ready: the goal or the wrong-move line.
    * `direct`: open the puzzle also when it is locked: a `?learn=<n>` link (for proof pictures), and a retry or the
    * reply of the puzzle in play. The progress stays.
    */
@@ -218,14 +221,15 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     clearTimeout(pause); closeSheet(); clearHint();
     if (!game && state.current !== index && isOpen(state, index)) keep(openState(state, index));
     const puzzle = CAMPAIGN[index].puzzle, board = game ?? puzzleGame(puzzle);
-    playing = { index, game: board };
+    playing = { index, game: board, left: game ? remainingTurns : puzzle.turns ?? 1 };
     stripOn(index);
     // After the Bot's reply, a mate goal counts down: "Mate in 2." becomes "Now mate in 1.".
     const prompt = game ? countdownPrompt(goalLine(puzzle), puzzle.goal, remainingTurns) : goalLine(puzzle);
     await host.play({ game: board, prompt, boss: { title: puzzle.title, tier: `Puzzle ${index + 1}`, portrait: vignetteSource(puzzle, false) } }, replaceRoute);
     if (closed) return;
     if (notice && line) host.notice(line);
-    else host.announce(line ?? goalLine(puzzle));
+    // The game page itself says your side, the goal and the Bot's reply: a second message would cut them off.
+    else if (!game && line) host.announce(line);
   }
 
   function hint() {
@@ -278,18 +282,18 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     turnDone(game) {
       if (closed || !playing || playing.game !== game) return false;
       // The campaign's trap of the puzzle: its reason shows after the natural wrong first action.
-      const { index } = playing, verdict = judgeTurn(CAMPAIGN[index].puzzle, game, CAMPAIGN[index].trap);
+      const { index, left } = playing, verdict = judgeTurn(CAMPAIGN[index].puzzle, game, CAMPAIGN[index].trap);
       clearHint();
       if (verdict.kind === 'wrong') {
         // The game's refusal cue: the same sound and buzz as a tap that the board refuses.
         sound('no'); pulse('refuse');
         keep(recordMiss(state, CAMPAIGN[index].puzzle.id));
-        void open(index, { line: verdict.trapWhy ? ownerWords(verdict.trapWhy) : WRONG_MOVE, notice: true, direct: true });
+        void open(index, { line: verdict.trapWhy ? ownerWords(verdict.trapWhy) : wrongReason(game, CAMPAIGN[index].puzzle.goal, left), notice: true, direct: true });
         return true;
       }
       if (verdict.kind === 'reply') {
         game.playLan(verdict.lans);
-        void open(index, { game, line: BOT_REPLIES, remainingTurns: verdict.remainingTurns, direct: true });
+        void open(index, { game, remainingTurns: verdict.remainingTurns, direct: true });
         return true;
       }
       solved(index, game);

@@ -12,7 +12,7 @@ import { HIT_RING, PLAIN, emptyMarks, outlineLastMove, type PlainMarks, type Pla
 import type { Pace } from '../PaintedView';
 import type { Board, BoardAction, MountOptions, Playback } from '../../interface/board-api';
 import { pixelPowers, type Cover, type Dress } from './powers';
-import { atlasUrl, loadPixelArt, pixelSheet, type Sheet } from './PixelBoardSheet';
+import { sheetUrl, loadPixelArt, pixelSheet, type Sheet } from './PixelBoardSheet';
 import atlas from './atlas.json';
 import { living } from './cast/switch';
 import type { CastPlayer, CastPose } from './cast/clips';
@@ -61,7 +61,7 @@ export { pixelOfferPortrait } from './PixelOffer';
 export async function warmPixelBoard(): Promise<void> {
   await loadPixelArt();
   const stills = [...Object.values(NAME), ...Object.keys(KINGS).map(king => `king-${king.toLowerCase()}`)].flatMap(name => ['w', 'b'].map(army => `/ui/pixel/${name}-${army}.webp`));
-  for (const url of [import.meta.url, atlasUrl, ...stills]) await (await fetch(url)).arrayBuffer();
+  for (const url of [import.meta.url, sheetUrl, ...stills]) await (await fetch(url)).arrayBuffer();
 }
 
 export function mountPixelBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: MountOptions = {}): Board {

@@ -114,6 +114,13 @@ export function dailyHistory(store: DailyStore | null = dailyStore()) {
 
   return {
     open, read, save, credited,
+    /** True while the storage refuses a finished set that it does not hold: only this tab knows the result. */
+    unsaved(n: number) {
+      return pending.has(n) && ![dailySetKey(n), DAILY_PUZZLES_KEY].some(key => {
+        const kept = loadDailyPuzzles(store, key);
+        return kept?.activeSetNumber === n && isComplete(kept);
+      });
+    },
     earlier: (n: number) => read(n) ?? firstState(n),
     solved: (n: number, state = read(n)) => runs.some(run => (run.from ?? 1) <= n && n <= run.completedSetNumber!) || !!state && isComplete(state),
   };

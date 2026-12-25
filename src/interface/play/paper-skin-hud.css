@@ -568,38 +568,7 @@
   transition-timing-function: linear;
 }
 
-/* Frameless turns log strip (owner, 2026-12-04): sits directly on the game background with zero card chrome. */
-:root[data-skin='paper'] .play-game[data-layout='wide'] .play-history-strip,
-:root[data-skin='paper'] .play-game[data-layout='portrait'] .play-history-strip {
-  padding-inline: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-:root[data-skin='paper'] .play-game .play-history-toggle.kd-button {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  color: var(--kd-ink-2);
-}
-
-:root[data-skin='paper'] .play-game .play-history-record {
-  font: 500 14px/1.3 var(--font-reading);
-  color: var(--kd-ink);
-}
-
-:root[data-skin='paper'] .play-game .play-history-record[data-depth='1'],
-:root[data-skin='paper'] .play-game .play-history-record[data-depth='2'],
-:root[data-skin='paper'] .play-game .play-reader[data-has-live-info='true'] .play-history-record[data-depth='0'],
-:root[data-skin='paper'] .play-game .play-reader[data-has-live-info='true'] .play-history-record[data-depth='1'] {
-  font-weight: 400;
-  color: var(--kd-ink-2);
-}
-
-/* Floating reader (rival cards): level-3/4 --kd-page cardstock sheet with gilt neatline.
-   Open History panel sits framelessly directly below Undo & End turn on the game background. */
+/* Floating reader (rival cards): level-3/4 --kd-page cardstock sheet with gilt neatline. */
 :root[data-skin='paper'] .play-game[data-layout][data-reading] .play-reader[data-floating='true'] {
   border: 0;
   border-radius: var(--radius-surface);
@@ -612,16 +581,6 @@
     var(--kd-contact),
     0 16px 34px rgb(var(--kd-shadow) / .28);
   padding: 18px 20px;
-}
-
-:root[data-skin='paper'] .play-game .play-scroll-panel {
-  border: 0;
-  border-top: 1px solid rgb(163 125 53 / .55);
-  border-radius: 0;
-  background: transparent;
-  color: var(--ivory);
-  box-shadow: none;
-  padding: 8px 2px 4px;
 }
 
 :root[data-skin='paper'] .play-game[data-layout][data-reading] .play-reader[data-floating='true']::before {
@@ -637,42 +596,9 @@
   z-index: 3;
 }
 
-:root[data-skin='paper'] .play-game .play-scroll-panel::before,
-:root[data-skin='paper'] .play-game .play-scroll-panel[data-kind='history']::after {
-  display: none;
-}
-
-:root[data-skin='paper'] .play-game .play-scroll-collapse.kd-button {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  color: var(--kd-ink-2);
-}
-
 :root[data-skin='paper'] .play-game[data-layout][data-reading] .play-reader[data-floating='true'] :is(.learn-top, .play-head, .play-bhead) {
   background: var(--kd-page);
   border-bottom: 1px solid rgb(51 37 26 / .16);
-}
-
-:root[data-skin='paper'] .play-game .play-panel-head {
-  border-bottom: 1px solid rgb(51 37 26 / .16);
-  padding-bottom: 6px;
-}
-
-:root[data-skin='paper'] .play-game .play-panel-head h3 {
-  font: 600 17px/1.2 var(--font-title);
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--ivory);
-}
-
-:root[data-skin='paper'] .play-game .play-panel-body {
-  color: var(--ivory);
-}
-
-:root[data-skin='paper'] .play-game .play-panel-body p {
-  border-bottom: 1px solid rgb(51 37 26 / .09);
-  padding-bottom: 6px;
 }
 
 /* Toast: warm charcoal cardstock slip with gilt hairline (no dark pill) */
@@ -1933,7 +1859,7 @@
 
 /* ================================================================== FORCED COLORS ACCESSIBILITY */
 @media (forced-colors: active) {
-  :root[data-skin='paper'] .play-game :is(.play-reader, .play-scroll-panel, .play-history-strip, .play-hand, .play-own .play-card, .play-opp .play-power, .play-rival-count, .play-choices .kd-button, .play-turn .kd-button, .play-result, .play-toast, .play-board > .play-fault) {
+  :root[data-skin='paper'] .play-game :is(.play-reader, .play-hand, .play-own .play-card, .play-opp .play-power, .play-rival-count, .play-choices .kd-button, .play-turn .kd-button, .play-result, .play-toast, .play-board > .play-fault) {
     border: 1px solid CanvasText;
   }
 

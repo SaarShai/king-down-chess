@@ -51,6 +51,24 @@ describe('Board style', () => {
     expect(apply).toHaveBeenCalledExactlyOnceWith('paper');
   });
 
+  it('waits for the interface of the new look before the board changes, and a newer choice wins', async () => {
+    let current: BoardStyle = 'paper', loaded!: () => void;
+    const steps: string[] = [], setFigures = vi.fn(async (style: string) => { steps.push('board ' + style); return true; }), table = { setFigures };
+    const picker = boardPicker(() => current, () => table, value => { current = value; steps.push('page ' + value); }, () => {},
+      style => style === 'pixel' ? new Promise<void>(resolve => { loaded = resolve; }) : undefined);
+    const first = picker.choose('pixel');
+    expect(steps).toEqual([]);
+    loaded();
+    expect(await first).toBe(true);
+    expect(steps).toEqual(['board pixel', 'page pixel']);
+    expect(await picker.choose('paper')).toBe(true);
+    const late = picker.choose('pixel');
+    expect(await picker.choose('paper')).toBe(true);
+    loaded();
+    expect(await late).toBe(false);
+    expect(current).toBe('paper');
+  });
+
   it('keeps a choice that is still loading when the next match keeps the board, and drops it with the board', async () => {
     for (const kept of [true, false]) {
       let current: BoardStyle = 'paper', finish!: (ok: boolean) => void;

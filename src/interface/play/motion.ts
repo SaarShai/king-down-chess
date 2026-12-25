@@ -1,5 +1,9 @@
 import { burst, ease, onFrame, pulse, reducedMotion, sound, Spring, tween, type Effect } from "./fx";
 import { bindControls } from "./fx/controls";
+import { door } from "../motion/door";
+import { rise, sink } from "../motion/screens";
+import { hold } from "../motion/meet";
+import { pixel, poses, settle, unit, whole } from "../motion/play";
 
 // Interface motion: the owner's choices (runs/motion/decisions.md) with the values of runs/motion/motion-spec.md.
 // Durations and the plain curves are tokens in ui/tokens.css. The spring, heavy and back curves come from the
@@ -118,15 +122,19 @@ function carryPosition(from: HTMLElement, to: HTMLElement, back: boolean, source
 /** Screen change home to game, and back. The game fades at its final position so its squares take input at once. */
 export async function screenChange(from: HTMLElement, to: HTMLElement, back = false, source?: HTMLElement): Promise<void> {
   window.scrollTo(0, 0);
+  // A window in Home, from the button that was pressed: the match stands behind it already (motion/door.ts).
+  if (!calm() && root.dataset.moves !== 'off' && (back ? to : from).matches('.play-home')) {
+    const home = back ? to : from;
+    if (!back) { home.inert = true; home.setAttribute('aria-hidden', 'true'); }
+    await door(home, back ? home.querySelector('.home-resume-cta, .play-gold') : source, !back);
+    if (!back) home.hidden = true;
+    return;
+  }
   const travel = !calm() && carryPosition(from, to, back, source);
   // The game's fade starts over the opaque page ground, after the Home artwork has left.
   if (!back) from.hidden = true;
   if (travel) { await travel; return; }
-  if (calm()) {
-    const fade = ms('--dur-reduced-in');
-    if (back) from.animate([{ opacity: 0 }], { duration: fade, fill: 'forwards' }); else to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade });
-    await new Promise(r => setTimeout(r, fade)); return;
-  }
+  if (calm()) return; // reduced motion: the other screen, at once
   if (!back) {
     await to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: time(120), easing: 'linear' }).finished;
   } else {
@@ -136,9 +144,26 @@ export async function screenChange(from: HTMLElement, to: HTMLElement, back = fa
   }
 }
 
+/** Pixel: the card leaves the hand and is small on its way to its square. */
+function cardHop(card: HTMLElement, host: HTMLElement, x: number, y: number): () => void {
+  const face = card.querySelector('img'), u = unit(), bounds = host.getBoundingClientRect(), box = card.getBoundingClientRect();
+  if (!face) return () => {};
+  const small = document.createElement('div'), w = 17 * u, h = 24 * u;
+  small.className = 'motion-card'; small.setAttribute('aria-hidden', 'true'); small.append(face.cloneNode());
+  Object.assign(small.style, { left: `${whole(x - bounds.left - w / 2)}px`, top: `${whole(y - bounds.top - h * .8)}px`, width: `${w}px`, height: `${h}px` });
+  host.append(small);
+  const dx = (box.left + box.width / 2 - x) / u, dy = (box.top + box.height / 2 - y) / u;
+  const at = (k: number, up: number) => ({ x: Math.round(dx * (1 - k)), y: Math.round(dy * (1 - k)) - up });
+  // The board lights the square itself: the card only shows where that comes from.
+  const flight = poses(small, [at(.35, 4), at(.8, 8), at(1, 0)], { done: () => small.remove() });
+  if (!flight) small.remove();
+  return () => { settle(small); small.remove(); };
+}
+
 /** A played card goes to its target on the effect clock. */
 export function cardFly(card: HTMLElement, host: HTMLElement, x: number, y: number, _square: number, frost = false): () => void {
   if (reducedMotion()) return () => {};
+  if (pixel()) return cardHop(card, host, x, y);
   const box = card.getBoundingClientRect(), wrap = card.cloneNode(true) as HTMLElement;
   const bounds = host.getBoundingClientRect();
   wrap.classList.add('kd-card-fly'); wrap.setAttribute('aria-hidden', 'true'); wrap.inert = true;
@@ -170,6 +195,7 @@ export function trackCard(card: HTMLButtonElement, frost: boolean) {
   const lift = new Spring(0, 420, 26), tiltX = new Spring(0, 300, 22), tiltY = new Spring(0, 300, 22);
   let frame: Effect | undefined;
   const draw = () => {
+    if (pixel()) { card.style.setProperty('--pointer-lift', `${lift.to ? 2 * unit() : 0}px`); return; } // up or down: no tilt, no shine
     card.style.setProperty('--pointer-lift', `${lift.x}px`);
     card.style.setProperty('--tilt-x', `${tiltX.x}deg`);
     card.style.setProperty('--tilt-y', `${tiltY.x}deg`);
@@ -205,6 +231,7 @@ const armEffects = new WeakMap<HTMLElement, Effect>();
 export function armCard(card: HTMLElement, armed: boolean) {
   armEffects.get(card)?.finish();
   if (reducedMotion() || !card.closest('[data-hand="hand"]')) return;
+  if (pixel()) { poses(card, armed ? [{ y: 4 }, { y: -1 }] : [{ y: -4 }, { y: 1 }]); return; }
   const spring = new Spring(armed ? 0 : 1, 420, 26); spring.to = armed ? 1 : 0;
   const draw = () => card.style.setProperty('--arm-progress', String(spring.x));
   draw();
@@ -237,10 +264,11 @@ export function sheetMotion(panel: HTMLElement, open: boolean, close?: () => voi
     if (!bounds) ghost.style.translate = 'none'; // A live box already includes the pull. The stored box starts at rest.
     Object.assign(ghost.style, { position: 'fixed', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, bottom: 'auto', right: 'auto', margin: '0', zIndex: '40', overflow: 'hidden' });
     document.body.append(ghost);
+    if (sink(ghost, () => ghost.remove())) return;
     tween(180, t => { ghost.style.transform = `translateY(${t * innerHeight}px)`; ghost.style.opacity = String(1 - t); }, { curve: ease.in2, done: () => ghost.remove() });
     return;
   }
-  const handle = panel.querySelector<HTMLElement>('.kd-sheet-head, .menu-head, .play-panel-head');
+  const handle = panel.querySelector<HTMLElement>('.kd-sheet-head, .menu-head');
   if (handle && close) {
     let owner: number | null = null, start = 0, grabbedAt = 0, offset = 0, returning: Effect | undefined;
     handle.style.touchAction = 'none';
@@ -270,7 +298,7 @@ export function sheetMotion(panel: HTMLElement, open: boolean, close?: () => voi
     };
     handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = release;
   }
-  if (reducedMotion()) return;
+  if (reducedMotion() || rise(panel)) return;
   // The sheet fades in at its place, with no travel: each control takes a press at its final place from the first frame.
   const draw = (shown: number) => { panel.style.opacity = String(shown); if (scrim) scrim.style.opacity = panel.style.opacity; };
   draw(0);
@@ -324,6 +352,9 @@ document.addEventListener('kd-before-close', event => {
   ghost.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
   Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
   scrim.className = 'shell-dialog-scrim'; scrim.setAttribute('aria-hidden', 'true'); document.body.append(scrim, ghost);
+  // Pixel never fades: with reduced motion the page is just gone.
+  if (pixel() && calm()) { scrim.remove(); ghost.remove(); return; }
+  if (dialog.dataset.starts !== undefined && hold(ghost) || sink(ghost, () => ghost.remove())) { scrim.remove(); return; }
   const duration = ms(calm() ? '--dur-reduced-out' : '--dur-sheet-out');
   scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration, fill: 'forwards' });
   void ghost.animate(calm() ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'none' }, { transform: `translateY(${innerHeight - box.top}px)` }], { duration, easing: token('--ease-in3'), fill: 'forwards' }).finished.then(() => { ghost.remove(); scrim.remove(); }, () => { ghost.remove(); scrim.remove(); });

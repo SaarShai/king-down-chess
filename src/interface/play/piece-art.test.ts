@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { afterEach, expect, it } from 'vitest';
-import { KINGS, type KingName } from '../../rules/engine';
+import { KINGS, type KingName, type PowerName } from '../../rules/engine';
+import { powerMark } from './power-mark';
 import { pieceArt as gauntletArt } from '../gauntlet/view-types';
 import { guideEntries, kingBlocks } from './guide';
 import { portraitSrc } from './king-portrait';
@@ -44,7 +45,7 @@ it('has a pixel picture for every released card, every king of both armies and e
   setPixelArt(true);
   const files = [...cardFiles.map(cardArt), cardPicture('ui/cards/burn.webp'), ...bots.map(botArt),
     ...kings.flatMap(king => [`/ui/pixel-art/${king}.webp`, `/ui/pixel-art/${king}-bare.webp`, kneelArt(pieceArt(king)), poseArt('cheer', pieceArt(king)), poseArt('greet', pieceArt(king)), crownArt('bare', pieceArt(king)), crownArt('crown', pieceArt(king))]),
-    ...['scene-wide', 'scene-tall', 'dusk', 'dusk-phone'].map(name => `/ui/pixel-art/${name}.webp`)];
+    ...['scene-wide', 'scene-tall', 'home-tall', 'home-wide', 'crest-triumph'].map(name => `/ui/pixel-art/${name}.webp`), ...(Object.values(KINGS).flat() as PowerName[]).map(power => powerMark(power))];
   for (const src of files) { expect(src).toMatch(/^\/ui\/pixel-art\//); expect(existsSync(`public${src}`), src).toBe(true); }
   expect(readdirSync('public/ui/pixel-art').length).toBe(new Set(files).size);
   // Paper gets its own files back from a pixel path.

@@ -217,11 +217,12 @@ export class GameService {
   await this.write(client, game, next, { seat, actor_id: actor, command_id: commandId, kind: 'start', payload: key, actions: null, surface, received_at: new Date() });
   return this.render(next, seat, { client, rules: true });
  }
- private async newGame(actor: string, input: CreateOptions, gameId: string = randomUUID()): Promise<Game> {
+ /** `army` is the drawn army of the game before a rematch: both sides keep it, and the cards are dealt anew, as in a rematch with the Bot. */
+ private async newGame(actor: string, input: CreateOptions, gameId: string = randomUUID(), army: string | null = null): Promise<Game> {
   const { speed, days_per_move: days } = startKey(input), options = input.options ?? null;
   const seat: Seat = input.colour === 'black' ? 1 : input.colour === 'random' ? randomInt(2) as Seat : 0;
   const at = new Date(), solo = input.kind === 'solo';
-  const drawn = options ? draw(options, () => Math.random()) : null, needs = options && Object.values(seatChoicesNeeded(options)).some(Boolean);
+  const fresh = options ? draw(options, () => Math.random()) : null, drawn = fresh && army ? { ...fresh, army } : fresh, needs = options && Object.values(seatChoicesNeeded(options)).some(Boolean);
   const player = (s: Seat): Player => ({ seat: s, user_id: s === seat ? actor : null, computer: solo && s !== seat, handle_at_start: null, handle: null, power: 'none',
    choice: options ? defaultChoice(options, drawn!, s, Math.random, solo && s !== seat) : null, ready: !!options && (solo && s !== seat || !needs),
    action: 'waiting', turns_played: 0, draw_offers: 0, said: [], last_seen_at: s === seat ? at : null, last_seen_ms: s === seat ? 0 : null, last_surface: null, active: true, ended_at: null });
@@ -455,7 +456,7 @@ export class GameService {
    && !await this.store.receipt(this.store.pool, gameId, seat, command.command_id, payload)) {
    check(before, seat, command, at);
    const initiator = before.created_by ?? actor, previousSeat = seatOf(before, initiator);
-   rematch = await this.newGame(initiator, { kind: before.kind, colour: colour(before.kind === 'solo' ? previousSeat : other(previousSeat)), level: before.level, ...(before.options ? { options: before.options } : { setup: before.setup }) });
+   rematch = await this.newGame(initiator, { kind: before.kind, colour: colour(before.kind === 'solo' ? previousSeat : other(previousSeat)), level: before.level, ...(before.options ? { options: before.options } : { setup: before.setup }) }, undefined, before.draw);
    if (before.kind !== 'solo') {
     for (const p of rematch.players) { p.user_id = before.players[other(p.seat)].user_id; p.computer = before.players[other(p.seat)].computer; }
     await this.enterSetup(rematch, at);

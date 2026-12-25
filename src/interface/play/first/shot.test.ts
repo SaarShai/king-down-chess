@@ -26,7 +26,7 @@ it('shows both legal shots and lets the player undo either without moving the Ar
     expect(round.turn.position.board[origin]).toBe(round.game.pos.board[origin]);
     expect(round.turn.position.board[target]).toBe(0);
     expect(round.turn.position.board[parseSq('d6')]).toBe(round.game.pos.board[parseSq('d6')]);
-    expect(sealLine(round, round.turn, origin)?.[0]).toBe('The Archer stays put.');
+    expect(sealLine(round, round.turn, origin)?.[0]).toBe('It shoots from here.');
     expect(shots(round)).toEqual([]);
     round.undo();
     expect(shots(round)).toHaveLength(2);

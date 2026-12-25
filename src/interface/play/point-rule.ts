@@ -47,7 +47,7 @@ export function pointRule(host: HTMLElement, grid: HTMLElement, describe: (targe
     else timer = setTimeout(show, 145);
   };
   const control = (el: EventTarget | null) => el instanceof Element
-    ? el.closest<HTMLButtonElement>('.play-card, .play-power, .piece-finder button') : null;
+    ? el.closest<HTMLButtonElement>('.play-card, .play-power') : null;
   host.addEventListener('pointerover', event => {
     if (event.pointerType === 'touch' || event.buttons || host.dataset.form !== 'wide') return;
     if (event.target instanceof SVGPolygonElement && event.target.dataset.nameSquare) {
@@ -59,7 +59,12 @@ export function pointRule(host: HTMLElement, grid: HTMLElement, describe: (targe
   });
   host.addEventListener('pointerleave', clear);
   host.addEventListener('pointerdown', clear, true);
+  // Only a key of the player opens the note. The page itself also moves the focus: as a match opens and after End turn.
+  // The note then hid the first words of the match, or what the Bot did.
+  let moved = -Infinity;
+  host.addEventListener('keydown', event => { if (/^(?:Arrow|Tab)/.test(event.key)) moved = event.timeStamp; }, true);
   host.addEventListener('focusin', event => {
+    if (event.timeStamp - moved > 100) return;
     if (!(event.target instanceof HTMLElement) || !document.documentElement.hasAttribute('data-keys') || !event.target.matches(':focus-visible')) return;
     const cell = event.target.closest<HTMLElement>('.play-square');
     point(cell ? Number(cell.dataset.square) : control(event.target));

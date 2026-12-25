@@ -70,7 +70,7 @@ const cases = {
       }
       await visibleBounds(page, '.play-headline, .play-arrange-rule');
       await visibleBounds(page, '.play-turn button', true); await clearBoard(page);
-      assert.equal(await page.locator('.play-history-strip').isVisible(), true, 'history has its own row during Manual instructions');
+      assert.equal(await page.locator('.match-scroll').isVisible(), true, 'history has its own row during Manual instructions');
       if (size[0] === 1440 && type !== 'powers') await visibleBounds(page, '.play-rival-count');
       await shot(page, size, `manual-${type}-${side}-warning`);
       await home(page);
@@ -293,7 +293,7 @@ const cases = {
     commandFails = false;
     await page.getByRole('button', { name: 'Check again', exact: true }).tap();
     await page.waitForFunction(() => !document.querySelector('.online-actions button'));
-    assert.equal(await page.locator('.play-history-strip').isVisible(), true, 'history returns after recovery and draw reply end');
+    assert.equal(await page.locator('.match-scroll').isVisible(), true, 'history returns after recovery and draw reply end');
     await page.evaluate(() => localStorage.setItem('kingdown.account-command.r2-tester', 'bad receipt')); await page.reload();
     await page.locator('.home-game-row[data-game]').first().click(); await ready(page);
     await page.getByRole('button', { name: 'Check again', exact: true }).waitFor();
@@ -301,7 +301,7 @@ const cases = {
     await shot(page, size, 'check-again');
     await page.getByRole('button', { name: 'Discard send', exact: true }).tap();
     await page.waitForFunction(() => !document.querySelector('.online-actions button'));
-    assert.equal(await page.locator('.play-history-strip').isVisible(), true, 'history returns after send recovery');
+    assert.equal(await page.locator('.match-scroll').isVisible(), true, 'history returns after send recovery');
     view = { ...view, draw_offer: 1, revision: view.revision + 1, server_now: new Date().toISOString(), turn: 1, fen: view.fen.replace(' w ', ' b '), history: { ...view.history, initial_fen: view.history.initial_fen.replace(' w ', ' b ') }, deadline_at: new Date(Date.now() - 1000).toISOString() };
     await page.reload(); await page.locator('.home-game-row[data-game]').first().click(); await ready(page);
     await page.getByRole('button', { name: 'Claim win', exact: true }).waitFor();
@@ -313,7 +313,7 @@ const cases = {
     await visibleBounds(page, '.online-actions button', true);
     await page.getByRole('button', { name: 'Keep playing', exact: true }).tap();
     await page.waitForFunction(() => !document.querySelector('.online-actions button'));
-    assert.equal(await page.locator('.play-history-strip').isVisible(), true, 'history returns after the claim and draw reply end');
+    assert.equal(await page.locator('.match-scroll').isVisible(), true, 'history returns after the claim and draw reply end');
     authFail = true; await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.getByRole('button', { name: 'Sign in again', exact: true }).waitFor();
     await visibleBounds(page, '.online-status p'); await visibleBounds(page, '.online-actions button', true); await clearBoard(page);
@@ -324,7 +324,7 @@ const cases = {
     await page.reload(); await page.locator('.home-game-row[data-game]').first().click(); await ready(page);
     await page.getByRole('button', { name: 'Keep playing', exact: true }).tap();
     await page.waitForFunction(() => !document.querySelector('.online-actions button'));
-    assert.equal(await page.locator('.play-history-strip').isVisible(), true, 'history returns when both groups end');
+    assert.equal(await page.locator('.match-scroll').isVisible(), true, 'history returns when both groups end');
     const used = await page.evaluate(async template => {
       const { Game } = await import('/src/game.ts'), { toFen } = await import('/src/rules/setup.ts');
       const game = new Game('RNBQKBNR', template.rules), initial = template.history.initial_fen.replace(' w ', ' b ');

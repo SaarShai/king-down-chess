@@ -210,17 +210,23 @@ export function planMarks(marks: PlainMarks, o: MarkPlanOptions): MarkPlan {
 }
 
 /** The drawn board's own strokes: straight, one dark edge, no wash and no torn paper. */
+const HARD = '#17121f';
+/** Each ink that the drawn board can have on its floor, as red, green, blue and full strength. */
+const solid = (hex: string) => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).concat(255);
+const INKS = [HARD, WAX, HIT_RING.color, ...Object.values(C).map(brushOf)].map(solid);
+/** The two fills of the last move keep their strength. */
+const AMBERS = [shade(AMBER, -0.28), shade(AMBER, 0.02)].map(solid);
 const hardLine: typeof inked = (g, pts, w, _r, color, opts = {}) => {
   g.save(); g.lineCap = 'butt'; g.lineJoin = 'miter'; g.setLineDash(opts.dash ?? []);
   g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (opts.closed) g.closePath();
-  for (const [ink, width] of [['#17121f', w * 1.9], [color, w]] as const) { g.strokeStyle = ink; g.lineWidth = width; g.stroke(); }
+  for (const [ink, width] of [[HARD, w * 2.2], [color, w]] as const) { g.strokeStyle = ink; g.lineWidth = width; g.stroke(); }
   g.restore();
 };
 const hardRect: typeof tornRect = (g, x, y, s, _r, color, alpha) => { g.save(); g.globalAlpha = alpha; g.fillStyle = color; g.fillRect(x, y, s, s); g.restore(); };
 /** Draw the flat ink of a mark set on the board sheet (canvas px; 1 square = pxPerTile). */
 export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, flipped: boolean, isPhone: boolean, outline = outlineLastMove(), drawn = false): void {
   const { pxPerTile, ppu: P, sheetPx, px } = sheetDims(isPhone);
-  const r = rng(17), inkW = TUNE.inkW * P * (isPhone ? TUNE.phoneInk : 1);
+  const r = rng(17), inkW = TUNE.inkW * P * (isPhone || drawn ? TUNE.phoneInk : 1); // drawn: at least two blocks thick on each board
   const at = (sq: number, lz = 0, lx = 0): Pt => { const p = squareToWorld(sq, flipped); return [px(p.x + lx), px(p.z + lz)]; };
   const corner = (sq: number) => at(sq, -TILE_SIZE / 2, -TILE_SIZE / 2);
   g.clearRect(0, 0, sheetPx, sheetPx);
@@ -231,6 +237,13 @@ export function drawInkSheet(g: CanvasRenderingContext2D, marks: PlainMarks, fli
     const [x, y] = corner(square), wash = lastMoveWash(square, opacity), s = 0.94 * pxPerTile;
     fill(g, x + 0.03 * pxPerTile, y + 0.03 * pxPerTile, s, r, wash.fill, wash.alpha);
     if (outline) { g.strokeStyle = INK; g.lineWidth = inkW; g.strokeRect(x + 0.06 * pxPerTile, y + 0.06 * pxPerTile, 0.88 * pxPerTile, 0.88 * pxPerTile); }
+    // The drawn board: a thin dark line, for amber alone is lost on the orange stones. One block thick, on whole pixels:
+    // a soft edge would mix with the amber and turn into another ink (inBlocks).
+    else if (drawn) {
+      const w = Math.ceil(pxPerTile / 36), n = Math.round(0.94 * pxPerTile), a = Math.round(x + 0.03 * pxPerTile), b = Math.round(y + 0.03 * pxPerTile);
+      g.fillStyle = HARD;
+      g.fillRect(a, b, n, w); g.fillRect(a, b + n - w, n, w); g.fillRect(a, b, w, n); g.fillRect(a + n - w, b, w, n);
+    }
   }
   for (const square of marks.hits ?? []) {
     const [cx, cy] = at(square);
@@ -350,6 +363,7 @@ export class PaperMarks {
   private readonly createCanvas: (w: number, h: number) => HTMLCanvasElement;
   private sheetCanvas?: HTMLCanvasElement;
   private sheetTex?: THREE.CanvasTexture;
+  private blocks?: HTMLCanvasElement;
   private sheet?: THREE.Mesh;
   private sheetKey = '';
   private readonly geos: THREE.BufferGeometry[] = [];
@@ -499,22 +513,31 @@ export class PaperMarks {
     }
     const g = this.sheetCanvas!.getContext('2d');
     if (g) drawInkSheet(g, m, this.host.flipped, this.host.isPhone, undefined, drawn);
-    if (g && drawn && plan.sheetInk) this.inBlocks(g, sheetPx, this.host.pixels!.pitch);
-    this.sheetTex!.magFilter = drawn ? THREE.NearestFilter : THREE.LinearFilter;
-    this.sheetTex!.needsUpdate = true;
+    const tex = this.sheetTex!, image = g && drawn && plan.sheetInk ? this.inBlocks(g.canvas, this.host.pixels!.pitch) : this.sheetCanvas!;
+    if (tex.image !== image) { tex.dispose(); tex.image = image; } // another size: the card needs a new texture
+    tex.minFilter = tex.magFilter = drawn ? THREE.NearestFilter : THREE.LinearFilter;
+    tex.anisotropy = drawn ? 1 : this.host.isPhone ? 4 : 8;
+    tex.needsUpdate = true;
     this.sheet.visible = plan.sheetInk;
   }
 
-  /** The same ink in the blocks of the drawn board, with a few even strengths and no soft edge. */
-  private inBlocks(g: CanvasRenderingContext2D, size: number, pitch: number): void {
-    const n = Math.round(SPAN / TILE_SIZE * pitch), small = this.createCanvas(n, n), s = small.getContext('2d', { willReadFrequently: true });
-    if (!s) return;
-    s.imageSmoothingQuality = 'high'; s.drawImage(g.canvas, 0, 0, n, n);
+  /** The same ink in blocks as large as a pixel of the figures (a 44th of a square), one dot of the texture for each block:
+   * each is a whole ink or a wash, with no mixed colour between two. In the fine blocks of the board a line of check has no
+   * steps to see. */
+  private inBlocks(ink: HTMLCanvasElement, pitch: number): HTMLCanvasElement {
+    const n = Math.round(SPAN / TILE_SIZE * pitch / Math.max(1, Math.round(pitch / 44)));
+    if (this.blocks?.width !== n) this.blocks = this.createCanvas(n, n);
+    const s = this.blocks.getContext('2d', { willReadFrequently: true });
+    if (!s) return ink;
+    s.clearRect(0, 0, n, n); s.imageSmoothingEnabled = false; s.drawImage(ink, 0, 0, n, n);
     const image = s.getImageData(0, 0, n, n), { data } = image;
-    for (let i = 3; i < data.length; i += 4) data[i] = data[i] < 40 ? 0 : Math.round(data[i] / 32) * 32 - 1;
+    for (let i = 0; i < data.length; i += 4) {
+      const a = data[i + 3], far = (to: number[]) => Math.hypot(to[0] - data[i], to[1] - data[i + 1], to[2] - data[i + 2]);
+      if (a < 40) data[i + 3] = 0;
+      else if (a > 110 && !(a < 205 && AMBERS.some(wash => far(wash) < 12))) data.set(INKS.reduce((near, to) => far(to) < far(near) ? to : near), i);
+    }
     s.putImageData(image, 0, 0);
-    g.clearRect(0, 0, size, size);
-    g.save(); g.imageSmoothingEnabled = false; g.drawImage(small, 0, 0, size, size); g.restore();
+    return this.blocks;
   }
 
   private instanced(geo: THREE.BufferGeometry, mat: THREE.Material, cap: number, name: string): THREE.InstancedMesh {

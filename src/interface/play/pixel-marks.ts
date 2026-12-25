@@ -3,6 +3,10 @@ import { guideBounds, paperBlock, stillRect, type Point } from './board-cursor';
 /** The block grid of the pixel board: the side of a block, one of its corners and the thickness of a line in blocks. */
 export type Grid = Point & { grain: number; line: number };
 
+/** One block of a mark: the whole number of board blocks that is nearest to one pixel of a figure, a 44th of a square.
+ * In single board blocks an arrow has no visible steps and looks smooth. 0 on the paper board. */
+export const markBlock = (unit: number, block = paperBlock()): number => block && block * Math.max(1, Math.round(unit / 44 / block));
+
 /** Strokes in whole blocks of the board, as SVG path data. A disc is a stroke of no length. Each stroke
  * is convex, so every row of blocks is one run. `wide` is the full width in whole blocks. */
 export function blocks(strokes: readonly (readonly [Point, Point])[], wide: number, { grain, x, y }: Omit<Grid, 'line'>): string {
@@ -32,11 +36,11 @@ export function blocks(strokes: readonly (readonly [Point, Point])[], wide: numb
 /** An exercise's curved arrow in blocks of the board: dots, and the whole line for a chosen route. The smooth paths
  * stay in the group for their length and their states; CSS hides them. The paper board gets nothing. */
 export function blockArrow(group: SVGGElement, board: HTMLElement, at: (t: number) => Point, head: readonly (readonly [Point, Point])[]) {
-  const canvas = board.querySelector('[data-engine=papercraft] canvas'), bounds = canvas && guideBounds.get(canvas), grain = paperBlock();
+  const canvas = board.querySelector('[data-engine=papercraft] canvas'), bounds = canvas && guideBounds.get(canvas), box = stillRect(board), grain = markBlock(box.width / 8);
   if (!grain || !bounds) return;
-  const box = stillRect(board), grid = { grain, x: bounds.canvas.left - box.left, y: bounds.canvas.bottom - box.top };
+  const grid = { grain, x: bounds.canvas.left - box.left, y: bounds.canvas.bottom - box.top };
   const points = Array.from({ length: 65 }, (_, i) => at(i / 64)), line = points.slice(1).map((p, i) => [points[i], p] as const);
-  const wide = Math.max(2, Math.round(box.width / 8 * .05 / grain)), gap = wide * 2.6 * grain, dots: [Point, Point][] = [];
+  const wide = Math.max(1, Math.round(box.width / 8 * .05 / grain)), gap = Math.max(wide * 2.6, wide + 4) * grain, dots: [Point, Point][] = [];
   let run = gap;
   for (const [a, b] of line) if ((run += Math.hypot(b.x - a.x, b.y - a.y)) >= gap) { dots.push([b, b]); run = 0; }
   const add = (strokes: readonly (readonly [Point, Point])[], thick: number, name: string) => {

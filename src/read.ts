@@ -133,7 +133,7 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
       };
     case M: {
       const long = r.maesterLongSwap
-        ? ' It can swap with your king at any distance if both are on your back rank.'
+        ? ' It can swap with your king at any distance if both are on your first row.'
         : '';
       const any = r.maesterSwapAny ? ' Swaps with any friendly piece anywhere.' : '';
       return {

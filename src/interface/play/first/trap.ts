@@ -37,7 +37,7 @@ function reason(line: string, move?: Move) {
 export function trapLabel(why: string, sign: Element, move?: Move) {
   const label = document.createElement('div');
   label.className = 'trap-why play-toast';
-  label.toggleAttribute('data-long', why.length > 90);
+  label.toggleAttribute('data-long', why.length > 60);
   const icon = document.createElement('div');
   icon.className = 'trap-medal';
   icon.setAttribute('aria-hidden', 'true');

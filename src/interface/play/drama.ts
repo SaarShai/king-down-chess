@@ -152,9 +152,9 @@ const taken = (before: Position, move: Move): Stood[] => move.captures
   .map(square => ({ piece: pieceAt(before, square)!, side: colorOf(before.board[square]), square }));
 const stood = (pos: Position, square: number): Stood => ({ piece: pieceAt(pos, square)!, side: colorOf(pos.board[square]), square });
 /** A bishop, rook or queen that passes over a piece (Leap, Hop). */
-function leaps({ board }: Position, { from, to, castle }: Move): boolean {
+function leaps({ board }: Position, { from, to, castle, swap }: Move): boolean {
   const piece = typeOf(board[from]), files = (to & 7) - (from & 7), ranks = (to >> 3) - (from >> 3);
-  if (castle || piece !== B && piece !== R && piece !== Q || files && ranks && Math.abs(files) !== Math.abs(ranks)) return false;
+  if (castle || swap || piece !== B && piece !== R && piece !== Q || files && ranks && Math.abs(files) !== Math.abs(ranks)) return false;
   const step = Math.sign(files) + 8 * Math.sign(ranks);
   for (let square = from + step; step && square !== to; square += step) if (board[square]) return true;
   return false;

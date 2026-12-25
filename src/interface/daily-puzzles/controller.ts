@@ -16,10 +16,10 @@ import {
 } from '../../puzzles/daily';
 import { DAILY_SETS } from '../../puzzles/daily-sets';
 import { SEASON_1_RESERVE, seasonPuzzle } from '../../puzzles/season-1';
+import { finishLine } from '../../puzzles/finish-line';
 import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
 import { copyText } from '../../clipboard';
-import { kingLabel } from '../play/texts';
 import { downloadBlob } from '../gauntlet/share';
 import { vignetteSource } from '../play/journey';
 import { ownerWords } from '../gauntlet/view-types';
@@ -59,7 +59,6 @@ export interface PuzzleRun {
   leave(): void;
 }
 
-export const WRONG_MOVE = 'Not the winning move — try again';
 /** The links that open the Daily Puzzles, and the preview values of a set or one puzzle. */
 const LINK_KEYS = ['daily', 'puzzles', 'set', 'puzzle', 'id'];
 /** Leave the solved board visible briefly when there is no checkmate scene. */
@@ -141,7 +140,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
   };
   let state: DailyPuzzleState = preview ? previewState(preview.set, preview.index) : progress!.open(now());
   persist(state);
-  let closed = false, playing: { puzzle: TacticPuzzle; game: Game; mateDue: boolean } | null = null, cancelReveal: (() => void) | undefined;
+  let closed = false, playing: { puzzle: TacticPuzzle; game: Game; left: number } | null = null, cancelReveal: (() => void) | undefined;
   let hud: GauntletView<DailyPuzzleState> | null = null, sheet: GauntletView<unknown> | null = null;
 
   // The board includes the pause between puzzles, the Bot reply and the checkmate scene.
@@ -229,8 +228,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     const index = state.puzzleIndex;
     const puzzle = preview?.single && index === preview.index ? preview.single : setPuzzles(state.activeSetNumber)[index];
     const board = game ?? puzzleGame(puzzle);
-    const mateDue = puzzle.goal === 'mate-in-1' || puzzle.goal === 'card-mate' || (remainingTurns === 1 && puzzle.goal.startsWith('mate-in-'));
-    playing = { puzzle, game: board, mateDue };
+    playing = { puzzle, game: board, left: game ? remainingTurns : puzzle.turns ?? 1 };
     on();
     // After the Bot's reply, a mate goal counts down: "Force mate within three turns." becomes "Now mate in 2.".
     const prompt = game ? countdownPrompt(puzzlePrompt(puzzle), puzzle.goal, remainingTurns) : puzzlePrompt(puzzle);
@@ -254,7 +252,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     const next = earlier ? { label: 'Play again', open: playAgain }
       : !preview && result.activeSetNumber !== current ? { label: 'Open Daily #' + current, open: currentSet } : undefined;
     show(renderPuzzleChronicle(result, {
-      ...navigation(), next,
+      ...navigation(), next, unsaved: progress?.unsaved(result.activeSetNumber),
       onShare: async () => {
         const legs = { copied: false, saved: false };
         const done = await shareDailyResult(result, card, defaultShareEnv(legs));
@@ -277,8 +275,8 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         const cost = state.heartsLeft > 0;
         keep(recordMiss(state));
         // Only a planted mistake belongs to the written replay.
-        const why = verdict.trapWhy ? ownerWords(verdict.trapWhy) : wrongReason(game, playing.mateDue);
-        const line = cost && state.heartsLeft === 0 ? `${why ?? `${WRONG_MOVE}.`} ${RETRY_AT_ZERO}` : why ?? WRONG_MOVE;
+        const why = verdict.trapWhy ? ownerWords(verdict.trapWhy) : wrongReason(game, puzzle.goal, playing.left);
+        const line = cost && state.heartsLeft === 0 ? `${why} ${RETRY_AT_ZERO}` : why;
         const reply = verdict.trapWhy && host.trap && trapReply(game, puzzle.trap?.reply);
         if (reply) host.trap?.()?.screen.setAttribute('data-trap', 'opening');
         void open().then(() => {
@@ -293,9 +291,9 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         return true;
       }
       if (verdict.kind === 'reply') {
-        const side = game.pos.turn, rival = kingLabel(game.rules.kings[side]?.king, side);
+        // The game page says the reply and the new task when the board stands. A second message here would cut it off.
         game.playLan(verdict.lans);
-        void open(game, verdict.remainingTurns).then(() => { if (!closed) host.announce(`The ${rival} replies. Your turn.`); });
+        void open(game, verdict.remainingTurns);
         return true;
       }
       const index = state.puzzleIndex;
@@ -306,11 +304,11 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
       // The strip stamps the solved seal and keeps its title until the next puzzle opens.
       hud?.update(solvedView(state, index));
       playing = null;
-      const head = `${sealName(index)}: solved${state.results[index] === 'clean' ? ' clean' : ''}.`, cheer = `${head} ${puzzle.explanation}`;
+      const head = `${sealName(index)}: solved${state.results[index] === 'clean' ? ' clean' : ''}.`, line = finishLine(puzzle, game), cheer = `${head} ${line}`;
       const last = isComplete(state);
       // host.solved plays the board's win moment and its cue (main.ts puzzleWin), so the controller plays none.
       // The narrator of the solved board shows the cheer: no message goes over the next board.
-      host.solved(head, puzzle.explanation);
+      host.solved(head, line);
       host.announce(cheer);
       // A single-puzzle ?id= link stays on its solved board so the tester can read the solution line.
       if (!preview?.single) {

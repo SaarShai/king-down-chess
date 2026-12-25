@@ -14,6 +14,14 @@ const menu = page => page.locator('dialog.game-menu-dialog[open]');
 const openSettings = page => home(page).locator('.home-settings-btn').click();
 // A section or entry change draws a new book. The old one leaves with .shell-departing.
 const BOOK = '.field-guide:not(.shell-departing)';
+const learnMap = page => page.locator('.kd-learn-map');
+/** Learn is the one door of Home to the exercises, the Guide and its film: Home, Learn, then a section of the Guide. */
+const openGuide = async (page, section) => {
+  await home(page).locator('.home-learn').click();
+  await learnMap(page).waitFor();
+  await button(learnMap(page), section).click();
+  await page.waitForURL('**/next.html#guide');
+};
 const guideSection = (book, name) => button(book.getByRole('toolbar', { name: 'Guide sections', exact: true }), name);
 const settingsOrder = ['board', 'pieces', 'coords', 'sound', 'music', 'voices', 'vibration', 'motion', 'pause'];
 const soloSave = JSON.stringify({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', rules: { kings: [null, null], hands: [[], []] }, pace: 'off' });
@@ -123,6 +131,8 @@ for (const channel of ['webkit', 'chromium']) {
       // WebKit reports a load of this site that a reload or a navigation cancels as a page error. A refused load of
       // another origin still fails the case.
       page.on('pageerror', error => {
+        // WebKit also reports a ResizeObserver that resizes again in the same frame: no error, as entry.ts says too.
+        if (channel === 'webkit' && /^ResizeObserver loop completed with undelivered notifications\.?$/.test(error.message)) return;
         if (channel === 'webkit' && error.message.includes(`/${url.host}/`) && error.message.endsWith(' due to access control checks.')) return;
         errors.push(error.message);
       });
@@ -149,9 +159,11 @@ for (const channel of ['webkit', 'chromium']) {
         const title = await bounds('.table-title img');
         assert(title && title.width && title.height, 'the title is visible');
         const occupied = [['title', title]];
-        // Practice opens its puzzle from its own button, so the cover holds no puzzle board (b49b576da).
+        // The exercises open from Play and Learn, so the cover holds no puzzle board (b49b576da).
         assert.equal(await home(page).locator('.seal-board').count(), 0, 'the cover shows no puzzle board');
-        for (const name of ['film', 'settings-btn', 'quick', 'hero-new', 'friend', 'daily-btn', 'practice', 'learn', 'guide']) {
+        // Learn is the one door to the exercises, the Guide and the film (home.test.ts): the cover has no button of their own.
+        assert.equal(await home(page).locator(':is(.home-film, .home-practice, .home-guide):visible').count(), 0, 'Learn is the only door to the Guide');
+        for (const name of ['settings-btn', 'quick', 'hero-new', 'friend', 'daily-btn', 'learn']) {
           const box = await bounds('.home-' + name);
           assert(box && box.height >= 44 && box.width >= 44 && box.x >= 0 && box.y >= 0 &&
             box.x + box.width <= width + 1 && box.y + box.height <= height + 1, `${name} fits ${width}×${height}`);
@@ -162,6 +174,37 @@ for (const channel of ['webkit', 'chromium']) {
           occupied.push([name, box]);
         }
         await shot(page, `home-${width}x${height}`, { animations: 'disabled' });
+      }
+      // What left the cover has the same room behind Learn: the next exercise, the three doors of the Guide and the way back,
+      // then the film in the head of the Guide.
+      const room = async (where, names, at, scrolls) => {
+        const occupied = [];
+        for (const name of names) {
+          const control = button(where, name);
+          if (scrolls) await control.scrollIntoViewIfNeeded();
+          const box = await control.boundingBox();
+          assert(box && box.height >= 44 && box.width >= 44 && box.x >= 0 && box.y >= 0 && box.x + box.width <= at.width + 1 && box.y + box.height <= at.height + 1,
+            `${name} fits ${at.width}×${at.height}: ${JSON.stringify(box)}`);
+          await control.click({ trial: true });
+          if (!scrolls) for (const [other, rect] of occupied) assert(box.x >= rect.x + rect.width || rect.x >= box.x + box.width ||
+            box.y >= rect.y + rect.height || rect.y >= box.y + box.height, `${name} clears ${other} at ${at.width}×${at.height}`);
+          occupied.push([name, box]);
+        }
+      };
+      await home(page).locator('.home-learn').click();
+      await learnMap(page).waitFor();
+      const next = (await learnMap(page).locator('.kd-gauntlet-primary').innerText()).trim();
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await room(learnMap(page), [next, 'Pieces', 'Kings', 'Cards', 'Home'], { width, height }, true);
+        await shot(page, `learn-${width}x${height}`, { animations: 'disabled' });
+      }
+      await button(learnMap(page), 'Pieces').click();
+      await page.waitForURL('**/next.html#guide');
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await room(page.locator(BOOK), ['Home', 'Watch the intro', 'Pieces', 'Kings', 'Cards'], { width, height }, false);
+        await shot(page, `guide-${width}x${height}`, { animations: 'disabled' });
       }
     }, { reducedMotion: 'reduce' });
 
@@ -175,18 +218,23 @@ for (const channel of ['webkit', 'chromium']) {
       await noDialog(page);
       await newGame(page).click();
       await oneDialog(page, setup);
-      assert.equal(await setup.getByRole('radio', { name: 'Bot' }).getAttribute('aria-checked'), 'true');
+      // New game is against the Bot: two kings face to face, each with its own Change king. The Friend button of Home opens the other kind.
+      assert.equal(await setup.locator('.setup-table').getAttribute('data-opponent'), 'computer');
+      assert.equal(await setup.getByRole('radio', { name: /^(Bot|Friend)$/ }).count(), 0, 'no second place to choose the opponent');
+      for (const name of ['You (White). Change king', 'Shadow King (Black). Change king']) assert.ok(await button(setup, name).isVisible(), name);
       await page.keyboard.press('Escape');
       await noDialog(page);
-      await button(home(page), 'Guide').click();
-      await page.waitForURL('**/next.html#guide');
+      await openGuide(page, 'Pieces');
       const book = page.locator(BOOK);
+      assert.equal(await guideSection(book, 'Pieces').getAttribute('aria-current'), 'page', 'the door Pieces opens Pieces');
       await guideSection(book, 'Cards').click();
       await button(book.locator('nav.fg-rail'), 'Freeze').click();
       await book.getByRole('heading', { level: 2, name: 'Freeze', exact: true }).waitFor();
       await noDialog(page);
       if (phone) { await button(book, 'All cards').click(); await book.locator('.fg-spread[data-card="list"]').waitFor(); }
       await button(book, 'Home').click();
+      await home(page).waitFor();
+      await focusIs(home(page).locator('.home-learn')); // the control that opened the way to the Guide
       await openSettings(page);
       await oneDialog(page, settings(page));
       assert.deepEqual(await settings(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
@@ -223,7 +271,7 @@ for (const channel of ['webkit', 'chromium']) {
       await button(setup, 'Start game').click();
       await page.waitForSelector('.play-grid:not([inert])');
       await noDialog(page);
-      assert.equal(await page.locator('.play-history-strip').isVisible(), false);
+      assert.equal(await page.locator('.match-scroll .scroll-move').count(), 0);
       await button(page, 'Menu').click();
       await oneDialog(page, menu(page));
       assert.equal(await button(menu(page), 'Move history').count(), 0);
@@ -242,16 +290,34 @@ for (const channel of ['webkit', 'chromium']) {
       await page.waitForSelector('.play-grid:not([inert])');
       await page.locator('.play-board-host').evaluate(board => { window.testBoard = board; });
       assert.equal(await page.locator('.play-game').getAttribute('data-hand'), 'hand');
-      const replay = page.locator('.play-turn').getByRole('button', { name: 'Replay', exact: true });
-      const replayLabel = replay.getByText('Replay', { exact: true });
-      await replayLabel.waitFor();
+      // Your scroll keeps the whole match (scroll.ts). Its arrow opens it and shows the board one move back; Escape comes home.
+      const scrollWorks = async at => {
+        const scroll = page.locator('.match-scroll'), arrow = button(scroll, 'Earlier move'), marked = scroll.locator('.scroll-move[aria-current="step"]');
+        await arrow.waitFor();
+        const box = await scroll.boundingBox(), { width, height } = page.viewportSize();
+        assert(box.height >= 36 && box.width >= 200 && box.x >= -1 && box.x + box.width <= width + 1 && box.y >= 0 && box.y + box.height <= height, `the scroll fits ${at}: ${JSON.stringify(box)}`);
+        // A press on the Guide disc reaches the disc, from its upper edge down.
+        assert.deepEqual(await page.evaluate(() => {
+          const disc = document.querySelector('.play-game .play-book'), r = disc.getBoundingClientRect();
+          return [2, 6, 12, r.height / 2].filter(y => !disc.contains(document.elementFromPoint(r.x + r.width / 2, r.y + y)));
+        }), [], `nothing covers the Guide disc at ${at}`);
+        assert.equal(await marked.getAttribute('data-step'), '2', 'the newest move is marked');
+        await arrow.click();
+        await page.waitForFunction(() => document.querySelector('.play-game')?.dataset.looking === 'true');
+        assert.match(await marked.getAttribute('aria-label'), /e4/, 'one step back marks the move that stands there');
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !('looking' in document.querySelector('.play-game').dataset));
+        assert.equal(await marked.getAttribute('data-step'), '2');
+        assert.match(await page.locator('.play-square[data-square="36"]').getAttribute('aria-label'), /Pawn/, 'the board comes back to now');
+      };
+      await scrollWorks(`${viewport.width} px`);
       const guideButton = button(page.locator('.play-game'), 'Guide');
       assert((await guideButton.boundingBox()).height >= 44);
       assert.equal(await button(page, 'Rule').count(), 0);
       if (phone) {
         await page.setViewportSize({ width: 360, height: 640 });
         assert.ok(await guideButton.isVisible(), 'Guide stays available at 360 px');
-        assert.ok(await replayLabel.isVisible(), 'Replay keeps its label at 360 px');
+        await scrollWorks('360 px');
         await page.setViewportSize(viewport);
       }
       const sameBoard = () => page.locator('.play-board-host').evaluate(board => board === window.testBoard);
@@ -302,14 +368,8 @@ for (const channel of ['webkit', 'chromium']) {
       await focusIs(guideButton);
       assert(await sameBoard());
       assert.equal(new URL(page.url()).hash, '#game');
-      await openMenu();
-      await button(menu(page), 'Move history').click();
-      const history = page.locator('dialog.history-dialog[open]');
-      await oneDialog(page, history);
-      assert.equal(await history.locator('.play-history-turn').count(), 2);
-      await button(history, 'Close moves').click();
-      await noDialog(page);
-      await focusIs(menuButton);
+      // The moves stand on the scroll of the match: the Menu has no list of its own.
+      assert.equal(await page.locator('.match-scroll .scroll-move').count(), 2);
       const resign = async () => {
         await openMenu();
         await button(menu(page), 'Resign').click();
@@ -379,10 +439,10 @@ for (const channel of ['webkit', 'chromium']) {
       release();
       await page.locator('.play-result').waitFor({ state: 'attached' });
       await noDialog(page);
-      await page.locator('.play-result').getByText('Shadow King wins').waitFor();
+      await page.locator('.play-result').getByRole('heading', { name: 'Shadow King wins', exact: true }).waitFor();
       await capture(page, `mate-${open.toLowerCase()}`);
       await page.reload();
-      await page.locator('.play-result').getByText('Shadow King wins').waitFor();
+      await page.locator('.play-result').getByRole('heading', { name: 'Shadow King wins', exact: true }).waitFor();
       await noDialog(page);
       const save = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
       assert.deepEqual(save.moves, ['a2-a3', 'Qd8-h4']);

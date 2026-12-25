@@ -48,7 +48,7 @@ it('at zero the move on the board is played once, the page says so, and the next
   m.wait(14_900); expect(m.game.history).toHaveLength(0);
   m.wait(200);
   expect(m.game.history).toHaveLength(1); expect(m.game.pos.turn).toBe(1); expect(m.at.reply).toHaveBeenCalledTimes(1);
-  expect(m.at.showGameMessage).toHaveBeenCalledExactlyOnceWith('Time! Your move was played.', { quiet: true });
+  expect(m.at.showGameMessage).toHaveBeenCalledExactlyOnceWith('Time! Your turn ended.', { quiet: true });
   expect(m.clock.leftAt(now)).toBe(15_000); m.wait(5_000);
   expect(m.at.timeOut).not.toHaveBeenCalled(); expect(m.game.history).toHaveLength(1);
 });

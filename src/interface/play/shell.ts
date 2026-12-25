@@ -1,4 +1,6 @@
 import { ease, pulse, reducedMotion, sound, tween, type Effect } from './fx';
+import { pixel, settle } from '../motion/play';
+import { leaf } from '../motion/screens';
 export interface Route { place: 'play' | 'guide' | 'you' | 'game' | 'person' | 'join' | 'online'; section?: string; entry?: string; practice?: 'learn' | 'daily'; afterWarmup?: boolean }
 const places = ['play', 'guide', 'you'];
 /** The place of an address hash: #play, #guide or #you. Any other hash, #game included, opens Play. */
@@ -95,6 +97,7 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
     ghost.classList.add('shell-departing'); ghost.inert = true; ghost.setAttribute('aria-hidden', 'true');
     ghost.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
     page.before(ghost);
+    if (pixel() && leaf(page, direction, ghost)) { pageEffect = { finish: () => settle(page), cancel: () => settle(page) }; return; }
     page.style.transform = `translateX(${direction * 14}px)`; page.style.opacity = '.64';
     pageEffect = tween(220, k => {
       ghost.style.transform = `translateX(${direction * -14 * k}px)`; ghost.style.opacity = String(1 - k);
@@ -122,7 +125,8 @@ export function mountShell(root: HTMLElement, render: (route: Route) => void) {
       }
       // A page that restores the view (the row that the person left) keeps its focus and its scroll.
       if (page?.dataset.restore !== 'true' && !document.querySelector('dialog[open]')) {
-        const origin = before.place === 'guide' ? '.home-guide' : before.practice === 'learn' ? '.home-learn' : before.practice ? '.home-daily-btn' : null;
+        // Learn is the one door of Home to the exercises and the Guide.
+        const origin = before.place === 'guide' || before.practice === 'learn' ? '.home-learn' : before.practice ? '.home-daily-btn' : null;
         const source = origin && next.place === 'play' && !next.practice ? page?.querySelector<HTMLElement>(origin) : null;
         if (!firstDraw) (source ?? page?.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: true });
         window.scrollTo(0, 0);

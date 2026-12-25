@@ -282,8 +282,6 @@ body > .kd-sr { inset: 0 auto auto 0; }
   font-size: .875rem;
   white-space: nowrap;
 }
-.home-daily-btn.kd-button:has(.home-daily-progress) { flex-direction: column; gap: 1px; line-height: 1.1; }
-.home-daily-progress { color: inherit; font: 500 .75rem/1.15 var(--font-reading); }
 .home-settings-btn.kd-button { width: 44px; padding: 0; }
 .home-settings-btn .kd-icon { width: 20px; height: 20px; }
 .home-settings-btn .profile-portrait { width: 32px; height: 32px; }

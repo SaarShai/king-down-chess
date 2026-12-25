@@ -1,14 +1,12 @@
-.home-rival, .play-result .rival-score {
+.play-result .rival-score {
   margin: 0; text-align: center; text-wrap: balance;
   font: 400 1rem/1.15 var(--font-reading); color: var(--silver);
 }
-.home-rival { text-shadow: 0 1px 3px #011217, 0 0 9px #031518; }
 .play-result .rival-score {
   grid-column: 1 / -1; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 @media (max-height: 670px) {
-  .home-rival, .play-result .rival-score { font-size: .96rem; }
-  .play-home:has(.home-tomorrow) .home-rival { display: none; }
+  .play-result .rival-score { font-size: .96rem; }
 }
 
 /* Keep the share picture in its own space beside a scored result. */

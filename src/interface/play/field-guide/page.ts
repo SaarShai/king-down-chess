@@ -3,24 +3,27 @@ import { cardPicture } from '../card-picture';
 import kingCopy from './kings.json';
 import { closeGuidePanel, guidePage, guideSections, type GuideOptions } from '../guide';
 import { icon } from '../../ui/kit.js';
+import { leaf } from '../../motion/screens';
 import { mark } from '../insignia';
 import { FAIR_BAND_CARDS } from '../../../content/cards';
 import { G, M, S, parseSq } from '../../../rules/engine';
 import { pieces as pieceText } from '../texts';
 import { learningNotes } from '../learning-content';
+import { sideWords } from '../side-words';
 import { stoneTile } from '../stone-tiles';
 import { missingChessRule } from './chess-rule';
 import { demonstrate } from './movement';
 import { repeatDemo, stillDemo } from './playback';
 import { practiceOn, type Trial } from './practice';
 import { cardArt, pieceArt, pixelArt } from '../piece-art';
+import { lesson, matchPage } from '../../clips/lesson';
 import './page.css';
 
 export { closeGuidePanel };
 type Entry = typeof guide.entries[number];
 // Owner, 2026-12-04: no Start tab — Guide opens straight to Pieces, Kings, and Cards.
-const tabs = ['New pieces', 'The six Kings', 'Live cards'];
-const short = ['Pieces', 'Kings', 'Cards'];
+const tabs = ['New pieces', 'The six Kings', 'Live cards', 'The match'];
+const short = ['Pieces', 'Kings', 'Cards', 'Match'];
 const pieces = guide.entries.filter(e => e.section === 'piece');
 const catalog = guide.entries.filter(e => e.section === 'card');
 const kings = kingCopy.map(k => ({ ...k, powers: guide.entries.filter(e => e.king === k.id) }));
@@ -30,7 +33,9 @@ const entryById = new Map(guide.entries.map(e => [e.id, e]));
 const sharedRules: Record<string, string> = {
   Freeze: 'Freeze an enemy, not the King. Then move. It cannot act next turn but still checks.',
   Strike: 'Move a piece other than a pawn or King like a Queen. No capture. Use a normal move if it works.',
-  Flight: 'Any piece but your King can fly to an empty square in your half. Pawns cannot land on your back rank.',
+  Burn: 'One of your pieces captures like a Queen on d4, e4, d5 or e5. Not your pawns, Guard or King.',
+  Firewall: 'You can still move. Nobody can capture your pieces on the next turn.',
+  Flight: 'Any piece but your King can fly to an empty square in your half. Pawns cannot land on your first row.',
   Sacrifice: 'Replace a pawn with a piece you lost. You cannot bring back a King, pawn or Guard.',
 };
 // A passive power that also changes the King itself: the line for a player who asks about the King.
@@ -48,7 +53,7 @@ const quick: Record<string, [string, string]> = {
   SkyLift: ['Swap two of your pieces of different types, near or far.', learningNotes.SkyLift[0]],
   Freeze: [sharedRules.Freeze, 'It still checks and can be captured. You cannot freeze the King or use Freeze in check.'],
   IceWall: ['One of your pieces cannot be captured next turn. You can still move.', 'No Kings. A push moves the piece and its shield. You cannot use Ice Wall in check.'],
-  Firewall: ['None of your pieces can be captured next turn. You can still move.', 'Pushes and checkmate still work. You cannot use Firewall in check.'],
+  Firewall: [sharedRules.Firewall, 'Pushes and checkmate still work. You cannot use Firewall in check.'],
 };
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => {
   const n = document.createElement(tag); n.className = cls; n.textContent = text; return n;
@@ -73,17 +78,21 @@ function badge(e: Entry, match?: GuideOptions['match']) {
     : cost.resource === 'passive' ? 'Always on' : cost.uses + (cost.uses === 1 ? ' use' : ' uses');
   const uses = match?.status(e.id) ?? label;
   if (!uses) return document.createDocumentFragment();
-  return node('span', 'fg-cost', cost.resource === 'charges' && cost.tempo === 'free' ? 'Free · ' + uses : uses);
+  // The card page line reads "unless it says Free", so a free card in the hand says it too.
+  return node('span', 'fg-cost', cost.tempo === 'free' && uses !== 'Free' && uses !== 'Used' && e.id !== 'card/MirrorB' ? 'Free · ' + uses : uses);
 }
-function notes(e: Entry) {
+type Tell = (line: string) => string;
+function notes(e: Entry, tell: Tell) {
   const box = node('div', 'fg-notes'), facts = node('dl');
   for (const fact of e.facts) {
     if (fact.text === e.headline) continue;
-    facts.append(node('dt', '', fact.label), node('dd', '', fact.text));
+    facts.append(node('dt', '', fact.label), node('dd', '', tell(fact.text)));
   }
   const watch = node('aside', 'fg-watch');
-  watch.append(node('strong', '', 'Watch out'), node('p', '', e.id === 'card/SkyLift' ? learningNotes.SkyLift[0] : e.watchOut));
-  box.append(facts, watch); return box;
+  watch.append(node('strong', '', 'Watch out'), node('p', '', tell(e.id === 'card/SkyLift' ? learningNotes.SkyLift[0] : e.watchOut)));
+  box.append(facts, watch);
+  if (e.section === 'card') box.append(node('p', 'fg-one', 'One card per turn. It uses your move unless it says Free.'));
+  return box;
 }
 
 // The thumbnail and the full example use the same position and legal targets.
@@ -191,12 +200,12 @@ function demoBook(e: Entry) {
       };
     });
     const outside = choices?.outside ?? 0;
-    turn.textContent = 'Practice · ' + (f.turn === 'white' ? 'White' : 'Black');
+    turn.textContent = (f.turn === 'white' ? 'White' : 'Black') + ' to move';
     const count = targets.length + outside;
     note.toggleAttribute('data-playing', !!cancel);
     const caption = cancel ? (f.caption === 'Select the marked square.' ? demo().frames[at + 1].caption : f.caption)
       : attempt?.caption ?? (selected ? selected + ' · ' + count + (count === 1 ? ' legal square.' : ' legal squares.')
-      : !at && f.marker?.type === 'tap' && targets.length ? 'Try a marked square.' : f.caption);
+      : !at && f.marker?.type === 'tap' && targets.length ? e.id === 'piece/A' && mode === 0 ? 'Shoot over the pawn.' : 'Try a marked square.' : f.caption);
     if (info.textContent !== caption) info.textContent = caption;
     info.hidden = !attempt && !selected && info.textContent === 'Select the marked square.';
     meta.textContent = outside ? outside + (outside === 1 ? ' square' : ' squares') + ' outside this view.' : '';
@@ -245,12 +254,12 @@ function demoBook(e: Entry) {
   body.append(board, note); box.append(choices, body); draw(); return box;
 }
 
-function identity(e: Entry, match?: GuideOptions['match']) {
+function identity(e: Entry, tell: Tell, match?: GuideOptions['match']) {
   const header = node('header', 'fg-identity'), name = node('div'), plate = node('div', 'fg-plate');
   plate.append(image(art(e))); if (e.section === 'piece') plate.append(image(art(e, true)));
   name.append(node('h2', '', e.name), badge(e, match));
   const rule = match?.rule(e.id);
-  header.append(plate, name, node('p', 'fg-headline', rule || shortRule(e)));
+  header.append(plate, name, node('p', 'fg-headline', tell(rule || shortRule(e))));
   const missing = missingChessRule(e.id, match?.classic);
   if (missing) header.append(node('p', 'fg-missing', missing));
   return header;
@@ -299,10 +308,13 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   const book = node('section', 'field-guide'), head = node('header', 'fg-top'), title = node('h1', '', 'Guide');
   title.tabIndex = -1;
   // Both the game dialog and the Home page replace the book when the subject changes.
+  const here = catalog.findIndex(e => e.id === id);
   function turn(section: string, id: string | undefined, selector: string) {
-    const parent = book.parentElement;
+    const parent = book.parentElement, place = tabs.indexOf(section), entry = catalog.findIndex(e => e.id === id);
     go(section, id);
     const next = parent?.querySelector<HTMLElement>('.field-guide:not(.shell-departing)');
+    // The page steps in; the wood round it and the tabs stand.
+    if (next && next !== book) leaf(next.querySelector<HTMLElement>('.fg-folio') ?? next, (place === index ? entry < here : place < index) ? -1 : 1);
     const target = next?.querySelector<HTMLElement>(selector);
     if (target?.getClientRects().length && !target.matches(':disabled')) target.focus({ preventScroll: true });
     else next?.querySelector<HTMLElement>('.fg-folio')?.focus({ preventScroll: true });
@@ -330,6 +342,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   }
   book.append(head);
   const spread = node('div', 'fg-spread'), rail = node('nav', 'fg-rail'), page = node('article', 'fg-folio');
+  if (index === 3) { spread.append(matchPage(guide.entries, pixelArt(), stillDemo)); book.append(spread); return book; }
   page.tabIndex = 0;
   rail.setAttribute('aria-label', short[index]); book.append(spread);
   const isCard = index === 2;
@@ -338,12 +351,15 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   const current = entryById.get(id ?? '');
   const found = current?.section === items[0].section ? current : items[0], e = options.king && focused ? kingFirst(found) : found;
   page.setAttribute('aria-label', e.name);
+  // A page about the rival's piece or power never says "your". Browsing the pieces speaks to the player again.
+  const rival = focused || e.section === 'power' ? match?.rival?.(e.id) : undefined;
+  const tell: Tell = line => rival ? sideWords(line, rival) : line;
   const king = kings.find(k => k.id === e.king);
   rail.dataset.section = e.section;
   if (!focused) for (const item of items) {
     const family = kings.find(k => k.id === item.king);
     const label = family ? family.id + ' King' : item.name;
-    const b = button('', () => turn(tabs[index], item.id, '.fg-rail [aria-current]')); b.setAttribute('aria-label', label);
+    const b = button('', () => turn(tabs[index], item.id, index === 0 && matchMedia('(max-width: 46em)').matches ? '.fg-choose' : '.fg-rail [aria-current]')); b.setAttribute('aria-label', label);
     if ((!isCard || id) && (item === e || family && item.king === e.king)) b.setAttribute('aria-current', 'true');
     if (match && [...match.pieces, ...match.powers, ...match.cards].includes(item.id)) b.dataset.present = '';
     const picture = family ? '/ui/emblems/' + family.art + '.webp' : art(item);
@@ -362,7 +378,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
       const b = button('', () => turn(tabs[index], cards[n + delta].id, '.fg-pager [aria-label="' + label + '"]')); b.setAttribute('aria-label', label); b.append(icon(glyph)); b.disabled = !cards[n + delta]; bar.append(b);
     }
     bar.append(button('All cards', () => turn(tabs[index], undefined, '.fg-rail button:nth-child(' + (n + 1) + ')'), 'fg-close'));
-    const header = node('div', 'fg-card-head'); header.append(bar, identity(e, match)); page.append(header);
+    const header = node('div', 'fg-card-head'); header.append(bar, identity(e, tell, match)); page.append(header);
   }
   if (king && !focused) {
     const crown = node('header', 'fg-king'); const copy = node('div');
@@ -376,10 +392,14 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
     browse(powers); page.append(crown, powers);
   }
   const body = node('div', 'fg-detail-body'), copy = node('section', 'fg-copy');
-  if (!isCard || focused) copy.append(identity(e, match));
+  if (!isCard || focused) copy.append(identity(e, tell, match));
   // A power can change both the legal move and the forbidden one. Swap notes and both examples together.
   const example = entryById.get(match?.example(e.id) ?? '') ?? e;
-  copy.append(notes(example));
+  // A clip shows the figures of the Pixel board and the rules of a normal match. Otherwise the page keeps its small board alone.
+  const clip = pixelArt() && example === e && !match?.rule(e.id);
+  // "Next" on the board of a clip opens the page that builds on this one, or "The match" after the last one.
+  const onward = (to?: string) => turn(tabs[!to ? 3 : ['piece', 'power', 'card'].indexOf(to.split('/')[0])], to, '.clip-try');
+  copy.append(notes(example, tell));
   body.append(copy); page.append(body); spread.append(page);
   if (focused) {
     // Keep the board in sight until the player asks for a separate practice position.
@@ -388,9 +408,9 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
     const headline = copy.querySelector<HTMLElement>('.fg-headline')!;
     const warning = copy.querySelector<HTMLElement>('.fg-watch p')!;
     const full = [headline.textContent, warning.textContent];
-    if (summary) [headline.textContent, warning.textContent] = summary;
+    if (summary) [headline.textContent, warning.textContent] = summary.map(tell);
     // The catalogue introduces the special action. The brief must also say how to step.
-    if (e.id === 'piece/M') headline.textContent = pieceText[M].short;
+    if (e.id === 'piece/M') headline.textContent = tell(pieceText[M].short + ' On your first row, swap with your King at any distance.');
     if (e.id === 'piece/G') headline.textContent = pieceText[G].short;
     if (e.id === 'piece/S' && !match?.rule(e.id)) headline.textContent = pieceText[S].short;
     const expand = button('Practice', () => {
@@ -400,7 +420,8 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
       const demo = demoBook(example);
       body.append(demo);
       page.scrollTop = 0;
-      demo.querySelector<HTMLButtonElement>('.fg-play')!.focus({ preventScroll: true });
+      if (clip) lesson(e, page, stillDemo, !!rival, onward, guide.entries);
+      page.querySelector<HTMLButtonElement>('[data-clip] .clip-try, .fg-folio:not([data-clip]) .fg-play')?.focus({ preventScroll: true });
     }, 'fg-expand');
     expand.prepend(diagram(example));
     expand.setAttribute('aria-description', 'Try this example on a separate board. Your position stays the same.');
@@ -408,6 +429,32 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
     return book;
   }
   body.append(demoBook(example));
+  if (e.section === 'piece') {
+    // The piece directory replaces the practice page on narrow screens.
+    const chooser = button('All pieces', () => {
+      spread.setAttribute('data-browse', '');
+      rail.querySelector<HTMLButtonElement>('[aria-current]')?.focus();
+    }, 'fg-choose');
+    const close = () => { spread.removeAttribute('data-browse'); chooser.focus(); };
+    chooser.append(icon('next'));
+    copy.querySelector('.fg-identity > div:not(.fg-plate)')!.after(chooser);
+    rail.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && spread.hasAttribute('data-browse')) {
+        event.stopPropagation(); close();
+      }
+    });
+    const back = button('Back to ' + e.name, close, 'fg-return');
+    back.prepend(icon('back'));
+    spread.append(back);
+    const extras = node('details', 'fg-more');
+    extras.append(node('summary', '', 'Full rules'), copy.querySelector('.fg-notes')!);
+    body.append(extras);
+    extras.addEventListener('toggle', () => { if (extras.open) extras.lastElementChild!.scrollIntoView({ block: 'nearest' }); }); // the rules open below the edge of the page
+    if (e.id === 'piece/A' && !match?.rule(e.id)) {
+      copy.querySelector('.fg-headline')!.textContent = 'Step one square. To capture, shoot two squares straight or diagonally forward.';
+    }
+  }
+  if (clip) lesson(e, page, stillDemo, !!rival, onward, guide.entries);
   // Each page has a new rail. When the page is in the document, the row of the open entry comes into view in the rail.
   queueMicrotask(() => {
     const row = rail.querySelector('[aria-current="true"]')?.getBoundingClientRect(), box = rail.getBoundingClientRect();

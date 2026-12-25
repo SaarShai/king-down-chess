@@ -88,8 +88,8 @@ describe('local online stack safety guards and seed fixture', () => {
     vi.resetModules();
     const { allowedAvatarUrl: localAvatar } = await import('../src/account/public-config');
     expect(localAvatar('/interface/computer-king-1-96.webp')).toBe(true);
-    expect(localAvatar('https://example.test/avatar.png')).toBe(true);
-    for (const value of ['/\\evil.example/a.png', '//evil.example/a.png', '/a\\b.png', '/a b.png', '/"a.png', "/'a.png", '/<a>.png', 'http://evil.example/a.png', null]) {
+    expect(localAvatar('https://lh3.googleusercontent.com/a/p=s96-c')).toBe(true);
+    for (const value of ['https://example.test/avatar.png', '/\\evil.example/a.png', '//evil.example/a.png', '/a\\b.png', '/a b.png', '/"a.png', "/'a.png", '/<a>.png', 'http://evil.example/a.png', null]) {
       expect(localAvatar(value), String(value)).toBe(false);
     }
   });

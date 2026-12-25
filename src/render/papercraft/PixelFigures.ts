@@ -29,10 +29,12 @@ const own = new Set([...Object.values(PIECE_CHOREOGRAPHY).map(c => c.strikeVfx a
 const FLASH_MS = 90, BREAK_MS = 300;
 type Still = RuntimeBank & { planted?: Sole[] };
 
-/** Load the approved sheet only when the player chooses Pixel. A late or lost one never holds the board: see PixelBoardSheet.ts. */
+/** Load the approved sheet only when the player chooses Pixel. A late or lost one never holds the board: see PixelBoardSheet.ts.
+ *  `size` is the texture that the sheet needs: a smaller one would show parts of other figures (PapercraftView.ts). */
 export async function loadFigures() {
   const { sheet: art, late } = await pixelSheet();
-  return (scene: PaperBoardScene, cache: SpriteTextureCache, active: () => boolean) => new PixelFigures(scene, cache, art, active, late);
+  return Object.assign((scene: PaperBoardScene, cache: SpriteTextureCache, active: () => boolean) => new PixelFigures(scene, cache, art, active, late),
+    { size: Math.max(art.width, art.height) });
 }
 
 // The face is a camera-facing rectangle on integral device-pixel boundaries.
@@ -119,7 +121,7 @@ class PixelFigures implements PixelStage {
   private cast?: PixelCast;
   private frozen = new Set<number>();
 
-  constructor(readonly scene: PaperBoardScene, private readonly cache: SpriteTextureCache, art: Sheet, active: () => boolean, late?: Promise<HTMLImageElement>) {
+  constructor(readonly scene: PaperBoardScene, private readonly cache: SpriteTextureCache, art: Sheet, active: () => boolean, late?: Promise<Sheet>) {
     const entry = cache.get(sheet) ?? cache.add(sheet, art, { deferUpload: true });
     const tex = this.texture = entry.texture;
     tex.flipY = tex.generateMipmaps = tex.premultiplyAlpha = false;
@@ -454,6 +456,9 @@ export interface Gait { ms: number; squares: number; hop: number; stops: boolean
 /** How far along the way, and how high in the hop, from 0 to 1. */
 export interface Stride { along: number; arc: number; /** nothing new to draw */ same?: boolean }
 
+/** A drawn figure moves in poses: 84 ms each. */
+const ALOFT = 6, POSE = 84;
+
 interface Swing {
   key: string; side: number; mirror: number; offsetZ: number; to: THREE.Vector3; stationary: boolean;
   lead: number; follow: number; landed: boolean; time: number;
@@ -497,6 +502,13 @@ class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
   stepping?: number;
   direction = 1;
   settle = 0;
+  /** Whole art pixels over its square while its move waits, and the time since it left the ground. */
+  private aloft = 0;
+  private wait?: number;
+  /** One small jump on the spot, in milliseconds since it began. */
+  private jump?: number;
+  /** Undo: the place it comes back from, for two poses. */
+  private from?: { x: number; z: number; ms: number };
   down = false;
   /** What a king does with his crown, in milliseconds at the normal pace. A rate of 0 has its own driver. */
   act?: { kind: CrownAct; ms: number; rate: number };
@@ -611,7 +623,7 @@ class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
   private show(frame: string) {
     if (this.frame === frame) return;
     this.frame = frame;
-    const [x,y,w,h] = cells[frame], { width, height } = this.stage.texture.image as HTMLImageElement;
+    const [x,y,w,h] = cells[frame], { width, height } = this.stage.texture.image as Sheet;
     this.uniforms.cell.value.set(x,y,w,h);
     this.U.uCell.value.set(x/width,1-(y+h)/height,w/width,h/height);
   }
@@ -640,6 +652,19 @@ class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
     this.requestRender();
   }
 
+  override setWait(on: boolean) {
+    if (on === (this.wait !== undefined)) return;
+    this.wait = on ? 0 : undefined; this.aloft = on && this.reducedMotion ? ALOFT : 0;
+    this.requestRender();
+  }
+
+  override hop(wait: number) { if (!this.reducedMotion) { this.jump = -wait; this.requestRender(); } }
+
+  override comeFrom(x: number, z: number) {
+    if (this.reducedMotion) return;
+    this.from = { x, z, ms: 0 }; this.requestRender();
+  }
+
   override triggerLandingSettle(strength = 1) {
     // A living figure lands in his own drawing.
     if (!this.reducedMotion && !this.player) { this.settle = 90 + 28 * strength; this.requestRender(); }
@@ -659,6 +684,11 @@ class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
     const moving = super.update(dt);
     if (this.settle > 0) this.settle = Math.max(0, this.settle - dt * 1000);
     if (this.fall) this.fall.ms += dt * 1000 * this.fall.rate;
+    const climbs = this.wait !== undefined && this.aloft < ALOFT;
+    if (climbs) { this.aloft = Math.min(ALOFT, ALOFT / 2 * (1 + Math.floor((this.wait! += dt * 1000) / POSE))); this.requestRender(); }
+    if (this.jump !== undefined) { if ((this.jump += dt * 1000) >= 2 * POSE) this.jump = undefined; this.requestRender(); }
+    const from = this.from;
+    if (from) { if ((from.ms += dt * 1000) >= 2 * POSE) { this.from = undefined; this.settle = 118; } this.requestRender(); }
     const act = this.act, acting = !!act?.rate;
     // Another movement ends a pose. The crowning waits until he stands.
     if (acting && !HELD.has(act.kind) && (this.swing || this.stepping !== undefined)) this.act = undefined;
@@ -669,7 +699,7 @@ class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
       this.requestRender();
     }
     const swing = this.swing, playing = this.lives(dt);
-    if (!swing) return moving || acting || this.settle > 0 || playing;
+    if (!swing) return moving || acting || climbs || !!from || this.jump !== undefined || this.settle > 0 || playing;
     swing.time += dt * 1000;
     if (swing.landed && swing.time >= swing.follow && this.arrived(swing)) { const { fights } = this; this.swing = this.fights = undefined; this.player?.settle(fights && fights.next * fights.pace); this.drawn = ''; }
     if (!this.player?.blowing || this.stirs()) this.requestRender();
@@ -741,6 +771,7 @@ class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
       this.show(pose ? pose.frame : this.U.uReady.value && !fall && !this.down ? this.poised : `${bank.character}-${bank.army}-${low}`);
       scratch.copy(this.hingeGroup.position).applyQuaternion(this.hingeGroup.parent!.quaternion);
       if (!fall) foot.addScaledVector(scratch, this.root.scale.x);
+      if (this.from && !fall && this.stepping === undefined) { const { x, z, ms } = this.from, left = ms < POSE ? .6 : .2; foot.x += (x - foot.x) * left; foot.z += (z - foot.z) * left; }
     }
     // His own drawing: the way it looks, and the small moves of its foot beside the way of the game.
     const turn = this.art?.art.sheet.mirror ? -1 : 1;
@@ -781,6 +812,7 @@ class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
     // Whole art pixels share the lattice of the drawn ground, which counts from the lower left corner.
     const cell = Number.isInteger(zoom) ? zoom : 1;
     let x = Math.round((p.x+1)*width/2/cell)*cell, y = Math.round((p.y+1)*height/2/cell)*cell;
+    if (!swing && !fall) y += (this.aloft + (this.jump === undefined || this.jump < 0 ? 0 : this.jump < POSE ? 5 : 2)) * zoom;
     if (live) y += Math.round((live.y + Math.max(0, hop))*zoom);
     else if (fall) { x += Math.round((5*flash + 4*broken)*fall.x*zoom); y += Math.round((3*flash*fall.y + 3*broken)*zoom); }
     const px = down ? h/2 : (live ? look : side) < 0 ? w-pivot : pivot, thin = part?.thin ?? 1;

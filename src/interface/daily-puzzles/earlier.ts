@@ -2,7 +2,7 @@ import { SEAL_NUMERALS, setDateLabel, type DailyPuzzleState } from '../../puzzle
 import type { dailyHistory } from '../../puzzles/daily-history';
 import { el, viewId, type GauntletView } from '../gauntlet/view-types';
 import { puzzleSheet } from '../play/journey';
-import { button } from '../ui/kit.js';
+import { button, closeX } from '../ui/kit.js';
 import { sheetKeys } from './screens';
 import './earlier.css';
 
@@ -25,7 +25,7 @@ export function renderEarlierSets(history: ReturnType<typeof dailyHistory>, curr
   const title = el('h2', 'kd-gauntlet-title', 'Earlier sets');
   title.id = viewId('kd-earlier-title');
   const list = el('ol', 'kd-daily-dates');
-  const back = button('Back to Daily', { onPress: actions.onBack });
+  const back = closeX('Back to Daily', actions.onBack);
   const controls: HTMLButtonElement[] = [];
   let next = current - 1;
   const moreRow = el('li');
@@ -57,7 +57,7 @@ export function renderEarlierSets(history: ReturnType<typeof dailyHistory>, curr
     if (next > 0) list.append(moreRow);
   }
   appendDates(selected);
-  root.append(title, list, back);
+  root.append(title, back, list);
   scrim.append(root);
   const stop = sheetKeys(scrim, () => next > 0 ? [...controls, more, back] : [...controls, back], actions.onBack);
   const target = controls[current - 1 - (selected ?? 0)] ?? controls[0];
