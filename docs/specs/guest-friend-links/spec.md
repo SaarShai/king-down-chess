@@ -102,7 +102,7 @@ Rules:
   not deleted, guest under 3 active games, the host's seat limit, seat budget. The transaction locks the switch row for share through commit.
   A committed operator change takes effect before a later admission. Guest commands also check the emergency stop under this lock.
 - Limits with no account: 30 joins in one minute for each server instance (a join counts only when its invite row
-  exists, so a badly formed or unknown token spends nothing), the hourly seat budget, 20 new seats in one hour through
+  exists, so a badly formed or unknown token spends nothing), the hourly seat budget, 40 new seats in one hour through
   the links of one host (`guest_seats.made_by`; counted under the host's account lock in the join transaction, before the
   global budget, so a refused join keeps no seat and spends no budget; a seat that exists joins past it),
   120 commands and previews in one minute for each guest, plus the anonymous request limits below.
