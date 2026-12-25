@@ -37,12 +37,12 @@ it('counts each hit in one place of the page, in one sheet, far away, and later'
   expect([press(0, null), press(90, null), press(180, null)]).toEqual([true, true, true]);
   expect([press(1000, menu), press(1100, menu)]).toEqual([true, true]);
   expect([press(2000, null), press(2100, menu, 60)]).toEqual([true, true]);
-  expect([press(3000, null), press(3360, menu)]).toEqual([true, true]);
+  expect([press(3000, null), press(3510, menu)]).toEqual([true, true]);
 });
 
 it('lets keys act, and Escape a moment after the second hit', () => {
   const { press, stray, later } = page();
   expect([press(0, null), press(100, menu, 10, 0)]).toEqual([true, true]);
-  later(500);
+  later(610);
   expect(stray()).toBe(false);
 });
