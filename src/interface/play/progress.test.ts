@@ -250,6 +250,8 @@ it('the result card puts the offer beside Rematch; each game end counts once', (
   // The next level goes with the progress of the finished game, never for the short battle, and one tap starts the match.
   expect(main).toContain("if (!battleAt(game)) countOffer(gameLevel, end === 'win', gameType(game.rules));");
   expect(main).toContain('quickDraft(changeDraft(next, { level: up, setup: gameType(game.rules) }))');
+  // A lost card never has it, also when a full device could not count the match.
+  expect(main).toContain('const up = !lost && normalBotMatch() ? offeredLevel(gameLevel) : undefined;');
   expect(source('reading-b.css')).toContain('.play-game .play-result .play-result-solo { grid-template-columns: repeat(2, minmax(0, 1fr));');
 });
 it('New Game starts the player as Light and reveals folded features on request', () => {

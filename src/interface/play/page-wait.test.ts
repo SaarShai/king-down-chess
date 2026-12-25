@@ -39,10 +39,21 @@ it('keeps the page on a dead line, on a line that gives no answer, and for a pla
 
 it('loads the page again at the next try after a failure, of any page, and never opens one in the old page', async () => {
   const { loadPage } = await import('./page-wait'), steps = page(async () => file), daily = vi.fn(async () => { throw new Error('line'); }), learn = vi.fn(async () => 'learn');
-  expect(await loadPage(learn, () => true)).toBe('learn');
-  await expect(loadPage(daily, () => true)).rejects.toThrow('line');
+  expect(await loadPage('learn', learn, () => true)).toBe('learn');
+  await expect(loadPage('daily', daily, () => true)).rejects.toThrow('line');
   expect(steps).toEqual([]);
-  void loadPage(learn, () => true);
+  void loadPage('learn', learn, () => true);
   await vi.waitFor(() => expect(steps).toContain('reload'));
   expect(learn).toHaveBeenCalledTimes(1);
+});
+
+it('with no line, one page that is not stored does not lock the pages that are', async () => {
+  const { loadPage } = await import('./page-wait'), steps = page(async () => { throw new Error('dead'); }), guide = vi.fn(async () => { throw new Error('not stored'); });
+  for (const onLine of [false, true]) {
+    vi.stubGlobal('navigator', { onLine });
+    await expect(loadPage('guide', guide, () => true)).rejects.toThrow();
+    expect(await loadPage('learn', async () => 'learn', () => true)).toBe('learn');
+  }
+  expect(guide).toHaveBeenCalledTimes(1);
+  expect(steps).not.toContain('reload');
 });

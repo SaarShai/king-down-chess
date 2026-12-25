@@ -16,18 +16,20 @@ export async function freshPage(here: () => boolean, most = 8000): Promise<boole
   return true;
 }
 
-let broken = false;
+const failed = new Set<string>();
+export const pageFailed = (name: string) => void failed.add(name);
 /**
- * Load the code of the Daily, Learn or the Guide. After one failure this page cannot open them well: Safari keeps the
+ * Load the code of the Daily, Learn or the Guide. After a failure this page cannot open that code well: Safari keeps the
  * failure, and the bundler asks for a stylesheet only once, so the next try would show a page with no styles. That try
- * loads the page again.
+ * loads the page again. Pages share stylesheets, so a failure of one page counts for the others too; but with no line
+ * they still open from the offline copy.
  */
-export async function loadPage<T>(load: () => Promise<T>, here: () => boolean): Promise<T> {
-  if (broken) {
+export async function loadPage<T>(name: string, load: () => Promise<T>, here: () => boolean): Promise<T> {
+  if (failed.size) {
     if (await freshPage(here)) return new Promise(() => {});
-    throw new Error('The page did not load');
+    if (failed.has(name)) throw new Error('The page did not load');
   }
-  try { return await load(); } catch (error) { broken = true; throw error; }
+  try { return await load(); } catch (error) { pageFailed(name); throw error; }
 }
 
 /** Keep Back usable during a slow first visit. A failed import can stay in the browser's module map. */

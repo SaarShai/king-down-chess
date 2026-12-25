@@ -33,7 +33,7 @@ import { summaryOfGame } from './result-share';
 import { pictureButton } from '../crown/share';
 import { copyText } from '../../clipboard';
 import { mountShell, type Route } from './shell';
-import { loadPage, pageWait } from './page-wait';
+import { loadPage, pageFailed, pageWait } from './page-wait';
 import { quietCount, quietReset } from './quiet-count';
 import { guidePage, closeGuidePanel } from './guide-host';
 import { button, closeX, icon, confirmDialog, errorState, liveRegion, setButtonState, targetChoice } from '../ui/kit.js';
@@ -1286,7 +1286,7 @@ async function openSeal(index: number, origin: 'play' | 'practice' = 'practice')
   openingPractice?.close();
   // Another choice on Home ends the wait (endOpening), and gives Play back.
   const wait = openingPractice = { failed() {}, close: freeHomePlay };
-  const first = await import('./first/practice').catch(() => null);
+  const first = await import('./first/practice').catch(() => { pageFailed('practice'); return null; });
   if (openingPractice !== wait) return;
   if (!first) {
     openingPractice = undefined; freeHomePlay();
@@ -3560,7 +3560,7 @@ function readFirstAct() {
 }
 /** Beside Review game: New game, or the offer that suits the result (progress.ts). Next puzzle leaves New game in the row. */
 function resultOffers(lost: boolean): HTMLButtonElement[] {
-  const up = normalBotMatch() ? offeredLevel(gameLevel) : undefined;
+  const up = !lost && normalBotMatch() ? offeredLevel(gameLevel) : undefined;
   if (up) return [tryLevel(up)];
   const offer = resultOffer(loadProgress(), gameType(game.rules), lost, readFirstAct, metPowers());
   if (offer === 'powers') return [tryPowers()];
@@ -4969,8 +4969,10 @@ function mountLinkedPuzzle(route: Route): boolean {
     else home();
   });
   const stillHere = () => openingPractice === wait && shell.route === route && location.search === search;
-  const fail = () => { if (stillHere()) wait.failed(); };
-  if (daily) void loadPage(() => import('../daily-puzzles/controller'), stillHere).then(({ mountDailyPuzzles }) => {
+  // A match that only this page holds must not go with a new page.
+  const free = () => stillHere() && !inMemory();
+  const fail = () => { pageFailed(daily ? 'daily' : 'learn'); if (stillHere()) wait.failed(); };
+  if (daily) void loadPage('daily', () => import('../daily-puzzles/controller'), free).then(({ mountDailyPuzzles }) => {
     if (!stillHere()) return;
     wait.close();
     gauntletRun = mountDailyPuzzles({
@@ -4992,7 +4994,7 @@ function mountLinkedPuzzle(route: Route): boolean {
       announce,
     });
   }).catch(fail);
-  else void loadPage(() => import('../learn/controller'), stillHere).then(async ({ mountLearn }) => {
+  else void loadPage('learn', () => import('../learn/controller'), free).then(async ({ mountLearn }) => {
     const { withPractice } = await import('./first/book');
     if (!stillHere()) return;
     wait.close();

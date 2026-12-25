@@ -82,7 +82,7 @@ export const guidePage: typeof Page = (...args) => {
   const load = () => {
     status.textContent = 'Opening Guide…';
     page.replaceChildren(head, status);
-    void loadPage(() => import('./field-guide/page'), () => page.isConnected && !over()).then(module => {
+    void loadPage('guide', () => import('./field-guide/page'), () => page.isConnected && !over()).then(module => {
       guide = module;
       if (!page.isConnected) return;
       const focus = document.activeElement && page.contains(document.activeElement);
