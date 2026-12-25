@@ -1568,10 +1568,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (!pixels) await wait(smallFigures());
       await wait(asked, STILLS_MS);
       if (disposed || contextLost) throw new Error('WebGL context lost before first papercraft frame.');
-      // Draw what has come by now before the page shows the board.
-      const drawn = scene.stats.draws;
-      scene.requestRender();
-      for (let i = 0; i < 30 && scene.stats.draws === drawn && !disposed && !contextLost; i++) await frame();
+      // Draw what has come by now before the page shows the board. With the sheet of Pixel the first picture of a slow phone
+      // comes 0.1 s after its draw, and the page stood there without a board: the second draw follows it.
+      const drawn = scene.stats.draws + (pixels ? 2 : 1);
+      for (let i = 0; i < 30 && scene.stats.draws < drawn && !disposed && !contextLost; i++) { scene.requestRender(); await frame(); }
       if (contextLost || (!disposed && scene.stats.draws === 0)) { endIntro(); throw new Error('Papercraft board failed to draw its first frame.'); }
       if (!disposed) pixels?.prepare(marks);
       if (!disposed) seatTimer = setTimeout(seat, SEAT_MS);
