@@ -1,2 +1,198 @@
-/* Home with the setup of a match (home-setup.ts): its places and its Oak materials. The Pixel materials stand in pixel/home.css.
-   Every rule sits inside :root:not(#_#_#_#_), like the table of a match (top.css), so that no rule needs !important. */
+/* Home with the setup of a match (home-setup.ts): the places and the Oak materials. The Pixel materials stand in pixel/home.css.
+   From the top: the title, the two kings with the four cards at their feet, and the wood with the plates, the tiles, Play
+   and the doors. The kings take the height that the wood leaves; no figure stands under a card or a plate.
+   Every rule sits inside one wrapper that outranks the older sheets, so no rule needs !important. */
+:root:not(#_#_) {
+  & .play-home {
+    --edge: 14px; --doors: 4rem; --play: 3.75rem; --tile: 4.5rem; --plate: 3.625rem; --deal: 4.625rem; --inner: 480px;
+    --title: 280px; --title-top: 14px; --apart: -12px; --feet: calc(var(--deal) + 10px); --lift: 20px;
+    align-items: stretch; padding: var(--safe-top) 0 0; min-height: 100dvh;
+  }
+  & .play-home .home-topbar { inset: calc(var(--safe-top) + 10px) max(10px, var(--safe-right)) auto max(10px, var(--safe-left)); pointer-events: none; }
+  & .play-home .home-topbar > * { pointer-events: auto; }
+
+  /* The title floats over the scene and takes no room from the kings. */
+  & .play-home .horizon { position: absolute; z-index: 1; inset: calc(var(--safe-top) + var(--title-top)) 0 auto; display: grid; place-items: start center; min-height: 0; pointer-events: none; }
+  & .play-home .horizon .table-title { width: var(--title); padding: 0; }
+
+  /* The kings. */
+  & .home-duel { flex: 1 1 auto; position: relative; z-index: 0; min-height: calc(160px + var(--feet) + 5rem); }
+  & .home-arena { position: absolute; inset: 0; container-type: size; }
+  & .home-king { position: absolute; bottom: var(--feet); width: 50%; height: var(--king, 160px); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  & .home-king[data-seat=own] { right: calc(50% + var(--apart)); z-index: 1; }
+  & .home-king[data-seat=other] { left: calc(50% + var(--apart)); }
+  & .home-king > .king-portrait { position: absolute; bottom: 0; height: var(--tall, 160px); width: auto; margin: 0; max-width: none; translate: none; }
+  & .home-king[data-seat=own] > .king-portrait { left: auto; right: 0; }
+  & .home-king[data-seat=other] > .king-portrait { left: 0; }
+  @container (min-height: 410px) and (min-width: 330px) { & .home-king > .king-portrait { --tall: 240px; } }
+  @container (min-height: 610px) and (min-width: 470px) { & .home-king > .king-portrait { --tall: 320px; } }
+  @container (min-height: 780px) and (min-width: 700px) { & .home-king > .king-portrait { --tall: 480px; } }
+
+  /* The four cards have their own band under the feet, also while Cards is off: a switch moves nobody. */
+  & .home-deal { position: absolute; z-index: 2; bottom: 5px; left: 50%; translate: -50% 0; display: flex; gap: 4px; height: var(--deal); }
+  & .home-deal:empty { display: none; }
+  & .home-deal-card { all: revert; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px; width: min(5rem, 23vw); min-width: 0; height: 100%; padding: 5px 4px 4px; border: 0; cursor: pointer; font: 700 .94rem/1 var(--font-reading); color: #33170e; background: #f3dfb3; border-radius: 6px; text-align: center; touch-action: manipulation; }
+  & .home-deal-card > img { flex: 1 1 0; min-height: 0; width: 100%; object-fit: cover; }
+  & .home-deal-card > [data-button-label] { white-space: nowrap; }
+  & .home-deal-rule { position: absolute; z-index: 3; bottom: calc(var(--deal) + 10px); left: 50%; translate: -50% 0; box-sizing: border-box; width: min(100% - 24px, 420px); margin: 0; padding: 10px 14px; font: 400 1.05rem/1.2 var(--font-reading); color: #33170e; background: #f8e6c4; border-radius: 8px; text-align: center; }
+  & .home-deal-rule[hidden] { display: none; }
+
+  /* The wood. The plates stand on its edge. */
+  & .play-home .home-stage {
+    position: relative; z-index: 1; box-sizing: border-box; width: 100%; max-width: none; margin: 0; display: flex; flex-direction: column; gap: 0;
+    padding: 0 max(12px, var(--safe-right), 50% - var(--inner) / 2) calc(var(--edge) + var(--safe-bottom)) max(12px, var(--safe-left), 50% - var(--inner) / 2);
+  }
+  & .play-home .home-stage::before { content: ''; position: absolute; z-index: -1; inset: calc(var(--plate) - 2px) 0 0; background: var(--g-oak); }
+  & .play-home:is([data-choice], [data-table=return], [data-table=games]) .home-stage::before, & .home-stage:has(> .home-setup[hidden])::before { inset: 0; }
+  & .home-setup { display: block; }
+  & .home-setup[hidden], & .home-setup [hidden] { display: none; }
+  & .home-stage > .home-setup[hidden] + .home-start { padding-top: 18px; }
+  & .home-plates { display: flex; gap: 8px; height: var(--plate); margin-bottom: var(--lift); justify-content: center; }
+  & .home-plate {
+    all: revert; box-sizing: border-box; flex: 1 1 0; max-width: 260px; min-width: 0; height: var(--plate); padding: 4px 8px 6px; border: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+    font: 400 1rem/1.12 var(--font-reading); color: var(--g-tan); background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); text-align: left; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  & button.home-plate { cursor: pointer; }
+  & .home-plate-copy { min-width: 0; }
+  & .home-plate strong { display: block; font: 700 1.125rem/1.1 var(--font-reading); color: var(--g-cream); }
+  & .home-plate-copy > span { display: block; }
+  & .home-plate[data-swap] :is(strong, span) { color: var(--g-gold); }
+  & .home-plate .home-medal { flex: none; width: 33px; height: 33px; }
+
+  & .home-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; height: var(--tile); }
+  & .home-tile {
+    all: revert; box-sizing: border-box; position: relative; min-width: 0; height: 100%; margin: 0; padding: 6px; border: 0 solid transparent; border-image: var(--g-slot); background: none; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 400 1.125rem/1.1 var(--font-reading); color: var(--g-tan); touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  & .home-tile :is(strong, [data-button-label]) { display: block; font: 700 1.125rem/1.1 var(--font-reading); color: var(--g-cream); }
+  & .home-tile :is(.kd-switch-indicator, .home-tile-value) { display: flex; align-items: center; justify-content: center; gap: 6px; height: 1.75rem; white-space: nowrap; font: 400 1.125rem/1.1 var(--font-reading); font-style: normal; color: var(--g-tan); opacity: 1; }
+  & .home-tile .kd-switch-copy { all: revert; display: block; }
+  & .home-tile .kd-switch-state { font: inherit; color: inherit; opacity: 1; }
+  & .home-tile[data-on=true] :is(.kd-switch-state, .home-tile-value) { color: var(--g-gold); }
+  & .home-tile:active, & button.home-plate:active { translate: 0 2px; }
+
+  /* Play, and Done at the same place. */
+  & .play-home .home-start { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 10px 0 0; }
+  & .play-home[data-choice] .home-start { display: none; }
+  & .play-home .home-start .home-play-actions { display: flex; gap: 8px; justify-content: stretch; }
+  & .play-home :is(.home-quick, .home-done).table-primary { all: revert; box-sizing: border-box; position: relative; isolation: isolate; flex: 1; width: 100%; height: var(--play); min-height: 0; margin: 0; padding: 0 20px 4px; border: 0; background: none; display: grid; place-items: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  & .play-home .home-done.table-primary { margin-top: 10px; }
+  & .play-home .home-done[hidden] { display: none; }
+  & .play-home :is(.home-quick, .home-done) .play-gold { position: absolute; inset: 0; z-index: -1; background: none; border: 0 solid transparent; border-image: var(--g-bar); clip-path: none; }
+  & .play-home :is(.home-quick, .home-done)::before, & .play-home :is(.home-quick, .home-done)::after, & .play-home :is(.home-quick, .home-done) :is(.play-gold, [data-button-label])::before, & .play-home :is(.home-quick, .home-done) :is(.play-gold, [data-button-label])::after { content: none; }
+  & .play-home :is(.home-quick, .home-done) [data-button-label] { font: 700 1.75rem/1 var(--font-title); letter-spacing: .02em; padding: 0; text-transform: none; color: #2c1a0a; }
+
+  /* A match that waits: its small board and its words, New match beside them, and Continue at the place of Play. */
+  & .home-waits { position: relative; --board: 5.5rem; --fresh: min(8.5rem, 33%); }
+  & .play-home .home-waits .home-resume-wide { all: revert; box-sizing: border-box; display: grid; grid-template: var(--board) var(--play) / auto minmax(0, 1fr); gap: 10px 12px; align-items: center; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: var(--g-cream); text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  & .play-home .home-waits .mini-board { box-sizing: border-box; grid-area: auto; width: var(--board); height: var(--board); margin: 0; transform: none; }
+  & .play-home .home-waits .home-seat { all: revert; min-width: 0; padding-right: calc(var(--fresh) + 8px); }
+  & .play-home .home-waits :is(.home-game-copy, .home-state, .home-state-line, .home-state > span, .home-seat-name) { all: revert; display: block; font: 400 1rem/1.2 var(--font-reading); color: var(--g-tan); text-align: left; }
+  & .play-home .home-waits :is(.home-seat-name, .home-state strong) { font: 700 1.125rem/1.2 var(--font-reading); color: var(--g-cream); overflow-wrap: anywhere; }
+  & .play-home .home-waits .home-state strong::before, & .play-home .home-waits .home-resume-cta::before { content: none; }
+  /* The kings of a match with the Bot stand on the page: the card does not name them again. */
+  & .play-home .home-waits :is(.profile-portrait, .home-state-line > .kd-icon), & .play-home .home-waits [data-saved=computer] .home-game-copy { display: none; }
+  & .play-home .home-waits .home-resume-cta { all: revert; grid-column: 1 / -1; box-sizing: border-box; height: 100%; display: grid; place-items: center; padding-bottom: 4px; border: 0 solid transparent; border-image: var(--g-bar); font: 700 1.75rem/1 var(--font-title); letter-spacing: .02em; color: #2c1a0a; }
+  & .play-home .home-waits .home-side-new { all: revert; box-sizing: border-box; position: absolute; top: calc((var(--board) - 3.625rem) / 2); right: 0; width: var(--fresh); height: 3.625rem; padding: 0 8px 2px; border: 0 solid transparent; border-image: var(--g-plate); background: var(--g-iron); color: var(--g-cream); font: 700 1.125rem/1.05 var(--font-reading); text-align: center; cursor: pointer; touch-action: manipulation; }
+
+  /* The doors. */
+  & .play-home .home-stage .home-topbar-modes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; min-height: var(--doors); margin: 8px 0 0; padding: 0; border: 0; }
+  & .play-home .home-stage .home-topbar-modes::before { content: none; }
+  & .play-home .home-stage .home-topbar-modes .kd-button { position: relative; flex-direction: column; gap: 4px; min-height: var(--doors); padding: 0; font: 700 1rem/1 var(--font-reading); color: var(--g-cream); background: none; }
+
+  /* A choice: it stands at the place of the plates and the tiles, and grows up. */
+  & .home-choice { box-sizing: border-box; display: flex; flex-direction: column; justify-content: end; gap: 6px; min-height: calc(var(--plate) + var(--lift) + var(--tile)); padding-top: 18px; }
+  & .home-choice .level-pill > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  & .home-choice fieldset { all: revert; min-width: 0; margin: 0; padding: 0; border: 0; }
+  & .home-heads { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  & .home-head { all: revert; grid-template-columns: 100%; box-sizing: border-box; position: relative; height: 3.625rem; margin: 0; padding: 4px; border: 0 solid transparent; border-image: var(--g-slot); background: none; display: grid; place-items: end center; overflow: hidden; cursor: pointer; touch-action: manipulation; }
+  & .home-head > .king-portrait { position: static; translate: none; height: 46px; width: auto; max-width: none; }
+  & .home-powers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+  & .home-power { all: revert; box-sizing: border-box; position: relative; height: 3.5rem; margin: 0; padding: 4px 8px; border: 0 solid transparent; border-image: var(--g-slot); background: none; display: flex; align-items: center; justify-content: center; gap: 8px; font: 700 1.125rem/1.05 var(--font-reading); color: var(--g-cream); text-align: left; cursor: pointer; touch-action: manipulation; }
+  & .home-power > img { flex: none; width: 33px; height: 33px; }
+  & :is(.home-head, .home-power)[data-can=false] > :is(img, [data-button-label]) { opacity: .45; }
+  /* Chosen = a gold frame. Only the way on is filled with gold. */
+  & :is(.home-head, .home-power)[aria-pressed=true]::after { content: ''; position: absolute; inset: 0; border: 3px solid var(--g-gold); pointer-events: none; }
+  & .home-power[aria-pressed=true] { color: var(--g-gold); }
+  & .home-line { grid-area: 1 / 1; margin: 0; font: 400 1rem/1.19 var(--font-reading); color: var(--g-tan); text-align: center; text-wrap: balance; min-height: 1.19em; }
+  /* The longest rule stands there unseen, so that no choice moves the page. */
+  & .home-rule { display: grid; padding: 2px 4px; }
+  & .home-rule::before { content: attr(data-longest); grid-area: 1 / 1; visibility: hidden; font: 400 1rem/1.19 var(--font-reading); text-wrap: balance; }
+  & .home-rule[data-told] .home-line { color: var(--g-gold); }
+  & .home-times :is(.home-times-names, .kd-segments) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  & .home-times-names { font: 400 1rem/1.25 var(--font-reading); color: var(--g-tan); text-align: center; }
+  & .home-times-names > span { grid-column: 2 / span 2; }
+  & .home-times-names > span + span { grid-column: 4 / span 3; }
+  & .home-times .kd-segment { min-width: 0; min-height: 3rem; padding: 0; white-space: nowrap; font: 700 1rem/1 var(--font-reading); }
+  & .home-choice .level-pill .kd-segment { min-height: 3rem; font: 700 1rem/1 var(--font-reading); }
+  & .home-choice .level-pill :is(.level-line, .level-room::before) { font: 400 1rem/1.19 var(--font-reading); padding: 4px 0 0; margin: 0; color: var(--g-tan); }
+
+  /* One king in the middle while his page is open; the other one waits outside. */
+  & .play-home:is([data-choice=own], [data-choice=other]) .home-duel { --feet: 0px; min-height: 170px; }
+  & .play-home:is([data-choice=own], [data-choice=other]) :is(.home-deal, .home-deal-rule, .horizon) { visibility: hidden; }
+  & .play-home[data-choice=own] .home-king[data-seat=other], & .play-home[data-choice=other] .home-king[data-seat=own] { visibility: hidden; }
+  & .play-home[data-choice=own] .home-king[data-seat=own], & .play-home[data-choice=other] .home-king[data-seat=other] { left: 0; right: 0; width: auto; }
+  & .play-home[data-choice=own] .home-king[data-seat=own] > .king-portrait, & .play-home[data-choice=other] .home-king[data-seat=other] > .king-portrait { left: 50%; right: auto; translate: -50% 0; }
+  /* His page has no title and no cards over and under him, so he can be larger. */
+  @container (min-height: 262px) { & .play-home:is([data-choice=own], [data-choice=other]) .home-king > .king-portrait { --tall: 240px; } }
+  @container (min-height: 350px) { & .play-home:is([data-choice=own], [data-choice=other]) .home-king > .king-portrait { --tall: 320px; } }
+  @container (min-height: 620px) { & .play-home:is([data-choice=own], [data-choice=other]) .home-king > .king-portrait { --tall: 480px; } }
+  & .home-who { position: absolute; z-index: 2; left: 16px; top: 14px; margin: 0; font: 400 1rem/1.3 var(--font-reading); color: var(--g-cream); pointer-events: none; }
+  & .home-who > * { display: block; }
+  & .home-who strong { font: 700 1.5rem/1.1 var(--font-title); }
+
+  /* No plates and no cards: the kings stand on the wood. */
+  & .play-home:has(.home-setup[hidden]) .home-duel { --feet: 0px; }
+  @media (max-width: 349px) { & .home-times .kd-segment { font-size: .875rem; } }
+  /* Small phones. */
+  @media (max-height: 719px) and (max-aspect-ratio: 1/1), (max-width: 349px) {
+    & .play-home { --edge: 8px; --doors: 3rem; --play: 3.25rem; --tile: 3.75rem; --plate: 2.875rem; --deal: 3.75rem; --lift: 14px; --title: 192px; --title-top: 4px; }
+    & .play-home .home-stage .home-topbar-modes .kd-button { flex-direction: row; gap: 6px; }
+    & .home-waits { --board: 4.5rem; }
+    & .home-tile { padding: 3px 2px; gap: 0; font-size: 1rem; & :is(strong, [data-button-label]) { font-size: 1rem; } }
+    & .home-plate { padding: 2px 6px 4px; gap: 6px; & strong { font-size: 1rem; } }
+    & .home-head { height: 3.125rem; }
+    & .home-power { height: 3rem; font-size: 1rem; }
+    & .home-who { left: 10px; top: 6px; & strong { font-size: 1.125rem; } }
+  }
+  @media (max-height: 639px) and (max-aspect-ratio: 1/1) {
+    & .play-home { --title: 144px; }
+    & .home-choice { padding-top: 12px; & :is(.level-room, .home-dim) { display: none; } }
+    & .play-home:is([data-choice=own], [data-choice=other]) .home-duel { min-height: 164px; }
+  }
+  /* A tablet, and the half window of a desk: the kings stand apart. */
+  @media (min-width: 560px) and (max-aspect-ratio: 112/100) { & .play-home { --apart: 14px; } }
+  @media (min-width: 560px) and (max-aspect-ratio: 112/100) and (min-resolution: 1.5dppx) { & .play-home { --title: 350px; } }
+  /* A wide window: the plates lie in the wood beside the choices, and the cards between the kings. */
+  @media (min-aspect-ratio: 112/100) {
+    & .play-home { --feet: -4px; }
+    & .home-plates { display: contents; }
+    & .home-plate { position: absolute; bottom: calc((100% - var(--plate)) / 2); width: 240px; max-width: none; }
+    & .home-plate[data-seat=own] { right: calc(50% + var(--inner) / 2 + 85px); }
+    & .home-plate[data-seat=other] { left: calc(50% + var(--inner) / 2 + 85px); }
+    & .play-home .home-stage::before { inset: 0; }
+    & .home-tiles { margin-top: 22px; }
+    & .home-choice { min-height: calc(22px + var(--tile)); }
+    & .home-stage > .home-setup[hidden] + .home-start { padding-top: 22px; }
+  }
+  @media (min-aspect-ratio: 112/100) and (min-width: 820px) and (min-height: 561px) {
+    & .play-home { --title: 420px; --title-top: 14px; --apart: 280px; --deal: 6rem; }
+    & .home-deal { bottom: 12px; }
+    & .home-deal-card { width: 6.5rem; }
+    & .home-who { left: calc(50% + 190px); top: 34%; & strong { font-size: 1.75rem; } }
+    @container (min-width: 1000px) { & .home-king > .king-portrait { --tall: 320px; } }
+    @container (min-height: 560px) and (min-width: 1220px) { & .home-king > .king-portrait { --tall: 480px; } }
+  }
+  @media (min-aspect-ratio: 112/100) and (min-width: 820px) and (min-height: 561px) and (max-height: 819px) { & .play-home { --title: 280px; } }
+  /* A phone on its side. */
+  @media (min-aspect-ratio: 112/100) and (max-height: 560px) {
+    & .play-home { --edge: 6px; --doors: 2.75rem; --play: 3rem; --tile: 3.5rem; --plate: 2.875rem; --deal: 4rem; --inner: min(400px, 60vw); --title: 140px; --title-top: 6px; --apart: min(200px, 25vw); }
+    & .home-duel { min-height: 170px; }
+    & .home-plate { width: calc((100vw - var(--inner)) / 2 - 24px); & strong { font-size: 1rem; } }
+    & .home-plate[data-seat=own] { right: calc(50% + var(--inner) / 2 + 12px); }
+    & .home-plate[data-seat=other] { left: calc(50% + var(--inner) / 2 + 12px); }
+    & .home-tiles { margin-top: 12px; }
+    & .home-tile { padding: 2px; gap: 0; }
+    & .play-home .home-stage .home-topbar-modes .kd-button { flex-direction: row; gap: 6px; }
+  }
+}
