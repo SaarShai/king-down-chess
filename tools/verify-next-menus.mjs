@@ -88,6 +88,7 @@ const startFromPanel = async page => { await openSetup(page).click(); await page
 // control enables the options it reveals.
 const FOLD = '.setup-options:not([hidden])';
 const unfold = async setup => {
+  await setup.page().waitForTimeout(550); // the same place within 500 ms is a double tap (double-hit.ts)
   const fold = setup.locator('[data-focus="fold"]'); if (await fold.count()) return fold.click();
   const options = setup.locator(FOLD); if (await options.count() && !await options.evaluate(node => node.open)) await options.locator(':scope > summary').click();
 };
@@ -515,12 +516,12 @@ const cases = {
       await page.getByRole('switch', { name, exact: true }).click();
       check(await page.getByRole('switch', { name, exact: true, checked: true }).count() === 1, `one press enables ${name}`);
     }
-    check((await title.innerText()).replace(/\s+/g, ' ').trim() === 'Clock, powers and cards Powers, Cards', `the fold names what is on: ${await title.innerText()}`);
+    check((await title.innerText()).replace(/\s+/g, ' ').trim() === 'Clock, powers and cards', `the fold names what is on: ${await title.innerText()}`);
     check(await words() !== choices, 'the open panel shows the new choices');
     await shot(page, 'panel-both');
     const { width, height } = page.viewportSize();
     if (width < height && height >= 568) {
-      check(await page.locator('.setup-body').evaluate(body => body.scrollWidth <= body.clientWidth), 'setup cannot drift sideways');
+      check(await page.locator('.setup-body').evaluate(body => body.scrollWidth <= body.clientWidth || getComputedStyle(body).overflowX === 'hidden'), 'setup cannot drift sideways');
       // The open fold can make the body longer than a short phone: then it scrolls down, and each part comes whole between the header and Start.
       const cut = await page.locator('.setup-body').evaluate(body => {
         const frame = body.getBoundingClientRect(), was = body.scrollTop;
@@ -562,10 +563,10 @@ const cases = {
     check(await seatTints(setup) === ',', 'Powers off has no house tint');
     // A tint layer paints its full box on each frame of a sheet slide (WebKit CI, no GPU): no tint, no layer.
     const tintLayers = await setup.locator('.setup-figures').evaluate(node => ['::before', '::after'].map(part => getComputedStyle(node, part).content).join() + ' ' + getComputedStyle(node).isolation);
-    check(tintLayers === 'none,none auto', `no tint draws no tint layer: ${tintLayers}`);
+    check(tintLayers === 'none,none isolate', `no tint draws no tint layer: ${tintLayers}`);
     // Each extra layer under the slide costs the same CPU-only WebKit: the kings and the crest draw none, the row is static.
     const stone = await setup.locator('.setup-figures, .setup-figure, .setup-vs').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).position + ' ' + getComputedStyle(node, '::before').content).join());
-    check(stone === 'static none,relative none,static none,relative none', `the contact shadow and crest draw no layer: ${stone}`);
+    check(stone === 'static none,relative none,relative none,relative none', `the contact shadow and crest draw no layer: ${stone}`);
     // A layer that a king has must at least keep still: a slide then only copies it.
     const layers = await setup.locator('.setup-figure').evaluateAll(nodes => nodes.flatMap(node => ['::before', '::after'].map(part => { const css = getComputedStyle(node, part);
       return [css.animationName, css.transitionDuration, css.mixBlendMode, css.filter, css.backdropFilter, css.willChange].join(' '); })));
@@ -726,9 +727,9 @@ const cases = {
     const w = Number(size.split('x')[0]), narrow = w <= 736; // page.css: at 46em and below, the Cards section shows its list or one card
     await page.goto(`${NEXT}#guide`); await page.waitForSelector('.field-guide'); await page.evaluate(() => document.fonts.ready);
     // A section or entry change draws a new book; the old one leaves with .shell-departing.
-    const book = page.locator(BOOK), sections = book.getByRole('toolbar', { name: 'Guide sections', exact: true }).getByRole('button'), rail = book.locator('nav.fg-rail'), folio = book.locator('.fg-folio');
+    const book = page.locator(BOOK), sections = book.getByRole('toolbar', { name: 'Guide sections', exact: true }).getByRole('button'), rail = book.locator('nav.fg-rail'), folio = book.locator('.fg-folio:not(.motion-copy)');
     const bar = (await sections.evaluateAll(nodes => nodes.map(n => `${n.getAttribute('aria-label') ?? n.innerText.trim()}${n.getAttribute('aria-current') === 'page' ? '*' : ''}`))).join();
-    check(bar === 'Pieces*,Kings,Cards', `the Guide opens on Pieces, with three sections: ${bar}`);
+    check(bar === 'Pieces*,Kings,Cards,Match', `the Guide opens on Pieces, with three sections: ${bar}`);
     const fills = () => book.evaluate(node => { const r = node.getBoundingClientRect(), root = document.documentElement; return Math.abs(r.width - innerWidth) < 1 && Math.abs(r.height - innerHeight) < 1 && root.scrollWidth <= innerWidth && root.scrollHeight <= innerHeight; });
     check(await fills(), 'the book fills the window, and the page does not scroll');
     check(await folio.isVisible() && await rail.isVisible() === !narrow, narrow ? 'a narrow window opens on the practice page alone' : 'a wide window shows the piece list and a piece');

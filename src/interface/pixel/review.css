@@ -34,7 +34,8 @@
 
   /* The door to the last scene. */
   & .crown-watch { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); }
-  & .crown-watch:is(:focus-visible, :hover) { border-color: transparent; }
+  & .crown-watch:focus-visible { border-color: transparent; }
+  @media (hover: hover) { & .crown-watch:hover { border-color: transparent; } }
   & .crown-watch::before { mask-image: none; background: url('./parts/crown-broken.webp') 50% 50% / calc(41 * var(--u)) auto no-repeat; inset: 0 auto 0 0; width: 40%; height: auto; }
   @container review (height >= 350px) and (width >= 370px) {
     & .crown-watch { padding-left: calc(88 * var(--u)); }

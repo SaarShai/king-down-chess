@@ -65,7 +65,8 @@
   /* Earlier sets. */
   & .kd-daily-earlier .kd-daily-dates { border-block: var(--u) solid var(--hairline); scrollbar-color: var(--p-tan) #0000; }
   & .kd-daily-dates li + li { border-top: var(--u) solid var(--hairline); }
-  & .kd-daily-dates .kd-daily-date:is(:hover, :active) { background: #4a1f1680; }
+  & .kd-daily-dates .kd-daily-date:active { background: #4a1f1680; }
+  @media (hover: hover) { & .kd-daily-dates .kd-daily-date:hover { background: #4a1f1680; } }
   & .kd-daily-date::after { width: calc(5 * var(--u)); height: calc(9 * var(--u)); border: 0; transform: none; background: var(--p-tan); -webkit-mask: url('./icons/chevron.webp') 50% / 100% auto no-repeat; mask: url('./icons/chevron.webp') 50% / 100% auto no-repeat; }
   & .kd-daily-tick { width: calc(11 * var(--u)); height: calc(11 * var(--u)); overflow: hidden; color: transparent; background: url('./learn/check.webp') 0 0 / 100% 100% no-repeat; }
 }

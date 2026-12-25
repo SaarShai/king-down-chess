@@ -424,7 +424,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     quick.classList.add('home-quick', 'table-primary');
     quick.setAttribute('aria-label', d.playOpens === 0 ? 'Play the Archer exercise' : d.playOpens === 1 ? 'Play the Beast exercise'
       : d.playOpens === 'battle' ? 'Play a short battle against the Bot' : text.playBot);
-    if (opening) {
+    if (opening && !rows.length) {
       // These are the pieces in the very next position. The whole group starts it.
       const cast = el('span', 'opening-cast');
       cast.setAttribute('aria-hidden', 'true');
