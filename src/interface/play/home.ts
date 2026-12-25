@@ -421,6 +421,8 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     const seatName = el('strong', 'home-seat-name', name);
     // A long handle breaks after its "_" only, without a space in the player's name.
     if (name.includes('_')) seatName.replaceChildren(...name.split(/(?<=_)/).flatMap((part, i) => i ? [el('wbr'), part] : [part]));
+    // Fifteen letters without a break are wider than the card of a phone in title letters (pixel/home.css).
+    if (/[^\s_-]{15}/.test(name)) seatName.dataset.long = '';
     copy.append(seatName);
     if (local) copy.append(el('span', '', text[local.level]));
     // A person game splits its status at the "·", as the rows do (ticket 17, points 5 and 6).

@@ -38,6 +38,7 @@
   & .play-home .home-topbar-modes::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }
   & .play-home .home-topbar-modes .kd-button { color: var(--p-cream); font-weight: 700; }
   & .play-home .home-seat-name { font-family: var(--font-title); text-transform: none; }
+  @media (max-width: 559px), (max-height: 560px) { & .play-home .home-strip-card .home-seat-name[data-long] { font: 700 16px/1.2 var(--font-reading); @media (max-width: 359px) { font-size: 14px; } } }
   & .play-home .home-topbar-modes .table-icon { color: var(--p-gold); filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
 
   /* The saved game lies flat, because a tilt bends the pixels. */
