@@ -170,3 +170,13 @@ it('keeps a picked card readable at large text on a phone', () => {
   expect(table).toContain('.play-narrator .play-headline { font-size: min(1.1rem, 20px); line-height: 1.07; }');
   expect(table).toContain('.play-narr-copy > :is(p,div):not(.play-headline) { font-size: clamp(15px, 5.45cqw, min(1rem, 18px)); line-height: min(1.12em, 19px); }');
 });
+
+it('gives the empty player row of a Daily to the board when only the rival has a power', () => {
+  // Safari on an iPhone SE and an iPhone 14, and Chrome on a 360 px Android, under a one-line goal (67 px).
+  for (const [w, h, least] of [[375, 553, 246], [390, 664, 357], [360, 640, 333]]) {
+    const room = dailyBarRoom(67, w, h - 67, true);
+    expect(gameLayout(w, h - room, 'pieces', 2, 0, false, true).board, `${w}x${h}`).toBeGreaterThanOrEqual(least);
+  }
+  const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
+  expect(main).toContain("const setup = dailyBar && !game.context.rules.kings[player] && !cards(player) ? 'pieces' : gameType(game.context.rules);");
+});
