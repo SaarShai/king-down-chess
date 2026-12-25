@@ -25,7 +25,7 @@ In Play a person, the friend you invite plays White and moves first. This applie
 
 Each side starts with eight pawns on its second rank. Draw seven pieces from the pool and add a king. Both sides get the same back rank. In manual setup each may arrange those pieces differently. The pool letters show the available copies, not a fixed layout. You can start with at most one Guard and one Beast.
 
-The first Bot game of a new player on the website does not draw. It uses the back rank QRNAKBBS, which holds the Archer and the Beast that Home has just taught. The army waits until the player has made a turn with it: a match that is left before that does not count. Every later new game draws, and so does a game with a changed pool. A rematch keeps the army of the game before it.
+On the website, **Play** first gives a new player two exercises and a short battle from a set position. The battle counts in the score. The first full Bot match after it does not draw. It uses the back rank QRNAKBBS, which holds the Archer and the Beast that Home has just taught. The army waits until the player has made a turn with it: a match that is left before that does not count. Every later full match draws, and so does a game with a changed pool. A rematch with the Bot keeps the army, swaps the colours and deals the cards again. With king powers, each player also keeps their king.
 
 After a Bot game, the result offers a new player one new thing at a time. **Try king powers** starts the same match with king powers and no cards. After a finished match with powers, **Try cards** adds the four cards. Both keep the army just played, and start you as White against the Shadow King with Darkness. The first line of each new match says what is new, until your first turn ends. New Game keeps its own king choices and can switch on both at any time.
 
@@ -102,10 +102,10 @@ The cards Freeze, Ice Wall, Strike, Haste, Flight, Sacrifice and Leap have the e
 | Earth Quake | Choose a centre. Push each neighbouring non-king one square outward if it can legally land there. |
 | Burn | A friendly non-pawn, non-king captures like a queen on d4, e4, d5 or e5. |
 | Fire Starter | As Burn, but capture on the enemy home rank. |
-| Control | A friendly non-pawn, non-king borrows an adjacent ally’s movement and capture pattern, including Beast chains. |
+| Control | A friendly non-pawn, non-king borrows the movement and capture pattern of an adjacent ally that is not a pawn or king. Beast chains are included; pushes and swaps are not. |
 | Rally | Move one piece, then optionally a different one. Neither may capture. |
 | Morph | Turn one of your pawns into a knight or bishop where it stands. |
-| Mimic | A friendly non-pawn, non-king copies a friendly movement to an empty square. No capture. |
+| Mimic | A friendly non-pawn, non-king moves like another type of piece that you own, not a pawn or king, to an empty square. No capture. |
 | Hop | A bishop, rook or queen passes over one piece along its line. |
 | Curse | Move an enemy non-king one square onto empty ground. |
 | Sky Lift | Swap two friendly pieces of different types. Neither may be a pawn or king. |
@@ -115,7 +115,7 @@ The cards Freeze, Ice Wall, Strike, Haste, Flight, Sacrifice and Leap have the e
 Everyone sees the same three puzzles on the same local date. A wrong move costs one heart. You can keep trying at zero hearts.
 
 At midnight, a new set opens. If you are playing, finish your set or leave it for later.
-After your first visit, a dot on Daily shows when three new puzzles are ready. Opening the set clears the dot.
+After your first match, exercise or Daily, a dot on Daily shows when three new puzzles are ready. Opening the set clears the dot.
 Open **Earlier sets** from the start or result to continue with the same seals and hearts.
 Finish the Daily to add its date to your streak. If midnight passes during play, that finish still counts for the date you started.
 Playing from Earlier sets never changes your streak. Home ticks only the set for the current date.
