@@ -6,7 +6,6 @@ import { knock } from '../motion/play';
 import { reducedMotion } from '../play/fx';
 import { targetOf } from '../play/turn';
 import { trapLabel, trapScene } from '../play/first/trap';
-import { mark } from '../play/insignia';
 import { fitPaper } from '../play/task';
 
 export interface TrapBoard {
@@ -43,7 +42,7 @@ function onNextInput(retry: () => void, signal: AbortSignal) {
 
 /** Feedback without a replay. It has no timer: it stays until the player touches the board again. */
 export function hold({ screen }: Pick<TrapBoard, 'screen'>, why: string) {
-  const scope = new AbortController(), { label } = trapLabel(why, mark('undo'));
+  const scope = new AbortController(), label = trapLabel(why);
   label.classList.remove('play-toast');
   (screen.querySelector('.task-words') ?? screen.querySelector('.play-reader')!).append(label);
   screen.dataset.trap = 'retry';
@@ -58,11 +57,11 @@ export function hold({ screen }: Pick<TrapBoard, 'screen'>, why: string) {
 
 /** The playable board has already reset. Only its renderer visits the failed line.
  * Clear it before the next input reaches the board, including the first tap of a retry. */
-export function spring(field: TrapBoard, { first, answer }: PuzzleReply, why: string, cost: boolean) {
+export function spring(field: TrapBoard, { first, answer }: PuzzleReply, why: string) {
   const { screen, board } = field, { before, move, after } = answer;
   const scope = new AbortController(), { signal } = scope;
   const still = () => reducedMotion() || document.hidden || screen.hasAttribute('data-symbols');
-  const scene = trapScene(screen, move, why, cost, !first.pos.board[targetOf(move)]);
+  const scene = trapScene(screen, move, why);
   let returned = false;
   const timers: number[] = [];
   const wait = (ms: number, fn: () => void) => timers.push(window.setTimeout(() => {

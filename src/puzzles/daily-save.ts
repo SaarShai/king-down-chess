@@ -3,8 +3,6 @@ import { DAILY_PUZZLES_KEY, dailySetKey, dailyStore, pendingDaily, type DailySto
 
 export { DAILY_PUZZLES_KEY };
 export const PUZZLES_PER_SET = 3;
-/** The hearts at the start of each set. */
-export const SET_HEARTS = 2;
 
 /** `clean`: solved with no wrong move. `retry`: solved after one or more wrong moves. */
 export type SealResult = 'clean' | 'retry';
@@ -19,6 +17,7 @@ export interface DailyPuzzleState {
   results: SealResult[];
   /** The puzzle in play had a wrong move. */
   missed: boolean;
+  /** Nothing reads it. The page before 25 December 2026 refuses a save without a number from 0 to 2: an open old tab, or an undo of the release. */
   heartsLeft: number;
   /** The last completed set and its local YYYY-MM-DD date (UTC in old saves), or null before the first. */
   completedSetNumber: number | null;
@@ -38,7 +37,7 @@ export function isDailyPuzzleState(v: unknown): v is DailyPuzzleState {
   const s = v as Record<string, unknown>;
   if (s.version !== 1 || !isCount(s.activeSetNumber, 1) || ![0, 1, 2].includes(s.puzzleIndex as number)) return false;
   if (!Array.isArray(s.results) || s.results.length > PUZZLES_PER_SET || !s.results.every(r => r === 'clean' || r === 'retry')) return false;
-  if (typeof s.missed !== 'boolean' || !isCount(s.heartsLeft, 0) || (s.heartsLeft as number) > SET_HEARTS || !isCount(s.streak, 0)) return false;
+  if (typeof s.missed !== 'boolean' || !isCount(s.streak, 0)) return false;
   if (s.completedSetNumber !== null && !isCount(s.completedSetNumber, 1)) return false;
   if (s.completedOnDate !== null && !isDay(s.completedOnDate)) return false;
   if ((s.completedSetNumber === null) !== (s.completedOnDate === null)) return false;
@@ -63,7 +62,7 @@ export function saveDailyPuzzles(s: DailyPuzzleState, store: DailyStore | null =
 }
 
 /**
- * A v1 tab can still solve an older copy of the same board. Keep seals already earned, pay for
+ * A v1 tab can still solve an older copy of the same board. Keep seals already earned, remember
  * any known miss and accept new solves. A completed result only gains missing days after travel.
  */
 export function further(a: DailyPuzzleState | null, b: DailyPuzzleState | null): DailyPuzzleState | null {
@@ -72,11 +71,10 @@ export function further(a: DailyPuzzleState | null, b: DailyPuzzleState | null):
   if (isComplete(a)) {
     return a.streak && b.streak > a.streak && b.completedOnDate === a.completedOnDate ? { ...a, streak: b.streak } : a;
   }
-  const heartsLeft = Math.min(a.heartsLeft, b.heartsLeft);
-  if (a.results.length === b.results.length) return { ...a, heartsLeft, missed: a.missed || b.missed };
+  if (a.results.length === b.results.length) return { ...a, missed: a.missed || b.missed };
   const results = [...a.results, ...b.results.slice(a.puzzleIndex)];
   if (a.missed) results[a.puzzleIndex] = 'retry';
-  return { ...b, results, heartsLeft };
+  return { ...b, results };
 }
 
 export function readDailySet(n: number, store: DailyStore | null = dailyStore()) {

@@ -2,7 +2,6 @@
 .motion-arrow, .motion-seal, .motion-crown-tiny { position: fixed; z-index: 104; pointer-events: none; image-rendering: pixelated; }
 .motion-arrow { background: linear-gradient(#fffbe9 0 0) 0 50% / 100% calc(3 * var(--u)) no-repeat, linear-gradient(#ffe48a 0 0) 100% 50% / calc(3 * var(--u)) 100% no-repeat; outline: var(--u) solid #33170e; }
 .motion-seal { background: url('../pixel/daily/seal-mid-clean.webp') 0 0 / 100% 100% no-repeat; }
-.motion-seal[data-retry] { background-image: url('../pixel/daily/seal-mid-retry.webp'); }
 .motion-crown-tiny { background: url('../pixel/parts/crown-tiny.webp') 0 0 / 100% 100% no-repeat; }
 .motion-trail { z-index: 103; }
 /* The plate that goes down after the last move of a puzzle: the page hides and dims the row, the plate keeps its face. */

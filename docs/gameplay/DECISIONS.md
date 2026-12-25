@@ -5,6 +5,19 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-25-NO-LIVES
+
+**25 December 2026 · Saar · Ship.** “i don't like players having "lives" for puzzles.”
+
+This covers the Daily Puzzles. Learn and the exercises never had hearts. The Gauntlet has real battles and keeps its own.
+A wrong move goes back, the game says why, and players try as often as they like. Nothing counts it, and no screen shows it during the set.
+Every solved puzzle gets the same gold seal. The result and the shared picture add “First try” where it is true. The shared text has a star there, and a tick for every other solved puzzle.
+
+The save on the device keeps its number of hearts, because the version before refuses a day without it. New days write 2, and nothing reads it. No account or server stores it.
+
+**Replaces:** the two hearts, the teal seal and the result tiles “Puzzles”, “First try” and “Hearts” of the [Daily](../specs/daily-puzzles/issues/01-three-puzzle-daily.md).
+[Branch and tests](https://github.com/SaarShai/king-down-chess/tree/thousand/no-lives/src/puzzles/daily.test.ts).
+
 ## KD-2026-12-24-QUICK-TURNS
 
 **24 December 2026 · Saar, reported · Ship.** Asked whether he wants a mode with a fixed time for each turn, he said “yes. for launch”. The team chose 30 and 15 seconds, and what happens at zero: the move on the board is played, and a player with no move there loses on time.

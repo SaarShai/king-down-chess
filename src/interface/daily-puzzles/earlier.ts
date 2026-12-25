@@ -11,7 +11,7 @@ function progress(state: DailyPuzzleState) {
   group.setAttribute('aria-hidden', 'true');
   SEAL_NUMERALS.forEach((numeral, index) => {
     const seal = el('span', 'kd-daily-small-seal', numeral);
-    seal.dataset.status = state.results[index] ?? (state.puzzleIndex === index ? 'current' : 'next');
+    seal.dataset.status = state.results[index] ? 'solved' : state.puzzleIndex === index ? 'current' : 'next';
     group.append(seal);
   });
   return group;

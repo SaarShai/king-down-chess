@@ -59,7 +59,7 @@ export const TIMES = {
   road: t('way', 4, 340),
   leaf: t('reaction', 2, 180),
   sheet: t('reaction', 2, 0),
-  heart: t('reaction', 2, 200, 'leave'),
+  stamp: t('reaction', 2, 200, 'leave'),
   // The three moments
   crown: t('moment', 15, 1260),
   look: t('moment', 7, 588),

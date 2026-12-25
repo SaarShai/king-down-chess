@@ -1,15 +1,15 @@
 /**
  * Owner's decision, 2026-12-23. A local date has one numbered set for everyone.
  * A board keeps its number until the player finishes or leaves. Each set keeps its own progress.
- * A wrong move still costs a heart. The player can always try again.
+ * A wrong move goes back and costs nothing (25 December 2026). The end praises each puzzle solved at the first try.
  */
 import { dailyNumber, dateOfSet, dayKey } from './daily-calendar';
 import { DAILY_SETS } from './daily-sets';
-import { isComplete, PUZZLES_PER_SET, SET_HEARTS, type DailyPuzzleState, type SealResult } from './daily-save';
+import { isComplete, type DailyPuzzleState, type SealResult } from './daily-save';
 import { seasonPuzzle } from './season-1';
 import type { TacticPuzzle } from './types';
 
-export { DAILY_PUZZLES_KEY, PUZZLES_PER_SET, SET_HEARTS, isComplete, isDailyPuzzleState, loadDailyPuzzles, saveDailyPuzzles,
+export { DAILY_PUZZLES_KEY, PUZZLES_PER_SET, isComplete, isDailyPuzzleState, loadDailyPuzzles, saveDailyPuzzles,
   type DailyPuzzleState, type SealResult } from './daily-save';
 
 export const SEAL_TITLES = ['Warm-up', 'Tactic', 'Crown'] as const;
@@ -18,7 +18,7 @@ export const SEAL_NUMERALS = ['I', 'II', 'III'] as const;
 export { dayKey } from './daily-calendar';
 
 export const firstState = (activeSetNumber = 1): DailyPuzzleState => ({
-  version: 1, activeSetNumber, puzzleIndex: 0, results: [], missed: false, heartsLeft: SET_HEARTS,
+  version: 1, activeSetNumber, puzzleIndex: 0, results: [], missed: false, heartsLeft: 2,
   completedSetNumber: null, completedOnDate: null, streak: 0,
 });
 
@@ -32,10 +32,10 @@ export function openState(saved: DailyPuzzleState | null, now: Date): DailyPuzzl
   return { ...state, completedSetNumber, completedOnDate, streak };
 }
 
-/** Rule C: a wrong move. The puzzle stays; it becomes a "retry" seal and costs one heart. */
+/** Rule C: a wrong move. The puzzle stays, and its solve is no longer a first try. */
 export function recordMiss(s: DailyPuzzleState): DailyPuzzleState {
   if (isComplete(s)) return s;
-  return { ...s, missed: true, heartsLeft: Math.max(0, s.heartsLeft - 1) };
+  return { ...s, missed: true };
 }
 
 /** The puzzle in play is solved: the next puzzle, or the result for this set, even across midnight. */
@@ -63,9 +63,12 @@ export function setPuzzles(n: number): [TacticPuzzle, TacticPuzzle, TacticPuzzle
 
 /** The Daily's own page (tools/link-faces.mjs): its link picture, then the puzzles. */
 export const DAILY_PUZZLES_SITE = 'https://kingdown.dev/daily.html';
-/** 🥇 a clean seal, 🥈 a seal after a retry, ⬜ a puzzle not solved yet. */
-export const sealGrid = (results: readonly SealResult[]): string =>
-  Array.from({ length: PUZZLES_PER_SET }, (_, i) => results[i] === 'clean' ? '🥇' : results[i] === 'retry' ? '🥈' : '⬜').join('');
+/** "All three solved, two on the first try ⭐⭐✅". It praises each first try, and with none it says nothing about tries. */
+function solvedLine(results: readonly SealResult[]): string {
+  const first = results.filter(result => result === 'clean').length;
+  const praise = ['', ', one on the first try', ', two on the first try', ' on the first try'][first];
+  return `All three solved${praise} ${results.map(result => result === 'clean' ? '⭐' : '✅').join('')}`;
+}
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 export const setDateLabel = (n: number) => dateFormat.format(new Date(dateOfSet(n)));
@@ -74,9 +77,9 @@ const dayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'num
 export const setDayLabel = (n: number) => dayFormat.format(new Date(dateOfSet(n))).replace(',', '');
 export const streakLabel = (s: DailyPuzzleState) => isComplete(s) && s.streak > 0 ? `${s.streak}-day streak` : null;
 
-/** The share text: no board, no move, no square. "⚔️ King Down Daily #1 · 3/3 · 🥇🥇🥈". */
+/** The share text of a finished set: no board, no move, no square. */
 export function dailyShareText(s: DailyPuzzleState): string {
-  const lines = [`⚔️ King Down Daily #${s.activeSetNumber} · ${s.results.length}/${PUZZLES_PER_SET} · ${sealGrid(s.results)}`];
+  const lines = [`⚔️ King Down Daily #${s.activeSetNumber}`, solvedLine(s.results)];
   lines.push([setDateLabel(s.activeSetNumber), streakLabel(s)].filter(Boolean).join(' · '));
   lines.push(DAILY_PUZZLES_SITE);
   return lines.join('\n');
