@@ -3,6 +3,8 @@
 // src/render/pixel/cast/sheets/<name>.png: colour numbers as grey (1 byte for each pixel), with the cells, times,
 // moments and the colours of both armies in the picture's own text (`cast`). One file, so the two can never be of different ages.
 // A figure that fails a check is not written. A new figure is only its folder: no code names it.
+// What his blow does to the other one comes from tools/cast-bursts.png (cast-bursts.py), as the clip `burst`: its cells count
+// from the foot of the one who is hit, and marks.burst.from is its start before (-) the contact. A folder with its own `burst` keeps it.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +21,24 @@ const MOST = 75 * 1024, ARMIES = ['white', 'black'];
 
 const raw = async file => { const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { data, w: info.width, h: info.height }; };
 const atlas = JSON.parse(readFileSync(join(ROOT, 'src/render/pixel/atlas.json'), 'utf8'));
-let approved;
+const bursts = JSON.parse(readFileSync(join(ROOT, 'tools/cast-bursts.json'), 'utf8'));
+let approved, burstArt;
+
+/** The sheet with the effect of his blow under it. The colours are the same in both armies. */
+async function addBurst(name, sheet) {
+  const burst = bursts.bursts[name]; if (!burst || sheet.data.clips.burst) return sheet;
+  burstArt ??= await raw(join(ROOT, 'tools/cast-bursts.png'));
+  const { data } = sheet, { white, black } = data.colours, own = new Map(), at = burst.frames.map(([cell]) => bursts.cells[cell]);
+  const code = colour => { let n = own.get(colour); if (n === undefined) { n = white.findIndex((c, i) => i && c === colour && black[i] === colour); if (n < 0) { n = white.push(colour) - 1; black.push(colour); } own.set(colour, n); } return n; };
+  let x = 0, y = sheet.h, tall = 0; const places = at.map(([, , w, h]) => { if (x + w > sheet.w) { x = 0; y += tall; tall = 0; } const place = [x, y]; x += w; tall = Math.max(tall, h); return place; });
+  const numbers = new Uint8Array(sheet.w * (y + tall)); numbers.set(sheet.numbers);
+  at.forEach(([sx, sy, w, h], k) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const p = ((sy + j) * burstArt.w + sx + i) * 4; if (burstArt.data[p + 3]) numbers[(places[k][1] + j) * sheet.w + places[k][0] + i] = code('#' + burstArt.data.subarray(p, p + 3).toString('hex')); } });
+  data.clips.burst = { loop: false, frames: burst.frames.map(([, ms], k) => [data.cells.length + k, 0, 0, ms]) };
+  data.cells.push(...at.map(([, , w, h, pivot, below], k) => [...places[k], w, h, pivot, below]));
+  data.marks.burst = { from: burst.from }; data.codes = white.length;
+  if (data.codes > 255) throw new Error('too many colours');
+  return { ...sheet, numbers, h: y + tall };
+}
 
 /** Read a made folder. Throws at the first fault; returns the sheet and what the eye should know. */
 export async function readFigure(folder, name) {
@@ -133,7 +152,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const folder = join(from, FOLDER[name] ?? `out-${name}`); if (!NAMES.includes(name)) { console.log(name, 'UNKNOWN NAME'); bad++; continue; }
     if (!existsSync(join(folder, `${name}.json`))) { if (only.length) { console.log(name, 'NOT MADE YET'); bad++; } continue; }
     try {
-      const figure = await readFigure(folder, name), file = pack(figure), size = readFileSync(join(folder, `${name}-index.png`)).length;
+      const figure = await addBurst(name, await readFigure(folder, name)), file = pack(figure), size = readFileSync(join(folder, `${name}-index.png`)).length;
       if (size > MOST) figure.notes.push(`${Math.round(size / 1024)} KB, more than 75`);
       writeFileSync(join(OUT, `${name}.png`), file); sum += file.length;
       console.log(name, 'ok', Math.round(file.length / 1024) + ' KB', `${figure.w}x${figure.h}`, 'contact', figure.data.marks.attack?.contact?.join(' ') ?? '-', 'effects', figure.data.fx.join(' ') || '-', figure.notes.length ? '| ' + figure.notes.join(', ') : '');
