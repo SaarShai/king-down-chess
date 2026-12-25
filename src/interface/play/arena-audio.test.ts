@@ -8,7 +8,7 @@ import { getSharedAudioContext, resetSharedAudioContextForTest } from '../../ren
 
 const crowd = vi.hoisted(() => ({ warm: vi.fn(), turn: vi.fn(), end: vi.fn(), stop: vi.fn(), reset: vi.fn() }));
 vi.mock('../../render/crowd', () => crowd);
-const voices = vi.hoisted(() => ({ warm: vi.fn(), say: vi.fn(), has: vi.fn(() => true), move: vi.fn(), target: vi.fn(), tap: vi.fn(), fade: vi.fn(), undone: vi.fn(), end: vi.fn(), stop: vi.fn(), reset: vi.fn() }));
+const voices = vi.hoisted(() => ({ warm: vi.fn(), say: vi.fn(), has: vi.fn(() => true), move: vi.fn(), target: vi.fn(), tap: vi.fn(), fade: vi.fn(), drop: vi.fn(), skipped: vi.fn(), end: vi.fn(), stop: vi.fn(), reset: vi.fn() }));
 vi.mock('../../render/voices', () => voices);
 /** Each test has its own listeners: those of the test before hear nothing more. */
 const heard = vi.hoisted(() => [] as (() => void)[]);
@@ -163,12 +163,24 @@ it('takes a line back with Undo, and hears a last word to its end', async () => 
   const { asked, blows, undo } = await captures('4k3/pp3ppp/8/8/3b4/8/PP1Q1PPP/4K3 w - - 0 9', takes(27), 0);
   blows();
   expect(asked()).toEqual(['queen take']);
+  voices.drop.mockClear();
   undo();
-  expect(voices.undone).toHaveBeenCalledOnce();
+  expect(voices.drop).toHaveBeenCalledOnce();
   voices.stop.mockClear();
   drama.ended(new Game(), 'resignation');
   expect(voices.end).toHaveBeenCalled();
   expect(voices.stop).not.toHaveBeenCalled(); // stop() cuts the word
+});
+
+it('drops a late line about your own move when the rival moves', async () => {
+  const { game, blows, move } = await captures('4k3/pp3ppp/8/8/3b4/8/PP1Q1PPP/4K3 w - - 0 9', takes(27), 0);
+  blows();
+  game.play(move);
+  const before = game.pos, reply = game.legal[0];
+  voices.drop.mockClear();
+  game.play(reply);
+  drama.replied(game.context, before, reply, game.pos);
+  expect(voices.drop).toHaveBeenCalledOnce();
 });
 
 it('waits in a friend’s game until the board has shown the move, and the king then waits for no horn', async () => {

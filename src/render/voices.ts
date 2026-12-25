@@ -70,6 +70,8 @@ let loading: { cancel: AbortController; ended: boolean } | undefined;
 /** The next cast's batch, which starts when the ended batch has its last clip. */
 let queued: (() => void) | undefined;
 let active: { gain: GainNode; source: AudioBufferSourceNode; level: number; at: number } | undefined;
+/** A line that stops at its next rest while another one is ready to follow. */
+let ending: AudioBufferSourceNode | undefined;
 let busyUntil = 0;
 /** Until when the last effect is louder than speech, and when the last word ends. An echo after the last word holds nobody up. */
 let loudUntil = -Infinity, wordsUntil = -Infinity;
@@ -127,10 +129,21 @@ function rest(): number | undefined {
       let sum = 0;
       for (let k = i; k < i + step; k++) sum += data[k] * data[k];
       quiet = sum < step * .013 ** 2 ? quiet + 1 : 0;
-      if (quiet === 12) return (i - from) / buffer.sampleRate;
+      if (quiet === 12) return Math.max(0, i - 8 * step - from) / buffer.sampleRate; // 40 ms into the rest
     }
   }
   return left < REST_SOON ? Math.max(0, left) : undefined;
+}
+
+/** End the line that sounds in so many seconds, at a rest: only an echo can sound there, and it fades. */
+function finish(after: number) {
+  if (!active) return;
+  const { source, gain, level } = active, at = source.context.currentTime + after;
+  gain.gain.cancelScheduledValues(at);
+  gain.gain.setValueAtTime(level, at);
+  gain.gain.linearRampToValueAtTime(0, at + .04);
+  source.stop(at + .05);
+  ending = source;
 }
 
 /** `after`: the line that sounds now ends in so many seconds, at a rest, and this one follows it. */
@@ -146,7 +159,7 @@ function start(id: string, after = 0) {
     source.connect(gain).connect(soundOutput(ctx));
     source.onended = () => { if (active?.source === source) active = undefined; gain.disconnect(); };
     stopSelection();
-    if (after) active?.source.stop(ctx.currentTime + after); // in the rest, where nothing sounds
+    if (after) finish(after);
     const wait = after && after + .12, words = clearAfter(buffer, level);
     source.start(ctx.currentTime + wait);
     active = { gain, source, level, at: ctx.currentTime + wait };
@@ -163,8 +176,9 @@ export function tap(square: number, piece: number, king: KingName) {
   const name = role(piece, king);
   if (!name) { greetings.target(); return false; }
   return greetings.tap(square, name, performance.now(), (id, repeat) => {
-    if (performance.now() < Math.max(busyUntil, loudUntil) || waiting || repeat && paid()) return false;
-    if (!id.includes('-poke-') || performance.now() >= wordsUntil) return start(id);
+    const now = performance.now(), joke = id.includes('-poke-');
+    if (now < Math.max(busyUntil, loudUntil) || waiting || !clips.has(id) || !joke && now < wordsUntil + BREATH || repeat && paid()) return false;
+    if (!joke || now >= wordsUntil + BREATH) return start(id);
     const after = rest(); // the fifth press waits for a rest in the first line; without one the next free press tells the joke
     return after !== undefined && start(id, after + .001);
   });
@@ -181,7 +195,8 @@ const ANSWERS: Partial<Record<VoiceMoment, readonly [cue: string, ms: number]>> 
   ...Object.fromEntries(['pushed', 'shove', 'heave', 'shoo'].map(moment => [moment, ['ogre-slam', 900]])),
   ...Object.fromEntries(['swap-king', 'swap-guard', 'swap-pawn', 'swap-friend', 'swapped'].map(moment => [moment, ['swap-whoosh', 900]])),
 };
-const HORN = ['check-horn', 2500] as const;
+/** After a blow the horn comes with the landing. A bite in the middle of a chain has no horn. */
+const HORN = ['check-horn', 2500] as const, HORN_AFTER_BLOW = ['check-horn', 900] as const, BLOWS: VoiceMoment[] = ['take', 'again', 'leave', 'fall'];
 /** The silence that the last word of a match needs. A king speaks when the mate's own blows, and the bell of a defeat, are over. */
 const QUIET: Partial<Record<VoiceMoment, number>> = { win: 1500, lose: 2800 };
 /** A figure lifts its weapon: the blow comes next, and no line starts in between. */
@@ -207,14 +222,14 @@ export function say(piece: PieceName | null, king: KingName, moment: VoiceMoment
   const name = piece && role(NAMES.indexOf(piece), king), lines = name ? count(name, moment) : 0;
   if (!lines) return false;
   const key = `${name}-${moment}`, said = turns.get(key) ?? 0, asked = performance.now();
+  if (waiting && WEIGHT.indexOf(waiting.moment) > WEIGHT.indexOf(moment)) return false;
   if (moment === 'move' && (asked - spokeAt < WALK_GAP || Math.random() >= 1 / 3)) return false;
   if ((moment === 'take' || moment === 'fall' || moment === 'power') && said && Math.random() >= lines / (lines + 3)) return false; // one recording: seldom again
+  if (special(moment) && said >= (nth === undefined ? lines : 1)) return false;
   if ((moment === 'move' || ((moment === 'take' || moment === 'fall' || moment === 'power') && said)) && paid()) return false;
-  if (special(moment) && said >= lines) return false;
   if (moment === 'check' && said && asked - spokeAt < 8000) return false;
-  if (waiting && WEIGHT.indexOf(waiting.moment) > WEIGHT.indexOf(moment)) return false;
   hush();
-  const id = `${key}-${(nth ?? said % lines) + 1}`, answers = live ? undefined : horn && moment !== 'check' ? HORN : ANSWERS[moment];
+  const id = `${key}-${(nth ?? said % lines) + 1}`, answers = live ? undefined : horn && moment !== 'check' ? BLOWS.includes(moment) ? HORN_AFTER_BLOW : HORN : ANSWERS[moment];
   const pause = answers ? AFTER_BLOW : PAUSE[moment] ?? (piece === 'beast' && moment !== 'fall' ? AFTER_BITE : AFTER_BLOW), late = moment === 'win' || moment === 'lose' ? AFTER_THE_END : TOO_LATE;
   const line: NonNullable<typeof waiting> = waiting = { moment, cue: answers?.[0], from: answers ? undefined : asked, timer: setTimeout(attempt, answers ? 60 : pause) };
   function attempt() {
@@ -229,6 +244,8 @@ export function say(piece: PieceName | null, king: KingName, moment: VoiceMoment
 }
 /** Does this king have a line for that moment? */
 export const has = (king: KingName, moment: VoiceMoment) => count(kings[king], moment) > 0;
+/** A tap makes the board jump to its end, and a horn or a push that was still to come never sounds: speak without it. */
+export function skipped() { if (waiting) waiting.from ??= performance.now() - AFTER_BLOW; }
 function hush() { if (waiting) clearTimeout(waiting.timer); waiting = undefined; }
 
 /** End the line that sounds, softly. */
@@ -265,8 +282,8 @@ onAccent((duration, cue) => {
 
 export function target(square?: number) { greetings.change(square); }
 export function move(action: DramaMove) { greetings.move(action); }
-/** Undo: a line that has not begun is not said. A word that sounds is not cut. */
-export function undone() { hush(); }
+/** Undo, or the next move: a line that has not begun is not said. A word that sounds is not cut. */
+export function drop() { hush(); }
 /** The match is over: no new pick speaks, and no further clip loads. The word that sounds is heard to its end. */
 export function end() { if (loading) loading.ended = true; hush(); target(); }
 /** Silence now. `cancel` also drops the clip that loads: sound or voices off, or a hidden page. A new match passes false: that
@@ -274,12 +291,13 @@ export function end() { if (loading) loading.ended = true; hush(); target(); }
 export function stop(cancel = true) {
   if (cancel) { loading?.cancel.abort(); loading = queued = undefined; }
   end();
+  if (cancel) ending?.stop();
   const after = cancel ? undefined : rest();
   if (after === undefined) { fade(cancel ? .06 : .25); return; }
   // Another board: the figure stops at the end of its phrase, not in a word.
-  const { source } = active!;
-  source.stop(source.context.currentTime + after + .05);
-  active = undefined;
+  finish(after);
+  wordsUntil = performance.now() + after * 1000;
   tellSpeech(after);
+  makeRoomForVoice(active!.source.context as AudioContext, after);
 }
-export function reset() { stop(false); greetings = new Greetings(); turns = new Map(); busyUntil = owed = 0; accentAt = spokeAt = loudUntil = wordsUntil = -Infinity; }
+export function reset() { stop(false); greetings = new Greetings(); turns = new Map(); busyUntil = owed = 0; accentAt = spokeAt = loudUntil = -Infinity; }

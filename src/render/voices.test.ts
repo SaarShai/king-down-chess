@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
-import { end, Greetings, reset, say, warm, stop, tap, undone } from './voices';
+import { drop, end, Greetings, reset, say, skipped, stop, tap, warm } from './voices';
 import { resetSharedAudioContextForTest } from './audio-context';
 import { clearAfter, onSpeech, playChainHit, playEndingCue, setSound, signature, snd } from './sfx';
 import { A, K, N, NAMES, O, P, S } from '../rules/engine';
@@ -90,7 +90,7 @@ it('lets the clip that loads arrive when a new match starts, then loads the next
   await settle();
   expect(fetch.mock.calls.map(call => call[0])).toEqual(['/audio/cast/pawn-tap-1.mp3', '/audio/cast/king-sky-tap-1.mp3']);
   // The end of a match lets its clip arrive too; sound off still cancels the clip that loads.
-  stop(false);
+  end();
   expect(signals[1].aborted).toBe(false);
   answers[1]();
   await settle();
@@ -110,10 +110,10 @@ it('has a recording for every line, a line for every recording, and a voice for 
 });
 
 /** A page with sound where every clip is there: what is said, in order. */
-async function speaking(seconds = 1, cast = [P, O, K]) {
+async function speaking(seconds = 1, cast = [P, O, K], restAt = seconds) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   const ended: (() => void)[] = [], stops: number[] = [], param = () => ({ value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn(), setTargetAtTime: vi.fn(), cancelScheduledValues: vi.fn() });
-  const node = (): any => new Proxy({ connect: (to: unknown) => to, disconnect: vi.fn(), start: vi.fn(), stop: (at: number) => { stops.push(at); } } as any, { get: (own, key) => own[key] ??= param(), set: (own, key, value) => { own[key] = value; if (key === 'onended') ended.push(value); return true; } });
+  const node = function (this: unknown): any { return new Proxy({ context: this, connect: (to: unknown) => to, disconnect: vi.fn(), start: vi.fn(), stop: (at: number) => { stops.push(at); } } as any, { get: (own, key) => own[key] ??= param(), set: (own, key, value) => { own[key] = value; if (key === 'onended') ended.push(value); return true; } }); };
   vi.stubGlobal('document', { hidden: false });
   vi.stubGlobal('AudioContext', class {
     state = 'running'; currentTime = 0; sampleRate = 48000; destination = {};
@@ -121,7 +121,7 @@ async function speaking(seconds = 1, cast = [P, O, K]) {
     createBuffer = () => ({ getChannelData: () => new Float32Array(8), duration: 1 });
     constructor() { return new Proxy(this, { get: (own: any, key) => key in own ? own[key] : typeof key === 'string' && key.startsWith('create') ? node : undefined }); }
   });
-  const voice = new ArrayBuffer(8), words = new Float32Array(seconds * 1000).fill(.2);
+  const voice = new ArrayBuffer(8), words = new Float32Array(seconds * 1000).fill(.2).fill(0, restAt * 1000, restAt * 1000 + 200);
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, arrayBuffer: async () => url.includes('/cast/') ? voice : new ArrayBuffer(8) })));
   const log: { kind: string; cue: string }[] = [];
   vi.stubGlobal('__kdAudioLog', log);
@@ -220,6 +220,20 @@ it('lets the king answer the horn, also when his enemy walks for a long time, an
   expect(said()).toHaveLength(3);
 });
 
+it('speaks soon when a tap makes the board jump to its end, so that no horn comes', async () => {
+  const { said } = await speaking();
+  say('king', 'Shadow', 'check');
+  vi.advanceTimersByTime(700);
+  expect(said()).toEqual([]);
+  skipped();
+  vi.advanceTimersByTime(100);
+  expect(said()).toEqual(['king-shadow-check-1']);
+  reset();
+  say('ogre', 'Shadow', 'take', { horn: true }); // a bite or a capture that keeps the check, with no horn of its own
+  vi.advanceTimersByTime(1100);
+  expect(said()).toHaveLength(2);
+});
+
 it('waits for the push and for the bell that a line answers, not for a fixed time', async () => {
   const { said, finish } = await speaking();
   say('pawn', 'Shadow', 'pushed');
@@ -264,6 +278,23 @@ it('lets the Beast speak after the last of its quick bites', async () => {
   expect(said()).toEqual(['beast-again-1']);
 });
 
+it('ends a line at its rest when another board opens, and the next voice waits for that', async () => {
+  const { said, stops } = await speaking(3, [P, O, K], .6); // a rest after .6 seconds
+  const told: number[] = [], off = onSpeech(seconds => { told.push(seconds); });
+  say('pawn', 'Shadow', 'take');
+  vi.advanceTimersByTime(300);
+  reset();
+  off();
+  expect(stops).toEqual([expect.closeTo(.68, 1)]);
+  expect(told).toEqual([3, expect.closeTo(.63, 1)]); // the music comes back then
+  expect(tap(9, O, 'Shadow')).toBe(false);
+  vi.advanceTimersByTime(1100);
+  expect(tap(10, O, 'Shadow')).toBe(true);
+  expect(said()).toEqual(['pawn-take-1', 'ogre-tap-1']);
+  stop(); // sound off stops all at once
+  expect(stops.length).toBeGreaterThan(1);
+});
+
 it('takes a breath between two voices', async () => {
   const { said } = await speaking(1);
   say('pawn', 'Shadow', 'take');
@@ -279,12 +310,12 @@ it('says nothing about a move that Undo takes back, and cuts no word for it', as
   const { said, stops } = await speaking();
   say('pawn', 'Shadow', 'take');
   vi.advanceTimersByTime(100);
-  undone();
+  drop();
   vi.advanceTimersByTime(3000);
   expect(said()).toEqual([]);
   say('ogre', 'Shadow', 'take');
   vi.advanceTimersByTime(400);
-  undone();
+  drop();
   expect(said()).toEqual(['ogre-take-1']);
   expect(stops).toEqual([]);
 });
@@ -323,6 +354,18 @@ it('evens out the loudness of clips that exist', () => {
     expect(VOICE_LINES[name.replace('_', '-')][moment as 'tap'], id).toBeGreaterThanOrEqual(+n);
     expect(Math.abs(db)).toBeLessThanOrEqual(3.5);
   }
+});
+
+it('lets the greeting finish when the joke of the fifth press has not arrived yet', async () => {
+  const { said, stops } = await speaking(2);
+  reset(); // the clips of this match are there; take the joke of another figure, which nobody loaded
+  const voice = { duration: 2 };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: !url.includes('poke'), arrayBuffer: async () => voice })));
+  warm(new Uint8Array([A]), 0, 'Shadow');
+  for (let i = 0; i < 400; i++) await Promise.resolve();
+  for (let i = 0; i < 5; i++) { tap(3, A, 'Shadow'); vi.advanceTimersByTime(200); }
+  expect(said()).toEqual(['archer-tap-1']);
+  expect(stops).toEqual([]);
 });
 
 it('has no line for a figure without one', async () => {

@@ -93,11 +93,13 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     warm();
   });
   // The figures speak for themselves: yours when they walk, strike, fall or stand in check. The other army stays silent.
-  let bites = 0, landed = true, mated = false, horn = false, crowned = false;
+  let bites = 0, landed = true, mated = false, horn = false, crowned = false, powered = false;
   const say = (piece: PieceName | null, moment: VoiceMoment, nth?: number, live?: boolean) => {
     return !!(canSpeak() && cast) && !!voices?.say(piece, cast.kings[cast.you], moment, { nth, horn, live });
   };
   onDrama('moveStaged', move => {
+    if (!powered) voices?.drop(); // a line about the move before is too late now; the king's power is told before its move
+    powered = false;
     horn = move.check !== null;
     crowned = !!move.promo;
     if (move.captured.length) {
@@ -108,6 +110,7 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     if (!move.cast) say(move.piece, 'move');
   });
   onDrama('replyMove', move => {
+    voices?.drop();
     mated = move.mate;
     horn = move.check !== null && !online; // a live reply has no horn
     const figure = shoved(move);
@@ -115,7 +118,7 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
   });
   onDrama('undo', move => {
     if (move.captured.length) { if (landed) bites = Math.max(0, bites - 1); landed = true; }
-    voices?.undone();
+    voices?.drop();
   });
   onDrama('contact', ({ yours, piece, captured }) => {
     score.answer(yours ? 'capture' : 'loss');
@@ -134,6 +137,8 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
   onDrama('powerCast', ({ yours, name }) => {
     power(yours);
     horn = false; // it is told before its move, so the horn of an earlier move can stand here
+    if (yours) voices?.drop();
+    powered = yours;
     if (yours && name in POWER_LINE) say('king', 'power', POWER_LINE[name]);
   });
   onDrama('check', ({ yours }) => {
@@ -168,7 +173,7 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
   });
   onDrama('matchLeft', ({ over }) => {
     score.home(); epoch++; queued = []; match = ready = false; audience?.reset(); moves = [];
-    voices?.undone();
+    voices?.drop();
     if (cast?.mode === 'puzzle' && !over) parting = setTimeout(() => { parting = undefined; voices?.reset(); }, 500);
     else voices?.reset();
   });
@@ -182,7 +187,7 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     get music() { return score.enabled; },
     setMusic: score.set,
     sound(on: boolean) { sound = on; score.sound(on); if (sound) warm(); else stop(); },
-    target(square: number) { voices?.target(square); },
+    target(square: number) { voices?.skipped(); voices?.target(square); },
     tap(square: number, piece: number) {
       return canSpeak() && cast && voices?.tap(square, piece, cast.kings[cast.you]);
     },
