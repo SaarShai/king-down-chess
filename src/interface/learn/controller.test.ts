@@ -85,7 +85,7 @@ describe('the Learn seams of main.ts', () => {
   it('loads the Learn code only by a dynamic import, for a ?learn= link', () => {
     expect(main).not.toMatch(/^import[^\n]*from '\.\.\/learn\//m);
     expect(main).toMatch(/if \(!daily && route\.practice !== 'learn' && !learnLink\(\)\) return false;/);
-    expect(main).toMatch(/else void import\('\.\.\/learn\/controller'\)/);
+    expect(main).toMatch(/else void loadPage\('learn', \(\) => import\('\.\.\/learn\/controller'\), free\)/);
     expect(main).toMatch(/shell\.start\(\);[\s\S]*?if \(!mountLinkedPuzzle\(shell\.route\) && gauntletLink\(\)\)/);
   });
   it('a Learn link never opens the saved game', () => {
