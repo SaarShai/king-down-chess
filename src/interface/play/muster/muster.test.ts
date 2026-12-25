@@ -123,12 +123,12 @@ it.each([['ArrowRight', false], ['Tab', false], ['Enter', true], [' ', true]])('
   expect(options.onDone.mock.calls).toEqual([[undefined]]);
 });
 
-it.each([['click', 1, true], ['click', 0, false], ['keydown', 0, false]] as const)('gives back a %s with detail %i as the first press: %s', (type, detail, passes) => {
+it.each([['click', 1, true, true], ['click', 0, false, false], ['keydown', 0, false, true]] as const)('gives back a %s with detail %i as the first press: %s, and swallows it: %s', (type, detail, passes, swallowed) => {
   const { options, stage } = setup(full);
   playEntrance({ ...options, position: full });
   const event = Object.assign(new Event(type, { cancelable: true }), { detail });
   window.dispatchEvent(event);
-  expect(event.defaultPrevented).toBe(true);
+  expect(event.defaultPrevented).toBe(swallowed);
   expect(stage.clear).toHaveBeenCalledOnce();
   expect(options.onDone.mock.calls).toEqual([[passes ? event : undefined]]);
 });

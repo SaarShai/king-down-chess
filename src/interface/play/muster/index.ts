@@ -62,11 +62,12 @@ function play(options: Entrance | Whole) {
   const start = performance.now(), duration = (whole ? 4900 : 2950) * speed;
   const listen = { signal, capture: true };
   function skip(e: Event) {
-    // An arrow or Tab also does its own work, as a tap does: the first key on the board is not lost.
-    if ('key' in e && /^(?:Arrow|Tab)/.test(String(e.key))) { close(true); return; }
+    // An arrow, Tab or the double tap of a screen reader (a click with no detail) also does its own work, as a finger's tap does.
+    // On Skip it only ends the entrance (press.ts).
+    const own = e.type === 'click' ? !(e as MouseEvent).detail && !(e.target as Element).closest?.('.battle-skip') : 'key' in e && /^(?:Arrow|Tab)/.test(String(e.key));
+    if (own) { close(true); return; }
     e.stopImmediatePropagation();
     e.preventDefault();
-    // A click with no detail came from a key or a screen reader.
     close(true, e.type === 'click' && (e as MouseEvent).detail > 0 ? e as MouseEvent : undefined);
   }
   // The veil owns pointerdown and pointerup. Its click cannot land on a square.
