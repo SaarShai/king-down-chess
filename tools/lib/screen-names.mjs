@@ -83,3 +83,12 @@ export async function guideFromScroll(page, name) {
   await clip.getByRole('heading', { name, exact: true }).waitFor(); await page.waitForTimeout(DOUBLE_TAP);
   await button(clip, 'Full rules').click();
 }
+/** Menu, Resign, and Resign again in the question. Each sheet opens under the finger, so each press waits out the double tap. */
+export async function resign(page) {
+  const item = where => where.getByRole('button', { name: 'Resign', exact: true });
+  await button(page, 'Menu').click();
+  const menu = page.locator('dialog.game-menu-dialog[open]'); await menu.waitFor(); await page.waitForTimeout(DOUBLE_TAP);
+  await item(menu).click();
+  const question = page.getByRole('dialog', { name: 'Resign this game?' }); await question.waitFor(); await page.waitForTimeout(DOUBLE_TAP);
+  await item(question).click();
+}

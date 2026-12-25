@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import sharp from 'sharp';
 import { assertNoErrors, env, launch, trapErrors } from './lib/checks.mjs';
 import { checkBodies } from './lib/king-art.mjs';
-import { AGAIN, choice, CUSTOM_NEW_GAME, done, isOn, NEW_MATCH_ITEM, pickKing, pickLevel, plate, play, RETURNING, returning, showSetup, tile, turn } from './lib/screen-names.mjs';
+import { AGAIN, choice, CUSTOM_NEW_GAME, done, DOUBLE_TAP, isOn, NEW_MATCH_ITEM, pickKing, pickLevel, plate, play, resign, RETURNING, returning, showSetup, tile, turn } from './lib/screen-names.mjs';
 
 const { outputFiles: [copy] } = await build({
   stdin: {
@@ -45,6 +45,8 @@ const sameSave = (a, b) => {
 const order = page => page.locator('[data-setting]').evaluateAll(nodes => nodes.map(n => n.dataset.setting));
 // The crowd sound is parked (CROWD_AVAILABLE, arena-audio.ts), and its row stays away with it. Every other row must show.
 const SETTINGS = SETTING_ORDER.filter(name => name !== 'crowd').join();
+// The menu of a match shows five switches at once, and the rest under More settings.
+const QUICK_SETTINGS = ['sound', 'music', 'voices', 'danger', 'motion'], MENU_SETTINGS = [...QUICK_SETTINGS, ...SETTINGS.split(',').filter(name => !QUICK_SETTINGS.includes(name))].join();
 const shot = async (page, name) => {
   await page.waitForTimeout(650); // Capture the settled page, after the sheet and dialog departure.
   return page.screenshot({ path: join(out, `${page.viewportSize().width}x${page.viewportSize().height}-${name}.png`) });
@@ -225,8 +227,7 @@ const cases = {
     await context.unroute(pattern); await startMatch(page); await ready(page);
     check(await page.locator('.home-load-fault').count() === 0, 'a new press clears the fault and opens the game');
     // A reload on an open result card: Home opens when the board code cannot load.
-    await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: text.resign, exact: true }).click();
+    await resign(page);
     await page.waitForSelector('.play-result', { state: 'attached' });
     await context.route(pattern, r => r.abort());
     // The failed board file can come after Home draws: wait for it, then one frame, before the count (seam ticket 13).
@@ -293,11 +294,12 @@ const cases = {
     await page.goto(NEXT); await page.waitForSelector('.play-home');
     const shown = () => page.locator('.shell-skip').evaluate(node => node === document.activeElement && getComputedStyle(node).transform === 'none');
     const focusSkip = () => page.locator('.shell-skip').evaluate(node => { node.blur(); node.focus(); });
-    // A mouse click on the Home title focuses it (tabindex -1; blur any focus first); a script then
-    // moves the focus, as "Show all games" does.
+    // Settings opens and closes with the mouse, and a script gives the focus back to its button: no ring. The next focus of a script shows none either.
     await page.evaluate(() => document.activeElement?.blur());
-    await page.locator('.play-home h1').click();
-    check(await page.evaluate(() => document.activeElement?.matches('.play-home h1') && !document.activeElement.matches(':focus-visible')), 'a mouse click focuses the title with no focus ring');
+    const gear = page.locator('.home-topbar .home-settings-btn'); await gear.click();
+    const sheet = page.locator('dialog.settings-sheet[open]'); await sheet.waitFor(); await page.waitForTimeout(DOUBLE_TAP);
+    await sheet.locator('.kd-x').first().click(); await sheet.waitFor({ state: 'detached' });
+    check(await gear.evaluate(node => node === document.activeElement && !node.matches(':focus-visible')), 'the focus of a script after a mouse click shows no ring');
     await focusSkip();
     check(await page.locator('.shell-skip').evaluate(node => node === document.activeElement), 'a script can focus the skip link');
     check(!await shown(), 'focus after a mouse click does not show the skip link');
@@ -365,6 +367,8 @@ const cases = {
     // Home is one painting at each size (title/valley.ts): a king at each side, the sun between them, the actions on the
     // land below. Each window keeps both kings, clear of the actions, and each control is 44 px or more and inside it.
     const settled = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    // Only the painted valley opens its sky and has the two painted heads; the valley of Pixel stands still.
+    const drawn = async () => { await page.waitForFunction(() => document.querySelector(document.documentElement.dataset.gui === 'pixel' ? '.play-home .title-valley' : '.title-valley[data-sky]')); await page.waitForTimeout(1200); };
     // A control that a fold or a later row hides does not count. `reach`: a long list may scroll the page, never sideways.
     const controls = async (label, { reach = false } = {}) => {
       await settled();
@@ -397,6 +401,7 @@ const cases = {
       check(at.shown && at.colour[3] === 255 && at.blur === 'none' && edge.length > 40 && clear >= .85, `${label}: the utilities have a solid focus ring at 3:1, and no blur: ${JSON.stringify(at)} ${edge.length} ${clear.toFixed(2)}`);
     };
     const heads = async label => {
+      if (await page.locator('.title-valley[data-sky]').count() === 0) return;
       await page.evaluate(() => window.scrollTo(0, 0)); await settled();
       const seen = await kingHeads(page);
       check(seen.every(head => head.inside && head.likeness >= LIKE), `${label}: both kings show whole heads: ${JSON.stringify(seen)}`);
@@ -404,7 +409,7 @@ const cases = {
       const { width, height } = page.viewportSize();
       if (width >= 1200 && width / height >= 1.5) check(seen.every(head => !head.covered.length), `${label}: the title and the controls stay clear of the kings: ${JSON.stringify(seen.map(head => head.covered))}`);
     };
-    await page.goto(NEXT); await page.waitForSelector('.title-valley[data-sky]', { state: 'attached' }); await page.waitForTimeout(300);
+    await page.goto(NEXT); await drawn();
     await controls('new'); await heads('new'); await ring('new');
     await shot(page, 'home-wide-new');
     await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
@@ -417,7 +422,7 @@ const cases = {
     check(await page.evaluate(() => !!document.activeElement?.matches('.home-quick')), 'the first Tab after the title goes to Play');
     // A match later the two plates and the three tiles stand there too.
     await page.evaluate(marks => { for (const [key, value] of Object.entries(marks)) localStorage.setItem(key, value); }, RETURNING);
-    await page.reload(); await tile(page, 'powers').waitFor(); await page.waitForSelector('.title-valley[data-sky]', { state: 'attached' }); await page.waitForTimeout(300);
+    await page.reload(); await tile(page, 'powers').waitFor(); await drawn();
     await controls('returning'); await heads('returning'); await shot(page, 'home-wide-returning');
     await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
     await controls('returning, 150% text', { reach: true });
@@ -463,7 +468,7 @@ const cases = {
       const tab = await (await browser.newContext({ viewport: { width: viewport[0], height: viewport[1] }, hasTouch: touch, reducedMotion: reduced ? 'reduce' : 'no-preference', serviceWorkers: 'block' })).newPage();
       let release; const held = new Promise(done => { release = done; }), asked = [], state = { fail: false };
       await tab.route(viewport[0] <= 640 ? '**/interface/dusk.webp' : '**/interface/dusk-phone.webp', async r => { asked.push(r); await held; return state.fail ? r.abort() : r.continue(); });
-      await tab.addInitScript(() => { localStorage.setItem('kingdown.solo-launch-seen', '1'); window.kdErrors = []; addEventListener('error', event => { if (event.message) window.kdErrors.push(event.message); }); });
+      await tab.addInitScript(() => { localStorage.setItem('kingdown.solo-launch-seen', '1'); localStorage.setItem('kingdown.board-style', 'paper'); /* Pixel has no painted valley to load */ window.kdErrors = []; addEventListener('error', event => { if (event.message) window.kdErrors.push(event.message); }); });
       await tab.goto(NEXT); await tab.waitForSelector('.title-valley[data-sky]', { state: 'attached' }); await tab.waitForTimeout(900);
       return { tab, asked, state, release, resize: async (width, height) => { await tab.setViewportSize({ width, height }); await tab.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))); },
         kings: async label => { const seen = await kingHeads(tab); check(seen.every(head => head.inside && head.likeness >= LIKE), `${label}: both kings show: ${JSON.stringify(seen.map(head => head.likeness))}`);
@@ -494,7 +499,7 @@ const cases = {
     for (const [w, h] of [[1280, 720], [390, 844]]) {
       const tab = await (await browser.newContext({ viewport: { width: w, height: h }, reducedMotion: 'reduce' })).newPage();
       await tab.addInitScript(() => { localStorage.setItem('kingdown.solo-launch-seen', '1'); window.kdHome = [];
-        const frame = () => requestAnimationFrame(() => setTimeout(() => { const nodes = ['.play-home h1', '.play-home .home-quick', '.title-valley'].map(at => document.querySelector(at)?.getBoundingClientRect()); if (nodes.every(Boolean)) window.kdHome.push(nodes.map(r => [r.x, r.y, r.width, r.height].map(Math.round).join()).join(' ')); frame(); })); frame(); });
+        const frame = () => requestAnimationFrame(() => setTimeout(() => { const nodes = ['.play-home h1', '.play-home .home-quick', '.title-valley'].map(at => document.querySelector(at)?.getBoundingClientRect()); if (nodes.every(Boolean) && document.documentElement.dataset.gui === 'pixel') window.kdHome.push(nodes.map(r => [r.x, r.y, r.width, r.height].map(Math.round).join()).join(' ')); frame(); })); frame(); });
       for (const visit of ['new', 'cached']) {
         await tab.goto(NEXT); await tab.waitForFunction(() => window.kdHome.length > 40);
         const places = await tab.evaluate(() => [...new Set(window.kdHome)]);
@@ -612,7 +617,7 @@ const cases = {
     // A signed-in player opens the sheet of a match with a friend; a new invite arrives through the home poll and redraws Play.
     // The open sheet, its draft choice and the focus stay.
     const invites = [invite('i1', 'ada')];
-    await signedIn(context, invites);
+    await signedIn(context, invites); await returning(context); // a first visit has no switches
     await page.goto(NEXT); await page.waitForSelector('.home-invite-row');
     const scene = await page.locator('.play-home .title-valley').elementHandle(), brand = await page.locator('.play-home .horizon').elementHandle();
     await friendDoor(page).click(); await page.waitForSelector('dialog.new-game-panel[open]');
@@ -871,9 +876,9 @@ const cases = {
     // The game actions come first: the settings open below them.
     await page.locator('.menu-preferences summary').click();
     const settings = (await order(page)).join(',');
-    check(settings === SETTINGS, `settings keep one order: ${settings}`);
+    check(settings === MENU_SETTINGS, `settings keep one order: ${settings}`);
     check(await page.locator('.menu-note').count() === 0, 'a healthy save shows no warning note in Menu');
-    check(await page.locator('.menu-settings').evaluate(n => n.clientHeight >= 44), 'at least one whole setting row fits');
+    check(await page.locator('.menu-settings').evaluateAll(all => all.length === 2 && all.every(n => n.clientHeight >= 44)), 'at least one whole setting row fits');
     check(await unbroken(page, '.menu-settings [role="switch"]'), 'Menu labels keep each word on one line');
     const [w, h] = size.split('x').map(Number), landscape = w > h;
     await page.evaluate(landscape => {
@@ -890,8 +895,7 @@ const cases = {
     await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: NEW_MATCH_ITEM, exact: true }).click();
     check(await tile(page, 'powers').waitFor().then(() => true, () => false), 'New match in Menu shows the switches of Home');
     await startMatch(page); await ready(page);
-    await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: text.resign, exact: true }).click();
+    await resign(page);
     await page.waitForSelector('.play-result', { state: 'attached' });
     check(await page.locator('.play-result-actions .kd-button').evaluateAll(nodes => nodes.every(n => !getComputedStyle(n).textDecorationLine.includes('underline'))), 'result controls have no underline');
   },
@@ -942,7 +946,7 @@ const cases = {
       await seed(save, markOf(save)); await page.reload(); await card(); await page.waitForTimeout(800);
       const words = await page.locator('.play-result').evaluate(n => [n.querySelector('h3').textContent, n.querySelector('.play-result-cause').textContent]);
       check(words.join('|') === `${title}|${cause}`, `${name}: the card shows its own result: ${words}`);
-      const seen = await page.evaluate(() => window.kdSeen);
+      const seen = await page.evaluate(() => window.kdSeen); seen.moments = seen.moments.filter(what => what !== 'animate rival-bust'); // his portrait lives behind the scroll
       check(seen.moments.length === 0, `${name}: the card comes at rest, with no Home before it: ${seen.moments}`);
       check(!seen.writes.some(key => ['kingdown.save', 'kingdown.sync'].includes(key)) && await saved(page) === JSON.stringify(save), `${name}: no second record: ${seen.writes}`);
       check(await page.evaluate(() => !(window.kdLine < 250)), `${name}: the loading line does not flash: ${await page.evaluate(() => window.kdLine)} ms`);
@@ -955,7 +959,7 @@ const cases = {
       await seed(save, markOf(save)); await page.goto(`${NEXT}?visit`); await home(`${name}: a new visit to the tab opens Home`);
       // Play again of the restored card: the same level and the other side, as on the first open.
       await seed(save, markOf(save)); await page.reload(); await card();
-      await press(page.locator('.play-result').getByRole('button', { name: AGAIN, exact: true, includeHidden: true }));
+      await press(page.locator('.play-result').locator('.kd-button', { hasText: AGAIN }));
       await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save')).resigned === null && !document.querySelector('.play-result'));
       const next = JSON.parse(await saved(page));
       check(next.skill === 'casual' && next[save.white === 'human' ? 'black' : 'white'] === 'human', `${name}: Play again keeps the level and swaps the side: ${next.skill} ${next.white}`);
@@ -970,10 +974,6 @@ const cases = {
     const entries = await page.evaluate(() => history.length);
     await page.reload(); await card();
     check(await page.evaluate(() => history.length) === entries, 'a reload adds no history entry');
-    // New match is in Menu (DESIGN.md).
-    await page.getByRole('button', { name: text.menu, exact: true }).click();
-    await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: NEW_MATCH_ITEM, exact: true }).waitFor();
-    await page.keyboard.press('Escape'); await page.waitForSelector('dialog[open]', { state: 'detached' });
     await page.goBack(); await home('Back from the restored card opens Home');
     if (size !== '1280x720') return;
     // The restore waits for the board code: `reload` returns while the code is held, and `free` lets it load.
@@ -1032,8 +1032,7 @@ const cases = {
     await page.goto(NEXT); await showSetup(page); await turn(page, 'powers', true);
     await pickKing(page, 'other', /Shadow/.test(await plate(page, 'own').innerText()) ? 'Frost' : 'Shadow');
     await play(page).click(); await ready(page);
-    await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: text.resign, exact: true }).click();
+    await resign(page);
     await page.waitForSelector('.play-result', { state: 'attached' });
     let failed = 0; await context.route('**/ui/pieces/*.webp', r => { failed++; return r.abort(); });
     // The base result layout has no height at 667x375. This case tests the retained board callback only.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { CHECK_SITE_ENV, env, launch, sheetRests, shot } from './lib/checks.mjs';
 import { openFriendSetup, setupTable } from './lib/daylight-home-check.mjs';
-import { AGAIN, DOUBLE_TAP, EARLIER, guideFromScroll, LOOK_BACK, NOW, pickLevel, play, returning, showSetup, tile } from './lib/screen-names.mjs';
+import { AGAIN, DOUBLE_TAP, EARLIER, guideFromScroll, LOOK_BACK, NOW, pickLevel, play, resign, returning, showSetup, tile } from './lib/screen-names.mjs';
 
 const url = new URL('/next.html', env('PLAYABLE_URL'));
 const fake = CHECK_SITE_ENV.VITE_SUPABASE_URL;
@@ -376,21 +376,12 @@ for (const channel of ['webkit', 'chromium']) {
       assert(await sameBoard());
       // The moves stand on the scroll of the match: the Menu has no list of its own.
       assert.equal(await page.locator('.match-scroll .scroll-move').count(), 2);
-      const resign = async () => {
-        await openMenu();
-        await button(menu(page), 'Resign').click();
-        const confirm = page.getByRole('dialog', { name: 'Resign this game?' });
-        await oneDialog(page, confirm);
-        await page.waitForTimeout(DOUBLE_TAP);
-        await button(confirm, 'Resign').click();
-        await noDialog(page);
-      };
-      await resign();
+      await resign(page); await noDialog(page);
       await button(page.locator('.play-result'), AGAIN).click();
       await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.white === 'ai');
       assert(await sameBoard());
       assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')).back), 'RNBQKBNR');
-      await resign();
+      await resign(page); await noDialog(page);
       // Another tab saved a match in the meantime: Play again asks first, and Keep my game touches nothing.
       await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.resigned != null);
       const previous = await page.evaluate(() => localStorage.getItem('kingdown.save'));
