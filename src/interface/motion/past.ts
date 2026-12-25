@@ -14,8 +14,11 @@ export function without(a: Rect, b: Rect): Rect[] {
   return [{ x: a.x, y: a.y, w: a.w, h: top - a.y }, { x: a.x, y: foot, w: a.w, h: a.y + a.h - foot },
     { x: a.x, y: top, w: left - a.x, h: foot - top }, { x: right, y: top, w: a.x + a.w - right, h: foot - top }].filter(({ w, h }) => w > 0 && h > 0);
 }
-/** The holes that main.ts cut into the glass: every closed box after the outline. */
-export const holesOf = (clip: string): Rect[] => [...clip.matchAll(/M([\d.-]+) ([\d.-]+)h([\d.]+)v([\d.]+)h/g)].map(([, x, y, w, h]) => ({ x: +x, y: +y, w: +w, h: +h }));
+/** The holes that main.ts cut into the glass: every closed box after the outline, and the head that may stand on it. A browser gives the path back with more spaces than were written. */
+export const holesOf = (clip: string): Rect[] => [...clip.matchAll(/M ?([\d.-]+) ([\d.-]+)((?: ?[hv] ?-?[\d.]+){3,7})/g)].flatMap(([, left, top, sides]) => {
+  const x = +left, y = +top, s = sides.match(/-?[\d.]+/g)!.map(Number);
+  return [{ x, y, w: -s.at(-1)!, h: s.at(-2)! }, ...(s.length > 3 ? [{ x: x + s[0], y: y + s[1], w: s[2], h: -s[1] }] : [])];
+});
 
 /** The part of the glass that is grey. `part` goes from 0 to 1 and is how far the change has come from `x`, `y`. */
 export function grey(wide: number, high: number, x: number, y: number, part: number, cell: number, back: boolean, holes: readonly Rect[]): string {

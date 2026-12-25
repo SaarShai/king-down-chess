@@ -31,6 +31,8 @@ export interface MoveOptions {
   /** The property that carries the place. `translate` replaces the resting value, `transform` adds to it. */
   by?: 'transform' | 'translate';
   delay?: number;
+  /** The part stands at rest until its delay is over. Without this it waits in its first pose, as a thing that arrives does. */
+  rest?: boolean;
   /** How long each pose stands. STEP for a long way across the screen; POSE for all else. */
   beat?: number;
   done?: () => void;
@@ -71,7 +73,7 @@ export function poses(target: Element, list: readonly Pose[], options: MoveOptio
   const n = shown.length;
   // Each pose is its own pair of equal frames, so nothing is ever drawn between two poses.
   const frames = shown.flatMap((pose, i) => [{ ...draw(pose), offset: i / n }, { ...draw(pose), offset: (i + 1) / n }]);
-  return run(target, frames, { duration: n * beat, delay: options.delay, fill: options.delay ? 'backwards' : 'none', composite: by === 'transform' && !shown[0].cut ? 'add' : 'replace' }, options);
+  return run(target, frames, { duration: n * beat, delay: options.delay, fill: options.delay && !options.rest ? 'backwards' : 'none', composite: by === 'transform' && !shown[0].cut ? 'add' : 'replace' }, options);
 }
 
 /** Any property in held frames: nothing is drawn between two of them. For what a Pose cannot say (a length, a mask, a path). */
@@ -92,6 +94,10 @@ export function glide(target: Element, name: Motion, frames: Keyframe[], options
 /** End the motion of one part, or of every part, at its last state. */
 export function settle(target?: Element): void {
   for (const own of target ? [lives.get(target)] : [...lives.values()]) for (const live of [...own?.values() ?? []]) live.end();
+}
+/** The same for everything that moves on one screen. */
+export function settleIn(screen: Element): void {
+  for (const [target, own] of [...lives]) if (screen.contains(target)) for (const live of [...own.values()]) live.end();
 }
 /** For tests and for the rest check: how many motions run now. */
 export const running = () => [...lives.values()].reduce((n, own) => n + own.size, 0);

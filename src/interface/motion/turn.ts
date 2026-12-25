@@ -12,20 +12,22 @@ const face = (control: HTMLElement, list: readonly Pose[], delay = 0) => {
   for (const child of control.children) poses(child, list, { beat: STEP, delay });
 };
 
-export function plateLocks(screen: HTMLElement): void {
+/** `all`: Undo comes with it. It stands already when only the words gave the place of End turn back. */
+export function plateLocks(screen: HTMLElement, all: boolean): void {
   if (!pixel() || still()) return;
-  const buttons = [...screen.querySelectorAll<HTMLElement>('.play-turn-buttons > .kd-button')].filter(button => button.checkVisibility?.({ visibilityProperty: true }) ?? true);
+  const buttons = [...screen.querySelectorAll<HTMLElement>('.play-turn-buttons > .kd-button')].filter(button => all || button.dataset.kind === 'main').filter(button => button.checkVisibility?.({ visibilityProperty: true }) ?? true);
   for (const button of buttons) face(button, button.dataset.kind === 'main' ? LOCK : [{ y: 16 }, { y: 6 }, { y: -2 }, { y: 0 }], button.dataset.kind === 'main' ? 0 : 2 * STEP);
   // The plate knocks when it locks: what lies on the table feels it.
-  for (const thing of screen.querySelectorAll('.match-scroll, .play-own > .play-power, .play-own > .play-book, .play-own .play-card')) poses(thing, [{ y: 1 }], { channel: 'knock', delay: 5 * STEP });
+  for (const thing of screen.querySelectorAll('.match-scroll, .play-own > .play-power, .play-own > .play-book, .play-own .play-card')) poses(thing, [{ y: 1 }], { channel: 'knock', delay: 5 * STEP, rest: true });
 }
 /** The plate goes down behind the edge of the table. After End turn it was pressed already, so it starts lower. */
-export function plateSinks(screen: HTMLElement, ended: boolean): void {
+export function plateSinks(screen: HTMLElement, ended: boolean, all: boolean): void {
   if (!pixel() || still()) return;
-  for (const button of screen.querySelectorAll<HTMLElement>('.play-turn-buttons > .kd-button:is([data-kind=main], .play-step-back):not(.play-next-game)'))
+  for (const button of screen.querySelectorAll<HTMLElement>('.play-turn-buttons > .kd-button:is([data-kind=main], .play-step-back):not(.play-next-game)')) if (all || button.dataset.kind === 'main')
     poses(button, (ended && button.dataset.kind === 'main' ? [3, 3, 9, 22, 40] : [6, 20, 40]).map(y => ({ y, seen: true })), { by: 'translate', beat: STEP });
   const words = screen.querySelector('.play-reader');
-  if (words) held(words, [6, 6, 6, 6, 6].map(() => ({ visibility: 'hidden' })).slice(0, ended ? 5 : 2), { channel: 'after', beat: STEP, done: () => { if (ended) poses(words, [{ y: 7 }, { y: 2 }, { y: -1 }], { beat: STEP }); } });
+  if (words) held(words, [6, 6, 6, 6, 6].map(() => ({ visibility: 'hidden' })).slice(0, ended ? 5 : 2), { channel: 'after', beat: STEP });
+  if (words && ended) poses(words, [{ y: 7 }, { y: 2 }, { y: -1 }], { beat: STEP, delay: 5 * STEP, rest: true });
 }
 
 const JUMP: readonly Pose[] = [{ y: 5 }, { y: -4 }, { y: -6 }, { y: -4 }, { y: 1 }];
@@ -53,11 +55,20 @@ export function letters(words: HTMLElement, title: HTMLElement, jump: readonly P
 
 export function yourTurn(screen: HTMLElement): void {
   if (!pixel() || still()) return;
-  [...screen.querySelectorAll('.play-own .play-card:not([data-spent=true], [data-not-now=true])')].forEach((card, i) => poses(card, [{ y: -2 }, { y: -3 }, { y: -1 }], { channel: 'ready', beat: STEP, delay: (4 + i * 2) * STEP }));
+  [...screen.querySelectorAll('.play-own .play-card:not([data-spent=true], [data-not-now=true])')].forEach((card, i) => poses(card, [{ y: -2 }, { y: -3 }, { y: -1 }], { channel: 'ready', beat: STEP, delay: (4 + i * 2) * STEP, rest: true }));
   const words = screen.querySelector<HTMLElement>('.play-reader > .play-detail'), title = words?.querySelector<HTMLElement>('.play-title, .play-headline');
   if (words && title?.textContent) letters(words, title);
 }
 
+/** The plate of these buttons is their own border, so a copy comes up and the button waits at its place, unseen. A finger finds it there at once. */
+function comesUp(button: HTMLElement, list: readonly Pose[], delay: number): void {
+  const copy = button.cloneNode(true) as HTMLElement, box = button.getBoundingClientRect(), out = (button.offsetParent ?? button.parentElement!).getBoundingClientRect();
+  copy.classList.add('motion-copy'); copy.setAttribute('aria-hidden', 'true'); copy.inert = true; copy.removeAttribute('id');
+  Object.assign(copy.style, { position: 'absolute', margin: '0', pointerEvents: 'none', left: `${box.left - out.left}px`, top: `${box.top - out.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+  button.after(copy);
+  held(button, list.map(() => ({ opacity: 0 })), { beat: STEP, delay, done: () => copy.remove() });
+  poses(copy, list, { beat: STEP, delay });
+}
 /** Won: the letters jump up. Lost or a draw: they fall and land heavily. */
 const FALL: readonly Pose[] = [{ y: -26 }, { y: -12 }, { y: 2 }, { y: 1 }];
 /** The match is over. What the players used goes down behind the edge of the table; the verdict lands; Rematch locks in, and the other ways follow it. */
@@ -68,6 +79,6 @@ export function verdict(screen: HTMLElement, card: HTMLElement): void {
   for (const thing of screen.querySelectorAll('.play-own > :is(.play-hand, .play-power, .play-book)')) poses(thing, [4, 14, 34, 70].map(y => ({ y, seen: true })), { by: 'translate', channel: 'leaves', beat: STEP });
   if (title?.textContent) letters(title, title, won ? JUMP : FALL, won ? '#fffbe9' : '#fff2d8', getComputedStyle(title).color);
   const wait = Math.min(9, title?.textContent?.length ?? 0) * STEP;
-  if (main) face(main, [{ y: 90 }, ...LOCK], wait);
-  rest.forEach((button, i) => face(button, [{ y: 90 }, { y: 24 }, { y: 10 }, { y: -2 }], wait + (4 + i) * STEP));
+  if (main) comesUp(main, [{ y: 90 }, ...LOCK], wait);
+  rest.forEach((button, i) => comesUp(button, [{ y: 90 }, { y: 24 }, { y: 10 }, { y: -2 }], wait + (4 + i) * STEP));
 }

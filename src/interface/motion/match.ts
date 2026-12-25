@@ -2,7 +2,7 @@
  * What moves in a match because the state changed. main.ts writes the state on the page as it always did; this file sees
  * the change before the next frame is drawn and shows how the page got there. It changes no state and holds nothing back.
  */
-import { glide, older, pixel, poses, still, unit, type Pose } from './play';
+import { glide, older, pixel, poses, settleIn, still, unit, type Pose } from './play';
 import { watchCards } from './cards';
 import { watchKings } from './kings';
 import { past } from './past';
@@ -18,11 +18,15 @@ onDrama('matchEnd', () => { ended = true; });
 
 const words = (page: Element) => [...page.children].map(row => row.textContent ?? '');
 
+/** Every touch, key or wheel ends what moves in the match, before anything else hears it. */
+let touched: HTMLElement | undefined;
+if (typeof window !== 'undefined') for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, () => { if (touched?.isConnected && !older()) settleIn(touched); }, { capture: true, passive: true });
+
 export function watchMatch(screen: HTMLElement): void {
   let tray = screen.dataset.tray, rows: string[] = [], height = 0, foot = 0;
   let looking = screen.hasAttribute('data-looking'), plate = false;
   const scrolls = watchScrolls(screen);
-  if (!older()) { watchKings(screen); watchCards(screen); }
+  if (!older()) { watchKings(screen); watchCards(screen); touched = screen; }
   const all = <T extends HTMLElement>(css: string) => [...screen.querySelectorAll<T>(css)];
 
   /** The hand goes down behind the gold, or comes up. End turn and Undo do the opposite. The oak clips both. */
@@ -39,8 +43,9 @@ export function watchMatch(screen: HTMLElement): void {
   /** End turn stands on the table as soon as the turn can end. */
   function changePlate() {
     const was = plate; plate = screen.dataset.tray === 'seal' && screen.dataset.words !== 'end';
-    if (plate === was || older() || screen.dataset.log === undefined || screen.dataset.reading === 'result') return;
-    if (plate) plateLocks(screen); else if (!screen.hasAttribute('data-looking')) plateSinks(screen, screen.dataset.tray === 'wait');
+    if (plate === was || tray === undefined || older() || screen.dataset.log === undefined || screen.dataset.reading === 'result') return;
+    const all = tray !== screen.dataset.tray;
+    if (plate) plateLocks(screen, all); else if (!screen.hasAttribute('data-looking')) plateSinks(screen, screen.dataset.tray === 'wait', all);
   }
 
   /** The page of the turn comes out from under the beam. A second step folds it open, Undo folds it back. */

@@ -202,9 +202,12 @@ function struck({ by, yours, captured }: DramaEvents['contact']): void {
   fly(square, goal, coin, () => { if (!winner) return; winner.due = Math.max(0, winner.due - 1); if (winner.bust.isConnected) act(winner, 'answer', answerActs(roomOver(winner))); });
 }
 
+/** Undo draws the check of an earlier moment again: that is no new alarm. */
+let quiet = false;
 /** Undo: the captured piece leaves the king again. */
 function returned({ yours, captured }: DramaEvents['undo']): void {
   const goal = kingOf(yours)?.bust;
+  quiet = true; setTimeout(() => { quiet = false; });
   stop();
   if (!table?.isConnected || !pixel() || still() || !goal) return;
   for (const piece of captured) {
@@ -244,12 +247,12 @@ onDrama('matchStart', () => { setTimeout(prepare, 1200); });
 /** `screen` is the match that is played now. The board tells a check on the ring of the king, at the moment that it shows it. */
 export function watchKings(screen: HTMLElement): void {
   stop(); table = screen;
-  let waits = screen.dataset.tray === 'wait';
+  let waits: boolean | undefined;
   new MutationObserver(records => {
     if (!screen.isConnected) return;
     const now = screen.dataset.tray === 'wait';
-    if (now !== waits) { waits = now; if (screen.hasAttribute('data-log')) changeTurn(screen, now); }
+    if (now !== waits) { const first = waits === undefined; waits = now; if (!first && screen.hasAttribute('data-log')) changeTurn(screen, now); }
     const ring = records.find(({ target, attributeName, oldValue }) => attributeName === 'data-check' && oldValue === 'false' && (target as HTMLElement).matches('.play-seat-ring[data-check=true]'))?.target as HTMLElement | undefined;
-    if (ring) alarm(!!ring.closest('.play-own'));
+    if (ring && !quiet) alarm(!!ring.closest('.play-own'));
   }).observe(screen, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['data-tray', 'data-check'] });
 }
