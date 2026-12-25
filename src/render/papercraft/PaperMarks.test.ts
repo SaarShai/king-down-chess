@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { HIT_RING, PLAIN as C, type PlainMarks } from '../plain-marks';
+import { HIT_RING, PLAIN as C, clearMarks, type PlainMarks } from '../plain-marks';
 import { PaperMarks, TUNE, drawInkSheet, highlightsToPlainMarks, isLightSquare, lastMoveWash, planMarks } from './PaperMarks';
 import { BOARD_SIZE, BOARD_Y, PAPER_BG, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from './types';
 
@@ -164,12 +164,12 @@ describe('drawInkSheet', () => {
   });
 
   /** The strokes and the arcs that the sheet draws. */
-  const drawn = (marks: Partial<PlainMarks>, outline = false) => {
+  const drawn = (marks: Partial<PlainMarks>, outline = false, clear = false) => {
     const g = stubContext(), strokes: unknown[] = [], frames: number[][] = [], arcs: number[][] = [];
     const extra: Record<string, unknown> = { stroke: () => strokes.push((g as unknown as Record<string, unknown>).strokeStyle),
       strokeRect: (...box: number[]) => frames.push(box), arc: (...ring: number[]) => arcs.push(ring) };
     const ctx = new Proxy(g, { get: (t, k: string) => extra[k] ?? (t as unknown as Record<string, unknown>)[k] });
-    drawInkSheet(ctx as unknown as CanvasRenderingContext2D, { rings: [], paths: [], steps: [], ...marks }, false, false, outline);
+    drawInkSheet(ctx as unknown as CanvasRenderingContext2D, { rings: [], paths: [], steps: [], ...marks }, false, false, outline, clear, clear);
     return { fills: g.fills, strokes, frames, arcs };
   };
   const shadows = [{ square: sq('e2'), opacity: 0.12 }, { square: sq('e4'), opacity: 0.24 }];
@@ -180,6 +180,13 @@ describe('drawInkSheet', () => {
     expect(plain.strokes).toHaveLength(2);                                     // the torn edge of each fill, and no corner ticks
     expect(plain.frames).toEqual([]);
     expect(drawn({ shadows }, true).frames).toHaveLength(2);
+  });
+
+  it('gives each last-move square of the drawn board one thin line only while that trial is on', () => {
+    const { frames, strokes } = drawn({ shadows }, false, true);
+    expect(frames).toHaveLength(2);
+    expect(strokes).toEqual([]);                                               // no torn edge on the drawn board
+    expect(clearMarks()).toBe(false);
   });
 
   it('rings the square that a shot hit in red, in its middle, and never as a target', () => {
