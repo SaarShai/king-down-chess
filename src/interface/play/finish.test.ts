@@ -28,8 +28,8 @@ const resourceLimit: Record<string, RegExp> = {
   Firewall: /Enemies cannot capture next turn.*can push or checkmate/, EarthQuake: /pieces around it move away.*Kings stay/,
   Burn: /as a queen on d4 e4 d5 e5.*Not with pawn, Guard, king/, FireStarter: /enemy’s first row.*Not with a pawn, Guard or king/,
   Control: /capture like your piece next to it.*No pawn or king/, Rally: /different pieces, without captures/,
-  MorphP: /Knight or Bishop.*stays/, Mimic: /like another type.*no capture.*no pawn or king/, Vault: /Rook, Bishop or Queen over exactly one piece/,
-  Curse: /one square.*no king, no pawn onto rank 1 or 8/, SkyLift: /two of (your|its) pieces of different types.*no pawn or king/,
+  MorphP: /Knight or Bishop.*stays/, Mimic: /like another of (your|its) pieces\. No capture, pawn or king/, Vault: /Rook, Bishop or Queen over exactly one piece/,
+  Curse: /one square\. No king\. No pawn to an end row/, SkyLift: /two of (your|its) pieces of different types.*no pawn or king/,
 };
 const subjects: LearnSubject[] = [
   ...Object.keys(pieces).map(type => ({ kind: 'piece' as const, type: +type as PieceType })),

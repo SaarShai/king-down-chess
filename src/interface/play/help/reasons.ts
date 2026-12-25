@@ -227,7 +227,8 @@ export function refusalReason(
       && !context.legalMoves(pos).some(move => move.from === actor)) return reason('in-check', blockedReason(draft, actor));
     return reason('in-check');
   }
-  if (enemy) return reason('not-yours');
+  // In a chain only this Beast can act, so another enemy piece gets the line of the chain below.
+  if (enemy && !(draft.chain && source != null)) return reason('not-yours');
   if (!target && source != null && !draft.chain && !draft.armed && pos.haste === undefined) {
     return reason('path', pathReason(draft, source, square) ?? chessHabit(draft, source, square));
   }

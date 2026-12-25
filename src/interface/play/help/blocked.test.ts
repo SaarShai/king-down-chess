@@ -90,10 +90,10 @@ it('every line stays true on the board, for each piece type and power, in random
         // A power or a card can move the piece out of the check. The line then does not rule the piece out.
         const helps = draft.legal.some(move => !move.pass && (move.from === at || move.swap && move.to === at));
         const checked = context.inCheck(draft.now) && line !== 'Frozen for this turn.';
-        expect(/king is in check/.test(line), where).toBe(checked && !helps);
+        expect(/^Your king (is in check|has no safe square)\./.test(line), where).toBe(checked && !helps);
         expect(line === 'Choose a move that keeps your king safe.', where).toBe(checked && helps);
         const own = context.pseudoMoves(draft.now).filter(move => move.from === at && !move.pass && !armKey(move));
-        if (/puts/.test(line)) expect(own.length, where).toBeGreaterThan(0);
+        if (/puts|^If it moves/.test(line)) expect(own.length, where).toBeGreaterThan(0);
         else if (!/check|king safe|Frozen|legal move|just moved/.test(line)) expect(own, where).toEqual([]);
       });
       const legal = game.legal; game.play(legal[Math.floor(rng() * legal.length)]);
