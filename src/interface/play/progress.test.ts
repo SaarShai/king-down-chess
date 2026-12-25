@@ -235,7 +235,7 @@ it('the result card puts the offer beside Rematch; each game end counts once', (
   expect(main).toContain("actions.append(...gauntletActive ? [] : [rematch, ...offers], button('Home'");
   expect(main).not.toContain("'See the game'");
   expect(main).toContain('const offers = !fight ? resultOffers(lost) :');
-  expect(main).toContain("shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body, refit, fight && won ? 'Send' : undefined));");
+  expect(main).toContain("shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body, refit));"); // one name in a battle and in a match
   expect(main).toContain('if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce, body, refit));');
   expect(main).toContain('if (share) actions.append(share());');
   expect(main).toContain("if (!table && result.querySelector('.play-result-try'))");

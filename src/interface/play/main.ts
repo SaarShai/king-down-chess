@@ -3720,7 +3720,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     actions.append(...gauntletActive ? [] : [rematch, ...offers], button('Home', { onPress: () => home() }));
     if (game.history.length) actions.append(reviewLastMove(joinSentences(result.title, result.cause)));
     const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });
-    if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body, refit, fight && won ? 'Send' : undefined));
+    if (summary && !gauntletActive) shareFor.set(card, pictureButton(summary, player, game.rules.kings, announce, body, refit));
     finishActions(actions);
     card.append(body, actions);
     if (fallen() && boardStyle !== 'pixel') crownResult(card, won, lastKings(), screen.dataset.finale === 'play');

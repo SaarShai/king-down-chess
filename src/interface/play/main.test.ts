@@ -675,7 +675,7 @@ function placed(at: Place) {
     detail: { textContent: at.words ?? '', querySelector: () => block }, ended: !!at.ended, choice: [], arrangement: undefined, fault: null, saveBlocked: () => !!at.blocked, thinking: at.thinking ?? (at.net as { phase?: string } | undefined)?.phase === 'their-move',
     draft: { length: at.staged ? 1 : 0, canFinish: at.ends ?? true, armed: at.armed ? 'freeze' : null, armedMoves: [], now: {} }, selected: null, player: 0, armedResource: () => at.armed ? card : null, targetCue: () => 'Freeze which piece?', armedStep: () => 'Choose an enemy piece.', turnClock: { hidden: true },
     onlineActive: !!at.net, onlineState: at.net, people: undefined, rivalName: () => 'Shadow King' };
-  bind(['placeWords', 'placeTableWords', 'footWords'], scope);
+  bind(['placeWords', 'placeTableWords', 'footWords', 'foeHigh'], scope);
   (scope as unknown as { placeWords(): void }).placeWords();
   return { says: screen.dataset.says, words: screen.dataset.words, notice: screen.dataset.notice, foot: footLine.hidden ? '' : footLine.textContent, loss: screen.loss };
 }
