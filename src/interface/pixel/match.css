@@ -1,13 +1,5 @@
 /* The match in every state: the beam, the first exercises, the first battle, the army in the tray, warnings, the result. */
 :root:not(#_#_#_)[data-gui=pixel] {
-  /* The knob on the iron beam, and the moves behind it as rivets. */
-  & .play-beam .beam-stud {
-    --size: calc(13 * var(--u)); background: url('./parts/stud.webp') 50% / 100% 100% no-repeat; filter: none; scale: none;
-    &::before { inset: 50% calc(100% + var(--u)) auto auto; width: calc(5 * var(--u)); height: calc(9 * var(--u)); translate: 0 -50%; rotate: none; scale: -1 1; border: 0; opacity: 1; background: var(--p-gold); -webkit-mask: url('./icons/chevron.webp') 50% / 100% auto no-repeat; mask: url('./icons/chevron.webp') 50% / 100% auto no-repeat; }
-  }
-  & .play-beam i { width: calc(4 * var(--u)); height: calc(3 * var(--u)); background: url('./parts/rivet.webp') 50% / 100% 100% no-repeat; }
-  & .play-beam i[data-hit] { width: calc(7 * var(--u)); height: calc(6 * var(--u)); rotate: none; background: url('./parts/gem.webp') 50% / 100% 100% no-repeat; }
-  & .play-game[data-form=wide] > .play-beam::before { background: var(--px-beam); height: calc(5 * var(--u)); }
   /* On a short phone the first line of the text stands clear of the iron rail. */
   @media (max-height: 640px) { & .play-game[data-layout=portrait]:not([data-reading=result]) .play-reader { translate: 0 calc(2 * var(--u)); } }
   /* Behind the board: night until the valley of the board is there, the drawn title, one square line. */
@@ -22,12 +14,6 @@
   & .play-game[data-form=wide] .play-wordmark { background: var(--px-title) 50% / calc(140 * var(--t)) auto no-repeat; filter: none; color: transparent; }
   & .play-game[data-form=wide] .play-opp::after { height: var(--u); background: #4a1f16; }
   & .play-game[data-form=wide] .play-opp::before { width: calc(7 * var(--u)); height: calc(6 * var(--u)); bottom: calc(-13px - 2 * var(--u)); border: 0; rotate: none; translate: -50%; z-index: 1; background: url('./parts/gem.webp') 0 0 / 100% 100% no-repeat; }
-
-  /* The army in the tray: the piece that you look at stands between the bright corners. */
-  & .piece-finder button:is([aria-pressed=true], [data-looking]) { background: none; border: 0 solid transparent; border-image: var(--px-brackets); }
-  & .piece-finder img { --pxk: 1; filter: none; transition: none; object-position: 50% 100%; }
-  & .piece-finder button[data-looking] img { translate: 0 calc(-2 * var(--u)); }
-  & .piece-finder[inert] { opacity: 1; filter: brightness(.7); }
 
   /* The exercises: a row of squares that says what the turn does. */
   & .first-chain { --diameter: round(clamp(40px, calc(var(--own) - 52px), calc(28 * var(--u))), calc(2 * var(--u))); }
@@ -152,6 +138,5 @@
   & .crown-glint { width: calc(21 * var(--u)) !important; background: url('./parts/glint.webp') 50% / 100% 100% no-repeat; image-rendering: pixelated; }
 
   /* The focus ring: a dark line for the light grounds, and a gold one for the dark grounds. */
-  & :is(button, a, input, select, textarea, summary, [role=tab], [role=button], [role=radio], [tabindex='0']):focus-visible:not(.play-square, .play-beam) { outline: var(--u) solid var(--p-gold); outline-offset: var(--u); box-shadow: 0 0 0 var(--u) #1c131c !important; }
-  & .play-beam:focus-visible .beam-stud { outline: var(--u) solid var(--p-cream); outline-offset: var(--u); }
+  & :is(button, a, input, select, textarea, summary, [role=tab], [role=button], [role=radio], [tabindex='0']):focus-visible:not(.play-square) { outline: var(--u) solid var(--p-gold); outline-offset: var(--u); box-shadow: 0 0 0 var(--u) #1c131c !important; }
 }

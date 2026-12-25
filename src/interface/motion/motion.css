@@ -13,15 +13,7 @@
 .motion-shield { position: fixed; inset: 0; z-index: 102; }
 .motion-crown { position: fixed; z-index: 30; pointer-events: none; width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('../pixel/parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
 .play-result[data-uncrowned] .kd-paper-diorama::before { visibility: hidden; }
-.motion-grains { position: fixed; inset: 0; z-index: 30; pointer-events: none; contain: strict; }
-.motion-grains > i { position: absolute; left: 0; top: 0; }
 
-/* The rivet of the newest capture stands beside the knob until the next move makes room for it. While the turn can still be
-   undone it lies loose on the beam, a little high; End turn drives it in. */
-.play-game .play-beam i[data-fresh] { margin-left: calc((var(--from-knob, -17) - 8 * var(--nth, 0)) * var(--u, 2px)); }
-:root[data-gui=pixel] .play-beam { --from-knob: -19; }
-.play-game .play-beam i[data-loose] { margin-top: calc(-2 * var(--u, 2px)); }
-.play-game .play-beam i[data-coming] { visibility: hidden; }
 /* The page of the turn is folded away while the piece still walks (match.ts). */
 .play-game[data-folded] .turn-page { visibility: hidden; }
 
@@ -61,7 +53,7 @@
   & .play-game .play-own > [data-rises] .play-card::before { content: ''; display: block; position: absolute; inset: calc(-34 * var(--u)) 0 0; background: none; opacity: 0; pointer-events: auto; }
   & .play-game .play-seat-ring, & .play-game .play-reader [style*=scale] { scale: none !important; }
   /* the hand goes down behind the top edge of the gold, not behind a line in the wood */
-  & .play-game:is([data-tray=seal], [data-tray=wait]):is(#tray-pages, [data-tray]) > .play-own { clip-path: inset(0 0 calc(var(--foot, 0px) + var(--fin) + 4px)); }
+  & .play-game:not([data-log]):is([data-tray=seal], [data-tray=wait]):is(#tray-pages, [data-tray]) > .play-own { clip-path: inset(0 0 calc(var(--foot, 0px) + var(--fin) + 4px)); }
   & .rival-seat[data-active] .rival-bust { translate: 0 calc(-2 * var(--u)); }
   & .kd-switch .kd-switch-knob { transition: none; scale: none; }
   & .level-thumb { transition: none; }
