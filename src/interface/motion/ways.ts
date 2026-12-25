@@ -14,11 +14,14 @@ export const between = (a: Box, b: Box, part: number, u: number): Box => {
   return { left: at(a.left, b.left), top: at(a.top, b.top), width: Math.max(4 * u, at(a.width, b.width)), height: Math.max(4 * u, at(a.height, b.height)) };
 };
 
-let pressed: { button: HTMLElement; at: number; box?: DOMRect } | undefined;
+let pressed: { button: HTMLElement; at: number; place: DOMRect; box?: DOMRect } | undefined;
 /** The panels that came out of a button and are open now, the newest last. Its copy at the end wears the same classes. */
 const openers: { classes: string[]; button: HTMLElement }[] = [];
 /** What the player pressed a moment ago: a page that opens now comes from there. */
 export const opener = (): HTMLElement | undefined => pressed && performance.now() - pressed.at < 900 && pressed.button.isConnected ? pressed.button : undefined;
+
+/** Where that was, also when its page has gone by now. */
+export const pressedBox = (): DOMRect | undefined => pressed && performance.now() - pressed.at < 900 ? pressed.place : undefined;
 
 /**
  * The panel itself, seen through a window that grows out of the button: its words are there from the first step. A page as
@@ -102,7 +105,7 @@ const PANEL = 'dialog.kd-dialog:not(.kd-confirm, .new-game-panel, .kd-gauntlet-s
 if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
   document.addEventListener('click', event => {
     const button = (event.target as Element | null)?.closest?.<HTMLElement>('button, a[href], summary');
-    if (button) pressed = { button, at: performance.now(), box: button.matches('summary') ? button.closest('dialog')?.getBoundingClientRect() : undefined };
+    if (button) pressed = { button, at: performance.now(), place: button.getBoundingClientRect(), box: button.matches('summary') ? button.closest('dialog')?.getBoundingClientRect() : undefined };
   }, true);
   new MutationObserver(records => {
     for (const { target } of records) if ((target as HTMLDialogElement).open) { if ((target as Element).matches(PANEL)) comesOut(target as HTMLElement); else if (target instanceof HTMLDetailsElement) unrolls(target); }

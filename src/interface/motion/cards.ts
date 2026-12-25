@@ -213,7 +213,7 @@ onDrama('matchStart', ({ resumed, over, arranging }) => {
   hand.dataset.undealt = '';
   const since = performance.now(), forget = onTouch(() => stop());
   const look = setInterval(() => {
-    const ready = !document.querySelector('[data-meets], [data-door]') && getComputedStyle(hand).visibility === 'visible' && table.querySelector<HTMLElement>('.play-board-host')?.style.visibility !== 'hidden';
+    const ready = !document.querySelector(second() ? '[data-meets], [data-door]' : '[data-meets], [data-door], .play-versus') && getComputedStyle(hand).visibility === 'visible' && table.querySelector<HTMLElement>('.play-board-host')?.style.visibility !== 'hidden';
     if (ready || !hand.isConnected || performance.now() - since > 15000) { stop(); if (ready && hand.isConnected) deal(hand, table); }
   }, STEP);
   const stop = forgetWait = () => { clearInterval(look); forget(); delete hand.dataset.undealt; forgetWait = () => {}; };
