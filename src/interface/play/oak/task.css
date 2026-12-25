@@ -32,6 +32,7 @@
 
     /* A note about another piece lies on the lower part of the paper: the goal stays in view. */
     &[data-words=note] > .play-reader:not([data-floating=true]) { top: calc(var(--t-log-y) + var(--t-log-h) + 2px); translate: 0 -100%; }
+    &[data-words=note] .task-line { visibility: hidden; } /* never cut through a line */
     &[data-words=note]:has(> .first-chain) > .play-reader:not([data-floating=true]) { top: var(--t-log-y); translate: none; } /* the drawing counts: it stays in view */
 
     /* Why a move was wrong stands on the paper, under the goal. */
