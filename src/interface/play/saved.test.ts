@@ -180,10 +180,25 @@ describe('decisions 2 and 3: staged steps and resume', () => {
     const { kind, resume } = readStored();
     expect(kind).toBe('resume'); expect(resume!.game.history.at(-1)!.move.pass).toBe(true); expect(resume!.game.pos.turn).toBe(1);
   });
-  it('an open chain saves only its whole steps', () => {
+  it('an open chain saves only its whole steps as moves, and its captures come back after a reload', () => {
     const draft = draftOf('7k/8/5p2/4p3/3S4/8/8/K7 w - - 0 1');
-    draft.bite(parseSq('d4'), parseSq('e5')); expect(draft.chain).toBe(true);
+    draft.bite(parseSq('d4'), parseSq('e5')); draft.bite(parseSq('d4'), parseSq('f6')); expect(draft.chain).toBe(true);
     const s = snapshot(draft); expect(s.moves).toEqual([]); expect(s.staged).toBeUndefined();
+    expect(gameJSON(s)).toBe(gameJSON({ ...s, chain: undefined })); // the same game for another tab and for the account
+    started(draft);
+    const { kind, resume } = readStored(); expect(kind).toBe('resume');
+    const back = resume!.draft; expect(back.chain).toBe(true); expect(back.captures).toEqual([parseSq('e5'), parseSq('f6')]);
+    expect(toFen(back.position)).toBe(toFen(draft.position)); expect(back.canFinish).toBe(true);
+    back.undo(); expect(back.captures).toEqual([parseSq('e5')]);
+  });
+  it('captures that do not fit the board leave the turn before the first of them', () => {
+    const draft = draftOf('7k/8/5p2/4p3/3S4/8/8/K7 w - - 0 1');
+    draft.bite(parseSq('d4'), parseSq('e5')); started(draft);
+    for (const chain of [[parseSq('d4'), parseSq('e5'), parseSq('a8')], [parseSq('h1'), parseSq('e5')], ['d4', 'e5'], 'e5', [99]]) {
+      store.set(SAVE_KEY, JSON.stringify({ ...saved(), chain }));
+      const { kind, resume } = readStored();
+      expect(kind).toBe('resume'); expect(resume!.draft.length).toBe(0); expect(resume!.draft.legal.length).toBeGreaterThan(0);
+    }
   });
   it('Continue names the level, the game type and whose turn', () => {
     const draft = draftOf(null, powers([{ king: 'Frost', power: 'Freeze' }, null]));

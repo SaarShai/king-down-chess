@@ -96,8 +96,8 @@ function opens(save: Save, game: Game): boolean {
   return [rulesOf(type, r.kings, r.hands), ...type === 'pieces' ? [] : Object.values(POWER_READINGS)].some(base => canon(r) === canon(new GameRules({ ...base, ...own }).rules));
 }
 
-/** Take the staged plies off the replayed game and stage them again, so Undo and End turn work after a reload. */
-function restore(game: Game, staged: number, player: Color): DraftTurn {
+/** Take the staged plies off the replayed game and stage them again, so Undo and End turn work after a reload. Then the open captures of the Beast. */
+function restore(game: Game, staged: number, player: Color, chain?: unknown): DraftTurn {
   const lans = game.history.slice(game.history.length - staged).map(h => h.lan);
   for (let i = 0; i < staged; i++) game.undo();
   if (staged && game.pos.turn !== player) throw new Error('The staged steps are not the player\'s.'); // a foreign save: it is kept
@@ -108,6 +108,8 @@ function restore(game: Game, staged: number, player: Color): DraftTurn {
     if (!move) throw new Error('A staged step is not legal.');
     draft.stage(move);
   }
+  // Captures that do not fit the board leave the turn as it was before the first of them.
+  if (Array.isArray(chain) && chain.length > 1 && game.pos.turn === player) try { for (const square of chain.slice(1)) draft.bite(chain[0], square); } catch { while (draft.chain) draft.undo(); }
   return draft;
 }
 
@@ -143,7 +145,7 @@ function sortSave(save: Save, raw: string | undefined, partial: boolean): Stored
   const staged = stagedPlies(game, save.staged);
   if (turnEnded(game, game.history.length - staged, save.resigned ?? null)) return { kind: 'finished', save, settings: save };
   if (player === null || !opens(save, game)) return save.moves.length ? kept : empty;
-  try { return { kind: 'resume', save, settings: save, resume: { game, draft: restore(game, staged, player), player, arrangement: order?.ready ? undefined : order?.draft, ...clockOf(save), crown: crownOf(save) } }; } catch { return kept; }
+  try { return { kind: 'resume', save, settings: save, resume: { game, draft: restore(game, staged, player, save.chain), player, arrangement: order?.ready ? undefined : order?.draft, ...clockOf(save), crown: crownOf(save) } }; } catch { return kept; }
 }
 
 /** The stored solo clock of a save, when it has a good one. */
@@ -219,6 +221,7 @@ export function snapshot(draft: DraftTurn, resigned: Color | null = null, player
     back: game.backRank, fen, moves: [...game.history.map(h => h.lan), ...staged],
     white: player ? 'ai' : 'human', black: player ? 'human' : 'ai', coords: true, link: null, daily: null, resigned,
     ...(staged.length > 0 && { staged: staged.length }),
+    ...(draft.previewMove && { chain: [draft.previewMove.from, ...draft.captures] }),
     ...(arrangement && { arrangement: { army: arrangement.army, side: arrangement.side, order: arrangement.order, fen } }),
     rules: { ...game.rules },
     ...(playedMs !== undefined && { summary: gameFacts(game, playedMs) }),
