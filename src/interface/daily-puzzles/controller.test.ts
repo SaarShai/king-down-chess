@@ -16,7 +16,7 @@ vi.mock('./spring', async original => ({ ...await original<object>(), hold: fx.h
 const share = vi.hoisted(() => ({ card: vi.fn(async (_state: unknown) => ({ canvas: null, blob: null, text: '', filename: '' })) }));
 vi.mock('./share', () => ({ renderDailyShareCard: share.card, shareDailyResult: async () => 'copied' }));
 
-const { SOLVED_PAUSE_MS, WRONG_MOVE, mountDailyPuzzles, previewSet, solvedView } = await import('./controller');
+const { SOLVED_PAUSE_MS, mountDailyPuzzles, previewSet, solvedView } = await import('./controller');
 const { ownerWords } = await import('../gauntlet/view-types');
 const { SHARE_FAILED, renderPuzzleChronicle, sealNodes, shareStatus } = await import('./screens');
 
@@ -70,7 +70,7 @@ class StubNode {
   querySelectorAll(selector: string): StubNode[] { return this.children.flatMap(child => [...(child.matches(selector) ? [child] : []), ...child.querySelectorAll(selector)]); }
   querySelector(selector: string): StubNode | null { return this.querySelectorAll(selector)[0] ?? null; }
 }
-let doc: { body: StubNode; documentElement: { dataset: Record<string, string> }; activeElement: StubNode | null; createElement(tag: string): StubNode; querySelectorAll(selector: string): StubNode[]; listeners: Map<string, Listener[]>; addEventListener(type: string, fn: Listener): void; removeEventListener(type: string, fn: Listener): void };
+let doc: { body: StubNode; documentElement: { dataset: Record<string, string> }; activeElement: StubNode | null; createElement(tag: string): StubNode; createElementNS(space: string, tag: string): StubNode; querySelectorAll(selector: string): StubNode[]; listeners: Map<string, Listener[]>; addEventListener(type: string, fn: Listener): void; removeEventListener(type: string, fn: Listener): void };
 const key = (name: string) => { const e = event('keydown', { key: name }); for (const fn of doc.listeners.get('keydown') ?? []) fn(e); return e; };
 const buttonNamed = (name: string) => doc.body.querySelectorAll('button').find(b => b.querySelector('[data-button-label]')?.textContent === name);
 
@@ -81,7 +81,7 @@ beforeEach(() => {
   fx.sound.mockClear(); fx.pulse.mockClear(); fx.hold.mockClear();
   const listeners = new Map<string, Listener[]>();
   doc = {
-    body: new StubNode('body'), documentElement: { dataset: {} }, activeElement: null, createElement: tag => new StubNode(tag), listeners,
+    body: new StubNode('body'), documentElement: { dataset: {} }, activeElement: null, createElement: tag => new StubNode(tag), createElementNS: (_space, tag) => new StubNode(tag), listeners,
     querySelectorAll: selector => doc.body.querySelectorAll(selector),
     addEventListener: (type, fn) => { listeners.set(type, [...listeners.get(type) ?? [], fn]); },
     removeEventListener: (type, fn) => { listeners.set(type, (listeners.get(type) ?? []).filter(f => f !== fn)); },
@@ -164,18 +164,18 @@ describe('the run on the game page', () => {
     expect(fx.pulse.mock.calls).toEqual([['refuse']]);
     await flush();
     expect(h.boards).toHaveLength(2);
-    expect(h.calls.notice).toEqual(['Their king is not in check.']);
+    expect(h.calls.notice).toEqual(['Their King is not in check.']);
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 1, missed: true, puzzleIndex: 0 });
   });
 
   it.each([
     [14, 1, ['Sf8-g7'], 'Their Beast can capture on g7.'],
     [1, 3, ['Sf6-g6', 'Sg6-g7'], 'Their Ogre can capture on g7.'],
-    [10, 2, ['Mc8-b8'], 'Their king can escape to a6.'],
+    [10, 2, ['Mc8-b8'], 'Their King can escape to a6.'],
     [83, 2, ['Od4-c4'], 'Their Guard can block on e5.'],
     [62, 2, ['Sb3-b2'], 'Their Maester can swap with the King.'],
     [5, 2, ['Ab6*d6'], 'Stalemate: their King has no move, so it is a draw.'],
-    [1, 3, ['Sf6-e6'], WRONG_MOVE],
+    [1, 3, ['Sf6-e6'], 'Their Ogre can go to f8. Then no move gives checkmate.'],
     [34, 3, ['a7-a8=Q'], 'Stalemate: their King has no move, so it is a draw.'],
     [28, 2, ['Ag6*e8'], 'Stalemate: their King has no move, so it is a draw.'],
     [30, 2, ['Ke1-f1'], 'Stalemate: they have no move, so it is a draw.'],
@@ -198,10 +198,14 @@ describe('the run on the game page', () => {
     ['the-empty-berth', 'Sa4-a5', 'Their King can capture on a5.'],
     ['the-house-special', 'Sf4xe5', 'Their Queen can capture on e5.'],
     ['either-occupant', 'Rd4xb4', 'Their King can capture on b4.'],
-    ['an-even-reckoning', 'g7-g8=Q', 'Their Bishop can block on f8.'],
+    ['an-even-reckoning', 'g7-g8=Q', 'Another move wins more.'],
     ['an-open-shutter', 'Of5-g4', 'Their King can capture on g4.'],
     ['the-last-waltz', 'Mh3xg2', 'Their Rook can capture on g2.'],
-  ])('%s names a legal answer to %s', async (id, move, reason) => {
+    ['an-unbroken-line', 'Kh6-g6', 'Their Maester can swap with the King. Then no move gives checkmate.'],
+    ['a-measured-reply', 'Kf5-g5', 'Their King can go to h2. Then there is no checkmate in 2.'],
+    ['a-long-exhale', 'Lb6-c6', 'That still loses. Look for the draw.'],
+    ['table-manners', 'Kf3-e3', 'Another move wins more.'],
+  ])('%s gives a true reason for %s', async (id, move, reason) => {
     location.href = `https://kingdown.dev/?daily=1&id=${id}`;
     const h = host(), run = mountDailyPuzzles(h, () => day);
     expect(h.boards[0].playLan([move])).toBe(1);
@@ -223,7 +227,7 @@ describe('the run on the game page', () => {
     h.boards[1].playLan([plainWrong(h.boards[1], setPuzzles(34)[2])]);
     expect(run.turnDone(h.boards[1])).toBe(true);
     await flush();
-    const plain = `${WRONG_MOVE}. No hearts left? You can still try.`;
+    const plain = 'Their King can go to c6. Then no move gives checkmate. You can keep trying at zero hearts.';
     expect(fx.hold.mock.calls).toEqual([[field, why], [field, plain]]);
     expect(h.calls.announce).toEqual([why, plain]);
     expect(h.calls.notice).toEqual([]);
@@ -367,7 +371,7 @@ describe('the run on the game page', () => {
     expect(s.results).toEqual(['clean', 'clean', 'clean']);
   });
 
-  it('the planted trap shows its own reason, not the general line', async () => {
+  it('the planted trap shows its own reason, not one that the game finds', async () => {
     const h = host(), run = mountDailyPuzzles(h, () => day);
     buttonNamed('Start')!.click();
     await flush();
@@ -376,7 +380,6 @@ describe('the run on the game page', () => {
     expect(run.turnDone(board)).toBe(true);
     await flush();
     expect(h.calls.notice).toEqual([ownerWords(puzzle.trap!.why)]);
-    expect(h.calls.notice[0]).not.toBe(WRONG_MOVE);
     expect(fx.sound.mock.calls).toEqual([['no']]);
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 1, missed: true });
   });
@@ -804,6 +807,25 @@ describe('earlier Daily sets', () => {
 });
 
 describe('the strip and the Chronicle', () => {
+  it('says on the last card that a device with a full storage keeps no result', () => {
+    const done = recordSolve(recordSolve(recordSolve(firstState(), day), day), day), next = () => doc.body.querySelector('.kd-daily-next')!.textContent;
+    let full = true;
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { if (full) throw new Error('full'); }, removeItem: () => {} });
+    dailyHistory().save(done);
+    const first = mountDailyPuzzles(host(), () => day);
+    expect(next()).toBe('This device cannot save your result.');
+    first.leave();
+    full = false; // The next visit writes it.
+    const second = mountDailyPuzzles(host(), () => day);
+    expect(next()).toBe('Three new puzzles tomorrow.');
+    second.leave();
+    // A set that ended after midnight offers the new one in place of the line. A lost result still says so.
+    for (const unsaved of [false, true]) {
+      const card = renderPuzzleChronicle(done, { onShare: async () => {}, onHome() {}, next: { label: 'Open Daily #2', open() {} }, unsaved });
+      expect((card.element as unknown as StubNode).querySelector('.kd-daily-next')?.textContent).toBe(unsaved ? 'This device cannot save your result.' : undefined);
+    }
+  });
+
   it('the strip in the pause after a solve keeps the solved seal title, with the seal in wax', () => {
     const s = recordSolve(firstState(), day);
     expect(sealNodes(solvedView(s, 0)).map(n => n.status)).toEqual(['won-clean', 'locked', 'locked']);

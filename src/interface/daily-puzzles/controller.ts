@@ -61,7 +61,6 @@ export interface PuzzleRun {
   readonly exit: { label: string; go(): void };
 }
 
-export const WRONG_MOVE = 'Not the right move — try again';
 /** The links that open the Daily Puzzles, and the preview values of a set or one puzzle. */
 const LINK_KEYS = ['daily', 'puzzles', 'set', 'puzzle', 'id'];
 /** Leave the solved board visible briefly when there is no checkmate scene. */
@@ -143,7 +142,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
   };
   let state: DailyPuzzleState = preview ? previewState(preview.set, preview.index) : progress!.open(now());
   persist(state);
-  let closed = false, playing: { puzzle: TacticPuzzle; game: Game; mateDue: boolean } | null = null, cancelReveal: (() => void) | undefined;
+  let closed = false, playing: { puzzle: TacticPuzzle; game: Game; left: number } | null = null, cancelReveal: (() => void) | undefined;
   let hud: GauntletView<DailyPuzzleState> | null = null, sheet: GauntletView<unknown> | null = null;
 
   // The board includes the pause between puzzles, the Bot reply and the checkmate scene.
@@ -231,8 +230,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     const index = state.puzzleIndex;
     const puzzle = preview?.single && index === preview.index ? preview.single : setPuzzles(state.activeSetNumber)[index];
     const board = game ?? puzzleGame(puzzle);
-    const mateDue = puzzle.goal === 'mate-in-1' || puzzle.goal === 'card-mate' || (remainingTurns === 1 && puzzle.goal.startsWith('mate-in-'));
-    playing = { puzzle, game: board, mateDue };
+    playing = { puzzle, game: board, left: game ? remainingTurns : puzzle.turns ?? 1 };
     on();
     // After the Bot's reply, a mate goal counts down: "Force mate within three turns." becomes "Now mate in 2.".
     const prompt = game ? countdownPrompt(puzzlePrompt(puzzle), puzzle.goal, remainingTurns) : puzzlePrompt(puzzle);
@@ -256,7 +254,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     const next = earlier ? { label: 'Play again', open: playAgain }
       : !preview && result.activeSetNumber !== current ? { label: 'Open Daily #' + current, open: currentSet } : undefined;
     show(renderPuzzleChronicle(result, {
-      ...navigation(), next,
+      ...navigation(), next, unsaved: progress?.unsaved(result.activeSetNumber),
       onShare: async () => {
         const legs = { copied: false, saved: false };
         const done = await shareDailyResult(result, card, defaultShareEnv(legs));
@@ -279,8 +277,8 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
         const cost = state.heartsLeft > 0;
         keep(recordMiss(state));
         // Only a planted mistake belongs to the written replay.
-        const why = verdict.trapWhy ? ownerWords(verdict.trapWhy) : wrongReason(game, playing.mateDue);
-        const line = cost && state.heartsLeft === 0 ? `${why ?? `${WRONG_MOVE}.`} ${RETRY_AT_ZERO}` : why ?? WRONG_MOVE;
+        const why = verdict.trapWhy ? ownerWords(verdict.trapWhy) : wrongReason(game, puzzle.goal, playing.left);
+        const line = cost && state.heartsLeft === 0 ? `${why} ${RETRY_AT_ZERO}` : why;
         const reply = verdict.trapWhy && host.trap && trapReply(game, puzzle.trap?.reply);
         if (reply) host.trap?.()?.screen.setAttribute('data-trap', 'opening');
         void open().then(() => {

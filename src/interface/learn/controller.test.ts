@@ -8,7 +8,7 @@ import { LEARN_KEY, firstState, recordSolve, type LearnState } from '../../puzzl
 import { judgeTurn, puzzleGame, solutionTurns } from '../../puzzles/play';
 import { ownerWords } from '../gauntlet/view-types';
 import {
-  HINT_UNDO, LINK_KEY, SOLVED_PAUSE_MS, WRONG_MOVE, boardHint, goalLine, hintWords, hintsOn, learnLink, mountLearn,
+  HINT_UNDO, LINK_KEY, SOLVED_PAUSE_MS, boardHint, goalLine, hintWords, hintsOn, learnLink, mountLearn,
   type BoardHint, type LearnEnv, type LearnHost, type LearnScreens,
 } from './controller';
 import type { CheerView } from './screens';
@@ -85,7 +85,7 @@ describe('the Learn seams of main.ts', () => {
   it('loads the Learn code only by a dynamic import, for a ?learn= link', () => {
     expect(main).not.toMatch(/^import[^\n]*from '\.\.\/learn\//m);
     expect(main).toMatch(/if \(!daily && route\.practice !== 'learn' && !learnLink\(\)\) return false;/);
-    expect(main).toMatch(/else void import\('\.\.\/learn\/controller'\)/);
+    expect(main).toMatch(/else void loadPage\('learn', \(\) => import\('\.\.\/learn\/controller'\), free\)/);
     expect(main).toMatch(/shell\.start\(\);[\s\S]*?if \(!mountLinkedPuzzle\(shell\.route\) && gauntletLink\(\)\)/);
   });
   it('a Learn link never opens the saved game', () => {
@@ -278,7 +278,7 @@ describe('the run', () => {
     expect(h.board()).not.toBe(first);
     expect(h.board().pos).toEqual(start);
     expect(h.board().history).toEqual([]);
-    expect(h.notices).toEqual([WRONG_MOVE]);
+    expect(h.notices).toEqual(['Their King is not in check.']);
     expect(h.state!.misses).toEqual({ [CAMPAIGN[0].puzzle.id]: 1 });
     expect(h.state!.solved).toEqual([]);
     // The old board is not the run's board any more.
@@ -295,7 +295,6 @@ describe('the run', () => {
     await flush();
     expect(h.board().history).toEqual([]);
     expect(h.notices).toEqual([ownerWords(trap.why)]);
-    expect(h.notices[0]).not.toBe(WRONG_MOVE);
     expect(h.state!.misses).toEqual({ [CAMPAIGN[0].puzzle.id]: 1 });
   });
 

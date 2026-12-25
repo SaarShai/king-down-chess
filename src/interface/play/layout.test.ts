@@ -125,8 +125,9 @@ it('keeps a picked card readable at large text on a phone', () => {
   // Beside Cancel an iPhone SE leaves 58 px: "Free · You can still move." needs letters that follow the width.
   expect(table).toContain('.play-slip-copy strong { font-size: clamp(14px, 12.4cqw, min(1rem, 19px)); }');
   // A card is armed and the reader shows the rival's power: the next step stays whole, and a long text never loses its first line.
-  expect(table).toMatch(/\.play-turn-slip:has\(\.play-cancel-armed\) \.play-slip-copy \{\s*& strong:has\(\+ span\) \{[^}]*\}\s*& span \{ font-size: min\(\.95rem, 15px\); line-height: 1\.05; \}/);
-  expect(table).toMatch(/@container \(max-width: 100px\) \{[^@]*& strong:has\(\+ span\) \{ position: absolute; clip-path: inset\(50%\); \}/);
+  // The slip always holds the second line, also when it is empty: then "Free · You can still move" must stay.
+  expect(table).toMatch(/\.play-turn-slip:has\(\.play-cancel-armed\) \.play-slip-copy \{\s*& strong:has\(\+ span:not\(:empty\)\) \{[^}]*\}\s*& span \{ font-size: min\(\.95rem, 15px\); line-height: 1\.05; \}/);
+  expect(table).toMatch(/@container \(max-width: 100px\) \{[^@]*& strong:has\(\+ span:not\(:empty\)\) \{ position: absolute; clip-path: inset\(50%\); \}/);
   expect(table).toContain('.play-game .play-narrator { color: var(--parchment); gap: 8px; align-items: safe center; }');
   expect(table).toMatch(/@container \(max-width: 20rem\) \{\s*:root:not\(#_\) \.play-game\[data-layout=portrait\]\[data-form\]:has\(\.play-turn-slip:not\(\[hidden\]\)\) \.play-own:has\(\.play-hand\) \.play-power-copy small \{\s*position: absolute;/);
   expect(table).toContain('.play-narrator .play-headline { font-size: min(1.1rem, 20px); line-height: 1.07; }');

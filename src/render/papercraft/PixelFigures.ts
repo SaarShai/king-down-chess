@@ -151,11 +151,12 @@ class PixelFigures implements PixelStage {
     return figure;
   }
 
-  /** The idle Pixel faces never use the tile depth shaders or the ink sheet.
-   * Prepare both while the board is opening, before a tap lifts a tile. */
+  /** The idle Pixel faces never use the tile depth shaders, the ink sheet or the drawn effects.
+   * Prepare all of them while the board is opening, before a tap lifts a tile. */
   prepare(marks: PaperMarks) {
     const { renderer, camera, scene } = this.scene;
     renderer.compile(marks.root, camera, scene);
+    renderer.compile(this.ink.mesh, camera, scene); // every power, card and spark: else the first capture waits for this shader
     const ink = marks.root.getObjectByName('ink-sheet') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
     if (ink?.material.map) renderer.initTexture(ink.material.map);
     this.figures.values().next().value?.requestRender();

@@ -1,4 +1,5 @@
 import type { Game } from '../../game';
+import { wrongReason } from '../daily-puzzles/missed-mate';
 import { createTryPieceDraft, tryGame, type TryPieceDraft } from '../play/try-piece';
 import { onDrama } from '../play/drama';
 import { pulse, sound } from '../play/fx';
@@ -20,9 +21,6 @@ interface Host {
   bot(): void;
 }
 
-/** True for every wrong try: most of them do not attack the King at all. */
-export const escapeLine = 'Not checkmate. Try again.';
-
 /** Only End turn reaches this judge. A wrong move is never handed to a Bot. */
 export function verdict(game: Game) {
   if (!game.history.length) return 'idle';
@@ -34,7 +32,7 @@ export function mountFinish(initial: TryPieceDraft, host: Host) {
   let scene = initial, board = scene.game;
   let screen: HTMLElement | null = null;
   let clearMarks: (() => void) | undefined, clearPanel: (() => void) | undefined;
-  let closed = false, won = false, miss = false;
+  let closed = false, won = false, miss = '';
   function clear() {
     clearMarks?.(); clearMarks = undefined;
     clearPanel?.(); clearPanel = undefined;
@@ -56,10 +54,10 @@ export function mountFinish(initial: TryPieceDraft, host: Host) {
   });
   async function open(piece?: TryPiece) {
     if (closed) return;
-    if (piece) { scene = createTryPieceDraft(piece); miss = false; }
+    if (piece) { scene = createTryPieceDraft(piece); miss = ''; }
     won = false;
     board = piece ? scene.game : miss ? tryGame(scene) : initial.game;
-    const { name, hint, piece: id } = scene.spotlight, prompt = miss ? escapeLine : hint;
+    const { name, hint, piece: id } = scene.spotlight, prompt = miss || hint;
     const current = board;
     await host.play({ game: board, prompt, boss: { title: name, tier: '', portrait: face(id) } }, !!screen);
     if (!closed && board === current && !won) host.announce(prompt);
@@ -71,7 +69,7 @@ export function mountFinish(initial: TryPieceDraft, host: Host) {
     exit: { label: 'Home', go: host.home },
     task() {
       const { hint, cheer } = scene.spotlight;
-      return won ? { goal: 'King down', line: cheer } : { goal: 'Checkmate in 1', line: miss ? escapeLine : '', ask: hint };
+      return won ? { goal: 'King down', line: cheer } : { goal: 'Checkmate in 1', line: miss, ask: hint };
     },
     sealLine(turn: DraftTurn, square: number | null): [string, string] | undefined {
       const spot = scene.spotlight;
@@ -81,7 +79,7 @@ export function mountFinish(initial: TryPieceDraft, host: Host) {
         return line ? [line, 'End turn or undo.'] : undefined;
       }
       if (square !== spot.square) return;
-      return miss ? [escapeLine, spot.hint] : [spot.hint, 'Checkmate in one turn.'];
+      return miss ? [miss, spot.hint] : [spot.hint, 'Checkmate in one turn.'];
     },
     turnDone(game: Game) {
       if (closed || board !== game) return false;
@@ -89,7 +87,7 @@ export function mountFinish(initial: TryPieceDraft, host: Host) {
       const result = verdict(game);
       if (result === 'retry') {
         sound('no'); pulse('refuse');
-        miss = true;
+        miss = wrongReason(game, 'mate-in-1', 1);
         void open();
       } else if (result === 'mate') {
         won = true;

@@ -956,6 +956,16 @@ it('keeps the painted art of Paper and Painted when a page that shows it asks, a
   expect(own.fetch.mock.calls.map(([request]) => request.url)).toEqual([url(skin)]); // the rest is in the cache
 });
 
+it('keeps the code of the Daily when a page of its player asks, and no other file', async () => {
+  const daily = ['assets/controller-New12345.js', 'assets/controller-New12345.css', 'assets/chronicle-New12345.js'];
+  const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...daily, 'assets/page-New12345.js', 'ui/pieces/ogre-w.webp'])};`);
+  const own = worker(storage(), version, [], undefined, script);
+  own.fetch.mockImplementation(async request => response(request.url));
+  own.registration.active = { scriptURL: url('/sw.js'), state: 'activated' };
+  await own.fire('message', { data: { type: 'kingdown-keep-daily' }, source: { type: 'window', url: `${origin}/next.html` }, ports: [] }).done();
+  expect([...own.caches.entries.get(current)!.entries.keys()].sort()).toEqual(daily.map(url).sort());
+});
+
 it('gets the code and the stone of the Painted board before its art', async () => {
   const art = ['ui/pieces/ogre-w.webp', 'ui/card-faces/burn.webp'], skin = 'interface/stone-refined-light.webp', code = ['assets/painted-board-New12345.js', 'assets/PaintedView-New12345.js'];
   const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...art, skin, ...code])};`).replace('const PAINTED_CODE = [];', `const PAINTED_CODE = ${JSON.stringify(code)};`);

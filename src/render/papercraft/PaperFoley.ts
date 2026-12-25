@@ -94,10 +94,10 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
 
   // The first crease can otherwise spend an entire frame synthesizing its noise at contact.
   const prepared = new Map<number, AudioBuffer[]>();
-  let plates: AudioBuffer | undefined, ringing: AudioBufferSourceNode | undefined;
+  let plates: AudioBuffer | undefined, ringing: (() => void) | undefined;
   const stopClatter = () => {
     if (!ringing) return;
-    try { ringing.stop(); } catch { /* already ended */ }
+    try { ringing(); } catch { /* already ended */ }
     ringing = undefined;
   };
   let worker: Worker | undefined;
@@ -150,10 +150,18 @@ export function createPaperFoley(options: PaperFoleyOptions = {}): PaperFoley {
         const source = ctx.createBufferSource();
         source.buffer = plates;
         source.playbackRate.value = stone ? .68 : 1;
-        source.connect(sfx.chain.bus);
-        source.onended = () => { source.disconnect(); if (ringing === source) ringing = undefined; };
+        const level = ctx.createGain();
+        source.connect(level); level.connect(sfx.chain.bus);
+        // Fade first: a stop in the middle of a wave is a click.
+        const end = () => {
+          const now = ctx.currentTime;
+          level.gain.setValueAtTime(1, now);
+          level.gain.linearRampToValueAtTime(0, now + .012);
+          source.stop(now + .012);
+        };
+        source.onended = () => { source.disconnect(); level.disconnect(); if (ringing === end) ringing = undefined; };
         source.start();
-        ringing = source;
+        ringing = end;
         traceAudio('paper', 'clatter', undefined, source.playbackRate.value, gain);
         return true;
       } catch { return false; }

@@ -31,6 +31,7 @@ export const signInText = {
   code: 'Code', continue: 'Continue', newCode: 'Send a new code',
   badAddress: 'Could not send a code to that address. Check it and try again.',
   badCode: 'That code is wrong or has expired. Try again, or ask for a new code.',
+  notSent: 'No code was sent. Try again later, or continue with Google.',
   tooMany: 'Too many tries. Wait a minute and try again.',
   noReach: 'Could not reach the sign-in service. Check your connection and try again.',
   serviceFault: 'The sign-in service has a problem. Try again later.',

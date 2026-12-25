@@ -36,11 +36,12 @@ export function inviteProblem(error: unknown, name: string | null, online = true
   return recoveryText.service;
 }
 
-/** A failed email code step (S2), as the old form says it (`src/account/email-code.ts`). */
+/** A failed email code step (S2), as the old form says it (`src/account/email-code.ts`), but for a refused send: the
+ *  limit of emails is for one hour, so "wait a minute" would send the player into the same refusal. */
 export function emailProblem(error: unknown, sending: boolean): string {
   const { status, code } = (error ?? {}) as { status?: unknown; code?: unknown };
   if (code === 'user_banned') return signInText.suspended;
-  if (status === 429) return signInText.tooMany;
+  if (status === 429) return sending ? signInText.notSent : signInText.tooMany;
   if (typeof status !== 'number' || status < 400) return signInText.noReach;
   if (status >= 500) return signInText.serviceFault;
   return sending ? signInText.badAddress : signInText.badCode;

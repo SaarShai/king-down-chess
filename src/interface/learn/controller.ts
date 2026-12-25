@@ -16,6 +16,7 @@ import {
 import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import { sealsEarned } from '../play/seals';
 import { vignetteSource } from '../play/journey';
+import { wrongReason } from '../daily-puzzles/missed-mate';
 import { ownerWords } from '../gauntlet/view-types';
 import { pulse, sound } from '../play/fx';
 import type { TacticPuzzle } from '../../puzzles';
@@ -90,7 +91,6 @@ export interface LearnEnv {
   now(): Date;
 }
 
-export const WRONG_MOVE = 'Not the right move — try again';
 export const HINT_UNDO = 'Undo your move. Then ask for a hint.';
 /** Hints are parked (KD-2026-12-13-HINTS). Set true, or open a link with `hints=on`, to bring them back unchanged. */
 export const HINTS_ON = false;
@@ -146,7 +146,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
   const asked = learnLink(search), hints = hintsOn(search);
   let state: LearnState = openState(env.load());
   let earned = env.seals?.() ?? 0;
-  let closed = false, playing: { index: number; game: Game } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
+  let closed = false, playing: { index: number; game: Game; left: number } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
   let told: { goal: string; line: string; picture: string } | undefined;
   let strip: LearnView<number> | null = null, sheet: LearnView<unknown> | null = null, hintLevel: 0 | 1 | 2 = 0, fromMap = false;
 
@@ -226,7 +226,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     clearTimeout(pause); closeSheet(); clearHint();
     if (!game && state.current !== index && isOpen(state, index)) keep(openState(state, index));
     const puzzle = CAMPAIGN[index].puzzle, board = game ?? puzzleGame(puzzle);
-    playing = { index, game: board }; told = undefined;
+    playing = { index, game: board, left: game ? remainingTurns : puzzle.turns ?? 1 }; told = undefined;
     stripOn(index);
     // After the Bot's reply, a mate goal counts down: "Mate in 2." becomes "Now mate in 1.".
     const prompt = game ? countdownPrompt(goalLine(puzzle), puzzle.goal, remainingTurns) : goalLine(puzzle);
@@ -288,13 +288,13 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     turnDone(game) {
       if (closed || !playing || playing.game !== game) return false;
       // The campaign's trap of the puzzle: its reason shows after the natural wrong first action.
-      const { index } = playing, verdict = judgeTurn(CAMPAIGN[index].puzzle, game, CAMPAIGN[index].trap);
+      const { index, left } = playing, verdict = judgeTurn(CAMPAIGN[index].puzzle, game, CAMPAIGN[index].trap);
       clearHint();
       if (verdict.kind === 'wrong') {
         // The game's refusal cue: the same sound and buzz as a tap that the board refuses.
         sound('no'); pulse('refuse');
         keep(recordMiss(state, CAMPAIGN[index].puzzle.id));
-        void open(index, { line: verdict.trapWhy ? ownerWords(verdict.trapWhy) : WRONG_MOVE, notice: true, direct: true });
+        void open(index, { line: verdict.trapWhy ? ownerWords(verdict.trapWhy) : wrongReason(game, CAMPAIGN[index].puzzle.goal, left), notice: true, direct: true });
         return true;
       }
       if (verdict.kind === 'reply') {

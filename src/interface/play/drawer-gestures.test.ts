@@ -23,7 +23,10 @@ class MockStyle {
 class MockNode {
   tagName: string;
   className = '';
-  textContent = '';
+  private ownText = '';
+  /** As in a page: the words of a node are its own and those of its children. */
+  get textContent(): string { return this.ownText + this.children.map(child => child.textContent ?? '').join(''); }
+  set textContent(value: string) { this.ownText = value; this.children = []; }
   type = '';
   id = '';
   tabIndex = 0;

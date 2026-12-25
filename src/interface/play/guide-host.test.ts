@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+let mounted = true;
 const waitTick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 class MockNode {
@@ -8,7 +9,7 @@ class MockNode {
   textContent = '';
   type = '';
   tabIndex = 0;
-  isConnected = true;
+  get isConnected() { return mounted; }
   children: MockNode[] = [];
   dataset: Record<string, string> = {};
   attrs = new Map<string, string>();
@@ -66,12 +67,9 @@ afterEach(() => {
 });
 
 it('keeps a usable Back button while loading and when the Guide chunk fails offline', async () => {
-  const realPage = new MockNode();
-  realPage.className = 'field-guide';
-  const loader = vi.fn()
-    .mockRejectedValueOnce(new Error('offline'))
-    .mockResolvedValueOnce({ fieldGuide: () => realPage, closeGuidePanel: () => {} });
+  const loader = vi.fn().mockRejectedValue(new Error('offline')), reload = vi.fn();
   vi.doMock('./field-guide/page', () => loader());
+  vi.stubGlobal('location', { reload });
 
   const { guidePage } = await import('./guide-host');
   const onBack = vi.fn();
@@ -93,13 +91,45 @@ it('keeps a usable Back button while loading and when the Guide chunk fails offl
   backOffline[0].click();
   expect(onBack).toHaveBeenCalledTimes(2);
 
-  // Retrying reloads the Guide chunk when back online.
+  // This page keeps the failure (no script in Safari, no styles elsewhere), so the next try loads the page again.
+  expect(reload).not.toHaveBeenCalled();
   const buttons = host.findAll(n => n.classList.contains('kd-button'));
   const retry = buttons.find(b => !b.classList.contains('guide-back'));
   expect(retry).toBeDefined();
   retry!.click();
   await waitTick();
-  expect(host.replacedWith).toBe(realPage);
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(loader).toHaveBeenCalledTimes(1);
+});
+
+it('never loads the page again over a match or a puzzle: the rules come without the demos', async () => {
+  const reload = vi.fn();
+  vi.stubGlobal('location', { reload });
+  vi.doMock('./field-guide/page', () => Promise.reject(new Error('gone')));
+  const { guidePage } = await import('./guide-host');
+  const host = guidePage(undefined, undefined, () => {}, () => {}, { backLabel: 'Game' }) as unknown as MockNode;
+  host.closest = () => new MockNode() as never;
+  await waitTick();
+  expect(host.findAll(n => n.className === 'guide-rule-copy')).toHaveLength(1);
+  // Only the way back to the match: a second try could not give the demos here.
+  expect(host.findAll(n => n.classList.contains('kd-button')).every(n => n.classList.contains('guide-back'))).toBe(true);
+  expect(reload).not.toHaveBeenCalled();
+});
+
+it('a second visit after a dropped line loads the page again by itself', async () => {
+  const reload = vi.fn();
+  vi.stubGlobal('location', { reload });
+  vi.doMock('./field-guide/page', () => Promise.reject(new Error('gone')));
+  const { guidePage } = await import('./guide-host');
+  guidePage(undefined, undefined, () => {}, () => {}, { backLabel: 'Home' });
+  await waitTick();
+  expect(reload).not.toHaveBeenCalled();
+  // The new Guide starts to load before it stands on the page.
+  mounted = false;
+  guidePage(undefined, undefined, () => {}, () => {}, { backLabel: 'Home' });
+  mounted = true;
+  await waitTick();
+  expect(reload).toHaveBeenCalledTimes(1);
 });
 
 it('the offline Guide gives the rules of the game that is played, not old numbers', async () => {
@@ -127,17 +157,4 @@ it('hears a Guide that cannot load while it warms up', async () => {
   process.off('unhandledRejection', lost); expect(lost).not.toHaveBeenCalled();
   // In the build a second function of `then` stands inside the loader of the style file, and never hears that file fail. `catch` stays outside.
   expect(readFileSync(new URL('./guide-host.ts', import.meta.url), 'utf8')).not.toMatch(/import\('\.\/field-guide\/page'\)\.then/);
-});
-
-it.each([['no sheet', null], ['the empty sheet of WebKit', { cssRules: [] }], ['the closed sheet of Chromium', { get cssRules() { throw new DOMException('closed', 'SecurityError'); } }]])('asks again for a style file that failed, before the Guide opens: %s', async (_, sheet) => {
-  const load = vi.fn(async () => ({ fieldGuide: () => new MockNode(), closeGuidePanel: () => {} })); vi.doMock('./field-guide/page', () => load());
-  const asked: { onload(): void; onerror(): void; remove(): void }[] = [], head: unknown[] = [];
-  const failed = { sheet, remove: vi.fn(), cloneNode: () => ({ remove: vi.fn() }), after: (link: never) => { asked.push(link); } };
-  head.push({ sheet: { cssRules: [{}] } }, failed); Object.assign(document, { querySelectorAll: (of: string) => of.endsWith('[href*="/page-"]') ? head : [] }); // the Guide's own file only: a lost file of the look must not shut the Guide
-  const { guidePage } = await import('./guide-host'), host = guidePage(undefined, undefined, () => {}, () => {}, { backLabel: 'Home' }) as unknown as MockNode;
-  await waitTick(); expect(asked).toHaveLength(1); expect(load).not.toHaveBeenCalled();
-  asked[0].onerror(); await waitTick(); expect(host.findAll(n => n.getAttribute('role') === 'status')[0].textContent).toBe('The Guide could not open.');
-  host.findAll(n => n.classList.contains('kd-button')).find(b => !b.classList.contains('guide-back'))!.click();
-  await waitTick(); expect(asked).toHaveLength(2); asked[1].onload(); await waitTick(); await waitTick();
-  expect(failed.remove).toHaveBeenCalled(); expect(host.replacedWith).toBeTruthy();
 });

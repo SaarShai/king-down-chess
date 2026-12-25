@@ -183,13 +183,31 @@ describe('the Daily history on this device', () => {
     history.save(second);
     expect(store.data.size).toBe(0);
     expect(dailyHistory(store).open(on(12))).toEqual(second);
+    expect(dailyHistory(store).unsaved(12)).toBe(true);
     expect(dailyHistory(memory()).read(12)).toBeNull();
     refused = false;
     const resumed = dailyHistory(store);
     resumed.save(resumed.open(on(12)));
+    expect(resumed.unsaved(12)).toBe(false);
     expect(loadDailyPuzzles(store)).toEqual(second);
     store.data.clear();
     expect(dailyHistory(store).read(12)).toBeNull();
+  });
+
+  it('calls a finished set unsaved only while the storage does not hold it', () => {
+    const store = memory(), history = dailyHistory(store), writable = store.setItem;
+    let run = history.open(on(12));
+    for (let i = 0; i < 2; i++) run = recordSolve(run, on(12));
+    history.save(run);
+    store.setItem = () => { throw new Error('full'); };
+    const done = recordSolve(run, on(12));
+    history.save(done);
+    expect(history.unsaved(12)).toBe(true); // the storage holds two of three
+    store.setItem = writable;
+    history.save(done);
+    store.setItem = () => { throw new Error('full'); };
+    history.save(history.open(on(12))); // a later visit writes again and fails
+    expect(history.unsaved(12)).toBe(false);
   });
 
   it('never overwrites the only v1 copy when the archive cannot be written', () => {
