@@ -34,6 +34,9 @@
     @media (max-width: 340px) { &[data-form=compact] .play-opponent-group:has(> .play-rival-cards):has(> .play-power) { & > strong { justify-content: center; & > .play-opponent-name { white-space: normal; } } & .play-power-copy { display: none; } } }
     & .play-opponent-group > strong > .opponent-clock { margin: 0; }
     & .play-opponent-group:has(> .play-power) > strong { left: calc(var(--t-name-x) + 52px); width: calc(var(--t-name-w) - 52px); justify-content: start; & > .opponent-clock { display: none; } }
+    /* The other player's time stands at the place of the words of his power while he thinks; the medal still names the power. */
+    @media (min-width: 341px) and (orientation: portrait), (min-width: 721px) { &[data-watching] .play-opponent-group:has(> .play-power) { & > strong > .opponent-clock { display: block; } & .play-power-copy { position: absolute; clip-path: inset(50%); } } }
+    @media (max-width: 575px) { &[data-form=tall] .play-opponent-group:has(> .play-power):has(> .play-rival-cards) > strong > .opponent-clock { max-width: calc(var(--t-cards-x) - var(--t-name-x) - 56px); } }
     & .play-opponent-group > .play-power { position: absolute; left: var(--t-name-x); top: var(--t-name-y); width: auto; height: 44px; min-height: 0; margin: 0; padding: 0; gap: 8px; display: flex; align-items: end; align-self: start; pointer-events: auto; overflow: visible; }
     & .play-opponent-group > .play-power .play-power-coin { width: 44px; height: 44px; display: grid; flex: none; margin: 0; }
     & .play-power-notches { display: none; } /* the words count the uses */

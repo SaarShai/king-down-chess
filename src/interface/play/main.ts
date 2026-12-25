@@ -3874,7 +3874,7 @@ function turnState(mine: boolean, code: number): string {
   const state = onlineActive && (people?.controller?.state() ?? onlineState), onlineLine = state && personTurn(state);
   // The scrolls say what happened, so in a match the words say only what to do now.
   if (scroll && !ended && !onlineLine && thinking) return `${rivalName()}’s turn`;
-  if (scroll && !ended) return onlineLine && state.phase !== 'your-move' && !(state.phase === 'their-move' && state.draw === 'none' && !state.claim && !state.clock?.mine && state.connection === 'online') ? onlineLine
+  if (scroll && !ended) return onlineLine ? onlineLine
     : state && state.phase === 'your-move' && declinedByMove(state) ? 'Draw declined.' : choice.length || draft.length || thinking ? '' : mine ? gauntletPrompt ? 'Your King is in check' : 'Protect your King' : hand() ? 'Move or play a card' : 'Your turn';
   if (onlineLine) return onlineLine;
   if (ended && gauntletPrompt) return resultCause; // a solved Daily Puzzle
