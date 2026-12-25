@@ -176,8 +176,8 @@ export function lesson(entry: Entry, page: HTMLElement, still: () => boolean, ri
     const again = press(now === 'done' ? 'Again' : 'Watch again', () => { if (now === 'done') { view.again(); phase('turn', clip); } else view.choose(index); }, 'clip-quiet');
     const more = clips.findIndex(([part], i) => i > index && part in TURNS), next = press('Next', () => { if (more > 0) view.choose(more); else { const to = nextPage(clip, entries); open!(to === 'match' ? undefined : to); } }, 'clip-try');
     slot.toggleAttribute('data-two', now === 'done'); slot.replaceChildren(...now === 'clip' ? [go] : now === 'turn' ? [again] : [again, next]); if (held && now === 'turn') view.focus(); else if (held) (now === 'done' ? next : go).focus({ preventScroll: true });
-    // The two buttons stay at the lower edge of a small page. If the board leaves no room for them, it goes to the top.
-    if (now === 'done' && slot.getBoundingClientRect().bottom > page.getBoundingClientRect().bottom - 8) view.box.querySelector('.clip-place')!.scrollIntoView({ block: 'start', behavior: still() ? 'auto' : 'smooth' });
+    // On a small page the two buttons come into view below the words, and cover none of them.
+    if (now === 'done') slot.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' });
   }
   const view = player(clips, still, () => { ready = false; watch(false); }, ([part, , line]) => { index = clips.findIndex(([c]) => c === part); words.data = said = line ?? own; }, acts ? phase : undefined);
   body.before(view.box); watch(true);

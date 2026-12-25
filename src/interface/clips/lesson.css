@@ -45,7 +45,7 @@
   /* A pen draws the mark. */
   @media (prefers-reduced-motion: no-preference) { & .turn-done { animation: turn-done .35s steps(7); } }
   & .clip-go { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(4 * var(--u)); min-height: 52px; }
-  & .clip-go[data-two] { position: sticky; z-index: 1; bottom: calc(5 * var(--u)); grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); background: var(--leaf); }
+  & .clip-go[data-two] { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); scroll-margin-bottom: calc(5 * var(--u)); }
   & .clip-quiet { min-height: 52px; border: 0 solid transparent; border-image: var(--px-plate); background: none; color: var(--p-cream); font-size: 20px; }
   & .clip-quiet:active { border-image: var(--px-plate-down); }
   & .clip-try[data-tried]::after { content: ''; display: inline-block; width: calc(10 * var(--u)); height: calc(8 * var(--u)); margin-inline: calc(4 * var(--u)) calc(-14 * var(--u)); background: currentColor; -webkit-mask: url('../pixel/icons/check.webp') 50% / contain no-repeat; mask: url('../pixel/icons/check.webp') 50% / contain no-repeat; }
