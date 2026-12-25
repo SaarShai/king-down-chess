@@ -127,6 +127,7 @@ try {
       const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
       assert.equal(await page.evaluate(() => window.resultBlob), undefined);
       await share.click();
+      await page.waitForFunction(() => window.resultBlob, null, { timeout: 5000 }); // the press waits until the picture is drawn (crown/preview.ts)
       assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/beast.html');
       // In Pixel Share is a sign; Paper's button shows the picture of the file.
       const matchesPrint = await share.evaluate(async button => {
