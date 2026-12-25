@@ -17,7 +17,8 @@
 .setup-table .setup-options .setup-speed > summary { display: none; }
 @media (min-width: 930px) and (min-height: 560px) { .setup-table[data-opponent=computer] {
   & .setup-body { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1.6fr) minmax(0, 1fr); align-items: stretch; align-content: stretch; }
-  & .setup-match { grid-area: 1 / 1; } & .setup-controls { grid-area: 1 / 2; align-self: center; }
+  /* The panel hangs from one fixed line and only grows down: the row that you press never moves away from the pointer. */
+  & .setup-match { grid-area: 1 / 1; } & .setup-controls { grid-area: 1 / 2; align-self: start; margin-block-start: max(12px, (100dvh - 670px) / 2); }
 } }
 /* A phone on its side: the king on the left, the choices on the right. */
 @media (max-height: 559px) and (min-width: 600px) { .setup-table[data-opponent=computer] {
