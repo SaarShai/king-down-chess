@@ -285,7 +285,8 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
    expect((await oracle.snapshot()).rules.beastChainMax).toBe(3);
    for (const [ply, squares] of ['e2e4', 'e7e5', 'g1f3', 'b8c6'].entries()) {
     const actor = ply % 2 ? guest : host, view = await games.view(actor, id), expected = await oracle.snapshot();
-    expect(view.rules).toEqual(expected.rules); expect(view.legal).toEqual(expected.legal);
+    // Ice Wall works once since that release (src/rules/readings.ts). Everything else is as released.
+    expect(view.rules).toEqual({ ...expected.rules, iceWallUses: 1 }); expect(view.legal).toEqual(expected.legal);
     const lan = view.legal.find(move => move.replace(/[^a-h1-8]/g, '') === squares);
     expect(lan, squares).toBeDefined();
     const after = await oracle.apply({ id: 'turn-' + ply, expectedRevision: ply, lan: lan! });
