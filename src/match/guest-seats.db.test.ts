@@ -133,9 +133,10 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   const quiet = await account('quiet'), none = await link(quiet);
   await admin.query("update public.profiles set challenge_from='nobody' where id=$1", [quiet]);
   await expect(games.guestJoin(sha(seatKey()), none.token)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
-  // A deleted sender takes no guest.
+  // A refused join leaves the link open: the same link takes a guest again at the default setting.
   await admin.query("update public.profiles set challenge_from='signed-in' where id=$1", [shy]);
-  await expect(games.guestJoin(sha(seatKey()), closed.token)).rejects.toMatchObject({ code: 'ACCOUNT_NEEDED' });
+  expect((await games.guestJoin(sha(seatKey()), closed.token)).game_id).toBe(closed.gameId);
+  // A deleted sender takes no guest.
   const gone = await account('gone'), left = await link(gone);
   await admin.query('delete from auth.users where id=$1', [gone]);
   await expect(games.guestJoin(sha(seatKey()), left.token)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });

@@ -93,7 +93,6 @@ suite('the guest seat with the join switch on', () => {
 
  it('shows a guest the name and icon of the host, and no other fact of the account', async () => {
   const host = await site.account('host'), key = seatKey(), { gameId, token } = await site.link(host.id);
-  await admin.query("update public.profiles set challenge_from='everyone' where id=$1", [host.id]);
   await admin.query('update auth.users set raw_user_meta_data=$2,email=$3 where id=$1', [host.id, { avatar_url: 'https://lh3.googleusercontent.com/a/host-picture', full_name: 'Private Name' }, 'private@example.invalid']);
   const joined = await site.call('POST /api/guest/join', { seat: key, body: { token } });
   expect(joined.status, joined.text).toBe(200);
@@ -104,13 +103,15 @@ suite('the guest seat with the join switch on', () => {
   for (const reply of [joined, full, listed]) for (const secret of [host.id, 'host-picture', 'Private Name', 'private@example.invalid']) expect(reply.text).not.toContain(secret);
  });
 
- it('refuses a guest on the link of a host who did not allow guests, and keeps the link open for an account', async () => {
+ it('takes one guest on the open link of a host who changed no setting', async () => {
   const host = await site.account('host'), friend = await site.account('friend'), { token } = await site.link(host.id);
   expect((await admin.query('select challenge_from from public.profiles where id=$1', [host.id])).rows).toEqual([{ challenge_from: 'signed-in' }]);
-  const refused = await site.call('POST /api/guest/join', { seat: seatKey(), body: { token } });
-  expect([refused.status, refused.body.code]).toEqual([403, 'ACCOUNT_NEEDED']);
-  expect((await admin.query('select count(*)::int as n from public.guest_seats where made_by=$1', [host.id])).rows).toEqual([{ n: 0 }]);
-  expect((await site.call('POST /api/invites/redeem', { user: friend.id, body: { token } })).status).toBe(200);
+  const joined = await site.call('POST /api/guest/join', { seat: seatKey(), body: { token } });
+  expect(joined.status, joined.text).toBe(200);
+  expect((await admin.query('select count(*)::int as n from public.guest_seats where made_by=$1', [host.id])).rows).toEqual([{ n: 1 }]);
+  // The seat is taken: neither an account nor a second guest gets it.
+  expect((await site.call('POST /api/invites/redeem', { user: friend.id, body: { token } })).status).toBe(409);
+  expect((await site.call('POST /api/guest/join', { seat: seatKey(), body: { token } })).status).toBe(409);
  });
 });
 

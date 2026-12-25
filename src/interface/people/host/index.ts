@@ -162,8 +162,6 @@ export function onlineHost(options: HostOptions) {
     }
     return {
       claim: (key: string) => checked(scoped.guestClaim(key)),
-      profile: () => checked(scoped.profile()),
-      setGuests: (allowed: boolean) => checked(scoped.updateProfile({ challenge_from: allowed ? 'everyone' : 'signed-in' })),
       report: (...args: Parameters<typeof scoped.report>) => checked(scoped.report(...args)),
       block: (...args: Parameters<typeof scoped.block>) => checked(scoped.block(...args)),
       relate: (...args: Parameters<typeof scoped.relate>) => checked(scoped.relate(...args)),
@@ -670,13 +668,6 @@ export function onlineHost(options: HostOptions) {
       if (session && seat && (returned.status === 'signed-in' && returned.session.userId === session.userId && returned.claimSeatId === seat.id
         || returned.status === 'none' && seat.claim?.account === session.userId)) pendingClaim = await claimSeat();
       return returned;
-    },
-    guestPermission: app ? undefined : async () => {
-      const account = accountSafety();
-      if (!await guestEnabled()) return;
-      const profile = await account.profile();
-      if (profile.challenge_from !== 'signed-in' && profile.challenge_from !== 'everyone') return;
-      return { allowed: profile.challenge_from === 'everyone', set: async (allowed: boolean) => { await account.setGuests(allowed); } };
     },
     signIn, refresh, pollHome, stopGame, claimSeat,
     /** The account games that wait for this player now, without the open one. It reads the list only, not each board. */

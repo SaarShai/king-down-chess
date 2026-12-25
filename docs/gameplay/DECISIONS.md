@@ -5,6 +5,12 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-25-GUEST-LINKS
+
+**25 December 2026 · Saar, reported · Ship.** Asked whether invite links should let guests in without the switch in Settings, he said “Yes, let guests in”.
+
+An open link takes one guest, whoever opens it first. The switch is gone. A named invitation stays with its account, and a host whose challenge setting is `nobody` or `follows` still refuses guests. The server switch `guest_access.join_enabled` still decides whether a site takes guests at all; it stays off on the live site until its own decision. [Rules](../specs/guest-friend-links/spec.md)
+
 ## KD-2026-12-24-QUICK-TURNS
 
 **24 December 2026 · Saar, reported · Ship.** Asked whether he wants a mode with a fixed time for each turn, he said “yes. for launch”. The team chose 30 and 15 seconds, and what happens at zero: the move on the board is played, and a player with no move there loses on time.

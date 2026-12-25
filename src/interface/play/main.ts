@@ -121,7 +121,7 @@ import { atZero } from './time-up';
 import { lastSeconds } from './board-edge';
 import { SoloClock, clockFace, clockWords, incrementFlash, newClock, type SoloClockState } from './solo-clock';
 import { boardTime } from './board-time';
-import { dismissSheet, gameMenu, settingsSheet, swipeSheet, switchSetting, type Settings } from './menus';
+import { dismissSheet, gameMenu, settingsSheet, swipeSheet, type Settings } from './menus';
 import { clearTry, parseTryPiece } from '../finish/route';
 import { afterSheets, SHEETS, STAYS } from './link-hold';
 import { createTryPieceDraft, isTryScene, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
@@ -4785,20 +4785,6 @@ function buildAccountSection() {
       button('Sign out', { onPress: () => { void host.signOut().catch(() => announce('Sign-out cannot finish. Try again.')); } }),
       button('Blocked players', { onPress: () => fromSettings(source => openPeopleLayer(onClose => blockedPlayers(host.safety, source, onClose))) }),
       button('Delete account', { kind: 'danger', onPress: () => fromSettings(source => openPeopleLayer(onClose => deleteAccount(source, host.deletion, onClose))) }));
-    const slot = el('div');
-    if (host.guestPermission) {
-      slot.hidden = true; section.append(slot);
-      void host.guestPermission().then(permission => {
-        if (!permission || !slot.isConnected) return;
-        const control = switchSetting('Allow guests on my open friend links', permission.allowed, async allowed => {
-          control.disabled = true;
-          try { await permission.set(allowed); }
-          catch { showAccount(); announce('Could not change who can join. Try again.'); }
-          finally { control.disabled = false; }
-        });
-        slot.append(control); slot.hidden = false;
-      }).catch(() => {});
-    }
   } else if (peopleStatus === 'checking') section.append(el('p', '', 'Checking sign-in…'));
   else {
     const signIn = button(text.signIn, { onPress: () => fromSettings(accountSignIn) });

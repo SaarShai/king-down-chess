@@ -724,8 +724,8 @@ export class GameService {
    if (!(await client.query('select public.guest_write_open(true) as allowed')).rows[0].allowed)
     fail('GUEST_OFF', 403, 'New guest seats are closed. Sign in to join.');
    const permission = await this.store.guestPermission(client, host!);
-   if (permission === 'signed-in') fail('ACCOUNT_NEEDED', 403, 'Sign in to join this player.');
-   if (permission !== 'everyone') this.unavailable();
+   // The open link is the host's yes to one guest. Only a host who takes challenges from nobody, or from follows only, refuses.
+   if (permission !== 'signed-in' && permission !== 'everyone') this.unavailable();
    if (seat && await this.store.guestActiveCount(client, seat.id) >= GUEST_GAMES) fail('GUEST_GAME_LIMIT', 409, `A guest plays at most ${GUEST_GAMES} games at a time. Finish a game, or sign in.`);
    if (!seat) {
     // The host's own limit first, so a refused host spends no slot of the global budget.
