@@ -137,6 +137,8 @@ export class PixelPowers implements PixelMagic {
   /** The power of this move, if it has one that is drawn here. The board then leaves its painted effect away. */
   begin(before: Position, move: Move, pace: number): BoardCast | undefined {
     this.walkPace = undefined;
+    // The light of a king lies on the stone: who walks leaves it there. The next position lights the new square.
+    if (move.to !== move.from) for (const c of this.covers) if (c.sq === move.from && c.free === undefined && (c.kind === 'light' || c.kind === 'holy')) { c.free = 0; this.run(pace); }
     const cast = this.read(before, move);
     if (!cast) return;
     const { scene } = cast, struck = new Set<number>();
