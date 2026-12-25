@@ -1,7 +1,7 @@
 /* The scrolls of a match (scroll.ts): paper between two rods. layout.ts gives the places (--t-foe-*, --t-log-*), so
    nothing else moves when a scroll opens. The scroll of the newest move is gold, the other one is pale. */
 .match-scroll, .foe-scroll {
-  --ink-1: #33170e; --ink-2: #7a4a2c; --ink-red: #a32c17; --paper-1: #fce6c9; --paper-2: #efd3ab; --new: #f9d47f; --rod: 10px; --say: min(1.12rem, 18px); --say-long: min(1rem, 16px); --face-w: 30px; --face-h: 40px;
+  --ink-1: #33170e; --ink-2: #7a4a2c; --ink-red: #a32c17; --paper-1: #fce6c9; --paper-2: #efd3ab; --new: #f9d47f; --rod: 10px; --say: min(1.12rem, 18px); --say-long: min(1rem, 16px); --face-w: 44px; --face-h: 50px;
   all: unset; position: absolute; box-sizing: border-box; color: var(--ink-1); font: 700 var(--say)/1.15 var(--font-reading); pointer-events: auto; cursor: pointer;
   -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
 }
@@ -11,28 +11,29 @@
   --row: max(var(--t-row), min(44px, (var(--t-open) - 2 * var(--rod)) / 3)); --high: calc(round(down, var(--t-open) - 2 * var(--rod) + 1px, var(--row)) + 2 * var(--rod));
   left: var(--t-list-x); top: calc(var(--t-list-y) + var(--t-open) - var(--high)); width: var(--t-list-w); height: var(--high);
 }
-.foe-scroll { z-index: 1; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); display: flex; align-items: center; gap: 8px; padding: var(--rod) 14px; --face-h: min(34px, var(--t-foe-h) - 2 * var(--rod)); }
+.foe-scroll { z-index: 1; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); display: flex; align-items: center; gap: 8px; padding: var(--rod) 12px; }
 .foe-scroll[data-empty] { visibility: hidden; }
 .match-scroll::before, .foe-scroll::before { content: ''; position: absolute; z-index: -1; inset: calc(var(--rod) - 2px) 0; background: var(--paper-1); border: solid var(--ink-1); border-width: 0 2px; }
 .foe-scroll[data-new]::before, .match-scroll[data-new]:not([data-open])::before { background: var(--new); }
 .scroll-rod { position: absolute; left: -4px; right: -4px; top: 0; height: var(--rod); box-sizing: border-box; pointer-events: none; border-radius: 4px; border: 1px solid var(--ink-1); background: linear-gradient(90deg, #eea930 7px, #33170e 7px 8px, #0000 8px calc(100% - 8px), #33170e calc(100% - 8px) calc(100% - 7px), #eea930 calc(100% - 7px)), linear-gradient(#fff6e6, #f1d6b0 55%, #c18f62); }
 .scroll-rod:last-child { top: auto; bottom: 0; }
 .scroll-head { position: absolute; inset: var(--rod) 0; }
-.scroll-mine { height: 100%; box-sizing: border-box; padding-inline: 14px; display: flex; align-items: center; gap: 10px; }
-/* The whole paper is the button that opens the moves. */
-.scroll-toggle { all: unset; position: absolute; inset: calc(-1 * var(--rod)) 0; cursor: pointer; }
-.scroll-toggle:disabled { cursor: default; }
+.scroll-mine { height: 100%; box-sizing: border-box; padding-inline: 12px 34px; display: flex; align-items: center; gap: 10px; }
+/* The whole paper is the button that opens the moves; the small arrow says so. */
+.scroll-toggle { all: unset; position: absolute; inset: 0; cursor: pointer; }
+.scroll-toggle::before { content: ''; position: absolute; right: 14px; top: calc(50% - 7px); box-sizing: border-box; width: 10px; height: 10px; border: solid var(--ink-2); border-width: 0 3px 3px 0; rotate: 45deg; }
+.scroll-toggle:disabled { cursor: default; &::before { content: none; } }
 /* Many words stand in two lines, never cut; more words are smaller. */
 .scroll-words { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.08; text-wrap: balance; }
 .scroll-words b { color: var(--ink-red); }
 .scroll-words[data-long] { font-size: var(--say-long); }
 .scroll-words[data-long=very] { font-size: calc(var(--say-long) - 1.5px); line-height: 1.02; }
 .scroll-none { color: var(--ink-2); }
-:is(.match-scroll, .foe-scroll) img { flex: none; width: var(--face-w); height: var(--face-h); max-height: 100%; object-fit: contain; --pxk: 1; }
+:is(.match-scroll, .foe-scroll) img { flex: none; width: var(--face-w); height: var(--face-h); max-height: 100%; object-fit: cover; object-position: 50% 0; --pxk: 1; }
 
 /* ALL MOVES: one on each line, the last one gold. */
-.scroll-log { visibility: hidden; position: absolute; inset: var(--rod) 2px; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--row, 44px); align-content: start; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c18f62 #0000; --face-w: 28px; --face-h: calc(var(--row, 44px) - 6px); }
-.scroll-move { all: unset; grid-column: 1; box-sizing: border-box; min-width: 0; padding-inline: 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; overflow: hidden; }
+.scroll-log { visibility: hidden; position: absolute; inset: var(--rod) 2px; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--row, 44px); align-content: start; overflow: hidden auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c18f62 #0000; --face-w: 40px; --face-h: calc(var(--row, 44px) - 2px); }
+.scroll-move { all: unset; grid-column: 1; scroll-snap-align: start; box-sizing: border-box; min-width: 0; padding-inline: 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; overflow: hidden; }
 .scroll-move[data-side=theirs] { background: var(--paper-2); }
 .scroll-move .scroll-words { font-size: min(1.06rem, 17px); }
 .scroll-move .scroll-words[data-long] { font-size: min(.94rem, 15px); }
@@ -46,10 +47,12 @@
 .scroll-move:has(+ .scroll-replay:not([hidden])) { padding-inline-end: 48px; }
 :is(.scroll-move, .scroll-toggle, .scroll-replay):focus-visible { outline: 2px solid #7c1a0d; outline-offset: -3px; }
 .foe-scroll:focus-visible { outline: 3px solid #fff2d8; outline-offset: 3px; }
-.match-scroll[data-open] { & .scroll-log { visibility: visible; } & .scroll-head { display: none; } }
+.match-scroll[data-open] { & .scroll-log { visibility: visible; } & :is(.scroll-head, .scroll-toggle) { display: none; } }
+/* Other words lie on your scroll (oak/say.css): a press on them still opens the moves, the small arrow waits. */
+:root:not(#_#_#_#_#_#_) .play-game[data-says=words] > .match-scroll:not([data-open]) > .scroll-toggle { visibility: visible; &::before { visibility: hidden; } }
 .match-scroll[data-empty] { cursor: default; }
 .play-game[data-form=compact] :is(.match-scroll, .foe-scroll) { --rod: 6px; --say: min(1rem, 16px); --say-long: min(.88rem, 14px); }
-.play-game[data-form=compact] .match-scroll { --face-w: 26px; --face-h: 34px; }
+.play-game[data-form=compact] .match-scroll { --face-w: 38px; }
 .play-game[data-form=wide] :is(.match-scroll, .foe-scroll) { --say: min(1.25rem, 20px); --say-long: min(1.06rem, 17px); }
 .play-game:is([data-reading=result], [data-seal], [data-state=arrange], [data-state=arrange-wait], [data-state=choice]) :is(.match-scroll, .scroll-foot), .play-game:not([data-log]) :is(.match-scroll, .foe-scroll, .scroll-foot) { display: none; }
 
@@ -69,6 +72,7 @@
   & > .foot-now { left: calc(var(--t-end-x) + var(--later) + 8px); width: calc(var(--t-end-w) - var(--later) - 8px); font-size: min(1.4rem, 26px); }
 }
 :root:not(#_#_#_#_#_) .play-game[data-form=compact] > .scroll-foot > .kd-button { gap: 5px; padding-inline: 2px; &:not(.foot-now) { font-size: min(1rem, 17px); } & .table-icon { width: 16px; height: 16px; } }
+@media (max-width: 345px) { :root:not(#_#_#_#_#_) .play-game > .scroll-foot[data-mode=rest] > .foot-first .table-icon { display: none; } }
 /* The buttons of a notice stand there (oak/say.css). */
 :root:not(#_#_#_#_#_) .play-game[data-back=rest][data-notice]:not([data-notice='0']) > .scroll-foot > .foot-first { visibility: hidden; }
 /* The list and the past have the foot alone. */
@@ -93,5 +97,6 @@
     linear-gradient(var(--ink-1) 0 0) 0 0 / 100% var(--u) no-repeat, linear-gradient(var(--ink-1) 0 0) 0 100% / 100% var(--u) no-repeat,
     linear-gradient(#ffe48a 0 calc(2 * var(--u)), #eea930 0 calc(3 * var(--u)), #a8601c 0) 0 0 / calc(4 * var(--u)) 100% no-repeat, linear-gradient(#ffe48a 0 calc(2 * var(--u)), #eea930 0 calc(3 * var(--u)), #a8601c 0) 100% 0 / calc(4 * var(--u)) 100% no-repeat,
     linear-gradient(#fff6e6 0 calc(2 * var(--u)), #f1d6b0 0 calc(3 * var(--u)), #c18f62 0); }
+  & .scroll-toggle::before { border: 0; rotate: none; right: 12px; top: calc(50% - 3 * var(--u)); width: calc(9 * var(--u)); height: calc(6 * var(--u)); background: url('../../pixel/parts/scroll-down.webp') 50% / 100% 100% no-repeat; }
   & :is(.match-scroll, .foe-scroll) img { image-rendering: pixelated; }
 }
