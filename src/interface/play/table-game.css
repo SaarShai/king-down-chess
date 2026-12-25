@@ -116,7 +116,7 @@ body[data-page=game] #app { background: var(--night); }
 .play-game .play-reader:not([data-floating=true]):not(:has(.play-result)), .play-game .play-detail:not([data-mode=result]) {
   border: 0; box-shadow: none; background: transparent;
 }
-.play-game .play-narrator { color: var(--parchment); gap: 8px; align-items: center; }
+.play-game .play-narrator { color: var(--parchment); gap: 8px; align-items: safe center; }
 .play-game .play-narrator :is(.play-title,.play-headline,.play-turn-state) {
   font: 700 1.23rem/1.12 var(--font-reading); letter-spacing: 0; text-transform: none; color: var(--ivory);
 }
@@ -934,6 +934,18 @@ body[data-page=game] #app { background: var(--night); }
    second line leaves the short row, so its coin never lies on the rule above. The doubled root outranks the oak sheet. */
 :root:not(#_) .play-game[data-layout][data-form] .play-turn-slip .play-slip-copy strong { font-size: clamp(14px, 12.4cqw, min(1rem, 19px)); }
 :root:not(#_) .play-game[data-layout][data-form] .play-turn-slip .play-slip-copy span { font-size: min(.95rem, 19px); }
+/* A card is armed and the reader shows something else: its name and the next step share the place beside Cancel. In a very
+   narrow place only the step stays; the reader already says which card is armed. */
+:root:not(#_) .play-game[data-layout][data-form] .play-turn-slip:has(.play-cancel-armed) .play-slip-copy {
+  & strong:has(+ span) { font-size: clamp(14px, 12.4cqw, 16px); line-height: 1.05; }
+  & span { font-size: min(.95rem, 15px); line-height: 1.05; }
+}
+@container (max-width: 100px) {
+  :root:not(#_) .play-game[data-layout][data-form] .play-turn-slip:has(.play-cancel-armed) .play-slip-copy {
+    & strong:has(+ span) { position: absolute; clip-path: inset(50%); }
+    & span { font-size: 14px; }
+  }
+}
 @container (max-width: 20rem) {
   :root:not(#_) .play-game[data-layout=portrait][data-form]:has(.play-turn-slip:not([hidden])) .play-own:has(.play-hand) .play-power-copy small {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
