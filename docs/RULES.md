@@ -75,7 +75,7 @@ Choose a king and one power, or play without a power. A numbered power has that 
 | King | Power | Uses | Effect |
 | --- | --- | --- | --- |
 | Frost | Freeze | 1 | Mark an enemy non-king. On its next turn it cannot act, and its own side cannot push, swap or change it. It still gives check. |
-| Frost | Ice Wall | 2 | Protect a friendly non-king from capture through the opponent’s turn. |
+| Frost | Ice Wall | 1 | Protect a friendly non-king from capture through the opponent’s turn. |
 | Flame | Strike | 1 | Move a friendly non-pawn, non-king like a queen to an empty square. If an ordinary move has the same effect, use it instead. |
 | Flame | Haste | 1 | Move the same piece once or twice. Neither move can capture. |
 | Sky | Flight | 1 | Move a friendly non-king to an empty square in your half. A pawn cannot land on your home rank. |

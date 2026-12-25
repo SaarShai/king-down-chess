@@ -6,7 +6,7 @@ import { GameRules } from '../../game-rules';
 import { gameJSON, savedGame, writeSave, SAVE_KEY, type Save } from '../../screen/save';
 import { stagedPlies } from '../../turn';
 import { parseSq, type Rules } from '../../rules/engine';
-import { POWERS_BALANCED, RULES_2017, type CardName } from '../../rules/rules';
+import { POWERS_BALANCED, POWERS_OCTOBER, RULES_2017, type CardName } from '../../rules/rules';
 import { toFen } from '../../rules/setup';
 import { DraftTurn } from './turn';
 import { DEAL_CARDS } from '../../match/setup';
@@ -154,6 +154,19 @@ describe('decisions 2 and 3: staged steps and resume', () => {
       const move = resume!.game.legal.find(m => !m.pass)!;
       resume!.game.play(move); expect(resume!.game.history).toHaveLength(2);
     }
+  });
+  it('a match that began before 25 December 2026 keeps its two Ice Walls to the end; a new match has one', () => {
+    const kings: Rules['kings'] = [{ king: 'Frost', power: 'IceWall' }, null], fen = '7k/7p/8/8/8/8/P6P/K7 w - - 0 1';
+    const walls = (readings: Partial<Rules>) => {
+      const draft = draftOf(fen, { ...powers(kings), ...readings });
+      draft.arm('ward'); draft.stage(draft.at(parseSq('h2'), parseSq('h2'))[0]); step(draft, 'a2', 'a3'); draft.commit();
+      store.clear(); store.set(SAVE_KEY, JSON.stringify({ ...snapshot(new DraftTurn(draft.game)), ...prefs, gameAt: 500 }));
+      const { kind, resume } = readStored(); expect(kind).toBe('resume');
+      const game = resume!.game; game.playLan(['h7-h6']);
+      return game.legal.filter(m => m.power === 'ward').length;
+    };
+    expect(walls(POWERS_OCTOBER)).toBe(2);
+    expect(walls({})).toBe(0);
   });
   it('a reload while the bot thinks resumes with the bot to move', () => {
     store.set(SAVE_KEY, JSON.stringify(handedOver()));

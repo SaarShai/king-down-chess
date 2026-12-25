@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join, resolve, sep } from 'node:path';
-import { BUILT, DEFAULT_RULES, KINGS } from '../../rules/rules';
+import { BUILT, DEFAULT_RULES, KINGS, POWERS_OCTOBER } from '../../rules/rules';
 import { canonical, digest, sourceId, specKey } from '../../sim/identity';
 import { mulberry32 } from '../../sim/rng';
 import { BASE_RULES, drawProductArmy, evaluatorDigests, fileHash, LAB_ROOT, REGISTERED_HOLD } from './contexts';
@@ -155,8 +155,8 @@ function checkManifest(value: unknown, version: 'current' | '2026-12-01'): void 
   const expected = defaultsFor(m.track);
   if (version === '2026-12-01') {
     requireLab(m.status === 'staged-awaiting-game-pr', 'The original campaign must stay staged');
-    // Before the Beast cap, the rule was absent. Compare the exact old shape, including every other field.
-    const { beastChainMax: _cap, ...rules } = expected.rules;
+    // Before the Beast cap, the rule was absent. The plan has the powers of that day (POWERS_OCTOBER). Compare the exact old shape, including every other field.
+    const { beastChainMax: _cap, ...rules } = { ...expected.rules, ...POWERS_OCTOBER };
     requireLab(same(m.defaults, { ...expected, rules }), 'Original plan: Rules, evaluator bytes, holds, pools or budget differ');
   } else {
     requireLab(same(m.defaults, expected), 'Rules, evaluator bytes, holds, pools or budget differ');

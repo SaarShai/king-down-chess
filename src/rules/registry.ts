@@ -259,7 +259,7 @@ export const POWERS_SHARED_BALANCED: readonly (keyof Rules)[] = Object.freeze(['
 type PowerRow = [PowerName, string, PowerTag | null, keyof Rules | null, boolean, (keyof Rules)[], (keyof Rules)[]];
 const POWER_ROWS: readonly PowerRow[] = [
   ['Freeze', 'Freeze', 'freeze', 'freezeUses', false, ['freezeUses'], ['freezeUses', 'markFree', 'freezeQuiet', 'markTurns']],
-  ['IceWall', 'Ice Wall', 'ward', 'iceWallUses', false, [], ['iceWallUses', 'markFree', 'markTurns']],
+  ['IceWall', 'Ice Wall', 'ward', 'iceWallUses', false, ['iceWallUses'], ['iceWallUses', 'markFree', 'markTurns']],
   ['Strike', 'Strike', 'strike', 'strikeUses', false, ['strikePawns', 'strikeCaptures'], ['strikeUses', 'strikeMode', 'strikeCaptures', 'strikePawns']],
   ['Haste', 'Haste', 'haste', 'hasteUses', false, ['hasteCaptures'], ['hasteUses', 'hasteSecond', 'hasteCaptures', 'hasteApart', 'hasteNoThreat', 'hasteNoForward', 'hasteNoCheck']],
   ['Flight', 'Flight', 'flight', 'flightUses', false, [], ['flightUses']],

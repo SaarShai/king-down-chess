@@ -71,7 +71,7 @@ describe('the line after a solve', () => {
         else { told[set]++; checkLine(line, game, p.id); }
       });
     }
-    expect(told).toEqual({ season: 36, teaching: 0, tactics: 0 });
+    expect(told).toEqual({ season: 35, teaching: 0, tactics: 0 });
     // Two orders of the same moves: the same end position, and the explanation is true for both.
     expect(sameEnd).toEqual(['a-familiar-hand', 'two-for-tea']);
   }, 60_000);

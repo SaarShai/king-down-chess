@@ -11,7 +11,7 @@
 import { ArcherShots, CardName, PowerName, RULES, Rules, USES_RULE, playedDesign } from './rules';
 import { genDesigned, shelterOf } from './design';
 export type { ArcherMove, ArcherShots, BeastCapture, BeastMove, CardName, CatapultCapture, GuardCaptures, GuardReserve, KingChoice, KingName, OgreMode, OgreShoveFriends, PaladinKamikaze, PowerName, PromotionSet, Rules, StrikeMode } from './rules';
-export { ALL_CARDS, BUILT, CARD_ONLY, DEFAULT_RULES, KINGS, PLAIN_KINGS, POWERS_BALANCED, RULES, RULES_2017, RULES_2021, HISTORY_WHENS, TIER1, USES_RULE, kingLabel, parseKing, parseKings, parseRule, playedDesign, ruleDiff, setRules } from './rules';
+export { ALL_CARDS, BUILT, CARD_ONLY, DEFAULT_RULES, KINGS, PLAIN_KINGS, POWERS_BALANCED, POWERS_OCTOBER, RULES, RULES_2017, RULES_2021, HISTORY_WHENS, TIER1, USES_RULE, kingLabel, parseKing, parseKings, parseRule, playedDesign, ruleDiff, setRules } from './rules';
 
 export type Color = 0 | 1;
 export const WHITE: Color = 0;
