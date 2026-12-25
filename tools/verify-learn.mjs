@@ -593,7 +593,7 @@ try {
     for (const action of ['e2', 'e4', 'end']) await step(page, action);
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.moves?.length >= 2);
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.getByRole('button', { name: 'Move history', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Resign', exact: true }).waitFor(); // the moves of a match stand on its scroll, not in the Menu
     await shot(page, '10-menu-after-move-390.png');
     await assertSilent(page, 'step 6, the game menu');
     await settle(page);

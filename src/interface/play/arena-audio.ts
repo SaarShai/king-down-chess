@@ -27,7 +27,7 @@ export function special({ by, piece, pushed, swapped, promo, cast, castled, leap
 export const shoved = ({ by, pushed }: DramaMove): PieceName | null =>
   pushed && pushed.side !== by && ['archer', 'guard', 'rook', 'knight'].includes(pushed.piece) ? pushed.piece : null;
 /** Each king's power lines, by the power: the words fit what he does. The pawn or the returned figure speaks for a Sacrifice. */
-const POWER_LINE: Partial<Record<CardName, number>> = { Freeze: 0, IceWall: 1, Strike: 0, Haste: 1, Flight: 0 };
+const POWER_LINE: Partial<Record<CardName, number>> = { Freeze: 0, IceWall: 1, Strike: 0, Haste: 0, Flight: 0 }; // Haste: "GO! If it suits you." until its new words are recorded
 
 /** The public event stream has no search data. Only count a turn once the board hands it over. */
 export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CROWD_AVAILABLE) {
