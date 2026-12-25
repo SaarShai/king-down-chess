@@ -798,8 +798,7 @@ function claimSeat(host: OnlineHost, sheet: PeopleSheet, after: (outcome: ClaimO
 }
 /** An account that was signed in before the press can be somebody else's on a shared device: its name stands in one question first. */
 function askSeat(host: OnlineHost, sheet: PeopleSheet, next: () => void) {
-  const name = host.host.me()?.handle;
-  if (!name) { next(); return; } // no name yet: the name sheet comes, and it shows whose account this is
+  const name = host.host.me()?.handle ?? host.user?.name ?? 'another player';
   sheet.show({ title: guestText.keepAction, body: [el('p', '', guestText.whose(name)), button(guestText.keepAs(name), { kind: 'main', onPress: next })] });
 }
 /** The answer of a claim on the page: the game opens again as an account game when the claim moved it. */
