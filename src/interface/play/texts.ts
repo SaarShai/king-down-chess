@@ -183,7 +183,7 @@ export function sentence(before: Position, move: Move, computer = false, card = 
   if (move.power) {
     const who = computer ? `${rival} ${card ? 'plays' : 'uses'} ${spentName(move)}` : `You ${card ? 'play' : 'use'} ${spentName(move)}`;
     switch (move.power) {
-      case 'freeze': return `${who}. ${computer ? 'Your' : 'The'} ${at(move.from)} cannot act on ${computer ? 'your next turn' : 'its next turn'}; it still checks.`;
+      case 'freeze': return `${who}. ${computer ? 'Your' : 'The'} ${at(move.from)} cannot act on ${computer ? 'your next turn' : 'its next turn'}${[G, L].includes(typeOf(before.board[move.from])) ? '' : '; it still checks'}.`;
       case 'ward': return `${who}. ${computer ? "The opponent's" : 'Your'} ${at(move.from)} cannot be captured on ${computer ? 'your' : 'the opponent’s'} next turn.`;
       case 'firewall': return `${who}. ${computer ? "The opponent's" : 'Your'} pieces cannot be captured on ${computer ? 'your' : 'the opponent’s'} next turn.`;
       case 'quake': case 'quakeb': return `${who} on ${sqName(move.from)}. ${(move.pushes ?? []).map(p => `The ${at(p.from)} moves to ${sqName(p.to)}`).join('; ')}.`;

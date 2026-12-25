@@ -69,6 +69,14 @@ it('names a king Spirit King or Shadow King when Powers are off (owner, 2026-11-
   expect(kingLabel('Stratus', 0)).toBe('Sky King');
 });
 
+it.each([['g', 'Guard'], ['l', 'Paladin']])('does not say that a frozen %s still checks: a %s never gives check', (code, name) => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Frost', power: 'Freeze' }, null] });
+  game.load(game.context.fromFen(`7k/7p/${code}7/8/8/8/7P/K7 w - - 0 1`));
+  const draft = new DraftTurn(game); draft.arm('freeze');
+  const [freeze] = draft.at(parseSq('a6'), parseSq('a6'));
+  expect(sentence(game.pos, freeze)).toBe(`You use Freeze. The ${name} on a6 cannot act on its next turn.`);
+});
+
 it('names a power use and its active effect with the turn that ends it', () => {
   const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Frost', power: 'Freeze' }, null] });
   game.load(game.context.fromFen('7k/7p/n7/8/8/8/7P/K7 w - - 0 1'));
