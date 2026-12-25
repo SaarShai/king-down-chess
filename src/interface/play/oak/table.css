@@ -123,7 +123,7 @@
 
     /* The result and a choice take the whole wood. */
     &:is([data-state=choice], [data-reading=result], [data-words=whole]) { & > .play-own > *, & > .play-turn * { visibility: hidden; } }
-    &[data-words=whole] > .match-scroll { visibility: hidden; }
+    &[data-words=whole] { & > .match-scroll { visibility: hidden; } & > .play-reader * { justify-content: center; text-align: center; margin-inline: auto; } }
     &:is([data-state=choice], [data-reading=result], [data-words=whole]) > .play-reader:not([data-floating=true]) { left: 8px; top: calc(var(--wood) + 14px); width: auto; right: 8px; bottom: 8px; height: auto; }
     &[data-reading=result] > .play-reader:not([data-floating=true]) { top: calc(var(--wood) + 8px); overflow: hidden; & .play-detail { height: 100%; overflow: hidden; } }
     @media (min-width: 576px) { &[data-layout=portrait] .play-result { width: 100%; max-width: 480px; margin-inline: auto; &[data-fit~=seal] .play-result-seal { display: none; } } }
