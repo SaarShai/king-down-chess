@@ -788,7 +788,8 @@ body[data-page=game] #app { background: var(--night); }
 .index-caption h2 { color: var(--honey); display: flex; align-items: center; gap: 7px; font: 700 1.43rem/1.16 Cinzel, serif; margin: 0; }
 .index-caption h2 svg { width: 1em; height: 1em; }
 .index-caption[data-small] { flex-direction: row; font-size: .96rem; gap: .65em; }
-.index-caption[data-small] h2 { font: 700 1.04rem/1.12 var(--font-reading); }
+/* One low line above the hand holds the words alone. Beside them the title broke into "Guid / e"; a screen reader still has it. */
+.index-caption[data-small] h2 { position: absolute; clip-path: inset(50%); }
 .index-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .index-actions .kd-button { min-width: 0; gap: .44em; border-radius: 10px; corner-shape: bevel; padding: 3px; font: 700 1.14rem/1.1 var(--font-reading); }
 .index-actions .kd-button:first-child { color: var(--parchment); background: var(--table-quiet); box-shadow: var(--table-rim); }
