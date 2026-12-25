@@ -1224,7 +1224,7 @@ function home(newArmy = false) {
   // Continue: the stored game, or the game in memory when its last write failed (decisions 3, 5 and 8).
   const saved = readStored(), memory = inMemory();
   const resume = memory ? { game, draft, level: ownLevel(), player } : saved.resume ? { ...saved.resume, level: levelOf(saved.save!.skill) } : null;
-  if (resume) level = resume.level; // the level of the next game starts at the saved game's level; it is written only when a new game starts
+  if (resume && enteringHome) level = resume.level; // the level of the next game starts at the saved game's level; it is written only when a new game starts. A refresh keeps the level that the player has just chosen
   next = firstArmy(newArmy ? createDraft(accepted()) : changeDraft(next, accepted()), !resume && taughtArmy(saved));
   const copy = saved.kind === 'kept' ? keepCopy(saved.raw) : null;
   const status = memory ? `${text.cannotSave} Keep this tab open.`
@@ -1251,6 +1251,8 @@ function home(newArmy = false) {
     onContinue: source => resumeGame(source, memory),
     onChange: source => openNewGame(source, { opponent: 'computer' }),
     onNewGame: source => openNewGame(source, { opponent: 'computer' }),
+    // Home holds the choices of the next match and hands each change back.
+    onSetup: draft => { next = draft; beforeTry = null; ({ setup, level, sideChoice, options } = draft); store(GAME_KEY, setup); store(OPTIONS_KEY, JSON.stringify(options)); },
     onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup }),
     onSeal: openSeal,
     onGuide: () => shell.settled(() => shell.go({ place: 'guide' })),
@@ -1284,7 +1286,11 @@ function quickBot(source: HTMLButtonElement, fromLearn = false) {
   shell.settled(() => {
     if (shell.route.place !== 'play' || !source.isConnected || starting || document.querySelector('dialog[open]')) return;
     // Never replace a save or discard a setup restored from sign-in in a shortcut.
-    if (replacement() || sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
+    if (sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
+    if (replacement()) {
+      const ask = confirmDialog({ title: text.newTitle, consequence: `Your saved game against ${savedRival()} ends.`, action: 'Start a new game', cancel: text.keepGame, fallback: source, onConfirm: () => { next = quickDraft(next); void start(undefined, source, next, { quick: true }); } });
+      ask.element.addEventListener('close', () => ask.element.remove()); root.append(ask.element); ask.open(source); return;
+    }
     const opens = playOpens(!fromLearn && newcomer(readStored()), openingAtPlay());
     if (typeof opens === 'number') { setButtonState(source, { busy: true }); void openSeal(opens, 'play'); return; }
     if (opens === 'battle') { startBattle(source); return; }
