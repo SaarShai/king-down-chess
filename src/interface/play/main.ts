@@ -3862,6 +3862,7 @@ function placeWords() {
   const alone = !detail.querySelector('.play-narr-copy > :not(.play-headline), .online-status, .play-b');
   const opens = !hand() && form !== 'wide' && !game.history.length && inspected == null && !shown && !!detail.querySelector('.play-goal');
   // Home has the place of Undo while the other player thinks: one line stands beside it, more words stand over the scroll.
+  // "Next game" takes the place of that line; his time still runs beside his name.
   const waiting = screen.hasAttribute('data-watching') && !scroll.looking && !ended;
   const net = onlineActive && !ended && !arrangement ? people?.controller?.state() ?? onlineState : undefined;
   // Accept, Decline, Claim and Check again need more height than one line, and a waiting move must not hide a draw offer or a lost line.

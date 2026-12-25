@@ -15,6 +15,7 @@ import { checkLines, cardCondition, cardLine, readingText, text } from './texts'
 import { newsLine } from './rival/draft';
 import { ObsoleteAction } from '../people/server';
 
+import { personTurn } from '../people/host/games';
 const file = new URL('./main.ts', import.meta.url);
 const source = readFileSync(file, 'utf8');
 const declarations = parseSync(file.pathname, source).program.body;
