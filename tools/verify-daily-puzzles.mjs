@@ -556,7 +556,7 @@ try {
     await page.locator('.kd-daily-start').waitFor();
     await noFaults(page, 'the Start folio at 390');
     assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Start', 'the focus is on Start');
-    assert.match(await page.locator('.kd-daily-start').innerText(), /A wrong move costs a heart\. You can keep trying at zero hearts\./);
+    assert.match(await page.locator('.kd-daily-start').innerText(), /A wrong move costs a heart\. No hearts left\? You can still try\./);
     await shot(page, 'review-01-daily-set1-folio-390.png');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await puzzleOn(page, 0);

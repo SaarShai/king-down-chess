@@ -54,7 +54,7 @@ describe('the screens', () => {
     expect(fresh).toMatchObject({ heading: 'Daily Puzzles', tag: 'Set 1', action: 'Start' });
     expect(fresh.stops.map(stop => stop.seal)).toEqual(['Seal I · Warm-up', 'Seal II · Tactic', 'Seal III · Crown']);
     expect(fresh.stops).toHaveLength(3);
-    expect(fresh.guidance).toMatch(/^A wrong move costs a heart.*keep trying at zero hearts/);
+    expect(fresh.guidance).toMatch(/^A wrong move costs a heart.*No hearts left\? You can still try/);
     const later = puzzleStartView({ state: recordSolve(firstState(), day), puzzles: setPuzzles(1) });
     expect(later.action).toBe('Continue · Puzzle 2');
     expect(later.guidance).toBe(fresh.guidance);
