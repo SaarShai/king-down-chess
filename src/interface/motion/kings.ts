@@ -18,7 +18,7 @@ export function facePath(dx: number, dy: number): Pose[] {
   const HOP = [4, 6], FLY = 7, top = dy - HOP.at(-1)!;
   return [...HOP.map(up => ({ x: dx, y: dy - up })), ...Array.from({ length: FLY }, (_, i) => {
     const k = (i + 1) / FLY, left = 1 - k ** 1.25;
-    return { x: Math.round(dx * left) + 0, y: i === FLY - 1 ? 0 : Math.round(top * left - 10 * Math.sin(Math.PI * k)) };
+    return i === FLY - 1 ? { x: 0, y: 0 } : { x: Math.round(dx * left), y: Math.round(top * left - 10 * Math.sin(Math.PI * k)) };
   })];
 }
 /** Behind the king it falls out of sight. */
