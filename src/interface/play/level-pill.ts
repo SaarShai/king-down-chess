@@ -14,7 +14,9 @@ export function levelPill(value: Level, describe: (value: Level) => string, onCh
   const controls = [...track.querySelectorAll<HTMLButtonElement>('button')];
   const thumb = document.createElement('span'); thumb.className = 'level-thumb'; thumb.setAttribute('aria-hidden', 'true');
   const line = document.createElement('p'); line.className = 'level-line'; line.setAttribute('aria-live', 'polite');
-  track.prepend(thumb); pill.append(line);
+  // The longest line has its room at once: at large text it takes two lines, and a choice must not move the rest.
+  const room = document.createElement('div'); room.className = 'level-room'; room.dataset.longest = LEVELS.map(describe).reduce((a, b) => b.length > a.length ? b : a); room.append(line);
+  track.prepend(thumb); pill.append(room);
 
   let current = LEVELS.indexOf(value), glide: Effect | undefined, note: Effect | undefined;
   // `left`/`width`: the track box, read once on pointerdown. `last`: the latest sample, for the release velocity.
