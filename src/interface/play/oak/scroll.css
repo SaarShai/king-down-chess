@@ -53,7 +53,7 @@
 .scroll-move:has(+ .scroll-replay:not([hidden])) { padding-inline-end: 48px; }
 :is(.scroll-move, .scroll-toggle, .scroll-replay):focus-visible { outline: 2px solid #7c1a0d; outline-offset: -3px; }
 .foe-scroll:focus-visible { outline: 3px solid #fff2d8; outline-offset: 3px; }
-.match-scroll[data-open] { & .scroll-log { visibility: visible; } & :is(.scroll-head, .scroll-toggle) { display: none; } }
+.match-scroll[data-open] { & .scroll-log { visibility: inherit; } & :is(.scroll-head, .scroll-toggle) { display: none; } }
 /* Your king is seen whole or not at all: where the open list (its height is --high above) leaves only the tips of his crown, he waits behind it. */
 .play-game[data-scroll-open]:is([data-layout=portrait], [data-form=compact]) > .play-own > .own-bust {
   --rods: 20px; --row: max(var(--t-row), min(44px, (var(--t-open) - var(--rods)) / 3)); --high: calc(round(down, var(--t-open) - var(--rods) + 1px, var(--row)) + var(--rods));
@@ -62,13 +62,15 @@
 .play-game[data-scroll-open][data-form=compact] > .play-own > .own-bust { --rods: 12px; }
 /* Other words lie on your scroll (oak/say.css): a press on them still opens the moves, the small arrow waits.
    Words with a film sign speak about one thing: there the whole paper is that sign. */
-:root:not(#_#_#_#_#_#_) .play-game[data-says=words] > .match-scroll:not([data-open]) > .scroll-toggle { visibility: visible; &::before { visibility: hidden; } }
+:root:not(#_#_#_#_#_#_) .play-game[data-says=words] > .match-scroll:not([data-open]) > .scroll-toggle { visibility: inherit; &::before { visibility: hidden; } }
 :root:not(#_#_#_#_#_#_) .play-game[data-says=words] > .play-reader .play-clip::after { inset: -13px -12px calc(37px - var(--t-log-h)) calc(36px - var(--t-log-w)); }
+/* `inherit`, never `visible`: the match waits hidden behind Home while it loads, and a visible part would show through. */
 /* Against a person: your time alone is no sentence (data-time, main.ts). Your last move stays, and the time stands at the end of its line. */
 :root:not(#_#_#_#_#_#_) .play-game[data-time] > .play-reader .turn-clock { display: grid; column-gap: 6px; }
 :root:not(#_#_#_#_#_#_) .play-game[data-time][data-says=words] > .play-reader:has(.play-clip) .turn-clock { margin-inline-end: 30px; } /* the film sign has the corner */
 :root:not(#_#_#_#_#_#_) .play-game[data-time][data-says=scroll]:not([data-scroll-open], [data-looking]) {
-  & > .play-reader .turn-clock { visibility: visible; position: absolute; top: 50%; right: 36px; translate: 0 -50%; margin: 0; }
+  & > .play-reader { visibility: inherit; & > :not(.play-detail) { visibility: hidden; } }
+  & > .play-reader .turn-clock { position: absolute; top: 50%; right: 36px; translate: 0 -50%; margin: 0; }
   & > .match-scroll .scroll-mine { padding-inline-end: 148px; }
   &[data-form=compact] > .match-scroll .scroll-mine { padding-inline-end: 116px; & > img { display: none; } }
 }
@@ -104,7 +106,7 @@
 /* The past has no colour: a grey glass lies over the board and the sky (a blend, because Safari's engine draws no backdrop filter here). Holes in it (main.ts) leave the move in colour. */
 .past-veil { position: absolute; inset: 0; bottom: auto; height: var(--t-top); z-index: 1; pointer-events: none; opacity: 0; visibility: hidden; background: #857d74; mix-blend-mode: color; transition: opacity .2s, visibility .2s; }
 .past-shade { background: #14100ccc; mix-blend-mode: normal; }
-.play-game[data-looking] { & .past-veil { opacity: 1; visibility: visible; } & .past-shade { opacity: .28; } & .turn-guides { visibility: hidden; } }
+.play-game[data-looking] { & .past-veil { opacity: 1; visibility: inherit; } & .past-shade { opacity: .28; } & .turn-guides { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .match-scroll, .past-veil { transition: none; } }
 :root[data-motion=reduce] :is(.match-scroll, .past-veil) { transition: none; }
 /* Forced colours keep the plain table, which has no place for the scrolls and your king (main.ts leaves the scrolls out). */

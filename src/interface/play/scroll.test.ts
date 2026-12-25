@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { matchScroll, type ScrollTurn } from './scroll';
 
@@ -256,4 +257,8 @@ it('brings the match back at once when a reply is about to play, and says nothin
   expect(m.host.home).toHaveBeenCalledOnce(); expect(m.host.changed).not.toHaveBeenCalled();
   m.play(false);
   expect([m.scroll.open, m.marked()]).toEqual([false, '5']);
+});
+it('never shows through Home while the match loads behind it', () => {
+  // The match waits with visibility: hidden (main.ts). A part that says "visible" would show; "inherit" waits with it.
+  expect(readFileSync(new URL('./oak/scroll.css', import.meta.url), 'utf8')).not.toMatch(/visibility:\s*visible/);
 });
