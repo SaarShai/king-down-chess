@@ -7,7 +7,7 @@ import { hasPowerReply, replyEffect } from './reply-effect';
 
 const examples = {
   Freeze: ['!F:a1', 'Freeze: your Rook on a1 cannot move this turn.'],
-  IceWall: ['!W:d5', 'Ice Wall protects the Pawn on d5 from capture this turn.'],
+  IceWall: ['!W:d5', 'Ice Wall: you cannot capture the Pawn on d5 now.'],
   Strike: ['Nf5-g5!', 'Strike: the Knight moved like a Queen to g5.'],
   Haste: ['d5-d4!H', 'Haste: the Pawn moved to d4.'],
   Flight: ['d5~a5', 'Flight: the Pawn flew from d5 to a5.'],
@@ -47,7 +47,7 @@ it.each(Object.keys(examples) as ReleasedCardId[])('describes a legal %s move', 
 
 it('uses the real second action and follows a protected piece', () => {
   for (const [id, second, words] of [
-    ['IceWall', 'd5-d4', 'Ice Wall protects the Pawn on d4 from capture this turn.'],
+    ['IceWall', 'd5-d4', 'Ice Wall: you cannot capture the Pawn on d4 now.'],
     ['Rally', 'g7-g6', 'Rally moved the Pawn to d4 and the Pawn to g6.'],
     ['Haste', 'd4-d3', 'Haste: the Pawn moved to d4, then to d3.'],
   ] as const) {

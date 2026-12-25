@@ -3,6 +3,7 @@ import { RELEASED_CARDS } from '../../../content/cards';
 import { CAMPAIGN } from '../../../puzzles/campaign';
 import { judgeTurn, puzzleGame } from '../../../puzzles/play';
 import { wrongReason } from '../../daily-puzzles/missed-mate';
+import { hold } from '../../daily-puzzles/spring';
 import { ownerWords } from '../../gauntlet/view-types';
 import { onDrama } from '../drama';
 import { cardPicture } from '../card-picture';
@@ -41,12 +42,10 @@ interface Host {
 
 /** The offer already dealt the cards. Both players get this hand, even when it has no Hop. */
 function deal(hand: Host['hand']) {
-  const row = document.createElement('div'), title = document.createElement('strong');
+  const row = document.createElement('div');
   row.className = 'first-chain hop-hand';
-  title.textContent = 'Your next hand';
   row.setAttribute('role', 'group');
   row.setAttribute('aria-label', 'Both players get these cards');
-  row.append(title);
   for (const id of hand) {
     const card = RELEASED_CARDS.find(c => c.id === id)!;
     const slot = document.createElement('div'), img = document.createElement('img'), name = document.createElement('b');
@@ -64,10 +63,9 @@ export function mountHop(host: Host) {
   const boss = { title: puzzle.title, portrait: pieceArt('queen-w'), tier: 'Practice' };
   let screen: HTMLElement | null = null, closed = false, won = false;
   let detach: (() => void) | undefined;
-  let error = '';
   const playBot = () => { if (!closed) host.bot(); };
   const skip = action('Skip', playBot);
-  skip.className = 'first-home';
+  skip.className = 'battle-skip'; // the place that the short battle gives it
   skip.append(mark('next'));
   skip.setAttribute('aria-label', 'Skip to Bot game');
   const off = onDrama('matchStart', ({ mode }) => {
@@ -79,20 +77,20 @@ export function mountHop(host: Host) {
     detach = showHops(screen, routes);
   });
   async function open(miss = '') {
-    error = miss;
-    const prompt = miss || puzzle.prompt;
-    await host.play({ game, boss, prompt }, true);
+    await host.play({ game, boss, prompt: puzzle.prompt }, true);
     if (closed || won || !screen) return;
     screen.querySelector<HTMLElement>('.play-own .play-card')?.focus({ preventScroll: true });
-    host.announce(prompt);
+    if (miss) hold({ screen }, miss);
+    host.announce(miss || puzzle.prompt);
   }
   return {
     fromResult: true,
     menuHome: true,
     sealCursor: routes[0].from,
     open, moved() {}, ended() {},
+    task: () => won ? { goal: 'Checkmate', line: 'Your next hand' } : undefined,
     sealLine(turn: { length: number }, square: number | null): [string, string] | undefined {
-      if (!turn.length && square == null && !error) return ['Play Hop to checkmate in one.', puzzle.prompt.replace(/^Mate in 1\. /, '')];
+      if (!turn.length && square == null) return ['Play Hop.', 'Your Queen jumps one piece.'];
     },
     turnDone(played: Game) {
       if (closed || played !== game) return false;
@@ -111,6 +109,7 @@ export function mountHop(host: Host) {
       screen.append(hand, actions);
       // The crown consumes taps on the film. Keep the explicit skip above it and
       // let a tap anywhere else reveal the hand without starting a new game.
+      skip.className = 'first-home';
       screen.append(skip);
       screen.addEventListener('click', e => {
         if (skip.contains(e.target as Node)) { e.stopImmediatePropagation(); playBot(); }

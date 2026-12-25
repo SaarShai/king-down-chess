@@ -39,7 +39,7 @@ export function replyEffect(rules: GameRules, steps: readonly Step[]): string {
       if (sq < 0) return `${title} marked the ${piece} on ${end}, which then left the board.`;
       const what = follow?.from === to && follow.promo ? pieces[follow.promo].name : piece;
       return move.power === 'freeze' ? `${title}: your ${what} on ${sqName(sq)} cannot move this turn.`
-        : `${title} protects the ${what} on ${sqName(sq)} from capture this turn.`;
+        : `${title}: you cannot capture the ${what} on ${sqName(sq)} now.`;
     }
     case 'firewall': return `${title} prevents you from capturing this turn.`;
     case 'strike': return `${title}: the ${piece} moved like a Queen to ${end}.`;

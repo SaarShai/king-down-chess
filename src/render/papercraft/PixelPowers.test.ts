@@ -293,6 +293,23 @@ describe('PixelPowers', () => {
     expect(count('pawn')).toBeGreaterThan(count());
   });
 
+  it('leaves the light of a king behind when a sheltered piece walks away', () => {
+    const o = open('Freeze'), walk = o.rules.legalMoves(o.before).find(m => !m.power && m.from !== m.to)!, shot = { ...walk, to: walk.from };
+    const mark = { key: 'm', kind: 'mercy' as const, sq: walk.from, owner: 0, code: o.before.board[walk.from], turns: 0 };
+    o.powers.states([mark], false); o.powers.paint();
+    const lit = o.count();
+    expect(lit).toBeGreaterThan(0);
+    o.powers.begin(o.before, shot, 1); // who shoots does not leave
+    for (let t = 0; t < 600; t += 20) o.tick(20);
+    expect(o.count()).toBe(lit);
+    expect(o.powers.begin(o.before, walk, 1)).toBeUndefined();
+    for (let t = 0; t < 600; t += 20) o.tick(20);
+    expect(o.count()).toBe(0);
+    expect(o.powers.states([{ ...mark }], false)).toEqual([]);
+    o.powers.paint();
+    expect(o.count()).toBe(lit);
+  });
+
   it('names only cells that the atlas has', () => {
     expect(Object.keys(SCENES).length).toBeGreaterThan(18);
     for (const name of ['light-pool', 'dark-pool', 'teal-pool', 'freeze-ring']) for (let i = 0; i < 6; i++) expect(cells).toHaveProperty(`fx-${name}-${i}`);

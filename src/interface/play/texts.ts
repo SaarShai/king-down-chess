@@ -186,8 +186,8 @@ export function sentence(before: Position, move: Move, computer = false, card = 
     switch (move.power) {
       // A Paladin and a Guard never give check, so the line does not say that a frozen one can.
       case 'freeze': return `${who}. ${computer ? 'Your' : 'The'} ${at(move.from)} cannot act on ${computer ? 'your' : 'its'} next turn${[L, G].includes(typeOf(before.board[move.from])) ? '' : '; it still checks'}.`;
-      case 'ward': return `${who}. ${computer ? "The rival's" : 'Your'} ${at(move.from)} cannot be captured on ${computer ? 'your' : 'the rival’s'} next turn.`;
-      case 'firewall': return `${who}. ${computer ? "The rival's" : 'Your'} pieces cannot be captured on ${computer ? 'your' : 'the rival’s'} next turn.`;
+      case 'ward': return `${who}. ${computer ? `You cannot capture the ${at(move.from)} next turn` : `Your ${at(move.from)} cannot be captured on the rival’s next turn`}.`;
+      case 'firewall': return `${who}. ${computer ? 'You cannot capture any piece next turn' : 'Your pieces cannot be captured on the rival’s next turn'}.`;
       case 'quake': case 'quakeb': return `${who} on ${sqName(move.from)}. ${(move.pushes ?? []).map(p => `The ${at(p.from)} moves to ${sqName(p.to)}`).join('; ')}.`;
       case 'sacrifice': return `${who}. ${computer ? "The rival's" : 'Your'} Pawn on ${sqName(move.from)} leaves and ${own} lost ${pieces[move.promo!].name} returns on ${sqName(move.to)}.`;
       case 'salvation': return `${who}. ${computer ? "The rival's" : 'Your'} lost ${pieces[move.drop!].name} returns on ${sqName(move.to)}.`;
