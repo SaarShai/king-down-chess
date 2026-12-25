@@ -111,7 +111,7 @@ function memoryStore() {
     async lockAccounts() {}, async friendTry() {}, async codeTry() {}, async toolTry() {},
     async now() { return new Date(); },
     async inviteExpired(_c: unknown, token: string) { const i = [...invites.values()].find(x => x.token_hash === token); return !i || i.expires_at.getTime() <= Date.now(); },
-    async mayJoin() { return true; }, async unblocked() { return true; }, async pairCount() { return 0; }, async pendingCount() { return 0; }, async canSwitch() { return false; },
+    async mayJoin() { return true; }, async unblocked() { return true; }, async pairCount() { return 0; }, async pendingCount() { return 0; }, async namedCounts() { return { open: 0, day: 0, declined: 0, closed: 0 }; }, async startedToday() { return 0; }, async waitingRandom() { return false; }, async canSwitch() { return false; },
     async avatar() { return null; },
     async addInvite(c: Client, row: Omit<Invite, 'state' | 'expires_at'> & { expires_at: Date | string }) {
       c.changes.push(() => invites.set(row.token_hash, { ...row, expires_at: new Date(row.expires_at), state: 'open' }));

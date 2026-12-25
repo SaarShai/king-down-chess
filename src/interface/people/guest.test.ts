@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { challengeOffered, claimLine, guestRecovery, safetyShown, closedKeepLines, closeKeepLine, guestOffer, inTime, KEEP_CLOSED_STORE, keepLineShown, personCardPlates } from './guest';
+import { challengeOffered, claimLine, guestRecovery, safetyShown, safetyTarget, closedKeepLines, closeKeepLine, guestOffer, inTime, KEEP_CLOSED_STORE, keepLineShown, personCardPlates } from './guest';
 import { guestText } from './screens/copy';
 import { INVITE_NOTICES } from '../../match/invite-notices';
 import { memoryStorage } from './fake-server';
@@ -88,11 +88,12 @@ it('the sign-in state of a game page: the lost seat and the guest game only for 
   expect(guestRecovery({ ...base, signedIn: true, lost: true })).toBe('main');
 });
 
-it('Player options (report, block) show only when both sides are accounts: a guest has no safety route', () => {
+it('Player options show to an account in a game with a person; a guest opponent can be reported and not blocked', () => {
   const view = (opponent: Partial<NonNullable<View['opponent']>> | null, kind: View['kind'] = 'friend') =>
     ({ kind, opponent: opponent && { handle: 'jo-m', icon: null, avatar: null, computer: false, deleted: false, last_seen_ms: null, ...opponent } }) as View;
   expect(safetyShown(view({}), false)).toBe(true);
-  expect(safetyShown(view({ guest: true }), false)).toBe(false);
+  expect(safetyShown(view({ guest: true }), false)).toBe(true);
+  expect([safetyTarget(view({})), safetyTarget(view({ guest: true }))]).toEqual([{ game_id: undefined }, { game_id: undefined, guest: true }]);
   expect(safetyShown(view({}), true)).toBe(false);
   expect(safetyShown(view({ computer: true }), false)).toBe(false);
   expect(safetyShown(view({ deleted: true }), false)).toBe(false);

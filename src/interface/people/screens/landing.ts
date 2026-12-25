@@ -13,7 +13,7 @@ import { copyText } from '../../../clipboard';
 import { button, setButtonState } from '../../ui/kit.js';
 import { guestText, landingText, personText } from './copy';
 import { guestOffer, inTime, SWITCH_GRACE_MS } from '../guest';
-import { limitCount, serviceLine } from './problems';
+import { inviteProblem, limitCount, longLimit, serviceLine } from './problems';
 import { ObsoleteAction, faultOf, inviteKey, type Fault, type InviteKey } from '../server';
 import { node, peopleSheet, picture, say, statusLine } from './sheet';
 import { shareWay } from './person';
@@ -115,7 +115,7 @@ export function landingPage(host: LandingHost, fragment: string) {
       const id = host.me() && host.resumeGame ? await host.guest?.resume?.(key) : undefined;
       if (id) { if (element.isConnected) host.resumeGame!(id); return; }
       await offered();
-      const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault);
+      const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault) ?? longLimit(fault);
       if (line && fault.kind !== 'auth') { render(landingState(key, null, undefined, known), true); say(status, line); return; }
       render(landingState(key, host.me()?.handle ?? null, fault, known));
     }
@@ -131,7 +131,7 @@ export function landingPage(host: LandingHost, fragment: string) {
     try { await host.join(key); }
     catch (error) {
       if (error instanceof ObsoleteAction) return;
-      const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault);
+      const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault) ?? longLimit(fault);
       if (fault.code === 'HANDLE_NEEDED') name(control);
       else if (fault.kind === 'auth') signIn(control);
       else if (line || fault.code === 'RATE_LIMITED') say(status, line ?? personText.tooMany);
@@ -145,7 +145,7 @@ export function landingPage(host: LandingHost, fragment: string) {
     try { await host.guest.join(key); }
     catch (error) {
       if (error instanceof ObsoleteAction) return;
-      const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault);
+      const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault) ?? longLimit(fault);
       if (fault.code === 'GUEST_OFF') { offer = false; render(landingState(key, null, undefined, known)); say(status, guestText.accountNeeded); }
       else if (fault.code === 'GUEST_GAME_LIMIT') say(status, guestText.gameLimit);
       else if (line || fault.code === 'RATE_LIMITED') say(status, line ?? personText.tooMany);
@@ -164,7 +164,7 @@ export function landingPage(host: LandingHost, fragment: string) {
   const inviteBack = async (control: HTMLButtonElement, handle: string) => {
     setButtonState(control, { busy: true }); say(status);
     try { await host.inviteBack(handle, known?.options ?? null); host.toast(landingText.inviteSent(handle)); host.toPlay(); }
-    catch (error) { if (error instanceof ObsoleteAction) return; setButtonState(control, {}); const fault = faultOf(error, host.online?.() ?? navigator.onLine); say(status, serviceLine(fault) ?? (fault.code === 'RATE_LIMITED' ? personText.tooMany : fault.code === 'FRIEND_GAME_LIMIT' ? personText.gameLimit(limitCount(fault), handle) : fault.code === 'FRIEND_INVITE_LIMIT' ? personText.inviteLimit(handle) : personText.closed(handle))); }
+    catch (error) { if (error instanceof ObsoleteAction) return; setButtonState(control, {}); say(status, inviteProblem(error, handle, host.online?.() ?? navigator.onLine)); }
   };
 
   function render(state: Landing, retry = false) {

@@ -61,11 +61,12 @@ export function blockPlayer(api: Pick<SafetyClient, 'block' | 'relate' | 'onAcco
 }
 
 export function playerSafety(
-  api: Pick<SafetyClient, 'report' | 'block' | 'relate' | 'onAccountChange'>, target: Target, changed: () => void,
+  api: Pick<SafetyClient, 'report' | 'block' | 'relate' | 'onAccountChange'>, { guest, ...target }: Target & { guest?: true }, changed: () => void,
   beforeOpen: (open: () => void) => void = open => open(), returnTo?: HTMLElement,
   openSheet: (open: (onClose?: () => void) => PeopleSheet) => void = open => { open(); },
 ) {
   const report: HTMLButtonElement = button('Report player', { onPress: () => beforeOpen(() => openSheet(onClose => reportPlayer(api, target, returnTo ?? report, onClose))) });
+  if (guest) return [report]; // no account to block
   const known = 'handle' in target ? null : target;
   let blocked: boolean | null = false; // null: the read failed, so the state is not known
   const block: HTMLButtonElement = button('Block player', { onPress: () => blocked === null ? read() : blocked ? void unblock() : beforeOpen(() => openSheet(onClose => blockPlayer(api, target, returnTo ?? block, changed, onClose))) });

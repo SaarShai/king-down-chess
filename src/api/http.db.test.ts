@@ -71,7 +71,7 @@ const plain = (view: View) => view.legal.find(lan => !lan.includes('!'))!;
 suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () => {
  let own: URL, admin: pg.Pool, runtime: pg.Pool, runtimeUrl: URL, server: Server, address: string, sign: (sub: string) => Promise<string>;
  let api: ReturnType<typeof createApiHandler>, options: ApiOptions;
- const role = `api_test_${randomUUID().replaceAll('-', '')}`, users: string[] = [], tag = randomUUID().slice(0, 6);
+ const role = `api_test_${randomUUID().replaceAll('-', '')}`, users: string[] = [], tag = randomUUID().replace(/\d/g, d => 'ghijkmnopq'[+d]).slice(0, 6);
  const rows = async (sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows;
  const locked = (sql: string) => withRoleLock(own.href, () => admin.query(sql));
  /** A website identity: a signed-in user with a handle, and the client the website would use. */
@@ -361,7 +361,7 @@ suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () 
    // These reads use only SELECT and these built-in expressions. A helper call needs a review.
    // kingdown_jobs.user_avatar (migration 0025) is a reviewed read-only helper: stable, it returns one picture address.
    // to_jsonb reads the guest_id column (0028) also on a database without it; it is a built-in with no side effect.
-   const expressions = new Set(['extract', 'statement_timestamp', 'coalesce', 'exists', 'select', 'not', 'and', 'or', 'in', 'kingdown_jobs.user_avatar', 'to_jsonb']);
+   const expressions = new Set(['extract', 'statement_timestamp', 'coalesce', 'exists', 'select', 'not', 'and', 'or', 'in', 'else', 'kingdown_jobs.user_avatar', 'to_jsonb']);
    for (const statement of sql) {
     const text = statement.replace(/'(?:[^']|'')*'/g, "''");
     expect(text).toMatch(/^select\s/i); expect(text).not.toMatch(/[";]|\b(insert|update|delete|merge|call|copy|create|alter|drop|truncate|set|lock|into)\b/i);

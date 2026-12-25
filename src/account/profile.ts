@@ -69,6 +69,19 @@ export function handleProblem(handle: string): string | null {
   return null;
 }
 
+/** A new name goes to other players with an invitation, so it carries no phone number, no contact and no sexual word.
+ * Only for a name that a player picks now: a name from before stays, and a search still finds it. */
+const CONTACT = /whatsapp|snapchat|telegram|onlyfans|nudes|penis|vagina|dildo|blowjob|killyourself|sexchat|sendnude/;
+const PRIVATE_PARTS = new Set(['sex', 'sexy', 'sext', 'nude', 'dick', 'cock', 'tits', 'boobs', 'horny', 'kys', 'snap', 'insta', 'discord', 'tiktok']);
+export function newHandleProblem(handle: string): string | null {
+  const problem = handleProblem(handle);
+  if (problem) return problem;
+  if (handle.replace(/\D/g, '').length > 4) return 'Use at most 4 digits.';
+  if (/(?<!\d)20(0[5-9]|1\d|2[0-4])(?!\d)/.test(handle)) return 'Do not use a year of birth.'; // a name does not tell an age
+  const plain = handle.replace(/[-_]/g, '').replace(/[013457]/g, c => LEET[c]);
+  return CONTACT.test(plain) || handle.split(/[-_]/).some(part => PRIVATE_PARTS.has(part.replace(/[013457]/g, c => LEET[c]))) ? 'This handle is not available.' : null;
+}
+
 /** A player's own dated moderation or appeal notice; no report evidence or other account IDs. */
 export type AccountNotice = { id: string; created_at: string; action_id: number } & (
   { kind: 'moderation'; action: 'warning' | 'rename' | 'hide' | 'suspension'; text: string; ends_at: string | null }

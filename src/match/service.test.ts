@@ -145,7 +145,7 @@ describe('game service failure boundaries', () => {
   ['options with no cards and no powers', {kind:'solo',options:DEFAULT_OPTIONS}, null],
  ])('records the balanced readings for %s as the worker plays it (decision 188)', async (_name, input, readings) => {
   const games: { readings: string | null }[] = [], insert = vi.fn(async (game: { readings: string | null }) => { games.push(game); throw new Error('stop'); });
-  const writer = new GameService({transaction:(write: (client: object) => unknown) => write({}),lockAccounts:vi.fn(),insert,pool:{}} as unknown as PostgresMatchStore);
+  const writer = new GameService({transaction:(write: (client: object) => unknown) => write({}),lockAccounts:vi.fn(),startedToday:async () => 0,insert,pool:{}} as unknown as PostgresMatchStore);
   vi.mocked(createMatch).mockResolvedValue({close,exportSave:async () => JSON.stringify({engine:'sha256:'+'a'.repeat(64)})} as unknown as LocalMatch);
   await expect(writer.create(actor,input)).rejects.toThrow('stop');
   expect(games[0].readings).toBe(readings);
@@ -196,8 +196,8 @@ describe('game service failure boundaries', () => {
    queries.push({ sql, params });
    if (sql.includes('from public.game_players me')) return { rows: [{ game_id: id, rating_policy: 'casual', kind: 'friend', speed: 'daily', status: 'playing', seat: 0, action: 'ready', turn: 0, revision: 1, deadline_at: null, updated_at: new Date(0), options: DEFAULT_OPTIONS, level: 'club', created_at: new Date(0), move: 1, invite_id: null, open_until: null, op_user: peer, op_computer: false, op_seen: null, op_handle: 'dana', op_icon: 'frost', op_avatar: pic }] };
    if (sql.includes('from public.game_invites i join public.games')) return { rows: [{ invite_id: 'a'.repeat(64), game_id: id, revision: 0, recipient_id: peer, direction: 'outgoing', state: 'open', expires_at: new Date(1000), options: DEFAULT_OPTIONS, user_id: peer, player_id: peer, handle: 'dana', icon: 'frost', avatar: pic, cursor_at: '2026-11-14T00:00:00.000000Z' }] };
-   if (sql.includes('kingdown_jobs.user_avatar($1, $2) as avatar')) return { rows: [{ unblocked: true, presets: true, online: false, avatar: pic }] };
-   if (sql.includes('kingdown_jobs.user_avatar($1,$2) as url')) return { rows: [{ url: pic }] };
+   if (sql.includes('then kingdown_jobs.user_avatar($1,$2) end as avatar')) return { rows: [{ unblocked: true, presets: true, online: false, avatar: pic }] };
+   if (sql.includes('then kingdown_jobs.user_avatar($1::uuid,$2::uuid) end as url')) return { rows: [{ url: pic }] };
    if (sql.includes('expires_at<=statement_timestamp() as expired')) return { rows: [{ expired: false }] };
    if (sql.includes('from public.game_invites where token_hash=$1')) return { rows: [{ token_hash: 'b'.repeat(64), game_id: id, seat: 0, created_by: peer, recipient_id: actor, state: 'open', expires_at: new Date(Date.now() + 60_000) }] };
    if (sql.includes('select exists(select from public.profiles')) return { rows: [{ allowed: true }] };

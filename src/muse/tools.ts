@@ -39,7 +39,7 @@ const NEXT_CHOICES = 6;
 /** Fixed sentences for service refusals; the service text never reaches the model. INVALID_MOVE and INVALID_INPUT are the plugin's words. */
 export const REFUSED: Partial<Record<ErrorCode, string>> = {
   STALE_REVISION: 'The game changed. Read the game again, then move.', INVALID_MOVE: 'This move is not available. Choose another move.',
-  WRONG_TURN: 'It is not your turn.', MATCH_TERMINAL: 'This game is over.', RATE_LIMITED: 'Too many requests. Wait one minute, then try again.',
+  WRONG_TURN: 'It is not your turn.', MATCH_TERMINAL: 'This game is over.', RATE_LIMITED: 'Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day.',
   UNAVAILABLE: 'The game server is busy. Try again.', NOT_FOUND: 'There is no game with this ID.', FORBIDDEN: 'You do not have a seat in this game.',
   INVALID_INPUT: 'Invalid input: check the tool fields.', COMMAND_CONFLICT: 'This request ID belongs to another request. Use a new request ID.',
   NOT_ALLOWED: 'The game does not allow this now.', MATCH_LIMIT: 'This game reached its length limit.', MATCH_INCOMPATIBLE: 'This game uses an older version. Play it on the website.',

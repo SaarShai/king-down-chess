@@ -66,8 +66,10 @@ export function guestRecovery({ auth, signedIn, guestGame, lost, holds }: { auth
   if (!signedIn) return lost ? 'seat-lost' : guestGame ? 'guest-auth' : 'main';
   return !guestGame ? 'main' : holds ? 'guest-auth' : 'reopen';
 }
-/** Player options (report, block): only when both sides are accounts. The server has no report or block for a guest seat. */
-export const safetyShown = (view: View, guestViewer: boolean) => humanOpponent(view) && !view.opponent?.guest && !guestViewer;
+/** Player options: an account can report each person, and block one with an account. A guest viewer has no account to report with (Support takes an email). */
+export const safetyShown = (view: View, guestViewer: boolean) => humanOpponent(view) && !guestViewer;
+/** What the options name: the game, and that its other player is a guest, whom nobody can block. */
+export const safetyTarget = (view: View) => ({ game_id: view.game_id, ...(view.opponent?.guest && { guest: true as const }) });
 /** "Challenge a friend" shows on the website, in a person game, when guests can join (or the viewer is a guest). Else main's "New game". */
 export function challengeOffered({ app, kind, guest, join }: { app: boolean; kind: View['kind'] | undefined; guest: boolean; join: boolean }): boolean {
   return !app && !!kind && kind !== 'solo' && (guest || join);

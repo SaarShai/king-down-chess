@@ -569,9 +569,9 @@ suite('guest seats under attack over the website API (runtime role)', () => {
    const held = [seatKey(), seatKey(), seatKey()].map(slow);
    try {
     await vi.waitFor(() => expect(readers).toBe(3));
-    for (const route of ['POST /api/guest/join', `POST /api/games/${randomUUID()}/commands`]) {
-     expect((await call(route, { seat: seatKey(), body: {} })).status).toBe(429);
-    }
+    expect((await call('POST /api/guest/join', { seat: seatKey(), body: {} })).status).toBe(429);
+    // The door of the seats that play is another one: an unknown key is refused there before its body.
+    expect((await call(`POST /api/games/${randomUUID()}/commands`, { seat: seatKey(), body: {} })).status).toBe(401);
     expect(readers).toBe(3);
     expect(taken.filter(actor => actor.startsWith('guest:'))).toEqual([]);
     const made = await call('POST /api/games', { user: host, body: { kind: 'friend', options: CLASSIC, command_id: randomUUID() } });
@@ -585,15 +585,16 @@ suite('guest seats under attack over the website API (runtime role)', () => {
    taken.length = 0;
    expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: 'y'.repeat(43) } })).status).toBe(404);
    expect(taken).toEqual([]);
-   const open = await link();
-   expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: open.token } })).status).toBe(200);
+   const open = await link(), own = seatKey();
+   expect((await call('POST /api/guest/join', { seat: own, body: { token: open.token } })).status).toBe(200);
    expect(taken.filter(actor => actor.startsWith('guest:'))).toHaveLength(1);
    // A badly formed token stops before the switch read.
    calls.length = 0;
    const bad = await call('POST /api/guest/join', { seat: seatKey(), body: { token: 'short' } });
    expect([bad.status, bad.body.code, calls]).toEqual([400, 'INVALID_INPUT', []]);
-   // A spent join window refuses the next join before the switch read and before a write slot.
-   for (let i = 0; i < 29; i++) expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: open.token } })).status).toBe(409);
+   // A spent join window refuses the next join before the switch read and before a write slot. Only the guest who plays on
+   // the link spends it: another key on a closed link costs nothing.
+   for (let i = 0; i < 29; i++) expect((await call('POST /api/guest/join', { seat: own, body: { token: open.token } })).status).toBe(200);
    calls.length = 0; taken.length = 0;
    const shut = await call('POST /api/guest/join', { seat: seatKey(), body: { token: open.token } });
    expect([shut.status, shut.body.code, shut.headers.get('Retry-After'), calls, taken]).toEqual([429, 'RATE_LIMITED', '60', [], []]);
@@ -767,6 +768,25 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect((await call(`GET /api/games/${guest.gameId}`, { user: host })).status).toBe(200);
  });
 
+ it('counts a guest by the seat, so one address holds many players, and a busy door stops none of them', async () => {
+  const guests = [await seated(), await seated(), await seated()];
+  for (const guest of guests) for (let i = 0; i < 100; i++) expect((await call('GET /api/guest', { seat: guest.key })).status).toBe(200);
+  for (let i = 0; i < 181; i++) await call('GET /api/status?guest=1');
+  expect((await call('GET /api/status?guest=1')).status).toBe(429);
+  expect((await call('GET /api/guest', { seat: guests[0].key })).status).toBe(200);
+  // Unknown keys have a limit of their own for each address; the seats that play go on.
+  for (let i = 0; i < 181; i++) await call('GET /api/guest', { seat: seatKey() });
+  expect((await call('GET /api/guest', { seat: seatKey() })).status).toBe(429);
+  expect((await call(`GET /api/games/${guests[1].gameId}`, { seat: guests[1].key })).status).toBe(200);
+ }, 60_000);
+
+ it('refuses a closed link before the join window, and lets its own guest come back', async () => {
+  const guest = await seated();
+  for (let i = 0; i < 40; i++) expect((await call('POST /api/guest/join', { seat: seatKey(), body: { token: guest.token } })).body.code).toBe('INVITE_UNAVAILABLE');
+  expect((await call('POST /api/guest/join', { seat: guest.key, body: { token: guest.token } })).status).toBe(200);
+  await seated(); // the window is still open for a new link
+ }, 60_000);
+
  it('answers a short database fault in the switch read with a retryable 503 on each guest route and the claim, not GUEST_OFF', async () => {
   const guest = await seated(), open = await link(), keeper = await account('keeper'), logged = logs.length;
   const spy = vi.spyOn(runtime, 'query');
@@ -806,12 +826,17 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect([again.status, again.body]).toEqual([200, first.body]);
  });
 
- it('answers a block or a report of a guest opponent with NOT_FOUND and no row (spec, Rules: no Player options with a guest)', async () => {
+ it('takes a report of a guest opponent with the game and the guest name, and no block', async () => {
   const guest = await seated();
   const block = await call('POST /api/blocks', { user: host, body: { game_id: guest.gameId, blocked: true } });
   expect([block.status, block.body?.code]).toEqual([404, 'NOT_FOUND']);
   const report = await call('POST /api/reports', { user: host, body: { target: 'player', category: REPORT_CATEGORIES[0], game_id: guest.gameId } });
-  expect([report.status, report.body?.code]).toEqual([404, 'NOT_FOUND']);
+  expect(report.status).toBe(201);
+  expect(await rows('select reporter_id,reported_id,game_id,target,content from public.reports where id=$1', [report.body.id]))
+   .toEqual([{ reporter_id: host, reported_id: null, game_id: guest.gameId, target: 'player', content: expect.stringMatching(/\S/) }]);
+  // Only a preset that the guest sent can be the evidence, and only a player of the game can report.
+  expect((await call('POST /api/reports', { user: host, body: { target: 'message', preset: 'hello', category: 'harassment', game_id: guest.gameId } })).body.code).toBe('NOT_FOUND');
+  expect((await call('POST /api/reports', { user: await account('nosy'), body: { target: 'player', category: 'other', game_id: guest.gameId } })).body.code).toBe('NOT_FOUND');
   expect((await call(`GET /api/games/${guest.gameId}`, { seat: guest.key })).status).toBe(200);
  });
 

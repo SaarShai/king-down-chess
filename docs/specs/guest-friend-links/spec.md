@@ -93,16 +93,16 @@ Rules:
 - The opponent of a guest sees `opponent.guest: true`, `deleted: false` and the guest's name as `handle`.
   The account's history row (`GET /api/me/record`) carries the same `guest: true`, only on a guest row. A guest's name is
   not an account handle, so the `Play again` rows leave a guest opponent out.
-- Block and report need an account on both sides: a block or a report of a guest gets `404 NOT_FOUND`, and a guest has
-  no session for them. So no page shows `Player options` in a game with a guest seat (card, menu, waiting and ended
-  pages). An account's quiet mode hides a guest's preset messages, as an account's.
+- An account can report a guest: the report holds the game and the guest's name, and no account (`reported_id` is empty).
+  A guest cannot be blocked (`404 NOT_FOUND`), and a guest has no session for a report or a block. So a page shows only
+  `Report player` to the account, and nothing to the guest, who can write to Support. An account's quiet mode hides a guest's preset messages, as an account's.
 - A guest game is `casual`. No rating row, no badge, no history row is written for a guest. A guest
   joins only a `casual` game: an old `legacy` link gives `INVITE_UNAVAILABLE`, so a later claim cannot rate it.
 - The join checks: switch on, invite open and in date, seat empty (`user_id` and `guest_id`), sender
   not deleted, guest under 3 active games, the host's seat limit, seat budget. The transaction locks the switch row for share through commit.
   A committed operator change takes effect before a later admission. Guest commands also check the emergency stop under this lock.
 - Limits with no account: 30 joins in one minute for each server instance (a join counts only when its invite row
-  exists, so a badly formed or unknown token spends nothing), the hourly seat budget, 20 new seats in one hour through
+  exists, so a badly formed or unknown token spends nothing), the hourly seat budget, 40 new seats in one hour through
   the links of one host (`guest_seats.made_by`; counted under the host's account lock in the join transaction, before the
   global budget, so a refused join keeps no seat and spends no budget; a seat that exists joins past it),
   120 commands and previews in one minute for each guest, plus the anonymous request limits below.

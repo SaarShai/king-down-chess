@@ -354,6 +354,42 @@ suite('friend invitation transactions', () => {
   if (action === 'accept') await join(sent);
   await send(); await expect(send()).rejects.toMatchObject({ code: 'FRIEND_INVITE_LIMIT' });
  });
+ it('one player has at most ten open invitations by name, to all players together', async () => {
+  const many = Array.from({ length: 11 }, () => randomUUID());
+  for (const [i, id] of many.entries()) { users.push(id); await admin.query('insert into auth.users(id) values($1)', [id]); await admin.query('update public.profiles set handle=$2 where id=$1', [id, `many-${'abcdefghijk'[i]}`]); }
+  const invite = (id: string) => services[0].create(users[0], { kind: 'friend', options: DEFAULT_OPTIONS, recipient_id: id });
+  const first = await invite(many[0]); for (const id of many.slice(1, 10)) await invite(id);
+  await expect(invite(many[10])).rejects.toMatchObject({ code: 'OPEN_INVITE_LIMIT', details: { count: 10 }, message: INVITE_NOTICES.namedOpen(10) });
+  await services[0].declineInvite(many[0], first.invite_id!); // A free place takes the next one.
+  expect(await invite(many[10])).toMatchObject({ status: 'waiting' });
+ }, 30000);
+
+ it('stops a sender after three refusals of one player in a day, and leaves the other players free', async () => {
+  for (let i = 0; i < 3; i++) await services[0].declineInvite(users[1], (await send()).invite_id!);
+  await expect(send()).rejects.toMatchObject({ code: 'FRIEND_INVITE_LIMIT', message: INVITE_NOTICES.namedDay('rowan') });
+  expect(await services[0].create(users[0], { kind: 'friend', options: DEFAULT_OPTIONS, recipient_id: users[2] })).toMatchObject({ status: 'waiting' });
+  expect(await services[0].create(users[1], { kind: 'friend', options: DEFAULT_OPTIONS, recipient_id: users[0] })).toMatchObject({ status: 'waiting' }); // the other way
+  await admin.query("update public.game_invites set created_at=created_at-interval '25 hours'");
+  expect(await send()).toMatchObject({ status: 'waiting' });
+ }, 30000);
+
+ it('takes a cancelled invitation out of the list of the invited player only', async () => {
+  const kept = await send(), gone = await send(); await abort(gone);
+  const list = async (user: string) => (await services[0].invitations(user)).invitations.map(row => row.invite_id);
+  expect(await list(users[1])).toEqual([kept.invite_id]);
+  expect((await list(users[0])).sort()).toEqual([kept.invite_id, gone.invite_id].sort());
+ });
+ it('starts at most 200 games of one account in a day', async () => {
+  const today = vi.spyOn(services[0].store, 'startedToday');
+  try {
+   today.mockResolvedValue(199); await services[0].create(users[0], { kind: 'solo' });
+   today.mockResolvedValue(200); await expect(services[0].create(users[0], { kind: 'solo' })).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+   await expect(services[0].find(users[0], DEFAULT_OPTIONS)).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+  } finally { today.mockRestore(); }
+  expect(await services[0].store.startedToday(admin as never, users[0])).toBe(1);
+  await admin.query("update public.games set created_at=created_at-interval '25 hours'");
+  expect(await services[0].store.startedToday(admin as never, users[0])).toBe(0);
+ });
  it('counts setup, playing and reverse games; retains old excess counts', async () => {
   await paired(6); await admin.query("update public.games set kind='friend',status='playing' where id=(select id from public.games limit 1)");
   await expect(send()).rejects.toMatchObject({ code: 'FRIEND_GAME_LIMIT', details: { count: 6, handle: 'rowan' }, message: INVITE_NOTICES.gameLimit(6, 'rowan') });

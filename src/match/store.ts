@@ -8,7 +8,7 @@ import type { CardName } from '../rules/rules';
 import type { MatchSetup, MatchSnapshot, PublicMatchRules } from './index';
 import type { EndReason, ErrorCode, RatingPolicy, GameStatus, InboxEntry, LobbyEntry, LoggedCommand, Preset, Seat, SeatAction, Surface, LimitDetails, InvitationPage, FriendsPage } from './protocol';
 export class MatchServiceError extends Error {
- constructor(public code: ErrorCode, public status: number, message: string, public details?: LimitDetails) { super(message); this.name = 'MatchServiceError'; }
+ constructor(public code: ErrorCode, public status: number, message: string, public details?: LimitDetails | { busy: true }) { super(message); this.name = 'MatchServiceError'; }
 }
 /** `user_id` is an account only. A guest seat (migration 0028) has `guest_id` and keeps its server-made name in `handle_at_start` and `handle`. */
 export interface Player { seat: Seat; user_id: string | null; guest_id?: string | null; computer: boolean; handle_at_start: string | null; /** current, from profiles */ handle: string | null; icon?: Icon | null; power: string; choice: Choice | null; ready: boolean; action: SeatAction; turns_played: number; draw_offers: number; said: Preset[]; last_seen_at: Date | null; last_seen_ms: number | null; last_surface: Surface | null; active: boolean; ended_at: Date | null }
@@ -28,8 +28,15 @@ const GAME = 'rating_policy,id,kind,speed,days_per_move,category,readings,colour
 const PLAYER = "p.seat,p.user_id,(to_jsonb(p)->>'guest_id')::uuid as guest_id,p.computer,p.handle_at_start,coalesce(pr.handle,case when to_jsonb(p)->>'guest_id' is not null then p.handle_at_start end) as handle,pr.icon," + 'p.power,p.choice,p.ready,p.action,p.turns_played,p.draw_offers,p.said,p.last_seen_at,(extract(epoch from statement_timestamp()-p.last_seen_at)*1000)::double precision as last_seen_ms,p.last_surface,p.active,p.ended_at';
 /** A page of an older version loads any https picture of another player, so only an address on the picture servers goes out. */
 export const pictureOf = (url: unknown): string | null => allowedAvatarUrl(url) ? url : null;
+/** SQL: the picture of `other` that `viewer` sees: only when both have a seat in one started game (0032 holds the same rule). */
+export const picture = (viewer: string, other: string) => `case when exists(select from public.game_players a join public.game_players b on b.game_id=a.game_id join public.games shared on shared.id=a.game_id
+ where a.user_id=${viewer} and b.user_id=${other} and shared.started_at is not null) then kingdown_jobs.user_avatar(${viewer},${other}) end`;
 /** SQL: no block either way between users `a` and `b`. */
-const unblocked = (a: string, b: string) => `not exists(select from public.relations where kind='block' and ((user_id=${a} and other_id=${b}) or (user_id=${b} and other_id=${a})))`;
+export const unblocked = (a: string, b: string) => `not exists(select from public.relations where kind='block' and ((user_id=${a} and other_id=${b}) or (user_id=${b} and other_id=${a})))`;
+/** SQL: the name of the opponent `op` (its profile `pr`) that `viewer` reads. After a block it is the name that the game began with, so a new name stays hidden. */
+export const nameOf = (viewer: string) => `case when ${unblocked(viewer, 'op.user_id')} then coalesce(pr.handle,case when to_jsonb(op)->>'guest_id' is not null then op.handle_at_start end) else op.handle_at_start end`;
+/** SQL: the name of the other player `p` of an invitation `i`, as `viewer` reads it. After a block it is the name that this game began with, if they joined it. */
+export const inviteName = (viewer: string) => `case when ${unblocked(viewer, 'p.id')} then p.handle else (select seat.handle_at_start from public.game_players seat where seat.game_id=i.game_id and seat.user_id=p.id) end as handle`;
 /** SQL: `viewer` may see when `other` was last seen (their "who sees that I am online", given in `setting`). */
 const online = (viewer: string, other: string, setting: string) => `${unblocked(viewer, other)} and (${setting}='everyone' or ${setting}='mutual'
  and exists(select from public.relations where user_id=${viewer} and other_id=${other} and kind='follow') and exists(select from public.relations where user_id=${other} and other_id=${viewer} and kind='follow'))`;
@@ -60,6 +67,24 @@ export class PostgresMatchStore {
    join public.game_players b on b.game_id=a.game_id join public.games g on g.id=a.game_id
    where a.user_id=$1 and b.user_id=$2 and not a.computer and not b.computer and g.kind<>'solo' and g.status in ('setup','playing')`, [a, b])).rows[0].n;
  }
+ /** Invitations by name of one sender: open now and sent in the last day to all players, and in that day to `recipient` declined or cancelled. */
+ async namedCounts(client: Client, sender: string, recipient: string): Promise<{ open: number; day: number; declined: number; closed: number }> {
+  const recent = "i.created_at>statement_timestamp()-interval '1 day'";
+  return (await client.query(`select count(*) filter (where i.state='open' and i.expires_at>statement_timestamp() and g.status='waiting')::int as open,
+   count(*) filter (where ${recent})::int as day,
+   count(*) filter (where ${recent} and i.recipient_id=$2 and i.state='declined')::int as declined,
+   count(*) filter (where ${recent} and i.recipient_id=$2 and i.state in ('declined','cancelled'))::int as closed
+   from public.game_invites i join public.games g on g.id=i.game_id where i.created_by=$1 and i.recipient_id is not null`, [sender, recipient])).rows[0];
+ }
+ /** Games that this account started in the last day. */
+ async startedToday(client: Client, actor: string): Promise<number> {
+  return (await client.query(`select count(*)::int as n from public.game_players p join public.games g on g.id=p.game_id
+   where p.user_id=$1 and g.created_by=$1 and g.created_at>statement_timestamp()-interval '1 day'`, [actor])).rows[0].n;
+ }
+ async waitingRandom(client: Client, actor: string, ratingPolicy: RatingPolicy): Promise<boolean> {
+  return !!(await client.query(`select from public.games where created_by=$1 and kind='random' and status='waiting' and rating_policy=$2
+   and created_at>statement_timestamp()-interval '24 hours' limit 1`, [actor, ratingPolicy])).rowCount;
+ }
  async pendingCount(client: Client, sender: string, recipient: string | null): Promise<number> {
   return (await client.query(`select count(*)::int as n from public.game_invites i join public.games g on g.id=i.game_id
    where i.created_by=$1 and ${recipient ? 'i.recipient_id=$2' : 'i.recipient_id is null'} and i.state='open'
@@ -71,9 +96,10 @@ export class PostgresMatchStore {
    to_char(i.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
    case when i.created_by=$1 then 'outgoing' else 'incoming' end as direction,
    case when (i.state='open' or i.state='cancelled' and g.end_reason='no_start') and i.expires_at<=statement_timestamp() then 'expired' else i.state end as state,
-   i.expires_at,g.options,p.id as user_id,p.handle,p.icon,kingdown_jobs.user_avatar($1,p.id) as avatar from public.game_invites i join public.games g on g.id=i.game_id
+   i.expires_at,g.options,p.id as user_id,${inviteName('$1')},p.icon,${picture('$1', 'p.id')} as avatar from public.game_invites i join public.games g on g.id=i.game_id
    left join public.profiles p on p.id=case when i.created_by=$1 then i.recipient_id else i.created_by end
-   where (i.created_by=$1 or i.recipient_id=$1 and ${unblocked('i.created_by', '$1')})
+   -- A cancelled invitation leaves the list of the invited player, so that the open ones stay in view.
+   where (i.created_by=$1 or i.recipient_id=$1 and (i.state<>'cancelled' or g.end_reason='no_start') and ${unblocked('i.created_by', '$1')})
    and ($2::timestamptz is null or (i.created_at,i.token_hash)<($2::timestamptz,$3::text))
    order by i.created_at desc,i.token_hash desc limit $4`, [actor, before?.[0] ?? null, before?.[1] ?? null, limit + 1])).rows;
   return { invitations: rows.slice(0, limit).map(({ created_at: _at, cursor_at: _cursor, user_id, handle, icon, avatar, ...row }) => ({ ...row,
@@ -233,7 +259,7 @@ export class PostgresMatchStore {
     nullif(split_part(g.snapshot->>'fen',' ',6),'')::int as move,
     case when g.kind='friend' and g.status='waiting' then (select token_hash from public.game_invites where game_id=g.id) end as invite_id,
     case when g.status='waiting' then case when g.kind='random' then g.created_at+interval '24 hours' else (select expires_at from public.game_invites where game_id=g.id) end end as open_until,
-    op.user_id as op_user,to_jsonb(op)->>'guest_id' is not null as op_guest,op.computer as op_computer,case when ${online('$1', 'op.user_id', 'pr.online_visible_to')} then (extract(epoch from statement_timestamp()-op.last_seen_at)*1000)::double precision end as op_seen,coalesce(pr.handle,case when to_jsonb(op)->>'guest_id' is not null then op.handle_at_start end) as op_handle,pr.icon as op_icon,kingdown_jobs.user_avatar($1,op.user_id) as op_avatar
+    op.user_id as op_user,to_jsonb(op)->>'guest_id' is not null as op_guest,op.computer as op_computer,case when ${online('$1', 'op.user_id', 'pr.online_visible_to')} then (extract(epoch from statement_timestamp()-op.last_seen_at)*1000)::double precision end as op_seen,${nameOf('$1')} as op_handle,pr.icon as op_icon,${picture('$1', 'op.user_id')} as op_avatar
    from public.game_players me join public.games g on g.id=me.game_id
    join public.game_players op on op.game_id=me.game_id and op.seat<>me.seat left join public.profiles pr on pr.id=op.user_id
    where me.user_id=$1 and me.active order by me.action='ready' desc,g.deadline_at asc nulls last,g.updated_at desc limit 100`, [actor]);
@@ -258,7 +284,7 @@ export class PostgresMatchStore {
  async privacy(client: Client, viewer: string, other: string): Promise<{ presets: boolean; online: boolean; unblocked: boolean; avatar?: string | null }> {
   const result = await client.query(`select ${unblocked('$1', '$2')} as unblocked, ${unblocked('$1', '$2')} and not (select quiet_mode from public.profiles where id=$1) as presets,
    coalesce((select ${online('$1', '$2', 'online_visible_to')} from public.profiles where id=$2), false) as online,
-   kingdown_jobs.user_avatar($1, $2) as avatar`, [viewer, other]);
+   ${picture('$1', '$2')} as avatar`, [viewer, other]);
   return { ...result.rows[0], avatar: pictureOf(result.rows[0].avatar) };
  }
  /** The viewer's quiet mode: it hides a guest opponent's presets. */
@@ -266,7 +292,7 @@ export class PostgresMatchStore {
   return (await client.query('select quiet_mode from public.profiles where id=$1', [viewer])).rows[0]?.quiet_mode === true;
  }
  async avatar(client: Client, viewer: string, subject: string): Promise<string | null> {
-  return pictureOf((await client.query('select kingdown_jobs.user_avatar($1,$2) as url', [viewer, subject])).rows[0]?.url);
+  return pictureOf((await client.query(`select ${picture('$1::uuid', '$2::uuid')} as url`, [viewer, subject])).rows[0]?.url);
  }
  /** Games past their deadline, expired invitations, friends with no code after 7 days and random games after 24 hours. */
  async due(now: Date, limit = 100): Promise<string[]> {

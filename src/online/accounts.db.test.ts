@@ -10,10 +10,11 @@ import { promisify } from 'node:util';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GameService } from '../match/service';
+import { gameHistory } from '../match/results';
 import { PostgresMatchStore } from '../match/store';
 import { DEFAULT_OPTIONS } from '../match/setup';
 import { AccountService } from './accounts';
-import { cleanup } from './jobs';
+import { cleanup, runDeletions } from './jobs';
 import { APPEAL, SafetyService } from './safety';
 import { ownTestDatabase } from '../../tools/plugin-db/own-test-db';
 import { withRoleLock } from '../../tools/plugin-db/role-lock.mjs';
@@ -29,7 +30,7 @@ const later = (days: number) => new Date(Date.now() + days * DAY);
 suite('PostgreSQL accounts and safety (runtime role and owner)', () => {
  let own: URL, admin: pg.Pool, runtime: pg.Pool, games: GameService, accounts: AccountService, safety: SafetyService, owner: SafetyService;
  const role = `accounts_test_${randomUUID().replaceAll('-', '')}`, password = randomUUID();
- const users: string[] = [], tag = randomUUID().slice(0, 6);
+ const users: string[] = [], tag = randomUUID().replace(/\d/g, d => 'ghijkmnopq'[+d]).slice(0, 6);
  const rows = async (sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows;
  const locked = (sql: string) => withRoleLock(own.href, () => admin.query(sql));
  async function user(handle?: string) {
@@ -86,6 +87,10 @@ async function friend(host: string, guest: string) {
   await admin.query('delete from auth.users where id=$1', [c]);
   expect(await rows('select reason,user_id from public.reserved_handles where handle=$1', [`cy-${tag}`])).toEqual([{ reason: 'deleted', user_id: null }]);
   await expect(accounts.setHandle(b, { handle: `cy-${tag}` })).rejects.toMatchObject({ code: 'HANDLE_TAKEN' });
+  // A name from before the newer rules stays, also when a page sends it again with a new picture; nobody can pick it now.
+  const before = await user(); await admin.query('update public.profiles set handle=$2 where id=$1', [before, `jo-2009-${tag}`]);
+  expect((await accounts.setHandle(before, { handle: `jo-2009-${tag}` })).handle).toBe(`jo-2009-${tag}`);
+  await expect(accounts.setHandle(before, { handle: `joe-2009-${tag}` })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   // One handle wanted twice at once; and a handle wanted while its owner leaves it: the lock lets nobody take it.
   const [d, e] = [await user(), await user()];
   const race = await Promise.allSettled([accounts.setHandle(d, { handle: `dee-${tag}` }), accounts.setHandle(e, { handle: `dee-${tag}` })]);
@@ -158,6 +163,24 @@ async function friend(host: string, guest: string) {
   await expect(accounts.relate(a, { kind: 'mute', user_id: b })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
  }, 30000);
 
+ it('hides the new name of a player from the player whom they blocked', async () => {
+  const [child, other] = [await user('old'), await user('stay')], playing = await friend(child, other), done = await friend(child, other);
+  await games.command(other, done, { command_id: randomUUID(), expected_revision: (await games.view(other, done)).revision, action: { type: 'resign' } });
+  const old = await handleOf(child), fresh = `fresh-${tag}`;
+  await admin.query('update public.profiles set handle=$2 where id=$1', [child, fresh]);
+  const read = async () => JSON.stringify([await games.view(other, playing), await games.view(other, done), await games.inbox(other), await gameHistory(runtime, other, undefined, 50), await accounts.relations(other)]);
+  expect(await read()).toContain(fresh);
+  await accounts.relate(other, { kind: 'block', user_id: child }); // the reader's own block hides nothing in the list of blocked players
+  expect((await accounts.relations(other))[0].handle).toBe(fresh);
+  await accounts.relate(child, { kind: 'block', user_id: other });
+  const after = await read(); expect(after).not.toContain(fresh); expect(after).toContain(old);
+  expect((await accounts.relations(other))[0]).toMatchObject({ user_id: child, handle: null });
+  // Both block now, so each list hides the other name. The name returns when that player ends the block.
+  expect((await accounts.relations(child))[0]).toMatchObject({ user_id: other, handle: null });
+  await accounts.unrelate(other, { kind: 'block', user_id: child });
+  expect((await accounts.relations(child))[0].handle).toBe(await handleOf(other));
+ }, 30000);
+
  it('takes reports from the reporter’s own identity and queues them, child safety first, with their evidence', async () => {
   const [a, b, c] = [await user('rep'), await user('bad'), await user('wit')];
   const id = await friend(a, b); await say(b, id, 'good_game');
@@ -186,6 +209,15 @@ async function friend(host: string, guest: string) {
   expect((queue[0].take_down_by as Date).getTime() - new Date(urgent.created_at).getTime()).toBe(48 * 3_600_000);
   expect(queue[1]).toMatchObject({ reported_handle: handle, reporter_handle: await handleOf(a), game_id: id, note: 'Line one.\nLine two.', take_down_by: null });
   await expect(safety.queue()).rejects.toMatchObject({ code: '42501' }); // the runtime role cannot read the queue
+ }, 30000);
+
+ it('keeps each report, and lets no reporter stand before the others with more than three of a kind', async () => {
+  const [loud, quiet, other] = [await user('loud'), await user('quiet'), await user('other')];
+  const many: number[] = []; for (let i = 0; i < 5; i++) many.push((await safety.report(loud, { target: 'player', user_id: other, category: 'other' })).id);
+  const one = (await safety.report(quiet, { target: 'player', user_id: other, category: 'other' })).id;
+  const all = await owner.queue(), ids = all.map(row => row.id).filter(id => [...many, one].includes(id as number));
+  expect(ids).toEqual([...many.slice(0, 3), one, ...many.slice(3)]);
+  expect(all[0].open_total).toBe((await rows("select count(*)::int as n from public.reports where status='open'"))[0].n);
  }, 30000);
 
  it('records support evidence under the verified reporter and keeps the report through action and appeal', async () => {
@@ -280,6 +312,46 @@ async function friend(host: string, guest: string) {
   await admin.query("insert into public.notifications(user_id,kind,payload) values($1,'moderation',$2)", [actor, { action_id: 1, action: 'warning', statement: { evidence: 'private' }, ends_at: null }]);
   await expect(accounts.notices(actor)).rejects.toMatchObject({ code: 'UNAVAILABLE', message: 'An account notice could not be read' });
  });
+
+ it('the files of supabase/ops/reports do the same as the owner tool, and refuse an empty form', async () => {
+  const file = (name: string) => readFile(new URL(`../../supabase/ops/reports/${name}.sql`, import.meta.url), 'utf8');
+  /** One file as the owner runs it: the values between the two lines are filled in. */
+  const run = async (name: string, values: Record<string, string> = {}) => {
+   let sql = await file(name);
+   for (const [key, value] of Object.entries(values)) { const next = sql.replace(new RegExp(`^(  ${key} \\w+ := )[^;]*;`, 'm'), (_, head: string) => `${head}${value};`); expect(next, key).not.toBe(sql); sql = next; }
+   return admin.query(sql);
+  };
+  const [a, b, c, d] = [await user('byhand'), await user('shout'), await user('sentby'), await user('minor')];
+  const report = async (who: string, category = 'harassment') => (await safety.report(a, { target: 'player', user_id: who, category })).id;
+  const [one, two, three, four] = [await report(b), await report(c), await report(b), await report(b, 'child_safety_or_illegal')], ours = (list: { [key: string]: unknown }[], key: string) => list.map(row => Number(row[key])).filter(n => [one, two, three, four].includes(n));
+  expect(ours((await run('1-list')).rows, 'report')).toEqual(ours(await owner.queue(), 'id')); expect(ours((await run('1-list')).rows, 'report')[0]).toBe(four);
+  for (const name of ['2-act', '3-keep', '4-delete-account']) await expect(run(name), name).rejects.toThrow();
+  const words = { facts: "'You sent the same words again and again.'", the_rule: "'Terms: no harassment.'" };
+  await expect(run('2-act', { report_number: String(one), what: "'suspension'", ...words })).rejects.toThrow('days belongs to a suspension');
+  // The same report handled by the tool for one player and by the file for the other: the rows are the same.
+  for (const [action, days] of [['suspension', 7], ['hide', undefined]] as const) {
+   const mine = action === 'suspension' ? one : three, theirs = action === 'suspension' ? two : await report(c);
+   await run('2-act', { report_number: String(mine), what: `'${action}'`, ...(days && { days: String(days) }), ...words });
+   await owner.act(theirs, { action, ...(days && { days }), facts: 'You sent the same words again and again.', rule: 'Terms: no harassment.' });
+   const left = async (who: string, id: number) => rows(`select m.action,m.statement,m.by,m.appeal_status,m.handle is not null as took,round(extract(epoch from m.ends_at-m.created_at)/86400) as days,r.status,r.outcome,r.reviewed_at is not null as reviewed,
+     u.banned_until is not null as banned,p.handle,(select h.reason from public.reserved_handles h where h.handle=m.handle) as reserved,n.payload->>'statement'=m.statement as told,(n.payload->>'action_id')::bigint=m.id as named
+    from public.reports r join public.mod_actions m on m.report_id=r.id join auth.users u on u.id=m.user_id join public.profiles p on p.id=u.id
+    join public.notifications n on n.user_id=u.id and n.payload->>'action'=m.action where r.id=$2 and u.id=$1`, [who, id]);
+   const done = await left(b, mine), same = await left(c, theirs), name = await handleOf(b); // only the players' own names differ
+   expect(done).toHaveLength(1); expect(done).toEqual(same.map(row => ({ ...row, handle: name }))); expect(name === null).toBe(action === 'hide');
+  }
+  expect((await accounts.notices(b)).notices).toHaveLength(2); // the player can read both
+  await expect(run('2-act', { report_number: String(one), what: "'none'" })).rejects.toThrow('no open report');
+  await run('3-keep', { report_number: String(four), reference: "'NCA-1'" });
+  expect(await rows('select nca_reference,hold_until>now()+interval \'364 days\' as kept from public.reports where id=$1', [four])).toEqual([{ nca_reference: 'NCA-1', kept: true }]);
+  // The deletion by hand: the wrong name stops it, a kept report holds it back, the daily job does the rest.
+  await expect(run('4-delete-account', { player: `'${d}'`, player_name: "'somebody'" })).rejects.toThrow('another name');
+  const game = await friend(d, a);
+  await run('4-delete-account', { player: `'${d}'`, player_name: `'${await handleOf(d)}'` }); await run('4-delete-account', { player: `'${b}'`, player_name: "'-'" });
+  await runDeletions(new GameService(new PostgresMatchStore(runtime)));
+  expect((await rows('select id from auth.users where id=any($1)', [[b, d]])).map(row => row.id)).toEqual([b]);
+  expect((await games.view(a, game)).status).not.toBe('playing');
+ }, 60_000);
 
  it('writes a statement of reasons with each action, applies it, and reverses it on appeal', async () => {
   const [a, b] = [await user('ma'), await user('nasty')];

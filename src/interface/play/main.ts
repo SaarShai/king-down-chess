@@ -150,7 +150,7 @@ import { timeLeft, urgent } from '../people/words';
 import { runPoll } from '../../plugin/poll';
 import { waitingActions } from '../people/screens/waiting';
 import { guestText, landingText, leavingText, passingNote, personText, signInText } from '../people/screens/copy';
-import { challengeOffered, claimLine, guestRecovery, safetyShown, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, type ClaimOutcome } from '../people/guest';
+import { challengeOffered, claimLine, guestRecovery, safetyShown, safetyTarget, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, type ClaimOutcome } from '../people/guest';
 import { sendPersonLink } from '../people/screens/person';
 import { pageBeacon } from '../../diagnostics/funnel';
 import { blockedPlayers, deleteAccount, playerOptions, playerSafety } from '../people/screens/safety';
@@ -891,7 +891,7 @@ function receiveOnline(state: PeopleState) {
       page.append(again);
     }
     page.append(button(text.home, { kind: declined ? undefined : 'main', onPress: () => shell.go({ place: 'play' }) }));
-    if (people && safetyShown(state.view, people.guestGame === state.view.game_id)) page.append(...playerSafety(people.safety, { game_id: state.view.game_id }, () => { void people?.refresh(); }));
+    if (people && safetyShown(state.view, people.guestGame === state.view.game_id)) page.append(...playerSafety(people.safety, safetyTarget(state.view), () => { void people?.refresh(); }));
     root.replaceChildren(page); title.focus({ preventScroll: true }); return;
   }
   // A send with no answer shows its board, with Check again. Once it is settled, the page says again who the game waits for.
@@ -919,7 +919,7 @@ function receiveOnline(state: PeopleState) {
     box.append(el('h1', '', state.phase === 'waiting' ? invited ? `Invite sent to ${invited.handle}` : 'Waiting for a player' : absent ? `Waiting for ${absent}` : 'Getting the game ready'));
     if (absent) box.append(el('p', '', `The game starts when ${absent} opens it.`));
     box.append(onlineActions(state), button(text.home, { onPress: () => shell.go({ place: 'play' }) }));
-    if (people && safetyShown(state.view, people.guestGame === state.view.game_id)) box.append(...playerSafety(people.safety, { game_id: state.view.game_id }, () => { void people?.refresh(); }));
+    if (people && safetyShown(state.view, people.guestGame === state.view.game_id)) box.append(...playerSafety(people.safety, safetyTarget(state.view), () => { void people?.refresh(); }));
     waitingMessage = undefined;
     root.replaceChildren(box);
     box.querySelector('h1')!.tabIndex = -1; box.querySelector('h1')!.focus({ preventScroll: true });
@@ -5076,7 +5076,7 @@ function menuFor(state?: PeopleState) {
     if (state.canOfferDraw) actions.append(button('Offer draw', { onPress: () => { void people!.controller!.offerDraw(); closeMenu(); } }));
     if (state.abortOpen) actions.append(button('End with no result', { onPress: () =>
       closeMenu(() => onlineDecision('abort', menuButton, state)) }));
-    if (people && state.view && safetyShown(state.view, people.guestGame === state.view.game_id)) actions.append(...playerSafety(people.safety, { game_id: state.view.game_id },
+    if (people && state.view && safetyShown(state.view, people.guestGame === state.view.game_id)) actions.append(...playerSafety(people.safety, safetyTarget(state.view),
       () => { void people?.controller?.refresh(); }, closeMenu, menuButton, openPeopleLayer));
   }
   return gameMenu(onlineActive ? { ...settings(), danger: undefined } : settings(), {

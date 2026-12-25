@@ -40,14 +40,14 @@ const INVITE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 /** The only routes that take a guest seat key. Every other route answers a key with 401: the default is to refuse. */
 export const GUEST_ROUTES: ReadonlySet<string> = new Set(['POST /api/guest/join', 'GET /api/guest', 'GET /api/games/:id', 'POST /api/games/:id/seen', 'POST /api/games/:id/commands', 'POST /api/games/:id/preview']);
 /** Limits with no account (spec, Rules): joins for each server instance, and commands for each guest, in one minute. */
-export const GUEST_JOINS_PER_MINUTE = 30, GUEST_COMMANDS_PER_MINUTE = 120;
+export const GUEST_JOINS_PER_MINUTE = 30, GUEST_COMMANDS_PER_MINUTE = 120, ACCOUNT_COMMANDS_PER_MINUTE = 120;
 /** Drop the whole fixed window after one minute. A new identity cannot evict a live one. */
-function minuteLimit(limit: number) {
+function minuteLimit(limit: number, keys = 1024) {
  const counts = new Map<string, number>();
  let until = 0;
  function full(key: string) {
   if (performance.now() >= until) { counts.clear(); until = performance.now() + 60_000; }
-  return (counts.get(key) ?? 0) >= limit || (!counts.has(key) && counts.size >= 1024);
+  return (counts.get(key) ?? 0) >= limit || (!counts.has(key) && counts.size >= keys);
  }
  return Object.assign((key: string) => {
   if (full(key)) return false;
@@ -99,10 +99,16 @@ function guard(req: IncomingMessage, res: ServerResponse, origin: string): strin
  if (req.headers.host?.toLowerCase() !== new URL(origin).host || !req.url?.startsWith('/')) { respond(res, 403, { code: 'FORBIDDEN', message: 'Untrusted host' }); return; }
  return new URL(req.url, origin).pathname;
 }
+/** The longest wait for a request body (at most 16 KB). */
+const BODY_MS = 10_000;
 async function readJson(req: IncomingMessage): Promise<unknown> {
  if (Number(req.headers['content-length']) > MAX_API_BODY) throw failure('INVALID_INPUT', 413, 'Request body too large');
  const chunks: Buffer[] = []; let bytes = 0;
- for await (const chunk of req.iterator({ destroyOnReturn: false })) { if ((bytes += chunk.length) > MAX_API_BODY) throw failure('INVALID_INPUT', 413, 'Request body too large'); chunks.push(chunk); }
+ // The body has a limit in time, as it has one in size.
+ let slow = false; const late = setTimeout(() => { slow = true; req.destroy(); }, BODY_MS);
+ try { for await (const chunk of req.iterator({ destroyOnReturn: false })) { if ((bytes += chunk.length) > MAX_API_BODY) throw failure('INVALID_INPUT', 413, 'Request body too large'); chunks.push(chunk); } }
+ catch (error) { throw slow ? failure('BAD_REQUEST', 408, 'The request took too long') : error; }
+ finally { clearTimeout(late); }
  if (!bytes) return undefined;
  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw failure('INVALID_INPUT', 400, 'Malformed JSON'); }
 }
@@ -263,7 +269,9 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   'POST /api/me/handle': async (actor, _, body): Promise<HandleReply> => { const input = parse(handleSchema, body), { handle, icon } = await playerService().handle(actor, input); return { me: { handle, icon }, ...(input.check && { available: true }) }; },
   'GET /api/me/record': async (actor, _, __, query): Promise<RecordReply> => {
    const { before, blocks_after, notices_before } = parse(recordSchema, queryInput(query)), service = playerService();
-   const [{ handle, icon }, record, history, blocks, notices] = await Promise.all([service.profile(actor), games.record(actor), games.history(actor, before), service.blocks(actor, blocks_after), accounts.notices(actor, notices_before)]);
+   // One after the other, so that one page uses one database connection.
+   const { handle, icon } = await service.profile(actor), record = await games.record(actor), history = await games.history(actor, before);
+   const blocks = await service.blocks(actor, blocks_after), notices = await accounts.notices(actor, notices_before);
    return { handle, icon, record, ...notices, blocks: blocks.slice(0, 50), next_blocks_after: blocks.length > 50 ? blocks[49].user_id : null, history: history.games, next_before: history.next_before };
   },
   'GET /api/blocks': (actor, _, __, query) => block(actor, parse(blockReadSchema, queryInput(query))),
@@ -280,8 +288,12 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
  };
  const created = new Set(['POST /api/games', 'POST /api/reports']);
  const table = Object.entries(routes).map(([key, run]) => { const [method, path] = key.split(' '); return { key, method, dynamic: path.includes(':id'), pattern: new RegExp(`^${path.replace(':id', '([^/]+)')}$`), run }; });
- let active = 0, guestActive = 0;
- const guestPeer = minuteLimit(180), guestInstance = minuteLimit(1800);
+ let active = 0;
+ // Two doors for requests with no account. Each has its own limits, so the first cannot use up the second.
+ // `open`: the status read and a join, which anybody can send. `play`: a guest seat, counted by its key, because a
+ // school class or a family has one address and each active match reads about 20 times a minute.
+ const doors = { open: { peer: minuteLimit(180), instance: minuteLimit(1800), active: 0 }, play: { peer: minuteLimit(1200), instance: minuteLimit(6000), active: 0 } };
+ const seatCalls = minuteLimit(180, 10_000), badKeys = minuteLimit(180), goodSeats = new Set<string>(), accountCommand = minuteLimit(ACCOUNT_COMMANDS_PER_MINUTE, 10_000);
  const admitJoin = minuteLimit(GUEST_JOINS_PER_MINUTE), guestCommand = minuteLimit(GUEST_COMMANDS_PER_MINUTE), admitBeacon = funnelAdmission();
  // Read these options only in website builds to keep the plugin function unchanged.
  const recorder = import.meta.env?.KINGDOWN_ERROR_RECORDER !== false ? arguments[0] as ApiOptions : undefined;
@@ -335,22 +347,25 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   if (!route) { req.resume(); res.setHeader('Allow', allowed.map(r => r.method).join(', ')); respond(res, 405, { code: 'NOT_ALLOWED', message: 'Method not allowed' }); return; }
   const engine = ['POST /api/games', 'POST /api/games/find', 'POST /api/games/:id/accept', 'POST /api/invites/redeem', 'POST /api/games/:id/commands', 'POST /api/games/:id/preview', 'POST /api/guest/join'].includes(route.key);
   let body: unknown, read = false, held = false, release: (() => void) | undefined;
-  let guestSlot = false;
-  const admitGuest = () => {
-   // Only Vercel supplies these headers. A standalone server trusts the socket.
-   const proxy = behindVercel ? peerIp(req.headers['x-vercel-forwarded-for']) ?? peerIp(req.headers['x-real-ip']) : undefined;
-   if (guestActive >= MAX_ACTIVE_ENGINE - 1 || !guestPeer(proxy ?? peerIp(req.socket?.remoteAddress) ?? 'local') || !guestInstance('all')) {
-    res.setHeader('Retry-After', guestActive >= MAX_ACTIVE_ENGINE - 1 ? '1' : '60');
-    throw failure('RATE_LIMITED', 429, 'Too many guest requests. Retry later.');
+  let door: typeof doors.open | undefined;
+  // Only Vercel supplies these headers. A standalone server trusts the socket.
+  const peer = () => (behindVercel ? peerIp(req.headers['x-vercel-forwarded-for']) ?? peerIp(req.headers['x-real-ip']) : undefined) ?? peerIp(req.socket?.remoteAddress) ?? 'local';
+  const admitGuest = (to: typeof doors.open, seat?: string) => {
+   const busy = to.active >= MAX_ACTIVE_ENGINE - 1;
+   // A seat that this instance has read already has its own limit and the one of its address, and no other.
+   const good = !!seat && goodSeats.has(seat);
+   if (busy || seat && (!good && badKeys.full(peer()) || !seatCalls(seat)) || !to.peer(peer()) || !good && !to.instance('all')) {
+    res.setHeader('Retry-After', busy ? '1' : '60');
+    throw new MatchServiceError('RATE_LIMITED', 429, 'Too many guest requests. Retry later.', busy ? { busy: true } : undefined);
    }
-   guestActive++; guestSlot = true;
+   to.active++; door = to;
   };
   const joinShut = () => { res.setHeader('Retry-After', '60'); return failure('RATE_LIMITED', 429, 'Too many guests are joining. Wait one minute, then try again.'); };
   try {
    if (route.key === 'GET /api/status') {
     req.resume(); res.setHeader('Referrer-Policy', 'no-referrer');
     const query = new URL(req.url!, origin).searchParams;
-    if (query.get('guest') === '1') admitGuest();
+    if (query.get('guest') === '1') admitGuest(doors.open);
     respond(res, 200, await route.run('', '', undefined, query)); return;
    }
    const seatKey = req.headers[SEAT_HEADER];
@@ -362,7 +377,8 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
     // The key format first: a badly formed key costs no database read.
     if (typeof seatKey !== 'string' || !SEAT_KEY.test(seatKey)) throw failure('SEAT_INVALID', 401, 'This guest seat is not valid. Open the invitation again, or sign in.');
     // Bound guest readers before they buffer any body or take a shared write slot.
-    admitGuest();
+    const seatHash = createHash('sha256').update(seatKey).digest('hex');
+    if (route.key === 'POST /api/guest/join') admitGuest(doors.open); else admitGuest(doors.play, seatHash);
     let recoverOnly = false;
     if (route.key === 'POST /api/guest/join') {
      // The other cheap checks of a join with no account, before any write slot or database read: the body and its token
@@ -376,7 +392,6 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
     await accountAccess();
     const access = await games.guestAccess();
     if (!access.play) throw failure('GUEST_OFF', 403, 'Guest seats are not available. Sign in to play.');
-    const seatHash = createHash('sha256').update(seatKey).digest('hex');
     if (route.key === 'POST /api/guest/join') {
      // The service calls admit once the invite row exists: only then does the join spend the instance window, take a
      // write slot and an engine slot. A join with a junk token holds none of them.
@@ -390,7 +405,10 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
       if (!admitJoin('instance')) { joinShut(); return false; }
       active++; held = true; return true;
      } }; actor = seatActor;
-    } else { const seat = await games.guestSeat(seatHash); guest = { guest: seat.id, hash: seatHash, name: seat.name }; actor = seat.id; }
+    } else {
+     const seat = await games.guestSeat(seatHash).catch(error => { if (error?.code === 'SEAT_INVALID') { badKeys(peer()); goodSeats.delete(seatHash); } throw error; });
+     if (goodSeats.size >= 10_000) goodSeats.clear();
+     goodSeats.add(seatHash); guest = { guest: seat.id, hash: seatHash, name: seat.name }; actor = seat.id; }
     if (route.method !== 'GET' && route.key !== 'POST /api/guest/join') {
      if (!admit) throw failure('UNAVAILABLE', 503, 'Website writes are not configured');
      if ((route.key === 'POST /api/games/:id/commands' || route.key === 'POST /api/games/:id/preview') && !guestCommand(actor)) throw failure('RATE_LIMITED', 429, 'Too many moves. Wait one minute, then try again.');
@@ -409,6 +427,8 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
     await accountAccess();
     if (route.method !== 'GET') {
      if (!admit || !currentUser) throw failure('UNAVAILABLE', 503, 'Website writes are not configured');
+     if ((route.key === 'POST /api/games/:id/commands' || route.key === 'POST /api/games/:id/accept') && !accountCommand(actor)) throw failure('RATE_LIMITED', 429, 'Too many moves. Wait one minute, then try again.');
+     body = await readJson(req); read = true; // before the write slot
      release = admit(actor);
      try { await currentUser(bearer!, actor); }
      catch (error) { if (error instanceof AuthenticationUnavailable || error instanceof AuthenticationError) throw error; throw new AuthenticationUnavailable(); }
@@ -439,7 +459,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
     release?.(); release = undefined;
     if (!(error instanceof MatchServiceError || error instanceof AuthenticationError || error instanceof AuthenticationUnavailable)) waitUntil(recordServerError(recorder?.recordError, route.key === 'POST /api/guest/claim' ? new Error('Guest claim failed') : error, route.key.split(' ')[1], recorder?.build ?? ''));
    }
-  } finally { release?.(); if (guestSlot) guestActive--; }
+  } finally { release?.(); if (door) door.active--; }
  };
 }
 
