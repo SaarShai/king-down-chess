@@ -163,7 +163,7 @@ export class PostgresMatchStore {
    on conflict(singleton) do update set hour=excluded.hour,count=case when guest_budget.hour<excluded.hour then 1 else guest_budget.count+1 end
    where guest_budget.hour<excluded.hour or guest_budget.count<500 returning 1`)).rowCount;
  }
- /** A host who takes a guest: an account with a handle that lets players with no follow challenge it. */
+ /** The challenge setting of a host with a handle: undefined for a host with none. */
  async guestPermission(client: Client, host: string): Promise<string | undefined> {
   return (await client.query("select challenge_from from public.profiles where id=$1 and handle is not null", [host])).rows[0]?.challenge_from;
  }

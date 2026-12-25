@@ -312,26 +312,6 @@ try {
   for (const [index, viewport] of VIEWPORTS.entries()) {
     const A = index * 2, C = index * 2 + 1, row = { viewport: viewport.name, claim: viewport.claim };
     proof.push(row);
-    const sender = await guestContext(viewport), settingsPage = await sender.newPage();
-    lastPage = settingsPage;
-    await settingsPage.goto(origin + '/');
-    // Finish the fresh visit before installing the returning player's session.
-    await settingsPage.locator('.home-settings-btn').waitFor();
-    await settingsPage.evaluate(session => localStorage.setItem('kingdown.auth', JSON.stringify(session)), sessionOf(A));
-    await settingsPage.reload();
-    await settingsPage.locator('.home-settings-btn').click();
-    const permission = settingsPage.getByRole('switch', { name: 'Allow guests on my open friend links' });
-    await permission.waitFor(); await sheetRests(settingsPage);
-    assert.equal(await permission.getAttribute('aria-checked'), 'false', 'The host starts with signed-in players only');
-    for (const expected of ['everyone', 'signed-in', 'everyone']) {
-      const changed = settingsPage.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/api/me/profile');
-      await permission.click();
-      const reply = await changed;
-      assert.equal(reply.status(), 200);
-      assert.equal((await reply.json()).challenge_from, expected);
-    }
-    await shot(settingsPage, `guest-host-permission-${viewport.name}`);
-    await sender.close();
     const game = await link(A);
     const context = await guestContext(viewport), page = await context.newPage();
     const errors = trapErrors(page, CANCELLED);

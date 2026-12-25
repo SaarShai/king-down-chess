@@ -18,6 +18,12 @@ The save on the device keeps its number of hearts, because the version before re
 **Replaces:** the two hearts, the teal seal and the result tiles “Puzzles”, “First try” and “Hearts” of the [Daily](../specs/daily-puzzles/issues/01-three-puzzle-daily.md).
 [Branch and tests](https://github.com/SaarShai/king-down-chess/tree/thousand/no-lives/src/puzzles/daily.test.ts).
 
+## KD-2026-12-25-GUEST-LINKS
+
+**25 December 2026 · Saar, reported · Ship.** Asked whether invite links should let guests in without the switch in Settings, he said “Yes, let guests in”.
+
+An open link takes one guest, whoever opens it first. The switch is gone. A named invitation stays with its account, and a host whose challenge setting is `nobody` or `follows` still refuses guests. The server switch `guest_access.join_enabled` still decides whether a site takes guests at all; it stays off on the live site until its own decision. [Rules](../specs/guest-friend-links/spec.md)
+
 ## KD-2026-12-24-QUICK-TURNS
 
 **24 December 2026 · Saar, reported · Ship.** Asked whether he wants a mode with a fixed time for each turn, he said “yes. for launch”. The team chose 30 and 15 seconds, and what happens at zero: the move on the board is played, and a player with no move there loses on time.
