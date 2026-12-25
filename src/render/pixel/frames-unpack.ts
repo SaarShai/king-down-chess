@@ -1,4 +1,4 @@
-import type { Frame } from './sheet-pack';
+import type { Frame } from './sheet-pack.ts';
 
 /**
  * The frame list of atlas.json from its short form in the web build (tools/lib/pixel-sheet.ts). The art tool puts the

@@ -263,7 +263,7 @@ function warmStyle() {
  *  one after another after the press. Without WebGL2 Pixel draws on its flat board. Its picture sheet comes after the code
  *  (warmPixelSheet): on a slow line it would share the line with the code, and the board shows stand-ins until it comes. */
 function warmStyleCode(): Promise<typeof import('../../render/papercraft/PapercraftView') | undefined> {
-  if (boardStyle === 'classic') return Promise.resolve(undefined);
+  if (boardStyle === 'classic') { void import('../painted-board').catch(() => {}); return Promise.resolve(undefined); }
   const webgl2 = hasWebGL2();
   // Two separate imports: in one expression the build preloads the files of both.
   if (boardStyle === 'pixel' && webgl2) void import('../../render/papercraft/PixelFigures').catch(() => {});

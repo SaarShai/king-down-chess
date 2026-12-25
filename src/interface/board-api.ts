@@ -58,6 +58,8 @@ export interface Board {
   /** Show or hide the a-h and 1-8 labels that the board draws itself (the papercraft board). The painted board draws none: its page shows them. */
   setCoordinates(shown: boolean): void;
 }
+/** How long a match waits for the code of the Painted board: a slow line brings its 110 KB in two seconds. */
+const PAINTED_MS = 8000;
 /** Mount one board. The callback receives a1=0 through h8=63. With liveInput, a board tap can end playback. */
 /** `onArtError`: a rest still of a figure cannot load (no default: the old fallback stays). */
 /** Paper and Pixel share one stone board. Without WebGL2 each retains its own flat fallback. */
@@ -68,26 +70,30 @@ export function mountBoard(element: HTMLElement, onSquare: (square: number) => v
     element.nextElementSibling?.removeAttribute('data-projected');
     return mountPixelBoard(element, onSquare, options);
   };
-  // The offline install does not hold the code of the Painted board (public/sw.js). A player who chooses that look for the
-  // first time without a connection plays on the flat Pixel board, which the install holds.
-  const painted = () => import('./painted-board').then(m => m.mountPaintedBoard(element, onSquare, options), error => {
-    if (globalThis.navigator?.onLine !== false) throw error;
-    return flatPixel();
-  });
+  // The offline install does not hold the code of the Painted board (public/sw.js). When it does not come, the player plays
+  // on the flat Pixel board, which the install holds. A browser can say that it is online on a line that is dead, and a line
+  // can hold the file with no answer and no error: then the match opens there after a wait.
+  const late = () => new Promise<never>((_, fail) => setTimeout(fail, PAINTED_MS, new Error('The code of the Painted board does not come.')));
+  const painted = () => Promise.race([import('./painted-board'), late()]).then(m => m.mountPaintedBoard(element, onSquare, options), flatPixel);
   const fallback = (error: unknown) => { element.replaceChildren(); delete element.dataset.engine; try { options.onEngineFallback?.(error); } catch { /* the page keeps the painted board */ } return painted(); };
   if (options.engine !== 'papercraft' && options.engine !== 'pixel') return deferBoard(painted, undefined, 'painted');
   let pixel = options.engine === 'pixel';
-  if (pixel && typeof globalThis.WebGL2RenderingContext !== 'function') return deferBoard(flatPixel, undefined, 'pixel');
+  // A browser that cannot unpack the Pixel figures (PixelBoardSheet.ts) still gets a board: Painted here, Paper's figures on the stone board.
+  if (pixel && typeof globalThis.WebGL2RenderingContext !== 'function') return deferBoard(flatPixel, fallback, 'pixel');
   return deferBoard(
-    lost => import('../render/papercraft/PapercraftView').then(async m => m.mountPapercraftBoard(element, onSquare, {
-      ...options, figures: pixel ? await m.pixelFactory() : undefined,
-      onFiguresChanged: isPixel => { pixel = isPixel; },
-      onArtError: url => {
-        // Every page falls back to the flat board. Try again would only open the same renderer on a device that lost it.
-        if (url === 'webgl-context-lost') lost(new Error('The WebGL context stays lost.'));
-        else options.onArtError?.(url);
-      },
-    })),
+    lost => import('../render/papercraft/PapercraftView').then(async m => {
+      const figures = pixel ? await m.pixelFactory().catch(() => undefined) : undefined;
+      pixel = !!figures;
+      return m.mountPapercraftBoard(element, onSquare, {
+        ...options, figures,
+        onFiguresChanged: isPixel => { pixel = isPixel; },
+        onArtError: url => {
+          // Every page falls back to the flat board. Try again would only open the same renderer on a device that lost it.
+          if (url === 'webgl-context-lost') lost(new Error('The WebGL context stays lost.'));
+          else options.onArtError?.(url);
+        },
+      });
+    }),
     error => pixel ? flatPixel() : fallback(error), 'papercraft', () => pixel ? 'pixel' : 'painted',
   );
 }
