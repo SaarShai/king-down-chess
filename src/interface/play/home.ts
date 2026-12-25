@@ -86,7 +86,8 @@ export interface PlayData {
   onContinue(source: HTMLButtonElement): void;
   onChange(source: HTMLButtonElement): void;
   /** The match on the page changed: keep it. It is the match that Play starts. */
-  onSetup?(next: NewGameDraft): void;
+  /** `chosen`: false when Home itself gives the seats their names, so the player has chosen nothing. */
+  onSetup?(next: NewGameDraft, chosen: boolean): void;
   /** A choice opened in the wood: Back of the browser calls `close`. Null: it closed. */
   onChoice?(close: (() => void) | null): void;
   onNewGame?(source: HTMLButtonElement): void;
@@ -208,14 +209,14 @@ function createHome(d: PlayData, art: Art) {
   horizon.append(title, el('p', 'home-tagline', 'Chess, like it was never meant to be played.'));
   const dock = el('div', 'home-stage');
   let seats: Seats = homeSeats(d.next, false), rivalChosen = false;
-  const keep = (next: Seats) => {
+  const keep = (next: Seats, chosen = true) => {
     rivalChosen ||= !next.botRandom; seats = next; view.data.next = next.draft;
     // Nothing is chosen on a first visit: a stored choice would say that a full match was played, and end the way of a new player.
-    if (!firstVisit(view.data)) view.data.onSetup?.(next.draft);
+    if (!firstVisit(view.data)) view.data.onSetup?.(next.draft, chosen);
     home.querySelector('.home-quick[aria-description]')?.setAttribute('aria-description', playDetail(next.draft, next.draft.options.speed));
   };
   const setup = homeSetup({
-    seats: () => seats, change: keep, card: art.card, levelLine: level => homeText.levels[level],
+    seats: () => seats, change: next => keep(next), card: art.card, levelLine: level => homeText.levels[level],
     waiting: () => {
       const { shown } = view; if (!shown) return null;
       const kings = shown.kings ?? [null, null], own = shown.player, other = (own ^ 1) as Color;
@@ -250,7 +251,7 @@ function createHome(d: PlayData, art: Art) {
     /** The data of the page is new: the match on it is the one that Play starts. */
     next() {
       seats = homeSeats(view.data.next, rivalChosen);
-      if (matchKey(seats.draft) !== matchKey(view.data.next)) keep(seats);
+      if (matchKey(seats.draft) !== matchKey(view.data.next)) keep(seats, false);
     },
     dispose() { stopValley(); stopDaily?.(); document.removeEventListener('keydown', escape); },
     daily(...args: Parameters<typeof watchDailyProgress>) {
