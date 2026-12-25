@@ -7,7 +7,6 @@ import { POOL_KINDS } from '../../match/setup';
 import { RELEASED_CARDS } from '../../content/cards';
 import { LETTERS, NAMES, type PieceType } from '../../rules/engine';
 
-import { DEFAULT_RULES } from '../../rules/rules';
 import { cardText, powerOptions, ruleLine } from '../../powers-ui';
 import { cardArt } from '../card-face';
 import { kingRules } from './setup';
@@ -46,7 +45,7 @@ function draw(tab: string) {
   }
   else if (tab === 'Cards') for (const card of RELEASED_CARDS) {
     const face = document.createElement('label'); face.className = 'card-face'; face.dataset.card = card.id;
-    face.innerHTML = `<span class="cf-art">${cardArt(card.id)}</span><span class="cf-text"><b>${card.name}</b><small>${ruleLine(cardText(card.id, DEFAULT_RULES))}</small>${unlocked}</span>`; target.append(face);
+    face.innerHTML = `<span class="cf-art">${cardArt(card.id)}</span><span class="cf-text"><b>${card.name}</b><small>${ruleLine(cardText(card.id, kingRules))}</small>${unlocked}</span>`; target.append(face);
   }
   syncCollectionStatus(target);
   document.querySelector<HTMLElement>('#collection-sheet .new-game-body')!.scrollTop = 0;
