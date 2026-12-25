@@ -17,7 +17,8 @@ export function boardOf(id: string, turn: Turn = TURNS[id]): Clip {
 const free = (s: Script) => Math.max(0, ...s.plays.map(p => p.at + p.ms));
 /** Where the turn is: the moves so far, and what is chosen now. */
 const keyOf = (s: Script) => { const m = s.marks.at(-1), open = m && m.to === LONG ? m : undefined; return `${s.plays.length}/${open?.selected ?? ''}/${open?.armed ? 1 : 0}`; };
-const same = (a: Script, b: Script, n: number) => String(a.plays[n].after.board) === String(b.plays[n].after.board) && JSON.stringify(a.plays[n].after.marks) === JSON.stringify(b.plays[n].after.marks);
+/** Also whose turn it is: a Rook that moves without Haste stands on the same square as after the first of two moves, but no second one comes. */
+const same = (a: Script, b: Script, n: number) => a.plays[n].after.turn === b.plays[n].after.turn && String(a.plays[n].after.board) === String(b.plays[n].after.board) && JSON.stringify(a.plays[n].after.marks) === JSON.stringify(b.plays[n].after.marks);
 
 export type Answer = 'chosen' | 'moved' | 'done' | 'off' | 'none';
 export class Attempt {

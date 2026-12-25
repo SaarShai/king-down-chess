@@ -76,4 +76,8 @@ describe.each(Object.keys(TURNS))('your turn: %s', id => {
     for (const spot of turn.taps.slice(a.holds(turn.taps[1]) ? 2 : 1)) a.tap(spot, a.free + 200);
     expect(a.done).toBe(true);
   });
+  if (turn.taps[0].length > 2) it('the same squares without the power or the card never wait for a second move that the game does not allow', () => {
+    const a = fresh(); let answer = ''; for (const spot of turn.taps.slice(1)) { answer = a.tap(spot, a.free + 100); if (answer === 'off') break; expect(answer, spot).not.toBe('moved'); }
+    if (id.startsWith('haste')) expect(answer, 'the start comes back').toBe('off');
+  });
 });
