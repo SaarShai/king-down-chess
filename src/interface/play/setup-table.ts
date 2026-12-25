@@ -84,7 +84,10 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   const match = el('div', 'setup-figures'), features = el('div', 'setup-features'), links = el('div', 'setup-links');
   const swap = el('p', 'king-change'), swapRoom = el('div', 'king-change-room'); swap.setAttribute('role', 'status');
   // The line about a changed king has its room from the start: the longest one stands there unseen (rivals.css).
-  swapRoom.dataset.longest = panelText.changedKings('Shadow King', 'Shadow King'); swapRoom.append(swap);
+  const longest = el('p'); longest.setAttribute('aria-hidden', 'true');
+  /** A narrow page breaks the line between its two sentences. */
+  const say = (node: HTMLElement, line: string) => node.replaceChildren(...line.split(/(?<=\.) /).flatMap((part, i) => i ? [' ', el('span', '', part)] : part ? [el('span', '', part)] : []));
+  say(longest, panelText.changedKings('Shadow King', 'Shadow King')); swapRoom.append(longest, swap);
   const start = button(homeText.startGame, { kind: 'main', onPress: () => ask(start, false) });
   // The battle of the first visit stays in reach here. It leaves the choices of this panel as they are.
   // The short battle is always against the Shadow King, whoever the chosen rival is: the button says so.
@@ -302,8 +305,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       node.addEventListener('click', event => { if (swiped) { swiped = false; event.stopImmediatePropagation(); event.preventDefault(); } }, true);
     }
     if (!staticSeat) {
-      const caption = el('span', 'setup-seat-edit', 'Change king');
-      caption.append(icon('next')); copy.append(caption);
+      const caption = el('span', 'setup-seat-edit');
+      caption.append(el('span', '', 'Change king'), icon('next')); copy.append(caption);
       node.querySelector('[data-button-label]')!.classList.add('kd-sr');
       node.setAttribute('aria-label', `${own ? seatName : title + colour}. Change king`);
       node.setAttribute('aria-describedby', king ? `${kingName.id} ${power.id}` : kingName.id);
@@ -400,7 +403,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     return toggle;
   }
   function draw() {
-    const focus = (document.activeElement as HTMLElement | null)?.dataset.focus;
+    const focus = (document.activeElement as HTMLElement | null)?.dataset.focus, scrolled = body.scrollTop;
     const friend = opponent === 'person', mine = friend ? 1 : draft.player;
     table.dataset.opponent = opponent;
     table.dataset.setup = draft.setup;
@@ -425,9 +428,10 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       ? panelText.changedPower(POWER_NAME[change.from.power], title(change.to, own), POWER_NAME[change.to.power])
       : panelText.changedKing(title(change.from, own), title(change.to, own), own);
     const needs = poweredBy && !friend && hasPowers(draft.setup) ? draft.game.rules.kings[poweredBy.own ? draft.player : draft.player ^ 1] : null;
-    swap.textContent = ownSwap && botSwap ? panelText.changedKings(title(ownSwap.to, true), title(botSwap.to, false))
+    const line = ownSwap && botSwap ? panelText.changedKings(title(ownSwap.to, true), title(botSwap.to, false))
       : ownSwap ? oneSwap(ownSwap, true) : botSwap ? oneSwap(botSwap, false)
         : needs ? panelText.needsPowers(title(needs, poweredBy!.own)) : '';
+    if (swap.textContent !== line) say(swap, line);
     swap.id = 'setup-king-change';
     if (friend && ownSwap) match.firstElementChild!.setAttribute('aria-describedby', `setup-own-king setup-own-power ${swap.id}`);
     if (friend && botSwap) match.lastElementChild!.setAttribute('aria-describedby', `setup-opponent-king setup-opponent-power ${swap.id}`);
@@ -454,6 +458,8 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       optionsValue.textContent = on.length ? on.join(', ') : 'Off';
     }
     if (focus) table.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+    // New rows in the place of the old ones can pull the page up. The row that you pressed stays under the finger.
+    if (body.scrollTop !== scrolled) body.scrollTop = scrolled;
   }
 
   const choiceTitles = { king: panelText.yourKing, opponent: panelText.botKing, cards: text.cards, more: panelText.more, confirm: text.newTitle };

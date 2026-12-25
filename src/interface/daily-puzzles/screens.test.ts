@@ -51,10 +51,11 @@ describe('the screens', () => {
   });
   it('the Start folio offers Begin, then Resume at the puzzle in play', () => {
     const fresh = puzzleStartView({ state: firstState(), puzzles: setPuzzles(1) });
-    expect(fresh).toMatchObject({ heading: 'Daily Puzzles', tag: 'Set 1', action: 'Start' });
+    expect(fresh).toMatchObject({ heading: 'Daily Puzzles', action: 'Start' });
     expect(fresh.stops.map(stop => stop.seal)).toEqual(['Seal I · Warm-up', 'Seal II · Tactic', 'Seal III · Crown']);
     expect(fresh.stops).toHaveLength(3);
-    expect(fresh.guidance).toMatch(/^A wrong move costs a heart.*No hearts left\? You can still try/);
+    expect(fresh.guidance).toBe('A wrong move costs a heart.');
+    expect(puzzleStartView({ state: { ...firstState(), heartsLeft: 0 }, puzzles: setPuzzles(1) }).guidance).toBe('No hearts left? You can still try.');
     const later = puzzleStartView({ state: recordSolve(firstState(), day), puzzles: setPuzzles(1) });
     expect(later.action).toBe('Continue · Puzzle 2');
     expect(later.guidance).toBe(fresh.guidance);

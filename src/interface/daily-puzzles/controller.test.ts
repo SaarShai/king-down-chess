@@ -2,7 +2,7 @@
 // short pause after a solve, the cheer of each puzzle, the keys of the sheets and the words of a share.
 // The browser proof of a whole run is tools/verify-daily-puzzles.mjs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { firstState, recordMiss, recordSolve, setPuzzles, type DailyPuzzleState } from '../../puzzles/daily';
+import { firstState, recordMiss, recordSolve, setDayLabel, setPuzzles, type DailyPuzzleState } from '../../puzzles/daily';
 import { dailyHistory } from '../../puzzles/daily-history';
 import { solutionTurns } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
@@ -410,7 +410,7 @@ describe('the run on the game page', () => {
     store.set('kingdown.dailyPuzzles.v1', saved);
     location.href = 'https://kingdown.dev/?daily=1&set=7';
     const h = host(), run = mountDailyPuzzles(h, () => day);
-    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toBe('Set 7');
+    expect(doc.body.querySelector('.kd-daily-day')!.textContent).toBe(setDayLabel(7));
     buttonNamed('Start')!.click();
     const board = h.boards[0];
     expect(board.history).toEqual([]);
@@ -530,7 +530,7 @@ describe('the run on the game page', () => {
 
   it('Tab stays on the two actions of a sheet', () => {
     mountDailyPuzzles(host(), () => day);
-    const begin = buttonNamed('Start'), back = buttonNamed('Home');
+    const begin = buttonNamed('Start'), back = buttonNamed('Close');
     expect(doc.activeElement).toBe(begin);
     key('Tab');
     expect(doc.activeElement).toBe(back);
@@ -554,7 +554,7 @@ describe('a Daily left open across local midnight', () => {
     expect(saved().activeSetNumber).toBe(1);
     vi.advanceTimersByTime(1);
     expect(saved().activeSetNumber).toBe(2);
-    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toBe('Set 2');
+    expect(doc.body.querySelector('.kd-daily-day')!.textContent).toBe(setDayLabel(2));
     expect(doc.body.querySelector('.kd-daily-hud')).toBeNull();
     expect(doc.activeElement).toBe(buttonNamed('Start'));
     expect(dailyHistory().read(1)).toEqual(seed);
@@ -692,7 +692,7 @@ describe('a Daily left open across local midnight', () => {
     location.href = 'https://kingdown.dev/?daily=1&set=7';
     mountDailyPuzzles(host());
     tick();
-    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toBe('Set 7');
+    expect(doc.body.querySelector('.kd-daily-day')!.textContent).toBe(setDayLabel(7));
     expect(store.size).toBe(0);
   });
 });
@@ -724,11 +724,11 @@ describe('earlier Daily sets', () => {
     expect(rows()[3].textContent).toContain('✓');
     rows()[1].click();
     expect(buttonNamed('Continue · Puzzle 2')).toBe(doc.activeElement);
-    expect(doc.body.querySelector('.kd-daily-hearts-line')?.textContent).toContain('1 of 2');
+    expect(doc.body.querySelector('.kd-daily-hearts-line .kd-gauntlet-hearts')!.getAttribute('aria-label')).toBe('1 of 2 hearts left');
     key('Escape');
     expect(doc.activeElement).toBe(rows()[1]);
     key('Escape');
-    expect(doc.body.querySelector('.kd-gauntlet-tag')!.textContent).toContain('Set 5');
+    expect(doc.body.querySelector('.kd-daily-day')!.textContent).toBe(setDayLabel(5));
     expect(doc.listeners.get('keydown')).toHaveLength(1);
   });
 

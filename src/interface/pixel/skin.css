@@ -194,6 +194,9 @@
   @container (max-height: 60px) { & .setup-figure .king-portrait { top: 0; bottom: auto; clip-path: inset(0 0 calc(66 * var(--t) - 100cqh)) !important; } }
   @container (min-height: 196px) and (min-width: 130px) { & .setup-figure .king-portrait { height: calc(198 * var(--t)) !important; } }
   @container (min-height: 250px) and (min-width: 130px) { & .setup-figure .king-portrait { height: calc(132 * var(--u)) !important; } }
+  @media (max-width: 599px) and (max-height: 843px) and (orientation: portrait) {
+    & .setup-table[data-opponent=computer]:has(.setup-options[open]) .setup-figure .king-portrait { height: calc(66 * var(--u)) !important; top: auto; bottom: min(0px, 100cqh - 66 * var(--u)); clip-path: none !important; }
+  }
   & .setup-figure [src*='king-shadow-w'] { --hero: url('./art/hero-shadow-w.webp'); }
   & .setup-figure [src*='king-shadow-b'] { --hero: url('./art/hero-shadow-b.webp'); }
   & .setup-figure [src*='king-spirit-w'] { --hero: url('./art/hero-spirit-w.webp'); }

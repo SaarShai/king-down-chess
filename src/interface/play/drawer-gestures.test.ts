@@ -433,7 +433,7 @@ it('the setup table names each seat, says which row both sides get, and says whe
   expect(change.textContent).toBe('');
   const cards = () => root.querySelector('[data-focus="cards-switch"]')!.click();
   cards();
-  expect(change.textContent).toMatch(/^Frost King · Freeze cannot play with cards, so .+ does\. Turn cards off to get it back\.$/);
+  expect(change.textContent).toMatch(/^The Frost King cannot use cards\. You face the (Shadow|Spirit|Earth) King\.$/);
   cards();
   expect(change.textContent).toBe('');
 
@@ -443,7 +443,7 @@ it('the setup table names each seat, says which row both sides get, and says whe
   const taught = await makePanel({ opponent: 'computer', next: both }), second = taught.root;
   taught.panel.open(new MockNode('button') as any);
   expect(second.querySelector('.setup-summary')!.textContent).toBe('Same first row');
-  expect(second.querySelector('.king-change')!.textContent).toMatch(/^With cards you play .+ and face .+\. Turn cards off to undo this\.$/);
+  expect(second.querySelector('.king-change')!.textContent).toMatch(/^Neither king can use cards\. You are the .+ King and face the .+ King\.$/);
 });
 
 it('offers the short battle in New game only while clock, powers and cards are off, because it has none of them', async () => {

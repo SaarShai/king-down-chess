@@ -13,16 +13,20 @@
 }
 /* The longest text stands unseen in the same place, so a shorter one, or none, takes the same room at every text size. */
 .king-change-room, .level-room { display: grid; }
-.king-change-room::before, .level-room::before { content: attr(data-longest); visibility: hidden; }
-:is(.king-change-room, .level-room)::before, .king-change-room > *, .level-room > * { grid-area: 1 / 1; }
-.level-room::before { padding-block: 5px; font: 400 1rem/1.15 var(--font-reading); text-align: center; }
-.setup-table[data-opponent=person] .king-change-room:has(:empty) { display: none; }
+.king-change-room > *, .level-room > *, .level-room::before { grid-area: 1 / 1; }
+.king-change-room > [aria-hidden] { visibility: hidden; }
+.king-change-room span { display: inline-block; }
+.level-room::before { content: attr(data-longest); visibility: hidden; padding-block: 5px; font: 400 1rem/1.15 var(--font-reading); text-align: center; }
+.setup-table[data-opponent=person] .king-change-room:has(.king-change:empty) { display: none; }
 .setup-table .setup-options { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .setup-table .setup-options > summary { padding: 0; border: 0; border-top: 1px solid #ffdca02e; border-radius: 0; background: none; box-shadow: none; }
 .setup-options > summary { display: flex; align-items: center; gap: 8px; min-height: 46px; cursor: pointer; list-style: none; color: #fff4d8; font: 650 1.02rem/1.2 var(--font-reading); &::-webkit-details-marker { display: none; } }
 .setup-options > summary > :nth-child(2) { margin-inline-start: auto; white-space: nowrap; color: #ffce6b; font-weight: 600; }
 .setup-options > summary .kd-icon { width: 20px; height: 20px; transition: rotate .2s; }
-.setup-options[open] > summary .kd-icon { rotate: 180deg; }
+.setup-options[open] > summary .kd-icon { rotate: 180deg; margin-inline-start: auto; }
+/* Open, the choices themselves say what is on. */
+.setup-options[open] > summary > :nth-child(2) { display: none; }
+.setup-options > summary > :first-child { text-align: start; }
 /* The clock is always open in this fold. Its own row said the same as the fold, and pushed the crowns off a phone. */
 .setup-table .setup-options .setup-speed { border: 0; }
 .setup-table .setup-options .setup-speed > summary { display: none; }
@@ -31,11 +35,22 @@
   /* The panel hangs from one fixed line and only grows down: the row that you press never moves away from the pointer.
      Start game stands under it, on its two edges. */
   & .setup-body { grid-template: auto minmax(0, 1fr) / minmax(0, 1.6fr) minmax(0, 1fr); row-gap: 0; }
-  & .setup-match { grid-area: 1 / 1 / 3; min-height: 280px; } & .setup-figures { max-height: 540px; margin-block: auto; }
+  & .setup-match { grid-area: 1 / 1 / 3; min-height: 280px; grid-template-rows: minmax(0, 560px) auto; align-content: center; }
   & .setup-controls { grid-area: 1 / 2; align-self: start; margin-block-start: max(26px, (100dvh - 680px) / 2); }
   & .setup-foot { grid-area: 2 / 2; align-self: start; margin-inline: -30px; padding: 34px 0 12px; }
   & .setup-foot > .kd-button { width: 100%; }
 } }
+/* A phone too low for whole kings over the open choices: busts, the arrow beside the name, and no scroll. */
+@media (max-width: 599px) and (max-height: 843px) and (orientation: portrait) { .setup-table[data-opponent=computer]:has(.setup-options[open]) {
+  --stage: 74px;
+  & .level-pill > legend { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  & .setup-figure { --king-h: max(min(100cqh - var(--contact) * .5, 145cqw), 132px); clip-path: inset(-100vh -100vw 0); }
+  & .setup-figure .king-portrait { bottom: min(var(--contact) * .5, 100cqh - var(--king-h)); }
+  & .setup-seat-copy { position: relative; grid-template-rows: auto; }
+  & .setup-seat-edit { position: absolute; inset: calc(var(--under) + var(--gap)) 2px auto auto; min-height: 0; height: 1.1rem; & > span { display: none; } }
+} }
+/* Lower still (a window at 150 % zoom): no room for a figure, so the names stand alone instead of a cut king. */
+@media (max-width: 599px) and (max-height: 699px) and (orientation: portrait) { .setup-table[data-opponent=computer]:has(.setup-options[open]) { --stage: 14px; & .setup-figure { visibility: hidden; } } }
 /* A phone on its side: the king on the left, the choices on the right. */
 @media (max-height: 559px) and (min-width: 600px) { .setup-table[data-opponent=computer] {
   & .setup-body { grid-template: minmax(0, 1fr) / minmax(0, 1.25fr) minmax(0, 1fr); overflow: hidden; }
@@ -47,8 +62,11 @@
 .new-game-panel .setup-options .setup-links { display: grid; box-sizing: border-box; height: var(--deal-row); align-content: center; }
 .new-game-panel .setup-options .setup-links[hidden] { display: none; }
 .new-game-panel .king-change-room { padding: 2px 0 6px; color: var(--ivory, #fff4dc); font: 400 1rem/1.1875 var(--font-reading); text-align: center; text-wrap: balance; }
-.new-game-panel .king-change-room > .king-change { margin: 0; padding: 0; max-width: none; color: inherit; font: inherit; text-align: inherit; text-wrap: inherit; line-height: inherit; }
-@media (max-width: 599px) { .new-game-panel .setup-options .setup-feature { padding-block: 0; } }
+.new-game-panel .king-change-room > p { margin: 0; padding: 0; max-width: none; color: inherit; font: inherit; text-align: inherit; text-wrap: inherit; line-height: inherit; }
+@media (max-width: 929px) { .new-game-panel .setup-options .setup-feature { padding-block: 0; } }
+@media (max-width: 599px) { .setup-table[data-opponent=computer] { --stage: 130px; } }
+/* Six times in one row: enlarged text stops where "15 min" would leave its field. */
+@container setup-controls (min-width: 15.01rem) { .setup-table .setup-options .setup-speed .kd-segment { font-size: min(1.02rem, 4.4cqi) !important; } }
 
 /* The four cards of the deal, open in the fold (from the second designer's New game). */
 .setup-feature[data-strip]:has(.setup-feature-edit) { row-gap: 0; }
