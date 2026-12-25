@@ -115,7 +115,7 @@ const clip = { duration: 1, sampleRate: 1000, words: new Float32Array(1000), get
 async function speaking(seconds = 1, cast = [P, O, K], restAt = seconds) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   const ended: (() => void)[] = [], stops: number[] = [], param = () => ({ value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn(), setTargetAtTime: vi.fn(), cancelScheduledValues: vi.fn() });
-  const node = function (this: unknown): any { return new Proxy({ context: this, connect: (to: unknown) => to, disconnect: vi.fn(), start: vi.fn(), stop: (at: number) => { stops.push(at); } } as any, { get: (own, key) => own[key] ??= param(), set: (own, key, value) => { own[key] = value; if (key === 'onended') ended.push(value); return true; } }); };
+  const node = function (this: unknown): any { const made: any = { context: this, connect: (to: unknown) => to, disconnect: vi.fn(), start: vi.fn(), stop: (at: number) => { if (made.buffer === clip) stops.push(at); } }; return new Proxy(made, { get: (own, key) => own[key] ??= param(), set: (own, key, value) => { own[key] = value; if (key === 'onended') ended.push(value); return true; } }); };
   vi.stubGlobal('document', { hidden: false });
   vi.stubGlobal('AudioContext', class {
     state = 'running'; currentTime = 0; sampleRate = 48000; destination = {};
