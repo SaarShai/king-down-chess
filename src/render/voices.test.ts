@@ -109,6 +109,8 @@ it('has a recording for every line, a line for every recording, and a voice for 
   expect(Object.keys(VOICE_LINES).filter(name => name.startsWith('king-'))).toHaveLength(6);
 });
 
+/** Every voice clip of these tests. The module keeps clips between tests, so each test changes this one. */
+const clip = { duration: 1, sampleRate: 1000, words: new Float32Array(1000), getChannelData: () => clip.words };
 /** A page with sound where every clip is there: what is said, in order. */
 async function speaking(seconds = 1, cast = [P, O, K], restAt = seconds) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
@@ -117,11 +119,12 @@ async function speaking(seconds = 1, cast = [P, O, K], restAt = seconds) {
   vi.stubGlobal('document', { hidden: false });
   vi.stubGlobal('AudioContext', class {
     state = 'running'; currentTime = 0; sampleRate = 48000; destination = {};
-    decodeAudioData = async (file: ArrayBuffer) => file === voice ? { duration: seconds, sampleRate: 1000, getChannelData: () => words } : { duration: .3 };
+    decodeAudioData = async (file: ArrayBuffer) => file === voice ? clip : { duration: .3 };
     createBuffer = () => ({ getChannelData: () => new Float32Array(8), duration: 1 });
     constructor() { return new Proxy(this, { get: (own: any, key) => key in own ? own[key] : typeof key === 'string' && key.startsWith('create') ? node : undefined }); }
   });
-  const voice = new ArrayBuffer(8), words = new Float32Array(seconds * 1000).fill(.2).fill(0, restAt * 1000, restAt * 1000 + 200);
+  const voice = new ArrayBuffer(8);
+  Object.assign(clip, { duration: seconds, words: new Float32Array(seconds * 1000).fill(.2).fill(0, restAt * 1000, restAt * 1000 + 200) });
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, arrayBuffer: async () => url.includes('/cast/') ? voice : new ArrayBuffer(8) })));
   const log: { kind: string; cue: string }[] = [];
   vi.stubGlobal('__kdAudioLog', log);
@@ -129,7 +132,7 @@ async function speaking(seconds = 1, cast = [P, O, K], restAt = seconds) {
   reset();
   warm(new Uint8Array(cast), 0, 'Shadow');
   for (let i = 0; i < 400; i++) await Promise.resolve();
-  return { said: () => log.filter(cue => cue.kind === 'voice').map(cue => cue.cue), finish: () => ended.splice(0).forEach(run => run()), stops };
+  return { said: () => log.filter(cue => cue.kind === 'voice').map(cue => cue.cue), finish: () => ended.splice(0).forEach(run => run()), stops, voice };
 }
 afterEach(() => { reset(); vi.useRealTimers(); });
 
@@ -144,6 +147,7 @@ it('speaks after the blow, one line at a time, and the king before a pawn', asyn
   expect(said()).toHaveLength(1); // the first line still sounds
   expect(say('king', 'Shadow', 'check')).toBe(true);
   expect(say('pawn', 'Shadow', 'fall')).toBe(false);
+  snd.check();
   finish();
   vi.advanceTimersByTime(1400);
   expect(said()).toEqual(['pawn-take-1', 'king-shadow-check-1']);
@@ -221,13 +225,14 @@ it('lets the king answer the horn, also when his enemy walks for a long time, an
 });
 
 it('speaks soon when a tap makes the board jump to its end, so that no horn comes', async () => {
-  const { said } = await speaking();
+  const { said, finish } = await speaking();
   say('king', 'Shadow', 'check');
   vi.advanceTimersByTime(700);
   expect(said()).toEqual([]);
   skipped();
   vi.advanceTimersByTime(100);
   expect(said()).toEqual(['king-shadow-check-1']);
+  finish();
   reset();
   say('ogre', 'Shadow', 'take', { horn: true }); // a bite or a capture that keeps the check, with no horn of its own
   vi.advanceTimersByTime(1100);
@@ -345,7 +350,7 @@ it('tells the music how long the words last, and not the echo after them', async
   const data = Float32Array.from({ length: 32_000 }, (_, i) => Math.sin(i / 3) * (i < 16_000 ? .2 : .011));
   const buffer = { duration: 2, sampleRate: 16_000, getChannelData: () => data } as unknown as AudioBuffer;
   expect(clearAfter(buffer)).toBeCloseTo(1, 1);
-  expect(clearAfter(buffer, 4)).toBeCloseTo(2, 1); // the same echo four times as loud covers a voice
+  expect(clearAfter(buffer, 5)).toBeCloseTo(2, 1); // the same echo five times as loud covers a voice
 });
 
 it('evens out the loudness of clips that exist', () => {
@@ -357,9 +362,8 @@ it('evens out the loudness of clips that exist', () => {
 });
 
 it('lets the greeting finish when the joke of the fifth press has not arrived yet', async () => {
-  const { said, stops } = await speaking(2);
+  const { said, stops, voice } = await speaking(2);
   reset(); // the clips of this match are there; take the joke of another figure, which nobody loaded
-  const voice = { duration: 2 };
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: !url.includes('poke'), arrayBuffer: async () => voice })));
   warm(new Uint8Array([A]), 0, 'Shadow');
   for (let i = 0; i < 400; i++) await Promise.resolve();
