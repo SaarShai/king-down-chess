@@ -133,9 +133,6 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   const quiet = await account('quiet'), none = await link(quiet);
   await admin.query("update public.profiles set challenge_from='nobody' where id=$1", [quiet]);
   await expect(games.guestJoin(sha(seatKey()), none.token)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
-  // A refused join leaves the link open: the same link takes a guest again at the default setting.
-  await admin.query("update public.profiles set challenge_from='signed-in' where id=$1", [shy]);
-  expect((await games.guestJoin(sha(seatKey()), closed.token)).game_id).toBe(closed.gameId);
   // A deleted sender takes no guest.
   const gone = await account('gone'), left = await link(gone);
   await admin.query('delete from auth.users where id=$1', [gone]);
@@ -148,6 +145,9 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   await expect(games.guestJoin(sha(seatKey()), 'not-a-token')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   // No refused join leaves a seat row.
   expect(await rows('select count(*)::int as n from public.guest_seats')).toEqual([{ n: 1 }]);
+  // A refused join leaves the link open: the same link takes a guest again at the default setting.
+  await admin.query("update public.profiles set challenge_from='signed-in' where id=$1", [shy]);
+  expect((await games.guestJoin(sha(seatKey()), closed.token)).game_id).toBe(closed.gameId);
  });
 
  it('keeps a guest to 3 active games and new seats to the hourly budget', async () => {
