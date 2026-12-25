@@ -108,7 +108,7 @@ import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheet
 import { at, burst, castIn, closeIn, ease, edgeLight, hold, later, onFrame, pulse, reducedMotion, seal, SEAL_MS, setFxMotion, setVibration as setFxVibration, setPauseHook, shake, sound as cue, Spring, startFx, streak, strike, tween, type Effect } from './fx';
 import { gameLayout, panelBox, type Form } from './layout';
 import { fitReader, narratorView, readerNodes, readerView, resetFit, sentences, type ReaderModel } from './reader';
-import { answerOffer, beforeNewGame, onlineFailedLine, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, levelOf, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, dangerMarks, storeDangerMarks, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
+import { answerOffer, beforeNewGame, onlineFailedLine, GAME_KEY, gameKeyOf, gameType, keepCopy, keptOffer, LEVEL_KEY, levelOf, storedLevel, readStored, SaveWriter, SKILLS, snapshot, gameFacts, savedPlayTime, storeChoice as store, storedChoice as stored, storedGameType, dangerMarks, storeDangerMarks, storedVibration, storeVibration, storedBoardStyle, storeBoardStyle, type BoardStyle, type GameType as Setup, type KeptOffer, type Level } from './saved';
 import { arrowStep, fileLabelRow, firstSquare, rankLabelColumn, sideText, SIDE_KEY, squareAt, type SideChoice } from './sides';
 import { movesPlayed } from './move-count';
 import { countGame, countOffer, loadProgress, matchNews, metPowers, newArmyIsNews, newsTold, notePlayed, noteSecondTry, noteSetup, offeredLevel, resultOffer, secondTry, type News } from './progress';
@@ -180,7 +180,7 @@ const fresh = () => firstMinute(draft, player);
 let fault: 'art' | 'computer' | null = null;
 // Sound, coordinates, level and pace use the shared save fields.
 const first = readStored(), kept = first.settings;
-let level: Level = first.save || kept.skill !== undefined ? levelOf(kept.skill) : 'casual';
+let level: Level = storedLevel() || (first.save || kept.skill !== undefined ? levelOf(kept.skill) : 'casual');
 let motion: Pace = kept.pace === 'normal' || kept.pace === 'fast' || kept.pace === 'off' ? kept.pace : matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'normal';
 let coords = typeof kept.coords === 'boolean' ? kept.coords : true, sound = typeof kept.sound === 'boolean' ? kept.sound : true;
 const arena = arenaAudio(sound, () => game);
@@ -1259,7 +1259,7 @@ function home(newArmy = false) {
     onChoice: close => { if (close) shell.settled(() => shell.openLayer(close)); else void shell.closeLayer(); },
     // Home holds the choices of the next match and hands each change back.
     // A stored game type says that a full match was played (firstMatch), so only a choice of the player stores it: a battle that waits keeps its Skip.
-    onSetup: (draft, chosen) => { next = draft; beforeTry = null; ({ setup, level, sideChoice, options } = draft); if (chosen) store(GAME_KEY, setup); store(OPTIONS_KEY, JSON.stringify(options)); },
+    onSetup: (draft, chosen) => { next = draft; beforeTry = null; ({ setup, level, sideChoice, options } = draft); if (chosen) store(GAME_KEY, setup); store(LEVEL_KEY, level); store(OPTIONS_KEY, JSON.stringify(options)); },
     onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup }),
     onSeal: openSeal,
     onGuide: () => shell.settled(() => shell.go({ place: 'guide' })),
@@ -1644,7 +1644,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     beforeTry = 'spotlight' in freshDraft ? accepted() : null;
     ({ setup, level, sideChoice, options, player } = freshDraft);
     game = 'spotlight' in freshDraft ? tryGame(freshDraft) : startOf(freshDraft); draft = new DraftTurn(game); gameLevel = level;
-    if (!('spotlight' in freshDraft)) { store(SIDE_KEY, sideChoice); store(OPTIONS_KEY, JSON.stringify(options)); if (setup !== storedGameType()) store(GAME_KEY, setup); noteSetup(setup); }
+    if (!('spotlight' in freshDraft)) { store(SIDE_KEY, sideChoice); store(LEVEL_KEY, level); store(OPTIONS_KEY, JSON.stringify(options)); if (setup !== storedGameType()) store(GAME_KEY, setup); noteSetup(setup); }
     notePlayed(setup);
     next = createDraft(accepted());
   } else {

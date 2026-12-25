@@ -61,6 +61,10 @@ export const GAME_KEY = 'kingdown.game-type';
 export const storedGameType = (): GameType => (storedChoice(GAME_KEY, ['', 'pieces', 'powers', 'cards', 'both']) ||
   ({ pieces: 'pieces', powers: 'powers', cards: 'both' } as const)[storedChoice('kingdown.setup', ['pieces', 'powers', 'cards']) as 'pieces' | 'powers' | 'cards']) as GameType;
 
+/** The level that you chose for the next match. Without one it is the level of the saved match. */
+export const LEVEL_KEY = 'kingdown.game-level';
+export const storedLevel = (): Level | '' => storedChoice(LEVEL_KEY, ['', 'casual', 'clever', 'club']) as Level | '';
+
 export { KEPT_KEY, OFFERED_KEY } from '../../account/local';
 /**
  * none: no data. empty: a save with no move. resume: Continue opens it. finished: a game over.
