@@ -63,7 +63,7 @@ export async function startBotMatch(page) {
 /** What a match has. The two scrolls show the last move of each side, or the list of all moves. */
 export const LOOK_BACK = 'Look back', EARLIER = 'Earlier', LATER = 'Later', NOW = 'Now', CLOSE_LIST = 'Close';
 /** A move waits on the board and another piece is tapped: the move stays, and these words name the way back. */
-export const UNDO_FIRST = /Undo first/;
+export const UNDO_FIRST = /Undo first|Undo to change it/;
 /** After a match against the Bot. A friend must agree first, so there it is Rematch. */
 export const AGAIN = 'Play again', REMATCH = 'Rematch';
 export const foot = page => page.locator('.play-game .play-foot');
