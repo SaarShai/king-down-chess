@@ -1863,7 +1863,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   controls.undo.classList.add('play-step-back');
   rewindAction(false);
   // A puzzle has the screen of a match: its goal lies where your scroll lies, and its steps stand where the rival's stands.
-  scroll = gauntletPrompt ? taskPaper(puzzleTask, replayPuzzleReply) : gauntletActive ? undefined : makeScroll();
+  scroll = gauntletPrompt ? taskPaper(puzzleTask, replayPuzzleReply) : gauntletActive || matchMedia('(forced-colors: active)').matches ? undefined /* the words and Menu tell the moves */ : makeScroll();
   const run = gauntletPrompt && document.querySelector<HTMLElement>('.kd-daily-hud, .kd-learn-hud');
   if (run) scroll!.foe.append(run);
   watchMatch(screen);
