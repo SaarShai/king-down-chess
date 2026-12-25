@@ -2,6 +2,7 @@ import './fonts.css';
 import './skin.css';
 import './minis.css';
 import './match.css';
+import './home.css';
 import './screens';
 import { dress, undress } from './dress';
 
