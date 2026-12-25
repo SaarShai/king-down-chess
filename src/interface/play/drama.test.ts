@@ -99,6 +99,15 @@ it('selects the piece tapped while the Bot thinks, using only the new position',
   expect(at.draft.canFinish).toBe(true);
 });
 
+it.each([[true, undefined], [false, 'true']])('shows the way of the reply with a still arrow only when nothing moves (motion %s)', async (moves, trace) => {
+  const screen = { dataset: {} as Record<string, string>, querySelector: () => null }, drawMarks = vi.fn(() => screen.dataset.traceReply);
+  const { move, turn } = match('7k/8/8/8/6p1/8/P6P/K7 w - - 0 9', { replies: ['g4-g3'], known: { screen, drawMarks, replyMotion: () => moves } });
+  move('a2', 'a3');
+  await turn();
+  expect(screen.dataset.traceReply).toBe(trace);
+  if (!moves) expect(drawMarks).toHaveLastReturnedWith('true');
+});
+
 it.each([
   ['a captured piece', 'h3-h2', ['h2'], null],
   ['an enemy', 'h3-h4', ['h8'], 'h8'],
