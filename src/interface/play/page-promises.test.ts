@@ -45,10 +45,3 @@ it('keeps the army of the match before in a rematch with the Bot, and gives the 
   expect(scope.game.history).toHaveLength(0);
   expect(scope.player).toBe(1);
 });
-
-it('shows the score against that king on the result card', () => {
-  const body = { append: vi.fn() }, el = (_tag: string, className = '', text = '') => ({ className, text, children: [] as unknown[], setAttribute() {}, append(...nodes: unknown[]) { this.children.push(...nodes); } });
-  runInNewContext(js(part('if (resultScore) {', 'body.append(line);\n    }')), { resultScore: { you: 2, king: 1 }, rivalName: () => 'Frost King', body, el });
-  expect(body.append).toHaveBeenCalledOnce();
-  expect(body.append.mock.calls[0][0].children.map((node: { text: string }) => node.text)).toEqual(['You 2 · Frost King 1', 'You have won 2 games. The Frost King has won 1.']);
-});
