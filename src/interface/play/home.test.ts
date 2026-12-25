@@ -48,7 +48,17 @@ it('a first visit has no match to choose, and a match against a person wins over
   }
   expect(firstVisit({ playOpens: 'match', people: [] })).toBe(false);
   // A stored choice would end the way of a new player: Play would open a full match and not the exercise.
-  expect(source).toContain('if (!firstVisit(view.data)) view.data.onSetup?.(next.draft);');
+  expect(source).toContain('if (!firstVisit(view.data)) view.data.onSetup?.(next.draft, chosen);');
+});
+
+it('a battle that waits keeps its Skip: only a choice of the player stores the game type', () => {
+  // Home gives the next seats their names by itself. That is no choice, and a stored type ends the way of a new player.
+  expect(source).toContain('keep(seats, false);');
+  const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8'), arrow = main.match(/^ {4}onSetup: (\(draft, chosen\) => \{.+\}),$/m)![1], kept: string[] = [];
+  const hear = runInNewContext(`let next, beforeTry, setup, level, sideChoice, options; ${arrow}`, { store: (key: string) => kept.push(key), GAME_KEY: 'type', OPTIONS_KEY: 'options', LEVEL_KEY: 'level' });
+  const draft = createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light', options: DEFAULT_OPTIONS });
+  hear(draft, false); expect(kept).not.toContain('type');
+  hear(draft, true); expect(kept).toContain('type');
 });
 
 it('says the powers of the Bot from your side: their king, your pieces', () => {

@@ -10,7 +10,7 @@ import { DraftTurn } from './turn';
 // The real functions of main.ts, with two tabs on one storage. A name that a test does not give takes any call.
 const file = new URL('./main.ts', import.meta.url), source = readFileSync(file, 'utf8');
 const program = parseSync(file.pathname, source).program.body;
-const functions = program.filter(node => node.type === 'FunctionDeclaration' && ['startOver', 'renderPlace'].includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end));
+const functions = program.filter(node => node.type === 'FunctionDeclaration' && ['startOver', 'askNewMatch', 'renderPlace'].includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end));
 const listeners = source.match(/^(?:const clockShown = .+|document\.addEventListener\('visibilitychange', \(\) => \{ if .+|addEventListener\('pagehide', \(\) => .+)$/gm)!;
 const code = transformSync(file.pathname, `${functions.join('\n')}\nfunction listen() { ${listeners.join('\n')} }`).code;
 const soft: any = new Proxy(function () {}, { get: (_, key) => key === 'then' ? undefined : key === Symbol.toPrimitive ? () => '' : soft, set: () => true, apply: () => undefined });
@@ -38,11 +38,16 @@ function tab(move: string) {
   return { game, writer, clock, save };
 }
 
-it('asks before a result card ends a match that another tab has begun, and only then', () => {
-  const a = tab('e2-e4'), run = vi.fn(), open = vi.fn();
-  let confirm = () => {};
-  const card = page({ onlineActive: false, writer: a.writer, replacement: () => gameKeyOf(readStored()), text: {}, screen: { append() {} },
-    confirmDialog: (options: { onConfirm(): void }) => { confirm = options.onConfirm; return { element: { addEventListener() {}, remove() {} }, open }; } });
+it('asks before a result card ends a match that another tab has begun, and only then', async () => {
+  const a = tab('e2-e4'), run = vi.fn(), open = vi.fn(), shut = vi.fn();
+  // The kit's question: a button tells `kd-before-close` first, then the dialog closes.
+  let confirm = () => {}, back = () => {}, heard: Record<string, () => void> = {};
+  const shell = { openLayer: vi.fn((close: () => void) => { back = close; }), closeLayer: vi.fn(async () => {}) };
+  const card = page({ onlineActive: false, writer: a.writer, replacement: () => gameKeyOf(readStored()), text: {}, screen: { append() {} }, savedRival: () => 'the Shadow King', shell,
+    confirmDialog: (options: { onConfirm(): void }) => {
+      heard = {}; confirm = () => { heard['kd-before-close']?.(); options.onConfirm(); };
+      return { element: { addEventListener(name: string, run: () => void) { heard[name] = run; }, removeEventListener(name: string) { delete heard[name]; }, remove() {}, close: shut }, open };
+    } });
   a.save(0);
   card.startOver({}, run); // Its own finished match.
   expect([run.mock.calls.length, open.mock.calls.length]).toEqual([1, 0]);
@@ -50,12 +55,16 @@ it('asks before a result card ends a match that another tab has begun, and only 
   card.startOver({}, run);
   expect([run.mock.calls.length, open.mock.calls.length]).toEqual([1, 1]);
   confirm();
-  expect(run).toHaveBeenCalledTimes(2);
+  await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+  expect(shell.closeLayer).toHaveBeenCalledOnce();
+  // Back of the browser closes the question and starts nothing. Its entry is gone already, so nothing goes back a second time.
+  card.startOver({}, run); back(); await Promise.resolve();
+  expect([shell.openLayer.mock.calls.length, shell.closeLayer.mock.calls.length, shut.mock.calls.length, run.mock.calls.length, 'kd-before-close' in heard]).toEqual([2, 1, 1, 2, false]);
   // A person game leaves the match against the Bot in storage, also when this tab saved it.
   const solo = tab('e2-e4');
   Object.assign(card, { writer: solo.writer, onlineActive: true });
   card.startOver({}, run);
-  expect([run.mock.calls.length, open.mock.calls.length]).toEqual([2, 2]);
+  expect([run.mock.calls.length, open.mock.calls.length]).toEqual([2, 3]);
 });
 
 it('opens the stored match on Browser Forward when another tab has played, and else the one it left', () => {

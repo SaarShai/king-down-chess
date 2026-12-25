@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { newGame, openFriendSetup, setupTable } from './daylight-home-check.mjs';
+import { openFriendSetup, setupTable } from './daylight-home-check.mjs';
+import { home, NEW_MATCH, play } from './screen-names.mjs';
 import { env, trapErrors, assertNoErrors, sheetRests, shot } from './checks.mjs';
 
 export async function checkSigninSpeed({ browser, origin, accountOrigin, actors, tokens, tool, setAccountRequest }) {
@@ -99,7 +100,7 @@ export async function checkSigninSpeed({ browser, origin, accountOrigin, actors,
       if (entry === 'daylight') {
         await page.locator(`.play-home [data-game="${game.game_id}"]`).waitFor({ timeout: 20_000 });
         if (mode === 'sign-in') await setupTable(page).getByRole('textbox', { name: 'Friend’s name' }).waitFor(); // the return resumes Invite by name
-        else await newGame(page).waitFor();
+        else { await play(page).waitFor(); await home(page).locator(NEW_MATCH).locator('visible=true').waitFor(); } // Play, and Change match beside the list
       } else {
         await page.locator(`#games-list [data-game-id="${game.game_id}"]`).waitFor({ timeout: 20_000 });
         await page.locator('[data-screen="play"]:not([hidden]) #setup-start:not(:disabled)').waitFor({ timeout: 5000 });
