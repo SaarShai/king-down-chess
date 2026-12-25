@@ -43,7 +43,7 @@ try {
     await T.scriptBot(context, bot);
     // The page of a dev server can load itself a second time after a change of the code.
     for (let go = 1; ; go++) try {
-      await page.goto(`${a.url}next.html${a.today ? '' : '?living=1'}`);
+      await page.goto(`${a.url}next.html${a.today ? '?living=0' : '?living=1'}`);
       await T.loadUntil(page, () => !!document.querySelector('.home-resume')); await P.pressSelector(page, '.home-resume');
       await T.loadUntil(page, () => !!globalThis.__kdPaperBoard?.scene.pixels, null, { maxMs: 60000 });
       break;

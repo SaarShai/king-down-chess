@@ -81,7 +81,7 @@ export async function openMatch(browser, { url, query = 'living=1', save, bot = 
     const { board } = globalThis.__kdPaperBoard, play = board.play; globalThis.__turns = [];
     board.play = function (action, ...rest) { const start = performance.now(), done = play.call(this, action, ...rest); done.then(r => globalThis.__turns.push({ what: action.kind ?? `${action.from}-${action.to}`, ms: Math.round(performance.now() - start), skipped: r.skipped }), () => {}); return done; };
   });
-  const living = /living=1/.test(query), read = () => lives(page);
+  const living = !/living=0/.test(query), read = () => lives(page);
   for (let i = 0, still = 0; i < 160; i++) {
     await P.advance(page, 100); await page.waitForTimeout(60);
     const r = await read(); still = open.size || living && r.living < r.all ? 0 : still + 1;

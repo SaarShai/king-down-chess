@@ -58,7 +58,7 @@ async function match(browser, view, on) {
   if (a.flat) await flatPage(page, view, on);
   // The page of a dev server can load itself a second time after a change of the code.
   else for (let go = 1; ; go++) try {
-    await page.goto(`${site}next.html${on ? '?living=1' : ''}`);
+    await page.goto(`${site}next.html${on ? '?living=1' : '?living=0'}`);
     await T.loadUntil(page, () => !!document.querySelector('.home-resume')); await P.pressSelector(page, '.home-resume', { touch: !!VIEWS[view].touch });
     await T.loadUntil(page, () => !!globalThis.__kdPaperBoard?.scene.pixels, null, { maxMs: 60000 });
     break;
@@ -144,7 +144,7 @@ async function flatPage(page, view, on) {
   const site = on ? a.url : a.today || a.url;
   const { width, height } = VIEWS[view], W = Math.floor(Math.min(width, height * 960 / 1024)), H = Math.floor(W * 1024 / 960);
   await page.route('**/flat-board.html*', route => route.fulfill({ contentType: 'text/html', body: `<meta name="viewport" content="width=device-width"><body style="margin:0;background:#222"><div id="b" style="position:relative;width:${W}px;height:${H}px"></div>` }));
-  await page.goto(`${site}flat-board.html${on ? '?living=1' : ''}`);
+  await page.goto(`${site}flat-board.html${on ? '?living=1' : '?living=0'}`);
   await page.evaluate(async W => {
     const { mountPixelBoard } = await import('/src/render/pixel/PixelBoard.ts'), board = mountPixelBoard(document.querySelector('#b'), () => {}, {});
     void board.ready().then(() => { globalThis.__flat = true; });

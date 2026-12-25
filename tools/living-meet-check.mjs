@@ -1,9 +1,9 @@
 // living-meet-check.mjs   Checks of the meetings of two characters, on the real page and its board.
-//   --lengths   about thirty moves with ?living=1 and with ?living=1&meet=0: no turn may be more than 250 ms longer, and
+//   --lengths   about thirty moves with the meetings and with ?living=1&meet=0: no turn may be more than 250 ms longer, and
 //               everybody must end on the same square. The pairs of the films come twice: first the story, then the rule.
 //   --taps      one match with ten captures by real taps, played four times: each turn is broken off by a tap on an empty square,
 //               150, 330, 600 and 1000 ms after the contact (--cuts 150,330)
-//   --off --today <url>   without ?living=1: the same pictures as an older server of the game (the commit this branch joined,
+//   --off --today <url>   with ?living=0: the same pictures as an older server of the game (the commit this branch joined,
 //               not an older one), every frame of six moves, and no request for a sheet or for the meetings
 //   --legal     ask only the rules whether every written move is possible, no browser
 //   --url http://127.0.0.1:5646/   --view phone|desk   --engine chromium|webkit   --out <folder>
@@ -124,7 +124,7 @@ async function off(browser) {
   if (!a.today) throw new Error('--off needs --today <url> of the commit that this branch joined');
   const list = await plies([0, 2, 6, 8, 11, 18].map(i => MOVES[i])), save = await matchSave(), FRAMES = 112, sharp = (await import('sharp')).default;
   const run = async (url, name) => {
-    const asked = [], { context, page, tele } = await openMatch(browser, { url, query: '', save, view, asked }), moves = [];
+    const asked = [], { context, page, tele } = await openMatch(browser, { url, query: 'living=0', save, view, asked }), moves = [];
     for (const ply of list) {
       const clip = await page.evaluate(({ m }) => { const at = globalThis.__kdPaperBoard.screenOf, w = Math.abs(at(1).x - at(0).x), p = [m.from, m.to, ...m.captures, ...m.shove ? [m.shove.to] : []].map(s => at(s)), x = Math.min(...p.map(v => v.x)) - w, y = Math.min(...p.map(v => v.y)) - w * 1.6; return { x: Math.max(0, Math.floor(x)), y: Math.max(0, Math.floor(y)), width: Math.ceil(Math.max(...p.map(v => v.x)) + w - x), height: Math.ceil(Math.max(...p.map(v => v.y)) + w * .7 - y) }; }, { m: ply.move });
       await page.evaluate(({ before }) => { const { board } = globalThis.__kdPaperBoard; board.skip(); board.setPosition(before); }, ply); await P.advance(page, 400);
