@@ -71,15 +71,6 @@ export const noteSetup = (setup: GameType, store = local()) => {
 };
 
 /**
- * The New Game features inside "More". 0 games: Powers and Cards. After 1 game, or after a match with Powers: Powers
- * comes out. After 2 games, or after a match with Cards: Cards comes out too, and "More" goes. A feature that is on
- * now is always out.
- */
-export function folded(p: Progress, setup: GameType): ('powers' | 'cards')[] {
-  const out = { powers: p.games >= 1 || p.powers || hasPowers(setup), cards: p.games >= 2 || p.cards || hasCards(setup) };
-  return (['powers', 'cards'] as const).filter(name => !out[name]);
-}
-/**
  * "Try king powers" on the result card: in the first 5 finished games (`games` counts the game of this card), when that
  * game had no Powers and no Cards and no game had them before. Then it rests and comes back. The match that starts ends
  * it, not the press.

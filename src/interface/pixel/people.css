@@ -64,7 +64,7 @@
   & :is(.home-strip-card, .home-game-list) { background: var(--px-oak); border: 0 solid transparent; outline: var(--u) solid var(--ink); outline-offset: calc(-1 * var(--u)); }
   & :is(.home-game-list .kd-button, .home-start .all-games) { background: var(--px-in-plate); border-image: var(--px-plate); }
   @media (min-width: 360px) { & .home-game-list .home-invite-actions .kd-button:first-child { padding-inline: calc(8 * var(--u)); } }
-  @media (max-width: 359px) { & .home-game-list .home-invite-actions .kd-button:first-child { padding-inline: calc(6 * var(--u)); } & .home-strip-card .home-state-line svg[data-ico=chevron] { margin-inline: calc(-1 * var(--u)) calc(-5 * var(--u)); } }
+  @media (max-width: 359px) { & .home-game-list .home-invite-actions .kd-button:first-child { padding-inline: calc(6 * var(--u)); } & .home-strip-card .home-state-line svg[data-ico=chevron] { margin-inline: var(--u) calc(-5 * var(--u)); } }
   & .home-game-list > li + li { border-block-start: var(--u) solid #5a2413; }
   /* On the round door of Home a player is a letter or a face, and the gear stands in front. */
   & .home-settings-btn .profile-portrait:not(img) { background: none; color: var(--p-gold); }
@@ -83,9 +83,6 @@
     & :is([data-code='5'], [data-code='21']) { --man: 4; } & :is([data-code='6'], [data-code='22']) { --man: 5; } & :is([data-code='7'], [data-code='23']) { --man: 6; } & :is([data-code='8'], [data-code='24']) { --man: 7; }
     & :is([data-code='9'], [data-code='25'], [data-code='41'], [data-code='57']) { --man: 8; } & :is([data-code='10'], [data-code='26']) { --man: 9; } & :is([data-code='11'], [data-code='27']) { --man: 10; } & :is([data-code='12'], [data-code='28']) { --man: 11; }
   }
-  /* The valley stands behind the games at its own size, as on the first Home. */
-  & .play-home[data-table=games]::before { inset: 0; z-index: -3; margin: 0; width: auto; height: auto; max-height: none; opacity: 1; mask: none; animation: none; background: url('/ui/pixel-art/home-tall.webp') 50% 0 / calc(232 * var(--u)) auto no-repeat var(--p-night); }
-  @media (min-width: 465px) { & .play-home[data-table=games]::before { background: url('/ui/pixel-art/home-wide.webp') 50% calc(-60 * var(--u)) / calc(960 * var(--u)) auto no-repeat var(--p-night); } }
   & .home-strip-head strong { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); padding: calc(4 * var(--u)) calc(6 * var(--u)); }
   & .home-strip-card .home-state-line { flex-wrap: nowrap; align-items: center; gap: calc(2 * var(--u)); }
   & .home-strip-card .home-state-line svg[data-ico=chevron] { width: calc(5 * var(--u)) !important; translate: 0 calc(2 * var(--u)); }

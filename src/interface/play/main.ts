@@ -45,7 +45,7 @@ import { pointRule, type PointRule } from './point-rule';
 import { bindNameSquares, namesControl, pieceLabels } from './piece-names';
 import { showGuides, turnGuides, type Guides } from './turn-guides';
 import { markWarning, turnWarning, warnsHere, type Warning } from './warn';
-import { foot, say } from './say';
+import { foot, matchRule, say, whyMove } from './say';
 import { calmTurn, clipSign, fitWords } from './speech';
 import { clipWindow } from './clip-window';
 import { beastCount, lenderLine, lenderOf } from './turn-signs';
@@ -130,13 +130,13 @@ import { atZero } from './time-up';
 import { lastSeconds } from './board-edge';
 import { SoloClock, clockFace, clockWords, incrementFlash, newClock, type SoloClockState } from './solo-clock';
 import { boardTime } from './board-time';
-import { dismissSheet, gameMenu, settingsSheet, swipeSheet, switchSetting, type Settings } from './menus';
+import { dismissSheet, gameMenu, settingsSheet, swipeSheet, type Settings } from './menus';
 import { clearTry, parseTryPiece } from '../finish/route';
 import { afterSheets, SHEETS, STAYS } from './link-hold';
 import { createTryPieceDraft, isTryScene, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { createCoachHost, whatIfLine, type CoachHost } from './what-if';
 import { allowedAvatarUrl } from '../../account/public-config';
-import { AUTH_KEY, SIGN_IN_FLOW_KEY, hasSignInCallback } from '../../account/session';
+import { AUTH_KEY, SEAT_STORE, SIGN_IN_FLOW_KEY, hasSignInCallback } from '../../account/session';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
 import type { OnlineHost } from '../people/host/index';
 import { ObsoleteAction } from '../people/server';
@@ -961,7 +961,7 @@ function receiveOnline(state: PeopleState) {
   if (changed && previousRevision >= 0 && ended && !wasEnded) countGame(gameType(game.rules));
   const mate = changed && previousRevision >= 0 && ended && !wasEnded && state.view.result?.reason === 'checkmate' && (inApp || liveRevision);
   // A held checkmate keeps the card back also for a repeated revision or a lost connection.
-  if (ended) { resultCause = onlineResult(state); reading = mate || endResult ? 'normal' : 'result'; if (changed) detail.dataset.mode = ''; }
+  if (ended) { resultCause = onlineResult(state); reading = mate || endResult ? 'normal' : 'result'; if (changed || detail.dataset.rematch !== state.rematch) detail.dataset.mode = ''; detail.dataset.rematch = state.rematch; } // a block closes the rematch and makes no new revision
   else if (reading === 'result') reading = 'normal';
   update();
   if (mate) {
@@ -1060,7 +1060,7 @@ function onlineActions(state: PeopleState): HTMLElement {
   }
   else if (state.draw === 'theirs' && state.phase !== 'staged') {
     block.dataset.draw = '';
-    const accept = button('Accept draw', { onPress: () => onlineDecision('draw', accept, state) });
+    const accept = button('Accept draw', { kind: 'main', onPress: () => onlineDecision('draw', accept, state) });
     const keep = button('Decline draw', { onPress: () => { void people!.controller!.answerDraw(false); } });
     block.append(accept, keep);
   }
@@ -3112,8 +3112,8 @@ function showResult(deadline = armResult()) {
   };
   if (!fallen()) { deadline.stop(); cue('arrive'); pulse('light'); show(); return; }
   const square = standing >= 0 ? standing : kingSquare(game.history, game.pos.turn);
-  const view = board, skip = button('Skip result animation', { onPress: () => finish(true) });
-  skip.classList.add('play-sequence-skip');
+  const view = board, skip = button('Skip', { onPress: () => finish(true) });
+  skip.classList.add('play-sequence-skip'); skip.setAttribute('aria-label', 'Skip result animation');
   skip.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(true); } });
   const moment = won ? 'win' : 'loss';
   const cues: Effect[] = [];
@@ -3787,7 +3787,8 @@ function renderReader(actions?: HTMLElement, looking?: number) {
 function fitNarrator() {
   const view = detail.querySelector('.play-narrator');
   if (view && !nodes.art.isConnected && nodes.art.getAttribute('src')) view.prepend(nodes.art);
-  if (view && nodes.art.isConnected && detail.scrollHeight > detail.clientHeight) nodes.art.remove();
+  // On the scroll the figure has its own column (oak/say.css): it never goes because its picture came late.
+  if (view && !onTable() && nodes.art.isConnected && detail.scrollHeight > detail.clientHeight) nodes.art.remove();
 }
 /** The first act of Learn has a puzzle to solve. Only a saved run loads the campaign, and the card then draws again if the act is solved. */
 let firstActOpen = true;
@@ -4068,6 +4069,7 @@ function readerModel(looking?: number): ReaderModel {
   } else if (code && !ended) {
     // The piece's own effect lines come before its general rule (reading decision 18).
     const parts = subjectModel(m, { kind: 'piece', type: typeOf(code) }, colorOf(code));
+    if (onTable()) parts.short.textContent = matchRule(typeOf(code), colorOf(code) === player, parts.short.textContent!);
     if (square != null) describeSwap(parts.short, square);
     // A Guard that is not on the board says nothing to a new player; how to win does.
     if (typeOf(code) === K && !draft.now.board.some(c => c && typeOf(c) === G))
@@ -4169,11 +4171,14 @@ function closeFloating(focus = true) {
 }
 /** The turns of the match for the scroll, the newest first. A free card and the move after it are one turn. The game has the
  * rival's action before the board plays it: its line waits for the last blow, or for the landing of a move without one. */
+/** The moment of the match that "Look back" shows after the end: both scrolls go back with the board. */
+let reviewing: number | undefined;
 function scrollTurns(): ScrollTurn[] {
   const { history } = game, turns: ScrollTurn[] = [], plays = playingAction;
   const at = plays && !plays.again ? history.findIndex(step => step.move === plays.move) : -1;
   const shown = at < 0 ? history.length : plays!.landed || (plays!.hits ?? 0) >= (plays!.move.captures.length || 1) ? at + 1 : at;
   let parts: ScrollTurn | undefined;
+  const told = new Set<string>();
   history.forEach(({ pos, move }, i) => {
     if (i >= shown) return;
     const after = history[i + 1]?.pos ?? game.pos, side = pos.turn as Color;
@@ -4183,6 +4188,8 @@ function scrollTurns(): ScrollTurn[] {
       parts = parts ? { ...parts, code: actor || parts.code, words: `${parts.words}, ${words}` }
         : { step: 0, own: side === player, who: side === player ? text.you : onlineActive ? 'Opponent' : rivalName(), code: actor || piece(K, side), words };
     }
+    // An always-on power has its name in the first turn that needs it.
+    const why = whyMove(game.context, pos, move); if (parts && why && !told.has(why)) { told.add(why); parts.why = why; }
     if (!parts || after.turn === side && i + 1 < shown) return;
     const mate = i + 1 === history.length && game.status === 'checkmate';
     turns.unshift({ ...parts, words: gameWords(parts.words), step: i + 1, check: mate ? 'checkmate' : stateMarks(game.context, after).check != null ? 'check' : '' });
@@ -4222,7 +4229,7 @@ function nameSquares(pos: Position) {
 const forcedColours = () => matchMedia('(forced-colors: active)').matches;
 function makeScroll() {
   return matchScroll(screen, {
-    turns: scrollTurns,
+    turns: () => reviewing === undefined ? scrollTurns() : scrollTurns().filter(turn => turn.step <= reviewing!),
     figure: code => image(code, pieceView !== 'symbols'),
     ready: lookReady,
     busy: () => !!playingAction || boardReplay.running,
@@ -4871,20 +4878,6 @@ function buildAccountSection() {
       button('Sign out', { onPress: () => { void host.signOut().catch(() => announce('Sign-out cannot finish. Try again.')); } }),
       button('Blocked players', { onPress: () => fromSettings(source => openPeopleLayer(onClose => blockedPlayers(host.safety, source, onClose))) }),
       button('Delete account', { kind: 'danger', onPress: () => fromSettings(source => openPeopleLayer(onClose => deleteAccount(source, host.deletion, onClose))) }));
-    const slot = el('div');
-    if (host.guestPermission) {
-      slot.hidden = true; section.append(slot);
-      void host.guestPermission().then(permission => {
-        if (!permission || !slot.isConnected) return;
-        const control = switchSetting('Allow guests on my open friend links', permission.allowed, async allowed => {
-          control.disabled = true;
-          try { await permission.set(allowed); }
-          catch { showAccount(); announce('Could not change who can join. Try again.'); }
-          finally { control.disabled = false; }
-        });
-        slot.append(control); slot.hidden = false;
-      }).catch(() => {});
-    }
   } else if (peopleStatus === 'checking') section.append(el('p', '', 'Checking sign-in…'));
   else {
     const signIn = button(text.signIn, { onPress: () => fromSettings(accountSignIn) });
@@ -5266,6 +5259,7 @@ function reviewLastMove(verdict: string) {
       describe: (before, move) => gameWords(sentence(before, move, before.turn !== player, cards(before.turn))),
       copyMoves: copyMovesButton,
       show: dialog => showGameDialog(dialog, undefined, control), close: closeGameDialog,
+      step: index => { reviewing = index < recording.history.length ? index : undefined; scroll?.update(); },
       restore: () => {
         drawMarks();
         if (fallen()) {
@@ -5275,7 +5269,7 @@ function reviewLastMove(verdict: string) {
       },
     });
   } });
-  control.prepend(tableMark('replay'));
+  control.prepend(tableMark('clock'));
   control.classList.add('play-result-review'); control.setAttribute('aria-haspopup', 'dialog');
   return control;
 }
@@ -5514,7 +5508,7 @@ const tried = tryDraftFromSearch(location.search, { options });
 // The address keeps it, so a reload opens the scene again, in the same history entry.
 // The cover of the link (next.html) goes when the scene stands, or says that it cannot.
 if (tried) openTry(tried, sceneReload).finally(() => (globalThis as { kdCover?: { settle(): void } | null }).kdCover?.settle());
-homePoll = runPoll(() => document.body.dataset.page === 'home' && shell.route.place === 'play' && people?.signedIn
+homePoll = runPoll(() => document.body.dataset.page === 'home' && shell.route.place === 'play' && (people?.signedIn || people?.guestSeat && people.views.length)
   ? { view: people.views.find(view => view.status === 'playing' || view.status === 'waiting' || view.status === 'setup') ?? 'waiting for a join',
       read: () => people!.pollHome(), fastStart: true, maxMs: Date.now() - enteredHomeAt < 60_000 ? 3000 : 15_000 }
   : undefined);
@@ -5525,9 +5519,9 @@ function warmAfterHome() {
   // The Pixel sheet comes as soon as the code is in, also after a press: a board that waits for it shows stand-ins.
   code.then(() => { warmPixelSheet(); return boardAsked ? firstBoard : undefined; }).then(() => warmFigures(next.game), () => {});
   // A stranger's account code waits for the board code, and after a press for the first board: the first minute's line
-  // belongs to the board (board-first.ts). A stored session, a sign-in on its way back or blocked storage loads it at once.
+  // belongs to the board (board-first.ts). A stored session, a guest's seat, a sign-in on its way back or blocked storage loads it at once.
   let returning = true;
-  try { returning = hasSignInCallback(location.href) || localStorage.getItem(AUTH_KEY) !== null || sessionStorage.getItem(SIGN_IN_FLOW_KEY) !== null; } catch { /* Blocked storage. */ }
+  try { returning = hasSignInCallback(location.href) || localStorage.getItem(AUTH_KEY) !== null || localStorage.getItem(SEAT_STORE) !== null || sessionStorage.getItem(SIGN_IN_FLOW_KEY) !== null; } catch { /* Blocked storage. */ }
   const ready = returning ? Promise.resolve() : boardCodeIn().then(() => boardAsked ? orLater(firstBoard) : undefined);
   void ready.then(() => loadPeople()).catch(() => {});
 }

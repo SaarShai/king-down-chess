@@ -1,39 +1,26 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { FIRST_DEAL } from '../../first-deal';
-import { countGame, countOffer, folded, loadProgress, metPowers, newArmyIsNews, NO_PROGRESS, notePlayed, noteSetup, offeredLevel, PROGRESS_KEY, readProgress, resultOffer, showNudge, type Progress } from './progress';
+import { countGame, countOffer, loadProgress, metPowers, newArmyIsNews, NO_PROGRESS, notePlayed, noteSetup, offeredLevel, PROGRESS_KEY, readProgress, resultOffer, showNudge, type Progress } from './progress';
 
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }; };
 const source = (name: string) => readFileSync(`src/interface/play/${name}`, 'utf8');
 
-it('New Game: Powers and Cards start in "More", then come out after 1 and 2 finished games', () => {
+it('a finished game counts; a Powers or Cards that the player turns on is remembered', () => {
   const store = memory();
-  expect(folded(loadProgress(store, ''), 'pieces')).toEqual(['powers', 'cards']);
-  countGame('pieces', store);
-  expect(folded(loadProgress(store, ''), 'pieces')).toEqual(['cards']);
-  countGame('pieces', store);
-  // Nothing stays inside: "More" goes.
-  expect(folded(loadProgress(store, ''), 'pieces')).toEqual([]);
+  countGame('pieces', store); countGame('pieces', store);
   expect(JSON.parse(store.m.get(PROGRESS_KEY)!)).toEqual({ games: 2, powers: false, cards: false, tried: false, hasPlayedPowersOrCards: false });
-});
-it('a feature that the player turns on comes out of "More" at once, and stays out', () => {
-  const store = memory();
-  expect(folded(NO_PROGRESS, 'powers')).toEqual(['cards']);
-  expect(folded(NO_PROGRESS, 'cards')).toEqual(['powers']);
-  expect(folded(NO_PROGRESS, 'both')).toEqual([]);
-  noteSetup('pieces', store);
-  expect(store.m.size).toBe(0);
-  noteSetup('powers', store);
-  expect(folded(loadProgress(store, ''), 'pieces')).toEqual(['cards']);
-  noteSetup('cards', store);
-  expect(folded(loadProgress(store, ''), 'pieces')).toEqual([]);
+  const setup = memory(); noteSetup('pieces', setup);
+  expect(setup.m.size).toBe(0);
+  noteSetup('powers', setup); expect(loadProgress(setup, '')).toMatchObject({ powers: true, cards: false });
+  noteSetup('cards', setup); expect(loadProgress(setup, '')).toMatchObject({ powers: true, cards: true });
 });
 it('QA reads visit 1, after 1 game and after 2 games from the URL, and the URL writes nothing', () => {
   const store = memory();
   countGame('pieces', store); countGame('pieces', store); countGame('pieces', store); noteSetup('both', store);
-  expect(folded(loadProgress(store, '?games=0'), 'pieces')).toEqual(['powers', 'cards']);
-  expect(folded(loadProgress(store, '?games=1'), 'pieces')).toEqual(['cards']);
-  expect(folded(loadProgress(store, '?games=2'), 'pieces')).toEqual([]);
+  expect(loadProgress(store, '?games=0')).toMatchObject({ games: 0, powers: false, cards: false });
+  expect(loadProgress(store, '?games=1')).toMatchObject({ games: 1, powers: false, cards: false });
+  expect(loadProgress(store, '?games=2')).toMatchObject({ games: 2, powers: false, cards: false });
   expect(loadProgress(store, '?tried=1').tried).toBe(true);
   expect(loadProgress(store, '?games=x').games).toBe(3);
   expect(JSON.parse(store.m.get(PROGRESS_KEY)!)).toEqual({ games: 3, powers: true, cards: true, tried: false, hasPlayedPowersOrCards: false });

@@ -13,5 +13,5 @@ it('uses the exact shared limit and invitation notices', () => {
  expect(n.closed).toBe('This invitation is no longer open. Return to Your games.');
  expect(n.notFound).toBe('Player not found. Check the handle.');
  expect(n.namedLink('rowan')).toBe('Only rowan can accept this invitation.');
- expect(n.openLink).toBe('The first player to accept takes the seat. They must sign in and choose a handle.');
+ expect(n.openLink).toBe('The first player to accept takes the seat.');
 });

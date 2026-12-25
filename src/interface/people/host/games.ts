@@ -64,8 +64,8 @@ export function personGame(view: View): PersonGame {
   const status = view.status === 'aborted' ? closedGameLine(view) : state === 'waiting'
     ? invited ? 'Invite sent' : 'Waiting for a player'
     : state === 'setup' ? setupWaits(view) === view.seat ? 'Open to start' : 'Getting the game ready'
-    : offer === 'rematch' ? `${view.result?.winner == null ? 'Draw' : view.result.winner === view.seat ? 'You won' : 'They won'} · Wants a rematch`
-    : state === 'finished' ? view.result?.winner == null ? 'Draw' : view.result.winner === view.seat ? 'You win' : 'They win'
+    : offer === 'rematch' ? `${view.result?.winner == null ? 'Draw' : view.result.winner === view.seat ? 'You win' : 'You lose'}. Wants a rematch`
+    : state === 'finished' ? view.result?.winner == null ? 'Draw' : view.result.winner === view.seat ? 'You win' : 'You lose'
     : claim ? `Time is up · ${view.abort_open ? 'end the game' : 'claim the win'}`
     : (mine ? 'Your turn' : late && view.action === 'ready' ? 'Time is up' : 'Their turn') + (offer === 'draw' ? ' · Draw offered' : '');
   return { ...(offer && { offer }), id: view.game_id, name, avatar, mine, deadline: view.deadline_at, state, status, preview: game ? savedPreview(new DraftTurn(game), view.seat) : null, view };
@@ -115,7 +115,7 @@ export function personTurn(state: Pick<PeopleState, 'phase' | 'connection'> & Pa
     if (action === 'claim') return state.claim === 'win' ? 'Claiming the win…' : 'Ending the game…';
     if (action === 'resign') return 'Resigning…';
     if (action === 'abort') return 'Ending the game…';
-    if (action === 'draw') return 'Sending your draw decision…';
+    if (action === 'draw') return state.draw === 'theirs' ? 'Sending your answer…' : 'Sending your offer…';
     if (action === 'rematch') return 'Sending your rematch decision…';
     return 'Sending your choice…';
   }

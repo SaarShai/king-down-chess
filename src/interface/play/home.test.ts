@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { afterEach, expect, it, vi } from 'vitest';
-import { introDone, playDetail, resumeLabel } from './home';
+import { firstVisit, introDone, playDetail, resumeLabel } from './home';
 import { text } from './texts';
 import { storedTrail } from '../learn/trail';
 import { openState, recordSolve } from '../../puzzles/daily';
@@ -33,6 +33,17 @@ it.each([true, false])('keeps the opening pose while the sky is ready but the ki
     for (const side of ['ivory', 'onyx']) expect(masks.get('--' + side + '-mask')).toContain('data:image/svg+xml');
     expect(reveal).toHaveBeenCalledWith('data-sky', '');
   } finally { vi.unstubAllGlobals(); }
+});
+
+it('a first visit has no match to choose, and a match against a person wins over it', () => {
+  for (const playOpens of [0, 1, 'battle'] as const) {
+    expect(firstVisit({ playOpens, people: [] })).toBe(true);
+    // A guest who comes back without the link finds the match on Home, not the exercise.
+    expect(firstVisit({ playOpens, people: [{} as never] })).toBe(false);
+  }
+  expect(firstVisit({ playOpens: 'match', people: [] })).toBe(false);
+  // A stored choice would end the way of a new player: Play would open a full match and not the exercise.
+  expect(source).toContain('if (!firstVisit(view.data)) view.data.onSetup?.(next.draft);');
 });
 
 it('names the bot and shows the chosen powers and clock under Play, including the increment', () => {
@@ -240,7 +251,9 @@ it('Home offers Sign in beside Settings only to a signed-out player of a build w
 });
 
 it('keeps the full Home and its Practice button under a status note', () => {
-  expect(source).toContain('cover = !waits && !listed && !offer;');
+  // A note is not a row: it takes nothing away. A kept game is a row of the list.
+  expect(source).toContain('cover = !waits && !listed;');
+  expect(source).toContain("rows.push({ mine: false, deadline: null, state: 'finished', row: offer });");
 });
 
 it('keeps the top buttons of Home clear in the Home Screen app of an iPhone, where iOS fades the top of a page that scrolls', () => {

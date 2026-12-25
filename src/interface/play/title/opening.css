@@ -41,6 +41,42 @@
   :root { --pass-height: calc(145dvh - 225px); --pass-width: min(100vw, 151dvh); }
 }
 
+/* The measures of Home. The first picture, its Play button and Home read the same lines, so nothing moves when Home comes.
+   --wood is the height of the oak with the doors, Play and what stands over it; --base is the line where the kings' room ends. */
+body::before, body::after, #opening, .play-home {
+  --edge: 14px; --doors: 4rem; --play: 3.75rem; --tile: 4.5rem; --plate: 3.625rem; --deal: 4.625rem; --inner: 480px; --line: 0px;
+  --title: 280px; --title-top: 14px; --apart: -12px; --feet: calc(var(--deal) + 10px); --lift: 20px; --head: 18px; --board: 5.5rem;
+}
+/* Under 812px (or with large text) the title and the kings do not fit over each other at full size: all is one step smaller.
+   The same limit stands in oak/home.css, pixel/home.css and pixel/opening.css. In rem: large text needs the small measures too. */
+@media (max-height: 50.6875rem) and (max-aspect-ratio: 112/100), (max-width: 21.8125rem) {
+  body::before, body::after, #opening, .play-home { --edge: 8px; --doors: 2.75rem; --play: 3rem; --tile: 3.75rem; --plate: 2.875rem; --deal: 3.5rem; --lift: 12px; --title: 192px; --title-top: 4px; --board: 4.5rem; }
+}
+@media (max-height: 639px) and (max-aspect-ratio: 112/100) { body::before, body::after, .play-home { --title: 144px; } }
+/* A tablet, and the half window of a desk: the kings stand apart. */
+@media (min-width: 560px) and (max-aspect-ratio: 112/100) { body::before, body::after, .play-home { --apart: 14px; } }
+@media (min-width: 560px) and (min-height: 53.125rem) and (max-aspect-ratio: 112/100) and (min-resolution: 1.5dppx) { body::before, body::after, .play-home { --title: 350px; --title-top: 10px; } }
+@media (min-aspect-ratio: 112/100) { body::before, body::after, .play-home { --feet: -4px; --head: 22px; } }
+@media (min-aspect-ratio: 112/100) and (max-width: 819px) { body::before, body::after, .play-home { --title: 192px; } }
+@media (min-aspect-ratio: 112/100) and (min-width: 820px) and (min-height: 561px) { body::before, body::after, .play-home { --title: 420px; --apart: 280px; --deal: 6rem; } }
+@media (min-aspect-ratio: 112/100) and (min-width: 820px) and (min-height: 561px) and (max-height: 819px) { body::before, body::after, .play-home { --title: 280px; } }
+/* A phone on its side. */
+@media (min-aspect-ratio: 112/100) and (max-height: 560px) {
+  body::before, body::after, #opening, .play-home { --edge: 6px; --doors: 2.75rem; --play: 3rem; --tile: 3.5rem; --plate: 2.875rem; --deal: 4rem; --inner: min(400px, 60vw); --title: 140px; --title-top: 6px; --apart: min(200px, 25vw); --head: 12px; }
+}
+:root[data-daily-line] :is(#opening, .play-home), :root[data-daily-line] body::before, :root[data-daily-line] body::after {
+  --line: .75rem;
+  @media (max-height: 679px) and (max-aspect-ratio: 112/100) { --line: 0px; }
+}
+/* What Home will show (data-first, next.html): the first visit has no choices, the next match has them, and a match that waits has its card. */
+body::before, body::after {
+  --low: calc(env(safe-area-inset-bottom, 0px) + var(--edge) + var(--doors) + 8px + var(--line) + var(--play));
+  --base: calc(var(--low) + var(--head)); --wood: var(--base); --ground: 0px;
+}
+:root[data-first=saved] body::before, :root[data-first=saved] body::after { --base: calc(var(--low) + 10px + var(--board) + var(--head)); }
+:root[data-first=match] body::before, :root[data-first=match] body::after { --base: calc(var(--low) + 10px + var(--tile) + var(--lift) + var(--plate)); --wood: calc(var(--base) - var(--plate) + 2px); --ground: var(--feet); }
+@media (min-aspect-ratio: 112/100) { :root[data-first=match] body::before, :root[data-first=match] body::after { --base: calc(var(--low) + 10px + var(--tile) + var(--head)); --wood: var(--base); } }
+
 /* Leave recovery messages alone. */
 body:has(> #app:empty), html[data-skin-pending] body:has(> #app > .play-home) {
   --show-opening: '';
@@ -55,8 +91,9 @@ body:has(> #app:empty), html[data-skin-pending] body:has(> #app > .play-home) {
 body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::before,
 body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::after {
   content: var(--show-opening, none); position: fixed; inset: 0; pointer-events: none;
-  --rise: calc(env(safe-area-inset-top, 0px) + var(--crown-top) - var(--arrival-lift, 0px));
-  --near: url('/interface/title.svg') center var(--rise) / var(--arrival-width, var(--crown-width)) auto no-repeat, var(--foothills);
+  --rise: calc(env(safe-area-inset-top, 0px) + var(--title-top) - var(--arrival-lift, 0px));
+  --oak: radial-gradient(130% 100% at 50% 40%, #0000 58%, #2a10044d) 0 100% / 100% var(--wood) no-repeat, url('../oak/wood.webp') 50% calc(100% - var(--wood) + 704px) / 352px 704px repeat-x;
+  --near: url('/interface/title.svg') center var(--rise) / var(--arrival-width, var(--title)) auto no-repeat, var(--oak), var(--foothills);
   --far: var(--vista-low) center var(--pass-top) / var(--pass-width) var(--pass-height) no-repeat, var(--upper-sky);
   background: var(--near), var(--far);
 }
@@ -68,8 +105,8 @@ body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::after {
   :root:not([data-motion=reduce]) body::after { transition: opacity .25s; }
   :root:not([data-motion=reduce]) body::before, :root:not([data-motion=reduce]) body::after {
     /* Match the wordmark at the first instant of crown-arrival (398 × 219). */
-    --arrival-lift: calc(.05915 * var(--crown-width));
-    --arrival-width: calc(var(--crown-width) * 1.095);
+    --arrival-lift: calc(.05915 * var(--title));
+    --arrival-width: calc(var(--title) * 1.095);
   }
 }
 
@@ -108,17 +145,19 @@ body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::after {
 #opening:not([hidden]) {
   position: fixed; z-index: 2; inset: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   display: grid; align-content: end; justify-items: center; pointer-events: none;
-  padding-bottom: var(--cover-base);
-  grid-template-rows: auto var(--match-gap) var(--match-height) var(--cover-gap) var(--modes-pad) var(--modes-height);
+  padding: 0 12px calc(var(--edge) + var(--doors) + 8px + var(--line));
 }
-:root[data-daily-line] #opening { padding-bottom: calc(var(--cover-base) + var(--daily-line)); }
 #opening:has(~ #boot-fault), body:has(.platform-message) #opening { display: none; }
 #opening .opening-play {
-  width: min(.8 * var(--cover-width), var(--play-width)); box-sizing: border-box;
+  width: min(100%, var(--inner)); min-height: 0; height: var(--play); padding: 0 20px 4px; box-sizing: border-box;
   appearance: none; pointer-events: auto; touch-action: manipulation; cursor: pointer;
   -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
 }
 #opening .opening-play:enabled:active { transform: scale(.975); filter: brightness(.93); }
+/* The gold plate of Home (oak/home.css). */
+#opening .play-gold { clip-path: none; background: none; border: 0 solid transparent; border-image: url('../oak/bar.webp') 0 78 fill / 0 20px; }
+#opening :is(.play-gold, .opening-play, [data-button-label])::before, #opening :is(.play-gold, .opening-play, [data-button-label])::after { content: none; }
+#opening [data-button-label] { font: 700 1.75rem/1 var(--font-title, Cinzel, 'Trajan Pro', 'Times New Roman', serif); letter-spacing: .02em; padding: 0; text-transform: none; color: #2c1a0a; text-shadow: none; }
 #opening .opening-play:focus-visible { outline: 3px solid #fff9ee; outline-offset: 4px; }
 #opening .opening-play:disabled { cursor: progress; opacity: 1; -webkit-text-fill-color: currentColor; }
 :is(.play-home .home-quick.table-primary, .opening-play) {

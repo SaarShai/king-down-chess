@@ -312,26 +312,6 @@ try {
   for (const [index, viewport] of VIEWPORTS.entries()) {
     const A = index * 2, C = index * 2 + 1, row = { viewport: viewport.name, claim: viewport.claim };
     proof.push(row);
-    const sender = await guestContext(viewport), settingsPage = await sender.newPage();
-    lastPage = settingsPage;
-    await settingsPage.goto(origin + '/');
-    // Finish the fresh visit before installing the returning player's session.
-    await settingsPage.locator('.home-settings-btn').waitFor();
-    await settingsPage.evaluate(session => localStorage.setItem('kingdown.auth', JSON.stringify(session)), sessionOf(A));
-    await settingsPage.reload();
-    await settingsPage.locator('.home-settings-btn').click();
-    const permission = settingsPage.getByRole('switch', { name: 'Allow guests on my open friend links' });
-    await permission.waitFor(); await sheetRests(settingsPage);
-    assert.equal(await permission.getAttribute('aria-checked'), 'false', 'The host starts with signed-in players only');
-    for (const expected of ['everyone', 'signed-in', 'everyone']) {
-      const changed = settingsPage.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/api/me/profile');
-      await permission.click();
-      const reply = await changed;
-      assert.equal(reply.status(), 200);
-      assert.equal((await reply.json()).challenge_from, expected);
-    }
-    await shot(settingsPage, `guest-host-permission-${viewport.name}`);
-    await sender.close();
     const game = await link(A);
     const context = await guestContext(viewport), page = await context.newPage();
     const errors = trapErrors(page, CANCELLED);
@@ -433,12 +413,15 @@ try {
     row.after_offline = await boardMove(page, game.id, guestView);
     await accountMove(A, game.id);
     await page.locator('.play-game[data-state="ready"]').waitFor();
-    // Home has no new control for a guest: the same controls as a device with no key.
+    // Home shows a guest the running match and otherwise the controls of a device with no key.
     {
       const home = await context.newPage(), homeErrors = trapErrors(home, CANCELLED);
       const blank = await guestContext(viewport), other = await blank.newPage(), otherErrors = trapErrors(other, CANCELLED);
       const [withSeat, without] = [await homeControls(home), await homeControls(other)];
-      assert.deepEqual(withSeat, without, 'Home keeps its controls for a guest');
+      // The guest's match stands on Home: Continue takes the place of Play, and New match stands beside it. All else is the same.
+      const ofMatch = withSeat.filter(name => /^button:(?:Continue: |New match$)/.test(name));
+      assert.equal(ofMatch.length, 2, `Home shows a guest the match with Continue and New match: ${withSeat.join(' | ')}`);
+      assert.deepEqual(withSeat.filter(name => !ofMatch.includes(name)), without.filter(name => !/^button:Play\b/.test(name)), 'Home keeps its other controls for a guest');
       row.home_controls = withSeat.length;
       await shot(home, `guest-home-${viewport.name}`);
       await home.close(); await blank.close(); assertNoErrors(homeErrors); assertNoErrors(otherErrors);

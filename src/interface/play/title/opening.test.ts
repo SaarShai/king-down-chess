@@ -52,43 +52,63 @@ it('does not start without a press or offer to replace a save or a linked activi
 });
 
 /** Run the script that asks for the first picture, and finish its files by hand. */
-function firstPicture(url: string, style: string | null = null) {
+function firstPicture(url: string, style: string | null = null, stored: Record<string, string> = {}) {
   const script = readFileSync('next.html', 'utf8').split('<script id="art-first">')[1].split('</script>')[0];
   const files: { src: string; onload(event: object): void; onerror(event: object): void }[] = [], root = new Set<string>();
   const window: { kdArt?: Promise<void> } = {}, gone = vi.fn();
+  let sky = (_name: string) => {}, first = '';
   runInNewContext(script, {
-    window, URLSearchParams, location: new URL(url, 'https://example.test'), localStorage: { getItem: () => style }, matchMedia: () => ({ matches: true }),
+    window, URLSearchParams, location: new URL(url, 'https://example.test'), localStorage: { getItem: (key: string) => key === 'kingdown.board-style' ? style : stored[key] ?? null }, matchMedia: () => ({ matches: true }),
     Image: class { src = ''; constructor() { files.push(this as never); } }, setTimeout: vi.fn(), addEventListener: vi.fn(),
-    document: { documentElement: { setAttribute: (name: string) => root.add(name) } },
+    PerformanceObserver: class { constructor(private seen: (list: object) => void) {} observe() { sky = name => this.seen({ getEntries: () => [{ name }] }); } },
+    document: { documentElement: { setAttribute: (name: string, value: string) => { if (name === 'data-first') first = value; else root.add(name); } } },
   });
   void window.kdArt!.then(gone);
-  return { files, root, gone };
+  return { files, root, gone, first, sky };
 }
 
 it('shows the sharp painting only when its file is complete', async () => {
   const { files, root, gone } = firstPicture('/', 'paper');
-  expect(files.map(file => file.src)).toEqual(['/interface/dusk-phone.webp']); expect(root.size).toBe(0);
+  expect(files.map(file => file.src)).toEqual(['/interface/dusk-phone.webp']); expect(root.has('data-dusk')).toBe(false);
   files[0].onload({ type: 'load' }); await Promise.resolve();
-  expect(root).toEqual(new Set(['data-dusk'])); expect(gone).toHaveBeenCalledOnce();
+  expect(root).toEqual(new Set(['data-kings', 'data-dusk'])); expect(gone).toHaveBeenCalledOnce();
   // A failed file starts the page all the same, on the blurred copy.
   const lost = firstPicture('/', 'paper');
   lost.files[0].onerror({ type: 'error' }); await Promise.resolve();
-  expect(lost.root.size).toBe(0); expect(lost.gone).toHaveBeenCalledOnce();
+  expect(lost.root.has('data-dusk')).toBe(false); expect(lost.gone).toHaveBeenCalledOnce();
   // A piece link shows its piece first: the painting follows and says itself when it is there.
   const link = firstPicture('/?try=archer', 'paper');
   link.files[0].onload({ type: 'load' });
-  expect(link.root.size).toBe(0); expect(link.files[1].src).toBe('/interface/dusk-phone.webp');
+  expect(link.root.has('data-dusk')).toBe(false); expect(link.files[1].src).toBe('/interface/dusk-phone.webp');
   link.files[1].onload({ type: 'load' }); expect(link.root.has('data-dusk')).toBe(true);
 });
 
-it('asks for the drawn picture of the Pixel look, and never for the painting', () => {
+it('waits for the drawn sky of the Pixel look, and never asks for the painting', async () => {
   for (const [url, style] of [['/', null], ['/', 'pixel'], ['/?board=pixel', 'paper']] as const) {
-    const { files, root } = firstPicture(url, style);
-    expect(files.map(file => file.src)).toEqual(['/ui/pixel-art/home-tall.webp']); expect(root).toEqual(new Set(['data-look']));
+    const { files, root, gone, sky } = firstPicture(url, style);
+    expect(files.map(file => file.src)).toEqual(['']); expect(root).toEqual(new Set(['data-look', 'data-kings', 'data-dusk']));
+    sky('https://example.test/assets/title-abc.webp'); await Promise.resolve(); expect(gone).not.toHaveBeenCalled();
+    sky('https://example.test/assets/versus-tall-abc.webp'); await Promise.resolve(); expect(gone).toHaveBeenCalledOnce();
   }
-  expect(firstPicture('/', 'paper').root.size).toBe(0);
+  expect(firstPicture('/', 'paper').root.has('data-look')).toBe(false);
   const css = readFileSync('src/interface/pixel/opening.css', 'utf8').replace(/\/\*[\s\S]*?\*\/|@font-face \{[^}]*\}/g, '');
-  expect(new Set(css.match(/:root[^\s{]*/g))).toEqual(new Set([':root[data-look=pixel]']));
+  // The rule for the size of the kings also asks for data-kings; no rule reaches another look.
+  expect([...new Set(css.match(/:root[^\s{]*/g))].filter(root => !/^:root\[data-look=pixel\](\[data-kings\])?$/.test(root))).toEqual([]);
+});
+
+it('knows which Home comes, so that Play, the wood and the kings stand at their places from the first picture', () => {
+  const look = (stored: Record<string, string>) => { const { first, root } = firstPicture('/', null, stored); return [first, root.has('data-kings')]; };
+  expect(look({})).toEqual(['visit', true]);
+  expect(look({ 'kingdown.progress': '{"games":2}' })).toEqual(['match', true]);
+  expect(look({ 'kingdown.game-type': 'cards' })).toEqual(['match', true]);
+  // With Powers on the player has chosen the kings: Home shows them.
+  expect(look({ 'kingdown.game-type': 'both' })).toEqual(['match', false]);
+  expect(look({ 'kingdown.save': '{"moves":["e2e4"]}' })).toEqual(['saved', false]);
+  expect(look({ 'kingdown.save': '{"moves":[],"gameAt":0}' })).toEqual(['visit', true]);
+  // Home has no measures of its own: both read the lines of title/opening.css.
+  const css = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
+  expect(css('../oak/home.css')).not.toMatch(/--(?:edge|doors|play|tile|plate|deal|inner|lift|head|board|apart): /);
+  expect(css('./opening.css')).toMatch(/body::before, body::after, #opening, \.play-home \{\s*--edge:/);
 });
 
 it('keeps the painting out of the picture below, and fades it only for a player who wants motion', () => {
@@ -121,7 +141,7 @@ it('keeps the place of the Daily line for a player who opened them, and only the
   expect(keepsLine({ ...seen, 'kingdown.progress': '{"games":2}' })).toBe(false);
   expect(keepsLine({ ...seen, 'kingdown.dailyPuzzles.v2.3': '{}' })).toBe(true);
   // Home and the first picture add the same height.
-  const css = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
-  expect(css('./opening.css')).toMatch(/\[data-daily-line\] #opening \{ padding-bottom: calc\(var\(--cover-base\) \+ var\(--daily-line\)\)/);
-  expect(css('./progress.css')).toMatch(/data-daily-line\] \*\)\) \{ padding-bottom: var\(--daily-line\)/);
+  const css = readFileSync(new URL('./opening.css', import.meta.url), 'utf8');
+  expect(css).toMatch(/\[data-daily-line\] :is\(#opening, \.play-home\)[^{]*\{\s*--line: \.75rem;/);
+  expect(css).toMatch(/#opening:not\(\[hidden\]\) \{[^}]*padding: [^;]*var\(--line\)/);
 });

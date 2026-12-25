@@ -117,7 +117,6 @@ const STATES: Record<string, () => void> = {
   'landing-guest-off': () => { me = null; guestOn = false; landing(TOKEN); },
   'landing-guest-signed-in': () => { guestOn = true; landing(TOKEN); },
   'landing-guest-ended': () => { me = null; guestOn = true; faults.set('guestJoin', [{ code: 'INVITE_UNAVAILABLE', status: 409, message: INVITE_NOTICES.expired }]); landing(TOKEN); },
-  'landing-guest-refused': () => { me = null; guestOn = true; faults.set('guestJoin', [{ code: 'ACCOUNT_NEEDED', status: 403, message: 'Sign in to join this player.' }]); landing(TOKEN); },
   'landing-guest-closed': () => { me = null; guestOn = true; faults.set('guestJoin', [{ code: 'GUEST_OFF', status: 403, message: 'New guest seats are closed. Sign in to join.' }]); landing(TOKEN); },
   'account': () => panel(recoveryPanel('account', { toPlay: host.toPlay, switchAccount: () => toast('Signed out. The sign-in sheet opens here.'), retry: () => {} }, 'alex')),
   'gone': () => panel(recoveryPanel('gone', { toPlay: host.toPlay, switchAccount: () => {}, retry: () => {} })),

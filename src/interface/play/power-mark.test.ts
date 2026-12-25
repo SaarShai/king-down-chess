@@ -89,7 +89,7 @@ it('a resize runs the fit check of the narrator again: the mark goes when the te
   const art = { src: '/ui/powers/freeze.webp' as string | null, isConnected: true, getAttribute: () => art.src, remove() { art.isConnected = false; } };
   const view = { prepend(node: typeof art) { node.isConnected = true; } };
   const detail = { querySelector: () => view as typeof view | null, get scrollHeight() { return room || !art.isConnected ? 76 : 96; }, clientHeight: 76 };
-  const scope: Record<string, unknown> = { detail, nodes: { art } };
+  const scope: Record<string, unknown> = { detail, nodes: { art }, onTable: () => false };
   runInNewContext(transformSync('main.ts', source('fitNarrator')).code, scope);
   const fit = () => { (scope.fitNarrator as () => void)(); return art.isConnected; };
   expect(fit()).toBe(true);
@@ -99,7 +99,9 @@ it('a resize runs the fit check of the narrator again: the mark goes when the te
   const measure = vi.spyOn(detail, 'scrollHeight', 'get');
   art.isConnected = false; art.src = null; expect(fit()).toBe(false); // the words of a move have no mark
   expect(measure).not.toHaveBeenCalled();
-  art.src = '/ui/powers/freeze.webp'; detail.querySelector = () => null; expect(fit()).toBe(false); // no narrator
+  // On the scroll of a match the figure has its own column: it stays when its picture comes late.
+  art.src = '/ui/powers/freeze.webp'; scope.onTable = () => true; room = false; expect(fit()).toBe(true); scope.onTable = () => false; art.isConnected = false;
+  detail.querySelector = () => null; expect(fit()).toBe(false); // no narrator
   expect(source('layout')).toMatch(/else \{ fitResult\(\); fitNarrator\(\); \}/);
   expect(source('renderReader')).toContain('else fitNarrator();');
 });

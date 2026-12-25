@@ -54,7 +54,8 @@ onDrama('matchStart', async match => {
   cards?.leave(); cards = undefined;
   current = match;
   // A finished game that opens again: Pixel seats its still king here. The other styles get theirs from the result (crown/court.ts).
-  if (match.mode !== 'bot' && match.mode !== 'puzzle' || match.over && document.documentElement.dataset.boardStyle !== 'pixel') return;
+  // A friend's king sits there too: the king of his side of the board.
+  if (!['bot', 'puzzle', 'online'].includes(match.mode) || match.over && document.documentElement.dataset.boardStyle !== 'pixel') return;
   const table = document.querySelector<HTMLElement>('.play-game');
   if (!table) return;
   if (!match.over && match.mode === 'bot') introduce(table, match);

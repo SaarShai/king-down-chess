@@ -8,8 +8,9 @@
  * A storage that throws (a blocked or full storage) keeps the record in memory for this visit.
  */
 import { accountLock, browserLocks, type AccountStore, type LockManager } from '../../account/data';
+import { SEAT_STORE } from '../../account/session';
 
-export const SEAT_STORE = 'kingdown.guest-seat.v1';
+export { SEAT_STORE };
 export const SEAT_KEY_FORMAT = /^[A-Za-z0-9_-]{43}$/;
 /** The most game IDs that the record keeps (the server keeps at most 3 active games for one key). */
 const KEPT_GAMES = 20;

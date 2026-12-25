@@ -2,11 +2,10 @@ import { pixelArt } from '../piece-art';
 
 const phone = '(max-width: 640px)';
 
-/** The painting of Home. The Pixel look has a drawn picture instead (interface/pixel), so it never asks for the painting. */
+/** The painting of Home. The Pixel look has its own drawn sky (interface/pixel/home.css), so it never asks for the painting. */
 export function dusk(small = matchMedia(phone).matches) {
   const image = new Image();
-  image.src = pixelArt() ? `/ui/pixel-art/home-${matchMedia('(max-width: 464px)').matches ? 'tall' : 'wide'}.webp`
-    : small ? '/interface/dusk-phone.webp' : '/interface/dusk.webp';
+  if (!pixelArt()) image.src = small ? '/interface/dusk-phone.webp' : '/interface/dusk.webp';
   return image;
 }
 
@@ -15,11 +14,12 @@ export function homePainting(home: HTMLElement) {
   const width = matchMedia(phone);
   let small = width.matches, drawn = pixelArt(), current = dusk(small);
   let pending: HTMLImageElement | undefined;
-  const paint = () => home.style.setProperty('--vista', `url("${current.src}")`);
+  const paint = () => { if (current.src) home.style.setProperty('--vista', `url("${current.src}")`); };
   const fits = () => small === width.matches && drawn === pixelArt();
   function resize() {
     if (fits() || pending) return;
     const next = dusk(width.matches);
+    if (!next.src) { small = width.matches; drawn = pixelArt(); return; }
     pending = next;
     void next.decode().then(() => {
       if (pending !== next) return;

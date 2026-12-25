@@ -100,19 +100,33 @@
         var pixel = !/^(paper|classic|painted)$/.test(style || '');
         if (piece) window.kdPiece = '/ui/' + (pixel ? 'pixel' : 'pieces') + '/' + piece[1] + '-w.webp';
         if (pixel) document.documentElement.setAttribute('data-look', 'pixel');
-        var dusk = pixel ? '/ui/pixel-art/home-' + (matchMedia('(max-width: 464px)').matches ? 'tall' : 'wide') + '.webp'
-          : matchMedia('(max-width: 640px)').matches ? '/interface/dusk-phone.webp' : '/interface/dusk.webp';
+        // What Home will show, as far as the stored words tell: its first picture keeps the same places (title/opening.css).
+        try {
+          var read = function (key) { return JSON.parse(localStorage.getItem('kingdown.' + key) || 'null') || {}; }, save = read('save');
+          var waits = !!save.moves && save.moves.length > 0, setup = localStorage.getItem('kingdown.game-type');
+          var known = waits || read('progress').games || setup !== null || localStorage.getItem('kingdown.setup') !== null || localStorage.getItem('kingdown.first-deal') !== null;
+          document.documentElement.setAttribute('data-first', waits ? 'saved' : known ? 'match' : 'visit');
+          // Without Powers the two kings are always the Spirit King and the Shadow King.
+          if (!waits && setup !== 'powers' && setup !== 'both') document.documentElement.setAttribute('data-kings', '');
+        } catch (e) {}
+        var dusk = matchMedia('(max-width: 640px)').matches ? '/interface/dusk-phone.webp' : '/interface/dusk.webp';
         // A link's board needs the dusk too: it follows the piece, with the page files.
         // The painting stays out of sight until all of it is here (data-dusk, title/opening.css).
         function show() { document.documentElement.setAttribute('data-dusk', ''); }
+        setTimeout(go, 2500);
+        addEventListener('click', function (event) { if (event.target.closest && event.target.closest('.opening-play')) go(); }, true);
+        // The Pixel look draws its sky from its own first sheet: wait for that small file, and never ask for the painting.
+        if (pixel && !piece) {
+          show();
+          try { new PerformanceObserver(function (list) { if (list.getEntries().some(function (entry) { return /versus-/.test(entry.name); })) go(); }).observe({ type: 'resource', buffered: true }); } catch (e) { go(); }
+          return;
+        }
         art.onload = art.onerror = function (event) {
           go();
-          if (window.kdPiece) { art = new Image(); art.onload = show; art.src = dusk; } else if (event.type === 'load') show();
+          if (window.kdPiece && !pixel) { art = new Image(); art.onload = show; art.src = dusk; } else if (event.type === 'load') show();
         };
         art.fetchPriority = 'high';
         art.src = window.kdPiece || dusk;
-        setTimeout(go, 2500);
-        addEventListener('click', function (event) { if (event.target.closest && event.target.closest('.opening-play')) go(); }, true);
       });
     </script>
     <script src="/browser-support.js"></script>

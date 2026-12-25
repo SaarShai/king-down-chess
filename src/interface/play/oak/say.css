@@ -18,29 +18,36 @@
     /* THE WORDS ON THE PAPER */
     & > .play-reader:not([data-floating=true]) { visibility: hidden; }
     &:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true]) {
-      --ink: #33170e; --say: min(1.06rem, 18px); --name: min(1.25rem, 21px); --rod: 10px;
+      /* The sizes are sizes of the drawn letters of Pixel (pixel/dress.ts), so that fitWords measures what it shows. */
+      --ink: #33170e; --say: min(1.125rem, 18px); --name: min(1.25rem, 20px); --rod: 10px;
       position: absolute; inset: auto; left: var(--t-log-x); top: var(--t-log-y); width: var(--t-log-w); height: var(--t-log-h); min-height: 0; max-height: none; box-sizing: border-box; margin: 0; padding: var(--rod) 14px; translate: none; z-index: 9;
       display: flex; flex-direction: column; justify-content: center; overflow: visible; text-align: left; background: none; outline: 0; color: var(--ink); pointer-events: none;
+      /* The buttons of a notice and the film sign count from the paper, so nothing between makes a box of its own. */
+      & :is(.play-detail, .play-narrator, .online-status, .online-actions) { position: static; container: none; contain: none; }
       & .play-detail { overflow: visible; flex: none; width: 100%; height: auto; max-height: none; margin: 0; padding: 0; pointer-events: none; & :is(button, a, input, summary) { pointer-events: auto; } }
-      & .play-narrator { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 0; padding: 0; margin: 0; }
+      & .play-narrator { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: calc(var(--t-log-h) - 2 * var(--rod)); padding: 0; margin: 0; }
       & .play-narr-copy { display: block; flex: 1 1 auto; min-width: 0; text-align: left; container-type: normal; gap: 0; }
       & .play-narr-copy > * { display: block; margin: 0; padding: 0; text-align: left; max-width: none; }
       & :is(.play-title, .play-headline) { font: 700 var(--name)/1.12 var(--font-reading); color: var(--ink); text-shadow: none; letter-spacing: 0; }
-      & .play-narr-copy > :is(p, div):not(.play-headline) { font: 500 var(--say)/1.15 var(--font-reading); color: var(--ink); background: none; }
+      & .play-narr-copy > :is(p, div):not(.play-headline) { font: 500 var(--say)/1.18 var(--font-reading); color: var(--ink); background: none; text-wrap: balance; }
       & .play-narr-copy > :is(p, div):empty { display: none; }
       & .play-narr-copy > :is(.play-check, .play-notice) { color: #a32c17; font-weight: 700; }
       & .play-narr-copy .turn-clock { float: right; margin-inline-start: 8px; }
-      & .play-art { flex: none; width: 34px; height: 34px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; object-fit: contain; --pxk: 1; }
+      & .turn-clock, & .turn-clock small { color: var(--ink); } & .turn-clock[data-soon=true] { color: #a32c17; }
+      /* One size and one place at rest, for a chosen piece and in a warning. */
+      & .play-art { flex: none; align-self: end; width: 44px; height: min(52px, var(--t-log-h) - 2 * var(--rod)); margin: 0; padding: 0; border: 0; background: none; box-shadow: none; object-fit: cover; object-position: 50% 0; --pxk: 1; }
       & .play-narrator > .play-art { display: block; }
-      /* The film sign stands beside the name alone: the sentence has the whole width. */
-      & .play-narr-tools { position: absolute; top: calc(var(--rod) + 3px); right: 12px; margin: 0; }
+      /* The film sign stands in the corner of the paper, beside the name alone: the sentence has the whole width. */
+      & .play-narr-tools { position: absolute; top: calc(var(--rod) + 2px); right: 10px; margin: 0; }
       &:has(.play-clip) .play-headline { padding-inline-end: 34px; }
-      &[data-fit='1'] { --say: min(1rem, 16px); --name: min(1.12rem, 18px); }
-      &[data-fit='2'] { --say: min(.88rem, 14.5px); --name: min(1rem, 16px); }
-      &[data-fit='3'], &[data-fit='4'] { --say: min(.82rem, 13.5px); --name: min(.94rem, 15px); & .play-narrator > .play-art { display: none; } }
+      &:is([data-fit='2'], [data-fit='3'], [data-fit='4']) { & .play-narr-tools { top: calc(var(--rod) - 1px); } & .play-clip { height: 16px; &::after { inset: -14px -10px; } & .table-icon { width: 16px; height: 16px; } } } /* as high as the name */
+      &[data-fit='1'] { --say: min(1rem, 16px); --name: min(1.125rem, 18px); }
+      &[data-fit='2'] { --say: min(.875rem, 14px); --name: min(1rem, 16px); }
+      &[data-fit='3'], &[data-fit='4'] { --say: min(.875rem, 14px); --name: var(--say); & .play-narrator > .play-art { display: none; } }
+      &[data-fit='4'] { --say: min(.8rem, 13px); }
     }
-    &[data-form=compact]:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true]) { --rod: 6px; --say: min(.95rem, 16px); --name: min(1.1rem, 18px); padding-inline: 10px;
-      &[data-fit='2'] { --say: min(.86rem, 14px); --name: min(.94rem, 15px); } &[data-fit='3'], &[data-fit='4'] { --say: min(.8rem, 13px); --name: min(.88rem, 14px); } }
+    &[data-form=compact]:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true]) { --rod: 6px; --say: min(1rem, 16px); --name: min(1.125rem, 18px); padding-inline: 10px;
+      &[data-fit='1'] { --say: min(.875rem, 14px); --name: min(1rem, 16px); } &:is([data-fit='2'], [data-fit='3'], [data-fit='4']) { --say: min(.875rem, 14px); --name: var(--say); } }
     /* The scroll keeps its paper under the words: only its line, its arrow and its gold go. */
     &[data-says=words] {
       & > .play-reader:not([data-floating=true]) { visibility: visible; }
@@ -50,8 +57,9 @@
     &[data-says=theirs] {
       & > .play-reader:not([data-floating=true]) {
         visibility: visible; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); --say: min(1rem, 17px); --name: var(--say);
-        & .play-narr-copy { padding-inline-end: 34px; font-size: var(--say); line-height: 1.08; } & .play-narr-copy > * { display: inline; line-height: 1.08; padding: 0; } & .play-narr-tools { top: 50%; translate: 0 -50%; } & .play-clip::after { inset: -3px -10px; } & .play-narr-copy > * + *::before { content: ' '; } & .play-narrator > .play-art { display: none; }
-        &[data-fit='1'] { --say: min(.9rem, 15px); } &[data-fit='2'] { --say: min(.84rem, 14px); } &[data-fit='3'] { --say: min(.78rem, 12.5px); }
+        & .play-narrator { min-height: 0; } &:has(.play-clip) .play-headline { padding: 0; } & .play-narr-copy { padding-inline-end: 34px; font-size: var(--say); line-height: 1.08; } & .play-narr-copy > * { display: inline; line-height: 1.08; padding: 0; } & .play-narr-tools { top: 50%; translate: 0 -50%; } & .play-clip::after { inset: -3px -10px; } & .play-narr-copy > * + *::before { content: ' '; } & .play-narrator > .play-art { display: none; }
+        &[data-fit] .play-narr-tools { top: 50%; }
+        &[data-fit='1'] { --say: min(.875rem, 14px); } &[data-fit='2'] { --say: min(.84rem, 13.5px); } &[data-fit='3'] { --say: min(.78rem, 12.5px); }
       }
       & .foe-scroll > :not(.scroll-rod) { visibility: hidden; }
     }
@@ -60,9 +68,11 @@
       --bar: 10px; --line: max(var(--t-row), min(44px, (var(--t-open) - 2 * var(--bar)) / 3)); /* the rows of oak/scroll.css: the list ends at the foot of its place */
       z-index: 12; left: auto; right: calc(100% - var(--t-list-x) - var(--t-list-w) + 8px); top: calc(var(--t-list-y) + var(--t-open) - round(down, var(--t-open) - 2 * var(--bar) + 1px, var(--line)) - var(--bar) + 6px); background: #3b1a10; box-shadow: 0 0 0 2px #33170e; & > .play-clock-cap { display: none; } }
     &[data-scroll-open][data-form=compact] > .play-clock { --bar: 6px; }
-    &[data-scroll-open][data-clock]:is([data-layout=portrait], [data-form=compact]) .scroll-log > * { padding-inline-end: 98px; }
+    &[data-scroll-open][data-clock]:is([data-layout=portrait], [data-form=compact]) .scroll-log > .scroll-move { padding-inline-end: 98px; }
     /* You would lose a piece. */
-    &[data-loss][data-says=words] { & > .match-scroll::before { background: #ffcfb8; } & > .play-reader:not([data-floating=true]) { --ink: #8c1a0c; } }
+    &[data-loss][data-says=words] { & > .match-scroll::before { background: #ffcfb8; } & > .play-reader:not([data-floating=true]) { --ink: #8c1a0c;
+      /* The threat is stronger than the move. */
+      & :is(.play-headline, .play-title) { font: 500 var(--say)/1.15 var(--font-reading); } & .play-narr-copy > :is(p, div):not(.play-headline) { font-weight: 700; } } }
 
     /* A NOTICE OF A FRIEND MATCH: its words on the paper, its buttons in the foot. */
     & > .play-reader:not([data-floating=true]) .online-status {

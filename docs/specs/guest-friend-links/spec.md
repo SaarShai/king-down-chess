@@ -85,10 +85,10 @@ and the key and retries, as for an account. On `GET /api/status?guest=1` the sam
 
 Rules:
 
-- A guest joins only an open link (no named invitation, no 6-character code). A host whose challenge setting is
-  `everyone` accepts a guest. Settings → Account → **Allow guests on my open friend links** changes this
-  account preference for all open links. The default `signed-in` shows a sign-in action. The server refuses
-  `nobody` and `follows` links to guests. The host can cancel a waiting link, abort during the opening,
+- A guest joins only an open link (no named invitation, no 6-character code). The link itself is the host's yes to
+  one guest: Settings has no switch for it ([KD-2026-12-25-GUEST-LINKS](../../gameplay/DECISIONS.md#kd-2026-12-25-guest-links)).
+  The server refuses a guest only when the host's challenge setting is `nobody` or `follows`. No page of the website
+  sets these two. The host can cancel a waiting link, abort during the opening,
   resign during play and use quiet mode. Going Home alone leaves a Daily game active.
 - The opponent of a guest sees `opponent.guest: true`, `deleted: false` and the guest's name as `handle`.
   The account's history row (`GET /api/me/record`) carries the same `guest: true`, only on a guest row. A guest's name is
@@ -198,7 +198,7 @@ Before enabling counts, add this text to both pages.
 ## Owner decisions (open)
 
 1. Approve the browser seat key and the exception to friend-invites P4 for hosts who permit guests.
-2. Approve host consent in Settings, quiet mode, cancel, abort and resign. Reports and blocks require an account on each side. Decide whether guest-specific moderation is required before activation.
+2. Decided on 25 December 2026: the open link is the consent, with no switch in Settings. Still open: approve quiet mode, cancel, abort and resign. Reports and blocks require an account on each side. Decide whether guest-specific moderation is required before activation.
 3. Approve the result-card action, keep line and rendered samples. Review the guest privacy copy.
 4. Authorize two-account staging and a test with App Store build 1.0 (8). Approve the phased production migration and release separately.
 5. Authorize guest admission and count collection separately after the applicable public text goes live.

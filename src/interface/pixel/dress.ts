@@ -3,6 +3,7 @@
  * pixel letter has no sizes in between. Each line drawing gets its name, so that the sheet can show the drawn icon. Each
  * pixel picture gets a size of whole device pixels in the same place. All marks are attributes that Paper ignores.
  */
+import { dressWords } from '../play/speech';
 const TEXT = { regular: [14, 16, 18, 21, 24, 28, 32, 36], bold: [14, 16, 18, 22, 24, 28, 32, 36], italic: [16, 18, 32] }, TITLE = [16, 18, 24, 28, 34];
 const ICONS: Record<string, string> = {
   'M6 10h12l': 'lock', 'M2 12Q6 5': 'names', 'M3 6l5 5 4': 'crown', 'M8 5V2m8 ': 'bot', 'M3 7h4m4 0': 'setup', 'M4 3l4 1 1': 'duel',
@@ -38,12 +39,17 @@ function pick(el: HTMLElement): string {
   const bold = parseInt(s.fontWeight) >= 600, italic = s.fontStyle !== 'normal' && !bold;
   return 't' + near(italic ? TEXT.italic : bold ? TEXT.bold : TEXT.regular, px) + (italic ? 'i' : bold ? 'b' : '');
 }
-function draw(root: HTMLElement) {
-  if (!root.isConnected) return;
+/** Every text under this part gets its letters. */
+function spell(root: HTMLElement) {
   const words = letters(root);
   for (const el of words) el.removeAttribute('data-pxt');
   const sizes = words.map(pick);
   words.forEach((el, i) => { el.dataset.pxt = sizes[i]; });
+  return words;
+}
+function draw(root: HTMLElement) {
+  if (!root.isConnected) return;
+  const words = spell(root);
   for (const el of words) {
     if (el.matches('.play-result h3')) oneLine(el);
     else if (el.matches('.play-daily-rule')) aboveHand(el);
@@ -236,10 +242,11 @@ export function dress(): void {
   observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src', 'data-form', 'data-layout', 'data-reading', 'data-state', 'data-tray', 'data-fit', 'data-table', 'data-folded', 'open', 'transform'] });
   observer.observe(document.head, { childList: true });
   addEventListener('resize', again);
+  dressWords(spell);
   draw(document.body);
 }
 export function undress(): void {
-  observer?.disconnect(); observer = undefined;
+  observer?.disconnect(); observer = undefined; dressWords();
   removeEventListener('resize', again); cancelAnimationFrame(waiting);
   floor?.disconnect(); stage = undefined;
 }

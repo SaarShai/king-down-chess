@@ -10,5 +10,5 @@ export const INVITE_NOTICES = {
  unavailable: 'This invitation is not available now. Return to Your games.',
  notFound: 'Player not found. Check the handle.',
  namedLink: (handle: string) => `Only ${handle} can accept this invitation.`,
- openLink: 'The first player to accept takes the seat. They must sign in and choose a handle.',
+ openLink: 'The first player to accept takes the seat.',
 } as const;

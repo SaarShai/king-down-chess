@@ -19,6 +19,7 @@ import { ObsoleteAction, peopleServer, type InviteKey, type PeopleServer } from 
 import { bindSeatKing, preferredKing, seatKingKey } from '../seat-king';
 import { waitingGames } from './games';
 import { receiptKey, parseReceipt } from '../receipt';
+import { guestGames } from '../guest-games';
 import { guestSeats, visitStorage, type GuestSeat } from '../guest-seat';
 import type { ClaimOutcome } from '../guest';
 import { WAYS, guestText, type Way } from '../screens/copy';
@@ -89,8 +90,8 @@ export function onlineHost(options: HostOptions) {
   clearReturnWhenBlocked(options);
   const storage = options.storage ?? localStorage;
   const app = options.app ?? inApp, tab = options.tab ?? sessionStorage;
-  // The guest seat (docs/specs/guest-friend-links). It never sets `session`, `profile` or `views`, so Home stays as for a signed-out player.
-  const seats = guestSeats({ storage }), guestStorage = visitStorage(storage);
+  // The guest seat (docs/specs/guest-friend-links). It never sets `session` or `profile`. With no account, Home shows its matches (`guestHome`).
+  const seats = guestSeats({ storage }), guestStorage = visitStorage(storage), guestRows = guestGames(guestStorage);
   let guestPlay: { id: string; key: string; gate: AccountData } | undefined, guestEpoch = 0;
   let pendingClaim: ClaimOutcome | undefined, guestOpen: Promise<{ join: boolean; counts: boolean }> | undefined;
   let authPromise: Promise<Client> | undefined, session: AccountSession | null = null, user: User | null = null, writer: AccountData | undefined;
@@ -162,8 +163,6 @@ export function onlineHost(options: HostOptions) {
     }
     return {
       claim: (key: string) => checked(scoped.guestClaim(key)),
-      profile: () => checked(scoped.profile()),
-      setGuests: (allowed: boolean) => checked(scoped.updateProfile({ challenge_from: allowed ? 'everyone' : 'signed-in' })),
       report: (...args: Parameters<typeof scoped.report>) => checked(scoped.report(...args)),
       block: (...args: Parameters<typeof scoped.block>) => checked(scoped.block(...args)),
       relate: (...args: Parameters<typeof scoped.relate>) => checked(scoped.relate(...args)),
@@ -221,6 +220,7 @@ export function onlineHost(options: HostOptions) {
         throw error;
       }
       await seats.addGame(view.game_id, seat.key);
+      guestRows.keep(seat.id, [view]);
       let kingFailed = false;
       await bindSeatKing(guestStorage, seat.id, view, preferredKing(storage), () => { kingFailed = true; }, accountData(seat.id, guestStorage)).catch(() => { kingFailed = true; });
       options.open(view.game_id, !saved ? guestText.unsaved : kingFailed ? 'Your king stays for this visit. It cannot save on this device.' : undefined);
@@ -254,16 +254,20 @@ export function onlineHost(options: HostOptions) {
     // During a drain only a link already accepted with this key offers the board.
     return guestClient(seat.key).recoverGuestJoin(invite.token).then(() => true, () => false);
   }
+  /** The view with the rules and the moves of the board that is open, so that Home can draw it. */
+  const played = (state: PeopleState): View | undefined => state.view && (state.game ? { ...state.view, rules: state.game.rules, history: { initial_fen: toFen(state.game.history[0]?.pos ?? state.game.pos), actions: state.game.history.map(entry => state.game!.context.toLan(entry.pos, entry.move)) } } : state.view);
   async function openGuest(id: string, seat: GuestSeat, change: (state: PeopleState) => void) {
     const mark = guestEpoch, gate = accountData(seat.id, guestStorage);
     const live = async () => { current.signal.throwIfAborted(); if (mark !== guestEpoch) { current.stop(); throw new ObsoleteAction(); } };
     const current = peopleController({ server: guestServer(peopleServer(guestClient(seat.key)), seat.key), storage: guestStorage, userId: seat.id, locks: navigator.locks, current: live });
     controller = current; guestPlay = { id: seat.id, key: seat.key, gate };
-    let restored = false;
-    // No remember(): Home reads `views`, and a guest game must not change Home.
+    let restored = false, kept = '';
     unsubscribe = current.subscribe(state => {
       if (controller !== current) return;
       if (state.view && !restored && state.game) { restored = true; restoreDraft(guestStorage, seat.id, state); }
+      // Home finds the match again without its link, also after the browser was closed.
+      const now = state.view && `${state.view.revision} ${state.view.status} ${!!state.game}`;
+      if (now && now !== kept) { kept = now; guestRows.keep(seat.id, [played(state)!]); }
       change(current.state());
     });
     stop = current.start(); await current.open(id);
@@ -331,7 +335,7 @@ export function onlineHost(options: HostOptions) {
           storage.setItem(accountKey, receipt);
           guestStorage.removeItem(guestKey);
         }
-        await seats.clear(seat.key, seat.id);
+        await seats.clear(seat.key, seat.id); guestRows.clear();
         return reply.games;
       }));
       if (!games) return { ok: false, code: 'PENDING_COMMAND', message: '' };
@@ -435,8 +439,36 @@ export function onlineHost(options: HostOptions) {
   let checkingInbox = false;
   const refresh = () => readHome(false);
   const pollHome = () => readHome(true);
+  /** The matches that Home shows with no account: the last known state of each match of this browser's guest seat. */
+  const guestHome = () => { const seat = app || session ? null : seats.read(); return seat ? guestRows.views(seat.id) : []; };
+  let readingGuest: Promise<void> | undefined;
+  const readGuestHome = (poll: boolean) => readingGuest ??= (async () => {
+    const seat = app || session ? null : seats.read();
+    if (!seat) return;
+    const client = guestClient(seat.key), live = () => !session && seats.read()?.key === seat.key;
+    try {
+      // A tick reads the known matches; a new one comes only from a join, and that keeps its own row.
+      // The list has the running matches first (the server allows three), then the results.
+      const listed = poll ? [] : (await client.guestStatus()).games.slice(0, 3), known = guestRows.views(seat.id).map(view => view.game_id);
+      const ids = [...new Set([...known, ...listed])], answers = await Promise.allSettled(ids.map(id => client.game(id)));
+      if (!ids.length || !live()) return;
+      const faults = answers.map(answer => answer.status === 'rejected' && answer.reason instanceof OnlineError ? answer.reason : undefined);
+      const refused = faults.find(fault => fault?.code === 'SEAT_CLAIMED' || fault?.code === 'SEAT_INVALID');
+      if (refused) throw refused;
+      // A match that the server does not have for this seat goes. Any other fault keeps the last known row.
+      const gone = guestRows.remove(seat.id, ids.filter((_, i) => faults[i]?.status === 404 || faults[i]?.status === 403 && faults[i]?.code !== 'GUEST_OFF'));
+      const came = guestRows.keep(seat.id, answers.flatMap(answer => answer.status === 'fulfilled' ? [answer.value] : []));
+      if (gone || came) options.changed();
+    } catch (error) {
+      if (!(error instanceof OnlineError) || error.code !== 'SEAT_CLAIMED' && error.code !== 'SEAT_INVALID' || !live()) return;
+      // An account holds these matches now, or the seat is too old: no row that cannot open.
+      const shown = guestRows.views(seat.id).length > 0;
+      await seats.drop(seat.key); guestRows.clear();
+      if (shown) options.changed();
+    }
+  })().finally(() => { readingGuest = undefined; });
   async function readHome(poll: boolean): Promise<void> {
-    if (!session) return;
+    if (!session) return readGuestHome(poll);
     const mark = epoch;
     if (loading) {
       if (poll || !checkingInbox) return loading;
@@ -636,7 +668,7 @@ export function onlineHost(options: HostOptions) {
       links.set(view.game_id, { id: link.invite_id, address: inviteURL(link.token) });
       await controller?.refresh();
     },
-    api, host, get safety() { return accountSafety(); }, get user() { return user; }, get userId() { return session?.userId; }, get views() { return views; }, get incomingInvites() { return incomingInvites; }, get inviteUpdates() { return inviteUpdates; }, get controller() { return controller; }, get signedIn() { return !!session; },
+    api, host, get safety() { return accountSafety(); }, get user() { return user; }, get userId() { return session?.userId; }, get views() { return session ? views : guestHome(); }, get incomingInvites() { return incomingInvites; }, get inviteUpdates() { return inviteUpdates; }, get controller() { return controller; }, get signedIn() { return !!session; },
     /** This build has an account service, so Home can offer sign-in. */
     get canSignIn() { try { return !!options.auth || !!publicAccountConfig(import.meta.env); } catch { return false; } },
     async acceptInvite(invite: InvitationRow) {
@@ -664,19 +696,14 @@ export function onlineHost(options: HostOptions) {
       // No stored session: the local home does not load the account library.
       let stored = false; try { stored = !!storage.getItem(AUTH_KEY); } catch { /* Local play works with blocked storage. */ }
       if (returned.status !== 'retry' && (stored || returned.status === 'signed-in')) await signIn();
-      if (session) void refresh();
+      // With no account, the matches of the guest seat stand on Home at once, and the server's state follows.
+      if (guestHome().length) options.changed();
+      void refresh();
       // A provider sign-in that a guest flow started: claim the seat before any account game opens.
       const seat = !app && seats.read();
       if (session && seat && (returned.status === 'signed-in' && returned.session.userId === session.userId && returned.claimSeatId === seat.id
         || returned.status === 'none' && seat.claim?.account === session.userId)) pendingClaim = await claimSeat();
       return returned;
-    },
-    guestPermission: app ? undefined : async () => {
-      const account = accountSafety();
-      if (!await guestEnabled()) return;
-      const profile = await account.profile();
-      if (profile.challenge_from !== 'signed-in' && profile.challenge_from !== 'everyone') return;
-      return { allowed: profile.challenge_from === 'everyone', set: async (allowed: boolean) => { await account.setGuests(allowed); } };
     },
     signIn, refresh, pollHome, stopGame, claimSeat,
     /** The account games that wait for this player now, without the open one. It reads the list only, not each board. */
@@ -755,7 +782,7 @@ export function onlineHost(options: HostOptions) {
         if (controller !== current) return;
         if (state.view) {
           if (!restored && state.game) { restored = true; restoreDraft(storage, session!.userId, state); }
-          remember(state.game ? { ...state.view, rules: state.game.rules, history: { initial_fen: toFen(state.game.history[0]?.pos ?? state.game.pos), actions: state.game.history.map(entry => state.game!.context.toLan(entry.pos, entry.move)) } } : state.view);
+          remember(played(state)!);
           if (state.view.status === 'finished' && state.view.revision !== seen) { seen = state.view.revision; void scoped.record({}, current.signal).then(record => {
             if (controller !== current) return;
             const row = record.history.find(row => row.game_id === id);

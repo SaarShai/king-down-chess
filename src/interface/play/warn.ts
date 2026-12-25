@@ -74,10 +74,7 @@ function look(rules: GameRules, pos: Position, steps: DraftTurn['steps'], side: 
   const here = [last.to, last.from].find(mine), worst = falls.filter(fall => fall.net > most - EVEN).sort((a, b) => +a.armed - +b.armed || +b.move.captures.includes(here!) - +a.move.captures.includes(here!))[0]?.move;
   if (!worst) return null;
   const at = worst.captures.reduce((best, sq) => worth(theirs.board[sq]) > worth(theirs.board[best]) ? sq : best), by = armKey(worst) ? ` with ${spentName(worst)}` : '';
-  const who = pieces[typeOf(theirs.board[worst.from])].name;
+  // Two pieces of that kind: the words say which one. Only your own piece has a mark on the board.
+  const code = theirs.board[worst.from], who = pieces[typeOf(code)].name + (theirs.board.filter(other => other === code).length > 1 ? ` on ${sqName(worst.from)}` : '');
   return { at, from: worst.from, line: `Their ${who} can capture ${at === here ? 'it here' : `your ${pieces[typeOf(theirs.board[at])].name} on ${sqName(at)}`}${by}.` };
 }
-
-/** Both go with the old line in main.ts. */
-export const warnOn = true;
-export const showWarning = (board: HTMLElement, _finish: HTMLElement, warning: Warning | null) => markWarning(board, warning);

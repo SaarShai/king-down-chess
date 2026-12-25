@@ -9,6 +9,7 @@ import { toFen } from '../../rules/setup';
 import { POWERS_BALANCED } from '../../rules/rules';
 import { sentence } from './texts';
 import { moveWords } from './move-words';
+import { whyMove } from './say';
 import type { ScrollTurn } from './scroll';
 const game = new Game('RNBQKBNR', { kings: [null, null] });
 const pos = game.pos, move = game.legal.find(m => m.from === 12 && m.to === 28)!;
@@ -63,7 +64,7 @@ it('the line of a rival action comes with its last blow, or with the landing of 
     const game = new Game('RNBQKBNR', { kings: [null, null], classicChess: true });
     expect(game.playLan(moves)).toBe(moves.length);
     const { scope } = historyScreen(), { pos, move } = game.history.at(-1)!;
-    Object.assign(scope, { game, player: 0, onlineActive: false, text: { you: 'You' }, rivalName: () => 'Shadow King', moveWords,
+    Object.assign(scope, { game, player: 0, onlineActive: false, text: { you: 'You' }, rivalName: () => 'Shadow King', moveWords, whyMove,
       gameWords: (words: string) => words, stateMarks: () => ({}), piece: () => 0, playingAction: { before: pos, move, ...playing } });
     return (scope.scrollTurns as () => ScrollTurn[])()[0].words;
   };
@@ -82,7 +83,7 @@ it('writes a free card and the move after it as one turn of the scroll, the newe
   played.play(freeze);
   expect(played.playLan(['e2-e4', 'e7-e5'])).toBe(2);
   const { scope } = historyScreen();
-  Object.assign(scope, { game: played, player: 0, onlineActive: false, text: { you: 'You' }, rivalName: () => 'Shadow King', moveWords,
+  Object.assign(scope, { game: played, player: 0, onlineActive: false, text: { you: 'You' }, rivalName: () => 'Shadow King', moveWords, whyMove,
     gameWords: (words: string) => words, stateMarks: () => ({}), piece: () => 0 });
   const turns = (scope.scrollTurns as () => ScrollTurn[])();
   expect(turns.map(({ who, own, words, step }) => ({ who, own, words, step }))).toEqual([

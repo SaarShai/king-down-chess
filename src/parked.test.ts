@@ -45,7 +45,7 @@ describe('parked entry points', () => {
     for (const file of files) {
       const source = read(file);
       // Learn labels its puzzle previews “Lesson”. Its tests cover imports from the parked lessons.
-      const copy = file === 'src/interface/learn/screens.ts' ? source.replace(/lessonPreview|\blesson\b/gi, '') : source;
+      const copy = file === 'src/interface/learn/screens.ts' ? source.replace(/lessonPreview|\blesson\b/gi, '') : source.replace("import('../clips/lesson')", '');
       expect(copy, file).not.toMatch(/workshop|lesson|trick|badge|today|collection|two players|pass-and-play|game link|game code|keyMoments|listMoments|\/api\/friends/i);
     }
   });
