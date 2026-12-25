@@ -1883,7 +1883,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   });
   if (onlineActive) {
     const leave = button('Home', { kind: 'quiet', onPress: () => {
-      if (onlineActive && screen.hasAttribute('data-watching')) home(true);
+      if (onlineActive && (screen.hasAttribute('data-watching') || screen.hasAttribute('data-away'))) home(true);
     } });
     leave.classList.add('play-wait-home'); leave.prepend(tableMark('home'));
     controls.buttons.insertBefore(leave, controls.finish);
@@ -3367,6 +3367,8 @@ function update() {
   const sent = screen.hasAttribute('data-confirming');
   if (confirming && !sent) focusAfterSend = !!document.activeElement?.closest('.play-grid, .play-turn');
   screen.toggleAttribute('data-confirming', !!confirming);
+  // Your turn cannot go out now: Home stands where it stands while you wait for your friend.
+  screen.toggleAttribute('data-away', !!confirming && (net!.connection === 'offline' || net!.connection === 'down'));
   screen.querySelector<HTMLElement>('.play-grid')!.inert = ended || !!fault || saveBlocked() || confirming;
   // The board and Send take no focus while the turn goes out. Give it back, but not from a sheet that opened.
   if (sent && !confirming) {
@@ -5082,7 +5084,7 @@ function menuFor(state?: PeopleState) {
     saveLine: !ended && !onlineActive && !gauntletActive ? writer.warning : '',
     onClose: () => closeMenu(),
     onHome: () => closeMenu(gauntletPrompt ? gauntletRun?.exit?.go ?? endGauntletAtHome : () => home(true)), homeLabel: gauntletRun?.exit?.label,
-    showHome: !result && !screen.hasAttribute('data-watching'),
+    showHome: !result && !screen.hasAttribute('data-watching') && !screen.hasAttribute('data-away'),
     onGuide: ended || screen.hasAttribute('data-log') ? () => closeMenu(openGameGuide) : undefined, // the table has no button for it
     onNames: canShowNames() ? () => closeMenu(() => {
       selected = inspected = null;

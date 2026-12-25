@@ -390,7 +390,7 @@ body[data-page=game] #app { background: var(--night); }
 .play-game .play-turn-buttons > .play-step-back[aria-disabled=true],
 .play-game .play-turn-buttons > .play-wait-home,
 .play-game[data-watching] .play-turn-buttons > .kd-button[data-kind=main] { display: none; }
-.play-game[data-watching] .play-turn-buttons > .play-wait-home {
+.play-game:is([data-watching],[data-away]) .play-turn-buttons > .play-wait-home {
   display: inline-flex; flex: 1; min-width: 44px; gap: 7px; color: var(--ivory);
   font: 700 1.1rem/1 var(--font-reading); flex-direction: row;
 }
@@ -681,7 +681,9 @@ body[data-page=game] #app { background: var(--night); }
 
 /* Suppress actions which cannot succeed until the server answers. */
 .play-game[data-confirming] :is(.play-own,.play-opp .play-power,.play-opp .play-rival-cards) { opacity: .36; }
-.play-game[data-confirming] .play-turn { visibility: hidden; }
+.play-game[data-confirming]:not([data-away]) .play-turn,
+.play-game[data-away] .play-turn > :not(.play-turn-buttons),
+.play-game[data-away] .play-turn-buttons > :not(.play-wait-home) { visibility: hidden; }
 .play-game[data-watching]:not([data-guide-index]) .play-card:not([aria-pressed=true]) { filter: saturate(.55); opacity: .76; }
 .play-game .online-actions:is([data-draw],[data-pending]) .kd-button[data-kind=main] {
   background: var(--table-fill); color: #272011; box-shadow: var(--table-rise);
