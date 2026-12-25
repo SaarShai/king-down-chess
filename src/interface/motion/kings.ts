@@ -247,11 +247,11 @@ export function fateOfKings(): void {
   if (!now || !table?.isConnected || !pixel() || still() || second()) return;
   const { seat } = now, draw = now.how === 'draw', square = now.square === undefined ? null : table.querySelector(`.play-square[data-square="${now.square}"]`);
   if (seat) {
-    const { box } = seat, out = table.getBoundingClientRect(), him = part('motion-king'), picture = new Image(), goes = begin();
+    const { box } = seat, out = table.getBoundingClientRect(), him = part('motion-king'), picture = new Image(), goes = begin(), plate = table.querySelector('.play-result h3')?.getBoundingClientRect(), inTheWay = plate && plate.left < box.right && plate.top < box.bottom;
     picture.src = draw ? seat.src : seat.src.replace(/(?<!-bare)\.webp$/, '-bare.webp'); him.append(picture); table.append(him); nodes.add(him);
     Object.assign(him.style, { left: `${box.left - out.left}px`, top: `${box.top - out.top}px`, width: `${box.width}px`, height: `${box.height}px` });
     // On a phone the verdict stands where he sat: he goes at once.
-    poses(him, (table.dataset.form === 'compact' ? [3, 16, 40] : draw ? [1, 2, 2, 1, 0, 0, 12, 26, 44] : [1, 3, 3, 3, 3, 3, 12, 26, 44]).map(y => ({ y, cut: [0, -9, y, -9] })), { beat: STEP, done: () => { goes(); him.remove(); nodes.delete(him); } });
+    poses(him, (inTheWay ? [16, 40] : draw ? [1, 2, 2, 1, 0, 0, 12, 26, 44] : [1, 3, 3, 3, 3, 3, 12, 26, 44]).map(y => ({ y, cut: [0, -9, y, -9] })), { beat: STEP, done: () => { goes(); him.remove(); nodes.delete(him); } });
   }
   if (rival && draw) act(rival, 'alarm', leanActs(1));
   if (!rival || draw || !square && !seat) return;
