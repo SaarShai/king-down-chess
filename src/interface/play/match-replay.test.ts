@@ -47,7 +47,7 @@ it('the result keeps its row at every step of the review, and is heard only at t
   const source = readFileSync('src/interface/play/match-replay.ts', 'utf8');
   expect(source).toContain('caption.replaceChildren(words, verdict);');
   expect(source).toContain("if (!over) verdict.dataset.later = '';");
-  expect(source).toContain("${words}${over ? ` ${o.verdict}` : ''}`");
+  expect(source).toContain("${words}${over ? ` ${cost || o.verdict}` : ''}`");
   expect(readFileSync('src/interface/play/table-result.css', 'utf8')).toMatch(/\.match-verdict\[data-later\] \{ visibility: hidden; \}/);
 });
 

@@ -45,6 +45,8 @@ type ReplayOptions = {
   reduced(): boolean; current(): boolean; restore(): void;
   describe(pos: Position, move: Move): string;
   show(dialog: HTMLDialogElement): void; close(): void;
+  /** The turn that cost the match: Look back opens on it, says what it cost, and its gold button plays on from there. */
+  turn?: { stop: number; line: string; play(): void };
   /** The stop that the board shows; the last one when the review closes. */
   step?(index: number): void;
   copyMoves(): HTMLButtonElement;
@@ -76,7 +78,8 @@ export function openRecording(o: ReplayOptions) {
   const list = node('div', 'match-list'); list.hidden = true;
   let index = length, revision = 0, running = false, closed = false, timer = 0;
   const active = () => !closed && dialog.open && o.current();
-  const toggle = button('Play', { onPress: () => running ? pause() : play() });
+  const { turn } = o;
+  const toggle = button(turn ? 'Play from here' : 'Play', { onPress: () => turn ? turn.play() : running ? pause() : play() });
   toggle.classList.add('table-primary');
   const previous = button('Previous step', { iconOnly: true, icon: 'back', onPress: () => seek(index - 1) });
   const next = button('Next step', { iconOnly: true, icon: 'next', onPress: () => seek(index + 1) });
@@ -113,18 +116,19 @@ export function openRecording(o: ReplayOptions) {
   function showStep(i: number) {
     const current = frame(i);
     index = current.step; o.step?.(index);
-    const words = stopText(current, o.describe), verdict = node('span', 'match-verdict', o.verdict), over = index === length && !running;
+    const cost = turn?.stop === index ? turn.line : '';
+    const words = stopText(current, o.describe), verdict = node('span', 'match-verdict', cost || o.verdict), over = !!cost || index === length && !running;
     // The result keeps its row at every step, so the slider and the buttons stay under the finger.
     if (!over) verdict.dataset.later = '';
     caption.replaceChildren(words, verdict);
     const at = stopMove(game, index);
     count.textContent = at.short;
     slider.value = String(index);
-    slider.setAttribute('aria-valuetext', `${at.spoken}. ${words}${over ? ` ${o.verdict}` : ''}`);
+    slider.setAttribute('aria-valuetext', `${at.spoken}. ${words}${over ? ` ${cost || o.verdict}` : ''}`);
     slider.style.setProperty('--progress', `${100 * index / length}%`);
     previous.disabled = index === 0; next.disabled = index === length;
     const label = running ? 'Pause' : index === length ? 'Play from start' : 'Play';
-    if (toggle.dataset.action !== label) {
+    if (!turn && toggle.dataset.action !== label) {
       toggle.dataset.action = label;
       toggle.querySelector('[data-button-label]')!.textContent = label;
       toggle.querySelector('svg')?.remove();
@@ -198,7 +202,8 @@ export function openRecording(o: ReplayOptions) {
   place(); resize.observe(anchor);
   window.addEventListener('resize', place);
   document.addEventListener('visibilitychange', visibility);
-  if (o.reduced()) draw(length);
+  if (turn) draw(turn.stop);
+  else if (o.reduced()) draw(length);
   else { index = ending; play(); }
   const { fall } = o;
   if (fall) void import('../crown/replay').then(({ offerFall }) => {

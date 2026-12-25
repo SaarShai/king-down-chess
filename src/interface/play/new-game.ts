@@ -211,6 +211,8 @@ export interface NewGameDraft extends Choices {
   back: string;
   /** A fixed start, such as the short battle (first/battle.ts). `back` is then empty. */
   fen?: string;
+  /** The match so far, for one more try from a turn of a finished match. */
+  moves?: readonly string[];
   rules: Partial<Rules>;
   /** A preview of the first position. It is never the live game. */
   game: Game;
@@ -228,8 +230,8 @@ export function createDraft(choices: Choices, random: () => number = Math.random
  */
 export function changeDraft(draft: NewGameDraft, change: Partial<Choices>, random: () => number = Math.random): NewGameDraft {
   // A change ends a fixed start: the same choices get an ordinary army.
-  const { fen, ...plain } = draft;
-  if (fen) draft = createDraft(plain, random);
+  const { fen, moves, ...plain } = draft;
+  if (fen || moves) draft = createDraft(plain, random);
   let next: NewGameDraft = { ...draft, ...change, options: change.options ?? draft.options };
   if (change.sideChoice !== undefined && change.sideChoice !== draft.sideChoice) next.player = resolveSide(change.sideChoice);
   const was = draft.options, now = next.options;
@@ -259,9 +261,9 @@ export function firstArmy(draft: NewGameDraft, first: boolean, random: () => num
 }
 /** The live game of an accepted candidate: the same army (or the fixed start), kings and hands, in a new Game. */
 export function startOf(draft: NewGameDraft): Game {
-  if (!draft.fen) return new Game(draft.back, draft.rules);
-  const game = new Game(undefined, draft.rules);
-  game.load(game.context.fromFen(draft.fen));
+  const game = new Game(draft.fen ? undefined : draft.back, draft.rules);
+  if (draft.fen) game.load(game.context.fromFen(draft.fen));
+  if (draft.moves) game.playLan([...draft.moves]);
   return game;
 }
 
