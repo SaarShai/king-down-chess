@@ -42,11 +42,11 @@ describe('the Daily Puzzles seams of main.ts', () => {
 });
 
 describe('the screens', () => {
-  it('the strip seals: gold for clean, teal for retry, a ring for the puzzle in play', () => {
+  it('the strip seals: gold for a solved puzzle, a ring for the puzzle in play, and no sign of a wrong move', () => {
     let s = recordSolve(firstState(), day);
     s = recordSolve(recordMiss(s), day);
-    expect(sealNodes(s).map(n => n.status)).toEqual(['won-clean', 'won-retry', 'current']);
-    expect(sealNodes(recordSolve(s, day)).map(n => n.status)).toEqual(['won-clean', 'won-retry', 'won-clean']);
+    expect(sealNodes(s).map(n => n.status)).toEqual(['won-clean', 'won-clean', 'current']);
+    expect(sealNodes(recordMiss(s))).toEqual(sealNodes(recordSolve(recordSolve(firstState(), day), day)));
     expect(sealName(2)).toBe('Seal III · Crown');
   });
   it('the Start folio offers Begin, then Resume at the puzzle in play', () => {
@@ -54,26 +54,24 @@ describe('the screens', () => {
     expect(fresh).toMatchObject({ heading: 'Daily Puzzles', action: 'Start' });
     expect(fresh.stops.map(stop => stop.seal)).toEqual(['Seal I · Warm-up', 'Seal II · Tactic', 'Seal III · Crown']);
     expect(fresh.stops).toHaveLength(3);
-    expect(fresh.guidance).toBe('A wrong move costs a heart.');
-    expect(puzzleStartView({ state: { ...firstState(), heartsLeft: 0 }, puzzles: setPuzzles(1) }).guidance).toBe('No hearts left? You can still try.');
     const later = puzzleStartView({ state: recordSolve(firstState(), day), puzzles: setPuzzles(1) });
     expect(later.action).toBe('Continue · Puzzle 2');
-    expect(later.guidance).toBe(fresh.guidance);
+    expect(puzzleStartView({ state: recordSolve(recordMiss(firstState()), day), puzzles: setPuzzles(1) })).toEqual(later);
   });
   it('the Chronicle names the next run and no parked word', () => {
     const view = puzzleChronicleView(complete([0, 1, 0]));
     expect(view.heading).toBe('Daily #1 Complete!');
     expect(view.next).toBe('Three new puzzles tomorrow.');
     expect(view.seals.map(seal => seal.result)).toEqual(['First try', 'Solved', 'First try']);
-    expect(view.clean).toBe('2 of 3 clean');
+    expect(puzzleChronicleView(complete([9, 9, 9])).seals.map(seal => seal.result)).toEqual(['Solved', 'Solved', 'Solved']);
     expect(view.streak).toBe('1-day streak');
   });
   it('every word a player sees: owner vocabulary, no parked word, no model name', () => {
     const texts = [...DAILY_SETS.flatMap((_, i) => setPuzzles(i + 1).flatMap(p => [puzzlePrompt(p), p.explanation])),
-      JSON.stringify(puzzleStartView({ state: firstState(), puzzles: setPuzzles(1) })), JSON.stringify(puzzleChronicleView(complete([0, 0, 0])))];
+      JSON.stringify(puzzleStartView({ state: recordMiss(firstState()), puzzles: setPuzzles(1) })), JSON.stringify(puzzleChronicleView(complete([0, 2, 0])))];
     for (const text of texts) {
       expect(findModelNames(text), text).toEqual([]);
-      expect(text).not.toMatch(/\b(today|take|takes|taken|took|vault|stratus|mud|computer|lesson|trick|badge)\b/i);
+      expect(text).not.toMatch(/\b(today|take|takes|taken|took|vault|stratus|mud|computer|lesson|trick|badge|hearts?|lives|retry|missed)\b/i);
     }
   });
 });
@@ -90,7 +88,7 @@ describe('the share card', () => {
     expect(calls.filter(c => c === 'fillText').length).toBeGreaterThan(10);
     expect(dailyShareFilename(s)).toBe('king-down-daily-1.png');
     const printed = words.join('');
-    for (const text of ['DAILY PUZZLES #1', '30 NOV 2026', 'FIRST TRY', 'SOLVED']) expect(printed).toContain(text);
+    for (const text of ['DAILY PUZZLES #1', '30 NOV 2026', 'ALL THREE SOLVED', 'FIRST TRY']) expect(printed).toContain(text);
     expect(printed).not.toContain('RETRY');
     words.length = 0;
     drawDailyShareCard({ ...s, activeSetNumber: 84, completedSetNumber: 84, streak: 0 }, ctx);

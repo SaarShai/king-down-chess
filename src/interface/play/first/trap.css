@@ -8,12 +8,7 @@
 .play-game[data-seal=trap][data-trap=hit] .trap-ray:not([data-step]) { opacity: .24; }
 .play-game[data-seal=trap] .trap-ray[data-step] .trap-route { fill: #fff3b0; stroke: #553813; }
 .play-game[data-seal=trap] .trap-ray[data-step] .trap-end > path { stroke: #ffdc73; }
-.trap-heart { overflow: visible; fill: #ff6448; stroke: #541523; stroke-width: 1.1; }
-.trap-heart path + path { fill: #d83229; }
-.trap-end > .trap-heart { filter: drop-shadow(0 0 9px #ff552599); }
 .play-game[data-trap=strike] .trap-route { opacity: .15; }
-.play-game[data-trap=retry] .trap-ray { opacity: .54; }
-.play-game[data-trap=retry] .trap-end > .trap-heart { transform: scale(.73); }
 .play-game[data-trap=reverse]:has([data-engine=papercraft]) .play-rewind {
   scale: .55; translate: -50% -59%;
 }
@@ -63,14 +58,8 @@
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduce]) .play-game:not([data-symbols]) {
     &[data-trap=aim] .trap-route { animation: trap-aim 220ms ease-out both; }
-    &[data-trap=hit] .trap-end .trap-heart { animation: trap-cost 560ms cubic-bezier(.15,.88,.28,1) both; }
-    &[data-trap=hit] .trap-heart path:first-child { animation: trap-left 420ms ease-out both; }
-    &[data-trap=hit] .trap-heart path:last-child { animation: trap-right 420ms ease-out both; }
     &[data-trap=reverse] .trap-medal svg { animation: trap-back 320ms ease-out; }
   }
 }
 @keyframes trap-aim { from { opacity: .3; } }
-@keyframes trap-cost { 0%,28% { opacity: 0; } 55% { opacity: 1; } }
-@keyframes trap-left { 45% { transform: translateX(-5px) rotate(-16deg); } }
-@keyframes trap-right { 45% { transform: translateX(5px) rotate(16deg); } }
 @keyframes trap-back { from { transform: rotate(260deg); } }

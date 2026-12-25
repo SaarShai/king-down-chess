@@ -16,7 +16,7 @@
 /* His last answer once more: the word of the scrolls (scroll.css). */
 .task-replay { all: unset; position: relative; align-self: start; font: 700 min(1rem, 18px)/1.2 var(--font-reading); color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; pointer-events: auto; &[hidden] { display: none; } &::after { content: ''; position: absolute; inset: -12px -14px; } &:focus-visible { outline: 2px solid var(--ink-1); outline-offset: 3px; } }
 .task-picture { flex: none; height: min(104px, 100%); width: 96px; object-fit: contain; --pxk: 1; &[hidden] { display: none; } &[data-card] { width: 128px; } }
-/* The steps of the run: on the rival's side, on dark wood, so that the seals and the hearts keep their colours. */
+/* The steps of the run: on the rival's side, on dark wood, so that the seals keep their colours. */
 .task-run { all: unset; box-sizing: border-box; position: absolute; z-index: 1; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); display: flex; align-items: center; pointer-events: none; &:empty { display: none; } }
 
 @media (forced-colors: none) { :root:not(#_#_#_#_) {
@@ -39,7 +39,7 @@
     /* Why a move was wrong stands on the paper, under the goal. */
     & .task-paper:has(.trap-why) :is(.task-line, .task-replay) { display: none; }
     &:not([data-state=ready]) .task-replay { visibility: hidden; }
-    /* The move is taken back: the words say so. The heart breaks in the round mark while his answer plays. */
+    /* The move is taken back: the words say so. The round mark stands only while his answer plays. */
     &[data-trap=retry] .task-words > .trap-why { & .trap-medal { display: none; } & > span::before { content: 'Try again. '; } }
     &[data-seal=finish]:not([data-state=result]) .task-line:not(:empty)::before { content: 'Try again. '; }
     & .task-words > .trap-why {

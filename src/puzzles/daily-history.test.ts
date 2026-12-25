@@ -28,7 +28,7 @@ describe('the Daily history on this device', () => {
     expect(history.solved(4)).toBe(true);
     expect(history.solved(5)).toBe(count === 3);
     const current = history.open(on(24));
-    expect(current).toMatchObject({ activeSetNumber: 24, puzzleIndex: 0, heartsLeft: 2, results: [] });
+    expect(current).toMatchObject({ activeSetNumber: 24, puzzleIndex: 0, missed: false, results: [] });
     history.save(current);
     expect(isDailyPuzzleState(JSON.parse(store.getItem(DAILY_PUZZLES_KEY)!))).toBe(true);
     expect(loadDailyPuzzles(store)?.activeSetNumber).toBe(24);
@@ -87,7 +87,7 @@ describe('the Daily history on this device', () => {
     history.save(history.open(on(3)));
     expect(loadDailyPuzzles(store)?.streak).toBe(3);
     expect(finish(dailyHistory(store).open(on(4))).streak).toBe(4);
-    expect(history.open(on(84))).toMatchObject({ activeSetNumber: 84, heartsLeft: 2, results: [] });
+    expect(history.open(on(84))).toMatchObject({ activeSetNumber: 84, missed: false, results: [] });
     expect(history.solved(1)).toBe(true);
   });
 
@@ -118,7 +118,7 @@ describe('the Daily history on this device', () => {
     history.save(finish(history.open(on(1))));
     history.save(recordMiss(history.open(on(2))));
     store.setItem(DAILY_PUZZLES_KEY, 'not json');
-    expect(dailyHistory(store).read(2)).toMatchObject({ heartsLeft: 1, missed: true });
+    expect(dailyHistory(store).read(2)).toMatchObject({ missed: true });
     for (const [key, value] of store.data) if (value.includes('"activeSetNumber":2')) store.setItem(key, '{');
     expect(dailyHistory(store).read(2)).toBeNull();
     expect(dailyHistory(store).solved(1)).toBe(true);
@@ -156,13 +156,13 @@ describe('the Daily history on this device', () => {
     } finally { zone.mockRestore(); }
   });
 
-  it('keeps a spent heart when an older tab solves from its stale board', () => {
+  it('remembers a wrong move when an older tab solves from its stale board', () => {
     const store = memory(), history = dailyHistory(store);
     const start = history.open(on(4));
     history.save(recordMiss(start));
     store.setItem(DAILY_PUZZLES_KEY, JSON.stringify(recordSolve(start, on(4))));
     const second = dailyHistory(store).open(on(4));
-    expect(second).toMatchObject({ puzzleIndex: 1, heartsLeft: 1, results: ['retry'] });
+    expect(second).toMatchObject({ puzzleIndex: 1, results: ['retry'] });
     history.save(second);
     const done = finish(second);
     history.save(done);

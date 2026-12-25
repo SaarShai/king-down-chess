@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DAILY_PUZZLES_KEY, SET_HEARTS, dailyShareText, dayKey, firstState, isComplete, isDailyPuzzleState, loadDailyPuzzles,
-  openState, recordMiss, recordSolve, saveDailyPuzzles, sealGrid, setPuzzles, type DailyPuzzleState,
+  DAILY_PUZZLES_KEY, dailyShareText, dayKey, firstState, isComplete, isDailyPuzzleState, loadDailyPuzzles,
+  openState, recordMiss, recordSolve, saveDailyPuzzles, setPuzzles, type DailyPuzzleState,
 } from './daily';
 import { DAILY_SETS } from './daily-sets';
 import { ALL_PUZZLES } from './index';
@@ -73,7 +73,7 @@ describe('daily puzzles: the same three puzzles on the same local date', () => {
     for (const saved of [null, firstState(), recordMiss(firstState()), finishSet(firstState(), on(0))]) {
       const s = openState(saved, date);
       expect(s.activeSetNumber).toBe(number);
-      expect(dailyShareText(s)).toContain(`Daily #${number} ·`);
+      expect(dailyShareText(s)).toContain(`Daily #${number}\n`);
       expect(setPuzzles(number).map(p => p.id)).toEqual(DAILY_SETS[(number - 1) % 83]);
     }
   });
@@ -85,16 +85,15 @@ describe('daily puzzles: the same three puzzles on the same local date', () => {
     expect(openState(null, new Date(+end + 1)).activeSetNumber).toBe(n + 1);
   });
 
-  it.each([0, 1, 2] as const)('keeps %i solves and the heart loss only on the matching date', solved => {
+  it.each([0, 1, 2] as const)('keeps %i solves and the wrong move only on the matching date', solved => {
     let s = recordMiss(firstState());
     for (let i = 0; i < solved; i++) s = recordSolve(s, on(0));
     expect(openState(s, on(0, 23))).toEqual(s);
     for (const n of [1, 5, 10, 83]) {
       expect(openState(s, on(n, 0))).toMatchObject({
-        activeSetNumber: n + 1, puzzleIndex: 0, results: [], missed: false, heartsLeft: SET_HEARTS,
+        activeSetNumber: n + 1, puzzleIndex: 0, results: [], missed: false,
       });
     }
-    expect(s.heartsLeft).toBe(1);
   });
 
   it('keeps the result for one date and counts consecutive local dates only once', () => {
@@ -121,21 +120,21 @@ describe('daily puzzles: the same three puzzles on the same local date', () => {
 });
 
 describe('daily puzzles: Rule C, a wrong move', () => {
-  it('keeps the puzzle, costs one heart, and makes the seal a retry', () => {
+  it('keeps the puzzle and costs nothing; its solve is no longer a first try', () => {
     let s = recordMiss(firstState());
-    expect(s).toMatchObject({ puzzleIndex: 0, missed: true, heartsLeft: SET_HEARTS - 1, results: [] });
+    expect(s).toEqual({ ...firstState(), missed: true });
     s = recordSolve(s, on(0));
     expect(s).toMatchObject({ puzzleIndex: 1, missed: false, results: ['retry'] });
   });
 
-  it('never ends the run: hearts stop at 0 and the set can still end', () => {
+  it('never ends the run: nine wrong moves are the same as one, and the set can still end', () => {
     let s = firstState();
     for (let i = 0; i < 9; i++) s = recordMiss(s);
-    expect(s.heartsLeft).toBe(0);
+    expect(s).toEqual(recordMiss(firstState()));
     s = finishSet(s, on(0), [0, 4, 0]);
     expect(isComplete(s)).toBe(true);
     expect(s.results).toEqual(['retry', 'retry', 'clean']);
-    expect(sealGrid(s.results)).toBe('🥈🥈🥇');
+    expect(dailyShareText(s)).toContain('All three solved, one on the first try ✅✅⭐');
   });
 
   it.each(ALL_PUZZLES.map(p => [p.id, p] as const))('%s: the solution solves, another move is wrong', (_, p) => {
@@ -187,19 +186,37 @@ describe('daily puzzles: storage and share', () => {
   it('dates an earlier share by its own number without claiming a streak', () => {
     const state = { ...finishSet(firstState(23), on(23)), streak: 0, completedOnDate: '2026-12-23' };
     const text = dailyShareText(state);
-    expect(text).toContain('Daily #23 ·');
-    expect(text.split('\n')[1]).toBe('22 Dec 2026');
+    expect(text).toContain('Daily #23\n');
+    expect(text.split('\n')[2]).toBe('22 Dec 2026');
     expect(text).not.toMatch(/streak|🔥/i);
     expect(dailyShareText({ ...state, activeSetNumber: 84, completedSetNumber: 84 })).toContain('21 Feb 2027');
   });
 
-  it('shares a spoiler-free line with the set number, the count and the seals', () => {
+  it('shares the set number and praises each first try, with no board and no penalty', () => {
     const s = finishSet(firstState(), on(0), [0, 0, 1]);
     const text = dailyShareText(s);
-    expect(text.split('\n')[0]).toBe('⚔️ King Down Daily #1 · 3/3 · 🥇🥇🥈');
-    expect(text.split('\n')[1]).toBe('30 Nov 2026 · 1-day streak');
+    expect(text.split('\n').slice(0, 3)).toEqual(['⚔️ King Down Daily #1', 'All three solved, two on the first try ⭐⭐✅', '30 Nov 2026 · 1-day streak']);
+    expect(dailyShareText(finishSet(firstState(), on(0)))).toContain('All three solved on the first try ⭐⭐⭐\n');
+    expect(dailyShareText(finishSet(firstState(), on(0), [1, 5, 2]))).toContain('All three solved ✅✅✅\n');
     expect(text).not.toContain('🔥');
     expect(text.split('\n').at(-1)).toBe('https://kingdown.dev/daily.html');
     expect(text).not.toMatch(/today|[a-h][1-8]/i);
+  });
+
+  it('opens a day that was saved with spent hearts, and writes a save that the page before still reads', () => {
+    for (const heartsLeft of [0, 1, 2]) {
+      const store = memory(), solved = finishSet(firstState(), on(0));
+      const old = { ...recordSolve(recordMiss(openState(solved, on(1))), on(1)), heartsLeft };
+      store.setItem(DAILY_PUZZLES_KEY, JSON.stringify(old));
+      const opened = openState(loadDailyPuzzles(store), on(1));
+      expect(opened).toMatchObject({ activeSetNumber: 2, puzzleIndex: 1, results: ['retry'], completedSetNumber: 1, streak: 1 });
+      const done = finishSet(recordMiss(opened), on(1), [0, 0]);
+      expect(done).toMatchObject({ results: ['retry', 'retry', 'clean'], streak: 2 });
+      // The old page refuses a save without a whole number of hearts from 0 to 2: the day and the streak would be lost.
+      for (const state of [recordMiss(recordMiss(recordMiss(firstState()))), done]) {
+        saveDailyPuzzles(state, store);
+        expect([0, 1, 2]).toContain(JSON.parse(store.getItem(DAILY_PUZZLES_KEY)!).heartsLeft);
+      }
+    }
   });
 });

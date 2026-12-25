@@ -69,29 +69,8 @@ export function road(map: HTMLElement): void {
     if (next) poses(next, [{ y: 0 }, { y: 0 }, { y: -3 }, { y: 1 }]);
     return;
   }
-  if (stamp) glide(stamp, 'heart', [{ transform: 'translateY(-10px) scale(1.5)', opacity: 0 }, { transform: 'none', opacity: 1 }]);
+  if (stamp) glide(stamp, 'stamp', [{ transform: 'translateY(-10px) scale(1.5)', opacity: 0 }, { transform: 'none', opacity: 1 }]);
   if (next) glide(next, 'power', [{ transform: 'translateY(0)' }, { transform: 'translateY(-5px)' }, { transform: 'none' }], { delay: 140 });
-}
-
-/** Daily: the heart that a wrong move costs breaks in two, and the halves drop off the row. The row shows the new count already. */
-export function heartLost(row: HTMLElement, left: number): void {
-  const heart = still() ? undefined : row.querySelectorAll<HTMLElement>('.kd-gauntlet-heart')[left];
-  if (!heart) return;
-  const box = heart.getBoundingClientRect(), u = unit(), half = Math.round(box.width / 2 / u);
-  if (!box.width) return;
-  for (const side of [-1, 1]) {
-    const part = heart.cloneNode(true) as HTMLElement;
-    part.dataset.full = 'true';
-    Object.assign(part.style, { position: 'fixed', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, margin: '0', zIndex: '60', pointerEvents: 'none' });
-    const cut: Pose['cut'] = side < 0 ? [0, half, 0, 0] : [0, 0, 0, half], done = () => part.remove();
-    // Inside the row, so it wears the same drawing. A fixed place takes no room in it.
-    row.append(part);
-    if (pixel()) poses(part, [{ x: side, cut }, { x: side * 2, y: 4, cut }], { done });
-    else {
-      const inset = side < 0 ? 'inset(0 50% 0 0)' : 'inset(0 0 0 50%)';
-      glide(part, 'heart', [{ transform: 'none', clipPath: inset }, { transform: `translate(${side * 7}px, 16px) rotate(${side * 24}deg)`, clipPath: inset, opacity: 0 }], { done });
-    }
-  }
 }
 
 /** The picture of a king is here, or it took too long. The skin puts its own drawing over the file of the page. */
