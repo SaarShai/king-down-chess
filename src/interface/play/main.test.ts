@@ -553,7 +553,7 @@ it('names the squares of the old moment that the board shows', () => {
 
 it('says "First turn free" only while the match goes on', () => {
   const cap = { textContent: '' }, time = { textContent: '' };
-  const scope = { clock: { leftAt: () => 30000, eachTurn: false, lowMs: 5000, started: false, running: false }, clockNode: { dataset: {} as Record<string, string>, querySelector: (s: string) => s.endsWith('cap') ? cap : time }, clockFace: () => '30', gameHelp: null, ended: false, text };
+  const scope = { clock: { leftAt: () => 30000, eachTurn: false, lowMs: 5000, started: false, running: false }, clockNode: { dataset: {} as Record<string, string>, querySelector: (s: string) => s.endsWith('cap') ? cap : time }, clockFace: () => '30', gameHelp: null, ended: false, text, performance };
   bind(['paintClock'], scope);
   const paint = (scope as typeof scope & { paintClock(): void }).paintClock;
   paint(); expect([scope.clockNode.dataset.free, cap.textContent]).toEqual(['true', text.clockFree]);
