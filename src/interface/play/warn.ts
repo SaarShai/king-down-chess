@@ -1,53 +1,83 @@
 /**
- * `?warn=1`: before End turn the game says whether the piece that you have just moved can be captured. Off without the option.
- * The engine answers: every legal capture of the other side counts, with a plain move first and a card or a power after it.
+ * Before End turn: would you really lose a piece? The engine answers with every legal capture of the other side, and counts the
+ * exchange to its end. An even trade is silent, and so is a turn that has already won more than it can lose. It also sees another
+ * piece of yours that would fall. Only against the Bot: a friend gets no help that the other player lacks.
  */
-import './warn.css';
 import type { GameRules } from '../../game-rules';
-import { colorOf, typeOf, type Color, type Move } from '../../rules/engine';
+import { SHIPPED_VALUES } from '../../ai/piece-values';
+import { K, colorOf, sqName, typeOf, type Color, type Move, type Position } from '../../rules/engine';
 import { pieces, spentName } from './texts';
 import { armKey, isDirect, type DraftTurn } from './turn';
 
-export const warnOn = new URLSearchParams(globalThis.location?.search ?? '').get('warn') === '1';
-
 export interface Warning {
-  /** The square of the piece that you have just moved. */
+  /** The square of the piece that you would lose. */
   at: number;
-  /** The pieces that can capture it now. None: it is safe. */
-  from: readonly number[];
-  /** At most five words. */
+  /** The piece that can capture it. */
+  from: number;
+  /** One sentence for your scroll. */
   line: string;
 }
 /** The board that shows a warning (turn-guides.ts draws its marks). */
 export const warnings = new WeakMap<HTMLElement, Warning>();
+export function markWarning(board: HTMLElement, warning: Warning | null) { if (warning) warnings.set(board, warning); else warnings.delete(board); }
+/** `marks`: the switch "Danger marks" in Settings, on from the start. */
+export const warnsHere = ({ online, puzzle, marks = true }: { online: boolean; puzzle: boolean; marks?: boolean }) => marks && !online && !puzzle;
 
-/** The squares where the piece of this step can stand now: a shot and a touch leave it on its own square. A mark moves nothing. */
-const places = (move: Move) => isDirect(move) && move.drop == null && move.promo == null || move.pass ? [] : [move.to, move.from];
+/** Less than this is an even trade: a Bishop for a Knight, a Rook for a Paladin. A pawn or a Guard is more. */
+const EVEN = 60;
+const worth = (code: number) => SHIPPED_VALUES[typeOf(code)] ?? 0;
+const sum = (squares: readonly number[], pos: Position) => squares.reduce((n, sq) => n + (pos.board[sq] ? worth(pos.board[sq]) : 0), 0);
 
-/** The answer for a turn that can end now. Null: no piece has moved, it has left the board, or the other side has no move. */
-export function turnWarning(rules: GameRules, draft: Pick<DraftTurn, 'steps' | 'previewMove' | 'position'>, side: Color): Warning | null {
-  const pos = draft.position, moves = [...draft.steps.map(step => step.move), ...(draft.previewMove ? [draft.previewMove] : [])];
-  const last = moves.reverse().find(move => places(move).length);
-  const at = last && places(last).find(sq => pos.board[sq] && colorOf(pos.board[sq]) === side);
-  if (at == null) return null;
+/** What a capture wins when both sides go on capturing there with their best choice, and stop when it does not pay. */
+function gain(rules: GameRules, pos: Position, move: Move, deep = 0): number {
+  const won = sum(move.captures, pos), after = rules.makeMove(pos, move);
+  if (!after.board[move.to]) return won - (move.selfRemove ? worth(pos.board[move.from]) : 0); // a Paladin leaves too
+  if (after.turn === pos.turn || deep > 6) return won;
+  let back = 0;
+  for (const reply of rules.legalMoves(after)) if (!armKey(reply) && reply.captures.includes(move.to)) back = Math.max(back, gain(rules, after, reply, deep + 1));
+  return won - back;
+}
+/** What this turn has already won on the board. A piece that came back or was promoted counts nothing: you would lose it again. */
+const taken = (steps: DraftTurn['steps']) => steps.reduce((n, { before, move }) => n + sum(move.captures, before) - (move.selfRemove ? worth(before.board[move.from]) : 0), 0);
+
+type Turn = Pick<DraftTurn, 'steps' | 'previewMove' | 'position' | 'now'>;
+const known = new WeakMap<Position, Warning | null>();
+/** The answer for a turn that can end now. Null: nothing of yours falls, or the other side has no move. */
+export function turnWarning(rules: GameRules, draft: Turn, side: Color): Warning | null {
+  const pos = draft.position, kept = known.get(pos);
+  if (kept !== undefined) return kept;
+  const steps = draft.previewMove ? [...draft.steps, { before: draft.now, move: draft.previewMove }] : draft.steps;
+  const found = look(rules, pos, steps, side);
+  known.set(pos, found);
+  return found;
+}
+/** A mark moves nothing. */
+const acts = ({ move }: DraftTurn['steps'][number]) => !move.pass && !(isDirect(move) && move.drop == null && move.promo == null);
+function look(rules: GameRules, pos: Position, steps: DraftTurn['steps'], side: Color): Warning | null {
+  const last = [...steps].reverse().find(acts)?.move;
+  if (!last) return null; // after a mark alone your move is still to come
   // A turn that could go on ends with a pass, as End turn does.
-  const pass = pos.turn === side ? rules.legalMoves(pos).find(move => move.pass) : undefined;
-  const theirs = pass ? rules.makeMove(pos, pass) : pos;
+  const pass = pos.turn === side ? rules.legalMoves(pos).find(move => move.pass) : undefined, theirs = pass ? rules.makeMove(pos, pass) : pos;
   if (theirs.turn === side) return null;
-  const replies = rules.legalMoves(theirs);
-  if (!replies.length) return null;
-  const takes = replies.filter(move => move.captures.includes(at)), plain = takes.filter(move => !armKey(move));
-  const from = [...new Set((plain.length ? plain : takes).map(move => move.from))];
-  const who = !from.length ? '' : !plain.length ? spentName(takes[0]) : from.length > 1 ? `${from.length} pieces` : pieces[typeOf(theirs.board[from[0]])].name;
-  return { at, from, line: who ? `${who} can capture it.` : 'Safe here.' };
+  const won = taken(steps), mine = (sq: number) => !!theirs.board[sq] && colorOf(theirs.board[sq]) === side && typeOf(theirs.board[sq]) !== K;
+  // The dearest capture first: a capture that wins less than the worst one so far needs no count. A plain move stands before a card or a power.
+  const captures = rules.legalMoves(theirs).filter(move => move.captures.some(mine)).map(move => ({ move, most: sum(move.captures, theirs), armed: !!armKey(move) }))
+    .sort((a, b) => b.most - a.most || +a.armed - +b.armed);
+  const falls: { move: Move; armed: boolean; net: number }[] = [], least = won + EVEN; let most = least;
+  for (const capture of captures) {
+    if (capture.most <= Math.max(least, most - EVEN)) break;
+    const net = gain(rules, theirs, capture.move);
+    if (net > least) { falls.push({ ...capture, net }); most = Math.max(most, net); }
+  }
+  // Two captures that cost about the same: the words name the plain one, then the piece that has just moved.
+  // `here`: the piece that the words of this turn name. A shot leaves it on its own square.
+  const here = [last.to, last.from].find(mine), worst = falls.filter(fall => fall.net > most - EVEN).sort((a, b) => +a.armed - +b.armed || +b.move.captures.includes(here!) - +a.move.captures.includes(here!))[0]?.move;
+  if (!worst) return null;
+  const at = worst.captures.reduce((best, sq) => worth(theirs.board[sq]) > worth(theirs.board[best]) ? sq : best), by = armKey(worst) ? ` with ${spentName(worst)}` : '';
+  const who = pieces[typeOf(theirs.board[worst.from])].name;
+  return { at, from: worst.from, line: `Their ${who} can capture ${at === here ? 'it here' : `your ${pieces[typeOf(theirs.board[at])].name} on ${sqName(at)}`}${by}.` };
 }
 
-/** The line stands inside End turn, below its name: the button keeps its size, so nothing moves. */
-export function showWarning(board: HTMLElement, finish: HTMLElement, warning: Warning | null) {
-  if (warning) warnings.set(board, warning); else warnings.delete(board);
-  let line = finish.querySelector<HTMLElement>('.turn-warn');
-  if (!warning) { line?.remove(); return; }
-  if (!line) { line = document.createElement('small'); line.className = 'turn-warn'; finish.append(line); }
-  line.dataset.danger = String(!!warning.from.length);
-  if (line.textContent !== warning.line) line.textContent = warning.line;
-}
+/** Both go with the old line in main.ts. */
+export const warnOn = true;
+export const showWarning = (board: HTMLElement, _finish: HTMLElement, warning: Warning | null) => markWarning(board, warning);
