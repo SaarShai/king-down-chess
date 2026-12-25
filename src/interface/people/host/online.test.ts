@@ -431,7 +431,7 @@ it('a refused provider return never opens an older cached account', async () => 
 });
 
 describe('the account does not load after a correct email code', () => {
-  const page = async (fault: () => Response) => {
+  const page = async (fault: () => Response | Promise<Response>, lists = async () => ({ games: [] as unknown[], invitations: [] as unknown[] }), toast = () => {}) => {
     vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState() {} });
     vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', { onLine: true }); vi.stubGlobal('matchMedia', () => ({ matches: false }));
     const signedIn = { current: null as { userId: string; accessToken: string } | null }, changed = vi.fn();
@@ -439,15 +439,17 @@ describe('the account does not load after a correct email code', () => {
     const verifyEmailCode = vi.fn().mockRejectedValue(Object.assign(new Error('Token has expired or is invalid'), { status: 403 }))
       .mockImplementationOnce(async () => signedIn.current = { userId: 'alice', accessToken: 'alice-session' });
     let faults = 1;
-    const send = async (input: RequestInfo | URL) => {
+    const names: unknown[] = [];
+    const send = async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = String(input);
+      if (path.endsWith('/api/me/handle')) names.push(init?.body);
       if (path.endsWith('/api/me/settings') && faults-- > 0) return fault();
-      return Response.json(path.includes('/games') ? { games: [], invitations: [] } : path.includes('/record') ? { history: [] } : { me: { handle: 'alice', icon: null } });
+      return Response.json(path.includes('/games') ? await lists() : path.includes('/record') ? { history: [] } : { me: { handle: 'alice', icon: null } });
     };
     const { onlineHost } = await import('./index');
     const host = onlineHost({ auth: async () => ({ onSession: () => () => {}, readSession: async () => signedIn.current, verifyEmailCode }) as never, storage: memoryStorage(), fetch: send,
-      rules: () => 'pieces', setRules() {}, changed, open() {}, home() {}, toast() {} });
-    return { host, verifyEmailCode, changed, signedIn };
+      rules: () => 'pieces', setRules() {}, changed, open() {}, home() {}, toast });
+    return { host, verifyEmailCode, changed, signedIn, names };
   };
   const down = () => Response.json({ code: 'UNAVAILABLE', message: '' }, { status: 503 });
 
@@ -461,12 +463,38 @@ describe('the account does not load after a correct email code', () => {
     expect(host.signedIn).toBe(true); expect(host.host.me()).toEqual({ handle: 'alice', icon: null });
   });
 
-  it.each([['another code', '654321', 'alice-session'], ['another account in this browser', '123456', 'bob-session']])('%s goes to the sign-in service again', async (_name, code, accessToken) => {
+  it.each([['another code', 'alice@example.test', '654321', 'alice-session'], ['another address', 'bob@example.test', '123456', 'alice-session'],
+    ['another account in this browser', 'alice@example.test', '123456', 'bob-session']])('%s goes to the sign-in service again', async (_name, email, code, accessToken) => {
     const { host, verifyEmailCode, signedIn } = await page(down);
     await expect(host.host.verifyCode('alice@example.test', '123456')).rejects.toThrow();
     signedIn.current = { userId: accessToken.split('-')[0], accessToken };
-    await expect(host.host.verifyCode('alice@example.test', code)).rejects.toMatchObject({ status: 403 });
+    await expect(host.host.verifyCode(email, code)).rejects.toMatchObject({ status: 403 });
     expect(verifyEmailCode).toHaveBeenCalledTimes(2); expect(host.signedIn).toBe(false);
+  });
+
+  it('the lost session takes its open sheets and its running reads with it', async () => {
+    let answer!: () => void; const held = new Promise<void>(done => { answer = done; }), toast = vi.fn(), close = vi.fn();
+    let reading: Promise<void> | undefined;
+    const { host } = await page(() => { host.safety.onAccountChange(close); reading = host.refresh(); return down(); },
+      async () => { await held; return { games: [], invitations: [{ invite_id: 'i', game_id: 'g', direction: 'incoming', state: 'open' }] }; }, toast);
+    await expect(host.host.verifyCode('alice@example.test', '123456')).rejects.toThrow();
+    expect(close).toHaveBeenCalled();
+    answer(); await reading;
+    // The page is signed out: a late list must not show an invite, and must not say that the games cannot load.
+    expect(host.incomingInvites).toEqual([]); expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('a name sheet that opens before the account has loaded keeps the name of the player', async () => {
+    let answer!: () => void; const held = new Promise<void>(done => { answer = done; }), asked = vi.fn(), name = { handle: 'brave-knight-31', icon: 'knight' } as const;
+    const { host, names } = await page(async () => { asked(); await held; return Response.json({ me: { handle: 'alice', icon: null } }); });
+    const signingIn = host.host.verifyCode('alice@example.test', '123456');
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    expect(host.host.me()).toEqual({ handle: null, icon: null }); // Join opens the name sheet for this state.
+    await host.host.saveName(name);
+    expect(host.host.me()).toEqual({ handle: 'alice', icon: null });
+    // The same sheet, with the press after the account has loaded.
+    answer(); await signingIn; await host.host.saveName(name);
+    expect(names).toEqual([]); expect(host.host.me()).toEqual({ handle: 'alice', icon: null });
   });
 });
 
