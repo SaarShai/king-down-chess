@@ -55,15 +55,17 @@
   & .scroll-replay { margin-inline-start: auto; }
 }
 .play-game[data-form=wide] {
+  & .match-scroll { height: min(var(--t-log-h), calc(var(--t-shut) + var(--rows, 1) * var(--t-row))); } /* one more line for each turn, up to the whole height */
   & .scroll-move .scroll-words[data-long=very] { font-size: 1rem; line-height: 1.1; }
 }
 /* A small phone: the open scroll is as wide as the hand that it covers. */
 .play-game[data-form=compact] { & :is(.match-scroll, .foe-scroll) { --rod: 6px; font-size: .95rem; } & .match-scroll[data-open] { width: calc(var(--t-wait-w) - 8px); } & .scroll-mine { gap: 6px; } & .match-scroll:not([data-open]) :is(.scroll-step, .scroll-toggle) { width: 38px; } }
 .play-game:is([data-reading=result], [data-seal], [data-state=arrange], [data-state=arrange-wait], [data-state=choice]) .match-scroll, .play-game:not([data-log]) :is(.match-scroll, .foe-scroll) { display: none; }
 
-/* The past has no colour: a grey glass lies over the board and the sky. Holes in it (main.ts) leave the move in colour. */
-.past-veil { position: absolute; inset: 0; bottom: auto; height: var(--t-top); z-index: 1; pointer-events: none; opacity: 0; visibility: hidden; -webkit-backdrop-filter: grayscale(1) sepia(.3) brightness(.78); backdrop-filter: grayscale(1) sepia(.3) brightness(.78); transition: opacity .2s, visibility .2s; }
-.play-game[data-looking] { & .past-veil { opacity: 1; visibility: visible; } & .turn-guides { visibility: hidden; } }
+/* The past has no colour: a grey glass lies over the board and the sky (a blend, because Safari's engine draws no backdrop filter here). Holes in it (main.ts) leave the move in colour. */
+.past-veil { position: absolute; inset: 0; bottom: auto; height: var(--t-top); z-index: 1; pointer-events: none; opacity: 0; visibility: hidden; background: #857d74; mix-blend-mode: color; transition: opacity .2s, visibility .2s; }
+.past-shade { background: #14100ccc; mix-blend-mode: normal; }
+.play-game[data-looking] { & .past-veil { opacity: 1; visibility: visible; } & .past-shade { opacity: .28; } & .turn-guides { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .match-scroll, .past-veil { transition: none; } }
 :root[data-motion=reduce] :is(.match-scroll, .past-veil) { transition: none; }
 @media (forced-colors: active) { .match-scroll, .foe-scroll { background: Canvas; color: CanvasText; border: 1px solid CanvasText; } .scroll-move[aria-current=step] { background: Highlight; color: HighlightText; } }
@@ -71,8 +73,7 @@
 /* Beside the board the glass ends where the player's side begins; on a phone on its side the wood is as high as the window. */
 .play-game[data-layout=wide] .past-veil { height: 100%; }
 
-/* Pixel: the same scrolls on the grid of the board. Its skin takes every glass away (skin.css), so this one asks louder. */
-:root:not(#_#_#_)[data-gui=pixel] .past-veil { backdrop-filter: grayscale(1) sepia(.3) brightness(.78) !important; }
+/* Pixel: the same scrolls on the grid of the board. */
 :root:not(#_#_#_)[data-gui=pixel] {
   & .scroll-rod { border: 0; background:
     linear-gradient(90deg, var(--ink-1) 0 var(--u), #0000 0 calc(4 * var(--u)), var(--ink-1) 0 calc(5 * var(--u)), #0000 0 calc(100% - 5 * var(--u)), var(--ink-1) 0 calc(100% - 4 * var(--u)), #0000 0 calc(100% - var(--u)), var(--ink-1) 0),

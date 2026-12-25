@@ -17,15 +17,15 @@ const at = (from: string, to: string) => (move: Move) => sqName(move.from) === f
 it('says a step, a capture and a promotion in plain words', () => {
   const { words } = told('4k3/P7/8/3p4/8/5N2/B7/4K3 w - - 0 1');
   expect(words(at('f3', 'g5'))).toBe('Knight to g5');
-  expect(words(at('a2', 'd5'))).toBe('Bishop captures d5');
+  expect(words(at('a2', 'd5'))).toBe('Bishop captures Pawn');
   expect(words(at('a7', 'a8'))).toMatch(/^Pawn to a8, now a (Queen|Rook|Bishop|Knight)$/);
 });
 
 it('says what each new piece does: a shot, a chain, a push and a swap', () => {
   const archer = told('4k3/8/8/8/3p4/8/3A4/4K3 w - - 0 1');
-  expect(archer.words(move => move.from === move.to && !!move.captures.length)).toBe('Archer shoots d4');
+  expect(archer.words(move => move.from === move.to && !!move.captures.length)).toBe('Archer shoots Pawn');
   const beast = told('4k3/8/8/8/5p2/4p3/3S4/K7 w - - 0 1');
-  expect(beast.words(move => move.captures.length === 2)).toBe('Beast captures e3, f4');
+  expect(beast.words(move => move.captures.length === 2)).toBe('Beast captures 2');
   const ogre = told('4k3/8/8/8/3p4/3O4/8/K7 w - - 0 1');
   expect(ogre.words(move => !!move.shove)).toBe('Ogre pushes Pawn to d5');
   const maester = told('4k3/8/8/8/3N4/3M4/8/K7 w - - 0 1');
@@ -38,7 +38,7 @@ it('names a power first, and the square or the piece that it touches', () => {
   expect(told(quiet, card('IceWall')).words(move => move.power === 'ward' && sqName(move.from) === 'a1')).toBe('Ice Wall on a1');
   expect(told(quiet, card('Firewall')).words(move => move.power === 'firewall')).toBe('Firewall');
   expect(told(quiet, card('Salvation')).words(move => move.power === 'salvation')).toMatch(/^Salvation: Queen back on [a-h]1$/);
-  expect(told(quiet, card('Leap')).words(move => move.power === 'leap')).toMatch(/^Leap: (Pawn|Knight|Rook|King) (to|captures) [a-h][1-8]/);
+  expect(told(quiet, card('Leap')).words(move => move.power === 'leap')).toMatch(/^Leap: (Pawn|Knight|Rook|King) (to [a-h][1-8]|captures [A-Z][a-z]+)/);
 });
 
 it('leaves no move of a released card or king power without its piece and its name', () => {

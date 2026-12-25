@@ -96,7 +96,7 @@
       & > .match-scroll { visibility: hidden; & * { visibility: hidden; } }
     }
     &[data-words=note] > .play-reader:not([data-floating=true]) {
-      z-index: 9; left: calc(var(--t-log-x) - 4px); top: var(--t-log-y); width: calc(var(--t-log-w) + 8px); height: auto; min-height: var(--t-log-h); padding: 4px 12px; box-sizing: border-box; background: #33170e; outline: 2px solid #c98f50;
+      z-index: 9; left: calc(var(--t-log-x) - 4px); top: var(--t-log-y); width: calc(var(--t-log-w) + 8px); height: auto; min-height: var(--t-shut); padding: 4px 12px; box-sizing: border-box; background: #33170e; outline: 2px solid #c98f50;
     }
     & > .play-turn > .play-turn-buttons { position: absolute; inset: 0; width: auto; height: auto; display: block; margin: 0; padding: 0; pointer-events: none; }
     & > .play-turn > .play-turn-buttons > .kd-button {
@@ -115,14 +115,19 @@
     &[data-scroll-open] > .play-own > .play-hand { visibility: hidden; }
     &[data-looking] { & > .play-own > :is(.play-power, .play-hand) { filter: saturate(.35) brightness(.62); pointer-events: none; } & > .play-turn { visibility: hidden; & * { visibility: hidden; } } }
 
+    /* The blow that ends the match has the screen for itself. */
+    & > .play-opp > :is(.play-opponent-group, .rival-seat), & > .play-opp .foe-scroll, & > :is(.foe-scroll, .match-scroll) { transition: opacity .2s; }
+    &[data-finale=play] { & > .play-opp > :is(.play-opponent-group, .rival-seat), & > :is(.foe-scroll, .match-scroll), & > .play-own > .own-bust { opacity: 0; } }
+
     /* The result and a choice take the whole wood. */
-    &:is([data-state=choice], [data-reading=result]) { & > .play-own > *, & > .play-turn * { visibility: hidden; } }
-    &:is([data-state=choice], [data-reading=result]) > .play-reader:not([data-floating=true]) { left: 8px; top: calc(var(--t-top) + 14px); width: auto; right: 8px; bottom: 8px; height: auto; }
+    &:is([data-state=choice], [data-reading=result], [data-words=whole]) { & > .play-own > *, & > .play-turn * { visibility: hidden; } }
+    &[data-words=whole] > .match-scroll { visibility: hidden; }
+    &:is([data-state=choice], [data-reading=result], [data-words=whole]) > .play-reader:not([data-floating=true]) { left: 8px; top: calc(var(--t-top) + 14px); width: auto; right: 8px; bottom: 8px; height: auto; }
     &[data-reading=result] > .play-reader:not([data-floating=true]) { top: calc(var(--t-top) + 8px); overflow: hidden; & .play-detail { height: 100%; overflow: hidden; } }
     @media (min-width: 576px) { &[data-layout=portrait] .play-result { width: 100%; max-width: 480px; margin-inline: auto; &[data-fit~=seal] .play-result-seal { display: none; } } }
   }
   .play-game[data-log][data-layout=wide] {
-    &:is([data-state=choice], [data-reading=result]) > .play-reader:not([data-floating=true]) { left: var(--t-wait-x); top: calc(var(--t-top) + 14px); right: auto; width: var(--t-wait-w); }
+    &:is([data-state=choice], [data-reading=result], [data-words=whole]) > .play-reader:not([data-floating=true]) { left: var(--t-wait-x); top: calc(var(--t-top) + 14px); right: auto; width: var(--t-wait-w); }
     &::after { z-index: 1; inset: var(--t-top) auto auto calc(var(--t-wait-x) - 24px); width: calc(var(--t-wait-w) + 48px); height: calc(var(--usable-height) - var(--t-top) - 8px); }
   }
   .play-game[data-log][data-form=compact][data-layout=wide]::after { inset: 0 0 0 calc(var(--t-wait-x) - 14px); width: auto; height: auto; }
