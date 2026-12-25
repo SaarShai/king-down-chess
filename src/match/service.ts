@@ -23,7 +23,9 @@ const SETUP_REVISIONS = 100;
 // The engine keeps at most this many actions (worker.ts MAX_COMMANDS, the same in every released bundle). A copy: a worker.ts change makes a new engine fingerprint.
 const ENGINE_ACTIONS = 1000;
 /** The most open invitations by name of one player, to all players together. */
-export const NAMED_INVITES = 10;
+export const NAMED_INVITES = 10, NAMED_INVITES_A_DAY = 40;
+/** The most games that one account starts in 24 hours. */
+export const STARTS_A_DAY = 200;
 export const FRIEND_CODE_DAYS = 7; // a friend code in a game against a person (owner, 2026-10-11)
 // The one time for each move in a game against a person; there is no speed or days choice (owner, 2026-10-24; F-031). Older games keep 1 or 7.
 export const TURN_DAYS = 3 as const;
@@ -190,6 +192,9 @@ export class GameService {
    const recipient = send ? await this.recipient(client, actor, options) : null;
    await this.store.lockAccounts(client, [actor, recipient]);
    if (options.kind !== 'solo') await this.requireHandle(actor, client);
+   if (await this.store.startedToday(client, actor) >= STARTS_A_DAY) fail('RATE_LIMITED', 429, 'You started many games today. Finish some, and start again tomorrow.');
+   // `find` gives the player's own open table again. More of them would stand before the tables of other players.
+   if (options.kind === 'random' && await this.store.waitingRandom(client, actor, game.rating_policy)) fail('NOT_ALLOWED', 409, 'You already have an open game. Wait for a player, or cancel it.');
    if (send) await this.checkSend(client, actor, recipient);
    if (!await this.store.insert(game, client)) return this.view(actor, game.id);
    const invite = send ? await this.issue(client, game, actor, recipient) : undefined;
@@ -549,8 +554,14 @@ export class GameService {
   if (count >= 2) throw new MatchServiceError(recipient ? 'FRIEND_INVITE_LIMIT' : 'OPEN_INVITE_LIMIT', 409,
    recipient ? INVITE_NOTICES.namedLimit(await this.currentHandle(client, recipient), count) : INVITE_NOTICES.openLimit,
    { count, ...(recipient && { handle: await this.currentHandle(client, recipient) }) });
-  const named = recipient ? await this.store.namedCount(client, actor) : 0;
-  if (named >= NAMED_INVITES) throw new MatchServiceError('OPEN_INVITE_LIMIT', 409, INVITE_NOTICES.namedOpen(named), { count: named });
+  if (!recipient) return;
+  const named = await this.store.namedCounts(client, actor, recipient);
+  if (named.open >= NAMED_INVITES) throw new MatchServiceError('OPEN_INVITE_LIMIT', 409, INVITE_NOTICES.namedOpen(named.open), { count: named.open });
+  if (named.declined >= 3 || named.closed >= 10) {
+   const handle = await this.currentHandle(client, recipient);
+   throw new MatchServiceError('FRIEND_INVITE_LIMIT', 409, INVITE_NOTICES.namedDay(handle), { count: named.closed, handle });
+  }
+  if (named.day >= NAMED_INVITES_A_DAY) fail('RATE_LIMITED', 429, INVITE_NOTICES.manyDay);
  }
  private async currentHandle(client: Parameters<PostgresMatchStore['privacy']>[0], user: string): Promise<string | null> {
   return (await client.query('select handle from public.profiles where id=$1', [user])).rows[0]?.handle ?? null;
@@ -704,7 +715,11 @@ export class GameService {
   const found = (await this.store.pool.query('select * from public.game_invites where token_hash=$1', [value])).rows[0] ?? this.unavailable();
   // A named invitation is for its account only.
   if (found.recipient_id) this.unavailable();
-  // The instance join window (http.ts): only a join that finds an invite row spends it.
+  // A closed link is refused before the join window, so it costs other guests nothing.
+  // The guest who already plays on it goes on: a repeated join gives the same view.
+  if (found.state !== 'open' && !(await this.store.pool.query('select from public.guest_seats where id=$1 and token_hash=$2', [found.used_by_guest, seatHash])).rowCount)
+   fail('INVITE_UNAVAILABLE', 409, found.state === 'cancelled' && await this.store.inviteExpired(this.store.pool, found.token_hash) ? INVITE_NOTICES.expired : INVITE_NOTICES.closed);
+  // The instance join window (http.ts): only a join that finds an open invitation spends it.
   if (admit && !admit()) fail('RATE_LIMITED', 429, 'Too many guests are joining. Wait one minute, then try again.');
   const before = await this.store.load(found.game_id);
   const prepared = found.state === 'open' ? await this.prepareEntry(before) : undefined;

@@ -103,6 +103,7 @@ export class AccountService {
   }
   async unrelate(actor: string, input: unknown): Promise<void> {
     actor = id(actor); const { kind, ...target } = parse(relationSchema, input);
+    if (target.handle !== undefined) await this.store.friendTry(actor);
     await this.store.transaction(async client => {
       const other = await who(client, actor, target);
       await this.store.lockAccounts(client, [actor, other]);

@@ -63,10 +63,23 @@ export class PostgresMatchStore {
    join public.game_players b on b.game_id=a.game_id join public.games g on g.id=a.game_id
    where a.user_id=$1 and b.user_id=$2 and not a.computer and not b.computer and g.kind<>'solo' and g.status in ('setup','playing')`, [a, b])).rows[0].n;
  }
- /** Open invitations by name of one sender, to all players together. */
- async namedCount(client: Client, sender: string): Promise<number> {
-  return (await client.query(`select count(*)::int as n from public.game_invites i join public.games g on g.id=i.game_id
-   where i.created_by=$1 and i.recipient_id is not null and i.state='open' and i.expires_at>statement_timestamp() and g.status='waiting'`, [sender])).rows[0].n;
+ /** Invitations by name of one sender: open now and sent in the last day to all players, and in that day to `recipient` declined or cancelled. */
+ async namedCounts(client: Client, sender: string, recipient: string): Promise<{ open: number; day: number; declined: number; closed: number }> {
+  const recent = "i.created_at>statement_timestamp()-interval '1 day'";
+  return (await client.query(`select count(*) filter (where i.state='open' and i.expires_at>statement_timestamp() and g.status='waiting')::int as open,
+   count(*) filter (where ${recent})::int as day,
+   count(*) filter (where ${recent} and i.recipient_id=$2 and i.state='declined')::int as declined,
+   count(*) filter (where ${recent} and i.recipient_id=$2 and i.state in ('declined','cancelled'))::int as closed
+   from public.game_invites i join public.games g on g.id=i.game_id where i.created_by=$1 and i.recipient_id is not null`, [sender, recipient])).rows[0];
+ }
+ /** Games that this account started in the last day. */
+ async startedToday(client: Client, actor: string): Promise<number> {
+  return (await client.query(`select count(*)::int as n from public.game_players p join public.games g on g.id=p.game_id
+   where p.user_id=$1 and g.created_by=$1 and g.created_at>statement_timestamp()-interval '1 day'`, [actor])).rows[0].n;
+ }
+ async waitingRandom(client: Client, actor: string, ratingPolicy: RatingPolicy): Promise<boolean> {
+  return !!(await client.query(`select from public.games where created_by=$1 and kind='random' and status='waiting' and rating_policy=$2
+   and created_at>statement_timestamp()-interval '24 hours' limit 1`, [actor, ratingPolicy])).rowCount;
  }
  async pendingCount(client: Client, sender: string, recipient: string | null): Promise<number> {
   return (await client.query(`select count(*)::int as n from public.game_invites i join public.games g on g.id=i.game_id
@@ -81,7 +94,8 @@ export class PostgresMatchStore {
    case when (i.state='open' or i.state='cancelled' and g.end_reason='no_start') and i.expires_at<=statement_timestamp() then 'expired' else i.state end as state,
    i.expires_at,g.options,p.id as user_id,p.handle,p.icon,${picture('$1', 'p.id')} as avatar from public.game_invites i join public.games g on g.id=i.game_id
    left join public.profiles p on p.id=case when i.created_by=$1 then i.recipient_id else i.created_by end
-   where (i.created_by=$1 or i.recipient_id=$1 and ${unblocked('i.created_by', '$1')})
+   -- A cancelled invitation leaves the list of the invited player, so that the open ones stay in view.
+   where (i.created_by=$1 or i.recipient_id=$1 and (i.state<>'cancelled' or g.end_reason='no_start') and ${unblocked('i.created_by', '$1')})
    and ($2::timestamptz is null or (i.created_at,i.token_hash)<($2::timestamptz,$3::text))
    order by i.created_at desc,i.token_hash desc limit $4`, [actor, before?.[0] ?? null, before?.[1] ?? null, limit + 1])).rows;
   return { invitations: rows.slice(0, limit).map(({ created_at: _at, cursor_at: _cursor, user_id, handle, icon, avatar, ...row }) => ({ ...row,

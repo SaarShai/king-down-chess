@@ -45,6 +45,12 @@ suite('matchmaking through PostgreSQL', () => {
   await withRoleLock(own.href, () => admin.query(`drop owned by ${role}; drop role ${role}`));
   await admin.end();
  });
+ it('refuses a second open table of one player', async () => {
+  const mine = await service.create(users[0], { kind: 'random', options: DEFAULT_OPTIONS });
+  await expect(service.create(users[0], { kind: 'random', options: DEFAULT_OPTIONS })).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  await service.cancel(users[0], mine.game_id);
+  expect(await service.create(users[0], { kind: 'random', options: DEFAULT_OPTIONS })).toMatchObject({ status: 'waiting' });
+ });
  it('lists other open random games oldest first with their features, handle and picture', async () => {
   const old = await service.create(users[1], { kind: 'random', options: DEFAULT_OPTIONS, colour: 'black' });
   const options = { ...DEFAULT_OPTIONS, kingPowers: true };
