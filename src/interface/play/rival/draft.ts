@@ -19,6 +19,6 @@ export function newsLine(news: News, rules: Rules, player: Color): [title: strin
   if (news === 'cards') return ['New: you both have these cards.', 'Tap one to read it.'];
   const power = rules.kings[player]!.power;
   // Two powers put a sign beside the King from the first move: say what it means.
-  return [`New: your King has ${POWER_NAME[power]}.`, power === 'Mercy' ? 'Only pawns can capture pieces beside your King.'
+  return [`New: your King has ${POWER_NAME[power]}.`, power === 'Mercy' ? 'Only pawns can capture your pieces beside your King.'
     : power === 'HolyLight' ? 'A ring: nobody can capture that piece.' : `Tap ${POWER_NAME[power]} to read it.`];
 }

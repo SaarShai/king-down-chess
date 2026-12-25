@@ -22,7 +22,7 @@ const resourceLimit: Record<string, RegExp> = {
   Freeze: /\(not the king\) for one turn\. It still checks/, IceWall: /not the king.*push still works/,
   Strike: /but a pawn or king like a queen.*no capture/, Haste: /neither move captures/, Flight: /but the king to an empty square in (your|its) half/,
   Sacrifice: /pawns into a piece (you|it) lost \(not a Guard\)/, March: /2 squares from any rank.*both must be empty/, Leap: /[Jj]ump a Rook, Bishop or Queen over (your|its) own pawns/,
-  HolyLight: /No pawn checks (your|Bot’s) king\..*on its 4 sides cannot be captured/, Mercy: /Only pawns can capture pieces beside (your|Bot’s) King/,
+  HolyLight: /No pawn checks (your|Bot’s) king\..*on its 4 sides cannot be captured/, Mercy: /Only pawns can capture your pieces beside your King|Beside Bot’s King, only pawns can capture its pieces/,
   DeathTouch: /captures without moving.*2 ahead or back if clear/, Darkness: /[Kk]ing moves 1–2\..*also step diagonally; capture only straight/,
   Salvation: /lost piece \(not a pawn or Guard\).*first row/, MirrorB: /that card stays/,
   Firewall: /No enemy capture next turn.*pushes and checkmate still work/, EarthQuake: /Kings and pieces with no room stay/,

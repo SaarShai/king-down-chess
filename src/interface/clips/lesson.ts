@@ -17,7 +17,7 @@ type Part = readonly [id: string, name?: string, /** the sentence below this cli
 export interface Entry { id: string; name: string }
 /** Pages with two or three clips, each with a short name on its button. Any other page takes the clip with its own name, so a new clip needs no line here. */
 const OWN: Record<string, readonly Part[]> = {
-  'power/Mercy': [['shelter', 'Your pieces', 'Only pawns can capture pieces beside your King.'], ['mercy', 'Your King']],
+  'power/Mercy': [['shelter', 'Your pieces', 'Only pawns can capture your pieces beside your King.'], ['mercy', 'Your King']],
   'power/Darkness': [['darkness', 'Your pawns'], ['dusk', 'Their pawns', 'When they have Darkness, their pawns capture straight ahead, not diagonally.'],
     ['nightking', 'Your King', 'Your King can also move 2 squares in a line, over an empty square.']],
   'piece/M': [['maester', 'Any piece'], ['kingswap', 'Your King', 'Both on your first row: it swaps with your King from any distance.']],
