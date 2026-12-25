@@ -251,8 +251,8 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
     const span = Math.abs(quad[0].x - quad[1].x), size = Math.min(19, Math.max(11, span * .31));
     const width = Math.min(span * .97, size * (.52 * text.length + .55));
     const height = size * 1.28;
-    // Below its square, or above the figure when a piece stands in front.
-    const labelY = !below ? y + span * .23 : under ? Math.min(...quad.map(p => p.y)) - span * .35 : Math.max(...quad.map(p => p.y)) + height / 2;
+    // Below its square, or above the figure and its crown when a piece stands in front.
+    const labelY = !below ? y + span * .23 : under ? Math.min(...quad.map(p => p.y)) - span * .6 : Math.max(...quad.map(p => p.y)) + height / 2;
     const group = svg('g', { class: 'guide-name', 'data-side': side, 'data-cell': first,
       transform: `translate(${x} ${labelY})` });
     const box = svg('rect', { rx: size * .25, x: -width / 2, y: -height / 2, width, height });
