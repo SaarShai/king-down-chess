@@ -352,6 +352,8 @@ export function selectionLines(rules: GameRules, pos: Position, square: number, 
   if (power && rule && rule.types.includes(typeOf(code)) && !usesAllowed(power, rules.rules)) lines.push(`${side === viewer ? 'Your' : 'Bot’s'} ${POWER_NAME[power]}: ${rule.line}`);
   return lines;
 }
+/** Mercy, opened: the rings on the board belong to the last sentence. The short line has no room for it. */
+export const mercyOpen = 'Moves 1–2. Captures only pawns and Guards. Only pawns can capture the pieces beside your King.';
 /** The next step of an armed power or card, from its legal moves: an actor first, or one target square. */
 export function armedStep(moves: readonly Move[], pos: Position, actor: number | null, viewer: Color = 0): string {
   const direct = (m: Move) => m.from === m.to && !m.captures.length && !m.pass;

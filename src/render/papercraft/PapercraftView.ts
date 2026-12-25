@@ -625,6 +625,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const card = fallen && cards.get(fallen.square);
     if (!fallen || !card || card.piece.pieceCode !== fallen.code) return;
     if (pixels && !card.symbol) { pixels.fallen(card.piece); return; }
+    // A symbol that falls away from the eye is only an edge: it lies on its side. It turns about the end of its foot, half a square from the middle.
+    if (card.symbol) {
+      const w = squareToWorld(fallen.square, scene.flipped);
+      fallen.swapped = true; card.piece.setLean(0, -Math.PI / 2); setPos(card.piece, w.x - TILE_SIZE / 2, BOARD_Y, w.z);
+      return;
+    }
     if (!card.symbol) fallen.bow ??= momentFor(card, fallen.key);
     const bow = card.symbol ? null : fallen.bow;
     card.piece.setLean(bow ? 0 : fallen.angle, bow ? 0 : fallen.roll); card.piece.setReducedMotion(true); card.piece.setReducedMotion(stillBoard());
@@ -790,6 +796,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     marks.setMarks(busy && !stillBoard() && shown ? fightingMarks(shown,activeCaptures) : shown);
     if (busy && decrees.stage?.acting) scene.setTileLift(null); // Keep the origin ring, but never lift a stone through its moving rider.
   }
+  let sheltered = true;
   function syncEffects(animate = true) {
     if (!position) return;
     const shown = structuredClone(position);
@@ -802,7 +809,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       ];
     }
     let list: ReturnType<typeof boardStates> = [];
-    try { list = boardStates(rules, shown); } catch { list = []; }
+    try { list = boardStates(rules, shown).filter(state => sheltered || state.kind !== 'mercy' && state.kind !== 'holy-light'); } catch { list = []; }
     const paper = pixels ? pixels.powers.states(symbols ? [] : list, animate && !stillBoard()) : decrees.states(symbols ? [] : list);
     states.sync(symbols ? list : paper, { animate: animate && !stillBoard() });
   }
@@ -1427,7 +1434,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       }).catch(() => {});
       return;
     }
-    if (still) { layFallen(); return; } // Review restores the last pose, without another blow or cue.
+    if (still || card.symbol) { layFallen(); return; } // Review restores the last pose, without another blow or cue.
     // His painted bow: its sheet loads with the mating move (movesSheets); a late one waits a little here.
     if (!card.symbol && !momentFor(card, key)) await wait(loadSheet(key), 400);
     if (!live() || cards.get(square) !== card) return;
@@ -1734,6 +1741,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (immovableTap) shudderPiece(square!);
     },
     hold(square) { if (square !== waiting) { waiting = square; applyWait(); } },
+    shelters(shown) { if (shown !== sheltered) { sheltered = shown; syncEffects(); } },
     rally(squares) { if (pixels && !symbols && !reduced && motionOn()) for (const [square, wait] of squares) cards.get(square)?.piece.hop(wait); },
     back(from, to) {
       const piece = cards.get(to)?.piece;

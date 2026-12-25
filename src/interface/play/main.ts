@@ -80,7 +80,7 @@ import { Arrangement, ARRANGE_KEY } from './arrange';
 import { PLAIN, type PlainMarks } from '../../render/plain-marks';
 import { afterStrikeFrame } from '../../render/papercraft/vfx/FirstFrame';
 import { boardFitOf } from '../../render/papercraft/BoardFit';
-import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
+import { actorMarks, inShelter, kingSquare, mergeMarks, previewMarks, resultMarks, stateMarks, type MarkAction } from './marks';
 import { castOf, decreeOf, showReserve } from './cast';
 import { drama } from './drama';
 import { rivalCard } from './rival';
@@ -90,7 +90,7 @@ import { battleAgain, crownTurn, isBattle, levelIn, playOpens } from './first/pa
 import { crownOffer } from './yield';
 import { passOn } from './muster/press';
 import { armedCost, costTag, targetCue, cardCondition, cardLine, chainPrompt, pieces, powerLines,  stagedSlip, text, sentence, draftSentences, squareLabel, effectEndLines, stateDescriptions, routeLine, versusLine, kingLabel, kingWords, theirWords, rematchLine, resultSheet, resultText, crownLine } from './texts';
-import { readingText, checkLines, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText, panelText } from './texts';
+import { readingText, checkLines, mercyOpen, armedStep, cancelLine, freeLine, opponentLines, choiceLabel, choicePrompt, spentName, readingBText, arrangeText, panelText } from './texts';
 import { armCard, calm, cardFly, disarm, screenChange, setInterfaceMotion, sheetMotion, trackCard, time } from './motion';
 import { at, burst, castIn, closeIn, ease, edgeLight, hold, later, onFrame, pulse, reducedMotion, seal, SEAL_MS, setFxMotion, setVibration as setFxVibration, setPauseHook, shake, sound as cue, Spring, startFx, streak, strike, tween, type Effect } from './fx';
 import { gameLayout, panelBox, type Form } from './layout';
@@ -1939,6 +1939,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   void met?.open();
   const press = arrives && own === generation && !fault ? await armiesArrive(own, arrival) : undefined;
   if (own === generation && !onlineActive && !ended) enteredAt = performance.now();
+  if (own === generation) { sheltersUntil = performance.now() + 2000; setTimeout(() => drawMarks(), 2010); }
   if (own === generation && fault) focusFault();
   if (own === generation && announcement === entryAnnouncement && !notice && !fault) {
     const context = arrangement ? [arrangeText.instruction, arrangement.error ?? arrangeText.legal, arrangeText.keys].join(' ') : thinking ? '' : draft.length ? stepLines().join(' ') : replySteps.length ? replyText() : gauntletPrompt ? '' : fresh() ? text.firstMinute : last;
@@ -3877,6 +3878,7 @@ function readerModel(looking?: number): ReaderModel {
     } else {
       m.primary = [...notices, ...(active && active.subject.kind !== 'piece' ? [line('play-step', targetCue(active.subject.id, draft.armedMoves, draft.now, selected, player))] : []), ...(active && res.hint && selected == null && !notice && active.subject.kind !== 'piece' && !['Freeze', 'IceWall', 'Haste'].includes(active.subject.id) ? [line('play-first-step', res.hint)] : []), ...checks];
     }
+    if (res.side === player && res.subject.kind === 'power' && res.subject.id === 'Mercy') parts.short.textContent = mercyOpen;
     m.secondary = [...(parts.owner && !scroll ? [parts.owner] : []), parts.short, line('play-mark-line', '')];
     // The selected power already shows its name and crest below the board.
     if (res === active && res.subject.kind === 'power' && !notice && m.primary[0]) {
@@ -4462,6 +4464,12 @@ const fit = new ResizeObserver(() => {
 window.addEventListener('resize', () => {
   layout(); placeFloating();
 });
+/** The rings of the pieces beside a king say something only at the start, while his power is open, and while he or one of them is chosen. */
+let sheltersUntil = Infinity;
+function sheltersShown() {
+  const at = selected ?? inspected, open = shown?.subject.kind === 'power' && (shown.subject.id === 'Mercy' || shown.subject.id === 'HolyLight');
+  return open || performance.now() < sheltersUntil || at != null && inShelter(game.context, draft.position, at);
+}
 function drawMarks(looking?: number) {
   if (!board || screen.dataset.looking) return;
   if (arrangement && !ended) { board.select(arrangement.selected); board.mark(arrangement.marks()); return; }
@@ -4504,7 +4512,8 @@ function drawMarks(looking?: number) {
   }
   // Playback holds its target.
   // A finished game keeps the check marks of its last position; a landed move shows its own.
-  const state = stateMarks(game.context, playingAction?.landed ?? pos);
+  const shelters = sheltersShown(), state = stateMarks(game.context, playingAction?.landed ?? pos, shelters);
+  board.shelters?.(shelters);
   // A cue is a legal first step or a record of an action the player already took.
   // Use one marker per square, keeping check lines, lasting effects and forced landings.
   const interactive = cells.length > 0 && !ended && !thinking && !playingAction && !choice.length && !fault;

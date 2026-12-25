@@ -45,6 +45,8 @@ export interface Board {
   select(square: number | null, targets?: number[], captures?: number[]): void;
   /** The piece on this square made a move that waits for End turn: it hovers until null sets it down. A board without figures ignores it. */
   hold?(square: number | null): void;
+  /** Draw the light round the pieces that a king shelters (Mercy, Holy Light), or keep it back. A board shows it until it is told. */
+  shelters?(shown: boolean): void;
   /** Undo: the piece that stands on `to` again goes back there from `from`. False when this board has no way to show it. */
   back?(from: number, to: number): boolean;
   /** The pieces on these squares jump once, each after its wait in ms: they can still play. A board without figures ignores it. */
