@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { env, shot } from './checks.mjs';
-import { AGAIN, choice, done, plate, play, returning, showSetup } from './screen-names.mjs';
+import { AGAIN, choice, done, DOUBLE_TAP, plate, play, returning, showSetup } from './screen-names.mjs';
 
 /**
  * page.screenshot without Playwright's wait for document.fonts.ready. On GitHub that wait never ended after
@@ -67,8 +67,8 @@ export async function checkRematchKings(browser, viewport) {
     await press(play(page));
     const ready = page.locator('.play-game[data-state="ready"] .play-board-host[data-figures="paper"]');
     await ready.waitFor();
-    await press(button(page, 'Menu'));
-    await press(button(page, 'Resign'));
+    await press(button(page, 'Menu')); await page.waitForTimeout(DOUBLE_TAP);
+    await press(button(page, 'Resign')); await page.waitForTimeout(DOUBLE_TAP);
     await press(button(page.locator('dialog[open]'), 'Resign'));
     const result = page.locator('.play-result');
     await result.waitFor();

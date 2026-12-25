@@ -40,7 +40,7 @@ async function open(save, kept, marks = {}) {
 const guidance = async page => (await page.locator('.play-narr-copy:visible').allInnerTexts()).join('\n');
 // The first match with powers names the player's new power in place of the goal.
 const news = /^New: your King has Mercy\.\s+A pawn sign: only pawns can capture that piece\.$/;
-const goal = /^Checkmate their king to win\.$/;
+const goal = /^Checkmate their king to win\.(?:\n|$)/; // a second line can say how to begin
 const writes = page => page.evaluate(() => window.writes);
 // The match stays hidden until its board has loaded: on a busy machine that is seconds after the state is ready.
 const ready = page => page.waitForFunction(lines => document.body.dataset.page === 'game' && document.querySelector('.play-game')?.checkVisibility({ visibilityProperty: true }) && lines.includes(document.querySelector('.play-state')?.textContent), [text.ready, text.first, text.check]);
@@ -99,9 +99,9 @@ try {
     assert.equal(await card.locator('.home-state strong').innerText(), 'Shadow King’s turn');
     const mini = card.locator('.mini-board');
     assert.equal(await mini.locator('.mini-cell').count(), 64);
-    const figures = mini.locator('img[data-figure="true"]');
-    assert.equal(await figures.count(), 32, 'the wide card shows all painted figures');
-    await figures.evaluateAll(images => Promise.all(images.map(image => image.decode())));
+    const signs = mini.locator('img.mini-glyph');
+    assert.equal(await signs.count(), 32, 'the small board shows a sign for each piece');
+    await signs.evaluateAll(images => Promise.all(images.map(image => image.decode())));
     assert.equal(await mini.locator('[data-square="12"] img').count(), 0, 'e2 is empty on the home preview');
     assert.equal(await mini.locator('[data-square="28"] img').count(), 1, 'e4 has a piece on the home preview');
     assert.equal(await mini.locator('[data-square="28"] img').getAttribute('data-code'), '1', 'the Light pawn is on e4');

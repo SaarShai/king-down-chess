@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { CHECK_SITE_ENV, env, launch, sheetRests, shot } from './lib/checks.mjs';
 import { openFriendSetup, setupTable } from './lib/daylight-home-check.mjs';
-import { AGAIN, DOUBLE_TAP, EARLIER, guideFromMenu, LOOK_BACK, NOW, pickLevel, play, returning, showSetup, tile } from './lib/screen-names.mjs';
+import { AGAIN, DOUBLE_TAP, EARLIER, guideFromScroll, LOOK_BACK, NOW, pickLevel, play, returning, showSetup, tile } from './lib/screen-names.mjs';
 
 const url = new URL('/next.html', env('PLAYABLE_URL'));
 const fake = CHECK_SITE_ENV.VITE_SUPABASE_URL;
@@ -41,7 +41,10 @@ async function noDialog(page) {
   await page.waitForFunction(() => !history.state?.layer && !document.querySelector('dialog[open]'));
 }
 async function focusIs(control) {
-  await control.page().waitForFunction(selector => document.activeElement?.matches(selector), await control.evaluate(node => '.' + [...node.classList].at(-1)));
+  const page = control.page(), selector = await control.evaluate(node => '.' + [...node.classList].at(-1));
+  await page.waitForFunction(selector => document.activeElement?.matches(selector), selector).catch(async () => {
+    throw new Error(`the focus stands on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))}, not on ${selector}`);
+  });
 }
 
 async function testSite(context, providerReturn) {
@@ -353,7 +356,7 @@ for (const channel of ['webkit', 'chromium']) {
       await button(menu(page), 'Close menu').click();
       await noDialog(page);
       await page.locator('.play-square[data-square="28"]').click();
-      await guideFromMenu(page);
+      await guideFromScroll(page, 'Pawn');
       const guide = page.locator('dialog.guide-dialog[open]');
       await oneDialog(page, guide);
       await guide.getByRole('heading', { name: 'Pawn', exact: true }).waitFor();
@@ -378,6 +381,7 @@ for (const channel of ['webkit', 'chromium']) {
         await button(menu(page), 'Resign').click();
         const confirm = page.getByRole('dialog', { name: 'Resign this game?' });
         await oneDialog(page, confirm);
+        await page.waitForTimeout(DOUBLE_TAP);
         await button(confirm, 'Resign').click();
         await noDialog(page);
       };
@@ -388,6 +392,7 @@ for (const channel of ['webkit', 'chromium']) {
       assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')).back), 'RNBQKBNR');
       await resign();
       // Another tab saved a match in the meantime: Play again asks first, and Keep my game touches nothing.
+      await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.resigned != null);
       const previous = await page.evaluate(() => localStorage.getItem('kingdown.save'));
       await button(page.locator('.play-result'), AGAIN).evaluate((again, save) => { localStorage.setItem('kingdown.save', save); dispatchEvent(new StorageEvent('storage', { key: 'kingdown.save', newValue: save })); again.click(); }, soloSave);
       await page.getByRole('heading', { name: 'Start a new game?' }).waitFor();
@@ -395,7 +400,7 @@ for (const channel of ['webkit', 'chromium']) {
       await noDialog(page);
       assert.equal(new URL(page.url()).hash, '#game');
       assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), soloSave);
-      await page.evaluate(save => localStorage.setItem('kingdown.save', save), previous);
+      await page.evaluate(save => { localStorage.setItem('kingdown.save', save); dispatchEvent(new StorageEvent('storage', { key: 'kingdown.save', newValue: save })); }, previous); // Home may already hold the other match
       // Another kind of match: Home of the result, and the switches and plates that stand there.
       await button(page.locator('.play-result'), 'Home').click();
       await showSetup(page);

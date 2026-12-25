@@ -164,6 +164,8 @@ for (const [name, engine, device] of [
       await returning(page);
       await page.addInitScript(observeBoard, pieces);
       const press = locator => name === 'phone' ? locator.tap() : locator.click();
+      // WebKit takes no picture while a picture of the page is held back: its fonts are ready only after that.
+      const picture = file => name === 'phone' && fault === 'delay' ? null : page.screenshot({ path: join(out, `${file}.png`) });
       try {
         await page.goto(home, { waitUntil: 'domcontentloaded' });
         await driver.openSoloSetup();
@@ -185,7 +187,7 @@ for (const [name, engine, device] of [
         assert.ok(stoneRequests, 'the art route applies to the board surface');
         assert.equal(await page.locator('.play-state').textContent(), text.first);
         assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')))).rules.hands[0].length > 0, cards === 'On');
-        await page.screenshot({ path: join(out, `${label}.png`) });
+        await picture(label);
         await press(square(page, 'a2', P));
         await press(square(page, 'a3', 0));
         await square(page, 'a3', P).waitFor();
@@ -194,7 +196,7 @@ for (const [name, engine, device] of [
             const canvas = document.querySelector(board), scale = canvas.width / 960;
             return canvas.letters.some(({ letter, x, y }) => letter === 'P' && x === 88 * scale && y === 712 * scale);
           }, board);
-          await page.screenshot({ path: join(out, `${label}-move.png`) });
+          await picture(`${label}-move`);
         }
         await press(page.getByRole('button', { name: text.finish, exact: true }));
         await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save')).moves.length > 1);
@@ -218,7 +220,7 @@ for (const [name, engine, device] of [
         assertNoErrors(errors.filter(error => error.startsWith('pageerror:')));
         console.log(`PASS ${label}`);
       } catch (error) {
-        await page.screenshot({ path: join(out, `${label}-check-failed.png`) });
+        await page.screenshot({ path: join(out, `${label}-check-failed.png`) }).catch(() => {}); // held files can hold the picture too: the first error counts
         throw error;
       } finally { release(); await context.close(); }
     }
