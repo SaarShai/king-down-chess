@@ -52,6 +52,8 @@ export interface Board {
   /** Show or hide the a-h and 1-8 labels that the board draws itself (the papercraft board). The painted board draws none: its page shows them. */
   setCoordinates(shown: boolean): void;
 }
+/** How long a match waits for the code of the Painted board: a slow line brings its 110 KB in two seconds. */
+const PAINTED_MS = 8000;
 /** Mount one board. The callback receives a1=0 through h8=63. With liveInput, a board tap can end playback. */
 /** `onArtError`: a rest still of a figure cannot load (no default: the old fallback stays). */
 /** Paper and Pixel share one stone board. Without WebGL2 each retains its own flat fallback. */
@@ -63,8 +65,10 @@ export function mountBoard(element: HTMLElement, onSquare: (square: number) => v
     return mountPixelBoard(element, onSquare, options);
   };
   // The offline install does not hold the code of the Painted board (public/sw.js). When it does not come, the player plays
-  // on the flat Pixel board, which the install holds. A browser can say that it is online on a line that is dead.
-  const painted = () => import('./painted-board').then(m => m.mountPaintedBoard(element, onSquare, options), flatPixel);
+  // on the flat Pixel board, which the install holds. A browser can say that it is online on a line that is dead, and a line
+  // can hold the file with no answer and no error: then the match opens there after a wait.
+  const late = () => new Promise<never>((_, fail) => setTimeout(fail, PAINTED_MS, new Error('The code of the Painted board does not come.')));
+  const painted = () => Promise.race([import('./painted-board'), late()]).then(m => m.mountPaintedBoard(element, onSquare, options), flatPixel);
   const fallback = (error: unknown) => { element.replaceChildren(); delete element.dataset.engine; try { options.onEngineFallback?.(error); } catch { /* the page keeps the painted board */ } return painted(); };
   if (options.engine !== 'papercraft' && options.engine !== 'pixel') return deferBoard(painted, undefined, 'painted');
   let pixel = options.engine === 'pixel';
