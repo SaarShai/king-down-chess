@@ -19,7 +19,7 @@ export const whole = (px: number) => { if (!pixel()) return px; const u = unit()
 export const off = () => marks().moves === 'off';
 /** The match screen moves as it did on 24 December, for a comparison. */
 export const older = () => marks().moves === 'first';
-const fast = () => marks().motion === 'fast';
+export const fast = () => marks().motion === 'fast';
 
 /** x and y are art pixels away from the place of rest. `cut` hides a part from each side, in art pixels: a wipe. */
 export interface Pose { x?: number; y?: number; cut?: [top: number, right: number, bottom: number, left: number]; seen?: boolean }

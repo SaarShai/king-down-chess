@@ -42,7 +42,7 @@
   }
   /* A low page has one line for the door: its sign and the words, level with Moves. */
   @container review (height < 266px) {
-    & .crown-watch { top: calc(7 * var(--u)); gap: calc(4 * var(--u)); padding: 0 calc(6 * var(--u)); white-space: nowrap; }
+    & .crown-watch { top: calc(7 * var(--u)); width: calc(100% - 158px); gap: calc(4 * var(--u)); padding: 0 calc(6 * var(--u)); white-space: nowrap; }
     & .crown-watch::before { content: none; }
     & .match-buttons .kd-button.table-primary { gap: calc(3 * var(--u)); padding-inline: calc(4 * var(--u)); }
     /* The iron of the tray is just above: no second beam, and letters that keep the buttons on the page. */

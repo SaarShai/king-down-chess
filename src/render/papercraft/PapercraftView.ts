@@ -594,7 +594,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   function placeAt(piece: AnimatedPaperPiece, square: number) { const w = squareToWorld(square, scene.flipped); setPos(piece, w.x, BOARD_Y, w.z); }
 
   /** Show the position's pieces. hard: also put every kept card back at rest (after a skip or a new position). */
-  function syncPieces(hard: boolean, rise = false) {
+  function syncPieces(hard: boolean, rise = false, same = false) {
     if (!position) return;
     askStills();
     const board = position.board, next = new Map<number, Card>();
@@ -606,7 +606,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         if (hard) { placeAt(p, sq); p.setLean(0, 0); p.setLift(0); p.setFlash(0); p.resetLeanSpring(); p.play(stillFor(card)); }
       } else dropCard(card);
     }
-    if (hard) { for (const p of dying) { scene.removePiece(p); p.dispose(); } dying.clear(); }
+    if (hard) for (const p of dying) { if (same && pixels?.lingers(p)) continue; dying.delete(p); scene.removePiece(p); p.dispose(); }
     cards.clear();
     for (const [sq, card] of next) cards.set(sq, card);
     for (let sq = 0; sq < 64; sq++) if (board[sq] && !cards.has(sq)) cards.set(sq, makeCard(sq, board[sq], rise));
@@ -791,8 +791,17 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     cards.get(square)?.piece.triggerRefusalShudder();
   }
   let activeCaptures: readonly number[] = [];
-  function drawMarks() {
+  /** Where the last move ended. */
+  let moved = -1;
+  let warned: number | undefined;
+  function drawMarks(comes = !busy) {
     const shown = Object.keys(lit).length ? mergeMarks(plain, lit) : plain;
+    // A king sees the check once, when it comes.
+    if (shown?.check !== warned && comes) {
+      warned = shown?.check;
+      const king = warned === undefined ? undefined : cards.get(warned);
+      if (king && motionOn() && !stillBoard()) pixels?.sign(king.piece, 'check');
+    }
     marks.setMarks(busy && !stillBoard() && shown ? fightingMarks(shown,activeCaptures) : shown);
     if (busy && decrees.stage?.acting) scene.setTileLift(null); // Keep the origin ring, but never lift a stone through its moving rider.
   }
@@ -811,6 +820,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     let list: ReturnType<typeof boardStates> = [];
     try { list = boardStates(rules, shown).filter(state => sheltered || state.kind !== 'mercy' && state.kind !== 'holy-light'); } catch { list = []; }
     const paper = pixels ? pixels.powers.states(symbols ? [] : list, animate && !stillBoard()) : decrees.states(symbols ? [] : list);
+    pixels?.hold(list.filter(s => s.kind === 'freeze').map(s => s.sq));
     states.sync(symbols ? list : paper, { animate: animate && !stillBoard() });
   }
   const plans = new CapturePlans();
@@ -838,6 +848,19 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     ready.last = last;
     if (!animate || !motionOn()) void card.piece.play(last);
     else void card.piece.playTrack(track);
+  }
+  /** A figure that a friend on the next square protects nods to him when it is chosen: once in a turn, and not the same two again soon. */
+  const greeted = new Map<string, number>();
+  function greet(square: number, card: Card): void {
+    if (!pixels?.meets || !motionOn() || !position || typeOf(card.piece.pieceCode) === K) return;
+    const { ply, board } = position, side = colorOf(card.piece.pieceCode); if (Math.max(-9, ...greeted.values()) > ply - 2) return;
+    // Who could take back here, if an enemy stood on this square?
+    const probe = structuredClone(position); probe.board[square] = P | (side ? 0 : 16);
+    let back: number[] = [];
+    try { back = rules.legalMoves(probe).filter(m => !m.power && m.captures.length === 1 && m.captures[0] === square && Math.max(Math.abs((m.from & 7) - (square & 7)), Math.abs((m.from >> 3) - (square >> 3))) === 1).map(m => m.from); } catch { return; }
+    const near = (sq: number) => Number((sq & 7) !== (square & 7) && (sq >> 3) !== (square >> 3)) * 2 + Number(((sq & 7) < (square & 7)) === scene.flipped);
+    const friend = back.filter(sq => typeOf(board[sq]) !== K).sort((a, b) => near(a) - near(b))[0], other = friend === undefined ? undefined : cards.get(friend), key = `${board[square]} ${board[friend]}`;
+    if (other && (greeted.get(key) ?? -9) <= ply - 6 && pixels.greet(card.piece, other.piece)) greeted.set(key, ply);
   }
   let liftedCard: Card | null = null;
   function clearSelectionLift() {
@@ -881,7 +904,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       card.piece.setReady(true);
       element.dataset.readyPiece = card.army;
       scene.focusTile(square, card.army === 'black');
-      if (pixels) return;
+      if (pixels) { greet(square!, card); return; }
       void poses.then(select => select(card.character, card.army, banksOf(card.character, card.army), request.signal))
         .then(track => preparePose(card, track, request)).catch(() => {});
     }
@@ -920,6 +943,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const sq = cellCenterSquare(up, down) ?? hit.square;
       if (sq == null || sq < 0 || sq >= 64) return;
       if (options.liveInput && busy) finish();
+      pixels?.rest();
       if (!busy) {
         const prevSel = selection[0], wasTarget = selection[1].includes(sq) || marks.markedSquares.has(sq);
         onSquare(sq);
@@ -947,12 +971,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     });
   }
   /** Slide (and hop) a card from one square to another over ms; bow (world units) curves the path to its side. */
-  function glide(piece: AnimatedPaperPiece, from: number, to: number, ms: number, hop = 0, stopShort = 0, bow: number | { x: number; z: number } = 0, curve: (u: number) => number = ease, flank = 0): Promise<void> {
+  function glide(piece: AnimatedPaperPiece, from: number, to: number, ms: number, hop = 0, stopShort = 0, bow: number | { x: number; z: number } = 0, curve: (u: number) => number = ease, flank = 0, onFoot = false): Promise<void> {
     const a = where.get(piece) ?? squareToWorld(from, scene.flipped), b = squareToWorld(to, scene.flipped);
     const len = Math.hypot(b.x - a.x, b.z - a.z), k = len > 0 ? Math.max(0, 1 - stopShort / len) : 1;
     const side = typeof bow === 'object' ? bow : len > 0 ? { x: -(b.z - a.z) / len * bow, z: (b.x - a.x) / len * bow } : { x: 0, z: 0 };
     const end = { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
     const steps = hop > .25 * TILE_SIZE ? 1 : Math.max(1, Math.round(Math.max(Math.abs(b.x-a.x), Math.abs(b.z-a.z))/TILE_SIZE));
+    const gait = { ms, hop: hop / TILE_SIZE, stops: stopShort > 0, squares: Math.max(1, Math.round(Math.max(Math.abs(b.x-a.x), Math.abs(b.z-a.z))/TILE_SIZE)) };
     if (flank && len) { end.x -= (b.z - a.z) * flank / len; end.z += (b.x - a.x) * flank / len; }
     if (ms <= 0 || skipped) { setPos(piece, end.x, BOARD_Y, end.z); return Promise.resolve(); }
     return new Promise<void>(resolve => {
@@ -963,9 +988,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       skips.add(stop);
       const step = (dt: number) => {
         t += dt * 1000;
-        const u = Math.min(1, t / ms), e = curve(u), arc = 4 * u * (1 - u);
-        pixels?.stride(piece, b.x-a.x, steps, u);
-        setPos(piece, a.x + (end.x - a.x) * e + side.x * arc, BOARD_Y + hop * arc, a.z + (end.z - a.z) * e + side.z * arc);
+        const u = Math.min(1, t / ms);
+        // A living figure on his own feet says how far he is: then no foot slides over the stone.
+        const { along: e, arc, same } = pixels?.stride(piece, b.x-a.x, steps, u, onFoot ? gait : undefined) ?? { along: curve(u), arc: 4 * u * (1 - u), same: false };
+        if (!same) setPos(piece, a.x + (end.x - a.x) * e + side.x * arc, BOARD_Y + hop * arc, a.z + (end.z - a.z) * e + side.z * arc);
         if (u >= 1) { stop(); return false; }
         return true;
       };
@@ -1027,7 +1053,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (bank && motionOn() && !reduced) card.piece.play(bank, bank.kind === 'movement' ? { durationMs: ms }
       : { loop: true, durationMs: stepPace && bank.durationMs * stepPace });
     const arcRatio = ms && opts?.lift ? opts.lift(ms) : hopRatio || c.walkHop || 0;
-    const walk = glide(card.piece, from, to, ms, arcRatio > 0 && !reduced ? TILE_SIZE * arcRatio * hopScale : 0, stopShort, 0, opts?.curve ?? ease);
+    const walk = glide(card.piece, from, to, ms, arcRatio > 0 && !reduced ? TILE_SIZE * arcRatio * hopScale : 0, stopShort, 0, opts?.curve ?? ease, 0, !opts?.lift);
     if (ms) opts?.stride?.(ms);
     await walk;
   }
@@ -1077,6 +1103,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   /** The paladin leaves after its strike: a shield flash, then it falls back and fades (not a pop on sync). */
   async function foldAway(card: Card, heldMs = 0): Promise<void> {
     const speed = factor() * SACRIFICE_PACE;
+    pixels?.leave(card.piece, (TIMING.sacrificeFlash + SELF_REMOVAL_MS) * speed, speed);
     await wait(TIMING.sacrificeFlash * speed + heldMs);
     card.piece.setFlash(0);
     for (const [sq, c] of cards) if (c === card) cards.delete(sq);
@@ -1123,7 +1150,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const strikeVfx = resolveStrikeVfx(sheet.kind === 'ranged-capture' ? 'archer' : piece, vfx.hasTimeline);
     let burstShown = false, mirrorShown = false;
     // A spent power (a King power or a card) or a King-design timeline plays the element's cue with it.
-    const showPower = () => { burstShown = true; if (kingPower) cues.kingElement(design); };
+    const showPower = () => {
+      burstShown = true;
+      if (!kingPower) return;
+      cues.kingElement(design);
+      const king = pixels && [...cards.values()].find(c => typeOf(c.piece.pieceCode) === K && colorOf(c.piece.pieceCode) === before.turn);
+      if (king && fx()) pixels!.sign(king.piece, 'power');
+    };
     const cast: BoardCast | undefined = pixels ? pixels.powers.begin(before, action, factor()) : decrees.stage?.begin(before, action, factor());
     if (cast) {
       if (!cast.stride) showPower(); // March keeps its cue on the first step.
@@ -1206,6 +1239,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         }
         await turnToward(mover, moverFacing, null);
         if (live()) cues.swapWhoosh();
+        if (live()) pixels?.trade(mover.piece, ms);
         if (live()) await glide(mover.piece, action.from, action.to, ms, arc(step.mover.hop), 0, arc(step.mover.bow));
         if (leaps) land(mover, action.to);
         if (live()) await turnBack(mover, moverFacing);
@@ -1216,7 +1250,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         // The gesture faces the defender. Turn during a leap and keep the
         // approach and recovery independent of the sprite loading time.
         const advance = (to: number, ms: number, hop: number, stop = 0) =>
-          glide(mover.piece, at, to, motionOn() ? ms*factor() : 0, TILE_SIZE*hop, stop, 0, moveCurve);
+          glide(mover.piece, at, to, motionOn() ? ms*factor() : 0, TILE_SIZE*hop, stop, 0, moveCurve, 0, true);
         for (const [i, victimSq] of victims.entries()) {
           const f = facingFor(at, victimSq, scene.flipped), victim = cards.get(victimSq);
           const dist = Math.max(Math.abs((victimSq & 7) - (at & 7)), Math.abs((victimSq >> 3) - (at >> 3)));
@@ -1255,12 +1289,16 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const swing = piece==='knight' || piece==='paladin';
           const flank = hit.dir && fallSpace(before.board, victimSq, scene.flipped, hit.dir, swing);
           let held = 0, landed = false;
+          /** Two living figures: this pair has its own way to meet (PixelMeet.ts). */
+          let meet: ReturnType<NonNullable<typeof pixels>['meet']>;
           // The victim's hit sound and its death (PaperDefeat: crush, impale, thrown, bite or cut, by the captor).
           const defeat = () => {
             if (step.kind === 'shove' || !victim) return;
             // One hit sound for each victim (captureContact): the screen's impact, the Beast's bite or the arrow's hit.
-            captureContact({ piece, ranged, combo: combo + i, square: victimSq, animated: fx(), hook: options.sceneHooks?.onCaptureContact, cues, sound });
-            foley.capture();
+            const heard = () => { captureContact({ piece, ranged, combo: combo + i, square: victimSq, animated: fx(), hook: options.sceneHooks?.onCaptureContact, cues, sound }); foley.capture(); };
+            if (meet?.script.silent) { options.sceneHooks?.onCaptureContact?.(victimSq, fx(), true); sound.contact(true, { combo: combo + i, pieceType: piece, kind: 'capture' }); } // nobody strikes: no hit
+            else if (meet?.script.hit) others.push(wait(meet.script.hit * factor()).then(() => { if (!live()) { if (skipped && !disposed && !page.hidden) heard(); return; } meet!.contact(impact(hit.hitStopMs, hit.thump, hit.dir) / factor()); heard(); })); // the blow lands later
+            else heard();
             cards.delete(victimSq); victim.piece.square = -1; dying.add(victim.piece);
             const gone = () => { if (dying.delete(victim.piece)) { scene.removePiece(victim.piece); victim.piece.dispose(); } };
             // Its painted collapse (collapse/<piece>/<army>): the move waits until the figure is down, not for its fade.
@@ -1277,7 +1315,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
               return;
             }
             const w0 = squareToWorld(at, scene.flipped), w1 = squareToWorld(victimSq, scene.flipped);
-            const fall = victim.piece.triggerDefeat(mode, w1.x - w0.x, w1.z - w0.z, Math.min(COLLAPSE_MS, DEFEAT_LIFE_MS[mode]) * factor(), blow).then(gone);
+            const fall = victim.piece.triggerDefeat(mode, w1.x - w0.x, w1.z - w0.z, Math.min(COLLAPSE_MS, DEFEAT_LIFE_MS[mode]) * factor(), blow).then(() => { if (!pixels?.linger(victim.piece, gone)) gone(); });
             others.push(wait(fall, 1800));
           };
           // The contact: the held frame, the thump, the hit sound and the death start in one tick (the contact beat's).
@@ -1289,7 +1327,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             if (bite) void mover.piece.play(bite, { durationMs: bite.durationMs * factor(), immediate:true });
             cast?.hit(victimSq);
             if (archer) cues.archerHit();
-            if (fx()) held = impact(hit.hitStopMs, hit.thump, hit.dir);
+            if (fx() && !meet?.script.hit && !meet?.script.silent) held = impact(hit.hitStopMs, hit.thump, hit.dir);
+            meet?.contact(held / factor());
             defeat();
           };
           if (archer && fx()) cues.archerDraw();
@@ -1320,8 +1359,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             } });
             if (pixels && victim) {
               const drawnBeat = archer ? effect.beatDelayMs('release') : null;
+              const holds = Math.min(HIT_STOP_MAX_MS, Math.max(0, hit.hitStopMs)) / factor(), many = victims.length;
+              // A power or a card has its own picture. Only a Control shot is the plain blow of another figure.
+              if (!cast && !powerVfx || ranged && !archer) meet = pixels.meet({ push: step.kind === 'shove', from: at, square: victimSq, board: before.board, flipped: scene.flipped, ply: before.ply,
+                lead: delayMs + (effect.beatDelayMs(contactBeat) ?? contactMs), pace: factor(), home: ranged || stands || action.to === at, lent: ranged && !archer, combo: combo + i, many, calm: timing.follow, step: timing.step, held: holds }, mover.piece, victim.piece);
               pixels.swing(mover.piece, victim.piece, delayMs + (drawnBeat ?? effect.beatDelayMs(contactBeat) ?? contactMs),
-                (timing.follow + timing.step) * factor(), ranged || stands, step.kind === 'shove');
+                (Math.max(timing.follow, (meet?.stay ?? 0) - holds) + timing.step) * factor(), ranged || stands, step.kind === 'shove', meet);
             } else if (armed && !tier) {
               const lead = delayMs + (effect.beatDelayMs(contactBeat) ?? contactMs);
               void playSwing(mover.piece,effect,lead,() => live() && fx() && !landed ? gesture() : null,warming);
@@ -1343,15 +1386,19 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             if (victim) {
               const to = step.victim.to, slide = step.beats.find(b => b.name === 'slide')?.dir;
               victim.piece.square = to;
-              if (fx() && slide) victim.piece.triggerSkidLean(slide.x, slide.z, ogre ? .22 : undefined);
-              others.push(glide(victim.piece, step.victim.from, to, motionOn() ? TIMING.shoveSlide * factor() : 0, ogre && fx() ? TILE_SIZE*.61 : 0, 0, 0, feelEase(FEEL.ogre.slideEase)).then(() => {
+              if (fx() && slide) { victim.piece.triggerSkidLean(slide.x, slide.z, ogre ? .22 : undefined); if (!meet) pixels?.shoved(victim.piece, slide.x, step.victim.from); }
+              const own = meet; // he slides on his feet, as the pair says
+              others.push((own?.script.slide ? glide(victim.piece, step.victim.from, to, own.script.slide * factor() - held, 0, 0, 0, () => own.way)
+                : glide(victim.piece, step.victim.from, to, motionOn() ? TIMING.shoveSlide * factor() : 0, ogre && fx() ? TILE_SIZE*.61 : 0, 0, 0, feelEase(FEEL.ogre.slideEase))).then(() => {
                 if (!live() || !fx()) return;
-                juice('landing-dust', { toSquare: to }); scene.pulseTileDip(to);
+                if (!own) juice('landing-dust', { toSquare: to });
+                scene.pulseTileDip(to);
               }));
             }
           }
           // The follow-through runs on the wall clock: it also waits out the held frame, so the next beat stays on the art.
-          const follow = (fx() ? timing.follow * factor() : 0) + held;
+          // The winner of a meeting waits a little longer, or he hides the one he hit.
+          const follow = Math.max((fx() ? timing.follow * factor() : 0) + held, (meet?.stay ?? 0) * factor());
           if (follow > 0) await wait(follow, 1500);
           if (!live()) break;   // an undo in the middle of a chain: the piece stands where the position says
           // The beast pivots and hops onto the taken square before its next victim.
@@ -1391,6 +1438,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         cues.paladinSacrifice(); sound.contact(true);
         if (fx() && mover.piece.square === action.to) {
           const rises = pixels?.powers.moment('Paladin', action.to, factor() * SACRIFICE_PACE);
+          pixels?.uncover(mover.piece, 200 * factor() * SACRIFICE_PACE); // he goes up from then on
           if (rises) rises();
           else juice('paladin-sacrifice', { toSquare: action.to, victim: mover.piece, pace: factor() * SACRIFICE_PACE });
           others.push(foldAway(mover, impact(SACRIFICE_HIT.hitStopMs, SACRIFICE_HIT.thump)));
@@ -1461,10 +1509,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       vfx.play('landing-dust', { toSquare: square, victim: card.piece });
     });
     if (drawn) {
+      /** The one who gives mate bows. */
+      const salute = (from = 0) => { const last = cards.get(moved); if (last && !last.symbol && typeOf(last.piece.pieceCode) !== K && colorOf(last.piece.pieceCode) !== side) pixels?.salute(last.piece, card.piece, factor(), from); };
       // The winner waits for the knee to meet the stone.
       const king = [...cards].find(([, c]) => typeOf(c.piece.pieceCode) === K && colorOf(c.piece.pieceCode) !== side)?.[0];
       const close = near ? pixels?.closeOn(element, square, factor()) : undefined;
       if (!close) {
+        salute();
         if (king != null) crown(king, 'cheer', KNEEL_MS + 160);
         return drawn;
       }
@@ -1475,6 +1526,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (!live()) { end(); return; }
       // The board steps back to the winner, who raises his arms.
       const back = close.back();
+      salute(820);
       if (king != null) crown(king, 'cheer');
       await wait(back + 610 * factor()); // both pumps of his arms, before the card draws the eye
       end();
@@ -1608,14 +1660,16 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         selection = [null, [], []]; applySelection(true);
         return;
       }
-      pixels?.cancel();
+      // A replay shows the end of a move that it has just played: a living figure may still end his fall there.
+      const same = !busy && !skipped && !fallen && context === rules && sameLineup(position, next);
+      pixels?.cancel(same);
       picker.cancelDrag();
       syncPickTarget();
       setHover(null);
       stopCues(); for (const end of [...skips]) end(); skips.clear(); vfx.clear(); scene.clearHitStop();
       generation++; busy = false; effects.clear();
       // A new game, an undo or a jump ends a Beast chain; the next bite's own position keeps it.
-      if (context !== rules || next.ply === 0 && position?.ply) vfx.newMatch();
+      if (context !== rules || next.ply === 0 && position?.ply) { vfx.newMatch(); pixels?.match(); greeted.clear(); }
       if (beastChain && (next.ply < beastChain.ply || context !== rules || next.board[beastChain.at] !== beastChain.value)) beastChain = null;
       if (context !== rules) yielded = null;
       if (fallen && (next.board[fallen.square] !== fallen.code || !mated(next, context))) fallen = null;
@@ -1627,7 +1681,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       lit = {};
       shownSelection = JSON.stringify([null, [], []]); selection = [null, [], []];
       if (intro || !introArmed) endIntro();   // a pop-up that runs ends; one that waits for its first frame waits on
-      syncPieces(true); syncEffects(false); applySelection(true);
+      syncPieces(true, false, same); syncEffects(false); applySelection(true);
       holdIntro();
     },
     async play(action: BoardAction, after?: Position, onStand?: () => void, placed = false): Promise<Playback> {
@@ -1636,6 +1690,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (busy) throw new Error('The board already plays an action.');
       setHover(null);
       releasePose();
+      pixels?.rest(true);
       const own = generation, before = position, start = performance.now();
       busy = true; skipped = false;
       // The page round the board can wait for the landing of a piece (interface/motion/match.ts).
@@ -1644,12 +1699,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       // Only the computer (or a replay) plays during the pop-up (a tap ends it): its move waits for the cards to stand.
       if (intro) { const left = intro.plan.uprightS - intro.t; if (left > 0) await wait(left * 1000, left * 1000); }
       endIntro();
-      if (!('kind' in action)) fallen = null;
+      if (!('kind' in action)) { fallen = null; moved = action.to; }
       const releaseSheets = !pixels && !('kind' in action) && motionOn() ? holdSheets(movesSheets(before, action, after)) : () => {};
       if (options.liveInput && !('kind' in action)) position = structuredClone(after ?? rules.makeMove(before, action));
       try {
         if ('kind' in action) {
-          if (action.kind === 'check') { lit = { check: action.square }; drawMarks(); snd.check(); }
+          if (action.kind === 'check') { lit = { check: action.square }; drawMarks(true); snd.check(); }
           else await layKing(action.square, motionOn() && !reduced, own, action.still);
         } else {
           const silent = action.power === 'freeze';
@@ -1708,6 +1763,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (pace === 'off') stopCues();
       syncMotion();
       syncFoley();
+      if (motionOn()) pixels?.wake();
     },
     skip() { finish(); },
     // The play screen's hold (the checkmate's 90 ms): the scene's ticks stop, then go on.

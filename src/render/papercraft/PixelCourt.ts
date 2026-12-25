@@ -95,7 +95,7 @@ export class PixelCourt {
     this.mesh.raycast = () => {};
   }
 
-  /** The figures take their next breath. The kept picture serves only if the board has been at rest. */
+  /** The figures take their next breath. The kept picture serves only if the board has been at rest: a breath itself does not disturb it. */
   breathe(): void {
     if (performance.now() - this.last > 200) this.breath = true; else this.stale = true;
     this.ask();
@@ -105,8 +105,8 @@ export class PixelCourt {
     const { scene, stones } = this, { width, height } = scene.canvas, block = blockOf(this.zoom());
     const kept = this.breath && !this.stale && !renderer.shadowMap.needsUpdate && this.width === width && this.height === height && this.uniforms.zoom.value === block;
     this.breath = this.stale = false;
-    this.last = performance.now();
     if (kept) return;
+    this.last = performance.now();
     if (this.width !== width || this.height !== height) {
       this.width = width; this.height = height;
       if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;

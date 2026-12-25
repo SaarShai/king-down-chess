@@ -2,6 +2,7 @@ import type { Vector3, Vector4 } from 'three';
 import type { PixelInk } from './PixelInk';
 import { attacks } from './PixelGrid';
 import type { DrawnStrike } from './PixelStage';
+import type { Blocks } from '../pixel/cast/load';
 
 const RIM = '#84481e';
 const DUST_MS = 240;
@@ -9,7 +10,11 @@ const DUST_MS = 240;
 const STAR_MS = 90, SPARK_MS = 210, LAST_MS = 220;
 
 /** What an attack needs from a figure: where its foot stands on the screen (x, y, scale, side). */
-export interface Fighter { readonly foot: Vector4; readonly attack?: string; readonly side: number }
+export interface Fighter {
+  readonly foot: Vector4; readonly attack?: string; readonly side: number;
+  /** A living figure strikes: what his blow does to the other one, `ms` after the contact, from that one's foot. */
+  burst?(ms: number): Blocks | undefined;
+}
 
 /** The Archer's golden arrow, `d` pixels along its way. Every part is a row of whole pixels across the way, so the head
  * stays a head on a slanted way. Two loose sparks turn behind the feathers. */
@@ -39,9 +44,14 @@ function claws(ink: PixelInk, side: number, ms: number): void {
 export class PixelStrike implements DrawnStrike {
   private ms = -Infinity;
   private side?: number;
+  private burst?: Fighter['burst'];
+  /** The foot of the one who is hit, on the board. It stays there when he falls. */
+  at?: Vector3;
+  /** No star and no effect of the blow: nobody is hit here. */
+  quiet = false;
 
   /** `bite` counts the bites of a Beast in one chain. */
-  constructor(private readonly striker: Fighter, private readonly victim: Fighter | undefined, private readonly flight: number,
+  constructor(private readonly striker: Fighter, readonly victim: Fighter | undefined, private readonly flight: number,
     private readonly done: (strike: PixelStrike) => void, private readonly bite = 1, private readonly few = false) {}
 
   /** Every painted track of this attack stays away. */
@@ -50,9 +60,10 @@ export class PixelStrike implements DrawnStrike {
   update(ms: number): void { this.ms = ms; }
   end(): void { this.ms = Infinity; this.done(this); }
 
-  paint(ink: PixelInk): void {
+  /** `ground`: the place of `at` on the screen. */
+  paint(ink: PixelInk, ground?: { x: number; y: number }): void {
     const { striker, victim, flight, ms } = this, key = striker.attack;
-    if (key) this.side ??= striker.side;
+    if (key) { this.side ??= striker.side; this.burst ??= striker.burst; }
     const plan = key ? attacks[key] : undefined;
     if (!victim) return;
     const body = victim.foot, up = (flight ? 28 : plan?.up ?? 28) * body.z, way = flight ? Math.sign(body.x - striker.foot.x) : this.side ?? 1;
@@ -63,7 +74,12 @@ export class PixelStrike implements DrawnStrike {
       ink.at(x, y);
       goldenArrow(ink, dx / long, dy / long, long * (1 + ms / flight));
     }
-    if (ms < 0) return;
+    if (ms < 0 || this.quiet) return;
+    const burst = ground && this.burst?.(ms);
+    if (burst) {
+      ink.at(ground.x, ground.y);
+      for (const [x, y, w, h, colour] of burst) ink.block(this.side! < 0 ? -x - w : x, y, w, h, colour);
+    }
     ink.at(body.x, body.y + up);
     if (this.bite > 1) { claws(ink, way, ms); if (this.bite > 2) claws(ink, -way, ms - 40); }
     if (!flight && !plan?.star) return;
