@@ -33,7 +33,7 @@ import { summaryOfGame } from './result-share';
 import { pictureButton } from '../crown/share';
 import { copyText } from '../../clipboard';
 import { mountShell, type Route } from './shell';
-import { loadPage, pageFailed, pageWait } from './page-wait';
+import { freshPage, loadPage, pageFailed, pageWait } from './page-wait';
 import { quietCount, quietReset } from './quiet-count';
 import { guidePage, closeGuidePanel } from './guide-host';
 import { button, closeX, icon, confirmDialog, errorState, liveRegion, setButtonState, targetChoice } from '../ui/kit.js';
@@ -534,6 +534,8 @@ let homePoll: ReturnType<typeof runPoll> | undefined;
 let enteredHomeAt = Date.now();
 function gameWords(line: string) { return onlineActive ? personWords(line) : gauntletActive || trySpotlight ? theirWords(line) : kingWords(line, rivalName()); }
 let mountingOnline = false, shownRevision = -1, onlineNote = '', onlineReconnecting = false;
+/** The tries of this online game that ended with no board code. After two, the player chooses when to try again. */
+let boardMisses = 0;
 const inviteLinkStatus = el('p', 'home-status');
 let inviteLinkTimer: ReturnType<typeof setTimeout> | undefined;
 function clearInviteLinkStatus() {
@@ -776,7 +778,7 @@ function challengeFriend(source: HTMLElement) {
 async function openOnline(id: string) {
   if (waitingMessage?.id !== id) waitingMessage = undefined;
   if (onlineGameNotice?.id !== id) onlineGameNotice = undefined;
-  onlineActive = true; onlineState = undefined; shownRevision = -1; onlineReconnecting = false; arrangement = undefined; arrangementGame = '';
+  onlineActive = true; onlineState = undefined; shownRevision = -1; boardMisses = 0; onlineReconnecting = false; arrangement = undefined; arrangementGame = '';
   endResult?.(); rewind?.finish(); seatFrame?.finish(); boardReplay.cancel(); generation++; engine.cancel(); stopCoach(); endEntry(); board?.dispose(); board = undefined;
   document.body.dataset.page = 'game'; root.replaceChildren(el('p', 'people-loading', 'Loading your game…'));
   try { const host = await loadPeople(); if (!onlineActive || shell.route.entry !== id) return; await host.open(id, receiveOnline); }
@@ -838,8 +840,14 @@ function receiveOnline(state: PeopleState) {
   }
   if (!state.game || !state.view || state.phase === 'gone' || state.phase === 'account' || state.phase === 'failed') { void onlineRecovery(state); return; }
   if (!board && !mountingOnline) {
+    // Each try asks for every file again, and each answer of the server comes here: no third try, and one panel.
+    if (!boardCode && boardMisses > 1) {
+      // The panel is a file too. Without it the page still says what to do, with a way out.
+      if (!root.querySelector('.online-recovery')) onlineRecovery(state).catch(() => { if (onlineActive && onlineState === state) root.replaceChildren(el('p', 'people-loading', text.loadFailed), button(text.home, { onPress: () => shell.go({ place: 'play' }) })); });
+      return;
+    }
     mountingOnline = true;
-    void start({ game: state.game, draft: state.draft ?? new DraftTurn(state.game), player: state.view.seat, level: gameLevel }).finally(() => { mountingOnline = false; if (onlineActive && onlineState) receiveOnline(onlineState); });
+    void start({ game: state.game, draft: state.draft ?? new DraftTurn(state.game), player: state.view.seat, level: gameLevel }).finally(() => { mountingOnline = false; if (!boardCode) boardMisses++; if (onlineActive && onlineState) receiveOnline(onlineState); });
     return;
   }
   if (!board || mountingOnline) return;
@@ -941,14 +949,20 @@ async function onlineRecovery(state: PeopleState) {
     if (!document.querySelector('dialog[open]')) signInAgain(host.host, () => { void host.signIn().then(() => { if (onlineActive && shell.route.place === 'online') return host.controller ? host.controller.signedIn() : openOnline(shell.route.entry!); }); }, menuButton);
     return;
   }
-  const kind = state.phase === 'gone' ? 'gone' : state.phase === 'account' ? 'account' : state.phase === 'failed' || state.connection === 'down' ? 'down' : null;
+  const noBoard = !boardCode && boardMisses > 1, kind = state.phase === 'gone' ? 'gone' : state.phase === 'account' ? 'account' : state.phase === 'failed' || state.connection === 'down' || noBoard ? 'down' : null;
   if (screen?.isConnected) { screen.inert = !!kind; screen.setAttribute('aria-hidden', String(!!kind)); }
   if (kind) {
-    const panel = recoveryPanel(kind, { toPlay: () => shell.go({ place: 'play' }), switchAccount: () => { void host.signOut().then(() => personFlow()); }, retry: () => { void (host.controller?.state().view ? host.controller.refresh() : openOnline(shell.route.entry!)); } }, host.host.me()?.handle ?? '');
+    const panel = recoveryPanel(kind, { toPlay: () => shell.go({ place: 'play' }), switchAccount: () => { void host.signOut().then(() => personFlow()); }, retry: () => { if (noBoard) { freshBoard(panel); return; } void (host.controller?.state().view ? host.controller.refresh() : openOnline(shell.route.entry!)); } }, host.host.me()?.handle ?? '');
     if (kind === 'down') panel.append(button(text.home, { onPress: () => shell.go({ place: 'play' }) }));
     panel.classList.add('online-recovery'); root.append(panel);
     panel.querySelector('h2')?.focus({ preventScroll: true });
   }
+}
+/** Try again after a board file failed: Safari can keep the failure as long as this page lives, so the page loads again. */
+function freshBoard(panel: HTMLElement) {
+  const again = panel.querySelector<HTMLButtonElement>('[data-kind=main]')!;
+  setButtonState(again, { busy: true });
+  void freshPage(() => panel.isConnected).then(leaves => { if (!leaves) setButtonState(again, { busy: false }); });
 }
 function onlineActions(state: PeopleState): HTMLElement {
   const block = el('section', 'online-actions');

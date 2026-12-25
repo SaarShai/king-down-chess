@@ -1,14 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { parseSync, transformSync } from 'rolldown/utils';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { guestRecovery } from '../people/guest';
 import { setupWaits } from '../people/host/games';
 
 // A game against a person, from the first answer of the server to the board. The page's real functions run here on a
 // small stand-in page. Any other name takes any call.
 const file = new URL('./main.ts', import.meta.url), source = readFileSync(file, 'utf8'), program = parseSync(file.pathname, source).program.body;
-const names = ['receiveOnline'];
-const code = transformSync(file.pathname, program.filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? ''))
-  .map(node => source.slice(node.start, node.end)).join('\n')).code;
+const functions = ['receiveOnline', 'openOnline', 'onlineRecovery', 'freshBoard', 'start'], values = ['refetchCode', 'loadBoardCode'];
+const code = transformSync(file.pathname, program.filter(node => node.type === 'FunctionDeclaration' ? functions.includes(node.id?.name ?? '')
+  : node.type === 'VariableDeclaration' && node.declarations.some(({ id }) => id.type === 'Identifier' && values.includes(id.name)))
+  .map(node => source.slice(node.start, node.end)).join('\n').replace(/\bimport\('[^']*\/([\w-]+)'\)/g, "load('$1')")).code;
 const soft: any = new Proxy(function () {}, {
   get: (_, key) => key === 'then' ? undefined : key === Symbol.toPrimitive ? () => '' : key === Symbol.iterator ? () => [][Symbol.iterator]() : soft,
   set: () => true, apply: () => soft, construct: () => soft,
@@ -24,7 +26,7 @@ function page(own: object = {}) {
     has: (own, key) => typeof key === 'string' && (key in own || !(key in globalThis)),
     get: (own, key) => key === Symbol.unscopables ? undefined : key in own ? own[key as string] : soft,
   });
-  return { at, ...new Function('page', `with (page) { ${code}; return { receiveOnline }; }`)(scope) };
+  return { at, root: at.root, ...new Function('page', `with (page) { ${code}; return { receiveOnline, openOnline }; }`)(scope) };
 }
 
 it.each([
@@ -37,4 +39,65 @@ it.each([
   const { at, receiveOnline } = page();
   receiveOnline({ phase: 'setup', connection: 'online', view: { game_id: 'g', status: 'setup', seat, ready }, opponent: { handle } });
   expect(at.root.page.children.filter((part: any) => ['h1', 'p'].includes(part.tag)).map((part: any) => part.words)).toEqual(words);
+});
+
+const settle = async (turns = 30) => { for (let i = 0; i < turns; i++) await new Promise(done => setTimeout(done)); };
+const answer = () => ({ phase: 'your-move', connection: 'online', view: { game_id: 'g', status: 'playing', seat: 0, revision: 3 }, game: { context: { rules: { kings: [null, null] } }, pos: { board: [] } }, draft: { position: { board: [] } } });
+/** A page whose board code answers `load`. A board that opens ends the case: link-start.test.ts plays the rest of start. */
+function loading(load: () => Promise<unknown>, recovery = true) {
+  const seen = { boards: 0, files: 0, panels: 0 }, freshPage = vi.fn(async (_here: () => boolean) => false), busy: boolean[] = [];
+  const shown: any[] = [];
+  const root = { shown, append: (part: any) => { shown.push(part); }, replaceChildren: (...parts: any[]) => { shown.splice(0, shown.length, ...parts); }, querySelector: (name: string) => name === '.online-recovery' ? shown.find(part => part.host) ?? null : null };
+  const recoveryPanel = (kind: string, host: object) => { seen.panels++; const panel: any = { kind, host, get isConnected() { return shown.includes(panel); }, remove() { shown.splice(shown.indexOf(panel), 1); }, classList: { add() {} }, append() {}, querySelector: () => soft }; return panel; };
+  const people: any = { signedIn: true, seatLost: () => false, guestHolds: () => false, host: { me: () => ({ handle: 'al' }) }, controller: { state: () => answer(), refresh: vi.fn() }, open: async (_: string, hear: (state: object) => void) => hear(answer()) };
+  const made = page({
+    root, people, loadPeople: async () => people, guestRecovery, freshPage, setButtonState: (_: unknown, state: { busy: boolean }) => busy.push(state.busy), shell: { route: { place: 'online', entry: 'g' }, go() {} },
+    starting: 0, boardMisses: 0, gauntletActive: false, gauntletPrompt: null, inApp: false, boardCode: undefined, codeLoad: undefined, codeFailed: false, boardStyle: 'pixel', readSave: () => ({ save: null }), gameJSON: () => '', homeLoadFault() {},
+    warmStyleCode: async () => undefined, document: { body: { dataset: { page: 'game' } }, querySelector: () => null, querySelectorAll: () => [{ href: '/assets/a.js' }, { href: '/assets/b.js' }], removeEventListener() {} },
+    fetch: async () => { seen.files++; await new Promise(done => setTimeout(done)); }, text: { home: 'Home', loadFailed: 'The board cannot load.' },
+    load: async (name: string) => {
+      if (name === 'recovery') { if (!recovery) throw new Error('line'); return { recoveryPanel }; }
+      if (name === 'board-api') { seen.boards++; await load(); made.at.starting = 1; made.at.onlineActive = false; }
+      return soft;
+    },
+  });
+  return { ...made, seen, shown, freshPage, busy, people };
+}
+const fails = async () => { throw new TypeError('Failed to fetch dynamically imported module'); };
+
+it('stops after a second try when a board file keeps failing, and shows one panel through later answers', async () => {
+  const p = loading(fails);
+  p.receiveOnline(answer()); await settle();
+  const first = { ...p.seen };
+  for (let i = 0; i < 3; i++) { p.receiveOnline(answer()); await settle(5); }
+  p.at.onlineActive = false; await settle(5); // The page of the fault asks without end.
+  expect(first).toEqual({ boards: 2, files: 2, panels: 1 });
+  expect(p.seen).toEqual(first);
+  expect(p.shown.map((part: any) => part.kind)).toEqual(['down']);
+});
+it('Try again on that panel loads the page again, and gives the button back when it cannot', async () => {
+  const p = loading(fails);
+  p.receiveOnline(answer()); await settle();
+  const panel = p.shown.find((part: any) => part.host); p.at.onlineActive = !!panel; // Ends the page of the fault.
+  panel.host.retry(); await settle(5);
+  expect({ busy: p.busy, reads: p.people.controller.refresh.mock.calls.length, boards: p.seen.boards }).toEqual({ busy: [true, false], reads: 0, boards: 2 });
+  const here = p.freshPage.mock.calls[0][0];
+  expect(here()).toBe(true); p.root.replaceChildren(); expect(here()).toBe(false); // Home in the wait: no reload.
+});
+it('opens the board when only the first try fails, and tries twice again for a game that opens again', async () => {
+  let tries = 0;
+  const once = loading(async () => { if (!tries++) await fails(); });
+  once.receiveOnline(answer()); await settle();
+  expect({ code: !!once.at.boardCode, ...once.seen }).toEqual({ code: true, boards: 2, files: 2, panels: 0 });
+  const again = loading(fails);
+  again.receiveOnline(answer()); await settle();
+  void again.openOnline('g'); await settle();
+  again.at.onlineActive = false; await settle(5);
+  expect({ ...again.seen, shown: again.shown.filter((part: any) => part.host).length }).toEqual({ boards: 4, files: 6, panels: 2, shown: 1 });
+});
+it('still gives a line and Home when the panel does not load either', async () => {
+  const p = loading(fails, false);
+  p.receiveOnline(answer()); await settle();
+  p.at.onlineActive = false; await settle(5);
+  expect({ boards: p.seen.boards, shown: p.shown.map((part: any) => part.words) }).toEqual({ boards: 2, shown: ['The board cannot load.', 'Home'] });
 });
