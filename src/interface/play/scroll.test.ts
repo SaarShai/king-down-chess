@@ -193,3 +193,14 @@ it('offers Replay only at the newest moment, and closes the log for it', () => {
   m.moves()[3].fire('click'); replay.fire('click');
   expect([play.mock.calls.length, m.scroll.open]).toEqual([1, false]);
 });
+
+it('brings the match back at once when a reply is about to play, and says nothing to the page', () => {
+  const m = match();
+  m.scroll.present(); expect(m.host.home).not.toHaveBeenCalled();
+  m.toggle.fire('click'); m.moves()[1].fire('click'); m.host.changed.mockClear();
+  m.scroll.present();
+  expect([m.scroll.looking, m.screen.dataset.looking]).toEqual([false, undefined]);
+  expect(m.host.home).toHaveBeenCalledOnce(); expect(m.host.changed).not.toHaveBeenCalled();
+  m.play(false);
+  expect([m.scroll.open, m.marked()]).toEqual([false, '5']);
+});

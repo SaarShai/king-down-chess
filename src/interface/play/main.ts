@@ -906,6 +906,7 @@ function receiveOnline(state: PeopleState) {
   }
   if (!board || mountingOnline) return;
   const previousRevision = shownRevision, changed = shownRevision !== state.view.revision, wasWaiting = thinking;
+  if (changed || wasWaiting && state.phase !== 'their-move') scroll?.present();
   notice = takeOnlineNotice(state);
   // A draw offer is a new revision with no move: the piece that the player has chosen stays chosen.
   const mine = !thinking && previousRevision >= 0 && draft ? { selected, inspected, at: toFen(draft.position) } : undefined;
@@ -4105,7 +4106,8 @@ function scrollTurns(): ScrollTurn[] {
   });
   return turns;
 }
-const lookReady = () => !!board && !thinking && !playingAction && !choice.length && !fault && !arrangement && !draft.chain && !boardReplay.running && !saveBlocked() && !gameDialog && !ended;
+/** In the other player's turn of an online game you can look back too: receiveOnline brings the match back before his move plays. */
+const lookReady = () => !!board && (!thinking || screen.hasAttribute('data-watching')) && !playingAction && !choice.length && !fault && !arrangement && !draft.chain && !boardReplay.running && !saveBlocked() && !gameDialog && !ended;
 /** Your king, as large as the rival's portrait. Pixel has a drawn bust; the other looks show the figure of the board. */
 function ownBust() {
   const picture = el('img', 'own-bust'); picture.alt = ''; picture.draggable = false;
@@ -4147,7 +4149,7 @@ function makeScroll() {
     },
     home: () => { if (board) { board.setPosition(ended ? game.pos : draft.position, game.context); drawMarks(); } },
     over: () => ended,
-    replay: () => replySteps.length && lookReady() && !draft.length ? replayReply : undefined,
+    replay: () => replySteps.length && !thinking && lookReady() && !draft.length ? replayReply : undefined,
     changed: () => { gameHelp?.close(); shown = null; notice = ''; selected = inspected = null; update(); },
   });
 }
