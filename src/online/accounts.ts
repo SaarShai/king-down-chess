@@ -24,6 +24,8 @@ const relationSchema = z.strictObject({ kind: z.enum(['follow', 'block']), ...ta
 const channels = z.strictObject({ email: z.boolean(), push: z.boolean() }).partial();
 const prefsSchema = z.partialRecord(z.enum(Object.keys(NOTIFY_DEFAULTS) as [NotifyKind, ...NotifyKind[]]), channels);
 
+/** SQL: the name of the other player `p` in a row `r` of relations; none when that player blocks the reader. */
+export const knownName = "case when not exists(select from public.relations b where b.user_id=r.other_id and b.other_id=r.user_id and b.kind='block') then p.handle end as handle";
 /** The user ID of the one player that `target` names; never the actor. A game names your opponent in it. */
 export async function who(client: Client, actor: string, target: { handle?: string; game_id?: string; user_id?: string }): Promise<string> {
   if ([target.handle, target.game_id, target.user_id].filter(value => value !== undefined).length !== 1) fail('INVALID_INPUT', 400, 'Name one player: a handle, a game or a user ID');
@@ -113,7 +115,7 @@ export class AccountService {
   }
   /** The actor's own follows and blocks. Nobody sees another player's lists (record of measures, M05). */
   async relations(actor: string): Promise<{ kind: 'follow' | 'block'; user_id: string; handle: string | null; created_at: string }[]> {
-    const result = await this.store.pool.query('select r.kind,r.other_id as user_id,p.handle,r.created_at from public.relations r left join public.profiles p on p.id=r.other_id where r.user_id=$1 order by r.created_at desc limit 1000', [id(actor)]);
+    const result = await this.store.pool.query(`select r.kind,r.other_id as user_id,${knownName},r.created_at from public.relations r left join public.profiles p on p.id=r.other_id where r.user_id=$1 order by r.created_at desc limit 1000`, [id(actor)]);
     return result.rows.map(row => ({ ...row, created_at: row.created_at.toISOString() }));
   }
   /** Asks for the deletion after a 7-day grace; a second request keeps the first date. A sign-in or `cancelDeletion` stops it.

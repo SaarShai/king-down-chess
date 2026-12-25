@@ -79,6 +79,17 @@ it('block waits for confirm, retries failure and keeps the current game', async 
     expect(await page.evaluate(() => (window as any).calls)).toEqual([['block', { game_id: 'game', blocked: true }], ['block', { game_id: 'game', blocked: true }]]);
   } finally { await page.close(); }
 });
+it('offers only Report player for a guest, and asks nothing about a block', async () => {
+  const page = await open();
+  try {
+    expect(await page.evaluate(() => { const w = window as any; w.calls.length = 0;
+      const made = w.safety.playerSafety(w.api, { game_id: 'game', guest: true }, () => {}); document.body.append(...made); made[0].click();
+      return [made.map((plate: HTMLElement) => plate.textContent), w.calls]; })).toEqual([['Report player'], []]);
+    await page.locator('dialog select').selectOption('harassment'); await page.getByRole('button', { name: 'Send report' }).click();
+    await page.getByText('Reference 17').waitFor();
+    expect(await page.evaluate(() => (window as any).calls)).toEqual([['report', { game_id: 'game', target: 'player', category: 'harassment' }]]);
+  } finally { await page.close(); }
+});
 // The server answers "is this player blocked" (POST /api/blocks with no `blocked`); the control waits for that answer.
 const blockLabel = (page: import('playwright').Page) => page.evaluate(() => {
   const w = window as any, menu = document.createElement('div'); document.querySelector('#menu')?.remove(); menu.id = 'menu';

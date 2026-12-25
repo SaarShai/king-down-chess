@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GameService } from '../match/service';
+import { gameHistory } from '../match/results';
 import { PostgresMatchStore } from '../match/store';
 import { DEFAULT_OPTIONS } from '../match/setup';
 import { AccountService } from './accounts';
@@ -160,6 +161,21 @@ async function friend(host: string, guest: string) {
   await expect(accounts.relate(a, { kind: 'follow', handle: `nobody-${tag}` })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   await expect(accounts.relate(a, { kind: 'follow', handle: 'x', user_id: b })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   await expect(accounts.relate(a, { kind: 'mute', user_id: b })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+ }, 30000);
+
+ it('hides the new name of a player from the player whom they blocked', async () => {
+  const [child, other] = [await user('old'), await user('stay')], playing = await friend(child, other), done = await friend(child, other);
+  await games.command(other, done, { command_id: randomUUID(), expected_revision: (await games.view(other, done)).revision, action: { type: 'resign' } });
+  const old = await handleOf(child), fresh = `fresh-${tag}`;
+  await admin.query('update public.profiles set handle=$2 where id=$1', [child, fresh]);
+  const read = async () => JSON.stringify([await games.view(other, playing), await games.view(other, done), await games.inbox(other), await gameHistory(runtime, other, undefined, 50), await accounts.relations(other)]);
+  expect(await read()).toContain(fresh);
+  await accounts.relate(other, { kind: 'block', user_id: child }); // the reader's own block hides nothing in the list of blocked players
+  expect((await accounts.relations(other))[0].handle).toBe(fresh);
+  await accounts.relate(child, { kind: 'block', user_id: other });
+  const after = await read(); expect(after).not.toContain(fresh); expect(after).toContain(old);
+  expect((await accounts.relations(other))[0]).toMatchObject({ user_id: child, handle: null });
+  expect((await accounts.relations(child))[0].handle).toBe(await handleOf(other));
  }, 30000);
 
  it('takes reports from the reporter’s own identity and queues them, child safety first, with their evidence', async () => {

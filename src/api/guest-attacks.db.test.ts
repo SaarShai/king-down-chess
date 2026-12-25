@@ -825,12 +825,17 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect([again.status, again.body]).toEqual([200, first.body]);
  });
 
- it('answers a block or a report of a guest opponent with NOT_FOUND and no row (spec, Rules: no Player options with a guest)', async () => {
+ it('takes a report of a guest opponent with the game and the guest name, and no block', async () => {
   const guest = await seated();
   const block = await call('POST /api/blocks', { user: host, body: { game_id: guest.gameId, blocked: true } });
   expect([block.status, block.body?.code]).toEqual([404, 'NOT_FOUND']);
   const report = await call('POST /api/reports', { user: host, body: { target: 'player', category: REPORT_CATEGORIES[0], game_id: guest.gameId } });
-  expect([report.status, report.body?.code]).toEqual([404, 'NOT_FOUND']);
+  expect(report.status).toBe(201);
+  expect(await rows('select reporter_id,reported_id,game_id,target,content from public.reports where id=$1', [report.body.id]))
+   .toEqual([{ reporter_id: host, reported_id: null, game_id: guest.gameId, target: 'player', content: expect.stringMatching(/\S/) }]);
+  // Only a preset that the guest sent can be the evidence, and only a player of the game can report.
+  expect((await call('POST /api/reports', { user: host, body: { target: 'message', preset: 'hello', category: 'harassment', game_id: guest.gameId } })).body.code).toBe('NOT_FOUND');
+  expect((await call('POST /api/reports', { user: await account('nosy'), body: { target: 'player', category: 'other', game_id: guest.gameId } })).body.code).toBe('NOT_FOUND');
   expect((await call(`GET /api/games/${guest.gameId}`, { seat: guest.key })).status).toBe(200);
  });
 

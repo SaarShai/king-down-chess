@@ -32,7 +32,9 @@ export const pictureOf = (url: unknown): string | null => allowedAvatarUrl(url) 
 export const picture = (viewer: string, other: string) => `case when exists(select from public.game_players a join public.game_players b on b.game_id=a.game_id join public.games shared on shared.id=a.game_id
  where a.user_id=${viewer} and b.user_id=${other} and shared.started_at is not null) then kingdown_jobs.user_avatar(${viewer},${other}) end`;
 /** SQL: no block either way between users `a` and `b`. */
-const unblocked = (a: string, b: string) => `not exists(select from public.relations where kind='block' and ((user_id=${a} and other_id=${b}) or (user_id=${b} and other_id=${a})))`;
+export const unblocked = (a: string, b: string) => `not exists(select from public.relations where kind='block' and ((user_id=${a} and other_id=${b}) or (user_id=${b} and other_id=${a})))`;
+/** SQL: the name of the opponent `op` (its profile `pr`) that `viewer` reads. After a block it is the name that the game began with, so a new name stays hidden. */
+export const nameOf = (viewer: string) => `case when ${unblocked(viewer, 'op.user_id')} then coalesce(pr.handle,case when to_jsonb(op)->>'guest_id' is not null then op.handle_at_start end) else op.handle_at_start end`;
 /** SQL: `viewer` may see when `other` was last seen (their "who sees that I am online", given in `setting`). */
 const online = (viewer: string, other: string, setting: string) => `${unblocked(viewer, other)} and (${setting}='everyone' or ${setting}='mutual'
  and exists(select from public.relations where user_id=${viewer} and other_id=${other} and kind='follow') and exists(select from public.relations where user_id=${other} and other_id=${viewer} and kind='follow'))`;
@@ -255,7 +257,7 @@ export class PostgresMatchStore {
     nullif(split_part(g.snapshot->>'fen',' ',6),'')::int as move,
     case when g.kind='friend' and g.status='waiting' then (select token_hash from public.game_invites where game_id=g.id) end as invite_id,
     case when g.status='waiting' then case when g.kind='random' then g.created_at+interval '24 hours' else (select expires_at from public.game_invites where game_id=g.id) end end as open_until,
-    op.user_id as op_user,to_jsonb(op)->>'guest_id' is not null as op_guest,op.computer as op_computer,case when ${online('$1', 'op.user_id', 'pr.online_visible_to')} then (extract(epoch from statement_timestamp()-op.last_seen_at)*1000)::double precision end as op_seen,coalesce(pr.handle,case when to_jsonb(op)->>'guest_id' is not null then op.handle_at_start end) as op_handle,pr.icon as op_icon,${picture('$1', 'op.user_id')} as op_avatar
+    op.user_id as op_user,to_jsonb(op)->>'guest_id' is not null as op_guest,op.computer as op_computer,case when ${online('$1', 'op.user_id', 'pr.online_visible_to')} then (extract(epoch from statement_timestamp()-op.last_seen_at)*1000)::double precision end as op_seen,${nameOf('$1')} as op_handle,pr.icon as op_icon,${picture('$1', 'op.user_id')} as op_avatar
    from public.game_players me join public.games g on g.id=me.game_id
    join public.game_players op on op.game_id=me.game_id and op.seat<>me.seat left join public.profiles pr on pr.id=op.user_id
    where me.user_id=$1 and me.active order by me.action='ready' desc,g.deadline_at asc nulls last,g.updated_at desc limit 100`, [actor]);
