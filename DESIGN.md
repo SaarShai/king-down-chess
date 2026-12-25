@@ -15,6 +15,9 @@ See `src/interface/play/home.ts:227–268,327–361,394–401`, `src/interface/p
 - Pick a piece, a power or a card. Show legal steps and captures on the board.
 - Show the last reply on the board. In a match two scrolls keep the moves: the rival's stands above the board and yours stands below it. The scroll of the newest move is gold. A capture names the lost piece.
 - A press on a scroll opens the whole log. On a wide screen, and in a tall window without cards, the log stands open. A press on a move shows the board of that moment in grey. A press on the scroll, on the board or on Escape brings the match back.
+- A Daily, a Learn puzzle and an exercise have the screen of a match. A paper lies in the place of your scroll: the goal in large words, one line below it, and in an exercise a small drawing. The steps of the run stand on the rival's side. The round Menu holds the one way out. The goal keeps its place from the first look to the solution. A long text gets smaller letters, then the whole paper (`fitPaper` in task.ts): no reason and no explanation is cut off.
+- A used card leaves its place empty until the turn ends. The words then name the choice: "The Knight captures which piece?"
+- The rings beside a protected king show for two seconds, with the power open, or with one of those pieces chosen.
 - Replay stands in the open log and never changes the position. Undo and Cancel stand beside End turn, and Undo reverses one step.
 - One place says what to do now: the place of End turn. The clock hangs on the edge of your own side.
 - End turn finishes the local turn. Send asks the service to confirm a turn. Keep the position until the first answer or a later check settles the turn.

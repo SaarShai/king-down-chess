@@ -263,7 +263,7 @@ body:has(.kd-daily-chronicle) .kd-daily-hud { visibility: hidden; }
 .kd-gauntlet-hud.kd-daily-hud { column-gap: clamp(4px, 6vw - 1rem, 10px); }
 /* Scale the controls with the root font once. Leave the goal and prompts at
    the full reading size when the browser also enlarges runs of text. */
-.kd-daily-hud > :not(.kd-daily-task),
+.kd-daily-hud > *,
 .play-game[data-puzzle] :is(.play-opponent-group, .play-turn-buttons) {
   -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
@@ -297,8 +297,6 @@ body:has(.kd-daily-chronicle) .kd-daily-hud { visibility: hidden; }
   box-shadow: 0 0 35px 12px #05191fe3, 0 2px #0b1a20; background: linear-gradient(#194347,#0e2d32); color: var(--parchment);
 }
 .kd-learn-cheer.kd-gauntlet-folio::after { content: none; }
-/* The result replaces the temporary Checkmate line once it is ready. */
-body:has(> .kd-learn-cheer) .play-game[data-puzzle=learn] :is(.play-reader,.play-own,.play-turn) { visibility: hidden; }
 .kd-learn-cheer .kd-gauntlet-tag { margin: 0; color: #93edcc; font-size: 1rem; }
 .kd-learn-cheer .kd-learn-cheer-line { color: var(--ivory); font: 700 clamp(1.1rem,5vw,1.3rem)/1.16 var(--font-reading); text-wrap: balance; letter-spacing: 0; }
 .kd-learn-cheer .kd-gauntlet-actions { display: grid; grid-template-columns: minmax(0,1fr) auto; margin: 6px 0 0; padding: 0; gap: 10px; }
