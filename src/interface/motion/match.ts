@@ -52,7 +52,7 @@ export function watchMatch(screen: HTMLElement): void {
   /** The page of the turn comes out from under the beam. A second step folds it open, Undo folds it back. */
   function changePage() {
     const page = screen.querySelector<HTMLElement>('.play-detail .turn-page');
-    if (!page) { rows = []; height = foot = 0; delete screen.dataset.folded; return; }
+    if (!page) { rows = []; height = foot = 0; delete screen.dataset.pageShut; return; }
     const now = words(page), same = rows.length === now.length && rows.every((row, i) => row === now[i]);
     if (same) return;
     const before = rows.length, was = height, box = page.getBoundingClientRect(), wasFoot = foot;
@@ -61,10 +61,10 @@ export function watchMatch(screen: HTMLElement): void {
     const u = unit();
     if (!before) {
       // The piece lands first, and that shakes the page out. Its words are there already for a screen reader.
-      if (screen.querySelector('[data-walks]')) screen.dataset.folded = ''; else unfold(page);
+      if (screen.querySelector('[data-walks]')) screen.dataset.pageShut = ''; else unfold(page);
       return;
     }
-    if (screen.dataset.folded !== undefined) return;
+    if (screen.dataset.pageShut !== undefined) return;
     // The page grows or shrinks round its middle: start from where its foot was, so the paper does not jump.
     const gap = box.bottom - wasFoot, part = Math.abs(was - box.height);
     if (part < 2) { const last = page.lastElementChild; if (last) turnRow(last); return; }
@@ -83,8 +83,8 @@ export function watchMatch(screen: HTMLElement): void {
     else glide(page, 'page', [{ transform: 'perspective(900px) rotateX(-84deg)', opacity: .4 }, { transform: 'perspective(900px) rotateX(5deg)', opacity: 1, offset: .72 }, { transform: 'perspective(900px) rotateX(0)', opacity: 1 }]);
   }
   function landed() {
-    if (screen.dataset.folded === undefined) return;
-    delete screen.dataset.folded;
+    if (screen.dataset.pageShut === undefined) return;
+    delete screen.dataset.pageShut;
     const page = screen.querySelector<HTMLElement>('.play-detail .turn-page'); if (page && !still()) unfold(page);
   }
   const turnRow = (row: Element) => {

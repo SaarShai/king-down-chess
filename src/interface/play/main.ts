@@ -23,6 +23,7 @@ import { mark as tableMark } from './insignia';
 import { kingPortrait } from './king-portrait';
 import { openRecording, recording } from './match-replay';
 import { liftCard } from './card-lift';
+import { drawPile, folds, openPile } from './pile';
 import { matchScroll, said, type ScrollTurn } from './scroll';
 import { readTask, taskPaper, type Task } from './task';
 import { moveWords } from './move-words';
@@ -413,6 +414,8 @@ document.addEventListener('pointerdown', () => {
 let replySteps: ReplayStep[] = [];
 const boardReplay = replayController();
 let gameHelp: ReturnType<typeof createGameHelp> | undefined;
+// You opened the pile of your cards in this turn (pile.ts).
+let pileOpened = false, pileWaited = false;
 // boardNotice: the refusal that the board already says near the finger; the tray does not say it again.
 let boardNotice = '';
 let last = '', notice = '', resultCause = '', choice: Move[] = [], choiceSquare = -1;
@@ -3392,9 +3395,10 @@ function update() {
   screen.dataset.readerActive = String(!!(selected != null || !draft.length && inspected != null || draft.armed || choice.length || notice || actions?.childElementCount));
   renderReader(actions); placeWords(); placeKeepLine(); renderHistory(); placeFloating();
   // The tray hides the hand by style alone (oak/tray.css, same selector): a keyboard must not reach a card it cannot see (critic, 24 December).
-  const handHidden = matchMedia('(forced-colors: none)').matches && screen.matches(':is([data-tray=seal], [data-tray=wait]):not([data-reading=result], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide])');
+  const handHidden = matchMedia('(forced-colors: none)').matches && screen.matches(':is([data-tray=seal], [data-tray=wait]):not([data-reading=result], [data-log], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide])');
   const handRow = screen.querySelector<HTMLElement>('.play-own > .play-hand');
   if (handRow && handRow.inert !== handHidden) handRow.inert = handHidden;
+  foldHand(handRow);
   // Undo and End turn hide as the tray turns (tray.css); a keyboard on them moves to the board, not to the page.
   // It moves as the Bot starts to think: arrows on the button that says Waiting did nothing.
   const turnFocus = document.activeElement instanceof HTMLElement && document.activeElement.closest('.play-turn-buttons > *');
@@ -3409,6 +3413,13 @@ function update() {
   // Before End turn: can the piece that you have just moved be captured? Only against the Bot: a friend gets no help that the other player lacks.
   if (warnOn) showWarning(boardBox, controls.finish, screen.dataset.tray === 'seal' && screen.dataset.canFinish === 'true' && !onlineActive && !gauntletActive && !trySpotlight ? turnWarning(game.context, draft, player) : null);
   drawMarks();
+}
+/** Your cards are a pile while a piece is chosen, a move waits or the rival plays. The next turn starts with a pile again. */
+function foldHand(hand: HTMLElement | null) {
+  if (thinking && !pileWaited) pileOpened = false;
+  pileWaited = thinking;
+  drawPile(screen, hand, folds({ table: screen.hasAttribute('data-log') && !!scroll && !gauntletPrompt && !arrangement, opened: pileOpened, picked: selected != null, staged: draft.length > 0 || !!draft.chain, thinking, armed: !!draft.armed, choice: choice.length > 0, ended }),
+    resources.filter(res => res.side === player && res.card != null).map(res => ({ control: res.control, spent: res.control.dataset.spent === 'true', ready: !!res.key && res.control.dataset.notNow !== 'true' })));
 }
 /** End the commit seal: its marks and the brass plate go, and the plate shows its true state on the next frame. */
 function endSeal() {
@@ -4339,6 +4350,7 @@ function showCost(control: HTMLElement, cost: 'free' | 'turn' | 'copy') {
 /** The four shared cards as painted cards. The Ribbon setting hides the paintings. */
 function addCards(parent: HTMLElement) {
   const r = game.context.rules, hand = el('div', 'play-hand'); hand.setAttribute('role', 'group'); hand.setAttribute('aria-label', text.yourCards); parent.append(hand);
+  openPile(screen, hand, () => { pileOpened = true; cue('lift'); update(); });
   r.hands[player].forEach((card, k) => {
     const key = card === 'MirrorB' ? 'mirrorb' : (Object.keys(TAG_POWER) as PowerTag[]).find(tag => TAG_POWER[tag] === card) ?? null;
     const res: Resource = { subject: { kind: 'card', id: card }, side: player, key, name: cardName(card), short: cardLine(card), card: k, control: button(cardName(card), { onPress: () => pressResource(res) }) };

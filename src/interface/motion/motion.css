@@ -20,7 +20,7 @@
 .play-result[data-uncrowned] .kd-paper-diorama::before, .play-result[data-uncrowned] h3::after { visibility: hidden; }
 
 /* The page of the turn is folded away while the piece still walks (match.ts). */
-.play-game[data-folded] .turn-page { visibility: hidden; }
+.play-game[data-page-shut] .turn-page { visibility: hidden; }
 
 /* Pixel. A drawn part has poses, so it never slides, turns, grows or fades between two of them. */
 :root:not(#_#_#_#_)[data-gui=pixel]:not([data-moves=off]) {
