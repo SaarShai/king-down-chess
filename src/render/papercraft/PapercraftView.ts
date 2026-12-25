@@ -1387,7 +1387,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
    * dust veil and his own flourish), rebounds and rests. Behind the thick veil his card becomes his painted lying figure.
    * Every beat runs in the card's own tick, so the slam, the sound and the dust share one frame. He stays down (layFallen).
    */
-  function crown(square: number, act: CrownAct, wait = 0, still = false) {
+  function crown(square: number, act: CrownAct | 'rise', wait = 0, still = false) {
+    // He plays on. A mark that stays would put him down again at the next redraw of this position.
+    if (act === 'rise') { yielded = null; pixels?.cancel(); return; }
     const card = cards.get(square);
     if (act === 'yield') {
       if (atKnee() || !position) return;
