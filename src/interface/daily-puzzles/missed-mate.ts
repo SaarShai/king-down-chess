@@ -31,7 +31,7 @@ function safeAnswer(ctx: GameRules, pos: Position, n: number, work: { left: numb
 export function wrongReason(game: Game, goal: TacticPuzzle['goal'], left: number): string {
   const mateGoal = goal.startsWith('mate-in-') || goal === 'card-mate';
   const plain = mateGoal ? `That does not force checkmate in ${left}.`
-    : goal === 'only-save' ? 'That still loses. Look for the draw.' : 'You can win more than that.';
+    : goal === 'only-save' ? 'That still loses. Look for the draw.' : 'Another move wins more.';
   if (game.pos.turn === game.history[0]?.pos.turn || game.status === 'checkmate') return plain;
   if (game.status === 'stalemate') {
     const otherPiece = game.pos.board.some(p => p !== 0 && colorOf(p) === game.pos.turn && typeOf(p) !== K);
@@ -58,16 +58,16 @@ export function wrongReason(game: Game, goal: TacticPuzzle['goal'], left: number
     return `Their ${nameAt(m.from)} can ${does}. Then ${left > 2 ? `there is no checkmate in ${left - 1}` : 'no move gives checkmate'}.`;
   }
   const check = game.inCheck;
-  if (mateDue && !check) return 'Their king is not in check.';
+  if (mateDue && !check) return 'Their King is not in check.';
 
-  // Outside check, only name a direct recapture of the piece that just captured.
+  // Where no mate is due, only name a direct recapture of the piece that just captured or gave check.
   if (!check && !last?.captures.length) return plain;
   const reply = game.legal.find(m => !m.power && !m.drop && !m.pass && !m.shove && m.captures.length <= 1
-    && (check || m.captures[0] === last?.to));
-  if (!reply) return check ? 'They can still answer the check.' : plain;
+    && (mateDue || m.captures[0] === last?.to));
+  if (!reply) return mateDue ? 'They can still answer the check.' : plain;
   const name = nameAt(reply.from);
   if (reply.swap) return `Their ${name} can swap with the ${nameAt(reply.to)}.`;
   if (reply.captures.length) return `Their ${name} can capture on ${sqName(reply.captures[0])}.`;
-  if (typeOf(game.pos.board[reply.from]) === K) return `Their king can escape to ${sqName(reply.to)}.`;
+  if (typeOf(game.pos.board[reply.from]) === K) return `Their King can escape to ${sqName(reply.to)}.`;
   return `Their ${name} can block on ${sqName(reply.to)}.`;
 }

@@ -2,8 +2,11 @@ import { expect, it } from 'vitest';
 import type { Game } from '../../game';
 import { DAILY_SETS } from '../../puzzles/daily-sets';
 import { judgeTurn, puzzleGame } from '../../puzzles/play';
-import { seasonPuzzle } from '../../puzzles/season-1';
-import { sqName, type Move, type Position } from '../../rules/engine';
+import { SEASON_1, seasonPuzzle } from '../../puzzles/season-1';
+import { SCENES } from '../finish/scenes';
+import { oneHop } from '../play/first/hop';
+import { tryGame } from '../play/try-piece';
+import { findKing, sqName, type Move, type Position } from '../../rules/engine';
 import { wrongReason } from './missed-mate';
 
 /** Every complete turn from the position. */
@@ -18,6 +21,38 @@ function turnsOf(game: Game, pos: Position, line: string[] = [], side = pos.turn
 const noMate = (game: Game, pos: Position, n: number): boolean => turnsOf(game, pos).every(t => {
   const now = game.context.status(t.end);
   return now !== 'checkmate' && (n === 1 || now !== 'playing' || turnsOf(game, t.end).some(d => game.context.status(d.end) !== 'playing' || noMate(game, d.end, n - 1)));
+});
+
+it('a trap text never speaks for another turn that starts with the same free mark', () => {
+  let marks = 0;
+  for (const p of SEASON_1) {
+    const start = puzzleGame(p);
+    if (start.context.makeMove(start.pos, start.legal.find(m => start.context.toLan(start.pos, m) === p.trap!.lan)!).turn !== start.pos.turn) continue;
+    marks++;
+    for (const { lans, move } of turnsOf(start, start.pos)) {
+      if (lans[0] !== p.trap!.lan || move.pass) continue;
+      const game = puzzleGame(p);
+      game.playLan(lans);
+      expect(judgeTurn(p, game), `${p.id} ${lans.join(' ')}`).not.toHaveProperty('trapWhy');
+    }
+  }
+  expect(marks).toBe(8);
+});
+
+it('the first visit says that the King gets away only when he does', () => {
+  let away = 0;
+  for (const make of [() => oneHop().game, ...Object.values(SCENES).map(scene => () => tryGame(scene))]) {
+    for (const { lans } of turnsOf(make(), make().pos)) {
+      const game = make();
+      game.playLan(lans);
+      if (game.status === 'checkmate') continue;
+      const why = wrongReason(game, 'mate-in-1', 1), at = `${lans.join(' ')}: ${why}`;
+      const square = /^Their King can escape to (\w+)\.$/.exec(why)?.[1];
+      expect(why === 'Their King is not in check.', at).toBe(game.status === 'playing' && !game.inCheck);
+      if (square) { away++; expect(game.legal.some(m => sqName(m.to) === square && m.from === findKing(game.pos.board, game.pos.turn)), at).toBe(true); }
+    }
+  }
+  expect(away).toBeGreaterThan(0);
 });
 
 it('each wrong first turn of the launch days gets a true reason: the answer that it names is legal and stops the mate', () => {

@@ -40,7 +40,7 @@ export function solutionTurns(p: TacticPuzzle): { solver: boolean; lans: string[
  * The verdict on a turn that the solver ended on `game` (a game from `puzzleGame`, with the moves played).
  * - `solved`: the turn gives the checkmate, or it reaches the puzzle's end (a draw for `only-save`, the won material).
  * - `reply`: the turn is right and the puzzle goes on: the Bot plays `lans`, then the solver has `remainingTurns`.
- * - `wrong`: any other turn. `trapWhy`: the turn starts with the puzzle's planted trap, and this is why it fails.
+ * - `wrong`: any other turn. `trapWhy`: the turn is the puzzle's planted trap, and this is why it fails.
  */
 export type TurnVerdict =
   | { kind: 'solved' }
@@ -59,8 +59,9 @@ export function judgeTurn(p: TacticPuzzle, game: Game, trap: PuzzleTrap | undefi
   // The start index of each solver turn: a solver action after a Bot action (or the first action).
   const starts = game.history.flatMap((h, i) => h.pos.turn === solver && (i === 0 || game.history[i - 1].pos.turn !== solver) ? [i] : []);
   const wrong = (): TurnVerdict => {
-    const first = game.history[starts.at(-1) ?? 0]?.lan;
-    return trap && starts.length === 1 && first === trap.lan ? { kind: 'wrong', trapWhy: trap.why } : { kind: 'wrong' };
+    // After a free mark, another move makes another turn: the trap's words are not true for it.
+    const [first, ...rest] = game.history;
+    return trap && starts.length === 1 && first.lan === trap.lan && rest.every(h => h.move.pass) ? { kind: 'wrong', trapWhy: trap.why } : { kind: 'wrong' };
   };
   if (game.pos.turn === solver || !starts.length) return wrong();
   // A checkmate wins the game, so no goal and no written answer can call it wrong.

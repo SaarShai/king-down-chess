@@ -163,14 +163,14 @@ describe('the run on the game page', () => {
     expect(fx.pulse.mock.calls).toEqual([['refuse']]);
     await flush();
     expect(h.boards).toHaveLength(2);
-    expect(h.calls.notice).toEqual(['Their king is not in check.']);
+    expect(h.calls.notice).toEqual(['Their King is not in check.']);
     expect(JSON.parse(store.get('kingdown.dailyPuzzles.v1')!)).toMatchObject({ heartsLeft: 1, missed: true, puzzleIndex: 0 });
   });
 
   it.each([
     [14, 1, ['Sf8-g7'], 'Their Beast can capture on g7.'],
     [1, 3, ['Sf6-g6', 'Sg6-g7'], 'Their Ogre can capture on g7.'],
-    [10, 2, ['Mc8-b8'], 'Their king can escape to a6.'],
+    [10, 2, ['Mc8-b8'], 'Their King can escape to a6.'],
     [83, 2, ['Od4-c4'], 'Their Guard can block on e5.'],
     [62, 2, ['Sb3-b2'], 'Their Maester can swap with the King.'],
     [5, 2, ['Ab6*d6'], 'Stalemate: their King has no move, so it is a draw.'],
@@ -197,13 +197,13 @@ describe('the run on the game page', () => {
     ['the-empty-berth', 'Sa4-a5', 'Their King can capture on a5.'],
     ['the-house-special', 'Sf4xe5', 'Their Queen can capture on e5.'],
     ['either-occupant', 'Rd4xb4', 'Their King can capture on b4.'],
-    ['an-even-reckoning', 'g7-g8=Q', 'Their Bishop can block on f8.'],
+    ['an-even-reckoning', 'g7-g8=Q', 'Another move wins more.'],
     ['an-open-shutter', 'Of5-g4', 'Their King can capture on g4.'],
     ['the-last-waltz', 'Mh3xg2', 'Their Rook can capture on g2.'],
     ['an-unbroken-line', 'Kh6-g6', 'Their Maester can swap with the King. Then no move gives checkmate.'],
     ['a-measured-reply', 'Kf5-g5', 'Their King can go to h2. Then there is no checkmate in 2.'],
     ['a-long-exhale', 'Lb6-c6', 'That still loses. Look for the draw.'],
-    ['table-manners', 'Kf3-e3', 'You can win more than that.'],
+    ['table-manners', 'Kf3-e3', 'Another move wins more.'],
   ])('%s gives a true reason for %s', async (id, move, reason) => {
     location.href = `https://kingdown.dev/?daily=1&id=${id}`;
     const h = host(), run = mountDailyPuzzles(h, () => day);

@@ -61,7 +61,7 @@ const SET_ONE = [
 ];
 // Puzzle 1 of set 1: the planted trap and another move that misses check.
 const TRAP = { steps: ['e2', 'f2', 'end'], why: 'The white Archer captures on f2 from h2.' };
-const PLAIN_WRONG = { steps: ['e2', 'd2', 'end'], why: 'Their king is not in check.' };
+const PLAIN_WRONG = { steps: ['e2', 'd2', 'end'], why: 'Their King is not in check.' };
 
 const freePort = () => new Promise((done, fail) => {
   const probe = createServer().once('error', fail);

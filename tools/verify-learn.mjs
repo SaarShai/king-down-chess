@@ -44,7 +44,7 @@ mkdirSync(out, { recursive: true });
 if (!existsSync(join(repo, 'dist/index.html'))) throw new Error('dist/index.html is missing: run npm run build first');
 
 const KEY = 'kingdown.learn.v1';
-const WRONG = 'Their king is not in check.';
+const WRONG = 'Their King is not in check.';
 // The campaign trap of puzzle 2 (src/puzzles/campaign.ts): the Beast stops one capture early.
 const TRAP_WHY = 'The Beast stops one capture too early. It gives check only next to the king.';
 const SAVE_KEYS = ['kingdown.save', 'kingdown.arrange', 'kingdown.side', 'kingdown.game-options', 'kingdown.game-type'];

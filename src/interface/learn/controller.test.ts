@@ -277,7 +277,7 @@ describe('the run', () => {
     expect(h.board()).not.toBe(first);
     expect(h.board().pos).toEqual(start);
     expect(h.board().history).toEqual([]);
-    expect(h.notices).toEqual(['Their king is not in check.']);
+    expect(h.notices).toEqual(['Their King is not in check.']);
     expect(h.state!.misses).toEqual({ [CAMPAIGN[0].puzzle.id]: 1 });
     expect(h.state!.solved).toEqual([]);
     // The old board is not the run's board any more.
