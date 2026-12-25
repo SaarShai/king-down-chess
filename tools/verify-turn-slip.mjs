@@ -77,8 +77,8 @@ try {
       assert.equal(sample.cards, 4, at);
       assert.ok(sample.tray, at + ' the match has its tray');
       assert.equal(sample.overlap, 0, at + ' Cancel/card or title intersection in square pixels');
-      // While a piece is chosen or a move stands, the four cards are one pile (D: hooks.md). In every other state they lie open.
-      assert.equal(sample.folded, state === 'piece selected' || state === 'e2–e4', at + ' the cards fold for a piece and for a move, and for nothing else');
+      // A chosen piece folds the four cards into one pile (pile.ts). This script then opens the pile, and it stays open for the rest of the turn.
+      assert.equal(sample.folded, state === 'piece selected', at + ' the cards fold for a piece, and stay open once you opened the pile');
       if (sample.folded) assert.ok(sample.pile, at + ' the pile can be pressed');
       // When no step is left, the turn page lies over the locked hand (turn-page.ts); every other state keeps each card tappable.
       if (!sample.folded) assert.equal(sample.hitTitles, sample.turnPage ? 0 : 4, at + ' tappable card titles (covered by ' + sample.covers.join(', ') + ')');

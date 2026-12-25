@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assertNoErrors, env, insideViewport, launch, noOverlap, noSidewaysScroll, oldBoard, shot, trapErrors } from './lib/checks.mjs';
 import { cutText } from './lib/cut-text.mjs';
-import { AGAIN, DOUBLE_TAP, LOOK_BACK, NEW_MATCH_ITEM } from './lib/screen-names.mjs';
+import { AGAIN, DOUBLE_TAP, LOOK_BACK } from './lib/screen-names.mjs';
 
 const mode = process.argv[2];
 const sizes = [[375, 812], [320, 568], [852, 393], [768, 1024], [1280, 800], [320, 200]];
@@ -137,6 +137,8 @@ try {
         return new Set(new Uint32Array(small.buffer)).size > 256 && error < 12;
       });
       check(matchesPrint, `${width}×${height}: Share shows the kneeling king from the file`);
+      assert.equal(await page.evaluate(() => window.resultShared), 'I brought down the Shadow King in 1 move. Can you end him in one? Chess with monsters.');
+      assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.jpg', await page.evaluate(() => window.resultBlob.size)]);
       assert.deepEqual(await page.evaluate(async () => {
         const pic = await createImageBitmap(window.resultBlob);
         const dims = [pic.width, pic.height];
@@ -180,24 +182,7 @@ try {
       await button(review, 'Back to result').click();
       await card.waitFor();
       assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
-      await button(page, 'Menu').click();
-      const menu = page.locator('dialog.game-menu-dialog[open]');
-      await button(menu, NEW_MATCH_ITEM).waitFor();
-      const [printBox, nextBox] = await Promise.all(['Share result', NEW_MATCH_ITEM].map(name => button(menu, name).boundingBox()));
-      assert.ok(printBox.height >= 46 && (printBox.x + printBox.width <= nextBox.x || nextBox.x + nextBox.width <= printBox.x || printBox.y + printBox.height <= nextBox.y || nextBox.y + nextBox.height <= printBox.y),
-        'Share result and New match keep their own space in the menu');
-      await button(menu, 'Share result').click();
-      const picture = menu.locator('.crown-preview canvas');
-      await picture.waitFor();
-      assert.equal(await page.evaluate(() => window.resultShared), undefined);
-      assert.equal(await page.evaluate(() => window.resultBlob), undefined);
-      const bytes = await picture.evaluate(c => new Promise(resolve => c.toBlob(blob => resolve(blob.size), 'image/jpeg', .92)));
-      assert.deepEqual(await picture.evaluate(c => [c.width, c.height]), [1200, 630]);
-      await button(menu, 'Share picture').click();
-      await menu.getByText('Shared', { exact: true }).waitFor();
-      assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/beast.html');
-      assert.equal(await page.evaluate(() => window.resultShared), 'I brought down the Shadow King in 1 move. Can you end him in one? Chess with monsters.');
-      assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.jpg', bytes]);
+      assert.equal(await button(page, 'Menu').count(), 0, 'the result has all its steps itself: no Menu beside them');
       assertNoErrors(errors);
       evidence.push({ look, width, height, ...layout });
       await context.close();
