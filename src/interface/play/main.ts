@@ -4034,8 +4034,8 @@ function readerModel(looking?: number): ReaderModel {
   }
   // Beside another line there is room for the count alone.
   m.note = quietLine(!!(m.title || m.primary.length || m.secondary.length));
-  // A small phone has three lines, and a check takes two: the count replaces the tip. A second attacker or a warning comes first.
-  if (m.note && form === 'compact') {
+  // A small phone and a puzzle have three lines, and a check takes two: the count replaces the tip. A second attacker or a warning comes first.
+  if (m.note && (form === 'compact' || gauntletPrompt)) {
     if (m.title && m.primary.length) m.note = undefined;
     else if (check.mine) m.secondary = [];
   }
