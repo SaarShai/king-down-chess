@@ -19,7 +19,7 @@ export interface Entry { id: string; name: string }
 const OWN: Record<string, readonly Part[]> = {
   'power/Mercy': [['shelter', 'Your pieces', 'Only pawns can capture your pieces next to your King.'], ['mercy', 'Your King']],
   'power/Darkness': [['darkness', 'Your pawns'], ['dusk', 'Their pawns', 'When they have Darkness, their pawns capture straight ahead, not diagonally.'],
-    ['nightking', 'Your King', 'Your King can also move 2 squares in a line, over an empty square.']],
+    ['nightking', 'Your King', 'Your King can also move 2 empty squares in any direction.']],
   'piece/M': [['maester', 'Any piece'], ['kingswap', 'Your King', 'Both on your first row: it swaps with your King from any distance.']],
 };
 const key = (s: string) => s.replace(/\W/g, '').toLowerCase();

@@ -30,7 +30,7 @@ export function powerRefusal(draft: DraftTurn, from: number, to: number) {
   for (const state of boardStates(context, draft.now)) {
     if (state.sq !== to) continue;
     if (state.kind === 'holy-light') return 'Holy Light protects that piece from capture.';
-    if (state.kind === 'mercy' && !(actor === P && state.exception === 'pawn')) return 'Mercy protects that piece from capture.';
+    if (state.kind === 'mercy' && !(actor === P && state.exception === 'pawn')) return state.exception === 'pawn' ? 'With Mercy, only a pawn can capture it.' : 'Mercy protects that piece from capture.';
   }
   return '';
 }

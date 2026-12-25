@@ -113,9 +113,11 @@ describe('Refused taps', () => {
     expect(board(draft, 'a5')?.code).toBe('no-moves');
     expect(board(draft, 'a6')?.code).toBe('not-yours');
     expect(board(draft, 'e2', 'e1')).toBeNull();
-    expect(refusalReason({ draft, player: 0 }, { kind: 'end' })?.code).toBe('no-moves');
+    expect(refusalReason({ draft, player: 0 }, { kind: 'end' })).toEqual({ code: 'no-moves', line: 'Move first.' });
     draft.stage(draft.at(sq('e1'), sq('e2'))[0]);
     expect(refusalReason({ draft, player: 0 }, { kind: 'end' })).toBeNull();
+    // A move waits on the board: that is why another piece or square does nothing.
+    for (const square of ['a5', 'c4']) expect(board(draft, square)?.line).toBe('Your move is ready. Tap End turn, or Undo to change it.');
   });
 
   it('names the first blocker on a refused line and keeps the other moves available', () => {
@@ -169,6 +171,9 @@ describe('Refused taps', () => {
     chain.bite(sq('d4'), sq('e5'));
     for (const at of ['g5', 'a1']) expect(board(chain, at, 'd4'), at).toEqual({ code: 'no-moves', line: 'Tap a marked square.' });
     expect(board(chain, 'f6', 'd4')).toBeNull();
+    const full = draftAt('7k/8/8/4p3/4p3/4p3/4p3/3S3K w - - 0 5');
+    for (const bite of ['e2', 'e3', 'e4']) full.bite(sq('d1'), sq(bite));
+    for (const at of ['a5', 'e5']) expect(board(full, at, 'd1')?.line, at).toBe('Your move is ready. Tap End turn, or Undo to change it.');
   });
 
   it('leaves a legal check reply alone and refuses Freeze and unsafe moves', () => {
@@ -200,14 +205,14 @@ describe('Refused taps', () => {
     const burn = armed('burn', '4k3/8/8/3q4/8/8/PG6/3NK3 w - - 0 5', 'Burn');
     expect(board(burn, 'd5')?.line).toBe('Tap your piece that will capture.');
     expect(board(burn, 'e8')?.line).toBe('Tap your piece that will capture.');
-    expect(board(burn, 'a2')?.line).toBe('This piece cannot use Burn.');
-    expect(board(burn, 'b2')?.line).toBe('This piece cannot use Burn.');
-    expect(board(burn, 'b2', 'd1')?.line).toBe('This piece cannot use Burn.');
+    expect(board(burn, 'a2')?.line).toBe('It cannot use Burn now.');
+    expect(board(burn, 'b2')?.line).toBe('It cannot use Burn now.');
+    expect(board(burn, 'b2', 'd1')?.line).toBe('It cannot use Burn now.');
     expect(board(burn, 'c3', 'd1')?.line).toBe('Cancel the card to move here.');
     expect(board(burn, 'h8', 'd1')?.line).toBe('Tap an enemy on d4, e4, d5 or e5.');
     expect(board(burn, 'd5', 'd1')).toBeNull();
     const mimic = armed('mimic', '4k3/8/8/8/8/8/P7/R1N1K3 w - - 0 5', 'Mimic');
-    expect(board(mimic, 'a2')?.line).toBe('This piece cannot use Mimic.');
+    expect(board(mimic, 'a2')?.line).toBe('It cannot use Mimic now.');
     expect(board(mimic, 'h8')?.line).toBe('Move a piece like another type you own. No capture.');
     // A chosen piece that the card cannot move is no first step.
     expect(board(mimic, 'h8', 'a2')?.line).toBe('Move a piece like another type you own. No capture.');

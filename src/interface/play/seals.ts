@@ -110,7 +110,7 @@ export class SealRound {
   }
   /** `answer`: the reply that the board shows after this try. A capture is its own reason; do not call it an escape. */
   miss(move: Move, answer?: { before: Position; move: Move }) {
-    if (this.index === 0) return move.captures.length ? 'That was a pawn. Look for the Queen’s crown.' : 'A step moves the Archer. A shot leaves it in place.';
+    if (this.index === 0) return move.captures.length ? 'That was a pawn. Look for the Queen’s crown.' : 'Stay put and shoot the Queen with the Archer.';
     if (this.index === 1) return move.captures.length ? 'You stopped early. A capture can lead to another.' : 'A step ends the turn. A capture can start a chain.';
     if (!this.replyPlayed && answer?.move.captures.length) {
       const name = (sq: number) => pieces[typeOf(answer.before.board[sq])].name;

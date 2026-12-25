@@ -141,7 +141,7 @@ function armedReason(draft: DraftTurn, player: Color, source: number | null, squ
   // A move that this card gives, but that leaves the King in check, keeps its own reason.
   const gives = (from: number | null) => context.pseudoMoves(pos).some(move => move.from === from && armKey(move) === armed);
   if (target && colorOf(target) === player && armedMoves.some(move => colorOf(pos.board[move.from]) === player)) {
-    return gives(square) ? undefined : `This piece cannot use ${cardName(id)}.`;
+    return gives(square) ? undefined : `It cannot use ${cardName(id)} now.`;
   }
   return gives(source) && unsafeTarget(draft, source!, square) ? undefined : targetCue(id, armedMoves, pos, source, player);
 }
@@ -157,7 +157,8 @@ export function refusalReason(
   if (previewBlocked) return reason('not-in-preview');
   const context = draft.game.context, pos = draft.now;
   const checked = () => context.inCheck(pos);
-  if (tap.kind === 'end') return draft.canFinish ? null : reason(checked() ? 'in-check' : 'no-moves');
+  // Nothing is on the board yet, or a Beast must go on: the player does have a move, so "No move now" would be false.
+  if (tap.kind === 'end') return draft.canFinish ? null : checked() ? reason('in-check') : reason('no-moves', draft.chain ? text.mustContinue : 'Move first.');
 
   if (tap.kind === 'card') {
     if ((draft.base.used?.[player] ?? 0) & (1 << tap.index)) return reason('card-used');
@@ -178,7 +179,8 @@ export function refusalReason(
     return reason('no-moves');
   }
 
-  if (!draft.open && !draft.chain) return reason('no-moves');
+  // The waiting move is the cause, not the piece under the tap.
+  if (!draft.open && !draft.chain) return reason('no-moves', text.staged);
   const { square, source } = tap;
   const target = draft.position.board[square];
   const enemy = !!target && colorOf(target) !== player;
@@ -222,5 +224,5 @@ export function refusalReason(
   }
   // The second move of Haste or Rally, or a Beast chain: the piece can go on, but not here.
   if ((draft.chain || !target) && source != null && !draft.armed && draft.options(source).length) return reason('no-moves', 'Tap a marked square.');
-  return actor != null || draft.armed ? reason('no-moves') : null;
+  return actor != null || draft.armed ? reason('no-moves', draft.chain ? text.staged : undefined) : null;
 }

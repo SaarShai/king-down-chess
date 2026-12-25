@@ -22,7 +22,8 @@ interface Host {
   bot(): void;
 }
 
-export const escapeLine = 'The King gets away. Try again.';
+/** True for every wrong try: most of them do not attack the King at all. */
+export const escapeLine = 'Not checkmate. Try again.';
 
 /** Only End turn reaches this judge. A wrong move is never handed to a Bot. */
 export function verdict(game: Game) {
