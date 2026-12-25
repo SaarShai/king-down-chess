@@ -69,7 +69,7 @@ describe('Refused taps', () => {
 
   it('explains why March is unavailable with a pawn on its start rank', () => {
     const rules: Partial<Rules> = { ...POWERS_BALANCED, hands: [['March'], ['March']] };
-    expect(card(draftAt('4k3/8/8/8/8/8/P7/4K3 w - - 0 5', rules), 0, 'march')?.line).toBe('March needs a pawn off its start rank.');
+    expect(card(draftAt('4k3/8/8/8/8/8/P7/4K3 w - - 0 5', rules), 0, 'march')?.line).toBe('March needs a pawn off its start row.');
     expect(card(draftAt('4k3/8/8/8/8/P7/8/4K3 w - - 0 5', rules), 0, 'march')).toBeNull();
   });
 

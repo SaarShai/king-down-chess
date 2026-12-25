@@ -38,7 +38,7 @@ const subjects: LearnSubject[] = [
 ];
 it.each(subjects)('V1: the short rule states the main exception: $kind $id $type', subject => {
   const entry = learningEntry(subject, context);
-  const limit = subject.kind === 'card' && subject.id === 'March' ? /off its start rank.*two empty squares/ : subject.kind === 'piece' ? pieceLimit[subject.type] : resourceLimit[subject.id];
+  const limit = subject.kind === 'card' && subject.id === 'March' ? /off its start row.*two empty squares/ : subject.kind === 'piece' ? pieceLimit[subject.type] : resourceLimit[subject.id];
   expect(entry.short).toMatch(limit);
   expect(entry.full.length).toBeGreaterThan(20);
 });

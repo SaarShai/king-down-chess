@@ -54,7 +54,7 @@ export const powerLines: Partial<Record<CardName, string>> = {
   SkyLift: 'Swap two of your pieces of different types; no pawn or king.',
 } satisfies Record<PowerName | ReleasedCardId, string>;
 export const cardLine = (card: CardName): string => card === 'March'
-  ? 'A pawn off its start rank can move two empty squares ahead.' : powerLines[card] ?? '';
+  ? 'A pawn off its start row can move two empty squares ahead.' : powerLines[card] ?? '';
 /** The result line of an online rematch. A rematch swaps the sides (src/match/service.ts); seat 0 plays White. */
 export function rematchLine(rematch: Rematch, seat: Color): string {
   const side = `You play ${seat ? 'White' : 'Black'} next.`;
@@ -163,7 +163,7 @@ export function cardCondition(draft: DraftTurn, id: CardName, online = false): s
   }
   const conditions: Partial<Record<CardName, string>> = {
     Freeze: 'Needs an enemy other than the king.', IceWall: 'Needs an ally other than the king.',
-    March: 'Needs a pawn off its start rank with two clear squares ahead.', Leap: 'Needs a legal target beyond your pawn.',
+    March: 'Needs a pawn off its start row with two clear squares ahead.', Leap: 'Needs a legal target beyond your pawn.',
     Burn: 'Needs a new capture on d4, e4, d5 or e5.', FireStarter: 'Needs a new capture on the enemy’s first row.',
     Vault: 'Needs a legal target beyond one piece.', MirrorB: 'Needs another playable card in your hand.',
     SkyLift: 'Needs two types of piece free to swap. No pawns, no kings.', MorphP: 'No pawn can change now.',

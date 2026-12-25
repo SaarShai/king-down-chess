@@ -118,7 +118,7 @@ it('uses short lines from the copy table', () => {
   };
   expect(powerLines).toEqual(approved);
   for (const section of ['Kings and powers', 'Cards']) for (const entry of guideEntries(section)) {
-    const line = section === 'Cards' && entry.id === 'March' ? 'A pawn off its start rank can move two empty squares ahead.' : approved[entry.id as keyof typeof approved];
+    const line = section === 'Cards' && entry.id === 'March' ? 'A pawn off its start row can move two empty squares ahead.' : approved[entry.id as keyof typeof approved];
     expect(entry.short, entry.name).toBe(line);
   }
 });

@@ -174,7 +174,7 @@ export function refusalReason(
     // An always-on March king already gives each double step as a plain move, so the March card has none of its own.
     if (tap.key === 'march' && context.rules.kings[player]?.power === 'March' && context.rules.marchUses === 0) return reason('no-moves', 'Your king’s March already makes this move.');
     if (tap.key === 'march' && !pos.board.some((code, square) => code === piece(P, player) && rank(square) !== (player ? 6 : 1))) {
-      return reason('no-moves', 'March needs a pawn off its start rank.');
+      return reason('no-moves', 'March needs a pawn off its start row.');
     }
     return reason('no-moves');
   }

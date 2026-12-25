@@ -39,8 +39,8 @@ export function learningEntry(subject: LearnSubject, context: GameRules, pos?: P
     if (subject.type === S && (!context.rules.beastChains || context.rules.beastChainMax !== 3)) short = guide.captures;
     if (subject.type === P && context.rules.kings[side]?.power === 'Darkness') full = 'Move one square forward or diagonally forward to an empty square. Capture only straight ahead. Move two empty squares ahead from the start rank. On the last rank it becomes a Queen, Rook, Bishop or Knight.';
     if (subject.type === P && power === 'March') {
-      short = 'Move 1 or 2 from any rank. Capture diagonally forward.';
-      full = 'Move one or two squares forward from any rank. Capture one square diagonally forward. On the last rank it becomes a Queen, Rook, Bishop or Knight.';
+      short = 'Move 1 or 2 from any row. Capture diagonally forward.';
+      full = 'Move one or two squares forward from any row. Capture one square diagonally forward. On the last row it becomes a Queen, Rook, Bishop or Knight.';
     }
     if (subject.type === P) full += ` The path must be clear. ${passant ? 'En passant is allowed.' : 'No en passant in this game.'}`;
     if (subject.type === K) {
