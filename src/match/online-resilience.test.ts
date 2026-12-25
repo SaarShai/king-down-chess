@@ -282,6 +282,23 @@ describe('Play a Friend: the real service under double sends and races', () => {
     expect((await w.service.view(w.bob, linked)).seat).toBe(0);
   });
 
+  it('rematch: both players keep the army of the game before it, also in a second rematch, and get new cards', async () => {
+    const w = await started({ ...DEFAULT_OPTIONS, arrangement: false, cards: true, cardPool: DEAL_CARDS }), first = w.games.get(w.gameId)!;
+    const hands = new Set([first.deal!.join()]);
+    let gameId = w.gameId, revision = w.joined.revision;
+    for (let round = 0; round < 4; round++) {
+      revision = (await w.service.command(w.bob, gameId, act(revision, { type: 'resign' }))).revision;
+      revision = (await w.service.command(w.alice, gameId, act(revision, { type: 'rematch', choice: 'offer' }))).revision;
+      gameId = (await w.service.command(w.bob, gameId, act(revision, { type: 'rematch', choice: 'accept' }))).rematch_game_id!;
+      const next = w.games.get(gameId)!, view = await w.service.view(w.alice, gameId);
+      expect(next.draw).toBe(first.draw);
+      expect(next.snapshot!.fen.split('/')[0]).toBe(first.draw!.toLowerCase());
+      expect(view.status).toBe('playing');
+      hands.add(next.deal!.join()); revision = view.revision;
+    }
+    expect(hands.size).toBeGreaterThan(1);
+  });
+
   it('a stale tab back after the deadline: its move ends the game on time and changes nothing else', async () => {
     const w = await started(), revision = w.joined.revision;
     await w.service.command(w.alice, w.gameId, turn(revision, ['e2-e4']));
