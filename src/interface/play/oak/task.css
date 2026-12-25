@@ -75,6 +75,7 @@
       & strong { color: #33170e; font-size: min(1.2rem, 20px); } & .finish-gallery span { color: #7a4a2c; margin-bottom: 4px; }
     }
     &:has(> .finish-panel) .task-paper > * { visibility: hidden; }
+    &[data-seal=hop] > .hop-hand { top: calc(var(--t-log-y) + var(--t-log-h) - 88px); height: 78px; }
     & > .first-army { border: 0; background: none; & strong { display: none; } }
   }
   .play-game[data-log][data-puzzle][data-form=compact] {
@@ -119,7 +120,13 @@
     & > .finish-panel { top: calc(var(--t-log-y) - 4px); height: 46px; & > strong:not(:has(input)), & .finish-gallery > span { position: absolute; clip-path: inset(50%); } & > strong:has(input) + .finish-gallery { display: none; } }
     &:has(> .finish-panel) .task-paper { height: var(--t-log-h); }
     & > .finish-cast { display: none; }
-    &[data-state=result] > .first-chain { display: none; } /* the words need the line */
+    &[data-state=result] > .first-chain:not(.hop-hand) { display: none; } /* the words need the line */
+    /* The card exercise ends with the hand of the next match, on the paper below its line. */
+    &[data-seal=hop][data-state=result] {
+      --paper: min(156px, var(--t-more), calc(var(--t-end-y) - var(--t-log-y) - 4px));
+      & .task-paper:not(#_) { height: var(--paper); margin: 0; } & .task-words { align-self: start; margin-top: 4px; }
+      & > .hop-hand { display: grid; z-index: 8; top: calc(var(--t-log-y) + 36px); height: min(110px, calc(var(--paper) - 46px)); }
+    }
     & > .first-chain { --diameter: 24px; justify-content: end; top: calc(var(--t-log-y) + var(--t-log-h) - 27px); &::before { content: none; } }
   }
 } }
