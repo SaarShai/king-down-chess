@@ -302,6 +302,8 @@
   margin: auto auto 0; padding: 0; border-radius: 18px 18px 0 0; overflow: hidden;
   box-shadow: 0 -1px #85ada266, 0 -10px 30px #02131488;
 }
+/* Over a match it covers exactly the wood below the board. */
+@media (min-width: 576px) { :root:root:has(.play-game[data-log][data-layout=portrait]) .kd-dialog.guide-dialog:has(.field-guide[data-brief]) { width: 100%; height: var(--guide-room); border-radius: 0; } }
 :root:root .guide-dialog:has(.field-guide[data-brief])::backdrop { background: #02151826; backdrop-filter: none; }
 :root:root .kd-dialog.guide-dialog[data-beside]:has(.field-guide[data-brief]) {
   inset: 0 0 0 auto; width: min(var(--guide-room), 30rem); margin: auto calc((var(--guide-room) - min(var(--guide-room), 30rem)) / 2 + 12px) auto auto;
@@ -373,7 +375,7 @@
   .field-guide[data-topic] .fg-notes { font-size: 1rem; }
 }
 
-body:has(.guide-dialog[open] .field-guide[data-brief]) .play-game :is(.play-reader,.play-own,.play-turn,.piece-finder,.play-tip),
+body:has(.guide-dialog[open] .field-guide[data-brief]) .play-game :is(.play-reader,.play-own,.play-turn,.play-tip),
 body:has(.guide-dialog[open] .field-guide[data-brief]) .seal-table :is(.seal-report,.seal-commit) { visibility: hidden; }
 [data-beside] .field-guide[data-brief] .fg-detail-body { padding: 16px 18px 20px; }
 

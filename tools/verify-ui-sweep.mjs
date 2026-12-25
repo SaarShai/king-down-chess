@@ -478,19 +478,18 @@ async function puzzleOfferPart(size, leave = 'Map') {
 }
 
 // ----- 4. Flows in a game with powers and cards ------------------------------------------------------------------------
-/** All finite motions end, and the fade of the History list (its inline opacity) is over. */
+/** All finite motions end. */
 const settle = async page => {
   await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => 0))));
-  await page.waitForFunction(() => { const list = document.querySelector('.play-scroll-panel'); return !list || list.hidden || list.style.opacity === ''; }, null, { polling: 'raf' });
 };
 /** A pawn move and End turn, then the Bot's reply. */
 async function oneTurn(page) {
   // The first step of the e-pawn is free in every first turn.
   for (const square of [12, 20]) { await page.locator(`.play-square[data-square="${square}"]`).click(); await page.waitForFunction(() => !globalThis.__kdPaperBoard.busy()); await page.waitForTimeout(150); }
   await page.locator('.play-turn').getByRole('button', { name: /End turn/ }).click();
-  await page.waitForFunction(() => document.querySelector('.play-beam')?.getAttribute('aria-valuemax') >= '2', null, { timeout: 120000 }); await ready(page);
+  await page.waitForFunction(() => document.querySelectorAll('.match-scroll .scroll-move').length >= 2, null, { timeout: 120000 }); await ready(page);
 }
-/** The tray shows no log. The Menu keeps it: Move history, in a dialog of its own. */
+/** The whole log in the Menu: Move history, in a dialog of its own. */
 async function openHistory(page) {
   await page.locator('.play-game').getByRole('button', { name: 'Menu', exact: true }).click();
   await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: 'Move history', exact: true }).click();
@@ -1272,13 +1271,6 @@ async function actionsPart(size, speed) {
     for (const [width, height] of [[size.width, size.height], [size.height, size.width]]) {
       await page.setViewportSize({ width, height });
       await page.locator(`.play-game[data-layout="${width > height ? 'wide' : 'portrait'}"]`).waitFor();
-      const fits = await page.locator('.piece-finder button span').evaluateAll(labels => labels.length >= 2 && labels.every(label => {
-        const range = document.createRange();
-        range.selectNodeContents(label);
-        const text = range.getBoundingClientRect(), target = label.closest('button').getBoundingClientRect();
-        return text.width > 0 && text.left >= target.left - 1 && text.right <= target.right + 1;
-      }));
-      if (!fits) fault(`${width}×${height}: at 150% the first army's names must fit inside their own buttons`);
       const clear = await page.locator('.play-opponent-name').evaluate(name => {
         const range = document.createRange(); range.selectNodeContents(name);
         const seat = document.querySelector('.rival-seat'); // Its clear border holds only smoke.

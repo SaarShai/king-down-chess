@@ -13,7 +13,10 @@ See `src/interface/play/home.ts:227–268,327–361,394–401`, `src/interface/p
 ## A move has a beginning and an end
 
 - Pick a piece, a power or a card. Show legal steps and captures on the board.
-- Show the last reply on the board. Replay shows it again. After a step, the same button says Undo. Undo reverses one step. Replay never changes the position.
+- Show the last reply on the board. In a match two scrolls keep the moves: the rival's stands above the board and yours stands below it. The scroll of the newest move is gold. A capture names the lost piece.
+- A press on a scroll opens the whole log. On a wide screen, and in a tall window without cards, the log stands open. A press on a move shows the board of that moment in grey. A press on the scroll, on the board or on Escape brings the match back.
+- Replay stands in the open log and never changes the position. Undo and Cancel stand beside End turn, and Undo reverses one step.
+- One place says what to do now: the place of End turn. The clock hangs on the edge of your own side.
 - End turn finishes the local turn. Send asks the service to confirm a turn. Keep the position until the first answer or a later check settles the turn.
 - Keep the board in place when controls change. On a phone, keep the actions below it. On a wide screen, keep them at the side.
 - A time claim is a separate request. Hide the duplicate action while it travels. Show a win only when the service confirms it.

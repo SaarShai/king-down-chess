@@ -28,8 +28,7 @@ function screen(pos: Position, { ended = false, rules: context = rules } = {}) {
     finalCheckCue: (p: Position) => checks.push(`cue ${p.turn}`), drawCheckIn: (p: Position) => checks.push(`draw ${p.turn}`),
     // No Learn hint on these boards: drawPuzzleHint runs with no hint and adds no mark.
     puzzleHint: null, resources: [], PLAIN: {},
-    // Nobody looks back on the beam.
-    beam: undefined, screen: { dataset: {}, hasAttribute: () => false },
+    screen: { dataset: {}, hasAttribute: () => false },
   };
   runInNewContext(page, scope, { filename: filename.pathname });
   return { scope, marks, checks };

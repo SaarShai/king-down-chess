@@ -3,7 +3,7 @@
 @media (forced-colors: none) { :root:not(#_) {
   /* cards without powers: the hand is yours already; your king's bare ring has no place and would lie on the words */
   .play-game .play-own:has(> .play-hand) > .play-seat-ring { display: none; }
-  .play-game[data-tray]:not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide]) {
+  .play-game[data-tray]:not([data-reading=result], [data-log], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide]) {
     --rise: .46s cubic-bezier(.2, 1.15, .32, 1); --fall: .3s cubic-bezier(.5, 0, .75, .4);
     /* wood: where the oak begins. side: its inner edge. foot: the space below End turn. */
     --wood: calc(var(--board-y) + var(--board) + var(--drop)); --side: 12px; --foot: 20px; --disc: 44px;
@@ -13,9 +13,6 @@
 
     /* nothing says "Always on": a power without a number is always on */
     & .play-power[data-coin=always] small { display: none; }
-    /* the last move is on the board, and on the beam */
-    & .play-history-strip { display: none; }
-
     & > .play-reader:not([data-floating=true]) { position: absolute; inset: calc(var(--wood) + 15px) calc(var(--side) + 2 * var(--disc) + 24px) auto var(--side); padding: 0; height: auto; max-height: none; min-height: 66px; justify-content: center; }
     & > .play-reader:not([data-floating=true]) .play-detail { overflow: visible; }
     /* with larger text, a check and a card's whole rule stay above the hand */
@@ -56,16 +53,12 @@
     & .play-own > .play-hand > .play-card[aria-pressed=true] { transform: translateY(calc(var(--arm-progress, 1) * -1 * var(--lift))); }
     /* the finger also lifts the cards beside it; with one card chosen, the others stand on one line */
     & .play-own > .play-hand:has(> [aria-pressed=true]) > .play-card:not([aria-pressed=true]) { transform: none; }
-    /* a game without cards: your strange pieces stand in the same place */
     & .play-own:not(:has(> .play-hand)) > :is(.play-seat-ring, .play-player-name) { display: none; }
-    & .play-own > .piece-finder { position: absolute; inset: calc(var(--hand-top) + 6px) var(--side) auto; width: auto; height: min(var(--hand-h), 128px); justify-content: center; align-items: stretch; transition: translate var(--rise);
-      & button { flex: 0 1 88px; height: 100%; } & img { object-position: 50% 100%; }
-    }
 
     /* a move waits: the hand goes down behind the gold. No card is grey, no card has a padlock */
     --sink: calc(var(--tray-h) - var(--hand-top) - var(--foot) - var(--fin) - var(--peek));
     /* the hand goes down out of sight: no painted corners peek over empty wood (both critics, round B) */
-    &:is([data-tray=seal], [data-tray=wait]) .play-own > :is(.play-hand, .piece-finder) { translate: 0 var(--sink); opacity: 0; pointer-events: none; transition: translate var(--fall), opacity .22s; }
+    &:is([data-tray=seal], [data-tray=wait]) .play-own > .play-hand { translate: 0 var(--sink); opacity: 0; pointer-events: none; transition: translate var(--fall), opacity .22s; }
     &:is([data-tray=seal], [data-tray=wait]) > .play-own { clip-path: inset(0 0 calc(var(--foot) + var(--fin) + var(--peek) + 4px)); }
     &:is([data-tray=seal], [data-tray=wait]) .play-own .play-card[data-not-now=true] {
       & .play-card-unavailable { display: none; }
@@ -86,11 +79,11 @@
     &:has(.play-cancel-armed) > .play-reader:not([data-floating=true]) { right: calc(var(--side) + 92px); }
   }
 
-  .play-game[data-tray][data-form=compact][data-layout=portrait]:not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop]) {
+  .play-game[data-tray][data-form=compact][data-layout=portrait]:not([data-reading=result], [data-log], [data-state=choice], [data-online], [data-seal=hop]) {
     --side: 8px; --foot: 5px; --disc: 44px; --hand-top: 72px; --hand-h: min(calc(var(--tray-h) - 78px), 150px); --peek: 26px; --lift: 5px; --cancel-y: calc(8px + var(--disc) + 5px);
     & > .play-reader:not([data-floating=true]) { top: calc(var(--wood) + 8px); min-height: 52px; max-height: 56px; }
     /* with nothing below it (a Learn puzzle), a long goal in large text uses the tray */
-    &:not(:has(.play-own > :is(.play-hand, .piece-finder))) > .play-reader:not([data-floating=true]) { max-height: calc(var(--tray-h) - 24px); }
+    &:not(:has(.play-own > .play-hand)) > .play-reader:not([data-floating=true]) { max-height: calc(var(--tray-h) - 24px); }
     & .play-own > .play-power { top: 8px; }
     & .play-turn-buttons > .play-book { bottom: calc(var(--tray-h) - var(--foot) - 8px - var(--disc)); }
     /* 320 x 568: between the disc and the cards there is room for Cancel, not for a word under the disc */
@@ -104,7 +97,7 @@
     }
   }
   /* a wide screen: the same tray inside the panel */
-  .play-game[data-tray][data-form=wide]:not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop]) {
+  .play-game[data-tray][data-form=wide]:not([data-reading=result], [data-log], [data-state=choice], [data-online], [data-seal=hop]) {
     --side: 6px; --foot: 0px; --wood: calc(var(--rail-top) + var(--opp) + 10px); --tray-x: calc(var(--board-x) + var(--board) + var(--gap) - 6px);
     --tray-h: calc(var(--rail-top) + var(--rail-h) - var(--wood));
     --tray-at: var(--wood) calc(100% - var(--tray-x) - var(--rail) - 12px) calc(var(--usable-height) - var(--rail-top) - var(--rail-h)) var(--tray-x);
@@ -113,18 +106,17 @@
     & .play-turn-buttons > .play-step-back { width: 120px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .play-game[data-tray] :is(.play-own, .play-hand, .piece-finder, .play-turn-buttons > *) { transition: none; }
+    .play-game[data-tray] :is(.play-own, .play-hand, .play-turn-buttons > *) { transition: none; }
   }
 } }
 
 /* Astra's two pages inside the tray (round B). `#tray-pages` never matches: inside :is() it only outweighs match.css. */
 @media (forced-colors: none) { :root:not(#_) {
-  .play-game[data-tray]:is(#tray-pages, [data-tray]):not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide]) {
+  .play-game[data-tray]:is(#tray-pages, [data-tray]):not([data-reading=result], [data-log], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide]) {
     --discs: calc(14px + var(--disc) + 22px);
     /* a small phone: the line that says what the rival's card did takes the whole reader, and the log does not say it again */
     &[data-form=compact][data-layout=portrait] > .play-reader:not([data-floating=true]):has(.play-last) {
       top: calc(var(--wood) + 8px); height: auto; max-height: 56px; overflow: hidden;
-      & .play-history-strip { display: none; }
       & .play-last { font-size: 15px; line-height: 1.15; }
     }
     /* a move waits: the hand has gone down; the page of the turn fills the space between the two discs and Undo */

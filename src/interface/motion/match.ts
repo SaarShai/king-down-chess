@@ -14,7 +14,7 @@ export function watchMatch(screen: HTMLElement): void {
   /** The hand goes down behind the gold, or comes up. End turn and Undo do the opposite. The oak clips both. */
   function changeTray(from: string | undefined, to: string | undefined) {
     if (!pixel() || !from || from === to) return;
-    const hand = all('.play-own > :is(.play-hand, .piece-finder)');
+    const hand = all('.play-own > .play-hand');
     if (to === 'hand') for (const part of hand) { part.dataset.rises = ''; poses(part, [{ y: 30 }, { y: 8 }, { y: -1 }], { by: 'translate', done: () => { delete part.dataset.rises; } }); }
     else if (from === 'hand') for (const part of hand) poses(part, [{ y: 10, seen: true }, { y: 34, seen: true }], { by: 'translate' });
     if (to === 'seal') for (const plate of all('.play-turn-buttons > :not(.play-book)')) riseFace(plate, [{ y: 10 }, { y: -1 }]);

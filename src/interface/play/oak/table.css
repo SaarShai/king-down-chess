@@ -1,0 +1,139 @@
+/* A match has two sides (the owner's choice, 25 December): the rival's things above the board, yours on the wood below it,
+   or both beside it on a wide screen. layout.ts gives each part its place (--t-<part>-x, -y, -w, -h), so a part can move
+   without a change here. main.ts sets data-log for a match, data-tray (hand, seal: a move waits, wait: the rival thinks)
+   and data-words: where the words stand (turn: one line at the height of End turn, wait: the whole place, end: beside Undo, note: over the scroll, none).
+   The wrapper outranks the older sheets of the panel, also the Pixel skin, so no rule here needs !important. */
+@media (forced-colors: none) { :root:not(#_#_#_#_) {
+  .play-game[data-log] {
+    --wood: var(--t-top); --drop: calc(var(--wood) - var(--board-y) - var(--board));
+    /* A small phone without cards has little wood: the result, a choice and a warning raise it over the foot of the board. */
+    &[data-form=compact][data-layout=portrait]:is([data-state=choice], [data-reading=result], [data-words=whole]) { --wood: min(var(--t-top), calc(var(--usable-height, 100dvh) - 192px)); }
+    & .play-opp::before, & .play-opp::after, & > .play-wordmark { display: none; }
+
+    /* Layers without a size of their own: only their parts catch the finger. */
+    & > :is(.play-opp, .play-own, .play-turn, .play-reader) { -webkit-user-select: none; user-select: none; }
+    & > :is(.play-opp, .play-own, .play-turn) { position: absolute; inset: 0; width: auto; height: auto; max-height: none; margin: 0; padding: 0; display: block; overflow: visible; clip-path: none; translate: none; transform: none; pointer-events: none; }
+    & > .play-opp { z-index: 2; } & > .play-own { z-index: 3; } & > .play-turn { z-index: 6; }
+
+    /* THE RIVAL */
+    & > .play-opp > .play-menu-button { position: absolute; left: var(--t-menu-x); top: var(--t-menu-y); margin: 0; pointer-events: auto; }
+    & > .play-opp > .play-opponent-group { position: static; display: block; }
+    & .play-opponent-group > .play-seat-ring { display: none; }
+    & .play-opponent-group > strong { position: absolute; left: var(--t-name-x); top: var(--t-name-y); width: var(--t-name-w); height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 1px; pointer-events: none; }
+    & .play-opponent-group > strong > .play-opponent-name { width: auto; max-width: 100%; overflow: clip; overflow-clip-margin: 4px; text-overflow: ellipsis; white-space: nowrap; font-size: min(1.5rem, 24px); line-height: 1.1; } /* a box of fixed size: its words grow only as far as they fit */
+    &[data-form=compact] .play-opponent-group > strong > .play-opponent-name { font-size: min(1.1rem, 18px); }
+    &[data-form=compact] .play-opponent-group:has(> .play-power) > strong { left: calc(var(--t-name-x) + 48px); width: calc(var(--t-name-w) - 48px); }
+    @media (max-width: 370px) { &[data-form=compact] .play-opponent-group:has(> .play-power) > strong > .play-opponent-name { font-size: min(1rem, 16px); } }
+    @media (max-width: 575px) { &[data-form=tall] .play-opponent-group > strong > .play-opponent-name { font-size: min(1.2rem, 20px); } }
+    /* Name, power, cards and crown stand free of each other on a phone. */
+    @media (max-width: 420px) { & .play-opponent-group .play-power-copy small { font-size: min(.95rem, 15px); } &[data-form=tall] .play-opponent-group:has(> .play-power) > strong > .play-opponent-name { font-size: min(1.125rem, 18px); } }
+    & .play-opponent-group > strong > .opponent-clock { margin: 0; }
+    & .play-opponent-group:has(> .play-power) > strong { left: calc(var(--t-name-x) + 52px); width: calc(var(--t-name-w) - 52px); justify-content: start; & > .opponent-clock { display: none; } }
+    & .play-opponent-group > .play-power { position: absolute; left: var(--t-name-x); top: var(--t-name-y); width: auto; height: 44px; min-height: 0; margin: 0; padding: 0; gap: 8px; display: flex; align-items: end; align-self: start; pointer-events: auto; overflow: visible; }
+    & .play-opponent-group > .play-power .play-power-coin { width: 44px; height: 44px; display: grid; flex: none; margin: 0; }
+    & .play-power-notches { display: none; } /* the words count the uses */
+    & .play-opponent-group > .play-rival-cards { position: absolute; left: var(--t-cards-x); top: var(--t-cards-y); margin: 0; pointer-events: auto; }
+    & .play-power-copy { width: auto; display: flex; align-items: baseline; gap: 6px; text-align: left; & [data-button-label] { font-size: min(1rem, 18px); line-height: 1.2; white-space: nowrap; } & small { font-size: min(.95rem, 17px); line-height: 1.2; white-space: nowrap; margin: 0; } }
+    & .rival-seat { --size: var(--t-face-w); left: calc(var(--t-face-x) - var(--size) * .64); top: calc(var(--t-face-y) - var(--size) * .3); bottom: auto; right: auto; translate: none; --cut: calc(var(--t-face-w) - var(--t-face-h)); }
+    &[data-form=tall] .rival-bust, &[data-form=wide] .rival-bust { mask: none; }
+    & .play-seat-ring { border-image: none; background: none; &::before, &::after { content: none; } }
+    & .play-power-coin::after { content: none; }
+    /* The way past the short battle: beside Menu, on a phone and a laptop beside the book, on a small phone before his face. */
+    & > .play-opp > .battle-skip { position: absolute; margin: 0; pointer-events: auto; right: calc(100% - var(--t-guide-x) + 8px); top: var(--t-guide-y); }
+    @media (min-width: 576px) { &[data-layout=portrait] > .play-opp > .battle-skip { right: auto; left: calc(var(--t-menu-x) + 52px); top: var(--t-menu-y); } }
+    &[data-form=compact] > .play-opp > .battle-skip { right: calc(100% - var(--t-face-x) - 6px); top: var(--t-menu-y); }
+
+    /* YOU */
+    & > .play-own > :is(.play-seat-ring, .play-player-name) { display: none; }
+    & > .play-own > .own-bust { position: absolute; z-index: -1; left: var(--t-bust-x); top: var(--t-bust-y); width: var(--t-bust-w); height: var(--t-bust-h); object-fit: contain; object-position: 50% 100%; pointer-events: none; }
+    & > .play-own > .play-power {
+      position: absolute; left: var(--t-power-x); top: var(--t-power-y); width: var(--t-power-w); height: var(--t-power-h); min-width: 0; min-height: 0; max-width: none; margin: 0; padding: 0;
+      display: flex; flex-direction: row; align-items: center; gap: 8px; pointer-events: auto; overflow: visible;
+      & :is(.play-seat-ring, .play-power-coin) { flex: none; width: 44px; height: 44px; margin: 0; }
+      & .play-power-copy { flex-direction: column; gap: 0; & small { text-align: left; } }
+    }
+    &[data-form=compact] > .play-own > .play-power .play-power-copy { position: absolute; clip-path: inset(50%); }
+    & > .play-own > .play-book {
+      position: absolute; left: var(--t-guide-x); top: var(--t-guide-y); width: 44px; height: 44px; min-width: 0; padding: 0; margin: 0; display: grid; place-items: center; pointer-events: auto;
+      background: none; border: 0; border-radius: 50%; box-shadow: none; color: var(--cream); isolation: isolate; overflow: visible;
+      &::before { content: ''; position: absolute; z-index: -1; inset: 0; border: 0; border-image: none; background: var(--g-disc, url('./disc.webp') 50% / 100% 100% no-repeat); }
+      & .table-icon { width: 22px; height: 22px; margin: 0; } & [data-button-label] { position: absolute; clip-path: inset(50%); }
+    }
+    & > .play-own > .play-hand {
+      position: absolute; inset: auto; left: var(--t-hand-x); top: var(--t-hand-y); width: var(--t-hand-w); height: var(--t-hand-h); margin: 0; padding: 0; translate: none; opacity: 1; pointer-events: auto;
+      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, min(138px, (100% - 21px) / 4)); /* a used card leaves the others as they are */ justify-content: start; gap: 7px;
+      & > .play-card { --in: 0px; width: auto; max-width: none; height: 100%; max-height: none; margin: 0; align-self: stretch; font-size: 1rem; transform: none; transition: filter .25s; }
+      & > .play-card > img { height: min(72px, 100% - 31px); --pxk: 1; }
+      & > .play-card [data-button-label] { min-height: 24px; bottom: 2px; }
+      & > .play-card[aria-pressed=true] { transform: translateY(calc(var(--arm-progress, 1) * -6px)); }
+    }
+    /* While a move waits or the rival plays, the hand rests: no padlocks. */
+    &:is([data-tray=seal], [data-tray=wait]) .play-own .play-card[data-not-now=true]:not([data-spent=true]) { & .play-card-unavailable { display: none; } & > img { filter: brightness(.7) saturate(.6); opacity: 1; } }
+
+    /* Your clock hangs on the edge of your wood, over Guide; its words stand at its left. */
+    &:not([data-form=compact][data-layout=wide]) > .play-clock { left: calc(var(--t-guide-x) + 44px - var(--clock-w)); right: auto; top: calc(var(--t-top) + 5px - var(--clock-h) / 2); & > .play-clock-cap { left: auto; right: calc(100% + 7px); white-space: nowrap; } }
+    &[data-form=compact][data-layout=portrait] > .play-clock { top: calc(var(--t-top) - var(--clock-h)); }
+
+    /* A short notice stands on your wood for its two seconds, never on the pieces. */
+    & > .play-toast { left: calc(var(--t-log-x) + var(--t-log-w) / 2); top: var(--t-log-y); bottom: auto; max-width: var(--t-log-w); z-index: 10; }
+
+    /* THE ONE PLACE THAT SAYS WHAT TO DO: words, or Undo and End turn */
+    & > .play-reader:not([data-floating=true]) {
+      position: absolute; inset: auto; left: var(--t-wait-x); top: var(--t-wait-y); width: var(--t-wait-w); height: var(--t-wait-h); min-height: 0; max-height: none; margin: 0; padding: 0; translate: none; z-index: 5;
+      display: flex; flex-direction: column; justify-content: center; overflow: visible; text-align: center;
+      & .play-detail { overflow: visible; flex: none; max-height: 100%; }
+      & .play-narrator { justify-content: center; } & .play-narr-copy { flex: 1 1 auto; min-width: 0; text-align: center; &:has(> .play-goal) { container-type: normal; } }
+      & :is(.play-title, .play-headline) { font-size: min(1.4rem, 25px); line-height: 1.15; color: #ffe7a8; }
+      & .play-narr-copy > :is(p, div):not(.play-headline) { font-size: min(1.05rem, 19px); line-height: 1.15; }
+      & .play-narrator :is(.play-check, .play-notice) { color: #ffe7a8; background: none; padding: 0; margin-inline: auto; }
+      & .play-narr-copy:has(> :is(.learn-short, .play-notice)):has(> .play-headline) { display: block; text-align: left; & > * { text-align: left; margin-inline: 0; } } /* a rule reads from the left */
+    }
+    &[data-form=compact] > .play-reader:not([data-floating=true]) { & :is(.play-title, .play-headline) { font-size: min(1.2rem, 21px); line-height: 1.1; margin: 0; } & .play-narr-copy { gap: 0; } & .play-narr-copy > :is(p, div):not(.play-headline) { font-size: min(.95rem, 16px); margin: 0; } }
+    &[data-words=turn] > .play-reader:not([data-floating=true]) { top: var(--t-end-y); height: var(--t-end-h); }
+    &[data-words=end] > .play-reader:not([data-floating=true]) { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); & :is(.play-title, .play-headline) { font-size: min(1.15rem, 20px); } }
+    &[data-words=none] > .play-reader:not([data-floating=true]) { visibility: hidden; }
+    /* The first words of a match without cards take the wood until the first move, for the log is still empty. */
+    &[data-words=open] {
+      & > .play-reader:not([data-floating=true]) { left: calc(var(--t-log-x) + 6px); top: var(--t-log-y); width: calc(var(--t-wait-x) + var(--t-wait-w) - var(--t-log-x) - 12px); height: calc(var(--t-wait-y) + var(--t-wait-h) - var(--t-log-y)); }
+      & > .match-scroll { visibility: hidden; & * { visibility: hidden; } }
+    }
+    &[data-words=note] > .play-reader:not([data-floating=true]) {
+      z-index: 9; left: calc(var(--t-log-x) - 4px); top: var(--t-log-y); width: calc(var(--t-log-w) + 8px); height: auto; min-height: var(--t-shut); padding: 4px 12px; box-sizing: border-box; background: #33170e; outline: 2px solid #c98f50;
+    }
+    & > .play-turn > .play-turn-buttons { position: absolute; inset: 0; width: auto; height: auto; display: block; margin: 0; padding: 0; pointer-events: none; }
+    & > .play-turn > .play-turn-buttons > .kd-button {
+      position: absolute; margin: 0; min-width: 0; translate: none; pointer-events: auto; transition: none; flex-direction: row;
+      &[data-kind=main] { inset: auto; left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font-size: min(1.4rem, 28px); white-space: nowrap; padding-inline: 8px; & .play-wait-dots { display: none; } }
+      &.play-step-back { inset: auto; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); gap: 8px; & .play-turn-action-label { font-size: min(1.1rem, 19px); } }
+    }
+    &:not([data-tray=seal]) > .play-turn > .play-turn-buttons > :is(.play-step-back, [data-kind=main]:not(.play-next-game)), &[data-tray=seal][data-words=end] > .play-turn > .play-turn-buttons > [data-kind=main] { visibility: hidden; }
+    & > .play-turn > .play-turn-slip:not([hidden]) {
+      position: absolute; inset: 0; width: auto; height: auto; margin: 0; padding: 0; display: block; background: none; border: 0; box-shadow: none; pointer-events: none;
+      & .play-slip-copy { display: none; }
+      & .play-cancel-armed { position: absolute; inset: auto; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); margin: 0; pointer-events: auto; font-size: min(1.1rem, 19px); }
+    }
+
+    /* The open log lies over the hand, and in the past nothing on the table acts. */
+    &[data-scroll-open] > .play-own > .play-hand { visibility: hidden; }
+    &[data-looking] { & > .play-own > :is(.play-power, .play-hand) { filter: saturate(.35) brightness(.62); pointer-events: none; } & > .play-turn { visibility: hidden; & * { visibility: hidden; } } }
+
+    /* The blow that ends the match has the screen for itself. */
+    & > .play-opp > :is(.play-opponent-group, .rival-seat), & > .play-opp .foe-scroll, & > :is(.foe-scroll, .match-scroll) { transition: opacity .2s; }
+    &[data-finale=play] { & > .play-opp > :is(.play-opponent-group, .rival-seat), & > :is(.foe-scroll, .match-scroll), & > .play-own > .own-bust { opacity: 0; } }
+
+    /* The result and a choice take the whole wood. */
+    &:is([data-state=choice], [data-reading=result], [data-words=whole]) { & > .play-own > *, & > .play-turn * { visibility: hidden; } }
+    &[data-words=whole] { & > .match-scroll { visibility: hidden; } & > .play-reader * { justify-content: center; text-align: center; margin-inline: auto; } }
+    &:is([data-state=choice], [data-reading=result], [data-words=whole]) > .play-reader:not([data-floating=true]) { left: 8px; top: calc(var(--wood) + 14px); width: auto; right: 8px; bottom: 8px; height: auto; }
+    &[data-reading=result] > .play-reader:not([data-floating=true]) { top: calc(var(--wood) + 8px); overflow: hidden; & .play-detail { height: 100%; overflow: hidden; } }
+    @media (min-width: 576px) { &[data-layout=portrait] .play-result { width: 100%; max-width: 480px; margin-inline: auto; &[data-fit~=seal] .play-result-seal { display: none; } } }
+  }
+  .play-game[data-log][data-layout=wide] {
+    /* The result, a choice and a warning need more wood than a match without cards has: it grows upward. */
+    --wood: var(--t-top);
+    &[data-form=wide]:is([data-state=choice], [data-reading=result], [data-words=whole]) { --wood: min(var(--t-top), calc(var(--usable-height) - 304px)); & > .match-scroll { visibility: hidden; } }
+    &:is([data-state=choice], [data-reading=result], [data-words=whole]) > .play-reader:not([data-floating=true]) { left: var(--t-wait-x); top: calc(var(--wood) + 14px); right: auto; bottom: 24px; width: var(--t-wait-w); }
+    &::after { z-index: 1; inset: var(--wood) auto auto calc(var(--t-wait-x) - 24px); width: calc(var(--t-wait-w) + 48px); height: calc(var(--usable-height) - var(--wood) - 8px); }
+  }
+  .play-game[data-log][data-form=compact][data-layout=wide]::after { inset: 0 0 0 calc(var(--t-wait-x) - 14px); width: auto; height: auto; }
+} }

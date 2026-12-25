@@ -97,10 +97,12 @@ export function createGameHelp({ board, effects }: { board: HTMLElement; player?
       const side = wide && Math.max(right, left) >= 220;
       const useRight = right >= left;
       const room = useRight ? right : left;
-      const bottomRoom = Math.max(0, innerHeight - b.bottom - 10);
+      // A match has its wood below the board (layout.ts): a sheet covers exactly that, and the choice of a new piece as much more as its four buttons need.
+      const table = wide ? null : board.closest<HTMLElement>('[data-log]'), wood = table && innerHeight - table.getBoundingClientRect().y - parseFloat(table.style.getPropertyValue('--t-top'));
+      const bottomRoom = Math.max(promotion && table ? 224 : 0, wood || innerHeight - b.bottom - 10);
       const contracted = !side && bottomRoom < 80 && b.top - edge > bottomRoom;
       const sideWidth = promotion ? Math.min(420, room - 40) : Math.min(380, room - edge * 2);
-      const width = side ? sideWidth : Math.min(680, innerWidth);
+      const width = side ? sideWidth : Math.min(table ? 900 : 680, innerWidth);
       const height = side ? innerHeight - edge * 2
         : contracted ? Math.max(0, b.top - edge) : bottomRoom;
       const sideInset = promotion ? (useRight ? room - width - edge : edge) : (room - width) / 2;

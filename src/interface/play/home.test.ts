@@ -2,8 +2,6 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { afterEach, expect, it, vi } from 'vitest';
 import { introDone, playDetail, resumeLabel } from './home';
-import { meetPiece, ruleTop } from './title/gate';
-import { A, G, L, M, O, P, S } from '../../rules/engine';
 import { text } from './texts';
 import { storedTrail } from '../learn/trail';
 import { openState, recordSolve } from '../../puzzles/daily';
@@ -35,21 +33,6 @@ it.each([true, false])('keeps the opening pose while the sky is ready but the ki
     for (const side of ['ivory', 'onyx']) expect(masks.get('--' + side + '-mask')).toContain('data:image/svg+xml');
     expect(reveal).toHaveBeenCalledWith('data-sky', '');
   } finally { vi.unstubAllGlobals(); }
-});
-
-it('introduces a piece from this game and prefers one that can act on turn one', () => {
-  expect(meetPiece([A, O, S])?.type).toBe(O);
-  expect(meetPiece([G, M, A])?.type).toBe(M);
-  expect(meetPiece([L, A])?.type).toBe(L);
-  for (const type of [O, M, L, A, S, G]) expect(meetPiece([type])).toMatchObject({ type, rule: expect.any(String) });
-  expect(meetPiece([])).toBeUndefined();
-  expect(meetPiece([P])).toBeUndefined();
-});
-
-it('keeps the welcome rule clear of the goal, all portraits and the turn buttons', () => {
-  expect(ruleTop(18, 344, 418, 509, 586)).toBe(380);
-  expect(ruleTop(18, 400, 424, 468, 516)).toBe(483);
-  expect(ruleTop(32, 400, 424, 502, 516)).toBeUndefined();
 });
 
 it('names the bot and shows the chosen powers and clock under Play, including the increment', () => {

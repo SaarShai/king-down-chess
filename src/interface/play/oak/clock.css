@@ -35,8 +35,6 @@
   --clock-h: 25px; left: calc(var(--board-x) + var(--board) / 2 - var(--clock-w) / 2); top: auto; bottom: max(3px, env(safe-area-inset-bottom));
 }
 /* The moves on the beam start after the clock. */
-.play-game[data-clock] > .play-beam > .beam-track.beam-track.beam-track { left: calc(5.25rem + 24px); }
-.play-game[data-clock][data-form=compact] > .play-beam > .beam-track.beam-track.beam-track { left: calc(4.75rem + 14px); }
 .play-game > .play-clock.play-clock:is([data-over=true]), .play-game[data-reading=result] > .play-clock { visibility: hidden; }
 @media (forced-colors: active) {
   .play-game > .play-clock { background: Canvas; border: 1px solid CanvasText; }

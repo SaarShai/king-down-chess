@@ -773,7 +773,7 @@ try {
     assert.match(await labelOf(page, 'g2'), /Archer/i, 'the Bot replies with its longest defence: the Archer to g2');
     assert.equal(await flipped(page), true, 'the board stays turned after the Bot reply');
     await noFaults(page, 'the Crown after the Bot reply at 390');
-    // The tray shows no log. The Menu keeps it, and the stud of the match beam stands clear of Death Touch and the Guide.
+    // A puzzle shows no log on the table. The Menu keeps it.
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await page.getByRole('button', { name: 'Move history', exact: true }).click();
     const log = page.locator('.history-dialog[open]');
@@ -781,11 +781,6 @@ try {
     assert.match(await log.innerText(), /Spirit King\s+[^\n]*Archer/, 'the log names the king who replied');
     await page.keyboard.press('Escape');
     await log.waitFor({ state: 'detached' });
-    const stud = await page.locator('.play-beam .beam-stud').boundingBox();
-    for (const name of ['.play-own .play-power', '.play-turn .play-book']) {
-      const disc = await page.locator(name).boundingBox();
-      assert.ok(stud && disc && (stud.y + stud.height <= disc.y + 1 || stud.x >= disc.x + disc.width), `the stud clears ${name}`);
-    }
     await shot(page, 'review-05-daily-multiturn-crown-390.png');
     await play(page, ['g4', 'h3', 'end', { now: 'Checkmate in 1' }]);
     assert.match(await labelOf(page, 'h2'), /Archer/i, 'the Archer blocks on h2');

@@ -47,7 +47,7 @@ export function pointRule(host: HTMLElement, grid: HTMLElement, describe: (targe
     else timer = setTimeout(show, 145);
   };
   const control = (el: EventTarget | null) => el instanceof Element
-    ? el.closest<HTMLButtonElement>('.play-card, .play-power, .piece-finder button') : null;
+    ? el.closest<HTMLButtonElement>('.play-card, .play-power') : null;
   host.addEventListener('pointerover', event => {
     if (event.pointerType === 'touch' || event.buttons || host.dataset.form !== 'wide') return;
     if (event.target instanceof SVGPolygonElement && event.target.dataset.nameSquare) {
