@@ -140,7 +140,7 @@
     &:is([data-state=choice], [data-reading=result], [data-words=whole]) { & > .play-own > *, & > .play-turn * { visibility: hidden; } }
     &[data-words=whole] { & > .match-scroll { visibility: hidden; } & > .play-reader * { justify-content: center; text-align: center; margin-inline: auto; } }
     &:is([data-state=choice], [data-reading=result], [data-words=whole]) > .play-reader:not([data-floating=true]) { left: 8px; top: calc(var(--wood) + 14px); width: auto; right: 8px; bottom: 8px; height: auto; }
-    &[data-reading=result] > .play-reader:not([data-floating=true]) { top: calc(var(--wood) + 8px); overflow: hidden; & .play-detail { height: 100%; overflow: hidden; } }
+    &[data-reading=result] > .play-reader:not([data-floating=true]) { top: calc(var(--wood) + 8px); overflow: hidden; & .play-detail { height: 100%; overflow: hidden; } & .play-result[data-crowned] { padding-bottom: 0; } }
     @media (min-width: 576px) { &[data-layout=portrait] .play-result { width: 100%; max-width: 480px; margin-inline: auto; &[data-fit~=seal] .play-result-seal { display: none; }
       /* The crest of Paper is higher than the plate of Pixel: with the buttons below it, the last row fell off the page. On this broad wood they stand beside it. */
       &[data-crowned] { max-width: 702px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: end; align-content: center; gap: 16px; } } }

@@ -66,10 +66,9 @@ try {
         return result && getComputedStyle(result).opacity === '1';
       }, null, { timeout: 5000 });
       await page.evaluate(() => document.fonts.ready);
-      // Paper keeps its painted crest. In Pixel the king who won and the king who fell stand over the title; a small phone gives their place to the words.
-      const small = look !== 'paper' && await page.locator('.play-game').getAttribute('data-form') === 'compact', emblem = card.locator('.kd-paper-diorama');
+      // Paper keeps its painted crest. In Pixel the crown of the beaten king stands on the plate, or the two kings where there is room; a small phone gives the place to the words.
+      const small = look !== 'paper' && await page.locator('.play-game').getAttribute('data-form') === 'compact';
       if (look === 'paper') await card.locator('h3.crown-crest > img:not(.crown-victor)').evaluate(image => image.decode());
-      else if (!small) for (const king of ['win', 'lose']) await emblem.locator('.kd-paper-diorama-' + king).evaluate(image => image.decode());
       const share = button(card, 'Share');
       await share.waitFor();
       assert.equal(await page.locator('.crown-ending').count(), 0, 'reduced motion skips the cinematic');
@@ -80,7 +79,8 @@ try {
         const box = node => node.getBoundingClientRect().toJSON();
         const emblems = [...card.querySelectorAll('.play-result-seal, .kd-paper-diorama, h3.crown-crest > img:not(.crown-victor)')].filter(n => n.checkVisibility());
         const content = card.querySelectorAll('h3, .play-result-cause, .rival-score, .crown-print, .play-result-actions button');
-        return { card: box(card), reader: box(card.closest('.play-reader')), emblems: emblems.length,
+        const crown = !card.querySelector('h3.crown-crest') && !['none', 'normal'].includes(getComputedStyle(card.querySelector('h3'), '::after').content);
+        return { card: box(card), reader: box(card.closest('.play-reader')), emblems: emblems.length + crown,
           parts: [...emblems, ...content].map(node => ({ label: node.textContent.trim() || 'emblem', visible: node.checkVisibility(), box: box(node) })) };
       });
       const inside = (box, edge) => box.top >= edge.top - 1 && box.bottom <= edge.bottom + 1 && box.left >= edge.left - 1 && box.right <= edge.right + 1;
@@ -92,14 +92,14 @@ try {
       check(layout.emblems === (small ? 0 : 1), `${width}×${height}: ${small ? 'no emblem takes room from the words' : 'exactly one emblem'}`);
       // In Paper's short portrait layout the cause shares a line with the totals.
       if (look !== 'paper' || width > height || height > 635) {
-        const drift = await card.evaluate((card, plain) => {
+        const drift = await card.evaluate(card => {
           const middle = selector => {
             const box = card.querySelector(selector).getBoundingClientRect();
             return box.left + box.width / 2;
           };
-          return Math.max(...['.play-result-cause', ...plain ? [] : ['.kd-paper-diorama']].map(s => Math.abs(middle(s) - middle('h3'))));
-        }, small || look === 'paper');
-        check(drift < 1, `${width}×${height}: the two kings, the title and the reason share one middle`);
+          return Math.abs(middle('.play-result-cause') - middle('h3'));
+        });
+        check(drift < 1, `${width}×${height}: the title and the reason share one middle`);
       }
       for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
       const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
@@ -156,7 +156,7 @@ try {
       if (width === 375 && height === 553) check(panel.width >= width - 24, 'the short phone uses its width below the board');
       if (width === 667 && height === 375) {
         const board = await page.locator('.play-grid').boundingBox();
-        check(board.width >= 359 && panel.x >= board.x + board.width && panel.width >= 270,
+        check(board.width >= 359 && panel.x >= board.x + board.width && panel.width >= 250, // the wood beside the board is 254 px wide
           'the landscape result uses the space beside the full board');
       }
       await insideViewport(page, controls);
