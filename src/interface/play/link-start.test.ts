@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { parseSync, transformSync } from 'rolldown/utils';
 import { expect, it, vi } from 'vitest';
-import { battleAt, battleDraft, BATTLE_LEVEL } from './first/battle';
+import { battleAt, battleDraft, BATTLE_LEVEL, FIRST_BATTLE } from './first/battle';
 import { startOf } from './new-game';
 
 // A ?try link opens its puzzle by itself behind a Home that takes taps. The page's real functions run here, with the
 // puzzle code, the board code and the pictures held until the test lets them in. Any other name takes any call.
 const file = new URL('./main.ts', import.meta.url), source = readFileSync(file, 'utf8');
-const names = ['start', 'openTry', 'resumeGame', 'endOpening', 'playPuzzle', 'playGauntlet', 'leaveGauntlet', 'endEntry', 'retainedBoard'];
+const names = ['start', 'openTry', 'resumeGame', 'endOpening', 'playPuzzle', 'playGauntlet', 'leaveGauntlet', 'endEntry', 'retainedBoard', 'startBattle'];
 const functions = parseSync(file.pathname, source).program.body
   .filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end));
 const homeTap = source.match(/play\.element\.addEventListener\('click', (event => \{[\s\S]+?\n {4}\}), true\)/)![1];
@@ -47,7 +47,7 @@ function page() {
     has: (own, key) => typeof key === 'string' && (key in own || !(key in globalThis)),
     get: (own, key) => key === Symbol.unscopables ? undefined : key in own ? own[key as string] : soft,
   });
-  const real = new Function('page', `with (page) { ${code}; return { start, openTry, resumeGame, playPuzzle, homeTap }; }`)(scope);
+  const real = new Function('page', `with (page) { ${code}; return { start, startBattle, openTry, resumeGame, playPuzzle, homeTap }; }`)(scope);
   const button = node({ matches: () => false }), press = { target: { closest: () => button } };
   const settings = { target: { closest: () => node({ matches: (names: string) => names === 'sheets' }) } };
   const taps = {
@@ -173,4 +173,14 @@ it('opens a battle at its own level and side, and leaves the choices of the next
   expect({ level: p.at.level, gameLevel: p.at.gameLevel, side: p.at.sideChoice, setup: p.at.setup, options: p.at.options, player: p.at.player, battle: p.at.screen.dataset.battle })
     .toEqual({ level: 'expert', gameLevel: BATTLE_LEVEL, side: 'dark', setup: 'cards', options: own, player: 0, battle: battleDraft({}) && battleAt(p.at.game)!.id });
   expect(stored).toEqual([]);
+});
+
+it('remembers the battle when it opens, not at a press whose board code did not load', async () => {
+  const p = page(), load = p.at.loadBoardCode, faults: string[] = [];
+  Object.assign(p.at, { battleAt, startOf, BATTLE_LEVEL, FIRST_BATTLE, battleDraft, accepted: () => ({}), beforeTry: null, fought: false, homeLoadFault: () => faults.push('note'), loadBoardCode: () => Promise.reject(new Error('line')) });
+  p.real.startBattle(p.button); await settle();
+  expect({ fought: p.at.fought, home: !!p.on.home, faults }).toEqual({ fought: false, home: true, faults: ['note'] });
+  p.at.loadBoardCode = load;
+  p.real.startBattle(p.button); p.boardCode.open(); await settle(); p.pictures.open(); await settle();
+  expect({ fought: p.at.fought, home: !!p.on.home, battle: p.at.screen.dataset.battle }).toEqual({ fought: true, home: false, battle: FIRST_BATTLE.id });
 });

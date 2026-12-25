@@ -598,6 +598,23 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     }
   });
 
+  it('a king who gave up his crown kneels through each redraw of the position, and stands again when he plays on', () => {
+    const plain = new GameRules(), start = plain.startPosition('RNBQKBNR'), down = new Set<unknown>();
+    // The Pixel figures: they keep a pose until `cancel`, as PixelFigures does. Nothing else of them matters here.
+    const rest: any = new Proxy(() => rest, { get: (_, key) => key === 'then' ? undefined : key === Symbol.toPrimitive ? () => 0 : rest });
+    const own: any = { make: (settings: ConstructorParameters<typeof AnimatedPaperPiece>[0]) => new AnimatedPaperPiece(settings), still: () => undefined, fallen: (piece: unknown) => down.add(piece), cancel: () => down.clear() };
+    const { board } = mount(vi.fn(), { figures: () => new Proxy(own, { get: (_, key) => own[key] ?? rest }) } as never);
+    board.setPosition(start, plain);
+    board.crown!(60, 'yield', true);
+    expect(down.size).toBe(1);
+    board.setPosition(start, plain);
+    expect(down.size).toBe(1);
+    board.crown!(60, 'rise');
+    board.setPosition(start, plain);
+    expect(down.size).toBe(0);
+    board.dispose();
+  });
+
   it('a capture: the held frame, the hit sound and the victim death start in one scene tick, on the contact beat', async () => {
     const { defeatModeOf } = await import('./PaperDefeat');
     const { pieceNameOf } = await import('./PaperCombat');

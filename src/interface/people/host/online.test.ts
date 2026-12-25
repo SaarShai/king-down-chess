@@ -368,6 +368,23 @@ it.each(['pieces','powers','cards','both'] as const)('both players ready and pla
   } finally { await service.close(); }
 });
 
+it.each(['black', 'white'] as const)('Home tells the player who holds up a powers game to open it: a %s host who left', async colour => {
+  const service = fixtureService();
+  try {
+    for (const name of ['alice', 'bob']) await service.handle(name, { handle: name });
+    const made = await service.create('alice', { kind: 'friend', colour, options: onlineOptions('powers') }), link = await service.invite('alice', made.game_id), server = fakeServer(service);
+    const bob = peopleController({ userId: 'bob', storage: memoryStorage(), server: peopleServer(onlineClient({ token: async () => 'bob', fetch: server.fetch, wait: async () => {} })) });
+    const status = async (name: string) => personGame(await service.view(name, made.game_id)).status;
+    await bob.join({ token: link.token }); await bob.ready();
+    expect([await status('alice'), await status('bob')]).toEqual(['Open to start', 'Getting the game ready']);
+    if (colour === 'black') return;
+    // White is ready now, and Black has gone.
+    const alice = peopleController({ userId: 'alice', storage: memoryStorage(), server: peopleServer(onlineClient({ token: async () => 'alice', fetch: server.fetch, wait: async () => {} })) });
+    await alice.open(made.game_id); expect(await alice.ready()).toBe(true);
+    expect([await status('alice'), await status('bob')]).toEqual(['Getting the game ready', 'Open to start']);
+  } finally { await service.close(); }
+});
+
 it('person rules name the opponent and Send, while the shared bot copy stays intact', () => { const line="Bot: Mercy protects 4 pieces. Select End turn. Bot's turn ends. Your robot waits."; expect(personWords(line)).toBe("Opponent: Mercy protects 4 pieces. Select Send. Opponent's turn ends. Your robot waits."); expect(line).toContain('Bot:'); expect(personWords("The Bot's turn ends.")).toBe("The opponent's turn ends."); });
 
 it('a canceled game without a board has no result, rather than a draw', async () => {
@@ -414,6 +431,46 @@ it('a refused provider return never opens an older cached account', async () => 
   const { onlineHost }=await import('./index');
   const host=onlineHost({auth,storage,fetch:send,rules:()=> 'pieces',setRules(){},changed(){},open(){},home(){},toast(){}});
   expect(await host.init()).toEqual({status:'retry'}); expect(host.signedIn).toBe(false); expect(auth).not.toHaveBeenCalled(); expect(send).not.toHaveBeenCalled();
+});
+
+describe('the account does not load after a correct email code', () => {
+  const page = async (fault: () => Response) => {
+    vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState() {} });
+    vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', { onLine: true }); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const signedIn = { current: null as { userId: string; accessToken: string } | null }, changed = vi.fn();
+    // The service takes a code one time only.
+    const verifyEmailCode = vi.fn().mockRejectedValue(Object.assign(new Error('Token has expired or is invalid'), { status: 403 }))
+      .mockImplementationOnce(async () => signedIn.current = { userId: 'alice', accessToken: 'alice-session' });
+    let faults = 1;
+    const send = async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path.endsWith('/api/me/settings') && faults-- > 0) return fault();
+      return Response.json(path.includes('/games') ? { games: [], invitations: [] } : path.includes('/record') ? { history: [] } : { me: { handle: 'alice', icon: null } });
+    };
+    const { onlineHost } = await import('./index');
+    const host = onlineHost({ auth: async () => ({ onSession: () => () => {}, readSession: async () => signedIn.current, verifyEmailCode }) as never, storage: memoryStorage(), fetch: send,
+      rules: () => 'pieces', setRules() {}, changed, open() {}, home() {}, toast() {} });
+    return { host, verifyEmailCode, changed, signedIn };
+  };
+  const down = () => Response.json({ code: 'UNAVAILABLE', message: '' }, { status: 503 });
+
+  it.each([['answers 503', down], ['is lost', () => { throw new TypeError('Failed to fetch'); }]])('the reply %s: the page stays signed out, and the next Continue signs in with the same code', async (_name, fault) => {
+    const { host, verifyEmailCode, changed } = await page(fault);
+    await expect(host.host.verifyCode('alice@example.test', '123456')).rejects.toThrow();
+    // Signed out in full: a session with no name would open the name sheet and replace the name of this player.
+    expect(host.signedIn).toBe(false); expect(host.host.me()).toBeNull(); expect(changed).toHaveBeenCalled();
+    await host.host.verifyCode('alice@example.test', '123456');
+    expect(verifyEmailCode).toHaveBeenCalledTimes(1);
+    expect(host.signedIn).toBe(true); expect(host.host.me()).toEqual({ handle: 'alice', icon: null });
+  });
+
+  it.each([['another code', '654321', 'alice-session'], ['another account in this browser', '123456', 'bob-session']])('%s goes to the sign-in service again', async (_name, code, accessToken) => {
+    const { host, verifyEmailCode, signedIn } = await page(down);
+    await expect(host.host.verifyCode('alice@example.test', '123456')).rejects.toThrow();
+    signedIn.current = { userId: accessToken.split('-')[0], accessToken };
+    await expect(host.host.verifyCode('alice@example.test', code)).rejects.toMatchObject({ status: 403 });
+    expect(verifyEmailCode).toHaveBeenCalledTimes(2); expect(host.signedIn).toBe(false);
+  });
 });
 
 it('propagates social avatars to home rows while hiding email and deleted photos, and connects named invites on onlineHost', async () => {

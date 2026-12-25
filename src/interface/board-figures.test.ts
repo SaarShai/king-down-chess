@@ -36,6 +36,24 @@ it('plays on the flat Pixel board when the line holds the code of the Painted bo
   } finally { vi.useRealTimers(); vi.doMock('./painted-board', () => ({ mountPaintedBoard: engines.painted })); vi.resetModules(); }
 });
 
+// On a first visit the offline install is not there yet, so the line can hold the code of both boards.
+it('gives the page an error when the line holds the code of the flat Pixel board too, and draws nothing when it comes late', async () => {
+  vi.useFakeTimers(); let bring!: (code: object) => void; const held = new Promise<object>(done => { bring = done; });
+  vi.doMock('./painted-board', () => new Promise(() => {})); vi.doMock('../render/pixel/PixelBoard', () => held); vi.resetModules();
+  try {
+    const { mountBoard } = await import('./board-api'), board = mountBoard(host(), undefined, { engine: 'painted' });
+    let end = 'waits'; board.ready().then(() => { end = 'stands'; }, () => { end = 'error'; });
+    await vi.advanceTimersByTimeAsync(15_900); expect(end).toBe('waits');
+    await vi.advanceTimersByTimeAsync(200); expect(end).toBe('error');
+    vi.useRealTimers(); bring({ mountPixelBoard: engines.flat }); await import('../render/pixel/PixelBoard'); await new Promise(done => setTimeout(done));
+    expect(engines.flat).not.toHaveBeenCalled(); expect(end).toBe('error');
+    board.dispose();
+  } finally {
+    vi.useRealTimers(); vi.doMock('./painted-board', () => ({ mountPaintedBoard: engines.painted }));
+    vi.doMock('../render/pixel/PixelBoard', () => ({ mountPixelBoard: engines.flat })); vi.resetModules();
+  }
+});
+
 it('starts Pixel directly on its flat board when the browser has no WebGL2 API', async () => {
   vi.stubGlobal('WebGL2RenderingContext', undefined);
   const flat = renderer(), node = host();
@@ -48,6 +66,19 @@ it('starts Pixel directly on its flat board when the browser has no WebGL2 API',
   expect(engines.painted).not.toHaveBeenCalled();
   expect(flat.setPosition).toHaveBeenCalledOnce();
   expect(node.nextElementSibling?.removeAttribute).toHaveBeenCalledWith('data-projected');
+  board.dispose();
+});
+
+// The stone board puts its canvas in the page before it asks for a WebGL context. The flat board under that canvas stood
+// about three squares too low.
+it('clears what a stone board that could not start left behind before the flat Pixel board takes its place', async () => {
+  vi.stubGlobal('WebGL2RenderingContext', class {});
+  const left: string[] = [], seen: string[][] = [], node = Object.assign(host(), { replaceChildren() { left.length = 0; } });
+  engines.stone.mockImplementationOnce(() => { left.push('canvas'); throw new Error('no context'); });
+  engines.flat.mockImplementationOnce(() => { seen.push([...left]); return renderer(); });
+  const board = mountBoard(node, undefined, { engine: 'pixel' });
+  await board.ready();
+  expect(engines.stone).toHaveBeenCalledOnce(); expect(seen).toEqual([[]]);
   board.dispose();
 });
 

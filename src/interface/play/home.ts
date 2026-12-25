@@ -21,7 +21,7 @@ import { pieceArt } from './piece-art';
 import { PLAIN_KINGS } from '../../rules/rules';
 import { cardOrder, deadlineLine, gameOrder, type HomeInvite, type PersonGame } from '../people/host/games';
 
-export { storedDailyProgress } from '../daily-puzzles/home-progress';
+export { dailyOpened, storedDailyProgress } from '../daily-puzzles/home-progress';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;

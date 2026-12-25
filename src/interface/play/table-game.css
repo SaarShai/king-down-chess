@@ -801,14 +801,15 @@ body[data-page=game] #app { background: var(--night); }
 :root:not(#_) .play-game[data-layout][data-form] .play-turn-slip .play-slip-copy strong { font-size: clamp(14px, 12.4cqw, min(1rem, 19px)); }
 :root:not(#_) .play-game[data-layout][data-form] .play-turn-slip .play-slip-copy span { font-size: min(.95rem, 19px); }
 /* A card is armed and the reader shows something else: its name and the next step share the place beside Cancel. In a very
-   narrow place only the step stays; the reader already says which card is armed. */
+   narrow place only the step stays; the reader already says which card is armed. With no step (the span is empty) the name,
+   or "Free · You can still move", keeps the place. */
 :root:not(#_) .play-game[data-layout][data-form] .play-turn-slip:has(.play-cancel-armed) .play-slip-copy {
-  & strong:has(+ span) { font-size: clamp(14px, 12.4cqw, 16px); line-height: 1.05; }
+  & strong:has(+ span:not(:empty)) { font-size: clamp(14px, 12.4cqw, 16px); line-height: 1.05; }
   & span { font-size: min(.95rem, 15px); line-height: 1.05; }
 }
 @container (max-width: 100px) {
   :root:not(#_) .play-game[data-layout][data-form] .play-turn-slip:has(.play-cancel-armed) .play-slip-copy {
-    & strong:has(+ span) { position: absolute; clip-path: inset(50%); }
+    & strong:has(+ span:not(:empty)) { position: absolute; clip-path: inset(50%); }
     & span { font-size: 14px; }
   }
 }

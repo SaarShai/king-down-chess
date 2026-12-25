@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { FIRST_DEAL } from '../../first-deal';
-import { countGame, folded, loadProgress, newArmyIsNews, NO_PROGRESS, notePlayed, noteSetup, PROGRESS_KEY, readProgress, resultOffer, showNudge, type Progress } from './progress';
+import { countGame, countOffer, folded, loadProgress, metPowers, newArmyIsNews, NO_PROGRESS, notePlayed, noteSetup, offeredLevel, PROGRESS_KEY, readProgress, resultOffer, showNudge, type Progress } from './progress';
 
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }; };
 const source = (name: string) => readFileSync(`src/interface/play/${name}`, 'utf8');
@@ -113,6 +113,46 @@ it('the offer of cards stays for 10 finished games, also when king powers came a
   for (let game = 6; game <= 11; game++) { play(store, 'powers'); offers.push(offerAfter(store, 'powers')); }
   expect(offers).toEqual(['cards', 'cards', 'cards', 'cards', 'cards', undefined]);
 });
+/** A finished Bot game and the offer on its card. */
+function card(store: ReturnType<typeof memory>, won: boolean, setup: 'pieces' | 'powers' | 'both' = 'pieces', level: 'casual' | 'clever' | 'club' = 'casual') {
+  play(store, setup); countOffer(level, won, setup, store);
+  return offeredLevel(level, store) ?? resultOffer(loadProgress(store, ''), setup, !won, () => false, metPowers(store));
+}
+it('two wins in a row offer the next Bot level, in turns with king powers; three cards without a tap give it ten games of rest', () => {
+  const store = memory();
+  expect(card(store, true)).toBe('powers');
+  expect(card(store, true)).toBe('clever');
+  expect(offeredLevel('casual', store)).toBe('clever'); // Also after a reload.
+  expect([card(store, true), card(store, true), card(store, true), card(store, true)]).toEqual(['powers', 'clever', 'powers', 'clever']);
+  expect(Array.from({ length: 10 }, () => card(store, true)).filter(offer => offer === 'clever')).toEqual([]);
+  // King powers came back in these games, so the next level waits for its turn.
+  expect([card(store, true), card(store, true)]).toContain('clever');
+});
+it('a loss or a draw starts the count again, each level has its own count, and the strongest Bot has no next level', () => {
+  const store = memory();
+  expect([card(store, true), card(store, false), card(store, true), card(store, true)]).toEqual(['powers', 'powers', 'powers', 'clever']);
+  expect([card(store, true, 'pieces', 'clever'), card(store, true, 'pieces', 'clever')]).toEqual(['powers', 'club']);
+  expect(offeredLevel('casual', store)).toBeUndefined();
+  for (let game = 0; game < 4; game++) expect(card(store, true, 'both', 'club')).toBeUndefined();
+  const none = { getItem: () => { throw Error('blocked'); }, setItem: () => { throw Error('blocked'); } };
+  expect(() => countOffer('casual', true, 'pieces', none)).not.toThrow();
+  expect(offeredLevel('casual', none)).toBeUndefined();
+  store.setItem('kingdown.offers', '{"level":"casual","wins":"9","last":7}');
+  expect(offeredLevel('casual', store)).toBeUndefined();
+});
+it('the first card after a match with king powers offers cards, also for a player on a winning run', () => {
+  const store = memory();
+  for (let game = 1; game <= 3; game++) card(store, true);
+  expect([card(store, true, 'powers'), card(store, true, 'powers')]).toEqual(['cards', 'clever']);
+});
+it('"Try king powers" rests after five games and comes back; cards follow one match later, however late that is', () => {
+  const store = memory(), games = (count: number, setup: 'pieces' | 'powers' = 'pieces') => Array.from({ length: count }, () => card(store, false, setup));
+  expect(games(5)).toEqual(Array(5).fill('powers'));
+  expect(games(10)).toEqual(Array(10).fill(undefined));
+  expect(games(4)).toEqual(['powers', 'powers', 'powers', undefined]);
+  expect(games(4, 'powers')).toEqual(['cards', 'cards', 'cards', undefined]);
+  expect(games(10, 'powers').at(-1)).toBe('cards');
+});
 it('a finished game with cards against a friend ends the offer of cards', () => {
   const store = memory();
   countGame('both', store); play(store, 'powers');
@@ -207,6 +247,11 @@ it('the result card puts the offer beside Rematch; each game end counts once', (
   expect(main).toContain('if (matchIsNew) { newsTold(matchIsNew); matchIsNew = undefined; }');
   // Solo checkmate or draw, solo resignation, a live online end. A reload of a finished card does not count, nor a puzzle or Gauntlet battle.
   expect(main.match(/countGame\(gameType\(game\.rules\)\)/g)).toHaveLength(3);
+  // The next level goes with the progress of the finished game, never for the short battle, and one tap starts the match.
+  expect(main).toContain("if (!battleAt(game)) countOffer(gameLevel, end === 'win', gameType(game.rules));");
+  expect(main).toContain('quickDraft(changeDraft(next, { level: up, setup: gameType(game.rules) }))');
+  // A lost card never has it, also when a full device could not count the match.
+  expect(main).toContain('const up = !lost && normalBotMatch() ? offeredLevel(gameLevel) : undefined;');
   expect(source('reading-b.css')).toContain('.play-game .play-result .play-result-solo { grid-template-columns: repeat(2, minmax(0, 1fr));');
 });
 it('New Game starts the player as Light and reveals folded features on request', () => {

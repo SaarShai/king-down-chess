@@ -139,6 +139,8 @@ const STYLE_FILES = {
   'kingdown-keep-pixel': [ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp|wasm)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file))],
   'kingdown-keep-paper': [PAINTED_ART, PAINTED_CODE],
   'kingdown-keep-classic': [[...PAINTED_CODE, PAINTED_SKIN], PAINTED_ART],
+  // The code of the Daily and of Learn, for a player who has opened the Daily: each release gives it a new name.
+  'kingdown-keep-daily': [ALLOWLIST.filter(file => /^assets\/(?:controller|chronicle)-[\w-]+\.(?:js|css)$/.test(file))],
 };
 /** The painted art of Paper and Painted from an older cache of this site. An open tab of an older page does not ask for
  *  it, so a Paper player who goes offline right after an update keeps the stills. First every old copy is copied with no
