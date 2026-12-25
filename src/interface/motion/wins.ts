@@ -100,13 +100,13 @@ onDrama('matchEnd', ({ result }) => { if (result === 'win' && !second() && pixel
   if (!screen) return;
   now?.end(); const on = now = scene();
   plateSinks(screen, true, true);
-  const strip = screen.querySelector('.first-chain'), title = screen.querySelector<HTMLElement>('.play-opponent-name');
+  const strip = screen.querySelector('.first-chain'), goal = screen.querySelector<HTMLElement>('.task-goal');
+  if (goal?.textContent) hop(goal, goal, undefined, '#a8641c', getComputedStyle(goal).color); // on paper the light is dark
   if (strip) {
-    if (title?.textContent) hop(title, title, undefined, undefined, getComputedStyle(title).color);
     if (strip.matches('.first-flight')) shot(on, strip); else row(on, strip);
   } else {
-    const goal = document.querySelector<HTMLElement>('.kd-daily-hud .kd-gauntlet-seal[data-fresh]') ?? document.querySelector<HTMLElement>('.kd-learn-hud .kd-learn-trail > [data-fresh]');
-    if (goal) seal(on, screen, goal);
+    const step = document.querySelector<HTMLElement>('.kd-daily-hud .kd-gauntlet-seal[data-fresh]') ?? document.querySelector<HTMLElement>('.kd-learn-hud .kd-learn-trail > [data-fresh]');
+    if (step) seal(on, screen, step);
   }
   const next = screen.querySelector<HTMLElement>('.first-actions > .table-primary, .kd-daily-next-puzzle');
   if (next) comesUp(next, [{ y: 90 }, ...LOCK], (strip ? 14 : 10) * STEP);

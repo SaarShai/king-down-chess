@@ -2,6 +2,7 @@ import type { Game } from '../../game';
 import type { Board, Move, Position } from '../board-api';
 import type { ReplayStep } from '../play/replay';
 import { onDrama } from '../play/drama';
+import { knock } from '../motion/play';
 import { reducedMotion } from '../play/fx';
 import { targetOf } from '../play/turn';
 import { trapLabel, trapScene } from '../play/first/trap';
@@ -45,6 +46,7 @@ export function hold({ screen }: Pick<TrapBoard, 'screen'>, why: string) {
   label.classList.remove('play-toast');
   (screen.querySelector('.task-words') ?? screen.querySelector('.play-reader')!).append(label);
   screen.dataset.trap = 'retry';
+  knock(screen.querySelector('.task-paper'));
   const clear = () => {
     if (scope.signal.aborted) return;
     scope.abort(); leave(); label.remove(); delete screen.dataset.trap;

@@ -3,7 +3,7 @@
  * in between. Paper gets one smooth curve. Both are Web Animations, so the browser runs them off the page's own work,
  * every frame can be drawn alone, and the state of the page is never held back: the end is there from the first frame.
  */
-import { CURVE, POSE, TIMES, type Motion } from './times';
+import { CURVE, POSE, STEP, TIMES, type Motion } from './times';
 
 /** The marks on the page: look, motion speed. A page without a document (a unit test) has none. */
 const marks = (): DOMStringMap => globalThis.document?.documentElement?.dataset ?? {};
@@ -92,6 +92,14 @@ export function glide(target: Element, name: Motion, frames: Keyframe[], options
   if (still()) { options.done?.(); return; }
   const { paper, curve } = TIMES[name];
   return run(target, frames, { duration: paper * (fast() ? .5 : 1), delay: options.delay, easing: CURVE[curve], fill: options.delay ? 'backwards' : 'none' }, options);
+}
+
+/** A wrong move: the paper with the reason takes one knock. */
+export function knock(paper: Element | null): void { if (paper && pixel() && !second()) poses(paper, [{ y: 2 }, { y: 2 }, { x: -1, y: -1 }, { x: 1 }], { beat: STEP }); }
+/** The panel of a question comes up under the picture, and goes down again when it has its answer. */
+export function asks(panel: Element, comes: boolean): void {
+  if (!pixel() || second()) return;
+  held(panel, (comes ? [30, 14, 4, -2, -2, 1] : [-2, 8, 26, 56]).map(y => ({ opacity: 1, translate: `0 ${y * unit()}px` })), { beat: STEP });
 }
 
 /** End the motion of one part, or of every part, at its last state. */

@@ -5,6 +5,6 @@
 .motion-seal[data-retry] { background-image: url('../pixel/daily/seal-mid-retry.webp'); }
 .motion-crown-tiny { background: url('../pixel/parts/crown-tiny.webp') 0 0 / 100% 100% no-repeat; }
 .motion-trail { z-index: 103; }
-/* A title outside the match table that jumps word by word (turn.ts, hop). */
-:root[data-gui=pixel] .play-opp .motion-words { position: absolute; margin: 0; pointer-events: none; }
-:root[data-gui=pixel] .play-opp .motion-words i { display: inline-block; font-style: normal; white-space: pre; }
+/* The goal on the paper of a puzzle jumps word by word (turn.ts, hop). */
+:root[data-gui=pixel] .task-words > .motion-words { position: absolute; margin: 0; pointer-events: none; }
+:root[data-gui=pixel] .task-words > .motion-words i { display: inline-block; font-style: normal; white-space: pre; }

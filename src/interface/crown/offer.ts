@@ -1,5 +1,6 @@
 import { PLAIN_KINGS, type Color, type KingName } from '../../rules/engine';
 import type { Pace } from '../board-api';
+import { asks } from '../motion/play';
 import { button } from '../ui/kit.js';
 import { sound } from '../play/fx';
 import { offerPortrait } from './offer-portrait';
@@ -66,6 +67,7 @@ export function openCrownOffer(options: CrownOfferOptions): CrownOffer {
   function change(next: Phase) {
     stop();
     if (next === 'lift' || next === 'hold') tapsAfter = performance.now() + 400;
+    if (next !== 'clear' && (next === 'hold') !== (phase === 'hold')) asks(panel, next === 'hold');
     phase = next;
     dialog.dataset.phase = next;
     pose?.(next);
