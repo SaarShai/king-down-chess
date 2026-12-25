@@ -37,7 +37,7 @@ const lineOf = (place: Element): Line => {
 const made = (css: string) => { const node = document.createElement('i'); node.className = css; node.setAttribute('aria-hidden', 'true'); return node; };
 
 export function watchScrolls(screen: HTMLElement): (looked: boolean) => void {
-  let seen: { mine: Line; foe: Line; gold: 'mine' | 'foe' | ''; open: boolean; last: number; tall: boolean } | undefined;
+  let seen: { mine: Line; foe: Line; gold: 'mine' | 'foe' | ''; open: boolean; last: number; tall: boolean; high: number } | undefined;
   /** Copies that lie on a scroll while they move. The page builds its lines again at each update: they go back on it. */
   const laid = new Map<HTMLElement, HTMLElement>();
   const lay = (scroll: HTMLElement, node: HTMLElement) => { laid.set(node, scroll); scroll.insertBefore(node, scroll.querySelector(':scope > .scroll-rod:last-of-type')); return () => { laid.delete(node); node.remove(); }; };
@@ -65,7 +65,7 @@ export function watchScrolls(screen: HTMLElement): (looked: boolean) => void {
     if (!mine || !foe || !line) return;
     for (const [node, scroll] of laid) if (node.parentNode !== scroll && scroll.isConnected) scroll.insertBefore(node, scroll.querySelector(':scope > .scroll-rod:last-of-type'));
     const tall = screen.hasAttribute('data-stands'), rows = [...mine.querySelectorAll<HTMLElement>('.scroll-move')], last = rows.length ? Math.max(...rows.map(row => Number(row.dataset.step))) : -1;
-    const now = { mine: lineOf(line), foe: lineOf(foe), gold: (mine.hasAttribute('data-new') ? 'mine' : foe.hasAttribute('data-new') ? 'foe' : '') as 'mine' | 'foe' | '', open: mine.hasAttribute('data-open'), last, tall };
+    const now = { mine: lineOf(line), foe: lineOf(foe), gold: (mine.hasAttribute('data-new') ? 'mine' : foe.hasAttribute('data-new') ? 'foe' : '') as 'mine' | 'foe' | '', open: mine.hasAttribute('data-open'), last, tall, high: mine.offsetHeight };
     const was = seen; seen = now;
     if (!was || !pixel() || still() || !mine.offsetHeight) return;
     const closed = parseFloat(screen.style.getPropertyValue('--t-shut')) || mine.offsetHeight, open = parseFloat(screen.style.getPropertyValue('--t-open')) || mine.offsetHeight;
@@ -82,6 +82,7 @@ export function watchScrolls(screen: HTMLElement): (looked: boolean) => void {
     const newer = last > was.last;
     if (!newer) return;
     if (tall && was.tall) {
+      if (now.high > was.high && was.high) roll(mine, was.high, now.high); // beside the board the paper gets one more line for each turn
       const row = rows.find(button => Number(button.dataset.step) === last), log = row?.parentElement;
       if (!row || !log) return;
       if (foe.offsetHeight && now.foe.words !== was.foe.words) { if (was.foe.words) { feed(foe, foe, was.foe, now.foe); gold(foe, true); } else roll(foe, 2 * (px(foe, '--rod') || 10), foe.offsetHeight); }

@@ -190,7 +190,7 @@ function fly(square: Element, goal: Element, coin: HTMLCanvasElement, arrive: ()
 }
 
 function struck({ by, yours, captured }: DramaEvents['contact']): void {
-  if (!table?.isConnected || !pixel() || still() || captured.side === by) return;
+  if (!table?.isConnected || !pixel() || still() || captured.side === by || table.dataset.finale) return;
   const winner = kingOf(yours), loser = kingOf(!yours), square = table.querySelector(`.play-square[data-square="${captured.square}"]`);
   if (loser && loser.busy !== 'wince') {
     const at = square?.getBoundingClientRect(), him = loser.bust.getBoundingClientRect();
@@ -214,7 +214,7 @@ function returned({ yours, captured }: DramaEvents['undo']): void {
 }
 
 function alarm(own: boolean): void {
-  if (!table?.isConnected || !pixel() || still()) return;
+  if (!table?.isConnected || !pixel() || still() || table.dataset.finale) return;
   const king = kingOf(own), other = kingOf(!own);
   if (king && (king.busy || king.due)) king.after = () => alarm(own);
   else if (king) act(king, 'alarm', alarmActs(roomOver(king)));

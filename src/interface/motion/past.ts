@@ -33,11 +33,13 @@ export function grey(wide: number, high: number, x: number, y: number, part: num
   return `path('${cut.map(({ x, y, w, h }) => `M${x} ${y}h${w}v${h}h${-w}z`).join('') || 'M0 0'}')`;
 }
 
+/** Two glasses lie on the world: one takes its colour, the other a part of its light. */
 export function past(screen: HTMLElement, looking: boolean): void {
-  const veil = screen.querySelector<HTMLElement>('.past-veil'), from = screen.querySelector('.match-scroll')?.getBoundingClientRect();
-  if (!veil || !from || !pixel() || still()) return;
-  const box = veil.getBoundingClientRect(), holes = holesOf(veil.style.clipPath), n = TIMES.past.pixel / STEP, cell = 12 * unit();
+  const veils = [...screen.querySelectorAll<HTMLElement>('.past-veil')], from = screen.querySelector('.match-scroll')?.getBoundingClientRect();
+  if (!veils.length || !from || !pixel() || still()) return;
+  const box = veils[0].getBoundingClientRect(), holes = holesOf(veils[0].style.clipPath), n = TIMES.past.pixel / STEP, cell = 12 * unit();
   const x = Math.max(0, Math.min(box.width, from.left + from.width / 2 - box.left)), y = Math.max(0, Math.min(box.height, from.top + 20 - box.top));
-  const forget = onTouch(() => settle(veil));
-  held(veil, Array.from({ length: n }, (_, i) => ({ opacity: 1, visibility: 'visible', clipPath: grey(box.width, box.height, x, y, (i + 1) / (n + 1), cell, !looking, holes) })), { channel: 'past', beat: STEP, done: forget });
+  const parts = Array.from({ length: n }, (_, i) => grey(box.width, box.height, x, y, (i + 1) / (n + 1), cell, !looking, holes));
+  const forget = onTouch(() => veils.forEach(veil => settle(veil)));
+  for (const veil of veils) held(veil, parts.map(clipPath => ({ opacity: veil.matches('.past-shade') ? .28 : 1, visibility: 'visible', clipPath })), { channel: 'past', beat: STEP, done: forget });
 }

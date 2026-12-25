@@ -129,10 +129,11 @@ export function watchMatch(screen: HTMLElement): void {
     changePlate();
     if (screen.dataset.tray !== tray) { const from = tray; tray = screen.dataset.tray; changeTray(from, tray); }
     if (page) changePage();
-    const result = page && ended && !older() && screen.querySelector<HTMLElement>('.play-detail > .play-result');
+    // The result stands behind the last blow (crown/ending.ts). It makes its entrance when that film gives the screen back.
+    const result = ended && !older() && screen.dataset.finale !== 'play' && screen.querySelector<HTMLElement>('.play-detail > .play-result');
     if (result) { ended = false; verdict(screen, result); }
   }).observe(screen, { subtree: true, childList: true, attributes: true, attributeOldValue: true,
-    attributeFilter: ['data-tray', 'data-words', 'data-looking', 'data-scroll-open', 'data-active', 'data-check', 'data-not-now', 'data-walks'] });
+    attributeFilter: ['data-tray', 'data-words', 'data-looking', 'data-scroll-open', 'data-finale', 'data-active', 'data-check', 'data-not-now', 'data-walks'] });
 }
 let keys = 0;
 
