@@ -870,8 +870,32 @@ const salvation: Scene = {
   },
 };
 
+/** A Queen falls, whoever took her: the stones go dark, and one last light stays. Her crown falls beside the square and rocks to rest in it.
+ * `index` 1: a living Queen throws a crown in her own drawing. The one that stays drops when she is gone. */
+const queenLost: Scene = {
+  life: 1500,
+  draw(c, p) {
+    const { h: ms, u: side, trail: [{ at: stood, frame, left }] } = c, at = p.spot(stood.x, stood.z), floor = p.layers.floor(at), sky = p.layers.air(at);
+    const [start, from, up] = c.index ? [470, 30, 0] : [45, 0, .22], high = c.index ? 34 : 56, fall = (up + Math.sqrt(up * up + .0048 * (high + 7))) / .0024;
+    // Half time: the board holds its breath.
+    const t = Math.max(0, ms - start) * .62, rest = start + fall / .62, rolled = ms - rest, x = side * (from + (33 - from) * Math.min(1, t / fall));
+    const y = t < fall ? high + up * t - .0012 * t * t : 9 * clamp(rolled / 145) * (1 - clamp(rolled / 145)) - 7;
+    const night = clamp(ms / 70) * clamp((this.life - ms) / 380);
+    if (!c.few) { floor.shade(side * 33, 0, 20, '#10141d', .66 * night); sky.shade(side * 33, 0, 20, '#10141d', .22 * night); }
+    floor.light(side * 33, -2, 40, 30, '#ffd98a', .8 * clamp((ms - 160) / 260) * clamp((this.life - ms) / 260));
+    if (ms < start) return;
+    const gone = Math.floor(clamp((ms - this.life + 220) / 220) * 8), dust = rolled / 300;
+    if (dust > 0 && dust < 1) for (const way of [-1, 1]) floor.stamp(`fx-quake-dust-${dust < .4 ? 1 : dust < .75 ? 4 : 5}`, x + way * (8 + 11 * ease(dust)), -10, way < 0);
+    if (y < 14 && gone < 6) floor.block(Math.round(x) - 9, -9, 19, 3, '#0b1118');
+    // Two columns at a time it turns in the air and rocks on the stone.
+    const lean = rolled < 220 ? Math.sin(ms / 58) * (rolled < 0 ? 4 : 2.4 * (1 - rolled / 220)) : 0;
+    for (let i = 0; i < 20; i += 2) sky.chip(frame, 11 + i, 0, 2, 9, x - 9 + (left ? 18 - i : i), Math.max(y, -7) + 4 + (i - 9) / 9 * lean, left, gone, ms < start + 60 && !c.index ? 'white' : undefined);
+    for (const [when, way] of [[280, -6], [500, 5]]) if (rolled > when && rolled < when + 150) { const r = rolled < when + 50 || rolled > when + 100 ? 3 : 7; sky.burst(x + way, 1, r, r, 4, .3, 'white'); }
+  },
+};
+
 export const SCENES: Partial<Record<string, Scene>> = {
   Freeze: freeze, IceWall: iceWall, Firewall: firewall, Strike: strike, Haste: haste, Flight: flight, Leap: leap, Vault: hop, SkyLift: skyLift,
   Control: lend('teal', 'teal-pool', false), Mimic: lend('silver', 'freeze-ring', true), March: march, Mercy: mercy(false), MercyHop: mercy(true),
-  Darkness: shadowWalk, DarkSink: darkSink, DeathTouch: deathTouch, Burn: burn, Sacrifice: sacrifice, Salvation: salvation, Promotion: promotion, Paladin: ascent,
+  Darkness: shadowWalk, DarkSink: darkSink, DeathTouch: deathTouch, Burn: burn, Sacrifice: sacrifice, Salvation: salvation, Promotion: promotion, Paladin: ascent, QueenLost: queenLost,
 };

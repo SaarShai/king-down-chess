@@ -17,7 +17,7 @@ The design of the joined version, 25 December 2026. It joins the two versions th
 - Home is the page of a match against the Bot. The title and two kings stand above; a plate for each king, three tiles, Play and three doors stand below.
 - The tiles are the switches Powers and Cards, and the Clock with its value. Both switches start off. Later the game remembers the last choice.
 - A plate opens inside the wood: the kings, their powers and the level, then Done. With Powers off there is no king to choose.
-- Some kings cannot play with cards. When Cards goes on, the nearest king who can takes the place, and his plate says so. Cards off brings the first king back. Play never waits and nothing is refused.
+- Some kings cannot play with cards. When Cards goes on, the nearest king who can takes the place, and his plate says so. Cards off brings the first king back. A press on such a king while Cards is on chooses him, turns Cards off, and says so in one line. Play never waits and nothing is refused.
 - A first visit has no tiles and no plates. Play opens the Archer, then the Beast, then a short battle. Home never offers a choice that Play would ignore.
 - A saved match takes the place of the tiles with its small board. The gold button says Continue. New match brings the tiles back, and Play asks before the saved match ends.
 - Friend opens the page of a match with a friend, with the same two switches in sight. Daily and Learn stay two pages.

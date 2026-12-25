@@ -72,7 +72,8 @@
   & > .play-reader { visibility: inherit; & > :not(.play-detail) { visibility: hidden; } }
   & > .play-reader .turn-clock { position: absolute; top: 50%; right: 36px; translate: 0 -50%; margin: 0; }
   & > .match-scroll .scroll-mine { padding-inline-end: 148px; }
-  &[data-form=compact] > .match-scroll .scroll-mine { padding-inline-end: 116px; & > img { display: none; } }
+  & > .match-scroll .scroll-mine > .scroll-words[data-long] { font-size: min(.82rem, 13px); line-height: 1.12; -webkit-line-clamp: 3; }
+  &[data-form=compact] { & > .match-scroll .scroll-mine { padding-inline-end: 90px; & > img { display: none; } } & > .play-reader .turn-clock .table-icon { display: none; } }
 }
 .match-scroll[data-empty] { cursor: default; }
 .play-game[data-form=compact] :is(.match-scroll, .foe-scroll) { --rod: 6px; --say: min(1rem, 16px); --say-long: min(.88rem, 14px); }

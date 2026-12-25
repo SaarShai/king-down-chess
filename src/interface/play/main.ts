@@ -2273,15 +2273,20 @@ function answerHold() {
 /** A plain move that a finger or a mouse has carried to its square. The board does not walk it there again. */
 let dropping = false;
 const dropped = new WeakSet<Move>();
+/** The one plain move of this turn, when it stands on this square and only waits for End turn: the piece can be carried on from here. */
+function waitingMove(square: number): Move | undefined {
+  const move = draft.length === 1 && draft.canFinish && !draft.open && !draft.chain && !draft.armed ? draft.steps[0]?.move : undefined;
+  return move && !armKey(move) && move.to === square && move.from !== square ? move : undefined;
+}
 const preparePieceDrag: PreparePieceDrag = from => {
   pressed = from;
   const turn = draft, position = draft.now, armed = draft.armed, count = draft.length, view = board;
   const usable = () => board === view && draft === turn && draft.now === position && draft.armed === armed && draft.length === count
     && !arrangement && !ended && !thinking && !playingAction && !fault && !choice.length && !saveBlocked() && !lockedLine();
   if (!usable()) return;
-  const source = draft.chain ? draft.previewMove!.from : from, code = draft.position.board[from];
+  const first = waitingMove(from), source = first ? first.from : draft.chain ? draft.previewMove!.from : from, code = draft.position.board[from];
   if (!code || colorOf(code) !== player || draft.chain && draft.captures.at(-1) !== from) return;
-  const targets = draft.targets(source).filter(square => square !== from);
+  const targets = (first ? new DraftTurn(game) : draft).targets(source).filter(square => square !== from);
   if (!targets.length) return;
   let prior: { selected: number | null; inspected: number | null; focus: typeof markFocus } | undefined;
   let ghost: HTMLImageElement | undefined, preview: ReturnType<typeof dragPreview> | undefined;
@@ -2290,7 +2295,8 @@ const preparePieceDrag: PreparePieceDrag = from => {
     start() {
       if (!usable()) return false;
       prior = { selected, inspected, focus: markFocus };
-      selected = source; inspected = from; markFocus = undefined;
+      if (!first) selected = source;
+      inspected = from; markFocus = undefined;
       drawMarks();
       return true;
     },
@@ -2313,9 +2319,14 @@ const preparePieceDrag: PreparePieceDrag = from => {
     },
     finish(to) {
       ghost?.remove();
-      if (!prior || !usable() || selected !== source) { preview?.remove(); return; }
+      if (!prior || !usable() || !first && selected !== source) { preview?.remove(); return; }
       markFocus = prior.focus;
-      if (to == null || !targets.includes(to)) preview?.back(cells[from].getBoundingClientRect()); else preview?.land();
+      if (to == null || !targets.includes(to) && !(first && to === source)) preview?.back(cells[from].getBoundingClientRect()); else preview?.land();
+      if (first && to === source) { undo(); return; } // carried home: that is Undo
+      if (first && to != null && targets.includes(to)) {
+        skipBoard(); draft.undo(); drama.undone(game.context, first, draft.position);
+        selected = inspected = source; board?.setPosition(draft.position, game.context);
+      }
       if (to != null && targets.includes(to)) { dropping = true; try { tap(to, false); } finally { dropping = false; } return; }
       selected = prior.selected; inspected = prior.inspected;
       // Let go on its own square: the finger only slid, and it meant this piece. A piece that was chosen before stays chosen.
@@ -3721,7 +3732,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
       const status = el('section', 'online-status');
       status.setAttribute('role', 'status');
       const message = actions.hasAttribute('data-draw')
-        ? state.connection === 'offline' ? 'Offline. Your draw decision has not been sent.' : 'Your opponent offers a draw.'
+        ? state.connection === 'offline' ? 'Offline. Your draw decision has not been sent.' : `${!state.opponent?.deleted && state.opponent?.handle || 'Your opponent'} offers a draw.`
         : personTurn(state) ?? text.ready;
       status.append(el('p', 'play-turn-state', message), actions); placeTurnClock(status); detail.append(status); return;
     }
@@ -4067,7 +4078,7 @@ function readerModel(looking?: number): ReaderModel {
     const reason = step && !onlineActive && controlReason(game.context, step.before, step.move);
     Object.assign(m, { title: waits ? waits + (stateMarks(game.context, draft.position).check != null ? ', check' : '') : move,
       primary: [line('play-step', reason ? next + ' ' + reason : next)] });
-    if (onTable() && danger && !notice) m.primary = [line('play-loss', danger.line)];
+    if (onTable() && danger && !notice) m.primary = [line('play-loss', danger.line + (draft.chain && draft.targets(draft.previewMove!.from).length ? ' You can capture again.' : ''))];
     if (onTable() && step) {
       // The piece that moves; a mark on an empty square has the picture of its card or power.
       const mover = step.before.board[step.move.from] || (step.move.drop ? piece(step.move.drop, player) : step.before.board[step.move.to]), by = mover ? undefined : resources.find(item => item.side === player && item.key && item.key === (step.move.via ?? step.move.power));
@@ -4642,7 +4653,7 @@ function layout() {
   if (l.table) {
     const { top, open, stands, shut, row, ...boxes } = l.table;
     if (gauntletPrompt) { // the goal of a puzzle has more room than your scroll: your king shows his whole crown over it, or he goes
-      if (boxes.paper.y - boxes.bust.y < 30) boxes.bust = { ...boxes.bust, w: 0, h: 0 };
+      if (boxes.paper.y - boxes.bust.y < 30 && boxes.paper.x < boxes.bust.x + boxes.bust.w) boxes.bust = { ...boxes.bust, w: 0, h: 0 };
       boxes.log = boxes.paper;
     }
     screen.toggleAttribute('data-stands', stands);

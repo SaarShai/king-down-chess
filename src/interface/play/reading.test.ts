@@ -100,7 +100,10 @@ describe('armed powers and cards (decision 19)', () => {
     draft.arm(tagOf('FireStarter')); draft.arm(tagOf('Curse'));
     expect(armedStep(draft.armedMoves, draft.now, null)).toBe(readingText.pickEnemy);
     draft.arm(tagOf('Curse')); draft.arm(tagOf('Freeze'));
-    expect(armedStep(draft.armedMoves, draft.now, null)).toBe(text.armed);
+    expect(armedStep(draft.armedMoves, draft.now, null)).toBe(readingText.pickEnemy);
+    // A card for an empty square asks for a target.
+    const empty = parseSq('d4');
+    expect(armedStep([{ from: empty, to: empty, captures: [] }] as never, draft.now, null)).toBe(text.armed);
   });
 
   it('cancel words follow the kind of thing', () => {

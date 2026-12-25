@@ -29,16 +29,15 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', conte
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;
 };
 /**
- * A status of parts ("Their move · 3 days") breaks only after a "·": each part is a `.text-part` box (menus.css). A part that alone
- * is wider than its line wraps inside. The text stays "A · B".
+ * A status of parts ("Their move · 3 days") breaks only between two parts: each part is a `.text-part` box (menus.css). A part that alone
+ * is wider than its line wraps inside. The parts have a gap between them, and a reader hears "A, B".
  */
 export function statusParts<T extends HTMLElement>(node: T, parts: readonly string[]): T {
   const shown = parts.flatMap(part => part.split(' · ')).filter(Boolean);
   node.replaceChildren(...shown.flatMap((part, i) => {
     const box = el('span', 'text-part', part);
-    // The "·" stays with the last word of its part: no line starts with it, also when the part wraps inside.
-    if (i < shown.length - 1) { const cut = part.lastIndexOf(' ') + 1; box.textContent = part.slice(0, cut); box.append(el('span', '', part.slice(cut) + ' ·')); }
-    return i ? [' ', box] : [box];
+    // A gap stands between two parts, no "·": it would stay alone at the end of a line. A reader hears a pause.
+    return i ? [el('span', 'kd-sr', ', '), box] : [box];
   }));
   return node;
 }
@@ -206,7 +205,7 @@ function createHome(d: PlayData, art: Art) {
   const lettering = el('span', 'title-letters');
   lettering.append(picture, el('span', 'title-foil'));
   title.tabIndex = -1; title.append(lettering);
-  horizon.append(title);
+  horizon.append(title, el('p', 'home-tagline', 'Chess, like it was never meant to be played.'));
   const dock = el('div', 'home-stage');
   let seats: Seats = homeSeats(d.next, false), rivalChosen = false;
   const keep = (next: Seats) => {
@@ -374,7 +373,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   const rows: { mine: boolean; deadline: string | null; state: PersonGame['state']; invite?: boolean; row: HTMLElement }[] = [];
   for (const game of games) {
     if (game === primary || inStrip.has(game.id)) continue;
-    const row = el('button', 'home-game-row'); row.type = 'button'; row.dataset.game = game.id; row.dataset.mine = String(game.mine);
+    const row = el('button', 'home-game-row'); row.type = 'button'; row.dataset.game = game.id; row.dataset.mine = String(game.mine && game.state !== 'finished');
     if (game.offer) row.dataset.offer = game.offer;
     const left = game.state === 'playing' ? deadlineLine(game.deadline) : '';
     const name = el('strong', '', game.name); name.title = game.name;
@@ -384,12 +383,15 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   }
   for (const invite of d.invites ?? []) {
     const row = el('div', 'home-game-row home-invite-row'); row.dataset.invite = invite.id; row.dataset.inviteKind = invite.kind;
-    const copy = el('div', 'home-game-copy'); copy.append(el('strong', '', invite.name), statusParts(el('span'), invite.line.split(' · ')));
+    const who = el('strong', '', invite.name), incoming = invite.kind === 'incoming'; if (incoming) who.append(' ', el('span', 'home-invites', 'invites you'));
+    const copy = el('div', 'home-game-copy'); copy.append(who, statusParts(el('span'), invite.line.split(' · ')));
     const actions = el('div', 'home-invite-actions');
-    if (invite.kind === 'incoming') actions.append(
-      button('Accept', { onPress: () => d.onAcceptInvite?.(invite.id) }),
-      button('Decline', { onPress: () => d.onDeclineInvite?.(invite.id) }),
-    );
+    if (incoming) {
+      // A person waits, the Bot does not: the first invite has the gold, and Play is plain iron while it stands here (home.css).
+      const accept = button('Accept', { onPress: () => d.onAcceptInvite?.(invite.id) });
+      if (!start.dataset.invited && !view.fresh) { start.dataset.invited = ''; accept.classList.add('home-accept'); }
+      actions.append(accept, button('Decline', { onPress: () => d.onDeclineInvite?.(invite.id) }));
+    }
     else actions.append(button('Dismiss', { onPress: () => d.onDismissInvite?.(invite.id) }));
     if (invite.kind === 'incoming' && d.onInvitePlayer) {
       const player: HTMLButtonElement = button('Report or block', { icon: 'more', iconOnly: true, onPress: () => d.onInvitePlayer!(invite.id, player) }); actions.append(player);
@@ -416,12 +418,8 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     }
     const seat = el('span', 'home-seat'), copy = el('span', 'home-game-copy'), state = el('span', 'home-state');
     const seatName = el('strong', 'home-seat-name', name);
-    // Keep long handles whole when the card is wide. Offer a balanced break
-    // on a small screen without inserting a space into the player's name.
-    if (name.length > 12 && /^[a-zA-Z0-9_]+$/.test(name)) {
-      const middle = Math.ceil(name.length / 2);
-      seatName.replaceChildren(name.slice(0, middle), el('wbr'), name.slice(middle));
-    }
+    // A long handle breaks after its "_" only, without a space in the player's name.
+    if (name.includes('_')) seatName.replaceChildren(...name.split(/(?<=_)/).flatMap((part, i) => i ? [el('wbr'), part] : [part]));
     copy.append(seatName);
     if (local) copy.append(el('span', '', text[local.level]));
     // A person game splits its status at the "·", as the rows do (ticket 17, points 5 and 6).
@@ -431,7 +429,8 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     // The chevron after the state says that the card opens the game, as on the game rows.
     const line = el('span', 'home-state-line'); line.append(status, icon('next'));
     const left = game?.mine && game.state === 'playing' ? deadlineLine(game.deadline) : '';
-    state.append(line, el('span', '', left ? left + ' left' : `${homeText.move} ${preview.move}`));
+    // The one card of a match with the Bot has no name over it: its last line names the rival.
+    state.append(line, el('span', '', left ? left + ' left' : local && wide ? `${name}, move ${preview.move}` : `${homeText.move} ${preview.move}`));
     seat.append(face, copy, state);
     // Symbols, not figures: a square of this board is 11px.
     const board = miniBoard(preview, art.symbol);
@@ -462,6 +461,8 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     start.classList.add('home-with-live');
     const cards = cardOrder(running, !!d.resume).map(game => gameCard(game, false));
     for (const card of cards) card.classList.add('home-strip-card');
+    // The first match that waits for the player has the gold edge.
+    cards.find(card => card.querySelector('[data-mine=true]'))?.setAttribute('data-next', '');
     const live = el('div', 'home-live');
     live.append(...activeShelf(cards, view.dock.querySelector('.home-strip')));
     start.append(live);
@@ -530,7 +531,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   dock.append(view.setup.element, start, modes);
   view.setup.update();
   view.setup.element.hidden ||= waits || listed;
-  home.toggleAttribute('data-fresh', view.fresh);
+  home.toggleAttribute('data-fresh', view.fresh); home.toggleAttribute('data-visit', firstVisit(d) && !waits);
   if (view.fresh) end.replaceChildren(closeX(hasGame ? 'Back to your match' : 'Back to your games', () => view.back()));
   if (cover) view.challenge(modes, topbar, d.onSeal);
   void view.showTrail(learn);

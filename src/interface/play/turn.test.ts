@@ -66,7 +66,7 @@ it('stops at three, with no fourth target or prompt to continue', () => {
     expect(draft.canFinish).toBe(true);
   }
   expect(draft.targets(from)).toEqual([]);
-  expect(chainPrompt(draft)).toBe('3 of 3. Select End turn.');
+  expect(chainPrompt(draft)).toBe('3 of 3. No more captures.');
   expect(refusalForTap(draft, from, parseSq('d7'))).toContain('all 3 captures');
   expect(() => draft.bite(from, parseSq('d7'))).toThrow();
   draft.undo();

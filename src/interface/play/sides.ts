@@ -40,5 +40,5 @@ export const rankLabelColumn = (square: number, player: Color) => cellOf(square,
 export const sideText = {
   light: 'Light', dark: 'Dark', random: 'Random',
   artFailed: 'The art cannot load.', computerFailed: 'Bot cannot move.', staysSaved: 'Your game stays saved.', tryAgain: 'Try again',
-  offer: 'A kept game can open now. Open it?', open: 'Open', notNow: 'Not now', openTitle: 'Open the kept game?',
+  offer: 'Your saved match is ready.', open: 'Open', notNow: 'Not now', openTitle: 'Open the kept game?',
 } as const;

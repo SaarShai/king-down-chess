@@ -315,3 +315,22 @@ describe('PixelPowers', () => {
     for (const name of ['light-pool', 'dark-pool', 'teal-pool', 'freeze-ring']) for (let i = 0; i < 6; i++) expect(cells).toHaveProperty(`fx-${name}-${i}`);
   });
 });
+
+describe('A Queen is lost', () => {
+  const fallen = (alive: boolean, low = false) => { const s = stage(low), board = new Uint8Array(64); board[59] = 5; s.stand(board); s.powers.queenLost(s.pieces.get(59)!, 1, 'queen-black-0', alive); return s; };
+  it('goes dark, keeps her crown until the end, and leaves nothing behind', () => {
+    for (const alive of [false, true]) {
+      const s = fallen(alive); s.tick(300); const night = s.count(); s.tick(700);
+      expect(night).toBeGreaterThan(2); expect(s.count()).toBeGreaterThan(10);
+      s.tick(600); s.tick(16); expect([s.count(), s.ticks.size]).toEqual([0, 0]);
+    }
+  });
+  it('waits with the crown while a living Queen still throws her own', () => {
+    const dead = fallen(false), living = fallen(true); dead.tick(300); living.tick(300);
+    expect(living.count()).toBeLessThan(dead.count());
+  });
+  it('ends at once with a touch, and a slow device shows no night', () => {
+    const s = fallen(true); s.tick(300); s.powers.skip(); s.tick(1); expect(s.count()).toBe(0);
+    const slow = fallen(true, true), quick = fallen(true); slow.tick(300); quick.tick(300); expect(slow.count()).toBeLessThan(quick.count());
+  });
+});

@@ -652,6 +652,18 @@ it('says in the clip of Mercy whose pieces are safe beside the King', () => {
   expect(captures('4k3/8/8/8/8/2p5/3N4/4K3 b - - 0 5')).toContain('c3xd2');
 });
 
+it('lets a moved piece be carried on, but no card, no power and no open turn', () => {
+  const waiting = (move: object, over: object = {}) => {
+    const scope = { draft: { length: 1, canFinish: true, open: false, chain: false, armed: null, steps: [{ move }], ...over }, armKey };
+    bind(['waitingMove'], scope); return (scope as typeof scope & { waitingMove(square: number): object | undefined }).waitingMove(20);
+  };
+  const plain = { from: 12, to: 20, captures: [] };
+  expect(waiting(plain)).toBe(plain);
+  expect(waiting({ ...plain, to: 28 })).toBeUndefined(); // another piece
+  expect(waiting({ ...plain, via: 'freeze' })).toBeUndefined(); // a card made this move
+  for (const over of [{ length: 2 }, { canFinish: false }, { open: true }, { chain: true }, { armed: 'freeze' }]) expect(waiting(plain, over)).toBeUndefined();
+});
+
 const CALM = { phase: 'their-move', connection: 'online', draw: 'none', opponent: { handle: 'Dana' } }, MINE = { ...CALM, phase: 'your-move' };
 /** The two places of a turn's words: your scroll (says) and the foot (foot). `words`: what the reader holds; `buttons`: the buttons of a notice. */
 interface Place { net?: object; words?: string; buttons?: number; staged?: boolean; ends?: boolean; armed?: boolean; past?: boolean; ended?: boolean; blocked?: boolean; thinking?: boolean; danger?: boolean; next?: boolean; list?: boolean; theirs?: boolean; low?: boolean }
@@ -661,7 +673,7 @@ function placed(at: Place) {
   const card = { name: 'Freeze', subject: { kind: 'card', id: 'Freeze' } };
   const scope = { scroll: { looking: !!at.past, open: !!at.list }, gauntletPrompt: null, onTable: () => true, screen, footLine, reader: {}, fitWords() {}, shown: at.theirs ? { side: 1 } : null, foot, danger: at.danger ? {} : null,
     detail: { textContent: at.words ?? '', querySelector: () => block }, ended: !!at.ended, choice: [], arrangement: undefined, fault: null, saveBlocked: () => !!at.blocked, thinking: at.thinking ?? (at.net as { phase?: string } | undefined)?.phase === 'their-move',
-    draft: { length: at.staged ? 1 : 0, canFinish: at.ends ?? true, armed: at.armed ? 'freeze' : null, armedMoves: [], now: {} }, selected: null, player: 0, armedResource: () => at.armed ? card : null, targetCue: () => 'Freeze which piece?', armedStep: () => 'Choose an enemy piece.',
+    draft: { length: at.staged ? 1 : 0, canFinish: at.ends ?? true, armed: at.armed ? 'freeze' : null, armedMoves: [], now: {} }, selected: null, player: 0, armedResource: () => at.armed ? card : null, targetCue: () => 'Freeze which piece?', armedStep: () => 'Choose an enemy piece.', turnClock: { hidden: true },
     onlineActive: !!at.net, onlineState: at.net, people: undefined, rivalName: () => 'Shadow King' };
   bind(['placeWords', 'placeTableWords', 'footWords'], scope);
   (scope as unknown as { placeWords(): void }).placeWords();
