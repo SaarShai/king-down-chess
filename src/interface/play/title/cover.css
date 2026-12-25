@@ -16,7 +16,7 @@
 }
 .play-home[data-table=cover] .title-valley {
   display: block; position: absolute; z-index: -2; pointer-events: none;
-  top: var(--pass-top); width: var(--pass-width); height: var(--pass-height);
+  top: var(--pass-top); left: calc((100% - var(--pass-width)) / 2); width: var(--pass-width); height: var(--pass-height);
 }
 /* The blurred copy stands until the painting is complete (title/opening.css), and leaves with the moving layers. */
 .title-valley::before, .valley-low {
