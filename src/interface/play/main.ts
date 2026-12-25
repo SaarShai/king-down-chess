@@ -4178,7 +4178,7 @@ function readerModel(looking?: number): ReaderModel {
     } else if (fight) {
       m.state = ''; m.title = text.openingGoal;
       // The threat is his: it stands on his scroll, under his name. A scroll too low for it leaves it here, with his name.
-      m.secondary = onTable() && foeHigh() ? [] : [line('play-instruction play-goal battle-line', `${rivalName()}: “${fight.line}”`)];
+      m.secondary = [onTable() && foeHigh() ? line('play-instruction play-goal', say({ moment: 'first', rival: '' })!.line!) : line('play-instruction play-goal battle-line', `${rivalName()}: “${fight.line}”`)];
     } else if (matchIsNew && idle && plain && fresh()) {
       const [title, action] = newsLine(matchIsNew, game.rules, player);
       m.title = title; m.secondary = [line('play-instruction play-goal', action)];

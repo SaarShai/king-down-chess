@@ -104,8 +104,8 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
   /** Both lines, the marked row and the foot, for the moment that the board shows. */
   function label() {
     const index = place(), seen = index < 0 ? [] : turns.slice(index), last = seen.find(turn => turn.own), theirs = seen.find(turn => !turn.own), opening = theirs ? undefined : host.opening?.();
-    foe.replaceChildren(node('i', 'scroll-rod'), ...theirs ? line(theirs, 'play-figure') : opening ? [fit(node('span', 'scroll-words', `“${opening}”`))] : [], node('i', 'scroll-rod')); foe.toggleAttribute('data-empty', !theirs && !opening);
-    foe.toggleAttribute('data-new', !!theirs && theirs === seen[0]); root.toggleAttribute('data-new', !!last && last === seen[0]);
+    foe.replaceChildren(node('i', 'scroll-rod'), ...theirs ? line(theirs, 'play-figure') : opening ? [fit(node('span', 'scroll-words scroll-said', `“${opening}”`))] : [], node('i', 'scroll-rod')); foe.toggleAttribute('data-empty', !theirs && !opening);
+    foe.toggleAttribute('data-new', theirs ? theirs === seen[0] : !!opening && !last); root.toggleAttribute('data-new', !!last && last === seen[0]);
     mine.replaceChildren(...last ? line(last) : [node('span', 'scroll-none', 'No move yet')]); root.toggleAttribute('data-empty', !turns.length);
     toggle.disabled = !turns.length; foe.disabled = !turns.length || host.over();
     foe.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-expanded', String(open));
