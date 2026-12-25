@@ -449,6 +449,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
     const extras = node('details', 'fg-more');
     extras.append(node('summary', '', 'Full rules'), copy.querySelector('.fg-notes')!);
     body.append(extras);
+    extras.addEventListener('toggle', () => { if (extras.open) extras.lastElementChild!.scrollIntoView({ block: 'nearest' }); }); // the rules open below the edge of the page
     if (e.id === 'piece/A' && !match?.rule(e.id)) {
       copy.querySelector('.fg-headline')!.textContent = 'Step one square. To capture, shoot two squares straight or diagonally forward.';
     }
