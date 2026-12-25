@@ -414,14 +414,17 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     if (custom) links.replaceChildren(openControl(panelText.more, 'more'));
     // It has no powers, no cards and no clock: with one of them on, it would forget what the player has just chosen.
     else links.replaceChildren(...friend || draft.setup !== 'pieces' || (draft.options.speed ?? 'off') !== 'off' ? [] : [short]);
-    links.hidden = !links.childElementCount;
+    // The row of the short battle keeps its place: the four cards take the same room, so nothing moves under the finger.
+    const keep = !custom && !friend && !(hasCards(draft.setup) && draft.game.context.rules.hands[draft.player].length);
+    links.toggleAttribute('data-keep', keep);
+    links.hidden = !links.childElementCount && !keep;
     // A short wide screen has no row left in the controls: the link stands beside Start.
     if (low?.matches && !custom) foot.append(links); else controls.append(links);
     options.hidden = friend;
     if (friend) controls.append(speed, features, links);
     else {
       options.append(speed, features, ...low?.matches && !custom ? [] : [links]); controls.append(options);
-      const on = [draft.options.speed && draft.options.speed !== 'off' ? 'Clock' : '', hasPowers(draft.setup) ? 'Powers' : '', hasCards(draft.setup) ? 'Cards' : ''].filter(Boolean);
+      const on = [draft.options.speed && draft.options.speed !== 'off' ? SPEED_TIMES[draft.options.speed].label : '', hasPowers(draft.setup) ? 'Powers' : '', hasCards(draft.setup) ? 'Cards' : ''].filter(Boolean);
       optionsValue.textContent = on.length ? on.join(', ') : 'Off';
     }
     if (focus) table.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });

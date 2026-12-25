@@ -154,6 +154,8 @@
   & [data-beside] .field-guide[data-brief] { grid-template-rows: calc(46px + 6 * var(--u)) minmax(0, 1fr); }
   & [data-beside] .field-guide[data-brief] .fg-top { padding: calc(5 * var(--u)) calc(15 * var(--u)) calc(2 * var(--u)); }
   & [data-beside] .field-guide[data-brief] .fg-plate:has(img + img) { width: calc(38 * var(--u)); }
+  /* A card picture is wide: it is cut to its plate, so it never lies on the name beside it. */
+  & .field-guide[data-brief] .fg-plate [src*='/pixel-art/card-'] { max-width: 100%; object-fit: cover; }
   & .field-guide[data-brief] .fg-expand { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
   & [data-diagram] .field-guide[data-brief] .fg-expand { padding: calc(3 * var(--u)) calc(3 * var(--u)) calc(4 * var(--u)); }
   & .fg-diagram { justify-self: center; }

@@ -159,6 +159,8 @@
 .fg-pager { padding: .45rem clamp(14px,2.1vw,36px); border-bottom: 1px solid var(--rule); }
 .fg-count { margin-right: auto; white-space: nowrap; }
 .fg-pager button { min-width: 44px; padding: .2em .45em; }
+/* The wide page keeps the list open beside the card. */
+@media (min-width: 46.01em) { .fg-close { display: none; } }
 .fg-card-head .fg-identity { padding: 1rem clamp(14px,2.1vw,36px); border-bottom: 1px solid #bfad8538; }
 .fg-card-head .fg-headline { max-width: 60ch; }
 @media (hover: hover) {

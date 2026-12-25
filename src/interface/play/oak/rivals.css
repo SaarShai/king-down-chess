@@ -26,6 +26,11 @@
   & .setup-match { grid-area: 1 / 1; min-height: 0; height: 100%; } & .setup-controls { grid-area: 1 / 2; align-self: stretch; overflow: hidden auto; }
 } }
 
+/* The row under the switches: the short battle or the four cards. Both take the same room. */
+.setup-links[data-keep]:empty { display: none; }
+@media (min-height: 844px) and (max-width: 929px) { .new-game-panel .setup-links[data-keep] { display: grid; min-height: 72px; align-content: center; } }
+.new-game-panel .king-change { color: var(--ivory, #fff4dc); font-size: .95rem; }
+
 /* The four cards of the deal, open in the fold (from the second designer's New game). */
 .setup-feature[data-strip] { flex-wrap: wrap; }
 .setup-feature .setup-card-strip.kd-button {

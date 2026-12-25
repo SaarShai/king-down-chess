@@ -12,6 +12,9 @@ it('keeps an edge on each control where the system paints with its own few colou
   expect(forced).toMatch(/\[data-kind=main\]:not\(:disabled, \[aria-disabled=true\]\) \{ forced-color-adjust: none;/);
 });
 
+it('the short Guide cuts a wide card picture to its plate, so the picture never lies on the name', () => {
+  expect(css['guide.css']).toMatch(/\.field-guide\[data-brief\] \.fg-plate \[src\*='\/pixel-art\/card-'\] \{ max-width: 100%; object-fit: cover; \}/);
+});
 it('dresses the page only while the Pixel look is on', () => {
   for (const name of skin) {
     // One wrapper holds the whole sheet: outside it stands nothing.

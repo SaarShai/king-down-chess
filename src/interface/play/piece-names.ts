@@ -2,7 +2,8 @@ import { P, colorOf, typeOf, type Position } from '../../rules/engine';
 import { pastTap } from '../../render/tap';
 import { pulse } from './fx';
 
-export interface Label { first: number; last: number; side: number; text: string }
+/** `under`: a piece stands in front of this one, so a name below it would cover that piece. */
+export interface Label { first: number; last: number; side: number; text: string; under?: boolean }
 
 /** A rank of identical pawns needs only one name. Stop at a gap, another army or the edge. */
 export function pieceLabels(board: Position['board'], nameOf: (code: number) => string): Label[] {

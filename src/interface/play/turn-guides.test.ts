@@ -96,6 +96,23 @@ it('projects the next capture before attaching the guide layer', () => {
   } finally { vi.unstubAllGlobals(); }
 });
 
+it('puts the name of a first target above it when a piece stands in front, and below it otherwise', () => {
+  const made: Record<string, string>[] = [];
+  const el = () => { const a: Record<string, string> = {}; made.push(a); return { setAttribute(k: string, v: unknown) { a[k] = String(v); }, dataset: {}, append() {}, replaceChildren() {} }; };
+  vi.stubGlobal('document', { createElementNS: el, createDocumentFragment: el });
+  const host = { querySelector: () => null, closest: () => ({}), getBoundingClientRect: () => ({ width: 400, height: 400, top: 0, left: 0 }), append() {} };
+  const height = (under: boolean) => {
+    made.length = 0;
+    showGuides(host as unknown as HTMLElement, 0, { squares: new Map(), routes: [] }, [{ first: sq('d7'), last: sq('d7'), side: 1, text: 'Queen', under }]);
+    return Number(made.find(a => a.class === 'guide-name')!.transform!.match(/ ([\d.-]+)\)/)![1]);
+  };
+  try {
+    // Row 7 of a board of 400 px lies between 50 and 100 px; the Pawn of d6 starts at 100.
+    expect(height(false)).toBeGreaterThan(100);
+    expect(height(true)).toBeLessThan(50);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 const choose = (turn: DraftTurn, name: string) => {
   const from = sq(name);
   const pending = turn.previewMove ? [{ before: turn.now, move: turn.previewMove }] : turn.steps;

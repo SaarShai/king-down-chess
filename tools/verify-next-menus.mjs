@@ -751,10 +751,12 @@ const cases = {
     await page.waitForFunction(() => !document.querySelector('.shell-departing'));
     check(await fills(), 'the book fills the window with a card open');
     await shot(page, 'guide-entry');
-    await book.getByRole('button', { name: 'All cards', exact: true }).click();
+    const all = book.getByRole('button', { name: 'All cards', exact: true });
+    if (!narrow) { check(!await all.count(), 'a wide window needs no way back to the list'); return; }
+    await all.click();
     await book.locator('.fg-spread[data-card="list"]').waitFor();
-    check(await rail.isVisible() && await folio.isVisible() === !narrow, 'All cards shows the card list again');
-    if (narrow) await shot(page, 'guide-back');
+    check(await rail.isVisible() && !await folio.isVisible(), 'All cards shows the card list again');
+    await shot(page, 'guide-back');
   },
   // A reload keeps the open section and entry of the Field Guide.
   async guide_reload(page, context, check) {
