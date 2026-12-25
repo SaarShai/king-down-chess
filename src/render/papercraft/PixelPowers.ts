@@ -329,7 +329,7 @@ export class PixelPowers implements PixelMagic {
     if (!this.casts.size && !this.covers.length && !this.layers.visible) return;
     this.stage.project();
     this.layers.start();
-    for (const c of this.covers) if (c.born >= 0 && c.body.root.parent) coverOn(this, c.kind, c.body, c.born, c.free ?? -1, c.pawn);
+    for (const c of this.covers) if (c.born >= 0 && c.body.square >= 0 && c.body.root.parent) coverOn(this, c.kind, c.body, c.born, c.free ?? -1, c.pawn);
     for (const cast of this.casts) {
       if (cast.over) this.after(cast);
       if (cast.victim && cast.h >= 0) this.rise(cast.victim, this.square(cast.target).at);

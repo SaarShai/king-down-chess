@@ -142,6 +142,17 @@ describe('PixelPowers', () => {
     expect(o.ticks.size).toBe(0);
   });
 
+  it('takes the ice away with a frozen piece that is captured in the same turn', () => {
+    const o = open('Freeze'), marks = boardStates(o.rules, o.after);
+    o.powers.begin(o.before, o.move, 1);
+    for (let t = 0; t < 660; t += 20) o.tick(20);
+    o.powers.states(marks); o.powers.skip(); o.tick(16);
+    expect(o.count()).toBeGreaterThan(0);
+    o.pieces.get(o.move.to)!.square = -1; // the board marks a dying figure in this way
+    o.powers.paint();
+    expect(o.count()).toBe(0);
+  });
+
   it('drops the promise of a cast whose mark never came', () => {
     const o = open('IceWall');
     o.powers.begin(o.before, o.move, 1);
