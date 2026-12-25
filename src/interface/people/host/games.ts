@@ -119,10 +119,10 @@ export function personTurn(state: Pick<PeopleState, 'phase' | 'connection'> & Pa
     if (action === 'rematch') return 'Sending your rematch decision…';
     return 'Sending your choice…';
   }
-  if (state.connection === 'auth') return 'Sign in to send your turn.';
+  if (state.connection === 'auth') return state.phase === 'their-move' || state.phase === 'waiting' ? 'Sign in to go on.' : 'Sign in to send your turn.';
   // Nothing of yours waits in the other player's turn, and a turn that is on its way may have arrived.
-  if (state.connection === 'offline') return state.phase === 'their-move' || state.phase === 'waiting' ? 'You are offline.'
-    : state.phase === 'sending' || state.phase === 'checking' ? 'Offline. Your turn is not confirmed yet.' : 'Offline. Your turn waits, not sent yet.';
+  if (state.connection === 'offline') return state.phase === 'sending' || state.phase === 'checking' ? 'Offline. Your turn is not confirmed yet.'
+    : state.phase === 'staged' ? 'Offline. Your turn waits, not sent yet.' : 'You are offline.';
   // Your clock ran out (controller `late`): the controls lock until the server ends the game.
   if (state.phase === 'their-move' && state.clock?.mine) return TIME_UP;
   if (state.phase === 'waiting') return 'Waiting for a player';

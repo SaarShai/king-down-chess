@@ -221,7 +221,7 @@ describe('Quick turns: the same time for each turn', () => {
     expect(speedSentence('turn30')).toBe('30 seconds for each turn. At zero, your turn ends. If you played nothing, you lose.');
     expect(speedSentence('fast')).toBe('3 minutes for the match, plus 3 seconds each turn. At zero, you lose.');
     // The line that everybody sees: at most eight words, and none for Off.
-    const quick = 'At zero without a move, you lose.', whole = 'At zero, you lose.';
+    const quick = 'At zero with nothing played, you lose.', whole = 'At zero, you lose.';
     expect(SPEED_PRESETS.map(speedAtZero)).toEqual(['', quick, quick, whole, whole, whole]);
   });
 });

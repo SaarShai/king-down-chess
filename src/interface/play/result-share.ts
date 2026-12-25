@@ -68,7 +68,7 @@ export function armyLine(army: string): string {
 }
 
 const DRAW_REASON: Readonly<Partial<Record<ShareEnding, string>>> = {
-  stalemate: 'by stalemate', draw50: 'with no progress', drawRepetition: 'by repetition', drawMaterial: 'with too few pieces', agreement: 'by agreement',
+  stalemate: 'by stalemate', draw50: 'with no progress', drawRepetition: 'by repetition', drawMaterial: 'with no mate possible', agreement: 'by agreement',
 };
 
 /** The headline word of the card. */

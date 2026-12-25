@@ -47,7 +47,7 @@ import { showGuides, turnGuides, type Guides } from './turn-guides';
 import { markWarning, turnWarning, warnsHere, type Warning } from './warn';
 import { foot, matchRule, say, whyMove } from './say';
 import { calmTurn, clipSign, fitWords } from './speech';
-import { clipWindow } from './clip-window';
+import { clipWindow, filmFits } from './clip-window';
 import { beastCount, lenderLine, lenderOf } from './turn-signs';
 import { reachMarks } from './attacks';
 import { boardGuide } from './board-guide';
@@ -1004,7 +1004,7 @@ function takeOnlineNotice(state: PeopleState): string {
     kind === 'stale' && state.phase === 'staged' && state.draw === 'none' ? 'Game updated. Review your move.' :
     kind === 'illegal' ? 'This turn cannot play. Undo it, then choose again.' :
     kind === 'draw-declined' && !declinedByMove(state) ? 'Your opponent keeps playing.' :
-    kind === 'offline' ? state.phase === 'setup' ? 'You are offline.' : 'Offline. Your turn waits, not sent yet.' : '');
+    kind === 'offline' ? state.phase === 'staged' ? 'Offline. Your turn waits, not sent yet.' : 'You are offline.' : '');
   if (server || state.view?.status === 'setup') return server;
   const saved = onlineGameNotice?.line;
   if (state.view?.status !== 'playing') onlineGameNotice = undefined;
@@ -1058,7 +1058,7 @@ function onlineActions(state: PeopleState): HTMLElement {
   if (state.phase === 'sending') return block;
   const request = !!state.request && state.request !== 'turn';
   if (state.connection === 'auth') {
-    block.append(el('p', '', request ? 'Your request stays on this device.' : 'Your turn stays on this device.'), button('Sign in again', { kind: 'main', onPress: () => { if (onlineState) void onlineRecovery(onlineState); } }));
+    block.append(el('p', '', request ? 'Your request stays on this device.' : state.phase === 'staged' || state.phase === 'checking' ? 'Your turn stays on this device.' : 'Your game stays saved.'), button('Sign in again', { kind: 'main', onPress: () => { if (onlineState) void onlineRecovery(onlineState); } }));
     return block;
   }
   if (state.phase === 'checking') {
@@ -3341,7 +3341,7 @@ function update() {
   screen.querySelector('.play-grid')!.setAttribute('aria-description', text.shortcuts);
   cells.forEach(cell => cell.removeAttribute('data-arrange-fault'));
   const code = draft.position.board[inspected ?? selected ?? -1];
-  const now = draft.now, midway = draft.open && draft.length > 0 && draft.canFinish ? now.haste !== undefined ? now.rage === 3 ? text.another : text.again : text.after : '';
+  const now = draft.now, midway = draft.open && draft.length > 0 && draft.canFinish ? now.haste !== undefined ? draft.legal.every(m => m.pass) ? text.noneLeft : now.rage === 3 ? text.another : text.again : text.after : '';
   let help = fault ? '' : notice || (ended ? text.rematchHint : thinking ? gameWords(text.wait) : draft.armed ? '' : draft.chain ? chainPrompt(draft) : midway === text.after ? '' : midway || (draft.length || code || fresh() || replySteps.length ? '' : text.choose));
   if (net) help = (net.connection === 'auth' || net.phase === 'checking' || net.phase === 'sending' ? net.request && net.request !== 'turn' ? 'Your request is not confirmed yet.' : 'Your turn is not confirmed yet.' : net.phase === 'their-move' ? net.clock.mine ? '' : 'Your opponent now plays.' : help).replaceAll(text.finish, text.send);
   if (choice.length) help = notice;
@@ -4051,7 +4051,7 @@ function readerModel(looking?: number): ReaderModel {
     if (looking != null) describeSwap(parts.short, looking);
     if (enemy) m.title = (colorOf(code) ? 'Black ' : 'White ') + m.title;
     m.title += ' on ' + sqName(square!);
-    if (enemy && onTable()) { m.named = true; m.art = pieceImage(code); m.headTools = [clipSign(pieces[typeOf(code)].name, () => { void openClip(pieceTopic(code), cells[square!], square!); })]; }
+    if (enemy && onTable()) { m.named = true; m.art = pieceImage(code); m.headTools = [clipSign(pieces[typeOf(code)].name, () => { void openClip(pieceTopic(code), cells[square!], colorOf(code), square!); })]; }
     if (enemy && !onlineActive) parts.short.textContent = enemyRule(game.context, draft.position, square!, parts.short.textContent ?? '');
     m.secondary = [parts.short];
     return m;
@@ -4108,7 +4108,7 @@ function readerModel(looking?: number): ReaderModel {
     // A press that cannot work says why, under the name. The next press takes the words away.
     if (scroll && res !== active) { m.headTools = []; m.primary = notices.length ? notices : m.primary; if (onTable() && notices.length && res.side === player) { m.primary = [parts.short]; tail = notices[0]; } }
     if (scroll) m.state = '';
-    if (onTable() && (res.subject.kind === 'card' || res.subject.kind === 'power')) { m.named = true; m.art = res.card == null ? (res.subject.kind === 'power' ? powerMark(res.subject.id, true) : undefined) : cardArt(res.side, res.card); m.headTools = [clipSign(res.name, () => { void openClip(res.subject, res.control); })]; }
+    if (onTable() && (res.subject.kind === 'card' || res.subject.kind === 'power')) { m.named = true; m.art = res.card == null ? (res.subject.kind === 'power' ? powerMark(res.subject.id, true) : undefined) : cardArt(res.side, res.card); m.headTools = [clipSign(res.name, () => { void openClip(res.subject, res.control, res.side); })]; }
   } else if (draft.length) {
     m.state ||= text.ready;
     const net = onlineActive ? people?.controller?.state() ?? onlineState : undefined, draw = net?.draw;
@@ -4153,7 +4153,7 @@ function readerModel(looking?: number): ReaderModel {
     else if (blocked && (!notice || notice === text.noMoves)) parts.short.textContent = why;
     else m.primary = [...notices, ...checks];
     m.secondary = [parts.short];
-    if (onTable()) { m.named = true; m.art = pieceImage(code); m.headTools = [clipSign(pieces[typeOf(code)].name, () => { void openClip(pieceTopic(code), cells[square!], square!); })]; }
+    if (onTable()) { m.named = true; m.art = pieceImage(code); m.headTools = [clipSign(pieces[typeOf(code)].name, () => { void openClip(pieceTopic(code), cells[square!], colorOf(code), square!); })]; }
   } else if (ended) {
     m.title = gauntletPrompt ? resultCause : 'Checkmate.'; // the checkmate hold, also when an online game has no draft; a result card has its own words
     if (gauntletPrompt && puzzleCheer) m.secondary = [line('play-instruction', puzzleCheer)]; // a solved Daily Puzzle: its explanation
@@ -5165,12 +5165,12 @@ function pieceTopic(code: number): LearnSubject {
   return king ? { kind: 'power', id: king.power } : { kind: 'piece', type: typeOf(code) };
 }
 /** The play sign beside a name: one clip and one line. A look without clips opens the page of the Guide. */
-async function openClip(subject: LearnSubject, source: HTMLElement, square?: number) {
+async function openClip(subject: LearnSubject, source: HTMLElement, side: Color, square?: number) {
   const page = screen, here = () => page === screen && page.isConnected && !document.querySelector('dialog[open]');
   if (!here()) return;
   const guide = () => openGameGuide(source, subject, square), entry = learningEntry(subject, game.context, undefined, player);
   const id = subject.kind === 'piece' ? 'piece/' + LETTERS[subject.type] : `${subject.kind}/${subject.id}`;
-  const dialog = boardStyle !== 'pixel' ? null : await clipWindow({ entry: { id, name: entry.name }, line: entry.short, still: reducedMotion, here, onClose: closeGameDialog, onGuide: () => closeMenu(guide) });
+  const dialog = boardStyle !== 'pixel' || !filmFits(subject, side === player, game.context.rules.kings.map(king => king?.power)) ? null : await clipWindow({ entry: { id, name: entry.name }, line: entry.short, still: reducedMotion, here, onClose: closeGameDialog, onGuide: () => closeMenu(guide) });
   if (!here()) return;
   if (dialog) showGameDialog(dialog, undefined, source); else guide();
 }

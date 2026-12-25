@@ -178,7 +178,7 @@ describe('Firewall and FirewallB', () => {
 
   it('texts, and the other side unaffected', () => {
     setRules();
-    expect(cardText('Firewall', { ...DEFAULT_RULES, markFree: true })).toBe('none of your pieces can be taken on your opponent’s next turn, but checkmate still works; then make your move');
+    expect(cardText('Firewall', { ...DEFAULT_RULES, markFree: true })).toBe('none of your pieces can be taken on your opponent’s next turn, but checkmate still works; you can still move');
     expect(cardText('Firewall')).toBe('as your move, none of your pieces can be taken on your opponent’s next turn, but checkmate still works');
     expect(cardText('FirewallB')).toBe('swap one of your pieces (not the king) with an enemy piece (not the king) next to it');
     hands(['Firewall', 'FirewallB'], []);
@@ -344,7 +344,7 @@ describe('Rescue', () => {
   });
 
   it('texts, and the other side unaffected', () => {
-    expect(cardText('Rescue', { ...DEFAULT_RULES, markFree: true })).toBe('your Freeze, Ice Wall or Firewall from your previous turn lasts one more turn; then make your move');
+    expect(cardText('Rescue', { ...DEFAULT_RULES, markFree: true })).toBe('your Freeze, Ice Wall or Firewall from your previous turn lasts one more turn; you can still move');
     hands(['Freeze', 'Rescue'], []);
     expect(tags(fromFen('4k3/8/3n4/8/8/8/8/4K3 b - - 0 1 mb2b0'))).toEqual([]); // Black's own ended mark, but no card
   });

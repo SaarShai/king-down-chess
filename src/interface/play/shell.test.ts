@@ -83,7 +83,7 @@ it('gives the same optional move and safe end after a free action', () => {
       const entry = guideEntries(section).find(item => item.id === id)!;
       const rule = learningEntry(entry.subject!, context);
       expect(entry.full).toBe(rule.full);
-      expect(rule.full).not.toContain('then make your move');
+      expect(rule.full).not.toMatch(/then make your move|; you can still move/);
       expect(rule.limits).toContain(followUp);
     }
   }
@@ -99,7 +99,7 @@ it('uses short lines from the copy table', () => {
     Queen: 'Move straight or diagonally. Pieces block it.', King: 'Move one safe square. Only a king can capture a Guard.',
     Archer: 'Step one square. Or stay and shoot over pieces: 2 straight, or 2 diagonally ahead.', Beast: 'Step one square, or capture next to it up to 3 times.',
     Guard: 'Step one square, never capture. Only a king can capture it.', Maester: 'Step, capture or swap with a friend.',
-    Ogre: 'Step or capture one square. Or push a piece (no king) into empty space and follow.', Paladin: 'Moves like a Queen and jumps friends. No check. Dies if it captures a non-pawn.',
+    Ogre: 'Step or capture one square. Or push a piece (no king) into empty space and follow.', Paladin: 'Moves like a Queen, jumps its own pieces. No check. Dies if it captures a non-pawn.',
   });
   const approved = {
     Freeze: 'Stop an enemy (no king) for one turn. It still gives check.', IceWall: 'Protect a piece, not the king; a push still works.',
