@@ -111,6 +111,7 @@
   & .play-game .play-result[data-fit~=numbers]:not([data-crowned]) .play-result-body[data-print] > .play-result-cause { max-width: 100%; }
   & .play-game .play-result .kd-paper-diorama::before { content: ''; position: absolute; left: calc(50% - 17 * var(--u)); bottom: calc(4 * var(--u)); width: calc(35 * var(--u)); height: calc(21 * var(--u)); background: url('./parts/crown-small.webp') 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
   & .play-game .play-result[data-outcome=loss] .kd-paper-diorama::before { left: calc(50% - 20 * var(--u)); width: calc(41 * var(--u)); height: calc(27 * var(--u)); background-image: url('./parts/crown-broken.webp'); }
+  & .play-game .play-result .kd-paper-diorama > img:not(#_) { filter: none; }
   & .play-game .play-result .kd-paper-diorama > img:nth-child(2):not(#_) { left: calc(3 * var(--u)); right: auto; }
   & .play-game .play-result .kd-paper-diorama > img:nth-child(3):not(#_) { left: auto; right: calc(3 * var(--u)); }
   & .play-game .play-result:not([data-crowned]) .play-result-body h3 { box-sizing: border-box; display: grid; place-content: center; width: fit-content; min-width: min(calc(108 * var(--u)), 100%); max-width: 100%; margin-inline: auto; padding: calc(6 * var(--u)) calc(8 * var(--u)); border: 0 solid transparent; border-image: url('./parts/plate-triumph.webp') 11 fill / calc(11 * var(--u)) repeat; background: none; color: var(--p-gold); -webkit-text-fill-color: currentColor; }

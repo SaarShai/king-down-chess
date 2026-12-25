@@ -320,6 +320,7 @@ export function initPaperSkin(options: PaperSkinOptions = {}): PaperSkinHandle {
     diorama.className = 'kd-paper-diorama';
     diorama.dataset.outcome = outcome;
     diorama.setAttribute('aria-hidden', 'true');
+    diorama.dataset.pxi = 'no'; // the sheet gives their height: a width in whole pixels beside it pulled the beaten king out of shape
 
     const { ownSrc, oppSrc } = resolveMatchKings(result.closest('.play-game'), result);
     const base = doc.createElement('span');
