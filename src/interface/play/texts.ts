@@ -287,7 +287,7 @@ export const resultSheet = (facts: { moves: number; captures: number; playedMs: 
 
 // Stage "reading": the reading area of the game screen (launch decisions 17 to 22). The viewer is the player's side.
 export const readingText = {
-  pickOwn: 'Choose one of your pieces.', pickEnemy: 'Choose an enemy piece.', pickAny: 'Choose a ringed piece.',
+  pickOwn: 'Choose one of your pieces.', pickEnemy: 'Choose an enemy piece.', pickAny: 'Choose a marked piece.',
   cancelCard: 'You cancel the card.', cancelPower: 'You cancel the power.', possible: 'Possible result:',
   yourPower: 'Your power', computerPower: 'Bot’s power', capturePush: 'Capture or push?', returns: 'Choose the piece that returns.', newPiece: 'Choose the new piece.', mirror: 'Choose the card that Mirror copies.',
   mustMove: 'Move a piece to keep your king safe.',

@@ -3984,7 +3984,7 @@ function readerModel(looking?: number): ReaderModel {
       const army = armyNews ? text.newArmy : game.backRank === FIRST_DEAL ? text.firstArmy : '';
       m.secondary = army ? [line('play-instruction play-goal', army)] : [];
     } else {
-      const opening = form === 'wide' ? 'Select a piece for moves. Hold it for its rule.'
+      const opening = form === 'wide' ? 'Select a piece to move. Hold it for help.'
         : 'Tap a piece to move. Hold it for help.';
       Object.assign(m, { title: notice || (check.mine ? gameWords(check.lines[0]) : ''),
         primary: checks.slice(check.mine && !notice ? 1 : 0),

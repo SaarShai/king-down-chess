@@ -67,7 +67,7 @@ export class SealRound {
     }
     if (t.length) return t.steps[0].move.captures.length ? 'Shot ready. End turn to confirm.' : 'Step ready. End turn to confirm.';
     if (this.index === 0) return this.selected < 0 ? 'Tap the Archer to shoot.' : 'Shoot two squares away. Dots are steps.';
-    if (this.index === 1) return this.selected < 0 ? 'Select the white Beast. You have one turn.' : 'Capture a piece next to the Beast to start a chain.';
+    if (this.index === 1) return this.selected < 0 ? 'Tap the white Beast. You have one turn.' : 'Capture a piece next to the Beast to start a chain.';
     if (this.replyPlayed) return 'The white King runs. Checkmate him in one turn.';
     return trapPrompt.join(' ');
   }
@@ -90,7 +90,7 @@ export class SealRound {
       if (paths.length === 1) move = paths[0];
     }
     if (!move) {
-      this.message = this.selected < 0 ? (this.index ? 'Select your Beast first.' : 'Select the Archer first.')
+      this.message = this.selected < 0 ? (this.index ? 'Tap your Beast first.' : 'Tap the Archer first.')
         : this.index ? 'Step to a dot or capture an adjacent enemy.' : 'The Archer steps one square or shoots exactly two.';
       return 'refuse';
     }
