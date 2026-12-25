@@ -1259,7 +1259,7 @@ function home(newArmy = false) {
     onChoice: close => { if (close) shell.settled(() => shell.openLayer(close)); else void shell.closeLayer(); },
     // Home holds the choices of the next match and hands each change back.
     // A stored game type says that a full match was played (firstMatch), so only a choice of the player stores it: a battle that waits keeps its Skip.
-    onSetup: (draft, chosen) => { next = draft; beforeTry = null; ({ setup, level, sideChoice, options } = draft); if (chosen) store(GAME_KEY, setup); store(LEVEL_KEY, level); store(OPTIONS_KEY, JSON.stringify(options)); },
+    onSetup: (draft, chosen) => { next = draft; beforeTry = null; ({ setup, level, sideChoice, options } = draft); if (chosen) { store(GAME_KEY, setup); store(LEVEL_KEY, level); } store(OPTIONS_KEY, JSON.stringify(options)); },
     onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup }),
     onSeal: openSeal,
     onGuide: () => shell.settled(() => shell.go({ place: 'guide' })),
