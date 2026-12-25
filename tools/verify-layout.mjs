@@ -103,8 +103,8 @@ try {
       }
       for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
       const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
-      // This first win offers king powers. The menu keeps New game and Share result within reach.
-      assert.deepEqual(names, ['Share', 'Rematch', 'Review game', 'Try king powers', 'Home'], `${width}×${height} first win`);
+      // This first win offers king powers, and New game is always there (the match screen of 25 December).
+      assert.deepEqual(names, ['Share', 'Rematch', 'Home', 'Review game', 'Try king powers', 'New game'], `${width}×${height} first win`);
       const cut = await page.evaluate(cutText);
       check(!cut.length, `${width}×${height}: ${cut.join(', ')}`);
       await noOverlap(page, '.play-result :is(h3, .play-result-cause, .rival-score, .crown-print, .play-result-actions button)');
