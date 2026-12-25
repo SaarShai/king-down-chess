@@ -47,7 +47,8 @@ const paintedOwn = /^(?:ui\/card-faces\/[\w-]+\.webp|interface\/stone-refined-li
 const excludedPublic = /^(?:review\/king-down-demo\.mp4|interface\/(?:home-hero-[\w-]+|computer-king-[123]-(?:192|384))\.webp)$/;
 
 /** Keep the local game playable from a fresh install. Cache secondary art and feature code on first use. The old page (index.html)
- *  is not a part of the install: offline, its address opens the game (public/sw.js). `painted` is the code of the Painted look,
+ *  is not a part of the install: offline, its address opens the game (public/sw.js), and `old` is its code, which the worker keeps
+ *  after a visit. `painted` is the code of the Painted look,
  *  which the worker keeps when a page shows that look. */
 export function offlineCacheFiles(bundle: OutputBundle, root: string, files: string[]) {
   const game = ['next.html', 'src/interface/entry.ts', 'src/ai/worker.ts'], oldPage = ['src/main.ts', 'src/entry.ts', 'index.html'];
@@ -76,7 +77,7 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
     }
     return selected;
   };
-  const runtime = graph(false, [...game, ...oldPage]), install = graph(true, game), painted = graph(true, ['src/interface/painted-board.ts']);
+  const runtime = graph(false, [...game, ...oldPage]), install = graph(true, game), painted = graph(true, ['src/interface/painted-board.ts']), old = graph(true, oldPage);
   const shell = ['./', 'index.html', 'next.html'];
   const home = (file: string) => file === 'browser-support.js' || file === 'interface/dusk.webp' || file === 'interface/dusk-phone.webp' || file === 'interface/title.svg' || file === 'interface/pass-small.webp' || launchArt.test(file);
   return {
@@ -85,6 +86,7 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
     // './' is next.html: one copy answers both addresses. A wide screen asks the worker for its own painting of Home.
     precache: ['./', ...files.filter(file => !paintedOwn.test(file) && (install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp' && file !== 'interface/dusk.webp') || launchPublic.test(file))).sort()],
     painted: [...painted].filter(file => !install.has(file)).sort(),
+    old: [...old].filter(file => !install.has(file)).sort(),
   };
 }
 
@@ -159,12 +161,12 @@ function offlineBuild(): Plugin {
       const template = readFileSync(join(publicDir, 'sw.js'), 'utf8');
       const hash = createHash('sha256').update(template); // a change to the worker itself is a new version too
       for (const f of files.filter(file => !file.startsWith('character-runtime/') || isCharacterRuntimeStartup(file) || file === 'character-runtime/manifest.json')) hash.update(f).update(readFileSync(join(outDir, f)));
-      const { allowlist, precache, painted } = offlineCacheFiles(bundle, root, files);
-      if (![...precache, ...painted].every(file => allowlist.includes(file))) throw new Error('Offline file is not public');
+      const { allowlist, precache, painted, old } = offlineCacheFiles(bundle, root, files);
+      if (![...precache, ...painted, ...old].every(file => allowlist.includes(file))) throw new Error('Offline file is not public');
       const installBytes = precache.reduce((bytes, file) => bytes + statSync(join(outDir, file === './' ? 'next.html' : file)).size, 0);
       if (installBytes >= 5_000_000) throw new Error(`Offline install is ${installBytes} bytes (limit: 5 MB)`);
       let sw = template;
-      for (const [marker, value] of [["const VERSION = 'dev';", `const VERSION = '${hash.digest('hex').slice(0, 12)}';`], ['const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify(allowlist)};`], ['const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(precache)};`], ['const PAINTED_CODE = [];', `const PAINTED_CODE = ${JSON.stringify(painted)};`]]) {
+      for (const [marker, value] of [["const VERSION = 'dev';", `const VERSION = '${hash.digest('hex').slice(0, 12)}';`], ['const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify(allowlist)};`], ['const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(precache)};`], ['const PAINTED_CODE = [];', `const PAINTED_CODE = ${JSON.stringify(painted)};`], ['const OLD_PAGE = [];', `const OLD_PAGE = ${JSON.stringify(old)};`]]) {
         if (sw.split(marker).length !== 2) throw new Error(`sw.js template marker missing or repeated: ${marker}`);
         sw = sw.replace(marker, value);
         if (value !== marker && sw.includes(marker)) throw new Error(`sw.js template marker remains: ${marker}`);

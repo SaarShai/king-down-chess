@@ -783,6 +783,27 @@ it.each([['assets/main.js', 'the old page'], ['assets/main-of-a-later-build.js',
   if (shown === 'the old page') expect(await answer.text()).toBe(html); else expect(answer.headers.get('Location')).toBe(url('/'));
 });
 
+it('does not keep the old page when the line drops before all its code is here', async () => {
+  const script = template.replace('const OLD_PAGE = [];', 'const OLD_PAGE = ["assets/old-board.js"];'), w = worker(storage(), version, [...files, 'assets/old-board.js'], undefined, script);
+  const visit = async () => { const ask = w.request('/index.html', { mode: 'navigate' }), answer = await ask.response!; await ask.done(); return answer; };
+  const line = (drops: boolean) => w.fetch.mockImplementation(async (request: Request) => { if (drops && request.url.endsWith('old-board.js')) throw new Error('offline'); return response(request.url, {}, '<script type="module" src="/assets/main.js"></script>'); });
+  line(true); await visit(); w.fetch.mockRejectedValue(new Error('offline'));
+  expect((await visit()).headers.get('Location')).toBe(url('/'));
+  line(false); await visit(); w.fetch.mockRejectedValue(new Error('offline'));
+  expect((await visit()).status).toBe(200);
+});
+
+it.each([true, false])('ends the install for a Painted player only with the code of that board, so the version before it plays on: it comes %s', async comes => {
+  const skin = 'interface/stone-refined-light.webp', code = 'assets/painted-board-New12345.js';
+  const script = template.replace('const ALLOWLIST = [];', `const ALLOWLIST = ${JSON.stringify([...files, skin, code])};`).replace('const PAINTED_CODE = [];', `const PAINTED_CODE = ${JSON.stringify([code])};`);
+  const caches = storage(); await (await caches.open('kingdown-old')).put(url(skin), response(skin));
+  const w = worker(caches, version, files, undefined, script);
+  w.fetch.mockImplementation(async (request: Request) => { if (!comes && request.url === url(code)) throw new Error('offline'); return response(request.url); });
+  const install = w.fire('install').done();
+  if (comes) await install; else await expect(install).rejects.toThrow('Painted board did not come');
+  expect(w.skipWaiting).toHaveBeenCalledTimes(comes ? 1 : 0); expect(caches.entries.has('kingdown-old')).toBe(true);
+});
+
 it('recovers an offline online-page navigation without caching private responses', async () => {
  const w = worker(storage(), version, [...files, 'next.html']);
  await w.fire('install').done();

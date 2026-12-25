@@ -723,7 +723,7 @@ it('changes the cache version when only the worker implementation changes', asyn
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-it.each(["const VERSION = 'dev';", 'const ALLOWLIST = [];', 'const PRECACHE = [];', 'const PAINTED_CODE = [];'])('fails a build if the worker marker is absent or repeated: %s', async marker => {
+it.each(["const VERSION = 'dev';", 'const ALLOWLIST = [];', 'const PRECACHE = [];', 'const PAINTED_CODE = [];', 'const OLD_PAGE = [];'])('fails a build if the worker marker is absent or repeated: %s', async marker => {
   const { dir, write } = site();
   const original = readFileSync(resolve('public/sw.js'), 'utf8');
   try {
