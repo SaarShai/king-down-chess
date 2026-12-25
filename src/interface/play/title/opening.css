@@ -62,7 +62,7 @@ body::before, body::after, #opening, .play-home {
 @media (min-aspect-ratio: 112/100) and (min-width: 820px) and (min-height: 561px) and (max-height: 819px) { body::before, body::after, .play-home { --title: 280px; } }
 /* A phone on its side. */
 @media (min-aspect-ratio: 112/100) and (max-height: 560px) {
-  body::before, body::after, #opening, .play-home { --edge: 6px; --doors: 2.75rem; --play: 3rem; --tile: 3.5rem; --plate: 2.875rem; --deal: 4rem; --inner: min(400px, 60vw); --title: 140px; --title-top: 6px; --apart: min(200px, 25vw); --head: 12px; }
+  body::before, body::after, #opening, .play-home { --edge: 6px; --doors: 2.75rem; --play: 3rem; --tile: 3.5rem; --plate: 2.875rem; --deal: 4rem; --inner: min(400px, 52vw); --title: 140px; --title-top: 6px; --apart: min(200px, 25vw); --head: 12px; }
 }
 :root[data-daily-line] :is(#opening, .play-home), :root[data-daily-line] body::before, :root[data-daily-line] body::after {
   --line: .75rem;

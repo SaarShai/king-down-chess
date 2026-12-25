@@ -13,6 +13,9 @@
   /* The title floats over the scene and takes no room from the kings. */
   & .play-home .horizon { position: absolute; z-index: 1; inset: calc(var(--safe-top) + var(--title-top)) 0 auto; display: grid; place-items: start center; min-height: 0; pointer-events: none; }
   & .play-home .horizon .table-title { width: var(--title); padding: 0; }
+  /* The one line of a first visit: it says that this is chess. */
+  & .home-tagline { display: none; box-sizing: border-box; margin: 10px 0 0; padding: 0 16px; max-width: 30rem; font: 400 1.125rem/1.2 var(--font-reading); color: var(--g-cream); text-align: center; text-wrap: balance; text-shadow: 0 2px 0 #04161b, 0 0 2px #04161b; }
+  & .play-home[data-visit] .home-tagline { display: block; }
 
   /* The kings. */
   & .home-duel { flex: 1 1 auto; position: relative; z-index: 0; min-height: calc(160px + var(--feet) + 5rem); }
@@ -65,11 +68,22 @@
   & .home-plate-copy { flex: 1; min-width: 0; }
   & .home-plate strong { display: block; font: 700 1.125rem/1.1 var(--font-reading); color: var(--g-cream); }
   & .home-plate-copy > span { display: block; }
-  & .home-plate[data-swap] :is(strong, span) { color: var(--g-gold); }
+  & .home-plate[data-swap] .home-plate-copy > span { color: var(--g-gold); }
+  & .home-plate .home-for { display: inline; & i { font-style: normal; } }
+  & .home-plate[data-swap] .home-plate-copy > span { display: inline; }
+  /* A narrow plate has no room for "Shadow King, for cards" on one line: "for cards" stands beside You. On the smallest plates the medal gives the words its place. */
+  @media (max-width: 559px), (max-width: 1099px) and (min-aspect-ratio: 112/100) {
+    & .home-plate[data-swap] .home-plate-copy { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; align-items: baseline;
+      & > span { grid-column: 1 / -1; white-space: nowrap; } & > .home-for { grid-area: 1 / 2; & i { display: none; } } }
+  }
+  @media (max-width: 429px), (max-width: 819px) and (max-height: 560px) {
+    & .home-plate { gap: 6px; padding-inline: 6px; & strong { font-size: 1rem; } }
+  }
+  @media (max-width: 349px), (max-width: 819px) and (min-aspect-ratio: 112/100) and (max-height: 560px) { & .home-plate .home-medal { display: none; } }
   & .home-plate .home-medal { flex: none; width: 33px; height: 33px; }
   /* The arrow says that a press opens the choices of this plate. */
-  & .home-plate-end { flex: none; width: 14px; }
-  & .home-plate > .kd-icon { flex: none; width: 14px; height: 14px; margin: 0; color: var(--g-tan); fill: none; stroke: currentColor; stroke-width: 3; }
+  & .home-plate-end { flex: none; width: 14px; margin-inline: -4px; }
+  & .home-plate > .kd-icon { flex: none; width: 14px; height: 14px; margin: 0 -4px; color: var(--g-tan); fill: none; stroke: currentColor; stroke-width: 3; }
 
   & .home-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; height: var(--tile); }
   & .home-tile {
@@ -103,11 +117,16 @@
   /* An invite: who, then the answer. Accept is first and wide, Decline is plain, and the round button at the end reports or blocks. */
   & .play-home .home-invite-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 3px; }
   & .play-home .home-invite-row .profile-portrait { display: grid; }
-  & .play-home .home-invite-actions { grid-column: auto; display: flex; flex-wrap: nowrap; gap: 6px; }
+  & .play-home .home-invite-actions { grid-column: 1 / -1; display: flex; flex-wrap: nowrap; gap: 6px; }
   & .play-home .home-invite-actions .kd-button { flex: none; padding-inline: 12px; }
   & .play-home .home-invite-actions .kd-button:first-child:not(:only-child) { flex: 1 0 7.5rem; }
   & .play-home .home-invite-actions .kd-icon-button { width: 44px; padding: 0; }
-  @media (max-width: 559px), (max-height: 560px) { & .play-home .home-invite-actions { grid-column: 1 / -1; } }
+  & .home-invites { font-weight: 400; }
+  & .play-home .home-invite-actions .home-accept { background: none; border: 0 solid transparent; border-image: var(--g-bar); color: #2c1a0a; text-shadow: none; }
+  & .play-home .home-start[data-invited] .home-quick { & .play-gold { background: var(--g-iron); border-image: var(--g-plate); } & [data-button-label] { color: var(--g-cream); } }
+  /* Two or more matches: a gold edge for the first one that waits for you. A match that waits for the other player is plain. */
+  & .play-home .home-strip-card[data-next] { outline: 3px solid var(--g-gold); outline-offset: -3px; }
+  & .play-home .home-strip-card .home-state-line:has([data-mine=false]) > .kd-icon { display: none; }
   /* A kept game: its words, Open, and an X for "Not now". */
   & .play-home .home-offer { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; padding: 4px 3px; border: 0; }
   & .play-home .home-offer p { flex: 1 1 0; color: var(--g-cream); font: 400 1rem/1.15 var(--font-reading); }
@@ -147,7 +166,6 @@
   & .home-powers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
   & .home-power { all: revert; box-sizing: border-box; position: relative; height: 3.5rem; margin: 0; padding: 4px 8px; border: 0 solid transparent; border-image: var(--g-slot); background: none; display: flex; align-items: center; justify-content: center; gap: 8px; font: 700 1.125rem/1.05 var(--font-reading); color: var(--g-cream); text-align: left; cursor: pointer; touch-action: manipulation; }
   & .home-power > img { flex: none; width: 33px; height: 33px; }
-  & :is(.home-head, .home-power)[data-can=false] > :is(img, [data-button-label]) { opacity: .45; }
   /* Chosen = a gold frame. Only the way on is filled with gold. */
   & :is(.home-head, .home-power)[aria-pressed=true]::after { content: ''; position: absolute; inset: 0; border: 3px solid var(--g-gold); pointer-events: none; }
   & .home-power[aria-pressed=true] { color: var(--g-gold); }
@@ -155,7 +173,14 @@
   /* The longest rule stands there unseen, so that no choice moves the page. */
   & .home-rule { display: grid; padding: 2px 4px; }
   & .home-rule::before { content: attr(data-longest); grid-area: 1 / 1; visibility: hidden; font: 400 1rem/1.19 var(--font-reading); text-wrap: balance; }
-  & .home-rule[data-told] .home-line { color: var(--g-gold); }
+  & .home-told { color: var(--g-gold); }
+  /* A chosen time or level is a gold frame with gold words, as on the kings: only Done is filled. */
+  & .home-choice .kd-segments :is(.level-thumb, .kd-bolt), & .home-choice .kd-segments:not(:has(.level-thumb), [data-sliding]) .kd-segment[aria-checked=true] { background: none; border-image-source: none; box-shadow: none; border-radius: 0; outline: 3px solid var(--g-gold); outline-offset: -3px; }
+  & .home-choice .kd-segments.kd-segments .kd-segment.kd-segment, & .home-choice .kd-segments.kd-segments .kd-segment.kd-segment * { color: var(--g-tan); text-shadow: none; }
+  & .home-choice .kd-segments.kd-segments .kd-segment.kd-segment[aria-checked=true], & .home-choice .kd-segments.kd-segments .kd-segment.kd-segment[aria-checked=true] * { color: var(--g-gold); }
+  & .home-choice-name { margin: 0; font: 700 1.5rem/1.1 var(--font-title); color: var(--g-cream); text-align: center; }
+  /* Off, a clock for each turn, a clock for the whole match: a gap between the three. */
+  & .home-times .kd-segment:is(:nth-of-type(2), :nth-of-type(4)) { margin-left: 10px; }
   & .home-times :is(.home-times-names, .kd-segments) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
   & .home-times-names { font: 400 1rem/1.25 var(--font-reading); color: var(--g-tan); text-align: center; }
   & .home-times-names > span { grid-column: 2 / span 2; }
@@ -190,15 +215,21 @@
     & .home-power { height: 3rem; font-size: 1rem; }
     & .home-who { left: 10px; top: 6px; & strong { font-size: 1.125rem; } }
   }
+  @media (max-height: 679px) and (max-aspect-ratio: 112/100) { & .play-home[data-table=games] .home-duel { min-height: 196px; } }
   /* No room for a line about tomorrow: the button Daily says it to a screen reader, and its mark to everybody. */
   @media (max-height: 679px) and (max-aspect-ratio: 112/100) { & .home-topbar-modes:has(.home-tomorrow) { --line: 0px; & .home-tomorrow { display: none; } } }
   @media (max-height: 639px) and (max-aspect-ratio: 112/100) {
-    & .home-choice { padding-top: 12px; & :is(.level-room, .home-dim) { display: none; } }
+    & .home-choice { padding-top: 12px; & .level-room { display: none; } }
     & .play-home[data-table=games] .home-duel { min-height: 100px; }
     & .play-home:is([data-choice=own], [data-choice=other]) .home-duel { min-height: 164px; }
   }
-  /* A phone has no room for two buttons beside the title: Sign in takes the other corner, and the title stays at its place. */
-  @media (max-width: 559px) { & .play-home .home-topbar .home-signin { position: absolute; left: 0; top: 0; } }
+  /* A phone has no room for two buttons beside the title, or over the right king: Sign in takes the other corner, and the title stays at its place. */
+  @media (max-width: 559px), (min-aspect-ratio: 112/100) and (max-height: 560px) { & .play-home .home-topbar .home-signin { position: absolute; left: 0; top: 0; } }
+  /* Where a door has its picture beside its word, the mark of Daily sits on the corner of the picture. */
+  @media (max-height: 50.6875rem) and (max-aspect-ratio: 112/100), (max-width: 21.8125rem), (min-aspect-ratio: 112/100) and (max-height: 560px) {
+    & .home-daily-btn > .table-icon { order: -2; }
+    & .home-daily-btn > :is(.home-daily-dot, .home-daily-tick) { position: static; order: -1; flex: none; align-self: start; margin: 8px -2px 0 -14px; }
+  }
   /* A wide window: the plates lie in the wood beside the choices, and the cards between the kings. */
   @media (min-aspect-ratio: 112/100) {
     & .home-plates { display: contents; }
@@ -227,14 +258,23 @@
     /* Rows and running games: the list on the left, Play and the doors on the right. */
     & .play-home[data-table=games] .home-duel { min-height: 104px; }
     & .play-home[data-table=games] .home-stage {
-      display: grid; grid-template: repeat(4, max-content) 1fr / minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; align-items: start; align-content: start;
+      display: grid; grid-template: repeat(3, max-content) 1fr max-content / minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; align-items: start; align-content: start;
       padding: var(--head) max(14px, var(--safe-right), 50% - 410px) calc(8px + var(--safe-bottom)) max(14px, var(--safe-left), 50% - 410px);
     }
     & .play-home[data-table=games] .home-start { display: contents; }
     & .play-home[data-table=games] :is(.home-start > *, .home-topbar-modes) { grid-column: 2; min-width: 0; margin: 0 0 8px; }
-    & .play-home[data-table=games] .home-start > .home-live, & .play-home[data-table=games] .home-start:not(:has(.home-live)) > .home-game-list { grid-area: 1 / 1 / -1 / 2; }
-    & .play-home .home-strip-card .home-seat { display: grid; justify-items: start; & .home-state { width: auto; max-width: 100%; text-align: start; } }
-    /* Done stands beside the choice, in sight without scrolling. */
+    & .play-home[data-table=games] .home-start > .home-live, & .play-home[data-table=games] .home-start:not(:has(.home-live)) > .home-game-list { grid-area: 1 / 1 / 5 / 2; }
+    & .play-home[data-table=games] .home-start > .all-games { grid-area: 5 / 1; justify-self: stretch; margin: 6px 0 0; }
+    & .play-home .home-strip-card .home-seat { display: grid; justify-items: stretch; text-align: start; & .home-game-copy { justify-content: start; } }
+    & .play-home .home-strip-card .home-state { width: auto; max-width: 100%; display: flex; justify-content: space-between; gap: 8px; text-align: start; }
+    & .play-home .home-strip-card .home-state > span:not(.home-state-line) { display: block; }
+    & .play-home .home-strip-card .home-state-line { display: flex; align-items: center; gap: 8px; justify-content: start; & > .kd-icon { display: block; flex: none; } }
+    /* The level stands at the left of the choice and Done at the right, in sight without scrolling. */
+    & .home-choice .level-pill {
+      position: absolute; top: var(--head); right: calc(50% + var(--inner) / 2 + 12px); width: calc((100vw - var(--inner)) / 2 - 24px); & .level-room { display: none; }
+      & .kd-segments { display: grid; grid-template-columns: 100%; grid-auto-rows: 2.75rem; } & .level-thumb { display: none; } & .kd-segment { min-height: 0; }
+      & .kd-segments.kd-segments .kd-segment[aria-checked=true] { outline: 3px solid var(--g-gold); outline-offset: -3px; }
+    }
     & .play-home .home-done.table-primary { position: absolute; top: var(--head); left: calc(50% + var(--inner) / 2 + 12px); width: calc((100vw - var(--inner)) / 2 - 24px); margin: 0; padding-inline: 8px; }
   }
 }
