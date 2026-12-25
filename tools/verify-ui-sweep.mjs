@@ -335,8 +335,7 @@ const poseOf = (page, square) => page.evaluate(square => { const p = globalThis.
 /**
  * The forced board: Dark at the bottom, the stone Rook directly in front of a pawn (DARK_ROOK_SAVE). The page opens the
  * save with Continue on Home. The moving art is held for the whole case, so the selected Rook stays on its lifted rest
- * still: the state of the gate faults, where the lifted Rook covers a part of the pawn that showed at rest (at
- * 1280x800; at 390x844 the lift is smaller on the screen). Each step asserts the picker's hit, not only the selection.
+ * still: the state of the gate faults, where a lifted Rook could cover a part of the pawn that showed at rest. Each step asserts the picker's hit, not only the selection.
  */
 async function forcedPick(size) {
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, serviceWorkers: 'block' });
@@ -373,14 +372,13 @@ async function forcedPick(size) {
       else fault(`${size.name} forced: a press on the visible pawn of ${name(pawn)} behind the Rook at ${old.map(Math.round)} selects ${now.map(name).join() || 'nothing'}; ${tapText(tap)}`);
       if (now.length) await clear();
       // b. The Rook selected: it lifts over a part of the pawn that showed at rest. A press on that part is on the
-      //    Rook's own figure (picker rule 2, 'selected'), so it deselects the Rook. At 1280x800 the lift covers such a
-      //    part; with touch (390x844) the lift is smaller on the screen and can cover none.
+      //    Rook's own figure (picker rule 2, 'selected'), so it deselects the Rook. On the board of the
+      //    joined game the lift ends below the row behind, so it can cover none.
       assert.deepEqual(await choose(), [front], `${size.name} forced: a press on the figure at ${name(front)} selects the Rook`);
       const pose = await poseOf(page, front), key = ([x, y]) => `${x},${y}`;
       const rook = new Set((await seenNow(page, front, 3, 1, 1)).map(key)), shows = await seenNow(page, pawn, 3, 1, 1), still = new Set(shows.map(key));
       const covered = rest.filter(point => rook.has(key(point)) && !still.has(key(point)));
-      if (!covered.length && size.touch) say(`ok ${size.name} forced: with ${name(front)} selected (${pose}), the lifted Rook covers no point of the pawn of ${name(pawn)} that showed at rest`);
-      else if (!covered.length) fault(`${size.name} forced: with ${name(front)} selected (${pose}), the lifted Rook covers no point of the pawn of ${name(pawn)} that showed at rest (${rest.length} points at rest, ${shows.length} now): the case of the gate fault does not happen`);
+      if (!covered.length) say(`ok ${size.name} forced: with ${name(front)} selected (${pose}), the lifted Rook covers no point of the pawn of ${name(pawn)} that showed at rest`);
       else {
         const under = middle(covered);
         ({ now, tap } = await tapAt(page, size, under));
@@ -519,9 +517,10 @@ async function closeHistory(page, size) {
 async function flowsPart(size) {
   const { context, page, errors } = await open(size, true);
   const rest = () => page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => 0))));
-  // a. The Bot's cards: a small fan. A press puts their names on your scroll, and a second press brings your move back.
+  // a. The Bot's cards: a small fan. A press puts their names on a scroll, and a second press brings back what your scroll said.
   const rival = page.locator('.play-rival-cards');
   const words = page.locator('.play-reader'), says = () => page.locator('.play-game').getAttribute('data-says');
+  const mine = page.locator('.play-reader, .match-scroll').locator('visible=true'), before = `${await says()}: ${(await mine.allInnerTexts()).join(' | ')}`;
   await rival.click(); await words.filter({ hasText: 'Their cards' }).waitFor(); await rest();
   const named = await words.evaluate(node => { const cells = [...document.querySelectorAll('.play-grid .play-square')].map(cell => cell.getBoundingClientRect()), r = node.getBoundingClientRect(); // the squares as drawn, not the flat grid
     const board = { left: Math.min(...cells.map(c => c.left)), top: Math.min(...cells.map(c => c.top)), right: Math.max(...cells.map(c => c.right)), bottom: Math.max(...cells.map(c => c.bottom)) };
@@ -530,9 +529,9 @@ async function flowsPart(size) {
   else say(`ok ${size.name} flows: your scroll names the 4 cards of the Bot and covers no square`);
   await shot(page, `${size.name}-rival-cards`);
   await page.waitForTimeout(520); await rival.click(); await page.waitForTimeout(300);
-  const state = `${await rival.getAttribute('aria-expanded')}/${await says()}`;
-  if (state !== 'false/scroll') fault(`${size.name} flows: the second press on the Bot's cards leaves their names on your scroll (expanded/says = ${state})`);
-  else say(`ok ${size.name} flows: the second press on the Bot's cards brings your move back`);
+  const after = `${await says()}: ${(await mine.allInnerTexts()).join(' | ')}`;
+  if (await rival.getAttribute('aria-expanded') !== 'false' || after !== before || /Their cards/.test(after)) fault(`${size.name} flows: the second press on the Bot's cards does not bring back your scroll (before ${before}; after ${after})`);
+  else say(`ok ${size.name} flows: the second press on the Bot's cards brings your scroll back`);
   // b. Your scroll rolls out. After it closes, the power and the hand take their presses.
   await oneTurn(page); await openHistory(page);
   const wrong = historyFault(await historyView(page));
@@ -549,7 +548,6 @@ async function flowsPart(size) {
   else say(`ok ${size.name} flows: no control covers the power or a card of the own row`);
   // c. The card list of the Field Guide.
   await guideFromMenu(page);
-  await page.locator('dialog.guide-dialog[open]').getByRole('button', { name: 'All topics', exact: true }).click();
   await page.locator('dialog.guide-dialog[open] .fg-tabs').getByRole('button', { name: 'Cards', exact: true }).click();
   await page.waitForFunction(() => document.querySelectorAll('dialog.guide-dialog[open] .fg-rail[data-section="card"] > button').length > 0);
   await page.evaluate(() => Promise.all([...document.querySelectorAll('dialog.guide-dialog img')].map(image => image.complete ? 0 : new Promise(done => { image.onload = image.onerror = done; setTimeout(done, 3000); })))); await rest();
