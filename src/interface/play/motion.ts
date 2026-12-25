@@ -268,7 +268,7 @@ export function sheetMotion(panel: HTMLElement, open: boolean, close?: () => voi
     tween(180, t => { ghost.style.transform = `translateY(${t * innerHeight}px)`; ghost.style.opacity = String(1 - t); }, { curve: ease.in2, done: () => ghost.remove() });
     return;
   }
-  const handle = panel.querySelector<HTMLElement>('.kd-sheet-head, .menu-head, .play-panel-head');
+  const handle = panel.querySelector<HTMLElement>('.kd-sheet-head, .menu-head');
   if (handle && close) {
     let owner: number | null = null, start = 0, grabbedAt = 0, offset = 0, returning: Effect | undefined;
     handle.style.touchAction = 'none';

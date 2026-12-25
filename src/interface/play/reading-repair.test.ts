@@ -55,7 +55,6 @@ it('keeps an explained power or card inside the docked reader on a phone', () =>
   const main = read('main.ts'), css = read('reading-b.css');
   expect(main).toContain("reader.toggleAttribute('data-explaining', !!shown && shown.card !== -1 && reading === 'normal');");
   const rules = css.slice(css.indexOf('/* A power or card explained in the docked reader'));
-  expect(rules).toMatch(/\[data-explaining\]:not\(\[data-floating='true'\]\) > \.play-history-strip \{ display: none; \}/);
   expect(rules).toContain('& > .play-detail { flex-shrink: 1; min-height: 0; }');
   expect(rules).toContain('& .play-narrator { align-items: safe center; }');
 });

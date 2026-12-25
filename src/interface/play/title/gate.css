@@ -29,17 +29,3 @@
     & .home-stage { transform: translateY(12%); }
   }
 }
-.gate-rule {
-  position: absolute; left: 50%; transform: translateX(-50%); width: max-content;
-  color: #ffe9bf; font: 400 1rem/1.12 var(--font-reading);
-  white-space: nowrap; text-shadow: 0 1px 3px #04131a; pointer-events: none;
-}
-.gate-rule strong { color: #ffce76; }
-.piece-finder button[data-welcome] {
-  color: #ffda90; background: radial-gradient(ellipse at 50% 65%, #ffbe484a, transparent 73%);
-}
-.piece-finder button[data-welcome]::before {
-  content: ''; pointer-events: none; position: absolute; width: 6px; height: 6px;
-  left: calc(50% - 3px); top: -5px; transform: rotate(45deg);
-  background: #fff5b9; box-shadow: 0 0 0 1px #d39535, 0 0 9px 2px #ffae299f;
-}
