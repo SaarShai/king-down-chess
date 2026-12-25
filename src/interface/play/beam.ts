@@ -48,7 +48,7 @@ export function matchBeam(screen: HTMLElement, host: BeamHost) {
     const taken = host.taken?.() ?? 0;
     element.hidden = !history.length && !taken;
     element.toggleAttribute('data-still', !host.ready());
-    if (looking && !host.ready()) leave(false);
+    if (looking && !host.ready()) leave(); // time ended the turn under the finger: the Bot answers on the present board
     if (host.ready() && history.length > 3 && element.dataset.new === undefined && !seen()) element.dataset.new = '';
     const game = host.game(), next = game === counted && length >= 0 && history.length > length, first = length, ready = track.querySelectorAll('[data-loose]').length;
     loosen(taken);
