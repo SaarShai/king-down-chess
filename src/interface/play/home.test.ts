@@ -69,7 +69,7 @@ it('says the powers of the Bot from your side: their king, your pieces', () => {
     expect(line, power).not.toMatch(/\byou\b|\benem/); expect(line, power).toMatch(/\b(?:their|they)\b/);
   }
   expect(theirPower(powerText('Darkness', rules))).toBe('their pawns may also step diagonally, and take only straight ahead; their king may also step two empty squares in any direction');
-  expect(theirPower(powerText('Freeze', rules))).toMatch(/^they freeze one of your pieces \(not the king\), then make their move/);
+  expect(theirPower(powerText('Freeze', rules))).toMatch(/^they freeze one of your pieces \(not the king\); .*; they can still move$/);
   expect(theirPower(powerText('HolyLight', rules))).toMatch(/^your pawns cannot take their king; their pieces /);
 });
 

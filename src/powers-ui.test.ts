@@ -124,7 +124,7 @@ describe('power texts follow the rules in force', () => {
 
   it('names the balance-lab readings', () => {
     const rules = { ...DEFAULT_RULES, markFree: true, freezeQuiet: true, strikePawns: false, strikeCaptures: false, hasteCaptures: false, holyLightTakesPawns: true, mercyCaptures: true, darknessKeep: true };
-    expect(powerText('Freeze', rules)).toBe('freeze an enemy piece (not the king), then make your move, which cannot capture: the frozen piece cannot move on its next turn');
+    expect(powerText('Freeze', rules)).toBe('freeze an enemy piece (not the king); the frozen piece cannot move on its next turn; you can still move, but not capture');
     expect(powerText('Strike', rules)).toBe('move any of your pieces except a pawn or the king as if it were a queen, to an empty square');
     expect(powerText('Haste', rules)).toBe('move one piece twice in one turn (the second move is optional); neither move captures');
     // Strike and Flight move only an own piece (rules-round page 3).

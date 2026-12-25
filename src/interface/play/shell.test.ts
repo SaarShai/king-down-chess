@@ -83,7 +83,7 @@ it('gives the same optional move and safe end after a free action', () => {
       const entry = guideEntries(section).find(item => item.id === id)!;
       const rule = learningEntry(entry.subject!, context);
       expect(entry.full).toBe(rule.full);
-      expect(rule.full).not.toContain('then make your move');
+      expect(rule.full).not.toMatch(/then make your move|; you can still move/);
       expect(rule.limits).toContain(followUp);
     }
   }

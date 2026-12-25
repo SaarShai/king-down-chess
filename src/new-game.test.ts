@@ -76,7 +76,7 @@ describe('New game setup', () => {
   it('the picker shows the official count and one-line rule of each power', () => {
     const frost = powerOptions().find(g => g.king === 'Frost')!.options;
     expect(frost.map(o => o.label)).toEqual(['Freeze (1 per game)', 'Ice Wall (1 per game)']);
-    expect(frost[0].title).toBe('freeze an enemy piece (not the king), then make your move: the frozen piece cannot move on its next turn');
+    expect(frost[0].title).toBe('freeze an enemy piece (not the king); the frozen piece cannot move on its next turn; you can still move');
     expect(powerOptions().map(g => g.king)).toEqual(['Frost', 'Flame', 'Stratus', 'Mud', 'Spirit', 'Shadow']);
   });
 });
@@ -112,8 +112,8 @@ describe('New game warn line', () => {
 it('the sheet splits power rules into sentences without changing their conditions', () => {
   expect(newGamePowerLine('Holy Light (always on)', 'enemy pawns cannot take your king; your pieces beside, in front of or behind it cannot be taken'))
     .toBe('Holy Light (always on). Enemy pawns cannot take your king. Your pieces beside, in front of or behind it cannot be taken.');
-  expect(newGamePowerLine('Freeze (1 use)', 'freeze an enemy piece (not the king), then make your move: the frozen piece cannot move on its next turn'))
-    .toBe('Freeze (1 use). Freeze an enemy piece (not the king). Then make your move. The frozen piece cannot move on its next turn.');
+  expect(newGamePowerLine('Freeze (1 use)', 'freeze an enemy piece (not the king); the frozen piece cannot move on its next turn; you can still move'))
+    .toBe('Freeze (1 use). Freeze an enemy piece (not the king). The frozen piece cannot move on its next turn. You can still move.');
 });
 
 describe('a remembered setup from a parked feature (docs/PARKED.md)', () => {
