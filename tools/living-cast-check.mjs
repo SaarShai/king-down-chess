@@ -29,6 +29,8 @@ const SETS = {
     [`4k3/8/5p2/8/8/8/1B6/4K3 w - - 0 9`, 'Bb2xf6'], [bare('R6p'), 'Ra4xh4'], [bare('Q5p1'), 'Qa4xg4'], [bare('Q7'), 'Qa4-d4'], [`4k3/8/8/8/3P4/8/8/4K3 w - - 0 9`, 'd4-d5'], [bare('3P4', '4n3'), 'd4xe5'],
     [bare('A1p5'), 'Aa4*c4'], [`4k3/8/3p4/8/3A4/8/8/4K3 w - - 0 9`, 'Ad4*d6'], [bare('3A4'), 'Ad4-d5'], [bare('3G4'), 'Gd4-d5'], [bare('3S4'), 'Sd4-e5'], [bare('3L4'), 'Ld4-g7'],
     [bare('3Po3', '8', 'b'), 'Oe4xd4'], [bare('2Q2b2', '4N3', 'b'), 'Bf4xe5'],
+    // A pawn becomes another piece in the capture itself: the figure changes, his movement must not go on with it.
+    ['1r2k3/P5pp/8/8/3p4/2N5/PPP5/4K2R w - - 0 9', 'a7xb8=Q'], ['1r2k3/P5pp/8/8/3p4/2N5/PPP5/4K2R w - - 0 9', 'a7xb8=N'],
   ].map(([fen, lan]) => ({ fen, lan })),
   kings: [['r3k3/p7/8/8/8/8/P7/R2nK3 w - - 0 9', 'Ke1xd1'], ['r3kN2/p7/8/8/8/8/P7/R3K3 b - - 0 9', 'Ke8xf8'], ['r3k3/p7/8/8/8/8/P7/R3K3 w - - 0 9', 'Ke1-e2'], ['r3k3/p7/8/8/8/8/P7/R3K3 b - - 0 9', 'Ke8-d8']].map(([fen, lan]) => ({ fen, lan })),
 };
@@ -123,6 +125,11 @@ async function match(browser, view, on) {
     }
     if (clip) await strip(pictures, `${a.out}/${view}-turn${i + 1}`);
     turns.push({ lan: ply.lan, ...await page.evaluate(() => globalThis.__turn ?? { fault: 'no end' }) });
+    // After a blow he plays the end of his own attack. Only one who struck from his own square ends with a step.
+    if (on && !a.flat && !clip && /^[A-Z]?[a-h][1-8]x[a-h][1-8]$/.test(ply.lan)) {
+      const wrong = await page.evaluate(to => { const f = [...globalThis.__kdPaperBoard.scene.pixels.figures].find(f => f.square === to), move = f?.player?.move, { sheet } = f?.player ?? {}; return !!move && move.kind === 'tail' && f.player.blows.get('attack')?.[0].still === false && move.reel.clip === sheet.clips.step ? f.castName : ''; }, ply.move.to);
+      if (wrong) turns.at(-1).fault ??= `the ${wrong} ends his blow with a step`;
+    }
     Object.assign(turns.at(-1), await stands(ply));
     if (a.flat) continue;
     if (!clip) await P.advance(page, 200);
