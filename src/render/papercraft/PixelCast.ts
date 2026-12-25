@@ -1,16 +1,19 @@
 import * as THREE from 'three';
 import { CastPlayer } from '../pixel/cast/clips';
 import { blocksOf, castNames, loadCast, type Blocks, type CastArt } from '../pixel/cast/load';
+import { meets } from '../pixel/cast/switch';
+import { PixelMeet, type MeetFigure } from './PixelMeet';
 
 /** The pictures of one living character on the graphics chip: one byte for each pixel, and its colours in both armies. */
 export interface CastTextures { art: CastArt; numbers: THREE.DataTexture; colours: THREE.DataTexture; fx: ReadonlySet<string>; /** a cell as blocks for the ink of the effects */ blocks(cell: number, army: 'white' | 'black'): Blocks }
 /** What the living cast needs from a figure on the stone board. */
-export interface CastFigure {
+export interface CastFigure extends MeetFigure {
   readonly castName: string;
   /** He stands on a square, free to move a little: not frozen, not down, not on his way. */
   readonly free: boolean;
-  player?: CastPlayer;
   join(art: CastTextures, player: CastPlayer): void;
+  /** The pictures for a meeting came. */
+  learn(art: CastTextures): void;
 }
 export interface CastHost {
   figures: ReadonlySet<CastFigure>;
@@ -20,6 +23,8 @@ export interface CastHost {
   /** The board shows no movement at all: less motion, or motion off. Then no sheet is asked for. */
   still(): boolean;
   phone(): boolean;
+  /** Every frame, while it returns true. */
+  tick(run: (dt: number) => boolean): () => void;
   /** Draw the figures again. The ground stays as it is. */
   breathe(): void;
 }
@@ -50,6 +55,8 @@ export class PixelCast {
   /** Sheets that came in the middle of a move. */
   private readonly late = new Map<string, CastArt>();
   private readonly names = new Set(castNames());
+  /** How two of them meet. */
+  readonly meet?: PixelMeet;
   readonly half = slowDevice();
   private timer = 0;
   private turn = 0;
@@ -60,20 +67,26 @@ export class PixelCast {
   constructor(private readonly host: CastHost) {
     for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, this.touched, { passive: true });
     document.addEventListener('visibilitychange', this.touched);
+    if (meets) this.meet = new PixelMeet(host);
     this.plan(PAUSE_MS);
   }
 
   /** A new figure takes its sheet at once, or as soon as it is here. */
   add(figure: CastFigure): void {
     const name = figure.castName, art = this.arts.get(name);
-    if (art) { figure.join(art, new CastPlayer(art.art.sheet)); return; }
+    if (art) { figure.join(art, new CastPlayer(art.art.sheet)); const more = this.arts.get(`meet/${name}`); if (more) figure.learn(more); return; }
     if (this.asked.has(name) || !this.names.has(name) || this.host.still()) return;
     this.asked.add(name);
-    void loadCast(name).then(art => { if (art && !this.gone) this.take(name, art); });
+    this.fetch(name);
   }
+  private fetch(name: string): void { void loadCast(name).then(art => { if (art && !this.gone) this.take(name, art); }); }
+  /** The things that somebody loses. */
+  get things(): CastTextures | undefined { return this.arts.get('meet/props'); }
   /** Bring a sheet to the graphics chip between two moves, never in one. */
   private take(name: string, art: CastArt): void {
     if (this.gone) return;
+    // The figures come first, all of them; then what they need to meet each other.
+    if (this.meet && !name.startsWith('meet/')) for (const more of [`meet/${name}`, 'meet/props']) if (!this.asked.has(more)) { this.asked.add(more); this.fetch(more); }
     if (!this.host.active() && !document.hidden) { this.late.set(name, art); this.plan(500); return; }
     const { sheet, numbers, width, height } = art, table = new Uint8Array(256 * 2 * 4);
     [sheet.colours.white, sheet.colours.black].forEach((list, row) => list.forEach((colour, i) => {
@@ -83,7 +96,7 @@ export class PixelCast {
     const cut = new Map<string, Blocks>(), blocks = (cell: number, army: 'white' | 'black') => { const key = `${cell} ${army}`; let own = cut.get(key); if (!own) cut.set(key, own = blocksOf(art, cell, army)); return own; };
     const mine: CastTextures = { art, numbers: texture(numbers, width, height, THREE.RedFormat), colours: texture(table, 256, 2, THREE.RGBAFormat), fx: new Set(sheet.fx), blocks };
     this.arts.set(name, mine);
-    for (const figure of this.host.figures) if (figure.castName === name) figure.join(mine, new CastPlayer(sheet));
+    for (const figure of this.host.figures) if (figure.castName === name) figure.join(mine, new CastPlayer(sheet)); else if (name === `meet/${figure.castName}`) figure.learn(mine);
   }
 
   private plan(ms: number): void { window.clearTimeout(this.timer); this.timer = this.gone ? 0 : window.setTimeout(this.beat, ms); }
@@ -115,6 +128,7 @@ export class PixelCast {
 
   dispose(): void {
     this.gone = true;
+    this.meet?.dispose();
     window.clearTimeout(this.timer);
     for (const type of ['pointerdown', 'keydown'] as const) window.removeEventListener(type, this.touched);
     document.removeEventListener('visibilitychange', this.touched);

@@ -19,7 +19,8 @@ import { attackPose, attacks, breath, breathMs, cells, facing, fitRanks, pitch, 
 import { ACT_MS, CROWN_OFF_MS, FALLEN_MS, HELD, KNEEL_MS, crownPose, type CrownAct, type CrownPose } from './PixelKneel';
 import { living } from '../pixel/cast/switch';
 import type { CastPlayer, CastPose } from '../pixel/cast/clips';
-import type { CastTextures, PixelCast } from './PixelCast';
+import type { CastFigure, CastTextures, PixelCast } from './PixelCast';
+import type { Bout, Meeting, Role } from './PixelMeet';
 
 const sheet = 'pixel:figures';
 /** The attacks of the pieces themselves. A power or a card has its own picture. */
@@ -50,7 +51,7 @@ const float grid[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,
 #ifdef LIVING
 // A living figure (pixel/cast): each pixel is the number of a colour, and each army has its row of colours.
 uniform sampler2D numbers, colours;
-uniform float row;
+uniform float row, thin;
 vec4 art(ivec2 at) {
   if (row < 0.) return texelFetch(sheet, at, 0);
   int n = int(texelFetch(numbers, at, 0).r*255. + .5);
@@ -66,6 +67,9 @@ float sky(vec2 t) {
 void main() {
   vec2 q = (gl_FragCoord.xy - pin.xy) / pin.z;
   if (pivot.z != 0.) q = vec2(-pivot.z*q.y, pivot.z*q.x + pivot.w);
+#ifdef LIVING
+  q.x /= thin; // in the middle of a turn: whole columns are left out
+#endif
   // Break exact half-pixel ties in one direction on every GPU.
   vec2 t = floor(vec2(q.x * pin.w, -q.y) + pivot.xy + .0001);
   if (any(lessThan(t,vec2(0.))) || any(greaterThanEqual(t,cell.zw))) discard;
@@ -178,7 +182,7 @@ class PixelFigures implements PixelStage {
     void import('./PixelCast').then(({ PixelCast }) => {
       if (this.gone || this.cast) return;
       const { scene } = this;
-      this.cast = new PixelCast({ figures: this.figures, active: () => this.active() && !scene.paused, still: () => scene.reducedMotion, phone: () => scene.isPhone, breathe: () => this.stone.breathe(), upload: t => scene.renderer.initTexture(t) });
+      this.cast = new PixelCast({ figures: this.figures, active: () => this.active() && !scene.paused, still: () => scene.reducedMotion, phone: () => scene.isPhone, breathe: () => this.stone.breathe(), tick: run => scene.registerTick(run), upload: t => scene.renderer.initTexture(t) });
       for (const figure of this.figures) this.cast.add(figure);
     }).catch(() => {});
   }
@@ -201,14 +205,38 @@ class PixelFigures implements PixelStage {
     if (living) void this.settled.then(() => this.enliven());
   }
 
-  swing(p: AnimatedPaperPiece, target: AnimatedPaperPiece, lead: number, follow: number, stationary: boolean, push: boolean) {
+  /** Two living figures meet: the pair has its own way (PixelMeet.ts). Undefined: the capture plays as before. */
+  meet(bout: Omit<Bout, 'winner' | 'taken' | 'side'>, p: AnimatedPaperPiece, target: AnimatedPaperPiece): Meeting | undefined {
+    const { meet } = this.cast ?? {}; if (!meet || !(p instanceof Figure) || !(target instanceof Figure) || target.reducedMotion) return;
+    const from = p.root.position, to = target.root.position, pose = attackPose(p.currentBank!.character, from.x / TILE_SIZE, to.x / TILE_SIZE, to.z - from.z, bout.home, bout.push);
+    const now = pose && meet.open({ ...bout, winner: p, taken: target, side: pose.side });
+    // A story without a blow, or with a blow on another square, has no star on this one.
+    if (now && (now.instead || now.script.hit || now.script.silent)) for (const strike of this.strikes) if (strike.victim === target) strike.quiet = true;
+    return now;
+  }
+  /** Figures can meet here. */
+  get meets() { return !!this.cast?.meet; }
+  /** The meeting that plays, for the checks. */
+  get meeting() { const { now } = this.cast?.meet ?? {}; return now && { t: now.t, story: now.story?.id }; }
+  /** A tap: the endings of the last capture are over. `next`: the next move begins. */
+  rest(next = false) { this.cast?.meet?.rest(next); }
+  /** A new match: every pair can tell its story again. */
+  match() { this.cast?.meet?.match(); }
+  /** The one who gives mate bows to the king. */
+  salute(p: AnimatedPaperPiece, king: AnimatedPaperPiece, pace: number, from = 0) { if (p instanceof Figure && king instanceof Figure) this.cast?.meet?.salute(p, king, pace, from); }
+  /** The chosen figure and the friend who protects him nod to each other. */
+  greet(p: AnimatedPaperPiece, friend: AnimatedPaperPiece): boolean { return p instanceof Figure && friend instanceof Figure && !!this.cast?.meet?.greet(p, friend); }
+
+  swing(p: AnimatedPaperPiece, target: AnimatedPaperPiece, lead: number, follow: number, stationary: boolean, push: boolean, meeting?: Meeting) {
     if (!(p instanceof Figure)) return;
+    this.cast?.meet?.free(p);
     const to = target.root.position.clone(), from = p.root.position;
     const pose = attackPose(p.currentBank!.character, from.x / TILE_SIZE, to.x / TILE_SIZE, to.z - from.z, stationary, push);
     if (!pose) return;
     p.swing = { ...pose, to, stationary: stationary && !push, lead, follow, landed: false, time: 0 };
     // A living push goes to the side: up and down the board the Ogre keeps his approved drawings. So does a king whose approved hand throws the power.
-    if (p.player && (/-(?:up|down|cast)$/.test(pose.key) || !p.player.strike(lead, follow, p.bite, stationary, push))) p.player.cancel();
+    if (p.player && (/-(?:up|down|cast)$/.test(pose.key) || meeting?.instead || !p.player.strike(lead, follow, p.bite, stationary, push, (meeting?.stay ?? 0) * (meeting?.pace ?? 1) - (meeting?.bout.held ?? 0) * (meeting?.pace ?? 1)))) p.player.cancel();
+    p.fights = meeting;
     p.requestRender();
   }
   /** One moment of a slide. `gait`: he goes on his own feet; a living figure then says how far along he is. */
@@ -228,6 +256,7 @@ class PixelFigures implements PixelStage {
   /** A king's own sign on his square: his power leaves his hand, or he sees the check. */
   sign(p: AnimatedPaperPiece, kind: 'power' | 'check') {
     if (p instanceof Figure && !p.reducedMotion && !p.act && p.player?.act(kind)) p.requestRender();
+    if (kind === 'check' && p instanceof Figure) this.cast?.meet?.row(p);
   }
   /** The Maester changes places, in `ms`. */
   trade(p: AnimatedPaperPiece, ms: number) {
@@ -237,14 +266,19 @@ class PixelFigures implements PixelStage {
   shoved(p: AnimatedPaperPiece, dx: number, from: number) {
     if (p instanceof Figure && p.player && !p.reducedMotion && !this.held(from) && p.player.hit()) { p.pushed = dx; p.requestRender(); }
   }
-  /** A figure that gives itself up falls here, all of it in `ms`. */
-  leave(p: AnimatedPaperPiece, ms: number) {
+  /** A figure that gives itself up falls here, all of it in `ms`. `pace`: the one of the light that takes it. */
+  leave(p: AnimatedPaperPiece, ms: number, pace: number) {
     if (!(p instanceof Figure) || !p.player?.fall(1, ms)) return;
-    p.leaves();
+    p.leaves(1 / pace);
+  }
+  /** This figure leaves its square in `ms`: whoever still falls under it is gone by then. */
+  uncover(p: AnimatedPaperPiece, ms: number) {
+    const { x, z } = p.root.position;
+    for (const f of this.figures) if (f !== p && f.player?.falling && Math.hypot(f.root.position.x - x, f.root.position.z - z) < TILE_SIZE * .5) f.player.hasten(ms);
   }
   /** The game is ready with a taken figure. A living one may finish its fall; `gone` then takes it away. */
   linger(p: AnimatedPaperPiece, gone: () => void): boolean {
-    if (!(p instanceof Figure) || !p.player?.falling) return false;
+    if (!(p instanceof Figure) || !p.player?.falling && p.role?.as !== 'taken') return false;
     p.gone = gone;
     return true;
   }
@@ -310,7 +344,8 @@ class PixelFigures implements PixelStage {
   }
   paint() {
     this.powers.paint();
-    if (!this.strikes.size && !this.dusts.size && !this.ink.mesh.visible) return;
+    const meet = this.cast?.meet?.now;
+    if (!this.strikes.size && !this.dusts.size && !meet && !this.ink.mesh.visible) return;
     this.project();
     this.ink.start(this.zoom);
     const place = (foot: THREE.Vector3) => {
@@ -323,16 +358,32 @@ class PixelFigures implements PixelStage {
     // The effect of a blow lies on the grid of the figures.
     const cell = Number.isInteger(this.zoom) ? this.zoom : 1, grid = (v: number) => Math.round(v / cell) * cell;
     for (const strike of this.strikes) { const p = strike.at && place(strike.at); strike.paint(this.ink, p && { x: grid(p.x), y: grid(p.y) }); }
+    if (meet) this.lost(place, grid);
     this.ink.finish();
+  }
+  /** What flies in a meeting, and its dust, in front of the figures. */
+  private lost(place: (foot: THREE.Vector3) => { x: number; y: number }, grid: (v: number) => number) {
+    const { meet, things } = this.cast!, { ink } = this;
+    for (const { at, x, ms } of meet!.dust()) {
+      const p = place(at), t = ms / 330, far = 6 + Math.round(10 * (1 - (1 - t) ** 2)); ink.at(grid(p.x), grid(p.y));
+      for (const side of [-1, 1]) ink.stamp(`fx-quake-dust-${t < .4 ? 1 : t < .75 ? 4 : 5}`, Math.round(x) + side * far, -1, side < 0);
+    }
+    if (things) for (const { at, army, thing } of meet!.flying()) {
+      const clip = things.art.sheet.clips[thing.name]; if (!clip || thing.gone >= 1) continue;
+      const p = place(at), dx = Math.round(thing.x), dy = Math.round(thing.y); ink.at(grid(p.x), grid(p.y));
+      // It goes as a figure goes: more and more of its pixels are missing.
+      for (const [x, y, w, h, colour] of things.blocks(clip.frames[thing.turn][0], army)) if (!thing.gone || ((x * 7 + y * 13) % 8 + 8) % 8 >= thing.gone * 8) ink.block(dx + (thing.flip ? -x - w : x), dy + y, w, h, colour);
+    }
   }
   get pitch() { this.project(); return pitch * this.zoom / blockOf(this.zoom); }
   get block() { this.project(); return blockOf(this.zoom) / this.scene.renderer.getPixelRatio(); }
-  court(on: boolean) { this.stone.show(on); if (!on) this.powers.layers.hide(); }
+  court(on: boolean) { this.stone.show(on); if (!on) { this.powers.layers.hide(); if (this.cast?.meet?.now) { this.cast.meet.end(); this.ink.mesh.visible = false; } } }
   private cancels = 0;
   /** `same`: the board shows this position already, so a living figure may end his fall or his landing. */
   cancel(same = false) {
     this.cancels++;
     this.powers.skip();
+    if (!same) this.cast?.meet?.end();
     for (const p of this.figures) {
       if (same && (p.gone || p.player?.landing && !p.swing)) continue;
       p.down = false;
@@ -408,18 +459,24 @@ interface Swing {
   lead: number; follow: number; landed: boolean; time: number;
 }
 
-class Figure extends AnimatedPaperPiece implements Fighter {
+class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
   private readonly face: THREE.ShaderMaterial;
   private readonly stamp = { foot: new THREE.Vector3(), stride: 0 };
   private readonly uniforms = {
     cell: { value: new THREE.Vector4() }, pin: { value: new THREE.Vector4() }, pivot: { value: new THREE.Vector4() },
     origin: { value: new THREE.Vector4() }, rect: { value: new THREE.Vector4() },
     depth: { value: 0 }, opacity: { value: 1 }, white: { value: 0 }, gone: { value: 0 },
-    ...living && { row: { value: -1 }, numbers: { value: null as THREE.Texture | null }, colours: { value: null as THREE.Texture | null } },
+    ...living && { row: { value: -1 }, numbers: { value: null as THREE.Texture | null }, colours: { value: null as THREE.Texture | null }, thin: { value: 1 } },
   };
   /** The living figure (pixel/cast). Undefined: the switch is off, or his sheet is not here. Then he plays as before. */
   player?: CastPlayer;
-  private sheet?: CastTextures;
+  art?: CastTextures;
+  /** The drawings that he needs only when he meets another one. */
+  meets?: CastTextures;
+  /** His part in a meeting. */
+  role?: Role;
+  /** The meeting in which he strikes. */
+  fights?: Meeting;
   /** Which capture of one move comes next. */
   bite = 0;
   /** The direction of the push that he takes. */
@@ -508,16 +565,19 @@ class Figure extends AnimatedPaperPiece implements Fighter {
   }
 
   get castName() { return this.currentBank!.character; }
+  /** The approved drawing of the Archer and the Maester looks to the left, so they stand turned to the left. */
+  get looks() { return this.art?.art.sheet.mirror ? -1 : 1; }
   get free() { return !this.swing && !this.fall && !this.act && !this.down && !this.settle && this.stepping === undefined && !this.lyingFaceDown && this.square >= 0 && !this.stage.held(this.square) && !this.U.uReady.value; }
   /** Only his own attack has an effect in his sheet: no push, and no power that leaves his hand. */
   get burst() {
-    const { player, sheet, swing } = this, army = this.currentBank!.army as 'white' | 'black';
+    const { player, art: sheet, swing } = this, army = this.currentBank!.army as 'white' | 'black';
     if (!sheet || !player?.blowing || !swing || swing.stationary || swing.key !== this.castName || !player.has('burst')) return;
     return (ms: number) => { const cell = player.burst(ms); return cell === undefined ? undefined : sheet.blocks(cell, army); };
   }
-  get dusty() { return !!this.player?.landing && this.sheet!.fx.has('step'); }
+  get dusty() { return !!this.player?.landing && this.art!.fx.has('step'); }
+  learn(sheet: CastTextures) { this.meets = sheet; }
   join(sheet: CastTextures, player: CastPlayer) {
-    this.sheet = sheet;
+    this.art = sheet;
     this.player = player;
     player.half = this.stage.half;
     this.uniforms.numbers!.value = sheet.numbers;
@@ -540,9 +600,9 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     return pose && { ...pose, white: fell && act.ms < CROWN_OFF_MS };
   }
   /** He falls where he stands. */
-  leaves() {
+  leaves(rate: number) {
     this.swing = undefined;
-    this.fall = { ms: 0, rate: 1, x: 0, y: 0, at: this.root.position.clone(), own: true };
+    this.fall = { ms: 0, rate, x: 0, y: 0, at: this.root.position.clone(), own: true };
     this.requestRender();
   }
 
@@ -588,7 +648,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
       // A drawn blow lands from the side, whichever way the piece came. A shot follows its own line.
       const [, dx, dz, life = 600] = args, { blow } = this.stage, long = Math.hypot(dx, dz) || 1;
       this.fall = { ms: 0, rate: Math.max(1, (FLASH_MS + BREAK_MS) / life), x: blow ?? dx / long, y: blow ? 0 : -dz / long, at: this.root.position.clone() };
-      this.player?.fall(this.fall.rate);
+      if (this.role?.as !== 'taken') this.player?.fall(this.fall.rate);
     }
     return super.triggerDefeat(...args);
   }
@@ -609,7 +669,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     const swing = this.swing, playing = this.lives(dt);
     if (!swing) return moving || acting || this.settle > 0 || playing;
     swing.time += dt * 1000;
-    if (swing.landed && swing.time >= swing.follow && this.arrived(swing)) { this.swing = undefined; this.player?.settle(); this.drawn = ''; }
+    if (swing.landed && swing.time >= swing.follow && this.arrived(swing)) { const { fights } = this; this.swing = this.fights = undefined; this.player?.settle(fights && fights.next * fights.pace); this.drawn = ''; }
     if (!this.player?.blowing || this.stirs()) this.requestRender();
     return true;
   }
@@ -647,8 +707,14 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     // The paper body flies off its square. The drawn one breaks up where it was hit.
     const foot = stamp.foot.copy(fall?.at ?? this.root.position);
     let side = this.direction, hop = 0;
-    const pose = act && crownPose(act.kind, bank.character, bank.army, act.ms, frame => frame in cells), reign = this.reign(), live = reign ?? this.alive(!!pose);
-    if (swing) {
+    const pose = act && crownPose(act.kind, bank.character, bank.army, act.ms, frame => frame in cells), reign = this.reign(), part = this.role?.act, met = !reign && this.player && part?.cell !== undefined && !this.lyingFaceDown && !this.down ? part : undefined;
+    const live: CastPose | undefined = reign ?? (met ? { cell: met.cell!, x: 0, y: met.up, near: 0, on: 0, white: met.white, gone: met.gone } : this.alive(!!pose)), from = met?.meet ? this.meets! : this.art;
+    if (met) {
+      const { at, near, bound } = this.role!;
+      this.show(`${bank.character}-${bank.army}-0`);
+      if (at) { scratch.copy(at); hop = bound * Math.min(1, foot.distanceTo(scratch) / TILE_SIZE) * 14; scratch.x += met.x * zoom * stage.unit(scratch); foot.lerp(scratch, near); }
+      else foot.x += met.x * zoom * stage.unit(foot);
+    } else if (swing) {
       const { key, landed, time, lead, follow, to } = swing;
       const span = landed ? follow : lead;
       const frame = swingFrame(key, time, span, landed);
@@ -675,9 +741,14 @@ class Figure extends AnimatedPaperPiece implements Fighter {
       if (!fall) foot.addScaledVector(scratch, this.root.scale.x);
     }
     // His own drawing: the way it looks, and the small moves of its foot beside the way of the game.
-    const turn = this.sheet?.art.sheet.mirror ? -1 : 1;
+    const turn = this.art?.art.sheet.mirror ? -1 : 1;
     let look = side * turn;
-    if (live) {
+    if (part) {
+      if (part.face) { look = part.face; side = look * turn; }
+      if (!met) { foot.x += part.x * zoom * stage.unit(foot); hop += part.up; }
+      if (part.y) foot.z -= part.y * zoom / this.steep(foot);
+    }
+    if (live && !met) {
       const push = fall && player!.falling ? fall.x : player!.taking ? this.pushed : 0, way = push && player!.push(fall ? 'fall' : 'hit');
       if (way && Math.abs(push) > .3) side = (look = Math.sign(push) * way) * turn;
       foot.x += live.x * look * zoom * stage.unit(foot);
@@ -692,7 +763,7 @@ class Figure extends AnimatedPaperPiece implements Fighter {
       if (Math.abs(dz) > .005) foot.z -= this.lift.x*(m[5] - y*m[7])/dz;
     }
     const world = stage.unit(foot) * zoom;
-    const still = cells[this.frame], [,,w,h,pivot,below = 0] = live ? player!.sheet.cells[live.cell] : still;
+    const still = cells[this.frame], [,,w,h,pivot,below = 0] = live ? from!.art.sheet.cells[live.cell] : still;
     const down = Number(this.down);
     const flash = fall ? Math.min(1, fall.ms / FLASH_MS) : 0, broken = fall ? THREE.MathUtils.clamp((fall.ms - FLASH_MS) / BREAK_MS, 0, 1) : 0;
     u.white.value = Number(live ? live.white : !!fall && flash < 1 || !!pose?.white);
@@ -710,9 +781,9 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     let x = Math.round((p.x+1)*width/2/cell)*cell, y = Math.round((p.y+1)*height/2/cell)*cell;
     if (live) y += Math.round((live.y + Math.max(0, hop))*zoom);
     else if (fall) { x += Math.round((5*flash + 4*broken)*fall.x*zoom); y += Math.round((3*flash*fall.y + 3*broken)*zoom); }
-    const px = down ? h/2 : (live ? look : side) < 0 ? w-pivot : pivot;
-    const left = x-Math.round(px*zoom), bottom = y-Math.round((down ? 0 : below)*zoom);
-    const right = x+Math.round(((down ? h : w)-px)*zoom);
+    const px = down ? h/2 : (live ? look : side) < 0 ? w-pivot : pivot, thin = part?.thin ?? 1;
+    const left = x-Math.round(px*thin*zoom), bottom = y-Math.round((down ? 0 : below)*zoom);
+    const right = x+Math.round(((down ? h : w)-px)*thin*zoom);
     const top = Math.max(bottom, y+Math.round((down ? w : h-below)*zoom)-sunk);
     u.rect.value.set(2*left/width-1,2*bottom/height-1,2*(right-left)/width,2*(top-bottom)/height);
     this.outline.copy(u.rect.value);
@@ -721,12 +792,12 @@ class Figure extends AnimatedPaperPiece implements Fighter {
       const [,,sw,sh,sp,sb = 0] = still, own = side < 0 ? sw-sp : sp;
       this.outline.x += 2*(Math.round(px*zoom)-Math.round(own*zoom))/width; this.outline.z = 2*Math.round(sw*zoom)/width;
       this.outline.y += 2*(Math.round(below*zoom)-Math.round(sb*zoom))/height; this.outline.w = 2*Math.round(sh*zoom)/height;
-      const [cx, cy] = player!.sheet.cells[live.cell];
+      const [cx, cy] = from!.art.sheet.cells[live.cell];
       u.cell.value.set(cx,cy,w,h);
     } else if (player) { const [cx,cy] = still; u.cell.value.set(cx,cy,w,h); }
-    if (u.row) u.row.value = live ? Number(bank.army !== 'white') : -1;
+    if (u.row) { u.row.value = live ? Number(bank.army !== 'white') : -1; u.thin!.value = thin; if (live) { u.numbers!.value = from!.numbers; u.colours!.value = from!.colours; } }
     // A living figure falls behind the one who takes his square.
-    this.cardMesh.renderOrder = swing ? 3.5 : live && fall && !fall.own ? 2.95 : 3;
+    this.cardMesh.renderOrder = met && this.role!.as === 'taken' ? met.order > 0 ? 3.6 : 2.95 : swing || met && this.role!.as === 'winner' ? 3.5 : live && fall && !fall.own ? 2.95 : 3;
     u.depth.value = p.z - (swing ? .0015 : .00055);
     this.turned = side;
     u.pin.value.set(x,y-sunk,zoom,live ? look : side);
@@ -735,6 +806,14 @@ class Figure extends AnimatedPaperPiece implements Fighter {
     // Some sheets draw the crown that falls.
     this.placeCrown(x, y, p.z, reign && !(act!.kind === 'fall' && player!.sheet.marks.lose?.crownOff !== undefined) ? undefined : pose?.crown);
     return stamp;
+  }
+
+  /** His shade goes with him when he breaks up, or up (PixelScenes.ts, `ascent`: from 200 to 560 ms). */
+  override get footOpacity(): number { const { role, player } = this; return role?.as === 'taken' ? 1 - role.act.gone : player?.falling ? this.fall?.own ? THREE.MathUtils.clamp((500 - this.fall.ms) / 300, 0, 1) : 1 - player.pose()!.gone : super.footOpacity; }
+  /** How many device pixels lower a foot is for one step towards the camera. */
+  private steep(p: THREE.Vector3): number {
+    const m = this.stage.transform.elements, w = m[3]*p.x + m[7]*p.y + m[11]*p.z + m[15], y = (m[1]*p.x + m[5]*p.y + m[9]*p.z + m[13]) / w;
+    return Math.max(.01, Math.abs((m[9] - y*m[11]) / w * this.stage.scene.canvas.height / 2));
   }
 
   /** The crown off his head. It counts whole art pixels from his foot. */

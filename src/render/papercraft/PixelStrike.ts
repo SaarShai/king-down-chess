@@ -47,9 +47,11 @@ export class PixelStrike implements DrawnStrike {
   private burst?: Fighter['burst'];
   /** The foot of the one who is hit, on the board. It stays there when he falls. */
   at?: Vector3;
+  /** No star and no effect of the blow: nobody is hit here. */
+  quiet = false;
 
   /** `bite` counts the bites of a Beast in one chain. */
-  constructor(private readonly striker: Fighter, private readonly victim: Fighter | undefined, private readonly flight: number,
+  constructor(private readonly striker: Fighter, readonly victim: Fighter | undefined, private readonly flight: number,
     private readonly done: (strike: PixelStrike) => void, private readonly bite = 1, private readonly few = false) {}
 
   /** Every painted track of this attack stays away. */
@@ -72,7 +74,7 @@ export class PixelStrike implements DrawnStrike {
       ink.at(x, y);
       goldenArrow(ink, dx / long, dy / long, long * (1 + ms / flight));
     }
-    if (ms < 0) return;
+    if (ms < 0 || this.quiet) return;
     const burst = ground && this.burst?.(ms);
     if (burst) {
       ink.at(ground.x, ground.y);

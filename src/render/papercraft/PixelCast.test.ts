@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nextIdlers, PixelCast, slowDevice, type CastFigure, type CastTextures } from './PixelCast';
 import type { CastPlayer } from '../pixel/cast/clips';
@@ -12,11 +13,14 @@ vi.mock('../pixel/cast/load', () => {
 beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout, clearTimeout })); vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false, querySelector: () => null })); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 class One implements CastFigure {
-  free = true; player?: CastPlayer; art?: CastTextures;
+  free = true; player?: CastPlayer; art?: CastTextures; meets?: CastTextures;
+  root = { position: new Vector3(), visible: true }; square = 0; pieceCode = 1; looks = 1;
   constructor(readonly castName: string) {}
   join(art: CastTextures, player: CastPlayer) { this.art = art; this.player = player; }
+  learn(art: CastTextures) { this.meets = art; }
+  requestRender() {}
 }
-const host = (figures: One[]) => ({ figures: new Set(figures), upload: vi.fn(), active: vi.fn(() => true), still: vi.fn(() => false), phone: () => false, breathe: vi.fn() });
+const host = (figures: One[]) => ({ figures: new Set(figures), upload: vi.fn(), active: vi.fn(() => true), still: vi.fn(() => false), phone: () => false, breathe: vi.fn(), tick: () => () => {} });
 
 it('gives a figure its sheet, and leaves the one without a sheet as it is', async () => {
   const pawn = new One('pawn'), queen = new One('queen'), odd = new One('clown'), h = host([pawn, queen, odd]), cast = new PixelCast(h);

@@ -783,6 +783,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     cards.get(square)?.piece.triggerRefusalShudder();
   }
   let activeCaptures: readonly number[] = [];
+  /** Where the last move ended. */
+  let moved = -1;
   let warned: number | undefined;
   function drawMarks(comes = !busy) {
     const shown = Object.keys(lit).length ? mergeMarks(plain, lit) : plain;
@@ -838,6 +840,19 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     if (!animate || !motionOn()) void card.piece.play(last);
     else void card.piece.playTrack(track);
   }
+  /** A figure that a friend on the next square protects nods to him when it is chosen: once in a turn, and not the same two again soon. */
+  const greeted = new Map<string, number>();
+  function greet(square: number, card: Card): void {
+    if (!pixels?.meets || !motionOn() || !position || typeOf(card.piece.pieceCode) === K) return;
+    const { ply, board } = position, side = colorOf(card.piece.pieceCode); if (Math.max(-9, ...greeted.values()) > ply - 2) return;
+    // Who could take back here, if an enemy stood on this square?
+    const probe = structuredClone(position); probe.board[square] = P | (side ? 0 : 16);
+    let back: number[] = [];
+    try { back = rules.legalMoves(probe).filter(m => !m.power && m.captures.length === 1 && m.captures[0] === square && Math.max(Math.abs((m.from & 7) - (square & 7)), Math.abs((m.from >> 3) - (square >> 3))) === 1).map(m => m.from); } catch { return; }
+    const near = (sq: number) => Number((sq & 7) !== (square & 7) && (sq >> 3) !== (square >> 3)) * 2 + Number(((sq & 7) < (square & 7)) === scene.flipped);
+    const friend = back.filter(sq => typeOf(board[sq]) !== K).sort((a, b) => near(a) - near(b))[0], other = friend === undefined ? undefined : cards.get(friend), key = `${board[square]} ${board[friend]}`;
+    if (other && (greeted.get(key) ?? -9) <= ply - 6 && pixels.greet(card.piece, other.piece)) greeted.set(key, ply);
+  }
   let liftedCard: Card | null = null;
   function clearSelectionLift() {
     if (liftedCard) { liftedCard.piece.setLift(0); liftedCard = null; }
@@ -869,7 +884,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       card.piece.setReady(true);
       element.dataset.readyPiece = card.army;
       scene.focusTile(square, card.army === 'black');
-      if (pixels) return;
+      if (pixels) { greet(square!, card); return; }
       void poses.then(select => select(card.character, card.army, banksOf(card.character, card.army), request.signal))
         .then(track => preparePose(card, track, request)).catch(() => {});
     }
@@ -908,6 +923,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const sq = cellCenterSquare(up, down) ?? hit.square;
       if (sq == null || sq < 0 || sq >= 64) return;
       if (options.liveInput && busy) finish();
+      pixels?.rest();
       if (!busy) {
         const prevSel = selection[0], wasTarget = selection[1].includes(sq) || marks.markedSquares.has(sq);
         onSquare(sq);
@@ -1067,7 +1083,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   /** The paladin leaves after its strike: a shield flash, then it falls back and fades (not a pop on sync). */
   async function foldAway(card: Card, heldMs = 0): Promise<void> {
     const speed = factor() * SACRIFICE_PACE;
-    pixels?.leave(card.piece, (TIMING.sacrificeFlash + SELF_REMOVAL_MS) * speed);
+    pixels?.leave(card.piece, (TIMING.sacrificeFlash + SELF_REMOVAL_MS) * speed, speed);
     await wait(TIMING.sacrificeFlash * speed + heldMs);
     card.piece.setFlash(0);
     for (const [sq, c] of cards) if (c === card) cards.delete(sq);
@@ -1253,12 +1269,16 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           const swing = piece==='knight' || piece==='paladin';
           const flank = hit.dir && fallSpace(before.board, victimSq, scene.flipped, hit.dir, swing);
           let held = 0, landed = false;
+          /** Two living figures: this pair has its own way to meet (PixelMeet.ts). */
+          let meet: ReturnType<NonNullable<typeof pixels>['meet']>;
           // The victim's hit sound and its death (PaperDefeat: crush, impale, thrown, bite or cut, by the captor).
           const defeat = () => {
             if (step.kind === 'shove' || !victim) return;
             // One hit sound for each victim (captureContact): the screen's impact, the Beast's bite or the arrow's hit.
-            captureContact({ piece, ranged, combo: combo + i, square: victimSq, animated: fx(), hook: options.sceneHooks?.onCaptureContact, cues, sound });
-            foley.capture();
+            const heard = () => { captureContact({ piece, ranged, combo: combo + i, square: victimSq, animated: fx(), hook: options.sceneHooks?.onCaptureContact, cues, sound }); foley.capture(); };
+            if (meet?.script.silent) { options.sceneHooks?.onCaptureContact?.(victimSq, fx(), true); sound.contact(true, { combo: combo + i, pieceType: piece, kind: 'capture' }); } // nobody strikes: no hit
+            else if (meet?.script.hit) others.push(wait(meet.script.hit * factor()).then(() => { if (!live()) { if (skipped && !disposed && !page.hidden) heard(); return; } meet!.contact(impact(hit.hitStopMs, hit.thump, hit.dir) / factor()); heard(); })); // the blow lands later
+            else heard();
             cards.delete(victimSq); victim.piece.square = -1; dying.add(victim.piece);
             const gone = () => { if (dying.delete(victim.piece)) { scene.removePiece(victim.piece); victim.piece.dispose(); } };
             // Its painted collapse (collapse/<piece>/<army>): the move waits until the figure is down, not for its fade.
@@ -1287,7 +1307,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             if (bite) void mover.piece.play(bite, { durationMs: bite.durationMs * factor(), immediate:true });
             cast?.hit(victimSq);
             if (archer) cues.archerHit();
-            if (fx()) held = impact(hit.hitStopMs, hit.thump, hit.dir);
+            if (fx() && !meet?.script.hit && !meet?.script.silent) held = impact(hit.hitStopMs, hit.thump, hit.dir);
+            meet?.contact(held / factor());
             defeat();
           };
           if (archer && fx()) cues.archerDraw();
@@ -1318,8 +1339,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             } });
             if (pixels && victim) {
               const drawnBeat = archer ? effect.beatDelayMs('release') : null;
+              const holds = Math.min(HIT_STOP_MAX_MS, Math.max(0, hit.hitStopMs)) / factor(), many = victims.length;
+              // A power or a card has its own picture. Only a Control shot is the plain blow of another figure.
+              if (!cast && !powerVfx || ranged && !archer) meet = pixels.meet({ push: step.kind === 'shove', from: at, square: victimSq, board: before.board, flipped: scene.flipped, ply: before.ply,
+                lead: delayMs + (effect.beatDelayMs(contactBeat) ?? contactMs), pace: factor(), home: ranged || stands || action.to === at, lent: ranged && !archer, combo: combo + i, many, calm: timing.follow, step: timing.step, held: holds }, mover.piece, victim.piece);
               pixels.swing(mover.piece, victim.piece, delayMs + (drawnBeat ?? effect.beatDelayMs(contactBeat) ?? contactMs),
-                (timing.follow + timing.step) * factor(), ranged || stands, step.kind === 'shove');
+                (Math.max(timing.follow, (meet?.stay ?? 0) - holds) + timing.step) * factor(), ranged || stands, step.kind === 'shove', meet);
             } else if (armed && !tier) {
               const lead = delayMs + (effect.beatDelayMs(contactBeat) ?? contactMs);
               void playSwing(mover.piece,effect,lead,() => live() && fx() && !landed ? gesture() : null,warming);
@@ -1341,15 +1366,19 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             if (victim) {
               const to = step.victim.to, slide = step.beats.find(b => b.name === 'slide')?.dir;
               victim.piece.square = to;
-              if (fx() && slide) { victim.piece.triggerSkidLean(slide.x, slide.z, ogre ? .22 : undefined); pixels?.shoved(victim.piece, slide.x, step.victim.from); }
-              others.push(glide(victim.piece, step.victim.from, to, motionOn() ? TIMING.shoveSlide * factor() : 0, ogre && fx() ? TILE_SIZE*.61 : 0, 0, 0, feelEase(FEEL.ogre.slideEase)).then(() => {
+              if (fx() && slide) { victim.piece.triggerSkidLean(slide.x, slide.z, ogre ? .22 : undefined); if (!meet) pixels?.shoved(victim.piece, slide.x, step.victim.from); }
+              const own = meet; // he slides on his feet, as the pair says
+              others.push((own?.script.slide ? glide(victim.piece, step.victim.from, to, own.script.slide * factor() - held, 0, 0, 0, () => own.way)
+                : glide(victim.piece, step.victim.from, to, motionOn() ? TIMING.shoveSlide * factor() : 0, ogre && fx() ? TILE_SIZE*.61 : 0, 0, 0, feelEase(FEEL.ogre.slideEase))).then(() => {
                 if (!live() || !fx()) return;
-                juice('landing-dust', { toSquare: to }); scene.pulseTileDip(to);
+                if (!own) juice('landing-dust', { toSquare: to });
+                scene.pulseTileDip(to);
               }));
             }
           }
           // The follow-through runs on the wall clock: it also waits out the held frame, so the next beat stays on the art.
-          const follow = (fx() ? timing.follow * factor() : 0) + held;
+          // The winner of a meeting waits a little longer, or he hides the one he hit.
+          const follow = Math.max((fx() ? timing.follow * factor() : 0) + held, (meet?.stay ?? 0) * factor());
           if (follow > 0) await wait(follow, 1500);
           if (!live()) break;   // an undo in the middle of a chain: the piece stands where the position says
           // The beast pivots and hops onto the taken square before its next victim.
@@ -1389,6 +1418,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         cues.paladinSacrifice(); sound.contact(true);
         if (fx() && mover.piece.square === action.to) {
           const rises = pixels?.powers.moment('Paladin', action.to, factor() * SACRIFICE_PACE);
+          pixels?.uncover(mover.piece, 200 * factor() * SACRIFICE_PACE); // he goes up from then on
           if (rises) rises();
           else juice('paladin-sacrifice', { toSquare: action.to, victim: mover.piece, pace: factor() * SACRIFICE_PACE });
           others.push(foldAway(mover, impact(SACRIFICE_HIT.hitStopMs, SACRIFICE_HIT.thump)));
@@ -1457,10 +1487,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       vfx.play('landing-dust', { toSquare: square, victim: card.piece });
     });
     if (drawn) {
+      /** The one who gives mate bows. */
+      const salute = (from = 0) => { const last = cards.get(moved); if (last && !last.symbol && typeOf(last.piece.pieceCode) !== K && colorOf(last.piece.pieceCode) !== side) pixels?.salute(last.piece, card.piece, factor(), from); };
       // The winner waits for the knee to meet the stone.
       const king = [...cards].find(([, c]) => typeOf(c.piece.pieceCode) === K && colorOf(c.piece.pieceCode) !== side)?.[0];
       const close = near ? pixels?.closeOn(element, square, factor()) : undefined;
       if (!close) {
+        salute();
         if (king != null) crown(king, 'cheer', KNEEL_MS + 160);
         return drawn;
       }
@@ -1471,6 +1504,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (!live()) { end(); return; }
       // The board steps back to the winner, who raises his arms.
       const back = close.back();
+      salute(820);
       if (king != null) crown(king, 'cheer');
       await wait(back + 610 * factor()); // both pumps of his arms, before the card draws the eye
       end();
@@ -1612,7 +1646,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       stopCues(); for (const end of [...skips]) end(); skips.clear(); vfx.clear(); scene.clearHitStop();
       generation++; busy = false; effects.clear();
       // A new game, an undo or a jump ends a Beast chain; the next bite's own position keeps it.
-      if (context !== rules || next.ply === 0 && position?.ply) vfx.newMatch();
+      if (context !== rules || next.ply === 0 && position?.ply) { vfx.newMatch(); pixels?.match(); greeted.clear(); }
       if (beastChain && (next.ply < beastChain.ply || context !== rules || next.board[beastChain.at] !== beastChain.value)) beastChain = null;
       if (context !== rules) yielded = null;
       if (fallen && (next.board[fallen.square] !== fallen.code || !mated(next, context))) fallen = null;
@@ -1633,13 +1667,14 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (busy) throw new Error('The board already plays an action.');
       setHover(null);
       releasePose();
+      pixels?.rest(true);
       const own = generation, before = position, start = performance.now();
       busy = true; skipped = false;
       activeCaptures = 'kind' in action ? [] : action.shove ? [action.shove.from] : action.captures;
       // Only the computer (or a replay) plays during the pop-up (a tap ends it): its move waits for the cards to stand.
       if (intro) { const left = intro.plan.uprightS - intro.t; if (left > 0) await wait(left * 1000, left * 1000); }
       endIntro();
-      if (!('kind' in action)) fallen = null;
+      if (!('kind' in action)) { fallen = null; moved = action.to; }
       const releaseSheets = !pixels && !('kind' in action) && motionOn() ? holdSheets(movesSheets(before, action, after)) : () => {};
       if (options.liveInput && !('kind' in action)) position = structuredClone(after ?? rules.makeMove(before, action));
       try {
