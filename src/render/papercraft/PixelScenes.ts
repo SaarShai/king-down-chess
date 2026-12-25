@@ -206,10 +206,10 @@ export function coverOn(p: PixelPowers, kind: CoverKind, body: Body, ms: number,
       // Holy Light falls from above on each friend of the king. Then the stone under them stays lit.
       const fall = free < 0 ? frameOf([[1, 60], [2, 200], [1, 60]], ms) : -1;
       stone.light(0, 1, fall > 0 ? 58 : 31, fall > 0 ? 42 : 21, '#ffc93c', (fall > 0 ? .35 + .25 * fall : .55) * (1 - Math.floor(m * 4) / 4));
-      // A ray that is thin on high and as wide as the figure below, in steps.
-      if (fall > 0) for (const [part, colour] of [[1, '#f5b838'], [.72, '#ffe68c'], [.4, '#fffdeb']] as const) for (let i = 0; i < 9; i++) {
-        const w = Math.round((26 - i * 2.8) * part * (fall > 1 ? 1 : .5));
-        if (w > 1) stone.block(-(w >> 1), i * 12, w, 12, colour);
+      // A bundle of rays, each of its own height, so that the light has no cut top. It opens from the middle ones.
+      if (fall > 0) for (const [x, wide, high] of [[-15, 2, 44], [14, 2, 52], [-11, 4, 62], [9, 4, 70], [-6, 12, 78], [-3, 2, 100], [2, 2, 90]]) if (fall > 1 || Math.abs(x) < 9) {
+        stone.block(x, 0, wide, high, wide > 4 ? '#ffe68c' : '#ffd76a');
+        if (wide > 3) stone.block(x + (wide > 4 ? 3 : 1), 0, wide > 4 ? 6 : 2, high - 4, '#fffdeb');
       }
       if (fall > 1) p.dress(body, 'gold', 4);
     }
@@ -527,9 +527,11 @@ const lend = (look: Look, ring: string, shape: boolean): Scene => ({
       p.layers.floor(home).light(0, 6, 54, 44, light, glow);
       if (me && c.h < 0 && !(c.victim && c.t > 330)) p.layers.floor(p.under(me)).light(0, 6, 54, 44, light, c.t < 180 ? .7 : .4);
       lie(p.layers.floor(home), ring, RING, c.t);
-      if (c.t < 150 && Math.floor(c.t / 50) % 2 === 0) p.dress(lender, look);
-      if (me && c.t > 40 && c.t < JOIN) {
-        const way = between(p, home, p.foot(me));
+      if (c.over || c.t < 150 && Math.floor(c.t / 50) % 2 === 0) p.dress(lender, look);
+      const way = me ? between(p, home, p.foot(me)) : undefined, long = way ? Math.hypot(way.x, way.y) : 0;
+      // A still picture has no spirit in the air, where it would hide someone: a line of light on the floor joins the two.
+      if (way && c.over) for (let d = 26; d < long - 20; d += 13) p.layers.floor(home).block(Math.round(way.x * d / long) - 2, Math.round(way.y * d / long) + 2, 5, 3, light);
+      if (way && !c.over && c.t > 40 && c.t < JOIN) {
         for (const [late, gone] of [[36, 5], [18, 3], [0, 0]]) {
           const u = ease((c.t - 40 - late) / (JOIN - 40));
           if (u > 0) p.layers.air(home).stamp(lender.frame, way.x * u, way.y * u + 12 * Math.sin(Math.PI * u), lender.foot.w < 0, gone, look);
@@ -537,7 +539,9 @@ const lend = (look: Look, ring: string, shape: boolean): Scene => ({
       }
     }
     if (!me) return;
-    echoes(c, p, look);
+    if (c.over) { p.dress(me, look); return; }
+    // He leaves copies only after the two are one, so that nobody sees two runners.
+    echoes({ ...c, trail: c.trail.filter(m => m.t > JOIN - 60) }, p, look);
     if (c.h < 0 && c.t >= JOIN) {
       if (c.t < JOIN + 60) p.dress(me, 'white');
       else if (shape && lender && !c.u) { p.mask(me); p.layers.near(p.foot(me)).stamp(lender.frame, 0, 0, lender.foot.w < 0, 0, look); }
