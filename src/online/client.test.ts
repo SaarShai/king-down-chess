@@ -31,6 +31,16 @@ describe('online client', () => {
   expect(await api.record({notices_before:'9007199254740993'})).toEqual(page);
   expect(fetch.mock.calls[0][0]).toBe('/api/me/record?notices_before=9007199254740993');
  });
+ it('sends a turn again when only the other requests of the player were in its way, and not after a limit for each minute', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>()
+   .mockResolvedValueOnce(json(429, { code: 'RATE_LIMITED', message: 'Too many active requests', busy: true }))
+   .mockResolvedValueOnce(json(200, { type: 'ack', command_id: 'x', revision: 3, view: view(3, [3]) }))
+   .mockResolvedValueOnce(json(429, { code: 'RATE_LIMITED', message: 'Too many moves' }));
+  const api = onlineClient({ token: async () => 'jwt', fetch, wait: async () => {} });
+  expect((await api.command(gameId, 2, { type: 'resign' })).revision).toBe(3);
+  await expect(api.command(gameId, 3, { type: 'resign' })).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
+  expect(fetch).toHaveBeenCalledTimes(3);
+ });
  it('does not retry a refusal, stops after its tries and needs a session', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(json(409, { code: 'STALE_REVISION', message: 'The game changed' }));
   const api = onlineClient({ token: async () => 'jwt', fetch, wait: async () => {} });

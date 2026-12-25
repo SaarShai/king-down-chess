@@ -8,7 +8,7 @@ import type { CardName } from '../rules/rules';
 import type { MatchSetup, MatchSnapshot, PublicMatchRules } from './index';
 import type { EndReason, ErrorCode, RatingPolicy, GameStatus, InboxEntry, LobbyEntry, LoggedCommand, Preset, Seat, SeatAction, Surface, LimitDetails, InvitationPage, FriendsPage } from './protocol';
 export class MatchServiceError extends Error {
- constructor(public code: ErrorCode, public status: number, message: string, public details?: LimitDetails) { super(message); this.name = 'MatchServiceError'; }
+ constructor(public code: ErrorCode, public status: number, message: string, public details?: LimitDetails | { busy: true }) { super(message); this.name = 'MatchServiceError'; }
 }
 /** `user_id` is an account only. A guest seat (migration 0028) has `guest_id` and keeps its server-made name in `handle_at_start` and `handle`. */
 export interface Player { seat: Seat; user_id: string | null; guest_id?: string | null; computer: boolean; handle_at_start: string | null; /** current, from profiles */ handle: string | null; icon?: Icon | null; power: string; choice: Choice | null; ready: boolean; action: SeatAction; turns_played: number; draw_offers: number; said: Preset[]; last_seen_at: Date | null; last_seen_ms: number | null; last_surface: Surface | null; active: boolean; ended_at: Date | null }

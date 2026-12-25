@@ -22,7 +22,7 @@ export const seatRoute = (method: string, path: string) => SEAT_ROUTES.some(rout
 export type Target = { handle: string } | { game_id: string } | { user_id: string };
 export type Report = Target & { target: 'player' | 'handle' | 'message'; category: ReportCategory; intimate_image?: boolean; note?: string; preset?: Preset };
 export class OnlineError extends Error {
-  constructor(readonly code: ErrorCode, readonly status: number, message: string) { super(message); this.name = 'OnlineError'; }
+  constructor(readonly code: ErrorCode, readonly status: number, message: string, /** Refused before it ran: other requests of this player are open. */ readonly busy = false) { super(message); this.name = 'OnlineError'; }
 }
 export interface ClientOptions {
   /** The session's access token (Supabase `getSession()`); null when signed out. */
@@ -38,8 +38,8 @@ export interface ClientOptions {
   tries?: number;
   wait?: (ms: number) => Promise<void>;
 }
-/** A network fault, a busy instance or a server fault: the same command can go again. */
-const retryable = (error: unknown) => !(error instanceof OnlineError) || error.status >= 500;
+/** A network fault, a busy instance or a server fault: the same command can go again. A limit for each minute does not. */
+const retryable = (error: unknown) => !(error instanceof OnlineError) || error.status >= 500 || error.busy;
 const REQUEST_TIMEOUT_MS = 12_000;
 
 function requestSignal(owners: AbortSignal[], timeoutMs = REQUEST_TIMEOUT_MS): { signal: AbortSignal; cleanup: () => void } {
@@ -89,7 +89,7 @@ export function onlineClient({ token, seat, session, origin = '', fetch: send = 
       if (response.status === 204) return undefined as T;
       const value = await response.json().catch(() => null);
       live();
-      if (!response.ok) throw new OnlineError(value?.code ?? 'UNAVAILABLE', response.status, value?.message ?? `Request failed (${response.status})`);
+      if (!response.ok) throw new OnlineError(value?.code ?? 'UNAVAILABLE', response.status, value?.message ?? `Request failed (${response.status})`, value?.busy === true);
       return value as T;
     } finally {
       cleanup();
