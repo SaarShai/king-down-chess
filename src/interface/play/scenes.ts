@@ -13,7 +13,7 @@ import { rulesOf } from './saved';
 import { panelText, text } from './texts';
 
 type Step = string | { control: string };
-interface Scene { save?: object; online?: object; games?: Record<string, object>; invitations?: object[]; steps?: Step[]; top?: boolean; ready: string; readyText?: string }
+interface Scene { save?: object; /** One match is over: Home shows its switches and plates. */ played?: boolean; online?: object; games?: Record<string, object>; invitations?: object[]; steps?: Step[]; top?: boolean; ready: string; readyText?: string }
 // White to move; the opponent's queen mates on h4 (the "fool's mate").
 const LOST = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3';
 const SOLO = { back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', rules: { kings: [null, null], hands: [[], []] }, pace: 'off' };
@@ -37,12 +37,14 @@ const WITH_HAND = `${BOARD}:has(.play-hand > .play-card:nth-child(4):last-child)
 const knight = { control: '.play-square[data-square="6"]' };
 // The saved game's card on Home is the Continue button; its name also holds the opponent and the state.
 const resume = { control: '.home-resume[data-saved="computer"]' };
-// By its place: with no saved game the control's name also says the Bot and who starts.
+// With ?custom=1 New game opens the whole sheet. Without it, the choices of a Bot match stand on Home.
 const NEW_GAME = { control: '.home-hero-new, .home-side-new' };
-// One fold of New game holds the clock, the powers, the cards and More options.
+const tile = (name: 'powers' | 'cards' | 'clock') => ({ control: `.home-tile[data-tile=${name}]` });
+const plate = (seat: 'own' | 'other') => ({ control: `.home-plate[data-seat=${seat}]` });
+// One fold of the sheet holds the clock, the powers, the cards and More options.
 const FOLD = { control: '.setup-options:not([open]) > summary' };
-// The state line of a turn with cards.
-const TURN = 'Move or play a card';
+// The words at the foot when it is your turn.
+const TURN = 'Your turn', FOOT = '.play-foot';
 // Learn on Home has a door to each section of the Guide. A section or entry change draws a new book; the
 // old one leaves with .shell-departing.
 const LEARN = { control: '.home-learn' }, BOOK = '.field-guide:not(.shell-departing)';
@@ -63,7 +65,7 @@ const SCENES: Record<string, Scene> = {
   // The opponent resigns, then offers a rematch: five controls under the result.
   'online-win-offer': { online: { ...LOSS, result: { winner: 0, reason: 'resignation' }, rematch_offer: 1, opponent: THEIR_MOVE.opponent }, ready: '.play-result' },
   'online-win-wait': { online: { ...LOSS, result: { winner: 0, reason: 'resignation' }, rematch_offer: 0, opponent: THEIR_MOVE.opponent }, ready: '.play-result' },
-  'online-draw-offer': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', draw_offer: 1, engine_fingerprint: PAGE_ENGINE }, ready: '.online-status .online-actions .kd-button:last-child' },
+  'online-draw-offer': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', draw_offer: 1, engine_fingerprint: PAGE_ENGINE }, ready: '.play-game[data-online-action="true"]' },
   // The opponent's move time ends: Claim win.
   'online-end': { online: { ...THEIR_MOVE, abort_open: true, deadline_at: new Date(Date.now() - 60_000).toISOString() }, ready: '.online-actions[data-claim=end]' },
   'online-claim': { online: { ...THEIR_MOVE, deadline_at: new Date(Date.now() - 60_000).toISOString() }, ready: '.online-status .online-actions .kd-button' },
@@ -78,15 +80,18 @@ const SCENES: Record<string, Scene> = {
   'solo-draw': { save: { ...SOLO, back: '', fen: 'k7/8/8/8/8/8/1p6/K7 w - - 0 1', moves: [] },
     steps: [resume, { control: '.play-square[data-square="0"]' }, { control: '.play-square[data-square="9"]' }, text.finish], ready: '.play-result' },
   'solo-turn': { save: SOLO_BOTH, steps: [resume],
-    ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: TURN },
+    ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) ${FOOT}`, readyText: TURN },
+  // The list of all moves, one on each line, and the board one move back.
+  'solo-list': { save: { ...SOLO_BOTH, moves: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] }, steps: [resume, { control: '.match-scroll .scroll-toggle' }], ready: `${WITH_HAND} .match-scroll[data-open] .scroll-move[aria-current]` },
+  'solo-look-back': { save: { ...SOLO_BOTH, moves: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] }, steps: [resume, 'Look back'], ready: `${WITH_HAND}[data-looking] .play-board` },
   'solo-pawns': { save: { ...SOLO, rules: rulesOf('powers',
       [{ king: 'Shadow', power: 'Darkness' }, { king: 'Mud', power: 'March' }], [[], []]) },
-    steps: [resume], ready: `${BOARD}[data-state="ready"] .play-book` },
+    steps: [resume], ready: `${BOARD}[data-state="ready"] ${FOOT}`, readyText: TURN },
   'solo-long-hand': { save: LONG_HAND, steps: [resume],
-    ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) .play-reader .play-title`, readyText: TURN },
+    ready: `${WITH_HAND}[data-state="ready"]:has(.play-turn) ${FOOT}`, readyText: TURN },
   // The Bot takes a pawn.
   'solo-captured': { save: { ...SOLO_BOTH, moves: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] }, steps: [resume],
-    ready: `${WITH_HAND}[data-state="ready"] .play-reader .play-title`, readyText: TURN },
+    ready: `${WITH_HAND}[data-state="ready"] ${FOOT}`, readyText: TURN },
   'online-your-move': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', engine_fingerprint: PAGE_ENGINE },
     ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-reader .turn-clock' },
   'online-their-move': { online: THEIR_MOVE, ready: '.play-game[data-online]:has(.play-hand > .play-card:nth-child(4):last-child) .match-scroll' },
@@ -103,9 +108,12 @@ const SCENES: Record<string, Scene> = {
   'solo-power-armed': { save: SOLO_POWERS, steps: [resume, { control: '.play-own .play-power' }],
     ready: `${BOARD}[data-armed="freeze"] .play-reader .play-detail`, readyText: 'Stop an enemy (no king) for one turn. It still gives check.' },
   'menu': { save: SOLO, steps: [resume, text.menu], ready: 'dialog.game-menu-dialog[open]' },
-  // Play on a fresh Home opens New Game (owner, 2026-12-04). A guest with a saved game has only the Continue card.
-  'new-game': { steps: [NEW_GAME], ready: 'dialog.new-game-panel[open]' },
-  'setup-powers': { steps: [NEW_GAME, { control: '[data-focus=king]' }], ready: '.setup-overlay:not([hidden]) [data-choice="king"]' },
+  // The choices of a match against the Bot stand on Home (owner, 25 December): two plates, two switches, the clock. A first visit has none of them.
+  'new-game': { played: true, ready: '.play-home .home-tile[data-tile=cards]' },
+  'setup-both': { played: true, steps: [tile('powers'), tile('cards')], ready: '.play-home .home-tile[data-tile=cards][aria-checked="true"]' },
+  'setup-powers': { played: true, steps: [tile('powers'), plate('own')], ready: '.home-choice [data-king]' },
+  'setup-bot': { played: true, steps: [tile('powers'), tile('cards'), plate('other')], ready: '.home-choice [data-king]' },
+  'setup-clock': { played: true, steps: [tile('clock')], ready: '.home-choice [role="radio"]' },
   'setup-cards': { steps: [NEW_GAME, FOLD, { control: '.setup-feature-edit' }], ready: '.setup-overlay:not([hidden]) [data-choice="cards"]' },
   'home-signed-out': { ready: '.play-home[data-state="new"] .home-settings-btn' },
   'home-saved': { save: SOLO, ready: '.play-home[data-state="saved"] .home-resume[data-saved="computer"]' },
@@ -199,6 +207,7 @@ if (!scene) {
 } else {
   sessionStorage.setItem('kingdown.title-seen', '1');
   localStorage.setItem('kingdown.solo-launch-seen', '1');
+  if (scene.played) localStorage.setItem('kingdown.progress', JSON.stringify({ games: 1 }));
   const look = new URLSearchParams(location.search).get('look'); // ?look=pixel shows the scene in that style
   if (look) localStorage.setItem('kingdown.board-style', look);
   if (scene.save) localStorage.setItem('kingdown.save', JSON.stringify(scene.save));
