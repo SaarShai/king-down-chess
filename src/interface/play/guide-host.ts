@@ -57,12 +57,12 @@ function pocketGuide(id: string | undefined, { match, custom }: GuideOptions = {
   return section;
 }
 
+/** A file that failed leaves a sheet too: Chromium does not let its rules be read, WebKit has none in it. */
+const lost = (link: HTMLLinkElement) => { try { return !link.sheet?.cssRules.length; } catch { return true; } };
 /**
  * The build's loader asks for a style file one time only. If the line was lost then, "Try again" opened a Guide without its style.
  * So a style file that failed is asked for again first, in its old place.
  */
-/** A file that failed leaves a sheet too: Chromium does not let its rules be read, WebKit has none in it. */
-const lost = (link: HTMLLinkElement) => { try { return !link.sheet?.cssRules.length; } catch { return true; } };
 async function guideFile() {
   await Promise.all([...document.querySelectorAll<HTMLLinkElement>('head > link[rel=stylesheet]')].filter(lost).map(link => new Promise<void>((done, failed) => {
     const again = link.cloneNode() as HTMLLinkElement;

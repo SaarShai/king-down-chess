@@ -58,7 +58,12 @@ const LATE = 10_000;
 const loaded = new Map<string, Promise<HTMLImageElement>>();
 const load = (url: string) => {
   let image = loaded.get(url);
-  if (!image) { const fresh = new Image(); fresh.src = url; loaded.set(url, image = Promise.race([fresh.decode().then(() => fresh), new Promise<never>((_, no) => setTimeout(no, LATE, new Error('No answer')))])); image.catch(() => loaded.delete(url)); }
+  if (!image) {
+    const fresh = new Image(); fresh.src = url; let late: ReturnType<typeof setTimeout>;
+    // The hanging request ends too, or the browser joins the next one to it.
+    const limit = new Promise<never>((_, no) => { late = setTimeout(() => { no(new Error('No answer')); fresh.src = ''; }, LATE); });
+    loaded.set(url, image = Promise.race([fresh.decode().then(() => fresh), limit]).finally(() => clearTimeout(late))); image.catch(() => loaded.delete(url));
+  }
   return image;
 };
 /** The figures, and the paintings of cards and medals that the match has too. */
