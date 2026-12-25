@@ -26,6 +26,24 @@ export function readTask(prompt: string): Task {
   return { goal: goal.replace(/\.$/, ''), line: end ? prompt.slice(end).trim() : '' };
 }
 
+/** A long text gets smaller letters (1), then the whole paper without the picture (2), there in smaller letters too (3 to 5).
+ * The Pixel look changes the letters in a microtask after each step, so the paper is measured in the one after it. */
+export function fitPaper(paper: Element | null) {
+  if (!(paper instanceof HTMLElement) || !paper.matches('.task-paper')) return;
+  const words = paper.querySelector<HTMLElement>('.task-words')!, screen = paper.parentElement;
+  const chain = screen?.querySelector<HTMLElement>(':scope > .first-chain:not(.finish-cast)'), run = String(+(paper.dataset.run ?? 0) + 1);
+  paper.dataset.run = run; paper.removeAttribute('data-fit');
+  if (chain && screen!.hasAttribute('data-thin')) return; // one line: the drawing stands beside the words
+  const step = (level: number) => queueMicrotask(() => {
+    if (paper.dataset.run !== run || !paper.isConnected) return;
+    const end = chain ? chain.offsetTop - paper.offsetTop : paper.clientHeight - 4;
+    if (words.offsetTop >= 1 && words.offsetTop + words.offsetHeight <= end) return;
+    paper.dataset.fit = String(level);
+    if (level < (chain ? 1 : 5)) step(level + 1);
+  });
+  step(1);
+}
+
 export function taskPaper(read: () => Task) {
   const part = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string) => { const made = document.createElement(tag); made.className = css; return made; };
   const root = part('section', 'task-paper'), goal = part('strong', 'task-goal'), line = part('p', 'task-line'), foe = part('div', 'task-run');
@@ -33,6 +51,7 @@ export function taskPaper(read: () => Task) {
   root.setAttribute('aria-label', 'Your task');
   picture.alt = ''; picture.draggable = false; picture.hidden = true;
   words.append(goal, line); root.append(picture, words);
+  let last = '';
   return {
     element: root, foe,
     update() {
@@ -41,7 +60,9 @@ export function taskPaper(read: () => Task) {
       if (line.textContent !== (task.line ?? '')) line.textContent = task.line ?? '';
       if ((picture.getAttribute('src') ?? '') !== (task.picture ?? '')) { picture.src = task.picture ?? ''; picture.toggleAttribute('data-card', /\bcards?[-/]/.test(task.picture ?? '')); }
       picture.hidden = !task.picture;
-      root.toggleAttribute('data-long', task.goal.length > 24); root.toggleAttribute('data-full', (task.line ?? '').length > 72);
+      root.toggleAttribute('data-long', task.goal.length > 24);
+      const { form, state, trap, thin } = root.parentElement?.dataset ?? {}, now = [task.goal, task.line, form, state, trap, thin, innerWidth, innerHeight].join('|');
+      if (now !== last) { last = now; fitPaper(root); }
     },
     open: false, looking: false,
     contains: (_target: Node) => false, stand(_stands: boolean) {}, close(_focus?: boolean) {},
