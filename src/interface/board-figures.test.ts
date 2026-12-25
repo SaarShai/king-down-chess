@@ -24,6 +24,18 @@ it.each([false, true])('plays on the flat Pixel board when the code of the Paint
   board.dispose(); vi.doMock('./painted-board', () => ({ mountPaintedBoard: engines.painted })); vi.resetModules();
 });
 
+it('plays on the flat Pixel board when the line holds the code of the Painted board for ever', async () => {
+  vi.useFakeTimers(); const flat = renderer(); engines.flat.mockReturnValue(flat);
+  vi.doMock('./painted-board', () => new Promise(() => {})); vi.resetModules();
+  try {
+    const { mountBoard } = await import('./board-api'), board = mountBoard(host(), undefined, { engine: 'painted' });
+    board.setPosition(startPosition());
+    await vi.advanceTimersByTimeAsync(7900); expect(engines.flat).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200); await board.ready(); expect(flat.setPosition).toHaveBeenCalledOnce();
+    board.dispose();
+  } finally { vi.useRealTimers(); vi.doMock('./painted-board', () => ({ mountPaintedBoard: engines.painted })); vi.resetModules(); }
+});
+
 it('starts Pixel directly on its flat board when the browser has no WebGL2 API', async () => {
   vi.stubGlobal('WebGL2RenderingContext', undefined);
   const flat = renderer(), node = host();
@@ -36,6 +48,19 @@ it('starts Pixel directly on its flat board when the browser has no WebGL2 API',
   expect(engines.painted).not.toHaveBeenCalled();
   expect(flat.setPosition).toHaveBeenCalledOnce();
   expect(node.nextElementSibling?.removeAttribute).toHaveBeenCalledWith('data-projected');
+  board.dispose();
+});
+
+// The stone board puts its canvas in the page before it asks for a WebGL context. The flat board under that canvas stood
+// about three squares too low.
+it('clears what a stone board that could not start left behind before the flat Pixel board takes its place', async () => {
+  vi.stubGlobal('WebGL2RenderingContext', class {});
+  const left: string[] = [], seen: string[][] = [], node = Object.assign(host(), { replaceChildren() { left.length = 0; } });
+  engines.stone.mockImplementationOnce(() => { left.push('canvas'); throw new Error('no context'); });
+  engines.flat.mockImplementationOnce(() => { seen.push([...left]); return renderer(); });
+  const board = mountBoard(node, undefined, { engine: 'pixel' });
+  await board.ready();
+  expect(engines.stone).toHaveBeenCalledOnce(); expect(seen).toEqual([[]]);
   board.dispose();
 });
 
