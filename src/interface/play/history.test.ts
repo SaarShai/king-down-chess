@@ -50,7 +50,7 @@ function historyScreen({ reduce = false } = {}) {
   const game = { history: [] as string[] };
   const scope: Record<string, unknown> = {
     document: { querySelector: (selector: string) => selector === '.history-dialog .sheet-body' ? dialog.body : null, activeElement: null }, performance,
-    game, text: { history: 'History', noHistory: 'No moves.' }, el: (_: string, name: string, words: string) => node(name, words), line: node, closeX: node,
+    game, playingAction: null, text: { history: 'History', noHistory: 'No moves.' }, el: (_: string, name: string, words: string) => node(name, words), line: node, closeX: node,
     currentHistory: () => game.history.map((words, i) => ({ key: `t${i}`, title: `Turn ${i}`, lines: [{ key: `h${i}`, line: words }] })).reverse(),
     reducedMotion: () => reduce, time: (ms: number) => ms, freshLine: newLine(), copyMovesButton: node, focusLastTurn() {}, closeGameDialog() {},
     showGameDialog: (made: { body: unknown }) => { dialog.body = made; },
@@ -58,6 +58,24 @@ function historyScreen({ reduce = false } = {}) {
   runInNewContext(page, scope);
   return { ink, colors, dialog, node, game, scope, draw: scope.renderHistory as () => void, wait: (ms: number) => vi.advanceTimersByTime(ms) };
 }
+it('the line of a rival action comes with its last blow, or with the landing of a move that captures nothing', () => {
+  const read = (moves: string[], playing: object) => {
+    const game = new Game('RNBQKBNR', { kings: [null, null], classicChess: true });
+    expect(game.playLan(moves)).toBe(moves.length);
+    const { scope } = historyScreen(), { pos, move } = game.history.at(-1)!;
+    Object.assign(scope, { game, player: 0, onlineActive: false, text: { you: 'You' }, rivalName: () => 'Shadow King', moveWords,
+      gameWords: (words: string) => words, stateMarks: () => ({}), piece: () => 0, playingAction: { before: pos, move, ...playing } });
+    return (scope.scrollTurns as () => ScrollTurn[])()[0].words;
+  };
+  const castles = ['e2-e4', 'e7-e5', 'Ng1-f3', 'Ng8-f6', 'Bf1-c4', 'Bf8-c5', 'Nb1-c3', 'O-O'], captures = ['e2-e4', 'd7-d5', 'Nb1-c3', 'd5xe4'];
+  expect(read(castles, {})).toBe('Knight to c3');
+  expect(read(castles, { landed: {} })).toBe('King to g8');
+  expect(read(captures, {})).toBe('Knight to c3');
+  expect(read(captures, { hits: 1 })).toBe('Pawn captures Pawn');
+  expect(read(captures, { landed: {} })).toBe('Pawn captures Pawn');
+  // A Replay shows a turn that the list has already.
+  expect(read(captures, { again: true })).toBe('Pawn captures Pawn');
+});
 it('writes a free card and the move after it as one turn of the scroll, the newest turn first', () => {
   const played = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Frost', power: 'Freeze' }, null] });
   const freeze = played.legal.find(m => m.power === 'freeze')!;

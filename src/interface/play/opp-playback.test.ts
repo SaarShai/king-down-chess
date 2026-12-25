@@ -77,7 +77,7 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
       skip() { animation++; },
     },
     screen: { dataset: { replaying: 'false' } }, detail: { dataset: {}, querySelectorAll: () => [] }, document,
-    lastReplySteps, lastTurnOf, undoReplayState, DraftTurn, toFen, boardReplay: replayController(),
+    lastReplySteps, lastTurnOf, undoReplayState, DraftTurn, toFen, boardReplay: replayController(), scroll: undefined,
     cpu: () => (previous.view!.seat ^ 1), calm: () => document.documentElement.dataset.motion === 'reduce',
     matchMedia: () => ({ matches: reduce === 'system' }),
     takeOnlineNotice: () => '', clearChoice: noop, turnActions: () => [], turnText: () => '',

@@ -21,7 +21,7 @@ function screen(pos: Position, { ended = false, rules: context = rules } = {}) {
   const draft = { steps: [], chain: false, captures: [], targets: () => [], options: () => [], armedMoves: [], at: () => [[]], now: pos, position: pos, open: false };
   const scope: Record<string, unknown> = {
     board: { select: noop, mark: (m: PlainMarks) => marks.push(m), setPosition: noop, play: (_: Move, _after: Position, land?: () => void) => { land?.(); return new Promise<void>(() => {}); } },
-    arrangement: undefined, ended, draft, selected: null, thinking: false, playingAction: null, nextMarksAt: 0, dropped: new WeakSet(), performance: { now: () => 0 },
+    arrangement: undefined, ended, draft, selected: null, thinking: false, playingAction: null, scroll: undefined, nextMarksAt: 0, dropped: new WeakSet(), performance: { now: () => 0 },
     game: { pos, context }, actorMarks, previewMarks, mergeMarks, resultMarks, stateMarks, sheltersShown: () => true, isDirect: () => true, markFocus: undefined,
     routeLine: () => '', stateDescriptions: () => [], player: 0, cpu: () => 1, detail: { querySelector: () => null }, cells: [], lastActions: [], replySteps: [], checkPulse: null,
     checkShown: false, cancelCheckPulse: noop, endSeal: noop, beat: undefined, casting: undefined, castBeat: noop, refuse: noop,

@@ -72,7 +72,7 @@ function match(fen: string, { you = 0 as Color, rules = {} as Partial<Rules>, re
   const at: Page = page({
     drama, game, draft: new DraftTurn(game), DraftTurn, player: you, cpu: () => (you ^ 1) as Color, S, typeOf, colorOf, isDirect, findKing, lastReplySteps, undoReplayState,
     boardReplay: replayController(), replyMotion: () => true, cells: Array.from({ length: 64 }, () => soft), sealing: [], resources: [], choice: [], lastActions: [], replySteps: [], detail: { querySelectorAll: () => [], querySelector: () => null },
-    selected: null, inspected: null, thinking: false, ended: false, fault: null, arrangement: undefined, clock: null, coach: null, playingAction: null, endReply: null, endResult: undefined, checkShown: false, keyed: false,
+    selected: null, inspected: null, thinking: false, ended: false, fault: null, arrangement: undefined, clock: null, coach: null, playingAction: null, scroll: undefined, endReply: null, endResult: undefined, checkShown: false, keyed: false,
     onlineActive: false, gauntletActive: false, gauntletPrompt: null, gauntletRun: null, gauntletSkill: null, trySpotlight: null, generation: 1, gameLevel: 0, SKILLS: ['casual'],
     enemyRule, learningEntry: () => ({ short: '' }), stepLines: () => [], effectEndLines: () => [], turnActions: () => [],
     engine: { cancel() {}, think: async () => ({ move: pick(replies.shift()!), score: 271828, depth: 9, pv: ['271828'] }) }, gameBotOptions: () => ({}), legalBotMove: (_: Game, move: Move) => move, document: { hidden: false },
@@ -353,7 +353,7 @@ function onlinePage(client: Awaited<ReturnType<typeof online>>['light']) {
   const heard = hear(), at: Page = page({
     drama, DraftTurn, S, typeOf, colorOf, isDirect, findKing, lastReplySteps, lastTurnOf, boardReplay: replayController(), replyMotion: () => true, board: undefined, screen: soft,
     cells: [], sealing: [], resources: [], choice: [], lastActions: [], replySteps: [], detail: { dataset: {}, querySelectorAll: () => [] }, document: { hidden: false, querySelector: () => null }, setTimeout: () => 0,
-    selected: null, inspected: null, thinking: false, ended: false, arrangement: undefined, playingAction: null, endReply: null, endResult: undefined, checkShown: false, inApp: false,
+    selected: null, inspected: null, thinking: false, ended: false, arrangement: undefined, playingAction: null, scroll: undefined, endReply: null, endResult: undefined, checkShown: false, inApp: false,
     onlineActive: true, onlineState: undefined, onlineReconnecting: false, mountingOnline: false, shownRevision: -1, reading: 'normal', generation: 1, gauntletPrompt: null, gauntletActive: false, trySpotlight: null,
     people: { controller: client }, armResult: () => ({ stop() {}, go() {} }), holdMate: () => soft,
     start: async ({ game, draft, player }: { game: Game; draft: DraftTurn; player: Color }) => {
