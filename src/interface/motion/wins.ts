@@ -50,12 +50,14 @@ type Scene = ReturnType<typeof scene>;
 function shot(on: Scene, strip: Element): void {
   const [archer, pawn, queen] = [...strip.querySelectorAll<HTMLElement>(':scope > span')], u = unit();
   if (!archer?.offsetWidth || !queen) return;
+  // They fly between the words and the drawing.
+  const words = [...document.querySelectorAll<HTMLElement>('.task-paper :is(.task-goal, .task-line)')].map(line => line.getBoundingClientRect().bottom), room = (from: Point, most: number) => Math.max(8, Math.min(most, Math.floor((from.y - Math.max(0, ...words)) / u) - 5));
   const head = (disc: HTMLElement): Point => { const { left, top, width } = disc.getBoundingClientRect(); return { x: left + width / 2, y: top + u }; };
   on.move(archer, [{ x: -2 }, { x: -3 }, { x: -3 }, { x: 1 }], { done: () => {
-    on.toss('motion-arrow', 9, 5, middle(archer), middle(queen), 30, 9, arrow => {
+    on.toss('motion-arrow', 9, 5, middle(archer), middle(queen), room(middle(archer), 30), 9, arrow => {
       arrow.remove(); on.star(middle(queen));
       on.move(queen, [{ x: 4 }, { x: 5, y: 1 }, { x: 3, y: 1 }, { x: 1 }]);
-      on.toss('motion-crown-tiny', 13, 9, head(queen), head(archer), 22, 13, crown => {
+      on.toss('motion-crown-tiny', 13, 9, head(queen), head(archer), room(head(archer), 22), 13, crown => {
         on.move(archer, [{ y: 2 }, { y: 1 }]); on.move(crown, [{ y: 2 }, { y: -3 }, { y: -2 }, { y: 0 }]);
         on.star({ x: head(archer).x + 6 * u, y: head(archer).y - 2 * u }, 4 * STEP);
       });

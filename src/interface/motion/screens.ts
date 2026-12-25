@@ -117,7 +117,11 @@ export function faceOff(row: Element): (swipe: number, wait?: number) => void {
       const come = () => {
         if (!old.isConnected || old.parentElement !== stage) return;
         old.remove(); king.style.removeProperty('visibility');
-        if (pixel()) { poses(king, [{ x: side * 9 }, { x: side * 3, y: -2 }], { delay }); if (!second() && !still()) powerLands(king.closest('.setup-seat') ?? undefined, 4 + delay / STEP); }
+        if (pixel() && !second() && !still()) {
+          // Out of the list he comes when it is gone, from the edge.
+          const wait = delay && delay + 2 * STEP, way: Pose[] = delay ? [{ x: side * 46 }, { x: side * 30, y: -2 }, { x: side * 17 }, { x: side * 8, y: -2 }, { x: side * 3 }, { x: 0, y: -2 }, { x: 0, y: 1 }] : [{ x: side * 9 }, { x: side * 9 }, { x: side * 3, y: -2 }, { x: side * 3, y: -2 }];
+          poses(king, way, { delay: wait, beat: STEP }); powerLands(king.closest('.setup-seat') ?? undefined, way.length + wait / STEP);
+        } else if (pixel()) poses(king, [{ x: side * 9 }, { x: side * 3, y: -2 }], { delay });
         else glide(king, 'rival', [{ transform: `translateX(${side * 26}px)` }, { transform: 'none' }], { delay });
       };
       settle(old); stage.prepend(old); king.style.visibility = 'hidden';

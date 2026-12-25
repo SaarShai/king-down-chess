@@ -140,7 +140,7 @@ function put(kind: string, screen: HTMLElement, box: { left: number; top: number
 }
 
 /** All poses are drawn once, side by side, and the strip steps through them: no timer, and each pose can be shown alone. */
-function spend(card: HTMLElement, screen: HTMLElement, ending: Ending, place = placeOf(card, screen), size = 1, look = faceOf): void {
+function spend(card: HTMLElement, screen: HTMLElement, ending: Ending, place = placeOf(card, screen), size = 1, look = faceOf): HTMLElement | undefined {
   const k = unit() / 2 * size, { draw, poses: count } = ENDINGS[ending], SIDE = 16, OVER = 40;
   let face: HTMLCanvasElement;
   try { face = look(card, unit() / 2); } catch { return; }
@@ -155,6 +155,7 @@ function spend(card: HTMLElement, screen: HTMLElement, ending: Ending, place = p
   strip.style.width = `${strip.width * k}px`; strip.style.height = `${tall * k}px`; box.append(strip);
   const forget = onTouch(() => settle(strip));
   held(strip, Array.from({ length: count }, (_, i) => ({ translate: `${-i * wide * k}px 0` })), { done: () => { forget(); box.remove(); } });
+  return box;
 }
 
 const BACK = '/ui/pixel-art/card-back.webp';
@@ -197,7 +198,7 @@ export function hisCard(item: HTMLElement, table: HTMLElement, from: { x: number
   return () => {
     if (!picture.naturalWidth || still()) return;
     const place = { left: whole(box.left - field.left), top: whole(box.top - field.top), width: box.width, height: box.height, foot: field.height };
-    spend(item, table, endingOf(name), place, 1, (card, k) => hisFace(card, k, picture));
+    spend(item, table, endingOf(name), place, 1, (card, k) => hisFace(card, k, picture))?.setAttribute('data-his', '');
   };
 }
 

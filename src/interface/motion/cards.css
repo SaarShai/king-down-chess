@@ -25,6 +25,8 @@
 .motion-spend > canvas { display: block; max-width: none; image-rendering: pixelated; }
 
 /* The card that the rival plays is drawn like the one that ends (cards.ts, hisFace). */
+/* His name waits until his card is gone, as it does while the card stands there (rival/deal.css). */
+:root[data-gui=pixel] .play-game:has(> .motion-spend[data-his]) .play-opponent-group > :is(strong, .play-power) { opacity: 0; }
 :root:not(#_#_#_#_)[data-gui=pixel] .rival-card[data-drawn] { background: #ffd67d; clip-path: none; border: var(--u) solid #33170e; box-sizing: border-box;
   &::before, & span, & b { clip-path: none; box-shadow: none; inset: var(--u); image-rendering: pixelated; }
   & span { background-size: cover; background-position: center; }
