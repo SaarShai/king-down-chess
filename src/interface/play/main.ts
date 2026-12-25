@@ -3395,8 +3395,9 @@ function update() {
   // The finder sets its own inert state each update (piece-finder.ts); hiding only adds to it.
   if (finder && handHidden) finder.root.inert = true;
   // Undo and End turn hide as the tray turns (tray.css); a keyboard on them moves to the board, not to the page.
+  // It moves as the Bot starts to think: arrows on the button that says Waiting did nothing.
   const turnFocus = document.activeElement instanceof HTMLElement && document.activeElement.closest('.play-turn-buttons > *');
-  if (turnFocus && !turnFocus.matches('.play-book') && (screen.dataset.tray === 'hand' || screen.dataset.tray === 'wait' && turnFocus.matches('.play-step-back'))
+  if (turnFocus && !turnFocus.matches('.play-book') && ['hand', 'wait'].includes(screen.dataset.tray ?? '')
     && screen.matches(':not([data-reading=result], [data-history-open=true], [data-state=choice], [data-online], [data-seal=hop])')) focusBoard();
   if (screen.dataset.finale === 'play' && reading === 'result') afterLayout(detail, fitResult);
   else fitResult();

@@ -59,9 +59,12 @@ export function pointRule(host: HTMLElement, grid: HTMLElement, describe: (targe
   });
   host.addEventListener('pointerleave', clear);
   host.addEventListener('pointerdown', clear, true);
+  // Only a key of the player opens the note. The page itself also moves the focus: as a match opens and after End turn.
+  // The note then hid the first words of the match, or what the Bot did.
+  let moved = -Infinity;
+  host.addEventListener('keydown', event => { if (/^(?:Arrow|Tab)/.test(event.key)) moved = event.timeStamp; }, true);
   host.addEventListener('focusin', event => {
-    // The page itself puts the focus on the board when a match opens. The note then hid the first words of the match.
-    if (!host.contains(event.relatedTarget as Node | null)) return;
+    if (event.timeStamp - moved > 100) return;
     if (!(event.target instanceof HTMLElement) || !document.documentElement.hasAttribute('data-keys') || !event.target.matches(':focus-visible')) return;
     const cell = event.target.closest<HTMLElement>('.play-square');
     point(cell ? Number(cell.dataset.square) : control(event.target));
