@@ -598,6 +598,22 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     }
   });
 
+  it('a press while a figure is on its way counts on the board that the move leaves behind', async () => {
+    const listen = vi.spyOn(PaperPicker.prototype, 'listen');
+    vi.spyOn(PaperPicker.prototype, 'pickClient').mockReturnValue({ square: 27, via: 'piece' }); // what stands there after the move
+    const taps: number[] = [], element = { ownerDocument: page, dataset: {}, append: vi.fn(), replaceChildren: vi.fn() } as unknown as HTMLElement;
+    const board = mountPapercraftBoard(element, square => taps.push(square), { plainMarks: true, liveInput: true });
+    const plain = new GameRules(), start = plain.startPosition('RNBQKBNR'), move = plain.legalMoves(start).find(m => m.from === 12 && m.to === 28)!;
+    const press = (square: number) => listen.mock.calls.at(-1)![0]({ square, via: 'piece' }, { clientX: 5, clientY: 5 } as PointerEvent);
+    board.setPosition(start, plain); await flush();
+    press(12);
+    void board.play(move, plain.makeMove(start, move)); await flush();
+    press(20); // the pawn on its way from e2 covers the pressed square
+    press(20); // the board rests again: the first answer of the picker is right
+    expect(taps).toEqual([12, 27, 20]);
+    board.dispose();
+  });
+
   it('a king who gave up his crown kneels through each redraw of the position, and stands again when he plays on', () => {
     const plain = new GameRules(), start = plain.startPosition('RNBQKBNR'), down = new Set<unknown>();
     // The Pixel figures: they keep a pose until `cancel`, as PixelFigures does. Nothing else of them matters here.

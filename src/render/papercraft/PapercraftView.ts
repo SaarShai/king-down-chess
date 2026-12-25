@@ -940,9 +940,14 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     boundPickTarget = target;
     picker.listen((hit, up, down) => {
       endIntro();
-      const sq = cellCenterSquare(up, down) ?? hit.square;
+      const centre = cellCenterSquare(up, down);
+      let sq = centre ?? hit.square;
       if (sq == null || sq < 0 || sq >= 64) return;
-      if (options.liveInput && busy) finish();
+      if (options.liveInput && busy) {
+        finish();
+        // A figure on its way can cover the pressed square. The press counts on the board that the move leaves behind.
+        if (centre == null && up) sq = picker.pickClient(up.clientX, up.clientY, pickContext()).square ?? sq;
+      }
       pixels?.rest();
       if (!busy) {
         const prevSel = selection[0], wasTarget = selection[1].includes(sq) || marks.markedSquares.has(sq);
