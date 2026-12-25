@@ -12,6 +12,9 @@ export function clipSign(name: string, open: () => void): HTMLButtonElement {
   return sign;
 }
 
+/** Pixel draws its own letters, which are wider (pixel/dress.ts): it gives its way to dress the words before they are measured. */
+let dressed: ((words: HTMLElement) => void) | undefined;
+export const dressWords = (by?: (words: HTMLElement) => void) => { dressed = by; known.clear(); };
 /** Measured once for each text and place: a second look at the same words costs no layout. */
 const known = new Map<string, string>();
 /** The paper keeps its height, so the letters of a long text get smaller, then the picture goes. Nothing is cut and nothing moves. */
@@ -25,7 +28,7 @@ export function fitWords(reader: HTMLElement) {
   const copy = words.querySelector<HTMLElement>('.play-narr-copy') ?? words, rods = 2 * parseFloat(getComputedStyle(reader).paddingTop);
   let fit = 0;
   for (; fit < 4; fit++) {
-    reader.dataset.fit = String(fit);
+    reader.dataset.fit = String(fit); dressed?.(words);
     if (copy.scrollHeight <= reader.clientHeight - rods + 1 && copy.scrollWidth <= copy.clientWidth + 1) break;
   }
   if (known.size > 400) known.clear();
