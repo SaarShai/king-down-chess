@@ -436,15 +436,6 @@ function layoutFaults(roles) {
     for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) {
       const a = group[i], b = group[j];
       if (a.node.contains(b.node) || b.node.contains(a.node)) continue;
-      // On a compact board the turn headline and your time sit in the clear top
-      // padding of Moves. Both lines open the move list. Check the text rows separately.
-      const moves = a.node.matches?.('.play-history-toggle') ? a : b.node.matches?.('.play-history-toggle') ? b : null;
-      const headline = (moves === a ? b : a).node;
-      if (moves && headline.nodeType === Node.TEXT_NODE && headline.parentElement.closest('.play-headline, .turn-clock')
-        && moves.node.closest('.play-reader')?.contains(headline)) {
-        const bottom = moves.boxes[0].top + parseFloat(getComputedStyle(moves.node).paddingTop);
-        if ((moves === a ? b : a).boxes.every(box => box.bottom <= bottom + 1)) continue;
-      }
       // A king's name sits in the clear top of his power's tap area (rival/seat.css): the two texts must stay apart.
       const power = [a, b].find(item => item.node.matches?.('.play-opp .play-power'));
       const king = power && (power === a ? b : a);
