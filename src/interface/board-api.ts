@@ -60,6 +60,8 @@ const PAINTED_MS = 8000;
 export interface MountOptions { liveInput?: boolean; quiet?: boolean; daylight?: boolean; sceneHooks?: DaylightSceneHooks; plainMarks?: boolean; initialBoardArt?: string; progressiveArt?: boolean; armourSounds?: boolean; onArtError?: (url: string) => void; engine?: 'painted' | 'papercraft' | 'pixel'; onEngineFallback?: (error: unknown) => void; prepareDrag?: PreparePieceDrag; soloResult?: () => boolean }
 export function mountBoard(element: HTMLElement, onSquare: (square: number) => void = () => {}, options: MountOptions = {}): Board {
   const flatPixel = async () => {
+    // A stone board that could not start leaves its canvas here, and this board would stand under it.
+    element.replaceChildren();
     const { mountPixelBoard } = await import('../render/pixel/PixelBoard');
     element.nextElementSibling?.removeAttribute('data-projected');
     return mountPixelBoard(element, onSquare, options);

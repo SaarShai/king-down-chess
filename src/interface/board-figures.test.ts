@@ -51,6 +51,19 @@ it('starts Pixel directly on its flat board when the browser has no WebGL2 API',
   board.dispose();
 });
 
+// The stone board puts its canvas in the page before it asks for a WebGL context. The flat board under that canvas stood
+// about three squares too low.
+it('clears what a stone board that could not start left behind before the flat Pixel board takes its place', async () => {
+  vi.stubGlobal('WebGL2RenderingContext', class {});
+  const left: string[] = [], seen: string[][] = [], node = Object.assign(host(), { replaceChildren() { left.length = 0; } });
+  engines.stone.mockImplementationOnce(() => { left.push('canvas'); throw new Error('no context'); });
+  engines.flat.mockImplementationOnce(() => { seen.push([...left]); return renderer(); });
+  const board = mountBoard(node, undefined, { engine: 'pixel' });
+  await board.ready();
+  expect(engines.stone).toHaveBeenCalledOnce(); expect(seen).toEqual([[]]);
+  board.dispose();
+});
+
 // An old browser has no DecompressionStream, and a phone without free memory gives no canvas for the sheet.
 it('puts the figures of Paper on the stone board when this browser cannot make the Pixel figures', async () => {
   vi.stubGlobal('WebGL2RenderingContext', class {});
