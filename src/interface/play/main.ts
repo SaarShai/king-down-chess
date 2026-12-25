@@ -30,7 +30,7 @@ import { watchMatch } from '../motion/match';
 import { meeting, type Meeting } from '../motion/meet';
 import { off, pixel } from '../motion/play';
 import { POSE, TIMES } from '../motion/times';
-import { facing, opens } from '../motion/versus';
+import { facing, GLANCE, opens, seenBefore } from '../motion/versus';
 import { watchPieceHold } from './piece-hold';
 import { placePaperGrid } from './board-cursor';
 import { turnPage, turnRows } from './turn-page';
@@ -2022,7 +2022,7 @@ function retryFault() {
   skinUrl = `${SKIN}?retry=${generation}`; // WebKit keeps a failed image in its memory cache.
   fault = null; endEntry(); board?.dispose(); board = undefined; void start({ game, draft, level: ownLevel(), player });
 }
-/** Calm Versus starts the game at 1800 ms or when the player skips it. */
+/** Calm Versus starts the game at 1800 ms or when the player skips it. After the first rematch of a visit it is only a glance. */
 function versusCard(loaded: Promise<unknown>): Promise<void> {
   const card = el('section', 'play-versus'), stage = el('div', 'vs-stage');
   const skip = button('Skip Versus', { onPress: () => leave(true) });
@@ -2091,7 +2091,11 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
     schedule(start, () => draw(ms, t => { node.style.opacity = String(t); node.style.transform = transform(t); }, curve));
   };
   if (reducedMotion()) { clear(); return loaded.then(() => {}, () => {}); }
-  const turned = facing(card, [you, rival], crowns, word, player, [k0?.king ?? '', k1?.king ?? '']);
+  const names = [k0?.king ?? '', k1?.king ?? ''], brief = seenBefore(player, names), turned = facing(card, [you, rival], crowns, word, player, names, brief);
+  if (brief) {
+    board!.setMotion('off'); setMotion(); // the board has turned to your new side already: the match opens on a board that stands
+    schedule(GLANCE, () => leave(false));
+  } else {
   if (!turned) {
   show(you, 0, 280, t => `translateX(${-40 * (1 - t)}px)`);
   show(rival, 90, 280, t => `translateX(${40 * (1 - t)}px)`);
@@ -2105,6 +2109,7 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
   schedule(370, () => { cue('knock', { pitch: .8, volume: .6 }); pulse('medium'); });
   schedule(570, () => { cue('impact', { volume: .6 }); cue('clink', { volume: .6 }); pulse('heavy'); });
   schedule(1440, () => leave(false));
+  }
   return Promise.all([wait, loaded.catch(() => {})]).then(() => {});
 }
 

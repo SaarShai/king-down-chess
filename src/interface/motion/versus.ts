@@ -1,6 +1,7 @@
 /**
  * Rematch: the two kings change sides before your eyes. They stand as they stood in the last match, each turns round and
- * faces the other in his new colour, and VS lands between them. The new match opens out of VS.
+ * faces the other in his new colour, and VS lands between them. The new match opens out of VS. That is the first rematch of
+ * a visit. In each later one they stand there in their new colours, and the match opens at once.
  */
 import type { Color } from '../../rules/engine';
 import { onDrama } from '../play/drama';
@@ -14,15 +15,27 @@ import './versus.css';
 let seen: { you: Color; kings: string }[] = [];
 onDrama('matchStart', ({ you, kings }) => { const now = { you, kings: [...kings].sort().join() }; if (seen[0]?.you !== you || seen[0].kings !== now.kings) seen = [now, ...seen].slice(0, 2); });
 
-/** `sides`: you, then the rival. `crowns`: their crowns, apart from their pictures. False: the page keeps its own way. */
-export function facing(card: HTMLElement, sides: readonly HTMLElement[], crowns: readonly HTMLElement[], word: HTMLElement, you: Color, kings: readonly string[]): boolean {
+/** The same two kings as in the last match, and you have the other colour now. */
+function swapped(you: Color, kings: readonly string[]): boolean {
+  const pair = [...kings].sort().join(), last = seen.find(match => match.you !== you || match.kings !== pair);
+  return !!last && last.you !== you && last.kings === pair;
+}
+let rematches = 0;
+/** How long a later rematch shows the two kings before the match opens. With the way out the board takes a press within 500 ms. */
+export const GLANCE = 2 * STEP;
+/** Ask once for each meeting: the player has seen a rematch in this visit already. */
+export const seenBefore = (you: Color, kings: readonly string[]): boolean => swapped(you, kings) && rematches++ > 0 && !second();
+
+/** `sides`: you, then the rival. `crowns`: their crowns, apart from their pictures. `brief`: nothing moves before the match opens. False: the page keeps its own way. */
+export function facing(card: HTMLElement, sides: readonly HTMLElement[], crowns: readonly HTMLElement[], word: HTMLElement, you: Color, kings: readonly string[], brief = false): boolean {
   if (!pixel() || still() || second() || crowns.length < 2) return false;
-  const pair = [...kings].sort().join(), last = seen.find(match => match.you !== you || match.kings !== pair), swaps = !!last && last.you !== you && last.kings === pair;
+  const swaps = swapped(you, kings);
   card.dataset.turns = '';
   // One picture for each king, with his crown on.
   for (const crown of crowns) crown.remove();
   const bodies = sides.map(side => side.querySelector<HTMLImageElement>('.king-portrait')!), labels = sides.map(side => [...side.querySelectorAll<HTMLElement>('.vs-king, .vs-power, .vs-who')]);
   for (const body of bodies) body.src = body.src.replace('/pixel-art/bare-king-', '/pixel/king-');
+  if (brief) return true;
   // As he stood in the last match: the same king in the other colour.
   const before = swaps ? bodies.map(body => { const old = body.cloneNode() as HTMLImageElement; old.src = body.src.replace(/-([wb])\.webp$/, (_, side) => `-${side === 'w' ? 'b' : 'w'}.webp`); old.setAttribute('aria-hidden', 'true'); return old; }) : [];
   const unseen = [...bodies, word, ...labels.flat()], moving = new Set<Element>();
