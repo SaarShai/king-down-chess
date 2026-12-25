@@ -182,6 +182,14 @@ it('gives the board the width of the window, and the same board with and without
   }
 });
 
+it.each(matchSizes)('folds your cards inside their own band at %s by %s', (w, h) => {
+  for (const setup of setups) for (const fit of [1, 2]) {
+    const { hand, pile } = gameLayout(w, h, setup, fit).table!;
+    expect(pile, setup).toEqual({ ...hand, w: Math.min(160, hand.w) });
+    if (hand.h) expect(inside(pile, hand), setup).toBe(true);
+  }
+});
+
 it('gives the medal of a rival its place when only he has a power', () => {
   for (const [w, h] of matchSizes) {
     const plain = gameLayout(w, h, 'pieces', 2), l = gameLayout(w, h, 'pieces', 2, 0, true, false, false, 'powers');

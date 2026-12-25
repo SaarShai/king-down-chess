@@ -20,9 +20,10 @@ export interface Box { x: number; y: number; w: number; h: number }
  *  or undo and end when a move waits. A press on a scroll opens the moves in `list`, over your scroll and your cards.
  *  `top`: where the wood begins. `shut`: the height of your scroll. `open`: the height of the list. `row`: one line of it.
  *  `first`: the place of a longer text without cards, your scroll and the foot. `paper`: the goal of a puzzle.
+ *  `pile`: your folded cards, at the left end of `hand` while a piece is chosen. Nothing else moves.
  *  `stands` (the moves are always in view) and `guide` (a round button for the Guide) have no place in this table any more. */
 export interface Table { top: number; open: number; stands: boolean; shut: number; row: number;
-  menu: Box; name: Box; medal: Box; cards: Box; face: Box; foe: Box; bust: Box; clock: Box; power: Box; guide: Box; log: Box; hand: Box; wait: Box; undo: Box; end: Box; first: Box; list: Box; paper: Box }
+  menu: Box; name: Box; medal: Box; cards: Box; face: Box; foe: Box; bust: Box; clock: Box; power: Box; guide: Box; log: Box; hand: Box; wait: Box; undo: Box; end: Box; first: Box; list: Box; paper: Box; pile: Box }
 
 /** The page gutter round a phone board (W <= 500) in the papercraft slim-lip build (BoardFit.ts 2); build 1 keeps 16 / 8. */
 const PHONE_EDGE = 4;
@@ -70,6 +71,7 @@ function finishBoxes({ x, w, y, h }: Row, line: number) {
   const side = Math.min(136, w * .34);
   return { wait: box(x, y, w, h + line), undo: box(x, y + line, side, h), end: box(x + side + 8, y + line, w - side - 8, h) };
 }
+const pileBox = (hand: Box): Box => ({ ...hand, w: Math.min(160, hand.w) });
 /** The goal of a puzzle has your scroll, and without cards the wood down to the foot. */
 function paperBox(log: Box, hand: Box, power: Box, top: number, bottom: number, x: number, w: number): Box {
   if (hand.h) return log;
@@ -102,7 +104,7 @@ function matchStack(W: number, H: number, setup: Setup, fit: number, more: numbe
       : tight ? box(x + w - right - 88, Math.max(squares + 2, logY - 25), 84, 23) : box(Math.min(x + 118, x + w - (power ? 230 : 0)), logY - 38, 84, 28) };
   const table: Table = { top: Math.round(top), stands: false, guide: none, row: broad ? 30 : 28, shut: log.h, open: Math.round(waitY - gap - listY),
     ...rivalRow({ x, w, y: sky, h: head }, x + (broad ? 116 : head > 54 ? 90 : 86), theirs, head + (broad ? last : 0) + 2), foe: box(broad ? x + 112 : x, sky + head, broad ? w - 112 : w, last),
-    ...mine, list: box(x, listY, w, waitY - gap - listY), first: box(log.x + 6, log.y, log.w - 12, waitY + line + act - log.y), paper: paperBox(log, mine.hand, mine.power, top, waitY - gap, x, w) };
+    ...mine, pile: pileBox(mine.hand), list: box(x, listY, w, waitY - gap - listY), first: box(log.x + 6, log.y, log.w - 12, waitY + line + act - log.y), paper: paperBox(log, mine.hand, mine.power, top, waitY - gap, x, w) };
   return { kind: 'stack', form: tight || H < 760 && !broad || H < 700 ? 'compact' : 'tall', W, H, board, col: w, gap: 0, opp: head, reader: end.wait.h, own: hand || 44, fin: act, railTop: sky, railH: H,
     boardX: (W - board) / 2, boardY, readerY: waitY, handY: hand ? handY : waitY, actionY: end.end.y, table };
 }
@@ -123,7 +125,7 @@ function matchRail(W: number, H: number, setup: Setup, fit: number, line: number
     power: !power ? none : tight ? box(x + w - 46, logY + (plate - 46) / 2, 46, 46) : box(x + w - 140, logY - 48, 140, 46), clock: tight ? box(x + w - right - 88, logY - 12, 84, 23) : box(Math.min(x + 118, x + w - (power ? 230 : 0)), logY - 38, 84, 28) };
   const table: Table = { top: Math.round(top), stands: false, guide: none, row: tall ? 32 : 27, shut: log.h, open: Math.round(listEnd - listY),
     ...rivalRow({ x, w, y: sky, h: head }, x + (tall && w >= 330 ? 100 : tall ? 94 : 86), theirs, head + 2), foe: box(x, sky + head, w, last),
-    ...mine, list: box(x, listY, w, listEnd - listY), first: box(log.x + 6, log.y, log.w - 12, waitY + line + act - log.y), paper: paperBox(log, mine.hand, mine.power, Math.max(top, under), waitY - gap, x, w) };
+    ...mine, pile: pileBox(mine.hand), list: box(x, listY, w, listEnd - listY), first: box(log.x + 6, log.y, log.w - 12, waitY + line + act - log.y), paper: paperBox(log, mine.hand, mine.power, Math.max(top, under), waitY - gap, x, w) };
   return { kind: 'rail', form: tall ? 'wide' : 'compact', W, H, board, col: w, gap: x - boardX - board, opp: head, reader: end.wait.h, own: hand || 44, fin: act, railTop: 0, railH: H,
     boardX, boardY, readerY: waitY, handY: hand ? logY + plate + gap : waitY, actionY: end.end.y, table };
 }
