@@ -20,6 +20,7 @@ import { DraftTurn } from './turn';
 import { savedArrangement, type Arrangement, type ArrangementRecord } from './arrange';
 import { panelText, pieces, text } from './texts';
 import { readClock, type SoloClockState } from './solo-clock';
+import { botOf, keepBot } from './bot-switch';
 
 type Save = SharedSave & { arrangement?: ArrangementRecord };
 
@@ -133,7 +134,7 @@ function sortSave(save: Save, raw: string | undefined, partial: boolean): Stored
   const kept: Stored = { kind: 'kept', save, raw, settings: save };
   if (partial) return kept;
   const player = playerOf(save), empty: Stored = { kind: 'empty', save, settings: save };
-  const game = savedGame(save);
+  const game = savedGame(save); keepBot(game, save.bot);
   const order = player === null ? undefined : savedArrangement(localStorage, game, player, save.arrangement);
   if (!save.moves.length && save.back !== '' && player !== 1 && !order) return empty;
   const staged = stagedPlies(game, save.staged);
@@ -220,6 +221,7 @@ export function snapshot(draft: DraftTurn, resigned: Color | null = null, player
     ...(playedMs !== undefined && { summary: gameFacts(game, playedMs) }),
     ...(clock && { clock }),
     ...(crown && { crown }),
+    ...(botOf(game).length > 0 && { bot: botOf(game) }),
   };
 }
 
