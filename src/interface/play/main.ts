@@ -3194,6 +3194,7 @@ function updateArrangement() {
     undoReason: text.noStep, finishReason: fault ? text.loadFailed : saveBlocked() ? writer.warning : locked ? wait ? arrangeText.wait : arrangeText.confirming : a.error ?? '' });
   screen.dataset.state = wait ? 'arrange-wait' : 'arrange'; screen.dataset.canFinish = String(a.canReady && !locked);
   screen.dataset.reading = reading; screen.dataset.borrow = 'false'; screen.dataset.readerActive = 'true';
+  screen.dataset.tray = 'seal'; screen.dataset.words = 'note'; // Ready shows, and the words stand over it, not on it
   controls.element.inert = false;
   const grid = screen.querySelector<HTMLElement>('.play-grid')!;
   grid.inert = locked || !!fault || saveBlocked();
