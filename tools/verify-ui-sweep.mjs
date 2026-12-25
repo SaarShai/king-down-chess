@@ -1115,7 +1115,7 @@ const clockAt = (page, want) => page.evaluate(want => new Promise((resolve, reje
     if (!holds() || fades().length) return setTimeout(step, 16);
     watch.disconnect();
     const faceNode = clock.querySelector('.play-clock-time'), digits = getComputedStyle(faceNode);
-    try { resolve({ ...clock.dataset, face: faceNode.textContent, waitedMs: Math.round(performance.now() - started), color: digits.color, weight: Number(digits.fontWeight), cap: contrast(clock.querySelector('.play-clock-cap')), time: contrast(faceNode) }); } catch (error) { reject(error); }
+    try { resolve({ ...clock.dataset, face: faceNode.textContent, waitedMs: Math.round(performance.now() - started), color: digits.color, weight: Number(digits.fontWeight), cap: getComputedStyle(clock.querySelector('.play-clock-cap')).visibility === 'visible' ? contrast(clock.querySelector('.play-clock-cap')) : null, time: contrast(faceNode) }); } catch (error) { reject(error); }
   };
   step();
 }), want);
@@ -1140,6 +1140,7 @@ async function clockPart(size) {
   await clockMove(page, 11); const [gain, after] = await endTurn('gain', 'after'); await read('gain', gain); await read('after', after); await ready(page);
   const paused = ['first', 'bot', 'gain', 'after'].filter(name => states[name]);
   for (const name of paused) for (const part of ['cap', 'time']) {
+    if (!states[name][part]) continue; // the clock on the beam writes its word only before the first move and with a gain (oak/clock.css)
     const { text, ratio, ink, ground } = states[name][part];
     if (ratio < 4.5) fault(`${size.name} clock: the paused clock (${name}) shows "${text}" at ${ratio}:1 (${ink} on ${ground}, running ${states[name].running}, gain ${states[name].gain ?? 'none'}, read after ${states[name].waitedMs} ms), under 4.5:1`);
     else say(`ok ${size.name} clock: the paused clock (${name}) shows "${text}" at ${ratio}:1 (read after ${states[name].waitedMs} ms)`);
@@ -1207,6 +1208,7 @@ async function lowClockPart(size, save) {
   else say(`ok ${name}: the paused face stays at ${still.first} for ${still.ms} ms`);
   if (running && paused) {
     for (const part of ['cap', 'time']) {
+      if (!paused[part]) continue;
       const { text, ratio, ink, ground } = paused[part];
       if (ratio < 4.5) fault(`${name}: the paused low clock shows "${text}" at ${ratio}:1 (${ink} on ${ground}), under 4.5:1`);
       else say(`ok ${name}: the paused low clock shows "${text}" at ${ratio}:1`);
