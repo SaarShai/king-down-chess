@@ -300,4 +300,4 @@ export function stop(cancel = true) {
   tellSpeech(after);
   makeRoomForVoice(active!.source.context as AudioContext, after);
 }
-export function reset() { stop(false); greetings = new Greetings(); turns = new Map(); busyUntil = owed = 0; accentAt = spokeAt = loudUntil = -Infinity; }
+export function reset() { stop(false); if (!active) wordsUntil = -Infinity; greetings = new Greetings(); turns = new Map(); busyUntil = owed = 0; accentAt = spokeAt = loudUntil = -Infinity; }
