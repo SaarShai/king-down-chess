@@ -68,7 +68,7 @@ it('keeps Control and its cancel action visible while reading Mercy, including a
     selected: 12, inspected: 12, reading: 'normal', notice: '', gameHelp: null, arrangement: null, thinking: false,
     ended: false, saveBlocked: () => false, quietLine: () => undefined, onlineActive: false, gauntletActive: false, trySpotlight: null, rivalName: () => 'Shadow King', form: 'compact', choice: [], playingAction: null,
     checkLines: () => ({ mine: false, lines: [] }), game: { context: {}, rules: {} }, controls: { help: { textContent: '' }, setSlip: vi.fn() },
-    armedCost: () => '', armedStep: () => 'Choose a target.', fault: null,
+    armedCost: () => '', armedStep: () => 'Choose a target.', whereLine: () => '', fault: null,
     skipBoard: noop, clearChoice: noop, update: noop, cue: noop, announce: vi.fn(), readingText, text, turnState: () => '',
     line: (_kind: string, words: string) => words, refusalReason: () => null, lockedLine: () => null, writer: { warning: '' },
     cancelLine: () => 'You cancel the card.', focusOrBoard: (target: { focus(): void }) => target.focus(),
@@ -166,7 +166,7 @@ it('keeps the chosen piece when a card or a power opens, and drops it only when 
   const scope = {
     draft, player: 0, cpu: () => 1, selected: rook as number | null, inspected: rook as number | null, shown: null, reading: 'normal', notice: '', gameHelp: null, arrangement: null, ended: false,
     thinking: false, fault: null, resources: [], game, colorOf, isDirect, text, readingText, opponentLines: {}, saveBlocked: () => false, armedResource: () => null, refusalReason: () => null,
-    lockedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', cancelLine: () => '',
+    lockedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', whereLine: () => '', cancelLine: () => '',
     skipBoard: noop, clearChoice: noop, update: noop, announce: noop, cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop,
   };
   bind(['pressResource', 'keepChosen'], scope);

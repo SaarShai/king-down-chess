@@ -73,6 +73,7 @@ import { POWER_NAME, POWER_TAG, cardName, coinState, usesAllowed } from '../../p
 import { cardPicture } from './card-picture';
 import { powerMark } from './power-mark';
 import { DraftTurn, isDirect, armKey } from './turn';
+import { whereLine } from './spoken';
 import { Arrangement, ARRANGE_KEY } from './arrange';
 import { PLAIN, type PlainMarks } from '../../render/plain-marks';
 import { afterStrikeFrame } from '../../render/papercraft/vfx/FirstFrame';
@@ -2403,7 +2404,9 @@ function tap(square: number, deliberate = true) {
     update();
     if (reason && notice && notice !== text.noMoves && gameHelp?.showRefusal(reason, cells[square], helpAvoid())) { boardNotice = notice; update(); }
     const rule = enemy && !onlineActive ? enemyRule(game.context, pos, square, short) : short;
-    announce(`${nameOf(code)} ${sqName(square)}. ${[notice === text.noMoves ? `${text.blocked}. ${blockedReason(draft, square)}` : notice, rule].filter(Boolean).join(' ')}`);
+    // The marks on the board, in words: where the chosen piece can go. It comes before the rule, so that a second press can cut the rule off.
+    const where = selected === square ? whereLine(draft, square) : '';
+    announce(`${nameOf(code)} ${sqName(square)}. ${[notice === text.noMoves ? `${text.blocked}. ${blockedReason(draft, square)}` : notice, where, rule].filter(Boolean).join(' ')}`);
   } else refuseAt(refusalForTap(draft, source, square));
 }
 /** One capture of a Beast chain. */
@@ -2455,7 +2458,8 @@ function afterStage(before: Position, move: Move) {
       }
       const state = checking ? 'Check. End turn, or undo.' : controls.state.textContent;
       const reason = !onlineActive && controlReason(game.context, before, move);
-      announce([stepLines().at(-1), state, reason, hint].filter(Boolean).join(' '));
+      const more = draft.chain ? whereLine(draft, draft.previewMove!.from) : '';
+      announce([stepLines().at(-1), state, more, reason, hint].filter(Boolean).join(' '));
     };
     if (!onlineActive && action && boardHost.dataset.engine === 'papercraft' && !keyed && replyMotion() && pieceView !== 'symbols'
       && (move.captures.length || boardStyle === 'paper' && decreeOf(move))) {
@@ -4392,7 +4396,7 @@ function pressResource(res: Resource) {
   const owner = res.card == null ? ` ${res.side === cpu() ? readingText.computerPower : readingText.yourPower}${res.key ? '' : ', always on'}.` : '';
   const active = armedResource();
   const pending = active && active !== res ? ` ${active.name} is still armed.` : '';
-  const armed = active === res ? [armedCost(draft.armedMoves, game.rules), armedStep(draft.armedMoves, draft.now, selected, player)].filter(Boolean).join('. ') : '';
+  const armed = active === res ? [armedCost(draft.armedMoves, game.rules), armedStep(draft.armedMoves, draft.now, selected, player), whereLine(draft, selected)].filter(Boolean).join('. ') : '';
   announce(`${res.name}.${owner} ${short} ${notice || armed}${res.hint ? ` ${res.hint}` : ''}${pending}`.trim());
 }
 function applyPieceView() { screen?.toggleAttribute('data-symbols', pieceView === 'symbols'); board?.setSymbols(pieceView === 'symbols' ? symbolImage : undefined); setMotion(); }
