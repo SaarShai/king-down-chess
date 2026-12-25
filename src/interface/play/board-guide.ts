@@ -78,7 +78,7 @@ export function boardGuide(dialog: HTMLDialogElement, view: Index) {
       if (key.hidden) continue;
       if (target.classList.contains('play-power') && !types.includes('power')) types.push('power');
       if (target.classList.contains('play-card') && !types.includes('card')) types.push('card');
-      place(key, rect);
+      place(key, rect, target.classList.contains('play-power') ? -8 : 0); // its frame stands clear of the first and last letter of the name
     }
     const last = types.pop();
     detail.textContent = 'Select a ' + (types.length ? types.join(', ') + ' or ' : '') + last + '.';
