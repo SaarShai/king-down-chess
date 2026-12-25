@@ -42,7 +42,7 @@ it('says the goal of an exercise, and first the result of the one before it', as
 });
 
 it('names where Skip and the last button go', () => {
-  expect(source).toContain("if (skip) { back.setAttribute('aria-label', 'Skip to the battle');");
+  expect(source).toContain("past.setAttribute('aria-label', 'Skip to the battle');");
   expect(source).toContain("next.replaceChildren(host.bot ? 'Fight the Shadow King' : 'Home', mark('next'))");
 });
 

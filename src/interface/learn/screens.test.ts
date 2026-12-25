@@ -39,7 +39,7 @@ class ScreenNode extends EventTarget {
 
 const screenDom = () => {
   activeElement = null;
-  const dom = { body: new ScreenNode(), createElement: () => new ScreenNode(), get activeElement() { return activeElement; } };
+  const dom = { body: new ScreenNode(), createElement: () => new ScreenNode(), querySelector: () => null, get activeElement() { return activeElement; } };
   vi.stubGlobal('document', dom);
   return dom;
 };

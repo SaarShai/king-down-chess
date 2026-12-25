@@ -82,13 +82,14 @@
   /* A long text (task.ts measures it): smaller letters; then the whole paper for the words, a reason without the goal. */
   .play-game[data-log][data-puzzle]:not(#_#_) .task-paper[data-fit] {
     & :is(.task-line, .task-words > .trap-why) { font-size: 1rem; line-height: 1.14; } & .trap-medal { display: none; }
-    &:not([data-fit='1']) {
+    &:not([data-fit='1'], [data-fit=drawing]) {
       padding-block: 2px; & .task-picture { display: none; } & .task-words { display: block; margin: 0; align-self: center; font-size: min(1.5rem, 24px); line-height: 1.17; }
       & :is(.task-goal, .task-line) { display: inline; font-size: inherit; line-height: inherit; } & .task-goal { margin-right: .5em; }
       & .task-words > .trap-why { display: block; font-size: inherit; line-height: inherit; } &:has(.trap-why) :is(.task-goal, .task-line) { display: none; }
     }
     &[data-fit='3'] .task-words { font-size: min(1.3rem, 20px); } &[data-fit='4'] .task-words { font-size: min(1.15rem, 18px); } &[data-fit='5'] .task-words { font-size: 1rem; line-height: 1.14; }
   }
+  .play-game[data-log][data-puzzle]:not(#_#_):has(.task-paper[data-fit=drawing]) > .first-chain { --diameter: 34px; }
   /* One line of paper: a hand or a low window has the rest of the room. */
   .play-game[data-log][data-puzzle][data-thin]:not(#_) {
     & .task-paper { padding: 3px 12px; &[data-fit] { height: calc(var(--t-log-h) + 8px); margin-top: -4px; } } & .task-picture { display: none; }
@@ -100,11 +101,12 @@
       & .task-paper { height: min(var(--t-more), calc(var(--t-end-y) - var(--t-log-y) - 4px)); z-index: 7; }
       &[data-form=compact]:not(:has(.play-hand)) .task-paper[data-fit]:not([data-fit='1']) { height: calc(var(--t-log-h) + 48px); margin-top: -48px; } /* a low phone: up over the edge of the solved board */
     }
-    &:has(> .first-chain) { & .task-words { justify-content: start; } & .task-goal { font-size: min(1.15rem, 18px); } }
+    &:not([data-state=result]):has(> .first-chain) { & .task-words { justify-content: start; } & .task-goal { font-size: min(1.15rem, 18px); } }
     /* No room for words and pieces: the pieces stand in the line, and the words are spoken. */
     & > .finish-panel { top: calc(var(--t-log-y) - 4px); height: 46px; & > strong:not(:has(input)), & .finish-gallery > span { position: absolute; clip-path: inset(50%); } & > strong:has(input) + .finish-gallery { display: none; } }
     &:has(> .finish-panel) .task-paper { height: var(--t-log-h); }
     & > .finish-cast { display: none; }
+    &[data-state=result] > .first-chain { display: none; } /* the words need the line */
     & > .first-chain { --diameter: 24px; justify-content: end; top: calc(var(--t-log-y) + var(--t-log-h) - 27px); &::before { content: none; } }
   }
 } }
