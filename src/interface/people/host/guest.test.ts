@@ -206,6 +206,61 @@ it('a seat that an account took over leaves Home, here and in a browser that com
   expect(t.storage.getItem(GUEST_GAMES)).toBeNull(); expect(back.changed).toHaveBeenCalled();
 });
 
+it('a sign-in on Home keeps the guest\'s match there: it opens with the seat of this browser, and its state follows', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  await service.handle('carol', { handle: 'carol' });
+  const { host: home, rows, changed } = await comeBack(t);
+  await t.signIn(home, 'carol'); await home.refresh();
+  expect(home.signedIn).toBe(true);
+  expect(rows()).toMatchObject([{ ...row, id, mine: true, status: 'Your turn' }]);
+  // The match is still the guest's: nothing moved to the account.
+  expect(t.calls.some(call => call.path === '/api/guest/claim')).toBe(false);
+  await home.open(id, () => {});
+  expect(home.guestGame).toBe(id);
+  home.controller!.stage(home.controller!.state().draft!.at(52, 36)[0]);
+  expect(await home.controller!.send()).toBe(true);
+  home.stopGame();
+  expect(rows()).toMatchObject([{ id, mine: false, status: 'Their turn' }]);
+  await t.alice.refresh(); t.alice.stage(t.alice.state().draft!.at(11, 27)[0]); expect(await t.alice.send()).toBe(true);
+  changed.mockClear(); await home.pollHome();
+  await vi.waitFor(() => expect(rows()).toMatchObject([{ id, mine: true, status: 'Your turn' }]));
+  expect(changed).toHaveBeenCalled();
+  expect(t.calls.every(call => !(call.seat && call.auth))).toBe(true);
+});
+
+it('a match that the account holds too stands on Home once', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  const { host: home, rows } = await comeBack(t);
+  await t.signIn(home, 'bob'); await home.refresh();
+  expect(rows().map(game => game.id)).toEqual([id]);
+});
+
+it('a signed-in player who opens the old link again comes back to the guest\'s match', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  await service.handle('carol', { handle: 'carol' });
+  await t.signIn(host, 'carol');
+  expect(await host.host.guest!.resume!({ token: t.link.token })).toBe(id);
+  expect(await host.host.guest!.resume!({ token: 'z'.repeat(43) })).toBeUndefined();
+});
+
+it('Home keeps the pending claim while its reply is lost: the next try still moves the saved command', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  const seat = JSON.parse(t.storage.getItem(SEAT_STORE)!), receipt = JSON.stringify(receiptOf(id, 2, { type: 'resign' }, 'original-command'));
+  t.storage.setItem(receiptKey(seat.id), receipt);
+  await t.signIn(host);
+  t.control.loseClaim = true;
+  expect(await host.claimSeat()).toMatchObject({ ok: false, code: 'UNAVAILABLE' });
+  await host.refresh(); await host.pollHome();
+  expect(JSON.parse(t.storage.getItem(SEAT_STORE)!)).toMatchObject({ key: seat.key, claim: { account: 'bob', receipt } });
+  t.control.loseClaim = false;
+  expect(await host.claimSeat()).toMatchObject({ ok: true, games: [id] });
+  expect(t.storage.getItem(receiptKey('bob'))).toBe(receipt);
+});
+
 it('a claim in this browser takes the guest\'s row away: the account has the match', async () => {
   const { t, host } = await playedAsGuest();
   await t.signIn(host);
