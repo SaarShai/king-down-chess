@@ -92,6 +92,7 @@ function aboveHand(rule: HTMLElement) {
   const own = rule.closest('.play-game')?.querySelector('.play-own'), hand = own?.querySelector<HTMLElement>(':scope > .play-hand'), copy = rule.parentElement;
   if (!own || !hand || !copy) return;
   const top = own.getBoundingClientRect().top + hand.offsetTop; // where the hand stands, also while it moves
+  if (copy.getBoundingClientRect().top > top) return; // the words stand below the cards
   for (let i = TEXT.regular.indexOf(parseInt(rule.dataset.pxt!.slice(1))) - 1; i >= 0 && copy.getBoundingClientRect().bottom > top - 1; i--) rule.dataset.pxt = 't' + TEXT.regular[i];
 }
 /** How many lines the words take. */
