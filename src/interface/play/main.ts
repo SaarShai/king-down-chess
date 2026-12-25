@@ -1293,10 +1293,7 @@ function quickBot(source: HTMLButtonElement, fromLearn = false) {
     if (shell.route.place !== 'play' || !source.isConnected || starting || document.querySelector('dialog[open]')) return;
     // Never replace a save or discard a setup restored from sign-in in a shortcut.
     if (sessionPanel()) { openNewGame(source, { opponent: 'computer' }); return; }
-    if (replacement()) {
-      const ask = confirmDialog({ title: text.newTitle, consequence: `Your saved game against ${savedRival()} ends.`, action: 'Start a new game', cancel: text.keepGame, fallback: source, onConfirm: () => { next = quickDraft(next); void start(undefined, source, next, { quick: true }); } });
-      ask.element.addEventListener('close', () => ask.element.remove()); root.append(ask.element); ask.open(source); return;
-    }
+    if (replacement()) { askNewMatch(root, source, () => { next = quickDraft(next); void start(undefined, source, next, { quick: true }); }); return; }
     const opens = playOpens(!fromLearn && newcomer(readStored()), openingAtPlay());
     if (typeof opens === 'number') { setButtonState(source, { busy: true }); void openSeal(opens, 'play'); return; }
     if (opens === 'battle') { startBattle(source); return; }
@@ -1326,9 +1323,17 @@ function savedRival() {
 /** A start that would end a match of another tab asks first. A result card can stand here while another tab plays. */
 function startOver(source: HTMLElement, run: () => void) {
   if (!(onlineActive || writer.changed) || !replacement()) { run(); return; }
-  const ask = confirmDialog({ title: text.newTitle, consequence: `Your saved game against ${savedRival()} ends.`, action: 'Start a new game', cancel: text.keepGame, fallback: source, onConfirm: run });
+  askNewMatch(screen, source, run);
+}
+/** Back of the browser closes the question, as Keep my game does, and leaves neither Home nor the result. */
+function askNewMatch(place: HTMLElement, source: HTMLElement, run: () => void) {
+  let left = Promise.resolve();
+  const ask = confirmDialog({ title: text.newTitle, consequence: `Your saved game against ${savedRival()} ends.`, action: 'Start a new game', cancel: text.keepGame, fallback: source, onConfirm: () => void left.then(run) });
+  const answered = () => { left = shell.closeLayer(); };
+  ask.element.addEventListener('kd-before-close', answered, { once: true });
   ask.element.addEventListener('close', () => ask.element.remove());
-  screen.append(ask.element); ask.open(source);
+  place.append(ask.element); ask.open(source);
+  shell.openLayer(() => { ask.element.removeEventListener('kd-before-close', answered); ask.element.close(); });
 }
 /** From the battle to a full match: the whole army marches in from where the battle ended. */
 function wholeArmy() {
