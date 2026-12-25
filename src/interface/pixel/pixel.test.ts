@@ -34,6 +34,11 @@ it('takes a frame away in the form that the finished build keeps', () => {
   for (const name of skin) expect(css[name], name).not.toMatch(/border-image:\s*none/);
 });
 
+it('knows each stop of the journey map by its number', () => {
+  const stops = readFileSync('src/interface/play/journey.ts', 'utf8').split('const stops')[1].split(';')[0].match(/\[\d+,\d+\]/g)!;
+  stops.forEach((_, at) => expect(css['learn.css']).toContain(`.way-map[data-stop="${at}"]`));
+  for (const name of skin) expect(css[name], name + ': such a rule makes every change of a style slow').not.toMatch(/:has\([^)]*\[(?:style|data-pxi)/);
+});
 it('has every file that a sheet names', () => {
   const named = new Set(Object.values(css).flatMap(text => [...text.matchAll(/url\('\.\/([^']+)'\)/g)].map(m => m[1])));
   for (const file of named) expect(existsSync(here + file), file).toBe(true);
