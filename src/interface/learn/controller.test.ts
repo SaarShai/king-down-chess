@@ -457,6 +457,16 @@ describe('the run', () => {
     expect(h.run.turnDone(h.board())).toBe(true);
     expect(h.state!.solved).toEqual(solvedTo(6).solved);
   });
+
+  it('a miss keeps the move that the player did in the Guide over this puzzle', async () => {
+    const h = harness();
+    h.map.onPlay(0);
+    await flush();
+    h.state = { ...solvedTo(0), tried: ['archer'] };
+    expect(h.board().playLan(['Kb1-a1'])).toBe(1);
+    expect(h.run.turnDone(h.board())).toBe(true);
+    expect(h.state!.tried).toEqual(['archer']);
+  });
 });
 
 describe('the page storage', () => {

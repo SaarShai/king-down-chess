@@ -146,9 +146,10 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
   let closed = false, playing: { index: number; game: Game } | null = null, pause: ReturnType<typeof setTimeout> | undefined;
   let strip: LearnView<number> | null = null, sheet: LearnView<unknown> | null = null, hintLevel: 0 | 1 | 2 = 0, fromMap = false;
 
-  /** Another tab can have solved puzzles since this one read the store: a write never drops them. */
+  /** Another tab can have solved puzzles since this one read the store, and the Guide over a puzzle marks its moves there: a write never drops them. */
   const keep = (next: LearnState) => {
-    state = { ...next, solved: [...new Set([...(env.load()?.solved ?? []), ...next.solved])] };
+    const saved = env.load();
+    state = { ...next, solved: [...new Set([...(saved?.solved ?? []), ...next.solved])], ...(saved?.tried && { tried: saved.tried }) };
     env.save(state);
   };
   const show = <M>(view: LearnView<M>) => { sheet?.dispose(); sheet = view as LearnView<unknown>; view.focus(); };
