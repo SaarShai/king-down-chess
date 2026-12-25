@@ -21,6 +21,8 @@ export function roll(scroll: HTMLElement, from: number, to: number, end = scroll
   const forget = onTouch(() => { for (const part of [scroll, rod, log]) if (part) settle(part); }), beat = STEP;
   held(scroll, tall.map(h => ({ bottom: `${end - h + edge - 2}px` })), { part: '::before', channel: 'roll', beat });
   held(scroll, tall.map(h => ({ visibility: 'visible', translate: `0 ${h - end}px` })), { part: '::after', channel: 'roll', beat });
+  // A scroll without a log: its words are not there before the paper is.
+  if (!log) held(scroll, tall.map(h => ({ clipPath: `inset(${-2 * u}px ${-4 * u}px ${Math.max(-2 * u, end - h)}px)` })), { channel: 'words', beat });
   // The rod turns: its light side is up in one step and down in the next.
   held(rod, tall.map((h, i) => ({ translate: `0 ${h - end}px`, scale: i % 2 ? '1 -1' : '1 1' })), { channel: 'roll', beat, done: forget });
   // A mask hides a row that is still rolled up. The row takes a press already: a mask does not change what a finger finds.
@@ -47,8 +49,8 @@ export function watchScrolls(screen: HTMLElement): (looked: boolean) => void {
     Object.assign(feeds.style, { left: `${left}px`, top: `${edge}px`, width: `${(same ? out.width : box.width) - (same ? 4 : 0)}px`, height: `${high}px`, paddingInline: same ? '12px' : '0' });
     for (const line of [old, now]) { const row = document.createElement('i'); row.append(...line.nodes); track.append(row); }
     feeds.append(track);
-    const gone = lay(scroll, feeds);
-    held(track, FEED.map(part => ({ translate: `0 ${-Math.round((high * part + (part === 1 ? u : 0)) / u) * u}px` })), { beat: STEP, done: gone });
+    const gone = lay(scroll, feeds); scroll.dataset.feeds = '';
+    held(track, FEED.map(part => ({ translate: `0 ${-Math.round((high * part + (part === 1 ? u : 0)) / u) * u}px` })), { beat: STEP, done: () => { gone(); if (![...laid].some(([node, on]) => on === scroll && node.matches('.motion-feed'))) delete scroll.dataset.feeds; } });
   }
   /** The gold runs over the paper from the left, or leaves it to the right. The paper has its final colour already. */
   function gold(scroll: HTMLElement, comes: boolean) {

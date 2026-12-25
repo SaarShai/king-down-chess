@@ -6,6 +6,8 @@
 .motion-rim { position: fixed; z-index: 11; inset: 0; pointer-events: none; contain: strict; }
 .motion-rim > i { position: absolute; inset: 0; background: #facd61; }
 .motion-rim > i + i { background: #33170e; }
+/* A panel on its way out of a button, or back into it (ways.ts): a plate of the same wood with the same gold edge. */
+.motion-plate { position: fixed; inset: auto; margin: 0; padding: 0; pointer-events: none; overflow: hidden; z-index: 103; box-sizing: border-box; border: 0; background: #7a3518; box-shadow: inset 0 0 0 var(--u, 2px) #33170e, inset 0 0 0 calc(3 * var(--u, 2px)) #facd61, inset 0 0 0 calc(4 * var(--u, 2px)) #33170e; }
 /* Start game: the page of the two kings stays over the match, and its window opens above it. */
 .shell-dialog-ghost[data-meets] ~ .motion-rim { z-index: 102; }
 .shell-dialog-ghost[data-meets] .setup-vs { color: #facd61; }
@@ -69,15 +71,16 @@
   & .match-scroll, & .past-veil { transition: none; }
   /* The paper that is still rolled up stands over the lower rod while it runs. */
   & .match-scroll::after, & .foe-scroll::after { content: ''; position: absolute; inset: auto 0 calc(var(--rod) - var(--u)); height: calc(4 * var(--u)); visibility: hidden; pointer-events: none; box-sizing: border-box; border: solid #33170e; border-width: var(--u) var(--u) 0; background: linear-gradient(#fff6e6 0 var(--u), #f1d6b0 0 calc(2 * var(--u)), #d9ae7d 0); }
-  & .motion-feed { position: absolute; overflow: clip; pointer-events: none; box-sizing: border-box; background: var(--paper-1); }
-  & .foe-scroll[data-new] > .motion-feed, & .match-scroll[data-new]:not([data-open]) > .motion-feed { background: var(--new); }
+  & .motion-feed { position: absolute; overflow: clip; pointer-events: none; box-sizing: border-box; }
+  /* The copies of the old and the new line pass; the line itself waits under them. */
+  & .foe-scroll[data-feeds] > :is(img, .scroll-words), & .match-scroll[data-feeds] .scroll-mine > * { visibility: hidden; }
   & .motion-feed > i { display: block; height: 100%; }
   & .motion-feed > i > i { display: flex; align-items: center; gap: 8px; height: 100%; font-style: normal; }
   & .motion-gold { position: absolute; z-index: -1; inset: calc(var(--rod) - 2px) 2px; background: var(--new); pointer-events: none; border-left: var(--u) solid #fffbe9; }
   & .motion-gold[data-pale=true] { background: var(--paper-1); border-left-color: #eea930; }
   & .play-turn-buttons > .kd-button[data-kind=main][data-press] { translate: 0 calc(3 * var(--u)); }
-  & .play-reader > .motion-yours { position: absolute; margin: 0; pointer-events: none; }
-  & .motion-yours i { display: inline-block; font-style: normal; white-space: nowrap; }
+  & .motion-letters { position: absolute; margin: 0; pointer-events: none; }
+  & .motion-letters i { display: inline-block; font-style: normal; white-space: nowrap; }
 }
 
 /* A card on its way to its square (Pixel). */

@@ -7,8 +7,14 @@ import { watchCards } from './cards';
 import { watchKings } from './kings';
 import { past } from './past';
 import { watchScrolls } from './rolls';
-import { plateLocks, plateSinks, yourTurn } from './turn';
+import { plateLocks, plateSinks, verdict, yourTurn } from './turn';
+import { onDrama } from '../play/drama';
 import './motion.css';
+
+/** A match has just ended on this device. A match that was over when its page opened shows its result at once. */
+let ended = false;
+onDrama('matchStart', () => { ended = false; });
+onDrama('matchEnd', () => { ended = true; });
 
 const words = (page: Element) => [...page.children].map(row => row.textContent ?? '');
 
@@ -123,6 +129,8 @@ export function watchMatch(screen: HTMLElement): void {
     changePlate();
     if (screen.dataset.tray !== tray) { const from = tray; tray = screen.dataset.tray; changeTray(from, tray); }
     if (page) changePage();
+    const result = page && ended && !older() && screen.querySelector<HTMLElement>('.play-detail > .play-result');
+    if (result) { ended = false; verdict(screen, result); }
   }).observe(screen, { subtree: true, childList: true, attributes: true, attributeOldValue: true,
     attributeFilter: ['data-tray', 'data-words', 'data-looking', 'data-scroll-open', 'data-active', 'data-check', 'data-not-now', 'data-walks'] });
 }
