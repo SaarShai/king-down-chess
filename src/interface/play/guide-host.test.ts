@@ -129,11 +129,11 @@ it('hears a Guide that cannot load while it warms up', async () => {
   expect(readFileSync(new URL('./guide-host.ts', import.meta.url), 'utf8')).not.toMatch(/import\('\.\/field-guide\/page'\)\.then/);
 });
 
-it('asks again for a style file that failed, before the Guide opens', async () => {
+it.each([['no sheet', null], ['the empty sheet of WebKit', { cssRules: [] }], ['the closed sheet of Chromium', { get cssRules() { throw new DOMException('closed', 'SecurityError'); } }]])('asks again for a style file that failed, before the Guide opens: %s', async (_, sheet) => {
   const load = vi.fn(async () => ({ fieldGuide: () => new MockNode(), closeGuidePanel: () => {} })); vi.doMock('./field-guide/page', () => load());
   const asked: { onload(): void; onerror(): void; remove(): void }[] = [], head: unknown[] = [];
-  const failed = { sheet: null, remove: vi.fn(), cloneNode: () => ({ remove: vi.fn() }), after: (link: never) => { asked.push(link); } };
-  head.push({ sheet: {} }, failed); Object.assign(document, { querySelectorAll: () => head });
+  const failed = { sheet, remove: vi.fn(), cloneNode: () => ({ remove: vi.fn() }), after: (link: never) => { asked.push(link); } };
+  head.push({ sheet: { cssRules: [{}] } }, failed); Object.assign(document, { querySelectorAll: () => head });
   const { guidePage } = await import('./guide-host'), host = guidePage(undefined, undefined, () => {}, () => {}, { backLabel: 'Home' }) as unknown as MockNode;
   await waitTick(); expect(asked).toHaveLength(1); expect(load).not.toHaveBeenCalled();
   asked[0].onerror(); await waitTick(); expect(host.findAll(n => n.getAttribute('role') === 'status')[0].textContent).toBe('The Guide could not open.');
