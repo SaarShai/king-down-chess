@@ -111,6 +111,9 @@ export function landingPage(host: LandingHost, fragment: string) {
       await offered(); render(landingState(key, host.me()?.handle ?? null, known));
     }
     catch (error) {
+      // A link that this browser used as a guest, before the sign-in: the match is still there.
+      const id = host.me() && host.resumeGame ? await host.guest?.resume?.(key) : undefined;
+      if (id) { if (element.isConnected) host.resumeGame!(id); return; }
       await offered();
       const fault = faultOf(error, host.online?.() ?? navigator.onLine), line = serviceLine(fault);
       if (line && fault.kind !== 'auth') { render(landingState(key, null, undefined, known), true); say(status, line); return; }

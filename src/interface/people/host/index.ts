@@ -17,12 +17,12 @@ import { clearDeletedAccount, deletedAccountKey } from '../../../account/local';
 import { peopleController, type PeopleController, type PeopleState } from '../controller';
 import { ObsoleteAction, peopleServer, type InviteKey, type PeopleServer } from '../server';
 import { bindSeatKing, preferredKing, seatKingKey } from '../seat-king';
-import { waitingGames } from './games';
+import { personGame, waitingGames } from './games';
 import { receiptKey, parseReceipt } from '../receipt';
 import { guestGames } from '../guest-games';
 import { guestSeats, visitStorage, type GuestSeat } from '../guest-seat';
 import type { ClaimOutcome } from '../guest';
-import { WAYS, guestText, type Way } from '../screens/copy';
+import { WAYS, guestText, leavingText, type Way } from '../screens/copy';
 import { accountData, AccountDataClosed, type AccountData } from '../../../account/data';
 import { toFen } from '../../../rules/setup';
 import { DraftTurn } from '../../play/turn';
@@ -95,7 +95,7 @@ export function onlineHost(options: HostOptions) {
   let guestPlay: { id: string; key: string; gate: AccountData } | undefined, guestEpoch = 0;
   let pendingClaim: ClaimOutcome | undefined, guestOpen: Promise<{ join: boolean; counts: boolean }> | undefined;
   let authPromise: Promise<Client> | undefined, session: AccountSession | null = null, user: User | null = null, writer: AccountData | undefined;
-  let profile: { handle: string | null; icon: Icon | null } | null = null, views: View[] = [], loading: Promise<void> | undefined;
+  let profile: { handle: string | null; icon: Icon | null; deletion?: { run_after: string } | null } | null = null, toldLeaving = '', views: View[] = [], loading: Promise<void> | undefined;
   let incomingInvites: InvitationRow[] = [], inviteUpdates: InvitationRow[] = [], cachedKnown: Player[] = [];
   let controller: ReturnType<typeof peopleController> | undefined, stop = () => {}, unsubscribe = () => {}, epoch = 0;
   // A read cannot recover a raw invite. Keep only this visit's open links and match the server's invitation ID.
@@ -216,7 +216,7 @@ export function onlineHost(options: HostOptions) {
       catch (error) {
         // A key that the server refuses (claimed by an account, expired) goes; one new key tries again.
         if (attempt === 0 && error instanceof OnlineError && (error.code === 'SEAT_CLAIMED' || error.code === 'SEAT_INVALID')
-          && await seats.drop(seat.key)) continue;
+          && await seats.drop(seat.key, true)) continue;
         throw error;
       }
       await seats.addGame(view.game_id, seat.key);
@@ -240,11 +240,11 @@ export function onlineHost(options: HostOptions) {
   const guestEnabled = () => guestSwitches().then(on => on.join);
   /** Only the server can match a link to an existing guest seat. This read never creates a seat. */
   async function resumeGuest(invite: InviteKey) {
-    const seat = !app && !session && seats.read(), mark = epoch;
+    const seat = !app && seats.read(), mark = epoch;
     if (!seat) return;
     try {
       const view = await guestClient(seat.key).recoverGuestJoin(invite.token);
-      if (mark === epoch && !session && seat.id === seats.read()?.id && (view.status === 'playing' || view.status === 'setup')) return view.game_id;
+      if (mark === epoch && seat.id === seats.read()?.id && (view.status === 'playing' || view.status === 'setup')) return view.game_id;
     } catch { /* A different or closed link stays on the normal invitation page. */ }
   }
   async function landingGuestEnabled(invite?: InviteKey) {
@@ -371,6 +371,9 @@ export function onlineHost(options: HostOptions) {
         });
       } catch (error) { if (!(error instanceof AccountDataClosed || error instanceof ObsoleteAction)) throw error; }
     } else profile = null;
+    // The deletion was asked for on another device: a sign-in cancels it, but a device that stayed signed in must hear of it.
+    const leaving = profile?.deletion?.run_after;
+    if (leaving && leaving !== toldLeaving) { toldLeaving = leaving; options.toast(leavingText.told(leaving)); }
     options.changed();
     return current;
   }
@@ -439,13 +442,18 @@ export function onlineHost(options: HostOptions) {
   let checkingInbox = false;
   const refresh = () => readHome(false);
   const pollHome = () => readHome(true);
-  /** The matches that Home shows with no account: the last known state of each match of this browser's guest seat. */
-  const guestHome = () => { const seat = app || session ? null : seats.read(); return seat ? guestRows.views(seat.id) : []; };
+  /** The matches of this browser's guest seat, each in its last known state. A sign-in does not take them from Home: they
+   *  stay beside the account's matches until the player keeps them, because somebody else can sign in on the same device. */
+  const guestHome = () => { const seat = app ? null : seats.read(); return seat ? guestRows.views(seat.id) : []; };
+  /** One row for each match. A match that the account holds too shows as the account's. */
+  const apart = () => guestHome().filter(row => !views.some(view => view.game_id === row.game_id));
+  const homeViews = () => { const guest = apart(); return guest.length ? [...views, ...guest] : views; };
   let readingGuest: Promise<void> | undefined;
   const readGuestHome = (poll: boolean) => readingGuest ??= (async () => {
-    const seat = app || session ? null : seats.read();
+    const seat = app ? null : seats.read();
     if (!seat) return;
-    const client = guestClient(seat.key), live = () => !session && seats.read()?.key === seat.key;
+    // While a claim moves the seat, its own answer decides what happens to the rows.
+    const client = guestClient(seat.key), live = () => { const kept = seats.read(); return kept?.key === seat.key && !kept.claim; };
     try {
       // A tick reads the known matches; a new one comes only from a join, and that keeps its own row.
       // The list has the running matches first (the server allows three), then the results.
@@ -468,7 +476,8 @@ export function onlineHost(options: HostOptions) {
     }
   })().finally(() => { readingGuest = undefined; });
   async function readHome(poll: boolean): Promise<void> {
-    if (!session) return readGuestHome(poll);
+    const guest = readGuestHome(poll);
+    if (!session) return guest;
     const mark = epoch;
     if (loading) {
       if (poll || !checkingInbox) return loading;
@@ -668,7 +677,7 @@ export function onlineHost(options: HostOptions) {
       links.set(view.game_id, { id: link.invite_id, address: inviteURL(link.token) });
       await controller?.refresh();
     },
-    api, host, get safety() { return accountSafety(); }, get user() { return user; }, get userId() { return session?.userId; }, get views() { return session ? views : guestHome(); }, get incomingInvites() { return incomingInvites; }, get inviteUpdates() { return inviteUpdates; }, get controller() { return controller; }, get signedIn() { return !!session; },
+    api, host, get safety() { return accountSafety(); }, get user() { return user; }, get userId() { return session?.userId; }, get views() { return homeViews(); }, get incomingInvites() { return incomingInvites; }, get inviteUpdates() { return inviteUpdates; }, get controller() { return controller; }, get signedIn() { return !!session; },
     /** This build has an account service, so Home can offer sign-in. */
     get canSignIn() { try { return !!options.auth || !!publicAccountConfig(import.meta.env); } catch { return false; } },
     async acceptInvite(invite: InvitationRow) {
@@ -722,6 +731,8 @@ export function onlineHost(options: HostOptions) {
     get guestGame() { return guestPlay ? controller?.gameId : undefined; },
     /** This browser holds a guest seat key (website only). */
     get guestSeat() { return !app && !!seats.read(); },
+    /** Who this browser's guest plays with, while somebody is signed in who does not have these games yet. */
+    get unkept() { return session ? apart().map(view => personGame(view).name) : []; },
     /** The server refused this browser's key (claimed by an account or expired), and that seat held this game. */
     seatLost(gameId: string) { return !app && seats.lost(gameId); },
     /** This browser's live guest seat holds this game. */
@@ -802,6 +813,14 @@ export function onlineHost(options: HostOptions) {
       try { if (!writer) throw new AccountDataClosed(); await keepDraft(storage, session.userId, controller.state(), writer); return true; }
       catch { options.toast('This device cannot save your unsent turn. Send it before you close the page.'); return false; }
     },
+    /** The date after which the server deletes this account, while a request waits. */
+    get leaving() { return session ? profile?.deletion?.run_after : undefined; },
+    async keepAccount() {
+      const mark = epoch, me = await api.cancelDeletion();
+      if (mark !== epoch) return;
+      if (me.deletion) throw new Error('The deletion still waits');
+      profile = me; toldLeaving = ''; options.toast(leavingText.kept); options.changed();
+    },
     get deletion() {
       const opening = session, mark = epoch, gate = writer, signal = accountCalls();
       let expectedSignOut = false;
@@ -839,9 +858,16 @@ export function onlineHost(options: HostOptions) {
           // Auth events can reach this tab after the full reply and local cleanup.
           await current();
           expectedSignOut = true;
-          if (!await (await auth()).signOutSession(opening!)) throw new OnlineError('UNAUTHENTICATED', 401, 'The account changes.');
+          const client = await auth();
+          const out = await client.signOutSession(opening!).catch(async error => {
+            // The request is in. When this device has dropped the session and only the reply to the sign-out is lost, the receipt counts.
+            const live = await client.readSession().catch(() => opening);
+            if (live && sessionKey(live) === sessionKey(opening!)) throw error;
+            return true;
+          });
+          if (!out) throw new OnlineError('UNAUTHENTICATED', 401, 'The account changes.');
           if (session === opening && mark === epoch) reset();
-          options.toast('Deletion requested. Sign in before deletion to cancel.');
+          options.toast('Deletion requested. To keep your account, sign in before then.');
           return { runAfter: result.deletion.run_after, localCleared };
         },
       };

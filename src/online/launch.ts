@@ -2,6 +2,7 @@
 import { Game } from '../game';
 import { readSave, savedGame, writeSave, type Save } from '../screen/save';
 import { inApp } from '../platform';
+import { clearDeletedAccount } from '../account/local';
 import { localAccess } from '../account/local';
 import { toFen } from '../rules/setup';
 import { matchesReplayedFen } from '../account-game/engine-identity';
@@ -151,7 +152,10 @@ export async function installAccountControls(auth: Pick<Client, 'deleteAccount' 
     return deleted === null ? 'Could not disconnect Muse. Try again later.' : 'Muse is disconnected. We deleted the games you started in Muse.';
   });
   control('Delete my account', 'Delete your account in seven days? To keep it, sign in again before then.', async () => {
-    await auth.deleteAccount(expected); location.replace('/play/'); return 'We delete your account in seven days.';
+    await auth.deleteAccount(expected);
+    // The records of this account on this device go too, as on the new page. The request is in: a blocked storage does not undo it.
+    if (expected) try { clearDeletedAccount(localStorage, expected.userId); } catch { /* The account goes all the same. */ }
+    location.replace('/play/'); return 'We delete your account in seven days.';
   });
   section.append(note); document.querySelector('#settings-sheet .new-game-body')!.append(section);
 }

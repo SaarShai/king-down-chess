@@ -149,7 +149,7 @@ import { closedGameLine, homeInvite, personGame, personTurn, personWords, setupW
 import { timeLeft, urgent } from '../people/words';
 import { runPoll } from '../../plugin/poll';
 import { waitingActions } from '../people/screens/waiting';
-import { guestText, landingText, passingNote, personText, signInText } from '../people/screens/copy';
+import { guestText, landingText, leavingText, passingNote, personText, signInText } from '../people/screens/copy';
 import { challengeOffered, claimLine, guestRecovery, safetyShown, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, type ClaimOutcome } from '../people/guest';
 import { sendPersonLink } from '../people/screens/person';
 import { pageBeacon } from '../../diagnostics/funnel';
@@ -796,6 +796,11 @@ function claimSeat(host: OnlineHost, sheet: PeopleSheet, after: (outcome: ClaimO
     else after(outcome);
   }, () => after({ ok: false, code: 'UNAVAILABLE', message: '' }));
 }
+/** An account that was signed in before the press can be somebody else's on a shared device: its name stands in one question first. */
+function askSeat(host: OnlineHost, sheet: PeopleSheet, next: () => void) {
+  const name = host.host.me()?.handle ?? host.user?.name ?? 'another player';
+  sheet.show({ title: guestText.keepAction, body: [el('p', '', guestText.whose(name)), button(guestText.keepAs(name), { kind: 'main', onPress: next })] });
+}
 /** The answer of a claim on the page: the game opens again as an account game when the claim moved it. */
 function claimShown(outcome: ClaimOutcome) {
   const id = onlineActive && shell.route.place === 'online' ? shell.route.entry : undefined;
@@ -808,6 +813,11 @@ function claimShown(outcome: ClaimOutcome) {
   if (outcome.ok ? outcome.game === id : !card && (outcome.code === 'SEAT_CLAIMED' || outcome.code === 'SEAT_INVALID')) void openOnline(id);
   else if (board) update();
 }
+/** From Settings: the games that somebody played here as a guest move to the account that is signed in now. */
+function keepSeat(host: OnlineHost, source: HTMLElement) {
+  const sheet = peopleSheet(source);
+  claimSeat(host, sheet, outcome => { sheet.close(); claimShown(outcome); void host.refresh(); });
+}
 /** "Keep this game" and the guest sign-in state: sign in, then claim the seat (or open the game again with no seat). */
 function keepGame(source: HTMLElement) {
   void loadPeople().then(host => {
@@ -817,8 +827,9 @@ function keepGame(source: HTMLElement) {
       sheet.close();
       if (onlineActive && shell.route.place === 'online') void openOnline(shell.route.entry!);
     };
-    if (host.signedIn) after();
-    else signInSheet(sheet, host.guestSignIn(), { kind: 'account' }, after);
+    if (!host.signedIn) signInSheet(sheet, host.guestSignIn(), { kind: 'account' }, after);
+    else if (host.guestGame && host.guestHolds(host.guestGame)) askSeat(host, sheet, after);
+    else after();
   }).catch(() => announce(peopleError()));
 }
 /** "Challenge a friend" on the person-game card: the send-link flow. A guest signs in first, and the seat moves to the account. */
@@ -836,7 +847,8 @@ function challengeFriend(source: HTMLElement) {
         send();
       });
     };
-    if (host.signedIn) signedIn();
+    if (host.signedIn && host.guestGame && host.guestHolds(host.guestGame)) askSeat(host, sheet, signedIn);
+    else if (host.signedIn) signedIn();
     else signInSheet(sheet, host.guestGame && host.guestHolds(host.guestGame) ? host.guestSignIn() : host.host, { kind: 'person' }, signedIn);
   }).catch(() => announce(peopleError()));
 }
@@ -4927,10 +4939,18 @@ function buildAccountSection() {
   section.append(el('h3', '', 'Account'));
   if (host && me && peopleStatus !== 'failed') {
     const name = me.handle ?? host.user?.name ?? 'Player';
+    const friends = host.unkept;
+    const due = el('p', 'account-note', host.leaving ? leavingText.due(host.leaving) : '');
+    const keep: HTMLButtonElement = button(leavingText.keep, { kind: 'main', onPress: () => {
+      if (keep.getAttribute('aria-busy') === 'true') return;
+      setButtonState(keep, { busy: true }); void host.keepAccount().catch(() => { setButtonState(keep, {}); due.textContent = leavingText.failed; announce(leavingText.failed); });
+    } });
     section.append(profilePortrait(name, host.user?.avatar), el('p', '', name),
+      ...(host.leaving ? [due, keep] : []),
+      ...(friends.length ? [button(guestText.keepYours(friends), { kind: 'main', onPress: () => fromSettings(source => keepSeat(host, source)) })] : []),
       button('Sign out', { onPress: () => { void host.signOut().catch(() => announce('Sign-out cannot finish. Try again.')); } }),
       button('Blocked players', { onPress: () => fromSettings(source => openPeopleLayer(onClose => blockedPlayers(host.safety, source, onClose))) }),
-      button('Delete account', { kind: 'danger', onPress: () => fromSettings(source => openPeopleLayer(onClose => deleteAccount(source, host.deletion, onClose))) }));
+      ...(host.leaving ? [] : [button('Delete account', { kind: 'danger', onPress: () => fromSettings(source => openPeopleLayer(onClose => deleteAccount(source, host.deletion, onClose))) })]));
   } else if (peopleStatus === 'checking') section.append(el('p', '', 'Checking sign-in…'));
   else {
     const signIn = button(text.signIn, { onPress: () => fromSettings(accountSignIn) });

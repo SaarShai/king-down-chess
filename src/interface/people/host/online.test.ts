@@ -58,6 +58,43 @@ it('binds deletion to the confirmed account, cleans only its drafts, then signs 
   await receiptStore('alice', storage).hold(receiptOf('new-game', 1, { type: 'resign' }, 'new-command'));
   expect(storage.getItem('kingdown.account-command.alice')).toContain('new-command');
 });
+/** A page of a player who is signed in. `reply` answers the calls about the account. */
+async function leavingPage(reply: (method: string, path: string) => Response, extra: Record<string, unknown> = {}) {
+  vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
+  vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const memory = memoryStorage(), storage = { ...memory, key: (i: number) => [...memory.records.keys()][i] ?? null, get length() { return memory.records.size; } };
+  const toast = vi.fn(), changed = vi.fn(), session = { userId: 'alice', accessToken: 'fixture.' + btoa(JSON.stringify({ session_id: 'laptop', iat: 1 })) + '.signature' };
+  const auth = async () => ({ onSession: () => () => {}, readSession: async () => session, ...extra }) as never;
+  const host = (await import('./index')).onlineHost({ auth, storage, fetch: async (input, init) => reply(init?.method ?? 'GET', new URL(String(input), 'https://kingdown.test').pathname), rules: () => 'pieces', setRules() {}, changed, open() {}, home() {}, toast });
+  return { host, toast, changed };
+}
+const alice = (deletion: { run_after: string } | null) => ({ handle: 'alice', icon: null, deletion });
+it('a device that stayed signed in hears of a deletion asked for elsewhere, once, and one press keeps the account', async () => {
+  let waits = true, refuse = true; const cancels: string[] = [];
+  const { host, toast, changed } = await leavingPage((method, path) => {
+    if (method === 'DELETE' && path === '/api/me/deletion') { cancels.push(path); if (refuse) return Response.json({ code: 'UNAVAILABLE', message: 'Try again' }, { status: 503 }); waits = false; return Response.json(alice(null)); }
+    return Response.json({ me: alice(waits ? { run_after: '2026-12-01T00:00:00Z' } : null) });
+  });
+  await host.signIn();
+  expect(host.leaving).toBe('2026-12-01T00:00:00Z');
+  expect(toast).toHaveBeenCalledOnce(); expect(toast.mock.calls[0][0]).toMatch(/due for deletion after .*2026\. To keep it, open Settings\./);
+  await host.signIn(); expect(toast).toHaveBeenCalledOnce();
+  await expect(host.keepAccount()).rejects.toBeTruthy(); expect(host.leaving).toBe('2026-12-01T00:00:00Z'); // No reply, no promise.
+  refuse = false; changed.mockClear(); await host.keepAccount();
+  expect(host.leaving).toBeUndefined(); expect(toast).toHaveBeenLastCalledWith('Your account stays.'); expect(changed).toHaveBeenCalled(); expect(cancels.length).toBeGreaterThan(1);
+});
+it('says nothing of a deletion to a player who did not ask for one', async () => {
+  const { host, toast } = await leavingPage(() => Response.json({ me: alice(null) }));
+  await host.signIn(); expect(host.leaving).toBeUndefined(); expect(toast).not.toHaveBeenCalled();
+});
+it.each([true, false])('the receipt of a deletion counts when only the reply to the sign-out is lost, session gone: %s', async gone => {
+  let out = false; const session = { userId: 'alice', accessToken: 'fixture.' + btoa(JSON.stringify({ session_id: 'phone', iat: 1 })) + '.signature' };
+  const { host } = await leavingPage((method) => method === 'POST' ? Response.json(alice({ run_after: '2026-12-01T00:00:00Z' })) : Response.json({ me: alice(null) }),
+    { readSession: async () => out ? null : session, signOutSession: async () => { out = gone; throw new TypeError('offline'); } });
+  await host.signIn();
+  if (gone) { expect(await host.deletion.remove()).toMatchObject({ runAfter: '2026-12-01T00:00:00Z' }); expect(host.signedIn).toBe(false); }
+  else await expect(host.deletion.remove()).rejects.toThrow('offline'); // The device still holds the session: "You are signed out" would be false.
+});
 it('the four online choices carry the panel options', () => {
   expect(['pieces', 'powers', 'cards', 'both'].map(value => onlineOptions(value as 'pieces'))).toMatchObject([
     { fairy: true, arrangement: false, kingPowers: false, cards: false },

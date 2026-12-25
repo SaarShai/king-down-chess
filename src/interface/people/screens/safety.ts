@@ -4,6 +4,7 @@ import { REPORT_REASONS } from '../../../plugin/screens/board-model';
 import type { ReportCategory } from '../../../account/profile';
 import { apiOrigin } from '../../../platform';
 import { button, setButtonState } from '../../ui/kit.js';
+import { leavingText } from './copy';
 import { node, peopleSheet, say, statusLine, type PeopleSheet } from './sheet';
 
 const support = () => { const link = node('a', 'kd-button people-plain', 'Support'); link.href = apiOrigin + '/support.html'; link.target = '_blank'; link.rel = 'noopener'; return link; };
@@ -124,13 +125,13 @@ export function deleteAccount(source: HTMLElement, api: Pick<SafetyClient, 'onAc
     try {
       const receipt = await api.remove();
       if (!sheet.isOpen) return;
-      sheet.show({ title: 'Deletion requested', body: [node('p', '', `Your account is due for deletion after ${new Date(receipt.runAfter).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}. You are signed out.`),
-        node('p', '', 'Sign in before deletion to cancel. A legal hold can delay deletion. When the deletion is done, we try to send one email to confirm it.'),
+      sheet.show({ title: 'Deletion requested', body: [node('p', '', `${leavingText.due(receipt.runAfter)} You are signed out on this device.`),
+        node('p', '', 'To keep your account, sign in before then. A legal hold can delay deletion. When the deletion is done, we try to send one email to confirm it.'),
         ...(!receipt.localCleared ? [node('p', '', 'This device cannot clear all local account data. Clear site data on this device.')] : []),
         button('Done', { kind: 'main', onPress: sheet.close })] });
     } catch { if (sheet.isOpen) { setButtonState(confirm, {}); say(status, 'The request has no reply. Try again. A second request keeps the same date.'); } }
   } });
-  sheet.show({ title: 'Delete account?', body: [node('p', '', 'After 7 days, we delete your account and private data. Active games end. Sign in before deletion to cancel.'),
+  sheet.show({ title: 'Delete account?', body: [node('p', '', 'After 7 days, we delete your account and private data, and your active games end. To keep your account, sign in before then. Account data on this device goes now.'),
     node('p', '', 'Opponents keep their game history with Deleted player as your name. Reports can stay for 12 months, or longer under a legal hold.'),
     status, confirm, button('Cancel', { onPress: sheet.close })] });
   return sheet;
