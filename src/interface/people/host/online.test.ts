@@ -413,6 +413,46 @@ it('a refused provider return never opens an older cached account', async () => 
   expect(await host.init()).toEqual({status:'retry'}); expect(host.signedIn).toBe(false); expect(auth).not.toHaveBeenCalled(); expect(send).not.toHaveBeenCalled();
 });
 
+describe('the account does not load after a correct email code', () => {
+  const page = async (fault: () => Response) => {
+    vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState() {} });
+    vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', { onLine: true }); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const signedIn = { current: null as { userId: string; accessToken: string } | null }, changed = vi.fn();
+    // The service takes a code one time only.
+    const verifyEmailCode = vi.fn().mockRejectedValue(Object.assign(new Error('Token has expired or is invalid'), { status: 403 }))
+      .mockImplementationOnce(async () => signedIn.current = { userId: 'alice', accessToken: 'alice-session' });
+    let faults = 1;
+    const send = async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path.endsWith('/api/me/settings') && faults-- > 0) return fault();
+      return Response.json(path.includes('/games') ? { games: [], invitations: [] } : path.includes('/record') ? { history: [] } : { me: { handle: 'alice', icon: null } });
+    };
+    const { onlineHost } = await import('./index');
+    const host = onlineHost({ auth: async () => ({ onSession: () => () => {}, readSession: async () => signedIn.current, verifyEmailCode }) as never, storage: memoryStorage(), fetch: send,
+      rules: () => 'pieces', setRules() {}, changed, open() {}, home() {}, toast() {} });
+    return { host, verifyEmailCode, changed, signedIn };
+  };
+  const down = () => Response.json({ code: 'UNAVAILABLE', message: '' }, { status: 503 });
+
+  it.each([['answers 503', down], ['is lost', () => { throw new TypeError('Failed to fetch'); }]])('the reply %s: the page stays signed out, and the next Continue signs in with the same code', async (_name, fault) => {
+    const { host, verifyEmailCode, changed } = await page(fault);
+    await expect(host.host.verifyCode('alice@example.test', '123456')).rejects.toThrow();
+    // Signed out in full: a session with no name would open the name sheet and replace the name of this player.
+    expect(host.signedIn).toBe(false); expect(host.host.me()).toBeNull(); expect(changed).toHaveBeenCalled();
+    await host.host.verifyCode('alice@example.test', '123456');
+    expect(verifyEmailCode).toHaveBeenCalledTimes(1);
+    expect(host.signedIn).toBe(true); expect(host.host.me()).toEqual({ handle: 'alice', icon: null });
+  });
+
+  it.each([['another code', '654321', 'alice-session'], ['another account in this browser', '123456', 'bob-session']])('%s goes to the sign-in service again', async (_name, code, accessToken) => {
+    const { host, verifyEmailCode, signedIn } = await page(down);
+    await expect(host.host.verifyCode('alice@example.test', '123456')).rejects.toThrow();
+    signedIn.current = { userId: accessToken.split('-')[0], accessToken };
+    await expect(host.host.verifyCode('alice@example.test', code)).rejects.toMatchObject({ status: 403 });
+    expect(verifyEmailCode).toHaveBeenCalledTimes(2); expect(host.signedIn).toBe(false);
+  });
+});
+
 it('propagates social avatars to home rows while hiding email and deleted photos, and connects named invites on onlineHost', async () => {
   vi.stubGlobal('location', new URL('https://kingdown.test/next.html'));
   vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
