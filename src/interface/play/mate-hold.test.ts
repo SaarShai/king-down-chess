@@ -101,22 +101,30 @@ it('keeps the king marked on the first camera frame when End turn beats the stag
   expect(card()).toBe(true);
 });
 
-it('holds a checkmate 600 ms with the threat lines and one beat on the mated king, then the fall; the card comes even if the fall never ends', () => {
+it('holds a checkmate 280 ms with the threat lines and one beat on the mated king, then the fall; the card comes even if the fall never ends', () => {
   const { scope, play, closeIn, card } = screen();
   expect(scope.rememberSoloResult).toHaveBeenCalledOnce();
   expect(scope.mateHold).toBeDefined();
   expect(closeIn).toHaveBeenCalledOnce();
-  vi.advanceTimersByTime(599);
+  vi.advanceTimersByTime(279);
   expect(play).not.toHaveBeenCalled();
   expect(card()).toBe(false);
   vi.advanceTimersByTime(1);
   expect(play).toHaveBeenCalledWith({ kind: 'fall', square: 60 });
   expect(scope.mateHold).toBeUndefined();
-  vi.advanceTimersByTime(2399);
+  vi.advanceTimersByTime(2719);
   expect(card()).toBe(false);
   vi.advanceTimersByTime(1);
   expect(card()).toBe(true);
   expect(scope.rememberSoloResult).toHaveBeenCalledOnce();
+});
+
+it('waits half as long when the player saw the threat lines before End turn', () => {
+  const { play } = screen({ checkShown: true });
+  vi.advanceTimersByTime(139);
+  expect(play).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(play).toHaveBeenCalledWith({ kind: 'fall', square: 60 });
 });
 
 it('reduced motion: no beat, a plain 300 ms pause with the lines, then the King lies down at once and the card comes', () => {

@@ -1522,13 +1522,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const end = () => { skips.delete(end); close.end(); };
       skips.add(end);
       await drawn;
-      if (live()) await wait(80 * factor());
       if (!live()) { end(); return; }
       // The board steps back to the winner, who raises his arms.
       const back = close.back();
       salute(820);
       if (king != null) crown(king, 'cheer');
-      await wait(back + 610 * factor()); // both pumps of his arms, before the card draws the eye
+      await wait(back + 170 * factor()); // his arms are up; he goes on while the result comes
       end();
       return;
     }

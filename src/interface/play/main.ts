@@ -2999,14 +2999,15 @@ function drawCheckIn(pos: Position) {
   });
 }
 /**
- * The checkmate hold: the threat lines stand and the mated king takes one beat, then `then` runs (600 ms; reduced
- * motion: a plain 300 ms pause). A timer, not the effect clock, ends it: it also ends on a hidden page.
+ * The checkmate hold: the threat lines stand and the mated king takes one beat, then `then` runs. The lines need 280 ms
+ * to be seen; a player who saw them before End turn (`heardCheck`) waits half of that. Paper's film has its own clock
+ * (600 ms), and reduced motion a plain 300 ms pause. A timer, not the effect clock, ends it: it also ends on a hidden page.
  */
 function holdMate(square: number, then: () => void, tracking = false, heardCheck = false): Effect {
   const reduce = reducedMotion(), beat = reduce || tracking ? undefined : closeIn(cells[square].getBoundingClientRect());
   if (!reduce && !heardCheck) cue('check', { volume: .37 });
   const end = () => { clearTimeout(timer); beat?.cancel(); if (mateHold === hold) mateHold = undefined; };
-  const timer = setTimeout(() => hold.finish(), reduce ? 300 : 600);
+  const timer = setTimeout(() => hold.finish(), reduce ? 300 : tracking ? 600 : heardCheck ? 140 : 280);
   const hold: Effect = mateHold = { cancel: end, finish: () => { end(); then(); } };
   return hold;
 }

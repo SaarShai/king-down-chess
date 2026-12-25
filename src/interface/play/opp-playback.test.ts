@@ -316,9 +316,9 @@ it('plays a live checkmate before the king falls and opens History at the final 
   board.complete();
   await settle();
   const final = toFen(dark.state().position!);
-  // The checkmate hold: the check draws in at the landing, the lines stand 600 ms, then the card and the fall.
+  // The checkmate hold: the check draws in at the landing, the lines stand 280 ms, then the card and the fall.
   expect(board.checks).toEqual([final]);
-  board.tick(599);
+  board.tick(279);
   expect([board.falls, board.scope.reading]).toEqual([[], 'normal']);
   board.tick(1);
   expect([board.falls, board.scope.reading, board.timers()]).toEqual([[final], 'result', 0]);
@@ -361,7 +361,7 @@ it('a lost connection or a repeated revision during the hold keeps the card back
   board.scope.receiveOnline({ ...dark.state(), connection: 'offline' });
   board.scope.receiveOnline(dark.state());
   expect([board.scope.reading, board.falls]).toEqual(['normal', []]);
-  board.tick(600);
+  board.tick(280);
   expect([board.scope.reading, board.falls.length, board.timers()]).toEqual(['result', 1, 0]);
 });
 
