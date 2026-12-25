@@ -5,7 +5,7 @@
 import { onDrama } from '../play/drama';
 import { held, onTouch, pixel, poses, second, settle, still, unit, type MoveOptions, type Pose } from './play';
 import { STEP } from './times';
-import { comesUp, hop, LOCK, plateSinks } from './turn';
+import { comesUp, hop, LOCK } from './turn';
 import { comesFrom } from './ways';
 import './wins.css';
 
@@ -102,7 +102,6 @@ onDrama('matchEnd', ({ result }) => { if (result === 'win' && !second() && pixel
   const screen = document.querySelector<HTMLElement>('.play-game[data-puzzle]');
   if (!screen) return;
   now?.end(); const on = now = scene();
-  plateSinks(screen, true, true);
   const strip = screen.querySelector('.first-chain'), goal = screen.querySelector<HTMLElement>('.task-goal');
   if (goal?.textContent) hop(goal, goal, undefined, '#a8641c', getComputedStyle(goal).color); // on paper the light is dark
   if (strip) {
