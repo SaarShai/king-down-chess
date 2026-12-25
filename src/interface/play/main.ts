@@ -3328,7 +3328,7 @@ function update() {
   screen.querySelector('.play-grid')!.setAttribute('aria-description', text.shortcuts);
   cells.forEach(cell => cell.removeAttribute('data-arrange-fault'));
   const code = draft.position.board[inspected ?? selected ?? -1];
-  const now = draft.now, midway = draft.open && draft.length > 0 && draft.canFinish ? now.haste !== undefined ? now.rage === 3 ? text.another : text.again : text.after : '';
+  const now = draft.now, midway = draft.open && draft.length > 0 && draft.canFinish ? now.haste !== undefined ? draft.legal.every(m => m.pass) ? text.noneLeft : now.rage === 3 ? text.another : text.again : text.after : '';
   let help = fault ? '' : notice || (ended ? text.rematchHint : thinking ? gameWords(text.wait) : draft.armed ? '' : draft.chain ? chainPrompt(draft) : midway === text.after ? '' : midway || (draft.length || code || fresh() || replySteps.length ? '' : text.choose));
   if (net) help = (net.connection === 'auth' || net.phase === 'checking' || net.phase === 'sending' ? net.request && net.request !== 'turn' ? 'Your request is not confirmed yet.' : 'Your turn is not confirmed yet.' : net.phase === 'their-move' ? net.clock.mine ? '' : 'Your opponent now plays.' : help).replaceAll(text.finish, text.send);
   if (choice.length) help = notice;

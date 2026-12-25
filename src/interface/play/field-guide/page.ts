@@ -31,7 +31,7 @@ const entryById = new Map(guide.entries.map(e => [e.id, e]));
 
 // Keep the cost, legal target and main exception together on the board. The examples retain the full text.
 const sharedRules: Record<string, string> = {
-  Freeze: 'Freeze an enemy, not the King. Then move. It cannot act next turn but still checks.',
+  Freeze: 'Freeze an enemy, not the King. It cannot act next turn but still checks. You can still move.',
   Strike: 'Move a piece other than a pawn or King like a Queen. No capture. Use a normal move if it works.',
   Burn: 'One of your pieces captures like a Queen on d4, e4, d5 or e5. Not your pawns, Guard or King.',
   Firewall: 'You can still move. Nobody can capture your pieces on the next turn.',

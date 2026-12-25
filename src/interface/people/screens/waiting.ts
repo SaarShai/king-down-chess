@@ -14,7 +14,7 @@ interface WaitingInvite {
 
 /** The invitation stays valid until the sender explicitly replaces it or closes the game. */
 export function waitingActions(block: HTMLElement, { invited, address, message: initial, replace, cancel }: WaitingInvite) {
-  const message = node('p', '', invited ? `The game starts when ${invited} accepts.` : initial ?? personText.linkReady);
+  const message = node('p', '', invited ? `Waiting for ${invited} to accept.` : initial ?? personText.linkReady);
   message.setAttribute('role', 'status');
   const original = message.textContent;
   const field = node('input');

@@ -15,7 +15,7 @@ export const signInText = {
   join: (inviter: string | null) => inviter ? `Sign in to join ${inviter}'s game` : "Sign in to join your friend's game",
   again: 'Sign in again',
   line: 'Your game stays with your account. Other players see your game name and sign-in picture, if you have one.',
-  againLine: 'Your sign-in has ended. Your turn stays on this device. Sign in to send it.',
+  againLine: 'Sign in to open your game. An unsent turn stays on this device.',
   way: (way: Way) => way === 'apple' ? 'Sign in with Apple' : `Continue with ${WAY_NAMES[way]}`,
   opening: (way: Way) => `Opening ${WAY_NAMES[way]}…`,
   loading: 'One moment…',
@@ -60,7 +60,7 @@ export const personText = {
   title: 'Play a friend', game: 'Game', time: '3 days per move. Both get the same lineup.',
   again: 'Recent players', invite: 'Send invite', link: 'Get invite link', making: 'Making your game…',
   byName: 'Invite by name',
-  field: 'Friend’s name', known: 'Players you know', hint: 'Type at least 2 letters.', none: 'No player has this name.', self: "This is your name. Enter a friend's name.",
+  field: 'Friend’s name', known: 'Players you know', hint: 'Type the full game name.', none: 'No player has this name.', self: "This is your name. Enter a friend's name.",
   linkField: 'Link', copyLink: 'Copy this link and send it to your friend.',
   // The iOS share sheet can put text and a URL in separate clipboard items. Keep one pasteable message.
   share: (you: string, link: string) => `${you || 'A friend'} invites you to a game of King Down.\n${link}`,
@@ -68,11 +68,11 @@ export const personText = {
   linkReady: 'You can return to this game from Home.', linkCopied: 'Invite link copied. Send it to your friend.',
   noNextGame: 'No other game waits for you now.',
   inviteSent: (name: string) => `Invite sent. ${name} can accept on Home.`,
-  openLimit: 'You have 2 open links. Cancel one in Your games first.',
+  openLimit: 'You have 2 open links. Cancel one from Home first.',
   inviteLimit: (name: string) => `You sent ${name} 2 invites. Cancel one, or wait.`,
   gameLimit: (count: number, name: string) => `You have ${count} games with ${name}. Finish one of them first.`,
   closed: (name: string) => `${name} does not take invites now.`,
-  tooMany: 'Too many tries. Wait a minute and try again.',
+  tooMany: 'Too many tries. Try again later.',
 } as const;
 /** A sent invite or link: Home shows it as a short status line, not as a note that stays (main.ts toast). */
 export const passingNote = (message: string) => message === personText.linkCopied || message === personText.linkReady
@@ -92,7 +92,7 @@ export const landingText = {
   ended: 'This invite has ended', endedLine: 'It was used, cancelled or too old. Ask for a new one.',
   own: 'This is your invite', ownLine: 'Send this link to a friend. Your friend opens it to join.', again: 'Send the link again', back: 'Home',
   limit: (count: number, inviter: string | null) => `You have ${count} games with ${inviter ?? 'this player'}`, limitLine: 'Finish one of them first.', games: 'Open your games',
-  bad: 'This link does not open a game', badLine: 'Part of the link may be missing. Ask your friend to send it again.',
+  bad: 'This link does not open a game', badLine: 'It may be old or not complete. Ask your friend for a new link.',
   inviteBack: (inviter: string) => `Invite ${inviter} to a new game`, inviteSent: (inviter: string) => `Invite sent to ${inviter}.`,
   computer: 'Play Bot',
 } as const;
@@ -111,7 +111,7 @@ export const guestText = {
   pairLimit: (count: number, handle: string) => `You have ${count} games with ${handle}. Finish one, then keep this game.`,
   blocked: 'This seat cannot move to this account.',
   failed: 'Your seat cannot save now. Try again.',
-  lostTitle: 'This seat is on another device', lostLine: 'Sign in to play this game.',
+  lostTitle: 'This guest seat has ended', lostLine: 'Sign in to play this game.',
   keepTitle: 'Sign in to keep this game', keepLine: 'Your game stays saved.', signInAction: 'Sign in',
   challenge: 'Challenge a friend',
 } as const;

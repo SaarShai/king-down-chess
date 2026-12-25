@@ -559,7 +559,7 @@ try {
     await page.reload();
     const lost = page.locator('.online-recovery[data-state="seat-lost"]');
     await lost.waitFor();
-    assert.equal(await words(lost.locator('h2')), 'This seat is on another device');
+    assert.equal(await words(lost.locator('h2')), 'This guest seat has ended');
     assert(await lost.locator('[data-guest="sign-in"]').isVisible(), 'The lost state offers sign-in');
     assert.deepEqual(await storedSeat(page), { lost: true, id: seat.id, games: [game.id] }, 'The device keeps the lost mark of this game only');
     await shot(page, `guest-seat-lost-${viewport.name}`);

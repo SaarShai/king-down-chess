@@ -37,7 +37,7 @@ export function foot({ moment, rival }: SayState): string {
 
 /** The rule of a chosen piece in a match. The Maester's line in the Guide leaves out how far he goes and who changes places with him. */
 export const matchRule = (type: number, own: boolean, short: string): string =>
-  type === M ? `Steps one square to move or capture. Swaps with a friend beside it or ${own ? 'your' : 'its'} king.` : short;
+  type === M ? `Steps, captures or swaps one square. Swaps with ${own ? 'your' : 'its'} King along ${own ? 'your' : 'its'} first row.` : short;
 
 /** What an always-on power lets a piece do that no other army can. */
 const ALWAYS: Partial<Record<string, (type: number, move: Move) => string | false>> = {
