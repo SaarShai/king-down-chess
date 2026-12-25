@@ -122,4 +122,4 @@ Open **Earlier sets** from the start or result to continue with the same seals.
 Finish the Daily to add its date to your streak. If midnight passes during play, that finish still counts for the date you started.
 Playing from Earlier sets never changes your streak. Home ticks only the set for the current date.
 
-[Owner's decision, 23 December 2026](specs/daily-puzzles/issues/01-three-puzzle-daily.md) · [No lives in puzzles, 25 December 2026](gameplay/DECISIONS.md#kd-2026-12-25-no-lives)
+[Owner's decision, 23 December 2026](specs/daily-puzzles/issues/01-three-puzzle-daily.md) · [No lives in puzzles, 25 December 2026](gameplay/DECISIONS.md)

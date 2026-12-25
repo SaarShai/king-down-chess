@@ -33,6 +33,7 @@
       & .play-narr-copy > :is(p, div):empty { display: none; }
       & .play-narr-copy > :is(.play-check, .play-notice) { color: #a32c17; font-weight: 700; }
       & .play-narr-copy .turn-clock { float: right; margin-inline-start: 8px; }
+      & .turn-clock, & .turn-clock small { color: var(--ink); } & .turn-clock[data-soon=true] { color: #a32c17; }
       /* One size and one place at rest, for a chosen piece and in a warning. */
       & .play-art { flex: none; align-self: end; width: 44px; height: min(52px, var(--t-log-h) - 2 * var(--rod)); margin: 0; padding: 0; border: 0; background: none; box-shadow: none; object-fit: cover; object-position: 50% 0; --pxk: 1; }
       & .play-narrator > .play-art { display: block; }

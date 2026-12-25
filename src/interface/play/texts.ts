@@ -456,7 +456,6 @@ export const panelText = {
   changedKing: (from: string, to: string, own: boolean) => `The ${from} cannot use cards. You ${own ? 'play as' : 'face'} the ${to}.`,
   changedKings: (own: string, bot: string) => `Neither king can use cards. You are the ${own} and face the ${bot}.`,
   changedPower: (from: string, king: string, to: string) => `${from} cannot be used with cards. The ${king} has ${to}.`,
-  needsPowers: (king: string) => `The ${king} needs Powers, so Powers are on.`,
   cardLine: (names: readonly string[]) => names.length === 4 ? `Your 4 cards: ${names.slice(0, 3).join(', ')} and ${names[3]}.` : 'Randomized 4 cards hand.',
   needFour: 'You must select at least 4 cards',
   opponentKing: 'Opponent king', randomKing: 'Random king', locked: 'Locked',

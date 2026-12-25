@@ -223,12 +223,12 @@ it('Home shows only the open offers of the opponent, from the server record', ()
   for (const view of [{ ...base, draw_offer: 0 }, { ...base, draw_offer: 1, deadline_at: past }] as View[]) expect(personGame(view)).not.toHaveProperty('offer');
   expect(personGame({ ...base, draw_offer: 1, deadline_at: past }).status).toBe('Time is up');
   const over = { ...base, status: 'finished', action: 'finished', deadline_at: null, result: { winner: 1, reason: 'checkmate' }, rematch_offer: 1, rematch_game_id: null, rematch_allowed: true } as never as View;
-  expect(personGame(over)).toMatchObject({ offer: 'rematch', status: 'They won · Wants a rematch' });
-  expect(personGame({ ...over, result: { winner: 0, reason: 'checkmate' } } as View).status).toBe('You won · Wants a rematch');
-  expect(personGame({ ...over, result: { winner: null, reason: 'draw' } } as never as View).status).toBe('Draw · Wants a rematch');
+  expect(personGame(over)).toMatchObject({ offer: 'rematch', status: 'You lose. Wants a rematch' });
+  expect(personGame({ ...over, result: { winner: 0, reason: 'checkmate' } } as View).status).toBe('You win. Wants a rematch');
+  expect(personGame({ ...over, result: { winner: null, reason: 'draw' } } as never as View).status).toBe('Draw. Wants a rematch');
   for (const closed of [{ rematch_offer: 0 }, { rematch_offer: null }, { rematch_game_id: 'next' }, { rematch_allowed: false }, { opponent: { ...over.opponent, deleted: true } }]) {
     expect(personGame({ ...over, ...closed } as View)).not.toHaveProperty('offer');
-    expect(personGame({ ...over, ...closed } as View).status).toBe('They win');
+    expect(personGame({ ...over, ...closed } as View).status).toBe('You lose');
   }
 });
 it('Home cards: a turn that can run out, a win to claim, Bot, then the rest; an invitation stays above a rematch offer', () => {
@@ -259,9 +259,9 @@ it('the other player sees that the time is up and that a claim is possible; the 
   expect(personGame(long).status).not.toContain('midnight-rook-42');
   expect(personGame({ ...base, kind: 'solo', deadline_at: past } as View)).toMatchObject({ mine: false });
 });
-it('a finished row says "They win" when the friend wins; the name is in the row (ticket 17, point 4)', () => {
+it('a finished row says "You win" or "You lose", as the result page does', () => {
   const base = { game_id: 'g', revision: 9, seat: 0, status: 'finished', action: 'done', turn: 1, kind: 'friend', speed: 'daily', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', last_commands: [], server_now: new Date().toISOString(), opponent: { handle: 'swift-guard-86', icon: null, avatar: null, computer: false, deleted: false }, draw_offer: null, abort_open: false, legal: [], deadline_at: null } as never as View;
-  expect(personGame({ ...base, result: { winner: 1, reason: 'resignation' } } as View)).toMatchObject({ name: 'swift-guard-86', state: 'finished', mine: false, status: 'They win' });
+  expect(personGame({ ...base, result: { winner: 1, reason: 'resignation' } } as View)).toMatchObject({ name: 'swift-guard-86', state: 'finished', mine: false, status: 'You lose' });
   expect(personGame({ ...base, result: { winner: 0, reason: 'resignation' } } as View)).toMatchObject({ state: 'finished', mine: false, status: 'You win' });
   expect(personGame({ ...base, result: { winner: null, reason: 'agreement' } } as View)).toMatchObject({ state: 'finished', mine: false, status: 'Draw' });
 });

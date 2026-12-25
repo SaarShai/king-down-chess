@@ -45,7 +45,7 @@ import { pointRule, type PointRule } from './point-rule';
 import { bindNameSquares, namesControl, pieceLabels } from './piece-names';
 import { showGuides, turnGuides, type Guides } from './turn-guides';
 import { markWarning, turnWarning, warnsHere, type Warning } from './warn';
-import { foot, say } from './say';
+import { foot, matchRule, say, whyMove } from './say';
 import { calmTurn, clipSign, fitWords } from './speech';
 import { clipWindow } from './clip-window';
 import { beastCount, lenderLine, lenderOf } from './turn-signs';
@@ -961,7 +961,7 @@ function receiveOnline(state: PeopleState) {
   if (changed && previousRevision >= 0 && ended && !wasEnded) countGame(gameType(game.rules));
   const mate = changed && previousRevision >= 0 && ended && !wasEnded && state.view.result?.reason === 'checkmate' && (inApp || liveRevision);
   // A held checkmate keeps the card back also for a repeated revision or a lost connection.
-  if (ended) { resultCause = onlineResult(state); reading = mate || endResult ? 'normal' : 'result'; if (changed) detail.dataset.mode = ''; }
+  if (ended) { resultCause = onlineResult(state); reading = mate || endResult ? 'normal' : 'result'; if (changed || detail.dataset.rematch !== state.rematch) detail.dataset.mode = ''; detail.dataset.rematch = state.rematch; } // a block closes the rematch and makes no new revision
   else if (reading === 'result') reading = 'normal';
   update();
   if (mate) {
@@ -3112,8 +3112,8 @@ function showResult(deadline = armResult()) {
   };
   if (!fallen()) { deadline.stop(); cue('arrive'); pulse('light'); show(); return; }
   const square = standing >= 0 ? standing : kingSquare(game.history, game.pos.turn);
-  const view = board, skip = button('Skip result animation', { onPress: () => finish(true) });
-  skip.classList.add('play-sequence-skip');
+  const view = board, skip = button('Skip', { onPress: () => finish(true) });
+  skip.classList.add('play-sequence-skip'); skip.setAttribute('aria-label', 'Skip result animation');
   skip.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(true); } });
   const moment = won ? 'win' : 'loss';
   const cues: Effect[] = [];
@@ -4069,6 +4069,7 @@ function readerModel(looking?: number): ReaderModel {
   } else if (code && !ended) {
     // The piece's own effect lines come before its general rule (reading decision 18).
     const parts = subjectModel(m, { kind: 'piece', type: typeOf(code) }, colorOf(code));
+    if (onTable()) parts.short.textContent = matchRule(typeOf(code), colorOf(code) === player, parts.short.textContent!);
     if (square != null) describeSwap(parts.short, square);
     // A Guard that is not on the board says nothing to a new player; how to win does.
     if (typeOf(code) === K && !draft.now.board.some(c => c && typeOf(c) === G))
@@ -4177,6 +4178,7 @@ function scrollTurns(): ScrollTurn[] {
   const at = plays && !plays.again ? history.findIndex(step => step.move === plays.move) : -1;
   const shown = at < 0 ? history.length : plays!.landed || (plays!.hits ?? 0) >= (plays!.move.captures.length || 1) ? at + 1 : at;
   let parts: ScrollTurn | undefined;
+  const told = new Set<string>();
   history.forEach(({ pos, move }, i) => {
     if (i >= shown) return;
     const after = history[i + 1]?.pos ?? game.pos, side = pos.turn as Color;
@@ -4186,6 +4188,8 @@ function scrollTurns(): ScrollTurn[] {
       parts = parts ? { ...parts, code: actor || parts.code, words: `${parts.words}, ${words}` }
         : { step: 0, own: side === player, who: side === player ? text.you : onlineActive ? 'Opponent' : rivalName(), code: actor || piece(K, side), words };
     }
+    // An always-on power has its name in the first turn that needs it.
+    const why = whyMove(game.context, pos, move); if (parts && why && !told.has(why)) { told.add(why); parts.why = why; }
     if (!parts || after.turn === side && i + 1 < shown) return;
     const mate = i + 1 === history.length && game.status === 'checkmate';
     turns.unshift({ ...parts, words: gameWords(parts.words), step: i + 1, check: mate ? 'checkmate' : stateMarks(game.context, after).check != null ? 'check' : '' });

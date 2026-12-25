@@ -78,7 +78,3 @@ function look(rules: GameRules, pos: Position, steps: DraftTurn['steps'], side: 
   const code = theirs.board[worst.from], who = pieces[typeOf(code)].name + (theirs.board.filter(other => other === code).length > 1 ? ` on ${sqName(worst.from)}` : '');
   return { at, from: worst.from, line: `Their ${who} can capture ${at === here ? 'it here' : `your ${pieces[typeOf(theirs.board[at])].name} on ${sqName(at)}`}${by}.` };
 }
-
-/** Both go with the old line in main.ts. */
-export const warnOn = true;
-export const showWarning = (board: HTMLElement, _finish: HTMLElement, warning: Warning | null) => markWarning(board, warning);
