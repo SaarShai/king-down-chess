@@ -2897,6 +2897,7 @@ function playAtZero(): boolean {
   if (!step) return false;
   zeroStep = true;
   try {
+    if (scroll?.looking) scroll.close(false); // the turn ends on the real board, never on an old one
     gameHelp?.close(); clearChoice();
     if (step.do === 'bite') bite(step.source, step.square);
     else if (step.do === 'stage') stage(step.move);
